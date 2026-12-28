@@ -5,11 +5,8 @@
 package com.reverie.paint.ui.painting.brush
 
 import com.reverie.paint.studio.*
-import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
@@ -19,7 +16,6 @@ import com.reverie.paint.core.*
 import com.reverie.paint.core.brushstore.ControlId
 import com.reverie.paint.core.brushstore.PaintOpIds
 import com.reverie.paint.core.brushstore.TextureModes
-import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoTheme
 
 internal val androidValueSlider: BrushValueSlider = { title, binding, min, max, unit ->
@@ -127,10 +123,7 @@ internal fun TextureTabContent(
         textureContrast = BrushValue(vm.brushTextureContrast, vm::updateBrushTextureContrast),
         patternName = curPattern?.displayName(),
         customPattern = curPattern?.isCustom == true,
-        thumbnail = {
-            CheckerboardBackground(Modifier.fillMaxSize().clip(PaintCornerShape(RevoTheme.corners.sm)))
-            PatternThumb(vm.brushTexturePattern, curPattern?.displayName())
-        },
+        thumbnail = { PatternThumb(vm.brushTexturePattern, curPattern?.displayName()) },
         onOpenPatternPicker = onOpenPatternPicker,
         slider = androidValueSlider,
     )

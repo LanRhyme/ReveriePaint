@@ -171,6 +171,10 @@ fun PaintingBrushTexture(
                         .padding(3.dp),
                     contentAlignment = Alignment.Center,
                 ) {
+                    PaintingCheckerboard(
+                        Modifier.fillMaxSize().clip(RevoSmoothCornerShape(RevoTheme.corners.sm)),
+                        RevoTheme.colors.panel, RevoTheme.colors.panelHi,
+                    )
                     thumbnail()
                 }
 
