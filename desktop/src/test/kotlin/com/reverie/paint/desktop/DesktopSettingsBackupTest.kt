@@ -60,6 +60,9 @@ class DesktopSettingsBackupTest {
             appearance.autoHidePanelsOnStroke = false
             appearance.gestures = CanvasGestureOptions(150, false, 13f)
             appearance.colorWheelCompareEnabled = false
+            quickColorTab = 3
+            quickColorFollowsStylus = false
+            quickColorAutoHideOnStroke = true
             appearance.homeShaderPreset = HomeShaderPreset.SILK_VEIL
             appearance.homeShaderFollowArtwork = true
             appearance.homeShaderUserForced = true
@@ -87,6 +90,9 @@ class DesktopSettingsBackupTest {
         }
         val backup = SettingsBackup.read(file)
         assertEquals(2, backup.settings["renderScheduleMode"])
+        assertEquals(3, backup.settings["quick_color_tab"])
+        assertEquals(false, backup.settings["quick_color_follows_stylus"])
+        assertEquals(true, backup.settings["quick_color_auto_hide_on_stroke"])
         val plan = PreparedSettingsBackup(backup)
         assertEquals(SettingsBackup.supported, plan.categories)
         file.delete()
@@ -136,6 +142,9 @@ class DesktopSettingsBackupTest {
         assertFalse(restored.appearance.autoHidePanelsOnStroke)
         assertEquals(original.appearance.gestures, restored.appearance.gestures)
         assertFalse(restored.appearance.colorWheelCompareEnabled)
+        assertEquals(3, restored.quickColorTab)
+        assertFalse(restored.quickColorFollowsStylus)
+        assertTrue(restored.quickColorAutoHideOnStroke)
         assertEquals(HomeShaderPreset.SILK_VEIL, restored.appearance.homeShaderPreset)
         assertTrue(restored.appearance.homeShaderFollowArtwork)
         assertFalse(restored.appearance.homeShaderUserForced)
@@ -203,6 +212,27 @@ class DesktopSettingsBackupTest {
         assertEquals(QuickShapeOptions(), restoreQuickShapeOptions("{"))
         val invalid = mapOf("quickShapeHoldDelayMs" to 2000, "quickShapeCurveEnabled" to 0)
         assertEquals(options.copy(delayMs = 1200), options.restored(invalid))
+    }
+
+    @Test fun partialAndroidQuickColorImportsOnlyChangeValidLayoutValues() {
+        val state = StudioState()
+        val prefs = DesktopPreferences(root)
+        fun applyLayout(vararg entries: Pair<String, Any>) {
+            val plan = PreparedSettingsBackup(SettingsBackup(settings = mapOf(*entries)))
+            assertEquals(setOf(SETTINGS_LAYOUT), plan.categories)
+            plan.apply(plan.categories, state, prefs)
+        }
+        applyLayout("quick_color_tab" to 2)
+        applyLayout("quick_color_follows_stylus" to false)
+        applyLayout("quick_color_auto_hide_on_stroke" to true)
+        applyLayout(
+            "quick_color_tab" to 4,
+            "quick_color_follows_stylus" to "true",
+            "quick_color_auto_hide_on_stroke" to 0,
+        )
+        assertEquals(2, state.quickColorTab)
+        assertFalse(state.quickColorFollowsStylus)
+        assertTrue(state.quickColorAutoHideOnStroke)
     }
 
     @Test fun standaloneAndroidOpeningWavePreferenceRestoresInTheLayoutCategory() {

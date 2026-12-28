@@ -86,6 +86,9 @@ internal fun StudioState.captureSettingsBackup(
         "pixel_grid" to appearance.pixelGridEnabled,
         "autoHidePanelsOnStroke" to appearance.autoHidePanelsOnStroke,
         "colorWheelCompareEnabled" to appearance.colorWheelCompareEnabled,
+        QUICK_COLOR_TAB to quickColorTab,
+        QUICK_COLOR_FOLLOWS_STYLUS to quickColorFollowsStylus,
+        QUICK_COLOR_AUTO_HIDE_ON_STROKE to quickColorAutoHideOnStroke,
         "canvas_grid_enabled" to canvas.grid,
         "canvas_grid_opacity" to canvas.opacity,
         "canvas_grid_size_dp" to canvas.sizeDp,
@@ -143,6 +146,9 @@ private fun StudioState.restorePaintingDisplay(values: Map<String, Any>) {
     )
     (values["mag_interpolation"] as? Boolean)?.let { appearance.magnificationInterpolation = it }
     (values["colorWheelCompareEnabled"] as? Boolean)?.let { appearance.colorWheelCompareEnabled = it }
+    (values[QUICK_COLOR_TAB] as? Int)?.takeIf { it in 0..3 }?.let { quickColorTab = it }
+    (values[QUICK_COLOR_FOLLOWS_STYLUS] as? Boolean)?.let { quickColorFollowsStylus = it }
+    (values[QUICK_COLOR_AUTO_HIDE_ON_STROKE] as? Boolean)?.let { quickColorAutoHideOnStroke = it }
     (values["pixel_grid"] as? Boolean)?.let { appearance.pixelGridEnabled = it }
     (values["autoHidePanelsOnStroke"] as? Boolean)?.let { appearance.autoHidePanelsOnStroke = it }
     (values["canvasOpenWaveEnabled"] as? Boolean)?.let { appearance.canvasOpenWaveEnabled = it }
@@ -207,6 +213,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             "app_ui_scale", "app_font_scale", "uiAnimationSpeed", "fit_canvas_to_edges", "canvas_grid_enabled",
             "wheel_zoom_percent", "canvas_rotation", "canvas_rotation_snap",
             "mag_interpolation", "pixel_grid", "colorWheelCompareEnabled", "autoHidePanelsOnStroke",
+            QUICK_COLOR_TAB, QUICK_COLOR_FOLLOWS_STYLUS, QUICK_COLOR_AUTO_HIDE_ON_STROKE,
             "canvas_grid_opacity", "canvas_grid_size_dp", "workspace_layout_mode", "studio_workspace_layout",
             "home_card_layout", "home_palette_mode", "canvasOpenWaveEnabled",
             "panelPinningEnabled", "leftHandMode",

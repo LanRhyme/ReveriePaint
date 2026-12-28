@@ -66,6 +66,9 @@ private const val MAX_SETTINGS_BYTES = 128 * 1024
 private const val ONBOARDING_COMPLETED = "onboarding_completed_v1"
 private const val QUICK_SLIDER_MODE = "quick_slider"
 private const val QUICK_SLIDER_SLOTS = "quick_slider_slots"
+internal const val QUICK_COLOR_TAB = "quick_color_tab"
+internal const val QUICK_COLOR_FOLLOWS_STYLUS = "quick_color_follows_stylus"
+internal const val QUICK_COLOR_AUTO_HIDE_ON_STROKE = "quick_color_auto_hide_on_stroke"
 private const val PORTABLE_BRUSH_FLOW = "portable_brush_flow"
 private const val SHORTCUT_DRAG_ACTIONS = "shortcut_drag_actions"
 private val dragSlots = DragKey.entries.flatMap {
@@ -247,6 +250,9 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.sphereBase = read("color_sphere_base")?.toIntOrNull()?.let { Color(it).copy(alpha = 1f) }
         state.harmonyHue = read("color_harmony_hue")?.toFloatOrNull()?.takeIf { it in 0f..360f } ?: -1f
         state.colorTab = StudioColorTab.entries.find { it.name == read("color_panel_tab") } ?: StudioColorTab.Wheel
+        state.quickColorTab = read(QUICK_COLOR_TAB)?.toIntOrNull()?.takeIf { it in 0..3 } ?: 0
+        state.quickColorFollowsStylus = read(QUICK_COLOR_FOLLOWS_STYLUS)?.toBooleanStrictOrNull() ?: true
+        state.quickColorAutoHideOnStroke = read(QUICK_COLOR_AUTO_HIDE_ON_STROKE)?.toBooleanStrictOrNull() ?: false
         state.guides = values.restoreGuides()
         state.quickShapeOptions = restoreQuickShapeOptions(read("quick_shape_options"))
         state.stamps.select(read("stamp_id"))
@@ -445,6 +451,9 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("layer_flash_enabled", state.layerFlash.enabled.toString())
             setProperty("layer_header_inherit_alpha", state.layerHeaderInheritAlpha.toString())
             setProperty("color_panel_tab", state.colorTab.name)
+            setProperty(QUICK_COLOR_TAB, state.quickColorTab.toString())
+            setProperty(QUICK_COLOR_FOLLOWS_STYLUS, state.quickColorFollowsStylus.toString())
+            setProperty(QUICK_COLOR_AUTO_HIDE_ON_STROKE, state.quickColorAutoHideOnStroke.toString())
             setProperty("wheel_shape", state.wheelShape)
             setProperty("color_model", state.colorModel)
             setProperty("color_harmony_mode", state.harmonyMode.name)

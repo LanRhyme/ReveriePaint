@@ -171,6 +171,41 @@ class DesktopPreferencesTest {
         assertEquals(3, restored().sensitivity)
     }
 
+    @Test fun quickColorUsesAndroidDefaultsAndRestartsIndependentlyOfTheColorPanel() {
+        fun restore() = StudioState().also(DesktopPreferences(root)::restore)
+        fun checkDefaults() {
+            val state = restore()
+            assertEquals(0, state.quickColorTab)
+            assertTrue(state.quickColorFollowsStylus)
+            assertFalse(state.quickColorAutoHideOnStroke)
+        }
+        checkDefaults()
+        file.writeText("version=1\n")
+        checkDefaults()
+        val state = restore()
+        state.colorTab = StudioColorTab.Palette
+        for (tab in 0..3) {
+            state.quickColorTab = tab
+            state.quickColorFollowsStylus = tab % 2 == 0
+            state.quickColorAutoHideOnStroke = tab >= 2
+            DesktopPreferences(root).save(state)
+            val restored = restore()
+            assertEquals(tab, restored.quickColorTab)
+            assertEquals(state.quickColorFollowsStylus, restored.quickColorFollowsStylus)
+            assertEquals(state.quickColorAutoHideOnStroke, restored.quickColorAutoHideOnStroke)
+            assertEquals(StudioColorTab.Palette, restored.colorTab)
+        }
+        val values = Properties().apply { file.reader().use { load(it) } }
+        assertEquals("3", values.getProperty("quick_color_tab"))
+        assertEquals("false", values.getProperty("quick_color_follows_stylus"))
+        assertEquals("true", values.getProperty("quick_color_auto_hide_on_stroke"))
+        file.appendText("\nquick_color_follows_stylus=0\nquick_color_auto_hide_on_stroke=1\n")
+        for (invalid in listOf("-1", "4", "bad")) {
+            file.appendText("quick_color_tab=$invalid\n")
+            checkDefaults()
+        }
+    }
+
     @Test fun colorSelectionRestoresAllModifiersButNeverATemporaryReference() {
         val prefs = DesktopPreferences(root)
         val state = StudioState().also(prefs::restore)
