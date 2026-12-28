@@ -854,9 +854,9 @@ class PaintViewModel : ViewModel() {
 
     // View Display Settings (参考图 1)
     var quickSliderMode by mutableIntStateOf(0) // 0: 不透明度, 1: 流量
-    var brushSizePresets by mutableStateOf<List<Double?>>(listOf(2.0, 5.0, 10.0, 20.0, 40.0, 80.0, 120.0, 200.0, 350.0))
-    var brushOpacityPresets by mutableStateOf<List<Double?>>(listOf(0.10, 0.25, 0.40, 0.50, 0.65, 0.75, 0.85, 0.95, 1.00))
-    var brushFlowPresets by mutableStateOf<List<Double?>>(listOf(0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.75, 0.90, 1.00))
+    var brushSizePresets by mutableStateOf(PresetSlider.SIZE.defaults)
+    var brushOpacityPresets by mutableStateOf(PresetSlider.OPACITY.defaults)
+    var brushFlowPresets by mutableStateOf(PresetSlider.FLOW.defaults)
     var canvasRotationEnabled by mutableStateOf(true) // 画布可旋转
     
     var canvasRotationSnapDegrees by mutableFloatStateOf(RotationSnap.DEFAULT_THRESHOLD_DEGREES)

@@ -3,6 +3,7 @@ package com.reverie.paint.desktop
 
 import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.BrushCopy
+import com.reverie.paint.model.BrushInputProfile
 import com.reverie.paint.model.BrushSizeLimits
 import org.json.JSONArray
 import org.json.JSONException
@@ -37,6 +38,16 @@ internal fun BrushCatalog.toCatalogJson(): String {
         .put("assignments", JSONObject(assignments))
         .put("icons", JSONObject(icons))
         .put("size_limits", JSONObject(sizeLimits.mapValues { it.value.toSizeJson() }))
+        .apply {
+            if (slotOverrides.isNotEmpty()) {
+                val rows = JSONObject()
+                for ((id, slots) in slotOverrides) {
+                    val profile = BrushInputProfile(useLocalSlots = slots.local, banks = slots.banks)
+                    rows.put(id, JSONObject(profile.encode()))
+                }
+                put("slider_slots", rows)
+            }
+        }
         .put("folder_order", JSONArray(folderOrder)).put("order", JSONArray(order)).toString()
 }
 
@@ -96,6 +107,9 @@ internal fun readBrushCatalog(text: String): BrushCatalog? = try {
     catalog.copy(
         icons = overrides("icons") { id -> getString(id).also { require(BrushCatalog.validIcon(it)) } },
         sizeLimits = overrides("size_limits") { id -> getJSONArray(id).brushSizeLimits() },
+        slotOverrides = overrides("slider_slots") { id ->
+            BrushInputProfile.decode(getJSONObject(id).toString()).sliderSlots
+        },
         assignments = assignments,
         order = order("order", ::preset),
         folderOrder = order("folder_order", catalog::supportsGroup),

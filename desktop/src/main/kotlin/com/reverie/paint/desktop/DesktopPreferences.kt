@@ -25,6 +25,7 @@ import com.reverie.paint.model.RenderScheduleMode
 import com.reverie.paint.model.SnapshotLimits
 import com.reverie.paint.model.UndoLimits
 import com.reverie.paint.model.BrushSmoothing
+import com.reverie.paint.model.BrushInputProfile
 import com.reverie.paint.model.BrushPanelViewMode
 import com.reverie.paint.model.ColorHarmonyMode
 import com.reverie.paint.model.OnionDecayMode
@@ -61,6 +62,7 @@ private const val MAX_RECENT = 8
 private const val MAX_GALLERY = 192
 private const val MAX_SETTINGS_BYTES = 128 * 1024
 private const val QUICK_SLIDER_MODE = "quick_slider"
+private const val QUICK_SLIDER_SLOTS = "quick_slider_slots"
 private const val PORTABLE_BRUSH_FLOW = "portable_brush_flow"
 private val desktopPanels get() = studioPanels
 
@@ -206,6 +208,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.viewport.locked = read("is_view_transform_locked")?.toBooleanStrictOrNull() ?: false
         state.applyStyle(values.restoreLayoutStyle())
         state.quickSliderMode = read(QUICK_SLIDER_MODE)?.toIntOrNull()?.takeIf { it in 0..1 } ?: 0
+        state.globalSliderSlots = read(QUICK_SLIDER_SLOTS)?.let { BrushInputProfile.decode(it).banks }.orEmpty()
         state.history.barEnabled = read("undo_bar")?.toBooleanStrictOrNull() ?: true
         state.history.toastEnabled = read("undo_toast")?.toBooleanStrictOrNull() ?: true
         state.layerFlash.enabled = read("layer_flash_enabled")?.toBooleanStrictOrNull() ?: false
@@ -354,7 +357,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.tip = BrushTip.entries.find { it.name == read("tip") } ?: state.tip
         state.brushSizeScalesWithCanvas = read("brush_size_scales_with_canvas")?.toBooleanStrictOrNull() ?: true
         state.restoreBrushDiameter(read("diameter")?.toFloatOrNull()?.takeIf { it in 1f..512f } ?: state.tip.diameter)
-        state.opacity = read("opacity")?.toFloatOrNull()?.takeIf { it in .01f..1f } ?: state.opacity
+        state.opacity = read("opacity")?.toFloatOrNull()?.takeIf { it in 0f..1f } ?: state.opacity
         read("color")?.toIntOrNull()?.let { state.color = Color(it) }
         (read("previous_color") ?: read("previousColor"))?.toIntOrNull()?.let { state.previousColor = Color(it) }
         windowWidth = read("width")?.toIntOrNull()?.takeIf { it in 320..32768 } ?: windowWidth
@@ -406,6 +409,9 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("is_view_transform_locked", state.viewport.locked.toString())
             storeLayoutStyle(state.style)
             setProperty(QUICK_SLIDER_MODE, state.quickSliderMode.toString())
+            if (state.globalSliderSlots.isNotEmpty()) {
+                setProperty(QUICK_SLIDER_SLOTS, BrushInputProfile(banks = state.globalSliderSlots).encode())
+            }
             setProperty("undo_bar", state.history.barEnabled.toString())
             setProperty("undo_toast", state.history.toastEnabled.toString())
             setProperty("layer_flash_enabled", state.layerFlash.enabled.toString())

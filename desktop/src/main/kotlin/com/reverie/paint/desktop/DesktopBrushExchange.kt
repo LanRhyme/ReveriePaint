@@ -7,7 +7,6 @@ import com.reverie.paint.model.BrushBundleArchive
 import com.reverie.paint.model.BrushBundleItem
 import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.BrushCopy
-import com.reverie.paint.model.BrushCopyInput
 import com.reverie.paint.model.BrushCredits
 import com.reverie.paint.model.IMPORT_PATTERN_EDGE
 import com.reverie.paint.model.ReverieBrushManifest
@@ -71,14 +70,7 @@ internal class DesktopBrushExchange(private val assets: DesktopBrushAssets) {
                 }
             }
             groups[name] = brush.group
-            val base = item.input ?: BrushCopyInput(0f, 0f, null)
-            val input = brush.settings?.preset?.let {
-                base.copy(
-                    streamline = it.streamline, taper = it.taper, smoothing = it.smoothing,
-                    pressureEnabled = it.pressure?.enabled ?: base.pressureEnabled,
-                    pressureCurve = it.pressure?.curve ?: base.pressureCurve,
-                )
-            } ?: base
+            val input = brush.effectiveInput()
             val local = JSONObject().put("source", source).put("name", item.name).put("group", brush.group)
             item.input?.let { local.put("base", it.toBrushJson()) }
             val entry = brush.limits?.let {
@@ -190,7 +182,8 @@ internal class DesktopBrushExchange(private val assets: DesktopBrushAssets) {
             val limits = if (local?.has("size_limits") == true) {
                 local.getJSONArray("size_limits").brushSizeLimits().also { valid(it == controls?.limits) }
             } else null
-            PortableBrush(BrushCopy(name, source, base, metadata), overrides, group, icon, limits)
+            val slots = controls?.slotOverride(base)
+            PortableBrush(BrushCopy(name, source, base, metadata), overrides, group, icon, limits, slots)
         }
         // Decode and verify every referenced PNG before installing any brush or resource.
         val icons = brushes.mapNotNull { it.icon }.distinct().map { id ->

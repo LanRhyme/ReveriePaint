@@ -36,14 +36,12 @@ data class BrushCopy(
     val credits: BrushCredits? = null,
 )
 
-enum class PresetSlider(val key: String) { SIZE("size"), OPACITY("opacity"), FLOW("flow") }
-
 /** App controls in an Android archive are independent of the factory size and engine settings. */
 data class BrushCopyInput(
     val streamline: Float,
     val taper: Float,
     val smoothing: BrushSmoothing?,
-    // Retain Android slider slots and pressure settings when a brush is exchanged through desktop.
+    // Original Android controls may be overridden by the desktop catalog.
     val minSizeLimit: Double = 1.0,
     val maxSizeLimit: Double = 500.0,
     val pressureEnabled: Boolean = true,
@@ -52,6 +50,7 @@ data class BrushCopyInput(
     val slots: Map<PresetSlider, List<Double?>> = emptyMap(),
 ) {
     val limits = BrushSizeLimits(minSizeLimit, maxSizeLimit)
+    val sliderSlots = BrushSliderSlots(useLocalSlots, slots)
 }
 
 data class BrushSizeLimits(val minimum: Double, val maximum: Double) {
@@ -77,6 +76,7 @@ data class BrushCatalog(
     /** Immutable, normalized PNG thumbnails. Only the digest is stored in the catalog. */
     val icons: Map<String, String> = emptyMap(),
     val sizeLimits: Map<String, BrushSizeLimits> = emptyMap(),
+    val slotOverrides: Map<String, BrushSliderSlots> = emptyMap(),
 ) {
     fun source(id: String): String = copies[id]?.source ?: id
 
@@ -114,7 +114,7 @@ data class BrushCatalog(
         val ids = selected.filterTo(mutableSetOf()) { it in copies }
         return copy(
             copies = copies - ids, assignments = assignments - ids, icons = icons - ids,
-            sizeLimits = sizeLimits - ids, order = order.filterNot { it in ids },
+            sizeLimits = sizeLimits - ids, slotOverrides = slotOverrides - ids, order = order.filterNot { it in ids },
         )
     }
 

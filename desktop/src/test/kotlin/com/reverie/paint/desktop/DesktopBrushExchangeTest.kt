@@ -100,6 +100,25 @@ class DesktopBrushExchangeTest {
         assertNotNull(Core.renderPresetPreview(factory, floatArrayOf(), loaded.preset.dynamics.encoded))
     }
 
+    @Test fun slotOverridesTravelToAndroidSeparatelyFromTheOriginalDesktopDefaults() {
+        val slots = BrushSliderSlots(
+            local = true, banks = mapOf(PresetSlider.FLOW to List(9) { if (it == 3) .42 else null }),
+        )
+        val path = "paintoppresets/Fine.kpp"
+        val input = BrushCopyInput(.37f, .1f, BrushSmoothing(), pressureEnabled = false)
+        for (base in listOf(null, input)) {
+            val brush = PortableBrush(BrushCopy("Fine", factory, base), null, "ink", slotOverride = slots)
+            val manifest = JSONObject().put(path, brush.effectiveInput().toBrushJson())
+            val entry = ReverieBrushManifest.decode(ReverieBrushManifest.encode(manifest)).getJSONObject(path)
+            val effective = readBrushInput(entry)
+            assertEquals(slots, effective.sliderSlots)
+            assertEquals(slots, effective.slotOverride(base))
+            assertEquals(base?.smoothing, effective.smoothing)
+            assertEquals(base?.pressureEnabled ?: true, effective.pressureEnabled)
+            assertNull(effective.slotOverride(effective))
+        }
+    }
+
     @Test fun androidManifestPreservesInputWithoutReplacingFactoryDefaults() {
         if (!Core.hasKritaBrushes()) return
         val input = BrushCopyInput(

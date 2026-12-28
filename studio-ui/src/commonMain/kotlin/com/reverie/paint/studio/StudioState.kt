@@ -470,6 +470,7 @@ class StudioState {
     val palettes = StudioPalettes()
     val stamps = StudioStamps()
     val presets = StudioPresets()
+    var globalSliderSlots by mutableStateOf<Map<PresetSlider, List<Double?>>>(emptyMap())
     val activePreset get() = if (stamps.selectedId == null) presets.active else null
     val flipbook = FlipbookOptions()
     val reference = ReferenceState()

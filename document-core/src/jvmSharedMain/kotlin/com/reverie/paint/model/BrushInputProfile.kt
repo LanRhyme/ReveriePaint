@@ -3,7 +3,6 @@ package com.reverie.paint.model
 
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.roundToInt
 
 /** Missing banks inherit live global values. An explicitly cleared bank keeps its nine empty slots. */
 data class BrushInputProfile(
@@ -11,13 +10,13 @@ data class BrushInputProfile(
     val useLocalSlots: Boolean = false,
     val banks: Map<PresetSlider, List<Double?>> = emptyMap(),
 ) {
-    fun slots(slider: PresetSlider, global: List<Double?>): List<Double?> =
-        if (useLocalSlots) banks[slider] ?: global else global
+    val sliderSlots = BrushSliderSlots(useLocalSlots, banks)
+
+    fun slots(slider: PresetSlider, global: List<Double?>) = sliderSlots.slots(slider, global)
 
     fun edit(slider: PresetSlider, global: List<Double?>, index: Int, value: Double?): BrushInputProfile {
-        if (!useLocalSlots) return this
-        val next = editPresetSlots(slider, slots(slider, global), index, value) ?: return this
-        return copy(banks = banks + (slider to next))
+        val updated = sliderSlots.edit(slider, global, index, value)
+        return if (updated == sliderSlots) this else copy(banks = updated.banks)
     }
 
     fun encode(): String = JSONObject().apply {
@@ -50,18 +49,4 @@ data class BrushInputProfile(
             )
         }.getOrElse { BrushInputProfile() }
     }
-}
-
-fun editPresetSlots(
-    slider: PresetSlider,
-    slots: List<Double?>,
-    index: Int,
-    value: Double?,
-): List<Double?>? {
-    if (slots.size != 9 || index !in -1..8 || (index == -1 && value == null)) return null
-    if (value != null && (!value.isFinite() || value < 0 || (slider != PresetSlider.SIZE && value > 1))) return null
-    val next = slots.toMutableList()
-    val slot = if (index == -1) next.indexOfFirst { it == null }.coerceAtLeast(0) else index
-    next[slot] = value?.let { (it * 100.0).roundToInt() / 100.0 }
-    return next
 }

@@ -5,6 +5,8 @@ import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.BrushCopy
 import com.reverie.paint.model.BrushSizeLimits
+import com.reverie.paint.model.BrushSliderSlots
+import com.reverie.paint.model.PresetSlider
 import com.reverie.paint.studio.*
 import java.io.IOException
 import java.nio.file.Files
@@ -27,6 +29,24 @@ class DesktopBrushCatalogTest {
 
     @AfterTest fun cleanup() {
         root.deleteRecursively()
+    }
+
+    @Test fun globalAndLocalSliderSlotsSurviveRelaunchWithoutChangingFactoryDefaults() {
+        val prefs = DesktopPreferences(root)
+        val state = StudioState()
+        prefs.restore(state)
+        val global = mapOf(PresetSlider.FLOW to List(9) { if (it == 4) .35 else null })
+        val slots = mapOf(PresetSlider.SIZE to List<Double?>(9) { null })
+        state.globalSliderSlots = global
+        state.presets.catalog = catalog.copy(
+            slotOverrides = mapOf(factory to BrushSliderSlots(true, slots), copy to BrushSliderSlots(false, slots)),
+        )
+        prefs.save(state)
+        val restored = StudioState()
+        DesktopPreferences(root).restore(restored)
+        assertEquals(global, restored.globalSliderSlots)
+        assertEquals(state.presets.catalog, restored.presets.catalog)
+        assertNull(restored.presets.catalog.copies.getValue(copy).input)
     }
 
     @Test fun folderOrderCopyIdentityOverridesAndSelectionSurviveRelaunch() {

@@ -5,6 +5,8 @@ import com.reverie.paint.model.BrushCopyInput
 import com.reverie.paint.model.BrushCredits
 import com.reverie.paint.model.ReverieBrushManifest
 import com.reverie.paint.model.BrushInputProfile
+import com.reverie.paint.model.BrushSliderSlots
+import com.reverie.paint.studio.PortableBrush
 import org.json.JSONObject
 
 internal fun BrushCredits.toBrushJson() = JSONObject()
@@ -42,3 +44,18 @@ internal fun readBrushInput(data: JSONObject): BrushCopyInput {
         profile.useLocalSlots, profile.banks,
     )
 }
+
+/** Send the effective controls to Android while preserving the untouched baseline for a desktop round-trip. */
+internal fun PortableBrush.effectiveInput(): BrushCopyInput {
+    val original = copy.input ?: BrushCopyInput(0f, 0f, null)
+    val base = slotOverride?.let { original.copy(useLocalSlots = it.local, slots = it.banks) } ?: original
+    val preset = settings?.preset ?: return base
+    return base.copy(
+        streamline = preset.streamline, taper = preset.taper, smoothing = preset.smoothing,
+        pressureEnabled = preset.pressure?.enabled ?: base.pressureEnabled,
+        pressureCurve = preset.pressure?.curve ?: base.pressureCurve,
+    )
+}
+
+internal fun BrushCopyInput.slotOverride(base: BrushCopyInput?): BrushSliderSlots? =
+    sliderSlots.takeUnless { it == (base?.sliderSlots ?: BrushSliderSlots()) }

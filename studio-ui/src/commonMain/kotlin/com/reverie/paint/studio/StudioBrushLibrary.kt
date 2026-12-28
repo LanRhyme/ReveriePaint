@@ -158,10 +158,12 @@ internal class StudioBrushLibrary(val state: StudioState) {
         val item = BrushCopy(name, source, original?.input, credits)
         val icon = duplicate?.let { catalog.icons[it] }
         val limits = duplicate?.let { catalog.sizeLimits[it] }
+        val slots = duplicate?.let { catalog.slotOverrides[it] }
         catalog = catalog.copy(
             copies = catalog.copies + (id to item),
             icons = if (icon == null) catalog.icons else catalog.icons + (id to icon),
             sizeLimits = if (limits == null) catalog.sizeLimits else catalog.sizeLimits + (id to limits),
+            slotOverrides = if (slots == null) catalog.slotOverrides else catalog.slotOverrides + (id to slots),
             order = order,
         ).assign(listOf(id), group)
         if (duplicate != null) {

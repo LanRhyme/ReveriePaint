@@ -95,6 +95,14 @@ class DesktopPreferencesTest {
         checkGallery(DesktopPreferences(root).also { it.restore(StudioState()) })
     }
 
+    @Test fun aFullyTransparentBrushRemainsTransparentOnRestart() {
+        val prefs = DesktopPreferences(root)
+        val state = StudioState().also(prefs::restore)
+        state.opacity = 0f
+        prefs.save(state)
+        assertEquals(0f, StudioState().also(DesktopPreferences(root)::restore).opacity)
+    }
+
     @Test fun quickSliderChoiceAndPortableFlowSurviveRestartIndependentlyOfOpacityAndPresetFlow() {
         val prefs = DesktopPreferences(root)
         fun restore() = StudioState().also(DesktopPreferences(root)::restore)

@@ -827,9 +827,9 @@ internal fun PaintViewModel.loadSliderPresets(key: String): List<Double?> {
         }
     }
     return when (key) {
-        "brushSizePresets" -> listOf(2.0, 5.0, 10.0, 20.0, 40.0, 80.0, 120.0, 200.0, 350.0)
-        "brushOpacityPresets" -> listOf(0.10, 0.25, 0.40, 0.50, 0.65, 0.75, 0.85, 0.95, 1.00)
-        "brushFlowPresets" -> listOf(0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.75, 0.90, 1.00)
+        "brushSizePresets" -> PresetSlider.SIZE.defaults
+        "brushOpacityPresets" -> PresetSlider.OPACITY.defaults
+        "brushFlowPresets" -> PresetSlider.FLOW.defaults
         else -> listOf(null, null, null, null, null, null, null, null, null)
     }
 }
