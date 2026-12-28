@@ -39,7 +39,8 @@
 | 选区 → 边缘和多段套索 | A `PaintViewModelShortcutActions`、`PaintViewModelSelection`，S `StudioKeyboard`、`LassoDraft`，D `DesktopSelectionTools.cpp`。扩展与收缩每次 4 px，可连发。平滑沿用选区面板半径，未设置时取 4 px。羽化固定 8 px。套索可撤点、完成或取消 | 这七项默认不绑定。快捷键从当前蒙版累加，平滑执行先开后闭，单次操作可撤销。面板滑块按原始蒙版重算。桌面还可按 Enter 完成、Esc 取消 | DesktopSelectionCoverageTest、DesktopSessionTest、StudioKeySceneTest |
 | 选区 → 撤销与反选 | A `ReverieCoreSelection.cpp`、`PaintViewModelShortcutActions`，D `DesktopRaster::commitSelection`、`DesktopRaster::invertSelection`。按操作先后撤销和重做，反选以 128 为界。无选区时快捷键反选整张画布 | 临时选区操作不更改作品修订号。保存选区到历史会改变工程，重新载入只改变当前选区。预览未确认不入栈 | DesktopSelectionCoverageTest、DesktopSelectionModesTest、DesktopStoredSelectionTest、LayerTransformTest、DesktopSessionTest |
 | 修饰键与按住拖动 | A ShortcutControls 与 S StudioShortcutEditor 共用 ShortcutDragOptions、ShortcutDragSource 和五种语言的文案。两端用 document-core 的 ShortcutDragState 处理六组按键、工具继承和笔画边界 | 桌面 F1 先暂存，应用后本机保存。R 默认绕视口中心旋转，Q 临时调用 StudioQuickColor。保留 Shift 加中键的独立桌面旋转。系统按键和触控笔仍需逐端实测 | SharedShortcutDragStateTest、StudioDragInputTest、StudioShortcutDragSceneTest、CanvasHoldRotationTest、DesktopPreferencesTest |
-| 主副色与动态渐变 | A QuickColorWindow、QuickOklchWindow 和 S StudioQuickColor、StudioOklch 共用 PaintingQuickColorSwap、PaintingOklchSwap。X 交换，D 恢复黑白，支持自定义按键。D DesktopPreferences 与 DesktopSettingsBackup 保存副色 | Android 松手后可以继续调节手柄，桌面目前松手提交。可选 Krita 预设的渐变笔尖、纹理及试画区混色需要带引擎复测 |
+| 渐变浮条和手柄 | A ToolPanels、CanvasOverlaySections、CanvasTouchViewShapeGesture 和 S StudioGradientPanel、StudioCanvas 共用 PaintingGradientPanel、drawPaintingGradientHandles 和 GradientHandleGeometry。D DesktopSession 预览和确认 | 桌面有 Enter、Esc 和撤销入口，窄窗固定确认和取消。尚缺 Android 的渐变混合模式与仿色设置 |
+| 主副色与动态渐变 | A QuickColorWindow、QuickOklchWindow 和 S StudioQuickColor、StudioOklch 共用 PaintingQuickColorSwap、PaintingOklchSwap。X 交换，D 恢复黑白，支持自定义按键。D DesktopPreferences 与 DesktopSettingsBackup 保存副色 | 动态渐变随当前配色更新至确认。可选 Krita 预设的渐变笔尖、纹理及试画区混色需要带引擎复测 |
 | 快捷颜色窗口 | A QuickColorWindow 与 S StudioQuickColor 共用 PaintingQuickColorPage、PaintingColorTabs、PaintingColorFieldPicker、PaintingSwatchGrid 和模型色转换。色卡数据来自各自的色板库 | 桌面按 Q 随指针弹出，关闭跟随后居中，支持落笔自动收起。Android 贴边和悬浮布局可拖动折叠到浮动手柄，桌面暂用固定面板。桌面按上一次颜色交换，Android 使用独立副色 | StudioQuickColorPageTest、StudioQuickPanelsSceneTest、StudioPaletteSceneTest、StudioCanvasTest、DesktopSettingsBackupTest |
 | 拖动调笔径 | A CanvasShortcutTouch 与 S StudioKeyboard 共用 document-core 的 shortcutBrushSize。三种布局共用 StudioCanvas 输入和 StudioToolPreview 的画布中心预览 | 默认 Ctrl+Alt，可按工具覆盖。Esc 可撤回本次调径。桌面笔径上限仍为 512 px | StudioSizeDragTest、StudioCanvasTest、StudioToolPreviewTest |
 | 快捷缩放与视图复位 | A CanvasTouchView、PaintViewModelShortcutActions，W ShortcutZoom，S StudioCanvas、StudioKeyboard、StudioViewport，D DesktopController。指针锚点、连按、离开和失焦回退、视图锁定在三种布局一致，导航器和工具栏按钮仍居中缩放 | A 普通画布 zoom_100 使用相对适配倍率，桌面 Ctrl+1 维持像素 1∶1。桌面适配即时完成 | StudioShortcutZoomTest、StudioViewCommandsTest、StudioCanvasTest、StudioNavigatorSceneTest，三种布局实窗复测见文末 |
@@ -398,8 +399,19 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 
 ### 主副色与渐变复测
 
-- 对照 Android 主分支的 `PaintViewModelQuickWindows.swapColors`、`PaintViewModelShortcutActions`、`GradientState.getEffectiveStops` 及 `ToolPanels` 的渐变来源。当前选色、比较气泡和副色分开。渐变来源顺序为前景到透明、前景到背景、自定义。自定义色标不跟随换色，动态渐变使用当次按下的颜色。
+- 对照 Android 主分支的 `PaintViewModelQuickWindows.swapColors`、`PaintViewModelShortcutActions`、`GradientState.getEffectiveStops` 及 `ToolPanels` 的渐变来源。当前选色、比较气泡和副色分开。渐变来源顺序为前景到透明、前景到背景、自定义。自定义色标不跟随换色，该轮动态渐变使用当次按下的颜色，后续手柄迁移将配色更新延长到确认时。
 - 使用中文专业布局、软件渲染和同一份 ORA 副本。按住 Q 选择 `#FF4500`，松开后按 X。再按住 Q 连选 `#0068B7`、`#009944`，核对侧栏主色、副色和工具栏主色。点击快捷窗口双色块两次，松开 Q 后点击停靠面板双色块两次。每次交换都核对颜色顺序。
 - 按 Shift + G，从 (206, 318) 水平拖到 (501, 318)。撤销后按 X，沿同一路径复画并撤销。恢复原配色后重启，复画一次。按 D 恢复黑白，再画同一条渐变。分别在保存设置时检查两次启动的主副色，比较每次撤销后的画布及 ORA 文件内容。
 - Linux x64 与 Windows x64 便携包（Wine64）各两次启动，共 27 对 950 × 620 截图。画布取样区 [90, 642) × [160, 508)，22 对完全一致。正反渐变各改变 192,096 个像素，重启后复画与首次一致。黑白渐变改变 144,116 个像素。四次撤销均还原，原始 ORA 未改写。余下 5 对有快捷面板覆盖，取样区相差 6,597–6,674 个像素。全窗口相差 11,507–21,404 个像素，包含文字、工具栏和侧栏。
 - Windows 首测时内容区仍为 1272 × 796，尺寸断言中止。等窗口稳定后按目标尺寸复测。首次退出时脚本还尝试复制未创建的自定义色板文件，核对设置副本一致后在原配置继续重启测试。未覆盖原生 Windows、Android 真机及可选 Krita 引擎的笔画像素。
+
+### 交互渐变手柄、预览和文档边界
+
+- 对照 Android 主分支 `CanvasTouchViewShapeGesture`、`CanvasOverlaySections`、`GradientState`、`ToolPanels` 和 `PaintViewModelTools.commitActiveGradient`。点按按当前视图比例补出对角轴线。命中半径为 28 dp，依次判断内部色标、端点和中轴。两端按反向后的显示位置定位色标，取消拖动还原该色标。移除桌面颜色面板中重复的渐变来源选项，五种形状、颜色来源、反向、重复、独立不透明度和确认操作都在底部浮条。
+- 渐变使用原生图层预览，松手保留手柄，确认取最后一次的端点、颜色和参数。点确定或按 Enter、切出渐变工具、在轴线以外另起渐变都会提交当前有效草稿。短按新建后允许调整，轴线缩短至 4 文档像素以内再点远处则放弃短轴线。预览中按 Esc 或撤销优先取消草稿。重新打开的文件不包含交互手柄。
+- 专业工作区取两个独立配置，打开同一 ORA 副本。第一组从 (205, 307) 拖到 (495, 307)，松手后调整终点、平移中轴、按 X 交换主副色。分别测试键盘和浮条的确认、取消，切回画笔自动提交，再连续创建两条渐变，用两次撤销分别丢弃草稿及上一条已确认渐变。
+- 第二组在测试偏好中载入红、绿、蓝三个色标，初始位置为 0%、25%、100%。沿相同轴线拖绿色色标，反向后再次拖动。展开属性调整不透明度，收起后确认并撤销。核对实际绿色峰值、两端颜色、确认前后的作品修改标记、撤销后的画布与源文件字节。
+- 临时按住 Shift + G 后先松键或先松指针，都按绘制时的形状提交，再还原原工具和渐变类型。拖动中失焦先取消当前手势。用 Compose 场景覆盖焦点切换和临时工具，用桌面会话测试覆盖关闭时的未保存提示。
+- 自动恢复到期时在同一引擎队列内暂时取消原生渐变，写入已确认图层并重建当前预览。测试实际解压恢复 ORA 的 `mergedimage.png`，核对先前笔画仍在、未确认区域透明。继续拖动、确认和撤销后，恢复版本仍与画布匹配。
+- Linux x64 与 Windows x64 便携包（Wine64）均为 950 × 620 中文窗口、软件渲染。共 38 对截图。取样区 [90, 642) × [160, 508)，第一组 25 对全部相同，第二组 13 对中 11 对相同。展开属性期间的两帧分别差 1,029 和 1,024 个像素，差异全部在浮条的 [253, 532) × [474, 486)。收起浮条与确认后的像素均相同。两端绿色峰值的横坐标均依次为 277、321、377、429。保存的内部色标位置同为 0.2241379。同一滑块拖动显示 49%，Linux 和 Wine64 分别写入 0.4897357 和 0.4918584。两端原始 ORA 未改写。
+- 全窗口相差 14,177–46,121 个像素，包括字体、侧栏及定时消息。最大差异出现在撤销第二条渐变草稿时，Linux 恰好显示了恢复副本提示。初期脚本在运行库替换或内容区尺寸不稳定时中断，还有一次未按属性展开后的新位置点击收起。最终待构建安装完成、作品已加载、内容区稳定后重新运行两组操作，排除上述失败样本。尚未验证原生 Windows 及 Android 真机。
