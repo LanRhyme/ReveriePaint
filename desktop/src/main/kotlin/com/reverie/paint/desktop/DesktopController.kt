@@ -3,7 +3,6 @@ package com.reverie.paint.desktop
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
@@ -82,7 +81,6 @@ internal class DesktopController(
 ) {
     private val tasks = CoroutineScope(SupervisorJob() + Dispatchers.Swing)
     private val previewIO = Dispatchers.IO.limitedParallelism(2)
-    val waveCapture = DesktopWaveCapture()
     val state = session.state
     val localBackups = DesktopLocalBackups(this, tasks)
     val painting get() = state.document.width > 0
@@ -99,6 +97,7 @@ internal class DesktopController(
     var settingsStart by mutableStateOf(SettingsSubPage.MAIN)
     var creationBack: (() -> Unit)? = null
     var dashboardBack: (() -> Unit)? = null
+    var requestCanvasReturn: (() -> Unit)? = null
     var galleryBack: (() -> Unit)? = null
     var galleryDrop: ((List<File>) -> Unit)? = null
     val canImportGallery get() = !painting && !blocked && !state.busy && !setupRequired && !settingsOverCanvas
@@ -288,7 +287,7 @@ internal class DesktopController(
             Command.SaveTemplate -> session.properties { modal = Modal.SaveTemplate(it.dpi ?: 300) }
             Command.Export -> save(export = true)
             Command.Home -> guard(autoSave = !state.promptSaveOnExit) {
-                withPageSnapshot(session::returnHome)
+                requestCanvasReturn?.invoke() ?: session.returnHome()
             }
             Command.Settings -> if (painting) {
                 state.cancelShortcutInput()
@@ -386,25 +385,7 @@ internal class DesktopController(
 
     fun open(file: File, card: Rect? = null) {
         if (blocked || state.busy || settingsOverCanvas || brushStudio) return
-        guard {
-            if (card == null || painting) session.open(file.absoluteFile)
-            else withPageSnapshot { image ->
-                session.open(file.absoluteFile, wave = CanvasOpeningWave.start(state, card, image))
-            }
-        }
-    }
-
-    private fun withPageSnapshot(proceed: (ImageBitmap?) -> Unit) {
-        if (!waveCapture.attached || !CanvasOpeningWave.enabled(state)) return proceed(null)
-        state.busy = true
-        tasks.launch(start = CoroutineStart.UNDISPATCHED) {
-            val image = try {
-                waveCapture.take()
-            } finally {
-                state.busy = false
-            }
-            proceed(image)
-        }
+        guard { session.open(file.absoluteFile, card = card) }
     }
 
     private fun guard(autoSave: Boolean = false, proceed: () -> Unit) {

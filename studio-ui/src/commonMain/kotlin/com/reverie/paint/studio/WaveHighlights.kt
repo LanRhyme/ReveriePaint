@@ -23,7 +23,7 @@ import com.reverie.paint.model.WaveParticle
 import com.reverie.paint.model.WaveRgb
 import kotlin.math.max
 
-/** Shared Compose path for the Android fallback and the desktop window. */
+/** Compose fallback for the Android transition host on devices without AGSL. */
 fun DrawScope.drawWaveFrame(
     wPx: Float,
     hPx: Float,
@@ -105,7 +105,7 @@ fun DrawScope.drawWaveFrame(
     drawWaveHighlights(front, style, palette, density)
 }
 
-/** Shared Android fallback and desktop opening wave. No document pixels or screen snapshots are needed. */
+/** Wave highlights can be drawn independently of the outgoing snapshot. */
 fun DrawScope.drawWaveHighlights(
     front: WaveFront,
     style: DistortionWaveStyle,

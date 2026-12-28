@@ -122,7 +122,7 @@ internal fun LazyGridState.beforeGalleryBatch() {
 private data class GalleryScan(val artworks: List<HomeArtwork>, val complete: Boolean)
 
 @Composable
-internal fun DesktopHome(controller: DesktopController) {
+internal fun DesktopHome(controller: DesktopController, returning: Boolean, covered: Boolean) {
     val state = controller.state
     val prefs = controller.prefs
     val colors = homePalette()
@@ -132,7 +132,8 @@ internal fun DesktopHome(controller: DesktopController) {
     val activeGrid by rememberUpdatedState(grid)
     var generation by remember { mutableIntStateOf(0) }
     val files = prefs.gallery
-    val scan by produceState(GalleryScan(emptyList(), false), files, generation) {
+    val scan by produceState(GalleryScan(emptyList(), false), files, generation, covered) {
+        if (covered) return@produceState
         // Limit work in flight and publish the first screen before scanning the rest of the index.
         val found = mutableListOf<HomeArtwork>()
         val batches = files.chunked(12)
@@ -158,10 +159,10 @@ internal fun DesktopHome(controller: DesktopController) {
     val scope = rememberCoroutineScope()
     val profile = state.authorProfiles.active.profile
     val open: (HomeArtwork, Rect?) -> Unit = { item, rect -> controller.open(File(item.key), rect) }
-    val returning = controller.session.openingWave?.takeIf { it.returning }
-    val track = remember(returning) { returning?.let { it::track } }
     val create = { controller.execute(Command.New) }
-    val now by produceState(System.currentTimeMillis()) {
+    val now by produceState(System.currentTimeMillis(), covered) {
+        if (covered) return@produceState
+        value = System.currentTimeMillis()
         while (true) {
             kotlinx.coroutines.delay(60_000L - value.mod(60_000L))
             value = System.currentTimeMillis()
@@ -170,7 +171,7 @@ internal fun DesktopHome(controller: DesktopController) {
     val localOffset = TimeZone.getDefault().getOffset(now).toLong()
     val localNow = now + localOffset
     val selection = controller.homeTab
-    val importGallery = galleryImporter(controller, selection == 1 && !overlay) { text ->
+    val importGallery = galleryImporter(controller, !covered && selection == 1 && !overlay) { text ->
         scope.launch {
             feedback.dismiss()
             feedback.showSnackbar(text)
@@ -193,7 +194,7 @@ internal fun DesktopHome(controller: DesktopController) {
             if (scan.complete) appearance.homeHeroKey = hero?.key
         }
         val notice = stringResource(Res.string.theme_home_shader_auto_disabled_toast)
-        DesktopBackdrop(controller, selection == 2, hero) {
+        if (!covered) DesktopBackdrop(controller, selection == 2, hero) {
             appearance.homeShaderEnabled = false
             scope.launch { feedback.showSnackbar(notice) }
         }
@@ -201,7 +202,7 @@ internal fun DesktopHome(controller: DesktopController) {
             when (tab) {
                 0 -> HomeDashboard(
                     artworks, thumbnail, open, create,
-                    onHeroBounds = track, dashboard = dashboard, registerBack = { controller.dashboardBack = it },
+                    dashboard = dashboard, registerBack = { controller.dashboardBack = it },
                     selectedHero = hero?.key, onSelectHero = { appearance.homeHeroKey = it },
                     onQuickCreate = { width, height -> controller.session.create(width, height) },
                     onGallery = { controller.tab = 1 }, onSettings = { controller.tab = 2 },
@@ -252,7 +253,7 @@ internal fun DesktopHome(controller: DesktopController) {
                 )
                 1 -> HomeGallery(
                     artworks, thumbnail, open, create, onImport = importGallery,
-                    onReturnBounds = track, onRefresh = { generation++ }, onForget = prefs::forgetProjects,
+                    skipEntrance = returning, onRefresh = { generation++ }, onForget = prefs::forgetProjects,
                     preferences = prefs.galleryOptions, folders = prefs.galleryFolders, grid = grid,
                     hasCustomBg = prefs.wallpaper.image != null, onSelectionModeChange = { selecting = it },
                     files = remember(controller, copySuffix) {

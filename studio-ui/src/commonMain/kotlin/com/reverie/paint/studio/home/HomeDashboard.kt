@@ -95,7 +95,6 @@ fun HomeDashboard(
     selectedHero: String? = null,
     onSelectHero: ((String) -> Unit)? = null,
     registerBack: ((() -> Unit)?) -> Unit = {},
-    onHeroBounds: ((String, Rect) -> Unit)? = null,
     dashboard: DashboardArtworks<HomeArtwork> = remember(artworks) { dashboardArtworks(artworks) },
 ) {
     val colors = homePalette()
@@ -135,9 +134,6 @@ fun HomeDashboard(
         val phone = maxWidth < 600.dp
         HomeDashboardLayout(
             colors, cards, Builtin(HomeCardId.CONTINUE_ARTWORK), editing,
-            onBounds = { key, rect ->
-                if (key.id == HomeCardId.CONTINUE_ARTWORK && hero != null) onHeroBounds?.invoke(hero.key, rect)
-            },
             onStartEditing = { editing = true },
             onMove = { from, target -> onLayoutChange(layout.moveTo(from, target)) },
             onHide = { onLayoutChange(layout.toggleVisibility(it)) },

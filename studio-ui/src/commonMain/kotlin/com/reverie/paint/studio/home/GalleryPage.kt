@@ -121,7 +121,7 @@ fun HomeGallery(
     grid: LazyGridState = rememberGalleryGridState(folders.current),
     hasCustomBg: Boolean = false,
     onSelectionModeChange: (Boolean) -> Unit = {},
-    onReturnBounds: ((String, Rect) -> Unit)? = null,
+    skipEntrance: Boolean = false,
 ) {
     val colors = homePalette()
     val current = folders.current
@@ -259,7 +259,6 @@ fun HomeGallery(
                         ).galleryDragItem(
                             frame.drag, entry, active && menu == null && dialog == null, selecting,
                             item.key in selection,
-                            onBounds = if (active) onReturnBounds else null,
                             onModifiedClick = if (onForget != null) ::select else null,
                             onSwipe = { key, add ->
                                 if (key in keys && (key in selected.keys) != add) selected = selected.toggle(key)
@@ -281,7 +280,7 @@ fun HomeGallery(
                         GalleryTile(
                             entry, colors, thumbnail, preferences.showMeta, layout.denseCard, selecting,
                             item.key in selection,
-                            rememberGalleryEntrance(entrance, item.key, index, skipAnimation = onReturnBounds != null),
+                            rememberGalleryEntrance(entrance, item.key, index, skipAnimation = skipEntrance),
                             onClick = { if (selecting) select() else openEntry() },
                             onTitleClick = {
                                 when {

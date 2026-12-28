@@ -4,7 +4,6 @@ package com.reverie.paint.desktop
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.model.SelectionShape
@@ -104,13 +103,11 @@ internal class DesktopSession(
     val frame: List<DisplayTile> get() = frames.snapshot()
     val drawTiles: TileRenderer = { quality -> frames.draw(this, quality) }
 
-    private var openedCard: Rect? = null
-    var openingWave by mutableStateOf<CanvasOpeningWave?>(null)
+    // Root coordinates of the card that supplied the current document, independent of brush input.
+    var canvasCard by mutableStateOf<Rect?>(null)
         private set
-
-    fun finishOpeningWave(wave: CanvasOpeningWave) {
-        if (openingWave === wave) openingWave = null
-    }
+    var loadingProject by mutableStateOf(false)
+        private set
 
     fun monitorTiles(meter: DesktopTileMeter?) {
         display.meter = meter
@@ -240,7 +237,7 @@ internal class DesktopSession(
     }
 
     /** The discard/save decision was made after draining the last pen-up. Keep the application session alive. */
-    fun returnHome(outgoing: ImageBitmap? = null) = submit(true) {
+    fun returnHome() = submit(true) {
         clearRecovery(includeRestored = true)
         closeDocument()
         savedFile = null
@@ -249,10 +246,7 @@ internal class DesktopSession(
         publish {
             history.reset()
             frames.present(emptyList())
-            openingWave = CanvasOpeningWave.start(
-                state, openedCard, outgoing, returning = true, project = (target ?: source)?.absolutePath,
-            )
-            openedCard = null
+            canvasCard = null
             state.document = StudioDocument(0, 0, emptyList(), -1, false, false, false)
             state.pigmentMixing = false
             state.clearOverlayPanels()
@@ -450,10 +444,7 @@ internal class DesktopSession(
         }
     }
 
-    private fun refresh(
-        reset: Boolean = false, stroke: Boolean = false, wave: CanvasOpeningWave? = null,
-        done: (DocumentInfo) -> Unit = {},
-    ) {
+    private fun refresh(reset: Boolean = false, stroke: Boolean = false, done: (DocumentInfo) -> Unit = {}) {
         if (reset) {
             Core.setUndoLimit(state.maxUndoSteps)
             checkpointMinutes = 0
@@ -482,10 +473,7 @@ internal class DesktopSession(
             if (reset || (state.selectionMoveOrigin != null && state.document != doc)) state.finishSelectionMove()
             state.document = doc
             state.pigmentMixing = version.pigmentMixing
-            if (reset) {
-                openedCard = wave?.card
-                openingWave = wave ?: CanvasOpeningWave.start(state)
-            }
+            if (reset) canvasCard = null
             state.sampling.syncReference(doc.referenceLayer?.id, reset)
             state.savedSelections.publish(saved, reset)
             state.hasCheckpoint = checkpointIsCurrent
@@ -501,8 +489,8 @@ internal class DesktopSession(
         }
         publish {
             if (exclusive) {
+                loadingProject = false
                 state.busy = false
-                openingWave = null
             }
             history.reset()
             state.panelEvasion.cancel()
@@ -524,13 +512,13 @@ internal class DesktopSession(
     }
 
     private fun submit(
-        exclusive: Boolean = false, historyStep: Boolean = false, opening: CanvasOpeningWave? = null, block: () -> Unit,
+        exclusive: Boolean = false, historyStep: Boolean = false, loading: Boolean = false, block: () -> Unit,
     ) {
         if (disposed || state.busy || drawing) return
         if (!historyStep) state.history.dismiss()
         if (exclusive || historyStep) state.layerFlash.cancel()
         if (exclusive) {
-            openingWave = opening
+            loadingProject = loading
             state.busy = true
         }
         engine.execute {
@@ -570,8 +558,8 @@ internal class DesktopSession(
 
     fun open(
         file: File, restore: Boolean = false, asTemplate: Boolean = false,
-        imagePigmentMixing: Boolean = false, wave: CanvasOpeningWave? = null, done: () -> Unit = {},
-    ) = submit(true, opening = wave) {
+        imagePigmentMixing: Boolean = false, card: Rect? = null, done: () -> Unit = {},
+    ) = submit(true, loading = true) {
         require(!restore || !asTemplate)
         val beforeOpen = FileVersion.observe(file)
         if (restore) recovery.requireOffered(file)
@@ -591,7 +579,9 @@ internal class DesktopSession(
         stats.load(initial, revision)
         if (asTemplate) creationStats?.recordCanvas()
         savedVersion = if (independent) null else stats.version(revision)
-        refresh(reset = true, wave = wave) {
+        refresh(reset = true) {
+            loadingProject = false
+            canvasCard = card
             recovered = restore
             source = file.takeUnless { independent }
             target = file.takeIf { writable && !independent }
@@ -960,7 +950,6 @@ internal class DesktopSession(
             return
         }
         if (disposed || state.busy || drawing || error != null) return
-        openingWave = null
         state.layerFlash.cancel()
         val doc = state.document
         if (!x.isFinite() || !y.isFinite() || doc.width <= 0 || doc.height <= 0) return

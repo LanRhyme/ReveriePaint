@@ -105,13 +105,12 @@ class GallerySceneTest {
         val folders = GalleryFolders()
         folders.create("Series", artworks.take(40).map { it.key }.toSet())
         var visible by mutableStateOf(true)
-        val measured = mutableSetOf<String>()
         lateinit var grid: LazyGridState
         val scene = ImageComposeScene(720, 540) {
             grid = rememberGalleryGridState(folders.current)
             if (visible) HomeGallery(
                 artworks, { null }, { _, _ -> }, {}, {}, folders = folders, grid = grid,
-                onReturnBounds = { key, rect -> if (!rect.isEmpty) measured.add(key) },
+                skipEntrance = true,
             )
         }
         var time = 0L
@@ -137,11 +136,8 @@ class GallerySceneTest {
             assertTrue(child > root)
             visible = false
             render()
-            measured.clear()
             visible = true
             render()
-            assertTrue(measured.isNotEmpty())
-            assertTrue(measured.all { it.removePrefix("p").toInt() < 40 })
             assertEquals(child, grid.firstVisibleItemIndex)
             folders.up()
             render()

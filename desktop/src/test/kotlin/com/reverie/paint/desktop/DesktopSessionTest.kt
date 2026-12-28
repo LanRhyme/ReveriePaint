@@ -714,7 +714,7 @@ class DesktopSessionTest {
         event { controller.open(directory.resolve("unavailable.ora"), rect) }
         waitForIo()
         assertNotNull(session.error)
-        assertNull(session.openingWave)
+        assertNull(session.canvasCard)
         assertFalse(controller.painting)
         event {
             session.error = null
@@ -722,46 +722,23 @@ class DesktopSessionTest {
         }
         waitForIo()
         assertNull(session.error)
-        assertEquals(rect, assertNotNull(session.openingWave).card)
+        assertEquals(rect, session.canvasCard)
         event { controller.execute(Command.Home) }
         waitForIo()
-        val back = assertNotNull(session.openingWave)
-        assertTrue(back.returning)
-        assertEquals(rect, back.card)
-        val moved = rect.translate(30f, 40f)
-        event { back.track(file.absolutePath, moved) }
-        assertEquals(moved, back.card)
-        event { session.create(128, 64) }
+        assertFalse(controller.painting)
+        assertNull(session.canvasCard)
+        event { session.open(file, card = rect) }
         waitForIo()
-        assertNull(assertNotNull(session.openingWave).card)
-    }
-
-    @Test
-    fun canvasWaveBelongsToOneOpenedDocumentAndEndsAtTheFirstDab() {
-        val first = assertNotNull(session.openingWave)
-        val image = directory.resolve("test.png")
-        ImageIO.write(BufferedImage(96, 64, BufferedImage.TYPE_INT_ARGB), "png", image)
-        event { session.open(image) }
-        waitForIo()
-        assertNull(session.error)
-        val second = assertNotNull(session.openingWave)
-        assertNotSame(first, second)
         edit {
-            finishOpeningWave(first)
-            assertSame(second, openingWave)
             down(16f, 20f, 1f, StudioTool.Brush)
-            assertNull(openingWave)
             up()
         }
+        assertEquals(rect, session.canvasCard)
         assertTrue(state.document.canUndo)
-        assertNull(session.openingWave)
-        event {
-            state.appearance.canvasOpenWaveEnabled = false
-            session.create(64, 64)
-        }
+        event { session.create(128, 64) }
         waitForIo()
         assertNull(session.error)
-        assertNull(session.openingWave)
+        assertNull(session.canvasCard)
     }
 
     @Test

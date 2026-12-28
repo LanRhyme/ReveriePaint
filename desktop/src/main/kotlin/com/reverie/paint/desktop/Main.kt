@@ -3,6 +3,7 @@ package com.reverie.paint.desktop
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,15 +104,25 @@ fun main(args: Array<String>) {
                 }
             }
             val paintingSurface = controller.painting && !controller.settingsOverCanvas && controller.modal != Modal.New
-            StudioTheme(state, painting = paintingSurface) {
-                Box(Modifier.fillMaxSize()) {
-                    DesktopWaveStage(controller.waveCapture) {
+            val outerText = LocalTextStyle.current
+            StudioTheme(state) {
+                DesktopCanvasStage(controller, background = { returning, covered ->
+                    // Keep the create page mounted while RevoUI captures the outgoing frame.
+                    var creating by remember { mutableStateOf(controller.modal == Modal.New) }
+                    if (!controller.painting || covered) SideEffect { creating = controller.modal == Modal.New }
+                    if (!covered && (controller.modal == Modal.New || (controller.painting && creating))) {
+                        CreateProjectPage(controller)
+                    } else {
+                        DesktopHome(controller, returning, covered)
+                    }
+                }) {
+                    val metrics = if (paintingSurface) outerText else LocalTextStyle.current
+                    CompositionLocalProvider(LocalTextStyle provides metrics) {
                         when {
                             controller.modal == Modal.New -> CreateProjectPage(controller)
                             controller.settingsOverCanvas -> DesktopSettings(
                                 controller, initialPage = controller.settingsStart,
                             ) { controller.settingsOverCanvas = false }
-                            !controller.painting -> DesktopHome(controller)
                             controller.brushStudio -> DesktopBrushWorkbench(session) { controller.brushStudio = false }
                             else -> {
                                 val extract = stringResource(Res.string.palettes_extract)
@@ -145,14 +156,9 @@ fun main(args: Array<String>) {
                             }
                         }
                     }
-                    session.openingWave?.let { wave ->
-                        DesktopCanvasWave(
-                            wave, state.dark, gathering = !controller.painting && !wave.returning,
-                            finish = session::finishOpeningWave,
-                        )
-                    }
                 }
-                DesktopDialogs(controller)
+                val metrics = if (paintingSurface) outerText else LocalTextStyle.current
+                CompositionLocalProvider(LocalTextStyle provides metrics) { DesktopDialogs(controller) }
             }
         }
     }
