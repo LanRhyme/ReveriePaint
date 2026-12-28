@@ -34,6 +34,7 @@
 | 专业工作区 | A ui/painting/workspace/StudioWorkspace、StudioDrag，S DockWorkspace、DockInteraction，W Workspace、WorkspaceGeometry、DockDrag。拖动、停靠、合并标签、浮窗缩放、锁定、恢复 | A ui/painting/workspace/StudioContent 还有插件窗。S StudioControls 的 studioPanels 未接插件窗，D DesktopPreferences.forDesktop 在导入时过滤。锁定时可临时打开隐藏的画笔等编辑器 | DockWorkspaceSceneTest、DockDragTest。按 Shift 浮出，拖动中 Esc 或失焦，核对原位置和单画布 |
 | 快捷面板 | A ui/painting/PaintingQuickWindows、workspace/StudioContent，S StudioWorkspace、StudioQuickActions。快捷操作、画笔、颜色、OKLCH、图层、混色、参考和时间轴 | 桌面非专业模式的扩展窗共用同一弹层，专业模式可分组。桌面参考面板也承载导航器，时间轴按帧图层工作 | StudioQuickPanelsSceneTest、StudioNavigatorSceneTest、StudioTimelineSceneTest。缩到窄窗切换多个面板，检查焦点和关闭 |
 | 全部工具与固定栏 | A ui/painting/panels/AllToolsPanel、ToolbarCustomizeDialog，S PaintingAllTools、PaintingToolbarCustomizer、StudioAllTools。分组、排序、显隐、重选画笔呼出笔刷库 | A 可显示插件、文字、涂抹等入口。桌面按 StudioTool 和附加动作枚举，形状及两种渐变可独立选，未列出插件工具及文字编辑 | StudioAllToolsSceneTest、PaintingToolsTest。移空固定栏后从更多恢复，拖动时取消再完成 |
+| 测量 | A MeasurePanel、S PaintingMeasure 共享面板、28 dp 端点命中和反色线条。拖动创建，靠近端点可调整，面板可清除或设置线宽 | 屏幕旋转、镜像不改变文档读数。测量不参与保存与撤销 | StudioMeasureTest、StudioAllToolsSceneTest、DesktopSessionTest |
 | 工具参数与画布输入 | A ui/painting/panels/、canvas/，S StudioSelectionPanel、StudioSamplingPanels、StudioShapes、StudioCanvas、StudioKeys，D DesktopController、DesktopSession。选区、取色、桶填、圈涂、形状与笔刷均接实际操作 | Android 的返回键还可退回画笔。桌面 Esc 按上下文取消拖动、笔画、套索、弹层或全屏，快捷键可自定义。触控手势和按笔键能力依赖宿主 | PaintingPanelSceneTest、StudioKeySceneTest、DesktopSessionTest。工具属性改动后落笔，取消并核对撤销和原选区 |
 
 ## 一级设置
@@ -63,7 +64,7 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 | 齿轮 → 画布 | 信息、时长、笔数、图层数、JVM 堆，保存/另存、最近自动保存快照、导图为层、盖印、尺寸、水平/垂直视图翻转、滤镜。盖印走 `NodeAction.StampVisible`，翻转走 `viewport.mirror` | 无 Android 手动释放缓存/清空撤销历史、长按翻转整个文档。视图翻转不改像素 | StudioGearSceneTest、DesktopSessionTest |
 | 齿轮 → 导出 | PNG、JPEG、无损 WebP、TIFF、满足图层条件时 PSD，保存模板。可独立成帧时进入动画预览并导出 GIF / PNG 序列 ZIP。D `files/DocumentFiles`、`AnimationFiles` | ORA/REVP 走工程保存。无该页的 KRA、MP4、系统相册分享、无限画布选区导出、延时摄影 | DesktopGearTest、StudioGearSceneTest、DesktopSessionTest |
 | 齿轮 → 设置 | 模拟压感与强度、全局笔画平滑与解除预设覆盖，颜料混合切换（D `DesktopSession` 更新文档元数据和引擎状态），进入视图、颜色与手势子页，跳转手写笔、主题、快捷键、插件、更多设置 | 未接重播引导 | StudioGearSceneTest、HomeSettingsSceneTest |
-| 设置 → 视图与显示 | S `StudioGearView` 使用共用返回栏和开关，直达全局布局，修改滑块样式、图层标题、撤销提示和滑动撤销条。S `StudioCanvas` 读取放大插值和像素网格，沿用 Android `CanvasDecorGeometry` 的缩小采样及旋转裁剪。放大插值默认关，像素网格默认开，4 倍起渐显至 8 倍，与背景格独立 | 不修改作品或导出像素。已接旋转开关与吸附，面板固定在布局设置里。S PaintingLayerFlash 共用切层提示，桌面预览长边上限 512，Android 为 2048。未接面板自动隐藏、笔径随缩放和 ABR 混合策略 | StudioGearSceneTest、StudioCanvasTest、CanvasDecorGeometryTest、DesktopSettingsBackupTest |
+| 设置 → 视图与显示 | S `StudioGearView` 使用共用返回栏和开关，直达全局布局，修改滑块样式、图层标题、撤销提示和滑动撤销条。S `StudioCanvas` 读取放大插值和像素网格，沿用 Android `CanvasDecorGeometry` 的缩小采样及旋转裁剪。放大插值默认关，像素网格默认开，4 倍起渐显至 8 倍，与背景格独立 | 不修改作品或导出像素。已接旋转开关与吸附，面板固定在布局设置里。S PaintingLayerFlash 共用切层提示，桌面预览长边上限 512，Android 为 2048。运笔靠近固定面板会淡至半透明，专业停靠布局保持原样。默认笔径上限取画布长边的一半并受桌面 512 px 限制，和视图缩放无关。ABR 目前读取采样笔尖，未解析双笔刷预设的混合策略 | StudioGearSceneTest、StudioCanvasTest、CanvasDecorGeometryTest、DesktopSettingsBackupTest |
 | 设置 → 颜色设置 | S `PaintingLoupeSettings` 设置取色镜、偏移。色轮内圈与色方共用 `PaintingColorFieldPicker`，按下时保存原色，双半圆同时显示原色和实时色，外圈不触发。默认开启，开关随本地偏好和设置备份保存 | 未接移动端长按取色、灵敏度及仅笔模式。普通鼠标无笔尖或手指识别 | StudioGearSceneTest、StudioColorComparisonSceneTest、ColorCompareBubbleGeometryTest、DesktopAppearanceTest |
 | 设置 → 手势 | 滚轮/触控板缩放灵敏度 25–200%，画布与导航器均响应小数滚动，默认单格 1.2 倍。中键平移，Shift + 中键横拖绕按下点旋转。与视图页共用旋转开关和 0–30° 直角吸附，默认 1°，复用 Android `RotationSnapGesture`。可恢复手势默认值 | 快捷键及按钮旋转仍为 15°。触控板依赖系统投递滚动量。未接原生多指映射、长按取色或系统返回手势 | StudioGearSceneTest、StudioCanvasTest、StudioNavigatorSceneTest、SharedViewportTest、RotationSnapGestureTest |
 | 笔刷工作台 | S `StudioBrushEditor.editorTabs` 常驻通用、笔尖、笔画。预设增加动态、预设页，颜色、纹理、遮罩依引擎能力显示。原生栅格模式另接纹理和遮罩。D `DesktopSession`、`DesktopRasterSurface` | Android 列出八个标签。桌面按已有字段开放编辑，动态曲线的方向是运笔方向，不代表笔杆倾斜 | PresetDynamicsTest、DesktopBrushSurfaceTest、KritaBrushStrokeTest |
@@ -110,3 +111,27 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 - 图层混合改为擦除后，合成图有 37,115 个像素变为非完全不透明。改动前后分别导出无损 WebP 和 TIFF，独立解码与各自的 ORA 合成图比对，含透明区域的 RGBA 差异为零。TIFF 的横纵分辨率均为 300 DPI。
 
 本轮 Android 验证限于源代码对照、共享模块和应用宿主测试、原生符号检查、调试包构建。Windows 运行环境为 Wine64。仍需用 Android 实机和原生 Windows 复查逐页画面、系统对话框、硬件笔压、触控和高频输入。双端数据见[桌面移植计划](DESKTOP-KMP.md)。
+
+## 2026-12-28 追加实测
+
+`f644b40f` 的 Linux 四模块通过 1,139 项。Android 三模块宿主测试通过 284 项，应用测试通过 3,137 项、跳过 33 项，调试包构建通过。另用 Wine64 复跑 Windows 包的 596 项桌面宿主测试。
+
+| 路径 | 实际操作与结果 |
+|---|---|
+| Windows 与 Linux x64 便携包 | 使用各自包内 JRE 17，打开上一轮导出的透明 WebP，导入 1440 × 960 TIFF 为图层，撤销、重做并保存 ORA。五个阶段的 426 × 284 画布区逐像素一致。两份工程的各层 RGBA 与源图完全一致，合成图也相同。源文件未修改。Linux 还测了反向打开和导入 |
+| 当前快照 | Linux 窗口分两次落笔，间隔一分钟。核对两份历史的缩略图和时间，另存较早一份，选择打开副本并在未保存提示中保存原作品。副本与第一次快照字节相同，原作品的各层及合成图与第二次快照一致 |
+| 切层提示 | Linux 实窗开启图层切换内容闪现，在底纸和绘画层之间切换，采集 11 帧。强调色覆盖圆环笔迹，淡出后 426 × 284 画布区恢复原像素，开关随偏好保存 |
+| 画廊 | 先导入五份作品，在七项中 Ctrl 单选、Shift 连选、点击标题移除一项、Ctrl + Shift 追加到六项，Esc 返回普通模式。实体触摸及手写笔仍待测 |
+| 文件框焦点 | 无窗口管理器的 Xvfb 关闭 Swing 文件框后出现过窗口失焦。加入 XFCE 窗口管理器后，在 800 × 540 画布上连续三次按 Ctrl + O 正常打开 TIFF 和两个 ORA，三次焦点均回到画布 |
+| 设置导航 | `3f678724` 修复窄窗进入详情后目录滚动丢失。回归测试复现 240 回落到 0，修复后保持 240。Linux 实窗从作者档案、同步与备份、插件管理等页返回时原入口仍在相同位置 |
+
+## 2026-12-28 测量、面板与笔径
+
+`ac14ea5b` 的 Linux 四模块共通过 1,152 项，Android 三个共享模块通过 289 项宿主测试，应用通过 3,137 项、跳过 33 项。另在 Wine64 下使用包内 Windows JRE 17 复跑 600 项桌面模块测试。以下是两种便携包和 Linux 开发构建的实窗操作。Windows 仍需原生系统复测。
+
+| 环境 | 结果 |
+|---|---|
+| Linux 和 Windows 包 | 重跑 WebP 打开、TIFF 导入、撤销、重做和保存。五阶段画布区域差异均为 0，两层 RGBA 各自与源图一致，两个 ORA 的合成结果一致 |
+| Linux 和 Windows 包 | 从全部工具选择测量，拖出斜线 620 px、−22.6°，再移动端点至 728 px、0°。两次读数一致，标签字体和边界有差异。加粗、镜像、旋转再复位清除，两端 600 × 400 验证区域都回到原像素，原文件逐字节未改 |
+| Linux 开发构建 | 悬浮布局固定图层面板，同一笔两次靠近，面板内同一像素的 RGB 从 (40,41,47) 变到 (147,147,150)，移远、抬笔均还原。撤销后退出没有改动原文件 |
+| Linux 开发构建 | 按 310 px 设置打开 32 × 32 PNG，上限降至 16 px。缩放后关闭再开启跟随开关，光标和画布截图的检查区域完全相同。换回 1440 × 960 ORA 后光标恢复到约 92 屏幕像素，退出后保存的请求值仍为 310 px |
