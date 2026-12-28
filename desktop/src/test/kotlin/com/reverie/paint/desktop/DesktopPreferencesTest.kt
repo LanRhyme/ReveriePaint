@@ -592,7 +592,7 @@ class DesktopPreferencesTest {
             liquify = liquify.copy(mode = WarpMode.Left, size = 419.5f, strength = .55f, hardness = .76f)
             mixing.pigment = false
             mixing.radius = 42f
-            shortcuts = shortcuts.assign(Command.Undo, 1, "Ctrl+U").assign(StudioTool.Brush, 0, null)
+            shortcuts = shortcuts.assign(Command.Undo, 1, "Ctrl+U", transfer = true).assign(StudioTool.Brush, 0, null)
             tool = StudioTool.Eraser
             tip = BrushTip.Soft
             diameter = 325.75f

@@ -15,11 +15,16 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.input.pointer.PointerEventType.Companion.Move
 import androidx.compose.ui.input.pointer.PointerEventType.Companion.Press
 import androidx.compose.ui.input.pointer.PointerEventType.Companion.Release
+import androidx.compose.ui.semantics.*
 import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
+import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoStyle
 import top.reverienook.revo.ui.RevoTheme
@@ -40,6 +45,24 @@ class StudioFilterGestureSceneTest {
                 time += 16
                 scene.render(time * 1_000_000).close()
             }
+        }
+
+        fun find(id: StringResource): SemanticsNode {
+            val label = runBlocking { getString(id) }
+            fun visit(node: SemanticsNode): SemanticsNode? {
+                if (node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true ||
+                    node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
+                ) return node
+                return node.children.firstNotNullOfOrNull(::visit)
+            }
+            return assertNotNull(scene.semanticsOwners.firstNotNullOfOrNull { visit(it.rootSemanticsNode) }, label)
+        }
+
+        fun click(id: StringResource) {
+            val action = generateSequence(find(id)) { it.parent }
+                .firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }
+            assertTrue(assertNotNull(action)())
+            render()
         }
 
         fun pointer(type: PointerEventType, x: Int, secondary: Boolean = false) {
@@ -64,6 +87,56 @@ class StudioFilterGestureSceneTest {
         }
 
         override fun close() = scene.close()
+    }
+
+    @Test fun blurCategoryShortcutOpensTheGroupAndBackReturnsToTheLibrary() {
+        val state = StudioState()
+        val requests = mutableListOf<PixelFilterPreview>()
+        var dismissed = 0
+        Preview {
+            StudioPixelFilterDialog(
+                state, null, requests::add, { fail("Unexpected commit") }, { dismissed++ },
+                entry = Command.FilterCategoryBlur,
+            )
+        }.use { ui ->
+            ui.find(Res.string.filter_cat_blur_smooth)
+            ui.find(Res.string.filter_name_gaussian_blur)
+            ui.click(Res.string.common_back)
+            ui.find(Res.string.filter_library_title)
+            assertEquals(0, dismissed)
+            ui.click(Res.string.filter_cat_blur_smooth)
+            assertTrue(requests.isEmpty())
+            ui.click(Res.string.filter_name_gaussian_blur)
+            assertEquals(PixelFilterPreview(PixelFilterPlan(LayerAdjustment.Gaussian.encode())), requests.last())
+            ui.click(Res.string.common_discard)
+            assertEquals(1, dismissed)
+        }
+    }
+
+    @Test fun invertShortcutPreviewsImmediatelyAndOnlyApplyPublishesTheEditedPlan() {
+        val state = StudioState()
+        val requests = mutableListOf<PixelFilterPreview>()
+        val commits = mutableListOf<PixelFilterPlan>()
+        var dismissed = 0
+        for (apply in listOf(false, true)) {
+            requests.clear()
+            Preview {
+                StudioPixelFilterDialog(
+                    state, null, requests::add, commits::add, { dismissed++ }, entry = Command.Invert,
+                )
+            }.use { ui ->
+                assertEquals(PixelFilterPreview(PixelFilterPlan(LayerAdjustment.Invert.encode())), requests.last())
+                ui.pointer(Press, 400)
+                ui.pointer(Move, 320)
+                ui.pointer(Release, 320)
+                val edited = PixelFilterPlan(LayerAdjustment.Invert.encode(listOf(90)))
+                assertEquals(PixelFilterPreview(edited), requests.last())
+                assertTrue(commits.isEmpty())
+                ui.click(if (apply) Res.string.common_apply else Res.string.common_discard)
+                assertEquals(if (apply) listOf(edited) else emptyList(), commits)
+                assertEquals(1, dismissed)
+            }
+        }
     }
 
     @Test fun holdingThenDraggingTheLayerPreviewRestoresTheEffectAndAdjustsOnlyTheDraft() {

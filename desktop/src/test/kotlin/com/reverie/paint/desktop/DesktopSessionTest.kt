@@ -1682,6 +1682,77 @@ class DesktopSessionTest {
         assertEquals(Color.Red.toArgb(), pixel(1, 1))
     }
 
+    private fun waitForPixelFilter(preview: DesktopEditPreview<PixelFilterPreview>) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (System.nanoTime() < deadline) {
+            var ready = false
+            event {
+                assertNull(session.error)
+                ready = !preview.rendering
+            }
+            if (ready) return
+            Thread.sleep(5)
+        }
+        fail("Pixel filter preview timed out")
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test
+    fun filterKeysOpenPreviewsAndOnlyConfirmationChangesAnAdjustment() {
+        event { session.create(24, 16, transparent = true) }
+        waitForIo()
+        edit {
+            state.shortcuts = StudioShortcuts.decode("filter_cat_blur\tF6\nfilter_invert\tF7")
+            state.color = Color.Red
+            down(3f, 4f, 1f, StudioTool.Fill)
+            up()
+        }
+        fun open(key: Key, expected: Command): DesktopEditPreview<PixelFilterPreview> {
+            event {
+                assertTrue(controller.key(KeyEvent(key, KeyEventType.KeyDown)))
+                controller.key(KeyEvent(key, KeyEventType.KeyUp))
+            }
+            waitForIo()
+            val modal = assertIs<Modal.PixelFilter>(controller.modal)
+            assertEquals(expected, modal.entry)
+            return modal.preview
+        }
+        val paint = state.document
+        open(Key.F6, Command.FilterCategoryBlur)
+        event { controller.modal = null }
+        open(Key.F7, Command.Invert)
+        event { controller.modal = null }
+        assertEquals(paint, state.document)
+        assertEquals(Color.Red.toArgb(), pixel(3, 4))
+
+        val invert = LayerAdjustment.Invert.encode(listOf(25))
+        edit { layer(LayerEdit.Node(0, NodeAction.AddAdjustment, invert, "effect")) }
+        val original = state.document
+        val before = pixel(3, 4)
+        val plan = PixelFilterPlan(LayerAdjustment.Invert.encode())
+        val preview = open(Key.F7, Command.Invert)
+        event { preview.request(PixelFilterPreview(plan)) }
+        waitForPixelFilter(preview)
+        assertEquals(Color.Cyan.toArgb(), assertNotNull(preview.image).toPixelMap()[3, 4].toArgb())
+        assertEquals(original, state.document)
+        assertEquals(before, pixel(3, 4))
+        event {
+            controller.modal = null
+            session.applyPixelFilter(preview.original, plan)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(original.layers.map { it.id }, state.document.layers.map { it.id })
+        assertEquals(plan.value, state.document.current!!.node.argument)
+        assertEquals(Color.Cyan.toArgb(), pixel(3, 4))
+        edit { command(Command.Undo) }
+        assertEquals(invert, state.document.current!!.node.argument)
+        assertEquals(before, pixel(3, 4))
+        edit { layer(LayerEdit.Show(1, false)) }
+        assertEquals(Color.Red.toArgb(), pixel(3, 4))
+        assertFalse(state.available(Command.Invert))
+    }
+
     @Test
     fun directFilterPreviewIsCancelableAndRejectsAStaleCommit() {
         event { session.create(24, 16, transparent = true) }
@@ -1706,14 +1777,7 @@ class DesktopSessionTest {
         val preview = open()
         assertNull(canceled.image)
         event { preview.request(PixelFilterPreview(plan)) }
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        while (System.nanoTime() < deadline) {
-            var ready = false
-            event { ready = !preview.rendering || session.error != null }
-            if (ready) break
-            Thread.sleep(5)
-        }
-        assertNull(session.error)
+        waitForPixelFilter(preview)
         assertEquals(original, state.document)
         assertEquals(Color.Cyan.toArgb(), assertNotNull(preview.image).toPixelMap()[3, 4].toArgb())
         assertEquals(Color.Red.toArgb(), pixel(3, 4))

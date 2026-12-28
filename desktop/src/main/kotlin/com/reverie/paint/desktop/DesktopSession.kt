@@ -857,12 +857,19 @@ internal class DesktopSession(
         val original = state.document
         return DesktopEditPreview(original, engine, ::publish, onFailure) { w, h, plan ->
             val filter = plan.filter
-            Core.renderPixelFilterPreview(w, h, original.active, filter.value, plan.original, filter.mapping)
+            if (original.current?.node?.adjustment == true) {
+                Core.renderAdjustmentPreview(
+                    w, h, original.active, NodeAction.SetAdjustment.code, filter.value, plan.original, filter.mapping,
+                )
+            } else Core.renderPixelFilterPreview(w, h, original.active, filter.value, plan.original, filter.mapping)
         }
     }
 
     fun applyPixelFilter(original: StudioDocument, filter: PixelFilterPlan) = edit(true) {
-        workerDocument == original && Core.applyPixelFilter(original.active, filter.value, filter.mapping)
+        if (workerDocument != original) return@edit false
+        if (original.current?.node?.adjustment == true) {
+            applyLayerEdit(LayerEdit.Node(original.active, NodeAction.SetAdjustment, filter.value, mapping = filter.mapping))
+        } else Core.applyPixelFilter(original.active, filter.value, filter.mapping)
     }
 
     fun tonePreview(onFailure: (Throwable) -> Unit) =
@@ -992,9 +999,6 @@ internal class DesktopSession(
             }
             Command.MergeDown -> Core.mergeDown(Core.info().active)
             Command.FlipLayerH, Command.FlipLayerV -> Core.flipLayer(command == Command.FlipLayerH)
-            Command.Invert -> Core.filterLayer(Core.INVERT)
-            Command.Grayscale -> Core.filterLayer(Core.GRAYSCALE)
-            Command.Blur -> Core.filterLayer(Core.BLUR)
             Command.CanvasCW, Command.CanvasCCW -> Core.rotateCanvas(command == Command.CanvasCW)
             else -> false
         }
@@ -1772,7 +1776,7 @@ internal class DesktopSession(
         val noSmoothing = BrushSmoothing(mode = BrushSmoothing.OFF)
         val noCopies = FloatArray(0)
         val expensive = setOf(
-            Command.Invert, Command.Blur, Command.Grayscale, Command.CanvasCW, Command.CanvasCCW, Command.MergeDown,
+            Command.CanvasCW, Command.CanvasCCW, Command.MergeDown,
         )
     }
 }

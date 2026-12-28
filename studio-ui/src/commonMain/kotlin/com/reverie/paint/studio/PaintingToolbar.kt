@@ -39,7 +39,7 @@ private val commandGroups = linkedMapOf(
         Command.SelectAll, Command.Deselect, Command.InvertSelection, Command.Copy, Command.Cut, Command.Paste,
     ),
     Res.string.image_menu to listOf(
-        Command.Filters, Command.Tone, Command.Invert, Command.Grayscale, Command.Blur,
+        Command.Filters, Command.Tone, Command.FilterCurves, Command.Invert, Command.Grayscale, Command.Blur,
         Command.CanvasCW, Command.CanvasCCW,
         Command.ResizeImage, Command.ResizeCanvas, Command.Crop,
     ),

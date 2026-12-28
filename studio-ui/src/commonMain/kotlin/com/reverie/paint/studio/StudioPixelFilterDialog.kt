@@ -8,18 +8,27 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.model.workspace.WorkspaceMode
 import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTheme
 
-/** The library and editor share the adjustment-layer controls, but never insert or edit a node. */
+/** Keep an existing adjustment's parameters only when reopening that same filter. */
+internal fun StudioDocument.filterPlan(filter: LayerAdjustment): PixelFilterPlan {
+    val node = current?.node
+    if (node?.adjustment == true && LayerAdjustment.decode(node.argument) == filter) {
+        return PixelFilterPlan(node.argument, node.mapping)
+    }
+    return PixelFilterPlan(filter.encode(), LayerMapping.defaultFor(filter))
+}
 @Composable
 fun StudioPixelFilterDialog(
     state: StudioState, preview: ImageBitmap?,
     request: (PixelFilterPreview) -> Unit, apply: (PixelFilterPlan) -> Unit, dismiss: () -> Unit,
+    entry: Command = Command.Filters,
 ) {
-    var chosen by remember { mutableStateOf<PixelFilterPlan?>(null) }
+    var chosen by remember(entry) { mutableStateOf(entry.filter?.let(state.document::filterPlan)) }
     val initial = chosen
     if (initial != null) {
         StudioFilterEditor(state, initial, preview, request, apply, dismiss)
@@ -39,11 +48,10 @@ fun StudioPixelFilterDialog(
                     .background(RevoTheme.colors.panel.copy(alpha = state.appearance.panels.floatingOpacity)),
             ) {
                 PaintingFilterLibrary(
-                    available = desktopFilters.keys,
+                    available = desktopFilters.keys, initialCategoryId = entry.category,
                     onBack = dismiss,
                     onSelectFilter = { id, _ ->
-                        val filter = desktopFilters.getValue(id)
-                        chosen = PixelFilterPlan(filter.encode(), LayerMapping.defaultFor(filter))
+                        chosen = state.document.filterPlan(desktopFilters.getValue(id))
                     },
                 )
             }

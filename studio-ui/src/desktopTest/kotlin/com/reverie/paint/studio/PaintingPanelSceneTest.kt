@@ -1395,7 +1395,9 @@ class PaintingPanelSceneTest {
                 ), 1, false, false, false,
             )
         }
-        for (command in listOf(Command.Copy, Command.Tone, Command.Filters, Command.MergeDown, Command.Animation)) {
+        assertTrue(state.available(Command.Filters))
+        assertTrue(state.available(Command.Invert))
+        for (command in listOf(Command.Copy, Command.Tone, Command.MergeDown, Command.Animation)) {
             assertFalse(state.available(command))
         }
         val actions = mutableListOf<Pair<Int, NodeAction>>()

@@ -315,7 +315,7 @@ internal fun DesktopDialogs(controller: DesktopController) {
         is Modal.PixelFilter -> {
             val preview = dialog.preview
             StudioPixelFilterDialog(
-                session.state, preview.image, preview::request,
+                session.state, preview.image, preview::request, entry = dialog.entry,
                 apply = {
                     dismiss()
                     session.applyPixelFilter(preview.original, it)

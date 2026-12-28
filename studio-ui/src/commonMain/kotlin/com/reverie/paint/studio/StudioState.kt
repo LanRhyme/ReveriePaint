@@ -2,6 +2,7 @@
 package com.reverie.paint.studio
 
 import com.reverie.paint.studio.home.StudioAppearance
+import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
@@ -84,6 +85,8 @@ enum class Command(
     override val bindingId: String,
     override val title: StringResource,
     vararg keys: String,
+    val filter: LayerAdjustment? = null,
+    val category: String? = null,
 ) : StudioAction {
     New("new_document", Res.string.file_new, "Ctrl+N"),
     Open("open_document", Res.string.file_open, "Ctrl+O"),
@@ -130,10 +133,49 @@ enum class Command(
     FlipLayerH("layer_flip_h", Res.string.layer_flip_h),
     FlipLayerV("layer_flip_v", Res.string.layer_flip_v),
     Filters("filters", Res.string.canvas_action_filters),
-    Tone("filter_curves", Res.string.tones_title, "Ctrl+M"),
-    Invert("filter_invert", Res.string.filter_invert, "Ctrl+I"),
-    Grayscale("filter_desaturate", Res.string.filter_gray),
-    Blur("filter_blur", Res.string.filter_blur),
+    Tone("desktop_tone", Res.string.tones_title),
+    FilterCategoryColor("filter_cat_color", Res.string.filter_cat_adjust_color, category = "color"),
+    FilterCategoryBlur("filter_cat_blur", Res.string.filter_cat_blur_smooth, category = "blur"),
+    FilterCategoryEnhance("filter_cat_enhance", Res.string.filter_cat_enhance, category = "enhance"),
+    FilterCategoryMap("filter_cat_map", Res.string.filter_cat_map_channels, category = "map"),
+    FilterCategoryArtistic("filter_cat_artistic", Res.string.filter_cat_artistic, category = "artistic"),
+    FilterCategoryDistort("filter_cat_distort", Res.string.filter_cat_distort, category = "distort"),
+    FilterHsv("filter_hsv", LayerAdjustment.Hsv, "Ctrl+U"),
+    FilterHsl("filter_hsl", LayerAdjustment.Hsl),
+    FilterCurves("filter_curves", LayerAdjustment.Curves, "Ctrl+M"),
+    FilterLevels("filter_levels", LayerAdjustment.Levels),
+    FilterVibrance("filter_vibrance", LayerAdjustment.Vibrance),
+    FilterBalance("filter_color_balance", LayerAdjustment.Balance),
+    FilterTemperature("filter_temp_tint", LayerAdjustment.Temperature),
+    FilterShadows("filter_shadow_highlight", LayerAdjustment.Shadows),
+    FilterExposure("filter_exposure", LayerAdjustment.Exposure),
+    Grayscale("filter_desaturate", LayerAdjustment.Desaturate),
+    Invert("filter_invert", LayerAdjustment.Invert),
+    FilterThreshold("filter_threshold", LayerAdjustment.Threshold),
+    Blur("filter_blur", LayerAdjustment.Gaussian),
+    FilterMotionBlur("filter_motion_blur", LayerAdjustment.MotionBlur),
+    FilterRadialBlur("filter_radial_blur", LayerAdjustment.RadialBlur),
+    FilterSurfaceBlur("filter_surface_blur", LayerAdjustment.SurfaceBlur),
+    FilterDefocus("filter_defocus", LayerAdjustment.Defocus),
+    FilterBloom("filter_bloom", LayerAdjustment.Bloom),
+    FilterSharpen("filter_sharpen", LayerAdjustment.Sharpen),
+    FilterDropShadow("filter_drop_shadow", LayerAdjustment.DropShadow),
+    FilterEdgeGlow("filter_edge_glow", LayerAdjustment.EdgeGlow),
+    FilterEdges("filter_sobel", LayerAdjustment.Edges),
+    FilterEmboss("filter_emboss", LayerAdjustment.Emboss),
+    FilterGradientMap("filter_gradient_map", LayerAdjustment.GradientMap),
+    FilterLineart("filter_lum_to_alpha", LayerAdjustment.Lineart),
+    FilterColorToAlpha("filter_color_to_alpha", LayerAdjustment.ColorToAlpha),
+    FilterLuminosity("filter_lum_to_opacity", LayerAdjustment.Luminosity),
+    FilterNoise("filter_noise", LayerAdjustment.Noise),
+    FilterOilPaint("filter_oil", LayerAdjustment.OilPaint),
+    FilterPosterize("filter_posterize", LayerAdjustment.Posterize),
+    FilterMosaic("filter_mosaic", LayerAdjustment.Mosaic),
+    FilterHalftone("filter_halftone", LayerAdjustment.Halftone),
+    FilterScanlines("filter_scanline", LayerAdjustment.Scanlines),
+    FilterGlitch("filter_glitch", LayerAdjustment.Glitch),
+    FilterRipple("filter_ripple", LayerAdjustment.Ripple),
+    FilterTwirl("filter_swirl", LayerAdjustment.Twirl),
     CanvasCW("image_rotate_cw", Res.string.canvas_cw),
     CanvasCCW("image_rotate_ccw", Res.string.canvas_ccw),
     Crop("tool_crop", Res.string.canvas_crop),
@@ -160,6 +202,11 @@ enum class Command(
     ResetLayout("reset_layout", Res.string.reset_layout),
     Shortcuts("shortcut_editor", Res.string.shortcuts, "F1"),
     ;
+
+    constructor(bindingId: String, filter: LayerAdjustment, vararg keys: String) :
+        this(bindingId, filterItems.getValue(filter.id).nameRes, *keys, filter = filter)
+
+    val opensFilter get() = this == Filters || filter != null || category != null
 
     override val defaults = when {
         bindingId.startsWith("tool_") -> desktopToolKeys(bindingId)
@@ -571,8 +618,7 @@ class StudioState {
         Command.ResizeImage, Command.ResizeCanvas -> document.width > 0
         Command.Clear, Command.Cut ->
             document.editable && document.current?.targetAlphaLocked == false
-        Command.Filters -> document.editable && document.current?.node?.maskSelected == false
-        Command.Tone, Command.Invert, Command.Grayscale, Command.Blur, Command.Paste -> document.editable
+        Command.Tone, Command.Paste -> document.editable
         Command.Duplicate -> document.current != null && document.unlocked(document.parent(document.active))
         Command.Copy -> document.current?.node?.let { !it.group && !it.adjustment } == true
         Command.OnionSettings, Command.OnionSkin, Command.Animation ->
@@ -598,7 +644,11 @@ class StudioState {
             }
         Command.New, Command.Open, Command.Close, Command.Shortcuts, Command.Recovery, Command.Layouts,
         Command.Settings -> true
-        else -> document.width > 0
+        else -> if (command.opensFilter) {
+            val current = document.current
+            current != null && !current.node.maskSelected &&
+                (current.supportsPaint || current.node.adjustment) && document.canEdit(document.active)
+        } else document.width > 0
     }
 }
 

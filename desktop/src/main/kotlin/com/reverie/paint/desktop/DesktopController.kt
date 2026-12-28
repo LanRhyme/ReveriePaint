@@ -54,7 +54,9 @@ internal sealed interface Modal {
     class FilterLayer(
         override val preview: DesktopEditPreview<LayerFilterPreview>, val index: Int,
     ) : Adjustment
-    class PixelFilter(override val preview: DesktopEditPreview<PixelFilterPreview>) : Adjustment
+    class PixelFilter(
+        override val preview: DesktopEditPreview<PixelFilterPreview>, val entry: Command,
+    ) : Adjustment
     class Tone(override val preview: DesktopEditPreview<StudioTone>) : Adjustment
     class Transform(override val preview: DesktopEditPreview<StudioTransform>) : Adjustment
     data class Preview(val book: Flipbook) : Modal
@@ -289,6 +291,14 @@ internal class DesktopController(
                 else -> if (state.lasso.drawing && command != Command.Close) return
             }
         }
+        if (command.opensFilter) {
+            session.settled {
+                if (!blocked && state.available(command)) {
+                    modal = Modal.PixelFilter(session.pixelFilterPreview(::previewFailure), command)
+                }
+            }
+            return
+        }
         val view = state.viewport
         when (command) {
             Command.New -> guard {
@@ -340,10 +350,9 @@ internal class DesktopController(
                 state.actions.viewFlip(horizontal, if (horizontal) view.mirrored else view.flippedY)
             }
             Command.LockView -> view.locked = !view.locked
-            Command.Filters, Command.Tone, Command.Transform -> session.settled {
+            Command.Tone, Command.Transform -> session.settled {
                 if (state.available(command)) {
                     modal = when (command) {
-                        Command.Filters -> Modal.PixelFilter(session.pixelFilterPreview(::previewFailure))
                         Command.Tone -> Modal.Tone(session.tonePreview(::previewFailure))
                         else -> Modal.Transform(session.transformPreview(::previewFailure))
                     }
