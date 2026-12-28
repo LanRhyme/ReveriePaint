@@ -48,7 +48,7 @@ A `ui/home/SettingsPage` 与 S `home/HomeSettings` 共用 `SettingsShell`、搜�
 |---|---|---|---|
 | 通用 | 语言、默认页、返回首页前询问保存、自动保存间隔和副本数、提示、恢复历史、渲染调度、撤销上限。D `DesktopController.guard`、`DesktopSession`、`DesktopStrokePreview`、`Main` | 关闭询问会先保存再返回首页。自动保存写恢复副本。缺延时摄影开关、质量、分辨率、间隔和帧上限 | SettingsLanguageSceneTest、DesktopSessionTest、DesktopStrokePreviewTest |
 | 主题 | 明暗/跟随系统、对比度、风格、强调色、画布底色、壁纸导入/清除/透明度/模糊/缩放/蒙版、底栏毛玻璃、动画速度、三组动态背景及作品取色。S `SettingsAppearance`，D `DesktopAppearance`、`DesktopHomeShader` | 系统取色、节日特效未接。毛玻璃限支持的底栏，动态背景有慢帧监测，未移植移动端电量策略 | SettingsNavigationSceneTest、DesktopAppearanceTest、DesktopWallpaperTest、DesktopHomeShaderTest |
-| 主题 → 开启波纹 | D `DesktopCanvasStage` 在画廊与工作区之间调用 RevoUI 0.1.1 `RevoWaveReveal`。画廊和画室传入卡片坐标，返回先截取画布，再释放文档。画廊网格保留，隐藏时暂停背景动效及文件扫描。加载超过 600 ms 时使用共用的 `WaveLoadingHint` | A `DistortionWaveHost` 使用 AGSL，桌面由 RevoUI 的 SkSL 管线绘制。着色器不可用时库内降级。窗口缩小到卡片越界时回落中心。关闭动效、节能模式或关掉波纹时直接切换 | DesktopCanvasWaveTest、DesktopSessionTest、GallerySceneTest、HomeDashboardSceneTest |
+| 主题 → 开启波纹 | D `DesktopCanvasStage` 在画廊与工作区之间调用 RevoUI 0.1.1 `RevoWaveReveal`。画廊和画室传入卡片坐标，新建页从窗口高度 85% 处展开，快捷创建不播放进入波纹。返回先截取画布，再释放文档。画廊网格保留，隐藏时暂停背景动效及文件扫描。加载超过 600 ms 时使用共用的 `WaveLoadingHint` | A `DistortionWaveHost` 使用 AGSL，桌面由 RevoUI 的 SkSL 管线绘制。着色器不可用时库内降级。窗口缩小到卡片越界时回落中心。关闭动效、节能模式或关掉波纹时直接切换 | DesktopCanvasWaveTest、DesktopSessionTest、GallerySceneTest、HomeDashboardSceneTest |
 | 界面与布局 | 贴边、网格、界面/字体/绘画缩放、圆角、透明度、滑块、图层行高、继承透明度、选区遮罩、状态栏、撤销提示与历史条、布局预设和快捷键。S `LayoutPreferences`、`StudioWorkspace` | 专业、贴边、悬浮分别保留。悬浮配置仅该模式生效，其余模式搜索定位到选择项。左手选项限贴边。贴边和悬浮模式可固定与拖动绘画面板 | StudioFloatingLayoutSceneTest、StudioLayoutsSceneTest、DesktopLayoutsTest |
 | 手写笔与按键 | 速度模拟、强度、全局曲线预设/自定义/试画/清除、压感平滑、笔刷与橡皮光标、取色放大镜和偏移。S `SettingsPressureCurveEditor` 与 D `StrokeSamples` 共用压力输入计算，试笔切换同步全局偏好 | AWT 鼠标原始输入固定 100%。没有新增硬件压感、倾斜、笔尖校准、厂商/音量键、仅手指模拟、手写音效或预测 | SettingsPressureCurveSceneTest、PressureTestInkTest、StrokeSamplesTest |
 | 隐私与高级 | 清除已载入的参考图，开发者选项显示系统/引擎、预览诊断并复制或保存、开关性能标尺。D `DesktopDiagnostics`、`DesktopPerformanceHud` | 不删除原图。标尺默认关，显示瓦片渲染帧率、耗时及 JVM 堆，不等于屏幕刷新率或原生内存。Android 遥测、缓存和调试实验另有边界 | SettingsStorageSceneTest、DesktopTileMeterTest、DesktopSessionTest |
@@ -293,3 +293,12 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 两份 ORA 中滤镜节点已移除，颜料层选中，锁定的白底像素未变。与输入相比，颜料层有 111,010 个像素的透明度发生变化。单独编译主分支高斯模糊的水平和垂直内核，按半径 9 各执行三次，循环改为串行。解码两份颜料层后均与计算结果逐字节相同。
 - 实时滤镜模糊合成图，栅格化先模糊透明图层再叠加白底。分次取整造成两者有 137,480 个原尺寸像素不同，单通道最大差值为 6，缩放后的窗口取样区相差 21,104 像素。按这两种顺序独立计算，分别与输入和输出 ORA 的合成图逐像素一致。该例不能代表全部滤镜或 Android 真机渲染。
 - Linux 四模块 1,459 项、Wine64 桌面 668 项、Android 共享宿主 490 项通过。应用单测通过 2,974 项、跳过 33 项。Debug 打包、两端各 109 项桌面 JNI 与动态依赖、Android JNI 与依赖、架构及 i18n 检查通过。暂缓 lint，未验证原生 Windows 和 Android 真机。
+
+### 新建页与一键开画的光效复测
+
+- 对照主分支 `dae49a3b` 中 `CreatePage` 的 `tryCreateCanvas(null)`、`DistortionWaveHost` 与画室 `StudioHomeContent`。新建页的矩形光源为 120 × 48 dp，中心在窗口宽度 50%、高度 85% 处。转场圆角使用 RevoUI 桌面默认的 32 dp，与 Android 没有硬件圆角时一致。画室「一键开画」直接进入工作区。画廊仍使用作品卡片位置。
+- `DesktopCanvasWaveTest` 检查密度 1 和 1.5 的边界、下方先于中心显露的中间帧、快捷创建的第一帧及关闭、返回。实窗采用中文、默认专业布局、800 × 540 客户区。点底部加号，按默认 1440 × 960 预设创建。Linux 与 Wine64 各取 110 帧，在 (400, 459) 附近观察到矩形光晕，底部先显露网格。采样间隔不均，未采到完整扫过过程。
+- 返回画室后下滚五格。两个环境的滚动距离与文字度量不同，头像按钮中心约在 y = 392 与 350。首次在 Wine64 沿用 Linux 坐标，实际新建了手机壁纸。调整位置后第一次复测的截屏线程在初始化 `ImageIO` 时发生 `jvm.dll` 访问冲突，发生在第一张截图写出前。已留存崩溃日志。
+- 用同一便携包和独立配置重试，正常完成并退出。两端各取 65 帧核对一键开画的方形画布，取样区 [126, 402) × [152, 378) 从主页直接变为白色，未观察到进入波纹。最终取样 [60, 530) × [90, 485)，新建页进入的画布差异为 0，快捷创建差异为 200 个像素，全部位于两个点击位置的画笔光标内，各占 100 个像素。
+- 主分支在创建前开始蓄力，画布就绪后可立即展开。桌面仍在文档准备好后调用 RevoUI，沿用库内蓄力和快照流程。画廊按卡片边界扩散，未跟随抬手位置偏移中心。软件渲染的异步截图无法确认真机动画节奏和流畅度。
+- Linux 四模块 1,461 项、Wine64 桌面 670 项、Android 共享宿主 490 项通过，应用单测通过 2,974 项、跳过 33 项。Debug 打包、两端各 109 项 JNI 与依赖、架构和 i18n 检查通过。暂缓 lint，未覆盖 Android 真机、原生 Windows 和硬件渲染。
