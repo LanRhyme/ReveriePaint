@@ -252,35 +252,38 @@ internal fun DesktopHome(controller: DesktopController, returning: Boolean, cove
                         )
                     },
                 )
-                1 -> HomeGallery(
-                    artworks, thumbnail, open, create, onImport = importGallery,
-                    skipEntrance = returning, onRefresh = { generation++ }, onForget = prefs::forgetProjects,
-                    preferences = prefs.galleryOptions, folders = prefs.galleryFolders, grid = grid,
-                    hasCustomBg = prefs.wallpaper.image != null, onSelectionModeChange = { selecting = it },
-                    files = remember(controller, copySuffix) {
-                        controller.galleryFileActions(copySuffix) { message ->
-                            scope.launch {
-                                feedback.dismiss()
-                                feedback.showSnackbar(getString(message))
-                            }
-                        }
-                    },
-                    onMessage = { text ->
-                        scope.launch {
-                            feedback.dismiss()
-                            feedback.showSnackbar(text)
-                        }
-                    },
-                    onRecovery = { controller.recoveryCopies() },
-                    onOverlayChange = { overlay = it }, registerBack = { controller.galleryBack = it },
-                )
                 else -> DesktopSettings(controller, artworks, initialPage) { controller.tab = controller.backRootTab }
             }
+        }
+        val gallery: @Composable (Modifier, Modifier) -> Unit = { gridMotion, headerMotion ->
+            HomeGallery(
+                artworks, thumbnail, open, create, onImport = importGallery,
+                gridMotion = gridMotion, headerMotion = headerMotion,
+                skipEntrance = returning, onRefresh = { generation++ }, onForget = prefs::forgetProjects,
+                preferences = prefs.galleryOptions, folders = prefs.galleryFolders, grid = grid,
+                hasCustomBg = prefs.wallpaper.image != null, onSelectionModeChange = { selecting = it },
+                files = remember(controller, copySuffix) {
+                    controller.galleryFileActions(copySuffix) { message ->
+                        scope.launch {
+                            feedback.dismiss()
+                            feedback.showSnackbar(getString(message))
+                        }
+                    }
+                },
+                onMessage = { text ->
+                    scope.launch {
+                        feedback.dismiss()
+                        feedback.showSnackbar(text)
+                    }
+                },
+                onRecovery = { controller.recoveryCopies() },
+                onOverlayChange = { overlay = it }, registerBack = { controller.galleryBack = it },
+            )
         }
         val compact = maxWidth < 440.dp
         RevoGlassHost(Modifier.fillMaxSize(), background = {
             DesktopWallpaperLayer(controller)
-            HomeTabs(selection, tabs)
+            HomeTabs(selection, gallery, tabs)
         }) {
             if (selection == 0 || selection == 1) {
                 RevoSnackbarHost(feedback, Modifier.align(Alignment.BottomCenter).padding(bottom = 86.dp))

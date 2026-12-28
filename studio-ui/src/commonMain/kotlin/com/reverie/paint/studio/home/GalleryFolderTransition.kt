@@ -36,6 +36,7 @@ fun <T> GalleryFolderTransition(
     page: T,
     origin: TransformOrigin,
     path: (T) -> String?,
+    modifier: Modifier = Modifier,
     content: @Composable (T) -> Unit,
 ) {
     val motion = RevoTheme.motion
@@ -59,7 +60,7 @@ fun <T> GalleryFolderTransition(
                 )
             }
         },
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         label = "FolderTransition",
     ) { frame ->
         Box(Modifier.fillMaxSize().galleryInput(path(frame) == path(page))) { content(frame) }

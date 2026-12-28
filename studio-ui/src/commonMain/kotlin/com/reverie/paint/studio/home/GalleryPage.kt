@@ -122,6 +122,8 @@ fun HomeGallery(
     hasCustomBg: Boolean = false,
     onSelectionModeChange: (Boolean) -> Unit = {},
     skipEntrance: Boolean = false,
+    gridMotion: Modifier = Modifier,
+    headerMotion: Modifier = Modifier,
 ) {
     val colors = homePalette()
     val current = folders.current
@@ -319,7 +321,7 @@ fun HomeGallery(
             }
             RevoTopRightScrollIndicator(gridState = frame.grid, topPadding = GALLERY_TOP + 6.dp, endPadding = 6.dp)
         }
-        GalleryFolderTransition(page, folderOrigin, { it.drag.parent }) { frame ->
+        GalleryFolderTransition(page, folderOrigin, { it.drag.parent }, gridMotion) { frame ->
             if (frame.entries.isEmpty()) {
                 GalleryEmptyState(
                     colors, frame.filtered, frame.drag.parent.isNotEmpty(), onNew, onImport, { query = "" },
@@ -334,6 +336,7 @@ fun HomeGallery(
             derivedStateOf { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 0 }
         }
         GalleryHeader(
+            modifier = headerMotion,
             isWide = layout.isTabletWidth, cardSize = preferences.cardSize, showMeta = preferences.showMeta,
             sortMode = preferences.sort, colors = colors, capsule = capsule, itemCount = entries.size,
             isSelectMode = selecting, selectedCount = selection.size,
