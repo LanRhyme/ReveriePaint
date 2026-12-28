@@ -102,7 +102,7 @@ private enum class GearDetail { View, Color, Gestures }
 
 @Composable
 internal fun StudioGearSettings(
-    state: StudioState, execute: (Command) -> Unit, settings: (SettingsSubPage) -> Unit,
+    state: StudioState, execute: (Command) -> Unit, replay: () -> Unit, settings: (SettingsSubPage) -> Unit,
 ) {
     // Keep the list position after its outgoing content has left composition.
     val mainScroll = rememberScrollState()
@@ -124,7 +124,7 @@ internal fun StudioGearSettings(
             GearDetail.View -> StudioGearView(state, back) { settings(SettingsSubPage.LAYOUT) }
             GearDetail.Color -> StudioGearColor(state, back)
             GearDetail.Gestures -> StudioGestureSettings(state, back)
-            null -> StudioGearSettingsList(state, mainScroll, execute, settings) { detail = it }
+            null -> StudioGearSettingsList(state, mainScroll, execute, settings, replay) { detail = it }
         }
     }
 }
@@ -135,6 +135,7 @@ private fun StudioGearSettingsList(
     mainScroll: ScrollState,
     execute: (Command) -> Unit,
     settings: (SettingsSubPage) -> Unit,
+    replay: () -> Unit,
     openDetail: (GearDetail) -> Unit,
 ) {
     @Composable
@@ -183,6 +184,8 @@ private fun StudioGearSettingsList(
             }
         }
         SettingsGroupCard(stringResource(Res.string.settings_group_advanced)) {
+            link(Res.string.settings_replay_onboarding, Res.drawable.ic_help_circle, replay)
+            SettingsInnerDivider()
             link(Res.string.plugin_manager_entry, Res.drawable.ic_plugin) { settings(SettingsSubPage.PLUGINS) }
             SettingsInnerDivider()
             link(Res.string.settings_more_settings, Res.drawable.ic_settings) { settings(SettingsSubPage.MAIN) }

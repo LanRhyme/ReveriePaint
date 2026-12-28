@@ -140,6 +140,9 @@ fun main(args: Array<String>) {
                                     LocalLayerFilter provides controller::openLayerFilter,
                                     LocalLayerRowAction provides session::runLayerRowAction,
                                 ) {
+                                    LaunchedEffect(state) {
+                                        if (!state.onboarding.completed) state.startOnboarding()
+                                    }
                                     val hud = state.performanceHudEnabled
                                     StudioWorkspace(
                                         state, controller.title, logo, session, session.drawTiles, controller::execute,

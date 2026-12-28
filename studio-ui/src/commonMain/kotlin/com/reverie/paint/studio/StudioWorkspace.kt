@@ -109,28 +109,31 @@ fun StudioWorkspace(
     }
     // Scale the workspace in dp. The canvas retains its original input density and document coordinates.
     CompositionLocalProvider(LocalDensity provides scaled) {
-        Column(modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
-            Box(Modifier.weight(1f)) {
-                DockWorkspace(
-                    state.workspace, layout, { labels[it].orEmpty() }, toolCount = state.style.pinnedTools.size + 1,
-                    modifier = if (!state.studio && state.quickShape.active) Modifier.zIndex(1900f) else Modifier,
-                    cursors = cursors, canvasOnly = !state.studio, raiseCanvas = state.quickShape.active,
-                    panels = panels, content = panel,
-                )
-                if (!state.studio) {
-                    PaintingRails(state, labels, panel)
-                    StudioQuickShapeOverlay(state)
+        Box(modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f)) {
+                    DockWorkspace(
+                        state.workspace, layout, { labels[it].orEmpty() }, toolCount = state.style.pinnedTools.size + 1,
+                        modifier = if (!state.studio && state.quickShape.active) Modifier.zIndex(1900f) else Modifier,
+                        cursors = cursors, canvasOnly = !state.studio, raiseCanvas = state.quickShape.active,
+                        panels = panels, content = panel,
+                    )
+                    if (!state.studio) {
+                        PaintingRails(state, labels, panel)
+                        StudioQuickShapeOverlay(state)
+                    }
+                    val notices = remember { RevoSnackbarHostState() }
+                    val saved = stringResource(Res.string.recovery_saved)
+                    LaunchedEffect(state, saved) {
+                        state.autoSaveNotices.collect { notices.showSnackbar(saved, durationMillis = 1800) }
+                    }
+                    RevoSnackbarHost(notices, Modifier.align(Alignment.TopCenter).padding(top = 56.dp))
                 }
-                val notices = remember { RevoSnackbarHostState() }
-                val saved = stringResource(Res.string.recovery_saved)
-                LaunchedEffect(state, saved) {
-                    state.autoSaveNotices.collect { notices.showSnackbar(saved, durationMillis = 1800) }
+                if (status) {
+                    StudioStatus(state, onCommand, title, logo, onFrameDisplay)
                 }
-                RevoSnackbarHost(notices, Modifier.align(Alignment.TopCenter).padding(top = 56.dp))
             }
-            if (status) {
-                StudioStatus(state, onCommand, title, logo, onFrameDisplay)
-            }
+            StudioOnboardingOverlay(state)
         }
     }
 }

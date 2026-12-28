@@ -35,7 +35,9 @@ internal fun PaintingRails(
     labels: Map<DockItem, String>,
     content: @Composable (DockItem, RailFlow) -> Unit,
 ) {
+    val tour = state.onboarding
     val style = state.style
+    val mode = if (tour.active && style.mode == WorkspaceMode.STUDIO) WorkspaceMode.ATTACHED else style.mode
     val display = state.appearance.panels
     val floating = style.mode == WorkspaceMode.FLOATING
     val colors = RevoTheme.colors
@@ -50,10 +52,10 @@ internal fun PaintingRails(
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val bars = remember(style, maxWidth, maxHeight, display.sliderHeight) {
+        val bars = remember(mode, style, maxWidth, maxHeight, display.sliderHeight) {
             paintingBars(
-                style.mode, style.floating, style.leftHand, maxWidth.value, maxHeight.value,
-                buttons = 5 + style.mode.topBarActions(style.floating).size, sliderLength = display.sliderHeight,
+                mode, style.floating, style.leftHand, maxWidth.value, maxHeight.value,
+                buttons = 5 + mode.topBarActions(style.floating).size, sliderLength = display.sliderHeight,
             )
         }
         for ((item, rect) in bars) key(item) {
@@ -71,7 +73,8 @@ internal fun PaintingRails(
             }
             val scale = (minOf(rect.w, rect.h) / 36f).coerceAtLeast(.1f)
             Box(
-                Modifier.dockAt(rect, 0f).shadow(if (floating) 5.dp else 0.dp, shape)
+                Modifier.dockAt(rect, 0f).tourTarget(tour, item)
+                    .shadow(if (floating) 5.dp else 0.dp, shape)
                     .clip(shape).background(colors.panel.copy(alpha = display.mainOpacity)).blockPainting(),
             ) {
                 CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
@@ -79,7 +82,10 @@ internal fun PaintingRails(
                 }
             }
         }
-        val panels = state.overlay?.let { state.pinnedPanels + it } ?: state.pinnedPanels
+        val panels = when {
+            tour.showLayers -> (state.pinnedPanels - DockItem.LAYERS) + DockItem.LAYERS
+            else -> state.overlay?.let { state.pinnedPanels + it } ?: state.pinnedPanels
+        }
         for (panel in panels) {
             key(panel) {
                 val popup = panel.paintingPopup
@@ -100,7 +106,7 @@ internal fun PaintingRails(
                             ) { state.showPanel(panel, false) },
                         )
                     }
-                    val surface = Modifier.clip(shape)
+                    val surface = Modifier.tourTarget(tour, panel).clip(shape)
                         .background(colors.panel.copy(alpha = display.floatingOpacity)).blockPainting()
                     if (style.panelPinning) {
                         // At very small sizes keep the grip and both actions reachable ahead of rail insets.

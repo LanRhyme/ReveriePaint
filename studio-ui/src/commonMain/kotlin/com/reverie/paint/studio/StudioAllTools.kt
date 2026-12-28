@@ -223,6 +223,7 @@ internal fun StudioAllTools(
     val surface = RevoTheme.colors.panel.copy(alpha = state.appearance.panels.floatingOpacity)
     PaintingAllToolsPanel(
         groups, floating, state.style.leftHand, dismiss, customize, Modifier.background(surface), modifier,
+        viewGroup = Modifier.tourViewGroup(state.onboarding), startAtView = state.onboarding.showTools,
     ) { entry, cell ->
         val label = stringResource(entry.label)
         val key = entry.keyHint(state)

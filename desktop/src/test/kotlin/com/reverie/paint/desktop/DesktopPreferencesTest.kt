@@ -251,6 +251,20 @@ class DesktopPreferencesTest {
         assertTrue(next.layerHeaderInheritAlpha)
     }
 
+    @Test fun canvasTourCompletionIsIndependentOfInitialLayoutSetupAndOlderInstalls() {
+        fun restore() = StudioState().also(DesktopPreferences(root)::restore)
+        val fresh = restore()
+        assertFalse(fresh.onboarding.completed)
+        val prefs = DesktopPreferences(root).apply { workspaceSetupCompleted = true }
+        prefs.save(fresh)
+        assertFalse(restore().onboarding.completed)
+        fresh.onboarding.completed = true
+        prefs.save(fresh)
+        assertTrue(restore().onboarding.completed)
+        file.writeText("version=1\nworkspace_setup_completed_v2=true\n")
+        assertTrue(restore().onboarding.completed)
+    }
+
     @Test fun onlyFreshProfilesNeedTheLayoutGuideAndAnUnfinishedGuideRemainsPending() {
         val state = StudioState()
         val prefs = DesktopPreferences(root).apply { restore(state) }

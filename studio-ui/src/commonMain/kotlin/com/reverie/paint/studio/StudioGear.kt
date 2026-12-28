@@ -128,7 +128,10 @@ internal fun StudioGearPanel(
                     dismiss()
                     host.export(format)
                 }
-                SettingsTab.SETTINGS -> StudioGearSettings(state, ::run) { subPage ->
+                SettingsTab.SETTINGS -> StudioGearSettings(state, ::run, replay = {
+                    dismiss()
+                    state.startOnboarding()
+                }) { subPage ->
                     dismiss()
                     host.settings(subPage)
                 }

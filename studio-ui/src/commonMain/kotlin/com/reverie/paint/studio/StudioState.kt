@@ -234,7 +234,9 @@ class StudioState {
     var layerHeaderInheritAlpha by mutableStateOf(false)
     var style by mutableStateOf(StudioLayoutStyle())
         private set
-    val studio get() = style.mode == WorkspaceMode.STUDIO
+    val onboarding = StudioOnboarding()
+    // Like PaintingPage, expose the three canvas rails for the duration of the walkthrough.
+    val studio get() = style.mode == WorkspaceMode.STUDIO && !onboarding.active
     var overlay by mutableStateOf<DockItem?>(null)
         private set
     internal var pinnedPanels by mutableStateOf(emptyList<DockItem>())
@@ -248,8 +250,19 @@ class StudioState {
         style = next
     }
 
-    fun panelVisible(item: DockItem) =
-        if (studio) workspace.visible(item) else overlay == item || item in pinnedPanels
+    fun panelVisible(item: DockItem) = when {
+        studio -> workspace.visible(item)
+        onboarding.active -> item in pinnedPanels || (item == DockItem.LAYERS && onboarding.showLayers)
+        else -> overlay == item || item in pinnedPanels
+    }
+
+    fun startOnboarding() {
+        cancelOverlayDrag()
+        cancelShortcutInput()
+        overlay = null
+        guidePanelOpen = false
+        onboarding.start()
+    }
 
     fun openEditor(item: DockItem) = showPanel(item, studio || !panelVisible(item))
 

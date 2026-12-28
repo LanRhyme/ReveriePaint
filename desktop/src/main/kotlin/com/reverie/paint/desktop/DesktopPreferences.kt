@@ -61,6 +61,7 @@ import java.util.Properties
 private const val MAX_RECENT = 8
 private const val MAX_GALLERY = 192
 private const val MAX_SETTINGS_BYTES = 128 * 1024
+private const val ONBOARDING_COMPLETED = "onboarding_completed_v1"
 private const val QUICK_SLIDER_MODE = "quick_slider"
 private const val QUICK_SLIDER_SLOTS = "quick_slider_slots"
 private const val PORTABLE_BRUSH_FLOW = "portable_brush_flow"
@@ -199,6 +200,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         }
         // Existing desktop installs already have a layout. Do not reset it on upgrade.
         workspaceSetupCompleted = read("workspace_setup_completed_v2")?.toBooleanStrictOrNull() ?: true
+        state.onboarding.completed = read(ONBOARDING_COMPLETED)?.toBooleanStrictOrNull() ?: workspaceSetupCompleted
         ignoreLargeCanvasWarning = read("ignore_large_canvas_warning")?.toBooleanStrictOrNull() ?: false
         state.promptSaveOnExit = read("prompt_save_on_exit")?.toBooleanStrictOrNull() ?: true
         state.appLanguage = read("app_language").orEmpty()
@@ -396,6 +398,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         val values = Properties().apply {
             setProperty("version", "1")
             setProperty("workspace_setup_completed_v2", workspaceSetupCompleted.toString())
+            setProperty(ONBOARDING_COMPLETED, state.onboarding.completed.toString())
             setProperty("ignore_large_canvas_warning", ignoreLargeCanvasWarning.toString())
             setProperty("prompt_save_on_exit", state.promptSaveOnExit.toString())
             setProperty("app_language", state.appLanguage)

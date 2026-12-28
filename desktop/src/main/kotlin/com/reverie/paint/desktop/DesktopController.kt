@@ -205,6 +205,7 @@ internal class DesktopController(
             execute(command)
             return true
         }
+        if (state.onboarding.active) return state.onboarding.key(event)
         // Key-up must still release any tool held before the editor took focus.
         if (state.editingText && event.type == KeyEventType.KeyDown) return false
         if (event.key == Key.Escape && event.type == KeyEventType.KeyDown &&

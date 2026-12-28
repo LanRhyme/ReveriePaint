@@ -352,6 +352,13 @@ class StudioGearSceneTest {
                 click(Res.string.file_menu)
                 click(Command.Properties.title)
                 assertEquals(listOf(Command.Properties), commands)
+                click(Res.string.layout_menu)
+                click(Res.string.panel_tab_settings)
+                click(Res.string.settings_replay_onboarding)
+                assertEquals(0, state.onboarding.step)
+                assertFalse(state.studio)
+                state.onboarding.finish()
+                assertEquals(mode == WorkspaceMode.STUDIO, state.studio)
             } finally {
                 scene.close()
             }
