@@ -225,6 +225,10 @@ class DesktopSessionTest {
         event {
             view.resize(900, 600, original.width, original.height)
             view.pan(47f, -23f)
+            controller.execute(Command.LockView)
+            assertTrue(view.locked)
+            assertFalse(state.available(Command.ZoomIn))
+            assertFalse(state.available(Command.RotateRight))
             controller.execute(Command.Mirror)
             controller.execute(Command.FlipVertical)
         }
@@ -245,11 +249,22 @@ class DesktopSessionTest {
         assertFalse(view.mirrored)
         assertTrue(view.flippedY)
         event {
-            view.locked = true
+            assertTrue(view.locked)
             controller.gearHost().flipCanvas(false)
-            assertFalse(state.busy)
-            assertTrue(view.flippedY)
+            assertTrue(state.busy)
+            assertFalse(state.available(Command.Mirror))
+            assertFalse(state.available(Command.FlipVertical))
         }
+        waitForIo()
+        assertNull(session.error)
+        assertTrue(view.locked)
+        assertFalse(view.mirrored || view.flippedY)
+        assertEquals(position, view.view)
+        assertEquals(ink, pixel(32, original.height - 1 - 36))
+        assertEquals(0, pixel(32, 36))
+        edit { command(Command.Undo) }
+        assertEquals(ink, pixel(32, 36))
+        assertTrue(view.locked)
     }
 
     @Test

@@ -37,6 +37,27 @@ class StudioViewportTest {
         assertEquals(old[1], next[1], .001f)
     }
 
+    @Test fun lockedViewsStillFlipAroundTheSameDocumentPoint() {
+        val view = StudioViewport()
+        view.resize(500, 360, 900, 620)
+        view.rotate(true)
+        view.pan(25f, -22f)
+        view.locked = true
+        val anchor = FloatArray(2)
+        val current = FloatArray(2)
+        view.screenToDoc(250f, 180f, anchor)
+        for (vertical in listOf(false, true, false, true)) {
+            val before = if (vertical) view.flippedY else view.mirrored
+            view.mirror(vertical)
+            assertEquals(!before, if (vertical) view.flippedY else view.mirrored)
+            assertTrue(view.locked)
+            view.screenToDoc(250f, 180f, current)
+            assertEquals(anchor[0], current[0], .001f)
+            assertEquals(anchor[1], current[1], .001f)
+        }
+        assertFalse(view.mirrored || view.flippedY)
+    }
+
     @Test fun lockedViewsBlockNavigationButStillAcceptSizeAndFitChanges() {
         val view = StudioViewport()
         view.resize(500, 360, 1000, 720)
@@ -46,9 +67,7 @@ class StudioViewportTest {
         view.pan(12f, 16f)
         view.zoom(true)
         view.rotate(true)
-        view.mirror(vertical = true)
         assertEquals(original, view.view)
-        assertFalse(view.flippedY)
         view.resize(0, 0, 1000, 720)
         assertEquals(scale, view.scale)
         view.resize(500, 360, 1000, 720, fitToEdges = true)

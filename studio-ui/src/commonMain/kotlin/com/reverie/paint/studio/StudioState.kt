@@ -561,7 +561,8 @@ class StudioState {
 
     fun available(command: Command): Boolean = !busy && when (command) {
         Command.Fit, Command.ActualSize, Command.ZoomIn, Command.ZoomOut, Command.RotateLeft,
-        Command.RotateRight, Command.Mirror, Command.FlipVertical -> document.width > 0 && !viewport.locked
+        Command.RotateRight -> document.width > 0 && !viewport.locked
+        Command.Mirror, Command.FlipVertical -> document.width > 0
         Command.ResetLayout -> !studio || !workspace.locked
         Command.Undo -> gradientDraft.active || document.canUndo || lasso.count > 0 || selectionMoveOrigin != null || quickShape.active
         Command.Redo -> !gradientDraft.active && document.canRedo
@@ -719,8 +720,8 @@ class StudioViewport {
         refresh()
     }
 
+    // As on Android, locking navigation still allows explicit flips around the view center.
     fun mirror(vertical: Boolean = false) {
-        if (locked) return
         viewFlipMirroredPan(view.panX, view.panY, view.rotation, !vertical, vertical, scratch)
         view = view.copy(panX = scratch[0], panY = scratch[1])
         if (vertical) flippedY = !flippedY else mirrored = !mirrored

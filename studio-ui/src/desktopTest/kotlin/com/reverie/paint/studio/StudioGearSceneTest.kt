@@ -204,6 +204,8 @@ class StudioGearSceneTest {
                 assertEquals(2, releases)
                 click(Res.string.common_close)
                 click(Res.string.layout_menu)
+                state.viewport.locked = true
+                render()
                 for ((title, command) in listOf(
                     Res.string.canvas_action_flip_h to Command.Mirror,
                     Res.string.canvas_action_flip_v to Command.FlipVertical,
@@ -222,6 +224,8 @@ class StudioGearSceneTest {
                     flips.clear()
                     click(Res.string.layout_menu)
                 }
+                assertTrue(state.viewport.locked)
+                state.viewport.locked = false
                 click(Res.string.canvas_action_stamp)
                 assertEquals(NodeAction.StampVisible, (edits.single() as LayerEdit.Node).action)
                 click(Res.string.layout_menu)
