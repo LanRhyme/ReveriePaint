@@ -42,7 +42,8 @@ internal class DesktopBrushAssetStore(
 ) {
     private val folder = directory.resolve(kind)
     private val guard = directory.resolve("$kind.lock")
-    val extensions = if (pattern) listOf("png", "jpg", "jpeg", "pat") else listOf("png", "jpg", "jpeg", "gbr", "gih")
+    val extensions = listOf("png", "jpg", "jpeg", "webp") +
+        if (pattern) listOf("pat") else listOf("gbr", "gih")
 
     fun restore(): Map<String, String> {
         val target = runtime()
@@ -103,11 +104,22 @@ internal class DesktopBrushAssetStore(
                     }
                 }
                 "gbr" -> readGbrImage(source)
+                "webp" -> readBrushWebp(source)
                 "png", "jpg", "jpeg" -> readBrushRaster(source)
                 else -> fail(FileError.EXTENSION)
             }
             normalize(image)
         }
+
+    /** Reuse the static VP8L reader, with the same power-of-two sampling as PNG and JPEG imports. */
+    private fun readBrushWebp(source: File): BufferedImage {
+        val header = readFlatExport(source, edge = null)
+        val step = brushSampleSize(header.width, header.height)
+        val edge = (maxOf(header.width, header.height) + step - 1) / step
+        val decoded = readFlatExport(source, edge)
+        if (decoded.width != header.width || decoded.height != header.height) fail(FileError.CHANGED)
+        return decoded.image ?: fail(FileError.DAMAGED)
+    }
 
     fun archivePng(name: String): ByteArray {
         valid(name.endsWith(".png"))

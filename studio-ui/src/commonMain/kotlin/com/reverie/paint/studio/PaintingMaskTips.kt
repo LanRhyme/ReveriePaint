@@ -94,9 +94,10 @@ internal fun StudioBrushTipPicker(
         brushTipItems(library.maskTips, library.customMaskTips)
     }
     val label = stringResource(Res.string.brush_studio_tip_import_btn)
-    val importer = remember(library) { StudioPickerImport(library, pattern = false) }
+    val importer = rememberPickerImport(library, pattern = false)
     PaintingBrushTipPicker(
-        items, selected, onSelect, dismiss, automatic = automatic, onImport = importer.action(label, onSelect),
+        items, selected, onSelect, importer.onDismiss(dismiss), automatic = automatic,
+        onImport = importer.action(label, onSelect),
         feedback = { importer.Notice(Modifier.align(Alignment.TopCenter)) },
     ) {
         PaintingPatternThumbnail(it.filename, it.displayName(), library.maskTipThumbnail)

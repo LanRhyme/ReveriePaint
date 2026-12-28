@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.desktop.core.LayerInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.desktop.files.DocumentFiles
 import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.readImageTip
@@ -76,6 +78,51 @@ class DesktopBrushAssetsTest {
             Files.createSymbolicLink(path, source.toPath())
             assertTrue(store.restore().isEmpty())
         }
+    }
+
+    @Test fun losslessWebpExportsBecomePersistentPngTexturesAndMaskTipsWithStraightAlpha() {
+        val layer = LayerInfo(1, "Ink", true, 255)
+        val pixels = intArrayOf(0, 0x01020304, 0xff102030.toInt(), 0x407f4061, 0, -1)
+        assertTrue(Core.replaceDocument(3, 2, listOf(layer), arrayOf(pixels), 0))
+        assertTrue(Core.render(pixels))
+        val source = directory.resolve("Stencil.WeBP")
+        DocumentFiles.export(source)
+        val bytes = source.readBytes()
+        for (pattern in listOf(true, false)) {
+            val kind = if (pattern) "patterns" else "brushes"
+            fun library() = DesktopBrushAssetStore(directory, kind, pattern) { null }
+            val original = library()
+            assertContains(original.extensions, "webp")
+            source.writeBytes(bytes)
+            val asset = original.install(source)
+            assertTrue(asset.filename.endsWith(".png"))
+            assertTrue(source.delete())
+            val restored = library()
+            assertEquals(mapOf(asset.filename to "Stencil"), restored.restore())
+            val image = restored.image(asset.filename)
+            assertEquals(3 to 2, image.width to image.height)
+            assertContentEquals(pixels, image.getRGB(0, 0, 3, 2, null, 0, 3))
+            if (!pattern) {
+                val tip = readImageTip(image, asset.label)
+                assertContentEquals(ByteArray(pixels.size) { (pixels[it] ushr 24).toByte() }, tip.mask)
+            }
+            source.writeBytes(bytes.copyOf().also { it[15] = 'X'.code.toByte() })
+            assertEquals(FileError.FEATURES, assertFailsWith<FileFailure> { restored.install(source) }.issue)
+            source.writeBytes(bytes.copyOf(bytes.size - 2))
+            assertEquals(FileError.DAMAGED, assertFailsWith<FileFailure> { restored.install(source) }.issue)
+            assertEquals(mapOf(asset.filename to "Stencil"), restored.restore())
+        }
+    }
+
+    @Test fun oversizedLosslessWebpUsesTheSamePowerOfTwoBrushSampleAsPng() {
+        val layer = LayerInfo(1, "Ink", true, 255)
+        val pixels = IntArray(3000 * 16) { 0xff102030.toInt() }
+        assertTrue(Core.replaceDocument(3000, 16, listOf(layer), arrayOf(pixels), 0))
+        val source = directory.resolve("Large.webp")
+        DocumentFiles.export(source)
+        val image = store.image(store.install(source).filename)
+        assertEquals(1500 to 8, image.width to image.height)
+        assertEquals(pixels.first(), image.getRGB(1499, 7))
     }
 
     @Test fun largePngAndJpegUseTheSamePowerOfTwoSampleForTextureAndBothTips() {

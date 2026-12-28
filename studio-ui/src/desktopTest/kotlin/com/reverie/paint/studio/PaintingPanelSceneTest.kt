@@ -1730,6 +1730,74 @@ class PaintingPanelSceneTest {
         }
     }
 
+    @Test fun overlappingImportsIgnoreOlderResultsButNotABusyClick() {
+        val library = StudioPresets()
+        val callbacks = mutableListOf<(String?) -> Unit>()
+        library.importMaskTip = { _, done -> callbacks += done }
+        val importer = StudioPickerImport(library, pattern = false)
+        val selections = mutableListOf<String>()
+        val choose = assertNotNull(importer.action("Import") { selections += it })
+        choose()
+        choose()
+        callbacks[1]("Second.png")
+        callbacks[0]("First.png")
+        choose()
+        library.importMaskTip = { _, _ -> }
+        assertNotNull(importer.action("Import") { selections += it }).invoke()
+        callbacks[2]("Third.png")
+        assertEquals(listOf("Second.png", "Third.png"), selections)
+    }
+
+    @Test fun aLateImportCannotOverrideATileSelectionOrAClosedPicker() {
+        for (field in listOf(PresetField.Pattern, PresetField.Tip, PresetField.MaskTip)) {
+            val pattern = field == PresetField.Pattern
+            val builtin = if (pattern) "Linen.pat" else "A_Linen.gbr"
+            val library = StudioPresets()
+            val open = mutableStateOf(true)
+            val selections = mutableListOf<String>()
+            val callbacks = mutableListOf<(String?) -> Unit>()
+            if (pattern) {
+                library.patterns = listOf(builtin)
+                library.importPattern = { _, done -> callbacks += done }
+            } else {
+                library.maskTips = listOf(builtin)
+                library.importMaskTip = { _, done -> callbacks += done }
+            }
+            val button = if (pattern) Res.string.brush_studio_pattern_import else Res.string.brush_studio_tip_import_btn
+            Panel(720, 560) {
+                RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                    val select = { file: String -> selections += file }
+                    val dismiss = { open.value = false }
+                    if (open.value) {
+                        if (pattern) StudioPatternPicker(library, "", select, dismiss)
+                        else StudioBrushTipPicker(library, "", select, dismiss, automatic = field == PresetField.MaskTip)
+                    }
+                }
+            }.use { panel ->
+                panel.settleDialog()
+                panel.click(button)
+                val tile = panel.text("Linen").boundsInRoot.center
+                panel.click(tile.x, tile.y)
+                assertFalse(open.value)
+                assertEquals(listOf(builtin), selections)
+                panel.settleDialog()
+                open.value = true
+                panel.settleDialog()
+                panel.click(button)
+                val entry = mapOf("Stencil.png" to "Stencil")
+                if (pattern) library.customPatterns = entry else library.customMaskTips = entry
+                callbacks[0]("Stencil.png")
+                panel.settleDialog()
+                panel.text(customAssetLabel("Stencil"))
+                assertEquals(listOf(builtin), selections)
+                panel.click(Res.string.common_close)
+                assertFalse(open.value)
+                callbacks[1]("Late.png")
+                assertEquals(listOf(builtin), selections)
+            }
+        }
+    }
+
     @Test fun textureAndBothTipPickersKeepTheirCategoryWhenImportChangesTheSelection() {
         for (field in listOf(PresetField.Pattern, PresetField.Tip, PresetField.MaskTip)) {
             val pattern = field == PresetField.Pattern

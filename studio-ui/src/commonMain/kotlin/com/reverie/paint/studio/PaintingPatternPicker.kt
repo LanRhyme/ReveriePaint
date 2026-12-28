@@ -55,13 +55,22 @@ internal fun StudioPatternPicker(
     val items = remember(library.patterns, library.customPatterns) {
         brushPatternItems(library.patterns, library.customPatterns)
     }
-    val importer = remember(library) { StudioPickerImport(library, pattern = true) }
+    val importer = rememberPickerImport(library, pattern = true)
     PaintingPatternPicker(
-        items, selected, onSelect, dismiss, importer.action(label, onSelect),
+        items, selected, onSelect, importer.onDismiss(dismiss), importer.action(label, onSelect),
         feedback = { importer.Notice(Modifier.align(Alignment.TopCenter)) },
     ) {
         StudioPatternThumb(library, it.filename)
     }
+}
+
+@Composable
+internal fun rememberPickerImport(library: StudioPresets, pattern: Boolean): StudioPickerImport {
+    val importer = remember(library, pattern) { StudioPickerImport(library, pattern) }
+    DisposableEffect(importer) {
+        onDispose { importer.invalidate() }
+    }
+    return importer
 }
 
 /** Keep the result inside the picker dialog, including imports that reselect the same asset. */
@@ -70,10 +79,28 @@ internal class StudioPickerImport(private val library: StudioPresets, private va
     private var succeeded by mutableStateOf<Boolean?>(null)
     private var name by mutableStateOf("")
 
+    // The host still saves the asset. Only a live dialog may apply it to the current brush.
+    private var request = 0L
+    private var ignoredThrough = 0L
+
+    fun invalidate() {
+        ignoredThrough = request
+    }
+
+    fun onDismiss(dismiss: () -> Unit): () -> Unit = {
+        // Tile selection closes the picker too. Invalidate before the next recomposition.
+        invalidate()
+        dismiss()
+    }
+
     fun action(label: String, onSelect: (String) -> Unit): (() -> Unit)? {
         val choose = (if (pattern) library.importPattern else library.importMaskTip) ?: return null
         return {
-            choose(label) { filename ->
+            val pending = ++request
+            choose(label) result@{ filename ->
+                // A second click while the host is busy can return without invoking the callback.
+                if (pending <= ignoredThrough) return@result
+                ignoredThrough = pending
                 if (filename != null) {
                     if (pattern) name = library.customPatterns[filename] ?: filename
                     onSelect(filename)
