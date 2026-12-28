@@ -24,6 +24,7 @@ import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.BrushGroupIds
 import com.reverie.paint.model.LinearGuideStroke
 import com.reverie.paint.model.Point2D
+import com.reverie.paint.model.QuickShapeAssistPolicy
 import com.reverie.paint.model.ShapeType
 import com.reverie.paint.model.symmetryTransforms
 import com.reverie.paint.studio.*
@@ -64,6 +65,9 @@ internal class DesktopSession(
         dispatch = ::runHistoryStep,
     )
     private val samples = StrokeSamples()
+    private val tracker = DesktopShapeTracker()
+    private var resume: NextStroke? = null
+    private class NextStroke(val x: Float, val y: Float, val pressure: Float, val time: Long, val density: Float)
     override val cursorPressure: Float get() = samples.p
     private var selection: SelectionDrag? = null
     private class Enclosure(val options: EncloseFillOptions, val ink: Int, val path: FreehandPath)
@@ -482,7 +486,7 @@ internal class DesktopSession(
     /** Drain queued pen-up and edits before inspecting the dirty bit or changing files. */
     fun settled(then: () -> Unit) {
         if (state.busy || disposed) return
-        up()
+        if (state.quickShape.active) state.quickShape.keepFreehand() else up()
         state.busy = true
         engine.execute {
             publish {
@@ -919,7 +923,13 @@ internal class DesktopSession(
     }
 
     override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
-        if (!pressure.isFinite() || !density.isFinite() || density <= 0f) return
+        if (!pressure.isFinite() || !density.isFinite() || density <= 0f || !x.isFinite() || !y.isFinite()) return
+        val draft = state.quickShape
+        if (draft.active) {
+            if (draft.stage == ShapeStage.Ready) resume = NextStroke(x, y, pressure, time, density)
+            else draft.down(x, y, density / state.viewport.scale.coerceAtLeast(.001f))
+            return
+        }
         if (disposed || state.busy || drawing || error != null) return
         openingWave = null
         state.layerFlash.cancel()
@@ -1076,18 +1086,43 @@ internal class DesktopSession(
         val next = Stroke(tool, lock, clock)
         stroke = next
         if (freehand) state.panelEvasion.begin(x, y, initialPressure, density, size, preset, guide)
+        val settings = state.quickShapeOptions
+        if (tool == StudioTool.Brush && settings.enabled && (clock?.intervalMs ?: 0) <= 0 &&
+            (stamp != null || preset != null || state.tip != BrushTip.Spray) &&
+            QuickShapeAssistPolicy.isQuickShapeAllowed(guide)
+        ) {
+            tracker.begin(
+                initialX, initialY, initialPressure, state.viewport.scale, density, settings,
+            ) { result, anchor, path ->
+                if (stroke !== next || error != null || disposed || state.busy) return@begin
+                state.panelEvasion.cancel()
+                samples.finish { px, py, p -> next.append(px, py, p) }
+                val replay = DesktopShapeReplay(path, result, settings.perPointPressure)
+                state.quickShape.begin(result, anchor, settings, replay::request) { keep ->
+                    if (stroke === next) {
+                        resume = null
+                        state.quickShape.reset()
+                        stroke = null
+                        next.stop(keep)
+                    }
+                }
+                next.fitted = replay
+            }
+        }
         engine.execute {
             val copies = guide.symmetryTransforms(doc.width, doc.height)
             if (shape != null) {
                 next.shape(initialX, initialY, ink, brush, shape, options, copies ?: noCopies)
-            } else if (preset != null) {
-                next.preset(initialX, initialY, initialPressure, ink, size, preset, copies ?: noCopies)
-            } else if (auto != null) {
-                next.autoTip(initialX, initialY, initialPressure, ink, size, auto, copies ?: noCopies)
-            } else if (stamp != null && mask != null) {
-                next.stamp(initialX, initialY, initialPressure, ink, size, stamp, mask, copies ?: noCopies)
             } else {
-                next.begin(initialX, initialY, initialPressure, ink, size, brush, copies)
+                next.open(initialX, initialY, initialPressure) { px, py, p ->
+                    when {
+                        preset != null -> next.preset(px, py, p, ink, size, preset, copies ?: noCopies)
+                        auto != null -> next.autoTip(px, py, p, ink, size, auto, copies ?: noCopies)
+                        stamp != null && mask != null ->
+                            next.stamp(px, py, p, ink, size, stamp, mask, copies ?: noCopies)
+                        else -> next.begin(px, py, p, ink, size, brush, copies)
+                    }
+                }
             }
         }
         next.start()
@@ -1095,6 +1130,15 @@ internal class DesktopSession(
 
     override fun move(x: Float, y: Float, pressure: Float, time: Long) {
         if (!x.isFinite() || !y.isFinite() || !pressure.isFinite()) return
+        if (state.quickShape.active) {
+            val pending = resume
+            if (pending == null) return state.quickShape.drag(x, y)
+            val distance = kotlin.math.hypot(x - pending.x, y - pending.y) * state.viewport.scale
+            if (distance < 5f * pending.density) return
+            // A tap accepts without leaving a dot. A new stroke keeps the original down and pressure.
+            state.quickShape.accept()
+            down(pending.x, pending.y, pending.pressure, StudioTool.Brush, pending.time, pending.density)
+        }
         if (state.measure.dragging) return state.measure.move(x, y)
         picker?.move(x, y)
         fill?.update(state.sampling.fill.tolerance)
@@ -1107,6 +1151,7 @@ internal class DesktopSession(
             current.append(x, y, pressure)
         } else {
             current.sample(x, y, pressure, time)
+            tracker.move(x, y)
             state.panelEvasion.move(x, y, samples.p, samples.x, samples.y)
         }
     }
@@ -1120,6 +1165,15 @@ internal class DesktopSession(
     }
 
     private fun finish(cancel: Boolean) {
+        tracker.cancel()
+        if (state.quickShape.active) {
+            when {
+                cancel -> state.quickShape.keepFreehand()
+                resume != null -> state.quickShape.accept()
+                else -> state.quickShape.up()
+            }
+            return
+        }
         if (state.measure.dragging) return state.measure.finish(cancel)
         picker?.let { gesture ->
             picker = null
@@ -1258,13 +1312,20 @@ internal class DesktopSession(
             }
         }
 
+        private lateinit var opener: BrushStart
+        @Volatile var fitted: DesktopShapeReplay? = null
+
+        fun open(x: Float, y: Float, pressure: Float, start: BrushStart) = guarded {
+            opener = start
+            opened(start.open(x, y, pressure))
+        }
+
         fun begin(
             x: Float, y: Float, pressure: Float, ink: Int, size: Float, brush: Int, copies: FloatArray?,
-        ) = guarded {
+        ): Boolean {
             val key = surfaces.prepare(surface)
-            val accepted = if (copies == null) Core.beginStroke(x, y, pressure, ink, size, brush, surface = key)
+            return if (copies == null) Core.beginStroke(x, y, pressure, ink, size, brush, surface = key)
             else Core.beginSymmetricStroke(x, y, pressure, ink, size, brush, copies, key)
-            opened(accepted)
         }
 
         fun shape(
@@ -1282,41 +1343,24 @@ internal class DesktopSession(
 
         fun preset(
             x: Float, y: Float, pressure: Float, ink: Int, size: Float, preset: StudioPreset, copies: FloatArray,
-        ) = guarded {
-            if (!applyDynamics(preset, secondary)) {
-                opened(false)
-                return@guarded
-            }
-            opened(
-                Core.beginPresetStroke(
-                    x, y, pressure, ink, size, preset.flow, preset.angle, preset.spacing,
-                    tool == StudioTool.Eraser, copies,
-                ),
-            )
-        }
+        ) = applyDynamics(preset, secondary) && Core.beginPresetStroke(
+            x, y, pressure, ink, size, preset.flow, preset.angle, preset.spacing, tool == StudioTool.Eraser, copies,
+        )
 
         fun autoTip(
             x: Float, y: Float, pressure: Float, ink: Int, size: Float, tip: KritaTip, copies: FloatArray,
-        ) = guarded {
-            opened(
-                Core.beginKritaStroke(
-                    x, y, pressure, ink, size, tip.shape.code, tip.ratio, tip.hardness,
-                    tip.spacing, tip.angle, tool == StudioTool.Eraser, copies,
-                ),
-            )
-        }
+        ) = Core.beginKritaStroke(
+            x, y, pressure, ink, size, tip.shape.code, tip.ratio, tip.hardness,
+            tip.spacing, tip.angle, tool == StudioTool.Eraser, copies,
+        )
 
         fun stamp(
             x: Float, y: Float, pressure: Float, ink: Int, size: Float,
             tip: StudioStamp, mask: ByteArray, copies: FloatArray,
-        ) = guarded {
-            opened(
-                Core.beginStampStroke(
-                    x, y, pressure, ink, size, tip.width, tip.height, mask, tip.spacing, tip.angle,
-                    tool == StudioTool.Eraser, copies, surfaces.prepare(surface),
-                ),
-            )
-        }
+        ) = Core.beginStampStroke(
+            x, y, pressure, ink, size, tip.width, tip.height, mask, tip.spacing, tip.angle,
+            tool == StudioTool.Eraser, copies, surfaces.prepare(surface),
+        )
 
         fun gradient(x: Float, y: Float, ramp: GradientStroke) = guarded {
             opened(Core.beginGradientStroke(x, y, ramp.kind, ramp.repeat, ramp.positions, ramp.colors))
@@ -1352,6 +1396,7 @@ internal class DesktopSession(
 
         @Synchronized
         fun append(x: Float, y: Float, pressure: Float) {
+            tracker.record(x, y, pressure)
             val offset = minOf(count, Core.MAX_BATCH - 1) * 3
             pending[offset] = x
             pending[offset + 1] = y
@@ -1388,15 +1433,29 @@ internal class DesktopSession(
             } catch (failure: Exception) {
                 valid = false
                 inStroke = false
-                Core.cancelStroke()
+                val restored = fitted?.recover() == true
+                if (!restored) Core.cancelStroke()
+                publish {
+                    if (stroke === this@Stroke) {
+                        stroke = null
+                        tracker.cancel()
+                        state.quickShape.reset()
+                        resume = null
+                        timer.cancel(false)
+                    }
+                }
                 fail(failure, false)
-                refresh()
+                refresh(stroke = restored)
             }
         }
 
         override fun run() = guarded {
             // Always deliver input and airbrush ticks at the original cadence.
-            if (valid) preview(changed = drain(allowTick = true))
+            if (valid) {
+                val replay = fitted
+                val changed = drain(allowTick = replay == null)
+                preview(changed = replay?.update(opener) == true || changed)
+            }
         }
 
         fun stop(cancel: Boolean) {
@@ -1404,12 +1463,18 @@ internal class DesktopSession(
             engine.execute {
                 guarded {
                     if (!valid) return@guarded
-                    if (cancel) Core.cancelStroke() else {
+                    val replay = fitted
+                    if (replay != null) {
+                        drain()
+                        if (!replay.finish(opener, keepOriginal = cancel)) {
+                            publish { error = SessionError(Res.string.engine_rejected) }
+                        }
+                    } else if (cancel) Core.cancelStroke() else {
                         drain()
                         check(Core.endStroke())
                     }
                     inStroke = false
-                    refresh(stroke = !cancel)
+                    refresh(stroke = replay != null || !cancel)
                 }
             }
         }

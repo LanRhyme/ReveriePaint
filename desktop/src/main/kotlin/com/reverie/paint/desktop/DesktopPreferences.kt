@@ -218,6 +218,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.harmonyHue = read("color_harmony_hue")?.toFloatOrNull()?.takeIf { it in 0f..360f } ?: -1f
         state.colorTab = StudioColorTab.entries.find { it.name == read("color_panel_tab") } ?: StudioColorTab.Wheel
         state.guides = values.restoreGuides()
+        state.quickShapeOptions = restoreQuickShapeOptions(read("quick_shape_options"))
         state.stamps.select(read("stamp_id"))
         state.rasterSurface = values.readRasterSurface()
         state.workspace = WorkspaceCodec.decode(read("workspace"))?.forDesktop() ?: Workspace.default()
@@ -392,6 +393,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("active_author_profile_id", state.authorProfiles.activeId)
             storeGalleryFolders(galleryFolders, gallery)
             storeGuides(state.guides)
+            setProperty("quick_shape_options", state.quickShapeOptions.encodePreferences())
             storeGradient(state.gradient)
             storeShapeOptions(state.shapeOptions)
             setProperty("is_view_transform_locked", state.viewport.locked.toString())

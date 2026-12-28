@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="quick_shape_to_ellipse">转为椭圆</string>
+    <string name="quick_shape_to_circle">转为正圆</string>
+    <string name="quick_shape_to_square">转为正方</string>
+    <string name="quick_shape_equilateral">等边三角形</string>
+    <string name="quick_shape_edit_action">编辑%1$s</string>
+    <string name="quick_shape_drag_hint">%1$s · 拖动调一调</string>
+    <string name="quick_shape_snap_horizontal">水平</string>
+    <string name="quick_shape_snap_vertical">垂直</string>
+    <string name="quick_shape_rotate_ccw">逆时针 15°</string>
+    <string name="quick_shape_rotate_cw">顺时针 15°</string>
+    <string name="quick_shape_scale_down">缩小</string>
+    <string name="quick_shape_scale_up">放大</string>
+    <string name="quick_shape_keep_freehand">保留原笔画</string>
+    <string name="quick_shape_line">直线</string>
+    <string name="quick_shape_circle">圆</string>
+    <string name="quick_shape_ellipse">椭圆</string>
+    <string name="quick_shape_rectangle">矩形</string>
+    <string name="quick_shape_triangle">三角形</string>
+    <string name="quick_shape_quad">四边形</string>
+    <string name="quick_shape_curve">曲线</string>
+    <string name="quick_shape_curve_edit_hint">拖两端调端点；拖中间点改弧度，曲线一定经过它喵</string>
+    <string name="quick_shape_arc">圆弧</string>
+    <string name="quick_shape_arc_edit_hint">拖画面移动圆弧，拖端点或弧上的控制点调弯曲程度喵</string>
+    <string name="quick_shape_contour">自定义轮廓</string>
+    <string name="quick_shape_box_edit_hint">拖八个控制点调尺寸，上面那个独立点管旋转喵</string>
+    <string name="quick_shape_to_parallelogram">转为平行四边形</string>
+    <string name="quick_shape_to_rectangle">转为矩形</string>
+    <string name="quick_shape_contour_curved">曲线</string>
+    <string name="quick_shape_contour_straight">直线</string>
+    <string name="quick_shape_hint_circle">拽控制点调大小，拽别处就能挪走这个圆喵</string>
+    <string name="quick_shape_hint_contour">拽四个角改轮廓，拽别处挪走整只喵</string>
+    <string name="quick_shape_hint_ellipse">拽控制点调大小，拽旋转点转椭圆喵</string>
+    <string name="quick_shape_hint_generic">拽控制点改形状，拽别处挪走整只喵</string>
+    <string name="quick_shape_hint_line">拽端点调方向，拽别处挪走整条线喵</string>
+    <string name="quick_shape_hint_quad">拽四个角改形状，拽别处挪走整只喵</string>
+    <string name="quick_shape_hint_triangle">拽三个顶点改形状，拽别处挪走整只喵</string>
+    <string name="quick_shape_reshape_shift">拖动控制点调整大小，按住 Shift 拖动能调整轮廓喵</string>
+</resources>

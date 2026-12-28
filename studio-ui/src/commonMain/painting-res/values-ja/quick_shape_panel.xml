@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="quick_shape_to_ellipse">楕円に変換</string>
+    <string name="quick_shape_to_circle">正円に変換</string>
+    <string name="quick_shape_to_square">正方形に変換</string>
+    <string name="quick_shape_equilateral">正三角形</string>
+    <string name="quick_shape_edit_action">%1$sを編集</string>
+    <string name="quick_shape_drag_hint">%1$s · ドラッグで調整</string>
+    <string name="quick_shape_snap_horizontal">水平に</string>
+    <string name="quick_shape_snap_vertical">垂直に</string>
+    <string name="quick_shape_rotate_ccw">反時計回りに15°</string>
+    <string name="quick_shape_rotate_cw">時計回りに15°</string>
+    <string name="quick_shape_scale_down">縮める</string>
+    <string name="quick_shape_scale_up">倍率拡大</string>
+    <string name="quick_shape_keep_freehand">元のストロークを保持</string>
+    <string name="quick_shape_line">線のスタイル</string>
+    <string name="quick_shape_circle">円</string>
+    <string name="quick_shape_ellipse">楕円</string>
+    <string name="quick_shape_rectangle">矩形</string>
+    <string name="quick_shape_triangle">三角</string>
+    <string name="quick_shape_quad">四角形</string>
+    <string name="quick_shape_curve">曲線</string>
+    <string name="quick_shape_curve_edit_hint">両端をドラッグして端点を調整、中点をドラッグしてカーブを変更（曲線は常に中点を通ります）</string>
+    <string name="quick_shape_arc">弧</string>
+    <string name="quick_shape_arc_edit_hint">画面をドラッグして円弧を移動、端点または円弧上のコントロールポイントをドラッグして曲がり具合を調整</string>
+    <string name="quick_shape_contour">カスタム輪郭</string>
+    <string name="quick_shape_box_edit_hint">8つのコントロールポイントをドラッグしてサイズを調整、上部の独立したハンドルで回転</string>
+    <string name="quick_shape_to_parallelogram">平行四辺形に変換</string>
+    <string name="quick_shape_to_rectangle">長方形に変換</string>
+    <string name="quick_shape_contour_curved">曲線</string>
+    <string name="quick_shape_contour_straight">直線</string>
+    <string name="quick_shape_hint_circle">ハンドルをドラッグしてサイズを変更、それ以外の場所をドラッグして円を移動</string>
+    <string name="quick_shape_hint_contour">四隅をドラッグして輪郭を調整、それ以外の場所をドラッグして全体を移動</string>
+    <string name="quick_shape_hint_ellipse">ハンドルをドラッグしてサイズを変更、回転ハンドルをドラッグして楕円を回転</string>
+    <string name="quick_shape_hint_generic">制御点をドラッグして形を調整、それ以外の場所をドラッグして全体を移動</string>
+    <string name="quick_shape_hint_line">端点をドラッグして方向を変更、それ以外の場所をドラッグして線全体を移動</string>
+    <string name="quick_shape_hint_quad">四隅をドラッグして形を調整、それ以外の場所をドラッグして全体を移動</string>
+    <string name="quick_shape_hint_triangle">頂点をドラッグして形を調整、それ以外の場所をドラッグして全体を移動</string>
+    <string name="quick_shape_reshape_shift">ハンドルをドラッグしてサイズを調整します。Shift を押しながらドラッグすると輪郭を変形できます</string>
+</resources>

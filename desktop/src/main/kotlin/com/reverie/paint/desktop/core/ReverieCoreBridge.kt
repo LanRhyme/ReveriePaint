@@ -530,6 +530,13 @@ object ReverieCoreBridge {
     /** The first count triples in the reused buffer are x, y, pressure. */
     /** Optional elapsed milliseconds since pointer down. One entry per x/y/pressure triple. */
     external fun moveStroke(points: FloatArray, count: Int, elapsedMs: IntArray? = null): Boolean
+    /** Detach a visible brush stroke without committing it. Failure leaves it open for normal pen-up. */
+    external fun stashFreehand(): Boolean
+
+    /** Cancel a fitted preview and commit the original stroke in one step on its original target only. */
+    external fun restoreFreehand(): Boolean
+
+    /** Successful acceptance discards the stash. An empty fitted stroke fails and can still be restored. */
     external fun endStroke(): Boolean
     external fun cancelStroke()
     external fun fill(x: Int, y: Int, color: Int): Boolean

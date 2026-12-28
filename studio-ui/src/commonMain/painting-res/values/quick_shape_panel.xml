@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="quick_shape_to_ellipse">To Ellipse</string>
+    <string name="quick_shape_to_circle">To Circle</string>
+    <string name="quick_shape_to_square">To Square</string>
+    <string name="quick_shape_equilateral">Equilateral</string>
+    <string name="quick_shape_edit_action">Edit %1$s</string>
+    <string name="quick_shape_drag_hint">%1$s · Drag to adjust</string>
+    <string name="quick_shape_snap_horizontal">Horizontal</string>
+    <string name="quick_shape_snap_vertical">Vertical</string>
+    <string name="quick_shape_snap_diagonal" translatable="false">45°</string>
+    <string name="quick_shape_rotate_ccw">Rotate -15°</string>
+    <string name="quick_shape_rotate_cw">Rotate +15°</string>
+    <string name="quick_shape_scale_down">Smaller</string>
+    <string name="quick_shape_scale_up">Larger</string>
+    <string name="quick_shape_keep_freehand">Keep freehand</string>
+    <string name="quick_shape_line">Line</string>
+    <string name="quick_shape_circle">Circle</string>
+    <string name="quick_shape_ellipse">Ellipse</string>
+    <string name="quick_shape_rectangle">Rectangle</string>
+    <string name="quick_shape_triangle">Triangle</string>
+    <string name="quick_shape_quad">Quadrilateral</string>
+    <string name="quick_shape_curve">Curve</string>
+    <string name="quick_shape_curve_edit_hint">Drag either endpoint; drag the middle point to bend the curve through it</string>
+    <string name="quick_shape_arc">Arc</string>
+    <string name="quick_shape_arc_edit_hint">Drag to move; drag endpoints or the curve handle to reshape the arc</string>
+    <string name="quick_shape_contour">Custom contour</string>
+    <string name="quick_shape_box_edit_hint">Drag the eight handles to resize; use the separate handle above to rotate</string>
+    <string name="quick_shape_to_parallelogram">To parallelogram</string>
+    <string name="quick_shape_to_rectangle">To rectangle</string>
+    <string name="quick_shape_hint_line">Drag an endpoint to change direction; drag elsewhere to move the line</string>
+    <string name="quick_shape_hint_triangle">Drag a vertex to reshape; drag elsewhere to move</string>
+    <string name="quick_shape_hint_circle">Drag the handle to resize; drag elsewhere to move the circle</string>
+    <string name="quick_shape_hint_ellipse">Drag the handle to resize; use the rotation handle to rotate</string>
+    <string name="quick_shape_hint_contour">Drag the four corners to reshape; drag elsewhere to move</string>
+    <string name="quick_shape_hint_quad">Drag the four corners to reshape; drag elsewhere to move</string>
+    <string name="quick_shape_hint_generic">Drag control points to reshape; drag elsewhere to move</string>
+    <string name="quick_shape_contour_straight">Straight</string>
+    <string name="quick_shape_contour_curved">Curved</string>
+    <string name="quick_shape_reshape_shift">Drag a handle to resize. Hold Shift while dragging to reshape the contour.</string>
+</resources>

@@ -427,26 +427,8 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
     }
 }
 
-bool DesktopRaster::endStroke()
+std::shared_ptr<Raster> DesktopRaster::paintedStroke() const
 {
-    if (m_brush < 0) return false;
-#ifdef REVERIE_KRITA
-    if (m_preset) {
-        m_preset.reset();
-        if (!dirtyRectEmpty(m_extent)) commitLayer(m_preview);
-        m_preview.reset();
-        appendOrCoalesce(m_dirty, m_extent);
-        m_extent = {};
-        m_brush = -1;
-        return true;
-    }
-#endif
-    if (m_brush == Liquify) {
-        commitLiquify();
-        clearMask();
-        m_brush = -1;
-        return true;
-    }
     auto image = std::make_shared<Raster>(*m_current.layers[m_current.active].target());
     for (int y = m_extent.y; y < m_extent.y + m_extent.h; ++y) {
         for (int x = m_extent.x; x < m_extent.x + m_extent.w; ++x) {
@@ -460,7 +442,73 @@ bool DesktopRaster::endStroke()
             if (prev != next) image->setPixel(x, y, next);
         }
     }
-    commitLayer(std::move(image));
+    return image;
+}
+
+bool DesktopRaster::freehandTargetMatches() const
+{
+    if (m_freehand.revision != m_current.revision || m_freehand.layer != m_current.active ||
+        !hasLayer(m_current.active) || m_freehand.mask != m_current.layers[m_current.active].maskSelected) return false;
+    const auto &a = m_freehand.selection;
+    const auto &b = m_current.selection;
+    return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h && a.shape == b.shape;
+}
+
+bool DesktopRaster::stashFreehand()
+{
+    if (m_freehand.image || m_selectionPreview || m_brush < 0 || m_brush == Liquify || m_brush == Eraser ||
+        (m_brush == StampBrush && m_stamp->erase) || isShape(m_brush) || gradient() ||
+        dirtyRectEmpty(m_extent)) return false;
+    // Materialize before releasing the stroke. Allocation failure leaves it open for normal pen-up.
+    // A Krita preset has already composited into its preview, including pressure and random dynamics.
+    auto image = m_brush == PresetBrush ? m_preview : paintedStroke();
+    const auto &layer = m_current.layers[m_current.active];
+    if (!image || !image->changeCost(*layer.target())) return false;
+    m_freehand = {std::move(image), m_current.selection, m_current.revision, m_current.active, layer.maskSelected};
+    cancelStroke();
+    return true;
+}
+
+bool DesktopRaster::restoreFreehand()
+{
+    if (!m_freehand.image || m_fill || m_selectionPreview) return false;
+    if (!freehandTargetMatches()) {
+        m_freehand = {};
+        return false;
+    }
+    // Cancel before committing so both the old preview and the original bounds are repainted.
+    // Commit consumes the stash only after the history slot is available.
+    cancelStroke();
+    commitLayer(m_freehand.image);
+    return true;
+}
+
+bool DesktopRaster::endStroke()
+{
+    if (m_brush < 0) return false;
+    if (m_freehand.image && (m_brush == Liquify || !freehandTargetMatches() || dirtyRectEmpty(m_extent))) {
+        return false;
+    }
+#ifdef REVERIE_KRITA
+    if (m_preset) {
+        m_preset.reset();
+        if (m_freehand.image && !m_preview->changeCost(*m_current.layers[m_current.active].target())) return false;
+        if (!dirtyRectEmpty(m_extent)) commitLayer(m_preview);
+        m_preview.reset();
+        appendOrCoalesce(m_dirty, m_extent);
+        m_extent = {};
+        m_brush = -1;
+        return true;
+    }
+#endif
+    if (m_brush == Liquify) {
+        commitLiquify();
+    } else {
+        auto image = paintedStroke();
+        // A fitted path outside the selection must not silently replace a visible stroke with nothing.
+        if (m_freehand.image && !image->changeCost(*m_current.layers[m_current.active].target())) return false;
+        commitLayer(std::move(image));
+    }
     clearMask();
     m_brush = -1;
     return true;

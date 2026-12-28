@@ -351,6 +351,7 @@ class StudioState {
     /** Return from a temporary tool without treating an angular, symmetric or diamond ramp as a linear choice. */
     internal fun restoreTool(value: StudioTool) {
         if (value == selectedTool) return
+        if (quickShape.active) quickShape.keepFreehand()
         selectionMove = null
         toolPreview.clear()
         lasso.clear()
@@ -427,6 +428,7 @@ class StudioState {
 
     val lasso = LassoDraft()
     val measure = StudioMeasure()
+    val quickShape = StudioQuickShape()
     val savedSelections = StudioSavedSelections()
     var selectionMode by mutableIntStateOf(0)
     var selectionPropsOpen by mutableStateOf(false)
@@ -442,6 +444,7 @@ class StudioState {
     var hasCheckpoint by mutableStateOf(false)
     var handHeld by mutableStateOf(false)
     val viewport = StudioViewport()
+    var quickShapeOptions by mutableStateOf(QuickShapeOptions())
     var guides by mutableStateOf(StudioGuides())
     val palettes = StudioPalettes()
     val stamps = StudioStamps()
@@ -476,7 +479,7 @@ class StudioState {
         Command.Fit, Command.ActualSize, Command.ZoomIn, Command.ZoomOut, Command.RotateLeft,
         Command.RotateRight, Command.Mirror, Command.FlipVertical -> document.width > 0 && !viewport.locked
         Command.ResetLayout -> !studio || !workspace.locked
-        Command.Undo -> document.canUndo || lasso.count > 0 || selectionMoveOrigin != null
+        Command.Undo -> document.canUndo || lasso.count > 0 || selectionMoveOrigin != null || quickShape.active
         Command.Redo -> document.canRedo
         Command.Transform, Command.FlipLayerH, Command.FlipLayerV ->
             document.editable && document.current?.targetAlphaLocked == false

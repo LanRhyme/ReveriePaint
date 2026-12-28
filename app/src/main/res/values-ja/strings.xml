@@ -1225,9 +1225,6 @@
     <string name="canvas_toast_layer_hidden">レイヤーが非表示のため編集できません</string>
     <string name="canvas_toast_group_empty">レイヤーグループが空のため変形できません</string>
     <string name="quick_shape_title">クイックシェイプ: %s</string>
-    <string name="quick_shape_to_ellipse">楕円に変換</string>
-    <string name="quick_shape_to_circle">正円に変換</string>
-    <string name="quick_shape_to_square">正方形に変換</string>
 
     <!-- Brush System & Quick Panel -->
     <string name="brush_param_size">サイズ</string>
@@ -2800,29 +2797,11 @@
     <plurals name="project_copy_result">
         <item quantity="other">%1$d 件の作品を複製しました（失敗: %2$d 件）</item>
     </plurals>
-    <string name="quick_shape_setting">QuickShape</string>
     <string name="quick_shape_setting_hint">ストロークを描いた後にペンを静止させ、ペンを離すと形状を編集できます\n描画アシストやエアブラシ使用時は無効です</string>
-    <string name="quick_shape_equilateral">正三角形</string>
-    <string name="quick_shape_edit_action">%1$sを編集</string>
     <string name="quick_shape_ready">形状を認識しました。ペンを離して編集してください</string>
-    <string name="quick_shape_drag_hint">%1$s · ドラッグで調整</string>
     <string name="quick_shape_context_changed">キャンバスが変更されたため、形状編集を終了しました</string>
     <string name="quick_shape_failed">形状を描画できませんでした。やり直すか、フリーハンドのストロークを保持してください</string>
     <string name="quick_shape_edit_hint">ドラッグして形状を移動、ハンドルをドラッグしてサイズ変更や回転が可能です\n元のストロークは参照用に保持され、完了時に現在のブラシで置き換えられます</string>
-    <string name="quick_shape_snap_horizontal">水平に</string>
-    <string name="quick_shape_snap_vertical">垂直に</string>
-    <string name="quick_shape_rotate_ccw">反時計回りに15°</string>
-    <string name="quick_shape_rotate_cw">時計回りに15°</string>
-    <string name="quick_shape_scale_down">縮める</string>
-    <string name="quick_shape_scale_up">倍率拡大</string>
-    <string name="quick_shape_per_point_pressure">ポイントごとの筆圧</string>
-    <string name="quick_shape_per_point_pressure_hint">均一な線幅ではなく、元のストロークの筆圧変化を成形後の形状にも反映します</string>
-    <string name="quick_shape_keep_freehand">元のストロークを保持</string>
-    <string name="quick_shape_line">線のスタイル</string>
-    <string name="quick_shape_circle">円</string>
-    <string name="quick_shape_ellipse">楕円</string>
-    <string name="quick_shape_rectangle">矩形</string>
-    <string name="quick_shape_triangle">三角</string>
     <string name="canvas_edit_previous_page">前の操作</string>
     <string name="canvas_edit_next_page">次の操作</string>
 
@@ -2855,37 +2834,17 @@
     <string name="reference_import_failed">参照画像のインポートに失敗しました。既存の画像は保持されます</string>
     <string name="reference_restore_failed">一部の参照データを読み込めませんでした。参照画像を再度追加してください</string>
 
-    <string name="quick_shape_quad_setting">四角形の認識</string>
-    <string name="quick_shape_quad_hint">描画した4つの角を保持し、直角に補正しません。8点コントロールを有効にすると、サイズと輪郭を調整できます</string>
-    <string name="quick_shape_curve_setting">3点曲線の認識</string>
-    <string name="quick_shape_curve_hint">両端と曲線の中央点を個別にドラッグ可能で、円弧に限定されません。有効にすると3点曲線が優先的に認識されます</string>
-    <string name="quick_shape_quad">四角形</string>
-    <string name="quick_shape_curve">曲線</string>
     <string name="quick_shape_quad_edit_hint">4隅をドラッグして四角形を変形、画面をドラッグして全体を移動</string>
-    <string name="quick_shape_curve_edit_hint">両端をドラッグして端点を調整、中点をドラッグしてカーブを変更（曲線は常に中点を通ります）</string>
     <string name="quick_shape_curved">曲線の輪郭</string>
     <string name="quick_shape_curved_hint">オフの場合は角を直線で結び、オンの場合は曲線を許可します。編集バーでも切り替え可能です</string>
     <string name="quick_shape_contour_lines">直線の輪郭</string>
     <string name="quick_shape_contour_curves">曲線の輪郭</string>
-    <string name="quick_shape_relaxed">柔軟な認識</string>
     <string name="quick_shape_relaxed_hint">矩形のわずかな歪み、丸みを帯びた角、円弧の手ブレを許容します。円弧の認識は別途有効にする必要があります</string>
-    <string name="quick_shape_arc">弧</string>
-    <string name="quick_shape_arc_edit_hint">画面をドラッグして円弧を移動、端点または円弧上のコントロールポイントをドラッグして曲がり具合を調整</string>
-    <string name="quick_shape_angle_snap">直線の角度スナップ</string>
-    <string name="quick_shape_angle_snap_hint">水平、垂直、30°、45°などの角度に近づいたときにスナップします（クイックシェイプの直線にのみ適用）</string>
-    <string name="quick_shape_arc_setting">円弧の認識</string>
-    <string name="quick_shape_arc_setting_hint">開いた円弧を認識します。正確に判定できない場合は元のストロークを保持します</string>
-    <string name="quick_shape_box_handles">8点サイズコントロール</string>
     <string name="quick_shape_box_handles_hint">矩形の4隅と4辺の中央でサイズを調整し、独立した回転ハンドルを保持します</string>
-    <string name="quick_shape_contour_setting">長押しで輪郭を調整</string>
     <string name="quick_shape_contour_setting_hint">矩形の編集中、ボタンを押したまま別の指またはペンでコントロールポイントをドラッグします</string>
-    <string name="quick_shape_contour">カスタム輪郭</string>
     <string name="quick_shape_hold_contour">長押しで輪郭を調整</string>
-    <string name="quick_shape_box_edit_hint">8つのコントロールポイントをドラッグしてサイズを調整、上部の独立したハンドルで回転</string>
     <string name="quick_shape_conversions">四角形の変換</string>
     <string name="quick_shape_conversions_hint">編集中に平行四辺形、長方形、正方形への変換ボタンを表示します</string>
-    <string name="quick_shape_to_parallelogram">平行四辺形に変換</string>
-    <string name="quick_shape_to_rectangle">長方形に変換</string>
 
     <!-- 自动保存与快照恢复增强 -->
     <string name="auto_save_history_stats">%1$d 個のスナップショット · %2$s MB</string>
@@ -5306,27 +5265,10 @@
     <string name="layout_quick_slider_style_pill_fill">フィル</string>
     <string name="layout_quick_slider_style_title">サイドスライダーのスタイル</string>
     <string name="quick_shape_bar_title">クイックシェイプ: %s</string>
-    <string name="quick_shape_contour_curved">曲線</string>
-    <string name="quick_shape_contour_straight">直線</string>
     <string name="quick_shape_drawer_title">クイックシェイプ</string>
-    <string name="quick_shape_group_edit_handles">編集とハンドル</string>
-    <string name="quick_shape_group_recognition">認識オプション</string>
-    <string name="quick_shape_hint_circle">ハンドルをドラッグしてサイズを変更、それ以外の場所をドラッグして円を移動</string>
-    <string name="quick_shape_hint_contour">四隅をドラッグして輪郭を調整、それ以外の場所をドラッグして全体を移動</string>
-    <string name="quick_shape_hint_ellipse">ハンドルをドラッグしてサイズを変更、回転ハンドルをドラッグして楕円を回転</string>
-    <string name="quick_shape_hint_generic">制御点をドラッグして形を調整、それ以外の場所をドラッグして全体を移動</string>
-    <string name="quick_shape_hint_line">端点をドラッグして方向を変更、それ以外の場所をドラッグして線全体を移動</string>
-    <string name="quick_shape_hint_quad">四隅をドラッグして形を調整、それ以外の場所をドラッグして全体を移動</string>
-    <string name="quick_shape_hint_triangle">頂点をドラッグして形を調整、それ以外の場所をドラッグして全体を移動</string>
-    <string name="quick_shape_hold_delay">ホールド時間</string>
-    <string name="quick_shape_hold_delay_hint">描き終えてからどれだけ静止したら成形するか。短いほど速いが誤作動しやすくなります</string>
-    <string name="quick_shape_settings_box_handles_hint">矩形・四角形・輪郭の四隅と辺の中点でサイズを変更でき、独立した回転ハンドルで回転します</string>
-    <string name="quick_shape_settings_contour_hint">四角形や輪郭のハンドルを編集するときは、ボタンを押したまま別の指やペンでハンドルをドラッグします</string>
     <string name="quick_shape_settings_conversions">図形の変換</string>
     <string name="quick_shape_settings_conversions_hint">矩形・四角形・輪郭を編集するとき、平行四辺形・矩形・正方形へ変換するボタンを表示します</string>
     <string name="quick_shape_settings_curved_hint">オフでは頂点を直線で結び、オンでは曲線を許可します。四角形と輪郭はエディタからも切り替えられます</string>
-    <string name="quick_shape_settings_master_hint">ブラシで描いて少し静止し、ペンを離すと図形を編集できます。エアブラシ、描画ガイド、ブラシ以外のツールでは動作しません</string>
-    <string name="quick_shape_settings_relaxed_hint">矩形のゆがみや丸みのある角、円弧や3点曲線のぶれを許容します。円弧は別途有効にする必要があります</string>
     <string name="quick_shape_stroke_too_large">ストロークが大きすぎるため、クイックシェイプのライブ編集を有効にできません</string>
     <string name="theme_home_shader_auto_disabled_toast">フレーム落ちを検出したため、アニメーション背景を自動でオフにしました。テーマ設定から再び有効にできます</string>
     <string name="theme_home_shader_follow_artwork_desc">オンにするとフォーカス中の作品から色を自動抽出します。オフの場合は現在のテーマカラーに従います</string>

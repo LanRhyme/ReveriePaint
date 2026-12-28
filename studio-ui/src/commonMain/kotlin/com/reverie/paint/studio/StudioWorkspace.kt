@@ -88,6 +88,7 @@ fun StudioWorkspace(
                     canvasOverlay(Modifier.align(Alignment.TopEnd).padding(padding))
                 }
                 when {
+                    state.quickShape.active -> StudioQuickShapePanel(state)
                     state.tool.selects ->
                         StudioSelectionPanel(state, onCommand, onLasso, onSavedSelection != null, onSelectionModifiers)
                     state.tool == StudioTool.Fill -> StudioFillPanel(state)

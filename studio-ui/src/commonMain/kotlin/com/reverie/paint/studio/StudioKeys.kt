@@ -40,6 +40,16 @@ fun studioKey(
         state.keyboard.cancel()
         return true
     }
+    if (state.quickShape.active) {
+        if (event.key == Key.Enter || event.key == Key.NumPadEnter) {
+            state.quickShape.accept()
+            return true
+        }
+        val key = event.studioChord() ?: return false
+        if (state.shortcuts.owner(key) != Command.Undo) return false
+        if (state.keyboard.accept(event.key, Command.Undo)) cancel()
+        return true
+    }
     if ((drawing && !moving) || state.busy) return false
     val key = event.studioChord() ?: return false
     val action = state.shortcuts.owner(key) ?: return false

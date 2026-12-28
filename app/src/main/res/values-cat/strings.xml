@@ -1270,9 +1270,6 @@
     <string name="toast_transform_copy_overlaps">副本和原件叠在一起了，拖一下就能看到分身喵</string>
     <string name="canvas_toast_group_empty">图层组是空的，没法变换喵~ (´･ω･`)</string>
     <string name="quick_shape_title">速创形状: %s</string>
-    <string name="quick_shape_to_ellipse">转为椭圆</string>
-    <string name="quick_shape_to_circle">转为正圆</string>
-    <string name="quick_shape_to_square">转为正方</string>
 
     <!-- Brush System & Quick Panel -->
     <string name="brush_param_size">大小</string>
@@ -2880,29 +2877,11 @@
     <plurals name="project_copy_result">
         <item quantity="other">分身变好 %1$d 项，翻车 %2$d 项喵</item>
     </plurals>
-    <string name="quick_shape_setting">速创形状</string>
     <string name="quick_shape_setting_hint">画完停一会儿再抬笔就能调形状\n用绘图辅助或喷枪时不触发喵</string>
-    <string name="quick_shape_equilateral">等边三角形</string>
-    <string name="quick_shape_edit_action">编辑%1$s</string>
     <string name="quick_shape_ready">已识别形状，抬笔后调整</string>
-    <string name="quick_shape_drag_hint">%1$s · 拖动调一调</string>
     <string name="quick_shape_context_changed">画布已变化，形状编辑已结束喵</string>
     <string name="quick_shape_failed">形状未能写入，请重试或保留原笔画喵</string>
     <string name="quick_shape_edit_hint">拖画面移动形状，拖控制点改大小或旋转\n原笔画留着当参考，定好用当前笔刷替换喵</string>
-    <string name="quick_shape_snap_horizontal">水平</string>
-    <string name="quick_shape_snap_vertical">垂直</string>
-    <string name="quick_shape_rotate_ccw">逆时针 15°</string>
-    <string name="quick_shape_rotate_cw">顺时针 15°</string>
-    <string name="quick_shape_scale_down">缩小</string>
-    <string name="quick_shape_scale_up">放大</string>
-    <string name="quick_shape_per_point_pressure">逐点压感</string>
-    <string name="quick_shape_per_point_pressure_hint">成形后的形状接着原笔迹的轻重，不是整条一样宽喵</string>
-    <string name="quick_shape_keep_freehand">保留原笔画</string>
-    <string name="quick_shape_line">直线</string>
-    <string name="quick_shape_circle">圆</string>
-    <string name="quick_shape_ellipse">椭圆</string>
-    <string name="quick_shape_rectangle">矩形</string>
-    <string name="quick_shape_triangle">三角形</string>
     <string name="canvas_edit_previous_page">上一页操作</string>
     <string name="canvas_edit_next_page">下一页操作</string>
 
@@ -2935,37 +2914,17 @@
     <string name="reference_import_failed">参考图没叼进来，原来的图片还在喵</string>
     <string name="reference_restore_failed">有些参考数据读不出来，重新加一次参考图吧喵~</string>
 
-    <string name="quick_shape_quad_setting">识别四边形</string>
-    <string name="quick_shape_quad_hint">保留手绘的四个顶点，不硬掰成直角；开八点控制能调尺寸和轮廓喵</string>
-    <string name="quick_shape_curve_setting">识别三点曲线</string>
-    <string name="quick_shape_curve_hint">两端和曲线中点都能拖，不限圆弧；开启后优先认成三点曲线喵</string>
-    <string name="quick_shape_quad">四边形</string>
-    <string name="quick_shape_curve">曲线</string>
     <string name="quick_shape_quad_edit_hint">拖四个角调四边形，拖画面移动整体喵~</string>
-    <string name="quick_shape_curve_edit_hint">拖两端调端点；拖中间点改弧度，曲线一定经过它喵</string>
     <string name="quick_shape_curved">曲线轮廓</string>
     <string name="quick_shape_curved_hint">关掉时顶点之间连直线；开启后允许曲线，编辑栏里能切喵</string>
     <string name="quick_shape_contour_lines">直线轮廓</string>
     <string name="quick_shape_contour_curves">曲线轮廓</string>
-    <string name="quick_shape_relaxed">宽松识别</string>
     <string name="quick_shape_relaxed_hint">容许矩形歪一点、圆钝角和圆弧抖动；圆弧还得单独开喵</string>
-    <string name="quick_shape_arc">圆弧</string>
-    <string name="quick_shape_arc_edit_hint">拖画面移动圆弧，拖端点或弧上的控制点调弯曲程度喵</string>
-    <string name="quick_shape_angle_snap">直线角度吸附</string>
-    <string name="quick_shape_angle_snap_hint">接近水平、垂直和 30°、45° 等方向时吸附，只影响速创直线喵</string>
-    <string name="quick_shape_arc_setting">识别圆弧</string>
-    <string name="quick_shape_arc_setting_hint">认开放的圆形弧线，拿不准的时候保留原笔画喵</string>
-    <string name="quick_shape_box_handles">八点尺寸控制</string>
     <string name="quick_shape_box_handles_hint">在矩形四角和四边中点调尺寸，旋转点单独留着喵</string>
-    <string name="quick_shape_contour_setting">按住调整轮廓</string>
     <string name="quick_shape_contour_setting_hint">编辑矩形时，按住按钮再用另一根手指或笔拖控制点喵</string>
-    <string name="quick_shape_contour">自定义轮廓</string>
     <string name="quick_shape_hold_contour">按住调整轮廓</string>
-    <string name="quick_shape_box_edit_hint">拖八个控制点调尺寸，上面那个独立点管旋转喵</string>
     <string name="quick_shape_conversions">四边形转换</string>
     <string name="quick_shape_conversions_hint">编辑时出现转成平行四边形、矩形和正方形的按钮喵</string>
-    <string name="quick_shape_to_parallelogram">转为平行四边形</string>
-    <string name="quick_shape_to_rectangle">转为矩形</string>
 
     <!-- 自动保存与快照恢复增强 -->
     <string name="auto_save_history_stats">共 %1$d 个快照 · 占用 %2$s MB</string>
@@ -5301,27 +5260,10 @@
     <string name="layout_quick_slider_style_pill_fill">填充胶囊</string>
     <string name="layout_quick_slider_style_title">侧边滑块外观</string>
     <string name="quick_shape_bar_title">速创形状: %s</string>
-    <string name="quick_shape_contour_curved">曲线</string>
-    <string name="quick_shape_contour_straight">直线</string>
     <string name="quick_shape_drawer_title">速创形状</string>
-    <string name="quick_shape_group_edit_handles">编辑和手柄</string>
-    <string name="quick_shape_group_recognition">识别选项</string>
-    <string name="quick_shape_hint_circle">拽控制点调大小，拽别处就能挪走这个圆喵</string>
-    <string name="quick_shape_hint_contour">拽四个角改轮廓，拽别处挪走整只喵</string>
-    <string name="quick_shape_hint_ellipse">拽控制点调大小，拽旋转点转椭圆喵</string>
-    <string name="quick_shape_hint_generic">拽控制点改形状，拽别处挪走整只喵</string>
-    <string name="quick_shape_hint_line">拽端点调方向，拽别处挪走整条线喵</string>
-    <string name="quick_shape_hint_quad">拽四个角改形状，拽别处挪走整只喵</string>
-    <string name="quick_shape_hint_triangle">拽三个顶点改形状，拽别处挪走整只喵</string>
-    <string name="quick_shape_hold_delay">驻笔停留时间</string>
-    <string name="quick_shape_hold_delay_hint">画完要停多久才成形喵；越短越快，也越容易手滑触发</string>
-    <string name="quick_shape_settings_box_handles_hint">在矩形、四边形和轮廓的四角跟边中点拖尺寸，旋转另有独立小点喵</string>
-    <string name="quick_shape_settings_contour_hint">改四边形或轮廓的时候，按住这个按钮，再用另一根手指或笔去拽控制点喵</string>
     <string name="quick_shape_settings_conversions">形状转换</string>
     <string name="quick_shape_settings_conversions_hint">改矩形、四边形或轮廓时，会冒出转成平行四边形、矩形和正方形的按钮喵</string>
     <string name="quick_shape_settings_curved_hint">关掉就用直线连顶点，打开就允许曲线喵；四边形和轮廓还能在编辑栏里切换</string>
-    <string name="quick_shape_settings_master_hint">用画笔画完停一小会儿，抬笔就能调形状喵；喷枪、绘图辅助和其他工具不会触发</string>
-    <string name="quick_shape_settings_relaxed_hint">允许矩形有点歪、圆角有点钝、圆弧和三点曲线有点抖喵；圆弧还得另外打开</string>
     <string name="quick_shape_stroke_too_large">这一笔太大了，速创形状的实时编辑开不起来喵</string>
     <string name="theme_home_shader_auto_disabled_toast">发现动态背景掉帧，先帮你关掉了喵，想开的话去主题设置里再打开</string>
     <string name="theme_home_shader_follow_artwork_desc">打开就跟着焦点画作自动取色喵；关掉就乖乖跟当前主题色走</string>

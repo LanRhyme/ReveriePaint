@@ -1,0 +1,27 @@
+<resources>
+    <string name="quick_shape_setting">驻笔成形</string>
+    <string name="quick_shape_per_point_pressure">逐点压感</string>
+    <string name="quick_shape_per_point_pressure_hint">成形后的形状延续原笔迹的轻重变化, 而不是整条等宽</string>
+    <string name="quick_shape_quad_setting">识别四边形</string>
+    <string name="quick_shape_quad_hint">保留手绘的四个顶点，不强制直角；开启八点控制可调整尺寸与轮廓</string>
+    <string name="quick_shape_curve_setting">识别三点曲线</string>
+    <string name="quick_shape_curve_hint">两端和曲线中点分别可拖动，不限定为圆弧；开启后优先识别为三点曲线</string>
+    <string name="quick_shape_relaxed">宽松识别</string>
+    <string name="quick_shape_angle_snap">直线角度吸附</string>
+    <string name="quick_shape_angle_snap_hint">接近水平、垂直及 30°、45° 等方向时吸附，仅影响驻笔成形直线</string>
+    <string name="quick_shape_arc_setting">识别圆弧</string>
+    <string name="quick_shape_arc_setting_hint">识别开放的圆形弧线，无法可靠判断时保留原笔画</string>
+    <string name="quick_shape_box_handles">八点尺寸控制</string>
+    <string name="quick_shape_contour_setting">按住调整轮廓</string>
+    <string name="quick_shape_settings_master_hint">画完停笔片刻即可成形，继续拖动缩放或旋转。另一指按住可规整形状并按 15° 旋转，抬笔后可编辑或接着画</string>
+    <string name="quick_shape_hold_delay">驻笔停留时间</string>
+    <string name="quick_shape_hold_delay_hint">画完停留多久触发成形，越短越快但越容易误触</string>
+    <string name="quick_shape_settings_box_handles_hint">在矩形、四边形和轮廓的四角与边中点调整尺寸，保留独立旋转点</string>
+    <string name="quick_shape_settings_contour_hint">编辑四边形或轮廓时，按住按钮并用另一根手指或笔拖动控制点</string>
+    <string name="quick_shape_settings_relaxed_hint">容许矩形轻微歪斜、圆钝角以及圆弧和三点曲线的抖动；圆弧仍需单独开启</string>
+    <string name="quick_shape_group_recognition">识别选项</string>
+    <string name="quick_shape_group_edit_handles">编辑与手柄</string>
+    <string name="quick_shape_hold_delay_ms">%1$d ms</string>
+    <string name="quick_shape_shift_hint">画完停笔片刻即可成形，继续拖动缩放或旋转。按住 Shift 可规整形状并按 15° 旋转，抬笔后可编辑或接着画</string>
+    <string name="quick_shape_shift_contour_hint">编辑四边形或轮廓时，按住 Shift 拖动控制点来调整形状</string>
+</resources>

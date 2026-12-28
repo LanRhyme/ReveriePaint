@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="quick_shape_to_ellipse">轉為橢圓</string>
+    <string name="quick_shape_to_circle">轉為正圓</string>
+    <string name="quick_shape_to_square">轉為正方</string>
+    <string name="quick_shape_equilateral">等邊三角形</string>
+    <string name="quick_shape_edit_action">編輯%1$s</string>
+    <string name="quick_shape_drag_hint">%1$s · 拖曳調整</string>
+    <string name="quick_shape_snap_horizontal">水平</string>
+    <string name="quick_shape_snap_vertical">垂直</string>
+    <string name="quick_shape_rotate_ccw">逆時針 15°</string>
+    <string name="quick_shape_rotate_cw">順時針 15°</string>
+    <string name="quick_shape_scale_down">縮小</string>
+    <string name="quick_shape_scale_up">放大</string>
+    <string name="quick_shape_keep_freehand">保留原筆畫</string>
+    <string name="quick_shape_line">直線</string>
+    <string name="quick_shape_circle">圓</string>
+    <string name="quick_shape_ellipse">橢圓</string>
+    <string name="quick_shape_rectangle">矩形</string>
+    <string name="quick_shape_triangle">三角形</string>
+    <string name="quick_shape_quad">四邊形</string>
+    <string name="quick_shape_curve">曲線</string>
+    <string name="quick_shape_curve_edit_hint">拖動兩端調整端點；拖動中間點改變弧度，曲線始終經過它</string>
+    <string name="quick_shape_arc">圓弧</string>
+    <string name="quick_shape_arc_edit_hint">拖動畫面移動圓弧，拖動端點或弧上控制點調整彎曲程度</string>
+    <string name="quick_shape_contour">自定義輪廓</string>
+    <string name="quick_shape_box_edit_hint">拖動八個控制點調整尺寸，上方獨立點用於旋轉</string>
+    <string name="quick_shape_to_parallelogram">轉為平行四邊形</string>
+    <string name="quick_shape_to_rectangle">轉為矩形</string>
+    <string name="quick_shape_contour_curved">曲線</string>
+    <string name="quick_shape_contour_straight">直線</string>
+    <string name="quick_shape_hint_circle">拖曳控制點調整大小，拖曳畫面移動圓形</string>
+    <string name="quick_shape_hint_contour">拖曳四個角調整輪廓，拖曳畫面移動整體</string>
+    <string name="quick_shape_hint_ellipse">拖曳控制點調整大小，拖曳旋轉點旋轉橢圓</string>
+    <string name="quick_shape_hint_generic">拖曳控制點調整形狀，拖曳畫面移動整體</string>
+    <string name="quick_shape_hint_line">拖曳端點調整方向，拖曳畫面移動整條線</string>
+    <string name="quick_shape_hint_quad">拖曳四個角調整形狀，拖曳畫面移動整體</string>
+    <string name="quick_shape_hint_triangle">拖曳三個頂點調整形狀，拖曳畫面移動整體</string>
+    <string name="quick_shape_reshape_shift">拖曳控制點調整大小，按住 Shift 拖曳可調整輪廓</string>
+</resources>

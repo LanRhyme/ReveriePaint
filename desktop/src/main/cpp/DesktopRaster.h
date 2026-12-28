@@ -366,6 +366,8 @@ public:
                 int shape, float ratio, float hardness, const uint8_t *&pixels, const int *times,
                 const SampledTip &stamp, int64_t surfaceKey);
     bool moveStroke(const float *samples, int count, const int *times = nullptr);
+    bool stashFreehand();
+    bool restoreFreehand();
     bool endStroke();
     void cancelStroke();
     bool fill(int x, int y, Pixel color);
@@ -532,6 +534,16 @@ private:
     void project(DirtyRect rect);
     void movePreset(const float *samples, int count, const int *times = nullptr);
 #endif
+    std::shared_ptr<Raster> paintedStroke() const;
+    bool freehandTargetMatches() const;
+    // Only the touched tiles are detached from the committed paint device.
+    struct Freehand {
+        std::shared_ptr<Raster> image;
+        SelectionRegion selection;
+        int64_t revision = 0;
+        int layer = -1;
+        bool mask = false;
+    } m_freehand;
     std::shared_ptr<Raster> m_preview;
     std::unique_ptr<FillPreview> m_fill;
     std::unique_ptr<DesktopRaster> m_scratch;

@@ -1106,6 +1106,16 @@ JNIEXPORT jboolean BRIDGE(moveStroke)(JNIEnv *env, jobject, jfloatArray input, j
     return edit([&] { return g_core.moveStroke(samples, count, elapsedMs ? times : nullptr); });
 }
 
+JNIEXPORT jboolean BRIDGE(stashFreehand)(JNIEnv *, jobject)
+{
+    return edit([] { return g_core.stashFreehand(); });
+}
+
+JNIEXPORT jboolean BRIDGE(restoreFreehand)(JNIEnv *, jobject)
+{
+    return edit([] { return g_core.restoreFreehand(); });
+}
+
 JNIEXPORT jboolean BRIDGE(endStroke)(JNIEnv *, jobject)
 {
     const auto committed = edit([] { return g_core.endStroke(); });

@@ -38,61 +38,85 @@ fun StudioGuidesDialog(state: StudioState, dismiss: () -> Unit) {
         state.guides = original
         dismiss()
     }
+    var shapeTab by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf(state.quickShapeOptions) }
+    RevoDialogSurface(cancel, maxWidth = 570.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            RevoSegmentedBar(
+                listOf(stringResource(Res.string.guides_title), stringResource(Res.string.quick_shape_setting)),
+                if (shapeTab) 1 else 0, { shapeTab = it == 1 },
+            )
+            // Keep the actions accessible even in a short window and give each page its own scroll position.
+            val guidesScroll = rememberScrollState()
+            val shapeScroll = rememberScrollState()
+            Column(
+                Modifier.weight(1f, fill = false).verticalScroll(if (shapeTab) shapeScroll else guidesScroll),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (shapeTab) {
+                    PaintingQuickShapeSettings(draft, useShift = true) { draft = it }
+                } else {
+                    GuideOptions(state)
+                }
+            }
+            Row(Modifier.fillMaxWidth()) {
+                RevoTextButton({
+                    if (shapeTab) draft = QuickShapeOptions() else state.guides = StudioGuides()
+                }) { Text(stringResource(Res.string.guides_reset)) }
+                Spacer(Modifier.weight(1f))
+                RevoTextButton(cancel) { Text(stringResource(Res.string.cancel)) }
+                RevoButton({
+                    state.quickShapeOptions = draft
+                    dismiss()
+                }) { Text(stringResource(Res.string.confirm)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuideOptions(state: StudioState) {
     val guides = state.guides
     val config = guides.config
     val colors = RevoTheme.colors
     fun apply(next: DrawingGuideConfig) {
         state.guides = state.guides.copy(config = next)
     }
-    RevoDialogSurface(cancel, maxWidth = 570.dp) {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                stringResource(Res.string.guides_title),
-                fontWeight = FontWeight.SemiBold, color = colors.text, fontSize = 18.sp,
-            )
-            val labels = listOf(
-                Res.string.guides_none, Res.string.guides_grid, Res.string.guides_iso,
-                Res.string.guides_perspective, Res.string.guides_symmetry,
-            )
-            RevoSegmentedBar(
-                labels.map { stringResource(it) }, config.mode.ordinal,
-                { apply(config.copy(mode = GuideMode.entries[it])) },
-            )
-            if (config.mode != GuideMode.OFF) DrawingOptions(config, ::apply)
-            Text(stringResource(Res.string.guides_composition), fontWeight = FontWeight.Medium, color = colors.text)
-            val composition = listOf(
-                Res.string.guides_thirds, Res.string.guides_center, Res.string.guides_golden,
-                Res.string.guides_diagonal, Res.string.guides_safe, Res.string.guides_horizon,
-            )
-            for (row in CompositionGuide.entries.chunked(3)) {
-                Row(Modifier.fillMaxWidth()) {
-                    for (item in row) {
-                        val enabled = item in guides.composition
-                        GuideToggle(
-                            stringResource(composition[item.ordinal]), enabled, Modifier.weight(1f),
-                        ) {
-                            val next = if (it) guides.composition + item else guides.composition - item
-                            state.guides = guides.copy(composition = next)
-                        }
-                    }
+    val labels = listOf(
+        Res.string.guides_none, Res.string.guides_grid, Res.string.guides_iso,
+        Res.string.guides_perspective, Res.string.guides_symmetry,
+    )
+    RevoSegmentedBar(
+        labels.map { stringResource(it) }, config.mode.ordinal,
+        { apply(config.copy(mode = GuideMode.entries[it])) },
+    )
+    if (config.mode != GuideMode.OFF) DrawingOptions(config, ::apply)
+    Text(stringResource(Res.string.guides_composition), fontWeight = FontWeight.Medium, color = colors.text)
+    val composition = listOf(
+        Res.string.guides_thirds, Res.string.guides_center, Res.string.guides_golden,
+        Res.string.guides_diagonal, Res.string.guides_safe, Res.string.guides_horizon,
+    )
+    for (row in CompositionGuide.entries.chunked(3)) {
+        Row(Modifier.fillMaxWidth()) {
+            for (item in row) {
+                val enabled = item in guides.composition
+                GuideToggle(
+                    stringResource(composition[item.ordinal]), enabled, Modifier.weight(1f),
+                ) {
+                    val next = if (it) guides.composition + item else guides.composition - item
+                    state.guides = guides.copy(composition = next)
                 }
             }
-            if (CompositionGuide.HORIZON in guides.composition) {
-                StudioIntegerSlider(stringResource(Res.string.guides_horizon), guides.horizon * 100, 0f..100f, "%") {
-                    state.guides = guides.copy(horizon = it / 100)
-                }
-            }
-            if (config.mode != GuideMode.OFF || guides.composition.isNotEmpty()) {
-                StudioIntegerSlider(stringResource(Res.string.guides_intensity), config.opacity * 100, 5f..100f, "%") {
-                    apply(config.copy(opacity = it / 100))
-                }
-            }
-            Row(Modifier.fillMaxWidth()) {
-                RevoTextButton({ state.guides = StudioGuides() }) { Text(stringResource(Res.string.guides_reset)) }
-                Spacer(Modifier.weight(1f))
-                RevoTextButton(cancel) { Text(stringResource(Res.string.cancel)) }
-                RevoButton(dismiss) { Text(stringResource(Res.string.confirm)) }
-            }
+        }
+    }
+    if (CompositionGuide.HORIZON in guides.composition) {
+        StudioIntegerSlider(stringResource(Res.string.guides_horizon), guides.horizon * 100, 0f..100f, "%") {
+            state.guides = guides.copy(horizon = it / 100)
+        }
+    }
+    if (config.mode != GuideMode.OFF || guides.composition.isNotEmpty()) {
+        StudioIntegerSlider(stringResource(Res.string.guides_intensity), config.opacity * 100, 5f..100f, "%") {
+            apply(config.copy(opacity = it / 100))
         }
     }
 }

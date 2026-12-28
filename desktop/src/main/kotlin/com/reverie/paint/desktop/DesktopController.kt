@@ -227,6 +227,10 @@ internal class DesktopController(
         if (command == Command.Close && modal == Modal.New && !state.busy && !choosing) modal = null
         if (blocked || state.busy) return
         if (command != Command.Undo && command != Command.Redo && !state.available(command)) return
+        if (state.quickShape.active && command == Command.Undo) {
+            session.cancel()
+            return
+        }
         if (session.drawing && command != Command.Close) return
         if (state.lasso.active) {
             if (command == Command.Undo) {

@@ -102,7 +102,7 @@ internal fun StudioState.captureSettingsBackup(
         "autoSaveIntervalMinutes" to autoSaveIntervalMinutes,
         "autoSaveMaxSnapshots" to autoSaveMaxSnapshots,
         "autoSaveToastEnabled" to autoSaveToastEnabled,
-    )
+    ) + quickShapeOptions.backupValues()
     val input = mapOf(
         "shortcut_bindings" to shortcuts.encode(),
         "speedSimulatedPressureEnabled" to speedPressure,
@@ -153,6 +153,7 @@ private fun StudioState.restorePaintingDisplay(values: Map<String, Any>) {
     HomeShaderPreset.entries.find { it.key == values["home_shader_preset"] }?.let { appearance.homeShaderPreset = it }
     (values["home_shader_follow_artwork"] as? Boolean)?.let { appearance.homeShaderFollowArtwork = it }
     (values["brush_size_scales_with_canvas"] as? Boolean)?.let { brushSizeScalesWithCanvas = it }
+    quickShapeOptions = quickShapeOptions.restored(values)
     val cursor = appearance.cursor
     appearance.cursor = cursor.copy(
         brushMode = (values["brushCursorMode"] as? Int)?.takeIf { it in 0..3 } ?: cursor.brushMode,
@@ -217,7 +218,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             "brush_size_scales_with_canvas",
             "brushCursorMode", "eraserCursorMode", "cursorStyleMode", "cursorOutlineReflectsActualSize",
         )
-        if (values.keys.none { it in supported } && sizes.isEmpty()) return
+        if (values.keys.none { it in supported || it in quickShapeKeys } && sizes.isEmpty()) return
         val styles = setOf(
             ThemeStyle.MORANDI_TINTED, ThemeStyle.NEUTRAL_STUDIO, ThemeStyle.WARM_EARTHY, ThemeStyle.VIBRANT_GLOW,
         )

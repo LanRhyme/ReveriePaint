@@ -218,6 +218,7 @@ void DesktopRaster::close()
 void DesktopRaster::clearDocument()
 {
     resetSelectionModifiers();
+    m_freehand = {};
     m_scratch.reset();
     m_filterArea = {};
     m_fill.reset();
@@ -270,6 +271,7 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
     }
     // Allocate the history slot first. Moving the existing document then cannot fail.
     m_undo.emplace_back();
+    m_freehand = {};
     // Ordinary steps always inherit the current selection on undo and redo.
     if (!restoreSelection) m_current.selection = {};
     else m_selectionBase = {};
@@ -309,7 +311,8 @@ void DesktopRaster::resetUndoHistory()
 
 bool DesktopRaster::clearUndoHistory(int expectedUndo, int expectedRedo)
 {
-    if (painting() || m_selectionPreview || m_current.layers.empty() || (!canUndo() && !canRedo()) ||
+    if (painting() || m_freehand.image || m_selectionPreview || m_current.layers.empty() ||
+        (!canUndo() && !canRedo()) ||
         undoCount() != expectedUndo || redoCount() != expectedRedo) return false;
     // History owns whole document snapshots, including layer metadata, masks and saved selections.
     resetUndoHistory();
@@ -336,6 +339,7 @@ bool DesktopRaster::undo()
 {
     if (!canUndo()) return false;
     m_redo.emplace_back();
+    m_freehand = {};
     const auto &step = m_undo.back();
     if (step.restoreSelection) m_selectionBase = {};
     m_selectionPreview.reset();
@@ -352,6 +356,7 @@ bool DesktopRaster::redo()
 {
     if (!canRedo()) return false;
     m_undo.emplace_back();
+    m_freehand = {};
     const auto &step = m_redo.back();
     if (step.restoreSelection) m_selectionBase = {};
     m_selectionPreview.reset();
@@ -433,6 +438,7 @@ bool DesktopRaster::selectLayer(int index)
 {
     if (painting() || !hasLayer(index)) return false;
     m_selectionPreview.reset();
+    if (index != m_current.active || m_current.layers[index].maskSelected) m_freehand = {};
     m_current.layers[m_current.active].maskSelected = false;
     m_current.active = index;
     return true;

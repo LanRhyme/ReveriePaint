@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="quick_shape_to_ellipse">转为椭圆</string>
+    <string name="quick_shape_to_circle">转为正圆</string>
+    <string name="quick_shape_to_square">转为正方</string>
+    <string name="quick_shape_equilateral">等边三角形</string>
+    <string name="quick_shape_edit_action">编辑%1$s</string>
+    <string name="quick_shape_drag_hint">%1$s · 拖动调整</string>
+    <string name="quick_shape_snap_horizontal">水平</string>
+    <string name="quick_shape_snap_vertical">垂直</string>
+    <string name="quick_shape_rotate_ccw">逆时针 15°</string>
+    <string name="quick_shape_rotate_cw">顺时针 15°</string>
+    <string name="quick_shape_scale_down">缩小</string>
+    <string name="quick_shape_scale_up">放大</string>
+    <string name="quick_shape_keep_freehand">保留原笔画</string>
+    <string name="quick_shape_line">直线</string>
+    <string name="quick_shape_circle">圆</string>
+    <string name="quick_shape_ellipse">椭圆</string>
+    <string name="quick_shape_rectangle">矩形</string>
+    <string name="quick_shape_triangle">三角形</string>
+    <string name="quick_shape_quad">四边形</string>
+    <string name="quick_shape_curve">曲线</string>
+    <string name="quick_shape_curve_edit_hint">拖动两端调整端点；拖动中间点改变弧度，曲线始终经过它</string>
+    <string name="quick_shape_arc">圆弧</string>
+    <string name="quick_shape_arc_edit_hint">拖动画面移动圆弧，拖动端点或弧上控制点调整弯曲程度</string>
+    <string name="quick_shape_contour">自定义轮廓</string>
+    <string name="quick_shape_box_edit_hint">拖动八个控制点调整尺寸，上方独立点用于旋转</string>
+    <string name="quick_shape_to_parallelogram">转为平行四边形</string>
+    <string name="quick_shape_to_rectangle">转为矩形</string>
+    <string name="quick_shape_hint_line">拖动端点调整方向，拖动画面移动整条线</string>
+    <string name="quick_shape_hint_triangle">拖动三个顶点调整形状，拖动画面移动整体</string>
+    <string name="quick_shape_hint_circle">拖动控制点调整大小，拖动画面移动圆形</string>
+    <string name="quick_shape_hint_ellipse">拖动控制点调整大小，拖动旋转点旋转椭圆</string>
+    <string name="quick_shape_hint_contour">拖动四个角调整轮廓，拖动画面移动整体</string>
+    <string name="quick_shape_hint_quad">拖动四个角调整形状，拖动画面移动整体</string>
+    <string name="quick_shape_hint_generic">拖动控制点调整形状，拖动画面移动整体</string>
+    <string name="quick_shape_contour_straight">直线</string>
+    <string name="quick_shape_contour_curved">曲线</string>
+    <string name="quick_shape_reshape_shift">拖动控制点调整大小，按住 Shift 拖动可调整轮廓</string>
+</resources>

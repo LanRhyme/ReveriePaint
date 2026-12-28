@@ -13,6 +13,7 @@ import com.reverie.paint.model.backup.SettingsBackup
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.CanvasGestureOptions
 import com.reverie.paint.studio.Command
+import com.reverie.paint.studio.QuickShapeOptions
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.create.CanvasPresetItem
 import java.nio.file.Files
@@ -164,6 +165,39 @@ class DesktopSettingsBackupTest {
         assertFalse(next.brushSizeScalesWithCanvas)
         prefs.save(next)
         assertFalse(StudioState().also(DesktopPreferences(root)::restore).brushSizeScalesWithCanvas)
+    }
+
+    @Test fun quickShapeRestoresFromAndroidBackupAndKeepsDisabledOptionsOnRestart() {
+        val state = StudioState()
+        val prefs = DesktopPreferences(root)
+        val partial = SettingsBackup(settings = mapOf(
+            "quickShapeEnabledV2" to false, "quickShapeHoldDelayMs" to -42, "quickShapeArcEnabled" to true,
+        ))
+        val plan = PreparedSettingsBackup(partial)
+        assertEquals(setOf(SETTINGS_LAYOUT), plan.categories)
+        plan.apply(plan.categories, state, prefs)
+        assertEquals(QuickShapeOptions(enabled = false, delayMs = 150, arcs = true), state.quickShapeOptions)
+
+        val options = QuickShapeOptions(
+            enabled = false, delayMs = 1050, quadrilaterals = true, arcs = true, curves = true, relaxed = true,
+            snap = true, perPointPressure = true, boxHandles = true, contour = true,
+        )
+        state.quickShapeOptions = options
+        prefs.save(state)
+        val reopened = StudioState().also(DesktopPreferences(root)::restore)
+        assertEquals(options, reopened.quickShapeOptions)
+        val backup = reopened.captureSettingsBackup(emptyList())
+        assertEquals(false, backup.settings["quickShapeEnabledV2"])
+        assertEquals(1050, backup.settings["quickShapeHoldDelayMs"])
+        val target = StudioState()
+        val full = PreparedSettingsBackup(backup)
+        full.apply(setOf(SHORTCUTS_STYLUS), target, prefs)
+        assertEquals(QuickShapeOptions(), target.quickShapeOptions)
+        full.apply(setOf(SETTINGS_LAYOUT), target, prefs)
+        assertEquals(options, target.quickShapeOptions)
+        assertEquals(QuickShapeOptions(), restoreQuickShapeOptions("{"))
+        val invalid = mapOf("quickShapeHoldDelayMs" to 2000, "quickShapeCurveEnabled" to 0)
+        assertEquals(options.copy(delayMs = 1200), options.restored(invalid))
     }
 
     @Test fun standaloneAndroidOpeningWavePreferenceRestoresInTheLayoutCategory() {

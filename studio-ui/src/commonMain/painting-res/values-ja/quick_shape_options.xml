@@ -1,0 +1,27 @@
+<resources>
+    <string name="quick_shape_setting">QuickShape</string>
+    <string name="quick_shape_per_point_pressure">ポイントごとの筆圧</string>
+    <string name="quick_shape_per_point_pressure_hint">均一な線幅ではなく、元のストロークの筆圧変化を成形後の形状にも反映します</string>
+    <string name="quick_shape_quad_setting">四角形の認識</string>
+    <string name="quick_shape_quad_hint">描画した4つの角を保持し、直角に補正しません。8点コントロールを有効にすると、サイズと輪郭を調整できます</string>
+    <string name="quick_shape_curve_setting">3点曲線の認識</string>
+    <string name="quick_shape_curve_hint">両端と曲線の中央点を個別にドラッグ可能で、円弧に限定されません。有効にすると3点曲線が優先的に認識されます</string>
+    <string name="quick_shape_relaxed">柔軟な認識</string>
+    <string name="quick_shape_angle_snap">直線の角度スナップ</string>
+    <string name="quick_shape_angle_snap_hint">水平、垂直、30°、45°などの角度に近づいたときにスナップします（クイックシェイプの直線にのみ適用）</string>
+    <string name="quick_shape_arc_setting">円弧の認識</string>
+    <string name="quick_shape_arc_setting_hint">開いた円弧を認識します。正確に判定できない場合は元のストロークを保持します</string>
+    <string name="quick_shape_box_handles">8点サイズコントロール</string>
+    <string name="quick_shape_contour_setting">長押しで輪郭を調整</string>
+    <string name="quick_shape_group_edit_handles">編集とハンドル</string>
+    <string name="quick_shape_group_recognition">認識オプション</string>
+    <string name="quick_shape_hold_delay">ホールド時間</string>
+    <string name="quick_shape_hold_delay_hint">描き終えてからどれだけ静止したら成形するか。短いほど速いが誤作動しやすくなります</string>
+    <string name="quick_shape_settings_box_handles_hint">矩形・四角形・輪郭の四隅と辺の中点でサイズを変更でき、独立した回転ハンドルで回転します</string>
+    <string name="quick_shape_settings_contour_hint">四角形や輪郭のハンドルを編集するときは、ボタンを押したまま別の指やペンでハンドルをドラッグします</string>
+    <string name="quick_shape_settings_master_hint">ブラシで描いて少し静止し、ペンを離すと図形を編集できます。エアブラシ、描画ガイド、ブラシ以外のツールでは動作しません</string>
+    <string name="quick_shape_settings_relaxed_hint">矩形のゆがみや丸みのある角、円弧や3点曲線のぶれを許容します。円弧は別途有効にする必要があります</string>
+    <string name="quick_shape_hold_delay_ms">%1$d ms</string>
+    <string name="quick_shape_shift_hint">描画後に少し静止すると図形に変わります。ドラッグで拡大縮小と回転、Shift を押しながら正形に補正して 15° 刻みで回転できます。離した後は編集や描画を続けられます</string>
+    <string name="quick_shape_shift_contour_hint">四角形や輪郭を編集するときは Shift を押しながらハンドルをドラッグします</string>
+</resources>

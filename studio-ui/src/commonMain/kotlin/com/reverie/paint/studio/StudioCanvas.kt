@@ -98,7 +98,7 @@ fun StudioCanvas(
     val flash = rememberStudioLayerFlash(state, accent)
     if (state.lasso.active) SideEffect { state.lasso.invalidateIfChanged(state.document) }
     val options = state.appearance.cursor
-    val drawing = !hand && state.tool in brushTools && !state.busy
+    val drawing = !hand && state.tool in brushTools && !state.busy && !state.quickShape.active
     val cursor = when {
         state.handHeld && LocalWindowInfo.current.keyboardModifiers.isCtrlPressed -> PointerIcon.Crosshair
         hand -> PointerIcon.Hand
@@ -175,6 +175,7 @@ fun StudioCanvas(
             }
             state.lasso.draw(this, draftPath, state, selectionMask, accent)
         }
+        if (state.quickShape.active) drawQuickShapeHandles(state, accent)
         if (measureText != null && state.measure.start.isSpecified) {
             val measure = state.measure
             val a = viewport.docToScreen(measure.start)
@@ -319,6 +320,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                             event.buttons.isTertiaryPressed -> StudioTool.Hand
                             state.handHeld && event.keyboardModifiers.isCtrlPressed -> StudioTool.Zoom
                             state.handHeld -> StudioTool.Hand
+                            state.quickShape.active -> StudioTool.Brush
                             event.buttons.isSecondaryPressed || event.keyboardModifiers.isAltPressed ->
                                 StudioTool.Picker
                             change.type == PointerType.Eraser -> StudioTool.Eraser
@@ -381,6 +383,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                         if (gesture == Gesture.Draw) {
                             mapPoint(point)
                             if (adjusting) state.toleranceDrag.move(point, density, state)
+                            state.quickShape.constrained = event.keyboardModifiers.isShiftPressed
                             input.move(doc[0], doc[1], pressure, change.uptimeMillis)
                         }
                         last = point

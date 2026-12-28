@@ -1,0 +1,27 @@
+<resources>
+    <string name="quick_shape_setting">QuickShape</string>
+    <string name="quick_shape_per_point_pressure">Per-point pressure</string>
+    <string name="quick_shape_per_point_pressure_hint">Keep the original pressure variation instead of a uniform width</string>
+    <string name="quick_shape_quad_setting">Recognize quadrilaterals</string>
+    <string name="quick_shape_quad_hint">Keep four drawn corners without forcing right angles; eight-point controls add resizing and contour editing</string>
+    <string name="quick_shape_curve_setting">Recognize three-point curves</string>
+    <string name="quick_shape_curve_hint">Drag both endpoints and the on-curve midpoint independently; when enabled, prefer editable curves over circular arcs</string>
+    <string name="quick_shape_relaxed">Forgiving recognition</string>
+    <string name="quick_shape_angle_snap">Snap line angles</string>
+    <string name="quick_shape_angle_snap_hint">Snap QuickShape lines near horizontal, vertical, 30°, 45° and related angles</string>
+    <string name="quick_shape_arc_setting">Recognize arcs</string>
+    <string name="quick_shape_arc_setting_hint">Recognize open circular arcs; keep freehand strokes when uncertain</string>
+    <string name="quick_shape_box_handles">Eight resize handles</string>
+    <string name="quick_shape_contour_setting">Hold to reshape</string>
+    <string name="quick_shape_settings_master_hint">Hold to snap, then drag to scale and rotate. Touch with another finger for perfect shapes and 15° steps. Lift to edit or keep drawing.</string>
+    <string name="quick_shape_hold_delay">Hold delay</string>
+    <string name="quick_shape_hold_delay_hint">How long to hold still after drawing before snapping; shorter is faster but easier to trigger by accident</string>
+    <string name="quick_shape_hold_delay_ms">%1$d ms</string>
+    <string name="quick_shape_settings_box_handles_hint">Resize rectangles, quadrilaterals and contours at corners and edge midpoints; rotate with the separate handle</string>
+    <string name="quick_shape_settings_contour_hint">Hold the button while dragging a handle on a quadrilateral or contour with another finger or pen</string>
+    <string name="quick_shape_settings_relaxed_hint">Tolerate uneven rectangle edges, rounded corners and wobble in arcs and three-point curves; arc recognition must also be enabled</string>
+    <string name="quick_shape_group_recognition">Recognition</string>
+    <string name="quick_shape_group_edit_handles">Editing &amp; Handles</string>
+    <string name="quick_shape_shift_hint">Hold after drawing to snap the stroke. Drag to scale or rotate. Hold Shift for regular shapes and 15° steps. Release to edit or keep drawing.</string>
+    <string name="quick_shape_shift_contour_hint">Hold Shift and drag a handle to reshape a quadrilateral or contour.</string>
+</resources>

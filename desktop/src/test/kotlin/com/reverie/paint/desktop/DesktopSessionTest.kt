@@ -277,6 +277,139 @@ class DesktopSessionTest {
         assertNull(state.layerFlash.image)
     }
 
+    private fun heldLine() {
+        event {
+            state.diameter = 10f
+            state.quickShapeOptions = QuickShapeOptions(delayMs = 150)
+            state.viewport.resize(1050, 580, 1050, 580)
+            session.down(100f, 120f, 1f, StudioTool.Brush)
+            for (x in 120..480 step 20) session.move(x.toFloat(), 120f, 1f)
+        }
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (System.nanoTime() < deadline) {
+            var ready = false
+            event { ready = state.quickShape.active }
+            if (ready) return
+            Thread.sleep(10)
+        }
+        fail("Held brush did not create an editable line")
+    }
+
+    @Test
+    fun heldLineEditsRemainOneBrushOperationAndUndoRestoresTheBlankDocument() {
+        heldLine()
+        event {
+            assertEquals(ShapeStage.Holding, state.quickShape.stage)
+            session.move(500f, 120f, 1f)
+            session.up()
+            assertEquals(ShapeStage.Ready, state.quickShape.stage)
+            state.quickShape.edit()
+            session.down(500f, 120f, 1f, StudioTool.Brush)
+            session.move(500f, 320f, 1f)
+            session.up()
+            assertTrue(session.drawing)
+            assertFalse(state.document.canUndo)
+        }
+        edit { state.quickShape.accept() }
+        assertFalse(session.drawing)
+        assertFalse(state.quickShape.active)
+        assertEquals(state.ink, pixel(300, 220))
+        assertEquals(0, pixel(300, 120))
+        edit { command(Command.Undo) }
+        assertFalse(state.document.modified)
+        assertFalse(state.document.canUndo)
+        assertEquals(0, pixel(300, 220))
+        edit { command(Command.Redo) }
+        assertEquals(state.ink, pixel(300, 220))
+    }
+
+    @Test
+    fun cancellingHeldShapeKeepsTheFreehandPixelsAndCannotLeakAcrossStrokes() {
+        heldLine()
+        event {
+            session.move(480f, 420f, 1f)
+            session.up()
+        }
+        edit { cancel() }
+        assertEquals(state.ink, pixel(290, 120))
+        assertEquals(0, pixel(290, 270))
+        assertFalse(state.quickShape.active)
+        edit {
+            down(340f, 480f, 1f, StudioTool.Brush)
+            up()
+        }
+        assertEquals(state.ink, pixel(340, 480))
+        edit { command(Command.Undo) }
+        assertEquals(state.ink, pixel(290, 120))
+        edit { command(Command.Undo) }
+        assertFalse(state.document.canUndo)
+    }
+
+    @Test
+    fun tappingAfterRecognitionAcceptsWithoutADotAndDraggingStartsANewStroke() {
+        heldLine()
+        edit {
+            up()
+            down(540f, 220f, 1f, StudioTool.Brush)
+            up()
+        }
+        assertEquals(0, pixel(540, 220))
+        assertEquals(state.ink, pixel(200, 120))
+        edit { command(Command.Undo) }
+        heldLine()
+        edit {
+            up()
+            down(540f, 220f, 1f, StudioTool.Brush)
+            move(640f, 220f, 1f)
+            up()
+        }
+        assertEquals(state.ink, pixel(540, 220))
+        assertEquals(state.ink, pixel(600, 220))
+        edit { command(Command.Undo) }
+        assertEquals(0, pixel(540, 220))
+        assertEquals(state.ink, pixel(200, 120))
+    }
+
+    @Test
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    fun undoWhileEditingKeepsTheOriginalAndSwitchingToolsClosesTheDraft() {
+        heldLine()
+        edit {
+            move(480f, 320f, 1f)
+            up()
+            state.quickShape.edit()
+            assertTrue(state.available(Command.Undo))
+            assertTrue(controller.key(KeyEvent(Key.Z, KeyEventType.KeyDown, isCtrlPressed = true)))
+            controller.key(KeyEvent(Key.Z, KeyEventType.KeyUp))
+        }
+        assertEquals(state.ink, pixel(300, 120))
+        assertFalse(state.quickShape.active)
+        edit { command(Command.Undo) }
+        heldLine()
+        edit {
+            up()
+            state.tool = StudioTool.Eraser
+            assertFalse(state.quickShape.active)
+        }
+        assertEquals(state.ink, pixel(300, 120))
+        assertFalse(session.drawing)
+    }
+
+    @Test
+    fun cancellingBeforeTheDeadlineInvalidatesThePendingFit() {
+        edit {
+            state.quickShapeOptions = QuickShapeOptions(delayMs = 150)
+            down(100f, 120f, 1f, StudioTool.Brush)
+            for (x in 120..480 step 20) move(x.toFloat(), 120f, 1f)
+            cancel()
+            down(120f, 310f, 1f, StudioTool.Brush)
+        }
+        Thread.sleep(250)
+        event { assertFalse(state.quickShape.active) }
+        assertEquals(0, pixel(200, 120))
+        assertEquals(state.ink, pixel(120, 310))
+    }
+
     @Test
     fun measuringDoesNotPaintAndCannotLeakIntoTheNextDocument() {
         val before = state.document
