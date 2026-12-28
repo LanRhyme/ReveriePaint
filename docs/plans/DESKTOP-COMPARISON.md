@@ -45,7 +45,7 @@ A `ui/home/SettingsPage` 与 S `home/HomeSettings` 共用 `SettingsShell`、搜�
 |---|---|---|---|
 | 通用 | 语言、默认页、返回首页前询问保存、自动保存间隔和副本数、提示、恢复历史、渲染调度、撤销上限。D `DesktopController.guard`、`DesktopSession`、`DesktopStrokePreview`、`Main` | 关闭询问会先保存再返回首页。自动保存写恢复副本。缺延时摄影开关、质量、分辨率、间隔和帧上限 | SettingsLanguageSceneTest、DesktopSessionTest、DesktopStrokePreviewTest |
 | 主题 | 明暗/跟随系统、对比度、风格、强调色、画布底色、壁纸导入/清除/透明度/模糊/缩放/蒙版、底栏毛玻璃、动画速度、三组动态背景及作品取色。S `SettingsAppearance`，D `DesktopAppearance`、`DesktopHomeShader` | 系统取色、节日特效未接。毛玻璃限支持的底栏，动态背景有慢帧监测，未移植移动端电量策略 | SettingsNavigationSceneTest、DesktopAppearanceTest、DesktopWallpaperTest、DesktopHomeShaderTest |
-| 主题 → 开启波纹 | D `DesktopSession.refresh(reset=true)` 成功后由 `Main` 挂载 `DesktopCanvasWave`，共用 `DistortionWaveMath`、S `WaveHighlights`。默认开，首笔结束，快速档缩短，均衡档减粒子，节能或无动效时跳过 | 从画布中心扩散，无 Android 卡片扭曲、整屏快照或回图库转场 | DesktopCanvasWaveTest、DesktopSessionTest、DistortionWaveMathTest |
+| 主题 → 开启波纹 | D `DesktopCanvasStage` 在画廊与工作区之间调用 RevoUI 0.1.1 `RevoWaveReveal`。画廊和画室传入卡片坐标，返回先截取画布，再释放文档。画廊网格保留，隐藏时暂停背景动效及文件扫描。加载超过 600 ms 时使用共用的 `WaveLoadingHint` | A `DistortionWaveHost` 使用 AGSL，桌面由 RevoUI 的 SkSL 管线绘制。着色器不可用时库内降级。窗口缩小到卡片越界时回落中心。关闭动效、节能模式或关掉波纹时直接切换 | DesktopCanvasWaveTest、DesktopSessionTest、GallerySceneTest、HomeDashboardSceneTest |
 | 界面与布局 | 贴边、网格、界面/字体/绘画缩放、圆角、透明度、滑块、图层行高、继承透明度、选区遮罩、状态栏、撤销提示与历史条、布局预设和快捷键。S `LayoutPreferences`、`StudioWorkspace` | 专业、贴边、悬浮分别保留。悬浮配置仅该模式生效，其余模式搜索定位到选择项。左手选项限贴边。贴边和悬浮模式可固定与拖动绘画面板 | StudioFloatingLayoutSceneTest、StudioLayoutsSceneTest、DesktopLayoutsTest |
 | 手写笔与按键 | 速度模拟、强度、全局曲线预设/自定义/试画/清除、压感平滑、笔刷与橡皮光标、取色放大镜和偏移。S `SettingsPressureCurveEditor` 与 D `StrokeSamples` 共用压力输入计算，试笔切换同步全局偏好 | AWT 鼠标原始输入固定 100%。没有新增硬件压感、倾斜、笔尖校准、厂商/音量键、仅手指模拟、手写音效或预测 | SettingsPressureCurveSceneTest、PressureTestInkTest、StrokeSamplesTest |
 | 隐私与高级 | 清除已载入的参考图，开发者选项显示系统/引擎、预览诊断并复制或保存、开关性能标尺。D `DesktopDiagnostics`、`DesktopPerformanceHud` | 不删除原图。标尺默认关，显示瓦片渲染帧率、耗时及 JVM 堆，不等于屏幕刷新率或原生内存。Android 遥测、缓存和调试实验另有边界 | SettingsStorageSceneTest、DesktopTileMeterTest、DesktopSessionTest |
@@ -63,7 +63,7 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 |---|---|---|---|
 | 驻笔与编辑 | A ui/painting/canvas/QuickShapeEditor 和 panels/QuickShapeTopBar，S PaintingQuickShapeBar，D DesktopShapeReplay。共用顶部提示、变换操作、控制点、识别和插值算法 | 桌面由串行引擎队列重绘，原生暂存手绘，提交时补齐最后一帧。鼠标支持 Shift，实际多指输入仍取决于平台 | StudioQuickShapeTest、PaintingPanelSceneTest、DesktopSessionTest |
 | 绘图辅助 | A ui/painting/panels/DrawingGuidePanel、canvas/CanvasGuidesOverlay 和 CanvasTouchViewAssist，S PaintingGuideContent、PaintingDrawingGuides、PaintingGuideHandles。共用侧边浮窗内容、网格、对称、普通透视、3D 和鱼眼几何 | 桌面按文档宽高保存灭点相对位置，画布外可保留。3D 仅显示。构图线入口在时间轴，桌面浮窗无 Android 背景模糊 | StudioGuideHandlesTest、DesktopGuidePreferencesTest、BufferedGuideStrokeTest、FisheyeStrokeTest |
-| 齿轮 → 画布 | 信息、时长、笔数、图层数、JVM 堆，保存/另存、最近自动保存快照、导图为层、盖印、尺寸、水平/垂直视图翻转、滤镜。盖印走 `NodeAction.StampVisible`，翻转走 `viewport.mirror` | 内存详情可确认清空撤销与重做，未接手动释放缓存和长按翻转整个文档。视图翻转不改像素 | StudioGearSceneTest、DesktopSessionTest |
+| 齿轮 → 画布 | 信息、时长、笔数、图层数、JVM 堆，保存/另存、最近自动保存快照、导图为层、盖印、尺寸、水平/垂直视图翻转、滤镜。盖印走 `NodeAction.StampVisible`，翻转走 `viewport.mirror` | 内存详情能释放可重建缓存，另有清空历史确认。用量只计 JVM 堆。视图翻转不改像素，未接长按翻转整个文档 | StudioGearSceneTest、DesktopSessionTest |
 | 齿轮 → 导出 | PNG、JPEG、无损 WebP、TIFF、满足图层条件时 PSD，保存模板。可独立成帧时进入动画预览并导出 GIF / PNG 序列 ZIP。D `files/DocumentFiles`、`AnimationFiles` | ORA/REVP 走工程保存。无该页的 KRA、MP4、系统相册分享、无限画布选区导出、延时摄影 | DesktopGearTest、StudioGearSceneTest、DesktopSessionTest |
 | 齿轮 → 设置 | 模拟压感与强度、全局笔画平滑与解除预设覆盖，颜料混合切换（D `DesktopSession` 更新文档元数据和引擎状态），进入视图、颜色与手势子页，跳转手写笔、主题、快捷键、插件、更多设置 | 未接重播引导 | StudioGearSceneTest、HomeSettingsSceneTest |
 | 设置 → 视图与显示 | S `StudioGearView` 使用共用返回栏和开关，直达全局布局，修改滑块样式、图层标题、撤销提示和滑动撤销条。S `StudioCanvas` 读取放大插值和像素网格，沿用 Android `CanvasDecorGeometry` 的缩小采样及旋转裁剪。放大插值默认关，像素网格默认开，4 倍起渐显至 8 倍，与背景格独立 | 不修改作品或导出像素。已接旋转开关与吸附，面板固定在布局设置里。S PaintingLayerFlash 共用切层提示，桌面预览长边上限 512，Android 为 2048。运笔靠近固定面板会淡至半透明，专业停靠布局保持原样。默认笔径上限取画布长边的一半并受桌面 512 px 限制，和视图缩放无关。ABR 目前读取采样笔尖，未解析双笔刷预设的混合策略 | StudioGearSceneTest、StudioCanvasTest、CanvasDecorGeometryTest、DesktopSettingsBackupTest |
@@ -157,3 +157,13 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 仍需在 Android 真机和原生 Windows 上核对相同语言、缩放、字体、笔输入及窗口尺寸。软件渲染环境中，Windows 色轮菜单标记比 Linux 高 1 px。800 × 540 驻笔流程取 [78, 504) × [162, 446) 区域，候选栏两次显示时首行各有 9 个像素不同。其余 12 个状态一致，含编辑、确认、撤销、重做和保留手绘。Linux 和 Wine64 的对照不能证明 Android 整页一致。平台差异与未接入口见上表。
 
 **退出复查**。两端便携包的 16 个辅助线截图在 [77, 395) × [103, 447) 检查区域内一致。Windows 包在 Wine64 下有一次完成辅助线操作后退出异常。线程栈在 `DesktopPreferences.save` 调用 `Properties.store` 时进入 JRE 时区名称加载，随后 `jvm.dll` 报访问冲突。那次设置没有写入。相同包用独立样本重跑，窗口正常关闭，配置读回 650 ms。两次源 ORA 内容都未改变。根因未确认，需在原生 Windows 上复验。
+
+### RevoUI 画布转场和内存操作复测
+
+对照主分支 `dae49a3b` 的 `DistortionWaveHost` 及 RevoUI 0.1.1 的 `RevoWaveReveal`、`WaveProgram.desktop`。桌面代码基准为 `1a3939d6`。主分支按 Android API 级别选择 AGSL 或 Compose 路径。桌面使用组件提供的着色器、快照和正反向时序。组件在开始切换时读取卡片位置，转场中不再实时跟踪位置。加载成功后才启动组件，慢加载提示在等待期间独立显示。均衡档使用库内粒子数量。
+
+- Linux 和 Wine64 使用中文界面、软件渲染和相同的七份 ORA 样本。950 × 620 窗口先打开右上角作品，返回后打开左上角作品，将窗口缩到 820 × 620 再返回。缩小后波纹下方仍能看到画廊，未重新播放卡片级联。两次 Wine64 复测都正常退出，设置中保留最后一件作品和窗口尺寸。样本字节未改动。
+- 开图检查区域为 [90, 642) × [160, 526)，缩窗返回为 [32, 787) × [114, 212)。首次流程与 Linux 一致，第二次仅第二件作品点击位置附近 [121, 135) × [160, 174) 有 100 个像素不同。未将异步采样的动画帧视为同一时刻。
+- 齿轮 → 画布 → 运行内存详情 → 立即释放缓存，提示与堆用量同步。传输缓冲、笔刷预览和已解码素材在引擎线程释放。JVM 回收时机不固定，不能用堆用量差推断已释放字节数。内存弹窗 [282, 668) × [300, 419) 有 3,920 个像素不同，两端文字栅格和纵向间距仍有差异。
+- 退出保存使用不含时间戳的属性格式。过渡版本在 Wine64 两次缩窗后保存成功，但退出时在 `AWT-Windows` 事件循环异常。另一次测试在首屏 Skiko 段落绘制时异常。取消 Compose 主动结束进程并接入 RevoUI 后，最终 Windows 包在 Wine64 的两次开图缩窗、一次内存操作和一次辅助线流程均以 0 退出。辅助线的 16 个画布检查区域与 Linux 一致，驻笔延时在两端都写入 650 ms。这些复测不能确定旧异常的根因。
+- Linux 四模块共 1,378 项通过。Android 共享宿主 471 项、应用 2,977 项通过，另跳过 33 项，调试包构建通过。Windows 便携包在 Wine64 通过 625 项桌面测试。以上未覆盖原生 Windows、Android 真机或完整 Krita 运行库。
