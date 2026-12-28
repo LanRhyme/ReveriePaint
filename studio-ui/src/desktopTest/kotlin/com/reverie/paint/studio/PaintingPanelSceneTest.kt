@@ -250,6 +250,8 @@ class PaintingPanelSceneTest {
                 assertTrue(pattern.value)
                 panel.text(runBlocking { getString(Res.string.pattern_opacity) })
                 panel.click(Res.string.blend_normal)
+                // Let the focusable popup finish positioning before reading item coordinates.
+                panel.settleDialog()
                 val unavailable = runBlocking { getString(Res.string.blend_multiply) }
                 assertNull(panel.findControl { config ->
                     config.getOrNull(SemanticsProperties.Text)?.any { it.text == unavailable } == true
