@@ -8,12 +8,17 @@ import com.reverie.paint.studio.StudioTool
 import java.util.Properties
 import kotlin.math.roundToInt
 
-/** A drag reads state once on the UI thread. No Compose state crosses the JNI worker boundary. */
+/** One immutable UI snapshot per preview or confirmation. No Compose state crosses the worker boundary. */
 internal class GradientStroke(state: StudioState, tool: StudioTool) {
+    val start = state.gradientDraft.start
+    val end = state.gradientDraft.end
     val kind: Int
     val repeat: Int
     val positions: FloatArray
     val colors: IntArray
+
+    fun sameRamp(other: GradientStroke?) = other != null && start == other.start && kind == other.kind &&
+        repeat == other.repeat && positions.contentEquals(other.positions) && colors.contentEquals(other.colors)
 
     init {
         val config = state.gradient

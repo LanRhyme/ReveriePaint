@@ -44,14 +44,3 @@ data class GradientPreset(
     val stops: List<GradientColorStop>,
     val isBuiltIn: Boolean = false,
 )
-
-/**
- * 画布交互手柄 ID 标识
- */
-object GradientHandleId {
-    const val NONE = -1
-    const val START = 0
-    const val END = 1
-    const val MID_BODY = 2
-    const val STOP_BASE = 100 // 100 + stopIndex
-}

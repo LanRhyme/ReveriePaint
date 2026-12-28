@@ -139,8 +139,9 @@ internal class StudioKeyboard(private val state: StudioState) {
         if (!selected(current.tool)) return
         val elapsed = time - current.start
         if (releaseTemporaryTool(elapsed, state.shortcutBehavior.threshold, current.used, force)) {
-            if (current.tool.gradient) state.gradient = state.gradient.copy(kind = current.gradientKind)
+            // Leaving the gradient tool commits its draft using the currently displayed shape.
             state.restoreTool(current.base)
+            if (current.tool.gradient) state.gradient = state.gradient.copy(kind = current.gradientKind)
         }
     }
 }

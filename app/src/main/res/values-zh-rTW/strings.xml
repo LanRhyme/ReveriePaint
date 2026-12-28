@@ -514,7 +514,6 @@
     <string name="toast_selection_layer_empty">當前圖層無有效畫素內容</string>
     <string name="toast_selection_points_min">選區至少需要3個點</string>
     <string name="toast_text_created">文字已生成</string>
-    <string name="toast_shape_created">形狀已生成</string>
     <string name="toast_cancelled">已取消</string>
     <string name="toast_importing_media">正在匯入媒體，請稍候...</string>
     <string name="toast_imported_ref_images">已匯入 %d 張參考圖</string>
@@ -1716,18 +1715,8 @@
     </plurals>
 
     <!-- Gradient & Fill Tool Panel -->
-    <string name="gradient_type_linear">線性</string>
-    <string name="gradient_type_radial">徑向</string>
-    <string name="gradient_type_angle">角度</string>
-    <string name="gradient_type_symmetric">對稱</string>
-    <string name="gradient_type_diamond">菱形</string>
-    <string name="gradient_repeat_none">單次</string>
-    <string name="gradient_repeat_loop">重複</string>
-    <string name="gradient_repeat_mirror">往返</string>
-    <string name="gradient_reverse">反向</string>
     <string name="gradient_dither">防斷層</string>
     <string name="gradient_blend_mode">混合</string>
-    <string name="gradient_opacity">不透明度</string>
     <string name="gradient_builtin_presets">經典預設</string>
     <string name="gradient_save_preset">儲存預設</string>
     <string name="gradient_preset_name_hint">輸入預設名稱</string>

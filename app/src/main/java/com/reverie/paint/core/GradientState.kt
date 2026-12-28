@@ -61,8 +61,37 @@ class GradientState {
 
     /** 拖动起始记录点 */
     var dragStartDocPos = Offset.Zero
+        private set
     var dragOriginalP1 = Offset.Zero
+        private set
     var dragOriginalP2 = Offset.Zero
+        private set
+    private var dragStopIndex = -1
+    private var dragOriginalStop: GradientColorStop? = null
+
+    fun beginHandleDrag(point: Offset, handle: Int) {
+        activeHandle = handle
+        dragStartDocPos = point
+        dragOriginalP1 = p1
+        dragOriginalP2 = p2
+        dragStopIndex = GradientHandleId.stopIndex(handle, stops.size, reverse)
+        dragOriginalStop = stops.getOrNull(dragStopIndex)
+    }
+
+    fun moveStop(position: Float) {
+        val stop = dragOriginalStop ?: return
+        stops[dragStopIndex] = stop.copy(position = position)
+    }
+
+    fun finishHandleDrag(cancel: Boolean) {
+        if (cancel && activeHandle != GradientHandleId.NONE) {
+            p1 = dragOriginalP1
+            p2 = dragOriginalP2
+            dragOriginalStop?.let { stops[dragStopIndex] = it }
+        }
+        dragOriginalStop = null
+        activeHandle = GradientHandleId.NONE
+    }
 
     fun setDynamicFgBg() {
         isDynamicFgBg = true
@@ -75,6 +104,7 @@ class GradientState {
     }
 
     fun setCustomStops(newStops: List<GradientColorStop>) {
+        dragOriginalStop = null
         isDynamicFgBg = false
         isDynamicFgTrans = false
         stops.clear()
@@ -120,12 +150,12 @@ class GradientState {
         p1 = newP1
         p2 = newP2
         active = true
-        activeHandle = GradientHandleId.NONE
+        finishHandleDrag(cancel = false)
     }
 
     fun clear() {
         active = false
-        activeHandle = GradientHandleId.NONE
+        finishHandleDrag(cancel = false)
         p1 = Offset.Zero
         p2 = Offset.Zero
     }

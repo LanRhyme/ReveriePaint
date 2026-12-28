@@ -239,7 +239,7 @@ internal class DesktopController(
             if (state.dismissOverlayPanel()) return true
         }
         if (event.key == Key.Escape && event.type == KeyEventType.KeyDown &&
-            windowState.placement == WindowPlacement.Fullscreen && !session.drawing
+            windowState.placement == WindowPlacement.Fullscreen && !session.drawing && !state.gradientDraft.active
         ) {
             windowState.placement = previousPlacement
             return true
@@ -253,17 +253,30 @@ internal class DesktopController(
         session.flipCanvas(horizontal)
     }
 
+    private val gradientViewCommands = setOf(
+        Command.Fit, Command.ActualSize, Command.ZoomIn, Command.ZoomOut, Command.RotateLeft,
+        Command.RotateRight, Command.Mirror, Command.FlipVertical, Command.ResetLayout,
+    )
+
     fun execute(command: Command) = execute(command, fromPanel = true)
 
     private fun execute(command: Command, fromPanel: Boolean) {
         if (command == Command.Close && modal == Modal.New && !state.busy && !choosing) modal = null
         if (blocked || state.busy) return
         if (command != Command.Undo && command != Command.Redo && !state.available(command)) return
+        if (state.gradientDraft.active && command == Command.Undo) {
+            state.cancelGradient()
+            return
+        }
         if (state.quickShape.active && command == Command.Undo) {
             session.cancel()
             return
         }
         if (session.drawing && command != Command.Close) return
+        if (state.gradientDraft.active && command !in gradientViewCommands) {
+            if (command != Command.Redo) session.settled { execute(command, fromPanel) }
+            return
+        }
         if (state.lasso.active) {
             when (command) {
                 Command.Undo, Command.UndoLassoPoint -> return state.lasso.undo()

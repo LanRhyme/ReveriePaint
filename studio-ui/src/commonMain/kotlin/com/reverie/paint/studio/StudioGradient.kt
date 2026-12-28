@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.model.EditableGradient
 import com.reverie.paint.model.GradientColorStop
 import top.reverienook.revo.ui.RevoGradientStop
 import kotlin.math.nextDown
+
+/** Shape, opacity and dynamic endpoints stay live until the user accepts the gradient. */
+@Composable
+internal fun ObserveGradientStyle(state: StudioState) {
+    if (!state.gradientDraft.active) return
+    val gradient = state.gradient
+    LaunchedEffect(state, gradient, gradient.effectiveStops(state)) { state.onGradientStyleChanged() }
+}
 
 /** An empty list follows the studio colors. Opacity and direction are applied separately when painting. */
 data class StudioGradient(

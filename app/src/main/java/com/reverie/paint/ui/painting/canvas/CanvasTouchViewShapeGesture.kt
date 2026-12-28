@@ -8,6 +8,7 @@ import android.os.SystemClock
 import androidx.compose.ui.geometry.Offset
 import com.reverie.paint.core.*
 import com.reverie.paint.model.*
+import com.reverie.paint.studio.GradientHandleGeometry
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -844,62 +845,10 @@ internal fun CanvasTouchView.cancelPendingGradientGesture() {
         if (gradientCreatedOnCurrentTouch) {
             state.clear()
         } else if (state.activeHandle != GradientHandleId.NONE) {
-            state.p1 = state.dragOriginalP1
-            state.p2 = state.dragOriginalP2
-            state.activeHandle = GradientHandleId.NONE
+            state.finishHandleDrag(cancel = true)
         }
     }
     gradientCreatedOnCurrentTouch = false
-}
-
-internal fun CanvasTouchView.hitTestGradientHandle(
-    state: GradientState,
-    docPos: Offset,
-    density: Float,
-    currentScale: Float,
-): Int {
-    val hitDist = (28f * density) / maxOf(0.01f, currentScale)
-    val lineVec = state.p2 - state.p1
-    val lineLen = hypot(lineVec.x, lineVec.y)
-
-    // 1. 中间色标手柄 (仅非动态自定义色标且色标数 > 2 时允许拖动中间手柄)
-    if (lineLen > 10f && !state.isDynamicFgBg && !state.isDynamicFgTrans && state.stops.size > 2) {
-        for (i in 1 until state.stops.size - 1) {
-            val s = state.stops[i]
-            val stopDocPos = state.p1 + lineVec * s.position
-            if (hypot(docPos.x - stopDocPos.x, docPos.y - stopDocPos.y) < hitDist) {
-                return GradientHandleId.STOP_BASE + i
-            }
-        }
-    }
-
-    // 2. 起点手柄
-    if (hypot(docPos.x - state.p1.x, docPos.y - state.p1.y) < hitDist) {
-        return GradientHandleId.START
-    }
-
-    // 3. 终点手柄
-    if (hypot(docPos.x - state.p2.x, docPos.y - state.p2.y) < hitDist) {
-        return GradientHandleId.END
-    }
-
-    // 4. 中心手柄及轴线拖拽
-    val mid = (state.p1 + state.p2) / 2f
-    if (hypot(docPos.x - mid.x, docPos.y - mid.y) < hitDist) {
-        return GradientHandleId.MID_BODY
-    }
-    if (lineLen > 10f) {
-        val d = ShapeGeometry.distanceToSegment(
-            Point2D(docPos.x, docPos.y),
-            Point2D(state.p1.x, state.p1.y),
-            Point2D(state.p2.x, state.p2.y)
-        )
-        if (d < hitDist) {
-            return GradientHandleId.MID_BODY
-        }
-    }
-
-    return GradientHandleId.NONE
 }
 
 internal fun CanvasTouchView.handleGradientDown(docPos: Offset) {
@@ -908,12 +857,12 @@ internal fun CanvasTouchView.handleGradientDown(docPos: Offset) {
     val currentScale = maxOf(0.01f, canvasZoom * canvasFitScale)
 
     if (state.active) {
-        val hit = hitTestGradientHandle(state, docPos, density, currentScale)
+        val custom = !state.isDynamicFgBg && !state.isDynamicFgTrans
+        val hit = GradientHandleGeometry.hit(
+            state.p1, state.p2, docPos, density, currentScale, if (custom) state.stops else emptyList(), state.reverse,
+        )
         if (hit != GradientHandleId.NONE) {
-            state.activeHandle = hit
-            state.dragStartDocPos = docPos
-            state.dragOriginalP1 = state.p1
-            state.dragOriginalP2 = state.p2
+            state.beginHandleDrag(docPos, hit)
             gradientCreatedOnCurrentTouch = false
             return
         }
@@ -926,10 +875,7 @@ internal fun CanvasTouchView.handleGradientDown(docPos: Offset) {
 
     // 新建渐变
     state.reset(docPos, docPos)
-    state.activeHandle = GradientHandleId.END
-    state.dragStartDocPos = docPos
-    state.dragOriginalP1 = docPos
-    state.dragOriginalP2 = docPos
+    state.beginHandleDrag(docPos, GradientHandleId.END)
     gradientCreatedOnCurrentTouch = true
 }
 
@@ -938,33 +884,17 @@ internal fun CanvasTouchView.handleGradientMove(docPos: Offset) {
     val state = v.gradientState
     if (!state.active) return
 
-    when (val handle = state.activeHandle) {
-        GradientHandleId.START -> {
-            state.p1 = docPos
-        }
-        GradientHandleId.END -> {
-            state.p2 = docPos
-        }
+    when (state.activeHandle) {
+        GradientHandleId.START -> state.p1 = docPos
+        GradientHandleId.END -> state.p2 = docPos
         GradientHandleId.MID_BODY -> {
             val delta = docPos - state.dragStartDocPos
             state.p1 = state.dragOriginalP1 + delta
             state.p2 = state.dragOriginalP2 + delta
         }
-        else -> {
-            if (handle >= GradientHandleId.STOP_BASE) {
-                val idx = handle - GradientHandleId.STOP_BASE
-                if (idx in 1 until state.stops.size - 1) {
-                    val lineVec = state.p2 - state.p1
-                    val lenSq = lineVec.x * lineVec.x + lineVec.y * lineVec.y
-                    if (lenSq > 1f) {
-                        val toPos = docPos - state.p1
-                        val proj = (toPos.x * lineVec.x + toPos.y * lineVec.y) / lenSq
-                        val newPos = proj.coerceIn(0.01f, 0.99f)
-                        val stop = state.stops[idx]
-                        state.stops[idx] = stop.copy(position = newPos)
-                    }
-                }
-            }
+        else -> if (state.activeHandle >= GradientHandleId.STOP_BASE) {
+            val position = GradientHandleGeometry.stopPosition(state.p1, state.p2, docPos, state.reverse) ?: return
+            state.moveStop(position)
         }
     }
 }
@@ -974,13 +904,9 @@ internal fun CanvasTouchView.handleGradientUp(docPos: Offset) {
     val state = v.gradientState
     if (!state.active) return
 
-    state.activeHandle = GradientHandleId.NONE
+    state.finishHandleDrag(cancel = false)
     if (gradientCreatedOnCurrentTouch) {
         gradientCreatedOnCurrentTouch = false
-        val len = hypot(state.p2.x - state.p1.x, state.p2.y - state.p1.y)
-        if (len < 4f) {
-            val defSpan = 150f / maxOf(0.1f, canvasZoom * canvasFitScale)
-            state.p2 = state.p1 + Offset(defSpan, defSpan)
-        }
+        state.p2 = GradientHandleGeometry.endAfterCreation(state.p1, state.p2, canvasZoom * canvasFitScale)
     }
 }

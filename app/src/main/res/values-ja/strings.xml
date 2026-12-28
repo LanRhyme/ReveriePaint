@@ -514,7 +514,6 @@
     <string name="toast_selection_layer_empty">現在のレイヤーに描画内容がありません</string>
     <string name="toast_selection_points_min">選択範囲には3つ以上のポイントが必要です</string>
     <string name="toast_text_created">テキストを作成しました</string>
-    <string name="toast_shape_created">シェイプを作成しました</string>
     <string name="toast_cancelled">キャンセルしました</string>
     <string name="toast_importing_media">メディアを読み込み中... しばらくお待ちください</string>
     <string name="toast_imported_ref_images">%d 枚の参照画像を読み込みました</string>
@@ -1716,18 +1715,8 @@
     </plurals>
 
     <!-- Gradient & Fill Tool Panel -->
-    <string name="gradient_type_linear">線形</string>
-    <string name="gradient_type_radial">球状</string>
-    <string name="gradient_type_angle">角度</string>
-    <string name="gradient_type_symmetric">対称</string>
-    <string name="gradient_type_diamond">ひし形</string>
-    <string name="gradient_repeat_none">なし(N)</string>
-    <string name="gradient_repeat_loop">繰り返し</string>
-    <string name="gradient_repeat_mirror">鏡像反転</string>
-    <string name="gradient_reverse">反対</string>
     <string name="gradient_dither">ディザリング</string>
     <string name="gradient_blend_mode">ブレンド</string>
-    <string name="gradient_opacity">不透明度</string>
     <string name="gradient_builtin_presets">クラシックプリセット</string>
     <string name="gradient_save_preset">プリセットを保存</string>
     <string name="gradient_preset_name_hint">プリセット名を入力</string>

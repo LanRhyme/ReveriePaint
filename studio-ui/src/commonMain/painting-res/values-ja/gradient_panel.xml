@@ -1,0 +1,13 @@
+<resources>
+    <string name="gradient_type_linear">線形</string>
+    <string name="gradient_type_radial">球状</string>
+    <string name="gradient_type_angle">角度</string>
+    <string name="gradient_type_symmetric">対称</string>
+    <string name="gradient_type_diamond">ひし形</string>
+    <string name="gradient_repeat_none">なし(N)</string>
+    <string name="gradient_repeat_loop">繰り返し</string>
+    <string name="gradient_repeat_mirror">鏡像反転</string>
+    <string name="gradient_reverse">反対</string>
+    <string name="gradient_opacity">不透明度</string>
+    <string name="toast_shape_created">シェイプを作成しました</string>
+</resources>

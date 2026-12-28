@@ -1,0 +1,13 @@
+<resources>
+    <string name="gradient_type_linear">线性</string>
+    <string name="gradient_type_radial">径向</string>
+    <string name="gradient_type_angle">角度</string>
+    <string name="gradient_type_symmetric">对称</string>
+    <string name="gradient_type_diamond">菱形</string>
+    <string name="gradient_repeat_none">单次</string>
+    <string name="gradient_repeat_loop">重复</string>
+    <string name="gradient_repeat_mirror">往返</string>
+    <string name="gradient_reverse">反向</string>
+    <string name="gradient_opacity">不透明度</string>
+    <string name="toast_shape_created">形状已生成</string>
+</resources>

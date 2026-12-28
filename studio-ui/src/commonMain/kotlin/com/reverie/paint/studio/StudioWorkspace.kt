@@ -96,6 +96,7 @@ fun StudioWorkspace(
                     state.quickShape.active -> Unit
                     state.tool.selects ->
                         StudioSelectionPanel(state, onCommand, onLasso, onSavedSelection != null, onSelectionModifiers)
+                    state.tool.gradient -> StudioGradientPanel(state)
                     state.tool == StudioTool.Fill -> StudioFillPanel(state)
                     state.tool == StudioTool.EncloseFill -> StudioEncloseFillPanel(state)
                     state.tool == StudioTool.Picker -> StudioPickerPanel(state)
@@ -259,7 +260,7 @@ private fun StudioStatus(
 private fun BoxScope.CanvasOptions(state: StudioState, onFrameDisplay: (FrameDisplay) -> Unit) {
     val unavailable = state.document.current != null && !state.document.editable
     val frame = state.flipbook.display.mode != FrameMode.ALL
-    if (!unavailable && !frame && !state.tool.gradient && state.tool != StudioTool.Liquify) return
+    if (!unavailable && !frame && state.tool != StudioTool.Liquify) return
     Row(
         Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
             .background(RevoTheme.colors.panelHi, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp),

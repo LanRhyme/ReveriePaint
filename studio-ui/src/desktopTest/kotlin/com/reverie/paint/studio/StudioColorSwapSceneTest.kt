@@ -49,20 +49,62 @@ class StudioColorSwapSceneTest {
         }
     }
 
-    @Test fun mainColorPanelOffersTransparencyFirstAndTheSecondaryColorSecond() {
+    @Test fun gradientToolsLeaveTheDockedAndPopupColorWheelUnchanged() {
+        for (popup in listOf(false, true)) {
+            val state = StudioState().apply {
+                appearance.speed = UiAnimationSpeed.OFF
+                colorTab = StudioColorTab.Wheel
+                tool = StudioTool.Brush
+            }
+            val scene = ImageComposeScene(300, 550, coroutineContext = Dispatchers.Unconfined) {
+                StudioTheme(state, painting = true) { StudioColorPanel(state, popup = popup) }
+            }
+            var time = 0L
+            fun pixels(): IntArray {
+                repeat(3) {
+                    Snapshot.sendApplyNotifications()
+                    scene.render(time++ * 16_000_000L).close()
+                }
+                return scene.render(time++ * 16_000_000L).use { frame ->
+                    IntArray(frame.width * frame.height).also { frame.toComposeImageBitmap().readPixels(it) }
+                }
+            }
+            try {
+                val brush = pixels()
+                for (tool in listOf(StudioTool.LinearGradient, StudioTool.RadialGradient)) {
+                    state.tool = tool
+                    assertTrue(brush.contentEquals(pixels()), "Color wheel moved for $tool, popup=$popup")
+                }
+            } finally {
+                scene.close()
+            }
+        }
+    }
+
+    @Test fun bottomGradientMenuListsTransparencyThenBackgroundThenCustomStops() {
         val state = StudioState().apply {
             tool = StudioTool.LinearGradient
             appearance.speed = UiAnimationSpeed.OFF
         }
-        PaintingPanelSceneTest.Panel(300, 550) {
-            StudioTheme(state, painting = true) { StudioColorPanel(state) }
+        val sources = runBlocking {
+            listOf(
+                getString(Res.string.gradient_dynamic_fg_trans), getString(Res.string.gradient_dynamic_fg_bg),
+                getString(Res.string.gradient_custom_presets),
+            )
+        }
+        PaintingPanelSceneTest.Panel(800, 500) {
+            StudioTheme(state, painting = true) { StudioGradientPanel(state) }
         }.use { panel ->
-            val transparent = panel.text(runBlocking { getString(Res.string.gradient_dynamic_fg_trans) }).boundsInRoot
-            val background = panel.text(runBlocking { getString(Res.string.gradient_dynamic_fg_bg) }).boundsInRoot
-            assertTrue(transparent.center.x < background.center.x)
             assertFalse(state.fadeToTransparent)
+            panel.click(Res.string.gradient_dynamic_fg_bg)
+            val menu = assertNotNull(panel.text(sources.first()).parent)
+            val labels = menu.children.sortedBy { it.boundsInRoot.top }.mapNotNull {
+                it.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text
+            }
+            assertEquals(sources, labels)
             panel.click(Res.string.gradient_dynamic_fg_trans)
             assertTrue(state.fadeToTransparent)
+            panel.click(Res.string.gradient_dynamic_fg_trans)
             panel.click(Res.string.gradient_dynamic_fg_bg)
             assertFalse(state.fadeToTransparent)
         }

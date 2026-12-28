@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import com.reverie.paint.model.GradientHandleId
 import com.reverie.paint.model.SELECTION_FEATHER_PX
 import com.reverie.paint.model.SELECTION_STEP_PX
 import com.reverie.paint.model.SelectionShape
@@ -95,12 +96,14 @@ internal class DesktopSession(
     private var templateSource: File? = null
     private var recoveryWarning = false
     private var inStroke = false
+    private var workerGradient: GradientPreview? = null
     private val previews = DesktopBrushPreviews(engine) { inStroke }
     private var workerDocument: StudioDocument? = null
     var recovered by mutableStateOf(false)
         private set
     private var disposed = false
     private var stroke: Stroke? = null
+    private var gradient: GradientPreview? = null
     var error by mutableStateOf<SessionError?>(null)
     private val frames = DesktopFrames()
     private val opacity = DesktopOpacityPreview(engine) { source, change ->
@@ -129,7 +132,7 @@ internal class DesktopSession(
     var target by mutableStateOf<File?>(null)
         private set
 
-    val drawing get() = state.awaitingPick || stroke != null || selection != null || colorSelection != null ||
+    val drawing get() = state.gradientDraft.dragging || state.awaitingPick || stroke != null || selection != null || colorSelection != null ||
         fill != null || enclosure != null || picker != null || state.measure.dragging
 
     // Compose can exit the JVM before asynchronous disposal finishes. SIGTERM
@@ -150,6 +153,8 @@ internal class DesktopSession(
 
     init {
         Runtime.getRuntime().addShutdownHook(shutdownHook)
+        state.onGradientFinish = ::finishGradient
+        state.onGradientStyleChanged = { gradient?.request() }
         state.layerOpacity.onPreview = { change ->
             if (change == null || (!disposed && !state.busy && !drawing && error == null)) {
                 opacity.request(state.document, change)
@@ -167,14 +172,22 @@ internal class DesktopSession(
         state.mixing.dispatch = DesktopMixing(engine, ::publish) { fail(it, false) }
         engine.scheduleWithFixedDelay({ if (workerDocument != null) stats.tick() }, 1, 1, TimeUnit.SECONDS)
         engine.scheduleWithFixedDelay({ creationStats?.flush() }, 30, 30, TimeUnit.SECONDS)
-        engine.scheduleWithFixedDelay({
+        engine.scheduleWithFixedDelay(::autoSaveMinute, 60, 60, TimeUnit.SECONDS)
+    }
+
+    /** Queue alongside input, never read the native document from the timer caller. */
+    internal fun autoSaveMinute() {
+        if (engine.isShutdown) return
+        engine.execute {
             if (workerDocument == null || !state.autoSaveEnabled) {
                 checkpointMinutes = 0
-            } else if (++checkpointMinutes >= state.autoSaveIntervalMinutes && !inStroke) {
+            } else if (++checkpointMinutes >= state.autoSaveIntervalMinutes) {
+                val draft = workerGradient
+                if (inStroke && draft == null) return@execute
                 checkpointMinutes = 0
-                checkpoint()
+                if (draft == null) checkpoint() else draft.checkpointCommittedLayers()
             }
-        }, 60, 60, TimeUnit.SECONDS)
+        }
     }
 
     private fun warnRecovery(cause: Exception) {
@@ -526,6 +539,7 @@ internal class DesktopSession(
         if (state.busy || disposed) return
         state.layerOpacity.cancel()
         if (state.quickShape.active) state.quickShape.keepFreehand() else up()
+        state.commitGradient()
         state.busy = true
         engine.execute {
             publish {
@@ -539,6 +553,7 @@ internal class DesktopSession(
         exclusive: Boolean = false, historyStep: Boolean = false, loading: PendingCanvas? = null, block: () -> Unit,
     ) {
         if (disposed || state.busy || drawing) return
+        state.commitGradient()
         state.layerOpacity.cancel()
         if (!historyStep) state.history.dismiss()
         if (exclusive || historyStep) state.layerFlash.cancel()
@@ -912,6 +927,8 @@ internal class DesktopSession(
     }
 
     fun command(command: Command, fromPanel: Boolean = true) {
+        if (state.gradientDraft.active && command == Command.Undo) return state.cancelGradient()
+        if (state.gradientDraft.active && command == Command.Redo) return
         if (command == Command.Undo && state.selectionMoveOrigin != null) return cancel()
         when (command) {
             Command.Undo, Command.Redo -> history.request(command == Command.Redo, fromPanel)
@@ -1027,6 +1044,7 @@ internal class DesktopSession(
     }
 
     private fun startPicker(x: Float, y: Float, held: Boolean) {
+        state.commitGradient()
         val origin = state.tool
         val target = if (held) StudioTool.Brush else state.sampling.afterPick(origin != StudioTool.Picker, origin)
         val gesture = DesktopPicker(
@@ -1052,8 +1070,20 @@ internal class DesktopSession(
         state.layerFlash.cancel()
         val doc = state.document
         if (!x.isFinite() || !y.isFinite() || doc.width <= 0 || doc.height <= 0) return
+        // The endpoints of a shifted axis can lie outside the document.
+        if (tool.gradient && state.gradientDraft.active) {
+            val point = Offset(x, y)
+            val draftGradient = state.gradientDraft
+            val handle = draftGradient.hit(point, density)
+            if (handle != GradientHandleId.NONE) {
+                draftGradient.begin(point, handle)
+                return
+            }
+            if ((draftGradient.end - draftGradient.start).getDistance() <= 4f) state.cancelGradient()
+        }
         // An offset picker can start just outside the page and cross the edge during a drag.
         if (tool != StudioTool.Picker && (x < 0 || y < 0 || x >= doc.width || y >= doc.height)) return
+        state.commitGradient()
         state.history.dismiss()
         if (tool == StudioTool.Measure) {
             state.measure.begin(x, y, density, state.viewport.scale)
@@ -1127,13 +1157,8 @@ internal class DesktopSession(
         }
         if (tool != StudioTool.Eraser) state.palettes.addRecent(state.color)
         if (tool.gradient) {
-            val ramp = GradientStroke(state, tool)
-            state.gradientStart = Offset(x, y)
-            state.gradientEnd = state.gradientStart
-            val next = Stroke(tool)
-            stroke = next
-            engine.execute { next.gradient(x, y, ramp) }
-            next.start()
+            state.gradientDraft.begin(Offset(x, y), GradientHandleId.NONE)
+            gradient = GradientPreview(tool)
             return
         }
         val ink = state.ink
@@ -1248,6 +1273,11 @@ internal class DesktopSession(
             state.quickShape.accept()
             down(pending.x, pending.y, pending.pressure, StudioTool.Brush, pending.time, pending.density)
         }
+        if (state.gradientDraft.dragging) {
+            state.gradientDraft.move(Offset(x, y))
+            gradient?.request()
+            return
+        }
         if (state.measure.dragging) return state.measure.move(x, y)
         picker?.move(x, y)
         fill?.update(state.sampling.fill.tolerance)
@@ -1256,7 +1286,6 @@ internal class DesktopSession(
         selection?.let { state.selectionPreview = it.preview(x, y) }
         val current = stroke ?: return
         if (current.direct) {
-            if (current.tool.gradient) state.gradientEnd = Offset(x, y)
             current.append(x, y, pressure)
         } else {
             current.sample(x, y, pressure, time)
@@ -1281,6 +1310,11 @@ internal class DesktopSession(
                 resume != null -> state.quickShape.accept()
                 else -> state.quickShape.up()
             }
+            return
+        }
+        if (state.gradientDraft.dragging) {
+            state.gradientDraft.release(cancel)
+            if (state.gradientDraft.active) gradient?.request() else finishGradient(false)
             return
         }
         if (state.measure.dragging) return state.measure.finish(cancel)
@@ -1379,14 +1413,114 @@ internal class DesktopSession(
         val last = stroke ?: return
         stroke = null
         if (!cancel) state.panelEvasion.up()
-        if (last.tool.gradient) {
-            state.gradientStart = Offset.Unspecified
-            state.gradientEnd = Offset.Unspecified
-        } else if (!cancel && !last.direct) {
+        if (!cancel && !last.direct) {
             last.flushGuide()
             samples.finish { x, y, p -> last.append(x, y, p) }
         }
         last.stop(cancel)
+    }
+
+    private fun finishGradient(commit: Boolean) {
+        val draft = state.gradientDraft
+        if (draft.dragging) draft.release(cancel = !commit)
+        gradient?.finish(commit && draft.start != draft.end)
+        gradient = null
+        draft.clear()
+    }
+
+    /** Keep one outstanding preview and the newest replacement. Only the final request enters history. */
+    private inner class GradientPreview(private val originalTool: StudioTool) {
+        private var rendering = false
+        private var pending = false
+        private var applied: GradientStroke? = null // engine thread only
+        private var failed = false
+
+        private fun snapshot() = GradientStroke(state, state.tool.takeIf { it.gradient } ?: originalTool)
+
+        fun request() {
+            if (rendering) {
+                pending = true
+                return
+            }
+            val next = snapshot()
+            rendering = true
+            pending = false
+            engine.execute {
+                guarded {
+                    apply(next)
+                    val tiles = display.preview()
+                    publish {
+                        // The tile cache already consumed these dirty rectangles. Present in engine order
+                        // even when a queued confirm will reuse them without another transfer.
+                        if (tiles != null) frames.present(tiles)
+                        if (gradient !== this) return@publish
+                        rendering = false
+                        if (pending) request()
+                    }
+                }
+            }
+        }
+
+        fun finish(commit: Boolean) {
+            val final = if (commit) snapshot() else null
+            engine.execute {
+                guarded {
+                    if (final != null) {
+                        apply(final)
+                        check(Core.endStroke())
+                    } else if (applied != null) Core.cancelStroke()
+                    workerGradient = null
+                    inStroke = false
+                    refresh(stroke = commit) { if (commit) state.actions.shapeCreated() }
+                }
+            }
+        }
+
+        // Drafts may stay open for hours. Archive the committed layers only, then restore the
+        // preview on the same engine turn, without publishing the intermediate projection.
+        fun checkpointCommittedLayers() = guarded {
+            val preview = applied ?: return@guarded
+            if (workerDocument?.modified != true) return@guarded
+            Core.cancelStroke()
+            applied = null
+            inStroke = false
+            checkpoint()
+            apply(preview)
+        }
+
+        private fun apply(next: GradientStroke) {
+            if (!next.sameRamp(applied)) {
+                if (applied != null) Core.cancelStroke()
+                check(Core.beginGradientStroke(
+                    next.start.x, next.start.y, next.kind, next.repeat, next.positions, next.colors,
+                ))
+                workerGradient = this
+                inStroke = true
+            }
+            check(Core.moveStroke(floatArrayOf(next.end.x, next.end.y, 1f), 1))
+            applied = next
+        }
+
+        private fun guarded(block: () -> Unit) {
+            if (failed) return
+            try {
+                block()
+            } catch (cause: Throwable) {
+                if (cause !is Exception && cause !is LinkageError) throw cause
+                failed = true
+                workerGradient = null
+                Core.cancelStroke()
+                inStroke = false
+                publish {
+                    if (gradient === this) {
+                        gradient = null
+                        state.gradientDraft.clear()
+                    }
+                }
+                fail(cause, false)
+                refresh()
+            }
+        }
     }
 
     /** Reuse the two sample arrays through the whole stroke. Backpressure preserves the newest tail. */
@@ -1399,7 +1533,7 @@ internal class DesktopSession(
         private val surface = state.strokeSurface()
         private val guided = lock?.let { LinearGuideStroke.Buffered(it, ::acceptSample) }
         private var lastTime = 0L
-        val direct = tool.gradient || tool == StudioTool.Liquify
+        val direct = tool == StudioTool.Liquify
         private var pending = FloatArray(Core.MAX_BATCH * 3)
         private var working = FloatArray(Core.MAX_BATCH * 3)
         private var pendingTimes = clock?.let { IntArray(Core.MAX_BATCH) }
@@ -1471,10 +1605,6 @@ internal class DesktopSession(
             x, y, pressure, ink, size, tip.width, tip.height, mask, tip.spacing, tip.angle,
             tool == StudioTool.Eraser, copies, surfaces.prepare(surface),
         )
-
-        fun gradient(x: Float, y: Float, ramp: GradientStroke) = guarded {
-            opened(Core.beginGradientStroke(x, y, ramp.kind, ramp.repeat, ramp.positions, ramp.colors))
-        }
 
         fun liquify(x: Float, y: Float, pressure: Float, mode: Int, options: LiquifyOptions) = guarded {
             opened(Core.beginLiquify(x, y, pressure, options.size, mode, options.strength, options.hardness))
@@ -1608,6 +1738,9 @@ internal class DesktopSession(
     override fun close() {
         if (disposed) return
         cancel()
+        state.cancelGradient()
+        state.onGradientFinish = { state.gradientDraft.clear() }
+        state.onGradientStyleChanged = {}
         disposed = true
         state.layerOpacity.cancel()
         state.layerOpacity.onPreview = {}

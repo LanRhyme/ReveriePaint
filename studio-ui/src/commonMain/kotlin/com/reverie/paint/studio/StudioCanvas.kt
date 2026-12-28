@@ -100,9 +100,16 @@ fun StudioCanvas(
     val enclosurePhase = if (enclosure != null) rememberSelectionPhase(state.appearance.speed) else null
     val selectionPath = remember { SelectionPath() }
     val draftPath = remember { Path() }
+    val gradientStops = remember(state) {
+        derivedStateOf {
+            val gradient = state.gradient
+            gradientDisplayStops(gradient.effectiveStops(state), gradient.reverse)
+        }
+    }
     val accent = RevoTheme.colors.accent
     val panelColor = RevoTheme.colors.panel
     val flash = rememberStudioLayerFlash(state, accent)
+    ObserveGradientStyle(state)
     if (state.lasso.active) SideEffect { state.lasso.invalidateIfChanged(state.document) }
     val options = state.appearance.cursor
     val drawing = cursorTool in brushTools && !state.busy && !state.quickShape.active
@@ -118,10 +125,11 @@ fun StudioCanvas(
     }
     LaunchedEffect(focused) {
         if (!focused) {
-            state.keyboard.cancel()
             brushCursor.clear()
             state.cancelSelectionTolerance()
             input.cancel()
+            // Cancel the captured stroke before returning from a temporarily held tool.
+            state.keyboard.cancel()
         }
     }
     Canvas(
@@ -153,16 +161,11 @@ fun StudioCanvas(
                 pixelGrid.draw(drawContext.canvas, viewport, width, height)
             }
             guides.draw(this, scale, accent, state.guidePanelOpen)
-            val start = state.gradientStart
-            val end = state.gradientEnd
-            if (start.isSpecified && end.isSpecified) {
-                val unit = 1.dp.toPx() / scale
-                drawLine(Color.Black, start, end, 3f * unit)
-                drawLine(Color.White, start, end, unit)
-                drawCircle(Color.Black, 5f * unit, start)
-                drawCircle(Color.White, 4f * unit, start)
-                drawCircle(Color.Black, 5f * unit, end)
-                drawCircle(Color.White, 4f * unit, end)
+            val gradient = state.gradientDraft
+            if (gradient.active) {
+                drawPaintingGradientHandles(
+                    gradient.start, gradient.end, gradientStops.value, gradient.handle, scale, accent,
+                )
             }
             val outline = enclosure?.outline()
             val selection = state.selectionPreview ?: state.document.selection.takeUnless {

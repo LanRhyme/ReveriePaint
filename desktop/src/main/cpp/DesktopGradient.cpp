@@ -83,7 +83,8 @@ void DesktopRaster::beginGradient(Pixel endColor)
 bool DesktopRaster::beginGradientStroke(float x, float y, int kind, int repeat,
                                         const float *positions, const Pixel *colors, int count)
 {
-    if (!editable() || !(x >= 0 && x < m_current.width && y >= 0 && y < m_current.height) ||
+    // Repositioning the axis can move its anchor past the canvas edge. Match captured pointer bounds.
+    if (!editable() || !(std::abs(x) <= 1048576 && std::abs(y) <= 1048576) ||
         kind < Gradient::Linear || kind > Gradient::Diamond || repeat < Gradient::Pad || repeat > Gradient::Mirror ||
         !positions || !colors || count < 2 || count > MaxGradientStops) return false;
     for (int i = 0; i < count; ++i) {

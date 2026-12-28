@@ -5,7 +5,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
@@ -1945,7 +1944,7 @@ class DesktopSessionTest {
         assertFalse(state.document.modified)
     }
 
-    private fun waitForPad(ready: () -> Boolean) {
+    private fun waitForPreview(ready: () -> Boolean) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         while (System.nanoTime() < deadline) {
             var done = false
@@ -1953,7 +1952,7 @@ class DesktopSessionTest {
             if (done) return
             Thread.sleep(5)
         }
-        fail("Scratchpad did not settle")
+        fail("Preview did not settle")
     }
 
     @Test
@@ -1999,7 +1998,7 @@ class DesktopSessionTest {
             pad.finish(cancel = false)
         }
         try {
-            waitForPad { pad.canUndo }
+            waitForPreview { pad.canUndo }
             event { assertEquals(pixel(30, 32), assertNotNull(pad.image).toPixelMap()[30, 32].toArgb()) }
             assertSame(before, state.document)
         } finally {
@@ -2040,7 +2039,7 @@ class DesktopSessionTest {
             pad.finish(cancel = false)
         }
         try {
-            waitForPad { pad.canUndo }
+            waitForPreview { pad.canUndo }
             event {
                 val pixels = assertNotNull(pad.image).toPixelMap()
                 assertTrue(pixels[48, 40].alpha > .8f)
@@ -2049,7 +2048,7 @@ class DesktopSessionTest {
                 assertTrue(pixels[48, 56].alpha < .2f)
                 pad.undo()
             }
-            waitForPad { !pad.hasInk && !pad.canUndo }
+            waitForPreview { !pad.hasInk && !pad.canUndo }
             assertEquals(before, state.document)
             assertNull(session.error)
         } finally {
@@ -2713,9 +2712,167 @@ class DesktopSessionTest {
     }
 
     @Test
-    fun gradientFreezesShapeSpreadRampAndOpacityWhenPressed() {
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    fun gradientPreviewRemainsEditableAndUndoDiscardsOnlyTheDraft() {
+        val before = state.document
+        event {
+            state.tool = StudioTool.LinearGradient
+            session.down(100f, 100f, 1f, state.tool)
+            session.move(400f, 100f, 1f)
+            session.up()
+        }
+        waitForAlpha(255)
+        event {
+            assertSame(before, state.document)
+            assertTrue(state.available(Command.Undo))
+            assertFalse(session.drawing)
+            session.down(250f, 100f, 1f, state.tool)
+            session.move(130f, 120f, 1f)
+            session.up()
+            assertEquals(Offset(-20f, 120f), state.gradientDraft.start)
+            session.down(280f, 120f, 1f, state.tool)
+            session.move(400f, 200f, 1f)
+            session.cancel()
+            assertEquals(Offset(280f, 120f), state.gradientDraft.end)
+            assertTrue(controller.key(KeyEvent(Key.Z, KeyEventType.KeyDown, isCtrlPressed = true)))
+            controller.key(KeyEvent(Key.Z, KeyEventType.KeyUp, isCtrlPressed = true))
+        }
+        edit {}
+        assertFalse(state.gradientDraft.active)
+        assertFalse(state.document.canUndo)
+        assertFalse(state.document.canRedo)
+        assertFalse(state.document.modified)
+        assertEquals(0, pixel(32, 36))
+    }
+
+    @Test
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    fun gradientRepeatedEditsAndEnterProduceOneEntryAndEscapePreservesIt() {
         edit {
             state.tool = StudioTool.LinearGradient
+            down(100f, 100f, 1f, state.tool)
+            up()
+            assertEquals(Offset(250f, 250f), state.gradientDraft.end)
+            down(250f, 250f, 1f, state.tool)
+            repeat(40) { move(400f + it, 100f, 1f) }
+            up()
+            down(100f, 100f, 1f, state.tool)
+            move(-200f, 100f, 1f)
+            up()
+            state.secondaryColor = Color.Blue
+            state.onGradientStyleChanged()
+            assertTrue(controller.key(KeyEvent(Key.Enter, KeyEventType.KeyDown)))
+            assertFalse(state.gradientDraft.active)
+        }
+        val left = pixel(10, 100)
+        assertTrue((left and 255) in 83..85)
+        assertEquals(Color.Blue.toArgb(), pixel(900, 100))
+        edit {
+            down(200f, 300f, 1f, state.tool)
+            move(250f, 300f, 1f)
+            up()
+            assertTrue(controller.key(KeyEvent(Key.Escape, KeyEventType.KeyDown)))
+        }
+        assertEquals(left, pixel(10, 100))
+        assertTrue(state.document.canUndo)
+        edit { command(Command.Undo) }
+        assertFalse(state.document.modified)
+        assertEquals(0, pixel(10, 100))
+    }
+
+    @Test
+    fun gradientOutsideHitCommitsFirstAndChangingToolsCommitsSecondInOrder() {
+        edit {
+            state.tool = StudioTool.LinearGradient
+            state.color = Color.Red
+            down(100f, 100f, 1f, state.tool)
+            move(400f, 100f, 1f)
+            up()
+            down(100f, 400f, 1f, state.tool)
+            assertEquals(Offset(100f, 400f), state.gradientDraft.start)
+            state.color = Color.Green
+            move(400f, 400f, 1f)
+            up()
+            state.tool = StudioTool.RadialGradient
+            assertTrue(state.gradientDraft.active)
+            state.tool = StudioTool.Brush
+            assertFalse(state.gradientDraft.active)
+        }
+        assertEquals(0xff01ff01.toInt(), pixel(100, 400))
+        assertEquals(Color.White.toArgb(), pixel(900, 400))
+        edit { command(Command.Undo) }
+        assertEquals(Color.Red.toArgb(), pixel(50, 400))
+        edit { command(Command.Undo) }
+        assertFalse(state.document.modified)
+        assertEquals(0, pixel(50, 400))
+    }
+
+    @Test
+    fun gradientPreviewAllowsRecoveryOfCommittedLayersWithoutWritingTheDraft() {
+        edit {
+            state.autoSaveEnabled = true
+            state.autoSaveIntervalMinutes = 1
+            state.autoSaveMaxSnapshots = 1
+            state.color = Color.Red
+            down(32f, 36f, 1f, StudioTool.Brush)
+            up()
+        }
+        val original = pixel(32, 36)
+        assertTrue((original ushr 24) > 0)
+        event {
+            state.tool = StudioTool.LinearGradient
+            state.color = Color.Blue
+            session.down(180f, 100f, 1f, state.tool)
+            session.move(400f, 100f, 1f)
+            session.up()
+            session.autoSaveMinute()
+        }
+        waitForPreview { state.hasCheckpoint && pixel(32, 36) == Color.Blue.toArgb() }
+        assertTrue(state.gradientDraft.active)
+        val copy = recoveryRoot.walkTopDown().single { it.extension == "ora" }
+        java.util.zip.ZipFile(copy).use { project ->
+            val image = project.getInputStream(project.getEntry("mergedimage.png")).use { ImageIO.read(it) }
+            assertEquals(original, image.getRGB(32, 36))
+            assertEquals(0, image.getRGB(600, 36))
+        }
+        edit {
+            down(400f, 100f, 1f, state.tool)
+            move(500f, 100f, 1f)
+            up()
+            state.commitGradient()
+        }
+        assertEquals(Color.Blue.toArgb(), pixel(32, 36))
+        assertFalse(state.hasCheckpoint)
+        edit { command(Command.Undo) }
+        assertEquals(original, pixel(32, 36))
+        assertTrue(state.hasCheckpoint)
+    }
+
+    @Test
+    fun gradientCloseDrainsTheLatestHandlesBeforeCheckingForUnsavedChanges() {
+        event {
+            state.tool = StudioTool.LinearGradient
+            session.down(200f, 100f, 1f, state.tool)
+            session.move(500f, 100f, 1f)
+            session.up()
+            state.secondaryColor = Color.Magenta
+            controller.execute(Command.Close)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertIs<Modal.Unsaved>(controller.modal)
+        assertTrue(state.document.modified)
+        assertEquals(Color.Magenta.toArgb(), pixel(800, 100))
+    }
+
+    @Test
+    fun gradientReadsShapeSpreadRampAndOpacityAtConfirmation() {
+        edit {
+            state.tool = StudioTool.LinearGradient
+            down(100.5f, 100.5f, 1f, state.tool)
+            move(300.5f, 100.5f, 1f)
+            up()
+            assertTrue(state.gradientDraft.active)
             state.gradient = StudioGradient(
                 kind = 4, repeat = 2, reverse = true, opacity = .5f,
                 stops = listOf(
@@ -2725,11 +2882,7 @@ class DesktopSessionTest {
                 ),
             )
             state.opacity = .25f
-            down(100.5f, 100.5f, 1f, state.tool)
-            state.gradient = StudioGradient(kind = 1)
-            state.opacity = 1f
-            move(300.5f, 100.5f, 1f)
-            up()
+            state.commitGradient()
         }
         assertEquals(0x400000ff, pixel(100, 100))
         assertEquals(0x8000ff00.toInt(), pixel(125, 125))
@@ -2821,32 +2974,32 @@ class DesktopSessionTest {
     }
 
     @Test
-    fun gradientFreezesBothColorsAtPressAndCancelsWithoutPainting() {
+    fun gradientFollowsBothColorsUntilCommitAndCancelsWithoutPainting() {
         edit {
             state.secondaryColor = Color.Blue
             state.selectColor(Color.Yellow)
             state.selectColor(Color.Red)
             assertEquals(Color.Yellow, state.previousColor)
             down(200f, 20f, 1f, StudioTool.LinearGradient)
+            move(400f, 20f, 1f)
+            up()
+            assertTrue(state.gradientDraft.active)
             state.secondaryColor = Color.Green
             state.selectColor(Color.Magenta)
-            state.fadeToTransparent = true
-            move(400f, 20f, 1f)
-            assertTrue(state.gradientEnd.isSpecified)
-            up()
+            state.commitGradient()
         }
-        assertFalse(state.gradientStart.isSpecified)
-        assertFalse(state.gradientEnd.isSpecified)
-        assertEquals(Color.Red.toArgb(), pixel(100, 20))
-        assertEquals(Color.Blue.toArgb(), pixel(501, 20))
+        assertFalse(state.gradientDraft.active)
+        assertEquals(Color.Magenta.toArgb(), pixel(100, 20))
+        assertEquals(Color.Green.toArgb(), pixel(501, 20))
         edit {
             command(Command.Undo)
             state.selectColor(Color.Red)
+            state.fadeToTransparent = true
             down(100f, 100f, 1f, StudioTool.RadialGradient)
             move(220f, 100f, 1f)
             cancel()
         }
-        assertFalse(state.gradientStart.isSpecified)
+        assertFalse(state.gradientDraft.active)
         assertEquals(0, pixel(100, 100))
         assertFalse(state.document.modified)
         edit {

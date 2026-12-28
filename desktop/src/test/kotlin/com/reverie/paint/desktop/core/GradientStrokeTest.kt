@@ -213,6 +213,18 @@ class GradientStrokeTest {
     }
 
     @Test
+    fun shiftedGradientCanStartBeyondTheCanvasEdge() {
+        Core.closeDocument()
+        assertTrue(Core.newDocument(4, 4, 0))
+        assertTrue(Core.beginGradientStroke(-1.5f, .5f, 0, 0, ends, intArrayOf(0xff000000.toInt(), -1)))
+        move(2.5f, .5f)
+        assertTrue(Core.endStroke())
+        assertEquals(0xff808080.toInt(), Core.pick(0, 0))
+        assertEquals(-1, Core.pick(3, 0))
+        assertTrue(Core.undo())
+    }
+
+    @Test
     fun rejectsMalformedStopsAndInvalidConfigurationsBeforeStartingAStroke() {
         fun begin(p: FloatArray = ends, c: IntArray = grayscale, kind: Int = 0, repeat: Int = 0, x: Float = 0f) =
             Core.beginGradientStroke(x, 0f, kind, repeat, p, c)
@@ -228,7 +240,7 @@ class GradientStrokeTest {
         assertFalse(begin(c = intArrayOf(blue)))
         for (id in listOf(-1, 5, Int.MAX_VALUE)) assertFalse(begin(kind = id))
         for (id in listOf(-1, 3, Int.MAX_VALUE)) assertFalse(begin(repeat = id))
-        for (x in listOf(Float.NaN, -1f, 4f, Float.POSITIVE_INFINITY)) assertFalse(begin(x = x))
+        for (x in listOf(Float.NaN, -1048577f, 1048577f, Float.POSITIVE_INFINITY)) assertFalse(begin(x = x))
         assertEquals(before, Core.info())
         assertTrue(begin())
         assertFalse(begin())

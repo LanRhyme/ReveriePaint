@@ -38,6 +38,20 @@ fun studioKey(
         state.keyboard.cancel()
         return true
     }
+    if (state.gradientDraft.active && !drawing && !state.busy) {
+        if (event.key == Key.Escape) {
+            state.cancelGradient()
+            return true
+        }
+        if (event.key == Key.Enter || event.key == Key.NumPadEnter) {
+            state.commitGradient()
+            return true
+        }
+        if (event.studioChord()?.let(state.shortcuts::owner) == Command.Undo) {
+            if (state.keyboard.accept(event.key, Command.Undo)) state.cancelGradient()
+            return true
+        }
+    }
     if (state.quickShape.active) {
         if (event.key == Key.Enter || event.key == Key.NumPadEnter) {
             state.quickShape.accept()

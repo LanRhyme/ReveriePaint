@@ -387,6 +387,7 @@ class StudioState {
     /** Return from a temporary tool without treating an angular, symmetric or diamond ramp as a linear choice. */
     internal fun restoreTool(value: StudioTool) {
         if (value == selectedTool) return
+        if (!value.gradient) commitGradient()
         if (quickShape.active) quickShape.keepFreehand()
         selectionMove = null
         toolPreview.clear()
@@ -458,8 +459,18 @@ class StudioState {
     var secondaryColor by mutableStateOf(Color.White)
     var previousColor by brushColors::previousColor
     var fadeToTransparent by mutableStateOf(false)
-    var gradientStart by mutableStateOf(Offset.Unspecified)
-    var gradientEnd by mutableStateOf(Offset.Unspecified)
+    val gradientDraft = StudioGradientDraft(this)
+    var onGradientFinish: (Boolean) -> Unit = { gradientDraft.clear() }
+    var onGradientStyleChanged: () -> Unit = {}
+
+    fun commitGradient() {
+        if (gradientDraft.active) onGradientFinish(true)
+    }
+
+    fun cancelGradient() {
+        if (gradientDraft.active) onGradientFinish(false)
+    }
+
     var busy by mutableStateOf(false)
     var editingText by mutableStateOf(false)
     private data class SelectionMove(val document: StudioDocument, val tool: StudioTool, val copy: Boolean)
@@ -551,8 +562,8 @@ class StudioState {
         Command.Fit, Command.ActualSize, Command.ZoomIn, Command.ZoomOut, Command.RotateLeft,
         Command.RotateRight, Command.Mirror, Command.FlipVertical -> document.width > 0 && !viewport.locked
         Command.ResetLayout -> !studio || !workspace.locked
-        Command.Undo -> document.canUndo || lasso.count > 0 || selectionMoveOrigin != null || quickShape.active
-        Command.Redo -> document.canRedo
+        Command.Undo -> gradientDraft.active || document.canUndo || lasso.count > 0 || selectionMoveOrigin != null || quickShape.active
+        Command.Redo -> !gradientDraft.active && document.canRedo
         Command.Transform, Command.FlipLayerH, Command.FlipLayerV ->
             document.editable && document.current?.targetAlphaLocked == false
         Command.ResizeImage, Command.ResizeCanvas -> document.width > 0

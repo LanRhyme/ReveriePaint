@@ -35,11 +35,12 @@ import com.reverie.paint.core.TypographyEngine
 import com.reverie.paint.core.brushOpacity
 import com.reverie.paint.core.isLayerEffectivelyHidden
 import com.reverie.paint.studio.SelectionStripe
+import com.reverie.paint.studio.drawPaintingGradientHandles
+import com.reverie.paint.studio.gradientDisplayStops
 import com.reverie.paint.studio.drawLassoBoundary
 import com.reverie.paint.studio.drawLassoEndpoints
 import com.reverie.paint.studio.drawLassoJoint
 import com.reverie.paint.model.CanvasDecorGeometry
-import com.reverie.paint.model.GradientHandleId
 import com.reverie.paint.model.GradientRepeat
 import com.reverie.paint.model.GradientType
 import com.reverie.paint.model.LassoSubMode
@@ -535,12 +536,7 @@ internal fun DrawScope.drawInteractiveGradientOverlay(
     val fgColor = try { Color(android.graphics.Color.parseColor(vm.brushColor)) } catch (_: Exception) { Color.Black }
     val bgColor = try { Color(android.graphics.Color.parseColor(vm.brushSecondaryColor)) } catch (_: Exception) { Color.White }
 
-    var effectiveStops = gradientState.getEffectiveStops(fgColor, bgColor)
-    if (gradientState.reverse) {
-        effectiveStops = effectiveStops.map {
-            com.reverie.paint.model.GradientColorStop(1f - it.position, it.colorArgb)
-        }.sortedBy { it.position }
-    }
+    val effectiveStops = gradientDisplayStops(gradientState.getEffectiveStops(fgColor, bgColor), gradientState.reverse)
     val colorStops = if (effectiveStops.size >= 2) {
         effectiveStops.map { it.position.coerceIn(0f, 1f) to Color(it.colorArgb) }.toTypedArray()
     } else {
@@ -599,29 +595,9 @@ internal fun DrawScope.drawInteractiveGradientOverlay(
         alpha = gradientState.opacity,
         blendMode = composeBlendMode,
     )
-    drawLine(Color.Black.copy(alpha = 0.6f), p1Canvas, p2Canvas, strokeWidth = 3.5.dp.toPx() / currentScale)
-    drawLine(Color.White, p1Canvas, p2Canvas, strokeWidth = 1.5.dp.toPx() / currentScale)
-
-    val midPt = (p1Canvas + p2Canvas) / 2f
-    drawOverlayHandle(midPt, gradientState.activeHandle == GradientHandleId.MID_BODY, currentScale)
-
-    effectiveStops.forEachIndexed { idx, s ->
-        val stopPt = p1Canvas + (p2Canvas - p1Canvas) * s.position
-        val isSelected = gradientState.activeHandle == GradientHandleId.STOP_BASE + idx
-        drawCircle(Color.Black.copy(alpha = 0.7f), radius = 6.dp.toPx() / currentScale, center = stopPt)
-        drawCircle(if (isSelected) Morandi.accent else Color.White, radius = 4.5.dp.toPx() / currentScale, center = stopPt)
-        drawCircle(Color(s.colorArgb), radius = 3.dp.toPx() / currentScale, center = stopPt)
-    }
-
-    val firstCol = effectiveStops.firstOrNull()?.colorArgb?.let { Color(it) } ?: Color.Black
-    drawCircle(Color.Black.copy(alpha = 0.7f), radius = 9.dp.toPx() / currentScale, center = p1Canvas)
-    drawCircle(if (gradientState.activeHandle == GradientHandleId.START) Morandi.accent else Color.White, radius = 7.dp.toPx() / currentScale, center = p1Canvas)
-    drawCircle(firstCol, radius = 5.dp.toPx() / currentScale, center = p1Canvas)
-
-    val lastCol = effectiveStops.lastOrNull()?.colorArgb?.let { Color(it) } ?: Color.White
-    drawCircle(Color.Black.copy(alpha = 0.7f), radius = 9.dp.toPx() / currentScale, center = p2Canvas)
-    drawCircle(if (gradientState.activeHandle == GradientHandleId.END) Morandi.accent else Color.White, radius = 7.dp.toPx() / currentScale, center = p2Canvas)
-    drawCircle(lastCol, radius = 5.dp.toPx() / currentScale, center = p2Canvas)
+    drawPaintingGradientHandles(
+        p1Canvas, p2Canvas, effectiveStops, gradientState.activeHandle, currentScale, Morandi.accent,
+    )
 }
 
 internal fun DrawScope.drawInteractiveTypographyOverlay(

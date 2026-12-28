@@ -1,0 +1,13 @@
+<resources>
+    <string name="gradient_type_linear">Linear</string>
+    <string name="gradient_type_radial">Radial</string>
+    <string name="gradient_type_angle">Angle</string>
+    <string name="gradient_type_symmetric">Symmetric</string>
+    <string name="gradient_type_diamond">Diamond</string>
+    <string name="gradient_repeat_none">None</string>
+    <string name="gradient_repeat_loop">Loop</string>
+    <string name="gradient_repeat_mirror">Mirror</string>
+    <string name="gradient_reverse">Reverse</string>
+    <string name="gradient_opacity">Opacity</string>
+    <string name="toast_shape_created">Shape created</string>
+</resources>

@@ -5,8 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,7 +14,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.ColorHarmonyMode
 import com.reverie.paint.model.PaintingColorDefaults
 import com.reverie.paint.model.hsvModelToRgb
@@ -119,58 +116,49 @@ internal fun StudioColorEditor(
     var edit by remember(selection) { mutableStateOf(false) }
     val editHex = { edit = true }
     val start = { selection.previousColor = selection.color }
-    val gradient = selection === state.brushColors && state.tool.gradient
     content(editHex) { index, embedded ->
         val tab = StudioColorTab.entries[index]
         if (tab == StudioColorTab.Wheel || tab == StudioColorTab.Square) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (gradient) GradientMode(state)
-                val square = tab == StudioColorTab.Square
-                val onHue = { hue: Float -> select(hsv.copy(hue = hue)) }
-                val onSatVal = { s: Float, v: Float -> select(hsv.copy(saturation = s, value = v)) }
-                PaintingColorFieldPage(
-                    embedded, square, hsv.hue, hsv.saturation, hsv.value, state.colorModel,
-                    onHue, { select(hsv.copy(saturation = it)) }, { select(hsv.copy(value = it)) }, start, {},
-                    numberInput = { label, value, max, suffix, commit, dismiss ->
-                        ChannelInput(state, selection, label, value, max, suffix, commit, dismiss)
-                    },
-                    picker = {
-                        PaintingColorFieldPicker(
-                            square, state.wheelShape, state.colorModel, hsv.hue, hsv.saturation, hsv.value,
-                            state.appearance.colorWheelCompareEnabled, selection.previousColor,
-                            onHue, onSatVal, start,
+            val square = tab == StudioColorTab.Square
+            val onHue = { hue: Float -> select(hsv.copy(hue = hue)) }
+            val onSatVal = { s: Float, v: Float -> select(hsv.copy(saturation = s, value = v)) }
+            PaintingColorFieldPage(
+                embedded, square, hsv.hue, hsv.saturation, hsv.value, state.colorModel,
+                onHue, { select(hsv.copy(saturation = it)) }, { select(hsv.copy(value = it)) }, start, {},
+                numberInput = { label, value, max, suffix, commit, dismiss ->
+                    ChannelInput(state, selection, label, value, max, suffix, commit, dismiss)
+                },
+                picker = {
+                    PaintingColorFieldPicker(
+                        square, state.wheelShape, state.colorModel, hsv.hue, hsv.saturation, hsv.value,
+                        state.appearance.colorWheelCompareEnabled, selection.previousColor,
+                        onHue, onSatVal, start,
+                    )
+                    if (!square) {
+                        PaintingWheelOptions(
+                            state.wheelShape, state.colorModel,
+                            onShape = {
+                                state.wheelShape = it
+                                if (it != "SQUARE") state.colorModel = "hsv"
+                            },
+                            onModel = { state.colorModel = it },
                         )
-                        if (!square) {
-                            PaintingWheelOptions(
-                                state.wheelShape, state.colorModel,
-                                onShape = {
-                                    state.wheelShape = it
-                                    if (it != "SQUARE") state.colorModel = "hsv"
-                                },
-                                onModel = { state.colorModel = it },
-                            )
-                        }
-                    },
-                    swatches = { StudioQuickSwatches(state, selection) },
-                )
-            }
+                    }
+                },
+                swatches = { StudioQuickSwatches(state, selection) },
+            )
         } else if (tab == StudioColorTab.Palette) {
-            Column(Modifier.fillMaxSize()) {
-                if (gradient) GradientMode(state)
-                StudioPalettePage(state, selection)
-            }
+            StudioPalettePage(state, selection)
         } else BoxWithConstraints(Modifier.fillMaxSize()) {
-            val space = maxHeight - if (gradient) 46.dp else 0.dp
             val harmony = tab == StudioColorTab.Harmony
             val sphere = harmony && selection.shadingSphere
-            val swatches = harmony && space >= 342.dp
+            val swatches = harmony && maxHeight >= 342.dp
             val reserved = if (swatches) 166.dp else 76.dp
-            val fieldHeight = (space - reserved).coerceIn(100.dp, 270.dp)
+            val fieldHeight = (maxHeight - reserved).coerceIn(100.dp, 270.dp)
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (gradient) GradientMode(state)
                 when (tab) {
                     StudioColorTab.Harmony -> {
                         PaintingHarmonyTabs(
@@ -225,27 +213,6 @@ internal fun StudioColorEditor(
         NameDialog(state, label, hex, { edit = false }, { it.removePrefix("#").matches(Regex("[a-fA-F0-9]{6}")) }) {
             selection.selectColor(paletteColor(it))
             edit = false
-        }
-    }
-}
-
-@Composable
-private fun GradientMode(state: StudioState) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        if (state.gradient.stops.isEmpty()) {
-            RevoSegmentedBar(
-                listOf(
-                    stringResource(Res.string.gradient_dynamic_fg_trans),
-                    stringResource(Res.string.gradient_dynamic_fg_bg),
-                ),
-                if (state.fadeToTransparent) 0 else 1, { state.fadeToTransparent = it == 0 },
-                Modifier.weight(1f),
-            )
-        } else {
-            Text(stringResource(Res.string.gradient_custom_presets), Modifier.weight(1f), fontSize = 12.sp)
-        }
-        ActionIcon(Icons.Rounded.Tune, stringResource(Res.string.gradients_title), !state.busy) {
-            state.editingGradient = true
         }
     }
 }
