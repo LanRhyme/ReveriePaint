@@ -618,7 +618,7 @@ JNIEXPORT jbyteArray BRIDGE(adjustmentPreview)(JNIEnv *env, jobject, jint width,
     })) {
         return nullptr;
     }
-    return renderPreview(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
+    return renderPreview<MaxCanvasPreviewSide>(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
         return g_core.renderAdjustmentRow(area, preview, width, height, y, row);
     });
 }
@@ -630,7 +630,7 @@ JNIEXPORT jbyteArray BRIDGE(pixelFilterPreview)(JNIEnv *env, jobject, jint width
     plan.config.argument = Pixel(value);
     plan.original = original != JNI_FALSE;
     if (!edit([&] { return readMapping(env, data, plan.config.mapping); })) return nullptr;
-    return renderPreview(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
+    return renderPreview<MaxCanvasPreviewSide>(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
         return g_core.renderPixelFilterRow(area, plan, index, width, height, y, row);
     });
 }
@@ -653,7 +653,7 @@ JNIEXPORT jbyteArray BRIDGE(pixelFiltersPreview)(JNIEnv *env, jobject, jint widt
     plan.config.argument = Pixel(value);
     plan.original = original != JNI_FALSE;
     if (!edit([&] { return readMapping(env, data, plan.config.mapping); })) return nullptr;
-    return renderPreview(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
+    return renderPreview<MaxCanvasPreviewSide>(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
         return g_core.renderPixelFiltersRow(area, plan, rows, count, width, height, y, row);
     });
 }
@@ -728,7 +728,7 @@ JNIEXPORT jbyteArray BRIDGE(renderLayersTransform)(JNIEnv *env, jobject, jint wi
     const LayerTransform transform{tx, ty, scaleX, scaleY, rotation, nearest != JNI_FALSE,
                                    static_cast<SelectionTransform>(selectionMode)};
     TransformSources sources{};
-    return renderPreview<MaxTransformSide>(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
+    return renderPreview<MaxCanvasPreviewSide>(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
         return g_core.renderLayersTransformRow(area, sources, rows, count, rect, transform, width, height, y, row);
     });
 }

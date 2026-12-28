@@ -29,8 +29,8 @@ bool hasKritaBrushes();
 constexpr int MaxStampSide = 512;
 constexpr int MaxGradientStops = 64;
 constexpr int MaxThumbnailSide = 512;
-// Live transforms cover the whole canvas, not just the small adjustment preview.
-constexpr int MaxTransformSide = 1024;
+// Live filter and transform previews share the canvas and its sampling budget.
+constexpr int MaxCanvasPreviewSide = 1024;
 
 // Bit positions are the LayerBlend ordinals, including any unavailable entries.
 enum class BlendMode {
@@ -577,7 +577,7 @@ private:
     template<int MaxSide = MaxThumbnailSide, class Select, class Adjust>
     bool renderLayerPreviewRow(LayerArea &area, const Document &doc, int width, int height, int y, uint8_t *out,
                                bool wholeLayers, Select select, Adjust adjust) const;
-    template<class Adjust>
+    template<int MaxSide = MaxThumbnailSide, class Adjust>
     bool renderPreviewRow(LayerArea &area, int width, int height, int y, uint8_t *out, Adjust adjust,
                           const Document *preview = nullptr) const;
     static Pixel over(Pixel dst, Pixel src, unsigned alpha);

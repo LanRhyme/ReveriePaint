@@ -845,7 +845,9 @@ internal class DesktopSession(
     }
 
     fun filterPreview(onFailure: (Throwable) -> Unit) =
-        DesktopEditPreview<LayerFilterPreview>(state.document, engine, ::publish, onFailure) { w, h, plan ->
+        DesktopEditPreview<LayerFilterPreview>(
+            state.document, engine, ::publish, onFailure, maxSide = Core.MAX_CANVAS_PREVIEW_SIDE,
+        ) { w, h, plan ->
             with(plan.node) {
                 Core.renderAdjustmentPreview(w, h, index, action.code, value, plan.original, mapping)
             }
@@ -868,7 +870,9 @@ internal class DesktopSession(
         val original = state.document
         val indices = targets.toIntArray()
         val single = indices.singleOrNull() == original.active
-        return DesktopEditPreview(original, engine, ::publish, onFailure) { w, h, plan ->
+        return DesktopEditPreview(
+            original, engine, ::publish, onFailure, maxSide = Core.MAX_CANVAS_PREVIEW_SIDE,
+        ) { w, h, plan ->
             val filter = plan.filter
             when {
                 single && original.current?.node?.adjustment == true -> Core.renderAdjustmentPreview(
@@ -953,7 +957,7 @@ internal class DesktopSession(
                 state.busy = false
                 if (state.document != original) return@publish
                 val preview = DesktopEditPreview<StudioTransform>(
-                    original, engine, ::publish, onFailure, maxSide = 1024,
+                    original, engine, ::publish, onFailure, maxSide = Core.MAX_CANVAS_PREVIEW_SIDE,
                 ) { w, h, plan ->
                     check(workerDocument === original)
                     with(plan) {

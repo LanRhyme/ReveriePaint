@@ -7,7 +7,7 @@
 namespace reverie::desktop {
 // A read-only view of the full layer stack. The active-layer sampler may
 // provide color even where the original layer has no tile at this coordinate.
-template<class Adjust>
+template<int MaxSide, class Adjust>
 bool DesktopRaster::renderPreviewRow(LayerArea &area, int width, int height, int y, uint8_t *out, Adjust adjust,
                                      const Document *preview) const
 {
@@ -16,7 +16,7 @@ bool DesktopRaster::renderPreviewRow(LayerArea &area, int width, int height, int
         const auto &selected = doc.layers[doc.active];
         return !preview && (i == doc.active || (!selected.maskSelected && doc.layers[i].sourceId == selected.id));
     };
-    return renderLayerPreviewRow(area, doc, width, height, y, out, false, select, adjust);
+    return renderLayerPreviewRow<MaxSide>(area, doc, width, height, y, out, false, select, adjust);
 }
 
 // Sample before compositing. This path never calls refresh() or consumes pending canvas damage.

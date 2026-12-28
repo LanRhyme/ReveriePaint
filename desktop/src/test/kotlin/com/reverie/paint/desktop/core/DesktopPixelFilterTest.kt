@@ -26,6 +26,37 @@ class DesktopPixelFilterTest {
     }
 
     @Test
+    fun fullWidthCanvasFilterAndLayerPreviewsMatchCommitAndCompareWithoutChangingHistory() {
+        val w = 1024
+        val h = 2
+        val source = IntArray(w * h) { 0xff000000.toInt() or (it * 0x017a) }
+        assertTrue(Core.replaceDocument(w, h, listOf(ink), arrayOf(source), 0))
+        val original = frame()
+        val invert = Invert.encode()
+        val preview = assertNotNull(Core.renderPixelFilterPreview(w, h, 0, invert))
+        assertContentEquals(original, Core.renderPixelFilterPreview(w, h, 0, invert, original = true))
+        assertFalse(original.contentEquals(preview))
+        assertTrue(Core.applyPixelFilter(0, invert))
+        assertContentEquals(preview, frame())
+        assertTrue(Core.undo())
+
+        assertTrue(Core.editNode(0, AddAdjustment, Desaturate.encode(), "Filter"))
+        val before = Core.info()
+        val committed = frame()
+        assertFalse(original.contentEquals(committed))
+        fun layer(width: Int, height: Int, compare: Boolean = false) =
+            Core.renderAdjustmentPreview(width, height, 1, SetAdjustment.code, invert, compare)
+        assertNull(layer(w + 1, 1))
+        assertNull(layer(1, w + 1))
+        assertContentEquals(preview, layer(w, h))
+        assertContentEquals(original, layer(w, h, compare = true))
+        assertContentEquals(committed, frame())
+        assertEquals(before, Core.info())
+        assertTrue(Core.editNode(1, SetAdjustment, invert))
+        assertContentEquals(preview, frame())
+    }
+
+    @Test
     fun allAvailablePresetsPreviewTheCommittedProjectionAndOnlyEditSelectedPaint() {
         val w = 71
         val h = 19
@@ -140,7 +171,7 @@ class DesktopPixelFilterTest {
         reject(value = Curves.encode())
         reject(value = GradientMap.encode(), mapping = LayerMapping.Curves())
         assertNull(Core.renderPixelFilterPreview(0, 1, 0, code))
-        assertNull(Core.renderPixelFilterPreview(513, 1, 0, code))
+        assertNull(Core.renderPixelFilterPreview(1025, 1, 0, code))
         assertTrue(Core.setLayerLocked(0, true))
         reject()
         assertTrue(Core.setLayerLocked(0, false))
@@ -226,7 +257,7 @@ class DesktopPixelFilterTest {
     @Test
     fun batchBlurSamplesEachPlaneIndependentlyAndHonorsItsAlphaLockUnderASpatialAdjustment() {
         val w = 129
-        val h = 21
+        val h = 1024
         val bottom = IntArray(w * h) { if (it % w < 64) -1 else 0 }
         val top = IntArray(w * h) { if (it % w < 64) 0xff0000ff.toInt() else 0x40ff0000 }
         val blur = Gaussian.encode(listOf(5))
@@ -279,7 +310,7 @@ class DesktopPixelFilterTest {
             assertContentEquals(data[11], pixels(11))
         }
         assertNull(Core.renderPixelFilterPreview(0, 1, intArrayOf(1, 11), code))
-        assertNull(Core.renderPixelFilterPreview(1, 513, intArrayOf(1, 11), code))
+        assertNull(Core.renderPixelFilterPreview(1, 1025, intArrayOf(1, 11), code))
         reject(intArrayOf())
         reject(IntArray(Core.MAX_LAYERS + 1) { it })
         for (bad in listOf(-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, layers.size)) reject(intArrayOf(1, bad))

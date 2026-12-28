@@ -163,7 +163,7 @@ bool DesktopRaster::renderPixelFilterRow(LayerArea &area, PixelFilter &plan, int
 bool DesktopRaster::renderPixelFiltersRow(LayerArea &area, PixelFilter &plan, const int *indices, int count,
                                           int width, int height, int y, uint8_t *out) const
 {
-    if (width < 1 || height < 1 || width > MaxThumbnailSide || height > MaxThumbnailSide) return false;
+    if (width < 1 || height < 1 || width > MaxCanvasPreviewSide || height > MaxCanvasPreviewSide) return false;
     if (!y && !preparePixelFilter(plan, indices, count)) return false;
     const Adjustment filter(plan.config.argument);
     const bool spatial = !plan.original && filter.margin();
@@ -191,7 +191,8 @@ bool DesktopRaster::renderPixelFiltersRow(LayerArea &area, PixelFilter &plan, co
         const int sy = (2 * row + 1) * height / (2 * m_current.height);
         return selectionBlend(src, adjusted(plan, filter, src, x, row, sy * width + sx, locked), amount);
     };
-    return renderLayerPreviewRow(area, m_current, width, height, y, out, wholeLayers, select, adjust);
+    return renderLayerPreviewRow<MaxCanvasPreviewSide>(area, m_current, width, height, y, out,
+                                                        wholeLayers, select, adjust);
 }
 
 bool DesktopRaster::applyPixelFilter(int index, Pixel value, const Mapping &mapping)

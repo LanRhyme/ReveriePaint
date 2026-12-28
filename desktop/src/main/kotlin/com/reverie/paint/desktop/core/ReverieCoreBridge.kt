@@ -64,6 +64,7 @@ object ReverieCoreBridge {
     const val MAX_NAME_LENGTH = 1024
     const val MAX_BATCH = 256
     const val MAX_THUMBNAIL_SIDE = 512
+    const val MAX_CANVAS_PREVIEW_SIDE = 1024
 
     /** Read on the engine thread. Native support can be sparse, so indices always use the full enum. */
     val BLEND_MODES: List<String> by lazy {
@@ -330,7 +331,7 @@ object ReverieCoreBridge {
 
     /**
      * Read-only, nearest-neighbor preview of the complete projection as premultiplied BGRA.
-     * Each side must be 1..512. Null means the current layer cannot be edited or the input is invalid.
+     * Each side must be 1..[MAX_CANVAS_PREVIEW_SIDE]. Null means the current layer cannot be edited or the input is invalid.
      */
     fun renderAdjustmentPreview(
         width: Int, height: Int, index: Int, action: Int, value: Int, original: Boolean, mapping: LayerMapping? = null,

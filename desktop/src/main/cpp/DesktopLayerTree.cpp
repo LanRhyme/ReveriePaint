@@ -285,7 +285,7 @@ bool DesktopRaster::editBranches(int anchor, const int *indices, int count, Node
     return true;
 }
 
-// Build a detached stack for both the modal preview and commit. All source devices
+// Build a detached stack for both the canvas preview and commit. All source devices
 // are shared read-only. Discarding a preview never changes active layer, history or damage.
 bool DesktopRaster::prepareAdjustment(Document &next, int index, NodeAction action, int value,
                                       const Mapping &mapping, bool original) const
@@ -324,9 +324,11 @@ bool DesktopRaster::prepareAdjustment(Document &next, int index, NodeAction acti
     return next.resolveNodes();
 }
 
-bool DesktopRaster::renderAdjustmentRow(LayerArea &area, const Document &preview, int width, int height, int y, uint8_t *out) const
+bool DesktopRaster::renderAdjustmentRow(LayerArea &area, const Document &preview, int width, int height, int y,
+                                         uint8_t *out) const
 {
-    return renderPreviewRow(area, width, height, y, out, [](Pixel p, int, int) { return p; }, &preview);
+    return renderPreviewRow<MaxCanvasPreviewSide>(area, width, height, y, out,
+                                                   [](Pixel p, int, int) { return p; }, &preview);
 }
 
 // Render only children. Group visibility, opacity, blend mode and clipping belong to the

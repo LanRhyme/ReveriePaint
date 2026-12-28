@@ -342,7 +342,7 @@ bool DesktopRaster::renderLayersTransformRow(LayerArea &area, TransformSources &
         return image != nullptr;
     };
     const auto adjust = [&](Pixel before, int col, int row) { return plan.compose(*image, before, col, row); };
-    return renderLayerPreviewRow<MaxTransformSide>(area, m_current, w, h, y, out, false, select, adjust);
+    return renderLayerPreviewRow<MaxCanvasPreviewSide>(area, m_current, w, h, y, out, false, select, adjust);
 }
 
 bool DesktopRaster::renderTransformPreviewRow(LayerArea &area, int w, int h, int y, const LayerTransform &t, uint8_t *out) const
