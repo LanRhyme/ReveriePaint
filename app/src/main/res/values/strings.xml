@@ -20,7 +20,6 @@
     <string name="common_share">Share</string>
     <string name="common_import">Import</string>
     <string name="common_export">Export</string>
-    <string name="common_settings">Settings</string>
     <string name="common_move">Move</string>
     <string name="common_search">Search</string>
     <string name="common_redo">Redo</string>
@@ -1500,11 +1499,7 @@
     <!-- Quick Color Strings -->
     <string name="tool_quick_color">Quick Color</string>
     <string name="quick_color_window_title">Quick Color</string>
-    <string name="quick_color_follow_stylus">Follow cursor / pen tip</string>
-    <string name="quick_color_auto_hide_on_stroke">Auto-hide on stroke</string>
-    <string name="color_window_title">Color</string>
     <string name="quick_action_toggle_quick_color">Quick Color</string>
-    <string name="quick_color_add_palette">Add to Palette</string>
     <string name="quick_color_swap">Swap Colors</string>
     <string name="quick_color_eyedropper">Eyedropper</string>
 
@@ -1586,11 +1581,7 @@
     <string name="brush_unpin_hint">Brush panel unpinned</string>
     <string name="layer_pin_hint">Layer panel pinned for continuous drawing</string>
     <string name="layer_unpin_hint">Layer panel unpinned</string>
-    <string name="color_tab_wheel">Wheel</string>
-    <string name="color_tab_square">Square</string>
     <string name="color_tab_harmony">Harmony</string>
-    <string name="color_tab_palette">Palettes</string>
-    <string name="color_tab_slider">Sliders</string>
     <string name="color_num_title">Value</string>
     <string name="color_num_range_int">Valid range: %1$d ~ %2$d%3$s</string>
     <string name="color_num_range_float">Valid range: %1$s ~ %2$s%3$s</string>
@@ -1625,7 +1616,6 @@
     <string name="color_sphere_edit_light">Adjust Key Light Color</string>
     <string name="color_sphere_saved_toast">Lighting set saved to %s</string>
     <string name="color_sphere_base_updated">Updated base color to current brush color</string>
-    <string name="color_recent_colors">Recent Colors</string>
     <string name="color_clear">Clear</string>
     <string name="color_pal_default_tag">Default</string>
     <string name="color_pal_set_default">Set as Default Palette</string>
@@ -1637,8 +1627,6 @@
     <string name="color_pal_rename">Rename</string>
     <string name="color_pal_delete">Delete Palette</string>
     <string name="color_pal_deleted_toast">Deleted</string>
-    <string name="color_pal_removed_color">Color removed</string>
-    <string name="color_pal_saved_cur_color">Current color saved</string>
     <string name="color_pal_save_to">Saved to %s</string>
     <string name="color_pal_add_title">Add Current Color to Palette</string>
     <string name="color_pal_create_title">New Palette</string>

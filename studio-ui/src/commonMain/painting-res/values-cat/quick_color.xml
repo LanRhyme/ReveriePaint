@@ -1,0 +1,14 @@
+<resources>
+    <string name="common_settings">爪爪设置</string>
+    <string name="quick_color_follow_stylus">跟着笔尖跑喵</string>
+    <string name="quick_color_auto_hide_on_stroke">落笔就收起来喵</string>
+    <string name="color_window_title">颜色</string>
+    <string name="quick_color_add_palette">存进色板</string>
+    <string name="color_tab_wheel">色轮</string>
+    <string name="color_tab_square">方块</string>
+    <string name="color_tab_palette">色卡</string>
+    <string name="color_tab_slider">滑块</string>
+    <string name="color_recent_colors">记忆色</string>
+    <string name="color_pal_removed_color">颜色拿掉啦</string>
+    <string name="color_pal_saved_cur_color">当前颜色存好啦</string>
+</resources>

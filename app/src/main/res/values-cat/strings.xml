@@ -18,7 +18,6 @@
     <string name="common_share">拿去看</string>
     <string name="common_import">叼进来</string>
     <string name="common_export">叼出去</string>
-    <string name="common_settings">爪爪设置</string>
     <string name="common_move">挪一挪</string>
     <string name="common_search">嗅嗅找找</string>
     <string name="common_redo">重新抓一爪</string>
@@ -966,11 +965,7 @@
     <string name="quick_action_pan">挪动画布</string>
     <string name="tool_quick_color">快捷颜色</string>
     <string name="quick_color_window_title">快捷颜色</string>
-    <string name="quick_color_follow_stylus">跟着笔尖跑喵</string>
-    <string name="quick_color_auto_hide_on_stroke">落笔就收起来喵</string>
-    <string name="color_window_title">颜色</string>
     <string name="quick_action_toggle_quick_color">快捷颜色</string>
-    <string name="quick_color_add_palette">存进色板</string>
     <string name="quick_color_swap">前景背景对调</string>
     <string name="quick_color_eyedropper">吸管取色</string>
 
@@ -1035,11 +1030,7 @@
     <string name="brush_unpin_hint">松开啦</string>
     <string name="layer_pin_hint">图层面板钉住啦，放心在画布上画喵</string>
     <string name="layer_unpin_hint">松开啦</string>
-    <string name="color_tab_wheel">色轮</string>
-    <string name="color_tab_square">方块</string>
     <string name="color_tab_harmony">和谐</string>
-    <string name="color_tab_palette">色卡</string>
-    <string name="color_tab_slider">滑块</string>
     <string name="color_num_title">数值</string>
     <string name="color_num_range_int">有效范围: %1$d ~ %2$d%3$s</string>
     <string name="color_num_range_float">有效范围: %1$s ~ %2$s%3$s</string>
@@ -1074,7 +1065,6 @@
     <string name="color_sphere_edit_light">调节主光源/亮部色</string>
     <string name="color_sphere_saved_toast">光影三色存进 %s 啦喵</string>
     <string name="color_sphere_base_updated">固有色换成当前画笔色啦</string>
-    <string name="color_recent_colors">记忆色</string>
     <string name="color_clear">扫干净</string>
     <string name="color_pal_default_tag">默认</string>
     <string name="color_pal_set_default">设为默认色卡</string>
@@ -1086,8 +1076,6 @@
     <string name="color_pal_rename">改个名</string>
     <string name="color_pal_delete">拍飞色卡</string>
     <string name="color_pal_deleted_toast">已经拍飞啦喵</string>
-    <string name="color_pal_removed_color">颜色拿掉啦</string>
-    <string name="color_pal_saved_cur_color">当前颜色存好啦</string>
     <string name="color_pal_save_to">存进 %s 啦</string>
     <string name="color_pal_add_title">把当前颜色加进色卡</string>
     <string name="color_pal_create_title">新建色卡</string>

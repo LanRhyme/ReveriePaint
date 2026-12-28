@@ -1,0 +1,14 @@
+<resources>
+    <string name="common_settings">設定(S)</string>
+    <string name="quick_color_follow_stylus">カーソル/ペン先に追従</string>
+    <string name="quick_color_auto_hide_on_stroke">描画開始で自動的に閉じる</string>
+    <string name="color_window_title">色</string>
+    <string name="quick_color_add_palette">パレットに追加</string>
+    <string name="color_tab_wheel">カラーサークル</string>
+    <string name="color_tab_square">四角</string>
+    <string name="color_tab_palette">パレット</string>
+    <string name="color_tab_slider">スライダー</string>
+    <string name="color_recent_colors">履歴カラー</string>
+    <string name="color_pal_removed_color">カラーを削除しました</string>
+    <string name="color_pal_saved_cur_color">現在のカラーを保存しました</string>
+</resources>

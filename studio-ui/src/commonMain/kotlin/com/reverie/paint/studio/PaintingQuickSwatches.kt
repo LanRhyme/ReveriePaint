@@ -83,6 +83,8 @@ fun PaintingSwatchGrid(
     onSelect: (String) -> Unit,
     onLongPress: ((Int) -> Unit)? = null,
     onEmptySlotClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    emptySlotLabel: String? = null,
 ) {
     val columns = 8
     val rows = (maxOf(16, colors.size) + columns - 1) / columns
@@ -102,10 +104,12 @@ fun PaintingSwatchGrid(
                     val background = if (hex == null) theme.panel.copy(alpha = .6f) else resolve(hex)
                     val input = when {
                         hex != null -> Modifier.semantics { contentDescription = hex }.combinedClickable(
-                            onClick = { onSelect(hex) },
+                            enabled = enabled, onClick = { onSelect(hex) },
                             onLongClick = onLongPress?.let { { it(index) } },
                         )
-                        onEmptySlotClick != null -> Modifier.clickable(onClick = onEmptySlotClick)
+                        onEmptySlotClick != null -> Modifier.semantics {
+                            if (emptySlotLabel != null) contentDescription = emptySlotLabel
+                        }.clickable(enabled = enabled, onClick = onEmptySlotClick)
                         else -> Modifier
                     }
                     Box(

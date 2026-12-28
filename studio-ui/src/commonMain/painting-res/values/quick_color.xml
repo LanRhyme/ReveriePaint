@@ -1,0 +1,14 @@
+<resources>
+    <string name="common_settings">Settings</string>
+    <string name="quick_color_follow_stylus">Follow cursor / pen tip</string>
+    <string name="quick_color_auto_hide_on_stroke">Auto-hide on stroke</string>
+    <string name="color_window_title">Color</string>
+    <string name="quick_color_add_palette">Add to Palette</string>
+    <string name="color_tab_wheel">Wheel</string>
+    <string name="color_tab_square">Square</string>
+    <string name="color_tab_palette">Palettes</string>
+    <string name="color_tab_slider">Sliders</string>
+    <string name="color_recent_colors">Recent Colors</string>
+    <string name="color_pal_removed_color">Color removed</string>
+    <string name="color_pal_saved_cur_color">Current color saved</string>
+</resources>

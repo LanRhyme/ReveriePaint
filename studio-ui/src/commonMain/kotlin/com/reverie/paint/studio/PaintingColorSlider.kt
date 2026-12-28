@@ -163,6 +163,7 @@ fun PaintingHsvSliders(
     onEnd: () -> Unit,
     resolve: (Float, Float) -> Color,
     showHue: Boolean = true,
+    valueLabel: String = "V",
     numberInput: @Composable (String, Float, Float, String, (Float) -> Unit, () -> Unit) -> Unit,
 ) {
     var editing by remember { mutableStateOf<String?>(null) }
@@ -179,7 +180,7 @@ fun PaintingHsvSliders(
         channel("S", saturation * 100, 100f, listOf(resolve(0f, value), resolve(1f, value)), "%") {
             onSaturation(it / 100f)
         }
-        channel("V", value * 100, 100f, listOf(resolve(saturation, 0f), resolve(saturation, 1f)), "%") {
+        channel(valueLabel, value * 100, 100f, listOf(resolve(saturation, 0f), resolve(saturation, 1f)), "%") {
             onValue(it / 100f)
         }
     }

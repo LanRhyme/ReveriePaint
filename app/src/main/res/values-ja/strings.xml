@@ -18,7 +18,6 @@
     <string name="common_share">共有</string>
     <string name="common_import">インポート</string>
     <string name="common_export">エクスポート</string>
-    <string name="common_settings">設定(S)</string>
     <string name="common_move">移動</string>
     <string name="common_search">検索</string>
     <string name="common_redo">やり直す</string>
@@ -927,11 +926,7 @@
     <!-- Quick Color Strings -->
     <string name="tool_quick_color">クイックカラー</string>
     <string name="quick_color_window_title">クイックカラー</string>
-    <string name="quick_color_follow_stylus">カーソル/ペン先に追従</string>
-    <string name="quick_color_auto_hide_on_stroke">描画開始で自動的に閉じる</string>
-    <string name="color_window_title">色</string>
     <string name="quick_action_toggle_quick_color">クイックカラー</string>
-    <string name="quick_color_add_palette">パレットに追加</string>
     <string name="quick_color_swap">描画色と背景色を入れ替え</string>
     <string name="quick_color_eyedropper">スポイト</string>
 
@@ -996,11 +991,7 @@
     <string name="brush_unpin_hint">パネルの固定を解除しました</string>
     <string name="layer_pin_hint">レイヤーパネルを固定しました。キャンバス上でそのまま描画できます</string>
     <string name="layer_unpin_hint">パネルの固定を解除しました</string>
-    <string name="color_tab_wheel">カラーサークル</string>
-    <string name="color_tab_square">四角</string>
     <string name="color_tab_harmony">ハーモニー</string>
-    <string name="color_tab_palette">パレット</string>
-    <string name="color_tab_slider">スライダー</string>
     <string name="color_num_title">Value</string>
     <string name="color_num_range_int">有効範囲: %1$d ～ %2$d%3$s</string>
     <string name="color_num_range_float">有効範囲: %1$s ～ %2$s%3$s</string>
@@ -1035,7 +1026,6 @@
     <string name="color_sphere_edit_light">メイン光・ハイライトカラーの調整</string>
     <string name="color_sphere_saved_toast">ライティングの3色を %s に保存しました</string>
     <string name="color_sphere_base_updated">固有色を現在の描画色に更新しました</string>
-    <string name="color_recent_colors">履歴カラー</string>
     <string name="color_clear">クリア</string>
     <string name="color_pal_default_tag">Default</string>
     <string name="color_pal_set_default">デフォルトのパレットに設定</string>
@@ -1047,8 +1037,6 @@
     <string name="color_pal_rename">名前変更</string>
     <string name="color_pal_delete">パレットを削除</string>
     <string name="color_pal_deleted_toast">削除しました</string>
-    <string name="color_pal_removed_color">カラーを削除しました</string>
-    <string name="color_pal_saved_cur_color">現在のカラーを保存しました</string>
     <string name="color_pal_save_to">%s に保存しました</string>
     <string name="color_pal_add_title">現在のカラーをパレットに追加</string>
     <string name="color_pal_create_title">新しいパレット</string>

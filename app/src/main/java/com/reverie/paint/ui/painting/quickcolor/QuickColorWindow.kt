@@ -21,12 +21,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -40,10 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -79,12 +74,9 @@ import com.reverie.paint.ui.painting.OnFloatingPanelSettled
 import com.reverie.paint.ui.painting.floatingGripGestures
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.panels.ColorPanelBottomTabs
-import com.reverie.paint.ui.painting.panels.CompactHsvSlider
-import com.reverie.paint.ui.painting.panels.RainbowHueColors
+import com.reverie.paint.studio.PaintingQuickColorPage
+import com.reverie.paint.ui.painting.panels.NumericValueInputDialog
 import com.reverie.paint.ui.painting.panels.SquarePaletteSwatchesGrid
-import com.reverie.paint.studio.SvPlane
-import com.reverie.paint.ui.painting.panels.WheelPickerCanvas
-import com.reverie.paint.studio.drawColorCompareBubble
 import com.reverie.paint.ui.painting.panels.parseColorHexOrDefault
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
@@ -588,91 +580,20 @@ fun QuickColorWindow(
                             },
                             label = "QuickColorTabAnimation",
                         ) { tab ->
-                            when (tab) {
-                                // Tab 0: 经典色环 (完整 180dp 色轮，色相外环 + 内部取色区，跟随 vm.colorModel)
-                                0 -> {
-                                    val isHsvFixed = vm.colorWheelInnerShape != "SQUARE"
-                                    val effectiveColorModel = if (isHsvFixed) "hsv" else vm.colorModel
-                                    Box(
-                                        modifier = if (embedded) Modifier.aspectRatio(1f)
-                                        else Modifier.size(180.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        WheelPickerCanvas(
-                                            shape = vm.colorWheelInnerShape,
-                                            colorModel = effectiveColorModel,
-                                            hue = hue,
-                                            sat = sat,
-                                            valB = valB,
-                                            compareEnabled = vm.colorWheelCompareEnabled,
-                                            previousColorHex = vm.colorCompareBaseline,
-                                            topOverflowAllowanceDp = 38.dp,
-                                            onHue = {
-                                                hue = it
-                                                updateColorHsv(it, sat, valB)
-                                            },
-                                            onSatVal = { s, v ->
-                                                sat = s
-                                                valB = v
-                                                updateColorHsv(hue, s, v)
-                                            },
-                                            onInteractionStart = { isInteracting = true },
-                                            onInteractionEnd = { isInteracting = false },
-                                        )
-                                    }
-                                }
-
-                                // Tab 1: 经典色方 (支持全部非线性颜色模型的二维色域与彩虹色相滑块)
-                                1 -> {
-                                    QuickColorSquareTab(
-                                        embedded = embedded,
-                                        vm = vm,
-                                        hue = hue,
-                                        sat = sat,
-                                        valB = valB,
-                                        onHue = {
-                                            hue = it
-                                            updateColorHsv(it, sat, valB)
-                                        },
-                                        onSatVal = { s, v ->
-                                            sat = s
-                                            valB = v
-                                            updateColorHsv(hue, s, v)
-                                        },
-                                        onInteractionStart = { isInteracting = true },
-                                        onInteractionEnd = { isInteracting = false },
-                                    )
-                                }
-
-                                // Tab 2: 色板 (调色板矩阵 + 一键插槽保存)
-                                2 -> {
-                                    QuickColorPalettesTab(
-                                        embedded = embedded,
-                                        vm = vm,
-                                        onColorSelected = { hex ->
-                                            vm.updateBrushColor(hex)
-                                        },
-                                    )
-                                }
-
-                                // Tab 3: 精密滑块 (自适应当前模型标签与 RGB 滑块)
-                                else -> {
-                                    QuickColorSlidersTab(
-                                        embedded = embedded,
-                                        vm = vm,
-                                        hue = hue,
-                                        sat = sat,
-                                        valB = valB,
-                                        onHsvChange = { h, s, v ->
-                                            hue = h
-                                            sat = s
-                                            valB = v
-                                            updateColorHsv(h, s, v)
-                                        },
-                                        onInteractionStart = { isInteracting = true },
-                                        onInteractionEnd = { isInteracting = false },
-                                    )
-                                }
+                            val previous = remember(vm.colorCompareBaseline) {
+                                parseColorHexOrDefault(vm.colorCompareBaseline)
+                            }
+                            PaintingQuickColorPage(
+                                tab, embedded, vm.colorWheelInnerShape, vm.colorModel, hue, sat, valB,
+                                vm.brushColor, vm.colorWheelCompareEnabled, previous,
+                                onHsvChange = updateColorHsv,
+                                onStart = { isInteracting = true },
+                                onEnd = { isInteracting = false },
+                                numberInput = { name, value, max, suffix, change, dismiss ->
+                                    NumericValueInputDialog(name, value, 0f, max, suffix, change, dismiss)
+                                },
+                            ) {
+                                QuickColorPalettesTab(embedded, vm) { vm.updateBrushColor(it) }
                             }
                         }
                     }
@@ -689,128 +610,6 @@ fun QuickColorWindow(
                     )
                 }
             },
-        )
-    }
-}
-
-/**
- * Tab 1: 色方页面 (支持全颜色模型 GPU 渐变与像素缓冲池)
- */
-@Composable
-private fun QuickColorSquareTab(
-    embedded: Boolean,
-    vm: PaintViewModel,
-    hue: Float,
-    sat: Float,
-    valB: Float,
-    onHue: (Float) -> Unit,
-    onSatVal: (Float, Float) -> Unit,
-    onInteractionStart: () -> Unit,
-    onInteractionEnd: () -> Unit,
-) {
-    val plane = remember { SvPlane() }
-    var isDraggingSv by remember { mutableStateOf(false) }
-
-    val compareProgress by animateFloatAsState(
-        targetValue = if (vm.colorWheelCompareEnabled && isDraggingSv) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 620f),
-        label = "quickSquareCompareProgress",
-    )
-    val previousColor = remember(vm.colorCompareBaseline) {
-        parseColorHexOrDefault(vm.colorCompareBaseline)
-    }
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // 二维 SV 矩形取色区 (支持非线性颜色模型)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (embedded) Modifier.weight(1f) else Modifier.height(142.dp)),
-        ) {
-            val currentOnSatVal by rememberUpdatedState(onSatVal)
-            val currentOnInteractionStart by rememberUpdatedState(onInteractionStart)
-            val currentOnInteractionEnd by rememberUpdatedState(onInteractionEnd)
-
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(vm.colorModel) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown().also { it.consume() }
-                            if (size.width <= 0 || size.height <= 0) return@awaitEachGesture
-                            isDraggingSv = true
-                            currentOnInteractionStart()
-                            val w = size.width.toFloat()
-                            val h = size.height.toFloat()
-                            try {
-                                val s = (down.position.x / w).coerceIn(0f, 1f)
-                                val v = (1f - down.position.y / h).coerceIn(0f, 1f)
-                                currentOnSatVal(s, v)
-
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull() ?: break
-                                    if (!change.pressed) break
-                                    val curS = (change.position.x / w).coerceIn(0f, 1f)
-                                    val curV = (1f - change.position.y / h).coerceIn(0f, 1f)
-                                    currentOnSatVal(curS, curV)
-                                    change.consume()
-                                }
-                            } finally {
-                                isDraggingSv = false
-                                currentOnInteractionEnd()
-                            }
-                        }
-                    },
-            ) {
-                val w = size.width
-                val h = size.height
-                plane.draw(this, hue, vm.colorModel)
-
-                // 取色准星
-                val selX = sat * w
-                val selY = (1f - valB) * h
-                drawCircle(
-                    color = Color.White,
-                    radius = 6.dp.toPx(),
-                    center = Offset(selX, selY),
-                    style = Stroke(2.2.dp.toPx()),
-                )
-                drawCircle(
-                    color = Color.Black.copy(alpha = 0.65f),
-                    radius = 4.dp.toPx(),
-                    center = Offset(selX, selY),
-                    style = Stroke(1.dp.toPx()),
-                )
-
-                if (compareProgress > 0.01f) {
-                    val liveColor = Color(hsvModelToRgb(hue, sat, valB, vm.colorModel))
-                    drawColorCompareBubble(
-                        reticleX = selX,
-                        reticleY = selY,
-                        currentColor = liveColor,
-                        previousColor = previousColor,
-                        progress = compareProgress,
-                        topOverflowAllowancePx = 38.dp.toPx(),
-                    )
-                }
-            }
-        }
-
-        // 彩虹色相滑块
-        CompactHsvSlider(
-            label = "H",
-            value = hue,
-            max = 360f,
-            colors = RainbowHueColors,
-            onInteractionStart = onInteractionStart,
-            onInteractionEnd = onInteractionEnd,
-            onValueChange = onHue,
-            unitSuffix = "°",
         )
     }
 }
@@ -935,102 +734,6 @@ private fun QuickColorPalettesTab(
                     vm.addColorToPalette(activePalette.id, vm.brushColor)
                     vm.showActionToast(R.string.color_pal_saved_cur_color, R.drawable.ic_palette)
                 },
-            )
-        }
-    }
-}
-
-/**
- * Tab 3: 精密滑块页面 (严格根据 vm.colorModel 适配标签与端点色彩)
- */
-@Composable
-private fun QuickColorSlidersTab(
-    embedded: Boolean,
-    vm: PaintViewModel,
-    hue: Float,
-    sat: Float,
-    valB: Float,
-    onHsvChange: (Float, Float, Float) -> Unit,
-    onInteractionStart: () -> Unit,
-    onInteractionEnd: () -> Unit,
-) {
-    val vLabel = when (vm.colorModel) {
-        "hsl" -> "L"
-        "hsy" -> "Y'"
-        else -> "V"
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (embedded) Modifier.fillMaxHeight() else Modifier.height(182.dp)),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        // 色相滑块
-        CompactHsvSlider(
-            label = "H",
-            value = hue,
-            max = 360f,
-            colors = RainbowHueColors,
-            onInteractionStart = onInteractionStart,
-            onInteractionEnd = onInteractionEnd,
-            onValueChange = { onHsvChange(it, sat, valB) },
-            unitSuffix = "°",
-        )
-
-        // 饱和度滑块 (端点由当前模型换算)
-        CompactHsvSlider(
-            label = "S",
-            value = sat * 100f,
-            max = 100f,
-            colors = listOf(
-                Color(hsvModelToRgb(hue, 0f, valB, vm.colorModel)),
-                Color(hsvModelToRgb(hue, 1f, valB, vm.colorModel)),
-            ),
-            onInteractionStart = onInteractionStart,
-            onInteractionEnd = onInteractionEnd,
-            onValueChange = { onHsvChange(hue, it / 100f, valB) },
-            unitSuffix = "%",
-        )
-
-        // 明度/亮度/纯度滑块 (端点由当前模型换算)
-        CompactHsvSlider(
-            label = vLabel,
-            value = valB * 100f,
-            max = 100f,
-            colors = listOf(
-                Color(hsvModelToRgb(hue, sat, 0f, vm.colorModel)),
-                Color(hsvModelToRgb(hue, sat, 1f, vm.colorModel)),
-            ),
-            onInteractionStart = onInteractionStart,
-            onInteractionEnd = onInteractionEnd,
-            onValueChange = { onHsvChange(hue, sat, it / 100f) },
-            unitSuffix = "%",
-        )
-
-        Spacer(Modifier.weight(1f))
-
-        // HEX 色值展示
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(Theme.cornerShape(5.dp))
-                .background(Morandi.panelHi)
-                .padding(horizontal = 6.dp, vertical = 3.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "HEX",
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                color = Morandi.subText,
-            )
-            Text(
-                text = vm.brushColor.uppercase(),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Morandi.text,
             )
         }
     }

@@ -42,6 +42,7 @@ fun PaintingColorFieldPicker(
     onInteractionStart: () -> Unit,
     onInteractionEnd: () -> Unit = {},
     topOverflowAllowance: Dp = 42.dp,
+    compact: Boolean = false,
 ) {
     var dragging by remember(square, shape, colorModel) { mutableStateOf(false) }
     val target = if (compareEnabled && dragging) 1f else 0f
@@ -68,7 +69,7 @@ fun PaintingColorFieldPicker(
                 dragging = false
                 onInteractionEnd()
             },
-            colorModel = colorModel, overlay = overlay,
+            colorModel = colorModel, compact = compact, overlay = overlay,
         )
     } else {
         PaintingColorWheel(

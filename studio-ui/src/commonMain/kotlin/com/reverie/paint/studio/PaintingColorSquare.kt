@@ -35,6 +35,7 @@ fun PaintingColorSquare(
     onInteractionEnd: () -> Unit = {},
     colorModel: String = "hsv",
     drawAlternate: (DrawScope.() -> Unit)? = null,
+    compact: Boolean = false,
     overlay: DrawScope.(Float, Float) -> Unit = { _, _ -> },
 ) {
     val plane = remember { SvPlane() }
@@ -44,11 +45,11 @@ fun PaintingColorSquare(
     val start by rememberUpdatedState(onInteractionStart)
     val end by rememberUpdatedState(onInteractionEnd)
     Canvas(
-        Modifier.fillMaxSize().pointerInput(colorModel) {
+        Modifier.fillMaxSize().pointerInput(colorModel, compact) {
             awaitEachGesture {
                 val down = awaitFirstDown().also { it.consume() }
                 if (size.width <= 0 || size.height <= 0) return@awaitEachGesture
-                val snap = lastTapTime != 0L && down.uptimeMillis - lastTapTime in 0L..319L &&
+                val snap = !compact && lastTapTime != 0L && down.uptimeMillis - lastTapTime in 0L..319L &&
                     (down.position - lastTapOffset).getDistance() < 48.dp.toPx()
                 lastTapTime = if (snap) 0L else down.uptimeMillis
                 lastTapOffset = down.position
@@ -72,8 +73,10 @@ fun PaintingColorSquare(
             plane.draw(this, hue, colorModel)
         } else drawAlternate()
         val cursor = Offset(saturation * size.width, (1f - value) * size.height)
-        drawCircle(Color.White, 7.dp.toPx(), cursor, style = Stroke(2.5.dp.toPx()))
-        drawCircle(Color.Black.copy(alpha = .65f), 5.dp.toPx(), cursor, style = Stroke(1.dp.toPx()))
+        val radius = if (compact) 6.dp else 7.dp
+        val stroke = if (compact) 2.2.dp else 2.5.dp
+        drawCircle(Color.White, radius.toPx(), cursor, style = Stroke(stroke.toPx()))
+        drawCircle(Color.Black.copy(alpha = .65f), (radius - 2.dp).toPx(), cursor, style = Stroke(1.dp.toPx()))
         overlay(cursor.x, cursor.y)
     }
 }

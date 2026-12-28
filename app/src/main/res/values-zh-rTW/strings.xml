@@ -18,7 +18,6 @@
     <string name="common_share">分享</string>
     <string name="common_import">匯入</string>
     <string name="common_export">匯出</string>
-    <string name="common_settings">設定</string>
     <string name="common_move">移動</string>
     <string name="common_search">搜尋</string>
     <string name="common_redo">重做</string>
@@ -927,11 +926,7 @@
     <!-- Quick Color Strings -->
     <string name="tool_quick_color">快捷顏色</string>
     <string name="quick_color_window_title">快捷顏色</string>
-    <string name="quick_color_follow_stylus">隨游標/筆尖彈出</string>
-    <string name="quick_color_auto_hide_on_stroke">落筆自動收起</string>
-    <string name="color_window_title">顏色</string>
     <string name="quick_action_toggle_quick_color">快捷顏色</string>
-    <string name="quick_color_add_palette">儲存至色板</string>
     <string name="quick_color_swap">交換前背景色</string>
     <string name="quick_color_eyedropper">吸管取色</string>
 
@@ -996,11 +991,7 @@
     <string name="brush_unpin_hint">已取消釘住</string>
     <string name="layer_pin_hint">已釘住圖層面板，可在畫布上自由繪製</string>
     <string name="layer_unpin_hint">已取消釘住</string>
-    <string name="color_tab_wheel">色輪</string>
-    <string name="color_tab_square">方塊</string>
     <string name="color_tab_harmony">和諧</string>
-    <string name="color_tab_palette">色卡</string>
-    <string name="color_tab_slider">滑塊</string>
     <string name="color_num_title">數值</string>
     <string name="color_num_range_int">有效範圍: %1$d ~ %2$d%3$s</string>
     <string name="color_num_range_float">有效範圍: %1$s ~ %2$s%3$s</string>
@@ -1035,7 +1026,6 @@
     <string name="color_sphere_edit_light">調節主光源/亮部色</string>
     <string name="color_sphere_saved_toast">已將光影三色存入 %s</string>
     <string name="color_sphere_base_updated">已將固有色更新為當前畫筆色</string>
-    <string name="color_recent_colors">記憶色</string>
     <string name="color_clear">清除</string>
     <string name="color_pal_default_tag">預設</string>
     <string name="color_pal_set_default">設為預設色卡</string>
@@ -1047,8 +1037,6 @@
     <string name="color_pal_rename">重新命名</string>
     <string name="color_pal_delete">刪除色卡</string>
     <string name="color_pal_deleted_toast">已刪除</string>
-    <string name="color_pal_removed_color">已移除顏色</string>
-    <string name="color_pal_saved_cur_color">已存入當前顏色</string>
     <string name="color_pal_save_to">已存入 %s</string>
     <string name="color_pal_add_title">添加當前顏色至色卡</string>
     <string name="color_pal_create_title">新建色卡</string>
