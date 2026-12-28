@@ -14,9 +14,12 @@ private val commonAttributes = setOf(
 )
 private val groupAttributes = commonAttributes + "isolation"
 private val layerAttributes = commonAttributes + setOf(
-    "reverie:mask-src", "reverie:mask-enabled", "reverie:mapping",
+    "reverie:mask-src", "reverie:mask-enabled", "reverie:mask-locked", "reverie:mask-name", "reverie:mapping",
     "reverie:reference", "reverie:background",
     "src", "reverie:alpha-locked", "reverie:fill-argb", "reverie:clone-of", "reverie:adjustment",
+)
+private val checkedExtensions = listOf(
+    "reference", "background", "uuid", "color-label", "mask-src", "mask-enabled", "mask-locked", "mask-name",
 )
 
 /** ORA serializes the topmost layer first. Children precede their parent in our bottom-first order. */
@@ -126,11 +129,14 @@ private fun Element.rasterLayer(node: LayerNode): RasterLayer {
     fun extensionFlag(name: String) = if (hasAttributeNS(EXTENSION, name)) {
         getAttributeNS(EXTENSION, name).toBooleanStrictOrNull() ?: fail(ProjectIssue.DAMAGED)
     } else false
-    for (name in listOf("reference", "background", "uuid", "color-label")) {
+    for (name in checkedExtensions) {
         supported(!hasAttribute("reverie:$name") || hasAttributeNS(EXTENSION, name))
     }
     val hasMask = hasAttributeNS(EXTENSION, "mask-src")
     valid(hasMask == hasAttributeNS(EXTENSION, "mask-enabled"))
+    val maskName = getAttributeNodeNS(EXTENSION, "mask-name")?.value
+    valid(hasMask || (maskName == null && !hasAttributeNS(EXTENSION, "mask-locked")))
+    valid(maskName == null || maskName.isNotEmpty())
     val maskEnabled = if (hasMask) extensionFlag("mask-enabled") else null
     val alphaLocked = extensionFlag("alpha-locked")
     val clipped = extensionFlag("clipped")
@@ -145,7 +151,10 @@ private fun Element.rasterLayer(node: LayerNode): RasterLayer {
     valid(opacity in 0.0..1.0)
     return RasterLayer(
         getAttribute("name"), visible, (opacity * 255).roundToInt(), flag("edit-locked"), mode, alphaLocked,
-        node.copy(alpha = alpha, maskEnabled = maskEnabled),
+        node.copy(
+            alpha = alpha, maskEnabled = maskEnabled, maskLocked = extensionFlag("mask-locked"),
+            maskName = maskName.orEmpty(),
+        ),
         isReference = extensionFlag("reference"), isBackground = extensionFlag("background"),
         uuid = getAttributeNodeNS(EXTENSION, "uuid")?.value,
         colorLabel = layerColorLabel(),
@@ -193,6 +202,8 @@ private fun Element.writeStack(info: RasterDocument, start: Int, depth: Int): In
             node.maskEnabled?.let { enabled ->
                 setAttributeNS(EXTENSION, "reverie:mask-src", oraMaskPath(index))
                 setAttributeNS(EXTENSION, "reverie:mask-enabled", enabled.toString())
+                if (node.maskLocked) setAttributeNS(EXTENSION, "reverie:mask-locked", "true")
+                if (node.maskName.isNotEmpty()) setAttributeNS(EXTENSION, "reverie:mask-name", node.maskName)
             }
             when (node.alpha) {
                 LayerAlpha.Clip -> setAttributeNS(EXTENSION, "reverie:clipped", "true")

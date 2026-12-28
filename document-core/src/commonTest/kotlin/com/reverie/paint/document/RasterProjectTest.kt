@@ -78,6 +78,22 @@ class RasterProjectTest {
     }
 
     @Test
+    fun `mask names and locks require an attached mask and a bounded Unicode label`() {
+        fun validate(node: LayerNode) {
+            val layer = RasterLayer("Ink", true, 255, node = node)
+            limits.validate(RasterDocument(2, 1, listOf(layer), 0))
+        }
+        val masked = LayerNode(maskEnabled = false, maskLocked = true)
+        validate(masked)
+        validate(masked.copy(maskName = "🌿".repeat(512)))
+        val invalid = listOf(" ", "a\u0000b", "a\u007f", "\ud800", "\udc00", "\uffff", "🌿".repeat(512) + "X")
+        val orphaned = listOf(LayerNode(maskName = "Detached"), LayerNode(maskLocked = true))
+        for (node in orphaned + invalid.map { masked.copy(maskName = it) }) {
+            assertEquals(ProjectIssue.DAMAGED, assertFailsWith<ProjectFormatException> { validate(node) }.issue)
+        }
+    }
+
+    @Test
     fun `tree validation rejects orphaned children invalid clone sources and unbounded depth`() {
         fun issue(vararg nodes: LayerNode): ProjectIssue {
             val layers = nodes.map { RasterLayer("Layer", true, 255, node = it) }

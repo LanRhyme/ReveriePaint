@@ -62,6 +62,69 @@ class ProjectArchiveCodecTest {
     }
 
     @Test
+    fun `ORA keeps independent mask attributes optional and mask selection transient`() {
+        val format = RasterFormat.ORA
+        val legacy = RasterLayer("Shared", true, 255, locked = true, node = LayerNode(maskEnabled = true))
+        val mask = LayerNode(
+            maskEnabled = false, maskSelected = true, maskLocked = true, maskName = " 遮罩 🌿 & <\"'> ",
+        )
+        val named = RasterLayer("Shared", true, 255, node = mask, colorLabel = 8)
+        val document = RasterDocument(3, 2, listOf(legacy, named), 1)
+        ZipOutputStream(file.outputStream()).use { zip ->
+            codec.writeManifest(zip, format, document)
+            for (index in document.layers.indices) {
+                for (path in listOf(format.layerPath(index), oraMaskPath(index))) {
+                    zip.putNextEntry(ZipEntry(path))
+                    zip.write(0)
+                    zip.closeEntry()
+                }
+            }
+        }
+        codec.open(file).use { zip ->
+            val xml = zip.readEntry("stack.xml").decodeToString()
+            for (attribute in listOf("mask-name", "mask-locked")) {
+                assertEquals(1, Regex("reverie:$attribute=").findAll(xml).count())
+            }
+            val result = codec.readManifest(zip, format)
+            assertTrue(result.editable)
+            val reopened = named.copy(node = mask.copy(maskSelected = false))
+            assertEquals(document.copy(layers = listOf(legacy, reopened)), result.document)
+        }
+    }
+
+    @Test
+    fun `ORA rejects orphaned or malformed mask attributes before image decoding`() {
+        fun read(attributes: String, namespace: String = EXTENSION) {
+            val xml = """<image version="0.0.3" w="1" h="1" xmlns:reverie="$namespace">
+                <stack><layer src="data/layer0.png" $attributes/></stack></image>"""
+            ZipOutputStream(file.outputStream()).use { zip ->
+                for ((name, content) in mapOf(
+                    "mimetype" to RasterFormat.ORA.mime, "stack.xml" to xml,
+                    "data/layer0.png" to "", "data/mask0.png" to "",
+                )) {
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(content.encodeToByteArray())
+                    zip.closeEntry()
+                }
+            }
+            codec.open(file).use { codec.readManifest(it, RasterFormat.ORA) }
+        }
+        val mask = "reverie:mask-src='data/mask0.png' reverie:mask-enabled='true'"
+        read(mask)
+        read("$mask reverie:mask-locked='false'")
+        for (attrs in listOf(
+            "reverie:mask-name='Orphan'", "reverie:mask-locked='false'",
+            "$mask reverie:mask-locked='1'", "$mask reverie:mask-name=''",
+            "$mask reverie:mask-name='  '", "$mask reverie:mask-name='${"A".repeat(129)}'",
+        )) {
+            assertEquals(ProjectIssue.DAMAGED, assertFailsWith<ProjectFormatException> { read(attrs) }.issue, attrs)
+        }
+        assertEquals(ProjectIssue.FEATURES, assertFailsWith<ProjectFormatException> {
+            read("$mask reverie:mask-locked='true'", "urn:unexpected")
+        }.issue)
+    }
+
+    @Test
     fun `manifest pixel budget counts every real layer but excludes the reserved paper`() {
         val format = RasterFormat.REVP
         val document = RasterDocument(1024, 1024, List(5) { RasterLayer("层 $it", false, 255) }, 4)

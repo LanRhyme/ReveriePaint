@@ -16,6 +16,9 @@ data class LayerNode(
     val maskEnabled: Boolean? = null,
     val maskSelected: Boolean = false,
     val mapping: LayerMapping? = null,
+    val maskLocked: Boolean = false,
+    /** Empty keeps the default mask label in the current UI language. */
+    val maskName: String = "",
 ) {
     val adjustment get() = kind == LayerKind.Adjustment
     val group get() = kind == LayerKind.Group
@@ -35,7 +38,7 @@ enum class NodeAction(val code: Int) {
     AddAdjustment(14), AddAdjustmentAbove(15), SetAdjustment(16), FlattenGroup(17),
     StampVisible(18), StampVisibleAbove(19),
     AddMask(20), SelectMask(21), EnableMask(22), InvertMask(23), ClearMask(24), ApplyMask(25), RemoveMask(26),
-    SetBackground(27);
+    SetBackground(27), LockMask(28), RenameMask(29);
 
     val targetsLayer get() = this == MoveInto || this == MoveAbove || this == MoveBelow
 }
