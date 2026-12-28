@@ -870,6 +870,12 @@ internal class DesktopSession(
         if (command == Command.Undo && state.selectionMoveOrigin != null) return cancel()
         when (command) {
             Command.Undo, Command.Redo -> history.request(command == Command.Redo, fromPanel)
+            Command.SelectAll, Command.LayerToSelection -> {
+                if (!state.available(command)) return
+                // Ctrl+A always replaces. The explicit layer action follows the selection panel's combine mode.
+                val mode = if (command == Command.SelectAll) 0 else state.selectionMode
+                layer(LayerEdit.FromLayer(state.document.active, mode))
+            }
             Command.CopySelectionHere, Command.CutSelectionHere -> {
                 if (disposed || drawing || error != null || !state.available(command)) return
                 state.beginSelectionMove(copy = command == Command.CopySelectionHere)
@@ -895,7 +901,7 @@ internal class DesktopSession(
                 val next = display.settings.adjacent(doc, command == Command.NextFrame)
                 next == null || Core.selectLayer(next)
             }
-            Command.SelectAll -> Core.info().run { Core.setSelection(0, 0, width, height) }
+            Command.SelectAllCanvas -> Core.info().run { Core.setSelection(0, 0, width, height) }
             Command.Deselect -> Core.deselect()
             Command.AddLayer -> Core.addLayer(nextPaintName())
             Command.Clear -> Core.clearLayer()

@@ -29,6 +29,17 @@ class StudioShortcutsTest {
         assertEquals(StudioTool.LinearGradient, photoshop.owner("G"))
     }
 
+    @Test fun selectLayerCanvasAndSaveKeepDistinctAndroidShortcutIds() {
+        val defaults = StudioShortcuts.Default
+        assertEquals(Command.SelectAll, defaults.owner("Ctrl+A"))
+        val extra = listOf(Command.SelectAllCanvas, Command.LayerToSelection, Command.SaveSelection)
+        assertTrue(extra.all { defaults.keys(it).isEmpty() })
+        val text = "select_all_canvas\tF6\nlayer_to_selection\tF7\nselection_save\tF8"
+        val restored = StudioShortcuts.decode(StudioShortcuts.decode(text).encode())
+        assertEquals(Command.SelectAll, restored.owner("Ctrl+A"))
+        extra.forEachIndexed { idx, action -> assertEquals(action, restored.owner("F${idx + 6}")) }
+    }
+
     @Test fun existingCustomKeysKeepPriorityAndOldDesktopIdsRoundTripToTheAndroidNames() {
         val old = "tool_liquify\tW\ntool_move\tV\ncanvas_crop\tShift+C\ntool_linear_gradient\tF\nflip_canvas_v\tShift+M"
         val restored = StudioShortcuts.decode(old)

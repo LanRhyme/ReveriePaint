@@ -82,6 +82,7 @@ internal class DesktopController(
     private val tasks = CoroutineScope(SupervisorJob() + Dispatchers.Swing)
     private val previewIO = Dispatchers.IO.limitedParallelism(2)
     val state = session.state
+    var nextSelectionName: String? = null
     val localBackups = DesktopLocalBackups(this, tasks)
     val painting get() = state.document.width > 0
     val setupRequired get() = !prefs.workspaceSetupCompleted && !painting && !settingsOverCanvas
@@ -275,6 +276,7 @@ internal class DesktopController(
                 startInTemplates = false
                 modal = Modal.New
             }
+            Command.SaveSelection -> nextSelectionName?.let { session.editSavedSelection(SavedSelectionEdit.Save(it)) }
             Command.Open -> choose(command) { open(it) }
             Command.Recent -> modal = Modal.Recent
             Command.Properties -> session.properties { modal = Modal.Properties(it) }

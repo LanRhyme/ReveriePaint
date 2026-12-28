@@ -3144,8 +3144,6 @@
     <string name="shortcut_def_cut">切り取り</string>
     <string name="shortcut_def_copy">コピー</string>
     <string name="shortcut_def_paste">貼り付け</string>
-    <string name="shortcut_def_select_all">レイヤー内容をすべて選択</string>
-    <string name="shortcut_def_select_all_canvas">キャンバス全体を選択</string>
     <string name="shortcut_def_invert_selection">選択範囲を反転</string>
     <string name="shortcut_def_canvas_adjust">キャンバスサイズとトリミング</string>
     <string name="shortcut_def_canvas_resize">画像の解像度を変更</string>
@@ -3167,12 +3165,10 @@
     <string name="shortcut_def_layer_invert_mask">マスクを反転</string>
     <string name="shortcut_def_layer_remove_mask">マスクを削除</string>
     <string name="shortcut_def_layer_fill_fg">描画色で塗りつぶす</string>
-    <string name="shortcut_def_layer_to_selection">レイヤーから選択範囲を作成</string>
     <string name="shortcut_def_selection_expand">選択範囲を拡張</string>
     <string name="shortcut_def_selection_contract">選択範囲を縮小</string>
     <string name="shortcut_def_selection_feather">選択範囲をぼかす</string>
     <string name="shortcut_def_selection_smooth">選択範囲を滑らかにする</string>
-    <string name="shortcut_def_selection_save">現在の選択範囲を保存</string>
     <string name="shortcut_def_selection_lasso_undo">なげなわの最後の点を取り消す</string>
     <string name="shortcut_def_selection_lasso_finish">折れ線なげなわを完了</string>
     <string name="shortcut_def_selection_lasso_cancel">折れ線なげなわをキャンセル</string>

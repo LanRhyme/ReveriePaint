@@ -2877,6 +2877,57 @@ class DesktopSessionTest {
         assertNull(state.document.selection)
     }
 
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test
+    fun ctrlAReplacesWithLayerAlphaWhileOtherShortcutsCombineSelectCanvasAndSave() {
+        event { session.create(64, 32, transparent = true) }
+        waitForIo()
+        fun press(key: Key, ctrl: Boolean = false) {
+            event {
+                assertTrue(controller.key(KeyEvent(key, KeyEventType.KeyDown, isCtrlPressed = ctrl)))
+                controller.key(KeyEvent(key, KeyEventType.KeyUp, isCtrlPressed = ctrl))
+            }
+            // Saving a slot runs exclusively. Wait for it before queuing a barrier for ordinary commands.
+            waitForIo()
+            edit {}
+        }
+        edit {
+            state.shortcuts = StudioShortcuts.decode("select_all_canvas\tF6\nlayer_to_selection\tF7\nselection_save\tF8")
+            down(5f, 4f, 1f, StudioTool.Select)
+            move(25f, 24f, 1f)
+            up()
+        }
+        edit {
+            state.color = Color.Red
+            down(14f, 15f, 1f, StudioTool.Fill)
+            up()
+        }
+        assertEquals(Color.Red.toArgb(), pixel(14, 15))
+        assertEquals(0, pixel(4, 4))
+        press(Key.F6)
+        assertEquals(CanvasArea(0, 0, 64, 32), state.document.selection)
+        event { state.selectionMode = 2 } // subtract
+        press(Key.A, ctrl = true)
+        val content = assertNotNull(state.document.selection)
+        assertEquals(Color.Red.toArgb(), pixel(24, 23))
+        assertEquals(0, pixel(25, 24))
+        assertEquals(listOf(5, 4, 20, 20), listOf(content.x, content.y, content.width, content.height))
+        event { controller.nextSelectionName = "Selection 1" }
+        press(Key.F8)
+        val saved = state.savedSelections.items.single()
+        assertEquals("Selection 1", saved.name)
+        press(Key.F7)
+        assertNull(state.document.selection)
+        assertFalse(state.available(Command.SaveSelection))
+        event { session.editSavedSelection(SavedSelectionEdit.Load(saved.id, 0)) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(content, state.document.selection)
+        edit { command(Command.Clear) }
+        press(Key.A, ctrl = true)
+        assertNull(state.document.selection)
+    }
+
     @Test
     fun storedSelectionFollowsProjectHistoryAndRemainsUsableAfterReopen() {
         val library = state.savedSelections
@@ -2957,7 +3008,7 @@ class DesktopSessionTest {
             move(55f, 41f, 1f)
             up()
         }
-        assertEquals(CanvasArea(28, 14, 28, 28), state.document.selection)
+        assertEquals(CanvasArea(28, 14, 27, 27), state.document.selection)
         edit {
             down(35f, 20f, 1f, StudioTool.Move)
             move(135f, 20f, 1f)

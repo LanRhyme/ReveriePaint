@@ -1,0 +1,6 @@
+<resources>
+    <string name="shortcut_def_select_all">レイヤー内容をすべて選択</string>
+    <string name="shortcut_def_select_all_canvas">キャンバス全体を選択</string>
+    <string name="shortcut_def_layer_to_selection">レイヤーから選択範囲を作成</string>
+    <string name="shortcut_def_selection_save">現在の選択範囲を保存</string>
+</resources>

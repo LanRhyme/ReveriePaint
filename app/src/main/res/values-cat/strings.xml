@@ -3181,8 +3181,6 @@
     <string name="shortcut_def_cut">叼走</string>
     <string name="shortcut_def_copy">变个分身</string>
     <string name="shortcut_def_paste">贴贴</string>
-    <string name="shortcut_def_select_all">圈出图层全部内容</string>
-    <string name="shortcut_def_select_all_canvas">圈住整张画纸</string>
     <string name="shortcut_def_invert_selection">选区反过来</string>
     <string name="shortcut_def_canvas_adjust">裁切与改画布尺寸</string>
     <string name="shortcut_def_canvas_resize">缩放整幅画卷</string>
@@ -3204,12 +3202,10 @@
     <string name="shortcut_def_layer_invert_mask">反转蒙版</string>
     <string name="shortcut_def_layer_remove_mask">一爪拍飞蒙版</string>
     <string name="shortcut_def_layer_fill_fg">涂满前景色</string>
-    <string name="shortcut_def_layer_to_selection">照着图层圈出选区</string>
     <string name="shortcut_def_selection_expand">选区往外扩一圈</string>
     <string name="shortcut_def_selection_contract">选区往里缩一圈</string>
     <string name="shortcut_def_selection_feather">羽化选区</string>
     <string name="shortcut_def_selection_smooth">捋顺选区边缘</string>
-    <string name="shortcut_def_selection_save">把当前选区藏好</string>
     <string name="shortcut_def_selection_lasso_undo">撤销套索上一个点</string>
     <string name="shortcut_def_selection_lasso_finish">搞定多段套索喵</string>
     <string name="shortcut_def_selection_lasso_cancel">算啦不要套索了</string>

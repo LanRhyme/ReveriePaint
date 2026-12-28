@@ -2,7 +2,7 @@
 package com.reverie.paint.studio
 
 import com.reverie.paint.model.SelectionShape
-import kotlin.math.floor
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Selection geometry is preview-only until the native engine accepts the completed edit. */
@@ -36,20 +36,16 @@ class SelectionDrag(
             if (!it.append(x, y)) return lastPreview ?: CanvasArea(0, 0, 0, 0)
             return CanvasArea(0, 0, w, h, it.snapshot()).also { area -> lastPreview = area }
         }
-        val firstX = floor(startX).toInt().coerceIn(0, w - 1)
-        val firstY = floor(startY).toInt().coerceIn(0, h - 1)
-        val ellipse = tool == StudioTool.SelectEllipse
-        val lastX = floor(x).toInt().coerceIn(0, if (ellipse) w else w - 1)
-        val lastY = floor(y).toInt().coerceIn(0, if (ellipse) h else h - 1)
-        val left = minOf(firstX, lastX)
-        val top = minOf(firstY, lastY)
-        val width = maxOf(firstX, lastX) - left
-        val height = maxOf(firstY, lastY) - top
-        // selectShape on Android uses the distance between endpoints. Keep old desktop rectangles inclusive.
-        return if (ellipse) {
-            CanvasArea(left, top, width.coerceAtLeast(1), height.coerceAtLeast(1), SelectionShape.Ellipse)
-        } else {
-            CanvasArea(left, top, width + 1, height + 1)
-        }
+        // ReverieCore::selectShape uses the distance between integer endpoints for both shapes.
+        val firstX = startX.toInt()
+        val firstY = startY.toInt()
+        val lastX = x.toInt()
+        val lastY = y.toInt()
+        val left = minOf(firstX, lastX).coerceIn(0, w - 1)
+        val top = minOf(firstY, lastY).coerceIn(0, h - 1)
+        val width = abs(lastX.toLong() - firstX).coerceIn(1L, (w - left).toLong()).toInt()
+        val height = abs(lastY.toLong() - firstY).coerceIn(1L, (h - top).toLong()).toInt()
+        val shape = if (tool == StudioTool.SelectEllipse) SelectionShape.Ellipse else SelectionShape.Rectangle
+        return CanvasArea(left, top, width, height, shape)
     }
 }

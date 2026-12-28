@@ -103,7 +103,10 @@ enum class Command(
     Redo("redo", Res.string.redo, "Ctrl+Shift+Z", "Ctrl+Y"),
     AddLayer("layer_new", Res.string.add_layer, "Ctrl+Shift+N"),
     Clear("layer_clear", Res.string.clear_layer, "Delete"),
-    SelectAll("select_all", Res.string.selection_all, "Ctrl+A"),
+    SelectAll("select_all", Res.string.shortcut_def_select_all, "Ctrl+A"),
+    SelectAllCanvas("select_all_canvas", Res.string.shortcut_def_select_all_canvas),
+    LayerToSelection("layer_to_selection", Res.string.shortcut_def_layer_to_selection),
+    SaveSelection("selection_save", Res.string.shortcut_def_selection_save),
     Deselect("deselect", Res.string.selection_none, "Ctrl+D"),
     InvertSelection("invert_selection", Res.string.selection_invert, "Ctrl+Shift+I"),
     CopySelectionNew("selection_copy_new", Res.string.selection_copy_new),
@@ -529,6 +532,8 @@ class StudioState {
             document.independentFrames && document.layers.any { it.visible }
         Command.PreviousFrame -> flipbook.display.adjacent(document, false) != null
         Command.NextFrame -> flipbook.display.adjacent(document, true) != null
+        Command.SelectAll, Command.LayerToSelection -> document.current?.node?.adjustment == false
+        Command.SaveSelection -> document.selection != null && !lasso.active && selectionMoveOrigin == null
         Command.Deselect, Command.InvertSelection -> document.selection != null
         Command.CopySelectionNew, Command.CutSelectionNew,
         Command.CopySelectionHere, Command.CutSelectionHere ->

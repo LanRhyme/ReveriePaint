@@ -49,7 +49,15 @@ class SelectionDragTest {
         assertEquals(CanvasArea(84, 22, 36, 42, SelectionShape.Ellipse), drag.preview(200f, 200f))
         val move = SelectionDrag(doc.copy(selection = ellipse), 5f, 11f, true)
         assertEquals(ellipse.copy(x = 40, y = 0), move.preview(1000f, -500f))
-        assertEquals(CanvasArea(4, 10, 81, 13), SelectionDrag(doc, 84.5f, 22.7f, false).preview(4.8f, 10.3f))
+    }
+
+    @Test fun rectangleUsesTheSameEndpointDistanceInBothDirectionsAsAndroid() {
+        val expected = CanvasArea(4, 10, 80, 12)
+        assertEquals(expected, SelectionDrag(doc, 84.5f, 22.7f, false).preview(4.8f, 10.3f))
+        assertEquals(expected, SelectionDrag(doc, 4.8f, 10.3f, false).preview(84.5f, 22.7f))
+        val edge = SelectionDrag(doc, 119f, 63f, false)
+        assertEquals(CanvasArea(119, 63, 1, 1), edge.preview(119f, 63f))
+        assertEquals(CanvasArea(119, 63, 1, 1), edge.preview(150f, 99f))
     }
 
     @Test fun lassoIsPinnedByDefaultAndExistingPinsSurviveAllLayouts() {

@@ -1,0 +1,6 @@
+<resources>
+    <string name="shortcut_def_select_all">圈出图层全部内容</string>
+    <string name="shortcut_def_select_all_canvas">圈住整张画纸</string>
+    <string name="shortcut_def_layer_to_selection">照着图层圈出选区</string>
+    <string name="shortcut_def_selection_save">把当前选区藏好</string>
+</resources>

@@ -912,8 +912,6 @@
     <string name="shortcut_def_cut">剪切</string>
     <string name="shortcut_def_copy">复制</string>
     <string name="shortcut_def_paste">粘贴</string>
-    <string name="shortcut_def_select_all">全选图层内容</string>
-    <string name="shortcut_def_select_all_canvas">全选画布</string>
     <string name="shortcut_def_invert_selection">反选选区</string>
     <string name="shortcut_def_canvas_adjust">画布尺寸与裁剪</string>
     <string name="shortcut_def_canvas_resize">缩放图像</string>
@@ -935,12 +933,10 @@
     <string name="shortcut_def_layer_invert_mask">反相蒙版</string>
     <string name="shortcut_def_layer_remove_mask">删除蒙版</string>
     <string name="shortcut_def_layer_fill_fg">以前景色填充</string>
-    <string name="shortcut_def_layer_to_selection">以图层创建选区</string>
     <string name="shortcut_def_selection_expand">扩展选区</string>
     <string name="shortcut_def_selection_contract">收缩选区</string>
     <string name="shortcut_def_selection_feather">羽化选区</string>
     <string name="shortcut_def_selection_smooth">平滑选区</string>
-    <string name="shortcut_def_selection_save">保存当前选区</string>
     <string name="shortcut_def_selection_lasso_undo">撤销套索上一个点</string>
     <string name="shortcut_def_selection_lasso_finish">完成多段套索</string>
     <string name="shortcut_def_selection_lasso_cancel">取消多段套索</string>

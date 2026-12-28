@@ -37,6 +37,9 @@ class StudioSavedSelections {
     internal var notice by mutableStateOf<StringResource?>(null)
     internal var serial by mutableLongStateOf(0L)
 
+    @Composable
+    fun nextName() = stringResource(Res.string.selection_default_name, items.size + 1)
+
     fun publish(rows: List<PaintingSavedSelection>, reset: Boolean) {
         if (reset) {
             open = false
@@ -94,7 +97,7 @@ internal fun BoxScope.SavedSelectionHud(
         exit = if (off) ExitTransition.None else fadeOut(motion.exitTween(150)) +
             slideOutVertically(motion.exitTween(150)) { it / 3 },
     ) {
-        val name = stringResource(Res.string.selection_default_name, saved.items.size + 1)
+        val name = saved.nextName()
         BoxWithConstraints(Modifier.padding(end = 24.dp, bottom = 80.dp)) {
             val bounds = constraints
             var size by remember { mutableStateOf(IntSize.Zero) }
