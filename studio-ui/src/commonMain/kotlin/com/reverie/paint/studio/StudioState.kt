@@ -627,6 +627,8 @@ class StudioState {
 
     var busy by mutableStateOf(false)
     var editingText by mutableStateOf(false)
+    var workspaceMenuOpen = false
+        internal set
 
     val lasso = LassoDraft()
     val measure = StudioMeasure()

@@ -169,8 +169,18 @@ internal fun WorkspaceMenu(
             vectorResource(Res.drawable.ic_settings), stringResource(Res.string.layout_menu),
             enabled = !state.busy, placement = RevoTooltipPlacement.Below,
         ) {
+            if (!state.studio) {
+                state.guidePanelOpen = false
+                state.overlay?.let { state.showPanel(it, open = false) }
+            }
             group = null
             if (host == null) open = true else showGear = true
+        }
+        if (open || (showGear && host != null)) {
+            DisposableEffect(state) {
+                state.workspaceMenuOpen = true
+                onDispose { state.workspaceMenuOpen = false }
+            }
         }
         if (showGear && host != null) {
             StudioGearPopup(state, host, execute, dismiss = { showGear = false }) {

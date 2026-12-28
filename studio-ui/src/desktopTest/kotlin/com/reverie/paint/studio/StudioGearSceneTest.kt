@@ -176,8 +176,24 @@ class StudioGearSceneTest {
             }
             fun click(id: StringResource) = clickText(runBlocking { getString(id) })
             try {
+                val initial = state.style
+                state.guidePanelOpen = true
+                if (!state.studio) {
+                    state.applyStyle(initial.copy(panelPinning = true))
+                    state.showPanel(DockItem.LAYERS)
+                    state.togglePanelPin(DockItem.LAYERS)
+                    state.showPanel(DockItem.BRUSH)
+                }
                 render()
                 click(Res.string.layout_menu)
+                assertTrue(state.workspaceMenuOpen)
+                assertEquals(mode == WorkspaceMode.STUDIO, state.guidePanelOpen)
+                if (!state.studio) {
+                    assertNull(state.overlay)
+                    assertEquals(listOf(DockItem.LAYERS), state.pinnedPanels)
+                    state.applyStyle(initial)
+                }
+                state.guidePanelOpen = false
                 find("640 × 480 (227 PPI)")
                 click(Res.string.gear_jvm_heap)
                 find("11")
@@ -353,8 +369,10 @@ class StudioGearSceneTest {
                 assertEquals(listOf(SettingsSubPage.STYLUS), settings)
                 click(Res.string.layout_menu)
                 click(Res.string.plugin_more_actions)
+                assertTrue(state.workspaceMenuOpen)
                 click(Res.string.file_menu)
                 click(Command.Properties.title)
+                assertFalse(state.workspaceMenuOpen)
                 assertEquals(listOf(Command.Properties), commands)
                 click(Res.string.layout_menu)
                 click(Res.string.panel_tab_settings)
