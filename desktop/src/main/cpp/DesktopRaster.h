@@ -64,6 +64,7 @@ public:
     void fillSpan(int left, int right, int y, Pixel color);
     void readRow(int y, Pixel *out) const;
     void putRow(int y, const Pixel *in);
+    DirtyRect alphaBounds(bool wholeIfPresent = false) const;
 
     static constexpr int Side = 64;
     int tileStride(int x) const;
@@ -231,6 +232,9 @@ struct LayerTransform {
     bool valid() const;
 };
 
+// Borrowed only for one synchronous projection. Clones sample their transformed paint source.
+using TransformSources = std::array<const Raster *, MaxLayers>;
+
 // Reuse buffers while painting. Isolated groups and clip rows are allocated only when encountered.
 struct LayerArea {
     DirtyRect rect;
@@ -305,6 +309,10 @@ public:
     bool applyTone(const ToneTable &tone);
     bool renderTransformPreviewRow(LayerArea &area, int w, int h, int y, const LayerTransform &transform, uint8_t *out) const;
     bool applyTransform(const LayerTransform &transform);
+    DirtyRect transformBounds(const int *indices, int count) const;
+    bool renderLayersTransformRow(LayerArea &area, TransformSources &sources, const int *indices, int count,
+                                  DirtyRect bounds, const LayerTransform &t, int w, int h, int y, uint8_t *out) const;
+    bool applyLayersTransform(const int *indices, int count, DirtyRect bounds, const LayerTransform &t);
     bool rotateCanvas(bool clockwise);
     bool cropCanvas(int x, int y, int width, int height);
     bool resizeImage(int width, int height, bool nearest);
@@ -569,6 +577,8 @@ private:
     static Pixel over(Pixel dst, Pixel src, unsigned alpha);
     static Pixel blend(Pixel dst, Pixel src, unsigned alpha, BlendMode mode);
     struct Transform;
+    bool transformSources(TransformSources &sources, const int *indices, int count) const;
+    bool commitTransform(const int *indices, int count, DirtyRect bounds, const LayerTransform &t);
     Pixel paintOver(Pixel dst, Pixel src, unsigned alpha) const;
     Pixel strokePixel(Pixel dst, int at) const;
     bool gradient() const { return m_brush == LinearGradient || m_brush == RadialGradient; }

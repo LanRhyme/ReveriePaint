@@ -59,12 +59,18 @@ internal fun StudioDocument.sameLayerMembership(other: StudioDocument): Boolean 
     }
 }
 
+fun StudioState.filterTargets(): List<Int> = paintTargets(transform = false)
+
+fun StudioState.transformTargets(): List<Int> = paintTargets(transform = true)
+
 /** Android includes the active row even if it was unmarked. The desktop stores children before parents. */
-fun StudioState.filterTargets(): List<Int> {
+private fun StudioState.paintTargets(transform: Boolean): List<Int> {
     val doc = document
     val current = doc.current ?: return emptyList()
     val marked = markedLayerIds
     if (!current.node.group && marked.isEmpty()) {
+        // A single editable mask can move independently of its alpha-locked host.
+        if (transform) return if (doc.editable && !current.targetAlphaLocked) listOf(doc.active) else emptyList()
         return if ((current.supportsPaint || current.node.adjustment) && !current.node.maskSelected &&
             doc.canEdit(doc.active)
         ) listOf(doc.active) else emptyList()
@@ -80,7 +86,9 @@ fun StudioState.filterTargets(): List<Int> {
         val first = doc.firstChildOrSelf(index)
         for (i in index downTo first) {
             val child = doc.layers[i]
-            if (child.supportsPaint && !child.node.maskSelected && doc.canEdit(i)) targets.add(i)
+            if (child.supportsPaint && !child.node.maskSelected && (!transform || !child.alphaLocked) &&
+                doc.canEdit(i)
+            ) targets.add(i)
         }
         index = first - 1
     }

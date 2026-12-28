@@ -32,18 +32,8 @@ int bakeMargin(int type)
 DirtyRect bakeBounds(const Raster &image, const Adjustment &filter)
 {
     const int width = image.width(), height = image.height();
-    DirtyRect bounds;
-    Pixel row[MaxSide];
-    for (int y = 0; y < height; ++y) {
-        image.readRow(y, row);
-        int first = 0, end = width;
-        while (first < end && !(row[first] >> 24)) ++first;
-        if (first == end) continue;
-        // Monochrome edge detection fills transparent pixels, but skips fully empty layers.
-        if (filter.type == 8 && filter.b != 2) return {0, 0, width, height};
-        while (!(row[end - 1] >> 24)) --end;
-        bounds = dirtyRectUnited(bounds, {first, y, end - first, 1});
-    }
+    // Monochrome edge detection fills transparent pixels, but skips fully empty layers.
+    const auto bounds = image.alphaBounds(filter.type == 8 && filter.b != 2);
     if (dirtyRectEmpty(bounds)) return {};
     const int margin = bakeMargin(filter.type);
     const int left = std::max(0, bounds.x - margin), top = std::max(0, bounds.y - margin);

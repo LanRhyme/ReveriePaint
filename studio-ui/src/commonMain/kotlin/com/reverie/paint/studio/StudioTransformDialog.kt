@@ -45,12 +45,12 @@ fun StudioTransformDialog(
     requestPreview: (StudioTransform) -> Unit,
     apply: (StudioTransform) -> Unit,
     dismiss: () -> Unit,
+    source: CanvasArea = state.document.transformSource,
 ) {
     val document = state.document
-    val source = document.transformSource
     val draft = remember(state, document.width, document.height, document.current?.id, source) { TransformDraft() }
     val transform = draft.value
-    val intersects = transform.intersects(document)
+    val intersects = transform.intersects(document, source)
     val grid = state.guides.config.takeIf { it.mode == GuideMode.GRID_2D }
     val request by rememberUpdatedState(requestPreview)
     // A published image must never request another preview or invalidate the active gesture.
@@ -78,7 +78,7 @@ fun StudioTransformDialog(
             Spacer(Modifier.width(4.dp))
             RevoTextButton(
                 { apply(transform) }, primary = true,
-                enabled = !state.busy && document.editable && draft.valid && intersects,
+                enabled = !state.busy && state.transformTargets().isNotEmpty() && draft.valid && intersects,
             ) { Text(stringResource(Res.string.transform_apply)) }
         }
         Spacer(Modifier.height(12.dp))
@@ -86,17 +86,17 @@ fun StudioTransformDialog(
             val height = maxHeight.coerceAtMost(446.dp)
             if (maxWidth >= 584.dp) {
                 Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    TransformPreview(document, draft, preview, grid, Modifier.weight(1.28f).fillMaxHeight())
+                    TransformPreview(document, draft, preview, grid, Modifier.weight(1.28f).fillMaxHeight(), source)
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                        TransformControls(document, draft, grid != null)
+                        TransformControls(document, draft, grid != null, source)
                     }
                 }
             } else {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                     val previewHeight = height.coerceIn(84.dp, 228.dp)
-                    TransformPreview(document, draft, preview, grid, Modifier.fillMaxWidth().height(previewHeight))
+                    TransformPreview(document, draft, preview, grid, Modifier.fillMaxWidth().height(previewHeight), source)
                     Spacer(Modifier.height(12.dp))
-                    TransformControls(document, draft, grid != null)
+                    TransformControls(document, draft, grid != null, source)
                 }
             }
         }
@@ -116,12 +116,11 @@ fun StudioTransformDialog(
 }
 
 @Composable
-private fun TransformControls(document: StudioDocument, draft: TransformDraft, grid: Boolean) {
+private fun TransformControls(document: StudioDocument, draft: TransformDraft, grid: Boolean, source: CanvasArea) {
     val colors = RevoTheme.colors
     var showNudge by remember(draft) { mutableStateOf(false) }
     val selection = document.selection != null
     val target = if (selection) Res.string.transform_selection else Res.string.transform_layer
-    val source = document.transformSource
     val value = draft.value
     @Composable
     fun RowScope.Input(field: TransformField, resource: StringResource) {
@@ -219,10 +218,10 @@ internal fun TransformPreview(
     preview: ImageBitmap?,
     grid: DrawingGuideConfig?,
     modifier: Modifier,
+    source: CanvasArea = document.transformSource,
 ) {
     val width = document.width
     val height = document.height
-    val source = document.transformSource
     val enabled = LocalWindowInfo.current.isWindowFocused && width > 0 && height > 0
     val label = stringResource(Res.string.transform_preview)
     val colors = RevoTheme.colors
@@ -232,7 +231,7 @@ internal fun TransformPreview(
         modifier.clip(RevoTheme.current.smoothCardShape).background(colors.panelHi)
             .semantics { contentDescription = label }
             .pointerHoverIcon(PointerIcon.Hand)
-            .pointerInput(draft, grid, enabled) {
+            .pointerInput(draft, grid, enabled, source) {
                 if (!enabled) return@pointerInput
                 awaitPointerEventScope {
                     while (true) {

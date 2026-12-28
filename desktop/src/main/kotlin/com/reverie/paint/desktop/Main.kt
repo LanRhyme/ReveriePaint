@@ -296,9 +296,10 @@ internal fun DesktopDialogs(controller: DesktopController) {
                 session.state, preview.image, preview::request,
                 apply = {
                     dismiss()
-                    session.transform(preview.original, it)
+                    session.transform(preview.original, it, dialog.targets, dialog.bounds)
                 },
                 dismiss = dismiss,
+                source = dialog.bounds,
             )
         }
         is Modal.FilterLayer -> {

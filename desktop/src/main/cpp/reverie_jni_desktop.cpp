@@ -57,13 +57,27 @@ bool readLasso(JNIEnv *env, jintArray xy, std::vector<int32_t> &points)
     return !env->ExceptionCheck();
 }
 
-int readLayerIndices(JNIEnv *env, jintArray indices, jint *rows)
+int readLayerIndices(JNIEnv *env, jintArray indices, int *rows)
 {
     if (!indices) return -1;
     const int count = env->GetArrayLength(indices);
     if (count > MaxLayers) return -1;
-    if (count) env->GetIntArrayRegion(indices, 0, count, rows);
-    return env->ExceptionCheck() ? -1 : count;
+    // Windows JNI headers can use long for jint. The engine takes native int arrays.
+    jint values[MaxLayers];
+    if (count) env->GetIntArrayRegion(indices, 0, count, values);
+    if (env->ExceptionCheck()) return -1;
+    std::copy_n(values, count, rows);
+    return count;
+}
+
+bool readTransformBounds(JNIEnv *env, jintArray bounds, reverie::DirtyRect &rect)
+{
+    if (!bounds || env->GetArrayLength(bounds) != 4) return false;
+    jint values[4];
+    env->GetIntArrayRegion(bounds, 0, 4, values);
+    if (env->ExceptionCheck()) return false;
+    rect = {values[0], values[1], values[2], values[3]};
+    return true;
 }
 
 bool readMapping(JNIEnv *env, jintArray data, Mapping &out)
@@ -482,7 +496,7 @@ JNIEXPORT jboolean BRIDGE(moveLayer)(JNIEnv *, jobject, jint from, jint to)
 JNIEXPORT jboolean BRIDGE(changeBranches)(JNIEnv *env, jobject, jint anchor, jintArray indices,
                                            jint action, jboolean aboveGroup, jstring name)
 {
-    jint rows[MaxLayers];
+    int rows[MaxLayers];
     const int count = readLayerIndices(env, indices, rows);
     if (count < 0) return JNI_FALSE;
     return edit([&] {
@@ -632,7 +646,7 @@ JNIEXPORT jboolean BRIDGE(filterPixels)(JNIEnv *env, jobject, jint index, jint v
 JNIEXPORT jbyteArray BRIDGE(pixelFiltersPreview)(JNIEnv *env, jobject, jint width, jint height,
                                                  jintArray indices, jint value, jboolean original, jintArray data)
 {
-    jint rows[MaxLayers];
+    int rows[MaxLayers];
     const int count = readLayerIndices(env, indices, rows);
     if (count < 1) return nullptr;
     PixelFilter plan;
@@ -646,7 +660,7 @@ JNIEXPORT jbyteArray BRIDGE(pixelFiltersPreview)(JNIEnv *env, jobject, jint widt
 
 JNIEXPORT jboolean BRIDGE(filterPixelLayers)(JNIEnv *env, jobject, jintArray indices, jint value, jintArray data)
 {
-    jint rows[MaxLayers];
+    int rows[MaxLayers];
     const int count = readLayerIndices(env, indices, rows);
     if (count < 1) return JNI_FALSE;
     return edit([&] {
@@ -685,6 +699,50 @@ JNIEXPORT jboolean BRIDGE(applyTransform)(JNIEnv *, jobject, jfloat tx, jfloat t
                                           jfloat rotation, jboolean nearest)
 {
     return edit([&] { return g_core.applyTransform({tx, ty, scaleX, scaleY, rotation, nearest != JNI_FALSE}); });
+}
+
+JNIEXPORT jintArray BRIDGE(transformBounds)(JNIEnv *env, jobject, jintArray indices)
+{
+    int rows[MaxLayers];
+    const int count = readLayerIndices(env, indices, rows);
+    reverie::DirtyRect rect;
+    if (count < 1 || !edit([&] {
+        rect = g_core.transformBounds(rows, count);
+        return !dirtyRectEmpty(rect);
+    })) return nullptr;
+    const jint values[] = {rect.x, rect.y, rect.w, rect.h};
+    auto result = env->NewIntArray(4);
+    if (!result) return nullptr;
+    env->SetIntArrayRegion(result, 0, 4, values);
+    return env->ExceptionCheck() ? nullptr : result;
+}
+
+JNIEXPORT jbyteArray BRIDGE(renderLayersTransform)(JNIEnv *env, jobject, jint width, jint height, jintArray indices,
+                                                  jintArray bounds, jfloat tx, jfloat ty, jfloat scaleX,
+                                                  jfloat scaleY, jfloat rotation, jboolean nearest)
+{
+    int rows[MaxLayers];
+    const int count = readLayerIndices(env, indices, rows);
+    reverie::DirtyRect rect;
+    if (count < 1 || !readTransformBounds(env, bounds, rect)) return nullptr;
+    const LayerTransform transform{tx, ty, scaleX, scaleY, rotation, nearest != JNI_FALSE};
+    TransformSources sources{};
+    return renderPreview(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
+        return g_core.renderLayersTransformRow(area, sources, rows, count, rect, transform, width, height, y, row);
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(applyLayersTransform)(JNIEnv *env, jobject, jintArray indices, jintArray bounds,
+                                               jfloat tx, jfloat ty, jfloat scaleX, jfloat scaleY,
+                                               jfloat rotation, jboolean nearest)
+{
+    int rows[MaxLayers];
+    const int count = readLayerIndices(env, indices, rows);
+    reverie::DirtyRect rect;
+    if (count < 1 || !readTransformBounds(env, bounds, rect)) return JNI_FALSE;
+    return edit([&] {
+        return g_core.applyLayersTransform(rows, count, rect, {tx, ty, scaleX, scaleY, rotation, nearest != JNI_FALSE});
+    });
 }
 
 JNIEXPORT jboolean BRIDGE(rotateCanvas)(JNIEnv *, jobject, jboolean clockwise)

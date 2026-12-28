@@ -904,19 +904,40 @@ internal class DesktopSession(
             Core.renderTonePreview(w, h, tone.table(), tone.luminance, tone.opacity)
         }
 
-    fun transformPreview(onFailure: (Throwable) -> Unit) =
-        DesktopEditPreview<StudioTransform>(state.document, engine, ::publish, onFailure) { w, h, plan ->
-            with(plan) { Core.renderTransformPreview(w, h, tx, ty, scaleX, scaleY, rotation, nearest) }
+    fun transformPreview(
+        targets: List<Int>, onFailure: (Throwable) -> Unit,
+        done: (DesktopEditPreview<StudioTransform>, CanvasArea) -> Unit,
+    ) {
+        val document = state.document
+        val indices = targets.toIntArray()
+        submit(true) {
+            // Compose may retain a structurally equal document across pixel-only edits.
+            // Capture the worker snapshot itself so even a same-bounds edit invalidates this preview.
+            val original = checkNotNull(workerDocument)
+            check(original == document)
+            val rect = checkNotNull(Core.transformBounds(indices))
+            val bounds = CanvasArea(rect[0], rect[1], rect[2], rect[3])
+            publish {
+                state.busy = false
+                if (state.document != original) return@publish
+                val preview = DesktopEditPreview<StudioTransform>(original, engine, ::publish, onFailure) { w, h, plan ->
+                    check(workerDocument === original)
+                    with(plan) { Core.renderLayersTransform(w, h, indices, rect, tx, ty, scaleX, scaleY, rotation, nearest) }
+                }
+                done(preview, bounds)
+            }
         }
+    }
 
     fun adjust(original: StudioDocument, tone: StudioTone) = edit(true) {
         // Target only the settled document and layer shown in the dialog.
         workerDocument == original && Core.applyTone(tone.table(), tone.luminance, tone.opacity)
     }
 
-    fun transform(original: StudioDocument, plan: StudioTransform) = edit(true) {
-        workerDocument == original && plan.intersects(original) && with(plan) {
-            Core.applyTransform(tx, ty, scaleX, scaleY, rotation, nearest)
+    fun transform(original: StudioDocument, plan: StudioTransform, targets: List<Int>, bounds: CanvasArea) = edit(true) {
+        workerDocument === original && plan.intersects(original, bounds) && with(plan) {
+            val rect = intArrayOf(bounds.x, bounds.y, bounds.width, bounds.height)
+            Core.applyLayersTransform(targets.toIntArray(), rect, tx, ty, scaleX, scaleY, rotation, nearest)
         }
     }
 

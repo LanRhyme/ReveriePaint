@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop.core
+
+import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.document.LayerAdjustment
+import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.LayerNode
+import com.reverie.paint.document.NodeAction
+import kotlin.test.*
+
+class MultiLayerTransformTest {
+    private val ink = LayerInfo(1, "Ink", true, 255)
+    private val child = ink.copy(node = LayerNode(depth = 1))
+    private val group = ink.copy(node = LayerNode(LayerKind.Group))
+    private val red = 0xffff0000.toInt()
+    private val blue = 0xff0000ff.toInt()
+
+    @AfterTest
+    fun close() = Core.closeDocument()
+
+    private fun pixels(index: Int, mask: Boolean = false) = Core.info().let { doc ->
+        IntArray(doc.width * doc.height).also { assertTrue(Core.readLayer(index, it, mask)) }
+    }
+
+    private fun frame() = Core.info().let { doc ->
+        ByteArray(doc.width * doc.height * 4).also { assertTrue(Core.renderFrame(it)) }
+    }
+
+    @Test
+    fun boundsIntersectTheUnionWithTheSelectionAndFallBackToSelectionThenCanvas() {
+        val lower = IntArray(80).also { it[12] = red }
+        val upper = IntArray(80).also { it[65] = 0x01000000 }
+        val transparent = IntArray(80) { 0x00ffffff }
+        val layers = listOf(ink, ink, ink, ink)
+        assertTrue(Core.replaceDocument(10, 8, layers, arrayOf(lower, upper, transparent, IntArray(80) { -1 }), 3))
+        val targets = intArrayOf(2, 1, 0)
+        assertContentEquals(intArrayOf(2, 1, 4, 6), Core.transformBounds(targets))
+        assertContentEquals(intArrayOf(2, 1, 1, 1), Core.transformBounds(intArrayOf(0)))
+        assertContentEquals(intArrayOf(0, 0, 10, 8), Core.transformBounds(intArrayOf(2)))
+        // Android intersects the rectangles even if no individual nonzero sample lies in the intersection.
+        assertTrue(Core.setSelection(3, 0, 6, 4))
+        assertContentEquals(intArrayOf(3, 1, 3, 3), Core.transformBounds(targets))
+        assertContentEquals(intArrayOf(3, 0, 6, 4), Core.transformBounds(intArrayOf(2)))
+        assertTrue(Core.setSelection(8, 1, 2, 2))
+        assertContentEquals(intArrayOf(8, 1, 2, 2), Core.transformBounds(targets))
+    }
+
+    @Test
+    fun groupChildrenRotateAroundOneContentCenterWithLiveClonesAndOneHistoryEntry() {
+        val layers = listOf(
+            child, child.copy(node = LayerNode(depth = 1, maskEnabled = true)), group.copy(opacity = 173),
+            ink, ink.copy(opacity = 99, node = LayerNode(LayerKind.Clone, argument = 0)),
+        )
+        val lower = IntArray(54).also { it[2 * 9 + 1] = red }
+        val upper = IntArray(54).also { it[2 * 9 + 3] = blue }
+        val mask = IntArray(54) { if (it % 9 == 3) 0xff808080.toInt() else -1 }
+        val untouched = IntArray(54).also { it[it.lastIndex] = -1 }
+        assertTrue(Core.replaceDocument(
+            9, 6, layers, arrayOf(lower, upper, intArrayOf(), untouched, intArrayOf()), 2,
+            arrayOf(null, mask, null, null, null),
+        ))
+        val targets = intArrayOf(1, 0)
+        val before = Core.info()
+        val original = frame()
+        val bounds = assertNotNull(Core.transformBounds(targets))
+        assertContentEquals(intArrayOf(1, 2, 3, 1), bounds)
+        val preview = assertNotNull(Core.renderLayersTransform(9, 6, targets, bounds, 2f, -1f, 1f, 1f, 90f, true))
+        assertFalse(original.contentEquals(preview))
+        assertContentEquals(original, frame())
+        assertContentEquals(lower, pixels(0))
+        assertContentEquals(upper, pixels(1))
+        assertEquals(before, Core.info())
+        assertTrue(Core.applyLayersTransform(targets, bounds, 2f, -1f, 1f, 1f, 90f, true))
+        val committed = Core.info()
+        assertEquals(before.undoCount + 1, committed.undoCount)
+        assertEquals(before.active, committed.active)
+        assertEquals(before.layers, committed.layers)
+        assertNull(committed.selection)
+        fun checkProjection() {
+            assertContentEquals(IntArray(54).also { it[4] = red }, pixels(0))
+            assertContentEquals(IntArray(54).also { it[2 * 9 + 4] = blue }, pixels(1))
+            assertContentEquals(pixels(0), pixels(4))
+            assertContentEquals(mask, pixels(1, mask = true))
+            assertContentEquals(untouched, pixels(3))
+            assertContentEquals(preview, frame())
+        }
+        checkProjection()
+        assertTrue(Core.undo())
+        assertEquals(before.copy(redoCount = 1), Core.info())
+        assertContentEquals(lower, pixels(0))
+        assertContentEquals(upper, pixels(1))
+        assertContentEquals(lower, pixels(4))
+        assertContentEquals(original, frame())
+        assertTrue(Core.applyLayersTransform(targets, bounds, 0f, 0f, 1f, 1f, 0f, true))
+        assertTrue(Core.redo())
+        assertEquals(committed, Core.info())
+        checkProjection()
+    }
+
+    @Test
+    fun mirrorMapsTheEntireSoftSelectionAroundTheSmallerContentPivotOnce() {
+        val lower = IntArray(11).also { it[3] = red }
+        val upper = IntArray(11).also { it[5] = blue }
+        val selection = byteArrayOf(0, 64, 0, -128, 0, -1, 17, 0, 0, 0, 0)
+        assertTrue(Core.replaceDocument(
+            11, 1, listOf(ink, ink, ink), arrayOf(lower, upper, IntArray(11)), 0,
+            selections = listOf(StoredSelectionInfo("soft", "Soft")),
+            selectionMasks = arrayOf(selection),
+        ))
+        assertTrue(Core.loadSelection("soft", 0))
+        val before = Core.info()
+        // The selection has its own coverage even when the first target is blank.
+        val targets = intArrayOf(2, 0, 1)
+        val bounds = assertNotNull(Core.transformBounds(targets))
+        assertContentEquals(intArrayOf(3, 0, 3, 1), bounds)
+        // Only the empty margin would survive this translation.
+        assertFalse(Core.applyLayersTransform(targets, bounds, 8f, 0f, 1f, 1f, 0f, true))
+        assertEquals(before, Core.info())
+        val preview = assertNotNull(Core.renderLayersTransform(11, 1, targets, bounds, 0f, 0f, -1f, 1f, 0f, false))
+        assertEquals(before, Core.info())
+        assertTrue(Core.applyLayersTransform(targets, bounds, 0f, 0f, -1f, 1f, 0f, false))
+        val mirrored = IntArray(11)
+        mirrored[3] = 0x7fff0000
+        mirrored[5] = 0x80ff0000.toInt()
+        assertContentEquals(mirrored, pixels(0))
+        assertContentEquals(IntArray(11).also { it[3] = blue }, pixels(1))
+        assertContentEquals(IntArray(11), pixels(2))
+        assertContentEquals(preview, frame())
+        assertTrue(Core.undo())
+        assertEquals(before.copy(redoCount = 1), Core.info())
+        assertContentEquals(lower, pixels(0))
+        assertContentEquals(upper, pixels(1))
+        assertTrue(Core.redo())
+        assertTrue(Core.saveSelection("mirror", "Mirror"))
+        assertContentEquals(byteArrayOf(0, 0, 17, -1, 0, -128, 0, 64, 0, 0, 0), Core.storedSelectionMask("mirror"))
+        assertContentEquals(selection, Core.storedSelectionMask("soft"))
+    }
+
+    @Test
+    fun smoothTranslationReachesEmptyTilesBelowASpatialAdjustment() {
+        val width = 136
+        val size = width * 9
+        val start = width * 4 + 2
+        val lower = IntArray(size).also { it[start] = red }
+        val upper = IntArray(size).also { it[start + 3] = blue }
+        val blur = LayerAdjustment.Gaussian.encode(listOf(3))
+        val adjustment = ink.copy(node = LayerNode(LayerKind.Adjustment, argument = blur))
+        assertTrue(Core.replaceDocument(
+            width, 9, listOf(ink, ink, adjustment), arrayOf(lower, upper, intArrayOf()), 2,
+        ))
+        val targets = intArrayOf(0, 1)
+        val bounds = assertNotNull(Core.transformBounds(targets))
+        val preview = assertNotNull(
+            Core.renderLayersTransform(width, 9, targets, bounds, 96.5f, 0f, 1f, 1f, 0f, false),
+        )
+        assertTrue(Core.applyLayersTransform(targets, bounds, 96.5f, 0f, 1f, 1f, 0f, false))
+        assertContentEquals(IntArray(size) { if (it - start in 96..97) 0x80ff0000.toInt() else 0 }, pixels(0))
+        assertContentEquals(IntArray(size) { if (it - start in 99..100) 0x800000ff.toInt() else 0 }, pixels(1))
+        assertContentEquals(preview, frame())
+        assertTrue(Core.undo())
+        assertContentEquals(lower, pixels(0))
+        assertContentEquals(upper, pixels(1))
+    }
+
+    @Test
+    fun selectedMaskOfOneActiveLayerCanMoveWithoutTouchingAlphaLockedPaint() {
+        val paint = intArrayOf(red, blue, -1, blue)
+        val mask = intArrayOf(-1, 0xff808080.toInt(), 0, 0)
+        val host = ink.copy(alphaLocked = true, node = LayerNode(maskEnabled = true))
+        assertTrue(Core.replaceDocument(4, 1, listOf(host), arrayOf(paint), 0, arrayOf(mask)))
+        assertTrue(Core.editNode(0, NodeAction.SelectMask))
+        val targets = intArrayOf(0)
+        val bounds = assertNotNull(Core.transformBounds(targets))
+        assertContentEquals(intArrayOf(0, 0, 2, 1), bounds)
+        val before = Core.info()
+        val preview = assertNotNull(Core.renderLayersTransform(4, 1, targets, bounds, 2f, 0f, 1f, 1f, 0f, true))
+        assertContentEquals(mask, pixels(0, mask = true))
+        assertTrue(Core.applyLayersTransform(targets, bounds, 2f, 0f, 1f, 1f, 0f, true))
+        assertContentEquals(preview, frame())
+        assertContentEquals(paint, pixels(0))
+        assertContentEquals(intArrayOf(0, 0, -1, 0xff808080.toInt()), pixels(0, mask = true))
+        assertTrue(Core.undo())
+        assertEquals(before.copy(redoCount = 1), Core.info())
+        assertContentEquals(mask, pixels(0, mask = true))
+    }
+
+    @Test
+    fun batchRejectsProtectedPlanesAndInvalidGeometryWithoutMovingAnyPixelsOrSelection() {
+        val layers = listOf(
+            ink.copy(isBackground = true), ink, ink.copy(locked = true), ink.copy(visible = false),
+            child, group.copy(locked = true), child, group.copy(visible = false),
+            ink.copy(node = LayerNode(LayerKind.Clone, argument = 1)),
+            ink.copy(node = LayerNode(LayerKind.Adjustment, argument = LayerAdjustment.Invert.encode())),
+            ink.copy(node = LayerNode(LayerKind.Fill, argument = -1)), ink.copy(alphaLocked = true), ink,
+        )
+        val data = Array(layers.size) { if (layers[it].node.paint) intArrayOf(red, blue, 0) else intArrayOf() }
+        assertTrue(Core.replaceDocument(3, 1, layers, data, 12))
+        assertTrue(Core.setSelection(0, 0, 2, 1))
+        val valid = intArrayOf(1, 12)
+        val bounds = assertNotNull(Core.transformBounds(valid))
+        fun reject(indices: IntArray, box: IntArray = bounds, scale: Float = 1f) {
+            val before = Core.info()
+            assertNull(Core.renderLayersTransform(3, 1, indices, box, 1f, 0f, scale, 1f, 0f, true))
+            assertFalse(Core.applyLayersTransform(indices, box, 1f, 0f, scale, 1f, 0f, true))
+            assertEquals(before, Core.info())
+            assertContentEquals(data[1], pixels(1))
+            assertContentEquals(data[12], pixels(12))
+        }
+        reject(intArrayOf())
+        reject(IntArray(Core.MAX_LAYERS + 1) { it })
+        for (bad in -1..layers.size) {
+            if (bad == 12) continue
+            val targets = intArrayOf(1, bad)
+            assertNull(Core.transformBounds(targets))
+            reject(targets)
+        }
+        reject(valid, intArrayOf())
+        reject(valid, intArrayOf(0, 0, 0, 1))
+        reject(valid, intArrayOf(Int.MAX_VALUE, 0, 2, 1))
+        reject(valid, scale = Float.NaN)
+        reject(valid, scale = 0f)
+        // Even an in-bounds rectangle cannot commit a stale crop of the current content.
+        val before = Core.info()
+        assertFalse(Core.applyLayersTransform(valid, intArrayOf(0, 0, 1, 1), 1f, 0f, 1f, 1f, 0f, true))
+        assertEquals(before, Core.info())
+        assertTrue(Core.editNode(12, NodeAction.AddMask))
+        reject(valid)
+        assertContentEquals(IntArray(3) { -1 }, pixels(12, mask = true))
+    }
+}

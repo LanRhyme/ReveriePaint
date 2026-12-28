@@ -16,6 +16,17 @@ class StudioTransformTest {
     private fun frame(value: StudioTransform = StudioTransform()) =
         TransformFrame(400, 300, source, value, IntSize(864, 664), 1f)
 
+    @Test fun edgeContactUsesThePaintedFrameEvenWhenTheSelectionIsLarger() {
+        val doc = StudioDocument(400, 300, emptyList(), -1, false, false, false, selection = CanvasArea(0, 0, 200, 200))
+        val area = CanvasArea(20, 30, 40, 10)
+        val plan = StudioTransform(tx = -60f)
+        assertTrue(plan.intersects(doc))
+        assertFalse(plan.intersects(doc, area))
+        assertTrue(plan.copy(tx = -59.5f).intersects(doc, area))
+        assertFalse(plan.copy(tx = -46f, rotation = 90f).intersects(doc, area))
+        assertTrue(plan.copy(tx = -44f, rotation = 90f).intersects(doc, area))
+    }
+
     @Test fun finiteDomainIncludesEndpointsButRejectsZeroScaleAndNonNumbers() {
         val limits = StudioTransform(-32768f, 32768f, -.01f, 16f, -180f)
         assertTrue(limits.valid)

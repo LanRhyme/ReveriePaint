@@ -1448,6 +1448,27 @@ class DesktopSessionTest {
         assertContentEquals(bytes, exported.readBytes())
     }
 
+    private fun openTransform(targets: List<Int>): Modal.Transform {
+        assertTrue(state.available(Command.Transform))
+        assertEquals(targets, state.transformTargets())
+        event { controller.execute(Command.Transform) }
+        waitForIo()
+        assertNull(session.error)
+        val editor = assertIs<Modal.Transform>(controller.modal)
+        assertEquals(targets, editor.targets)
+        assertEquals(state.document, editor.preview.original)
+        return editor
+    }
+
+    private fun confirmTransform(editor: Modal.Transform, plan: StudioTransform) {
+        event {
+            controller.modal = null
+            session.transform(editor.preview.original, plan, editor.targets, editor.bounds)
+        }
+        waitForIo()
+        assertNull(session.error)
+    }
+
     @Test
     fun transformPreviewAndDragUseTheSameDocumentCoordinatesAndOnlyCommitOnce() {
         event { session.create(32, 18, transparent = true) }
@@ -1466,30 +1487,17 @@ class DesktopSessionTest {
             up()
         }
         val area = assertNotNull(state.document.selection)
-        event { controller.execute(Command.Transform) }
-        waitForIo()
-        val preview = assertIs<Modal.Transform>(controller.modal).preview
+        val editor = openTransform(listOf(0))
+        val preview = editor.preview
         val plan = StudioTransform(tx = 10f, ty = 3f)
         event { preview.request(plan) }
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        while (System.nanoTime() < deadline) {
-            var ready = false
-            event { ready = !preview.rendering || session.error != null }
-            if (ready) break
-            Thread.sleep(5)
-        }
-        assertNull(session.error)
+        waitForEditPreview(preview)
         val expected = assertNotNull(preview.image).toPixelMap()
         assertEquals(0, expected[7, 5].toArgb())
         assertEquals(color, expected[17, 8].toArgb())
         assertEquals(color, pixel(7, 5))
         assertEquals(area, state.document.selection)
-        event {
-            controller.modal = null
-            session.transform(preview.original, plan)
-        }
-        waitForIo()
-        assertNull(session.error)
+        confirmTransform(editor, plan)
         assertEquals(0, pixel(7, 5))
         assertEquals(color, pixel(17, 8))
         assertEquals(area.copy(x = area.x + 10, y = area.y + 3), state.document.selection)
@@ -1501,6 +1509,160 @@ class DesktopSessionTest {
         assertFalse(state.available(Command.Transform))
         event { controller.execute(Command.Transform) }
         assertNull(controller.modal)
+    }
+
+    private fun selectFirstTwoDots() {
+        createFilterLayers()
+        edit { layer(LayerEdit.Select(1)) }
+        event { state.markedLayerIds = setOf(state.document.layers.first().id) }
+    }
+
+    // Measure the published red and green dots independently of the engine's brush fringe.
+    private fun firstTwoDotBounds(): CanvasArea {
+        fun painted(x: Int, y: Int) = pixel(x, y) ushr 24 != 0
+        val xs = (0 until 24).filter { x -> (0 until 16).any { y -> painted(x, y) } }
+        val ys = (0 until 16).filter { y -> (0 until 24).any { x -> painted(x, y) } }
+        return CanvasArea(xs.first(), ys.first(), xs.last() - xs.first() + 1, ys.last() - ys.first() + 1)
+    }
+
+    @Test
+    fun multipleLayerTransformMirrorsAboutOnePivotAndOnlyConfirmationChangesHistory() {
+        fun undoCount(): Int {
+            var count: Int? = null
+            event { session.inspectHistory { count = it.undo } }
+            waitForIo()
+            return assertNotNull(count)
+        }
+        selectFirstTwoDots()
+        val before = undoCount()
+        val original = state.document
+        val bounds = firstTwoDotBounds()
+        val targets = listOf(0, 1)
+        val plan = StudioTransform(scaleX = -1f, nearest = true)
+        val editor = openTransform(targets)
+        assertEquals(bounds, editor.bounds)
+        event { editor.preview.request(plan) }
+        waitForEditPreview(editor.preview)
+        val pixels = assertNotNull(editor.preview.image).toPixelMap()
+        assertEquals(Color.Green.toArgb(), pixels[6, 8].toArgb())
+        assertEquals(Color.Red.toArgb(), pixels[18, 8].toArgb())
+        assertEquals(Color.Blue.toArgb(), pixels[30, 8].toArgb())
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
+        event { controller.modal = null }
+        assertNull(editor.preview.image)
+        assertEquals(original, state.document)
+        assertEquals(before, undoCount())
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
+
+        val reopened = openTransform(targets)
+        event { state.markedLayerIds = setOf(original.layers[2].id) }
+        confirmTransform(reopened, plan)
+        assertEquals(before + 1, undoCount())
+        assertEquals(original.active, state.document.active)
+        assertFilterDots(Color.Green, Color.Red, Color.Blue)
+        edit { command(Command.Undo) }
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
+        edit { command(Command.Redo) }
+        assertFilterDots(Color.Green, Color.Red, Color.Blue)
+    }
+
+    @Test
+    fun groupTransformExpandsOnceAndExcludesHiddenLockedAndAlphaLockedBranches() {
+        createNestedDotLayers()
+        val group = state.document.current?.id
+        event { state.markedLayerIds = setOf(state.document.layers[0].id, state.document.layers[2].id) }
+        val editor = openTransform(listOf(0, 1))
+        assertEquals(firstTwoDotBounds(), editor.bounds)
+        confirmTransform(editor, StudioTransform(tx = 5f))
+        assertEquals(group, state.document.current?.id)
+        assertFilterDots(Color.Transparent, Color.Transparent, Color.Blue)
+        assertEquals(Color.Red.toArgb(), pixel(11, 8))
+        assertEquals(Color.Green.toArgb(), pixel(23, 8))
+        edit { command(Command.Undo) }
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
+
+        edit { layer(LayerEdit.AlphaLock(1, true)) }
+        edit { layer(LayerEdit.Select(4)) }
+        assertEquals(listOf(0), state.transformTargets())
+        edit { layer(LayerEdit.Show(2, false)) }
+        event { state.markedLayerIds = setOf(state.document.layers[0].id) }
+        assertTrue(state.transformTargets().isEmpty())
+        assertFalse(state.available(Command.Transform))
+        event { controller.execute(Command.Transform) }
+        waitForIo()
+        assertNull(controller.modal)
+        assertNull(session.error)
+    }
+
+    @Test
+    fun transformBoundsClipTheUnionToSelectionAndFallBackToSelectionOrCanvas() {
+        selectFirstTwoDots()
+        val content = firstTwoDotBounds()
+        fun selection(left: Int, right: Int) {
+            edit {
+                down(left.toFloat(), 1f, 1f, StudioTool.Select)
+                move(right.toFloat(), 15f, 1f)
+                up()
+            }
+        }
+        selection(6, 25)
+        val clipped = openTransform(listOf(0, 1))
+        assertEquals(content.copy(x = 6, width = content.x + content.width - 6), clipped.bounds)
+        event { controller.modal = null }
+        selection(26, 35)
+        val disjoint = openTransform(listOf(0, 1))
+        assertEquals(CanvasArea(26, 1, 9, 14), disjoint.bounds)
+        event {
+            controller.modal = null
+            session.create(36, 16, transparent = true)
+        }
+        waitForIo()
+        val empty = openTransform(listOf(0))
+        assertEquals(CanvasArea(0, 0, 36, 16), empty.bounds)
+        event { controller.modal = null }
+    }
+
+    @Test
+    fun pixelOnlyChangeInvalidatesTransformEvenWithIdenticalLayerMetadataAndBounds() {
+        selectFirstTwoDots()
+        val editor = openTransform(listOf(0, 1))
+        event {
+            controller.modal = null
+            session.applyPixelFilter(editor.preview.original, PixelFilterPlan(LayerAdjustment.Invert.encode()))
+        }
+        waitForIo()
+        assertNull(session.error)
+        fun StudioDocument.withoutThumbnails() = copy(layers = layers.map { it.copy(preview = null) })
+        assertEquals(editor.preview.original.withoutThumbnails(), state.document.withoutThumbnails())
+        assertEquals(editor.bounds, firstTwoDotBounds())
+        event { session.transform(editor.preview.original, StudioTransform(tx = 5f), editor.targets, editor.bounds) }
+        waitForIo()
+        assertNotNull(session.error)
+        assertFilterDots(Color.Cyan, Color.Magenta, Color.Blue)
+        event { session.error = null }
+        confirmTransform(openTransform(listOf(0, 1)), StudioTransform(scaleX = -1f))
+        assertFilterDots(Color.Magenta, Color.Cyan, Color.Blue)
+    }
+
+    @Test
+    fun staleMultipleLayerTransformCannotApplyAfterARenameAtTheSameIndices() {
+        selectFirstTwoDots()
+        val editor = openTransform(listOf(0, 1))
+        event { controller.modal = null }
+        edit { layer(LayerEdit.Rename(0, "Changed")) }
+        val changed = state.document
+        assertEquals("Changed", changed.layers[0].name)
+        event {
+            session.transform(editor.preview.original, StudioTransform(tx = 5f), editor.targets, editor.bounds)
+        }
+        waitForIo()
+        assertNotNull(session.error)
+        assertEquals(changed, state.document)
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
+        event { session.error = null }
+        edit { command(Command.Undo) }
+        assertEquals(editor.preview.original.layers[0].name, state.document.layers[0].name)
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
     }
 
     @Test
@@ -1752,7 +1914,7 @@ class DesktopSessionTest {
         assertEquals(Color.Red.toArgb(), pixel(1, 1))
     }
 
-    private fun waitForPixelFilter(preview: DesktopEditPreview<PixelFilterPreview>) {
+    private fun waitForEditPreview(preview: DesktopEditPreview<*>) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
         while (System.nanoTime() < deadline) {
             var ready = false
@@ -1763,7 +1925,7 @@ class DesktopSessionTest {
             if (ready) return
             Thread.sleep(5)
         }
-        fail("Pixel filter preview timed out")
+        fail("Edit preview timed out")
     }
 
     @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
@@ -1807,7 +1969,7 @@ class DesktopSessionTest {
         val plan = PixelFilterPlan(LayerAdjustment.Invert.encode())
         val preview = open(Key.F7, Command.Invert)
         event { preview.request(PixelFilterPreview(plan)) }
-        waitForPixelFilter(preview)
+        waitForEditPreview(preview)
         assertEquals(Color.Cyan.toArgb(), assertNotNull(preview.image).toPixelMap()[3, 4].toArgb())
         assertEquals(original, state.document)
         assertEquals(before, pixel(3, 4))
@@ -1858,7 +2020,7 @@ class DesktopSessionTest {
         assertEquals(targets, modal.targets)
         assertEquals(state.document, modal.preview.original)
         event { modal.preview.request(PixelFilterPreview(PixelFilterPlan(LayerAdjustment.Invert.encode()))) }
-        waitForPixelFilter(modal.preview)
+        waitForEditPreview(modal.preview)
         val pixels = assertNotNull(modal.preview.image).toPixelMap()
         assertEquals(first.toArgb(), pixels[6, 8].toArgb())
         assertEquals(second.toArgb(), pixels[18, 8].toArgb())
@@ -1878,9 +2040,7 @@ class DesktopSessionTest {
 
     @Test
     fun multipleLayerFilterCancelsOrCommitsTogetherAndRepeatUsesTheNewTargets() {
-        createFilterLayers()
-        edit { layer(LayerEdit.Select(1)) }
-        event { state.markedLayerIds = setOf(state.document.layers.first().id) }
+        selectFirstTwoDots()
         val original = state.document
         val targets = listOf(0, 1)
         assertEquals(targets, state.filterTargets())
@@ -1908,14 +2068,18 @@ class DesktopSessionTest {
         assertFilterDots(Color.Red, Color.Magenta, Color.Yellow)
     }
 
-    @Test
-    fun groupFilterExpandsDescendantsOnceSkipsLockedLayersAndClearsMarksOnReopen() {
+    private fun createNestedDotLayers() {
         createFilterLayers()
         edit { layer(LayerEdit.Branches(1, listOf(0, 1), NodeAction.Group, name = "Inner")) }
         edit { layer(LayerEdit.Branches(3, listOf(2, 3), NodeAction.Group, name = "Outer")) }
         edit { layer(LayerEdit.Lock(3, true)) }
         edit { layer(LayerEdit.Select(4)) }
         assertEquals(listOf(2, 2, 1, 1, 0), state.document.layers.map { it.node.depth })
+    }
+
+    @Test
+    fun groupFilterExpandsDescendantsOnceSkipsLockedLayersAndClearsMarksOnReopen() {
+        createNestedDotLayers()
         val file = directory.resolve("nested.ora")
         event { session.save(file) }
         waitForIo()
@@ -2014,7 +2178,7 @@ class DesktopSessionTest {
         event {
             recent.preview.request(PixelFilterPreview(plan.copy(mapping = mapping.copy(reverse = false))))
         }
-        waitForPixelFilter(recent.preview)
+        waitForEditPreview(recent.preview)
         assertEquals(Color.Red.toArgb(), assertNotNull(recent.preview.image).toPixelMap()[3, 4].toArgb())
         event { controller.modal = null }
         assertEquals(target, state.document)
@@ -2054,7 +2218,7 @@ class DesktopSessionTest {
         assertNull(canceled.image)
         assertNull(session.recentFilter)
         event { preview.request(PixelFilterPreview(plan)) }
-        waitForPixelFilter(preview)
+        waitForEditPreview(preview)
         assertEquals(original, state.document)
         assertEquals(Color.Cyan.toArgb(), assertNotNull(preview.image).toPixelMap()[3, 4].toArgb())
         assertEquals(Color.Red.toArgb(), pixel(3, 4))
@@ -3721,14 +3885,7 @@ class DesktopSessionTest {
         }
         val lasso = CanvasArea(6, 3, 14, 13, SelectionShape.Lasso(listOf(0, 0, 14, 0, 14, 13)))
         assertEquals(lasso, state.document.selection)
-        event { controller.execute(Command.Transform) }
-        waitForIo()
-        val transform = assertIs<Modal.Transform>(controller.modal)
-        event {
-            controller.modal = null
-            session.transform(transform.preview.original, StudioTransform(tx = 30f))
-        }
-        waitForIo()
+        confirmTransform(openTransform(listOf(0)), StudioTransform(tx = 30f))
         assertEquals(lasso.copy(x = 36), state.document.selection)
         assertEquals(0, pixel(17, 9))
         assertEquals(Color.Red.toArgb(), pixel(47, 9))

@@ -389,6 +389,19 @@ object ReverieCoreBridge {
      */
     external fun applyTone(table: IntArray, luminance: Boolean, opacity: Int): Boolean
 
+    /** Shared pivot rectangle [x, y, width, height] for the settled layer set. */
+    external fun transformBounds(indices: IntArray): IntArray?
+
+    external fun renderLayersTransform(
+        width: Int, height: Int, indices: IntArray, bounds: IntArray,
+        tx: Float, ty: Float, scaleX: Float, scaleY: Float, rotation: Float, nearest: Boolean,
+    ): ByteArray?
+
+    external fun applyLayersTransform(
+        indices: IntArray, bounds: IntArray,
+        tx: Float, ty: Float, scaleX: Float, scaleY: Float, rotation: Float, nearest: Boolean,
+    ): Boolean
+
     /** Read-only premultiplied BGRA projection, 1..512 per side. An off-canvas transform can still be previewed. */
     external fun renderTransformPreview(
         width: Int, height: Int, tx: Float, ty: Float, scaleX: Float, scaleY: Float, rotation: Float, nearest: Boolean,

@@ -11,7 +11,7 @@ import com.reverie.paint.model.TransformGestureHistory
 import com.reverie.paint.model.TransformSnap
 import kotlin.math.*
 
-/** Signed scale around the center of the selection or canvas, then clockwise rotation and translation in pixels. */
+/** Signed scale around the center of the shared target bounds, then clockwise rotation and translation in pixels. */
 data class StudioTransform(
     val tx: Float = 0f,
     val ty: Float = 0f,
@@ -24,10 +24,9 @@ data class StudioTransform(
         abs(scaleX) in .01f..16f && abs(scaleY) in .01f..16f
 
     /** Edge contact alone has zero area. Test both pairs of separating axes, including the rotated pair. */
-    fun intersects(document: StudioDocument): Boolean {
+    fun intersects(document: StudioDocument, source: CanvasArea = document.transformSource): Boolean {
         val width = document.width
         val height = document.height
-        val source = document.transformSource
         if (!valid || width <= 0 || height <= 0 || source.width !in 1..width || source.height !in 1..height ||
             source.x !in 0..width - source.width || source.y !in 0..height - source.height
         ) return false

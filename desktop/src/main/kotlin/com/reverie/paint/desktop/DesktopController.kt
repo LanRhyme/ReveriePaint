@@ -59,7 +59,9 @@ internal sealed interface Modal {
         val targets: List<Int>, val initial: PixelFilterPlan? = null,
     ) : Adjustment
     class Tone(override val preview: DesktopEditPreview<StudioTone>) : Adjustment
-    class Transform(override val preview: DesktopEditPreview<StudioTransform>) : Adjustment
+    class Transform(
+        override val preview: DesktopEditPreview<StudioTransform>, val targets: List<Int>, val bounds: CanvasArea,
+    ) : Adjustment
     data class Preview(val book: Flipbook) : Modal
     data class ImportLayer(val file: File) : Modal
     data object Layouts : Modal
@@ -362,12 +364,16 @@ internal class DesktopController(
                 state.actions.viewFlip(horizontal, if (horizontal) view.mirrored else view.flippedY)
             }
             Command.LockView -> view.locked = !view.locked
-            Command.Tone, Command.Transform -> session.settled {
-                if (state.available(command)) {
-                    modal = when (command) {
-                        Command.Tone -> Modal.Tone(session.tonePreview(::previewFailure))
-                        else -> Modal.Transform(session.transformPreview(::previewFailure))
-                    }
+            Command.Tone -> session.settled {
+                if (state.available(command)) modal = Modal.Tone(session.tonePreview(::previewFailure))
+            }
+            Command.Transform -> session.settled {
+                val targets = state.transformTargets()
+                if (targets.isEmpty() || blocked) return@settled
+                session.transformPreview(targets, ::previewFailure) { preview, bounds ->
+                    if (!blocked && state.transformTargets() == targets) {
+                        modal = Modal.Transform(preview, targets, bounds)
+                    } else preview.close()
                 }
             }
             Command.Crop -> session.settled { modal = Modal.Crop }

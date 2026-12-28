@@ -84,6 +84,22 @@ void Raster::readRow(int y, Pixel *out) const
     }
 }
 
+DirtyRect Raster::alphaBounds(bool wholeIfPresent) const
+{
+    DirtyRect bounds;
+    Pixel row[MaxSide];
+    for (int y = 0; y < m_height; ++y) {
+        readRow(y, row);
+        int first = 0, end = m_width;
+        while (first < end && !(row[first] >> 24)) ++first;
+        if (first == end) continue;
+        if (wholeIfPresent) return {0, 0, m_width, m_height};
+        while (!(row[end - 1] >> 24)) --end;
+        bounds = dirtyRectUnited(bounds, {first, y, end - first, 1});
+    }
+    return bounds;
+}
+
 void Raster::putRow(int y, const Pixel *in)
 {
     for (int x = 0; x < m_width; x += Side) {

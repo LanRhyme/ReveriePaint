@@ -94,6 +94,26 @@ class StudioLayerTreeTest {
         assertFalse(state.available(Command.Filters))
     }
 
+    @Test fun transformTargetsShareTheGroupWalkButRespectAlphaAndMaskLocks() {
+        val state = StudioState()
+        val rows = doc.layers.toMutableList()
+        rows[1] = rows[1].copy(alphaLocked = true)
+        state.document = doc.copy(active = 4, layers = rows.toList())
+        assertTrue(state.available(Command.Transform))
+        assertEquals(listOf(2), state.transformTargets())
+        state.markedLayerIds = setOf(10L, 12L, 13L, 14L)
+        assertEquals(listOf(0, 2), state.transformTargets())
+        assertEquals(listOf(0, 1, 2), state.filterTargets())
+        state.markedLayerIds = emptySet()
+        state.document = state.document.copy(active = 1)
+        assertFalse(state.available(Command.Transform))
+        rows[1] = rows[1].copy(node = rows[1].node.copy(maskEnabled = true, maskSelected = true))
+        state.document = state.document.copy(layers = rows.toList())
+        assertEquals(listOf(1), state.transformTargets())
+        state.markedLayerIds = setOf(12L)
+        assertEquals(listOf(2), state.transformTargets())
+    }
+
     @Test fun filterMarksTrackIdsAndAreNotResurrectedAfterRemovingARow() {
         val state = StudioState()
         val rows = listOf(item(41, 0), item(42, 0), item(43, 0))

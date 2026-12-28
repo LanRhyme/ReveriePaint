@@ -626,7 +626,8 @@ class StudioState {
         Command.ResetLayout -> !studio || !workspace.locked
         Command.Undo -> gradientDraft.active || document.canUndo || lasso.count > 0 || selectionMoveOrigin != null || quickShape.active
         Command.Redo -> !gradientDraft.active && document.canRedo
-        Command.Transform, Command.FlipLayerH, Command.FlipLayerV ->
+        Command.Transform -> transformTargets().isNotEmpty()
+        Command.FlipLayerH, Command.FlipLayerV ->
             document.editable && document.current?.targetAlphaLocked == false
         Command.ResizeImage, Command.ResizeCanvas -> document.width > 0
         Command.Clear, Command.Cut ->
