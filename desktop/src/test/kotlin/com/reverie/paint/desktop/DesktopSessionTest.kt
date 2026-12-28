@@ -310,7 +310,7 @@ class DesktopSessionTest {
     }
 
     @Test
-    fun clearHistoryRespectsModalAndSelectionTransactionsAndKeepsTheSaveBoundary() {
+    fun clearHistoryRespectsModalAndStrokeTransactionsAndKeepsTheSaveBoundary() {
         fun inspect(): Modal.Memory {
             event { controller.gearHost().openMemory() }
             waitForIo()
@@ -330,10 +330,6 @@ class DesktopSessionTest {
         assertEquals(1, prompt.history.undo)
         assertEquals(1, prompt.history.redo)
         event {
-            state.beginSelectionMove(copy = true)
-            assertFalse(session.canClearHistory(prompt.history))
-            controller.clearUndoHistory(prompt)
-            state.finishSelectionMove()
             controller.modal = Modal.Crop
             controller.clearUndoHistory(prompt)
             controller.modal = null
@@ -1448,13 +1444,13 @@ class DesktopSessionTest {
         assertContentEquals(bytes, exported.readBytes())
     }
 
-    private fun openTransform(targets: List<Int>): Modal.Transform {
-        assertTrue(state.available(Command.Transform))
-        assertEquals(targets, state.transformTargets())
-        event { controller.execute(Command.Transform) }
+    private fun openTransform(targets: List<Int>, command: Command = Command.Transform): Modal.Transform {
+        assertTrue(state.available(command))
+        event { controller.execute(command) }
         waitForIo()
         assertNull(session.error)
         val editor = assertIs<Modal.Transform>(controller.modal)
+        assertEquals(targets, state.transformTargets())
         assertEquals(targets, editor.targets)
         assertEquals(state.document, editor.preview.original)
         return editor
@@ -3958,7 +3954,7 @@ class DesktopSessionTest {
 
     @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
     @Test
-    fun selectionToolbarCopiesOrCutsExactlyOneDragAndCanCancelBeforeWriting() {
+    fun selectionToolbarPreviewsCopyOrCutInPlaceAndCommitsOnlyOnConfirmation() {
         event { session.create(64, 32, transparent = true) }
         waitForIo()
         edit {
@@ -3983,57 +3979,123 @@ class DesktopSessionTest {
         val red = Color.Red.toArgb()
         assertEquals(red, pixel(3, 3))
         assertEquals(0, pixel(6, 6))
-        edit {
-            state.tool = StudioTool.Lasso
-            controller.execute(Command.CopySelectionHere)
-            assertTrue(controller.key(KeyEvent(Key.Escape, KeyEventType.KeyDown)))
+        event { state.tool = StudioTool.Lasso }
+        val plan = StudioTransform(tx = 20f)
+        for (operation in listOf(Command.CopySelectionHere, Command.CutSelectionHere)) {
+            val source = if (operation == Command.CopySelectionHere) red else 0
+            val cancelled = openTransform(listOf(0), operation)
+            event { cancelled.editor.requestPreview(plan) }
+            waitForEditPreview(cancelled.preview)
+            val preview = assertNotNull(cancelled.preview.image).toPixelMap()
+            assertEquals(source, preview[3, 3].toArgb())
+            assertEquals(red, preview[23, 3].toArgb())
+            assertEquals(0, preview[26, 6].toArgb())
+            assertEquals(red, pixel(3, 3))
+            assertEquals(0, pixel(23, 3))
+            event {
+                assertTrue(controller.key(KeyEvent(Key.Escape, KeyEventType.KeyDown)))
+                controller.key(KeyEvent(Key.Escape, KeyEventType.KeyUp))
+            }
+            assertNull(controller.modal)
+            assertNull(cancelled.preview.image)
             assertEquals(StudioTool.Lasso, state.tool)
-            controller.execute(Command.CopySelectionHere)
-            down(3f, 3f, 1f, state.tool)
-            move(23f, 3f, 1f)
-            assertTrue(controller.key(KeyEvent(Key.Z, KeyEventType.KeyDown, isCtrlPressed = true)))
-            controller.key(KeyEvent(Key.Z, KeyEventType.KeyUp))
-            assertFalse(drawing)
+            assertEquals(ring, state.document.selection)
+            assertEquals(red, pixel(3, 3))
+            assertEquals(0, pixel(23, 3))
+
+            val active = openTransform(listOf(0), operation)
+            event {
+                cancelled.editor.apply(plan)
+                assertSame(active, controller.modal)
+                repeat(2) {
+                    val down = KeyEvent(Key.DirectionRight, KeyEventType.KeyDown, isShiftPressed = true)
+                    assertTrue(controller.key(down))
+                    controller.key(KeyEvent(Key.DirectionRight, KeyEventType.KeyUp, isShiftPressed = true))
+                }
+                assertTrue(controller.key(KeyEvent(Key.Enter, KeyEventType.KeyDown)))
+                controller.key(KeyEvent(Key.Enter, KeyEventType.KeyUp))
+            }
+            waitForIo()
+            assertNull(session.error)
+            assertNull(controller.modal)
+            assertNull(state.document.selection)
             assertEquals(StudioTool.Lasso, state.tool)
+            assertEquals(source, pixel(3, 3))
+            assertEquals(red, pixel(23, 3))
+            assertEquals(0, pixel(26, 6))
+            edit { command(Command.Undo) }
+            assertEquals(ring, state.document.selection)
+            assertEquals(red, pixel(3, 3))
+            assertEquals(0, pixel(23, 3))
         }
-        assertEquals(red, pixel(3, 3))
-        assertEquals(0, pixel(23, 3))
+    }
+
+    @Test
+    fun emptySelectionPixelsNeverOpenATransformOrInsertALayer() {
+        event { session.create(32, 16, transparent = true) }
+        waitForIo()
         edit {
-            controller.execute(Command.CopySelectionHere)
-            assertEquals(StudioTool.Move, state.tool)
-            assertTrue(state.copySelectionOnMove)
-            down(3f, 3f, 1f, state.tool)
-            move(23f, 3f, 1f)
-            cancel()
-        }
-        assertFalse(state.copySelectionOnMove)
-        assertEquals(StudioTool.Lasso, state.tool)
-        assertEquals(ring, state.document.selection)
-        assertEquals(0, pixel(23, 3))
-        edit {
-            controller.execute(Command.CopySelectionHere)
-            down(3f, 3f, 1f, state.tool)
-            move(23f, 3f, 1f)
+            state.color = Color.Red
+            state.diameter = 4f
+            down(4f, 8f, 1f, StudioTool.Brush)
             up()
         }
-        assertEquals(StudioTool.Lasso, state.tool)
-        assertEquals(ring.copy(x = 22), state.document.selection)
-        assertEquals(red, pixel(3, 3))
-        assertEquals(red, pixel(23, 3))
-        assertEquals(0, pixel(26, 6))
         edit {
-            controller.execute(Command.CutSelectionHere)
-            down(23f, 3f, 1f, state.tool)
-            move(43f, 3f, 1f)
+            down(16f, 4f, 1f, StudioTool.Select)
+            move(28f, 12f, 1f)
             up()
         }
-        assertEquals(0, pixel(23, 3))
-        assertEquals(red, pixel(43, 3))
-        assertEquals(StudioTool.Lasso, state.tool)
-        edit { command(Command.Undo) }
-        assertEquals(red, pixel(23, 3))
-        assertEquals(0, pixel(43, 3))
-        assertEquals(ring.copy(x = 22), state.document.selection)
+        val before = state.document
+        assertNotNull(before.selection)
+        for (operation in listOf(
+            Command.CopySelectionHere, Command.CutSelectionHere, Command.CopySelectionNew, Command.CutSelectionNew,
+        )) {
+            assertTrue(state.available(operation))
+            event { controller.execute(operation) }
+            waitForIo()
+            assertNull(session.error)
+            assertNull(controller.modal)
+            assertEquals(before.selection, state.document.selection)
+            assertEquals(before.layers.map { it.id }, state.document.layers.map { it.id })
+            assertEquals(before.active, state.document.active)
+            assertEquals(Color.Red.toArgb(), pixel(4, 8))
+        }
+    }
+
+    @Test
+    fun selectionToNewLayerTransformsOnlyTheInsertedLayerAndPreservesSeparateUndoSteps() {
+        selectFirstTwoDots()
+        edit {
+            down(1f, 2f, 1f, StudioTool.Select)
+            move(23f, 14f, 1f)
+            up()
+        }
+        val selection = assertNotNull(state.document.selection)
+        for (operation in listOf(Command.CopySelectionNew, Command.CutSelectionNew)) {
+            event { state.markedLayerIds = setOf(state.document.layers.first().id) }
+            val modal = openTransform(listOf(2), operation)
+            assertTrue(state.markedLayerIds.isEmpty())
+            assertNull(state.document.selection)
+            assertEquals(2, state.document.active)
+            assertEquals(4, state.document.layers.size)
+            assertFilterDots(Color.Red, Color.Green, Color.Blue)
+            event { modal.editor.apply(StudioTransform(tx = 6f)) }
+            waitForIo()
+            assertNull(session.error)
+            assertNull(controller.modal)
+            val source = if (operation == Command.CopySelectionNew) Color.Green else Color.Transparent
+            assertFilterDots(Color.Red, source, Color.Blue)
+            assertEquals(Color.Green.toArgb(), pixel(24, 8))
+            edit { command(Command.Undo) }
+            assertNull(state.document.selection)
+            assertEquals(4, state.document.layers.size)
+            assertFilterDots(Color.Red, Color.Green, Color.Blue)
+            edit { command(Command.Undo) }
+            assertEquals(selection, state.document.selection)
+            assertEquals(1, state.document.active)
+            assertEquals(3, state.document.layers.size)
+            assertFilterDots(Color.Red, Color.Green, Color.Blue)
+        }
     }
 
     @Test
@@ -4059,13 +4121,17 @@ class DesktopSessionTest {
         }
         assertEquals(0, pixel(5, 5))
         assertEquals(Color.Red.toArgb(), pixel(20, 20))
-        for (command in listOf(Command.CopySelectionNew, Command.CutSelectionNew)) {
-            event { controller.execute(command) }
-            waitForIo()
-            assertNull(session.error)
+        for (operation in listOf(Command.CopySelectionNew, Command.CutSelectionNew)) {
+            val modal = openTransform(listOf(1), operation)
             assertNull(state.document.selection)
             assertEquals(1, state.document.active)
             assertEquals(2, state.document.layers.size)
+            val inserted = state.document
+            event { modal.editor.dismiss() }
+            assertNull(controller.modal)
+            assertEquals(inserted, state.document)
+            assertEquals(0, pixel(5, 5))
+            assertEquals(Color.Red.toArgb(), pixel(20, 20))
             edit { command(Command.Undo) }
             assertEquals(mask, state.document.selection)
             assertEquals(0, state.document.active)
@@ -4191,6 +4257,12 @@ class DesktopSessionTest {
             up()
         }
         val region = assertNotNull(state.document.selection)
+        event {
+            session.error = SessionError(Res.string.file_error)
+            session.editSavedSelection(SavedSelectionEdit.Save("Blocked"))
+            assertFalse(state.busy)
+            session.error = null
+        }
         apply(SavedSelectionEdit.Save("Window"))
         val first = library.items.single()
         assertTrue(state.document.modified)

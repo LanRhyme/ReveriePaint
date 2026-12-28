@@ -90,8 +90,8 @@ class StudioModifiersTest {
             assertEquals(StudioTool.LinearGradient, state.tool)
             assertEquals(original, state.gradient)
 
-            state.beginSelectionMove(copy = true)
-            state.finishSelectionMove()
+            state.tool = StudioTool.Move
+            state.restoreTool(StudioTool.LinearGradient)
             assertEquals(original, state.gradient)
 
             for (temporary in listOf(StudioTool.RadialGradient, StudioTool.LinearGradient)) {
@@ -148,25 +148,14 @@ class StudioModifiersTest {
         assertEquals(2, state.gradient.kind)
     }
 
-    @Test fun oneShotMoveDoesNotBecomeTheBaseOfAHeldToolOrOverwriteAManualChoice() {
+    @Test fun openingAModalRestoresAHeldToolAndIgnoresItsLateKeyUp() {
         state.tool = StudioTool.Lasso
-        state.beginSelectionMove(copy = true)
         assertTrue(keyboard.accept(Key.E, StudioTool.Eraser, 100))
         state.tool = StudioTool.Eraser
-        assertTrue(keyboard.release(Key.E, 900))
+        state.cancelShortcutInput()
         assertEquals(StudioTool.Lasso, state.tool)
-        assertFalse(state.copySelectionOnMove)
-
-        assertTrue(keyboard.accept(Key.B, StudioTool.Brush, 1000))
-        state.tool = StudioTool.Brush
-        state.beginSelectionMove(copy = false)
-        keyboard.release(Key.B, 1500)
-        state.finishSelectionMove()
-        assertEquals(StudioTool.Lasso, state.tool)
-
-        state.beginSelectionMove(copy = true)
         state.tool = StudioTool.Fill
-        state.finishSelectionMove()
+        keyboard.release(Key.E, 900)
         assertEquals(StudioTool.Fill, state.tool)
     }
 

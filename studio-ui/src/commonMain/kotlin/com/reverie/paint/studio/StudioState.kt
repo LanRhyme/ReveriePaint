@@ -440,7 +440,7 @@ class StudioState {
         }
         set(value) {
             if (value == StudioTool.Picker && value != selectedTool) sampling.previousTool = tool
-            if (value == StudioTool.Zoom && value != selectedTool) previousZoomTool = selectionMoveOrigin ?: tool
+            if (value == StudioTool.Zoom && value != selectedTool) previousZoomTool = tool
             restoreTool(value)
             if (value.gradient) gradient = gradient.copy(kind = if (value == StudioTool.RadialGradient) 1 else 0)
         }
@@ -450,7 +450,6 @@ class StudioState {
         if (value == selectedTool) return
         if (!value.gradient) commitGradient()
         if (quickShape.active) quickShape.keepFreehand()
-        selectionMove = null
         toolPreview.clear()
         lasso.clear()
         selectedTool = value
@@ -534,25 +533,6 @@ class StudioState {
 
     var busy by mutableStateOf(false)
     var editingText by mutableStateOf(false)
-    private data class SelectionMove(val document: StudioDocument, val tool: StudioTool, val copy: Boolean)
-    private var selectionMove by mutableStateOf<SelectionMove?>(null)
-    val selectionMoveOrigin get() = selectionMove?.tool
-    val selectionMoveDocument get() = selectionMove?.document
-    val copySelectionOnMove get() = selectionMove?.copy == true
-
-    /** Quick copy/cut owns one drag. An explicitly chosen Move tool remains active after a drag. */
-    fun beginSelectionMove(copy: Boolean) {
-        if (keyboard.holding) keyboard.cancel()
-        val origin = selectionMoveOrigin ?: tool
-        tool = StudioTool.Move
-        selectionMove = SelectionMove(document, origin, copy)
-    }
-
-    fun finishSelectionMove() {
-        val origin = selectionMoveOrigin ?: return
-        selectionMove = null
-        if (tool == StudioTool.Move) restoreTool(origin)
-    }
 
     val lasso = LassoDraft()
     val measure = StudioMeasure()
@@ -624,7 +604,7 @@ class StudioState {
         Command.RotateRight -> document.width > 0 && !viewport.locked
         Command.Mirror, Command.FlipVertical -> document.width > 0
         Command.ResetLayout -> !studio || !workspace.locked
-        Command.Undo -> gradientDraft.active || document.canUndo || lasso.count > 0 || selectionMoveOrigin != null || quickShape.active
+        Command.Undo -> gradientDraft.active || document.canUndo || lasso.count > 0 || quickShape.active
         Command.Redo -> !gradientDraft.active && document.canRedo
         Command.Transform -> transformTargets().isNotEmpty()
         Command.FlipLayerH, Command.FlipLayerV ->
@@ -643,8 +623,8 @@ class StudioState {
         Command.UndoLassoPoint, Command.CancelLasso -> lasso.active
         Command.FinishLasso -> lasso.canFinish && !lasso.drawing
         Command.ExpandSelection, Command.ContractSelection, Command.FeatherSelection, Command.SmoothSelection,
-        Command.SaveSelection -> document.selection != null && !lasso.active && selectionMoveOrigin == null
-        Command.InvertSelection -> document.width > 0 && !lasso.active && selectionMoveOrigin == null
+        Command.SaveSelection -> document.selection != null && !lasso.active
+        Command.InvertSelection -> document.width > 0 && !lasso.active
         Command.Deselect -> document.selection != null
         Command.CopySelectionNew, Command.CutSelectionNew,
         Command.CopySelectionHere, Command.CutSelectionHere ->

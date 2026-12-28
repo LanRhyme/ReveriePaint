@@ -42,6 +42,9 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
+/** Matches the native transform modes. Only selection-menu actions consume the selection on commit. */
+internal enum class TransformSelection(val code: Int) { Keep(0), Cut(1), Copy(2) }
+
 /**
  * Single-window controller. Public mutations run on the event thread. Every JNI call, display
  * transfer and document read/write is sequenced on the same worker, including failure recovery.
@@ -82,7 +85,6 @@ internal class DesktopSession(
     private var fill: DesktopFill? = null
     private var picker: DesktopPicker? = null
     private var selectionModeOnDown = 0
-    private var copyOnDrag = false
     // These revisions belong exclusively to the worker. A recovered copy needs a new destination.
     private val stats = DesktopProjectStats(creationStats)
     // Only the source file retains its existing credit. Never add an imported identity to the
@@ -290,7 +292,6 @@ internal class DesktopSession(
             state.sampling.syncReference(null, reset = true)
             state.lasso.clear()
             state.measure.clear()
-            state.finishSelectionMove()
             state.editingText = false
             recovered = false
             target = null
@@ -434,7 +435,7 @@ internal class DesktopSession(
 
     fun canClearHistory(snapshot: DesktopHistory.Snapshot) =
         !disposed && !state.busy && !drawing && error == null && !history.pending &&
-            !state.lasso.active && state.selectionMoveOrigin == null && state.selectionPreview == null &&
+            !state.lasso.active && state.selectionPreview == null &&
             !state.colorPreviewVisible && (snapshot.undo > 0 || snapshot.redo > 0) &&
             state.document == snapshot.document
 
@@ -505,7 +506,6 @@ internal class DesktopSession(
             if (tiles != null) frames.present(tiles)
             state.layerOpacity.cancel()
             opacity.clear()
-            if (reset || (state.selectionMoveOrigin != null && state.document != doc)) state.finishSelectionMove()
             state.document = doc
             state.pigmentMixing = version.pigmentMixing
             if (reset) {
@@ -904,8 +904,32 @@ internal class DesktopSession(
             Core.renderTonePreview(w, h, tone.table(), tone.luminance, tone.opacity)
         }
 
+    /** Layer creation is its own undo step. Cancelling the following transform leaves this layer in place. */
+    fun selectionToLayer(cut: Boolean, name: String?, done: () -> Unit) {
+        val original = state.document
+        submit(true) {
+            if (workerDocument != original) {
+                publish { state.busy = false }
+                return@submit
+            }
+            if (!Core.copySelectionToNewLayer(cut, name ?: nextPaintName())) {
+                val empty = Core.transformBounds(intArrayOf(original.active), TransformSelection.Cut.code) == null
+                publish {
+                    state.busy = false
+                    if (empty) state.actions.emptySelection() else error = SessionError(Res.string.engine_rejected)
+                }
+                return@submit
+            }
+            refresh {
+                state.busy = false
+                state.markedLayerIds = emptySet()
+                done()
+            }
+        }
+    }
+
     fun transformPreview(
-        targets: List<Int>, onFailure: (Throwable) -> Unit,
+        targets: List<Int>, selection: TransformSelection, onFailure: (Throwable) -> Unit,
         done: (DesktopEditPreview<StudioTransform>, CanvasArea) -> Unit,
     ) {
         val document = state.document
@@ -915,14 +939,28 @@ internal class DesktopSession(
             // Capture the worker snapshot itself so even a same-bounds edit invalidates this preview.
             val original = checkNotNull(workerDocument)
             check(original == document)
-            val rect = checkNotNull(Core.transformBounds(indices))
+            val rect = Core.transformBounds(indices, selection.code)
+            if (rect == null && selection != TransformSelection.Keep) {
+                publish {
+                    state.busy = false
+                    if (state.document == original) state.actions.emptySelection()
+                }
+                return@submit
+            }
+            checkNotNull(rect)
             val bounds = CanvasArea(rect[0], rect[1], rect[2], rect[3])
             publish {
                 state.busy = false
                 if (state.document != original) return@publish
-                val preview = DesktopEditPreview<StudioTransform>(original, engine, ::publish, onFailure, maxSide = 1024) { w, h, plan ->
+                val preview = DesktopEditPreview<StudioTransform>(
+                    original, engine, ::publish, onFailure, maxSide = 1024,
+                ) { w, h, plan ->
                     check(workerDocument === original)
-                    with(plan) { Core.renderLayersTransform(w, h, indices, rect, tx, ty, scaleX, scaleY, rotation, nearest) }
+                    with(plan) {
+                        Core.renderLayersTransform(
+                            w, h, indices, rect, tx, ty, scaleX, scaleY, rotation, nearest, selection.code,
+                        )
+                    }
                 }
                 done(preview, bounds)
             }
@@ -934,10 +972,19 @@ internal class DesktopSession(
         workerDocument == original && Core.applyTone(tone.table(), tone.luminance, tone.opacity)
     }
 
-    fun transform(original: StudioDocument, plan: StudioTransform, targets: List<Int>, bounds: CanvasArea) = edit(true) {
+    fun transform(
+        original: StudioDocument, plan: StudioTransform, targets: List<Int>, bounds: CanvasArea,
+        selection: TransformSelection = TransformSelection.Keep,
+    ) = edit(true, onAccepted = {
+        if (selection == TransformSelection.Copy && plan.tx == 0f && plan.ty == 0f &&
+            (plan.scaleX != 1f || plan.scaleY != 1f || plan.rotation != 0f)
+        ) state.actions.copyOverlaps()
+    }) {
         workerDocument === original && plan.intersects(original, bounds) && with(plan) {
             val rect = intArrayOf(bounds.x, bounds.y, bounds.width, bounds.height)
-            Core.applyLayersTransform(targets.toIntArray(), rect, tx, ty, scaleX, scaleY, rotation, nearest)
+            Core.applyLayersTransform(
+                targets.toIntArray(), rect, tx, ty, scaleX, scaleY, rotation, nearest, selection.code,
+            )
         }
     }
 
@@ -984,7 +1031,6 @@ internal class DesktopSession(
     fun command(command: Command, fromPanel: Boolean = true) {
         if (state.gradientDraft.active && command == Command.Undo) return state.cancelGradient()
         if (state.gradientDraft.active && command == Command.Redo) return
-        if (command == Command.Undo && state.selectionMoveOrigin != null) return cancel()
         when (command) {
             Command.Undo, Command.Redo -> history.request(command == Command.Redo, fromPanel)
             Command.ExpandSelection, Command.ContractSelection, Command.FeatherSelection, Command.SmoothSelection -> {
@@ -1011,17 +1057,9 @@ internal class DesktopSession(
                 val mode = if (command == Command.SelectAll) 0 else state.selectionMode
                 layer(LayerEdit.FromLayer(state.document.active, mode))
             }
-            Command.CopySelectionHere, Command.CutSelectionHere -> {
-                if (disposed || drawing || error != null || !state.available(command)) return
-                state.beginSelectionMove(copy = command == Command.CopySelectionHere)
-            }
-            Command.CopySelectionNew, Command.CutSelectionNew, Command.InvertSelection -> {
+            Command.InvertSelection -> {
                 val doc = state.document
-                edit(true) {
-                    if (doc != workerDocument) return@edit false
-                    if (command == Command.InvertSelection) Core.invertSelection()
-                    else Core.copySelectionToNewLayer(command == Command.CutSelectionNew, nextPaintName())
-                }
+                edit(true) { doc == workerDocument && Core.invertSelection() }
             }
             else -> editCommand(command)
         }
@@ -1061,7 +1099,7 @@ internal class DesktopSession(
     }
 
     fun editSavedSelection(action: SavedSelectionEdit) {
-        if (error != null || state.lasso.active || state.selectionMoveOrigin != null) return
+        if (error != null || state.lasso.active) return
         val original = state.document
         submit(exclusive = true) {
             // Don't save an unrelated region when a queued edit changed the active selection.
@@ -1178,14 +1216,6 @@ internal class DesktopSession(
                 return
             }
             selectionModeOnDown = state.selectionMode
-            copyOnDrag = tool == StudioTool.Move && state.copySelectionOnMove
-            if (tool == StudioTool.Move && state.selectionMoveOrigin != null &&
-                (state.selectionMoveDocument !== doc || doc.current?.node?.maskSelected != false)
-            ) {
-                state.finishSelectionMove()
-                error = SessionError(Res.string.engine_rejected)
-                return
-            }
             val drag = SelectionDrag(doc, x, y, moving = tool == StudioTool.Move, tool = tool)
             selection = drag
             state.selectionPreview = drag.preview(x, y)
@@ -1344,7 +1374,6 @@ internal class DesktopSession(
     override fun cancel() {
         state.panelEvasion.cancel()
         state.cancelSelectionTolerance()
-        state.finishSelectionMove()
         finish(true)
     }
 
@@ -1425,7 +1454,6 @@ internal class DesktopSession(
         val drag = selection
         if (drag != null) {
             selection = null
-            if (drag.moving) state.finishSelectionMove()
             val area = state.selectionPreview
             val original = drag.document.selection
             state.selectionPreview = null
@@ -1436,7 +1464,6 @@ internal class DesktopSession(
             }
             val shape = area.shape
             val mode = selectionModeOnDown
-            val copy = copyOnDrag
             if (!drag.moving && shape is SelectionShape.Lasso) {
                 if (shape.xy.size < 6) return
                 commitLasso(shape.xy.toIntArray(), drag.document, mode)
@@ -1446,7 +1473,7 @@ internal class DesktopSession(
                 when {
                     workerDocument != drag.document -> false
                     drag.moving && original != null ->
-                        Core.moveSelection(area.x - original.x, area.y - original.y, copy)
+                        Core.moveSelection(area.x - original.x, area.y - original.y)
                     shape == SelectionShape.Ellipse ->
                         Core.selectEllipse(area.x, area.y, area.width, area.height, mode)
                     shape == SelectionShape.Rectangle ->

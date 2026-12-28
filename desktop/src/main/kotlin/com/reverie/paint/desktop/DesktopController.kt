@@ -89,6 +89,7 @@ internal class DesktopController(
     private val previewIO = Dispatchers.IO.limitedParallelism(2)
     val state = session.state
     var nextSelectionName: String? = null
+    var selectionLayerName: String? = null
     val localBackups = DesktopLocalBackups(this, tasks)
     val gradientMaps = DesktopGradientMaps(this, tasks)
     val painting get() = state.document.width > 0
@@ -370,25 +371,9 @@ internal class DesktopController(
             Command.Tone -> session.settled {
                 if (state.available(command)) modal = Modal.Tone(session.tonePreview(::previewFailure))
             }
-            Command.Transform -> session.settled {
-                val targets = state.transformTargets()
-                if (targets.isEmpty() || blocked) return@settled
-                session.transformPreview(targets, ::previewFailure) { preview, bounds ->
-                    if (!blocked && state.transformTargets() == targets) {
-                        val editor = StudioCanvasTransform(
-                            bounds, { preview.image }, preview::request,
-                            apply = { plan ->
-                                if ((modal as? Modal.Transform)?.preview === preview) {
-                                    modal = null
-                                    session.transform(preview.original, plan, targets, bounds)
-                                }
-                            },
-                            dismiss = { if ((modal as? Modal.Transform)?.preview === preview) modal = null },
-                        )
-                        modal = Modal.Transform(preview, targets, bounds, editor)
-                    } else preview.close()
-                }
-            }
+            Command.Transform -> session.settled { openTransform() }
+            Command.CopySelectionHere, Command.CutSelectionHere,
+            Command.CopySelectionNew, Command.CutSelectionNew -> selectionTransform(command)
             Command.Crop -> session.settled { modal = Modal.Crop }
             Command.ResizeImage, Command.ResizeCanvas -> session.settled {
                 modal = Modal.Size(canvas = command == Command.ResizeCanvas)
@@ -404,6 +389,42 @@ internal class DesktopController(
             Command.ResetLayout -> state.resetLayout()
             Command.Shortcuts -> modal = Modal.Shortcuts
             else -> session.command(command, fromPanel)
+        }
+    }
+
+    private fun selectionTransform(command: Command) {
+        val document = state.document
+        session.settled {
+            if (blocked || document != state.document || !state.available(command)) return@settled
+            when (command) {
+                Command.CopySelectionHere -> openTransform(TransformSelection.Copy)
+                Command.CutSelectionHere -> openTransform(TransformSelection.Cut)
+                else -> session.selectionToLayer(command == Command.CutSelectionNew, selectionLayerName) {
+                    openTransform()
+                }
+            }
+        }
+    }
+
+    private fun openTransform(selection: TransformSelection = TransformSelection.Keep) {
+        val targets = state.transformTargets()
+        if (targets.isEmpty() || blocked) return
+        session.transformPreview(targets, selection, ::previewFailure) { preview, bounds ->
+            if (blocked || state.transformTargets() != targets) {
+                preview.close()
+                return@transformPreview
+            }
+            val editor = StudioCanvasTransform(
+                bounds, { preview.image }, preview::request,
+                apply = { plan ->
+                    if ((modal as? Modal.Transform)?.preview === preview) {
+                        modal = null
+                        session.transform(preview.original, plan, targets, bounds, selection)
+                    }
+                },
+                dismiss = { if ((modal as? Modal.Transform)?.preview === preview) modal = null },
+            )
+            modal = Modal.Transform(preview, targets, bounds, editor)
         }
     }
 

@@ -35,9 +35,8 @@ fun studioKey(
     if (event.key == Key.Escape && state.cancelShortcutDrag()) return true
     if (!state.busy && !state.quickShape.active && state.keyboard.drag.press(event)) return true
     if (event.isAltPressed || event.isMetaPressed) return false
-    val moving = state.selectionMoveOrigin != null
-    if (event.key == Key.Escape && (drawing || state.keyboard.holding || moving)) {
-        if (drawing || moving) cancel()
+    if (event.key == Key.Escape && (drawing || state.keyboard.holding)) {
+        if (drawing) cancel()
         state.keyboard.cancel()
         return true
     }
@@ -65,14 +64,9 @@ fun studioKey(
         if (state.keyboard.accept(event.key, Command.Undo)) cancel()
         return true
     }
-    if ((drawing && !moving) || state.busy) return false
+    if (drawing || state.busy) return false
     val key = event.studioChord() ?: return false
     val action = state.shortcuts.owner(key) ?: return false
-    if (moving && action == Command.Undo) {
-        if (state.keyboard.accept(event.key, action)) cancel()
-        return true
-    }
-    if (drawing) return false
     val nativeTime = if (action is StudioTool) event.temporaryToolTime else null
     if (state.keyboard.accept(event.key, action, nativeTime = nativeTime)) state.activate(action, execute)
     return true

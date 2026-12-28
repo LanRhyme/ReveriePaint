@@ -54,6 +54,10 @@ fun main(args: Array<String>) {
         val layer = key(state.appLanguage) { stringResource(Res.string.layer_default_paint_layer_base) }
         val background = key(state.appLanguage) { stringResource(Res.string.background_name) }
         val nextSelectionName = key(state.appLanguage) { state.savedSelections.nextName() }
+        val insertionIndex by remember { derivedStateOf { state.document.active + 1 } }
+        val selectionLayerName = key(state.appLanguage) {
+            stringResource(Res.string.layer_default_selection, insertionIndex)
+        }
         val copy = key(state.appLanguage) { stringResource(Res.string.copy_layer) }
         val labels = key(state.appLanguage) {
             FileLabels(
@@ -82,6 +86,7 @@ fun main(args: Array<String>) {
             session.copyLabel = copy
             controller.labels = labels
             controller.nextSelectionName = nextSelectionName
+            controller.selectionLayerName = selectionLayerName
         }
         DisposableEffect(session) {
             if (initial != null) session.open(initial) else controller.recoveryCopies(startup = true)

@@ -63,7 +63,7 @@ internal class StudioKeyboard(private val state: StudioState) {
             hold = if (state.shortcutBehavior.holdTemporary && !selected(action) &&
                 action != StudioTool.Move && action != StudioTool.Liquify
             ) {
-                Hold(key, state.selectionMoveOrigin ?: state.tool, action, state.gradient.kind, time, nativeTime)
+                Hold(key, state.tool, action, state.gradient.kind, time, nativeTime)
             } else null
         }
         repeating = key == last

@@ -73,7 +73,23 @@ class LassoDraftTest {
         assertEquals(listOf(10, 10, 160, 10, 130, 90), commits.single())
     }
 
-    @Test fun changingModeToolOrDocumentInvalidatesDraftAndPendingCopy() {
+    @Test fun unfinishedLassoBlocksSavingOrInvertingThePreviousSelection() {
+        val state = StudioState()
+        state.document = doc.copy(selection = CanvasArea(5, 5, 20, 25))
+        state.tool = StudioTool.Lasso
+        state.lasso.mode = LassoSubMode.POLYLINE
+        assertTrue(state.available(Command.SaveSelection))
+        state.lasso.start(state.document, Offset(76f, 35f), 0, 1f, ::publish)
+        state.lasso.release(state.document, ::publish)
+        assertTrue(state.lasso.active)
+        assertFalse(state.available(Command.SaveSelection))
+        assertFalse(state.available(Command.InvertSelection))
+        state.lasso.clear()
+        assertTrue(state.available(Command.SaveSelection))
+        assertTrue(state.available(Command.InvertSelection))
+    }
+
+    @Test fun changingModeToolOrDocumentInvalidatesDraft() {
         tap(20, 20)
         tap(250, 20)
         tap(110, 150)
@@ -87,11 +103,9 @@ class LassoDraftTest {
         state.tool = StudioTool.Lasso
         state.lasso.mode = LassoSubMode.POLYLINE
         state.lasso.start(doc, Offset(76f, 35f), 0, 1f, ::publish)
-        state.beginSelectionMove(copy = true)
+        state.tool = StudioTool.Move
         assertFalse(state.lasso.active)
-        assertTrue(state.copySelectionOnMove)
-        state.tool = StudioTool.Brush
-        assertFalse(state.copySelectionOnMove)
+        assertEquals(StudioTool.Move, state.tool)
     }
 
     @Test fun selectionPanelAvoidsTheSameStackOfFloatingRailsOnBothHosts() {
