@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.unit.IntSize
 import com.reverie.paint.model.DrawingGuideConfig
 import com.reverie.paint.model.TransformGestureHistory
+import com.reverie.paint.model.TransformMode
 import com.reverie.paint.model.TransformSnap
 import kotlin.math.*
 
@@ -168,6 +169,8 @@ internal class TransformDraft(initial: TransformDraft? = null) {
     private val text = mutableStateMapOf<TransformField, String>()
     var value: StudioTransform by mutableStateOf(initial?.value ?: StudioTransform())
         private set
+    // The canvas mode governs corner gestures. The numeric editor links its own fields independently.
+    var mode: TransformMode by mutableStateOf(initial?.mode ?: TransformMode.STANDARD)
     var locked: Boolean by mutableStateOf(initial?.locked ?: true)
         private set
     var snap: Boolean by mutableStateOf(initial?.snap ?: false)
@@ -290,6 +293,7 @@ internal class TransformDraft(initial: TransformDraft? = null) {
     fun reset() {
         text.clear()
         value = StudioTransform()
+        mode = TransformMode.STANDARD
         locked = true
         gesture = null
         hasHistory = false

@@ -10,7 +10,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.model.TransformMode
 import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
@@ -109,9 +111,20 @@ internal fun StudioTransformPanel(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PaintingToolActionButton(
-                    painterResource(Res.drawable.ic_tf_standard), stringResource(Res.string.transform_mode_standard),
-                    active = true, onClick = onDetails,
+                PaintingToolBubbleDropdown<TransformMode?, DrawableResource>(
+                    iconPainter = { painterResource(it) },
+                    items = listOf(
+                        PaintingToolItem(
+                            TransformMode.STANDARD, Res.drawable.ic_tf_standard, stringResource(Res.string.transform_mode_standard),
+                        ),
+                        PaintingToolItem(
+                            TransformMode.FREE, Res.drawable.ic_tf_free, stringResource(Res.string.transform_mode_free),
+                        ),
+                        PaintingToolItem(null, Res.drawable.ic_sliders, stringResource(Res.string.transform_numeric)),
+                    ),
+                    selected = draft.mode,
+                    onSelect = { if (it == null) onDetails() else draft.mode = it },
+                    active = true,
                 )
                 PaintingTransformTools(
                     showNudge = showNudge,

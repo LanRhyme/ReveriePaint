@@ -1,4 +1,5 @@
 <resources>
+    <string name="transform_numeric">Numeric input</string>
     <string name="transform_title">Transform</string>
     <string name="transform_apply">Apply</string>
     <string name="transform_reset">Reset transform</string>

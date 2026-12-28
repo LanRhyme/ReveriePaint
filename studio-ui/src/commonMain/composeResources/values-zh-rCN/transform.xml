@@ -1,4 +1,5 @@
 <resources>
+    <string name="transform_numeric">数值输入</string>
     <string name="transform_title">变换</string>
     <string name="transform_apply">应用</string>
     <string name="transform_reset">重置变换</string>

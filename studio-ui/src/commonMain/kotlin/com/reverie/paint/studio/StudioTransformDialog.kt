@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toIntSize
 import com.reverie.paint.model.DrawingGuideConfig
 import com.reverie.paint.model.GuideMode
+import com.reverie.paint.model.TransformMode
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
@@ -309,6 +310,7 @@ internal fun Modifier.transformGestures(
             val frame = if (viewport == null) TransformFrame(width, height, source, initial, area, density)
             else CanvasTransformFrame(viewport, source, initial, area, density)
             val handle = frame.hit(start)
+            val uniform = if (viewport == null) draft.locked else draft.mode == TransformMode.STANDARD
             down.consume()
             onHandle(if (handle == TransformFrame.Handle.Rotate) {
                 frame.controls.rotationHandle
@@ -323,7 +325,7 @@ internal fun Modifier.transformGestures(
                     if (p.isConsumed || !p.position.isFinite || area != size || last != draft.value) break
                     p.consume()
                     val snap = draft.snap || next.keyboardModifiers.isShiftPressed
-                    last = frame.drag(handle, start, p.position, draft.locked, snap, grid)
+                    last = frame.drag(handle, start, p.position, uniform, snap, grid)
                     draft.update(last)
                     if (!p.pressed) {
                         released = true

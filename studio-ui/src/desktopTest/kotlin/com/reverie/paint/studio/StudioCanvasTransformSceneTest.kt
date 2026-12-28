@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import com.reverie.paint.model.TransformMode
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.StringResource
@@ -133,6 +134,27 @@ class StudioCanvasTransformSceneTest {
             render(10)
         }
 
+        fun chooseModeItem(button: StringResource, item: StringResource) {
+            click(button)
+            click(item)
+            render(18) // Let the focusable popup unmount before the next pointer event.
+        }
+
+        fun dragCorner(xFactor: Float, yFactor: Float) {
+            val start = frame.corners.first()
+            val delta = start - frame.center
+            val end = frame.center + Offset(delta.x * xFactor, delta.y * yFactor)
+            pointer(Press, start)
+            pointer(Move, (start + end) / 2f)
+            pointer(Release, end)
+        }
+
+        @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+        fun undoGesture() {
+            assertTrue(editor.key(state, KeyEvent(Key.Z, KeyEventType.KeyDown, isCtrlPressed = true)))
+            render()
+        }
+
         fun editX(value: String) {
             val input = named(Res.string.transform_x)
             assertTrue(input.config[SemanticsActions.SetText].action?.invoke(AnnotatedString(value)) == true)
@@ -229,6 +251,65 @@ class StudioCanvasTransformSceneTest {
         assertFalse(ui.draft.canUndo)
     }
 
+    @Test fun changingCornerModePreservesThePreviewAndOnlyDragsAddUndoSteps() = Editor().use { ui ->
+        val standard = Res.string.transform_mode_standard
+        val free = Res.string.transform_mode_free
+        assertEquals(TransformMode.STANDARD, ui.draft.mode)
+        ui.chooseModeItem(standard, free)
+        assertEquals(TransformMode.FREE, ui.draft.mode)
+        assertFalse(ui.draft.canUndo)
+        ui.dragCorner(.5f, .75f)
+        val stretched = ui.draft.value
+        assertEquals(.5f, stretched.scaleX, .001f)
+        assertEquals(.75f, stretched.scaleY, .001f)
+        assertEquals(stretched, ui.requests.last())
+
+        ui.chooseModeItem(free, standard)
+        assertEquals(TransformMode.STANDARD, ui.draft.mode)
+        assertEquals(stretched, ui.draft.value)
+        ui.dragCorner(1.5f, .9f)
+        assertEquals(.75f, ui.draft.value.scaleX, .001f)
+        assertEquals(1.125f, ui.draft.value.scaleY, .001f)
+        ui.undoGesture()
+        assertEquals(stretched, ui.draft.value)
+        assertEquals(TransformMode.STANDARD, ui.draft.mode)
+        ui.undoGesture()
+        assertEquals(StudioTransform(), ui.draft.value)
+        assertFalse(ui.draft.canUndo)
+        assertTrue(ui.commits.isEmpty())
+    }
+
+    @Test fun stretchingAnEdgeInStandardModeKeepsTheNextCornerProportional() = Editor().use { ui ->
+        val right = (ui.frame.corners[1] + ui.frame.corners[2]) / 2f
+        val end = ui.frame.center + (right - ui.frame.center) * .75f + Offset(0f, 16f)
+        ui.pointer(Press, right)
+        ui.pointer(Move, end)
+        ui.pointer(Release, end)
+        assertEquals(.75f, ui.draft.value.scaleX, .001f)
+        assertEquals(1f, ui.draft.value.scaleY, .001f)
+        assertEquals(TransformMode.STANDARD, ui.draft.mode)
+        ui.dragCorner(.875f, .5f)
+        val plan = ui.draft.value
+        assertEquals(.375f, plan.scaleX, .001f)
+        assertEquals(.5f, plan.scaleY, .001f)
+        ui.click(Res.string.common_done)
+        assertEquals(listOf(plan), ui.commits)
+    }
+
+    @Test fun resetExitsFreeModeAndClearsGestureHistory() = Editor().use { ui ->
+        ui.chooseModeItem(Res.string.transform_mode_standard, Res.string.transform_mode_free)
+        ui.dragCorner(.5f, .75f)
+        assertTrue(ui.draft.canUndo)
+        ui.click(Res.string.settings_shortcut_reset)
+        assertEquals(TransformMode.STANDARD, ui.draft.mode)
+        assertEquals(StudioTransform(), ui.draft.value)
+        assertFalse(ui.draft.canUndo)
+        ui.dragCorner(.5f, .75f)
+        assertEquals(.5f, ui.draft.value.scaleX, .001f)
+        assertEquals(.5f, ui.draft.value.scaleY, .001f)
+        assertTrue(ui.commits.isEmpty())
+    }
+
     @Test fun focusLossRestoresThePreviousScaleWithoutLosingItsUndoStep() = Editor().use { ui ->
         val frame = ui.frame
         val corner = frame.corners.first()
@@ -278,7 +359,7 @@ class StudioCanvasTransformSceneTest {
         ui.click(Res.string.transform_flip_h)
         val flipped = StudioTransform(scaleX = -1f)
         assertEquals(flipped, ui.draft.value)
-        ui.click(Res.string.transform_mode_standard)
+        ui.chooseModeItem(Res.string.transform_mode_standard, Res.string.transform_numeric)
         assertTrue(ui.editor.details)
         for (key in listOf(Key.DirectionLeft, Key.Enter, Key.Escape)) {
             assertFalse(ui.editor.key(ui.state, KeyEvent(key, KeyEventType.KeyDown)))
@@ -289,7 +370,7 @@ class StudioCanvasTransformSceneTest {
         assertEquals(flipped, ui.draft.value)
         assertFalse(ui.cancelled)
         assertTrue(ui.commits.isEmpty())
-        ui.click(Res.string.transform_mode_standard)
+        ui.chooseModeItem(Res.string.transform_mode_standard, Res.string.transform_numeric)
         ui.editX("-12.25")
         ui.click(Res.string.transform_apply)
         assertEquals(listOf(flipped.copy(tx = -12.25f)), ui.commits)
