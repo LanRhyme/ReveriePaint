@@ -1590,6 +1590,66 @@ class PaintingPanelSceneTest {
         getString(Res.string.brush_studio_asset_custom_prefix, name)
     }
 
+    @Test fun textureAndTipPickersReportImportsAndPreserveSelectionOnCancelOrFailure() {
+        for (pattern in listOf(true, false)) {
+            val filename = "rp_${if (pattern) "p" else "b"}_${"a".repeat(64)}.png"
+            val library = StudioPresets()
+            val selections = mutableListOf<String>()
+            var attempts = 0
+            val choose: (String, (String?) -> Unit) -> Unit = { _, result ->
+                when (++attempts) {
+                    1 -> Unit // File dialog cancelled.
+                    4 -> result(null)
+                    else -> {
+                        val entry = mapOf(filename to "Stencil")
+                        if (pattern) library.customPatterns = entry else library.customMaskTips = entry
+                        result(filename)
+                    }
+                }
+            }
+            if (pattern) library.importPattern = choose else library.importMaskTip = choose
+            val button = if (pattern) Res.string.brush_studio_pattern_import else Res.string.brush_studio_tip_import_btn
+            val success = runBlocking {
+                if (pattern) getString(Res.string.brush_studio_pattern_toast_imported, "Stencil")
+                else getString(Res.string.brush_studio_toast_tip_imported)
+            }
+            val failure = runBlocking {
+                if (pattern) getString(Res.string.brush_studio_pattern_toast_failed)
+                else getString(Res.string.brush_studio_toast_tip_import_failed)
+            }
+            Panel(720, 560) {
+                RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                    val selected = remember { mutableStateOf("") }
+                    val select = { name: String ->
+                        selections += name
+                        selected.value = name
+                    }
+                    val dismiss: () -> Unit = { fail("Import should keep the picker open") }
+                    if (pattern) StudioPatternPicker(library, selected.value, select, dismiss)
+                    else StudioBrushTipPicker(library, selected.value, select, dismiss)
+                }
+            }.use { panel ->
+                panel.settleDialog()
+                panel.click(button)
+                panel.settleDialog()
+                assertEquals(1, attempts)
+                assertTrue(selections.isEmpty())
+                assertNull(panel.findControl { config ->
+                    config.getOrNull(SemanticsProperties.Text)?.any { it.text == success || it.text == failure } == true
+                })
+                repeat(2) {
+                    panel.click(button)
+                    panel.settleDialog()
+                    panel.text(success)
+                }
+                panel.click(button)
+                panel.settleDialog()
+                panel.text(failure)
+                assertEquals(listOf(filename, filename), selections)
+            }
+        }
+    }
+
     @Test fun rasterTextureRequiresAnImageAndOmitsUnsupportedKritaControls() {
         val pattern = "rp_p_${"a".repeat(64)}.png"
         val state = StudioState()

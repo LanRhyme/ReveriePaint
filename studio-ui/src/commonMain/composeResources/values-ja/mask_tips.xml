@@ -18,4 +18,6 @@
     <string name="brush_studio_scatter_axes">散布軸</string>
     <string name="brush_studio_scatter_both">両軸に散布</string>
     <string name="brush_studio_scatter_normal">法線方向のみ</string>
+    <string name="brush_studio_toast_tip_imported">カスタム先端をインポートしました</string>
+    <string name="brush_studio_toast_tip_import_failed">ブラシ先端のインポートに失敗しました</string>
 </resources>

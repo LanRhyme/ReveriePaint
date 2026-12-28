@@ -55,9 +55,51 @@ internal fun StudioPatternPicker(
     val items = remember(library.patterns, library.customPatterns) {
         brushPatternItems(library.patterns, library.customPatterns)
     }
-    val onImport: (() -> Unit)? = library.importPattern?.let { choose -> { choose(label, onSelect) } }
-    PaintingPatternPicker(items, selected, onSelect, dismiss, onImport) {
+    val importer = remember(library) { StudioPickerImport(library, pattern = true) }
+    PaintingPatternPicker(
+        items, selected, onSelect, dismiss, importer.action(label, onSelect),
+        feedback = { importer.Notice(Modifier.align(Alignment.TopCenter)) },
+    ) {
         StudioPatternThumb(library, it.filename)
+    }
+}
+
+/** Keep the result inside the picker dialog, including imports that reselect the same asset. */
+internal class StudioPickerImport(private val library: StudioPresets, private val pattern: Boolean) {
+    private var revision by mutableLongStateOf(0L)
+    private var succeeded by mutableStateOf<Boolean?>(null)
+    private var name by mutableStateOf("")
+
+    fun action(label: String, onSelect: (String) -> Unit): (() -> Unit)? {
+        val choose = (if (pattern) library.importPattern else library.importMaskTip) ?: return null
+        return {
+            choose(label) { filename ->
+                if (filename != null) {
+                    if (pattern) name = library.customPatterns[filename] ?: filename
+                    onSelect(filename)
+                }
+                succeeded = filename != null
+                revision++
+            }
+        }
+    }
+
+    @Composable
+    fun Notice(modifier: Modifier) {
+        val message = when (succeeded) {
+            null -> null
+            true -> if (pattern) stringResource(Res.string.brush_studio_pattern_toast_imported, name)
+            else stringResource(Res.string.brush_studio_toast_tip_imported)
+            false -> stringResource(
+                if (pattern) Res.string.brush_studio_pattern_toast_failed
+                else Res.string.brush_studio_toast_tip_import_failed,
+            )
+        }
+        PaintingActionToast(
+            message, if (succeeded == false) Res.drawable.ic_alert_triangle else Res.drawable.ic_check,
+            revision, onTimeout = { succeeded = null }, painter = { painterResource(it) },
+            modifier = modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        )
     }
 }
 
@@ -124,6 +166,7 @@ fun PaintingPatternPicker(
     textSub: Color = RevoTheme.colors.subText,
     title: String = stringResource(Res.string.brush_studio_pattern_title),
     importLabel: String = stringResource(Res.string.brush_studio_pattern_import),
+    feedback: @Composable BoxScope.() -> Unit = {},
     thumbnail: @Composable (BrushPatternItem) -> Unit,
 ) {
     val colors = RevoTheme.colors
@@ -180,6 +223,7 @@ fun PaintingPatternPicker(
                     dismiss()
                 }, onImport != null, textMain, textSub, thumbnail)
             }
+            feedback()
         }
     }
 }

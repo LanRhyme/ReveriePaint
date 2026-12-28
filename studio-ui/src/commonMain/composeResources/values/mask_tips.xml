@@ -18,4 +18,6 @@
     <string name="brush_studio_masking_fade">Fade</string>
     <string name="brush_studio_masking_softness">Softness</string>
     <string name="brush_gate_auto_tip_only">Not supported by image tips (parametric tips only)</string>
+    <string name="brush_studio_toast_tip_imported">Custom tip imported successfully</string>
+    <string name="brush_studio_toast_tip_import_failed">Failed to import brush tip</string>
 </resources>

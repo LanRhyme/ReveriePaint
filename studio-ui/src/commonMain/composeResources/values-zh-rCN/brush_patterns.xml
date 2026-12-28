@@ -6,4 +6,6 @@
     <string name="brush_studio_tip_filter_custom">自定义</string>
     <string name="brush_studio_pattern_title">材质纹理贴图</string>
     <string name="brush_studio_pattern_import">导入图案</string>
+    <string name="brush_studio_pattern_toast_imported">已导入纹理图案: %1$s</string>
+    <string name="brush_studio_pattern_toast_failed">纹理图案导入失败</string>
 </resources>

@@ -18,4 +18,6 @@
     <string name="brush_studio_scatter_axes">散布轴向</string>
     <string name="brush_studio_scatter_both">双轴扩散</string>
     <string name="brush_studio_scatter_normal">仅沿法线</string>
+    <string name="brush_studio_toast_tip_imported">自定义笔尖叼进来啦</string>
+    <string name="brush_studio_toast_tip_import_failed">笔尖没叼进来喵</string>
 </resources>

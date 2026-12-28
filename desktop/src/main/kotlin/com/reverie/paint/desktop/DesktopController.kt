@@ -504,11 +504,19 @@ internal class DesktopController(
         }
     }
 
-    private fun importBrushAsset(title: String, store: DesktopBrushAssetStore, selected: (String) -> Unit) {
+    private fun importBrushAsset(title: String, store: DesktopBrushAssetStore, selected: (String?) -> Unit) {
         val library = state.presets
         val preset = state.activePreset?.filename
         if (preset == null && state.kritaAvailable) return
-        assetFile(title, store.extensions, false, store::install) { asset ->
+        assetFile(title, store.extensions, false, { file ->
+            // The still-open picker owns import feedback. Do not stack a file-error dialog over it.
+            try {
+                store.install(file)
+            } catch (_: IOException) {
+                null
+            }
+        }) { asset ->
+            if (asset == null) return@assetFile selected(null)
             val entry = asset.filename to asset.label
             if (store === prefs.brushAssets.patterns) library.customPatterns = library.customPatterns + entry
             else library.customMaskTips = library.customMaskTips + entry

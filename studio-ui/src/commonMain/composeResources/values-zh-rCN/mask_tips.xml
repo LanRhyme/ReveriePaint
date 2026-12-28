@@ -18,4 +18,6 @@
     <string name="brush_studio_masking_fade">硬度 (Fade)</string>
     <string name="brush_studio_masking_softness">柔和度 (Softness)</string>
     <string name="brush_gate_auto_tip_only">图片笔尖不支持（仅作用于参数化笔尖）</string>
+    <string name="brush_studio_toast_tip_imported">自定义笔尖导入成功</string>
+    <string name="brush_studio_toast_tip_import_failed">笔尖导入失败</string>
 </resources>

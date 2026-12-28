@@ -6,4 +6,6 @@
     <string name="brush_studio_tip_filter_custom">カスタム</string>
     <string name="brush_studio_pattern_title">テクスチャパターン</string>
     <string name="brush_studio_pattern_import">パターンをインポート</string>
+    <string name="brush_studio_pattern_toast_imported">テクスチャパターンをインポートしました: %1$s</string>
+    <string name="brush_studio_pattern_toast_failed">テクスチャパターンのインポートに失敗しました</string>
 </resources>

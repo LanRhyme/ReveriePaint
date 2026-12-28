@@ -6,4 +6,6 @@
     <string name="brush_studio_tip_filter_custom">Custom</string>
     <string name="brush_studio_pattern_title">Texture Pattern</string>
     <string name="brush_studio_pattern_import">Import Pattern</string>
+    <string name="brush_studio_pattern_toast_imported">Imported texture pattern: %1$s</string>
+    <string name="brush_studio_pattern_toast_failed">Failed to import pattern</string>
 </resources>
