@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -33,13 +34,21 @@ class StudioCanvasTransform(
     val apply: (StudioTransform) -> Unit,
     val dismiss: () -> Unit,
     val allowAdvanced: Boolean = true,
+    val puppetPreview: () -> StudioPuppetPreview? = { null },
 ) : StudioCanvasEdit(preview) {
     internal val draft = TransformDraft()
     internal var details by mutableStateOf(false)
     internal var activeHandle by mutableIntStateOf(-1)
 
-    internal fun canApply(state: StudioState) = activeHandle < 0 && state.available(Command.Transform) &&
-        (allowAdvanced || draft.value.affine) && draft.valid && draft.value.intersects(state.document, source)
+    internal fun canApply(state: StudioState): Boolean {
+        val value = draft.value
+        if (activeHandle >= 0 || !state.available(Command.Transform) || !draft.valid ||
+            (!allowAdvanced && !value.affine) || !value.intersects(state.document, source)
+        ) return false
+        val puppet = value.puppet ?: return true
+        val solved = puppetPreview() ?: return false
+        return solved.plan == puppet && solved.hasMesh
+    }
 
     fun key(state: StudioState, event: KeyEvent): Boolean {
         if (details) return false
@@ -53,6 +62,7 @@ class StudioCanvasTransform(
         when {
             event.isCtrlPressed -> if (event.key == Key.Z && !event.isShiftPressed) draft.undo()
             event.key == Key.Enter || event.key == Key.NumPadEnter -> if (canApply(state)) apply(draft.value)
+            event.key == Key.Delete || event.key == Key.Backspace -> draft.deletePin()
             event.key == Key.DirectionLeft -> draft.nudge(-step, 0f)
             event.key == Key.DirectionRight -> draft.nudge(step, 0f)
             event.key == Key.DirectionUp -> draft.nudge(0f, -step)
@@ -85,6 +95,13 @@ internal fun CanvasTransformOverlay(
     } else {
         LaunchedEffect(editor, draft.value) { editor.requestPreview(draft.value) }
     }
+    val solution = if (draft.value.puppet != null) editor.puppetPreview() else null
+    if (solution != null && solution.plan == draft.value.puppet && !solution.hasMesh) {
+        LaunchedEffect(editor, solution.plan.density) {
+            state.actions.show(Res.string.recent_unavailable, Res.drawable.ic_tf_puppet)
+        }
+    }
+    val wire = remember { Path() }
     var origin by remember { mutableStateOf(Offset.Unspecified) }
     Box(
         modifier.fillMaxSize().clipToBounds().onGloballyPositioned { origin = it.positionInRoot() },
@@ -95,14 +112,22 @@ internal fun CanvasTransformOverlay(
                 .pointerHoverIcon(PointerIcon.Hand)
                 .transformGestures(
                     draft, grid, enabled, editor.source, document.width, document.height,
-                    viewport, state.appearance.gestures.wheelPercent,
+                    viewport, state.appearance.gestures.wheelPercent, editor.puppetPreview,
                 ) { editor.activeHandle = it },
         ) {
             if (size.minDimension <= 0f || viewport.width <= 0 || viewport.height <= 0) return@Canvas
             val frame = CanvasTransformFrame(
                 viewport, editor.source, draft.value, size.toIntSize(), density, editor.activeHandle,
             )
-            drawTransformHandles(frame, editor.activeHandle, accent)
+            val puppet = draft.value.puppet
+            if (puppet != null) {
+                if (draft.showPuppetMesh && solution != null && solution.plan.density == puppet.density) {
+                    drawPuppetWire(frame, solution, wire)
+                }
+                drawPuppetPins(frame, puppet, draft.selectedPin, accent)
+            } else {
+                drawTransformHandles(frame, editor.activeHandle, accent)
+            }
         }
         StudioTransformPanel(
             draft, editor.source, editor.allowAdvanced, editor.canApply(state),

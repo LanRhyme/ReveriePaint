@@ -1747,16 +1747,6 @@
     <string name="layer_stroke_rasterize_confirm">Bake stroke effect into normal pixels?</string>
 
     <!-- Painting: Transform, Liquify & Selection -->
-    <string name="transform_mode_puppet">Puppet Warp</string>
-    <string name="transform_puppet_show_mesh">Show Mesh</string>
-    <string name="transform_puppet_density">Density</string>
-    <string name="transform_puppet_density_sparse">Sparse</string>
-    <string name="transform_puppet_density_normal">Normal</string>
-    <string name="transform_puppet_density_dense">Dense</string>
-    <string name="transform_puppet_pin_forward">Forward</string>
-    <string name="transform_puppet_pin_backward">Backward</string>
-    <string name="transform_puppet_pin_delete">Delete Pin</string>
-    <string name="transform_puppet_depth_label">Depth %1$d</string>
     <string name="crop_apply">Apply Crop</string>
     <string name="liquify_push">Push</string>
     <string name="liquify_bloat">Bloat</string>

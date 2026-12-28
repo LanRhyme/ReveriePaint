@@ -29,6 +29,7 @@ import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.BrushGroupIds
 import com.reverie.paint.model.LinearGuideStroke
 import com.reverie.paint.model.Point2D
+import com.reverie.paint.model.PuppetWarpGeometry
 import com.reverie.paint.model.QuickShapeAssistPolicy
 import com.reverie.paint.model.ShapeType
 import com.reverie.paint.model.symmetryTransforms
@@ -932,9 +933,12 @@ internal class DesktopSession(
         }
     }
 
+    private fun StudioPuppet.pack(): FloatArray =
+        floatArrayOf(density.toFloat()) + PuppetWarpGeometry.packPins(pins)
+
     fun transformPreview(
         targets: List<Int>, selection: TransformSelection, onFailure: (Throwable) -> Unit,
-        done: (DesktopEditPreview<StudioTransform>, CanvasArea) -> Unit,
+        done: (DesktopEditPreview<StudioTransform>, CanvasArea, () -> StudioPuppetPreview?) -> Unit,
     ) {
         val document = state.document
         val indices = targets.toIntArray()
@@ -956,19 +960,30 @@ internal class DesktopSession(
             publish {
                 state.busy = false
                 if (state.document != original) return@publish
+                // DesktopEditPreview publishes one result before starting the next render.
+                // Do not hit-test a mesh until its matching image is on the canvas.
+                var pending: StudioPuppetPreview? = null
+                var displayed by mutableStateOf<StudioPuppetPreview?>(null)
                 val preview = DesktopEditPreview<StudioTransform>(
                     original, engine, ::publish, onFailure, maxSide = Core.MAX_CANVAS_PREVIEW_SIDE,
+                    onFrame = { displayed = pending },
                 ) { w, h, plan ->
                     check(workerDocument === original)
                     with(plan) {
-                        Core.renderLayersTransform(
+                        val geometry = puppet?.let { arrayOfNulls<FloatArray>(1) }
+                        val pixels = Core.renderLayersTransform(
                             w, h, indices, rect, tx, ty, scaleX, scaleY, rotation, nearest, selection.code,
                             quad = quad?.toFloatArray(),
                             mesh = mesh?.toFloatArray(),
+                            puppet = puppet?.pack(), puppetResult = geometry,
                         )
+                        pending = puppet?.let {
+                            checkNotNull(StudioPuppetPreview.unpack(it, checkNotNull(geometry?.single())))
+                        }
+                        pixels
                     }
                 }
-                done(preview, bounds)
+                done(preview, bounds) { displayed }
             }
         }
     }
@@ -992,6 +1007,7 @@ internal class DesktopSession(
                 targets.toIntArray(), rect, tx, ty, scaleX, scaleY, rotation, nearest, selection.code,
                 quad = quad?.toFloatArray(),
                 mesh = mesh?.toFloatArray(),
+                puppet = puppet?.pack(),
             )
         }
     }

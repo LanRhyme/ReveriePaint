@@ -19,6 +19,7 @@ internal class DesktopEditPreview<T : Any>(
     private val publish: (() -> Unit) -> Unit,
     private val failed: (Throwable) -> Unit,
     private val maxSide: Int = 512,
+    private val onFrame: () -> Unit = {},
     private val renderPixels: (Int, Int, T) -> ByteArray?,
 ) : AutoCloseable {
     var image by mutableStateOf<ImageBitmap?>(null)
@@ -52,7 +53,10 @@ internal class DesktopEditPreview<T : Any>(
                 } else {
                     // Even when rendering takes longer than the input interval, a continuous drag
                     // must still show progress. Only the most recent waiting request is started.
-                    result.fold({ image = it.asComposeImageBitmap() }, failed)
+                    result.fold({
+                        image = it.asComposeImageBitmap()
+                        onFrame()
+                    }, failed)
                     if (replacement != null && replacement != plan) request(replacement)
                 }
             }

@@ -4346,16 +4346,6 @@
     <string name="layer_mask_editing_hint">編輯中 · 黑遮白顯</string>
     <string name="layer_mask_idle_hint">點按編輯遮色片</string>
     <string name="layer_mask_linked_badge">已連結遮色片</string>
-    <string name="transform_mode_puppet">操控變形</string>
-    <string name="transform_puppet_show_mesh">顯示網格</string>
-    <string name="transform_puppet_density">密度</string>
-    <string name="transform_puppet_density_sparse">稀疏</string>
-    <string name="transform_puppet_density_normal">標準</string>
-    <string name="transform_puppet_density_dense">密集</string>
-    <string name="transform_puppet_pin_forward">上移層級</string>
-    <string name="transform_puppet_pin_backward">下移層級</string>
-    <string name="transform_puppet_pin_delete">刪除圖釘</string>
-    <string name="transform_puppet_depth_label">層級 %1$d</string>
     <string name="tablet_usb_error_unsupported">USB 直連因數位板報告格式不相容已自動斷開，請切回系統原生模式並重新插拔連接線恢復輸入</string>
     <string name="tablet_usb_error_claim">未能接管 USB 介面 (%s)，請切回系統原生模式，若數位板無回應請重新插拔連接線</string>
     <string name="tablet_usb_error_denied">未授予 USB 權限，將繼續使用系統原生模式</string>

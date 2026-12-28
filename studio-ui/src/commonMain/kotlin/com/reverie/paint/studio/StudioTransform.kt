@@ -13,7 +13,7 @@ import com.reverie.paint.model.TransformMode
 import com.reverie.paint.model.TransformSnap
 import kotlin.math.*
 
-/** Signed scale, clockwise rotation and translation. An absolute quad or mesh supersedes the affine placement. */
+/** Signed scale, clockwise rotation and translation. Absolute control points supersede the affine placement. */
 data class StudioTransform(
     val tx: Float = 0f,
     val ty: Float = 0f,
@@ -23,11 +23,13 @@ data class StudioTransform(
     val nearest: Boolean = false,
     val quad: StudioQuad? = null,
     val mesh: StudioMesh? = null,
+    val puppet: StudioPuppet? = null,
 ) {
-    internal val affine get() = quad == null && mesh == null
+    internal val affine get() = quad == null && mesh == null && puppet == null
     val valid: Boolean get() = abs(tx) <= 32768f && abs(ty) <= 32768f && rotation in -180f..180f &&
         abs(scaleX) in .01f..16f && abs(scaleY) in .01f..16f &&
-        (quad == null || mesh == null) && quad?.valid != false && mesh?.valid != false
+        (quad == null || mesh == null) && (puppet == null || (quad == null && mesh == null)) &&
+        quad?.valid != false && mesh?.valid != false && puppet?.valid != false
 
     /** Edge contact alone has zero area. Test both pairs of separating axes, including the rotated pair. */
     fun intersects(document: StudioDocument, source: CanvasArea = document.transformSource): Boolean {
@@ -38,6 +40,8 @@ data class StudioTransform(
         ) return false
         if (quad != null) return quad.intersects(width, height)
         if (mesh != null) return mesh.intersects(width, height)
+        // Pin positions alone cannot bound the silhouette. The renderer checks the deformed triangles.
+        if (puppet != null) return true
         val w = width * .5
         val h = height * .5
         val x = source.x + source.width * .5 + tx - w
@@ -101,6 +105,8 @@ internal open class TransformFrame(
         projection?.toScreen(translated + dx + dy) ?: (center + dx * fit + dy * fit)
 
     fun screen(point: Offset) = projection?.toScreen(point) ?: (canvas.topLeft + point * fit)
+
+    fun toDocument(point: Offset) = projection?.toDoc(point) ?: ((point - canvas.topLeft) / fit)
 
     val mesh = value.mesh
     val perspective = value.quad != null
@@ -233,14 +239,21 @@ internal class TransformDraft(initial: TransformDraft? = null) {
     var snap: Boolean by mutableStateOf(initial?.snap ?: false)
     val valid get() = text.all { (field, raw) -> parse(field, raw) != null }
 
-    private data class Snapshot(val transform: StudioTransform, val locked: Boolean, val mode: TransformMode)
+    var selectedPin by mutableIntStateOf(-1)
+        private set
+    var showPuppetMesh by mutableStateOf(true)
+    private var puppetDensity = com.reverie.paint.model.PuppetWarpGeometry.DENSITY_NORMAL
+
+    private data class Snapshot(
+        val transform: StudioTransform, val locked: Boolean, val mode: TransformMode, val selectedPin: Int,
+    )
     private val history = TransformGestureHistory<Snapshot>()
     private var gesture: Snapshot? by mutableStateOf(null)
     private var hasHistory by mutableStateOf(false)
     val canUndo get() = hasHistory && gesture == null
 
     fun beginGesture() {
-        if (gesture == null) gesture = Snapshot(value, locked, mode)
+        if (gesture == null) gesture = Snapshot(value, locked, mode, selectedPin)
     }
 
     fun endGesture(cancelled: Boolean = false) {
@@ -258,10 +271,12 @@ internal class TransformDraft(initial: TransformDraft? = null) {
 
     private fun restore(snapshot: Snapshot) {
         text.clear()
-        // Standard and free share one geometry. Quad and mesh snapshots need matching controls.
+        // Standard and free share one geometry. Other modes need matching controls.
         if (!value.affine || !snapshot.transform.affine) mode = snapshot.mode
         value = snapshot.transform
         locked = snapshot.locked
+        selectedPin = snapshot.selectedPin
+        value.puppet?.let { puppetDensity = it.density }
     }
 
     fun undo() {
@@ -270,26 +285,64 @@ internal class TransformDraft(initial: TransformDraft? = null) {
         hasHistory = history.canUndo
     }
 
+    fun startPinGesture(pin: PuppetGesture?) {
+        if (pin == null) {
+            selectedPin = -1
+            return
+        }
+        beginGesture()
+        selectedPin = pin.index
+        update(value.copy(puppet = pin.initial))
+    }
+
+    fun setPuppetDensity(density: Int) {
+        val puppet = value.puppet ?: return
+        val next = puppet.copy(density = density)
+        if (gesture != null || !next.valid) return
+        puppetDensity = density
+        update(value.copy(puppet = next))
+    }
+
+    fun changePinDepth(delta: Int) {
+        val puppet = value.puppet ?: return
+        val pin = puppet.pins.getOrNull(selectedPin) ?: return
+        if (gesture != null) return
+        val next = pin.copy(depth = (pin.depth + delta).coerceIn(-10, 10))
+        update(value.copy(puppet = puppet.replace(selectedPin, next)))
+    }
+
+    fun deletePin() {
+        val puppet = value.puppet ?: return
+        if (gesture != null || selectedPin !in puppet.pins.indices) return
+        val pins = puppet.pins.toMutableList().apply { removeAt(selectedPin) }
+        update(value.copy(puppet = puppet.copy(pins = pins)))
+        selectedPin = -1
+    }
+
     fun nudge(dx: Float, dy: Float) {
         if (!valid) return
         val tx = (value.tx + dx).coerceIn(-32768f, 32768f)
         val ty = (value.ty + dy).coerceIn(-32768f, 32768f)
         val shift = Offset(tx - value.tx, ty - value.ty)
-        val next = value.copy(tx = tx, ty = ty).mapPoints { it + shift }
+        val puppet = value.puppet
+        if (puppet != null && puppet.pins.isEmpty()) return
+        val next = value.copy(tx = tx, ty = ty, puppet = puppet?.nudge(selectedPin, shift)).mapPoints { it + shift }
         if (next.valid) update(next)
     }
 
     fun selectMode(next: TransformMode, source: CanvasArea) {
         if (mode == next || gesture != null) return
         // Android seeds each new set of controls from the settled source bounds.
+        val base = value.copy(quad = null, mesh = null, puppet = null)
         val initial = when (next) {
-            TransformMode.PERSPECTIVE -> value.copy(quad = StudioQuad.from(source), mesh = null)
-            TransformMode.DISTORT -> value.copy(quad = null, mesh = StudioMesh.from(source))
-            TransformMode.STANDARD, TransformMode.FREE -> value.copy(quad = null, mesh = null)
-            else -> return
+            TransformMode.PERSPECTIVE -> base.copy(quad = StudioQuad.from(source))
+            TransformMode.DISTORT -> base.copy(mesh = StudioMesh.from(source))
+            TransformMode.PUPPET -> base.copy(puppet = StudioPuppet(density = puppetDensity))
+            TransformMode.STANDARD, TransformMode.FREE -> base
         }
         if (!initial.valid) return
         mode = next
+        selectedPin = -1
         value = initial
     }
 
@@ -369,7 +422,7 @@ internal class TransformDraft(initial: TransformDraft? = null) {
 
     private fun recordChange(next: StudioTransform) {
         if (gesture == null && value != next) {
-            history.push(Snapshot(value, locked, mode))
+            history.push(Snapshot(value, locked, mode, selectedPin))
             hasHistory = true
         }
     }
@@ -393,6 +446,7 @@ internal class TransformDraft(initial: TransformDraft? = null) {
         text.clear()
         value = StudioTransform()
         mode = TransformMode.STANDARD
+        selectedPin = -1
         locked = true
         gesture = null
         hasHistory = false

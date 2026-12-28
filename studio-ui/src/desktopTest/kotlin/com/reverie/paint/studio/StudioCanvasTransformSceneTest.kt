@@ -59,11 +59,12 @@ class StudioCanvasTransformSceneTest {
         private var image by mutableStateOf<ImageBitmap?>(null)
         val requests = mutableListOf<StudioTransform>()
         val commits = mutableListOf<StudioTransform>()
+        var solved by mutableStateOf<StudioPuppetPreview?>(null)
         var cancelled = false
         val editor = StudioCanvasTransform(
             CanvasArea(74, 62, 160, 110), { image }, { requests += it },
             { commits += it; visible = false }, { cancelled = true; visible = false },
-            allowAdvanced = allowAdvanced,
+            allowAdvanced = allowAdvanced, puppetPreview = { solved },
         )
         val draft get() = editor.draft
         val frame get() = CanvasTransformFrame(state.viewport, editor.source, draft.value, size, 1f)
@@ -331,11 +332,62 @@ class StudioCanvasTransformSceneTest {
         assertEquals(changed, ui.commits.single().mesh)
     }
 
+    @Test fun puppetPinsRequireTheirOwnMeshAndStayEditableAcrossPreviewUpdates() = Editor().use { ui ->
+        ui.chooseModeItem(Res.string.transform_mode_standard, Res.string.transform_mode_puppet)
+        val initial = assertNotNull(ui.draft.value.puppet)
+        assertFalse(ui.editor.canApply(ui.state))
+        val rest = floatArrayOf(74f, 62f, 234f, 62f, 234f, 172f, 74f, 172f)
+        val packed = floatArrayOf(4f, 2f) + rest + floatArrayOf(0f, 1f, 2f, 0f, 2f, 3f) + rest + floatArrayOf(0f, 1f)
+        ui.solved = assertNotNull(StudioPuppetPreview.unpack(initial, packed))
+        ui.render()
+        assertTrue(ui.editor.canApply(ui.state))
+        ui.click(Res.string.transform_puppet_show_mesh)
+        assertFalse(ui.draft.showPuppetMesh)
+        val start = ui.state.viewport.docToScreen(Offset(130f, 110f))
+        val end = ui.state.viewport.docToScreen(Offset(159f, 124f))
+        ui.pointer(Press, start)
+        ui.pointer(Move, (start + end) / 2f)
+        ui.publish()
+        ui.pointer(Move, end)
+        ui.pointer(Release, end)
+        val changed = assertNotNull(ui.draft.value.puppet)
+        val pin = changed.pins.single()
+        assertEquals(130f, pin.restX, .001f)
+        assertEquals(159f, pin.curX, .001f)
+        assertEquals(124f, pin.curY, .001f)
+        assertFalse(ui.editor.canApply(ui.state))
+        ui.click(Res.string.transform_puppet_pin_forward)
+        assertEquals(1, ui.draft.value.puppet?.pins?.single()?.depth)
+        ui.click(Res.string.transform_puppet_pin_delete)
+        assertTrue(ui.draft.value.puppet!!.pins.isEmpty())
+        ui.undoGesture()
+        ui.undoGesture()
+        assertEquals(changed, ui.draft.value.puppet)
+        ui.solved = ui.solved!!.copy(plan = changed)
+        ui.render()
+        ui.click(Res.string.common_done)
+        assertEquals(changed, ui.commits.single().puppet)
+    }
+
+    @Test fun invalidPuppetGeometryIsRejectedBeforeHitTesting() {
+        val valid = floatArrayOf(3f, 1f, 1f, 1f, 2f, 1f, 1f, 2f, 0f, 1f, 2f, 1f, 1f, 2f, 1f, 1f, 2f, 0f)
+        val plan = StudioPuppet()
+        assertNotNull(StudioPuppetPreview.unpack(plan, valid))
+        for (index in valid.indices) {
+            assertNull(StudioPuppetPreview.unpack(plan, valid.copyOf().apply { this[index] = Float.NaN }))
+        }
+        assertNull(StudioPuppetPreview.unpack(plan, valid.copyOf().apply { this[1] = Float.MAX_VALUE }))
+        assertNull(StudioPuppetPreview.unpack(plan, valid.copyOf(valid.size - 1)))
+        assertNull(StudioPuppetPreview.unpack(plan, valid + 0f))
+        assertFalse(assertNotNull(StudioPuppetPreview.unpack(plan, floatArrayOf(0f, 0f))).hasMesh)
+    }
+
     @Test fun copyingInPlaceOffersOnlyTheAffineModes() = Editor(allowAdvanced = false).use { ui ->
         ui.click(Res.string.transform_mode_standard)
         assertNotNull(ui.find(Res.string.transform_mode_free))
         assertNull(ui.find(Res.string.transform_mode_perspective))
         assertNull(ui.find(Res.string.transform_mode_distort))
+        assertNull(ui.find(Res.string.transform_mode_puppet))
     }
 
     @Test fun stretchingAnEdgeInStandardModeKeepsTheNextCornerProportional() = Editor().use { ui ->

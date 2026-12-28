@@ -1722,16 +1722,6 @@
     <string name="layer_stroke_rasterize_confirm">确定将当前图层的描边效果固化为普通像素吗？</string>
 
     <!-- Painting: Transform, Liquify & Selection -->
-    <string name="transform_mode_puppet">操控变形</string>
-    <string name="transform_puppet_show_mesh">显示网格</string>
-    <string name="transform_puppet_density">密度</string>
-    <string name="transform_puppet_density_sparse">稀疏</string>
-    <string name="transform_puppet_density_normal">标准</string>
-    <string name="transform_puppet_density_dense">密集</string>
-    <string name="transform_puppet_pin_forward">上移层级</string>
-    <string name="transform_puppet_pin_backward">下移层级</string>
-    <string name="transform_puppet_pin_delete">删除图钉</string>
-    <string name="transform_puppet_depth_label">层级 %1$d</string>
     <string name="crop_apply">应用裁剪</string>
     <string name="liquify_push">推拉</string>
     <string name="liquify_bloat">膨胀</string>

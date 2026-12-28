@@ -4346,16 +4346,6 @@
     <string name="layer_mask_editing_hint">正在涂蒙版 · 黑遮白显喵</string>
     <string name="layer_mask_idle_hint">戳一下开始涂蒙版</string>
     <string name="layer_mask_linked_badge">拴在一起啦</string>
-    <string name="transform_mode_puppet">提线捏捏变形</string>
-    <string name="transform_puppet_show_mesh">瞄一眼网格</string>
-    <string name="transform_puppet_density">网格疏密</string>
-    <string name="transform_puppet_density_sparse">稀疏</string>
-    <string name="transform_puppet_density_normal">刚刚好</string>
-    <string name="transform_puppet_density_dense">密密麻麻</string>
-    <string name="transform_puppet_pin_forward">垫到上层</string>
-    <string name="transform_puppet_pin_backward">塞到下层</string>
-    <string name="transform_puppet_pin_delete">拔掉图钉</string>
-    <string name="transform_puppet_depth_label">层级 %1$d</string>
     <string name="tablet_usb_error_unsupported">USB 直连认不出这块板子的包裹格式已经自动松手啦，切回系统原生模式再拔插一下线吧喵</string>
     <string name="tablet_usb_error_claim">没抓稳 USB 接口 (%s)，切回系统原生模式就好，要是板子发呆请重新拔插线喵</string>
     <string name="tablet_usb_error_denied">没给 USB 小钥匙，继续用系统原生模式喵</string>

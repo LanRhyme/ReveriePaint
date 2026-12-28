@@ -420,7 +420,7 @@ internal class DesktopController(
     private fun openTransform(selection: TransformSelection = TransformSelection.Keep) {
         val targets = state.transformTargets()
         if (targets.isEmpty() || blocked) return
-        session.transformPreview(targets, selection, ::previewFailure) { preview, bounds ->
+        session.transformPreview(targets, selection, ::previewFailure) { preview, bounds, puppetPreview ->
             if (blocked || state.transformTargets() != targets) {
                 preview.close()
                 return@transformPreview
@@ -435,6 +435,7 @@ internal class DesktopController(
                 },
                 dismiss = { if ((modal as? Modal.Transform)?.preview === preview) modal = null },
                 allowAdvanced = selection != TransformSelection.Copy,
+                puppetPreview = puppetPreview,
             )
             modal = Modal.Transform(preview, targets, bounds, editor)
         }

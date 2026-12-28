@@ -279,6 +279,7 @@ internal fun TransformPreview(
 internal fun Modifier.transformGestures(
     draft: TransformDraft, grid: DrawingGuideConfig?, enabled: Boolean, source: CanvasArea,
     width: Int, height: Int, viewport: StudioViewport? = null, wheelPercent: Int = 100,
+    puppetPreview: () -> StudioPuppetPreview? = { null },
     onHandle: (Int) -> Unit,
 ): Modifier = pointerInput(draft, grid, enabled, source, viewport, width, height, wheelPercent) {
     if (!enabled) return@pointerInput
@@ -313,21 +314,33 @@ internal fun Modifier.transformGestures(
             val area = size
             val frame = if (viewport == null) TransformFrame(width, height, source, initial, area, density)
             else CanvasTransformFrame(viewport, source, initial, area, density)
-            val handle = frame.hit(start)
-            val uniform = if (viewport == null) draft.locked else draft.mode == TransformMode.STANDARD
             down.consume()
-            onHandle(frame.activeIndex(handle))
-            draft.beginGesture()
-            var last = initial
+            val pin = initial.puppet?.let {
+                PuppetGesture.begin(
+                    it, draft.selectedPin, puppetPreview(), frame.toDocument(start), density / maxOf(.01f, frame.fit),
+                )
+            }
+            if (initial.puppet != null) {
+                draft.startPinGesture(pin)
+                if (pin == null) continue
+            } else {
+                draft.beginGesture()
+            }
+            val handle = if (pin == null) frame.hit(start) else TransformFrame.Handle.Move
+            val uniform = if (viewport == null) draft.locked else draft.mode == TransformMode.STANDARD
+            onHandle(pin?.index ?: frame.activeIndex(handle))
+            var last = draft.value
             var released = false
             try {
                 while (true) {
                     val next = awaitPointerEvent()
+                    if (pin != null && next.changes.any { it.id != down.id && it.pressed }) break
                     val p = next.changes.firstOrNull { it.id == down.id } ?: break
                     if (p.isConsumed || !p.position.isFinite || area != size || last != draft.value) break
                     p.consume()
                     val snap = draft.snap || next.keyboardModifiers.isShiftPressed
-                    last = frame.drag(handle, start, p.position, uniform, snap, grid)
+                    last = if (pin == null) frame.drag(handle, start, p.position, uniform, snap, grid)
+                    else initial.copy(puppet = pin.drag(frame.toDocument(p.position)))
                     draft.update(last)
                     if (!p.pressed) {
                         released = true

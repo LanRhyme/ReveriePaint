@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.model.PuppetWarpGeometry
 import com.reverie.paint.model.TransformMode
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.DrawableResource
@@ -131,6 +132,10 @@ internal fun StudioTransformPanel(
                             TransformMode.DISTORT, Res.drawable.ic_tf_distort,
                             stringResource(Res.string.transform_mode_distort),
                         ) else null,
+                        if (allowAdvanced) PaintingToolItem(
+                            TransformMode.PUPPET, Res.drawable.ic_tf_puppet,
+                            stringResource(Res.string.transform_mode_puppet),
+                        ) else null,
                         if (draft.value.affine) PaintingToolItem(
                             null, Res.drawable.ic_sliders, stringResource(Res.string.transform_numeric),
                         ) else null,
@@ -139,7 +144,16 @@ internal fun StudioTransformPanel(
                     onSelect = { if (it == null) onDetails() else draft.selectMode(it, source) },
                     active = true,
                 )
-                PaintingTransformTools(
+                val puppet = draft.value.puppet
+                if (puppet != null) {
+                    PaintingPuppetTools(
+                        draft.showPuppetMesh, puppet.density, draft.selectedPin in puppet.pins.indices,
+                        onToggleMesh = { draft.showPuppetMesh = !draft.showPuppetMesh },
+                        onDensity = draft::setPuppetDensity,
+                        onDepth = draft::changePinDepth,
+                        onDelete = draft::deletePin,
+                    )
+                } else PaintingTransformTools(
                     showNudge = showNudge,
                     snap = draft.snap,
                     onFlip = { draft.flip(it, source) },
@@ -151,4 +165,51 @@ internal fun StudioTransformPanel(
             }
         }
     }
+}
+
+@Composable
+fun PaintingPuppetTools(
+    showMesh: Boolean,
+    density: Int,
+    hasSelection: Boolean,
+    onToggleMesh: () -> Unit,
+    onDensity: (Int) -> Unit,
+    onDepth: (Int) -> Unit,
+    onDelete: () -> Unit,
+) {
+    PaintingToolActionButton(
+        painterResource(Res.drawable.ic_grid), stringResource(Res.string.transform_puppet_show_mesh),
+        active = showMesh, onClick = onToggleMesh,
+    )
+    val icon = Res.drawable.ic_tf_puppet
+    PaintingToolBubbleDropdown(
+        iconPainter = { painterResource(it) },
+        items = listOf(
+            PaintingToolItem(
+                PuppetWarpGeometry.DENSITY_SPARSE, icon, stringResource(Res.string.transform_puppet_density_sparse),
+            ),
+            PaintingToolItem(
+                PuppetWarpGeometry.DENSITY_NORMAL, icon, stringResource(Res.string.transform_puppet_density_normal),
+            ),
+            PaintingToolItem(
+                PuppetWarpGeometry.DENSITY_DENSE, icon, stringResource(Res.string.transform_puppet_density_dense),
+            ),
+        ),
+        selected = density,
+        labelOverride = stringResource(Res.string.transform_puppet_density),
+        onSelect = onDensity,
+    )
+    if (!hasSelection) return
+    PaintingToolActionButton(
+        painterResource(Res.drawable.ic_arrow_up), stringResource(Res.string.transform_puppet_pin_forward),
+        onClick = { onDepth(1) },
+    )
+    PaintingToolActionButton(
+        painterResource(Res.drawable.ic_arrow_down), stringResource(Res.string.transform_puppet_pin_backward),
+        onClick = { onDepth(-1) },
+    )
+    PaintingToolActionButton(
+        painterResource(Res.drawable.ic_trash), stringResource(Res.string.transform_puppet_pin_delete),
+        danger = true, onClick = onDelete,
+    )
 }

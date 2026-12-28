@@ -4351,16 +4351,6 @@
     <string name="layer_mask_editing_hint">編集中 · 黒で隠し白で表示</string>
     <string name="layer_mask_idle_hint">タップしてマスクを編集</string>
     <string name="layer_mask_linked_badge">リンク済みマスク</string>
-    <string name="transform_mode_puppet">パペットワープ</string>
-    <string name="transform_puppet_show_mesh">メッシュを表示</string>
-    <string name="transform_puppet_density">密度</string>
-    <string name="transform_puppet_density_sparse">粗め</string>
-    <string name="transform_puppet_density_normal">標準</string>
-    <string name="transform_puppet_density_dense">細密</string>
-    <string name="transform_puppet_pin_forward">前面へ</string>
-    <string name="transform_puppet_pin_backward">背面へ</string>
-    <string name="transform_puppet_pin_delete">ピンを削除</string>
-    <string name="transform_puppet_depth_label">深度 %1$d</string>
     <string name="tablet_usb_error_unsupported">ペンタブレットの HID レポート形式に未対応のため USB 直結を停止しました。システム標準モードに切り替えてケーブルを挿し直してください</string>
     <string name="tablet_usb_error_claim">USB インターフェースを取得できませんでした (%s)。システム標準モードに切り替え、反応しない場合はケーブルを挿し直してください</string>
     <string name="tablet_usb_error_denied">USB 権限が拒否されたためシステム標準モードを使用します</string>

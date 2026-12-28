@@ -23,8 +23,8 @@ import androidx.compose.ui.unit.dp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.LayerNodeType
-import com.reverie.paint.model.PuppetWarpGeometry
 import com.reverie.paint.model.TransformMode
+import com.reverie.paint.studio.PaintingPuppetTools
 import com.reverie.paint.studio.PaintingTransformFinishActions
 import com.reverie.paint.studio.PaintingTransformNudge
 import com.reverie.paint.studio.PaintingTransformTools
@@ -126,23 +126,11 @@ fun TransformPanel(
                 )
 
                 if (tfState.mode == TransformMode.PUPPET) {
-                    // 显示网格
-                    ToolActionButton(
-                        iconRes = R.drawable.ic_grid,
-                        label = stringResource(R.string.transform_puppet_show_mesh),
-                        active = tfState.puppetShowMesh,
-                        onClick = { tfState.puppetShowMesh = !tfState.puppetShowMesh },
-                    )
-                    // 网格密度
-                    ToolBubbleDropdown(
-                        items = listOf(
-                            ToolDropdownItemData(PuppetWarpGeometry.DENSITY_SPARSE, R.drawable.ic_tf_puppet, stringResource(R.string.transform_puppet_density_sparse)),
-                            ToolDropdownItemData(PuppetWarpGeometry.DENSITY_NORMAL, R.drawable.ic_tf_puppet, stringResource(R.string.transform_puppet_density_normal)),
-                            ToolDropdownItemData(PuppetWarpGeometry.DENSITY_DENSE, R.drawable.ic_tf_puppet, stringResource(R.string.transform_puppet_density_dense)),
-                        ),
-                        selected = tfState.puppetDensity,
-                        labelOverride = stringResource(R.string.transform_puppet_density),
-                        onSelect = { density ->
+                    val selIdx = tfState.selectedPuppetPin
+                    PaintingPuppetTools(
+                        tfState.puppetShowMesh, tfState.puppetDensity, selIdx in tfState.puppetPins.indices,
+                        onToggleMesh = { tfState.puppetShowMesh = !tfState.puppetShowMesh },
+                        onDensity = { density ->
                             if (tfState.puppetDensity != density) {
                                 tfState.puppetDensity = density
                                 if (vm.transformSession.previewBitmap != null) {
@@ -150,48 +138,24 @@ fun TransformPanel(
                                 }
                             }
                         },
+                        onDepth = { delta ->
+                            val prev = tfState.puppetPins
+                            val pin = prev.getOrNull(selIdx) ?: return@PaintingPuppetTools
+                            tfState.puppetPins = prev.toMutableList().apply {
+                                this[selIdx] = pin.copy(depth = (pin.depth + delta).coerceIn(-10, 10))
+                            }
+                            tfState.pushPuppetPinSnapshot(prev, selIdx)
+                            vm.solvePuppetWarp(tfState)
+                        },
+                        onDelete = {
+                            val prev = tfState.puppetPins
+                            if (selIdx !in prev.indices) return@PaintingPuppetTools
+                            tfState.puppetPins = prev.toMutableList().apply { removeAt(selIdx) }
+                            tfState.selectedPuppetPin = -1
+                            tfState.pushPuppetPinSnapshot(prev, selIdx)
+                            vm.solvePuppetWarp(tfState)
+                        },
                     )
-                    val selIdx = tfState.selectedPuppetPin
-                    if (selIdx in tfState.puppetPins.indices) {
-                        ToolActionButton(
-                            iconRes = R.drawable.ic_arrow_up,
-                            label = stringResource(R.string.transform_puppet_pin_forward),
-                            onClick = {
-                                val prev = tfState.puppetPins.toList()
-                                val list = prev.toMutableList()
-                                val p = list[selIdx]
-                                list[selIdx] = p.copy(depth = (p.depth + 1).coerceAtMost(10))
-                                tfState.puppetPins = list
-                                tfState.pushPuppetPinSnapshot(prev, selIdx)
-                                vm.solvePuppetWarp(tfState)
-                            },
-                        )
-                        ToolActionButton(
-                            iconRes = R.drawable.ic_arrow_down,
-                            label = stringResource(R.string.transform_puppet_pin_backward),
-                            onClick = {
-                                val prev = tfState.puppetPins.toList()
-                                val list = prev.toMutableList()
-                                val p = list[selIdx]
-                                list[selIdx] = p.copy(depth = (p.depth - 1).coerceAtLeast(-10))
-                                tfState.puppetPins = list
-                                tfState.pushPuppetPinSnapshot(prev, selIdx)
-                                vm.solvePuppetWarp(tfState)
-                            },
-                        )
-                        ToolActionButton(
-                            iconRes = R.drawable.ic_trash,
-                            label = stringResource(R.string.transform_puppet_pin_delete),
-                            danger = true,
-                            onClick = {
-                                val prev = tfState.puppetPins.toList()
-                                tfState.puppetPins = prev.toMutableList().apply { removeAt(selIdx) }
-                                tfState.selectedPuppetPin = -1
-                                tfState.pushPuppetPinSnapshot(prev, selIdx)
-                                vm.solvePuppetWarp(tfState)
-                            },
-                        )
-                    }
                 } else {
                     PaintingTransformTools(
                         showNudge = showDpad,

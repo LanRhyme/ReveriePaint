@@ -9,6 +9,16 @@
     <string name="transform_mode_free">自由</string>
     <string name="transform_mode_perspective">透视</string>
     <string name="transform_mode_distort">扭曲</string>
+    <string name="transform_mode_puppet">提线捏捏变形</string>
+    <string name="transform_puppet_show_mesh">瞄一眼网格</string>
+    <string name="transform_puppet_density">网格疏密</string>
+    <string name="transform_puppet_density_sparse">稀疏</string>
+    <string name="transform_puppet_density_normal">刚刚好</string>
+    <string name="transform_puppet_density_dense">密密麻麻</string>
+    <string name="transform_puppet_pin_forward">垫到上层</string>
+    <string name="transform_puppet_pin_backward">塞到下层</string>
+    <string name="transform_puppet_pin_delete">拔掉图钉</string>
+    <string name="transform_puppet_depth_label">层级 %1$d</string>
     <string name="transform_flip_h">水平翻转</string>
     <string name="transform_flip_v">垂直翻转</string>
     <string name="transform_flip">翻转</string>

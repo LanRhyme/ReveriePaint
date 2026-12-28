@@ -9,6 +9,16 @@
     <string name="transform_mode_free">自由</string>
     <string name="transform_mode_perspective">パースグリッド</string>
     <string name="transform_mode_distort">ゆがみ</string>
+    <string name="transform_mode_puppet">パペットワープ</string>
+    <string name="transform_puppet_show_mesh">メッシュを表示</string>
+    <string name="transform_puppet_density">密度</string>
+    <string name="transform_puppet_density_sparse">粗め</string>
+    <string name="transform_puppet_density_normal">標準</string>
+    <string name="transform_puppet_density_dense">細密</string>
+    <string name="transform_puppet_pin_forward">前面へ</string>
+    <string name="transform_puppet_pin_backward">背面へ</string>
+    <string name="transform_puppet_pin_delete">ピンを削除</string>
+    <string name="transform_puppet_depth_label">深度 %1$d</string>
     <string name="transform_flip_h">水平方向</string>
     <string name="transform_flip_v">垂直方向</string>
     <string name="transform_flip">反転</string>

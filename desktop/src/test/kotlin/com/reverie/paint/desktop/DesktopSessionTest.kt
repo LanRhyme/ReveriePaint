@@ -29,6 +29,7 @@ import com.reverie.paint.model.LayerSampling
 import com.reverie.paint.model.PickerAfterAction
 import com.reverie.paint.model.RenderScheduleMode
 import com.reverie.paint.model.SelectionShape
+import com.reverie.paint.model.PuppetPin
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.create.TemplateDetails
@@ -1554,6 +1555,51 @@ class DesktopSessionTest {
         waitForIo()
         assertEquals(color, pixel(7, 5))
         assertEquals(0, pixel(22, 8))
+    }
+
+    @Test fun puppetHitTestingFollowsThePublishedFrameAndClearsOnModeChange() {
+        event { session.create(100, 70, transparent = true) }
+        waitForIo()
+        edit {
+            state.diameter = 32f
+            state.color = Color(0xff2288aa)
+            down(24f, 32f, 1f, StudioTool.Brush)
+            up()
+        }
+        val before = pixel(24, 32)
+        val modal = openTransform(listOf(0))
+        val editor = modal.editor
+        val base = StudioPuppet()
+        val moved = base.copy(pins = listOf(PuppetPin(24f, 32f, 62f, 32f)))
+        event {
+            editor.requestPreview(StudioTransform(puppet = base))
+            editor.requestPreview(StudioTransform(puppet = moved))
+        }
+        waitForEditPreview(modal.preview)
+        val mesh = assertNotNull(editor.puppetPreview())
+        assertEquals(moved, mesh.plan)
+        assertTrue(mesh.mesh.numTris > 0)
+        assertEquals(mesh.mesh.numTris, mesh.order.size)
+        assertEquals(mesh.mesh.restVerts.size, mesh.deformed.size)
+        val image = assertNotNull(modal.preview.image).toPixelMap()
+        assertEquals(before, image[62, 32].toArgb())
+        assertEquals(0, image[24, 32].toArgb())
+        assertEquals(before, pixel(24, 32))
+        event { editor.requestPreview(StudioTransform()) }
+        waitForEditPreview(modal.preview)
+        assertNull(editor.puppetPreview())
+        val plan = StudioTransform(puppet = moved)
+        event { editor.requestPreview(plan) }
+        waitForEditPreview(modal.preview)
+        event { editor.apply(plan) }
+        waitForIo()
+        assertNull(controller.modal)
+        assertNull(session.error)
+        assertEquals(before, pixel(62, 32))
+        assertEquals(0, pixel(24, 32))
+        edit { command(Command.Undo) }
+        assertEquals(before, pixel(24, 32))
+        assertEquals(0, pixel(62, 32))
     }
 
     private fun selectFirstTwoDots() {

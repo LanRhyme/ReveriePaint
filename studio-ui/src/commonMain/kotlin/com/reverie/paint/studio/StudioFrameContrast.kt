@@ -29,7 +29,7 @@ internal fun Modifier.transformOutline(viewport: StudioViewport, edit: StudioCan
     if (edit !is StudioCanvasTransform) return this
     val contrast = rememberFrameContrast()
     return drawWithContent {
-        if (size.minDimension <= 0f || viewport.width <= 0 || viewport.height <= 0) {
+        if (edit.draft.value.puppet != null || size.minDimension <= 0f || viewport.width <= 0 || viewport.height <= 0) {
             drawContent()
             return@drawWithContent
         }
