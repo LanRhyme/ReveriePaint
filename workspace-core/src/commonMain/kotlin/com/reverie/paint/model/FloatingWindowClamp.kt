@@ -6,8 +6,7 @@ package com.reverie.paint.model
 /**
  * 悬浮窗原点夹取的结果容器。
  *
- * 拖拽期每帧要对 6 个窗各夹一次; 复用一个容器, 避免每帧产生 Pair 与两次装箱
- * (Float 只有 -128..127 命中装箱缓存)。只在主线程使用, 用完立即取值, 不跨帧保存。
+ * 拖拽时复用容器，避免每帧为多个窗创建 Pair 和装箱数值。只在主线程使用，用完立即取值。
  */
 class WindowOrigin {
     var x: Float = 0f
@@ -42,7 +41,7 @@ fun isFloatingWindowPositioned(x: Float, y: Float): Boolean =
  *
  * 同一组数字被两侧消费, 改这里即可两边同时生效:
  * - ui 侧: 各窗拖把手的 Compose 尺寸 (DragPillHandle / 顶栏 / 侧握把)
- * - core 侧: [com.reverie.paint.core.PaintViewModel.clampQuickWindowsToSafeArea]
+ * - core 侧: `PaintViewModel.clampQuickWindowsToSafeArea`
  *   在把手尚未测量 (首帧, 宿主测量早于子节点 place) 时的兜底夹取
  *
  * 放在 model 是因为 core 不能引用 ui, 而两侧都要用。
@@ -92,7 +91,7 @@ object DragGripSpec {
  *
  * 整窗就是把手时传入 gripLeft=0, gripTop=0, gripW=width, gripH=height。
  *
- * 「未定位哨兵」(x 与 y 同时 < 0, 常见 -1,-1) 的跳过逻辑由调用方 (PaintViewModel) 负责,
+ * 「未定位哨兵」的跳过逻辑由调用方负责，
  * 统一通过 [isFloatingWindowPositioned] / [isFloatingWindowUnpositioned] 判定, 本函数不认识哨兵。
  *
  * 结果写入调用方持有的 [out] 并原样返回 (便于链式取值), 热路径请复用同一个容器。
