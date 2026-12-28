@@ -68,7 +68,7 @@ x64 桌面应用使用 Kotlin Multiplatform、Compose Multiplatform 和 RevoUI�
 ./gradlew -PdesktopKritaBuild=../krita-source/build-desktop :desktop:test :desktop:distZip
 ```
 
-支持打开 PNG、JPEG 和部分分层 RGB8 PSD，分层绘画后可保存 OpenRaster 与兼容的静态 `.revp` 工程，或用新文件名导出分层 PSD。按 `Ctrl+T` 可平移、缩放、镜像或旋转选区和图层，按 `Ctrl+M` 可调整曲线、色阶、渐变映射等。可调整画布大小、使用导航器定位、把可见图层作为动画帧，用洋葱皮辅助绘制，按 `,` 和 `.` 翻帧，并导出 GIF 或 PNG 序列。可使用对称与透视辅助线、多色渐变、液化、混色盘和自定义快捷键，也可导入导出 GIMP 色板与渐变文件，或从图片提取配色。支持导入 PNG、GBR 和 ABR 采样笔尖，调整间距和旋转角度，并导出灰阶 GBR。桌面端默认将触笔输入视为满压鼠标，可在笔刷面板启用速度模拟压感。保留分组、填充层和克隆层时请保存为 OpenRaster。Linux 的 Krita 版还支持蒙版笔刷和传感器曲线编辑。硬件压感、关键帧动画工程、无限画布和应用插件仍需使用 Android 版。详见[桌面端使用与构建](docs/architecture/DESKTOP.md)，包括格式限制、内置 JRE 的便携包、可选的 Linux 应用菜单入口与交叉编译方法。
+支持打开 PNG、JPEG 和部分分层 RGB8 PSD，分层绘画后可保存 OpenRaster 与兼容的静态 `.revp` 工程，或用新文件名导出分层 PSD。按 `Ctrl+T` 可平移、缩放、镜像或旋转选区和图层，按 `Ctrl+M` 可调整曲线、色阶、渐变映射等。可调整画布大小、使用导航器定位、把可见图层作为动画帧，用洋葱皮辅助绘制，按 `,` 和 `.` 翻帧，并导出 GIF 或 PNG 序列。可使用对称与透视辅助线、多色渐变、液化、混色盘和自定义快捷键，也可导入导出 GIMP 色板与渐变文件，或从图片提取配色。支持导入 PNG、JPEG、静态无损 WebP、GBR 和 ABR 采样笔尖，调整间距和旋转角度，并导出灰阶 GBR。桌面端默认将触笔输入视为满压鼠标，可在笔刷面板启用速度模拟压感。保留分组、填充层和克隆层时请保存为 OpenRaster。Linux 的 Krita 版还支持蒙版笔刷和传感器曲线编辑。硬件压感、关键帧动画工程、无限画布和应用插件仍需使用 Android 版。详见[桌面端使用与构建](docs/architecture/DESKTOP.md)，包括格式限制、内置 JRE 的便携包、可选的 Linux 应用菜单入口与交叉编译方法。
 
 ### 使用 RevoUI 构建
 

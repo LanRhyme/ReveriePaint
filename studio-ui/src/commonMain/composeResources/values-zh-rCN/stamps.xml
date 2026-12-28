@@ -3,7 +3,7 @@
     <string name="stamps_empty">还没有自定义笔尖</string>
     <string name="stamps_builtin">内置笔尖</string>
     <string name="stamps_import">导入笔尖…</string>
-    <string name="stamps_formats">支持 PNG、JPEG、GBR 和 ABR 采样笔尖，仅导入形状，不含纹理和动态预设</string>
+    <string name="stamps_formats">支持 PNG、JPEG、静态无损 WebP、GBR 和 ABR 采样笔尖，仅导入形状，不含纹理和动态预设</string>
     <string name="stamps_export">导出 GBR…</string>
     <string name="stamps_grayscale">GBR 仅保存灰阶笔尖，不含颜色和旋转角度</string>
     <string name="stamps_limit">已达到 64 个笔尖的上限，请先删除一个笔尖</string>

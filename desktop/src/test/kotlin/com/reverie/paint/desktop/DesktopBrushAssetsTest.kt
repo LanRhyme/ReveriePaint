@@ -88,6 +88,10 @@ class DesktopBrushAssetsTest {
         val source = directory.resolve("Stencil.WeBP")
         DocumentFiles.export(source)
         val bytes = source.readBytes()
+        val main = readTips(source).single()
+        assertEquals("Stencil", main.name)
+        assertEquals(3 to 2, main.width to main.height)
+        assertContentEquals(ByteArray(pixels.size) { (pixels[it] ushr 24).toByte() }, main.mask)
         for (pattern in listOf(true, false)) {
             val kind = if (pattern) "patterns" else "brushes"
             fun library() = DesktopBrushAssetStore(directory, kind, pattern) { null }
@@ -108,7 +112,9 @@ class DesktopBrushAssetsTest {
             }
             source.writeBytes(bytes.copyOf().also { it[15] = 'X'.code.toByte() })
             assertEquals(FileError.FEATURES, assertFailsWith<FileFailure> { restored.install(source) }.issue)
+            assertEquals(FileError.FEATURES, assertFailsWith<FileFailure> { readTips(source) }.issue)
             source.writeBytes(bytes.copyOf(bytes.size - 2))
+            assertEquals(FileError.DAMAGED, assertFailsWith<FileFailure> { readTips(source) }.issue)
             assertEquals(FileError.DAMAGED, assertFailsWith<FileFailure> { restored.install(source) }.issue)
             assertEquals(mapOf(asset.filename to "Stencil"), restored.restore())
         }
@@ -123,6 +129,9 @@ class DesktopBrushAssetsTest {
         val image = store.image(store.install(source).filename)
         assertEquals(1500 to 8, image.width to image.height)
         assertEquals(pixels.first(), image.getRGB(1499, 7))
+        val main = readTips(source).single()
+        assertEquals(512 to 3, main.width to main.height)
+        assertContentEquals(readImageTip(image, "Large").mask, main.mask)
     }
 
     @Test fun largePngAndJpegUseTheSamePowerOfTwoSampleForTextureAndBothTips() {

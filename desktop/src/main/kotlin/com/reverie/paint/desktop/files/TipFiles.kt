@@ -32,7 +32,7 @@ internal fun readTips(file: File): List<ImportedTip> = fileIO(FileError.DAMAGED)
     checkFileSize(file)
     val stem = tipName(file.nameWithoutExtension.ifBlank { "Brush" })
     when (file.extension.lowercase()) {
-        "png", "jpg", "jpeg" -> listOf(readImageTip(readBrushRaster(file), stem))
+        in brushImageExtensions -> listOf(readImageTip(readBrushRaster(file), stem))
         "gbr" -> listOf(readGbr(file, stem))
         "abr" -> buildList {
             val base = stem.take(MAX_TIP_NAME - 6).dropLastWhile { it.isHighSurrogate() }

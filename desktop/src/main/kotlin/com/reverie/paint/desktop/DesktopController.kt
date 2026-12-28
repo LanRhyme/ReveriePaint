@@ -11,6 +11,7 @@ import com.reverie.paint.desktop.files.DocumentFiles
 import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.FileVersion
+import com.reverie.paint.desktop.files.brushImageExtensions
 import com.reverie.paint.desktop.files.canExportGradient
 import com.reverie.paint.desktop.files.readGradient
 import com.reverie.paint.desktop.files.writeGradient
@@ -716,7 +717,7 @@ internal class DesktopController(
             session.error = SessionError(Res.string.tip_missing)
             return
         }
-        val extensions = if (tip == null) listOf("gbr", "png", "jpg", "jpeg", "abr") else listOf("gbr")
+        val extensions = if (tip == null) listOf("gbr") + brushImageExtensions + "abr" else listOf("gbr")
         assetFile(title, extensions, tip != null, { file ->
             if (tip == null) StampImport.prepare(readTips(file)) else {
                 writeTip(file, tip)

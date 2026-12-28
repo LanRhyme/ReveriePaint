@@ -14,7 +14,7 @@ private const val MAX_IMAGE_METADATA = 2 * 1024 * 1024
  */
 internal fun ImageInputStream.checkPng(
     width: Int = 0, height: Int = 0, reservedPaper: Boolean = false, selectionMask: Boolean = false,
-    brushSource: Boolean = false,
+    brushSource: Boolean = false, onOrientation: ((Int) -> Unit)? = null,
 ): Boolean {
     valid(readLong() == 0x89504e470d0a1a0auL.toLong())
     val buffer = ByteArray(32 * 1024)
@@ -24,6 +24,7 @@ internal fun ImageInputStream.checkPng(
     var metadata = 0L
     var texts = 0
     var replaceable = true
+    var orientation: Int? = null
     do {
         val length = readInt()
         valid(length >= 0)
@@ -50,15 +51,22 @@ internal fun ImageInputStream.checkPng(
         }
         crc.reset()
         crc.update(type)
+        // A PNG eXIf chunk is a raw TIFF directory, without JPEG's APP1 prefix. Keep it together
+        // only for brush imports, after applying the aggregate metadata limit above.
+        val exif = brushSource && tag == "eXIf"
+        val data = if (exif && length > buffer.size) ByteArray(length) else buffer
         var remaining = length
         while (remaining > 0) {
-            val size = minOf(remaining, buffer.size)
-            readFully(buffer, 0, size)
-            crc.update(buffer, 0, size)
+            val size = minOf(remaining, data.size)
+            readFully(data, 0, size)
+            crc.update(data, 0, size)
             remaining -= size
         }
         valid(readUnsignedInt() == crc.value)
-        if (tag == "IHDR") {
+        if (exif) {
+            valid(orientation == null)
+            orientation = if (length < 8) 1 else orientationTag(ByteBuffer.wrap(data, 0, length))
+        } else if (tag == "IHDR") {
             val header = ByteBuffer.wrap(buffer)
             val w = header.int
             val h = header.int
@@ -78,6 +86,7 @@ internal fun ImageInputStream.checkPng(
     } while (tag != "IEND")
     valid(read() == -1)
     seek(0)
+    if (orientation != null) onOrientation?.invoke(orientation)
     return replaceable
 }
 

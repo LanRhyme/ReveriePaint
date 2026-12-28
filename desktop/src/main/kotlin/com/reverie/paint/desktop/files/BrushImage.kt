@@ -8,6 +8,8 @@ import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.stream.FileImageInputStream
 
+internal val brushImageExtensions = listOf("png", "jpg", "jpeg", "webp")
+
 /** Match the power-of-two sampling of Android brush imports. ImageIO rounds partial rows up. */
 internal fun brushSampleSize(width: Int, height: Int): Int {
     if (width !in 1..Core.MAX_SIDE || height !in 1..Core.MAX_SIDE) fail(FileError.LIMIT)
@@ -18,12 +20,27 @@ internal fun brushSampleSize(width: Int, height: Int): Int {
 }
 
 /** Only source assets may be quantized. Documents, archive entries and stored masks stay strict. */
-internal fun readBrushRaster(file: File): BufferedImage = FileImageInputStream(file).use { input ->
+internal fun readBrushRaster(file: File): BufferedImage =
+    if (file.extension.equals("webp", true)) readBrushWebp(file) else readPngOrJpeg(file)
+
+/** Reuse the static VP8L reader, with the same power-of-two sampling as PNG and JPEG imports. */
+private fun readBrushWebp(source: File): BufferedImage {
+    val header = readFlatExport(source, edge = null)
+    val step = brushSampleSize(header.width, header.height)
+    val edge = (maxOf(header.width, header.height) + step - 1) / step
+    val decoded = readFlatExport(source, edge)
+    if (decoded.width != header.width || decoded.height != header.height) fail(FileError.CHANGED)
+    return decoded.image ?: fail(FileError.DAMAGED)
+}
+
+private fun readPngOrJpeg(file: File): BufferedImage = FileImageInputStream(file).use { input ->
     val png = file.extension.equals("png", true)
-    val orientation = if (png) {
-        input.checkPng(brushSource = true)
-        1
-    } else input.jpegOrientation()
+    var orientation = 1
+    if (png) {
+        input.checkPng(brushSource = true) { orientation = it }
+    } else {
+        orientation = input.jpegOrientation()
+    }
     withImageReader(input, png, brushSource = true) { reader, w, h ->
         val step = brushSampleSize(w, h)
         val params = reader.defaultReadParam.apply { setSourceSubsampling(step, step, 0, 0) }
