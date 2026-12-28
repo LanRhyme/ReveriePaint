@@ -102,7 +102,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 
 | 入口 | 普通桌面版与 Android 共用的部分 | 验证与边界 |
 |---|---|---|
-| 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、PAT。设置与画布、试画板相连 | DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理 |
+| 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、PAT。设置与画布、试画板相连 | DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
 | 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG 和静态 GBR。普通版含 118 个内置纹理和 153 个静态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。动态 GIH 和 KPP 预设仍取决于 Krita 版 |
 | 图层 → 添加或调整滤镜 | S PaintingLayerFilter、D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。可按住画布对比原图、横拖调参、取消预览、修改已有参数和随 ORA 重开 | StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
 | 图层 → 混合 | 共用 document-core 的 LayerBlend 标识，普通版支持 27 种。D 中的原生合成器对接 ORA 的合成运算 | DesktopLayerBlendTest。对照 Krita RGB8 头文件计算新增的 18 种混合。PSD 只导出有等价模式的组合，不能据此推断各应用的 PSD 渲染一致 |
@@ -266,3 +266,20 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - Linux x64 与 Windows x64 便携包（Wine64）各 12 帧。预览区域 [108, 842) × [96, 510)，工作区画布区域 [90, 642) × [160, 508)。对应帧取样区差异均为 0 像素，不包含文字与 HUD。原图与 16 px 预览相差 36,418 像素，24 px 与 16 px 预览相差 48,707 像素。三次对比的原图相同。放弃后画布恢复，ORA 与输入逐字节一致。
 - Linux 四模块 1444 项，Wine64 桌面 657 项，Android 共享模块宿主 489 项通过。应用单测 2974 项通过，33 项跳过。Debug 构建、桌面 JNI 和两端运行依赖、Android 双 ABI 符号、架构与 i18n 检查通过。按要求暂缓 lint。未覆盖原生 Windows、Android 真机及硬件加速渲染。
 - 早期定位坐标的 Linux 测试窗口与安装目录刷新同时运行，曾遇到 JAR 读取失败。安装完成后检查两份 JAR 和便携包完整性，重新启动应用，未复现该异常。上述窗口数据均在安装完成后重新采集。
+
+### 纹理与副笔尖文件选择器实测
+
+- 对照主分支 `BrushStudioPage.kt` 的导入反馈与 `BrushStudioScratchpad.kt` 的清空时机。桌面使用 `PaintingActionToast` 在当前选择器上方提示结果，取消不提示，重复导入刷新提示。切换参数或笔尖时清空试画板，避免用新参数重绘旧笔迹。
+- 以 950 × 620 客户区、默认专业布局打开双图层 ORA，64 px 黑色圆笔，纹理强度和缩放均为 100%，副笔尖尺寸 100%，间距 110%。用 Robot 点击面板和画布，在实际打开的 Swing 文件选择器中检查扩展名过滤并调用选择、确认或取消。
+- 先取消一次，再导入 40 × 16 的 8 位灰阶 PNG。每列色块宽 8 像素，灰阶依次为 0、64、128、192、255。重复导入同一个文件。通过「双重画笔」导入 32 × 32 灰阶 GBR v2 圆环，试画后导入只有头部的截断 GBR。核对错误提示和原笔尖。再导入同尺寸折角，试画后在库中选回圆环。
+- 返回画布，从 (142, 364) 横划到 (569, 364)，撤销、重做并保存。重新启动后在同一位置再次划线，撤销，回到工作台核对纹理和副笔尖。将持久化的 PNG 像素、GBR 载荷、选择记录和 ORA 两个原始图层分别核对。两次运行的时长等元数据不要求相同。
+- Linux 和 Windows x64 便携包（Wine64）各取 29 帧。两端素材库各有一张纹理、两个副笔尖。纹理原始亮度和两张 GBR 蒙版覆盖度逐字节匹配，重启后仍选择圆环和五档灰阶纹理。保存时上层的透明度变化范围为 [113, 1231) × [499, 561)，共 29,698 个像素。底层不变，两端解码后两层像素均相同。画布取样区域 [90, 642) × [160, 508) 的对应帧差异均为 0 像素。
+- Windows 第一次运行时，首次打开专业工作区笔刷面板后、文件选择之前，Temurin 17 的 `AWT-EventQueue-0` 在 `jvm.dll` 内出现访问冲突。Java 栈包含 `StudioBrushEditor` 布局。保留崩溃日志后，用同一便携包和独立配置重试，导入和重启阶段均正常结束。仍需原生 Windows 复查，不能由此确定根因。
+- 最初试画板标题在两端因字体度量出现高度差，画布原点纵坐标分别为 113、115 像素。固定窗口区域 [582, 913) × [155, 472) 比对时，圆环、折角两帧分别有 16,986、16,976 个像素不同，其中包含错位的棋盘格。
+
+### 试画板坐标复测
+
+- 共享 `PaintingScratchpad` 标题的两行文字预留至少 32 sp，并继续允许大字体撑开。默认字号下，紧凑面板试画区到面板上沿的距离为 54 dp，切换引擎说明不改变起点。用 `PaintingScratchpadSceneTest` 检查，另复测撤销、清空、背景和试画颜色。
+- 复用各端从文件选择器导入的三份素材和相同笔刷设置，重新打开输入 ORA 的副本。在试画板从 (634, 222) 横划到 (893, 222)，换折角后在 y = 347 重复横划，撤销试画，换回圆环再在 y = 222 重画。最后返回作品并退出。复测全程不向作品落笔。
+- 两端试画区起点均为 y = 115。按上一节相同的固定区域对照，圆环、折角、撤销后重画的圆环三帧差异均为 0 像素，返回作品后主画布取样也一致。空白试画板的提示文字仍有 868 个像素不同。两个 ORA 副本均与输入逐字节一致。上述数字不代表整窗或原生 Windows 已一致。
+- 使用 Linux x64 与 Windows x64 便携包（Wine64）软件渲染。Linux 四模块 1446 项、Wine64 桌面 658 项、Android 共享模块宿主 489 项通过。应用单测通过 2974 项、跳过 33 项。Debug 构建、109 项桌面 JNI 与双端动态依赖、架构及 i18n 检查通过。暂缓 lint，未验证原生 Windows 和 Android 真机。
