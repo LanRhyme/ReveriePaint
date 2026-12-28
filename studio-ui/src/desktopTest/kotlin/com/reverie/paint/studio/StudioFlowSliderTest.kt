@@ -3,11 +3,19 @@
 
 package com.reverie.paint.studio
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.workspace.RailFlow
 import com.reverie.paint.model.workspace.WorkspaceMode
 import top.reverienook.revo.ui.RevoMotion
@@ -36,6 +44,30 @@ class StudioFlowSliderTest {
         assertEquals("4.6%", quickSliderPercent(.046f))
         assertEquals("10%", quickSliderPercent(.1f))
         assertEquals("100%", quickSliderPercent(1f))
+    }
+
+    @Test fun trackOriginIsIndependentOfFontMetricsButRespectsFontScaling() {
+        for (scale in listOf(1f, 2f)) {
+            for (horizontal in listOf(true, false)) {
+                var origin = Offset.Unspecified
+                val scene = ImageComposeScene(300, 300) {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
+                        RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                            PaintingQuickSliderGroup(horizontal, "F", 130.dp) { modifier ->
+                                Box(modifier.onGloballyPositioned { origin = it.positionInRoot() })
+                            }
+                        }
+                    }
+                }
+                try {
+                    scene.render(0L).close()
+                    val gap = (if (horizontal) 10f else 15f) * scale + 4f
+                    assertEquals(gap, if (horizontal) origin.x else origin.y)
+                } finally {
+                    scene.close()
+                }
+            }
+        }
     }
 
     @Test fun railSelectsOneSecondaryControlOrShowsAllThreeWithoutOverlap() {

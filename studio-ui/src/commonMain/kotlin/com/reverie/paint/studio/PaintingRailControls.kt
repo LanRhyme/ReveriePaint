@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -95,7 +96,14 @@ fun PaintingQuickSliderGroup(
     slider: @Composable (Modifier) -> Unit,
 ) {
     val caption = @Composable {
-        Text(label, color = RevoTheme.colors.subText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        // Native font metrics vary across systems. Keep the track anchored when the caption or font changes.
+        val density = LocalDensity.current
+        Box(with(density) { Modifier.size(10.sp.toDp(), 15.sp.toDp()) }, contentAlignment = Alignment.Center) {
+            Text(
+                label, color = RevoTheme.colors.subText, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, softWrap = false,
+            )
+        }
     }
     if (isHorizontal) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

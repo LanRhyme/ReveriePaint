@@ -66,12 +66,13 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 | 齿轮 → 画布 | 信息、时长、笔数、图层数、JVM 堆，保存/另存、最近自动保存快照、导图为层、盖印、尺寸、滤镜。水平/垂直翻转轻点镜像视图，长按翻转整份作品并清除该轴视图镜像 | 内存详情能释放可重建缓存，另有清空历史确认。用量只计 JVM 堆。桌面锁定视图时，翻转按钮仍沿用禁用规则 | StudioGearSceneTest、DesktopSessionTest、DesktopTransparencyMaskTest |
 | 齿轮 → 导出 | PNG、JPEG、无损 WebP、TIFF、满足图层条件时 PSD，保存模板。可独立成帧时进入动画预览并导出 GIF / PNG 序列 ZIP。D `files/DocumentFiles`、`AnimationFiles` | ORA/REVP 走工程保存。无该页的 KRA、MP4、系统相册分享、无限画布选区导出、延时摄影 | DesktopGearTest、StudioGearSceneTest、DesktopSessionTest |
 | 齿轮 → 设置 | 模拟压感与强度、全局笔画平滑与解除预设覆盖，颜料混合切换（D `DesktopSession` 更新文档元数据和引擎状态），进入视图、颜色与手势子页，跳转手写笔、主题、快捷键、插件、更多设置 | 未接重播引导 | StudioGearSceneTest、HomeSettingsSceneTest |
-| 设置 → 视图与显示 | S `StudioGearView` 使用共用返回栏和开关，直达全局布局，修改滑块样式、图层标题、撤销提示和滑动撤销条。S `StudioCanvas` 读取放大插值和像素网格，沿用 Android `CanvasDecorGeometry` 的缩小采样及旋转裁剪。放大插值默认关，像素网格默认开，4 倍起渐显至 8 倍，与背景格独立 | 不修改作品或导出像素。已接旋转开关与吸附，面板固定在布局设置里。S PaintingLayerFlash 共用切层提示，桌面预览长边上限 512，Android 为 2048。运笔靠近固定面板会淡至半透明，专业停靠布局保持原样。默认笔径上限取画布长边的一半并受桌面 512 px 限制，和视图缩放无关。ABR 目前读取采样笔尖，未解析双笔刷预设的混合策略 | StudioGearSceneTest、StudioCanvasTest、CanvasDecorGeometryTest、DesktopSettingsBackupTest |
+| 设置 → 视图与显示 | S `StudioGearView` 使用共用返回栏和开关，直达全局布局，切换快捷滑块的不透明度与流量，修改滑块样式、图层标题、撤销提示和滑动撤销条。S `StudioCanvas` 读取放大插值和像素网格，沿用 Android `CanvasDecorGeometry` 的缩小采样及旋转裁剪。放大插值默认关，像素网格默认开，4 倍起渐显至 8 倍，与背景格独立 | 不修改作品或导出像素。已接旋转开关与吸附，贴边和自由悬浮可直接设置面板固定，与布局设置同步。S PaintingLayerFlash 共用切层提示，桌面预览长边上限 512，Android 为 2048。运笔靠近固定面板会淡至半透明，专业停靠布局保持原样。默认笔径上限取画布长边的一半并受桌面 512 px 限制，和视图缩放无关。ABR 目前读取采样笔尖，未解析双笔刷预设的混合策略 | StudioGearSceneTest、StudioCanvasTest、CanvasDecorGeometryTest、DesktopSettingsBackupTest |
 | 设置 → 颜色设置 | S `PaintingLongPressEyedropper` 控制长按取色与五档灵敏度，`PaintingLoupeSettings` 设置取色镜、偏移。色轮内圈与色方共用 `PaintingColorFieldPicker`，按下时保存原色，双半圆同时显示原色和实时色，外圈不触发。默认开启，开关随本地偏好和设置备份保存 | 桌面以鼠标主键或单指长按取色。未接仅笔模式，普通鼠标无笔尖识别 | StudioGearSceneTest、StudioColorComparisonSceneTest、ColorCompareBubbleGeometryTest、DesktopAppearanceTest |
 | 设置 → 手势 | 滚轮/触控板缩放灵敏度 25–200%，画布与导航器均响应小数滚动，默认单格 1.2 倍。中键平移，Shift + 中键横拖绕按下点旋转。与视图页共用旋转开关和 0–30° 直角吸附，默认 1°，复用 Android `RotationSnapGesture`。可恢复手势默认值 | 快捷键及按钮旋转仍为 15°。触控板依赖系统投递滚动量。未接原生多指映射或系统返回手势 | StudioGearSceneTest、StudioCanvasTest、StudioNavigatorSceneTest、SharedViewportTest、RotationSnapGestureTest |
-| 笔刷工作台 | S `StudioBrushEditor.editorTabs` 常驻通用、笔尖、笔画。预设增加动态、预设页，颜色、纹理、遮罩依引擎能力显示。原生栅格模式另接纹理和遮罩。D `DesktopSession`、`DesktopRasterSurface` | Android 列出八个标签。桌面按已有字段开放编辑，动态曲线的方向是运笔方向，不代表笔杆倾斜 | PresetDynamicsTest、DesktopBrushSurfaceTest、KritaBrushStrokeTest |
+| 工具栏快捷滑块 | S `StudioSliders` 与 Android 的 `PaintQuickSlider` 共用 RevoQuickSlider 和 `PaintingQuickSliderTooltip`。常规布局按所选模式显示 O 或 F，三列并排显示 S、O、F。填充和渐变保留工具自己的不透明度 | 桌面点按轨道直接改值，Android 点按打开微调和预设槽位。桌面液化、形状等工具保留专属参数 | StudioFlowSliderTest、StudioGearSceneTest、StudioShortcutsTest、DesktopPreferencesTest |
+| 笔刷工作台 | S `StudioBrushEditor.editorTabs` 常驻通用、笔尖、笔画。预设增加动态、预设页，颜色、纹理、遮罩依引擎能力显示。通用页可独立调节笔径、不透明度和流量。原生栅格模式另接纹理和遮罩。D `DesktopSession`、`DesktopRasterSurface` | Android 列出八个标签。桌面按已有字段开放编辑，动态曲线的方向是运笔方向，不代表笔杆倾斜 | StudioPresetEditsTest、DesktopBrushFlowTest、PresetDynamicsTest、DesktopBrushSurfaceTest、KritaBrushStrokeTest |
 | 笔刷管理与试画 | 有预设库时可新建、复制、导入、导出单项/组、改缩略图、重置、回退。D `DesktopBrushActions` 和 `DesktopScratchpad` 接试色、背景、展开/收起、撤销、清除、生成缩略图，试画独立于作品 | 重命名和删除限可编辑副本。无预设库时不显示库操作，支持的外部包和可调传感器有限 | StudioBrushLibraryTest、DesktopBrushExchangeTest、PaintingScratchpadSceneTest、DesktopSessionTest |
-| 快捷键 | 布局页、齿轮、默认 F1 均到 `ShortcutsDialog`。搜索/按键反查、筛选、双键位录制/清除、冲突转移、预设、文本方案导入导出、重置、应用或取消、临时工具阈值与连发。S `StudioShortcuts`、`StudioKeyboard`、`StudioKeys` | 录制与分发采用相同 Ctrl/Shift 支持表，Alt/Meta 不可绑定。空格、取色、拖动、滚轮是说明行。编辑框、绘画和弹窗限制分发，未接插件命令 | StudioKeySceneTest、StudioShortcutSchemesTest、DesktopShortcutBehaviorTest |
+| 快捷键 | 布局页、齿轮、默认 F1 均到 `ShortcutsDialog`。搜索/按键反查、筛选、双键位录制/清除、冲突转移、预设、文本方案导入导出、重置、应用或取消、临时工具阈值与连发。增加与减少流量均默认未绑定，每次变动 10 个百分点。S `StudioShortcuts`、`StudioKeyboard`、`StudioKeys` | 录制与分发采用相同 Ctrl/Shift 支持表，Alt/Meta 不可绑定。空格、取色、拖动、滚轮是说明行。编辑框、绘画和弹窗限制分发，未接插件命令 | StudioKeySceneTest、StudioShortcutSchemesTest、DesktopShortcutBehaviorTest |
 
 ## 打开、保存、恢复与导出
 
@@ -187,3 +188,12 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - **设置与落笔**　齿轮 → 设置 → 颜色设置，选第 5 档，关闭长按并返回。按住 (295, 267) 后松开，标题出现修改标记，画布检查区有 22 个像素改变，撤销后恢复原图。两端退出后均保存了关闭状态与第 5 档，ORA 样本逐字节未变。颜色设置区域 [598, 922) × [106, 588) 的默认、第 5 档和关闭状态分别有 15,332、15,338、15,650 个像素不同，仍需复查字体及布局。
 - **时长标签**　Android 主分支的五档标签为 600、520、450、380、320 ms。手势代码实际采用 520、450、380、310、240 ms。共用输入判定后保留 Android 的原标签，桌面显示实际时长。控件和取色成功提示共用五套文案。
 - **自动化验证**　Linux 四模块 1,387 项通过，Wine64 桌面 631 项通过。Android 共享宿主 471 项和应用 2,977 项通过，另跳过 33 项，Debug 打包通过。桌面双平台各 107 个 JNI 接口及依赖、架构与国际化检查通过。未跑 lint、原生 Windows、Android 真机或完整 Krita 运行库。场景测试将多选操作和入场动效分开，避免手动帧时钟与延迟动画并发。真实窗口保留动效。
+
+### 快捷滑块与笔刷流量复测
+
+- **主分支**　按 `dae49a3b` 的 `SettingsTabPage`、`ToolRail`、`PaintQuickSlider` 对照。快捷滑块选择、面板固定开关和带动效的拖动提示由 Android 与桌面共用。快捷滑块在视图设置里先列流量，默认勾选不透明度。
+- **便携引擎**　流量控制单次笔印的覆盖率，不透明度限制整笔的最大覆盖率。低流量时内置笔尖按笔径的 10% 等距采样，间距至少 0.5 px。导入印章保留自己的间距。满流量沿用原路径，Krita 预设使用自己的流量。没有对照完整 Krita 库的像素。
+- **首轮实窗**　Linux 和 Windows x64 便携包（Wine64）均用 950 × 620 内容区、1440 × 960 双层 ORA、黑色 42 px 笔刷、100% 不透明度。视图显示选择流量后从 (20, 489) 拖到 (20, 578)，在 (310, 380) 点画。字体度量令两端竖向轨道长分别为 130 和 134 px，流量为 29.23% 和 28.36%，白底上点画中心灰度分别为 180 和 183，画布检查区 [90, 642) × [160, 526) 有 212 个像素不同。
+- **同坐标复测**　S `PaintingQuickSliderGroup` 为 10 sp 的标签预留随字体缩放的 10 × 15 sp 空间。重复上述操作，两端 `quick_slider=1`、`portable_brush_flow=0.29457366`、`opacity=1.0`。点画改变 230 个像素，中心灰度均为 180。退出、重启后再点画，与前一笔完全相同。拖到零后点画不产生修改标志或像素差，拖到满流量后点画中心为黑色。每次撤销后检查区都恢复原图，源文件逐字节未变。
+- **对照范围**　两端各取 15 帧。打开、拖动、松手、落笔、撤销、重开和极值等 13 帧的画布检查区均逐像素一致。另两帧检查设置区 [598, 922) × [106, 588)，选择流量前后分别有 31,718 和 31,731 个像素不同。可见文字渲染、换行和下方旋转卡片位置差异。拖动时左下角 [0, 105) × [465, 620) 的数值提示与轨道区有 1,170 个像素不同。
+- **回归**　Linux 四模块 1,399 项、Windows x64 包 Wine64 桌面 637 项、Android 共享宿主 473 项及应用 2,977 项通过，另跳过 33 项。跨设备笔刷恢复测试补齐异步落盘等待后单独复跑 30 轮共 120 项通过。Android Debug 打包、双平台各 108 个 JNI 接口与依赖、架构和国际化检查通过。未跑 lint、原生 Windows 或 Android 真机。
