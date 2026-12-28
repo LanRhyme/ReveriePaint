@@ -184,3 +184,18 @@ fun DrawScope.drawPaintingTransformControls(
     drawLine(ink, tip, tip + Offset(-wing, -wing), thick, StrokeCap.Round)
     drawLine(ink, tip, tip + Offset(-wing, wing), thick, StrokeCap.Round)
 }
+
+/** Four round handles in screen units. The perspective frame has no edge grips, pivot or knob. */
+internal fun DrawScope.drawPerspectiveHandles(points: List<Offset>, active: Int, accent: Color) {
+    val radius = 8.dp.toPx()
+    val shadow = Stroke(1.6.dp.toPx())
+    val rim = Stroke(1.1.dp.toPx())
+    for (i in points.indices) {
+        val selected = i == active
+        val p = points[i]
+        drawCircle(if (selected) Color(0x80D8DEE8) else Color(0x55C8CFD8), radius, p)
+        drawCircle(Color(0x44181B22), radius, p, style = shadow)
+        drawCircle(accent.copy(alpha = if (selected) .95f else .85f), radius, p, style = rim)
+        drawCircle(Color(0xDCE8ECF2), 2.5.dp.toPx(), p)
+    }
+}

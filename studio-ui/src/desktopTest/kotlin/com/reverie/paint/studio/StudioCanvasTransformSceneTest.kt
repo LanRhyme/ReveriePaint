@@ -34,7 +34,7 @@ import top.reverienook.revo.ui.RevoTheme
 import kotlin.test.*
 
 class StudioCanvasTransformSceneTest {
-    private class Editor : AutoCloseable {
+    private class Editor(allowPerspective: Boolean = true) : AutoCloseable {
         private val size = IntSize(1000, 700)
         val state = StudioState().apply {
             val layer = StudioLayer(3L, "Test", true, false, 255)
@@ -63,6 +63,7 @@ class StudioCanvasTransformSceneTest {
         val editor = StudioCanvasTransform(
             CanvasArea(74, 62, 160, 110), { image }, { requests += it },
             { commits += it; visible = false }, { cancelled = true; visible = false },
+            allowPerspective = allowPerspective,
         )
         val draft get() = editor.draft
         val frame get() = CanvasTransformFrame(state.viewport, editor.source, draft.value, size, 1f)
@@ -112,7 +113,9 @@ class StudioCanvasTransformSceneTest {
             }
         }
 
-        private fun named(id: StringResource): SemanticsNode {
+        private fun named(id: StringResource) = assertNotNull(find(id), "Missing control: $id")
+
+        fun find(id: StringResource): SemanticsNode? {
             val text = runBlocking { getString(id) }
             fun visit(node: SemanticsNode): SemanticsNode? {
                 if (node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(text) == true ||
@@ -120,8 +123,7 @@ class StudioCanvasTransformSceneTest {
                 ) return node
                 return node.children.firstNotNullOfOrNull(::visit)
             }
-            val node = scene.semanticsOwners.toList().asReversed().firstNotNullOfOrNull { visit(it.rootSemanticsNode) }
-            return assertNotNull(node, "Missing control: $text")
+            return scene.semanticsOwners.toList().asReversed().firstNotNullOfOrNull { visit(it.rootSemanticsNode) }
         }
 
         val done get() = named(Res.string.common_done).boundsInRoot
@@ -277,6 +279,34 @@ class StudioCanvasTransformSceneTest {
         assertEquals(StudioTransform(), ui.draft.value)
         assertFalse(ui.draft.canUndo)
         assertTrue(ui.commits.isEmpty())
+    }
+
+    @Test fun perspectiveDragKeepsTheOtherThreeCornersFixedAcrossPreviewUpdates() = Editor().use { ui ->
+        ui.chooseModeItem(Res.string.transform_mode_standard, Res.string.transform_mode_perspective)
+        assertEquals(TransformMode.PERSPECTIVE, ui.draft.mode)
+        val start = ui.state.viewport.docToScreen(Offset(74f, 62f))
+        val end = ui.state.viewport.docToScreen(Offset(119f, 85f))
+        ui.pointer(Press, start)
+        ui.pointer(Move, (start + end) / 2f)
+        ui.publish()
+        ui.pointer(Move, end)
+        ui.pointer(Release, end)
+        val quad = assertNotNull(ui.draft.value.quad)
+        assertEquals(119f, quad.topLeft.x, .001f)
+        assertEquals(85f, quad.topLeft.y, .001f)
+        assertEquals(Offset(234f, 62f), quad.topRight)
+        assertEquals(Offset(234f, 172f), quad.bottomRight)
+        assertEquals(Offset(74f, 172f), quad.bottomLeft)
+        assertEquals(quad, ui.requests.last().quad)
+        assertTrue(ui.commits.isEmpty())
+        ui.click(Res.string.common_done)
+        assertEquals(quad, ui.commits.single().quad)
+    }
+
+    @Test fun copyingInPlaceOffersOnlyTheAffineModes() = Editor(allowPerspective = false).use { ui ->
+        ui.click(Res.string.transform_mode_standard)
+        assertNotNull(ui.find(Res.string.transform_mode_free))
+        assertNull(ui.find(Res.string.transform_mode_perspective))
     }
 
     @Test fun stretchingAnEdgeInStandardModeKeepsTheNextCornerProportional() = Editor().use { ui ->

@@ -1722,7 +1722,6 @@
     <string name="layer_stroke_rasterize_confirm">确定将当前图层的描边效果固化为普通像素吗？</string>
 
     <!-- Painting: Transform, Liquify & Selection -->
-    <string name="transform_mode_perspective">透视</string>
     <string name="transform_mode_distort">扭曲</string>
     <string name="transform_mode_puppet">操控变形</string>
     <string name="transform_puppet_show_mesh">显示网格</string>

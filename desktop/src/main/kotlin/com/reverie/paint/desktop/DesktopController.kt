@@ -434,6 +434,7 @@ internal class DesktopController(
                     }
                 },
                 dismiss = { if ((modal as? Modal.Transform)?.preview === preview) modal = null },
+                allowPerspective = selection != TransformSelection.Copy,
             )
             modal = Modal.Transform(preview, targets, bounds, editor)
         }

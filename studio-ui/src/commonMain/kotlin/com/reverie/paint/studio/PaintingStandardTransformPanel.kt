@@ -77,6 +77,8 @@ fun PaintingTransformFinishActions(
 @Composable
 internal fun StudioTransformPanel(
     draft: TransformDraft,
+    source: CanvasArea,
+    allowPerspective: Boolean,
     canApply: Boolean,
     onDetails: () -> Unit,
     onCancel: () -> Unit,
@@ -113,32 +115,31 @@ internal fun StudioTransformPanel(
             ) {
                 PaintingToolBubbleDropdown<TransformMode?, DrawableResource>(
                     iconPainter = { painterResource(it) },
-                    items = listOf(
+                    items = listOfNotNull(
                         PaintingToolItem(
-                            TransformMode.STANDARD, Res.drawable.ic_tf_standard, stringResource(Res.string.transform_mode_standard),
+                            TransformMode.STANDARD, Res.drawable.ic_tf_standard,
+                            stringResource(Res.string.transform_mode_standard),
                         ),
                         PaintingToolItem(
                             TransformMode.FREE, Res.drawable.ic_tf_free, stringResource(Res.string.transform_mode_free),
                         ),
-                        PaintingToolItem(null, Res.drawable.ic_sliders, stringResource(Res.string.transform_numeric)),
+                        if (allowPerspective) PaintingToolItem(
+                            TransformMode.PERSPECTIVE, Res.drawable.ic_tf_perspective,
+                            stringResource(Res.string.transform_mode_perspective),
+                        ) else null,
+                        if (draft.value.quad == null) PaintingToolItem(
+                            null, Res.drawable.ic_sliders, stringResource(Res.string.transform_numeric),
+                        ) else null,
                     ),
                     selected = draft.mode,
-                    onSelect = { if (it == null) onDetails() else draft.mode = it },
+                    onSelect = { if (it == null) onDetails() else draft.selectMode(it, source) },
                     active = true,
                 )
                 PaintingTransformTools(
                     showNudge = showNudge,
                     snap = draft.snap,
-                    onFlip = { horizontal ->
-                        val value = draft.value
-                        draft.update(
-                            if (horizontal) value.copy(scaleX = -value.scaleX) else value.copy(scaleY = -value.scaleY),
-                        )
-                    },
-                    onRotate = { delta ->
-                        val value = draft.value
-                        draft.update(value.copy(rotation = wrappedRotation(value.rotation + delta)))
-                    },
+                    onFlip = { draft.flip(it, source) },
+                    onRotate = { draft.rotate(it, source) },
                     onToggleNudge = { showNudge = !showNudge },
                     onToggleSnap = { draft.snap = !draft.snap },
                 )

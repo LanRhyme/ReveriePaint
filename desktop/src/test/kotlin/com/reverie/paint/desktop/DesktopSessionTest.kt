@@ -1507,6 +1507,45 @@ class DesktopSessionTest {
         assertNull(controller.modal)
     }
 
+    @Test fun perspectivePreviewUsesAbsoluteCornersAndAppliesOnlyOnce() {
+        event { session.create(36, 24, transparent = true) }
+        waitForIo()
+        edit {
+            state.diameter = 6f
+            state.color = Color(0xffff5500)
+            down(8f, 6f, 1f, StudioTool.Brush)
+            up()
+        }
+        val color = pixel(7, 5)
+        assertEquals(0xffff5500.toInt(), color)
+        val editor = openTransform(listOf(0))
+        assertTrue(editor.editor.allowPerspective)
+        val plan = StudioTransform(
+            nearest = true,
+            quad = StudioQuad(Offset(18f, 4f), Offset(26f, 4f), Offset(30f, 16f), Offset(14f, 16f)),
+        )
+        event { editor.editor.requestPreview(plan) }
+        waitForEditPreview(editor.preview)
+        val preview = assertNotNull(editor.preview.image).toPixelMap()
+        assertEquals(0, preview[7, 5].toArgb())
+        assertEquals(color, preview[22, 8].toArgb())
+        assertEquals(color, pixel(7, 5))
+        event { editor.editor.apply(plan) }
+        waitForIo()
+        assertNull(controller.modal)
+        assertNull(session.error)
+        for (y in 0 until 24) for (x in 0 until 36) {
+            assertEquals(preview[x, y].toArgb(), pixel(x, y), "at ($x,$y)")
+        }
+        edit { command(Command.Undo) }
+        assertEquals(color, pixel(7, 5))
+        assertEquals(0, pixel(22, 8))
+        event { editor.editor.apply(plan) }
+        waitForIo()
+        assertEquals(color, pixel(7, 5))
+        assertEquals(0, pixel(22, 8))
+    }
+
     private fun selectFirstTwoDots() {
         createFilterLayers()
         edit { layer(LayerEdit.Select(1)) }
@@ -3984,6 +4023,7 @@ class DesktopSessionTest {
         for (operation in listOf(Command.CopySelectionHere, Command.CutSelectionHere)) {
             val source = if (operation == Command.CopySelectionHere) red else 0
             val cancelled = openTransform(listOf(0), operation)
+            assertEquals(operation != Command.CopySelectionHere, cancelled.editor.allowPerspective)
             event { cancelled.editor.requestPreview(plan) }
             waitForEditPreview(cancelled.preview)
             val preview = assertNotNull(cancelled.preview.image).toPixelMap()

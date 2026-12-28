@@ -7,6 +7,7 @@
     <string name="transform_nudge">Nudge</string>
     <string name="transform_mode_standard">Standard</string>
     <string name="transform_mode_free">Free</string>
+    <string name="transform_mode_perspective">Perspective</string>
     <string name="transform_flip_h">Flip Horizontally</string>
     <string name="transform_flip_v">Flip Vertically</string>
     <string name="transform_flip">Flip</string>

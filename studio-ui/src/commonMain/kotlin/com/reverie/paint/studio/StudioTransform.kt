@@ -13,7 +13,7 @@ import com.reverie.paint.model.TransformMode
 import com.reverie.paint.model.TransformSnap
 import kotlin.math.*
 
-/** Signed scale around the center of the shared target bounds, then clockwise rotation and translation in pixels. */
+/** Signed scale, clockwise rotation and translation. An absolute quad supersedes the affine placement. */
 data class StudioTransform(
     val tx: Float = 0f,
     val ty: Float = 0f,
@@ -21,9 +21,10 @@ data class StudioTransform(
     val scaleY: Float = 1f,
     val rotation: Float = 0f,
     val nearest: Boolean = false,
+    val quad: StudioQuad? = null,
 ) {
     val valid: Boolean get() = abs(tx) <= 32768f && abs(ty) <= 32768f && rotation in -180f..180f &&
-        abs(scaleX) in .01f..16f && abs(scaleY) in .01f..16f
+        abs(scaleX) in .01f..16f && abs(scaleY) in .01f..16f && quad?.valid != false
 
     /** Edge contact alone has zero area. Test both pairs of separating axes, including the rotated pair. */
     fun intersects(document: StudioDocument, source: CanvasArea = document.transformSource): Boolean {
@@ -32,6 +33,7 @@ data class StudioTransform(
         if (!valid || width <= 0 || height <= 0 || source.width !in 1..width || source.height !in 1..height ||
             source.x !in 0..width - source.width || source.y !in 0..height - source.height
         ) return false
+        if (quad != null) return quad.intersects(width, height)
         val w = width * .5
         val h = height * .5
         val x = source.x + source.width * .5 + tx - w
@@ -91,7 +93,10 @@ internal open class TransformFrame(
     private fun corner(dx: Offset, dy: Offset) =
         projection?.toScreen(translated + dx + dy) ?: (center + dx * fit + dy * fit)
 
-    val corners = listOf(corner(-x, -y), corner(x, -y), corner(x, y), corner(-x, y))
+    val perspective = value.quad != null
+    val corners = value.quad?.let { quad ->
+        List(4) { projection?.toScreen(quad[it]) ?: (canvas.topLeft + quad[it] * fit) }
+    } ?: listOf(corner(-x, -y), corner(x, -y), corner(x, y), corner(-x, y))
     // Draw edges in a stable order so their antialiased overlaps do not swap on a flip.
     // The handles themselves retain their original indices throughout a drag.
     private val outlineMask = (if (value.scaleX < 0) 1 else 0) xor (if (value.scaleY < 0) 3 else 0)
@@ -110,6 +115,18 @@ internal open class TransformFrame(
     enum class Handle { TopLeft, TopRight, BottomRight, BottomLeft, Top, Right, Bottom, Left, Move, Rotate }
 
     fun hit(at: Offset): Handle {
+        if (perspective) {
+            var best = Handle.Move
+            var radius = 18f * dp
+            for (i in corners.indices) {
+                val distance = (at - corners[i]).getDistance()
+                if (distance < radius) {
+                    best = Handle.entries[i]
+                    radius = distance
+                }
+            }
+            return best
+        }
         val id = controls.hit(at)
         return if (id in PaintingTransformFrame.rotationHandles) Handle.Rotate else Handle.entries[id]
     }
@@ -118,6 +135,20 @@ internal open class TransformFrame(
         handle: Handle, start: Offset, at: Offset, locked: Boolean, snap: Boolean, grid: DrawingGuideConfig?,
     ): StudioTransform {
         if (at == start || fit <= 0f || !fit.isFinite() || !start.isFinite || !at.isFinite) return value
+        if (value.quad != null) {
+            val delta = if (projection == null) (at - start) / fit else projection.toDoc(at) - projection.toDoc(start)
+            val quad = if (handle == Handle.Move) {
+                val result = if (!snap) null else TransformSnap.snapTranslation(
+                    0f, 0f, delta.x, delta.y, translated.x, translated.y, width, height,
+                    10f * dp / max(.01f, fit), grid,
+                )
+                value.quad.translated(if (result == null) delta else Offset(result.tx, result.ty))
+            } else {
+                // Android corner handles follow the pointer directly, even while snapping is active.
+                value.quad.moveCorner(handle.ordinal, delta)
+            }
+            return if (quad.valid) value.copy(quad = quad) else value
+        }
         return when (handle) {
             Handle.Move -> {
                 val d = if (projection == null) (at - start) / fit else projection.toDoc(at) - projection.toDoc(start)
@@ -171,19 +202,20 @@ internal class TransformDraft(initial: TransformDraft? = null) {
         private set
     // The canvas mode governs corner gestures. The numeric editor links its own fields independently.
     var mode: TransformMode by mutableStateOf(initial?.mode ?: TransformMode.STANDARD)
+        private set
     var locked: Boolean by mutableStateOf(initial?.locked ?: true)
         private set
     var snap: Boolean by mutableStateOf(initial?.snap ?: false)
     val valid get() = text.all { (field, raw) -> parse(field, raw) != null }
 
-    private data class Snapshot(val transform: StudioTransform, val locked: Boolean)
+    private data class Snapshot(val transform: StudioTransform, val locked: Boolean, val mode: TransformMode)
     private val history = TransformGestureHistory<Snapshot>()
     private var gesture: Snapshot? by mutableStateOf(null)
     private var hasHistory by mutableStateOf(false)
     val canUndo get() = hasHistory && gesture == null
 
     fun beginGesture() {
-        if (gesture == null) gesture = Snapshot(value, locked)
+        if (gesture == null) gesture = Snapshot(value, locked, mode)
     }
 
     fun endGesture(cancelled: Boolean = false) {
@@ -201,6 +233,8 @@ internal class TransformDraft(initial: TransformDraft? = null) {
 
     private fun restore(snapshot: Snapshot) {
         text.clear()
+        // Standard and free share one geometry. Crossing the perspective boundary also changes the controls.
+        if ((value.quad == null) != (snapshot.transform.quad == null)) mode = snapshot.mode
         value = snapshot.transform
         locked = snapshot.locked
     }
@@ -213,10 +247,50 @@ internal class TransformDraft(initial: TransformDraft? = null) {
 
     fun nudge(dx: Float, dy: Float) {
         if (!valid) return
-        update(value.copy(
-            tx = (value.tx + dx).coerceIn(-32768f, 32768f),
-            ty = (value.ty + dy).coerceIn(-32768f, 32768f),
-        ))
+        val tx = (value.tx + dx).coerceIn(-32768f, 32768f)
+        val ty = (value.ty + dy).coerceIn(-32768f, 32768f)
+        val quad = value.quad?.translated(Offset(tx - value.tx, ty - value.ty))
+        if (quad?.valid != false) update(value.copy(tx = tx, ty = ty, quad = quad))
+    }
+
+    fun selectMode(next: TransformMode, source: CanvasArea) {
+        if (mode == next || gesture != null) return
+        val quad = when (next) {
+            TransformMode.PERSPECTIVE -> StudioQuad.from(source).also { if (!it.valid) return }
+            TransformMode.STANDARD, TransformMode.FREE -> null
+            else -> return
+        }
+        mode = next
+        // Like Android, entering perspective seeds four new corners from the settled source bounds.
+        value = value.copy(quad = quad)
+    }
+
+    private fun pivot(source: CanvasArea) =
+        Offset(source.x + source.width * .5f + value.tx, source.y + source.height * .5f + value.ty)
+
+    fun flip(horizontal: Boolean, source: CanvasArea) {
+        val center = pivot(source)
+        val quad = value.quad?.map {
+            if (horizontal) it.copy(x = 2f * center.x - it.x) else it.copy(y = 2f * center.y - it.y)
+        }
+        if (quad?.valid == false) return
+        update(
+            if (horizontal) value.copy(scaleX = -value.scaleX, quad = quad)
+            else value.copy(scaleY = -value.scaleY, quad = quad),
+        )
+    }
+
+    fun rotate(delta: Float, source: CanvasArea) {
+        val center = pivot(source)
+        val quad = value.quad?.map {
+            val d = it - center
+            center + when (delta) {
+                90f -> Offset(-d.y, d.x)
+                -90f -> Offset(d.y, -d.x)
+                else -> -d
+            }
+        }
+        if (quad?.valid != false) update(value.copy(rotation = wrappedRotation(value.rotation + delta), quad = quad))
     }
 
     private fun parse(field: TransformField, raw: String): Float? {
@@ -270,7 +344,7 @@ internal class TransformDraft(initial: TransformDraft? = null) {
 
     private fun recordChange(next: StudioTransform) {
         if (gesture == null && value != next) {
-            history.push(Snapshot(value, locked))
+            history.push(Snapshot(value, locked, mode))
             hasHistory = true
         }
     }

@@ -1148,7 +1148,6 @@
     <string name="layer_stroke_rasterize_confirm">確定將當前圖層的描邊效果固化為普通畫素嗎？</string>
 
     <!-- Painting: Transform, Liquify & Selection -->
-    <string name="transform_mode_perspective">透視</string>
     <string name="transform_mode_distort">扭曲</string>
     <string name="crop_apply">應用裁剪</string>
     <string name="liquify_push">推拉</string>

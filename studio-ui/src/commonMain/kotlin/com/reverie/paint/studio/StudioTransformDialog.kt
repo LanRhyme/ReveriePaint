@@ -352,5 +352,6 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTransformFrame
         drawLine(Color.Black.copy(.7f), a, b, if (selected) 4.dp.toPx() else 3.dp.toPx())
         drawLine(Color.White, a, b, if (selected) 2.dp.toPx() else 1.3.dp.toPx())
     }
-    drawPaintingTransformControls(frame.controls, active, accent)
+    if (frame.perspective) drawPerspectiveHandles(points, active, accent)
+    else drawPaintingTransformControls(frame.controls, active, accent)
 }

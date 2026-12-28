@@ -32,13 +32,14 @@ class StudioCanvasTransform(
     val requestPreview: (StudioTransform) -> Unit,
     val apply: (StudioTransform) -> Unit,
     val dismiss: () -> Unit,
+    val allowPerspective: Boolean = true,
 ) : StudioCanvasEdit(preview) {
     internal val draft = TransformDraft()
     internal var details by mutableStateOf(false)
     internal var activeHandle by mutableIntStateOf(-1)
 
     internal fun canApply(state: StudioState) = activeHandle < 0 && state.available(Command.Transform) &&
-        draft.valid && draft.value.intersects(state.document, source)
+        (allowPerspective || draft.value.quad == null) && draft.valid && draft.value.intersects(state.document, source)
 
     fun key(state: StudioState, event: KeyEvent): Boolean {
         if (details) return false
@@ -98,11 +99,14 @@ internal fun CanvasTransformOverlay(
                 ) { editor.activeHandle = it },
         ) {
             if (size.minDimension <= 0f || viewport.width <= 0 || viewport.height <= 0) return@Canvas
-            val frame = CanvasTransformFrame(viewport, editor.source, draft.value, size.toIntSize(), density, editor.activeHandle)
+            val frame = CanvasTransformFrame(
+                viewport, editor.source, draft.value, size.toIntSize(), density, editor.activeHandle,
+            )
             drawTransformFrame(frame, editor.activeHandle, accent)
         }
         StudioTransformPanel(
-            draft, editor.canApply(state), { editor.details = true }, editor.dismiss,
+            draft, editor.source, editor.allowPerspective, editor.canApply(state),
+            { editor.details = true }, editor.dismiss,
             { if (editor.canApply(state)) editor.apply(draft.value) },
             Modifier.padding(horizontal = 8.dp).padding(bottom = bottom.dp),
             opacity = state.appearance.panels.floatingOpacity,

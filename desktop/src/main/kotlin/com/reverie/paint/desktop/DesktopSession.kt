@@ -963,6 +963,7 @@ internal class DesktopSession(
                     with(plan) {
                         Core.renderLayersTransform(
                             w, h, indices, rect, tx, ty, scaleX, scaleY, rotation, nearest, selection.code,
+                            quad = quad?.toFloatArray(),
                         )
                     }
                 }
@@ -988,6 +989,7 @@ internal class DesktopSession(
             val rect = intArrayOf(bounds.x, bounds.y, bounds.width, bounds.height)
             Core.applyLayersTransform(
                 targets.toIntArray(), rect, tx, ty, scaleX, scaleY, rotation, nearest, selection.code,
+                quad = quad?.toFloatArray(),
             )
         }
     }
