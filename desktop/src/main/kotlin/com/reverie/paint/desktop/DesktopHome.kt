@@ -122,13 +122,12 @@ internal fun LazyGridState.beforeGalleryBatch() {
 private data class GalleryScan(val artworks: List<HomeArtwork>, val complete: Boolean)
 
 @Composable
-internal fun DesktopHome(controller: DesktopController, returning: Boolean, covered: Boolean) {
+internal fun DesktopHome(controller: DesktopController, returning: Boolean, covered: Boolean, grid: LazyGridState) {
     val state = controller.state
     val prefs = controller.prefs
     val colors = homePalette()
     var overlay by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
-    val grid = rememberGalleryGridState(prefs.galleryFolders.current)
     val activeGrid by rememberUpdatedState(grid)
     var generation by remember { mutableIntStateOf(0) }
     val files = prefs.gallery

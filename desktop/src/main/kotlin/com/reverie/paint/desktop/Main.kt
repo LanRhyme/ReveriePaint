@@ -109,14 +109,14 @@ fun main(args: Array<String>) {
             val paintingSurface = controller.painting && !controller.settingsOverCanvas && controller.modal != Modal.New
             val outerText = LocalTextStyle.current
             StudioTheme(state) {
-                DesktopCanvasStage(controller, background = { returning, covered ->
+                DesktopCanvasStage(controller, background = { returning, covered, grid ->
                     // Keep the create page mounted while RevoUI captures the outgoing frame.
                     var creating by remember { mutableStateOf(controller.modal == Modal.New) }
                     if (!controller.painting || covered) SideEffect { creating = controller.modal == Modal.New }
                     if (!covered && (controller.modal == Modal.New || (controller.painting && creating))) {
                         CreateProjectPage(controller)
                     } else {
-                        DesktopHome(controller, returning, covered)
+                        DesktopHome(controller, returning, covered, grid)
                     }
                 }) {
                     val metrics = if (paintingSurface) outerText else LocalTextStyle.current

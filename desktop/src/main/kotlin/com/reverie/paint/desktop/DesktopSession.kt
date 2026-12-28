@@ -115,7 +115,7 @@ internal class DesktopSession(
     }
 
     // Root coordinates of the card that supplied the current document, independent of brush input.
-    var canvasCard by mutableStateOf<Rect?>(null)
+    var canvasCard by mutableStateOf<CanvasCard?>(null)
         private set
     var canvasEntrance by mutableStateOf(CanvasEntrance.Document)
         private set
@@ -623,7 +623,7 @@ internal class DesktopSession(
         savedVersion = if (independent) null else stats.version(revision)
         refresh(reset = true) {
             pendingCanvas = null
-            canvasCard = card
+            canvasCard = card?.let { CanvasCard(file.path, it) }
             recovered = restore
             source = file.takeUnless { independent }
             target = file.takeIf { writable && !independent }

@@ -855,7 +855,7 @@ class DesktopSessionTest {
         }
         waitForIo()
         assertNull(session.error)
-        assertEquals(rect, session.canvasCard)
+        assertEquals(CanvasCard(file.absolutePath, rect), session.canvasCard)
         event { controller.execute(Command.Home) }
         waitForIo()
         assertFalse(controller.painting)
@@ -870,18 +870,18 @@ class DesktopSessionTest {
         event {
             assertNull(session.error)
             assertNull(session.pendingCanvas)
-            assertEquals(rect, session.canvasCard)
+            assertEquals(CanvasCard(file.absolutePath, rect), session.canvasCard)
         }
         edit {
             down(16f, 20f, 1f, StudioTool.Brush)
             up()
         }
-        assertEquals(rect, session.canvasCard)
+        assertEquals(CanvasCard(file.absolutePath, rect), session.canvasCard)
         assertTrue(state.document.canUndo)
         event {
             session.create(128, 64, entrance = CanvasEntrance.CreationPage)
             assertEquals(PendingCanvas(CanvasEntrance.CreationPage), session.pendingCanvas)
-            assertEquals(rect, session.canvasCard)
+            assertEquals(CanvasCard(file.absolutePath, rect), session.canvasCard)
         }
         waitForIo()
         event {
@@ -904,7 +904,7 @@ class DesktopSessionTest {
         }
         waitForIo()
         assertEquals(CanvasEntrance.Document, session.canvasEntrance)
-        assertEquals(rect, session.canvasCard)
+        assertEquals(CanvasCard(file.absolutePath, rect), session.canvasCard)
     }
 
     @Test

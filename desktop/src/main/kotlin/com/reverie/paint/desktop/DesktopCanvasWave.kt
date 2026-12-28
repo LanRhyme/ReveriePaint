@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
@@ -33,6 +34,7 @@ import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.WaveLoadingHint
 import com.reverie.paint.studio.drawWaveFrame
 import com.reverie.paint.studio.drawWaveParticles
+import com.reverie.paint.studio.home.rememberGalleryGridState
 import com.reverie.paint.studio.resources.Res
 import com.reverie.paint.studio.resources.project_loading_progress
 import kotlinx.coroutines.delay
@@ -48,6 +50,22 @@ internal fun Rect.inViewport(size: IntSize): Boolean = isFinite && !isEmpty &&
     left >= -24f && top >= -24f && right <= size.width + 24f && bottom <= size.height + 24f
 
 internal enum class CanvasEntrance { Document, CreationPage, QuickCreate }
+
+// Keep the original gallery key even if Save As changes the document's current path.
+internal data class CanvasCard(val key: String, val openedAt: Rect) {
+    fun returnBounds(grid: LazyGridState, viewport: IntSize): Rect {
+        // RevoUI measures the covered gallery but skips placement. boundsInRoot() still
+        // refers to the old column after a resize. Read the latest measured grid instead.
+        val layout = grid.layoutInfo
+        val item = layout.visibleItemsInfo.firstOrNull { it.key == key } ?: return openedAt
+        val inset = (viewport.width - layout.viewportSize.width) / 2
+        val left = (inset + item.offset.x).toFloat()
+        val top = (item.offset.y - layout.viewportStartOffset).toFloat()
+        val card = Rect(left, top, left + item.size.width, top + item.size.height)
+        val visible = card.intersect(Rect(0f, 0f, viewport.width.toFloat(), viewport.height.toFloat()))
+        return visible.takeUnless { it.isEmpty } ?: openedAt
+    }
+}
 
 internal data class PendingCanvas(val entrance: CanvasEntrance, val card: Rect? = null)
 
@@ -67,10 +85,11 @@ internal fun IntSize.creationWaveBounds(density: Float): Rect? {
 @Composable
 internal fun DesktopCanvasStage(
     controller: DesktopController,
-    background: @Composable (returning: Boolean, covered: Boolean) -> Unit,
+    background: @Composable (returning: Boolean, covered: Boolean, grid: LazyGridState) -> Unit,
     content: @Composable () -> Unit,
 ) {
     val state = controller.state
+    val grid = rememberGalleryGridState(controller.prefs.galleryFolders.current)
     var leaving by remember { mutableStateOf(false) }
     DisposableEffect(controller) {
         controller.requestCanvasReturn = {
@@ -94,11 +113,15 @@ internal fun DesktopCanvasStage(
     }
     Box(Modifier.fillMaxSize()) {
         DesktopCanvasReveal(
-            state, controller.painting && !leaving, controller.session.canvasCard,
+            state, controller.painting && !leaving,
+            card = controller.session.canvasCard?.openedAt,
+            returnCard = if (leaving && controller.homeTab == 1) {
+                { viewport -> controller.session.canvasCard?.returnBounds(grid, viewport) }
+            } else null,
             retainBackground = true, entrance = controller.session.canvasEntrance,
             background = {
                 // Keep only the gallery grid warm, including the folder's independent scroll position.
-                if (!mounted || controller.homeTab == 1) background(leaving, mounted)
+                if (!mounted || controller.homeTab == 1) background(leaving, mounted, grid)
             },
         ) {
             DisposableEffect(Unit) {
@@ -200,6 +223,7 @@ private class RevealIdentity {
 internal fun DesktopCanvasReveal(
     state: StudioState, visible: Boolean, card: Rect?, retainBackground: Boolean = false,
     entrance: CanvasEntrance = CanvasEntrance.Document,
+    returnCard: ((IntSize) -> Rect?)? = null,
     background: @Composable () -> Unit, content: @Composable () -> Unit,
 ) {
     val identity = remember { RevealIdentity() }
@@ -212,7 +236,8 @@ internal fun DesktopCanvasReveal(
             visible = visible, retainBackground = retainBackground,
             modifier = Modifier.fillMaxSize().onSizeChanged { viewport = it },
             sourceBounds = viewport.waveBounds(
-                if (visible) entrance else CanvasEntrance.Document, card, LocalDensity.current.density,
+                if (visible) entrance else CanvasEntrance.Document,
+                returnCard?.invoke(viewport) ?: card, LocalDensity.current.density,
             ),
             background = { background() },
             content = { content() },
