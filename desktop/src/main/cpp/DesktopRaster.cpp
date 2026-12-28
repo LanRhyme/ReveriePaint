@@ -253,6 +253,7 @@ void DesktopRaster::clearDocument()
     m_damage = {};
     m_brush = -1;
     m_liquify.reset();
+    m_smudge.reset();
     m_stamp.reset();
     m_surface.reset();
     m_maskTip.reset();

@@ -58,6 +58,12 @@ void DesktopRaster::maskBounds(DirtyRect rect)
 
 void DesktopRaster::clearMask()
 {
+    if (m_brush == Smudge) {
+        m_smudge.reset();
+        m_preview.reset();
+        m_extent = {};
+        return;
+    }
     if (gradient() || m_brush == Liquify || m_brush == PresetBrush) {
         m_liquify.reset();
         m_extent = {};
@@ -295,15 +301,20 @@ Pixel DesktopRaster::strokePixel(Pixel dst, int at) const
 bool DesktopRaster::beginStroke(float x, float y, float pressure, Pixel color, float size, int brush, Pixel endColor)
 {
     if (!editable() || !validPoint(x, y, pressure) || !inside(int(std::floor(x)), int(std::floor(y))) ||
-        !(size >= .5f && size <= 1024.f) || brush < Round || brush > RadialGradient ||
-        (brush == Eraser && alphaLocked())) return false;
+        !(size >= .5f && size <= 1024.f) || brush < Round || (brush > RadialGradient && brush != Smudge) ||
+        (brush == Smudge && m_surface) || (brush == Eraser && alphaLocked())) return false;
     m_brush = brush;
     m_copyCount = 0;
     m_color = color;
     m_radius = size * .5f;
     if (isShape(brush)) m_shape = {};
     m_last = {x, y, isShape(brush) ? 1.f : pressure};
-    if (gradient()) {
+    if (brush == Smudge) {
+        if (!beginSmudge()) {
+            m_brush = -1;
+            return false;
+        }
+    } else if (gradient()) {
         beginGradient(endColor);
     } else if (m_brushFlow < 1 && !isShape(brush)) {
         m_flowUntilNext = flowSpacing();
@@ -340,11 +351,12 @@ int DesktopRaster::prepareCopies(const float *copies, int count)
 bool DesktopRaster::beginSymmetricStroke(float x, float y, float pressure, Pixel color, float size, int brush,
                                          const float *copies, int count)
 {
-    if (count < 1 || brush < Round || brush > Pigment) return false;
+    if (count < 1 || brush < Round || (brush > Pigment && brush != Smudge)) return false;
     const int used = prepareCopies(copies, count);
     if (used < 0) return false;
     if (!beginStroke(x, y, pressure, color, size, brush)) return false;
     m_copyCount = used;
+    if (brush == Smudge) return true;
     for (int i = 0; i < m_copyCount; ++i) {
         if (m_brushFlow < 1 && !isShape(brush)) {
             const auto p = m_copies[i].map(m_last);
@@ -372,6 +384,7 @@ bool DesktopRaster::moveStroke(const float *samples, int count, const int *times
     }
 #endif
     if (m_brush == Liquify) return moveLiquify(samples, count);
+    if (m_brush == Smudge) return moveSmudge(samples, count);
     if (gradient()) {
         const auto *p = samples + 3 * (count - 1);
         moveGradient(p[0], p[1]);
@@ -444,7 +457,7 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
                                                 spacing, angle, false, nullptr, 0);
                 }
                 if (brush != Round && brush != Pencil && brush != Soft && brush != Calligraphy &&
-                    brush != Spray && brush != Pigment) return false;
+                    brush != Spray && brush != Pigment && brush != Smudge) return false;
                 return pad.beginStroke(x, y, pressure, ink, size, brush);
             };
             return pad.withSurface(size, surfaceKey, *this, begin) &&
@@ -514,7 +527,8 @@ bool DesktopRaster::freehandTargetMatches() const
 
 bool DesktopRaster::stashFreehand()
 {
-    if (m_freehand.image || m_selectionPreview || m_brush < 0 || m_brush == Liquify || m_brush == Eraser ||
+    if (m_freehand.image || m_selectionPreview || m_brush < 0 || m_brush == Liquify ||
+        m_brush == Smudge || m_brush == Eraser ||
         (m_brush == StampBrush && m_stamp->erase) || isShape(m_brush) || gradient() ||
         dirtyRectEmpty(m_extent)) return false;
     // Materialize before releasing the stroke. Allocation failure leaves it open for normal pen-up.
@@ -544,7 +558,8 @@ bool DesktopRaster::restoreFreehand()
 bool DesktopRaster::endStroke()
 {
     if (m_brush < 0) return false;
-    if (m_freehand.image && (m_brush == Liquify || !freehandTargetMatches() || dirtyRectEmpty(m_extent))) {
+    if (m_freehand.image &&
+        (m_brush == Liquify || m_brush == Smudge || !freehandTargetMatches() || dirtyRectEmpty(m_extent))) {
         return false;
     }
 #ifdef REVERIE_KRITA
@@ -559,7 +574,9 @@ bool DesktopRaster::endStroke()
         return true;
     }
 #endif
-    if (m_brush == Liquify) {
+    if (m_brush == Smudge) {
+        if (!dirtyRectEmpty(m_extent)) commitLayer(m_preview);
+    } else if (m_brush == Liquify) {
         commitLiquify();
     } else {
         auto image = paintedStroke();

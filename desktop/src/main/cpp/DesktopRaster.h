@@ -48,7 +48,7 @@ inline bool supportsBlendMode(BlendMode mode)
 }
 enum Brush {
     Round, Soft, Pencil, Eraser, Line, Rectangle, Ellipse, Calligraphy, Spray, Pigment,
-    LinearGradient, RadialGradient, Liquify, StampBrush, PresetBrush, Polygon
+    LinearGradient, RadialGradient, Liquify, StampBrush, PresetBrush, Polygon, Smudge
 };
 
 bool validDimensions(int width, int height, int count);
@@ -626,6 +626,9 @@ private:
     void beginGradient(Pixel endColor);
     void moveGradient(float x, float y);
     Pixel gradientPixel(Pixel dst, int x, int y) const;
+    struct SmudgeState;
+    bool beginSmudge();
+    bool moveSmudge(const float *samples, int count);
     struct LiquifyState;
     bool moveLiquify(const float *samples, int count, bool tap = false);
     const Pixel *liquifySpan(int x, int y, int count, const Pixel *source, Pixel *out);
@@ -721,6 +724,7 @@ private:
     std::vector<uint8_t> m_maskCoverage;
     std::vector<uint8_t> m_textureDepth; // Only for pressure-dependent lightness / gradient strokes.
     std::shared_ptr<LiquifyState> m_liquify;
+    std::shared_ptr<SmudgeState> m_smudge;
     bool m_pigmentMixing = false;
     float m_brushFlow = 1;
     double m_flowUntilNext = 0;

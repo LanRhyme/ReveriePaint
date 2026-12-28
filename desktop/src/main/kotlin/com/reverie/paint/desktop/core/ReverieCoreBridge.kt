@@ -83,6 +83,7 @@ object ReverieCoreBridge {
     const val RECT = 5
     const val ELLIPSE = 6
     const val POLYGON = 15
+    const val SMUDGE = 16
     const val CALLIGRAPHY = 7
     const val SPRAY = 8
     const val PIGMENT = 9
