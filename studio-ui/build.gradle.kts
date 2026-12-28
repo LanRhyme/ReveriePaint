@@ -47,7 +47,9 @@ kotlin {
 // "cat" is an app language without CLDR plural rules. Generate ordinary string entries from the same
 // localized <item quantity="other"> values, retaining Compose formatting and one translation source.
 val catPlurals = tasks.register("prepareCatPlurals") {
-    val xml = fileTree("src/commonMain/composeResources/values-cat") { include("*.xml") }
+    val xml = fileTree("src/commonMain") {
+        include("composeResources/values-cat/*.xml", "painting-res/values-cat/*.xml")
+    }
     val target = layout.buildDirectory.file("generated/catPlurals/values/cat_plurals.xml")
     inputs.files(xml).withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.file(target)

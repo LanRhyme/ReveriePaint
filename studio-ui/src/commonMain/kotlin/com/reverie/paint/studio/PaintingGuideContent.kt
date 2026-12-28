@@ -26,7 +26,6 @@ import com.reverie.paint.studio.resources.*
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoSegmentedBar
 import top.reverienook.revo.ui.RevoSlider
@@ -43,8 +42,6 @@ fun PaintingGuideContent(
     onGuide: (DrawingGuideConfig) -> Unit,
     onToggleLines: () -> Unit,
     onDismiss: () -> Unit,
-    space3d: Boolean = false,
-    curveCount: ((Int) -> Int)? = null,
     quickShape: @Composable () -> Unit,
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(AssistCenterTab.GUIDES) }
@@ -156,7 +153,7 @@ fun PaintingGuideContent(
 
                 when (guide.mode) {
                     GuideMode.PERSPECTIVE ->
-                        PerspectiveGuideControls(guide, onGuide, width, height, space3d, curveCount)
+                        PerspectiveGuideControls(guide, onGuide, width, height)
                     GuideMode.SYMMETRY -> SymmetryGuideControls(guide, onGuide)
                     GuideMode.GRID_2D, GuideMode.ISOMETRIC -> GridGuideControls(guide, onGuide)
                     GuideMode.OFF -> Unit
@@ -186,16 +183,15 @@ fun PaintingGuideContent(
 @Composable
 private fun PerspectiveGuideControls(
     guide: DrawingGuideConfig, onGuide: (DrawingGuideConfig) -> Unit, width: Int, height: Int,
-    space3d: Boolean, curveCount: ((Int) -> Int)?,
 ) {
     val currentSubMode = when {
-        curveCount != null && guide.perspectiveFisheye -> PerspectiveSubMode.FISHEYE
-        space3d && guide.perspective3d -> PerspectiveSubMode.SPACE_3D
+        guide.perspectiveFisheye -> PerspectiveSubMode.FISHEYE
+        guide.perspective3d -> PerspectiveSubMode.SPACE_3D
         else -> PerspectiveSubMode.VANISHING
     }
 
-    if (space3d || curveCount != null) PerspectiveSubModeSelector(
-        currentMode = currentSubMode, space3d = space3d, fisheye = curveCount != null,
+    PerspectiveSubModeSelector(
+        currentMode = currentSubMode,
         onSelect = { selected ->
             when (selected) {
                 PerspectiveSubMode.SPACE_3D -> onGuide(guide.copy(
@@ -351,7 +347,6 @@ private fun PerspectiveGuideControls(
             }
         }
         PerspectiveSubMode.FISHEYE -> {
-            val normalize = curveCount ?: return
             GuideSectionCard(
                 headerTitle = stringResource(Res.string.guide_fisheye_hint),
                 resetLabel = stringResource(Res.string.guide_fisheye_reset),
@@ -374,7 +369,7 @@ private fun PerspectiveGuideControls(
                         value = guide.fisheyeHorizontalCount.toFloat(),
                         onValue = {
                             onGuide(guide.copy(
-                                fisheyeHorizontalCount = normalize(it.roundToInt()),
+                                fisheyeHorizontalCount = FisheyeGuideGeometry.normalizeCurveCount(it.roundToInt()),
                             ))
                         },
                         modifier = Modifier.weight(1f),
@@ -386,7 +381,7 @@ private fun PerspectiveGuideControls(
                         value = guide.fisheyeVerticalCount.toFloat(),
                         onValue = {
                             onGuide(guide.copy(
-                                fisheyeVerticalCount = normalize(it.roundToInt()),
+                                fisheyeVerticalCount = FisheyeGuideGeometry.normalizeCurveCount(it.roundToInt()),
                             ))
                         },
                         modifier = Modifier.weight(1f),
@@ -473,7 +468,7 @@ private fun SymmetryGuideControls(guide: DrawingGuideConfig, onGuide: (DrawingGu
                 val raysText = if (guide.symmetryType == SymmetryType.ROTATIONAL) {
                     stringResource(Res.string.guide_symmetry_rays_rotational_format, guide.symmetryRayCount)
                 } else {
-                    pluralStringResource(
+                    paintingPlural(
                         Res.plurals.guide_symmetry_rays_mirrored_format, guide.symmetryRayCount,
                         guide.symmetryRayCount, guide.symmetryRayCount * 2,
                     )
@@ -950,15 +945,13 @@ private enum class PerspectiveSubMode {
 @Composable
 private fun PerspectiveSubModeSelector(
     currentMode: PerspectiveSubMode,
-    space3d: Boolean,
-    fisheye: Boolean,
     onSelect: (PerspectiveSubMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val options = listOfNotNull(
-        if (space3d) PerspectiveSubMode.SPACE_3D to stringResource(Res.string.guide_perspective_mode_3d) else null,
+    val options = listOf(
+        PerspectiveSubMode.SPACE_3D to stringResource(Res.string.guide_perspective_mode_3d),
         PerspectiveSubMode.VANISHING to stringResource(Res.string.guide_perspective_mode_vanish),
-        if (fisheye) PerspectiveSubMode.FISHEYE to stringResource(Res.string.guide_perspective_fisheye) else null,
+        PerspectiveSubMode.FISHEYE to stringResource(Res.string.guide_perspective_fisheye),
     )
     val selectedIdx = options.indexOfFirst { it.first == currentMode }.coerceAtLeast(0)
     RevoSegmentedBar(

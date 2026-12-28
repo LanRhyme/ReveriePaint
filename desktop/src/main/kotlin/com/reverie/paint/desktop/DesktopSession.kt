@@ -1281,12 +1281,12 @@ internal class DesktopSession(
     /** Reuse the two sample arrays through the whole stroke. Backpressure preserves the newest tail. */
     private inner class Stroke(
         val tool: StudioTool,
-        val lock: LinearGuideStroke? = null,
+        lock: LinearGuideStroke? = null,
         private val clock: DesktopStrokeClock? = null,
     ) : Runnable {
         private val secondary = state.previousColor.toArgb()
         private val surface = state.strokeSurface()
-        private var lastPressure = 0f
+        private val guided = lock?.let { LinearGuideStroke.Buffered(it, ::acceptSample) }
         private var lastTime = 0L
         val direct = tool.gradient || tool == StudioTool.Liquify
         private var pending = FloatArray(Core.MAX_BATCH * 3)
@@ -1299,18 +1299,16 @@ internal class DesktopSession(
         private lateinit var timer: java.util.concurrent.ScheduledFuture<*>
 
         fun sample(x: Float, y: Float, pressure: Float, time: Long) {
+            if (guided != null) guided.sample(x, y, pressure, time) else acceptSample(x, y, pressure, time)
+        }
+
+        private fun acceptSample(x: Float, y: Float, pressure: Float, time: Long) {
             lastTime = time
-            if (lock != null) {
-                lastPressure = pressure
-                if (!lock.sample(x, y)) return
-            }
-            if (samples.sample(lock?.x ?: x, lock?.y ?: y, pressure, time)) append(samples.x, samples.y, samples.p)
+            if (samples.sample(x, y, pressure, time)) append(samples.x, samples.y, samples.p)
         }
 
         fun flushGuide() {
-            if (lock?.finish() == true && samples.sample(lock.x, lock.y, lastPressure, lastTime)) {
-                append(samples.x, samples.y, samples.p)
-            }
+            guided?.finish()
         }
 
         private lateinit var opener: BrushStart

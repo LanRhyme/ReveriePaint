@@ -10,7 +10,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.toggleDrawingGuideLines
-import com.reverie.paint.model.FisheyeGuideGeometry
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.studio.PaintingGuideContent
 import com.reverie.paint.ui.components.evadablePanelContent
@@ -46,7 +45,7 @@ fun DrawingGuidePanel(
         PaintingGuideContent(
             vm.drawingGuide, vm.docWidth, vm.docHeight, vm.drawingGuideLinesVisible,
             onGuide = { vm.drawingGuide = it }, onToggleLines = { vm.toggleDrawingGuideLines() },
-            onDismiss = onDismiss, space3d = true, curveCount = FisheyeGuideGeometry::normalizeCurveCount,
+            onDismiss = onDismiss,
         ) { QuickShapeTabContent(vm) }
     }
 }

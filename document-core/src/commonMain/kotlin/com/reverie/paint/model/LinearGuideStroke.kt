@@ -41,6 +41,9 @@ class LinearGuideStroke(
     private val dpPerPixel: Float,
 ) {
     private var locked: AssistedDrawingGeometry.LockedAssistRay? = null
+    private val fisheye = if (guide.mode == GuideMode.PERSPECTIVE && guide.perspectiveFisheye) {
+        FisheyeStroke(guide, origin, width, height)
+    } else null
     private var pendingX = origin.x
     private var pendingY = origin.y
     var x = origin.x
@@ -55,11 +58,19 @@ class LinearGuideStroke(
         return project(AssistedDrawingGeometry.DIRECTION_LOCK_THRESHOLD_DP)
     }
 
-    fun finish(): Boolean = locked == null && project(AssistedDrawingGeometry.SHORT_STROKE_COMMIT_DP)
+    fun finish(): Boolean = locked == null && fisheye?.locked != true &&
+        project(AssistedDrawingGeometry.SHORT_STROKE_COMMIT_DP)
 
     private fun project(threshold: Float): Boolean {
         val dx = pendingX - origin.x
         val dy = pendingY - origin.y
+        if (fisheye != null) {
+            if (!fisheye.locked && hypot(dx, dy) * dpPerPixel < threshold) return false
+            fisheye.project(pendingX, pendingY)
+            x = fisheye.x
+            y = fisheye.y
+            return x.isFinite() && y.isFinite()
+        }
         var axis = locked
         if (axis == null) {
             if (hypot(dx, dy) * dpPerPixel < threshold) return false
@@ -73,5 +84,126 @@ class LinearGuideStroke(
         x = origin.x + distance * axis.dirX
         y = origin.y + distance * axis.dirY
         return x.isFinite() && y.isFinite()
+    }
+
+    fun interface Sink {
+        fun emit(x: Float, y: Float, pressure: Float, time: Long)
+    }
+
+    /** Replay pre-lock input in its original order, preserving pressure and velocity-dependent brush dynamics. */
+    class Buffered(private val guide: LinearGuideStroke, private val sink: Sink) {
+        private val times = LongArray(256)
+        private val points = FloatArray(times.size * 3)
+        private var count = 0
+        private var farthest = 0
+        private var distance = 0f
+
+        fun sample(x: Float, y: Float, pressure: Float, time: Long) {
+            if (!x.isFinite() || !y.isFinite()) return
+            if (guide.sample(x, y)) {
+                if (count > 0) replay()
+                sink.emit(guide.x, guide.y, pressure, time)
+                return
+            }
+            if (count == times.size) return
+            val offset = count * 3
+            points[offset] = x
+            points[offset + 1] = y
+            points[offset + 2] = pressure
+            times[count++] = time
+            val d = hypot(x - guide.origin.x, y - guide.origin.y)
+            if (d >= distance) {
+                distance = d
+                farthest = offset
+            }
+        }
+
+        fun finish() {
+            if (count == 0) return
+            // Pen-up may drift back to the starting point. Use the farthest retained sample to resolve a short drag.
+            guide.pendingX = points[farthest]
+            guide.pendingY = points[farthest + 1]
+            if (guide.finish()) replay()
+            count = 0
+        }
+
+        private fun replay() {
+            val axis = guide.locked
+            val fish = guide.fisheye
+            if (axis != null) {
+                val origin = guide.origin
+                val limit = ((guide.pendingX - origin.x) * axis.dirX +
+                    (guide.pendingY - origin.y) * axis.dirY) * axis.forwardSign
+                var previous = 0f
+                for (i in 0 until count) {
+                    val offset = i * 3
+                    // Same monotone forward projection as projectPreLockForwardT, without boxing Point2D.
+                    val raw = ((points[offset] - origin.x) * axis.dirX +
+                        (points[offset + 1] - origin.y) * axis.dirY) * axis.forwardSign
+                    val forward = raw.coerceIn(previous, limit.coerceAtLeast(previous))
+                    if (forward - previous < .05f) continue
+                    sink.emit(
+                        origin.x + axis.dirX * axis.forwardSign * forward,
+                        origin.y + axis.dirY * axis.forwardSign * forward,
+                        points[offset + 2], times[i],
+                    )
+                    previous = forward
+                }
+            } else if (fish != null) {
+                for (i in 0 until count) {
+                    val offset = i * 3
+                    fish.project(points[offset], points[offset + 1])
+                    sink.emit(fish.x, fish.y, points[offset + 2], times[i])
+                }
+            }
+            count = 0
+        }
+    }
+}
+
+/** Keep a single curve through pen-down. A stroke starting beyond the rim stays freehand. */
+private class FisheyeStroke(
+    guide: DrawingGuideConfig,
+    private val origin: Point2D,
+    width: Int,
+    height: Int,
+) {
+    private val cx = (guide.fisheyeCenterX * width).toDouble()
+    private val cy = (guide.fisheyeCenterY * height).toDouble()
+    private val radius = (guide.fisheyeRadius * minOf(width, height)).toDouble().coerceAtLeast(1.0)
+    private val freehand = hypot(origin.x - cx, origin.y - cy) > radius
+    private val radial = guide.fisheyeSnapTarget == FISHEYE_SNAP_CENTER_RAY
+    private var family = -1
+    private var angle = 0.0
+    val locked get() = freehand || family >= 0
+    var x = origin.x
+        private set
+    var y = origin.y
+        private set
+
+    fun project(px: Float, py: Float) {
+        if (freehand) {
+            x = px
+            y = py
+            return
+        }
+        if (!locked) lock(px, py)
+        FisheyeGuideGeometry.snapSample(px, py, cx, cy, radius, family, angle) { sx, sy ->
+            x = sx
+            y = sy
+        }
+    }
+
+    private fun lock(px: Float, py: Float) = with(FisheyeGuideGeometry) {
+        val (dx, dy, dz) = directionFromDocument(origin.x.toDouble(), origin.y.toDouble(), cx, cy, radius)
+        if (radial) {
+            family = 2
+            angle = if (hypot(dx, dy) > 1e-6) azimuthOf(dx, dy) else azimuthOf(px - cx, py - cy)
+        } else {
+            family = chooseCurveFamily(
+                dx, dy, dz, (px - origin.x).toDouble(), (py - origin.y).toDouble(), cx, cy, radius,
+            )
+            angle = if (family == 0) horizontalParameter(dx, dy, dz) else verticalParameter(dx, dy, dz)
+        }
     }
 }

@@ -147,7 +147,7 @@ fun StudioCanvas(
             if (CanvasDecorGeometry.pixelGridDrawn(state.appearance.pixelGridEnabled, scale)) {
                 pixelGrid.draw(drawContext.canvas, viewport, width, height)
             }
-            guides.draw(this, scale)
+            guides.draw(this, scale, accent, state.guidePanelOpen)
             val start = state.gradientStart
             val end = state.gradientEnd
             if (start.isSpecified && end.isSpecified) {
@@ -240,7 +240,7 @@ internal fun rememberChecker(): Brush {
     }
 }
 
-private enum class Gesture { None, Pan, Rotate, Zoom, Draw }
+private enum class Gesture { None, Pan, Rotate, Zoom, Guide, Draw }
 
 private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor: StudioBrushCursor): Modifier =
     pointerInput(state, input) {
@@ -249,6 +249,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
         var gesture = Gesture.None
         var rotation: CanvasRotationDrag? = null
         var zoom: CanvasZoomDrag? = null
+        var guide: StudioGuideDrag? = null
         var pointer = PointerId(-1)
         var last = Offset.Zero
         var pressure = 1f
@@ -262,6 +263,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
             viewport.screenToDoc(sample.x, sample.y, doc)
         }
         fun cancelDraw() {
+            guide = null
             if (gesture != Gesture.Draw) return
             if (adjusting) state.cancelSelectionTolerance()
             input.cancel()
@@ -297,13 +299,17 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                             continue
                         }
                     }
-                    if ((gesture == Gesture.Rotate || gesture == Gesture.Zoom) && !state.keyboard.contact) {
+                    if ((gesture == Gesture.Rotate || gesture == Gesture.Zoom || gesture == Gesture.Guide) &&
+                        !state.keyboard.contact
+                    ) {
+                        guide = null
                         gesture = Gesture.None
                         rotation = null
                         zoom = null
                     }
                     // A second contact cancels the gesture even if it lifts before the first.
-                    if ((gesture == Gesture.Zoom || (gesture == Gesture.Draw && input.enclosePreview != null)) &&
+                    if ((gesture == Gesture.Zoom || gesture == Gesture.Guide ||
+                            gesture == Gesture.Draw && input.enclosePreview != null) &&
                         event.changes.any { it.id != pointer && it.pressed }
                     ) {
                         cancelDraw()
@@ -362,6 +368,19 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                         ) {
                             continue
                         }
+                        if (!state.handHeld && !event.buttons.isTertiaryPressed &&
+                            !event.buttons.isSecondaryPressed && !event.keyboardModifiers.isAltPressed &&
+                            event.changes.none { it.id != pointer && it.pressed }
+                        ) {
+                            guide = StudioGuideDrag.begin(state, point, density)
+                            if (guide != null) {
+                                state.keyboard.down(tool)
+                                gesture = Gesture.Guide
+                                cursor.clear()
+                                change.consume()
+                                continue
+                            }
+                        }
                         state.keyboard.down(tool)
                         gesture = if (tool == StudioTool.Zoom) {
                             zoom = if (viewport.locked) null
@@ -409,6 +428,10 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                     val constrained = event.keyboardModifiers.isShiftPressed || extraContact
                     val modifierChanged = draft.active && draft.constrained != constrained
                     if (point != last || modifierChanged) {
+                        if (gesture == Gesture.Guide) {
+                            viewport.screenToDoc(point.x, point.y, doc)
+                            guide?.move(Offset(doc[0], doc[1]))
+                        }
                         if (gesture == Gesture.Pan) viewport.pan(point.x - last.x, point.y - last.y)
                         if (gesture == Gesture.Rotate) {
                             val options = state.appearance.gestures
@@ -430,13 +453,14 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                             input.up()
                         }
                         state.keyboard.up()
+                        guide = null
                         rotation = null
                         zoom = null
                         gesture = Gesture.None
                     }
                     cursor.touching = gesture == Gesture.Draw
                     if (cursor.touching) cursor.pressure = input.cursorPressure
-                    if (gesture == Gesture.Pan || gesture == Gesture.Rotate || gesture == Gesture.Zoom) {
+                    if (gesture != Gesture.Draw && gesture != Gesture.None) {
                         cursor.position = Offset.Unspecified
                     }
                     change.consume()

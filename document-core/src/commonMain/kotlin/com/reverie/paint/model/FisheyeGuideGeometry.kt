@@ -4,6 +4,8 @@
 
 package com.reverie.paint.model
 
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -97,27 +99,42 @@ object FisheyeGuideGeometry {
     }
 
     /** Orthographic equal-angle projection of one front-facing unit direction onto a unit disk. */
-    fun projectDirection(x: Double, y: Double, z: Double): Point2D {
-        if (!x.isFinite() || !y.isFinite() || !z.isFinite()) return Point2D(0f, 0f)
+    fun projectDirection(x: Double, y: Double, z: Double): Point2D =
+        projectDirection(x, y, z, ::Point2D)
+
+    private inline fun <T> projectDirection(
+        x: Double, y: Double, z: Double, emit: (Float, Float) -> T,
+    ): T {
+        if (!x.isFinite() || !y.isFinite() || !z.isFinite()) return emit(0f, 0f)
         val s = hypot(x, y)
-        if (s <= 1e-12) return Point2D(0f, 0f)
+        if (s <= 1e-12) return emit(0f, 0f)
         // The generated directions have z >= 0. Clamp tiny endpoint round-off; z == 0 is valid.
         val frontZ = z.coerceAtLeast(0.0)
         val theta = atan2(s, frontZ).coerceIn(0.0, HALF_PI)
         val r = theta / HALF_PI
-        return Point2D((r * x / s).toFloat(), (r * y / s).toFloat())
+        return emit((r * x / s).toFloat(), (r * y / s).toFloat())
     }
 
-    fun horizontalDirection(a: Double, t: Double): Triple<Double, Double, Double> {
+    fun horizontalDirection(a: Double, t: Double): Triple<Double, Double, Double> =
+        horizontalDirection(a, t, ::Triple)
+
+    private inline fun <T> horizontalDirection(
+        a: Double, t: Double, emit: (Double, Double, Double) -> T,
+    ): T {
         val st = sin(t)
         val ct = cos(t)
-        return Triple(st, sin(a) * ct, cos(a) * ct)
+        return emit(st, sin(a) * ct, cos(a) * ct)
     }
 
-    fun verticalDirection(a: Double, t: Double): Triple<Double, Double, Double> {
+    fun verticalDirection(a: Double, t: Double): Triple<Double, Double, Double> =
+        verticalDirection(a, t, ::Triple)
+
+    private inline fun <T> verticalDirection(
+        a: Double, t: Double, emit: (Double, Double, Double) -> T,
+    ): T {
         val st = sin(t)
         val ct = cos(t)
-        return Triple(sin(a) * ct, st, cos(a) * ct)
+        return emit(sin(a) * ct, st, cos(a) * ct)
     }
 
     /** Inverse of the equidistant projection: document point -> front-hemisphere direction. */
@@ -127,16 +144,21 @@ object FisheyeGuideGeometry {
         centerX: Double,
         centerY: Double,
         radius: Double,
-    ): Triple<Double, Double, Double> {
-        if (radius <= 1e-6) return Triple(0.0, 0.0, 1.0)
+    ): Triple<Double, Double, Double> = directionFromDocument(px, py, centerX, centerY, radius, ::Triple)
+
+    private inline fun <T> directionFromDocument(
+        px: Double, py: Double, centerX: Double, centerY: Double, radius: Double,
+        emit: (Double, Double, Double) -> T,
+    ): T {
+        if (radius <= 1e-6) return emit(0.0, 0.0, 1.0)
         val dx = px - centerX
         val dy = py - centerY
         val diskR = hypot(dx, dy) / radius
         val theta = diskR.coerceIn(0.0, 1.0) * HALF_PI
-        if (diskR <= 1e-9) return Triple(0.0, 0.0, 1.0)
+        if (diskR <= 1e-9) return emit(0.0, 0.0, 1.0)
         val phi = atan2(dy, dx)
         val st = sin(theta)
-        return Triple(st * cos(phi), st * sin(phi), cos(theta))
+        return emit(st * cos(phi), st * sin(phi), cos(theta))
     }
 
     /** Snap onto the horizontal-family curve with parameter [a], where t = asin(x). */
@@ -158,10 +180,39 @@ object FisheyeGuideGeometry {
      * 中心射线吸附: 固定方位角 phi, 只保留极角 theta。
      * 得到的直线一定穿过真实球心, 同时允许朝圆心或背离圆心绘制。
      */
-    fun snapToCenterRay(phi: Double, x: Double, y: Double, z: Double): Triple<Double, Double, Double> {
+    fun snapToCenterRay(phi: Double, x: Double, y: Double, z: Double): Triple<Double, Double, Double> =
+        snapToCenterRay(phi, x, y, z, ::Triple)
+
+    private inline fun <T> snapToCenterRay(
+        phi: Double, x: Double, y: Double, z: Double, emit: (Double, Double, Double) -> T,
+    ): T {
         val theta = atan2(hypot(x, y), z.coerceAtLeast(0.0)).coerceIn(0.0, HALF_PI)
         val st = sin(theta)
-        return Triple(st * cos(phi), st * sin(phi), cos(theta))
+        return emit(st * cos(phi), st * sin(phi), cos(theta))
+    }
+
+    private inline fun snapDirection(
+        family: Int, angle: Double, x: Double, y: Double, z: Double,
+        emit: (Double, Double, Double) -> Unit,
+    ) {
+        when (family) {
+            0 -> horizontalDirection(angle, kotlin.math.asin(x.coerceIn(-1.0, 1.0)), emit)
+            1 -> verticalDirection(angle, kotlin.math.asin(y.coerceIn(-1.0, 1.0)), emit)
+            else -> snapToCenterRay(angle, x, y, z, emit)
+        }
+    }
+
+    internal inline fun snapSample(
+        px: Float, py: Float, centerX: Double, centerY: Double, radius: Double,
+        family: Int, angle: Double, emit: (Float, Float) -> Unit,
+    ) {
+        directionFromDocument(px.toDouble(), py.toDouble(), centerX, centerY, radius) { x, y, z ->
+            snapDirection(family, angle, x, y, z) { sx, sy, sz ->
+                projectDirection(sx, sy, sz) { u, v ->
+                    emit((centerX + u * radius).toFloat(), (centerY + v * radius).toFloat())
+                }
+            }
+        }
     }
 
     /** Equal-angle projection back to document coordinates. */
@@ -261,18 +312,16 @@ object FisheyeGuideGeometry {
 }
 
 /**
- * Small synchronized LRU cache. Zoom scale is quantized to quarter-octave buckets so continuous
+ * Small immutable LRU snapshots. Zoom scale is quantized to quarter-octave buckets so continuous
  * pinch gestures reuse geometry and rebuild only when the projected pixel-error budget changes.
  */
+@OptIn(ExperimentalAtomicApi::class)
 object FisheyeGuideGeometryCache {
     private data class Key(val horizontal: Int, val vertical: Int, val radiusOctaves: Int)
 
-    private val cache = object : LinkedHashMap<Key, FisheyeCurveMesh>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, FisheyeCurveMesh>?): Boolean =
-            size > 8
-    }
+    private data class Entry(val key: Key, val mesh: FisheyeCurveMesh)
+    private val cache = AtomicReference<List<Entry>>(emptyList())
 
-    @Synchronized
     fun get(horizontalCount: Int, verticalCount: Int, screenRadiusPx: Float): FisheyeCurveMesh {
         val radius = screenRadiusPx.takeIf { it.isFinite() }?.coerceIn(1f, 8192f) ?: 1f
         val octaveQuarter = (log2(radius) * 4f).roundToInt()
@@ -281,12 +330,16 @@ object FisheyeGuideGeometryCache {
             FisheyeGuideGeometry.normalizeCurveCount(verticalCount),
             octaveQuarter,
         )
-        return cache.getOrPut(key) {
-            val bucketRadius = 2.0.pow(octaveQuarter / 4.0).toFloat()
-            FisheyeGuideGeometry.build(key.horizontal, key.vertical, bucketRadius)
-        }
+        val previous = cache.load()
+        val found = previous.firstOrNull { it.key == key }
+        if (found != null && found === previous.first()) return found.mesh
+        val next = found ?: Entry(
+            key, FisheyeGuideGeometry.build(key.horizontal, key.vertical, 2.0.pow(octaveQuarter / 4.0).toFloat()),
+        )
+        // A concurrent miss may win. Either mesh is valid, and clear() must not resurrect stale entries.
+        cache.compareAndSet(previous, listOf(next) + previous.filterNot { it === found }.take(7))
+        return next.mesh
     }
 
-    @Synchronized
-    fun clear() = cache.clear()
+    fun clear() = cache.store(emptyList())
 }

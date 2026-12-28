@@ -28,6 +28,7 @@ class PaintingPluralTest {
                     Snapshot.sendApplyNotifications()
                     scene.render(it * 16_000_000L).close()
                 }
+                assertEquals("3 轴镜像 (7 瓣)", labels["guide_symmetry_rays_mirrored_format"])
                 assertEquals("3 段", labels["selection_count_segments"])
                 assertEquals("3 DPI · 7层", labels["create_preset_stat_format"])
                 for ((key, label) in labels) {

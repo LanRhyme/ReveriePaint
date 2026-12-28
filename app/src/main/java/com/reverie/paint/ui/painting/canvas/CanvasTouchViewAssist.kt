@@ -8,9 +8,7 @@ import android.os.SystemClock
 import androidx.compose.ui.geometry.Offset
 import com.reverie.paint.core.*
 import com.reverie.paint.model.*
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.atan2
+import com.reverie.paint.studio.PaintingGuideHandles
 import kotlin.math.hypot
 
 // 拆分自 CanvasTouchView.kt: 同域实现集中于此 (AGENTS.md §6 单文件行数上限)
@@ -745,243 +743,30 @@ internal fun CanvasTouchView.checkHitGuideHandle(screenPos: Offset): Boolean {
     draggingGuideHandleIndex = -1
     if (!drawingGuidePanelOpen && !v.drawingGuidePanelOpen) return false
     if (!v.drawingGuideLinesVisible) return false
-    val guide = v.drawingGuide
-    if (guide.mode == GuideMode.PERSPECTIVE) {
-        if (guide.perspectiveFisheye) {
-            val minDim = minOf(v.docWidth, v.docHeight).toFloat()
-            val cDoc = Offset(v.docWidth * guide.fisheyeCenterX, v.docHeight * guide.fisheyeCenterY)
-            val cScreen = docToScreen(cDoc)
-            if (hypot(screenPos.x - cScreen.x, screenPos.y - cScreen.y) < 36f * density) {
-                draggingGuideHandleIndex = 102
-                isPendingLongPress = false
-                parent?.requestDisallowInterceptTouchEvent(true)
-                return true
-            }
-            val rimDoc = Offset(cDoc.x + guide.fisheyeRadius * minDim, cDoc.y)
-            val rimScreen = docToScreen(rimDoc)
-            if (hypot(screenPos.x - rimScreen.x, screenPos.y - rimScreen.y) < 36f * density) {
-                draggingGuideHandleIndex = 103
-                isPendingLongPress = false
-                parent?.requestDisallowInterceptTouchEvent(true)
-                return true
-            }
-            return false
-        }
-        if (guide.perspective3d) {
-            val orbitDoc = com.reverie.paint.model.DrawingGuideHandleGeometry
-                .perspective3dOrbitHandleDocPos(v.docWidth, v.docHeight, guide)
-            val orbitScreen = docToScreen(Offset(orbitDoc.x, orbitDoc.y))
-            if (com.reverie.paint.model.DrawingGuideHandleGeometry.isWithinHitRadius(
-                    screenPos.x,
-                    screenPos.y,
-                    orbitScreen.x,
-                    orbitScreen.y,
-                    com.reverie.paint.model.DrawingGuideHandleGeometry.PERSPECTIVE_3D_ORBIT_HIT_RADIUS_DP,
-                    density,
-                )
-            ) {
-                draggingGuideHandleIndex = 200
-                lastOrbitDocPos = screenToDoc(screenPos)
-                isPendingLongPress = false
-                parent?.requestDisallowInterceptTouchEvent(true)
-                return true
-            }
-            return false
-        }
-        val vps = guide.perspectiveVanishingPoints
-        var hitVp = -1
-        for (i in vps.indices) {
-            val vpScreen = docToScreen(Offset(vps[i].x, vps[i].y))
-            if (com.reverie.paint.model.DrawingGuideHandleGeometry.isWithinHitRadius(
-                    screenPos.x,
-                    screenPos.y,
-                    vpScreen.x,
-                    vpScreen.y,
-                    com.reverie.paint.model.DrawingGuideHandleGeometry.PERSPECTIVE_VP_HIT_RADIUS_DP,
-                    density,
-                )
-            ) {
-                hitVp = i
-                break
-            }
-        }
-        if (hitVp != -1) {
-            draggingGuideHandleIndex = hitVp
-            isPendingLongPress = false
-            parent?.requestDisallowInterceptTouchEvent(true)
-            return true
-        }
-    } else if (guide.mode == GuideMode.SYMMETRY) {
-        // The transform owns both in-frame translation and out-of-frame rotation.
-        if (tool == Tool.TRANSFORM) return false
-        val centerDoc = com.reverie.paint.model.DrawingGuideHandleGeometry
-            .symmetryCenterDocPos(v.docWidth, v.docHeight, guide)
-        val symScreen = docToScreen(Offset(centerDoc.x, centerDoc.y))
-        // 1. 中心平移控制柄
-        if (com.reverie.paint.model.DrawingGuideHandleGeometry.isWithinHitRadius(
-                screenPos.x,
-                screenPos.y,
-                symScreen.x,
-                symScreen.y,
-                com.reverie.paint.model.DrawingGuideHandleGeometry.SYMMETRY_HANDLE_HIT_RADIUS_DP,
-                density,
-            )
-        ) {
-            draggingGuideHandleIndex = 100
-            isPendingLongPress = false
-            parent?.requestDisallowInterceptTouchEvent(true)
-            return true
-        }
-        // 2. 旋转控制柄 (沿对称主轴分布)
-        val rotDoc = com.reverie.paint.model.DrawingGuideHandleGeometry
-            .symmetryRotationHandleDocPos(v.docWidth, v.docHeight, guide)
-        val rotScreen = docToScreen(Offset(rotDoc.x, rotDoc.y))
-        if (com.reverie.paint.model.DrawingGuideHandleGeometry.isWithinHitRadius(
-                screenPos.x,
-                screenPos.y,
-                rotScreen.x,
-                rotScreen.y,
-                com.reverie.paint.model.DrawingGuideHandleGeometry.SYMMETRY_HANDLE_HIT_RADIUS_DP,
-                density,
-            )
-        ) {
-            draggingGuideHandleIndex = 101
-            isPendingLongPress = false
-            parent?.requestDisallowInterceptTouchEvent(true)
-            return true
-        }
-    } else if (guide.mode == GuideMode.GRID_2D || guide.mode == GuideMode.ISOMETRIC) {
-        val originDoc = com.reverie.paint.model.DrawingGuideHandleGeometry
-            .gridOriginDocPos(v.docWidth, v.docHeight, guide)
-        val originScreen = docToScreen(Offset(originDoc.x, originDoc.y))
-        if (com.reverie.paint.model.DrawingGuideHandleGeometry.isWithinHitRadius(
-                screenPos.x,
-                screenPos.y,
-                originScreen.x,
-                originScreen.y,
-                com.reverie.paint.model.DrawingGuideHandleGeometry.GRID_HANDLE_HIT_RADIUS_DP,
-                density,
-            )
-        ) {
-            draggingGuideHandleIndex = 104
-            isPendingLongPress = false
-            parent?.requestDisallowInterceptTouchEvent(true)
-            return true
-        }
-        val rotDoc = com.reverie.paint.model.DrawingGuideHandleGeometry
-            .gridRotationHandleDocPos(v.docWidth, v.docHeight, guide)
-        val rotScreen = docToScreen(Offset(rotDoc.x, rotDoc.y))
-        if (com.reverie.paint.model.DrawingGuideHandleGeometry.isWithinHitRadius(
-                screenPos.x,
-                screenPos.y,
-                rotScreen.x,
-                rotScreen.y,
-                com.reverie.paint.model.DrawingGuideHandleGeometry.GRID_HANDLE_HIT_RADIUS_DP,
-                density,
-            )
-        ) {
-            draggingGuideHandleIndex = 105
-            isPendingLongPress = false
-            parent?.requestDisallowInterceptTouchEvent(true)
-            return true
-        }
-    }
-    return false
+    val hit = PaintingGuideHandles.hit(
+        v.drawingGuide, v.docWidth, v.docHeight, screenPos, density, tool == Tool.TRANSFORM,
+    ) { docToScreen(it) }
+    if (hit < 0) return false
+    draggingGuideHandleIndex = hit
+    if (hit == PaintingGuideHandles.Orbit) lastOrbitDocPos = screenToDoc(screenPos)
+    isPendingLongPress = false
+    parent?.requestDisallowInterceptTouchEvent(true)
+    return true
 }
 
 internal fun CanvasTouchView.handleGuideHandleDrag(docPos: Offset): Boolean {
     val v = vm ?: return false
-    val g = v.drawingGuide
-    // A shortcut can activate Transform while a pen is already dragging the axis.
-    // Consume the remaining contact without moving the axis or starting a transform mid-drag.
-    if (draggingGuideHandleIndex in 100..101 && (tool == Tool.TRANSFORM || g.mode != GuideMode.SYMMETRY)) {
-        return true
+    if (draggingGuideHandleIndex < 0) return false
+    val guide = v.drawingGuide
+    val next = PaintingGuideHandles.move(
+        guide, v.docWidth, v.docHeight, draggingGuideHandleIndex, docPos, lastOrbitDocPos, tool == Tool.TRANSFORM,
+    )
+    if (draggingGuideHandleIndex == PaintingGuideHandles.Orbit) lastOrbitDocPos = docPos
+    if (guide !== next) {
+        v.drawingGuide = next
+        invalidate()
     }
-    return when (draggingGuideHandleIndex) {
-        102 -> {
-            val newX = (docPos.x / maxOf(1, v.docWidth)).coerceIn(0.02f, 0.98f)
-            val newY = (docPos.y / maxOf(1, v.docHeight)).coerceIn(0.02f, 0.98f)
-            v.drawingGuide = g.copy(fisheyeCenterX = newX, fisheyeCenterY = newY)
-            invalidate()
-            true
-        }
-        103 -> {
-            val cx = v.docWidth * g.fisheyeCenterX
-            val cy = v.docHeight * g.fisheyeCenterY
-            val minDim = minOf(v.docWidth, v.docHeight).toFloat().coerceAtLeast(1f)
-            val radius = (hypot(docPos.x - cx, docPos.y - cy) / minDim).coerceIn(0.05f, 1.5f)
-            v.drawingGuide = g.copy(fisheyeRadius = radius)
-            invalidate()
-            true
-        }
-        200 -> {
-            val dx = docPos.x - lastOrbitDocPos.x
-            val dy = docPos.y - lastOrbitDocPos.y
-            lastOrbitDocPos = docPos
-            val docDim = maxOf(200f, maxOf(v.docWidth, v.docHeight).toFloat())
-            val rotSpeed = 360f / docDim
-            var newYaw = (g.perspectiveYawDeg + dx * rotSpeed) % 360f
-            if (newYaw > 180f) newYaw -= 360f
-            if (newYaw < -180f) newYaw += 360f
-            val newPitch = (g.perspectivePitchDeg - dy * rotSpeed).coerceIn(-85f, 85f)
-            v.drawingGuide = g.copy(
-                perspectiveYawDeg = newYaw,
-                perspectivePitchDeg = newPitch,
-            )
-            invalidate()
-            true
-        }
-        100 -> {
-            val isZeroRot = com.reverie.paint.model.DrawingGuideHandleGeometry
-                .isAxisRotationZero(g.symmetryRotationDeg)
-            val newX = if (g.symmetryType == SymmetryType.HORIZONTAL && isZeroRot) g.symmetryCenterX else (docPos.x / v.docWidth).coerceIn(0.05f, 0.95f)
-            val newY = if (g.symmetryType == SymmetryType.VERTICAL && isZeroRot) g.symmetryCenterY else (docPos.y / v.docHeight).coerceIn(0.05f, 0.95f)
-            v.drawingGuide = g.copy(symmetryCenterX = newX, symmetryCenterY = newY)
-            invalidate()
-            true
-        }
-        101 -> {
-            val cx = v.docWidth * g.symmetryCenterX
-            val cy = v.docHeight * g.symmetryCenterY
-            val dx = docPos.x - cx
-            val dy = docPos.y - cy
-            val angRad = atan2(-dx, dy)
-            var deg = (angRad * 180f / PI.toFloat() + 360f) % 180f
-            for (snapDeg in floatArrayOf(0f, 45f, 90f, 135f, 180f)) {
-                if (abs(deg - snapDeg) <= 3.5f) {
-                    deg = if (snapDeg == 180f) 0f else snapDeg
-                    break
-                }
-            }
-            v.drawingGuide = g.copy(symmetryRotationDeg = deg)
-            invalidate()
-            true
-        }
-        in 0 until g.perspectiveVanishingPoints.size -> {
-            val pts = g.perspectiveVanishingPoints.toMutableList()
-            pts[draggingGuideHandleIndex] = Point2D(docPos.x, docPos.y)
-            v.drawingGuide = g.copy(perspectiveVanishingPoints = pts)
-            invalidate()
-            true
-        }
-        104 -> {
-            val newX = (docPos.x / maxOf(1, v.docWidth)).coerceIn(0f, 1f)
-            val newY = (docPos.y / maxOf(1, v.docHeight)).coerceIn(0f, 1f)
-            v.drawingGuide = g.copy(gridOffsetX = newX, gridOffsetY = newY)
-            invalidate()
-            true
-        }
-        105 -> {
-            val ox = v.docWidth * g.gridOffsetX.coerceIn(0f, 1f)
-            val oy = v.docHeight * g.gridOffsetY.coerceIn(0f, 1f)
-            val rawDeg = atan2(docPos.y - oy, docPos.x - ox) * 180f / PI.toFloat()
-            val snappedDeg = AssistedDrawingGeometry.snapGridRotationHandleDeg(rawDeg)
-            v.drawingGuide = g.copy(gridRotationDeg = snappedDeg)
-            invalidate()
-            true
-        }
-        else -> false
-    }
+    return true
 }
 
 internal fun CanvasTouchView.clearMeasure() {

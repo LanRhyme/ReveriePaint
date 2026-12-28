@@ -91,7 +91,8 @@ object Perspective3DMath {
         canvasW: Float,
         canvasH: Float,
     ): Point2D? {
-        val res = projectWithDepth(x, y, z, yawDeg, pitchDeg, rollDeg, fovDeg, distance, canvasW, canvasH) ?: return null
+        val res = projectWithDepth(x, y, z, yawDeg, pitchDeg, rollDeg, fovDeg, distance, canvasW, canvasH)
+            ?: return null
         return Point2D(res.x, res.y)
     }
 
