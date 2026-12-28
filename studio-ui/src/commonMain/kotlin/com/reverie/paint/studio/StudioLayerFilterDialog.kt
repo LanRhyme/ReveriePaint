@@ -4,7 +4,8 @@ package com.reverie.paint.studio
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -13,7 +14,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -30,6 +34,7 @@ import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.glassBorder
 import kotlin.math.roundToInt
+import kotlin.time.TimeSource
 
 /** A layer panel can live in a dock, popup or quick window. All open the same host-owned modal. */
 val LocalLayerFilter = staticCompositionLocalOf<((LayerEdit.Node) -> Unit)?> { null }
@@ -173,20 +178,11 @@ internal fun StudioFilterEditor(
             contentAlignment = Alignment.Center,
         ) {
             Box(
-                Modifier.fillMaxSize().padding(vertical = 42.dp).pointerInput(filter, selected) {
-                    // Accumulate fractional movement. Rounding every pointer event loses slow adjustments.
-                    var start = 0
-                    var offset = 0f
-                    if (label == null) return@pointerInput
-                    detectHorizontalDragGestures(
-                        onDragStart = { start = values[selected]; offset = 0f },
-                        onHorizontalDrag = { change, distance ->
-                            change.consume()
-                            offset += distance
-                            update((start + span * offset / size.width.coerceAtLeast(1)).roundToInt())
-                        },
-                    )
-                },
+                Modifier.fillMaxSize().padding(vertical = 42.dp).filterPreviewGesture(
+                    initial, selected, LocalWindowInfo.current.isWindowFocused,
+                    range, value = { if (label == null) null else values[selected] },
+                    compare = { original = it }, update = ::update,
+                ),
                 contentAlignment = Alignment.Center,
             ) {
                 if (preview != null && preview.width > 0 && preview.height > 0) {
@@ -271,6 +267,57 @@ internal fun StudioFilterEditor(
         ) {
             update(checkNotNull(parse(it)))
             input = false
+        }
+    }
+}
+
+/** CanvasTouchViewTouchDispatch uses the whole preview for both comparison and parameter drags. */
+internal fun Modifier.filterPreviewGesture(
+    initial: PixelFilterPlan, selected: Int, focused: Boolean, range: IntRange,
+    value: () -> Int?, compare: (Boolean) -> Unit, update: (Int) -> Unit,
+): Modifier = pointerInput(initial, selected, focused) {
+    if (!focused) return@pointerInput
+    val slop = 8.dp.toPx()
+    awaitEachGesture {
+        val down = awaitFirstDown()
+        val mouse = down.type == PointerType.Mouse
+        if (mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
+        down.consume()
+        val start = TimeSource.Monotonic.markNow()
+        var comparing = false
+        var dragging = false
+        var lastX = down.position.x
+        var amount = value()?.toFloat()
+        try {
+            while (true) {
+                val event = if (dragging || comparing) awaitPointerEvent()
+                else withTimeoutOrNull(300L - start.elapsedNow().inWholeMilliseconds) { awaitPointerEvent() }
+                if (event == null) {
+                    comparing = true
+                    compare(true)
+                    continue
+                }
+                val change = event.changes.singleOrNull() ?: break
+                if (change.id != down.id || change.isConsumed || !change.pressed) break
+                if (mouse && !event.buttons.isPrimaryPressed) break
+                if (!dragging && (change.position - down.position).getDistanceSquared() <= slop * slop) continue
+                dragging = true
+                if (comparing) {
+                    comparing = false
+                    compare(false)
+                }
+                // Curves, gradient maps and toggle-only effects can compare but have no slider.
+                val current = amount ?: break
+                change.consume()
+                val delta = (change.position.x - lastX) / size.width.coerceAtLeast(200)
+                lastX = change.position.x
+                // Keep fractional movement, clamping each step so reversing at an endpoint works immediately.
+                amount = (current + delta * (range.last - range.first))
+                    .coerceIn(range.first.toFloat(), range.last.toFloat())
+                update(amount.roundToInt())
+            }
+        } finally {
+            if (comparing) compare(false)
         }
     }
 }
