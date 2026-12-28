@@ -1710,7 +1710,6 @@
     <string name="gradient_blend_mode">混合</string>
     <string name="gradient_builtin_presets">經典預設</string>
     <string name="gradient_save_preset">儲存預設</string>
-    <string name="gradient_preset_name_hint">輸入預設名稱</string>
     <string name="gradient_preset_name_default">新漸變預設</string>
     <string name="gradient_distribute_stops">均勻分佈</string>
     <string name="gradient_edit_title">漸變預設與色標</string>
@@ -4391,19 +4390,6 @@
     <string name="export_anim_frame_png">匯出目前幀 PNG</string>
     <string name="theme_corner_scale_title">介面圓角大小</string>
     <string name="theme_corner_scale_desc">調整面板、卡片與彈窗的全域圓角弧度</string>
-    <string name="gradient_map_swatches">我的色卡</string>
-    <string name="gradient_map_swatch_save">儲存</string>
-    <string name="gradient_map_swatch_import">匯入</string>
-    <string name="gradient_map_swatch_export">匯出</string>
-    <string name="gradient_map_swatch_name_title">儲存色卡</string>
-    <string name="gradient_map_swatch_default_name">色卡 %1$d</string>
-    <string name="gradient_map_swatch_export_default">漸層</string>
-    <string name="gradient_map_swatch_empty">還沒有色卡</string>
-    <string name="gradient_map_swatch_delete">刪除色卡</string>
-    <string name="gradient_map_swatch_import_ok">已匯入</string>
-    <string name="gradient_map_swatch_import_failed">無法讀取漸層檔案</string>
-    <string name="gradient_map_swatch_export_ok">已匯出</string>
-    <string name="gradient_map_swatch_export_failed">匯出失敗</string>
     <string name="template_share_title">分享模板</string>
     <string name="template_share_failed">分享失敗: %s</string>
     <plurals name="template_batch_share_title">

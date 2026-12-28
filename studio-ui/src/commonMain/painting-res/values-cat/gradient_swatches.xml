@@ -1,0 +1,16 @@
+<resources>
+    <string name="gradient_preset_name_hint">给预设起个名喵</string>
+    <string name="gradient_map_swatches">我的色卡喵</string>
+    <string name="gradient_map_swatch_save">藏好啦</string>
+    <string name="gradient_map_swatch_import">叼进来</string>
+    <string name="gradient_map_swatch_export">叼出去</string>
+    <string name="gradient_map_swatch_name_title">把色卡藏起来</string>
+    <string name="gradient_map_swatch_default_name">色卡 %1$d</string>
+    <string name="gradient_map_swatch_export_default">渐变</string>
+    <string name="gradient_map_swatch_empty">还没有色卡喵</string>
+    <string name="gradient_map_swatch_delete">把色卡拍飞</string>
+    <string name="gradient_map_swatch_import_ok">叼进来啦</string>
+    <string name="gradient_map_swatch_import_failed">啃不动这个渐变文件喵</string>
+    <string name="gradient_map_swatch_export_ok">叼出去啦</string>
+    <string name="gradient_map_swatch_export_failed">没叼出去喵</string>
+</resources>

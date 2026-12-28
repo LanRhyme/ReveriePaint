@@ -1,0 +1,16 @@
+<resources>
+    <string name="gradient_preset_name_hint">輸入預設名稱</string>
+    <string name="gradient_map_swatches">我的色卡</string>
+    <string name="gradient_map_swatch_save">儲存</string>
+    <string name="gradient_map_swatch_import">匯入</string>
+    <string name="gradient_map_swatch_export">匯出</string>
+    <string name="gradient_map_swatch_name_title">儲存色卡</string>
+    <string name="gradient_map_swatch_default_name">色卡 %1$d</string>
+    <string name="gradient_map_swatch_export_default">漸層</string>
+    <string name="gradient_map_swatch_empty">還沒有色卡</string>
+    <string name="gradient_map_swatch_delete">刪除色卡</string>
+    <string name="gradient_map_swatch_import_ok">已匯入</string>
+    <string name="gradient_map_swatch_import_failed">無法讀取漸層檔案</string>
+    <string name="gradient_map_swatch_export_ok">已匯出</string>
+    <string name="gradient_map_swatch_export_failed">匯出失敗</string>
+</resources>

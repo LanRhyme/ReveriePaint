@@ -2488,7 +2488,6 @@
     <string name="gradient_blend_mode">Blend</string>
     <string name="gradient_builtin_presets">Classic Presets</string>
     <string name="gradient_save_preset">Save Preset</string>
-    <string name="gradient_preset_name_hint">Preset Name</string>
     <string name="gradient_preset_name_default">New Gradient</string>
     <string name="gradient_distribute_stops">Distribute Evenly</string>
     <string name="gradient_edit_title">Gradient Presets &amp; Stops</string>
@@ -3360,19 +3359,6 @@
     <string name="gradient_delete_stop">Delete Stop</string>
     <string name="gradient_set_stop_color">Set Stop Color</string>
     <string name="gradient_load_classic_presets">Load Classic Presets</string>
-    <string name="gradient_map_swatches">My Swatches</string>
-    <string name="gradient_map_swatch_save">Save</string>
-    <string name="gradient_map_swatch_import">Import</string>
-    <string name="gradient_map_swatch_export">Export</string>
-    <string name="gradient_map_swatch_name_title">Save Swatch</string>
-    <string name="gradient_map_swatch_default_name">Swatch %1$d</string>
-    <string name="gradient_map_swatch_export_default">Gradient</string>
-    <string name="gradient_map_swatch_empty">No swatches yet</string>
-    <string name="gradient_map_swatch_delete">Delete swatch</string>
-    <string name="gradient_map_swatch_import_ok">Imported</string>
-    <string name="gradient_map_swatch_import_failed">Cannot read gradient file</string>
-    <string name="gradient_map_swatch_export_ok">Exported</string>
-    <string name="gradient_map_swatch_export_failed">Export failed</string>
 
     <!-- Filter Categories -->
     <string name="filter_cat_adjust_color">Adjust Color</string>

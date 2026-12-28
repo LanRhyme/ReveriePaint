@@ -1710,7 +1710,6 @@
     <string name="gradient_blend_mode">ブレンド</string>
     <string name="gradient_builtin_presets">クラシックプリセット</string>
     <string name="gradient_save_preset">プリセットを保存</string>
-    <string name="gradient_preset_name_hint">プリセット名を入力</string>
     <string name="gradient_preset_name_default">新規グラデーション</string>
     <string name="gradient_distribute_stops">均等配置</string>
     <string name="gradient_edit_title">グラデーションプリセットとカラーストップ</string>
@@ -4396,19 +4395,6 @@
     <string name="export_anim_frame_png">現在のフレームを PNG 書き出し</string>
     <string name="theme_corner_scale_title">UIの角丸サイズ</string>
     <string name="theme_corner_scale_desc">パネル・カード・ダイアログの角丸を全体で調整</string>
-    <string name="gradient_map_swatches">マイスウォッチ</string>
-    <string name="gradient_map_swatch_save">保存</string>
-    <string name="gradient_map_swatch_import">インポート</string>
-    <string name="gradient_map_swatch_export">エクスポート</string>
-    <string name="gradient_map_swatch_name_title">スウォッチを保存</string>
-    <string name="gradient_map_swatch_default_name">スウォッチ %1$d</string>
-    <string name="gradient_map_swatch_export_default">グラデーション</string>
-    <string name="gradient_map_swatch_empty">スウォッチがまだありません</string>
-    <string name="gradient_map_swatch_delete">スウォッチを削除</string>
-    <string name="gradient_map_swatch_import_ok">インポートしました</string>
-    <string name="gradient_map_swatch_import_failed">グラデーションファイルを読み取れません</string>
-    <string name="gradient_map_swatch_export_ok">エクスポートしました</string>
-    <string name="gradient_map_swatch_export_failed">エクスポートに失敗しました</string>
     <string name="template_share_title">テンプレートを共有</string>
     <string name="template_share_failed">共有に失敗しました: %s</string>
     <plurals name="template_batch_share_title">

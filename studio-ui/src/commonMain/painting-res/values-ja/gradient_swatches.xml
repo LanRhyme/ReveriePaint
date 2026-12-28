@@ -1,0 +1,16 @@
+<resources>
+    <string name="gradient_preset_name_hint">プリセット名を入力</string>
+    <string name="gradient_map_swatches">マイスウォッチ</string>
+    <string name="gradient_map_swatch_save">保存</string>
+    <string name="gradient_map_swatch_import">インポート</string>
+    <string name="gradient_map_swatch_export">エクスポート</string>
+    <string name="gradient_map_swatch_name_title">スウォッチを保存</string>
+    <string name="gradient_map_swatch_default_name">スウォッチ %1$d</string>
+    <string name="gradient_map_swatch_export_default">グラデーション</string>
+    <string name="gradient_map_swatch_empty">スウォッチがまだありません</string>
+    <string name="gradient_map_swatch_delete">スウォッチを削除</string>
+    <string name="gradient_map_swatch_import_ok">インポートしました</string>
+    <string name="gradient_map_swatch_import_failed">グラデーションファイルを読み取れません</string>
+    <string name="gradient_map_swatch_export_ok">エクスポートしました</string>
+    <string name="gradient_map_swatch_export_failed">エクスポートに失敗しました</string>
+</resources>

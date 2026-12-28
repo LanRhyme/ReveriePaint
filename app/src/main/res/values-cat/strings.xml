@@ -1759,7 +1759,6 @@
     <string name="gradient_blend_mode">混合</string>
     <string name="gradient_builtin_presets">经典预设</string>
     <string name="gradient_save_preset">藏好预设</string>
-    <string name="gradient_preset_name_hint">给预设起个名喵</string>
     <string name="gradient_preset_name_default">新渐变预设</string>
     <string name="gradient_distribute_stops">均匀分布</string>
     <string name="gradient_edit_title">渐变预设与色标</string>
@@ -4391,19 +4390,6 @@
     <string name="export_anim_frame_png">把当前这一帧单独打包成 PNG</string>
     <string name="theme_corner_scale_title">界面圆角大小喵</string>
     <string name="theme_corner_scale_desc">面板、卡片和弹窗的圆角，一起调圆一点喵</string>
-    <string name="gradient_map_swatches">我的色卡喵</string>
-    <string name="gradient_map_swatch_save">藏好啦</string>
-    <string name="gradient_map_swatch_import">叼进来</string>
-    <string name="gradient_map_swatch_export">叼出去</string>
-    <string name="gradient_map_swatch_name_title">把色卡藏起来</string>
-    <string name="gradient_map_swatch_default_name">色卡 %1$d</string>
-    <string name="gradient_map_swatch_export_default">渐变</string>
-    <string name="gradient_map_swatch_empty">还没有色卡喵</string>
-    <string name="gradient_map_swatch_delete">把色卡拍飞</string>
-    <string name="gradient_map_swatch_import_ok">叼进来啦</string>
-    <string name="gradient_map_swatch_import_failed">啃不动这个渐变文件喵</string>
-    <string name="gradient_map_swatch_export_ok">叼出去啦</string>
-    <string name="gradient_map_swatch_export_failed">没叼出去喵</string>
     <string name="template_share_title">把模板分出去</string>
     <string name="template_share_failed">没分出去喵: %s</string>
     <plurals name="template_batch_share_title">

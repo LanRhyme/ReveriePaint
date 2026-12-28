@@ -1,0 +1,16 @@
+<resources>
+    <string name="gradient_preset_name_hint">Preset Name</string>
+    <string name="gradient_map_swatches">My Swatches</string>
+    <string name="gradient_map_swatch_save">Save</string>
+    <string name="gradient_map_swatch_import">Import</string>
+    <string name="gradient_map_swatch_export">Export</string>
+    <string name="gradient_map_swatch_name_title">Save Swatch</string>
+    <string name="gradient_map_swatch_default_name">Swatch %1$d</string>
+    <string name="gradient_map_swatch_export_default">Gradient</string>
+    <string name="gradient_map_swatch_empty">No swatches yet</string>
+    <string name="gradient_map_swatch_delete">Delete swatch</string>
+    <string name="gradient_map_swatch_import_ok">Imported</string>
+    <string name="gradient_map_swatch_import_failed">Cannot read gradient file</string>
+    <string name="gradient_map_swatch_export_ok">Exported</string>
+    <string name="gradient_map_swatch_export_failed">Export failed</string>
+</resources>
