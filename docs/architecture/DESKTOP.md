@@ -331,6 +331,12 @@ Linux 未设置环境变量时分别回退到 `~/.config` 和 `~/.local/state`�
 
 ## 构建
 
+日常构建使用 RevoUI 0.1.1。要验证从画廊松手位置展开和加载蓄力衔接，在同级目录放置含 `RevoWaveLaunch.kt` 的 RevoUI 源码，运行 `./gradlew -PrevoUiPath=../RevoUI :desktop:installDist :desktop:test`。可对打包任务使用同一参数。配置时检查 `RevoUI source build: wave launch API = true`。联调时通过组合构建替换依赖，移除参数即恢复发布版。
+
+- 发布版使用 `desktop/src/waveLegacy` 适配器。卡片居中展开，加载结束后的蓄力由组件单独计时。
+- 含新接口的源码构建使用 `desktop/src/waveLaunch` 适配器。展开方向跟随卡片上的松手点，等波前清屏后再显示贴边和悬浮工具栏。专业工作区整体不参与工具栏动画。点击菜单、使用键盘或返回画廊时仍对准卡片中心。
+- 此次联调的 RevoUI 在显式指定 Skiko 软件渲染时使用 Canvas 光带及粒子，避免 CPU 执行全屏折射。GPU 路径保留折射与模糊。该选择依据渲染配置，未覆盖启动后驱动故障自动回退的情况。
+
 从仓库根目录执行。使用包含 JNI 头文件的 JDK 17、CMake 3.22 以上、Ninja、C 和 C++17 编译器。Linux 使用 GCC 或 Clang。Windows 使用 LLVM-MinGW 的 Clang，将其 bin 目录放入 PATH。颜料混合代码使用向量扩展，MSVC 的 cl.exe 不支持。Android 应用的构建另需 Android SDK 36，桌面打包无需 Android SDK、NDK 或 Android ARM 库。
 
 ```bash
