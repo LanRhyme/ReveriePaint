@@ -11,6 +11,9 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.scene.ComposeScenePointer
 import androidx.compose.ui.unit.Density
@@ -21,6 +24,7 @@ import com.reverie.paint.model.LassoSubMode
 import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.studio.home.CursorPreferences
+import kotlinx.coroutines.Dispatchers
 import kotlin.test.*
 
 class StudioCanvasTest {
@@ -51,6 +55,78 @@ class StudioCanvasTest {
         val paint = Paint().apply { color = Color.White }
         Canvas(bitmap).drawRect(0f, 0f, 513f, 640f, paint)
         DisplayTile(bitmap, IntOffset(i * 511, 0), Rect(i * 512f, 0f, (i + 1) * 512f, 640f))
+    }
+
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    private fun zoomShortcut(key: Key) {
+        fun send(type: KeyEventType) = studioKey(
+            state, KeyEvent(key, type, isCtrlPressed = true), drawing = false, cancel = { fail() },
+        ) {
+            assertEquals(if (key == Key.Equals) Command.ZoomIn else Command.ZoomOut, it)
+            state.zoomFromShortcut(it == Command.ZoomIn)
+        }
+        assertTrue(send(KeyEventType.KeyDown))
+        send(KeyEventType.KeyUp)
+    }
+
+    private fun checkKeyboardZoom(key: Key, pivot: Offset, zoom: Float) {
+        val view = state.viewport
+        val before = FloatArray(2)
+        val after = FloatArray(2)
+        view.screenToDoc(pivot.x, pivot.y, before)
+        zoomShortcut(key)
+        assertEquals(zoom, view.view.zoom, .00001f)
+        view.screenToDoc(pivot.x, pivot.y, after)
+        assertEquals(before[0], after[0], .002f)
+        assertEquals(before[1], after[1], .002f)
+    }
+
+    @Test fun keyboardZoomFollowsMouseHoverAndReturnsToTheViewCenterOnExit() {
+        ImageComposeScene(900, 700, Density(1f)) { StudioCanvas(state, input, {}) }.withScene { scene ->
+            scene.render(0L).close()
+            Snapshot.sendApplyNotifications()
+            scene.render(8_000_000L).close()
+            val view = state.viewport
+            view.rotate(true)
+            view.mirror()
+            view.pan(34f, -52f)
+            val hover = Offset(330f, 233f)
+            scene.sendPointerEvent(PointerEventType.Move, hover, type = PointerType.Mouse)
+            checkKeyboardZoom(Key.Equals, hover, 1.2f)
+            scene.sendPointerEvent(PointerEventType.Exit, hover, type = PointerType.Mouse)
+            checkKeyboardZoom(Key.Minus, Offset(450f, 350f), 1f)
+            val next = Offset(572f, 407f)
+            scene.sendPointerEvent(PointerEventType.Move, next, type = PointerType.Mouse)
+            checkKeyboardZoom(Key.Equals, next, 1.2f)
+            assertTrue(points.isEmpty())
+        }
+    }
+
+    @Test fun keyboardZoomCannotInterruptMiddleButtonPanAndWorksAgainAfterRelease() {
+        ImageComposeScene(900, 700, Density(1f)) { StudioCanvas(state, input, {}) }.withScene { scene ->
+            scene.render(0L).close()
+            val start = Offset(330f, 233f)
+            val end = start + Offset(43f, 18f)
+            val pressed = PointerButtons(isTertiaryPressed = true)
+            scene.sendPointerEvent(
+                PointerEventType.Press, start, type = PointerType.Mouse,
+                button = PointerButton.Tertiary, buttons = pressed,
+            )
+            assertTrue(state.keyboard.contact)
+            val before = state.viewport.view
+            zoomShortcut(Key.Equals)
+            assertEquals(before, state.viewport.view)
+            scene.sendPointerEvent(PointerEventType.Move, end, type = PointerType.Mouse, buttons = pressed)
+            scene.sendPointerEvent(
+                PointerEventType.Release, end, type = PointerType.Mouse,
+                button = PointerButton.Tertiary, buttons = PointerButtons(),
+            )
+            assertFalse(state.keyboard.contact)
+            assertEquals(before.panX + 43f, state.viewport.view.panX)
+            assertEquals(before.panY + 18f, state.viewport.view.panY)
+            checkKeyboardZoom(Key.Equals, end, 1.2f)
+            assertTrue(points.isEmpty())
+        }
     }
 
     @Test fun zoomToolAndTemporaryZoomKeepThePivotAndNeverStartInk() {
@@ -762,7 +838,8 @@ class StudioCanvasTest {
         options.canvasDisplay = options.canvasDisplay.copy(grid = false)
         options.canvasBackground = Color.Black
         var quality = FilterQuality.None
-        ImageComposeScene(800, 560, Density(1f)) {
+        // Drain viewport effects on the same thread as the frame sampled after each zoom.
+        ImageComposeScene(800, 560, Density(1f), coroutineContext = Dispatchers.Unconfined) {
             StudioCanvas(state, input, {
                 quality = it
                 drawDisplayTiles(frame, it)
@@ -770,6 +847,8 @@ class StudioCanvasTest {
         }.withScene { scene ->
             var time = 0L
             fun pixels(): PixelMap {
+                Snapshot.sendApplyNotifications()
+                scene.render(time++ * 16_000_000L).close()
                 Snapshot.sendApplyNotifications()
                 return scene.render(time++ * 16_000_000L).use { it.toComposeImageBitmap().toPixelMap() }
             }

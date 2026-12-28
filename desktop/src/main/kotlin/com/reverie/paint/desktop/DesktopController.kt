@@ -308,10 +308,12 @@ internal class DesktopController(
                 settingsOverCanvas = true
             } else tab = 2
             Command.Close -> guard(proceed = ::close)
-            Command.ZoomIn -> view.zoom(true)
-            Command.ZoomOut -> view.zoom(false)
-            Command.Fit -> view.reset()
-            Command.ActualSize -> view.reset(actual = true)
+            Command.ZoomIn, Command.ZoomOut -> {
+                val increase = command == Command.ZoomIn
+                if (fromPanel) view.zoom(increase) else state.zoomFromShortcut(increase)
+            }
+            Command.Fit -> view.fitCanvas()
+            Command.ActualSize -> view.actualSize()
             Command.RotateLeft -> view.rotate(false)
             Command.RotateRight -> view.rotate(true)
             Command.Mirror, Command.FlipVertical -> {

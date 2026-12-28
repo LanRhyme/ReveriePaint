@@ -6,6 +6,9 @@ import androidx.compose.ui.input.key.*
 /** A dialog may receive key-up instead of the canvas that handled key-down. */
 fun StudioState.cancelShortcutInput() = keyboard.cancel()
 
+/** Called synchronously for an accepted zoom key. Buttons use StudioViewport.zoom instead. */
+fun StudioState.zoomFromShortcut(increase: Boolean) = keyboard.zoom(increase)
+
 /** A captured zoom release must not turn into a tap after Escape. */
 fun StudioState.cancelZoomContact(): Boolean {
     if (!keyboard.zooming) return false

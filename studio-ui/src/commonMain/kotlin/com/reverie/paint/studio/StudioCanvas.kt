@@ -367,6 +367,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                     if (change == null) continue
                     val point = change.position
                     if (!point.isFinite) {
+                        viewport.shortcutZoom.leave()
                         cancelDraw()
                         if (gesture != Gesture.None) state.keyboard.cancel()
                         gesture = Gesture.None
@@ -374,6 +375,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                         continue
                     }
                     if (change.isConsumed || state.busy) {
+                        viewport.shortcutZoom.leave()
                         cursor.clear()
                         cancelDraw()
                         if (gesture != Gesture.None) state.keyboard.cancel()
@@ -382,6 +384,14 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                     }
                     cursor.position = if (event.type == PointerEventType.Exit) Offset.Unspecified else point
                     cursor.eraser = change.type == PointerType.Eraser
+                    // Keep the raw canvas position independent of the brush cursor and picker offsets.
+                    when {
+                        event.type == PointerEventType.Exit -> viewport.shortcutZoom.leave()
+                        !change.pressed && change.type == PointerType.Mouse ->
+                            state.keyboard.zoomPoint(point.x, point.y)
+                        !change.pressed && (change.type == PointerType.Stylus || change.type == PointerType.Eraser) ->
+                            state.keyboard.zoomPoint(point.x, point.y, lifted = change.changedToUp())
+                    }
                     if (event.type == PointerEventType.Scroll) {
                         val scroll = change.scrollDelta.y
                         if (gesture == Gesture.None) {

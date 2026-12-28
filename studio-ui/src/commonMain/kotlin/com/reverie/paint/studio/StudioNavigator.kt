@@ -45,7 +45,7 @@ fun StudioNavigator(state: StudioState, tiles: TileRenderer, modifier: Modifier 
     val colors = RevoTheme.colors
     val width = state.document.width
     val height = state.document.height
-    val enabled = !state.busy && width > 0 && height > 0 && view.width > 0 && view.height > 0
+    val enabled = !state.busy && !view.locked && width > 0 && height > 0 && view.width > 0 && view.height > 0
     val label = stringResource(Res.string.navigator_area)
     val focused = LocalWindowInfo.current.isWindowFocused
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -63,10 +63,12 @@ fun StudioNavigator(state: StudioState, tiles: TileRenderer, modifier: Modifier 
                         Text("${(view.scale * 100).roundToInt()}%", color = colors.text, fontSize = 12.sp)
                     }
                     ActionIcon(Icons.Rounded.Add, stringResource(Res.string.zoom_in), enabled) { view.zoom(true) }
-                    ActionIcon(Icons.Rounded.FitScreen, stringResource(Res.string.fit_canvas), enabled) { view.reset() }
+                    ActionIcon(Icons.Rounded.FitScreen, stringResource(Res.string.fit_canvas), enabled) {
+                        view.fitCanvas()
+                    }
                     if (showActual) {
                         ActionIcon(Icons.Rounded.CropFree, stringResource(Res.string.actual_size), enabled) {
-                            view.reset(actual = true)
+                            view.actualSize()
                         }
                     }
                 }

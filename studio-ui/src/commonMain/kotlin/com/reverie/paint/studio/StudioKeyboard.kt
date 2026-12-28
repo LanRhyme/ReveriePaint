@@ -9,7 +9,9 @@ import kotlin.time.TimeSource
 /** Per-window input captures. Match releases by physical key even if a modifier was released first. */
 internal class StudioKeyboard(private val state: StudioState) {
     private val clock = TimeSource.Monotonic.markNow()
-    private val now get() = clock.elapsedNow().inWholeMilliseconds
+    // The shared zoom model reserves time zero for a live hover.
+    private val now get() = clock.elapsedNow().inWholeMilliseconds + 1L
+    private var repeating = false
     private var last: Key? = null
     private var lastAction: StudioAction? = null
     private var lastTime = 0L
@@ -33,6 +35,7 @@ internal class StudioKeyboard(private val state: StudioState) {
 
     fun accept(key: Key, action: StudioAction, time: Long = now): Boolean {
         if (contact && action == InkAction.ToggleEraser) return false
+        if ((action == Command.ZoomIn || action == Command.ZoomOut) && (contact || state.viewport.locked)) return false
         if (key == last) {
             if (action != lastAction) return false
             val repeat = when (action) {
@@ -53,10 +56,23 @@ internal class StudioKeyboard(private val state: StudioState) {
                 action != StudioTool.Move && action != StudioTool.Liquify
             ) Hold(key, state.selectionMoveOrigin ?: state.tool, action, time, state.gradient.kind) else null
         }
+        repeating = key == last
         last = key
         lastAction = action
         lastTime = time
         return true
+    }
+
+    fun zoomPoint(x: Float, y: Float, lifted: Boolean = false) {
+        val view = state.viewport
+        view.shortcutZoom.point(x, y, view.width, view.height, if (lifted) now else 0L)
+    }
+
+    fun zoom(increase: Boolean) {
+        val command = if (increase) Command.ZoomIn else Command.ZoomOut
+        if (contact || last == null || lastAction != command) return
+        val view = state.viewport
+        view.stepZoom(view.shortcutZoom, increase, lastTime, repeating)
     }
 
     fun release(key: Key, time: Long = now): Boolean {
@@ -68,6 +84,7 @@ internal class StudioKeyboard(private val state: StudioState) {
     }
 
     fun down(tool: StudioTool) {
+        state.viewport.shortcutZoom.reset()
         state.toolPreview.clear()
         contactTool = tool
         val current = hold ?: return
@@ -82,6 +99,7 @@ internal class StudioKeyboard(private val state: StudioState) {
 
     /** Focus loss, cancellation and canvas disposal must leave no captures behind. */
     fun cancel() {
+        state.viewport.shortcutZoom.reset()
         state.toolPreview.clear()
         last = null
         pendingPress = null

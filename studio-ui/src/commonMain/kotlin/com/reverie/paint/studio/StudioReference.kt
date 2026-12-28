@@ -94,7 +94,7 @@ private fun StudioReference(state: StudioState, open: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ActionIcon(Icons.Rounded.FolderOpen, openText, enabled = !reference.loading, onClick = open)
-            ActionIcon(Icons.Rounded.FitScreen, stringResource(Res.string.fit_canvas)) { viewport.reset() }
+            ActionIcon(Icons.Rounded.FitScreen, stringResource(Res.string.fit_canvas)) { viewport.fitCanvas() }
             ActionIcon(Icons.Rounded.Flip, stringResource(Res.string.mirror), selected = viewport.mirrored) {
                 viewport.mirror()
             }

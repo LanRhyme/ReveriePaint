@@ -567,7 +567,9 @@ class StudioState {
 @Stable
 class StudioViewport {
     private val transform = CanvasViewTransform()
-    private val anchor = ShortcutZoom()
+    // Buttons and reference panes must not replace a held keyboard shortcut's anchor.
+    private val buttonZoom = ShortcutZoom()
+    internal val shortcutZoom = ShortcutZoom()
     private val wheel = CanvasScrollZoom()
     private val scratch = FloatArray(2)
     private var docWidth = 0
@@ -588,6 +590,9 @@ class StudioViewport {
 
     fun resize(w: Int, h: Int, documentWidth: Int, documentHeight: Int, fitToEdges: Boolean = false) {
         val next = CanvasFit.scale(w, h, documentWidth, documentHeight, fitToEdges) ?: return
+        if (width != w || height != h || docWidth != documentWidth || docHeight != documentHeight) {
+            shortcutZoom.reset()
+        }
         if (docWidth == documentWidth && docHeight == documentHeight && fit != next) {
             view = view.copy(panX = view.panX * next / fit, panY = view.panY * next / fit)
         }
@@ -638,16 +643,25 @@ class StudioViewport {
     }
 
     fun zoom(increase: Boolean, x: Float = width / 2f, y: Float = height / 2f) {
+        buttonZoom.point(x, y, width, height)
+        stepZoom(buttonZoom, increase, now = 0, repeat = false)
+    }
+
+    internal fun stepZoom(anchor: ShortcutZoom, increase: Boolean, now: Long, repeat: Boolean) {
         if (locked) return
-        anchor.point(x, y, width, height)
         view = anchor.step(
-            view.zoom, view.rotation, view.panX, view.panY, width, height,
-            now = 0, increase = increase, repeat = false,
+            view.zoom, view.rotation, view.panX, view.panY, width, height, now, increase, repeat,
         ) ?: return
         refresh()
     }
 
+    /** User view controls keep both mirror axes. Loading a document resets them even when locked. */
+    fun fitCanvas() = applyGesture(CanvasViewportTransform(1f, 0f, 0f, 0f))
+
+    fun actualSize() = applyGesture(view.copy(zoom = 1f / fit))
+
     fun reset(actual: Boolean = false) {
+        shortcutZoom.reset()
         view = CanvasViewportTransform(if (actual) 1f / fit else 1f, 0f, 0f, 0f)
         mirrored = false
         flippedY = false
