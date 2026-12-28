@@ -5259,10 +5259,6 @@
     <string name="button_unavailable">Unavailable</string>
     <string name="button_first_contact">Hold primary</string>
     <string name="button_second_contact">Hold secondary</string>
-    <string name="shortcut_def_filter_recent_edit">Reopen last filter</string>
-    <string name="shortcut_def_filter_recent_apply">Repeat last filter</string>
-    <string name="shortcut_def_filter_compare">Hold to compare original</string>
-    <string name="shortcut_def_filter_reset">Reset filter parameters</string>
     <string name="shortcut_def_brush_fav">Toggle favorite brush</string>
     <string name="shortcut_def_brush_rotate_left">Rotate brush tip left 15°</string>
     <string name="shortcut_def_brush_rotate_right">Rotate brush tip right 15°</string>
@@ -5300,9 +5296,6 @@
     <string name="shortcut_def_anim_none">Deselect frames</string>
     <string name="shortcut_filter_controls">Filter controls</string>
     <string name="shortcut_filter_groups">Open category</string>
-    <string name="shortcut_unavailable">Unavailable for the current target</string>
-    <string name="shortcut_no_recent">No filter applied in this document yet</string>
-    <string name="shortcut_no_filter">Open a filter to use this shortcut</string>
     <string name="shortcut_no_frame">Select a keyframe on the timeline first</string>
     <string name="shortcut_pick_hint">Tap the canvas to pick a layer</string>
     <string name="shortcut_zoom_hint">Zoom around the pen tip · Hold to repeat</string>

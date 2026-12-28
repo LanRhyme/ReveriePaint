@@ -4,16 +4,20 @@ package com.reverie.paint.studio
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -158,7 +162,15 @@ internal fun StudioFilterEditor(
     var mapping by remember(initial) { mutableStateOf(initial.mapping) }
     val edit = PixelFilterPlan(filter.encode(values), mapping)
     val send by rememberUpdatedState(request)
-    LaunchedEffect(edit, original) { send(PixelFilterPreview(edit, original)) }
+    val held = remember(initial, state.shortcuts) { mutableStateMapOf<Key, Command>() }
+    val comparing = original || Command.FilterCompare in held.values
+    LaunchedEffect(edit, comparing) { send(PixelFilterPreview(edit, comparing)) }
+
+    fun reset() {
+        values = filter.defaults
+        mapping = LayerMapping.defaultFor(filter)
+        original = false
+    }
 
     val labels = filter.fields.map { stringResource(it) }
     val range = filter.ranges.getOrNull(selected) ?: 0..1
@@ -173,8 +185,25 @@ internal fun StudioFilterEditor(
     val single = labels.size == 1 && values.size == 1
     val dock = RevoSmoothCornerShape(RevoTheme.corners.panel)
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val focus = remember { FocusRequester() }
+        val acceptsKeys = LocalWindowInfo.current.isWindowFocused && !input && !state.editingText
+        LaunchedEffect(acceptsKeys) {
+            if (acceptsKeys) focus.requestFocus() else held.clear()
+        }
         Box(
-            Modifier.fillMaxSize().studioCanvasBackdrop(state).padding(horizontal = 12.dp, vertical = 18.dp),
+            Modifier.fillMaxSize().studioCanvasBackdrop(state).padding(horizontal = 12.dp, vertical = 18.dp)
+                .onPreviewKeyEvent { event ->
+                    // Match releases by physical key even when the modifier was released first.
+                    if (event.type == KeyEventType.KeyUp) return@onPreviewKeyEvent held.remove(event.key) != null
+                    if (!acceptsKeys || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    if (event.key in held) return@onPreviewKeyEvent true
+                    val action = event.studioChord()?.let(state.shortcuts::owner) as? Command ?: return@onPreviewKeyEvent false
+                    if (action != Command.FilterCompare && action != Command.FilterReset) return@onPreviewKeyEvent false
+                    held[event.key] = action
+                    if (action == Command.FilterReset) reset()
+                    true
+                }
+                .focusRequester(focus).focusable(),
             contentAlignment = Alignment.Center,
         ) {
             Box(
@@ -201,7 +230,7 @@ internal fun StudioFilterEditor(
             ) {
                 PaintingFilterTopBar(
                     if (label == null) title else "$title · $label", display,
-                    ((values.getOrNull(selected) ?: 0) - range.first).toFloat() / span, original, { original = it },
+                    ((values.getOrNull(selected) ?: 0) - range.first).toFloat() / span, comparing, { original = it },
                     onSlide = { update(range.first + (it * span).roundToInt()) },
                     onEdit = { input = true },
                 )
@@ -212,11 +241,7 @@ internal fun StudioFilterEditor(
             ) {
                 PaintingFilterDock(
                     filter.id, label?.let { "$it · $display" },
-                    onReset = {
-                        values = filter.defaults
-                        mapping = LayerMapping.defaultFor(filter)
-                        original = false
-                    },
+                    onReset = ::reset,
                     onCancel = dismiss,
                     onApply = { if (!state.busy) apply(edit) },
                     editSingle = if (single) ({ input = true }) else null,

@@ -2,6 +2,7 @@
 package com.reverie.paint.studio
 
 import androidx.compose.ui.input.key.*
+import com.reverie.paint.studio.resources.*
 
 internal expect val KeyEvent.temporaryToolTime: Long?
 
@@ -81,7 +82,13 @@ internal fun StudioState.activate(action: StudioAction, execute: (Command) -> Un
     when (action) {
         is Command -> {
             // A pending stroke can produce a new undo entry before the next UI snapshot.
-            if (action == Command.Undo || action == Command.Redo || available(action)) execute(action)
+            when {
+                action == Command.FilterCompare || action == Command.FilterReset ->
+                    actions.show(Res.string.shortcut_no_filter, Res.drawable.ic_image_adjust)
+                action == Command.Undo || action == Command.Redo || available(action) -> execute(action)
+                action.targetsFilter ->
+                    actions.show(Res.string.shortcut_unavailable, Res.drawable.ic_image_adjust)
+            }
         }
         is StudioTool -> {
             if (action == StudioTool.Zoom && tool == StudioTool.Zoom) restoreTool(previousZoomTool)

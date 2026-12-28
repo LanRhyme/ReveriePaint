@@ -5110,10 +5110,6 @@
     <string name="button_unavailable">操作は利用できません</string>
     <string name="button_first_contact">メインボタンを押しながら描く</string>
     <string name="button_second_contact">サブボタンを押しながら描く</string>
-    <string name="shortcut_def_filter_recent_edit">前回のフィルタを再調整</string>
-    <string name="shortcut_def_filter_recent_apply">前回のフィルタを再適用</string>
-    <string name="shortcut_def_filter_compare">長押しして元の画像と比較</string>
-    <string name="shortcut_def_filter_reset">現在のフィルタ設定をリセット</string>
     <string name="shortcut_def_brush_fav">現在のブラシのお気に入り登録を切り替え</string>
     <string name="shortcut_def_brush_rotate_left">ブラシ先端を左に 15° 回転</string>
     <string name="shortcut_def_brush_rotate_right">ブラシ先端を右に 15° 回転</string>
@@ -5151,9 +5147,6 @@
     <string name="shortcut_def_anim_none">フレーム選択を解除</string>
     <string name="shortcut_filter_controls">フィルタ操作</string>
     <string name="shortcut_filter_groups">カテゴリを開く</string>
-    <string name="shortcut_unavailable">現在の対象ではこの操作を使えません</string>
-    <string name="shortcut_no_recent">この作品にはまだフィルタを適用していません</string>
-    <string name="shortcut_no_filter">先にフィルタ調整パネルを開いてください</string>
     <string name="shortcut_no_frame">先にタイムラインでキーフレームを選択してください</string>
     <string name="shortcut_pick_hint">キャンバスをタップしてレイヤーを選択</string>
     <string name="shortcut_zoom_hint">ペン先を中心に拡大縮小 · 長押しで連続調整</string>

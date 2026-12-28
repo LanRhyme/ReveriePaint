@@ -1,0 +1,9 @@
+<resources>
+    <string name="shortcut_def_filter_recent_edit">前回のフィルタを再調整</string>
+    <string name="shortcut_def_filter_recent_apply">前回のフィルタを再適用</string>
+    <string name="shortcut_def_filter_compare">長押しして元の画像と比較</string>
+    <string name="shortcut_def_filter_reset">現在のフィルタ設定をリセット</string>
+    <string name="shortcut_unavailable">現在の対象ではこの操作を使えません</string>
+    <string name="shortcut_no_recent">この作品にはまだフィルタを適用していません</string>
+    <string name="shortcut_no_filter">先にフィルタ調整パネルを開いてください</string>
+</resources>

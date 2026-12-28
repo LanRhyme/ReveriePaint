@@ -5107,10 +5107,6 @@
     <string name="button_unavailable">操作不可用</string>
     <string name="button_first_contact">按住主鍵下筆</string>
     <string name="button_second_contact">按住副鍵下筆</string>
-    <string name="shortcut_def_filter_recent_edit">重新調整上次濾鏡</string>
-    <string name="shortcut_def_filter_recent_apply">重複套用上次濾鏡</string>
-    <string name="shortcut_def_filter_compare">按住對比原圖</string>
-    <string name="shortcut_def_filter_reset">重置目前濾鏡參數</string>
     <string name="shortcut_def_brush_fav">將目前筆刷加入或移出收藏</string>
     <string name="shortcut_def_brush_rotate_left">筆尖左轉 15°</string>
     <string name="shortcut_def_brush_rotate_right">筆尖右轉 15°</string>
@@ -5148,9 +5144,6 @@
     <string name="shortcut_def_anim_none">取消選取幀</string>
     <string name="shortcut_filter_controls">濾鏡操作</string>
     <string name="shortcut_filter_groups">分類入口</string>
-    <string name="shortcut_unavailable">目前目標不支援此操作</string>
-    <string name="shortcut_no_recent">目前文件尚未套用濾鏡</string>
-    <string name="shortcut_no_filter">請先開啟濾鏡調節面板</string>
     <string name="shortcut_no_frame">請先在時間軸選取關鍵幀</string>
     <string name="shortcut_pick_hint">點按畫布選擇圖層</string>
     <string name="shortcut_zoom_hint">以筆尖為中心縮放 · 按住可連續調整</string>

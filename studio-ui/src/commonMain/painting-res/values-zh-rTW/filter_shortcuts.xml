@@ -1,0 +1,9 @@
+<resources>
+    <string name="shortcut_def_filter_recent_edit">重新調整上次濾鏡</string>
+    <string name="shortcut_def_filter_recent_apply">重複套用上次濾鏡</string>
+    <string name="shortcut_def_filter_compare">按住對比原圖</string>
+    <string name="shortcut_def_filter_reset">重置目前濾鏡參數</string>
+    <string name="shortcut_unavailable">目前目標不支援此操作</string>
+    <string name="shortcut_no_recent">目前文件尚未套用濾鏡</string>
+    <string name="shortcut_no_filter">請先開啟濾鏡調節面板</string>
+</resources>

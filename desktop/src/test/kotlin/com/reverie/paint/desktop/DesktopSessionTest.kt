@@ -1697,6 +1697,15 @@ class DesktopSessionTest {
     }
 
     @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    private fun pressFilterKey(key: Key) {
+        event {
+            assertTrue(controller.key(KeyEvent(key, KeyEventType.KeyDown)))
+            controller.key(KeyEvent(key, KeyEventType.KeyUp))
+        }
+        waitForIo()
+        assertNull(session.error)
+    }
+
     @Test
     fun filterKeysOpenPreviewsAndOnlyConfirmationChangesAnAdjustment() {
         event { session.create(24, 16, transparent = true) }
@@ -1708,11 +1717,7 @@ class DesktopSessionTest {
             up()
         }
         fun open(key: Key, expected: Command): DesktopEditPreview<PixelFilterPreview> {
-            event {
-                assertTrue(controller.key(KeyEvent(key, KeyEventType.KeyDown)))
-                controller.key(KeyEvent(key, KeyEventType.KeyUp))
-            }
-            waitForIo()
+            pressFilterKey(key)
             val modal = assertIs<Modal.PixelFilter>(controller.modal)
             assertEquals(expected, modal.entry)
             return modal.preview
@@ -1754,6 +1759,78 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun recentFilterKeysReuseConfirmedControlsOnTheCurrentLayerAndSelection() {
+        event { session.create(24, 16, transparent = true) }
+        waitForIo()
+        assertTrue(state.shortcuts.keys(Command.FilterRecentEdit).isEmpty())
+        assertTrue(state.shortcuts.keys(Command.FilterRecentApply).isEmpty())
+        edit {
+            state.shortcuts = StudioShortcuts.decode("filter_recent_edit\tF6\nfilter_recent_apply\tF7")
+            state.color = Color.Black
+            down(3f, 4f, 1f, StudioTool.Fill)
+            up()
+        }
+        val filter = LayerAdjustment.GradientMap
+        val initial = LayerMapping.defaultFor(filter)
+        event {
+            controller.openLayerFilter(LayerEdit.Node(0, NodeAction.AddAdjustment, filter.encode(), "Map", initial))
+        }
+        waitForIo()
+        val editor = assertIs<Modal.FilterLayer>(controller.modal)
+        assertNull(session.recentFilter)
+        val mapping = LayerMapping.Gradient(
+            listOf(GradientColorStop(0f, Color.Red.toArgb()), GradientColorStop(1f, Color.Cyan.toArgb())),
+            reverse = true,
+        )
+        val plan = PixelFilterPlan(filter.encode(), mapping)
+        event {
+            controller.modal = null
+            val change = LayerEdit.Node(editor.index, NodeAction.SetAdjustment, plan.value, mapping = mapping)
+            session.applyFilterLayer(editor.preview.original, change)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(plan, session.recentFilter)
+        edit { command(Command.Undo) }
+        assertEquals(initial, state.document.current?.node?.mapping)
+        pressFilterKey(Key.F7)
+        assertNull(controller.modal)
+        assertEquals(mapping, state.document.current?.node?.mapping)
+        assertEquals(Color.Cyan.toArgb(), pixel(3, 4))
+
+        edit { layer(LayerEdit.Show(editor.index, false)) }
+        edit { layer(LayerEdit.Select(0)) }
+        edit {
+            down(2f, 2f, 1f, StudioTool.Select)
+            move(12f, 10f, 1f)
+            up()
+        }
+        val target = state.document
+        assertNotNull(target.selection)
+        pressFilterKey(Key.F6)
+        val recent = assertIs<Modal.PixelFilter>(controller.modal)
+        assertEquals(Command.FilterRecentEdit, recent.entry)
+        assertEquals(target, recent.preview.original)
+        assertEquals(plan, recent.initial)
+        event {
+            recent.preview.request(PixelFilterPreview(plan.copy(mapping = mapping.copy(reverse = false))))
+        }
+        waitForPixelFilter(recent.preview)
+        assertEquals(Color.Red.toArgb(), assertNotNull(recent.preview.image).toPixelMap()[3, 4].toArgb())
+        event { controller.modal = null }
+        assertEquals(target, state.document)
+        assertEquals(plan, session.recentFilter)
+        pressFilterKey(Key.F7)
+        assertNull(controller.modal)
+        assertEquals(target.selection, state.document.selection)
+        assertEquals(Color.Cyan.toArgb(), pixel(3, 4))
+        assertEquals(Color.Black.toArgb(), pixel(14, 4))
+        edit { command(Command.Undo) }
+        assertEquals(Color.Black.toArgb(), pixel(3, 4))
+        assertEquals(plan, session.recentFilter)
+    }
+
+    @Test
     fun directFilterPreviewIsCancelableAndRejectsAStaleCommit() {
         event { session.create(24, 16, transparent = true) }
         waitForIo()
@@ -1776,6 +1853,7 @@ class DesktopSessionTest {
         }
         val preview = open()
         assertNull(canceled.image)
+        assertNull(session.recentFilter)
         event { preview.request(PixelFilterPreview(plan)) }
         waitForPixelFilter(preview)
         assertEquals(original, state.document)
@@ -1789,15 +1867,57 @@ class DesktopSessionTest {
         assertNull(session.error)
         assertEquals(Color.Cyan.toArgb(), pixel(3, 4))
         assertEquals(1, state.document.layers.size)
-        event { session.applyPixelFilter(original, plan) }
+        assertEquals(plan, session.recentFilter)
+        event { session.applyPixelFilter(original, PixelFilterPlan(LayerAdjustment.Invert.encode(listOf(25)))) }
         waitForIo()
         assertNotNull(session.error)
         event { session.error = null }
+        assertEquals(plan, session.recentFilter)
         assertEquals(Color.Cyan.toArgb(), pixel(3, 4))
         edit { command(Command.Undo) }
         assertEquals(Color.Red.toArgb(), pixel(3, 4))
         edit { command(Command.Redo) }
         assertEquals(Color.Cyan.toArgb(), pixel(3, 4))
+    }
+
+    @Test
+    fun recentFilterSurvivesSaveAndFailedOpenButDoesNotLeakAcrossDocumentSessions() {
+        event { session.create(24, 16, transparent = true) }
+        waitForIo()
+        edit {
+            state.shortcuts = StudioShortcuts.decode("filter_recent_edit\tF6\nfilter_recent_apply\tF7")
+            state.color = Color.Red
+            down(3f, 4f, 1f, StudioTool.Fill)
+            up()
+        }
+        val plan = PixelFilterPlan(LayerAdjustment.Invert.encode(listOf(25)))
+        event { session.applyPixelFilter(state.document, plan) }
+        waitForIo()
+        assertNull(session.error)
+        val file = directory.resolve("filter.ora")
+        event { session.save(file) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(plan, session.recentFilter)
+        event { session.open(directory.resolve("missing.ora")) }
+        waitForIo()
+        assertNotNull(session.error)
+        event { session.error = null }
+        pressFilterKey(Key.F6)
+        assertEquals(plan, assertIs<Modal.PixelFilter>(controller.modal).initial)
+        event {
+            controller.modal = null
+            session.open(file)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertNull(session.recentFilter)
+        val reopened = state.document
+        for (key in listOf(Key.F6, Key.F7)) {
+            pressFilterKey(key)
+            assertNull(controller.modal)
+            assertEquals(reopened, state.document)
+        }
     }
 
     @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
@@ -1969,9 +2089,10 @@ class DesktopSessionTest {
         assertTrue(state.document.structured)
         assertEquals(LayerKind.Adjustment, state.document.current?.node?.kind)
         assertNull(state.document.current?.preview)
-        event { session.applyFilterLayer(initial, plan) }
+        event { session.applyFilterLayer(initial, plan.copy(value = partial)) }
         waitForIo()
         assertNotNull(session.error)
+        assertEquals(PixelFilterPlan(plan.value), session.recentFilter)
         event { session.error = null }
         edit { command(Command.Undo) }
         assertEquals(beforeEdit, pixel(3, 4))

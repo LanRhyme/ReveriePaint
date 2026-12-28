@@ -1,0 +1,9 @@
+<resources>
+    <string name="shortcut_def_filter_recent_edit">重新调整上次滤镜</string>
+    <string name="shortcut_def_filter_recent_apply">重复应用上次滤镜</string>
+    <string name="shortcut_def_filter_compare">按住看看原图</string>
+    <string name="shortcut_def_filter_reset">重置当前滤镜参数</string>
+    <string name="shortcut_unavailable">这个目标不支持该操作喵</string>
+    <string name="shortcut_no_recent">这张画还没用过滤镜喵</string>
+    <string name="shortcut_no_filter">先打开滤镜调节面板喵</string>
+</resources>

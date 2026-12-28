@@ -1,0 +1,9 @@
+<resources>
+    <string name="shortcut_def_filter_recent_edit">Reopen last filter</string>
+    <string name="shortcut_def_filter_recent_apply">Repeat last filter</string>
+    <string name="shortcut_def_filter_compare">Hold to compare original</string>
+    <string name="shortcut_def_filter_reset">Reset filter parameters</string>
+    <string name="shortcut_unavailable">Unavailable for the current target</string>
+    <string name="shortcut_no_recent">No filter applied in this document yet</string>
+    <string name="shortcut_no_filter">Open a filter to use this shortcut</string>
+</resources>

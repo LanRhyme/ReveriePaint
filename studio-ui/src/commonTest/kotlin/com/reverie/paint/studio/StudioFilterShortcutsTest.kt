@@ -5,6 +5,7 @@ import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
+import com.reverie.paint.studio.resources.*
 import kotlin.test.*
 
 class StudioFilterShortcutsTest {
@@ -44,6 +45,26 @@ class StudioFilterShortcutsTest {
         assertNull(custom.owner("Ctrl+M"))
     }
 
+    @Test fun filterControlsAreOptInAndReportMissingEditorsOrProtectedTargets() {
+        val state = StudioState()
+        val controls = listOf(
+            Command.FilterRecentEdit, Command.FilterRecentApply, Command.FilterCompare, Command.FilterReset,
+        )
+        val bindings = controls.mapIndexed { i, cmd -> "${cmd.bindingId}\tF${i + 5}" }
+        val custom = StudioShortcuts.decode(bindings.joinToString("\n"))
+        val restored = StudioShortcuts.decode(custom.encode())
+        controls.forEachIndexed { i, cmd ->
+            assertTrue(state.shortcuts.keys(cmd).isEmpty())
+            assertEquals(cmd, restored.owner("F${i + 5}"))
+            state.activate(cmd) { fail("Cannot execute $cmd without a document") }
+            assertEquals(
+                if (cmd.targetsFilter) Res.string.shortcut_unavailable else Res.string.shortcut_no_filter,
+                state.actions.message,
+            )
+            assertEquals(Res.drawable.ic_image_adjust, state.actions.icon)
+        }
+    }
+
     @Test fun commandsRequireAnEditableTargetAndOnlyReuseParametersForTheSameAdjustment() {
         val state = StudioState()
         val paint = StudioLayer(1, "Paint", true, false, 255)
@@ -51,7 +72,7 @@ class StudioFilterShortcutsTest {
         val adjustment = paint.copy(id = 2, node = LayerNode(LayerKind.Adjustment, argument = custom))
         fun target(layer: StudioLayer, allowed: Boolean) {
             state.document = StudioDocument(64, 64, listOf(paint, layer), 1, false, false, false)
-            for (cmd in Command.entries.filter { it.opensFilter }) {
+            for (cmd in Command.entries.filter { it.targetsFilter }) {
                 assertEquals(allowed, state.available(cmd), cmd.bindingId)
             }
         }

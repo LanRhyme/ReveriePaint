@@ -117,6 +117,9 @@ internal class DesktopSession(
     // Root coordinates of the card that supplied the current document, independent of brush input.
     var canvasCard by mutableStateOf<CanvasCard?>(null)
         private set
+    // Keep only the confirmed parameters. Layer and selection always come from the current document.
+    var recentFilter by mutableStateOf<PixelFilterPlan?>(null)
+        private set
     var canvasEntrance by mutableStateOf(CanvasEntrance.Document)
         private set
     var pendingCanvas by mutableStateOf<PendingCanvas?>(null)
@@ -276,6 +279,7 @@ internal class DesktopSession(
             frames.present(emptyList())
             canvasCard = null
             canvasEntrance = CanvasEntrance.Document
+            recentFilter = null
             state.document = StudioDocument(0, 0, emptyList(), -1, false, false, false)
             state.pigmentMixing = false
             state.clearOverlayPanels()
@@ -507,6 +511,7 @@ internal class DesktopSession(
             if (reset) {
                 canvasCard = null
                 canvasEntrance = CanvasEntrance.Document
+                recentFilter = null
             }
             state.sampling.syncReference(doc.referenceLayer?.id, reset)
             state.savedSelections.publish(saved, reset)
@@ -849,7 +854,10 @@ internal class DesktopSession(
         val applied = workerDocument == original && applyLayerEdit(node)
         refresh {
             state.busy = false
-            if (applied) done() else error = SessionError(Res.string.engine_rejected)
+            if (applied) {
+                if (node.action == NodeAction.SetAdjustment) recentFilter = PixelFilterPlan(node.value, node.mapping)
+                done()
+            } else error = SessionError(Res.string.engine_rejected)
         }
     }
 
@@ -865,7 +873,7 @@ internal class DesktopSession(
         }
     }
 
-    fun applyPixelFilter(original: StudioDocument, filter: PixelFilterPlan) = edit(true) {
+    fun applyPixelFilter(original: StudioDocument, filter: PixelFilterPlan) = edit(true, onAccepted = { recentFilter = filter }) {
         if (workerDocument != original) return@edit false
         if (original.current?.node?.adjustment == true) {
             applyLayerEdit(LayerEdit.Node(original.active, NodeAction.SetAdjustment, filter.value, mapping = filter.mapping))

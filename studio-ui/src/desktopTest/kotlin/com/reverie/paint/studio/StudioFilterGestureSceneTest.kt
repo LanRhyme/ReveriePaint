@@ -9,8 +9,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.input.pointer.PointerEventType.Companion.Move
 import androidx.compose.ui.input.pointer.PointerEventType.Companion.Press
@@ -47,8 +51,9 @@ class StudioFilterGestureSceneTest {
             }
         }
 
-        fun find(id: StringResource): SemanticsNode {
-            val label = runBlocking { getString(id) }
+        fun find(id: StringResource) = find(runBlocking { getString(id) })
+
+        fun find(label: String): SemanticsNode {
             fun visit(node: SemanticsNode): SemanticsNode? {
                 if (node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true ||
                     node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
@@ -58,10 +63,30 @@ class StudioFilterGestureSceneTest {
             return assertNotNull(scene.semanticsOwners.firstNotNullOfOrNull { visit(it.rootSemanticsNode) }, label)
         }
 
-        fun click(id: StringResource) {
-            val action = generateSequence(find(id)) { it.parent }
+        fun dismissInput() {
+            val before = scene.semanticsOwners.size
+            click(Res.string.cancel)
+            // The text field leaves composition before the closing dialog releases keyboard focus.
+            repeat(30) {
+                if (scene.semanticsOwners.size < before) return
+                render()
+            }
+            fail("Numeric input still owns a dialog")
+        }
+
+        fun click(id: StringResource) = click(find(id))
+
+        fun click(node: SemanticsNode) {
+            val action = generateSequence(node) { it.parent }
                 .firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }
             assertTrue(assertNotNull(action)())
+            render()
+        }
+
+        @OptIn(InternalComposeUiApi::class)
+        fun key(key: Key, ctrl: Boolean = false, release: Boolean = false) {
+            val type = if (release) KeyEventType.KeyUp else KeyEventType.KeyDown
+            scene.sendKeyEvent(KeyEvent(key, type, isCtrlPressed = ctrl))
             render()
         }
 
@@ -136,6 +161,59 @@ class StudioFilterGestureSceneTest {
                 assertEquals(if (apply) listOf(edited) else emptyList(), commits)
                 assertEquals(1, dismissed)
             }
+        }
+    }
+
+    private fun filterKeyState() = StudioState().apply {
+        shortcuts = StudioShortcuts.decode("filter_compare\tCtrl+F9\nfilter_reset\tF5")
+    }
+
+    @Test fun compareTracksThePhysicalKeyAndResetRestoresTheGradientDraft() {
+        val state = filterKeyState()
+        val filter = LayerAdjustment.GradientMap
+        val gradient = assertIs<LayerMapping.Gradient>(LayerMapping.defaultFor(filter))
+        val draft = PixelFilterPlan(filter.encode(), gradient.copy(reverse = true))
+        val requests = mutableListOf<PixelFilterPreview>()
+        Preview {
+            StudioFilterEditor(state, draft, null, requests::add, { fail("Unexpected commit") }, {})
+        }.use { ui ->
+            ui.key(Key.F9)
+            ui.key(Key.F9, release = true)
+            assertEquals(listOf(PixelFilterPreview(draft)), requests)
+            ui.key(Key.F9, ctrl = true)
+            ui.key(Key.F9, ctrl = true)
+            ui.key(Key.CtrlLeft, release = true)
+            ui.find(Res.string.filter_compare_original)
+            assertEquals(PixelFilterPreview(draft, original = true), requests.last())
+            ui.key(Key.F9, release = true)
+            ui.find(Res.string.filter_compare_diff)
+            assertEquals(PixelFilterPreview(draft), requests.last())
+            ui.key(Key.F5)
+            ui.key(Key.F5, release = true)
+            assertEquals(PixelFilterPreview(draft.copy(mapping = gradient)), requests.last())
+        }
+    }
+
+    @Test fun numericInputKeepsCompareAndResetOutOfTheFilterUntilDismissed() {
+        val state = filterKeyState()
+        val filter = LayerAdjustment.Invert
+        val draft = PixelFilterPlan(filter.encode(listOf(73)))
+        val requests = mutableListOf<PixelFilterPreview>()
+        Preview {
+            StudioFilterEditor(state, draft, null, requests::add, { fail("Unexpected commit") }, {})
+        }.use { ui ->
+            ui.click(ui.find("73%"))
+            assertTrue(state.editingText)
+            ui.key(Key.F9, ctrl = true)
+            ui.key(Key.F9, release = true)
+            ui.key(Key.F5)
+            ui.key(Key.F5, release = true)
+            assertEquals(listOf(PixelFilterPreview(draft)), requests)
+            ui.dismissInput()
+            assertFalse(state.editingText)
+            ui.key(Key.F5)
+            ui.key(Key.F5, release = true)
+            assertEquals(PixelFilterPreview(PixelFilterPlan(filter.encode())), requests.last())
         }
     }
 

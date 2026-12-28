@@ -56,6 +56,7 @@ internal sealed interface Modal {
     ) : Adjustment
     class PixelFilter(
         override val preview: DesktopEditPreview<PixelFilterPreview>, val entry: Command,
+        val initial: PixelFilterPlan? = null,
     ) : Adjustment
     class Tone(override val preview: DesktopEditPreview<StudioTone>) : Adjustment
     class Transform(override val preview: DesktopEditPreview<StudioTransform>) : Adjustment
@@ -291,10 +292,18 @@ internal class DesktopController(
                 else -> if (state.lasso.drawing && command != Command.Close) return
             }
         }
-        if (command.opensFilter) {
+        if (command.targetsFilter) {
             session.settled {
-                if (!blocked && state.available(command)) {
-                    modal = Modal.PixelFilter(session.pixelFilterPreview(::previewFailure), command)
+                if (blocked || !state.available(command)) return@settled
+                val initial = when (command) {
+                    Command.FilterRecentEdit, Command.FilterRecentApply ->
+                        session.recentFilter ?: return@settled state.actions.noRecentFilter()
+                    else -> null
+                }
+                if (command == Command.FilterRecentApply && initial != null) {
+                    session.applyPixelFilter(state.document, initial)
+                } else {
+                    modal = Modal.PixelFilter(session.pixelFilterPreview(::previewFailure), command, initial)
                 }
             }
             return

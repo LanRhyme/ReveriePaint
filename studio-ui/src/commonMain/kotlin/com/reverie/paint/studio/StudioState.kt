@@ -134,6 +134,10 @@ enum class Command(
     FlipLayerV("layer_flip_v", Res.string.layer_flip_v),
     Filters("filters", Res.string.canvas_action_filters),
     Tone("desktop_tone", Res.string.tones_title),
+    FilterRecentEdit("filter_recent_edit", Res.string.shortcut_def_filter_recent_edit),
+    FilterRecentApply("filter_recent_apply", Res.string.shortcut_def_filter_recent_apply),
+    FilterCompare("filter_compare", Res.string.shortcut_def_filter_compare),
+    FilterReset("filter_reset", Res.string.shortcut_def_filter_reset),
     FilterCategoryColor("filter_cat_color", Res.string.filter_cat_adjust_color, category = "color"),
     FilterCategoryBlur("filter_cat_blur", Res.string.filter_cat_blur_smooth, category = "blur"),
     FilterCategoryEnhance("filter_cat_enhance", Res.string.filter_cat_enhance, category = "enhance"),
@@ -206,7 +210,9 @@ enum class Command(
     constructor(bindingId: String, filter: LayerAdjustment, vararg keys: String) :
         this(bindingId, filterItems.getValue(filter.id).nameRes, *keys, filter = filter)
 
-    val opensFilter get() = this == Filters || filter != null || category != null
+    val opensFilter get() = this == Filters || this == FilterRecentEdit || filter != null || category != null
+
+    val targetsFilter get() = opensFilter || this == FilterRecentApply
 
     override val defaults = when {
         bindingId.startsWith("tool_") -> desktopToolKeys(bindingId)
@@ -644,7 +650,8 @@ class StudioState {
             }
         Command.New, Command.Open, Command.Close, Command.Shortcuts, Command.Recovery, Command.Layouts,
         Command.Settings -> true
-        else -> if (command.opensFilter) {
+        Command.FilterCompare, Command.FilterReset -> false
+        else -> if (command.targetsFilter) {
             val current = document.current
             current != null && !current.node.maskSelected &&
                 (current.supportsPaint || current.node.adjustment) && document.canEdit(document.active)

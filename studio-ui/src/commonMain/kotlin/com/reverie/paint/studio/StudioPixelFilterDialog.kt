@@ -26,12 +26,14 @@ internal fun StudioDocument.filterPlan(filter: LayerAdjustment): PixelFilterPlan
 fun StudioPixelFilterDialog(
     state: StudioState, preview: ImageBitmap?,
     request: (PixelFilterPreview) -> Unit, apply: (PixelFilterPlan) -> Unit, dismiss: () -> Unit,
-    entry: Command = Command.Filters,
+    entry: Command = Command.Filters, initial: PixelFilterPlan? = null,
 ) {
-    var chosen by remember(entry) { mutableStateOf(entry.filter?.let(state.document::filterPlan)) }
-    val initial = chosen
-    if (initial != null) {
-        StudioFilterEditor(state, initial, preview, request, apply, dismiss)
+    var chosen by remember(entry, initial) {
+        mutableStateOf(initial ?: entry.filter?.let(state.document::filterPlan))
+    }
+    val plan = chosen
+    if (plan != null) {
+        StudioFilterEditor(state, plan, preview, request, apply, dismiss)
         return
     }
     StudioRailPopup(dismiss) { modifier ->

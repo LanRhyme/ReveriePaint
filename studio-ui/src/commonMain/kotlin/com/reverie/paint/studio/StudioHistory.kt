@@ -30,6 +30,8 @@ class StudioActions {
         revision++
     }
 
+    fun noRecentFilter() = show(Res.string.shortcut_no_recent, Res.drawable.ic_image_adjust)
+
     fun viewFlip(horizontal: Boolean, active: Boolean) {
         val text = when {
             horizontal && active -> Res.string.toast_view_flip_h_on
