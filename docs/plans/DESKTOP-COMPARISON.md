@@ -55,7 +55,7 @@ A `ui/home/SettingsPage` 与 S `home/HomeSettings` 共用 `SettingsShell`、搜�
 |---|---|---|---|
 | 通用 | 语言、默认页、返回首页前询问保存、自动保存间隔和副本数、提示、恢复历史、渲染调度、撤销上限。D `DesktopController.guard`、`DesktopSession`、`DesktopStrokePreview`、`Main` | 关闭询问会先保存再返回首页。自动保存写恢复副本。缺延时摄影开关、质量、分辨率、间隔和帧上限 | SettingsLanguageSceneTest、DesktopSessionTest、DesktopStrokePreviewTest |
 | 主题 | 明暗/跟随系统、对比度、风格、强调色、画布底色、壁纸导入/清除/透明度/模糊/缩放/蒙版、底栏毛玻璃、动画速度、三组动态背景及作品取色。S `SettingsAppearance`，D `DesktopAppearance`、`DesktopHomeShader` | 系统取色、节日特效未接。毛玻璃限支持的底栏，动态背景有慢帧监测，未移植移动端电量策略 | SettingsNavigationSceneTest、DesktopAppearanceTest、DesktopWallpaperTest、DesktopHomeShaderTest |
-| 主题 → 开启波纹 | D `DesktopCanvasStage` 在画廊与工作区之间调用 RevoUI 0.1.1 `RevoWaveReveal`。画廊和画室传入卡片坐标，新建页从窗口高度 85% 处展开，快捷创建不播放进入波纹。返回先截取画布，再释放文档。画廊网格保留，隐藏时暂停背景动效及文件扫描。等待首帧时共用 Android 的 `WaveFront.gathering` 和粒子绘制，超过 600 ms 显示 `WaveLoadingHint` | A `DistortionWaveHost` 使用 AGSL，桌面由 RevoUI 的 SkSL 管线绘制。着色器不可用时库内降级。返回画廊时按作品路径读取当前网格的测量结果。卡片不可见时沿用原位置，原位置也越界时回落中心。关闭动效、节能模式或关掉波纹时直接切换 | DesktopCanvasWaveTest、DesktopGalleryScanTest、DesktopSessionTest、GallerySceneTest、HomeDashboardSceneTest |
+| 主题 → 开启波纹 | D `DesktopCanvasStage` 在画廊与工作区之间调用 RevoUI 0.1.1 `RevoWaveReveal`。画廊和画室传入卡片坐标，新建页从窗口高度 85% 处展开，快捷创建不播放进入波纹。返回先截取画布，再释放文档。画廊网格保留，隐藏时暂停背景动效及文件扫描。等待首帧时共用 Android 的 `WaveFront.gathering` 和粒子绘制，超过 600 ms 显示 `WaveLoadingHint` | A `DistortionWaveHost` 使用 AGSL，桌面由 RevoUI 的 SkSL 管线绘制。着色器不可用时库内降级。返回画廊时按作品路径读取当前网格的测量结果。卡片不可见时沿用原位置，原位置也越界时回落中心。关闭动效或关掉波纹时直接切换 | DesktopCanvasWaveTest、DesktopGalleryScanTest、DesktopSessionTest、GallerySceneTest、HomeDashboardSceneTest |
 | 界面与布局 | 贴边、网格、界面/字体/绘画缩放、圆角、透明度、滑块、图层行高、继承透明度、选区遮罩、状态栏、撤销提示与历史条、布局预设和快捷键。S `LayoutPreferences`、`StudioWorkspace` | 专业、贴边、悬浮分别保留。悬浮配置仅该模式生效，其余模式搜索定位到选择项。左手选项限贴边。贴边和悬浮模式可固定与拖动绘画面板 | StudioFloatingLayoutSceneTest、StudioLayoutsSceneTest、DesktopLayoutsTest |
 | 手写笔与按键 | 速度模拟、强度、全局曲线预设/自定义/试画/清除、压感平滑、笔刷与橡皮光标、取色放大镜和偏移。S `SettingsPressureCurveEditor` 与 D `StrokeSamples` 共用压力输入计算，试笔切换同步全局偏好 | AWT 鼠标原始输入固定 100%。没有新增硬件压感、倾斜、笔尖校准、厂商/音量键、仅手指模拟、手写音效或预测 | SettingsPressureCurveSceneTest、PressureTestInkTest、StrokeSamplesTest |
 | 隐私与高级 | 清除已载入的参考图，开发者选项显示系统/引擎、预览诊断并复制或保存、开关性能标尺。D `DesktopDiagnostics`、`DesktopPerformanceHud` | 不删除原图。标尺默认关，显示瓦片渲染帧率、耗时及 JVM 堆，不等于屏幕刷新率或原生内存。Android 遥测、缓存和调试实验另有边界 | SettingsStorageSceneTest、DesktopTileMeterTest、DesktopSessionTest |
@@ -698,6 +698,45 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 文字、字体、剪贴板和套索共 100 组实窗对照，77 组画布取样一致。其余 23 组涉及空文字提示、字体、属性和颜色面板、选区预览。统计按各场景取样区计算，全窗口仍有差异。
 - 窗口截图来自软件渲染。Windows 便携包由 Wine64 运行。Android 本轮限于主分支代码核对、共用模块、宿主测试和构建。以上结果不能说明原生 Windows 和 Android 真机已经匹配。
 
+### 选区轮廓、组合遮罩与套索边缘
+
+- 对照 dae49a3b 的 CanvasDecorDraw、CanvasOverlay、CanvasOverlaySections 和套索光栅化路径。18432d06b 让 Android 前缓冲与 Compose 桌面共用 16 × 16 黑白纹理定义、10 dp 周期、1.35 dp 线宽和确认时的两层闪光。正常速度轮廓周期 1,200 毫秒，闪光 360 毫秒。桌面关闭动画后保留静态轮廓。遮罩与流动边界分别控制，切到填充仍能看到选区。
+- 相加、相减、相交预览保留旧轮廓，用互不重叠的裁切区域避免遮罩变深。魔棒与相似色直接使用已合并的预览。StudioCanvasTest 用可控时钟核对闪光消退、工具切换和关闭动画。首次测试在状态更新前读取上一帧，等下一绘制帧再取样后通过。
+- 774c061ae 按行计算斜边覆盖率，保留像素中心未命中的细三角形。自交行使用八条子扫描线近似奇偶覆盖，可能与 Android 的 Qt 绘制有取整差异。直角多边形与圈涂种子保持硬边。DesktopSelectionShapeTest 覆盖反向、自交、软遮罩组合、复制、清除、历史和 8192 像素宽浅斜边。
+- 在 Linux x64 与 Wine64 下的 Windows x64 便携包中操作 950 × 620 专业布局。用混合套索闭合，切换填充，点击内部，撤销重做，取消选择并保存。正常和关闭动画各 13 组，两端分别解包 ORA，绘画层各 40,816 个非透明像素，其中 166 个半透明。底纸未变，两个平台的绘画层、合成图逐像素一致。
+- 画布取样 [111,519) × [195,409)。正常速度下，两次闭合后观察相差 28,516 / 35,410 个像素，切换到填充后相差 886 / 869 个。关闭动画后四个差值均为零。跨平台正常速度 4 组取样一致，关闭动画 12 组一致，仅松手瞬间相差 1,671 像素。全窗口仍有差异。
+- Wine64 关闭动画首轮在 AWT 线程释放 Skiko 资源时发生访问异常，栈顶为 Managed._nInvokeFinalizer 与 SkiaLayer.update。保留错误日志，同一包用独立目录重跑通过。原因尚未确定，需原生 Windows 复核。
+
+### 滤镜预览、剪贴链与涂抹编辑
+
+- 08ebaef76 让新滤镜图层和盖印共用插入位置判断。基底上方和剪贴链中间插入时继承剪贴关系，最上方独立插入。DesktopAdjustmentLayerTest 对照预览、原图、提交、撤销和重做时的图层关系与像素。
+- 992d72c33 将当前帧、固定背景、洋葱皮参数送入单层及多层像素滤镜预览。多层空间滤镜逐层完成采样后合成，参考色只参与显示。DesktopSessionTest、DesktopTransformFrameProjectionTest 覆盖原图对比、预览、应用、历史和无效参数。
+- 73aa69bcb 在返回主页前记录尚未切换工具的涂抹预设。DesktopBrushSessionTest 在普通引擎下安装两张纹理和一个蒙版笔尖，替换后新建文档并重启会话，分别检查素材和设置。以模拟涂抹预设另测编辑归档。此项未运行桌面原生 Krita 预设库。
+
+### 文字提示与纹理卡的透明区域
+
+- 573f18cc9 让桌面空文字提示使用与文字层相同的 Java2D 排版、已选字体、方向和不透明度系数。位置与旋转在画布上处理，移动时不重复加载。超大提示回退到 Compose。提示不进入文字项或工程。
+- 重跑上文专业、贴边、悬浮三布局的文字操作。Linux 使用 Xvfb，Windows x64 便携包在 Wine64 下运行，窗口均为 950 × 620。原先空文字提示有差异的三组取样已一致，45 组画布取样均相同。每份 ORA 有 kmp 与 ui 两条可编辑文字，文字层各 1,394 个可见像素。两端文字内容、位置、文字层像素和合成图一致。全窗口、其他字体和系统输入法另需核对。
+- d0d1fc9c5 将 Android 纹理卡的 12 dp 棋盘底与圆角移入共享的 PaintingBrushTexture。BrushTextureSceneTest 在深浅主题下先后加载两张透明纹理，核对两个相邻格点和替换后的图案。素材选择网格、蒙版副笔尖卡各自已有背景，本次未改。
+- 两档选区动画与三布局文字合计 71 组，61 组画布取样相同，整窗没有逐像素相同的组。截图是两个桌面运行环境之间的比较。
+
+### 画廊顶栏和节能模式开画
+
+- bc8ddfd91 对照 dae49a3b 的 HomePage。原来画廊顶栏跟着网格从同一侧滑入。现在两者共用淡入淡出进度，网格按切页方向移动，顶栏固定从左进出。GalleryTabSceneTest 在宽窄布局核对三档动效、搜索、选择、菜单、排序和返回。首次并行编译遇到桌面调用方和共用模块版本不一致，全部文件就绪后重新构建通过。
+- 1959f60f1 对照 DistortionWaveHost 的开关判断，解除节能笔画调度对转场的额外限制。关闭波纹或关闭动画时仍直接切换。使用发布版 RevoUI 0.1.1 的 RevoWaveReveal，未修改库或依赖版本。
+- 两端开启节能调度，在 950 × 620 画廊从右上角打开 Sketch3，返回后再开再关。七份 ORA 文件保持原样，两个平台在打开前与返回后的首行缩略图 [40,910) × [126,236) 和打开后的画布中心 [90,642) × [160,480) 分别一致。较大范围 [26,924) × [96,536) 的稳定画廊相差 3,200 像素，画布页相差 13,271 像素。
+- 再次打开与返回分别采集 46 张连续截图，加上三个稳定状态，共 95 组。每帧记录从松开鼠标到取帧完成的时间，未按相同动画相位配对。相对起点、终点均变化超过 2,000 像素的返回样本每端仅一张，未达到至少两张的连续性检查要求。Linux 两次返回的相邻取帧间隔达到 505 与 492 毫秒。确认能看见波纹，流畅度未通过验证。
+- 首次精简测试驱动后沿用了旧的标题检查步骤，修正返回步骤后重新采集。Windows x64 在 Wine64 首次进入作品时出现 JRE 内部 symbol.cpp 引用计数错误，保留日志，换独立目录运行同一包通过。此问题和先前 Skiko 错误均需在原生环境排查。
+- 主分支的 DistortionWaveHost 在加载和展开期间共用时钟。桌面等待时由 CanvasGathering 蓄力，文档就绪后 RevoWaveReveal 仍会重新蓄力，普通速度约 220 毫秒、快速约 100 毫秒。当前版本组件只传入卡片范围，点击边缘时没有 Android 的触点偏移。贴边与悬浮布局的工具栏分时入场也需继续核对。以上三项仍有差异。
+
+### 增量验证结果
+
+- 1959f60f1 的 Linux 桌面与共享模块 1,908 项通过，Android 共享宿主通过 601 项，应用通过 2,980 项、跳过 33 项。Android Debug、Linux 和 Windows 普通包及带运行时的便携包构建成功。
+- Windows x64 便携包在 Wine64 下通过 864 项，字体、渐变映射与原生库目录的三项符号链接检查因运行环境限制跳过。保留 Windows JRE 的 JNI 警告与运行日志。
+- 翻译、架构、122 项桌面 JNI 签名、编译描述符、双端导出和运行库检查通过。Android 两种 ABI 各 430 项 JNI 齐全，仍有三个退役导出。依赖闭包检查通过。按要求暂缓 lint，未改 CI。
+- Linux 采用 Xvfb 和软件渲染。Wine64 下运行 Windows x64 包不能覆盖原生 Windows 的窗口管理、显卡、输入法及数位笔行为。Android 限于主分支代码核对、共享组件、宿主测试和应用构建。原生 Windows 与 Android 真机的逐页操作和画面对照仍缺失。
+
 ### 仍需对齐的主分支流程
 
+- 比对慢读作品的蓄力与展开时序、卡片边缘点击时的光源位置、非专业布局工具栏入场。复核软件渲染返回时取帧稀疏及 Windows 运行时崩溃。
 - 继续核对自定义字体跨设备重开、中文输入法组合文本、选区交互、复杂混排与导出，补原生 Windows、Android 真机、数位笔和硬件渲染实测。
