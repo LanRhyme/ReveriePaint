@@ -1686,49 +1686,12 @@
     <string name="typography_vertical_ltr">豎排 (左至右)</string>
 
     <!-- Drawing Guide Panel -->
-    <string name="guide_title">繪圖輔助</string>
-    <string name="guide_mode_off">關閉</string>
-    <string name="guide_mode_2d_grid">2D網格</string>
-    <string name="guide_mode_isometric">等軸測</string>
-    <string name="guide_mode_perspective">透視</string>
-    <string name="guide_mode_symmetry">對稱</string>
     <string name="guide_assist_title">繪圖輔助 (Drawing Assist)</string>
     <string name="guide_assist_symmetry_desc">筆畫將即時對稱映象</string>
     <string name="guide_assist_align_desc">筆畫自動對齊參考線</string>
     <string name="guide_perspective_config">透視滅點配置</string>
-    <string name="guide_perspective_1pt">1點透視</string>
-    <string name="guide_perspective_2pt">2點透視</string>
-    <string name="guide_perspective_3pt">3點透視</string>
     <string name="guide_symmetry_type">對稱型別</string>
-    <string name="guide_symmetry_vertical">垂直</string>
-    <string name="guide_symmetry_horizontal">水平</string>
-    <string name="guide_symmetry_rotational">旋轉對稱</string>
-    <string name="guide_symmetry_kaleidoscope">萬花筒</string>
-    <string name="guide_symmetry_center">對稱軸中心</string>
-    <string name="guide_symmetry_center_x">中心 X</string>
-    <string name="guide_symmetry_center_y">中心 Y</string>
-    <string name="guide_symmetry_rotation">旋轉角度</string>
-    <string name="guide_symmetry_reset_center">重置居中</string>
-    <string name="guide_perspective_ray_density">參考線密度</string>
-    <string name="guide_perspective_mode_3d">3D 空間網格</string>
-    <string name="guide_perspective_mode_vanish">傳統滅點射線</string>
     <string name="guide_perspective_3d_hint">拖曳 3D 原點控制柄旋轉視角，關閉面板即固定參考</string>
-    <string name="guide_perspective_pitch">俯仰角 (Pitch)</string>
-    <string name="guide_perspective_yaw">偏航角 (Yaw)</string>
-    <string name="guide_perspective_roll">傾斜角度 (Roll)</string>
-    <string name="guide_perspective_fov">透視焦距 (FOV)</string>
-    <string name="guide_perspective_grid_div">地面網格密度</string>
-    <string name="guide_perspective_ground">地面網格</string>
-    <string name="guide_perspective_cube">立體立方體</string>
-    <string name="guide_grid_size">網格尺寸</string>
-    <string name="guide_line_opacity">參考線不透明度</string>
-    <string name="guide_tab_spatial">空間參考線</string>
-    <string name="guide_tab_quickshape">速創形狀</string>
-    <string name="guide_pill_lines_visible">顯示參考線</string>
-    <string name="guide_pill_lines_hidden">參考線已隱藏</string>
-    <string name="guide_pill_assisted_on">輔助吸附</string>
-    <string name="guide_pill_assisted_off">未吸附</string>
-    <string name="guide_inactive_hint">參考線已停用，輕觸上方模式啟用</string>
     <string name="guide_mode_toggle_off_hint">輕觸高亮模式可停用</string>
 
     <!-- Animation Timeline Details -->
@@ -3331,13 +3294,8 @@
     <string name="guide_symmetry_mode">對稱模式</string>
     <string name="guide_symmetry_mode_rotational">旋轉對稱</string>
     <string name="guide_symmetry_mode_mirrored">萬花筒映象</string>
-    <string name="guide_symmetry_rays">對稱軸數量</string>
     <string name="guide_symmetry_radial_count">放射分支數</string>
     <string name="guide_symmetry_radial_count_value">%1$d 瓣</string>
-    <string name="guide_symmetry_rays_rotational_format">%d 瓣旋轉</string>
-    <plurals name="guide_symmetry_rays_mirrored_format">
-        <item quantity="other">%1$d 軸映象 (%2$d 瓣)</item>
-    </plurals>
     <string name="replay_seeking">定位中…</string>
     <string name="replay_speed_custom">自定義倍速…</string>
     <string name="replay_speed_custom_active">自定義 (%s)</string>
@@ -3720,15 +3678,6 @@
     <string name="anim_audio_removed">音訊已移除</string>
     <string name="anim_audio_import_failed">音訊匯入失敗</string>
     <string name="layer_drawer_clear">清除</string>
-    <string name="guide_perspective_fisheye">魚眼透視</string>
-    <string name="guide_fisheye_hint">拖曳球心的圓點移動位置，拖曳邊界上的圓點調整大小</string>
-    <string name="guide_fisheye_horizontal_count">橫向曲線（含中線）</string>
-    <string name="guide_fisheye_vertical_count">縱向曲線（含中線）</string>
-    <string name="guide_fisheye_ray_count">放射線數量</string>
-    <string name="guide_fisheye_snap_target">吸附方式</string>
-    <string name="guide_fisheye_snap_curves">魚眼弧線</string>
-    <string name="guide_fisheye_snap_ray">中心射線</string>
-    <string name="guide_fisheye_reset">重設球心與半徑</string>
     <string name="theme_canvas_wave_title">畫布開啟波紋特效</string>
     <string name="theme_canvas_wave_desc">開啟或新建畫布時顯示有機光波轉場，關閉後使用經典淡入縮放動畫</string>
     <string name="theme_canvas_wave_unsupported">需要 Android 12 及以上系統才能正常算繪此特效</string>
@@ -4224,10 +4173,6 @@
     <string name="tool_icon_restore_default">恢復預設</string>
     <string name="tool_icon_apply">套用</string>
     <string name="transform_snap">吸附</string>
-    <string name="guide_grid_rotation">格線角度</string>
-    <string name="guide_grid_offset_x">位置 X</string>
-    <string name="guide_grid_offset_y">位置 Y</string>
-    <string name="guide_grid_reset">重設位置與角度</string>
     <string name="collab_paste_code">貼上房間碼</string>
     <string name="collab_paste_code_empty">剪貼簿中未辨識到 6 位房間碼</string>
     <string name="collab_paste_code_ok">已貼上房間碼 %1$s</string>
@@ -4360,18 +4305,6 @@
     <string name="gallery_show_card_meta">顯示作品詳情</string>
 
     <!-- Release v1.11.4 Localization Sync -->
-    <string name="anim_guides_section">動畫輔助</string>
-    <string name="anim_guides_title">畫面參考線</string>
-    <string name="anim_guides_configure">設定</string>
-    <string name="anim_guides_count">%1$d 項</string>
-    <string name="anim_guides_done">完成</string>
-    <string name="anim_guide_nine_grid">九宮格</string>
-    <string name="anim_guide_center">中心線</string>
-    <string name="anim_guide_golden_ratio">黃金分割</string>
-    <string name="anim_guide_diagonals">對角線</string>
-    <string name="anim_guide_safe_frame">安全框</string>
-    <string name="anim_guide_horizon">地平線</string>
-    <string name="anim_guide_horizon_position">地平線位置</string>
     <string name="quick_action_tab_advanced">進階動作</string>
     <string name="quick_action_search_hint">搜尋動作、濾鏡或工具…</string>
     <string name="quick_action_all_categories">全部</string>

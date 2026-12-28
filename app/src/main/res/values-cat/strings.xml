@@ -1733,57 +1733,15 @@
     <string name="typography_vertical_ltr">竖排 (左至右)</string>
 
     <!-- Drawing Guide Panel -->
-    <string name="guide_title">绘图辅助</string>
-    <string name="guide_mode_off">关掉</string>
-    <string name="guide_mode_2d_grid">2D网格</string>
-    <string name="guide_mode_isometric">等轴测</string>
-    <string name="guide_mode_perspective">透视</string>
-    <string name="guide_mode_symmetry">对称</string>
     <string name="guide_assist_title">绘图辅助 (Drawing Assist)</string>
     <string name="guide_assist_symmetry_desc">笔画将实时对称镜像喵</string>
     <string name="guide_assist_align_desc">笔画自动对齐参考线喵</string>
     <string name="guide_perspective_config">透视灭点配置</string>
-    <string name="guide_perspective_1pt">1点透视</string>
-    <string name="guide_perspective_2pt">2点透视</string>
-    <string name="guide_perspective_3pt">3点透视</string>
     <string name="guide_symmetry_type">对称类型</string>
-    <string name="guide_symmetry_vertical">垂直</string>
-    <string name="guide_symmetry_horizontal">水平</string>
-    <string name="guide_symmetry_rotational">旋转对称</string>
-    <string name="guide_symmetry_kaleidoscope">万花筒</string>
-    <string name="guide_symmetry_center">对称轴中心</string>
-    <string name="guide_symmetry_center_x">中心 X</string>
-    <string name="guide_symmetry_center_y">中心 Y</string>
-    <string name="guide_symmetry_rotation">旋转角度</string>
-    <string name="guide_symmetry_reset_center">重置居中</string>
     <string name="guide_symmetry_mode">对称模式</string>
     <string name="guide_symmetry_mode_rotational">旋转对称</string>
     <string name="guide_symmetry_mode_mirrored">万花筒镜像</string>
-    <string name="guide_symmetry_rays">对称轴数量</string>
-    <string name="guide_symmetry_rays_rotational_format">%d 瓣旋转</string>
-    <plurals name="guide_symmetry_rays_mirrored_format">
-        <item quantity="other">%1$d 轴镜像 (%2$d 瓣)</item>
-    </plurals>
-    <string name="guide_perspective_ray_density">参考线密度</string>
-    <string name="guide_perspective_mode_3d">3D 空间网格</string>
-    <string name="guide_perspective_mode_vanish">传统灭点射线</string>
     <string name="guide_perspective_3d_hint">拽动 3D 原点控制柄转转视角，关掉面板就固定参考喵</string>
-    <string name="guide_perspective_pitch">俯仰角 (Pitch)</string>
-    <string name="guide_perspective_yaw">偏航角 (Yaw)</string>
-    <string name="guide_perspective_roll">倾斜角度 (Roll)</string>
-    <string name="guide_perspective_fov">透视焦距 (FOV)</string>
-    <string name="guide_perspective_grid_div">地面网格密度</string>
-    <string name="guide_perspective_ground">地面网格</string>
-    <string name="guide_perspective_cube">立体立方体</string>
-    <string name="guide_grid_size">网格尺寸</string>
-    <string name="guide_line_opacity">参考线不透明度</string>
-    <string name="guide_tab_spatial">空间参考线</string>
-    <string name="guide_tab_quickshape">速创形状</string>
-    <string name="guide_pill_lines_visible">显示参考线</string>
-    <string name="guide_pill_lines_hidden">参考线已藏</string>
-    <string name="guide_pill_assisted_on">辅助吸附</string>
-    <string name="guide_pill_assisted_off">未吸附</string>
-    <string name="guide_inactive_hint">参考线睡着了，点一下上面模式叫醒喵</string>
     <string name="guide_mode_toggle_off_hint">轻戳亮着的模式就能停用喵</string>
 
     <!-- Animation Timeline Details -->
@@ -3721,15 +3679,6 @@
     <string name="anim_audio_removed">音频已经拿掉啦喵</string>
     <string name="anim_audio_import_failed">音频没能导进来喵</string>
     <string name="layer_drawer_clear">清空</string>
-    <string name="guide_perspective_fisheye">鱼眼透视</string>
-    <string name="guide_fisheye_hint">用爪爪拖动球心圆点移动位置，拖动边界圆点调整大小喵</string>
-    <string name="guide_fisheye_horizontal_count">横向曲线（含中线）</string>
-    <string name="guide_fisheye_vertical_count">纵向曲线（含中线）</string>
-    <string name="guide_fisheye_ray_count">放射线数量</string>
-    <string name="guide_fisheye_snap_target">吸附方式</string>
-    <string name="guide_fisheye_snap_curves">鱼眼弧线</string>
-    <string name="guide_fisheye_snap_ray">中心射线</string>
-    <string name="guide_fisheye_reset">重置球心与半径</string>
     <string name="theme_canvas_wave_title">画布开启波纹特效</string>
     <string name="theme_canvas_wave_desc">打开或新建画布时会播放光波荡漾的转场，关掉就用经典淡入缩放动画喵</string>
     <string name="theme_canvas_wave_unsupported">需要 Android 12 及以上系统才能渲染这个特效喵</string>
@@ -4225,10 +4174,6 @@
     <string name="tool_icon_restore_default">变回原样</string>
     <string name="tool_icon_apply">用上喵</string>
     <string name="transform_snap">磁力吸附</string>
-    <string name="guide_grid_rotation">网格旋转角度</string>
-    <string name="guide_grid_offset_x">横向位置 X</string>
-    <string name="guide_grid_offset_y">纵向位置 Y</string>
-    <string name="guide_grid_reset">重置位置与角度</string>
     <string name="collab_paste_code">贴上房间码</string>
     <string name="collab_paste_code_empty">剪贴板里没嗅到 6 位房间码的味道喵</string>
     <string name="collab_paste_code_ok">贴好房间码 %1$s 了喵</string>
@@ -4361,18 +4306,6 @@
     <string name="gallery_show_card_meta">显示作品详情</string>
 
     <!-- Release v1.11.4 Localization Sync -->
-    <string name="anim_guides_section">动画辅助线喵</string>
-    <string name="anim_guides_title">构图辅助线</string>
-    <string name="anim_guides_configure">去摆弄</string>
-    <string name="anim_guides_count">%1$d 条开着喵</string>
-    <string name="anim_guides_done">搞定喵</string>
-    <string name="anim_guide_nine_grid">九宫格</string>
-    <string name="anim_guide_center">十字中线</string>
-    <string name="anim_guide_golden_ratio">黄金分割</string>
-    <string name="anim_guide_diagonals">对角斜线</string>
-    <string name="anim_guide_safe_frame">安全框</string>
-    <string name="anim_guide_horizon">地平线</string>
-    <string name="anim_guide_horizon_position">地平线高低</string>
     <string name="quick_action_tab_advanced">高阶绝活</string>
     <string name="quick_action_search_hint">搜点动作、滤镜或者工具喵…</string>
     <string name="quick_action_all_categories">全都要</string>

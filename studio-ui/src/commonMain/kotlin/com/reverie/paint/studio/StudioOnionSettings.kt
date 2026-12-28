@@ -26,14 +26,19 @@ internal fun FrameModePicker(display: FrameDisplay, onDisplay: (FrameDisplay) ->
 }
 
 @Composable
-fun OnionSettingsDialog(initial: OnionSettings, dismiss: () -> Unit, apply: (OnionSettings) -> Unit) {
+fun OnionSettingsDialog(state: StudioState, dismiss: () -> Unit, apply: (OnionSettings) -> Unit) {
     RevoDialogSurface(dismiss, maxWidth = 480.dp) {
-        OnionSettingsContent(initial, dismiss, apply)
+        OnionSettingsContent(state.flipbook.display.onion, dismiss, state, apply)
     }
 }
 
 @Composable
-internal fun OnionSettingsContent(initial: OnionSettings, dismiss: () -> Unit, apply: (OnionSettings) -> Unit) {
+internal fun OnionSettingsContent(
+    initial: OnionSettings,
+    dismiss: () -> Unit,
+    state: StudioState? = null,
+    apply: (OnionSettings) -> Unit,
+) {
     // Sliders edit a draft. Apply performs just one full-canvas refresh.
     var draft by remember(initial) { mutableStateOf(initial) }
     val colors = RevoTheme.colors
@@ -62,6 +67,7 @@ internal fun OnionSettingsContent(initial: OnionSettings, dismiss: () -> Unit, a
             curves.map { stringResource(it) }, draft.decay.ordinal,
             { draft = draft.copy(decay = OnionDecayMode.entries[it]) },
         )
+        if (state != null) StudioCompositionGuides(state)
         Row(
             Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,

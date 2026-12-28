@@ -143,6 +143,7 @@ fun main(args: Array<String>) {
                                 onSavedSelection = session::editSavedSelection,
                                 onSelectionModifiers = session::applySelectionModifiers,
                             )
+                            StudioGuideOverlay(state)
                         }
                     }
                 }
@@ -217,8 +218,7 @@ internal fun DesktopDialogs(controller: DesktopController) {
             session.canClearHistory(dialog.history) && !controller.choosing,
             onDismiss = dismiss, onClear = { controller.clearUndoHistory(dialog) }, busy = session.state.busy,
         )
-        Modal.Guides -> StudioGuidesDialog(session.state, dismiss)
-        Modal.Onion -> OnionSettingsDialog(session.state.flipbook.display.onion, dismiss) { settings ->
+        Modal.Onion -> OnionSettingsDialog(session.state, dismiss) { settings ->
             dismiss()
             session.showFrames(session.state.flipbook.display.copy(mode = FrameMode.ONION, onion = settings))
         }

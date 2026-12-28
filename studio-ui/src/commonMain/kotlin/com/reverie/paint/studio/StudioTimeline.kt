@@ -35,7 +35,10 @@ internal fun StudioTimeline(
 ) {
     val doc = state.document
     if (!doc.independentFrames) {
-        Text(stringResource(Res.string.tree_no_frames), Modifier.padding(12.dp), color = RevoTheme.colors.subText)
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text(stringResource(Res.string.tree_no_frames), Modifier.padding(12.dp), color = RevoTheme.colors.subText)
+            StudioCompositionGuides(state)
+        }
         return
     }
     val options = state.flipbook

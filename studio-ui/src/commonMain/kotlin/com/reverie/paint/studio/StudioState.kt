@@ -142,7 +142,7 @@ enum class Command(
     NextFrame("anim_next_frame", Res.string.flipbook_next, "."),
     OnionSkin("anim_onion", Res.string.onion_toggle),
     OnionSettings("onion_settings", Res.string.onion_settings),
-    Guides("drawing_guides", Res.string.guides_title),
+    Guides("drawing_guides", Res.string.guide_title),
     Navigator("navigator", Res.string.panel_navigator),
     FullScreen("fullscreen", Res.string.full_screen, "F11"),
     Layouts("workspace_layouts", Res.string.layout_presets),
@@ -445,6 +445,7 @@ class StudioState {
     var handHeld by mutableStateOf(false)
     val viewport = StudioViewport()
     var quickShapeOptions by mutableStateOf(QuickShapeOptions())
+    var guidePanelOpen by mutableStateOf(false)
     var guides by mutableStateOf(StudioGuides())
     val palettes = StudioPalettes()
     val stamps = StudioStamps()

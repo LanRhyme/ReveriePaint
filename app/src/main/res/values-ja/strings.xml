@@ -1686,49 +1686,12 @@
     <string name="typography_vertical_ltr">縦書き (左から右)</string>
 
     <!-- Drawing Guide Panel -->
-    <string name="guide_title">描画ガイド</string>
-    <string name="guide_mode_off">オフ</string>
-    <string name="guide_mode_2d_grid">2Dグリッド</string>
-    <string name="guide_mode_isometric">等角投影</string>
-    <string name="guide_mode_perspective">パースグリッド</string>
-    <string name="guide_mode_symmetry">多重対称</string>
     <string name="guide_assist_title">描画アシスト (Drawing Assist)</string>
     <string name="guide_assist_symmetry_desc">ストロークがリアルタイムに対称ミラーリングされます</string>
     <string name="guide_assist_align_desc">ストロークがガイド線に自動スナップします</string>
     <string name="guide_perspective_config">消失点設定</string>
-    <string name="guide_perspective_1pt">1点透視</string>
-    <string name="guide_perspective_2pt">2点透視</string>
-    <string name="guide_perspective_3pt">3点透視</string>
     <string name="guide_symmetry_type">対称タイプ</string>
-    <string name="guide_symmetry_vertical">垂直に</string>
-    <string name="guide_symmetry_horizontal">水平に</string>
-    <string name="guide_symmetry_rotational">回転対称</string>
-    <string name="guide_symmetry_kaleidoscope">万華鏡</string>
-    <string name="guide_symmetry_center">対称軸の中心</string>
-    <string name="guide_symmetry_center_x">中心 X</string>
-    <string name="guide_symmetry_center_y">中心 Y</string>
-    <string name="guide_symmetry_rotation">回転角度</string>
-    <string name="guide_symmetry_reset_center">中心をリセット</string>
-    <string name="guide_perspective_ray_density">パース線の密度</string>
-    <string name="guide_perspective_mode_3d">3D空間グリッド</string>
-    <string name="guide_perspective_mode_vanish">消失点パース線</string>
     <string name="guide_perspective_3d_hint">3D原点ハンドルをドラッグして視点を回転、パネルを閉じるとガイドを固定します</string>
-    <string name="guide_perspective_pitch">仰俯角 (Pitch)</string>
-    <string name="guide_perspective_yaw">ヨー角 (Yaw)</string>
-    <string name="guide_perspective_roll">ロール角 (Roll)</string>
-    <string name="guide_perspective_fov">パース画角 (FOV)</string>
-    <string name="guide_perspective_grid_div">地面グリッド密度</string>
-    <string name="guide_perspective_ground">地面グリッド</string>
-    <string name="guide_perspective_cube">ガイドキューブ</string>
-    <string name="guide_grid_size">グリッドサイズ</string>
-    <string name="guide_line_opacity">ガイド線の不透明度</string>
-    <string name="guide_tab_spatial">空間ガイド</string>
-    <string name="guide_tab_quickshape">クイックシェイプ</string>
-    <string name="guide_pill_lines_visible">ガイドを表示</string>
-    <string name="guide_pill_lines_hidden">ガイドを非表示</string>
-    <string name="guide_pill_assisted_on">スナップ支援</string>
-    <string name="guide_pill_assisted_off">スナップ無効</string>
-    <string name="guide_inactive_hint">ガイドは無効です。上のモードをタップして有効化します</string>
     <string name="guide_mode_toggle_off_hint">ハイライト中のモードをタップすると無効化されます</string>
 
     <!-- Animation Timeline Details -->
@@ -3336,13 +3299,8 @@
     <string name="guide_symmetry_mode">対称モード</string>
     <string name="guide_symmetry_mode_rotational">点対称 (回転)</string>
     <string name="guide_symmetry_mode_mirrored">万華鏡 (ミラー)</string>
-    <string name="guide_symmetry_rays">対称軸の数</string>
     <string name="guide_symmetry_radial_count">放射分割数</string>
     <string name="guide_symmetry_radial_count_value">%1$d 分割</string>
-    <string name="guide_symmetry_rays_rotational_format">%d 回対称</string>
-    <plurals name="guide_symmetry_rays_mirrored_format">
-        <item quantity="other">%1$d 軸ミラー (%2$d 分割)</item>
-    </plurals>
     <string name="replay_seeking">シーク中…</string>
     <string name="replay_speed_custom">カスタム速度…</string>
     <string name="replay_speed_custom_active">カスタム (%s)</string>
@@ -3725,15 +3683,6 @@
     <string name="anim_audio_removed">オーディオを削除しました</string>
     <string name="anim_audio_import_failed">オーディオの読み込みに失敗しました</string>
     <string name="layer_drawer_clear">クリア</string>
-    <string name="guide_perspective_fisheye">魚眼パース</string>
-    <string name="guide_fisheye_hint">中心の点をドラッグして位置を移動し、境界の点をドラッグしてサイズを調整します</string>
-    <string name="guide_fisheye_horizontal_count">横方向の曲線（中心線を含む）</string>
-    <string name="guide_fisheye_vertical_count">縦方向の曲線（中心線を含む）</string>
-    <string name="guide_fisheye_ray_count">放射線の本数</string>
-    <string name="guide_fisheye_snap_target">スナップ対象</string>
-    <string name="guide_fisheye_snap_curves">魚眼カーブ</string>
-    <string name="guide_fisheye_snap_ray">中心放射線</string>
-    <string name="guide_fisheye_reset">中心と半径をリセット</string>
     <string name="theme_canvas_wave_title">キャンバス起動ウェーブ演出</string>
     <string name="theme_canvas_wave_desc">キャンバスを開く・新規作成するときに光波トランジションを表示します。オフの場合はクラシックなフェード拡大アニメーションになります</string>
     <string name="theme_canvas_wave_unsupported">このエフェクトを正常に描画するには Android 12 以降が必要です</string>
@@ -4229,10 +4178,6 @@
     <string name="tool_icon_restore_default">初期状態に戻す</string>
     <string name="tool_icon_apply">適用</string>
     <string name="transform_snap">スナップ</string>
-    <string name="guide_grid_rotation">グリッド角度</string>
-    <string name="guide_grid_offset_x">位置 X</string>
-    <string name="guide_grid_offset_y">位置 Y</string>
-    <string name="guide_grid_reset">位置と角度をリセット</string>
     <string name="collab_paste_code">コードを貼り付け</string>
     <string name="collab_paste_code_empty">クリップボードに6桁のコードが見つかりません</string>
     <string name="collab_paste_code_ok">コード %1$s を貼り付けました</string>
@@ -4365,18 +4310,6 @@
     <string name="gallery_show_card_meta">詳細を表示</string>
 
     <!-- Release v1.11.4 Localization Sync -->
-    <string name="anim_guides_section">アニメーション補助</string>
-    <string name="anim_guides_title">構図ガイド線</string>
-    <string name="anim_guides_configure">設定</string>
-    <string name="anim_guides_count">%1$d 件有効</string>
-    <string name="anim_guides_done">完了</string>
-    <string name="anim_guide_nine_grid">三分割線</string>
-    <string name="anim_guide_center">センターライン</string>
-    <string name="anim_guide_golden_ratio">黄金比</string>
-    <string name="anim_guide_diagonals">対角線</string>
-    <string name="anim_guide_safe_frame">セーフフレーム</string>
-    <string name="anim_guide_horizon">水平線</string>
-    <string name="anim_guide_horizon_position">水平線の位置</string>
     <string name="quick_action_tab_advanced">詳細アクション</string>
     <string name="quick_action_search_hint">アクション・フィルター・ツールを検索…</string>
     <string name="quick_action_all_categories">すべて</string>

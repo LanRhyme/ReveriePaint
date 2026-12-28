@@ -42,7 +42,6 @@ internal sealed interface Modal {
     data class Properties(val metadata: RasterMetadata) : Modal
     class Memory(val history: DesktopHistory.Snapshot) : Modal
     data object Crop : Modal
-    data object Guides : Modal
     data object Onion : Modal
     data class Size(val canvas: Boolean) : Modal
     data object Shortcuts : Modal
@@ -202,6 +201,10 @@ internal class DesktopController(
             return true
         }
         if (event.key == Key.Escape && event.type == KeyEventType.KeyDown && !session.drawing && !state.editingText) {
+            if (state.guidePanelOpen) {
+                state.guidePanelOpen = false
+                return true
+            }
             if (state.savedSelections.open) {
                 state.savedSelections.open = false
                 return true
@@ -251,7 +254,7 @@ internal class DesktopController(
             Command.ImportLayer -> choose(command) { modal = Modal.ImportLayer(it) }
             Command.Animation -> session.previewFrames { modal = Modal.Preview(it) }
             Command.Reference -> if (!state.reference.loading) choose(command, ::loadReference)
-            Command.Guides -> modal = Modal.Guides
+            Command.Guides -> state.guidePanelOpen = !state.guidePanelOpen
             Command.OnionSettings -> modal = Modal.Onion
             Command.OnionSkin -> {
                 val view = state.flipbook.display

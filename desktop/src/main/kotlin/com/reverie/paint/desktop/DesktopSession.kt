@@ -251,6 +251,7 @@ internal class DesktopSession(
             state.clearOverlayPanels()
             state.reference.install("", null)
             state.selectionPreview = null
+            state.guidePanelOpen = false
             state.savedSelections.publish(emptyList(), reset = true)
             state.sampling.syncReference(null, reset = true)
             state.lasso.clear()

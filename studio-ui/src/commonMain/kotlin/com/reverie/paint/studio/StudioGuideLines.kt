@@ -18,20 +18,21 @@ import kotlin.math.sin
 internal class StudioGuideLines(private val settings: StudioGuides, width: Int, height: Int) {
     private val w = width.toFloat()
     private val h = height.toFloat()
-    private val config = settings.config
+    private val config = settings.resolve(width, height)
     private val radius = hypot(w, h)
     private val lines = mutableListOf<Offset>()
     private var dashWidth = 0f
     private var dash: PathEffect? = null
 
     init {
-        if (width > 0 && height > 0) when (config.mode) {
+        if (settings.linesVisible && width > 0 && height > 0) when (config.mode) {
             GuideMode.OFF -> Unit
             GuideMode.GRID_2D -> grid(AssistedDrawingGeometry.grid2dAxes(config.gridRotationDeg))
             GuideMode.ISOMETRIC -> grid(AssistedDrawingGeometry.isometricAxes(config.gridRotationDeg))
             GuideMode.PERSPECTIVE -> {
-                val origin = Offset(w * config.gridOffsetX, h * config.gridOffsetY)
-                spokes(origin, config.perspectiveRayCount, 0f)
+                for (point in config.perspectiveVanishingPoints) {
+                    spokes(Offset(point.x, point.y), config.perspectiveRayCount, 0f)
+                }
             }
             GuideMode.SYMMETRY -> {
                 val origin = Offset(w * config.symmetryCenterX, h * config.symmetryCenterY)

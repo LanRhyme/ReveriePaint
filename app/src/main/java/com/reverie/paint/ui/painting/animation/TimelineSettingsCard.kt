@@ -29,8 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,7 +71,7 @@ import com.reverie.paint.core.playbackStartFrame
 import com.reverie.paint.core.toggleCompositionGuide
 import com.reverie.paint.core.updateCompositionHorizon
 import com.reverie.paint.model.AnimationPlaybackMode
-import com.reverie.paint.model.CompositionGuide
+import com.reverie.paint.studio.PaintingCompositionGuidesDialog
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.PaintingIconButton
@@ -84,7 +82,6 @@ import com.reverie.paint.ui.theme.Morandi
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import kotlin.math.roundToInt
-import com.reverie.paint.ui.painting.panels.labelRes
 import androidx.compose.ui.res.pluralStringResource
 import top.reverienook.revo.ui.RevoChip
 import top.reverienook.revo.ui.RevoSectionTitle
@@ -660,7 +657,11 @@ internal fun TimelineSettings(
         }
 
         if (showCompositionGuides) {
-            CompositionGuidesDialog(vm = vm, onDismiss = { showCompositionGuides = false })
+            PaintingCompositionGuidesDialog(
+                vm.compositionGuides, vm.compositionHorizon, vm::toggleCompositionGuide,
+                vm::updateCompositionHorizon, vm::persistCompositionGuides,
+                onDismiss = { showCompositionGuides = false },
+            )
         }
                     }
                     2 -> {
@@ -726,90 +727,6 @@ internal fun TimelineSettings(
                     }
                     else -> AnimationCameraContent(vm)
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CompositionGuidesDialog(
-    vm: PaintViewModel,
-    onDismiss: () -> Unit,
-) {
-    val shape = Theme.cornerShape(16.dp)
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .width(300.dp)
-                .clip(shape)
-                .background(Morandi.panel)
-                .glassBorder(shape)
-                .padding(20.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.anim_guides_title),
-                color = Morandi.text,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                CompositionGuide.entries.forEach { guide ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(Theme.cornerShape(8.dp))
-                            .clickable { vm.toggleCompositionGuide(guide) }
-                            .padding(vertical = 1.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = guide in vm.compositionGuides,
-                            onCheckedChange = null,
-                            colors = CheckboxDefaults.colors(
-                                checkedColor = Color(guide.colorArgb),
-                                checkmarkColor = Color.White,
-                                uncheckedColor = Morandi.subText,
-                            ),
-                        )
-                        Text(
-                            text = stringResource(guide.labelRes()),
-                            color = Morandi.text,
-                            fontSize = 14.sp,
-                        )
-                    }
-                }
-                if (CompositionGuide.HORIZON in vm.compositionGuides) {
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.anim_guide_horizon_position),
-                            color = Morandi.text,
-                            fontSize = 13.sp,
-                        )
-                        SliderReadout(
-                            "${(vm.compositionHorizon * 100f).roundToInt()}%",
-                            vm.compositionHorizon, 0f..1f, "%", fontSize = 13.sp,
-                        ) {
-                            vm.updateCompositionHorizon(it)
-                            vm.persistCompositionGuides()
-                        }
-                    }
-                    RevoSlider(
-                        value = vm.compositionHorizon,
-                        onValueChange = vm::updateCompositionHorizon,
-                        onValueChangeFinished = vm::persistCompositionGuides,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(20.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                RevoTextButton(onClick = onDismiss, primary = true) { Text(stringResource(R.string.anim_guides_done)) }
             }
         }
     }
