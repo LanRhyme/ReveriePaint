@@ -33,9 +33,10 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
         return v.data();
     };
     // Adjustments replace the projection instead of painting another source over it.
-    // Mix the premultiplied contributions if a channel mapping also changes opacity.
     const auto mix = [&](Pixel input, Pixel output, const Layer &layer) {
-        if (layer.opacity == 255 && layer.blendMode == BlendMode::Normal) return output;
+        // Match Android's associated-channel rounding even when alpha is unchanged. A blur
+        // can also add color over transparent pixels that layerPixel would discard.
+        if (layer.blendMode == BlendMode::Normal) return mixFilterOpacity(input, output, layer.opacity);
         const Pixel before = input >> 24, after = output >> 24;
         if (before == after) return layerPixel(input, output | 0xff000000u, layer);
         const Pixel alpha = (before * (255 - layer.opacity) + after * layer.opacity + 127) / 255;

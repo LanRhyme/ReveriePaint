@@ -80,6 +80,19 @@ class DesktopOpacityProjectionTest {
         assertContentEquals(baseline, normal(3))
     }
 
+    @Test fun partialInvertUsesTheSameChannelRoundingOnFaintInkAsTheAndroidFilter() {
+        val source = intArrayOf(0x01010203, 0x01000000, 0x01ffffff)
+        val ink = LayerInfo(0, "Ink", true, 255)
+        assertTrue(Core.replaceDocument(3, 1, listOf(ink), arrayOf(source), 0))
+        assertTrue(Core.editNode(0, NodeAction.AddAdjustment, LayerAdjustment.Invert.encode(), "Invert"))
+        assertTrue(Core.setLayerOpacity(1, 128))
+        // At alpha 1, the associated channel truncates before the divide by output alpha.
+        val expected = intArrayOf(0x017f7f7f, 0x01808080, 0x017f7f7f)
+        assertContentEquals(expected, IntArray(3).also { assertTrue(Core.render(it)) })
+        assertTrue(Core.editNode(1, NodeAction.Rasterize))
+        assertContentEquals(expected, IntArray(3).also { assertTrue(Core.readLayer(0, it)) })
+    }
+
     @Test fun revealingAZeroOpacityGaussianIncludesTheHaloAcrossTheTileBoundary() {
         val width = 131
         val source = IntArray(width).apply { this[127] = red }
@@ -93,6 +106,11 @@ class DesktopOpacityProjectionTest {
         val alpha = 128 * 4 + 3
         assertEquals(0, baseline[alpha].toInt())
         assertTrue((halo[alpha].toInt() and 255) in 1..254)
+        val half = preview(width, 1, 128)
+        val coverage = half[alpha].toInt() and 255
+        assertTrue(coverage in 1 until (halo[alpha].toInt() and 255))
+        // Premultiplied BGRA. The halo remains red at partial opacity.
+        assertEquals(coverage, half[alpha - 1].toInt() and 255)
         assertContentEquals(baseline, normal(width))
         assertEquals(before, Core.info())
         assertTrue(Core.setLayerOpacity(1, 255))

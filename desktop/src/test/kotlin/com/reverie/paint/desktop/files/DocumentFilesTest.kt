@@ -492,6 +492,49 @@ class DocumentFilesTest {
     }
 
     @Test
+    fun `partial blur keeps its color over transparency in previews history ORA and rasterization`() {
+        val source = intArrayOf(0xfff04020.toInt(), 0, 0x403060cc, 0, 0x80ffffff.toInt())
+        val ink = LayerInfo(0, "Ink", true, 255)
+        assertTrue(Core.replaceDocument(5, 1, listOf(ink), arrayOf(source), 0))
+        assertTrue(Core.editNode(0, NodeAction.AddAdjustment, LayerAdjustment.Invert.encode(), "Filter"))
+        assertTrue(Core.setLayerOpacity(1, 128))
+        val before = Core.info()
+        val blur = LayerAdjustment.Gaussian.encode(listOf(3))
+        val preview = Core.renderAdjustmentPreview(5, 1, 1, NodeAction.SetAdjustment.code, blur, false)
+        assertEquals(before, Core.info())
+        assertTrue(Core.editNode(1, NodeAction.SetAdjustment, blur))
+        // Android RGB8 Gaussian followed by reverieApplyFilterWithOpacity. Both gaps gain color,
+        // and the partly covered center pixel mixes the two colors by their associated alpha.
+        val expected = intArrayOf(0xc1eb4024.toInt(), 0x34d44c41, 0x44816ca3, 0x21cebfd1, 0x63f5f7fc)
+        fun pixels() = IntArray(5).also { assertTrue(Core.render(it)) }
+        assertContentEquals(expected, pixels())
+        assertContentEquals(preview, ByteArray(20).also { assertTrue(Core.renderFrame(it)) })
+        assertTrue(Core.undo())
+        assertEquals(before.layers, Core.info().layers)
+        assertEquals(0, Core.pick(1, 0))
+        assertTrue(Core.redo())
+        assertContentEquals(expected, pixels())
+
+        val file = File(directory, "soft-edge.ora")
+        DocumentFiles.save(file)
+        ZipFile(file).use { zip ->
+            val merged = ImageIO.read(zip.readEntry("mergedimage.png").inputStream())
+            assertContentEquals(expected, merged.getRGB(0, 0, 5, 1, null, 0, 5))
+        }
+        assertTrue(Core.newDocument(1, 1))
+        assertTrue(DocumentFiles.open(file))
+        assertEquals(128, Core.info().layers[1].opacity)
+        assertEquals(blur, Core.info().layers[1].node.argument)
+        assertContentEquals(source, readPixels(0))
+        assertContentEquals(expected, pixels())
+        assertTrue(Core.editNode(1, NodeAction.Rasterize))
+        assertContentEquals(expected, readPixels(0))
+        assertTrue(Core.undo())
+        assertContentEquals(source, readPixels(0))
+        assertContentEquals(expected, pixels())
+    }
+
+    @Test
     fun `ORA restores editable adjustment parameters and refuses conflicting data or lossy exports`() {
         val filter = LayerAdjustment.Temperature.encode(listOf(10, -20))
         assertTrue(Core.newDocument(2, 2, 0))
