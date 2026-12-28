@@ -1441,19 +1441,11 @@
     <string name="brush_studio_engine_opacity">不透明度</string>
     <string name="brush_studio_engine_flow">流量</string>
     <string name="brush_studio_engine_sharpness">ブラシ端の硬さ</string>
-    <string name="brush_studio_blend_normal">通常</string>
-    <string name="brush_studio_blend_multiply">乗算</string>
-    <string name="brush_studio_blend_screen">スクリーン</string>
-    <string name="brush_studio_blend_overlay">オーバーレイ</string>
     <string name="brush_studio_blend_darken">色を暗くする</string>
     <string name="brush_studio_blend_lighten">比較 (明)</string>
-    <string name="brush_studio_blend_dodge">覆い焼き</string>
-    <string name="brush_studio_blend_burn">焼き込み</string>
     <string name="brush_studio_blend_linear_dodge">覆い焼き（リニア）</string>
     <string name="brush_studio_blend_linear_burn">焼き込み（リニア）</string>
     <string name="brush_studio_blend_subtract">減算</string>
-    <string name="brush_studio_blend_hard_light">ハードライト</string>
-    <string name="brush_studio_blend_soft_light">ソフトライト</string>
     <string name="brush_studio_blend_difference">差分</string>
     <string name="brush_studio_blend_exclusion">除外</string>
     <string name="brush_studio_blend_dodge_color">覆い焼き (色)</string>
@@ -1715,7 +1707,6 @@
     </plurals>
 
     <!-- Gradient & Fill Tool Panel -->
-    <string name="gradient_dither">ディザリング</string>
     <string name="gradient_blend_mode">ブレンド</string>
     <string name="gradient_builtin_presets">クラシックプリセット</string>
     <string name="gradient_save_preset">プリセットを保存</string>

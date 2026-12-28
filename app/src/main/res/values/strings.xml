@@ -2177,19 +2177,11 @@
     <string name="brush_studio_engine_opacity">Opacity</string>
     <string name="brush_studio_engine_flow">Flow</string>
     <string name="brush_studio_engine_sharpness">Sharpness</string>
-    <string name="brush_studio_blend_normal">Normal</string>
-    <string name="brush_studio_blend_multiply">Multiply</string>
-    <string name="brush_studio_blend_screen">Screen</string>
-    <string name="brush_studio_blend_overlay">Overlay</string>
     <string name="brush_studio_blend_darken">Darken</string>
     <string name="brush_studio_blend_lighten">Lighten</string>
-    <string name="brush_studio_blend_dodge">Dodge</string>
-    <string name="brush_studio_blend_burn">Burn</string>
     <string name="brush_studio_blend_linear_dodge">Linear Dodge</string>
     <string name="brush_studio_blend_linear_burn">Linear Burn</string>
     <string name="brush_studio_blend_subtract">Subtract</string>
-    <string name="brush_studio_blend_hard_light">Hard Light</string>
-    <string name="brush_studio_blend_soft_light">Soft Light</string>
     <string name="brush_studio_blend_difference">Difference</string>
     <string name="brush_studio_blend_exclusion">Exclusion</string>
     <string name="brush_studio_blend_dodge_color">Color Dodge</string>
@@ -2493,7 +2485,6 @@
     </plurals>
 
     <!-- Gradient & Fill Tool Panel -->
-    <string name="gradient_dither">Dither</string>
     <string name="gradient_blend_mode">Blend</string>
     <string name="gradient_builtin_presets">Classic Presets</string>
     <string name="gradient_save_preset">Save Preset</string>

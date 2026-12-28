@@ -28,7 +28,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoTheme
 
-/** The host supplies the preset picker, optional compositing controls and numeric editor. */
+/** The host supplies the preset picker and numeric editor. */
 @Composable
 fun PaintingGradientPanel(
     stops: List<GradientColorStop>,
@@ -40,6 +40,10 @@ fun PaintingGradientPanel(
     onReverse: (Boolean) -> Unit,
     repeat: Int,
     onRepeat: ((Int) -> Unit)?,
+    blendMode: LayerMode,
+    onBlendMode: (LayerMode) -> Unit,
+    dither: Boolean,
+    onDither: (Boolean) -> Unit,
     active: Boolean,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
@@ -49,7 +53,6 @@ fun PaintingGradientPanel(
     confirmLabel: String = stringResource(Res.string.confirm),
     cancelLabel: String = stringResource(Res.string.cancel),
     maxPanelWidth: Dp = Dp.Infinity,
-    compositing: @Composable RowScope.() -> Unit = {},
     opacitySlider: @Composable () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -136,12 +139,36 @@ fun PaintingGradientPanel(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (onRepeat != null) RepeatDropdown(repeat, onRepeat)
-                    compositing()
+                    GradientBlendDropdown(blendMode, onBlendMode)
+                    PaintingToolFloatChip(stringResource(Res.string.gradient_dither), selected = dither) {
+                        onDither(!dither)
+                    }
                 }
                 opacitySlider()
             }
         }
     }
+}
+
+@Composable
+private fun GradientBlendDropdown(blendMode: LayerMode, onSelect: (LayerMode) -> Unit) {
+    PaintingToolBubbleDropdown(
+        iconPainter = { painterResource(it) }, selected = blendMode, onSelect = onSelect,
+        items = StudioGradient.blendModes.map { mode ->
+            val (icon, title) = when (mode) {
+                LayerMode.Normal -> Res.drawable.ic_blend_normal to Res.string.brush_studio_blend_normal
+                LayerMode.Multiply -> Res.drawable.ic_blend_multiply to Res.string.brush_studio_blend_multiply
+                LayerMode.Screen -> Res.drawable.ic_blend_screen to Res.string.brush_studio_blend_screen
+                LayerMode.Overlay -> Res.drawable.ic_layers to Res.string.brush_studio_blend_overlay
+                LayerMode.SoftLight -> Res.drawable.ic_blend_softlight to Res.string.brush_studio_blend_soft_light
+                LayerMode.HardLight -> Res.drawable.ic_blend_hardlight to Res.string.brush_studio_blend_hard_light
+                LayerMode.Dodge -> Res.drawable.ic_blend_dodge to Res.string.brush_studio_blend_dodge
+                LayerMode.Burn -> Res.drawable.ic_blend_burn to Res.string.brush_studio_blend_burn
+                else -> Res.drawable.ic_layers to mode.title
+            }
+            PaintingToolItem(mode, icon, stringResource(title))
+        },
+    )
 }
 
 @Composable

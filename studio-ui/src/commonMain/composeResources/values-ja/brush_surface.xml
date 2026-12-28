@@ -11,11 +11,7 @@
     <string name="brush_studio_tex_scale">テクスチャ比率 (Scale)</string>
     <string name="brush_studio_tex_strength">テクスチャ強度 (Strength)</string>
     <string name="brush_studio_engine_title">Krita ブラシエンジン (PaintOp Engine)</string>
-    <string name="brush_studio_blend_multiply">乗算</string>
-    <string name="brush_studio_blend_overlay">オーバーレイ</string>
     <string name="brush_studio_blend_darken">色を暗くする</string>
-    <string name="brush_studio_blend_dodge">覆い焼き</string>
-    <string name="brush_studio_blend_burn">焼き込み</string>
     <string name="brush_studio_blend_linear_dodge">覆い焼き（リニア）</string>
     <string name="brush_studio_blend_linear_burn">焼き込み（リニア）</string>
     <string name="brush_studio_blend_subtract">減算</string>

@@ -1,0 +1,10 @@
+<resources>
+    <string name="brush_studio_blend_normal">Normal</string>
+    <string name="brush_studio_blend_multiply">Multiply</string>
+    <string name="brush_studio_blend_screen">Screen</string>
+    <string name="brush_studio_blend_overlay">Overlay</string>
+    <string name="brush_studio_blend_soft_light">Soft Light</string>
+    <string name="brush_studio_blend_hard_light">Hard Light</string>
+    <string name="brush_studio_blend_dodge">Dodge</string>
+    <string name="brush_studio_blend_burn">Burn</string>
+</resources>

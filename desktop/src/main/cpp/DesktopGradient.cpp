@@ -34,14 +34,52 @@ Pixel interpolate(Pixel first, Pixel last, unsigned i, unsigned steps)
     return alpha ? (alpha << 24) | channel(16) | channel(8) | channel(0) : 0;
 }
 
+bool gradientBlendMode(BlendMode mode)
+{
+    switch (mode) {
+    case BlendMode::Normal:
+    case BlendMode::Multiply:
+    case BlendMode::Screen:
+    case BlendMode::Overlay:
+    case BlendMode::SoftLight:
+    case BlendMode::HardLight:
+    case BlendMode::Dodge:
+    case BlendMode::Burn:
+        return supportsBlendMode(mode);
+    default:
+        return false;
+    }
+}
+
+// Android's gradientFillV3 dithers the premultiplied ramp before applying painter opacity.
+// Anchor the pattern in document pixels so tiles and partial refreshes share the same phase.
+Pixel ditherGradient(Pixel color, int x, int y)
+{
+    static constexpr int bayer[4][4] = {
+        {0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}
+    };
+    const int delta = (bayer[y & 3][x & 3] - 8) / 4;
+    const unsigned alpha = color >> 24;
+    const auto channel = [&](int shift) {
+        const int value = PixelAlpha::premultiply((color >> shift) & 255, alpha);
+        return Pixel(PixelAlpha::unpremultiply(std::clamp(value + delta, 0, 255), alpha)) << shift;
+    };
+    return (alpha << 24) | channel(16) | channel(8) | channel(0);
+}
+
 } // namespace
 
-void DesktopRaster::Gradient::prepare(Kind shape, Spread spread, const float *stops, const Pixel *values, int count)
+void DesktopRaster::Gradient::prepare(Kind shape, Spread spread, const float *stops, const Pixel *values, int count,
+                                      BlendMode mode, float opacity, bool orderedDither, bool locked)
 {
     dx = dy = radius = scale = 0;
     denominator = angle = 0;
     kind = shape;
     repeat = spread;
+    paint.blendMode = mode;
+    paint.opacity = int(opacity * 255.f + .5f);
+    paint.alpha = locked ? LayerAlpha::Inherit : LayerAlpha::Normal;
+    dither = orderedDither;
     if (count == 2 && stops[0] == 0 && stops[1] == 1) {
         stopCount = 0;
         for (int i = 0; i <= Steps; ++i) ramp[i] = interpolate(values[0], values[1], i, Steps);
@@ -77,15 +115,17 @@ void DesktopRaster::beginGradient(Pixel endColor)
     constexpr float stops[] = {0, 1};
     const Pixel colors[] = {m_color, endColor};
     const auto kind = m_brush == RadialGradient ? Gradient::Radial : Gradient::Linear;
-    m_gradient.prepare(kind, Gradient::Pad, stops, colors, 2);
+    m_gradient.prepare(kind, Gradient::Pad, stops, colors, 2, BlendMode::Normal, 1.f, false, alphaLocked());
 }
 
 bool DesktopRaster::beginGradientStroke(float x, float y, int kind, int repeat,
-                                        const float *positions, const Pixel *colors, int count)
+                                        const float *positions, const Pixel *colors, int count,
+                                        BlendMode blendMode, float opacity, bool dither)
 {
     // Repositioning the axis can move its anchor past the canvas edge. Match captured pointer bounds.
     if (!editable() || !(std::abs(x) <= 1048576 && std::abs(y) <= 1048576) ||
         kind < Gradient::Linear || kind > Gradient::Diamond || repeat < Gradient::Pad || repeat > Gradient::Mirror ||
+        !(opacity >= 0 && opacity <= 1) || !gradientBlendMode(blendMode) ||
         !positions || !colors || count < 2 || count > MaxGradientStops) return false;
     for (int i = 0; i < count; ++i) {
         const auto p = positions[i];
@@ -94,7 +134,8 @@ bool DesktopRaster::beginGradientStroke(float x, float y, int kind, int repeat,
     m_brush = kind == Gradient::Radial ? RadialGradient : LinearGradient;
     m_last = {x, y, 1};
     m_copyCount = 0;
-    m_gradient.prepare(Gradient::Kind(kind), Gradient::Spread(repeat), positions, colors, count);
+    m_gradient.prepare(Gradient::Kind(kind), Gradient::Spread(repeat), positions, colors, count,
+                       blendMode, opacity, dither, alphaLocked());
     return true;
 }
 
@@ -209,9 +250,16 @@ Pixel DesktopRaster::gradientPixel(Pixel dst, int x, int y) const
     // A pending full-frame refresh may include areas outside the active selection.
     if (x < m_extent.x || x >= m_extent.x + m_extent.w ||
         y < m_extent.y || y >= m_extent.y + m_extent.h) return dst;
+    const auto &paint = m_gradient.paint;
+    if (!paint.opacity || (paint.alpha == LayerAlpha::Inherit && !(dst >> 24))) return dst;
     const float dx = x + .5f - m_last.x;
     const float dy = y + .5f - m_last.y;
-    const auto color = m_gradient.colorAt(m_gradient.position(dx, dy));
-    return paintOver(dst, color, color >> 24);
+    auto color = m_gradient.colorAt(m_gradient.position(dx, dy));
+    const auto alpha = PixelAlpha::premultiply(color >> 24, paint.opacity);
+    if (!alpha) return dst;
+    if (m_gradient.dither) color = ditherGradient(color, x, y);
+    // Both live projection and paintedStroke apply the selection once after this operation.
+    if (paint.blendMode == BlendMode::Normal) return paintOver(dst, color, alpha);
+    return layerPixel(dst, color, paint);
 }
 } // namespace reverie::desktop

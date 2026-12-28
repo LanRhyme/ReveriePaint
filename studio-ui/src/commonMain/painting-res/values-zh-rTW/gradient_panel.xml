@@ -10,4 +10,5 @@
     <string name="gradient_reverse">反向</string>
     <string name="gradient_opacity">不透明度</string>
     <string name="toast_shape_created">形狀已生成</string>
+    <string name="gradient_dither">防斷層</string>
 </resources>

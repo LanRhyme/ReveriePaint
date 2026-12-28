@@ -32,6 +32,8 @@ internal fun StudioGradientPanel(state: StudioState) {
             reverse = gradient.reverse, onReverse = { state.gradient = gradient.copy(reverse = it) },
             repeat = gradient.repeat,
             onRepeat = if (gradient.kind == 2) null else { value -> state.gradient = gradient.copy(repeat = value) },
+            blendMode = gradient.blendMode, onBlendMode = { state.gradient = gradient.copy(blendMode = it) },
+            dither = gradient.dither, onDither = { state.gradient = gradient.copy(dither = it) },
             active = draft.active, canFinish = !state.busy && !draft.dragging, pinActions = true,
             onConfirm = { state.commitGradient() }, onCancel = { state.cancelGradient() },
         ) {

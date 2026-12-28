@@ -25,8 +25,16 @@ data class StudioGradient(
     val reverse: Boolean = false,
     val stops: List<GradientColorStop> = emptyList(),
     val opacity: Float = 1f,
+    // Like Android these are session options, not part of the exported gradient stops.
+    val blendMode: LayerMode = LayerMode.Normal,
+    val dither: Boolean = true,
 ) {
     companion object {
+        val blendModes = listOf(
+            LayerMode.Normal, LayerMode.Multiply, LayerMode.Screen, LayerMode.Overlay,
+            LayerMode.SoftLight, LayerMode.HardLight, LayerMode.Dodge, LayerMode.Burn,
+        )
+
         const val MAX_STOPS = EditableGradient.MAX_STOPS
         internal const val MIN_GAP = EditableGradient.MIN_GAP
 

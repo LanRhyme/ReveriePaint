@@ -528,10 +528,12 @@ object ReverieCoreBridge {
 
     /**
      * Kinds 0..4 are linear, radial, conical, symmetric and diamond. Repeat 0..2 is pad, loop or mirror.
-     * Supply 2..64 strictly increasing positions in 0..1 and straight ARGB colors including opacity.
+     * Supply 2..64 strictly increasing positions in 0..1 and unscaled straight ARGB stops.
+     * The LayerBlend ordinal, global opacity and optional Bayer dither apply to the sampled color.
      */
     external fun beginGradientStroke(
         x: Float, y: Float, kind: Int, repeat: Int, positions: FloatArray, colors: IntArray,
+        blendMode: Int = 0, opacity: Float = 1f, dither: Boolean = false,
     ): Boolean
 
     /**

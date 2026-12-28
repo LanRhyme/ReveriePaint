@@ -38,11 +38,7 @@
     <string name="brush_studio_tex_scale">Texture Scale</string>
     <string name="brush_studio_tex_strength">Texture Strength</string>
     <string name="brush_studio_engine_title">Krita PaintOp Engine</string>
-    <string name="brush_studio_blend_multiply">Multiply</string>
-    <string name="brush_studio_blend_overlay">Overlay</string>
     <string name="brush_studio_blend_darken">Darken</string>
-    <string name="brush_studio_blend_dodge">Dodge</string>
-    <string name="brush_studio_blend_burn">Burn</string>
     <string name="brush_studio_blend_linear_dodge">Linear Dodge</string>
     <string name="brush_studio_blend_linear_burn">Linear Burn</string>
     <string name="brush_studio_blend_subtract">Subtract</string>

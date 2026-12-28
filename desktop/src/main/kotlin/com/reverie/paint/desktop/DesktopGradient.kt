@@ -6,10 +6,13 @@ import com.reverie.paint.studio.StudioGradient
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.StudioTool
 import java.util.Properties
-import kotlin.math.roundToInt
 
 /** One immutable UI snapshot per preview or confirmation. No Compose state crosses the worker boundary. */
-internal class GradientStroke(state: StudioState, tool: StudioTool) {
+internal class GradientStroke(state: StudioState, tool: StudioTool, commit: Boolean) {
+    val blendMode = state.gradient.blendMode
+    val opacity = state.gradient.opacity.coerceIn(.01f, 1f)
+    // Match Android: the interactive overlay is smooth. The final transaction applies the pattern.
+    val dither = commit && state.gradient.dither
     val start = state.gradientDraft.start
     val end = state.gradientDraft.end
     val kind: Int
@@ -18,7 +21,8 @@ internal class GradientStroke(state: StudioState, tool: StudioTool) {
     val colors: IntArray
 
     fun sameRamp(other: GradientStroke?) = other != null && start == other.start && kind == other.kind &&
-        repeat == other.repeat && positions.contentEquals(other.positions) && colors.contentEquals(other.colors)
+        repeat == other.repeat && blendMode == other.blendMode && opacity == other.opacity && dither == other.dither &&
+        positions.contentEquals(other.positions) && colors.contentEquals(other.colors)
 
     init {
         val config = state.gradient
@@ -29,14 +33,12 @@ internal class GradientStroke(state: StudioState, tool: StudioTool) {
         }
         repeat = config.repeat
         val stops = config.effectiveStops(state)
-        val opacity = config.opacity.coerceIn(.01f, 1f)
         positions = FloatArray(stops.size)
         colors = IntArray(stops.size)
         for (i in stops.indices) {
             val stop = stops[if (config.reverse) stops.lastIndex - i else i]
             positions[i] = if (config.reverse) 1f - stop.position else stop.position
-            val alpha = ((stop.colorArgb ushr 24) * opacity).roundToInt()
-            colors[i] = (alpha shl 24) or (stop.colorArgb and 0x00ffffff)
+            colors[i] = stop.colorArgb
         }
     }
 }

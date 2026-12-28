@@ -10,4 +10,5 @@
     <string name="gradient_reverse">反対</string>
     <string name="gradient_opacity">不透明度</string>
     <string name="toast_shape_created">シェイプを作成しました</string>
+    <string name="gradient_dither">ディザリング</string>
 </resources>

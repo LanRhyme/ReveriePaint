@@ -1435,7 +1435,8 @@ internal class DesktopSession(
         private var applied: GradientStroke? = null // engine thread only
         private var failed = false
 
-        private fun snapshot() = GradientStroke(state, state.tool.takeIf { it.gradient } ?: originalTool)
+        private fun snapshot(commit: Boolean = false) =
+            GradientStroke(state, state.tool.takeIf { it.gradient } ?: originalTool, commit)
 
         fun request() {
             if (rendering) {
@@ -1462,7 +1463,7 @@ internal class DesktopSession(
         }
 
         fun finish(commit: Boolean) {
-            val final = if (commit) snapshot() else null
+            val final = if (commit) snapshot(commit = true) else null
             engine.execute {
                 guarded {
                     if (final != null) {
@@ -1493,6 +1494,7 @@ internal class DesktopSession(
                 if (applied != null) Core.cancelStroke()
                 check(Core.beginGradientStroke(
                     next.start.x, next.start.y, next.kind, next.repeat, next.positions, next.colors,
+                    next.blendMode.ordinal, next.opacity, next.dither,
                 ))
                 workerGradient = this
                 inStroke = true

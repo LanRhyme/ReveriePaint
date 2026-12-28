@@ -1487,19 +1487,11 @@
     <string name="brush_studio_engine_opacity">不透明度 (Opacity)</string>
     <string name="brush_studio_engine_flow">流量 (Flow)</string>
     <string name="brush_studio_engine_sharpness">边缘锐度 (Sharpness)</string>
-    <string name="brush_studio_blend_normal">正常</string>
-    <string name="brush_studio_blend_multiply">正片叠底</string>
-    <string name="brush_studio_blend_screen">滤色</string>
-    <string name="brush_studio_blend_overlay">叠加</string>
     <string name="brush_studio_blend_darken">变暗</string>
     <string name="brush_studio_blend_lighten">变亮</string>
-    <string name="brush_studio_blend_dodge">减淡</string>
-    <string name="brush_studio_blend_burn">加深</string>
     <string name="brush_studio_blend_linear_dodge">线性减淡</string>
     <string name="brush_studio_blend_linear_burn">线性加深</string>
     <string name="brush_studio_blend_subtract">减去</string>
-    <string name="brush_studio_blend_hard_light">强光</string>
-    <string name="brush_studio_blend_soft_light">柔光</string>
     <string name="brush_studio_blend_difference">差值</string>
     <string name="brush_studio_blend_exclusion">排除</string>
     <string name="brush_studio_blend_dodge_color">颜色减淡</string>
@@ -1764,7 +1756,6 @@
     </plurals>
 
     <!-- Gradient & Fill Tool Panel -->
-    <string name="gradient_dither">防断层</string>
     <string name="gradient_blend_mode">混合</string>
     <string name="gradient_builtin_presets">经典预设</string>
     <string name="gradient_save_preset">藏好预设</string>

@@ -157,6 +157,68 @@ class StudioGradientPanelSceneTest {
         }
     }
 
+    @Test fun blendMenuAndDitherUpdateTheSameDraftInAndroidOrder() {
+        val modes = listOf(
+            "normal" to Res.string.brush_studio_blend_normal,
+            "multiply" to Res.string.brush_studio_blend_multiply,
+            "screen" to Res.string.brush_studio_blend_screen,
+            "overlay" to Res.string.brush_studio_blend_overlay,
+            "soft_light" to Res.string.brush_studio_blend_soft_light,
+            "hard_light" to Res.string.brush_studio_blend_hard_light,
+            "dodge" to Res.string.brush_studio_blend_dodge,
+            "burn" to Res.string.brush_studio_blend_burn,
+        )
+        val labels = runBlocking { modes.map { getString(it.second) } }
+        val dither = runBlocking { getString(Res.string.gradient_dither) }
+        val state = state()
+        val previews = mutableListOf<StudioGradient>()
+        state.onGradientStyleChanged = { previews += state.gradient }
+        state.gradient = StudioGradient(reverse = true, opacity = .67f)
+        val original = state.gradient
+        state.beginDraft()
+        state.gradientDraft.release(false)
+        Panel(900, 720) {
+            StudioTheme(state, painting = true) {
+                ObserveGradientStyle(state)
+                StudioGradientPanel(state)
+            }
+        }.use { panel ->
+            panel.click(Res.string.selection_props)
+            panel.settleDialog()
+            assertEquals(LayerMode.Normal, state.gradient.blendMode)
+            val repeat = assertNotNull(panel.button(Res.string.gradient_repeat_none)).boundsInRoot
+            val blend = assertNotNull(panel.button(modes.first().second)).boundsInRoot
+            val chip = panel.text(dither)
+            assertTrue(repeat.right < blend.left && blend.right < chip.boundsInRoot.left)
+            assertTrue(chip.config[SemanticsProperties.Selected])
+            panel.click(Res.string.gradient_dither)
+            assertFalse(panel.text(dither).config[SemanticsProperties.Selected])
+            assertEquals(original.copy(dither = false), previews.last())
+
+            for (index in modes.indices) {
+                panel.click(modes[index].second)
+                if (index == 0) {
+                    val menu = assertNotNull(panel.text(labels[1]).parent)
+                    val rows = menu.children.sortedBy { it.boundsInRoot.top }.mapNotNull {
+                        it.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text
+                    }
+                    assertEquals(labels, rows)
+                }
+                val (id, item) = modes[(index + 1) % modes.size]
+                panel.click(item)
+                assertEquals(id, state.gradient.blendMode.id)
+                assertEquals(original.copy(blendMode = state.gradient.blendMode, dither = false), previews.last())
+            }
+            panel.click(Res.string.selection_collapse)
+            panel.click(Res.string.selection_props)
+            panel.settleDialog()
+            assertFalse(panel.text(dither).config[SemanticsProperties.Selected])
+            panel.click(Res.string.gradient_dither)
+            assertEquals(original, previews.last())
+            assertTrue(state.gradientDraft.active)
+        }
+    }
+
     @Test fun narrowPanelKeepsActionsVisibleAndDisabledUntilRelease() {
         val state = state()
         state.beginDraft()

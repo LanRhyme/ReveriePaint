@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.runtime.Composable
@@ -58,6 +56,7 @@ import dev.chrisbanes.haze.hazeEffect
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.core.*
+import com.reverie.paint.studio.PaintingToolFloatChip
 import com.reverie.paint.studio.PaintingToolFloatSlider
 import com.reverie.paint.studio.PaintingToolFloatPanel
 
@@ -187,59 +186,7 @@ fun ToolFloatChip(
     selected: Boolean = false,
     danger: Boolean = false,
     onClick: () -> Unit,
-) {
-    var pressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        if (pressed) 0.92f else 1f,
-        Motion.springSpec(dampingRatio = 0.6f, stiffness = 500f),
-        label = "scale",
-    )
-
-    Box(
-        modifier = Modifier
-            .scale(scale)
-            .clip(Theme.cornerShape(8.dp))
-            .background(
-                when {
-                    selected -> Morandi.accent
-                    danger -> Morandi.error.copy(alpha = 0.16f)
-                    else -> Morandi.panelHi
-                }
-            )
-            .pointerInput(onClick) {
-                detectTapGestures(
-                    onPress = {
-                        pressed = true
-                        tryAwaitRelease()
-                        pressed = false
-                    },
-                    onTap = { onClick() }
-                )
-            }
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (icon != null) {
-                Icon(
-                    painter = icon,
-                    contentDescription = null,
-                    tint = if (selected) Morandi.onAccent else if (danger) Morandi.error else Morandi.accent,
-                    modifier = Modifier.size(13.dp),
-                )
-            }
-            Text(
-                label,
-                color = if (selected) Morandi.onAccent else if (danger) Morandi.error else Morandi.text,
-                fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            )
-        }
-    }
-}
+) = PaintingToolFloatChip(label, icon, selected, danger, onClick)
 
 @Composable
 fun <T> ToolFloatSegmented(

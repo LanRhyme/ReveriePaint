@@ -365,7 +365,8 @@ public:
     bool beginStampStroke(float x, float y, float pressure, Pixel color, float size, int width, int height,
                           const uint8_t *mask, float spacing, float angle, bool erase, const float *copies, int count);
     bool beginGradientStroke(float x, float y, int kind, int repeat,
-                             const float *positions, const Pixel *colors, int count);
+                             const float *positions, const Pixel *colors, int count,
+                             BlendMode blendMode, float opacity, bool dither);
     bool beginLiquify(float x, float y, float pressure, float size, int mode, float strength, float hardness);
     // A temporary brush test surface shares the preset pool, never the document or its history.
     enum class ScratchOp { Clear, Begin, Move, End, Cancel, Undo };
@@ -456,6 +457,8 @@ private:
         int stopCount = 0;
         Kind kind = Linear;
         Spread repeat = Pad;
+        Layer paint; // Compositing properties shared by all pixels of this gradient.
+        bool dither = false;
         float dx = 0;
         float dy = 0;
         float radius = 0;
@@ -463,7 +466,8 @@ private:
         double denominator = 0;
         double angle = 0;
 
-        void prepare(Kind shape, Spread spread, const float *stops, const Pixel *values, int count);
+        void prepare(Kind shape, Spread spread, const float *stops, const Pixel *values, int count,
+                     BlendMode mode, float opacity, bool orderedDither, bool locked);
         Pixel colorAt(float t) const;
         float position(float x, float y) const;
     };

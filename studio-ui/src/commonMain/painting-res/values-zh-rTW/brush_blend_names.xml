@@ -1,0 +1,10 @@
+<resources>
+    <string name="brush_studio_blend_normal">正常</string>
+    <string name="brush_studio_blend_multiply">正片疊底</string>
+    <string name="brush_studio_blend_screen">濾色</string>
+    <string name="brush_studio_blend_overlay">疊加</string>
+    <string name="brush_studio_blend_soft_light">柔光</string>
+    <string name="brush_studio_blend_hard_light">強光</string>
+    <string name="brush_studio_blend_dodge">減淡</string>
+    <string name="brush_studio_blend_burn">加深</string>
+</resources>

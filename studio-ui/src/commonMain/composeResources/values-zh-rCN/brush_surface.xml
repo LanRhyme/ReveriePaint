@@ -38,11 +38,7 @@
     <string name="brush_studio_tex_scale">纹理缩放比 (Scale)</string>
     <string name="brush_studio_tex_strength">纹理凹凸强度 (Strength)</string>
     <string name="brush_studio_engine_title">Krita 笔刷引擎 (PaintOp Engine)</string>
-    <string name="brush_studio_blend_multiply">正片叠底</string>
-    <string name="brush_studio_blend_overlay">叠加</string>
     <string name="brush_studio_blend_darken">变暗</string>
-    <string name="brush_studio_blend_dodge">减淡</string>
-    <string name="brush_studio_blend_burn">加深</string>
     <string name="brush_studio_blend_linear_dodge">线性减淡</string>
     <string name="brush_studio_blend_linear_burn">线性加深</string>
     <string name="brush_studio_blend_subtract">减去</string>

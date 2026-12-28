@@ -656,6 +656,18 @@ class DesktopPreferencesTest {
         assertEquals(0f, loaded.viewport.view.panX)
     }
 
+    @Test fun gradientCompositingStartsFreshAfterRestartAsOnAndroid() {
+        val state = StudioState().apply {
+            gradient = StudioGradient(
+                opacity = .6f, blendMode = com.reverie.paint.studio.LayerMode.Burn, dither = false,
+            )
+        }
+        DesktopPreferences(root).save(state)
+        val loaded = StudioState()
+        DesktopPreferences(root).restore(loaded)
+        assertEquals(StudioGradient(opacity = .6f), loaded.gradient)
+    }
+
     @Test fun gradientsKeepStopPrecisionAndDefaultToTheOriginalToolForOlderSettings() {
         val state = StudioState()
         assertFalse(state.speedPressure)

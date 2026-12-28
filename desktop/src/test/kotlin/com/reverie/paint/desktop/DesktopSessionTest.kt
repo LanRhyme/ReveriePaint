@@ -2749,6 +2749,7 @@ class DesktopSessionTest {
     @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
     fun gradientRepeatedEditsAndEnterProduceOneEntryAndEscapePreservesIt() {
         edit {
+            state.gradient = state.gradient.copy(dither = false)
             state.tool = StudioTool.LinearGradient
             down(100f, 100f, 1f, state.tool)
             up()
@@ -2783,6 +2784,7 @@ class DesktopSessionTest {
     @Test
     fun gradientOutsideHitCommitsFirstAndChangingToolsCommitsSecondInOrder() {
         edit {
+            state.gradient = state.gradient.copy(dither = false)
             state.tool = StudioTool.LinearGradient
             state.color = Color.Red
             down(100f, 100f, 1f, state.tool)
@@ -2841,7 +2843,7 @@ class DesktopSessionTest {
             up()
             state.commitGradient()
         }
-        assertEquals(Color.Blue.toArgb(), pixel(32, 36))
+        assertEquals(0xff0000fd.toInt(), pixel(32, 36)) // Bayer (0, 0) applies only at confirmation.
         assertFalse(state.hasCheckpoint)
         edit { command(Command.Undo) }
         assertEquals(original, pixel(32, 36))
@@ -2862,7 +2864,61 @@ class DesktopSessionTest {
         assertNull(session.error)
         assertIs<Modal.Unsaved>(controller.modal)
         assertTrue(state.document.modified)
-        assertEquals(Color.Magenta.toArgb(), pixel(800, 100))
+        assertEquals(0xfffd00fd.toInt(), pixel(800, 100))
+    }
+
+    @Test
+    fun gradientBlendAndOpacityRecomposeTheSameDraftAndDitherOnlyAtCommit() {
+        val base = Color(0xff808080)
+        edit {
+            state.color = base
+            down(4f, 4f, 1f, StudioTool.Fill)
+            up()
+        }
+        assertEquals(base.toArgb(), pixel(32, 36))
+        val gray = Color(0xffc0c0c0)
+        event {
+            assertTrue(state.gradient.dither)
+            assertEquals(LayerMode.Normal, state.gradient.blendMode)
+            state.tool = StudioTool.LinearGradient
+            state.color = gray
+            state.secondaryColor = gray
+            session.down(120f, 100f, 1f, state.tool)
+            session.move(420f, 100f, 1f)
+            session.up()
+        }
+        waitForPreview { pixel(32, 36) == gray.toArgb() }
+        event {
+            state.gradient = state.gradient.copy(blendMode = LayerMode.Multiply)
+            state.onGradientStyleChanged()
+        }
+        waitForPreview { pixel(32, 36) == 0xff606060.toInt() }
+        event {
+            state.gradient = state.gradient.copy(opacity = .5f)
+            state.onGradientStyleChanged()
+        }
+        waitForPreview { pixel(32, 36) == 0xff707070.toInt() }
+        edit {
+            state.gradient = state.gradient.copy(blendMode = LayerMode.Normal, opacity = 1f)
+            state.commitGradient()
+        }
+        assertEquals(0xffbebebe.toInt(), pixel(32, 36))
+        assertEquals(gray.toArgb(), pixel(33, 36))
+        assertEquals(0xffc1c1c1.toInt(), pixel(32, 37))
+        edit { command(Command.Undo) }
+        assertEquals(base.toArgb(), pixel(32, 36))
+        edit {
+            down(120f, 100f, 1f, state.tool)
+            move(420f, 100f, 1f)
+            up()
+            state.gradient = state.gradient.copy(dither = false, blendMode = LayerMode.Multiply)
+            state.commitGradient()
+        }
+        for (y in 36..39) for (x in 32..35) assertEquals(0xff606060.toInt(), pixel(x, y))
+        edit { command(Command.Undo) }
+        assertEquals(base.toArgb(), pixel(32, 36))
+        edit { command(Command.Undo) }
+        assertFalse(state.document.modified)
     }
 
     @Test
@@ -2874,7 +2930,7 @@ class DesktopSessionTest {
             up()
             assertTrue(state.gradientDraft.active)
             state.gradient = StudioGradient(
-                kind = 4, repeat = 2, reverse = true, opacity = .5f,
+                kind = 4, repeat = 2, reverse = true, opacity = .5f, dither = false,
                 stops = listOf(
                     GradientColorStop(0f, Color.Red.toArgb()),
                     GradientColorStop(.75f, Color.Green.toArgb()),
@@ -2936,7 +2992,7 @@ class DesktopSessionTest {
             up()
         }
         val diamond = StudioGradient(
-            kind = 4,
+            kind = 4, dither = false,
             stops = listOf(GradientColorStop(0f, Color.Red.toArgb()), GradientColorStop(1f, Color.Blue.toArgb())),
         )
         edit {
@@ -2976,6 +3032,7 @@ class DesktopSessionTest {
     @Test
     fun gradientFollowsBothColorsUntilCommitAndCancelsWithoutPainting() {
         edit {
+            state.gradient = state.gradient.copy(dither = false)
             state.secondaryColor = Color.Blue
             state.selectColor(Color.Yellow)
             state.selectColor(Color.Red)

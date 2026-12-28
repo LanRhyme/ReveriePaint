@@ -1080,7 +1080,8 @@ JNIEXPORT jboolean BRIDGE(beginStampStroke)(JNIEnv *env, jobject, jfloat x, jflo
 }
 
 JNIEXPORT jboolean BRIDGE(beginGradientStroke)(JNIEnv *env, jobject, jfloat x, jfloat y, jint kind, jint repeat,
-                                               jfloatArray positions, jintArray colors)
+                                               jfloatArray positions, jintArray colors,
+                                               jint blendMode, jfloat opacity, jboolean dither)
 {
     if (!positions || !colors) return JNI_FALSE;
     const int count = env->GetArrayLength(positions);
@@ -1090,7 +1091,11 @@ JNIEXPORT jboolean BRIDGE(beginGradientStroke)(JNIEnv *env, jobject, jfloat x, j
     env->GetFloatArrayRegion(positions, 0, count, stops);
     if (env->ExceptionCheck()) return JNI_FALSE;
     env->GetIntArrayRegion(colors, 0, count, reinterpret_cast<jint *>(values));
-    return !env->ExceptionCheck() && g_core.beginGradientStroke(x, y, kind, repeat, stops, values, count);
+    if (env->ExceptionCheck()) return JNI_FALSE;
+    return edit([&] {
+        return g_core.beginGradientStroke(x, y, kind, repeat, stops, values, count,
+                                          BlendMode(blendMode), opacity, dither);
+    });
 }
 
 JNIEXPORT jboolean BRIDGE(beginLiquify)(JNIEnv *, jobject, jfloat x, jfloat y, jfloat pressure,

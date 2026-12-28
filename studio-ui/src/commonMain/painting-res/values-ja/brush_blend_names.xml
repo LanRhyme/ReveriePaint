@@ -1,0 +1,10 @@
+<resources>
+    <string name="brush_studio_blend_normal">通常</string>
+    <string name="brush_studio_blend_multiply">乗算</string>
+    <string name="brush_studio_blend_screen">スクリーン</string>
+    <string name="brush_studio_blend_overlay">オーバーレイ</string>
+    <string name="brush_studio_blend_soft_light">ソフトライト</string>
+    <string name="brush_studio_blend_hard_light">ハードライト</string>
+    <string name="brush_studio_blend_dodge">覆い焼き</string>
+    <string name="brush_studio_blend_burn">焼き込み</string>
+</resources>

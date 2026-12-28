@@ -18,28 +18,11 @@ import androidx.compose.ui.unit.dp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.studio.FillOptions
+import com.reverie.paint.studio.LayerMode
 import com.reverie.paint.studio.PaintingFillPanel
 import com.reverie.paint.studio.PaintingGradientPanel
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
-
-@Composable
-private fun getGradientBlendOptions(): List<ToolDropdownItemData<String>> = listOf(
-    ToolDropdownItemData("normal", R.drawable.ic_blend_normal, stringResource(R.string.brush_studio_blend_normal)),
-    ToolDropdownItemData(
-        "multiply", R.drawable.ic_blend_multiply, stringResource(R.string.brush_studio_blend_multiply),
-    ),
-    ToolDropdownItemData("screen", R.drawable.ic_blend_screen, stringResource(R.string.brush_studio_blend_screen)),
-    ToolDropdownItemData("overlay", R.drawable.ic_layers, stringResource(R.string.brush_studio_blend_overlay)),
-    ToolDropdownItemData(
-        "soft_light", R.drawable.ic_blend_softlight, stringResource(R.string.brush_studio_blend_soft_light),
-    ),
-    ToolDropdownItemData(
-        "hard_light", R.drawable.ic_blend_hardlight, stringResource(R.string.brush_studio_blend_hard_light),
-    ),
-    ToolDropdownItemData("dodge", R.drawable.ic_blend_dodge, stringResource(R.string.brush_studio_blend_dodge)),
-    ToolDropdownItemData("burn", R.drawable.ic_blend_burn, stringResource(R.string.brush_studio_blend_burn)),
-)
 
 /** Gradient tool options: type, repeat, reverse, multi-stops, blend mode, opacity, handles confirm/cancel */
 @Composable
@@ -62,8 +45,6 @@ fun GradientPanel(
     val bgColor = remember(vm.brushSecondaryColor) {
         try { Color(android.graphics.Color.parseColor(vm.brushSecondaryColor)) } catch (_: Exception) { Color.White }
     }
-
-    val gradientBlendOptions = getGradientBlendOptions()
 
     val currentSourceMode = when {
         state.isDynamicFgTrans -> 0
@@ -103,15 +84,9 @@ fun GradientPanel(
             previewLabel = stringResource(R.string.gradient_edit_title),
             confirmLabel = stringResource(R.string.confirm), cancelLabel = stringResource(R.string.cancel),
             maxPanelWidth = (LocalConfiguration.current.screenWidthDp - 44).coerceAtLeast(220).dp,
-            compositing = {
-                ToolBubbleDropdown(
-                    items = gradientBlendOptions, selected = state.blendMode, onSelect = { state.blendMode = it },
-                )
-                ToolFloatChip(
-                    label = stringResource(R.string.gradient_dither),
-                    selected = state.dither, onClick = { state.dither = !state.dither },
-                )
-            },
+            blendMode = LayerMode.fromId(state.blendMode) ?: LayerMode.Normal,
+            onBlendMode = { state.blendMode = it.id },
+            dither = state.dither, onDither = { state.dither = it },
         ) {
             ToolFloatSlider(
                 modifier = Modifier.fillMaxWidth(),
