@@ -70,7 +70,8 @@ internal class TransformFrame(
     private val margin = min(32f * dp, min(size.width, size.height) * .22f)
     val fit = min((size.width - 2 * margin) / width, (size.height - 2 * margin) / height)
     private val extent = Size(width * fit, height * fit)
-    val canvas = Rect(Offset((size.width - extent.width) / 2, (size.height - extent.height) / 2), extent)
+    // Platform font metrics can leave an odd pixel of padding. Keep both rendering and input on the same pixel.
+    val canvas = Rect(Offset(floor((size.width - extent.width) / 2), floor((size.height - extent.height) / 2)), extent)
     private val pivot = Offset(source.x + source.width * .5f, source.y + source.height * .5f)
     val center = canvas.topLeft + (pivot + Offset(value.tx, value.ty)) * fit
     private val radians = value.rotation * (PI / 180.0)
@@ -80,6 +81,12 @@ internal class TransformFrame(
     private val x = u * (half.x * value.scaleX)
     private val y = v * (half.y * value.scaleY)
     val corners = listOf(center - x - y, center + x - y, center + x + y, center - x + y)
+    // Draw edges in a stable order so their antialiased overlaps do not swap on a flip.
+    // The handles themselves retain their original indices throughout a drag.
+    private val outlineMask = (if (value.scaleX < 0) 1 else 0) xor (if (value.scaleY < 0) 3 else 0)
+    fun outlineCorner(index: Int) = index xor outlineMask
+    fun outlineEdge(index: Int) = outlineCorner((index + (outlineMask and 1)) % 4)
+
     // The compact dialog leaves 32 dp around the document. Keep a 12 dp margin for the knob itself.
     val controls = PaintingTransformFrame(
         corners, dp, size.width.toFloat(), size.height.toFloat(), activeHandle, knobDistance = 20f * dp,

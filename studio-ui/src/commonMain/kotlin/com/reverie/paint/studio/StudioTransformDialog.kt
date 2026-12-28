@@ -293,9 +293,9 @@ internal fun TransformPreview(
             // Android can invert its display lists. The composited desktop preview needs a two-tone outline.
             val points = frame.corners
             for (i in points.indices) {
-                val a = points[i]
-                val b = points[(i + 1) % 4]
-                val selected = active == i + 4
+                val a = points[frame.outlineCorner(i)]
+                val b = points[frame.outlineCorner((i + 1) % 4)]
+                val selected = active == frame.outlineEdge(i) + 4
                 drawLine(Color.Black.copy(.7f), a, b, if (selected) 4.dp.toPx() else 3.dp.toPx())
                 drawLine(Color.White, a, b, if (selected) 2.dp.toPx() else 1.3.dp.toPx())
             }

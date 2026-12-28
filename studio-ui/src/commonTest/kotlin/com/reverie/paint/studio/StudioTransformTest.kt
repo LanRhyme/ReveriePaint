@@ -59,6 +59,35 @@ class StudioTransformTest {
         assertFalse(StudioTransform().intersects(doc.copy(selection = source.copy(x = -1))))
     }
 
+    @Test fun oddHeightFromFontMetricsKeepsTheCanvasAndDragOnIdenticalWindowPixels() {
+        val source = CanvasArea(42, 84, 410, 312)
+        fun view(height: Int) = TransformFrame(720, 480, source, StudioTransform(), IntSize(466, height), 1f)
+        val even = view(446)
+        val odd = view(445)
+        val offset = Offset(0f, 1f)
+        assertEquals(Offset(32f, 89f), even.canvas.topLeft)
+        assertEquals(even.canvas.topLeft, odd.canvas.topLeft + offset)
+        val a = Offset(284f, 310f)
+        val b = Offset(238f, 275f)
+        assertEquals(even.hit(a), odd.hit(a - offset))
+        assertEquals(
+            even.drag(even.hit(a), a, b, true, false, null),
+            odd.drag(odd.hit(a - offset), a - offset, b - offset, true, false, null),
+        )
+    }
+
+    @Test fun mirroredOutlinesDrawTheSameEdgesWithoutChangingTheirHandleIds() {
+        val base = frame(StudioTransform(rotation = 30f))
+        for (x in listOf(1f, -1f)) for (y in listOf(1f, -1f)) {
+            val flipped = frame(StudioTransform(scaleX = x, scaleY = y, rotation = 30f))
+            for (i in 0..3) {
+                assertEquals(base.corners[i], flipped.corners[flipped.outlineCorner(i)])
+                val mid = (base.corners[i] + base.corners[(i + 1) % 4]) / 2f
+                assertEquals(flipped.hit(mid).ordinal, flipped.outlineEdge(i) + 4)
+            }
+        }
+    }
+
     @Test fun signedScaleRotatesAroundTheSelectionCenterBeforeTranslation() {
         val frame = frame(StudioTransform(15f, 22f, -2f, 3f, 90f))
         assertEquals(2f, frame.fit)
