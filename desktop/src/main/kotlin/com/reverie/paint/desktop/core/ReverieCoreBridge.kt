@@ -345,6 +345,9 @@ object ReverieCoreBridge {
     external fun renameLayer(index: Int, name: String): Boolean
     external fun clearLayer(): Boolean
     private external fun duplicateLayer(index: Int, name: String, textLayers: Array<String>): Boolean
+    external fun renderTextPreview(
+        width: Int, height: Int, revision: Long, layerId: Long, argb: IntArray,
+    ): ByteArray?
     private external fun layerTextJson(index: Int): String?
     private external fun setTextLayer(
         revision: Long, layerId: Long, name: String, argb: IntArray, json: String,

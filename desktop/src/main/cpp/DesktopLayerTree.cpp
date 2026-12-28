@@ -340,7 +340,7 @@ bool DesktopRaster::prepareAdjustment(Document &next, int index, NodeAction acti
     return next.resolveNodes();
 }
 
-bool DesktopRaster::renderAdjustmentRow(LayerArea &area, const Document &preview, int width, int height, int y,
+bool DesktopRaster::renderDetachedRow(LayerArea &area, const Document &preview, int width, int height, int y,
                                          uint8_t *out) const
 {
     return renderPreviewRow<MaxCanvasPreviewSide>(area, width, height, y, out,

@@ -707,6 +707,20 @@ JNIEXPORT jboolean BRIDGE(filterLayer)(JNIEnv *, jobject, jint filter)
     return edit([&] { return g_core.filterLayer(filter); });
 }
 
+JNIEXPORT jbyteArray BRIDGE(renderTextPreview)(JNIEnv *env, jobject, jint width, jint height,
+                                                jlong revision, jlong layerId, jintArray argb)
+{
+    Document preview;
+    if (!edit([&] {
+        const auto &doc = g_core.document();
+        if (revision != doc.revision) return false;
+        return g_core.prepareTextPreview(preview, revision, layerId, importArgb(env, argb, doc.width, doc.height));
+    })) return nullptr;
+    return renderPreview<MaxCanvasPreviewSide>(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
+        return g_core.renderDetachedRow(area, preview, width, height, y, row);
+    });
+}
+
 JNIEXPORT jbyteArray BRIDGE(adjustmentPreview)(JNIEnv *env, jobject, jint width, jint height,
                                                jint index, jint action, jint value, jboolean original, jintArray data)
 {
@@ -719,7 +733,7 @@ JNIEXPORT jbyteArray BRIDGE(adjustmentPreview)(JNIEnv *env, jobject, jint width,
         return nullptr;
     }
     return renderPreview<MaxCanvasPreviewSide>(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
-        return g_core.renderAdjustmentRow(area, preview, width, height, y, row);
+        return g_core.renderDetachedRow(area, preview, width, height, y, row);
     });
 }
 

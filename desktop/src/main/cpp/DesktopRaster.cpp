@@ -444,6 +444,40 @@ bool DesktopRaster::canInsertLayer() const
            validDimensions(m_current.width, m_current.height, m_current.planeCount() + 1);
 }
 
+static void insertPaintPlane(Document &next, int64_t id, std::u16string name,
+                             std::shared_ptr<Raster> image, TextJson textJson)
+{
+    const auto &selected = next.layers[next.active];
+    const bool child = selected.kind == LayerKind::Group;
+    if (!child) ++next.active;
+    Layer layer{id, std::move(name), true, false, 255, std::move(image)};
+    layer.depth = selected.depth + int(child);
+    layer.textJson = std::move(textJson);
+    next.layers.insert(next.layers.begin() + next.active, std::move(layer));
+}
+
+// Replace the old glyphs before projecting groups, masks, clones and effects. The live stack,
+// frame tiles, history and active selection are untouched until the user explicitly commits.
+bool DesktopRaster::prepareTextPreview(Document &next, int64_t revision, int64_t layerId,
+                                       std::shared_ptr<Raster> image) const
+{
+    if (!image || painting() || m_selectionPreview || revision != m_current.revision ||
+        !image->fits(m_current.width, m_current.height)) return false;
+    next = m_current;
+    if (!layerId) {
+        if (!canInsertLayer()) return false;
+        insertPaintPlane(next, m_nextId, {}, std::move(image), {});
+    } else {
+        const int index = next.indexOf(layerId);
+        if (!hasLayer(index) || !next.unlocked(index, true)) return false;
+        auto &layer = next.layers[index];
+        if (!layer.textJson || layer.alphaLocked || layer.maskSelected) return false;
+        layer.image = std::move(image);
+        next.active = index;
+    }
+    return next.resolveNodes();
+}
+
 void DesktopRaster::insertLayer(std::u16string name, std::shared_ptr<Raster> image, bool clearSelection,
                                 std::shared_ptr<Raster> afterCut, TextJson textJson)
 {
@@ -455,13 +489,7 @@ void DesktopRaster::insertLayer(std::u16string name, std::shared_ptr<Raster> ima
         source = std::move(afterCut);
     }
     if (clearSelection) next.selection = {};
-    const auto &selected = m_current.layers[next.active];
-    const bool child = selected.kind == LayerKind::Group;
-    if (!child) ++next.active;
-    Layer layer{m_nextId, std::move(name), true, false, 255, std::move(image)};
-    layer.depth = selected.depth + int(child);
-    layer.textJson = std::move(textJson);
-    next.layers.insert(next.layers.begin() + next.active, std::move(layer));
+    insertPaintPlane(next, m_nextId, std::move(name), std::move(image), std::move(textJson));
     commit(std::move(next), cost, clearSelection);
     ++m_nextId;
 }

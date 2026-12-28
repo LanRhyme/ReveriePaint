@@ -311,7 +311,8 @@ public:
                       bool aboveGroup, std::u16string name);
     bool prepareAdjustment(Document &next, int index, NodeAction action, int value,
                            const Mapping &mapping, bool original = false) const;
-    bool renderAdjustmentRow(LayerArea &area, const Document &preview, int width, int height, int y, uint8_t *out) const;
+    bool prepareTextPreview(Document &next, int64_t revision, int64_t layerId, std::shared_ptr<Raster> image) const;
+    bool renderDetachedRow(LayerArea &area, const Document &preview, int width, int height, int y, uint8_t *out) const;
     bool changeNode(int index, NodeAction action, int value, std::u16string name, const Mapping &mapping = {});
     bool selectLayer(int index);
     bool setReferenceLayer(int64_t id, bool enabled, std::u16string uuid);

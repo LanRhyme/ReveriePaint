@@ -144,6 +144,7 @@ tasks.processResources {
         expand("hostVersion" to releaseName, "newsEnabled" to newsEnabled.toString())
     }
     from(rootProject.layout.projectDirectory) { include("CHANGELOG.md", "CHANGELOG_ZH.md") }
+    from(rootProject.file("app/src/main/assets")) { include("fonts/LXGWWenKaiLite-Regular.ttf") }
     from(kritaAssets) { include("i18n/brush_names/*.json") }
     if (stageKritaRuntime != null) {
         from(stageKritaRuntime) { into("krita") }

@@ -62,6 +62,24 @@ class DesktopTextLayerTest {
         checkLayer(1, second, moved, added)
     }
 
+    @Test fun previewErasesOldGlyphsInADetachedStackBeforeReapplyingOpacity() {
+        val id = make()
+        assertTrue(Core.setLayerOpacity(1, 128))
+        val doc = Core.info()
+        val preview = checkNotNull(Core.renderTextPreview(2, 2, doc.revision, id, second))
+        assertEquals(0, preview[3].toInt())
+        assertEquals(128, preview[11].toInt() and 255)
+        checkLayer(1, first, item)
+        assertEquals(doc, Core.info())
+        assertTrue(Core.commitTextLayer(doc.revision, id, "Text", second, listOf(item.copy(posX = 2f))))
+        assertContentEquals(preview, ByteArray(16).also { assertTrue(Core.renderFrame(it)) })
+        assertEquals(null, Core.renderTextPreview(2, 2, doc.revision, id, first))
+        val inserted = checkNotNull(Core.renderTextPreview(2, 2, Core.info().revision, 0, first))
+        assertEquals(255, inserted[3].toInt() and 255)
+        assertEquals(128, inserted[11].toInt() and 255)
+        assertEquals(2, Core.info().layers.size)
+    }
+
     @Test fun editableObjectsProtectThePaintPlaneAndRasterizeReversibly() {
         val id = make()
         val doc = Core.info()
