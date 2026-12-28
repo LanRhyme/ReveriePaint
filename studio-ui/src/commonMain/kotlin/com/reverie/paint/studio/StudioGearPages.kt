@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.HorizontalDivider
@@ -16,6 +23,7 @@ import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoTheme
 
 internal enum class StudioExportFormat(
@@ -96,16 +104,39 @@ private enum class GearDetail { View, Color, Gestures }
 internal fun StudioGearSettings(
     state: StudioState, execute: (Command) -> Unit, settings: (SettingsSubPage) -> Unit,
 ) {
-    // The main list is removed from composition while a detail page has its own scroll position.
+    // Keep the list position after its outgoing content has left composition.
     val mainScroll = rememberScrollState()
     var detail by remember { mutableStateOf<GearDetail?>(null) }
     val back = { detail = null }
-    when (detail) {
-        GearDetail.View -> return StudioGearView(state, back) { settings(SettingsSubPage.LAYOUT) }
-        GearDetail.Color -> return StudioGearColor(state, back)
-        GearDetail.Gestures -> return StudioGestureSettings(state, back)
-        null -> Unit
+    val motion = RevoTheme.motion
+    AnimatedContent(
+        targetState = detail,
+        transitionSpec = {
+            if (motion == RevoMotion.Off) {
+                (EnterTransition.None togetherWith ExitTransition.None).using(null)
+            } else {
+                fadeIn(motion.enterSpring()) togetherWith fadeOut(motion.exitTween(100))
+            }
+        },
+        label = "SettingsSubPageTransition",
+    ) { page ->
+        when (page) {
+            GearDetail.View -> StudioGearView(state, back) { settings(SettingsSubPage.LAYOUT) }
+            GearDetail.Color -> StudioGearColor(state, back)
+            GearDetail.Gestures -> StudioGestureSettings(state, back)
+            null -> StudioGearSettingsList(state, mainScroll, execute, settings) { detail = it }
+        }
     }
+}
+
+@Composable
+private fun StudioGearSettingsList(
+    state: StudioState,
+    mainScroll: ScrollState,
+    execute: (Command) -> Unit,
+    settings: (SettingsSubPage) -> Unit,
+    openDetail: (GearDetail) -> Unit,
+) {
     @Composable
     fun link(title: StringResource, icon: DrawableResource, open: () -> Unit) {
         PaintingSettingNavRow(stringResource(title), painterResource(icon), open)
@@ -122,7 +153,7 @@ internal fun StudioGearSettings(
                 )
             }
             SettingsInnerDivider()
-            link(Res.string.settings_gestures, Res.drawable.ic_hand) { detail = GearDetail.Gestures }
+            link(Res.string.settings_gestures, Res.drawable.ic_hand) { openDetail(GearDetail.Gestures) }
             SettingsInnerDivider()
             link(Res.string.settings_stylus, Res.drawable.ic_pencil) { settings(SettingsSubPage.STYLUS) }
         }
@@ -134,9 +165,9 @@ internal fun StudioGearSettings(
                 onCheckedChange = state.updatePigmentMixing,
             )
             SettingsInnerDivider()
-            link(Res.string.settings_view_display, Res.drawable.ic_canvas_tab) { detail = GearDetail.View }
+            link(Res.string.settings_view_display, Res.drawable.ic_canvas_tab) { openDetail(GearDetail.View) }
             SettingsInnerDivider()
-            link(Res.string.settings_color_title, Res.drawable.ic_picker) { detail = GearDetail.Color }
+            link(Res.string.settings_color_title, Res.drawable.ic_picker) { openDetail(GearDetail.Color) }
             SettingsInnerDivider()
             link(Res.string.settings_theme, Res.drawable.ic_palette) { settings(SettingsSubPage.THEME) }
         }
