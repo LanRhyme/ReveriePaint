@@ -107,6 +107,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 | 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、PAT。设置与画布、试画板相连 | DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
 | 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG 和静态 GBR。普通版含 118 个内置纹理和 153 个静态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。动态 GIH 和 KPP 预设仍取决于 Krita 版 |
 | 图层 → 添加或调整滤镜 | S PaintingLayerFilter、D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。可按住画布对比原图、横拖调参、取消预览、修改已有参数和随 ORA 重开 | StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
+| 图层 → 不透明度 | A LayerRow、LayerDetailPanel、PaintViewModelLayers，S LayerOpacityChip、StudioLayerOpacity、PaintingLayerOpacity，D DesktopOpacityPreview、DesktopTiles、DesktopRaster。行内横拖每 40 ms 最多预览一次，滤镜行只更新数字。详情滑杆每 50 ms 最多预览一次。背景层不允许拖动 | 桌面沿用已有的点按弹出滑杆，预览规则与详情一致。Esc 取消。保留原始 8 位数值以避免百分比往返的取整损失 | StudioLayerOpacityTest、StudioLayerOpacitySceneTest、DesktopSessionTest、DesktopOpacityProjectionTest |
 | 图层 → 栅格化滤镜图层 | S StudioLayers、D DesktopSession、DesktopLayerTree。菜单与详情复用 RevoConfirmDialog，快捷键直接执行。根据组和剪切范围逐层写入，一步撤销。保留颜料层的蒙版和选区 | StudioRasterizeSceneTest、DesktopRasterizeAdjustmentTest、DesktopSessionTest。检查确认期间图层树变化、待执行命令、嵌套组、剪切链、映射、空图层和透明度。高斯模糊的实窗、文件及主分支算法对照见文末 |
 | 图层 → 混合 | 共用 document-core 的 LayerBlend 标识，普通版支持 27 种。D 中的原生合成器对接 ORA 的合成运算 | DesktopLayerBlendTest。对照 Krita RGB8 头文件计算新增的 18 种混合。PSD 只导出有等价模式的组合，不能据此推断各应用的 PSD 渲染一致 |
 
@@ -330,3 +331,14 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - Wine64 下用 Windows Java Robot 同时发送按键和鼠标，最初两轮都画出笔画并触发文档变更断言，未保存。记录 AWT 事件，发现两键按下后，主键按下前已收到两键释放，`MOUSE_PRESSED` 仅有主键掩码 1024。将修饰键改由隔离 Xvfb 的 XTest 发送，鼠标与 Esc 继续由 Windows Robot 操作，同一便携包收到主键、Ctrl、Alt 合并掩码 1664。验证松 Ctrl 后拖动掩码为 1536，两键都松开后为 1024。未在应用内模拟按键状态或放宽文档检查。原生 Windows 输入链路待独立验证。
 - Linux 和 Wine64 下 Windows x64 便携包同为软件渲染。沿用快捷缩放的取样区，三种布局各 11 对截图，33 对取样区逐像素一致。右拖 120 dp、左拖 120 dp、回到起点、右拖 60 dp，预览含描边的实测宽度专业布局为 56、14、24、36 px，贴边和悬浮布局均为 80、16、32、50 px。Esc 后、正常抬起并等待预览消失后和光标移出后，取样区均与打开时相同。六份配置仍为黑色画笔，笔径均为 130.47752 px，六份 ORA 与输入逐字节相同。
 - 桌面 JVM 通过 1,478 项，Windows 便携包另跑 672 项。Android 共享模块宿主通过 499 项，应用通过 2,974 项、跳过 33 项。Android Debug 和两端桌面包构建通过，架构、翻译和 JNI 检查通过。暂缓 lint。未验证 Android 真机、原生 Windows 或实体笔。
+
+### 图层不透明度实时预览
+
+- 对照 Android 主分支 `dae49a3b` 的图层行、详情页和撤销流程。行内横向拖动复用 `layerOpacityScrubPercent`，200 dp 对应 100 个百分点。滑杆复用 RevoUI。只预览当前文档的当前手势，换文档、换行、失焦和 Esc 取消后忽略这次手势后续的移动及抬起。松手提交一次，回到起始百分比保留原始字节，例如显示同为 50% 的 127 和 128。
+- 桌面在引擎线程用共享像素的图层描述副本渲染预览，和已提交的画面分开。只保留一个渲染请求和最新的等待请求。取消时直接恢复已提交的画面。渲染出的过期瓦片不发布，提交时保留预览直到正式画面可用。新增 `beginOpacityTiles`，复用普通合成、洋葱皮和空间滤镜的全尺寸瓦片路径。只改桌面 JNI，Android 原生库未更换。
+- 测试覆盖带蒙版的正片叠底、从不透明度零开始的高斯模糊跨瓦片边缘、洋葱皮、取色、历史记录与后续笔画。以透明画布上的黑点连续请求多个不透明度，确认只显示有效请求、Esc 后迟到的预览不能覆盖原图、确认后一步撤销从 53 恢复到 127。界面测试还覆盖失焦、手势中移除控件、弹出滑杆和手动输入百分比。
+- 实窗为 950 × 620，使用 1440 × 960 的两份 ORA。普通画笔样本在专业、贴边、悬浮布局依次从 (772, 446)、(738, 127)、(730, 150) 向左拖动 50 和 150 个窗口像素，按 Esc 后继续移动并抬起。再向左拖 100 像素后回到起点。最后左拖 120 像素并松手，撤销、重做、再次撤销。专业面板缩放后终值为 31%，其余两个布局为 40%。专业布局另测图层详情和点按百分比后的弹出滑杆。
+- 专业布局取样范围 [90, 583) × [159, 530)，贴边、悬浮均为 [84, 606) × [89, 550)，避开面板及阴影。以白底上原来为纯黑的点作为独立参照，专业布局 1,542 个点，贴边和悬浮各 2,473 个点。31% 对应不透明度 79，显示灰度 176。40% 对应不透明度 102，显示灰度 153。
+- 高斯模糊样本在专业布局的行内从 (801, 446) 拖至 (715, 446)，确认数字改变、画布不动，松手后更新。撤销后打开图层设置，从 (934, 494) 经 (818, 494) 拖到 (701, 494)，检查中间状态和滤镜不透明度为零时的清晰笔画。Esc 取消后再拖至零并确认。两端均有 20,647 个像素相对起点发生变化，预览、松手后与重做后的取样区完全相同。
+- Linux x64 与 Wine64 下 Windows x64 便携包均使用软件渲染，普通样本含专业 24 对、贴边与悬浮各 12 对，滤镜样本 13 对。共 61 对画布取样区逐像素相同。所有预览、取消、拖回原值和撤销至打开时均未出现未保存标记，确认与重做后出现该标记。退出前恢复到原版本，八份 ORA 均与输入逐字节一致。
+- 桌面 JVM 通过 1,494 项，Windows 包另跑 679 项。Android 共享模块宿主通过 504 项，应用通过 2,974 项、跳过 33 项。两端桌面包和 Android Debug 构建通过。桌面 110 个 JNI 接口、现有 Android 双 ABI 符号与依赖、架构及翻译检查通过。未验证可选 Linux Krita 构建、原生 Windows 和 Android 真机，按计划暂缓 lint。
