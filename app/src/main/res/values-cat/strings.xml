@@ -5222,9 +5222,6 @@
     <string name="workspace_setup_preview_body">按钮、面板和文字都会按这个比例显示喵</string>
     <string name="workspace_setup_preview_title">实时瞄一眼缩放效果</string>
     <string name="workspace_setup_reset_scale">从头再来</string>
-    <string name="workspace_setup_shader_desc">主页和画廊背后会悄悄飘着软绵绵的主题色流光喵</string>
-    <string name="workspace_setup_shader_desc_perf_off">看过你的设备性能，建议先关着更流畅喵</string>
-    <string name="workspace_setup_shader_title">动态背景动画</string>
     <string name="workspace_setup_subtitle">挑个画起来顺手的布局喵</string>
     <string name="workspace_setup_title">欢迎来到 ReveriePaint 喵！(ฅ^ω^*ฅ)</string>
     <string name="stylus_huawei_model_pro_name">HUAWEI M-Pencil Pro</string>

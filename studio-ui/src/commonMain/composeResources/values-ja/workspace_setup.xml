@@ -26,4 +26,7 @@
     <string name="workspace_setup_ui_scale">UI サイズ</string>
     <string name="workspace_setup_upgrade_desc">新しいプロ用ワークスペースを試すか、今の設定をそのまま使えます</string>
     <string name="workspace_setup_upgrade_title">キャンバスのレイアウトを選択</string>
+    <string name="workspace_setup_shader_desc">ホームとギャラリーの背景に、テーマ色に染まる柔らかな光の流れを表示します</string>
+    <string name="workspace_setup_shader_desc_perf_off">この端末の性能評価にもとづき、オフのままの方がスムーズです。オフを推奨します</string>
+    <string name="workspace_setup_shader_title">アニメーション背景</string>
 </resources>

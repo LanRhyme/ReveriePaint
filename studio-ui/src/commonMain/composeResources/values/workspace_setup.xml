@@ -21,4 +21,7 @@
     <string name="workspace_setup_ui_scale">Interface</string>
     <string name="workspace_setup_upgrade_desc">Try the new Studio workspace or keep your current settings</string>
     <string name="workspace_setup_upgrade_title">Choose a canvas layout</string>
+    <string name="workspace_setup_shader_title">Animated Backdrop</string>
+    <string name="workspace_setup_shader_desc">Soft theme-tinted ambient flow behind Home and Gallery</string>
+    <string name="workspace_setup_shader_desc_perf_off">Recommended off based on your device performance check</string>
 </resources>

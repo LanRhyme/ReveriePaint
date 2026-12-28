@@ -165,9 +165,10 @@ internal fun DesktopDialogs(controller: DesktopController) {
     val canEdit = controller.modal == null && !session.state.busy && !controller.choosing
     if (canEdit && controller.setupRequired) {
         val state = session.state
+        val hz = controller.owner?.graphicsConfiguration?.device?.displayMode?.refreshRate
         StudioWorkspaceSetup(
             state.style, state.homeEntry != 2, state.appearance.uiScale, state.appearance.fontScale,
-            controller::completeSetup,
+            state.appearance.homeShaderEnabled, 1000f / (hz?.takeIf { it > 0 } ?: 60), controller::completeSetup,
         )
         return
     }

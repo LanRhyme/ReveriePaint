@@ -31,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
@@ -589,54 +588,12 @@ fun HomePage(vm: PaintViewModel) {
                 val bottomContentInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + GALLERY_BOTTOM
                 val showCollabBanner = vm.collab.showRecoveryBanner && vm.collab.recoverableSession != null && !vm.collab.isActive
 
-                val screenWPx = with(density) { containerWidth.toPx().coerceAtLeast(1f) }
-                val screenHPx = with(density) { containerHeight.toPx().coerceAtLeast(1f) }
-                val folderPivotX = lastClickedFolderBounds?.let { (it.center.x / screenWPx).coerceIn(0.08f, 0.92f) } ?: 0.5f
-                val folderPivotY = lastClickedFolderBounds?.let { (it.center.y / screenHPx).coerceIn(0.08f, 0.92f) } ?: 0.5f
-                val folderOrigin = TransformOrigin(folderPivotX, folderPivotY)
+                val folderOrigin = with(density) {
+                    galleryFolderOrigin(lastClickedFolderBounds, containerWidth.toPx(), containerHeight.toPx())
+                }
 
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // 画集原位展开/收拢: Procreate 放射式弹性破界展开与收拢归位
-                    AnimatedContent(
-                        targetState = currentFolder?.filePath,
-                        transitionSpec = {
-                            if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                                EnterTransition.None togetherWith ExitTransition.None
-                            } else if (targetState != null && initialState?.startsWith("$targetState/") != true) {
-                                (
-                                    fadeIn(Motion.exitTween(240)) +
-                                        scaleIn(
-                                            animationSpec = Motion.springSpec(dampingRatio = 0.78f, stiffness = 360f),
-                                            initialScale = 0.56f,
-                                            transformOrigin = folderOrigin,
-                                        )
-                                ).togetherWith(
-                                    fadeOut(Motion.exitTween(160)) +
-                                        scaleOut(
-                                            animationSpec = Motion.exitTween(200),
-                                            targetScale = 1.10f,
-                                        ),
-                                )
-                            } else {
-                                (
-                                    fadeIn(Motion.exitTween(240)) +
-                                        scaleIn(
-                                            animationSpec = Motion.exitTween(220),
-                                            initialScale = 1.08f,
-                                        )
-                                ).togetherWith(
-                                    fadeOut(Motion.exitTween(160)) +
-                                        scaleOut(
-                                            animationSpec = Motion.springSpec(dampingRatio = 0.84f, stiffness = 420f),
-                                            targetScale = 0.56f,
-                                            transformOrigin = folderOrigin,
-                                        ),
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                        label = "FolderTransition",
-                    ) { folderKey ->
+                    GalleryFolderTransition(currentFolder?.filePath, folderOrigin, { it }) { folderKey ->
                         // 入场级联记录器: 每个画集视图各自持有一份, 重新进入时重新播一次入场
                         val entranceTracker = remember(folderKey) { GalleryEntranceTracker() }
                         if (displayProjects.isEmpty()) {

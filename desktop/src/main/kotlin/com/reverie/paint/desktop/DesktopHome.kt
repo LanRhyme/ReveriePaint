@@ -111,23 +111,29 @@ private fun DesktopStatistics(prefs: DesktopPreferences, artworks: List<HomeArtw
     )
 }
 
+private data class GalleryScan(val artworks: List<HomeArtwork>, val complete: Boolean)
+
 @Composable
 internal fun DesktopHome(controller: DesktopController) {
     val state = controller.state
     val prefs = controller.prefs
     val colors = homePalette()
     var overlay by remember { mutableStateOf(false) }
+    var selecting by remember { mutableStateOf(false) }
+    val grid = rememberGalleryGridState(prefs.galleryFolders.current)
     var generation by remember { mutableIntStateOf(0) }
     val files = prefs.gallery
-    val artworks by produceState<List<HomeArtwork>>(emptyList(), files, generation) {
+    val scan by produceState(GalleryScan(emptyList(), false), files, generation) {
         // Limit work in flight and publish the first screen before scanning the rest of the index.
         val found = mutableListOf<HomeArtwork>()
-        for (batch in files.chunked(12)) {
+        val batches = files.chunked(12)
+        for ((index, batch) in batches.withIndex()) {
             found += withContext(Dispatchers.IO) { batch.mapNotNull(::readGalleryEntry) }
-            value = found.toList()
+            value = GalleryScan(found.toList(), index == batches.lastIndex)
         }
-        if (files.isEmpty()) value = emptyList()
+        if (files.isEmpty()) value = GalleryScan(emptyList(), true)
     }
+    val artworks = scan.artworks
     // Only visible cards need decoded pixels. A refresh invalidates even same-name replacements.
     val previewIo = remember { Dispatchers.IO.limitedParallelism(2) }
     val thumbnail: @Composable (HomeArtwork) -> ImageBitmap? = { item ->
@@ -151,7 +157,7 @@ internal fun DesktopHome(controller: DesktopController) {
     }
     val localOffset = TimeZone.getDefault().getOffset(now).toLong()
     val localNow = now + localOffset
-    val selection = if (controller.tab == 0 && state.homeEntry == 2) 1 else controller.tab
+    val selection = controller.homeTab
     val importGallery = galleryImporter(controller, selection == 1 && !overlay) { text ->
         scope.launch {
             feedback.dismiss()
@@ -164,13 +170,16 @@ internal fun DesktopHome(controller: DesktopController) {
     }
     LaunchedEffect(selection) {
         if (selection != 0) feedback.dismiss()
-        if (selection != 1) prefs.galleryFolders.enter("")
         if (selection != 2) initialPage = SettingsSubPage.MAIN
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.bg)) {
         val appearance = state.appearance
-        val recent = remember(artworks) { artworks.take(12) }
-        val hero = recent.find { it.key == appearance.homeHeroKey } ?: recent.firstOrNull()
+        val dashboard = remember(artworks) { dashboardArtworks(artworks) }
+        val hero = dashboard.hero(appearance.homeHeroKey)
+        // A selected cover may still be in a later batch. Repair stale paths only after the last one.
+        LaunchedEffect(scan.complete, hero?.key, appearance.homeHeroKey) {
+            if (scan.complete) appearance.homeHeroKey = hero?.key
+        }
         val notice = stringResource(Res.string.theme_home_shader_auto_disabled_toast)
         DesktopBackdrop(controller, selection == 2, hero) {
             appearance.homeShaderEnabled = false
@@ -180,6 +189,7 @@ internal fun DesktopHome(controller: DesktopController) {
             when (tab) {
                 0 -> HomeDashboard(
                     artworks, thumbnail, open, create,
+                    dashboard = dashboard, registerBack = { controller.dashboardBack = it },
                     selectedHero = hero?.key, onSelectHero = { appearance.homeHeroKey = it },
                     onQuickCreate = { width, height -> controller.session.create(width, height) },
                     onGallery = { controller.tab = 1 }, onSettings = { controller.tab = 2 },
@@ -231,7 +241,8 @@ internal fun DesktopHome(controller: DesktopController) {
                 1 -> HomeGallery(
                     artworks, thumbnail, open, create, onImport = importGallery,
                     onRefresh = { generation++ }, onForget = prefs::forgetProjects,
-                    preferences = prefs.galleryOptions, folders = prefs.galleryFolders,
+                    preferences = prefs.galleryOptions, folders = prefs.galleryFolders, grid = grid,
+                    hasCustomBg = prefs.wallpaper.image != null, onSelectionModeChange = { selecting = it },
                     files = remember(controller, copySuffix) {
                         controller.galleryFileActions(copySuffix) { message ->
                             scope.launch {
@@ -249,7 +260,7 @@ internal fun DesktopHome(controller: DesktopController) {
                     onRecovery = { controller.recoveryCopies() },
                     onOverlayChange = { overlay = it }, registerBack = { controller.galleryBack = it },
                 )
-                else -> DesktopSettings(controller, artworks, initialPage) { controller.tab = controller.startTab }
+                else -> DesktopSettings(controller, artworks, initialPage) { controller.tab = controller.backRootTab }
             }
         }
         val compact = maxWidth < 440.dp
@@ -260,7 +271,7 @@ internal fun DesktopHome(controller: DesktopController) {
             if (selection == 0 || selection == 1) {
                 RevoSnackbarHost(feedback, Modifier.align(Alignment.BottomCenter).padding(bottom = 86.dp))
             }
-            if (selection != 1 || !overlay) {
+            if (selection != 1 || !selecting) {
                 HomeNavigation(
                     colors, selection, { controller.tab = it }, create, Modifier.align(Alignment.BottomCenter),
                     showHomeTab = state.homeEntry != 2, compact = compact,
@@ -310,14 +321,14 @@ internal fun CreateProjectPage(controller: DesktopController) {
         maxLayers = ::maxCanvasLayers,
         back = { if (!controller.state.busy) controller.modal = null },
         registerBack = { controller.creationBack = it },
-        importImage = { options ->
+        importImage = { pigmentMixing ->
             controller.chooseFile({
                 assetChooser(
                     controller.owner, prefs.directory, imageTitle, DocumentFiles.documentImageExtensions, false,
                 )
             }) { image ->
-                controller.session.open(image, asTemplate = true, imagePigmentMixing = options.pigmentMixing) {
-                    controller.finishCreating(options)
+                controller.session.open(image, asTemplate = true, imagePigmentMixing = pigmentMixing) {
+                    controller.modal = null
                 }
             }
         },

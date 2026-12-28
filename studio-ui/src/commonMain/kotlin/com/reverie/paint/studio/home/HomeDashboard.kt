@@ -93,15 +93,17 @@ fun HomeDashboard(
     onStatistics: () -> Unit = onGallery,
     selectedHero: String? = null,
     onSelectHero: ((String) -> Unit)? = null,
+    registerBack: ((() -> Unit)?) -> Unit = {},
+    dashboard: DashboardArtworks<HomeArtwork> = remember(artworks) { dashboardArtworks(artworks) },
 ) {
     val colors = homePalette()
     val today = localEpochMillis.floorDiv(DAY)
     val hour = (localEpochMillis.mod(DAY) / 3_600_000).toInt()
     val chinese = Locale.current.language in setOf("zh", "cat")
     val labels = stringArrayResource(Res.array.dashboard_weekdays)
-    val recent = remember(artworks) { artworks.take(12) }
+    val recent = dashboard.recent
     var selected by remember { mutableStateOf<String?>(null) }
-    val hero = recent.find { it.key == (selectedHero ?: selected) } ?: recent.firstOrNull()
+    val hero = dashboard.hero(selectedHero ?: selected)
     val weeks = remember(artworks, today, localOffsetMillis, statistics) {
         statistics?.activityLevels() ?: run {
             val days = artworks.filter { it.modified > 0 }.map { (it.modified + localOffsetMillis).floorDiv(DAY) }
@@ -113,6 +115,11 @@ fun HomeDashboard(
     }
     val total = formatStrokeCount(strokes, Locale.current.toLanguageTag())
     var editing by remember { mutableStateOf(false) }
+    val back by rememberUpdatedState(registerBack)
+    DisposableEffect(editing) {
+        back(if (editing) ({ editing = false }) else null)
+        onDispose { back(null) }
+    }
     val cards = remember(layout) { layout.visibleCards().filterIsInstance<Builtin>() }
     val hidden = remember(layout) {
         layout.effectiveOrder().filterIsInstance<Builtin>().filter { it in layout.hidden }

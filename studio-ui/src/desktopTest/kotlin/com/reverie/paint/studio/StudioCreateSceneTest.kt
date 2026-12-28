@@ -33,7 +33,7 @@ class StudioCreateSceneTest {
         private var time = 0L
         private var visible by mutableStateOf(true)
         private val state = StudioState()
-        var imported = false
+        var importPigment: Boolean? = null
         var opened: String? = null
         var importCategory: String? = null
         private val paper = CanvasTemplate("paper", "Paper 12", "Boards", "template.ora")
@@ -43,7 +43,7 @@ class StudioCreateSceneTest {
                 if (visible) CanvasCreationPage(
                     state, 1600, 1100, emptyList(), {}, 8, { _, _ -> 20 },
                     back = { cancelled = true; visible = false },
-                    importImage = { imported = true },
+                    importImage = { importPigment = it },
                     registerBack = { backAction = it },
                     templates = { modifier, wide ->
                         TemplateBrowser(
@@ -198,7 +198,11 @@ class StudioCreateSceneTest {
     @Test fun openingOrLeavingThePageDoesNotCreateADocument() {
         Editor().use { ui ->
             ui.click(Res.string.create_from_image)
-            assertTrue(ui.imported)
+            assertEquals(false, ui.importPigment)
+            ui.click(Res.string.pigment_mixing)
+            ui.click(Res.string.home_quick_preset_animation)
+            ui.click(Res.string.create_from_image)
+            assertEquals(true, ui.importPigment)
             ui.click(Res.string.common_back)
             assertTrue(ui.cancelled)
             assertNull(ui.created)

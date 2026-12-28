@@ -124,6 +124,10 @@ fun <K : Any> HomeDashboardLayout(
         lastSwappedWith = null
     }
 
+    LaunchedEffect(isEditingLayout) {
+        if (!isEditingLayout) endCardDrag()
+    }
+
     val renderDraggableModule: @Composable (K, Modifier) -> Unit = { cardKey, mod ->
         key(cardKey) {
             val isBeingDragged = draggingCardId == cardKey

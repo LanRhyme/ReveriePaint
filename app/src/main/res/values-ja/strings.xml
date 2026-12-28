@@ -5227,9 +5227,6 @@
     <string name="workspace_setup_preview_body">ボタン、パネル、ラベルがこの比率で表示されます</string>
     <string name="workspace_setup_preview_title">スケールのライブプレビュー</string>
     <string name="workspace_setup_reset_scale">リセット</string>
-    <string name="workspace_setup_shader_desc">ホームとギャラリーの背景に、テーマ色に染まる柔らかな光の流れを表示します</string>
-    <string name="workspace_setup_shader_desc_perf_off">この端末の性能評価にもとづき、オフのままの方がスムーズです。オフを推奨します</string>
-    <string name="workspace_setup_shader_title">アニメーション背景</string>
     <string name="workspace_setup_subtitle">描きやすいレイアウトを選びましょう</string>
     <string name="workspace_setup_title">ReveriePaint へようこそ</string>
     <string name="stylus_huawei_model_pro_name">HUAWEI M-Pencil Pro</string>

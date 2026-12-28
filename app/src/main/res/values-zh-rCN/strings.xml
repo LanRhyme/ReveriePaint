@@ -5282,9 +5282,6 @@
     <string name="workspace_setup_home_desc_off">隐藏主页，启动直达画廊并精简底部导航栏</string>
     <string name="workspace_setup_home_enable">开启主页</string>
     <string name="workspace_setup_home_hide">仅保留画廊</string>
-    <string name="workspace_setup_shader_title">动态背景动画</string>
-    <string name="workspace_setup_shader_desc">在主页与画廊背后呈现柔和的主题色流光效果</string>
-    <string name="workspace_setup_shader_desc_perf_off">结合当前设备性能评估，建议保持关闭以保证流畅</string>
     <string name="workspace_setup_preview_title">缩放效果实时预览</string>
     <string name="workspace_setup_preview_body">界面控件与文本将以当前比例显示</string>
     <string name="workspace_setup_reset_scale">重置</string>

@@ -1,25 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.ui.dialog
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.reverie.paint.studio.WorkspaceSetupContent
 import com.reverie.paint.R
 import com.reverie.paint.core.DeviceUtils
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.keepWorkspaceSetup
 import com.reverie.paint.model.FloatingUiConfig
-import com.reverie.paint.model.HomeShaderPerfPolicy
+import com.reverie.paint.studio.ShaderPreference
+import com.reverie.paint.studio.rememberSetupBackdrop
 import com.reverie.paint.model.PanelAlignment
 import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.PanelPosition
@@ -63,29 +58,10 @@ fun WorkspaceSetupDialog(
     val upgrade = vm.workspaceSetupStage == WorkspaceSetupStage.UPGRADE
     var floating by rememberSaveable(stateSaver = floatingDraftSaver) { mutableStateOf(vm.floatingUiConfig) }
     var editing by rememberSaveable { mutableStateOf(false) }
-    var shader by rememberSaveable {
-        mutableStateOf(vm.homeShaderEnabled && (upgrade || vm.homeShaderPrecheckRecommended))
-    }
-    var userTouchedShader by rememberSaveable { mutableStateOf(false) }
-    var perfSuggestedOff by rememberSaveable { mutableStateOf(!upgrade && !vm.homeShaderPrecheckRecommended) }
-
     val expectedFrameMs = remember(context) { 1000f / DeviceUtils.displayRefreshRateHz(context) }
-    LaunchedEffect(upgrade, vm.homeShaderPrecheckRecommended) {
-        // Upgrades must not reinterpret the user's saved shader choice based on startup frames.
-        if (upgrade) return@LaunchedEffect
-        if (vm.homeShaderPrecheckRecommended) {
-            var last = withFrameNanos { it }
-            val samples = ArrayList<Float>(14)
-            repeat(14) {
-                val now = withFrameNanos { it }
-                samples.add((now - last) / 1_000_000f)
-                last = now
-            }
-            if (HomeShaderPerfPolicy.evaluatePrecheckSamples(samples, expectedFrameMs)) return@LaunchedEffect
-        }
-        perfSuggestedOff = true
-        if (!userTouchedShader) shader = false
-    }
+    val backdrop = rememberSetupBackdrop(
+        vm.homeShaderEnabled, expectedFrameMs, upgrade, vm.homeShaderPrecheckRecommended,
+    )
 
     PaintInputDialog(onDismissRequest = {}, maxWidth = 812.dp, containerColor = colors.panel, dismissible = false) {
         WorkspaceSetupContent(
@@ -93,18 +69,15 @@ fun WorkspaceSetupDialog(
             initialHome = vm.studioHomeVisible,
             uiScale = vm.appUiScale,
             fontScale = vm.appFontScale,
-            onComplete = { home, ui, font, layout -> onComplete(home, shader, ui, font, layout, floating) },
+            onComplete = { home, ui, font, layout ->
+                onComplete(home, backdrop.enabled, ui, font, layout, floating)
+            },
             onConfigureFloating = { editing = true },
             preview = { mode, size -> WorkspaceStylePreview(mode, floating, vm.leftHandMode, size) },
             onKeep = if (upgrade) vm::keepWorkspaceSetup else null,
             showStudioGuide = true,
             homeDescription = stringResource(R.string.workspace_setup_home_desc_on),
-            startupExtra = {
-                ShaderPreference(shader, perfSuggestedOff) {
-                    userTouchedShader = true
-                    shader = it
-                }
-            },
+            startupExtra = { ShaderPreference(backdrop.enabled, backdrop.suggestOff, backdrop::choose) },
         )
     }
     if (editing) {
@@ -114,26 +87,5 @@ fun WorkspaceSetupDialog(
             onConfirm = { floating = it },
             onDismiss = { editing = false },
         )
-    }
-}
-
-@Composable
-private fun ShaderPreference(shader: Boolean, perfSuggestedOff: Boolean, onShader: (Boolean) -> Unit) {
-    val colors = RevoTheme.colors
-    Row(
-        Modifier.fillMaxWidth().padding(top = 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                stringResource(R.string.workspace_setup_shader_title),
-                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.text,
-            )
-            val hint = if (perfSuggestedOff) R.string.workspace_setup_shader_desc_perf_off
-            else R.string.workspace_setup_shader_desc
-            Text(stringResource(hint), fontSize = 12.sp, lineHeight = 17.sp, color = colors.subText)
-        }
-        RevoSwitch(checked = shader, onCheckedChange = onShader)
     }
 }

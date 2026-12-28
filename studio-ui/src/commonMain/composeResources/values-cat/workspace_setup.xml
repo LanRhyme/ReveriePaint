@@ -26,4 +26,7 @@
     <string name="workspace_setup_ui_scale">界面大小</string>
     <string name="workspace_setup_upgrade_desc">新增了专业工作区，可以换个布局，也能保留原设置喵</string>
     <string name="workspace_setup_upgrade_title">挑个绘画布局喵</string>
+    <string name="workspace_setup_shader_desc">主页和画廊背后会悄悄飘着软绵绵的主题色流光喵</string>
+    <string name="workspace_setup_shader_desc_perf_off">看过你的设备性能，建议先关着更流畅喵</string>
+    <string name="workspace_setup_shader_title">动态背景动画</string>
 </resources>

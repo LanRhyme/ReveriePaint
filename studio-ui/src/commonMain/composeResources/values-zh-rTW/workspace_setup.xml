@@ -26,4 +26,7 @@
     <string name="workspace_setup_ui_scale">介面大小</string>
     <string name="workspace_setup_upgrade_desc">新增專業工作區，可切換佈局或保留原有設定</string>
     <string name="workspace_setup_upgrade_title">選擇繪畫佈局</string>
+    <string name="workspace_setup_shader_title">動態背景</string>
+    <string name="workspace_setup_shader_desc">在畫室首頁與畫廊顯示柔和的主題色流光</string>
+    <string name="workspace_setup_shader_desc_perf_off">依照裝置效能測試，建議關閉以維持流暢</string>
 </resources>

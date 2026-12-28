@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio.home
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.dp
 import kotlin.test.*
 
@@ -9,6 +12,33 @@ class GalleryTest {
     private val detailed = HomeArtwork("b", "bird", 2000, folder = "/Nature", strokes = 42)
     private val first = HomeArtwork("c", "Art", 1000, folder = "/Nature", strokes = 7)
     private val artworks = listOf(first, latest, detailed, latest.copy(name = "duplicate"))
+
+    @Test
+    fun folderPivotUsesLocalCardCenterAndDirectionUsesACompletePathSegment() {
+        assertEquals(TransformOrigin.Center, galleryFolderOrigin(null, 0f, 0f))
+        val card = Rect(120f, 120f, 180f, 180f)
+        assertEquals(TransformOrigin(.25f, .5f), galleryFolderOrigin(card, 400f, 200f, Offset(50f, 50f)))
+        assertEquals(TransformOrigin(.08f, .92f), galleryFolderOrigin(card, 400f, 100f, Offset(200f, 0f)))
+        assertTrue(openingFolder(null, "Series"))
+        assertTrue(openingFolder("", "Series"))
+        assertTrue(openingFolder("Series", "Series/Sketches"))
+        assertTrue(openingFolder("Series2", "Series"))
+        assertFalse(openingFolder("Series/Sketches", "Series"))
+        assertFalse(openingFolder("Series", null))
+        assertFalse(openingFolder("Series", ""))
+    }
+
+    @Test
+    fun continueCreatingUsesTenNewestDistinctFilesAndFallsBackWhenTheCoverDropsOut() {
+        val other = List(9) { HomeArtwork("p$it", "Page", 2500L + it) }
+        val dashboard = dashboardArtworks(artworks + other)
+        assertEquals(12, dashboard.all.size)
+        assertEquals(listOf(latest) + other.reversed(), dashboard.recent)
+        assertEquals(latest, dashboard.hero(null))
+        assertEquals(latest, dashboard.hero(first.key))
+        assertEquals(other.first(), dashboard.hero(other.first().key))
+        assertNull(dashboardArtworks(emptyList()).hero(latest.key))
+    }
 
     @Test
     fun searchesTitleAndParentCaseInsensitivelyAndPreservesUniqueKeys() {

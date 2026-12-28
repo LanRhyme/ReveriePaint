@@ -1,19 +1,108 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio.home
 
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.semantics.*
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.test.*
+import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoStyle
+import top.reverienook.revo.ui.RevoTheme
 
 @OptIn(ExperimentalComposeUiApi::class)
 class GallerySceneTest {
+    @Test
+    fun folderFramesCoexistOnlyDuringMotionAndHandleAnImmediateReturn() {
+        for (motion in listOf(RevoMotion.Smooth, RevoMotion.Fast, RevoMotion.Off)) {
+            val mounted = mutableSetOf<String>()
+            var path by mutableStateOf("")
+            val scene = ImageComposeScene(400, 300) {
+                RevoTheme(RevoStyle(motion = motion)) {
+                    GalleryFolderTransition(path, TransformOrigin(.2f, .3f), { it }) { folder ->
+                        DisposableEffect(folder) {
+                            mounted.add(folder)
+                            onDispose { mounted.remove(folder) }
+                        }
+                    }
+                }
+            }
+            var time = 0L
+            fun render(frames: Int) {
+                repeat(frames) {
+                    Snapshot.sendApplyNotifications()
+                    time += 16_000_000L
+                    scene.render(time).close()
+                }
+            }
+            try {
+                render(4)
+                assertEquals(setOf(""), mounted)
+                path = "Sketches"
+                render(4)
+                assertTrue(path in mounted)
+                assertEquals(motion != RevoMotion.Off, "" in mounted)
+                path = ""
+                render(80)
+                assertEquals(setOf(""), mounted)
+            } finally {
+                scene.close()
+            }
+        }
+    }
+
+    @Test
+    fun returningToGalleryKeepsTheFolderAndIndependentGridPositions() {
+        val artworks = List(80) { HomeArtwork("p$it", "Page $it", it.toLong()) }
+        val folders = GalleryFolders()
+        folders.create("Series", artworks.take(40).map { it.key }.toSet())
+        var visible by mutableStateOf(true)
+        lateinit var grid: LazyGridState
+        val scene = ImageComposeScene(720, 540) {
+            grid = rememberGalleryGridState(folders.current)
+            if (visible) HomeGallery(artworks, { null }, {}, {}, {}, folders = folders, grid = grid)
+        }
+        var time = 0L
+        fun render() {
+            repeat(4) {
+                Snapshot.sendApplyNotifications()
+                time += 50_000_000L
+                scene.render(time).close()
+            }
+        }
+        try {
+            render()
+            grid.requestScrollToItem(14)
+            render()
+            val root = grid.firstVisibleItemIndex
+            assertTrue(root > 0)
+            folders.enter(folders.folders.single())
+            render()
+            assertEquals(0, grid.firstVisibleItemIndex)
+            grid.requestScrollToItem(23)
+            render()
+            val child = grid.firstVisibleItemIndex
+            assertTrue(child > root)
+            visible = false
+            render()
+            visible = true
+            render()
+            assertEquals(child, grid.firstVisibleItemIndex)
+            folders.up()
+            render()
+            assertEquals(root, grid.firstVisibleItemIndex)
+        } finally {
+            scene.close()
+        }
+    }
+
     @Test
     fun galleryDispatchesCreateImportAndOpenAndExitsSelectionWithoutForgettingFiles() {
         val folders = GalleryFolders()
@@ -22,6 +111,7 @@ class GallerySceneTest {
         var notice = ""
         var back: (() -> Unit)? = null
         var overlay = false
+        var selecting = false
         var create = ""
         var importLabel = ""
         var select = ""
@@ -54,6 +144,7 @@ class GallerySceneTest {
                 onMessage = { notice = it },
                 onForget = { fail("Selection mode must not remove an artwork without confirmation") },
                 onOverlayChange = { overlay = it }, registerBack = { back = it },
+                onSelectionModeChange = { selecting = it },
             )
         }
         var clock = 0L
@@ -107,6 +198,7 @@ class GallerySceneTest {
         try {
             render()
             click(select)
+            assertTrue(selecting)
             assertTrue(overlay)
             assertNotNull(back).invoke()
             render()
@@ -118,6 +210,7 @@ class GallerySceneTest {
             artworks = listOf(HomeArtwork("work", "Artwork", 0, width = 320, height = 180, strokes = 12))
             render()
             click(select)
+            assertTrue(selecting)
             assertTrue(overlay)
             click("Artwork", card = true)
             findText(duplicate)
@@ -132,6 +225,7 @@ class GallerySceneTest {
             click("Artwork", card = true)
             assertEquals("work", result)
             click(search)
+            assertFalse(selecting)
             assertTrue(overlay)
             assertNotNull(back).invoke()
             render()

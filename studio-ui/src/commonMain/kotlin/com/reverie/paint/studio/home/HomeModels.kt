@@ -23,6 +23,16 @@ data class HomeArtwork(
     val dpi: Int? = null,
 )
 
+/** "Continue creating" follows file modification time, independent of gallery sort and open order. */
+class DashboardArtworks<T>(items: List<T>, private val path: (T) -> String, modified: (T) -> Long) {
+    val all = items.distinctBy(path).sortedByDescending(modified)
+    val recent = all.take(10)
+
+    fun hero(selected: String?): T? = recent.firstOrNull { path(it) == selected } ?: recent.firstOrNull()
+}
+
+fun dashboardArtworks(items: List<HomeArtwork>) = DashboardArtworks(items, HomeArtwork::key, HomeArtwork::modified)
+
 @Immutable
 data class HomePalette(
     val bg: Color,

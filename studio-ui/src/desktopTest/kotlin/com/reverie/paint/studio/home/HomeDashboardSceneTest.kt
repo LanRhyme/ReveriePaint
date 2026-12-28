@@ -36,6 +36,7 @@ class HomeDashboardSceneTest {
 
     @Test fun emptyHeroAndRecentArtworkUseDifferentActions() {
         var created = false
+        var back: (() -> Unit)? = null
         var newsId: String? = null
         var stats = false
         var size: Pair<Int, Int>? = null
@@ -45,7 +46,7 @@ class HomeDashboardSceneTest {
         val quotes = DailyQuoteActions({ null }, { _, _, _ -> null })
         val scene = ImageComposeScene(1440, 960) {
             HomeDashboard(
-                artworks = artworks.value, thumbnail = { null },
+                artworks = artworks.value, thumbnail = { null }, registerBack = { back = it },
                 onOpen = { opened = it.key }, onNew = { created = true },
                 onQuickCreate = { w, h -> size = w to h },
                 onQuickAnimation = { w, h -> animation = w to h },
@@ -95,6 +96,14 @@ class HomeDashboardSceneTest {
             draw()
         }
         try {
+            draw()
+            assertNull(back)
+            click(Res.string.home_edit_layout)
+            draw()
+            assertNotNull(back).invoke()
+            draw()
+            assertNull(back)
+            time += 750L
             draw()
             click(Res.string.home_hero_empty_cta)
             assertTrue(created)

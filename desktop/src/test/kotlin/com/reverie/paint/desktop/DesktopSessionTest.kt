@@ -725,6 +725,40 @@ class DesktopSessionTest {
         assertFalse(state.document.modified)
     }
 
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test
+    fun galleryLaunchStillReturnsHomeUnlessHiddenAndEscapeTargetsOnlyTheVisiblePage() {
+        event { controller.execute(Command.Home) }
+        waitForIo()
+        event {
+            fun escape() = controller.key(KeyEvent(Key.Escape, KeyEventType.KeyDown))
+            controller.completeSetup(true, 1f, 1f, state.style, true)
+            for (entry in 0..2) {
+                state.homeEntry = entry
+                val root = if (entry == 2) 1 else 0
+                assertEquals(if (entry == 0) 0 else 1, controller.startTab)
+                controller.tab = 2
+                // During the tab animation the outgoing page can still have a back handler.
+                controller.galleryBack = { fail("Hidden gallery received Escape") }
+                controller.settingsBack = { controller.settingsBack = null }
+                assertTrue(escape())
+                assertEquals(2, controller.homeTab)
+                assertTrue(escape())
+                assertEquals(root, controller.homeTab)
+                controller.tab = 1
+                controller.galleryBack = { controller.galleryBack = null }
+                assertTrue(escape())
+                assertEquals(1, controller.homeTab)
+                assertEquals(entry != 2, escape())
+                assertEquals(root, controller.homeTab)
+                controller.dashboardBack = { controller.dashboardBack = null }
+                assertEquals(entry != 2, escape())
+                controller.dashboardBack = null
+                assertFalse(escape())
+            }
+        }
+    }
+
     @Test
     fun guideWaitsForHomeAndAppliesTheSelectionOnlyOnce() {
         assertFalse(controller.setupRequired)
@@ -732,12 +766,15 @@ class DesktopSessionTest {
         waitForIo()
         assertTrue(controller.setupRequired)
         event {
-            controller.completeSetup(false, 1.1f, 1.2f, state.style)
-            controller.completeSetup(true, 1f, 1f, state.style)
+            state.appearance.homeShaderUserForced = true
+            controller.completeSetup(false, 1.1f, 1.2f, state.style, false)
+            controller.completeSetup(true, 1f, 1f, state.style, true)
         }
         assertFalse(controller.setupRequired)
         assertEquals(1, controller.tab)
         assertEquals(2, state.homeEntry)
+        assertFalse(state.appearance.homeShaderEnabled)
+        assertFalse(state.appearance.homeShaderUserForced)
         assertEquals(1.1f, state.appearance.uiScale)
         assertEquals(1.2f, state.appearance.fontScale)
     }

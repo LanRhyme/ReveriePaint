@@ -20,7 +20,7 @@ class StudioWorkspaceSetupSceneTest {
         var result: Result? = null
         private var time = 0L
         private val scene = ImageComposeScene(width, height) {
-            StudioWorkspaceSetup(uiScale = scale) { home, ui, font, style ->
+            StudioWorkspaceSetup(uiScale = scale) { home, ui, font, style, _ ->
                 result = Result(home, ui, font, style)
             }
         }
@@ -54,6 +54,16 @@ class StudioWorkspaceSetupSceneTest {
         }
 
         override fun close() = scene.close()
+    }
+
+    @Test fun performanceAdviceCannotOverrideAnExplicitBackdropChoice() {
+        val automatic = SetupBackdrop(true, false)
+        automatic.recommendOff()
+        assertFalse(automatic.enabled)
+        automatic.choose(true)
+        automatic.recommendOff()
+        assertTrue(automatic.enabled)
+        assertTrue(automatic.suggestOff)
     }
 
     @Test fun freshSetupDefaultsToStudioAndKeepsConfirmationVisibleOnShortWindows() {

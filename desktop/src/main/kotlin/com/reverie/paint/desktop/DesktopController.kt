@@ -86,12 +86,16 @@ internal class DesktopController(
     val setupRequired get() = !prefs.workspaceSetupCompleted && !painting && !settingsOverCanvas
     val startTab get() = if (state.homeEntry == 0) 0 else 1
     var tab by mutableIntStateOf(startTab)
+    // A gallery launch preference still allows returning home. Only hidden home changes the root.
+    val backRootTab get() = if (state.homeEntry == 2) 1 else 0
+    val homeTab get() = if (tab == 0) backRootTab else tab
     var startInTemplates = false
         private set
     var brushStudio by mutableStateOf(false)
     var settingsOverCanvas by mutableStateOf(false)
     var settingsStart by mutableStateOf(SettingsSubPage.MAIN)
     var creationBack: (() -> Unit)? = null
+    var dashboardBack: (() -> Unit)? = null
     var galleryBack: (() -> Unit)? = null
     var galleryDrop: ((List<File>) -> Unit)? = null
     val canImportGallery get() = !painting && !blocked && !state.busy && !setupRequired && !settingsOverCanvas
@@ -117,9 +121,13 @@ internal class DesktopController(
     private val blocked get() = modal != null || choosing || session.error != null ||
         state.palettes.managing || state.editingGradient || state.stamps.managing
 
-    fun completeSetup(home: Boolean, uiScale: Float, fontScale: Float, style: StudioLayoutStyle) {
+    fun completeSetup(
+        home: Boolean, uiScale: Float, fontScale: Float, style: StudioLayoutStyle, backdrop: Boolean,
+    ) {
         if (!setupRequired) return
         state.homeEntry = if (home) 0 else 2
+        state.appearance.homeShaderEnabled = backdrop
+        state.appearance.homeShaderUserForced = backdrop && state.appearance.homeShaderUserForced
         state.appearance.uiScale = uiScale
         state.appearance.fontScale = fontScale
         state.applyStyle(style)
@@ -168,10 +176,11 @@ internal class DesktopController(
             if (event.type != KeyEventType.KeyDown) return false
             if (event.key == Key.Escape) {
                 when {
-                    settingsBack != null -> settingsBack?.invoke()
+                    (settingsOverCanvas || homeTab == 2) && settingsBack != null -> settingsBack?.invoke()
                     settingsOverCanvas -> settingsOverCanvas = false
-                    galleryBack != null -> galleryBack?.invoke()
-                    tab != startTab -> tab = startTab
+                    homeTab == 1 && galleryBack != null -> galleryBack?.invoke()
+                    homeTab == 0 && dashboardBack != null -> dashboardBack?.invoke()
+                    homeTab != backRootTab -> tab = backRootTab
                     else -> return false
                 }
                 return true

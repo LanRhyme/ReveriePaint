@@ -5376,9 +5376,6 @@
     <string name="workspace_setup_home_desc_off">Hides Studio Home and starts directly in Gallery with a minimal bottom bar</string>
     <string name="workspace_setup_home_enable">Enable Home</string>
     <string name="workspace_setup_home_hide">Gallery Only</string>
-    <string name="workspace_setup_shader_title">Animated Backdrop</string>
-    <string name="workspace_setup_shader_desc">Soft theme-tinted ambient flow behind Home and Gallery</string>
-    <string name="workspace_setup_shader_desc_perf_off">Recommended off based on your device performance check</string>
     <string name="workspace_setup_preview_title">Live Scale Preview</string>
     <string name="workspace_setup_preview_body">Buttons, panels, and labels will use this proportion</string>
     <string name="workspace_setup_reset_scale">Reset</string>

@@ -283,7 +283,7 @@ internal fun StudioHomeContent(
         isEditingLayout = false
     }
 
-    val allArtworks = remember(vm.projects) {
+    val dashboard = remember(vm.projects) {
         val flattened = buildList {
             for (item in vm.projects) {
                 if (item.isFolder) {
@@ -293,15 +293,12 @@ internal fun StudioHomeContent(
                 }
             }
         }
-        flattened
-            .distinctBy { it.filePath }
-            .sortedByDescending { it.lastModified }
+        DashboardArtworks(flattened, { it.filePath }, { it.lastModified })
     }
 
-    val recentArtworks = remember(allArtworks) { allArtworks.take(10) }
-    val heroProject = remember(recentArtworks, selectedHeroPath) {
-        recentArtworks.firstOrNull { it.filePath == selectedHeroPath } ?: recentArtworks.firstOrNull()
-    }
+    val allArtworks = dashboard.all
+    val recentArtworks = dashboard.recent
+    val heroProject = dashboard.hero(selectedHeroPath)
 
     LaunchedEffect(heroProject?.filePath) {
         if (heroProject?.filePath != selectedHeroPath) {

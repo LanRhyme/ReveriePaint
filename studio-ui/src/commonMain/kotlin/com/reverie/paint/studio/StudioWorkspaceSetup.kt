@@ -14,8 +14,11 @@ fun StudioWorkspaceSetup(
     home: Boolean = true,
     uiScale: Float = 1f,
     fontScale: Float = 1f,
-    onComplete: (Boolean, Float, Float, StudioLayoutStyle) -> Unit,
+    backdropEnabled: Boolean = true,
+    expectedFrameMs: Float = 1000f / 60f,
+    onComplete: (Boolean, Float, Float, StudioLayoutStyle, Boolean) -> Unit,
 ) {
+    val backdrop = rememberSetupBackdrop(backdropEnabled, expectedFrameMs)
     var floating by remember { mutableStateOf(initial.floating) }
     var editing by remember { mutableStateOf(false) }
     RevoDialogSurface(
@@ -29,10 +32,11 @@ fun StudioWorkspaceSetup(
             fontScale = fontScale,
             onComplete = { enabled, ui, font, mode ->
                 val config = floating.copy(enabled = mode.legacyFloating(floating.enabled))
-                onComplete(enabled, ui, font, initial.copy(mode = mode, floating = config))
+                onComplete(enabled, ui, font, initial.copy(mode = mode, floating = config), backdrop.enabled)
             },
             onConfigureFloating = { editing = true },
             preview = { mode, size -> StudioModePreview(mode, floating, initial.leftHand, size, initial.tools) },
+            startupExtra = { ShaderPreference(backdrop.enabled, backdrop.suggestOff, backdrop::choose) },
             homeDescription = stringResource(Res.string.workspace_setup_home_desc_local),
         )
     }

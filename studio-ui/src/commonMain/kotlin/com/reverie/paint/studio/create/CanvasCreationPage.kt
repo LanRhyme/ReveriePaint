@@ -31,7 +31,7 @@ fun CanvasCreationPage(
     state: StudioState, screenWidth: Int, screenHeight: Int,
     presets: List<CanvasPresetItem>, savePresets: (List<CanvasPresetItem>) -> Unit, maxPresets: Int,
     maxLayers: (Int, Int) -> Int,
-    back: () -> Unit, importImage: (CanvasCreationOptions) -> Unit,
+    back: () -> Unit, importImage: (pigmentMixing: Boolean) -> Unit,
     templates: (@Composable (Modifier, Boolean) -> Unit)? = null,
     openTemplates: Boolean = false,
     targetFolder: String = "",
@@ -142,7 +142,7 @@ fun CanvasCreationPage(
                     section = destination
                 }
             }) {
-                CanvasImageAction(labels, { importImage(flags) }, enabled = !state.busy)
+                CanvasImageAction(labels, { importImage(flags.pigmentMixing) }, enabled = !state.busy)
             }
             if (targetFolder.isNotBlank()) CanvasTargetFolder(targetFolder, onDetach)
             if (current == CreateSection.Templates && templates != null) {
