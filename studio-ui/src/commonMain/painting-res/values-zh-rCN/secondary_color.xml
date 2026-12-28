@@ -1,0 +1,8 @@
+<resources>
+    <string name="shortcut_def_swap_colors">交换主副颜色</string>
+    <string name="shortcut_def_reset_colors">恢复默认颜色</string>
+    <string name="shortcut_toast_colors_reset">已恢复默认前景色与背景色</string>
+    <string name="gradient_dynamic_fg_bg">前景色-背景色</string>
+    <string name="gradient_dynamic_fg_trans">前景色-透明</string>
+    <string name="gradient_custom_presets">自定义预设</string>
+</resources>

@@ -13,6 +13,23 @@ class PresetDynamicsTest {
     private val base = "mask=0\nSize|1|pressure|1|0,0;1,1;\nh|0|fuzzy|0.5|0,1;1,0;"
 
     @Test
+    fun strokeBackgroundAlsoFeedsGradientTipsTexturesAndPaintopsWithoutColorSource() {
+        for (fields in listOf(
+            "@ColorSource=plain\n@TipApplication=3",
+            "@Engine=colorsmudge\n@ColorSource=plain\n@Texture=1\n@TextureMode=3",
+            "@ColorSource=plain\n@Airbrush=1\n@SecondaryMix=1",
+            "@Composite=normal\n@Eraser=0",
+        )) {
+            val preset = PresetDynamics.load("mask=-1\n$fields")
+            assertEquals("mask=-1\n@MixColor=255", preset.encodedForStroke(0xff0000ff.toInt()), fields)
+            assertEquals("", preset.encodedForStroke(-1), fields)
+            assertEquals("", preset.encoded, fields)
+        }
+        val disabled = PresetDynamics.load("mask=-1\n@ColorSource=plain\n@Texture=0\n@TextureMode=3")
+        assertEquals("", disabled.encodedForStroke(255))
+    }
+
+    @Test
     fun strokeAndColorEditsRoundTripAndResetIndependentlyFromCurvesAndTheCanvasColor() {
         val native = "$base\n@Engine=paintbrush\n@StrokeAuto=0\n@StrokeAxisX=1\n@SizeJitter=0\n@TipScatter=0" +
             "\n@ColorSource=plain\n@SecondaryMix=0\n@PressureMix=0\n@HueJitter=0"

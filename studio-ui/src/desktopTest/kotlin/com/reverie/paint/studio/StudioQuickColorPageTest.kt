@@ -12,6 +12,7 @@ import com.reverie.paint.model.workspace.DockRect
 import com.reverie.paint.model.workspace.PaletteAnchor
 import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
 import com.reverie.paint.studio.home.StudioTheme
+import com.reverie.paint.studio.resources.*
 import kotlin.test.*
 
 class StudioQuickColorPageTest {
@@ -53,6 +54,24 @@ class StudioQuickColorPageTest {
             panel.text("240°")
             panel.text("#0000FF")
             assertEquals(StudioColorTab.Harmony, state.colorTab)
+        }
+    }
+
+    @Test fun swappingToGrayResetsTheLocalHueAndDraggingPreservesTheSecondaryColor() {
+        state.color = Color.Blue
+        state.secondaryColor = Color.Gray
+        state.quickColorTab = 3
+        Panel(260, 330) { StudioTheme(state, painting = true) { StudioQuickColor(state) } }.use { panel ->
+            panel.text("240°")
+            panel.click(Res.string.palette_swap)
+            panel.settleDialog()
+            panel.text("0°")
+            assertEquals(Color.Blue, state.secondaryColor)
+            assertEquals(Color.Blue, state.previousColor)
+            panel.click(125f, panel.text("H").boundsInRoot.center.y)
+            assertEquals(Color.Gray.toArgb(), state.color.toArgb())
+            assertEquals(Color.Gray, state.previousColor)
+            assertEquals(Color.Blue, state.secondaryColor)
         }
     }
 

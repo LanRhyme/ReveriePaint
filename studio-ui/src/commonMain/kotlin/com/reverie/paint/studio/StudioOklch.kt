@@ -5,12 +5,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,10 +21,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.OklchColor
@@ -44,8 +47,8 @@ private fun OklchColor.relativeChroma(): Float {
 }
 
 /**
- * Keep the requested coordinates separate from the brush's quantized sRGB value. A drag is one
- * color choice, so swapping back restores the original ink even after hundreds of preview events.
+ * Keep the requested coordinates separate from the brush's quantized sRGB value. A drag updates
+ * the comparison baseline once on release and never overwrites the secondary color.
  */
 internal class OklchEditor(val state: StudioState) {
     private data class Start(val ink: Color, val sample: OklchColor, val ratio: Float)
@@ -63,6 +66,16 @@ internal class OklchEditor(val state: StudioState) {
         ink = state.color
         val next = OklchColor.fromRgbInt(ink.toArgb())
         sample = if (next.c < .005f) next.copy(h = sample.h) else next
+        ratio = sample.relativeChroma()
+    }
+
+    fun swap() {
+        if (state.busy) return
+        start = null
+        state.swapColors()
+        ink = state.color
+        // Unlike an external update, an explicit swap replaces even a gray or clipped sample.
+        sample = OklchColor.fromRgbInt(ink.toArgb())
         ratio = sample.relativeChroma()
     }
 
@@ -117,38 +130,51 @@ fun StudioOklch(state: StudioState) {
     val editor = remember(state) { OklchEditor(state) }
     LaunchedEffect(state.color) { editor.sync() }
     var picker by remember { mutableStateOf(Picker.Slice) }
+    val haptic = LocalHapticFeedback.current
+    val colors = RevoTheme.colors
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val fieldHeight = (maxHeight - 184.dp).coerceIn(100.dp, 320.dp)
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(start = 9.dp, end = 9.dp, top = 5.dp, bottom = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                QuickEditor(
-                    state, DockItem.COLOR, Icons.Rounded.Palette,
-                    stringResource(Res.string.quick_open_color), swatch = state.color,
-                ) { StudioColorPanel(state) }
-                RevoColorDot(
-                    state.previousColor, stringResource(Res.string.palette_swap),
-                    { if (!state.busy) state.selectColor(state.previousColor) }, size = 28.dp,
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                val title = stringResource(Res.string.quick_open_color)
+                QuickEditor(state, DockItem.COLOR, title, trigger = { open ->
+                    Text(
+                        stringResource(Res.string.quick_oklch_window_title),
+                        Modifier.weight(1f).semantics { contentDescription = title }.clickable(onClick = open),
+                        color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    )
+                }) { StudioColorPanel(state) }
+                PaintingOklchSwap(
+                    state.color, state.secondaryColor, stringResource(Res.string.palette_swap),
+                    enabled = !state.busy, onSwap = editor::swap,
                 )
-                Text(editor.sample.toHex(), color = RevoTheme.colors.text, fontSize = 12.sp)
-                if (!editor.sample.isInGamut()) {
-                    Text(stringResource(Res.string.oklch_clipped), color = RevoTheme.colors.error, fontSize = 11.sp)
-                }
             }
-            RevoSegmentedBar(
-                listOf(
-                    stringResource(Res.string.oklch_slice),
-                    stringResource(Res.string.oklch_wheel),
-                    stringResource(Res.string.oklch_sliders),
-                ),
-                picker.ordinal, { picker = Picker.entries[it] },
+            Spacer(Modifier.height(4.dp))
+            val labels = listOf(
+                stringResource(Res.string.oklch_slice),
+                stringResource(Res.string.oklch_wheel),
+                stringResource(Res.string.oklch_sliders),
             )
+            RevoSegmentedBar(
+                labels.size, picker.ordinal,
+                onSelect = {
+                    picker = Picker.entries[it]
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                },
+                modifier = Modifier.fillMaxWidth().height(26.dp),
+                trackColor = colors.panelHi.copy(alpha = .4f), pillColor = colors.accent.copy(alpha = .22f),
+                trackCornerRadius = RevoTheme.corners.sm, pillCornerRadius = RevoTheme.corners.xs, trackPadding = 2.dp,
+            ) { index, active ->
+                Text(
+                    labels[index], fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    color = if (active) colors.accent else colors.subText, maxLines = 1,
+                )
+            }
+            Spacer(Modifier.height(7.dp))
             when (picker) {
                 Picker.Slice -> {
                     ColorField(editor, wheel = false, Modifier.fillMaxWidth().height(fieldHeight))
@@ -160,7 +186,39 @@ fun StudioOklch(state: StudioState) {
                 }
                 Picker.Sliders -> Channel.entries.forEach { ChannelSlider(editor, it) }
             }
+            Spacer(Modifier.height(7.dp))
+            OklchHex(editor.sample)
         }
+    }
+}
+
+@Suppress("DEPRECATION")
+@Composable
+private fun OklchHex(sample: OklchColor) {
+    val colors = RevoTheme.colors
+    val clipboard = LocalClipboardManager.current
+    val hex = sample.toHex()
+    val inGamut = sample.isInGamut()
+    var copied by remember(hex) { mutableStateOf(false) }
+    if (copied) LaunchedEffect(hex) {
+        kotlinx.coroutines.delay(1200)
+        copied = false
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(RevoTheme.corners.smoothShape(6.dp))
+            .background(colors.panelHi.copy(alpha = .45f))
+            .clickable(onClickLabel = stringResource(Res.string.common_copy)) {
+                copied = runCatching { clipboard.setText(AnnotatedString(hex)) }.isSuccess
+            }.padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(hex, color = colors.text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        if (copied) Text("✓", color = colors.accent, fontSize = 11.sp)
+        Text(
+            if (inGamut) "sRGB OK" else stringResource(Res.string.oklch_clipped),
+            color = if (inGamut) colors.subText else colors.accent,
+            fontSize = 9.sp, fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 

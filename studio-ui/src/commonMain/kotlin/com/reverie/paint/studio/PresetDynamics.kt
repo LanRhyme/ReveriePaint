@@ -84,10 +84,14 @@ data class PresetDynamics private constructor(
     /** The secondary color belongs to the canvas. Only include it in the live stroke, never in saved edits. */
     fun encodedForStroke(secondaryArgb: Int): String {
         val rgb = secondaryArgb and 0xffffff
-        if (rgb == 0xffffff || smudgeActive || PresetField.ColorSource !in fields) return encoded
-        if (fields[PresetField.PressureMix] != "1" && fields[PresetField.ColorSource] != "gradient" &&
-            (fields[PresetField.SecondaryMix]?.toFloatOrNull() ?: 0f) <= 0f
-        ) return encoded
+        if (rgb == 0xffffff || fields.isEmpty()) return encoded
+        // Tips and textures can sample the canvas gradient even with a plain color source.
+        // Other paintops (e.g. spray) read the painter background directly, without ColorSource.
+        val gradient = fields[PresetField.ColorSource] == "gradient" || fields[PresetField.TipApplication] == "3" ||
+            (fields[PresetField.Texture] == "1" && fields[PresetField.TextureMode] == "3")
+        val mix = !smudgeActive && (fields[PresetField.PressureMix] == "1" ||
+            (fields[PresetField.SecondaryMix]?.toFloatOrNull() ?: 0f) > 0f)
+        if (!gradient && !mix && PresetField.ColorSource in fields) return encoded
         return encoded.ifEmpty { "mask=-1" } + "\n@MixColor=$rgb"
     }
 

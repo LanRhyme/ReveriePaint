@@ -155,17 +155,17 @@ private fun GradientOptions(state: StudioState) {
     val gradient = state.gradient
     var saved by remember(state) { mutableStateOf<List<GradientColorStop>?>(null) }
     val sources = listOf(
-        stringResource(Res.string.background_name), stringResource(Res.string.gradient_to_alpha),
-        stringResource(Res.string.gradients_custom),
+        stringResource(Res.string.gradient_dynamic_fg_trans), stringResource(Res.string.gradient_dynamic_fg_bg),
+        stringResource(Res.string.gradient_custom_presets),
     )
-    val source = if (gradient.stops.isNotEmpty()) 2 else if (state.fadeToTransparent) 1 else 0
+    val source = if (gradient.stops.isNotEmpty()) 2 else if (state.fadeToTransparent) 0 else 1
     fun switch(mode: Int) {
         if (mode == source) return
         if (mode == 2) {
             state.gradient = gradient.copy(stops = saved ?: gradient.effectiveStops(state))
         } else {
             if (source == 2) saved = gradient.stops
-            state.fadeToTransparent = mode == 1
+            state.fadeToTransparent = mode == 0
             state.gradient = gradient.copy(stops = emptyList())
         }
     }
@@ -282,7 +282,7 @@ private fun StopColor(
                 RevoColorDot(state.color, foreground, { rgb(state.color) }, size = 28.dp)
             }
             RevoTooltip(background) {
-                RevoColorDot(state.previousColor, background, { rgb(state.previousColor) }, size = 28.dp)
+                RevoColorDot(state.secondaryColor, background, { rgb(state.secondaryColor) }, size = 28.dp)
             }
             RevoTextButton(edit) { Text(color.paletteHex(), fontSize = 12.sp) }
         }

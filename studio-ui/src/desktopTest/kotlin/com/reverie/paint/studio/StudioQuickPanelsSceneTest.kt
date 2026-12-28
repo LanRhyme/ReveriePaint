@@ -225,7 +225,7 @@ class StudioQuickPanelsSceneTest {
     @Test fun quickColorSettingsStayOpenAcrossTogglesAndRetainThePickerAndEditor() {
         val state = ready()
         state.workspace = state.workspace.hide(COLOR)
-        val initial = state.color
+        state.secondaryColor = Color.Red
         val follows = state.quickColorFollowsStylus
         val hides = state.quickColorAutoHideOnStroke
         state.selectColor(Color(0xFF152031))
@@ -236,7 +236,8 @@ class StudioQuickPanelsSceneTest {
             RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioQuickColor(state) }
         }.use { panel ->
             panel.click(panel.control(Res.string.palette_swap))
-            assertEquals(initial, state.color)
+            assertEquals(Color.Red, state.color)
+            assertEquals(Color(0xFF152031), state.secondaryColor)
             assertEquals(Color(0xFF152031), state.previousColor)
             panel.click(panel.control(Res.string.common_settings))
             panel.click(panel.control(Res.string.quick_color_follow_stylus))

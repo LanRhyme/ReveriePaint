@@ -1395,7 +1395,7 @@ internal class DesktopSession(
         lock: LinearGuideStroke? = null,
         private val clock: DesktopStrokeClock? = null,
     ) : Runnable {
-        private val secondary = state.previousColor.toArgb()
+        private val secondary = state.secondaryColor.toArgb()
         private val surface = state.strokeSurface()
         private val guided = lock?.let { LinearGuideStroke.Buffered(it, ::acceptSample) }
         private var lastTime = 0L

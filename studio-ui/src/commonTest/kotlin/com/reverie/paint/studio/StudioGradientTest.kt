@@ -14,7 +14,8 @@ class StudioGradientTest {
     @Test fun dynamicColorAndTransparentEndpointsFollowTheStudioWithoutBakingInOpacityOrDirection() {
         val state = StudioState().apply {
             color = Color(0xFF149AF0)
-            previousColor = Color(0xFFB84BDA)
+            previousColor = Color.Yellow
+            secondaryColor = Color(0xFFB84BDA)
             opacity = .4f
         }
         val gradient = StudioGradient(kind = 4, repeat = 2, reverse = true)
@@ -29,6 +30,36 @@ class StudioGradientTest {
         )
         val custom = gradient.copy(stops = stops(.13f, .26f, .99f))
         assertEquals(custom.stops, custom.effectiveStops(state))
+    }
+
+    @Test fun choosingInkDoesNotChangeTheDynamicBackgroundAndCustomStopsStayFixedOnSwap() {
+        val state = StudioState()
+        val gradient = StudioGradient()
+        state.selectColor(Color.Green)
+        state.swapColors()
+        state.selectColor(Color.Red)
+        state.selectColor(Color.Blue)
+        val start = GradientColorStop(0f, 0xFF0000FF.toInt())
+        val end = GradientColorStop(1f, 0xFF00FF00.toInt())
+        assertEquals(Color.Red, state.previousColor)
+        assertEquals(listOf(start, end), gradient.effectiveStops(state))
+        val frozen = gradient.copy(stops = gradient.effectiveStops(state))
+        state.swapColors()
+        assertEquals(listOf(end.copy(position = 0f), start.copy(position = 1f)), gradient.effectiveStops(state))
+        state.resetColors()
+        assertEquals(0xFF000000.toInt(), gradient.effectiveStops(state).first().colorArgb)
+        assertEquals(0xFFFFFFFF.toInt(), gradient.effectiveStops(state).last().colorArgb)
+        assertEquals(listOf(start, end), frozen.effectiveStops(state))
+    }
+
+    @Test fun identicalPairRefreshesTheComparisonBaselineWithoutRestoringStaleInk() {
+        val state = StudioState()
+        state.secondaryColor = Color.Black
+        state.previousColor = Color.Red
+        state.swapColors()
+        assertEquals(Color.Black, state.color)
+        assertEquals(Color.Black, state.secondaryColor)
+        assertEquals(Color.Black, state.previousColor)
     }
 
     @Test fun customValidationMatchesTheFileBoundaryAndAllowsInsetEndpoints() {

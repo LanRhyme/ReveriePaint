@@ -1945,6 +1945,76 @@ class DesktopSessionTest {
         assertFalse(state.document.modified)
     }
 
+    private fun waitForPad(ready: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (System.nanoTime() < deadline) {
+            var done = false
+            event { done = ready() }
+            if (done) return
+            Thread.sleep(5)
+        }
+        fail("Scratchpad did not settle")
+    }
+
+    @Test
+    fun airbrushAndScratchpadFreezeTheSameSecondaryInkUntilTheNextPress() {
+        if (!state.kritaAvailable) return
+        event { state.presets.select("Basic_circle.kpp") }
+        waitForIo()
+        assertNull(session.error)
+        edit {
+            val preset = assertNotNull(state.activePreset)
+            state.presets.active = preset.copy(
+                flow = 1f,
+                dynamics = PresetDynamics.restore("mask=-1\n@SecondaryMix=1\n@Airbrush=1\n@AirbrushRate=60"),
+            )
+            state.diameter = 24f
+            state.opacity = 1f
+            state.color = Color.Red
+            state.previousColor = Color.Yellow
+            state.secondaryColor = Color.Blue
+            down(30f, 32f, 1f, StudioTool.Brush, 10L)
+            state.secondaryColor = Color.Green
+            move(64f, 32f, 1f, 80L)
+            up()
+        }
+        assertEquals(Color.Blue.toArgb(), pixel(30, 32))
+        assertEquals(Color.Blue.toArgb(), pixel(48, 32))
+        edit {
+            down(30f, 90f, 1f, StudioTool.Brush)
+            up()
+        }
+        assertEquals(Color.Green.toArgb(), pixel(30, 90))
+        val before = state.document
+        lateinit var pad: DesktopScratchpad
+        val pos = Offset(30f, 32f)
+        val point = PointerInputChange(
+            PointerId(1L), 10L, pos, true, 1f, 0L, pos, false, false, PointerType.Mouse,
+        )
+        event {
+            pad = session.brushPreview()
+            state.secondaryColor = Color.Blue
+            assertTrue(pad.begin(point, IntSize(128, 64), state.color, 1f))
+            state.secondaryColor = Color.Green
+            pad.finish(cancel = false)
+        }
+        try {
+            waitForPad { pad.canUndo }
+            event { assertEquals(pixel(30, 32), assertNotNull(pad.image).toPixelMap()[30, 32].toArgb()) }
+            assertSame(before, state.document)
+        } finally {
+            event { pad.dispose() }
+        }
+        edit {
+            state.secondaryColor = Color.White
+            down(30f, 150f, 1f, StudioTool.Brush)
+            up()
+        }
+        assertEquals(Color.White.toArgb(), pixel(30, 150))
+        assertEquals(Color.Blue.toArgb(), pixel(30, 32))
+        assertEquals(Color.Green.toArgb(), pixel(30, 90))
+    }
+
     @Test
     fun importedTipIsCapturedBeforeScratchpadWorkIsQueued() {
         val tip = ImportedTip("Half", 2, 2, byteArrayOf(-1, 0, -1, 0), 1f, 90f)
@@ -1968,16 +2038,6 @@ class DesktopSessionTest {
             assertTrue(pad.begin(point, IntSize(96, 96), Color.Red, 1f))
             state.stamps.select(null)
             pad.finish(cancel = false)
-        }
-        fun waitForPad(ready: () -> Boolean) {
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            while (System.nanoTime() < deadline) {
-                var done = false
-                event { done = ready() }
-                if (done) return
-                Thread.sleep(5)
-            }
-            fail("Scratchpad did not settle")
         }
         try {
             waitForPad { pad.canUndo }
@@ -2763,10 +2823,13 @@ class DesktopSessionTest {
     @Test
     fun gradientFreezesBothColorsAtPressAndCancelsWithoutPainting() {
         edit {
-            state.color = Color.Red
-            state.previousColor = Color.Blue
+            state.secondaryColor = Color.Blue
+            state.selectColor(Color.Yellow)
+            state.selectColor(Color.Red)
+            assertEquals(Color.Yellow, state.previousColor)
             down(200f, 20f, 1f, StudioTool.LinearGradient)
-            state.previousColor = Color.Green
+            state.secondaryColor = Color.Green
+            state.selectColor(Color.Magenta)
             state.fadeToTransparent = true
             move(400f, 20f, 1f)
             assertTrue(state.gradientEnd.isSpecified)
@@ -2778,6 +2841,7 @@ class DesktopSessionTest {
         assertEquals(Color.Blue.toArgb(), pixel(501, 20))
         edit {
             command(Command.Undo)
+            state.selectColor(Color.Red)
             down(100f, 100f, 1f, StudioTool.RadialGradient)
             move(220f, 100f, 1f)
             cancel()

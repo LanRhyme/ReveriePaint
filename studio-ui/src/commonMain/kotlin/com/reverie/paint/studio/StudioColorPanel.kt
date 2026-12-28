@@ -13,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.ColorHarmonyMode
@@ -43,22 +45,29 @@ internal val palette = listOf(
 
 @Composable
 fun StudioColorPanel(state: StudioState, popup: Boolean = false) {
-    StudioColorEditor(state, state.brushColors) { _, page ->
+    val cursor = rememberStudioHsv(state.brushColors, state.colorModel)
+    val swap = { state.swapPickerColors(cursor) }
+    StudioColorEditor(state, state.brushColors, cursor) { _, page ->
         // In the rail popup the wheel and square use the same intrinsic height as on Android.
         // Short viewports still need a weighted, scrollable picker to keep the tabs reachable.
         if (popup) {
             BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp)) {
                 val field = state.colorTab == StudioColorTab.Wheel || state.colorTab == StudioColorTab.Square
-                ColorPanelContent(state, !field || maxHeight < 420.dp, page)
+                ColorPanelContent(state, !field || maxHeight < 420.dp, swap, page)
             }
         } else {
-            ColorPanelContent(state, embedded = true, page)
+            ColorPanelContent(state, embedded = true, swap, page)
         }
     }
 }
 
 @Composable
-private fun ColorPanelContent(state: StudioState, embedded: Boolean, page: @Composable (Int, Boolean) -> Unit) {
+private fun ColorPanelContent(
+    state: StudioState,
+    embedded: Boolean,
+    onSwap: () -> Unit,
+    page: @Composable (Int, Boolean) -> Unit,
+) {
     PaintingColorPanel(
         modifier = Modifier,
         embedded = embedded,
@@ -66,14 +75,20 @@ private fun ColorPanelContent(state: StudioState, embedded: Boolean, page: @Comp
         header = {
             val swap = stringResource(Res.string.palette_swap)
             PaintingColorHeader(
-                stringResource(state.colorTab.title), state.color, state.previousColor,
-                Modifier.clickable(onClickLabel = swap) { state.selectColor(state.previousColor) },
+                stringResource(state.colorTab.title), state.color, state.secondaryColor,
+                Modifier.semantics { contentDescription = swap }.clickable(onClickLabel = swap, onClick = onSwap),
             )
         },
         tabs = {
             PaintingColorTabs(state.colorTab.ordinal, { state.colorTab = StudioColorTab.entries[it] })
         },
     ) { page(it, embedded) }
+}
+
+// Explicitly swapping to gray resets this panel's hue. An external picker change preserves it.
+internal fun StudioState.swapPickerColors(cursor: MutableState<Hsv>) {
+    cursor.value = Hsv.from(secondaryColor, 0f, colorModel)
+    swapColors()
 }
 
 @Composable
@@ -92,9 +107,10 @@ internal fun rememberStudioHsv(selection: StudioColorSelection, model: String): 
 internal fun StudioColorEditor(
     state: StudioState,
     selection: StudioColorSelection,
+    cursor: MutableState<Hsv> = rememberStudioHsv(selection, state.colorModel),
     content: @Composable (editHex: () -> Unit, page: @Composable (Int, Boolean) -> Unit) -> Unit,
 ) {
-    var hsv by rememberStudioHsv(selection, state.colorModel)
+    var hsv by cursor
     fun select(next: Hsv) {
         hsv = next
         selection.color = next.color
@@ -219,14 +235,14 @@ private fun GradientMode(state: StudioState) {
         if (state.gradient.stops.isEmpty()) {
             RevoSegmentedBar(
                 listOf(
-                    stringResource(Res.string.gradient_to_color),
-                    stringResource(Res.string.gradient_to_alpha),
+                    stringResource(Res.string.gradient_dynamic_fg_trans),
+                    stringResource(Res.string.gradient_dynamic_fg_bg),
                 ),
-                if (state.fadeToTransparent) 1 else 0, { state.fadeToTransparent = it == 1 },
+                if (state.fadeToTransparent) 0 else 1, { state.fadeToTransparent = it == 0 },
                 Modifier.weight(1f),
             )
         } else {
-            Text(stringResource(Res.string.gradients_custom), Modifier.weight(1f), fontSize = 12.sp)
+            Text(stringResource(Res.string.gradient_custom_presets), Modifier.weight(1f), fontSize = 12.sp)
         }
         ActionIcon(Icons.Rounded.Tune, stringResource(Res.string.gradients_title), !state.busy) {
             state.editingGradient = true

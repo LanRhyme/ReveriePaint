@@ -221,9 +221,9 @@ private fun StudioStatus(
                 StudioTool.LinearGradient, StudioTool.RadialGradient ->
                     state.gradient.title() + "   " + stringResource(
                         when {
-                            state.gradient.stops.isNotEmpty() -> Res.string.gradients_custom
-                            state.fadeToTransparent -> Res.string.gradient_to_alpha
-                            else -> Res.string.gradient_to_color
+                            state.gradient.stops.isNotEmpty() -> Res.string.gradient_custom_presets
+                            state.fadeToTransparent -> Res.string.gradient_dynamic_fg_trans
+                            else -> Res.string.gradient_dynamic_fg_bg
                         },
                     )
                 else -> state.tool.shapeType?.let {

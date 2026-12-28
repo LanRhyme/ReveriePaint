@@ -840,7 +840,6 @@
     <string name="shortcut_def_eraser">Eraser Tool</string>
     <string name="shortcut_def_smudge">Smudge Tool</string>
     <string name="shortcut_def_color">Color Tool</string>
-    <string name="shortcut_def_swap_colors">Swap Colors</string>
     <string name="shortcut_def_pan_canvas">Pan Canvas</string>
     <string name="shortcut_def_zoom_in">Zoom In</string>
     <string name="shortcut_def_zoom_out">Zoom Out</string>
@@ -903,7 +902,6 @@
     <string name="shortcut_section_plugin_filters">Plugin Filters</string>
     <string name="shortcut_def_brush_prev_preset">Previous Brush Preset</string>
     <string name="shortcut_def_brush_next_preset">Next Brush Preset</string>
-    <string name="shortcut_def_reset_colors">Reset Colors</string>
     <string name="shortcut_def_eraser_mode">Toggle Eraser Mode</string>
     <string name="shortcut_def_zoom_100">Zoom to 100%</string>
     <string name="shortcut_def_fit_canvas">Fit Canvas</string>
@@ -960,7 +958,6 @@
     <string name="shortcut_preset_csp">Clip Studio Paint</string>
     <string name="shortcut_preset_one_hand">One Hand (No Ctrl)</string>
     <string name="shortcut_preset_applied">Scheme applied: %1$s</string>
-    <string name="shortcut_toast_colors_reset">Default foreground and background restored</string>
     <string name="shortcut_toast_onion_on">Onion skin on</string>
     <string name="shortcut_toast_onion_off">Onion skin off</string>
 
@@ -1505,7 +1502,6 @@
 
     <!-- Quick OKLCH Strings -->
     <string name="tool_quick_oklch">OKLCH Color</string>
-    <string name="quick_oklch_window_title" translatable="false">OKLCH</string>
     <string name="quick_action_toggle_quick_oklch">OKLCH Color</string>
     <string name="oklch_view_lc">Slice</string>
     <string name="oklch_view_wheel">Wheel</string>
@@ -2510,9 +2506,6 @@
     <string name="gradient_dither">Dither</string>
     <string name="gradient_blend_mode">Blend</string>
     <string name="gradient_opacity">Opacity</string>
-    <string name="gradient_dynamic_fg_bg">FG to BG</string>
-    <string name="gradient_dynamic_fg_trans">FG to Trans</string>
-    <string name="gradient_custom_presets">Custom Presets</string>
     <string name="gradient_builtin_presets">Classic Presets</string>
     <string name="gradient_save_preset">Save Preset</string>
     <string name="gradient_preset_name_hint">Preset Name</string>

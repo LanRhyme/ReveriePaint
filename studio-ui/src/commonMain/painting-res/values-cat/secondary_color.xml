@@ -1,0 +1,8 @@
+<resources>
+    <string name="shortcut_def_swap_colors">主副色对调</string>
+    <string name="gradient_dynamic_fg_bg">前景色-背景色</string>
+    <string name="gradient_dynamic_fg_trans">前景色-透明</string>
+    <string name="gradient_custom_presets">自定义预设</string>
+    <string name="shortcut_def_reset_colors">恢复默认的前景背景色</string>
+    <string name="shortcut_toast_colors_reset">前景色和背景色都恢复成黑白啦喵</string>
+</resources>

@@ -1,0 +1,9 @@
+<resources>
+    <string name="shortcut_def_swap_colors">Swap Colors</string>
+    <string name="shortcut_def_reset_colors">Reset Colors</string>
+    <string name="shortcut_toast_colors_reset">Default foreground and background restored</string>
+    <string name="quick_oklch_window_title" translatable="false">OKLCH</string>
+    <string name="gradient_dynamic_fg_bg">FG to BG</string>
+    <string name="gradient_dynamic_fg_trans">FG to Trans</string>
+    <string name="gradient_custom_presets">Custom Presets</string>
+</resources>

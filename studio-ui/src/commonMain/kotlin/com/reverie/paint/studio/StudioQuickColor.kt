@@ -1,13 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -16,10 +11,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -28,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.studio.resources.*
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
@@ -42,16 +32,17 @@ internal fun quickColorModelLabel(model: String): String = when (model) {
 
 @Composable
 fun StudioQuickColor(state: StudioState) {
+    val cursor = rememberStudioHsv(state.brushColors, state.colorModel)
     val index = state.quickColorTab.coerceIn(0, 3)
     Column(
         Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        QuickColorHeader(state)
+        QuickColorHeader(state) { state.swapPickerColors(cursor) }
         Spacer(Modifier.height(4.dp))
         // Keep one picker session for every page so the hue survives a switch while the ink is gray.
         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-            StudioQuickColorPage(state, index)
+            StudioQuickColorPage(state, index, cursor)
         }
         Spacer(Modifier.height(5.dp))
         PaintingColorTabs(index, { state.quickColorTab = it }, compact = true) { tab ->
@@ -69,7 +60,7 @@ fun StudioQuickColor(state: StudioState) {
 }
 
 @Composable
-private fun QuickColorHeader(state: StudioState) {
+private fun QuickColorHeader(state: StudioState, onSwap: () -> Unit) {
     val colors = RevoTheme.colors
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         val openEditor = stringResource(Res.string.quick_open_color)
@@ -92,7 +83,9 @@ private fun QuickColorHeader(state: StudioState) {
             }
         }) { StudioColorPanel(state) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            QuickColorSwap(state.color, state.previousColor) { state.selectColor(state.previousColor) }
+            PaintingQuickColorSwap(
+                state.color, state.secondaryColor, stringResource(Res.string.palette_swap), onSwap = onSwap,
+            )
             QuickColorSettings(state)
             if (state.windows.temporaryColor != null) {
                 RevoIconButton(
@@ -102,53 +95,6 @@ private fun QuickColorHeader(state: StudioState) {
                     Text("✕", color = tint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun QuickColorSwap(current: Color, previous: Color, swap: () -> Unit) {
-    val motion = RevoTheme.motion
-    val source = remember { MutableInteractionSource() }
-    val haptic = LocalHapticFeedback.current
-    val label = stringResource(Res.string.palette_swap)
-    var target by remember { mutableFloatStateOf(0f) }
-    val angle by animateFloatAsState(
-        target, motion.springSpec(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow),
-        label = "swapColorRotation",
-    )
-    val pulse = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
-    Box(
-        Modifier.size(32.dp, 22.dp).pressScale(source).semantics { contentDescription = label }
-            .clickable(interactionSource = source, indication = null) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                target += 180f
-                if (motion != RevoMotion.Off) {
-                    scope.launch {
-                        pulse.snapTo(1f)
-                        pulse.animateTo(0f, motion.exitTween(260))
-                    }
-                }
-                swap()
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        val p = pulse.value
-        if (p > .001f) {
-            Box(
-                Modifier.matchParentSize().graphicsLayer {
-                    scaleX = 1f + .45f * (1f - p)
-                    scaleY = scaleX
-                    alpha = p * .7f
-                }.background(current.copy(alpha = .45f * p), RevoTheme.corners.smoothShape(6.dp)),
-            )
-        }
-        val shape = RevoTheme.corners.smoothShape(3.5.dp)
-        val swatch = Modifier.size(16.dp).clip(shape).border(.5.dp, RevoTheme.colors.hairline, shape)
-        Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = angle }) {
-            Box(swatch.align(Alignment.BottomEnd).background(previous))
-            Box(swatch.align(Alignment.TopStart).background(current))
         }
     }
 }

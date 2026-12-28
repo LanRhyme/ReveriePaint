@@ -24,6 +24,29 @@ class StudioModifiersTest {
     private val keyboard = state.keyboard
     private var cancelled = false
 
+    @Test fun swapAndResetUseTheIndependentSecondaryAndDoNotRepeatOrStealTextInput() {
+        state.secondaryColor = Color.Blue
+        state.selectColor(Color.Green)
+        state.selectColor(Color.Red)
+        assertTrue(send(Key.X))
+        assertTrue(send(Key.X))
+        assertEquals(Color.Blue, state.color)
+        assertEquals(Color.Red, state.secondaryColor)
+        assertEquals(Color.Red, state.previousColor)
+        send(Key.X, release = true)
+        state.editingText = true
+        assertFalse(send(Key.D))
+        state.editingText = false
+        assertFalse(send(Key.D, drawing = true))
+        assertEquals(Color.Blue, state.color)
+        assertTrue(send(Key.D))
+        assertEquals(Color.Black, state.color)
+        assertEquals(Color.White, state.secondaryColor)
+        assertEquals(Color.Blue, state.previousColor)
+        assertNotNull(state.actions.message)
+        assertFalse(state.document.modified)
+    }
+
     private fun send(key: Key, release: Boolean = false, ctrl: Boolean = false, drawing: Boolean = false): Boolean {
         val event = KeyEvent(key, if (release) KeyEventType.KeyUp else KeyEventType.KeyDown, isCtrlPressed = ctrl)
         return studioKey(state, event, drawing, { cancelled = true }) { fail("Unexpected command") }

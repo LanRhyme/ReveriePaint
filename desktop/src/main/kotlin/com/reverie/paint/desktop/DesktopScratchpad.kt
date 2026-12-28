@@ -217,7 +217,7 @@ internal class DesktopScratchpad(
         start.surface = state.strokeSurface()
         start.stamp = stamp
         start.mask = mask
-        start.secondary = state.previousColor.toArgb()
+        start.secondary = state.secondaryColor.toArgb()
         start.tip = state.autoTip
         start.ink = ink.copy(alpha = state.opacity).toArgb()
         start.diameter = diameter

@@ -116,6 +116,23 @@ class KritaBrushStrokeTest {
         assertEquals(original, Core.presetDynamics())
     }
 
+    @Test fun gradientTipsAndTexturesReadTheStrokeBackgroundWithoutChangingPlainInk() {
+        if (!Core.hasKritaBrushes()) return
+        val original = prepare()
+        val plain = draw("")
+        for (options in listOf(
+            "@Tip=3_rake.png\n@TipApplication=3",
+            "@Texture=1\n@Pattern=01_canvas.png\n@TextureMode=3",
+        )) {
+            val preset = PresetDynamics.load(original, PresetDynamics.restore("mask=-1\n$options"))
+            val red = draw(preset.encodedForStroke(0xffff0000.toInt()))
+            val blue = draw(preset.encodedForStroke(0xff0000ff.toInt()))
+            assertFalse(red.contentEquals(blue), options)
+            assertEquals(original, Core.presetDynamics())
+        }
+        assertContentEquals(plain, draw(""))
+    }
+
     @Test fun colorSourcesPressureAndSecondaryColorUseTheActualPaintOpAndDoNotLeak() {
         if (!Core.hasKritaBrushes()) return
         val original = prepare()

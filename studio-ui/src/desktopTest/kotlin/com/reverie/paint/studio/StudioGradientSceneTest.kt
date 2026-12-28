@@ -213,7 +213,7 @@ class StudioGradientSceneTest {
     @Test fun hexadecimalEditsPreserveStopAlphaAndNeverChangeTheMainColor() {
         Editor().use { ui ->
             val foreground = ui.state.color
-            ui.click(Res.string.gradient_to_alpha)
+            ui.click(Res.string.gradient_dynamic_fg_trans)
             ui.click(Res.string.gradients_add)
             ui.adjust(Res.string.gradients_position, .7f)
             ui.adjust(Res.string.opacity, .5f)
@@ -231,12 +231,15 @@ class StudioGradientSceneTest {
             assertEquals(GradientColorStop(.7f, 0x807B4569.toInt()), stops[1])
             assertEquals(0, stops.last().colorArgb ushr 24)
             assertEquals(foreground, ui.state.color)
-            ui.click(Res.string.background_name)
+            ui.click(Res.string.gradient_dynamic_fg_bg)
             assertTrue(ui.state.gradient.stops.isEmpty())
-            ui.click(Res.string.gradients_custom)
+            ui.click(Res.string.gradient_custom_presets)
             assertEquals(stops, ui.state.gradient.stops)
+            ui.state.previousColor = Color.Green
+            ui.state.secondaryColor = Color.Blue
             ui.click(Res.string.gradients_background)
-            assertEquals(Color.White.copy(alpha = .5f), Color(ui.state.gradient.stops[1].colorArgb))
+            assertEquals(Color.Blue.copy(alpha = .5f), Color(ui.state.gradient.stops[1].colorArgb))
+            assertEquals(Color.Green, ui.state.previousColor)
         }
     }
 

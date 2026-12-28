@@ -29,6 +29,28 @@ class StudioOklchTest {
         assertEquals(OklchColor.fromRgbInt(initial.toArgb()), editor.sample)
     }
 
+    @Test fun explicitSwapReplacesTheRequestedCoordinatesEvenForGrayOrTheSameRgb() {
+        val state = StudioState().apply { secondaryColor = Color.Gray }
+        val editor = OklchEditor(state)
+        editor.preview(OklchColor(.5f, .35f, 140f))
+        editor.finish()
+        val clipped = state.color
+        editor.swap()
+        assertEquals(OklchColor.fromRgbInt(Color.Gray.toArgb()), editor.sample)
+        assertEquals(clipped, state.secondaryColor)
+        editor.swap()
+        assertEquals(OklchColor.fromRgbInt(clipped.toArgb()), editor.sample)
+        assertEquals(Color.Gray, state.secondaryColor)
+
+        editor.preview(OklchColor(.65f, 0f, 212f))
+        state.secondaryColor = state.color
+        val gray = state.color
+        editor.swap()
+        editor.finish(cancelled = true)
+        assertEquals(gray, state.color)
+        assertEquals(OklchColor.fromRgbInt(gray.toArgb()), editor.sample)
+    }
+
     @Test fun neutralInkKeepsHueAndAChromaDragReturnsToTheSameHue() {
         val state = StudioState()
         val editor = OklchEditor(state)

@@ -572,7 +572,6 @@
     <string name="shortcut_def_eraser">橡皮工具</string>
     <string name="shortcut_def_smudge">涂抹工具</string>
     <string name="shortcut_def_color">颜色工具</string>
-    <string name="shortcut_def_swap_colors">主副色对调</string>
     <string name="shortcut_def_pan_canvas">挪动画布</string>
     <string name="shortcut_def_zoom_in">画布放大</string>
     <string name="shortcut_def_zoom_out">画布缩小</string>
@@ -1778,9 +1777,6 @@
     <string name="gradient_dither">防断层</string>
     <string name="gradient_blend_mode">混合</string>
     <string name="gradient_opacity">不透明度</string>
-    <string name="gradient_dynamic_fg_bg">前景色-背景色</string>
-    <string name="gradient_dynamic_fg_trans">前景色-透明</string>
-    <string name="gradient_custom_presets">自定义预设</string>
     <string name="gradient_builtin_presets">经典预设</string>
     <string name="gradient_save_preset">藏好预设</string>
     <string name="gradient_preset_name_hint">给预设起个名喵</string>
@@ -3147,7 +3143,6 @@
     <string name="shortcut_section_anim_frame">帧与洋葱皮</string>
     <string name="shortcut_def_brush_prev_preset">换上一个画笔预设</string>
     <string name="shortcut_def_brush_next_preset">换下一个画笔预设</string>
-    <string name="shortcut_def_reset_colors">恢复默认的前景背景色</string>
     <string name="shortcut_def_eraser_mode">橡皮模式开关</string>
     <string name="shortcut_def_zoom_100">缩放至 100%</string>
     <string name="shortcut_def_fit_canvas">整张画纸收进屏幕</string>
@@ -3202,7 +3197,6 @@
     <string name="shortcut_preset_default">默认 (Krita)</string>
     <string name="shortcut_preset_one_hand">单爪操作 (无 Ctrl)</string>
     <string name="shortcut_preset_applied">换好这个方案啦喵：%1$s</string>
-    <string name="shortcut_toast_colors_reset">前景色和背景色都恢复成黑白啦喵</string>
     <string name="shortcut_toast_onion_on">洋葱皮打开啦喵</string>
     <string name="shortcut_toast_onion_off">洋葱皮关掉啦喵</string>
     <string name="shortcut_search_hint">嗅嗅动作或按键喵…</string>

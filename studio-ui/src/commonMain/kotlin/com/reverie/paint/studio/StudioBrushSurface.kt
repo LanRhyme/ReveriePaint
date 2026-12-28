@@ -100,7 +100,7 @@ internal fun StudioBrushSurface(
                 if (source != null) {
                     PaintingBrushColorSource(
                         BrushValue(source) { change(PresetField.ColorSource, it) },
-                        state.color, state.previousColor,
+                        state.color, state.secondaryColor,
                         number(PresetField.SecondaryMix), flag(PresetField.PressureMix), slider,
                         showMix = mixes,
                     )

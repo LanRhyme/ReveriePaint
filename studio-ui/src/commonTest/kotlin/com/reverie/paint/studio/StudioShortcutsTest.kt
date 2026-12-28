@@ -98,6 +98,17 @@ class StudioShortcutsTest {
         assertNull(oneHand.owner("Ctrl+["))
     }
 
+    @Test fun colorShortcutsMatchAndroidAndExistingOverridesTakePriorityOverNewDefaults() {
+        assertEquals(InkAction.Swap, StudioShortcuts.Default.owner("X"))
+        assertEquals(InkAction.ResetColors, StudioShortcuts.Default.owner("D"))
+        val old = StudioShortcuts.decode("tool_brush\tD")
+        assertEquals(StudioTool.Brush, old.owner("D"))
+        assertTrue(old.keys(InkAction.ResetColors).isEmpty())
+        val custom = StudioShortcuts.decode("reset_colors\tF6")
+        assertNull(custom.owner("D"))
+        assertEquals(InkAction.ResetColors, StudioShortcuts.decode(custom.encode()).owner("F6"))
+    }
+
     @Test fun explicitTransferKeepsTheOtherKeyAndPersistsUnbinding() {
         val initial = StudioShortcuts.Default
         assertFailsWith<IllegalArgumentException> { initial.assign(StudioTool.Brush, 1, "Ctrl+Y") }

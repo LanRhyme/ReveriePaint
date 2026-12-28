@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.input.pointer.PointerEventType.Companion.Move
 import androidx.compose.ui.input.pointer.PointerEventType.Companion.Press
@@ -88,6 +89,7 @@ class StudioOklchSceneTest {
     @Test fun draggingSliceWritesOneColorChoiceAndFocusLossRollsBack() = Panel().use { panel ->
         val state = panel.state
         val initial = state.color
+        state.secondaryColor = Color.Cyan
         val center = panel.control(Res.string.oklch_slice_description).boundsInRoot.center
         panel.pointer(Press, center)
         panel.pointer(Move, center + Offset(20f, 35f))
@@ -103,8 +105,14 @@ class StudioOklchSceneTest {
         panel.pointer(Release, center)
         assertEquals(initial, state.previousColor)
         assertNotEquals(initial, state.color)
+        val selected = state.color
+        assertEquals(Color.Cyan, state.secondaryColor)
         panel.click(Res.string.palette_swap)
-        assertEquals(initial, state.color)
+        assertEquals(Color.Cyan, state.color)
+        assertEquals(selected, state.previousColor)
+        assertEquals(selected, state.secondaryColor)
+        panel.click(Res.string.palette_swap)
+        assertEquals(selected, state.color)
     }
 
     @Test fun changingModesUsesTheSameInkAndShowsGamutClipping() = Panel().use { panel ->
@@ -115,10 +123,10 @@ class StudioOklchSceneTest {
         panel.pointer(Release, right)
         panel.slide(Res.string.oklch_lightness, .5f)
         val expected = OklchColor(.5f, OklchColor.MAX_CHROMA, 0f)
-        assertEquals(androidx.compose.ui.graphics.Color(expected.toRgbInt()), panel.state.color)
+        assertEquals(Color(expected.toRgbInt()), panel.state.color)
         panel.click(Res.string.oklch_sliders)
         panel.slide(Res.string.oklch_chroma, 1f)
         panel.control(Res.string.oklch_clipped)
-        assertEquals(androidx.compose.ui.graphics.Color(expected.toRgbInt()), panel.state.color)
+        assertEquals(Color(expected.toRgbInt()), panel.state.color)
     }
 }

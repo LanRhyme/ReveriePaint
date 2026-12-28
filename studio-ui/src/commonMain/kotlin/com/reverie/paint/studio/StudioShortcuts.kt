@@ -28,7 +28,8 @@ internal enum class InkAction(
     override val title: StringResource,
     key: String? = null,
 ) : StudioAction {
-    Swap("swap_colors", Res.string.palette_swap, "X"),
+    Swap("swap_colors", Res.string.shortcut_def_swap_colors, "X"),
+    ResetColors("reset_colors", Res.string.shortcut_def_reset_colors, "D"),
     Smaller("brush_size_dec", Res.string.keys_smaller, "["),
     Larger("brush_size_inc", Res.string.keys_larger, "]"),
     DecreaseOpacity("brush_opacity_dec", Res.string.shortcut_def_brush_opacity_dec, OPACITY_DECREASE_SHORTCUT),
@@ -202,7 +203,7 @@ class StudioShortcuts private constructor(private val overrides: Map<String, Lis
             // Keep the other key of a two-key action (e.g. Ctrl+T) if only its new key is taken.
             val claimed = overrides.values.flatten().toSet()
             for (action in listOf(
-                InkAction.DecreaseOpacity, InkAction.IncreaseOpacity, InkAction.ToggleEraser,
+                InkAction.DecreaseOpacity, InkAction.IncreaseOpacity, InkAction.ToggleEraser, InkAction.ResetColors,
                 Command.PreviousFrame, Command.NextFrame, Command.Mirror, Command.Transform, Command.Crop,
                 StudioTool.Select, StudioTool.MagicWand, StudioTool.Lasso, StudioTool.Fill, StudioTool.LinearGradient,
                 StudioTool.Zoom,

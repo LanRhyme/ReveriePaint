@@ -9,10 +9,14 @@ import androidx.compose.ui.Modifier
 import top.reverienook.revo.ui.*
 
 @Composable
-internal fun StudioQuickColorPage(state: StudioState, index: Int) {
+internal fun StudioQuickColorPage(
+    state: StudioState,
+    index: Int,
+    cursor: MutableState<Hsv> = rememberStudioHsv(state.brushColors, state.colorModel),
+) {
     val selection = state.brushColors
     val model = state.colorModel
-    var hsv by rememberStudioHsv(selection, model)
+    var hsv by cursor
     val motion = RevoTheme.motion
     AnimatedContent(
         index, Modifier.fillMaxSize(), contentAlignment = Alignment.Center,

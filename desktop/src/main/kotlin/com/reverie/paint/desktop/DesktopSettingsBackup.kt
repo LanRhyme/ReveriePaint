@@ -67,6 +67,7 @@ internal fun StudioState.captureSettingsBackup(
         "layerHeaderInheritAlpha" to layerHeaderInheritAlpha,
         "layerFlashEnabled" to layerFlash.enabled,
         "brush_size_scales_with_canvas" to brushSizeScalesWithCanvas,
+        "brushSecondaryColor" to secondaryColor.hex(),
         // Android stores these under settings/layout (BackupPreferenceKeys).
         "brushCursorMode" to appearance.cursor.brushMode,
         "eraserCursorMode" to appearance.cursor.eraserMode,
@@ -201,6 +202,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
         val palette = values["themeStyle"] as? String
         val contrast = values["themeContrast"] as? String
         val accent = (values["accentColor"] as? String)?.rgb()
+        val secondary = (values["brushSecondaryColor"] as? String)?.rgb()
         val background = values["canvasBgColor"] as? String
         val canvas = background?.takeUnless { it == "DEFAULT" }?.rgb()
         val layout = (values["workspace_layout_mode"] as? String)?.let { WorkspaceMode.valueOf(it) }
@@ -222,7 +224,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             "uiCornerScale", "uiOpacity", "popupPanelOpacity", "paintingUiScale", "quickSliderHeightDp",
             "layerFlashEnabled",
             "quick_slider_style", "layerRowHeightDp", "layerHeaderInheritAlpha", "selection_mask_opacity",
-            "brush_size_scales_with_canvas",
+            "brush_size_scales_with_canvas", "brushSecondaryColor",
             "brushCursorMode", "eraserCursorMode", "cursorStyleMode", "cursorOutlineReflectsActualSize",
         )
         if (values.keys.none { it in supported || it in quickShapeKeys } && sizes.isEmpty()) return
@@ -239,6 +241,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             if (palette != null && palette in styles) options.palette = palette
             if (contrast != null && contrast in setOf("STANDARD", "HIGH", "SOFT")) options.contrast = contrast
             if (accent != null) state.accent = accent
+            if (secondary != null) state.secondaryColor = secondary
             if (background != null) options.canvasBackground = canvas
             (values["custom_accent"] as? Boolean)?.let { options.customAccent = it }
             (values["app_ui_scale"] as? Float)?.let { options.uiScale = AppScaleConfig.sanitizeUiScale(it) }

@@ -1,0 +1,8 @@
+<resources>
+    <string name="shortcut_def_swap_colors">メインカラーとサブカラーを切り替え</string>
+    <string name="gradient_dynamic_fg_bg">描画色→背景色</string>
+    <string name="gradient_dynamic_fg_trans">描画色→透明</string>
+    <string name="gradient_custom_presets">カスタムプリセット</string>
+    <string name="shortcut_def_reset_colors">デフォルト色にリセット</string>
+    <string name="shortcut_toast_colors_reset">描画色と背景色を初期値に戻しました</string>
+</resources>

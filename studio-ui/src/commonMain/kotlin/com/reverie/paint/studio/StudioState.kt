@@ -454,6 +454,8 @@ class StudioState {
         }
 
     var color by brushColors::color
+    /** Stable background ink for gradients and brush mixing, independent of the comparison swatch. */
+    var secondaryColor by mutableStateOf(Color.White)
     var previousColor by brushColors::previousColor
     var fadeToTransparent by mutableStateOf(false)
     var gradientStart by mutableStateOf(Offset.Unspecified)
@@ -530,6 +532,20 @@ class StudioState {
     }
 
     fun selectColor(next: Color) = brushColors.selectColor(next)
+
+    fun swapColors() {
+        val foreground = color
+        previousColor = foreground
+        color = secondaryColor
+        secondaryColor = foreground
+    }
+
+    internal fun resetColors() {
+        previousColor = color
+        color = Color.Black
+        secondaryColor = Color.White
+        actions.show(Res.string.shortcut_toast_colors_reset, Res.drawable.ic_palette)
+    }
 
     fun available(command: Command): Boolean = !busy && when (command) {
         Command.Fit, Command.ActualSize, Command.ZoomIn, Command.ZoomOut, Command.RotateLeft,

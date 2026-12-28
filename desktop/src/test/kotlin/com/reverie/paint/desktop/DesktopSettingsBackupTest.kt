@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import com.reverie.paint.model.AuthorProfile
 import com.reverie.paint.model.DragAction
 import com.reverie.paint.model.HomeShaderPreset
@@ -60,6 +61,7 @@ class DesktopSettingsBackupTest {
             appearance.autoHidePanelsOnStroke = false
             appearance.gestures = CanvasGestureOptions(150, false, 13f)
             appearance.colorWheelCompareEnabled = false
+            secondaryColor = Color.Blue
             quickColorTab = 3
             quickColorFollowsStylus = false
             quickColorAutoHideOnStroke = true
@@ -90,6 +92,7 @@ class DesktopSettingsBackupTest {
         }
         val backup = SettingsBackup.read(file)
         assertEquals(2, backup.settings["renderScheduleMode"])
+        assertEquals("#0000FF", backup.settings["brushSecondaryColor"])
         assertEquals(3, backup.settings["quick_color_tab"])
         assertEquals(false, backup.settings["quick_color_follows_stylus"])
         assertEquals(true, backup.settings["quick_color_auto_hide_on_stroke"])
@@ -142,6 +145,7 @@ class DesktopSettingsBackupTest {
         assertFalse(restored.appearance.autoHidePanelsOnStroke)
         assertEquals(original.appearance.gestures, restored.appearance.gestures)
         assertFalse(restored.appearance.colorWheelCompareEnabled)
+        assertEquals(Color.Blue, restored.secondaryColor)
         assertEquals(3, restored.quickColorTab)
         assertFalse(restored.quickColorFollowsStylus)
         assertTrue(restored.quickColorAutoHideOnStroke)
@@ -212,6 +216,23 @@ class DesktopSettingsBackupTest {
         assertEquals(QuickShapeOptions(), restoreQuickShapeOptions("{"))
         val invalid = mapOf("quickShapeHoldDelayMs" to 2000, "quickShapeCurveEnabled" to 0)
         assertEquals(options.copy(delayMs = 1200), options.restored(invalid))
+    }
+
+    @Test fun androidSecondaryBrushColorImportsWithoutReplacingTheForegroundOrComparisonColor() {
+        val state = StudioState().apply {
+            color = Color.Red
+            previousColor = Color.Green
+        }
+        val backup = SettingsBackup(settings = mapOf("brushSecondaryColor" to "#13cd6a"))
+        val plan = PreparedSettingsBackup(backup)
+        assertEquals(setOf(SETTINGS_LAYOUT), plan.categories)
+        plan.apply(plan.categories, state, DesktopPreferences(root))
+        assertEquals(Color(0xFF13CD6A), state.secondaryColor)
+        assertEquals(Color.Red, state.color)
+        assertEquals(Color.Green, state.previousColor)
+        assertFailsWith<IllegalArgumentException> {
+            PreparedSettingsBackup(SettingsBackup(settings = mapOf("brushSecondaryColor" to "#notrgb")))
+        }
     }
 
     @Test fun partialAndroidQuickColorImportsOnlyChangeValidLayoutValues() {

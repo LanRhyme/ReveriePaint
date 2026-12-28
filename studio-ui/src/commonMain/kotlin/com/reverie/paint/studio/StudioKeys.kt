@@ -70,7 +70,8 @@ internal fun StudioState.activate(action: StudioAction, execute: (Command) -> Un
             if (action == StudioTool.Zoom && tool == StudioTool.Zoom) restoreTool(previousZoomTool)
             else tool = action
         }
-        InkAction.Swap -> selectColor(previousColor)
+        InkAction.Swap -> swapColors()
+        InkAction.ResetColors -> resetColors()
         InkAction.Smaller, InkAction.Larger -> {
             resizeTip(if (action == InkAction.Larger) 1.25f else 1f / 1.25f)
             toolPreview.show(size = true)

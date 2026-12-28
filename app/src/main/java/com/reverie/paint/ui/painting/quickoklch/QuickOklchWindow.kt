@@ -83,6 +83,7 @@ import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.isFloatingWindowUnpositioned
 import com.reverie.paint.model.resolveCollapseTransitionOrigin
+import com.reverie.paint.studio.PaintingOklchSwap
 import com.reverie.paint.ui.components.PanelCloseButton
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
@@ -427,38 +428,14 @@ fun QuickOklchWindow(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 // 前背景色交换预览
-                                val swapSource = remember { MutableInteractionSource() }
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp, 22.dp)
-                                        .pressScale(swapSource)
-                                        .clickable(
-                                            interactionSource = swapSource,
-                                            indication = null,
-                                        ) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            val targetHex = vm.brushSecondaryColor
-                                            currentOklch = OklchColor.fromHex(targetHex)
-                                            lastSelfHex = targetHex
-                                            vm.swapColors()
-                                        },
+                                PaintingOklchSwap(
+                                    parsedCurrentColor, parsedSecondaryColor,
+                                    stringResource(R.string.shortcut_def_swap_colors), Morandi.hairline,
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(17.dp)
-                                            .align(Alignment.BottomEnd)
-                                            .clip(CircleShape)
-                                            .background(parsedSecondaryColor)
-                                            .border(1.dp, Morandi.hairline, CircleShape)
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(17.dp)
-                                            .align(Alignment.TopStart)
-                                            .clip(CircleShape)
-                                            .background(parsedCurrentColor)
-                                            .border(1.2.dp, Color.White.copy(alpha = 0.7f), CircleShape)
-                                    )
+                                    val targetHex = vm.brushSecondaryColor
+                                    currentOklch = OklchColor.fromHex(targetHex)
+                                    lastSelfHex = targetHex
+                                    vm.swapColors()
                                 }
 
                                 if (!embedded) PanelCloseButton(onClose = onClose)

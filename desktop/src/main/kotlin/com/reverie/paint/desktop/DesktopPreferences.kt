@@ -390,7 +390,10 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.restoreBrushDiameter(read("diameter")?.toFloatOrNull()?.takeIf { it in 1f..512f } ?: state.tip.diameter)
         state.opacity = read("opacity")?.toFloatOrNull()?.takeIf { it in 0f..1f } ?: state.opacity
         read("color")?.toIntOrNull()?.let { state.color = Color(it) }
-        (read("previous_color") ?: read("previousColor"))?.toIntOrNull()?.let { state.previousColor = Color(it) }
+        val previous = read("previous_color") ?: read("previousColor")
+        previous?.toIntOrNull()?.let { state.previousColor = Color(it) }
+        // Older desktop profiles used the comparison color as the secondary brush color too.
+        (read("secondary_color") ?: previous)?.toIntOrNull()?.let { state.secondaryColor = Color(it) }
         windowWidth = read("width")?.toIntOrNull()?.takeIf { it in 320..32768 } ?: windowWidth
         windowHeight = read("height")?.toIntOrNull()?.takeIf { it in 240..32768 } ?: windowHeight
         maximized = read("maximized")?.toBooleanStrictOrNull() ?: maximized
@@ -577,6 +580,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("opacity", state.opacity.toString())
             setProperty(PORTABLE_BRUSH_FLOW, state.portableBrushFlow.toString())
             setProperty("color", state.color.toArgb().toString())
+            setProperty("secondary_color", state.secondaryColor.toArgb().toString())
             setProperty("previous_color", state.previousColor.toArgb().toString())
             setProperty("width", windowWidth.toString())
             setProperty("height", windowHeight.toString())

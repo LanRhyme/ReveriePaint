@@ -7,6 +7,7 @@ import com.reverie.paint.studio.create.CanvasPresetItem
 import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.KritaShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -204,6 +205,27 @@ class DesktopPreferencesTest {
             file.appendText("quick_color_tab=$invalid\n")
             checkDefaults()
         }
+    }
+
+    @Test fun previousColorOnlySeedsTheSecondaryBrushColorForLegacyProfiles() {
+        fun restore() = StudioState().also(DesktopPreferences(root)::restore)
+        assertEquals(Color.White, restore().secondaryColor)
+        for (key in listOf("previous_color", "previousColor")) {
+            file.writeText("version=1\n$key=${Color.Blue.toArgb()}\n")
+            val migrated = restore()
+            assertEquals(Color.Blue, migrated.previousColor)
+            assertEquals(Color.Blue, migrated.secondaryColor)
+
+            migrated.previousColor = Color.Red
+            DesktopPreferences(root).save(migrated)
+            val reopened = restore()
+            assertEquals(Color.Red, reopened.previousColor)
+            assertEquals(Color.Blue, reopened.secondaryColor)
+        }
+        file.appendText("\nsecondary_color=invalid\n")
+        val damaged = restore()
+        assertEquals(Color.Red, damaged.previousColor)
+        assertEquals(Color.White, damaged.secondaryColor)
     }
 
     @Test fun colorSelectionRestoresAllModifiersButNeverATemporaryReference() {

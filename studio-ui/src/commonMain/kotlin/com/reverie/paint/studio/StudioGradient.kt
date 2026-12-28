@@ -26,7 +26,7 @@ data class StudioGradient(
     fun effectiveStops(state: StudioState): List<GradientColorStop> {
         if (validStops(stops)) return stops
         val foreground = state.color.toArgb()
-        val end = if (state.fadeToTransparent) foreground and 0x00ffffff else state.previousColor.toArgb()
+        val end = if (state.fadeToTransparent) foreground and 0x00ffffff else state.secondaryColor.toArgb()
         return listOf(GradientColorStop(0f, foreground), GradientColorStop(1f, end))
     }
 }

@@ -592,13 +592,6 @@ bool applyColorSource(Settings &s, QMap<QString, QString> &pending)
         if (source == "pattern_locked") source = "lockedpattern";
         s.setProperty("ColorSource/Type", source);
     }
-    if (pending.contains("MixColor")) {
-        const auto text = pending.take("MixColor");
-        bool ok;
-        const int rgb = text.toInt(&ok);
-        if (!ok || rgb < 0 || rgb > 0xffffff || text != QString::number(rgb)) return false;
-        s.setProperty("ReverieBackground", rgb);
-    }
     if (!pending.contains("SecondaryMix") && !pending.contains("PressureMix")) return true;
     double amount = secondaryMix(s);
     if (pending.contains("SecondaryMix")) {
@@ -816,6 +809,14 @@ bool applyBrushOptions(const KisPaintOpPresetSP &preset, const QMap<QString, QSt
         if (pending.contains(field.name) && !writeField(s, field, pending.take(field.name))) valid = false;
     });
     if (!valid) return false;
+    // The canvas background is a painter resource shared by all paintops.
+    if (pending.contains("MixColor")) {
+        const auto text = pending.take("MixColor");
+        bool ok;
+        const int rgb = text.toInt(&ok);
+        if (!ok || rgb < 0 || rgb > 0xffffff || text != QString::number(rgb)) return false;
+        s.setProperty("ReverieBackground", rgb);
+    }
     if (textured(preset->paintOp().id())) {
         if (!applyColorSource(s, pending)) return false;
         if (pending.contains("Pattern")) {

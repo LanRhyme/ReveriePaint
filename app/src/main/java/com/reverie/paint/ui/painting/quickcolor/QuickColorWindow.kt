@@ -11,11 +11,7 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandIn
 import androidx.compose.animation.shrinkOut
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import com.reverie.paint.ui.theme.PaintCornerShape
-import kotlinx.coroutines.launch
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -37,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -75,6 +70,7 @@ import com.reverie.paint.ui.painting.floatingGripGestures
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.panels.ColorPanelBottomTabs
 import com.reverie.paint.studio.PaintingQuickColorPage
+import com.reverie.paint.studio.PaintingQuickColorSwap
 import com.reverie.paint.ui.painting.panels.NumericValueInputDialog
 import com.reverie.paint.ui.painting.panels.SquarePaletteSwatchesGrid
 import com.reverie.paint.ui.painting.panels.parseColorHexOrDefault
@@ -86,6 +82,7 @@ import dev.chrisbanes.haze.HazeState
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoPanelTransition
+import top.reverienook.revo.ui.RevoMotion
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.pressScale
 
@@ -436,87 +433,21 @@ fun QuickColorWindow(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                val swapSource = remember { MutableInteractionSource() }
-                                var swapRotationTarget by remember { mutableFloatStateOf(0f) }
-                                val swapRotationAnim by animateFloatAsState(
-                                    targetValue = swapRotationTarget,
-                                    animationSpec = spring(
-                                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
-                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
-                                    ),
-                                    label = "swapColorRotation",
-                                )
-                                val swapPulseAnim = remember { androidx.compose.animation.core.Animatable(0f) }
-                                val swapScope = rememberCoroutineScope()
-
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp, 22.dp)
-                                        .pressScale(swapSource)
-                                        .clickable(
-                                            interactionSource = swapSource,
-                                            indication = null,
-                                        ) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            swapRotationTarget += 180f
-                                            swapScope.launch {
-                                                swapPulseAnim.snapTo(1f)
-                                                swapPulseAnim.animateTo(
-                                                    targetValue = 0f,
-                                                    animationSpec = tween(260),
-                                                )
-                                            }
-                                            val targetHex = vm.brushSecondaryColor
-                                            try {
-                                                val c = android.graphics.Color.parseColor(targetHex)
-                                                val modelHsv = rgbToHsvModel(c, vm.colorModel)
-                                                hue = modelHsv[0]
-                                                sat = modelHsv[1]
-                                                valB = modelHsv[2]
-                                            } catch (_: Exception) {}
-                                            lastSelfUpdatedHex = ""
-                                            vm.swapColors()
-                                        },
-                                    contentAlignment = Alignment.Center,
+                                PaintingQuickColorSwap(
+                                    parsedCurrentColor, parsedSecondaryColor,
+                                    stringResource(R.string.shortcut_def_swap_colors), Morandi.hairline,
+                                    motion = RevoMotion.Smooth,
                                 ) {
-                                    if (swapPulseAnim.value > 0.001f) {
-                                        val p = swapPulseAnim.value
-                                        Box(
-                                            modifier = Modifier
-                                                .matchParentSize()
-                                                .graphicsLayer {
-                                                    scaleX = 1f + 0.45f * (1f - p)
-                                                    scaleY = 1f + 0.45f * (1f - p)
-                                                    alpha = p * 0.7f
-                                                }
-                                                .background(parsedCurrentColor.copy(alpha = 0.45f * p), Theme.cornerShape(6.dp))
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .graphicsLayer { rotationZ = swapRotationAnim },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        // 背景色块 (右下)
-                                        Box(
-                                            modifier = Modifier
-                                                .size(16.dp)
-                                                .align(Alignment.BottomEnd)
-                                                .clip(Theme.cornerShape(3.5.dp))
-                                                .background(parsedSecondaryColor)
-                                                .border(0.5.dp, Morandi.hairline, Theme.cornerShape(3.5.dp))
-                                        )
-                                        // 前景色块 (左上)
-                                        Box(
-                                            modifier = Modifier
-                                                .size(16.dp)
-                                                .align(Alignment.TopStart)
-                                                .clip(Theme.cornerShape(3.5.dp))
-                                                .background(parsedCurrentColor)
-                                                .border(0.5.dp, Morandi.hairline, Theme.cornerShape(3.5.dp))
-                                        )
-                                    }
+                                    val targetHex = vm.brushSecondaryColor
+                                    try {
+                                        val c = android.graphics.Color.parseColor(targetHex)
+                                        val modelHsv = rgbToHsvModel(c, vm.colorModel)
+                                        hue = modelHsv[0]
+                                        sat = modelHsv[1]
+                                        valB = modelHsv[2]
+                                    } catch (_: Exception) {}
+                                    lastSelfUpdatedHex = ""
+                                    vm.swapColors()
                                 }
 
                                 // 面板偏好菜单：这两项都是"用户各有习惯"的行为，
