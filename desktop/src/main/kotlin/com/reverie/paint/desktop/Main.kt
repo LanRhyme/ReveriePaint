@@ -33,7 +33,7 @@ import javax.swing.UIManager
 // otherwise block the event thread creating D3D surfaces for the file chooser's icons.
 internal fun configureDialogRendering(properties: Properties, api: GraphicsApi) {
     if (!properties.getProperty("os.name").startsWith("Windows")) return
-    if (api == GraphicsApi.SOFTWARE_FAST || api == GraphicsApi.SOFTWARE_COMPAT) {
+    if (api.isSoftware()) {
         properties.putIfAbsent("sun.java2d.d3d", "false")
     }
 }
@@ -113,11 +113,14 @@ fun main(args: Array<String>) {
                 session.close()
             }
         }
+        val canvasRedraw = remember { desktopCanvasRedraw() }
         Window(
             onCloseRequest = { controller.execute(Command.Close) },
             title = if (controller.painting) "${controller.title} — ReveriePaint" else "ReveriePaint",
             state = windowState, icon = logo,
-            onPreviewKeyEvent = controller::key,
+            onPreviewKeyEvent = { event ->
+                controller.key(event).also { handled -> if (handled) canvasRedraw?.request() }
+            },
         ) {
             DisposableEffect(window) {
                 controller.owner = window
@@ -131,6 +134,10 @@ fun main(args: Array<String>) {
             }
             val paintingSurface = controller.painting && !controller.settingsOverCanvas && controller.modal != Modal.New
             val outerText = LocalTextStyle.current
+            if (paintingSurface && canvasRedraw != null) DisposableEffect(window, canvasRedraw) {
+                canvasRedraw.attach(window)
+                onDispose { canvasRedraw.close() }
+            }
             StudioTheme(state) {
                 DesktopCanvasStage(controller, background = { returning, covered, grid ->
                     // Keep the create page mounted while RevoUI captures the outgoing frame.
