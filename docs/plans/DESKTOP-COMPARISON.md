@@ -107,6 +107,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 | 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、PAT。设置与画布、试画板相连 | DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
 | 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG 和静态 GBR。普通版含 118 个内置纹理和 153 个静态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。动态 GIH 和 KPP 预设仍取决于 Krita 版 |
 | 图层 → 添加或调整滤镜 | S PaintingLayerFilter、D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。可按住画布对比原图、横拖调参、取消预览、修改已有参数和随 ORA 重开 | StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
+| 图层 → 多选下的蒙版菜单 | A LayerRow、S StudioLayerSwipe、PaintingLayerDrawer。左滑时优先识别当前行选中的蒙版。未选中蒙版时仍按宿主行处理 | 桌面蒙版附属于图层，名称与锁定尚未独立 | PaintingPanelSceneTest.multiSelectionKeepsMaskDrawerActionsSeparateFromDeletingTheSelectedLayers |
 | 图层 → 不透明度 | A LayerRow、LayerDetailPanel、PaintViewModelLayers，S LayerOpacityChip、StudioLayerOpacity、PaintingLayerOpacity，D DesktopOpacityPreview、DesktopTiles、DesktopRaster。行内横拖每 40 ms 最多预览一次，滤镜行只更新数字。详情滑杆每 50 ms 最多预览一次。背景层不允许拖动 | 桌面沿用已有的点按弹出滑杆，预览规则与详情一致。Esc 取消。保留原始 8 位数值以避免百分比往返的取整损失 | StudioLayerOpacityTest、StudioLayerOpacitySceneTest、DesktopSessionTest、DesktopOpacityProjectionTest |
 | 图层 → 栅格化滤镜图层 | S StudioLayers、D DesktopSession、DesktopLayerTree。菜单与详情复用 RevoConfirmDialog，快捷键直接执行。根据组和剪切范围逐层写入，一步撤销。保留颜料层的蒙版和选区 | StudioRasterizeSceneTest、DesktopRasterizeAdjustmentTest、DesktopSessionTest。检查确认期间图层树变化、待执行命令、嵌套组、剪切链、映射、空图层和透明度。高斯模糊的实窗、文件及主分支算法对照见文末 |
 | 图层 → 混合 | 共用 document-core 的 LayerBlend 标识，普通版支持 27 种。D 中的原生合成器对接 ORA 的合成运算 | DesktopLayerBlendTest。对照 Krita RGB8 头文件计算新增的 18 种混合。PSD 只导出有等价模式的组合，不能据此推断各应用的 PSD 渲染一致 |
@@ -342,3 +343,12 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 高斯模糊样本在专业布局的行内从 (801, 446) 拖至 (715, 446)，确认数字改变、画布不动，松手后更新。撤销后打开图层设置，从 (934, 494) 经 (818, 494) 拖到 (701, 494)，检查中间状态和滤镜不透明度为零时的清晰笔画。Esc 取消后再拖至零并确认。两端均有 20,647 个像素相对起点发生变化，预览、松手后与重做后的取样区完全相同。
 - Linux x64 与 Wine64 下 Windows x64 便携包均使用软件渲染，普通样本含专业 24 对、贴边与悬浮各 12 对，滤镜样本 13 对。共 61 对画布取样区逐像素相同。所有预览、取消、拖回原值和撤销至打开时均未出现未保存标记，确认与重做后出现该标记。退出前恢复到原版本，八份 ORA 均与输入逐字节一致。
 - 桌面 JVM 通过 1,494 项，Windows 包另跑 679 项。Android 共享模块宿主通过 504 项，应用通过 2,974 项、跳过 33 项。两端桌面包和 Android Debug 构建通过。桌面 110 个 JNI 接口、现有 Android 双 ABI 符号与依赖、架构及翻译检查通过。未验证可选 Linux Krita 构建、原生 Windows 和 Android 真机，按计划暂缓 lint。
+
+### 多选时移除蒙版
+
+- 对照 `dae49a3b` 的 `LayerRow.kt`。原桌面逻辑在多选时跳过蒙版菜单，左滑后出现整层操作，删除会转入批量删除确认。新增的界面回归测试在修复前找不到“反转蒙版”。修复后验证同一图层的两种状态，选中蒙版时删除只发出一次 `RemoveMask`。选中宿主并多选时仍显示普通操作，确认删除后才发出 `DeleteBranches`。
+- 实窗用 950 × 620 专业布局，三层 1440 × 960 测试 ORA 从上到下为带蒙版的线稿、不透明度 20% 的底稿与锁定的背景。选择 (776, 438) 的蒙版缩略图，把底稿行从 (805, 482) 右滑到 (914, 482)，再把线稿行从 (881, 440) 左滑到 (713, 440)。修复前只查看菜单并退出。修复后在隔离测试副本中点击 (932, 442) 删除蒙版，撤销、重做并保存。原始样本单独保留。
+- Linux 修复前后对照，图层面板取样 [690, 950) × [380, 558)。打开、选择蒙版、多选三步逐像素相同，展开菜单后 732 个像素不同，操作从“复制、独显、删除”变为“反转蒙版、应用蒙版、删除”。画布取样 [60, 675) × [110, 600)。
+- Linux x64 与 Wine64 下 Windows x64 便携包均使用软件渲染。移除蒙版前后，画布取样区均有 10,853 个像素不同。撤销回到起点，重做和保存后均与移除时相同。两份输出 ORA 的 `stack.xml` 均保留三层顺序及属性，仅移除线稿层的两个蒙版属性。压缩包不再含 `data/mask2.png`。逐层解码 1440 × 960 RGBA，三层各自与输入完全相同。
+- 两端 8 对截图的画布取样区均逐像素相同。图层面板每对有 899 到 1,448 个不同像素，主要位于图层名称、百分比、操作文字及缩略图边缘。展开的窄菜单内“应用蒙版”存在省略显示，不能据此认定两端字体渲染与 Android 一致。
+- 新增用例在修复前失败、修复后通过。全量桌面 JVM 通过 1,495 项，Windows 包另跑 679 项。Android 共享模块宿主通过 504 项，应用单测通过 2,974 项、跳过 33 项。两端桌面包、Android Debug、架构、翻译和桌面 JNI 检查通过。暂缓 lint，未验证原生 Windows、可选 Linux Krita 构建和 Android 真机。
