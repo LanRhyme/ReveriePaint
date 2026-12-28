@@ -181,7 +181,6 @@
     <string name="create_bg_warm">暖色羊皮</string>
     <string name="create_bg_transparent">透明背景</string>
     <string name="create_canvas_ratio">畫面比例</string>
-    <string name="create_pixel_unit">畫素</string>
     <string name="create_from_image">從圖片新建</string>
     <string name="create_tab_system_presets">系統預設</string>
     <string name="create_tab_my_presets">我的預設</string>
@@ -985,7 +984,6 @@
 
     <!-- Painting: Tool Rail & Customization -->
     <string name="tool_rail_more_tools">更多工具</string>
-    <string name="tool_rail_brush_size">筆刷大小</string>
     <string name="tool_all_tools_title">全部工具</string>
     <string name="tool_customize_bar">自定義工具欄</string>
     <string name="tool_customize_title">自定義工具欄快捷鍵</string>
@@ -1612,13 +1610,6 @@
     <string name="color_current">當前顏色</string>
 
     <!-- Slider Presets in ReComponents -->
-    <string name="slider_fine_step_down">微調減少</string>
-    <string name="slider_fine_step_up">微調增加</string>
-    <string name="slider_common_presets">常用預設</string>
-    <string name="slider_save_preset">儲存預設</string>
-    <string name="slider_save_current">存入當前</string>
-    <string name="slider_add_preset">新增預設</string>
-    <string name="slider_fine_tune">數值微調</string>
 
     <!-- Typography Panel -->
     <string name="typography_edit_text">編輯文字</string>

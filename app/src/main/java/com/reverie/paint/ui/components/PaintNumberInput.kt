@@ -5,12 +5,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.reverie.paint.R
 import com.reverie.paint.model.QuickSliderInput
 import com.reverie.paint.studio.PaintNumberPad
 import top.reverienook.revo.ui.RevoTheme
@@ -43,21 +41,6 @@ internal fun PaintNumberDialog(
         Spacer(Modifier.height(10.dp))
         PaintNumberPad(spec, null, onDismiss, onConfirm)
     }
-}
-
-@Composable
-internal fun QuickSliderValue(
-    input: QuickSliderInput,
-    value: Double,
-    onCommit: (Double) -> Unit,
-) {
-    val text = input.text(value)
-    val unit = if (input.percent) "%" else stringResource(R.string.create_pixel_unit)
-    PaintNumberField(
-        NumberInputSpec(text, input.range, input.decimals, unit, brushPreview = !input.percent),
-        display = if (input.percent) "$text%" else text,
-        filled = true,
-    ) { input.toParameter(it)?.let(onCommit) }
 }
 
 @Composable

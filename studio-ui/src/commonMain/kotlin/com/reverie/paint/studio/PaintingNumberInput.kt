@@ -30,6 +30,21 @@ data class NumberInputSpec(
 )
 
 @Composable
+fun PaintingQuickSliderValue(
+    input: QuickSliderInput,
+    parameter: Double,
+    onCommitValue: (Double) -> Unit,
+) {
+    val text = input.text(parameter)
+    val unit = if (input.percent) "%" else stringResource(Res.string.create_pixel_unit)
+    PaintNumberField(
+        NumberInputSpec(text, input.range, input.decimals, unit, brushPreview = !input.percent),
+        display = if (input.percent) "$text%" else text,
+        filled = true,
+    ) { input.toParameter(it)?.let(onCommitValue) }
+}
+
+@Composable
 fun PaintNumberField(
     spec: NumberInputSpec,
     modifier: Modifier = Modifier,

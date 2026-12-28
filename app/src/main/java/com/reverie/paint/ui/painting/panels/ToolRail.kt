@@ -6,11 +6,14 @@ package com.reverie.paint.ui.painting.panels
 
 import com.reverie.paint.studio.PaintingRailSwatch
 import com.reverie.paint.studio.BrushSizeScale
+import com.reverie.paint.studio.fineStep
+import com.reverie.paint.studio.formatSlot
+import com.reverie.paint.studio.quickSliderPercent
+import com.reverie.paint.studio.quickSliderSize
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import com.reverie.paint.ui.components.PaintQuickSlider
 import com.reverie.paint.ui.theme.PaintCornerShape
-import kotlin.math.roundToInt
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -877,13 +880,7 @@ private fun BrushSizeGroup(
     isHorizontal: Boolean = false,
     onBrushSize: (Double, Boolean) -> Unit,
 ) {
-    val formattedValue = if (brushSize < 10.0) {
-        String.format(java.util.Locale.US, "%.2f", brushSize)
-    } else if (brushSize < 100.0) {
-        if (brushSize % 1.0 == 0.0) "${brushSize.toInt()}" else String.format(java.util.Locale.US, "%.1f", brushSize)
-    } else {
-        "${kotlin.math.round(brushSize).toInt()}"
-    }
+    val formattedValue = quickSliderSize(brushSize)
 
     val minL = vm.brushMinSizeLimit.coerceAtLeast(0.5)
     val maxL = vm.effectiveBrushMaxSize
@@ -910,26 +907,13 @@ private fun BrushSizeGroup(
         valueText = formattedValue,
         previewCircleRadiusPx = currentScreenRadiusPx,
         onStep = { increase ->
-            val step = when {
-                brushSize < 5.0 -> 0.1
-                brushSize < 20.0 -> 0.5
-                brushSize < 100.0 -> 1.0
-                else -> 5.0
-            }
-            val newSize = if (increase) {
-                (brushSize + step).coerceAtMost(maxL)
-            } else {
-                (brushSize - step).coerceAtLeast(minL)
-            }
-            onBrushSize(newSize, true)
+            onBrushSize(PresetSlider.SIZE.fineStep(brushSize, increase, minL, maxL), true)
         },
         slider = PresetSlider.SIZE,
         input = remember(minL, maxL) { QuickSliderInput.size(minL, maxL) },
         parameter = brushSize.coerceIn(minL, maxL),
         onCommitValue = { onBrushSize(it, true) },
-        formatPreset = { p ->
-            if (p < 10.0) String.format(java.util.Locale.US, "%.1f", p) else "${p.toInt()}"
-        },
+        formatPreset = PresetSlider.SIZE::formatSlot,
         hazeState = hazeState,
     )
 }
@@ -950,12 +934,7 @@ private fun OpacityGroup(
         else vm.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_OPACITY, pinned = true)
     }
 
-    val pct = opacity * 100.0
-    val formattedValue = if (pct < 10.0) {
-        String.format(java.util.Locale.US, "%.1f%%", pct)
-    } else {
-        "${pct.roundToInt()}%"
-    }
+    val formattedValue = quickSliderPercent(opacity)
 
     PaintQuickSlider(
         vm = vm,
@@ -968,15 +947,13 @@ private fun OpacityGroup(
         onRelease = { frac -> onOpacity(frac.toDouble(), true) },
         valueText = formattedValue,
         onStep = { increase ->
-            val step = 0.01
-            val newOpacity = if (increase) (opacity + step).coerceAtMost(1.0) else (opacity - step).coerceAtLeast(0.01)
-            onOpacity(newOpacity, true)
+            onOpacity(PresetSlider.OPACITY.fineStep(opacity, increase), true)
         },
         slider = PresetSlider.OPACITY,
         input = remember(vm.opacityTarget) { QuickSliderInput.percent(vm.opacityTarget.clamp(0.0)) },
         parameter = opacity,
         onCommitValue = { onOpacity(it, true) },
-        formatPreset = { p -> "${(p * 100).roundToInt()}%" },
+        formatPreset = PresetSlider.OPACITY::formatSlot,
         hazeState = hazeState,
     )
 }
@@ -990,12 +967,7 @@ private fun FlowGroup(
     isHorizontal: Boolean = false,
     onFlow: (Double, Boolean) -> Unit,
 ) {
-    val pct = flow * 100.0
-    val formattedValue = if (pct < 10.0) {
-        String.format(java.util.Locale.US, "%.1f%%", pct)
-    } else {
-        "${pct.roundToInt()}%"
-    }
+    val formattedValue = quickSliderPercent(flow)
 
     PaintQuickSlider(
         vm = vm,
@@ -1008,15 +980,13 @@ private fun FlowGroup(
         onRelease = { frac -> onFlow(frac.toDouble(), true) },
         valueText = formattedValue,
         onStep = { increase ->
-            val step = 0.01
-            val newFlow = if (increase) (flow + step).coerceAtMost(1.0) else (flow - step).coerceAtLeast(0.01)
-            onFlow(newFlow, true)
+            onFlow(PresetSlider.FLOW.fineStep(flow, increase), true)
         },
         slider = PresetSlider.FLOW,
         input = remember { QuickSliderInput.percent() },
         parameter = flow,
         onCommitValue = { onFlow(it, true) },
-        formatPreset = { p -> "${(p * 100).roundToInt()}%" },
+        formatPreset = PresetSlider.FLOW::formatSlot,
         hazeState = hazeState,
     )
 }

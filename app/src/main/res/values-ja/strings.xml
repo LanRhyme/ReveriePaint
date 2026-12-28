@@ -181,7 +181,6 @@
     <string name="create_bg_warm">ウォームパーチメント</string>
     <string name="create_bg_transparent">透過</string>
     <string name="create_canvas_ratio">アスペクト比</string>
-    <string name="create_pixel_unit">px</string>
     <string name="create_from_image">画像から新規作成</string>
     <string name="create_tab_system_presets">プリセット</string>
     <string name="create_tab_my_presets">マイプリセット</string>
@@ -985,7 +984,6 @@
 
     <!-- Painting: Tool Rail & Customization -->
     <string name="tool_rail_more_tools">その他のツール</string>
-    <string name="tool_rail_brush_size">ブラシのサイズ</string>
     <string name="tool_all_tools_title">すべてのツール</string>
     <string name="tool_customize_bar">ツールバーのカスタマイズ</string>
     <string name="tool_customize_title">ツールバーのカスタマイズ</string>
@@ -1612,13 +1610,6 @@
     <string name="color_current">現在の色</string>
 
     <!-- Slider Presets in ReComponents -->
-    <string name="slider_fine_step_down">下段へ移動(D)</string>
-    <string name="slider_fine_step_up">上段へ移動(S)</string>
-    <string name="slider_common_presets">プリセット</string>
-    <string name="slider_save_preset">プリセットを保存</string>
-    <string name="slider_save_current">現在値を保存</string>
-    <string name="slider_add_preset">プリセットを追加</string>
-    <string name="slider_fine_tune">数値の微調整</string>
 
     <!-- Typography Panel -->
     <string name="typography_edit_text">テキストを編集</string>

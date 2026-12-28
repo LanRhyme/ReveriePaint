@@ -1,0 +1,13 @@
+<resources>
+    <string name="tool_rail_brush_size">Brush Size</string>
+    <string name="create_pixel_unit">px</string>
+    <string name="slider_fine_tune">Fine Tune</string>
+    <string name="slider_fine_step_down">Step Down</string>
+    <string name="slider_fine_step_up">Step Up</string>
+    <string name="slider_scope_global">Global</string>
+    <string name="slider_scope_brush">Brush</string>
+    <string name="slider_common_presets">Presets</string>
+    <string name="slider_save_preset">Save Preset</string>
+    <string name="slider_save_current">Save Current</string>
+    <string name="slider_add_preset">Add Preset</string>
+</resources>

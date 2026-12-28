@@ -365,7 +365,6 @@
     <string name="create_bg_warm">Warm Parchment</string>
     <string name="create_bg_transparent">Transparent</string>
     <string name="create_canvas_ratio">Aspect Ratio</string>
-    <string name="create_pixel_unit">px</string>
     <string name="create_from_image">Create from Image</string>
     <string name="create_tab_system_presets">Presets</string>
     <string name="create_tab_my_presets">My Presets</string>
@@ -1572,7 +1571,6 @@
 
     <!-- Painting: Tool Rail & Customization -->
     <string name="tool_rail_more_tools">More Tools</string>
-    <string name="tool_rail_brush_size">Brush Size</string>
     <string name="tool_all_tools_title">All Tools</string>
     <string name="tool_customize_bar">Customize Toolbar</string>
     <string name="tool_customize_title">Customize Toolbar</string>
@@ -2367,22 +2365,13 @@
     <string name="color_current">Current Color</string>
 
     <!-- Slider Presets in ReComponents -->
-    <string name="slider_fine_step_down">Step Down</string>
-    <string name="slider_fine_step_up">Step Up</string>
-    <string name="slider_scope_global">Global</string>
-    <string name="slider_scope_brush">Brush</string>
     <string name="smoothing_custom_brush">Customize stabilization for this brush</string>
     <string name="smoothing_follow_global">Follow global</string>
     <string name="smoothing_using_brush">Using brush setting · %1$s</string>
     <string name="smoothing_global">Global stabilizer</string>
-    <string name="slider_common_presets">Presets</string>
-    <string name="slider_save_preset">Save Preset</string>
-    <string name="slider_save_current">Save Current</string>
-    <string name="slider_add_preset">Add Preset</string>
     <string name="number_backspace">Backspace</string>
     <string name="number_cursor_left">Move cursor left</string>
     <string name="number_cursor_right">Move cursor right</string>
-    <string name="slider_fine_tune">Fine Tune</string>
 
     <!-- Typography Panel -->
     <string name="typography_edit_text">Edit Text</string>

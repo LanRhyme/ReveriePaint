@@ -1,0 +1,13 @@
+<resources>
+    <string name="tool_rail_brush_size">筆刷大小</string>
+    <string name="create_pixel_unit">畫素</string>
+    <string name="slider_fine_tune">數值微調</string>
+    <string name="slider_fine_step_down">微調減少</string>
+    <string name="slider_fine_step_up">微調增加</string>
+    <string name="slider_scope_global">全域</string>
+    <string name="slider_scope_brush">筆刷</string>
+    <string name="slider_common_presets">常用預設</string>
+    <string name="slider_save_preset">儲存預設</string>
+    <string name="slider_save_current">存入當前</string>
+    <string name="slider_add_preset">新增預設</string>
+</resources>

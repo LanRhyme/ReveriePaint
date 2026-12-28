@@ -359,7 +359,6 @@
     <string name="create_bg_warm">暖色羊皮</string>
     <string name="create_bg_transparent">透明背景</string>
     <string name="create_canvas_ratio">画面比例</string>
-    <string name="create_pixel_unit">像素</string>
     <string name="create_from_image">从图片新建</string>
     <string name="create_tab_system_presets">系统预设</string>
     <string name="create_tab_my_presets">我的预设</string>
@@ -1546,7 +1545,6 @@
 
     <!-- Painting: Tool Rail & Customization -->
     <string name="tool_rail_more_tools">更多工具</string>
-    <string name="tool_rail_brush_size">笔刷大小</string>
     <string name="tool_all_tools_title">全部工具</string>
     <string name="tool_customize_bar">自定义工具栏</string>
     <string name="tool_customize_title">自定义工具栏快捷键</string>
@@ -2340,22 +2338,13 @@
     <string name="color_current">当前颜色</string>
 
     <!-- Slider Presets in ReComponents -->
-    <string name="slider_fine_step_down">微调减少</string>
-    <string name="slider_fine_step_up">微调增加</string>
-    <string name="slider_scope_global">全局</string>
-    <string name="slider_scope_brush">笔刷</string>
     <string name="smoothing_custom_brush">为当前笔刷单独设置防抖</string>
     <string name="smoothing_follow_global">跟随全局</string>
     <string name="smoothing_using_brush">使用笔刷设置 · %1$s</string>
     <string name="smoothing_global">全局防抖</string>
-    <string name="slider_common_presets">常用预设</string>
-    <string name="slider_save_preset">保存预设</string>
-    <string name="slider_save_current">存入当前</string>
-    <string name="slider_add_preset">添加预设</string>
     <string name="number_backspace">退格</string>
     <string name="number_cursor_left">光标左移</string>
     <string name="number_cursor_right">光标右移</string>
-    <string name="slider_fine_tune">数值微调</string>
 
     <!-- Typography Panel -->
     <string name="typography_edit_text">编辑文字</string>

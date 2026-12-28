@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
-import java.util.Locale
+/** Fixed digits and a period separator, including trailing zeroes in rail labels. */
+expect fun quickSliderFixed(value: Double, decimals: Int): String
 
 /** Keypad values use pixels or percentages. Brush callbacks always receive the original units. */
-internal class QuickSliderInput private constructor(
+class QuickSliderInput private constructor(
     val range: ClosedFloatingPointRange<Double>,
     val percent: Boolean,
     val decimals: Int,
@@ -14,7 +15,7 @@ internal class QuickSliderInput private constructor(
         val display = if (percent) value * 100.0 else value
         val bounded = if (display.isFinite()) display.coerceIn(range) else range.start
         if (decimals == 0) return kotlin.math.round(bounded).toLong().toString()
-        return String.format(Locale.US, "%.${decimals}f", bounded).trimEnd('0').trimEnd('.')
+        return quickSliderFixed(bounded, decimals).trimEnd('0').trimEnd('.')
     }
 
     fun toParameter(value: Double): Double? {

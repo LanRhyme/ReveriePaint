@@ -1,0 +1,13 @@
+<resources>
+    <string name="tool_rail_brush_size">笔刷大小</string>
+    <string name="create_pixel_unit">像素</string>
+    <string name="slider_fine_tune">数值微调</string>
+    <string name="slider_fine_step_down">微调减少</string>
+    <string name="slider_fine_step_up">微调增加</string>
+    <string name="slider_scope_global">全局</string>
+    <string name="slider_scope_brush">笔刷</string>
+    <string name="slider_common_presets">常用预设</string>
+    <string name="slider_save_preset">藏好预设</string>
+    <string name="slider_save_current">存当前的</string>
+    <string name="slider_add_preset">加个预设</string>
+</resources>
