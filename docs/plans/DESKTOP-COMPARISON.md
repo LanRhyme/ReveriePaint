@@ -38,7 +38,8 @@
 | 选区 → 全选和保存 | A `PaintViewModelShortcutActions`、`PaintViewModelSelection`、`ReverieCore::selectShape`。S `SelectionDrag` 以整数端点距离计算矩形和椭圆，D `DesktopSession` 复用图层选区与保存路径。Ctrl+A 按图层透明度替换选区。「全选画布」「以图层创建选区」「保存当前选区」均可单独绑定 | 从图层创建会遵循选区面板的组合方式，Ctrl+A 始终替换。普通版不对调整图层提供按内容选择 | SelectionDragTest、StudioShortcutsTest、DesktopSessionTest、DesktopLayerPropertiesTest |
 | 选区 → 边缘和多段套索 | A `PaintViewModelShortcutActions`、`PaintViewModelSelection`，S `StudioKeyboard`、`LassoDraft`，D `DesktopSelectionTools.cpp`。扩展与收缩每次 4 px，可连发。平滑沿用选区面板半径，未设置时取 4 px。羽化固定 8 px。套索可撤点、完成或取消 | 这七项默认不绑定。快捷键从当前蒙版累加，平滑执行先开后闭，单次操作可撤销。面板滑块按原始蒙版重算。桌面还可按 Enter 完成、Esc 取消 | DesktopSelectionCoverageTest、DesktopSessionTest、StudioKeySceneTest |
 | 选区 → 撤销与反选 | A `ReverieCoreSelection.cpp`、`PaintViewModelShortcutActions`，D `DesktopRaster::commitSelection`、`DesktopRaster::invertSelection`。按操作先后撤销和重做，反选以 128 为界。无选区时快捷键反选整张画布 | 临时选区操作不更改作品修订号。保存选区到历史会改变工程，重新载入只改变当前选区。预览未确认不入栈 | DesktopSelectionCoverageTest、DesktopSelectionModesTest、DesktopStoredSelectionTest、LayerTransformTest、DesktopSessionTest |
-| 拖动调笔径 | A CanvasShortcutTouch 与 S StudioKeyboard 共用 document-core 的 shortcutBrushSize。三种布局共用 StudioCanvas 输入和 StudioToolPreview 的画布中心预览 | 当前接入 Ctrl+Alt 默认绑定，尚未迁移按工具覆盖拖动绑定。Esc 可撤回本次调径。桌面笔径上限仍为 512 px | StudioSizeDragTest、StudioCanvasTest、StudioToolPreviewTest |
+| 修饰键与按住拖动 | A ShortcutControls 与 S StudioShortcutEditor 共用 ShortcutDragOptions、ShortcutDragSource 和五种语言的文案。两端用 document-core 的 ShortcutDragState 处理六组按键、工具继承和笔画边界 | 桌面 F1 先暂存，应用后本机保存。R 默认绕视口中心旋转，Q 临时调用 StudioQuickColor。保留 Shift 加中键的独立桌面旋转。临时面板内容、系统按键和触控笔仍需逐端实测 | SharedShortcutDragStateTest、StudioDragInputTest、StudioShortcutDragSceneTest、CanvasHoldRotationTest、DesktopPreferencesTest |
+| 拖动调笔径 | A CanvasShortcutTouch 与 S StudioKeyboard 共用 document-core 的 shortcutBrushSize。三种布局共用 StudioCanvas 输入和 StudioToolPreview 的画布中心预览 | 默认 Ctrl+Alt，可按工具覆盖。Esc 可撤回本次调径。桌面笔径上限仍为 512 px | StudioSizeDragTest、StudioCanvasTest、StudioToolPreviewTest |
 | 快捷缩放与视图复位 | A CanvasTouchView、PaintViewModelShortcutActions，W ShortcutZoom，S StudioCanvas、StudioKeyboard、StudioViewport，D DesktopController。指针锚点、连按、离开和失焦回退、视图锁定在三种布局一致，导航器和工具栏按钮仍居中缩放 | A 普通画布 zoom_100 使用相对适配倍率，桌面 Ctrl+1 维持像素 1∶1。桌面适配即时完成 | StudioShortcutZoomTest、StudioViewCommandsTest、StudioCanvasTest、StudioNavigatorSceneTest，三种布局实窗复测见文末 |
 | 工具参数与画布输入 | A ui/painting/panels/、canvas/，S StudioSelectionPanel、StudioSamplingPanels、StudioShapes、StudioCanvas、StudioKeys，D DesktopController、DesktopSession。选区、取色、桶填、圈涂、形状与笔刷均接实际操作 | Android 的返回键还可退回画笔。桌面 Esc 按上下文取消拖动、笔画、套索、弹层或全屏，快捷键可自定义。触控手势和按笔键能力依赖宿主 | PaintingPanelSceneTest、StudioKeySceneTest、DesktopSessionTest。工具属性改动后落笔，取消并核对撤销和原选区 |
 
@@ -375,3 +376,11 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - Linux x64 与 Wine64 下 Windows x64 便携包均使用软件渲染。移除蒙版前后，画布取样区均有 10,853 个像素不同。撤销回到起点，重做和保存后均与移除时相同。两份输出 ORA 的 `stack.xml` 均保留三层顺序及属性，仅移除线稿层的两个蒙版属性。压缩包不再含 `data/mask2.png`。逐层解码 1440 × 960 RGBA，三层各自与输入完全相同。
 - 两端 8 对截图的画布取样区均逐像素相同。图层面板每对有 899 到 1,448 个不同像素，主要位于图层名称、百分比、操作文字及缩略图边缘。展开的窄菜单内“应用蒙版”存在省略显示，不能据此认定两端字体渲染与 Android 一致。
 - 新增用例在修复前失败、修复后通过。全量桌面 JVM 通过 1,495 项，Windows 包另跑 679 项。Android 共享模块宿主通过 504 项，应用单测通过 2,974 项、跳过 33 项。两端桌面包、Android Debug、架构、翻译和桌面 JNI 检查通过。暂缓 lint，未验证原生 Windows、可选 Linux Krita 构建和 Android 真机。
+
+### 修饰键、临时橡皮擦和指针色板
+
+- 对照 `dae49a3b` 的 `ShortcutControls`、`ShortcutInput`、`CanvasShortcutTouch`、`CanvasTouchViewTouchDispatch` 和 `StudioFrame`。原桌面矩形工具默认占用 R，现由按住旋转使用。已有的普通绑定优先。F1 的修饰键页与 Android 共用，桌面保留确认应用和取消。
+- Linux 与 Windows x64 便携包（Wine64，非原生 Windows）均使用软件渲染。专业工作区，中文，950 × 620，打开同一份分层 ORA。按住 R 绕视口中心转动，先松键再继续拖，抬起后按 R 轻点回正。按住 Q 在光标处选橙色，松开后绘画、撤销。F1 将画笔作用域的 R 改为橡皮擦，应用后按住 R 擦除，笔画中途松键，继续拖动，抬起并撤销。普通落笔仍用画笔，切到橡皮擦后 R 仍旋转。重启后重复擦除，在 F1 尝试改回继承全局后取消，回到画布再画一次验证。
+- 对照 29 对实窗截图，画布取样区 [60, 675) × [80, 600)。19 对逐像素一致，包括旋转、松键后继续拖动、选色后绘画、三次擦除和各次撤销。三次擦除分别改变相同的 3,537 个像素，撤销后取样区与初始画面一致。两端 ORA 文件与原始样本逐字节相同。回正时 Wine 多出 282 个光标像素，均在点击中心 12 px 内，后续移开并关闭色板后无差异。其余 9 对有浮层遮挡，色板区域取样相差 6,478–6,546 像素，快捷键弹窗相差 15,595–19,385 像素。全窗口存在字体、侧栏和控件绘制差异。
+- Wine 自动化首轮在点击前收到额外的 R 抬起，第二轮缺少 R 按下，均误落笔并触发文档状态断言。第三轮等待按下事件超时后终止。正式复测用带窗口管理器的隔离显示器，将指针移回画布，经 XTest 输入并确认窗口收到每次按下与释放，两次启动均通过。此结果未覆盖原生 Windows 焦点切换、系统组合键、数位笔或 Android 真机。
+- 本次 Q 调用桌面现有的快捷色板。主分支 `QuickColorWindow` 还有独立的色环、色方、色板和滑块四页、跟随笔尖和落笔收起设置，内容与行为仍需对齐。三种布局共用按键和画布输入，这次实窗只覆盖专业布局。
