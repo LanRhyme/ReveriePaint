@@ -100,6 +100,44 @@ class DesktopBrushExchangeTest {
         assertNotNull(Core.renderPresetPreview(factory, floatArrayOf(), loaded.preset.dynamics.encoded))
     }
 
+    @Test fun animatedMaskRoundTripKeepsEveryFrameAndRejectsTamperingBeforeTheFirstAsset() {
+        if (!Core.hasKritaBrushes()) return
+        val raw = assertNotNull(javaClass.getResourceAsStream("/krita/brushes/vegetal_stylised.gih"))
+            .use { it.readBytes() }
+        val mask = assets.tips.install(root.resolve("Leaf.gih").also { it.writeBytes(raw) })
+        val main = assets.tips.install(image("Nib.png", 1))
+        val dynamics = PresetDynamics.restore("mask=1\n@Tip=${main.filename}\n@MaskTip=${mask.filename}")
+        val preset = StudioPreset(factory, .8f, 0f, .2f, dynamics)
+        val brush = PortableBrush(BrushCopy("Leaves", factory), StudioPresetSettings(preset, 35f, .9f), "Ink")
+        val transfer = BrushTransfer(listOf(brush), assets.tips.restore(), emptyMap())
+        exchange.write(file, BrushBundleDetails("Foliage"), transfer)
+        val path = "brushes/${mask.filename}"
+        val content = ZipFile(file).use { zip ->
+            zip.entries().asSequence().associate { entry ->
+                entry.name to zip.getInputStream(entry).use { it.readBytes() }
+            }
+        }
+        assertContentEquals(raw, content.getValue(path))
+        val remote = DesktopBrushAssets(root.resolve("import"))
+        val imported = DesktopBrushExchange(remote).read(file, 1)
+        assertEquals(transfer.tips, imported.tips)
+        assertContentEquals(raw, remote.tips.archive(mask.filename))
+        assertEquals(5, remote.tips.pipe(mask.filename).frames)
+        val settings = assertNotNull(imported.brushes.single().settings)
+        assertEquals(dynamics, settings.preset.dynamics)
+        assertTrue(Core.newDocument(128, 64, 0))
+        val loaded = assertNotNull(loadDesktopPreset(factory, settings.preset, emptySet(), imported.tips.keys))
+        assertContains(loaded.preset.dynamics.encoded, mask.filename)
+        assertTrue(Core.setPresetDynamics(loaded.preset.dynamics.encoded))
+        assertNotNull(Core.renderPresetPreview(factory, floatArrayOf(), loaded.preset.dynamics.encoded))
+
+        val forged = content + (path to raw.copyOf(raw.size - 1))
+        archive(*forged.toList().toTypedArray())
+        val rejected = DesktopBrushAssets(root.resolve("rejected"))
+        assertFailsWith<FileFailure> { DesktopBrushExchange(rejected).read(file, 1) }
+        assertTrue(rejected.tips.restore().isEmpty())
+    }
+
     @Test fun slotOverridesTravelToAndroidSeparatelyFromTheOriginalDesktopDefaults() {
         val slots = BrushSliderSlots(
             local = true, banks = mapOf(PresetSlider.FLOW to List(9) { if (it == 3) .42 else null }),

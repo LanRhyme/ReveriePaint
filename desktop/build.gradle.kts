@@ -99,9 +99,11 @@ val kritaResources = rootProject.fileTree(kritaAssets) {
     include("paintoppresets/*.kpp", "paintoppresets/*.myb", "paintoppresets/*_prev.png", "brushes/*", "patterns/*")
 }
 
-// Static raster assets also work without Qt. Animated GIH pipes still require Krita.
+// The portable sampler reads one-dimensional image pipes directly from their original GBR frames.
 val portableImages = rootProject.fileTree(kritaAssets) {
-    include("brushes/*.png", "brushes/*.gbr", "brushes/*.svg", "patterns/*.pat", "patterns/*.png")
+    include("brushes/*.png", "brushes/*.gbr", "brushes/*.gih", "brushes/*.svg", "patterns/*.pat", "patterns/*.png")
+    // Its header declares four frames but the file contains only one.
+    exclude("brushes/fairy-dust.gih")
 }
 val portableBrushIndex = tasks.register("portableBrushIndex") {
     inputs.files(portableImages).withPathSensitivity(PathSensitivity.RELATIVE)

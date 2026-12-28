@@ -255,8 +255,8 @@ internal fun StudioMaskTip(
     var open by remember { mutableStateOf(false) }
     val item = library.tipItem(asset)
     val label = item.displayName()
-    // Imported desktop assets are normalized to PNG and stored by digest.
-    val displayFile = if (item.isCustom) "${item.name}.png" else asset
+    // Keep the original label while reporting the format actually stored in the library.
+    val displayFile = if (item.isCustom) "${item.name}.${asset.substringAfterLast('.')}" else asset
     PaintingMaskTip(displayFile, label, shape, blend, choose = { open = true }) {
         PaintingPatternThumbnail(asset, label, library.maskTipThumbnail)
     }

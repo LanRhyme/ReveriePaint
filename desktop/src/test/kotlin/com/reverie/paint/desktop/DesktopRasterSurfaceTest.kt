@@ -11,6 +11,7 @@ import java.awt.color.ColorSpace
 import java.awt.image.BufferedImage
 import java.awt.image.ComponentColorModel
 import java.awt.image.DataBuffer
+import java.io.DataOutputStream
 import java.io.IOException
 import java.util.Properties
 import javax.imageio.ImageIO
@@ -152,7 +153,14 @@ class DesktopRasterSurfaceTest {
             }
             assertTrue(Core.beginStroke(48f, 48f, 1f, -1, 96f, Core.ROUND, surface = key), name)
             assertTrue(Core.render(pixels))
-            if (pixels.none { it != 0 }) empty.add(name)
+            if (pixels.none { it != 0 }) {
+                // A random pipe may intentionally select a transparent cell.
+                val blank = name.endsWith(".gih") && store.tips.pipe(name).run {
+                    val plane = width * height
+                    (0 until frames).any { i -> (0 until plane).all { mask[i * plane + it] == 0.toByte() } }
+                }
+                if (!blank) empty.add(name)
+            }
             Core.cancelStroke()
         }
         val tips = DesktopNativeLibrary.maskTips
@@ -161,6 +169,53 @@ class DesktopRasterSurfaceTest {
         for (name in tips) checkAsset(name, RasterSurface(masking = true, maskTip = name))
         for (name in patterns) checkAsset(name, RasterSurface(texture = true, pattern = name))
         assertEquals(emptyList(), empty)
+    }
+
+    @Test fun importedPipeKeepsItsTransparentBeatAndRestartsOnScratchpadAndCanvas() {
+        if (Core.hasKritaBrushes()) return
+        val source = root.resolve("Echo.GIH")
+        val masks = listOf(listOf(255, 0, 0), listOf(0, 0, 0), listOf(0, 0, 172))
+        DataOutputStream(source.outputStream()).use { out ->
+            out.writeBytes("Echo\n3 ncells:3 dim:1 rank0:3 sel0:incremental\n")
+            for (row in masks) {
+                for (field in listOf(30, 2, 3, 1, 1, 0x47494d50, 25)) out.writeInt(field)
+                out.writeBytes("a\u0000")
+                row.forEach(out::writeByte)
+            }
+        }
+        val asset = store.tips.install(source)
+        assertTrue(source.delete())
+        val restored = DesktopBrushAssets(root)
+        assertEquals("Echo", restored.tips.restore()[asset.filename])
+        val surface = RasterSurface(masking = true, maskTip = asset.filename, ratio = .5f, spacing = 1f)
+        val renderer = DesktopRasterSurface(restored)
+        val expected = List(4) { masks.flatten() }.flatten()
+        val width = expected.size
+        val points = floatArrayOf(1.5f, .5f, 1f, width - 1.5f, .5f, 1f)
+        val trial = ByteArray(width * 4)
+        assertTrue(Core.newDocument(width, 1, 0))
+        val key = renderer.prepare(surface)
+        fun pad(action: Int, count: Int = 0) = Core.processScratchpad(
+            action, width, 1, points, count, Core.ROUND, -1, 6f, 1f, 0f, .1f, 0, 1f, 1f, trial, surface = key,
+        )
+        assertEquals(2, pad(Core.SCRATCH_BEGIN, 2))
+        assertEquals(1, pad(Core.SCRATCH_END))
+        assertEquals(expected, List(width) { trial[it * 4 + 3].toInt() and 255 })
+        val pixels = IntArray(width)
+        assertTrue(Core.render(pixels))
+        assertTrue(pixels.all { it == 0 })
+        val alternate = renderer.prepare(surface.copy(maskTip = ""))
+        assertNotEquals(key, alternate)
+        renderer.releaseDecodedAssets()
+        repeat(2) {
+            val next = renderer.prepare(surface)
+            assertTrue(Core.beginStroke(1.5f, .5f, 1f, -1, 6f, Core.ROUND, surface = next))
+            assertTrue(Core.moveStroke(points, 2))
+            assertTrue(Core.endStroke())
+            assertTrue(Core.render(pixels))
+            assertEquals(expected, pixels.map { it ushr 24 })
+            assertTrue(Core.undo())
+        }
     }
 
     @Test fun portableStoreRejectsEmptyTipsAndRechecksTheImageWhenRead() {

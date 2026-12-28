@@ -9,6 +9,7 @@ import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.BrushCopy
 import com.reverie.paint.model.BrushCredits
 import com.reverie.paint.model.IMPORT_PATTERN_EDGE
+import com.reverie.paint.model.MAX_BRUSH_PIPE_BYTES
 import com.reverie.paint.model.ReverieBrushManifest
 import com.reverie.paint.model.inferBrushGroup
 import com.reverie.paint.studio.BrushBundleDetails
@@ -98,10 +99,10 @@ internal class DesktopBrushExchange(private val assets: DesktopBrushAssets) {
                     val label = (if (tips) transfer.tips else transfer.patterns)[filename] ?: fail(FileError.DAMAGED)
                     labels.put(ref, label)
                     resources.getOrPut(ref) {
-                        val png = (if (tips) assets.tips else assets.patterns).archivePng(filename)
-                        total += png.size
+                        val data = (if (tips) assets.tips else assets.patterns).archive(filename)
+                        total += data.size
                         if (total > MAX_CONTENT) fail(FileError.LIMIT)
-                        png
+                        data
                     }
                 }
             }
@@ -185,14 +186,14 @@ internal class DesktopBrushExchange(private val assets: DesktopBrushAssets) {
             val slots = controls?.slotOverride(base)
             PortableBrush(BrushCopy(name, source, base, metadata), overrides, group, icon, limits, slots)
         }
-        // Decode and verify every referenced PNG before installing any brush or resource.
+        // Decode and verify every referenced image and pipe before installing any brush or resource.
         val icons = brushes.mapNotNull { it.icon }.distinct().map { id ->
             val bytes = content["${BrushBundleArchive.ICON_FOLDER}/$id.png"] ?: fail(FileError.DAMAGED)
             assets.icons.preparePng(id, bytes)
         }
         val pending = labels.mapValues { (ref, _) ->
             val store = if (ref.startsWith("brushes/")) assets.tips else assets.patterns
-            store.preparePng(ref.substringAfter('/'), content[ref] ?: fail(FileError.DAMAGED))
+            store.prepare(ref.substringAfter('/'), content[ref] ?: fail(FileError.DAMAGED))
         }
         val tips = mutableMapOf<String, String>()
         val patterns = mutableMapOf<String, String>()
@@ -225,6 +226,7 @@ internal class DesktopBrushExchange(private val assets: DesktopBrushAssets) {
                     entry.isDirectory -> 0
                     path.endsWith(".kpp", true) || path.endsWith(".myb", true) -> MAX_PRESET_BYTES
                     path.startsWith("${BrushBundleArchive.ICON_FOLDER}/") -> DesktopBrushIcons.MAX_BYTES
+                    path.startsWith("brushes/") && path.endsWith(".gih", true) -> MAX_BRUSH_PIPE_BYTES
                     path.startsWith("brushes/") || path.startsWith("patterns/") -> MAX_ASSET_BYTES
                     else -> ReverieBrushManifest.MAX_BYTES
                 }

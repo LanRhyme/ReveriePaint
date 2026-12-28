@@ -2,7 +2,6 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
-import com.reverie.paint.desktop.files.ImportedTip
 import com.reverie.paint.desktop.files.readImageTip
 import com.reverie.paint.model.brushTextureModes
 import com.reverie.paint.studio.RasterSurface
@@ -22,7 +21,7 @@ internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
     private var key = 0L
     private var appliedBackground = -1
     private var texture: Texture? = null
-    private var tip: ImportedTip? = null
+    private var tip: Mask? = null
     private var generated: AutomaticMask? = null
 
     // Keep the native surface key valid. Only changed settings need to decode the source again.
@@ -47,7 +46,7 @@ internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
                 (cached ?: AutomaticMask(surface.shape, surface.fade).also { generated = it }).stamp
             }
             else -> tip?.takeIf { it.name == surface.maskTip } ?: run {
-                readImageTip(checkNotNull(assets).tips.image(surface.maskTip), surface.maskTip).also { tip = it }
+                loadMask(surface.maskTip).also { tip = it }
             }
         }
         val next = Core.configureRasterSurface(
@@ -57,12 +56,28 @@ internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
             surface.flipX, surface.flipY, surface.scatter, surface.scatterBothAxes, surface.textureMinimum,
             surface.textureMode, surface.textureSoft, surface.strength,
             if (surface.textureMode in 2..3) tile?.alpha else null, background,
+            maskFrames = stamp?.frames ?: 1, maskMode = stamp?.mode ?: 0,
         )
         check(next != 0L)
         applied = surface
         appliedBackground = background
         key = next
         return key
+    }
+
+    private class Mask(
+        val name: String, val width: Int, val height: Int, val mask: ByteArray,
+        val frames: Int = 1, val mode: Int = 0,
+    )
+
+    private fun loadMask(name: String): Mask {
+        val tips = checkNotNull(assets).tips
+        if (name.endsWith(".gih")) {
+            val pipe = tips.pipe(name)
+            return Mask(name, pipe.width, pipe.height, pipe.mask, pipe.frames, pipe.mode)
+        }
+        val image = readImageTip(tips.image(name), name)
+        return Mask(name, image.width, image.height, image.mask)
     }
 
     private class Texture(val name: String, image: BufferedImage) {
@@ -108,7 +123,7 @@ internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
     // Same 256 px sampling grid as AutoTip in DesktopKrita.cpp. Keep the generated
     // coverage separate from the decoded file tip, whose alpha must never be softened.
     private class AutomaticMask(val shape: Int, val fade: Float) {
-        val stamp: ImportedTip
+        val stamp: Mask
 
         init {
             require(shape in 0..1 && fade in 0f..1f)
@@ -137,7 +152,7 @@ internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
                 }
                 coverage.toByte()
             }
-            stamp = ImportedTip("", side, side, mask)
+            stamp = Mask("", side, side, mask)
         }
     }
 }
