@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -25,6 +26,7 @@ import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.workspace.*
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTheme
 
@@ -38,6 +40,11 @@ internal fun PaintingRails(
     val tour = state.onboarding
     val style = state.style
     val mode = if (tour.active && style.mode == WorkspaceMode.STUDIO) WorkspaceMode.ATTACHED else style.mode
+    // A walkthrough can temporarily use these rails on top of the professional workspace.
+    val animate = style.mode != WorkspaceMode.STUDIO && RevoTheme.motion != RevoMotion.Off
+    val revealed = !animate || LocalCanvasChromeRevealed.current
+    val entrance = rememberPaintingChromeEntrance(revealed)
+    if (!revealed) return
     val display = state.appearance.panels
     val floating = style.mode == WorkspaceMode.FLOATING
     val colors = RevoTheme.colors
@@ -59,26 +66,50 @@ internal fun PaintingRails(
             )
         }
         for ((item, rect) in bars) key(item) {
-            val vertical = rect.h > rect.w
-            val shape = when {
-                floating -> RoundedCornerShape(50)
-                item == DockItem.TOP && style.leftHand -> RoundedCornerShape(bottomEndPercent = 50)
-                item == DockItem.TOP -> RoundedCornerShape(bottomStartPercent = 50)
-                style.leftHand -> RoundedCornerShape(
-                    topStartPercent = 50, bottomStartPercent = if (item == DockItem.TOOLS) 50 else 0,
-                )
-                else -> RoundedCornerShape(
-                    topEndPercent = 50, bottomEndPercent = if (item == DockItem.TOOLS) 50 else 0,
-                )
+            // Attached tools and sliders are two parts of Android's single full-height ToolRail.
+            val progress = when {
+                item == DockItem.TOP -> entrance.topBar
+                item == DockItem.SLIDERS && floating -> entrance.sliderRail
+                else -> entrance.toolRail
             }
-            val scale = (minOf(rect.w, rect.h) / 36f).coerceAtLeast(.1f)
-            Box(
-                Modifier.dockAt(rect, 0f).tourTarget(tour, item)
-                    .shadow(if (floating) 5.dp else 0.dp, shape)
-                    .clip(shape).background(colors.panel.copy(alpha = display.mainOpacity)).blockPainting(),
-            ) {
-                CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
-                    content(item, RailFlow(vertical, 1))
+            // An alpha-zero graphics layer still captures pointers during its stagger delay.
+            val started by remember(progress) { derivedStateOf { progress.value > 0f } }
+            if (!animate || started) {
+                val vertical = rect.h > rect.w
+                val shape = when {
+                    floating -> RoundedCornerShape(50)
+                    item == DockItem.TOP && style.leftHand -> RoundedCornerShape(bottomEndPercent = 50)
+                    item == DockItem.TOP -> RoundedCornerShape(bottomStartPercent = 50)
+                    style.leftHand -> RoundedCornerShape(
+                        topStartPercent = 50, bottomStartPercent = if (item == DockItem.TOOLS) 50 else 0,
+                    )
+                    else -> RoundedCornerShape(
+                        topEndPercent = 50, bottomEndPercent = if (item == DockItem.TOOLS) 50 else 0,
+                    )
+                }
+                val scale = (minOf(rect.w, rect.h) / 36f).coerceAtLeast(.1f)
+                val edge = when {
+                    !floating && item == DockItem.TOP -> PanelEdge.TOP
+                    !floating -> if (style.leftHand) PanelEdge.RIGHT else PanelEdge.LEFT
+                    item == DockItem.TOP -> style.floating.topBarPosition.edge
+                    item == DockItem.TOOLS -> style.floating.toolRailPosition.edge
+                    else -> style.floating.sliderRailPosition.edge
+                }
+                val pivot = if (!floating && item != DockItem.TOP && rect.h > 0f) {
+                    TransformOrigin(.5f, ((maxHeight.value + 48f) / 2f - rect.y) / rect.h)
+                } else TransformOrigin.Center
+                val motion = if (animate) {
+                    Modifier.paintingChromeEntrance(progress, edge, ChromeSlideDistance * scale, origin = pivot)
+                } else Modifier
+                Box(
+                    Modifier.dockAt(rect, 0f).tourTarget(tour, item).then(motion)
+                        .shadow(if (floating) 5.dp else 0.dp, shape)
+                        .clip(shape).background(colors.panel.copy(alpha = display.mainOpacity)).blockPainting(),
+                ) {
+                    val railDensity = Density(density.density * scale, density.fontScale)
+                    CompositionLocalProvider(LocalDensity provides railDensity) {
+                        content(item, RailFlow(vertical, 1))
+                    }
                 }
             }
         }

@@ -157,8 +157,8 @@ import com.reverie.paint.ui.painting.panels.ToolFloatPanel
 import com.reverie.paint.ui.painting.panels.ToolRail
 import com.reverie.paint.ui.painting.panels.TransformPanel
 import com.reverie.paint.ui.painting.panels.*
-import com.reverie.paint.ui.components.transition.paintingChromeEntrance
-import com.reverie.paint.ui.components.transition.rememberChromeEntranceProgress
+import com.reverie.paint.studio.paintingChromeEntrance
+import com.reverie.paint.studio.rememberPaintingChromeEntrance
 import com.reverie.paint.ui.painting.canvas.animateFitCanvas
 import com.reverie.paint.ui.painting.canvas.cancelCanvasTransformAnimators
 import top.reverienook.revo.ui.RevoTextButton
@@ -258,18 +258,7 @@ fun PaintingPage(
             chromeEntered = true
         }
     }
-    val topBarEntrance = rememberChromeEntranceProgress(
-        revealed = chromeEntered,
-        delayMs = 0,
-    )
-    val toolRailEntrance = rememberChromeEntranceProgress(
-        revealed = chromeEntered,
-        delayMs = 45,
-    )
-    val sliderRailEntrance = rememberChromeEntranceProgress(
-        revealed = chromeEntered,
-        delayMs = 85,
-    )
+    val (topBarEntrance, toolRailEntrance, sliderRailEntrance) = rememberPaintingChromeEntrance(chromeEntered)
 
     // 仅在需要引导时等待错峰入场结束，避免逐帧重组绘画页或在离开后弹出。
     var onboardingReady by remember { mutableStateOf(false) }
