@@ -905,12 +905,12 @@ JNIEXPORT jlong BRIDGE(configureRasterSurface)(JNIEnv *env, jobject, jint pw, ji
                                                jfloat scale, jint mw, jint mh, jbyteArray mask, jfloat ratio,
                                                jfloat spacing, jfloat angle, jint blend,
                                                jboolean flipX, jboolean flipY,
-                                               jfloat scatter, jboolean scatterBothAxes)
+                                               jfloat scatter, jboolean scatterBothAxes, jfloat textureMinimum)
 {
     try {
         DesktopRaster::BrushSurface surface{pw, ph, mw, mh, scale, ratio, spacing, angle, blend, {}, {},
                                             flipX != JNI_FALSE, flipY != JNI_FALSE,
-                                            scatter, scatterBothAxes != JNI_FALSE};
+                                            scatter, scatterBothAxes != JNI_FALSE, textureMinimum};
         const auto read = [&](jbyteArray bytes, int w, int h, int edge, std::vector<uint8_t> &out) {
             if (!bytes) return w == 0 && h == 0;
             if (w < 1 || w > edge || h < 1 || h > edge || env->GetArrayLength(bytes) != w * h) return false;
@@ -929,8 +929,9 @@ JNIEXPORT jlong BRIDGE(configureRasterSurface)(JNIEnv *env, jobject, jint pw, ji
 JNIEXPORT jboolean BRIDGE(beginStroke)(JNIEnv *, jobject, jfloat x, jfloat y, jfloat pressure,
                                        jint color, jfloat size, jint brush, jint endColor, jlong surface)
 {
-    const bool started = g_core.beginStroke(x, y, pressure, Pixel(color), size, brush, Pixel(endColor));
-    return g_core.withSurface(started, size, surface);
+    return g_core.withSurface(size, surface, g_core, [&] {
+        return g_core.beginStroke(x, y, pressure, Pixel(color), size, brush, Pixel(endColor));
+    });
 }
 
 JNIEXPORT jboolean BRIDGE(beginSymmetricStroke)(JNIEnv *env, jobject, jfloat x, jfloat y, jfloat pressure,
@@ -943,8 +944,9 @@ JNIEXPORT jboolean BRIDGE(beginSymmetricStroke)(JNIEnv *env, jobject, jfloat x, 
     jfloat matrices[MaxStrokeCopies * 6];
     env->GetFloatArrayRegion(copies, 0, length, matrices);
     if (env->ExceptionCheck()) return JNI_FALSE;
-    const bool started = g_core.beginSymmetricStroke(x, y, pressure, Pixel(color), size, brush, matrices, length / 6);
-    return g_core.withSurface(started, size, surface);
+    return g_core.withSurface(size, surface, g_core, [&] {
+        return g_core.beginSymmetricStroke(x, y, pressure, Pixel(color), size, brush, matrices, length / 6);
+    });
 }
 
 JNIEXPORT jboolean BRIDGE(beginShapeStroke)(JNIEnv *env, jobject, jfloat x, jfloat y, jint color,
@@ -1077,10 +1079,10 @@ JNIEXPORT jboolean BRIDGE(beginStampStroke)(JNIEnv *env, jobject, jfloat x, jflo
     const int count = readCopies(env, copies, matrices);
     if (count < 0) return JNI_FALSE;
     const auto *pixels = readStampMask(env, width, height, mask);
-    const bool started = pixels && g_core.beginStampStroke(
-        x, y, pressure, Pixel(color), size, width, height, pixels,
-        spacing, angle, erase, matrices, count);
-    return g_core.withSurface(started, size, surface);
+    return pixels && g_core.withSurface(size, surface, g_core, [&] {
+        return g_core.beginStampStroke(x, y, pressure, Pixel(color), size, width, height, pixels,
+                                       spacing, angle, erase, matrices, count);
+    });
 }
 
 JNIEXPORT jboolean BRIDGE(beginGradientStroke)(JNIEnv *env, jobject, jfloat x, jfloat y, jint kind, jint repeat,

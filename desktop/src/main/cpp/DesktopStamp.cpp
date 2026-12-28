@@ -140,6 +140,7 @@ DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field,
     const float opacity = std::sqrt(pressure);
     // The secondary stamp is a mask applied to completed coverage. Never apply brush flow twice.
     const bool buildUp = &field == &m_coverage && m_brushFlow < 1;
+    const bool pressureTexture = &field == &m_coverage && m_surface && m_surface->pressureTexture();
     if (!m_brushFlow || !pressure) return {};
     const auto cap = buildUp ? 255 : uint8_t(tip.maximum * opacity + .5f);
     if (!cap) return {};
@@ -201,7 +202,8 @@ DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field,
                 if (coverage[col] >= uint8_t(limit * opacity + .5f)) continue;
             }
             const float amount = tip.sample(u, v, zoom, inverse);
-            const auto alpha = uint8_t(amount * opacity + .5f);
+            auto alpha = uint8_t(amount * opacity + .5f);
+            if (alpha && pressureTexture) alpha = pressureTextureAlpha(alpha, col, row, pressure);
             const auto value = buildUp ? accumulateFlow(coverage[col], alpha) : alpha;
             if (value > coverage[col]) {
                 coverage[col] = value;

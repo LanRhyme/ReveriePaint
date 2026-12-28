@@ -96,7 +96,8 @@ uint8_t DesktopRaster::tipAlpha(int x, int y, float distance, float pressure, co
         const float density = .42f * (1.f - distance / (radius + .5f));
         if (grain(grainX, grainY, unsigned(m_current.revision)) >= density) return 0;
     }
-    return uint8_t(amount * std::sqrt(pressure) * 255.f + .5f);
+    const auto alpha = uint8_t(amount * std::sqrt(pressure) * 255.f + .5f);
+    return alpha && m_surface && m_surface->pressureTexture() ? pressureTextureAlpha(alpha, x, y, pressure) : alpha;
 }
 
 void DesktopRaster::cover(int x, int y, float distance, float pressure, const StrokeCopy *copy)
@@ -423,23 +424,28 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
         case ScratchOp::Begin: {
             if (pad.painting() || !pad.setBrushFlow(flow)) return false;
             const float x = points[0], y = points[1], pressure = points[2];
-            bool accepted = false;
-            if (brush == -1) {
+            const auto begin = [&]() -> bool {
+                if (brush == -1) {
 #ifdef REVERIE_KRITA
-                pad.m_library = m_library;
-                accepted = pad.beginPresetStroke(x, y, pressure, ink, size, flow, angle, spacing, false, nullptr, 0);
+                    pad.m_library = m_library;
+                    return pad.beginPresetStroke(x, y, pressure, ink, size, flow, angle, spacing, false, nullptr, 0);
+#else
+                    return false;
 #endif
-            } else if (brush == ScratchStamp) {
-                accepted = pad.beginStampStroke(x, y, pressure, ink, size, stamp.width, stamp.height, stamp.mask,
+                }
+                if (brush == ScratchStamp) {
+                    return pad.beginStampStroke(x, y, pressure, ink, size, stamp.width, stamp.height, stamp.mask,
                                                 spacing, angle, false, nullptr, 0);
-            } else if (brush == -2) {
-                accepted = pad.beginKritaStroke(x, y, pressure, ink, size, shape, ratio, hardness,
+                }
+                if (brush == -2) {
+                    return pad.beginKritaStroke(x, y, pressure, ink, size, shape, ratio, hardness,
                                                 spacing, angle, false, nullptr, 0);
-            } else if (brush == Round || brush == Pencil || brush == Soft || brush == Calligraphy ||
-                       brush == Spray || brush == Pigment) {
-                accepted = pad.beginStroke(x, y, pressure, ink, size, brush);
-            }
-            return accepted && (!surfaceKey || pad.attachSurface(size, surfaceKey, *this)) &&
+                }
+                if (brush != Round && brush != Pencil && brush != Soft && brush != Calligraphy &&
+                    brush != Spray && brush != Pigment) return false;
+                return pad.beginStroke(x, y, pressure, ink, size, brush);
+            };
+            return pad.withSurface(size, surfaceKey, *this, begin) &&
                    (count == 1 || pad.moveStroke(points + 3, count - 1, times ? times + 1 : nullptr));
         }
         case ScratchOp::Move:

@@ -1816,7 +1816,7 @@ class PaintingPanelSceneTest {
             val expected = selected.copy(strength = .75f)
             assertEquals(expected, state.rasterSurface)
             for (label in listOf(
-                Res.string.brush_studio_tex_blend_mode, Res.string.brush_studio_tex_depth_pressure,
+                Res.string.brush_studio_tex_blend_mode, Res.string.brush_studio_tex_depth_min,
                 Res.string.brush_studio_tex_soft,
             )) {
                 val text = runBlocking { getString(label) }
@@ -1831,6 +1831,50 @@ class PaintingPanelSceneTest {
             assertEquals(expected.copy(invert = true), state.rasterSurface)
             panel.click(Res.string.common_reset)
             assertEquals(RasterSurface(masking = true), state.rasterSurface)
+        }
+    }
+
+    @Test fun rasterPressureDepthSurvivesChangingCustomTexturesAndCanBeSwitchedOff() {
+        val paper = "rp_p_${"a".repeat(64)}.png"
+        val linen = "rp_p_${"b".repeat(64)}.png"
+        val original = RasterSurface(texture = true, pattern = paper, brightness = .2f, masking = true, fade = .6f)
+        val state = StudioState().apply {
+            presets.customPatterns = mapOf(paper to "Paper", linen to "Linen")
+            rasterSurface = original
+        }
+        Panel(860, 980) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushWorkbench(state, {}) }
+        }.use { panel ->
+            panel.click(Res.string.brush_studio_tab_texture)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_tex_depth_pressure)
+            assertEquals(original.copy(textureMinimum = 0f), state.rasterSurface)
+            val label = runBlocking { getString(Res.string.brush_studio_tex_depth_min) }
+            panel.text(label)
+            val minimum = panel.text("0%").boundsInRoot.center
+            panel.click(minimum.x, minimum.y)
+            panel.settleDialog()
+            panel.type("37")
+            panel.click(Res.string.confirm)
+            panel.settleDialog()
+            assertEquals(original.copy(textureMinimum = .37f), state.rasterSurface)
+            panel.click(Res.string.brush_studio_pattern_choose)
+            panel.settleDialog()
+            val replacement = panel.text(customAssetLabel("Linen")).boundsInRoot.center
+            panel.click(replacement.x, replacement.y)
+            panel.settleDialog()
+            val changed = original.copy(pattern = linen, textureMinimum = .37f)
+            assertEquals(changed, state.rasterSurface)
+            panel.text("37%")
+            panel.click(Res.string.brush_studio_tex_depth_pressure)
+            assertEquals(changed.copy(textureMinimum = -1f), state.rasterSurface)
+            assertNull(panel.findControl {
+                it.getOrNull(SemanticsProperties.Text)?.any { item -> item.text == label } == true
+            })
+            panel.click(Res.string.brush_studio_tex_depth_pressure)
+            assertEquals(changed.copy(textureMinimum = 0f), state.rasterSurface)
+            panel.click(Res.string.common_reset)
+            assertEquals(RasterSurface(masking = true, fade = .6f), state.rasterSurface)
         }
     }
 

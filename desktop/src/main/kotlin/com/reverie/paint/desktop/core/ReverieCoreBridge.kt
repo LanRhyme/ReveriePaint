@@ -491,7 +491,7 @@ object ReverieCoreBridge {
         patternWidth: Int, patternHeight: Int, pattern: ByteArray?, scale: Float,
         maskWidth: Int, maskHeight: Int, mask: ByteArray?, ratio: Float, spacing: Float, angle: Float, blend: Int,
         flipX: Boolean = false, flipY: Boolean = false,
-        scatter: Float = 0f, scatterBothAxes: Boolean = true,
+        scatter: Float = 0f, scatterBothAxes: Boolean = true, textureMinimum: Float = -1f,
     ): Long
 
     /**

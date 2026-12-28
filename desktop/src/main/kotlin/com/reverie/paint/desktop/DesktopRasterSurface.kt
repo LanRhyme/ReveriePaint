@@ -51,7 +51,7 @@ internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
             tile?.width ?: 0, tile?.height ?: 0, tile?.opacity(surface), surface.scale,
             stamp?.width ?: 0, stamp?.height ?: 0, stamp?.mask,
             surface.ratio, surface.spacing, surface.angle, surface.blendCode,
-            surface.flipX, surface.flipY, surface.scatter, surface.scatterBothAxes,
+            surface.flipX, surface.flipY, surface.scatter, surface.scatterBothAxes, surface.textureMinimum,
         )
         check(next != 0L)
         applied = surface
@@ -137,6 +137,7 @@ internal fun Properties.readRasterSurface(): RasterSurface {
     val defaults = RasterSurface()
     val value = RasterSurface(
         texture = read("texture").toBoolean(), pattern = read("pattern").orEmpty(),
+        textureMinimum = number("texture_minimum", 0f..1f, defaults.textureMinimum),
         scale = number("scale", .2f..4f, defaults.scale), strength = number("strength", 0f..1f, defaults.strength),
         invert = read("invert").toBoolean(), brightness = number("brightness", -1f..1f, defaults.brightness),
         contrast = number("contrast", 0f..2f, defaults.contrast),
@@ -155,6 +156,7 @@ internal fun Properties.readRasterSurface(): RasterSurface {
 internal fun Properties.storeRasterSurface(value: RasterSurface) {
     fun put(key: String, data: Any) { setProperty("surface_$key", data.toString()) }
     put("texture", value.texture)
+    put("texture_minimum", value.textureMinimum)
     put("pattern", value.pattern)
     put("scale", value.scale)
     put("strength", value.strength)

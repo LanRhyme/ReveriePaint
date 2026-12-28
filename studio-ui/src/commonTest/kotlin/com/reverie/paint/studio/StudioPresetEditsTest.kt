@@ -76,7 +76,7 @@ class StudioPresetEditsTest {
     @Test fun rasterSurfaceUsesTheMaskBlendOrderAndResetsOnlyOneTabAtATime() {
         val texture = RasterSurface(
             texture = true, pattern = "Paper.png", scale = 2f, strength = .75f,
-            invert = true, brightness = -.2f, contrast = 1.8f,
+            invert = true, brightness = -.2f, contrast = 1.8f, textureMinimum = .37f,
         )
         val both = texture.copy(
             masking = true, maskTip = "Bristles.png", shape = 1, ratio = 2f, spacing = .3f,
@@ -84,6 +84,7 @@ class StudioPresetEditsTest {
             fade = .25f,
         )
         val mask = both.resetTab(StudioTab.TEXTURE)
+        assertEquals(-1f, mask.textureMinimum)
         assertTrue(mask.masking)
         assertEquals("Bristles.png", mask.maskTip)
         assertTrue(mask.flipX && mask.flipY)
@@ -127,6 +128,10 @@ class StudioPresetEditsTest {
         state.rasterSurface = before
         val initial = BrushWorkbenchSnapshot(state)
         assertFalse(initial.changed(state))
+        state.rasterSurface = before.copy(textureMinimum = 0f)
+        assertTrue(initial.changed(state))
+        initial.revert(state)
+        assertEquals(before, state.rasterSurface)
         state.rasterSurface = before.copy(fade = 0f)
         assertTrue(initial.changed(state))
         initial.revert(state)

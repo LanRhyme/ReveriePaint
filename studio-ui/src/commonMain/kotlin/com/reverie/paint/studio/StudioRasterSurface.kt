@@ -30,6 +30,8 @@ data class RasterSurface(
     val scatter: Float = 0f,
     val scatterBothAxes: Boolean = true,
     val fade: Float = 1f,
+    /** Fraction of texture strength at zero pressure, or -1 for constant depth. */
+    val textureMinimum: Float = -1f,
 ) {
     val blendCode: Int get() = maskBlendIds.indexOf(blend).coerceAtLeast(0)
 
@@ -52,6 +54,7 @@ data class RasterSurface(
     private fun copyTexture(from: RasterSurface) = copy(
         texture = from.texture, pattern = from.pattern, scale = from.scale, strength = from.strength,
         invert = from.invert, brightness = from.brightness, contrast = from.contrast,
+        textureMinimum = from.textureMinimum,
     )
 
     private companion object {
@@ -79,6 +82,7 @@ internal fun StudioRasterSurface(state: StudioState, tab: StudioTab) {
             enabled = BrushValue(surface.texture) { edit { copy(texture = it) } },
             scale = number(surface.scale) { copy(scale = it) },
             strength = number(surface.strength) { copy(strength = it) },
+            minimum = number(surface.textureMinimum) { copy(textureMinimum = it) },
             invert = BrushValue(surface.invert) { edit { copy(invert = it) } },
             brightness = number(surface.brightness) { copy(brightness = it) },
             contrast = number(surface.contrast) { copy(contrast = it) },

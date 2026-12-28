@@ -234,10 +234,10 @@ class DesktopRasterSurfaceTest {
         assertTrue(Core.newDocument(4, 1, 0))
         val renderer = DesktopRasterSurface(store)
         val base = RasterSurface(texture = true, pattern = asset.filename, strength = 1f)
-        fun sample(config: RasterSurface): List<Int> {
+        fun sample(config: RasterSurface, pressure: Float = 1f): List<Int> {
             val key = renderer.prepare(config)
             assertEquals(key, renderer.prepare(config))
-            assertTrue(Core.beginStroke(2f, .5f, 1f, -1, 8f, Core.ROUND, surface = key))
+            assertTrue(Core.beginStroke(2f, .5f, pressure, -1, 16f, Core.ROUND, surface = key))
             val pixels = IntArray(4)
             assertTrue(Core.render(pixels))
             Core.cancelStroke()
@@ -251,6 +251,9 @@ class DesktopRasterSurfaceTest {
         assertEquals(listOf(128, 128, 255, 191), sample(base.copy(contrast = 0f)))
         assertEquals(List(4) { 255 }, sample(base.copy(brightness = 1f)))
         assertEquals(List(4) { 255 }, sample(base.copy(texture = false)))
+        assertEquals(listOf(96, 128, 128, 112), sample(base.copy(textureMinimum = 0f), .25f))
+        assertEquals(listOf(48, 128, 128, 88), sample(base.copy(textureMinimum = .5f), .25f))
+        assertEquals(listOf(88, 128, 128, 108), sample(base.copy(strength = .5f, textureMinimum = .5f), .25f))
     }
 
     @Test fun settingsRetainIndependentChoicesAndDamagedFieldsDoNotInvalidateTheRest() {
@@ -260,7 +263,7 @@ class DesktopRasterSurfaceTest {
             texture = true, pattern = pattern.filename, scale = .7f, strength = .8f, invert = true,
             brightness = -.2f, contrast = 1.3f, masking = true, maskTip = mask.filename, shape = 1,
             ratio = .5f, spacing = .3f, angle = 175f, blend = "subtract", flipX = true,
-            scatter = .42f, scatterBothAxes = false, fade = .37f,
+            scatter = .42f, scatterBothAxes = false, fade = .37f, textureMinimum = .31f,
         )
         DesktopPreferences(root).save(StudioState().apply { rasterSurface = original })
         val prefs = DesktopPreferences(root)
@@ -300,6 +303,13 @@ class DesktopRasterSurfaceTest {
         for (bad in listOf("NaN", "1.2", "-0.5")) {
             props.setProperty("surface_fade", bad)
             assertEquals(legacy.copy(fade = 1f), props.readRasterSurface())
+        }
+        props.storeRasterSurface(original)
+        props.remove("surface_texture_minimum")
+        assertEquals(original.copy(textureMinimum = -1f), props.readRasterSurface())
+        for (bad in listOf("NaN", "1.2", "-0.5")) {
+            props.setProperty("surface_texture_minimum", bad)
+            assertEquals(original.copy(textureMinimum = -1f), props.readRasterSurface())
         }
         assertEquals(original, state.strokeSurface())
         state.kritaAvailable = true

@@ -343,9 +343,28 @@ public:
         bool flipX = false, flipY = false;
         float scatter = 0;
         bool scatterBothAxes = true;
+        float textureMinimum = -1;
+        bool pressureTexture() const { return textureMinimum >= 0 && !pattern.empty(); }
     };
     int64_t configureSurface(BrushSurface surface);
-    bool withSurface(bool started, float size, int64_t key);
+
+    // Bind the immutable pattern before the primary stroke emits its first dab.
+    // Symmetry and stamp geometry are ready only after begin(), so start the mask last.
+    template<class Begin>
+    bool withSurface(float size, int64_t key, const DesktopRaster &owner, Begin begin)
+    {
+        if (!key) return begin();
+        if (painting() || key != owner.m_surfaceKey || !owner.m_loadedSurface) return false;
+        m_surface = owner.m_loadedSurface;
+        if (!begin()) {
+            m_surface.reset();
+            return false;
+        }
+        if (startSurfaceMask(size)) return true;
+        m_surface.reset();
+        cancelStroke();
+        return false;
+    }
     bool beginStroke(float x, float y, float pressure, Pixel color, float size, int brush, Pixel endColor = 0);
     bool beginSymmetricStroke(float x, float y, float pressure, Pixel color, float size, int brush,
                               const float *copies, int count);
@@ -539,7 +558,8 @@ private:
     const Pixel *liquifySpan(int x, int y, int count, const Pixel *source, Pixel *out);
     void commitLiquify();
     int prepareCopies(const float *copies, int count);
-    bool attachSurface(float size, int64_t key, const DesktopRaster &owner);
+    bool startSurfaceMask(float size);
+    uint8_t pressureTextureAlpha(uint8_t alpha, int x, int y, float pressure) const;
     unsigned surfaceAlpha(unsigned coverage, int at) const;
     void startStamp(Stamp &tip, std::vector<uint8_t> &field, float angle, float scatter = 0);
     void moveDabs(Stamp *tip, std::vector<uint8_t> &field, Point point);

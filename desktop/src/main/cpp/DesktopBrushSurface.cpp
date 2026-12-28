@@ -49,26 +49,18 @@ int64_t DesktopRaster::configureSurface(BrushSurface surface)
     if ((surface.pattern.empty() && surface.mask.empty()) ||
         !(surface.scale >= .2f && surface.scale <= 4 && surface.ratio >= .1f && surface.ratio <= 3 &&
           surface.spacing >= .02f && surface.spacing <= 1.5f && surface.angle >= 0 && surface.angle <= 360 &&
-          surface.blend >= 0 && surface.blend <= 9 && surface.scatter >= 0 && surface.scatter <= 1)) return 0;
+          surface.blend >= 0 && surface.blend <= 9 && surface.scatter >= 0 && surface.scatter <= 1 &&
+          (surface.textureMinimum == -1 || (surface.textureMinimum >= 0 && surface.textureMinimum <= 1)))) return 0;
     m_loadedSurface = std::make_shared<BrushSurface>(std::move(surface));
     m_surfaceKey = m_surfaceKey == INT64_MAX ? 1 : m_surfaceKey + 1;
     return m_surfaceKey;
 }
 
-bool DesktopRaster::withSurface(bool started, float size, int64_t key)
+bool DesktopRaster::startSurfaceMask(float size)
 {
-    if (!started || !key) return started;
-    if (attachSurface(size, key, *this)) return true;
-    cancelStroke();
-    return false;
-}
-
-bool DesktopRaster::attachSurface(float size, int64_t key, const DesktopRaster &owner)
-{
-    if (key != owner.m_surfaceKey || !owner.m_loadedSurface ||
-        !((m_brush >= Round && m_brush <= Eraser) || (m_brush >= Calligraphy && m_brush <= Pigment) ||
+    if (!((m_brush >= Round && m_brush <= Eraser) || (m_brush >= Calligraphy && m_brush <= Pigment) ||
           m_brush == StampBrush)) return false;
-    const auto &s = *owner.m_loadedSurface;
+    const auto &s = *m_surface;
     if (!s.mask.empty()) {
         try {
             if (!m_maskTip) m_maskTip.reset(new Stamp);
@@ -91,8 +83,17 @@ bool DesktopRaster::attachSurface(float size, int64_t key, const DesktopRaster &
         }
         startStamp(*m_maskTip, m_maskCoverage, s.angle, s.scatter);
     }
-    m_surface = owner.m_loadedSurface;
     return true;
+}
+
+uint8_t DesktopRaster::pressureTextureAlpha(uint8_t alpha, int x, int y, float pressure) const
+{
+    const auto &s = *m_surface;
+    // The cached pattern already includes the chosen strength. Pressure scales
+    // the reduction from white, not the remaining coverage or the brush flow.
+    const float factor = s.textureMinimum + (1.f - s.textureMinimum) * pressure;
+    const unsigned reduction = unsigned((255 - patternAt(s, x, y)) * factor + .5f);
+    return PixelAlpha::premultiply(alpha, 255 - reduction);
 }
 
 unsigned DesktopRaster::surfaceAlpha(unsigned coverage, int at) const
@@ -100,7 +101,8 @@ unsigned DesktopRaster::surfaceAlpha(unsigned coverage, int at) const
     if (!coverage) return 0;
     const auto &s = *m_surface;
     if (!s.mask.empty()) coverage = blendMask(coverage, m_maskCoverage[at], s.blend);
-    if (!s.pattern.empty()) {
+    // The pressure-controlled pattern has already been applied to each primary dab.
+    if (!s.pattern.empty() && !s.pressureTexture()) {
         const unsigned value = patternAt(s, at % m_current.width, at / m_current.width);
         coverage = PixelAlpha::premultiply(coverage, value);
     }
