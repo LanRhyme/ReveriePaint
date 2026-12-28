@@ -8,6 +8,7 @@
 #include <deque>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -237,6 +238,7 @@ struct LayerTransform {
     float tx, ty, scaleX, scaleY, rotation;
     bool nearest;
     SelectionTransform selectionMode = SelectionTransform::None;
+    std::optional<std::array<float, 8>> quad = {}; // TL, TR, BR, BL in document coordinates
     bool valid() const;
 };
 

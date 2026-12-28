@@ -57,7 +57,7 @@ types = {
     "Array<ByteArray>": ("jobjectArray", "[[B"),
     "Array<String>": ("jobjectArray", "[Ljava/lang/String;"), "Array<IntArray>": ("jobjectArray", "[[I"),
     "Array<IntArray?>?": ("jobjectArray", "[[I"), "IntArray?": ("jintArray", "[I"),
-    "ByteArray?": ("jbyteArray", "[B"),
+    "FloatArray?": ("jfloatArray", "[F"), "ByteArray?": ("jbyteArray", "[B"),
 }
 def source(path):
     text = path.read_text(encoding="utf-8")

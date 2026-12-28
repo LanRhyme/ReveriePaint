@@ -10,7 +10,36 @@ namespace {
 
 struct Corner {
     double x, y;
+    Corner operator-(Corner b) const { return {x - b.x, y - b.y}; }
 };
+
+// Each half-plane adds at most one vertex to a convex polygon. The input is a quad clipped at most four times.
+template<class Distance, class Intersect>
+void clipHalfPlane(Corner *points, int &count, Distance distance, Intersect intersect)
+{
+    if (!count) return;
+    Corner output[12];
+    int size = 0;
+    Corner a = points[count - 1];
+    double da = distance(a);
+    for (int i = 0; i < count; ++i) {
+        // With nearly coincident edges rounding may produce spurious intersections.
+        if (size > 10) {
+            count = 0;
+            return;
+        }
+        const auto b = points[i];
+        const double db = distance(b);
+        if ((da < 0 && db > 0) || (da > 0 && db < 0)) {
+            output[size++] = intersect(a, b, da / (da - db));
+        }
+        if (db >= 0) output[size++] = b;
+        a = b;
+        da = db;
+    }
+    count = size;
+    std::copy_n(output, count, points);
+}
 
 // Clip a convex quad to [0,width] x [0,height]. Used for both the canvas
 // intersection and the fractional coverage of rotated boundary pixels.
@@ -18,26 +47,10 @@ int clipToBox(Corner *points, double width, double height)
 {
     int count = 4;
     const auto clip = [&](bool vertical, double boundary, int sign) {
-        if (!count) return;
         const auto distance = [&](Corner p) { return sign * ((vertical ? p.x : p.y) - boundary); };
-        Corner output[12]; // Each half-plane adds at most one vertex to a convex polygon.
-        int size = 0;
-        Corner a = points[count - 1];
-        double da = distance(a);
-        for (int i = 0; i < count; ++i) {
-            const auto b = points[i];
-            const double db = distance(b);
-            if ((da < 0 && db > 0) || (da > 0 && db < 0)) {
-                const double t = da / (da - db);
-                output[size++] = vertical ? Corner{boundary, a.y + t * (b.y - a.y)}
-                                          : Corner{a.x + t * (b.x - a.x), boundary};
-            }
-            if (db >= 0) output[size++] = b;
-            a = b;
-            da = db;
-        }
-        count = size;
-        std::copy_n(output, count, points);
+        clipHalfPlane(points, count, distance, [&](Corner a, Corner b, double t) {
+            return vertical ? Corner{boundary, a.y + t * (b.y - a.y)} : Corner{a.x + t * (b.x - a.x), boundary};
+        });
     };
     clip(true, 0, 1);
     clip(true, width, -1);
@@ -61,9 +74,8 @@ double area(const Corner *points, int count)
 
 // A rotated corner of the bounding box may overlap the canvas even when
 // the transformed rectangle itself is entirely outside it.
-DirtyRect clippedBounds(Corner *points, int width, int height)
+DirtyRect polygonBounds(const Corner *points, int count, int width, int height)
 {
-    const int count = clipToBox(points, width, height);
     if (area(points, count) < 1e-12) return {};
     double minX = width, minY = height, maxX = 0, maxY = 0;
     for (int i = 0; i < count; ++i) {
@@ -77,6 +89,116 @@ DirtyRect clippedBounds(Corner *points, int width, int height)
     const int right = std::min(width, int(std::ceil(maxX))), bottom = std::min(height, int(std::ceil(maxY)));
     return {left, top, right - left, bottom - top};
 }
+
+double cross(Corner a, Corner b)
+{
+    return a.x * b.y - a.y * b.x;
+}
+
+struct Quad {
+    Corner a, b, c, d;
+
+    explicit Quad(const std::array<float, 8> &q)
+        : a{q[0], q[1]}, b{q[2], q[3]}, c{q[4], q[5]}, d{q[6], q[7]} {}
+
+    std::array<double, 4> turns() const
+    {
+        return {cross(b - a, c - b), cross(c - b, d - c), cross(d - c, a - d), cross(a - d, b - a)};
+    }
+
+    bool convex() const
+    {
+        // Preserve either winding so a reflected quad remains valid. Reject folds and collapsed edges.
+        const auto values = turns();
+        const double sign = values[0] > 0 ? 1 : -1;
+        for (double turn : values) if (turn * sign <= 1e-6) return false;
+        return true;
+    }
+
+    bool translation(DirtyRect bounds) const
+    {
+        return b.x - a.x == bounds.w && c.y - a.y == bounds.h && b.y == a.y && d.x == a.x &&
+               c.x == b.x && c.y == d.y;
+    }
+};
+
+struct Plane {
+    double x, y, c;
+    double at(Corner p) const { return x * p.x + y * p.y + c; }
+    Plane operator+(Plane v) const { return {x + v.x, y + v.y, c + v.c}; }
+    Plane operator*(double k) const { return {x * k, y * k, c * k}; }
+};
+
+// Inverse homography around A. (s, t) are coordinates in the AB, AD basis and C = (a, b).
+// The normalized source point is (s * g/a, t * g/b) / w with g = a + b - 1.
+// Pulling the source edges back as linear inequalities also clips extended selections at the horizon.
+struct Perspective {
+    Corner origin;
+    Plane w, u, v;
+    Plane edges[4];
+
+    Perspective(Quad q, DirtyRect bounds, DirtyRect source) : origin(q.a)
+    {
+        const auto ab = q.b - q.a, ad = q.d - q.a;
+        // Use exactly the nonzero cross products checked by Quad::convex.
+        const auto [b, g, a, det] = q.turns();
+        const Plane s{ad.y / det, -ad.x / det, 0};
+        const Plane t{-ab.y / det, ab.x / det, 0};
+        const double ga = g / a, gb = g / b;
+        w = Plane{0, 0, 1} + s * (ga - 1) + t * (gb - 1);
+        u = w * (bounds.x - source.x) + s * (ga * bounds.w);
+        v = w * (bounds.y - source.y) + t * (gb * bounds.h);
+        edges[0] = u;
+        edges[1] = v;
+        edges[2] = w * source.w + u * -1;
+        edges[3] = w * source.h + v * -1;
+    }
+
+    int clip(Corner *points) const
+    {
+        int count = 4;
+        for (const auto &edge : edges) {
+            clipHalfPlane(points, count, [&](Corner p) { return edge.at(p - origin); },
+                          [](Corner a, Corner b, double t) {
+                              return Corner{a.x + t * (b.x - a.x), a.y + t * (b.y - a.y)};
+                          });
+        }
+        return count;
+    }
+
+    DirtyRect target(int width, int height) const
+    {
+        const double right = width, bottom = height;
+        Corner points[12] = {{0, 0}, {right, 0}, {right, bottom}, {0, bottom}};
+        return polygonBounds(points, clip(points), width, height);
+    }
+
+    double coverage(Corner center) const
+    {
+        bool interior = true;
+        for (const auto &edge : edges) {
+            const double d = edge.at(center - origin);
+            const double extent = (std::abs(edge.x) + std::abs(edge.y)) * .5;
+            if (d <= -extent) return 0;
+            if (d < extent) interior = false;
+        }
+        if (interior) return 1;
+        const double x = center.x - .5, y = center.y - .5;
+        Corner points[12] = {{x, y}, {x + 1, y}, {x + 1, y + 1}, {x, y + 1}};
+        const int count = clip(points);
+        return std::min(1., area(points, count));
+    }
+
+    bool map(Corner center, double &col, double &row) const
+    {
+        const auto p = center - origin;
+        const double denominator = w.at(p);
+        if (!(denominator > 0)) return false;
+        col = u.at(p) / denominator;
+        row = v.at(p) / denominator;
+        return std::isfinite(col) && std::isfinite(row);
+    }
+};
 
 bool contains(DirtyRect r, int x, int y)
 {
@@ -173,6 +295,10 @@ Pixel smooth(const Raster &image, const SelectionRegion &rect, double u, double 
 
 bool LayerTransform::valid() const
 {
+    if (quad) {
+        for (auto value : *quad) if (!(std::abs(value) <= 1048576)) return false;
+        if (selectionMode == SelectionTransform::Copy || !Quad(*quad).convex()) return false;
+    }
     return std::abs(tx) <= 32768 && std::abs(ty) <= 32768 && std::abs(rotation) <= 180 &&
            std::abs(scaleX) >= .01f && std::abs(scaleX) <= 16 && std::abs(scaleY) >= .01f && std::abs(scaleY) <= 16;
 }
@@ -181,12 +307,26 @@ struct DesktopRaster::Transform {
     SelectionRegion source;
     DirtyRect target;
     double cx, cy, cosine, sine, sx, sy, halfWidth, halfHeight, reach;
-    bool nearest, identity, copy;
+    bool nearest, identity = false, copy, translate = false;
+    std::optional<Perspective> perspective;
 
-    Transform(const SelectionRegion &rect, DirtyRect bounds, int width, int height, const LayerTransform &t)
+    Transform(const SelectionRegion &rect, DirtyRect bounds, int width, int height, LayerTransform t)
         : source(rect), sx(t.scaleX), sy(t.scaleY), nearest(t.nearest),
           copy(t.selectionMode == SelectionTransform::Copy)
     {
+        if (t.quad) {
+            const Quad q(*t.quad);
+            if (!q.translation(bounds)) {
+                perspective.emplace(q, bounds, rect);
+                target = perspective->target(width, height);
+                return;
+            }
+            // An unwarped drag can still use the exact translation and mask-sharing paths below.
+            sx = sy = 1;
+            t.rotation = 0;
+            t.tx = float(q.a.x - bounds.x);
+            t.ty = float(q.a.y - bounds.y);
+        }
         // Exact cardinal angles keep aligned pixel centers and selection edges on the grid.
         if (t.rotation == 0 || std::abs(t.rotation) == 180) {
             cosine = t.rotation == 0 ? 1 : -1;
@@ -217,7 +357,9 @@ struct DesktopRaster::Transform {
         Corner points[12] = {corner(-w, -h), corner(w, -h), corner(w, h), corner(-w, h)};
         if ((!cosine || !sine) && std::abs(sx) == 1 && std::abs(sy) == 1 &&
             points[0].x == std::floor(points[0].x) && points[0].y == std::floor(points[0].y)) nearest = true;
-        target = clippedBounds(points, width, height);
+        target = polygonBounds(points, clipToBox(points, width, height), width, height);
+        translate = sx == 1 && sy == 1 && !t.rotation && target.w == rect.w && target.h == rect.h &&
+                    target.x == rect.x + t.tx && target.y == rect.y + t.ty;
     }
 
     double coverage(double x, double y) const
@@ -242,28 +384,40 @@ struct DesktopRaster::Transform {
         if (identity) return before;
         const auto base = copy ? before : selectionBlend(before, 0, source.coverage(x, y));
         if (!contains(target, x, y)) return base;
-        const double dx = x + .5 - cx, dy = y + .5 - cy;
-        const double localX = dx * cosine + dy * sine, localY = dy * cosine - dx * sine;
-        const double u = localX / sx + source.w * .5;
-        const double v = localY / sy + source.h * .5;
-        Pixel sample;
-        if (nearest) {
-            // Use the positive side of an exact texel boundary. At e.g. 45°
-            // the sine and cosine can differ by one ulp across math libraries.
-            const double col = u + 1e-9, row = v + 1e-9;
-            if (col < 0 || col >= source.w || row < 0 || row >= source.h) return base;
-            const int ix = source.x + int(col), iy = source.y + int(row);
-            const unsigned amount = source.coverage(ix, iy);
-            if (mapped) *mapped = uint8_t(amount);
-            if (!amount) return base;
-            sample = image.pixel(ix, iy);
-            return over(base, sample, PixelAlpha::premultiply(sample >> 24, amount));
+        double u, v;
+        if (perspective) {
+            const Corner center{x + .5, y + .5};
+            if (!perspective->map(center, u, v)) return base;
+            if (!nearest) {
+                // Match the Android perspective worker's bilinear sampling. Keep the footprint bounded
+                // even near the vanishing line, where a local minification factor can approach zero.
+                const double fraction = perspective->coverage(center);
+                if (!fraction) return base;
+                const Pixel sample = smooth(image, source, u, v, 1, 1, fraction, mapped);
+                return over(base, sample, sample >> 24);
+            }
         } else {
-            const double fraction = coverage(localX, localY);
-            if (!fraction) return base;
-            sample = smooth(image, source, u, v, std::abs(sx), std::abs(sy), fraction, mapped);
+            const double dx = x + .5 - cx, dy = y + .5 - cy;
+            const double localX = dx * cosine + dy * sine, localY = dy * cosine - dx * sine;
+            u = localX / sx + source.w * .5;
+            v = localY / sy + source.h * .5;
+            if (!nearest) {
+                const double fraction = coverage(localX, localY);
+                if (!fraction) return base;
+                const Pixel sample = smooth(image, source, u, v, std::abs(sx), std::abs(sy), fraction, mapped);
+                return over(base, sample, sample >> 24);
+            }
         }
-        return over(base, sample, sample >> 24);
+        // Use the positive side of an exact texel boundary. At e.g. 45°
+        // the sine and cosine can differ by one ulp across math libraries.
+        const double col = u + 1e-9, row = v + 1e-9;
+        if (col < 0 || col >= source.w || row < 0 || row >= source.h) return base;
+        const int ix = source.x + int(col), iy = source.y + int(row);
+        const unsigned amount = source.coverage(ix, iy);
+        if (mapped) *mapped = uint8_t(amount);
+        if (!amount) return base;
+        const Pixel sample = image.pixel(ix, iy);
+        return over(base, sample, PixelAlpha::premultiply(sample >> 24, amount));
     }
 
     size_t apply(Layer &layer, uint8_t *mapped) const;
@@ -383,16 +537,13 @@ bool DesktopRaster::commitTransform(const int *indices, int count, DirtyRect bou
         if (clearSelection) commitSelection({});
         return true;
     }
-    const auto &from = plan.source;
     SelectionRegion to = plan.target;
     if (dirtyRectEmpty(to)) return false;
     if (selected && dirtyRectEmpty(Transform(bounds, bounds, m_current.width, m_current.height, t).target)) return false;
-    const bool translate = t.scaleX == 1 && t.scaleY == 1 && t.rotation == 0 &&
-        to.w == from.w && to.h == from.h && to.x == from.x + t.tx && to.y == from.y + t.ty;
     // Never collapse a rotated selection to its bounding box. A pure integral translation
     // can share the source mask and its original ellipse or lasso outline with history.
     std::vector<uint8_t> mapped;
-    if (selected && !translate) mapped.resize(to.w * to.h);
+    if (selected && !plan.translate) mapped.resize(to.w * to.h);
     auto next = m_current;
     size_t cost = 0;
     for (int k = 0; k < count; ++k) {
@@ -403,7 +554,7 @@ bool DesktopRaster::commitTransform(const int *indices, int count, DirtyRect bou
     if (clearSelection) {
         if (!mapped.empty() && std::none_of(mapped.begin(), mapped.end(), [](uint8_t a) { return a; })) return false;
         to = {};
-    } else if (translate) {
+    } else if (plan.translate) {
         to.shape = region.shape;
     } else if (!mapped.empty() && !to.assignMask(to.x, to.y, to.w, to.h, mapped.data())) {
         return false;
