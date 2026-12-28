@@ -59,6 +59,22 @@ class DesktopGbrMaskTipTest {
         assertContentEquals(mask, stamp.mask)
     }
 
+    @Test fun opaqueRgbaMaskUsesBrightnessWhileAnIndependentStampUsesOnlyAlpha() {
+        brush(byteArrayOf(0, 0, 0, -1, -1, -1, -1, -1), channels = 4)
+        val tip = tips.install(source)
+        val mask = readImageTip(tips.image(tip.filename), tip.label)
+        assertContentEquals(byteArrayOf(-1, 0), mask.mask)
+        assertContentEquals(byteArrayOf(-1, -1), readTips(source).single().mask)
+
+        // A grayscale GBR uses direct coverage. Unlike opaque white RGBA, 255 means fully selected.
+        brush(byteArrayOf(-1, -1))
+        val full = tips.install(source)
+        assertContentEquals(byteArrayOf(-1, -1), readImageTip(tips.image(full.filename), full.label).mask)
+        brush(ByteArray(8) { -1 }, channels = 4)
+        assertEquals(FileError.FEATURES, assertFailsWith<FileFailure> { tips.install(source) }.issue)
+        assertEquals(setOf(full.filename, tip.filename), tips.restore().keys)
+    }
+
     @Test fun rgbaKeepsStraightColorAndAlphaInTheNormalizedPresetAsset() {
         brush(byteArrayOf(1, 2, 3, 0, 17, 34, 51, 64, -1, 0, 0, -1), channels = 4)
         val tip = tips.install(source)
