@@ -218,6 +218,7 @@ internal fun DesktopDialogs(controller: DesktopController) {
             jvmHeapUsage(), dialog.history.undo, dialog.history.redo,
             session.canClearHistory(dialog.history) && !controller.choosing,
             onDismiss = dismiss, onClear = { controller.clearUndoHistory(dialog) }, busy = session.state.busy,
+            onReleaseCache = { done -> controller.releaseCaches(dialog, done) },
         )
         Modal.Onion -> OnionSettingsDialog(session.state, dismiss) { settings ->
             dismiss()

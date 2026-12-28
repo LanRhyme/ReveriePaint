@@ -4124,10 +4124,7 @@
     <string name="canvas_memory_row_canvas_tiles">画布图层像素</string>
     <string name="canvas_memory_row_history">撤销历史占用</string>
     <string name="canvas_memory_row_swap">磁盘缓存换出</string>
-    <string name="canvas_memory_btn_release">立即释放缓存</string>
-    <string name="canvas_memory_release_hint">清缓存只会整理可重建缓冲并把闲置瓦片暂存到磁盘，不会动到画布内容和撤销历史喵</string>
     <string name="canvas_memory_toast_released">缓存清好啦，当前占用 %1$s（省出约 %2$s）喵</string>
-    <string name="canvas_memory_toast_released_simple">可回收缓存都清掉啦，当前占用 %1$s 喵</string>
     <string name="canvas_memory_toast_history_cleared">历史记录清干净啦，当前占用 %1$s 喵</string>
     <string name="auto_save_emergency_display_name">%1$s（差点走丢抢救）</string>
     <string name="settings_changelog_title">更新日志</string>

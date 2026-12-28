@@ -4128,10 +4128,7 @@
     <string name="canvas_memory_row_canvas_tiles">キャンバスレイヤー</string>
     <string name="canvas_memory_row_history">履歴メモリ</string>
     <string name="canvas_memory_row_swap">ディスクスワップ</string>
-    <string name="canvas_memory_btn_release">キャッシュを解放</string>
-    <string name="canvas_memory_release_hint">キャッシュ解放は再生成可能なバッファと待機タイルのみを整理し、キャンバス内容や履歴には影響しません</string>
     <string name="canvas_memory_toast_released">キャッシュを解放しました：現在 %1$s（約 %2$s 回収）</string>
-    <string name="canvas_memory_toast_released_simple">回収可能なキャッシュを解放しました：現在 %1$s</string>
     <string name="canvas_memory_toast_history_cleared">履歴を消去しました：現在 %1$s</string>
     <string name="auto_save_emergency_display_name">%1$s（緊急復旧）</string>
     <string name="settings_changelog_title">更新履歴</string>

@@ -4123,10 +4123,7 @@
     <string name="canvas_memory_row_canvas_tiles">畫布圖層像素</string>
     <string name="canvas_memory_row_history">復原歷史佔用</string>
     <string name="canvas_memory_row_swap">磁碟快取換出</string>
-    <string name="canvas_memory_btn_release">立即釋放快取</string>
-    <string name="canvas_memory_release_hint">釋放快取僅清理可重建緩衝並將閒置瓦片換出至磁碟，不會影響畫布內容與復原歷史</string>
     <string name="canvas_memory_toast_released">已釋放快取，目前佔用 %1$s（回收約 %2$s）</string>
-    <string name="canvas_memory_toast_released_simple">已釋放可回收快取，目前佔用 %1$s</string>
     <string name="canvas_memory_toast_history_cleared">已清空歷史紀錄，目前佔用 %1$s</string>
     <string name="auto_save_emergency_display_name">%1$s（崩潰搶救）</string>
     <string name="settings_changelog_title">更新日誌</string>

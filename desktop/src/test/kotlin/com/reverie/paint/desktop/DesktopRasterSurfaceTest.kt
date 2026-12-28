@@ -87,6 +87,8 @@ class DesktopRasterSurfaceTest {
             return pixels.map { it ushr 24 }
         }
         assertEquals(listOf(0, 255, 255, 127), sample(base))
+        renderer.releaseDecodedAssets()
+        assertEquals(listOf(0, 255, 255, 127), sample(base))
         assertEquals(listOf(255, 0, 255, 255), sample(base.copy(invert = true)))
         assertEquals(listOf(128, 255, 255, 191), sample(base.copy(strength = .5f)))
         assertEquals(listOf(128, 128, 255, 191), sample(base.copy(contrast = 0f)))

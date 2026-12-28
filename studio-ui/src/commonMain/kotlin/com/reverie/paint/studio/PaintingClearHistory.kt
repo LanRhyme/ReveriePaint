@@ -14,6 +14,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.studio.resources.*
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
@@ -37,9 +39,13 @@ fun PaintingClearHistoryConfirm(enabled: Boolean, onDismiss: () -> Unit, onConfi
 @Composable
 fun StudioMemoryDialog(
     heap: String, undo: Int, redo: Int, canClear: Boolean, onDismiss: () -> Unit, onClear: () -> Unit,
+    onReleaseCache: (onDone: (String) -> Unit) -> Unit,
     busy: Boolean = false,
 ) {
     val colors = RevoTheme.colors
+    val messages = remember { RevoSnackbarHostState() }
+    var currentHeap by remember(heap) { mutableStateOf(heap) }
+    val scope = rememberCoroutineScope()
     var confirming by remember { mutableStateOf(false) }
     val enabled = !busy && canClear && (undo > 0 || redo > 0)
     if (confirming) {
@@ -49,23 +55,49 @@ fun StudioMemoryDialog(
         }
         return
     }
-    RevoDialogSurface(onDismissRequest = { if (!busy) onDismiss() }, maxWidth = 404.dp) {
-        Text(
-            stringResource(Res.string.canvas_memory_dialog_title),
-            color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold,
-        )
+    RevoDialogSurface(
+        onDismissRequest = { if (!busy) onDismiss() }, maxWidth = 404.dp, containerColor = colors.panel,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(Res.string.canvas_memory_dialog_title), Modifier.weight(1f),
+                color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+            )
+            RevoIconButton(
+                description = stringResource(Res.string.common_close), onClick = onDismiss,
+                enabled = !busy, size = 32.dp,
+            ) { tint, size ->
+                Icon(painterResource(Res.drawable.ic_x), null, Modifier.size(size), tint)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
         Column(
-            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            PaintingMemoryRow(stringResource(Res.string.gear_jvm_heap), heap)
+            PaintingMemoryRow(stringResource(Res.string.gear_jvm_heap), currentHeap)
             PaintingMemoryRow(stringResource(Res.string.canvas_history_undo_steps), undo.toString())
             PaintingMemoryRow(stringResource(Res.string.canvas_history_redo_steps), redo.toString())
+            Text(
+                stringResource(Res.string.canvas_memory_release_hint),
+                color = colors.subText, fontSize = 12.sp, lineHeight = 17.sp,
+            )
         }
+        Spacer(Modifier.height(14.dp))
         PaintingMemoryActions(
             canClearHistory = enabled, isBusy = busy, onRequestClearHistory = { if (enabled) confirming = true },
-            primaryLabel = stringResource(Res.string.common_close), onPrimary = onDismiss,
+            primaryLabel = stringResource(Res.string.canvas_memory_btn_release),
+            onPrimary = {
+                onReleaseCache { usage ->
+                    currentHeap = usage
+                    scope.launch {
+                        val message = getString(Res.string.canvas_memory_toast_released_simple, usage)
+                        messages.showSnackbar(message, durationMillis = 1800)
+                    }
+                }
+            },
         )
+        RevoSnackbarHost(messages)
     }
 }
 

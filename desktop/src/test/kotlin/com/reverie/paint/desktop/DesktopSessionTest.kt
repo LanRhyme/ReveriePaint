@@ -124,6 +124,48 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun releaseCachesKeepsPublishedTilesAndBothHistoryStacksAndRebuildsOnDemand() {
+        edit {
+            down(32f, 36f, 1f, StudioTool.Brush)
+            up()
+        }
+        edit { command(Command.AddLayer) }
+        edit { command(Command.Undo) }
+        val original = state.document
+        val ink = pixel(32, 36)
+        val tile = session.frame.first().bitmap
+        fun preview() = runBlocking { assertNotNull(state.presets.stroke("Basic_circle.kpp", null)) }
+        val strip = if (state.kritaAvailable) preview().also { assertSame(it, preview()) } else null
+        event { controller.openMemory() }
+        waitForIo()
+        val prompt = assertIs<Modal.Memory>(controller.modal)
+        val results = mutableListOf<String>()
+        event {
+            controller.releaseCaches(Modal.Memory(prompt.history), results::add)
+            assertFalse(state.busy)
+            controller.releaseCaches(prompt, results::add)
+            assertTrue(state.busy)
+            controller.releaseCaches(prompt, results::add)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertTrue(results.single().endsWith(" MiB"))
+        assertSame(prompt, controller.modal)
+        assertSame(original, state.document)
+        assertSame(tile, session.frame.first().bitmap)
+        assertEquals(ink, pixel(32, 36))
+        if (strip != null) assertNotSame(strip, preview())
+        event { controller.modal = null }
+        edit { command(Command.Redo) }
+        assertEquals(original.layers.size + 1, state.document.layers.size)
+        edit { command(Command.Undo) }
+        edit { command(Command.Undo) }
+        assertEquals(0, pixel(32, 36))
+        edit { command(Command.Redo) }
+        assertEquals(ink, pixel(32, 36))
+    }
+
+    @Test
     fun clearHistoryRespectsModalAndSelectionTransactionsAndKeepsTheSaveBoundary() {
         fun inspect(): Modal.Memory {
             event { controller.gearHost().openMemory() }

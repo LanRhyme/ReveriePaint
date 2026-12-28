@@ -20,11 +20,16 @@ internal class DesktopTiles(initial: FrameDisplay) {
         private set
     private var projection: DesktopFrameProjection? = null
     private val rectangles = IntArray(32)
-    private val transfer = ByteArray((SIDE + 2) * (SIDE + 2) * 4)
+    private var transfer: ByteArray? = null
     private var frame: List<DisplayTile> = emptyList()
     private var width = 0
     private var height = 0
     private var retry = false
+
+    // Keep the current frame and projection for incremental painting, sampling and onion skins.
+    fun releaseTransfer() {
+        transfer = null
+    }
 
     fun clear() {
         projection = null
@@ -61,6 +66,7 @@ internal class DesktopTiles(initial: FrameDisplay) {
         }
         val columns = (w + SIDE - 1) / SIDE
         val rows = (h + SIDE - 1) / SIDE
+        val buffer = transfer ?: ByteArray((SIDE + 2) * (SIDE + 2) * 4).also { transfer = it }
         val next = List(columns * rows) { index ->
             val x = (index % columns) * SIDE
             val y = (index / columns) * SIDE
@@ -72,9 +78,9 @@ internal class DesktopTiles(initial: FrameDisplay) {
             val base = minOf(bottom + 1, h)
             if (!rebuild && !dirty(count, left, top, end, base)) frame[index] else {
                 val info = ImageInfo(end - left, base - top, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
-                check(Core.renderTile(transfer, left, top, info.width, info.height))
+                check(Core.renderTile(buffer, left, top, info.width, info.height))
                 val bitmap = Bitmap()
-                check(bitmap.installPixels(info, transfer, info.width * 4))
+                check(bitmap.installPixels(info, buffer, info.width * 4))
                 bitmap.setImmutable()
                 DisplayTile(
                     bitmap.asComposeImageBitmap(), IntOffset(left, top),

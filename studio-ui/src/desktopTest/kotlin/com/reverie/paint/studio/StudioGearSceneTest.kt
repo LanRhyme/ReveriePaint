@@ -75,6 +75,7 @@ class StudioGearSceneTest {
             val memory = mutableStateOf(false)
             val hasHistory = mutableStateOf(true)
             var clears = 0
+            var releases = 0
             val host = StudioGearHost(
                 { done -> done(GearInfo(RasterMetadata(227, 2, 18, 123), "2026/04/01", "10 / 15 MiB")) },
                 edits::add, exports::add, settings::add, { memory.value = true },
@@ -91,6 +92,7 @@ class StudioGearSceneTest {
                                     "10 / 15 MiB", if (hasHistory.value) 11 else 0, 0, hasHistory.value,
                                     onDismiss = { memory.value = false },
                                     onClear = { clears++; hasHistory.value = false },
+                                    onReleaseCache = { done -> releases++; done("8 / 15 MiB") },
                                 )
                             }
                         }
@@ -153,6 +155,12 @@ class StudioGearSceneTest {
                 find("640 × 480 (227 PPI)")
                 click(Res.string.gear_jvm_heap)
                 find("11")
+                find(runBlocking { getString(Res.string.canvas_memory_release_hint) })
+                click(Res.string.canvas_memory_btn_release)
+                assertEquals(1, releases)
+                assertEquals(0, clears)
+                find("8 / 15 MiB")
+                find("11")
                 click(Res.string.canvas_memory_btn_clear_history)
                 click(Res.string.common_cancel)
                 assertEquals(0, clears)
@@ -161,11 +169,13 @@ class StudioGearSceneTest {
                 assertEquals(1, clears)
                 val clearLabel = runBlocking { getString(Res.string.canvas_memory_btn_clear_history) }
                 if (mode == WorkspaceMode.FLOATING) {
-                    val close = runBlocking { getString(Res.string.common_close) }
-                    assertTrue(find(clearLabel).boundsInRoot.bottom <= find(close).boundsInRoot.top)
+                    val release = runBlocking { getString(Res.string.canvas_memory_btn_release) }
+                    assertTrue(find(clearLabel).boundsInRoot.bottom <= find(release).boundsInRoot.top)
                 }
                 val button = generateSequence(find(clearLabel)) { it.parent }
                 assertTrue(button.any { SemanticsProperties.Disabled in it.config })
+                click(Res.string.canvas_memory_btn_release)
+                assertEquals(2, releases)
                 click(Res.string.common_close)
                 click(Res.string.layout_menu)
                 click(Res.string.canvas_action_stamp)

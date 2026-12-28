@@ -1,5 +1,8 @@
 <resources>
     <string name="canvas_memory_dialog_title">実行メモリの詳細</string>
+    <string name="canvas_memory_btn_release">キャッシュを解放</string>
+    <string name="canvas_memory_release_hint">キャッシュを解放してもキャンバス内容と履歴は保持されます</string>
+    <string name="canvas_memory_toast_released_simple">回収可能なキャッシュを解放しました：現在 %1$s</string>
     <string name="canvas_memory_btn_clear_history">履歴を消去</string>
     <string name="canvas_memory_clear_history_title">履歴を消去しますか</string>
     <string name="canvas_memory_clear_history_desc">消去するとこれまでの操作を取り消し・やり直しできなくなりますが、現在のキャンバス内容は保持されます。続行しますか？</string>

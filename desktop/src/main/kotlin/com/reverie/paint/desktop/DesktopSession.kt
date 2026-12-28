@@ -91,6 +91,7 @@ internal class DesktopSession(
     private var templateSource: File? = null
     private var recoveryWarning = false
     private var inStroke = false
+    private val previews = DesktopBrushPreviews(engine) { inStroke }
     private var workerDocument: StudioDocument? = null
     var recovered by mutableStateOf(false)
         private set
@@ -144,7 +145,6 @@ internal class DesktopSession(
         state.presets.select = ::choosePreset
         state.updatePigmentMixing = ::updatePigmentMixing
         state.presets.thumbnail = { presetThumbnail(state.presets.catalog.source(it)) }
-        val previews = DesktopBrushPreviews(engine) { inStroke }
         state.presets.stroke = { id, settings ->
             val source = state.presets.catalog.source(id)
             previews.render(source, settings?.copy(preset = settings.preset.copy(filename = source)))
@@ -385,6 +385,16 @@ internal class DesktopSession(
         publish {
             state.busy = false
             ready(snapshot)
+        }
+    }
+
+    fun releaseCaches(done: () -> Unit) = submit(exclusive = true) {
+        display.releaseTransfer()
+        previews.clear()
+        surfaces.releaseDecodedAssets()
+        publish {
+            state.busy = false
+            done()
         }
     }
 

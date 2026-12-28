@@ -22,6 +22,12 @@ internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
     private var texture: Texture? = null
     private var tip: ImportedTip? = null
 
+    // Keep the native surface key valid. Only changed settings need to decode the source again.
+    fun releaseDecodedAssets() {
+        texture = null
+        tip = null
+    }
+
     fun prepare(surface: RasterSurface?): Long {
         if (surface == null || (!surface.texture && !surface.masking)) return 0
         if (surface == applied) return key

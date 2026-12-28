@@ -25,6 +25,9 @@ internal class DesktopBrushPreviews(engine: ScheduledExecutorService, private va
     private data class Key(val name: String, val settings: StudioPresetSettings?)
     private val cache = LinkedHashMap<Key, ImageBitmap>(128, .75f, true)
 
+    // Engine thread only. A visible row can still own its bitmap after eviction.
+    fun clear() = cache.clear()
+
     suspend fun render(name: String, settings: StudioPresetSettings?): ImageBitmap? {
         if (name !in Core.presetNames || settings != null && settings.filename != name) return null
         val key = Key(name, settings)

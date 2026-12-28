@@ -140,6 +140,13 @@ internal class DesktopController(
         session.inspectHistory { if (!blocked && painting) modal = Modal.Memory(it) }
     }
 
+    fun releaseCaches(prompt: Modal.Memory, done: (String) -> Unit) {
+        if (modal !== prompt || choosing || session.error != null) return
+        session.releaseCaches {
+            if (modal === prompt) done(jvmHeapUsage())
+        }
+    }
+
     fun clearUndoHistory(prompt: Modal.Memory) {
         if (modal !== prompt || choosing) return
         session.clearUndoHistory(prompt.history) { after ->
