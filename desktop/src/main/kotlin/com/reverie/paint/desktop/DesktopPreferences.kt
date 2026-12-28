@@ -537,7 +537,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             state.stamps.selectedId?.let { values.setProperty("stamp_id", it) }
             state.palettes.selectedId?.let { values.setProperty("palette_id", it) }
             val bytes = ByteArrayOutputStream()
-            bytes.writer(Charsets.UTF_8).use { values.store(it, null) }
+            bytes.writer(Charsets.UTF_8).use { values.writeSettings(it) }
             if (bytes.size() > MAX_SETTINGS_BYTES) throw IOException("Desktop settings exceed the size limit")
             atomicWrite(file) { bytes.writeTo(it) }
         } catch (error: SecurityException) {

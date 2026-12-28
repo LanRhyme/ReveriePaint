@@ -74,7 +74,7 @@ internal class DesktopBrushStore(directory: File) {
                 putAll(merged)
                 setProperty("version", if (BRUSH_CATALOG in merged) "2" else "1")
             }
-            val text = java.io.StringWriter().also { data.store(it, null) }.toString()
+            val text = java.io.StringWriter().also { data.writeSettings(it) }.toString()
             val bytes = text.encodeToByteArray()
             if (bytes.size > SIZE_LIMIT) throw IOException("Brush settings exceed the size limit")
             atomicWrite(file) { it.write(bytes) }

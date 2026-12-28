@@ -111,7 +111,7 @@ internal class DesktopBackupPlanStore(private val directory: File) {
             setProperty("last_failed", plan.failed.toString())
         }
         Files.createDirectories(directory.toPath())
-        atomicWrite(file) { values.store(it, null) }
+        atomicWrite(file) { values.writeSettings(it) }
         return schedule
     }
 }

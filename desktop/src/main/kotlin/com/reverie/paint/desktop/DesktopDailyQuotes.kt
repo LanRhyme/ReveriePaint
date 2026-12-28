@@ -24,6 +24,6 @@ internal class DesktopDailyQuotes(directory: File) {
 
     internal fun write(fields: Map<String, String>) {
         Files.createDirectories(cache.parentFile.toPath())
-        atomicWrite(cache) { out -> Properties().apply { putAll(fields) }.store(out, null) }
+        atomicWrite(cache) { out -> Properties().apply { putAll(fields) }.writeSettings(out) }
     }
 }

@@ -97,7 +97,7 @@ internal class DesktopPaletteStore(directory: File) {
             }
         }
         val bytes = ByteArrayOutputStream()
-        bytes.writer(Charsets.UTF_8).use { values.store(it, null) }
+        bytes.writer(Charsets.UTF_8).use { values.writeSettings(it) }
         if (bytes.size() > SIZE_LIMIT) throw IOException("Palette library exceeds the size limit")
         atomicWrite(file) { bytes.writeTo(it) }
     }
