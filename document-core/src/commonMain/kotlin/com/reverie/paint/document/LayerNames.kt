@@ -31,3 +31,6 @@ fun nextLayerNumber(
     // A manually entered suffix must not wrap the next default name to a negative number.
     return (1..Int.MAX_VALUE).first { it !in used }
 }
+
+/** Pre-index Android text records used these two prefixes as a last resort. */
+fun isLegacyTextLayerName(name: String): Boolean = name.startsWith("文本") || name.startsWith("Text")

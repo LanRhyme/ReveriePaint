@@ -20,7 +20,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
 import com.reverie.paint.document.RevpManifest
-import com.reverie.paint.document.parseTextLayerJson
 import com.reverie.paint.document.textLayersJson
 import com.reverie.paint.document.writeTiff
 import com.reverie.paint.model.AutoSaveSnapshot
@@ -845,7 +844,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
     var loadedCollapsedPanelsPresent = false
     var loadedCanvasOrientation: com.reverie.paint.model.CanvasOrientation? = null
     var loaded3DStates: List<com.reverie.paint.model.Model3DState> = emptyList()
-    var loadedTextStates: List<Triple<Long, String, List<com.reverie.paint.model.TypographyConfig>>> = emptyList()
+    var loadedTextStates: List<SavedTextLayer> = emptyList()
     val compSession = documentTasks
     var loadedComps = LayerComps()
     var loadedPanelDefaults: com.reverie.paint.model.PanelDefaults? = null
@@ -974,20 +973,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
             }
 
             // 恢复文字图层 (保证在 syncLayersFromNative 更新 layers 之后准确绑定)
-            if (loadedTextStates.isNotEmpty()) {
-                val map = HashMap<Long, List<com.reverie.paint.model.TypographyConfig>>()
-                for ((oldId, name, items) in loadedTextStates) {
-                    val target = layers.find { it.name == name && it.name.isNotBlank() && !map.containsKey(it.id) }
-                        ?: layers.find { it.id == oldId && !map.containsKey(it.id) }
-                        ?: layers.find { (it.name.startsWith("文本") || it.name.startsWith("Text")) && !map.containsKey(it.id) }
-                    if (target != null) {
-                        map[target.id] = items
-                    }
-                }
-                activeTextLayers = map
-            } else {
-                activeTextLayers = emptyMap()
-            }
+            activeTextLayers = restoreTextLayers(loadedTextStates, layers, active3DLayers.keys)
             editingTextLayerId = null
             editingTextItemId = null
             toolBeforeTextLayer = null
@@ -1127,22 +1113,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
                                     }
                                     loaded3DStates = parsedStates
                                 }
-                                val arrText = json.optJSONArray("activeTextLayers")
-                                if (arrText != null && arrText.length() > 0) {
-                                    val parsedText = ArrayList<Triple<Long, String, List<com.reverie.paint.model.TypographyConfig>>>()
-                                    for (k in 0 until arrText.length()) {
-                                        val obj = arrText.optJSONObject(k)
-                                        if (obj != null) {
-                                            val oldId = obj.optLong("layerId", 0L)
-                                            val name = obj.optString("layerName", "")
-                                            val parsed = parseTextLayerJson(obj)
-                                            if (parsed != null && parsed.second.isNotEmpty()) {
-                                                parsedText.add(Triple(oldId, name, parsed.second))
-                                            }
-                                        }
-                                    }
-                                    loadedTextStates = parsedText
-                                }
+                                loadedTextStates = readTextLayers(json.optJSONArray("activeTextLayers"))
                                 loadedComps = LayerComps.fromJson(json.optJSONObject("layer_comps"))
                                 // 分格默认样式 (无则恢复为出厂默认)
                                 json.optJSONObject("panelDefaults")?.let { pdObj ->
