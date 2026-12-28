@@ -125,6 +125,15 @@ bool Document::resolveNodes(bool editing)
 }
 
 namespace {
+// A new sibling inside an existing clipping chain must not become its new base.
+void inheritClipping(const Document &doc, int index, Layer &node)
+{
+    const auto &selected = doc.layers[index];
+    if (node.depth != selected.depth) return;
+    const int base = selected.clipBase >= 0 ? selected.clipBase : index;
+    if (doc.layers[base].clipEnd > index) node.alpha = LayerAlpha::Clip;
+}
+
 bool shiftDepth(Document &doc, int first, int last, int delta)
 {
     for (int i = first; i <= last; ++i) {
@@ -332,6 +341,7 @@ bool DesktopRaster::prepareAdjustment(Document &next, int index, NodeAction acti
         layer.id = m_nextId;
         layer.kind = LayerKind::Adjustment;
         layer.depth = selected.depth + int(child);
+        inheritClipping(m_current, index, layer);
         next.layers.insert(next.layers.begin() + next.active, std::move(layer));
     }
     next.layers[next.active].argument = Pixel(value);
@@ -499,10 +509,7 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
             auto image = std::make_shared<Raster>(next.width, next.height);
             for (int y = 0; y < next.height; ++y) image->putRow(y, projection + y * next.width);
             node.image = std::move(image);
-            if (node.depth == selected.depth) {
-                const int base = selected.clipBase >= 0 ? selected.clipBase : index;
-                if (layers[base].clipEnd > index) node.alpha = LayerAlpha::Clip;
-            }
+            inheritClipping(m_current, index, node);
         } else if (action == NodeAction::AddPaintAbove) {
             node.image = std::make_shared<Raster>(next.width, next.height);
         } else if (action == NodeAction::AddFill || action == NodeAction::AddFillAbove) {

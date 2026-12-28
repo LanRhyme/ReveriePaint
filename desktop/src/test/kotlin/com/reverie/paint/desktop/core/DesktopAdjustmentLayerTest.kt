@@ -116,6 +116,44 @@ class DesktopAdjustmentLayerTest {
     }
 
     @Test
+    fun insertingAdjustmentInsideClipChainPreservesBaseInPreviewAndHistory() {
+        assertTrue(Core.newDocument(2, 1, 0))
+        assertTrue(Core.fill(0, 0, blue))
+        assertTrue(Core.importLayer("Shape", intArrayOf(red, 0), 2, 1, 0, 0))
+        for (index in 2..3) {
+            // This white paint becomes visible if the new filter steals the clipping chain.
+            assertTrue(Core.importLayer("Clip $index", intArrayOf(0, -1), 2, 1, 0, 0))
+            assertTrue(Core.editNode(index, SetAlpha, LayerAlpha.Clip.code))
+        }
+        val code = Invert.encode()
+        fun preview(index: Int, compare: Boolean) =
+            Core.renderAdjustmentPreview(2, 1, index, AddAdjustment.code, code, compare)
+        assertTrue(Core.selectLayer(1))
+        val before = Core.info()
+        // Insert directly over the base, between clipped siblings, or above the whole chain.
+        val clipped = byteArrayOf(-1, -1, 0, -1, -1, 0, 0, -1)
+        assertContentEquals(clipped, preview(1, false))
+        assertContentEquals(clipped, preview(2, false))
+        assertContentEquals(byteArrayOf(-1, -1, 0, -1, 0, -1, -1, -1), preview(3, false))
+        assertContentEquals(byteArrayOf(0, 0, -1, -1, -1, 0, 0, -1), preview(1, true))
+        assertEquals(before, Core.info())
+        assertTrue(Core.editNode(1, AddAdjustment, code, "Invert"))
+        val after = Core.info()
+        assertEquals(before.undoCount + 1, after.undoCount)
+        assertEquals(LayerAlpha.Clip, after.layers[2].node.alpha)
+        assertEquals(cyan, Core.pick(0, 0))
+        assertEquals(blue, Core.pick(1, 0))
+        assertTrue(Core.undo())
+        assertEquals(before.layers, Core.info().layers)
+        assertEquals(red, Core.pick(0, 0))
+        assertEquals(blue, Core.pick(1, 0))
+        assertTrue(Core.redo())
+        assertEquals(after.layers, Core.info().layers)
+        assertEquals(cyan, Core.pick(0, 0))
+        assertEquals(blue, Core.pick(1, 0))
+    }
+
+    @Test
     fun scanlinesUseDocumentRowsWhenPreviewIsDownsampled() {
         assertTrue(Core.newDocument(1, 8, 0))
         assertTrue(Core.fill(0, 0, -1))
