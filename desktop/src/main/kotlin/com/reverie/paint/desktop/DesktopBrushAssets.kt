@@ -84,7 +84,7 @@ internal class DesktopBrushAssetStore(
                     }
                 }
                 "gbr" -> readGbrImage(source)
-                "png", "jpg", "jpeg" -> readRaster(source, source.extension.equals("png", true), IMPORT_PATTERN_EDGE)
+                "png", "jpg", "jpeg" -> readBrushRaster(source)
                 else -> fail(FileError.EXTENSION)
             }
             normalize(image)
@@ -125,23 +125,7 @@ internal class DesktopBrushAssetStore(
     private fun filename(png: ByteArray) = prefix + hash(png) + ".png"
 
     private fun normalize(image: BufferedImage): ByteArray {
-        // Strip source metadata and color models unsupported by headless Krita.
-        val argb = BufferedImage(image.width, image.height, BufferedImage.TYPE_INT_ARGB)
-        val row = IntArray(image.width)
-        val gray = image.hasByteGraySamples
-        val alpha = if (gray) image.alphaRaster else null
-        for (y in 0 until image.height) {
-            if (gray) {
-                image.raster.getSamples(0, y, image.width, 1, 0, row)
-                for (x in row.indices) {
-                    val opacity = alpha?.getSample(x, y, 0) ?: 255
-                    row[x] = (opacity shl 24) or (row[x] * 0x010101)
-                }
-            } else {
-                image.getRGB(0, y, image.width, 1, row, 0, image.width)
-            }
-            argb.setRGB(0, y, image.width, 1, row, 0, image.width)
-        }
+        val argb = image.brushArgb()
         return ByteArrayOutputStream().also { writePng(it, argb) }.toByteArray()
     }
 

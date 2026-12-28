@@ -55,6 +55,39 @@ class TipFilesTest {
     }
 
     @Test
+    fun `16-bit gray PNG rounds raw samples before inverting coverage`() {
+        val samples = intArrayOf(0, 128, 129, 32767, 32768, 65406, 65407, 65535)
+        val gray = BufferedImage(samples.size, 1, BufferedImage.TYPE_USHORT_GRAY)
+        gray.raster.setSamples(0, 0, samples.size, 1, 0, samples)
+        assertTrue(ImageIO.write(gray, "png", png))
+        assertEquals(16, png.readBytes()[24].toInt())
+        val tip = readTips(png).single()
+        assertContentEquals(byteArrayOf(-1, -1, -2, -128, 127, 1, 0, 0), tip.mask)
+        writeTip(file, tip)
+        assertContentEquals(tip.mask, readTips(file).single().mask)
+        assertEquals(FileError.FEATURES, assertFailsWith<FileFailure> { readRaster(png, png = true) }.issue)
+    }
+
+    @Test
+    fun `JPEG tips use raw gray coverage and require the declared image format`() {
+        // Each uniform 8x8 block survives JPEG quantization without ringing at the boundary.
+        val source = BufferedImage(16, 8, BufferedImage.TYPE_BYTE_GRAY)
+        for (y in 0 until 8) for (x in 0 until 16) source.raster.setSample(x, y, 0, if (x < 8) 64 else 192)
+        val expected = ByteArray(16 * 8) { if (it % 16 < 8) 191.toByte() else 63 }
+        for (extension in listOf("JPG", "jpeg")) {
+            val jpeg = directory.resolve("炭笔.$extension")
+            assertTrue(ImageIO.write(source, "jpeg", jpeg))
+            val tip = readTips(jpeg).single()
+            assertEquals("炭笔", tip.name)
+            assertContentEquals(expected, tip.mask)
+            png.writeBytes(jpeg.readBytes())
+            assertFailsWith<FileFailure> { readTips(png) }
+            assertTrue(ImageIO.write(source, "png", jpeg))
+            assertFailsWith<FileFailure> { readTips(jpeg) }
+        }
+    }
+
+    @Test
     fun `GBR v1 grayscale and v2 RGBA use different channel layouts`() {
         writeBrush(1, 1, byteArrayOf(0, 1, -1))
         val old = readTips(file).single()
@@ -97,10 +130,6 @@ class TipFilesTest {
     fun `reject empty or oversized masks corrupt headers and trailing data`() {
         ImageIO.write(BufferedImage(5, 1, BufferedImage.TYPE_INT_ARGB), "png", png)
         assertFailsWith<FileFailure> { readTips(png) }
-        val gray16 = BufferedImage(2, 1, BufferedImage.TYPE_USHORT_GRAY)
-        gray16.raster.setSample(1, 0, 0, 32768)
-        ImageIO.write(gray16, "png", png)
-        assertEquals(FileError.FEATURES, assertFailsWith<FileFailure> { readTips(png) }.issue)
         ImageIO.write(BufferedImage(8193, 1, BufferedImage.TYPE_INT_RGB), "png", png)
         assertEquals(FileError.LIMIT, assertFailsWith<FileFailure> { readTips(png) }.issue)
 

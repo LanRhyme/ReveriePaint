@@ -582,7 +582,7 @@ internal class DesktopController(
             session.error = SessionError(Res.string.tip_missing)
             return
         }
-        val extensions = if (tip == null) listOf("gbr", "png", "abr") else listOf("gbr")
+        val extensions = if (tip == null) listOf("gbr", "png", "jpg", "jpeg", "abr") else listOf("gbr")
         assetFile(title, extensions, tip != null, { file ->
             if (tip == null) StampImport.prepare(readTips(file)) else {
                 writeTip(file, tip)

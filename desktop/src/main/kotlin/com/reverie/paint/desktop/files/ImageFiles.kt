@@ -108,6 +108,7 @@ internal fun <T> withImageReader(
     png: Boolean,
     maxWidth: Int = Core.MAX_SIDE,
     maxHeight: Int = Core.MAX_SIDE,
+    brushSource: Boolean = false,
     decode: (reader: ImageReader, width: Int, height: Int) -> T,
 ): T {
     val reader = ImageIO.getImageReaders(input).asSequence().firstOrNull() ?: fail(FileError.DAMAGED)
@@ -117,10 +118,10 @@ internal fun <T> withImageReader(
         reader.setInput(input, true, true)
         val w = reader.getWidth(0)
         val h = reader.getHeight(0)
-        checkCanvas(w, h)
+        if (brushSource) brushSampleSize(w, h) else checkCanvas(w, h)
         supported(w <= maxWidth && h <= maxHeight)
         val model = reader.getRawImageType(0)?.sampleModel
-        supported(model == null || model.sampleSize.all { it <= 8 })
+        supported(model == null || model.sampleSize.all { it <= 8 || (brushSource && png && it == 16) })
         return decode(reader, w, h)
     } finally {
         reader.dispose()

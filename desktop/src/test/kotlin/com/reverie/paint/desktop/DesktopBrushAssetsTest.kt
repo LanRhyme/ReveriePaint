@@ -2,6 +2,10 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.desktop.files.FileError
+import com.reverie.paint.desktop.files.FileFailure
+import com.reverie.paint.desktop.files.readImageTip
+import com.reverie.paint.desktop.files.readTips
 import com.reverie.paint.studio.PresetDynamics
 import com.reverie.paint.studio.brushPatternItems
 import java.awt.image.BufferedImage
@@ -72,6 +76,45 @@ class DesktopBrushAssetsTest {
             Files.createSymbolicLink(path, source.toPath())
             assertTrue(store.restore().isEmpty())
         }
+    }
+
+    @Test fun largePngAndJpegUseTheSamePowerOfTwoSampleForTextureAndBothTips() {
+        val tips = DesktopBrushAssetStore(directory, "brushes", false) { null }
+        for (format in listOf("png", "jpeg")) {
+            val source = directory.resolve("large.$format")
+            val image = BufferedImage(3000, 1500, BufferedImage.TYPE_BYTE_GRAY)
+            // The PNG's skipped pixels are white. Averaging before the 2x sample would dilute coverage.
+            val row = IntArray(image.width) { if (format == "png" && it % 2 != 0) 255 else 128 }
+            val white = IntArray(image.width) { 255 }
+            for (y in 0 until image.height) {
+                val samples = if (format == "png" && y % 2 != 0) white else row
+                image.raster.setSamples(0, y, image.width, 1, 0, samples)
+            }
+            assertTrue(ImageIO.write(image, format, source))
+            val main = readTips(source).single()
+            assertEquals(512 to 256, main.width to main.height)
+            assertTrue(main.mask.all { it == 127.toByte() })
+            for (library in listOf(store, tips)) {
+                val asset = library.install(source)
+                val decoded = library.image(asset.filename)
+                assertEquals(1500 to 750, decoded.width to decoded.height)
+                assertEquals(0xff808080.toInt(), decoded.getRGB(1499, 749))
+                if (library === tips) assertContentEquals(main.mask, readImageTip(decoded, asset.label).mask)
+            }
+        }
+    }
+
+    @Test fun brushPixelBudgetAppliesAfterSamplingButSourceEdgesAreStillBounded() {
+        val source = directory.resolve("large.png")
+        // 8192 x 2049 exceeds the document pixel budget. A 4x sample includes the last partial row.
+        assertTrue(ImageIO.write(BufferedImage(8192, 2049, BufferedImage.TYPE_BYTE_GRAY), "png", source))
+        val asset = store.install(source)
+        val sampled = store.image(asset.filename)
+        assertEquals(2048 to 513, sampled.width to sampled.height)
+        assertEquals(512, readTips(source).single().width)
+        assertTrue(ImageIO.write(BufferedImage(8193, 1, BufferedImage.TYPE_BYTE_GRAY), "png", source))
+        assertEquals(FileError.LIMIT, assertFailsWith<FileFailure> { store.install(source) }.issue)
+        assertEquals(mapOf(asset.filename to asset.label), store.restore())
     }
 
     @Test fun gimpPatternIncludesStraightAlphaAndRejectsTruncatedPayloads() {

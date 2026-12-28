@@ -4,7 +4,6 @@ package com.reverie.paint.desktop.files
 import com.reverie.paint.document.AbrSampleReader
 import com.reverie.paint.model.IMPORT_PATTERN_EDGE
 import com.reverie.paint.model.decodeBrushTip
-import java.awt.color.ColorSpace
 import java.awt.image.BufferedImage
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -33,7 +32,7 @@ internal fun readTips(file: File): List<ImportedTip> = fileIO(FileError.DAMAGED)
     checkFileSize(file)
     val stem = tipName(file.nameWithoutExtension.ifBlank { "Brush" })
     when (file.extension.lowercase()) {
-        "png" -> listOf(readImageTip(readRaster(file, png = true), stem))
+        "png", "jpg", "jpeg" -> listOf(readImageTip(readBrushRaster(file), stem))
         "gbr" -> listOf(readGbr(file, stem))
         "abr" -> buildList {
             val base = stem.take(MAX_TIP_NAME - 6).dropLastWhile { it.isHighSurrogate() }
@@ -52,12 +51,8 @@ private fun tipName(name: String): String {
     return value
 }
 
-// ImageIO exposes 8-bit gray samples as linear light. getRGB would change coverage 128 to 188.
-internal val BufferedImage.hasByteGraySamples: Boolean
-    get() = colorModel.colorSpace.type == ColorSpace.TYPE_GRAY && sampleModel.getSampleSize(0) == 8 &&
-        !isAlphaPremultiplied
-
-internal fun readImageTip(image: BufferedImage, name: String): ImportedTip {
+internal fun readImageTip(source: BufferedImage, name: String): ImportedTip {
+    val image = source.brushArgb()
     val w = image.width
     val h = image.height
     val mask = ByteArray(w * h)
@@ -74,16 +69,13 @@ internal fun readImageTip(image: BufferedImage, name: String): ImportedTip {
         }
     }
     if (!transparent) {
-        val gray = image.hasByteGraySamples
         for (y in 0 until h) {
-            if (gray) image.raster.getSamples(0, y, w, 1, 0, row) else image.getRGB(0, y, w, 1, row, 0, w)
+            image.getRGB(0, y, w, 1, row, 0, w)
             for (x in 0 until w) {
                 val c = row[x]
-                val luma = if (gray) c else {
-                    val r = (c ushr 16) and 255
-                    val g = (c ushr 8) and 255
-                    (299 * r + 587 * g + 114 * (c and 255) + 500) / 1000
-                }
+                val r = (c ushr 16) and 255
+                val g = (c ushr 8) and 255
+                val luma = (299 * r + 587 * g + 114 * (c and 255) + 500) / 1000
                 mask[y * w + x] = (255 - luma).toByte()
             }
         }

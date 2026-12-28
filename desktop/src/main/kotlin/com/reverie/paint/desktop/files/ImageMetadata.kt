@@ -14,6 +14,7 @@ private const val MAX_IMAGE_METADATA = 2 * 1024 * 1024
  */
 internal fun ImageInputStream.checkPng(
     width: Int = 0, height: Int = 0, reservedPaper: Boolean = false, selectionMask: Boolean = false,
+    brushSource: Boolean = false,
 ): Boolean {
     valid(readLong() == 0x89504e470d0a1a0auL.toLong())
     val buffer = ByteArray(32 * 1024)
@@ -61,10 +62,10 @@ internal fun ImageInputStream.checkPng(
             val header = ByteBuffer.wrap(buffer)
             val w = header.int
             val h = header.int
-            checkCanvas(w, h)
+            if (brushSource) brushSampleSize(w, h) else checkCanvas(w, h)
             val bits = header.get().toInt() and 255
             val colorType = header.get().toInt()
-            supported(bits <= 8)
+            supported(bits <= 8 || (brushSource && bits == 16 && colorType in setOf(0, 2, 4, 6)))
             val fullSize8 = w == width && h == height && bits == 8
             // A gray sample of 254 may round to sRGB white in getRGB. Only accept native RGB(A) paper.
             if (reservedPaper) supported(fullSize8 && (colorType == 2 || colorType == 6))

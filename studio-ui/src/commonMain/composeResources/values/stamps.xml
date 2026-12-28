@@ -3,7 +3,7 @@
     <string name="stamps_empty">No custom tips yet</string>
     <string name="stamps_builtin">Built-in tip</string>
     <string name="stamps_import">Import tips…</string>
-    <string name="stamps_formats">Import PNG, GBR or ABR samples. Textures and brush dynamics are omitted.</string>
+    <string name="stamps_formats">Import PNG, JPEG, GBR or ABR samples. Textures and brush dynamics are omitted.</string>
     <string name="stamps_export">Export GBR…</string>
     <string name="stamps_grayscale">GBR saves a grayscale tip without color or rotation.</string>
     <string name="stamps_limit">All 64 slots are in use. Delete a tip to import another.</string>
