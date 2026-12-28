@@ -119,8 +119,11 @@ class DesktopShapesTest {
             assertEquals(red, Core.pick(20, 40))
             assertEquals(0, Core.pick(108, 40))
             assertEquals(0, Core.pick(16, 36))
-            assertEquals(red, Core.pick(16, 40))
+            val edge = Core.pick(16, 40)
+            assertTrue((edge ushr 24) in 223..239)
+            assertEquals(red and 0xffffff, edge and 0xffffff)
             assertTrue(Core.endStroke())
+            assertEquals(edge, Core.pick(16, 40))
             assertTrue(Core.undo())
             assertTrue(pixels().all { it == 0 })
         }

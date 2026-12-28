@@ -22,10 +22,15 @@ class DesktopSelectionModesTest {
         assertTrue(Core.fill(0, 0, ink))
     }
 
+    private fun checkMask(expected: BooleanArray) =
+        checkMask(IntArray(expected.size) { if (expected[it]) 255 else 0 })
+
+    private fun inkWithAlpha(alpha: Int) = if (alpha == 0) 0 else (alpha shl 24) or (ink and 0xffffff)
+
     /** Independently rasterize contours using even-odd crossings through pixel centers. */
-    private fun checkMask(expected: BooleanArray) {
+    private fun checkMask(expected: IntArray) {
         val area = Core.info().selection
-        val selected = expected.indices.filter { expected[it] }
+        val selected = expected.indices.filter { expected[it] != 0 }
         if (selected.isEmpty()) {
             assertNull(area)
             return
@@ -65,8 +70,8 @@ class DesktopSelectionModesTest {
         }
         for (i in copy.indices) {
             val want = expected[(area.y + i / area.width) * w + area.x + i % area.width]
-            assertEquals(want, coverage[i])
-            assertEquals(if (want) ink else 0, copy[i])
+            assertEquals(want != 0, coverage[i])
+            assertEquals(inkWithAlpha(want), copy[i])
         }
     }
 
@@ -152,14 +157,21 @@ class DesktopSelectionModesTest {
 
     @Test fun ellipseAndLassoCombineWithoutExposingTheEnclosedPixelsToEdits() {
         create()
+        assertTrue(Core.selectEllipse(3, 3, 4, 4))
+        val cut = IntArray(16)
+        assertTrue(Core.copySelection(cut))
+        assertTrue(cut.any { (it ushr 24) in 1..254 })
         val polygon = intArrayOf(2, 2, 14, 2, 14, 7, 9, 7, 9, 10, 2, 10)
         assertTrue(Core.selectLasso(polygon))
         assertTrue(Core.selectEllipse(3, 3, 4, 4, 2))
-        val expected = BooleanArray(w * h) {
+        val expected = IntArray(w * h) {
             val x = it % w
             val y = it / w
-            x in 2..13 && y in 2..9 && (x < 9 || y < 7) &&
-                (x - 4.5) * (x - 4.5) + (y - 4.5) * (y - 4.5) > 4
+            when {
+                x !in 2..13 || y !in 2..9 || (x >= 9 && y >= 7) -> 0
+                x in 3..6 && y in 3..6 -> 255 - (cut[(y - 3) * 4 + x - 3] ushr 24)
+                else -> 255
+            }
         }
         checkMask(expected)
         val before = Core.info()
@@ -170,7 +182,7 @@ class DesktopSelectionModesTest {
         assertFalse(Core.moveSelection(-3, 0, copy = true))
         assertEquals(before, Core.info())
         assertTrue(Core.clearLayer())
-        assertContentEquals(IntArray(w * h) { if (expected[it]) 0 else ink }, pixels(0))
+        assertContentEquals(IntArray(w * h) { inkWithAlpha(255 - expected[it]) }, pixels(0))
         assertTrue(Core.undo())
         assertTrue(Core.selectLasso(polygon, 3))
         checkMask(expected)

@@ -286,27 +286,6 @@ bool DesktopRaster::setSelection(int x, int y, int width, int height, int mode)
     return applySelection({x, y, width, height}, mode);
 }
 
-bool DesktopRaster::selectEllipse(int x, int y, int width, int height, int mode)
-{
-    if (painting() || x < 0 || y < 0 || width < 1 || height < 1 ||
-        x > m_current.width - width || y > m_current.height - height) return false;
-    SelectionRegion region(x, y, width, height);
-    auto shape = std::make_shared<SelectionShape>();
-    shape->bits.resize((width * height + 63) / 64);
-    // Pixel-center inclusion. The same integer mask drives both the standalone and Krita painters.
-    const int64_t ww = width * width, hh = height * height;
-    for (int row = 0; row < height; ++row) {
-        const int64_t dy = 2 * row + 1 - height;
-        const auto limit = ww * (hh - dy * dy);
-        for (int col = 0; col < width; ++col) {
-            const int64_t dx = 2 * col + 1 - width;
-            if (dx * dx * hh <= limit) shape->include(row * width + col);
-        }
-    }
-    region.shape = std::move(shape);
-    return applySelection(region, mode);
-}
-
 bool DesktopRaster::selectLasso(std::vector<int32_t> points, int mode)
 {
     SelectionRegion region;
@@ -317,7 +296,7 @@ bool DesktopRaster::selectLasso(std::vector<int32_t> points, int mode)
 namespace {
 // Each crossing starts or ends a span. Integrate its position over the row and store the
 // change in coverage at each column. A single prefix sum then fills even very long spans.
-void addLassoEdge(std::vector<double> &delta, double x0, double x1, double weight)
+void addCoverageEdge(std::vector<double> &delta, double x0, double x1, double weight)
 {
     if (x1 < x0) std::swap(x0, x1);
     const int first = int(x0);
@@ -342,6 +321,40 @@ void addLassoEdge(std::vector<double> &delta, double x0, double x1, double weigh
     }
 }
 
+uint8_t coverageByte(double area)
+{
+    return uint8_t(std::clamp(area, 0., 1.) * 255 + .5);
+}
+
+struct EllipsePoint {
+    double x, y;
+};
+
+// Split a monotone quarter of the cubic ellipse. For long chords use the sum of
+// control point distances to the line in the L-infinity norm. On subpixel chords,
+// cap the segment length instead so tiny ellipses retain their area.
+void flattenQuarter(std::vector<EllipsePoint> &edge, EllipsePoint a, EllipsePoint b,
+                    EllipsePoint c, EllipsePoint d)
+{
+    const double dx = d.x - a.x, dy = d.y - a.y;
+    const auto deviation = [&](EllipsePoint p) {
+        return std::abs((p.x - a.x) * dy - (p.y - a.y) * dx);
+    };
+    const double length = std::abs(dx) + std::abs(dy);
+    if (length <= 1 ? length <= .25 : deviation(b) + deviation(c) <= .25 * length) {
+        edge.push_back(d);
+        return;
+    }
+    const auto mid = [](EllipsePoint p, EllipsePoint q) {
+        return EllipsePoint{(p.x + q.x) * .5, (p.y + q.y) * .5};
+    };
+    const auto ab = mid(a, b), bc = mid(b, c), cd = mid(c, d);
+    const auto abc = mid(ab, bc), bcd = mid(bc, cd);
+    const auto half = mid(abc, bcd);
+    flattenQuarter(edge, a, ab, abc, half);
+    flattenQuarter(edge, half, bcd, cd, d);
+}
+
 struct LassoEdge {
     double top, bottom;
 };
@@ -355,7 +368,7 @@ void addLassoRow(std::vector<LassoEdge> &edges, std::vector<double> &delta, std:
     });
     if (std::is_sorted(edges.begin(), edges.end(), [](LassoEdge a, LassoEdge b) { return a.bottom < b.bottom; })) {
         for (size_t i = 0; i < edges.size(); ++i) {
-            addLassoEdge(delta, edges[i].top, edges[i].bottom, i % 2 ? -1 : 1);
+            addCoverageEdge(delta, edges[i].top, edges[i].bottom, i % 2 ? -1 : 1);
         }
         return;
     }
@@ -370,11 +383,55 @@ void addLassoRow(std::vector<LassoEdge> &edges, std::vector<double> &delta, std:
         }
         std::sort(crossings.begin(), crossings.end());
         for (size_t i = 0; i < crossings.size(); ++i) {
-            addLassoEdge(delta, crossings[i], crossings[i], (i % 2 ? -1. : 1.) / samples);
+            addCoverageEdge(delta, crossings[i], crossings[i], (i % 2 ? -1. : 1.) / samples);
         }
     }
 }
 } // namespace
+
+bool DesktopRaster::selectEllipse(int x, int y, int width, int height, int mode)
+{
+    if (painting() || mode < Replace || mode > Intersect || x < 0 || y < 0 || width < 1 || height < 1 ||
+        x > m_current.width - width || y > m_current.height - height) return false;
+    // Match the quarter cubics of QPainter::drawEllipse.
+    constexpr double kappa = .5522847498307936; // 4 * (sqrt(2) - 1) / 3
+    const double rx = width * .5, ry = height * .5;
+    std::vector<EllipsePoint> edge{{rx, 0}};
+    flattenQuarter(edge, edge.front(), {rx * (1 - kappa), 0}, {0, ry * (1 - kappa)}, {0, ry});
+
+    auto shape = std::make_shared<SelectionShape>();
+    shape->alpha.resize(width * height);
+    std::vector<double> delta(width + 1);
+    size_t first = 1;
+    for (int row = 0; row < (height + 1) / 2; ++row) {
+        std::fill(delta.begin(), delta.end(), 0.);
+        while (edge[first].y <= row) ++first;
+        for (size_t i = first; i < edge.size() && edge[i - 1].y < row + 1; ++i) {
+            const auto a = edge[i - 1], b = edge[i];
+            const auto xAt = [&](double y) {
+                return a.x + (b.x - a.x) * ((y - a.y) / (b.y - a.y));
+            };
+            const double top = std::max(a.y, double(row)), bottom = std::min(b.y, double(row + 1));
+            const double x0 = xAt(top), x1 = xAt(bottom);
+            // Mirror each segment horizontally. For odd heights, both halves of the
+            // center row fall in the same pixel and contribute equal areas.
+            const double weight = (bottom - top) * (row * 2 + 1 == height ? 2 : 1);
+            addCoverageEdge(delta, x0, x1, weight);
+            addCoverageEdge(delta, width - x0, width - x1, -weight);
+        }
+        auto *line = shape->alpha.data() + row * width;
+        double area = 0;
+        for (int col = 0; col < (width + 1) / 2; ++col) {
+            area += delta[col];
+            line[col] = line[width - 1 - col] = coverageByte(area);
+        }
+        const int mirror = height - 1 - row;
+        if (mirror != row) std::copy_n(line, width, shape->alpha.data() + mirror * width);
+    }
+    SelectionRegion region(x, y, width, height);
+    region.shape = std::move(shape);
+    return applySelection(region, mode);
+}
 
 bool DesktopRaster::rasterizeLasso(std::vector<int32_t> points, SelectionRegion &region, bool antialias) const
 {
@@ -433,7 +490,7 @@ bool DesktopRaster::rasterizeLasso(std::vector<int32_t> points, SelectionRegion 
             double area = 0;
             for (int col = 0; col < region.w; ++col) {
                 area += delta[col];
-                const auto alpha = uint8_t(std::clamp(area, 0., 1.) * 255 + .5);
+                const auto alpha = coverageByte(area);
                 shape->alpha[row * region.w + col] = alpha;
                 covered |= alpha != 0;
             }
