@@ -95,6 +95,49 @@ class DesktopRasterSurfaceTest {
         checkFlip(base, original)
     }
 
+    @Test fun automaticMaskHardnessControlsTheCoreAndDoesNotChangeFileTips() {
+        assertTrue(Core.newDocument(256, 256, 0))
+        val renderer = DesktopRasterSurface(store)
+        val base = RasterSurface(masking = true)
+        fun dab(surface: RasterSurface): IntArray {
+            val key = renderer.prepare(surface)
+            assertEquals(key, renderer.prepare(surface))
+            assertTrue(Core.beginStampStroke(
+                128f, 128f, 1f, -1, 256f, 1, 1, byteArrayOf(-1), 1f, 0f, false, floatArrayOf(), key,
+            ))
+            assertTrue(Core.endStroke())
+            val image = IntArray(256 * 256)
+            assertTrue(Core.render(image))
+            assertTrue(Core.undo())
+            return image
+        }
+        fun sample(shape: Int, fade: Float): List<Int> {
+            val image = dab(base.copy(shape = shape, fade = fade))
+            fun alpha(x: Int, y: Int) = image[y * 256 + x] ushr 24
+            for (i in 0..255) {
+                assertEquals(alpha(i, 128), alpha(128, 255 - i))
+                assertEquals(alpha(i, i), alpha(255 - i, i))
+            }
+            return listOf(
+                alpha(128, 128), alpha(192, 128), alpha(224, 128), alpha(255, 128),
+                alpha(192, 192), alpha(224, 224), alpha(255, 255),
+            )
+        }
+        // Axial samples distinguish radial falloff from the square's linear ramp.
+        assertEquals(listOf(255, 191, 111, 2, 126, 0, 0), sample(0, 0f))
+        assertEquals(listOf(255, 252, 146, 3, 166, 0, 0), sample(0, .5f))
+        assertEquals(listOf(255, 255, 255, 128, 255, 0, 0), sample(0, 1f))
+        assertEquals(listOf(255, 255, 255, 128, 255, 255, 128), sample(1, 1f))
+        assertEquals(listOf(255, 250, 125, 2, 250, 125, 2), sample(1, .5f))
+        assertEquals(listOf(255, 128, 64, 2, 128, 64, 2), sample(1, 0f))
+        val tip = store.tips.install(file("file-mask", 0, 0x55000000, -1))
+        val image = base.copy(maskTip = tip.filename)
+        val before = dab(image)
+        renderer.releaseDecodedAssets()
+        assertEquals(listOf(255, 252, 146, 3, 166, 0, 0), sample(0, .5f))
+        assertContentEquals(before, dab(image.copy(fade = 0f, shape = 1)))
+    }
+
     @Test fun allBundledBrushImagesWorkWithoutACustomLibraryOrQt() {
         if (Core.hasKritaBrushes()) return
         assertTrue(Core.newDocument(96, 96, 0))
@@ -217,7 +260,7 @@ class DesktopRasterSurfaceTest {
             texture = true, pattern = pattern.filename, scale = .7f, strength = .8f, invert = true,
             brightness = -.2f, contrast = 1.3f, masking = true, maskTip = mask.filename, shape = 1,
             ratio = .5f, spacing = .3f, angle = 175f, blend = "subtract", flipX = true,
-            scatter = .42f, scatterBothAxes = false,
+            scatter = .42f, scatterBothAxes = false, fade = .37f,
         )
         DesktopPreferences(root).save(StudioState().apply { rasterSurface = original })
         val prefs = DesktopPreferences(root)
@@ -251,6 +294,12 @@ class DesktopRasterSurfaceTest {
         for (value in listOf("NaN", "-0.1", "1.01")) {
             props.setProperty("surface_scatter", value)
             assertEquals(legacy, props.readRasterSurface())
+        }
+        props.remove("surface_fade")
+        assertEquals(legacy.copy(fade = 1f), props.readRasterSurface())
+        for (bad in listOf("NaN", "1.2", "-0.5")) {
+            props.setProperty("surface_fade", bad)
+            assertEquals(legacy.copy(fade = 1f), props.readRasterSurface())
         }
         assertEquals(original, state.strokeSurface())
         state.kritaAvailable = true

@@ -81,6 +81,7 @@ class StudioPresetEditsTest {
         val both = texture.copy(
             masking = true, maskTip = "Bristles.png", shape = 1, ratio = 2f, spacing = .3f,
             angle = 270f, blend = "subtract", flipX = true, flipY = true, scatter = .75f, scatterBothAxes = false,
+            fade = .25f,
         )
         val mask = both.resetTab(StudioTab.TEXTURE)
         assertTrue(mask.masking)
@@ -88,6 +89,8 @@ class StudioPresetEditsTest {
         assertTrue(mask.flipX && mask.flipY)
         assertEquals(.75f, mask.scatter)
         assertFalse(mask.scatterBothAxes)
+        assertEquals(.25f, mask.fade)
+        assertEquals(1f, mask.resetTab(StudioTab.MASKING).fade)
         assertEquals(RasterSurface(), mask.resetTab(StudioTab.MASKING))
         assertEquals(texture, both.resetTab(StudioTab.MASKING))
         val modes = listOf(
@@ -124,6 +127,10 @@ class StudioPresetEditsTest {
         state.rasterSurface = before
         val initial = BrushWorkbenchSnapshot(state)
         assertFalse(initial.changed(state))
+        state.rasterSurface = before.copy(fade = 0f)
+        assertTrue(initial.changed(state))
+        initial.revert(state)
+        assertEquals(before, state.rasterSurface)
         state.rasterSurface = before.copy(texture = false, maskTip = "Ink.png")
         assertTrue(initial.changed(state))
         initial.revert(state)

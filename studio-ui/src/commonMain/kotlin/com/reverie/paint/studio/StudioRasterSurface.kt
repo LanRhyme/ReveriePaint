@@ -29,6 +29,7 @@ data class RasterSurface(
     val flipY: Boolean = false,
     val scatter: Float = 0f,
     val scatterBothAxes: Boolean = true,
+    val fade: Float = 1f,
 ) {
     val blendCode: Int get() = maskBlendIds.indexOf(blend).coerceAtLeast(0)
 
@@ -97,7 +98,7 @@ internal fun StudioRasterSurface(state: StudioState, tab: StudioTab) {
                     spacing = number(surface.spacing) { copy(spacing = it) },
                     angle = number(surface.angle) { copy(angle = it) },
                     scatter = number(surface.scatter) { copy(scatter = it) },
-                    fade = null,
+                    fade = number(surface.fade) { if (maskTip.isBlank()) copy(fade = it) else this },
                     bothAxes = BrushValue(surface.scatterBothAxes) { edit { copy(scatterBothAxes = it) } },
                     flipX = BrushValue(surface.flipX) { edit { copy(flipX = it) } },
                     flipY = BrushValue(surface.flipY) { edit { copy(flipY = it) } },

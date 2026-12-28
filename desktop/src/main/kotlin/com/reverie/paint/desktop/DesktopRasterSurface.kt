@@ -8,7 +8,7 @@ import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StudioState
 import java.awt.image.BufferedImage
 import java.util.Properties
-import kotlin.math.hypot
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Capture on the event thread. A Krita brush already carries its own surface in the preset. */
@@ -21,11 +21,13 @@ internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
     private var key = 0L
     private var texture: Texture? = null
     private var tip: ImportedTip? = null
+    private var generated: AutomaticMask? = null
 
     // Keep the native surface key valid. Only changed settings need to decode the source again.
     fun releaseDecodedAssets() {
         texture = null
         tip = null
+        generated = null
     }
 
     fun prepare(surface: RasterSurface?): Long {
@@ -37,7 +39,10 @@ internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
         } else null
         val stamp = when {
             !surface.masking -> null
-            surface.maskTip.isBlank() -> if (surface.shape == 1) square else circle
+            surface.maskTip.isBlank() -> {
+                val cached = generated?.takeIf { it.shape == surface.shape && it.fade == surface.fade }
+                (cached ?: AutomaticMask(surface.shape, surface.fade).also { generated = it }).stamp
+            }
             else -> tip?.takeIf { it.name == surface.maskTip } ?: run {
                 readImageTip(checkNotNull(assets).tips.image(surface.maskTip), surface.maskTip).also { tip = it }
             }
@@ -88,17 +93,39 @@ internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
         }
     }
 
-    private companion object {
-        val square = ImportedTip("", 1, 1, byteArrayOf(-1))
-        val circle by lazy {
+    // Same 256 px sampling grid as AutoTip in DesktopKrita.cpp. Keep the generated
+    // coverage separate from the decoded file tip, whose alpha must never be softened.
+    private class AutomaticMask(val shape: Int, val fade: Float) {
+        val stamp: ImportedTip
+
+        init {
+            require(shape in 0..1 && fade in 0f..1f)
             val side = 256
+            val radius = side / 2.0
+            val core = if (fade == 0f) 1.0 else radius * fade
             val mask = ByteArray(side * side) { i ->
-                val x = i % side + .5f - side / 2
-                val y = i / side + .5f - side / 2
-                val amount = (side / 2 + .5f - hypot(x, y)).coerceIn(0f, 1f)
-                (amount * 255).roundToInt().toByte()
+                val x = abs(i % side + .5 - radius)
+                val y = abs(i / side + .5 - radius)
+                // Measure the outer boundary and the antialiased inner edge. The
+                // circle uses squared radii, the square uses the longer coordinate.
+                val outer: Double
+                val inner: Double
+                if (shape == 0) {
+                    outer = (x * x + y * y) / (radius * radius)
+                    inner = ((x + 1) * (x + 1) + (y + 1) * (y + 1)) / (core * core)
+                } else {
+                    val extent = maxOf(x, y)
+                    outer = extent / radius
+                    inner = (extent + 1) / core
+                }
+                val coverage = when {
+                    outer >= 1 -> 0
+                    inner <= 1 -> 255
+                    else -> 255 - (255 * outer * (inner - 1) / (inner - outer)).toInt()
+                }
+                coverage.toByte()
             }
-            ImportedTip("", side, side, mask)
+            stamp = ImportedTip("", side, side, mask)
         }
     }
 }
@@ -118,6 +145,7 @@ internal fun Properties.readRasterSurface(): RasterSurface {
         spacing = number("spacing", .02f..1.5f, defaults.spacing), angle = number("angle", 0f..360f, defaults.angle),
         blend = read("blend") ?: defaults.blend,
         flipX = read("flip_x").toBoolean(), flipY = read("flip_y").toBoolean(),
+        fade = number("fade", 0f..1f, defaults.fade),
         scatter = number("scatter", 0f..1f, defaults.scatter),
         scatterBothAxes = read("scatter_both_axes")?.toBooleanStrictOrNull() ?: defaults.scatterBothAxes,
     )
@@ -142,6 +170,7 @@ internal fun Properties.storeRasterSurface(value: RasterSurface) {
     put("blend", value.blend)
     put("flip_x", value.flipX)
     put("flip_y", value.flipY)
+    put("fade", value.fade)
     put("scatter", value.scatter)
     put("scatter_both_axes", value.scatterBothAxes)
 }
