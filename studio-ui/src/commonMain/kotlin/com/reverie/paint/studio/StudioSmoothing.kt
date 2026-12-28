@@ -28,7 +28,7 @@ internal fun StudioSmoothing(state: StudioState) {
     PaintingGlobalSmoothing(state.smoothing, preset?.smoothing, { state.smoothing = it }) {
         val current = state.activePreset
         if (current != null && current.filename == preset?.filename) {
-            state.presets.active = current.copy(smoothing = null)
+            state.activePreset = current.copy(smoothing = null)
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {

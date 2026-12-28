@@ -50,7 +50,7 @@ internal fun DesktopBrushWorkbench(session: DesktopSession, back: () -> Unit) {
     val pad = remember(session) { session.brushPreview() }
     DisposableEffect(pad) { onDispose { pad.dispose() } }
     LaunchedEffect(
-        state.activePreset, state.tip, state.autoTip, state.stamps.current, state.diameter, state.opacity,
+        state.smudgeActive, state.activePreset, state.tip, state.autoTip, state.stamps.current, state.diameter, state.opacity,
         state.rasterSurface, state.brushFlow,
     ) {
         if (!pad.drawing && pad.hasInk) pad.clear()
@@ -73,7 +73,7 @@ internal fun DesktopBrushWorkbench(session: DesktopSession, back: () -> Unit) {
         val height = if (expanded) 220.dp else 140.dp
         val icons = scratchpadIconActions(state) { pad.image }
         val krita = state.activePreset != null ||
-            (state.stamps.current == null && state.kritaAvailable && state.tip == BrushTip.Krita)
+            (!state.smudgeActive && state.stamps.current == null && state.kritaAvailable && state.tip == BrushTip.Krita)
         PaintingScratchpad(
             wide, if (wide) modifier else modifier.height(height).padding(horizontal = 8.dp, vertical = 6.dp),
             expanded = expanded, toggleExpanded = { expanded = !expanded }, close = { visible = false },
@@ -201,7 +201,7 @@ internal class DesktopScratchpad(
         }
         val zoom = size.width.toFloat() / width
         val diameter = (state.diameter / zoom).coerceIn(1f, 512f)
-        val stamp = state.stamps.current
+        val stamp = state.stamps.current.takeUnless { state.smudgeActive }
         val mask = stamp?.let { tipMask(it.id) ?: return false }
         val preset = state.activePreset
         samples.begin(
@@ -214,7 +214,7 @@ internal class DesktopScratchpad(
         )
         val start = batch(Core.SCRATCH_BEGIN)
         start.preset = preset
-        start.surface = state.strokeSurface()
+        start.surface = if (state.smudgeActive) null else state.strokeSurface()
         start.stamp = stamp
         start.mask = mask
         start.secondary = state.secondaryColor.toArgb()
@@ -225,6 +225,7 @@ internal class DesktopScratchpad(
         start.brush = when {
             stamp != null -> Core.SCRATCH_STAMP
             start.preset != null -> Core.SCRATCH_PRESET
+            state.smudgeActive -> Core.SMUDGE
             state.tip == BrushTip.Krita && state.kritaAvailable -> Core.SCRATCH_AUTO
             else -> state.tip.nativeBrush()
         }

@@ -44,7 +44,7 @@
     <string name="settings_replay_onboarding">新手功能向导</string>
     <string name="settings_replay_onboarding_desc">重新查看核心功能布局与工作区定制指引喵</string>
 
-    <string name="desktop_onboarding_step1_desc">选好笔刷、橡皮擦或填充工具就能动爪啦。再点一次选中的笔刷打开笔刷面板，工具栏菜单里还有更多工具喵</string>
+    <string name="desktop_onboarding_step1_desc">选好笔刷、橡皮擦或涂抹工具就能动爪啦。再点一次选中的笔刷打开笔刷面板，工具栏菜单里还有更多工具喵</string>
     <string name="desktop_onboarding_step2_desc">拖动滑块调节笔径、不透明度或流量。点一下就能输入数值或选预设，点颜色圆圈打开调色板喵</string>
     <string name="desktop_onboarding_step3_desc">打开工具栏菜单，在「视图」里找参考图、快捷面板和 OKLCH 调色工具喵</string>
     <string name="desktop_onboarding_step4_desc">在顶栏撤销或重做、打开图层面板、调整绘画设置，还能关闭画布喵</string>

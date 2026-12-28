@@ -118,7 +118,7 @@ fun StudioCanvas(
     ObserveGradientStyle(state)
     if (state.lasso.active) SideEffect { state.lasso.invalidateIfChanged(state.document) }
     val options = state.appearance.cursor
-    val drawing = cursorTool in brushTools && !state.busy && !state.quickShape.active
+    val drawing = cursorTool.usesBrushCursor && !state.busy && !state.quickShape.active
     val cursor = when {
         drag == DragAction.ROTATE -> PointerIcon.Crosshair
         hand -> PointerIcon.Hand
@@ -262,7 +262,7 @@ fun DrawScope.drawDisplayTiles(frame: List<DisplayTile>, sampling: FilterQuality
     }
 }
 
-private val brushTools = setOf(StudioTool.Brush, StudioTool.Eraser, StudioTool.Liquify)
+private val StudioTool.usesBrushCursor get() = freehand || this == StudioTool.Liquify
 
 @Composable
 internal fun rememberChecker(): Brush {
@@ -528,7 +528,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                                 state.toleranceDrag.begin(point, value, fill)
                             }
                             state.quickShape.constrained = event.keyboardModifiers.isShiftPressed
-                            if (action == DragAction.OFF && tool in brushTools &&
+                            if (action == DragAction.OFF && tool.usesBrushCursor &&
                                 !draft.active && state.sampling.longPressEnabled &&
                                 (change.type == PointerType.Mouse || change.type == PointerType.Touch) &&
                                 event.changes.none { it.pressed && it.id != pointer }

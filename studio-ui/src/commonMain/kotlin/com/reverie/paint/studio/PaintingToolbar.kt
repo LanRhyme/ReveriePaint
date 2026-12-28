@@ -92,6 +92,7 @@ internal val topBarButtons = buildMap {
     put("tool_transform", StudioButton(Command.Transform, Res.drawable.ic_tf_standard))
     put("tool_brush", StudioButton(StudioTool.Brush, Res.drawable.ic_brush))
     put("tool_eraser", StudioButton(StudioTool.Eraser, Res.drawable.ic_eraser))
+    put("tool_smudge", StudioButton(StudioTool.Smudge, Res.drawable.ic_finger_smudge))
     put("tool_fill", StudioButton(StudioTool.Fill, Res.drawable.ic_fill))
     put("tool_enclose_fill", StudioButton(StudioTool.EncloseFill, Res.drawable.ic_enclose_fill))
 }

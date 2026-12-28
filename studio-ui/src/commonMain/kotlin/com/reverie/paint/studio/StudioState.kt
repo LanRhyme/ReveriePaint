@@ -24,6 +24,7 @@ enum class StudioTool(
 ) : StudioAction {
     Brush("tool_brush", Res.string.tool_brush),
     Eraser("tool_eraser", Res.string.tool_eraser),
+    Smudge("tool_smudge", Res.string.tool_smudge),
     Fill("tool_fill", Res.string.tool_fill),
     EncloseFill("tool_enclose_fill", Res.string.tool_enclose_fill),
     LinearGradient("tool_gradient", Res.string.tool_linear_gradient),
@@ -49,6 +50,7 @@ enum class StudioTool(
     ;
 
     override val defaults = if (keys.isEmpty()) desktopToolKeys(bindingId) else keys.toList()
+    val freehand get() = this == Brush || this == Eraser || this == Smudge
     val gradient get() = this == LinearGradient || this == RadialGradient
     val colorSelects get() = this == MagicWand || this == SelectSimilar
     val selects get() = this == Select || this == SelectEllipse || this == SelectPolygon ||
@@ -453,6 +455,9 @@ class StudioState {
         toolPreview.clear()
         lasso.clear()
         selectedTool = value
+        if (value == StudioTool.Smudge && kritaAvailable && smudgePreset == null && !busy) {
+            preferredSmudgePreset()?.let { presets.select(it) }
+        }
     }
 
     /** A delayed sample must not undo a manual tool change. Continuing with the picker is a new selection. */
@@ -482,20 +487,98 @@ class StudioState {
     var speedPressure by mutableStateOf(false)
     var speedPressureInfluence by mutableFloatStateOf(.7f)
     var brushSizeScalesWithCanvas by mutableStateOf(true)
-    var requestedDiameter by mutableFloatStateOf(BrushTip.Round.diameter)
+    var requestedBrushDiameter by mutableFloatStateOf(BrushTip.Round.diameter)
         private set
 
     /** A small document may temporarily cap the tip. Preserve the chosen size across presets and restarts. */
     fun restoreBrushDiameter(value: Float) {
-        if (value.isFinite()) requestedDiameter = value.coerceIn(1f, MAX_PRESET_DIAMETER.toFloat())
+        if (value.isFinite()) requestedBrushDiameter = value.coerceIn(1f, MAX_PRESET_DIAMETER.toFloat())
+    }
+
+    // The regular brush, built-in blender and loaded smudge preset must survive a temporary tool switch.
+    val smudgeActive get() = tool == StudioTool.Smudge
+    var smudgeDiameter by mutableFloatStateOf(48f)
+    var smudgeOpacity by mutableFloatStateOf(1f)
+    var smudgeFlow by mutableFloatStateOf(1f)
+    var smudgeCategory by mutableStateOf(BrushGroupIds.BLEND)
+    var smudgePresetId by mutableStateOf<String?>(null)
+    var smudgeSettings by mutableStateOf<StudioPresetSettings?>(null)
+        private set
+    val smudgePreset get() = smudgeSettings?.preset
+    var smudgeDefaults by mutableStateOf<StudioPresetSettings?>(null)
+        private set
+
+    /** A null id requests the default blender. An empty id is an explicit choice of the built-in tool. */
+    fun preferredSmudgePreset(names: List<String> = presets.names): String? {
+        val id = smudgePresetId
+        if (id == "") return null
+        if (id != null) return id.takeIf { presets.catalog.source(it) in names }
+        return names.firstOrNull { it.substringBeforeLast('.') == "k)_Blender_Basic" }
+            ?: names.firstOrNull { presets.catalog.group(it) == BrushGroupIds.BLEND }
+    }
+
+    fun smudgeUseBuiltin() {
+        rememberPresetEdits()
+        smudgePresetId = ""
+        smudgeSettings = null
+        smudgeDefaults = null
+    }
+
+    fun smudgeUsePreset(id: String, preset: StudioPreset, defaults: StudioPresetSettings) {
+        if (id != preset.filename || id != defaults.filename) return
+        rememberPresetEdits()
+        smudgePresetId = id
+        smudgeDefaults = defaults
+        smudgeSettings = (presets.edits[id] ?: defaults).copy(preset = preset)
+    }
+
+    internal fun resetSmudgePreset() {
+        smudgeSettings = smudgeDefaults
+    }
+
+    internal var activeCategory: String
+        get() = if (smudgeActive) smudgeCategory else presets.category
+        set(value) {
+            if (smudgeActive) smudgeCategory = value else presets.category = value
+        }
+    internal val activeDefaults get() = if (smudgeActive) smudgeDefaults else presets.defaults
+    val requestedDiameter get() = if (smudgeActive) smudgeSettings?.size ?: smudgeDiameter else requestedBrushDiameter
+
+    internal fun restoreActiveDiameter(value: Float) {
+        if (!value.isFinite()) return
+        val size = value.coerceIn(1f, MAX_PRESET_DIAMETER.toFloat())
+        val settings = smudgeSettings
+        when {
+            !smudgeActive -> restoreBrushDiameter(size)
+            settings != null -> smudgeSettings = settings.copy(size = size)
+            else -> smudgeDiameter = size
+        }
+    }
+
+    /** Stylus eraser and drag overrides do not change the selected toolbar tool. */
+    fun diameterFor(input: StudioTool): Float {
+        val value = if (input == StudioTool.Smudge) smudgeSettings?.size ?: smudgeDiameter else requestedBrushDiameter
+        return limitedDiameter(value, presetFor(input))
     }
 
     var diameter: Float
-        get() = limitedDiameter(requestedDiameter)
+        get() = diameterFor(tool)
         set(value) {
-            if (value.isFinite()) requestedDiameter = limitedDiameter(value)
+            if (value.isFinite()) restoreActiveDiameter(limitedDiameter(value))
         }
-    var opacity by mutableFloatStateOf(1f)
+    var brushOpacity by mutableFloatStateOf(1f)
+    var opacity: Float
+        get() = if (smudgeActive) smudgeSettings?.opacity ?: smudgeOpacity else brushOpacity
+        set(value) {
+            if (!value.isFinite()) return
+            val next = value.coerceIn(0f, 1f)
+            val settings = smudgeSettings
+            when {
+                !smudgeActive -> brushOpacity = next
+                settings != null -> smudgeSettings = settings.copy(opacity = next)
+                else -> smudgeOpacity = next
+            }
+        }
     var quickSliderMode by mutableIntStateOf(0)
     private var portableFlow by mutableFloatStateOf(1f)
     var portableBrushFlow: Float
@@ -506,12 +589,16 @@ class StudioState {
 
     /** Preset edits stay with their paintop, independently of the portable brushes and stamps. */
     var brushFlow: Float
-        get() = activePreset?.flow ?: portableBrushFlow
+        get() = activePreset?.flow ?: if (smudgeActive) smudgeFlow else portableBrushFlow
         set(value) {
             if (!value.isFinite()) return
             val current = activePreset
-            if (current == null) portableBrushFlow = value
-            else presets.active = current.copy(flow = value.coerceIn(0f, 1f))
+            val flow = value.coerceIn(0f, 1f)
+            when {
+                current != null -> activePreset = current.copy(flow = flow)
+                smudgeActive -> smudgeFlow = flow
+                else -> portableBrushFlow = flow
+            }
         }
 
     var color by brushColors::color
@@ -559,7 +646,20 @@ class StudioState {
     val stamps = StudioStamps()
     val presets = StudioPresets()
     var globalSliderSlots by mutableStateOf<Map<PresetSlider, List<Double?>>>(emptyMap())
-    val activePreset get() = if (stamps.selectedId == null) presets.active else null
+    fun presetFor(input: StudioTool): StudioPreset? = when {
+        input == StudioTool.Smudge -> smudgePreset
+        stamps.selectedId == null -> presets.active
+        else -> null
+    }
+    var activePreset: StudioPreset?
+        get() = presetFor(tool)
+        internal set(value) {
+            if (smudgeActive) {
+                if (value != null && value.filename == smudgePresetId) {
+                    smudgeSettings = smudgeSettings?.copy(preset = value)
+                }
+            } else presets.active = value
+        }
     val flipbook = FlipbookOptions()
     val reference = ReferenceState()
     var showNavigator by mutableStateOf(false)

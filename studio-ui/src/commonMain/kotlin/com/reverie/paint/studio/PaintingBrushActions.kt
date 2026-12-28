@@ -162,7 +162,7 @@ internal fun StudioBrushWorkbenchActions(state: StudioState) {
         reset = id?.let { { manager.prompt = BrushPrompt.Reset(it) } },
         delete = editable?.let { { manager.prompt = BrushPrompt.Delete(setOf(it)) } },
         canCreate = !state.busy && library.catalog.copies.size < BrushCatalog.MAX_COPIES,
-        canReset = !state.busy && id != null && library.defaults?.filename == id && state.presetModified(id),
+        canReset = !state.busy && id != null && state.activeDefaults?.filename == id && state.presetModified(id),
     )
 }
 

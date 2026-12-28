@@ -44,7 +44,7 @@
     <string name="settings_replay_onboarding">新手功能引導</string>
     <string name="settings_replay_onboarding_desc">重新檢視核心功能佈局與工作區定製指引</string>
 
-    <string name="desktop_onboarding_step1_desc">在這裡選擇筆刷、橡皮擦或填滿工具。再次點選已選取的筆刷可開啟筆刷面板，點選工具列選單可查看全部工具</string>
+    <string name="desktop_onboarding_step1_desc">在這裡選擇筆刷、橡皮擦或混合塗抹工具。再次點選已選取的筆刷可開啟筆刷面板，點選工具列選單可查看全部工具</string>
     <string name="desktop_onboarding_step2_desc">拖曳滑桿調整筆徑、不透明度或流量。點選滑桿可輸入精確數值或選用預設，點選色彩圓圈可開啟調色盤</string>
     <string name="desktop_onboarding_step3_desc">開啟工具列選單，在「檢視」中選擇參考圖、快捷面板或 OKLCH 調色工具</string>
     <string name="desktop_onboarding_step4_desc">使用頂欄復原或重做、開啟圖層面板、調整繪畫設定或關閉畫布</string>

@@ -64,7 +64,7 @@ data class RasterSurface(
     }
 }
 
-internal val StudioState.canEditRasterSurface get() = !kritaAvailable && activePreset == null
+internal val StudioState.canEditRasterSurface get() = !smudgeActive && !kritaAvailable && activePreset == null
 
 @Composable
 internal fun StudioRasterSurface(state: StudioState, tab: StudioTab) {

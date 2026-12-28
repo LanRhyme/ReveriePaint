@@ -627,7 +627,6 @@
     <string name="tool_group_other">Other</string>
 
     <!-- Tools -->
-    <string name="tool_smudge">Smudge</string>
     <string name="tool_blur">Blur</string>
     <string name="tool_fill">Fill</string>
     <string name="tool_gradient">Gradient</string>

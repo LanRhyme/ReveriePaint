@@ -45,7 +45,7 @@
     <string name="settings_replay_onboarding">Beginner’s Guide</string>
     <string name="settings_replay_onboarding_desc">Replay the feature tour and workspace customization guide</string>
 
-    <string name="desktop_onboarding_step1_desc">Choose a brush, eraser or fill tool here. Click the selected brush again to open its panel. The toolbar menu shows all tools.</string>
+    <string name="desktop_onboarding_step1_desc">Choose a brush, eraser or smudge tool here. Click the selected brush again to open its panel. The toolbar menu shows all tools.</string>
     <string name="desktop_onboarding_step2_desc">Drag to adjust size, opacity or flow. Click a slider for precise values and presets. Click the color circle to open the palette.</string>
     <string name="desktop_onboarding_step3_desc">Open the toolbar menu and find View. Choose a reference image, a quick panel or the OKLCH color picker.</string>
     <string name="desktop_onboarding_step4_desc">Use the top bar to undo or redo, open Layers, adjust settings and close the canvas.</string>

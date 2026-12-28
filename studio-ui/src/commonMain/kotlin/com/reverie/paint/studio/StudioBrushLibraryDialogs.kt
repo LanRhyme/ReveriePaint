@@ -70,7 +70,7 @@ internal fun StudioBrushLibrary.Dialogs(
         is BrushPrompt.Actions -> {
             val id = action.id
             val index = visible.indexOf(id)
-            val reorder = library.category != BrushGroupIds.RECENT && index >= 0
+            val reorder = state.activeCategory != BrushGroupIds.RECENT && index >= 0
             PaintingBrushPresetMenu(
                 presetName = catalog.displayName(id),
                 translatedName = library.translations[id],

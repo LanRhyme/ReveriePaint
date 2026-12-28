@@ -618,7 +618,6 @@
     <string name="tool_group_other">其他</string>
 
     <!-- Tools -->
-    <string name="tool_smudge">混合涂抹</string>
     <string name="tool_blur">模糊</string>
     <string name="tool_fill">填充</string>
     <string name="tool_gradient">渐变</string>

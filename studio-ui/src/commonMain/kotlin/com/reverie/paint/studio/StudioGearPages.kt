@@ -179,7 +179,7 @@ private fun StudioGearSettingsList(
             PaintingGlobalSmoothing(state.smoothing, preset?.smoothing, { state.smoothing = it }) {
                 val active = state.activePreset
                 if (active != null && active.filename == preset?.filename) {
-                    state.presets.active = active.copy(smoothing = null)
+                    state.activePreset = active.copy(smoothing = null)
                 }
             }
         }

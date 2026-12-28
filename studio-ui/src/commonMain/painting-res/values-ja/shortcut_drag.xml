@@ -1,6 +1,7 @@
 <resources>
     <string name="tool_brush">ブラシ</string>
     <string name="tool_eraser">消しゴム</string>
+    <string name="tool_smudge">ぼかし</string>
     <string name="tool_picker">スポイト</string>
     <string name="tool_pan">手のひら</string>
     <string name="shortcut_drag_rotate">キャンバスを回転</string>

@@ -68,14 +68,15 @@ internal fun DrawScope.drawBrushCursor(
     scale: Float,
 ) {
     val at = cursor.position
-    val tool = state.keyboard.drag.action.canvasTool ?: state.tool
+    val tool = if (cursor.eraser) StudioTool.Eraser else state.keyboard.drag.action.canvasTool ?: state.tool
     if (!at.isSpecified || !cursor.visible(options, tool)) return
     val unit = 1.dp.toPx()
     val outline = Color.Black.copy(alpha = .75f)
     if (options.style == 0 || options.style == 5) {
         val effective = options.reflectSize && cursor.touching && tool != StudioTool.Liquify
-        val fraction = if (effective) cursorSizeFraction(cursor.pressure, state.activePreset) else 1f
-        val radius = BrushCursorGeometry.outlineRadius(state.cursorDiameter, scale, fraction, effective)
+        val fraction = if (effective) cursorSizeFraction(cursor.pressure, state.presetFor(tool)) else 1f
+        val size = if (tool == StudioTool.Liquify) state.liquify.size else state.diameterFor(tool)
+        val radius = BrushCursorGeometry.outlineRadius(size, scale, fraction, effective)
         drawCircle(outline, radius, at, style = Stroke(2f * unit))
         drawCircle(Color.White, radius, at, style = Stroke(unit))
     }

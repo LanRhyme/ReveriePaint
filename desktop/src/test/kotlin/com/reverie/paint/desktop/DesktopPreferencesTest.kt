@@ -102,6 +102,30 @@ class DesktopPreferencesTest {
         checkGallery(DesktopPreferences(root).also { it.restore(StudioState()) })
     }
 
+    @Test fun smudgeSettingsAndOrdinaryBrushSurviveRestartWithoutOverwritingEachOther() {
+        val prefs = DesktopPreferences(root)
+        val state = StudioState().also(prefs::restore)
+        state.diameter = 75f
+        state.opacity = .33f
+        state.brushFlow = .8f
+        state.smudgeUseBuiltin()
+        state.tool = StudioTool.Smudge
+        state.diameter = 22f
+        state.opacity = .58f
+        state.brushFlow = .12f
+        prefs.save(state)
+        val restored = StudioState().also(DesktopPreferences(root)::restore)
+        assertEquals(StudioTool.Smudge, restored.tool)
+        assertEquals("", restored.smudgePresetId)
+        assertEquals(22f, restored.diameter)
+        assertEquals(.58f, restored.opacity)
+        assertEquals(.12f, restored.brushFlow)
+        restored.tool = StudioTool.Brush
+        assertEquals(75f, restored.diameter)
+        assertEquals(.33f, restored.opacity)
+        assertEquals(.8f, restored.brushFlow)
+    }
+
     @Test fun aFullyTransparentBrushRemainsTransparentOnRestart() {
         val prefs = DesktopPreferences(root)
         val state = StudioState().also(prefs::restore)

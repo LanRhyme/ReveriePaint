@@ -122,6 +122,22 @@ class StudioAllToolsSceneTest {
         override fun close() = scene.close()
     }
 
+    @Test fun smudgeOccupiesTheThirdRailSlotAndOpensTheBrushPanelInAllLayouts() {
+        for (mode in WorkspaceMode.entries) Rail(mode).use { rail ->
+            val button = Offset(18f, 84f)
+            rail.tap(button)
+            assertEquals(StudioTool.Smudge, rail.state.tool, mode.name)
+            rail.tap(button)
+            assertTrue(rail.state.panelVisible(com.reverie.paint.model.workspace.DockItem.BRUSH), mode.name)
+            rail.state.applyStyle(rail.state.style.copy(pinnedTools = listOf("brush")))
+            rail.state.tool = StudioTool.Brush
+            rail.click(Res.string.style_tools)
+            rail.click(Res.string.tool_smudge)
+            assertEquals(StudioTool.Smudge, rail.state.tool)
+            assertNull(rail.find(Res.string.tool_all_tools_title))
+        }
+    }
+
     @Test fun allLayoutsShowPairsAndCloseOnSelectionAndOutsideClicks() {
         for (mode in WorkspaceMode.entries) Rail(mode).use { rail ->
             rail.click(Res.string.style_tools)

@@ -10,7 +10,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun StudioPresetGeneral(state: StudioState, preset: StudioPreset) {
     fun update(edit: (StudioPreset) -> StudioPreset) {
         val current = state.activePreset?.takeIf { it.filename == preset.filename } ?: return
-        state.presets.active = edit(current)
+        state.activePreset = edit(current)
     }
     val config = preset.dynamics
     config.composite?.let { composite ->

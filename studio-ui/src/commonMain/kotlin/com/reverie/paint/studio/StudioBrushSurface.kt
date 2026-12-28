@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoTheme
 
 /** Bind the shared controls to overrides on the current factory preset. */
 @Composable
@@ -46,7 +48,7 @@ internal fun StudioBrushSurface(
             val degrees = if (preset.angle < 0f) preset.angle + 360f else preset.angle
             fun editPreset(change: (StudioPreset) -> StudioPreset) {
                 val current = state.activePreset?.takeIf { it.filename == preset.filename } ?: return
-                state.presets.active = change(current)
+                state.activePreset = change(current)
             }
             PaintingBrushTipGeometry(
                 number(PresetField.TipRatio),
@@ -78,7 +80,7 @@ internal fun StudioBrushSurface(
                 val current = state.activePreset?.takeIf { it.filename == preset.filename } ?: return
                 val dynamics = if (automatic == null) current.dynamics
                     else current.dynamics.withField(PresetField.StrokeAuto, if (automatic) "1" else "0")
-                state.presets.active = current.copy(
+                state.activePreset = current.copy(
                     spacing = value.coerceIn(dynamics.spacingRange).toFloat(), dynamics = dynamics,
                 )
             }
@@ -192,7 +194,12 @@ internal fun StudioBrushSurface(
             if (config.engine != null || precision) {
                 StudioGroupCard(stringResource(Res.string.brush_studio_engine_title)) {
                     config.engine?.let { engine ->
-                        PaintingBrushEngine(engine, presetEngines) { id -> update { it.withEngine(id) } }
+                        if (state.smudgeActive) {
+                            // A pixel engine change here would turn a dedicated blender into a paint brush.
+                            Text(stringResource(Res.string.brush_studio_engine_smudge), color = RevoTheme.colors.text)
+                        } else {
+                            PaintingBrushEngine(engine, presetEngines) { id -> update { it.withEngine(id) } }
+                        }
                         if (precision) StudioInnerDivider()
                     }
                     if (precision) {

@@ -240,6 +240,34 @@ class StudioCanvasTest {
     }
 
     @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    @Test fun holdingSmudgeKeepsTheActiveStrokeUntilLiftThenRestoresBrush() {
+        val tools = mutableListOf<StudioTool>()
+        val adapter = object : CanvasInput by input {
+            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+                tools += tool
+            }
+        }
+        state.diameter = 29f
+        state.smudgeDiameter = 46f
+        fun key(type: KeyEventType) = studioKey(state, KeyEvent(Key.S, type), false, { fail() }, { fail() })
+        ImageComposeScene(900, 700, Density(1f)) { StudioCanvas(state, adapter, {}) }.withScene { scene ->
+            scene.render(0L).close()
+            assertTrue(key(KeyEventType.KeyDown))
+            assertEquals(46f, state.cursorDiameter)
+            scene.primaryMouse(PointerEventType.Press)
+            assertTrue(state.awaitingPick)
+            scene.primaryMouse(PointerEventType.Move, 75f)
+            assertEquals(listOf(StudioTool.Smudge), tools)
+            assertTrue(key(KeyEventType.KeyUp))
+            assertEquals(StudioTool.Smudge, state.tool)
+            scene.primaryMouse(PointerEventType.Release, 80f)
+            assertTrue(ended)
+            assertEquals(StudioTool.Brush, state.tool)
+            assertEquals(29f, state.diameter)
+        }
+    }
+
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
     @Test fun dragKeysUseTheInitialActionUntilLiftAndPreserveTheSelectedTool() {
         val tools = mutableListOf<StudioTool>()
         val adapter = object : CanvasInput by input {

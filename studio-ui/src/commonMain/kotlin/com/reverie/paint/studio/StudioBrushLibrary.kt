@@ -35,7 +35,7 @@ internal class StudioBrushLibrary(val state: StudioState) {
     var menu by mutableStateOf<String?>(null)
 
     fun setCategory(group: String) {
-        library.category = group
+        state.activeCategory = group
         batch = false
         selection = emptySet()
         menu = null
@@ -64,7 +64,7 @@ internal class StudioBrushLibrary(val state: StudioState) {
 
     fun favorites(ids: Set<String>) {
         library.favorites = if (library.favorites.containsAll(ids)) library.favorites - ids else library.favorites + ids
-        if (batch) setCategory(library.category)
+        if (batch) setCategory(state.activeCategory)
     }
 
     fun key(prefix: String, suffix: String = "", reserved: Set<String> = emptySet()): String {
@@ -129,7 +129,7 @@ internal class StudioBrushLibrary(val state: StudioState) {
         val updates = if (next == catalog.baseLimits(id)) catalog.sizeLimits - id else catalog.sizeLimits + (id to next)
         catalog = catalog.copy(sizeLimits = updates)
         val ceiling = if (state.brushSizeScalesWithCanvas) MAX_PRESET_DIAMETER else next.effectiveMaximum
-        state.restoreBrushDiameter(state.requestedDiameter.coerceIn(next.minimum.toFloat(), ceiling.toFloat()))
+        state.restoreActiveDiameter(state.requestedDiameter.coerceIn(next.minimum.toFloat(), ceiling.toFloat()))
     }
 
     fun setIcon(id: String, digest: String) {
@@ -148,8 +148,8 @@ internal class StudioBrushLibrary(val state: StudioState) {
         val source = catalog.source(base)
         if (source !in library.names) return false
         val id = key("brush_", ".kpp")
-        val group = if (duplicate != null || !catalog.supportsGroup(library.category)) catalog.group(base)
-        else library.category
+        val group = if (duplicate != null || !catalog.supportsGroup(state.activeCategory)) catalog.group(base)
+        else state.activeCategory
         val order = catalog.entries(library.names).toMutableList()
         order.add(order.indexOf(base) + 1, id)
         val original = catalog.copies[base]
@@ -180,14 +180,15 @@ internal class StudioBrushLibrary(val state: StudioState) {
         if (state.busy) return
         val targets = ids.intersect(catalog.copies.keys)
         if (targets.isEmpty()) return
-        val active = library.active?.filename?.takeIf { it in targets }
+        val active = state.activePreset?.filename?.takeIf { it in targets }
         val replacement = active?.let(catalog::source)
-        if (active != null) state.leavePreset()
+        if (library.active?.filename in targets) state.leavePreset()
+        if (state.smudgePresetId in targets) state.smudgeUseBuiltin()
         targets.forEach { library.edits.remove(it) }
         library.favorites = library.favorites - targets
         library.recent = library.recent.filterNot { it in targets }
         catalog = catalog.removeCopies(targets)
-        setCategory(library.category)
+        setCategory(state.activeCategory)
         if (replacement != null && replacement in library.names) library.select(replacement)
     }
 
@@ -196,16 +197,17 @@ internal class StudioBrushLibrary(val state: StudioState) {
         if (deleteBrushes) delete(catalog.copies.keys.filterTo(mutableSetOf()) { catalog.group(it) == id })
         catalog = catalog.removeFolder(id)
         library.positions.forget(id)
-        if (library.category == id) setCategory(BrushGroupIds.ALL)
+        if (state.activeCategory == id) setCategory(BrushGroupIds.ALL)
     }
 
     fun reset(id: String) {
         if (state.busy) return
-        val defaults = if (state.activePreset?.filename == id) {
+        val defaults = if (library.active?.filename == id) {
             library.defaults?.takeIf { it.filename == id } ?: return
         } else null
         if (id in catalog.sizeLimits) catalog = catalog.copy(sizeLimits = catalog.sizeLimits - id)
         defaults?.applyTo(state)
+        if (state.smudgePreset?.filename == id) state.resetSmudgePreset()
         library.edits.remove(id)
     }
 }

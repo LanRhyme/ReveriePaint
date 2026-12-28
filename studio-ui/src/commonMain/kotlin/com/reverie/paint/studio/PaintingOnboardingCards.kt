@@ -83,10 +83,7 @@ internal fun OnboardingCard(
     }
 
     val icons = when (step) {
-        0 -> listOf(
-            Res.drawable.ic_brush, Res.drawable.ic_eraser,
-            if (desktop) Res.drawable.ic_fill else Res.drawable.ic_finger_smudge,
-        )
+        0 -> listOf(Res.drawable.ic_brush, Res.drawable.ic_eraser, Res.drawable.ic_finger_smudge)
         1 -> listOf(Res.drawable.ic_sliders, Res.drawable.ic_picker, Res.drawable.ic_palette)
         2 -> listOf(Res.drawable.ic_focus_view, Res.drawable.ic_palette, Res.drawable.ic_sliders)
         3 -> listOf(Res.drawable.ic_undo, Res.drawable.ic_redo, Res.drawable.ic_settings)

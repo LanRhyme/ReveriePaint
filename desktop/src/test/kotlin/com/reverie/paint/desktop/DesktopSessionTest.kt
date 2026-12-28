@@ -2624,6 +2624,47 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun smudgeUsesLayerColorAndItsOwnParametersAndRestoresTheRegularBrush() {
+        event { session.create(128, 80, transparent = true) }
+        waitForIo()
+        edit {
+            state.presets.active = null
+            state.tip = BrushTip.Round
+            state.diameter = 34f
+            state.color = Color.Red
+            down(44.5f, 40.5f, 1f, StudioTool.Brush)
+            up()
+        }
+        val source = IntArray(128) { pixel(it, 40) }
+        val foreground = Color.Green
+        edit {
+            state.color = foreground
+            state.opacity = 0f
+            state.portableBrushFlow = 0f
+            state.smudgeUseBuiltin()
+            state.tool = StudioTool.Smudge
+            state.diameter = 24f
+            state.opacity = 1f
+            state.brushFlow = 1f
+            down(44.5f, 40.5f, 1f, StudioTool.Smudge)
+            move(88.5f, 40.5f, 1f)
+            up()
+        }
+        val bent = IntArray(128) { pixel(it, 40) }
+        assertTrue((62..93).any { bent[it] ushr 24 > source[it] ushr 24 })
+        assertTrue(bent.all { (it and 0x00ff00) == 0 })
+        assertEquals(foreground, state.color)
+        edit { command(Command.Undo) }
+        assertContentEquals(source, IntArray(128) { pixel(it, 40) })
+        edit { command(Command.Redo) }
+        assertContentEquals(bent, IntArray(128) { pixel(it, 40) })
+        event { state.tool = StudioTool.Brush }
+        assertEquals(34f, state.diameter)
+        assertEquals(0f, state.opacity)
+        assertEquals(0f, state.brushFlow)
+    }
+
+    @Test
     fun portableFlowIsCapturedAtPenDownAndAppliesOnlyToThatStroke() {
         if (state.kritaAvailable) return
         edit {

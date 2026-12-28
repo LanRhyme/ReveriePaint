@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
+import com.reverie.paint.model.BrushGroupIds
 import com.reverie.paint.model.GuideMode
 import com.reverie.paint.model.ToolGroup
 import com.reverie.paint.model.workspace.DockItem
@@ -27,11 +28,11 @@ import org.jetbrains.compose.resources.vectorResource
 import top.reverienook.revo.ui.*
 
 internal val compactTools = listOf(
-    StudioTool.Brush, StudioTool.Eraser, StudioTool.Picker, StudioTool.Fill, StudioTool.Lasso,
+    StudioTool.Brush, StudioTool.Eraser, StudioTool.Smudge, StudioTool.Fill, StudioTool.Lasso,
 )
 
 private val StudioTool.group get() = when (this) {
-    StudioTool.Brush, StudioTool.Eraser -> ToolGroup.BRUSH
+    StudioTool.Brush, StudioTool.Eraser, StudioTool.Smudge -> ToolGroup.BRUSH
     StudioTool.Fill, StudioTool.EncloseFill, StudioTool.LinearGradient, StudioTool.RadialGradient -> ToolGroup.FILL
     StudioTool.Line, StudioTool.Rectangle, StudioTool.Ellipse, StudioTool.RoundedRectangle,
     StudioTool.RegularPolygon, StudioTool.Star -> ToolGroup.SHAPES
@@ -81,6 +82,7 @@ internal sealed class StudioToolbarEntry(
         if (!enabled(state)) return
         when (this) {
             is Tool -> if (selected(state) && group == ToolGroup.BRUSH) {
+                if (tool == StudioTool.Smudge) state.smudgeCategory = BrushGroupIds.BLEND
                 state.openEditor(DockItem.BRUSH)
             } else state.tool = tool
             is Action -> execute(command)

@@ -27,6 +27,7 @@ import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 
 data class StudioPreset(
@@ -85,12 +86,12 @@ internal fun StudioPresetBrowser(
 ) {
     val library = state.presets
     val active = state.activePreset?.filename
-    val manager = remember(state) { StudioBrushLibrary(state) }
+    val manager = remember(state, state.smudgeActive) { StudioBrushLibrary(state) }
     val catalog = library.catalog
     val all = remember(catalog, library.names) { catalog.entries(library.names) }
     val groups = remember(catalog, all) { catalog.groups(all) }
     val labels = groups.associateWith { catalog.folders[it] ?: brushGroupLabel(it) }
-    val category = library.category.takeIf { it in groups } ?: BrushGroupIds.ALL
+    val category = state.activeCategory.takeIf { it in groups } ?: BrushGroupIds.ALL
     val categoryScroll = rememberLazyListState()
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -191,6 +192,17 @@ internal fun StudioPresetBrowser(
                         }
                     }
                 }
+                if (state.smudgeActive && !manager.batch && !searching) {
+                    RevoTextButton(
+                        state::smudgeUseBuiltin, Modifier.fillMaxWidth(),
+                        enabled = !state.busy, primary = state.smudgePreset == null,
+                    ) {
+                        androidx.compose.material3.Text(
+                            stringResource(Res.string.tool_smudge) + " · " +
+                                stringResource(Res.string.brush_studio_tip_filter_builtin),
+                        )
+                    }
+                }
                 if (entries.isEmpty()) {
                     Box(Modifier.fillMaxWidth().weight(1f).padding(16.dp), contentAlignment = Alignment.Center) {
                         if (query.isBlank()) {
@@ -205,7 +217,7 @@ internal fun StudioPresetBrowser(
                             PaintingBrushSearchEmpty(
                                 stringResource(Res.string.brush_search_empty_current_group),
                                 stringResource(Res.string.brush_search_in_all_count, matches.size),
-                            ) { library.category = BrushGroupIds.ALL }
+                            ) { state.activeCategory = BrushGroupIds.ALL }
                         }
                     }
                 } else key(category, query, library.mode, library.positions.locateRequest) {

@@ -98,7 +98,7 @@ internal fun StudioBrushPresetPage(state: StudioState, engine: @Composable () ->
         onReset = { manager.prompt = BrushPrompt.Reset(id) },
         onDelete = { manager.prompt = BrushPrompt.Delete(setOf(id)) },
         canDuplicate = !state.busy && catalog.copies.size < BrushCatalog.MAX_COPIES,
-        canReset = !state.busy && library.defaults?.filename == id,
+        canReset = !state.busy && state.activeDefaults?.filename == id,
     )
     val credits = if (builtIn) factoryBrushCredits else {
         catalog.copies[id]?.credits ?: BrushCredits(stringResource(Res.string.brush_author_original), "1.0", "", false)

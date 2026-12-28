@@ -413,7 +413,6 @@
     <string name="tool_group_other">その他</string>
 
     <!-- Tools -->
-    <string name="tool_smudge">ぼかし</string>
     <string name="tool_blur">ぼかし</string>
     <string name="tool_fill">塗りつぶし</string>
     <string name="tool_gradient">グラデーション(G)</string>

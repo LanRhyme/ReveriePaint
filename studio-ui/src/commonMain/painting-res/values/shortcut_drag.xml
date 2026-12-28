@@ -1,6 +1,7 @@
 <resources>
     <string name="tool_brush">Brush</string>
     <string name="tool_eraser">Eraser</string>
+    <string name="tool_smudge">Smudge</string>
     <string name="tool_picker">Eyedropper</string>
     <string name="tool_pan">Pan</string>
     <string name="shortcut_drag_rotate">Rotate view</string>

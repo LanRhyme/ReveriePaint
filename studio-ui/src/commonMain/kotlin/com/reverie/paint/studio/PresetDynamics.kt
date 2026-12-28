@@ -36,7 +36,7 @@ data class PresetDynamics private constructor(
     private val overrides = fields.filter { (key, value) -> defaults[key] != value }
     val engine get() = fields[PresetField.Engine]
     val paintingMode get() = fields[PresetField.PaintingMode]?.toIntOrNull()
-    internal val smudgeActive get() = engine?.let { it == PaintOpIds.COLOR_SMUDGE }
+    val smudgeActive get() = engine?.let { it == PaintOpIds.COLOR_SMUDGE }
         ?: (PresetField.SmudgeMode in fields)
     val spacingRange get() = fields[PresetField.StrokeAuto]?.let { brushSpacingRange(it == "1") } ?: (.05..2.0)
     /** Zero disarms stationary dabs. Freeze this interval at pointer down. */

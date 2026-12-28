@@ -1,6 +1,7 @@
 <resources>
     <string name="tool_brush">畫筆</string>
     <string name="tool_eraser">橡皮擦</string>
+    <string name="tool_smudge">混合塗抹</string>
     <string name="tool_picker">拾色</string>
     <string name="tool_pan">抓手</string>
     <string name="shortcut_drag_rotate">旋轉畫布</string>

@@ -243,13 +243,17 @@ private fun StudioStatus(
             StudioTool.Brush -> state.stamps.current?.name
                 ?: state.activePreset?.let { state.presets.catalog.displayName(it.filename) }
                 ?: stringResource(state.tip.title)
+            StudioTool.Smudge -> listOfNotNull(
+                stringResource(state.tool.title),
+                state.smudgePreset?.let { state.presets.catalog.displayName(it.filename) },
+            ).joinToString(" · ")
             StudioTool.Eraser -> listOfNotNull(
                 stringResource(state.tool.title), state.stamps.current?.name,
             ).joinToString(" · ")
             else -> stringResource(state.tool.title)
         }
         val description = when (state.tool) {
-            StudioTool.Brush, StudioTool.Eraser -> tool + "   " + state.diameterText
+            StudioTool.Brush, StudioTool.Eraser, StudioTool.Smudge -> tool + "   " + state.diameterText
             StudioTool.Liquify -> stringResource(state.liquify.mode.title) + "   " + state.liquify.sizeText
             StudioTool.LinearGradient, StudioTool.RadialGradient ->
                 state.gradient.title() + "   " + stringResource(

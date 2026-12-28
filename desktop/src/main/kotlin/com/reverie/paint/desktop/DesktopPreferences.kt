@@ -370,6 +370,11 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         fun number(key: String, range: ClosedFloatingPointRange<Float>, fallback: Float) =
             read(key)?.toFloatOrNull()?.takeIf { it in range } ?: fallback
         state.portableBrushFlow = number(PORTABLE_BRUSH_FLOW, 0f..1f, 1f)
+        state.smudgeDiameter = number("smudge_diameter", 1f..512f, state.smudgeDiameter)
+        state.smudgeOpacity = number("smudge_opacity", 0f..1f, state.smudgeOpacity)
+        state.smudgeFlow = number("smudge_flow", 0f..1f, state.smudgeFlow)
+        state.smudgePresetId = read("smudge_preset")
+        read("smudge_category")?.let { state.smudgeCategory = it }
         fun isPreset(name: String) = name.endsWith(".kpp") || name.endsWith(".myb")
         read("preset_category")?.let { state.presets.category = it }
         state.presets.mode = BrushPanelViewMode.fromPrefs(read("brush_panel_view_mode"), false)
@@ -397,7 +402,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.tip = BrushTip.entries.find { it.name == read("tip") } ?: state.tip
         state.brushSizeScalesWithCanvas = read("brush_size_scales_with_canvas")?.toBooleanStrictOrNull() ?: true
         state.restoreBrushDiameter(read("diameter")?.toFloatOrNull()?.takeIf { it in 1f..512f } ?: state.tip.diameter)
-        state.opacity = read("opacity")?.toFloatOrNull()?.takeIf { it in 0f..1f } ?: state.opacity
+        state.brushOpacity = number("opacity", 0f..1f, state.brushOpacity)
         read("color")?.toIntOrNull()?.let { state.color = Color(it) }
         val previous = read("previous_color") ?: read("previousColor")
         previous?.toIntOrNull()?.let { state.previousColor = Color(it) }
@@ -545,19 +550,19 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("mixing_radius", state.mixing.radius.toString())
             setProperty("brush_size_scales_with_canvas", state.brushSizeScalesWithCanvas.toString())
             // Closing at Home before creating a document must not commit the fallback round brush.
-            val uninitialized = initialBrushPending && state.presets.names.isEmpty() && state.activePreset == null &&
-                state.tip == BrushTip.Round && state.requestedDiameter == BrushTip.Round.diameter &&
+            val uninitialized = initialBrushPending && state.presets.names.isEmpty() && state.presets.active == null &&
+                state.tip == BrushTip.Round && state.requestedBrushDiameter == BrushTip.Round.diameter &&
                 state.stamps.selectedId == null
             if (!uninitialized) {
                 setProperty("tip", state.tip.name)
-                setProperty("diameter", state.requestedDiameter.toString())
+                setProperty("diameter", state.requestedBrushDiameter.toString())
             }
             storeRasterSurface(state.rasterSurface)
             setProperty("brush_panel_view_mode", state.presets.mode.prefValue)
             setProperty("preset_category", state.presets.category)
             setProperty("preset_recent", state.presets.recent.joinToString("\n"))
             setProperty("preset_favorites", state.presets.favorites.joinToString("\n"))
-            state.activePreset?.let {
+            state.presets.active?.let {
                 setProperty("preset_name", it.filename)
                 setProperty("preset_flow", it.flow.toString())
                 setProperty("preset_angle", it.angle.toString())
@@ -586,7 +591,12 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("pressure_curve", state.pressureCurve.encode())
             setProperty("speed_pressure", state.speedPressure.toString())
             setProperty("speed_pressure_influence", state.speedPressureInfluence.toString())
-            setProperty("opacity", state.opacity.toString())
+            setProperty("opacity", state.brushOpacity.toString())
+            setProperty("smudge_diameter", state.smudgeDiameter.toString())
+            setProperty("smudge_opacity", state.smudgeOpacity.toString())
+            setProperty("smudge_flow", state.smudgeFlow.toString())
+            state.smudgePresetId?.let { setProperty("smudge_preset", it) }
+            setProperty("smudge_category", state.smudgeCategory)
             setProperty(PORTABLE_BRUSH_FLOW, state.portableBrushFlow.toString())
             setProperty("color", state.color.toArgb().toString())
             setProperty("secondary_color", state.secondaryColor.toArgb().toString())

@@ -42,7 +42,7 @@ val LocalBrushWorkbench = staticCompositionLocalOf<(() -> Unit)?> { null }
 fun StudioBrushPanel(state: StudioState) {
     val hasLibrary = state.presets.names.isNotEmpty()
     val launch = LocalBrushWorkbench.current
-    var editing by remember(hasLibrary) { mutableStateOf(false) }
+    var editing by remember(hasLibrary, state.smudgeActive) { mutableStateOf(false) }
     val preset = state.activePreset
     val details = state.presets.detailPreset == preset?.filename
     val openStudio = launch ?: { editing = true }
@@ -68,7 +68,7 @@ fun StudioBrushWorkbench(
     scratchpadVisible: Boolean = true,
     toggleScratchpad: (() -> Unit)? = null,
 ) {
-    val initial = remember(state.activePreset?.filename, state.tip, state.stamps.selectedId, state.kritaAvailable) {
+    val initial = remember(state.smudgeActive, state.activePreset?.filename, state.tip, state.stamps.selectedId) {
         BrushWorkbenchSnapshot(state)
     }
     var revert by remember(initial) { mutableStateOf(false) }
@@ -83,9 +83,11 @@ fun StudioBrushWorkbench(
         Column(Modifier.fillMaxSize()) {
             PaintingBrushHeading(
                 title = stringResource(Res.string.brush_studio_workbench),
-                name = state.stamps.current?.name
+                name = state.stamps.current?.name?.takeUnless { state.smudgeActive }
                     ?: state.activePreset?.let { state.presets.catalog.displayName(it.filename) }
-                    ?: stringResource(Res.string.brush_studio_custom_brush),
+                    ?: stringResource(
+                        if (state.smudgeActive) Res.string.tool_smudge else Res.string.brush_studio_custom_brush,
+                    ),
                 back = stringResource(Res.string.preset_library),
                 onBack = onBack,
             ) {
@@ -106,11 +108,15 @@ private fun StudioBrushEditor(
 ) {
     val preset = state.activePreset
     val raster = state.canEditRasterSurface
-    val tabs = remember(preset?.filename, preset?.dynamics?.options?.keys, preset?.dynamics?.engine, raster) {
+    val builtinSmudge = state.smudgeActive && preset == null
+    val tabs = remember(
+        preset?.filename, preset?.dynamics?.options?.keys, preset?.dynamics?.engine, raster, builtinSmudge,
+    ) {
+        if (builtinSmudge) return@remember listOf(StudioTab.GENERAL, StudioTab.STROKE)
         val tabs = preset.editorTabs()
         if (raster) tabs + listOf(StudioTab.TEXTURE, StudioTab.MASKING) else tabs
     }
-    var selected by remember(preset?.filename) { mutableStateOf(StudioTab.GENERAL) }
+    var selected by remember(state.smudgeActive, preset?.filename) { mutableStateOf(StudioTab.GENERAL) }
     val current = selected.takeIf { it in tabs } ?: StudioTab.GENERAL
     BoxWithConstraints(Modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
         key(preset?.filename) {
@@ -140,15 +146,17 @@ private fun StudioBrushEditor(
                         if (preset != null && preset.spacing > 0f) {
                             TipGeometry(
                                 state, 1f, 0, preset.angle, preset.spacing,
-                                { state.presets.active = preset.copy(angle = it) },
-                                { state.presets.active = preset.copy(spacing = it) },
+                                { state.activePreset = preset.copy(angle = it) },
+                                { state.activePreset = preset.copy(spacing = it) },
                             )
-                        } else if (state.stamps.current != null) {
+                        } else if (!state.smudgeActive && state.stamps.current != null) {
                             StampGeometry(state)
                         } else if (state.kritaAvailable && preset == null) {
                             KritaGeometry(state)
                         }
-                        BrushChoices(state, showKrita = state.stamps.current != null || preset != null)
+                        if (!state.smudgeActive) {
+                            BrushChoices(state, showKrita = state.stamps.current != null || preset != null)
+                        }
                     }
                     StudioTab.STROKE -> {
                         if (preset != null && preset.spacing > 0f && preset.dynamics[PresetField.StrokeAuto] != null) {
@@ -175,7 +183,7 @@ private fun PresetDynamicsEditor(state: StudioState, preset: StudioPreset, tab: 
     val config = preset.dynamics
     fun update(change: (PresetDynamics) -> PresetDynamics) {
         val active = state.activePreset?.takeIf { it.filename == preset.filename } ?: return
-        state.presets.active = active.copy(dynamics = change(active.dynamics))
+        state.activePreset = active.copy(dynamics = change(active.dynamics))
     }
     fun updateOption(option: DynamicOptionConfig) = update { it.editCurve(option) }
 
@@ -207,9 +215,9 @@ private fun PresetDynamicsEditor(state: StudioState, preset: StudioPreset, tab: 
             fun changePressure(change: (BrushPressure) -> BrushPressure) {
                 val active = state.activePreset?.takeIf { it.filename == preset.filename } ?: return
                 val updated = change(active.pressure ?: BrushPressure.Default)
-                val initial = state.presets.defaults?.preset?.takeIf { it.filename == preset.filename }
+                val initial = state.activeDefaults?.preset?.takeIf { it.filename == preset.filename }
                 val inherited = initial?.pressure == null && updated == BrushPressure.Default
-                state.presets.active = active.copy(pressure = updated.takeUnless { inherited })
+                state.activePreset = active.copy(pressure = updated.takeUnless { inherited })
             }
             PaintingBrushPressure(
                 BrushValue(pressure.enabled) { value -> changePressure { it.copy(enabled = value) } },
@@ -233,13 +241,13 @@ private fun PresetDynamicsEditor(state: StudioState, preset: StudioPreset, tab: 
             StudioBrushSurface(state, config, tab, ::update, curve)
         else -> return
     }
-    val defaults = state.presets.defaults?.preset?.takeIf { it.filename == preset.filename }
+    val defaults = state.activeDefaults?.preset?.takeIf { it.filename == preset.filename }
     val spacing = defaults?.spacing?.takeIf { tab == StudioTab.STROKE && it > 0f && it != preset.spacing }
     val resetPressure = tab == StudioTab.DYNAMICS && preset.pressure != defaults?.pressure
     if (config.hasEdits(tab) || spacing != null || resetPressure) {
         RevoTextButton({
             val current = state.activePreset?.takeIf { it.filename == preset.filename } ?: return@RevoTextButton
-            state.presets.active = current.copy(
+            state.activePreset = current.copy(
                 dynamics = current.dynamics.resetTab(tab),
                 spacing = spacing ?: current.spacing,
                 pressure = if (resetPressure) defaults?.pressure else current.pressure,

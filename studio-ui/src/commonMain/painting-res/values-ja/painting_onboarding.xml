@@ -44,7 +44,7 @@
     <string name="settings_replay_onboarding">機能ツアーガイド</string>
     <string name="settings_replay_onboarding_desc">主要な機能のレイアウトとワークスペースのカスタマイズ案内を再確認</string>
 
-    <string name="desktop_onboarding_step1_desc">ブラシ、消しゴム、塗りつぶしなどを選べます。選択中のブラシをもう一度クリックするとブラシパネルが開きます。ツールバーのメニューからすべてのツールを表示できます</string>
+    <string name="desktop_onboarding_step1_desc">ブラシ、消しゴム、ぼかしなどを選べます。選択中のブラシをもう一度クリックするとブラシパネルが開きます。ツールバーのメニューからすべてのツールを表示できます</string>
     <string name="desktop_onboarding_step2_desc">スライダーをドラッグしてブラシサイズ、不透明度、流量を調整します。クリックすると数値入力やプリセット選択ができます。色の丸をクリックするとパレットが開きます</string>
     <string name="desktop_onboarding_step3_desc">ツールバーのメニューを開き、「表示」で参照画像、クイックパネル、OKLCH カラーピッカーを選びます</string>
     <string name="desktop_onboarding_step4_desc">上部のバーから取り消し、やり直し、レイヤーの表示、描画設定の変更、キャンバスを閉じる操作ができます</string>

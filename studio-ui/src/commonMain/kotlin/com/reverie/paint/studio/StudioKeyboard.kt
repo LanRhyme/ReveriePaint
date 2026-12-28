@@ -131,7 +131,7 @@ internal class StudioKeyboard(private val state: StudioState) {
 
     /** Focus loss, cancellation and canvas disposal must leave no captures behind. */
     fun cancel() {
-        sizeDrag?.let { state.restoreBrushDiameter(it.requested) }
+        sizeDrag?.let { state.restoreActiveDiameter(it.requested) }
         sizeDrag = null
         state.viewport.shortcutZoom.reset()
         state.toolPreview.clear()

@@ -17,7 +17,7 @@ internal fun StudioBrushProperties(
     openStudio: () -> Unit,
 ) {
     val library = state.presets
-    val defaults = library.defaults?.takeIf { it.filename == preset.filename }
+    val defaults = state.activeDefaults?.takeIf { it.filename == preset.filename }
     val thumb = library.rememberThumbnail(preset.filename)
     val scroll = rememberScrollState(initial = library.positions.propertyScroll)
     DisposableEffect(library, scroll) {
@@ -30,7 +30,7 @@ internal fun StudioBrushProperties(
     }
     fun update(change: (StudioPreset) -> StudioPreset) {
         val current = state.activePreset?.takeIf { it.filename == preset.filename } ?: return
-        library.active = change(current)
+        state.activePreset = change(current)
     }
     val group = library.catalog.group(preset.filename)
     val composite = preset.dynamics.composite

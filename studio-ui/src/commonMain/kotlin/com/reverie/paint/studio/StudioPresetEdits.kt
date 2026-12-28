@@ -12,11 +12,12 @@ private val defaultLimits = BrushSizeLimits(1.0, MAX_PRESET_DIAMETER)
 internal val BrushSizeLimits.effectiveMaximum get() = maximum.coerceAtMost(MAX_PRESET_DIAMETER)
 internal fun BrushCatalog.baseLimits(id: String) = copies[id]?.input?.limits ?: defaultLimits
 
-internal val StudioState.brushLimits: BrushSizeLimits
-    get() {
-        val id = activePreset?.filename ?: return defaultLimits
-        return presets.catalog.sizeLimits[id] ?: presets.catalog.baseLimits(id)
-    }
+internal val StudioState.brushLimits: BrushSizeLimits get() = limitsFor(activePreset)
+
+private fun StudioState.limitsFor(preset: StudioPreset?): BrushSizeLimits {
+    val id = preset?.filename ?: return defaultLimits
+    return presets.catalog.sizeLimits[id] ?: presets.catalog.baseLimits(id)
+}
 
 /** Both the cursor and the engine receive document pixels. Viewport zoom is applied by the display only. */
 internal fun StudioState.brushMaximum(limits: BrushSizeLimits = brushLimits): Double {
@@ -35,8 +36,8 @@ internal fun brushPixelNumber(value: Float, low: Float, high: Float): String {
     return if (edge && value != whole.toFloat()) value.toString() else whole.toString()
 }
 
-internal fun StudioState.limitedDiameter(value: Float): Float {
-    val limits = brushLimits
+internal fun StudioState.limitedDiameter(value: Float, preset: StudioPreset? = activePreset): Float {
+    val limits = limitsFor(preset)
     return value.coerceIn(limits.minimum.toFloat(), brushMaximum(limits).toFloat())
 }
 
@@ -47,7 +48,7 @@ data class StudioPresetSettings(val preset: StudioPreset, val size: Float, val o
     fun applyTo(state: StudioState) {
         state.presets.active = preset
         state.restoreBrushDiameter(size)
-        state.opacity = opacity
+        state.brushOpacity = opacity
     }
 }
 
@@ -57,17 +58,30 @@ internal fun StudioState.presetModified(filename: String) =
     filename in presets.catalog.sizeLimits || presetEdits(filename) != null
 
 internal fun StudioState.presetEdits(filename: String): StudioPresetSettings? {
-    if (activePreset?.filename != filename) return presets.edits[filename]
-    return currentSettings()?.takeUnless { it == presets.defaults }
+    if (activePreset?.filename == filename) return currentSettings()?.takeUnless { it == activeDefaults }
+    if (smudgePreset?.filename == filename) return smudgeSettings?.takeUnless { it == smudgeDefaults }
+    val brush = presets.active
+    if (brush?.filename == filename) {
+        return StudioPresetSettings(brush, requestedBrushDiameter, brushOpacity).takeUnless { it == presets.defaults }
+    }
+    return presets.edits[filename]
 }
 
 /** Commit pending slider changes when saving or leaving a brush, outside the stroke input path. */
 fun StudioState.rememberPresetEdits() {
-    val preset = presets.active ?: return
-    if (presets.defaults?.filename != preset.filename) return
-    val settings = StudioPresetSettings(preset, requestedDiameter, opacity)
-    if (settings == presets.defaults) presets.edits.remove(preset.filename)
-    else presets.edits[preset.filename] = settings
+    fun remember(settings: StudioPresetSettings, defaults: StudioPresetSettings?) {
+        if (settings.filename != defaults?.filename) return
+        if (settings == defaults) presets.edits.remove(settings.filename)
+        else presets.edits[settings.filename] = settings
+    }
+    val brush = presets.active
+    val smudge = smudgeSettings
+    if (brush != null && (!smudgeActive || brush.filename != smudge?.filename)) {
+        remember(StudioPresetSettings(brush, requestedBrushDiameter, brushOpacity), presets.defaults)
+    }
+    if (smudge != null && (smudgeActive || smudge.filename != brush?.filename)) {
+        remember(smudge, smudgeDefaults)
+    }
 }
 
 fun StudioState.leavePreset() {
@@ -83,7 +97,8 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
     private val limits = state.presets.catalog.sizeLimits[preset?.filename]
     private val diameter = state.requestedDiameter
     private val opacity = state.opacity
-    private val portableFlow = state.portableBrushFlow
+    private val smudge = state.smudgeActive
+    private val flow = state.brushFlow
     private val smoothing = state.smoothing
     private val pressureSmoothing = state.pressureSmoothing
     private val speedPressure = state.speedPressure
@@ -94,7 +109,7 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
 
     fun changed(state: StudioState): Boolean =
         preset != state.activePreset || diameter != state.requestedDiameter || opacity != state.opacity ||
-            portableFlow != state.portableBrushFlow || smoothing != state.smoothing || tip != state.autoTip ||
+            flow != state.brushFlow || smoothing != state.smoothing || tip != state.autoTip ||
             (surface != null && surface != state.rasterSurface) ||
             credits != state.presets.catalog.copies[preset?.filename]?.credits ||
             limits != state.presets.catalog.sizeLimits[preset?.filename] ||
@@ -104,7 +119,8 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
 
     fun revert(state: StudioState) {
         if (preset?.filename != state.activePreset?.filename || stamp?.id != state.stamps.selectedId) return
-        state.presets.active = preset
+        if (smudge != state.smudgeActive) return
+        state.activePreset = preset
         val catalog = state.presets.catalog
         val id = preset?.filename
         val copy = catalog.copies[id]
@@ -114,9 +130,9 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
                 sizeLimits = if (limits == null) catalog.sizeLimits - id else catalog.sizeLimits + (id to limits),
             )
         }
-        state.restoreBrushDiameter(diameter)
+        state.restoreActiveDiameter(diameter)
         state.opacity = opacity
-        state.portableBrushFlow = portableFlow
+        state.brushFlow = flow
         state.smoothing = smoothing
         state.pressureSmoothing = pressureSmoothing
         state.speedPressure = speedPressure
