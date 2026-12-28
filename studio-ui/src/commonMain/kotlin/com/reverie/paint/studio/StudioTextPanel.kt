@@ -47,7 +47,7 @@ internal fun StudioTextPanel(state: StudioState) {
             onDispose { state.editingText = false }
         }
     }
-    CompositionLocalProvider(LocalToolPopupVisibility provides editor.pickerVisible) {
+    CompositionLocalProvider(LocalToolPopupCount provides editor.pickerCount) {
         if (picker != null) TrackToolPopup()
         StudioToolPanel(state, { position }, { position = it }) {
             StudioTypographyPanel(

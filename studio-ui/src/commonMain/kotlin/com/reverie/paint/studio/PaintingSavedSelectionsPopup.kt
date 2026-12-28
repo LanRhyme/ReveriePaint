@@ -46,7 +46,6 @@ data class PaintingSavedSelection(val id: String, val name: String, val thumbnai
 @Composable
 fun PaintingSavedSelectionsPopup(
     items: List<PaintingSavedSelection>,
-    hasSelection: Boolean,
     onSave: () -> Unit,
     onLoad: (id: String, mode: Int) -> Unit,
     onRename: (id: String, name: String) -> Unit,
@@ -65,7 +64,7 @@ fun PaintingSavedSelectionsPopup(
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SavedSelectionHeader(items.size, hasSelection, onSave, onDismiss)
+        SavedSelectionHeader(items.size, onSave, onDismiss)
         if (items.isEmpty()) {
             EmptySelectionHistory()
         } else {
@@ -75,8 +74,7 @@ fun PaintingSavedSelectionsPopup(
             ) {
                 items(items, key = { it.id }) { item ->
                     SavedSelectionRow(
-                        item, hasSelection, onLoad, onUpdate, onDelete,
-                        rename = { renameId = item.id },
+                        item, onLoad, onUpdate, onDelete, rename = { renameId = item.id },
                     )
                 }
             }
@@ -87,6 +85,7 @@ fun PaintingSavedSelectionsPopup(
     if (target == null) {
         LaunchedEffect(id) { renameId = null }
     } else {
+        TrackToolPopup()
         textInputGuard()
         SelectionRenameDialog(
             target, dismiss = { renameId = null },
@@ -99,23 +98,19 @@ fun PaintingSavedSelectionsPopup(
 }
 
 @Composable
-private fun SavedSelectionHeader(count: Int, hasSelection: Boolean, onSave: () -> Unit, dismiss: () -> Unit) {
+private fun SavedSelectionHeader(count: Int, onSave: () -> Unit, dismiss: () -> Unit) {
     val colors = RevoTheme.colors
     @Composable
-    fun Button(icon: DrawableResource, label: StringResource, enabled: Boolean, save: Boolean, click: () -> Unit) {
+    fun Button(icon: DrawableResource, label: StringResource, save: Boolean, click: () -> Unit) {
         val source = remember { MutableInteractionSource() }
         Box(
             Modifier.size(28.dp).pressScale(source).clip(CircleShape).background(colors.panelHi)
-                .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = click),
+                .clickable(source, indication = null, role = Role.Button, onClick = click),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painterResource(icon), stringResource(label), Modifier.size(if (save) 15.dp else 14.dp),
-                tint = when {
-                    !enabled -> colors.subText.copy(alpha = .4f)
-                    save -> colors.accent
-                    else -> colors.subText
-                },
+                tint = if (save) colors.accent else colors.subText,
             )
         }
     }
@@ -132,9 +127,9 @@ private fun SavedSelectionHeader(count: Int, hasSelection: Boolean, onSave: () -
             color = colors.subText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.width(8.dp))
-        Button(Res.drawable.ic_plus, Res.string.selection_save_current, hasSelection, save = true, click = onSave)
+        Button(Res.drawable.ic_plus, Res.string.selection_save_current, save = true, click = onSave)
         Spacer(Modifier.width(6.dp))
-        Button(Res.drawable.ic_x, Res.string.common_close, enabled = true, save = false, click = dismiss)
+        Button(Res.drawable.ic_x, Res.string.common_close, save = false, click = dismiss)
     }
 }
 
@@ -164,7 +159,6 @@ private fun EmptySelectionHistory() {
 @Composable
 private fun SavedSelectionRow(
     item: PaintingSavedSelection,
-    hasSelection: Boolean,
     onLoad: (String, Int) -> Unit,
     onUpdate: (String) -> Unit,
     onDelete: (String) -> Unit,
@@ -203,6 +197,7 @@ private fun SavedSelectionRow(
         }
         Box {
             var open by remember { mutableStateOf(false) }
+            if (open) TrackToolPopup()
             val menuSource = remember { MutableInteractionSource() }
             Box(
                 Modifier.size(30.dp).pressScale(menuSource).clip(CircleShape)
@@ -217,9 +212,9 @@ private fun SavedSelectionRow(
             }
             RevoDropdownMenu(open, onDismissRequest = { open = false }) {
                 @Composable
-                fun Action(label: StringResource, enabled: Boolean = true, danger: Boolean = false, click: () -> Unit) {
+                fun Action(label: StringResource, danger: Boolean = false, click: () -> Unit) {
                     RevoDropdownMenuItem(
-                        text = stringResource(label), fontSize = 12.sp, enabled = enabled,
+                        text = stringResource(label), fontSize = 12.sp,
                         isDestructive = danger, onClick = { open = false; click() },
                     )
                 }
@@ -227,7 +222,7 @@ private fun SavedSelectionRow(
                 Action(Res.string.selection_op_add) { onLoad(item.id, 1) }
                 Action(Res.string.selection_op_subtract) { onLoad(item.id, 2) }
                 Action(Res.string.selection_op_intersect) { onLoad(item.id, 3) }
-                Action(Res.string.selection_op_overwrite, enabled = hasSelection) { onUpdate(item.id) }
+                Action(Res.string.selection_op_overwrite) { onUpdate(item.id) }
                 Action(Res.string.selection_op_rename, click = rename)
                 Action(Res.string.common_delete, danger = true) { onDelete(item.id) }
             }

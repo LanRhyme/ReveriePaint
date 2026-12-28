@@ -230,9 +230,9 @@ internal class DesktopController(
         }
         if (state.onboarding.active) return state.onboarding.key(event)
         // Pass Escape and editing shortcuts to the topmost dialog, preserving the draft underneath.
-        if ((state.workspaceMenuOpen || state.typography.pickerOpen) && event.type == KeyEventType.KeyDown) {
-            return false
-        }
+        if (event.type == KeyEventType.KeyDown &&
+            (state.workspaceMenuOpen || state.toolPopupOpen || state.typography.pickerOpen)
+        ) return false
         // Key-up must still release any tool held before the editor took focus.
         if (state.typography.active && event.type == KeyEventType.KeyDown &&
             (event.key == Key.Escape || event.isCtrlPressed && event.key == Key.Enter)

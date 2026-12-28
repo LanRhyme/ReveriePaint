@@ -49,6 +49,11 @@ class StudioSavedSelections {
         items = rows
     }
 
+    internal fun selectionRequired() {
+        notice = Res.string.toast_selection_required
+        serial++
+    }
+
     fun completed(action: SavedSelectionEdit) {
         notice = when (action) {
             is SavedSelectionEdit.Save -> Res.string.selection_toast_saved
@@ -89,8 +94,7 @@ internal fun BoxScope.SavedSelectionHud(
     ) {
         PaintingSelectionPill(onDeselect)
     }
-    if (onEdit == null) return
-    AnimatedVisibility(
+    if (onEdit != null) AnimatedVisibility(
         visible = saved.open, modifier = Modifier.align(Alignment.BottomEnd),
         enter = if (off) EnterTransition.None else fadeIn(motion.enterSpring()) +
             slideInVertically(motion.enterSpring()) { it / 3 },
@@ -101,12 +105,15 @@ internal fun BoxScope.SavedSelectionHud(
         BoxWithConstraints(Modifier.padding(end = 24.dp, bottom = 80.dp)) {
             val bounds = constraints
             var size by remember { mutableStateOf(IntSize.Zero) }
+            fun store(action: SavedSelectionEdit) {
+                if (state.document.selection == null) saved.selectionRequired() else onEdit(action)
+            }
             PaintingSavedSelectionsPopup(
-                saved.items, selected,
-                onSave = { onEdit(SavedSelectionEdit.Save(name)) },
+                saved.items,
+                onSave = { store(SavedSelectionEdit.Save(name)) },
                 onLoad = { id, mode -> onEdit(SavedSelectionEdit.Load(id, mode)) },
                 onRename = { id, text -> onEdit(SavedSelectionEdit.Rename(id, text)) },
-                onUpdate = { onEdit(SavedSelectionEdit.Update(it)) },
+                onUpdate = { store(SavedSelectionEdit.Update(it)) },
                 onDelete = { onEdit(SavedSelectionEdit.Delete(it)) },
                 onDismiss = { saved.open = false },
                 modifier = Modifier.onSizeChanged { size = it }.offset {
@@ -119,7 +126,11 @@ internal fun BoxScope.SavedSelectionHud(
         }
     }
     val message = saved.notice
-    val icon = if (message == Res.string.selection_toast_deleted) Res.drawable.ic_trash else Res.drawable.ic_check
+    val icon = when (message) {
+        Res.string.toast_selection_required -> Res.drawable.ic_lasso
+        Res.string.selection_toast_deleted -> Res.drawable.ic_trash
+        else -> Res.drawable.ic_check
+    }
     PaintingActionToast(
         message?.let { stringResource(it) }, icon, saved.serial, onTimeout = { saved.notice = null },
         painter = { painterResource(it) }, modifier = anchor,

@@ -35,7 +35,6 @@ internal fun SavedSelectionsPopup(
     val maxPopupWidth = (LocalConfiguration.current.screenWidthDp - 24).coerceAtLeast(220).dp
     PaintingSavedSelectionsPopup(
         items = items,
-        hasSelection = vm.hasSelection,
         onSave = { vm.saveCurrentSelectionAction(defaultName) },
         onLoad = vm::loadStoredSelectionAction,
         onRename = vm::renameStoredSelectionAction,

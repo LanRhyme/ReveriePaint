@@ -26,8 +26,8 @@ class StudioTypography internal constructor(private val state: StudioState) {
         private set
     var active by mutableStateOf(false)
         private set
-    internal val pickerVisible = mutableStateOf(false)
-    val pickerOpen: Boolean by pickerVisible
+    internal val pickerCount = mutableIntStateOf(0)
+    val pickerOpen get() = pickerCount.intValue > 0
     var focusTrigger by mutableIntStateOf(0)
         private set
     var guides by mutableStateOf(emptyList<TypographySnapGuide>())

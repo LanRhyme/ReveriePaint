@@ -627,6 +627,8 @@ class StudioState {
 
     var busy by mutableStateOf(false)
     var editingText by mutableStateOf(false)
+    internal val toolPopupCount = mutableIntStateOf(0)
+    val toolPopupOpen get() = toolPopupCount.intValue > 0
     var workspaceMenuOpen = false
         internal set
 

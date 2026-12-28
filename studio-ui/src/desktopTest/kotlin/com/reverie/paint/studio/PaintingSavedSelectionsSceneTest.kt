@@ -3,9 +3,12 @@
 
 package com.reverie.paint.studio
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.semantics.*
@@ -39,7 +42,6 @@ class PaintingSavedSelectionsSceneTest {
 
     private class Panel(width: Int = 540) : AutoCloseable {
         var items by mutableStateOf<List<PaintingSavedSelection>>(emptyList())
-        var hasSelection by mutableStateOf(false)
         var saves = 0
         var dismissals = 0
         var guarded = false
@@ -51,7 +53,7 @@ class PaintingSavedSelectionsSceneTest {
         private val scene = ImageComposeScene(width, 540, coroutineContext = Dispatchers.Unconfined) {
             RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
                 PaintingSavedSelectionsPopup(
-                    items = items, hasSelection = hasSelection, onSave = { saves++ },
+                    items = items, onSave = { saves++ },
                     onLoad = { id, mode -> loads += id to mode },
                     onRename = { id, name -> renames += id to name },
                     onUpdate = { updates += it }, onDelete = { deletes += it }, onDismiss = { dismissals++ },
@@ -106,17 +108,110 @@ class PaintingSavedSelectionsSceneTest {
         override fun close() = scene.close()
     }
 
-    @Test fun emptyHistoryKeepsTheCloseButtonAndWaitsForASelectionBeforeSaving() {
+    @Test fun emptyHistoryForwardsSaveRequestsAndKeepsTheCloseButton() {
         Panel(width = 225).use { panel ->
-            panel.render()
-            panel.click(Res.string.selection_save_current)
-            assertEquals(0, panel.saves)
-            panel.hasSelection = true
             panel.render()
             panel.click(Res.string.selection_save_current)
             panel.click(Res.string.common_close)
             assertEquals(1, panel.saves)
             assertEquals(1, panel.dismissals)
+        }
+    }
+
+    @Test fun missingSelectionExplainsSaveOverwriteAndClipboardActionsWithoutDispatchingEdits() {
+        val state = StudioState().apply {
+            tool = StudioTool.Select
+            document = StudioDocument(
+                640, 420, listOf(StudioLayer(1L, "Ink", true, false, 255)),
+                active = 0, canUndo = false, canRedo = false, modified = false,
+            )
+        }
+        val saved = state.savedSelections
+        val row = PaintingSavedSelection("a", "First", null)
+        saved.publish(listOf(row), reset = true)
+        val edits = mutableListOf<SavedSelectionEdit>()
+        val commands = mutableListOf<Command>()
+        val prompt = runBlocking { getString(Res.string.toast_selection_required) }
+        val menu = runBlocking { getString(Res.string.selection_item_actions, row.name) }
+        PaintingPanelSceneTest.Panel(1024, 640) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                CompositionLocalProvider(LocalToolPopupCount provides state.toolPopupCount) {
+                    Box(Modifier.fillMaxSize()) {
+                        StudioSelectionPanel(state, commands::add, null, savedEnabled = true)
+                        SavedSelectionHud(state, edits::add) { fail() }
+                    }
+                }
+            }
+        }.use { panel ->
+            // The toolbar text and popup icon both read "Save Selection" in English.
+            val title = runBlocking { getString(Res.string.selection_history_title) }
+            val saveIcon = runBlocking { getString(Res.string.selection_save_current) }
+            fun save() {
+                fun icon(node: SemanticsNode): SemanticsNode? {
+                    val names = node.config.getOrNull(SemanticsProperties.ContentDescription)
+                    if (names?.contains(saveIcon) == true) return node
+                    return node.children.firstNotNullOfOrNull(::icon)
+                }
+                val header = assertNotNull(panel.text(title).parent)
+                val point = assertNotNull(icon(header)).boundsInRoot.center
+                panel.click(point.x, point.y)
+            }
+            fun openMenu() {
+                val point = panel.control {
+                    it.getOrNull(SemanticsProperties.ContentDescription)?.contains(menu) == true
+                }.boundsInRoot.center
+                panel.click(point.x, point.y)
+                assertTrue(state.toolPopupOpen)
+            }
+            fun overwrite() {
+                openMenu()
+                panel.click(Res.string.selection_op_overwrite)
+                assertFalse(state.toolPopupOpen)
+            }
+            panel.click(Res.string.selection_bottom_action_save)
+            assertTrue(saved.open)
+            panel.settleDialog()
+            save()
+            assertEquals(1L, saved.serial)
+            panel.settleDialog()
+            panel.text(prompt)
+            overwrite()
+            assertEquals(2L, saved.serial)
+            assertTrue(saved.open)
+            openMenu()
+            panel.click(Res.string.selection_op_rename)
+            panel.settleDialog()
+            assertTrue(state.toolPopupOpen)
+            panel.click(Res.string.common_cancel)
+            panel.settleDialog()
+            assertFalse(state.toolPopupOpen)
+            assertTrue(saved.open)
+            panel.click(Res.string.common_close)
+            for (action in listOf(
+                Res.string.selection_copy_new, Res.string.selection_copy_cur,
+                Res.string.selection_cut_new, Res.string.selection_cut_cur,
+            )) {
+                panel.click(Res.string.selection_copy_cut)
+                assertTrue(state.toolPopupOpen)
+                panel.click(action)
+                assertFalse(state.toolPopupOpen)
+            }
+            assertEquals(6L, saved.serial)
+            panel.text(prompt)
+            assertTrue(edits.isEmpty())
+            assertTrue(commands.isEmpty())
+            state.document = state.document.copy(selection = CanvasArea(2, 3, 10, 10))
+            panel.settleDialog()
+            panel.click(Res.string.selection_copy_cut)
+            panel.click(Res.string.selection_copy_cur)
+            assertEquals(listOf(Command.CopySelectionHere), commands)
+            panel.click(Res.string.selection_bottom_action_save)
+            save()
+            overwrite()
+            assertIs<SavedSelectionEdit.Save>(edits.first())
+            assertEquals(SavedSelectionEdit.Update("a"), edits.last())
+            assertEquals(2, edits.size)
+            assertEquals(6L, saved.serial)
         }
     }
 
@@ -136,10 +231,6 @@ class PaintingSavedSelectionsSceneTest {
             }
             assertEquals((0..3).map { "b" to it }, panel.loads)
             panel.click(Res.string.selection_item_actions, b.name)
-            panel.click(Res.string.selection_op_overwrite)
-            assertTrue(panel.updates.isEmpty())
-            panel.hasSelection = true
-            panel.render()
             panel.click(Res.string.selection_op_overwrite)
             assertEquals(listOf("b"), panel.updates)
             panel.click(Res.string.selection_item_actions, a.name)

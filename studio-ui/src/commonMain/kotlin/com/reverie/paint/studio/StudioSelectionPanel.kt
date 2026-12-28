@@ -64,7 +64,8 @@ internal fun StudioSelectionPanel(
                     onErase = { if (state.document.selection != null) onCommand(Command.Clear) },
                     onDeselect = { onCommand(Command.Deselect) },
                     onCopyOrCut = { cut, newLayer ->
-                        onCommand(when {
+                        if (state.document.selection == null) saved.selectionRequired()
+                        else onCommand(when {
                             cut && newLayer -> Command.CutSelectionNew
                             cut -> Command.CutSelectionHere
                             newLayer -> Command.CopySelectionNew

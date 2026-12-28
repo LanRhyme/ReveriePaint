@@ -134,7 +134,10 @@ fun StudioWorkspace(
         }
     }
     // Scale the workspace in dp. The canvas retains its original input density and document coordinates.
-    CompositionLocalProvider(LocalDensity provides scaled, LocalToolGlass provides glass) {
+    CompositionLocalProvider(
+        LocalDensity provides scaled, LocalToolGlass provides glass,
+        LocalToolPopupCount provides state.toolPopupCount,
+    ) {
         Box(modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) {

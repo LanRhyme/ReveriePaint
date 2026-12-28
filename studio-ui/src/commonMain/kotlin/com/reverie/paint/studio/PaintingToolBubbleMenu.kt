@@ -227,14 +227,15 @@ fun PaintingToolActionButton(
 }
 
 /** Allow a tool to suspend its own shortcuts while a child popup owns focus. */
-internal val LocalToolPopupVisibility = staticCompositionLocalOf<MutableState<Boolean>?> { null }
+internal val LocalToolPopupCount = staticCompositionLocalOf<MutableIntState?> { null }
 
 @Composable
 internal fun TrackToolPopup() {
-    val visible = LocalToolPopupVisibility.current ?: return
-    DisposableEffect(visible) {
-        visible.value = true
-        onDispose { visible.value = false }
+    val count = LocalToolPopupCount.current ?: return
+    // A row menu in a lazy list can be disposed after its replacement dialog is already mounted.
+    DisposableEffect(count) {
+        count.intValue++
+        onDispose { count.intValue-- }
     }
 }
 
