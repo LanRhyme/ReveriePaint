@@ -5,11 +5,13 @@
 #ifndef PUPPET_WARP_ENGINE_H
 #define PUPPET_WARP_ENGINE_H
 
+#ifndef REVERIE_PUPPET_RECT
 #include <QColor>
 #include <QImage>
 #include <QPointF>
 #include <QRect>
 #include <QVector>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -25,6 +27,9 @@
  * 2D As-Rigid-As-Possible (ARAP) deformation solver with Z-depth occlusion.
  */
 class PuppetWarpEngine {
+#ifdef REVERIE_PUPPET_RECT
+    using QRect = REVERIE_PUPPET_RECT;
+#endif
 public:
     struct Pin {
         float restX = 0.0f;
@@ -98,6 +103,14 @@ public:
 
         std::vector<std::vector<Vec2>> loops;
         extractMarchingSquaresContours(occ, mw, mh, loops);
+#ifdef REVERIE_PUPPET_MAX_CONTOUR_POINTS
+        // Limit pathological silhouettes before recursive simplification and quadratic triangulation.
+        size_t count = 0;
+        for (const auto &loop : loops) {
+            count += loop.size();
+            if (count > REVERIE_PUPPET_MAX_CONTOUR_POINTS) return false;
+        }
+#endif
 
         std::vector<Vec2> maskVerts;
         std::vector<int> maskTris;

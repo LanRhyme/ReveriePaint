@@ -7,7 +7,6 @@ package com.reverie.paint.model
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.hypot
-import kotlin.math.roundToInt
 
 /**
  * Pure Kotlin models and geometry utilities for Plan B Puppet Warp
@@ -48,20 +47,19 @@ object PuppetWarpGeometry {
 
     fun unpackMesh(packed: FloatArray?): PuppetMeshData? {
         if (packed == null || packed.size < 2) return null
-        val numVerts = packed[0].roundToInt()
-        val numTris = packed[1].roundToInt()
-        if (numVerts <= 0 || numTris <= 0) return null
-        val expected = 2 + numVerts * 2 + numTris * 3
-        if (packed.size < expected) return null
+        val numVerts = packed[0].toInt()
+        val numTris = packed[1].toInt()
+        if (numVerts <= 0 || numTris <= 0 || packed[0] != numVerts.toFloat() || packed[1] != numTris.toFloat()) return null
+        if (packed.size < 2L + numVerts * 2L + numTris * 3L) return null
 
-        val restVerts = FloatArray(numVerts * 2)
-        System.arraycopy(packed, 2, restVerts, 0, numVerts * 2)
+        val restVerts = packed.copyOfRange(2, 2 + numVerts * 2)
+        if (restVerts.any { !it.isFinite() }) return null
 
         val triIndices = IntArray(numTris * 3)
         val triBase = 2 + numVerts * 2
         for (i in 0 until numTris * 3) {
-            val idx = packed[triBase + i].roundToInt()
-            if (idx !in 0 until numVerts) return null
+            val idx = packed[triBase + i].toInt()
+            if (idx !in 0 until numVerts || packed[triBase + i] != idx.toFloat()) return null
             triIndices[i] = idx
         }
         return PuppetMeshData(numVerts, numTris, restVerts, triIndices)

@@ -54,7 +54,7 @@ types = {
     "Long": ("jlong", "J"), "Float": ("jfloat", "F"), "String": ("jstring", "Ljava/lang/String;"),
     "IntArray": ("jintArray", "[I"), "LongArray": ("jlongArray", "[J"),
     "FloatArray": ("jfloatArray", "[F"), "ByteArray": ("jbyteArray", "[B"),
-    "Array<ByteArray>": ("jobjectArray", "[[B"),
+    "Array<ByteArray>": ("jobjectArray", "[[B"), "Array<FloatArray?>?": ("jobjectArray", "[[F"),
     "Array<String>": ("jobjectArray", "[Ljava/lang/String;"), "Array<IntArray>": ("jobjectArray", "[[I"),
     "Array<IntArray?>?": ("jobjectArray", "[[I"), "IntArray?": ("jintArray", "[I"),
     "FloatArray?": ("jfloatArray", "[F"), "ByteArray?": ("jbyteArray", "[B"),

@@ -234,12 +234,15 @@ struct ToneTable {
 // Wire values shared with ReverieCoreBridge. Preserve all jint bits until validation.
 enum class SelectionTransform : int { None = 0, Cut = 1, Copy = 2 };
 
+constexpr int MaxPuppetFloats = 1 + 256 * 7; // Density and packed [rest XY, current XY, angle, lock, depth].
+
 struct LayerTransform {
     float tx, ty, scaleX, scaleY, rotation;
     bool nearest;
     SelectionTransform selectionMode = SelectionTransform::None;
     std::optional<std::array<float, 8>> quad = {}; // TL, TR, BR, BL in document coordinates
     std::optional<std::array<float, 32>> mesh = {}; // 4x4 row-major document coordinates
+    std::vector<float> puppet = {};
     bool valid() const;
 };
 
@@ -266,10 +269,12 @@ struct PixelFilter {
 
 class DesktopRaster {
     struct Transform;
+    struct Puppet;
 public:
     struct TransformPreview {
         TransformSources sources{};
         std::shared_ptr<Transform> plan;
+        std::vector<float> puppetResult;
     };
 
     bool create(int width, int height, Pixel background, std::u16string layerName, std::u16string backgroundName);
@@ -613,6 +618,7 @@ private:
     static Pixel over(Pixel dst, Pixel src, unsigned alpha);
     static Pixel blend(Pixel dst, Pixel src, unsigned alpha, BlendMode mode);
     bool transformSources(TransformSources &sources, const int *indices, int count, SelectionTransform mode) const;
+    const Puppet *preparePuppet(const int *indices, int count, DirtyRect bounds, const LayerTransform &t) const;
     bool commitTransform(const int *indices, int count, DirtyRect bounds, const LayerTransform &t);
     Pixel paintOver(Pixel dst, Pixel src, unsigned alpha) const;
     Pixel strokePixel(Pixel dst, int at) const;
@@ -677,6 +683,7 @@ private:
     std::unique_ptr<FillPreview> m_fill;
     std::unique_ptr<DesktopRaster> m_scratch;
     Document m_current;
+    mutable std::shared_ptr<Puppet> m_puppet;
     SelectionBaseline m_selectionBase;
     uint64_t m_nextModifierKey = 1;
     std::unique_ptr<SelectionPreview> m_selectionPreview;

@@ -398,19 +398,22 @@ object ReverieCoreBridge {
     external fun transformBounds(indices: IntArray, selectionMode: Int = 0): IntArray?
 
     /**
-     * For preview and commit, supply either quad (TL, TR, BR, BL) or mesh (4×4 row-major control points)
-     * as absolute document-space x/y pairs to override the affine parameters. Copy only supports affine.
+     * Supply one of quad (TL, TR, BR, BL), mesh (4×4 row-major controls) or puppet (density followed by
+     * packed pins) in absolute document coordinates to override the affine parameters. Copy only supports affine.
+     * Optional single-slot puppetResult receives [vertex count, triangle count, rest XY, indices, posed XY, order].
      */
     external fun renderLayersTransform(
         width: Int, height: Int, indices: IntArray, bounds: IntArray,
         tx: Float, ty: Float, scaleX: Float, scaleY: Float, rotation: Float, nearest: Boolean,
         selectionMode: Int = 0, quad: FloatArray? = null, mesh: FloatArray? = null,
+        puppet: FloatArray? = null, puppetResult: Array<FloatArray?>? = null,
     ): ByteArray?
 
     external fun applyLayersTransform(
         indices: IntArray, bounds: IntArray,
         tx: Float, ty: Float, scaleX: Float, scaleY: Float, rotation: Float, nearest: Boolean,
         selectionMode: Int = 0, quad: FloatArray? = null, mesh: FloatArray? = null,
+        puppet: FloatArray? = null,
     ): Boolean
 
     /** Read-only premultiplied BGRA projection, 1..512 per side. An off-canvas transform can still be previewed. */

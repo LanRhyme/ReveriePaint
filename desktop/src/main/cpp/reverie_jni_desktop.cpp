@@ -89,6 +89,29 @@ bool readTransformPoints(JNIEnv *env, jfloatArray points, std::optional<std::arr
     return !env->ExceptionCheck();
 }
 
+bool readPuppet(JNIEnv *env, jfloatArray data, LayerTransform &out)
+{
+    if (!data) return true;
+    const int length = env->GetArrayLength(data);
+    if (length < 1 || length > MaxPuppetFloats || (length - 1) % 7) return false;
+    return edit([&] {
+        out.puppet.resize(length);
+        env->GetFloatArrayRegion(data, 0, length, out.puppet.data());
+        return !env->ExceptionCheck();
+    });
+}
+
+bool writePuppet(JNIEnv *env, jobjectArray result, const std::vector<float> &geometry)
+{
+    const auto count = jsize(geometry.size());
+    auto array = env->NewFloatArray(count);
+    if (!array) return false;
+    env->SetFloatArrayRegion(array, 0, count, geometry.data());
+    if (!env->ExceptionCheck()) env->SetObjectArrayElement(result, 0, array);
+    env->DeleteLocalRef(array);
+    return !env->ExceptionCheck();
+}
+
 bool readMapping(JNIEnv *env, jintArray data, Mapping &out)
 {
     if (!data) return true;
@@ -729,26 +752,31 @@ JNIEXPORT jintArray BRIDGE(transformBounds)(JNIEnv *env, jobject, jintArray indi
 JNIEXPORT jbyteArray BRIDGE(renderLayersTransform)(JNIEnv *env, jobject, jint width, jint height, jintArray indices,
                                                   jintArray bounds, jfloat tx, jfloat ty, jfloat scaleX,
                                                   jfloat scaleY, jfloat rotation, jboolean nearest, jint selectionMode,
-                                                  jfloatArray quad, jfloatArray mesh)
+                                                  jfloatArray quad, jfloatArray mesh, jfloatArray puppet,
+                                                  jobjectArray puppetResult)
 {
+    if (puppetResult && (!puppet || env->GetArrayLength(puppetResult) != 1)) return nullptr;
     int rows[MaxLayers];
     const int count = readLayerIndices(env, indices, rows);
     reverie::DirtyRect rect;
     if (count < 1 || !readTransformBounds(env, bounds, rect)) return nullptr;
     LayerTransform transform{tx, ty, scaleX, scaleY, rotation, nearest != JNI_FALSE,
                              static_cast<SelectionTransform>(selectionMode)};
-    if (!readTransformPoints(env, quad, transform.quad) || !readTransformPoints(env, mesh, transform.mesh))
+    if (!readTransformPoints(env, quad, transform.quad) || !readTransformPoints(env, mesh, transform.mesh) ||
+        !readPuppet(env, puppet, transform))
         return nullptr;
     DesktopRaster::TransformPreview preview;
-    return renderPreview<MaxCanvasPreviewSide>(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
+    auto frame = renderPreview<MaxCanvasPreviewSide>(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
         return g_core.renderLayersTransformRow(area, preview, rows, count, rect, transform, width, height, y, row);
     });
+    if (frame && puppetResult && !writePuppet(env, puppetResult, preview.puppetResult)) return nullptr;
+    return frame;
 }
 
 JNIEXPORT jboolean BRIDGE(applyLayersTransform)(JNIEnv *env, jobject, jintArray indices, jintArray bounds,
                                                jfloat tx, jfloat ty, jfloat scaleX, jfloat scaleY,
                                                jfloat rotation, jboolean nearest, jint selectionMode,
-                                               jfloatArray quad, jfloatArray mesh)
+                                               jfloatArray quad, jfloatArray mesh, jfloatArray puppet)
 {
     int rows[MaxLayers];
     const int count = readLayerIndices(env, indices, rows);
@@ -756,7 +784,8 @@ JNIEXPORT jboolean BRIDGE(applyLayersTransform)(JNIEnv *env, jobject, jintArray 
     if (count < 1 || !readTransformBounds(env, bounds, rect)) return JNI_FALSE;
     LayerTransform transform{tx, ty, scaleX, scaleY, rotation, nearest != JNI_FALSE,
                              static_cast<SelectionTransform>(selectionMode)};
-    if (!readTransformPoints(env, quad, transform.quad) || !readTransformPoints(env, mesh, transform.mesh))
+    if (!readTransformPoints(env, quad, transform.quad) || !readTransformPoints(env, mesh, transform.mesh) ||
+        !readPuppet(env, puppet, transform))
         return JNI_FALSE;
     return edit([&] { return g_core.applyLayersTransform(rows, count, rect, transform); });
 }

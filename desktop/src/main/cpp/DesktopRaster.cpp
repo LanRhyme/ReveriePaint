@@ -233,6 +233,7 @@ void DesktopRaster::close()
 
 void DesktopRaster::clearDocument()
 {
+    m_puppet.reset();
     resetSelectionModifiers();
     m_freehand = {};
     m_scratch.reset();

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "DesktopPreview.h"
+#include "DesktopPuppet.h"
 #include "DesktopSelectionBlend.h"
 
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <stdexcept>
 
 namespace reverie::desktop {
 namespace {
@@ -291,17 +293,18 @@ class MeshWarp {
         Corner top, middle, bottom;
         Plane u, v;
 
-        std::pair<int, int> span(double y, int width) const
+        std::pair<int, int> span(double y, int width, bool layered) const
         {
-            if (y < top.y || y > bottom.y) return {};
+            if (y < top.y || y > bottom.y || (layered && y == bottom.y)) return {};
             const auto at = [y](Corner a, Corner b) {
                 return a.x + (b.x - a.x) * ((y - a.y) / (b.y - a.y));
             };
             const double x = at(top, bottom);
             const double z = y < middle.y || middle.y == bottom.y ? at(top, middle) : at(middle, bottom);
-            // Inclusive shared edges avoid cracks. The later triangle owns ties.
-            return {std::max(0, int(std::ceil(std::min(x, z) - .5 - 1e-9))),
-                    std::min(width, int(std::floor(std::max(x, z) - .5 + 1e-9)) + 1)};
+            // Half-open edges avoid blending shared texels twice in a translucent puppet.
+            const double right = std::max(x, z) - .5;
+            const int end = layered ? int(std::ceil(right - 1e-9)) : int(std::floor(right + 1e-9)) + 1;
+            return {std::max(0, int(std::ceil(std::min(x, z) - .5 - 1e-9))), std::min(width, end)};
         }
     };
 
@@ -309,9 +312,11 @@ class MeshWarp {
     std::vector<Triangle> m_triangles;
     std::vector<std::vector<int>> m_bands;
     mutable std::vector<int> m_owner, m_next;
+    struct Hit { int triangle, next; };
+    mutable std::vector<Hit> m_hits;
     mutable int m_row = -1;
 
-    void add(Corner a, Corner b, Corner c, Corner source, Corner step, int width, int height)
+    void add(Corner a, Corner b, Corner c, Corner source, Corner du, Corner dv, int width, int height)
     {
         const auto ab = b - a, ac = c - a;
         const double det = cross(ab, ac);
@@ -323,8 +328,8 @@ class MeshWarp {
         const auto plane = [a](double dx, double dy, double base) {
             return Plane{dx, dy, base - dx * a.x - dy * a.y};
         };
-        const auto u = plane(ac.y * step.x / det, -ac.x * step.x / det, source.x);
-        const auto v = plane(-ab.y * step.y / det, ab.x * step.y / det, source.y);
+        const auto u = plane((ac.y * du.x - ab.y * dv.x) / det, (ab.x * dv.x - ac.x * du.x) / det, source.x);
+        const auto v = plane((ac.y * du.y - ab.y * dv.y) / det, (ab.x * dv.y - ac.x * du.y) / det, source.y);
         if (a.y > b.y) std::swap(a, b);
         if (b.y > c.y) std::swap(b, c);
         if (a.y > b.y) std::swap(a, b);
@@ -351,11 +356,22 @@ class MeshWarp {
         m_row = y;
         const int end = target.x + target.w;
         std::fill(m_owner.begin() + target.x, m_owner.begin() + end, -1);
-        std::iota(m_next.begin() + target.x, m_next.begin() + end + 1, target.x);
+        const bool layered = m_next.empty();
+        if (layered) m_hits.clear();
+        else std::iota(m_next.begin() + target.x, m_next.begin() + end + 1, target.x);
         const auto &band = m_bands[y / BandHeight];
         for (auto it = band.rbegin(); it != band.rend(); ++it) {
-            const auto [left, right] = m_triangles[*it].span(y + .5, end);
+            const auto [left, right] = m_triangles[*it].span(y + .5, end, layered);
             if (left >= right) continue;
+            if (layered) {
+                // Keep the depth stack only for this scanline. Reject extreme folds before changing history.
+                if (m_hits.size() + (right - left) > 16 * MaxSide) throw std::length_error("Puppet row too dense");
+                for (int x = std::max(left, target.x); x < right; ++x) {
+                    m_hits.push_back({*it, m_owner[x]});
+                    m_owner[x] = int(m_hits.size()) - 1;
+                }
+                continue;
+            }
             for (int x = nextFree(std::max(left, target.x)); x < right; x = m_next[x]) {
                 m_owner[x] = *it;
                 m_next[x] = nextFree(x + 1);
@@ -379,22 +395,40 @@ public:
                 if (!i || !j) continue;
                 const Corner tr{xs[i] - source.x, ys[j - 1] - source.y};
                 const Corner bl{xs[i - 1] - source.x, ys[j] - source.y};
-                add(row[i - 1], row[i], above[i - 1], bl, tr - bl, width, height);
-                add(above[i], above[i - 1], row[i], tr, bl - tr, width, height);
+                const auto step = tr - bl;
+                add(row[i - 1], row[i], above[i - 1], bl, {step.x, 0}, {0, step.y}, width, height);
+                add(above[i], above[i - 1], row[i], tr, {-step.x, 0}, {0, -step.y}, width, height);
             }
             above.swap(row);
         }
     }
 
-    bool map(int x, int y, double &u, double &v) const
+    MeshWarp(const PuppetWarpEngine &engine, DirtyRect source, int width, int height)
+        : m_bands((height + BandHeight - 1) / BandHeight), m_owner(width)
+    {
+        const auto &rest = engine.restVerts();
+        const auto &posed = engine.deformedVerts();
+        const auto src = [&](int i) { return Corner{rest[2 * i] - source.x, rest[2 * i + 1] - source.y}; };
+        const auto dst = [&](int i) { return Corner{posed[2 * i], posed[2 * i + 1]}; };
+        m_triangles.reserve(engine.numTris());
+        for (int id : engine.triOrder()) {
+            const auto &v = engine.tris()[id].v;
+            const auto a = src(v[0]);
+            add(dst(v[0]), dst(v[1]), dst(v[2]), a, src(v[1]) - a, src(v[2]) - a, width, height);
+        }
+    }
+
+    template<class Sample>
+    void visit(int x, int y, Sample sample) const
     {
         if (m_row != y) prepare(y);
-        if (m_owner[x] < 0) return false;
-        const auto &triangle = m_triangles[m_owner[x]];
         const Corner p{x + .5, y + .5};
-        u = triangle.u.at(p);
-        v = triangle.v.at(p);
-        return true;
+        for (int id = m_owner[x]; id >= 0;) {
+            const Hit hit = m_next.empty() ? m_hits[id] : Hit{id, -1};
+            const auto &triangle = m_triangles[hit.triangle];
+            sample(triangle.u.at(p), triangle.v.at(p));
+            id = hit.next;
+        }
     }
 };
 
@@ -493,6 +527,9 @@ Pixel smooth(const Raster &image, const SelectionRegion &rect, double u, double 
 
 bool LayerTransform::valid() const
 {
+    if (!puppet.empty()) {
+        return !quad && !mesh && selectionMode != SelectionTransform::Copy && validPuppet(puppet);
+    }
     if (mesh) return !quad && selectionMode != SelectionTransform::Copy && validMesh(*mesh);
     if (quad) {
         for (auto value : *quad) if (!(std::abs(value) <= 1048576)) return false;
@@ -502,19 +539,55 @@ bool LayerTransform::valid() const
            std::abs(scaleX) >= .01f && std::abs(scaleX) <= 16 && std::abs(scaleY) >= .01f && std::abs(scaleY) <= 16;
 }
 
+const DesktopRaster::Puppet *DesktopRaster::preparePuppet(const int *indices, int count, DirtyRect bounds,
+                                                         const LayerTransform &t) const
+{
+    if (t.puppet.empty()) return nullptr;
+    const int density = int(t.puppet[0]);
+    if (!m_puppet || !m_puppet->matches(m_current, indices, count, bounds, density)) {
+        m_puppet = std::make_shared<Puppet>(m_current, indices, count, bounds, density);
+    }
+    if (!m_puppet->solve(t.puppet)) return nullptr;
+    return m_puppet.get();
+}
+
 struct DesktopRaster::Transform {
     SelectionRegion source;
     DirtyRect target;
     double cx, cy, cosine, sine, sx, sy, halfWidth, halfHeight, reach;
-    bool nearest, identity = false, copy, translate = false;
+    bool nearest, identity = false, copy, translate = false, silhouette = false;
     std::optional<Perspective> perspective;
     std::optional<MeshWarp> mesh;
 
-    Transform(const SelectionRegion &rect, DirtyRect bounds, int width, int height, LayerTransform t)
+    Transform(const SelectionRegion &rect, DirtyRect bounds, int width, int height, LayerTransform t,
+              const Puppet *puppet = nullptr)
         : source(rect), sx(t.scaleX), sy(t.scaleY), nearest(t.nearest),
           copy(t.selectionMode == SelectionTransform::Copy)
     {
-        if (t.mesh) {
+        if (puppet) {
+            if (puppet->identity) {
+                identity = true;
+                target = source;
+                return;
+            }
+            const auto &engine = puppet->engine;
+            const auto &rest = engine.restVerts();
+            const auto &posed = engine.deformedVerts();
+            const float dx = posed[0] - rest[0], dy = posed[1] - rest[1];
+            for (size_t i = 2; i < rest.size(); i += 2) {
+                if (std::abs(posed[i] - rest[i] - dx) <= .001f &&
+                    std::abs(posed[i + 1] - rest[i + 1] - dy) <= .001f) continue;
+                silhouette = true;
+                mesh.emplace(engine, rect, width, height);
+                target = mesh->target;
+                return;
+            }
+            // Every component moved together, including empty selection margins.
+            sx = sy = 1;
+            t.rotation = 0;
+            t.tx = dx;
+            t.ty = dy;
+        } else if (t.mesh) {
             const MlsGrid grid(bounds, *t.mesh);
             const auto delta = grid.moved[0] - grid.original[0];
             if (!grid.translation(delta)) {
@@ -596,14 +669,29 @@ struct DesktopRaster::Transform {
         if (identity) return before;
         const auto base = copy ? before : selectionBlend(before, 0, source.coverage(x, y));
         if (!contains(target, x, y)) return base;
-        double u, v;
         if (mesh) {
-            if (!mesh->map(x, y, u, v)) return base;
-            if (!nearest) {
-                const Pixel sample = smooth(image, source, u, v, 1, 1, 1, mapped);
-                return over(base, sample, sample >> 24);
-            }
-        } else if (perspective) {
+            Pixel output = base;
+            // Paint back to front. Transparent or partially masked triangles must not erase lower components.
+            mesh->visit(x, y, [&](double u, double v) {
+                uint8_t coverage = 0;
+                auto *mask = mapped ? &coverage : nullptr;
+                if (nearest) {
+                    output = applyNearest(image, output, u, v, mask);
+                } else {
+                    // Puppet triangles extend beyond the texture. Fade into transparency at its edges.
+                    const double fraction = silhouette ?
+                        std::clamp(std::min(u, source.w - u) + .5, 0., 1.) *
+                        std::clamp(std::min(v, source.h - v) + .5, 0., 1.) : 1;
+                    if (!fraction) return;
+                    const Pixel sample = smooth(image, source, u, v, 1, 1, fraction, mask);
+                    output = over(output, sample, sample >> 24);
+                }
+                if (mapped) *mapped = std::max(*mapped, coverage);
+            });
+            return output;
+        }
+        double u, v;
+        if (perspective) {
             const Corner center{x + .5, y + .5};
             if (!perspective->map(center, u, v)) return base;
             if (!nearest) {
@@ -626,6 +714,11 @@ struct DesktopRaster::Transform {
                 return over(base, sample, sample >> 24);
             }
         }
+        return applyNearest(image, base, u, v, mapped);
+    }
+
+    Pixel applyNearest(const Raster &image, Pixel base, double u, double v, uint8_t *mapped) const
+    {
         // Use the positive side of an exact texel boundary. At e.g. 45°
         // the sine and cosine can differ by one ulp across math libraries.
         const double col = u + 1e-9, row = v + 1e-9;
@@ -706,8 +799,11 @@ bool DesktopRaster::renderLayersTransformRow(LayerArea &area, TransformPreview &
             if (source >= 0 && !m_current.layers[source].maskSelected) sources[i] = sources[source];
         }
         const auto &region = m_current.selection;
+        const auto *puppet = preparePuppet(indices, count, bounds, t);
+        if (!t.puppet.empty() && !puppet) return false;
+        if (puppet) preview.puppetResult = puppet->geometry();
         preview.plan = std::make_shared<Transform>(dirtyRectEmpty(region) ? SelectionRegion(bounds) : region,
-                                                   bounds, m_current.width, m_current.height, t);
+                                                   bounds, m_current.width, m_current.height, t, puppet);
     }
     if (!preview.plan) return false;
     const auto &plan = *preview.plan;
@@ -752,15 +848,19 @@ bool DesktopRaster::commitTransform(const int *indices, int count, DirtyRect bou
 {
     const auto &region = m_current.selection;
     const bool selected = !dirtyRectEmpty(region);
-    const Transform plan(selected ? region : SelectionRegion(bounds), bounds, m_current.width, m_current.height, t);
+    const auto *puppet = preparePuppet(indices, count, bounds, t);
+    if (!t.puppet.empty() && !puppet) return false;
+    const Transform plan(selected ? region : SelectionRegion(bounds), bounds, m_current.width, m_current.height,
+                         t, puppet);
     const bool clearSelection = t.selectionMode != SelectionTransform::None;
     if (plan.identity) {
-        if (clearSelection && !t.mesh) commitSelection({});
+        if (clearSelection && !t.mesh && !puppet) commitSelection({});
         return true;
     }
     SelectionRegion to = plan.target;
     if (dirtyRectEmpty(to)) return false;
-    if (selected && dirtyRectEmpty(Transform(bounds, bounds, m_current.width, m_current.height, t).target)) return false;
+    if (selected && !plan.silhouette &&
+        dirtyRectEmpty(Transform(bounds, bounds, m_current.width, m_current.height, t, puppet).target)) return false;
     // Never collapse a rotated selection to its bounding box. A pure integral translation
     // can share the source mask and its original ellipse or lasso outline with history.
     std::vector<uint8_t> mapped;
