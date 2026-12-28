@@ -109,6 +109,8 @@ internal class DesktopSession(
     // Root coordinates of the card that supplied the current document, independent of brush input.
     var canvasCard by mutableStateOf<Rect?>(null)
         private set
+    var canvasEntrance by mutableStateOf(CanvasEntrance.Document)
+        private set
     var loadingProject by mutableStateOf(false)
         private set
 
@@ -250,6 +252,7 @@ internal class DesktopSession(
             history.reset()
             frames.present(emptyList())
             canvasCard = null
+            canvasEntrance = CanvasEntrance.Document
             state.document = StudioDocument(0, 0, emptyList(), -1, false, false, false)
             state.pigmentMixing = false
             state.clearOverlayPanels()
@@ -476,7 +479,10 @@ internal class DesktopSession(
             if (reset || (state.selectionMoveOrigin != null && state.document != doc)) state.finishSelectionMove()
             state.document = doc
             state.pigmentMixing = version.pigmentMixing
-            if (reset) canvasCard = null
+            if (reset) {
+                canvasCard = null
+                canvasEntrance = CanvasEntrance.Document
+            }
             state.sampling.syncReference(doc.referenceLayer?.id, reset)
             state.savedSelections.publish(saved, reset)
             state.hasCheckpoint = checkpointIsCurrent
@@ -537,7 +543,7 @@ internal class DesktopSession(
 
     fun create(
         width: Int, height: Int, transparent: Boolean = false, dpi: Int = 300,
-        pigmentMixing: Boolean = false, done: () -> Unit = {},
+        pigmentMixing: Boolean = false, entrance: CanvasEntrance = CanvasEntrance.QuickCreate, done: () -> Unit = {},
     ) = submit(true) {
         val metadata = RasterMetadata(dpi = dpi, pigmentMixing = pigmentMixing.takeIf { it })
         check(Core.newDocument(width, height, if (transparent) 0 else -1, "$layerLabel 1", backgroundLabel))
@@ -551,6 +557,7 @@ internal class DesktopSession(
         savedVersion = stats.version(revision)
         creationStats?.recordCanvas()
         refresh(reset = true) {
+            canvasEntrance = entrance
             recovered = false
             target = null
             source = null

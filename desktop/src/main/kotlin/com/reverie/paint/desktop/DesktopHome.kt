@@ -248,7 +248,9 @@ internal fun DesktopHome(controller: DesktopController, returning: Boolean, cove
                         },
                     ),
                     onQuickAnimation = { width, height ->
-                        controller.createCanvas(width, height, CanvasCreationOptions(animation = true), 300)
+                        controller.createCanvas(
+                            width, height, CanvasCreationOptions(animation = true), 300, CanvasEntrance.QuickCreate,
+                        )
                     },
                 )
                 1 -> HomeGallery(
@@ -306,9 +308,9 @@ private fun artworkPalette(art: HomeArtwork): List<String>? {
 }
 
 private fun DesktopController.createCanvas(
-    width: Int, height: Int, options: CanvasCreationOptions, dpi: Int,
+    width: Int, height: Int, options: CanvasCreationOptions, dpi: Int, entrance: CanvasEntrance,
 ) {
-    session.create(width, height, options.transparent, dpi, options.pigmentMixing) {
+    session.create(width, height, options.transparent, dpi, options.pigmentMixing, entrance) {
         finishCreating(options)
     }
 }
@@ -351,7 +353,9 @@ internal fun CreateProjectPage(controller: DesktopController) {
         onIgnoreWarning = { prefs.ignoreLargeCanvasWarning = true },
         templates = { modifier, wide -> DesktopTemplates(controller, modifier, wide) },
         openTemplates = controller.startInTemplates,
-        create = { area, options, dpi -> controller.createCanvas(area.width, area.height, options, dpi) },
+        create = { area, options, dpi ->
+            controller.createCanvas(area.width, area.height, options, dpi, CanvasEntrance.CreationPage)
+        },
     )
 }
 

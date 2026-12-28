@@ -48,6 +48,61 @@ class DesktopCanvasWaveTest {
         assertFalse(Rect.Zero.inViewport(IntSize(800, 480)))
     }
 
+    @Test fun creationWaveUsesButtonDimensionsAtTheCurrentWindowScale() {
+        assertNull(IntSize.Zero.creationWaveBounds(1f))
+        assertEquals(Rect(340f, 316f, 460f, 364f), IntSize(800, 400).creationWaveBounds(1f))
+        assertEquals(Rect(510f, 474f, 690f, 546f), IntSize(1200, 600).creationWaveBounds(1.5f))
+    }
+
+    @Test fun creationPageRevealsTheLowerCanvasBeforeTheCenterButQuickCreateSkipsTheWave() {
+        val state = StudioState()
+        var painting by mutableStateOf(false)
+        var entrance by mutableStateOf(CanvasEntrance.CreationPage)
+        val scene = ImageComposeScene(360, 400) {
+            RevoTheme(RevoStyle()) {
+                DesktopCanvasReveal(state, painting, null, entrance = entrance, background = {
+                    Box(Modifier.fillMaxSize().background(Color.Blue))
+                }) {
+                    Box(Modifier.fillMaxSize().background(Color.Red))
+                }
+            }
+        }
+        var time = 0L
+        fun sample(): Pair<Color, Color> {
+            Snapshot.sendApplyNotifications()
+            time += 16_000_000L
+            return scene.render(time).use {
+                val pixels = it.toComposeImageBitmap().toPixelMap()
+                pixels[180, 340] to pixels[180, 200]
+            }
+        }
+        try {
+            val home = Color.Blue to Color.Blue
+            val canvas = Color.Red to Color.Red
+            assertEquals(home, sample())
+            painting = true
+            assertEquals(home, sample())
+            var lowerFirst = false
+            for (frame in 1..160) {
+                val (bottom, center) = sample()
+                if (bottom.red > bottom.blue && center.blue > center.red) lowerFirst = true
+                if (bottom == Color.Red && center == Color.Red) break
+                Thread.sleep(3)
+            }
+            assertTrue(lowerFirst)
+            state.appearance.canvasOpenWaveEnabled = false
+            painting = false
+            assertEquals(home, sample())
+            state.appearance.canvasOpenWaveEnabled = true
+            entrance = CanvasEntrance.QuickCreate
+            painting = true
+            assertEquals(canvas, sample())
+            assertTrue(state.canvasWaveEnabled())
+        } finally {
+            scene.close()
+        }
+    }
+
     @Test fun revealCapturesEachOutgoingSceneAndFinishesInBothDirections() = verifyReveal(retain = false)
 
     @Test fun retainedGalleryKeepsItsGridThroughBothTransitions() = verifyReveal(retain = true)

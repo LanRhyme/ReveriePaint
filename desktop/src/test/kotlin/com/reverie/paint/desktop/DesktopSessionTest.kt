@@ -779,10 +779,18 @@ class DesktopSessionTest {
         }
         assertEquals(rect, session.canvasCard)
         assertTrue(state.document.canUndo)
-        event { session.create(128, 64) }
+        event { session.create(128, 64, entrance = CanvasEntrance.CreationPage) }
         waitForIo()
         assertNull(session.error)
         assertNull(session.canvasCard)
+        assertEquals(CanvasEntrance.CreationPage, session.canvasEntrance)
+        event { session.create(128, 64) }
+        waitForIo()
+        assertEquals(CanvasEntrance.QuickCreate, session.canvasEntrance)
+        event { session.open(file, card = rect) }
+        waitForIo()
+        assertEquals(CanvasEntrance.Document, session.canvasEntrance)
+        assertEquals(rect, session.canvasCard)
     }
 
     @Test
