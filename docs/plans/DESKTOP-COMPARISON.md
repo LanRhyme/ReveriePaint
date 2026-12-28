@@ -103,8 +103,8 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 | 入口 | 普通桌面版与 Android 共用的部分 | 验证与边界 |
 |---|---|---|
 | 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、PAT。设置与画布、试画板相连 | DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理 |
-| 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG。普通版含 118 个内置纹理和 153 个静态副笔尖 | 分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。动态 GIH 和 KPP 预设仍取决于 Krita 版 |
-| 图层 → 添加或调整滤镜 | S PaintingLayerFilter、D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。可切换原图、取消预览、修改已有参数和随 ORA 重开 | DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
+| 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG 和静态 GBR。普通版含 118 个内置纹理和 153 个静态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。动态 GIH 和 KPP 预设仍取决于 Krita 版 |
+| 图层 → 添加或调整滤镜 | S PaintingLayerFilter、D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。可按住画布对比原图、横拖调参、取消预览、修改已有参数和随 ORA 重开 | StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
 | 图层 → 混合 | 共用 document-core 的 LayerBlend 标识，普通版支持 27 种。D 中的原生合成器对接 ORA 的合成运算 | DesktopLayerBlendTest。对照 Krita RGB8 头文件计算新增的 18 种混合。PSD 只导出有等价模式的组合，不能据此推断各应用的 PSD 渲染一致 |
 
 ## 本次窗口实测范围
@@ -252,3 +252,17 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 使用上节相同的主分支参考算法和矩形坐标，仅执行羽化。以 128 为阈值校验第二张蒙版，灰度 0–127 反选为 255，128–255 反选为 0。动态斜纹与虚线不用于判断软边覆盖值。
 - Linux x64 和 Windows x64 便携包（Wine64）各记录 30 帧。两端点画在画布取样区域内各改变 24 个像素。撤销框选后该区域与点画后逐像素相同，撤销笔画后恢复原图。两端各自解码的两个原图层均与输入一致。软边蒙版逐字节匹配参考值，14,528 个像素部分选中。反选蒙版所有像素符合阈值规则，1,331,016 个像素完全选中。
 - Linux 四模块 1436 项、Wine64 桌面 652 项、Android 共享模块宿主 489 项通过。应用单测通过 2974 项、跳过 33 项。Debug 构建、109 项桌面 JNI 签名与双端导出及依赖检查、架构与 i18n 通过。暂缓 lint。未验证原生 Windows、Android 真机或硬件加速渲染。
+
+### 静态副笔尖与灰度导入复测
+
+- 在 Android 主分支 `PaintViewModelBrushIO.kt` 核对笔尖资源的文件类型。桌面副笔尖选择器现可导入单帧 GBR。静态 GBR 支持 v1、v2 灰度和 v2 RGBA，宽高上限均为 2048。校验标题、版本、帧长度、非空覆盖与尺寸，拒绝截断和多帧拼接。导入的图像沿用 PNG 规范化、内容去重、重开与备份恢复流程。独立印章沿用 512 像素上限与源间距。此处没有新增动态 GIH 导入。
+- 灰阶 PNG 经 Java 默认颜色转换会把存储值 128 提亮至 188。用 0、64、128、192、255 的 8 位灰阶 PNG 与等值 RGB PNG 分别导入为纹理和副笔尖。检查去重、重新打开素材库、缩略图读取、覆盖度及画布落笔。纹理强度 100% 时笔印透明通道依次为 0、64、128、192、255，作为不带透明通道的副笔尖时覆盖度依次为 255、191、127、63、0。另用灰度带透明度的 PNG 对照等值 RGBA。
+- 以上新素材用自动测试直接调用导入路径，未通过系统文件选择框逐一导入。原文件需重新导入才能替换此前已转亮的本地副本。
+
+### 滤镜预览画布长按对比复测
+
+- 对照主分支 `CanvasTouchViewTouchDispatch.kt`。按住 300 毫秒显示原图，移动超过 8 dp 则退出对比并按水平位移调节参数，松开或失焦时结束对比。无滑块的曲线、渐变映射及亮度映射也能对比。桌面按预览区域宽度计算位移比例，暂未验证多点触控和手写笔。
+- 打开含高斯模糊图层的三图层 ORA，画布 1440 × 960，窗口客户区 950 × 620。进入图层设置，点「调整滤镜参数」。半径初值 16 px。短按预览，随后在 (426, 284) 长按并松手。再次长按，向右拖 75 px 后松手，半径预览变为 24 px。在 (505, 320) 长按对照后松手，点「放弃」。
+- Linux x64 与 Windows x64 便携包（Wine64）各 12 帧。预览区域 [108, 842) × [96, 510)，工作区画布区域 [90, 642) × [160, 508)。对应帧取样区差异均为 0 像素，不包含文字与 HUD。原图与 16 px 预览相差 36,418 像素，24 px 与 16 px 预览相差 48,707 像素。三次对比的原图相同。放弃后画布恢复，ORA 与输入逐字节一致。
+- Linux 四模块 1444 项，Wine64 桌面 657 项，Android 共享模块宿主 489 项通过。应用单测 2974 项通过，33 项跳过。Debug 构建、桌面 JNI 和两端运行依赖、Android 双 ABI 符号、架构与 i18n 检查通过。按要求暂缓 lint。未覆盖原生 Windows、Android 真机及硬件加速渲染。
+- 早期定位坐标的 Linux 测试窗口与安装目录刷新同时运行，曾遇到 JAR 读取失败。安装完成后检查两份 JAR 和便携包完整性，重新启动应用，未复现该异常。上述窗口数据均在安装完成后重新采集。
