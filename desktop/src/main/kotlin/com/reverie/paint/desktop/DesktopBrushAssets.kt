@@ -38,7 +38,7 @@ internal class DesktopBrushAssetStore(
 ) {
     private val folder = directory.resolve(kind)
     private val guard = directory.resolve("$kind.lock")
-    val extensions = if (pattern) listOf("png", "jpg", "jpeg", "pat") else listOf("png", "jpg", "jpeg")
+    val extensions = if (pattern) listOf("png", "jpg", "jpeg", "pat") else listOf("png", "jpg", "jpeg", "gbr")
 
     fun restore(): Map<String, String> {
         val target = runtime()
@@ -83,6 +83,7 @@ internal class DesktopBrushAssetStore(
                         setRGB(0, 0, width, height, pat.argb, 0, width)
                     }
                 }
+                "gbr" -> readGbrImage(source)
                 "png", "jpg", "jpeg" -> readRaster(source, source.extension.equals("png", true), IMPORT_PATTERN_EDGE)
                 else -> fail(FileError.EXTENSION)
             }
@@ -127,8 +128,18 @@ internal class DesktopBrushAssetStore(
         // Strip source metadata and color models unsupported by headless Krita.
         val argb = BufferedImage(image.width, image.height, BufferedImage.TYPE_INT_ARGB)
         val row = IntArray(image.width)
+        val gray = image.hasByteGraySamples
+        val alpha = if (gray) image.alphaRaster else null
         for (y in 0 until image.height) {
-            image.getRGB(0, y, image.width, 1, row, 0, image.width)
+            if (gray) {
+                image.raster.getSamples(0, y, image.width, 1, 0, row)
+                for (x in row.indices) {
+                    val opacity = alpha?.getSample(x, y, 0) ?: 255
+                    row[x] = (opacity shl 24) or (row[x] * 0x010101)
+                }
+            } else {
+                image.getRGB(0, y, image.width, 1, row, 0, image.width)
+            }
             argb.setRGB(0, y, image.width, 1, row, 0, image.width)
         }
         return ByteArrayOutputStream().also { writePng(it, argb) }.toByteArray()

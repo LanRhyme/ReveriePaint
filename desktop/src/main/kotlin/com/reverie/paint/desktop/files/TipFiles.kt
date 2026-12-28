@@ -2,6 +2,8 @@
 package com.reverie.paint.desktop.files
 
 import com.reverie.paint.document.AbrSampleReader
+import com.reverie.paint.model.IMPORT_PATTERN_EDGE
+import com.reverie.paint.model.decodeBrushTip
 import java.awt.color.ColorSpace
 import java.awt.image.BufferedImage
 import java.io.DataInputStream
@@ -23,6 +25,7 @@ private const val MAX_TIP_SIDE = 512
 private const val MAX_TIP_NAME = 80
 private const val GBR_MAGIC = 0x47494d50 // GIMP
 private const val GBR_HEADER_SIZE = 28
+private const val MAX_GBR_TITLE_BYTES = 4096
 
 /** Mask import only. ABR presets, patterns and computed brushes are not evaluated. */
 @Throws(IOException::class)
@@ -49,6 +52,11 @@ private fun tipName(name: String): String {
     return value
 }
 
+// ImageIO exposes 8-bit gray samples as linear light. getRGB would change coverage 128 to 188.
+internal val BufferedImage.hasByteGraySamples: Boolean
+    get() = colorModel.colorSpace.type == ColorSpace.TYPE_GRAY && sampleModel.getSampleSize(0) == 8 &&
+        !isAlphaPremultiplied
+
 internal fun readImageTip(image: BufferedImage, name: String): ImportedTip {
     val w = image.width
     val h = image.height
@@ -66,8 +74,7 @@ internal fun readImageTip(image: BufferedImage, name: String): ImportedTip {
         }
     }
     if (!transparent) {
-        // Java's gray-to-sRGB conversion brightens midtones. Keep grayscale PNG samples as stored.
-        val gray = image.colorModel.colorSpace.type == ColorSpace.TYPE_GRAY && image.sampleModel.getSampleSize(0) == 8
+        val gray = image.hasByteGraySamples
         for (y in 0 until h) {
             if (gray) image.raster.getSamples(0, y, w, 1, 0, row) else image.getRGB(0, y, w, 1, row, 0, w)
             for (x in 0 until w) {
@@ -84,25 +91,49 @@ internal fun readImageTip(image: BufferedImage, name: String): ImportedTip {
     return resizeTip(name, w, h, mask, .25f)
 }
 
-private fun readGbr(file: File, fallback: String): ImportedTip = DataInputStream(file.inputStream().buffered()).use {
-    val header = it.readInt()
-    val version = it.readInt()
-    val w = it.readInt()
-    val h = it.readInt()
-    val channels = it.readInt()
+private data class GbrHeader(val w: Int, val h: Int, val channels: Int, val name: String, val spacing: Float)
+
+/** The shared preview decoder also accepts pipes. Imported GBRs must contain exactly one complete frame. */
+private fun DataInputStream.readGbrHeader(length: Long): GbrHeader {
+    val header = readInt()
+    val version = readInt()
+    val w = readInt()
+    val h = readInt()
+    val channels = readInt()
     supported(version == 1 || version == 2)
     supported(channels == 1 || (version == 2 && channels == 4))
     checkCanvas(w, h)
     val percent = if (version == 2) {
-        valid(it.readInt() == GBR_MAGIC)
-        it.readInt().also { spacing -> valid(spacing > 0) }
+        valid(readInt() == GBR_MAGIC)
+        readInt().also { spacing -> valid(spacing > 0) }
     } else 25
     val prefix = if (version == 2) GBR_HEADER_SIZE else 20
-    valid(header in (prefix + 1)..(prefix + 4096))
-    valid(file.length() == header + w.toLong() * h * channels)
-    val title = ByteArray(header - prefix).also(it::readFully)
+    valid(header in (prefix + 1)..(prefix + MAX_GBR_TITLE_BYTES))
+    valid(length == header + w.toLong() * h * channels)
+    val title = ByteArray(header - prefix).also(::readFully)
     valid(title.indexOf(0.toByte()) == title.lastIndex)
     val name = title.decodeToString(endIndex = title.lastIndex, throwOnInvalidSequence = true)
+    return GbrHeader(w, h, channels, name, percent / 100f)
+}
+
+/** Keep the original resolution and straight RGBA for the library. Only the portable stamp is reduced to 512. */
+internal fun readGbrImage(file: File): BufferedImage {
+    val limit = IMPORT_PATTERN_EDGE * IMPORT_PATTERN_EDGE * 4 + GBR_HEADER_SIZE + MAX_GBR_TITLE_BYTES
+    if (file.length() > limit) fail(FileError.LIMIT)
+    val bytes = file.inputStream().use { it.readNBytes(limit + 1) }
+    if (bytes.size > limit) fail(FileError.LIMIT)
+    val header = DataInputStream(bytes.inputStream()).readGbrHeader(bytes.size.toLong())
+    if (maxOf(header.w, header.h) > IMPORT_PATTERN_EDGE) fail(FileError.LIMIT)
+    val tip = decodeBrushTip(bytes, pipe = false, maxEdge = IMPORT_PATTERN_EDGE, grayscaleAsMask = true)
+        ?: fail(FileError.DAMAGED)
+    supported(tip.argb.any { it ushr 24 != 0 })
+    return BufferedImage(tip.width, tip.height, BufferedImage.TYPE_INT_ARGB).apply {
+        setRGB(0, 0, width, height, tip.argb, 0, width)
+    }
+}
+
+private fun readGbr(file: File, fallback: String): ImportedTip = DataInputStream(file.inputStream().buffered()).use {
+    val (w, h, channels, name, spacing) = it.readGbrHeader(file.length())
     val mask = ByteArray(w * h)
     if (channels == 1) {
         it.readFully(mask)
@@ -114,7 +145,7 @@ private fun readGbr(file: File, fallback: String): ImportedTip = DataInputStream
         }
     }
     valid(it.read() == -1)
-    resizeTip(tipName(name.ifBlank { fallback }), w, h, mask, percent / 100f)
+    resizeTip(tipName(name.ifBlank { fallback }), w, h, mask, spacing)
 }
 
 /** Area-average coverage so thin marks survive reduction without creating a second full-size raster. */

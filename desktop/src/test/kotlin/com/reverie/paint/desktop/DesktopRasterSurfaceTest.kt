@@ -3,9 +3,14 @@ package com.reverie.paint.desktop
 
 import com.reverie.paint.desktop.core.DesktopNativeLibrary
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.desktop.files.readImageTip
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StudioState
+import java.awt.Transparency
+import java.awt.color.ColorSpace
 import java.awt.image.BufferedImage
+import java.awt.image.ComponentColorModel
+import java.awt.image.DataBuffer
 import java.io.IOException
 import java.util.Properties
 import javax.imageio.ImageIO
@@ -69,6 +74,53 @@ class DesktopRasterSurfaceTest {
         assertFailsWith<IOException> { restored.image(tip.filename) }
         assertTrue(restored.restore().isEmpty())
         runBlocking { assertNull(restored.thumbnail(tip.filename)) }
+    }
+
+    @Test fun grayPngAndEquivalentRgbShareAssetsAndStrokeCoverageAfterRestart() {
+        val levels = intArrayOf(0, 64, 128, 192, 255)
+        val gray = root.resolve("gray.png")
+        val image = BufferedImage(levels.size, 1, BufferedImage.TYPE_BYTE_GRAY)
+        image.raster.setSamples(0, 0, levels.size, 1, 0, levels)
+        assertTrue(ImageIO.write(image, "png", gray))
+        val rgb = file("rgb", *levels.map { (255 shl 24) or (it * 0x010101) }.toIntArray())
+        val pattern = store.patterns.install(gray)
+        val tip = store.tips.install(gray)
+        assertEquals(pattern, store.patterns.install(rgb))
+        assertEquals(tip, store.tips.install(rgb))
+
+        val reopened = DesktopBrushAssets(root)
+        assertEquals(mapOf(pattern.filename to pattern.label), reopened.patterns.restore())
+        assertEquals(mapOf(tip.filename to tip.label), reopened.tips.restore())
+        val stamp = readImageTip(reopened.tips.image(tip.filename), tip.label)
+        assertContentEquals(byteArrayOf(-1, -65, 127, 63, 0), stamp.mask)
+        runBlocking {
+            assertNotNull(reopened.patterns.thumbnail(pattern.filename))
+            assertNotNull(reopened.tips.thumbnail(tip.filename))
+        }
+        assertTrue(Core.newDocument(levels.size, 1, 0))
+        val surface = RasterSurface(texture = true, pattern = pattern.filename, strength = 1f)
+        val key = DesktopRasterSurface(reopened).prepare(surface)
+        assertTrue(Core.beginStroke(2.5f, .5f, 1f, -1, 10f, Core.ROUND, surface = key))
+        val pixels = IntArray(levels.size)
+        assertTrue(Core.render(pixels))
+        assertEquals(levels.toList(), pixels.map { it ushr 24 })
+        Core.cancelStroke()
+    }
+
+    @Test fun grayAlphaPngKeepsStraightBrightnessAndIndependentCoverage() {
+        val model = ComponentColorModel(
+            ColorSpace.getInstance(ColorSpace.CS_GRAY), true, false, Transparency.TRANSLUCENT, DataBuffer.TYPE_BYTE,
+        )
+        val image = BufferedImage(model, model.createCompatibleWritableRaster(2, 1), false, null)
+        image.raster.setPixels(0, 0, 2, 1, intArrayOf(128, 64, 64, 192))
+        val gray = root.resolve("alpha.png")
+        assertTrue(ImageIO.write(image, "png", gray))
+        val rgb = file("rgba", 0x40808080, 0xc0404040.toInt())
+        assertEquals(store.patterns.install(gray), store.patterns.install(rgb))
+        val tip = store.tips.install(gray)
+        assertEquals(tip, store.tips.install(rgb))
+        val stamp = readImageTip(store.tips.image(tip.filename), tip.label)
+        assertContentEquals(byteArrayOf(64, -64), stamp.mask)
     }
 
     @Test fun normalizedTextureAlphaAndLuminanceDriveTheTransferAndOnlyTheChangedOptionsReload() {
