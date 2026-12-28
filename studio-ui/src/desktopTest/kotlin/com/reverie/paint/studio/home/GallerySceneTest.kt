@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.*
@@ -19,6 +20,46 @@ import top.reverienook.revo.ui.RevoTheme
 
 @OptIn(ExperimentalComposeUiApi::class)
 class GallerySceneTest {
+    @Test
+    fun bottomBarFinishesOnTheActiveModeEvenWhenTheSelectionIsImmediatelyCancelled() {
+        for (motion in listOf(RevoMotion.Smooth, RevoMotion.Fast, RevoMotion.Off)) {
+            val mounted = mutableSetOf<Boolean>()
+            var select by mutableStateOf(false)
+            val scene = ImageComposeScene(400, 300) {
+                RevoTheme(RevoStyle(motion = motion)) {
+                    for (selectionBar in listOf(false, true)) {
+                        GalleryBarVisibility(select == selectionBar, Modifier) {
+                            DisposableEffect(selectionBar) {
+                                mounted.add(selectionBar)
+                                onDispose { mounted.remove(selectionBar) }
+                            }
+                        }
+                    }
+                }
+            }
+            var frame = 0L
+            fun advance(count: Int) {
+                repeat(count) {
+                    Snapshot.sendApplyNotifications()
+                    scene.render(++frame * 16_000_000L).close()
+                }
+            }
+            try {
+                advance(3)
+                assertEquals(setOf(false), mounted)
+                select = true
+                advance(3)
+                assertTrue(true in mounted)
+                assertEquals(motion != RevoMotion.Off, false in mounted)
+                select = false
+                advance(60)
+                assertEquals(setOf(false), mounted)
+            } finally {
+                scene.close()
+            }
+        }
+    }
+
     @Test
     fun folderFramesCoexistOnlyDuringMotionAndHandleAnImmediateReturn() {
         for (motion in listOf(RevoMotion.Smooth, RevoMotion.Fast, RevoMotion.Off)) {

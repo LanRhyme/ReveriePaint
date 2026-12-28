@@ -377,7 +377,7 @@ fun HomeGallery(
         }
         if (onForget != null || moving) {
             val remove = stringResource(Res.string.gallery_remove_index)
-            if (selecting && onForget != null) {
+            GalleryBarVisibility(selecting && onForget != null, Modifier.align(Alignment.BottomCenter)) {
                 val selectedArt = entries.filter { it.folder == null && it.artwork.key in selection }.map { it.artwork }
                 GallerySelectionActions(
                     colors, selection.size, canShareOrDuplicate = selectedArt.size == selection.size,
@@ -393,7 +393,6 @@ fun HomeGallery(
                         stopSelecting()
                     }),
                     onMove = { moving = true }, onDelete = { confirm = true },
-                    modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
             if (moving && !creating) {

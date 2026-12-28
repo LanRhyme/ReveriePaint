@@ -62,13 +62,33 @@ fun <T> GalleryFolderTransition(
         modifier = Modifier.fillMaxSize(),
         label = "FolderTransition",
     ) { frame ->
-        // The shrinking page can extend past its replacement. It must not accept clicks or drag gestures.
-        val active = path(frame) == path(page)
-        val input = if (active) Modifier else Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-            }
-        }
-        Box(Modifier.fillMaxSize().then(input)) { content(frame) }
+        Box(Modifier.fillMaxSize().galleryInput(path(frame) == path(page))) { content(frame) }
+    }
+}
+
+// A shrinking page or an outgoing action bar can still extend past its replacement.
+private fun Modifier.galleryInput(active: Boolean) = if (active) this else clearAndSetSemantics {}.pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+    }
+}
+
+fun galleryBarEnter(motion: RevoMotion): EnterTransition =
+    if (motion == RevoMotion.Off) EnterTransition.None else
+        slideInVertically(motion.springSpec(dampingRatio = .80f, stiffness = 420f)) { it / 2 } +
+            scaleIn(motion.springSpec(dampingRatio = .82f, stiffness = 420f), initialScale = .94f) +
+            fadeIn(motion.exitTween(200))
+
+fun galleryBarExit(motion: RevoMotion): ExitTransition =
+    if (motion == RevoMotion.Off) ExitTransition.None else
+        slideOutVertically(motion.exitTween(160)) { it / 2 } +
+            scaleOut(motion.exitTween(150), targetScale = .94f) + fadeOut(motion.exitTween(140))
+
+/** Desktop hosts the navigation and selection bars on opposite sides of the glass backdrop. */
+@Composable
+fun GalleryBarVisibility(visible: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    val motion = RevoTheme.motion
+    AnimatedVisibility(visible, modifier, enter = galleryBarEnter(motion), exit = galleryBarExit(motion)) {
+        Box(Modifier.galleryInput(visible)) { content() }
     }
 }

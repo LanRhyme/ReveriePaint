@@ -1284,22 +1284,10 @@ fun HomePage(vm: PaintViewModel) {
             )
         }
 
+        val barMotion = top.reverienook.revo.ui.RevoTheme.motion
         AnimatedContent(
             targetState = inGallerySelectMode,
-            transitionSpec = {
-                if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                    EnterTransition.None togetherWith ExitTransition.None
-                } else {
-                    (slideInVertically(Motion.springSpec(dampingRatio = 0.80f, stiffness = 420f)) { it / 2 } +
-                        scaleIn(Motion.springSpec(dampingRatio = 0.82f, stiffness = 420f), initialScale = 0.94f) +
-                        fadeIn(Motion.exitTween(200)))
-                        .togetherWith(
-                            slideOutVertically(Motion.exitTween(160)) { it / 2 } +
-                                scaleOut(Motion.exitTween(150), targetScale = 0.94f) +
-                                fadeOut(Motion.exitTween(140)),
-                        )
-                }
-            },
+            transitionSpec = { galleryBarEnter(barMotion) togetherWith galleryBarExit(barMotion) },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding(),

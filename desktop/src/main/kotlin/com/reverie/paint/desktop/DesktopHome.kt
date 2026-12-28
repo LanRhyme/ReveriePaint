@@ -271,9 +271,9 @@ internal fun DesktopHome(controller: DesktopController) {
             if (selection == 0 || selection == 1) {
                 RevoSnackbarHost(feedback, Modifier.align(Alignment.BottomCenter).padding(bottom = 86.dp))
             }
-            if (selection != 1 || !selecting) {
+            GalleryBarVisibility(selection != 1 || !selecting, Modifier.align(Alignment.BottomCenter)) {
                 HomeNavigation(
-                    colors, selection, { controller.tab = it }, create, Modifier.align(Alignment.BottomCenter),
+                    colors, selection, { controller.tab = it }, create,
                     showHomeTab = state.homeEntry != 2, compact = compact,
                     motion = when (appearance.speed) {
                         UiAnimationSpeed.NORMAL -> DockMotion.NORMAL
