@@ -13,16 +13,113 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.round
+import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
 import com.reverie.paint.studio.home.StudioTheme
+import com.reverie.paint.studio.resources.*
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.getString
+import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoStyle
 import top.reverienook.revo.ui.RevoTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 class BrushTextureSceneTest {
+    private fun Panel.hasPreview(label: String) = findControl {
+        it.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
+    } != null
+
+    @Test fun textureAndMaskPickersRetryAMissingPreviewOnceAndStillSelectTheImportedFile() {
+        val label = runBlocking { getString(Res.string.brush_studio_asset_custom_prefix, "Paper") }
+        for (pattern in listOf(true, false)) {
+            val library = StudioPresets()
+            val reads = mutableMapOf<String, Int>()
+            val preview: suspend (String) -> ImageBitmap? = { file ->
+                val count = reads.getOrElse(file) { 0 } + 1
+                reads[file] = count
+                when {
+                    file == "broken.png" -> null
+                    file == "paper.png" && count == 1 -> null
+                    else -> ImageBitmap(16, 16)
+                }
+            }
+            val custom = mapOf("paper.png" to "Paper", "broken.png" to "Broken")
+            if (pattern) {
+                library.patterns = listOf("Linen.png")
+                library.customPatterns = custom
+                library.patternThumbnail = preview
+                library.importPattern = { _, _ -> }
+            } else {
+                library.maskTips = listOf("Linen.png")
+                library.customMaskTips = custom
+                library.maskTipThumbnail = preview
+                library.importMaskTip = { _, _ -> }
+            }
+            var selected = "Linen.png"
+            var open by mutableStateOf(true)
+            Panel(720, 560) {
+                RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                    if (open) {
+                        val select = { file: String -> selected = file }
+                        val dismiss = { open = false }
+                        if (pattern) StudioPatternPicker(library, selected, select, dismiss)
+                        else StudioBrushTipPicker(library, selected, select, dismiss, automatic = true)
+                    }
+                }
+            }.use { panel ->
+                panel.settleDialog()
+                assertTrue(panel.hasPreview(label))
+                assertEquals(mapOf("Linen.png" to 1, "paper.png" to 2, "broken.png" to 2), reads)
+                assertEquals("Linen.png", selected)
+                panel.click(Res.string.brush_studio_tip_filter_custom)
+                assertFalse(panel.hasPreview("Linen"))
+                val tile = panel.text(label).boundsInRoot.center
+                panel.click(tile.x, tile.y)
+                assertEquals("paper.png", selected)
+                assertFalse(open)
+            }
+        }
+    }
+
+    @Test fun replacingTheTextureWhileRetryingCancelsTheOldRead() {
+        val library = StudioPresets()
+        val pending = CompletableDeferred<ImageBitmap?>()
+        var attempts = 0
+        var cancelled = false
+        library.patternThumbnail = { file ->
+            when {
+                file == "new.png" -> ImageBitmap(16, 16)
+                ++attempts == 1 -> null
+                else -> try {
+                    pending.await()
+                } finally {
+                    cancelled = !pending.isCompleted
+                }
+            }
+        }
+        var asset by mutableStateOf("old.png")
+        Panel(72, 72) { StudioPatternThumb(library, asset) }.use { panel ->
+            panel.settleDialog()
+            assertEquals(2, attempts)
+            asset = "new.png"
+            panel.settleDialog()
+            assertTrue(cancelled)
+            pending.complete(ImageBitmap(16, 16))
+            panel.settleDialog()
+            assertTrue(panel.hasPreview("new"))
+            assertFalse(panel.hasPreview("old"))
+        }
+    }
+
     @Test fun replacingTransparentTexturesKeepsTheSameCheckerboardInBothThemes() {
         val state = StudioState().apply { appearance.followSystem = false }
         val library = state.presets

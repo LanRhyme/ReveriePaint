@@ -168,7 +168,13 @@ fun PaintingPatternThumbnail(
 ) {
     key(filename) {
         val bitmap by produceState<ImageBitmap?>(null) {
-            if (filename.isNotBlank()) value = thumbnail(filename)
+            if (filename.isBlank()) return@produceState
+            // Android's TipThumb and PatternThumb retry a failed first read once. Keep both
+            // loads in this tile's effect so filtering or replacing it also cancels the retry.
+            value = thumbnail(filename) ?: run {
+                withFrameNanos { }
+                thumbnail(filename)
+            }
         }
         val image = bitmap
         if (image != null) {
