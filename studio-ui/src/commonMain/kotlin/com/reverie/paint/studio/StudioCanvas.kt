@@ -29,6 +29,7 @@ import com.reverie.paint.model.computeEyedropperOffsetYDp
 import com.reverie.paint.studio.home.canvasBackdrop
 import com.reverie.paint.studio.home.rememberCanvasGrid
 import top.reverienook.revo.ui.RevoTheme
+import kotlin.time.TimeSource
 
 /** AWT mouse events have no pressure channel, even if their placeholder pressure varies. */
 internal fun PointerInputChange.canvasPressure(): Float =
@@ -57,6 +58,7 @@ interface CanvasInput {
     /** The live enclosure belongs to the captured gesture, independently of the selected tool. */
     val enclosePreview: FreehandPath? get() = null
     fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long = 0L, density: Float = 1f)
+    fun longPressPick(x: Float, y: Float) = down(x, y, 1f, StudioTool.Picker)
     fun move(x: Float, y: Float, pressure: Float, time: Long = 0L)
     fun up()
     fun cancel()
@@ -240,7 +242,25 @@ internal fun rememberChecker(): Brush {
     }
 }
 
-private enum class Gesture { None, Pan, Rotate, Zoom, Guide, Draw }
+private enum class Gesture { None, Pan, Rotate, Zoom, Guide, Pending, Draw }
+
+/** Keep only the original sample. Crossing the screen-space slop starts the stroke at that point. */
+internal class PendingCanvasPress(
+    val point: Offset, private val tool: StudioTool, private val pressure: Float, private val time: Long,
+    private val density: Float, sampling: StudioSampling,
+) {
+    private val start = TimeSource.Monotonic.markNow()
+    private val delay = sampling.longPressDelayMs
+    private val slop = sampling.longPressSlopDp * density
+    val remaining get() = delay - start.elapsedNow().inWholeMilliseconds
+    fun moved(to: Offset) = (to - point).getDistanceSquared() > slop * slop
+    fun draw(input: CanvasInput, doc: FloatArray) = input.down(doc[0], doc[1], pressure, tool, time, density)
+}
+
+private fun StudioSampling.pickerOffset(density: Float) = Offset(
+    computeEyedropperOffsetXDp(offset) * density,
+    computeEyedropperOffsetYDp(offset, loupe) * density,
+)
 
 private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor: StudioBrushCursor): Modifier =
     pointerInput(state, input) {
@@ -257,6 +277,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
         val pinch = QuickShapeViewportGesture()
         var navigatingShape = false
         var pickOffset = Offset.Unspecified
+        var longPicking = false
         fun mapPoint(point: Offset) {
             val sample = if (pickOffset.isSpecified) (point + pickOffset).also { state.sampling.samplePoint = it }
             else point
@@ -264,6 +285,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
         }
         fun cancelDraw() {
             guide = null
+            longPicking = false
             if (gesture != Gesture.Draw) return
             if (adjusting) state.cancelSelectionTolerance()
             input.cancel()
@@ -271,7 +293,29 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
         try {
             awaitPointerEventScope {
                 while (true) {
-                    val event = awaitPointerEvent()
+                    val pending = state.keyboard.pendingPress
+                    if (gesture == Gesture.Pending && pending == null) {
+                        gesture = Gesture.None
+                        cursor.clear()
+                    }
+                    val event = if (pending == null) awaitPointerEvent()
+                    else withTimeoutOrNull(pending.remaining) { awaitPointerEvent() }
+                    if (event == null) {
+                        // Escape or focus loss may have released the capture while the pointer was still.
+                        if (state.keyboard.pendingPress !== pending || state.busy || !state.sampling.longPressEnabled) {
+                            state.keyboard.cancel()
+                            gesture = Gesture.None
+                            cursor.clear()
+                            continue
+                        }
+                        state.keyboard.pendingPress = null
+                        pickOffset = state.sampling.pickerOffset(density)
+                        mapPoint(checkNotNull(pending).point)
+                        input.longPressPick(doc[0], doc[1])
+                        longPicking = true
+                        gesture = Gesture.Draw
+                        continue
+                    }
                     val draft = state.quickShape
                     if (draft.stage == ShapeStage.Editing || navigatingShape) {
                         val first = event.changes.firstOrNull { it.pressed }
@@ -308,8 +352,8 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                         zoom = null
                     }
                     // A second contact cancels the gesture even if it lifts before the first.
-                    if ((gesture == Gesture.Zoom || gesture == Gesture.Guide ||
-                            gesture == Gesture.Draw && input.enclosePreview != null) &&
+                    if ((gesture == Gesture.Zoom || gesture == Gesture.Guide || gesture == Gesture.Pending ||
+                            gesture == Gesture.Draw && (longPicking || input.enclosePreview != null)) &&
                         event.changes.any { it.id != pointer && it.pressed }
                     ) {
                         cancelDraw()
@@ -399,12 +443,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                                 // Alt/right-click is a direct sample. The dedicated tool follows the offset setting.
                                 state.tool != StudioTool.Picker || event.buttons.isSecondaryPressed ||
                                     event.keyboardModifiers.isAltPressed -> Offset.Zero
-                                else -> with(state.sampling) {
-                                    Offset(
-                                        computeEyedropperOffsetXDp(offset) * density,
-                                        computeEyedropperOffsetYDp(offset, loupe) * density,
-                                    )
-                                }
+                                else -> state.sampling.pickerOffset(density)
                             }
                             mapPoint(point)
                             val fill = tool == StudioTool.Fill
@@ -416,10 +455,31 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                                 state.toleranceDrag.begin(point, value, fill)
                             }
                             state.quickShape.constrained = event.keyboardModifiers.isShiftPressed
-                            input.down(doc[0], doc[1], pressure, tool, change.uptimeMillis, density)
-                            Gesture.Draw
+                            if (tool in brushTools && !draft.active && state.sampling.longPressEnabled &&
+                                (change.type == PointerType.Mouse || change.type == PointerType.Touch) &&
+                                event.changes.none { it.pressed && it.id != pointer }
+                            ) {
+                                state.keyboard.pendingPress = PendingCanvasPress(
+                                    point, tool, pressure, change.uptimeMillis, density, state.sampling,
+                                )
+                                Gesture.Pending
+                            } else {
+                                input.down(doc[0], doc[1], pressure, tool, change.uptimeMillis, density)
+                                Gesture.Draw
+                            }
                         }
                     } else if (gesture == Gesture.None) continue
+                    else if (gesture == Gesture.Pending) {
+                        if (pending == null || state.keyboard.pendingPress !== pending) continue
+                        if (!change.changedToUp() && !pending.moved(point)) {
+                            change.consume()
+                            continue
+                        }
+                        state.keyboard.pendingPress = null
+                        mapPoint(pending.point)
+                        pending.draw(input, doc)
+                        gesture = Gesture.Draw
+                    }
                     if (gesture == Gesture.Zoom && (point != last || change.changedToUp()) &&
                         zoom?.update(point, change.uptimeMillis, change.changedToUp()) != true
                     ) zoom = null
@@ -453,14 +513,15 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                             input.up()
                         }
                         state.keyboard.up()
+                        longPicking = false
                         guide = null
                         rotation = null
                         zoom = null
                         gesture = Gesture.None
                     }
-                    cursor.touching = gesture == Gesture.Draw
+                    cursor.touching = gesture == Gesture.Draw || gesture == Gesture.Pending
                     if (cursor.touching) cursor.pressure = input.cursorPressure
-                    if (gesture != Gesture.Draw && gesture != Gesture.None) {
+                    if (!cursor.touching && gesture != Gesture.None) {
                         cursor.position = Offset.Unspecified
                     }
                     change.consume()

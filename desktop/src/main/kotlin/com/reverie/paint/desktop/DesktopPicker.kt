@@ -16,6 +16,7 @@ internal class DesktopPicker(
     private val document: StudioDocument,
     val origin: StudioTool,
     val target: StudioTool?,
+    val held: Boolean = false,
     private val preview: (DesktopPicker, Int) -> Unit,
 ) : Runnable {
     private val queued = AtomicBoolean()

@@ -651,7 +651,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     pendingDownDocPos = docPos
                     pendingDownScreenPos = screenPos
                     pendingDownPressure = pressure
-                    val delayMs = (520L - (v.eyedropperSensitivity - 1) * 70L).coerceIn(200L, 600L)
+                    val delayMs = eyedropperHoldMillis(v.eyedropperSensitivity)
                     postDelayed(longPressRunnable, delayMs)
                 } else {
                     isPendingLongPress = false
@@ -684,7 +684,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 }
 
                 if (isPendingLongPress) {
-                    val moveSlopPx = (1.5f + (v.eyedropperSensitivity.coerceIn(1, 5) - 3) * 0.3f).coerceIn(0.6f, 2.5f) * density
+                    val moveSlopPx = eyedropperHoldSlopDp(v.eyedropperSensitivity) * density
                     val moveDist = hypot(screenPos.x - pendingDownScreenPos.x, screenPos.y - pendingDownScreenPos.y)
                     if (moveDist > moveSlopPx) {
                         removeCallbacks(longPressRunnable)
@@ -1649,7 +1649,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 pendingDownDocPos = docPos
                 pendingDownScreenPos = screenPos
                 pendingDownPressure = 1f
-                val delayMs = (520L - (v.eyedropperSensitivity - 1) * 70L).coerceIn(200L, 600L)
+                val delayMs = eyedropperHoldMillis(v.eyedropperSensitivity)
                 postDelayed(longPressRunnable, delayMs)
                 if (!v.penOnlyMode) {
                     setLocalCursorPos(screenPos.x, screenPos.y)
@@ -1743,7 +1743,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
             }
 
             if (isPendingLongPress) {
-                val moveSlopPx = (1.5f + (v.eyedropperSensitivity.coerceIn(1, 5) - 3) * 0.3f).coerceIn(0.6f, 2.5f) * density
+                val moveSlopPx = eyedropperHoldSlopDp(v.eyedropperSensitivity) * density
                 val moveDist = hypot(screenPos.x - pendingDownScreenPos.x, screenPos.y - pendingDownScreenPos.y)
                 if (moveDist > moveSlopPx) {
                     removeCallbacks(longPressRunnable)

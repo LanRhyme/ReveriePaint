@@ -119,7 +119,7 @@ internal class DesktopSession(
     var target by mutableStateOf<File?>(null)
         private set
 
-    val drawing get() = stroke != null || selection != null || colorSelection != null ||
+    val drawing get() = state.awaitingPick || stroke != null || selection != null || colorSelection != null ||
         fill != null || enclosure != null || picker != null || state.measure.dragging
 
     // Compose can exit the JVM before asynchronous disposal finishes. SIGTERM
@@ -951,6 +951,25 @@ internal class DesktopSession(
         workerDocument == original && Core.selectLasso(points, mode)
     }
 
+    override fun longPressPick(x: Float, y: Float) {
+        if (disposed || state.busy || drawing || error != null || !x.isFinite() || !y.isFinite()) return
+        state.history.dismiss()
+        startPicker(x, y, held = true)
+    }
+
+    private fun startPicker(x: Float, y: Float, held: Boolean) {
+        val origin = state.tool
+        val target = if (held) StudioTool.Brush else state.sampling.afterPick(origin != StudioTool.Picker, origin)
+        val gesture = DesktopPicker(
+            engine, display, state.sampling.picker, state.document, origin, target, held,
+        ) { active, value ->
+            publish { if (picker === active) state.sampling.picked = Color(value) }
+        }
+        picker = gesture
+        state.sampling.picked = Color.Transparent
+        gesture.move(x, y)
+    }
+
     override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
         if (!pressure.isFinite() || !density.isFinite() || density <= 0f || !x.isFinite() || !y.isFinite()) return
         val draft = state.quickShape
@@ -970,17 +989,7 @@ internal class DesktopSession(
             state.measure.begin(x, y, density, state.viewport.scale)
             return
         }
-        if (tool == StudioTool.Picker) {
-            val origin = state.tool
-            val target = state.sampling.afterPick(origin != StudioTool.Picker, origin)
-            val gesture = DesktopPicker(engine, display, state.sampling.picker, doc, origin, target) { active, value ->
-                publish { if (picker === active) state.sampling.picked = Color(value) }
-            }
-            picker = gesture
-            state.sampling.picked = Color.Transparent
-            gesture.move(x, y)
-            return
-        }
+        if (tool == StudioTool.Picker) return startPicker(x, y, held = false)
         if (tool.colorSelects) {
             lateinit var gesture: DesktopColorSelection
             gesture = DesktopColorSelection(
@@ -1209,9 +1218,12 @@ internal class DesktopSession(
             gesture.finish()
             if (!cancel) submit {
                 val picked = gesture.sample()
-                if (picked ushr 24 != 0) publish {
+                // Long press requires alpha > 5%. A direct picker accepts any non-transparent pixel.
+                val minAlpha = if (gesture.held) 13 else 1
+                if ((picked ushr 24) >= minAlpha) publish {
                     state.selectColor(Color(picked))
                     state.finishPicker(gesture.origin, gesture.target)
+                    state.actions.colorPicked()
                 }
             }
             return

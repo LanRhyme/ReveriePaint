@@ -419,7 +419,7 @@ internal fun CanvasTouchView.flushPendingEdgeFinger() {
         pendingDownDocPos = pendingEdgeDocPos
         pendingDownScreenPos = pendingEdgeScreenPos
         pendingDownPressure = 1f
-        val delayMs = (520L - (v.eyedropperSensitivity - 1) * 70L).coerceIn(200L, 600L)
+        val delayMs = eyedropperHoldMillis(v.eyedropperSensitivity)
         postDelayed(longPressRunnable, delayMs)
         if (!v.penOnlyMode) {
             setLocalCursorPos(pendingEdgeScreenPos.x, pendingEdgeScreenPos.y)

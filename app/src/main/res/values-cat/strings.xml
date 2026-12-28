@@ -1017,17 +1017,8 @@
     <string name="quick_layer_more_options">更多图层操作</string>
 
     <string name="settings_gesture_pen_hint">提示：多指手势不受笔模式影响，笔模式下照样能双指倒退一爪、三指抓回来喵</string>
-    <string name="settings_eyedropper_long_press_title">长按画布吸色</string>
     <string name="settings_eyedropper_long_press_stylus_desc">笔模式已开：手指和手写笔都能长按画布取色喵</string>
     <string name="settings_eyedropper_long_press_finger_desc">长按画布取色，笔模式下手指和手写笔都行喵</string>
-    <string name="settings_eyedropper_sensitivity">拾色灵敏度</string>
-    <string name="settings_eyedropper_level_summary">%1$d 段 · %2$s (%3$s)</string>
-    <string name="settings_eyedropper_level_suffix">%d段</string>
-    <string name="settings_eyedropper_speed_lowest">极低</string>
-    <string name="settings_eyedropper_speed_slow">较慢</string>
-    <string name="settings_eyedropper_speed_normal">标准</string>
-    <string name="settings_eyedropper_speed_fast">较快</string>
-    <string name="settings_eyedropper_speed_highest">极速</string>
     <string name="settings_eyedropper_stylus_in_pen_mode_title">笔模式下允许手写笔长按取色</string>
     <string name="settings_eyedropper_stylus_in_pen_mode_desc">关掉后笔模式下只有手指长按能取色，手写笔长按不触发喵</string>
     <string name="settings_eyedropper_footer_desc">说明：灵敏度越高，长按要等的时间越短；移动容差固定 1dp（挪出去就不触发）；开着笔模式时，长按取色会从手指无缝交给手写笔喵</string>
@@ -1249,7 +1240,6 @@
     <string name="selection_complete_sel">完成选区</string>
     <string name="selection_undo_point">倒退一爪点</string>
     <string name="selection_discard">不要了</string>
-    <string name="canvas_toast_color_picked">颜色吸好啦喵</string>
     <string name="canvas_toast_fit_reset">画布回到满屏啦喵</string>
     <string name="canvas_toast_group_not_drawable">图层组不能直接画，挑组里的图层吧喵</string>
     <string name="canvas_toast_filter_not_drawable">滤镜图层不能直接画，在普通图层画或者先栅格化喵</string>

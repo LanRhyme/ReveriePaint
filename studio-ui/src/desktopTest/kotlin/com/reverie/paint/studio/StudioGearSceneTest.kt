@@ -130,10 +130,11 @@ class StudioGearSceneTest {
                     scene.render(frame++ * 40_000_000L).close()
                 }
             }
-            fun find(label: String): SemanticsNode {
+            fun find(label: String, descriptionOnly: Boolean = false): SemanticsNode {
                 fun visit(node: SemanticsNode): SemanticsNode? {
                     val config = node.config
-                    if (config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true ||
+                    val textMatches = config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true
+                    if ((!descriptionOnly && textMatches) ||
                         config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
                     ) return node
                     return node.children.firstNotNullOfOrNull(::visit)
@@ -166,8 +167,8 @@ class StudioGearSceneTest {
                 assertTrue(assertNotNull(slider.config[SemanticsActions.SetProgress].action)(amount))
                 render()
             }
-            fun clickText(label: String) {
-                val action = generateSequence(find(label)) { it.parent }
+            fun clickText(label: String, descriptionOnly: Boolean = false) {
+                val action = generateSequence(find(label, descriptionOnly)) { it.parent }
                     .firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }
                 assertTrue(assertNotNull(action, label)(), label)
                 render()
@@ -285,6 +286,21 @@ class StudioGearSceneTest {
                 click(Res.string.panel_tab_settings)
                 val beforeColor = scrollForDetails()
                 click(Res.string.settings_color_title)
+                val switch = runBlocking { getString(Res.string.settings_eyedropper_long_press_title) }
+                assertTrue(state.sampling.longPressEnabled)
+                assertEquals(3, state.sampling.sensitivity)
+                clickText(runBlocking { getString(Res.string.settings_eyedropper_level_suffix, 5) })
+                assertEquals(5, state.sampling.sensitivity)
+                clickText(switch, descriptionOnly = true)
+                assertFalse(state.sampling.longPressEnabled)
+                clickText(switch, descriptionOnly = true)
+                assertTrue(state.sampling.longPressEnabled)
+                find(runBlocking {
+                    getString(
+                        Res.string.settings_eyedropper_level_summary,
+                        5, getString(Res.string.settings_eyedropper_speed_highest), "240ms",
+                    )
+                })
                 click(Res.string.settings_eyedropper_style_classic)
                 click(Res.string.settings_eyedropper_offset_top_left)
                 assertTrue(state.appearance.colorWheelCompareEnabled)

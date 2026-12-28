@@ -40,6 +40,8 @@ class StudioActions {
         show(text, if (horizontal) Res.drawable.ic_flip_horizontal else Res.drawable.ic_flip_vertical)
     }
 
+    fun colorPicked() = show(Res.string.canvas_toast_color_picked, Res.drawable.ic_picker)
+
     fun canvasFlip(horizontal: Boolean) {
         show(
             if (horizontal) Res.string.toast_canvas_flip_h_done else Res.string.toast_canvas_flip_v_done,

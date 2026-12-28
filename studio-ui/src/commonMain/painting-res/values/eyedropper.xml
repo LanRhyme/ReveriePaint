@@ -1,4 +1,14 @@
 <resources>
+    <string name="settings_eyedropper_long_press_title">Long Press Eyedropper</string>
+    <string name="settings_eyedropper_long_press_mouse_desc">Hold the left mouse button on the canvas to pick a color</string>
+    <string name="settings_eyedropper_sensitivity">Eyedropper Sensitivity</string>
+    <string name="settings_eyedropper_level_summary">Level %1$d · %2$s (%3$s)</string>
+    <string name="settings_eyedropper_level_suffix">L%1$d</string>
+    <string name="settings_eyedropper_speed_lowest">Lowest</string>
+    <string name="settings_eyedropper_speed_slow">Slow</string>
+    <string name="settings_eyedropper_speed_normal">Normal</string>
+    <string name="settings_eyedropper_speed_fast">Fast</string>
+    <string name="settings_eyedropper_speed_highest">Instant</string>
     <string name="settings_eyedropper_offset_title">Eyedropper Offset</string>
     <string name="settings_eyedropper_offset_desc">Offset pick point to avoid finger occlusion; choose Off for exact stylus tip picking</string>
     <string name="settings_eyedropper_style_title">Eyedropper Style</string>
@@ -10,4 +20,5 @@
     <string name="settings_eyedropper_offset_top">Top</string>
     <string name="settings_eyedropper_offset_top_left">Top-Left</string>
     <string name="settings_eyedropper_offset_top_right">Top-Right</string>
+    <string name="canvas_toast_color_picked">Color picked</string>
 </resources>

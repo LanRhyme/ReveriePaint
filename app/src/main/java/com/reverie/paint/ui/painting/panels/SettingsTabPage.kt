@@ -67,6 +67,7 @@ import com.reverie.paint.studio.SettingsInnerDivider
 import com.reverie.paint.core.*
 import com.reverie.paint.model.BackKeyAction
 import com.reverie.paint.studio.PaintingColorCompareSwitch
+import com.reverie.paint.studio.PaintingLongPressEyedropper
 import com.reverie.paint.studio.PaintingLoupeSettings
 import com.reverie.paint.model.GestureAction
 import com.reverie.paint.model.GestureConfig
@@ -81,7 +82,6 @@ import com.reverie.paint.ui.theme.paintShape
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoRadioButton
-import top.reverienook.revo.ui.RevoSegmentedBar
 import top.reverienook.revo.ui.RevoSwitch
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
@@ -693,91 +693,21 @@ internal fun SettingsTabPage(
                     )
 
                     SettingsCard {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(
-                                    stringResource(R.string.settings_eyedropper_long_press_title),
-                                    color = colors.text, fontSize = 13.sp,
-                                )
-                                Text(
-                                    if (vm.penOnlyMode) stringResource(R.string.settings_eyedropper_long_press_stylus_desc)
-                                    else stringResource(R.string.settings_eyedropper_long_press_finger_desc),
-                                    color = colors.subText,
-                                    fontSize = 11.sp,
-                                )
-                            }
-                            RevoSwitch(
-                                checked = vm.longPressEyedropperEnabled,
-                                onCheckedChange = { vm.updateLongPressEyedropperEnabled(it) },
-                            )
+                        val description = if (vm.penOnlyMode) R.string.settings_eyedropper_long_press_stylus_desc
+                        else R.string.settings_eyedropper_long_press_finger_desc
+                        val delayMs = when (vm.eyedropperSensitivity) {
+                            1 -> 600L
+                            2 -> 520L
+                            3 -> 450L
+                            4 -> 380L
+                            else -> 320L
                         }
-
+                        PaintingLongPressEyedropper(
+                            vm.longPressEyedropperEnabled, vm::updateLongPressEyedropperEnabled,
+                            vm.eyedropperSensitivity, vm::updateEyedropperSensitivity,
+                            delayMs, stringResource(description),
+                        )
                         if (vm.longPressEyedropperEnabled) {
-                            SettingsInnerDivider()
-
-                            val sensitivityLabels = listOf(
-                                stringResource(R.string.settings_eyedropper_speed_lowest),
-                                stringResource(R.string.settings_eyedropper_speed_slow),
-                                stringResource(R.string.settings_eyedropper_speed_normal),
-                                stringResource(R.string.settings_eyedropper_speed_fast),
-                                stringResource(R.string.settings_eyedropper_speed_highest),
-                            )
-                            val sensitivityTimes = listOf("600ms", "520ms", "450ms", "380ms", "320ms")
-                            val curIdx = (vm.eyedropperSensitivity - 1).coerceIn(0, 4)
-
-                            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        stringResource(R.string.settings_eyedropper_sensitivity),
-                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                        color = colors.text, fontSize = 13.sp,
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RevoTheme.corners.paintShape(4.dp))
-                                            .background(colors.panel)
-                                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                                    ) {
-                                        Text(
-                                            stringResource(
-                                                R.string.settings_eyedropper_level_summary,
-                                                vm.eyedropperSensitivity,
-                                                sensitivityLabels[curIdx],
-                                                sensitivityTimes[curIdx]
-                                            ),
-                                            color = colors.subText,
-                                            fontSize = 11.sp,
-                                        )
-                                    }
-                                }
-
-                                Spacer(Modifier.height(8.dp))
-
-                                RevoSegmentedBar(
-                                    count = 5,
-                                    selectedIndex = (vm.eyedropperSensitivity - 1).coerceIn(0, 4),
-                                    onSelect = { vm.updateEyedropperSensitivity(it + 1) },
-                                    modifier = Modifier.fillMaxWidth().height(32.dp),
-                                ) { index, active ->
-                                    Text(
-                                        stringResource(R.string.settings_eyedropper_level_suffix, index + 1),
-                                        color = if (active) colors.onAccent else colors.subText,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                    )
-                                }
-                            }
-
                             SettingsInnerDivider()
 
                             Row(

@@ -977,17 +977,8 @@
     <string name="quick_layer_more_options">その他のレイヤー操作</string>
 
     <string name="settings_gesture_pen_hint">ヒント：マルチタッチジェスチャーはペンモードの影響を受けません。スタイラスモードでも2本指タップで取り消し、3本指タップでやり直しが可能です</string>
-    <string name="settings_eyedropper_long_press_title">キャンバス長押しでスポイト</string>
     <string name="settings_eyedropper_long_press_stylus_desc">ペンモード有効：指またはスタイラスペンでの長押しスポイトに対応しています</string>
     <string name="settings_eyedropper_long_press_finger_desc">キャンバスを長押ししてスポイトします。ペンモード時は指とスタイラスペンの両方に対応します</string>
-    <string name="settings_eyedropper_sensitivity">スポイト感度</string>
-    <string name="settings_eyedropper_level_summary">レベル %1$d · %2$s (%3$s)</string>
-    <string name="settings_eyedropper_level_suffix">レベル%d</string>
-    <string name="settings_eyedropper_speed_lowest">最低</string>
-    <string name="settings_eyedropper_speed_slow">低速</string>
-    <string name="settings_eyedropper_speed_normal">通常</string>
-    <string name="settings_eyedropper_speed_fast">高速</string>
-    <string name="settings_eyedropper_speed_highest">最高速</string>
     <string name="settings_eyedropper_stylus_in_pen_mode_title">ペンモード時にスタイラスの長押しスポイトを許可</string>
     <string name="settings_eyedropper_stylus_in_pen_mode_desc">無効にすると、ペンモード時は指の長押しでのみスポイトが行われ、スタイラスの長押しではスポイトが起動しません</string>
     <string name="settings_eyedropper_footer_desc">説明：感度が高いほど長押しの判定時間が短くなります。移動許容量は1dp固定（これを超えて移動すると発動しません）。ペンモード有効時は、指による長押しからスタイラスの長押しへシームレスに切り替わります</string>
@@ -1209,7 +1200,6 @@
     <string name="selection_complete_sel">選択範囲を確定</string>
     <string name="selection_undo_point">ポイントを取り消し</string>
     <string name="selection_discard">選択を取り消す</string>
-    <string name="canvas_toast_color_picked">色をスポイトしました</string>
     <string name="canvas_toast_fit_reset">キャンバスを画面全体に合わせてリセットしました</string>
     <string name="canvas_toast_group_not_drawable">レイヤーグループには直接描画できません。グループ内のレイヤーを選択してください</string>
     <string name="canvas_toast_filter_not_drawable">フィルタレイヤーには直接描画できません。通常レイヤーで描画するかラスタライズしてください</string>

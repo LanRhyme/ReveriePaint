@@ -75,6 +75,13 @@ internal fun StudioGearColor(state: StudioState, back: () -> Unit) {
     val sample = state.sampling
     StudioGearSubPage(stringResource(Res.string.settings_color_title), back) {
         SettingsCard {
+            PaintingLongPressEyedropper(
+                sample.longPressEnabled, { sample.longPressEnabled = it },
+                sample.sensitivity, { sample.sensitivity = it },
+                sample.longPressDelayMs, stringResource(Res.string.settings_eyedropper_long_press_mouse_desc),
+            )
+        }
+        SettingsCard {
             PaintingLoupeSettings(sample.loupe, { sample.loupe = it }, sample.offset, { sample.offset = it })
         }
         SettingsCard {

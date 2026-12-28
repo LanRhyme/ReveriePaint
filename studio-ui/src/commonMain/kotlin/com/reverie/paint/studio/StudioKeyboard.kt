@@ -15,6 +15,7 @@ internal class StudioKeyboard(private val state: StudioState) {
     private var lastTime = 0L
     private var hold: Hold? = null
     private var contactTool: StudioTool? = null
+    var pendingPress: PendingCanvasPress? = null
     val contact get() = contactTool != null
     val zooming get() = contactTool == StudioTool.Zoom
     val holding get() = hold != null
@@ -72,6 +73,7 @@ internal class StudioKeyboard(private val state: StudioState) {
     }
 
     fun up() {
+        pendingPress = null
         contactTool = null
         if (hold?.released == true) finish(now)
     }
@@ -80,6 +82,7 @@ internal class StudioKeyboard(private val state: StudioState) {
     fun cancel() {
         state.toolPreview.clear()
         last = null
+        pendingPress = null
         contactTool = null
         state.handHeld = false
         if (hold != null) finish(now, force = true)

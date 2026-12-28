@@ -1,4 +1,14 @@
 <resources>
+    <string name="settings_eyedropper_long_press_title">長按畫布吸色</string>
+    <string name="settings_eyedropper_long_press_mouse_desc">在畫布上長按滑鼠左鍵取色</string>
+    <string name="settings_eyedropper_sensitivity">拾色靈敏度</string>
+    <string name="settings_eyedropper_level_summary">%1$d 段 · %2$s (%3$s)</string>
+    <string name="settings_eyedropper_level_suffix">%1$d段</string>
+    <string name="settings_eyedropper_speed_lowest">極低</string>
+    <string name="settings_eyedropper_speed_slow">較慢</string>
+    <string name="settings_eyedropper_speed_normal">標準</string>
+    <string name="settings_eyedropper_speed_fast">較快</string>
+    <string name="settings_eyedropper_speed_highest">極速</string>
     <string name="settings_eyedropper_offset_title">取色點偏移</string>
     <string name="settings_eyedropper_offset_desc">取色位置偏移到手指上方，避免手指遮擋中心點</string>
     <string name="settings_eyedropper_offset_none">無</string>
@@ -10,4 +20,5 @@
     <string name="settings_eyedropper_style_classic">經典分離</string>
     <string name="settings_eyedropper_style_classic_desc">色環懸浮在取色點十字上方，保留經典分離佈局</string>
     <string name="settings_eyedropper_style_title">取色環樣式</string>
+    <string name="canvas_toast_color_picked">已吸取顏色</string>
 </resources>

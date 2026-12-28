@@ -9,6 +9,8 @@ import com.reverie.paint.model.EyedropperLoupeStyle
 import com.reverie.paint.model.EyedropperOffsetDirection
 import com.reverie.paint.model.LayerSampling
 import com.reverie.paint.model.PickerAfterAction
+import com.reverie.paint.model.eyedropperHoldMillis
+import com.reverie.paint.model.eyedropperHoldSlopDp
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
 
@@ -57,6 +59,16 @@ class StudioSampling {
         set(value) { pickerSource = select(pickerSource, value) }
 
     var picked by mutableStateOf<Color?>(null)
+    var longPressEnabled by mutableStateOf(true)
+    private var sensitivityLevel by mutableIntStateOf(3)
+    var sensitivity: Int
+        get() = sensitivityLevel
+        set(value) { sensitivityLevel = value.coerceIn(1, 5) }
+
+    // Match CanvasTouchViewTouchDispatch for both the hold time and the distance that starts a stroke.
+    val longPressDelayMs: Long get() = eyedropperHoldMillis(sensitivity)
+    val longPressSlopDp: Float get() = eyedropperHoldSlopDp(sensitivity)
+
     var loupe by mutableStateOf(EyedropperLoupeStyle.CENTERED)
     var offset by mutableStateOf(EyedropperOffsetDirection.TOP)
     internal var samplePoint by mutableStateOf(Offset.Unspecified)

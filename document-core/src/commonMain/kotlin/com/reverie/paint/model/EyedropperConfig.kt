@@ -4,6 +4,11 @@
 
 package com.reverie.paint.model
 
+/** The delay and slop apply to the original screen contact, independently of document zoom. */
+fun eyedropperHoldMillis(sensitivity: Int): Long = 520L - (sensitivity.coerceIn(1, 5) - 1) * 70L
+
+fun eyedropperHoldSlopDp(sensitivity: Int): Float = 1.5f + (sensitivity.coerceIn(1, 5) - 3) * .3f
+
 enum class EyedropperLoupeStyle(val id: String) {
     /** 圆环中心十字即为实际采样点 (新默认) */
     CENTERED("centered"),

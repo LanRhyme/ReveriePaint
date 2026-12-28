@@ -231,6 +231,8 @@ class StudioCanvasTest {
             assertTrue(pressed.isEmpty())
 
             val beforeInk = view.view
+            // Exercise scrolling during an actual stroke, without the initial picker decision.
+            state.sampling.longPressEnabled = false
             pointer(PointerEventType.Press, button = PointerButton.Primary, shift = false)
             assertEquals(listOf(StudioTool.Brush), pressed)
             pointer(PointerEventType.Scroll, button = PointerButton.Primary, shift = false, delta = -1f)
@@ -238,6 +240,7 @@ class StudioCanvasTest {
             pointer(PointerEventType.Release, button = PointerButton.Primary, shift = false)
             assertEquals(beforeInk, view.view)
             assertTrue(ended)
+            state.sampling.longPressEnabled = true
             for (button in listOf(PointerButton.Primary, PointerButton.Secondary)) {
                 val alt = button == PointerButton.Primary
                 pointer(PointerEventType.Press, button = button, shift = false, alt = alt)
@@ -344,8 +347,91 @@ class StudioCanvasTest {
                 buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary,
             )
             assertNull(flash.image)
+            assertTrue(state.awaitingPick)
+            assertTrue(points.isEmpty())
+            scene.sendPointerEvent(
+                PointerEventType.Release, Offset(270f, 200f), type = PointerType.Mouse,
+                buttons = PointerButtons(), button = PointerButton.Primary,
+            )
             assertEquals(1, points.size)
             assertSame(doc, state.document)
+        }
+    }
+
+    @Test fun pendingPressCanBeCancelledOrBecomeAnImmediateStrokeWithoutLosingItsFirstPoint() {
+        ImageComposeScene(900, 700, Density(1f)) { StudioCanvas(state, input, {}) }.withScene { scene ->
+            scene.render(0L).close()
+            val point = Offset(450f, 350f)
+            fun send(type: PointerEventType, dx: Float = 0f) {
+                scene.sendPointerEvent(
+                    type, point + Offset(dx, 0f), type = PointerType.Mouse,
+                    buttons = PointerButtons(isPrimaryPressed = type != PointerEventType.Release),
+                    button = if (type == PointerEventType.Move) null else PointerButton.Primary,
+                )
+            }
+            send(PointerEventType.Press)
+            assertTrue(state.awaitingPick)
+            state.cancelShortcutInput()
+            send(PointerEventType.Release)
+            assertTrue(points.isEmpty())
+            assertFalse(ended)
+            send(PointerEventType.Press)
+            send(PointerEventType.Move, 1f)
+            assertTrue(state.awaitingPick)
+            send(PointerEventType.Move, 4f)
+            assertFalse(state.awaitingPick)
+            assertEquals(Offset(512f, 320f), points.first())
+            assertEquals(2, points.size)
+            send(PointerEventType.Release, 4f)
+            assertTrue(ended)
+            state.sampling.longPressEnabled = false
+            send(PointerEventType.Press)
+            assertFalse(state.awaitingPick)
+            assertEquals(3, points.size)
+            send(PointerEventType.Release)
+        }
+    }
+
+    @Test fun holdingEraserUsesOffsetLoupeAndTracksDragWithoutAnInkDown() {
+        state.tool = StudioTool.Eraser
+        state.sampling.sensitivity = 5
+        val tools = mutableListOf<StudioTool>()
+        val adapter = object : CanvasInput by input {
+            override fun longPressPick(x: Float, y: Float) {
+                tools += StudioTool.Picker
+                points += Offset(x, y)
+            }
+        }
+        ImageComposeScene(900, 700, Density(1f)) { StudioCanvas(state, adapter, {}) }.withScene { scene ->
+            scene.render(0L).close()
+            val press = Offset(450f, 414f)
+            scene.sendPointerEvent(
+                PointerEventType.Press, press, type = PointerType.Mouse,
+                buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary,
+            )
+            assertTrue(state.awaitingPick)
+            assertTrue(points.isEmpty())
+            val start = System.nanoTime()
+            while (tools.isEmpty() && System.nanoTime() - start < 3_000_000_000L) {
+                Thread.sleep(15)
+                scene.render(System.nanoTime() - start).close()
+            }
+            assertEquals(listOf(StudioTool.Picker), tools)
+            assertEquals(Offset(450f, 350f), state.sampling.samplePoint)
+            assertEquals(listOf(Offset(512f, 320f)), points)
+            val end = press + Offset(40f, 0f)
+            scene.sendPointerEvent(
+                PointerEventType.Move, end, type = PointerType.Mouse,
+                buttons = PointerButtons(isPrimaryPressed = true),
+            )
+            assertEquals(Offset(490f, 350f), state.sampling.samplePoint)
+            scene.sendPointerEvent(
+                PointerEventType.Release, end, type = PointerType.Mouse,
+                buttons = PointerButtons(), button = PointerButton.Primary,
+            )
+            assertTrue(ended)
+            assertFalse(state.awaitingPick)
+            assertEquals(2, points.size)
         }
     }
 
@@ -387,6 +473,9 @@ class StudioCanvasTest {
             StudioCanvas(state, input, { drawDisplayTiles(tiles, it) })
         }.withScene { scene ->
             scene.render(0L).close()
+            // Deliver the initial layout and focus effects before injecting the only hover event.
+            Snapshot.sendApplyNotifications()
+            scene.render(8_000_000L).close()
             scene.sendPointerEvent(PointerEventType.Move, Offset(450f, 350f), type = PointerType.Mouse)
             fun dotShown(time: Long): Boolean {
                 Snapshot.sendApplyNotifications()

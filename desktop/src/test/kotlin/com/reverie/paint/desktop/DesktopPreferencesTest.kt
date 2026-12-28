@@ -95,6 +95,38 @@ class DesktopPreferencesTest {
         checkGallery(DesktopPreferences(root).also { it.restore(StudioState()) })
     }
 
+    @Test fun longPressPickerKeepsTheLevelWhileDisabledAndBoundsInvalidPreferences() {
+        val prefs = DesktopPreferences(root)
+        val state = StudioState().also(prefs::restore)
+        with(state.sampling) {
+            assertTrue(longPressEnabled)
+            assertEquals(3, sensitivity)
+            assertEquals(380L, longPressDelayMs)
+            assertEquals(1.5f, longPressSlopDp)
+            sensitivity = 5
+            longPressEnabled = false
+        }
+        prefs.save(state)
+        fun restored() = StudioState().also(DesktopPreferences(root)::restore).sampling
+        with(restored()) {
+            assertFalse(longPressEnabled)
+            assertEquals(5, sensitivity)
+            assertEquals(240L, longPressDelayMs)
+            assertEquals(2.1f, longPressSlopDp, .001f)
+        }
+        file.appendText("\nlong_press_eyedropper_enabled=oops\neyedropper_sensitivity=-1\n")
+        with(restored()) {
+            assertTrue(longPressEnabled)
+            assertEquals(1, sensitivity)
+            assertEquals(520L, longPressDelayMs)
+            assertEquals(.9f, longPressSlopDp, .001f)
+        }
+        file.appendText("\neyedropper_sensitivity=7\n")
+        assertEquals(5, restored().sensitivity)
+        file.appendText("\neyedropper_sensitivity=bad\n")
+        assertEquals(3, restored().sensitivity)
+    }
+
     @Test fun colorSelectionRestoresAllModifiersButNeverATemporaryReference() {
         val prefs = DesktopPreferences(root)
         val state = StudioState().also(prefs::restore)

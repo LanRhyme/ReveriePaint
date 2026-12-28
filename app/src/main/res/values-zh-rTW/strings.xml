@@ -977,17 +977,8 @@
     <string name="quick_layer_more_options">更多圖層操作</string>
 
     <string name="settings_gesture_pen_hint">提示：多指觸控手勢不受筆模式影響，手寫筆模式下依然可以直接使用雙指撤銷與三指重做</string>
-    <string name="settings_eyedropper_long_press_title">長按畫布吸色</string>
     <string name="settings_eyedropper_long_press_stylus_desc">筆模式已開啟：支援手指或手寫筆長按畫布取色</string>
     <string name="settings_eyedropper_long_press_finger_desc">長按畫布取色，筆模式下支援手指與手寫筆取色</string>
-    <string name="settings_eyedropper_sensitivity">拾色靈敏度</string>
-    <string name="settings_eyedropper_level_summary">%1$d 段 · %2$s (%3$s)</string>
-    <string name="settings_eyedropper_level_suffix">%d段</string>
-    <string name="settings_eyedropper_speed_lowest">極低</string>
-    <string name="settings_eyedropper_speed_slow">較慢</string>
-    <string name="settings_eyedropper_speed_normal">標準</string>
-    <string name="settings_eyedropper_speed_fast">較快</string>
-    <string name="settings_eyedropper_speed_highest">極速</string>
     <string name="settings_eyedropper_stylus_in_pen_mode_title">筆模式下允許手寫筆長按取色</string>
     <string name="settings_eyedropper_stylus_in_pen_mode_desc">關閉後在筆模式下僅允許手指長按取色，手寫筆長按不觸發取色</string>
     <string name="settings_eyedropper_footer_desc">說明：靈敏度越高，長按觸發時間越短；移動容差固定為 1dp（移動超過即不觸發），筆模式開啟時，長按取色由手指觸控無縫轉換為手寫筆長按</string>
@@ -1209,7 +1200,6 @@
     <string name="selection_complete_sel">完成選區</string>
     <string name="selection_undo_point">撤銷點</string>
     <string name="selection_discard">放棄</string>
-    <string name="canvas_toast_color_picked">已吸取顏色</string>
     <string name="canvas_toast_fit_reset">畫布已平滑滿屏復位</string>
     <string name="canvas_toast_group_not_drawable">圖層組不可直接繪製，請選擇組內圖層</string>
     <string name="canvas_toast_filter_not_drawable">濾鏡圖層不可直接繪製，請在普通圖層繪製或柵格化</string>

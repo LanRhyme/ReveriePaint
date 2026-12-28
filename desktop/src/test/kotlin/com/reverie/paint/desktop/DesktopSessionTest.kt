@@ -2413,6 +2413,40 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun heldPickerCommitsOnlyOnAnOpaqueReleaseAndRestoresBrushWithoutEditingPixels() {
+        edit {
+            state.color = Color.Red
+            down(32f, 36f, 1f, StudioTool.Brush)
+            up()
+        }
+        val original = state.document
+        edit {
+            state.tool = StudioTool.Eraser
+            state.sampling.after = PickerAfterAction.PREVIOUS
+            state.color = Color.Blue
+            longPressPick(32f, 36f)
+            cancel()
+            longPressPick(32f, 36f)
+            move(900f, 400f, 1f)
+            up()
+        }
+        assertEquals(Color.Blue, state.color)
+        assertEquals(StudioTool.Eraser, state.tool)
+        assertNull(state.sampling.picked)
+        edit {
+            longPressPick(900f, 400f)
+            move(32f, 36f, 1f)
+            assertEquals(Color.Blue, state.color)
+            up()
+        }
+        assertEquals(Color.Red, state.color)
+        assertEquals(StudioTool.Brush, state.tool)
+        assertEquals(original, state.document)
+        assertEquals(Color.Red.toArgb(), pixel(32, 36))
+        assertFalse(session.drawing)
+    }
+
+    @Test
     fun pickerRestoresTheGradientShapeAndTheNextStrokeUsesIt() {
         event { session.create(64, 64, transparent = true) }
         waitForIo()

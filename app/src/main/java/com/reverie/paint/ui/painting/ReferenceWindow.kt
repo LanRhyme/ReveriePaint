@@ -80,6 +80,7 @@ import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.computeEyedropperOffsetXDp
 import com.reverie.paint.model.computeEyedropperOffsetYDp
+import com.reverie.paint.model.eyedropperHoldMillis
 import com.reverie.paint.model.isFloatingWindowUnpositioned
 import com.reverie.paint.model.resolveCollapseTransitionOrigin
 import com.reverie.paint.model.shouldUseDarkEyedropperCrosshair
@@ -450,7 +451,7 @@ fun ReferenceWindow(
                             if (vm.referenceActiveTab == 0) vm.referenceImages.isNotEmpty()
                             else (vm.displayBitmap != null)
                         )
-                        val delayMs = (520L - (vm.eyedropperSensitivity - 1) * 70L).coerceIn(200L, 600L)
+                        val delayMs = eyedropperHoldMillis(vm.eyedropperSensitivity)
                         val touchSlop = viewConfiguration.touchSlop
 
                         var earlyAction: String? = null

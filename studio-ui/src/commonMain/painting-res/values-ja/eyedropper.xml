@@ -1,4 +1,14 @@
 <resources>
+    <string name="settings_eyedropper_long_press_title">キャンバス長押しでスポイト</string>
+    <string name="settings_eyedropper_long_press_mouse_desc">キャンバス上でマウスの左ボタンを長押しして色を取得します</string>
+    <string name="settings_eyedropper_sensitivity">スポイト感度</string>
+    <string name="settings_eyedropper_level_summary">レベル %1$d · %2$s (%3$s)</string>
+    <string name="settings_eyedropper_level_suffix">レベル%1$d</string>
+    <string name="settings_eyedropper_speed_lowest">最低</string>
+    <string name="settings_eyedropper_speed_slow">低速</string>
+    <string name="settings_eyedropper_speed_normal">通常</string>
+    <string name="settings_eyedropper_speed_fast">高速</string>
+    <string name="settings_eyedropper_speed_highest">最高速</string>
     <string name="settings_eyedropper_offset_title">スポイト位置のオフセット</string>
     <string name="settings_eyedropper_offset_desc">指で隠れないよう、スポイト位置を指の上方にずらします</string>
     <string name="settings_eyedropper_offset_none">なし</string>
@@ -10,4 +20,5 @@
     <string name="settings_eyedropper_style_classic">クラシック (分離)</string>
     <string name="settings_eyedropper_style_classic_desc">カラーリングをスポイト位置の十字の上に表示し、古典的な分離レイアウトを維持します</string>
     <string name="settings_eyedropper_style_title">スポイトリングのスタイル</string>
+    <string name="canvas_toast_color_picked">色をスポイトしました</string>
 </resources>

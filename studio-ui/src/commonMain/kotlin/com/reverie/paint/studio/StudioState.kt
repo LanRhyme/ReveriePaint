@@ -329,6 +329,7 @@ class StudioState {
     var shortcuts by mutableStateOf(StudioShortcuts.Default)
     var shortcutBehavior by mutableStateOf(com.reverie.paint.model.ShortcutBehavior())
     internal val keyboard = StudioKeyboard(this)
+    val awaitingPick get() = keyboard.pendingPress != null
     internal val toolPreview = StudioToolPreview()
     var resourcePacks by mutableStateOf<List<ResourcePack>>(emptyList())
     var gradient by mutableStateOf(StudioGradient())

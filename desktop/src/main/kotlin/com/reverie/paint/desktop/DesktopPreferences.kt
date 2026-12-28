@@ -312,6 +312,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         ).normalized(allowReference = false)
         state.sampling.picker = read("picker_sample")?.toIntOrNull()?.takeIf { it in 0..1 } ?: 1
         state.sampling.after = PickerAfterAction.fromId(read("picker_after_action"))
+        state.sampling.longPressEnabled = read("long_press_eyedropper_enabled")?.toBooleanStrictOrNull() ?: true
+        state.sampling.sensitivity = read("eyedropper_sensitivity")?.toIntOrNull() ?: 3
         state.sampling.loupe = EyedropperLoupeStyle.fromId(read("eyedropper_loupe_style"))
         state.sampling.offset = EyedropperOffsetDirection.fromId(read("eyedropper_offset_direction"))
         state.lasso.mode = read("lasso_sub_mode")?.toIntOrNull() ?: 0
@@ -460,6 +462,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
                 setProperty("enc_erase", erase.toString())
             }
             setProperty("picker_sample", state.sampling.pickerBase.toString())
+            setProperty("long_press_eyedropper_enabled", state.sampling.longPressEnabled.toString())
+            setProperty("eyedropper_sensitivity", state.sampling.sensitivity.toString())
             setProperty("eyedropper_loupe_style", state.sampling.loupe.id)
             setProperty("eyedropper_offset_direction", state.sampling.offset.id)
             state.sampling.after?.let { setProperty("picker_after_action", it.id) }
