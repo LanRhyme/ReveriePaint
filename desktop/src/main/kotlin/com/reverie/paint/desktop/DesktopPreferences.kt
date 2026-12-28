@@ -377,8 +377,9 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         homePaletteMode = read("home_palette_mode")?.toIntOrNull()?.coerceIn(0, 1) ?: 0
         directory = path("directory")
         recent = (0 until MAX_RECENT).mapNotNull { path("recent_$it") ?: path("recent.$it") }
-        gallery = ((0 until MAX_GALLERY).mapNotNull { path("gallery_$it") } + recent).distinct().take(MAX_GALLERY)
-        values.restoreGalleryFolders(galleryFolders, gallery)
+        val indexedGallery = List(MAX_GALLERY) { path("gallery_$it") }
+        gallery = (indexedGallery.filterNotNull() + recent).distinct().take(MAX_GALLERY)
+        values.restoreGalleryFolders(galleryFolders, gallery, indexedGallery)
     }
 
     @Throws(IOException::class)

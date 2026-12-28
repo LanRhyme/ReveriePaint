@@ -383,14 +383,9 @@ fun HomeGallery(
             GalleryBarVisibility(selecting && onForget != null, Modifier.align(Alignment.BottomCenter)) {
                 val selectedArt = entries.filter { it.folder == null && it.artwork.key in selection }.map { it.artwork }
                 GallerySelectionActions(
-                    colors, selection.size, canShareOrDuplicate = selectedArt.size == selection.size,
+                    colors, selection.size, canShareOrDuplicate = selectedArt.isNotEmpty(),
                     surface = capsule, deleteText = remove,
-                    onCopyFiles = files?.copyFiles?.let { copy ->
-                        {
-                            if (selectedArt.size == selection.size) copy(selectedArt)
-                            else notify(GalleryNotice(Res.string.gallery_select_files_only))
-                        }
-                    },
+                    onCopyFiles = files?.copyFiles?.let { copy -> { copy(selectedArt) } },
                     onDuplicate = if (files == null) null else ({
                         files.duplicate(selectedArt)
                         stopSelecting()

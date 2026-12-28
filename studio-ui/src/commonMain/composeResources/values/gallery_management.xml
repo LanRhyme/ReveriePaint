@@ -43,7 +43,6 @@
     <string name="gallery_duplicate_failed">Some copies could not be created. Check available space and folder permissions.</string>
     <string name="gallery_rename_invalid_file">Enter a valid file name without an extension</string>
     <string name="gallery_copy_files">Copy files</string>
-    <string name="gallery_select_files_only">Deselect stacks to copy files.</string>
     <string name="gallery_files_copied">Files copied. Paste them into a folder.</string>
     <string name="gallery_copy_files_failed">No files copied. Check the selected files and refresh the gallery.</string>
 </resources>

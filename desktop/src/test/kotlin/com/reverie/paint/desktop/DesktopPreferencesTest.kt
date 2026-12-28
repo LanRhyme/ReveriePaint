@@ -70,6 +70,31 @@ class DesktopPreferencesTest {
         }
     }
 
+    @Test fun galleryRestoresMembershipAndCoverFromTheNormalizedPathAfterAnInvalidEntry() {
+        val artwork = root.resolve("Sketch 0.ora")
+        val stored = root.invariantSeparatorsPath + "/Drafts/../Sketch 0.ora"
+        file.writeText(
+            """
+            version=1
+            gallery_folder_0=Books
+            gallery_0=relative.ora
+            gallery_1=$stored
+            gallery_member_1=0
+            gallery_cover_0=1
+            """.trimIndent(),
+        )
+        val prefs = DesktopPreferences(root)
+        val state = StudioState().also(prefs::restore)
+        fun checkGallery(restored: DesktopPreferences) {
+            assertEquals(listOf(artwork), restored.gallery)
+            assertEquals(mapOf(artwork.path to "Books"), restored.galleryFolders.membership)
+            assertEquals(mapOf("Books" to artwork.path), restored.galleryFolders.covers)
+        }
+        checkGallery(prefs)
+        prefs.save(state)
+        checkGallery(DesktopPreferences(root).also { it.restore(StudioState()) })
+    }
+
     @Test fun colorSelectionRestoresAllModifiersButNeverATemporaryReference() {
         val prefs = DesktopPreferences(root)
         val state = StudioState().also(prefs::restore)

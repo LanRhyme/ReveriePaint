@@ -152,7 +152,6 @@ class GallerySceneTest {
         val folders = GalleryFolders()
         var artworks by mutableStateOf(emptyList<HomeArtwork>())
         var result = ""
-        var notice = ""
         var back: (() -> Unit)? = null
         var overlay = false
         var selecting = false
@@ -163,9 +162,9 @@ class GallerySceneTest {
         var both = ""
         var search = ""
         var copyFiles = ""
-        var filesOnly = ""
         var duplicate = ""
         var copies = emptyList<HomeArtwork>()
+        val duplicates = mutableListOf<List<HomeArtwork>>()
         val scene = ImageComposeScene(920, 700) {
             create = stringResource(Res.string.home_new_canvas)
             importLabel = stringResource(Res.string.common_import)
@@ -174,25 +173,26 @@ class GallerySceneTest {
             both = stringResource(Res.string.gallery_selected_count, 2)
             search = stringResource(Res.string.common_search)
             copyFiles = stringResource(Res.string.gallery_copy_files)
-            filesOnly = stringResource(Res.string.gallery_select_files_only)
             duplicate = stringResource(Res.string.home_draft_duplicate)
-            HomeGallery(
-                artworks, { null }, { item, bounds ->
-                    assertFalse(assertNotNull(bounds).isEmpty)
-                    result = item.key
-                }, { result = "create" }, { result = "import" },
-                folders = folders,
-                files = GalleryFileActions(
-                    rename = { _, _, _ -> fail("Unexpected rename") },
-                    duplicate = { fail("Copy files must not create duplicates") },
-                    copyPath = { fail("Copy files must not copy paths") },
-                    copyFiles = { copies = it },
-                ),
-                onMessage = { notice = it },
-                onForget = { fail("Selection mode must not remove an artwork without confirmation") },
-                onOverlayChange = { overlay = it }, registerBack = { back = it },
-                onSelectionModeChange = { selecting = it },
-            )
+            // Selection uses a manual frame clock. Keep real-time entrance delays out of that clock.
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                HomeGallery(
+                    artworks, { null }, { item, bounds ->
+                        assertFalse(assertNotNull(bounds).isEmpty)
+                        result = item.key
+                    }, { result = "create" }, { result = "import" },
+                    folders = folders,
+                    files = GalleryFileActions(
+                        rename = { _, _, _ -> fail("Unexpected rename") },
+                        duplicate = { duplicates.add(it) },
+                        copyPath = { fail("Copy files must not copy paths") },
+                        copyFiles = { copies = it },
+                    ),
+                    onForget = { fail("Selection mode must not remove an artwork without confirmation") },
+                    onOverlayChange = { overlay = it }, registerBack = { back = it },
+                    onSelectionModeChange = { selecting = it },
+                )
+            }
         }
         var clock = 0L
         fun render() {
@@ -333,24 +333,30 @@ class GallerySceneTest {
             findText(both)
             assertTrue(folders.membership.isEmpty())
             assertNotNull(back).invoke()
+            folders.add("inside", "Collection")
+            artworks = original + HomeArtwork("inside", "Inside", 1)
             render()
             click(select)
             drag()
             findText(both)
             click(copyFiles)
-            assertEquals(filesOnly, notice)
-            assertTrue(copies.isEmpty())
+            assertEquals(original, copies)
+            assertTrue(duplicates.isEmpty())
             findText(both)
-            notice = ""
             drag()
             findText(none)
             click("Collection", card = true)
-            click(copyFiles)
-            assertEquals(filesOnly, notice)
-            assertTrue(copies.isEmpty())
-            assertTrue(folders.membership.isEmpty())
-            assertNotNull(back).invoke()
-            render()
+            for (action in listOf(copyFiles, duplicate)) {
+                val nodes = generateSequence(findText(action)) { it.parent }
+                assertTrue(nodes.none { SemanticsActions.OnClick in it.config })
+            }
+            click("Artwork", card = true)
+            findText(both)
+            click(duplicate)
+            assertEquals(listOf(original), duplicates)
+            assertEquals(mapOf("inside" to "Collection"), folders.membership)
+            assertFalse(selecting)
+            assertFalse(overlay)
             drag()
             assertEquals("", result)
             assertEquals("Collection", folders.membership["work"])

@@ -197,7 +197,7 @@ fun GallerySelectionActions(
                     iconRes = Res.drawable.ic_copy,
                     label = stringResource(Res.string.gallery_copy_files),
                     colors = colors,
-                    enabled = hasSelection,
+                    enabled = canShare,
                     onClick = onCopyFiles,
                 )
                 ActionDivider(colors)
