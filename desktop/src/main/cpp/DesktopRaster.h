@@ -302,6 +302,7 @@ public:
     bool selectEllipse(int x, int y, int width, int height, int mode = 0);
     bool selectLasso(std::vector<int32_t> points, int mode = 0);
     bool invertSelection();
+    bool adjustSelection(int expand, int smooth, int feather);
     bool applySelectionModifiers(int expand, int smooth, int feather);
     bool colorSelection(ColorSelection options, bool preview);
     bool updateSelectionPreview(int tolerance);
@@ -398,6 +399,7 @@ private:
         Document state;
         size_t bytes;
         bool restoreSelection;
+        bool selectionOnly = false;
     };
     struct Point {
         float x;
@@ -486,6 +488,8 @@ private:
     void markFull();
     void resetUndoHistory();
     void trimUndo();
+    void commitSelection(SelectionRegion next);
+    void restoreHistory(History &step, History &inverse);
     void commit(Document next, size_t cost = 0, bool restoreSelection = false);
     void commitLayer(std::shared_ptr<Raster> image, const SelectionRegion *selection = nullptr);
     void commitResize(Document next);

@@ -105,6 +105,67 @@ class DesktopSelectionCoverageTest {
         assertEquals(SelectionShape.Ellipse, Core.info().selection?.shape)
     }
 
+    @Test fun standaloneAdjustmentsAccumulateAndResetTheSliderBaselineWithoutDirtyingTheFile() {
+        assertTrue(Core.newDocument(31, 1, 0))
+        assertFalse(Core.adjustSelection(4, 0, 0))
+        assertTrue(Core.setSelection(15, 0, 1, 1))
+        assertTrue(Core.applySelectionModifiers(1, 0, 0))
+        val original = Core.info()
+        assertEquals(SelectionRect(14, 0, 3, 1), original.selection)
+        assertTrue(Core.adjustSelection(4, 0, 0))
+        assertTrue(Core.adjustSelection(4, 0, 0))
+        assertEquals(original.copy(undoCount = 2, selection = SelectionRect(6, 0, 19, 1)), Core.info())
+        assertTrue(Core.applySelectionModifiers(0, 0, 0))
+        assertEquals(SelectionRect(6, 0, 19, 1), Core.info().selection)
+        assertTrue(Core.undo())
+        assertEquals(SelectionRect(10, 0, 11, 1), Core.info().selection)
+        assertTrue(Core.undo())
+        assertEquals(original.copy(redoCount = 2), Core.info())
+        assertTrue(Core.redo())
+        assertTrue(Core.adjustSelection(-4, 0, 0))
+        assertEquals(original.copy(undoCount = 2), Core.info())
+        assertTrue(Core.adjustSelection(-4, 0, 0))
+        assertNull(Core.info().selection)
+        assertTrue(Core.undo())
+        assertEquals(original.copy(undoCount = 2, redoCount = 1), Core.info())
+    }
+
+    @Test fun standaloneSmoothingRemovesSpecksAndFillsNotchesAsOneUndoStep() {
+        val row = ByteArray(15) { if (it == 0 || it in 4..6 || it in 8..10) (-1).toByte() else 0 }
+        open(15, 1, IntArray(15) { ink }, row)
+        val original = Core.info()
+        assertTrue(Core.adjustSelection(0, 1, 0))
+        val smoothed = original.copy(undoCount = 1, selection = SelectionRect(4, 0, 7, 1))
+        assertEquals(smoothed, Core.info())
+        assertTrue(Core.undo())
+        assertEquals(original.copy(redoCount = 1), Core.info())
+        assertTrue(Core.redo())
+        assertEquals(smoothed, Core.info())
+        assertContentEquals(row, Core.storedSelectionMask("0"))
+        assertContentEquals(IntArray(15) { ink }, read())
+    }
+
+    @Test fun standaloneFeatherUsesCurrentCoverageAndInvalidArgumentsKeepTheLiveAndRawMasks() {
+        assertTrue(Core.newDocument(5, 1, 0))
+        assertTrue(Core.setSelection(2, 0, 1, 1))
+        assertTrue(Core.applySelectionModifiers(0, 0, 1))
+        val before = Core.info()
+        assertFalse(Core.adjustSelection(0, 0, 0))
+        assertFalse(Core.adjustSelection(1, 1, 0))
+        assertFalse(Core.adjustSelection(0, 1, 1))
+        assertFalse(Core.adjustSelection(-1, 0, 1))
+        assertFalse(Core.adjustSelection(Int.MIN_VALUE, 0, 0))
+        assertFalse(Core.adjustSelection(65, 0, 0))
+        assertFalse(Core.adjustSelection(0, 33, 0))
+        assertFalse(Core.adjustSelection(0, 0, -1))
+        assertEquals(before, Core.info())
+        assertTrue(Core.applySelectionModifiers(0, 0, 0))
+        assertEquals(SelectionRect(2, 0, 1, 1), Core.info().selection)
+        assertTrue(Core.adjustSelection(0, 0, 1))
+        assertTrue(Core.adjustSelection(0, 0, 1))
+        assertContentEquals(bytes(43, 57, 85, 57, 43), capture())
+    }
+
     @Test fun softMoveCutPasteAndClearScaleStraightAlphaOnceAndDoNotAffectOtherPixels() {
         val alpha = bytes(1, 128, 254, 0, 0, 0)
         val seed = IntArray(6) { if (it < 3) ink else 0 }

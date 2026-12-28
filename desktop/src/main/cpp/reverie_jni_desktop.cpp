@@ -680,6 +680,11 @@ JNIEXPORT jboolean BRIDGE(deselect)(JNIEnv *, jobject)
     return g_core.deselect();
 }
 
+JNIEXPORT jboolean BRIDGE(adjustSelection)(JNIEnv *, jobject, jint expand, jint smooth, jint feather)
+{
+    return edit([&] { return g_core.adjustSelection(expand, smooth, feather); });
+}
+
 JNIEXPORT jboolean BRIDGE(applySelectionModifiers)(JNIEnv *, jobject, jint expand, jint smooth, jint feather)
 {
     return edit([&] { return g_core.applySelectionModifiers(expand, smooth, feather); });

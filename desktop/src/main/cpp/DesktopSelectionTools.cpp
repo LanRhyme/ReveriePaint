@@ -67,6 +67,22 @@ void feather(Mask &mask, int w, int h, int radius)
     mask.swap(out);
 }
 
+Mask liveCoverage(const SelectionRegion &region, int w, int h)
+{
+    Mask pixels(w * h);
+    for (int y = region.y; y < region.y + region.h; ++y) {
+        for (int x = region.x; x < region.x + region.w; ++x) pixels[y * w + x] = region.coverage(x, y);
+    }
+    return pixels;
+}
+
+// A successful contraction can remove the last pixel. Invalid contours must still reject the edit.
+bool readCoverage(SelectionRegion &result, const Mask &pixels, int w, int h)
+{
+    return std::none_of(pixels.begin(), pixels.end(), [](uint8_t a) { return a != 0; }) ||
+           result.assignMask(0, 0, w, h, pixels.data());
+}
+
 bool modify(SelectionBaseline &base, int w, int h, int expand, int smooth, int blur)
 {
     if (expand < -64 || expand > 64 || smooth < 0 || smooth > 32 || blur < 0 || blur > 64) return false;
@@ -87,8 +103,7 @@ bool modify(SelectionBaseline &base, int w, int h, int expand, int smooth, int b
         if (blur) feather(work, w, h, blur);
         pixels = &work;
     }
-    if (std::any_of(pixels->begin(), pixels->end(), [](uint8_t a) { return a != 0; }) &&
-        !added.assignMask(0, 0, w, h, pixels->data())) return false;
+    if (!readCoverage(added, *pixels, w, h)) return false;
     auto result = base.original;
     if (!result.merge(added, base.mode)) return false;
     base.result = std::move(result);
@@ -256,6 +271,28 @@ void DesktopRaster::resetSelectionModifiers()
     m_selectionBase = {};
 }
 
+bool DesktopRaster::adjustSelection(int expand, int smooth, int blur)
+{
+    if (painting() || m_selectionPreview || dirtyRectEmpty(m_current.selection) ||
+        (expand != 0) + (smooth != 0) + (blur != 0) != 1 ||
+        expand < -64 || expand > 64 || smooth < 0 || smooth > 32 || blur < 0 || blur > 32) return false;
+    const int w = m_current.width, h = m_current.height;
+    auto work = liveCoverage(m_current.selection, w, h);
+    if (expand) morphology(work, w, h, std::abs(expand), expand > 0);
+    else if (blur) feather(work, w, h, blur);
+    else {
+        // Android's standalone smoothSelectionEdges opens then closes. The panel only opens.
+        morphology(work, w, h, smooth, false);
+        morphology(work, w, h, smooth, true);
+        morphology(work, w, h, smooth, true);
+        morphology(work, w, h, smooth, false);
+    }
+    SelectionRegion next;
+    if (!readCoverage(next, work, w, h)) return false;
+    commitSelection(std::move(next));
+    return true;
+}
+
 bool DesktopRaster::applySelectionModifiers(int expand, int smooth, int blur)
 {
     if (painting() || m_selectionPreview || m_current.layers.empty()) return false;
@@ -268,10 +305,7 @@ bool DesktopRaster::applySelectionModifiers(int expand, int smooth, int blur)
         SelectionBaseline fresh;
         fresh.fromLive = true;
         fresh.original = current;
-        fresh.raw.resize(w * h);
-        for (int y = current.y; y < current.y + current.h; ++y) {
-            for (int x = current.x; x < current.x + current.w; ++x) fresh.raw[y * w + x] = current.coverage(x, y);
-        }
+        fresh.raw = liveCoverage(current, w, h);
         if (!modify(fresh, w, h, expand, smooth, blur)) return false;
         m_selectionBase = std::move(fresh);
     } else if (!modify(m_selectionBase, w, h, expand, smooth, blur)) return false;

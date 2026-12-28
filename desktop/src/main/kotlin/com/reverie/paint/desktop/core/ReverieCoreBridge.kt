@@ -392,6 +392,9 @@ object ReverieCoreBridge {
     external fun deselect(): Boolean
     external fun invertSelection(): Boolean
 
+    /** Apply exactly one shortcut to the live selection as one undoable step. */
+    external fun adjustSelection(expand: Int, smooth: Int, feather: Int): Boolean
+
     /** Always reapply the entire pipeline to the original selection, before any color-tool merge. */
     external fun applySelectionModifiers(expandPx: Int, smoothRadius: Int, featherRadius: Int): Boolean
 

@@ -336,38 +336,57 @@ void DesktopRaster::trimUndo()
     }
 }
 
+void DesktopRaster::commitSelection(SelectionRegion next)
+{
+    // Only keep the previous mask. No layer snapshots, active-layer changes or new content revision.
+    auto &step = m_undo.emplace_back();
+    step.restoreSelection = true;
+    step.selectionOnly = true;
+    step.bytes = m_current.selection.shape ? m_current.selection.shape->bytes() : 0;
+    step.state.selection = std::move(m_current.selection);
+    m_current.selection = std::move(next);
+    resetSelectionModifiers();
+    m_freehand = {};
+    m_undoBytes += step.bytes;
+    m_redo.clear();
+    trimUndo();
+}
+
+void DesktopRaster::restoreHistory(History &step, History &inverse)
+{
+    m_freehand = {};
+    if (step.restoreSelection) m_selectionBase = {};
+    m_selectionPreview.reset();
+    if (step.selectionOnly) {
+        inverse.restoreSelection = true;
+        inverse.selectionOnly = true;
+        inverse.bytes = m_current.selection.shape ? m_current.selection.shape->bytes() : 0;
+        inverse.state.selection = std::move(m_current.selection);
+        m_current.selection = std::move(step.state.selection);
+        return;
+    }
+    inverse = {std::move(m_current), step.bytes, step.restoreSelection};
+    m_current = std::move(step.state);
+    if (!step.restoreSelection) m_current.selection = std::move(inverse.state.selection);
+    markFull();
+}
+
 bool DesktopRaster::undo()
 {
     if (!canUndo()) return false;
-    m_redo.emplace_back();
-    m_freehand = {};
-    const auto &step = m_undo.back();
-    if (step.restoreSelection) m_selectionBase = {};
-    m_selectionPreview.reset();
-    m_redo.back() = {std::move(m_current), step.bytes, step.restoreSelection};
+    restoreHistory(m_undo.back(), m_redo.emplace_back());
     m_undoBytes -= m_undo.back().bytes;
-    m_current = std::move(m_undo.back().state);
-    if (!step.restoreSelection) m_current.selection = std::move(m_redo.back().state.selection);
     m_undo.pop_back();
-    markFull();
     return true;
 }
 
 bool DesktopRaster::redo()
 {
     if (!canRedo()) return false;
-    m_undo.emplace_back();
-    m_freehand = {};
-    const auto &step = m_redo.back();
-    if (step.restoreSelection) m_selectionBase = {};
-    m_selectionPreview.reset();
-    m_undo.back() = {std::move(m_current), step.bytes, step.restoreSelection};
-    m_undoBytes += m_redo.back().bytes;
-    m_current = std::move(m_redo.back().state);
-    if (!step.restoreSelection) m_current.selection = std::move(m_undo.back().state.selection);
+    restoreHistory(m_redo.back(), m_undo.emplace_back());
+    m_undoBytes += m_undo.back().bytes;
     m_redo.pop_back();
     trimUndo();
-    markFull();
     return true;
 }
 
