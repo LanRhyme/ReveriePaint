@@ -944,13 +944,6 @@
     <string name="shortcut_def_layer_invert_mask">Invert Mask</string>
     <string name="shortcut_def_layer_remove_mask">Remove Mask</string>
     <string name="shortcut_def_layer_fill_fg">Fill with Foreground</string>
-    <string name="shortcut_def_selection_expand">Grow Selection</string>
-    <string name="shortcut_def_selection_contract">Shrink Selection</string>
-    <string name="shortcut_def_selection_feather">Feather Selection</string>
-    <string name="shortcut_def_selection_smooth">Smooth Selection</string>
-    <string name="shortcut_def_selection_lasso_undo">Undo Last Lasso Point</string>
-    <string name="shortcut_def_selection_lasso_finish">Finish Multi Lasso</string>
-    <string name="shortcut_def_selection_lasso_cancel">Cancel Multi Lasso</string>
     <string name="shortcut_def_panel_brush">Brush Panel</string>
     <string name="shortcut_def_panel_layers">Layers Panel</string>
     <string name="shortcut_def_panel_color">Color Panel</string>

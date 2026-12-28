@@ -3160,13 +3160,6 @@
     <string name="shortcut_def_layer_invert_mask">反相蒙版</string>
     <string name="shortcut_def_layer_remove_mask">刪除蒙版</string>
     <string name="shortcut_def_layer_fill_fg">以前景色填充</string>
-    <string name="shortcut_def_selection_expand">擴充套件選區</string>
-    <string name="shortcut_def_selection_contract">收縮選區</string>
-    <string name="shortcut_def_selection_feather">羽化選區</string>
-    <string name="shortcut_def_selection_smooth">平滑選區</string>
-    <string name="shortcut_def_selection_lasso_undo">撤銷套索上一個點</string>
-    <string name="shortcut_def_selection_lasso_finish">完成多段套索</string>
-    <string name="shortcut_def_selection_lasso_cancel">取消多段套索</string>
     <string name="shortcut_def_panel_brush">畫筆面板</string>
     <string name="shortcut_def_panel_layers">圖層面板</string>
     <string name="shortcut_def_panel_color">顏色面板</string>

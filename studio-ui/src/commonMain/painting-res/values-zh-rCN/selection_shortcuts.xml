@@ -2,5 +2,12 @@
     <string name="shortcut_def_select_all">全选图层内容</string>
     <string name="shortcut_def_select_all_canvas">全选画布</string>
     <string name="shortcut_def_layer_to_selection">以图层创建选区</string>
+    <string name="shortcut_def_selection_expand">扩展选区</string>
+    <string name="shortcut_def_selection_contract">收缩选区</string>
+    <string name="shortcut_def_selection_feather">羽化选区</string>
+    <string name="shortcut_def_selection_smooth">平滑选区</string>
     <string name="shortcut_def_selection_save">保存当前选区</string>
+    <string name="shortcut_def_selection_lasso_undo">撤销套索上一个点</string>
+    <string name="shortcut_def_selection_lasso_finish">完成多段套索</string>
+    <string name="shortcut_def_selection_lasso_cancel">取消多段套索</string>
 </resources>

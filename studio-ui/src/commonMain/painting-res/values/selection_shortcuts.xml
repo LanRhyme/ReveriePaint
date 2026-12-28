@@ -2,5 +2,12 @@
     <string name="shortcut_def_select_all">Select Layer Content</string>
     <string name="shortcut_def_select_all_canvas">Select Whole Canvas</string>
     <string name="shortcut_def_layer_to_selection">Selection from Layer</string>
+    <string name="shortcut_def_selection_expand">Grow Selection</string>
+    <string name="shortcut_def_selection_contract">Shrink Selection</string>
+    <string name="shortcut_def_selection_feather">Feather Selection</string>
+    <string name="shortcut_def_selection_smooth">Smooth Selection</string>
     <string name="shortcut_def_selection_save">Save Current Selection</string>
+    <string name="shortcut_def_selection_lasso_undo">Undo Last Lasso Point</string>
+    <string name="shortcut_def_selection_lasso_finish">Finish Multi Lasso</string>
+    <string name="shortcut_def_selection_lasso_cancel">Cancel Multi Lasso</string>
 </resources>

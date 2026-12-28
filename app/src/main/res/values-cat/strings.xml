@@ -3202,13 +3202,6 @@
     <string name="shortcut_def_layer_invert_mask">反转蒙版</string>
     <string name="shortcut_def_layer_remove_mask">一爪拍飞蒙版</string>
     <string name="shortcut_def_layer_fill_fg">涂满前景色</string>
-    <string name="shortcut_def_selection_expand">选区往外扩一圈</string>
-    <string name="shortcut_def_selection_contract">选区往里缩一圈</string>
-    <string name="shortcut_def_selection_feather">羽化选区</string>
-    <string name="shortcut_def_selection_smooth">捋顺选区边缘</string>
-    <string name="shortcut_def_selection_lasso_undo">撤销套索上一个点</string>
-    <string name="shortcut_def_selection_lasso_finish">搞定多段套索喵</string>
-    <string name="shortcut_def_selection_lasso_cancel">算啦不要套索了</string>
     <string name="shortcut_def_panel_brush">画笔面板</string>
     <string name="shortcut_def_panel_layers">图层面板</string>
     <string name="shortcut_def_panel_color">颜色面板</string>

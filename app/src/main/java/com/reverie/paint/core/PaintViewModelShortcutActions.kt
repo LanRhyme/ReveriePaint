@@ -8,7 +8,10 @@ import com.reverie.paint.R
 import com.reverie.paint.model.CanvasFit
 import com.reverie.paint.model.CanvasAdjustMode
 import com.reverie.paint.model.LayerMaskType
+import com.reverie.paint.model.SELECTION_FEATHER_PX
+import com.reverie.paint.model.SELECTION_STEP_PX
 import com.reverie.paint.model.Tool
+import com.reverie.paint.model.selectionSmoothingStep
 
 /**
  * 快捷键动作分发。
@@ -286,7 +289,7 @@ private fun PaintViewModel.executeSelectionShortcutAction(id: String): Boolean {
         "selection_expand" -> expandSelection(SELECTION_STEP_PX)
         "selection_contract" -> contractSelection(SELECTION_STEP_PX)
         "selection_feather" -> featherSelection(SELECTION_FEATHER_PX)
-        "selection_smooth" -> smoothSelection(selectionSmoothRadius.takeIf { it > 0 } ?: SELECTION_STEP_PX)
+        "selection_smooth" -> smoothSelection(selectionSmoothingStep(selectionSmoothRadius))
         "selection_save" -> saveCurrentSelectionAction(null)
         "selection_lasso_undo" -> undoLassoPoint()
         "selection_lasso_finish" -> finishLassoMulti()
@@ -295,9 +298,6 @@ private fun PaintViewModel.executeSelectionShortcutAction(id: String): Boolean {
     }
     return true
 }
-
-private const val SELECTION_STEP_PX = 4
-private const val SELECTION_FEATHER_PX = 8
 
 // ---- 滤镜 ----
 
