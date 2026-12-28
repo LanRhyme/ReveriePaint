@@ -10,7 +10,7 @@ class DesktopTexturePressureTest {
     private fun pattern(minimum: Float, tile: ByteArray = byteArrayOf(0), mask: ByteArray? = null) =
         Core.configureRasterSurface(
             tile.size, 1, tile, 1f, mask?.size ?: 0, if (mask == null) 0 else 1, mask, 1f, 1f, 0f, 0,
-            textureMinimum = minimum,
+            textureMinimum = minimum, textureSoft = true,
         )
 
     private fun pixels(width: Int) =

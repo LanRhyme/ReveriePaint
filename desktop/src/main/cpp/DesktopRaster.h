@@ -344,6 +344,12 @@ public:
         float scatter = 0;
         bool scatterBothAxes = true;
         float textureMinimum = -1;
+        int textureMode = 0;
+        bool textureSoft = false;
+        float textureStrength = 1;
+        std::vector<uint8_t> patternAlpha;
+        Pixel textureBackground = 0xffffffff;
+        bool colorTexture() const { return textureMode == 2 || textureMode == 3; }
         bool pressureTexture() const { return textureMinimum >= 0 && !pattern.empty(); }
     };
     int64_t configureSurface(BrushSurface surface);
@@ -355,6 +361,14 @@ public:
     {
         if (!key) return begin();
         if (painting() || key != owner.m_surfaceKey || !owner.m_loadedSurface) return false;
+        const auto &surface = *owner.m_loadedSurface;
+        if (surface.colorTexture() && surface.pressureTexture()) {
+            try {
+                m_textureDepth.resize(m_coverage.size());
+            } catch (...) {
+                return false;
+            }
+        }
         m_surface = owner.m_loadedSurface;
         if (!begin()) {
             m_surface.reset();
@@ -559,14 +573,14 @@ private:
     void commitLiquify();
     int prepareCopies(const float *copies, int count);
     bool startSurfaceMask(float size);
-    uint8_t pressureTextureAlpha(uint8_t alpha, int x, int y, float pressure) const;
-    unsigned surfaceAlpha(unsigned coverage, int at) const;
+    uint8_t pressureTextureAlpha(uint8_t alpha, int x, int y, float pressure);
+    unsigned surfaceInk(unsigned coverage, int at, Pixel &ink) const;
     void startStamp(Stamp &tip, std::vector<uint8_t> &field, float angle, float scatter = 0);
     void moveDabs(Stamp *tip, std::vector<uint8_t> &field, Point point);
     // Built-in tips use their continuous capsule at full flow and 10% diameter spacing otherwise.
     double flowSpacing() const { return m_radius > 2.5f ? .2 * m_radius : .5; }
     DirtyRect flowDab(int branch, double x, double y, float pressure);
-    uint8_t tipAlpha(int x, int y, float distance, float pressure, const StrokeCopy *copy) const;
+    uint8_t tipAlpha(int x, int y, float distance, float pressure, const StrokeCopy *copy);
     uint8_t accumulateFlow(uint8_t prior, uint8_t dab) const
     {
         // The stroke opacity is applied once in strokePixel, after the individual dabs build up.
@@ -645,6 +659,7 @@ private:
     uint64_t m_maskStrokeSequence = 0;
     std::unique_ptr<Stamp> m_maskTip;
     std::vector<uint8_t> m_maskCoverage;
+    std::vector<uint8_t> m_textureDepth; // Only for pressure-dependent lightness / gradient strokes.
     std::shared_ptr<LiquifyState> m_liquify;
     bool m_pigmentMixing = false;
     float m_brushFlow = 1;

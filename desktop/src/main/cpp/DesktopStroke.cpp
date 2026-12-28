@@ -73,7 +73,7 @@ void DesktopRaster::clearMask()
     m_extent = {};
 }
 
-uint8_t DesktopRaster::tipAlpha(int x, int y, float distance, float pressure, const StrokeCopy *copy) const
+uint8_t DesktopRaster::tipAlpha(int x, int y, float distance, float pressure, const StrokeCopy *copy)
 {
     const float radius = m_radius * (.15f + .85f * pressure);
     float amount = std::min(1.f, radius + .5f - distance);
@@ -167,7 +167,8 @@ void DesktopRaster::trace(Point a, Point b, const StrokeCopy *copy)
     const float squared = dx * ux + dy * uy;
     // A preceding branch can already have reached this segment's maximum
     // coverage. Keep normal (non-symmetric) strokes on their existing path.
-    const int saturated = m_copyCount ? int(std::ceil(std::sqrt(std::max(a.pressure, b.pressure)) * 255)) : 256;
+    const bool bounded = m_copyCount && !(m_surface && m_surface->pressureTexture());
+    const int saturated = bounded ? int(std::ceil(std::sqrt(std::max(a.pressure, b.pressure)) * 255)) : 256;
     const auto rect = editBounds();
     const int top = std::max(rect.y, int(std::floor(std::min(a.y, b.y) - pad)));
     const int bottom = std::min(rect.y + rect.h, int(std::ceil(std::max(a.y, b.y) + pad)));
@@ -274,8 +275,9 @@ void DesktopRaster::ellipse(Point a, Point b, const StrokeCopy *copy)
 
 Pixel DesktopRaster::strokePixel(Pixel dst, int at) const
 {
-    const unsigned coverage = m_surface ? surfaceAlpha(m_coverage[at], at) : m_coverage[at];
-    const unsigned alpha = PixelAlpha::premultiply(m_color >> 24, coverage);
+    Pixel ink = m_color;
+    const unsigned coverage = m_surface ? surfaceInk(m_coverage[at], at, ink) : m_coverage[at];
+    const unsigned alpha = PixelAlpha::premultiply(ink >> 24, coverage);
     if (!alpha) return dst;
     if (m_brush == Eraser || (m_brush == StampBrush && m_stamp->erase)) {
         const unsigned remaining = PixelAlpha::premultiply(dst >> 24, 255 - alpha);
@@ -283,11 +285,11 @@ Pixel DesktopRaster::strokePixel(Pixel dst, int at) const
     }
     if ((m_brush == Pigment || m_pigmentMixing) && dst >> 24) {
         const float strength = m_brush == Pigment ? .5f : 1.f;
-        if (!alphaLocked()) return coatPigment(dst, m_color, alpha, strength);
-        const auto color = coatPigment(dst | 0xff000000u, m_color, alpha, strength);
+        if (!alphaLocked()) return coatPigment(dst, ink, alpha, strength);
+        const auto color = coatPigment(dst | 0xff000000u, ink, alpha, strength);
         return (dst & 0xff000000u) | (color & 0xffffffu);
     }
-    return paintOver(dst, m_color, alpha);
+    return paintOver(dst, ink, alpha);
 }
 
 bool DesktopRaster::beginStroke(float x, float y, float pressure, Pixel color, float size, int brush, Pixel endColor)

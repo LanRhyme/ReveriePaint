@@ -35,6 +35,7 @@ import com.reverie.paint.model.BrushPanelViewMode
 import com.reverie.paint.model.BrushPressure
 import com.reverie.paint.model.EncloseFillRegionMode
 import com.reverie.paint.model.LayerSampling
+import com.reverie.paint.model.brushTextureModes
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.home.StudioTheme
@@ -1780,12 +1781,12 @@ class PaintingPanelSceneTest {
         }
     }
 
-    @Test fun rasterTextureRequiresAnImageAndOmitsUnsupportedKritaControls() {
+    @Test fun rasterTextureRequiresAnImageAndRetainsItsSettingsWhileDisabled() {
         val pattern = "rp_p_${"a".repeat(64)}.png"
         val state = StudioState()
         var imported: ((String) -> Unit)? = null
         state.presets.importPattern = { _, select -> imported = select }
-        Panel(860, 980) {
+        Panel(860, 1200) {
             RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushWorkbench(state, {}) }
         }.use { panel ->
             panel.click(Res.string.brush_studio_tab_texture)
@@ -1815,22 +1816,65 @@ class PaintingPanelSceneTest {
             panel.settleDialog()
             val expected = selected.copy(strength = .75f)
             assertEquals(expected, state.rasterSurface)
-            for (label in listOf(
-                Res.string.brush_studio_tex_blend_mode, Res.string.brush_studio_tex_depth_min,
-                Res.string.brush_studio_tex_soft,
-            )) {
-                val text = runBlocking { getString(label) }
-                assertNull(panel.findControl { config ->
-                    config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true
-                })
-            }
+            val label = runBlocking { getString(Res.string.brush_studio_tex_depth_min) }
+            assertNull(panel.findControl { config ->
+                config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true
+            })
+            panel.click(Res.string.brush_studio_tex_soft)
             panel.click(Res.string.brush_studio_tex_invert)
             panel.click(Res.string.brush_studio_tex_enable)
-            assertEquals(expected.copy(texture = false, invert = true), state.rasterSurface)
+            assertEquals(expected.copy(texture = false, invert = true, textureSoft = true), state.rasterSurface)
             panel.click(Res.string.brush_studio_tex_enable)
+            assertEquals(expected.copy(invert = true, textureSoft = true), state.rasterSurface)
+            panel.click(Res.string.brush_studio_tex_soft)
             assertEquals(expected.copy(invert = true), state.rasterSurface)
             panel.click(Res.string.common_reset)
             assertEquals(RasterSurface(masking = true), state.rasterSurface)
+        }
+    }
+
+    @Test fun rasterTexturePickerUsesEveryAndroidModeAndRetainsSoftnessAcrossPatternChanges() {
+        val paper = "rp_p_${"a".repeat(64)}.png"
+        val linen = "rp_p_${"b".repeat(64)}.png"
+        val original = RasterSurface(texture = true, pattern = paper, masking = true, blend = "subtract")
+        val state = StudioState().apply {
+            presets.customPatterns = mapOf(paper to "Paper", linen to "Linen")
+            rasterSurface = original
+        }
+        Panel(860, 1200) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushWorkbench(state, {}) }
+        }.use { panel ->
+            panel.click(Res.string.brush_studio_tab_texture)
+            panel.settleBrushTab()
+            panel.text(runBlocking { getString(Res.string.brush_studio_texmode_multiply) })
+            panel.click(Res.string.brush_studio_tex_soft)
+            assertEquals(16, brushTextureModes.size)
+            brushTextureModes.forEachIndexed { index, mode ->
+                panel.click(Res.string.brush_studio_tex_blend_mode)
+                panel.settleDialog()
+                val list = generateSequence(panel.text(brushTextureModes.first())) { it.parent }
+                    .first { SemanticsActions.ScrollToIndex in it.config }
+                assertTrue(list.config[SemanticsActions.ScrollToIndex].action?.invoke(index) == true)
+                panel.settleDialog()
+                val row = panel.text(mode).boundsInRoot.center
+                panel.click(row.x, row.y)
+                panel.settleDialog()
+                assertEquals(original.copy(textureMode = index, textureSoft = true), state.rasterSurface, mode)
+            }
+            panel.text(runBlocking { getString(Res.string.brush_studio_texmode_linear_height_photoshop) })
+            panel.click(Res.string.brush_studio_pattern_choose)
+            panel.settleDialog()
+            val replacement = panel.text(customAssetLabel("Linen")).boundsInRoot.center
+            panel.click(replacement.x, replacement.y)
+            panel.settleDialog()
+            assertEquals(original.copy(pattern = linen, textureMode = 15, textureSoft = true), state.rasterSurface)
+            panel.click(Res.string.common_reset)
+            assertEquals(RasterSurface(masking = true, blend = "subtract"), state.rasterSurface)
+            panel.click(Res.string.brush_studio_revert_changes)
+            panel.settleDialog()
+            panel.click(Res.string.common_confirm)
+            panel.settleDialog()
+            assertEquals(original, state.rasterSurface)
         }
     }
 
@@ -1842,7 +1886,7 @@ class PaintingPanelSceneTest {
             presets.customPatterns = mapOf(paper to "Paper", linen to "Linen")
             rasterSurface = original
         }
-        Panel(860, 980) {
+        Panel(860, 1200) {
             RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushWorkbench(state, {}) }
         }.use { panel ->
             panel.click(Res.string.brush_studio_tab_texture)

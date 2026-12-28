@@ -905,12 +905,16 @@ JNIEXPORT jlong BRIDGE(configureRasterSurface)(JNIEnv *env, jobject, jint pw, ji
                                                jfloat scale, jint mw, jint mh, jbyteArray mask, jfloat ratio,
                                                jfloat spacing, jfloat angle, jint blend,
                                                jboolean flipX, jboolean flipY,
-                                               jfloat scatter, jboolean scatterBothAxes, jfloat textureMinimum)
+                                               jfloat scatter, jboolean scatterBothAxes, jfloat textureMinimum,
+                                               jint textureMode, jboolean textureSoft, jfloat textureStrength,
+                                               jbyteArray patternAlpha, jint textureBackground)
 {
     try {
         DesktopRaster::BrushSurface surface{pw, ph, mw, mh, scale, ratio, spacing, angle, blend, {}, {},
                                             flipX != JNI_FALSE, flipY != JNI_FALSE,
-                                            scatter, scatterBothAxes != JNI_FALSE, textureMinimum};
+                                            scatter, scatterBothAxes != JNI_FALSE, textureMinimum,
+                                            textureMode, textureSoft != JNI_FALSE, textureStrength, {},
+                                            Pixel(textureBackground)};
         const auto read = [&](jbyteArray bytes, int w, int h, int edge, std::vector<uint8_t> &out) {
             if (!bytes) return w == 0 && h == 0;
             if (w < 1 || w > edge || h < 1 || h > edge || env->GetArrayLength(bytes) != w * h) return false;
@@ -919,6 +923,7 @@ JNIEXPORT jlong BRIDGE(configureRasterSurface)(JNIEnv *env, jobject, jint pw, ji
             return !env->ExceptionCheck();
         };
         if (!read(pattern, pw, ph, 2048, surface.pattern) ||
+            (patternAlpha && !read(patternAlpha, pw, ph, 2048, surface.patternAlpha)) ||
             !read(mask, mw, mh, MaxStampSide, surface.mask)) return 0;
         return g_core.configureSurface(std::move(surface));
     } catch (...) {

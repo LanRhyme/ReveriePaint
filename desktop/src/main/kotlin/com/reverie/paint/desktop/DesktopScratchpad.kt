@@ -343,7 +343,7 @@ internal class DesktopScratchpad(
             b.flow, stamp?.angle ?: preset?.angle ?: b.tip.angle,
             stamp?.spacing ?: preset?.spacing ?: b.tip.spacing,
             b.tip.shape.code, b.tip.ratio, b.tip.hardness, transfer, b.times,
-            stamp?.width ?: 0, stamp?.height ?: 0, b.mask, surfaces.prepare(b.surface),
+            stamp?.width ?: 0, stamp?.height ?: 0, b.mask, surfaces.prepare(b.surface, b.secondary),
         )
         check(flags >= 0) { "Brush preview failed" }
         if (flags == 0) return null to false

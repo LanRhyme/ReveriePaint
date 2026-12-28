@@ -142,7 +142,8 @@ DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field,
     const bool buildUp = &field == &m_coverage && m_brushFlow < 1;
     const bool pressureTexture = &field == &m_coverage && m_surface && m_surface->pressureTexture();
     if (!m_brushFlow || !pressure) return {};
-    const auto cap = buildUp ? 255 : uint8_t(tip.maximum * opacity + .5f);
+    // Dodge and height operators can raise coverage above the raw tip maximum.
+    const auto cap = buildUp || pressureTexture ? 255 : uint8_t(tip.maximum * opacity + .5f);
     if (!cap) return {};
     const auto &axis = tip.axis(branch, index);
     const float sizeFactor = .15f + .85f * pressure;
@@ -175,7 +176,7 @@ DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field,
     if (left >= right || top >= bottom) return {};
     const float rx = tip.width * zoom * .5f + .5f, ry = tip.height * zoom * .5f + .5f;
     const bool clipRows = (axis.xy || axis.yx) && right - left > 16;
-    const bool bounds = !buildUp && tip.bounded && .5f * inverse <= Stamp::Block;
+    const bool bounds = !buildUp && !pressureTexture && tip.bounded && .5f * inverse <= Stamp::Block;
     bool changed = false;
     for (int row = top; row < bottom; ++row) {
         const float dy = row + .5f - y;

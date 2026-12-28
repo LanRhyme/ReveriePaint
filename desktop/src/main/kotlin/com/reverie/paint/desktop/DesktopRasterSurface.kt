@@ -4,6 +4,7 @@ package com.reverie.paint.desktop
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.desktop.files.ImportedTip
 import com.reverie.paint.desktop.files.readImageTip
+import com.reverie.paint.model.brushTextureModes
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StudioState
 import java.awt.image.BufferedImage
@@ -19,6 +20,7 @@ internal fun StudioState.strokeSurface(): RasterSurface? =
 internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
     private var applied: RasterSurface? = null
     private var key = 0L
+    private var appliedBackground = -1
     private var texture: Texture? = null
     private var tip: ImportedTip? = null
     private var generated: AutomaticMask? = null
@@ -30,9 +32,10 @@ internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
         generated = null
     }
 
-    fun prepare(surface: RasterSurface?): Long {
+    fun prepare(surface: RasterSurface?, secondary: Int = -1): Long {
         if (surface == null || (!surface.texture && !surface.masking)) return 0
-        if (surface == applied) return key
+        val background = if (surface.texture && surface.textureMode == 3) secondary else -1
+        if (surface == applied && background == appliedBackground) return key
         val tile = if (surface.texture) {
             texture?.takeIf { it.name == surface.pattern }
                 ?: Texture(surface.pattern, checkNotNull(assets).patterns.image(surface.pattern)).also { texture = it }
@@ -48,13 +51,16 @@ internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
             }
         }
         val next = Core.configureRasterSurface(
-            tile?.width ?: 0, tile?.height ?: 0, tile?.opacity(surface), surface.scale,
+            tile?.width ?: 0, tile?.height ?: 0, tile?.samples(surface), surface.scale,
             stamp?.width ?: 0, stamp?.height ?: 0, stamp?.mask,
             surface.ratio, surface.spacing, surface.angle, surface.blendCode,
             surface.flipX, surface.flipY, surface.scatter, surface.scatterBothAxes, surface.textureMinimum,
+            surface.textureMode, surface.textureSoft, surface.strength,
+            if (surface.textureMode in 2..3) tile?.alpha else null, background,
         )
         check(next != 0L)
         applied = surface
+        appliedBackground = background
         key = next
         return key
     }
@@ -63,7 +69,7 @@ internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
         val width = image.width
         val height = image.height
         private val luma = ByteArray(width * height)
-        private val alpha = ByteArray(width * height)
+        val alpha = ByteArray(width * height)
         private val transfer = ByteArray(width * height)
 
         init {
@@ -80,14 +86,20 @@ internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
             }
         }
 
-        fun opacity(surface: RasterSurface): ByteArray {
-            val lut = FloatArray(256) { i ->
-                val value = ((i / 255f - .5f) * surface.contrast + .5f + surface.brightness).coerceIn(0f, 1f)
-                surface.strength * if (surface.invert) value else 1f - value
+        fun samples(surface: RasterSurface): ByteArray {
+            // Color modes use the original transparency separately. Alpha-only
+            // modes flatten over white before adjusting brightness and contrast.
+            val colors = surface.textureMode in 2..3
+            val lut = ByteArray(256) { i ->
+                val value = ((i / 255f - surface.brightness - .5f) * surface.contrast + .5f).coerceIn(0f, 1f)
+                val gray = (255 * value).roundToInt()
+                (if (surface.invert) 255 - gray else gray).toByte()
             }
             for (i in luma.indices) {
-                val reduction = lut[luma[i].toInt() and 255] * (alpha[i].toInt() and 255)
-                transfer[i] = (255f - reduction).roundToInt().toByte()
+                val gray = luma[i].toInt() and 255
+                val a = alpha[i].toInt() and 255
+                val index = if (colors) gray else 255 - ((255 - gray) * a + 127) / 255
+                transfer[i] = lut[index]
             }
             return transfer
         }
@@ -138,6 +150,10 @@ internal fun Properties.readRasterSurface(): RasterSurface {
     val value = RasterSurface(
         texture = read("texture").toBoolean(), pattern = read("pattern").orEmpty(),
         textureMinimum = number("texture_minimum", 0f..1f, defaults.textureMinimum),
+        textureMode = brushTextureModes.indexOf(read("texture_mode").orEmpty()).coerceAtLeast(0),
+        // Old portable brushes used soft multiply for all patterns.
+        textureSoft = read("texture_soft")?.toBooleanStrictOrNull()
+            ?: (read("texture_mode") == null && read("texture").toBoolean()),
         scale = number("scale", .2f..4f, defaults.scale), strength = number("strength", 0f..1f, defaults.strength),
         invert = read("invert").toBoolean(), brightness = number("brightness", -1f..1f, defaults.brightness),
         contrast = number("contrast", 0f..2f, defaults.contrast),
@@ -157,6 +173,8 @@ internal fun Properties.storeRasterSurface(value: RasterSurface) {
     fun put(key: String, data: Any) { setProperty("surface_$key", data.toString()) }
     put("texture", value.texture)
     put("texture_minimum", value.textureMinimum)
+    put("texture_mode", brushTextureModes[value.textureMode])
+    put("texture_soft", value.textureSoft)
     put("pattern", value.pattern)
     put("scale", value.scale)
     put("strength", value.strength)

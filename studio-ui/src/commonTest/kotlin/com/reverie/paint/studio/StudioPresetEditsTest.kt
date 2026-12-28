@@ -77,6 +77,7 @@ class StudioPresetEditsTest {
         val texture = RasterSurface(
             texture = true, pattern = "Paper.png", scale = 2f, strength = .75f,
             invert = true, brightness = -.2f, contrast = 1.8f, textureMinimum = .37f,
+            textureMode = 15, textureSoft = true,
         )
         val both = texture.copy(
             masking = true, maskTip = "Bristles.png", shape = 1, ratio = 2f, spacing = .3f,
@@ -85,6 +86,8 @@ class StudioPresetEditsTest {
         )
         val mask = both.resetTab(StudioTab.TEXTURE)
         assertEquals(-1f, mask.textureMinimum)
+        assertEquals(0, mask.textureMode)
+        assertFalse(mask.textureSoft)
         assertTrue(mask.masking)
         assertEquals("Bristles.png", mask.maskTip)
         assertTrue(mask.flipX && mask.flipY)
@@ -128,18 +131,18 @@ class StudioPresetEditsTest {
         state.rasterSurface = before
         val initial = BrushWorkbenchSnapshot(state)
         assertFalse(initial.changed(state))
-        state.rasterSurface = before.copy(textureMinimum = 0f)
-        assertTrue(initial.changed(state))
-        initial.revert(state)
-        assertEquals(before, state.rasterSurface)
-        state.rasterSurface = before.copy(fade = 0f)
-        assertTrue(initial.changed(state))
-        initial.revert(state)
-        assertEquals(before, state.rasterSurface)
-        state.rasterSurface = before.copy(texture = false, maskTip = "Ink.png")
-        assertTrue(initial.changed(state))
-        initial.revert(state)
-        assertEquals(before, state.rasterSurface)
+        for (edited in listOf(
+            before.copy(textureMinimum = 0f),
+            before.copy(textureMode = 5),
+            before.copy(textureSoft = true),
+            before.copy(fade = 0f),
+            before.copy(texture = false, maskTip = "Ink.png"),
+        )) {
+            state.rasterSurface = edited
+            assertTrue(initial.changed(state))
+            initial.revert(state)
+            assertEquals(before, state.rasterSurface)
+        }
         assertFalse(initial.changed(state))
         assertTrue(state.presets.edits.isEmpty())
         state.kritaAvailable = true

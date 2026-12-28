@@ -240,6 +240,7 @@ void DesktopRaster::clearDocument()
     m_surface.reset();
     m_maskTip.reset();
     std::vector<uint8_t>().swap(m_maskCoverage);
+    std::vector<uint8_t>().swap(m_textureDepth);
     m_extent = {};
     std::vector<Pixel>().swap(m_composite);
     std::vector<uint8_t>().swap(m_frame);

@@ -233,7 +233,7 @@ class DesktopRasterSurfaceTest {
         assertEquals(asset.label, store.patterns.restore()[asset.filename])
         assertTrue(Core.newDocument(4, 1, 0))
         val renderer = DesktopRasterSurface(store)
-        val base = RasterSurface(texture = true, pattern = asset.filename, strength = 1f)
+        val base = RasterSurface(texture = true, pattern = asset.filename, strength = 1f, textureSoft = true)
         fun sample(config: RasterSurface, pressure: Float = 1f): List<Int> {
             val key = renderer.prepare(config)
             assertEquals(key, renderer.prepare(config))
@@ -246,14 +246,42 @@ class DesktopRasterSurfaceTest {
         assertEquals(listOf(0, 255, 255, 127), sample(base))
         renderer.releaseDecodedAssets()
         assertEquals(listOf(0, 255, 255, 127), sample(base))
-        assertEquals(listOf(255, 0, 255, 255), sample(base.copy(invert = true)))
-        assertEquals(listOf(128, 255, 255, 191), sample(base.copy(strength = .5f)))
-        assertEquals(listOf(128, 128, 255, 191), sample(base.copy(contrast = 0f)))
-        assertEquals(List(4) { 255 }, sample(base.copy(brightness = 1f)))
+        // Alpha modes flatten the pattern over white before inverting and adjusting it.
+        assertEquals(listOf(255, 0, 0, 128), sample(base.copy(invert = true)))
+        assertEquals(listOf(127, 255, 255, 191), sample(base.copy(strength = .5f)))
+        assertEquals(listOf(0, 128, 128, 64), sample(base.copy(strength = .5f, textureSoft = false)))
+        assertEquals(List(4) { 128 }, sample(base.copy(contrast = 0f)))
+        assertEquals(List(4) { 0 }, sample(base.copy(brightness = 1f)))
+        assertEquals(List(4) { 255 }, sample(base.copy(brightness = -1f)))
         assertEquals(List(4) { 255 }, sample(base.copy(texture = false)))
         assertEquals(listOf(96, 128, 128, 112), sample(base.copy(textureMinimum = 0f), .25f))
         assertEquals(listOf(48, 128, 128, 88), sample(base.copy(textureMinimum = .5f), .25f))
         assertEquals(listOf(88, 128, 128, 108), sample(base.copy(strength = .5f, textureMinimum = .5f), .25f))
+    }
+
+    @Test fun changingOnlyTheSecondaryColorInvalidatesTheGradientButNotOtherTextureModes() {
+        val tile = store.patterns.install(file("ramp", -0x1000000, -1))
+        assertTrue(Core.newDocument(2, 1, 0))
+        val renderer = DesktopRasterSurface(store)
+        val base = RasterSurface(texture = true, pattern = tile.filename, strength = 1f)
+        val gradient = base.copy(textureMode = 3)
+        val red = 0xffff0000.toInt()
+        val blue = 0xff0000ff.toInt()
+        val green = 0xff00ff00.toInt()
+        fun checkColor(end: Int): Long {
+            val key = renderer.prepare(gradient, end)
+            assertEquals(key, renderer.prepare(gradient, end))
+            assertTrue(Core.beginStroke(1f, .5f, 1f, red, 8f, Core.ROUND, surface = key))
+            val pixels = IntArray(2)
+            assertTrue(Core.render(pixels))
+            assertContentEquals(intArrayOf(red, end), pixels)
+            Core.cancelStroke()
+            return key
+        }
+        assertNotEquals(checkColor(blue), checkColor(green))
+        assertEquals(renderer.prepare(base, blue), renderer.prepare(base, green))
+        renderer.releaseDecodedAssets()
+        checkColor(blue)
     }
 
     @Test fun settingsRetainIndependentChoicesAndDamagedFieldsDoNotInvalidateTheRest() {
@@ -264,6 +292,7 @@ class DesktopRasterSurfaceTest {
             brightness = -.2f, contrast = 1.3f, masking = true, maskTip = mask.filename, shape = 1,
             ratio = .5f, spacing = .3f, angle = 175f, blend = "subtract", flipX = true,
             scatter = .42f, scatterBothAxes = false, fade = .37f, textureMinimum = .31f,
+            textureMode = 15, textureSoft = true,
         )
         DesktopPreferences(root).save(StudioState().apply { rasterSurface = original })
         val prefs = DesktopPreferences(root)
@@ -311,6 +340,15 @@ class DesktopRasterSurfaceTest {
             props.setProperty("surface_texture_minimum", bad)
             assertEquals(original.copy(textureMinimum = -1f), props.readRasterSurface())
         }
+        props.storeRasterSurface(original)
+        assertEquals("linear_height_photoshop", props.getProperty("surface_texture_mode"))
+        props.remove("surface_texture_mode")
+        props.remove("surface_texture_soft")
+        assertEquals(original.copy(textureMode = 0, textureSoft = true), props.readRasterSurface())
+        props.setProperty("surface_texture_mode", "unknown")
+        props.setProperty("surface_texture_soft", "broken")
+        assertEquals(original.copy(textureMode = 0, textureSoft = false), props.readRasterSurface())
+        assertEquals(RasterSurface(), Properties().readRasterSurface())
         assertEquals(original, state.strokeSurface())
         state.kritaAvailable = true
         assertNull(state.strokeSurface())

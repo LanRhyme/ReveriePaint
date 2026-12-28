@@ -1569,7 +1569,7 @@ internal class DesktopSession(
         fun begin(
             x: Float, y: Float, pressure: Float, ink: Int, size: Float, brush: Int, copies: FloatArray?,
         ): Boolean {
-            val key = surfaces.prepare(surface)
+            val key = surfaces.prepare(surface, secondary)
             return if (copies == null) Core.beginStroke(x, y, pressure, ink, size, brush, surface = key)
             else Core.beginSymmetricStroke(x, y, pressure, ink, size, brush, copies, key)
         }
@@ -1605,7 +1605,7 @@ internal class DesktopSession(
             tip: StudioStamp, mask: ByteArray, copies: FloatArray,
         ) = Core.beginStampStroke(
             x, y, pressure, ink, size, tip.width, tip.height, mask, tip.spacing, tip.angle,
-            tool == StudioTool.Eraser, copies, surfaces.prepare(surface),
+            tool == StudioTool.Eraser, copies, surfaces.prepare(surface, secondary),
         )
 
         fun liquify(x: Float, y: Float, pressure: Float, mode: Int, options: LiquifyOptions) = guarded {
