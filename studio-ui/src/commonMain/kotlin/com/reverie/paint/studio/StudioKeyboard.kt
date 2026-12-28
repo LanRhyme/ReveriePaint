@@ -28,17 +28,19 @@ internal class StudioKeyboard(private val state: StudioState) {
     val holding get() = hold != null
 
     private class Hold(
-        val key: Key, val base: StudioTool, val tool: StudioTool, val start: Long, val gradientKind: Int,
+        val key: Key, val base: StudioTool, val tool: StudioTool, val gradientKind: Int,
+        val start: Long, val nativeStart: Long?,
     ) {
         var used = false
         var released = false
+        var nativeElapsed: Long? = null
     }
 
     // The linear shortcut explicitly selects linear, even when another ramp shares its toolbar entry.
     private fun selected(tool: StudioTool) =
         state.tool == tool && (tool != StudioTool.LinearGradient || state.gradient.kind == 0)
 
-    fun accept(key: Key, action: StudioAction, time: Long = now): Boolean {
+    fun accept(key: Key, action: StudioAction, time: Long = now, nativeTime: Long? = null): Boolean {
         if (resizing && action != Command.Close) return false
         if (contact && action == InkAction.ToggleEraser) return false
         if ((action == Command.ZoomIn || action == Command.ZoomOut) && (contact || state.viewport.locked)) return false
@@ -60,7 +62,9 @@ internal class StudioKeyboard(private val state: StudioState) {
             if (contact) return false
             hold = if (state.shortcutBehavior.holdTemporary && !selected(action) &&
                 action != StudioTool.Move && action != StudioTool.Liquify
-            ) Hold(key, state.selectionMoveOrigin ?: state.tool, action, time, state.gradient.kind) else null
+            ) {
+                Hold(key, state.selectionMoveOrigin ?: state.tool, action, state.gradient.kind, time, nativeTime)
+            } else null
         }
         repeating = key == last
         last = key
@@ -81,10 +85,15 @@ internal class StudioKeyboard(private val state: StudioState) {
         view.stepZoom(view.shortcutZoom, increase, lastTime, repeating)
     }
 
-    fun release(key: Key, time: Long = now): Boolean {
+    fun release(key: Key, time: Long = now, nativeTime: Long? = null): Boolean {
         if (last == key) last = null
         val current = hold ?: return false
         if (current.key != key) return false
+        // A queued key-up can arrive late. Use a complete native pair or stay on the monotonic clock.
+        val start = current.nativeStart
+        if (start != null && start > 0L && nativeTime != null && nativeTime >= start) {
+            current.nativeElapsed = nativeTime - start
+        }
         if (contact) current.released = true else finish(time)
         return true
     }
@@ -137,7 +146,7 @@ internal class StudioKeyboard(private val state: StudioState) {
         val current = hold ?: return
         hold = null
         if (!selected(current.tool)) return
-        val elapsed = time - current.start
+        val elapsed = current.nativeElapsed ?: (time - current.start)
         if (releaseTemporaryTool(elapsed, state.shortcutBehavior.threshold, current.used, force)) {
             // Leaving the gradient tool commits its draft using the currently displayed shape.
             state.restoreTool(current.base)

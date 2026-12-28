@@ -3,6 +3,8 @@ package com.reverie.paint.studio
 
 import androidx.compose.ui.input.key.*
 
+internal expect val KeyEvent.temporaryToolTime: Long?
+
 /** A dialog may receive key-up instead of the canvas that handled key-down. */
 fun StudioState.cancelShortcutInput() = keyboard.cancel()
 
@@ -26,7 +28,7 @@ fun studioKey(
 ): Boolean {
     if (event.type == KeyEventType.KeyUp) {
         val handled = state.keyboard.drag.release(event)
-        return state.keyboard.release(event.key) || handled
+        return state.keyboard.release(event.key, nativeTime = event.temporaryToolTime) || handled
     }
     if (state.editingText || event.type != KeyEventType.KeyDown) return false
     if (event.key == Key.Escape && state.cancelShortcutDrag()) return true
@@ -70,7 +72,8 @@ fun studioKey(
         return true
     }
     if (drawing) return false
-    if (state.keyboard.accept(event.key, action)) state.activate(action, execute)
+    val nativeTime = if (action is StudioTool) event.temporaryToolTime else null
+    if (state.keyboard.accept(event.key, action, nativeTime = nativeTime)) state.activate(action, execute)
     return true
 }
 
