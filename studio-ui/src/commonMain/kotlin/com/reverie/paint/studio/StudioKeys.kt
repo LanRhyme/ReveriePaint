@@ -11,7 +11,7 @@ fun StudioState.zoomFromShortcut(increase: Boolean) = keyboard.zoom(increase)
 
 /** Release captured drags before handling Escape in any panel or in the active tool. */
 fun StudioState.cancelShortcutDrag(): Boolean {
-    if (!keyboard.zooming && !keyboard.resizing) return false
+    if (!keyboard.zooming && !keyboard.resizing && !keyboard.drag.canDismiss) return false
     keyboard.cancel()
     return true
 }
@@ -24,18 +24,14 @@ fun studioKey(
     cancel: () -> Unit,
     execute: (Command) -> Unit,
 ): Boolean {
-    if (event.key == Key.Spacebar && event.type == KeyEventType.KeyUp && state.handHeld) {
-        state.handHeld = false
-        return true
+    if (event.type == KeyEventType.KeyUp) {
+        val handled = state.keyboard.drag.release(event)
+        return state.keyboard.release(event.key) || handled
     }
-    if (event.type == KeyEventType.KeyUp) return state.keyboard.release(event.key)
     if (state.editingText || event.type != KeyEventType.KeyDown) return false
     if (event.key == Key.Escape && state.cancelShortcutDrag()) return true
+    if (!state.busy && !state.quickShape.active && state.keyboard.drag.press(event)) return true
     if (event.isAltPressed || event.isMetaPressed) return false
-    if (event.key == Key.Spacebar && !(event.isCtrlPressed && event.isShiftPressed)) {
-        state.handHeld = true
-        return true
-    }
     val moving = state.selectionMoveOrigin != null
     if (event.key == Key.Escape && (drawing || state.keyboard.holding || moving)) {
         if (drawing || moving) cancel()

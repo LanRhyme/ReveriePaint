@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.geometry.isSpecified
 import com.reverie.paint.model.CanvasDecorGeometry
+import com.reverie.paint.model.DragAction
 import com.reverie.paint.model.QuickShapeViewportGesture
 import com.reverie.paint.model.computeEyedropperOffsetXDp
 import com.reverie.paint.model.computeEyedropperOffsetYDp
@@ -89,7 +90,9 @@ fun StudioCanvas(
     val display = state.appearance.canvasDisplay
     val pixelGrid = remember { StudioPixelGrid() }
     val guides = remember(state.guides, width, height) { StudioGuideLines(state.guides, width, height) }
-    val hand = state.handHeld || state.tool == StudioTool.Hand
+    val drag = state.keyboard.drag.action
+    val cursorTool = drag.canvasTool ?: state.tool
+    val hand = cursorTool == StudioTool.Hand
     val measureText = if (state.tool == StudioTool.Measure) rememberTextMeasurer(cacheSize = 2) else null
     val loupeLabel = rememberLoupeLabel(state.sampling.picker)
     val enclosure = input.enclosePreview?.takeIf { it.document === state.document }
@@ -102,12 +105,12 @@ fun StudioCanvas(
     val flash = rememberStudioLayerFlash(state, accent)
     if (state.lasso.active) SideEffect { state.lasso.invalidateIfChanged(state.document) }
     val options = state.appearance.cursor
-    val drawing = !hand && state.tool in brushTools && !state.busy && !state.quickShape.active
+    val drawing = cursorTool in brushTools && !state.busy && !state.quickShape.active
     val cursor = when {
-        state.handHeld && LocalWindowInfo.current.keyboardModifiers.isCtrlPressed -> PointerIcon.Crosshair
+        drag == DragAction.ROTATE -> PointerIcon.Crosshair
         hand -> PointerIcon.Hand
         !drawing -> PointerIcon.Crosshair
-        options.style == 4 || !brushCursor.visible(options, state.tool) -> PointerIcon.Default
+        options.style == 4 || !brushCursor.visible(options, cursorTool) -> PointerIcon.Default
         else -> hiddenPointer
     }
     LaunchedEffect(width, height, display.fitToEdges) {
@@ -242,7 +245,7 @@ internal fun rememberChecker(): Brush {
     }
 }
 
-private enum class Gesture { None, Pan, Rotate, Zoom, Size, Guide, Pending, Draw }
+private enum class Gesture { None, Pan, Rotate, HoldRotate, Zoom, Size, Guide, Pending, Draw }
 
 /** Keep only the original sample. Crossing the screen-space slop starts the stroke at that point. */
 internal class PendingCanvasPress(
@@ -268,6 +271,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
         val viewport = state.viewport
         var gesture = Gesture.None
         var rotation: CanvasRotationDrag? = null
+        var holdRotation: CanvasHoldRotation? = null
         var zoom: CanvasZoomDrag? = null
         var guide: StudioGuideDrag? = null
         var pointer = PointerId(-1)
@@ -343,7 +347,8 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                             continue
                         }
                     }
-                    if ((gesture == Gesture.Rotate || gesture == Gesture.Zoom ||
+                    if ((gesture == Gesture.Rotate || gesture == Gesture.HoldRotate ||
+                            gesture == Gesture.Pan || gesture == Gesture.Zoom ||
                             gesture == Gesture.Guide || gesture == Gesture.Size) &&
                         !state.keyboard.contact
                     ) {
@@ -353,7 +358,8 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                         zoom = null
                     }
                     // A second contact cancels the gesture even if it lifts before the first.
-                    if ((gesture == Gesture.Zoom || gesture == Gesture.Guide || gesture == Gesture.Size ||
+                    if ((gesture == Gesture.HoldRotate || gesture == Gesture.Zoom ||
+                            gesture == Gesture.Guide || gesture == Gesture.Size ||
                             gesture == Gesture.Pending ||
                             gesture == Gesture.Draw && (longPicking || input.enclosePreview != null)) &&
                         event.changes.any { it.id != pointer && it.pressed }
@@ -385,6 +391,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                         continue
                     }
                     cursor.position = if (event.type == PointerEventType.Exit) Offset.Unspecified else point
+                    state.keyboard.drag.pointer = cursor.position
                     cursor.eraser = change.type == PointerType.Eraser
                     // Keep the raw canvas position independent of the brush cursor and picker offsets.
                     when {
@@ -410,11 +417,13 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                         pointer = change.id
                         last = point
                         val keys = event.keyboardModifiers
-                        if (keys.isAltPressed && (keys.isCtrlPressed || keys.isMetaPressed) && !keys.isShiftPressed &&
-                            !state.handHeld && !draft.active && !event.buttons.isTertiaryPressed &&
+                        val primary = !draft.active && !event.buttons.isTertiaryPressed &&
                             !event.buttons.isSecondaryPressed &&
                             (change.type != PointerType.Mouse || event.buttons.isPrimaryPressed)
-                        ) {
+                        val action = if (primary) state.keyboard.drag.onPress(
+                            keys.isAltPressed, keys.isCtrlPressed || keys.isMetaPressed, keys.isShiftPressed,
+                        ) else DragAction.OFF
+                        if (action == DragAction.SIZE) {
                             if (event.changes.any { it.id != pointer && it.pressed }) continue
                             state.keyboard.beginSizeDrag(point.x, density)
                             gesture = Gesture.Size
@@ -422,23 +431,21 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                             change.consume()
                             continue
                         }
-                        val tool = when {
+                        val tool = action.canvasTool ?: when {
                             event.buttons.isTertiaryPressed -> StudioTool.Hand
-                            state.handHeld && event.keyboardModifiers.isCtrlPressed -> StudioTool.Zoom
-                            state.handHeld -> StudioTool.Hand
                             state.quickShape.active -> StudioTool.Brush
-                            event.buttons.isSecondaryPressed || event.keyboardModifiers.isAltPressed ->
-                                StudioTool.Picker
+                            event.buttons.isSecondaryPressed -> StudioTool.Picker
                             change.type == PointerType.Eraser -> StudioTool.Eraser
                             else -> state.tool
                         }
-                        if ((tool == StudioTool.EncloseFill || tool == StudioTool.Zoom) &&
+                        if ((tool == StudioTool.EncloseFill || tool == StudioTool.Zoom ||
+                                action == DragAction.ROTATE) &&
                             event.changes.any { it.id != pointer && it.pressed }
                         ) {
                             continue
                         }
-                        if (!state.handHeld && !event.buttons.isTertiaryPressed &&
-                            !event.buttons.isSecondaryPressed && !event.keyboardModifiers.isAltPressed &&
+                        if (action == DragAction.OFF && !event.buttons.isTertiaryPressed &&
+                            !event.buttons.isSecondaryPressed &&
                             event.changes.none { it.id != pointer && it.pressed }
                         ) {
                             guide = StudioGuideDrag.begin(state, point, density)
@@ -455,6 +462,9 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                             zoom = if (viewport.locked) null
                             else CanvasZoomDrag(viewport, point, change.uptimeMillis, density)
                             Gesture.Zoom
+                        } else if (action == DragAction.ROTATE) {
+                            holdRotation = CanvasHoldRotation(viewport, point, change.uptimeMillis, density)
+                            Gesture.HoldRotate
                         } else if (tool == StudioTool.Hand) {
                             if (change.type == PointerType.Mouse && event.buttons.isTertiaryPressed &&
                                 event.keyboardModifiers.isShiftPressed && state.appearance.gestures.rotation
@@ -467,7 +477,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                                 tool != StudioTool.Picker -> Offset.Unspecified
                                 // Alt/right-click is a direct sample. The dedicated tool follows the offset setting.
                                 state.tool != StudioTool.Picker || event.buttons.isSecondaryPressed ||
-                                    event.keyboardModifiers.isAltPressed -> Offset.Zero
+                                    action == DragAction.PICK -> Offset.Zero
                                 else -> state.sampling.pickerOffset(density)
                             }
                             mapPoint(point)
@@ -480,7 +490,8 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                                 state.toleranceDrag.begin(point, value, fill)
                             }
                             state.quickShape.constrained = event.keyboardModifiers.isShiftPressed
-                            if (tool in brushTools && !draft.active && state.sampling.longPressEnabled &&
+                            if (action == DragAction.OFF && tool in brushTools &&
+                                !draft.active && state.sampling.longPressEnabled &&
                                 (change.type == PointerType.Mouse || change.type == PointerType.Touch) &&
                                 event.changes.none { it.pressed && it.id != pointer }
                             ) {
@@ -508,6 +519,9 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                     if (gesture == Gesture.Zoom && (point != last || change.changedToUp()) &&
                         zoom?.update(point, change.uptimeMillis, change.changedToUp()) != true
                     ) zoom = null
+                    if (gesture == Gesture.HoldRotate && (point != last || change.changedToUp()) &&
+                        holdRotation?.update(point, change.uptimeMillis, change.changedToUp()) != true
+                    ) holdRotation = null
                     val extraContact = draft.active && draft.stage == ShapeStage.Holding &&
                         event.changes.any { it.pressed && it.id != pointer }
                     val constrained = event.keyboardModifiers.isShiftPressed || extraContact
@@ -542,6 +556,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                         longPicking = false
                         guide = null
                         rotation = null
+                        holdRotation = null
                         zoom = null
                         gesture = Gesture.None
                     }

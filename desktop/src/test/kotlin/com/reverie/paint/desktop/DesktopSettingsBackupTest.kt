@@ -3,6 +3,7 @@ package com.reverie.paint.desktop
 
 import androidx.compose.ui.geometry.Offset
 import com.reverie.paint.model.AuthorProfile
+import com.reverie.paint.model.DragAction
 import com.reverie.paint.model.HomeShaderPreset
 import com.reverie.paint.model.QuickSliderStyle
 import com.reverie.paint.model.RenderScheduleMode
@@ -91,6 +92,8 @@ class DesktopSettingsBackupTest {
         file.delete()
         val prefs = DesktopPreferences(root)
         val state = StudioState()
+        val localDrags = mapOf("eraser:ALT" to DragAction.OFF)
+        state.shortcutDrags = localDrags
         plan.apply(setOf(SETTINGS_LAYOUT), state, prefs)
         assertEquals(WorkspaceMode.FLOATING, state.style.mode)
         assertTrue(state.style.leftHand)
@@ -114,6 +117,7 @@ class DesktopSettingsBackupTest {
         assertEquals(1, prefs.canvasPresets.size)
         assertEquals(original.pressureCurve.points, state.pressureCurve.points)
         assertEquals(Command.Save, state.shortcuts.owner("Ctrl+F8"))
+        assertEquals(localDrags, state.shortcutDrags)
         assertEquals("夏🌻", state.palettes.users.single().name)
         prefs.save(state)
         val restored = StudioState()
@@ -145,6 +149,7 @@ class DesktopSettingsBackupTest {
         assertEquals(original.speedPressureInfluence, restored.speedPressureInfluence)
         assertEquals(original.pressureSmoothing, restored.pressureSmoothing)
         assertEquals(Command.Save, restored.shortcuts.owner("Ctrl+F8"))
+        assertEquals(localDrags, restored.shortcutDrags)
         assertEquals(state.palettes.users, restored.palettes.users)
     }
 

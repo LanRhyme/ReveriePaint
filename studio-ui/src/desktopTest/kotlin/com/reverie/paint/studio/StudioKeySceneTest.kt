@@ -113,9 +113,11 @@ class StudioKeySceneTest {
         var saved: StudioShortcuts? = null
         var transfer = ""
         var apply = ""
+        var reserved = ""
         val scene = ImageComposeScene(520, 410) {
             transfer = stringResource(Res.string.keys_move)
             apply = stringResource(Res.string.keys_apply)
+            reserved = stringResource(Res.string.shortcut_modifier_reserved)
             Column(Modifier.fillMaxSize()) {
                 ShortcutEditor(StudioShortcuts.Default, { fail("Unexpected dismiss") }) { saved = it }
             }
@@ -128,16 +130,16 @@ class StudioKeySceneTest {
                 scene.render(time).close()
             }
         }
-        fun click(label: String) {
+        fun labelNode(label: String): SemanticsNode {
             fun find(node: SemanticsNode): SemanticsNode? {
                 val text = node.config.getOrNull(SemanticsProperties.Text)
                 if (text?.any { it.text == label } == true) return node
                 return node.children.firstNotNullOfOrNull(::find)
             }
-            val labelNode = assertNotNull(
-                scene.semanticsOwners.firstNotNullOfOrNull { find(it.rootSemanticsNode) }, label,
-            )
-            val node = generateSequence(labelNode) { it.parent }.first { SemanticsActions.OnClick in it.config }
+            return assertNotNull(scene.semanticsOwners.firstNotNullOfOrNull { find(it.rootSemanticsNode) }, label)
+        }
+        fun click(label: String) {
+            val node = generateSequence(labelNode(label)) { it.parent }.first { SemanticsActions.OnClick in it.config }
             assertTrue(node.boundsInRoot.center.y in 0f..410f)
             assertTrue(node.config[SemanticsActions.OnClick].action?.invoke() == true)
             render()
@@ -145,6 +147,9 @@ class StudioKeySceneTest {
         try {
             render()
             click("B")
+            assertTrue(scene.sendKeyEvent(press(Key.R)))
+            render()
+            labelNode(reserved)
             assertTrue(scene.sendKeyEvent(press(Key.Escape)))
             render()
             click("B")

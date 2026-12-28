@@ -28,6 +28,8 @@ import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.BrushInputProfile
 import com.reverie.paint.model.BrushPanelViewMode
 import com.reverie.paint.model.ColorHarmonyMode
+import com.reverie.paint.model.DragAction
+import com.reverie.paint.model.DragKey
 import com.reverie.paint.model.OnionDecayMode
 import com.reverie.paint.model.StrokeFilterOptions
 import com.reverie.paint.model.toProfileJson
@@ -65,6 +67,10 @@ private const val ONBOARDING_COMPLETED = "onboarding_completed_v1"
 private const val QUICK_SLIDER_MODE = "quick_slider"
 private const val QUICK_SLIDER_SLOTS = "quick_slider_slots"
 private const val PORTABLE_BRUSH_FLOW = "portable_brush_flow"
+private const val SHORTCUT_DRAG_ACTIONS = "shortcut_drag_actions"
+private val dragSlots = DragKey.entries.flatMap {
+    listOf(it.slot("global"), it.slot("brush"), it.slot("eraser"))
+}.toSet()
 private val desktopPanels get() = studioPanels
 
 /** Remove unsupported mobile panes, including the references left in saved restore positions. */
@@ -94,6 +100,7 @@ private fun configHome(): File {
 /** Persistent editor and window preferences. Document state and active gestures are never saved. */
 internal class DesktopPreferences(configDirectory: File = configHome()) {
     private val file = configDirectory.resolve("settings.properties")
+    private var unknownDrags = emptyList<String>()
     val wallpaper = DesktopWallpaper(configDirectory)
     val backupPlanStore = DesktopBackupPlanStore(configDirectory)
     val paletteStore = DesktopPaletteStore(configDirectory)
@@ -169,6 +176,21 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
     var windowHeight = 830
     var maximized = false
 
+    /** One Android StringSet entry per line. Keep unrecognized bindings out of the editor but round-trip them. */
+    private fun restoreDrags(raw: String?): Map<String, DragAction> {
+        val unknown = mutableListOf<String>()
+        val result = mutableMapOf<String, DragAction>()
+        for (entry in raw.orEmpty().lineSequence()) {
+            if (entry.isBlank()) continue
+            val slot = entry.substringBeforeLast(':', "")
+            val name = entry.substringAfterLast(':')
+            val action = DragAction.entries.find { it.name == name }
+            if (slot in dragSlots && action != null) result[slot] = action else unknown += entry
+        }
+        unknownDrags = unknown
+        return result
+    }
+
     fun restore(state: StudioState) {
         paletteStore.restore(state.palettes)
         try {
@@ -231,6 +253,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.rasterSurface = values.readRasterSurface()
         state.workspace = WorkspaceCodec.decode(read("workspace"))?.forDesktop() ?: Workspace.default()
         state.shortcuts = StudioShortcuts.decode(read("shortcuts"))
+        state.shortcutDrags = restoreDrags(read(SHORTCUT_DRAG_ACTIONS))
         val behavior = ShortcutBehavior()
         state.shortcutBehavior = ShortcutBehavior(
             autoRepeat = read("shortcut_auto_repeat")?.toBooleanStrictOrNull() ?: behavior.autoRepeat,
@@ -395,6 +418,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
 
     @Throws(IOException::class)
     fun save(state: StudioState) {
+        val drags = state.shortcutDrags
+        val retained = unknownDrags.filterNot { it.substringBeforeLast(':') in drags }
         val values = Properties().apply {
             setProperty("version", "1")
             setProperty("workspace_setup_completed_v2", workspaceSetupCompleted.toString())
@@ -483,6 +508,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             state.sampling.after?.let { setProperty("picker_after_action", it.id) }
             setProperty("lasso_sub_mode", state.lasso.mode.toString())
             setProperty("shortcuts", state.shortcuts.encode())
+            val overrides = drags.toSortedMap().map { (slot, action) -> "$slot:${action.name}" }
+            setProperty(SHORTCUT_DRAG_ACTIONS, (overrides + retained).joinToString("\n"))
             setProperty("shortcut_auto_repeat", state.shortcutBehavior.autoRepeat.toString())
             setProperty("shortcut_hold_temporary", state.shortcutBehavior.holdTemporary.toString())
             setProperty("shortcut_hold_ms", state.shortcutBehavior.threshold.toString())
@@ -560,6 +587,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             bytes.writer(Charsets.UTF_8).use { values.writeSettings(it) }
             if (bytes.size() > MAX_SETTINGS_BYTES) throw IOException("Desktop settings exceed the size limit")
             atomicWrite(file) { bytes.writeTo(it) }
+            unknownDrags = retained
         } catch (error: SecurityException) {
             throw IOException(error)
         }

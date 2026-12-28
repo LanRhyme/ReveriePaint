@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +16,8 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.model.DragAction
+import com.reverie.paint.model.DragKey
 import com.reverie.paint.model.ShortcutBehavior
 import com.reverie.paint.model.shortcutKeysOverlap
 import com.reverie.paint.model.shortcutMatchesQuery
@@ -30,7 +30,10 @@ private data class Target(val action: StudioAction, val slot: Int)
 @Composable
 fun ShortcutsDialog(state: StudioState, dismiss: () -> Unit) {
     RevoDialogSurface(dismiss, maxWidth = 570.dp) {
-        ShortcutEditor(state.shortcuts, dismiss, state.shortcutBehavior, { state.shortcutBehavior = it }) {
+        ShortcutEditor(
+            state.shortcuts, dismiss, state.shortcutBehavior, { state.shortcutBehavior = it },
+            drags = state.shortcutDrags, onDrags = { state.shortcutDrags = it }, tool = state.tool.dragScope,
+        ) {
             state.shortcuts = it
             dismiss()
         }
@@ -43,8 +46,12 @@ internal fun ColumnScope.ShortcutEditor(
     dismiss: () -> Unit,
     behavior: ShortcutBehavior = ShortcutBehavior(),
     onBehavior: (ShortcutBehavior) -> Unit = {},
+    drags: Map<String, DragAction> = emptyMap(),
+    onDrags: (Map<String, DragAction>) -> Unit = {},
+    tool: String = "global",
     apply: (StudioShortcuts) -> Unit,
 ) {
+    var dragDraft by remember(drags) { mutableStateOf(drags) }
     var options by remember(behavior) { mutableStateOf(behavior) }
     var draft by remember(initial) { mutableStateOf(initial) }
     var undo by remember(initial) { mutableStateOf<StudioShortcuts?>(null) }
@@ -75,7 +82,7 @@ internal fun ColumnScope.ShortcutEditor(
     Text(stringResource(Res.string.shortcuts), color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
     Spacer(Modifier.height(10.dp))
     target?.let { selected ->
-        RecordBinding(selected, draft, { target = null }) {
+        RecordBinding(selected, draft, dragDraft, { target = null }) {
             update(it)
             target = null
         }
@@ -85,13 +92,22 @@ internal fun ColumnScope.ShortcutEditor(
     Spacer(Modifier.height(6.dp))
     RevoSegmentedBar(
         listOf(
-            Res.string.shortcut_all_actions, Res.string.panel_tools, Res.string.keys_actions, Res.string.shortcut_mod_tab,
+            Res.string.shortcut_all_actions, Res.string.panel_tools,
+            Res.string.keys_actions, Res.string.shortcut_mod_tab,
         ).map { stringResource(it) },
         section, { selected -> search(""); section = selected },
     )
     Spacer(Modifier.height(8.dp))
     if (section == 3) {
-        Gestures(options) { options = it }
+        ShortcutDragOptions(
+            dragDraft,
+            overridden = { draft.owner(it.key) != null },
+            onChange = { dragDraft = it },
+            modifier = Modifier.weight(1f, fill = false).heightIn(max = 420.dp),
+        ) {
+            ShortcutGlobalOptions(options, { options = it })
+            DesktopGestureHints()
+        }
     } else {
         val all = StudioShortcuts.actions
         val labels = all.map { stringResource(it.title) }
@@ -124,8 +140,14 @@ internal fun ColumnScope.ShortcutEditor(
                         fontSize = 11.sp, color = colors.subText,
                     )
                 }
-                val message = if (actions.isEmpty()) Res.string.shortcut_search_empty else Res.string.keys_hint
-                Text(stringResource(message), color = colors.subText, fontSize = 12.sp)
+                ShortcutDragSource(query, tool, dragDraft, overridden = { draft.owner(it.key) != null }) {
+                    search("")
+                    section = 3
+                }
+                if (actions.isNotEmpty() || DragKey.forKey(query) == null) {
+                    val message = if (actions.isEmpty()) Res.string.shortcut_search_empty else Res.string.keys_hint
+                    Text(stringResource(message), color = colors.subText, fontSize = 12.sp)
+                }
             }
             items(actions, key = { it.bindingId }) { action ->
                 val keys = draft.keys(action)
@@ -138,14 +160,20 @@ internal fun ColumnScope.ShortcutEditor(
         }
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        RevoTextButton({ preview = StudioShortcuts.Default }) { Text(stringResource(Res.string.keys_restore)) }
+        if (section != 3) {
+            RevoTextButton({ preview = StudioShortcuts.Default }) { Text(stringResource(Res.string.keys_restore)) }
+        }
         Spacer(Modifier.weight(1f))
         RevoTextButton(dismiss) { Text(stringResource(Res.string.cancel)) }
-        RevoButton({ onBehavior(options); apply(draft) }) { Text(stringResource(Res.string.keys_apply)) }
+        RevoButton({
+            onBehavior(options)
+            onDrags(dragDraft)
+            apply(draft)
+        }) { Text(stringResource(Res.string.keys_apply)) }
     }
     if (lookup) {
         ShortcutLookupDialog({ lookup = false }, { key -> search(key, true); lookup = false }) { event ->
-            if (event.type == KeyEventType.KeyDown) event.studioChord() else null
+            event.lookupChord()
         }
     }
     if (presets) {
@@ -178,12 +206,14 @@ internal fun ColumnScope.ShortcutEditor(
 
 @Composable
 private fun RecordBinding(
-    target: Target, draft: StudioShortcuts, cancel: () -> Unit, accept: (StudioShortcuts) -> Unit,
+    target: Target, draft: StudioShortcuts, drags: Map<String, DragAction>,
+    cancel: () -> Unit, accept: (StudioShortcuts) -> Unit,
 ) {
     val focus = remember { FocusRequester() }
     val colors = RevoTheme.colors
     var conflict by remember { mutableStateOf<String?>(null) }
     var unsupported by remember { mutableStateOf(false) }
+    var reserved by remember { mutableStateOf(false) }
     val action = target.action
     Column(
         Modifier.fillMaxWidth().onPreviewKeyEvent { event ->
@@ -198,9 +228,11 @@ private fun RecordBinding(
             ) return@onPreviewKeyEvent true
             val key = event.studioChord()
             val owner = key?.let(draft::owner)
+            val drag = key?.let { DragKey.forKey(it) }
+            reserved = owner != action && drag?.activeInAnyScope(drags) == true
             unsupported = key == null
             conflict = null
-            if (key != null) {
+            if (key != null && !reserved) {
                 if (owner != null && owner != action) conflict = key
                 else accept(draft.assign(action, target.slot, key))
             }
@@ -211,6 +243,9 @@ private fun RecordBinding(
         Text(stringResource(action.title), color = colors.text, fontSize = 16.sp)
         Text(stringResource(Res.string.keys_listen), color = colors.subText, fontSize = 13.sp)
         if (unsupported) Text(stringResource(Res.string.keys_unsupported), color = colors.error, fontSize = 13.sp)
+        if (reserved) {
+            Text(stringResource(Res.string.shortcut_modifier_reserved), color = colors.error, fontSize = 11.sp)
+        }
         val key = conflict
         val owner = key?.let(draft::owner)
         if (key != null && owner != null) {
@@ -237,28 +272,29 @@ private fun RecordBinding(
     LaunchedEffect(target) { focus.requestFocus() }
 }
 
+/** Lookup also accepts hold-only keys that are not assignable to ordinary commands. */
+internal fun KeyEvent.lookupChord(): String? {
+    val ctrl = isCtrlPressed || isMetaPressed
+    return when {
+        type == KeyEventType.KeyUp && (key == Key.AltLeft || key == Key.AltRight) && !isShiftPressed ->
+            if (ctrl) DragKey.SIZE.key else DragKey.ALT.key
+        type != KeyEventType.KeyDown -> null
+        key == Key.Spacebar && !isShiftPressed && !isAltPressed -> if (ctrl) DragKey.ZOOM.key else DragKey.SPACE.key
+        else -> studioChord()
+    }
+}
+
 @Composable
-private fun ColumnScope.Gestures(behavior: ShortcutBehavior, onChange: (ShortcutBehavior) -> Unit) {
+private fun DesktopGestureHints() {
     val colors = RevoTheme.colors
-    val drag = stringResource(Res.string.drag)
     val rows = listOf(
-        Res.string.use_space to "Space + $drag",
-        Res.string.sample_shortcut to "Alt + $drag",
-        Res.string.shortcut_drag_size to "Ctrl + Alt + $drag",
-        Res.string.shortcut_section_view_zoom to "Ctrl + Space + $drag",
-        Res.string.free_drag to "Shift + $drag",
+        Res.string.free_drag to ("Shift + " + stringResource(Res.string.drag)),
         Res.string.use_scroll to stringResource(Res.string.wheel),
     )
-    Column(
-        Modifier.weight(1f, fill = false).heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        ShortcutGlobalOptions(behavior, onChange)
-        for ((label, shortcut) in rows) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(label), color = colors.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                Text(shortcut, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.accentHi)
-            }
+    for ((label, shortcut) in rows) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(label), color = colors.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text(shortcut, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.accentHi)
         }
     }
 }

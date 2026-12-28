@@ -7,7 +7,12 @@ import com.reverie.paint.studio.create.CanvasPresetItem
 import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.KritaShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import com.reverie.paint.model.BrushSmoothing
+import com.reverie.paint.model.DragAction
+import com.reverie.paint.model.DragKey
 import com.reverie.paint.model.EyedropperLoupeStyle
 import com.reverie.paint.model.EyedropperOffsetDirection
 import com.reverie.paint.model.LayerSampling
@@ -34,6 +39,7 @@ import com.reverie.paint.studio.StudioLayoutStyle
 import com.reverie.paint.studio.SelectionOptions
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.StudioTool
+import com.reverie.paint.studio.studioKey
 import java.io.IOException
 import java.nio.file.Files
 import java.util.Properties
@@ -468,6 +474,59 @@ class DesktopPreferencesTest {
         assertEquals(FrameDisplay(), load())
     }
 
+    @Test fun dragOverridesKeepExplicitOffAndResumeGlobalInheritanceWhenRemoved() {
+        val prefs = DesktopPreferences(root)
+        val state = StudioState()
+        assertTrue(state.shortcutDrags.isEmpty())
+        state.shortcutDrags = mapOf(
+            DragKey.ALT.slot("global") to DragAction.SIZE,
+            DragKey.ALT.slot("brush") to DragAction.ERASE,
+            DragKey.ALT.slot("eraser") to DragAction.OFF,
+            DragKey.ZOOM.slot("eraser") to DragAction.ROTATE,
+        )
+        prefs.save(state)
+        val reopened = DesktopPreferences(root)
+        val restored = StudioState().also(reopened::restore)
+        assertEquals(state.shortcutDrags, restored.shortcutDrags)
+        assertEquals(DragAction.SIZE, DragKey.ALT.resolve(restored.shortcutDrags, "global"))
+        assertEquals(DragAction.ERASE, DragKey.ALT.resolve(restored.shortcutDrags, "brush"))
+        assertEquals(DragAction.OFF, DragKey.ALT.resolve(restored.shortcutDrags, "eraser"))
+        restored.shortcutDrags -= DragKey.ALT.slot("eraser")
+        reopened.save(restored)
+        val latest = StudioState().also(DesktopPreferences(root)::restore)
+        assertEquals(DragAction.SIZE, DragKey.ALT.resolve(latest.shortcutDrags, "eraser"))
+        assertEquals(DragAction.ROTATE, DragKey.ZOOM.resolve(latest.shortcutDrags, "eraser"))
+    }
+
+    @Test fun galleryEditsAndDragResetsRetainUnrecognizedAndroidBindings() {
+        val key = "shortcut_drag_actions"
+        val unknown = listOf("global:ALT:FUTURE", "pencil:SIZE:ZOOM", "brush:OTHER:ERASE", "bad")
+        val values = Properties().apply {
+            setProperty("version", "1")
+            setProperty(key, (unknown + "global:Q:PAN").joinToString("\n"))
+        }
+        file.writer().use { values.writeSettings(it) }
+        fun entries(): Set<String> {
+            val saved = Properties()
+            file.reader().use { saved.load(it) }
+            return saved.getProperty(key).lines().toSet()
+        }
+        val prefs = DesktopPreferences(root)
+        val state = StudioState().also(prefs::restore)
+        assertEquals(mapOf("global:Q" to DragAction.PAN), state.shortcutDrags)
+        prefs.rememberProject(root.resolve("Sketch.ora"))
+        prefs.save(state)
+        assertEquals((unknown + "global:Q:PAN").toSet(), entries())
+        state.shortcutDrags = emptyMap()
+        prefs.save(state)
+        assertEquals(unknown.toSet(), entries())
+        state.shortcutDrags = mapOf("global:ALT" to DragAction.OFF)
+        prefs.save(state)
+        assertEquals((unknown.drop(1) + "global:ALT:OFF").toSet(), entries())
+        assertEquals(state.shortcutDrags, StudioState().also(DesktopPreferences(root)::restore).shortcutDrags)
+    }
+
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class)
     @Test fun restoresEditorWindowAndRecentFilesWithoutDocumentOrInputState() {
         val state = StudioState().apply {
             workspace = Workspace.default().hide(BRUSH).copy(locked = true)
@@ -491,8 +550,10 @@ class DesktopPreferencesTest {
             opacity = .32f
             color = Color(0xFFAA8822)
             previousColor = Color(0xFF123456)
+            val press = KeyEvent(Key.Spacebar, KeyEventType.KeyDown)
+            assertTrue(studioKey(this, press, drawing = false, cancel = { fail() }) { fail() })
+            assertTrue(handHeld)
             busy = true
-            handHeld = true
             viewport.pan(25f, 32f)
         }
         val files = (0 until 10).map { root.resolve("调色板 #$it=🌈.revp") }

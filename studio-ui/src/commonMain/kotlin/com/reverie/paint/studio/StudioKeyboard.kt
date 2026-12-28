@@ -9,6 +9,7 @@ import kotlin.time.TimeSource
 
 /** Per-window input captures. Match releases by physical key even if a modifier was released first. */
 internal class StudioKeyboard(private val state: StudioState) {
+    val drag = StudioDragInput(state)
     private val clock = TimeSource.Monotonic.markNow()
     // The shared zoom model reserves time zero for a live hover.
     private val now get() = clock.elapsedNow().inWholeMilliseconds + 1L
@@ -89,6 +90,7 @@ internal class StudioKeyboard(private val state: StudioState) {
     }
 
     fun beginSizeDrag(x: Float, density: Float) {
+        drag.contact(true)
         state.viewport.shortcutZoom.reset()
         state.toolPreview.clear()
         sizeDrag = SizeDrag(x, density, state.diameter.toDouble(), state.requestedDiameter)
@@ -102,6 +104,7 @@ internal class StudioKeyboard(private val state: StudioState) {
     }
 
     fun down(tool: StudioTool) {
+        drag.contact(true)
         state.viewport.shortcutZoom.reset()
         state.toolPreview.clear()
         contactTool = tool
@@ -114,6 +117,7 @@ internal class StudioKeyboard(private val state: StudioState) {
         pendingPress = null
         contactTool = null
         if (hold?.released == true) finish(now)
+        drag.contact(false)
     }
 
     /** Focus loss, cancellation and canvas disposal must leave no captures behind. */
@@ -125,7 +129,7 @@ internal class StudioKeyboard(private val state: StudioState) {
         last = null
         pendingPress = null
         contactTool = null
-        state.handHeld = false
+        drag.reset()
         if (hold != null) finish(now, force = true)
     }
 

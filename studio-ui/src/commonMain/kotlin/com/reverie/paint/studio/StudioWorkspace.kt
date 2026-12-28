@@ -116,7 +116,7 @@ fun StudioWorkspace(
                         state.workspace, layout, { labels[it].orEmpty() }, toolCount = state.style.pinnedTools.size + 1,
                         modifier = if (!state.studio && state.quickShape.active) Modifier.zIndex(1900f) else Modifier,
                         cursors = cursors, canvasOnly = !state.studio, raiseCanvas = state.quickShape.active,
-                        panels = panels, content = panel,
+                        panels = panels, temporaryColor = state.windows.temporaryColor, content = panel,
                     )
                     if (!state.studio) {
                         PaintingRails(state, labels, panel)

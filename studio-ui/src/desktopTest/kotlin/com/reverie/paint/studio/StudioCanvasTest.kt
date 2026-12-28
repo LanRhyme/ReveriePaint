@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
+import com.reverie.paint.model.DragAction
 import com.reverie.paint.model.LassoSubMode
 import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.model.UiAnimationSpeed
@@ -186,9 +187,13 @@ class StudioCanvasTest {
             pointer(PointerEventType.Release, 280f)
             assertEquals(1f, view.view.zoom)
             state.tool = StudioTool.Brush
-            state.handHeld = true
+            @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+            fun space(type: KeyEventType) = studioKey(
+                state, KeyEvent(Key.Spacebar, type, isCtrlPressed = true), false, { fail() }, { fail() },
+            )
+            assertTrue(space(KeyEventType.KeyDown))
             pointer(PointerEventType.Press, ctrl = true)
-            state.handHeld = false
+            assertTrue(space(KeyEventType.KeyUp))
             pointer(PointerEventType.Release)
             assertEquals(1.25f, view.view.zoom)
             assertEquals(StudioTool.Brush, state.tool)
@@ -232,6 +237,37 @@ class StudioCanvasTest {
             buttons = PointerButtons(isPrimaryPressed = event != PointerEventType.Release),
             keyboardModifiers = PointerKeyboardModifiers(isCtrlPressed = ctrl, isAltPressed = alt),
         )
+    }
+
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    @Test fun dragKeysUseTheInitialActionUntilLiftAndPreserveTheSelectedTool() {
+        val tools = mutableListOf<StudioTool>()
+        val adapter = object : CanvasInput by input {
+            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+                tools += tool
+            }
+        }
+        fun send(type: KeyEventType) = studioKey(state, KeyEvent(Key.R, type), false, { fail() }, { fail() })
+        ImageComposeScene(900, 700, Density(1f)) { StudioCanvas(state, adapter, {}) }.withScene { scene ->
+            scene.render(0L).close()
+            assertTrue(send(KeyEventType.KeyDown))
+            scene.primaryMouse(PointerEventType.Press, 110f)
+            assertTrue(send(KeyEventType.KeyUp))
+            scene.primaryMouse(PointerEventType.Move, 0f, 110f)
+            scene.primaryMouse(PointerEventType.Release, 0f, 110f)
+            assertEquals(90f, state.viewport.view.rotation)
+            assertTrue(tools.isEmpty())
+            state.shortcutDrags = mapOf("brush:R" to DragAction.ERASE, "global:ALT" to DragAction.OFF)
+            assertTrue(send(KeyEventType.KeyDown))
+            scene.primaryMouse(PointerEventType.Press)
+            assertTrue(send(KeyEventType.KeyUp))
+            scene.primaryMouse(PointerEventType.Release)
+            assertEquals(listOf(StudioTool.Eraser), tools)
+            assertEquals(StudioTool.Brush, state.tool)
+            scene.primaryMouse(PointerEventType.Press, alt = true)
+            scene.primaryMouse(PointerEventType.Release)
+            assertEquals(listOf(StudioTool.Eraser, StudioTool.Brush), tools)
+        }
     }
 
     @Test fun ctrlAltDragScalesTheOriginalDiameterInDpUntilReleaseWithoutEditingTheDocument() {

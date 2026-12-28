@@ -32,6 +32,7 @@ import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.RevoSmoothCornerShape
 
 /**
  * Render a controlled workspace in a bounded area. Only committed changes go to [onWorkspaceChange].
@@ -50,6 +51,7 @@ fun DockWorkspace(
     canvasOnly: Boolean = false,
     raiseCanvas: Boolean = false,
     panels: PaintingPanelDisplay = PaintingPanelDisplay(),
+    temporaryColor: PaletteAnchor? = null,
     content: @Composable (DockItem, RailFlow) -> Unit,
 ) {
     val latestChange by rememberUpdatedState(onWorkspaceChange)
@@ -76,6 +78,16 @@ fun DockWorkspace(
             contentAlignment = AbsoluteAlignment.TopLeft,
         ) {
             DockSurface(input, label, canvasOnly, raiseCanvas, panels, content)
+            temporaryColor?.let { anchor ->
+                val bounds = anchor.bounds(geometry.viewport.tabBody, geometry.floatingArea, scale)
+                val shape = RevoSmoothCornerShape(RevoTheme.corners.panel)
+                Box(
+                    Modifier.dockAt(bounds, 25f).shadow(5.dp, shape, clip = true)
+                        .background(RevoTheme.colors.panel).run { with(input) { panel(null) } },
+                ) {
+                    content(DockItem.QUICK_COLOR, panelFlow)
+                }
+            }
             DockOverlay(input, label)
         }
     }

@@ -29,7 +29,7 @@ enum class StudioTool(
     RadialGradient("tool_radial_gradient", Res.string.tool_radial_gradient),
     Picker("tool_picker", Res.string.tool_picker),
     Line("tool_line", Res.string.tool_line),
-    Rectangle("tool_rectangle", Res.string.tool_rectangle, "R"),
+    Rectangle("tool_rectangle", Res.string.tool_rectangle),
     Ellipse("tool_ellipse", Res.string.tool_ellipse, "O"),
     RoundedRectangle("tool_rounded_rect", Res.string.shape_type_round_rect),
     RegularPolygon("tool_regular_polygon", Res.string.shape_type_regular_poly),
@@ -243,7 +243,10 @@ class StudioState {
     val layerFlash = StudioLayerFlash()
     val layerOpacity = StudioLayerOpacity(this)
     val panelEvasion = StudioPanelEvasion(this)
-    var workspace by mutableStateOf(Workspace.default())
+    internal var windows by mutableStateOf(WorkspaceWindows())
+    var workspace: Workspace
+        get() = windows.layout
+        set(value) { windows = windows.withLayout(value) }
     var layerHeaderInheritAlpha by mutableStateOf(false)
     var style by mutableStateOf(StudioLayoutStyle())
         private set
@@ -354,6 +357,7 @@ class StudioState {
     val appearance = StudioAppearance()
     var shortcuts by mutableStateOf(StudioShortcuts.Default)
     var shortcutBehavior by mutableStateOf(com.reverie.paint.model.ShortcutBehavior())
+    var shortcutDrags by mutableStateOf<Map<String, DragAction>>(emptyMap())
     internal val keyboard = StudioKeyboard(this)
     val awaitingPick get() = keyboard.pendingPress != null
     internal val toolPreview = StudioToolPreview()
@@ -488,7 +492,7 @@ class StudioState {
     // An empty subtract/intersect preview must also hide the previously committed outline.
     var colorPreviewVisible by mutableStateOf(false)
     var hasCheckpoint by mutableStateOf(false)
-    var handHeld by mutableStateOf(false)
+    val handHeld get() = keyboard.drag.action == DragAction.PAN || keyboard.drag.action == DragAction.ZOOM
     val viewport = StudioViewport()
     var quickShapeOptions by mutableStateOf(QuickShapeOptions())
     var guidePanelOpen by mutableStateOf(false)
