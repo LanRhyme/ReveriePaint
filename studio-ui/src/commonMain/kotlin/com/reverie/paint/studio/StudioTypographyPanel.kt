@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -31,18 +30,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.reverie.paint.model.QuickSliderInput
 import com.reverie.paint.model.TypographyConfig
 import com.reverie.paint.model.quickSliderFixed
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoTheme
 import kotlin.math.roundToInt
 
@@ -278,31 +274,8 @@ private fun TypographySlider(
         label, text, range, value.coerceIn(range), onValue, labelWidth = 56.dp, onEdit = { edit = true },
     )
     if (edit) {
-        TrackToolPopup()
-        val input = remember(range, unit) { QuickSliderInput.slider(range.start, range.endInclusive, unit) }
-        val spec = NumberInputSpec(input.text(value.toDouble()), input.range, input.decimals, unit)
-        val dismiss = { edit = false }
-        RevoDialogSurface(onDismissRequest = dismiss, maxWidth = 240.dp) {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    stringResource(Res.string.color_num_dialog_title, label),
-                    color = RevoTheme.colors.text, fontWeight = FontWeight.Bold, fontSize = 15.sp,
-                )
-                Text(
-                    stringResource(
-                        Res.string.color_num_dialog_range, input.text(input.range.start),
-                        input.text(input.range.endInclusive), unit,
-                    ),
-                    color = RevoTheme.colors.subText, fontSize = 12.sp,
-                )
-                Spacer(Modifier.height(10.dp))
-                PaintNumberPad(spec, null, dismiss) { number ->
-                    input.toParameter(number)?.let {
-                        onValue(it.toFloat().coerceIn(range))
-                        dismiss()
-                    }
-                }
-            }
+        PaintingSliderDialog(label, value.toDouble(), range, unit, { edit = false }) {
+            onValue(it.toFloat().coerceIn(range))
         }
     }
 }

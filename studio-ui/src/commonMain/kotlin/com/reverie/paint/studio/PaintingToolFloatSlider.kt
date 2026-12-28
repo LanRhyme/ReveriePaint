@@ -5,8 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,7 +18,6 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoSlider
 import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTheme
@@ -104,30 +101,15 @@ internal fun PaintingToolAmount(
     )
     if (edit) {
         val dismiss = { edit = false }
-        RevoDialogSurface(onDismissRequest = dismiss, maxWidth = 240.dp) {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    stringResource(Res.string.color_num_dialog_title, label),
-                    color = RevoTheme.colors.text, fontWeight = FontWeight.Bold, fontSize = 15.sp,
-                )
-                Text(
-                    stringResource(
-                        Res.string.color_num_dialog_range, range.first.toString(), range.last.toString(), unit,
-                    ),
-                    color = RevoTheme.colors.subText, fontSize = 12.sp,
-                )
-                Spacer(Modifier.height(10.dp))
-                val spec = NumberInputSpec(
-                    if (decimals == 0) text else value.toString().removeSuffix(".0"),
-                    range.first.toDouble()..range.last.toDouble(), decimals = decimals, unit = unit,
-                )
-                PaintNumberPad(spec, null, dismiss) {
-                    if (it.isFinite()) {
-                        onValue(it.coerceIn(spec.range).toFloat())
-                        onRelease?.invoke()
-                        dismiss()
-                    }
-                }
+        val spec = NumberInputSpec(
+            if (decimals == 0) text else value.toString().removeSuffix(".0"),
+            range.first.toDouble()..range.last.toDouble(), decimals = decimals, unit = unit,
+        )
+        PaintingNumberDialog(label, spec, range.first.toString(), range.last.toString(), dismiss) {
+            if (it.isFinite()) {
+                onValue(it.coerceIn(spec.range).toFloat())
+                onRelease?.invoke()
+                dismiss()
             }
         }
     }

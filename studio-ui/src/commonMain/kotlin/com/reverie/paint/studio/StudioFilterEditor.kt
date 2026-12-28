@@ -20,6 +20,7 @@ import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerAdjustment.*
 import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.model.Point2D
+import com.reverie.paint.model.quickSliderFixed
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -92,33 +93,34 @@ private val LayerAdjustment.fields get() = when (this) {
     Scanlines -> listOf(Res.string.filter_param_scanline_spacing, Res.string.filter_param_scanline_intensity)
 }
 
-private fun LayerAdjustment.number(index: Int, value: Int): String = when (stepsPerUnit(index)) {
-    1 -> value.toString()
-    50 -> "${value / 50}.${((value % 50) * 2).toString().padStart(2, '0')}"
-    else -> (value.toDouble() / stepsPerUnit(index)).toString()
+private fun LayerAdjustment.unit(index: Int): String = when (this) {
+    Invert, Desaturate, Shadows, Vibrance, Noise -> "%"
+    LayerAdjustment.Hsv, LayerAdjustment.Hsl -> if (index == 0) "°" else ""
+    Gaussian, Mosaic, Glitch, OilPaint, Halftone, Defocus -> "px"
+    MotionBlur, Twirl -> if (index == 0) "°" else "px"
+    Emboss -> if (index == 1) "°" else ""
+    Bloom, EdgeGlow -> if (index == 1) "px" else ""
+    DropShadow -> when (index) {
+        2 -> "°"
+        3 -> "%"
+        else -> "px"
+    }
+    ColorToAlpha -> if (index == 0) "%" else ""
+    SurfaceBlur, Ripple -> if (index == 0) "px" else ""
+    Scanlines -> if (index == 0) "px" else "%"
+    Exposure -> if (index == 0) " EV" else ""
+    else -> ""
 }
 
 private fun LayerAdjustment.label(index: Int, value: Int): String {
     val sign = if (ranges[index].first < 0 && value >= 0) "+" else ""
-    val unit = when (this) {
-        Invert, Desaturate, Shadows, Vibrance, Noise -> "%"
-        LayerAdjustment.Hsv, LayerAdjustment.Hsl -> if (index == 0) "°" else ""
-        Gaussian, Mosaic, Glitch, OilPaint, Halftone, Defocus -> "px"
-        MotionBlur, Twirl -> if (index == 0) "°" else "px"
-        Emboss -> if (index == 1) "°" else ""
-        Bloom, EdgeGlow -> if (index == 1) "px" else ""
-        DropShadow -> when (index) {
-            2 -> "°"
-            3 -> "%"
-            else -> "px"
-        }
-        ColorToAlpha -> if (index == 0) "%" else ""
-        SurfaceBlur, Ripple -> if (index == 0) "px" else ""
-        Scanlines -> if (index == 0) "px" else "%"
-        Exposure -> if (index == 0) " EV" else ""
-        else -> ""
+    val scale = stepsPerUnit(index)
+    val text = when (scale) {
+        1 -> value.toString()
+        10 -> (value.toDouble() / scale).toString()
+        else -> quickSliderFixed(value.toDouble() / scale, 2)
     }
-    return sign + number(index, value) + unit
+    return sign + text + unit(index)
 }
 
 @Composable
@@ -258,20 +260,15 @@ internal fun StudioFilterEditor(
         }
     }
     if (input && label != null) {
-        val low = filter.number(selected, range.first)
-        val high = filter.number(selected, range.last)
+        DisposableEffect(state) {
+            state.editingText = true
+            onDispose { state.editingText = false }
+        }
         val scale = filter.stepsPerUnit(selected)
-        fun parse(text: String): Int? {
-            val steps = (text.toDoubleOrNull() ?: return null) * scale
-            return if (steps in range.first.toDouble()..range.last.toDouble()) steps.roundToInt() else null
-        }
-        NameDialog(
-            state, "${labels[selected]} ($low–$high)", filter.number(selected, values[selected]),
-            { input = false }, { parse(it) != null },
-        ) {
-            update(checkNotNull(parse(it)))
-            input = false
-        }
+        PaintingSliderDialog(
+            label, values[selected].toDouble() / scale, range.first.toFloat() / scale..range.last.toFloat() / scale,
+            filter.unit(selected), { input = false },
+        ) { update((it * scale).roundToInt()) }
     }
 }
 

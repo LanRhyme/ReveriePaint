@@ -5,7 +5,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -69,6 +71,54 @@ fun PaintNumberField(
         PaintNumberPad(spec, open, { open = false }) {
             open = false
             onConfirm(it)
+        }
+    }
+}
+
+/** Matches the Android numeric value dialog, including trimmed ranges and fractional inputs. */
+@Composable
+internal fun PaintingSliderDialog(
+    label: String,
+    value: Double,
+    range: ClosedFloatingPointRange<Float>,
+    unit: String,
+    dismiss: () -> Unit,
+    commit: (Double) -> Unit,
+) {
+    TrackToolPopup()
+    val input = remember(range, unit) { QuickSliderInput.slider(range.start, range.endInclusive, unit) }
+    val spec = NumberInputSpec(input.text(value), input.range, input.decimals, unit)
+    PaintingNumberDialog(
+        label, spec, input.text(input.range.start), input.text(input.range.endInclusive), dismiss,
+    ) { number ->
+        input.toParameter(number)?.let {
+            commit(it)
+            dismiss()
+        }
+    }
+}
+
+@Composable
+internal fun PaintingNumberDialog(
+    label: String,
+    spec: NumberInputSpec,
+    low: String,
+    high: String,
+    dismiss: () -> Unit,
+    commit: (Double) -> Unit,
+) {
+    RevoDialogSurface(onDismissRequest = dismiss, maxWidth = 240.dp) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text(
+                stringResource(Res.string.color_num_dialog_title, label),
+                color = RevoTheme.colors.text, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+            )
+            Text(
+                stringResource(Res.string.color_num_dialog_range, low, high, spec.unit),
+                color = RevoTheme.colors.subText, fontSize = 12.sp,
+            )
+            Spacer(Modifier.height(10.dp))
+            PaintNumberPad(spec, null, dismiss, commit)
         }
     }
 }
