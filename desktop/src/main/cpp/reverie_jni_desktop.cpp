@@ -57,6 +57,15 @@ bool readLasso(JNIEnv *env, jintArray xy, std::vector<int32_t> &points)
     return !env->ExceptionCheck();
 }
 
+int readLayerIndices(JNIEnv *env, jintArray indices, jint *rows)
+{
+    if (!indices) return -1;
+    const int count = env->GetArrayLength(indices);
+    if (count > MaxLayers) return -1;
+    if (count) env->GetIntArrayRegion(indices, 0, count, rows);
+    return env->ExceptionCheck() ? -1 : count;
+}
+
 bool readMapping(JNIEnv *env, jintArray data, Mapping &out)
 {
     if (!data) return true;
@@ -473,12 +482,9 @@ JNIEXPORT jboolean BRIDGE(moveLayer)(JNIEnv *, jobject, jint from, jint to)
 JNIEXPORT jboolean BRIDGE(changeBranches)(JNIEnv *env, jobject, jint anchor, jintArray indices,
                                            jint action, jboolean aboveGroup, jstring name)
 {
-    if (!indices) return JNI_FALSE;
-    const int count = env->GetArrayLength(indices);
-    if (count > MaxLayers) return JNI_FALSE;
     jint rows[MaxLayers];
-    if (count) env->GetIntArrayRegion(indices, 0, count, rows);
-    if (env->ExceptionCheck()) return JNI_FALSE;
+    const int count = readLayerIndices(env, indices, rows);
+    if (count < 0) return JNI_FALSE;
     return edit([&] {
         std::u16string text;
         return readName(env, name, text) &&
@@ -620,6 +626,32 @@ JNIEXPORT jboolean BRIDGE(filterPixels)(JNIEnv *env, jobject, jint index, jint v
     return edit([&] {
         Mapping mapping;
         return readMapping(env, data, mapping) && g_core.applyPixelFilter(index, Pixel(value), mapping);
+    });
+}
+
+JNIEXPORT jbyteArray BRIDGE(pixelFiltersPreview)(JNIEnv *env, jobject, jint width, jint height,
+                                                 jintArray indices, jint value, jboolean original, jintArray data)
+{
+    jint rows[MaxLayers];
+    const int count = readLayerIndices(env, indices, rows);
+    if (count < 1) return nullptr;
+    PixelFilter plan;
+    plan.config.argument = Pixel(value);
+    plan.original = original != JNI_FALSE;
+    if (!edit([&] { return readMapping(env, data, plan.config.mapping); })) return nullptr;
+    return renderPreview(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
+        return g_core.renderPixelFiltersRow(area, plan, rows, count, width, height, y, row);
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(filterPixelLayers)(JNIEnv *env, jobject, jintArray indices, jint value, jintArray data)
+{
+    jint rows[MaxLayers];
+    const int count = readLayerIndices(env, indices, rows);
+    if (count < 1) return JNI_FALSE;
+    return edit([&] {
+        Mapping mapping;
+        return readMapping(env, data, mapping) && g_core.applyPixelFilters(rows, count, Pixel(value), mapping);
     });
 }
 

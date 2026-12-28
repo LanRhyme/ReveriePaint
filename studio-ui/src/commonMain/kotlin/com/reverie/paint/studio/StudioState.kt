@@ -290,7 +290,14 @@ sealed interface LayerEdit {
 /** A host replaces the whole document snapshot only after the engine has accepted an edit. */
 @Stable
 class StudioState {
-    var document by mutableStateOf(StudioDocument(0, 0, emptyList(), -1, false, false, false))
+    var markedLayerIds by mutableStateOf(emptySet<Long>())
+    private var snapshot by mutableStateOf(StudioDocument(0, 0, emptyList(), -1, false, false, false))
+    var document: StudioDocument
+        get() = snapshot
+        set(value) {
+            if (markedLayerIds.isNotEmpty() && !snapshot.sameLayerMembership(value)) markedLayerIds = emptySet()
+            snapshot = value
+        }
     val actions = StudioActions()
     val history = StudioHistory(actions)
     val layerFlash = StudioLayerFlash()
@@ -651,11 +658,7 @@ class StudioState {
         Command.New, Command.Open, Command.Close, Command.Shortcuts, Command.Recovery, Command.Layouts,
         Command.Settings -> true
         Command.FilterCompare, Command.FilterReset -> false
-        else -> if (command.targetsFilter) {
-            val current = document.current
-            current != null && !current.node.maskSelected &&
-                (current.supportsPaint || current.node.adjustment) && document.canEdit(document.active)
-        } else document.width > 0
+        else -> if (command.targetsFilter) filterTargets().isNotEmpty() else document.width > 0
     }
 }
 

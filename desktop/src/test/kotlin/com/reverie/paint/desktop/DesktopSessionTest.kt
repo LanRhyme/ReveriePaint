@@ -1828,6 +1828,135 @@ class DesktopSessionTest {
         assertFalse(state.available(Command.Invert))
     }
 
+    private fun createFilterLayers() {
+        event {
+            session.create(36, 16, transparent = true)
+            state.shortcuts = StudioShortcuts.decode("filter_invert\tF6\nfilter_recent_apply\tF7")
+        }
+        waitForIo()
+        listOf(Color.Red, Color.Green, Color.Blue).forEachIndexed { index, color ->
+            if (index > 0) edit { command(Command.AddLayer) }
+            edit {
+                state.diameter = 6f
+                state.color = color
+                down(6f + 12f * index, 8f, 1f, StudioTool.Brush)
+                up()
+            }
+        }
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
+    }
+
+    private fun assertFilterDots(first: Color, second: Color, third: Color) {
+        assertEquals(first.toArgb(), pixel(6, 8))
+        assertEquals(second.toArgb(), pixel(18, 8))
+        assertEquals(third.toArgb(), pixel(30, 8))
+    }
+
+    private fun previewInvertedDots(targets: List<Int>, first: Color, second: Color, third: Color): Modal.PixelFilter {
+        pressFilterKey(Key.F6)
+        val modal = assertIs<Modal.PixelFilter>(controller.modal)
+        assertEquals(targets, modal.targets)
+        assertEquals(state.document, modal.preview.original)
+        event { modal.preview.request(PixelFilterPreview(PixelFilterPlan(LayerAdjustment.Invert.encode()))) }
+        waitForPixelFilter(modal.preview)
+        val pixels = assertNotNull(modal.preview.image).toPixelMap()
+        assertEquals(first.toArgb(), pixels[6, 8].toArgb())
+        assertEquals(second.toArgb(), pixels[18, 8].toArgb())
+        assertEquals(third.toArgb(), pixels[30, 8].toArgb())
+        return modal
+    }
+
+    private fun confirmInvertedDots(editor: Modal.PixelFilter) {
+        event {
+            controller.modal = null
+            val plan = PixelFilterPlan(LayerAdjustment.Invert.encode())
+            session.applyPixelFilter(editor.preview.original, plan, editor.targets)
+        }
+        waitForIo()
+        assertNull(session.error)
+    }
+
+    @Test
+    fun multipleLayerFilterCancelsOrCommitsTogetherAndRepeatUsesTheNewTargets() {
+        createFilterLayers()
+        edit { layer(LayerEdit.Select(1)) }
+        event { state.markedLayerIds = setOf(state.document.layers.first().id) }
+        val original = state.document
+        val targets = listOf(0, 1)
+        assertEquals(targets, state.filterTargets())
+        previewInvertedDots(targets, Color.Cyan, Color.Magenta, Color.Blue)
+        event { controller.modal = null }
+        assertEquals(original, state.document)
+        assertNull(session.recentFilter)
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
+
+        val editor = previewInvertedDots(targets, Color.Cyan, Color.Magenta, Color.Blue)
+        confirmInvertedDots(editor)
+        assertEquals(PixelFilterPlan(LayerAdjustment.Invert.encode()), session.recentFilter)
+        assertEquals(original.active, state.document.active)
+        assertFilterDots(Color.Cyan, Color.Magenta, Color.Blue)
+        edit { command(Command.Undo) }
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
+
+        event { state.markedLayerIds = setOf(state.document.layers.last().id) }
+        pressFilterKey(Key.F7)
+        assertNull(controller.modal)
+        assertFilterDots(Color.Red, Color.Magenta, Color.Yellow)
+        edit { command(Command.Undo) }
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
+        edit { command(Command.Redo) }
+        assertFilterDots(Color.Red, Color.Magenta, Color.Yellow)
+    }
+
+    @Test
+    fun groupFilterExpandsDescendantsOnceSkipsLockedLayersAndClearsMarksOnReopen() {
+        createFilterLayers()
+        edit { layer(LayerEdit.Branches(1, listOf(0, 1), NodeAction.Group, name = "Inner")) }
+        edit { layer(LayerEdit.Branches(3, listOf(2, 3), NodeAction.Group, name = "Outer")) }
+        edit { layer(LayerEdit.Lock(3, true)) }
+        edit { layer(LayerEdit.Select(4)) }
+        assertEquals(listOf(2, 2, 1, 1, 0), state.document.layers.map { it.node.depth })
+        val file = directory.resolve("nested.ora")
+        event { session.save(file) }
+        waitForIo()
+        assertNull(session.error)
+        val original = state.document
+        assertTrue(state.available(Command.Filters))
+        assertEquals(listOf(0, 1), state.filterTargets())
+        event { state.markedLayerIds = setOf(original.layers[0].id, original.layers[2].id) }
+        val editor = previewInvertedDots(listOf(0, 1), Color.Cyan, Color.Magenta, Color.Blue)
+        confirmInvertedDots(editor)
+        assertEquals(original.current?.id, state.document.current?.id)
+        assertFilterDots(Color.Cyan, Color.Magenta, Color.Blue)
+        edit { command(Command.Undo) }
+        assertFalse(state.document.modified)
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
+        event {
+            state.markedLayerIds = setOf(state.document.layers[0].id)
+            session.open(file)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertTrue(state.markedLayerIds.isEmpty())
+    }
+
+    @Test
+    fun mixedSelectionFiltersPaintWithoutReplacingTheActiveAdjustment() {
+        createFilterLayers()
+        val config = LayerAdjustment.Invert.encode()
+        edit { layer(LayerEdit.Node(2, NodeAction.AddAdjustment, config, "Invert")) }
+        val adjustment = assertNotNull(state.document.current)
+        assertFilterDots(Color.Cyan, Color.Magenta, Color.Yellow)
+        event { state.markedLayerIds = setOf(state.document.layers[0].id, state.document.layers[2].id) }
+        val editor = previewInvertedDots(listOf(0, 2), Color.Red, Color.Magenta, Color.Blue)
+        confirmInvertedDots(editor)
+        assertEquals(adjustment.id, state.document.current?.id)
+        assertEquals(adjustment.node, state.document.current?.node)
+        assertFilterDots(Color.Red, Color.Magenta, Color.Blue)
+        edit { command(Command.Undo) }
+        assertFilterDots(Color.Cyan, Color.Magenta, Color.Yellow)
+    }
+
     @Test
     fun recentFilterKeysReuseConfirmedControlsOnTheCurrentLayerAndSelection() {
         event { session.create(24, 16, transparent = true) }

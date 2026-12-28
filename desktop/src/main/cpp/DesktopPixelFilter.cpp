@@ -50,6 +50,51 @@ DirtyRect bakeBounds(const Raster &image, const Adjustment &filter)
     return {left, top, std::min(width, bounds.x + bounds.w + margin) - left,
             std::min(height, bounds.y + bounds.h + margin) - top};
 }
+
+void sampleFilter(PixelFilter &plan, const Adjustment &filter, const Raster &image, int width, int height)
+{
+    // Android applies a neighborhood kernel to the complete source before clipping the result
+    // to the selection. Preview uses the same sample grid and scaled radii as adjustment layers.
+    plan.samples.resize(width * height);
+    for (int y = 0; y < height; ++y) {
+        auto *row = plan.samples.data() + y * width;
+        const int sy = (2 * y + 1) * image.height() / (2 * height);
+        if (width == image.width()) {
+            image.readRow(sy, row);
+        } else {
+            for (int x = 0; x < width; ++x) row[x] = image.pixel((2 * x + 1) * image.width() / (2 * width), sy);
+        }
+    }
+    const double scale = std::min({1.0, double(width) / image.width(), double(height) / image.height()});
+    filter.applyArea(plan.samples.data(), {{0, 0, width, height}, width, height, scale});
+}
+
+size_t filterPlane(PixelFilter &plan, const Adjustment &filter, Layer &layer,
+                   const SelectionRegion &selection, DirtyRect rect)
+{
+    const auto &image = *layer.image;
+    const bool locked = layer.alphaLocked;
+    if (filter.margin()) sampleFilter(plan, filter, image, image.width(), image.height());
+    std::shared_ptr<Raster> output;
+    // Keep the source immutable until the entire edit succeeds. Spatial effects may fill empty tiles.
+    Pixel row[MaxSide];
+    for (int y = rect.y; y < rect.y + rect.h; ++y) {
+        image.readRow(y, row);
+        for (int x = rect.x; x < rect.x + rect.w; ++x) {
+            const auto amount = selection.coverage(x, y);
+            if (!amount) continue;
+            const Pixel effect = adjusted(plan, filter, row[x], x, y, y * image.width() + x, locked);
+            const Pixel after = selectionBlend(row[x], effect, amount);
+            if (after == row[x]) continue;
+            if (!output) output = std::make_shared<Raster>(image);
+            output->setPixel(x, y, after);
+        }
+    }
+    if (!output) return 0;
+    const auto cost = output->changeCost(image);
+    layer.image = std::move(output);
+    return cost;
+}
 } // namespace
 
 bool DesktopRaster::bakeAdjustment(Layer &target, const Layer &filter, size_t &cost)
@@ -94,74 +139,91 @@ bool DesktopRaster::bakeAdjustment(Layer &target, const Layer &filter, size_t &c
     return true;
 }
 
-bool DesktopRaster::preparePixelFilter(PixelFilter &plan, int index, int width, int height) const
+bool DesktopRaster::preparePixelFilter(PixelFilter &plan, const int *indices, int count) const
 {
-    if (!editable() || index != m_current.active || m_current.layers[index].maskSelected) return false;
+    if (painting() || !indices || count < 1 || count > int(m_current.layers.size())) return false;
     const Adjustment filter(plan.config.argument);
     if (!filter.valid(plan.config.mapping)) return false;
+    plan.sources.fill(-1);
+    for (int k = 0; k < count; ++k) {
+        const int i = indices[k];
+        if (!hasLayer(i) || plan.sources[i] >= 0) return false;
+        const auto &layer = m_current.layers[i];
+        if (layer.kind != LayerKind::Paint || layer.background || layer.maskSelected ||
+            !m_current.unlocked(i, true)) return false;
+        plan.sources[i] = i;
+    }
     if (plan.original) return true;
     filter.prepare(plan.config);
-    if (!filter.margin()) return true;
-    // Android applies a neighborhood kernel to the complete source before clipping the result
-    // to the selection. Preview uses the same sample grid and scaled radii as adjustment layers.
-    const auto &image = *m_current.layers[index].image;
-    plan.samples.resize(width * height);
-    for (int y = 0; y < height; ++y) {
-        auto *row = plan.samples.data() + y * width;
-        const int sy = (2 * y + 1) * m_current.height / (2 * height);
-        if (width == m_current.width) {
-            image.readRow(sy, row);
-        } else {
-            for (int x = 0; x < width; ++x) row[x] = image.pixel((2 * x + 1) * m_current.width / (2 * width), sy);
-        }
+    for (int i = 0; i < int(m_current.layers.size()); ++i) {
+        const auto &layer = m_current.layers[i];
+        if (layer.kind != LayerKind::Clone) continue;
+        const int source = m_current.indexOf(layer.sourceId);
+        if (source >= 0) plan.sources[i] = plan.sources[source];
     }
-    const double scale = std::min({1.0, double(width) / m_current.width, double(height) / m_current.height});
-    filter.applyArea(plan.samples.data(), {{0, 0, width, height}, width, height, scale});
     return true;
 }
 
 bool DesktopRaster::renderPixelFilterRow(LayerArea &area, PixelFilter &plan, int index, int width, int height,
                                          int y, uint8_t *out) const
 {
+    return index == m_current.active && renderPixelFiltersRow(area, plan, &index, 1, width, height, y, out);
+}
+
+bool DesktopRaster::renderPixelFiltersRow(LayerArea &area, PixelFilter &plan, const int *indices, int count,
+                                          int width, int height, int y, uint8_t *out) const
+{
     if (width < 1 || height < 1 || width > MaxThumbnailSide || height > MaxThumbnailSide) return false;
-    if (!y && !preparePixelFilter(plan, index, width, height)) return false;
-    const bool locked = alphaLocked();
+    if (!y && !preparePixelFilter(plan, indices, count)) return false;
     const Adjustment filter(plan.config.argument);
-    return renderPreviewRow(area, width, height, y, out, [&](Pixel src, int x, int row) {
+    const bool spatial = !plan.original && filter.margin();
+    if (spatial && count == 1 && !y) sampleFilter(plan, filter, *m_current.layers[indices[0]].image, width, height);
+    // Multiple spatial filters need a complete sampled projection, one source plane at a time.
+    // Reuse one neighborhood buffer even for a document with many selected layers.
+    const bool wholeLayers = spatial && count > 1;
+    int sampled = -1;
+    bool locked = false;
+    const auto select = [&](int i) {
+        const int source = plan.sources[i];
+        if (source < 0 || plan.original) return false;
+        const auto &layer = m_current.layers[source];
+        locked = layer.alphaLocked;
+        if (wholeLayers && sampled != source) {
+            sampleFilter(plan, filter, *layer.image, width, height);
+            sampled = source;
+        }
+        return true;
+    };
+    const auto adjust = [&](Pixel src, int x, int row) {
         const auto amount = m_current.selection.coverage(x, row);
-        if (plan.original || !amount) return src;
+        if (!amount) return src;
         const int sx = (2 * x + 1) * width / (2 * m_current.width);
         const int sy = (2 * row + 1) * height / (2 * m_current.height);
         return selectionBlend(src, adjusted(plan, filter, src, x, row, sy * width + sx, locked), amount);
-    });
+    };
+    return renderLayerPreviewRow(area, m_current, width, height, y, out, wholeLayers, select, adjust);
 }
 
 bool DesktopRaster::applyPixelFilter(int index, Pixel value, const Mapping &mapping)
 {
+    return index == m_current.active && applyPixelFilters(&index, 1, value, mapping);
+}
+
+bool DesktopRaster::applyPixelFilters(const int *indices, int count, Pixel value, const Mapping &mapping)
+{
     PixelFilter plan;
     plan.config.argument = value;
     plan.config.mapping = mapping;
-    if (!preparePixelFilter(plan, index, m_current.width, m_current.height)) return false;
+    if (!preparePixelFilter(plan, indices, count)) return false;
     const Adjustment filter(value);
     const auto rect = editBounds();
-    const bool locked = alphaLocked();
-    const auto &image = *m_current.layers[index].image;
-    std::shared_ptr<Raster> output;
-    // Keep the source immutable until the entire edit succeeds. Spatial effects may fill empty tiles.
-    Pixel row[MaxSide];
-    for (int y = rect.y; y < rect.y + rect.h; ++y) {
-        image.readRow(y, row);
-        for (int x = rect.x; x < rect.x + rect.w; ++x) {
-            const auto amount = m_current.selection.coverage(x, y);
-            if (!amount) continue;
-            const Pixel effect = adjusted(plan, filter, row[x], x, y, y * m_current.width + x, locked);
-            const Pixel after = selectionBlend(row[x], effect, amount);
-            if (after == row[x]) continue;
-            if (!output) output = std::make_shared<Raster>(image);
-            output->setPixel(x, y, after);
-        }
+    auto next = m_current;
+    size_t cost = 0;
+    for (int k = 0; k < count; ++k) {
+        cost += filterPlane(plan, filter, next.layers[indices[k]], m_current.selection, rect);
     }
-    if (output) commitLayer(std::move(output));
+    // Commit once to refresh clone aliases, preserve the active layer and undo the entire batch.
+    if (cost) commit(std::move(next), cost);
     return true;
 }
 } // namespace reverie::desktop

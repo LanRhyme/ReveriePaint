@@ -245,6 +245,8 @@ struct PixelFilter {
     Layer config;
     std::vector<Pixel> samples;
     bool original = false;
+    // Projection reads both a paint layer and its live clones from the same filtered source.
+    std::array<int, MaxLayers> sources{};
 };
 
 class DesktopRaster {
@@ -296,6 +298,9 @@ public:
     bool renderPixelFilterRow(LayerArea &area, PixelFilter &plan, int index, int width, int height,
                               int y, uint8_t *out) const;
     bool applyPixelFilter(int index, Pixel value, const Mapping &mapping);
+    bool renderPixelFiltersRow(LayerArea &area, PixelFilter &plan, const int *indices, int count,
+                               int width, int height, int y, uint8_t *out) const;
+    bool applyPixelFilters(const int *indices, int count, Pixel value, const Mapping &mapping);
     bool renderTonePreviewRow(LayerArea &area, int width, int height, int y, const ToneTable &tone, uint8_t *out) const;
     bool applyTone(const ToneTable &tone);
     bool renderTransformPreviewRow(LayerArea &area, int w, int h, int y, const LayerTransform &transform, uint8_t *out) const;
@@ -527,7 +532,7 @@ private:
     void resetSelectionModifiers();
     bool editable() const;
     bool changeMask(int index, NodeAction action, int value, std::u16string name = {});
-    bool preparePixelFilter(PixelFilter &plan, int index, int width, int height) const;
+    bool preparePixelFilter(PixelFilter &plan, const int *indices, int count) const;
     bool bakeAdjustment(Layer &target, const Layer &filter, size_t &cost);
     bool canInsertLayer() const;
     // Return the number of child planes, or -1 if the subtree could not be rendered.
@@ -555,6 +560,9 @@ private:
     void compositeGhost(const Layer &layer, Pixel tint, int strength, int left, int right, int y);
     static Pixel layerPixel(Pixel dst, Pixel src, const Layer &layer);
     static Pixel framePixel(const Layer &layer, const Layer *paper, Pixel src, Pixel under);
+    template<class Select, class Adjust>
+    bool renderLayerPreviewRow(LayerArea &area, const Document &doc, int width, int height, int y, uint8_t *out,
+                               bool wholeLayers, Select select, Adjust adjust) const;
     template<class Adjust>
     bool renderPreviewRow(LayerArea &area, int width, int height, int y, uint8_t *out, Adjust adjust,
                           const Document *preview = nullptr) const;

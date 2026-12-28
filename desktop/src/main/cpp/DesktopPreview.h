@@ -11,10 +11,21 @@ template<class Adjust>
 bool DesktopRaster::renderPreviewRow(LayerArea &area, int width, int height, int y, uint8_t *out, Adjust adjust,
                                      const Document *preview) const
 {
+    const auto &doc = preview ? *preview : m_current;
+    const auto select = [&](int i) {
+        const auto &selected = doc.layers[doc.active];
+        return !preview && (i == doc.active || (!selected.maskSelected && doc.layers[i].sourceId == selected.id));
+    };
+    return renderLayerPreviewRow(area, doc, width, height, y, out, false, select, adjust);
+}
+
+// Sample before compositing. This path never calls refresh() or consumes pending canvas damage.
+template<class Select, class Adjust>
+bool DesktopRaster::renderLayerPreviewRow(LayerArea &area, const Document &doc, int width, int height, int y,
+                                          uint8_t *out, bool wholeLayers, Select select, Adjust adjust) const
+{
     if (!out || width < 1 || width > MaxThumbnailSide ||
         height < 1 || height > MaxThumbnailSide || y < 0 || y >= height) return false;
-    // Sample before compositing. This path never calls refresh() or consumes pending canvas damage.
-    const auto &doc = preview ? *preview : m_current;
     const auto sourceRow = [&](int line) { return (2 * line + 1) * doc.height / (2 * height); };
     int cols[MaxThumbnailSide];
     Pixel pixels[MaxThumbnailSide]{};
@@ -22,8 +33,7 @@ bool DesktopRaster::renderPreviewRow(LayerArea &area, int width, int height, int
     const auto draw = [&](int i, Pixel *target, int row) {
         const auto &layer = doc.layers[i];
         if (!layer.visible || !layer.opacity) return;
-        const auto &selected = doc.layers[doc.active];
-        const bool active = !preview && (i == doc.active || (!selected.maskSelected && layer.sourceId == selected.id));
+        const bool active = select(i);
         Pixel source[Raster::Side];
         const Pixel *span = nullptr;
         int first = 0, end = 0;
@@ -52,7 +62,7 @@ bool DesktopRaster::renderPreviewRow(LayerArea &area, int width, int height, int
         }
     };
     const Pixel *line = pixels;
-    if (doc.filterMargin) {
+    if (doc.filterMargin || wholeLayers) {
         // Compute the sampled projection once per request, not once per row. Tone and transform
         // previews also run through any effects above the active paint layer.
         if (!y) {

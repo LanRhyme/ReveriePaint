@@ -48,6 +48,46 @@ fun StudioState.canDraw(erase: Boolean = false): Boolean {
     return false
 }
 
+/** Preserve swipes across panel dismissal, reordering and visibility changes, but never a lock or row change. */
+internal fun StudioDocument.sameLayerMembership(other: StudioDocument): Boolean {
+    if (layers === other.layers) return true
+    if (layers.size != other.layers.size) return false
+    val byId = layers.associateBy { it.id }
+    return other.layers.all { row ->
+        val previous = byId[row.id] ?: return@all false
+        previous.locked == row.locked && previous.node.maskLocked == row.node.maskLocked
+    }
+}
+
+/** Android includes the active row even if it was unmarked. The desktop stores children before parents. */
+fun StudioState.filterTargets(): List<Int> {
+    val doc = document
+    val current = doc.current ?: return emptyList()
+    val marked = markedLayerIds
+    if (!current.node.group && marked.isEmpty()) {
+        return if ((current.supportsPaint || current.node.adjustment) && !current.node.maskSelected &&
+            doc.canEdit(doc.active)
+        ) listOf(doc.active) else emptyList()
+    }
+    val targets = mutableListOf<Int>()
+    var index = doc.layers.lastIndex
+    while (index >= 0) {
+        val layer = doc.layers[index]
+        if (index != doc.active && layer.id !in marked) {
+            index--
+            continue
+        }
+        val first = doc.firstChildOrSelf(index)
+        for (i in index downTo first) {
+            val child = doc.layers[i]
+            if (child.supportsPaint && !child.node.maskSelected && doc.canEdit(i)) targets.add(i)
+        }
+        index = first - 1
+    }
+    targets.reverse()
+    return targets
+}
+
 internal fun StudioDocument.firstChildOrSelf(index: Int): Int {
     var i = index
     while (i > 0 && layers[i - 1].node.depth > layers[index].node.depth) i--

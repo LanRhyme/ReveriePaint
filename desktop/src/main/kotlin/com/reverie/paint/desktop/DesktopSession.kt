@@ -512,6 +512,7 @@ internal class DesktopSession(
                 canvasCard = null
                 canvasEntrance = CanvasEntrance.Document
                 recentFilter = null
+                state.markedLayerIds = emptySet()
             }
             state.sampling.syncReference(doc.referenceLayer?.id, reset)
             state.savedSelections.publish(saved, reset)
@@ -861,23 +862,41 @@ internal class DesktopSession(
         }
     }
 
-    fun pixelFilterPreview(onFailure: (Throwable) -> Unit): DesktopEditPreview<PixelFilterPreview> {
+    fun pixelFilterPreview(
+        targets: List<Int>, onFailure: (Throwable) -> Unit,
+    ): DesktopEditPreview<PixelFilterPreview> {
         val original = state.document
+        val indices = targets.toIntArray()
+        val single = indices.singleOrNull() == original.active
         return DesktopEditPreview(original, engine, ::publish, onFailure) { w, h, plan ->
             val filter = plan.filter
-            if (original.current?.node?.adjustment == true) {
-                Core.renderAdjustmentPreview(
+            when {
+                single && original.current?.node?.adjustment == true -> Core.renderAdjustmentPreview(
                     w, h, original.active, NodeAction.SetAdjustment.code, filter.value, plan.original, filter.mapping,
                 )
-            } else Core.renderPixelFilterPreview(w, h, original.active, filter.value, plan.original, filter.mapping)
+                single -> Core.renderPixelFilterPreview(
+                    w, h, original.active, filter.value, plan.original, filter.mapping,
+                )
+                else -> Core.renderPixelFilterPreview(w, h, indices, filter.value, plan.original, filter.mapping)
+            }
         }
     }
 
-    fun applyPixelFilter(original: StudioDocument, filter: PixelFilterPlan) = edit(true, onAccepted = { recentFilter = filter }) {
-        if (workerDocument != original) return@edit false
-        if (original.current?.node?.adjustment == true) {
-            applyLayerEdit(LayerEdit.Node(original.active, NodeAction.SetAdjustment, filter.value, mapping = filter.mapping))
-        } else Core.applyPixelFilter(original.active, filter.value, filter.mapping)
+    fun applyPixelFilter(
+        original: StudioDocument, filter: PixelFilterPlan, targets: List<Int> = state.filterTargets(),
+    ) {
+        val indices = targets.toIntArray()
+        edit(true, onAccepted = { recentFilter = filter }) {
+            if (workerDocument != original) return@edit false
+            when {
+                indices.singleOrNull() != original.active ->
+                    Core.applyPixelFilter(indices, filter.value, filter.mapping)
+                original.current?.node?.adjustment == true -> applyLayerEdit(
+                    LayerEdit.Node(original.active, NodeAction.SetAdjustment, filter.value, mapping = filter.mapping),
+                )
+                else -> Core.applyPixelFilter(original.active, filter.value, filter.mapping)
+            }
+        }
     }
 
     fun tonePreview(onFailure: (Throwable) -> Unit) =

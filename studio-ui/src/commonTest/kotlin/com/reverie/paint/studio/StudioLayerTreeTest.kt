@@ -70,6 +70,44 @@ class StudioLayerTreeTest {
         ), 2, false, false, false,
     )
 
+    @Test fun filterTargetsExpandNestedGroupsOnceAndRespectProtectedBranches() {
+        val state = StudioState()
+        state.document = doc.copy(active = 4)
+        assertEquals(listOf(1, 2), state.filterTargets())
+        assertTrue(state.available(Command.Filters))
+        state.markedLayerIds = setOf(10L, 12L, 13L, 14L, 15L)
+        assertEquals(listOf(0, 1, 2), state.filterTargets())
+        state.markedLayerIds = setOf(12L, 13L)
+        fun change(index: Int, layer: StudioLayer) {
+            val old = state.document
+            state.document = old.copy(layers = old.layers.toMutableList().apply { set(index, layer) })
+        }
+        change(3, doc.layers[3].copy(visible = false))
+        assertEquals(listOf(1), state.filterTargets())
+        assertEquals(setOf(12L, 13L), state.markedLayerIds)
+        change(1, doc.layers[1].copy(locked = true))
+        assertTrue(state.markedLayerIds.isEmpty())
+        assertFalse(state.available(Command.FilterRecentApply))
+        change(3, doc.layers[3])
+        assertEquals(listOf(2), state.filterTargets())
+        change(2, doc.layers[2].copy(node = LayerNode(depth = 2, maskEnabled = true, maskSelected = true)))
+        assertFalse(state.available(Command.Filters))
+    }
+
+    @Test fun filterMarksTrackIdsAndAreNotResurrectedAfterRemovingARow() {
+        val state = StudioState()
+        val rows = listOf(item(41, 0), item(42, 0), item(43, 0))
+        state.document = doc.copy(layers = rows, active = 0)
+        state.markedLayerIds = setOf(42L)
+        assertEquals(listOf(0, 1), state.filterTargets())
+        state.document = state.document.copy(layers = listOf(rows[0], rows[2], rows[1]))
+        assertEquals(listOf(0, 2), state.filterTargets())
+        state.document = state.document.copy(layers = rows.take(2))
+        state.document = state.document.copy(layers = rows)
+        assertTrue(state.markedLayerIds.isEmpty())
+        assertEquals(listOf(0), state.filterTargets())
+    }
+
     @Test fun rejectedStrokesRepeatTheReasonForTheActiveLayerOrItsAncestors() {
         val state = StudioState()
         fun rejected(document: StudioDocument, message: StringResource, icon: DrawableResource) {

@@ -77,12 +77,7 @@ internal fun StudioLayerPanel(
     val insertionParent = if (current.node.group && !above) active else doc.parent(active)
     val canInsert = !state.busy && doc.unlocked(insertionParent) &&
         (insertionParent < 0 || doc.layers[insertionParent].node.depth < LayerNode.MAX_DEPTH)
-    // IDs survive reordering and visibility edits. A different document, inserted/removed row
-    // or changed lock ends the batch, so undo cannot resurrect an obsolete selection.
-    val membership = remember(doc.layers) {
-        doc.layers.associate { it.id to (it.locked to it.node.maskLocked) }
-    }
-    var marked by remember(state, membership) { mutableStateOf(emptySet<Long>()) }
+    val marked = state.markedLayerIds
     val batch: Set<Int> = remember(doc.layers, marked) {
         if (marked.isEmpty()) emptySet() else doc.layers.indices.filterTo(mutableSetOf()) {
             doc.layers[it].id in marked
@@ -271,9 +266,9 @@ internal fun StudioLayerPanel(
             doc, rows, !state.busy, list, onEdit, Modifier.weight(1f, fill = !popup), batch,
             toggle = { index ->
                 val next = layerSelectionAfterSwipe(batch, active, index, doc.unlocked(active))
-                marked = next.mapTo(mutableSetOf()) { doc.layers[it].id }
+                state.markedLayerIds = next.mapTo(mutableSetOf()) { doc.layers[it].id }
             },
-            clearBatch = { marked = emptySet() },
+            clearBatch = { state.markedLayerIds = emptySet() },
         ) { drag, swipe ->
             LazyColumn(Modifier.fillMaxWidth(), state = list) {
                 items(rows.size, key = { doc.layers[rows[it].index].id }) { reverse ->
@@ -293,7 +288,7 @@ internal fun StudioLayerPanel(
                             },
                             visible = doc.ancestors(index).all { doc.layers[it].visible },
                             onMask = {
-                                marked = emptySet()
+                                state.markedLayerIds = emptySet()
                                 if (doc.layers[index].node.maskSelected) page = LayerPage.Details
                                 else onEdit(LayerEdit.Node(index, NodeAction.SelectMask))
                             },
@@ -305,7 +300,7 @@ internal fun StudioLayerPanel(
                                 if (batch.isEmpty() && index == active && !current.node.maskSelected) {
                                     page = LayerPage.Details
                                 }
-                                marked = emptySet()
+                                state.markedLayerIds = emptySet()
                                 if (index != active || current.node.maskSelected) onEdit(LayerEdit.Select(index))
                             },
                             target = drag?.target,

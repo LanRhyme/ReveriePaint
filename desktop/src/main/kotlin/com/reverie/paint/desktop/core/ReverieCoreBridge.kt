@@ -350,6 +350,25 @@ object ReverieCoreBridge {
     fun applyPixelFilter(index: Int, value: Int, mapping: LayerMapping? = null): Boolean =
         (mapping == null || mapping.filter.encode() == value) && filterPixels(index, value, mapping?.packet())
 
+    /** One projection and one undo transaction for an explicit set of paint layers. */
+    fun renderPixelFilterPreview(
+        width: Int, height: Int, indices: IntArray, value: Int, original: Boolean = false,
+        mapping: LayerMapping? = null,
+    ): ByteArray? {
+        if (indices.size !in 1..MAX_LAYERS || mapping != null && mapping.filter.encode() != value) return null
+        return pixelFiltersPreview(width, height, indices, value, original, mapping?.packet())
+    }
+
+    fun applyPixelFilter(indices: IntArray, value: Int, mapping: LayerMapping? = null): Boolean =
+        indices.size in 1..MAX_LAYERS && (mapping == null || mapping.filter.encode() == value) &&
+            filterPixelLayers(indices, value, mapping?.packet())
+
+    private external fun pixelFiltersPreview(
+        width: Int, height: Int, indices: IntArray, value: Int, original: Boolean, mapping: IntArray?,
+    ): ByteArray?
+
+    private external fun filterPixelLayers(indices: IntArray, value: Int, mapping: IntArray?): Boolean
+
     private external fun pixelFilterPreview(
         width: Int, height: Int, index: Int, value: Int, original: Boolean, mapping: IntArray?,
     ): ByteArray?

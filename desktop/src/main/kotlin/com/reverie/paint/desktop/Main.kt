@@ -316,9 +316,10 @@ internal fun DesktopDialogs(controller: DesktopController) {
             val preview = dialog.preview
             StudioPixelFilterDialog(
                 session.state, preview.image, preview::request, entry = dialog.entry, initial = dialog.initial,
+                targets = dialog.targets,
                 apply = {
                     dismiss()
-                    session.applyPixelFilter(preview.original, it)
+                    session.applyPixelFilter(preview.original, it, dialog.targets)
                 },
                 dismiss = dismiss,
             )

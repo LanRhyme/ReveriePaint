@@ -4,6 +4,7 @@ package com.reverie.paint.desktop.core
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerAdjustment.*
+import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction.*
@@ -154,5 +155,146 @@ class DesktopPixelFilterTest {
         reject()
         reject(1)
         assertContentEquals(intArrayOf(-1, -1), pixels())
+    }
+
+    @Test
+    fun batchCurvesRespectSoftSelectionAndMaskWhileClonesFollowTheSourceAcrossOneUndo() {
+        val w = 256
+        val black = 0xff000000.toInt()
+        val white = -1
+        val mask = IntArray(w) { if (it < 128) black else white }
+        val bottom = IntArray(w) { black }
+        val upper = IntArray(w) { white }
+        val untouched = IntArray(w) { 0x40887766 }
+        val layers = listOf(
+            ink.copy(node = LayerNode(depth = 1)),
+            ink.copy(node = LayerNode(depth = 1, maskEnabled = true)),
+            ink.copy(node = LayerNode(LayerKind.Group)),
+            ink.copy(opacity = 118),
+            ink.copy(opacity = 99, node = LayerNode(LayerKind.Clone, argument = 0)),
+        )
+        assertTrue(Core.replaceDocument(
+            w, 1, layers, arrayOf(bottom, upper, intArrayOf(), untouched, intArrayOf()), 2,
+            arrayOf(null, mask, null, null, null),
+            selections = listOf(StoredSelectionInfo("ramp", "Ramp")),
+            selectionMasks = arrayOf(ByteArray(w) { it.toByte() }),
+        ))
+        assertTrue(Core.loadSelection("ramp", 0))
+        val mapping = LayerMapping.Curves().let { identity ->
+            val curve = listOf(Point2D(0f, 255f), Point2D(255f, 0f))
+            identity.copy(channels = listOf(curve) + identity.channels.drop(1))
+        }
+        val code = Curves.encode()
+        val targets = intArrayOf(1, 0)
+        val before = Core.info()
+        val original = frame()
+        val preview = assertNotNull(Core.renderPixelFilterPreview(w, 1, targets, code, false, mapping))
+        assertFalse(original.contentEquals(preview))
+        assertContentEquals(original, Core.renderPixelFilterPreview(w, 1, targets, code, true, mapping))
+        assertContentEquals(original, frame())
+        assertContentEquals(bottom, pixels(0))
+        assertContentEquals(upper, pixels(1))
+        assertEquals(before, Core.info())
+        assertTrue(Core.applyPixelFilter(targets, code, mapping))
+        val committed = Core.info()
+        assertEquals(before.undoCount + 1, committed.undoCount)
+        assertEquals(before.active, committed.active)
+        assertEquals(before.layers, committed.layers)
+        assertEquals(before.selection, committed.selection)
+        fun checkResult() {
+            assertContentEquals(IntArray(w) { black or (it * 0x010101) }, pixels(0))
+            assertContentEquals(IntArray(w) { white - it * 0x010101 }, pixels(1))
+            assertContentEquals(mask, pixels(1, mask = true))
+            assertContentEquals(untouched, pixels(3))
+            assertContentEquals(pixels(0), pixels(4))
+            assertContentEquals(preview, frame())
+        }
+        checkResult()
+        assertTrue(Core.undo())
+        assertEquals(before.copy(redoCount = 1), Core.info())
+        assertContentEquals(bottom, pixels(0))
+        assertContentEquals(upper, pixels(1))
+        assertContentEquals(original, frame())
+        // A batch that changes no pixels must not discard the previous edit's redo entry.
+        assertTrue(Core.applyPixelFilter(targets, code, LayerMapping.Curves()))
+        assertEquals(before.copy(redoCount = 1), Core.info())
+        assertTrue(Core.redo())
+        assertEquals(committed, Core.info())
+        checkResult()
+    }
+
+    @Test
+    fun batchBlurSamplesEachPlaneIndependentlyAndHonorsItsAlphaLockUnderASpatialAdjustment() {
+        val w = 129
+        val h = 21
+        val bottom = IntArray(w * h) { if (it % w < 64) -1 else 0 }
+        val top = IntArray(w * h) { if (it % w < 64) 0xff0000ff.toInt() else 0x40ff0000 }
+        val blur = Gaussian.encode(listOf(5))
+        val layers = listOf(
+            ink, ink.copy(alphaLocked = true),
+            ink.copy(node = LayerNode(LayerKind.Adjustment, argument = Gaussian.encode(listOf(3)))),
+        )
+        assertTrue(Core.replaceDocument(w, h, layers, arrayOf(bottom, top, intArrayOf()), 2))
+        assertTrue(Core.setSelection(64, 10, 1, 1))
+        val targets = intArrayOf(0, 1)
+        val original = frame()
+        val preview = assertNotNull(Core.renderPixelFilterPreview(w, h, targets, blur, false))
+        assertNotNull(Core.renderPixelFilterPreview(33, 7, targets, blur, false))
+        assertContentEquals(original, Core.renderPixelFilterPreview(w, h, targets, blur, true))
+        assertTrue(Core.applyPixelFilter(targets, blur))
+        val selected = 10 * w + 64
+        val lower = pixels(0)
+        val upper = pixels(1)
+        assertTrue(lower[selected] ushr 24 in 1..254)
+        assertEquals(0x40, upper[selected] ushr 24)
+        assertNotEquals(top[selected], upper[selected])
+        assertTrue(lower.indices.all { it == selected || (lower[it] == bottom[it] && upper[it] == top[it]) })
+        assertContentEquals(preview, frame())
+        assertTrue(Core.undo())
+        assertContentEquals(original, frame())
+        assertContentEquals(bottom, pixels(0))
+        assertContentEquals(top, pixels(1))
+    }
+
+    @Test
+    fun batchRejectsAnyInvalidOrProtectedTargetWithoutPartiallyEditingTheFirstLayer() {
+        val child = ink.copy(node = LayerNode(depth = 1))
+        val group = ink.copy(node = LayerNode(LayerKind.Group))
+        val code = Invert.encode()
+        val layers = listOf(
+            ink.copy(isBackground = true), ink, ink.copy(locked = true), ink.copy(visible = false),
+            child, group.copy(locked = true), child, group.copy(visible = false),
+            ink.copy(node = LayerNode(LayerKind.Clone, argument = 1)),
+            ink.copy(node = LayerNode(LayerKind.Adjustment, argument = code)),
+            ink.copy(node = LayerNode(LayerKind.Fill, argument = -1)), ink,
+        )
+        val data = Array(layers.size) { if (layers[it].node.paint) intArrayOf(-1) else intArrayOf() }
+        assertTrue(Core.replaceDocument(1, 1, layers, data, 11))
+        fun reject(targets: IntArray, value: Int = code, mapping: LayerMapping? = null) {
+            val before = Core.info()
+            assertNull(Core.renderPixelFilterPreview(1, 1, targets, value, false, mapping))
+            assertFalse(Core.applyPixelFilter(targets, value, mapping))
+            assertEquals(before, Core.info())
+            assertContentEquals(data[1], pixels(1))
+            assertContentEquals(data[11], pixels(11))
+        }
+        assertNull(Core.renderPixelFilterPreview(0, 1, intArrayOf(1, 11), code))
+        assertNull(Core.renderPixelFilterPreview(1, 513, intArrayOf(1, 11), code))
+        reject(intArrayOf())
+        reject(IntArray(Core.MAX_LAYERS + 1) { it })
+        for (bad in listOf(-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, layers.size)) reject(intArrayOf(1, bad))
+        reject(intArrayOf(1, 11), -1)
+        reject(intArrayOf(1, 11), Curves.encode())
+        reject(intArrayOf(1, 11), GradientMap.encode(), LayerMapping.Curves())
+        assertTrue(Core.editNode(11, AddMask))
+        reject(intArrayOf(1, 11))
+        assertTrue(Core.selectLayer(11))
+        // A reduced target set may contain a single non-active paint layer.
+        val targets = intArrayOf(1)
+        assertNotNull(Core.renderPixelFilterPreview(1, 1, targets, code, false))
+        assertTrue(Core.applyPixelFilter(targets, code))
+        assertEquals(11, Core.info().active)
+        assertEquals(0xff000000.toInt(), pixels(1).single())
+        assertEquals(-1, pixels(11).single())
     }
 }

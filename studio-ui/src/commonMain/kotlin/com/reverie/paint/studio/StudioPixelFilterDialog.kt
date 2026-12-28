@@ -15,8 +15,8 @@ import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTheme
 
 /** Keep an existing adjustment's parameters only when reopening that same filter. */
-internal fun StudioDocument.filterPlan(filter: LayerAdjustment): PixelFilterPlan {
-    val node = current?.node
+internal fun StudioDocument.filterPlan(filter: LayerAdjustment, index: Int? = active): PixelFilterPlan {
+    val node = index?.let { layers.getOrNull(it)?.node }
     if (node?.adjustment == true && LayerAdjustment.decode(node.argument) == filter) {
         return PixelFilterPlan(node.argument, node.mapping)
     }
@@ -27,9 +27,11 @@ fun StudioPixelFilterDialog(
     state: StudioState, preview: ImageBitmap?,
     request: (PixelFilterPreview) -> Unit, apply: (PixelFilterPlan) -> Unit, dismiss: () -> Unit,
     entry: Command = Command.Filters, initial: PixelFilterPlan? = null,
+    targets: List<Int> = state.filterTargets(),
 ) {
-    var chosen by remember(entry, initial) {
-        mutableStateOf(initial ?: entry.filter?.let(state.document::filterPlan))
+    fun planFor(filter: LayerAdjustment) = state.document.filterPlan(filter, targets.singleOrNull())
+    var chosen by remember(entry, initial, targets) {
+        mutableStateOf(initial ?: entry.filter?.let(::planFor))
     }
     val plan = chosen
     if (plan != null) {
@@ -53,7 +55,7 @@ fun StudioPixelFilterDialog(
                     available = desktopFilters.keys, initialCategoryId = entry.category,
                     onBack = dismiss,
                     onSelectFilter = { id, _ ->
-                        chosen = state.document.filterPlan(desktopFilters.getValue(id))
+                        chosen = planFor(desktopFilters.getValue(id))
                     },
                 )
             }
