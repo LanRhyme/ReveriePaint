@@ -104,6 +104,8 @@ internal class DesktopSession(
     private var workerGradient: GradientPreview? = null
     private val previews = DesktopBrushPreviews(engine) { inStroke }
     private var workerDocument: StudioDocument? = null
+    // The UI coalesces structurally equal snapshots. Equal outlines can hide different mask coverage.
+    private var publishedSelection: CanvasArea? = null
     var recovered by mutableStateOf(false)
         private set
     private var disposed = false
@@ -310,6 +312,7 @@ internal class DesktopSession(
             canvasCard = null
             canvasEntrance = CanvasEntrance.Document
             recentFilter = null
+            publishedSelection = null
             state.document = StudioDocument(0, 0, emptyList(), -1, false, false, false)
             state.pigmentMixing = false
             state.clearOverlayPanels()
@@ -560,6 +563,7 @@ internal class DesktopSession(
             state.layerOpacity.cancel()
             opacity.clear()
             textEditor.revision = info.revision
+            publishedSelection = doc.selection
             state.document = doc
             state.pigmentMixing = version.pigmentMixing
             if (reset) {
@@ -978,8 +982,9 @@ internal class DesktopSession(
     /** Layer creation is its own undo step. Cancelling the following transform leaves this layer in place. */
     fun selectionToLayer(cut: Boolean, name: String?, done: () -> Unit) {
         val original = state.document
+        val selection = publishedSelection
         submit(true) {
-            if (workerDocument != original) {
+            if (workerDocument != original || workerDocument?.selection !== selection) {
                 publish { state.busy = false }
                 return@submit
             }
@@ -1142,16 +1147,27 @@ internal class DesktopSession(
         if (!disposed) engine.execute { Core.cancelClipboardTransform() }
     }
 
-    fun transfer(command: Command) = submit(true) {
-        val ok = try {
-            require(command == Command.Copy || command == Command.Cut)
-            clipboard.copy(command == Command.Cut)
-        } catch (_: Exception) {
-            false
+    private class PixelTarget(private val layer: StudioLayer?, private val selection: CanvasArea?) {
+        fun matches(doc: StudioDocument?): Boolean {
+            val current = doc?.current ?: return false
+            return layer != null && current.id == layer.id && current.node.maskSelected == layer.node.maskSelected &&
+                doc.selection === selection
         }
-        refresh {
-            state.busy = false
-            state.actions.clipboard(command, ok)
+    }
+
+    fun transfer(command: Command) {
+        val target = PixelTarget(state.document.current, publishedSelection)
+        submit(true) {
+            val ok = try {
+                require(command == Command.Copy || command == Command.Cut)
+                target.matches(workerDocument) && clipboard.copy(command == Command.Cut)
+            } catch (_: Exception) {
+                false
+            }
+            refresh {
+                state.busy = false
+                state.actions.clipboard(command, ok)
+            }
         }
     }
 
@@ -1199,6 +1215,14 @@ internal class DesktopSession(
                 val mode = if (command == Command.SelectAll) 0 else state.selectionMode
                 layer(LayerEdit.FromLayer(state.document.active, mode))
             }
+            Command.Clear -> {
+                val target = PixelTarget(state.document.current, publishedSelection)
+                edit {
+                    // Never turn a stale erase-selection request into a whole-layer clear.
+                    if (!target.matches(workerDocument)) return@edit true
+                    Core.clearLayer()
+                }
+            }
             Command.InvertSelection -> {
                 val doc = state.document
                 edit(true) { doc == workerDocument && Core.invertSelection() }
@@ -1219,7 +1243,6 @@ internal class DesktopSession(
             Command.SelectAllCanvas -> Core.info().run { Core.setSelection(0, 0, width, height) }
             Command.Deselect -> Core.deselect()
             Command.AddLayer -> Core.addLayer(nextPaintName())
-            Command.Clear -> Core.clearLayer()
             Command.Duplicate -> {
                 val info = Core.info()
                 val name = info.layers[info.active].name

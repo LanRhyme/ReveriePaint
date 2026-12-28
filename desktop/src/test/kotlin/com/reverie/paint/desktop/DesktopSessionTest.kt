@@ -4629,6 +4629,165 @@ class DesktopSessionTest {
         assertEquals("Window 🖋", library.items.single().name)
     }
 
+    private fun prepareSelectionErase() {
+        event { session.create(32, 24, transparent = true) }
+        waitForIo()
+        edit {
+            state.color = Color.Red
+            down(2f, 2f, 1f, StudioTool.Fill)
+            up()
+        }
+        edit {
+            down(6f, 4f, 1f, StudioTool.Select)
+            move(20f, 18f, 1f)
+            up()
+        }
+        assertEquals(CanvasArea(6, 4, 14, 14), state.document.selection)
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+    }
+
+    private fun clearInSameEvent(before: DesktopSession.() -> Unit = {}) {
+        event {
+            // Both clicks see the original UI snapshot. The serial worker executes the first edit before Clear.
+            session.before()
+            controller.execute(Command.Clear)
+        }
+        waitForIo()
+        edit {} // Drain non-exclusive edits as well.
+    }
+
+    @Test
+    fun queuedDeselectCannotTurnSelectionEraseIntoWholeLayerClear() {
+        prepareSelectionErase()
+        val region = assertNotNull(state.document.selection)
+        clearInSameEvent { controller.execute(Command.Deselect) }
+        assertNull(state.document.selection)
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        edit { command(Command.Undo) }
+        assertEquals(region, state.document.selection)
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        edit { command(Command.Redo) }
+        assertNull(state.document.selection)
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+    }
+
+    @Test
+    fun queuedLayerSwitchCannotRetargetSelectionErase() {
+        prepareSelectionErase()
+        val painted = state.document.active
+        val region = assertNotNull(state.document.selection)
+        edit { command(Command.AddLayer) }
+        assertNotEquals(painted, state.document.active)
+        assertEquals(region, state.document.selection)
+        clearInSameEvent { layer(LayerEdit.Select(painted)) }
+        assertEquals(painted, state.document.active)
+        assertEquals(region, state.document.selection)
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        clearInSameEvent()
+        assertEquals(0, pixel(10, 10))
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+    }
+
+    private fun prepareSoftSelection() {
+        event { session.create(16, 16, transparent = true) }
+        waitForIo()
+        val file = File(directory, "soft-mask.png")
+        val image = BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB)
+        for (y in 2..13) for (x in 2..13) image.setRGB(x, y, 0x80ff0000.toInt())
+        assertTrue(ImageIO.write(image, "png", file))
+        event { session.importLayer(file, fit = false) }
+        waitForIo()
+        assertNull(session.error)
+        val source = state.document.active
+        edit { layer(LayerEdit.FromLayer(source, mode = 0)) }
+        val region = assertNotNull(state.document.selection)
+        assertIs<SelectionShape.Compound>(region.shape)
+        assertEquals(128, pixel(8, 8) ushr 24)
+    }
+
+    @Test
+    fun queuedSoftMaskReplacementCannotRetargetCutToNewLayer() {
+        prepareSoftSelection()
+        val before = state.document
+        var startedTransform = false
+        event {
+            session.layer(LayerEdit.FromLayer(before.active, mode = 2))
+            session.selectionToLayer(cut = true, name = "Cut") { startedTransform = true }
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertFalse(startedTransform)
+        assertEquals(before, state.document)
+        assertEquals(128, pixel(8, 8) ushr 24)
+        event { session.selectionToLayer(cut = true, name = "Cut") { startedTransform = true } }
+        waitForIo()
+        assertNull(session.error)
+        assertTrue(startedTransform)
+        assertEquals(before.layers.size + 1, state.document.layers.size)
+    }
+
+    @Test
+    fun queuedSoftMaskReplacementCannotRetargetEraseEvenWithAnIdenticalOutline() {
+        prepareSoftSelection()
+        val source = state.document.active
+        val region = assertNotNull(state.document.selection)
+        // Subtracting the same layer changes coverage from 128 to 64 without changing any contour point.
+        clearInSameEvent { layer(LayerEdit.FromLayer(source, mode = 2)) }
+        assertEquals(region, state.document.selection)
+        assertEquals(128, pixel(8, 8) ushr 24)
+        clearInSameEvent()
+        assertEquals(96, pixel(8, 8) ushr 24)
+        edit { command(Command.Undo) }
+        assertEquals(128, pixel(8, 8) ushr 24)
+        edit { command(Command.Undo) }
+        assertEquals(region, state.document.selection)
+        clearInSameEvent()
+        assertEquals(64, pixel(8, 8) ushr 24)
+    }
+
+    @Test
+    fun confirmedClearStillHonorsTheSelectionAndClearsTheWholeLayerAfterDeselect() {
+        prepareSelectionErase()
+        val region = assertNotNull(state.document.selection)
+        clearInSameEvent()
+        assertEquals(region, state.document.selection)
+        assertEquals(0, pixel(10, 10))
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        edit { command(Command.Undo) }
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        edit { command(Command.Deselect) }
+        assertNull(state.document.selection)
+        clearInSameEvent()
+        assertEquals(0, pixel(10, 10))
+        assertEquals(0, pixel(2, 2))
+        edit { command(Command.Undo) }
+        assertNull(state.document.selection)
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+    }
+
+    @Test
+    fun queuedDeselectCannotCutTheWholeLayerOrReplaceClipboardContents() {
+        prepareSelectionErase()
+        val region = assertNotNull(state.document.selection)
+        assertNull(clipboard.getContents(null))
+        event {
+            controller.execute(Command.Deselect)
+            controller.execute(Command.Cut)
+        }
+        waitForIo()
+        edit {}
+        assertNull(state.document.selection)
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        assertNull(clipboard.getContents(null))
+        edit { command(Command.Undo) }
+        assertEquals(region, state.document.selection)
+    }
+
     @Test
     fun selectionMoveCutAndPasteRoundTripWithAnIsolatedClipboard() {
         val ink = state.ink
