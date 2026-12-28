@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -127,7 +128,10 @@ fun PaintingScratchpad(
 private fun ScratchpadHeader(engineLabel: StringResource, buttons: @Composable RowScope.() -> Unit) {
     val colors = RevoTheme.colors
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+        // Reserve both text lines independently of fallback font metrics. The pad origin also
+        // anchors texture sampling, so a taller system font otherwise shifts the painted pattern.
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)
+            .heightIn(min = with(LocalDensity.current) { 32.sp.toDp() }),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
