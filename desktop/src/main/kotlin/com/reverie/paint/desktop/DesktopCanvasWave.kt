@@ -2,9 +2,12 @@
 package com.reverie.paint.desktop
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -49,7 +52,9 @@ internal fun StudioState.canvasWaveEnabled() = appearance.canvasOpenWaveEnabled 
 internal fun Rect.inViewport(size: IntSize): Boolean = isFinite && !isEmpty &&
     left >= -24f && top >= -24f && right <= size.width + 24f && bottom <= size.height + 24f
 
-internal enum class CanvasEntrance { Document, CreationPage, QuickCreate }
+internal enum class CanvasEntrance(val usesWave: Boolean) {
+    Document(true), CreationPage(true), QuickCreate(false), Import(false),
+}
 
 // Keep the opening rectangle as a fallback when the most recent save is not visible.
 internal data class CanvasCard(val key: String, val openedAt: Rect, val focus: Offset? = null) {
@@ -151,9 +156,10 @@ internal fun DesktopCanvasStage(
                 }
             } else null,
             retainBackground = true, entrance = controller.session.canvasEntrance,
-            background = {
-                // Keep only the gallery grid warm, including the folder's independent scroll position.
-                if (!mounted || controller.homeTab == 1) background(leaving, mounted, grid)
+            background = { exiting ->
+                // The outgoing create page stays visible until the plain fade finishes.
+                val covered = mounted && !exiting
+                if (!covered || controller.homeTab == 1) background(leaving, covered, grid)
             },
         ) {
             DisposableEffect(Unit) {
@@ -183,7 +189,7 @@ internal fun BoxScope.CanvasLoadingHint(
         // the canvas. Keep the last light outside that snapshot until the scene switches.
         var lastSource by remember { mutableStateOf<PendingCanvas?>(null) }
         if (!capturing) SideEffect { lastSource = pending }
-        val source = if (capturing) lastSource else pending
+        val source = (if (capturing) lastSource else pending)?.takeIf { it.entrance.usesWave }
         if (resumesWaveGathering) {
             if (source != null) key(source) {
                 CanvasGathering(source, style, active = true, onGatheringStart)
@@ -251,13 +257,14 @@ private fun CanvasGathering(
     }
 }
 
-/** Only reset the reveal on a disabled page switch. Changing a preference must not recreate settings. */
+/** Reuse RevoUI for waves, switch pages for a fade, and reset both for an instant switch. */
 private class RevealIdentity {
-    private var identity = Any()
+    private var host = Any()
+    private var page = Any()
 
-    fun switch(animate: Boolean): Any {
-        if (!animate) identity = Any()
-        return identity
+    fun switch(wave: Boolean, fade: Boolean): Pair<Any, Any> {
+        if (fade) page = Any() else if (!wave) host = Any()
+        return host to page
     }
 }
 
@@ -267,24 +274,39 @@ internal fun DesktopCanvasReveal(
     entrance: CanvasEntrance = CanvasEntrance.Document,
     returnCard: ((IntSize) -> Rect?)? = null,
     focus: Offset? = null, gatheringStart: Long? = null,
-    background: @Composable () -> Unit, content: @Composable () -> Unit,
+    background: @Composable (exiting: Boolean) -> Unit, content: @Composable () -> Unit,
 ) {
     val identity = remember { RevealIdentity() }
-    val scene = remember(visible) {
-        identity.switch(state.canvasWaveEnabled() && !(visible && entrance == CanvasEntrance.QuickCreate))
+    // Only sample preferences on navigation. Toggling a setting must not remount the active page.
+    val (host, page) = remember(visible) {
+        val wave = state.canvasWaveEnabled() && (!visible || entrance.usesWave)
+        identity.switch(wave, fade = visible && !wave && state.appearance.speed != UiAnimationSpeed.OFF)
     }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
-    key(scene) {
-        CanvasSceneTransition(
-            focus = if (visible) focus else null, gatheringStart = if (visible) gatheringStart else null,
-            visible = visible, retainBackground = retainBackground,
-            modifier = Modifier.fillMaxSize().onSizeChanged { viewport = it },
-            sourceBounds = viewport.waveBounds(
-                if (visible) entrance else CanvasEntrance.Document,
-                returnCard?.invoke(viewport) ?: card, LocalDensity.current.density,
-            ),
-            background = background,
-            content = content,
-        )
+    key(host) {
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = {
+                // Match MainActivity. Only the outgoing page scales, keeping the drawing surface fixed.
+                (fadeIn(tween(160)) togetherWith (fadeOut(tween(180)) + scaleOut(tween(220), 1.08f))).using(null)
+            },
+        ) { current ->
+            val exiting = current !== page
+            val painting = visible && !exiting
+            CanvasSceneTransition(
+                focus = if (painting) focus else null, gatheringStart = if (painting) gatheringStart else null,
+                visible = painting, retainBackground = retainBackground,
+                modifier = Modifier.fillMaxSize().onSizeChanged { viewport = it },
+                sourceBounds = viewport.waveBounds(
+                    if (painting) entrance else CanvasEntrance.Document,
+                    returnCard?.invoke(viewport) ?: card, LocalDensity.current.density,
+                ),
+                background = {
+                    // Never attach one retained gallery grid to two layouts during a page fade.
+                    if (exiting || !visible || transition.currentState == EnterExitState.Visible) background(exiting)
+                },
+                content = content,
+            )
+        }
     }
 }

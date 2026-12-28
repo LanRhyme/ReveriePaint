@@ -676,7 +676,9 @@ internal class DesktopSession(
     fun open(
         file: File, restore: Boolean = false, asTemplate: Boolean = false,
         imagePigmentMixing: Boolean = false, card: Rect? = null, focus: Offset? = null, done: () -> Unit = {},
-    ) = submit(true, loading = PendingCanvas(CanvasEntrance.Document, card, focus)) {
+    ) = submit(true, loading = if (asTemplate) {
+        PendingCanvas(CanvasEntrance.Import)
+    } else PendingCanvas(CanvasEntrance.Document, card, focus)) {
         require(!restore || !asTemplate)
         val beforeOpen = FileVersion.observe(file)
         if (restore) recovery.requireOffered(file)
@@ -698,7 +700,8 @@ internal class DesktopSession(
         savedVersion = if (independent) null else stats.version(revision)
         refresh(reset = true) {
             pendingCanvas = null
-            canvasCard = card?.let { CanvasCard(file.path, it, focus) }
+            if (asTemplate) canvasEntrance = CanvasEntrance.Import
+            else canvasCard = card?.let { CanvasCard(file.path, it, focus) }
             recovered = restore
             source = file.takeUnless { independent }
             target = file.takeIf { writable && !independent }

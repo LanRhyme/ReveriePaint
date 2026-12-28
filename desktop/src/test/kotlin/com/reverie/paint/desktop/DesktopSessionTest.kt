@@ -1375,8 +1375,13 @@ class DesktopSessionTest {
         assertEquals("Notes", template.description)
         val source = File(template.filePath)
         val bytes = source.readBytes()
-        event { session.open(source, asTemplate = true) }
+        event {
+            session.open(source, asTemplate = true)
+            assertEquals(PendingCanvas(CanvasEntrance.Import), session.pendingCanvas)
+        }
         waitForIo()
+        assertEquals(CanvasEntrance.Import, session.canvasEntrance)
+        assertNull(session.pendingCanvas)
         assertNull(session.error)
         assertNull(session.target)
         assertNull(session.source)

@@ -104,10 +104,61 @@ class DesktopCanvasWaveTest {
             state.appearance.canvasOpenWaveEnabled = true
             entrance = CanvasEntrance.QuickCreate
             painting = true
+            assertEquals(home, sample())
+            repeat(18) { sample() }
             assertEquals(canvas, sample())
             assertTrue(state.canvasWaveEnabled())
         } finally {
             scene.close()
+        }
+    }
+
+    @Test fun directEntryFadesTheCanvasUniformlyAndDoesNotReplayTheGalleryWave() {
+        for (entrance in listOf(CanvasEntrance.Import, CanvasEntrance.QuickCreate, CanvasEntrance.Document)) {
+            val state = StudioState()
+            state.appearance.canvasOpenWaveEnabled = entrance != CanvasEntrance.Document
+            if (entrance == CanvasEntrance.QuickCreate) state.appearance.speed = UiAnimationSpeed.FAST
+            var painting by mutableStateOf(false)
+            var mounted = 0
+            val scene = ImageComposeScene(320, 240) {
+                RevoTheme(RevoStyle()) {
+                    DesktopCanvasReveal(state, painting, null, entrance = entrance, background = {
+                        Box(Modifier.fillMaxSize().background(Color.Blue))
+                    }) {
+                        DisposableEffect(Unit) {
+                            mounted++
+                            onDispose {}
+                        }
+                        Box(Modifier.fillMaxSize().background(Color.Red))
+                    }
+                }
+            }
+            var time = 0L
+            fun frame(): Color {
+                Snapshot.sendApplyNotifications()
+                time += 16_000_000L
+                return scene.render(time).use {
+                    val pixels = it.toComposeImageBitmap().toPixelMap()
+                    val center = pixels[160, 120]
+                    assertEquals(center, pixels[12, 12], entrance.name)
+                    assertEquals(center, pixels[160, 202], entrance.name)
+                    center
+                }
+            }
+            try {
+                assertEquals(Color.Blue, frame())
+                painting = true
+                assertEquals(Color.Blue, frame())
+                repeat(4) { frame() }
+                val middle = frame()
+                assertTrue(middle.blue > 0f && middle.red > 0f, "$entrance: $middle")
+                repeat(7) { frame() }
+                assertEquals(Color.Red, frame())
+                repeat(12) { frame() }
+                assertEquals(1, mounted)
+            } finally {
+                scene.close()
+            }
         }
     }
 
@@ -160,6 +211,11 @@ class DesktopCanvasWaveTest {
             assertEquals(dark, frame())
             pending = null
             repeat(10) { assertEquals(dark, frame()) }
+            pending = PendingCanvas(CanvasEntrance.Import)
+            settle()
+            assertEquals(dark, frame())
+            click()
+            assertEquals(0, clicks)
             pending = PendingCanvas(CanvasEntrance.Document, Rect(35f, 35f, 110f, 110f))
             settle()
             val card = frame()
@@ -256,6 +312,15 @@ class DesktopCanvasWaveTest {
             state.appearance.canvasOpenWaveEnabled = false
             frame()
             assertEquals(if (retain) 1 else 2, mounts)
+            // The wave toggle alone leaves Android's ordinary page fade enabled.
+            painting = true
+            assertEquals(Color.Blue, frame())
+            repeat(8) { frame() }
+            assertEquals(Color.Red, frame())
+            painting = false
+            assertEquals(Color.Blue, frame())
+            state.appearance.speed = UiAnimationSpeed.OFF
+            state.appearance.canvasOpenWaveEnabled = true
             painting = true
             assertEquals(Color.Red, frame())
             painting = false
