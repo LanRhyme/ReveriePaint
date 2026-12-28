@@ -8,6 +8,9 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import com.reverie.paint.studio.home.*
 import kotlin.test.*
+import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoStyle
+import top.reverienook.revo.ui.RevoTheme
 
 @OptIn(ExperimentalComposeUiApi::class)
 class DesktopGalleryScanTest {
@@ -19,7 +22,11 @@ class DesktopGalleryScanTest {
         lateinit var grid: LazyGridState
         val scene = ImageComposeScene(800, 540) {
             grid = rememberGalleryGridState(folders.current)
-            HomeGallery(batch, { null }, {}, {}, {}, grid = grid, folders = folders)
+            // This test advances the scene clock manually. A wall-clock stagger must not invalidate
+            // the grid from DefaultExecutor while the test is measuring the next batch.
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                HomeGallery(batch, { null }, {}, {}, {}, grid = grid, folders = folders)
+            }
         }
         var frame = 0L
         fun render() {
