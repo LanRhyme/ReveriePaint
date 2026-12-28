@@ -114,6 +114,8 @@ internal class DesktopController(
     var creationBack: (() -> Unit)? = null
     var dashboardBack: (() -> Unit)? = null
     var requestCanvasReturn: (() -> Unit)? = null
+    // The full-page creation screen temporarily removes DesktopHome. Retain metadata, never bitmaps.
+    var galleryScan by mutableStateOf(GalleryScan(emptyList(), false))
     var galleryBack: (() -> Unit)? = null
     var galleryDrop: ((List<File>) -> Unit)? = null
     val canImportGallery get() = !painting && !blocked && !state.busy && !setupRequired && !settingsOverCanvas

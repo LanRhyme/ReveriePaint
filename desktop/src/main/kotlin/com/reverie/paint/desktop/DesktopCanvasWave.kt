@@ -51,7 +51,7 @@ internal fun Rect.inViewport(size: IntSize): Boolean = isFinite && !isEmpty &&
 
 internal enum class CanvasEntrance { Document, CreationPage, QuickCreate }
 
-// Keep the original gallery key even if Save As changes the document's current path.
+// Keep the opening rectangle as a fallback when the most recent save is not visible.
 internal data class CanvasCard(val key: String, val openedAt: Rect, val focus: Offset? = null) {
     fun returnBounds(grid: LazyGridState, viewport: IntSize): Rect {
         // RevoUI measures the covered gallery but skips placement. boundsInRoot() still
@@ -66,6 +66,9 @@ internal data class CanvasCard(val key: String, val openedAt: Rect, val focus: O
         return visible.takeUnless { it.isEmpty } ?: openedAt
     }
 }
+
+internal fun galleryReturnCard(opened: CanvasCard?, savedKey: String?): CanvasCard? =
+    if (savedKey == null) opened else CanvasCard(savedKey, opened?.openedAt ?: Rect.Zero)
 
 internal data class PendingCanvas(
     val entrance: CanvasEntrance, val card: Rect? = null, val focus: Offset? = null,
@@ -93,16 +96,35 @@ internal fun DesktopCanvasStage(
     val state = controller.state
     val grid = rememberGalleryGridState(controller.prefs.galleryFolders.current)
     var leaving by remember { mutableStateOf(false) }
+    var remeasuring by remember { mutableStateOf(false) }
+    val activeGrid by rememberUpdatedState(grid)
     DisposableEffect(controller) {
         controller.requestCanvasReturn = {
             if (state.canvasWaveEnabled()) {
                 state.busy = true
-                leaving = true
+                val saved = controller.session.savedArtwork
+                val scan = controller.galleryScan
+                val updated = if (controller.homeTab == 1 && saved != null) {
+                    scan.afterSave(controller.prefs.gallery, saved)
+                } else scan
+                if (updated == scan) {
+                    leaving = true
+                } else {
+                    activeGrid.beforeGalleryBatch()
+                    controller.galleryScan = updated
+                    remeasuring = true
+                }
             } else {
                 controller.session.returnHome()
             }
         }
         onDispose { controller.requestCanvasReturn = null }
+    }
+    if (remeasuring) LaunchedEffect(Unit) {
+        // Save-and-return can happen in the same event. Let the covered grid measure the new keys first.
+        withFrameNanos { }
+        remeasuring = false
+        leaving = true
     }
     var mounted by remember { mutableStateOf(false) }
     val pending = if (controller.painting) null else controller.session.pendingCanvas
@@ -123,7 +145,10 @@ internal fun DesktopCanvasStage(
             card = controller.session.canvasCard?.openedAt,
             focus = controller.session.canvasCard?.focus, gatheringStart = gatheringStart,
             returnCard = if (leaving && controller.homeTab == 1) {
-                { viewport -> controller.session.canvasCard?.returnBounds(grid, viewport) }
+                { viewport ->
+                    galleryReturnCard(controller.session.canvasCard, controller.session.savedArtwork?.key)
+                        ?.returnBounds(grid, viewport)
+                }
             } else null,
             retainBackground = true, entrance = controller.session.canvasEntrance,
             background = {

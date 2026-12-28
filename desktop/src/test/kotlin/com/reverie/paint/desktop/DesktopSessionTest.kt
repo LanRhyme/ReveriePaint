@@ -998,6 +998,47 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun galleryReturnMetadataFollowsSuccessfulProjectSavesButNeverExportsOrOtherDocuments() {
+        val a = directory.resolve("A.ora")
+        val b = directory.resolve("B.ora")
+        val rect = Rect(18f, 34f, 240f, 288f)
+        event { session.save(b) }
+        waitForIo()
+        assertNull(session.error)
+        val created = assertNotNull(session.savedArtwork)
+        assertEquals(b.absolutePath, created.key)
+        assertEquals(b.length(), created.fileSize)
+        assertEquals(b.lastModified(), created.modified)
+        assertNull(session.canvasCard)
+        event { session.save(a) }
+        waitForIo()
+        assertEquals(a.absolutePath, session.savedArtwork?.key)
+        event { session.open(a, card = rect) }
+        waitForIo()
+        assertNull(session.savedArtwork)
+        event { session.save(b) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(CanvasCard(a.absolutePath, rect), session.canvasCard)
+        val saved = assertNotNull(session.savedArtwork)
+        assertEquals(CanvasCard(b.absolutePath, rect), galleryReturnCard(session.canvasCard, saved.key))
+        event { session.save(directory.resolve("Export.png"), export = true) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(saved, session.savedArtwork)
+        event { session.save(directory.resolve("Invalid.xyz")) }
+        waitForIo()
+        assertNotNull(session.error)
+        assertEquals(saved, session.savedArtwork)
+        event {
+            session.error = null
+            session.returnHome()
+        }
+        waitForIo()
+        assertNull(session.savedArtwork)
+    }
+
+    @Test
     fun onlySuccessfulCardOpensSupplyAnAnchorForTheReturnTrip() {
         val rect = Rect(18f, 34f, 240f, 288f)
         val file = directory.resolve("work.png")

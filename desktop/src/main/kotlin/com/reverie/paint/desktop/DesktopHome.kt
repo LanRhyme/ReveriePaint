@@ -119,7 +119,14 @@ internal fun LazyGridState.beforeGalleryBatch() {
     if (!isScrollInProgress && !canScrollBackward) requestScrollToItem(0)
 }
 
-private data class GalleryScan(val artworks: List<HomeArtwork>, val complete: Boolean)
+internal data class GalleryScan(val artworks: List<HomeArtwork>, val complete: Boolean) {
+    /** Reconcile the saved work with the bounded index. HomeGallery still owns filtering, sorting and folders. */
+    fun afterSave(files: List<File>, saved: HomeArtwork): GalleryScan {
+        val known = artworks.associateByTo(mutableMapOf<String, HomeArtwork>()) { it.key }
+        known[saved.key] = saved
+        return copy(artworks = files.mapNotNull { known[it.path] })
+    }
+}
 
 @Composable
 internal fun DesktopHome(controller: DesktopController, returning: Boolean, covered: Boolean, grid: LazyGridState) {
@@ -131,17 +138,18 @@ internal fun DesktopHome(controller: DesktopController, returning: Boolean, cove
     val activeGrid by rememberUpdatedState(grid)
     var generation by remember { mutableIntStateOf(0) }
     val files = prefs.gallery
-    val scan by produceState(GalleryScan(emptyList(), false), files, generation, covered) {
-        if (covered) return@produceState
+    val scan = controller.galleryScan
+    LaunchedEffect(files, generation, covered) {
+        if (covered) return@LaunchedEffect
         // Limit work in flight and publish the first screen before scanning the rest of the index.
         val found = mutableListOf<HomeArtwork>()
         val batches = files.chunked(12)
         for ((index, batch) in batches.withIndex()) {
             found += withContext(Dispatchers.IO) { batch.mapNotNull(::readGalleryEntry) }
             activeGrid.beforeGalleryBatch()
-            value = GalleryScan(found.toList(), index == batches.lastIndex)
+            controller.galleryScan = GalleryScan(found.toList(), index == batches.lastIndex)
         }
-        if (files.isEmpty()) value = GalleryScan(emptyList(), true)
+        if (files.isEmpty()) controller.galleryScan = GalleryScan(emptyList(), true)
     }
     val artworks = scan.artworks
     // Only visible cards need decoded pixels. A refresh invalidates even same-name replacements.

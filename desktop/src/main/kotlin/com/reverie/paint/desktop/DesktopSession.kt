@@ -35,6 +35,7 @@ import com.reverie.paint.model.ShapeType
 import com.reverie.paint.model.symmetryTransforms
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.create.TemplateDetails
+import com.reverie.paint.studio.home.HomeArtwork
 import com.reverie.paint.studio.resources.*
 import java.awt.EventQueue
 import java.io.File
@@ -123,6 +124,8 @@ internal class DesktopSession(
 
     // Root coordinates of the card that supplied the current document, independent of brush input.
     var canvasCard by mutableStateOf<CanvasCard?>(null)
+        private set
+    var savedArtwork: HomeArtwork? = null
         private set
     // Keep only the confirmed parameters. Layer and selection always come from the current document.
     var recentFilter by mutableStateOf<PixelFilterPlan?>(null)
@@ -310,6 +313,7 @@ internal class DesktopSession(
             history.reset()
             frames.present(emptyList())
             canvasCard = null
+            savedArtwork = null
             canvasEntrance = CanvasEntrance.Document
             recentFilter = null
             publishedSelectionRevision = 0L
@@ -569,6 +573,7 @@ internal class DesktopSession(
             state.pigmentMixing = version.pigmentMixing
             if (reset) {
                 canvasCard = null
+                savedArtwork = null
                 canvasEntrance = CanvasEntrance.Document
                 recentFilter = null
                 state.markedLayerIds = emptySet()
@@ -776,17 +781,25 @@ internal class DesktopSession(
             } else {
                 val sameTarget = savedFile?.path?.normalize() == file.toPath().toAbsolutePath().normalize()
                 val credit = sourceAuthor?.takeIf { sameTarget } ?: activeCredit
-                savedFile = DocumentFiles.saveProject(
-                    file, savedFile, stats.snapshot().copy(author = credit), destination,
-                )
+                val metadata = stats.snapshot().copy(author = credit)
+                val version = DocumentFiles.saveProject(file, savedFile, metadata, destination)
+                savedFile = version
                 sourceAuthor = credit
                 creationStats?.flush()
                 clearRecovery(includeRestored = true)
                 savedVersion = stats.version(Core.info().revision)
-                refresh {
+                refresh { info ->
                     recovered = false
                     source = file
                     target = file
+                    // Keep the successful write's metadata without reopening the archive on the return path.
+                    val entry = version.path.normalize().toFile()
+                    savedArtwork = HomeArtwork(
+                        entry.path, entry.nameWithoutExtension, version.modifiedMillis ?: 0L,
+                        info.width, info.height, info.layers.size, metadata.elapsedSeconds ?: 0,
+                        entry.parentFile?.name.orEmpty(), metadata.strokeCount ?: 0, version.sizeBytes ?: 0,
+                        metadata.createdTime ?: 0L, metadata.dpi,
+                    )
                     state.busy = false
                     rememberFile(file)
                     done()
