@@ -17,6 +17,8 @@ import com.reverie.paint.studio.home.StudioTheme
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.skia.Image
+import org.jetbrains.skiko.GraphicsApi
+import org.jetbrains.skiko.SkikoProperties
 import top.reverienook.revo.ui.*
 import java.awt.Dimension
 import java.awt.EventQueue
@@ -24,9 +26,21 @@ import java.awt.GraphicsEnvironment
 import java.awt.datatransfer.DataFlavor
 import java.awt.dnd.*
 import java.io.File
+import java.util.Properties
 import javax.swing.UIManager
 
+// Swing dialogs use Java2D independently of Skiko. On Windows, a software launch can
+// otherwise block the event thread creating D3D surfaces for the file chooser's icons.
+internal fun configureDialogRendering(properties: Properties, api: GraphicsApi) {
+    if (!properties.getProperty("os.name").startsWith("Windows")) return
+    if (api == GraphicsApi.SOFTWARE_FAST || api == GraphicsApi.SOFTWARE_COMPAT) {
+        properties.putIfAbsent("sun.java2d.d3d", "false")
+    }
+}
+
 fun main(args: Array<String>) {
+    // Java2D reads its pipeline flags when AWT initializes, before the first dialog.
+    configureDialogRendering(System.getProperties(), SkikoProperties.renderApi)
     val preferences = DesktopPreferences()
     val state = StudioState().also { preferences.restore(it) }
     installDesktopLanguage(state)

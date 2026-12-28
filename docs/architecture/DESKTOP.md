@@ -329,6 +329,8 @@ Android 会保护 `.revp` 的第一层。如果最下方的普通图层可见、
 
 Linux 未设置环境变量时分别回退到 `~/.config` 和 `~/.local/state`。Windows 的桌面 DLL 按内容版本缓存在 `%LOCALAPPDATA%\ReveriePaint\native`。缓存会校验文件内容，多个实例可以共用同一版本。完全退出后可删除该缓存。旧版 Windows JDK 要求 DLL 路径可用本机代码页表示。如配置目录无法表示，程序会尝试当前用户的 `AppData\Local`，两处均不支持时请为本进程设置可编码的用户私有目录。
 
+Windows 下使用 `SKIKO_RENDER_API=SOFTWARE` 启动时，应用也会在 AWT 初始化前为 Swing 文件对话框关闭 Java2D Direct3D 管线。这样可以避免在 Wine64 下连续打开文件选择器时卡在按钮图标绘制。若已明确传入 `-Dsun.java2d.d3d`，应用保留该值。默认 GPU 渲染和 Linux 不受影响。
+
 ## 构建
 
 日常构建使用 RevoUI 0.1.1。要验证从画廊松手位置展开和加载蓄力衔接，在同级目录放置含 `RevoWaveLaunch.kt` 的 RevoUI 源码，运行 `./gradlew -PrevoUiPath=../RevoUI :desktop:installDist :desktop:test`。可对打包任务使用同一参数。配置时检查 `RevoUI source build: wave launch API = true`。联调时通过组合构建替换依赖，移除参数即恢复发布版。
