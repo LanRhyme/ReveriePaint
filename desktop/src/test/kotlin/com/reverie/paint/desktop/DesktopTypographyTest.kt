@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import com.reverie.paint.document.MAX_LAYER_TEXT_ITEMS
 import com.reverie.paint.document.MAX_TEXT_ITEM_LENGTH
 import com.reverie.paint.model.TypographyConfig
 import java.awt.Rectangle
+import java.nio.file.Files
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -29,6 +38,37 @@ class DesktopTypographyTest {
         for (i in pixels.indices) if (pixels[i] ushr 24 > 0) result.add(i % width, i / width)
         assertTrue(result.width > 0 && result.height > 0)
         return result
+    }
+
+    @Test
+    fun promptMatchesTheTextPlaneBeforeCanvasRotationInBothDirections() {
+        val root = Files.createTempDirectory("reverie-prompt-").toFile()
+        try {
+            val fonts = DesktopFontStore(root)
+            for (vertical in listOf(false, true)) {
+                val config = sample.copy(
+                    text = "Prompt", posX = 16f, posY = 16f, isVertical = vertical,
+                    fontSize = 24f, boxHeight = 192f, isItalic = true,
+                )
+                val rotated = config.copy(rotationDeg = 45f, posX = 37f, posY = 99f)
+                val label = checkNotNull(desktopTextPlaceholder(rotated, .5f, fonts))
+                assertEquals(DesktopTypography.measure(config), label.size)
+                val bitmap = ImageBitmap(width, height)
+                CanvasDrawScope().draw(
+                    Density(1f), LayoutDirection.Ltr, Canvas(bitmap), Size(width.toFloat(), height.toFloat()),
+                ) { label.draw(this, Offset(16f, 16f)) }
+                val actual = bitmap.toPixelMap()
+                val expected = render(config, .5 * .45)
+                assertTrue(expected.any { it ushr 24 > 0 })
+                for (i in expected.indices) {
+                    val alpha = actual[i % width, i / width].alpha * 255f
+                    assertTrue(abs(alpha - (expected[i] ushr 24)) < 1f)
+                }
+            }
+            assertEquals(null, desktopTextPlaceholder(sample.copy(boxWidth = 8192f), 1f, fonts))
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test

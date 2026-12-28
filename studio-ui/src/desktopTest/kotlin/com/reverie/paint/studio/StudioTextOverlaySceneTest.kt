@@ -65,6 +65,34 @@ class StudioTextOverlaySceneTest {
         assertEquals(Color.Black, pixels[242, 206])
     }
 
+    @Test fun hostPromptControlsHitBoundsAndItsLabelNeverEntersTheDraft() {
+        val draft = TypographyConfig(posX = 30f, posY = 45f, rotationDeg = 35f)
+        val expected = IntSize(115, 33)
+        var measured: IntSize? = null
+        val requests = mutableListOf<TypographyConfig>()
+        val host = StudioTextFonts(
+            list = { emptyList() }, importFont = { null }, delete = { false },
+            preview = { error("Host-provided prompts must not reload the menu font") },
+            placeholder = { config, opacity ->
+                assertEquals(.7f, opacity)
+                requests.add(config)
+                StudioTextPlaceholder(expected) {}
+            },
+        )
+        render {
+            CompositionLocalProvider(LocalStudioTextFonts provides host) {
+                measured = rememberStudioTextPlaceholder(draft, .7f)?.size
+                assertNull(rememberStudioTextPlaceholder(draft.copy(text = "real"), .7f))
+                Canvas(Modifier.fillMaxSize()) {}
+            }
+        }
+        assertEquals(expected, measured)
+        assertTrue(draft.text.isEmpty())
+        val request = requests.single()
+        assertTrue(request.text.isNotBlank())
+        assertEquals(draft.copy(text = request.text, posX = 0f, posY = 0f, rotationDeg = 0f), request)
+    }
+
     @Test fun emptyPromptUsesTheSelectedFaceAndDoesNotLoadFontsForCommittedContent() {
         val requests = mutableListOf<String>()
         val host = StudioTextFonts(

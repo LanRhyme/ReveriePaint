@@ -5,6 +5,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import com.reverie.paint.model.TypographyConfig
 import com.reverie.paint.model.plugin.parseHexColor
 import com.reverie.paint.model.textFontId
 import com.reverie.paint.studio.resources.*
@@ -18,6 +19,7 @@ class StudioTextFonts(
     val importFont: suspend () -> StudioTextFont?,
     val delete: suspend (String) -> Boolean,
     val preview: suspend (String) -> FontFamily?,
+    val placeholder: (suspend (TypographyConfig, Float) -> StudioTextPlaceholder?)? = null,
 )
 
 val LocalStudioTextFonts = staticCompositionLocalOf<StudioTextFonts?> { null }

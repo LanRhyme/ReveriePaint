@@ -2,6 +2,9 @@
 package com.reverie.paint.studio
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -37,7 +40,9 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 
 /** Temporary label for an empty draft. Use this same size for pointer hit testing. */
-internal class StudioTextPlaceholder(val size: IntSize, val draw: DrawScope.(Offset) -> Unit)
+class StudioTextPlaceholder(val size: IntSize, val draw: DrawScope.(Offset) -> Unit)
+
+private class LoadedPrompt(val placeholder: StudioTextPlaceholder?)
 
 @Composable
 internal fun rememberStudioTextPlaceholder(
@@ -46,10 +51,21 @@ internal fun rememberStudioTextPlaceholder(
 ): StudioTextPlaceholder? {
     if (config == null || config.text.isNotEmpty()) return null
     val label = stringResource(Res.string.typography_empty_placeholder)
-    val measurer = rememberTextMeasurer(cacheSize = 16)
     // A drag or rotation only moves the measured label in the document.
     val display = config.copy(text = label, posX = 0f, posY = 0f, rotationDeg = 0f)
-    val family = rememberTextPreviewFont(LocalStudioTextFonts.current, textFontId(display.fontFamilyName))
+    val host = LocalStudioTextFonts.current
+    val render = host?.placeholder
+    if (render != null) {
+        // The desktop renderer uses the same font metrics for the empty draft and committed text.
+        // Key the result as well as the coroutine to avoid painting the previous font while loading.
+        val result by key(host, display, opacity) {
+            produceState<LoadedPrompt?>(null) { value = LoadedPrompt(render(display, opacity)) }
+        }
+        val loaded = result ?: return null
+        loaded.placeholder?.let { return it }
+    }
+    val measurer = rememberTextMeasurer(cacheSize = 16)
+    val family = rememberTextPreviewFont(host, textFontId(display.fontFamilyName))
     return remember(measurer, display, opacity, family) { measurer.measurePlaceholder(display, opacity, family) }
 }
 

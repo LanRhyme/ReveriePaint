@@ -78,7 +78,11 @@ internal object DesktopTypography {
 
     fun render(
         items: List<TypographyConfig>, width: Int, height: Int, opacity: Double, imported: (String) -> Font?,
-    ): IntArray {
+    ): IntArray = (rasterize(items, width, height, opacity, imported).raster.dataBuffer as DataBufferInt).data
+
+    fun rasterize(
+        items: List<TypographyConfig>, width: Int, height: Int, opacity: Double, imported: (String) -> Font?,
+    ): BufferedImage {
         require(width in 1..Core.MAX_SIDE && height in 1..Core.MAX_SIDE && width * height <= Core.MAX_PIXELS)
         require(items.size <= MAX_LAYER_TEXT_ITEMS && opacity.isFinite())
         // Android overrides the text color's alpha with the brush opacity, truncating to an eight-bit value.
@@ -116,7 +120,7 @@ internal object DesktopTypography {
                 graphics.dispose()
             }
         }
-        return (image.raster.dataBuffer as DataBufferInt).data
+        return image
     }
 
     private data class Run(val layout: TextLayout, val x: Float, val baseline: Float)
