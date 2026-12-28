@@ -29,6 +29,7 @@ enum class StudioTool(
     EncloseFill("tool_enclose_fill", Res.string.tool_enclose_fill),
     LinearGradient("tool_gradient", Res.string.tool_linear_gradient),
     RadialGradient("tool_radial_gradient", Res.string.tool_radial_gradient),
+    Text("tool_text", Res.string.tool_text),
     Picker("tool_picker", Res.string.tool_picker),
     Line("tool_line", Res.string.tool_line),
     Rectangle("tool_rectangle", Res.string.tool_rectangle),
@@ -258,7 +259,7 @@ data class StudioDocument(
     val current get() = layers.getOrNull(active)
     val referenceLayer get() = layers.firstOrNull { it.isReference }
     val editable get() = current?.let {
-        it.supportsPaint && canEdit(active) &&
+        it.supportsPaint && (!it.node.hasText || it.node.maskSelected) && canEdit(active) &&
             (!it.node.maskSelected || it.node.maskEnabled == true && !it.node.maskLocked)
     } == true
     val structured get() = layers.any { !it.node.paint || it.node.hasMask }
@@ -299,7 +300,9 @@ class StudioState {
         set(value) {
             if (markedLayerIds.isNotEmpty() && !snapshot.sameLayerMembership(value)) markedLayerIds = emptySet()
             snapshot = value
+            typography.syncLayer()
         }
+    val typography = StudioTypography(this)
     val actions = StudioActions()
     val history = StudioHistory(actions)
     val layerFlash = StudioLayerFlash()
@@ -449,7 +452,11 @@ class StudioState {
 
     /** Return from a temporary tool without treating an angular, symmetric or diamond ramp as a linear choice. */
     internal fun restoreTool(value: StudioTool) {
-        if (value == selectedTool) return
+        if (value == selectedTool || !typography.allow(value)) return
+        if (typography.active && value != StudioTool.Text) {
+            typography.finish(true) { if (!typography.locked) restoreTool(value) }
+            return
+        }
         if (!value.gradient) commitGradient()
         if (quickShape.active) quickShape.keepFreehand()
         toolPreview.clear()
@@ -704,12 +711,13 @@ class StudioState {
         Command.RotateRight -> document.width > 0 && !viewport.locked
         Command.Mirror, Command.FlipVertical -> document.width > 0
         Command.ResetLayout -> !studio || !workspace.locked
-        Command.Undo -> gradientDraft.active || document.canUndo || lasso.count > 0 || quickShape.active
-        Command.Redo -> !gradientDraft.active && document.canRedo
+        Command.Undo -> typography.active || gradientDraft.active || document.canUndo || lasso.count > 0 || quickShape.active
+        Command.Redo -> !typography.active && !gradientDraft.active && document.canRedo
         Command.Transform -> transformTargets().isNotEmpty()
         Command.FlipLayerH, Command.FlipLayerV ->
             document.editable && document.current?.targetAlphaLocked == false
-        Command.ResizeImage, Command.ResizeCanvas -> document.width > 0
+        Command.ResizeImage, Command.ResizeCanvas, Command.CanvasCW, Command.CanvasCCW, Command.Crop ->
+            document.width > 0 && document.layers.none { it.node.hasText }
         Command.Clear, Command.Cut ->
             document.editable && document.current?.targetAlphaLocked == false
         Command.Tone, Command.Paste -> document.editable

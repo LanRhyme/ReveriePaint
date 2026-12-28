@@ -61,12 +61,14 @@ internal class DesktopSession(
     private val creationStats: DesktopCreationStats? = null,
     private val brushAssets: DesktopBrushAssets? = null,
     private val initialBrushPending: Boolean = false,
+    fontStore: DesktopFontStore? = null,
     private val rememberFile: (File) -> Unit = {},
 ) : CanvasInput, AutoCloseable {
     private val engine = ScheduledThreadPoolExecutor(1) { task ->
         Thread(task, "ReveriePaint-engine").apply { isDaemon = true }
     }.apply { removeOnCancelPolicy = true }
     private val display = DesktopTiles(state.flipbook.display)
+    val textEditor = DesktopTextEditor(state, engine, ::publish, { fail(it, false) }, fontStore)
     private val layers = DesktopLayers()
     private val savedSelections = DesktopSavedSelections()
     private val history: DesktopHistory = DesktopHistory(
@@ -138,7 +140,8 @@ internal class DesktopSession(
     var target by mutableStateOf<File?>(null)
         private set
 
-    val drawing get() = state.gradientDraft.dragging || state.awaitingPick || stroke != null || selection != null || colorSelection != null ||
+    val drawing get() = state.gradientDraft.dragging || state.typography.dragging || state.awaitingPick ||
+        stroke != null || selection != null || colorSelection != null ||
         fill != null || enclosure != null || picker != null || state.measure.dragging
 
     // Compose can exit the JVM before asynchronous disposal finishes. SIGTERM
@@ -159,6 +162,28 @@ internal class DesktopSession(
 
     init {
         Runtime.getRuntime().addShutdownHook(shutdownHook)
+        state.typography.onSelect = { index ->
+            engine.execute {
+                if (Core.selectLayer(index)) refresh()
+            }
+        }
+        state.typography.onCommit = { plan, done ->
+            val revision = textEditor.revision
+            state.busy = true
+            engine.execute {
+                try {
+                    check(textEditor.commit(plan, revision))
+                    refresh {
+                        state.busy = false
+                        done()
+                    }
+                } catch (failure: Exception) {
+                    fail(failure, true)
+                } catch (failure: LinkageError) {
+                    fail(failure, true)
+                }
+            }
+        }
         state.onGradientFinish = ::finishGradient
         state.onGradientStyleChanged = { gradient?.request() }
         state.layerOpacity.onPreview = { change ->
@@ -532,6 +557,7 @@ internal class DesktopSession(
             if (tiles != null) frames.present(tiles)
             state.layerOpacity.cancel()
             opacity.clear()
+            textEditor.revision = info.revision
             state.document = doc
             state.pigmentMixing = version.pigmentMixing
             if (reset) {
@@ -571,6 +597,7 @@ internal class DesktopSession(
         if (state.busy || disposed) return
         state.layerOpacity.cancel()
         if (state.quickShape.active) state.quickShape.keepFreehand() else up()
+        if (state.typography.active) return state.typography.finish(true) { settled(then) }
         state.commitGradient()
         state.busy = true
         engine.execute {
@@ -585,6 +612,10 @@ internal class DesktopSession(
         exclusive: Boolean = false, historyStep: Boolean = false, loading: PendingCanvas? = null, block: () -> Unit,
     ) {
         if (disposed || state.busy || drawing) return
+        if (state.typography.active) {
+            state.typography.finish(!historyStep) { submit(exclusive, historyStep, loading, block) }
+            return
+        }
         state.commitGradient()
         state.layerOpacity.cancel()
         if (!historyStep) state.history.dismiss()
@@ -783,6 +814,13 @@ internal class DesktopSession(
     }
 
     fun layer(change: LayerEdit) {
+        if (state.typography.active) {
+            val before = state.document
+            state.typography.finish(true) {
+                change.afterTextCommit(before, state.document)?.let(::layer)
+            }
+            return
+        }
         // The UI may still show the snapshot from before a queued move, removal or undo.
         // Never reinterpret a click on a stale row as an edit to its new occupant.
         val original = state.document
@@ -1078,6 +1116,7 @@ internal class DesktopSession(
     }
 
     fun command(command: Command, fromPanel: Boolean = true) {
+        if (state.typography.active && command == Command.Undo) return state.typography.finish(false)
         if (state.gradientDraft.active && command == Command.Undo) return state.cancelGradient()
         if (state.gradientDraft.active && command == Command.Redo) return
         when (command) {
@@ -1209,6 +1248,11 @@ internal class DesktopSession(
         state.layerFlash.cancel()
         val doc = state.document
         if (!x.isFinite() || !y.isFinite() || doc.width <= 0 || doc.height <= 0) return
+        if (tool == StudioTool.Text) {
+            state.history.dismiss()
+            state.typography.down(Offset(x, y), density, time)
+            return
+        }
         // The endpoints of a shifted axis can lie outside the document.
         if (tool.gradient && state.gradientDraft.active) {
             val point = Offset(x, y)
@@ -1407,6 +1451,7 @@ internal class DesktopSession(
             gradient?.request()
             return
         }
+        if (state.typography.dragging) return state.typography.move(Offset(x, y))
         if (state.measure.dragging) return state.measure.move(x, y)
         picker?.move(x, y)
         fill?.update(state.sampling.fill.tolerance)
@@ -1431,6 +1476,7 @@ internal class DesktopSession(
     }
 
     private fun finish(cancel: Boolean) {
+        if (state.typography.dragging) return state.typography.up(cancel)
         tracker.cancel()
         if (state.quickShape.active) {
             when {
@@ -1867,6 +1913,7 @@ internal class DesktopSession(
         if (disposed) return
         cancel()
         state.cancelGradient()
+        textEditor.close()
         state.onGradientFinish = { state.gradientDraft.clear() }
         state.onGradientStyleChanged = {}
         disposed = true

@@ -31,6 +31,17 @@ fun studioKey(
         val handled = state.keyboard.drag.release(event)
         return state.keyboard.release(event.key, nativeTime = event.temporaryToolTime) || handled
     }
+    if (state.typography.pickerOpen) return false
+    if (state.typography.active && event.type == KeyEventType.KeyDown && !drawing && !state.busy) {
+        if (event.key == Key.Escape) {
+            state.typography.finish(false)
+            return true
+        }
+        if ((event.key == Key.Enter || event.key == Key.NumPadEnter) && (event.isCtrlPressed || !state.editingText)) {
+            state.typography.finish(true)
+            return true
+        }
+    }
     if (state.editingText || event.type != KeyEventType.KeyDown) return false
     if (event.key == Key.Escape && state.cancelShortcutDrag()) return true
     if (!state.busy && !state.quickShape.active && state.keyboard.drag.press(event)) return true

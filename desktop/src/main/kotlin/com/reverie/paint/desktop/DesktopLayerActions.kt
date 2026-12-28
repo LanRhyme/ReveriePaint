@@ -11,6 +11,10 @@ import com.reverie.paint.studio.swipeClears
 /** Selection and command execution share the document worker. Never run a command on a stale row. */
 internal fun DesktopSession.runLayerRowAction(id: Long, action: LayerRowAction) {
     if (state.busy || drawing || error != null) return
+    if (state.typography.active) {
+        state.typography.finish(true) { runLayerRowAction(id, action) }
+        return
+    }
     val doc = state.document
     val index = doc.layers.indexOfFirst { it.id == id }
     if (index < 0) return

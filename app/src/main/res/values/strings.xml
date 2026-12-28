@@ -637,7 +637,6 @@
     <string name="tool_select">Selection</string>
     <string name="tool_transform">Transform</string>
     <string name="tool_crop">Crop</string>
-    <string name="tool_text">Text</string>
     <string name="tool_liquify">Liquify</string>
     <string name="tool_mixing_palette">Mixing Palette</string>
     <string name="mixing_palette_normal">Normal</string>
@@ -675,7 +674,6 @@
     <string name="layer_frame_name">Frame %s</string>
     <string name="layer_frame_name_padded">Frame %s</string>
     <string name="layer_default_stroke_indexed">Stroke Layer %d</string>
-    <string name="layer_default_text_snippet">Text: %s</string>
     <string name="layer_default_import_image">Imported Image</string>
     <string name="layer_default_filter">Filter Layer</string>
     <string name="layer_default_filter_indexed">Filter Layer %d</string>
@@ -810,7 +808,6 @@
     <string name="toast_selection_from_layer_success">Selection created from layer</string>
     <string name="toast_selection_layer_empty">Current layer has no pixel content</string>
     <string name="toast_selection_points_min">Selection requires at least 3 points</string>
-    <string name="toast_text_created">Text created</string>
     <string name="toast_cancelled">Cancelled</string>
     <string name="toast_importing_media">Importing media, please wait...</string>
     <string name="toast_imported_ref_images">Imported %d reference images</string>
@@ -2300,48 +2297,6 @@
     <string name="number_cursor_left">Move cursor left</string>
     <string name="number_cursor_right">Move cursor right</string>
 
-    <!-- Typography Panel -->
-    <string name="typography_edit_text">Edit Text</string>
-    <string name="typography_align_left">Left</string>
-    <string name="typography_align_center">Center</string>
-    <string name="typography_align_right">Right</string>
-    <string name="typography_collapse">Collapse</string>
-    <string name="typography_props">Props</string>
-    <string name="typography_font_default">System Default</string>
-    <string name="typography_font_serif">Serif</string>
-    <string name="typography_font_monospace">Monospace</string>
-    <string name="typography_font_cursive">Cursive</string>
-    <string name="typography_font_default_short">Default</string>
-    <string name="typography_font_serif_short">Serif</string>
-    <string name="typography_font_monospace_short">Mono</string>
-    <string name="typography_font_cursive_short">Cursive</string>
-    <string name="typography_font_size">Size</string>
-    <string name="typography_letter_spacing">Spacing</string>
-    <string name="typography_line_height">Line Height</string>
-    <string name="typography_dialog_title">Edit Text</string>
-    <string name="typography_dialog_placeholder">Type text here (multi-line supported)...</string>
-    <string name="typography_snap">Snap</string>
-    <string name="typography_font_family">Font</string>
-    <string name="typography_font_sans">Sans-Serif</string>
-    <string name="typography_font_picker_title">Select Font</string>
-    <string name="typography_font_preset_category">System &amp; Presets</string>
-    <string name="typography_font_custom_category">Custom Fonts</string>
-    <string name="typography_font_import_btn">Import Font (TTF / OTF)</string>
-    <string name="typography_font_preview_sample">The quick brown fox jumps over the lazy dog · 123</string>
-    <string name="typography_font_import_success">Font imported successfully</string>
-    <string name="typography_font_import_failed">Failed to import font, check file format</string>
-    <string name="typography_font_empty_custom">No custom fonts imported</string>
-    <string name="typography_font_delete">Delete Font</string>
-    <string name="typography_font_lxgw_wenkai">LXGW WenKai (Built-in)</string>
-    <string name="typography_vertical">Vertical</string>
-    <string name="typography_horizontal">Horizontal</string>
-    <string name="typography_direction_rtl">RTL</string>
-    <string name="typography_direction_ltr">LTR</string>
-    <string name="typography_orientation">Layout</string>
-    <string name="typography_align">Align</string>
-    <string name="typography_vertical_rtl">Vertical (RTL)</string>
-    <string name="typography_vertical_ltr">Vertical (LTR)</string>
-
     <!-- Drawing Guide Panel -->
     <string name="guide_assist_title">Drawing Assist</string>
     <string name="guide_assist_symmetry_desc">Strokes will be mirrored in real time</string>
@@ -3322,7 +3277,6 @@
     <string name="gradient_preset_dreamy_purple">Dreamy Purple</string>
     <string name="gradient_preset_forest_green">Forest Green</string>
     <string name="gradient_preset_bw_film">B&amp;W Film</string>
-    <string name="gradient_pick_color">Pick Color</string>
     <string name="gradient_stop_pos_format">Stop %d%%</string>
     <string name="gradient_tap_to_adjust_color">Tap to adjust</string>
     <string name="gradient_reverse_action">Reverse Gradient</string>
@@ -4434,13 +4388,8 @@
     <string name="timelapse_compact_confirm">Thin Now</string>
     <string name="timelapse_compact_success">Completed, freed %1$s storage</string>
 
-    <string name="toast_text_rasterized">Text layer rasterized</string>
-    <string name="canvas_toast_text_not_drawable">Text layer cannot be drawn on, please rasterize first</string>
-    <string name="canvas_toast_text_tool_locked">Text layer selected: Text tool is locked</string>
     <string name="toast_text_layer_unsupported_op">Text layers do not support this operation, please rasterize first</string>
     <string name="layer_text_settings_title">Text Layer Settings</string>
-    <string name="typography_add_text">Add Text</string>
-    <string name="typography_empty_placeholder">Enter text...</string>
     <string name="anim_delete_cel">Delete current cel</string>
     <string name="anim_create_cel">Create independent cel</string>
     <string name="anim_cel_failed">Could not edit the cel; existing content was preserved</string>

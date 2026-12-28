@@ -70,7 +70,7 @@ fun StudioWorkspace(
     val tool = state.tool
     val hasFloatPanel = edit != null || !state.quickShape.active && (
         tool.selects || tool.gradient || tool == StudioTool.Fill || tool == StudioTool.EncloseFill ||
-            tool == StudioTool.Picker || tool == StudioTool.Measure || tool.shapeType != null
+            tool == StudioTool.Picker || tool == StudioTool.Measure || tool.shapeType != null || state.typography.active
         )
     val glass = if (hasFloatPanel) rememberToolPanelGlass() else null
     val panel: @Composable (DockItem, RailFlow) -> Unit = { item, flow ->
@@ -113,6 +113,7 @@ fun StudioWorkspace(
                     state.quickShape.active -> Unit
                     state.tool.selects ->
                         StudioSelectionPanel(state, onCommand, onLasso, onSavedSelection != null, onSelectionModifiers)
+                    state.typography.active -> StudioTextPanel(state)
                     state.tool.gradient -> StudioGradientPanel(state)
                     state.tool == StudioTool.Fill -> StudioFillPanel(state)
                     state.tool == StudioTool.EncloseFill -> StudioEncloseFillPanel(state)

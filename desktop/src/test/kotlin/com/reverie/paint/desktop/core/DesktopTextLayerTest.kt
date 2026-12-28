@@ -87,6 +87,7 @@ class DesktopTextLayerTest {
         assertFalse(Core.fill(0, 0, -1))
         assertFalse(Core.mergeDown(1))
         assertFalse(Core.flipLayer(true))
+        assertFalse(Core.setLayerAlphaLocked(1, true))
         assertFalse(Core.rotateCanvas(true))
         assertFalse(Core.commitTextLayer(doc.revision, id, "", second, listOf(item.copy(fontSize = Float.NaN))))
         assertFalse(Core.commitTextLayer(doc.revision, id, "", IntArray(2), listOf(item)))

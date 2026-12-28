@@ -68,11 +68,12 @@ fun main(args: Array<String>) {
             )
         }
         DesktopBrushTranslations(state)
+        val textLabel = key(state.appLanguage) { stringResource(Res.string.layer_default_text_snippet, "%s") }
         val session = remember {
             DesktopSession(
                 state, layer, background, copy, tipMask = preferences.stampStore::mask,
                 creationStats = preferences.creationStats, brushAssets = preferences.brushAssets,
-                initialBrushPending = preferences.initialBrushPending,
+                initialBrushPending = preferences.initialBrushPending, fontStore = preferences.fonts,
             ) { file ->
                 preferences.rememberProject(file)
             }
@@ -81,6 +82,7 @@ fun main(args: Array<String>) {
         LaunchedEffect(session, state.maxUndoSteps) { session.updateUndoLimit(state.maxUndoSteps) }
         LaunchedEffect(controller) { controller.localBackups.run() }
         SideEffect {
+            session.textEditor.label = textLabel
             session.layerLabel = layer
             session.backgroundLabel = background
             session.copyLabel = copy
@@ -143,6 +145,7 @@ fun main(args: Array<String>) {
                                 CompositionLocalProvider(
                                     LocalBrushWorkbench provides controller::openBrushStudio,
                                     LocalPaletteHost provides palettes,
+                                    LocalStudioTextFonts provides rememberTextFonts(controller),
                                     LocalStudioGear provides remember(controller) { controller.gearHost() },
                                     LocalLayerFilter provides controller::openLayerFilter,
                                     LocalLayerRowAction provides session::runLayerRowAction,

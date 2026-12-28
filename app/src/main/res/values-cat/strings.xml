@@ -434,7 +434,6 @@
     <string name="tool_select">选区</string>
     <string name="tool_transform">变换</string>
     <string name="tool_crop">裁剪</string>
-    <string name="tool_text">文本</string>
     <string name="tool_liquify">液化</string>
     <string name="tool_mixing_palette">调色盘喵</string>
     <string name="mixing_palette_normal">普通混色</string>
@@ -545,7 +544,6 @@
     <string name="toast_selection_from_layer_success">照图层内容圈好选区啦喵~</string>
     <string name="toast_selection_layer_empty">这层还没画东西喵</string>
     <string name="toast_selection_points_min">选区至少要 3 个点</string>
-    <string name="toast_text_created">文字揉好啦喵</string>
     <string name="toast_cancelled">收爪啦</string>
     <string name="toast_importing_media">正在叼媒体进来，稍等一下喵…</string>
     <string name="toast_imported_ref_images">%d 张参考图叼进来啦</string>
@@ -1611,48 +1609,6 @@
 
     <!-- Slider Presets in ReComponents -->
 
-    <!-- Typography Panel -->
-    <string name="typography_edit_text">改改文字</string>
-    <string name="typography_align_left">左</string>
-    <string name="typography_align_center">中</string>
-    <string name="typography_align_right">右</string>
-    <string name="typography_collapse">收起来</string>
-    <string name="typography_props">属性</string>
-    <string name="typography_font_default">系统默认</string>
-    <string name="typography_font_serif">衬线体</string>
-    <string name="typography_font_monospace">等宽体</string>
-    <string name="typography_font_cursive">手写体</string>
-    <string name="typography_font_default_short">默认</string>
-    <string name="typography_font_serif_short">衬线</string>
-    <string name="typography_font_monospace_short">等宽</string>
-    <string name="typography_font_cursive_short">手写</string>
-    <string name="typography_font_size">字号</string>
-    <string name="typography_letter_spacing">字间距</string>
-    <string name="typography_line_height">行距</string>
-    <string name="typography_dialog_title">写点什么</string>
-    <string name="typography_dialog_placeholder">在这儿打字吧 (可以换行)…</string>
-    <string name="typography_snap">磁吸</string>
-    <string name="typography_font_family">字体</string>
-    <string name="typography_font_sans">无衬线体</string>
-    <string name="typography_font_picker_title">挑个字体</string>
-    <string name="typography_font_preset_category">系统与预设</string>
-    <string name="typography_font_custom_category">自定义字体</string>
-    <string name="typography_font_import_btn">叼进来本地字体 (TTF / OTF)</string>
-    <string name="typography_font_preview_sample">永和九年，岁在癸丑 · AaBb 123</string>
-    <string name="typography_font_import_success">字体叼进来啦</string>
-    <string name="typography_font_import_failed">字体没叼进来，看看文件格式喵</string>
-    <string name="typography_font_empty_custom">还没有叼进来的自定义字体喵 (´･ω･`)</string>
-    <string name="typography_font_delete">拍飞字体</string>
-    <string name="typography_font_lxgw_wenkai">霞鹜文楷 (内置)</string>
-    <string name="typography_vertical">竖排</string>
-    <string name="typography_horizontal">横排</string>
-    <string name="typography_direction_rtl">右至左</string>
-    <string name="typography_direction_ltr">左至右</string>
-    <string name="typography_orientation">排版</string>
-    <string name="typography_align">对齐</string>
-    <string name="typography_vertical_rtl">竖排 (右至左)</string>
-    <string name="typography_vertical_ltr">竖排 (左至右)</string>
-
     <!-- Drawing Guide Panel -->
     <string name="guide_assist_title">绘图辅助 (Drawing Assist)</string>
     <string name="guide_assist_symmetry_desc">笔画将实时对称镜像喵</string>
@@ -2249,7 +2205,6 @@
     <string name="gradient_preset_dreamy_purple">梦幻粉紫</string>
     <string name="gradient_preset_forest_green">森系翠绿</string>
     <string name="gradient_preset_bw_film">黑白胶片</string>
-    <string name="gradient_pick_color">选取颜色</string>
     <string name="gradient_stop_pos_format">色标 %d%%</string>
     <string name="gradient_tap_to_adjust_color">点击调色</string>
     <string name="gradient_reverse_action">反转渐变</string>
@@ -3509,11 +3464,7 @@
     <string name="timelapse_compact_info">当前 %1$d 帧 → 瘦身后约 %2$d 帧（预计腾出约 %3$s 空间喵）</string>
     <string name="timelapse_compact_confirm">立即瘦身</string>
     <string name="timelapse_compact_success">瘦身完成，已经腾出 %1$s 存储空间啦喵！</string>
-    <string name="toast_text_rasterized">文字图层烘焙成普通层啦喵 (=^･ω･^=)</string>
-    <string name="canvas_toast_text_not_drawable">文字层爪爪画不上去，先栅格化才能画喵 (´･ω･`)</string>
     <string name="layer_text_settings_title">文字图层设置</string>
-    <string name="typography_add_text">添加文字</string>
-    <string name="typography_empty_placeholder">输入文字...</string>
     <string name="dialog_low_memory_title">内存快不够用啦</string>
     <string name="dialog_low_memory_desc">当前设备可用运行内存偏低，继续画下去可能会保存失败或者被系统回收进程，建议立刻清理缓存并保存作品，或者关掉后台应用再重开喵</string>
     <string name="dialog_low_memory_save_action">释放缓存并保存喵</string>
@@ -3993,7 +3944,6 @@
     <string name="project_share_batch_failed">打包分享失败了喵：%s</string>
     <string name="layer_default_stroke">描边图层</string>
     <string name="layer_default_stroke_indexed">描边图层 %d</string>
-    <string name="layer_default_text_snippet">文字：%s</string>
     <string name="diagnostics_share_title">分享诊断日志</string>
     <string name="diagnostics_share_subject">ReveriePaint 体检与运行日志</string>
     <string name="home_rename_error_project_exists">已经有一幅叫这个名字的画啦，换个名字吧喵</string>
@@ -4619,7 +4569,6 @@
     <string name="backup_restore_copy_name_indexed">%1$s (備份叼回來的 %2$d)</string>
     <string name="gesture_action_rotate_hold">按住轉轉畫布喵</string>
     <string name="gesture_action_rotate_hold_desc">按住再滑動就能轉動畫布，抬爪就停下喵</string>
-    <string name="canvas_toast_text_tool_locked">選到文字圖層啦，鎖定文字工具喵</string>
     <string name="toast_text_layer_unsupported_op">文字圖層做不到這個動作喵，先點陣化吧</string>
     <string name="plugin_manager_title">外掛喵</string>
     <string name="plugin_manager_entry">外掛小管家</string>

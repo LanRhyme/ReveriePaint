@@ -117,6 +117,126 @@ class DesktopSessionTest {
         assertNull(session.error)
     }
 
+    @Test
+    fun textInputCommitsOnSaveAndResumesOnItsOwnLayer() {
+        val file = File(directory, "text.ora")
+        val draft = state.typography
+        event {
+            state.tool = StudioTool.Text
+            session.down(100f, 110f, 1f, StudioTool.Text)
+            session.move(250f, 130f, 1f)
+            session.up()
+            assertFalse(draft.active)
+            session.down(100f, 110f, 1f, StudioTool.Text)
+            session.up()
+            assertTrue(draft.active)
+            draft.change(draft.config.copy(text = "First"))
+            session.settled { session.save(file) {} }
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertTrue(file.isFile)
+        assertFalse(draft.active)
+        val original = state.document.current!!.node.textItems.single()
+        assertEquals("First", original.text)
+        assertFalse(state.document.modified)
+        event {
+            state.tool = StudioTool.Brush
+            assertEquals(StudioTool.Text, state.tool)
+            session.down(130f, 130f, 1f, StudioTool.Text)
+            session.up()
+            assertEquals(original.id, draft.config.id)
+            draft.change(draft.config.copy(text = "Discard"))
+            controller.execute(Command.Undo)
+            assertFalse(draft.active)
+        }
+        assertEquals(original, state.document.current!!.node.textItems.single())
+        event {
+            session.down(150f, 320f, 1f, StudioTool.Text)
+            session.up()
+            draft.change(draft.config.copy(text = "Second", isVertical = true))
+            session.layer(LayerEdit.Select(0))
+        }
+        waitForIo()
+        // Selection is queued after the exclusive text commit without holding the busy flag.
+        edit {}
+        assertEquals(2, state.document.layers.size)
+        assertEquals(0, state.document.active)
+        assertEquals(listOf("First", "Second"), state.document.layers[1].node.textItems.map { it.text })
+        assertFalse(draft.active)
+        edit { layer(LayerEdit.Select(1)) }
+        edit { command(Command.Rasterize) }
+        assertFalse(state.document.current!!.node.hasText)
+        edit { command(Command.Undo) }
+        assertTrue(state.document.current!!.node.hasText)
+    }
+
+    @Test
+    fun editingSiblingsDoesNotRestoreThePreviousLayerSnapshot() {
+        val text = state.typography
+        fun tap(x: Float, y: Float) {
+            session.down(x, y, 1f, StudioTool.Text)
+            session.up()
+        }
+        event {
+            state.tool = StudioTool.Text
+            tap(60f, 70f)
+            text.change(text.config.copy(text = "A"))
+            text.finish(true)
+        }
+        waitForIo()
+        event {
+            tap(60f, 300f)
+            text.change(text.config.copy(text = "B"))
+            text.finish(true)
+        }
+        waitForIo()
+        event {
+            tap(90f, 95f)
+            assertEquals("A", text.config.text)
+            text.change(text.config.copy(text = "New A"))
+            tap(90f, 325f)
+        }
+        waitForIo()
+        event {
+            assertEquals("B", text.config.text)
+            text.change(text.config.copy(text = "New B"))
+            text.finish(true)
+        }
+        waitForIo()
+        fun items() = state.document.current!!.node.textItems
+        assertEquals(listOf("New A", "New B"), items().map { it.text })
+        event {
+            state.brushOpacity = .3f
+            text.editItem(1, items().first().id)
+            text.finish(true)
+        }
+        waitForIo()
+        edit { command(Command.Undo) }
+        assertEquals(listOf("New A", "B"), items().map { it.text })
+        event { text.removeItem(1, items().first().id) }
+        waitForIo()
+        assertEquals("B", items().single().text)
+        event { text.removeItem(1, items().single().id) }
+        waitForIo()
+        assertFalse(state.document.current!!.node.hasText)
+        edit { command(Command.Undo) }
+        assertEquals("B", items().single().text)
+    }
+
+    @Test
+    fun insertingADraftRemapsBothEndsOfLayerOperations() {
+        fun row(id: Long) = StudioLayer(id, "Same", true, false, 255)
+        val before = state.document.copy(layers = listOf(row(1), row(2), row(3)))
+        val after = before.copy(layers = listOf(row(1), row(4), row(2), row(3)))
+        val batch = LayerEdit.Branches(0, listOf(0, 1), NodeAction.DeleteBranches)
+        assertEquals(batch.copy(indices = listOf(0, 2)), batch.afterTextCommit(before, after))
+        assertNull(batch.afterTextCommit(before, after.copy(layers = listOf(row(1), row(4)))))
+        assertEquals(LayerEdit.Move(2, 3), LayerEdit.Move(1, 2).afterTextCommit(before, after))
+        val bring = LayerEdit.Node(1, NodeAction.MoveAbove, 2)
+        assertEquals(bring.copy(index = 2, value = 3), bring.afterTextCommit(before, after))
+    }
+
     @AfterTest
     fun stop() {
         event {

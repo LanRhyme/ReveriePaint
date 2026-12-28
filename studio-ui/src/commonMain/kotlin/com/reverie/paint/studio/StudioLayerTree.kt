@@ -36,6 +36,8 @@ fun StudioState.canDraw(erase: Boolean = false): Boolean {
     if (document.editable && !(erase && layer.targetAlphaLocked)) return true
     val node = layer.node
     when {
+        node.hasText && !node.maskSelected ->
+            actions.show(Res.string.canvas_toast_text_not_drawable, Res.drawable.ic_text)
         node.group -> actions.show(Res.string.canvas_toast_group_not_drawable, Res.drawable.ic_folder)
         node.adjustment -> actions.show(Res.string.canvas_toast_filter_not_drawable, Res.drawable.ic_image_adjust)
         layer.isBackground || !document.unlocked(document.active) || (node.maskSelected && node.maskLocked) ->
@@ -71,7 +73,8 @@ private fun StudioState.paintTargets(transform: Boolean): List<Int> {
     if (!current.node.group && marked.isEmpty()) {
         // A single editable mask can move independently of its alpha-locked host.
         if (transform) return if (doc.editable && !current.targetAlphaLocked) listOf(doc.active) else emptyList()
-        return if ((current.supportsPaint || current.node.adjustment) && !current.node.maskSelected &&
+        val paint = current.supportsPaint && !current.node.hasText
+        return if ((paint || current.node.adjustment) && !current.node.maskSelected &&
             doc.canEdit(doc.active)
         ) listOf(doc.active) else emptyList()
     }
@@ -86,7 +89,8 @@ private fun StudioState.paintTargets(transform: Boolean): List<Int> {
         val first = doc.firstChildOrSelf(index)
         for (i in index downTo first) {
             val child = doc.layers[i]
-            if (child.supportsPaint && !child.node.maskSelected && (!transform || !child.alphaLocked) &&
+            if (child.supportsPaint && !child.node.hasText && !child.node.maskSelected &&
+                (!transform || !child.alphaLocked) &&
                 doc.canEdit(i)
             ) targets.add(i)
         }
@@ -113,8 +117,22 @@ internal fun StudioDocument.canDelete(index: Int): Boolean = canDeleteSelection(
 
 fun StudioDocument.canRasterize(index: Int): Boolean {
     val node = layers.getOrNull(index)?.node ?: return false
-    // Baking a filter removes its node. Fill and clone layers are converted in place.
-    return node.rasterizable && if (node.adjustment) canDelete(index) else unlocked(index)
+    if (!node.rasterizable || node.maskSelected) return false
+    if (!node.adjustment) return unlocked(index)
+    if (!canDelete(index)) return false
+    // Match the native bake scope. Locked or hidden branches and siblings below the clip base are untouched.
+    if (layers[index].opacity == 0) return true
+    var base = index
+    while (layers[base].node.alpha == LayerAlpha.Clip) base = sibling(base, false) ?: return false
+    val limit = if (base == index) 0 else firstChildOrSelf(base)
+    var i = index - 1
+    while (i >= limit && layers[i].node.depth >= node.depth) {
+        val layer = layers[i]
+        if (!layer.visible || layer.locked || layer.isBackground) i = firstChildOrSelf(i)
+        else if (layer.node.hasText) return false
+        i--
+    }
+    return true
 }
 
 internal fun StudioDocument.ancestors(index: Int): Sequence<Int> =
@@ -145,7 +163,7 @@ internal fun StudioDocument.canFlatten(index: Int): Boolean {
     if (children.isEmpty()) return false
     return layers.indices.none { i ->
         val node = layers[i].node
-        if (i in children) layers[i].locked || node.maskLocked
+        if (i in children) layers[i].locked || node.maskLocked || node.hasText
         else node.kind == LayerKind.Clone && node.argument in children
     }
 }
@@ -185,7 +203,8 @@ internal fun StudioDocument.groupMoves(indices: Set<Int>): LayerGroupMoves {
 internal fun StudioDocument.groupTargets(index: Int): List<Int> = groupMoves(setOf(index)).targets
 
 internal fun StudioDocument.canMergeSources(): Boolean =
-    sibling(active, true)?.let { layers[it].node.alpha } != LayerAlpha.Clip &&
+    layers.getOrNull(active - 1)?.node?.hasText != true &&
+        sibling(active, true)?.let { layers[it].node.alpha } != LayerAlpha.Clip &&
         layers.none { it.node.kind == LayerKind.Clone && it.node.argument in active - 1..active }
 
 internal data class LayerTreeRow(val index: Int, val hasNextSibling: Boolean, val openDepths: Set<Int>)

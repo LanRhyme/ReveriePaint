@@ -226,6 +226,18 @@ fun PaintingToolActionButton(
     }
 }
 
+/** Allow a tool to suspend its own shortcuts while a child popup owns focus. */
+internal val LocalToolPopupVisibility = staticCompositionLocalOf<MutableState<Boolean>?> { null }
+
+@Composable
+internal fun TrackToolPopup() {
+    val visible = LocalToolPopupVisibility.current ?: return
+    DisposableEffect(visible) {
+        visible.value = true
+        onDispose { visible.value = false }
+    }
+}
+
 /**
  * Bubble popup menu showing icon, label, and checkmark for selected item with spring entry/exit animation.
  */
@@ -240,6 +252,7 @@ private fun <T, I : Any> PaintingToolBubbleMenu(
     modifier: Modifier = Modifier,
     showCheckmark: Boolean = (selected != null),
 ) {
+    if (expanded) TrackToolPopup()
     val popupState = rememberPaintingAnchorPopupState(expanded = expanded)
     if (!popupState.mounted) {
         return

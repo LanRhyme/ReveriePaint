@@ -225,7 +225,18 @@ internal class DesktopController(
             return true
         }
         if (state.onboarding.active) return state.onboarding.key(event)
+        // Pass Escape and editing shortcuts to the topmost dialog, preserving the draft underneath.
+        if (state.typography.pickerOpen && event.type == KeyEventType.KeyDown) return false
         // Key-up must still release any tool held before the editor took focus.
+        if (state.typography.active && event.type == KeyEventType.KeyDown &&
+            (event.key == Key.Escape || event.isCtrlPressed && event.key == Key.Enter)
+        ) return studioKey(state, event, session.drawing, session::cancel) { execute(it, fromPanel = false) }
+        if (state.typography.active && event.type == KeyEventType.KeyDown &&
+            event.isCtrlPressed && event.key == Key.S && !event.isAltPressed
+        ) {
+            execute(if (event.isShiftPressed) Command.SaveAs else Command.Save)
+            return true
+        }
         if (state.editingText && event.type == KeyEventType.KeyDown) return false
         if (event.key == Key.Escape && event.type == KeyEventType.KeyDown &&
             (state.layerOpacity.cancel() || state.cancelShortcutDrag() || state.cancelOverlayDrag())
@@ -281,6 +292,7 @@ internal class DesktopController(
         if (command == Command.Close && modal == Modal.New && !state.busy && !choosing) modal = null
         if (blocked || state.busy) return
         if (command != Command.Undo && command != Command.Redo && !state.available(command)) return
+        if (state.typography.active && command == Command.Undo) return state.typography.finish(false)
         if (state.gradientDraft.active && command == Command.Undo) {
             state.cancelGradient()
             return
@@ -290,7 +302,7 @@ internal class DesktopController(
             return
         }
         if (session.drawing && command != Command.Close) return
-        if (state.gradientDraft.active && command !in gradientViewCommands) {
+        if ((state.gradientDraft.active || state.typography.active) && command !in gradientViewCommands) {
             if (command != Command.Redo) session.settled { execute(command, fromPanel) }
             return
         }

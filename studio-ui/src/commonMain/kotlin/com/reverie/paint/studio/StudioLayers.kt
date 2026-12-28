@@ -99,7 +99,12 @@ internal fun StudioLayerPanel(
     fun rasterize() {
         if (!canRasterizeCurrent()) return
         if (current.node.adjustment) askRasterize = true
-        else onEdit(LayerEdit.Node(active, NodeAction.Rasterize))
+        else {
+            onEdit(LayerEdit.Node(active, NodeAction.Rasterize))
+            if (current.node.hasText && page == LayerPage.Details) {
+                if (closeQuickDetails != null) closeQuickDetails() else page = LayerPage.List
+            }
+        }
     }
     if (askRasterize) {
         RevoConfirmDialog(
@@ -246,7 +251,7 @@ internal fun StudioLayerPanel(
                     inherited = host && current.node.alpha == LayerAlpha.Inherit,
                     canMerge = state.available(Command.MergeDown),
                     canLock = !state.busy && !current.isBackground,
-                    canLockAlpha = unlocked && current.supportsPaint,
+                    canLockAlpha = unlocked && current.supportsPaint && !current.node.hasText,
                     canSetAlpha = unlocked && if (state.layerHeaderInheritAlpha) {
                         active > 0 || current.node.alpha == LayerAlpha.Inherit
                     } else doc.sibling(active, false) != null,
@@ -536,6 +541,7 @@ private fun StudioLayerRow(
                         layer.node.alpha == LayerAlpha.Clip, layer.node.alpha == LayerAlpha.Inherit,
                     )
                     PaintingLayerTypeIcon(layer.node.kind)
+                    if (layer.node.hasText) PaintingTextLayerBadge(layer.node.textItems.size)
                 },
                 nameModifier = if (enabled && !layer.isBackground) {
                     Modifier.layerNameGesture(layer.id, selected, onClick, onRename)
@@ -675,7 +681,7 @@ private fun StudioLayerDetails(
                 visible = visible,
                 canModify = unlocked,
                 canEdit = editable,
-                canApply = editable && visible && !layer.alphaLocked,
+                canApply = editable && visible && !layer.alphaLocked && !layer.node.hasText,
                 canRemove = editable,
                 canRename = enabled,
                 rename = rename,
@@ -692,12 +698,30 @@ private fun StudioLayerDetails(
             ) { edit(layer.toggleTargetLock(index)) }
             return@Column
         }
+        val canEditText = enabled && layer.node.hasText && !layer.alphaLocked && doc.canEdit(index)
+        fun editText(id: String) {
+            state.typography.editItem(index, id)
+            back()
+        }
+        if (layer.node.hasText) {
+            PaintingTextLayerItems(
+                items = layer.node.textItems,
+                enabled = canEditText,
+                edit = ::editText,
+                remove = { state.typography.removeItem(index, it) },
+                add = {
+                    state.typography.addItem(index)
+                    back()
+                },
+            )
+        }
         StudioLayerColor(state, layer, index, edit)
         if (layer.isBackground) return@Column
         PaintingLayerBlendRow(
             stringResource(Res.string.style_blend), stringResource(layer.blend.title), enabled, blend,
         )
-        if (layer.node.paint) {
+        val pixelActions = layer.supportsPaint && !layer.node.hasText
+        if (pixelActions) {
             val available = state.available(Command.Filters)
             PaintingLayerFiltersRow(available, enabled = available) { execute(Command.Filters) }
         }
@@ -753,7 +777,7 @@ private fun StudioLayerDetails(
                 },
             )
         } else {
-            if (layer.supportsPaint) {
+            if (pixelActions) {
                 PaintingReferenceLayerToggle(layer.isReference, enabled) {
                     edit(LayerEdit.Reference(index, !layer.isReference))
                 }
@@ -778,7 +802,7 @@ private fun StudioLayerDetails(
                 canFlip = state.available(Command.FlipLayerH),
                 canMerge = state.available(Command.MergeDown),
                 canLock = enabled,
-                canLockAlpha = unlocked && layer.supportsPaint,
+                canLockAlpha = unlocked && pixelActions,
                 clear = { execute(Command.Clear) },
                 delete = remove,
                 flipHorizontal = { execute(Command.FlipLayerH) },
@@ -786,8 +810,8 @@ private fun StudioLayerDetails(
                 merge = { execute(Command.MergeDown) },
                 toggleLock = toggleLock,
                 toggleAlpha = { edit(LayerEdit.AlphaLock(index, !layer.alphaLocked)) },
-                showAlpha = layer.supportsPaint,
-                showPixelActions = layer.supportsPaint,
+                showAlpha = pixelActions,
+                showPixelActions = pixelActions,
                 hierarchy = hierarchy,
                 selection = selection,
             )
@@ -799,6 +823,11 @@ private fun StudioLayerDetails(
             toggleClip = { edit(doc.toggleAlpha(index, LayerAlpha.Clip)) },
             toggleInherit = { edit(doc.toggleAlpha(index, LayerAlpha.Inherit)) },
         )
+        layer.node.textItems.firstOrNull()?.let { item ->
+            PaintingLayerAction(
+                painterResource(Res.drawable.ic_text), stringResource(Res.string.typography_edit_text), canEditText,
+            ) { editText(item.id) }
+        }
         if (layer.node.rasterizable) {
             PaintingLayerAction(
                 painterResource(Res.drawable.ic_rasterize), stringResource(Res.string.layer_op_rasterize),

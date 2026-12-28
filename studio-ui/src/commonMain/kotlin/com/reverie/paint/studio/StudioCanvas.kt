@@ -99,6 +99,9 @@ fun StudioCanvas(
     val drag = state.keyboard.drag.action
     val cursorTool = drag.canvasTool ?: state.tool
     val hand = cursorTool == StudioTool.Hand
+    val text = state.typography
+    val placeholder = rememberStudioTextPlaceholder(text.config.takeIf { text.active }, state.brushOpacity)
+    SideEffect { text.placeholderSize = placeholder?.size ?: IntSize.Zero }
     val measureText = if (state.tool == StudioTool.Measure) rememberTextMeasurer(cacheSize = 2) else null
     val loupeLabel = rememberLoupeLabel(state.sampling.picker)
     val enclosure = input.enclosePreview?.takeIf { it.document === state.document }
@@ -167,7 +170,12 @@ fun StudioCanvas(
             val filtered = CanvasDecorGeometry.shouldFilterBitmap(scale, state.appearance.magnificationInterpolation)
             val quality = if (filtered) FilterQuality.Low else FilterQuality.None
             val identity = edit is StudioCanvasTransform && edit.draft.value == StudioTransform()
-            val image = if (identity) null else edit?.preview?.invoke()
+            val image = when {
+                identity -> null
+                edit != null -> edit.preview()
+                text.active -> text.preview()
+                else -> null
+            }
             if (image == null) {
                 tiles(quality)
             } else {
@@ -192,6 +200,9 @@ fun StudioCanvas(
             }
             guides.draw(this, scale, accent, state.guidePanelOpen)
             if (edit != null) return@withTransform
+            text.box(density, scale)?.let { box ->
+                drawStudioTextOverlay(box, text.guides, IntSize(width, height), accent, placeholder)
+            }
             val gradient = state.gradientDraft
             if (gradient.active) {
                 drawPaintingGradientHandles(

@@ -114,6 +114,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
     var resourcePackLoadError by mutableStateOf(false)
         private set
     private val brushStore = DesktopBrushStore(configDirectory)
+    val fonts = DesktopFontStore(configDirectory)
     val stampStore = DesktopStampStore(configDirectory)
     val brushAssets = DesktopBrushAssets(configDirectory)
     val fillPatterns = DesktopFillPatterns(configDirectory, brushAssets.patterns)

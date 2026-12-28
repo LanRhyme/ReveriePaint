@@ -628,7 +628,6 @@
     <string name="tool_select">选区</string>
     <string name="tool_transform">变换</string>
     <string name="tool_crop">裁剪</string>
-    <string name="tool_text">文本</string>
     <string name="tool_liquify">液化</string>
     <string name="tool_mixing_palette">调色板</string>
     <string name="mixing_palette_normal">普通混色</string>
@@ -665,7 +664,6 @@
     <string name="layer_frame_name">帧 %s</string>
     <string name="layer_frame_name_padded">帧 %s</string>
     <string name="layer_default_stroke_indexed">描边图层 %d</string>
-    <string name="layer_default_text_snippet">文本: %s</string>
     <string name="layer_default_import_image">导入图片</string>
     <string name="layer_default_filter">滤镜图层</string>
     <string name="layer_default_filter_indexed">滤镜图层 %d</string>
@@ -799,7 +797,6 @@
     <string name="toast_selection_from_layer_success">已根据图层内容创建选区</string>
     <string name="toast_selection_layer_empty">当前图层无有效像素内容</string>
     <string name="toast_selection_points_min">选区至少需要3个点</string>
-    <string name="toast_text_created">文字已生成</string>
     <string name="toast_cancelled">已取消</string>
     <string name="toast_importing_media">正在导入媒体，请稍候...</string>
     <string name="toast_imported_ref_images">已导入 %d 张参考图</string>
@@ -2274,48 +2271,6 @@
     <string name="number_cursor_left">光标左移</string>
     <string name="number_cursor_right">光标右移</string>
 
-    <!-- Typography Panel -->
-    <string name="typography_edit_text">编辑文字</string>
-    <string name="typography_align_left">左</string>
-    <string name="typography_align_center">中</string>
-    <string name="typography_align_right">右</string>
-    <string name="typography_collapse">收起</string>
-    <string name="typography_props">属性</string>
-    <string name="typography_font_default">系统默认</string>
-    <string name="typography_font_serif">衬线体</string>
-    <string name="typography_font_monospace">等宽体</string>
-    <string name="typography_font_cursive">手写体</string>
-    <string name="typography_font_default_short">默认</string>
-    <string name="typography_font_serif_short">衬线</string>
-    <string name="typography_font_monospace_short">等宽</string>
-    <string name="typography_font_cursive_short">手写</string>
-    <string name="typography_font_size">字号</string>
-    <string name="typography_letter_spacing">字间距</string>
-    <string name="typography_line_height">行距</string>
-    <string name="typography_dialog_title">编辑文本内容</string>
-    <string name="typography_dialog_placeholder">在此输入文字内容 (支持换行)...</string>
-    <string name="typography_snap">磁吸</string>
-    <string name="typography_font_family">字体</string>
-    <string name="typography_font_sans">无衬线体</string>
-    <string name="typography_font_picker_title">选择字体</string>
-    <string name="typography_font_preset_category">系统与预设</string>
-    <string name="typography_font_custom_category">自定义字体</string>
-    <string name="typography_font_import_btn">导入本地字体 (TTF / OTF)</string>
-    <string name="typography_font_preview_sample">永和九年，岁在癸丑 · AaBb 123</string>
-    <string name="typography_font_import_success">字体导入成功</string>
-    <string name="typography_font_import_failed">字体导入失败，请检查文件格式</string>
-    <string name="typography_font_empty_custom">暂未导入自定义字体</string>
-    <string name="typography_font_delete">删除字体</string>
-    <string name="typography_font_lxgw_wenkai">霞鹜文楷 (内置)</string>
-    <string name="typography_vertical">竖排</string>
-    <string name="typography_horizontal">横排</string>
-    <string name="typography_direction_rtl">右至左</string>
-    <string name="typography_direction_ltr">左至右</string>
-    <string name="typography_orientation">排版</string>
-    <string name="typography_align">对齐</string>
-    <string name="typography_vertical_rtl">竖排 (右至左)</string>
-    <string name="typography_vertical_ltr">竖排 (左至右)</string>
-
     <!-- Drawing Guide Panel -->
     <string name="guide_assist_title">绘图辅助 (Drawing Assist)</string>
     <string name="guide_assist_symmetry_desc">笔画将实时对称镜像</string>
@@ -3268,7 +3223,6 @@
     <string name="gradient_preset_dreamy_purple">梦幻粉紫</string>
     <string name="gradient_preset_forest_green">森系翠绿</string>
     <string name="gradient_preset_bw_film">黑白胶片</string>
-    <string name="gradient_pick_color">选取颜色</string>
     <string name="gradient_stop_pos_format">色标 %d%%</string>
     <string name="gradient_tap_to_adjust_color">点击调色</string>
     <string name="gradient_reverse_action">反转渐变</string>
@@ -4358,13 +4312,8 @@
     <string name="timelapse_compact_confirm">立即瘦身</string>
     <string name="timelapse_compact_success">瘦身完成，已释放 %1$s 存储空间</string>
 
-    <string name="toast_text_rasterized">文字图层已栅格化</string>
-    <string name="canvas_toast_text_not_drawable">文字图层不可直接绘制，请先栅格化</string>
-    <string name="canvas_toast_text_tool_locked">已选中文本图层，已锁定文本工具</string>
     <string name="toast_text_layer_unsupported_op">文本图层不支持此操作，请先栅格化</string>
     <string name="layer_text_settings_title">文字图层设置</string>
-    <string name="typography_add_text">添加文字</string>
-    <string name="typography_empty_placeholder">输入文字...</string>
     <string name="anim_delete_cel">删除当前格图层</string>
     <string name="anim_create_cel">创建独立帧格</string>
     <string name="anim_cel_failed">帧格操作失败，已保留原有内容</string>

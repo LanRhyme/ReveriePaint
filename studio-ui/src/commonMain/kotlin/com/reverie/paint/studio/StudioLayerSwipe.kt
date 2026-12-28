@@ -25,7 +25,8 @@ internal class LayerSwipe {
 }
 
 fun StudioDocument.swipeClears(index: Int): Boolean {
-    if (layers.getOrNull(index)?.node?.paint != true) return false
+    val node = layers.getOrNull(index)?.node ?: return false
+    if (!node.paint || node.hasText) return false
     // Opaque canvases have one locked base underneath the first editable paint layer.
     return layers.size == 1 || (index == 1 && layers.size == 2 && layers[0].locked && layers[0].node.independent)
 }
@@ -89,7 +90,8 @@ internal fun StudioLayerSwipeRow(
                     modifier = placement,
                     mask = true,
                     copyEnabled = unlocked,
-                    soloEnabled = unlocked && !layer.alphaLocked && layer.node.maskEnabled == true,
+                    soloEnabled = unlocked && !layer.alphaLocked && !layer.node.hasText &&
+                        layer.node.maskEnabled == true,
                     removeEnabled = unlocked,
                     copyOrInvert = { mask(NodeAction.InvertMask) },
                     soloOrApply = { mask(NodeAction.ApplyMask) },

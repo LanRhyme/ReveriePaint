@@ -39,7 +39,7 @@ private val StudioTool.group get() = when (this) {
     StudioTool.Select, StudioTool.SelectEllipse, StudioTool.SelectPolygon, StudioTool.Lasso,
     StudioTool.MagicWand, StudioTool.SelectSimilar, StudioTool.Move -> ToolGroup.SELECTION
     StudioTool.Hand, StudioTool.Zoom, StudioTool.Measure -> ToolGroup.VIEW
-    StudioTool.Picker, StudioTool.Liquify -> ToolGroup.OTHER
+    StudioTool.Picker, StudioTool.Text, StudioTool.Liquify -> ToolGroup.OTHER
 }
 
 /** IDs match pinned_tools on Android. Separate shape and gradient modes remain directly selectable. */
@@ -73,7 +73,7 @@ internal sealed class StudioToolbarEntry(
 
     fun enabled(state: StudioState) = !state.busy && when (this) {
         is Action -> state.available(command)
-        is Tool -> true
+        is Tool -> !state.typography.locked || tool == StudioTool.Text
         is Panel -> !state.studio || !state.workspace.locked ||
             (item in state.workspace.items && !state.panelVisible(item))
     }
