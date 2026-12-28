@@ -16,29 +16,34 @@ Pixel mapTone(Pixel source, const Pixel *table, bool luminance)
     return (source & 0xff000000u) | (table[r] & 0xff0000u) | (table[g] & 0xff00u) | (table[b] & 255);
 }
 
+// Android's reverieApplyFilterWithOpacity rounds alpha before dividing each associated channel.
+// This differs from selection coverage, especially for faint strokes and changes in alpha.
+Pixel mixFilterOpacity(Pixel source, Pixel effect, unsigned opacity)
+{
+    if (!opacity || source == effect) return source;
+    if (opacity == 255) return effect;
+    const unsigned applied = (effect >> 24) * opacity;
+    const unsigned original = (source >> 24) * (255 - opacity);
+    const unsigned outAlpha = (applied + original + 127) / 255;
+    if (!outAlpha) return 0;
+    const auto mix = [&](int shift) {
+        const auto dst = (effect >> shift) & 255;
+        const auto src = (source >> shift) & 255;
+        const unsigned associated = (dst * applied + src * original) / 255;
+        return std::min(255u, (associated + outAlpha / 2) / outAlpha) << shift;
+    };
+    return (outAlpha << 24) | mix(16) | mix(8) | mix(0);
+}
+
 namespace {
 
-// Integer arithmetic mirrors the gradient-map and curves kernels and
-// reverieApplyFilterWithOpacity in Android's ReverieCoreFilterKernels.cpp.
 Pixel adjust(Pixel source, const ToneTable &tone, bool alphaLocked)
 {
     const unsigned alpha = source >> 24;
     if (!alpha || !tone.opacity) return source; // Preserve hidden RGB.
-    Pixel result = mapTone(source, tone.entries, tone.luminance);
-    if (result == source) return source;
-    if (tone.opacity < 255) {
-        const unsigned effect = (result >> 24) * tone.opacity;
-        const unsigned original = alpha * (255 - tone.opacity);
-        const unsigned outAlpha = (effect + original + 127) / 255;
-        if (!outAlpha) return alphaLocked ? source : 0;
-        const auto mix = [&](int shift) {
-            const auto dst = (result >> shift) & 255;
-            const auto src = (source >> shift) & 255;
-            const unsigned associated = (dst * effect + src * original) / 255;
-            return std::min(255u, (associated + outAlpha / 2) / outAlpha) << shift;
-        };
-        result = (outAlpha << 24) | mix(16) | mix(8) | mix(0);
-    }
+    const Pixel effect = mapTone(source, tone.entries, tone.luminance);
+    const Pixel result = mixFilterOpacity(source, effect, tone.opacity);
+    if (alphaLocked && tone.opacity < 255 && !(result >> 24)) return source;
     return alphaLocked ? (source & 0xff000000u) | (result & 0xffffffu) : result;
 }
 

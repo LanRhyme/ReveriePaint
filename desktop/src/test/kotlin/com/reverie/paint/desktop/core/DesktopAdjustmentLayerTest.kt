@@ -32,7 +32,6 @@ class DesktopAdjustmentLayerTest {
         assertEquals(cyan, Core.pick(0, 0))
         assertFalse(Core.fill(0, 0, blue))
         assertFalse(Core.mergeDown(1))
-        assertFalse(Core.editNode(1, Rasterize))
         assertTrue(Core.editNode(1, SetAdjustment, Desaturate.encode()))
         assertEquals(0xff4c4c4c.toInt(), Core.pick(0, 0))
         assertTrue(Core.undo())
@@ -49,6 +48,12 @@ class DesktopAdjustmentLayerTest {
         assertEquals(red, Core.pick(0, 0))
         assertTrue(Core.undo())
         assertEquals(0xff4c4c4c.toInt(), Core.pick(0, 0))
+        assertTrue(Core.editNode(1, Rasterize))
+        assertEquals(1, Core.info().layers.size)
+        assertEquals(0xff4c4c4c.toInt(), Core.pick(0, 0))
+        assertTrue(Core.undo())
+        assertEquals(Desaturate.encode(), Core.info().layers.last().node.argument)
+        assertContentEquals(intArrayOf(red), IntArray(1).also { assertTrue(Core.readLayer(0, it)) })
     }
 
     @Test

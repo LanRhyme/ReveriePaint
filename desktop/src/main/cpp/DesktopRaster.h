@@ -105,6 +105,7 @@ using Mapping = std::shared_ptr<const std::vector<Pixel>>;
 constexpr int MappingLevels = 256;
 constexpr int MaxControls = 4 + 8 * 256;
 Pixel mapTone(Pixel source, const Pixel *table, bool luminance);
+Pixel mixFilterOpacity(Pixel source, Pixel effect, unsigned opacity);
 
 struct Layer {
     int64_t id = 0;
@@ -475,6 +476,7 @@ private:
     bool editable() const;
     bool changeMask(int index, NodeAction action, int value);
     bool preparePixelFilter(PixelFilter &plan, int index, int width, int height) const;
+    bool bakeAdjustment(Layer &target, const Layer &filter, size_t &cost);
     bool canInsertLayer() const;
     // Return the number of child planes, or -1 if the subtree could not be rendered.
     int renderGroupRows(int index, const std::function<void(int, const Pixel *)> &consume);

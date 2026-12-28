@@ -513,6 +513,29 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
         cost = size_t(next.width) * next.height * sizeof(Pixel);
         break;
     case NodeAction::Rasterize:
+        if (selected.kind == LayerKind::Adjustment) {
+            if (layers.size() == 1) return false;
+            // As in ReverieCore::rasterizeLayer, process lower siblings independently. In
+            // this stack a group follows its children. Visit it first so that an invisible
+            // or locked group protects the entire branch, including nested groups.
+            const int limit = selected.clipBase >= 0 ? next.firstInBranch(selected.clipBase) : 0;
+            for (int i = index - 1; selected.opacity && i >= limit && layers[i].depth >= selected.depth; --i) {
+                auto &target = layers[i];
+                if (!target.visible || target.locked || target.background) {
+                    i = next.firstInBranch(i);
+                } else if (target.kind == LayerKind::Paint && !bakeAdjustment(target, selected, cost)) {
+                    return false;
+                }
+            }
+            // Remove the filter even with no eligible targets. Never reattach its clipped
+            // dependents to a different base just because that layer is now below them.
+            for (auto &layer : layers) {
+                if (layer.clipBase == index) layer.alpha = LayerAlpha::Normal;
+            }
+            layers.erase(layers.begin() + index);
+            next.active = std::max(0, index - 1);
+            break;
+        }
         if (selected.kind != LayerKind::Clone && selected.kind != LayerKind::Fill) return false;
         layers[index].kind = LayerKind::Paint;
         layers[index].sourceId = 0;
