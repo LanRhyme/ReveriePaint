@@ -35,7 +35,8 @@ fun main(args: Array<String>) {
         System.getenv("REVERIEPAINT_OPEN_DOCUMENT")
     } else args.firstOrNull()
     val initial = path?.let { File(it).absoluteFile }
-    application {
+    // Let AWT drain window disposal before JVM shutdown. The session hook still handles external exits.
+    application(exitProcessOnExit = false) {
         val logo = remember {
             val bytes = checkNotNull(DesktopSession::class.java.getResourceAsStream("/icon.png")).use { it.readBytes() }
             BitmapPainter(Image.makeFromEncoded(bytes).use { it.toComposeImageBitmap() })
