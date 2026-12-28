@@ -903,10 +903,12 @@ JNIEXPORT jboolean BRIDGE(redo)(JNIEnv *, jobject)
 
 JNIEXPORT jlong BRIDGE(configureRasterSurface)(JNIEnv *env, jobject, jint pw, jint ph, jbyteArray pattern,
                                                jfloat scale, jint mw, jint mh, jbyteArray mask, jfloat ratio,
-                                               jfloat spacing, jfloat angle, jint blend)
+                                               jfloat spacing, jfloat angle, jint blend,
+                                               jboolean flipX, jboolean flipY)
 {
     try {
-        DesktopRaster::BrushSurface surface{pw, ph, mw, mh, scale, ratio, spacing, angle, blend, {}, {}};
+        DesktopRaster::BrushSurface surface{pw, ph, mw, mh, scale, ratio, spacing, angle, blend, {}, {},
+                                            flipX != JNI_FALSE, flipY != JNI_FALSE};
         const auto read = [&](jbyteArray bytes, int w, int h, int edge, std::vector<uint8_t> &out) {
             if (!bytes) return w == 0 && h == 0;
             if (w < 1 || w > edge || h < 1 || h > edge || env->GetArrayLength(bytes) != w * h) return false;

@@ -33,6 +33,68 @@ class DesktopRasterSurfaceTest {
         root.deleteRecursively()
     }
 
+    @Test fun secondaryTipFlipsPerDabOnScratchpadAndCanvasWithoutMutatingTheCachedMask() {
+        val original = listOf(0, 17, 96, 160, 224, 255)
+        val image = BufferedImage(3, 2, BufferedImage.TYPE_INT_ARGB)
+        original.forEachIndexed { index, alpha -> image.setRGB(index % 3, index / 3, alpha shl 24) }
+        val file = root.resolve("asymmetric.png")
+        assertTrue(ImageIO.write(image, "png", file))
+        val asset = store.tips.install(file)
+        // A full 64-dab block always contains both choices. Each dab occupies exactly three columns.
+        val dabs = 64
+        val width = 3 * dabs
+        assertTrue(Core.newDocument(width, 4, 0))
+        val renderer = DesktopRasterSurface(store)
+        val base = RasterSurface(masking = true, maskTip = asset.filename, ratio = .5f, spacing = 1f)
+        val points = floatArrayOf(1.5f, 1f, 1f, width - 1.5f, 1f, 1f)
+        val mirror = floatArrayOf(1f, 0f, 0f, 0f, -1f, 4f)
+        val scratch = ByteArray(width * 2 * 4)
+        fun trial(action: Int, key: Long = 0) = Core.processScratchpad(
+            action, width, 2, points, if (action == Core.SCRATCH_BEGIN) 2 else 0,
+            Core.ROUND, -1, 6f, 1f, 0f, .1f, 0, 1f, 1f, scratch, surface = key,
+        )
+        fun canvas() = IntArray(width * 4).also { assertTrue(Core.render(it)) }
+        fun orientations(alpha: (Int) -> Int) = List(dabs) { dab ->
+            List(6) { i -> alpha(i / 3 * width + dab * 3 + i % 3) }
+        }.toSet()
+        fun checkFlip(surface: RasterSurface, vararg expected: List<Int>) {
+            val key = renderer.prepare(surface)
+            assertEquals(key, renderer.prepare(surface))
+            val before = Core.info()
+            assertEquals(2, trial(Core.SCRATCH_BEGIN, key))
+            assertEquals(1, trial(Core.SCRATCH_END))
+            assertEquals(expected.toSet(), orientations { scratch[it * 4 + 3].toInt() and 255 })
+            assertEquals(before, Core.info())
+            assertTrue(Core.beginSymmetricStroke(points[0], points[1], 1f, -1, 6f, Core.ROUND, mirror, key))
+            assertTrue(Core.moveStroke(points, 2))
+            val preview = canvas()
+            assertEquals(expected.toSet(), orientations { preview[it] ushr 24 })
+            for (row in 0..1) {
+                val copy = 3 - row
+                assertContentEquals(
+                    preview.copyOfRange(row * width, (row + 1) * width),
+                    preview.copyOfRange(copy * width, (copy + 1) * width),
+                )
+            }
+            assertTrue(Core.endStroke())
+            assertEquals(0, trial(Core.SCRATCH_UNDO))
+            assertTrue(scratch.all { it == 0.toByte() })
+            assertContentEquals(preview, canvas())
+            assertTrue(Core.undo())
+            assertTrue(canvas().all { it == 0 })
+        }
+        val horizontal = listOf(96, 17, 0, 255, 224, 160)
+        val vertical = listOf(160, 224, 255, 0, 17, 96)
+        checkFlip(base, original)
+        checkFlip(base.copy(flipX = true), original, horizontal)
+        checkFlip(base.copy(flipY = true), original, vertical)
+        checkFlip(base.copy(flipX = true, flipY = true), original, original.reversed())
+        checkFlip(base, original)
+        renderer.releaseDecodedAssets()
+        checkFlip(base.copy(flipX = true, angle = 180f), original.reversed(), vertical)
+        checkFlip(base, original)
+    }
+
     @Test fun allBundledBrushImagesWorkWithoutACustomLibraryOrQt() {
         if (Core.hasKritaBrushes()) return
         assertTrue(Core.newDocument(96, 96, 0))
@@ -154,7 +216,7 @@ class DesktopRasterSurfaceTest {
         val original = RasterSurface(
             texture = true, pattern = pattern.filename, scale = .7f, strength = .8f, invert = true,
             brightness = -.2f, contrast = 1.3f, masking = true, maskTip = mask.filename, shape = 1,
-            ratio = .5f, spacing = .3f, angle = 175f, blend = "subtract",
+            ratio = .5f, spacing = .3f, angle = 175f, blend = "subtract", flipX = true,
         )
         DesktopPreferences(root).save(StudioState().apply { rasterSurface = original })
         val prefs = DesktopPreferences(root)
@@ -172,6 +234,14 @@ class DesktopRasterSurfaceTest {
         }
         val repaired = original.copy(scale = 1f, angle = 0f, spacing = .1f, blend = "multiply")
         assertEquals(repaired, props.readRasterSurface())
+        props.remove("surface_flip_x")
+        props.remove("surface_flip_y")
+        assertEquals(repaired.copy(flipX = false), props.readRasterSurface())
+        val vertical = original.copy(flipX = false, flipY = true)
+        props.storeRasterSurface(vertical)
+        assertEquals(vertical, props.readRasterSurface())
+        props.setProperty("surface_flip_y", "broken")
+        assertEquals(vertical.copy(flipY = false), props.readRasterSurface())
         assertEquals(original, state.strokeSurface())
         state.kritaAvailable = true
         assertNull(state.strokeSurface())

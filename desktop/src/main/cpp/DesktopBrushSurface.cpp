@@ -80,6 +80,12 @@ bool DesktopRaster::attachSurface(float size, int64_t key, const DesktopRaster &
         // Keep the same off-canvas step bound as a sampled primary tip.
         m_maskTip->prepare(s.maskWidth, s.maskHeight, s.mask.data(), diameter,
                            std::max(s.spacing, .025f / diameter), false);
+        m_maskTip->flipX = s.flipX;
+        m_maskTip->flipY = s.flipY;
+        if (s.flipX || s.flipY) {
+            m_maskTip->seed = ++m_maskStrokeSequence * 0x9e3779b97f4a7c15ULL;
+            m_maskTip->dabIndex = 0;
+        }
         startStamp(*m_maskTip, m_maskCoverage, s.angle);
     }
     m_surface = owner.m_loadedSurface;

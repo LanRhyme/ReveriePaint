@@ -25,6 +25,8 @@ data class RasterSurface(
     val spacing: Float = .1f,
     val angle: Float = 0f,
     val blend: String = "multiply",
+    val flipX: Boolean = false,
+    val flipY: Boolean = false,
 ) {
     val blendCode: Int get() = maskBlendIds.indexOf(blend).coerceAtLeast(0)
 
@@ -92,7 +94,12 @@ internal fun StudioRasterSurface(state: StudioState, tab: StudioTab) {
                     number(surface.spacing) { copy(spacing = it) },
                     number(surface.angle) { copy(angle = it) },
                     maskingScatter = null, slider = slider,
-                )
+                ) {
+                    PaintingBrushTipFlips(
+                        BrushValue(surface.flipX) { edit { copy(flipX = it) } },
+                        BrushValue(surface.flipY) { edit { copy(flipY = it) } },
+                    )
+                }
             }
         }
         else -> return

@@ -117,10 +117,22 @@ float DesktopRaster::Stamp::sample(float x, float y, float zoom, float inverse) 
     return (first + (py - y0) * (last - first)) * wx * wy;
 }
 
-DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field, int branch,
+const DesktopRaster::Stamp::Branch &DesktopRaster::Stamp::axis(int branch, uint64_t index) const
+{
+    if (!flipX && !flipY) return branches[branch];
+    // One fuzzy sensor drives both axes. Address a block of 64 decisions directly
+    // so skipped dabs, batching and the order of symmetry branches cannot shift it.
+    uint64_t bits = seed + (index >> 6);
+    bits = (bits ^ (bits >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    bits = (bits ^ (bits >> 27)) * 0x94d049bb133111ebULL;
+    bits ^= bits >> 31;
+    if (!bits || bits == UINT64_MAX) bits ^= 1; // Keep both orientations in each full block.
+    return ((bits >> (index & 63)) & 1) ? mirrored[branch] : branches[branch];
+}
+
+DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field, const Stamp::Branch &axis,
                                   float x, float y, float pressure)
 {
-    const auto &axis = tip.branches[branch];
     const float opacity = std::sqrt(pressure);
     // The secondary stamp is a mask applied to completed coverage. Never apply brush flow twice.
     const bool buildUp = &field == &m_coverage && m_brushFlow < 1;
@@ -214,8 +226,15 @@ void DesktopRaster::startStamp(Stamp &tip, std::vector<uint8_t> &field, float an
         tip.branches[i] = {d * m.inverseDet, -b * m.inverseDet, -c * m.inverseDet, a * m.inverseDet,
                            (std::abs(a) * width + std::abs(b) * height) * .5f,
                            (std::abs(c) * width + std::abs(d) * height) * .5f};
+        if (tip.flipX || tip.flipY) {
+            // Negate rows of the inverse matrix to reflect in the tip's local axes.
+            auto &mirror = tip.mirrored[i];
+            mirror = tip.branches[i];
+            if (tip.flipX) { mirror.xx = -mirror.xx; mirror.xy = -mirror.xy; }
+            if (tip.flipY) { mirror.yx = -mirror.yx; mirror.yy = -mirror.yy; }
+        }
         const auto point = m.map(m_last);
-        maskBounds(stampDab(tip, field, i, point.x, point.y, point.pressure));
+        maskBounds(stampDab(tip, field, tip.axis(i, 0), point.x, point.y, point.pressure));
     }
 }
 
@@ -224,8 +243,9 @@ void DesktopRaster::startStamp(Stamp &tip, std::vector<uint8_t> &field, float an
 void DesktopRaster::moveDabs(Stamp *tip, std::vector<uint8_t> &field, Point point)
 {
     if ((tip && !tip->maximum) || !m_brushFlow || !(m_color >> 24)) return;
-    const auto emit = [&](int branch, double x, double y, float pressure) {
-        return tip ? stampDab(*tip, field, branch, float(x), float(y), pressure)
+    const uint64_t firstIndex = tip ? tip->dabIndex : 0;
+    const auto emit = [&](int branch, double x, double y, float pressure, int offset = 0) {
+        return tip ? stampDab(*tip, field, tip->axis(branch, firstIndex + offset), float(x), float(y), pressure)
                    : flowDab(branch, x, y, pressure);
     };
     const double spacing = tip ? tip->spacing : flowSpacing();
@@ -249,6 +269,9 @@ void DesktopRaster::moveDabs(Stamp *tip, std::vector<uint8_t> &field, Point poin
     const double epsilon = spacing * 1e-7;
     const int steps = first > length + epsilon ? 0 : 1 + int((length + epsilon - first) / spacing);
     untilNext = std::min(spacing, first + steps * spacing - length);
+    // Advance once for the whole segment, including clipped and zero-pressure dabs.
+    // A stationary pressure increase above reuses the last dab without advancing.
+    if (tip && (tip->flipX || tip->flipY)) tip->dabIndex += steps;
     if (!steps || (!origin.pressure && !point.pressure)) return;
     const auto rect = editBounds();
     for (int i = 0; i <= m_copyCount; ++i) {
@@ -266,7 +289,7 @@ void DesktopRaster::moveDabs(Stamp *tip, std::vector<uint8_t> &field, Point poin
         for (int k = begin; k < limit; ++k) {
             const double t = std::min(1.0, (first + k * spacing) / length);
             const float pressure = float(origin.pressure + (double(point.pressure) - origin.pressure) * t);
-            const auto dab = emit(i, start.x + dx * t, start.y + dy * t, pressure);
+            const auto dab = emit(i, start.x + dx * t, start.y + dy * t, pressure, k + 1);
             damage = dirtyRectUnited(damage, dab);
         }
         maskBounds(damage);

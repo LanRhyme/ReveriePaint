@@ -295,16 +295,25 @@ fun PaintingBrushTipGeometry(
         slider(stringResource(Res.string.brush_studio_geo_offset_angle), rotation, 0.0, 360.0, "°")
         slider(stringResource(Res.string.brush_studio_geo_angle_jitter), jitter, 0.0, 1.0, "%")
         extras()
-        StudioInnerDivider()
-        StudioSwitchItem(
-            stringResource(Res.string.brush_studio_tip_flip_x), flipX.value, textMain,
-            onCheckedChange = flipX.change,
-        )
-        StudioSwitchItem(
-            stringResource(Res.string.brush_studio_tip_flip_y), flipY.value, textMain,
-            onCheckedChange = flipY.change,
-        )
+        PaintingBrushTipFlips(flipX, flipY, textMain)
     }
+}
+
+@Composable
+internal fun PaintingBrushTipFlips(
+    flipX: BrushValue<Boolean>,
+    flipY: BrushValue<Boolean>,
+    textMain: Color = RevoTheme.colors.text,
+) {
+    StudioInnerDivider()
+    StudioSwitchItem(
+        stringResource(Res.string.brush_studio_tip_flip_x), flipX.value, textMain,
+        onCheckedChange = flipX.change,
+    )
+    StudioSwitchItem(
+        stringResource(Res.string.brush_studio_tip_flip_y), flipY.value, textMain,
+        onCheckedChange = flipY.change,
+    )
 }
 
 @Composable

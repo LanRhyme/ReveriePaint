@@ -46,6 +46,7 @@ internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
             tile?.width ?: 0, tile?.height ?: 0, tile?.opacity(surface), surface.scale,
             stamp?.width ?: 0, stamp?.height ?: 0, stamp?.mask,
             surface.ratio, surface.spacing, surface.angle, surface.blendCode,
+            surface.flipX, surface.flipY,
         )
         check(next != 0L)
         applied = surface
@@ -116,6 +117,7 @@ internal fun Properties.readRasterSurface(): RasterSurface {
         shape = if (read("shape") == "1") 1 else 0, ratio = number("ratio", .1f..3f, defaults.ratio),
         spacing = number("spacing", .02f..1.5f, defaults.spacing), angle = number("angle", 0f..360f, defaults.angle),
         blend = read("blend") ?: defaults.blend,
+        flipX = read("flip_x").toBoolean(), flipY = read("flip_y").toBoolean(),
     )
     return if (value.blendCode == 0) value.copy(blend = defaults.blend) else value
 }
@@ -136,4 +138,6 @@ internal fun Properties.storeRasterSurface(value: RasterSurface) {
     put("spacing", value.spacing)
     put("angle", value.angle)
     put("blend", value.blend)
+    put("flip_x", value.flipX)
+    put("flip_y", value.flipY)
 }

@@ -221,15 +221,7 @@ fun PaintingMaskParameters(
                 textSub = textSub,
                 onSelect = { bothAxes.change(it == 1) },
             )
-            StudioInnerDivider()
-            StudioSwitchItem(
-                stringResource(Res.string.brush_studio_tip_flip_x), flipX.value, textMain,
-                onCheckedChange = flipX.change,
-            )
-            StudioSwitchItem(
-                stringResource(Res.string.brush_studio_tip_flip_y), flipY.value, textMain,
-                onCheckedChange = flipY.change,
-            )
+            PaintingBrushTipFlips(flipX, flipY, textMain)
         },
     )
 }

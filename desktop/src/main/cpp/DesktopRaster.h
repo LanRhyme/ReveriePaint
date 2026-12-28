@@ -340,6 +340,7 @@ public:
         float scale, ratio, spacing, angle;
         int blend;
         std::vector<uint8_t> pattern, mask;
+        bool flipX = false, flipY = false;
     };
     int64_t configureSurface(BrushSurface surface);
     bool withSurface(bool started, float size, int64_t key);
@@ -436,13 +437,17 @@ private:
         double spacing, untilNext;
         bool erase, solid, bounded;
         uint8_t maximum;
+        bool flipX = false, flipY = false;
+        uint64_t seed = 0, dabIndex = 0;
         Branch branches[MaxStrokeCopies + 1];
+        Branch mirrored[MaxStrokeCopies + 1];
         uint8_t mask[MaxStampSide * MaxStampSide];
         int32_t integral[(MaxStampSide + 1) * (MaxStampSide + 1)];
         static constexpr int Block = 8, Blocks = MaxStampSide / Block;
         uint8_t maxima[Blocks][Blocks];
 
         void prepare(int w, int h, const uint8_t *pixels, float size, float step, bool erasing);
+        const Branch &axis(int branch, uint64_t index) const;
         void prepareMaxima();
         float sample(float x, float y, float scale, float inverse) const;
     };
@@ -543,7 +548,8 @@ private:
         // The stroke opacity is applied once in strokePixel, after the individual dabs build up.
         return uint8_t(prior + (255 - prior) * dab * (m_brushFlow / 255.f) + .5f);
     }
-    DirtyRect stampDab(const Stamp &tip, std::vector<uint8_t> &field, int branch, float x, float y, float pressure);
+    DirtyRect stampDab(const Stamp &tip, std::vector<uint8_t> &field, const Stamp::Branch &axis,
+                       float x, float y, float pressure);
     void trace(Point a, Point b, const StrokeCopy *copy = nullptr);
     void traceAll(Point a, Point b);
     void ellipse(Point a, Point b, const StrokeCopy *copy = nullptr);
@@ -612,6 +618,7 @@ private:
     std::unique_ptr<Stamp> m_stamp;
     int64_t m_surfaceKey = 0;
     std::shared_ptr<const BrushSurface> m_loadedSurface, m_surface;
+    uint64_t m_maskStrokeSequence = 0;
     std::unique_ptr<Stamp> m_maskTip;
     std::vector<uint8_t> m_maskCoverage;
     std::shared_ptr<LiquifyState> m_liquify;
