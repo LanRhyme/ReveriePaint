@@ -38,6 +38,7 @@
 | 选区 → 全选和保存 | A `PaintViewModelShortcutActions`、`PaintViewModelSelection`、`ReverieCore::selectShape`。S `SelectionDrag` 以整数端点距离计算矩形和椭圆，D `DesktopSession` 复用图层选区与保存路径。Ctrl+A 按图层透明度替换选区。「全选画布」「以图层创建选区」「保存当前选区」均可单独绑定 | 从图层创建会遵循选区面板的组合方式，Ctrl+A 始终替换。普通版不对调整图层提供按内容选择 | SelectionDragTest、StudioShortcutsTest、DesktopSessionTest、DesktopLayerPropertiesTest |
 | 选区 → 边缘和多段套索 | A `PaintViewModelShortcutActions`、`PaintViewModelSelection`，S `StudioKeyboard`、`LassoDraft`，D `DesktopSelectionTools.cpp`。扩展与收缩每次 4 px，可连发。平滑沿用选区面板半径，未设置时取 4 px。羽化固定 8 px。套索可撤点、完成或取消 | 这七项默认不绑定。快捷键从当前蒙版累加，平滑执行先开后闭，单次操作可撤销。面板滑块按原始蒙版重算。桌面还可按 Enter 完成、Esc 取消 | DesktopSelectionCoverageTest、DesktopSessionTest、StudioKeySceneTest |
 | 选区 → 撤销与反选 | A `ReverieCoreSelection.cpp`、`PaintViewModelShortcutActions`，D `DesktopRaster::commitSelection`、`DesktopRaster::invertSelection`。按操作先后撤销和重做，反选以 128 为界。无选区时快捷键反选整张画布 | 临时选区操作不更改作品修订号。保存选区到历史会改变工程，重新载入只改变当前选区。预览未确认不入栈 | DesktopSelectionCoverageTest、DesktopSelectionModesTest、DesktopStoredSelectionTest、LayerTransformTest、DesktopSessionTest |
+| 拖动调笔径 | A CanvasShortcutTouch 与 S StudioKeyboard 共用 document-core 的 shortcutBrushSize。三种布局共用 StudioCanvas 输入和 StudioToolPreview 的画布中心预览 | 当前接入 Ctrl+Alt 默认绑定，尚未迁移按工具覆盖拖动绑定。Esc 可撤回本次调径。桌面笔径上限仍为 512 px | StudioSizeDragTest、StudioCanvasTest、StudioToolPreviewTest |
 | 快捷缩放与视图复位 | A CanvasTouchView、PaintViewModelShortcutActions，W ShortcutZoom，S StudioCanvas、StudioKeyboard、StudioViewport，D DesktopController。指针锚点、连按、离开和失焦回退、视图锁定在三种布局一致，导航器和工具栏按钮仍居中缩放 | A 普通画布 zoom_100 使用相对适配倍率，桌面 Ctrl+1 维持像素 1∶1。桌面适配即时完成 | StudioShortcutZoomTest、StudioViewCommandsTest、StudioCanvasTest、StudioNavigatorSceneTest，三种布局实窗复测见文末 |
 | 工具参数与画布输入 | A ui/painting/panels/、canvas/，S StudioSelectionPanel、StudioSamplingPanels、StudioShapes、StudioCanvas、StudioKeys，D DesktopController、DesktopSession。选区、取色、桶填、圈涂、形状与笔刷均接实际操作 | Android 的返回键还可退回画笔。桌面 Esc 按上下文取消拖动、笔画、套索、弹层或全屏，快捷键可自定义。触控手势和按笔键能力依赖宿主 | PaintingPanelSceneTest、StudioKeySceneTest、DesktopSessionTest。工具属性改动后落笔，取消并核对撤销和原选区 |
 
@@ -320,3 +321,12 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 以第一次适配时的纸张边界为基准，将各边到锚点的距离除以 1.2，比较指针缩小、居中缩小、镜像下缩小的实测边界。另从 ORA 的合成图出发，按镜像、缩放、平移和旋转做逆映射，检查实际像素视图中亮度低于 128 的图案位置。仅检查纸张内侧，避开边界阴影和工具栏。
 - Linux 与 Wine64 下 Windows x64 便携包均使用软件渲染。专业布局取 [60, 675) × [110, 600)，贴边和悬浮取 [67, 915) × [110, 600)，避开短暂的镜像提示。三种布局共 33 对截图，取样区逐像素相同。六份 ORA 退出后均与输入逐字节相同。纸张边界与计算值最大偏差 0.84 像素以内。缩小并旋转时，深色图案与最近邻投影的交并比为 0.89610 或 0.89751，切换为实际像素后均为 1。
 - 本轮桌面 JVM 测试通过 1,472 项，其中 Windows 包另跑桌面应用 672 项。Android 共享模块宿主测试通过 497 项，应用单测通过 2,974 项、跳过 33 项。两端桌面包和 Android Debug 构建成功。未覆盖原生 Windows、实体笔和 Android 真机画面对照，暂缓 lint。桌面 Ctrl+1 保留实际像素语义，主分支常规百分比基于适配比例。桌面适配仍是即时复位。
+
+### 横拖调笔径与预览
+
+- 依据 `dae49a3b` 的 `CanvasShortcutTouch`、`ShortcutDragState`、`PaintViewModelBrush`。Android 和桌面共用 `shortcutBrushSize`，以按下时可用的普通笔径乘以横向位移（dp）除以 120 后的指数。每次从按下点计算，经过限值后反向拖回仍可恢复原始大小。移动刷新圆形预览，抬起保留最后一次移动的值。失焦或取消时恢复用户请求的原值，包括暂时被画布尺寸限制的部分。Esc 是桌面额外的取消入口。
+- 模型及 Compose 场景覆盖 1 倍和 2 倍显示密度、1.5 倍下到达上下限后拖回、同一手势释放修饰键、Esc、焦点清理入口、Alt 单独取色、下一笔和撤销状态。另以两倍画布倍率检查形状、液化工具下的普通笔径圆，以及拖动后使用原工具滑块时的圆。
+- 测试窗口 950 × 620，打开 1440 × 960 双层 ORA，黑色圆笔 48 px。先按 Alt 再按 Ctrl，从 (300, 200) 按下，到 (420, 200) 后松开 Ctrl。保持按下依次移至 (180, 240)、(300, 245)、(420, 185)，按 Esc，移动再抬起。再按 Ctrl 和 Alt，从 (300, 215) 拖至 (360, 215)，松开两个键，继续拖到 (420, 215) 再松手。将光标移到 (245, 240) 核对笔径，移出画布后退出。
+- Wine64 下用 Windows Java Robot 同时发送按键和鼠标，最初两轮都画出笔画并触发文档变更断言，未保存。记录 AWT 事件，发现两键按下后，主键按下前已收到两键释放，`MOUSE_PRESSED` 仅有主键掩码 1024。将修饰键改由隔离 Xvfb 的 XTest 发送，鼠标与 Esc 继续由 Windows Robot 操作，同一便携包收到主键、Ctrl、Alt 合并掩码 1664。验证松 Ctrl 后拖动掩码为 1536，两键都松开后为 1024。未在应用内模拟按键状态或放宽文档检查。原生 Windows 输入链路待独立验证。
+- Linux 和 Wine64 下 Windows x64 便携包同为软件渲染。沿用快捷缩放的取样区，三种布局各 11 对截图，33 对取样区逐像素一致。右拖 120 dp、左拖 120 dp、回到起点、右拖 60 dp，预览含描边的实测宽度专业布局为 56、14、24、36 px，贴边和悬浮布局均为 80、16、32、50 px。Esc 后、正常抬起并等待预览消失后和光标移出后，取样区均与打开时相同。六份配置仍为黑色画笔，笔径均为 130.47752 px，六份 ORA 与输入逐字节相同。
+- 桌面 JVM 通过 1,478 项，Windows 便携包另跑 672 项。Android 共享模块宿主通过 499 项，应用通过 2,974 项、跳过 33 项。Android Debug 和两端桌面包构建通过，架构、翻译和 JNI 检查通过。暂缓 lint。未验证 Android 真机、原生 Windows 或实体笔。
