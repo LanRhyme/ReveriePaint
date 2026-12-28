@@ -1073,9 +1073,6 @@
     <string name="layer_filter_adjust_title">フィルタパラメーターの調整</string>
     <string name="layer_filter_adjust_desc">このレイヤーに適用されているフィルタ効果の設定または切り替え</string>
     <string name="layer_filters_and_color">フィルタと色調補正</string>
-    <string name="layer_rasterize_dialog_title">フィルタレイヤーをラスタライズ</string>
-    <string name="layer_rasterize_dialog_desc">ラスタライズを行うと、このフィルタ効果が下のレイヤーに焼き込まれて通常のペイントレイヤーに変換されます。この操作は元に戻せません（「元に戻す」を除く）。続行しますか？</string>
-    <string name="layer_rasterize_confirm">ラスタライズ</string>
     <string name="layer_move_into_group_title">グループへ移動</string>
     <string name="layer_no_other_groups">現在のキャンバスに他のレイヤーグループがありません</string>
     <string name="layer_op_rename">名前変更</string>
@@ -3149,7 +3146,6 @@
     <string name="shortcut_def_canvas_resize">画像の解像度を変更</string>
     <string name="shortcut_def_layer_new_group">新規レイヤーグループ</string>
     <string name="shortcut_def_layer_flatten">グループを結合</string>
-    <string name="shortcut_def_layer_rasterize">レイヤーをラスタライズ</string>
     <string name="shortcut_def_layer_clear">レイヤー内容を消去</string>
     <string name="shortcut_def_layer_alpha_lock">透明度をロック</string>
     <string name="shortcut_def_layer_lock">レイヤーをロック</string>

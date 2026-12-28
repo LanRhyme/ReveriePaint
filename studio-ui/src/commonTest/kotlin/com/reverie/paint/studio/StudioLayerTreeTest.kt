@@ -117,6 +117,26 @@ class StudioLayerTreeTest {
         assertFalse(state.available(Command.Clear))
     }
 
+    @Test fun filterRasterizationRemovesALayerAndHonorsAncestorLocks() {
+        val filter = item(11, 0, LayerKind.Adjustment, LayerAdjustment.Invert.encode())
+        val single = doc.copy(layers = listOf(filter), active = 0)
+        assertFalse(single.canRasterize(0))
+        assertFalse(single.canRasterize(-1))
+        assertFalse(single.canRasterize(1))
+        val stack = single.copy(layers = listOf(item(12, 0), filter), active = 1)
+        assertTrue(stack.canRasterize(1))
+        assertFalse(stack.canRasterize(0))
+        assertFalse(stack.copy(layers = listOf(item(12, 0), filter.copy(locked = true))).canRasterize(1))
+        val nested = listOf(
+            item(1, 1), filter.copy(node = filter.node.copy(depth = 1)),
+            item(2, 0, LayerKind.Group).copy(locked = true),
+        )
+        assertFalse(stack.copy(layers = nested).canRasterize(1))
+        assertFalse(stack.copy(layers = nested).canRasterize(2))
+        assertTrue(single.copy(layers = listOf(item(11, 0, LayerKind.Fill))).canRasterize(0))
+        assertTrue(doc.canRasterize(5))
+    }
+
     @Test fun flattenRequiresChildrenWithoutLocksOrExternalReferences() {
         assertFalse(doc.canFlatten(4))
         assertFalse(doc.canFlatten(2))

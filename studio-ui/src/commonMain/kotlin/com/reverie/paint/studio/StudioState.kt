@@ -125,6 +125,7 @@ enum class Command(
     Paste("paste", Res.string.paste, "Ctrl+V"),
     Duplicate("layer_duplicate", Res.string.layer_duplicate, "Ctrl+J"),
     MergeDown("layer_merge_down", Res.string.layer_merge_down, "Ctrl+E"),
+    Rasterize("layer_rasterize", Res.string.shortcut_def_layer_rasterize),
     Transform("tool_transform", Res.string.transform_title),
     FlipLayerH("layer_flip_h", Res.string.layer_flip_h),
     FlipLayerV("layer_flip_v", Res.string.layer_flip_v),
@@ -550,6 +551,7 @@ class StudioState {
         Command.CopySelectionHere, Command.CutSelectionHere ->
             document.selection != null && document.editable && document.current?.targetAlphaLocked == false &&
                 document.current?.node?.maskSelected == false
+        Command.Rasterize -> document.canRasterize(document.active)
         Command.MergeDown -> document.editable && document.canMergeSources() &&
             listOf(document.current, document.layers.getOrNull(document.active - 1)).all {
                 it != null && it.node.independent && it.node.depth == document.current?.node?.depth &&

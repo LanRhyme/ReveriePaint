@@ -91,6 +91,34 @@ internal fun StudioLayerPanel(
     var blendLayerId by remember(current.id) { mutableStateOf<Long?>(null) }
     var renameId by remember { mutableStateOf<Long?>(null) }
     var removeId by remember(doc.layers) { mutableStateOf<Long?>(null) }
+    var askRasterize by remember(doc.layers, active) { mutableStateOf(false) }
+    fun canRasterizeCurrent(): Boolean {
+        val latest = state.document
+        return !state.busy && latest.active == active && latest.layers == doc.layers && latest.canRasterize(active)
+    }
+    fun rasterize() {
+        if (!canRasterizeCurrent()) return
+        if (current.node.adjustment) askRasterize = true
+        else onEdit(LayerEdit.Node(active, NodeAction.Rasterize))
+    }
+    if (askRasterize) {
+        RevoConfirmDialog(
+            title = stringResource(Res.string.layer_rasterize_dialog_title),
+            message = stringResource(Res.string.layer_rasterize_dialog_desc),
+            confirmText = stringResource(Res.string.layer_rasterize_confirm),
+            cancelText = stringResource(Res.string.common_cancel),
+            onConfirm = {
+                askRasterize = false
+                if (canRasterizeCurrent()) {
+                    onEdit(LayerEdit.Node(active, NodeAction.Rasterize))
+                    if (page == LayerPage.Details) {
+                        if (closeQuickDetails != null) closeQuickDetails() else page = LayerPage.List
+                    }
+                }
+            },
+            onDismissRequest = { askRasterize = false },
+        )
+    }
     val deleteTitle = stringResource(Res.string.delete_layer)
     val renameTitle = stringResource(Res.string.rename_layer)
     val renameIndex = renameId?.let { id -> doc.layers.indexOfFirst { it.id == id } } ?: -1
@@ -171,6 +199,7 @@ internal fun StudioLayerPanel(
         StudioLayerDetails(
             state, current, active, onEdit, execute, closeQuickDetails ?: { page = LayerPage.List },
             { blendLayerId = null; page = LayerPage.Blend }, { renameId = current.id }, { removeId = current.id },
+            rasterize = ::rasterize,
         )
         return
     }
@@ -195,7 +224,7 @@ internal fun StudioLayerPanel(
             more = {
                 LayerOptions(
                     state, active, above, canInsert, { renameId = current.id }, { removeId = current.id },
-                    onEdit, execute, batch, askBatch = { askBatch = true },
+                    onEdit, execute, batch, askBatch = { askBatch = true }, rasterize = ::rasterize,
                     openFilters = if (filter == null) null else ({ page = LayerPage.Filters }),
                 )
             },
@@ -283,7 +312,7 @@ internal fun StudioLayerPanel(
 private fun LayerOptions(
     state: StudioState, index: Int, above: Boolean, canInsert: Boolean,
     rename: () -> Unit, remove: () -> Unit, edit: (LayerEdit) -> Unit, execute: (Command) -> Unit,
-    batch: Set<Int>, askBatch: () -> Unit, openFilters: (() -> Unit)?,
+    batch: Set<Int>, askBatch: () -> Unit, openFilters: (() -> Unit)?, rasterize: () -> Unit,
 ) {
     val doc = state.document
     var open by remember(doc.layers, index, batch) { mutableStateOf(false) }
@@ -421,8 +450,9 @@ private fun LayerOptions(
                 }
                 if (layer.node.rasterizable) {
                     RevoDropdownMenuItem(
-                        stringResource(Res.string.layer_op_rasterize), enabled = unlocked,
-                        onClick = { apply(LayerEdit.Node(index, NodeAction.Rasterize)) },
+                        stringResource(Res.string.layer_op_rasterize),
+                        enabled = !state.busy && doc.canRasterize(index),
+                        onClick = { open = false; rasterize() },
                     )
                 }
             },
@@ -580,6 +610,7 @@ private fun StudioLayerColor(
 private fun StudioLayerDetails(
     state: StudioState, layer: StudioLayer, index: Int, edit: (LayerEdit) -> Unit,
     execute: (Command) -> Unit, back: () -> Unit, blend: () -> Unit, rename: () -> Unit, remove: () -> Unit,
+    rasterize: () -> Unit,
 ) {
     val enabled = !state.busy
     val doc = state.document
@@ -731,8 +762,9 @@ private fun StudioLayerDetails(
         )
         if (layer.node.rasterizable) {
             PaintingLayerAction(
-                painterResource(Res.drawable.ic_rasterize), stringResource(Res.string.layer_op_rasterize), unlocked,
-            ) { edit(LayerEdit.Node(index, NodeAction.Rasterize)) }
+                painterResource(Res.drawable.ic_rasterize), stringResource(Res.string.layer_op_rasterize),
+                enabled && doc.canRasterize(index), rasterize,
+            )
         }
         PaintingLayerToggle(
             painterResource(Res.drawable.ic_eye), stringResource(Res.string.layer_visible), layer.visible, enabled,

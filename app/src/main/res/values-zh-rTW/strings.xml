@@ -1073,9 +1073,6 @@
     <string name="layer_filter_adjust_title">調整濾鏡引數</string>
     <string name="layer_filter_adjust_desc">配置或切換此圖層應用的濾鏡效果</string>
     <string name="layer_filters_and_color">濾鏡與顏色調整</string>
-    <string name="layer_rasterize_dialog_title">柵格化濾鏡圖層</string>
-    <string name="layer_rasterize_dialog_desc">柵格化會將此濾鏡效果永久烘焙合入下方圖層並轉換為普通繪畫圖層，此操作不可逆（但可通過撤銷恢復），是否繼續？</string>
-    <string name="layer_rasterize_confirm">確定柵格化</string>
     <string name="layer_move_into_group_title">移入圖層組</string>
     <string name="layer_no_other_groups">當前畫布中暫無其他圖層組</string>
     <string name="layer_op_rename">重新命名</string>
@@ -3144,7 +3141,6 @@
     <string name="shortcut_def_canvas_resize">縮放影像</string>
     <string name="shortcut_def_layer_new_group">新建圖層組</string>
     <string name="shortcut_def_layer_flatten">合併圖層組</string>
-    <string name="shortcut_def_layer_rasterize">柵格化圖層</string>
     <string name="shortcut_def_layer_clear">清空圖層內容</string>
     <string name="shortcut_def_layer_alpha_lock">鎖定透明度</string>
     <string name="shortcut_def_layer_lock">鎖定圖層</string>

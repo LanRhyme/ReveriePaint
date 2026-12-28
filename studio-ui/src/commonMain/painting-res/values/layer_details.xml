@@ -14,4 +14,8 @@
     <string name="layer_label_purple">Purple label</string>
     <string name="layer_label_brown">Brown label</string>
     <string name="layer_label_gray">Blue-gray label</string>
+    <string name="shortcut_def_layer_rasterize">Rasterize Layer</string>
+    <string name="layer_rasterize_dialog_title">Rasterize Filter Layer</string>
+    <string name="layer_rasterize_dialog_desc">Rasterization permanently applies this filter to the affected layers below and removes the filter layer. This cannot be undone except via Undo. Continue?</string>
+    <string name="layer_rasterize_confirm">Rasterize</string>
 </resources>

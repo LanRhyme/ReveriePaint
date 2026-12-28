@@ -714,8 +714,18 @@ internal class DesktopSession(
     fun layer(change: LayerEdit) {
         // The UI may still show the snapshot from before a queued move, removal or undo.
         // Never reinterpret a click on a stale row as an edit to its new occupant.
-        val snapshot = state.document.layers
+        val original = state.document
+        val snapshot = original.layers
         val id = snapshot.getOrNull(change.index)?.id ?: return
+        if (change is LayerEdit.Node && change.action == NodeAction.Rasterize) {
+            if (!original.canRasterize(change.index)) return
+            edit(exclusive = snapshot[change.index].node.adjustment) {
+                // The same filter ID can now cover different pixels or different siblings.
+                if (workerDocument != original) return@edit true
+                applyLayerEdit(change)
+            }
+            return
+        }
         if (change is LayerEdit.Reference) {
             submit {
                 if (workerDocument?.layers?.getOrNull(change.index)?.id != id) return@submit
@@ -887,6 +897,9 @@ internal class DesktopSession(
                         else -> Core.adjustSelection(0, radius, 0)
                     }
                 }
+            }
+            Command.Rasterize -> {
+                if (state.available(command)) layer(LayerEdit.Node(state.document.active, NodeAction.Rasterize))
             }
             Command.SelectAll, Command.LayerToSelection -> {
                 if (!state.available(command)) return

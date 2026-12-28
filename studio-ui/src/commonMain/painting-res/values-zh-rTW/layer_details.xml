@@ -14,4 +14,8 @@
     <string name="layer_label_purple">紫色標籤</string>
     <string name="layer_label_brown">棕色標籤</string>
     <string name="layer_label_gray">藍灰色標籤</string>
+    <string name="layer_rasterize_dialog_title">柵格化濾鏡圖層</string>
+    <string name="layer_rasterize_dialog_desc">柵格化會將此濾鏡效果永久烘焙合入下方圖層並轉換為普通繪畫圖層，此操作不可逆（但可通過撤銷恢復），是否繼續？</string>
+    <string name="layer_rasterize_confirm">確定柵格化</string>
+    <string name="shortcut_def_layer_rasterize">柵格化圖層</string>
 </resources>

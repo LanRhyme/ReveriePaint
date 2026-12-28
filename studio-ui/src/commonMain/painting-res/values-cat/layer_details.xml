@@ -14,4 +14,8 @@
     <string name="layer_label_purple">紫色标签喵</string>
     <string name="layer_label_brown">棕色标签喵</string>
     <string name="layer_label_gray">蓝灰色标签喵</string>
+    <string name="layer_rasterize_dialog_title">栅格化滤镜图层</string>
+    <string name="layer_rasterize_dialog_desc">栅格化会把这个滤镜永久烘焙进下方图层、变成普通绘画图层，不能反悔（但可以倒退一爪），继续吗 喵？</string>
+    <string name="layer_rasterize_confirm">好喵！栅格化</string>
+    <string name="shortcut_def_layer_rasterize">栅格化图层</string>
 </resources>

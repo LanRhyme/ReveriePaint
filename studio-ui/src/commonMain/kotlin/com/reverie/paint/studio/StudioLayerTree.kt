@@ -36,6 +36,12 @@ internal fun StudioDocument.sibling(index: Int, up: Boolean): Int? {
 
 internal fun StudioDocument.canDelete(index: Int): Boolean = canDeleteSelection(setOf(index))
 
+fun StudioDocument.canRasterize(index: Int): Boolean {
+    val node = layers.getOrNull(index)?.node ?: return false
+    // Baking a filter removes its node. Fill and clone layers are converted in place.
+    return node.rasterizable && if (node.adjustment) canDelete(index) else unlocked(index)
+}
+
 internal fun StudioDocument.ancestors(index: Int): Sequence<Int> =
     generateSequence(parent(index)) { parent(it) }.takeWhile { it >= 0 }
 

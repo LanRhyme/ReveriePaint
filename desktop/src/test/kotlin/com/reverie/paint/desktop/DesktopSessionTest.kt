@@ -1525,6 +1525,50 @@ class DesktopSessionTest {
         assertEquals(Color.Cyan.toArgb(), pixel(3, 4))
     }
 
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test
+    fun rasterizeShortcutActsOnTheCurrentFilterAndIgnoresStaleLowerLayers() {
+        event { session.create(24, 16, transparent = true) }
+        waitForIo()
+        assertFalse(state.available(Command.Rasterize))
+        assertTrue(state.shortcuts.keys(Command.Rasterize).isEmpty())
+        edit {
+            state.shortcuts = StudioShortcuts.decode("layer_rasterize\tF6")
+            state.color = Color.Red
+            down(3f, 4f, 1f, StudioTool.Fill)
+            up()
+        }
+        edit { layer(LayerEdit.Node(0, NodeAction.AddAdjustment, LayerAdjustment.Invert.encode(), "Invert")) }
+        val filter = state.document.current!!.id
+        assertTrue(state.available(Command.Rasterize))
+        event {
+            // The filter stays at the same index while a previously queued command hides its target.
+            session.layer(LayerEdit.Show(0, false))
+            session.layer(LayerEdit.Node(1, NodeAction.Rasterize))
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(filter, state.document.current?.id)
+        assertFalse(state.document.layers.first().visible)
+        edit { layer(LayerEdit.Show(0, true)) }
+        assertEquals(Color.Cyan.toArgb(), pixel(3, 4))
+        event {
+            assertTrue(controller.key(KeyEvent(Key.F6, KeyEventType.KeyDown)))
+            controller.key(KeyEvent(Key.F6, KeyEventType.KeyUp))
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertNull(controller.modal)
+        assertEquals(LayerKind.Paint, state.document.layers.single().node.kind)
+        assertFalse(state.available(Command.Rasterize))
+        assertEquals(Color.Cyan.toArgb(), pixel(3, 4))
+        edit { command(Command.Undo) }
+        assertEquals(filter, state.document.current?.id)
+        assertTrue(state.document.layers.first().visible)
+        edit { command(Command.Redo) }
+        assertEquals(LayerKind.Paint, state.document.layers.single().node.kind)
+    }
+
     @Test
     fun filterLayerPreviewAndCommitUseTheSameSettledDocument() {
         event { session.create(24, 16, transparent = true) }

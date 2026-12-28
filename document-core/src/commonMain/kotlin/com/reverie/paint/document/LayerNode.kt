@@ -20,7 +20,7 @@ data class LayerNode(
     val adjustment get() = kind == LayerKind.Adjustment
     val group get() = kind == LayerKind.Group
     val paint get() = kind == LayerKind.Paint
-    val rasterizable get() = kind == LayerKind.Clone || kind == LayerKind.Fill
+    val rasterizable get() = adjustment || kind == LayerKind.Clone || kind == LayerKind.Fill
     val hasMask get() = maskEnabled != null
     val independent get() = paint && alpha == LayerAlpha.Normal && !hasMask
 

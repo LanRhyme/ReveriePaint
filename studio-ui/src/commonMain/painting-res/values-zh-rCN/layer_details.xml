@@ -14,4 +14,8 @@
     <string name="layer_label_purple">紫色标签</string>
     <string name="layer_label_brown">棕色标签</string>
     <string name="layer_label_gray">蓝灰色标签</string>
+    <string name="shortcut_def_layer_rasterize">栅格化图层</string>
+    <string name="layer_rasterize_dialog_title">栅格化滤镜图层</string>
+    <string name="layer_rasterize_dialog_desc">栅格化会将此滤镜效果永久应用到下方受影响的图层并移除该滤镜图层，此操作不可逆（但可通过撤销恢复），是否继续？</string>
+    <string name="layer_rasterize_confirm">确定栅格化</string>
 </resources>

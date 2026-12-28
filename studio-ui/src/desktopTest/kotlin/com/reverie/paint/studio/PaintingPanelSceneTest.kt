@@ -50,7 +50,7 @@ import top.reverienook.revo.ui.RevoTheme
 import kotlin.test.*
 
 class PaintingPanelSceneTest {
-    private class Panel(width: Int, height: Int, content: @Composable () -> Unit) : AutoCloseable {
+    internal class Panel(width: Int, height: Int, content: @Composable () -> Unit) : AutoCloseable {
         // Render and drain scene effects on the calling thread. A concurrent AWT scroll can otherwise
         // force a lazy-list remeasure while ImageComposeScene.render is already laying out the same tree.
         private val scene = ImageComposeScene(width, height, coroutineContext = Dispatchers.Unconfined) { content() }

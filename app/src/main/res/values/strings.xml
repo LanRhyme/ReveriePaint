@@ -928,7 +928,6 @@
     <string name="shortcut_def_canvas_resize">Resize Image</string>
     <string name="shortcut_def_layer_new_group">New Layer Group</string>
     <string name="shortcut_def_layer_flatten">Merge Group</string>
-    <string name="shortcut_def_layer_rasterize">Rasterize Layer</string>
     <string name="shortcut_def_layer_clear">Clear Layer Content</string>
     <string name="shortcut_def_layer_alpha_lock">Toggle Alpha Lock</string>
     <string name="shortcut_def_layer_lock">Toggle Layer Lock</string>
@@ -1670,9 +1669,6 @@
     <string name="layer_filter_adjust_title">Adjust Filter Parameters</string>
     <string name="layer_filter_adjust_desc">Configure or change applied filter effect</string>
     <string name="layer_filters_and_color">Filters &amp; Adjustments</string>
-    <string name="layer_rasterize_dialog_title">Rasterize Filter Layer</string>
-    <string name="layer_rasterize_dialog_desc">Rasterization permanently applies this filter to the affected layers below and removes the filter layer. This cannot be undone except via Undo. Continue?</string>
-    <string name="layer_rasterize_confirm">Rasterize</string>
     <string name="layer_move_into_group_title">Move into Group</string>
     <string name="layer_no_other_groups">No other layer groups in canvas</string>
     <string name="layer_op_rename">Rename</string>
