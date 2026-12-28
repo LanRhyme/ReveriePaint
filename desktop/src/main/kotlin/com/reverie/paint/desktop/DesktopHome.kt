@@ -259,6 +259,7 @@ internal fun DesktopHome(controller: DesktopController, returning: Boolean, cove
             HomeGallery(
                 artworks, thumbnail, open, create, onImport = importGallery,
                 gridMotion = gridMotion, headerMotion = headerMotion,
+                onOpenAt = { item, rect, focus -> controller.open(File(item.key), rect, focus) },
                 skipEntrance = returning, onRefresh = { generation++ }, onForget = prefs::forgetProjects,
                 preferences = prefs.galleryOptions, folders = prefs.galleryFolders, grid = grid,
                 hasCustomBg = prefs.wallpaper.image != null, onSelectionModeChange = { selecting = it },

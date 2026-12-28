@@ -81,6 +81,16 @@ The app uses [RevoUI](https://github.com/ReverieNook/RevoUI) 0.1.1 from Maven Ce
 
 Point `revoUiPath` at the RevoUI repository root using an absolute path or a path relative to this repository, then omit the property to return to the published version
 
+The desktop app supports the optional `RevoWaveLaunch` API in the local RevoUI checkout.
+With that API, the reveal resumes the loading animation, follows the release point on a gallery card and
+signals when the floating controls can enter. The published 0.1.1 build still uses the card center and
+the library's own start time. To check the selected implementation, look for
+`RevoUI source build: wave launch API = true` during configuration.
+
+```bash
+./gradlew -PrevoUiPath=../RevoUI :desktop:installDist :desktop:test
+```
+
 ---
 
 ## Key Capabilities

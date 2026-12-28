@@ -24,6 +24,8 @@ internal class GalleryNotice(val label: StringResource, vararg val args: Any) {
 internal class GalleryDrag(val parent: String, val targets: GalleryDropTargets) {
     val folders = mutableMapOf<String, Rect>()
     val cards = mutableMapOf<String, Rect>()
+    // Only exposed while the matching card dispatches a pointer release to its click handlers.
+    var release: Pair<String, Offset>? = null
     var origin = Offset.Zero
     var header: Rect? = null
     var source by mutableStateOf<HomeArtwork?>(null)
@@ -130,11 +132,12 @@ internal fun Modifier.galleryDragItem(
                     if (modifiedClick(down)) select?.invoke(range, additive)
                     return@awaitEachGesture
                 }
-                if (folder != null && !selecting) return@awaitEachGesture
-            } else if (!selecting || (down.type != PointerType.Touch && down.type != PointerType.Stylus)) {
+            } else if (down.type != PointerType.Touch && down.type != PointerType.Stylus) {
                 return@awaitEachGesture
             }
+            if (folder != null && !selecting) return@awaitEachGesture
             val add = !selectedNow
+            var tap = !selecting
             var active = false
             try {
                 while (true) {
@@ -142,8 +145,23 @@ internal fun Modifier.galleryDragItem(
                     val change = event.changes.singleOrNull()?.takeIf { it.id == down.id } ?: break
                     if (change.isConsumed || (active && !selecting && drag.source == null)) break
                     if (!active) {
-                        if (!change.pressed) break
-                        if ((change.position - down.position).getDistance() < viewConfiguration.touchSlop) continue
+                        val moved = (change.position - down.position).getDistance() >= viewConfiguration.touchSlop
+                        if (event.type == PointerEventType.Scroll || event.buttons.isSecondaryPressed) tap = false
+                        if (!change.pressed) {
+                            if (tap && !moved && event.type == PointerEventType.Release &&
+                                change.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis
+                            ) {
+                                val point = coords?.takeIf { it.isAttached }?.localToRoot(change.position) ?: break
+                                if (drag.cards[key]?.contains(point) != true) break
+                                // combinedClickable decides whether to open in Main. Clear even on cancellation,
+                                // so a subsequent key, menu or accessibility click cannot inherit the pointer.
+                                drag.release = key to point
+                                awaitPointerEvent(PointerEventPass.Final)
+                            }
+                            break
+                        }
+                        if (!moved) continue
+                        if (down.type != PointerType.Mouse && !selecting) break
                         active = true
                         if (selecting) swipe(key, add)
                     }
@@ -164,6 +182,7 @@ internal fun Modifier.galleryDragItem(
                     }
                 }
             } finally {
+                if (drag.release?.first == key) drag.release = null
                 if (active && !selecting) drag.cancel()
             }
         }

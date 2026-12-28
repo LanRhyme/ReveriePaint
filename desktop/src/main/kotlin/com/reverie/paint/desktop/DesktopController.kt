@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop
 
 import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.window.WindowPlacement
@@ -533,9 +534,9 @@ internal class DesktopController(
         guard { session.open(file, restore = true) { settingsOverCanvas = false } }
     }
 
-    fun open(file: File, card: Rect? = null) {
+    fun open(file: File, card: Rect? = null, focus: Offset? = null) {
         if (blocked || state.busy || settingsOverCanvas || brushStudio) return
-        guard { session.open(file.absoluteFile, card = card) }
+        guard { session.open(file.absoluteFile, card = card, focus = focus) }
     }
 
     private fun guard(autoSave: Boolean = false, proceed: () -> Unit) {

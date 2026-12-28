@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -124,6 +125,7 @@ fun HomeGallery(
     skipEntrance: Boolean = false,
     gridMotion: Modifier = Modifier,
     headerMotion: Modifier = Modifier,
+    onOpenAt: ((HomeArtwork, Rect?, Offset) -> Unit)? = null,
 ) {
     val colors = homePalette()
     val current = folders.current
@@ -241,7 +243,7 @@ fun HomeGallery(
                         selected = if (range) before.range(entries, item.key, additive) else before.toggle(item.key)
                         selecting = true
                     }
-                    fun openEntry() {
+                    fun openEntry(focus: Offset? = null) {
                         if (!active) return
                         if (entry.folder != null) {
                             folderOrigin = galleryFolderOrigin(
@@ -249,8 +251,13 @@ fun HomeGallery(
                             )
                             stopSearching()
                             folders.enter(entry.folder)
-                        } else onOpen(item, frame.drag.cards[item.key])
+                        } else {
+                            val bounds = frame.drag.cards[item.key]
+                            if (onOpenAt != null && focus != null) onOpenAt(item, bounds, focus)
+                            else onOpen(item, bounds)
+                        }
                     }
+                    fun openCard() = openEntry(frame.drag.release?.takeIf { it.first == item.key }?.second)
                     val isCover = folders.covers[frame.drag.parent] == item.key
                     val canRename = entry.folder != null || files != null
                     val longClick = if (selecting) null else ({ menu = item.key })
@@ -283,19 +290,19 @@ fun HomeGallery(
                             entry, colors, thumbnail, preferences.showMeta, layout.denseCard, selecting,
                             item.key in selection,
                             rememberGalleryEntrance(entrance, item.key, index, skipAnimation = skipEntrance),
-                            onClick = { if (selecting) select() else openEntry() },
+                            onClick = { if (selecting) select() else openCard() },
                             onTitleClick = {
                                 when {
                                     selecting -> select()
                                     canRename -> dialog = GalleryItemDialog.Rename(item.key)
-                                    else -> openEntry()
+                                    else -> openCard()
                                 }
                             },
                             onLongClick = longClick, isCover = isCover, drag = frame.drag,
                         )
                         GalleryItemMenu(
                             active && menu == item.key, colors, entry.folder != null, isCover,
-                            onDismiss = { menu = null }, onOpen = ::openEntry,
+                            onDismiss = { menu = null }, onOpen = { openEntry() },
                             onMove = {
                                 selected = GallerySelection(setOf(item.key))
                                 moving = true

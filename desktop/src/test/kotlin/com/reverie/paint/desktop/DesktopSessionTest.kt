@@ -970,6 +970,34 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun galleryReleaseFollowsOnlyItsOwnPendingAndSuccessfulOpen() {
+        val rect = Rect(18f, 34f, 240f, 288f)
+        val focus = Offset(193.5f, 72.25f)
+        val file = directory.resolve("focus.png")
+        ImageIO.write(BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB), "png", file)
+        event { session.returnHome() }
+        waitForIo()
+        event {
+            session.open(file, card = rect, focus = focus)
+            assertEquals(PendingCanvas(CanvasEntrance.Document, rect, focus), session.pendingCanvas)
+        }
+        waitForIo()
+        assertNull(session.pendingCanvas)
+        assertEquals(CanvasCard(file.absolutePath, rect, focus), session.canvasCard)
+        event { controller.execute(Command.Home) }
+        waitForIo()
+        assertNull(session.canvasCard)
+        event { controller.open(file, rect, focus) }
+        waitForIo()
+        assertEquals(CanvasCard(file.absolutePath, rect, focus), session.canvasCard)
+        event { controller.execute(Command.Home) }
+        waitForIo()
+        event { controller.open(file, rect) }
+        waitForIo()
+        assertEquals(CanvasCard(file.absolutePath, rect), session.canvasCard)
+    }
+
+    @Test
     fun onlySuccessfulCardOpensSupplyAnAnchorForTheReturnTrip() {
         val rect = Rect(18f, 34f, 240f, 288f)
         val file = directory.resolve("work.png")

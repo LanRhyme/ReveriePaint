@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
@@ -25,6 +26,7 @@ import com.reverie.paint.model.DistortionWavePalette
 import com.reverie.paint.model.DistortionWaveStyle
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.WaveFront
+import com.reverie.paint.model.WaveOffset
 import com.reverie.paint.model.WaveParticle
 import com.reverie.paint.model.WaveRect
 import com.reverie.paint.model.WaveRgb
@@ -40,7 +42,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoTheme
-import top.reverienook.revo.ui.RevoWaveReveal
 
 internal fun StudioState.canvasWaveEnabled() = appearance.canvasOpenWaveEnabled &&
     appearance.speed != UiAnimationSpeed.OFF
@@ -51,7 +52,7 @@ internal fun Rect.inViewport(size: IntSize): Boolean = isFinite && !isEmpty &&
 internal enum class CanvasEntrance { Document, CreationPage, QuickCreate }
 
 // Keep the original gallery key even if Save As changes the document's current path.
-internal data class CanvasCard(val key: String, val openedAt: Rect) {
+internal data class CanvasCard(val key: String, val openedAt: Rect, val focus: Offset? = null) {
     fun returnBounds(grid: LazyGridState, viewport: IntSize): Rect {
         // RevoUI measures the covered gallery but skips placement. boundsInRoot() still
         // refers to the old column after a resize. Read the latest measured grid instead.
@@ -66,7 +67,9 @@ internal data class CanvasCard(val key: String, val openedAt: Rect) {
     }
 }
 
-internal data class PendingCanvas(val entrance: CanvasEntrance, val card: Rect? = null)
+internal data class PendingCanvas(
+    val entrance: CanvasEntrance, val card: Rect? = null, val focus: Offset? = null,
+)
 
 private fun IntSize.waveBounds(entrance: CanvasEntrance, card: Rect?, density: Float) =
     if (entrance == CanvasEntrance.CreationPage) creationWaveBounds(density) else card?.takeIf { it.inViewport(this) }
@@ -102,6 +105,10 @@ internal fun DesktopCanvasStage(
         onDispose { controller.requestCanvasReturn = null }
     }
     var mounted by remember { mutableStateOf(false) }
+    val pending = if (controller.painting) null else controller.session.pendingCanvas
+    var gatheringStart by remember { mutableStateOf<Long?>(null) }
+    // Forget the previous clock on failure, cancellation, return or a different loading request.
+    if (!controller.painting) LaunchedEffect(pending) { gatheringStart = null }
     if (leaving && !mounted) {
         LaunchedEffect(Unit) {
             state.busy = false
@@ -114,6 +121,7 @@ internal fun DesktopCanvasStage(
         DesktopCanvasReveal(
             state, controller.painting && !leaving,
             card = controller.session.canvasCard?.openedAt,
+            focus = controller.session.canvasCard?.focus, gatheringStart = gatheringStart,
             returnCard = if (leaving && controller.homeTab == 1) {
                 { viewport -> controller.session.canvasCard?.returnBounds(grid, viewport) }
             } else null,
@@ -130,7 +138,7 @@ internal fun DesktopCanvasStage(
             content()
         }
         CanvasLoadingHint(
-            state, if (controller.painting) null else controller.session.pendingCanvas,
+            state, pending, onGatheringStart = { gatheringStart = it },
             capturing = controller.painting && !mounted && !leaving,
         )
     }
@@ -139,6 +147,7 @@ internal fun DesktopCanvasStage(
 @Composable
 internal fun BoxScope.CanvasLoadingHint(
     state: StudioState, pending: PendingCanvas?, capturing: Boolean = false,
+    onGatheringStart: (Long) -> Unit = {},
 ) {
     val waiting = pending != null
     var slow by remember { mutableStateOf(false) }
@@ -149,8 +158,13 @@ internal fun BoxScope.CanvasLoadingHint(
         // the canvas. Keep the last light outside that snapshot until the scene switches.
         var lastSource by remember { mutableStateOf<PendingCanvas?>(null) }
         if (!capturing) SideEffect { lastSource = pending }
-        AnimatedContent(
-            targetState = if (capturing) lastSource else pending,
+        val source = if (capturing) lastSource else pending
+        if (resumesWaveGathering) {
+            if (source != null) key(source) {
+                CanvasGathering(source, style, active = true, onGatheringStart)
+            }
+        } else AnimatedContent(
+            targetState = source,
             modifier = Modifier.matchParentSize(),
             transitionSpec = {
                 (EnterTransition.None togetherWith fadeOut(tween((style.anticipation * 1000).toInt()))).using(null)
@@ -178,7 +192,9 @@ internal fun BoxScope.CanvasLoadingHint(
 
 /** Use the same pre-launch frame as Android until the engine publishes the first tiles. */
 @Composable
-private fun CanvasGathering(request: PendingCanvas, style: DistortionWaveStyle, active: Boolean) {
+private fun CanvasGathering(
+    request: PendingCanvas, style: DistortionWaveStyle, active: Boolean, onStart: (Long) -> Unit = {},
+) {
     val accent = RevoTheme.colors.accent
     val dark = RevoTheme.current.dark
     val palette = remember(accent, dark) {
@@ -195,6 +211,7 @@ private fun CanvasGathering(request: PendingCanvas, style: DistortionWaveStyle, 
         val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
         if (scale <= 0f) return@LaunchedEffect
         val start = withFrameNanos { it }
+        onStart(start)
         while (true) withFrameNanos { seconds = (it - start) / 1_000_000_000f / scale }
     }
     Canvas(Modifier.fillMaxSize()) {
@@ -202,7 +219,8 @@ private fun CanvasGathering(request: PendingCanvas, style: DistortionWaveStyle, 
         val bounds = size.toIntSize().waveBounds(request.entrance, request.card, density)
         val rect = bounds?.let { WaveRect(it.left, it.top, it.right, it.bottom).scaleBy(1f / density) }
         val viewport = WaveSize(size.width / density, size.height / density)
-        val front = WaveFront.gathering(seconds, rect, viewport, style)
+        val focus = if (rect == null) null else request.focus?.let { WaveOffset(it.x / density, it.y / density) }
+        val front = WaveFront.gathering(seconds, rect, viewport, style, focus)
         drawWaveFrame(size.width, size.height, density, front, style, palette, null, path)
         drawWaveParticles(particles, front, density, position)
     }
@@ -223,6 +241,7 @@ internal fun DesktopCanvasReveal(
     state: StudioState, visible: Boolean, card: Rect?, retainBackground: Boolean = false,
     entrance: CanvasEntrance = CanvasEntrance.Document,
     returnCard: ((IntSize) -> Rect?)? = null,
+    focus: Offset? = null, gatheringStart: Long? = null,
     background: @Composable () -> Unit, content: @Composable () -> Unit,
 ) {
     val identity = remember { RevealIdentity() }
@@ -231,15 +250,16 @@ internal fun DesktopCanvasReveal(
     }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     key(scene) {
-        RevoWaveReveal(
+        CanvasSceneTransition(
+            focus = if (visible) focus else null, gatheringStart = if (visible) gatheringStart else null,
             visible = visible, retainBackground = retainBackground,
             modifier = Modifier.fillMaxSize().onSizeChanged { viewport = it },
             sourceBounds = viewport.waveBounds(
                 if (visible) entrance else CanvasEntrance.Document,
                 returnCard?.invoke(viewport) ?: card, LocalDensity.current.density,
             ),
-            background = { background() },
-            content = { content() },
+            background = background,
+            content = content,
         )
     }
 }

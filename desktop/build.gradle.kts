@@ -9,7 +9,23 @@ plugins {
     application
 }
 
-kotlin { jvmToolchain(17) }
+// The published 0.1.1 API can reveal a scene but cannot resume an in-progress gathering.
+// Compile against the extended API only when the explicitly included source build provides it.
+val waveLaunch = providers.gradleProperty("revoUiPath").orNull?.let { path ->
+    rootProject.file(path).resolve(
+        "revo-ui/src/commonMain/kotlin/top/reverienook/revo/ui/RevoWaveLaunch.kt",
+    ).isFile
+} == true
+kotlin {
+    jvmToolchain(17)
+    if (waveLaunch) sourceSets.test { kotlin.srcDir("src/waveLaunchTest/kotlin") }
+    sourceSets.main {
+        kotlin.srcDir(if (waveLaunch) "src/waveLaunch/kotlin" else "src/waveLegacy/kotlin")
+    }
+}
+if (providers.gradleProperty("revoUiPath").isPresent) {
+    logger.lifecycle("RevoUI source build: wave launch API = $waveLaunch")
+}
 
 application {
     applicationName = "ReveriePaint"
