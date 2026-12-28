@@ -20,6 +20,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
 import com.reverie.paint.document.RevpManifest
+import com.reverie.paint.document.parseTextLayerJson
+import com.reverie.paint.document.textLayersJson
 import com.reverie.paint.document.writeTiff
 import com.reverie.paint.model.AutoSaveSnapshot
 import com.reverie.paint.model.FrontBufferQuiet
@@ -124,7 +126,7 @@ internal fun checkProjectDiskSpace(targetFile: File, requiredBytes: Long): Boole
     }
 }
 
-private fun PaintViewModel.layersTextJson(): String {
+private fun PaintViewModel.layersTextJson(): JSONArray {
     val snapshot = if (isTypographyEditing && editingTextLayerId != null && typographyConfig.text.isNotBlank()) {
         val lid = editingTextLayerId!!
         val existing = activeTextLayers[lid] ?: emptyList()
@@ -138,12 +140,9 @@ private fun PaintViewModel.layersTextJson(): String {
     } else {
         activeTextLayers
     }
-    if (snapshot.isEmpty()) return ""
-    return snapshot.entries.joinToString(",") { (layerId, items) ->
-        val idx = layers.indexOfFirst { it.id == layerId }
-        val name = if (idx in 0 until layers.size) layers[idx].name else ""
-        val itemsArr = items.joinToString(",") { it.toJsonObject().toString() }
-        """{"layerId":$layerId,"layerIndex":$idx,"layerName":${org.json.JSONObject.quote(name)},"items":[$itemsArr]}"""
+    return textLayersJson(snapshot) { layerId ->
+        val index = layers.indexOfFirst { it.id == layerId }
+        index to layers.getOrNull(index)?.name.orEmpty()
     }
 }
 
@@ -325,7 +324,7 @@ internal fun PaintViewModel.saveProject(
                 "collapsedGroups": [${collapsedGroupsForSave().joinToString(",") { "\"${it.replace("\\", "\\\\").replace("\"", "\\\"")}\"" }}],
                 "collapsedPanels": [${collapsedPanelIds.joinToString(",")}],
                 "active3DLayers": [$layers3DJson],
-                "activeTextLayers": [$layersTextJson]
+                "activeTextLayers": $layersTextJson
             }
             """.trimIndent()
         val saveT0 = android.os.SystemClock.elapsedRealtime()
@@ -505,7 +504,7 @@ internal fun PaintViewModel.autoSaveProject(isPeriodic: Boolean = true) {
                 "collapsedGroups": [${collapsedGroupsForSave().joinToString(",") { "\"${it.replace("\\", "\\\\").replace("\"", "\\\"")}\"" }}],
                 "collapsedPanels": [${collapsedPanelIds.joinToString(",")}],
                 "active3DLayers": [$layers3DJson],
-                "activeTextLayers": [$layersTextJson]
+                "activeTextLayers": $layersTextJson
             }
             """.trimIndent()
         val backupFile = File(autoSaveFile.parentFile, "${autoSaveFile.name}.bak")
@@ -640,7 +639,7 @@ internal fun PaintViewModel.emergencySaveOnCrash() {
                 "selectedLayerIndex": $currentLayerIndex,
                 "activeLayerIndex": $currentLayerIndex,
                 "active3DLayers": [$layers3DJson],
-                "activeTextLayers": [$layersTextJson]
+                "activeTextLayers": $layersTextJson
             }
             """.trimIndent()
         val saved = ReverieCoreBridge.saveRevp(emergencyFile.absolutePath, extraJson, null)

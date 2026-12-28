@@ -138,7 +138,9 @@ object TypographySnapHelper {
         // 3. 底部安全边距对齐 (文字框底边对齐)
         val bottomMarginDiff = bottomMargin - (boxTop + boxHeight)
         if (abs(bottomMarginDiff) <= threshold) {
-            yCandidates.add(Candidate(abs(bottomMarginDiff), bottomMargin, SnapGuideType.MARGIN, bottomMargin - boxHeight))
+            yCandidates.add(
+                Candidate(abs(bottomMarginDiff), bottomMargin, SnapGuideType.MARGIN, bottomMargin - boxHeight),
+            )
         }
 
         // 挑选最近的 Y 轴吸附目标

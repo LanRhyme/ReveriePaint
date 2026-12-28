@@ -42,7 +42,7 @@ import com.reverie.paint.core.notifyLayerChanged
 import com.reverie.paint.core.pluginFilterSession
 import com.reverie.paint.core.pluginSyncFailure
 import com.reverie.paint.core.syncTextLayerToolLockState
-import com.reverie.paint.core.toJsonObject
+import com.reverie.paint.document.toJsonObject
 import com.reverie.paint.model.TypographyConfig
 import com.reverie.paint.model.plugin.PluginPermission
 import org.json.JSONArray

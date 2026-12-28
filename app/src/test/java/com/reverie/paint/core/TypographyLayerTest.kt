@@ -4,6 +4,9 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.document.parseTextLayerJson
+import com.reverie.paint.document.toJsonObject
+import com.reverie.paint.document.typographyConfigFromJson
 import com.reverie.paint.model.Point2D
 import com.reverie.paint.model.ShapeGeometry
 import com.reverie.paint.model.TextLayerHitPolicy

@@ -4,11 +4,13 @@
 
 package com.reverie.paint.model
 
+import kotlin.uuid.Uuid
+
 /**
  * 画布内富文本排版配置
  */
 data class TypographyConfig(
-    val id: String = java.util.UUID.randomUUID().toString(),
+    val id: String = Uuid.random().toString(),
     val text: String = "",
     val fontFamilyName: String = "bundled:lxgw_wenkai",
     val fontPath: String? = null,
