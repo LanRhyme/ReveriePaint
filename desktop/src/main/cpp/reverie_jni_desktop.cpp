@@ -204,6 +204,20 @@ jboolean exportArgb(JNIEnv *env, jintArray pixels, int index, reverie::DirtyRect
     return JNI_TRUE;
 }
 
+bool readGhosts(JNIEnv *env, jintArray ghosts, FrameView &view)
+{
+    const int length = ghosts ? env->GetArrayLength(ghosts) : -1;
+    if (length < 0 || length > FrameView::MaxGhosts * 2 || length % 2) return false;
+    view.count = length / 2;
+    if (length) {
+        jint pairs[FrameView::MaxGhosts * 2];
+        env->GetIntArrayRegion(ghosts, 0, length, pairs);
+        if (env->ExceptionCheck()) return false;
+        for (int i = 0; i < view.count; ++i) view.ghosts[i] = {pairs[2 * i], Pixel(pairs[2 * i + 1])};
+    }
+    return true;
+}
+
 jint beginTiles(JNIEnv *env, jintArray out, bool forceFull, const FrameView &view)
 {
     constexpr int capacity = reverie::DirtyRectList::kCapacity * 4;
@@ -1313,17 +1327,20 @@ JNIEXPORT jint BRIDGE(beginRenderTiles)(JNIEnv *env, jobject, jintArray out, jbo
 JNIEXPORT jint BRIDGE(beginFrameTiles)(JNIEnv *env, jobject, jintArray out, jboolean forceFull, jint active,
                                       jint background, jint tint, jintArray ghosts)
 {
-    const int length = ghosts ? env->GetArrayLength(ghosts) : -1;
-    if (length < 0 || length > FrameView::MaxGhosts * 2 || length % 2) return -1;
-    FrameView view{active, background, tint, length / 2};
-    if (length) {
-        jint pairs[FrameView::MaxGhosts * 2];
-        env->GetIntArrayRegion(ghosts, 0, length, pairs);
-        if (env->ExceptionCheck()) return -1;
-        for (int i = 0; i < view.count; ++i) view.ghosts[i] = {pairs[2 * i], Pixel(pairs[2 * i + 1])};
-    }
-    if (!view.valid(g_core.document())) return -1;
+    FrameView view{active, background, tint};
+    if (!readGhosts(env, ghosts, view) || !view.valid(g_core.document())) return -1;
     return beginTiles(env, out, forceFull, view);
+}
+
+JNIEXPORT jint BRIDGE(beginOpacityTiles)(JNIEnv *env, jobject, jintArray out, jint index, jint opacity,
+                                        jint active, jint background, jint tint, jintArray ghosts)
+{
+    FrameView view{active, background, tint};
+    if (index < 0 || !readGhosts(env, ghosts, view)) return -1;
+    if (!(view == FrameView{}) && !view.valid(g_core.document())) return -1;
+    view.opacityIndex = index;
+    view.opacity = opacity;
+    return beginTiles(env, out, true, view);
 }
 
 JNIEXPORT jboolean BRIDGE(renderTile)(JNIEnv *env, jobject, jbyteArray pixels, jint left, jint top,

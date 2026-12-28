@@ -134,12 +134,12 @@ bool FrameView::valid(const Document &doc) const
 bool FrameView::operator==(const FrameView &other) const
 {
     return active == other.active && background == other.background && tint == other.tint && count == other.count &&
+           opacityIndex == other.opacityIndex && opacity == other.opacity &&
            std::equal(ghosts.begin(), ghosts.begin() + count, other.ghosts.begin());
 }
 
-void DesktopRaster::compositeGhost(int index, Pixel tint, int strength, int left, int right, int y)
+void DesktopRaster::compositeGhost(const Layer &layer, Pixel tint, int strength, int left, int right, int y)
 {
-    const auto &layer = m_current.layers[index];
     const auto opacity = PixelAlpha::premultiply(tint >> 24, layer.opacity);
     if (!opacity) return;
     auto *row = m_composite.data() + y * m_current.width;

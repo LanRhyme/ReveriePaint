@@ -132,10 +132,13 @@ size_t Raster::changeCost(const Raster &) const
 
 // The layer devices and history are Krita tile snapshots. Keep a single projection graph
 // across strokes. A changed layer shares the committed tiles without an ARGB round trip.
-void DesktopRaster::syncGraph()
+void DesktopRaster::syncGraph(const Document &doc)
 {
-    if (m_graph && m_graph->state.revision == m_current.revision) return;
-    const auto &doc = m_current;
+    // Opacity projections share the original revision. Check the override in both directions,
+    // including when a preset needs the committed graph before the next display refresh.
+    if (m_graph && m_graph->state.revision == doc.revision &&
+        std::equal(doc.layers.begin(), doc.layers.end(), m_graph->state.layers.begin(), m_graph->state.layers.end(),
+                   [](const Layer &a, const Layer &b) { return a.opacity == b.opacity; })) return;
     const bool rebuild = !m_graph || doc.width != m_graph->state.width || doc.height != m_graph->state.height ||
         !std::equal(doc.layers.begin(), doc.layers.end(), m_graph->state.layers.begin(), m_graph->state.layers.end(),
                     [](const Layer &a, const Layer &b) {

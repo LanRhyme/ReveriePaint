@@ -349,7 +349,7 @@ int DesktopRaster::renderGroupRows(int index, const std::function<void(int, cons
     }
     if (!children.resolveNodes()) return -1;
     Pixel row[MaxSide];
-    if (children.filterMargin) projectArea(children, first, {0, 0, children.width, children.height});
+    if (children.filterMargin) projectArea(children, {0, 0, children.width, children.height});
     for (int y = 0; y < children.height; ++y) {
         if (children.filterMargin) {
             consume(y, m_filterArea.pixels.data() + y * children.width);
@@ -359,7 +359,7 @@ int DesktopRaster::renderGroupRows(int index, const std::function<void(int, cons
         for (int x = 0; x < children.width; x += Raster::Side) {
             const int end = std::min(x + Raster::Side, children.width);
             compositeStack<Raster::Side>(children, row + x, end - x, y, x, nullptr, [&](int i, Pixel *target) {
-                compositeLayer(first + i, x, end, y, target);
+                compositeLayer(children.layers[i], x, end, y, target);
             });
         }
         consume(y, row);

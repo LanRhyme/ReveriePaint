@@ -339,7 +339,7 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
             else bs->setSpacing(spacing);
         }
     }
-    syncGraph();
+    syncGraph(m_current);
     KisPaintLayerSP node = dynamic_cast<KisPaintLayer *>(m_graph->layers[m_current.active].data());
     if (!node) return false;
     auto preview = std::make_shared<Raster>(*m_current.layers[m_current.active].target());

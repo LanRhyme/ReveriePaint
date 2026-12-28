@@ -559,15 +559,14 @@ Pixel DesktopRaster::over(Pixel dst, Pixel src, unsigned alpha)
     return (((sum + 127) / 255) << 24) | channel(16) | channel(8) | channel(0);
 }
 
-void DesktopRaster::compositeLayer(int index, int left, int right, int y, Pixel *out)
+void DesktopRaster::compositeLayer(const Layer &layer, int left, int right, int y, Pixel *out)
 {
     const int row = y * m_current.width;
-    const auto &layer = m_current.layers[index];
     if (!layer.visible || layer.opacity == 0) return;
     const Raster *source = layer.image.get();
     const Raster *mask = layer.maskEnabled ? layer.mask.get() : nullptr;
     const auto &active = m_current.layers[m_current.active];
-    bool live = painting() && (index == m_current.active || (!active.maskSelected && layer.sourceId == active.id));
+    bool live = painting() && (layer.id == active.id || (!active.maskSelected && layer.sourceId == active.id));
     if (live && m_preview) {
         (layer.maskSelected ? mask : source) = m_preview.get();
         live = false;
@@ -604,7 +603,7 @@ void DesktopRaster::compositeLayer(int index, int left, int right, int y, Pixel 
     }
 }
 
-void DesktopRaster::projectArea(const Document &doc, int first, DirtyRect rect, bool skipPaper)
+void DesktopRaster::projectArea(const Document &doc, DirtyRect rect, bool skipPaper)
 {
     auto &area = m_filterArea;
     area.rect = rect;
@@ -613,12 +612,12 @@ void DesktopRaster::projectArea(const Document &doc, int first, DirtyRect rect, 
                       [&](int index, Pixel *target) {
         if (skipPaper && doc.layers[index].background) return;
         for (int dy = 0; dy < rect.h; ++dy) {
-            compositeLayer(first + index, rect.x, rect.x + rect.w, rect.y + dy, target + dy * rect.w);
+            compositeLayer(doc.layers[index], rect.x, rect.x + rect.w, rect.y + dy, target + dy * rect.w);
         }
     }, &area);
 }
 
-void DesktopRaster::refresh(const FrameView &view)
+void DesktopRaster::refresh(const Document &doc, const FrameView &view)
 {
     // A view change (including a full-document export) invalidates the previous projection.
     // Within one view the ordinary damage list still limits live strokes to the touched pixels.
@@ -634,13 +633,13 @@ void DesktopRaster::refresh(const FrameView &view)
     // the same Krita ops and transparent-pixel skips as strokes, frames and previews.
     bool useGraph = false;
     if (view.active < 0 && !painting() && m_dirty.count) {
-        useGraph = !m_current.hasAdjustments && !m_current.maskCount &&
-            std::none_of(m_current.layers.begin(), m_current.layers.end(), [](const Layer &layer) {
+        useGraph = !doc.hasAdjustments && !doc.maskCount &&
+            std::none_of(doc.layers.begin(), doc.layers.end(), [](const Layer &layer) {
                 const auto mode = layer.blendMode;
                 return layer.visible && (mode == BlendMode::LuminositySai || mode == BlendMode::Hue ||
                     mode == BlendMode::Saturation || mode == BlendMode::Color || mode == BlendMode::Value);
             });
-        if (useGraph) syncGraph();
+        if (useGraph) syncGraph(doc);
         else m_graph.reset();
     }
 #else
@@ -648,24 +647,24 @@ void DesktopRaster::refresh(const FrameView &view)
 #endif
     // A stroke changes output on both sides of the touched rectangle. Expand once more to
     // supply every kernel with the source halo it needs. Publish only the inner rectangle.
-    const int margin = view.active < 0 ? m_current.filterMargin : 0;
+    const int margin = view.active < 0 ? doc.filterMargin : 0;
     if (!margin && !m_filterArea.pixels.empty()) m_filterArea = {};
     const auto expand = [&](DirtyRect r) {
         const int x = std::max(0, r.x - margin), y = std::max(0, r.y - margin);
-        return DirtyRect{x, y, std::min(m_current.width, r.x + r.w + margin) - x,
-                        std::min(m_current.height, r.y + r.h + margin) - y};
+        return DirtyRect{x, y, std::min(doc.width, r.x + r.w + margin) - x,
+                        std::min(doc.height, r.y + r.h + margin) - y};
     };
     DirtyRectList pending;
     for (int i = 0; i < m_dirty.count; ++i) appendOrCoalesce(pending, expand(m_dirty.rects[i]));
     for (int i = 0; i < pending.count; ++i) {
         const auto &rect = pending.rects[i];
-        if (margin) projectArea(m_current, 0, expand(rect));
+        if (margin) projectArea(doc, expand(rect));
         appendOrCoalesce(m_damage, rect);
 #ifdef REVERIE_KRITA
         if (useGraph) project(rect);
 #endif
         for (int y = rect.y; y < rect.y + rect.h; ++y) {
-            const int row = y * m_current.width;
+            const int row = y * doc.width;
             if (!useGraph && !margin) std::fill_n(m_composite.data() + row + rect.x, rect.w, 0u);
             const int right = rect.x + rect.w;
             Pixel *out = m_composite.data() + row + rect.x;
@@ -674,22 +673,22 @@ void DesktopRaster::refresh(const FrameView &view)
                 const int src = (y - area.y) * area.w + rect.x - area.x;
                 std::copy_n(m_filterArea.pixels.data() + src, rect.w, out);
             } else if (!useGraph && view.active < 0) {
-                const int stride = (m_current.hasGroups || m_current.hasClips || m_current.hasAdjustments)
+                const int stride = (doc.hasGroups || doc.hasClips || doc.hasAdjustments)
                     ? Raster::Side : rect.w;
                 for (int x = rect.x; x < right; x += stride) {
                     const int end = std::min(x + stride, right);
-                    compositeStack<Raster::Side>(m_current, out + (x - rect.x), end - x, y, x, nullptr,
+                    compositeStack<Raster::Side>(doc, out + (x - rect.x), end - x, y, x, nullptr,
                                                 [&](int index, Pixel *target) {
-                        compositeLayer(index, x, end, y, target);
+                        compositeLayer(doc.layers[index], x, end, y, target);
                     });
                 }
             } else if (!useGraph) {
-                if (view.background >= 0) compositeLayer(view.background, rect.x, right, y, out);
+                if (view.background >= 0) compositeLayer(doc.layers[view.background], rect.x, right, y, out);
                 for (int i = 0; i < view.count; ++i) {
                     const auto [index, tint] = view.ghosts[i];
-                    compositeGhost(index, tint, view.tint, rect.x, right, y);
+                    compositeGhost(doc.layers[index], tint, view.tint, rect.x, right, y);
                 }
-                compositeLayer(view.active, rect.x, right, y, out);
+                compositeLayer(doc.layers[view.active], rect.x, right, y, out);
             }
             for (int x = rect.x; x < rect.x + rect.w; ++x) {
                 const int at = row + x;
@@ -711,19 +710,40 @@ void DesktopRaster::refresh(const FrameView &view)
 
 const Pixel *DesktopRaster::render()
 {
-    refresh();
+    refresh(m_current);
     return m_composite.data();
 }
 
 const uint8_t *DesktopRaster::renderFrame()
 {
-    refresh();
+    refresh(m_current);
     return m_frame.data();
 }
 
 DirtyRectList DesktopRaster::beginRenderTiles(bool forceFull, const FrameView &view)
 {
-    refresh(view);
+    if (view.opacityIndex >= 0) {
+        if (painting() || !hasLayer(view.opacityIndex) || m_current.layers[view.opacityIndex].background ||
+            view.opacity < 0 || view.opacity > 255) throw std::invalid_argument("Invalid layer opacity preview");
+        // Only the small layer descriptors change. Pixels, history and the current document
+        // remain untouched. A filter crossing zero changes the required projection margin.
+        Document preview = m_current;
+        auto &layer = preview.layers[view.opacityIndex];
+        layer.opacity = view.opacity;
+        if (layer.kind == LayerKind::Adjustment && !preview.resolveNodes())
+            throw std::logic_error("Invalid adjustment preview");
+        try {
+            refresh(preview, view);
+        } catch (...) {
+            markFull();
+#ifdef REVERIE_KRITA
+            m_graph.reset();
+#endif
+            throw;
+        }
+    } else {
+        refresh(m_current, view);
+    }
     DirtyRectList result = m_damage;
     if (forceFull) {
         result = {};

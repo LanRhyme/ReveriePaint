@@ -217,7 +217,7 @@ bool DesktopRaster::encloseAndFill(std::vector<int32_t> points, const EncloseFil
         const int x = std::max(0, left - halo), y = std::max(0, top - halo);
         const int width = std::min(m_current.width, left + w + halo) - x;
         const int height = std::min(m_current.height, top + h + halo) - y;
-        projectArea(m_current, 0, {x, y, width, height}, true);
+        projectArea(m_current, {x, y, width, height}, true);
         for (int j = 0; j < h; ++j) {
             const auto *row = m_filterArea.pixels.data() + (top + j - y) * width + left - x;
             std::copy_n(row, w, colors.data() + j * w);

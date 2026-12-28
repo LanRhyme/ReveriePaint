@@ -207,6 +207,9 @@ struct FrameView {
     int count = 0;
     std::array<std::pair<int, Pixel>, MaxGhosts> ghosts{}; // layer, tint RGB with opacity in alpha
 
+    int opacityIndex = -1; // Display-only override, including for isolated frames and ghosts.
+    int opacity = 255;
+
     bool valid(const Document &doc) const;
     bool operator==(const FrameView &other) const;
 };
@@ -495,12 +498,12 @@ private:
     void commit(Document next, size_t cost = 0, bool restoreSelection = false);
     void commitLayer(std::shared_ptr<Raster> image, const SelectionRegion *selection = nullptr);
     void commitResize(Document next);
-    void refresh(const FrameView &view = {});
-    void compositeLayer(int index, int left, int right, int y, Pixel *out);
+    void refresh(const Document &doc, const FrameView &view = {});
+    void compositeLayer(const Layer &layer, int left, int right, int y, Pixel *out);
     template<int Capacity, class Draw>
     void compositeStack(const Document &doc, Pixel *dst, int count, int y, int left, const int *cols,
                         Draw draw, LayerArea *area = nullptr) const;
-    void compositeGhost(int index, Pixel tint, int strength, int left, int right, int y);
+    void compositeGhost(const Layer &layer, Pixel tint, int strength, int left, int right, int y);
     static Pixel layerPixel(Pixel dst, Pixel src, const Layer &layer);
     static Pixel framePixel(const Layer &layer, const Layer *paper, Pixel src, Pixel under);
     template<class Adjust>
@@ -552,7 +555,7 @@ private:
     std::shared_ptr<PresetLibrary> m_library;
     std::shared_ptr<KritaGraph> m_graph;
     std::shared_ptr<PresetStroke> m_preset;
-    void syncGraph();
+    void syncGraph(const Document &doc);
     void project(DirtyRect rect);
     void movePreset(const float *samples, int count, const int *times = nullptr);
 #endif
@@ -583,7 +586,7 @@ private:
     DirtyRectList m_damage; // recomposited pixels not yet consumed by the tile publisher
     FrameView m_projection;
     LayerArea m_filterArea;
-    void projectArea(const Document &doc, int first, DirtyRect rect, bool skipPaper = false);
+    void projectArea(const Document &doc, DirtyRect rect, bool skipPaper = false);
     std::vector<Pixel> m_composite;
     std::vector<uint8_t> m_frame;
     std::vector<uint8_t> m_thumbnail;

@@ -628,6 +628,15 @@ object ReverieCoreBridge {
         outRects: IntArray, forceFull: Boolean, active: Int, background: Int, tint: Int, ghosts: IntArray,
     ): Int
 
+    /**
+     * Full, display-only opacity projection (0..255). Use -1, -1, 0 and empty ghosts for the
+     * whole stack or the same frame parameters as beginFrameTiles. Read via renderTile in this
+     * dispatch. Returning to a regular projection refreshes the entire canvas.
+     */
+    external fun beginOpacityTiles(
+        outRects: IntArray, index: Int, opacity: Int, active: Int, background: Int, tint: Int, ghosts: IntArray,
+    ): Int
+
     /** Premultiplied BGRA, tightly packed. Pass the actual size of partial edge tiles. */
     external fun renderTile(bgra: ByteArray, left: Int, top: Int, width: Int, height: Int): Boolean
 
