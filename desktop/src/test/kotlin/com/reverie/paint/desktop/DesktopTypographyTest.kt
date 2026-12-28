@@ -5,7 +5,6 @@ import androidx.compose.ui.unit.IntSize
 import com.reverie.paint.document.MAX_LAYER_TEXT_ITEMS
 import com.reverie.paint.document.MAX_TEXT_ITEM_LENGTH
 import com.reverie.paint.model.TypographyConfig
-import java.awt.Font
 import java.awt.Rectangle
 import kotlin.math.abs
 import kotlin.test.Test
@@ -117,6 +116,11 @@ class DesktopTypographyTest {
     }
 
     @Test
+    fun monospaceResolvesToUsableLatinGlyphsEvenWhenTheRuntimeAliasIsMissing() {
+        assertEquals(-1, DesktopTypography.monospace.canDisplayUpTo("kmp 0123456789"))
+    }
+
+    @Test
     fun importedFontsAreLookedUpOnlyByIdAndSystemFamiliesRemainAvailable() {
         for (name in listOf("default", "serif", "monospace", "sans", "cursive")) {
             val preset = sample.copy(fontFamilyName = "system:$name", text = "Abc 汉字")
@@ -126,7 +130,7 @@ class DesktopTypographyTest {
         val known = sample.copy(fontFamilyName = "system:monospace")
         val resolver = { id: String ->
             assertEquals("custom_14", id)
-            Font(Font.MONOSPACED, Font.PLAIN, 1)
+            DesktopTypography.monospace
         }
         assertEquals(DesktopTypography.measure(known), DesktopTypography.measure(extra, resolver))
         assertContentEquals(render(known), DesktopTypography.render(listOf(extra), width, height, 1.0, resolver))

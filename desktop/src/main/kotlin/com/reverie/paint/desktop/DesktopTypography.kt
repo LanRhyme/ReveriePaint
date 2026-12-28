@@ -33,19 +33,36 @@ internal object DesktopTypography {
         val stream = checkNotNull(javaClass.getResourceAsStream("/fonts/LXGWWenKaiLite-Regular.ttf"))
         stream.use { Font.createFont(Font.TRUETYPE_FONT, it) }
     }
-    private val system = Font(Font.DIALOG, Font.PLAIN, 1)
+    private val available by lazy {
+        GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames(Locale.ROOT).toSet()
+    }
+
+    // Some compact Windows runtimes enumerate physical fonts but their logical aliases lack even Latin glyphs.
+    private fun logical(name: String, vararg alternatives: String): Font {
+        val font = Font(name, Font.PLAIN, 1)
+        if (font.canDisplayUpTo("Aa09") < 0) return font
+        return alternatives.firstNotNullOfOrNull { family ->
+            if (family in available) Font(family, Font.PLAIN, 1).takeIf { it.canDisplayUpTo("Aa09") < 0 } else null
+        } ?: bundled
+    }
+
+    private val system by lazy { logical(Font.DIALOG, "Segoe UI", "Arial", "DejaVu Sans", "Liberation Sans") }
+    private val sans by lazy { logical(Font.SANS_SERIF, "Arial", "DejaVu Sans", "Liberation Sans") }
+    private val serif by lazy { logical(Font.SERIF, "Times New Roman", "DejaVu Serif", "Liberation Serif") }
+    internal val monospace by lazy {
+        logical(Font.MONOSPACED, "Consolas", "Courier New", "DejaVu Sans Mono", "Liberation Mono")
+    }
     private val cursive by lazy {
-        val available = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames(Locale.ROOT)
         val face = listOf("Segoe Script", "URW Chancery L", "Z003", "Comic Sans MS").firstOrNull { it in available }
         if (face != null) Font(face, Font.PLAIN, 1) else bundled
     }
 
     private fun family(name: String, imported: (String) -> Font?): Font = when (textFontId(name)) {
         "bundled:lxgw_wenkai" -> bundled
-        "system:serif" -> Font(Font.SERIF, Font.PLAIN, 1)
-        "system:monospace" -> Font(Font.MONOSPACED, Font.PLAIN, 1)
+        "system:serif" -> serif
+        "system:monospace" -> monospace
         "system:cursive" -> cursive
-        "system:sans" -> Font(Font.SANS_SERIF, Font.PLAIN, 1)
+        "system:sans" -> sans
         "system:default" -> system
         // The host may look up a family ID in its own local catalog. Never open a project's fontPath.
         else -> imported(name) ?: system
