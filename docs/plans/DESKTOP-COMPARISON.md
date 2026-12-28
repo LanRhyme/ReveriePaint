@@ -110,7 +110,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 |---|---|---|
 | 笔刷工作台 → 素材导入和筛选 | A PaintViewModelBrushIO、ImageImportHelper、BrushStudioTabs、BrushStudioTips，S PaintingPatternGrid，D BrushImage、DesktopBrushAssets、TipFiles。素材导入后保留分类，支持 16 位 PNG 和 JPEG，普通版自定义笔尖也可使用 JPEG | DesktopHighDepthBrushPngTest、DesktopBrushAssetsTest、TipFilesTest、PaintingPanelSceneTest.textureAndBothTipPickersKeepTheirCategoryWhenImportChangesTheSelection |
 | 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、PAT。设置与画布、试画板相连 | DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
-| 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG 和静态 GBR。普通版含 118 个内置纹理和 153 个静态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。动态 GIH 和 KPP 预设仍取决于 Krita 版 |
+| 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG 和静态 GBR。用 PaintingBrushTipFlips 调整水平和垂直随机翻转。普通版含 118 个内置纹理和 153 个静态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。动态 GIH 和 KPP 预设仍取决于 Krita 版 |
 | 图层 → 添加或调整滤镜 | S PaintingLayerFilter、D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。可按住画布对比原图、横拖调参、取消预览、修改已有参数和随 ORA 重开 | StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
 | 图层 → 蒙版锁定和命名 | A LayerListView、LayerRow、LayerDetailPanel，S StudioLayers、PaintingMaskOperations，D DesktopEdits、OpenRaster。双击行名修改宿主，详情和菜单可修改选中蒙版 | 桌面用宿主附带的蒙版存储，使用 ORA 扩展字段，尚无 Android 独立蒙版节点 | StudioLayerMaskSceneTest、DesktopMaskAttributesTest、DesktopSessionTest、ProjectArchiveCodecTest |
 | 图层 → 背景设置 | A LayerDetailPanel、ReverieCoreLayers，S StudioLayerColor、PaintingLayerBackgroundColor，D DesktopRaster。按背景标记识别，保留改色，禁用改名、混合与不透明度编辑 | 混合像素背景无法安全改色时不显示色块 | DesktopLayerPropertiesTest、PaintingPanelSceneTest.backgroundPickerUsesTheProtectedPaperColorAndConfirmsOnceFromTheQuickPanel |
@@ -429,3 +429,13 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 修复 `b735612b`。Android 主分支 `PaintViewModelShortcuts` 用处理时刻的 uptime 差，按键期间已落笔或超过阈值就恢复原工具。桌面原先也按处理时刻计算，快捷键松开后在界面队列中的等待时间被计入了长按。桌面现在优先按同一按键的两个 AWT 事件时间戳计算。任意一端缺失、非正或时间倒退都使用原来的单调时钟，两种时钟不混算。缩放和按键连发的时钟不变。
 - 950 × 620 中文专业工作区，默认阈值 280 毫秒。外部窗口测试在 G 松开事件送入 Compose 前等待 650 毫秒。先轻点 Shift+G，按 B 选画笔，再按住 Shift+G 并松手。修复前 Linux 和 Wine64 分别轻点 91、22 毫秒，界面到 780、694 毫秒才继续处理，两端错误恢复画笔。修复后分别轻点 22、24 毫秒，到 822、805 毫秒才继续处理，两端均保留渐变浮条。分别按住 1,646 和 1,734 毫秒后，两端均还原画笔。
 - 比较修复前 1 对和修复后 5 对截图，画布 [90, 642) × [160, 508) 的 6 对画面完全相同，操作不改动作品。修复后，轻点松手与长按期间的浮条在每个平台内逐像素一致。另有 5 项测试覆盖阈值边界、异常时间、先松修饰键及笔画结束时恢复。Windows 便携包在 Wine64 中运行，未测试原生 Windows。
+
+### 普通桌面副笔尖的随机翻转
+
+- 代码 `9f2c43fc`。Android 主分支 `BrushStudioTabsExtra` 的双轴开关在 `PresetPropertyMap` 中共用一个 fuzzy 传感器。普通桌面复用 `PaintingBrushTipFlips`。每个副笔尖印点选择保持原方向或翻转启用的轴，双轴开启时同时翻转。蒙版原图和主笔尖不变。按本地笔画序号和印点序号生成决定，连续 64 点的整块中保留两种方向。对称分支共用同一次决定，裁剪和零压段保持步进，原地补压沿用前一方向。低层渲染器与 Krita 的随机序列不同。
+- 使用非对称 3 × 2 透明 PNG 的六个不同 Alpha 值，逐个读取画布和试画板各 64 个笔印。分别验证关闭、仅 X、仅 Y、双轴、恢复、清缓存后旋转 180° 再开 X，点阵只允许对应方向。比较画布镜像分支、预览和提交，分别撤销试画与画布。偏好文件兼容缺键或无效字段，重置纹理不动蒙版。
+- 实窗使用 950 × 620 中文专业工作区，载入此前由静态 GBR 导入的圆环与直角副笔尖，关闭纹理。工作台 → 双重画笔 → 更换掩膜笔尖，从 Halo 切为 Step。直径 24 px，大小比例 1，间距 125%。从 x=600 到 905 分别试画关闭、水平、双轴、垂直、关闭五条横线。参数变化时会清空旧试画，与主分支 `BrushStudioScratchpad` 的参数监听一致。撤销第五条后检查空白试画板，重新开启双轴再画。
+- 返回画布，在原始像素倍率下从 (115, 303) 拖至 (603, 303)，撤销、重做再撤销。关闭应用后使用同一配置重新打开，检查自定义笔尖缩略图、两个开关和重启后的实际落笔。最初一次 Linux 虚拟窗口返回负边距，内容区不稳定，操作前即中止。后续按各自窗口装饰设置外框，以连续三次内容区读数稳定作为截图前提。
+- Linux x64 和 Windows x64 便携包（Wine64）各记录 22 帧，原始 ORA 字节未变。工作台取 [580, 923) × [117, 565)，画布取 [90, 642) × [160, 508)。共 16 对取样区逐像素一致，包括全部已落笔的画面。5 对空试画板各有 868 个差异像素，全部在提示文字 [691, 811) × [338, 351)。另 1 对打开笔尖选择器时相差 13,792 个像素。全窗口相差 13,780–66,631 个像素。
+- 按照各个直角印点内深色像素重心与外框中心的相对位置判定方向。试画板每笔 11 点，关闭时均为原方向，仅 X 时有 8 个水平翻转，仅 Y 时有 8 个垂直翻转，双轴时有 8 个同时翻转。画布 17 点，重做后逐像素还原，撤销后恢复底色。重启后两端均保留 Step 及双轴开启，重新试画 11 点并再次检测到两种朝向。次数只描述本次样本。
+- 开发期间一次 Windows 构建结束后检测到 Kotlin 源码已增加两个翻转参数，旧包仍使用上轮描述符。该包仅用于快捷键复测。重新构建 Linux 和 Windows 包后，111 个桌面 JNI 源码签名、JVM 描述符及两端导出与运行依赖均通过。Linux 桌面和共享模块 1,601 项、Wine64 桌面 718 项、Android 宿主 520 项通过，应用 3,008 项中跳过 33 项，无失败。未覆盖原生 Windows、Android 真机及可选 Krita 运行库。
