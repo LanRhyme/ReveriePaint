@@ -3,6 +3,7 @@ package com.reverie.paint.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import top.reverienook.revo.ui.RevoGlassHost
 import top.reverienook.revo.ui.RevoSnackbarHost
 import top.reverienook.revo.ui.RevoSnackbarHostState
@@ -111,6 +112,12 @@ private fun DesktopStatistics(prefs: DesktopPreferences, artworks: List<HomeArtw
     )
 }
 
+// Newer works can sort ahead of a folder during the initial scan. Follow its old key only if
+// the user has already scrolled. Never interrupt a drag or fling when another batch arrives.
+internal fun LazyGridState.beforeGalleryBatch() {
+    if (!isScrollInProgress && !canScrollBackward) requestScrollToItem(0)
+}
+
 private data class GalleryScan(val artworks: List<HomeArtwork>, val complete: Boolean)
 
 @Composable
@@ -121,6 +128,7 @@ internal fun DesktopHome(controller: DesktopController) {
     var overlay by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
     val grid = rememberGalleryGridState(prefs.galleryFolders.current)
+    val activeGrid by rememberUpdatedState(grid)
     var generation by remember { mutableIntStateOf(0) }
     val files = prefs.gallery
     val scan by produceState(GalleryScan(emptyList(), false), files, generation) {
@@ -129,6 +137,7 @@ internal fun DesktopHome(controller: DesktopController) {
         val batches = files.chunked(12)
         for ((index, batch) in batches.withIndex()) {
             found += withContext(Dispatchers.IO) { batch.mapNotNull(::readGalleryEntry) }
+            activeGrid.beforeGalleryBatch()
             value = GalleryScan(found.toList(), index == batches.lastIndex)
         }
         if (files.isEmpty()) value = GalleryScan(emptyList(), true)
