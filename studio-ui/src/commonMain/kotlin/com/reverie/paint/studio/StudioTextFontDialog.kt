@@ -176,6 +176,17 @@ private fun systemPreview(id: String) = when (id) {
 }
 
 @Composable
+internal fun rememberTextPreviewFont(host: StudioTextFonts?, id: String): FontFamily {
+    if (host == null) return systemPreview(id)
+    return key(host, id) {
+        val preview by produceState<FontFamily>(systemPreview(id)) {
+            value = host.preview(id) ?: systemPreview(id)
+        }
+        preview
+    }
+}
+
+@Composable
 private fun FontCard(
     font: StudioTextFont,
     host: StudioTextFonts?,
@@ -187,9 +198,7 @@ private fun FontCard(
     val colors = RevoTheme.colors
     val shape = RevoTheme.corners.smoothShape(8.dp)
     val border = if (selected) colors.accent else colors.hairline
-    val preview by produceState<FontFamily>(systemPreview(font.id), host, font.id) {
-        value = host?.preview(font.id) ?: systemPreview(font.id)
-    }
+    val preview = rememberTextPreviewFont(host, font.id)
     Row(
         modifier = Modifier.fillMaxWidth().clip(shape)
             .background(if (selected) colors.accent.copy(alpha = .14f) else colors.panel)

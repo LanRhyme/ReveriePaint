@@ -15,6 +15,13 @@ import org.jetbrains.compose.resources.getString
 
 private fun DesktopFontEntry.toChoice() = StudioTextFont(id, displayName)
 
+// The menu and empty-canvas prompt use the same bundled face. Load it on the IO dispatcher only once.
+private val bundledPreview by lazy {
+    DesktopTypography::class.java.getResourceAsStream("/fonts/LXGWWenKaiLite-Regular.ttf")?.use {
+        FontFamily(Font("bundled:lxgw_wenkai", it.readBytes()))
+    }
+}
+
 @Composable
 internal fun rememberTextFonts(controller: DesktopController): StudioTextFonts {
     val store = controller.prefs.fonts
@@ -34,13 +41,14 @@ internal fun rememberTextFonts(controller: DesktopController): StudioTextFonts {
     return remember(store) {
         StudioTextFonts(
             list = { catalog },
-            importFont = {
+            importFont = choose@{
                 val title = getString(Res.string.typography_font_import_btn)
-                val file = withContext(Dispatchers.Swing) {
-                    assetChooser(controller.owner, controller.prefs.directory, title, store.extensions, save = false)
-                        ?.also { controller.prefs.directory = it.parentFile }
-                }
-                if (file == null) null else try {
+                try {
+                    // A manually typed name can bypass the Swing filter and fail extension validation here.
+                    val file = withContext(Dispatchers.Swing) {
+                        assetChooser(controller.owner, controller.prefs.directory, title, store.extensions, save = false)
+                            ?.also { controller.prefs.directory = it.parentFile }
+                    } ?: return@choose null
                     val choice = withContext(Dispatchers.IO) { store.importFont(file).toChoice() }
                     catalog = catalog.filterNot { it.id == choice.id } + choice
                     editor.refreshFonts()
@@ -66,13 +74,11 @@ internal fun rememberTextFonts(controller: DesktopController): StudioTextFonts {
             preview = { id ->
                 withContext(Dispatchers.IO) {
                     try {
-                        val bytes = when {
-                            id == "bundled:lxgw_wenkai" -> DesktopTypography::class.java
-                                .getResourceAsStream("/fonts/LXGWWenKaiLite-Regular.ttf")?.use { it.readBytes() }
-                            id.startsWith("custom_") -> store.bytes(id)
+                        when {
+                            id == "bundled:lxgw_wenkai" -> bundledPreview
+                            id.startsWith("custom_") -> store.bytes(id)?.let { FontFamily(Font(id, it)) }
                             else -> null
                         }
-                        bytes?.let { FontFamily(Font(id, it)) }
                     } catch (_: IOException) {
                         null
                     }

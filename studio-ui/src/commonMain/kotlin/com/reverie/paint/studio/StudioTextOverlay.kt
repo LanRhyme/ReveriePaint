@@ -30,6 +30,7 @@ import com.reverie.paint.model.TypographyConfig
 import com.reverie.paint.model.TypographySnapGuide
 import com.reverie.paint.model.layoutVerticalText
 import com.reverie.paint.model.plugin.parseHexColor
+import com.reverie.paint.model.textFontId
 import com.reverie.paint.studio.resources.Res
 import com.reverie.paint.studio.resources.typography_empty_placeholder
 import org.jetbrains.compose.resources.stringResource
@@ -48,21 +49,21 @@ internal fun rememberStudioTextPlaceholder(
     val measurer = rememberTextMeasurer(cacheSize = 16)
     // A drag or rotation only moves the measured label in the document.
     val display = config.copy(text = label, posX = 0f, posY = 0f, rotationDeg = 0f)
-    return remember(measurer, display, opacity) { measurer.measurePlaceholder(display, opacity) }
+    val family = rememberTextPreviewFont(LocalStudioTextFonts.current, textFontId(display.fontFamilyName))
+    return remember(measurer, display, opacity, family) { measurer.measurePlaceholder(display, opacity, family) }
 }
 
-private fun TextMeasurer.measurePlaceholder(config: TypographyConfig, opacity: Float): StudioTextPlaceholder {
+private fun TextMeasurer.measurePlaceholder(
+    config: TypographyConfig,
+    opacity: Float,
+    family: FontFamily,
+): StudioTextPlaceholder {
     // Font dimensions are document pixels. The canvas transform already includes zoom and display density.
     val density = Density(1f)
     val color = Color(parseHexColor(config.textColor) ?: 0xff000000.toInt())
     val style = TextStyle(
         color = color.copy(alpha = .45f * opacity.coerceIn(0f, 1f)),
-        fontFamily = when (config.fontFamilyName) {
-            "system:monospace", "monospace" -> FontFamily.Monospace
-            "system:serif", "system:serif_cjk", "serif" -> FontFamily.Serif
-            "system:sans", "sans-serif" -> FontFamily.SansSerif
-            else -> FontFamily.Default
-        },
+        fontFamily = family,
         fontSize = config.fontSize.sp,
         fontWeight = if (config.isBold) FontWeight.Bold else FontWeight.Normal,
         fontStyle = if (config.isItalic) FontStyle.Italic else FontStyle.Normal,

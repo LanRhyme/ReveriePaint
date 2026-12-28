@@ -6,12 +6,14 @@ package com.reverie.paint.studio
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.IntSize
 import com.reverie.paint.model.SnapGuideType
 import com.reverie.paint.model.TypographyConfig
@@ -61,6 +63,27 @@ class StudioTextOverlaySceneTest {
         assertTrue(pixels[220, 2].red > pixels[2, 206].red)
         assertEquals(Color.Black, pixels[220, 222])
         assertEquals(Color.Black, pixels[242, 206])
+    }
+
+    @Test fun emptyPromptUsesTheSelectedFaceAndDoesNotLoadFontsForCommittedContent() {
+        val requests = mutableListOf<String>()
+        val host = StudioTextFonts(
+            list = { emptyList() },
+            importFont = { null },
+            delete = { false },
+            preview = { requests.add(it); FontFamily.Monospace },
+        )
+        for (name in listOf("bundled:lxgw_wenkai", "custom_ink", "serif")) {
+            val draft = TypographyConfig(fontFamilyName = name)
+            render {
+                CompositionLocalProvider(LocalStudioTextFonts provides host) {
+                    assertNull(rememberStudioTextPlaceholder(draft.copy(text = "ink"), 1f))
+                    checkNotNull(rememberStudioTextPlaceholder(draft, 1f))
+                    Canvas(Modifier.fillMaxSize()) {}
+                }
+            }
+        }
+        assertEquals(listOf("bundled:lxgw_wenkai", "custom_ink", "system:serif"), requests)
     }
 
     @Test fun emptyLabelFitsTheMeasuredFrameAndFollowsBrushOpacityInBothOrientations() {
