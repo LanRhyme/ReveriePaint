@@ -4,6 +4,7 @@ package com.reverie.paint.studio
 import androidx.compose.ui.input.key.Key
 import com.reverie.paint.model.ShortcutRepeat
 import com.reverie.paint.model.releaseTemporaryTool
+import com.reverie.paint.model.shortcutBrushSize
 import kotlin.time.TimeSource
 
 /** Per-window input captures. Match releases by physical key even if a modifier was released first. */
@@ -18,7 +19,10 @@ internal class StudioKeyboard(private val state: StudioState) {
     private var hold: Hold? = null
     private var contactTool: StudioTool? = null
     var pendingPress: PendingCanvasPress? = null
-    val contact get() = contactTool != null
+    private class SizeDrag(val x: Float, val density: Float, val initial: Double, val requested: Float)
+    private var sizeDrag: SizeDrag? = null
+    val resizing get() = sizeDrag != null
+    val contact get() = contactTool != null || resizing
     val zooming get() = contactTool == StudioTool.Zoom
     val holding get() = hold != null
 
@@ -34,6 +38,7 @@ internal class StudioKeyboard(private val state: StudioState) {
         state.tool == tool && (tool != StudioTool.LinearGradient || state.gradient.kind == 0)
 
     fun accept(key: Key, action: StudioAction, time: Long = now): Boolean {
+        if (resizing && action != Command.Close) return false
         if (contact && action == InkAction.ToggleEraser) return false
         if ((action == Command.ZoomIn || action == Command.ZoomOut) && (contact || state.viewport.locked)) return false
         if (key == last) {
@@ -83,6 +88,19 @@ internal class StudioKeyboard(private val state: StudioState) {
         return true
     }
 
+    fun beginSizeDrag(x: Float, density: Float) {
+        state.viewport.shortcutZoom.reset()
+        state.toolPreview.clear()
+        sizeDrag = SizeDrag(x, density, state.diameter.toDouble(), state.requestedDiameter)
+    }
+
+    fun dragSize(x: Float) {
+        val drag = sizeDrag ?: return
+        val value = shortcutBrushSize(drag.initial, x - drag.x, drag.density)
+        state.diameter = value.coerceAtMost(MAX_PRESET_DIAMETER).toFloat()
+        state.toolPreview.showBrushSize()
+    }
+
     fun down(tool: StudioTool) {
         state.viewport.shortcutZoom.reset()
         state.toolPreview.clear()
@@ -92,6 +110,7 @@ internal class StudioKeyboard(private val state: StudioState) {
     }
 
     fun up() {
+        sizeDrag = null
         pendingPress = null
         contactTool = null
         if (hold?.released == true) finish(now)
@@ -99,6 +118,8 @@ internal class StudioKeyboard(private val state: StudioState) {
 
     /** Focus loss, cancellation and canvas disposal must leave no captures behind. */
     fun cancel() {
+        sizeDrag?.let { state.restoreBrushDiameter(it.requested) }
+        sizeDrag = null
         state.viewport.shortcutZoom.reset()
         state.toolPreview.clear()
         last = null

@@ -46,4 +46,6 @@
     <string name="shortcut_space_hint">默认按住空格拖动就能挪动画布喵。</string>
     <string name="shortcut_mod_tab">修饰键</string>
     <string name="shortcut_threshold">长按阈值 · %1$d 毫秒</string>
+    <string name="shortcut_section_view_zoom">缩放</string>
+    <string name="shortcut_drag_size">拖动调笔径</string>
 </resources>

@@ -244,6 +244,8 @@ private fun ColumnScope.Gestures(behavior: ShortcutBehavior, onChange: (Shortcut
     val rows = listOf(
         Res.string.use_space to "Space + $drag",
         Res.string.sample_shortcut to "Alt + $drag",
+        Res.string.shortcut_drag_size to "Ctrl + Alt + $drag",
+        Res.string.shortcut_section_view_zoom to "Ctrl + Space + $drag",
         Res.string.free_drag to "Shift + $drag",
         Res.string.use_scroll to stringResource(Res.string.wheel),
     )

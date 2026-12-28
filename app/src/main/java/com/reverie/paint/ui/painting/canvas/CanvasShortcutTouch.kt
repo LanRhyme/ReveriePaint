@@ -8,7 +8,7 @@ import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.DragAction
 import com.reverie.paint.model.Tool
-import kotlin.math.exp
+import com.reverie.paint.model.shortcutBrushSize
 
 internal fun ShortcutInput.contactTool(): Tool? = when (action) {
     DragAction.ZOOM -> Tool.ZOOM
@@ -48,8 +48,8 @@ internal fun CanvasTouchView.handleShortcutTouch(event: MotionEvent): Boolean {
     if (!input.resizing) return false
     when (event.actionMasked) {
         MotionEvent.ACTION_MOVE -> {
-            val factor = exp(((event.x - input.sizeX) / (120f * density)).toDouble())
-            owner.updateBrushSize(input.sizeBefore * factor, commit = false)
+            val size = shortcutBrushSize(input.sizeBefore, event.x - input.sizeX, density)
+            owner.updateBrushSize(size, commit = false)
             owner.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_SIZE)
         }
         MotionEvent.ACTION_UP -> owner.updateBrushSize(owner.brushSize)

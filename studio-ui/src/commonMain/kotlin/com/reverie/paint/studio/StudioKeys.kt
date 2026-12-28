@@ -9,9 +9,9 @@ fun StudioState.cancelShortcutInput() = keyboard.cancel()
 /** Called synchronously for an accepted zoom key. Buttons use StudioViewport.zoom instead. */
 fun StudioState.zoomFromShortcut(increase: Boolean) = keyboard.zoom(increase)
 
-/** A captured zoom release must not turn into a tap after Escape. */
-fun StudioState.cancelZoomContact(): Boolean {
-    if (!keyboard.zooming) return false
+/** Release captured drags before handling Escape in any panel or in the active tool. */
+fun StudioState.cancelShortcutDrag(): Boolean {
+    if (!keyboard.zooming && !keyboard.resizing) return false
     keyboard.cancel()
     return true
 }
@@ -29,14 +29,13 @@ fun studioKey(
         return true
     }
     if (event.type == KeyEventType.KeyUp) return state.keyboard.release(event.key)
-    if (state.editingText || event.type != KeyEventType.KeyDown || event.isAltPressed || event.isMetaPressed) {
-        return false
-    }
+    if (state.editingText || event.type != KeyEventType.KeyDown) return false
+    if (event.key == Key.Escape && state.cancelShortcutDrag()) return true
+    if (event.isAltPressed || event.isMetaPressed) return false
     if (event.key == Key.Spacebar && !(event.isCtrlPressed && event.isShiftPressed)) {
         state.handHeld = true
         return true
     }
-    if (event.key == Key.Escape && state.cancelZoomContact()) return true
     val moving = state.selectionMoveOrigin != null
     if (event.key == Key.Escape && (drawing || state.keyboard.holding || moving)) {
         if (drawing || moving) cancel()

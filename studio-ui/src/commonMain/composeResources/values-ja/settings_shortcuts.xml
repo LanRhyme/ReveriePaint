@@ -46,4 +46,6 @@
     <string name="shortcut_space_hint">初期設定では、スペースキーを押しながらドラッグするとキャンバスが移動します。</string>
     <string name="shortcut_mod_tab">修飾キー</string>
     <string name="shortcut_threshold">長押しの判定時間 · %1$d ミリ秒</string>
+    <string name="shortcut_section_view_zoom">ズーム</string>
+    <string name="shortcut_drag_size">ドラッグでブラシサイズを調整</string>
 </resources>

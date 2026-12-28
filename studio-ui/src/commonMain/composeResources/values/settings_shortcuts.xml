@@ -46,4 +46,6 @@
     <string name="shortcut_space_hint">By default, hold Space and drag to pan the canvas.</string>
     <string name="shortcut_mod_tab">Modifiers</string>
     <string name="shortcut_threshold">Hold delay · %1$d ms</string>
+    <string name="shortcut_section_view_zoom">Zoom</string>
+    <string name="shortcut_drag_size">Adjust brush size</string>
 </resources>

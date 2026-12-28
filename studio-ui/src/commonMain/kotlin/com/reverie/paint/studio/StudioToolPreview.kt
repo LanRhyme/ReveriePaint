@@ -40,23 +40,34 @@ internal fun StudioState.updateToolOpacity(owner: StudioTool, value: Double) {
 }
 
 internal class StudioToolPreview {
-    var visible by mutableStateOf(false)
-        private set
-    var size by mutableStateOf(false)
-        private set
-    var flow by mutableStateOf(false)
-        private set
+    private enum class Kind { ToolSize, BrushSize, Opacity, Flow }
+
+    private var kind by mutableStateOf<Kind?>(null)
+    val visible get() = kind != null
+    val brushSize get() = kind == Kind.BrushSize
+    val size get() = brushSize || kind == Kind.ToolSize
+    val flow get() = kind == Kind.Flow
     var pinned by mutableStateOf(false)
         private set
     var revision by mutableLongStateOf(0L)
         private set
 
+    /** A canvas size drag adjusts the brush even while shape or liquify is selected. */
+    fun showBrushSize() = show(Kind.BrushSize, pinned = false)
+
     fun show(size: Boolean, pinned: Boolean = false, flow: Boolean = false) {
+        val kind = when {
+            size -> Kind.ToolSize
+            flow -> Kind.Flow
+            else -> Kind.Opacity
+        }
+        show(kind, pinned)
+    }
+
+    private fun show(kind: Kind, pinned: Boolean) {
         if (!pinned || !this.pinned) revision++
-        this.size = size
-        this.flow = flow && !size
+        this.kind = kind
         this.pinned = pinned
-        visible = true
     }
 
     fun release() {
@@ -64,9 +75,8 @@ internal class StudioToolPreview {
     }
 
     fun clear() {
-        visible = false
+        kind = null
         pinned = false
-        flow = false
     }
 }
 
@@ -81,7 +91,7 @@ internal fun StudioToolPreviewOverlay(state: StudioState, modifier: Modifier = M
             if (!preview.pinned && preview.revision == revision) preview.clear()
         }
     }
-    val liquify = preview.size && state.tool == StudioTool.Liquify
+    val liquify = preview.size && !preview.brushSize && state.tool == StudioTool.Liquify
     val accent = RevoTheme.colors.accent
     PaintingCirclePreview(
         visible = !state.busy,
@@ -91,8 +101,12 @@ internal fun StudioToolPreviewOverlay(state: StudioState, modifier: Modifier = M
             else -> state.color.copy(alpha = state.toolOpacity.toFloat())
         },
         diameterPx = if (preview.size) ({
-            val width = if (state.tool.shapeType != null) state.shapeOptions.strokeWidth else state.cursorDiameter
-            width * state.viewport.scale
+            val width = when {
+                preview.brushSize -> state.diameter
+                state.tool.shapeType != null -> state.shapeOptions.strokeWidth
+                else -> state.cursorDiameter
+            }
+            width * state.viewport.scale.coerceAtLeast(.001f)
         }) else null,
         speed = state.appearance.speed,
         modifier = modifier,

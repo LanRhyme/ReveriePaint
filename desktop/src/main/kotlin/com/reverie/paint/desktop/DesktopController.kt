@@ -210,7 +210,7 @@ internal class DesktopController(
         // Key-up must still release any tool held before the editor took focus.
         if (state.editingText && event.type == KeyEventType.KeyDown) return false
         if (event.key == Key.Escape && event.type == KeyEventType.KeyDown &&
-            (state.cancelZoomContact() || state.cancelOverlayDrag())
+            (state.cancelShortcutDrag() || state.cancelOverlayDrag())
         ) return true
         if (state.lasso.active && event.type == KeyEventType.KeyDown) {
             when (event.key) {
@@ -406,6 +406,7 @@ internal class DesktopController(
     }
 
     private fun guard(autoSave: Boolean = false, proceed: () -> Unit) {
+        state.cancelShortcutDrag()
         session.settled {
             when {
                 !state.document.modified -> proceed()

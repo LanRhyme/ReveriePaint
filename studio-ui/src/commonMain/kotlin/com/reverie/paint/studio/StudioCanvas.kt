@@ -242,7 +242,7 @@ internal fun rememberChecker(): Brush {
     }
 }
 
-private enum class Gesture { None, Pan, Rotate, Zoom, Guide, Pending, Draw }
+private enum class Gesture { None, Pan, Rotate, Zoom, Size, Guide, Pending, Draw }
 
 /** Keep only the original sample. Crossing the screen-space slop starts the stroke at that point. */
 internal class PendingCanvasPress(
@@ -343,7 +343,8 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                             continue
                         }
                     }
-                    if ((gesture == Gesture.Rotate || gesture == Gesture.Zoom || gesture == Gesture.Guide) &&
+                    if ((gesture == Gesture.Rotate || gesture == Gesture.Zoom ||
+                            gesture == Gesture.Guide || gesture == Gesture.Size) &&
                         !state.keyboard.contact
                     ) {
                         guide = null
@@ -352,7 +353,8 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                         zoom = null
                     }
                     // A second contact cancels the gesture even if it lifts before the first.
-                    if ((gesture == Gesture.Zoom || gesture == Gesture.Guide || gesture == Gesture.Pending ||
+                    if ((gesture == Gesture.Zoom || gesture == Gesture.Guide || gesture == Gesture.Size ||
+                            gesture == Gesture.Pending ||
                             gesture == Gesture.Draw && (longPicking || input.enclosePreview != null)) &&
                         event.changes.any { it.id != pointer && it.pressed }
                     ) {
@@ -407,6 +409,19 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                         state.layerFlash.cancel()
                         pointer = change.id
                         last = point
+                        val keys = event.keyboardModifiers
+                        if (keys.isAltPressed && (keys.isCtrlPressed || keys.isMetaPressed) && !keys.isShiftPressed &&
+                            !state.handHeld && !draft.active && !event.buttons.isTertiaryPressed &&
+                            !event.buttons.isSecondaryPressed &&
+                            (change.type != PointerType.Mouse || event.buttons.isPrimaryPressed)
+                        ) {
+                            if (event.changes.any { it.id != pointer && it.pressed }) continue
+                            state.keyboard.beginSizeDrag(point.x, density)
+                            gesture = Gesture.Size
+                            cursor.clear()
+                            change.consume()
+                            continue
+                        }
                         val tool = when {
                             event.buttons.isTertiaryPressed -> StudioTool.Hand
                             state.handHeld && event.keyboardModifiers.isCtrlPressed -> StudioTool.Zoom
@@ -498,6 +513,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                     val constrained = event.keyboardModifiers.isShiftPressed || extraContact
                     val modifierChanged = draft.active && draft.constrained != constrained
                     if (point != last || modifierChanged) {
+                        if (gesture == Gesture.Size && change.pressed) state.keyboard.dragSize(point.x)
                         if (gesture == Gesture.Guide) {
                             viewport.screenToDoc(point.x, point.y, doc)
                             guide?.move(Offset(doc[0], doc[1]))

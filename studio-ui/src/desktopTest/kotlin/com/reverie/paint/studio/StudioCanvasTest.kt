@@ -174,7 +174,7 @@ class StudioCanvasTest {
             pointer(PointerEventType.Release)
             view.locked = false
             pointer(PointerEventType.Press)
-            assertTrue(state.cancelZoomContact())
+            assertTrue(state.cancelShortcutDrag())
             pointer(PointerEventType.Release)
             pointer(PointerEventType.Press)
             state.cancelShortcutInput()
@@ -220,6 +220,93 @@ class StudioCanvasTest {
             scene.sendPointerEvent(PointerEventType.Release, listOf(finger(3, false)), timeMillis = 60L)
             assertEquals(1.25f, state.viewport.view.zoom)
             assertTrue(points.isEmpty())
+        }
+    }
+
+    private fun ImageComposeScene.primaryMouse(
+        event: PointerEventType, dx: Float = 0f, dy: Float = 0f, ctrl: Boolean = false, alt: Boolean = false,
+    ) {
+        sendPointerEvent(
+            event, Offset(450f + dx, 350f + dy), type = PointerType.Mouse,
+            button = if (event == PointerEventType.Move) null else PointerButton.Primary,
+            buttons = PointerButtons(isPrimaryPressed = event != PointerEventType.Release),
+            keyboardModifiers = PointerKeyboardModifiers(isCtrlPressed = ctrl, isAltPressed = alt),
+        )
+    }
+
+    @Test fun ctrlAltDragScalesTheOriginalDiameterInDpUntilReleaseWithoutEditingTheDocument() {
+        state.diameter = 24f
+        val document = state.document
+        ImageComposeScene(900, 700, Density(2f)) { StudioCanvas(state, input, {}) }.withScene { scene ->
+            scene.render(0L).close()
+            state.viewport.zoom(true)
+            val view = state.viewport.view
+            scene.primaryMouse(PointerEventType.Press, ctrl = true, alt = true)
+            assertTrue(state.keyboard.contact)
+            assertFalse(state.awaitingPick)
+            scene.primaryMouse(PointerEventType.Move, 240f, 80f, ctrl = true, alt = true)
+            assertEquals(24f * kotlin.math.exp(1f), state.diameter, .001f)
+            assertTrue(state.toolPreview.visible && state.toolPreview.size)
+            // The gesture belongs to the initial chord, even after Ctrl and then Alt are released.
+            scene.primaryMouse(PointerEventType.Move, 0f, -90f, alt = true)
+            assertEquals(24f, state.diameter, .001f)
+            scene.primaryMouse(PointerEventType.Move, -240f)
+            val finalSize = 24f * kotlin.math.exp(-1f)
+            assertEquals(finalSize, state.diameter, .001f)
+            scene.primaryMouse(PointerEventType.Release, -240f)
+            assertEquals(finalSize, state.diameter, .001f)
+            assertFalse(state.keyboard.contact)
+            assertEquals(StudioTool.Brush, state.tool)
+            assertEquals(view, state.viewport.view)
+            assertSame(document, state.document)
+            assertFalse(state.document.canUndo)
+            assertTrue(points.isEmpty())
+            assertFalse(ended)
+        }
+    }
+
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    @Test fun cancellingCtrlAltResizeRestoresDiameterAndLeavesAltPickerAndNextStrokeAvailable() {
+        state.diameter = 32f
+        state.sampling.longPressEnabled = false
+        val tools = mutableListOf<StudioTool>()
+        val adapter = object : CanvasInput by input {
+            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+                tools += tool
+                input.down(x, y, pressure, tool, time, density)
+            }
+        }
+        ImageComposeScene(900, 700, Density(1f)) { StudioCanvas(state, adapter, {}) }.withScene { scene ->
+            scene.render(0L).close()
+            for (escape in listOf(true, false)) {
+                scene.primaryMouse(PointerEventType.Press, ctrl = true, alt = true)
+                scene.primaryMouse(PointerEventType.Move, 120f, ctrl = true, alt = true)
+                assertEquals(32f * kotlin.math.exp(1f), state.diameter, .001f)
+                if (escape) {
+                    val key = KeyEvent(Key.Escape, KeyEventType.KeyDown, isCtrlPressed = true, isAltPressed = true)
+                    assertTrue(studioKey(state, key, drawing = false, cancel = { fail() }) { fail() })
+                } else state.cancelShortcutInput()
+                assertEquals(32f, state.diameter)
+                assertFalse(state.keyboard.contact)
+                assertFalse(state.toolPreview.visible)
+                scene.primaryMouse(PointerEventType.Move, -120f, ctrl = true, alt = true)
+                scene.primaryMouse(PointerEventType.Release, -120f)
+                assertEquals(32f, state.diameter)
+                assertTrue(points.isEmpty())
+                assertFalse(ended)
+            }
+
+            scene.primaryMouse(PointerEventType.Press, alt = true)
+            assertEquals(listOf(StudioTool.Picker), tools)
+            assertEquals(Offset(450f, 350f), state.sampling.samplePoint)
+            scene.primaryMouse(PointerEventType.Release, alt = true)
+            assertTrue(ended)
+            ended = false
+            scene.primaryMouse(PointerEventType.Press)
+            scene.primaryMouse(PointerEventType.Release)
+            assertEquals(listOf(StudioTool.Picker, StudioTool.Brush), tools)
+            assertTrue(ended)
+            assertEquals(32f, state.diameter)
         }
     }
 
