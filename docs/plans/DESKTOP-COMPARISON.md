@@ -112,7 +112,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 | 笔刷工作台 → 素材导入和筛选 | A PaintViewModelBrushIO、ImageImportHelper、BrushStudioTabs、BrushStudioTips，S PaintingPatternGrid，D BrushImage、DesktopBrushAssets、TipFiles。素材导入后保留分类，支持 16 位 PNG 和 JPEG，普通版自定义笔尖也可使用 JPEG | DesktopHighDepthBrushPngTest、DesktopBrushAssetsTest、TipFilesTest、PaintingPanelSceneTest.textureAndBothTipPickersKeepTheirCategoryWhenImportChangesTheSelection |
 | 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、PAT。支持 16 种纹理混合模式、软纹理、「深度随压感变化」及最小深度。设置与画布、试画板相连 | DesktopTextureBlendTest、DesktopTextureColorTest、DesktopTexturePressureTest、DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
 | 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG、静态 GBR 和一维 GIH。用 PaintingMaskParameters 调整自动笔尖硬度、散布强度、轴向以及水平和垂直随机翻转。图片笔尖保留原蒙版并禁用柔和度。普通版含 118 个内置纹理、153 个静态和 101 个动态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest、DesktopMaskScatterTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。DesktopGihMaskTipTest 和 DesktopMaskPipeTest 覆盖动态副笔尖。KPP 预设仍取决于 Krita 版 |
-| 变换 → 多选图层与嵌套组 | A PaintingPage、PaintViewModel.editTargetLayers、ReverieCore::contentBounds，S StudioLayerTree、TransformFrame、StudioTransformDialog，D DesktopTransform。当前层与滑选行合并去重，按非透明像素的联合范围和选区求交，共用中心缩放、旋转、平移和镜像。确认只生成一步历史 | StudioLayerTreeTest、StudioTransformTest、MultiLayerTransformTest、DesktopSessionTest、StudioCanvasTransformSceneTest。桌面和 Android 共用浮条按钮、拖动、手柄和缩放算法。模式菜单支持标准、自由，桌面另有数值输入。透视、扭曲和操控变形仍待迁移 |
+| 变换 → 多选图层与嵌套组 | A PaintingPage、PaintViewModel.editTargetLayers、ReverieCore::contentBounds，S StudioLayerTree、TransformFrame、StudioTransformDialog，D DesktopTransform。当前层与滑选行合并去重，按非透明像素的联合范围和选区求交，共用中心缩放、旋转、平移和镜像。确认只生成一步历史 | StudioLayerTreeTest、StudioTransformTest、MultiLayerTransformTest、DesktopSessionTest、StudioCanvasTransformSceneTest。桌面和 Android 共用浮条按钮、拖动、手柄和缩放算法。模式菜单支持标准、自由和四点透视，前两种可数值输入。StudioPerspectiveTest、DesktopPerspectiveTest 验证角点与投影。扭曲和操控变形仍待迁移 |
 | 快捷键 → 滤镜 | A ShortcutCatalog、PaintViewModelShortcutActions、PaintingPage，S StudioShortcuts、StudioCanvasFilter、PaintingFilterLibrary，D DesktopSession。6 个分类、36 个单项、最近滤镜重调与重复应用、按住对比和重置可分别绑定。颜料层支持多选和递归展开组，按选区应用，整批可一次撤销。单独选中滤镜层时编辑该节点 | 桌面跳过隐藏或锁定分支，混合多选只改颜料，不修改调整节点 | StudioFilterShortcutsTest、StudioFilterGestureSceneTest、DesktopSessionTest |
 | 图层 → 落笔提示 | A CanvasTouchViewToolGesture、PaintingPage，S StudioLayerTree、StudioHistory、PaintingActionToast，D DesktopSession。落笔时提示组、滤镜层、锁定或隐藏，提示自行消失，不阻塞下一笔 | 桌面附加蒙版与宿主共用行，禁用蒙版提示隐藏，锁定蒙版提示锁定。透明度锁下尝试擦除提示 Alpha 锁定 | StudioLayerTreeTest、DesktopSessionTest |
 | 图层 → 添加或调整滤镜 | A FilterAdjustHUD、PaintingPage、CanvasTouchViewTouchDispatch，S PaintingLayerFilter、StudioCanvasFilter、StudioFilterEditor、StudioFilterGesture，D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。原画布上可按住对比原图、横拖调参、改变视口和取消预览，随 ORA 重开可继续修改参数 | StudioCanvasFilterSceneTest、StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
@@ -611,3 +611,17 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 三帧各含一个 18 × 6 的矩形，中心依次在上、中、下。顺序、随机和鼠标满压三组均为 16 个印点，各改变 8,512 个透明度像素。首帧透明样例的缩略图取第二帧，试画四个位置留下两个印点，保存图层留下十个印点，改变 5,320 个透明度像素。压力阈值另以合成输入验证。素材重启、内容去重和归档校验通过。当前机器未启用可选的 Linux Krita 后端，依赖该后端的完整 .revquill 往返用例提前返回。
 - Linux 与 Windows 便携包（Wine64）软件渲染均用 950 × 620 窗口。58 对截图中，试画区 [582, 913) × [155, 472) 和画布区 [90, 642) × [160, 526) 共 37 对逐像素一致。其余 21 对取工作台和选择器全窗，存在字体、行距和控件位置差异。四组保存的 ORA 逐层核对，像素全部一致。首帧透明样例使用含预览修复的包，其余三组使用修复前的包。
 - Wine64 首次在第二次导入时停在空白文件列表，185 秒超时。延长测试驱动中打开选择器后的等待并增加线程记录，新目录重跑通过，停顿原因未确认。Linux 和共享模块 1,729 项、Android 共享宿主 549 项通过。应用单测通过 2,975 项，跳过 33 项。Wine64 桌面 788 项中通过 786 项，符号链接条件跳过两项。Android Debug、双端便携包、翻译、架构、116 项桌面 JNI、Android 双 ABI 导出及依赖通过。暂缓 lint，未验证原生 Windows、Android 真机、数位笔或硬件渲染。
+
+### 四点透视与嵌套图层
+
+- 代码 `ee4b0fe44`、`543f63d39`。只读核对 GitHub main 仍为 `dae49a3b`。对照 TransformPanel、TransformState、CanvasTouchViewToolGesture、CanvasTransformOverlay 和 PaintingPage。共享模式菜单、主线图标和五语文案，四个 8 dp 圆柄取 18 dp 内最近的角。整体移动支持吸附，拖角点独立调整。原层复制隐藏透视，普通变换、剪切与新层可用。透视期间隐藏桌面仿射数值弹窗。
+- 桌面限制凸四边形，拒绝无穷坐标、重边和交叉。旋转菜单也会转动透视的四个角，主线该菜单只改仿射角度。跨透视和仿射的草稿撤销会恢复对应控制框。标准与自由间仍保留当前模式。JNI 校验脚本补充 `FloatArray?` 到 `jfloatArray` 的映射，编译后的描述符仍逐项核对。
+- 预览与提交共用逆投影。以四条边裁剪画布上的有效区域，在平滑模式下逐像素计算边缘覆盖。整像素平移保持选区形状。测试覆盖镜像绕序、软边与空洞、选区延伸过消失线、跨层剪切、过期目标拒绝、变换失焦和预览发布期间连续拖动。
+- 950 × 620 软件渲染，三种布局各 22 对。打开 720 × 480 的嵌套图层组 ORA，依次拉动左上和右下角，整体平移、方向键微调、逐次撤销、重置、再次变形、确认、撤销、重做、保存并重新进入。独立用四角坐标求逆投影，避开颜色边缘核对 Red 和 Green 两层。专业布局各改变 26,388 和 20,105 个像素，检查 685,792 个稳定像素。贴边和悬浮各改变 26,202 和 19,901 个像素，检查 685,769 个稳定像素。各组独立核对均无偏差。Blue、Paper、分组和选中状态保持。
+- Linux 与 Windows 便携包（Wine64）共 66 对截图。专业画布取 [90, 642) × [160, 508)，贴边和悬浮取 [70, 880) × [120, 508)。60 对取样区逐像素一致。6 对展开模式菜单的截图各有 984 个差异像素，整窗还有字体与控件渲染差异。三份保存作品的四层像素与合成图分别在两端完全一致。
+- 专项测试 210 项通过。全量 Linux 和共享模块 1,744 项、Android 共享宿主 555 项通过。应用 3,008 项中通过 2,975 项，跳过 33 项。Wine64 桌面 795 项中通过 793 项，跳过两项符号链接用例。Android Debug 和两端便携包、翻译、架构、116 项桌面 JNI、Android 双 ABI 导出及依赖检查通过。按要求暂缓 lint。尚无原生 Windows、Android 真机、数位笔或硬件渲染对照。
+
+### 仍需对齐的主分支流程
+
+- Android 的 TransformFrameContrast 重绘底图和预览，用 crosshairContrastMatrix 在变换框下方按亮度取黑或白，普通边宽 1 dp，拖动中的边宽 2 dp。桌面仍使用固定的黑白双线。需在同一框横跨黑、白和彩色区域时验证，并覆盖旋转、镜像和透明背景。
+- 主线 TransformState 与 CanvasTransformOverlay 的扭曲模式采用 4 × 4 控制点，MlsWarp 按刚性移动最小二乘法计算网格与预览，提交走 KisWarpTransformWorker。操控变形另有轮廓网格和图钉。两种模式尚未接入桌面。
