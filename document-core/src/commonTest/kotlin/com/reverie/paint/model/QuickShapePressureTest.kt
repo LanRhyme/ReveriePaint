@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
-import org.junit.Assert.*
-import org.junit.Test
+import kotlin.test.*
 import kotlin.math.*
 
 class QuickShapePressureTest {

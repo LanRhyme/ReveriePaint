@@ -3,7 +3,7 @@ package com.reverie.paint.model
 
 import kotlin.math.*
 
-internal object QuickShapeReplay {
+object QuickShapeReplay {
     const val STEP_PX = 4f
     const val MAX_SAMPLES = 8192
 

@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
-import org.junit.Assert.*
-import org.junit.Test
+import kotlin.test.*
 import kotlin.math.*
 
 class QuickShapeTest {
@@ -87,7 +86,7 @@ class QuickShapeTest {
             val ordered = if (reverse) points.reversed() else points
             for (start in ordered.indices) {
                 val rotated = ordered.drop(start) + ordered.take(start) + ordered[start]
-                assertEquals("start=$start reverse=$reverse", expected, QuickShapeFitter.fit(rotated)?.type)
+                assertEquals(expected, QuickShapeFitter.fit(rotated)?.type, "start=$start reverse=$reverse")
             }
         }
     }

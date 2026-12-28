@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
-import org.junit.Assert.*
-import org.junit.Test
+import kotlin.test.*
 import kotlin.math.*
 
 class QuickShapeEnhancementsTest {
@@ -93,7 +92,7 @@ class QuickShapeEnhancementsTest {
             assertEquals(QuickShapeType.RECTANGLE, edited.type)
             assertEquals(shape.rotationRad, edited.rotationRad, 0f)
             val after = QuickShapeGeometry.handles(edited, true)
-            assertTrue("opposite handle $i", after[(i+4)%8].distanceTo(handles[(i+4)%8]) < .001f)
+            assertTrue(after[(i+4)%8].distanceTo(handles[(i+4)%8]) < .001f, "opposite handle $i")
             if (i%2==0) assertTrue(after[i].distanceTo(to)<.001f)
             else if (i==1 || i==5) assertEquals(shape.radiusX,edited.radiusX,.001f)
             else assertEquals(shape.radiusY,edited.radiusY,.001f)

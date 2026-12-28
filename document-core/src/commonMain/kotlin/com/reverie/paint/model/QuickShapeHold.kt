@@ -9,7 +9,7 @@ import kotlin.math.round
 import kotlin.math.sin
 
 /** Recompute from the held shape, so repeated pointer updates cannot accumulate rounding or scale drift. */
-internal object QuickShapeHold {
+object QuickShapeHold {
     private const val STEP = (PI / 12).toFloat()
 
     fun transform(

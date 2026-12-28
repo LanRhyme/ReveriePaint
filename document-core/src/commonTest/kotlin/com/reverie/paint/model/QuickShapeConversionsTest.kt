@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
-import org.junit.Assert.*
-import org.junit.Test
+import kotlin.test.*
 import kotlin.math.*
 
 class QuickShapeConversionsTest {
@@ -13,7 +12,7 @@ class QuickShapeConversionsTest {
         type = QuickShapeType.QUADRILATERAL,
         points = points.indices.flatMap { i -> listOf(points[i], (points[i] + points[(i + 1) % 4]) / 2f) })
 
-    private fun near(a: Point2D, b: Point2D) = assertTrue("$a != $b", a.distanceTo(b) < .001f)
+    private fun near(a: Point2D, b: Point2D) = assertTrue(a.distanceTo(b) < .001f, "$a != $b")
     private fun center(points: List<Point2D>) = points.reduce { a, b -> a + b } / points.size.toFloat()
     private fun convert(shape: QuickShapeResult, target: QuickShapeConversions.Target) =
         QuickShapeConversions.convert(shape, target)

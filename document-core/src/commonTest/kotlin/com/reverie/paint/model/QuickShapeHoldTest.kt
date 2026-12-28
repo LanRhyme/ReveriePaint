@@ -1,9 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.*
+import kotlin.math.PI
 import kotlin.math.atan2
 
 class QuickShapeHoldTest {
@@ -18,7 +17,7 @@ class QuickShapeHoldTest {
         assertEquals(center, result.center)
         assertEquals(40f, result.radiusX, 0.001f)
         assertEquals(20f, result.radiusY, 0.001f)
-        assertEquals(90.0, Math.toDegrees(result.rotationRad.toDouble()), 0.001)
+        assertEquals(90.0, result.rotationRad.toDouble() * 180.0 / PI, 0.001)
         assertEquals(oval, QuickShapeHold.transform(oval, start, start, false, false))
     }
 
@@ -32,7 +31,7 @@ class QuickShapeHoldTest {
             val result = QuickShapeHold.transform(line, start, target, true, false)
             val d = result.points.last() - center
             assertEquals(center, result.points.first())
-            assertEquals(15.0 * sign, Math.toDegrees(atan2(d.y, d.x).toDouble()), 0.001)
+            assertEquals(15.0 * sign, atan2(d.y, d.x).toDouble() * 180.0 / PI, 0.001)
             assertEquals(center.distanceTo(target), center.distanceTo(result.points.last()), 0.001f)
         }
     }
@@ -44,7 +43,7 @@ class QuickShapeHoldTest {
         assertEquals(circle.radiusX, circle.radiusY, 0f)
         val box = oval.copy(type = QuickShapeType.RECTANGLE, rotationRad = 0.32f)
         val square = QuickShapeHold.transform(box, start, start, true, false)
-        assertEquals(15.0, Math.toDegrees(square.rotationRad.toDouble()), 0.001)
+        assertEquals(15.0, square.rotationRad.toDouble() * 180.0 / PI, 0.001)
         assertEquals(square.radiusX, square.radiusY, 0f)
         assertTrue(center.distanceTo(square.center) < 0.001f)
     }

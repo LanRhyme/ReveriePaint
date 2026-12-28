@@ -3,7 +3,7 @@ package com.reverie.paint.model
 
 
 /** Render-thread scratch space. Translation always starts at the base samples to avoid drift. */
-internal class QuickShapeDrag {
+class QuickShapeDrag {
     private var base: QuickShapeResult? = null
     private var samples = FloatArray(0)
     private var translated = FloatArray(0)

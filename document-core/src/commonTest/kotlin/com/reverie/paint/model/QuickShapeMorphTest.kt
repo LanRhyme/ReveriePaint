@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
-import org.junit.Assert.*
-import org.junit.Test
+import kotlin.test.*
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -59,7 +58,7 @@ class QuickShapeMorphTest {
             val morph = QuickShapeMorph(original, line, null, line, pressure)
             val end = QuickShapeReplay.samples(original, line, pressure, line)
             val center = end.size / 12 * 6
-            assertArrayEquals(end, morph.frame(1f), 0f)
+            assertContentEquals(end, morph.frame(1f))
             assertEquals(1f, morph.frame(0f)[center + 2], 0.001f)
             assertEquals(if (pressure) 1f else 0.7f, morph.frame(0.5f)[center + 2], 0.001f)
             assertEquals(0.5f, morph.frame(0.5f)[center + 3], 0.001f)

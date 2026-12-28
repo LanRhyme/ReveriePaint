@@ -8,7 +8,7 @@ import kotlin.math.hypot
  * aligns the seam and winding to the captured stroke. Match the source to those same arc lengths
  * once, then interpolate into a reusable render-thread buffer without changing the dab count.
  */
-internal class QuickShapeMorph(
+class QuickShapeMorph(
     original: FloatArray,
     recognized: QuickShapeResult,
     previous: QuickShapeResult?,

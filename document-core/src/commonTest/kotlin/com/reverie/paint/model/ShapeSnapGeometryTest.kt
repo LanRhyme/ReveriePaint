@@ -4,9 +4,7 @@
 
 package com.reverie.paint.model
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.*
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -19,9 +17,9 @@ class ShapeSnapGeometryTest {
         // L 形: 沿 X 走 30 点, 再沿 Y 走 30 点
         val pts = (0..30).map { Point2D(it * 10f, 0f) } + (1..30).map { Point2D(300f, it * 10f) }
         val simplified = ShapeSnapGeometry.rdp(pts, 0.2f)
-        assertTrue("L 形应简化为 3~4 个顶点, 实际 ${simplified.size}", simplified.size in 3..4)
+        assertTrue(simplified.size in 3..4, "L 形应简化为 3~4 个顶点, 实际 ${simplified.size}")
         // 拐角必须保留
-        assertTrue("拐点 (300,0) 必须保留", simplified.any { it.x == 300f && it.y == 0f })
+        assertTrue(simplified.any { it.x == 300f && it.y == 0f }, "拐点 (300,0) 必须保留")
     }
 
     @Test
@@ -38,7 +36,7 @@ class ShapeSnapGeometryTest {
         )
         val hull = ShapeSnapGeometry.grahamScan(pts)
         assertEquals(4, hull.size)
-        assertTrue("内部点不应出现在凸包", hull.none { it.x == 50f && it.y == 50f })
+        assertTrue(hull.none { it.x == 50f && it.y == 50f }, "内部点不应出现在凸包")
     }
 
     @Test
@@ -47,11 +45,11 @@ class ShapeSnapGeometryTest {
             Point2D(0f, 0f), Point2D(4f, 0f), Point2D(4f, 2f), Point2D(0f, 2f),
         )
         val frame = ShapeSnapGeometry.tightestFrame(pts)
-        assertTrue("外接框应有效", frame.isValid)
-        assertEquals("半宽应为 2", 2f, frame.halfWidth, 0.01f)
-        assertEquals("半高应为 1", 1f, frame.halfHeight, 0.01f)
-        assertEquals("中心 X", 2f, frame.center.x, 0.01f)
-        assertEquals("中心 Y", 1f, frame.center.y, 0.01f)
+        assertTrue(frame.isValid, "外接框应有效")
+        assertEquals(2f, frame.halfWidth, 0.01f, "半宽应为 2")
+        assertEquals(1f, frame.halfHeight, 0.01f, "半高应为 1")
+        assertEquals(2f, frame.center.x, 0.01f, "中心 X")
+        assertEquals(1f, frame.center.y, 0.01f, "中心 Y")
     }
 
     @Test
@@ -66,12 +64,12 @@ class ShapeSnapGeometryTest {
         val pts = local.map { Point2D(it.x * cosA - it.y * sinA, it.x * sinA + it.y * cosA) }
         val frame = ShapeSnapGeometry.tightestFrame(pts)
         assertTrue(frame.isValid)
-        assertEquals("长半轴应为 100", 100f, frame.halfWidth, 0.5f)
-        assertEquals("短半轴应为 30", 30f, frame.halfHeight, 0.5f)
+        assertEquals(100f, frame.halfWidth, 0.5f, "长半轴应为 100")
+        assertEquals(30f, frame.halfHeight, 0.5f, "短半轴应为 30")
         // 角度指向长轴; 30° 与 210° 等价
         val deg = frame.angleRad * 180f / PI.toFloat()
         val normalized = ((deg % 180f) + 180f) % 180f
-        assertTrue("角度应约为 30°, 实际 $normalized", normalized in 25f..35f)
+        assertTrue(normalized in 25f..35f, "角度应约为 30°, 实际 $normalized")
     }
 
     @Test
@@ -90,7 +88,7 @@ class ShapeSnapGeometryTest {
         val mapped = corners.map { frame.toUnitBox(it) }
         // 四角应落在 [0,1] 的角上
         for (m in mapped) {
-            assertTrue("映射后应在单位框内: ($m.x, $m.y)", m.x in -0.01f..1.01f && m.y in -0.01f..1.01f)
+            assertTrue(m.x in -0.01f..1.01f && m.y in -0.01f..1.01f, "映射后应在单位框内: ($m.x, $m.y)")
         }
         val xs = mapped.map { it.x }
         val ys = mapped.map { it.y }
@@ -121,8 +119,8 @@ class ShapeSnapGeometryTest {
         // 点靠近左边 (0,5): 只有把末点→首点那段算进去, 距离才接近 0
         val openDist = ShapeSnapGeometry.pointToPolylineDistance(Point2D(-0.5f, 5f), square, closed = false)
         val closedDist = ShapeSnapGeometry.pointToPolylineDistance(Point2D(-0.5f, 5f), square, closed = true)
-        assertEquals("闭合时距离应为 0.5", 0.5f, closedDist, 0.01f)
-        assertTrue("开放时应明显更远, 实际 $openDist", openDist > closedDist)
+        assertEquals(0.5f, closedDist, 0.01f, "闭合时距离应为 0.5")
+        assertTrue(openDist > closedDist, "开放时应明显更远, 实际 $openDist")
     }
 
     @Test
@@ -168,7 +166,7 @@ class ShapeSnapGeometryTest {
             Point2D(200f + 100f * cos(a), 200f + 100f * sin(a))
         }
         val simplified = ShapeSnapGeometry.multiScaleRdp(pts)
-        assertTrue("密集圆应被大幅简化, 实际 ${simplified.size}", simplified.size <= 64)
-        assertTrue("但不该简化到丢失形状, 实际 ${simplified.size}", simplified.size >= 4)
+        assertTrue(simplified.size <= 64, "密集圆应被大幅简化, 实际 ${simplified.size}")
+        assertTrue(simplified.size >= 4, "但不该简化到丢失形状, 实际 ${simplified.size}")
     }
 }

@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-package com.reverie.paint.model
+package com.reverie.paint.studio
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import com.reverie.paint.model.CanvasViewTransform
+import com.reverie.paint.model.QuickShapeViewportGesture
+
+import kotlin.test.*
 
 class QuickShapeViewportGestureTest {
     private class Viewport(var zoom: Float = 1f, var panX: Float = 0f, var panY: Float = 0f) {

@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
-import org.junit.Assert.*
-import org.junit.Test
+import kotlin.test.*
 
 class QuickShapeDragTest {
     private val line = QuickShapeResult(QuickShapeType.LINE, listOf(Point2D(0f, 0f), Point2D(1000f, 0f)))
@@ -32,7 +31,7 @@ class QuickShapeDragTest {
             assertEquals(n * 0.7f + 1000, sample[sample.size - 6], 0.0001f)
             assertEquals(-n.toFloat(), sample[1], 0f)
         }
-        assertArrayEquals(start, drag.frame(capture, line, line, false, line), 0f)
+        assertContentEquals(start, drag.frame(capture, line, line, false, line))
     }
 
     @Test

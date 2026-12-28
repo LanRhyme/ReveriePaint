@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
-import org.junit.Assert.*
-import org.junit.Test
+import kotlin.test.*
 import kotlin.math.abs
 
 class QuickShapeReplayTest {
@@ -23,7 +22,7 @@ class QuickShapeReplayTest {
         )
         val out = QuickShapeReplay.samples(original, line, perPointPressure = false, recognized = line)
         assertEquals(0, out.size % 6)
-        assertTrue("Expected >= 100 samples, got ${out.size / 6}", out.size / 6 >= 100)
+        assertTrue(out.size / 6 >= 100, "Expected >= 100 samples, got ${out.size / 6}")
         assertEquals(0f, out[0], 0.01f)
         assertEquals(400f, out[out.size - 6], 0.01f)
     }
@@ -80,7 +79,7 @@ class QuickShapeReplayTest {
                     break
                 }
             }
-            assertTrue("Corner $c should be preserved in output", found)
+            assertTrue(found, "Corner $c should be preserved in output")
         }
     }
 }

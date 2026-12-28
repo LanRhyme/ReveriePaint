@@ -13,8 +13,8 @@ internal fun CanvasTouchView.recognizeHeldShape() {
     val v = vm ?: return
     val capture = v.quickShapeCapture ?: return
     if (!strokeStarted || !v.quickShapeEnabled || effTool() != Tool.BRUSH || v.isQuickShapeEditing ||
-        capture.travelled < 48f * density || !QuickShapeAssistPolicy.isQuickShapeAllowed(v.drawingGuide) ||
-        SystemClock.uptimeMillis() - capture.lastMovementMs < v.quickShapeHoldDelayMs.coerceIn(150, 1200)
+        !QuickShapeAssistPolicy.isQuickShapeAllowed(v.drawingGuide) ||
+        !capture.ready(SystemClock.uptimeMillis(), density, v.quickShapeHoldDelayMs)
     ) return
     val result = capture.recognize(
         v.quickShapeArcEnabled, v.quickShapeRelaxedEnabled, v.quickShapeQuadrilateralEnabled, v.quickShapeCurveEnabled,

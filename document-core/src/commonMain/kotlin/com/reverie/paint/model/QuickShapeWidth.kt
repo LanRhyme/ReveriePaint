@@ -6,7 +6,7 @@ import kotlin.math.hypot
 import kotlin.math.floor
 
 /** Estimate the visible diameter from three short cross sections of the last native stroke. */
-internal object QuickShapeWidth {
+object QuickShapeWidth {
     fun measure(
         samples: FloatArray, nominal: Float, fallback: Float, pixel: (Int, Int) -> Int?,
     ): Float {

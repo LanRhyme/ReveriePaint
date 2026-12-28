@@ -4,11 +4,7 @@
 
 package com.reverie.paint.model
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
-import java.util.Random
+import kotlin.test.*
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -26,8 +22,18 @@ class ShapeSnapDetectorTest {
 
     // ---- 造点工具: 固定种子, 保证可重复 ----
 
+    // Reproduce the original JVM test samples bit-for-bit, including the seeds used for near-threshold shapes.
+    private class StrokeNoise(seed: Long) {
+        private var state = (seed xor 0x5deece66dL) and 0xffffffffffffL
+
+        fun nextFloat(): Float {
+            state = (state * 0x5deece66dL + 11L) and 0xffffffffffffL
+            return (state ushr 24).toFloat() / 16777216f
+        }
+    }
+
     private fun jitter(n: Int, amp: Float, seed: Long): (Float, Float) -> Point2D {
-        val rnd = Random(seed)
+        val rnd = StrokeNoise(seed)
         return { x, y -> Point2D(x + (rnd.nextFloat() * 2f - 1f) * amp, y + (rnd.nextFloat() * 2f - 1f) * amp) }
     }
 
@@ -46,8 +52,8 @@ class ShapeSnapDetectorTest {
     fun `detects a jittered straight line as line`() {
         val pts = stroke(60, 0.4f, 1L) { t -> (50f + t * 300f) to (80f + t * 120f) }
         val res = ShapeSnapDetector.detect(pts)
-        assertNotNull("直线应被识别", res)
-        assertEquals(QuickShapeType.LINE, res!!.type)
+        assertNotNull(res, "直线应被识别")
+        assertEquals(QuickShapeType.LINE, res.type)
     }
 
     @Test
@@ -58,12 +64,12 @@ class ShapeSnapDetectorTest {
             (200f + 100f * cos(a)) to (200f + 100f * sin(a))
         }
         val res = ShapeSnapDetector.detect(pts)
-        assertNotNull("圆应被识别", res)
+        assertNotNull(res, "圆应被识别")
         assertTrue(
-            "圆应识别为 CIRCLE (或退化时 ELLIPSE), 实际 ${res!!.type}",
             res.type == QuickShapeType.CIRCLE || res.type == QuickShapeType.ELLIPSE,
+            "圆应识别为 CIRCLE (或退化时 ELLIPSE), 实际 ${res.type}",
         )
-        assertTrue("半径应接近 100, 实际 ${res.radiusX}", res.radiusX in 85f..115f)
+        assertTrue(res.radiusX in 85f..115f, "半径应接近 100, 实际 ${res.radiusX}")
     }
 
     @Test
@@ -73,10 +79,10 @@ class ShapeSnapDetectorTest {
             (200f + 150f * cos(a)) to (150f + 60f * sin(a))
         }
         val res = ShapeSnapDetector.detect(pts)
-        assertNotNull("椭圆应被识别", res)
+        assertNotNull(res, "椭圆应被识别")
         assertTrue(
-            "明显偏长的椭圆不应识别为正圆, 实际 ${res!!.type}",
             res.type == QuickShapeType.ELLIPSE,
+            "明显偏长的椭圆不应识别为正圆, 实际 ${res.type}",
         )
     }
 
@@ -93,8 +99,8 @@ class ShapeSnapDetectorTest {
             }
         }
         val res = ShapeSnapDetector.detect(pts)
-        assertNotNull("矩形应被识别", res)
-        assertEquals(QuickShapeType.RECTANGLE, res!!.type)
+        assertNotNull(res, "矩形应被识别")
+        assertEquals(QuickShapeType.RECTANGLE, res.type)
     }
 
     @Test
@@ -108,8 +114,8 @@ class ShapeSnapDetectorTest {
             }
         }
         val res = ShapeSnapDetector.detect(pts)
-        assertNotNull("三角形应被识别", res)
-        assertEquals(QuickShapeType.TRIANGLE, res!!.type)
+        assertNotNull(res, "三角形应被识别")
+        assertEquals(QuickShapeType.TRIANGLE, res.type)
     }
 
     @Test
@@ -119,11 +125,11 @@ class ShapeSnapDetectorTest {
             (200f + 120f * cos(a)) to (200f + 120f * sin(a))
         }
         val res = ShapeSnapDetector.detect(pts)
-        assertNotNull("正五边形应被识别", res)
+        assertNotNull(res, "正五边形应被识别")
         // 五边形: 多边形候选或（若判定为圆）圆 —— 二者都算通过, 但不应是矩形
         assertTrue(
-            "正五边形不应识别为矩形, 实际 ${res!!.type}",
             res.type != QuickShapeType.RECTANGLE,
+            "正五边形不应识别为矩形, 实际 ${res.type}",
         )
     }
 
@@ -136,15 +142,15 @@ class ShapeSnapDetectorTest {
             val seg = (a / (2f * PI.toFloat() / k))
             val local = seg - kotlin.math.floor(seg)
             val r = 120f / cos((local - 0.5f) * (2f * PI.toFloat() / k) / 2f)
-            val jx = (Random(i.toLong()).nextFloat() * 2f - 1f) * 0.4f
-            val jy = (Random(i.toLong() + 7).nextFloat() * 2f - 1f) * 0.4f
+            val jx = (StrokeNoise(i.toLong()).nextFloat() * 2f - 1f) * 0.4f
+            val jy = (StrokeNoise(i.toLong() + 7).nextFloat() * 2f - 1f) * 0.4f
             Point2D(200f + r * cos(a) + jx, 200f + r * sin(a) + jy)
         }
         val res = ShapeSnapDetector.detect(pts)
-        assertNotNull("正六边形应被识别", res)
+        assertNotNull(res, "正六边形应被识别")
         assertTrue(
-            "正六边形不应识别为矩形, 实际 ${res!!.type}",
             res.type != QuickShapeType.RECTANGLE,
+            "正六边形不应识别为矩形, 实际 ${res.type}",
         )
     }
 
@@ -158,8 +164,8 @@ class ShapeSnapDetectorTest {
             (250f + 150f * cos(a)) to (250f + 150f * sin(a))
         }
         val res = ShapeSnapDetector.detect(pts)
-        assertNotNull("120° 圆弧应被识别", res)
-        assertEquals(QuickShapeType.ARC, res!!.type)
+        assertNotNull(res, "120° 圆弧应被识别")
+        assertEquals(QuickShapeType.ARC, res.type)
     }
 
     @Test
@@ -170,8 +176,8 @@ class ShapeSnapDetectorTest {
             (300f + 400f * cos(a)) to (300f + 400f * sin(a))
         }
         val res = ShapeSnapDetector.detect(pts)
-        assertNotNull("浅弧应被识别", res)
-        assertEquals("浅弧不应被识别为直线", QuickShapeType.ARC, res!!.type)
+        assertNotNull(res, "浅弧应被识别")
+        assertEquals(QuickShapeType.ARC, res.type, "浅弧不应被识别为直线")
     }
 
     // ---- 朝向吸附 ----
@@ -184,10 +190,10 @@ class ShapeSnapDetectorTest {
         }
         val res = ShapeSnapDetector.detect(pts)
         assertNotNull(res)
-        assertEquals(QuickShapeType.LINE, res!!.type)
+        assertEquals(QuickShapeType.LINE, res.type)
         // 无 snapKind 字段: 直接校验吸附后的几何角度 (水平 → sin ≈ 0)
         val angle = kotlin.math.atan2(res.points[1].y - res.points[0].y, res.points[1].x - res.points[0].x)
-        assertTrue("应吸附为水平, 实际角度 ${angle * 180f / PI.toFloat()}", abs(sin(angle)) < 1e-3f)
+        assertTrue(abs(sin(angle)) < 1e-3f, "应吸附为水平, 实际角度 ${angle * 180f / PI.toFloat()}")
     }
 
     @Test
@@ -197,10 +203,10 @@ class ShapeSnapDetectorTest {
         }
         val res = ShapeSnapDetector.detect(pts)
         assertNotNull(res)
-        assertEquals(QuickShapeType.LINE, res!!.type)
+        assertEquals(QuickShapeType.LINE, res.type)
         // 无 snapKind 字段: 直接校验吸附后的几何角度 (垂直 → cos ≈ 0)
         val angle = kotlin.math.atan2(res.points[1].y - res.points[0].y, res.points[1].x - res.points[0].x)
-        assertTrue("应吸附为垂直, 实际角度 ${angle * 180f / PI.toFloat()}", abs(cos(angle)) < 1e-3f)
+        assertTrue(abs(cos(angle)) < 1e-3f, "应吸附为垂直, 实际角度 ${angle * 180f / PI.toFloat()}")
     }
 
     @Test
@@ -212,7 +218,7 @@ class ShapeSnapDetectorTest {
         }
         val res = ShapeSnapDetector.detect(pts)
         assertNotNull(res)
-        assertEquals(QuickShapeType.LINE, res!!.type)
+        assertEquals(QuickShapeType.LINE, res.type)
         // 无 snapKind 字段: 直接校验几何角度未被吸附
         val angle = kotlin.math.atan2(res.points[1].y - res.points[0].y, res.points[1].x - res.points[0].x)
         assertEquals(30f * PI.toFloat() / 180f, abs(angle), 0.01f)
@@ -234,8 +240,8 @@ class ShapeSnapDetectorTest {
             }
         }
         val res = ShapeSnapDetector.detect(pts)
-        assertNotNull("带缺口的三角形必须能识别", res)
-        assertEquals(QuickShapeType.TRIANGLE, res!!.type)
+        assertNotNull(res, "带缺口的三角形必须能识别")
+        assertEquals(QuickShapeType.TRIANGLE, res.type)
     }
 
     @Test
@@ -251,8 +257,8 @@ class ShapeSnapDetectorTest {
             }
         }
         val res = ShapeSnapDetector.detect(pts)
-        assertNotNull("带缺口的矩形必须能识别", res)
-        assertEquals(QuickShapeType.RECTANGLE, res!!.type)
+        assertNotNull(res, "带缺口的矩形必须能识别")
+        assertEquals(QuickShapeType.RECTANGLE, res.type)
     }
 
     @Test
@@ -263,10 +269,10 @@ class ShapeSnapDetectorTest {
             (200f + 100f * cos(a)) to (200f + 100f * sin(a))
         }
         val res = ShapeSnapDetector.detect(pts)
-        assertNotNull("带缺口的圆必须能识别", res)
+        assertNotNull(res, "带缺口的圆必须能识别")
         assertTrue(
-            "带缺口的圆应识别为圆或椭圆, 实际 ${res!!.type}",
             res.type == QuickShapeType.CIRCLE || res.type == QuickShapeType.ELLIPSE,
+            "带缺口的圆应识别为圆或椭圆, 实际 ${res.type}",
         )
     }
 
@@ -298,7 +304,7 @@ class ShapeSnapDetectorTest {
             corners[2].distanceTo(corners[0]),
         )
         val perim = lens.sum()
-        val rnd = Random(seed)
+        val rnd = StrokeNoise(seed)
         val start = startT * perim
         val span = perim * (1f - gapRatio)
         return (0 until samples).map { i ->
@@ -325,11 +331,11 @@ class ShapeSnapDetectorTest {
         // (环起点落在边上时简化结果多一个顶点, 且该顶点永远去不掉)
         for (startT in listOf(0f, 0.1f, 0.2f, 0.33f, 0.5f, 0.66f, 0.8f, 0.9f)) {
             val res = ShapeSnapDetector.detect(triangleStroke(startT = startT, seed = 7L))
-            assertNotNull("起笔位置 $startT 处应能识别", res)
+            assertNotNull(res, "起笔位置 $startT 处应能识别")
             assertEquals(
-                "起笔位置 $startT 处应识别为三角形, 实际 ${res!!.type}",
                 QuickShapeType.TRIANGLE,
                 res.type,
+                "起笔位置 $startT 处应识别为三角形, 实际 ${res.type}",
             )
         }
     }
@@ -343,11 +349,11 @@ class ShapeSnapDetectorTest {
                 val res = ShapeSnapDetector.detect(
                     triangleStroke(jitter = jitter, seed = 11L, size = size)
                 )
-                assertNotNull("尺寸 $size / 抖动 $jitter 应能识别", res)
+                assertNotNull(res, "尺寸 $size / 抖动 $jitter 应能识别")
                 assertEquals(
-                    "尺寸 $size / 抖动 $jitter 应识别为三角形, 实际 ${res!!.type}",
                     QuickShapeType.TRIANGLE,
                     res.type,
+                    "尺寸 $size / 抖动 $jitter 应识别为三角形, 实际 ${res.type}",
                 )
             }
         }
@@ -361,11 +367,11 @@ class ShapeSnapDetectorTest {
                 val res = ShapeSnapDetector.detect(
                     triangleStroke(startT = startT, gapRatio = gap, seed = 13L)
                 )
-                assertNotNull("缺口 $gap / 起笔 $startT 应能识别", res)
+                assertNotNull(res, "缺口 $gap / 起笔 $startT 应能识别")
                 assertEquals(
-                    "缺口 $gap / 起笔 $startT 应识别为三角形, 实际 ${res!!.type}",
                     QuickShapeType.TRIANGLE,
                     res.type,
+                    "缺口 $gap / 起笔 $startT 应识别为三角形, 实际 ${res.type}",
                 )
             }
         }
@@ -376,8 +382,8 @@ class ShapeSnapDetectorTest {
         // 采样密度不该影响识别 (慢速运笔点数多, 快速运笔点数少)
         for (n in listOf(40, 90, 200)) {
             val res = ShapeSnapDetector.detect(triangleStroke(seed = 17L, samples = n))
-            assertNotNull("采样数 $n 应能识别", res)
-            assertEquals("采样数 $n 应识别为三角形", QuickShapeType.TRIANGLE, res!!.type)
+            assertNotNull(res, "采样数 $n 应能识别")
+            assertEquals(QuickShapeType.TRIANGLE, res.type, "采样数 $n 应识别为三角形")
         }
     }
 
@@ -385,28 +391,28 @@ class ShapeSnapDetectorTest {
 
     @Test
     fun `scribble is not snapped`() {
-        val rnd = Random(21L)
+        val rnd = StrokeNoise(21L)
         val pts = (0 until 120).map {
             Point2D(100f + rnd.nextFloat() * 300f, 100f + rnd.nextFloat() * 300f)
         }
         val res = ShapeSnapDetector.detect(pts)
-        assertTrue("随机涂鸦不应被吸附, 实际 ${res?.type}", res == null)
+        assertTrue(res == null, "随机涂鸦不应被吸附, 实际 ${res?.type}")
     }
 
     @Test
     fun `wobbly closed loop is accepted as a round shape`() {
         // 半径小幅波动的闭合曲线 (90~160, 即 ±28%): 椭圆候选是外接框内切椭圆，没有圆度门。
-        val rnd = Random(22L)
+        val rnd = StrokeNoise(22L)
         val radii = (0 until 40).map { 90f + rnd.nextFloat() * 70f }
         val pts = (0 until 40).map { i ->
             val a = i / 40f * 2f * PI.toFloat()
             Point2D(200f + radii[i] * cos(a), 200f + radii[i] * sin(a))
         }
         val res = ShapeSnapDetector.detect(pts)
-        assertNotNull("波动闭合曲线应被吸成圆/椭圆", res)
+        assertNotNull(res, "波动闭合曲线应被吸成圆/椭圆")
         assertTrue(
-            "应为圆或椭圆, 实际 ${res!!.type}",
             res.type == QuickShapeType.CIRCLE || res.type == QuickShapeType.ELLIPSE,
+            "应为圆或椭圆, 实际 ${res.type}",
         )
     }
 
@@ -422,7 +428,7 @@ class ShapeSnapDetectorTest {
     @Test
     fun `coincident points return null`() {
         val pts = List(30) { Point2D(50f, 50f) }
-        assertTrue("重合点不应被吸附", ShapeSnapDetector.detect(pts) == null)
+        assertTrue(ShapeSnapDetector.detect(pts) == null, "重合点不应被吸附")
     }
 
     @Test
@@ -436,7 +442,7 @@ class ShapeSnapDetectorTest {
         val pts = stroke(60, 0.4f, 31L) { t -> (50f + t * 300f) to (80f + t * 120f) }
         val match = ShapeSnapDetector.detectDetailed(pts)
         assertNotNull(match)
-        assertTrue("命中的分数必须 < 1.0, 实际 ${match!!.score}", match.score < 1f)
+        assertTrue(match.score < 1f, "命中的分数必须 < 1.0, 实际 ${match.score}")
     }
 
     @Test
@@ -445,6 +451,6 @@ class ShapeSnapDetectorTest {
         val pts = stroke(60, 0.2f, 41L) { t -> (10f + t * 800f) to (300f + t * 6f) }
         val res = ShapeSnapDetector.detect(pts)
         assertNotNull(res)
-        assertEquals(QuickShapeType.LINE, res!!.type)
+        assertEquals(QuickShapeType.LINE, res.type)
     }
 }

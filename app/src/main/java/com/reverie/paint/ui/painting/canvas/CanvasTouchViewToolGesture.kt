@@ -1214,10 +1214,12 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
             v.quickShapeCapture?.let { capture ->
                 shapeHoldInput.pointerId = event.getPointerId(pointerIndex)
                 shapeHoldInput.position = docPos
-                if (capture.moved(event.getX(pointerIndex), event.getY(pointerIndex),
-                        SystemClock.uptimeMillis(), 5f * density)) {
+                if (capture.movedOnScreen(
+                        event.getX(pointerIndex), event.getY(pointerIndex), SystemClock.uptimeMillis(), density,
+                    )
+                ) {
                     removeCallbacks(quickShapeHold)
-                    postDelayed(quickShapeHold, v.quickShapeHoldDelayMs.toLong().coerceIn(150L, 1200L))
+                    postDelayed(quickShapeHold, QuickShapeStrokeCapture.holdDelayMs(v.quickShapeHoldDelayMs).toLong())
                 }
             }
             currentStrokeDocPos = docPos

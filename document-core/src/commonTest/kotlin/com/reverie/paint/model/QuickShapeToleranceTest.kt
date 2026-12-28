@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
-import org.junit.Assert.*
-import org.junit.Test
+import kotlin.test.*
 import kotlin.math.*
 
 class QuickShapeToleranceTest {
@@ -20,10 +19,10 @@ class QuickShapeToleranceTest {
     @Test fun `forgiving arc fits a wobbly stroke that strict mode rejects`() {
         for (scale in listOf(.1f, 1f, 10f)) for (rotation in listOf(0f, 1.2f, 2.8f)) {
             val path = noisyArc(scale, rotation)
-            assertNull("strict path", QuickShapeFitter.fit(path, true))
-            assertNull("arc remains independently opt in", QuickShapeFitter.fit(path, relaxed = true))
+            assertNull(QuickShapeFitter.fit(path, true), "strict path")
+            assertNull(QuickShapeFitter.fit(path, relaxed = true), "arc remains independently opt in")
             val fitted = QuickShapeFitter.fit(path, recognizeArcs = true, relaxed = true)
-            assertEquals("scale=$scale rotation=$rotation", QuickShapeType.ARC, fitted?.type)
+            assertEquals(QuickShapeType.ARC, fitted?.type, "scale=$scale rotation=$rotation")
             assertEquals(scale * 100, fitted!!.radiusX, scale * 12)
         }
     }
@@ -38,8 +37,11 @@ class QuickShapeToleranceTest {
         }
         for (path in listOf(skew, rounded)) for (angle in listOf(0f, .6f, 1.3f)) {
             val rotated = path.map { Point2D(it.x*cos(angle)-it.y*sin(angle), it.x*sin(angle)+it.y*cos(angle)) }
-            assertEquals("rotation=$angle", QuickShapeType.RECTANGLE,
-                QuickShapeFitter.fit(rotated, relaxed = true)?.type)
+            assertEquals(
+                QuickShapeType.RECTANGLE,
+                QuickShapeFitter.fit(rotated, relaxed = true)?.type,
+                "rotation=$angle",
+            )
         }
     }
 

@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
-import org.junit.Assert.*
-import org.junit.Test
+import kotlin.test.*
 import kotlin.math.*
 
 class QuickShapeFreeformTest {
@@ -82,8 +81,11 @@ class QuickShapeFreeformTest {
         for(reverse in listOf(false,true)) for(start in listOf(0,10,40,55,80,99,120,145)) {
             val ordered=if(reverse)points.reversed() else points
             val loop=ordered.drop(start)+ordered.take(start)+ordered[start]
-            assertEquals("start=$start reverse=$reverse",QuickShapeType.QUADRILATERAL,
-                QuickShapeFitter.fit(loop,recognizeQuadrilaterals=true)?.type)
+            assertEquals(
+                QuickShapeType.QUADRILATERAL,
+                QuickShapeFitter.fit(loop,recognizeQuadrilaterals=true)?.type,
+                "start=$start reverse=$reverse",
+            )
         }
     }
 

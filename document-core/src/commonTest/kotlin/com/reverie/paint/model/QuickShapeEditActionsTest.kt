@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
-import org.junit.Assert.*
-import org.junit.Test
+import kotlin.test.*
 
 class QuickShapeEditActionsTest {
 
@@ -15,8 +14,8 @@ class QuickShapeEditActionsTest {
             conversions = true,
             contour = true,
         )
-        assertFalse("Rectangle must never show contour mode toggle", capsWithBoth.showContourMode)
-        assertFalse("Rectangle must never show hold reshape", capsWithBoth.showHoldReshape)
+        assertFalse(capsWithBoth.showContourMode, "Rectangle must never show contour mode toggle")
+        assertFalse(capsWithBoth.showHoldReshape, "Rectangle must never show hold reshape")
         assertTrue(capsWithBoth.showConversions)
         assertTrue(capsWithBoth.showSnap)
         assertTrue(capsWithBoth.showRotate)
@@ -50,8 +49,8 @@ class QuickShapeEditActionsTest {
     fun `quadrilateral and contour show contour mode only when boxHandles and contour are enabled`() {
         for (type in listOf(QuickShapeType.QUADRILATERAL, QuickShapeType.CONTOUR)) {
             val enabled = quickShapeEditCapabilities(type, boxHandles = true, conversions = true, contour = true)
-            assertTrue("$type should show contour mode when both enabled", enabled.showContourMode)
-            assertTrue("$type should show hold reshape when both enabled", enabled.showHoldReshape)
+            assertTrue(enabled.showContourMode, "$type should show contour mode when both enabled")
+            assertTrue(enabled.showHoldReshape, "$type should show hold reshape when both enabled")
             assertTrue(enabled.showConversions)
             assertTrue(enabled.showSnap)
             assertTrue(enabled.showRotate)
@@ -59,11 +58,11 @@ class QuickShapeEditActionsTest {
             assertTrue(enabled.showRotateScale)
 
             val noContour = quickShapeEditCapabilities(type, boxHandles = true, conversions = true, contour = false)
-            assertFalse("$type should not show contour mode when contour switch is off", noContour.showContourMode)
+            assertFalse(noContour.showContourMode, "$type should not show contour mode when contour switch is off")
             assertFalse(noContour.showHoldReshape)
 
             val noHandles = quickShapeEditCapabilities(type, boxHandles = false, conversions = true, contour = true)
-            assertFalse("$type should not show contour mode when boxHandles is off", noHandles.showContourMode)
+            assertFalse(noHandles.showContourMode, "$type should not show contour mode when boxHandles is off")
             assertFalse(noHandles.showHoldReshape)
         }
     }
@@ -72,15 +71,15 @@ class QuickShapeEditActionsTest {
     fun `circle excludes rotation but supports scale and ellipse conversion`() {
         val circle = quickShapeEditCapabilities(QuickShapeType.CIRCLE)
         assertEquals(QuickShapeEditHint.CIRCLE, circle.hint)
-        assertTrue("Circle must support ellipse conversion", circle.showCircleEllipse)
-        assertFalse("Circle must not show rotate", circle.showRotate)
-        assertTrue("Circle supports scale", circle.showScale)
+        assertTrue(circle.showCircleEllipse, "Circle must support ellipse conversion")
+        assertFalse(circle.showRotate, "Circle must not show rotate")
+        assertTrue(circle.showScale, "Circle supports scale")
         assertFalse(circle.showSnap)
 
         val ellipse = quickShapeEditCapabilities(QuickShapeType.ELLIPSE)
         assertEquals(QuickShapeEditHint.ELLIPSE, ellipse.hint)
         assertTrue(ellipse.showCircleEllipse)
-        assertTrue("Ellipse supports rotate", ellipse.showRotate)
+        assertTrue(ellipse.showRotate, "Ellipse supports rotate")
         assertTrue(ellipse.showScale)
         assertFalse(ellipse.showSnap)
     }

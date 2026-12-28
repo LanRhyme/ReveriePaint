@@ -4,6 +4,7 @@
 
 package com.reverie.paint.model
 
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -190,7 +191,7 @@ object ShapeSnapGeometry {
                     val t = hw
                     hw = hh
                     hh = t
-                    ang += (Math.PI / 2.0).toFloat()
+                    ang += (PI / 2.0).toFloat()
                 }
                 best = RotatedFrame(Point2D(cx, cy), hw, hh, normalizeAngle(ang))
             }
@@ -269,9 +270,9 @@ object ShapeSnapGeometry {
     /** 归一化角度到 (-π, π] */
     fun normalizeAngle(rad: Float): Float {
         var a = rad
-        val twoPi = (2.0 * Math.PI).toFloat()
-        while (a <= -Math.PI) a += twoPi
-        while (a > Math.PI) a -= twoPi
+        val twoPi = (2.0 * PI).toFloat()
+        while (a <= -PI) a += twoPi
+        while (a > PI) a -= twoPi
         return a
     }
 

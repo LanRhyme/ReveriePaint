@@ -1,14 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
-internal enum class QuickShapePhase {
+enum class QuickShapePhase {
     OriginalOpen,
     PreviewOpen,
     RestoreOpen,
     StashOnly,
 }
 
-internal sealed class QuickShapeAction {
+sealed class QuickShapeAction {
     data object StashCancelOriginalReplay : QuickShapeAction()
     data object CancelPreviewReplay : QuickShapeAction()
     data object RevertRestoreReplay : QuickShapeAction()
@@ -22,7 +22,7 @@ internal sealed class QuickShapeAction {
     data object RefuseAndKeepOriginal : QuickShapeAction()
 }
 
-internal class QuickShapeSession {
+class QuickShapeSession {
     @Volatile
     var phase: QuickShapePhase = QuickShapePhase.OriginalOpen
         private set
