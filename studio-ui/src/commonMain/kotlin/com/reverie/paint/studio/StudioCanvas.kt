@@ -80,6 +80,7 @@ fun StudioCanvas(
     tiles: TileRenderer,
     modifier: Modifier = Modifier,
     hiddenPointer: PointerIcon = PointerIcon.Default,
+    transform: StudioCanvasTransform? = null,
 ) {
     val viewport = state.viewport
     val width = state.document.width
@@ -96,7 +97,7 @@ fun StudioCanvas(
     val measureText = if (state.tool == StudioTool.Measure) rememberTextMeasurer(cacheSize = 2) else null
     val loupeLabel = rememberLoupeLabel(state.sampling.picker)
     val enclosure = input.enclosePreview?.takeIf { it.document === state.document }
-    val selectionMask = if (enclosure == null) rememberSelectionMask(state) else null
+    val selectionMask = if (enclosure == null && transform == null) rememberSelectionMask(state) else null
     val enclosurePhase = if (enclosure != null) rememberSelectionPhase(state.appearance.speed) else null
     val selectionPath = remember { SelectionPath() }
     val draftPath = remember { Path() }
@@ -135,13 +136,15 @@ fun StudioCanvas(
     Canvas(
         modifier.fillMaxSize().clipToBounds()
             .studioCanvasBackdrop(state)
-            .onGloballyPositioned { state.panelEvasion.origin = it.positionInRoot() }
+            .onGloballyPositioned {
+                state.panelEvasion.origin = it.positionInRoot()
+                transform?.canvasOrigin = state.panelEvasion.origin
+            }
             .onSizeChanged {
                 area = it
                 viewport.resize(it.width, it.height, state.document.width, state.document.height, display.fitToEdges)
             }
-            .pointerHoverIcon(cursor)
-            .canvasInput(state, input, brushCursor),
+            .then(if (transform == null) Modifier.pointerHoverIcon(cursor).canvasInput(state, input, brushCursor) else Modifier),
     ) {
         if (width <= 0 || height <= 0) return@Canvas
         val view = viewport.view
@@ -153,7 +156,15 @@ fun StudioCanvas(
             translate(-width * .5f, -height * .5f)
         }) {
             val filtered = CanvasDecorGeometry.shouldFilterBitmap(scale, state.appearance.magnificationInterpolation)
-            tiles(if (filtered) FilterQuality.Low else FilterQuality.None)
+            val quality = if (filtered) FilterQuality.Low else FilterQuality.None
+            val image = transform?.preview?.invoke()
+            if (image == null || transform.draft.value == StudioTransform()) {
+                tiles(quality)
+            } else {
+                // The engine already sampled transformed pixels. Magnify the composite like the live tiles.
+                val sampling = if (image.width == width && image.height == height) quality else FilterQuality.Low
+                drawImage(image, dstSize = IntSize(width, height), filterQuality = sampling)
+            }
             if (flash != null) state.layerFlash.image?.let { mask ->
                 flash.draw(this, mask, IntOffset.Zero, IntSize(width, height))
             }
@@ -161,6 +172,7 @@ fun StudioCanvas(
                 pixelGrid.draw(drawContext.canvas, viewport, width, height)
             }
             guides.draw(this, scale, accent, state.guidePanelOpen)
+            if (transform != null) return@withTransform
             val gradient = state.gradientDraft
             if (gradient.active) {
                 drawPaintingGradientHandles(
@@ -185,6 +197,7 @@ fun StudioCanvas(
             }
             state.lasso.draw(this, draftPath, state, selectionMask, accent)
         }
+        if (transform != null) return@Canvas
         if (state.quickShape.active) drawQuickShapeHandles(state, accent, panelColor)
         if (measureText != null && state.measure.start.isSpecified) {
             val measure = state.measure

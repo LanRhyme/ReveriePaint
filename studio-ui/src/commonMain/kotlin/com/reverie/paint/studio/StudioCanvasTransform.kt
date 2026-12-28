@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toIntSize
+import com.reverie.paint.model.GuideMode
+import com.reverie.paint.model.workspace.WorkspaceMode
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoTheme
+
+/** One draft per settled operation. A preview update must never replace the active gesture. */
+class StudioCanvasTransform(
+    val source: CanvasArea,
+    val preview: () -> ImageBitmap?,
+    val requestPreview: (StudioTransform) -> Unit,
+    val apply: (StudioTransform) -> Unit,
+    val dismiss: () -> Unit,
+) {
+    internal val draft = TransformDraft()
+    internal var details by mutableStateOf(false)
+    internal var activeHandle by mutableIntStateOf(-1)
+    internal var canvasOrigin by mutableStateOf(Offset.Unspecified)
+
+    internal fun canApply(state: StudioState) = activeHandle < 0 && state.available(Command.Transform) &&
+        draft.valid && draft.value.intersects(state.document, source)
+
+    fun key(state: StudioState, event: KeyEvent): Boolean {
+        if (details) return false
+        if (event.type != KeyEventType.KeyDown) return true
+        if (event.key == Key.Escape) {
+            dismiss()
+            return true
+        }
+        if (activeHandle >= 0 || event.isAltPressed || event.isMetaPressed) return true
+        val step = if (event.isShiftPressed) 10f else 1f
+        when {
+            event.isCtrlPressed -> if (event.key == Key.Z && !event.isShiftPressed) draft.undo()
+            event.key == Key.Enter || event.key == Key.NumPadEnter -> if (canApply(state)) apply(draft.value)
+            event.key == Key.DirectionLeft -> draft.nudge(-step, 0f)
+            event.key == Key.DirectionRight -> draft.nudge(step, 0f)
+            event.key == Key.DirectionUp -> draft.nudge(0f, -step)
+            event.key == Key.DirectionDown -> draft.nudge(0f, step)
+        }
+        return true
+    }
+}
+
+@Composable
+internal fun CanvasTransformOverlay(
+    state: StudioState,
+    editor: StudioCanvasTransform,
+    modifier: Modifier = Modifier,
+) {
+    val draft = editor.draft
+    val document = state.document
+    val grid = state.guides.config.takeIf { it.mode == GuideMode.GRID_2D }
+    val focused = LocalWindowInfo.current.isWindowFocused
+    val enabled = focused && !editor.details && !state.busy
+    val label = stringResource(Res.string.transform_preview)
+    val accent = RevoTheme.colors.accent
+    val viewport = state.viewport
+    val style = state.style
+    val bottom = remember(style) { style.floating.toolPanelBottomDp(style.mode == WorkspaceMode.FLOATING) }
+    if (editor.details) {
+        TransformDetailsDialog(
+            state, editor.preview(), editor.requestPreview, editor.apply, { editor.details = false }, editor.source, draft,
+        )
+    } else {
+        LaunchedEffect(editor, draft.value) { editor.requestPreview(draft.value) }
+    }
+    Box(modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.BottomCenter) {
+        Canvas(
+            Modifier.matchParentSize().semantics { contentDescription = label }
+                .pointerHoverIcon(PointerIcon.Hand)
+                .transformGestures(
+                    draft, grid, enabled, editor.source, document.width, document.height,
+                    viewport, state.appearance.gestures.wheelPercent,
+                ) { editor.activeHandle = it },
+        ) {
+            if (size.minDimension <= 0f || viewport.width <= 0 || viewport.height <= 0) return@Canvas
+            val frame = CanvasTransformFrame(viewport, editor.source, draft.value, size.toIntSize(), density, editor.activeHandle)
+            drawTransformFrame(frame, editor.activeHandle, accent)
+        }
+        StudioTransformPanel(
+            draft, editor.canApply(state), { editor.details = true }, editor.dismiss,
+            { if (editor.canApply(state)) editor.apply(draft.value) },
+            Modifier.padding(horizontal = 8.dp).padding(bottom = bottom.dp),
+            opacity = state.appearance.panels.floatingOpacity,
+        )
+    }
+}

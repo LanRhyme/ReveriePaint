@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
+package com.reverie.paint.studio
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.input.pointer.PointerEventType.Companion.Move
+import androidx.compose.ui.input.pointer.PointerEventType.Companion.Press
+import androidx.compose.ui.input.pointer.PointerEventType.Companion.Release
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
+import com.reverie.paint.studio.resources.*
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
+import top.reverienook.revo.ui.RevoStyle
+import top.reverienook.revo.ui.RevoTheme
+import kotlin.test.*
+
+class StudioCanvasTransformSceneTest {
+    private class Editor : AutoCloseable {
+        private val size = IntSize(1000, 700)
+        val state = StudioState().apply {
+            val layer = StudioLayer(3L, "Test", true, false, 255)
+            document = StudioDocument(400, 300, listOf(layer), 0, false, false, false)
+            viewport.resize(size.width, size.height, document.width, document.height)
+        }
+        private val input = object : CanvasInput {
+            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+                fail("Transform press reached the painting tool")
+            }
+            override fun move(x: Float, y: Float, pressure: Float, time: Long) {
+                fail("Transform drag reached the painting tool")
+            }
+            override fun up() = Unit
+            override fun cancel() = Unit
+        }
+        var focused by mutableStateOf(true)
+        private val window = object : WindowInfo {
+            override val isWindowFocused get() = focused
+        }
+        private var visible by mutableStateOf(true)
+        private var image by mutableStateOf<ImageBitmap?>(null)
+        val requests = mutableListOf<StudioTransform>()
+        val commits = mutableListOf<StudioTransform>()
+        var cancelled = false
+        val editor = StudioCanvasTransform(
+            CanvasArea(74, 62, 160, 110), { image }, { requests += it },
+            { commits += it; visible = false }, { cancelled = true; visible = false },
+        )
+        val draft get() = editor.draft
+        val frame get() = CanvasTransformFrame(state.viewport, editor.source, draft.value, size, 1f)
+        private var time = 0L
+        private val scene = ImageComposeScene(size.width, size.height, Density(1f)) {
+            CompositionLocalProvider(LocalWindowInfo provides window) {
+                RevoTheme(RevoStyle(dark = false)) {
+                    Box(Modifier.fillMaxSize()) {
+                        StudioCanvas(state, input, {}, transform = editor.takeIf { visible })
+                        if (visible) CanvasTransformOverlay(state, editor)
+                    }
+                }
+            }
+        }
+
+        init { render(10) }
+
+        fun render(frames: Int = 4) {
+            repeat(frames) {
+                Snapshot.sendApplyNotifications()
+                time += 16
+                scene.render(time * 1_000_000).close()
+            }
+        }
+
+        fun pointer(event: PointerEventType, point: Offset, scroll: Float = 0f, middle: Boolean = false) {
+            val down = event == Press || event == Move
+            val button = if (middle) PointerButton.Tertiary else PointerButton.Primary
+            scene.sendPointerEvent(
+                event, point, type = PointerType.Mouse, timeMillis = time,
+                buttons = PointerButtons(isPrimaryPressed = down && !middle, isTertiaryPressed = down && middle),
+                button = if (event == Press || event == Release) button else null,
+                scrollDelta = Offset(0f, scroll),
+            )
+            render()
+        }
+
+        fun publish() {
+            val bitmap = ImageBitmap(40, 30)
+            Canvas(bitmap).drawRect(0f, 0f, 40f, 30f, Paint().apply { color = Color.Blue })
+            image = bitmap
+            render()
+            val point = state.viewport.docToScreen(Offset(340f, 210f))
+            time += 16
+            scene.render(time * 1_000_000).use {
+                assertEquals(Color.Blue, it.toComposeImageBitmap().toPixelMap()[point.x.toInt(), point.y.toInt()])
+            }
+        }
+
+        private fun named(id: StringResource): SemanticsNode {
+            val text = runBlocking { getString(id) }
+            fun visit(node: SemanticsNode): SemanticsNode? {
+                if (node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(text) == true ||
+                    node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true
+                ) return node
+                return node.children.firstNotNullOfOrNull(::visit)
+            }
+            val node = scene.semanticsOwners.toList().asReversed().firstNotNullOfOrNull { visit(it.rootSemanticsNode) }
+            return assertNotNull(node, "Missing control: $text")
+        }
+
+        fun click(id: StringResource) {
+            val control = named(id)
+            assertFalse(SemanticsProperties.Disabled in control.config)
+            assertTrue(control.config[SemanticsActions.OnClick].action?.invoke() == true)
+            render(10)
+        }
+
+        fun editX(value: String) {
+            val input = named(Res.string.transform_x)
+            assertTrue(input.config[SemanticsActions.SetText].action?.invoke(AnnotatedString(value)) == true)
+            render()
+        }
+
+        override fun close() = scene.close()
+    }
+
+    @Test fun dragStaysLiveAsTheEnginePublishesAndOnlyDoneAppliesIt() = Editor().use { ui ->
+        val center = ui.frame.center
+        val scale = ui.state.viewport.scale
+        ui.pointer(Press, center)
+        ui.pointer(Move, center + Offset(12f, 8f) * scale)
+        assertEquals(12f, ui.requests.last().tx, .001f)
+        val count = ui.requests.size
+        ui.publish()
+        assertEquals(count, ui.requests.size)
+        ui.pointer(Move, center + Offset(24f, 16f) * scale)
+        ui.pointer(Release, center + Offset(32f, -4f) * scale)
+        val plan = ui.draft.value
+        assertEquals(32f, plan.tx, .001f)
+        assertEquals(-4f, plan.ty, .001f)
+        assertEquals(plan, ui.requests.last())
+        assertTrue(ui.commits.isEmpty())
+        ui.click(Res.string.common_done)
+        assertEquals(listOf(plan), ui.commits)
+        assertFalse(ui.cancelled)
+    }
+
+    @Test fun focusLossRestoresThePreviousScaleWithoutLosingItsUndoStep() = Editor().use { ui ->
+        val frame = ui.frame
+        val corner = frame.corners.first()
+        ui.pointer(Press, corner)
+        ui.pointer(Release, frame.center + (corner - frame.center) * .5f)
+        val scaled = ui.draft.value
+        assertEquals(.5f, scaled.scaleX, .001f)
+        assertEquals(.5f, scaled.scaleY, .001f)
+        ui.pointer(Press, frame.center)
+        ui.pointer(Move, frame.center + Offset(35f, 15f))
+        assertNotEquals(scaled, ui.draft.value)
+        ui.focused = false
+        ui.render()
+        ui.pointer(Release, frame.center + Offset(40f, 20f))
+        assertEquals(scaled, ui.draft.value)
+        assertTrue(ui.draft.canUndo)
+        ui.draft.undo()
+        assertEquals(StudioTransform(), ui.draft.value)
+        assertFalse(ui.draft.canUndo)
+        assertTrue(ui.commits.isEmpty())
+    }
+
+    @Test fun wheelZoomAnchorsTheHandleAndNudgeStillMovesOneDocumentPixel() = Editor().use { ui ->
+        val pivot = ui.frame.corners.first()
+        val zoom = ui.state.viewport.scale
+        ui.pointer(PointerEventType.Scroll, pivot, scroll = -1f)
+        assertTrue(ui.state.viewport.scale > zoom)
+        assertTrue((ui.frame.corners.first() - pivot).getDistance() < .01f)
+        val end = pivot + Offset(43f, -12f)
+        ui.pointer(Press, pivot, middle = true)
+        ui.pointer(Move, end, middle = true)
+        ui.pointer(Release, end, middle = true)
+        assertTrue((ui.frame.corners.first() - end).getDistance() < .01f)
+        assertEquals(StudioTransform(), ui.draft.value)
+        assertFalse(ui.draft.canUndo)
+        ui.click(Res.string.transform_nudge)
+        ui.click(Res.string.transform_move_left)
+        assertEquals(StudioTransform(tx = -1f), ui.draft.value)
+        ui.click(Res.string.common_cancel)
+        assertTrue(ui.cancelled)
+        assertTrue(ui.commits.isEmpty())
+    }
+
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    @Test fun numericEditorCanDiscardItsEditsOrCommitTheWholeCanvasDraft() = Editor().use { ui ->
+        ui.click(Res.string.transform_flip)
+        ui.click(Res.string.transform_flip_h)
+        val flipped = StudioTransform(scaleX = -1f)
+        assertEquals(flipped, ui.draft.value)
+        ui.click(Res.string.transform_mode_standard)
+        assertTrue(ui.editor.details)
+        for (key in listOf(Key.DirectionLeft, Key.Enter, Key.Escape)) {
+            assertFalse(ui.editor.key(ui.state, KeyEvent(key, KeyEventType.KeyDown)))
+        }
+        ui.editX("17.5")
+        ui.click(Res.string.cancel)
+        assertFalse(ui.editor.details)
+        assertEquals(flipped, ui.draft.value)
+        assertFalse(ui.cancelled)
+        assertTrue(ui.commits.isEmpty())
+        ui.click(Res.string.transform_mode_standard)
+        ui.editX("-12.25")
+        ui.click(Res.string.transform_apply)
+        assertEquals(listOf(flipped.copy(tx = -12.25f)), ui.commits)
+    }
+}

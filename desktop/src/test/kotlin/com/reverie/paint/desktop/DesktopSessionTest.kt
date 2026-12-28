@@ -1525,6 +1525,57 @@ class DesktopSessionTest {
         return CanvasArea(xs.first(), ys.first(), xs.last() - xs.first() + 1, ys.last() - ys.first() + 1)
     }
 
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test
+    fun canvasTransformKeysStayLocalUntilEnterAndEscapeDiscardsTheDraft() {
+        fun press(key: Key, ctrl: Boolean = false, shift: Boolean = false) {
+            event {
+                val down = KeyEvent(key, KeyEventType.KeyDown, isCtrlPressed = ctrl, isShiftPressed = shift)
+                assertTrue(controller.key(down))
+                controller.key(KeyEvent(key, KeyEventType.KeyUp, isCtrlPressed = ctrl, isShiftPressed = shift))
+            }
+            waitForIo()
+            assertNull(session.error)
+        }
+        selectFirstTwoDots()
+        edit {
+            down(2f, 4f, 1f, StudioTool.Select)
+            move(22f, 12f, 1f)
+            up()
+        }
+        val bounds = assertNotNull(state.document.selection)
+        val targets = listOf(0, 1)
+        val cancelled = openTransform(targets)
+        press(Key.Z, ctrl = true)
+        press(Key.DirectionLeft, shift = true)
+        press(Key.Escape)
+        assertNull(controller.modal)
+        assertEquals(bounds, state.document.selection)
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
+
+        val current = openTransform(targets)
+        event { cancelled.editor.apply(StudioTransform(tx = 2f)) }
+        assertSame(current, controller.modal)
+        press(Key.DirectionRight, shift = true)
+        repeat(3) { press(Key.DirectionLeft) }
+        press(Key.DirectionDown)
+        press(Key.DirectionDown, shift = true)
+        press(Key.Z, ctrl = true)
+        assertSame(current, controller.modal)
+        assertEquals(bounds, state.document.selection)
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
+        press(Key.Enter)
+        assertNull(controller.modal)
+        assertEquals(bounds.copy(x = bounds.x + 7, y = bounds.y + 1), state.document.selection)
+        assertEquals(0, pixel(6, 8))
+        assertEquals(Color.Red.toArgb(), pixel(13, 9))
+        assertEquals(Color.Green.toArgb(), pixel(25, 9))
+        assertEquals(Color.Blue.toArgb(), pixel(30, 8))
+        edit { command(Command.Undo) }
+        assertEquals(bounds, state.document.selection)
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
+    }
+
     @Test
     fun multipleLayerTransformMirrorsAboutOnePivotAndOnlyConfirmationChangesHistory() {
         fun undoCount(): Int {

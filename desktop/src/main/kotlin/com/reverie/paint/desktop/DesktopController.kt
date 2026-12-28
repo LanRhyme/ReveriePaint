@@ -61,6 +61,7 @@ internal sealed interface Modal {
     class Tone(override val preview: DesktopEditPreview<StudioTone>) : Adjustment
     class Transform(
         override val preview: DesktopEditPreview<StudioTransform>, val targets: List<Int>, val bounds: CanvasArea,
+        val editor: StudioCanvasTransform,
     ) : Adjustment
     data class Preview(val book: Flipbook) : Modal
     data class ImportLayer(val file: File) : Modal
@@ -181,6 +182,8 @@ internal class DesktopController(
     }
 
     fun key(event: KeyEvent): Boolean {
+        val transform = modal as? Modal.Transform
+        if (transform != null && session.error == null) return transform.editor.key(state, event)
         if (modal == Modal.New && event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
             if (session.error != null || state.editingText) return false
             if (!state.busy && !choosing) creationBack?.invoke() ?: run { modal = null }
@@ -372,7 +375,17 @@ internal class DesktopController(
                 if (targets.isEmpty() || blocked) return@settled
                 session.transformPreview(targets, ::previewFailure) { preview, bounds ->
                     if (!blocked && state.transformTargets() == targets) {
-                        modal = Modal.Transform(preview, targets, bounds)
+                        val editor = StudioCanvasTransform(
+                            bounds, { preview.image }, preview::request,
+                            apply = { plan ->
+                                if ((modal as? Modal.Transform)?.preview === preview) {
+                                    modal = null
+                                    session.transform(preview.original, plan, targets, bounds)
+                                }
+                            },
+                            dismiss = { if ((modal as? Modal.Transform)?.preview === preview) modal = null },
+                        )
+                        modal = Modal.Transform(preview, targets, bounds, editor)
                     } else preview.close()
                 }
             }

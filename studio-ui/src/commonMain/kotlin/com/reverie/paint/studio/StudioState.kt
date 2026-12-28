@@ -672,8 +672,10 @@ class StudioViewport {
     internal val shortcutZoom = ShortcutZoom()
     private val wheel = CanvasScrollZoom()
     private val scratch = FloatArray(2)
-    private var docWidth = 0
-    private var docHeight = 0
+    internal var docWidth = 0
+        private set
+    internal var docHeight = 0
+        private set
     internal var width by mutableIntStateOf(0)
         private set
     internal var height by mutableIntStateOf(0)
@@ -704,8 +706,10 @@ class StudioViewport {
         refresh()
     }
 
-    private fun refresh() {
-        transform.update(
+    internal fun snapshotTransform() = CanvasViewTransform().also { refresh(it) }
+
+    private fun refresh(target: CanvasViewTransform = transform) {
+        target.update(
             width, height, view.panX, view.panY, view.zoom, fit, view.rotation,
             docWidth, docHeight, docWidth, docHeight, flipX = mirrored, flipY = flippedY,
         )

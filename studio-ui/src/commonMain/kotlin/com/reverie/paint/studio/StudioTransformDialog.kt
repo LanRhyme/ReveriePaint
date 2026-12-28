@@ -47,8 +47,23 @@ fun StudioTransformDialog(
     dismiss: () -> Unit,
     source: CanvasArea = state.document.transformSource,
 ) {
+    TransformDetailsDialog(state, preview, requestPreview, apply, dismiss, source, null)
+}
+
+@Composable
+internal fun TransformDetailsDialog(
+    state: StudioState,
+    preview: ImageBitmap?,
+    requestPreview: (StudioTransform) -> Unit,
+    apply: (StudioTransform) -> Unit,
+    dismiss: () -> Unit,
+    source: CanvasArea,
+    initial: TransformDraft?,
+) {
     val document = state.document
-    val draft = remember(state, document.width, document.height, document.current?.id, source) { TransformDraft() }
+    val draft = remember(state, document.width, document.height, document.current?.id, source, initial) {
+        TransformDraft(initial)
+    }
     val transform = draft.value
     val intersects = transform.intersects(document, source)
     val grid = state.guides.config.takeIf { it.mode == GuideMode.GRID_2D }
@@ -231,48 +246,7 @@ internal fun TransformPreview(
         modifier.clip(RevoTheme.current.smoothCardShape).background(colors.panelHi)
             .semantics { contentDescription = label }
             .pointerHoverIcon(PointerIcon.Hand)
-            .pointerInput(draft, grid, enabled, source) {
-                if (!enabled) return@pointerInput
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        if (!draft.valid || event.type != PointerEventType.Press) continue
-                        val down = event.changes.firstOrNull { it.changedToDown() } ?: continue
-                        if (down.type == PointerType.Mouse && !event.buttons.isPrimaryPressed) continue
-                        val start = down.position
-                        if (!start.isFinite) continue
-                        val initial = draft.value
-                        val area = size
-                        val frame = TransformFrame(width, height, source, initial, area, density)
-                        val handle = frame.hit(start)
-                        down.consume()
-                        active = if (handle == TransformFrame.Handle.Rotate) {
-                            frame.controls.rotationHandle
-                        } else handle.ordinal
-                        draft.beginGesture()
-                        var last = initial
-                        var released = false
-                        try {
-                            while (true) {
-                                val next = awaitPointerEvent()
-                                val p = next.changes.firstOrNull { it.id == down.id } ?: break
-                                if (p.isConsumed || !p.position.isFinite || area != size || last != draft.value) break
-                                p.consume()
-                                val snap = draft.snap || next.keyboardModifiers.isShiftPressed
-                                last = frame.drag(handle, start, p.position, draft.locked, snap, grid)
-                                draft.update(last)
-                                if (!p.pressed) {
-                                    released = true
-                                    break
-                                }
-                            }
-                        } finally {
-                            active = -1
-                            draft.endGesture(cancelled = !released && last == draft.value)
-                        }
-                    }
-                }
-            },
+            .transformGestures(draft, grid, enabled, source, width, height) { active = it },
         contentAlignment = Alignment.Center,
     ) {
         if (width <= 0 || height <= 0) return@Box
@@ -290,17 +264,91 @@ internal fun TransformPreview(
                     drawImage(preview, filterQuality = quality)
                 }
             }
-            // Android can invert its display lists. The composited desktop preview needs a two-tone outline.
-            val points = frame.corners
-            for (i in points.indices) {
-                val a = points[frame.outlineCorner(i)]
-                val b = points[frame.outlineCorner((i + 1) % 4)]
-                val selected = active == frame.outlineEdge(i) + 4
-                drawLine(Color.Black.copy(.7f), a, b, if (selected) 4.dp.toPx() else 3.dp.toPx())
-                drawLine(Color.White, a, b, if (selected) 2.dp.toPx() else 1.3.dp.toPx())
-            }
-            drawPaintingTransformControls(frame.controls, active, colors.accent)
+            drawTransformFrame(frame, active, colors.accent)
         }
         if (preview == null) RevoCircularProgressIndicator(modifier = Modifier.size(24.dp))
     }
+}
+
+
+internal fun Modifier.transformGestures(
+    draft: TransformDraft, grid: DrawingGuideConfig?, enabled: Boolean, source: CanvasArea,
+    width: Int, height: Int, viewport: StudioViewport? = null, wheelPercent: Int = 100,
+    onHandle: (Int) -> Unit,
+): Modifier = pointerInput(draft, grid, enabled, source, viewport, width, height, wheelPercent) {
+    if (!enabled) return@pointerInput
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent()
+            if (viewport != null && event.type == PointerEventType.Scroll) {
+                val change = event.changes.firstOrNull() ?: continue
+                val pos = change.position
+                viewport.scroll(change.scrollDelta.y, wheelPercent, pos.x, pos.y)
+                change.consume()
+                continue
+            }
+            if (viewport != null && event.type == PointerEventType.Press && event.buttons.isTertiaryPressed) {
+                val down = event.changes.firstOrNull { it.changedToDown() } ?: continue
+                down.consume()
+                while (true) {
+                    val p = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    val delta = p.positionChange()
+                    viewport.pan(delta.x, delta.y)
+                    p.consume()
+                    if (!p.pressed) break
+                }
+                continue
+            }
+            if (!draft.valid || event.type != PointerEventType.Press) continue
+            val down = event.changes.firstOrNull { it.changedToDown() } ?: continue
+            if (down.type == PointerType.Mouse && !event.buttons.isPrimaryPressed) continue
+            val start = down.position
+            if (!start.isFinite) continue
+            val initial = draft.value
+            val area = size
+            val frame = if (viewport == null) TransformFrame(width, height, source, initial, area, density)
+            else CanvasTransformFrame(viewport, source, initial, area, density)
+            val handle = frame.hit(start)
+            down.consume()
+            onHandle(if (handle == TransformFrame.Handle.Rotate) {
+                frame.controls.rotationHandle
+            } else handle.ordinal)
+            draft.beginGesture()
+            var last = initial
+            var released = false
+            try {
+                while (true) {
+                    val next = awaitPointerEvent()
+                    val p = next.changes.firstOrNull { it.id == down.id } ?: break
+                    if (p.isConsumed || !p.position.isFinite || area != size || last != draft.value) break
+                    p.consume()
+                    val snap = draft.snap || next.keyboardModifiers.isShiftPressed
+                    last = frame.drag(handle, start, p.position, draft.locked, snap, grid)
+                    draft.update(last)
+                    if (!p.pressed) {
+                        released = true
+                        break
+                    }
+                }
+            } finally {
+                onHandle(-1)
+                draft.endGesture(cancelled = !released && last == draft.value)
+            }
+        }
+    }
+}
+
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTransformFrame(
+    frame: TransformFrame, active: Int, accent: Color,
+) {
+    // Android can invert its display lists. The composited desktop preview needs a two-tone outline.
+    val points = frame.corners
+    for (i in points.indices) {
+        val a = points[frame.outlineCorner(i)]
+        val b = points[frame.outlineCorner((i + 1) % 4)]
+        val selected = active == frame.outlineEdge(i) + 4
+        drawLine(Color.Black.copy(.7f), a, b, if (selected) 4.dp.toPx() else 3.dp.toPx())
+        drawLine(Color.White, a, b, if (selected) 2.dp.toPx() else 1.3.dp.toPx())
+    }
+    drawPaintingTransformControls(frame.controls, active, accent)
 }

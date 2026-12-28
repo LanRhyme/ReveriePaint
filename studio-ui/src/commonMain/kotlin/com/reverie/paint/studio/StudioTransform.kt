@@ -5,6 +5,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.unit.IntSize
 import com.reverie.paint.model.DrawingGuideConfig
 import com.reverie.paint.model.TransformGestureHistory
@@ -58,7 +59,7 @@ internal fun wrappedRotation(degrees: Float): Float {
 }
 
 /** Immutable placement shared by the painted frame and the gesture that starts on that frame. */
-internal class TransformFrame(
+internal open class TransformFrame(
     private val width: Int,
     private val height: Int,
     private val source: CanvasArea,
@@ -66,21 +67,30 @@ internal class TransformFrame(
     size: IntSize,
     private val dp: Float,
     activeHandle: Int = -1,
+    private val projection: CanvasTransformProjection? = null,
 ) {
     private val margin = min(32f * dp, min(size.width, size.height) * .22f)
-    val fit = min((size.width - 2 * margin) / width, (size.height - 2 * margin) / height)
+    val fit = when {
+        width <= 0 || height <= 0 || size.width <= 0 || size.height <= 0 -> 0f
+        projection != null -> projection.scale
+        else -> min((size.width - 2 * margin) / width, (size.height - 2 * margin) / height)
+    }
     private val extent = Size(width * fit, height * fit)
     // Platform font metrics can leave an odd pixel of padding. Keep both rendering and input on the same pixel.
     val canvas = Rect(Offset(floor((size.width - extent.width) / 2), floor((size.height - extent.height) / 2)), extent)
     private val pivot = Offset(source.x + source.width * .5f, source.y + source.height * .5f)
-    val center = canvas.topLeft + (pivot + Offset(value.tx, value.ty)) * fit
+    private val translated = pivot + Offset(value.tx, value.ty)
+    val center = projection?.toScreen(translated) ?: (canvas.topLeft + translated * fit)
     private val radians = value.rotation * (PI / 180.0)
     private val u = Offset(cos(radians).toFloat(), sin(radians).toFloat())
     private val v = Offset(-u.y, u.x)
-    private val half = Offset(source.width * fit / 2, source.height * fit / 2)
+    private val half = Offset(source.width / 2f, source.height / 2f)
     private val x = u * (half.x * value.scaleX)
     private val y = v * (half.y * value.scaleY)
-    val corners = listOf(center - x - y, center + x - y, center + x + y, center - x + y)
+    private fun corner(dx: Offset, dy: Offset) =
+        projection?.toScreen(translated + dx + dy) ?: (center + dx * fit + dy * fit)
+
+    val corners = listOf(corner(-x, -y), corner(x, -y), corner(x, y), corner(-x, y))
     // Draw edges in a stable order so their antialiased overlaps do not swap on a flip.
     // The handles themselves retain their original indices throughout a drag.
     private val outlineMask = (if (value.scaleX < 0) 1 else 0) xor (if (value.scaleY < 0) 3 else 0)
@@ -88,9 +98,11 @@ internal class TransformFrame(
     fun outlineEdge(index: Int) = outlineCorner((index + (outlineMask and 1)) % 4)
 
     // The compact dialog leaves 32 dp around the document. Keep a 12 dp margin for the knob itself.
-    val controls = PaintingTransformFrame(
-        corners, dp, size.width.toFloat(), size.height.toFloat(), activeHandle, knobDistance = 20f * dp,
-    )
+    val controls = if (projection == null) {
+        PaintingTransformFrame(corners, dp, size.width.toFloat(), size.height.toFloat(), activeHandle, 20f * dp)
+    } else {
+        PaintingTransformFrame(corners, dp, size.width.toFloat(), size.height.toFloat(), activeHandle)
+    }
     val knob get() = controls.rotationCenter
 
     // Ordinals match PaintingTransformFrame. Rotations keep their attachment slot until release.
@@ -104,13 +116,12 @@ internal class TransformFrame(
     fun drag(
         handle: Handle, start: Offset, at: Offset, locked: Boolean, snap: Boolean, grid: DrawingGuideConfig?,
     ): StudioTransform {
-        val delta = at - start
-        if (delta == Offset.Zero || fit <= 0f) return value
+        if (at == start || fit <= 0f || !fit.isFinite() || !start.isFinite || !at.isFinite) return value
         return when (handle) {
             Handle.Move -> {
-                val d = delta / fit
+                val d = if (projection == null) (at - start) / fit else projection.toDoc(at) - projection.toDoc(start)
                 val result = if (!snap) null else TransformSnap.snapTranslation(
-                    value.tx, value.ty, d.x, d.y, pivot.x, pivot.y, width, height, 10f * dp / fit, grid,
+                    value.tx, value.ty, d.x, d.y, pivot.x, pivot.y, width, height, 10f * dp / max(.01f, fit), grid,
                 )
                 value.copy(
                     tx = (result?.tx ?: (value.tx + d.x)).coerceIn(-32768f, 32768f),
@@ -118,9 +129,9 @@ internal class TransformFrame(
                 )
             }
             Handle.Rotate -> {
-                val a = start - center
-                val b = at - center
-                if (b.getDistance() < dp) return value
+                if ((at - center).getDistance() < dp) return value
+                val a = relative(start)
+                val b = relative(at)
                 val turn = atan2(a.x * b.y - a.y * b.x, a.dot(b)) * (180 / PI).toFloat()
                 val raw = wrappedRotation(value.rotation + turn)
                 value.copy(rotation = if (snap) TransformSnap.snapRotationDeg(raw) else raw)
@@ -129,13 +140,16 @@ internal class TransformFrame(
         }
     }
 
+    private fun relative(point: Offset): Offset =
+        if (projection == null) (point - center) / fit else projection.toDoc(point) - translated
+
     private fun scale(handle: Handle, start: Offset, at: Offset, locked: Boolean): StudioTransform {
         fun bounded(next: Float, previous: Float): Float {
             val sign = if (next == 0f) previous.sign else next.sign
             return sign * abs(next).coerceIn(.01f, 16f)
         }
         val factors = transformScaleFactors(
-            (start - center) / fit, (at - center) / fit, value.rotation, handle.ordinal, locked,
+            relative(start), relative(at), value.rotation, handle.ordinal, locked,
         )
         return value.copy(
             scaleX = bounded(value.scaleX * factors.x, value.scaleX),
@@ -150,13 +164,13 @@ internal enum class TransformField { X, Y, ScaleX, ScaleY, Rotation }
 
 /** Keep intermediate text (e.g. a minus sign) separate from the last usable preview. */
 @Stable
-internal class TransformDraft {
+internal class TransformDraft(initial: TransformDraft? = null) {
     private val text = mutableStateMapOf<TransformField, String>()
-    var value by mutableStateOf(StudioTransform())
+    var value: StudioTransform by mutableStateOf(initial?.value ?: StudioTransform())
         private set
-    var locked by mutableStateOf(true)
+    var locked: Boolean by mutableStateOf(initial?.locked ?: true)
         private set
-    var snap by mutableStateOf(false)
+    var snap: Boolean by mutableStateOf(initial?.snap ?: false)
     val valid get() = text.all { (field, raw) -> parse(field, raw) != null }
 
     private data class Snapshot(val transform: StudioTransform, val locked: Boolean)

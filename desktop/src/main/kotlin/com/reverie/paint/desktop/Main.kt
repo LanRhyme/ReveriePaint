@@ -149,6 +149,7 @@ fun main(args: Array<String>) {
                                     StudioWorkspace(
                                         state, controller.title, logo, session, session.drawTiles, controller::execute,
                                         session::layer, cursors = DesktopDockCursors,
+                                        transform = (controller.modal as? Modal.Transform)?.editor,
                                         canvasOverlay = if (hud) {
                                             { placement -> DesktopPerformanceHud(placement, session::monitorTiles) }
                                         } else null,
@@ -157,7 +158,7 @@ fun main(args: Array<String>) {
                                         onSavedSelection = session::editSavedSelection,
                                         onSelectionModifiers = session::applySelectionModifiers,
                                     )
-                                    StudioGuideOverlay(state)
+                                    if (controller.modal !is Modal.Transform) StudioGuideOverlay(state)
                                 }
                             }
                         }
@@ -290,18 +291,7 @@ internal fun DesktopDialogs(controller: DesktopController) {
             dismiss()
             session.resize(it)
         }
-        is Modal.Transform -> {
-            val preview = dialog.preview
-            StudioTransformDialog(
-                session.state, preview.image, preview::request,
-                apply = {
-                    dismiss()
-                    session.transform(preview.original, it, dialog.targets, dialog.bounds)
-                },
-                dismiss = dismiss,
-                source = dialog.bounds,
-            )
-        }
+        is Modal.Transform -> Unit // Rendered over the live workspace canvas.
         is Modal.FilterLayer -> {
             val preview = dialog.preview
             StudioLayerFilterDialog(

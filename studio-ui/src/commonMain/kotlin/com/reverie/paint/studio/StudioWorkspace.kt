@@ -12,6 +12,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.round
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +57,7 @@ fun StudioWorkspace(
     onSavedSelection: ((SavedSelectionEdit) -> Unit)? = null,
     onSelectionModifiers: ((SelectionOptions) -> Unit)? = null,
     canvasOverlay: (@Composable (Modifier) -> Unit)? = null,
+    transform: StudioCanvasTransform? = null,
     onFrameDisplay: (FrameDisplay) -> Unit = { state.flipbook.display = it },
 ) {
     val panels = state.appearance.panels
@@ -84,9 +90,10 @@ fun StudioWorkspace(
                             submit.value?.invoke(points, doc)
                         }
                     }
-                    StudioCanvas(state, canvasInput, tiles, hiddenPointer = cursors.hidden)
-                    StudioToolPreviewOverlay(state, Modifier.align(Alignment.Center))
+                    StudioCanvas(state, canvasInput, tiles, hiddenPointer = cursors.hidden, transform = transform)
+                    if (transform == null) StudioToolPreviewOverlay(state, Modifier.align(Alignment.Center))
                 }
+                if (transform != null) return@Box
                 if (canvasOverlay != null) {
                     val style = state.style
                     val padding = remember(style) { style.canvasOverlayPadding() }
@@ -140,7 +147,21 @@ fun StudioWorkspace(
                     StudioStatus(state, onCommand, title, logo, onFrameDisplay)
                 }
             }
-            StudioOnboardingOverlay(state)
+            if (transform == null) StudioOnboardingOverlay(state)
+            else CompositionLocalProvider(LocalDensity provides base) {
+                // Block unrelated dock and rail actions while the preview owns the document.
+                var origin by remember { mutableStateOf(Offset.Unspecified) }
+                Box(Modifier.matchParentSize().blockPainting().onGloballyPositioned { origin = it.positionInRoot() }) {
+                    val canvas = transform.canvasOrigin
+                    if (origin.isSpecified && canvas.isSpecified) {
+                        val viewport = state.viewport
+                        CanvasTransformOverlay(
+                            state, transform, Modifier.offset { (canvas - origin).round() }
+                                .requiredSize(with(base) { viewport.width.toDp() }, with(base) { viewport.height.toDp() }),
+                        )
+                    }
+                }
+            }
         }
     }
 }
