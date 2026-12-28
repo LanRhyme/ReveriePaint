@@ -1150,16 +1150,9 @@
     <string name="layer_stroke_rasterize_confirm">現在のレイヤーの境界線効果を通常のピクセルに焼き込みますか？</string>
 
     <!-- Painting: Transform, Liquify & Selection -->
-    <string name="transform_mode_standard">標準</string>
     <string name="transform_mode_free">自由</string>
     <string name="transform_mode_perspective">パースグリッド</string>
     <string name="transform_mode_distort">ゆがみ</string>
-    <string name="transform_flip_h">水平方向</string>
-    <string name="transform_flip_v">垂直方向</string>
-    <string name="transform_flip">反転</string>
-    <string name="transform_rotate_cw">時計回りに 90°</string>
-    <string name="transform_rotate_ccw">反時計回りに 90°</string>
-    <string name="transform_rotate">回転</string>
     <string name="crop_apply">切り抜きを適用</string>
     <string name="liquify_push">押し出し</string>
     <string name="liquify_bloat">膨張</string>
@@ -4034,7 +4027,6 @@
     <string name="tool_icon_image_failed">画像の読み込みに失敗しました</string>
     <string name="tool_icon_restore_default">初期状態に戻す</string>
     <string name="tool_icon_apply">適用</string>
-    <string name="transform_snap">スナップ</string>
     <string name="collab_paste_code">コードを貼り付け</string>
     <string name="collab_paste_code_empty">クリップボードに6桁のコードが見つかりません</string>
     <string name="collab_paste_code_ok">コード %1$s を貼り付けました</string>

@@ -25,8 +25,9 @@ import com.reverie.paint.core.*
 import com.reverie.paint.model.LayerNodeType
 import com.reverie.paint.model.PuppetWarpGeometry
 import com.reverie.paint.model.TransformMode
+import com.reverie.paint.studio.PaintingTransformFinishActions
 import com.reverie.paint.studio.PaintingTransformNudge
-import com.reverie.paint.studio.PaintingTransformNudgeToggle
+import com.reverie.paint.studio.PaintingTransformTools
 import dev.chrisbanes.haze.HazeState
 
 /**
@@ -192,99 +193,48 @@ fun TransformPanel(
                         )
                     }
                 } else {
-
-                // 2. 翻转下拉 (水平翻转 / 垂直翻转)
-                ToolBubbleDropdown(
-                    items = listOf(
-                        ToolDropdownItemData(0, R.drawable.ic_flip_h, stringResource(R.string.transform_flip_h)),
-                        ToolDropdownItemData(1, R.drawable.ic_flip_v, stringResource(R.string.transform_flip_v)),
-                    ),
-                    selected = null,
-                    labelOverride = stringResource(R.string.transform_flip),
-                    iconOverride = R.drawable.ic_flip_h,
-                    onSelect = { option ->
-                        if (option == 0) {
-                            tfState.scaleX *= -1f
-                            val c = tfState.bounds.center + androidx.compose.ui.geometry.Offset(tfState.tx, tfState.ty)
-                            tfState.quadCorners = tfState.quadCorners.map {
-                                it.copy(x = c.x - (it.x - c.x))
+                    PaintingTransformTools(
+                        showNudge = showDpad,
+                        snap = tfState.snapEnabled,
+                        onFlip = { horizontal ->
+                            if (horizontal) {
+                                tfState.scaleX *= -1f
+                                val c = tfState.bounds.center + Offset(tfState.tx, tfState.ty)
+                                tfState.quadCorners = tfState.quadCorners.map {
+                                    it.copy(x = c.x - (it.x - c.x))
+                                }
+                                tfState.meshPoints = tfState.meshPoints.map {
+                                    it.copy(x = c.x - (it.x - c.x))
+                                }
+                            } else {
+                                tfState.scaleY *= -1f
+                                val c = tfState.bounds.center + Offset(tfState.tx, tfState.ty)
+                                tfState.quadCorners = tfState.quadCorners.map {
+                                    it.copy(y = c.y - (it.y - c.y))
+                                }
+                                tfState.meshPoints = tfState.meshPoints.map {
+                                    it.copy(y = c.y - (it.y - c.y))
+                                }
                             }
-                            tfState.meshPoints = tfState.meshPoints.map {
-                                it.copy(x = c.x - (it.x - c.x))
-                            }
-                        } else {
-                            tfState.scaleY *= -1f
-                            val c = tfState.bounds.center + androidx.compose.ui.geometry.Offset(tfState.tx, tfState.ty)
-                            tfState.quadCorners = tfState.quadCorners.map {
-                                it.copy(y = c.y - (it.y - c.y))
-                            }
-                            tfState.meshPoints = tfState.meshPoints.map {
-                                it.copy(y = c.y - (it.y - c.y))
-                            }
-                        }
-                    },
-                )
-
-                // 3. 旋转下拉 (顺时针 / 逆时针 / 180度)
-                ToolBubbleDropdown(
-                    items = listOf(
-                        ToolDropdownItemData(0, R.drawable.ic_rotate_cw, stringResource(R.string.transform_rotate_cw)),
-                        ToolDropdownItemData(1, R.drawable.ic_rotate_ccw, stringResource(R.string.transform_rotate_ccw)),
-                        ToolDropdownItemData(2, R.drawable.ic_refresh, stringResource(R.string.transform_rotate_180)),
-                    ),
-                    selected = null,
-                    labelOverride = stringResource(R.string.transform_rotate),
-                    iconOverride = R.drawable.ic_rotate_cw,
-                    onSelect = { option ->
-                        val delta = when (option) {
-                            0 -> 90f
-                            1 -> -90f
-                            else -> 180f
-                        }
-                        var r = (tfState.rotation + delta) % 360f
-                        if (r > 180f) r -= 360f
-                        else if (r < -180f) r += 360f
-                        tfState.rotation = r
-                    },
-                )
-
-                // 4. 微调手柄开关
-                PaintingTransformNudgeToggle(showDpad) { showDpad = !showDpad }
-
-                // 5. 磁力 / 网格吸附开关
-                ToolActionButton(
-                    iconRes = R.drawable.ic_grid,
-                    label = stringResource(R.string.transform_snap),
-                    active = tfState.snapEnabled,
-                    onClick = { tfState.snapEnabled = !tfState.snapEnabled },
-                )
+                        },
+                        onRotate = { delta ->
+                            var r = (tfState.rotation + delta) % 360f
+                            if (r > 180f) r -= 360f
+                            else if (r < -180f) r += 360f
+                            tfState.rotation = r
+                        },
+                        onToggleNudge = { showDpad = !showDpad },
+                        onToggleSnap = { tfState.snapEnabled = !tfState.snapEnabled },
+                    )
                 }
 
-                // 6. 重置所有变形
-                ToolActionButton(
-                    iconRes = R.drawable.ic_refresh,
-                    label = stringResource(R.string.settings_shortcut_reset),
-                    onClick = {
-                        val b = tfState.bounds
-                        tfState.reset(b)
+                PaintingTransformFinishActions(
+                    onReset = {
+                        tfState.reset(tfState.bounds)
                         onReset()
                     },
-                )
-
-                // 6. 取消
-                ToolActionButton(
-                    iconRes = R.drawable.ic_x,
-                    label = stringResource(R.string.common_cancel),
-                    danger = true,
-                    onClick = onCancel,
-                )
-
-                // 7. 完成
-                ToolActionButton(
-                    iconRes = R.drawable.ic_check,
-                    label = stringResource(R.string.common_done),
-                    primary = true,
-                    onClick = onCommit,
+                    onCancel = onCancel,
+                    onApply = onCommit,
                 )
             }
         }

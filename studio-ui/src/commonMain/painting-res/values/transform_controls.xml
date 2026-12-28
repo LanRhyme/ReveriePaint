@@ -5,4 +5,12 @@
     <string name="transform_move_down">Down</string>
     <string name="transform_rotate_180">180°</string>
     <string name="transform_nudge">Nudge</string>
+    <string name="transform_mode_standard">Standard</string>
+    <string name="transform_flip_h">Flip Horizontally</string>
+    <string name="transform_flip_v">Flip Vertically</string>
+    <string name="transform_flip">Flip</string>
+    <string name="transform_rotate_cw">90° CW</string>
+    <string name="transform_rotate_ccw">90° CCW</string>
+    <string name="transform_rotate">Rotate</string>
+    <string name="transform_snap_label">Snap</string>
 </resources>

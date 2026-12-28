@@ -1189,16 +1189,9 @@
     <string name="layer_stroke_rasterize_confirm">把当前图层的描边固化成普通像素吗 喵？</string>
 
     <!-- Painting: Transform, Liquify & Selection -->
-    <string name="transform_mode_standard">标准</string>
     <string name="transform_mode_free">自由</string>
     <string name="transform_mode_perspective">透视</string>
     <string name="transform_mode_distort">扭曲</string>
-    <string name="transform_flip_h">水平翻转</string>
-    <string name="transform_flip_v">垂直翻转</string>
-    <string name="transform_flip">翻转</string>
-    <string name="transform_rotate_cw">顺时针 90°</string>
-    <string name="transform_rotate_ccw">逆时针 90°</string>
-    <string name="transform_rotate">旋转</string>
     <string name="crop_apply">应用裁剪</string>
     <string name="liquify_push">推拉</string>
     <string name="liquify_bloat">膨胀</string>
@@ -4030,7 +4023,6 @@
     <string name="tool_icon_image_failed">没能把图片叼进来喵</string>
     <string name="tool_icon_restore_default">变回原样</string>
     <string name="tool_icon_apply">用上喵</string>
-    <string name="transform_snap">磁力吸附</string>
     <string name="collab_paste_code">贴上房间码</string>
     <string name="collab_paste_code_empty">剪贴板里没嗅到 6 位房间码的味道喵</string>
     <string name="collab_paste_code_ok">贴好房间码 %1$s 了喵</string>

@@ -5,4 +5,12 @@
     <string name="transform_move_down">下移</string>
     <string name="transform_rotate_180">旋轉 180°</string>
     <string name="transform_nudge">微調</string>
+    <string name="transform_mode_standard">標準</string>
+    <string name="transform_flip_h">水平翻轉</string>
+    <string name="transform_flip_v">垂直翻轉</string>
+    <string name="transform_flip">翻轉</string>
+    <string name="transform_rotate_cw">順時針 90°</string>
+    <string name="transform_rotate_ccw">逆時針 90°</string>
+    <string name="transform_rotate">旋轉</string>
+    <string name="transform_snap_label">吸附</string>
 </resources>

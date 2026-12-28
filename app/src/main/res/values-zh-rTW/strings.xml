@@ -1150,16 +1150,9 @@
     <string name="layer_stroke_rasterize_confirm">確定將當前圖層的描邊效果固化為普通畫素嗎？</string>
 
     <!-- Painting: Transform, Liquify & Selection -->
-    <string name="transform_mode_standard">標準</string>
     <string name="transform_mode_free">自由</string>
     <string name="transform_mode_perspective">透視</string>
     <string name="transform_mode_distort">扭曲</string>
-    <string name="transform_flip_h">水平翻轉</string>
-    <string name="transform_flip_v">垂直翻轉</string>
-    <string name="transform_flip">翻轉</string>
-    <string name="transform_rotate_cw">順時針 90°</string>
-    <string name="transform_rotate_ccw">逆時針 90°</string>
-    <string name="transform_rotate">旋轉</string>
     <string name="crop_apply">應用裁剪</string>
     <string name="liquify_push">推拉</string>
     <string name="liquify_bloat">膨脹</string>
@@ -4029,7 +4022,6 @@
     <string name="tool_icon_image_failed">匯入圖片失敗</string>
     <string name="tool_icon_restore_default">恢復預設</string>
     <string name="tool_icon_apply">套用</string>
-    <string name="transform_snap">吸附</string>
     <string name="collab_paste_code">貼上房間碼</string>
     <string name="collab_paste_code_empty">剪貼簿中未辨識到 6 位房間碼</string>
     <string name="collab_paste_code_ok">已貼上房間碼 %1$s</string>
