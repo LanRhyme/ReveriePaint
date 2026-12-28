@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.semantics.contentDescription
@@ -47,12 +48,13 @@ fun BoxScope.PaintingWheelOptions(
                 .clickable { showShapePopup = !showShapePopup },
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = "⋯",
-                color = theme.text,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
+            // U+22EF is missing in some system fonts. Preserve the original 16 sp mark and 36 dp hit area.
+            Canvas(Modifier.size(16.dp)) {
+                val unit = 1.sp.toPx()
+                for (index in -1..1) {
+                    drawCircle(theme.text, unit, center + Offset(3f * unit * index, 0f))
+                }
+            }
         }
 
         RevoDropdownMenu(

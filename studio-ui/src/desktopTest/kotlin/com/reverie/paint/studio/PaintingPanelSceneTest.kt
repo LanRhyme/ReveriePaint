@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
@@ -858,6 +859,16 @@ class PaintingPanelSceneTest {
             assertTrue(edits.isEmpty())
             panel.pointer(PointerEventType.Release, end)
             assertEquals(LayerEdit.Opacity(0, 153), edits.single())
+        }
+    }
+
+    @Test fun wheelMenuOpensFromTheShapeButtonWithoutDependingOnTextGlyphs() {
+        Panel(380, 650) { StudioColorPanel(remember { StudioState() }) }.use { panel ->
+            panel.click(Res.string.wheel_inner_shape)
+            panel.settleDialog()
+            val label = runBlocking { getString(Res.string.wheel_triangle) }
+            val option = panel.control { it.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true }
+            assertTrue(option.boundsInRoot.width > 0f)
         }
     }
 
