@@ -18,4 +18,8 @@
     <string name="layer_rasterize_dialog_desc">栅格化会把这个滤镜永久烘焙进下方图层、变成普通绘画图层，不能反悔（但可以倒退一爪），继续吗 喵？</string>
     <string name="layer_rasterize_confirm">好喵！栅格化</string>
     <string name="shortcut_def_layer_rasterize">栅格化图层</string>
+    <string name="canvas_toast_group_not_drawable">图层组不能直接画，挑组里的图层吧喵</string>
+    <string name="canvas_toast_filter_not_drawable">滤镜图层不能直接画，在普通图层画或者先栅格化喵</string>
+    <string name="canvas_toast_layer_locked">这层被爪爪按住了，改不了喵 (´･ω･`)</string>
+    <string name="canvas_toast_layer_hidden">这层藏起来了，改不了喵 (´･ω･`)</string>
 </resources>

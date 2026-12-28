@@ -1121,10 +1121,7 @@ internal class DesktopSession(
         }
         if (tool == StudioTool.EncloseFill) {
             val options = state.sampling.enclose
-            if (!doc.editable || (options.erase && doc.current?.targetAlphaLocked == true)) {
-                error = SessionError(Res.string.layer_not_editable)
-                return
-            }
+            if (!state.canDraw(erase = options.erase)) return
             val path = FreehandPath(doc)
             path.append(x, y)
             enclosure = Enclosure(options, state.ink, path)
@@ -1154,10 +1151,7 @@ internal class DesktopSession(
             state.selectionPreview = drag.preview(x, y)
             return
         }
-        if (!doc.editable || (tool == StudioTool.Eraser && doc.current?.targetAlphaLocked == true)) {
-            error = SessionError(Res.string.layer_not_editable)
-            return
-        }
+        if (!state.canDraw(erase = tool == StudioTool.Eraser)) return
         if (tool == StudioTool.Liquify) {
             val warp = state.liquify
             val mode = warp.modeForView(state.viewport.mirrored xor state.viewport.flippedY)

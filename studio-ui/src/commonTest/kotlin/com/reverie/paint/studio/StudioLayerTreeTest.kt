@@ -8,6 +8,9 @@ import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
 import kotlin.test.*
 
 class StudioLayerTreeTest {
@@ -66,6 +69,68 @@ class StudioLayerTreeTest {
             item(14, 0, LayerKind.Group), item(15, 0, LayerKind.Clone, 2),
         ), 2, false, false, false,
     )
+
+    @Test fun rejectedStrokesRepeatTheReasonForTheActiveLayerOrItsAncestors() {
+        val state = StudioState()
+        fun rejected(document: StudioDocument, message: StringResource, icon: DrawableResource) {
+            state.document = document
+            repeat(2) {
+                val before = state.actions.revision
+                assertFalse(state.canDraw())
+                assertEquals(message, state.actions.message)
+                assertEquals(icon, state.actions.icon)
+                assertEquals(before + 1, state.actions.revision)
+            }
+        }
+        fun replace(index: Int, layer: StudioLayer) = doc.copy(
+            layers = doc.layers.mapIndexed { i, row -> if (i == index) layer else row },
+        )
+        val ink = doc.layers[2]
+        val mask = ink.node.copy(maskSelected = true, maskEnabled = true)
+        val filter = item(16, 0, LayerKind.Adjustment, LayerAdjustment.Invert.encode())
+        rejected(doc.copy(active = 4), Res.string.canvas_toast_group_not_drawable, Res.drawable.ic_folder)
+        rejected(
+            doc.copy(active = 1, layers = listOf(item(10, 0), filter)),
+            Res.string.canvas_toast_filter_not_drawable, Res.drawable.ic_image_adjust,
+        )
+        for (locked in listOf(
+            doc.copy(active = 0, layers = listOf(item(10, 0).copy(isBackground = true))),
+            replace(2, ink.copy(locked = true)),
+            replace(2, ink.copy(node = mask.copy(maskLocked = true))),
+            replace(2, ink.copy(node = mask, locked = true)),
+            replace(4, doc.layers[4].copy(locked = true)),
+        )) rejected(locked, Res.string.canvas_toast_layer_locked, Res.drawable.ic_lock)
+        for (hidden in listOf(
+            replace(2, ink.copy(visible = false)),
+            replace(2, ink.copy(node = mask.copy(maskEnabled = false))),
+            replace(4, doc.layers[4].copy(visible = false)),
+        )) rejected(hidden, Res.string.canvas_toast_layer_hidden, Res.drawable.ic_eye_off)
+    }
+
+    @Test fun successfulStrokesStaySilentAndAlphaLockOnlyBlocksErasingHostPixels() {
+        val state = StudioState()
+        val ink = item(10, 0)
+        val mask = LayerNode(maskEnabled = true, maskSelected = true)
+        val alphaLocked = ink.copy(alphaLocked = true)
+        for (target in listOf(
+            ink,
+            ink.copy(node = mask.copy(maskEnabled = false, maskLocked = true, maskSelected = false)),
+            alphaLocked.copy(node = mask),
+        )) {
+            state.document = doc.copy(active = 0, layers = listOf(target))
+            assertTrue(state.canDraw())
+            assertTrue(state.canDraw(erase = true))
+        }
+        state.document = doc.copy(active = 0, layers = listOf(alphaLocked))
+        assertTrue(state.canDraw())
+        assertNull(state.actions.message)
+        assertNull(state.actions.icon)
+        assertEquals(0L, state.actions.revision)
+        assertFalse(state.canDraw(erase = true))
+        assertEquals(Res.string.layer_alpha_lock, state.actions.message)
+        assertEquals(Res.drawable.ic_lock, state.actions.icon)
+        assertEquals(1L, state.actions.revision)
+    }
 
     @Test fun onlyMarkedPaperRejectsPaintEvenIfOlderMetadataOmitsTheLock() {
         val bottom = item(1, 0).copy(name = "Paper")

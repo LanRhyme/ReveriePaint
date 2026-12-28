@@ -18,4 +18,8 @@
     <string name="layer_rasterize_dialog_title">栅格化滤镜图层</string>
     <string name="layer_rasterize_dialog_desc">栅格化会将此滤镜效果永久应用到下方受影响的图层并移除该滤镜图层，此操作不可逆（但可通过撤销恢复），是否继续？</string>
     <string name="layer_rasterize_confirm">确定栅格化</string>
+    <string name="canvas_toast_group_not_drawable">图层组不可直接绘制，请选择组内图层</string>
+    <string name="canvas_toast_filter_not_drawable">滤镜图层不可直接绘制，请在普通图层绘制或栅格化</string>
+    <string name="canvas_toast_layer_locked">图层已锁定，无法编辑</string>
+    <string name="canvas_toast_layer_hidden">图层已隐藏，无法编辑</string>
 </resources>

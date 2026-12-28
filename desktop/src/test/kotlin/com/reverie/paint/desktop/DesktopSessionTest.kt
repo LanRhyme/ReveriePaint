@@ -1592,6 +1592,76 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun protectedTargetsRejectStrokesWithoutBlockingTheNextPaintLayerOrChangingHistory() {
+        event { session.create(32, 32, transparent = true) }
+        waitForIo()
+        fun history(): Pair<Int, Int> {
+            var counts: Pair<Int, Int>? = null
+            event { session.inspectHistory { counts = it.undo to it.redo } }
+            waitForIo()
+            return assertNotNull(counts)
+        }
+        fun reject(tool: StudioTool, editable: Boolean = false) {
+            val document = state.document
+            assertEquals(editable, document.editable)
+            val before = history()
+            val color = pixel(8, 8)
+            edit {
+                down(8f, 8f, 1f, tool)
+                assertNull(session.error)
+                assertFalse(drawing)
+                move(20f, 8f, 1f)
+                move(20f, 20f, 1f)
+                up()
+                assertNull(enclosePreview)
+            }
+            assertNull(controller.modal)
+            assertEquals(document, state.document)
+            assertEquals(color, pixel(8, 8))
+            assertEquals(before, history())
+        }
+        fun paint(color: Color) = edit {
+            state.diameter = 6f
+            state.color = color
+            down(8f, 8f, 1f, StudioTool.Brush)
+            up()
+        }
+        paint(Color.Red)
+        assertEquals(Color.Red.toArgb(), pixel(8, 8))
+        edit { layer(LayerEdit.Node(0, NodeAction.AddAdjustment, LayerAdjustment.Invert.encode(), "Invert")) }
+        assertEquals(Color.Cyan.toArgb(), pixel(8, 8))
+        reject(StudioTool.Brush)
+        edit { layer(LayerEdit.Select(0)) }
+        paint(Color.Blue)
+        assertEquals(Color.Yellow.toArgb(), pixel(8, 8))
+        edit { command(Command.Undo) }
+        assertEquals(Color.Cyan.toArgb(), pixel(8, 8))
+        edit { layer(LayerEdit.Select(1)) }
+        assertTrue(state.document.canRedo)
+        reject(StudioTool.Brush)
+        edit { layer(LayerEdit.Select(0)) }
+        edit { layer(LayerEdit.Lock(0, true)) }
+        reject(StudioTool.Brush)
+        edit { layer(LayerEdit.Lock(0, false)) }
+        edit { layer(LayerEdit.Show(0, false)) }
+        reject(StudioTool.Brush)
+        reject(StudioTool.EncloseFill)
+        edit { layer(LayerEdit.Show(0, true)) }
+        edit { layer(LayerEdit.AlphaLock(0, true)) }
+        reject(StudioTool.Eraser, editable = true)
+        event { state.sampling.enclose = EncloseFillOptions(erase = true) }
+        reject(StudioTool.EncloseFill, editable = true)
+        edit { layer(LayerEdit.AlphaLock(0, false)) }
+        edit { layer(LayerEdit.Node(0, NodeAction.AddMask)) }
+        edit { layer(LayerEdit.Node(0, NodeAction.LockMask, 1)) }
+        reject(StudioTool.Brush)
+        edit { layer(LayerEdit.Select(0)) }
+        assertTrue(state.document.editable)
+        paint(Color.Blue)
+        assertEquals(Color.Yellow.toArgb(), pixel(8, 8))
+    }
+
+    @Test
     fun maskEditsIgnoreAQueuedTargetSwitchAndLockOnlyTheMask() {
         event { session.create(24, 16, transparent = true) }
         waitForIo()

@@ -1173,11 +1173,7 @@
     <string name="selection_undo_point">撤銷點</string>
     <string name="selection_discard">放棄</string>
     <string name="canvas_toast_fit_reset">畫布已平滑滿屏復位</string>
-    <string name="canvas_toast_group_not_drawable">圖層組不可直接繪製，請選擇組內圖層</string>
-    <string name="canvas_toast_filter_not_drawable">濾鏡圖層不可直接繪製，請在普通圖層繪製或柵格化</string>
     <string name="canvas_toast_selection_mask_not_drawable">區域性選區蒙版用於儲存選區，不可直接使用筆刷繪製</string>
-    <string name="canvas_toast_layer_locked">圖層已鎖定，無法編輯</string>
-    <string name="canvas_toast_layer_hidden">圖層已隱藏，無法編輯</string>
     <string name="canvas_toast_group_empty">圖層組為空，無法進行變換</string>
     <string name="quick_shape_title">速創形狀: %s</string>
 

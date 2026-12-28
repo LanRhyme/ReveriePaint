@@ -1173,11 +1173,7 @@
     <string name="selection_undo_point">ポイントを取り消し</string>
     <string name="selection_discard">選択を取り消す</string>
     <string name="canvas_toast_fit_reset">キャンバスを画面全体に合わせてリセットしました</string>
-    <string name="canvas_toast_group_not_drawable">レイヤーグループには直接描画できません。グループ内のレイヤーを選択してください</string>
-    <string name="canvas_toast_filter_not_drawable">フィルタレイヤーには直接描画できません。通常レイヤーで描画するかラスタライズしてください</string>
     <string name="canvas_toast_selection_mask_not_drawable">選択範囲マスクは選択範囲を保持するためのものです。ブラシでの描画はできません</string>
-    <string name="canvas_toast_layer_locked">レイヤーがロックされているため編集できません</string>
-    <string name="canvas_toast_layer_hidden">レイヤーが非表示のため編集できません</string>
     <string name="canvas_toast_group_empty">レイヤーグループが空のため変形できません</string>
     <string name="quick_shape_title">クイックシェイプ: %s</string>
 

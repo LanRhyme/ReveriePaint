@@ -1783,11 +1783,7 @@
     <string name="selection_undo_point">Undo Point</string>
     <string name="selection_discard">Discard</string>
     <string name="canvas_toast_fit_reset">Canvas reset to fit screen</string>
-    <string name="canvas_toast_group_not_drawable">Cannot paint directly on layer group</string>
-    <string name="canvas_toast_filter_not_drawable">Cannot paint directly on filter layer, rasterize first</string>
     <string name="canvas_toast_selection_mask_not_drawable">Selection mask preserves selection, brush painting is not supported</string>
-    <string name="canvas_toast_layer_locked">Layer is locked and cannot be edited</string>
-    <string name="canvas_toast_layer_hidden">Layer is hidden and cannot be edited</string>
     <string name="toast_layer_delete_background">The background layer cannot be deleted</string>
     <string name="toast_layer_delete_locked">Layer is locked — unlock it before deleting</string>
     <string name="toast_layer_delete_stale">Layer list changed, please try again</string>

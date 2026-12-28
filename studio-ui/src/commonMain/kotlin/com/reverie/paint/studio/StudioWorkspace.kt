@@ -204,36 +204,32 @@ private fun StudioStatus(
             label("${doc.width} × ${doc.height} px")
         }
         ToolOptions(state)
-        if (doc.current != null && !doc.editable) {
-            label(stringResource(Res.string.layer_not_editable), Modifier.weight(1f))
-        } else {
-            val tool = when (state.tool) {
-                StudioTool.Brush -> state.stamps.current?.name
-                    ?: state.activePreset?.let { state.presets.catalog.displayName(it.filename) }
-                    ?: stringResource(state.tip.title)
-                StudioTool.Eraser -> listOfNotNull(
-                    stringResource(state.tool.title), state.stamps.current?.name,
-                ).joinToString(" · ")
-                else -> stringResource(state.tool.title)
-            }
-            val description = when (state.tool) {
-                StudioTool.Brush, StudioTool.Eraser -> tool + "   " + state.diameterText
-                StudioTool.Liquify -> stringResource(state.liquify.mode.title) + "   " + state.liquify.sizeText
-                StudioTool.LinearGradient, StudioTool.RadialGradient ->
-                    state.gradient.title() + "   " + stringResource(
-                        when {
-                            state.gradient.stops.isNotEmpty() -> Res.string.gradient_custom_presets
-                            state.fadeToTransparent -> Res.string.gradient_dynamic_fg_trans
-                            else -> Res.string.gradient_dynamic_fg_bg
-                        },
-                    )
-                else -> state.tool.shapeType?.let {
-                    if (state.shapeOptions.filled(it)) tool + "   " + stringResource(Res.string.shape_style_fill)
-                    else tool + "   " + state.shapeWidthText
-                } ?: tool
-            }
-            label(description, Modifier.weight(1f))
+        val tool = when (state.tool) {
+            StudioTool.Brush -> state.stamps.current?.name
+                ?: state.activePreset?.let { state.presets.catalog.displayName(it.filename) }
+                ?: stringResource(state.tip.title)
+            StudioTool.Eraser -> listOfNotNull(
+                stringResource(state.tool.title), state.stamps.current?.name,
+            ).joinToString(" · ")
+            else -> stringResource(state.tool.title)
         }
+        val description = when (state.tool) {
+            StudioTool.Brush, StudioTool.Eraser -> tool + "   " + state.diameterText
+            StudioTool.Liquify -> stringResource(state.liquify.mode.title) + "   " + state.liquify.sizeText
+            StudioTool.LinearGradient, StudioTool.RadialGradient ->
+                state.gradient.title() + "   " + stringResource(
+                    when {
+                        state.gradient.stops.isNotEmpty() -> Res.string.gradient_custom_presets
+                        state.fadeToTransparent -> Res.string.gradient_dynamic_fg_trans
+                        else -> Res.string.gradient_dynamic_fg_bg
+                    },
+                )
+            else -> state.tool.shapeType?.let {
+                if (state.shapeOptions.filled(it)) tool + "   " + stringResource(Res.string.shape_style_fill)
+                else tool + "   " + state.shapeWidthText
+            } ?: tool
+        }
+        label(description, Modifier.weight(1f))
         if (state.hasCheckpoint) label(stringResource(Res.string.recovery_saved))
         if (state.flipbook.display.mode == FrameMode.ALL) label(stringResource(Res.string.draft_mode))
         else FrameIndicator(state, onFrameDisplay)
@@ -258,18 +254,14 @@ private fun StudioStatus(
 // Do not resize or refit the canvas when a tool, layer lock or frame preview changes.
 @Composable
 private fun BoxScope.CanvasOptions(state: StudioState, onFrameDisplay: (FrameDisplay) -> Unit) {
-    val unavailable = state.document.current != null && !state.document.editable
     val frame = state.flipbook.display.mode != FrameMode.ALL
-    if (!unavailable && !frame && state.tool != StudioTool.Liquify) return
+    if (!frame && state.tool != StudioTool.Liquify) return
     Row(
         Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
             .background(RevoTheme.colors.panelHi, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         ToolOptions(state)
-        if (unavailable) {
-            Text(stringResource(Res.string.layer_not_editable), color = RevoTheme.colors.subText, fontSize = 12.sp)
-        }
         if (frame) FrameIndicator(state, onFrameDisplay)
     }
 }

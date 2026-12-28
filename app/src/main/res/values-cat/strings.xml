@@ -1212,11 +1212,7 @@
     <string name="selection_undo_point">倒退一爪点</string>
     <string name="selection_discard">不要了</string>
     <string name="canvas_toast_fit_reset">画布回到满屏啦喵</string>
-    <string name="canvas_toast_group_not_drawable">图层组不能直接画，挑组里的图层吧喵</string>
-    <string name="canvas_toast_filter_not_drawable">滤镜图层不能直接画，在普通图层画或者先栅格化喵</string>
     <string name="canvas_toast_selection_mask_not_drawable">局部选区蒙版是存选区用的，不能用笔刷画喵</string>
-    <string name="canvas_toast_layer_locked">这层被爪爪按住了，改不了喵 (´･ω･`)</string>
-    <string name="canvas_toast_layer_hidden">这层藏起来了，改不了喵 (´･ω･`)</string>
     <string name="toast_layer_delete_background">背景层拍不飞喵</string>
     <string name="toast_layer_delete_locked">图层锁着呢，先解锁才能拍飞喵 (´･ω･`)</string>
     <string name="toast_layer_delete_stale">图层列表刚更新过，再来一次喵~</string>

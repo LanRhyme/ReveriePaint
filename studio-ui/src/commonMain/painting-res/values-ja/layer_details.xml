@@ -18,4 +18,8 @@
     <string name="layer_rasterize_dialog_desc">ラスタライズを行うと、このフィルタ効果が下のレイヤーに焼き込まれて通常のペイントレイヤーに変換されます。この操作は元に戻せません（「元に戻す」を除く）。続行しますか？</string>
     <string name="layer_rasterize_confirm">ラスタライズ</string>
     <string name="shortcut_def_layer_rasterize">レイヤーをラスタライズ</string>
+    <string name="canvas_toast_group_not_drawable">レイヤーグループには直接描画できません。グループ内のレイヤーを選択してください</string>
+    <string name="canvas_toast_filter_not_drawable">フィルタレイヤーには直接描画できません。通常レイヤーで描画するかラスタライズしてください</string>
+    <string name="canvas_toast_layer_locked">レイヤーがロックされているため編集できません</string>
+    <string name="canvas_toast_layer_hidden">レイヤーが非表示のため編集できません</string>
 </resources>

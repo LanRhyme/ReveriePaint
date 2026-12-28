@@ -5,6 +5,7 @@ import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
+import com.reverie.paint.studio.resources.*
 
 /** The host and attached mask share a row index but their lock controls address distinct targets. */
 internal val StudioLayer.targetLocked get() = if (node.maskSelected) node.maskLocked else locked
@@ -27,6 +28,24 @@ internal fun StudioDocument.canEdit(index: Int): Boolean {
         i = parent(i)
     }
     return index in layers.indices
+}
+
+/** Only a drawing attempt should show a notice. Selecting, measuring and sampling remain available. */
+fun StudioState.canDraw(erase: Boolean = false): Boolean {
+    val layer = document.current ?: return false
+    if (document.editable && !(erase && layer.targetAlphaLocked)) return true
+    val node = layer.node
+    when {
+        node.group -> actions.show(Res.string.canvas_toast_group_not_drawable, Res.drawable.ic_folder)
+        node.adjustment -> actions.show(Res.string.canvas_toast_filter_not_drawable, Res.drawable.ic_image_adjust)
+        layer.isBackground || !document.unlocked(document.active) || (node.maskSelected && node.maskLocked) ->
+            actions.show(Res.string.canvas_toast_layer_locked, Res.drawable.ic_lock)
+        !document.canEdit(document.active) || (node.maskSelected && node.maskEnabled != true) ->
+            actions.show(Res.string.canvas_toast_layer_hidden, Res.drawable.ic_eye_off)
+        erase && layer.targetAlphaLocked -> actions.show(Res.string.layer_alpha_lock, Res.drawable.ic_lock)
+        else -> actions.show(Res.string.layer_not_editable, Res.drawable.ic_image_adjust)
+    }
+    return false
 }
 
 internal fun StudioDocument.firstChildOrSelf(index: Int): Int {
