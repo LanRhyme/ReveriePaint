@@ -35,6 +35,7 @@
 | 快捷面板 | A ui/painting/PaintingQuickWindows、workspace/StudioContent，S StudioWorkspace、StudioQuickActions。快捷操作、画笔、颜色、OKLCH、图层、混色、参考和时间轴 | 桌面非专业模式的扩展窗共用同一弹层，专业模式可分组。桌面参考面板也承载导航器，时间轴按帧图层工作 | StudioQuickPanelsSceneTest、StudioNavigatorSceneTest、StudioTimelineSceneTest。缩到窄窗切换多个面板，检查焦点和关闭 |
 | 全部工具与固定栏 | A ui/painting/panels/AllToolsPanel、ToolbarCustomizeDialog，S PaintingAllTools、PaintingToolbarCustomizer、StudioAllTools。分组、排序、显隐、重选画笔呼出笔刷库 | A 可显示插件、文字、涂抹等入口。桌面按 StudioTool 和附加动作枚举，形状及两种渐变可独立选，未列出插件工具及文字编辑 | StudioAllToolsSceneTest、PaintingToolsTest。移空固定栏后从更多恢复，拖动时取消再完成 |
 | 测量 | A MeasurePanel、S PaintingMeasure 共享面板、28 dp 端点命中和反色线条。拖动创建，靠近端点可调整，面板可清除或设置线宽 | 屏幕旋转、镜像不改变文档读数。测量不参与保存与撤销 | StudioMeasureTest、StudioAllToolsSceneTest、DesktopSessionTest |
+| 选区 → 全选和保存 | A `PaintViewModelShortcutActions`、`PaintViewModelSelection`、`ReverieCore::selectShape`。S `SelectionDrag` 以整数端点距离计算矩形和椭圆，D `DesktopSession` 复用图层选区与保存路径。Ctrl+A 按图层透明度替换选区。「全选画布」「以图层创建选区」「保存当前选区」均可单独绑定 | 从图层创建会遵循选区面板的组合方式，Ctrl+A 始终替换。普通版不对调整图层提供按内容选择 | SelectionDragTest、StudioShortcutsTest、DesktopSessionTest、DesktopLayerPropertiesTest |
 | 工具参数与画布输入 | A ui/painting/panels/、canvas/，S StudioSelectionPanel、StudioSamplingPanels、StudioShapes、StudioCanvas、StudioKeys，D DesktopController、DesktopSession。选区、取色、桶填、圈涂、形状与笔刷均接实际操作 | Android 的返回键还可退回画笔。桌面 Esc 按上下文取消拖动、笔画、套索、弹层或全屏，快捷键可自定义。触控手势和按笔键能力依赖宿主 | PaintingPanelSceneTest、StudioKeySceneTest、DesktopSessionTest。工具属性改动后落笔，取消并核对撤销和原选区 |
 
 ## 一级设置
@@ -216,3 +217,13 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 从齿轮设置重播，窗口缩至 800 × 540 后按 Esc 跳过。恢复原尺寸，在 (310, 380) 点画，撤销后重启。两端均保留滑块样式和专业布局，不强制再次展示。再重播，用 Enter 和方向键到末步，点「前往界面与布局设置」可直接进入对应子页。
 - 两端各 24 帧。完成、跳过、落笔、撤销、重启时分别对照 [90, 642) × [160, 526) 画布区，跨平台差异均为 0 像素。各自落笔改变 24 个像素，撤销后还原。两端 ORA 原文件字节未变。字体、图标边缘与设置背景等整窗渲染存在差异，未做原生 Windows 或 Android 真机验收。
 - Linux 四模块 1422 项、Wine64 桌面 641 项、Android 共享模块宿主 487 项通过。应用单测通过 2974 项、跳过 33 项。Kotlin 增量缓存报错后重编 studio-ui 宿主测试任务，复跑和 Debug 构建通过。架构和国际化检查通过，按要求暂缓 lint。
+
+### 选区快捷键与矩形拖动复测
+
+- 对照 `dae49a3b` 的 `PaintViewModelShortcutActions`、`PaintViewModelSelection` 和 `ReverieCoreSelectionTools.cpp`。原桌面版把 Ctrl+A 映射到整张画布，矩形端点还多计一个像素。现在 Ctrl+A 替换为当前图层内容，不受加减选模式影响。测试配置另把 `select_all_canvas`、`layer_to_selection`、`selection_save` 分别绑定到 F6、F7、F8，发布默认均未绑定。
+- 在 950 × 620 窗口中打开同一份 1440 × 960 两层 ORA 的副本，顶层含 18 个圆环。按 Ctrl+A，在窗口 (310, 380) 落笔。按 F6 在同一点重试并撤销。Ctrl+D 取消，F7 按图层创建，F8 保存，Ctrl+D 取消，Ctrl+S 写回副本。
+- 重新开窗并按 M，从「存储选区」载入「选区 1」。切回笔刷，在上述位置重试。取消后按 M，从 (172, 210) 拖至 (262, 296)，F8 保存为第二个选区，再次保存 ORA。
+- Linux x64 与 Windows x64 便携包（Wine64）各 21 帧。初次按内容选择和重新载入后，选区外落笔均无像素改变。全画布选区下该笔改变 24 个像素，撤销还原。选区工具激活时，选区外遮罩的动态斜纹有相位差，历史弹窗有文字渲染差异。未将动态帧当作静态像素基准。
+- 独立解码两个 ORA，原顶层像素均未改变。`selections/selection_000.png` 与原始顶层 Alpha 通道逐字节相同，非零像素 37,115 个，含半透明像素 25,045 个。第二张蒙版范围是文档 [220, 452) × [133, 355)，两个系统各得到 51,504 个全选像素。端点按画布缩放和偏移映射到文档，分别取整后求差。
+- Linux 四模块共 1425 项通过，Windows 便携包在 Wine64 通过 642 项桌面测试。Android 共享模块宿主测试 489 项通过，应用单测通过 2974 项、跳过 33 项。Debug 打包、架构、i18n 和差异检查通过。未跑 lint，未做原生 Windows 或 Android 真机验证。
+- **待查的退出异常**　Windows 包首次跑完按内容全选和保存，关闭窗口时发生一次 `EXCEPTION_ACCESS_VIOLATION`，Java 栈顶是 `AWT-Windows` 线程的 `sun.awt.windows.WToolkit.eventLoop`。该次保存的文件可重开，蒙版通过上述比对。用同一包完成重开与二次保存，另换干净测试配置从头复跑第一段，两次退出码均为 0。现有信息无法确定是 Wine、JRE 还是应用引起，尚需原生 Windows 复现。
