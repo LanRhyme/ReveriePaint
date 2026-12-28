@@ -36,6 +36,7 @@
 | 全部工具与固定栏 | A ui/painting/panels/AllToolsPanel、ToolbarCustomizeDialog，S PaintingAllTools、PaintingToolbarCustomizer、StudioAllTools。分组、排序、显隐、重选画笔呼出笔刷库 | A 可显示插件、文字、涂抹等入口。桌面按 StudioTool 和附加动作枚举，形状及两种渐变可独立选，未列出插件工具及文字编辑 | StudioAllToolsSceneTest、PaintingToolsTest。移空固定栏后从更多恢复，拖动时取消再完成 |
 | 测量 | A MeasurePanel、S PaintingMeasure 共享面板、28 dp 端点命中和反色线条。拖动创建，靠近端点可调整，面板可清除或设置线宽 | 屏幕旋转、镜像不改变文档读数。测量不参与保存与撤销 | StudioMeasureTest、StudioAllToolsSceneTest、DesktopSessionTest |
 | 选区 → 全选和保存 | A `PaintViewModelShortcutActions`、`PaintViewModelSelection`、`ReverieCore::selectShape`。S `SelectionDrag` 以整数端点距离计算矩形和椭圆，D `DesktopSession` 复用图层选区与保存路径。Ctrl+A 按图层透明度替换选区。「全选画布」「以图层创建选区」「保存当前选区」均可单独绑定 | 从图层创建会遵循选区面板的组合方式，Ctrl+A 始终替换。普通版不对调整图层提供按内容选择 | SelectionDragTest、StudioShortcutsTest、DesktopSessionTest、DesktopLayerPropertiesTest |
+| 选区 → 边缘和多段套索 | A `PaintViewModelShortcutActions`、`PaintViewModelSelection`，S `StudioKeyboard`、`LassoDraft`，D `DesktopSelectionTools.cpp`。扩展与收缩每次 4 px，可连发。平滑沿用选区面板半径，未设置时取 4 px。羽化固定 8 px。套索可撤点、完成或取消 | 这七项默认不绑定。快捷键从当前蒙版累加，平滑执行先开后闭，单次操作可撤销。面板滑块按原始蒙版重算。桌面还可按 Enter 完成、Esc 取消 | DesktopSelectionCoverageTest、DesktopSessionTest、StudioKeySceneTest |
 | 工具参数与画布输入 | A ui/painting/panels/、canvas/，S StudioSelectionPanel、StudioSamplingPanels、StudioShapes、StudioCanvas、StudioKeys，D DesktopController、DesktopSession。选区、取色、桶填、圈涂、形状与笔刷均接实际操作 | Android 的返回键还可退回画笔。桌面 Esc 按上下文取消拖动、笔画、套索、弹层或全屏，快捷键可自定义。触控手势和按笔键能力依赖宿主 | PaintingPanelSceneTest、StudioKeySceneTest、DesktopSessionTest。工具属性改动后落笔，取消并核对撤销和原选区 |
 
 ## 一级设置
@@ -227,3 +228,18 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 独立解码两个 ORA，原顶层像素均未改变。`selections/selection_000.png` 与原始顶层 Alpha 通道逐字节相同，非零像素 37,115 个，含半透明像素 25,045 个。第二张蒙版范围是文档 [220, 452) × [133, 355)，两个系统各得到 51,504 个全选像素。端点按画布缩放和偏移映射到文档，分别取整后求差。
 - Linux 四模块共 1425 项通过，Windows 便携包在 Wine64 通过 642 项桌面测试。Android 共享模块宿主测试 489 项通过，应用单测通过 2974 项、跳过 33 项。Debug 打包、架构、i18n 和差异检查通过。未跑 lint，未做原生 Windows 或 Android 真机验证。
 - **待查的退出异常**　Windows 包首次跑完按内容全选和保存，关闭窗口时发生一次 `EXCEPTION_ACCESS_VIOLATION`，Java 栈顶是 `AWT-Windows` 线程的 `sun.awt.windows.WToolkit.eventLoop`。该次保存的文件可重开，蒙版通过上述比对。用同一包完成重开与二次保存，另换干净测试配置从头复跑第一段，两次退出码均为 0。现有信息无法确定是 Wine、JRE 还是应用引起，尚需原生 Windows 复现。
+
+### 选区边缘调整与套索快捷键复测
+
+- 在隔离配置中将 F2–F5 分别绑定到扩展、收缩、平滑和羽化。F6、F7、F9 分别撤回套索上一个点、完成和取消。F8 保存选区，F10 进入多边形工具。用上节相同窗口和原始 ORA 副本，重复相同的矩形拖动。
+- 连按两次扩展，收缩一次，再平滑、羽化。Ctrl+Z 和 Ctrl+Shift+Z 分别撤销和重做羽化。直到存入选区历史之前，文稿标题保持未修改。保存选区并写回 ORA，取消当前选区。
+- 多边形依次点击 (176, 220)、(340, 220)、(340, 360)。撤掉第三点，两点时不能完成。改点 (251, 376)，完成并保存，写回文稿。重复前两个顶点后取消，重启应用并检查选区历史。
+- 将主分支 `dae49a3b` 的 `ReverieCoreInternal.h` 中 `chamferDist`、`dilateMaskFast`、`erodeMaskFast` 和 `featherMask` 取出，在 Linux 上用等价的标准库类型替代 Qt 容器和基础数值工具，以 double 表示 qreal。用文档坐标 [220, 452) × [133, 355) 初始化蒙版。扩展两次、收缩一次、先开后闭各用 4 px 半径，最后羽化 8 px。这项核对只覆盖算法，不包含 Android 的手势输入与显示。
+- 两端保存的第一张蒙版均与主分支参考值逐字节一致。1,382,400 个像素中，47,908 个完全选中，15,040 个部分选中。第二张为三角形，覆盖 84,822 个像素。动态斜纹、虚线和文字不作为蒙版相同的依据。
+- Linux x64 与 Windows x64 便携包（Wine64）各 22 帧。重开后历史均显示两项，三角形蒙版逐字节相同，两个原图层内容均与输入一致。取消草稿后与开始多边形操作前的画布区域相同。Linux 四模块 1430 项、Wine64 桌面 646 项、Android 共享模块宿主 489 项通过。应用单测通过 2974 项、跳过 33 项。Debug 构建、109 项桌面 JNI 签名和双端导出及依赖检查、架构与 i18n 通过。暂缓 lint。
+
+### Windows 窗口关闭对照
+
+- 复查上节的退出异常，JVM 报告中可见 `DestroyJavaVM`、`ToolkitShutdown` 和 `AWT-Shutdown`。当时没有绘画引擎线程记录。仅凭该报告无法归因，本轮未改变关闭顺序。
+- 使用 Windows 便携包内的 Temurin 17，在隔离 Wine64 虚拟显示器中交替启动最小 Swing 窗口和正式 `ReveriePaint.exe`，各三轮。正式程序通过启动器命令行打开同一 ORA 副本，按标题核对文稿窗口。两类窗口均确认归属打包的 `javaw.exe` 后发送 `WM_CLOSE`，等待 Java 进程结束并检查退出码。程序内未注入 Robot，未调用强退。
+- 两类窗口六次退出码均为 0，ORA 字节未改变。此前一次异常仍待跟踪。以上未覆盖原生 Windows、Android 真机及硬件加速渲染。
