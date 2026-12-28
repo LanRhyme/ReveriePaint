@@ -107,7 +107,9 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 | 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、PAT。设置与画布、试画板相连 | DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
 | 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG 和静态 GBR。普通版含 118 个内置纹理和 153 个静态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。动态 GIH 和 KPP 预设仍取决于 Krita 版 |
 | 图层 → 添加或调整滤镜 | S PaintingLayerFilter、D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。可按住画布对比原图、横拖调参、取消预览、修改已有参数和随 ORA 重开 | StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
-| 图层 → 多选下的蒙版菜单 | A LayerRow、S StudioLayerSwipe、PaintingLayerDrawer。左滑时优先识别当前行选中的蒙版。未选中蒙版时仍按宿主行处理 | 桌面蒙版附属于图层，名称与锁定尚未独立 | PaintingPanelSceneTest.multiSelectionKeepsMaskDrawerActionsSeparateFromDeletingTheSelectedLayers |
+| 图层 → 蒙版锁定和命名 | A LayerListView、LayerRow、LayerDetailPanel，S StudioLayers、PaintingMaskOperations，D DesktopEdits、OpenRaster。双击行名修改宿主，详情和菜单可修改选中蒙版 | 桌面用宿主附带的蒙版存储，使用 ORA 扩展字段，尚无 Android 独立蒙版节点 | StudioLayerMaskSceneTest、DesktopMaskAttributesTest、DesktopSessionTest、ProjectArchiveCodecTest |
+| 图层 → 背景设置 | A LayerDetailPanel、ReverieCoreLayers，S StudioLayerColor、PaintingLayerBackgroundColor，D DesktopRaster。按背景标记识别，保留改色，禁用改名、混合与不透明度编辑 | 混合像素背景无法安全改色时不显示色块 | DesktopLayerPropertiesTest、PaintingPanelSceneTest.backgroundPickerUsesTheProtectedPaperColorAndConfirmsOnceFromTheQuickPanel |
+| 图层 → 多选下的蒙版菜单 | A LayerRow、S StudioLayerSwipe、PaintingLayerDrawer。左滑时优先识别当前行选中的蒙版。未选中蒙版时仍按宿主行处理 | 桌面蒙版与宿主共用一行，名称和锁定状态分别保存 | PaintingPanelSceneTest.multiSelectionKeepsMaskDrawerActionsSeparateFromDeletingTheSelectedLayers |
 | 图层 → 不透明度 | A LayerRow、LayerDetailPanel、PaintViewModelLayers，S LayerOpacityChip、StudioLayerOpacity、PaintingLayerOpacity，D DesktopOpacityPreview、DesktopTiles、DesktopRaster。行内横拖每 40 ms 最多预览一次，滤镜行只更新数字。详情滑杆每 50 ms 最多预览一次。背景层不允许拖动 | 桌面沿用已有的点按弹出滑杆，预览规则与详情一致。Esc 取消。保留原始 8 位数值以避免百分比往返的取整损失 | StudioLayerOpacityTest、StudioLayerOpacitySceneTest、DesktopSessionTest、DesktopOpacityProjectionTest |
 | 图层 → 栅格化滤镜图层 | S StudioLayers、D DesktopSession、DesktopLayerTree。菜单与详情复用 RevoConfirmDialog，快捷键直接执行。根据组和剪切范围逐层写入，一步撤销。保留颜料层的蒙版和选区 | StudioRasterizeSceneTest、DesktopRasterizeAdjustmentTest、DesktopSessionTest。检查确认期间图层树变化、待执行命令、嵌套组、剪切链、映射、空图层和透明度。高斯模糊的实窗、文件及主分支算法对照见文末 |
 | 图层 → 混合 | 共用 document-core 的 LayerBlend 标识，普通版支持 27 种。D 中的原生合成器对接 ORA 的合成运算 | DesktopLayerBlendTest。对照 Krita RGB8 头文件计算新增的 18 种混合。PSD 只导出有等价模式的组合，不能据此推断各应用的 PSD 渲染一致 |
@@ -343,6 +345,15 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 高斯模糊样本在专业布局的行内从 (801, 446) 拖至 (715, 446)，确认数字改变、画布不动，松手后更新。撤销后打开图层设置，从 (934, 494) 经 (818, 494) 拖到 (701, 494)，检查中间状态和滤镜不透明度为零时的清晰笔画。Esc 取消后再拖至零并确认。两端均有 20,647 个像素相对起点发生变化，预览、松手后与重做后的取样区完全相同。
 - Linux x64 与 Wine64 下 Windows x64 便携包均使用软件渲染，普通样本含专业 24 对、贴边与悬浮各 12 对，滤镜样本 13 对。共 61 对画布取样区逐像素相同。所有预览、取消、拖回原值和撤销至打开时均未出现未保存标记，确认与重做后出现该标记。退出前恢复到原版本，八份 ORA 均与输入逐字节一致。
 - 桌面 JVM 通过 1,494 项，Windows 包另跑 679 项。Android 共享模块宿主通过 504 项，应用通过 2,974 项、跳过 33 项。两端桌面包和 Android Debug 构建通过。桌面 110 个 JNI 接口、现有 Android 双 ABI 符号与依赖、架构及翻译检查通过。未验证可选 Linux Krita 构建、原生 Windows 和 Android 真机，按计划暂缓 lint。
+
+### 蒙版名称、独立锁定和背景设置
+
+- 对照 `dae49a3b` 的 `LayerListView.kt`、`LayerRow.kt`、`LayerDetailPanel.kt` 及 `ReverieCoreLayers.cpp`。成对缩略图共用宿主行名，双击名称始终修改宿主。选中蒙版后，工具栏锁和详情改名操作指向蒙版。宿主或父组锁仍保护蒙版像素，蒙版自身的锁不阻止在可编辑宿主上绘画。
+- 用下节同一份无锁定、名称扩展的三层 ORA，专业工作区 950 × 620。点 (776, 438) 的蒙版缩略图和 (929, 395) 的锁，在画布 (270, 308) 到 (390, 308) 试画。确认不可编辑提示，再点蒙版缩略图进入详情。核对反转、应用、清空不可用，通过“重命名”输入 `mask`。返回列表，撤销两次、重做两次后保存测试副本。
+- 退出后另起进程，用刚保存的文件检查蒙版锁和名称，取消改名。选回宿主，从 (207, 311) 向右画到 (360, 311)，撤销后打开背景设置。确认只有白色色块、色值和取色入口。透明画布的普通底层及宿主双击改名分别由原生、Compose 场景测试覆盖。
+- Linux x64 和 Wine64 下 Windows x64 便携包均使用软件渲染。两个输出的 `stack.xml` 相对输入只在首层增加 `reverie:mask-locked="true"` 和 `reverie:mask-name="mask"` 两个图层属性，宿主名仍为“线稿”。三层及蒙版的 1440 × 960 图像解码为 RGBA 后分别与原件逐像素相同。重开试画并撤销后文件字节不变。
+- 对照 25 对实窗截图。画布取样 [60, 675) × [110, 552)，避开底部提示。无弹窗的 21 对均逐像素一致。锁定后尝试绘画并关闭提示，画布未改变。宿主落笔在两端均改变 942 个像素，撤销回到初始画面。不可编辑提示与三次改名弹窗遮住画布时，两端取样差异依次为 5,836、1,698、1,475 和 1,475 像素。右侧图层面板 [690, 950) × [380, 616) 每对相差 885 至 3,620 像素，可见字体和缩略图边缘渲染差异。
+- 核对桌面 JNI 的 111 项声明、编译描述符及两端导出。Android 对照基于源码、共享组件与单测，尚未进行真机画面对照。
 
 ### 多选时移除蒙版
 
