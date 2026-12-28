@@ -80,12 +80,14 @@ class StudioPresetEditsTest {
         )
         val both = texture.copy(
             masking = true, maskTip = "Bristles.png", shape = 1, ratio = 2f, spacing = .3f,
-            angle = 270f, blend = "subtract", flipX = true, flipY = true,
+            angle = 270f, blend = "subtract", flipX = true, flipY = true, scatter = .75f, scatterBothAxes = false,
         )
         val mask = both.resetTab(StudioTab.TEXTURE)
         assertTrue(mask.masking)
         assertEquals("Bristles.png", mask.maskTip)
         assertTrue(mask.flipX && mask.flipY)
+        assertEquals(.75f, mask.scatter)
+        assertFalse(mask.scatterBothAxes)
         assertEquals(RasterSurface(), mask.resetTab(StudioTab.MASKING))
         assertEquals(texture, both.resetTab(StudioTab.MASKING))
         val modes = listOf(

@@ -192,7 +192,7 @@ fun PaintingMaskParameters(
     spacing: BrushValue<Double>,
     angle: BrushValue<Double>,
     scatter: BrushValue<Double>,
-    fade: BrushValue<Double>,
+    fade: BrushValue<Double>?,
     bothAxes: BrushValue<Boolean>,
     flipX: BrushValue<Boolean>,
     flipY: BrushValue<Boolean>,
@@ -203,10 +203,13 @@ fun PaintingMaskParameters(
     PaintingMaskGeometry(
         ratio, spacing, angle, scatter, slider,
         softness = {
-            PaintingBrushGate(if (automatic) null else stringResource(Res.string.brush_gate_auto_tip_only), textSub) {
-                val label = if (automatic) Res.string.brush_studio_masking_fade
-                else Res.string.brush_studio_masking_softness
-                slider(stringResource(label), fade, 0.0, 1.0, "%")
+            if (fade != null) {
+                val gate = if (automatic) null else stringResource(Res.string.brush_gate_auto_tip_only)
+                PaintingBrushGate(gate, textSub) {
+                    val label = if (automatic) Res.string.brush_studio_masking_fade
+                    else Res.string.brush_studio_masking_softness
+                    slider(stringResource(label), fade, 0.0, 1.0, "%")
+                }
             }
         },
         extras = {

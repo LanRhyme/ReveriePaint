@@ -17,6 +17,13 @@ bool clipAxis(double origin, double delta, double low, double high, double &star
     return start <= end;
 }
 
+uint64_t mixBits(uint64_t bits)
+{
+    bits = (bits ^ (bits >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    bits = (bits ^ (bits >> 27)) * 0x94d049bb133111ebULL;
+    return bits ^ (bits >> 31);
+}
+
 float snapAxis(double value)
 {
     return std::abs(value) < 1e-12 ? 0.f : float(value);
@@ -122,15 +129,12 @@ const DesktopRaster::Stamp::Branch &DesktopRaster::Stamp::axis(int branch, uint6
     if (!flipX && !flipY) return branches[branch];
     // One fuzzy sensor drives both axes. Address a block of 64 decisions directly
     // so skipped dabs, batching and the order of symmetry branches cannot shift it.
-    uint64_t bits = seed + (index >> 6);
-    bits = (bits ^ (bits >> 30)) * 0xbf58476d1ce4e5b9ULL;
-    bits = (bits ^ (bits >> 27)) * 0x94d049bb133111ebULL;
-    bits ^= bits >> 31;
+    uint64_t bits = mixBits(seed + (index >> 6));
     if (!bits || bits == UINT64_MAX) bits ^= 1; // Keep both orientations in each full block.
     return ((bits >> (index & 63)) & 1) ? mirrored[branch] : branches[branch];
 }
 
-DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field, const Stamp::Branch &axis,
+DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field, int branch, uint64_t index,
                                   float x, float y, float pressure)
 {
     const float opacity = std::sqrt(pressure);
@@ -139,7 +143,27 @@ DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field,
     if (!m_brushFlow || !pressure) return {};
     const auto cap = buildUp ? 255 : uint8_t(tip.maximum * opacity + .5f);
     if (!cap) return {};
-    const float zoom = tip.scale * (.15f + .85f * pressure);
+    const auto &axis = tip.axis(branch, index);
+    const float sizeFactor = .15f + .85f * pressure;
+    const float zoom = tip.scale * sizeFactor;
+    if (tip.scatterRadius) {
+        // Three separate 21-bit samples: the fuzzy strength and two signed offsets.
+        // Scatter in the original stroke frame, then reflect/rotate the displacement.
+        const auto bits = mixBits((tip.seed ^ 0xd1b54a32d192ed03ULL) + index);
+        const auto unit = [bits](int shift) { return float((bits >> shift) & 0x1fffff) / 2097152.f; };
+        const float radius = tip.scatterRadius * sizeFactor * unit(0);
+        const float offset = radius * (2 * unit(21) - 1);
+        const float dx = tip.scatterBothAxes ? offset : offset * tip.normalX;
+        const float dy = tip.scatterBothAxes ? radius * (2 * unit(42) - 1) : offset * tip.normalY;
+        if (branch) {
+            const auto &m = m_copies[branch - 1];
+            x += m.a * dx + m.b * dy;
+            y += m.c * dx + m.d * dy;
+        } else {
+            x += dx;
+            y += dy;
+        }
+    }
     const float inverse = 1.f / zoom;
     const float padX = axis.halfWidth * zoom + 1, padY = axis.halfHeight * zoom + 1;
     const auto rect = editBounds();
@@ -208,7 +232,7 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
     return true;
 }
 
-void DesktopRaster::startStamp(Stamp &tip, std::vector<uint8_t> &field, float angle)
+void DesktopRaster::startStamp(Stamp &tip, std::vector<uint8_t> &field, float angle, float scatter)
 {
     if (!tip.maximum || !(m_color >> 24)) return;
     const int width = tip.width, height = tip.height, used = m_copyCount;
@@ -226,6 +250,10 @@ void DesktopRaster::startStamp(Stamp &tip, std::vector<uint8_t> &field, float an
         tip.branches[i] = {d * m.inverseDet, -b * m.inverseDet, -c * m.inverseDet, a * m.inverseDet,
                            (std::abs(a) * width + std::abs(b) * height) * .5f,
                            (std::abs(c) * width + std::abs(d) * height) * .5f};
+        if (!i) {
+            const auto &base = tip.branches[0];
+            tip.scatterRadius = scatter * 2 * tip.scale * std::max(base.halfWidth, base.halfHeight);
+        }
         if (tip.flipX || tip.flipY) {
             // Negate rows of the inverse matrix to reflect in the tip's local axes.
             auto &mirror = tip.mirrored[i];
@@ -234,7 +262,7 @@ void DesktopRaster::startStamp(Stamp &tip, std::vector<uint8_t> &field, float an
             if (tip.flipY) { mirror.yx = -mirror.yx; mirror.yy = -mirror.yy; }
         }
         const auto point = m.map(m_last);
-        maskBounds(stampDab(tip, field, tip.axis(i, 0), point.x, point.y, point.pressure));
+        maskBounds(stampDab(tip, field, i, 0, point.x, point.y, point.pressure));
     }
 }
 
@@ -245,7 +273,7 @@ void DesktopRaster::moveDabs(Stamp *tip, std::vector<uint8_t> &field, Point poin
     if ((tip && !tip->maximum) || !m_brushFlow || !(m_color >> 24)) return;
     const uint64_t firstIndex = tip ? tip->dabIndex : 0;
     const auto emit = [&](int branch, double x, double y, float pressure, int offset = 0) {
-        return tip ? stampDab(*tip, field, tip->axis(branch, firstIndex + offset), float(x), float(y), pressure)
+        return tip ? stampDab(*tip, field, branch, firstIndex + offset, float(x), float(y), pressure)
                    : flowDab(branch, x, y, pressure);
     };
     const double spacing = tip ? tip->spacing : flowSpacing();
@@ -271,15 +299,25 @@ void DesktopRaster::moveDabs(Stamp *tip, std::vector<uint8_t> &field, Point poin
     untilNext = std::min(spacing, first + steps * spacing - length);
     // Advance once for the whole segment, including clipped and zero-pressure dabs.
     // A stationary pressure increase above reuses the last dab without advancing.
-    if (tip && (tip->flipX || tip->flipY)) tip->dabIndex += steps;
+    if (tip) tip->dabIndex += steps;
+    if (tip && steps && tip->scatterRadius && !tip->scatterBothAxes) {
+        tip->normalX = float((double(origin.y) - point.y) / length);
+        tip->normalY = float((double(point.x) - origin.x) / length);
+    }
     if (!steps || (!origin.pressure && !point.pressure)) return;
     const auto rect = editBounds();
     for (int i = 0; i <= m_copyCount; ++i) {
         const auto start = i ? m_copies[i - 1].map(origin) : origin;
         const auto end = i ? m_copies[i - 1].map(point) : point;
         const double dx = double(end.x) - start.x, dy = double(end.y) - start.y;
-        const double rx = tip ? tip->branches[i].halfWidth * tip->scale + 1 : m_radius + 1;
-        const double ry = tip ? tip->branches[i].halfHeight * tip->scale + 1 : m_radius + 1;
+        double rx = tip ? tip->branches[i].halfWidth * tip->scale + 1 : m_radius + 1;
+        double ry = tip ? tip->branches[i].halfHeight * tip->scale + 1 : m_radius + 1;
+        // A center outside the usual tip bounds may still scatter into the edit area.
+        if (tip && tip->scatterRadius) {
+            const auto *m = i ? &m_copies[i - 1] : nullptr;
+            rx += tip->scatterRadius * (m ? std::abs(m->a) + std::abs(m->b) : 1.f);
+            ry += tip->scatterRadius * (m ? std::abs(m->c) + std::abs(m->d) : 1.f);
+        }
         double from = 0, to = 1;
         if (!clipAxis(start.x, dx, rect.x - rx, rect.x + rect.w + rx, from, to) ||
             !clipAxis(start.y, dy, rect.y - ry, rect.y + rect.h + ry, from, to)) continue;

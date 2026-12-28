@@ -1843,7 +1843,7 @@ class PaintingPanelSceneTest {
             state.presets.customMaskTips = mapOf(mask to "Stencil")
             select(mask)
         }
-        Panel(860, 980) {
+        Panel(860, 1200) {
             RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushWorkbench(state, {}) }
         }.use { panel ->
             panel.click(Res.string.brush_studio_tab_masking)
@@ -1860,7 +1860,19 @@ class PaintingPanelSceneTest {
             panel.settleDialog()
             panel.click(Res.string.brush_studio_blend_overlay)
             panel.settleDialog()
-            val square = RasterSurface(masking = true, shape = 1, spacing = .42f, blend = "overlay")
+            val initial = RasterSurface(masking = true, shape = 1, spacing = .42f, blend = "overlay")
+            assertEquals(initial, state.rasterSurface)
+            assertTrue(initial.scatterBothAxes)
+            panel.click(Res.string.brush_studio_scatter_normal)
+            assertEquals(initial.copy(scatterBothAxes = false), state.rasterSurface)
+            val scatter = panel.text("0%").boundsInRoot.center
+            panel.click(scatter.x, scatter.y)
+            panel.settleDialog()
+            panel.type("68")
+            panel.click(Res.string.confirm)
+            panel.settleDialog()
+            panel.text("68%")
+            val square = initial.copy(scatter = .68f, scatterBothAxes = false)
             assertEquals(square, state.rasterSurface)
             panel.click(Res.string.brush_studio_tip_flip_x)
             assertEquals(square.copy(flipX = true), state.rasterSurface)
@@ -1873,6 +1885,9 @@ class PaintingPanelSceneTest {
             panel.text(customAssetLabel("Stencil"))
             val stencil = square.copy(maskTip = mask, flipX = true)
             assertEquals(stencil, state.rasterSurface)
+            panel.click(Res.string.brush_studio_scatter_both)
+            assertEquals(stencil.copy(scatterBothAxes = true), state.rasterSurface)
+            panel.click(Res.string.brush_studio_scatter_normal)
             panel.click(Res.string.brush_studio_tip_flip_y)
             assertEquals(stencil.copy(flipY = true), state.rasterSurface)
             panel.click(Res.string.brush_studio_tip_flip_x)

@@ -217,6 +217,7 @@ class DesktopRasterSurfaceTest {
             texture = true, pattern = pattern.filename, scale = .7f, strength = .8f, invert = true,
             brightness = -.2f, contrast = 1.3f, masking = true, maskTip = mask.filename, shape = 1,
             ratio = .5f, spacing = .3f, angle = 175f, blend = "subtract", flipX = true,
+            scatter = .42f, scatterBothAxes = false,
         )
         DesktopPreferences(root).save(StudioState().apply { rasterSurface = original })
         val prefs = DesktopPreferences(root)
@@ -242,6 +243,15 @@ class DesktopRasterSurfaceTest {
         assertEquals(vertical, props.readRasterSurface())
         props.setProperty("surface_flip_y", "broken")
         assertEquals(vertical.copy(flipY = false), props.readRasterSurface())
+        props.remove("surface_scatter")
+        props.remove("surface_scatter_both_axes")
+        val legacy = vertical.copy(flipY = false, scatter = 0f, scatterBothAxes = true)
+        assertEquals(legacy, props.readRasterSurface())
+        props.setProperty("surface_scatter_both_axes", "bad")
+        for (value in listOf("NaN", "-0.1", "1.01")) {
+            props.setProperty("surface_scatter", value)
+            assertEquals(legacy, props.readRasterSurface())
+        }
         assertEquals(original, state.strokeSurface())
         state.kritaAvailable = true
         assertNull(state.strokeSurface())

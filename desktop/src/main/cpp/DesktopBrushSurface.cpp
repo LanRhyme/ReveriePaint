@@ -49,7 +49,7 @@ int64_t DesktopRaster::configureSurface(BrushSurface surface)
     if ((surface.pattern.empty() && surface.mask.empty()) ||
         !(surface.scale >= .2f && surface.scale <= 4 && surface.ratio >= .1f && surface.ratio <= 3 &&
           surface.spacing >= .02f && surface.spacing <= 1.5f && surface.angle >= 0 && surface.angle <= 360 &&
-          surface.blend >= 0 && surface.blend <= 9)) return 0;
+          surface.blend >= 0 && surface.blend <= 9 && surface.scatter >= 0 && surface.scatter <= 1)) return 0;
     m_loadedSurface = std::make_shared<BrushSurface>(std::move(surface));
     m_surfaceKey = m_surfaceKey == INT64_MAX ? 1 : m_surfaceKey + 1;
     return m_surfaceKey;
@@ -82,11 +82,14 @@ bool DesktopRaster::attachSurface(float size, int64_t key, const DesktopRaster &
                            std::max(s.spacing, .025f / diameter), false);
         m_maskTip->flipX = s.flipX;
         m_maskTip->flipY = s.flipY;
-        if (s.flipX || s.flipY) {
+        m_maskTip->scatterBothAxes = s.scatterBothAxes;
+        m_maskTip->normalX = 0;
+        m_maskTip->normalY = 1;
+        if (s.flipX || s.flipY || s.scatter) {
             m_maskTip->seed = ++m_maskStrokeSequence * 0x9e3779b97f4a7c15ULL;
             m_maskTip->dabIndex = 0;
         }
-        startStamp(*m_maskTip, m_maskCoverage, s.angle);
+        startStamp(*m_maskTip, m_maskCoverage, s.angle, s.scatter);
     }
     m_surface = owner.m_loadedSurface;
     return true;

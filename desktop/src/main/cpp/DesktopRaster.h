@@ -341,6 +341,8 @@ public:
         int blend;
         std::vector<uint8_t> pattern, mask;
         bool flipX = false, flipY = false;
+        float scatter = 0;
+        bool scatterBothAxes = true;
     };
     int64_t configureSurface(BrushSurface surface);
     bool withSurface(bool started, float size, int64_t key);
@@ -439,6 +441,8 @@ private:
         uint8_t maximum;
         bool flipX = false, flipY = false;
         uint64_t seed = 0, dabIndex = 0;
+        float scatterRadius = 0, normalX = 0, normalY = 1;
+        bool scatterBothAxes = true;
         Branch branches[MaxStrokeCopies + 1];
         Branch mirrored[MaxStrokeCopies + 1];
         uint8_t mask[MaxStampSide * MaxStampSide];
@@ -537,7 +541,7 @@ private:
     int prepareCopies(const float *copies, int count);
     bool attachSurface(float size, int64_t key, const DesktopRaster &owner);
     unsigned surfaceAlpha(unsigned coverage, int at) const;
-    void startStamp(Stamp &tip, std::vector<uint8_t> &field, float angle);
+    void startStamp(Stamp &tip, std::vector<uint8_t> &field, float angle, float scatter = 0);
     void moveDabs(Stamp *tip, std::vector<uint8_t> &field, Point point);
     // Built-in tips use their continuous capsule at full flow and 10% diameter spacing otherwise.
     double flowSpacing() const { return m_radius > 2.5f ? .2 * m_radius : .5; }
@@ -548,7 +552,7 @@ private:
         // The stroke opacity is applied once in strokePixel, after the individual dabs build up.
         return uint8_t(prior + (255 - prior) * dab * (m_brushFlow / 255.f) + .5f);
     }
-    DirtyRect stampDab(const Stamp &tip, std::vector<uint8_t> &field, const Stamp::Branch &axis,
+    DirtyRect stampDab(const Stamp &tip, std::vector<uint8_t> &field, int branch, uint64_t index,
                        float x, float y, float pressure);
     void trace(Point a, Point b, const StrokeCopy *copy = nullptr);
     void traceAll(Point a, Point b);

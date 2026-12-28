@@ -27,6 +27,8 @@ data class RasterSurface(
     val blend: String = "multiply",
     val flipX: Boolean = false,
     val flipY: Boolean = false,
+    val scatter: Float = 0f,
+    val scatterBothAxes: Boolean = true,
 ) {
     val blendCode: Int get() = maskBlendIds.indexOf(blend).coerceAtLeast(0)
 
@@ -89,17 +91,18 @@ internal fun StudioRasterSurface(state: StudioState, tab: StudioTab) {
                     shape = BrushValue(surface.shape) { edit { copy(shape = it) } },
                     blend = BrushValue(surface.blend) { edit { copy(blend = it) } },
                 ) { edit { copy(maskTip = it) } }
-                PaintingMaskGeometry(
-                    number(surface.ratio) { copy(ratio = it) },
-                    number(surface.spacing) { copy(spacing = it) },
-                    number(surface.angle) { copy(angle = it) },
-                    maskingScatter = null, slider = slider,
-                ) {
-                    PaintingBrushTipFlips(
-                        BrushValue(surface.flipX) { edit { copy(flipX = it) } },
-                        BrushValue(surface.flipY) { edit { copy(flipY = it) } },
-                    )
-                }
+                PaintingMaskParameters(
+                    automatic = surface.maskTip.isBlank(),
+                    ratio = number(surface.ratio) { copy(ratio = it) },
+                    spacing = number(surface.spacing) { copy(spacing = it) },
+                    angle = number(surface.angle) { copy(angle = it) },
+                    scatter = number(surface.scatter) { copy(scatter = it) },
+                    fade = null,
+                    bothAxes = BrushValue(surface.scatterBothAxes) { edit { copy(scatterBothAxes = it) } },
+                    flipX = BrushValue(surface.flipX) { edit { copy(flipX = it) } },
+                    flipY = BrushValue(surface.flipY) { edit { copy(flipY = it) } },
+                    slider = slider,
+                )
             }
         }
         else -> return
