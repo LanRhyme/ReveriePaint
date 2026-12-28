@@ -140,6 +140,7 @@ fun StudioCanvas(
     }
     Canvas(
         modifier.fillMaxSize().clipToBounds()
+            .transformOutline(viewport, edit)
             .studioCanvasBackdrop(state)
             .onGloballyPositioned {
                 state.panelEvasion.origin = it.positionInRoot()

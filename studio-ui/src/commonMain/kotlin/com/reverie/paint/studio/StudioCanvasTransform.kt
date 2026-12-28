@@ -102,7 +102,7 @@ internal fun CanvasTransformOverlay(
             val frame = CanvasTransformFrame(
                 viewport, editor.source, draft.value, size.toIntSize(), density, editor.activeHandle,
             )
-            drawTransformFrame(frame, editor.activeHandle, accent)
+            drawTransformHandles(frame, editor.activeHandle, accent)
         }
         StudioTransformPanel(
             draft, editor.source, editor.allowPerspective, editor.canApply(state),

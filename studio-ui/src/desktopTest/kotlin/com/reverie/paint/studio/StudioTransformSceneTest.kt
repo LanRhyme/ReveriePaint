@@ -136,6 +136,22 @@ class StudioTransformSceneTest {
             }
         }
 
+        fun edgeCoverage(background: Color): Float {
+            publish(background)
+            val corners = frame.corners
+            val top = area.topLeft + corners[0] * .75f + corners[1] * .25f
+            time += 16
+            return scene.render(time * 1_000_000).use { image ->
+                val pixels = image.toComposeImageBitmap().toPixelMap()
+                var coverage = 0f
+                for (dy in -5..5) {
+                    val pixel = pixels[top.x.toInt(), top.y.toInt() + dy]
+                    coverage += if (background == Color.Black) pixel.red else 1f - pixel.red
+                }
+                coverage
+            }
+        }
+
         override fun close() = scene.close()
     }
 
@@ -223,6 +239,13 @@ class StudioTransformSceneTest {
             ui.state.busy = true
             ui.render()
             assertFalse(ui.canApply)
+        }
+    }
+
+    @Test fun numericPreviewAdaptsItsOutlineToTheCurrentImageAtFractionalDensity() {
+        Editor(720, 540, standalone = TransformDraft()).use { ui ->
+            assertEquals(1.5f, ui.edgeCoverage(Color.Black), .55f)
+            assertEquals(1.5f, ui.edgeCoverage(Color.White), .55f)
         }
     }
 

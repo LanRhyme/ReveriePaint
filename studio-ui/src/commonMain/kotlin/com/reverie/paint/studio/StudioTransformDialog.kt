@@ -242,6 +242,7 @@ internal fun TransformPreview(
     val label = stringResource(Res.string.transform_preview)
     val colors = RevoTheme.colors
     val checker = rememberChecker()
+    val contrast = rememberFrameContrast()
     var active by remember(draft) { mutableIntStateOf(-1) }
     Box(
         modifier.clip(RevoTheme.current.smoothCardShape).background(colors.panelHi)
@@ -255,17 +256,20 @@ internal fun TransformPreview(
             if (size.minDimension <= 0f) return@Canvas
             val frame = TransformFrame(width, height, source, draft.value, size.toIntSize(), density, active)
             val rect = frame.canvas
-            drawRect(checker, rect.topLeft, rect.size)
-            if (preview != null && preview.width > 0 && preview.height > 0) {
-                withTransform({
-                    translate(rect.left, rect.top)
-                    scale(rect.width / preview.width, rect.height / preview.height, Offset.Zero)
-                }) {
-                    val quality = if (draft.value.nearest) FilterQuality.None else FilterQuality.Low
-                    drawImage(preview, filterQuality = quality)
+            contrast.draw(this, frame, active) {
+                drawRect(colors.panelHi)
+                drawRect(checker, rect.topLeft, rect.size)
+                if (preview != null && preview.width > 0 && preview.height > 0) {
+                    withTransform({
+                        translate(rect.left, rect.top)
+                        scale(rect.width / preview.width, rect.height / preview.height, Offset.Zero)
+                    }) {
+                        val quality = if (draft.value.nearest) FilterQuality.None else FilterQuality.Low
+                        drawImage(preview, filterQuality = quality)
+                    }
                 }
             }
-            drawTransformFrame(frame, active, colors.accent)
+            drawTransformHandles(frame, active, colors.accent)
         }
         if (preview == null) RevoCircularProgressIndicator(modifier = Modifier.size(24.dp))
     }
@@ -340,18 +344,9 @@ internal fun Modifier.transformGestures(
     }
 }
 
-internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTransformFrame(
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTransformHandles(
     frame: TransformFrame, active: Int, accent: Color,
 ) {
-    // Android can invert its display lists. The composited desktop preview needs a two-tone outline.
-    val points = frame.corners
-    for (i in points.indices) {
-        val a = points[frame.outlineCorner(i)]
-        val b = points[frame.outlineCorner((i + 1) % 4)]
-        val selected = active == frame.outlineEdge(i) + 4
-        drawLine(Color.Black.copy(.7f), a, b, if (selected) 4.dp.toPx() else 3.dp.toPx())
-        drawLine(Color.White, a, b, if (selected) 2.dp.toPx() else 1.3.dp.toPx())
-    }
-    if (frame.perspective) drawPerspectiveHandles(points, active, accent)
+    if (frame.perspective) drawPerspectiveHandles(frame.corners, active, accent)
     else drawPaintingTransformControls(frame.controls, active, accent)
 }
