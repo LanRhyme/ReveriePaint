@@ -6,6 +6,7 @@
     <string name="transform_rotate_180">旋转 180°</string>
     <string name="transform_nudge">微调</string>
     <string name="transform_mode_standard">标准</string>
+    <string name="transform_mode_free">自由</string>
     <string name="transform_flip_h">水平翻转</string>
     <string name="transform_flip_v">垂直翻转</string>
     <string name="transform_flip">翻转</string>

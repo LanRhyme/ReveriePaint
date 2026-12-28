@@ -1749,7 +1749,6 @@
     <string name="layer_stroke_rasterize_confirm">Bake stroke effect into normal pixels?</string>
 
     <!-- Painting: Transform, Liquify & Selection -->
-    <string name="transform_mode_free">Free</string>
     <string name="transform_mode_perspective">Perspective</string>
     <string name="transform_mode_distort">Distort</string>
     <string name="transform_mode_puppet">Puppet Warp</string>

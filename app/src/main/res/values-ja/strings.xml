@@ -1150,7 +1150,6 @@
     <string name="layer_stroke_rasterize_confirm">現在のレイヤーの境界線効果を通常のピクセルに焼き込みますか？</string>
 
     <!-- Painting: Transform, Liquify & Selection -->
-    <string name="transform_mode_free">自由</string>
     <string name="transform_mode_perspective">パースグリッド</string>
     <string name="transform_mode_distort">ゆがみ</string>
     <string name="crop_apply">切り抜きを適用</string>
