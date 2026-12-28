@@ -33,7 +33,7 @@
 | 自由悬浮 | A ui/painting/FloatingLayoutConfigDialog、S PaintingFloatingLayout、StudioFloatingLayout，W WorkspacePreview。三栏可选边和对齐位置，同槽叠放，比例、间距和顶栏动作可编辑 | Android 可加入插件和更多快捷动作。桌面顶栏只接受 S PaintingToolbar 的 topBarButtons，重复或不支持的 ID 会过滤。面板固定与贴边共用 | StudioFloatingLayoutSceneTest、WorkspacePreviewTest。三栏挤在同槽，缩小窗口后打开颜色面板 |
 | 专业工作区 | A ui/painting/workspace/StudioWorkspace、StudioDrag，S DockWorkspace、DockInteraction，W Workspace、WorkspaceGeometry、DockDrag。拖动、停靠、合并标签、浮窗缩放、锁定、恢复 | A ui/painting/workspace/StudioContent 还有插件窗。S StudioControls 的 studioPanels 未接插件窗，D DesktopPreferences.forDesktop 在导入时过滤。锁定时可临时打开隐藏的画笔等编辑器 | DockWorkspaceSceneTest、DockDragTest。按 Shift 浮出，拖动中 Esc 或失焦，核对原位置和单画布 |
 | 快捷面板 | A ui/painting/PaintingQuickWindows、workspace/StudioContent，S StudioWorkspace、StudioQuickActions。快捷操作、画笔、颜色、OKLCH、图层、混色、参考和时间轴 | 桌面非专业模式的扩展窗共用同一弹层，专业模式可分组。桌面参考面板也承载导航器，时间轴按帧图层工作 | StudioQuickPanelsSceneTest、StudioNavigatorSceneTest、StudioTimelineSceneTest。缩到窄窗切换多个面板，检查焦点和关闭 |
-| 全部工具与固定栏 | A ui/painting/panels/AllToolsPanel、ToolbarCustomizeDialog，S PaintingAllTools、PaintingToolbarCustomizer、StudioAllTools。分组、排序、显隐、重选画笔呼出笔刷库 | A 可显示插件、文字、涂抹等入口。桌面按 StudioTool 和附加动作枚举，形状及两种渐变可独立选，未列出插件工具及文字编辑 | StudioAllToolsSceneTest、PaintingToolsTest。移空固定栏后从更多恢复，拖动时取消再完成 |
+| 全部工具与固定栏 | A ui/painting/panels/AllToolsPanel、ToolbarCustomizeDialog，S PaintingAllTools、PaintingToolbarCustomizer、StudioAllTools。分组、排序、显隐、重选画笔呼出笔刷库 | 两端提供混合涂抹，默认固定画笔、橡皮擦、涂抹、填充和套索。桌面按 StudioTool 和附加动作枚举，形状及两种渐变可独立选，未列出插件工具及文字编辑 | StudioAllToolsSceneTest、PaintingToolsTest。移空固定栏后从更多恢复，拖动时取消再完成 |
 | 测量 | A MeasurePanel、S PaintingMeasure 共享面板、28 dp 端点命中和反色线条。拖动创建，靠近端点可调整，面板可清除或设置线宽 | 屏幕旋转、镜像不改变文档读数。测量不参与保存与撤销 | StudioMeasureTest、StudioAllToolsSceneTest、DesktopSessionTest |
 | 选区 → 全选和保存 | A `PaintViewModelShortcutActions`、`PaintViewModelSelection`、`ReverieCore::selectShape`。S `SelectionDrag` 以整数端点距离计算矩形和椭圆，D `DesktopSession` 复用图层选区与保存路径。Ctrl+A 按图层透明度替换选区。「全选画布」「以图层创建选区」「保存当前选区」均可单独绑定 | 从图层创建会遵循选区面板的组合方式，Ctrl+A 始终替换。普通版不对调整图层提供按内容选择 | SelectionDragTest、StudioShortcutsTest、DesktopSessionTest、DesktopLayerPropertiesTest |
 | 选区 → 边缘和多段套索 | A `PaintViewModelShortcutActions`、`PaintViewModelSelection`，S `StudioKeyboard`、`LassoDraft`，D `DesktopSelectionTools.cpp`。扩展与收缩每次 4 px，可连发。平滑沿用选区面板半径，未设置时取 4 px。羽化固定 8 px。套索可撤点、完成或取消 | 这七项默认不绑定。快捷键从当前蒙版累加，平滑执行先开后闭，单次操作可撤销。面板滑块按原始蒙版重算。桌面还可按 Enter 完成、Esc 取消 | DesktopSelectionCoverageTest、DesktopSessionTest、StudioKeySceneTest |
@@ -645,6 +645,14 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 本轮 245 项专项通过。最终全量 Linux 与共享模块 1,779 项、Android 共享宿主 570 项通过，应用通过 2,975 项，跳过 33 项。Wine64 通过 806 项，符号链接相关用例跳过 2 项。Android Debug、两端便携包、翻译、架构、116 项桌面 JNI、Android 双 ABI 导出与依赖检查通过。Android 使用预编译库，新增的矩形适配与复杂度上限仅在桌面启用。暂缓 lint。
 - 桌面预览和提交都从静止网格求解 12 轮，Android 预览采用 6 轮、提交 12 轮。当前参照只验证这份作品的静止起算结果，未覆盖 Android 真机逐帧表现、原生 Windows、硬件渲染或手写笔。桌面至多支持 256 个图钉，轮廓采样点超过 8,192、顶点超过 4,096 或三角形超过 8,192 时不提供网格，极端重叠也可能拒绝变形。
 
+### 混合涂抹与透明边缘
+
+- 对照主线 dae49a3b 的 PaintViewModelTools、ToolRail、AllToolsPanel、ReverieCoreStroke 和 k)_Blender_Basic 预设。桌面 29a80d7b6 与 44d07dbca 接入独立的混合涂抹工具，沿用工具图标和快捷键 S。未自定义的固定工具与主线一致，已设置的顺序保留。再次点击涂抹会打开笔刷面板。普通画笔与内建涂抹分别记忆直径、不透明度和流量。切回画笔后保留画笔预设。
+- 普通光栅版按主线预设的 10% 笔距、0.41 局部取样半径、半径一半的羽化和三组压感控制点近似计算。每个对称分支保留独立取色数据，透明度和颜色一起插值。单击不落色，拖动取样当前绘画层。另测取消、分批输入、流量和压力、透明度锁、选区、镜像、试画板与作品各自的撤销。启用可选 Krita 后才可加载原始 KPP。当前机器未启用该后端，未验证真实 KPP 的预设切换和笔触差异。
+- 950 × 620，720 × 480 双层 ORA，画笔 22 像素，涂抹 72 像素，前景纯绿，关闭速度模拟。S 切换后先单击，再把红色拖到蓝色上，撤销重做。第二笔从红色拖向透明处，撤销重做、按 B 和 S 来回切换后保存。专业布局改变了 16,005 个像素，其中蓝色区域 6,715 个像素的红通道超过 40，透明区域 7,438 个像素产生覆盖。贴边和悬浮分别改变 15,973 个，对应的计数为 6,708 和 7,426。绘画层所有可见像素的绿色通道均未超过原图的最大值 79，底纸逐像素保持，退出后偏好仍分别记为 22 和 72。
+- Linux 与 Windows 便携包（Wine64）三种布局共 39 对截图，专业取 [90, 642) × [160, 508)，贴边、悬浮取 [70, 880) × [120, 508)。39 对取样区逐像素一致。整窗受控件与字体影响，差异范围 77 至 14,268 像素。保存作品逐层及合成图的像素在两端分别完全一致。
+- 326 项专项通过。全量初次执行时填充场景点击差值后仍为正常，独立运行 18 次未重现。a29b993ec 在读取弹出菜单坐标前推进场景时钟，保留指针输入和原断言，连续 36 次及全量复测通过。Linux 与共享模块 1,796 项、Android 共享宿主 574 项通过，应用通过 2,975 项，跳过 33 项。Wine64 通过 817 项，因符号链接限制跳过 2 项。Android Debug、两端便携包、翻译、架构、116 项桌面 JNI、Android 双 ABI 导出与依赖检查通过。暂缓 lint。原生 Windows、Android 真机、数位笔和硬件渲染待核对。
+
 ### 仍需对齐的主分支流程
 
-- 对照 PaintViewModelTools、ToolRail、AllToolsPanel 和 ReverieCoreStroke，补齐独立混合涂抹工具、可用预设、选区与透明区域交互。
+- 主线文字工具和矢量文字层仍需对照输入、编辑、变换、保存、重开和导出能力。
