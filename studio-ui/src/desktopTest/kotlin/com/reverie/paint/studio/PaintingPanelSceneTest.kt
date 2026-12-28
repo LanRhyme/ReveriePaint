@@ -840,6 +840,68 @@ class PaintingPanelSceneTest {
         }
     }
 
+    @Test fun multiSelectionKeepsMaskDrawerActionsSeparateFromDeletingTheSelectedLayers() {
+        val ink = StudioLayer(
+            3, "Ink", true, false, 255, node = LayerNode(maskEnabled = true), maskPreview = ImageBitmap(2, 2),
+        )
+        val layers = listOf(StudioLayer(1, "Base", true, false, 255), StudioLayer(2, "Wash", true, false, 255), ink)
+        val batchTitle = runBlocking { getString(Res.string.layer_batch_delete) }
+        for (selectMask in listOf(true, false)) {
+            val state = StudioState().apply {
+                document = StudioDocument(64, 64, layers, 2, false, false, false)
+            }
+            val edits = mutableListOf<LayerEdit>()
+            Panel(380, 500) {
+                RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                    CompositionLocalProvider(LocalLayerRowAction provides { _, action -> fail("Unexpected $action") }) {
+                        StudioLayers(state, { fail("Unexpected $it") }, edits::add)
+                    }
+                }
+            }.use { panel ->
+                fun swipe(name: String, dx: Float) {
+                    val start = Offset(210f, panel.text(name).boundsInRoot.center.y)
+                    val end = start + Offset(dx, 0f)
+                    panel.pointer(PointerEventType.Press, start)
+                    panel.pointer(PointerEventType.Move, end)
+                    panel.pointer(PointerEventType.Release, end)
+                    panel.settleBrushTab()
+                }
+                if (selectMask) {
+                    panel.click(Res.string.layer_mask_row_label)
+                    assertEquals(LayerEdit.Node(2, NodeAction.SelectMask), edits.single())
+                    edits.clear()
+                    val selected = ink.copy(node = ink.node.copy(maskSelected = true))
+                    state.document = state.document.copy(layers = layers.dropLast(1) + selected)
+                    panel.settleDialog()
+                }
+                swipe("Wash", 58f)
+                panel.control { it.getOrNull(SemanticsProperties.ContentDescription)?.contains(batchTitle) == true }
+                swipe("Ink", -90f)
+                assertTrue(edits.isEmpty())
+                if (selectMask) {
+                    panel.text(runBlocking { getString(Res.string.layer_op_invert_mask) })
+                    panel.text(runBlocking { getString(Res.string.layer_op_apply_mask) })
+                }
+                panel.click(Res.string.common_delete)
+                panel.settleDialog()
+                if (selectMask) {
+                    assertEquals(LayerEdit.Node(2, NodeAction.RemoveMask), edits.single())
+                    val deleteTitle = runBlocking { getString(Res.string.delete_layer) }
+                    assertNull(panel.findControl {
+                        it.getOrNull(SemanticsProperties.Text)?.any { text ->
+                            text.text == batchTitle || text.text == deleteTitle
+                        } == true
+                    })
+                } else {
+                    panel.text(batchTitle)
+                    assertTrue(edits.isEmpty())
+                    panel.click(Res.string.delete_layer)
+                    assertEquals(LayerEdit.Branches(2, listOf(1, 2), NodeAction.DeleteBranches), edits.single())
+                }
+            }
+        }
+    }
+
     @Test fun draggingTheOpacityChipCommitsOnceOnReleaseWithoutSelectingOrMovingTheLayer() {
         val state = StudioState().apply {
             document = StudioDocument(

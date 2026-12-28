@@ -72,15 +72,14 @@ internal fun StudioLayerSwipeRow(
         }
         if (revealed || offset < 0f) {
             val action = LocalLayerRowAction.current
-            val multiple = index in batch && batch.size > 1
-            val clear = !multiple && doc.swipeClears(index)
             val enabled = !state.busy && revealed && !moving
             fun run(command: LayerRowAction) {
                 swipe.revealed = null
                 action?.invoke(id, command)
             }
             val placement = Modifier.align(Alignment.CenterEnd).offset { IntOffset(width + offset.roundToInt(), 0) }
-            if (layer.node.maskSelected && !multiple) {
+            // Multi-selection includes the mask owner. Its drawer still targets only the selected mask.
+            if (layer.node.maskSelected) {
                 fun mask(operation: NodeAction) {
                     swipe.revealed = null
                     edit(LayerEdit.Node(index, operation))
@@ -98,6 +97,8 @@ internal fun StudioLayerSwipeRow(
                 )
                 return@Box
             }
+            val multiple = index in batch && batch.size > 1
+            val clear = !multiple && doc.swipeClears(index)
             PaintingLayerDrawer(
                 modifier = placement,
                 clear = clear,
