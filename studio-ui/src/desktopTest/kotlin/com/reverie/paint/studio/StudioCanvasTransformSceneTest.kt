@@ -71,7 +71,7 @@ class StudioCanvasTransformSceneTest {
             CompositionLocalProvider(LocalWindowInfo provides window) {
                 RevoTheme(RevoStyle(dark = false)) {
                     Box(Modifier.fillMaxSize()) {
-                        StudioCanvas(state, input, {}, transform = editor.takeIf { visible })
+                        StudioCanvas(state, input, {}, edit = editor.takeIf { visible })
                         if (visible) CanvasTransformOverlay(state, editor)
                     }
                 }

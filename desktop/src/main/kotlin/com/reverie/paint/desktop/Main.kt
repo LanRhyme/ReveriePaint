@@ -154,7 +154,7 @@ fun main(args: Array<String>) {
                                     StudioWorkspace(
                                         state, controller.title, logo, session, session.drawTiles, controller::execute,
                                         session::layer, cursors = DesktopDockCursors,
-                                        transform = (controller.modal as? Modal.Transform)?.editor,
+                                        edit = (controller.modal as? Modal.CanvasEdit)?.editor,
                                         canvasOverlay = if (hud) {
                                             { placement -> DesktopPerformanceHud(placement, session::monitorTiles) }
                                         } else null,
@@ -163,7 +163,7 @@ fun main(args: Array<String>) {
                                         onSavedSelection = session::editSavedSelection,
                                         onSelectionModifiers = session::applySelectionModifiers,
                                     )
-                                    if (controller.modal !is Modal.Transform) StudioGuideOverlay(state)
+                                    if (controller.modal !is Modal.CanvasEdit) StudioGuideOverlay(state)
                                 }
                             }
                         }
@@ -296,30 +296,7 @@ internal fun DesktopDialogs(controller: DesktopController) {
             dismiss()
             session.resize(it)
         }
-        is Modal.Transform -> Unit // Rendered over the live workspace canvas.
-        is Modal.FilterLayer -> {
-            val preview = dialog.preview
-            StudioLayerFilterDialog(
-                session.state, dialog.index, preview.image, preview::request,
-                apply = {
-                    dismiss()
-                    session.applyFilterLayer(preview.original, it)
-                },
-                dismiss = dismiss,
-            )
-        }
-        is Modal.PixelFilter -> {
-            val preview = dialog.preview
-            StudioPixelFilterDialog(
-                session.state, preview.image, preview::request, entry = dialog.entry, initial = dialog.initial,
-                targets = dialog.targets,
-                apply = {
-                    dismiss()
-                    session.applyPixelFilter(preview.original, it, dialog.targets)
-                },
-                dismiss = dismiss,
-            )
-        }
+        is Modal.CanvasEdit -> Unit // Rendered over the live workspace canvas.
         is Modal.Tone -> {
             val preview = dialog.preview
             StudioToneDialog(

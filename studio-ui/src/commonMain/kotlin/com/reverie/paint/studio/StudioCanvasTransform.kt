@@ -28,15 +28,14 @@ import top.reverienook.revo.ui.RevoTheme
 /** One draft per settled operation. A preview update must never replace the active gesture. */
 class StudioCanvasTransform(
     val source: CanvasArea,
-    val preview: () -> ImageBitmap?,
+    preview: () -> ImageBitmap?,
     val requestPreview: (StudioTransform) -> Unit,
     val apply: (StudioTransform) -> Unit,
     val dismiss: () -> Unit,
-) {
+) : StudioCanvasEdit(preview) {
     internal val draft = TransformDraft()
     internal var details by mutableStateOf(false)
     internal var activeHandle by mutableIntStateOf(-1)
-    internal var canvasOrigin by mutableStateOf(Offset.Unspecified)
 
     internal fun canApply(state: StudioState) = activeHandle < 0 && state.available(Command.Transform) &&
         draft.valid && draft.value.intersects(state.document, source)

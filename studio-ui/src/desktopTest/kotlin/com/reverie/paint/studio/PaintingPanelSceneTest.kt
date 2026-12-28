@@ -1073,7 +1073,12 @@ class PaintingPanelSceneTest {
         val applied = mutableListOf<PixelFilterPlan>()
         Panel(860, 620) {
             RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
-                StudioPixelFilterDialog(state, null, previews::add, applied::add, { fail("Unexpected dismissal") })
+                CanvasFilterOverlay(state, remember {
+                    StudioCanvasFilter(
+                        state.document, state.filterTargets(), { null },
+                        previews::add, applied::add, { fail("Unexpected dismissal") },
+                    )
+                })
             }
         }.use { panel ->
             panel.click(Res.string.common_search)
@@ -1108,11 +1113,13 @@ class PaintingPanelSceneTest {
         var cancelled = false
         Panel(340, 650) {
             RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
-                StudioLayerFilterDialog(
-                    state, 1, null, previews::add,
-                    apply = { fail("Discard should leave the layer stack unchanged") },
-                    dismiss = { cancelled = true },
-                )
+                CanvasFilterOverlay(state, remember {
+                    StudioCanvasFilter.layer(
+                        state.document, 1, { null }, previews::add,
+                        apply = { fail("Discard should leave the layer stack unchanged") },
+                        dismiss = { cancelled = true },
+                    )
+                })
             }
         }.use { panel ->
             assertEquals(LayerAdjustment.Luminosity.encode(), previews.last().node.value)
@@ -1139,9 +1146,11 @@ class PaintingPanelSceneTest {
         val applied = mutableListOf<LayerEdit.Node>()
         Panel(900, 840) {
             RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
-                StudioLayerFilterDialog(
-                    state, 1, null, previews::add, applied::add, {},
-                )
+                CanvasFilterOverlay(state, remember {
+                    StudioCanvasFilter.layer(
+                        state.document, 1, { null }, previews::add, applied::add, {},
+                    )
+                })
             }
         }.use { panel ->
             panel.settleBrushTab()

@@ -2,11 +2,8 @@
 package com.reverie.paint.studio
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -14,31 +11,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.isPrimaryPressed
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerAdjustment.*
 import com.reverie.paint.document.LayerMapping
-import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.Point2D
+import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
-import top.reverienook.revo.ui.RevoCircularProgressIndicator
 import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.glassBorder
 import kotlin.math.roundToInt
-import kotlin.time.TimeSource
 
 /** A layer panel can live in a dock, popup or quick window. All open the same host-owned modal. */
 val LocalLayerFilter = staticCompositionLocalOf<((LayerEdit.Node) -> Unit)?> { null }
@@ -134,24 +122,10 @@ private fun LayerAdjustment.label(index: Int, value: Int): String {
 }
 
 @Composable
-fun StudioLayerFilterDialog(
-    state: StudioState, index: Int, preview: ImageBitmap?,
-    request: (LayerFilterPreview) -> Unit, apply: (LayerEdit.Node) -> Unit, dismiss: () -> Unit,
-) {
-    val node = state.document.layers.getOrNull(index)?.node ?: return
-    if (!node.adjustment) return
-    fun PixelFilterPlan.layerEdit() = LayerEdit.Node(index, NodeAction.SetAdjustment, value, mapping = mapping)
-    StudioFilterEditor(
-        state, PixelFilterPlan(node.argument, node.mapping), preview,
-        request = { request(LayerFilterPreview(it.filter.layerEdit(), it.original)) },
-        apply = { apply(it.layerEdit()) }, dismiss = dismiss,
-    )
-}
-
-@Composable
 internal fun StudioFilterEditor(
-    state: StudioState, initial: PixelFilterPlan, preview: ImageBitmap?,
+    state: StudioState, initial: PixelFilterPlan,
     request: (PixelFilterPreview) -> Unit, apply: (PixelFilterPlan) -> Unit, dismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val filter = LayerAdjustment.decode(initial.value) ?: return
     var values by remember(initial) { mutableStateOf(filter.values(initial.value)) }
@@ -184,101 +158,103 @@ internal fun StudioFilterEditor(
     val display = label?.let { filter.label(selected, values[selected]) }
     val single = labels.size == 1 && values.size == 1
     val dock = RevoSmoothCornerShape(RevoTheme.corners.panel)
-    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        val focus = remember { FocusRequester() }
-        val acceptsKeys = LocalWindowInfo.current.isWindowFocused && !input && !state.editingText
-        LaunchedEffect(acceptsKeys) {
-            if (acceptsKeys) focus.requestFocus() else held.clear()
+    val opacity = state.appearance.panels.floatingOpacity
+    val surface = toolPanelGlass(LocalToolGlass.current, opacity)
+        ?: Modifier.background(colors.panelHi.copy(alpha = opacity))
+    val style = state.style
+    val bottom = remember(style) { style.floating.toolPanelBottomDp(style.mode == WorkspaceMode.FLOATING) }
+    val focus = remember { FocusRequester() }
+    val acceptsKeys = LocalWindowInfo.current.isWindowFocused && !input && !state.editingText
+    LaunchedEffect(acceptsKeys) {
+        if (acceptsKeys) focus.requestFocus() else {
+            held.clear()
+            original = false
+        }
+    }
+    Box(
+        modifier.fillMaxSize().clipToBounds()
+            .onPreviewKeyEvent { event ->
+                // Match releases by physical key even when the modifier was released first.
+                if (event.type == KeyEventType.KeyUp) return@onPreviewKeyEvent held.remove(event.key) != null
+                if (!acceptsKeys || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (event.key == Key.Escape) {
+                    dismiss()
+                    return@onPreviewKeyEvent true
+                }
+                if (event.key in held) return@onPreviewKeyEvent true
+                val action = event.studioChord()?.let(state.shortcuts::owner) as? Command
+                    ?: return@onPreviewKeyEvent false
+                if (action != Command.FilterCompare && action != Command.FilterReset) return@onPreviewKeyEvent false
+                held[event.key] = action
+                if (action == Command.FilterReset) reset()
+                true
+            }
+            .focusRequester(focus).focusable(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Spacer(
+            Modifier.matchParentSize().filterPreviewGesture(
+                initial, selected, acceptsKeys, range,
+                viewport = state.viewport, gestures = state.appearance.gestures,
+                value = { if (label == null) null else values[selected] },
+                compare = { original = it }, update = ::update,
+            ),
+        )
+        Box(
+            Modifier.align(Alignment.TopCenter).padding(top = 18.dp).padding(horizontal = 12.dp)
+                .clip(CircleShape).blockPainting().then(surface)
+                .glassBorder(CircleShape).padding(horizontal = 14.dp, vertical = 6.dp),
+        ) {
+            PaintingFilterTopBar(
+                if (label == null) title else "$title · $label", display,
+                ((values.getOrNull(selected) ?: 0) - range.first).toFloat() / span, comparing, { original = it },
+                onSlide = { update(range.first + (it * span).roundToInt()) },
+                onEdit = { input = true },
+            )
         }
         Box(
-            Modifier.fillMaxSize().studioCanvasBackdrop(state).padding(horizontal = 12.dp, vertical = 18.dp)
-                .onPreviewKeyEvent { event ->
-                    // Match releases by physical key even when the modifier was released first.
-                    if (event.type == KeyEventType.KeyUp) return@onPreviewKeyEvent held.remove(event.key) != null
-                    if (!acceptsKeys || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    if (event.key in held) return@onPreviewKeyEvent true
-                    val action = event.studioChord()?.let(state.shortcuts::owner) as? Command ?: return@onPreviewKeyEvent false
-                    if (action != Command.FilterCompare && action != Command.FilterReset) return@onPreviewKeyEvent false
-                    held[event.key] = action
-                    if (action == Command.FilterReset) reset()
-                    true
-                }
-                .focusRequester(focus).focusable(),
-            contentAlignment = Alignment.Center,
+            Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, top = 66.dp, bottom = bottom.dp)
+                .clip(dock).blockPainting().then(surface).glassBorder(dock).padding(10.dp),
         ) {
-            Box(
-                Modifier.fillMaxSize().padding(vertical = 42.dp).filterPreviewGesture(
-                    initial, selected, LocalWindowInfo.current.isWindowFocused,
-                    range, value = { if (label == null) null else values[selected] },
-                    compare = { original = it }, update = ::update,
-                ),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (preview != null && preview.width > 0 && preview.height > 0) {
-                    Image(
-                        preview, stringResource(Res.string.tones_preview),
-                        Modifier.aspectRatio(preview.width.toFloat() / preview.height).background(rememberChecker()),
-                        contentScale = ContentScale.Fit, filterQuality = FilterQuality.Medium,
-                    )
-                } else {
-                    RevoCircularProgressIndicator(modifier = Modifier.size(24.dp))
-                }
-            }
-            Box(
-                Modifier.align(Alignment.TopCenter).clip(CircleShape).background(colors.panelHi)
-                    .glassBorder(CircleShape).padding(horizontal = 14.dp, vertical = 6.dp),
-            ) {
-                PaintingFilterTopBar(
-                    if (label == null) title else "$title · $label", display,
-                    ((values.getOrNull(selected) ?: 0) - range.first).toFloat() / span, comparing, { original = it },
-                    onSlide = { update(range.first + (it * span).roundToInt()) },
-                    onEdit = { input = true },
-                )
-            }
-            Box(
-                Modifier.align(Alignment.BottomCenter).padding(top = 48.dp)
-                    .clip(dock).background(colors.panelHi).glassBorder(dock).padding(10.dp),
-            ) {
-                PaintingFilterDock(
-                    filter.id, label?.let { "$it · $display" },
-                    onReset = ::reset,
-                    onCancel = dismiss,
-                    onApply = { if (!state.busy) apply(edit) },
-                    editSingle = if (single) ({ input = true }) else null,
-                    controls = if (single) null else ({
-                        mapping?.let { controls ->
-                            LayerMappingControls(controls, state.gradientSwatches) {
-                                mapping = it
-                                original = false
-                            }
+            PaintingFilterDock(
+                filter.id, label?.let { "$it · $display" },
+                onReset = ::reset,
+                onCancel = dismiss,
+                onApply = { if (!state.busy) apply(edit) },
+                editSingle = if (single) ({ input = true }) else null,
+                controls = if (single) null else ({
+                    mapping?.let { controls ->
+                        LayerMappingControls(controls, state.gradientSwatches) {
+                            mapping = it
+                            original = false
                         }
-                        for (i in labels.indices) {
-                            PaintingFilterParameter(
-                                labels[i], filter.label(i, values[i]), i == selected, onSelect = { selected = i },
-                                onEditValue = { selected = i; input = true },
-                            )
+                    }
+                    for (i in labels.indices) {
+                        PaintingFilterParameter(
+                            labels[i], filter.label(i, values[i]), i == selected, onSelect = { selected = i },
+                            onEditValue = { selected = i; input = true },
+                        )
+                    }
+                    if (filter == ColorToAlpha) {
+                        PaintingKeyColor(keyingColors[values.last()]) {
+                            values = filter.change(values, values.lastIndex, keyingColors.indexOf(it))
+                            original = false
                         }
-                        if (filter == ColorToAlpha) {
-                            PaintingKeyColor(keyingColors[values.last()]) {
-                                values = filter.change(values, values.lastIndex, keyingColors.indexOf(it))
-                                original = false
-                            }
+                    }
+                    if (filter == Edges || filter == Emboss || filter == EdgeGlow) {
+                        PaintingFilterMode(filter.id, values.last()) {
+                            values = filter.change(values, values.lastIndex, it)
+                            original = false
                         }
-                        if (filter == Edges || filter == Emboss || filter == EdgeGlow) {
-                            PaintingFilterMode(filter.id, values.last()) {
-                                values = filter.change(values, values.lastIndex, it)
-                                original = false
-                            }
+                    }
+                    if (filter == Luminosity || filter == Lineart) {
+                        PaintingFilterAlphaOption(filter.id, values.last() == 1) { checked ->
+                            values = filter.change(values, values.lastIndex, if (checked) 1 else 0)
+                            original = false
                         }
-                        if (filter == Luminosity || filter == Lineart) {
-                            PaintingFilterAlphaOption(filter.id, values.last() == 1) { checked ->
-                                values = filter.change(values, values.lastIndex, if (checked) 1 else 0)
-                                original = false
-                            }
-                        }
-                    }),
-                )
-            }
+                    }
+                }),
+            )
         }
     }
     if (input && label != null) {
@@ -295,57 +271,6 @@ internal fun StudioFilterEditor(
         ) {
             update(checkNotNull(parse(it)))
             input = false
-        }
-    }
-}
-
-/** CanvasTouchViewTouchDispatch uses the whole preview for both comparison and parameter drags. */
-internal fun Modifier.filterPreviewGesture(
-    initial: PixelFilterPlan, selected: Int, focused: Boolean, range: IntRange,
-    value: () -> Int?, compare: (Boolean) -> Unit, update: (Int) -> Unit,
-): Modifier = pointerInput(initial, selected, focused) {
-    if (!focused) return@pointerInput
-    val slop = 8.dp.toPx()
-    awaitEachGesture {
-        val down = awaitFirstDown()
-        val mouse = down.type == PointerType.Mouse
-        if (mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
-        down.consume()
-        val start = TimeSource.Monotonic.markNow()
-        var comparing = false
-        var dragging = false
-        var lastX = down.position.x
-        var amount = value()?.toFloat()
-        try {
-            while (true) {
-                val event = if (dragging || comparing) awaitPointerEvent()
-                else withTimeoutOrNull(300L - start.elapsedNow().inWholeMilliseconds) { awaitPointerEvent() }
-                if (event == null) {
-                    comparing = true
-                    compare(true)
-                    continue
-                }
-                val change = event.changes.singleOrNull() ?: break
-                if (change.id != down.id || change.isConsumed || !change.pressed) break
-                if (mouse && !event.buttons.isPrimaryPressed) break
-                if (!dragging && (change.position - down.position).getDistanceSquared() <= slop * slop) continue
-                dragging = true
-                if (comparing) {
-                    comparing = false
-                    compare(false)
-                }
-                // Curves, gradient maps and toggle-only effects can compare but have no slider.
-                val current = amount ?: break
-                change.consume()
-                val delta = (change.position.x - lastX) / size.width.coerceAtLeast(200)
-                lastX = change.position.x
-                // Keep fractional movement, clamping each step so reversing at an endpoint works immediately.
-                amount = (current + delta * (range.last - range.first))
-                    .coerceIn(range.first.toFloat(), range.last.toFloat())
-                update(amount.roundToInt())
-            }
-        } finally {
-            if (comparing) compare(false)
         }
     }
 }
@@ -370,7 +295,9 @@ private fun LayerMappingControls(
                 update(valid)
             }
         }
-        is LayerMapping.Gradient -> StudioGradientMapEditor(swatches, mapping.stops, mapping.reverse) { stops, reverse ->
+        is LayerMapping.Gradient -> StudioGradientMapEditor(
+            swatches, mapping.stops, mapping.reverse,
+        ) { stops, reverse ->
             update(LayerMapping.Gradient(stops, reverse))
         }
     }

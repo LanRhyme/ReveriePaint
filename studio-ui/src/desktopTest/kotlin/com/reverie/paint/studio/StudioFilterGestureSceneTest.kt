@@ -6,6 +6,7 @@ package com.reverie.paint.studio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
@@ -19,6 +20,7 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.input.pointer.PointerEventType.Companion.Move
 import androidx.compose.ui.input.pointer.PointerEventType.Companion.Press
 import androidx.compose.ui.input.pointer.PointerEventType.Companion.Release
+import androidx.compose.ui.scene.ComposeScenePointer
 import androidx.compose.ui.semantics.*
 import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerKind
@@ -36,7 +38,7 @@ import kotlin.test.*
 
 class StudioFilterGestureSceneTest {
     private class Preview(content: @Composable () -> Unit) : AutoCloseable {
-        private val scene = ImageComposeScene(824, 600, coroutineContext = Dispatchers.Unconfined) {
+        private val scene = ImageComposeScene(800, 600, coroutineContext = Dispatchers.Unconfined) {
             RevoTheme(RevoStyle(motion = RevoMotion.Off)) { content() }
         }
         private var time = 0L
@@ -102,6 +104,40 @@ class StudioFilterGestureSceneTest {
             render()
         }
 
+        fun wheel(x: Int, held: Boolean = false) {
+            scene.sendPointerEvent(
+                PointerEventType.Scroll, Offset(x.toFloat(), 300f), type = PointerType.Mouse, timeMillis = time,
+                buttons = PointerButtons(isPrimaryPressed = held), scrollDelta = Offset(0f, -1f),
+            )
+            render()
+        }
+
+        fun middle(shift: Boolean = false) {
+            fun event(type: PointerEventType, x: Float) {
+                scene.sendPointerEvent(
+                    type, Offset(x, 300f), type = PointerType.Mouse, timeMillis = time,
+                    buttons = PointerButtons(isTertiaryPressed = type != Release),
+                    keyboardModifiers = PointerKeyboardModifiers(isShiftPressed = shift),
+                    button = if (type == Move) null else PointerButton.Tertiary,
+                )
+                render()
+            }
+            event(Press, 400f)
+            event(Move, 430f)
+            event(Move, 450f)
+            event(Release, 450f)
+        }
+
+        @OptIn(InternalComposeUiApi::class)
+        fun touch(type: PointerEventType, first: Offset, second: Offset? = null) {
+            val fingers = buildList {
+                add(ComposeScenePointer(PointerId(1), first, type != Release || second != null, PointerType.Touch))
+                if (second != null) add(ComposeScenePointer(PointerId(2), second, type != Release, PointerType.Touch))
+            }
+            scene.sendPointerEvent(type, fingers, timeMillis = time)
+            render()
+        }
+
         fun waitForCompare(active: () -> Boolean) {
             val start = System.nanoTime()
             while (!active() && System.nanoTime() - start < 3_000_000_000L) {
@@ -119,10 +155,13 @@ class StudioFilterGestureSceneTest {
         val requests = mutableListOf<PixelFilterPreview>()
         var dismissed = 0
         Preview {
-            StudioPixelFilterDialog(
-                state, null, requests::add, { fail("Unexpected commit") }, { dismissed++ },
-                entry = Command.FilterCategoryBlur,
-            )
+            CanvasFilterOverlay(state, remember {
+                StudioCanvasFilter(
+                    state.document, state.filterTargets(), { null },
+                    requests::add, { fail("Unexpected commit") }, { dismissed++ },
+                    entry = Command.FilterCategoryBlur,
+                )
+            })
         }.use { ui ->
             ui.find(Res.string.filter_cat_blur_smooth)
             ui.find(Res.string.filter_name_gaussian_blur)
@@ -146,9 +185,12 @@ class StudioFilterGestureSceneTest {
         for (apply in listOf(false, true)) {
             requests.clear()
             Preview {
-                StudioPixelFilterDialog(
-                    state, null, requests::add, commits::add, { dismissed++ }, entry = Command.Invert,
-                )
+                CanvasFilterOverlay(state, remember {
+                    StudioCanvasFilter(
+                        state.document, state.filterTargets(), { null },
+                        requests::add, commits::add, { dismissed++ }, entry = Command.Invert,
+                    )
+                })
             }.use { ui ->
                 assertEquals(PixelFilterPreview(PixelFilterPlan(LayerAdjustment.Invert.encode())), requests.last())
                 ui.pointer(Press, 400)
@@ -175,7 +217,7 @@ class StudioFilterGestureSceneTest {
         val draft = PixelFilterPlan(filter.encode(), gradient.copy(reverse = true))
         val requests = mutableListOf<PixelFilterPreview>()
         Preview {
-            StudioFilterEditor(state, draft, null, requests::add, { fail("Unexpected commit") }, {})
+            StudioFilterEditor(state, draft, requests::add, { fail("Unexpected commit") }, {})
         }.use { ui ->
             ui.key(Key.F9)
             ui.key(Key.F9, release = true)
@@ -200,7 +242,7 @@ class StudioFilterGestureSceneTest {
         val draft = PixelFilterPlan(filter.encode(listOf(73)))
         val requests = mutableListOf<PixelFilterPreview>()
         Preview {
-            StudioFilterEditor(state, draft, null, requests::add, { fail("Unexpected commit") }, {})
+            StudioFilterEditor(state, draft, requests::add, { fail("Unexpected commit") }, {})
         }.use { ui ->
             ui.click(ui.find("73%"))
             assertTrue(state.editingText)
@@ -231,7 +273,11 @@ class StudioFilterGestureSceneTest {
         }
         val requests = mutableListOf<LayerFilterPreview>()
         Preview {
-            StudioLayerFilterDialog(state, 1, null, requests::add, { fail("Unexpected commit") }, {})
+            CanvasFilterOverlay(state, remember {
+                StudioCanvasFilter.layer(
+                    state.document, 1, { null }, requests::add, { fail("Unexpected commit") }, {}
+                )
+            })
         }.use { ui ->
             ui.pointer(Press, 200)
             ui.pointer(Move, 208)
@@ -258,7 +304,7 @@ class StudioFilterGestureSceneTest {
             val requests = mutableListOf<PixelFilterPreview>()
             val state = StudioState()
             Preview {
-                StudioFilterEditor(state, plan, null, requests::add, { fail("Unexpected commit") }, {})
+                StudioFilterEditor(state, plan, requests::add, { fail("Unexpected commit") }, {})
             }.use { ui ->
                 ui.pointer(Press, 400)
                 ui.waitForCompare { requests.last().original }
@@ -272,15 +318,110 @@ class StudioFilterGestureSceneTest {
         }
     }
 
+    private fun navigating(
+        viewport: StudioViewport, comparisons: MutableList<Boolean>,
+        options: CanvasGestureOptions = CanvasGestureOptions(),
+    ) = Preview {
+        Box(
+            Modifier.fillMaxSize().filterPreviewGesture(
+                PixelFilterPlan(LayerAdjustment.Noise.encode()), 0, true, 1..100, viewport, options,
+                value = { 20 }, compare = comparisons::add, update = { fail("Navigation edited the draft") },
+            ),
+        )
+    }
+
+    @Test fun wheelUsesTheCursorAnchorAndEndsComparisonUntilPrimaryIsReleased() {
+        val view = StudioViewport().apply { resize(800, 600, 800, 600, true) }
+        val comparisons = mutableListOf<Boolean>()
+        navigating(view, comparisons, CanvasGestureOptions(wheelPercent = 200)).use { ui ->
+            ui.wheel(250)
+            assertEquals(1.44f, view.view.zoom, .001f)
+            assertEquals(250f, view.docToScreen(Offset(250f, 300f)).x, .001f)
+            ui.pointer(Press, 250)
+            ui.waitForCompare { comparisons.lastOrNull() == true }
+            ui.wheel(250, held = true)
+            assertEquals(listOf(true, false), comparisons)
+            assertEquals(1.44f * 1.44f, view.view.zoom, .001f)
+            ui.pointer(Move, 350)
+            ui.pointer(Release, 350)
+            assertEquals(250f, view.docToScreen(Offset(250f, 300f)).x, .001f)
+        }
+    }
+
+    @Test fun middleButtonNavigatesWithShiftRotationAndRespectsViewLock() {
+        val view = StudioViewport().apply { resize(800, 600, 800, 600, true) }
+        val comparisons = mutableListOf<Boolean>()
+        navigating(view, comparisons).use { ui ->
+            ui.middle()
+            assertEquals(50f, view.view.panX)
+            ui.middle(shift = true)
+            assertEquals(25f, view.view.rotation)
+            val before = view.view
+            view.locked = true
+            ui.wheel(400)
+            ui.middle()
+            ui.middle(shift = true)
+            assertEquals(before, view.view)
+            assertTrue(comparisons.isEmpty())
+        }
+    }
+
+    @Test fun secondFingerTakesOverComparisonAndTransformsAboutTheMovingCentroid() {
+        val view = StudioViewport().apply { resize(800, 600, 800, 600, true) }
+        val comparisons = mutableListOf<Boolean>()
+        navigating(view, comparisons).use { ui ->
+            val first = Offset(200f, 240f)
+            ui.touch(Press, first)
+            ui.waitForCompare { comparisons.lastOrNull() == true }
+            ui.touch(Press, first, Offset(400f, 240f))
+            assertEquals(listOf(true, false), comparisons)
+            val left = Offset(200f, 230f)
+            val right = Offset(440f, 270f)
+            ui.touch(Move, left, right)
+            assertEquals(1.21655f, view.view.zoom, .001f)
+            assertEquals(9.462f, view.view.rotation, .001f)
+            val anchor = view.docToScreen(Offset(300f, 240f))
+            assertEquals(320f, anchor.x, .001f)
+            assertEquals(250f, anchor.y, .001f)
+            ui.touch(Release, left, right)
+            ui.touch(Move, first)
+            ui.touch(Release, first)
+            assertEquals(listOf(true, false), comparisons)
+        }
+    }
+
+    @Test fun lockedPinchOnlyPansAndDisablingRotationStillAllowsZoom() {
+        for (locked in listOf(false, true)) {
+            val view = StudioViewport().apply { resize(800, 600, 800, 600, true) }
+            view.locked = locked
+            val comparisons = mutableListOf<Boolean>()
+            navigating(view, comparisons, CanvasGestureOptions(rotation = false)).use { ui ->
+                val first = Offset(300f, 300f)
+                ui.touch(Press, first)
+                ui.touch(Press, first, Offset(500f, 300f))
+                val left = Offset(200f, 250f)
+                val right = Offset(680f, 350f)
+                ui.touch(Move, left, right)
+                assertEquals(if (locked) 1f else 1.4f, view.view.zoom, .001f)
+                assertEquals(40f, view.view.panX, .001f)
+                assertEquals(0f, view.view.rotation)
+                ui.touch(Release, left, right)
+                ui.touch(Release, left)
+                assertTrue(comparisons.isEmpty())
+            }
+        }
+    }
+
     @Test fun secondaryButtonIsIgnoredAndFocusLossEndsAnActiveComparison() {
-        // Own the focus flag here because Dialog supplies its own WindowInfo.
+        // Supply a changing focus flag to interrupt the in-progress gesture.
         val focused = mutableStateOf(true)
         val comparisons = mutableListOf<Boolean>()
         val plan = PixelFilterPlan(LayerAdjustment.Noise.encode())
         Preview {
             Box(
                 Modifier.fillMaxSize().filterPreviewGesture(
-                    plan, 0, focused.value, 1..100, { 20 }, comparisons::add, { fail("Unexpected parameter change") },
+                    plan, 0, focused.value, 1..100, value = { 20 }, compare = comparisons::add,
+                    update = { fail("Unexpected parameter change") },
                 ),
             )
         }.use { ui ->

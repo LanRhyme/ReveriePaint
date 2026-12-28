@@ -331,7 +331,7 @@ object ReverieCoreBridge {
 
     /**
      * Read-only, nearest-neighbor preview of the complete projection as premultiplied BGRA.
-     * Each side must be 1..[MAX_CANVAS_PREVIEW_SIDE]. Null means the current layer cannot be edited or the input is invalid.
+     * Each side must be 1..[MAX_CANVAS_PREVIEW_SIDE]. Returns null for invalid inputs or a non-editable layer.
      */
     fun renderAdjustmentPreview(
         width: Int, height: Int, index: Int, action: Int, value: Int, original: Boolean, mapping: LayerMapping? = null,

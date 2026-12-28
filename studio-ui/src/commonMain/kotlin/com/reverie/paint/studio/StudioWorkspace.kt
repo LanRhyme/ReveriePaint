@@ -58,7 +58,7 @@ fun StudioWorkspace(
     onSavedSelection: ((SavedSelectionEdit) -> Unit)? = null,
     onSelectionModifiers: ((SelectionOptions) -> Unit)? = null,
     canvasOverlay: (@Composable (Modifier) -> Unit)? = null,
-    transform: StudioCanvasTransform? = null,
+    edit: StudioCanvasEdit? = null,
     onFrameDisplay: (FrameDisplay) -> Unit = { state.flipbook.display = it },
 ) {
     val panels = state.appearance.panels
@@ -68,7 +68,7 @@ fun StudioWorkspace(
     val status = state.style.status || state.studio && !state.workspace.visible(DockItem.TOP)
     val layout: (Workspace) -> Unit = { state.workspace = it }
     val tool = state.tool
-    val hasFloatPanel = transform != null || !state.quickShape.active && (
+    val hasFloatPanel = edit != null || !state.quickShape.active && (
         tool.selects || tool.gradient || tool == StudioTool.Fill || tool == StudioTool.EncloseFill ||
             tool == StudioTool.Picker || tool == StudioTool.Measure || tool.shapeType != null
         )
@@ -99,11 +99,11 @@ fun StudioWorkspace(
                     }
                     StudioCanvas(
                         state, canvasInput, tiles, modifier = if (glass != null) Modifier.hazeSource(glass) else Modifier,
-                        hiddenPointer = cursors.hidden, transform = transform,
+                        hiddenPointer = cursors.hidden, edit = edit,
                     )
-                    if (transform == null) StudioToolPreviewOverlay(state, Modifier.align(Alignment.Center))
+                    if (edit == null) StudioToolPreviewOverlay(state, Modifier.align(Alignment.Center))
                 }
-                if (transform != null) return@Box
+                if (edit != null) return@Box
                 if (canvasOverlay != null) {
                     val style = state.style
                     val padding = remember(style) { style.canvasOverlayPadding() }
@@ -157,18 +157,22 @@ fun StudioWorkspace(
                     StudioStatus(state, onCommand, title, logo, onFrameDisplay)
                 }
             }
-            if (transform == null) StudioOnboardingOverlay(state)
+            if (edit == null) StudioOnboardingOverlay(state)
             else CompositionLocalProvider(LocalDensity provides base) {
                 // Block unrelated dock and rail actions while the preview owns the document.
                 var origin by remember { mutableStateOf(Offset.Unspecified) }
                 Box(Modifier.matchParentSize().blockPainting().onGloballyPositioned { origin = it.positionInRoot() }) {
-                    val canvas = transform.canvasOrigin
+                    val canvas = edit.canvasOrigin
                     if (origin.isSpecified && canvas.isSpecified) {
                         val viewport = state.viewport
-                        CanvasTransformOverlay(
-                            state, transform, Modifier.offset { (canvas - origin).round() }
-                                .requiredSize(with(base) { viewport.width.toDp() }, with(base) { viewport.height.toDp() }),
-                        )
+                        val placement = Modifier.offset { (canvas - origin).round() }
+                            .requiredSize(with(base) { viewport.width.toDp() }, with(base) { viewport.height.toDp() })
+                        key(edit) {
+                            when (edit) {
+                                is StudioCanvasTransform -> CanvasTransformOverlay(state, edit, placement)
+                                is StudioCanvasFilter -> CanvasFilterOverlay(state, edit, placement)
+                            }
+                        }
                     }
                 }
             }

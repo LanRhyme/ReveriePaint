@@ -10,6 +10,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerMapping
+import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.workspace.WorkspaceMode
 import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTheme
@@ -22,22 +23,53 @@ internal fun StudioDocument.filterPlan(filter: LayerAdjustment, index: Int? = ac
     }
     return PixelFilterPlan(filter.encode(), LayerMapping.defaultFor(filter))
 }
-@Composable
-fun StudioPixelFilterDialog(
-    state: StudioState, preview: ImageBitmap?,
-    request: (PixelFilterPreview) -> Unit, apply: (PixelFilterPlan) -> Unit, dismiss: () -> Unit,
-    entry: Command = Command.Filters, initial: PixelFilterPlan? = null,
-    targets: List<Int> = state.filterTargets(),
-) {
-    fun planFor(filter: LayerAdjustment) = state.document.filterPlan(filter, targets.singleOrNull())
-    var chosen by remember(entry, initial, targets) {
-        mutableStateOf(initial ?: entry.filter?.let(::planFor))
+
+/** The preview and all subsequent edits use the same layer snapshot, even after a library search. */
+class StudioCanvasFilter(
+    private val document: StudioDocument,
+    private val targets: List<Int>,
+    preview: () -> ImageBitmap?,
+    internal val request: (PixelFilterPreview) -> Unit,
+    internal val apply: (PixelFilterPlan) -> Unit,
+    internal val dismiss: () -> Unit,
+    internal val entry: Command = Command.Filters,
+    initial: PixelFilterPlan? = null,
+) : StudioCanvasEdit(preview) {
+    private fun planFor(filter: LayerAdjustment) = document.filterPlan(filter, targets.singleOrNull())
+
+    internal var plan by mutableStateOf(initial ?: entry.filter?.let(::planFor))
+        private set
+
+    internal fun select(filter: LayerAdjustment) {
+        plan = planFor(filter)
     }
-    val plan = chosen
+
+    companion object {
+        fun layer(
+            document: StudioDocument, index: Int, preview: () -> ImageBitmap?,
+            request: (LayerFilterPreview) -> Unit, apply: (LayerEdit.Node) -> Unit, dismiss: () -> Unit,
+        ): StudioCanvasFilter {
+            val node = document.layers[index].node
+            require(node.adjustment)
+            fun PixelFilterPlan.layerEdit() = LayerEdit.Node(index, NodeAction.SetAdjustment, value, mapping = mapping)
+            return StudioCanvasFilter(
+                document, listOf(index), preview,
+                request = { request(LayerFilterPreview(it.filter.layerEdit(), it.original)) },
+                apply = { apply(it.layerEdit()) }, dismiss = dismiss,
+                initial = PixelFilterPlan(node.argument, node.mapping),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun CanvasFilterOverlay(state: StudioState, editor: StudioCanvasFilter, modifier: Modifier = Modifier) {
+    val plan = editor.plan
     if (plan != null) {
-        StudioFilterEditor(state, plan, preview, request, apply, dismiss)
+        StudioFilterEditor(state, plan, editor.request, editor.apply, editor.dismiss, modifier)
         return
     }
+    val dismiss = editor.dismiss
     StudioRailPopup(dismiss) { modifier ->
         BoxWithConstraints(modifier.fillMaxSize()) {
             val style = state.style
@@ -52,10 +84,10 @@ fun StudioPixelFilterDialog(
                     .background(RevoTheme.colors.panel.copy(alpha = state.appearance.panels.floatingOpacity)),
             ) {
                 PaintingFilterLibrary(
-                    available = desktopFilters.keys, initialCategoryId = entry.category,
+                    available = desktopFilters.keys, initialCategoryId = editor.entry.category,
                     onBack = dismiss,
                     onSelectFilter = { id, _ ->
-                        chosen = planFor(desktopFilters.getValue(id))
+                        editor.select(desktopFilters.getValue(id))
                     },
                 )
             }

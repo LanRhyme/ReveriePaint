@@ -51,18 +51,22 @@ internal sealed interface Modal {
     sealed interface Adjustment : Modal {
         val preview: DesktopEditPreview<*>
     }
+    sealed interface CanvasEdit : Adjustment {
+        val editor: StudioCanvasEdit
+    }
     class FilterLayer(
         override val preview: DesktopEditPreview<LayerFilterPreview>, val index: Int,
-    ) : Adjustment
+        override val editor: StudioCanvasFilter,
+    ) : CanvasEdit
     class PixelFilter(
         override val preview: DesktopEditPreview<PixelFilterPreview>, val entry: Command,
-        val targets: List<Int>, val initial: PixelFilterPlan? = null,
-    ) : Adjustment
+        val targets: List<Int>, val initial: PixelFilterPlan?, override val editor: StudioCanvasFilter,
+    ) : CanvasEdit
     class Tone(override val preview: DesktopEditPreview<StudioTone>) : Adjustment
     class Transform(
         override val preview: DesktopEditPreview<StudioTransform>, val targets: List<Int>, val bounds: CanvasArea,
-        val editor: StudioCanvasTransform,
-    ) : Adjustment
+        override val editor: StudioCanvasTransform,
+    ) : CanvasEdit
     data class Preview(val book: Flipbook) : Modal
     data class ImportLayer(val file: File) : Modal
     data object Layouts : Modal
@@ -312,7 +316,14 @@ internal class DesktopController(
                     session.applyPixelFilter(state.document, initial, targets)
                 } else {
                     val preview = session.pixelFilterPreview(targets, ::previewFailure)
-                    modal = Modal.PixelFilter(preview, command, targets, initial)
+                    val editor = StudioCanvasFilter(
+                        preview.original, targets, { preview.image }, preview::request,
+                        apply = { plan ->
+                            if (dismissFilter(preview)) session.applyPixelFilter(preview.original, plan, targets)
+                        },
+                        dismiss = { dismissFilter(preview) }, entry = command, initial = initial,
+                    )
+                    modal = Modal.PixelFilter(preview, command, targets, initial, editor)
                 }
             }
             return
@@ -433,7 +444,13 @@ internal class DesktopController(
         val target = state.document.layers.getOrNull(request.index) ?: return
         fun show(index: Int) {
             if (!blocked && state.document.layers.getOrNull(index)?.node?.adjustment == true) {
-                modal = Modal.FilterLayer(session.filterPreview(::previewFailure), index)
+                val preview = session.filterPreview(::previewFailure)
+                val editor = StudioCanvasFilter.layer(
+                    preview.original, index, { preview.image }, preview::request,
+                    apply = { if (dismissFilter(preview)) session.applyFilterLayer(preview.original, it) },
+                    dismiss = { dismissFilter(preview) },
+                )
+                modal = Modal.FilterLayer(preview, index, editor)
             }
         }
         session.settled {
@@ -446,6 +463,12 @@ internal class DesktopController(
                 else -> Unit
             }
         }
+    }
+
+    private fun dismissFilter(preview: DesktopEditPreview<*>): Boolean {
+        if ((modal as? Modal.CanvasEdit)?.preview !== preview) return false
+        modal = null
+        return true
     }
 
     private fun previewFailure(failure: Throwable) {
