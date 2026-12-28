@@ -303,6 +303,8 @@ internal class DesktopSession(
         templateSource = null
         libraryReady = false
         publish {
+            // The next canvas reloads the smudge preset from edits, even if the tool never changed.
+            state.rememberPresetEdits()
             history.reset()
             frames.present(emptyList())
             canvasCard = null

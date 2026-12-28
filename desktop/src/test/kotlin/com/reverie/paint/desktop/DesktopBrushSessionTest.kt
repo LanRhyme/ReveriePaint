@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import com.reverie.paint.desktop.files.RecoveryStore
+import com.reverie.paint.studio.PresetDynamics
+import com.reverie.paint.studio.RasterSurface
+import com.reverie.paint.studio.StudioPreset
+import com.reverie.paint.studio.StudioPresetSettings
+import com.reverie.paint.studio.StudioState
+import com.reverie.paint.studio.StudioTool
+import java.awt.EventQueue
+import java.awt.image.BufferedImage
+import java.util.concurrent.TimeUnit
+import javax.imageio.ImageIO
+import kotlin.io.path.createTempDirectory
+import kotlin.test.*
+
+class DesktopBrushSessionTest {
+    private val root = createTempDirectory("brush-session-").toFile()
+
+    @AfterTest fun cleanup() {
+        root.deleteRecursively()
+    }
+
+    private fun DesktopSession.runAndWait(action: DesktopSession.() -> Unit) {
+        EventQueue.invokeAndWait { action() }
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+        while (System.nanoTime() < deadline) {
+            var busy = true
+            EventQueue.invokeAndWait { busy = state.busy }
+            if (!busy) {
+                assertNull(error)
+                return
+            }
+            Thread.sleep(5)
+        }
+        fail("Timed out waiting for brush or canvas")
+    }
+
+    private fun session(block: DesktopSession.(DesktopPreferences) -> Unit) {
+        val prefs = DesktopPreferences(root)
+        val studio = StudioState().also(prefs::restore)
+        lateinit var session: DesktopSession
+        EventQueue.invokeAndWait {
+            session = DesktopSession(
+                studio, "Layer", "Paper", "Copy", recovery = RecoveryStore(root.resolve("recovery")),
+                brushAssets = prefs.brushAssets, initialBrushPending = prefs.initialBrushPending,
+            )
+        }
+        try {
+            session.runAndWait { create(128, 80) }
+            session.block(prefs)
+        } finally {
+            EventQueue.invokeAndWait { session.close() }
+            assertTrue(session.awaitClosed(20, TimeUnit.SECONDS))
+        }
+    }
+
+    @Test fun closingACanvasCapturesUnpublishedSmudgeEditsEvenWithoutANativePresetLibrary() {
+        val id = "k)_Blender_Basic.kpp"
+        val base = StudioPreset(id, .85f, 0f, .2f, PresetDynamics.restore("mask=-1\n@Engine=colorsmudge"))
+        val defaults = StudioPresetSettings(base, 63f, .67f)
+        val edited = base.copy(
+            dynamics = PresetDynamics.restore("mask=-1\n@Engine=colorsmudge\n@Texture=1\n@Pattern=custom.png"),
+        )
+        session {
+            runAndWait {
+                state.tool = StudioTool.Smudge
+                state.smudgeUsePreset(id, edited, defaults)
+                assertNull(state.presets.edits[id])
+            }
+            runAndWait { returnHome() }
+            assertEquals(edited, state.presets.edits[id]?.preset)
+        }
+    }
+
+    @Test fun returningHomeKeepsTheLatestSmudgeTextureSeparateFromTheBrushMaskAcrossRestart() {
+        fun image(name: String, x: Int) = root.resolve("$name.png").also {
+            val pixels = BufferedImage(12, 8, BufferedImage.TYPE_INT_ARGB)
+            for (y in 0..7) pixels.setRGB(x, y, 0xff000000.toInt())
+            assertTrue(ImageIO.write(pixels, "png", it))
+        }
+        val assets = DesktopBrushAssets(root)
+        val mask = assets.tips.install(image("Mask", 1)).filename
+        val first = assets.patterns.install(image("First", 3)).filename
+        val second = assets.patterns.install(image("Second", 7)).filename
+        fun surface(pattern: String) = RasterSurface(texture = true, pattern = pattern, masking = true, maskTip = mask)
+        fun StudioState.checkAssets(pattern: String) {
+            assertContains(presets.customPatterns.keys, pattern)
+            assertContains(presets.customMaskTips.keys, mask)
+            if (kritaAvailable) {
+                assertEquals(StudioTool.Smudge, tool)
+                assertContains(assertNotNull(activePreset).dynamics.encoded, "@Pattern=$pattern")
+                assertContains(assertNotNull(presets.active).dynamics.encoded, "@MaskTip=$mask")
+            } else {
+                assertEquals(surface(pattern), rasterSurface)
+            }
+        }
+        session { prefs ->
+            if (state.kritaAvailable) {
+                runAndWait { state.presets.select("b)_Basic-6_Details.kpp") }
+                runAndWait {
+                    state.presets.active = checkNotNull(state.presets.active).copy(
+                        dynamics = PresetDynamics.restore("mask=1\n@MaskTip=$mask"),
+                    )
+                    state.tool = StudioTool.Smudge
+                }
+            }
+            for (pattern in listOf(first, second)) {
+                runAndWait {
+                    if (state.kritaAvailable) {
+                        val defaults = checkNotNull(state.smudgeDefaults)
+                        val edited = defaults.preset.copy(
+                            dynamics = PresetDynamics.restore(
+                                "mask=-1\n@Engine=colorsmudge\n@Texture=1\n@Pattern=$pattern",
+                            ),
+                        )
+                        state.smudgeUsePreset(edited.filename, edited, defaults)
+                    } else {
+                        state.rasterSurface = surface(pattern)
+                    }
+                }
+                state.checkAssets(pattern)
+                runAndWait { returnHome() }
+                runAndWait { create(160, 96) }
+                state.checkAssets(pattern)
+            }
+            EventQueue.invokeAndWait { prefs.save(state) }
+        }
+        session { state.checkAssets(second) }
+    }
+}
