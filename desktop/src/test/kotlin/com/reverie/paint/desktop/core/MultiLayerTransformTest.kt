@@ -14,6 +14,8 @@ class MultiLayerTransformTest {
     private val group = ink.copy(node = LayerNode(LayerKind.Group))
     private val red = 0xffff0000.toInt()
     private val blue = 0xff0000ff.toInt()
+    private val cutSelection = 1
+    private val copySelection = 2
 
     @AfterTest
     fun close() = Core.closeDocument()
@@ -152,6 +154,125 @@ class MultiLayerTransformTest {
         assertTrue(Core.saveSelection("mirror", "Mirror"))
         assertContentEquals(byteArrayOf(0, 0, 17, -1, 0, -128, 0, 64, 0, 0, 0), Core.storedSelectionMask("mirror"))
         assertContentEquals(selection, Core.storedSelectionMask("soft"))
+    }
+
+    @Test
+    fun selectionActionsMirrorOnlyCoveredInkAndUndoTheSelectionAndBothLayersTogether() {
+        val lower = intArrayOf(blue, 0, blue, red, 0, 0, 0, 0, 0, 0, blue)
+        val upper = IntArray(11).also { it[5] = blue }
+        val selection = byteArrayOf(0, 64, 0, -128, 0, -1, 17, 0, 0, 0, 0)
+        val targets = intArrayOf(1, 0)
+        for (mode in listOf(cutSelection, copySelection)) {
+            assertTrue(Core.replaceDocument(
+                11, 1, listOf(ink, ink), arrayOf(lower, upper), 0,
+                selections = listOf(StoredSelectionInfo("soft", "Soft")), selectionMasks = arrayOf(selection),
+            ))
+            assertTrue(Core.loadSelection("soft", 0))
+            val before = Core.info()
+            val original = frame()
+            // Ordinary transforms include the mask margins. Selection actions ignore them and the hole at x=2.
+            val broad = assertNotNull(Core.transformBounds(targets))
+            assertContentEquals(intArrayOf(1, 0, 6, 1), broad)
+            val box = assertNotNull(Core.transformBounds(targets, mode))
+            assertContentEquals(intArrayOf(3, 0, 3, 1), box)
+            assertFalse(Core.applyLayersTransform(targets, broad, 4f, 0f, -1f, 1f, 0f, false, mode))
+            val preview = assertNotNull(
+                Core.renderLayersTransform(11, 1, targets, box, 4f, 0f, -1f, 1f, 0f, false, mode),
+            )
+            assertEquals(before, Core.info())
+            assertContentEquals(original, frame())
+            assertTrue(Core.applyLayersTransform(targets, box, 4f, 0f, -1f, 1f, 0f, false, mode))
+            val after = Core.info()
+            assertEquals(before.undoCount + 1, after.undoCount)
+            assertNull(after.selection)
+            fun verify() {
+                assertContentEquals(preview, frame())
+                assertContentEquals(lower.copyOf().also {
+                    if (mode == cutSelection) it[3] = 0x7fff0000
+                    it[9] = 0x80ff0000.toInt()
+                }, pixels(0))
+                assertContentEquals(upper.copyOf().also {
+                    if (mode == cutSelection) it[5] = 0
+                    it[7] = blue
+                }, pixels(1))
+            }
+            verify()
+            assertTrue(Core.undo())
+            assertEquals(before.copy(redoCount = 1), Core.info())
+            assertContentEquals(lower, pixels(0))
+            assertContentEquals(upper, pixels(1))
+            assertContentEquals(box, Core.transformBounds(targets, mode))
+            assertTrue(Core.redo())
+            assertEquals(after, Core.info())
+            verify()
+            assertTrue(Core.undo())
+            assertTrue(Core.saveSelection("restored", "Restored"))
+            assertContentEquals(selection, Core.storedSelectionMask("restored"))
+        }
+    }
+
+    @Test
+    fun overlappingCopyCompositesOverTheUnmodifiedSourceAndReadsTheOriginalNeighbor() {
+        val halfRed = 0x80ff0000.toInt()
+        val source = intArrayOf(halfRed, blue, 0)
+        assertTrue(Core.replaceDocument(3, 1, listOf(ink), arrayOf(source), 0))
+        assertTrue(Core.setSelection(0, 0, 2, 1))
+        val targets = intArrayOf(0)
+        val box = assertNotNull(Core.transformBounds(targets, copySelection))
+        val preview = Core.renderLayersTransform(3, 1, targets, box, 1f, 0f, 1f, 1f, 0f, true, copySelection)
+        assertContentEquals(source, pixels(0))
+        assertTrue(Core.applyLayersTransform(targets, box, 1f, 0f, 1f, 1f, 0f, true, copySelection))
+        assertContentEquals(intArrayOf(halfRed, 0xff80007f.toInt(), blue), pixels(0))
+        assertContentEquals(frame(), preview)
+        assertNull(Core.info().selection)
+    }
+
+    @Test
+    fun confirmingAnUnchangedSelectionOnlyClearsTheMaskWithoutDoublingAlpha() {
+        val source = intArrayOf(0, 0x80ff0000.toInt(), 0)
+        val targets = intArrayOf(0)
+        for (mode in listOf(cutSelection, copySelection)) {
+            assertTrue(Core.replaceDocument(3, 1, listOf(ink), arrayOf(source), 0))
+            assertTrue(Core.setSelection(0, 0, 3, 1))
+            val before = Core.info()
+            val box = assertNotNull(Core.transformBounds(targets, mode))
+            assertContentEquals(frame(), Core.renderLayersTransform(3, 1, targets, box, 0f, 0f, 1f, 1f, 0f, true, mode))
+            assertTrue(Core.applyLayersTransform(targets, box, 0f, 0f, 1f, 1f, 0f, true, mode))
+            assertEquals(before.copy(selection = null, undoCount = before.undoCount + 1), Core.info())
+            assertContentEquals(source, pixels(0))
+            assertTrue(Core.undo())
+            assertEquals(before.copy(redoCount = 1), Core.info())
+        }
+    }
+
+    @Test
+    fun selectionActionsRejectMissingMasksEmptyCoverageUnknownModesAndLayerMasks() {
+        val source = intArrayOf(0, 0x01000000, red, 0, 0)
+        val soft = byteArrayOf(-1, 1, 0, 0, -1)
+        assertTrue(Core.replaceDocument(
+            5, 1, listOf(ink), arrayOf(source), 0,
+            selections = listOf(StoredSelectionInfo("soft", "Soft")), selectionMasks = arrayOf(soft),
+        ))
+        val targets = intArrayOf(0)
+        fun reject(mode: Int, checkPreview: Boolean = true) {
+            val before = Core.info()
+            val box = assertNotNull(Core.transformBounds(targets))
+            assertNull(Core.transformBounds(targets, mode))
+            if (checkPreview) assertNull(Core.renderLayersTransform(5, 1, targets, box, 1f, 0f, 1f, 1f, 0f, true, mode))
+            assertFalse(Core.applyLayersTransform(targets, box, 1f, 0f, 1f, 1f, 0f, true, mode))
+            assertEquals(before, Core.info())
+            assertContentEquals(source, pixels(0))
+        }
+        val modes = listOf(cutSelection, copySelection)
+        for (mode in modes) reject(mode)
+        // Ink in a hole and an alpha of 1 covered by 1/255 both contribute zero selected opacity.
+        assertTrue(Core.loadSelection("soft", 0))
+        for (mode in modes) reject(mode, checkPreview = false)
+        assertTrue(Core.setSelection(0, 0, 5, 1))
+        for (mode in listOf(-1, 3, 257)) reject(mode)
+        assertTrue(Core.editNode(0, NodeAction.AddMask))
+        for (mode in modes) reject(mode)
+        assertContentEquals(IntArray(5) { -1 }, pixels(0, mask = true))
     }
 
     @Test

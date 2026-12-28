@@ -83,6 +83,29 @@ bool contains(DirtyRect r, int x, int y)
     return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 }
 
+// Intersecting two bounding boxes would also select empty margins and holes in a lasso.
+// Scan each touched tile row only at entry and commit, using the same rounded alpha as a selection copy.
+DirtyRect selectedInkBounds(const Raster &image, const SelectionRegion &region)
+{
+    DirtyRect result;
+    const int right = region.x + region.w;
+    for (int y = region.y; y < region.y + region.h; ++y) {
+        for (int x = region.x; x < right;) {
+            const int end = std::min(right, x + Raster::Side - x % Raster::Side);
+            if (const Pixel *row = image.span(x, y)) {
+                int left = x, limit = end;
+                while (left < limit && !region.clipped(row[left - x], left, y)) ++left;
+                if (left < limit) {
+                    while (!region.clipped(row[limit - 1 - x], limit - 1, y)) --limit;
+                    result = dirtyRectUnited(result, {left, y, limit - left, 1});
+                }
+            }
+            x = end;
+        }
+    }
+    return result;
+}
+
 // Normalized weights along one local axis. Shrinking integrates the footprint
 // instead of skipping narrow features. Enlargement interpolates between centers.
 struct Weights {
@@ -158,10 +181,11 @@ struct DesktopRaster::Transform {
     SelectionRegion source;
     DirtyRect target;
     double cx, cy, cosine, sine, sx, sy, halfWidth, halfHeight, reach;
-    bool nearest, identity;
+    bool nearest, identity, copy;
 
     Transform(const SelectionRegion &rect, DirtyRect bounds, int width, int height, const LayerTransform &t)
-        : source(rect), sx(t.scaleX), sy(t.scaleY), nearest(t.nearest)
+        : source(rect), sx(t.scaleX), sy(t.scaleY), nearest(t.nearest),
+          copy(t.selectionMode == SelectionTransform::Copy)
     {
         // Exact cardinal angles keep aligned pixel centers and selection edges on the grid.
         if (t.rotation == 0 || std::abs(t.rotation) == 180) {
@@ -216,7 +240,7 @@ struct DesktopRaster::Transform {
     Pixel compose(const Raster &image, Pixel before, int x, int y, uint8_t *mapped = nullptr) const
     {
         if (identity) return before;
-        const auto base = selectionBlend(before, 0, source.coverage(x, y));
+        const auto base = copy ? before : selectionBlend(before, 0, source.coverage(x, y));
         if (!contains(target, x, y)) return base;
         const double dx = x + .5 - cx, dy = y + .5 - cy;
         const double localX = dx * cosine + dy * sine, localY = dy * cosine - dx * sine;
@@ -245,16 +269,22 @@ struct DesktopRaster::Transform {
     size_t apply(Layer &layer, uint8_t *mapped) const;
 };
 
-bool DesktopRaster::transformSources(TransformSources &sources, const int *indices, int count) const
+bool DesktopRaster::transformSources(TransformSources &sources, const int *indices, int count,
+                                     SelectionTransform mode) const
 {
     if (!indices || count < 1 || count > MaxLayers || painting()) return false;
+    if (mode != SelectionTransform::None) {
+        if (mode != SelectionTransform::Cut && mode != SelectionTransform::Copy) return false;
+        if (dirtyRectEmpty(m_current.selection)) return false;
+    }
     sources.fill(nullptr);
     for (int k = 0; k < count; ++k) {
         const int index = indices[k];
         if (!hasLayer(index) || sources[index]) return false;
         const auto &layer = m_current.layers[index];
         if (layer.maskSelected) {
-            if (count != 1 || index != m_current.active || !editable()) return false;
+            if (mode != SelectionTransform::None || count != 1 || index != m_current.active || !editable())
+                return false;
         } else if (layer.kind != LayerKind::Paint || layer.alphaLocked || layer.background ||
                    !m_current.unlocked(index, true)) {
             return false;
@@ -265,15 +295,19 @@ bool DesktopRaster::transformSources(TransformSources &sources, const int *indic
     return true;
 }
 
-DirtyRect DesktopRaster::transformBounds(const int *indices, int count) const
+DirtyRect DesktopRaster::transformBounds(const int *indices, int count, SelectionTransform mode) const
 {
     TransformSources sources;
-    if (!transformSources(sources, indices, count)) return {};
+    if (!transformSources(sources, indices, count, mode)) return {};
     DirtyRect content;
     for (int k = 0; k < count; ++k) {
-        content = dirtyRectUnited(content, sources[indices[k]]->alphaBounds());
+        const auto &image = *sources[indices[k]];
+        const auto ink = mode == SelectionTransform::None ? image.alphaBounds()
+                                                         : selectedInkBounds(image, m_current.selection);
+        content = dirtyRectUnited(content, ink);
         if (content.w == m_current.width && content.h == m_current.height) break;
     }
+    if (mode != SelectionTransform::None) return content;
     const auto rect = editBounds();
     const int left = std::max(content.x, rect.x), top = std::max(content.y, rect.y);
     const int right = std::min(content.x + content.w, rect.x + rect.w);
@@ -291,7 +325,7 @@ bool DesktopRaster::renderLayersTransformRow(LayerArea &area, TransformSources &
         // The caller obtained these bounds at tool entry. Don't scan all the pixels on every drag.
         if (!t.valid() || dirtyRectEmpty(bounds) || bounds.x < rect.x || bounds.y < rect.y ||
             bounds.x > rect.x + rect.w - bounds.w || bounds.y > rect.y + rect.h - bounds.h ||
-            !transformSources(sources, indices, count)) return false;
+            !transformSources(sources, indices, count, t.selectionMode)) return false;
         for (int i = 0; i < int(m_current.layers.size()); ++i) {
             const auto &layer = m_current.layers[i];
             if (layer.kind != LayerKind::Clone) continue;
@@ -313,7 +347,7 @@ bool DesktopRaster::renderLayersTransformRow(LayerArea &area, TransformSources &
 
 bool DesktopRaster::renderTransformPreviewRow(LayerArea &area, int w, int h, int y, const LayerTransform &t, uint8_t *out) const
 {
-    if (!editable() || alphaLocked() || !t.valid()) return false;
+    if (t.selectionMode != SelectionTransform::None || !editable() || alphaLocked() || !t.valid()) return false;
     const auto &region = m_current.selection;
     const auto bounds = editBounds();
     const Transform plan(dirtyRectEmpty(region) ? SelectionRegion(bounds) : region, bounds,
@@ -326,7 +360,7 @@ bool DesktopRaster::renderTransformPreviewRow(LayerArea &area, int w, int h, int
 
 bool DesktopRaster::applyTransform(const LayerTransform &t)
 {
-    if (!editable() || alphaLocked() || !t.valid()) return false;
+    if (t.selectionMode != SelectionTransform::None || !editable() || alphaLocked() || !t.valid()) return false;
     return commitTransform(&m_current.active, 1, editBounds(), t);
 }
 
@@ -334,7 +368,7 @@ bool DesktopRaster::applyLayersTransform(const int *indices, int count, DirtyRec
 {
     if (!t.valid() || dirtyRectEmpty(bounds)) return false;
     // Recompute once at commit, rejecting a stale or forged crop before any layer is changed.
-    const auto current = transformBounds(indices, count);
+    const auto current = transformBounds(indices, count, t.selectionMode);
     if (bounds.x != current.x || bounds.y != current.y || bounds.w != current.w || bounds.h != current.h) return false;
     return commitTransform(indices, count, bounds, t);
 }
@@ -344,7 +378,11 @@ bool DesktopRaster::commitTransform(const int *indices, int count, DirtyRect bou
     const auto &region = m_current.selection;
     const bool selected = !dirtyRectEmpty(region);
     const Transform plan(selected ? region : SelectionRegion(bounds), bounds, m_current.width, m_current.height, t);
-    if (plan.identity) return true;
+    const bool clearSelection = t.selectionMode != SelectionTransform::None;
+    if (plan.identity) {
+        if (clearSelection) commitSelection({});
+        return true;
+    }
     const auto &from = plan.source;
     SelectionRegion to = plan.target;
     if (dirtyRectEmpty(to)) return false;
@@ -361,9 +399,15 @@ bool DesktopRaster::commitTransform(const int *indices, int count, DirtyRect bou
         // Coverage is independent of layer alpha. Compute it only once, even if the first layer is empty.
         cost += plan.apply(next.layers[indices[k]], !k && !mapped.empty() ? mapped.data() : nullptr);
     }
-    if (translate) to.shape = region.shape;
     // A narrow sliver of the bounding box may hit the canvas but contain no selected samples.
-    if (!mapped.empty() && !to.assignMask(to.x, to.y, to.w, to.h, mapped.data())) return false;
+    if (clearSelection) {
+        if (!mapped.empty() && std::none_of(mapped.begin(), mapped.end(), [](uint8_t a) { return a; })) return false;
+        to = {};
+    } else if (translate) {
+        to.shape = region.shape;
+    } else if (!mapped.empty() && !to.assignMask(to.x, to.y, to.w, to.h, mapped.data())) {
+        return false;
+    }
     if (cost) {
         if (selected) next.selection = std::move(to);
         commit(std::move(next), cost, selected);
@@ -385,7 +429,7 @@ size_t DesktopRaster::Transform::apply(Layer &layer, uint8_t *mapped) const
     };
     // The destination loop covers the overlap. Clear only the remaining
     // source strips so widely separated small rectangles stay inexpensive.
-    for (int y = from.y; y < from.y + from.h; ++y) {
+    for (int y = from.y; !copy && y < from.y + from.h; ++y) {
         const auto clear = [&](int start, int end) {
             for (int x = start; x < end; ++x) {
                 const auto original = image.pixel(x, y);

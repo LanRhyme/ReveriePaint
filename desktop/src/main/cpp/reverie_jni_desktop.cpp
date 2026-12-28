@@ -701,13 +701,13 @@ JNIEXPORT jboolean BRIDGE(applyTransform)(JNIEnv *, jobject, jfloat tx, jfloat t
     return edit([&] { return g_core.applyTransform({tx, ty, scaleX, scaleY, rotation, nearest != JNI_FALSE}); });
 }
 
-JNIEXPORT jintArray BRIDGE(transformBounds)(JNIEnv *env, jobject, jintArray indices)
+JNIEXPORT jintArray BRIDGE(transformBounds)(JNIEnv *env, jobject, jintArray indices, jint selectionMode)
 {
     int rows[MaxLayers];
     const int count = readLayerIndices(env, indices, rows);
     reverie::DirtyRect rect;
     if (count < 1 || !edit([&] {
-        rect = g_core.transformBounds(rows, count);
+        rect = g_core.transformBounds(rows, count, static_cast<SelectionTransform>(selectionMode));
         return !dirtyRectEmpty(rect);
     })) return nullptr;
     const jint values[] = {rect.x, rect.y, rect.w, rect.h};
@@ -719,13 +719,14 @@ JNIEXPORT jintArray BRIDGE(transformBounds)(JNIEnv *env, jobject, jintArray indi
 
 JNIEXPORT jbyteArray BRIDGE(renderLayersTransform)(JNIEnv *env, jobject, jint width, jint height, jintArray indices,
                                                   jintArray bounds, jfloat tx, jfloat ty, jfloat scaleX,
-                                                  jfloat scaleY, jfloat rotation, jboolean nearest)
+                                                  jfloat scaleY, jfloat rotation, jboolean nearest, jint selectionMode)
 {
     int rows[MaxLayers];
     const int count = readLayerIndices(env, indices, rows);
     reverie::DirtyRect rect;
     if (count < 1 || !readTransformBounds(env, bounds, rect)) return nullptr;
-    const LayerTransform transform{tx, ty, scaleX, scaleY, rotation, nearest != JNI_FALSE};
+    const LayerTransform transform{tx, ty, scaleX, scaleY, rotation, nearest != JNI_FALSE,
+                                   static_cast<SelectionTransform>(selectionMode)};
     TransformSources sources{};
     return renderPreview<MaxTransformSide>(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
         return g_core.renderLayersTransformRow(area, sources, rows, count, rect, transform, width, height, y, row);
@@ -734,14 +735,15 @@ JNIEXPORT jbyteArray BRIDGE(renderLayersTransform)(JNIEnv *env, jobject, jint wi
 
 JNIEXPORT jboolean BRIDGE(applyLayersTransform)(JNIEnv *env, jobject, jintArray indices, jintArray bounds,
                                                jfloat tx, jfloat ty, jfloat scaleX, jfloat scaleY,
-                                               jfloat rotation, jboolean nearest)
+                                               jfloat rotation, jboolean nearest, jint selectionMode)
 {
     int rows[MaxLayers];
     const int count = readLayerIndices(env, indices, rows);
     reverie::DirtyRect rect;
     if (count < 1 || !readTransformBounds(env, bounds, rect)) return JNI_FALSE;
     return edit([&] {
-        return g_core.applyLayersTransform(rows, count, rect, {tx, ty, scaleX, scaleY, rotation, nearest != JNI_FALSE});
+        return g_core.applyLayersTransform(rows, count, rect, {tx, ty, scaleX, scaleY, rotation, nearest != JNI_FALSE,
+                                                               static_cast<SelectionTransform>(selectionMode)});
     });
 }
 

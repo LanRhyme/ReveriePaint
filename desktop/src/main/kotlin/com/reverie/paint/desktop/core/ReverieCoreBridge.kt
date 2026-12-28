@@ -389,17 +389,23 @@ object ReverieCoreBridge {
      */
     external fun applyTone(table: IntArray, luminance: Boolean, opacity: Int): Boolean
 
-    /** Shared pivot rectangle [x, y, width, height] for the settled layer set. */
-    external fun transformBounds(indices: IntArray): IntArray?
+    /**
+     * Shared pivot rectangle [x, y, width, height] for the settled layer set.
+     * Use the same selectionMode for bounds, preview and commit. 0 is a normal transform, 1 cuts
+     * and 2 copies the selected pixels. The latter two require visible ink and clear the selection on commit.
+     */
+    external fun transformBounds(indices: IntArray, selectionMode: Int = 0): IntArray?
 
     external fun renderLayersTransform(
         width: Int, height: Int, indices: IntArray, bounds: IntArray,
         tx: Float, ty: Float, scaleX: Float, scaleY: Float, rotation: Float, nearest: Boolean,
+        selectionMode: Int = 0,
     ): ByteArray?
 
     external fun applyLayersTransform(
         indices: IntArray, bounds: IntArray,
         tx: Float, ty: Float, scaleX: Float, scaleY: Float, rotation: Float, nearest: Boolean,
+        selectionMode: Int = 0,
     ): Boolean
 
     /** Read-only premultiplied BGRA projection, 1..512 per side. An off-canvas transform can still be previewed. */

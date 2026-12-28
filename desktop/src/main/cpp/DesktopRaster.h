@@ -228,9 +228,13 @@ struct ToneTable {
     bool valid() const { return opacity >= 0 && opacity <= 255; }
 };
 
+// Wire values shared with ReverieCoreBridge. Preserve all jint bits until validation.
+enum class SelectionTransform : int { None = 0, Cut = 1, Copy = 2 };
+
 struct LayerTransform {
     float tx, ty, scaleX, scaleY, rotation;
     bool nearest;
+    SelectionTransform selectionMode = SelectionTransform::None;
     bool valid() const;
 };
 
@@ -311,7 +315,7 @@ public:
     bool applyTone(const ToneTable &tone);
     bool renderTransformPreviewRow(LayerArea &area, int w, int h, int y, const LayerTransform &transform, uint8_t *out) const;
     bool applyTransform(const LayerTransform &transform);
-    DirtyRect transformBounds(const int *indices, int count) const;
+    DirtyRect transformBounds(const int *indices, int count, SelectionTransform mode) const;
     bool renderLayersTransformRow(LayerArea &area, TransformSources &sources, const int *indices, int count,
                                   DirtyRect bounds, const LayerTransform &t, int w, int h, int y, uint8_t *out) const;
     bool applyLayersTransform(const int *indices, int count, DirtyRect bounds, const LayerTransform &t);
@@ -579,7 +583,7 @@ private:
     static Pixel over(Pixel dst, Pixel src, unsigned alpha);
     static Pixel blend(Pixel dst, Pixel src, unsigned alpha, BlendMode mode);
     struct Transform;
-    bool transformSources(TransformSources &sources, const int *indices, int count) const;
+    bool transformSources(TransformSources &sources, const int *indices, int count, SelectionTransform mode) const;
     bool commitTransform(const int *indices, int count, DirtyRect bounds, const LayerTransform &t);
     Pixel paintOver(Pixel dst, Pixel src, unsigned alpha) const;
     Pixel strokePixel(Pixel dst, int at) const;
