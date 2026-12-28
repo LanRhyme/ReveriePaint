@@ -110,7 +110,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 |---|---|---|
 | 笔刷工作台 → 素材导入和筛选 | A PaintViewModelBrushIO、ImageImportHelper、BrushStudioTabs、BrushStudioTips，S PaintingPatternGrid，D BrushImage、DesktopBrushAssets、TipFiles。素材导入后保留分类，支持 16 位 PNG 和 JPEG，普通版自定义笔尖也可使用 JPEG | DesktopHighDepthBrushPngTest、DesktopBrushAssetsTest、TipFilesTest、PaintingPanelSceneTest.textureAndBothTipPickersKeepTheirCategoryWhenImportChangesTheSelection |
 | 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、PAT。设置与画布、试画板相连 | DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
-| 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG 和静态 GBR。用 PaintingMaskParameters 调整散布强度、轴向以及水平和垂直随机翻转。普通版含 118 个内置纹理和 153 个静态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest、DesktopMaskScatterTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。动态 GIH 和 KPP 预设仍取决于 Krita 版 |
+| 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG 和静态 GBR。用 PaintingMaskParameters 调整自动笔尖硬度、散布强度、轴向以及水平和垂直随机翻转。图片笔尖保留原蒙版并禁用柔和度。普通版含 118 个内置纹理和 153 个静态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest、DesktopMaskScatterTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。动态 GIH 和 KPP 预设仍取决于 Krita 版 |
 | 图层 → 添加或调整滤镜 | S PaintingLayerFilter、D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。可按住画布对比原图、横拖调参、取消预览、修改已有参数和随 ORA 重开 | StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
 | 图层 → 蒙版锁定和命名 | A LayerListView、LayerRow、LayerDetailPanel，S StudioLayers、PaintingMaskOperations，D DesktopEdits、OpenRaster。双击行名修改宿主，详情和菜单可修改选中蒙版 | 桌面用宿主附带的蒙版存储，使用 ORA 扩展字段，尚无 Android 独立蒙版节点 | StudioLayerMaskSceneTest、DesktopMaskAttributesTest、DesktopSessionTest、ProjectArchiveCodecTest |
 | 图层 → 背景设置 | A LayerDetailPanel、ReverieCoreLayers，S StudioLayerColor、PaintingLayerBackgroundColor，D DesktopRaster。按背景标记识别，保留改色，禁用改名、混合与不透明度编辑 | 混合像素背景无法安全改色时不显示色块 | DesktopLayerPropertiesTest、PaintingPanelSceneTest.backgroundPickerUsesTheProtectedPaperColorAndConfirmsOnceFromTheQuickPanel |
@@ -457,3 +457,12 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 撤销竖线后逐像素还原先前的横线。再打开水平翻转，13 个印点中 9 个翻转。关闭翻转，返回画布绘制横线，21 个印点的水平间距均为 24 px。撤销、重做再撤销，重启后复查副笔尖、散布和轴向，再次试画。源 ORA 未变。
 - 24 对窗口截图中，取样区有 17 对逐像素相同，含所有已落笔的画面。画布取 [90, 642) × [160, 508)，工作台取 [580, 923) × [117, 565)。空白试画板的 6 对各差 868 个像素，笔尖选择器一对相差 13,792 个像素。全窗口相差 13,780–70,417 个像素。
 - Linux 桌面和共享 1,621 项、Android 宿主 520 项通过，应用 3,008 项中跳过 33 项。Wine64 桌面 732 项中通过 730 项，跳过两项符号链接测试。Debug、双端便携包、架构、翻译、JNI 和原生符号检查通过。未覆盖原生 Windows、Android 真机、数位笔及可选 Krita 运行库。
+
+### 自动副笔尖的硬度和图片笔尖的禁用状态
+
+- 代码 `9c94c09d`。主分支 `dae49a3b` 的 BrushStudioTabsExtra 使用 brushMaskingSoftness，默认值为 1，自动笔尖写入 MaskGenerator 的 hfade 和 vfade。普通桌面沿用 PaintingMaskParameters。自动笔尖显示「硬度 (Fade)」，文件笔尖显示「柔和度 (Softness)」及禁用说明。切换后即使数值输入延迟完成，也不能通过图片笔尖更改硬度。
+- 普通桌面按形状和硬度缓存 256 × 256 的灰度蒙版。按笔尖中心至像素中心的距离确定衰减，圆形取半径平方，方形取轴向距离最大值。默认 100% 的边缘也有抗锯齿，取代旧版实心方块和硬圆的边界采样。文件笔尖的 Alpha 单独缓存。DesktopRasterSurfaceTest 在两种形状、三档硬度下逐个检查中心、轴向、对角线和边缘共 42 个样本，同时验证对称性、清缓存与文件笔尖回切。PaintingPanelSceneTest 用输入框修改为 37%，更换笔尖后点击禁用区域，再切回并撤回。
+- 中文专业工作区，950 × 620。主笔径 60 px，副笔尖比例 0.75、间距 150%，纹理和散布关闭。从 (620, 261) 拖至 (906, 261)，分别试画圆形 100%、0%、50% 和方形 50%。换成 Step 图片笔尖，点击已禁用的读数和滑杆，再次试画。切回生成式笔尖，核对方形与 50%，再次试画并撤销。回到画布后从 (115, 303) 拖至 (603, 303)，撤销、重做、撤销，重启后再次试画。
+- Linux x64 与 Windows x64 便携包（Wine64）各 24 帧。取首个印点 [595, 645) × [236, 286) 内蓝通道小于 120 的像素。圆形 0%、50%、100% 分别为 772、978、1,568 个，方形 50% 为 1,090 个，Step 为 981 个。两端全部相同。回切和重启后方形试画均逐像素还原。画布上各有 16,734 个像素变化，撤销和重做精确还原对应画面。两个系统的配置均保留方形、硬度 0.5 和空文件名，源 ORA 未变。
+- 对比画布 [90, 642) × [160, 508) 或工作台 [580, 923) × [117, 565)，16 对取样区一致，包含全部落笔画面。7 对空试画板各有 868 个差异像素，打开选择器时有 13,208 个。全窗口相差 13,780–68,043 个像素。
+- Linux 桌面和共享 1,622 项、Android 宿主 520 项通过，应用 3,008 项跳过 33 项。Wine64 桌面 733 项中通过 731 项，跳过两项符号链接测试。Debug、双端便携包、翻译、架构、JNI 和原生符号通过。未覆盖原生 Windows、Android 真机、数位笔及可选 Krita 运行库，未与 Krita 渲染逐像素对照。
