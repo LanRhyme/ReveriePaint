@@ -111,7 +111,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 | 笔刷工作台 → 素材导入和筛选 | A PaintViewModelBrushIO、ImageImportHelper、BrushStudioTabs、BrushStudioTips，S PaintingPatternGrid，D BrushImage、DesktopBrushAssets、TipFiles。素材导入后保留分类，支持 16 位 PNG 和 JPEG，普通版自定义笔尖也可使用 JPEG | DesktopHighDepthBrushPngTest、DesktopBrushAssetsTest、TipFilesTest、PaintingPanelSceneTest.textureAndBothTipPickersKeepTheirCategoryWhenImportChangesTheSelection |
 | 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、PAT。支持 16 种纹理混合模式、软纹理、「深度随压感变化」及最小深度。设置与画布、试画板相连 | DesktopTextureBlendTest、DesktopTextureColorTest、DesktopTexturePressureTest、DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
 | 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG 和静态 GBR。用 PaintingMaskParameters 调整自动笔尖硬度、散布强度、轴向以及水平和垂直随机翻转。图片笔尖保留原蒙版并禁用柔和度。普通版含 118 个内置纹理和 153 个静态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest、DesktopMaskScatterTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。动态 GIH 和 KPP 预设仍取决于 Krita 版 |
-| 快捷键 → 滤镜 | A ShortcutCatalog、PaintViewModelShortcutActions、PaintingPage，S StudioShortcuts、StudioPixelFilterDialog、PaintingFilterLibrary，D DesktopSession。6 个分类和 36 个单项可分别绑定。颜料层预览按选区应用，滤镜图层修改现有节点 | 当前限单个目标，不展开组或批量修改。未接最近一次滤镜和编辑器内的按键对比与重置 | StudioFilterShortcutsTest、StudioFilterGestureSceneTest、DesktopSessionTest |
+| 快捷键 → 滤镜 | A ShortcutCatalog、PaintViewModelShortcutActions、PaintingPage，S StudioShortcuts、StudioPixelFilterDialog、PaintingFilterLibrary，D DesktopSession。6 个分类、36 个单项、最近滤镜重调与重复应用、按住对比和重置可分别绑定。颜料层预览按选区应用，滤镜图层修改现有节点 | 当前限单个可见目标，不展开组或批量修改 | StudioFilterShortcutsTest、StudioFilterGestureSceneTest、DesktopSessionTest |
 | 图层 → 添加或调整滤镜 | S PaintingLayerFilter、D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。可按住画布对比原图、横拖调参、取消预览、修改已有参数和随 ORA 重开 | StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
 | 图层 → 蒙版锁定和命名 | A LayerListView、LayerRow、LayerDetailPanel，S StudioLayers、PaintingMaskOperations，D DesktopEdits、OpenRaster。双击行名修改宿主，详情和菜单可修改选中蒙版 | 桌面用宿主附带的蒙版存储，使用 ORA 扩展字段，尚无 Android 独立蒙版节点 | StudioLayerMaskSceneTest、DesktopMaskAttributesTest、DesktopSessionTest、ProjectArchiveCodecTest |
 | 图层 → 背景设置 | A LayerDetailPanel、ReverieCoreLayers，S StudioLayerColor、PaintingLayerBackgroundColor，D DesktopRaster。按背景标记识别，保留改色，禁用改名、混合与不透明度编辑 | 混合像素背景无法安全改色时不显示色块 | DesktopLayerPropertiesTest、PaintingPanelSceneTest.backgroundPickerUsesTheProtectedPaperColorAndConfirmsOnceFromTheQuickPanel |
@@ -514,3 +514,12 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - Linux 第一次重启后直接比较带选区画面，发现选区外移动斜纹会产生大量额外差异。正式复测在应用后先取消选区再比较。两个环境均只有 2,252 个显示像素不同，变化范围为 x = 171–339、y = 255–278。按当前缩放倍率，左边缘比按下位置多 1 个显示像素。两次撤销恢复选区内的笔迹，清除选区后与重启时的画布一致。
 - Windows 包在 Wine64 下首次进入测试窗口时，Temurin 17 的 AWT 线程在加载类时于 jvm.dll 内发生访问冲突，位置与上轮旧包一致。保留崩溃日志，首次未采到有效截图。同一包使用独立测试配置重试后完成操作与重启，两个进程正常退出。不能据此判定原生 Windows 表现。
 - Linux 桌面和共享模块 1,646 项、Android 共享宿主 524 项通过。应用 3,008 项通过 2,975 项，跳过 33 项。Wine64 桌面 749 项通过 747 项，两项因符号链接不可用跳过。Debug、双端便携包、翻译、架构、JNI 与原生符号检查通过。暂缓 lint，未验证原生 Windows、Android 真机、数位笔与硬件渲染。
+
+### 最近滤镜、按住对比与重置
+
+- 代码 `943fe4c4e`。按主分支 `dae49a3b` 的 PaintingPage、FilterAdjustHUD、PaintViewModelShortcuts 和 ShortcutCatalog 接入四个默认未分配的动作。只在接受滤镜提交后保存参数，含曲线和渐变映射。创建默认滤镜层、取消、提交过期预览不替换记录。按键对比按物理键释放，数值输入期间暂停，离开焦点解除按住状态。
+- 在 950 × 620 专业工作区使用临时绑定。F8 打开反相，拖至 80%，按住 F9 看原图，松键后预览与按下前一致。F5 回到 100%。再次调至 80% 并应用，撤销后 F6 重调读回 80%。重置草稿并放弃后，F7 直接应用 80%，结果与首次提交一致。
+- 保存 ORA 后选下方颜料层，框选后先用 F6 预览并取消，再用 F7 重复应用。清除选区后画布仅 2,238 个显示像素变化，范围 x = 171–339、y = 255–278。撤销后画布恢复。重启打开该 ORA，F7 提示当前文档尚未应用滤镜，F8 仍读出图层本身的 80%。数值框中按 F5 不改参数，关闭后再按 F5 恢复 100%。
+- 两个保存副本的三层名称与像素保持不变，调整参数从 02100000 变为 06500000。合成图相对模糊样本变化 1,382,372 个像素。与未加滤镜的基准按 80% 反相计算的各 RGB 通道误差最大为 1，Alpha 均为 255。
+- Linux 与 Wine64 使用软件渲染，34 对截图中 32 对取样区完全一致。画布取 [90, 642) × [160, 508)，编辑器取 [125, 830) × [110, 275)，选区生效时取内部 [178, 335) × [216, 340)。数值框打开和框内按 F5 两对各差 836 个像素，位于框体上边及标题区域 x = 255–694、y = 213–269。关闭后预览一致。全窗口仍有字体和选区斜纹等差异。
+- Linux 桌面和共享模块 1,651 项、Android 共享宿主 525 项通过。应用 3,008 项通过 2,975 项，跳过 33 项。Wine64 桌面 751 项通过 749 项，跳过两项符号链接测试。Debug、双端便携包、翻译、架构、JNI 与原生符号检查通过。按要求暂缓 lint，原生 Windows、Android 真机、数位笔和硬件渲染仍待验证。
