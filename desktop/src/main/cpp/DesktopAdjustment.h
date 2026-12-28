@@ -20,6 +20,27 @@ struct Adjustment {
     explicit Adjustment(Pixel value)
         : type(value >> 24), a((value >> 16) & 255), b((value >> 8) & 255), c(value & 255)
     {
+        // Keep the original codes for every multiple of 1/50. Expand both forms to 1/10000.
+        constexpr int legacyGammaStep = 10000 / 50;
+        if (value & 0x80000000u) {
+            const int gamma = (value >> 16) & 0x7fff;
+            if (gamma % legacyGammaStep == 0) {
+                type = -1; // Noncanonical alias of an existing code.
+            } else if (b == 255) {
+                type = 24;
+                a = c; // Biased exposure.
+                b = gamma;
+                c = 0;
+            } else {
+                type = 14;
+                a = b; // Black point.
+                b = c; // White point.
+                c = gamma;
+            }
+            return;
+        }
+        if (type == 14) c *= legacyGammaStep;
+        if (type == 24) b *= legacyGammaStep;
         // Four controls: two tagged formats, then a 29-bit mixed-radix payload.
         if ((value >> 30) == 1) {
             type = (value & 0x20000000u) ? 35 : 0;
@@ -102,11 +123,11 @@ struct Adjustment {
         case 6:
         case 10:
         case 12: return a >= 1 && a <= 100 && !b && !c;
-        case 14: return a < b && c >= 5 && c <= 150;
+        case 14: return a < b && c >= 1000 && c <= 30000;
         case 15: return a <= 200 && b <= 200 && !c;
         case 16: return a >= 1 && !b && !c;
         case 17: return a >= 2 && a <= 32 && !b && !c;
-        case 24: return a <= 60 && b >= 10 && b <= 150 && !c;
+        case 24: return a <= 60 && b >= 2000 && b <= 30000 && !c;
         case 27: return a <= 100 && b <= 100 && !c;
         case 28: return a <= 200 && !b && !c;
         case 34: return a >= 2 && a <= 12 && b <= 100 && !c;
@@ -121,12 +142,12 @@ struct Adjustment {
     // For adjustments, pixels starts as a copy of source. A direct pixel edit owns only pixels.
     void applyArea(Pixel *pixels, FilterRegion region, const Pixel *source = nullptr) const;
 
-    // Gamma is in steps of 0.02. Compute this table once when a filter configuration changes.
+    // Both gamma formats are decoded to ten-thousandths before building the cached table.
     void prepare(Layer &layer) const
     {
         if (layer.adjustmentLut || (type != 14 && type != 24)) return;
         auto table = std::make_shared<std::array<uint8_t, 256>>();
-        const double inverseGamma = 50.0 / (type == 14 ? c : b);
+        const double inverseGamma = 10000.0 / (type == 14 ? c : b);
         const double exposure = type == 24 ? std::pow(2.0, (a - 30) / 10.0) : 1.0;
         for (int i = 0; i < 256; ++i) {
             const double unit = type == 14 ? double(i - a) / (b - a) : (i / 255.0) * exposure;

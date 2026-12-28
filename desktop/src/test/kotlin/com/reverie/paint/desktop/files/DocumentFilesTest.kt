@@ -535,6 +535,34 @@ class DocumentFilesTest {
     }
 
     @Test
+    fun `ORA writes both gamma formats as eight unsigned digits and refuses aliases`() {
+        assertTrue(Core.newDocument(1, 1, 0))
+        assertTrue(Core.fill(0, 0, 0xffe4e4e4.toInt()))
+        val words = listOf("0e00ff32", "181e3200", "844c00ff", "b039ff1e")
+        val codes = words.map { it.toUInt(16).toInt() }
+        for ((index, code) in codes.withIndex()) {
+            assertTrue(Core.editNode(index, NodeAction.AddAdjustment, code, "Gamma $index"))
+        }
+        val pixel = Core.pick(0, 0)
+        val file = File(directory, "gamma.ora")
+        DocumentFiles.save(file)
+        val entries = ZipFile(file).use { zip ->
+            zip.entries().asSequence().associate { it.name to zip.readEntry(it.name) }
+        }
+        val xml = entries.getValue("stack.xml").decodeToString()
+        for (word in words) assertTrue("reverie:adjustment=\"$word\"" in xml)
+        assertTrue(Core.newDocument(1, 1))
+        assertTrue(DocumentFiles.open(file))
+        assertEquals(codes, Core.info().layers.drop(1).map { it.node.argument })
+        assertEquals(pixel, Core.pick(0, 0))
+        for (invalid in listOf("a71000ff", "f53100ff", "844c00f", "-7bb3ff01")) {
+            val damaged = xml.replace("844c00ff", invalid).toByteArray()
+            file.archive(*(entries + ("stack.xml" to damaged)).toList().toTypedArray())
+            assertReject(file)
+        }
+    }
+
+    @Test
     fun `ORA restores editable adjustment parameters and refuses conflicting data or lossy exports`() {
         val filter = LayerAdjustment.Temperature.encode(listOf(10, -20))
         assertTrue(Core.newDocument(2, 2, 0))

@@ -24,6 +24,8 @@ class RasterProjectTest {
         val invalid = listOf(
             0, -1, 0x03ffffff, 0x09ffffff, 0x13000000, 0x37ffffff, 0x20ffffff, 0x06010001, 0x11210000, 0x0100ffff,
             0x07000200, 0x0a650000, 0x14020000, 0x23000000, 0x5fffffff, 0x7fffffff,
+            0x0e00ff04, 0x181e3201, 0x83e700ff.toInt(), 0x8750ff00.toInt(), 0xf53100ff.toInt(),
+            0x844c1010.toInt(), 0xb039ff3d.toInt(), 0xa71000ff.toInt(), 0xa710ff1e.toInt(),
         )
         for (code in invalid) {
             val node = LayerNode(LayerKind.Adjustment, argument = code)
@@ -35,16 +37,46 @@ class RasterProjectTest {
     }
 
     @Test
+    fun `gamma codes keep every legacy step and round trip four decimal places`() {
+        val levels = LayerAdjustment.Levels
+        val exposure = LayerAdjustment.Exposure
+        assertEquals(0x0e00ff32, levels.encode())
+        assertEquals(0x181e3200, exposure.encode())
+        assertEquals(0x844c00ff.toInt(), levels.encode(listOf(0, 255, 1_100)))
+        assertEquals(0xb039ff1e.toInt(), exposure.encode(listOf(0, 12_345)))
+        for (step in 5..150) {
+            val old = 0x0e20a000 or step
+            assertEquals(listOf(32, 160, step * 200), levels.values(old))
+            assertEquals(old, levels.encode(levels.values(old)))
+            if (step >= 10) {
+                val oldExposure = 0x18280000 or (step shl 8)
+                assertEquals(listOf(10, step * 200), exposure.values(oldExposure))
+                assertEquals(oldExposure, exposure.encode(exposure.values(oldExposure)))
+            }
+        }
+        for (filter in listOf(levels, exposure)) {
+            for (gamma in filter.ranges.last()) {
+                val values = if (filter == levels) listOf(254, 255, gamma) else listOf(-30, gamma)
+                val code = filter.encode(values)
+                assertEquals(gamma % 200 != 0, code < 0)
+                assertEquals(filter, LayerAdjustment.decode(code))
+                assertEquals(values, filter.values(code))
+            }
+        }
+    }
+
+    @Test
     fun `black and white points remain ordered while adjusting levels`() {
         val levels = LayerAdjustment.Levels
-        val before = listOf(60, 120, 50)
-        assertEquals(listOf(254, 255, 50), levels.change(before, 0, 260))
-        assertEquals(listOf(0, 1, 50), levels.change(before, 1, 0))
-        assertEquals(listOf(60, 120, 150), levels.change(before, 2, 200))
-        assertEquals(50, levels.stepsPerUnit(2))
+        val before = listOf(60, 120, 10_001)
+        assertEquals(listOf(254, 255, 10_001), levels.change(before, 0, 260))
+        assertEquals(listOf(0, 1, 10_001), levels.change(before, 1, 0))
+        assertEquals(listOf(60, 120, 30_000), levels.change(before, 2, 30_001))
+        assertEquals(10_000, levels.stepsPerUnit(2))
+        assertEquals(10_000, LayerAdjustment.Exposure.stepsPerUnit(1))
         assertEquals(10, LayerAdjustment.Exposure.stepsPerUnit(0))
-        assertEquals(listOf(60, 120, 50), before)
-        assertFailsWith<IllegalArgumentException> { levels.encode(listOf(16, 16, 50)) }
+        assertEquals(listOf(60, 120, 10_001), before)
+        assertFailsWith<IllegalArgumentException> { levels.encode(listOf(16, 16, 10_000)) }
         assertEquals(null, LayerAdjustment.decode(0x0e101032))
     }
 

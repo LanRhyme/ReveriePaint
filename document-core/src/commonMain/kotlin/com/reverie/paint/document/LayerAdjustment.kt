@@ -18,7 +18,7 @@ enum class LayerAdjustment(val id: Int, val ranges: List<IntRange>, val defaults
     Glitch(11, listOf(1..40), listOf(8)),
     Desaturate(12, listOf(1..100), listOf(100)),
     Curves(13, emptyList(), emptyList()),
-    Levels(14, listOf(0..254, 1..255, 5..150), listOf(0, 255, 50)),
+    Levels(14, listOf(0..254, 1..255, 1_000..30_000), listOf(0, 255, 10_000)),
     Temperature(15, List(2) { -100..100 }, listOf(0, 0)),
     Threshold(16, listOf(1..255), listOf(128)),
     Posterize(17, listOf(2..32), listOf(4)),
@@ -28,7 +28,7 @@ enum class LayerAdjustment(val id: Int, val ranges: List<IntRange>, val defaults
     OilPaint(21, listOf(1..5), listOf(3)),
     RadialBlur(22, listOf(1..50), listOf(15)),
     Halftone(23, listOf(4..24), listOf(10)),
-    Exposure(24, listOf(-30..30, 10..150), listOf(0, 50)),
+    Exposure(24, listOf(-30..30, 2_000..30_000), listOf(0, 10_000)),
     EdgeGlow(25, listOf(5..50, 1..30, 0..3), listOf(25, 8, 0)),
     Defocus(26, listOf(1..30), listOf(8)),
     Shadows(27, List(2) { 0..100 }, listOf(30, 30)),
@@ -42,12 +42,12 @@ enum class LayerAdjustment(val id: Int, val ranges: List<IntRange>, val defaults
 
     val needsMapping get() = this == Curves || this == GradientMap
 
-    /** Gamma is stored in fiftieths and exposure in tenths of a stop. */
+    /** Gamma uses ten-thousandths in the editor and exposure uses tenths of a stop. */
     fun stepsPerUnit(index: Int): Int = when {
         (this == Hsv || this == Hsl) && index > 0 -> 50
         index == 0 && (this == Exposure || this == Sharpen || this == Edges ||
             this == Emboss || this == Bloom || this == EdgeGlow) -> 10
-        (this == Exposure && index == 1) || (this == Levels && index == 2) -> 50
+        (this == Exposure && index == 1) || (this == Levels && index == 2) -> 10_000
         else -> 1
     }
 
@@ -66,6 +66,25 @@ enum class LayerAdjustment(val id: Int, val ranges: List<IntRange>, val defaults
     /** One canonical representation in ORA, native requests and the UI mirror. */
     fun encode(values: List<Int> = defaults): Int {
         require(valid(values))
+        if (this == Levels || this == Exposure) {
+            val gamma = values.last()
+            if (gamma % LEGACY_GAMMA_STEP == 0) {
+                // Keep all existing ORA codes byte-for-byte, including both defaults.
+                val old = gamma / LEGACY_GAMMA_STEP
+                return if (this == Levels) {
+                    (id shl 24) or (values[0] shl 16) or (values[1] shl 8) or old
+                } else {
+                    (id shl 24) or ((values[0] + 30) shl 16) or (old shl 8)
+                }
+            }
+            // Bit 31 marks a 15-bit gamma. Black cannot be 255, so ff distinguishes exposure.
+            val controls = if (this == Levels) {
+                (values[0] shl 8) or values[1]
+            } else {
+                0xff00 or (values[0] + 30)
+            }
+            return Int.MIN_VALUE or (gamma shl 16) or controls
+        }
         if (compact) {
             // Preserve HSV/HSL codes. Larger angles and four-field controls need mixed radix.
             var packed = 0
@@ -83,6 +102,20 @@ enum class LayerAdjustment(val id: Int, val ranges: List<IntRange>, val defaults
     }
 
     fun values(code: Int): List<Int> {
+        if (this == Levels || this == Exposure) {
+            val first = (code ushr 16) and 255
+            val second = (code ushr 8) and 255
+            val last = code and 255
+            if (code < 0) {
+                val gamma = (code ushr 16) and 0x7fff
+                return if (this == Levels) listOf(second, last, gamma) else listOf(last - 30, gamma)
+            }
+            return if (this == Levels) {
+                listOf(first, second, last * LEGACY_GAMMA_STEP)
+            } else {
+                listOf(first - 30, second * LEGACY_GAMMA_STEP)
+            }
+        }
         if (compact) {
             var n = code xor prefix
             val decoded = MutableList(ranges.size) { 0 }
@@ -108,6 +141,7 @@ enum class LayerAdjustment(val id: Int, val ranges: List<IntRange>, val defaults
     }
 
     companion object {
+        private const val LEGACY_GAMMA_STEP = 10_000 / 50
         private const val SHADOW = 0x30000000
         private const val HSV = 0x40000000
         private const val HSL = 0x60000000
@@ -115,6 +149,7 @@ enum class LayerAdjustment(val id: Int, val ranges: List<IntRange>, val defaults
 
         fun decode(code: Int): LayerAdjustment? {
             val type = when {
+                code < 0 -> if ((code and 0xff00) == 0xff00) Exposure else Levels
                 code and PAYLOAD.inv() == HSV -> Hsv
                 code and PAYLOAD.inv() == HSL -> Hsl
                 code ushr 27 == SHADOW ushr 27 -> DropShadow

@@ -70,8 +70,8 @@ class DesktopAdjustmentLayerTest {
             Threshold.encode(listOf(1)) to 0x80ffffff.toInt(),
             Posterize.encode(listOf(2)) to 0x80ff0000.toInt(),
             Desaturate.encode() to 0x804f4f4f.toInt(),
-            Levels.encode(listOf(32, 160, 100)) to 0x80dc7f00.toInt(),
-            Exposure.encode(listOf(10, 50)) to 0x80ff8040.toInt(),
+            Levels.encode(listOf(32, 160, 20_000)) to 0x80dc7f00.toInt(),
+            Exposure.encode(listOf(10, 10_000)) to 0x80ff8040.toInt(),
             Shadows.encode() to 0x80904824.toInt(),
             Vibrance.encode() to 0x80843e1b.toInt(),
             Scanlines.encode() to 0x80613018.toInt(),
@@ -172,12 +172,12 @@ class DesktopAdjustmentLayerTest {
     fun gammaTablesStayIndependentThroughPreviewDuplicationAndUndo() {
         assertTrue(Core.newDocument(1, 1, 0))
         assertTrue(Core.fill(0, 0, 0xff402010.toInt()))
-        val exposure = Exposure.encode(listOf(10, 50))
+        val exposure = Exposure.encode(listOf(10, 10_000))
         assertTrue(Core.editNode(0, AddAdjustment, exposure))
         assertEquals(0xff804020.toInt(), Core.pick(0, 0))
         assertTrue(Core.duplicateLayer(1, "Copy"))
         assertEquals(0xffff8040.toInt(), Core.pick(0, 0))
-        val levels = Levels.encode(listOf(32, 160, 100))
+        val levels = Levels.encode(listOf(32, 160, 20_000))
         val preview = Core.renderAdjustmentPreview(1, 1, 2, SetAdjustment.code, levels, false)
         assertContentEquals(byteArrayOf(0, 127, -36, -1), preview)
         assertEquals(0xffff8040.toInt(), Core.pick(0, 0))
@@ -187,6 +187,31 @@ class DesktopAdjustmentLayerTest {
         assertEquals(0xffff8040.toInt(), Core.pick(0, 0))
         assertTrue(Core.redo())
         assertEquals(0xffdc7f00.toInt(), Core.pick(0, 0))
+    }
+
+    @Test
+    fun exactGammaReplacesTheCachedTableAndSurvivesUndoAndRasterization() {
+        assertTrue(Core.newDocument(1, 1, 0))
+        assertTrue(Core.fill(0, 0, 0xffe4e4e4.toInt()))
+        // At RGB 228 a gamma of 0.12 yields 100, whereas 0.11 yields 92.
+        assertTrue(Core.editNode(0, AddAdjustment, 0x0e00ff06))
+        assertEquals(0xff646464.toInt(), Core.pick(0, 0))
+        val levels = Levels.encode(listOf(0, 255, 1_100))
+        val preview = Core.renderAdjustmentPreview(1, 1, 1, SetAdjustment.code, levels, false)
+        assertContentEquals(byteArrayOf(92, 92, 92, -1), preview)
+        assertEquals(0xff646464.toInt(), Core.pick(0, 0))
+        assertTrue(Core.editNode(1, SetAdjustment, levels))
+        assertEquals(0xff5c5c5c.toInt(), Core.pick(0, 0))
+        val exposure = Exposure.encode(listOf(0, 12_345))
+        assertTrue(Core.editNode(1, SetAdjustment, exposure))
+        assertEquals(0xffe8e8e8.toInt(), Core.pick(0, 0))
+        assertTrue(Core.undo())
+        assertEquals(levels, Core.info().layers[1].node.argument)
+        assertEquals(0xff5c5c5c.toInt(), Core.pick(0, 0))
+        assertTrue(Core.redo())
+        assertEquals(exposure, Core.info().layers[1].node.argument)
+        assertTrue(Core.editNode(1, Rasterize))
+        assertEquals(0xffe8e8e8.toInt(), Core.pick(0, 0))
     }
 
     @Test
@@ -253,6 +278,8 @@ class DesktopAdjustmentLayerTest {
             -1, 0, 0x0100ffff, 0x06010001, 0x10000000, 0x11210000,
             0x07000200, 0x0a650000, 0x14020000, 0x23000000, 0x5fffffff, 0x7fffffff,
             0x0e101032, 0x18000000, 0x1b64fa00, 0x1cfe0000, 0x22000000,
+            0x0e00ff04, 0x181e3201, 0x83e700ff.toInt(), 0x8750ff00.toInt(), 0xf53100ff.toInt(),
+            0x844c1010.toInt(), 0xb039ff3d.toInt(), 0xa71000ff.toInt(), 0xa710ff1e.toInt(),
         )) {
             assertFalse(Core.editNode(0, AddAdjustment, invalid))
             assertNull(Core.renderAdjustmentPreview(1, 1, 0, AddAdjustment.code, invalid, false))

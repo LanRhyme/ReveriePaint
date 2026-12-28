@@ -230,7 +230,8 @@ private fun Element.writeStack(info: RasterDocument, start: Int, depth: Int): In
                     setAttributeNS(EXTENSION, "reverie:fill-argb", color)
                 }
                 LayerKind.Adjustment -> {
-                    setAttributeNS(EXTENSION, "reverie:adjustment", node.argument.toString(16).padStart(8, '0'))
+                    val code = node.argument.toUInt().toString(16).padStart(8, '0')
+                    setAttributeNS(EXTENSION, "reverie:adjustment", code)
                     node.mapping?.let { mapping ->
                         val data = mapping.controls().joinToString("") { it.toUInt().toString(16).padStart(8, '0') }
                         setAttributeNS(EXTENSION, "reverie:mapping", data)
