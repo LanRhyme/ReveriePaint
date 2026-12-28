@@ -113,14 +113,14 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 | 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、PAT。支持 16 种纹理混合模式、软纹理、「深度随压感变化」及最小深度。设置与画布、试画板相连 | DesktopTextureBlendTest、DesktopTextureColorTest、DesktopTexturePressureTest、DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
 | 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG 和静态 GBR。用 PaintingMaskParameters 调整自动笔尖硬度、散布强度、轴向以及水平和垂直随机翻转。图片笔尖保留原蒙版并禁用柔和度。普通版含 118 个内置纹理和 153 个静态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest、DesktopMaskScatterTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。动态 GIH 和 KPP 预设仍取决于 Krita 版 |
 | 变换 → 多选图层与嵌套组 | A PaintingPage、PaintViewModel.editTargetLayers、ReverieCore::contentBounds，S StudioLayerTree、TransformFrame、StudioTransformDialog，D DesktopTransform。当前层与滑选行合并去重，按非透明像素的联合范围和选区求交，共用中心缩放、旋转、平移和镜像。确认只生成一步历史 | StudioLayerTreeTest、StudioTransformTest、MultiLayerTransformTest、DesktopSessionTest、StudioCanvasTransformSceneTest。桌面和 Android 共用浮条按钮、拖动、手柄和缩放算法。模式菜单支持标准、自由，桌面另有数值输入。透视、扭曲和操控变形仍待迁移 |
-| 快捷键 → 滤镜 | A ShortcutCatalog、PaintViewModelShortcutActions、PaintingPage，S StudioShortcuts、StudioPixelFilterDialog、PaintingFilterLibrary，D DesktopSession。6 个分类、36 个单项、最近滤镜重调与重复应用、按住对比和重置可分别绑定。颜料层支持多选和递归展开组，按选区应用，整批可一次撤销。单独选中滤镜层时编辑该节点 | 桌面跳过隐藏或锁定分支，混合多选只改颜料，不修改调整节点 | StudioFilterShortcutsTest、StudioFilterGestureSceneTest、DesktopSessionTest |
+| 快捷键 → 滤镜 | A ShortcutCatalog、PaintViewModelShortcutActions、PaintingPage，S StudioShortcuts、StudioCanvasFilter、PaintingFilterLibrary，D DesktopSession。6 个分类、36 个单项、最近滤镜重调与重复应用、按住对比和重置可分别绑定。颜料层支持多选和递归展开组，按选区应用，整批可一次撤销。单独选中滤镜层时编辑该节点 | 桌面跳过隐藏或锁定分支，混合多选只改颜料，不修改调整节点 | StudioFilterShortcutsTest、StudioFilterGestureSceneTest、DesktopSessionTest |
 | 图层 → 落笔提示 | A CanvasTouchViewToolGesture、PaintingPage，S StudioLayerTree、StudioHistory、PaintingActionToast，D DesktopSession。落笔时提示组、滤镜层、锁定或隐藏，提示自行消失，不阻塞下一笔 | 桌面附加蒙版与宿主共用行，禁用蒙版提示隐藏，锁定蒙版提示锁定。透明度锁下尝试擦除提示 Alpha 锁定 | StudioLayerTreeTest、DesktopSessionTest |
-| 图层 → 添加或调整滤镜 | S PaintingLayerFilter、D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。可按住画布对比原图、横拖调参、取消预览、修改已有参数和随 ORA 重开 | StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
+| 图层 → 添加或调整滤镜 | A FilterAdjustHUD、PaintingPage、CanvasTouchViewTouchDispatch，S PaintingLayerFilter、StudioCanvasFilter、StudioFilterEditor、StudioFilterGesture，D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。原画布上可按住对比原图、横拖调参、改变视口和取消预览，随 ORA 重开可继续修改参数 | StudioCanvasFilterSceneTest、StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
 | 图层 → 蒙版锁定和命名 | A LayerListView、LayerRow、LayerDetailPanel，S StudioLayers、PaintingMaskOperations，D DesktopEdits、OpenRaster。双击行名修改宿主，详情和菜单可修改选中蒙版 | 桌面用宿主附带的蒙版存储，使用 ORA 扩展字段，尚无 Android 独立蒙版节点 | StudioLayerMaskSceneTest、DesktopMaskAttributesTest、DesktopSessionTest、ProjectArchiveCodecTest |
 | 图层 → 背景设置 | A LayerDetailPanel、ReverieCoreLayers，S StudioLayerColor、PaintingLayerBackgroundColor，D DesktopRaster。按背景标记识别，保留改色，禁用改名、混合与不透明度编辑 | 混合像素背景无法安全改色时不显示色块 | DesktopLayerPropertiesTest、PaintingPanelSceneTest.backgroundPickerUsesTheProtectedPaperColorAndConfirmsOnceFromTheQuickPanel |
 | 图层 → 多选下的蒙版菜单 | A LayerRow、S StudioLayerSwipe、PaintingLayerDrawer。左滑时优先识别当前行选中的蒙版。未选中蒙版时仍按宿主行处理 | 桌面蒙版与宿主共用一行，名称和锁定状态分别保存 | PaintingPanelSceneTest.multiSelectionKeepsMaskDrawerActionsSeparateFromDeletingTheSelectedLayers |
 | 图层 → 不透明度 | A LayerRow、LayerDetailPanel、PaintViewModelLayers，S LayerOpacityChip、StudioLayerOpacity、PaintingLayerOpacity，D DesktopOpacityPreview、DesktopTiles、DesktopRaster。行内横拖每 40 ms 最多预览一次，滤镜行只更新数字。详情滑杆每 50 ms 最多预览一次。背景层不允许拖动 | 桌面沿用已有的点按弹出滑杆，预览规则与详情一致。Esc 取消。保留原始 8 位数值以避免百分比往返的取整损失 | StudioLayerOpacityTest、StudioLayerOpacitySceneTest、DesktopSessionTest、DesktopOpacityProjectionTest |
-| 滤镜图层 → 渐变映射 → 我的色卡 | A LayerGradientEditor 和 S StudioLayerFilterDialog、StudioToneDialog 共用 PaintingGradientSwatches。D DesktopGradientMapStore 与 Android 使用相同的 GradientMapSwatchCodec。保存、导入、导出、点选与删除独立于填充渐变 | StudioGradientSwatchSceneTest、GradientMapSwatchCodecTest、DesktopGradientMapStoreTest、DesktopSessionTest、GradientFilesTest。桌面严格校验 GGR，不覆盖损坏的色卡库 |
+| 滤镜图层 → 渐变映射 → 我的色卡 | A LayerGradientEditor 和 S StudioFilterEditor、StudioToneDialog 共用 PaintingGradientSwatches。D DesktopGradientMapStore 与 Android 使用相同的 GradientMapSwatchCodec。保存、导入、导出、点选与删除独立于填充渐变 | StudioGradientSwatchSceneTest、GradientMapSwatchCodecTest、DesktopGradientMapStoreTest、DesktopSessionTest、GradientFilesTest。桌面严格校验 GGR，不覆盖损坏的色卡库 |
 | 图层 → 栅格化滤镜图层 | S StudioLayers、D DesktopSession、DesktopLayerTree。菜单与详情复用 RevoConfirmDialog，快捷键直接执行。根据组和剪切范围逐层写入，一步撤销。保留颜料层的蒙版和选区 | StudioRasterizeSceneTest、DesktopRasterizeAdjustmentTest、DesktopSessionTest。检查确认期间图层树变化、待执行命令、嵌套组、剪切链、映射、空图层和透明度。高斯模糊的实窗、文件及主分支算法对照见文末 |
 | 图层 → 混合 | 共用 document-core 的 LayerBlend 标识，普通版支持 27 种。D 中的原生合成器对接 ORA 的合成运算 | DesktopLayerBlendTest。对照 Krita RGB8 头文件计算新增的 18 种混合。PSD 只导出有等价模式的组合，不能据此推断各应用的 PSD 渲染一致 |
 
@@ -592,11 +592,18 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - Linux 与共享模块 1,706 项、Android 共享宿主 542 项通过。应用 3,008 项中通过 2,975 项，跳过 33 项。Wine64 桌面 777 项中通过 775 项，跳过两项符号链接测试。Linux 回归中首页水彩背景动画测试一次读到相同画面，独立重复 20 次及完整桌面重跑均通过。保留失败报告，尚未确定原因。
 - Android Debug、双端标准包与便携包、翻译、架构、桌面 116 项 JNI 描述符与导出、Android 双 ABI 符号和依赖检查通过。未验证原生 Windows、Android 真机、数位笔和硬件渲染。按要求暂缓 lint。
 
+### 原画布上的滤镜预览与手势
+
+- 代码 `9166227e3`、`7145d8afa`。按主分支 `dae49a3b` 的 PaintingPage、FilterAdjustHUD 与 CanvasTouchViewTouchDispatch 对照。滤镜层和像素操作共用画布编辑会话、玻璃效果、面板透明度、顶栏 18 dp 与底部浮栏避让。滤镜库、精确数值和渐变子窗口仍独立接收输入。
+- 专业工作区以 720 × 480 四层 ORA 验证镜像、滚轮、中键平移与 Shift 加中键旋转。横拖反相强度到 82%，长按和按键各对比一次，Esc 放弃后继续在同一视口调整 HSV。展开和收起参数，应用色相 +85°，撤销后重调、重置并放弃，再重复应用并保存。
+- 在 1440 × 960 三层 ORA 中从图层设置把高斯模糊半径调至 31 px。长按对比临时隐藏整个滤镜层。平移和缩放后放弃，再把同一层换成反相，撤销、重做、保存并重新进入调节。长边超过 1024 的预览会缩小，这份样例预览为 1024 × 682，应用时仍按文档原尺寸计算。
+- 新增 Compose 场景验证预览发布时持续调值、视口锁与双指、失焦与 Esc、退出后落笔坐标、旋转后单瓦片与预览边缘。首次中键事件丢了 30 px，修正后发现连续旋转把 25° 累加为 40°。改用上一事件的坐标差后原断言通过。Linux 虚拟显示出现过异常客户区尺寸，操作前中止并重启，取稳定的 950 × 620 截图。
+- Linux 和 Wine64 均按 950 × 620、软件渲染取样。专业工作区取 [75, 660) × [140, 526)，贴边和悬浮取 [90, 854) × [118, 506)。两种非专业布局各 11 对，覆盖反相调到 80%、长按对比、中键与滚轮、快捷键对比、取消和曲线入口。取消后逐字节核对测试作品未变。
+- Wine64 首轮的 AWT 事件记录显示，Shift 在中键按下前已经释放。单次发送两格滚轮的缩放量也与 Linux 不同。隔离显示器上按住 Shift 并确认按下和释放，分两次各发一格滚轮后，67 对截图中 65 对取样区逐像素一致。另两对差异在展开的 HSV 参数（13,995 像素）与滤镜库边缘（222 像素）。整窗均有字体和控件渲染差异。两份保存作品各自的合成图在两端逐像素一致。
+- 在每一端单独比较时，22° 旋转下的单图预览与分块画布在纸张上边缘有 13 个像素的裁剪差异。色相应用和重复应用均只改变 Red 层 55,706 个像素，透明度和其余三层不变。替换高斯模糊时图层参数从 `02100000` 变为 `06640000`，原有图层像素不变，合成图变化 1,382,391 个像素。超过预览上限的作品在精细笔触处可见缩采样差异。
+- Linux 与共享模块 1,712 项、Android 共享宿主 542 项通过。应用 3,008 项中通过 2,975 项，跳过 33 项。Wine64 桌面 778 项中通过 776 项，跳过两项符号链接测试。Android Debug、双端标准包和便携包、翻译、架构、桌面 116 项 JNI 描述符与导出、Android 双 ABI 符号和依赖检查通过。未运行 lint。原生 Windows、Android 真机、数位笔与硬件渲染仍待验证。
+
 ### 仍需对齐的主分支流程
 
-以下两项来自 `dae49a3b` 与桌面源码对照，尚未完成双端实窗验证。
-
-| 操作 | 主分支行为 | 桌面差异与复测要点 |
-|---|---|---|
-| 缩放或旋转画布后调整滤镜图层 | `PaintingPage` 在画布上显示控制条，可继续改变视口 | `StudioLayerFilterDialog` 弹窗按整图适配。需要验证滚轮、中键与横拖调值、长按对比互不抢占，取消及确认后视口保留 |
-| 导入动态 GIH 蒙版笔尖 | `BrushStudioPage` 与 `PaintViewModelBrushIO` 接受 GIH 副笔尖 | `DesktopBrushAssets` 可导入 PNG、JPEG、静态 GBR。动态笔尖还需按管道规则切帧、重启恢复原始文件，并核对试画和实际落笔。纹理的 PAT 导入与多帧笔尖分开验证 |
+- 主分支 `dae49a3b` 的 BrushStudioPage 与 PaintViewModelBrushIO 可导入动态 GIH 副笔尖。桌面自定义蒙版笔尖现可导入 PNG、JPEG、静态 GBR。还需验证 GIH 原始文件、逐印切帧、试画板和画布一致性、重启恢复及笔刷包往返。
+- 逐个读取内置 102 个 GIH，共 733 个 GBR 帧。89 个随机、10 个顺序、3 个按压力选帧。回归需覆盖 `fairy-dust.gih` 的帧数不符、`A_bamboo-leaves.gih` 的序列长度大于帧数、`G_Sparks.gih` 的混合尺寸和 `RGBA anim 01.gih` 的全透明帧。
