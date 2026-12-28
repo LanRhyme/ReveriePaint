@@ -105,6 +105,7 @@ object ReverieCoreBridge {
     private const val REFERENCE = 1 shl 30
     private const val BACKGROUND = 1 shl 31
     private const val LABEL_SHIFT = 32
+    private const val MASK_LOCKED = 1L shl 36
 
     private fun blendIndex(mode: String) = LayerBlend.fromId(mode)?.ordinal ?: -1
 
@@ -180,6 +181,8 @@ object ReverieCoreBridge {
             }
             if (layer.node.depth !in 0..LayerNode.MAX_DEPTH || layer.opacity !in 0..255 || mode < 0) return false
             if (layer.colorLabel !in 0..8) return false
+            if (!layer.node.hasMask && (layer.node.maskLocked || layer.node.maskName.isNotEmpty())) return false
+            if (layer.node.maskName.isNotEmpty() && !isSelectionLabel(layer.node.maskName, MAX_NAME_LENGTH)) return false
             val attributes = layer.opacity or
                 (if (layer.visible) VISIBLE else 0) or (if (layer.locked) LOCKED else 0) or
                 (if (layer.alphaLocked) ALPHA_LOCKED else 0) or (mode shl BLEND_SHIFT) or
@@ -187,7 +190,8 @@ object ReverieCoreBridge {
                 (layer.node.alpha.code shl ALPHA_SHIFT) or (if (layer.node.hasMask) MASK else 0) or
                 (if (layer.node.maskEnabled == true) MASK_ENABLED else 0) or
                 (if (layer.isReference) REFERENCE else 0) or (if (layer.isBackground) BACKGROUND else 0)
-            (attributes.toLong() and 0xffff_ffffL) or (layer.colorLabel.toLong() shl LABEL_SHIFT)
+            (attributes.toLong() and 0xffff_ffffL) or (layer.colorLabel.toLong() shl LABEL_SHIFT) or
+                (if (layer.node.maskLocked) MASK_LOCKED else 0L)
         }
         return replaceLayers(
             width, height, Array(layers.size) { layers[it].name }, flags, pixels, active,
@@ -204,6 +208,7 @@ object ReverieCoreBridge {
                 val layer = layers[index]
                 layer.uuid ?: if (layer.isReference) java.util.UUID.randomUUID().toString() else ""
             },
+            Array(layers.size) { layers[it].node.maskName },
         )
     }
 
@@ -211,6 +216,7 @@ object ReverieCoreBridge {
         width: Int, height: Int, names: Array<String>, flags: LongArray, pixels: Array<IntArray>, active: Int,
         arguments: IntArray, masks: Array<IntArray?>?, mappings: Array<IntArray?>?,
         selectionLabels: Array<String>, selectionMasks: Array<ByteArray>, uuids: Array<String>,
+        maskNames: Array<String>,
     ): Boolean
 
     /** A drag preview needs only the mask geometry, never the layer names or adjustment curves. */
@@ -256,9 +262,11 @@ object ReverieCoreBridge {
                     LayerAlpha.entries.single { it.code == ((flags ushr ALPHA_SHIFT) and 3) },
                     maskEnabled = if (flags and MASK != 0) flags and MASK_ENABLED != 0 else null,
                     maskSelected = flags and MASK_SELECTED != 0, mapping = mapping,
+                    maskLocked = attributes and MASK_LOCKED != 0L,
+                    maskName = if (flags and MASK != 0) layerMaskName(index) else "",
                 ),
                 flags and REFERENCE != 0, flags and BACKGROUND != 0, layerUuid(index),
-                (attributes ushr LABEL_SHIFT).toInt(),
+                (attributes ushr LABEL_SHIFT).toInt() and 15,
             )
         }
         return DocumentInfo(
@@ -280,7 +288,8 @@ object ReverieCoreBridge {
 
     fun editNode(
         index: Int, action: NodeAction, value: Int = 0, name: String = "", mapping: LayerMapping? = null,
-    ) = (mapping == null || mapping.filter.encode() == value) &&
+    ) = (action != NodeAction.RenameMask || isSelectionLabel(name, MAX_NAME_LENGTH)) &&
+        (mapping == null || mapping.filter.encode() == value) &&
         changeNode(index, action.code, value, name, mapping?.packet())
 
     private external fun layerControls(index: Int): IntArray
@@ -288,6 +297,7 @@ object ReverieCoreBridge {
 
     private external fun metadata(): LongArray
     private external fun layerName(index: Int): String
+    private external fun layerMaskName(index: Int): String
     private external fun layerUuid(index: Int): String?
     private external fun markReference(id: Long, enabled: Boolean, uuid: String): Boolean
 

@@ -21,6 +21,23 @@ class DesktopLayerPropertiesTest {
 
     private fun pixels(vararg alpha: Int) = IntArray(alpha.size) { (alpha[it] shl 24) or 0x445566 }
 
+    @Test fun paperRejectsLayerPropertiesButTransparentBasePaintAcceptsThem() {
+        assertTrue(Core.newDocument(4, 4))
+        val before = Core.info()
+        assertTrue(before.layers.first().isBackground)
+        assertFalse(Core.renameLayer(0, "Ink"))
+        assertFalse(Core.setLayerOpacity(0, 122))
+        assertFalse(Core.setLayerBlendMode(0, "difference"))
+        assertEquals(before, Core.info())
+
+        assertTrue(Core.newDocument(4, 4, 0))
+        assertFalse(Core.info().layers.first().isBackground)
+        assertTrue(Core.renameLayer(0, "Ink"))
+        assertTrue(Core.setLayerOpacity(0, 122))
+        assertTrue(Core.setLayerBlendMode(0, "difference"))
+        assertEquals(3, Core.info().undoCount)
+    }
+
     @Test fun changingPaperIsOneUndoableStepEvenWithASelectionAndDoesNotUnlockOrRevealIt() {
         val color = 0xff2375b2.toInt()
         val black = 0xff000000.toInt()

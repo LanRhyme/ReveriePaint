@@ -51,7 +51,7 @@ Pixel blur(const Raster &image, DirtyRect bounds, int x, int y)
 
 } // namespace
 
-bool DesktopRaster::changeMask(int index, NodeAction action, int value)
+bool DesktopRaster::changeMask(int index, NodeAction action, int value, std::u16string name)
 {
     const auto &layer = m_current.layers[index];
     if (layer.kind != LayerKind::Paint || (!layer.mask && action != NodeAction::AddMask)) return false;
@@ -61,7 +61,10 @@ bool DesktopRaster::changeMask(int index, NodeAction action, int value)
         m_current.layers[index].maskSelected = true;
         return true;
     }
-    if (!m_current.unlocked(index)) return false;
+    // A mask owns its lock and label independently of the paint layer. Parent locks still
+    // protect its pixels. A locked mask can be hidden and shown without editing its device.
+    if (action != NodeAction::LockMask && action != NodeAction::RenameMask &&
+        (!m_current.unlocked(index) || (layer.maskLocked && action != NodeAction::EnableMask))) return false;
     auto next = m_current;
     auto &target = next.layers[index];
     const auto bytes = size_t(next.width) * next.height * sizeof(Pixel);
@@ -72,6 +75,16 @@ bool DesktopRaster::changeMask(int index, NodeAction action, int value)
         next.active = index;
         target.maskSelected = true;
         target.mask = std::make_shared<Raster>(next.width, next.height, 0xffffffffu);
+        break;
+    case NodeAction::LockMask:
+        if (value != 0 && value != 1) return false;
+        if (layer.maskLocked == bool(value)) return true;
+        target.maskLocked = bool(value);
+        break;
+    case NodeAction::RenameMask:
+        if (name.empty()) return false;
+        if (layer.maskName == name) return true;
+        target.maskName = std::move(name);
         break;
     case NodeAction::EnableMask:
         if (value != 0 && value != 1) return false;
@@ -99,6 +112,8 @@ bool DesktopRaster::changeMask(int index, NodeAction action, int value)
         target.mask.reset();
         target.maskSelected = false;
         target.maskEnabled = true;
+        target.maskLocked = false;
+        target.maskName.clear();
         cost += bytes;
         break;
     default:

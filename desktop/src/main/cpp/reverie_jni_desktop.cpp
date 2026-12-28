@@ -31,6 +31,7 @@ constexpr int MaskSelected = 1 << 29;
 constexpr int Reference = 1 << 30;
 constexpr jlong Background = jlong(1) << 31;
 constexpr int LabelShift = 32;
+constexpr jlong MaskLocked = jlong(1) << 36; // Four bits for color labels 0..8.
 static_assert(int(BlendMode::Count) <= (1 << (KindShift - BlendShift)));
 static_assert(MaxDepth < (1 << (AlphaShift - DepthShift)));
 static_assert(sizeof(jint) == sizeof(Pixel) && sizeof(jlong) == 8);
@@ -271,12 +272,12 @@ JNIEXPORT void BRIDGE(closeDocument)(JNIEnv *, jobject)
 JNIEXPORT jboolean BRIDGE(replaceLayers)(JNIEnv *env, jobject, jint w, jint h, jobjectArray names,
                                          jlongArray flags, jobjectArray pixels, jint active, jintArray arguments,
                                          jobjectArray masks, jobjectArray mappings, jobjectArray selectionLabels,
-                                         jobjectArray selectionMasks, jobjectArray uuids)
+                                         jobjectArray selectionMasks, jobjectArray uuids, jobjectArray maskNames)
 {
-    if (!names || !flags || !pixels || !arguments || !uuids) return JNI_FALSE;
+    if (!names || !flags || !pixels || !arguments || !uuids || !maskNames) return JNI_FALSE;
     const int count = env->GetArrayLength(names);
     if (!validDimensions(w, h, count) || active < 0 || active >= count ||
-        env->GetArrayLength(uuids) != count ||
+        env->GetArrayLength(uuids) != count || env->GetArrayLength(maskNames) != count ||
         env->GetArrayLength(flags) != count || env->GetArrayLength(pixels) != count ||
         env->GetArrayLength(arguments) != count || (masks && env->GetArrayLength(masks) != count) ||
         (mappings && env->GetArrayLength(mappings) != count)) return JNI_FALSE;
@@ -297,14 +298,14 @@ JNIEXPORT jboolean BRIDGE(replaceLayers)(JNIEnv *env, jobject, jint w, jint h, j
             return false;
         }
         for (int i = 0; i < count; ++i) {
-            const auto label = uint64_t(attrs[i]) >> LabelShift;
+            const auto label = uint64_t(attrs[i] & ~MaskLocked) >> LabelShift;
             if (label > 8) return false;
             const auto kind = LayerKind((attrs[i] >> KindShift) & 15);
             const auto blend = BlendMode((attrs[i] >> BlendShift) & 31);
             const int depth = (attrs[i] >> DepthShift) & 31;
             const int alpha = (attrs[i] >> AlphaShift) & 3;
             const bool masked = (attrs[i] & Mask) != 0;
-            if ((masked && kind != LayerKind::Paint) || (!masked && (attrs[i] & MaskEnabled)) ||
+            if ((masked && kind != LayerKind::Paint) || (!masked && (attrs[i] & (MaskEnabled | MaskLocked))) ||
                 (attrs[i] & MaskSelected)) return false;
             if (kind > LayerKind::Adjustment || !supportsBlendMode(blend) || depth > MaxDepth ||
                 alpha < 0 || alpha > int(LayerAlpha::Inherit) ||
@@ -336,6 +337,10 @@ JNIEXPORT jboolean BRIDGE(replaceLayers)(JNIEnv *env, jobject, jint w, jint h, j
             auto uuid = static_cast<jstring>(env->GetObjectArrayElement(uuids, i));
             if (!uuid || !readName(env, uuid, layer.uuid)) return false;
             env->DeleteLocalRef(uuid);
+            auto maskName = static_cast<jstring>(env->GetObjectArrayElement(maskNames, i));
+            if (!maskName || !readName(env, maskName, layer.maskName)) return false;
+            env->DeleteLocalRef(maskName);
+            if (!masked && !layer.maskName.empty()) return false;
             if (mappings) {
                 auto data = static_cast<jintArray>(env->GetObjectArrayElement(mappings, i));
                 if (env->ExceptionCheck() || !readMapping(env, data, next.layers.back().mapping)) return false;
@@ -344,11 +349,11 @@ JNIEXPORT jboolean BRIDGE(replaceLayers)(JNIEnv *env, jobject, jint w, jint h, j
             auto mask = masks ? static_cast<jintArray>(env->GetObjectArrayElement(masks, i)) : nullptr;
             if (env->ExceptionCheck() || (mask != nullptr) != masked) return false;
             if (mask) {
-                auto &layer = next.layers.back();
                 layer.mask = importArgb(env, mask, w, h);
                 env->DeleteLocalRef(mask);
                 if (!layer.mask) return false;
                 layer.maskEnabled = (attrs[i] & MaskEnabled) != 0;
+                layer.maskLocked = (attrs[i] & MaskLocked) != 0;
             }
         }
         return g_core.replace(std::move(next));
@@ -372,7 +377,8 @@ JNIEXPORT jlongArray BRIDGE(metadata)(JNIEnv *env, jobject)
                           (int(layer.alpha) << AlphaShift) | (layer.mask ? Mask : 0) |
                           (layer.mask && layer.maskEnabled ? MaskEnabled : 0) |
                           (layer.maskSelected ? MaskSelected : 0) | (layer.reference ? Reference : 0) |
-                          (layer.background ? Background : 0) | (jlong(layer.colorLabel) << LabelShift);
+                          (layer.background ? Background : 0) | (jlong(layer.colorLabel) << LabelShift) |
+                          (layer.maskLocked ? MaskLocked : 0);
         // A paint node has no argument. Its paper color is a read-only hint, never a project property.
         if (layer.background) values[count++] = jint(doc.backgroundColor);
         else values[count++] = layer.kind == LayerKind::Clone ? doc.indexOf(layer.sourceId) : jint(layer.argument);
@@ -391,6 +397,16 @@ JNIEXPORT jstring BRIDGE(layerName)(JNIEnv *env, jobject, jint index)
     jchar value[MaxNameLength];
     std::copy(s.begin(), s.end(), value);
     return env->NewString(value, jsize(s.size()));
+}
+
+JNIEXPORT jstring BRIDGE(layerMaskName)(JNIEnv *env, jobject, jint index)
+{
+    const auto &layers = g_core.document().layers;
+    if (index < 0 || index >= int(layers.size()) || !layers[index].mask) return nullptr;
+    const auto &name = layers[index].maskName;
+    jchar value[MaxNameLength];
+    std::copy(name.begin(), name.end(), value);
+    return env->NewString(value, jsize(name.size()));
 }
 
 JNIEXPORT jstring BRIDGE(layerUuid)(JNIEnv *env, jobject, jint index)

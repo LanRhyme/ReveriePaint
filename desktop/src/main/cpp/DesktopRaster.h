@@ -96,7 +96,8 @@ enum class NodeAction {
     Group, Ungroup, MoveInto, MoveOut, AddFill, SetFill, Clone, Rasterize, MoveAbove, MoveBelow,
     DeleteBranches, AddPaintAbove, AddFillAbove, SetAlpha,
     AddAdjustment, AddAdjustmentAbove, SetAdjustment, FlattenGroup, StampVisible, StampVisibleAbove,
-    AddMask, SelectMask, EnableMask, InvertMask, ClearMask, ApplyMask, RemoveMask, SetBackground
+    AddMask, SelectMask, EnableMask, InvertMask, ClearMask, ApplyMask, RemoveMask, SetBackground,
+    LockMask, RenameMask
 };
 
 // Document history owns the immutable mapping, just like an adjustment's scalar parameters.
@@ -130,6 +131,8 @@ struct Layer {
     std::shared_ptr<const Raster> mask = {};
     bool maskEnabled = true;
     bool maskSelected = false;
+    bool maskLocked = false;
+    std::u16string maskName = {}; // Empty keeps the localized default label.
     Mapping mapping = {};
     bool reference = false;
     bool background = false;
@@ -477,7 +480,7 @@ private:
     bool previewValid() const;
     void resetSelectionModifiers();
     bool editable() const;
-    bool changeMask(int index, NodeAction action, int value);
+    bool changeMask(int index, NodeAction action, int value, std::u16string name = {});
     bool preparePixelFilter(PixelFilter &plan, int index, int width, int height) const;
     bool bakeAdjustment(Layer &target, const Layer &filter, size_t &cost);
     bool canInsertLayer() const;

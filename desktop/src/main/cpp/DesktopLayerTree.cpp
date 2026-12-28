@@ -54,9 +54,10 @@ bool Document::resolveNodes(bool editing)
         layer.clipBase = layer.clipEnd = -1;
         if (i != active) layer.maskSelected = false;
         if (layer.mask) {
-            if (layer.kind != LayerKind::Paint || !layer.mask->fits(width, height)) return false;
+            if (layer.kind != LayerKind::Paint || !layer.mask->fits(width, height) ||
+                layer.maskName.size() > MaxNameLength) return false;
             ++maskCount;
-        } else if (layer.maskSelected) return false;
+        } else if (layer.maskSelected || layer.maskLocked || !layer.maskName.empty()) return false;
         if (layer.mapping && layer.kind != LayerKind::Adjustment) return false;
         switch (layer.kind) {
         case LayerKind::Paint:
@@ -213,7 +214,7 @@ bool DesktopRaster::editBranches(int anchor, const int *indices, int count, Node
     for (int i = size - 1; i >= 0; --i) {
         if (!chosen[i] || roots[i] >= 0) continue;
         for (int j = m_current.firstInBranch(i); j <= i; ++j) {
-            if (remove && layers[j].locked) return false;
+            if (remove && (layers[j].locked || layers[j].maskLocked)) return false;
             roots[j] = i;
         }
     }
@@ -377,7 +378,7 @@ bool DesktopRaster::flattenGroup(int index)
     for (int i = 0; i < int(m_current.layers.size()); ++i) {
         const auto &layer = m_current.layers[i];
         if (i >= first && i < index) {
-            if (layer.locked) return false;
+            if (layer.locked || layer.maskLocked) return false;
         } else if (layer.kind == LayerKind::Clone) {
             const int source = m_current.indexOf(layer.sourceId);
             if (source >= first && source < index) return false;
@@ -414,7 +415,10 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
         return true;
     }
     if (action == NodeAction::FlattenGroup) return flattenGroup(index);
-    if (action >= NodeAction::AddMask && action <= NodeAction::RemoveMask) return changeMask(index, action, value);
+    if ((action >= NodeAction::AddMask && action <= NodeAction::RemoveMask) ||
+        action == NodeAction::LockMask || action == NodeAction::RenameMask) {
+        return changeMask(index, action, value, std::move(name));
+    }
     if (action == NodeAction::AddAdjustment || action == NodeAction::AddAdjustmentAbove ||
         action == NodeAction::SetAdjustment) {
         Document next;

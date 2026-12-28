@@ -260,7 +260,7 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
     if (!next.resolveNodes(true)) throw std::logic_error("Invalid layer tree");
     next.backgroundColor = solidBackground(next, m_current);
     for (const auto &layer : m_current.layers) {
-        cost += sizeof(Layer) + (layer.name.size() + layer.uuid.size()) * sizeof(char16_t);
+        cost += sizeof(Layer) + (layer.name.size() + layer.uuid.size() + layer.maskName.size()) * sizeof(char16_t);
     }
     cost += m_current.selectionChangeCost(next);
     if (restoreSelection && m_current.selection.shape) {
@@ -403,7 +403,8 @@ bool DesktopRaster::editable() const
     if (!hasLayer(m_current.active) || painting()) return false;
     const auto &layer = m_current.layers[m_current.active];
     return !layer.background && layer.kind == LayerKind::Paint &&
-           (!layer.maskSelected || layer.maskEnabled) && m_current.unlocked(m_current.active, true);
+           (!layer.maskSelected || (layer.maskEnabled && !layer.maskLocked)) &&
+           m_current.unlocked(m_current.active, true);
 }
 
 bool DesktopRaster::canInsertLayer() const
@@ -505,7 +506,8 @@ bool DesktopRaster::setLayerColorLabel(int index, int label)
 
 bool DesktopRaster::setLayerOpacity(int index, int opacity)
 {
-    if (painting() || !hasLayer(index) || opacity < 0 || opacity > 255) return false;
+    if (painting() || !hasLayer(index) || m_current.layers[index].background ||
+        opacity < 0 || opacity > 255) return false;
     if (m_current.layers[index].opacity == opacity) return true;
     auto next = m_current;
     next.layers[index].opacity = opacity;
@@ -527,7 +529,8 @@ bool DesktopRaster::setLayerAlphaLocked(int index, bool locked)
 
 bool DesktopRaster::setLayerBlendMode(int index, BlendMode mode)
 {
-    if (painting() || !hasLayer(index) || !supportsBlendMode(mode)) return false;
+    if (painting() || !hasLayer(index) || m_current.layers[index].background ||
+        !supportsBlendMode(mode)) return false;
     if (m_current.layers[index].blendMode == mode) return true;
     auto next = m_current;
     next.layers[index].blendMode = mode;
@@ -537,7 +540,8 @@ bool DesktopRaster::setLayerBlendMode(int index, BlendMode mode)
 
 bool DesktopRaster::renameLayer(int index, std::u16string name)
 {
-    if (painting() || !hasLayer(index) || name.size() > MaxNameLength) return false;
+    if (painting() || !hasLayer(index) || m_current.layers[index].background ||
+        name.size() > MaxNameLength) return false;
     if (m_current.layers[index].name == name) return true;
     auto next = m_current;
     next.layers[index].name = std::move(name);
