@@ -145,7 +145,9 @@ fun StudioWorkspace(
                         panels = panels, temporaryColor = state.windows.temporaryColor.takeIf { state.studio },
                         content = panel,
                     )
-                    if (!state.studio) {
+                    if (state.studio) {
+                        rememberPanelEvasion(state)
+                    } else {
                         PaintingRails(state, labels, panel)
                         state.windows.temporaryColor?.let { TemporaryQuickColor(state, it) }
                         StudioQuickShapeOverlay(state)
@@ -192,8 +194,9 @@ private fun TemporaryQuickColor(state: StudioState, anchor: PaletteAnchor) {
         val shape = RevoSmoothCornerShape(RevoTheme.corners.panel)
         Box(
             Modifier.dockAt(bounds, 1f).shadow(5.dp, shape, clip = true)
+                .fadeDuringStroke(state, eligible = true)
                 .background(RevoTheme.colors.panel.copy(alpha = state.appearance.panels.floatingOpacity))
-                .blockPainting(),
+                .blockPainting(state.panelEvasion),
         ) { StudioQuickColor(state) }
     }
 }

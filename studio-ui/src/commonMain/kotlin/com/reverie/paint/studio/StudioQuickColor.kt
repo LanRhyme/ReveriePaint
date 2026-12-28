@@ -90,9 +90,9 @@ private fun QuickColorHeader(state: StudioState, onSwap: () -> Unit) {
             if (state.windows.temporaryColor != null) {
                 RevoIconButton(
                     stringResource(Res.string.common_close), { state.windows = state.windows.dismissTemporaryColor() },
-                    size = 22.dp, tint = colors.subText,
-                ) { tint, _ ->
-                    Text("✕", color = tint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    size = 22.dp, iconSize = 14.dp, tint = colors.subText,
+                ) { tint, size ->
+                    Icon(painterResource(Res.drawable.ic_x), null, Modifier.size(size), tint)
                 }
             }
         }

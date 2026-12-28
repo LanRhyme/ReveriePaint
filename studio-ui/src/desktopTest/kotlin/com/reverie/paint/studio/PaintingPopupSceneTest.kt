@@ -17,8 +17,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -30,6 +34,7 @@ import com.reverie.paint.model.FloatingUiConfig
 import com.reverie.paint.model.PanelAlignment
 import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.PanelPosition
+import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.home.StudioTheme
@@ -274,6 +279,80 @@ class PaintingPopupSceneTest {
             assertTrue(tracker.panels.isEmpty())
         } finally {
             scene.close()
+        }
+    }
+
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    @Test fun studioGuideAndTemporaryRailPalettesEvadeStrokesWithoutChangingDockedPanels() {
+        val input = object : CanvasInput {
+            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+                fail("A click on a floating panel reached the canvas")
+            }
+            override fun move(x: Float, y: Float, pressure: Float, time: Long) = Unit
+            override fun up() = Unit
+            override fun cancel() = Unit
+        }
+        for (mode in WorkspaceMode.entries) {
+            val state = StudioState().apply {
+                applyStyle(StudioLayoutStyle(mode, panelPinning = false))
+                appearance.speed = UiAnimationSpeed.OFF
+                document = StudioDocument(
+                    960, 640, listOf(StudioLayer(1L, "Ink", true, false, 255)),
+                    active = 0, canUndo = false, canRedo = false, modified = false,
+                )
+                quickColorAutoHideOnStroke = false
+                if (studio) workspace = workspace.focus(DockItem.QUICK_COLOR)
+            }
+            val tracker = state.panelEvasion
+            fun q(event: KeyEventType) = studioKey(state, KeyEvent(Key.Q, event), false, { fail() }, { fail() })
+            PaintingPanelSceneTest.Panel(1240, 750) {
+                StudioTheme(state, painting = true) {
+                    Box(Modifier.fillMaxSize()) {
+                        StudioWorkspace(state, "Ink", ColorPainter(Color.Black), input, {}, {}, {})
+                        StudioGuideOverlay(state)
+                    }
+                }
+            }.use { panel ->
+                assertTrue(tracker.panels.isEmpty(), mode.name)
+                if (state.studio) {
+                    assertTrue(state.workspace.visible(DockItem.QUICK_COLOR))
+                    state.guidePanelOpen = true
+                } else {
+                    assertTrue(q(KeyEventType.KeyDown))
+                    assertNotNull(state.windows.temporaryColor)
+                }
+                panel.settleDialog()
+                val surface = tracker.panels.single()
+                assertFalse(surface.bounds.isEmpty)
+                val point = FloatArray(2)
+                val near = Offset(surface.bounds.left - 16f, surface.bounds.center.y) - tracker.origin
+                state.viewport.screenToDoc(near.x, near.y, point)
+                tracker.begin(point[0], point[1], 1f, 1f, 12f, null, state.guides.config)
+                assertEquals(PanelFade.Near, surface.fade, mode.name)
+                tracker.up()
+                assertEquals(PanelFade.Near, surface.fade, mode.name)
+                tracker.cancel()
+                assertEquals(PanelFade.Reset, surface.fade)
+                state.appearance.autoHidePanelsOnStroke = false
+                panel.settleDialog()
+                assertTrue(tracker.panels.isEmpty())
+                state.appearance.autoHidePanelsOnStroke = true
+                panel.settleDialog()
+                assertEquals(surface.bounds, tracker.panels.single().bounds)
+                if (state.studio) {
+                    state.guidePanelOpen = false
+                    assertTrue(state.workspace.visible(DockItem.QUICK_COLOR))
+                } else {
+                    panel.click(Res.string.common_close)
+                    assertNull(state.windows.temporaryColor)
+                    assertTrue(q(KeyEventType.KeyDown))
+                    assertNull(state.windows.temporaryColor)
+                    assertTrue(q(KeyEventType.KeyUp))
+                }
+                panel.settleDialog()
+                assertTrue(tracker.panels.isEmpty())
+            }
+            assertNull(tracker.scope)
         }
     }
 

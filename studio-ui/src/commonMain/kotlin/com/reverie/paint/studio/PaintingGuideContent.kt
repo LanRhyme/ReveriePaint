@@ -42,6 +42,7 @@ fun PaintingGuideContent(
     onGuide: (DrawingGuideConfig) -> Unit,
     onToggleLines: () -> Unit,
     onDismiss: () -> Unit,
+    closeIcon: DrawableResource? = null,
     quickShape: @Composable () -> Unit,
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(AssistCenterTab.GUIDES) }
@@ -81,7 +82,14 @@ fun PaintingGuideContent(
                     .clickable(onClick = onDismiss),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("✕", color = RevoTheme.colors.subText, fontSize = 12.sp)
+                if (closeIcon == null) {
+                    Text("✕", color = RevoTheme.colors.subText, fontSize = 12.sp)
+                } else {
+                    Icon(
+                        painterResource(closeIcon), stringResource(Res.string.common_close),
+                        Modifier.size(16.dp), RevoTheme.colors.subText,
+                    )
+                }
             }
         }
 

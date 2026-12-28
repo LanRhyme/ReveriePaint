@@ -49,15 +49,7 @@ internal fun PaintingRails(
     val floating = style.mode == WorkspaceMode.FLOATING
     val colors = RevoTheme.colors
     val density = LocalDensity.current
-    val tracker = state.panelEvasion
-    val scope = rememberCoroutineScope()
-    DisposableEffect(tracker, style.mode, state.tool, state.appearance.autoHidePanelsOnStroke) {
-        tracker.scope = scope
-        onDispose {
-            tracker.cancel()
-            tracker.scope = null
-        }
-    }
+    val tracker = rememberPanelEvasion(state)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val bars = remember(mode, style, maxWidth, maxHeight, display.sliderHeight) {
             paintingBars(

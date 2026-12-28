@@ -83,7 +83,7 @@ class StudioQuickShapeSettingsTest {
             click(Res.string.guide_pill_lines_visible)
             assertTrue(state.guides.config.assistedDrawing)
             assertFalse(state.guides.linesVisible)
-            clickLabel("✕")
+            click(Res.string.common_close)
             assertFalse(state.guidePanelOpen)
             assertTrue(state.quickShapeOptions.arcs)
             assertTrue(state.guides.config.assistedDrawing)

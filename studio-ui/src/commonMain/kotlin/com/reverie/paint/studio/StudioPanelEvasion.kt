@@ -63,7 +63,7 @@ class StudioPanelEvasion internal constructor(private val state: StudioState) {
         x: Float, y: Float, pressure: Float, density: Float, diameter: Float,
         preset: StudioPreset?, guide: DrawingGuideConfig,
     ) {
-        if (panels.isEmpty() || state.studio || !state.appearance.autoHidePanelsOnStroke) return
+        if (panels.isEmpty() || !state.appearance.autoHidePanelsOnStroke) return
         restore?.cancel()
         restore = null
         this.density = density
@@ -133,10 +133,28 @@ class StudioPanelEvasion internal constructor(private val state: StudioState) {
     }
 }
 
+/** One owner per layout keeps the short post-stroke delay alive across floating panel changes. */
+@Composable
+internal fun rememberPanelEvasion(state: StudioState): StudioPanelEvasion {
+    val tracker = state.panelEvasion
+    val scope = rememberCoroutineScope()
+    DisposableEffect(tracker, state.style.mode, state.tool, state.appearance.autoHidePanelsOnStroke) {
+        tracker.scope = scope
+        onDispose {
+            tracker.cancel()
+            tracker.scope = null
+        }
+    }
+    return tracker
+}
+
 /** Register inside placement and rail padding. Opacity never changes hit testing or panel geometry. */
 @Composable
-internal fun Modifier.fadeDuringStroke(state: StudioState, eligible: Boolean): Modifier {
-    if (!eligible || state.studio || !state.appearance.autoHidePanelsOnStroke) return this
+internal fun Modifier.fadeDuringStroke(
+    state: StudioState, eligible: Boolean, allowStudio: Boolean = false,
+): Modifier {
+    // The guide overlay floats over every layout. Docked studio panels never register.
+    if (!eligible || (state.studio && !allowStudio) || !state.appearance.autoHidePanelsOnStroke) return this
     val tracker = state.panelEvasion
     val panel = remember(tracker) { StrokePanel() }
     DisposableEffect(panel) {

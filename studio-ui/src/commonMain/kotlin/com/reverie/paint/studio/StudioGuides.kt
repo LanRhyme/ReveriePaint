@@ -11,6 +11,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.*
 import com.reverie.paint.model.workspace.WorkspaceMode
+import com.reverie.paint.studio.resources.Res
+import com.reverie.paint.studio.resources.ic_x
 import top.reverienook.revo.ui.*
 
 data class StudioGuides(
@@ -70,15 +72,15 @@ internal fun StudioGuidePanel(state: StudioState, dismiss: () -> Unit) {
     val height = state.document.height
     val guides = state.guides
     Box(
-        Modifier.width(328.dp).fadeDuringStroke(state, eligible = true).clip(shape)
+        Modifier.width(328.dp).fadeDuringStroke(state, eligible = true, allowStudio = true).clip(shape)
             .background(RevoTheme.colors.panel.copy(alpha = state.appearance.panels.floatingOpacity))
-            .glassBorder(shape).blockPainting().padding(14.dp),
+            .glassBorder(shape).blockPainting(state.panelEvasion).padding(14.dp),
     ) {
         PaintingGuideContent(
             guides.resolve(width, height), width, height, guides.linesVisible,
             onGuide = { state.guides = state.guides.changed(it, width, height) },
             onToggleLines = { state.guides = state.guides.copy(linesVisible = !state.guides.linesVisible) },
-            onDismiss = dismiss,
+            onDismiss = dismiss, closeIcon = Res.drawable.ic_x,
         ) {
             PaintingQuickShapeSettings(state.quickShapeOptions, useShift = true) { state.quickShapeOptions = it }
         }
