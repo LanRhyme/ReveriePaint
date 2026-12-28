@@ -16,6 +16,7 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import com.reverie.paint.model.TypographyConfig
+import com.reverie.paint.model.layoutVerticalText
 import kotlin.math.abs
 import kotlin.math.ceil
 
@@ -192,99 +193,20 @@ class HorizontalTypographyLayout(private val staticLayout: StaticLayout) : Typog
  * 竖向排版布局类 (CJK 传统直排 / 现代竖排)
  */
 class VerticalTypographyLayout(
-    private val cfg: TypographyConfig,
+    cfg: TypographyConfig,
     private val paint: TextPaint,
-    @Suppress("UNUSED_PARAMETER") private val targetWidth: Int,
+    @Suppress("UNUSED_PARAMETER") targetWidth: Int,
 ) : TypographyDrawLayout {
-
-    private data class GlyphPos(val text: String, val x: Float, val y: Float)
-    private val glyphs = mutableListOf<GlyphPos>()
-    private val layoutWidth: Int
-    private val layoutHeight: Int
-
-    override val width: Int get() = layoutWidth
-    override val height: Int get() = layoutHeight
-
-    init {
-        val displayText = if (cfg.isAllCaps) cfg.text.uppercase() else cfg.text
-        val paragraphs = displayText.split("\n")
-
-        val fontSize = cfg.fontSize.coerceAtLeast(8f)
-        val charStep = (fontSize + cfg.letterSpacingSp).coerceAtLeast(8f)
-        val colWidth = (fontSize * cfg.lineHeightMultiplier.coerceIn(0.8f, 3.0f)).coerceAtLeast(10f)
-
-        val maxBoxH = cfg.boxHeight
-        val lines = if (maxBoxH > 0f) {
-            val maxCharsPerCol = (maxBoxH / charStep).toInt().coerceAtLeast(1)
-            val wrapped = mutableListOf<String>()
-            for (para in paragraphs) {
-                if (para.isEmpty()) {
-                    wrapped.add("")
-                } else {
-                    var idx = 0
-                    while (idx < para.length) {
-                        val end = minOf(idx + maxCharsPerCol, para.length)
-                        wrapped.add(para.substring(idx, end))
-                        idx = end
-                    }
-                }
-            }
-            if (wrapped.isEmpty()) listOf("") else wrapped
-        } else {
-            if (paragraphs.isEmpty()) listOf("") else paragraphs
-        }
-
-        val fm = paint.fontMetrics
-        val baselineInCell = (charStep - (fm.descent - fm.ascent)) * 0.5f - fm.ascent
-
-        val maxChars = lines.maxOfOrNull { it.length }?.coerceAtLeast(1) ?: 1
-        val measuredH = if (maxBoxH > 0f) {
-            maxOf(charStep, maxBoxH)
-        } else {
-            maxOf(40f, maxChars * charStep)
-        }
-        val measuredW = maxOf(40f, lines.size * colWidth)
-
-        layoutWidth = ceil(measuredW).toInt()
-        layoutHeight = ceil(measuredH).toInt()
-
-        for (colIndex in lines.indices) {
-            val line = lines[colIndex]
-            val colX = if (cfg.verticalRtl) {
-                (lines.size - 1 - colIndex) * colWidth
-            } else {
-                colIndex * colWidth
-            }
-            val colCenterX = colX + colWidth * 0.5f
-            val colTotalH = line.length * charStep
-
-            val startY = when (cfg.alignment) {
-                1 -> (measuredH - colTotalH) * 0.5f
-                2 -> measuredH - colTotalH
-                else -> 0f
-            }
-
-            for (charIndex in line.indices) {
-                val ch = line[charIndex]
-                val chStr = ch.toString()
-                val chW = paint.measureText(chStr)
-
-                var posX = colCenterX - chW * 0.5f
-                var posY = startY + charIndex * charStep + baselineInCell
-
-                if (ch in "，。、") {
-                    posX += chW * 0.28f
-                    posY -= charStep * 0.22f
-                }
-
-                glyphs.add(GlyphPos(chStr, posX, posY))
-            }
-        }
+    private val layout = paint.fontMetrics.let { metrics ->
+        layoutVerticalText(cfg, metrics.ascent, metrics.descent) { paint.measureText(it) }
     }
 
+    override val width: Int get() = layout.width
+    override val height: Int get() = layout.height
+
     override fun draw(canvas: Canvas) {
-        for (g in glyphs) {
-            canvas.drawText(g.text, g.x, g.y, paint)
+        for (glyph in layout.glyphs) {
+            canvas.drawText(glyph.text, glyph.x, glyph.baseline, paint)
         }
     }
 }
