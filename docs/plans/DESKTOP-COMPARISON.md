@@ -104,6 +104,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 
 | 入口 | 普通桌面版与 Android 共用的部分 | 验证与边界 |
 |---|---|---|
+| 笔刷工作台 → 素材导入和筛选 | A PaintViewModelBrushIO、ImageImportHelper、BrushStudioTabs、BrushStudioTips，S PaintingPatternGrid，D BrushImage、DesktopBrushAssets、TipFiles。素材导入后保留分类，支持 16 位 PNG 和 JPEG，普通版自定义笔尖也可使用 JPEG | DesktopHighDepthBrushPngTest、DesktopBrushAssetsTest、TipFilesTest、PaintingPanelSceneTest.textureAndBothTipPickersKeepTheirCategoryWhenImportChangesTheSelection |
 | 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、PAT。设置与画布、试画板相连 | DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
 | 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG 和静态 GBR。普通版含 118 个内置纹理和 153 个静态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。动态 GIH 和 KPP 预设仍取决于 Krita 版 |
 | 图层 → 添加或调整滤镜 | S PaintingLayerFilter、D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。可按住画布对比原图、横拖调参、取消预览、修改已有参数和随 ORA 重开 | StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
@@ -283,6 +284,17 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - Linux 和 Windows x64 便携包（Wine64）各取 29 帧。两端素材库各有一张纹理、两个副笔尖。纹理原始亮度和两张 GBR 蒙版覆盖度逐字节匹配，重启后仍选择圆环和五档灰阶纹理。保存时上层的透明度变化范围为 [113, 1231) × [499, 561)，共 29,698 个像素。底层不变，两端解码后两层像素均相同。画布取样区域 [90, 642) × [160, 508) 的对应帧差异均为 0 像素。
 - Windows 第一次运行时，首次打开专业工作区笔刷面板后、文件选择之前，Temurin 17 的 `AWT-EventQueue-0` 在 `jvm.dll` 内出现访问冲突。Java 栈包含 `StudioBrushEditor` 布局。保留崩溃日志后，用同一便携包和独立配置重试，导入和重启阶段均正常结束。仍需原生 Windows 复查，不能由此确定根因。
 - 最初试画板标题在两端因字体度量出现高度差，画布原点纵坐标分别为 113、115 像素。固定窗口区域 [582, 913) × [155, 472) 比对时，圆环、折角两帧分别有 16,986、16,976 个像素不同，其中包含错位的棋盘格。
+
+### 16 位素材、JPEG 笔尖和导入筛选
+
+- 对照 `dae49a3b` 的 `PaintViewModelBrushIO.kt`、`ImageImportHelper.kt`。桌面单独导入 PNG 或 JPEG 时，在解码前按 2 的幂采样到长边不超过 2048 像素，普通版自定义印章再按覆盖面积平均到 512 像素以内。桌面限制源图单边不超过 8192 像素。ImageIO 的奇数边采样向上取整，平台解码器、取样位置、设备内存预算与 Android 可能不同。工程和选区 PNG 不允许通过此途径降位深。
+- 纹理测试图为 40 × 16 灰阶 PNG，原始样本为 0、16384、32768、49344、65535。使用 16 位灰阶带 Alpha 的圆环和 16 位 RGBA 折角作为蒙版副笔尖，尺寸均为 32 × 32。用 8 位等效纹理复测去重，用损坏的 PNG 验证错误提示及选择保留。单测另覆盖透明色键在舍入前匹配、低 Alpha 颜色、空蒙版、错误扩展名、图像尺寸、归档与重载。
+- 专业工作区 950 × 620，先在“自定义”分类取消并重新导入纹理。在“内置”分类导入圆环，当前列表保持内置，切到“自定义”查看。试画后改成折角，再切回圆环，返回画布划线，撤销、重做、保存并重开。普通版自定义主笔尖另从“笔尖外形”导入 64 × 64 灰阶 JPEG 折角，检查覆盖度、试画与保存。
+- Linux x64 使用隔离 Xvfb 显示和 xfwm4 窗口管理器，无窗口管理器时文件框关闭后的首次分类点击曾只恢复焦点。带窗口管理器时主窗口已获焦，首次点击生效。另一次重开后按住笔尖触发长按取色，后续测试将移动前停留缩短到 70 ms，避免与取色手势混淆。
+- JPEG 测试用 64 × 64 灰阶折角。Linux 与 Wine64 下 Windows x64 便携包都储存了与 JPEG 原始灰阶反相逐字节一致的 4096 个覆盖度样本。12 对截图中，画布取样 [90, 642) × [160, 508) 和试画板 [582, 913) × [155, 472) 在对应步骤逐像素相同，完整工作台窗口包含字体和控件差异。上下两层 ORA 解码结果分别一致，底层未改变，绘画层 Alpha 改变 54,689 个像素，撤销回到起点。
+- 16 位素材在 Linux 和 Wine64 下的 Windows x64 便携包均跑通导入、替换和重开。持久化纹理、两支副笔尖的 PNG 与此前等效的 8 位灰阶纹理和 GBR 对照组归一化后逐字节一致。每份 ORA 的绘画层与对照组解码后相同，Alpha 改变 29,698 个像素。重开后在同处落笔有变化，撤销后回到保存时的画面。
+- 33 对截图中，标为画布的步骤取样 [90, 642) × [160, 508)，两端逐像素相同。圆环和折角试画在 [582, 913) × [155, 472) 也一致。换回圆环后试画板均已清空，提示文字位置 [691, 811) × [338, 351) 相差 868 个像素。包含菜单、文字和反馈动画的全窗口截图仍有差异。
+- 16 位素材的 Windows 包复测曾遇两次异常。首次进入笔刷面板时 JVM 抛出 `NoSuchMethodError`，指向 `PaintingBrushEditorLayout`。核对两包内的 `studio-ui-desktop.jar` 字节一致。第二次启动成功，取消后再次打开纹理文件选择框时测试超时。两次均保留失败日志，未计入成功截图。用同一便携包和两份全新测试目录连续完成两轮导入、替换、保存与重开。复测增加了线程记录，两轮保存图层、试画和画布取样均一致，未再出现这两种异常。原因仍未确定，尚无原生 Windows 和 Android 真机验证。
 
 ### 试画板坐标复测
 
