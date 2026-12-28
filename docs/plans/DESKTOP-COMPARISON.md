@@ -72,7 +72,7 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 |---|---|---|---|
 | 驻笔与编辑 | A ui/painting/canvas/QuickShapeEditor 和 panels/QuickShapeTopBar，S PaintingQuickShapeBar，D DesktopShapeReplay。共用顶部提示、变换操作、控制点、识别和插值算法 | 桌面由串行引擎队列重绘，原生暂存手绘，提交时补齐最后一帧。鼠标支持 Shift，实际多指输入仍取决于平台 | StudioQuickShapeTest、PaintingPanelSceneTest、DesktopSessionTest |
 | 绘图辅助 | A ui/painting/panels/DrawingGuidePanel、canvas/CanvasGuidesOverlay 和 CanvasTouchViewAssist，S PaintingGuideContent、PaintingDrawingGuides、PaintingGuideHandles。共用侧边浮窗内容、网格、对称、普通透视、3D 和鱼眼几何 | 桌面按文档宽高保存灭点相对位置，画布外可保留。3D 仅显示。构图线入口在时间轴，桌面浮窗无 Android 背景模糊 | StudioGuideHandlesTest、DesktopGuidePreferencesTest、BufferedGuideStrokeTest、FisheyeStrokeTest |
-| 齿轮 → 画布 | 信息、时长、笔数、图层数、JVM 堆，保存/另存、最近自动保存快照、导图为层、盖印、尺寸、滤镜。水平/垂直翻转轻点镜像视图，长按翻转整份作品并清除该轴视图镜像 | 内存详情能释放可重建缓存，另有清空历史确认。用量只计 JVM 堆。桌面锁定视图时，翻转按钮仍沿用禁用规则 | StudioGearSceneTest、DesktopSessionTest、DesktopTransparencyMaskTest |
+| 齿轮 → 画布 | 信息、时长、笔数、图层数、JVM 堆，保存/另存、最近自动保存快照、导图为层、盖印、尺寸、滤镜。水平/垂直翻转轻点镜像视图，长按翻转整份作品并清除该轴视图镜像，锁定视图时仍可操作 | 内存详情能释放可重建缓存，另有清空历史确认。用量只计 JVM 堆 | StudioGearSceneTest、StudioViewportTest、DesktopSessionTest、DesktopTransparencyMaskTest |
 | 齿轮 → 导出 | PNG、JPEG、无损 WebP、TIFF、满足图层条件时 PSD，保存模板。可独立成帧时进入动画预览并导出 GIF / PNG 序列 ZIP。D `files/DocumentFiles`、`AnimationFiles` | ORA/REVP 走工程保存。无该页的 KRA、MP4、系统相册分享、无限画布选区导出、延时摄影 | DesktopGearTest、StudioGearSceneTest、DesktopSessionTest |
 | 齿轮 → 设置 | 模拟压感与强度、全局笔画平滑与解除预设覆盖，颜料混合切换（D `DesktopSession` 更新文档元数据和引擎状态），进入视图、颜色与手势子页，跳转手写笔、主题、快捷键、插件、更多设置 | 高级设置可重播七步引导，键鼠提示与 Android 触摸手势分开 | StudioGearSceneTest、StudioOnboardingTest、HomeSettingsSceneTest |
 | 新手功能引导 | A `PaintingPage`、`OnboardingSpotlight` 与 S `PaintingOnboardingSpotlight`、`PaintingOnboardingCards`。共用遮罩、弹簧动画、卡片避让、滑块编辑和五套文案。专业工作区在引导期间临时显示贴边工具栏，退出后还原 | D `DesktopPreferences` 分开保存首次布局选择和引导完成状态。旧配置已选布局但缺少引导记录时，默认不强制重播。方向键前后翻页，Enter 前进或完成，Esc 跳过 | PaintingOnboardingSpotlightTest、StudioOnboardingTest、DesktopPreferencesTest |
@@ -493,3 +493,12 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 调整前 Linux 和 Wine64 的变化像素平均坐标分别为 (400, 319)、(400, 313)，左下 [0, 262) × [390, 550) 内均为 0 个。调整后分别为 (207, 426)、(181, 447)，左下分别有 36,192 和 40,010 个变化像素。与同平台旧包相比，打开前、缩窗后和返回后的静帧全窗口一致。Wine64 缩窗前的开画光效仍在窗口边缘，两次全窗口差 41,029 个像素，画布取样一致。新版两端首排预览、缩窗前后画布和返回后作品预览的取样区均一致，四帧全窗口各差 10,690、48,514、14,177 和 4,852 个像素。所有测试作品与原始样本相同。
 - 旧 Windows 包在 Wine64 下第一次打开画廊时，Temurin 17 的 AWT 线程在加载类时于 jvm.dll 内发生访问冲突。第二次缩窗后的客户区仍为 950 × 620，触发尺寸断言。保留日志，两次都未计入。第三次和新版分别重申目标尺寸并检查实际客户区，均完成往返并正常退出。
 - Linux 桌面和共享模块 1,639 项、Android 共享宿主 520 项通过，应用 3,008 项中跳过 33 项，其余通过。Windows x64 便携包在 Wine64 下复跑 748 项，通过 746 项，另外两项因符号链接不可用而跳过。Debug 和双端打包、架构、翻译、JNI 和原生符号检查通过。暂缓 lint，未验证原生 Windows、Android 真机和硬件渲染。
+
+### 锁定视图下的水平与垂直翻转
+
+- 代码 `d6f9cfd0`，对照主分支 `dae49a3b` 的 CanvasTabPage、PaintViewModelLayers、PaintViewModelShortcutActions 和 PaintingPage。锁定视图后仍可点按翻转按钮临时镜像，也可长按翻转画布内容。命令在没有文档和引擎繁忙时仍不可用。整图翻转完成后清除该轴的视图镜像，保留另一轴和锁定状态。
+- StudioViewportTest 检查锁定且已平移、旋转的视图连续翻转两轴时，中心对应的画布坐标不动。StudioGearSceneTest 覆盖三种工作区的点按与长按。DesktopSessionTest 核对视图镜像不改变文档、长按翻转像素、撤销以及引擎忙碌期间的命令状态。
+- 950 × 620 中文专业工作区打开 1440 × 960 双层 ORA。点 (351, 22) 锁定，按 Ctrl+1 再点顺时针旋转，检查原画布与锁图标。在齿轮面板点按水平翻转，再次打开面板检查高亮，长按同一按钮 980 毫秒后撤销。重复垂直方向的点按、长按与撤销，再重做、撤销。解除锁定，确认 Ctrl+1 恢复实际像素大小，最后用 Ctrl+0 重新适配。
+- Linux x64 和 Windows x64 便携包（Wine64）各 17 帧。画布 [90, 642) × [160, 526) 在齿轮面板打开时取至 x = 585（不含）。两端 17 个对应取样区全部一致，全窗口相差 14,262–20,005 个像素。锁图标 [339, 363) × [10, 33) 开关前后相差 146 个像素，锁定期间各帧均保留高亮。锁定后缩放与旋转未改变画布，解除后切换实际像素有 11,339 个像素变化。
+- 点按水平翻转与原图在 x = 366 处的镜像一致，垂直方向取原画面 [163, 527) 的行逆序，与翻转后 [162, 526) 的行一致。点按不出现修改标记，整图翻转后出现标记。按当前缩放比例，整图翻转和视图镜像在水平方向相差 2,097 个像素、最大通道差 12，垂直方向相差 1,822 个像素、最大通道差 9。两端读数相同。撤销、重做和最终重新适配均精确还原对应画面，源 ORA 字节不变。
+- Linux 桌面及共享模块 1,640 项、Android 共享宿主 521 项通过。应用 3,008 项中通过 2,975 项，跳过 33 项。Wine64 桌面 748 项中通过 746 项，因符号链接不可用跳过 2 项。Debug、双端打包、架构、翻译、JNI 与原生符号检查通过。暂缓 lint，未覆盖原生 Windows、Android 真机和数位笔。
