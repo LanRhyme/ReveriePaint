@@ -63,6 +63,7 @@ internal class SelectionToleranceDrag {
         private set
 
     private var filling = false
+    val pendingColorTap get() = initial != 0 && !filling && !visible
 
     fun begin(point: Offset, tolerance: Int, fill: Boolean = false) {
         filling = fill

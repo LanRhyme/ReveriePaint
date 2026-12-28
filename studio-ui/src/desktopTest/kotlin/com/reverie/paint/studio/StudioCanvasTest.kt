@@ -873,6 +873,23 @@ class StudioCanvasTest {
         }
     }
 
+    @Test fun fillStillReceivesMovesBeforeTheToleranceThreshold() {
+        state.tool = StudioTool.Fill
+        ImageComposeScene(900, 700, Density(1f)) {
+            StudioCanvas(state, input, {})
+        }.withScene { scene ->
+            scene.render(0).close()
+            Snapshot.sendApplyNotifications()
+            scene.render(16_000_000L).close()
+            scene.primaryMouse(PointerEventType.Press)
+            scene.primaryMouse(PointerEventType.Move, dx = 11f)
+            assertEquals(2, points.size)
+            assertFalse(state.toleranceDrag.visible)
+            scene.primaryMouse(PointerEventType.Release, dx = 11f)
+            assertTrue(ended)
+        }
+    }
+
     @Test fun horizontalToleranceChangesReachMoveBeforeReleaseAndRestoreBeforeCancellation() {
         state.tool = StudioTool.MagicWand
         val previews = mutableListOf<Int>()
@@ -898,27 +915,40 @@ class StudioCanvasTest {
                     button = if (type == PointerEventType.Move) null else PointerButton.Primary,
                 )
             }
+            for (tool in listOf(StudioTool.MagicWand, StudioTool.SelectSimilar)) {
+                state.tool = tool
+                send(PointerEventType.Press, 450)
+                send(PointerEventType.Move, 461)
+                send(PointerEventType.Release, 461)
+                assertTrue(previews.isEmpty())
+                assertFalse(state.toleranceDrag.visible)
+            }
+            assertEquals(listOf(24, 24), applied)
+            state.tool = StudioTool.MagicWand
             send(PointerEventType.Press, 450)
-            send(PointerEventType.Move, 460)
-            assertFalse(state.toleranceDrag.visible)
-            send(PointerEventType.Move, 465)
+            send(PointerEventType.Move, 461)
+            assertTrue(previews.isEmpty())
+            send(PointerEventType.Move, 462)
             assertTrue(state.toleranceDrag.visible)
-            send(PointerEventType.Move, 490)
-            send(PointerEventType.Release, 495)
-            assertEquals(listOf(24, 24, 34, 36), previews)
-            assertEquals(listOf(36), applied)
+            assertEquals(listOf(24), previews)
+            send(PointerEventType.Move, 487)
+            send(PointerEventType.Release, 492)
+            assertEquals(listOf(24, 34, 36), previews)
+            assertEquals(listOf(24, 24, 36), applied)
             assertFalse(state.toleranceDrag.visible)
             state.tool = StudioTool.SelectSimilar
             send(PointerEventType.Press, 450)
-            send(PointerEventType.Move, 435)
-            send(PointerEventType.Move, 410)
-            assertEquals(26, previews.last())
+            send(PointerEventType.Move, 439)
+            assertEquals(3, previews.size)
+            send(PointerEventType.Move, 438)
+            send(PointerEventType.Move, 413)
+            assertEquals(listOf(36, 26), previews.takeLast(2))
             state.busy = true
             send(PointerEventType.Move, 400)
             assertFalse(state.toleranceDrag.visible)
             assertEquals(36, cancelled.last())
             send(PointerEventType.Release, 400)
-            assertEquals(1, applied.size)
+            assertEquals(3, applied.size)
         }
     }
 

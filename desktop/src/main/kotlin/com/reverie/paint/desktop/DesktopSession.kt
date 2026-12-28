@@ -1340,8 +1340,8 @@ internal class DesktopSession(
                     }
                 }
             }
+            // The canvas sends the first move when the tolerance drag starts. A tap goes straight to finish.
             colorSelection = gesture
-            gesture.start()
             return
         }
         if (tool == StudioTool.EncloseFill) {

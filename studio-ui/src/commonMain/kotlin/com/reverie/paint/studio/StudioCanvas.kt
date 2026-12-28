@@ -570,7 +570,10 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                             mapPoint(point)
                             if (adjusting) state.toleranceDrag.move(point, density, state)
                             draft.constrained = constrained
-                            input.move(doc[0], doc[1], pressure, change.uptimeMillis)
+                            // A wand or similar-color tap uses only the captured down point until release.
+                            if (!adjusting || !state.toleranceDrag.pendingColorTap) {
+                                input.move(doc[0], doc[1], pressure, change.uptimeMillis)
+                            }
                         }
                         last = point
                     }

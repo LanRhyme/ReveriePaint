@@ -87,7 +87,8 @@ internal class DesktopColorSelection(
     private val options: SelectionOptions,
     private val mode: Int,
     private val publish: (CanvasArea?) -> Unit,
-) : DesktopTolerancePreview(engine, options.tolerance) {
+) : DesktopTolerancePreview(engine, initial = 0) {
+    // Zero is outside 1..100 so the first drag sample schedules a preview even at the original tolerance.
     override fun begin(value: Int) = with(options) {
         Core.beginSelectionPreview(similar, x, y, value, sampleLayers, expand, feather, closeGap, smooth, mode)
     }
