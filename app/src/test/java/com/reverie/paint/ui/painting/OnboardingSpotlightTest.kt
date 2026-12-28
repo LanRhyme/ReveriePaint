@@ -7,6 +7,8 @@ package com.reverie.paint.ui.painting
 import androidx.compose.runtime.MonotonicFrameClock
 import com.reverie.paint.model.UiPanelOcclusionTracker
 import com.reverie.paint.model.UiPanelSlot
+import com.reverie.paint.studio.computeCardPosition
+import com.reverie.paint.studio.computeCompactCardPosition
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
