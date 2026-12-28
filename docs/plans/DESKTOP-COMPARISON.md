@@ -33,7 +33,7 @@
 | 自由悬浮 | A ui/painting/FloatingLayoutConfigDialog、S PaintingFloatingLayout、StudioFloatingLayout，W WorkspacePreview。三栏可选边和对齐位置，同槽叠放，比例、间距和顶栏动作可编辑 | Android 可加入插件和更多快捷动作。桌面顶栏只接受 S PaintingToolbar 的 topBarButtons，重复或不支持的 ID 会过滤。面板固定与贴边共用 | StudioFloatingLayoutSceneTest、WorkspacePreviewTest。三栏挤在同槽，缩小窗口后打开颜色面板 |
 | 专业工作区 | A ui/painting/workspace/StudioWorkspace、StudioDrag，S DockWorkspace、DockInteraction，W Workspace、WorkspaceGeometry、DockDrag。拖动、停靠、合并标签、浮窗缩放、锁定、恢复 | A ui/painting/workspace/StudioContent 还有插件窗。S StudioControls 的 studioPanels 未接插件窗，D DesktopPreferences.forDesktop 在导入时过滤。锁定时可临时打开隐藏的画笔等编辑器 | DockWorkspaceSceneTest、DockDragTest。按 Shift 浮出，拖动中 Esc 或失焦，核对原位置和单画布 |
 | 快捷面板 | A ui/painting/PaintingQuickWindows、workspace/StudioContent，S StudioWorkspace、StudioQuickActions。快捷操作、画笔、颜色、OKLCH、图层、混色、参考和时间轴 | 桌面非专业模式的扩展窗共用同一弹层，专业模式可分组。桌面参考面板也承载导航器，时间轴按帧图层工作 | StudioQuickPanelsSceneTest、StudioNavigatorSceneTest、StudioTimelineSceneTest。缩到窄窗切换多个面板，检查焦点和关闭 |
-| 全部工具与固定栏 | A ui/painting/panels/AllToolsPanel、ToolbarCustomizeDialog，S PaintingAllTools、PaintingToolbarCustomizer、StudioAllTools。分组、排序、显隐、重选画笔呼出笔刷库 | 两端提供混合涂抹，默认固定画笔、橡皮擦、涂抹、填充和套索。桌面按 StudioTool 和附加动作枚举，形状及两种渐变可独立选，未列出插件工具及文字编辑 | StudioAllToolsSceneTest、PaintingToolsTest。移空固定栏后从更多恢复，拖动时取消再完成 |
+| 全部工具与固定栏 | A ui/painting/panels/AllToolsPanel、ToolbarCustomizeDialog，S PaintingAllTools、PaintingToolbarCustomizer、StudioAllTools。分组、排序、显隐、重选画笔呼出笔刷库 | 两端提供混合涂抹，默认固定画笔、橡皮擦、涂抹、填充和套索。桌面按 StudioTool 和附加动作枚举，形状及两种渐变可独立选，文字支持快捷键 T，未列出插件工具 | StudioAllToolsSceneTest、PaintingToolsTest。移空固定栏后从更多恢复，拖动时取消再完成 |
 | 测量 | A MeasurePanel、S PaintingMeasure 共享面板、28 dp 端点命中和反色线条。拖动创建，靠近端点可调整，面板可清除或设置线宽 | 屏幕旋转、镜像不改变文档读数。测量不参与保存与撤销 | StudioMeasureTest、StudioAllToolsSceneTest、DesktopSessionTest |
 | 选区 → 全选和保存 | A `PaintViewModelShortcutActions`、`PaintViewModelSelection`、`ReverieCore::selectShape`。S `SelectionDrag` 以整数端点距离计算矩形和椭圆，D `DesktopSession` 复用图层选区与保存路径。Ctrl+A 按图层透明度替换选区。「全选画布」「以图层创建选区」「保存当前选区」均可单独绑定 | 从图层创建会遵循选区面板的组合方式，Ctrl+A 始终替换。普通版不对调整图层提供按内容选择 | SelectionDragTest、StudioShortcutsTest、DesktopSessionTest、DesktopLayerPropertiesTest |
 | 选区 → 边缘和多段套索 | A `PaintViewModelShortcutActions`、`PaintViewModelSelection`，S `StudioKeyboard`、`LassoDraft`，D `DesktopSelectionTools.cpp`。扩展与收缩每次 4 px，可连发。平滑沿用选区面板半径，未设置时取 4 px。羽化固定 8 px。套索可撤点、完成或取消 | 这七项默认不绑定。快捷键从当前蒙版累加，平滑执行先开后闭，单次操作可撤销。面板滑块按原始蒙版重算。桌面还可按 Enter 完成、Esc 取消 | DesktopSelectionCoverageTest、DesktopSessionTest、StudioKeySceneTest |
@@ -110,8 +110,8 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 | 入口 | 普通桌面版与 Android 共用的部分 | 验证与边界 |
 |---|---|---|
 | 笔刷工作台 → 素材导入和筛选 | A PaintViewModelBrushIO、ImageImportHelper、BrushStudioTabs、BrushStudioTips，S PaintingPatternGrid，D BrushImage、DesktopBrushAssets、TipFiles。素材导入后保留分类，支持 16 位 PNG 和 JPEG，普通版自定义笔尖也可使用 JPEG | DesktopHighDepthBrushPngTest、DesktopBrushAssetsTest、TipFilesTest、PaintingPanelSceneTest.textureAndBothTipPickersKeepTheirCategoryWhenImportChangesTheSelection |
-| 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、PAT。支持 16 种纹理混合模式、软纹理、「深度随压感变化」及最小深度。设置与画布、试画板相连 | DesktopTextureBlendTest、DesktopTextureColorTest、DesktopTexturePressureTest、DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
-| 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG、静态 GBR 和一维 GIH。用 PaintingMaskParameters 调整自动笔尖硬度、散布强度、轴向以及水平和垂直随机翻转。图片笔尖保留原蒙版并禁用柔和度。普通版含 118 个内置纹理、153 个静态和 101 个动态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest、DesktopMaskScatterTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。DesktopGihMaskTipTest 和 DesktopMaskPipeTest 覆盖动态副笔尖。KPP 预设仍取决于 Krita 版 |
+| 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、静态无损 WebP、PAT。支持 16 种纹理混合模式、软纹理、「深度随压感变化」及最小深度。设置与画布、试画板相连 | DesktopTextureBlendTest、DesktopTextureColorTest、DesktopTexturePressureTest、DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
+| 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG、静态无损 WebP、静态 GBR 和一维 GIH。用 PaintingMaskParameters 调整自动笔尖硬度、散布强度、轴向以及水平和垂直随机翻转。图片笔尖保留原蒙版并禁用柔和度。普通版含 118 个内置纹理、153 个静态和 101 个动态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest、DesktopMaskScatterTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。DesktopGihMaskTipTest 和 DesktopMaskPipeTest 覆盖动态副笔尖。KPP 预设仍取决于 Krita 版 |
 | 变换 → 多选图层与嵌套组 | A PaintingPage、PaintViewModel.editTargetLayers、ReverieCore::contentBounds，S StudioLayerTree、TransformFrame、StudioTransformDialog，D DesktopTransform。当前层与滑选行合并去重，按非透明像素的联合范围和选区求交，共用中心缩放、旋转、平移和镜像。确认只生成一步历史 | StudioLayerTreeTest、StudioTransformTest、MultiLayerTransformTest、DesktopSessionTest、StudioCanvasTransformSceneTest。桌面和 Android 共用浮条按钮、拖动、手柄和缩放算法。模式菜单支持标准、自由、透视、扭曲和操控变形，前两种可数值输入。StudioPerspectiveTest、DesktopPerspectiveTest 验证角点与投影。StudioMeshTest、DesktopMeshTransformTest、StudioPuppetTest、DesktopPuppetTransformTest 覆盖两类网格、图钉和撤销 |
 | 快捷键 → 滤镜 | A ShortcutCatalog、PaintViewModelShortcutActions、PaintingPage，S StudioShortcuts、StudioCanvasFilter、PaintingFilterLibrary，D DesktopSession。6 个分类、36 个单项、最近滤镜重调与重复应用、按住对比和重置可分别绑定。颜料层支持多选和递归展开组，按选区应用，整批可一次撤销。单独选中滤镜层时编辑该节点 | 桌面跳过隐藏或锁定分支，混合多选只改颜料，不修改调整节点 | StudioFilterShortcutsTest、StudioFilterGestureSceneTest、DesktopSessionTest |
 | 图层 → 落笔提示 | A CanvasTouchViewToolGesture、PaintingPage，S StudioLayerTree、StudioHistory、PaintingActionToast，D DesktopSession。落笔时提示组、滤镜层、锁定或隐藏，提示自行消失，不阻塞下一笔 | 桌面附加蒙版与宿主共用行，禁用蒙版提示隐藏，锁定蒙版提示锁定。透明度锁下尝试擦除提示 Alpha 锁定 | StudioLayerTreeTest、DesktopSessionTest |
@@ -656,11 +656,48 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 ### 文字项、图层历史和重新打开
 
 - 对照主线 dae49a3b 的 PaintViewModelTypography、PaintViewModelProjects、TextLayerHitPolicy、TypographySnap 和 TypographyEngine。75d961627 共用 21 个文字字段、命中范围、磁吸与项目编解码。fc645dca3 共用竖排分列和基线计算，扩展汉字及 emoji 的 UTF-16 代理对占一个字格。d0af617cc 把文字项和光栅投影纳入同一次图层提交。
-- 桌面 REVP 按包含底纸的物理下标与名称绑定文字，兼容旧版单项格式。旧记录缺少下标时仅采用唯一匹配。Android 主线恢复时优先通过名称查找，遇到同名层仍可能选错，尚未验证真机跨端重开。ORA 的 reverie:text-items 保存可编辑字段，其他读取器仍可使用各层 PNG。未知字段、重复 ID 和非法布局不进入桌面历史。每层至多 32 项，单项正文至多 4,096 个 UTF-16 单元。
+- 桌面 REVP 按包含底纸的物理下标与名称绑定文字，兼容旧版单项格式。旧记录缺少下标时仅采用唯一匹配。Android 主线按名称查找时，同名层仍可能选错。本分支后续修复见下一节，真机跨端重开待验证。ORA 的 reverie:text-items 保存可编辑字段，其他读取器仍可使用各层 PNG。未知字段、重复 ID 和非法布局不进入桌面历史。每层至多 32 项，单项正文至多 4,096 个 UTF-16 单元。
 - DesktopTextLayerTest 通过真实 JNI、DocumentFiles 和 RecoveryStore 在 2 × 2 透明画布写入同名图层，包含中英文、换行、补充平面字符和第二个旋转竖排对象。使用已知像素数组隔离字形绘制影响。关闭后分别打开 REVP、ORA 和恢复副本，核对内容与图层像素，再改一次并撤销。首次实测发现只有文字扩展时 ORA 命名空间落在图层上，触发另存保护。修正为根节点声明，补充纯文字扩展回归，原有未知属性保护保留。
-- 另测同像素的文字变更、过时提交、复制分组后独立 ID、锁与蒙版、栅格化、清空最后一个文字项和逐次撤销重做。带可编辑文字的文档暂时限制全画布几何变更，文字层需要先栅格化再执行像素级变换和合并。尚未接入桌面输入面板或字形绘制。
+- 另测同像素的文字变更、过时提交、复制分组后独立 ID、锁与蒙版、栅格化、清空最后一个文字项和逐次撤销重做。带可编辑文字的文档暂时限制全画布几何变更，文字层需要先栅格化再执行像素级变换和合并。当时只验证文档读写与历史，界面实测见下一节。
 - Linux 与共享模块 1,823 项、Android 共享宿主 586 项通过，应用通过 2,975 项，跳过 33 项。Wine64 通过 821 项，两项符号链接用例跳过。Android Debug、两端便携包、翻译、架构、118 项桌面 JNI、Android 双 ABI 导出与依赖检查通过。暂缓 lint。这里验证的是文档读写与历史，未做文字界面截图对照。
+
+### 文字输入、旋转与同层编辑
+
+- 对照 Android dae49a3b 的 TypographyPanel、FontPickerDialog、TypographyEngine、PaintViewModelTypography 和 PaintViewModelProjects。S StudioTypographyPanel 和 StudioTextFontDialog 沿用 RevoUI 主题、原工具面板与五套语言资源。S StudioTypography、StudioTextGesture 和 StudioTextOverlay 负责选择、移动、缩放文字框、旋转与吸附。图层详情可继续编辑单项、追加、删除或栅格化。
+- D DesktopTypography（8553b2284）以 Java2D 排版，共用竖排分列算法及内置霞鹜文楷。预览通过独立栈合成，不写实时图层。D DesktopFontStore（0b037748b）按文件内容标识导入字体。9b9f947e8 共用历史字体名映射，桌面只从本地目录解析 ID，不按外部作品给出的路径打开文件。换设备后缺少同一字体时保留投影，实际编辑会重新排版。
+- Windows x64 便携包在 Wine64、Linux x64 在 Xvfb 下分别用 Robot 操作专业、贴边、悬浮布局，窗口 950 × 620，软件渲染。打开带底纸和 Ink 的 720 × 480 ORA，按 T 输入 kmp，Ctrl+Enter、撤销、重做，旋转后取消，拖动 50 × 60 窗口像素后确认并保存。在同层输入 ui，焦点仍在输入框时按 Ctrl+S。
+- 共 45 组截图，专业画布取样 [91,642) × [160,452)，其余两种取 [75,880) × [118,422)。42 组取样区一致。差异出现在空文本提示，专业差 3,588 像素，贴边和悬浮各差 6,310。全窗口每组差 77 至 19,126 像素。六份作品的原图层均未改变，文字层各有 1,394 个可见像素，kmp 占 998，ui 占 396。按布局比较，除随机 ID 外文字项一致，文字层与合成图逐像素一致。
+- 字体导入窗口测试在两端分别打开 Swing 文件选择器，依次提交错误扩展名、损坏的 TTF、有效的 DejaVu Sans Mono。脚本在选择器中设置测试文件并触发确认。前两步保留字体选择面板，最后选中导入的字体。11 组画布取样 [115,635) × [155,425) 中 6 组一致，差异出现在提示和字体面板。检查两份 ORA，均只保存基于内容的字体 ID，无外部路径，文字层各 1,257 个可见像素，文字层与合成图逐像素一致。
+- Wine64 首次提交第二个测试文件时卡住，等待选择器显示稳定后重跑通过。贴边布局有一次 Windows JRE 在载入 BasicTextField 的类时崩溃，保留错误日志，未修改程序后再跑通过。两处仍需原生 Windows 复测。
+- 653e9eeb7 修正系统字体回退。Wine64 包内 JRE 的逻辑等宽体对 kmp 返回三个字形 0，实际枚举的 DejaVu Sans Mono 能提供字形。桌面先检查逻辑字体能否显示基本拉丁字符，再按类别寻找可用的本机字体，保留内置字体兜底。
+- 两端实窗输入 kmp，切到等宽体，Esc 关闭并重开后仍保持选中。切回内置字体，测试方向、字号、颜色的打开与退出，选从右到左竖排后确认、保存。21 组取样 [115,635) × [155,425) 中 8 组一致。等宽预览差 2,548 像素，提示及各弹窗差 248 至 36,649 像素。切回内置字体的画布、竖排预览、确认、保存均一致。解包两份 ORA，竖排方向正确，各 998 个可见文字像素，文字层和合成图逐像素一致。
+- 仍有平台差异。Android 使用 StaticLayout 和 Bitmap，桌面直接在 Java2D 上旋转文字。系统字体、字距、长行换行、抗锯齿与输入法尚未做真机同屏对照。整图几何操作仍需要先栅格化文字。
+
+### 纹理与蒙版笔尖的迟到回调和无损 WebP
+
+- 素材导入在后台读取文件。此前等待时手选另一项或关窗，旧回调仍可能重新选中刚导入的素材。S PaintingPatternPicker 和 PaintingMaskTips 在关闭选择器或离开组合时取消旧回调对选择和提示的影响。已入库的素材仍保留。PaintingPanelSceneTest 用纹理、主笔尖、蒙版副笔尖分别验证关闭后重开、点选其他素材、乱序返回及忙时重复点击。
+- D DesktopBrushAssets 复用 FlatImageReader，验证单块 VP8L 后按笔刷长边上限采样，再归一为 PNG。DesktopBrushAssetsTest 从作品导出实际 WebP，分别导入纹理和笔尖，移除测试源文件后重建素材库，核对低透明度颜色和副笔尖蒙版。3,000 × 16 样本采样至 1,500 × 8。拒绝 VP8X 和截断文件后原素材仍可恢复。扩展格式、有损和动画不在支持范围。
+
+### 剪贴板、粘贴变换与动画帧显示
+
+- 桌面代码 28cd91d45。对照 Android dae49a3b 的 PaintViewModelClipboard 和画布变换入口。D DesktopClipboard 仅在用户执行复制或剪切时替换系统图片。复制前裁去透明边缘，空白选区和禁止剪切的图层不覆盖原剪贴板。写入失败时不清图层。应用内保留坐标，其他应用能取标准图片。外部图片按选区或画布放置，优先保证放得下的图片在进入变换前不被裁掉。大于画布的方向仍会居中裁切。Android 使用文档内剪贴板。
+- S StudioCanvasTransform 与 D DesktopSession 在普通绘画层先暂存独立像素，确认才合成，选区覆盖率只进入一次。Esc、切层和文档变更释放临时数据。锁定层等不可直接编辑的目标先在根级新增粘贴层，进入普通变换，取消保留该层。StudioActionToast 复用原有画布提示，仅在实际建层时显示新图层文案。
+- StudioCanvasTransformSceneTest 覆盖未移动和回到初始位置时的画布渲染。DesktopClipboardTest、DesktopSessionTest 和 DesktopClipboardTransformTest 验证低透明度、羽化、右下角、跨文档、写入失败、取消、整步撤销重做、仿射、透视、网格和操控变形。DesktopTransformFrameProjectionTest 用不透明顶层遮住活动层，比对独显和洋葱皮模式的预览与提交结果，并验证不改变实时瓦片缓存。两条路径共用 FrameView 的图层顺序和着色计算。
+- Linux 与 Wine64 各在独立窗口中画一笔，保存、剪切、再保存空层，原位粘贴后按 Esc，重新粘贴并按 12 次 Shift + →，确认、撤销、重做、保存。两端各取 13 帧，画布区域 [95,580) × [160,405) 逐像素一致，全窗口仍有 14,239 或 15,454 个像素不同。初始预览避开变换框和中心标记的笔迹取样与原稿一致。解包确认中间画层全透明，最终画层 2,729 个可见像素，与原稿整层右移 120 像素完全一致，纸层不变，两端画层和合成图一致。
+
+### 自由加折线的首笔闭合
+
+- 桌面代码 259b9caca。对照 Android dae49a3b 的 CanvasTouchViewToolGesture。此前 LassoDraft.release 在当前笔画计入已提交顶点之前调用 finish，首笔闭环传出空数组。已有至少三个顶点时保留原有轮廓，其余情况先记录本段再判断闭合。LassoDraftTest 新增六项，覆盖首笔、已有一到三个点、吸附边界、超出半径、取消与超限。
+- 实窗使用 950 × 620 的中文专业布局，画布 720 × 480，预设套索子模式「自由＋折线」。按下 (205,240)，拖过 (403,240)、(403,365)、(205,365)，在 (208,242) 抬起。切到填充后点击 (285,280)，撤销、重做、取消选择并保存。Linux 修复前检查 ORA，整层 345,600 个像素全被涂蓝。修复后 Linux 与 Wine64 各填充 40,733 个像素，选区外透明，纸层不变。两端画层和合成图逐像素一致。
+- 10 组截图，区域 [111,519) × [195,409) 有 8 组一致。拖动中相差 21,673 像素，刚闭合相差 13,878 像素，切换到填充、填色、撤销、重做、取消选择和保存时均一致。选区预览的动态纹理还需进一步核对。
+
+### 本轮验证范围
+
+- 28cd91d45 的 Linux 与共享模块 1,891 项、Android 共享宿主 601 项通过。应用通过 2,980 项，跳过 33 项。Windows x64 便携包在 Wine64 下通过 853 项，3 项因无法创建符号链接而跳过。启用 JNI 检查时，Windows JRE 的字体排版和 FreeType 调用有警告，保留原日志。
+- Android Debug、Linux 和 Windows 普通包及便携包均构建成功。翻译、架构、122 项桌面 JNI 声明、编译描述符、导出及运行库检查通过。Android 两种 ABI 所需的 430 个 JNI 符号齐全，仍保留三个退役导出。原生依赖闭包检查通过。按要求暂缓 lint，未修改 CI。
+- 文字、字体、剪贴板和套索共 100 组实窗对照，77 组画布取样一致。其余 23 组涉及空文字提示、字体、属性和颜色面板、选区预览。统计按各场景取样区计算，全窗口仍有差异。
+- 窗口截图来自软件渲染。Windows 便携包由 Wine64 运行。Android 本轮限于主分支代码核对、共用模块、宿主测试和构建。以上结果不能说明原生 Windows 和 Android 真机已经匹配。
 
 ### 仍需对齐的主分支流程
 
-- 按主线 Tool.TEXT、TypographyPanel 和画布手势接入输入、已有文字编辑、吸附与变换、预览、保存和导出。继续核对原生 Windows、Android 真机、数位笔和硬件渲染。
+- 继续核对自定义字体跨设备重开、中文输入法组合文本、选区交互、复杂混排与导出，补原生 Windows、Android 真机、数位笔和硬件渲染实测。
