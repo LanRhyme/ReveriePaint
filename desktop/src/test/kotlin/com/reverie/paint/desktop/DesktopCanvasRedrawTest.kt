@@ -49,16 +49,16 @@ class DesktopCanvasRedrawTest {
 
     @Test fun shortcutsRefreshOnlyWhileAttachedAndCanResumeAfterReturningToTheCanvas() {
         val canvas = Canvas()
-        val delivered = CountDownLatch(1)
+        val delivered = CountDownLatch(2)
         val redraw = CanvasRedraw { if (it === canvas) delivered.countDown() }
         EventQueue.invokeAndWait {
             redraw.attach(canvas)
-            redraw.request()
+            redraw.shortcutHandled()
             redraw.close()
-            redraw.request()
+            redraw.shortcutHandled()
             assertTrue(canvas.mouseListeners.isEmpty())
             redraw.attach(canvas)
-            redraw.request()
+            redraw.shortcutHandled()
         }
         try {
             assertTrue(delivered.await(5, TimeUnit.SECONDS))

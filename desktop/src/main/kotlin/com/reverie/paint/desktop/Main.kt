@@ -119,7 +119,7 @@ fun main(args: Array<String>) {
             title = if (controller.painting) "${controller.title} — ReveriePaint" else "ReveriePaint",
             state = windowState, icon = logo,
             onPreviewKeyEvent = { event ->
-                controller.key(event).also { handled -> if (handled) canvasRedraw?.request() }
+                controller.key(event).also { handled -> if (handled) canvasRedraw?.shortcutHandled() }
             },
         ) {
             DisposableEffect(window) {

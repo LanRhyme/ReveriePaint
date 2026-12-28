@@ -22,11 +22,16 @@ internal fun desktopCanvasRedraw(): CanvasRedraw? {
 
 internal fun GraphicsApi.isSoftware() = this == GraphicsApi.SOFTWARE_FAST || this == GraphicsApi.SOFTWARE_COMPAT
 
-/** A single trailing presentation on the EDT. Never synthesize pointer events or interrupt captured strokes. */
+/** Coalesce presentations on the EDT without synthesizing pointer events or interrupting captured strokes. */
 internal class CanvasRedraw(redraw: (Component) -> Unit) : MouseAdapter(), AutoCloseable {
     private var target: Component? = null
     // A retry in the first 80 ms can race a slow software frame under load.
-    private val pending = Timer(180) { target?.let(redraw) }.apply { isRepeats = false }
+    private var remaining = 0
+    // In a cold floating workspace the first palette can take over 360 ms to compose.
+    private val pending = Timer(360) { event ->
+        if (--remaining <= 0) (event.source as Timer).stop()
+        target?.let(redraw)
+    }.apply { initialDelay = 180 }
 
     fun attach(surface: Component) {
         check(target == null)
@@ -34,16 +39,29 @@ internal class CanvasRedraw(redraw: (Component) -> Unit) : MouseAdapter(), AutoC
         surface.addMouseListener(this)
     }
 
-    fun request() {
-        if (target != null) pending.restart()
+    fun shortcutHandled() {
+        if (target == null) return
+        // The first presentation can still be composing the temporary palette on a cold start.
+        // Let one more tick present it. Key repeat must not keep delaying the first tick.
+        remaining = 2
+        pending.start()
     }
 
-    override fun mouseExited(event: MouseEvent) = request()
+    override fun mouseExited(event: MouseEvent) {
+        if (target == null) return
+        remaining = maxOf(remaining, 1)
+        pending.restart()
+    }
 
-    override fun mouseEntered(event: MouseEvent) = pending.stop()
+    override fun mouseEntered(event: MouseEvent) = cancel()
+
+    private fun cancel() {
+        pending.stop()
+        remaining = 0
+    }
 
     override fun close() {
-        pending.stop()
+        cancel()
         target?.removeMouseListener(this)
         target = null
     }
