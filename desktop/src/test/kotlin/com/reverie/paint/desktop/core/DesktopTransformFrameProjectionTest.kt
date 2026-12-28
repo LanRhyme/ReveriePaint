@@ -3,6 +3,7 @@ package com.reverie.paint.desktop.core
 
 import com.reverie.paint.desktop.DesktopFrameProjection
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.model.PuppetPin
 import com.reverie.paint.model.PuppetWarpGeometry
 import com.reverie.paint.studio.FrameProjection
@@ -94,6 +95,33 @@ class DesktopTransformFrameProjectionTest {
         }
     }
 
+    @Test fun spatialFilterSamplesSelectedGhostsBeforeTintingAndSharesNoHistoryWithPreview() {
+        open()
+        assertTrue(Core.setSelection(5, 5, 60, 47))
+        val original = frame(onion)
+        val info = Core.info()
+        val targets = intArrayOf(1, 2)
+        val blur = LayerAdjustment.Gaussian.encode(listOf(6))
+        val view = onion.transformView()
+        fun preview(compare: Boolean) = assertNotNull(
+            Core.renderPixelFilterPreview(width, height, targets, blur, original = compare, frame = view),
+        )
+        val filtered = preview(false)
+        assertFalse(original.contentEquals(filtered))
+        val onlyActive = assertNotNull(Core.renderPixelFilterPreview(width, height, 2, blur, frame = view))
+        assertFalse(filtered.contentEquals(onlyActive))
+        assertContentEquals(original, preview(true))
+        assertNotNull(Core.renderPixelFilterPreview(32, 20, targets, blur, frame = view))
+        assertEquals(info, Core.info())
+        assertEquals(0, onion.begin(rects, false))
+        assertTrue(Core.applyPixelFilter(targets, blur))
+        assertContentEquals(filtered, frame(onion))
+        assertTrue(Core.undo())
+        assertContentEquals(original, frame(onion))
+        assertTrue(Core.redo())
+        assertContentEquals(filtered, frame(onion))
+    }
+
     @Test fun malformedOrStaleFrameDoesNotChangeTheLiveProjection() {
         open()
         val bounds = assertNotNull(Core.transformBounds(active))
@@ -104,7 +132,10 @@ class DesktopTransformFrameProjectionTest {
             intArrayOf(2, 0, 0, 2, red), intArrayOf(2, 0, 0, Int.MAX_VALUE, red),
             intArrayOf(2, 0, 0) + IntArray(42),
         )
+        val invert = LayerAdjustment.Invert.encode()
         for (view in invalid) {
+            assertNull(Core.renderPixelFilterPreview(width, height, 2, invert, frame = view))
+            assertNull(Core.renderPixelFilterPreview(width, height, active, invert, original = true, frame = view))
             assertNull(Core.renderLayersTransform(
                 width, height, active, bounds, 4f, 0f, 1f, 1f, 0f, true, frame = view,
             ))

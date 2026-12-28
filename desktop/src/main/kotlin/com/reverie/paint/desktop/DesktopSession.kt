@@ -936,6 +936,7 @@ internal class DesktopSession(
         val original = state.document
         val indices = targets.toIntArray()
         val single = indices.singleOrNull() == original.active
+        val frame = state.flipbook.display.projection(original)?.let { DesktopFrameProjection(it).transformView() }
         return DesktopEditPreview(
             original, engine, ::publish, onFailure, maxSide = Core.MAX_CANVAS_PREVIEW_SIDE,
         ) { w, h, plan ->
@@ -945,9 +946,9 @@ internal class DesktopSession(
                     w, h, original.active, NodeAction.SetAdjustment.code, filter.value, plan.original, filter.mapping,
                 )
                 single -> Core.renderPixelFilterPreview(
-                    w, h, original.active, filter.value, plan.original, filter.mapping,
+                    w, h, original.active, filter.value, plan.original, filter.mapping, frame,
                 )
-                else -> Core.renderPixelFilterPreview(w, h, indices, filter.value, plan.original, filter.mapping)
+                else -> Core.renderPixelFilterPreview(w, h, indices, filter.value, plan.original, filter.mapping, frame)
             }
         }
     }

@@ -277,6 +277,7 @@ struct LayerArea {
 struct PixelFilter {
     Layer config;
     std::vector<Pixel> samples;
+    std::optional<FrameView> frame;
     bool original = false;
     // Projection reads both a paint layer and its live clones from the same filtered source.
     std::array<int, MaxLayers> sources{};

@@ -134,7 +134,7 @@ bool DesktopRaster::preparePixelFilter(PixelFilter &plan, const int *indices, in
 {
     if (painting() || !indices || count < 1 || count > int(m_current.layers.size())) return false;
     const Adjustment filter(plan.config.argument);
-    if (!filter.valid(plan.config.mapping)) return false;
+    if (!filter.valid(plan.config.mapping) || (plan.frame && !plan.frame->valid(m_current))) return false;
     plan.sources.fill(-1);
     for (int k = 0; k < count; ++k) {
         const int i = indices[k];
@@ -192,8 +192,8 @@ bool DesktopRaster::renderPixelFiltersRow(LayerArea &area, PixelFilter &plan, co
         const int sy = (2 * row + 1) * height / (2 * m_current.height);
         return selectionBlend(src, adjusted(plan, filter, src, x, row, sy * width + sx, locked), amount);
     };
-    return renderLayerPreviewRow<MaxCanvasPreviewSide>(area, m_current, width, height, y, out,
-                                                        wholeLayers, select, adjust);
+    return renderLayerPreviewRow<MaxCanvasPreviewSide>(area, m_current, width, height, y, out, wholeLayers,
+                                                       select, adjust, plan.frame ? &*plan.frame : nullptr);
 }
 
 bool DesktopRaster::applyPixelFilter(int index, Pixel value, const Mapping &mapping)

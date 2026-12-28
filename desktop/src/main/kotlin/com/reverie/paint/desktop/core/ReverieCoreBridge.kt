@@ -406,10 +406,11 @@ object ReverieCoreBridge {
 
     /** Direct edits target only the active paint plane. Neither preview nor comparison mutates history. */
     fun renderPixelFilterPreview(
-        width: Int, height: Int, index: Int, value: Int, original: Boolean = false, mapping: LayerMapping? = null,
+        width: Int, height: Int, index: Int, value: Int, original: Boolean = false,
+        mapping: LayerMapping? = null, frame: IntArray? = null,
     ): ByteArray? {
         if (mapping != null && mapping.filter.encode() != value) return null
-        return pixelFilterPreview(width, height, index, value, original, mapping?.packet())
+        return pixelFilterPreview(width, height, index, value, original, mapping?.packet(), frame)
     }
 
     fun applyPixelFilter(index: Int, value: Int, mapping: LayerMapping? = null): Boolean =
@@ -418,10 +419,10 @@ object ReverieCoreBridge {
     /** One projection and one undo transaction for an explicit set of paint layers. */
     fun renderPixelFilterPreview(
         width: Int, height: Int, indices: IntArray, value: Int, original: Boolean = false,
-        mapping: LayerMapping? = null,
+        mapping: LayerMapping? = null, frame: IntArray? = null,
     ): ByteArray? {
         if (indices.size !in 1..MAX_LAYERS || mapping != null && mapping.filter.encode() != value) return null
-        return pixelFiltersPreview(width, height, indices, value, original, mapping?.packet())
+        return pixelFiltersPreview(width, height, indices, value, original, mapping?.packet(), frame)
     }
 
     fun applyPixelFilter(indices: IntArray, value: Int, mapping: LayerMapping? = null): Boolean =
@@ -429,13 +430,13 @@ object ReverieCoreBridge {
             filterPixelLayers(indices, value, mapping?.packet())
 
     private external fun pixelFiltersPreview(
-        width: Int, height: Int, indices: IntArray, value: Int, original: Boolean, mapping: IntArray?,
+        width: Int, height: Int, indices: IntArray, value: Int, original: Boolean, mapping: IntArray?, frame: IntArray?,
     ): ByteArray?
 
     private external fun filterPixelLayers(indices: IntArray, value: Int, mapping: IntArray?): Boolean
 
     private external fun pixelFilterPreview(
-        width: Int, height: Int, index: Int, value: Int, original: Boolean, mapping: IntArray?,
+        width: Int, height: Int, index: Int, value: Int, original: Boolean, mapping: IntArray?, frame: IntArray?,
     ): ByteArray?
 
     private external fun filterPixels(index: Int, value: Int, mapping: IntArray?): Boolean

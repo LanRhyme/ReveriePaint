@@ -66,7 +66,7 @@ bool DesktopRaster::renderLayerPreviewRow(LayerArea &area, const Document &doc, 
         }
     };
     const Pixel *line = pixels;
-    if (frame) {
+    if (frame && !wholeLayers) {
         frame->visit([&](int index, const Pixel *tint) { draw(index, pixels, sourceRow(y), tint); });
     } else if (doc.filterMargin || wholeLayers) {
         // Compute the sampled projection once per request, not once per row. Tone and transform
@@ -75,9 +75,15 @@ bool DesktopRaster::renderLayerPreviewRow(LayerArea &area, const Document &doc, 
             area.rect = {0, 0, width, height};
             area.scale = std::min({1.0, double(width) / doc.width, double(height) / doc.height});
             area.pixels.assign(width * height, 0);
-            compositeStack<0>(doc, area.pixels.data(), width * height, 0, 0, cols, [&](int i, Pixel *target) {
-                for (int r = 0; r < height; ++r) draw(i, target + r * width, sourceRow(r));
-            }, &area);
+            // Finish each selected plane before reusing the spatial filter's one source buffer.
+            const auto drawPlane = [&](int i, Pixel *target, const Pixel *tint = nullptr) {
+                for (int r = 0; r < height; ++r) draw(i, target + r * width, sourceRow(r), tint);
+            };
+            if (frame) {
+                frame->visit([&](int i, const Pixel *tint) { drawPlane(i, area.pixels.data(), tint); });
+            } else {
+                compositeStack<0>(doc, area.pixels.data(), width * height, 0, 0, cols, drawPlane, &area);
+            }
         }
         if (area.pixels.size() != size_t(width * height)) return false;
         line = area.pixels.data() + y * width;

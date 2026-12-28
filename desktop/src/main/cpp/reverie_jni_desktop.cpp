@@ -314,6 +314,20 @@ bool readGhosts(JNIEnv *env, jintArray ghosts, FrameView &view, int start = 0)
     return true;
 }
 
+bool readPreviewFrame(JNIEnv *env, jintArray packet, std::optional<FrameView> &frame)
+{
+    if (!packet) return true;
+    if (env->GetArrayLength(packet) < 3) return false;
+    jint header[3];
+    env->GetIntArrayRegion(packet, 0, 3, header);
+    if (env->ExceptionCheck()) return false;
+    auto &view = frame.emplace();
+    view.active = header[0];
+    view.background = header[1];
+    view.tint = header[2];
+    return readGhosts(env, packet, view, 3);
+}
+
 jint beginTiles(JNIEnv *env, jintArray out, bool forceFull, const FrameView &view)
 {
     constexpr int capacity = reverie::DirtyRectList::kCapacity * 4;
@@ -767,9 +781,11 @@ JNIEXPORT jbyteArray BRIDGE(adjustmentPreview)(JNIEnv *env, jobject, jint width,
 }
 
 JNIEXPORT jbyteArray BRIDGE(pixelFilterPreview)(JNIEnv *env, jobject, jint width, jint height,
-                                                jint index, jint value, jboolean original, jintArray data)
+                                                jint index, jint value, jboolean original, jintArray data,
+                                                jintArray frameView)
 {
     PixelFilter plan;
+    if (!readPreviewFrame(env, frameView, plan.frame)) return nullptr;
     plan.config.argument = Pixel(value);
     plan.original = original != JNI_FALSE;
     if (!edit([&] { return readMapping(env, data, plan.config.mapping); })) return nullptr;
@@ -787,12 +803,14 @@ JNIEXPORT jboolean BRIDGE(filterPixels)(JNIEnv *env, jobject, jint index, jint v
 }
 
 JNIEXPORT jbyteArray BRIDGE(pixelFiltersPreview)(JNIEnv *env, jobject, jint width, jint height,
-                                                 jintArray indices, jint value, jboolean original, jintArray data)
+                                                 jintArray indices, jint value, jboolean original, jintArray data,
+                                                 jintArray frameView)
 {
     int rows[MaxLayers];
     const int count = readLayerIndices(env, indices, rows);
     if (count < 1) return nullptr;
     PixelFilter plan;
+    if (!readPreviewFrame(env, frameView, plan.frame)) return nullptr;
     plan.config.argument = Pixel(value);
     plan.original = original != JNI_FALSE;
     if (!edit([&] { return readMapping(env, data, plan.config.mapping); })) return nullptr;
@@ -877,17 +895,7 @@ JNIEXPORT jbyteArray BRIDGE(renderLayersTransform)(JNIEnv *env, jobject, jint wi
         !readPuppet(env, puppet, transform))
         return nullptr;
     DesktopRaster::TransformPreview preview;
-    if (frameView) {
-        if (env->GetArrayLength(frameView) < 3) return nullptr;
-        jint header[3];
-        env->GetIntArrayRegion(frameView, 0, 3, header);
-        if (env->ExceptionCheck()) return nullptr;
-        auto &view = preview.frame.emplace();
-        view.active = header[0];
-        view.background = header[1];
-        view.tint = header[2];
-        if (!readGhosts(env, frameView, view, 3)) return nullptr;
-    }
+    if (!readPreviewFrame(env, frameView, preview.frame)) return nullptr;
     auto frame = renderPreview<MaxCanvasPreviewSide>(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
         return g_core.renderLayersTransformRow(area, preview, rows, count, rect, transform, width, height, y, row);
     });

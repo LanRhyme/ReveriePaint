@@ -2301,6 +2301,35 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun directFilterAndCompareRespectCurrentAndOnionFrameVisibility() {
+        createFilterLayers()
+        event { session.showFrames(FrameDisplay(FrameMode.CURRENT)) }
+        waitForIo()
+        val solo = previewInvertedDots(listOf(2), Color.Transparent, Color.Transparent, Color.Yellow)
+        val plan = PixelFilterPlan(LayerAdjustment.Invert.encode())
+        event { solo.preview.request(PixelFilterPreview(plan, original = true)) }
+        waitForEditPreview(solo.preview)
+        val comparison = assertNotNull(solo.preview.image).toPixelMap()
+        for (x in listOf(6, 18, 30)) assertEquals(pixel(x, 8), comparison[x, 8].toArgb())
+        confirmInvertedDots(solo)
+        assertFilterDots(Color.Transparent, Color.Transparent, Color.Yellow)
+        edit { command(Command.Undo) }
+        assertFilterDots(Color.Transparent, Color.Transparent, Color.Blue)
+
+        edit { layer(LayerEdit.Select(1)) }
+        event {
+            state.markedLayerIds = setOf(state.document.layers.first().id)
+            session.showFrames(FrameDisplay(FrameMode.ONION, onion = OnionSettings(next = 0, opacity = 255, tint = 0)))
+        }
+        waitForIo()
+        val onion = previewInvertedDots(listOf(0, 1), Color.Cyan, Color.Magenta, Color.Transparent)
+        confirmInvertedDots(onion)
+        assertFilterDots(Color.Cyan, Color.Magenta, Color.Transparent)
+        edit { command(Command.Undo) }
+        assertFilterDots(Color.Red, Color.Green, Color.Transparent)
+    }
+
+    @Test
     fun multipleLayerFilterCancelsOrCommitsTogetherAndRepeatUsesTheNewTargets() {
         selectFirstTwoDots()
         val original = state.document
