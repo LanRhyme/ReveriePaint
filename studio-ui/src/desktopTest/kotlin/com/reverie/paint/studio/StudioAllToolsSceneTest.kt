@@ -145,6 +145,10 @@ class StudioAllToolsSceneTest {
             rail.click(Res.string.tool_measure)
             assertEquals(StudioTool.Measure, rail.state.tool)
             rail.click(Res.string.style_tools)
+            rail.click(Res.string.tool_zoom)
+            assertEquals(StudioTool.Zoom, rail.state.tool)
+            assertNull(rail.find(Res.string.tool_all_tools_title))
+            rail.click(Res.string.style_tools)
             rail.click(Res.string.tool_crop)
             assertEquals(listOf(Command.Crop), rail.commands)
             assertNull(rail.find(Res.string.tool_all_tools_title))
@@ -154,6 +158,20 @@ class StudioAllToolsSceneTest {
             rail.click(Res.string.style_tools)
             rail.escape()
             assertNull(rail.find(Res.string.tool_all_tools_title))
+        }
+    }
+
+    @Test fun zoomToolCanBePinnedSeparatelyFromZoomIn() {
+        Rail(WorkspaceMode.STUDIO).use { rail ->
+            val pins = restoreToolPins("zoom,zoom_in")
+            assertEquals(listOf("zoom", "zoom_in"), pins)
+            rail.state.applyStyle(rail.state.style.copy(pinnedTools = pins))
+            rail.outside()
+            rail.tap(Offset(18f, 20f))
+            assertEquals(StudioTool.Zoom, rail.state.tool)
+            assertTrue(rail.commands.isEmpty())
+            rail.tap(Offset(18f, 52f))
+            assertEquals(listOf(Command.ZoomIn), rail.commands)
         }
     }
 

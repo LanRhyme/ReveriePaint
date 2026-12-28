@@ -175,7 +175,9 @@ internal class DesktopController(
             execute(command)
             return true
         }
-        if (event.key == Key.Escape && event.type == KeyEventType.KeyDown && state.cancelOverlayDrag()) return true
+        if (event.key == Key.Escape && event.type == KeyEventType.KeyDown &&
+            (state.cancelZoomContact() || state.cancelOverlayDrag())
+        ) return true
         if (state.lasso.active && !state.editingText && event.type == KeyEventType.KeyDown) {
             when (event.key) {
                 Key.Escape -> state.lasso.clear()

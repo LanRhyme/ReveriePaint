@@ -44,6 +44,7 @@ enum class StudioTool(
     Liquify("tool_liquify", Res.string.tool_liquify),
     Hand("tool_pan", Res.string.tool_hand),
     Measure("tool_measure", Res.string.tool_measure),
+    Zoom("tool_zoom", Res.string.tool_zoom),
     ;
 
     override val defaults = if (keys.isEmpty()) desktopToolKeys(bindingId) else keys.toList()
@@ -332,6 +333,8 @@ class StudioState {
     var gradient by mutableStateOf(StudioGradient())
     var editingGradient by mutableStateOf(false)
     private var selectedTool by mutableStateOf(StudioTool.Brush)
+    internal var previousZoomTool = StudioTool.Brush
+        private set
     var tool: StudioTool
         get() = when {
             !selectedTool.gradient -> selectedTool
@@ -340,6 +343,7 @@ class StudioState {
         }
         set(value) {
             if (value == StudioTool.Picker && value != selectedTool) sampling.previousTool = tool
+            if (value == StudioTool.Zoom && value != selectedTool) previousZoomTool = selectionMoveOrigin ?: tool
             restoreTool(value)
             if (value.gradient) gradient = gradient.copy(kind = if (value == StudioTool.RadialGradient) 1 else 0)
         }

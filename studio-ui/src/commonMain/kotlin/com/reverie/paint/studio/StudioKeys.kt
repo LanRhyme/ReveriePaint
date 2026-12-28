@@ -6,6 +6,13 @@ import androidx.compose.ui.input.key.*
 /** A dialog may receive key-up instead of the canvas that handled key-down. */
 fun StudioState.cancelShortcutInput() = keyboard.cancel()
 
+/** A captured zoom release must not turn into a tap after Escape. */
+fun StudioState.cancelZoomContact(): Boolean {
+    if (!keyboard.zooming) return false
+    keyboard.cancel()
+    return true
+}
+
 /** Call only from the studio window. Text input, dialogs and active strokes own their keystrokes. */
 fun studioKey(
     state: StudioState,
@@ -22,10 +29,11 @@ fun studioKey(
     if (state.editingText || event.type != KeyEventType.KeyDown || event.isAltPressed || event.isMetaPressed) {
         return false
     }
-    if (event.key == Key.Spacebar && !event.isCtrlPressed) {
+    if (event.key == Key.Spacebar && !(event.isCtrlPressed && event.isShiftPressed)) {
         state.handHeld = true
         return true
     }
+    if (event.key == Key.Escape && state.cancelZoomContact()) return true
     val moving = state.selectionMoveOrigin != null
     if (event.key == Key.Escape && (drawing || state.keyboard.holding || moving)) {
         if (drawing || moving) cancel()
@@ -50,7 +58,10 @@ internal fun StudioState.activate(action: StudioAction, execute: (Command) -> Un
             // A pending stroke can produce a new undo entry before the next UI snapshot.
             if (action == Command.Undo || action == Command.Redo || available(action)) execute(action)
         }
-        is StudioTool -> tool = action
+        is StudioTool -> {
+            if (action == StudioTool.Zoom && tool == StudioTool.Zoom) restoreTool(previousZoomTool)
+            else tool = action
+        }
         InkAction.Swap -> selectColor(previousColor)
         InkAction.Smaller, InkAction.Larger -> {
             resizeTip(if (action == InkAction.Larger) 1.25f else 1f / 1.25f)

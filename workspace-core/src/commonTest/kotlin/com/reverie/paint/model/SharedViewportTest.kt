@@ -12,6 +12,35 @@ class SharedViewportTest {
         update(width, height, view.panX, view.panY, view.zoom, fit, view.rotation, 1920, 1080, 1920, 1080, mirrored)
     }
 
+    @Test fun zoomToolUsesDensityForTapSlopAndClampsDragRelativeToThePress() {
+        val tool = CanvasZoomGesture()
+        fun start() = tool.begin(100f, 100f, 2f, -50f, 20f, 1000L)
+        fun update(x: Float, y: Float = 100f, time: Long = 1100L, up: Boolean = false) =
+            tool.update(x, y, width, height, 2f, .02f, time, up)
+        start()
+        assertFalse(update(115f))
+        assertTrue(update(115f, time = 1299L, up = true))
+        assertEquals(2.5f, tool.zoom)
+        assertFalse(update(100f, up = true))
+        start()
+        assertFalse(update(100f, time = 1300L, up = true))
+        start()
+        assertFalse(update(116f, up = true))
+        start()
+        tool.cancel()
+        assertFalse(update(100f, up = true))
+        start()
+        assertTrue(update(100f, y = 416f))
+        assertEquals(2f * kotlin.math.exp(1f), tool.zoom, .00001f)
+        assertTrue(update(-216f))
+        assertEquals(2f * kotlin.math.exp(-1f), tool.zoom, .00001f)
+        assertTrue(update(-10000f))
+        assertEquals(.02f, tool.zoom)
+        assertTrue(update(10000f))
+        assertEquals(128f, tool.zoom)
+        assertFalse(update(10000f, up = true))
+    }
+
     @Test fun zoomStaysUnderThePointerInRotatedAndMirroredViews() {
         val x = 433.25f
         val y = 273.75f

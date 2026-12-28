@@ -3,8 +3,76 @@ package com.reverie.paint.model
 
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sin
+
+/** Tool.ZOOM uses the original press as pivot. Reuse the result fields on the Android move path. */
+class CanvasZoomGesture {
+    private var active = false
+    private var startX = 0f
+    private var startY = 0f
+    private var startZoom = 1f
+    private var startPanX = 0f
+    private var startPanY = 0f
+    private var startedAt = 0L
+    var zoom = 1f
+        private set
+    var panX = 0f
+        private set
+    var panY = 0f
+        private set
+
+    fun begin(x: Float, y: Float, zoom: Float, panX: Float, panY: Float, time: Long) {
+        active = x.isFinite() && y.isFinite() && zoom.isFinite() && zoom > 0f && panX.isFinite() && panY.isFinite()
+        startX = x
+        startY = y
+        startZoom = zoom
+        startPanX = panX
+        startPanY = panY
+        startedAt = time
+    }
+
+    fun cancel() {
+        active = false
+    }
+
+    /** Return true only for a live drag beyond slop, or a quick tap on release. */
+    fun update(
+        x: Float, y: Float, width: Int, height: Int, density: Float, minimumZoom: Float, time: Long, released: Boolean,
+    ): Boolean {
+        if (!active) return false
+        if (released) active = false
+        if (!x.isFinite() || !y.isFinite() || width <= 0 || height <= 0 || !density.isFinite() ||
+            density <= 0f || !minimumZoom.isFinite() || minimumZoom <= 0f || minimumZoom > 128f
+        ) return false
+        val dx = x - startX
+        val dy = y - startY
+        val distance = hypot(dx, dy)
+        val slop = 8f * density
+        val factor = if (released) {
+            if (time - startedAt !in 0L..299L || distance >= slop) return false
+            1.25f
+        } else {
+            if (distance < slop) return false
+            val raw = dx + dy
+            val delta = if (raw > 0f) raw - slop else raw + slop
+            exp((delta / 300f).toDouble()).toFloat()
+        }
+        val target = (startZoom * factor).coerceIn(minimumZoom, 128f)
+        val ratio = target / startZoom
+        val pivotX = startX - width / 2f
+        val pivotY = startY - height / 2f
+        val nextX = pivotX - ratio * (pivotX - startPanX)
+        val nextY = pivotY - ratio * (pivotY - startPanY)
+        if (!nextX.isFinite() || !nextY.isFinite()) return false
+        zoom = target
+        panX = nextX
+        panY = nextY
+        return true
+    }
+}
 
 /** Keep subpixel scroll input between events, even when the next zoom rounds to the same Float. */
 class CanvasScrollZoom {

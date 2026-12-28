@@ -49,6 +49,7 @@ internal val StudioTool.icon: ImageVector
         StudioTool.SelectSimilar -> vectorResource(Res.drawable.ic_select_similar)
         StudioTool.Move -> Icons.Rounded.OpenWith
         StudioTool.Hand -> vectorResource(Res.drawable.ic_hand)
+        StudioTool.Zoom -> vectorResource(Res.drawable.ic_zoom_in)
         StudioTool.Measure -> vectorResource(Res.drawable.ic_ruler)
         StudioTool.Liquify -> vectorResource(Res.drawable.ic_liquify)
     }

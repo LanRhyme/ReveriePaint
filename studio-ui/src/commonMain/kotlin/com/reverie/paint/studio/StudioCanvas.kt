@@ -100,6 +100,7 @@ fun StudioCanvas(
     val options = state.appearance.cursor
     val drawing = !hand && state.tool in brushTools && !state.busy
     val cursor = when {
+        state.handHeld && LocalWindowInfo.current.keyboardModifiers.isCtrlPressed -> PointerIcon.Crosshair
         hand -> PointerIcon.Hand
         !drawing -> PointerIcon.Crosshair
         options.style == 4 || !brushCursor.visible(options, state.tool) -> PointerIcon.Default
@@ -236,7 +237,7 @@ internal fun rememberChecker(): Brush {
     }
 }
 
-private enum class Gesture { None, Pan, Rotate, Draw }
+private enum class Gesture { None, Pan, Rotate, Zoom, Draw }
 
 private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor: StudioBrushCursor): Modifier =
     pointerInput(state, input) {
@@ -244,6 +245,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
         val viewport = state.viewport
         var gesture = Gesture.None
         var rotation: CanvasRotationDrag? = null
+        var zoom: CanvasZoomDrag? = null
         var pointer = PointerId(-1)
         var last = Offset.Zero
         var pressure = 1f
@@ -263,12 +265,13 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent()
-                    if (gesture == Gesture.Rotate && !state.keyboard.contact) {
+                    if ((gesture == Gesture.Rotate || gesture == Gesture.Zoom) && !state.keyboard.contact) {
                         gesture = Gesture.None
                         rotation = null
+                        zoom = null
                     }
-                    // A second contact cancels the entire enclosure, even if it lifts before the first.
-                    if (gesture == Gesture.Draw && input.enclosePreview != null &&
+                    // A second contact cancels the gesture even if it lifts before the first.
+                    if ((gesture == Gesture.Zoom || (gesture == Gesture.Draw && input.enclosePreview != null)) &&
                         event.changes.any { it.id != pointer && it.pressed }
                     ) {
                         cancelDraw()
@@ -313,17 +316,25 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                         pointer = change.id
                         last = point
                         val tool = when {
-                            event.buttons.isTertiaryPressed || state.handHeld -> StudioTool.Hand
+                            event.buttons.isTertiaryPressed -> StudioTool.Hand
+                            state.handHeld && event.keyboardModifiers.isCtrlPressed -> StudioTool.Zoom
+                            state.handHeld -> StudioTool.Hand
                             event.buttons.isSecondaryPressed || event.keyboardModifiers.isAltPressed ->
                                 StudioTool.Picker
                             change.type == PointerType.Eraser -> StudioTool.Eraser
                             else -> state.tool
                         }
-                        if (tool == StudioTool.EncloseFill && event.changes.any { it.id != pointer && it.pressed }) {
+                        if ((tool == StudioTool.EncloseFill || tool == StudioTool.Zoom) &&
+                            event.changes.any { it.id != pointer && it.pressed }
+                        ) {
                             continue
                         }
                         state.keyboard.down(tool)
-                        gesture = if (tool == StudioTool.Hand) {
+                        gesture = if (tool == StudioTool.Zoom) {
+                            zoom = if (viewport.locked) null
+                            else CanvasZoomDrag(viewport, point, change.uptimeMillis, density)
+                            Gesture.Zoom
+                        } else if (tool == StudioTool.Hand) {
                             if (change.type == PointerType.Mouse && event.buttons.isTertiaryPressed &&
                                 event.keyboardModifiers.isShiftPressed && state.appearance.gestures.rotation
                             ) {
@@ -356,6 +367,9 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                             Gesture.Draw
                         }
                     } else if (gesture == Gesture.None) continue
+                    if (gesture == Gesture.Zoom && (point != last || change.changedToUp()) &&
+                        zoom?.update(point, change.uptimeMillis, change.changedToUp()) != true
+                    ) zoom = null
                     if (point != last) {
                         if (gesture == Gesture.Pan) viewport.pan(point.x - last.x, point.y - last.y)
                         if (gesture == Gesture.Rotate) {
@@ -378,11 +392,14 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                         }
                         state.keyboard.up()
                         rotation = null
+                        zoom = null
                         gesture = Gesture.None
                     }
                     cursor.touching = gesture == Gesture.Draw
                     if (cursor.touching) cursor.pressure = input.cursorPressure
-                    if (gesture == Gesture.Pan || gesture == Gesture.Rotate) cursor.position = Offset.Unspecified
+                    if (gesture == Gesture.Pan || gesture == Gesture.Rotate || gesture == Gesture.Zoom) {
+                        cursor.position = Offset.Unspecified
+                    }
                     change.consume()
                 }
             }

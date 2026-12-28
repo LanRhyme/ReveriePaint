@@ -203,6 +203,7 @@ class StudioShortcuts private constructor(private val overrides: Map<String, Lis
                 InkAction.DecreaseOpacity, InkAction.IncreaseOpacity, InkAction.ToggleEraser,
                 Command.PreviousFrame, Command.NextFrame, Command.Mirror, Command.Transform, Command.Crop,
                 StudioTool.Select, StudioTool.MagicWand, StudioTool.Lasso, StudioTool.Fill, StudioTool.LinearGradient,
+                StudioTool.Zoom,
             )) {
                 if (action.bindingId in overrides) continue
                 val remaining = action.defaults - claimed

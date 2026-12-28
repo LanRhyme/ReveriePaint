@@ -452,7 +452,6 @@
 
     <!-- Default Project & Layer Names -->
     <string name="tool_pan">抓手</string>
-    <string name="tool_zoom">缩放</string>
     <string name="project_default_name">未命名作品</string>
     <string name="project_default_name_indexed">未命名作品 %d</string>
     <string name="project_default_copy_name">%s 副本</string>

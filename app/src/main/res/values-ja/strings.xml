@@ -3187,7 +3187,6 @@
     <string name="create_target_folder_chip">所属スタック: %s</string>
     <string name="create_target_folder_detach">スタックから外す</string>
     <string name="tool_pan">手のひら</string>
-    <string name="tool_zoom">ズーム</string>
     <string name="crash_report_auto_reporting">クラッシュレポートは自動的かつ匿名で送信されます、設定で無効にできます</string>
     <string name="crash_report_auto_off">自動送信は無効です</string>
     <string name="crash_report_upload_once">このレポートのみ送信</string>

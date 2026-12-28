@@ -53,6 +53,100 @@ class StudioCanvasTest {
         DisplayTile(bitmap, IntOffset(i * 511, 0), Rect(i * 512f, 0f, (i + 1) * 512f, 640f))
     }
 
+    @Test fun zoomToolAndTemporaryZoomKeepThePivotAndNeverStartInk() {
+        state.tool = StudioTool.Zoom
+        ImageComposeScene(900, 700, Density(1f)) { StudioCanvas(state, input, {}) }.withScene { scene ->
+            scene.render(0L).close()
+            val view = state.viewport
+            val pivot = Offset(330f, 233f)
+            var time = 0L
+            fun pointer(event: PointerEventType, dx: Float = 0f, ctrl: Boolean = false) {
+                time += 20
+                scene.sendPointerEvent(
+                    event, pivot + Offset(dx, 0f), timeMillis = time, type = PointerType.Mouse,
+                    button = if (event == PointerEventType.Move) null else PointerButton.Primary,
+                    buttons = PointerButtons(isPrimaryPressed = event != PointerEventType.Release),
+                    keyboardModifiers = PointerKeyboardModifiers(isCtrlPressed = ctrl),
+                )
+            }
+            view.rotate(true)
+            view.mirror()
+            view.pan(34f, -52f)
+            val origin = FloatArray(2)
+            view.screenToDoc(pivot.x, pivot.y, origin)
+            fun assertPivot() {
+                val point = FloatArray(2)
+                view.screenToDoc(pivot.x, pivot.y, point)
+                assertEquals(origin[0], point[0], .002f)
+                assertEquals(origin[1], point[1], .002f)
+            }
+            pointer(PointerEventType.Press)
+            pointer(PointerEventType.Release)
+            assertEquals(1.25f, view.view.zoom)
+            assertPivot()
+            pointer(PointerEventType.Press)
+            pointer(PointerEventType.Move, 308f)
+            assertEquals(1.25f * kotlin.math.exp(1f), view.view.zoom, .00001f)
+            assertPivot()
+            pointer(PointerEventType.Move, -308f)
+            pointer(PointerEventType.Release, -308f)
+            assertEquals(1.25f * kotlin.math.exp(-1f), view.view.zoom, .00001f)
+            assertPivot()
+            val before = view.view
+            view.locked = true
+            pointer(PointerEventType.Press)
+            pointer(PointerEventType.Release)
+            view.locked = false
+            pointer(PointerEventType.Press)
+            assertTrue(state.cancelZoomContact())
+            pointer(PointerEventType.Release)
+            pointer(PointerEventType.Press)
+            state.cancelShortcutInput()
+            pointer(PointerEventType.Release)
+            assertEquals(before, view.view)
+            pointer(PointerEventType.Press)
+            view.reset()
+            pointer(PointerEventType.Move, 280f)
+            pointer(PointerEventType.Release, 280f)
+            assertEquals(1f, view.view.zoom)
+            state.tool = StudioTool.Brush
+            state.handHeld = true
+            pointer(PointerEventType.Press, ctrl = true)
+            state.handHeld = false
+            pointer(PointerEventType.Release)
+            assertEquals(1.25f, view.view.zoom)
+            assertEquals(StudioTool.Brush, state.tool)
+            assertTrue(points.isEmpty())
+            assertFalse(ended)
+            pointer(PointerEventType.Press)
+            pointer(PointerEventType.Release)
+            assertTrue(points.isNotEmpty())
+            assertTrue(ended)
+        }
+    }
+
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    @Test fun secondTouchCancelsZoomUntilANewPress() {
+        state.tool = StudioTool.Zoom
+        ImageComposeScene(900, 700, Density(1f)) { StudioCanvas(state, input, {}) }.withScene { scene ->
+            scene.render(0L).close()
+            fun finger(id: Long, down: Boolean) = ComposeScenePointer(
+                PointerId(id), Offset(300f + id * 50f, 350f), down, PointerType.Touch,
+            )
+            scene.sendPointerEvent(PointerEventType.Press, listOf(finger(1, true)), timeMillis = 10L)
+            assertTrue(state.keyboard.zooming)
+            scene.sendPointerEvent(PointerEventType.Press, listOf(finger(1, true), finger(2, true)), timeMillis = 20L)
+            assertFalse(state.keyboard.contact)
+            scene.sendPointerEvent(PointerEventType.Release, listOf(finger(1, true), finger(2, false)), timeMillis = 30L)
+            scene.sendPointerEvent(PointerEventType.Release, listOf(finger(1, false)), timeMillis = 40L)
+            assertEquals(1f, state.viewport.view.zoom)
+            scene.sendPointerEvent(PointerEventType.Press, listOf(finger(3, true)), timeMillis = 50L)
+            scene.sendPointerEvent(PointerEventType.Release, listOf(finger(3, false)), timeMillis = 60L)
+            assertEquals(1.25f, state.viewport.view.zoom)
+            assertTrue(points.isEmpty())
+        }
+    }
+
     @Test fun scrollAndMiddleDragKeepTheirPivotsWithoutCapturingInkOrPickers() {
         val pressed = mutableListOf<StudioTool>()
         val adapter = object : CanvasInput by input {

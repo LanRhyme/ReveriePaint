@@ -37,6 +37,15 @@ internal fun CanvasTouchView.pluginGestureSuppressedForTool(
     action: com.reverie.paint.model.GestureAction,
 ): Boolean = PluginGestureSuppressions.active() && PluginGestureSuppressions.blocks(action.id, effTool().id)
 
+private fun CanvasTouchView.updateZoomTool(point: Offset, time: Long, released: Boolean = false) {
+    if (!zoomTool.update(point.x, point.y, viewW, viewH, density, minimumCanvasZoom, time, released)) return
+    canvasZoom = zoomTool.zoom
+    canvasPanX = zoomTool.panX
+    canvasPanY = zoomTool.panY
+    onTransform?.invoke(canvasZoom, canvasRotation, canvasPanX, canvasPanY)
+    if (!released) invalidate()
+}
+
 internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
     val v = vm ?: return superOnTouchEvent(event)
     // 落笔立刻结束闪现提示, 免得新笔画与闪现叠加 (热路径: 仅一个 null 判断, 零分配)
@@ -620,12 +629,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 if (effTool() == Tool.ZOOM) {
                     cancelCanvasTransformAnimators()
                     isPendingLongPress = false
-                    isZoomToolDragging = true
-                    zoomToolStartPos = screenPos
-                    zoomToolStartCanvasZoom = canvasZoom
-                    zoomToolStartPanX = canvasPanX
-                    zoomToolStartPanY = canvasPanY
-                    zoomToolStartDownTime = event.eventTime
+                    zoomTool.begin(screenPos.x, screenPos.y, canvasZoom, canvasPanX, canvasPanY, event.eventTime)
                     isInteracting = true
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && systemZoomInPointer != null) {
                         pointerIcon = systemZoomInPointer
@@ -666,26 +670,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 }
 
                 if (effTool() == Tool.ZOOM) {
-                    if (isZoomToolDragging) {
-                        val dx = screenPos.x - zoomToolStartPos.x
-                        val dy = screenPos.y - zoomToolStartPos.y
-                        val dist = kotlin.math.hypot(dx, dy)
-                        val slop = 8f * density
-                        if (dist >= slop) {
-                            val rawDelta = dx + dy
-                            val delta = if (rawDelta > 0f) rawDelta - slop else rawDelta + slop
-                            val factor = kotlin.math.exp((delta / 300f).toDouble()).toFloat()
-                            val targetZoom = (zoomToolStartCanvasZoom * factor).coerceIn(minimumCanvasZoom, 128f)
-                            val ratio = targetZoom / zoomToolStartCanvasZoom
-                            val anchorOffsetX = zoomToolStartPos.x - viewW / 2f - zoomToolStartPanX
-                            val anchorOffsetY = zoomToolStartPos.y - viewH / 2f - zoomToolStartPanY
-                            canvasZoom = targetZoom
-                            canvasPanX = zoomToolStartPos.x - viewW / 2f - ratio * anchorOffsetX
-                            canvasPanY = zoomToolStartPos.y - viewH / 2f - ratio * anchorOffsetY
-                            onTransform?.invoke(canvasZoom, canvasRotation, canvasPanX, canvasPanY)
-                            invalidate()
-                        }
-                    }
+                    updateZoomTool(screenPos, event.eventTime)
                     return true
                 }
 
@@ -759,22 +744,8 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 }
 
                 if (effTool() == Tool.ZOOM) {
-                    if (isZoomToolDragging) {
-                        isZoomToolDragging = false
-                        val elapsed = event.eventTime - zoomToolStartDownTime
-                        val dist = kotlin.math.hypot(screenPos.x - zoomToolStartPos.x, screenPos.y - zoomToolStartPos.y)
-                        val slop = 8f * density
-                        if (elapsed < 300L && dist < slop) {
-                            val targetZoom = (zoomToolStartCanvasZoom * 1.25f).coerceIn(minimumCanvasZoom, 128f)
-                            val ratio = targetZoom / zoomToolStartCanvasZoom
-                            val anchorOffsetX = zoomToolStartPos.x - viewW / 2f - zoomToolStartPanX
-                            val anchorOffsetY = zoomToolStartPos.y - viewH / 2f - zoomToolStartPanY
-                            canvasZoom = targetZoom
-                            canvasPanX = zoomToolStartPos.x - viewW / 2f - ratio * anchorOffsetX
-                            canvasPanY = zoomToolStartPos.y - viewH / 2f - ratio * anchorOffsetY
-                            onTransform?.invoke(canvasZoom, canvasRotation, canvasPanX, canvasPanY)
-                        }
-                    }
+                    if (isPointerCanceledEvent(event)) zoomTool.cancel()
+                    else updateZoomTool(screenPos, event.eventTime, released = true)
                     isInteracting = false
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && systemZoomInPointer != null) {
                         pointerIcon = systemZoomInPointer
@@ -1139,7 +1110,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         if (tfState?.cancelDrag() == true) {
             invalidate()
         }
-        isZoomToolDragging = false
+        zoomTool.cancel()
 
         val isShiftTraceAlign = v.anim.shiftTraceActive && v.anim.shiftTraceGestureMode == ShiftTraceGestureMode.ALIGN_FRAME
 
@@ -1586,12 +1557,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         MotionEvent.ACTION_DOWN -> {
             if (isZoomTool) {
                 cancelCanvasTransformAnimators()
-                isZoomToolDragging = true
-                zoomToolStartPos = screenPos
-                zoomToolStartCanvasZoom = canvasZoom
-                zoomToolStartPanX = canvasPanX
-                zoomToolStartPanY = canvasPanY
-                zoomToolStartDownTime = nowMs
+                zoomTool.begin(screenPos.x, screenPos.y, canvasZoom, canvasPanX, canvasPanY, nowMs)
                 isInteracting = true
                 return true
             }
@@ -1798,26 +1764,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
             }
 
             if (isZoomTool) {
-                if (isZoomToolDragging) {
-                    val dx = screenPos.x - zoomToolStartPos.x
-                    val dy = screenPos.y - zoomToolStartPos.y
-                    val dist = kotlin.math.hypot(dx, dy)
-                    val slop = 8f * density
-                    if (dist >= slop) {
-                        val rawDelta = dx + dy
-                        val delta = if (rawDelta > 0f) rawDelta - slop else rawDelta + slop
-                        val factor = kotlin.math.exp((delta / 300f).toDouble()).toFloat()
-                        val targetZoom = (zoomToolStartCanvasZoom * factor).coerceIn(minimumCanvasZoom, 128f)
-                        val ratio = targetZoom / zoomToolStartCanvasZoom
-                        val anchorOffsetX = zoomToolStartPos.x - viewW / 2f - zoomToolStartPanX
-                        val anchorOffsetY = zoomToolStartPos.y - viewH / 2f - zoomToolStartPanY
-                        canvasZoom = targetZoom
-                        canvasPanX = zoomToolStartPos.x - viewW / 2f - ratio * anchorOffsetX
-                        canvasPanY = zoomToolStartPos.y - viewH / 2f - ratio * anchorOffsetY
-                        onTransform?.invoke(canvasZoom, canvasRotation, canvasPanX, canvasPanY)
-                        invalidate()
-                    }
-                }
+                updateZoomTool(screenPos, nowMs)
                 return true
             }
 
@@ -1873,22 +1820,8 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 return true
             }
             if (isZoomTool) {
-                if (isZoomToolDragging) {
-                    isZoomToolDragging = false
-                    val elapsed = nowMs - zoomToolStartDownTime
-                    val dist = kotlin.math.hypot(screenPos.x - zoomToolStartPos.x, screenPos.y - zoomToolStartPos.y)
-                    val slop = 8f * density
-                    if (elapsed < 300L && dist < slop) {
-                        val targetZoom = (zoomToolStartCanvasZoom * 1.25f).coerceIn(minimumCanvasZoom, 128f)
-                        val ratio = targetZoom / zoomToolStartCanvasZoom
-                        val anchorOffsetX = zoomToolStartPos.x - viewW / 2f - zoomToolStartPanX
-                        val anchorOffsetY = zoomToolStartPos.y - viewH / 2f - zoomToolStartPanY
-                        canvasZoom = targetZoom
-                        canvasPanX = zoomToolStartPos.x - viewW / 2f - ratio * anchorOffsetX
-                        canvasPanY = zoomToolStartPos.y - viewH / 2f - ratio * anchorOffsetY
-                        onTransform?.invoke(canvasZoom, canvasRotation, canvasPanX, canvasPanY)
-                    }
-                }
+                if (isCanceledTouch) zoomTool.cancel()
+                else updateZoomTool(screenPos, nowMs, released = true)
                 isInteracting = false
                 clearTouchCursor(clearHover = true)
                 invalidate()

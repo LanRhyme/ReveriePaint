@@ -653,7 +653,6 @@
     <string name="tool_symmetry">Symmetry</string>
     <string name="tool_perspective">Perspective</string>
     <string name="tool_pan">Pan</string>
-    <string name="tool_zoom">Zoom</string>
 
     <!-- Default Project & Layer Names -->
     <string name="project_default_name">Untitled Artwork</string>

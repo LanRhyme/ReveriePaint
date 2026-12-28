@@ -19,6 +19,24 @@ class StudioKeySceneTest {
     private fun press(key: Key, ctrl: Boolean = false, shift: Boolean = false) =
         KeyEvent(key, KeyEventType.KeyDown, isCtrlPressed = ctrl, isShiftPressed = shift)
 
+    @Test fun zoomShortcutTogglesBackWithoutChangingTheGradientMode() {
+        val state = StudioState()
+        state.tool = StudioTool.LinearGradient
+        state.gradient = state.gradient.copy(kind = 3)
+        fun send(event: KeyEvent) = studioKey(state, event, false, { fail() }, { fail() })
+        assertTrue(send(press(Key.Z)))
+        send(KeyEvent(Key.Z, KeyEventType.KeyUp))
+        assertEquals(StudioTool.Zoom, state.tool)
+        assertTrue(send(press(Key.Z)))
+        send(KeyEvent(Key.Z, KeyEventType.KeyUp))
+        assertEquals(StudioTool.LinearGradient, state.tool)
+        assertEquals(3, state.gradient.kind)
+        assertTrue(send(press(Key.Spacebar, ctrl = true)))
+        assertTrue(state.handHeld)
+        assertTrue(send(KeyEvent(Key.Spacebar, KeyEventType.KeyUp)))
+        assertFalse(state.handHeld)
+    }
+
     @Test fun textAndDrawingSuppressAcceleratorsButReleaseAndEscapeCannotGetStuck() {
         val state = StudioState()
         val executed = mutableListOf<Command>()

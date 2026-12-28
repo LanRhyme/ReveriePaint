@@ -866,12 +866,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     }
 
     // 缩放工具手势状态 (Tool.ZOOM)
-    internal var zoomToolStartPos = Offset.Zero
-    internal var zoomToolStartDownTime = 0L
-    internal var zoomToolStartCanvasZoom = 1f
-    internal var zoomToolStartPanX = 0f
-    internal var zoomToolStartPanY = 0f
-    internal var isZoomToolDragging = false
+    internal val zoomTool = CanvasZoomGesture()
 
     /**
      * 供全屏覆盖层 (速创形状编辑器) 在编辑期间驱动画布平移/缩放。

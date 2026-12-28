@@ -644,7 +644,6 @@
     <string name="tool_symmetry">对称</string>
     <string name="tool_perspective">透视</string>
     <string name="tool_pan">抓手</string>
-    <string name="tool_zoom">缩放</string>
 
     <!-- Default Project & Layer Names -->
     <string name="project_default_name">未命名作品</string>

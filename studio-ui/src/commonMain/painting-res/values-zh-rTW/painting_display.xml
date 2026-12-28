@@ -3,4 +3,5 @@
     <string name="settings_pixel_grid">放大顯示網格線</string>
     <string name="auto_hide_panels_on_stroke_title">運筆靠近面板時半透明避讓</string>
     <string name="auto_hide_panels_on_stroke_desc">筆尖進入面板外圍時內容變為 50% 半透明並保留邊框，離開後立即恢復</string>
+    <string name="tool_zoom">縮放</string>
 </resources>

@@ -14,8 +14,9 @@ internal class StudioKeyboard(private val state: StudioState) {
     private var lastAction: StudioAction? = null
     private var lastTime = 0L
     private var hold: Hold? = null
-    var contact = false
-        private set
+    private var contactTool: StudioTool? = null
+    val contact get() = contactTool != null
+    val zooming get() = contactTool == StudioTool.Zoom
     val holding get() = hold != null
 
     private class Hold(
@@ -65,13 +66,13 @@ internal class StudioKeyboard(private val state: StudioState) {
 
     fun down(tool: StudioTool) {
         state.toolPreview.clear()
-        contact = true
+        contactTool = tool
         val current = hold ?: return
         if (current.tool == tool) current.used = true
     }
 
     fun up() {
-        contact = false
+        contactTool = null
         if (hold?.released == true) finish(now)
     }
 
@@ -79,7 +80,7 @@ internal class StudioKeyboard(private val state: StudioState) {
     fun cancel() {
         state.toolPreview.clear()
         last = null
-        contact = false
+        contactTool = null
         state.handHeld = false
         if (hold != null) finish(now, force = true)
     }

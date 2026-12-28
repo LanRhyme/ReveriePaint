@@ -6,6 +6,15 @@ import com.reverie.paint.model.shortcutMatchesQuery
 import kotlin.test.*
 
 class StudioShortcutSchemesTest {
+    @Test fun zoomShortcutRespectsExistingBindings() {
+        assertEquals(StudioTool.Zoom, StudioShortcuts.Default.owner("Z"))
+        val custom = StudioShortcuts.decode("undo\tZ\ntool_brush\tQ")
+        assertEquals(Command.Undo, custom.owner("Z"))
+        assertEquals(StudioTool.Brush, custom.owner("Q"))
+        assertTrue(custom.keys(StudioTool.Zoom).isEmpty())
+        assertEquals(Command.Undo, StudioShortcuts.decode(custom.encode()).owner("Z"))
+    }
+
     @Test fun presetsApplyOnlyToAvailableCommandsAndHaveNoConflictingOwners() {
         for (preset in ShortcutPreset.entries) {
             val shortcuts = StudioShortcuts.preset(preset)
