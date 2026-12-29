@@ -188,6 +188,10 @@ private fun BufferedImage.fittedTo(maxWidth: Int, maxHeight: Int): BufferedImage
     if (scale >= 1) return this
     val w = (width * scale).roundToInt().coerceAtLeast(1)
     val h = (height * scale).roundToInt().coerceAtLeast(1)
+    return resizedRaster(w, h)
+}
+
+internal fun BufferedImage.resizedRaster(w: Int, h: Int): BufferedImage {
     val thumb = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
     val graphics = thumb.createGraphics()
     try {

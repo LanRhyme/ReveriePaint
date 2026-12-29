@@ -26,16 +26,12 @@ internal class DesktopProjectReferences(
 
     fun capture(): DesktopReference {
         val view = state.referenceViewState()
-        val image = state.reference.image
-        return DesktopReference(
-            view.copy(open = !state.studio && view.open),
-            state.reference.fileName.takeIf { image != null }.orEmpty(), image,
-        )
+        return DesktopReference(view.copy(open = !state.studio && view.open), state.reference.images)
     }
 
     fun restore(data: DesktopReference?) {
         if (data == null) return
-        state.reference.install(data.name, data.image)
+        state.reference.install(data.images)
         state.restoreReferenceView(data.view)
         if (data.view.open && !state.studio) state.showPanel(DockItem.REFERENCE)
     }
@@ -69,7 +65,7 @@ internal class DesktopProjectReferences(
         val data = attempt { store.read(file) }
         lastFile = file
         // A bad record must not be silently replaced just because the canvas was opened and closed.
-        lastData = data ?: DesktopReference(ReferenceViewState(), "", null)
+        lastData = data ?: DesktopReference(ReferenceViewState(), emptyList())
         return data
     }
 

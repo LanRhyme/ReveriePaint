@@ -286,11 +286,11 @@ internal fun DesktopDialogs(controller: DesktopController) {
             session.showFrames(session.state.flipbook.display.copy(mode = FrameMode.ONION, onion = settings))
         }
         Modal.Shortcuts -> ShortcutsDialog(session.state, dismiss)
+        is Modal.ReferenceAlbum -> DesktopReferencePicker(controller, dialog)
         Modal.Reference -> RevoDialogSurface(dismiss, maxWidth = 660.dp) {
             Box(Modifier.fillMaxWidth().height(420.dp)) {
                 StudioOverview(session.state, session.drawTiles) {
-                    dismiss()
-                    controller.execute(Command.Reference)
+                    controller.modal = Modal.ReferenceAlbum(session.state.reference, returnToPreview = true)
                 }
             }
             RevoTextButton(dismiss, Modifier.align(Alignment.End)) { Text(stringResource(Res.string.confirm)) }

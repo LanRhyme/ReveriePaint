@@ -3520,6 +3520,86 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun referenceAlbumDefersCommitUntilConfirmationAndKeepsOrderAcrossRestart() {
+        val first = directory.resolve("one.png")
+        val second = directory.resolve("two.png")
+        val project = directory.resolve("album.ora")
+        for ((i, file) in listOf(first, second).withIndex()) {
+            val image = BufferedImage(9 + i, 4, BufferedImage.TYPE_INT_ARGB)
+            image.setRGB(0, 0, if (i == 0) Color.Red.toArgb() else Color.Blue.toArgb())
+            ImageIO.write(image, "png", file)
+        }
+        val original = ImageBitmap(3, 3)
+        event {
+            state.reference.install("old.png", original)
+            controller.execute(Command.Reference)
+            val album = assertIs<Modal.ReferenceAlbum>(controller.modal)
+            controller.addReferenceFiles(album, emptyList()) { listOf(first, second) }
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertSame(original, state.reference.image)
+        val draft = assertIs<Modal.ReferenceAlbum>(controller.modal)
+        assertEquals(listOf("one.png", "two.png"), draft.draft.selected.map { it.name })
+        assertEquals(3, draft.draft.images.size)
+        event { controller.finishAlbum(draft, draft.draft.selected.reversed()) }
+        assertFalse(state.document.modified)
+        assertEquals(listOf("two.png", "one.png"), state.reference.images.map { it.name })
+        documentIo { save(project) }
+        val bytes = project.readBytes()
+        documentIo { returnHome() }
+        assertTrue(first.delete())
+        assertTrue(second.delete())
+        documentIo { open(project) }
+        assertEquals(listOf("two.png", "one.png"), state.reference.images.map { it.name })
+        assertEquals(listOf(Color.Blue, Color.Red), state.reference.images.map { it.bitmap.toPixelMap()[0, 0] })
+        event {
+            controller.execute(Command.Reference)
+            val album = assertIs<Modal.ReferenceAlbum>(controller.modal)
+            controller.finishAlbum(album, album.draft.selected.takeLast(1))
+        }
+        documentIo { open(project) }
+        assertEquals("one.png", state.reference.images.single().name)
+        assertContentEquals(bytes, project.readBytes())
+    }
+
+    @Test
+    fun referenceAlbumCancellationFailureAndStaleCallbacksPreserveTheActiveArtwork() {
+        val original = ImageBitmap(9, 12)
+        event {
+            state.reference.install("old.png", original)
+            controller.execute(Command.Reference)
+            val album = assertIs<Modal.ReferenceAlbum>(controller.modal)
+            controller.addReferenceFiles(album, emptyList()) { null }
+        }
+        waitForIo()
+        event {
+            val album = assertIs<Modal.ReferenceAlbum>(controller.modal)
+            assertTrue(album.draft.selected.isEmpty())
+            controller.finishAlbum(album, null)
+            assertNull(controller.modal)
+            assertSame(original, state.reference.image)
+            val locked = Modal.ReferenceAlbum(state.reference, returnToPreview = true)
+            controller.modal = locked
+            controller.addReferenceFiles(locked, emptyList()) { listOf(directory.resolve("missing.png")) }
+        }
+        waitForIo()
+        assertNotNull(session.error)
+        event {
+            session.error = null
+            val failed = assertIs<Modal.ReferenceAlbum>(controller.modal)
+            controller.finishAlbum(failed, null)
+            assertSame(Modal.Reference, controller.modal)
+            assertSame(original, state.reference.image)
+            controller.modal = failed
+            state.resetReferenceWindow()
+            controller.finishAlbum(failed, failed.draft.images)
+            assertNull(state.reference.image)
+            assertNull(controller.modal)
+        }
+    }
+
+    @Test
     fun referenceFollowsSaveAsButNotExportAndClearSurvivesReopening() {
         val first = directory.resolve("first.ora")
         val second = directory.resolve("second.ora")

@@ -15,7 +15,6 @@ import com.reverie.paint.desktop.files.brushImageExtensions
 import com.reverie.paint.desktop.files.canExportGradient
 import com.reverie.paint.desktop.files.readGradient
 import com.reverie.paint.desktop.files.writeGradient
-import com.reverie.paint.desktop.files.readReference
 import com.reverie.paint.desktop.files.readRecentPreview
 import com.reverie.paint.desktop.files.readTips
 import com.reverie.paint.desktop.files.writeTip
@@ -50,6 +49,11 @@ internal sealed interface Modal {
     data object Shortcuts : Modal
     data object Recent : Modal
     data object Reference : Modal
+    class ReferenceAlbum(
+        val owner: ReferenceState,
+        val draft: DesktopReferenceAlbum = DesktopReferenceAlbum(owner.images),
+        val returnToPreview: Boolean = false,
+    ) : Modal
     sealed interface Adjustment : Modal {
         val preview: DesktopEditPreview<*>
     }
@@ -375,7 +379,7 @@ internal class DesktopController(
             Command.Properties -> session.properties { modal = Modal.Properties(it) }
             Command.ImportLayer -> choose(command) { modal = Modal.ImportLayer(it) }
             Command.Animation -> session.previewFrames { modal = Modal.Preview(it) }
-            Command.Reference -> if (!state.reference.loading) choose(command, ::loadReference)
+            Command.Reference -> if (!state.reference.loading) modal = Modal.ReferenceAlbum(state.reference)
             Command.Guides -> state.guidePanelOpen = !state.guidePanelOpen
             Command.OnionSettings -> modal = Modal.Onion
             Command.OnionSkin -> {
@@ -811,34 +815,28 @@ internal class DesktopController(
         if (!state.panelVisible(DockItem.REFERENCE)) modal = Modal.Reference
     }
 
-    private fun loadReference(file: File) {
-        val reference = state.reference
-        reference.loading = true
-        tasks.launch {
-            try {
-                val image = withContext(Dispatchers.IO) { readReference(file) }
-                if (state.reference !== reference) return@launch
-                reference.install(file.name, image)
-                showOverview(navigate = false)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                if (state.reference === reference) session.error = SessionError(Res.string.reference_error, failure)
-            } finally {
-                reference.loading = false
-            }
+    fun finishAlbum(album: Modal.ReferenceAlbum, selected: List<ReferenceImage>?) {
+        if (modal !== album || choosing || state.busy) return
+        if (album.owner === state.reference && selected != null && !album.draft.canApply(selected)) {
+            modal = Modal.ReferenceAlbum(album.owner, album.draft.selecting(selected), album.returnToPreview)
+            session.error = SessionError(Res.string.reference_error, description = Res.string.file_issue_limit)
+            return
         }
+        modal = null
+        if (album.owner !== state.reference) return
+        if (selected != null) {
+            album.owner.install(selected)
+            showOverview(navigate = false)
+        } else if (album.returnToPreview) modal = Modal.Reference
     }
 
     private fun selectFile(command: Command, format: String? = null): File? {
-        val reference = command == Command.Reference
         val layer = command == Command.ImportLayer
-        val open = command == Command.Open || reference || layer
+        val open = command == Command.Open || layer
         val export = command == Command.Export
         val extensions = when {
             command == Command.Recovery -> listOf("ora")
             command == Command.Animation -> listOf("gif", "zip")
-            reference -> DocumentFiles.imageExtensions
             layer -> DocumentFiles.documentImageExtensions
             open -> DocumentFiles.openExtensions
             export -> {
@@ -856,7 +854,6 @@ internal class DesktopController(
         val chooser = JFileChooser(prefs.directory).apply {
             dialogTitle = when {
                 command == Command.Animation -> labels.animation
-                reference -> labels.reference
                 layer -> labels.importLayer
                 open -> labels.open
                 export -> labels.export
