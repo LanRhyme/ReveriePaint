@@ -270,8 +270,8 @@ data class StudioLayer(
 ) {
     val supportsPaint get() = node.paint && !isBackground
     // A marked fill accepts pixel edits without gaining a paint layer's mask or reference controls.
-    internal val supportsPixelActions
-        get() = node.supportsPixelEdits && !isBackground && !node.hasText && !node.maskSelected
+    internal val supportsHostPixelActions get() = node.supportsPixelEdits && !isBackground && !node.hasText
+    internal val supportsPixelActions get() = supportsHostPixelActions && !node.maskSelected
     val targetAlphaLocked get() = alphaLocked && !node.maskSelected
     val targetOpacity get() = if (node.maskSelected) node.maskOpacity else opacity
 }

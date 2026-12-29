@@ -215,7 +215,7 @@ internal fun StudioState.executeCanvasAction(
             QuickAction.BRUSH_SIZE_DEC -> activate(InkAction.Smaller, execute)
             QuickAction.ALPHA_LOCK -> {
                 val current = document.current ?: return
-                if (current.supportsPaint && document.unlocked(document.active)) {
+                if (current.supportsHostPixelActions && document.unlocked(document.active)) {
                     edit(LayerEdit.AlphaLock(document.active, !current.alphaLocked))
                 }
             }

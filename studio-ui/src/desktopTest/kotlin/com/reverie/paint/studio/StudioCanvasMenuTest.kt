@@ -11,6 +11,8 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.LayerNode
 import com.reverie.paint.model.CanvasEditAction
 import com.reverie.paint.model.QuickAction
 import com.reverie.paint.studio.resources.*
@@ -247,6 +249,28 @@ class StudioCanvasMenuTest {
         assertTrue(menu.visible)
         assertFalse(menu.busy)
         assertTrue(queries.isEmpty())
+    }
+
+    @Test fun alphaLockShortcutTargetsTheHostAndSkipsGeneratorsAndProtectedRows() {
+        val base = state.document.layers.single()
+        val action = CanvasEditAction.Shortcut(QuickAction.ALPHA_LOCK)
+        fun toggle(layer: StudioLayer): List<LayerEdit> {
+            state.document = state.document.copy(layers = listOf(layer))
+            val edits = mutableListOf<LayerEdit>()
+            state.executeCanvasAction(action, { fail("Unexpected $it") }, edits::add)
+            return edits
+        }
+        for (kind in listOf(LayerKind.Fill, LayerKind.PaintedFill)) {
+            val layer = base.copy(node = LayerNode(kind, argument = -1))
+            assertEquals(listOf<LayerEdit>(LayerEdit.AlphaLock(0, true)), toggle(layer))
+            assertEquals(listOf<LayerEdit>(LayerEdit.AlphaLock(0, false)), toggle(layer.copy(alphaLocked = true)))
+            assertTrue(toggle(layer.copy(locked = true)).isEmpty())
+        }
+        assertTrue(toggle(base.copy(node = LayerNode(LayerKind.Pattern, argument = (2 shl 16) or 3))).isEmpty())
+        assertTrue(toggle(base.copy(isBackground = true)).isEmpty())
+        // The canvas shortcut addresses the host even while its mask is selected.
+        val masked = base.copy(node = LayerNode(maskEnabled = true, maskSelected = true))
+        assertEquals(listOf<LayerEdit>(LayerEdit.AlphaLock(0, true)), toggle(masked))
     }
 
     @Test fun actionRoutingUsesExistingLayerAndToolControls() {

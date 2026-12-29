@@ -101,7 +101,30 @@ class StudioPatternLayerSceneTest {
         absent(Res.string.pattern_use_color)
     }
 
-    @Test fun fillDetailsKeepPixelOperationsSeparateFromMaskReferenceAndAlphaLock() {
+    @Test fun layerHeaderTogglesAlphaOnMarkedFillsButNotOnPatternGeneratorsOrLockedRows() {
+        Panel(480, 720) {
+            PaintingTheme(RevoStyle(motion = RevoMotion.Off)) {
+                StudioLayers(state, {}, edits::add)
+            }
+        }.use { ui ->
+            fun toggle(layer: StudioLayer): LayerEdit? {
+                state.document = state.document.copy(layers = listOf(paint, layer))
+                ui.settleDialog()
+                edits.clear()
+                ui.click(Res.string.layer_op_alpha_lock)
+                return if (edits.isEmpty()) null else edits.single()
+            }
+            val painted = fill.copy(node = fill.node.copy(kind = LayerKind.PaintedFill))
+            for (layer in listOf(fill, painted)) {
+                assertEquals(LayerEdit.AlphaLock(1, true), toggle(layer))
+                assertEquals(LayerEdit.AlphaLock(1, false), toggle(layer.copy(alphaLocked = true)))
+                assertNull(toggle(layer.copy(locked = true)))
+            }
+            assertNull(toggle(patterned))
+        }
+    }
+
+    @Test fun fillDetailsOfferPixelOperationsAndAlphaLockWithoutMaskOrReference() {
         val commands = mutableListOf<Command>()
         Panel(480, 1120) {
             PaintingTheme(RevoStyle(motion = RevoMotion.Off)) {
@@ -114,8 +137,8 @@ class StudioPatternLayerSceneTest {
                 ui.settleDialog()
                 ui.absent(Res.string.layer_op_add_mask)
                 ui.absent(Res.string.layer_op_reference)
-                ui.absent(Res.string.layer_op_alpha_lock)
                 if (layer == patterned) {
+                    ui.absent(Res.string.layer_op_alpha_lock)
                     ui.absent(Res.string.layer_filters_and_color)
                     ui.absent(Res.string.layer_clear)
                     ui.absent(Res.string.layer_op_flip_h)
@@ -131,6 +154,9 @@ class StudioPatternLayerSceneTest {
                 assertEquals(listOf(Command.Filters), commands)
                 val expected = listOf(Command.Clear, Command.FlipLayerH, Command.FlipLayerV)
                 assertEquals<List<LayerEdit>>(expected.map { LayerEdit.Action(1, layer.id, it) }, edits)
+                edits.clear()
+                ui.click(Res.string.layer_op_alpha_lock)
+                assertEquals(LayerEdit.AlphaLock(1, true), edits.single())
             }
         }
     }

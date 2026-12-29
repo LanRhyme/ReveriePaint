@@ -272,7 +272,7 @@ internal fun StudioLayerPanel(
                     inherited = host && current.node.alpha == LayerAlpha.Inherit,
                     canMerge = state.available(Command.MergeDown),
                     canLock = !state.busy && !current.isBackground,
-                    canLockAlpha = unlocked && current.supportsPaint && !current.node.hasText,
+                    canLockAlpha = unlocked && current.supportsHostPixelActions,
                     canSetAlpha = !state.busy && doc.canToggleAlpha(
                         active, if (state.layerHeaderInheritAlpha) LayerAlpha.Inherit else LayerAlpha.Clip,
                     ),
@@ -806,7 +806,6 @@ private fun StudioLayerDetails(
         PaintingLayerBlendRow(
             stringResource(Res.string.style_blend), stringResource(layer.blend.title), enabled, blend,
         )
-        val paintControls = layer.supportsPaint && !layer.node.hasText
         if (layer.supportsPixelActions) {
             val available = state.available(Command.Filters) &&
                 (index == doc.active || state.filterTargets().singleOrNull() == index)
@@ -852,7 +851,7 @@ private fun StudioLayerDetails(
                 },
             )
         } else {
-            if (paintControls) {
+            if (layer.supportsPaint && !layer.node.hasText) {
                 PaintingReferenceLayerToggle(layer.isReference, enabled) {
                     edit(LayerEdit.Reference(index, !layer.isReference))
                 }
@@ -880,7 +879,7 @@ private fun StudioLayerDetails(
                 canFlip = canEditPixels,
                 canMerge = enabled && target.canMergeDown(),
                 canLock = enabled,
-                canLockAlpha = unlocked && paintControls,
+                canLockAlpha = unlocked && layer.supportsHostPixelActions,
                 clear = { action(Command.Clear) },
                 delete = remove,
                 flipHorizontal = { action(Command.FlipLayerH) },
@@ -888,7 +887,7 @@ private fun StudioLayerDetails(
                 merge = { action(Command.MergeDown) },
                 toggleLock = toggleLock,
                 toggleAlpha = { edit(LayerEdit.AlphaLock(index, !layer.alphaLocked)) },
-                showAlpha = paintControls,
+                showAlpha = layer.supportsHostPixelActions,
                 showPixelActions = layer.supportsPixelActions,
                 hierarchy = hierarchy,
                 selection = selection,

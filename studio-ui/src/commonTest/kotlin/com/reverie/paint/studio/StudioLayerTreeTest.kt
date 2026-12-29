@@ -130,6 +130,22 @@ class StudioLayerTreeTest {
         }
     }
 
+    @Test fun alphaLockedFillsCanStillDrawButRejectErasuresAndMoves() {
+        val state = StudioState()
+        for (kind in listOf(LayerKind.Fill, LayerKind.PaintedFill)) {
+            val layer = item(2, 0, kind, -1).copy(alphaLocked = true)
+            state.document = doc.copy(active = 0, layers = listOf(layer), selection = CanvasArea(1, 1, 3, 3))
+            assertTrue(state.canDraw())
+            assertFalse(state.canDraw(erase = true))
+            assertEquals(Res.string.layer_alpha_lock, state.actions.message)
+            assertFalse(state.document.canClearFromDrawer(0))
+            assertTrue(state.available(Command.Filters))
+            for (command in listOf(Command.Clear, Command.Cut, Command.EraseSelection, Command.Transform)) {
+                assertFalse(state.available(command), "$kind $command")
+            }
+        }
+    }
+
     @Test fun groupAndMultiLayerPixelOperationsIncludeMarkedFillsButSkipGeneratorsAndProtectedChildren() {
         val state = StudioState()
         val rows = listOf(
