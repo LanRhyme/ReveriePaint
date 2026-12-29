@@ -124,7 +124,7 @@ class StudioPatternLayerSceneTest {
         }
     }
 
-    @Test fun fillDetailsOfferPixelOperationsAndAlphaLockWithoutMaskOrReference() {
+    @Test fun fillDetailsOfferPixelOperationsAlphaLockAndMaskWithoutReference() {
         val commands = mutableListOf<Command>()
         Panel(480, 1120) {
             PaintingTheme(RevoStyle(motion = RevoMotion.Off)) {
@@ -135,9 +135,9 @@ class StudioPatternLayerSceneTest {
             for (layer in listOf(fill, painted, patterned)) {
                 state.document = state.document.copy(layers = listOf(paint, layer))
                 ui.settleDialog()
-                ui.absent(Res.string.layer_op_add_mask)
                 ui.absent(Res.string.layer_op_reference)
                 if (layer == patterned) {
+                    ui.absent(Res.string.layer_op_add_mask)
                     ui.absent(Res.string.layer_op_alpha_lock)
                     ui.absent(Res.string.layer_filters_and_color)
                     ui.absent(Res.string.layer_clear)
@@ -157,7 +157,78 @@ class StudioPatternLayerSceneTest {
                 edits.clear()
                 ui.click(Res.string.layer_op_alpha_lock)
                 assertEquals(LayerEdit.AlphaLock(1, true), edits.single())
+                edits.clear()
+                ui.click(Res.string.layer_op_add_mask)
+                assertEquals(LayerEdit.Node(1, NodeAction.AddMask), edits.single())
             }
+        }
+    }
+
+    @Test fun fillMenuAndThumbnailsSwitchBetweenTheHostAndItsOwnMask() {
+        Panel(480, 980) {
+            PaintingTheme(RevoStyle(motion = RevoMotion.Off)) {
+                StudioLayers(state, { fail("Unexpected $it") }, edits::add)
+            }
+        }.use { ui ->
+            fun show(layer: StudioLayer) {
+                state.document = state.document.copy(layers = listOf(paint, layer))
+                ui.settleDialog()
+                edits.clear()
+            }
+            val painted = fill.copy(node = fill.node.copy(kind = LayerKind.PaintedFill))
+            for (layer in listOf(fill, painted)) {
+                show(layer)
+                ui.click(Res.string.layer_more_types)
+                ui.settleDialog()
+                ui.click(Res.string.layer_op_add_mask)
+                assertEquals(LayerEdit.Node(1, NodeAction.AddMask), edits.single())
+                val attached = layer.copy(node = layer.node.copy(maskEnabled = true))
+                show(attached)
+                ui.click(Res.string.layer_mask_row_label)
+                assertEquals(LayerEdit.Node(1, NodeAction.SelectMask), edits.single())
+                show(layer.copy(node = attached.node.copy(maskSelected = true)))
+                ui.click(Res.string.layer_op_alpha_lock)
+                ui.click(Res.string.layer_op_lock_layer)
+                assertEquals(LayerEdit.Node(1, NodeAction.LockMask, 1), edits.single())
+                edits.clear()
+                ui.click(Res.string.layer_more_types)
+                ui.settleDialog()
+                ui.absent(Res.string.layer_op_add_mask)
+                ui.absent(Res.string.layer_set_fill_ink)
+                ui.click(Res.string.layer_op_remove_mask)
+                assertEquals(LayerEdit.Node(1, NodeAction.RemoveMask), edits.single())
+                ui.settleDialog()
+                edits.clear()
+                ui.click(56f, ui.text(layer.name).boundsInRoot.center.y)
+                assertEquals(LayerEdit.Select(1), edits.single())
+            }
+        }
+    }
+
+    @Test fun switchingToTheMaskDiscardsAnInFlightPatternAndHidesHostControls() {
+        val host = fill.copy(node = fill.node.copy(kind = LayerKind.PaintedFill, maskEnabled = true))
+        val mask = host.copy(node = host.node.copy(maskSelected = true))
+        state.document = state.document.copy(layers = listOf(paint, host))
+        panel {
+            state.document = state.document.copy(layers = listOf(paint, mask))
+        }.use { ui ->
+            ui.open()
+            ui.click(Res.string.pattern_import)
+            ui.settleDialog()
+            ui.click(Res.string.common_apply)
+            ui.settleDialog()
+            assertTrue(edits.isEmpty())
+            ui.absent(Res.string.pattern_scale_title)
+            ui.absent(Res.string.pattern_layer_choose)
+            ui.absent(Res.string.layer_fill_color)
+            ui.absent(Res.string.layer_op_alpha_lock)
+            ui.click(Res.string.layer_op_apply_mask)
+            assertEquals(LayerEdit.Node(1, NodeAction.ApplyMask), edits.single())
+            edits.clear()
+            state.document = state.document.copy(layers = listOf(paint, host))
+            ui.settleDialog()
+            ui.click(Res.string.layer_op_edit_mask)
+            assertEquals(LayerEdit.Node(1, NodeAction.SelectMask), edits.single())
         }
     }
 

@@ -1014,6 +1014,7 @@ internal class DesktopSession(
         }
         val action = (change as? LayerEdit.Action)?.command
         val node = (change as? LayerEdit.Node)?.action
+        if (layer.node.maskSelected && (change is LayerEdit.Pattern || node == NodeAction.SetFill)) return
         if (change is LayerEdit.Pattern &&
             (change.layerId != id || original.active != change.index || !layer.node.fill)
         ) return

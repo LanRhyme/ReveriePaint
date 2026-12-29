@@ -2699,6 +2699,66 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun fillMaskPreservesTheHostWhenPaintingReopeningAndRejectingLatePickerResults() {
+        event { session.create(40, 40, transparent = true) }
+        waitForIo()
+        val red = Color.Red.toArgb()
+        edit { layer(LayerEdit.Node(0, NodeAction.AddFill, red, "Sky")) }
+        val index = state.document.active
+        fun current() = assertNotNull(state.document.current)
+        val tile = BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).toComposeImageBitmap()
+        val pattern = LayerEdit.Pattern(index, current().id, tile)
+        val color = LayerEdit.Node(index, NodeAction.SetFill, Color.Blue.toArgb())
+        edit {
+            layer(LayerEdit.Node(index, NodeAction.AddMask))
+            layer(color)
+        }
+        assertTrue(current().node.maskSelected)
+        val history = undoCount()
+        edit { layer(pattern) }
+        edit { layer(color) }
+        assertEquals(history, undoCount())
+        assertTrue(state.document.editable)
+        edit {
+            state.color = Color.Black
+            state.diameter = 12f
+            down(20f, 20f, 1f, StudioTool.Brush)
+            up()
+        }
+        assertEquals(0, pixel(20, 20))
+        assertEquals(red, pixel(2, 2))
+        assertEquals(LayerKind.Fill, current().node.kind)
+        assertEquals(red, assertNotNull(current().preview).toPixelMap()[32, 32].toArgb())
+        assertEquals(Color.Black.toArgb(), assertNotNull(current().maskPreview).toPixelMap()[32, 32].toArgb())
+        edit { controller.execute(Command.DecreaseLayerOpacity) }
+        assertEquals(229, current().node.maskOpacity)
+        assertEquals(255, current().opacity)
+        val file = File(directory, "masked-fill.ora")
+        event { session.save(file) }
+        waitForIo()
+        assertNull(session.error)
+        event { session.open(file) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(LayerKind.Fill, current().node.kind)
+        assertFalse(current().node.maskSelected)
+        assertEquals(229, current().node.maskOpacity)
+        assertEquals(0, pixel(20, 20))
+        edit { layer(LayerEdit.Node(index, NodeAction.SelectMask)) }
+        assertTrue(state.available(Command.ApplyMask))
+        edit { controller.execute(Command.ApplyMask) }
+        assertFalse(current().node.hasMask)
+        assertEquals(LayerKind.PaintedFill, current().node.kind)
+        assertEquals(0, pixel(20, 20))
+        assertEquals(red, pixel(2, 2))
+        edit { command(Command.Undo) }
+        assertEquals(LayerKind.Fill, current().node.kind)
+        assertTrue(current().node.maskSelected)
+        assertEquals(229, current().node.maskOpacity)
+        assertFalse(state.document.modified)
+    }
+
+    @Test
     fun pairedMaskSelectionRoutesPaintingAndAnInactiveDrawerStillTargetsItsOwnLayer() {
         event { session.create(24, 16, transparent = true) }
         waitForIo()

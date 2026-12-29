@@ -146,6 +146,70 @@ class StudioLayerTreeTest {
         }
     }
 
+    @Test fun markedFillMasksHaveIndependentInkOpacityAndLocks() {
+        val state = StudioState()
+        val group = item(3, 0, LayerKind.Group)
+        fun select(layer: StudioLayer, parent: StudioLayer = group) {
+            state.document = doc.copy(active = 0, layers = listOf(layer, parent))
+        }
+        for (kind in listOf(LayerKind.Fill, LayerKind.PaintedFill)) {
+            val node = LayerNode(kind, 1, -1, maskEnabled = true, maskSelected = true, maskOpacity = 181)
+            val mask = item(2, 1).copy(node = node, opacity = 107, alphaLocked = true)
+            select(mask)
+            assertTrue(mask.supportsTransparencyMask)
+            assertTrue(state.canDraw(erase = true))
+            assertTrue(state.available(Command.Transform))
+            assertFalse(state.available(Command.ApplyMask))
+            assertFalse(state.available(Command.Filters))
+            assertFalse(state.available(Command.Rasterize))
+            assertTrue(state.available(Command.IncreaseLayerOpacity))
+            assertEquals(181, mask.targetOpacity)
+            val edits = mutableListOf<LayerEdit.Opacity>()
+            state.layerOpacity.onPreview = { fail("Mask opacity must not preview on the host") }
+            val drag = state.layerOpacity.begin(0, mask.id, inline = true)
+            drag.change(80)
+            drag.finish(edits::add)
+            assertEquals(LayerEdit.Opacity(0, 80, mask = true), edits.single())
+            val unlocked = mask.copy(alphaLocked = false)
+            select(unlocked)
+            assertEquals(LayerEdit.Node(0, NodeAction.ApplyMask), state.layerPropertyEdit(Command.ApplyMask))
+            select(unlocked.copy(node = node.copy(maskEnabled = false)))
+            assertFalse(state.canDraw())
+            assertFalse(state.available(Command.ApplyMask))
+            assertTrue(state.document.canStepLayerOpacity())
+            val locked = node.copy(maskLocked = true)
+            select(unlocked.copy(node = locked))
+            assertFalse(state.canDraw())
+            assertFalse(state.document.canStepLayerOpacity())
+            assertFalse(state.available(Command.ApplyMask))
+            assertFalse(state.available(Command.DeleteLayer))
+            select(unlocked, group.copy(locked = true))
+            assertFalse(state.canDraw())
+            assertFalse(state.document.canStepLayerOpacity())
+            assertFalse(state.available(Command.ApplyMask))
+            val host = unlocked.copy(node = locked.copy(maskSelected = false))
+            select(host)
+            assertEquals(107, host.targetOpacity)
+            assertTrue(state.canDraw())
+            assertFalse(state.available(Command.ApplyMask))
+            assertFalse(state.available(Command.DeleteLayer))
+        }
+    }
+
+    @Test fun generatorAndPaperNeverAcquireMaskOperations() {
+        val state = StudioState()
+        val rows = listOf(item(1, 0, LayerKind.Pattern, (2 shl 16) or 3), item(2, 0).copy(isBackground = true))
+        for (row in rows) {
+            val selected = row.copy(node = row.node.copy(maskSelected = true, maskEnabled = true))
+            state.document = doc.copy(layers = listOf(selected), active = 0)
+            assertFalse(selected.supportsTransparencyMask)
+            assertFalse(state.document.editable)
+            assertFalse(state.document.canStepLayerOpacity())
+            assertFalse(state.available(Command.ApplyMask))
+            assertFalse(state.available(Command.DeleteLayer))
+        }
+    }
+
     @Test fun groupAndMultiLayerPixelOperationsIncludeMarkedFillsButSkipGeneratorsAndProtectedChildren() {
         val state = StudioState()
         val rows = listOf(

@@ -7,11 +7,7 @@ import androidx.compose.runtime.setValue
 import kotlin.math.roundToInt
 import kotlin.time.TimeSource
 
-fun StudioDocument.canEditMaskOpacity(index: Int): Boolean {
-    val layer = layers.getOrNull(index) ?: return false
-    return layer.supportsPaint && layer.node.hasMask && layer.node.maskSelected &&
-        !layer.node.maskLocked && unlocked(index)
-}
+fun StudioDocument.canEditMaskOpacity(index: Int): Boolean = canModifySelectedMask(index)
 
 fun StudioDocument.canStepLayerOpacity(): Boolean {
     val layer = current ?: return false

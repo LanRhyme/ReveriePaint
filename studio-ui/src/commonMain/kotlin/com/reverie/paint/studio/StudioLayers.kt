@@ -401,7 +401,7 @@ private fun LayerOptions(
             canImport = state.available(Command.ImportLayer),
             addFill = { edit(LayerEdit.Node(index, addFill, ink, name)) },
             addFilter = openFilters,
-            addMask = if (unlocked && layer.supportsPaint && !layer.node.hasMask) ({
+            addMask = if (unlocked && layer.supportsTransparencyMask && !layer.node.hasMask) ({
                 edit(LayerEdit.Node(index, NodeAction.AddMask))
             }) else null,
             stampVisible = { edit(LayerEdit.Node(index, stamp, name = stampName)) },
@@ -451,7 +451,7 @@ private fun LayerOptions(
                         onClick = { apply(layer.toggleTargetLock(index)) },
                     )
                     RevoDropdownMenuItem(
-                        stringResource(Res.string.layer_op_remove_mask), enabled = unlocked && !layer.node.maskLocked,
+                        stringResource(Res.string.layer_op_remove_mask), enabled = !state.busy && doc.canModifySelectedMask(index),
                         leadingIcon = { Icon(painterResource(Res.drawable.ic_trash), null, Modifier.size(18.dp)) },
                         onClick = { apply(LayerEdit.Node(index, NodeAction.RemoveMask)) },
                     )
@@ -500,7 +500,12 @@ private fun LayerOptions(
                 if (layer.node.fill) {
                     RevoDropdownMenuItem(
                         stringResource(Res.string.layer_set_fill_ink), enabled = unlocked,
-                        onClick = { apply(LayerEdit.Node(index, NodeAction.SetFill, ink)) },
+                        onClick = {
+                            // The mask and its host share an ID. Ignore a menu action from the previous target.
+                            if (!state.busy && state.document === doc) {
+                                apply(LayerEdit.Node(index, NodeAction.SetFill, ink))
+                            }
+                        },
                     )
                 }
                 if (layer.node.rasterizable) {
@@ -760,7 +765,7 @@ private fun StudioLayerDetails(
         PaintingLayerHeading(stringResource(title), stringResource(Res.string.common_back), back)
         if (layer.node.maskSelected) {
             val visible = layer.node.maskEnabled == true
-            val editable = unlocked && !layer.node.maskLocked
+            val editable = enabled && doc.canModifySelectedMask(index)
             LayerOpacityDetails(state, layer, index, edit, enabled && doc.canEditMaskOpacity(index))
             PaintingMaskOperations(
                 visible = visible,
@@ -864,7 +869,7 @@ private fun StudioLayerDetails(
                 },
                 rename = rename,
             )
-            if (layer.supportsPaint) {
+            if (layer.supportsTransparencyMask) {
                 PaintingMaskAction(layer.node.hasMask, unlocked) {
                     edit(LayerEdit.Node(index, if (layer.node.hasMask) NodeAction.SelectMask else NodeAction.AddMask))
                     back()

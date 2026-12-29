@@ -124,11 +124,17 @@ internal fun StudioDocument.canToggleAlpha(index: Int, mode: LayerAlpha): Boolea
     }
 }
 
-internal fun StudioDocument.canApplyMask(index: Int): Boolean {
+/** A disabled mask can still be managed. Its lock is independent of the host's alpha lock. */
+internal fun StudioDocument.canModifySelectedMask(index: Int): Boolean {
     val layer = layers.getOrNull(index) ?: return false
     val node = layer.node
-    return node.maskSelected && node.maskEnabled == true && !node.maskLocked &&
-        layer.supportsPaint && !node.hasText && !layer.alphaLocked && unlocked(index)
+    return layer.supportsTransparencyMask && node.hasMask && node.maskSelected && !node.maskLocked && unlocked(index)
+}
+
+internal fun StudioDocument.canApplyMask(index: Int): Boolean {
+    if (!canModifySelectedMask(index)) return false
+    val layer = layers[index]
+    return layer.node.maskEnabled == true && !layer.node.hasText && !layer.alphaLocked
 }
 
 fun StudioState.layerPropertyEdit(command: Command): LayerEdit.Node? {
@@ -148,7 +154,7 @@ fun StudioState.layerPropertyEdit(command: Command): LayerEdit.Node? {
 internal fun StudioDocument.canDeleteCurrentTarget(): Boolean {
     val layer = current ?: return false
     if (layer.isBackground) return false
-    if (layer.node.maskSelected) return layer.node.hasMask && !layer.node.maskLocked && unlocked(active)
+    if (layer.node.maskSelected) return canModifySelectedMask(active)
     return canDelete(active)
 }
 

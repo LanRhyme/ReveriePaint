@@ -88,13 +88,12 @@ internal fun StudioLayerSwipeRow(
                     swipe.revealed = null
                     edit(LayerEdit.Node(index, operation))
                 }
-                val unlocked = enabled && doc.unlocked(index) && !layer.node.maskLocked
+                val unlocked = enabled && doc.canModifySelectedMask(index)
                 PaintingLayerDrawer(
                     modifier = placement,
                     mask = true,
                     copyEnabled = unlocked,
-                    soloEnabled = unlocked && !layer.alphaLocked && !layer.node.hasText &&
-                        layer.node.maskEnabled == true,
+                    soloEnabled = enabled && doc.canApplyMask(index),
                     removeEnabled = unlocked,
                     copyOrInvert = { mask(NodeAction.InvertMask) },
                     soloOrApply = { mask(NodeAction.ApplyMask) },

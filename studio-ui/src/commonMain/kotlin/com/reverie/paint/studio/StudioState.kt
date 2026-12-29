@@ -269,7 +269,8 @@ data class StudioLayer(
     val paintedFillColor: Int? = null,
 ) {
     val supportsPaint get() = node.paint && !isBackground
-    // A marked fill accepts pixel edits without gaining a paint layer's mask or reference controls.
+    // A text layer may have an editable mask even when its own pixels cannot be changed directly.
+    internal val supportsTransparencyMask get() = node.supportsPixelEdits && !isBackground
     internal val supportsHostPixelActions get() = node.supportsPixelEdits && !isBackground && !node.hasText
     internal val supportsPixelActions get() = supportsHostPixelActions && !node.maskSelected
     val targetAlphaLocked get() = alphaLocked && !node.maskSelected
@@ -291,7 +292,7 @@ data class StudioDocument(
     val editable get() = current?.let { layer ->
         val node = layer.node
         val target = if (node.maskSelected) {
-            layer.supportsPaint && node.maskEnabled == true && !node.maskLocked
+            layer.supportsTransparencyMask && node.maskEnabled == true && !node.maskLocked
         } else layer.supportsPixelActions
         target && canEdit(active)
     } == true

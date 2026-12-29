@@ -269,6 +269,12 @@ class StudioModifiersTest {
             press(key, command, paper, false)
         }
         press(Key.F8, Command.ApplyMask, ink, false)
+        for (kind in listOf(LayerKind.Fill, LayerKind.PaintedFill)) {
+            val fillMask = mask.copy(node = mask.node.copy(kind = kind, argument = -1))
+            press(Key.F8, Command.ApplyMask, fillMask, true)
+            press(Key.F8, Command.ApplyMask, fillMask.copy(alphaLocked = true), false)
+            press(Key.F8, Command.ApplyMask, fillMask.copy(node = fillMask.node.copy(maskSelected = false)), false)
+        }
         press(Key.F8, Command.ApplyMask, mask, true)
         state.editingText = true
         assertFalse(send(Key.F8))
