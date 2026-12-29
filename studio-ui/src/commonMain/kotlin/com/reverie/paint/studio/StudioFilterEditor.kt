@@ -137,7 +137,9 @@ internal fun StudioFilterEditor(
     var editingIndex by remember(filter) { mutableStateOf<Int?>(null) }
     val title = stringResource(filter.title)
     var mapping by remember(initial) { mutableStateOf(initial.mapping) }
-    val edit = PixelFilterPlan(filter.encode(values), mapping)
+    // A reset or the final slider event may arrive in the same frame as confirmation.
+    fun currentPlan() = PixelFilterPlan(filter.encode(values), mapping)
+    val edit = currentPlan()
     val send by rememberUpdatedState(request)
     val held = remember(initial, state.shortcuts) { mutableStateMapOf<Key, Command>() }
     val comparing = original || Command.FilterCompare in held.values
@@ -223,7 +225,7 @@ internal fun StudioFilterEditor(
                 filter.id, label?.let { "$it · $display" },
                 onReset = ::reset,
                 onCancel = dismiss,
-                onApply = { if (!state.busy) apply(edit) },
+                onApply = { if (!state.busy) apply(currentPlan()) },
                 editSingle = if (single) ({ editingIndex = 0 }) else null,
                 controls = if (single) null else ({
                     mapping?.let { controls ->

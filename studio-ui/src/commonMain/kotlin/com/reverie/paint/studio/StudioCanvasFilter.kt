@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.NodeAction
+import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.workspace.WorkspaceMode
 import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTheme
@@ -74,6 +75,11 @@ class StudioCanvasFilter(
 internal fun CanvasFilterOverlay(state: StudioState, editor: StudioCanvasFilter, modifier: Modifier = Modifier) {
     val plan = editor.plan
     if (plan != null) {
+        // Browsing the library leaves the caller intact. Entering the HUD closes even a pinned
+        // layer popup, while Studio's dock and other pinned panels retain their layout.
+        LaunchedEffect(editor) {
+            if (!state.studio) state.showPanel(DockItem.LAYERS, false)
+        }
         StudioFilterEditor(state, plan, editor.request, editor.apply, editor.dismiss, modifier)
         return
     }

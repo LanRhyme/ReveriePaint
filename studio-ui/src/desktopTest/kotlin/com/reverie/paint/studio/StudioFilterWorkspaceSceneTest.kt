@@ -158,6 +158,44 @@ class StudioFilterWorkspaceSceneTest {
         }
     }
 
+    @Test fun onlyEnteringAdjustmentClosesTheLayerPopupAndOtherPinsSurvive() {
+        state.applyStyle(StudioLayoutStyle(WorkspaceMode.ATTACHED, panelPinning = true))
+        state.showPanel(DockItem.BRUSH)
+        state.togglePanelPin(DockItem.BRUSH)
+        state.showPanel(DockItem.LAYERS)
+        fun open(entry: Command) {
+            edit = StudioCanvasFilter(
+                state.document, state.filterTargets(), { null }, {},
+                apply = { edit = null }, dismiss = { edit = null }, entry = entry,
+            )
+        }
+        workspace().use { panel ->
+            open(Command.FilterCategoryBlur)
+            panel.settleDialog()
+            panel.click(Res.string.common_back)
+            panel.settleDialog()
+            assertTrue(state.panelVisible(DockItem.LAYERS))
+            open(Command.FilterCategoryBlur)
+            panel.settleDialog()
+            panel.click(Res.string.filter_name_gaussian_blur)
+            panel.settleDialog()
+            panel.click(Res.string.common_apply)
+            panel.settleDialog()
+            assertNull(edit)
+            assertFalse(state.panelVisible(DockItem.LAYERS))
+            assertEquals(listOf(DockItem.BRUSH), state.pinnedPanels)
+
+            state.showPanel(DockItem.LAYERS)
+            open(Command.FilterHsv)
+            panel.settleDialog()
+            panel.click(Res.string.common_discard)
+            panel.settleDialog()
+            assertNull(edit)
+            assertFalse(state.panelVisible(DockItem.LAYERS))
+            assertEquals(listOf(DockItem.BRUSH), state.pinnedPanels)
+        }
+    }
+
     @Test fun adjustingLayerHidesDockRailsAndStatusThenRestoresTheViewInEveryLayout() {
         for (mode in WorkspaceMode.entries) {
             state.applyStyle(StudioLayoutStyle(mode, status = true, panelPinning = true))
@@ -186,8 +224,8 @@ class StudioFilterWorkspaceSceneTest {
                 panel.settleDialog()
                 assertNull(edit)
                 assertEquals(layout, state.workspace)
-                assertEquals(pins, state.pinnedPanels)
-                panel.text("Effect")
+                assertEquals(pins - DockItem.LAYERS, state.pinnedPanels)
+                if (state.studio) panel.text("Effect") else assertFalse(state.panelVisible(DockItem.LAYERS))
                 assertEquals(width, viewport.width)
                 assertEquals(height, viewport.height)
                 assertTrue(viewport.mirrored)

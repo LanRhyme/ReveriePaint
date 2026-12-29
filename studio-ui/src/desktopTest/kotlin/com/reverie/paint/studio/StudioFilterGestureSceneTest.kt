@@ -26,6 +26,7 @@ import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
+import com.reverie.paint.model.Point2D
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -79,10 +80,14 @@ class StudioFilterGestureSceneTest {
         fun click(id: StringResource) = click(find(id))
 
         fun click(node: SemanticsNode) {
+            clickWithoutFrame(node)
+            render()
+        }
+
+        fun clickWithoutFrame(node: SemanticsNode) {
             val action = generateSequence(node) { it.parent }
                 .firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }
             assertTrue(assertNotNull(action)())
-            render()
         }
 
         @OptIn(InternalComposeUiApi::class)
@@ -246,6 +251,35 @@ class StudioFilterGestureSceneTest {
 
     private fun filterKeyState() = StudioState().apply {
         shortcuts = StudioShortcuts.decode("filter_compare\tCtrl+F9\nfilter_reset\tF5")
+    }
+
+    @Test fun applyInTheResetFrameReadsTheLatestScalarAndMappingControls() {
+        val gradient = assertIs<LayerMapping.Gradient>(LayerMapping.defaultFor(LayerAdjustment.GradientMap))
+        val inverted = listOf(Point2D(0f, 255f), Point2D(255f, 0f))
+        val curves = LayerMapping.Curves(listOf(inverted) + LayerMapping.Curves().channels.drop(1))
+        val drafts = listOf(
+            PixelFilterPlan(LayerAdjustment.Invert.encode(listOf(25))),
+            PixelFilterPlan(LayerAdjustment.Curves.encode(), curves),
+            PixelFilterPlan(LayerAdjustment.GradientMap.encode(), gradient.copy(reverse = true)),
+        )
+        for (draft in drafts) {
+            val filter = assertNotNull(LayerAdjustment.decode(draft.value))
+            val expected = PixelFilterPlan(filter.encode(), LayerMapping.defaultFor(filter))
+            val state = StudioState()
+            val requests = mutableListOf<PixelFilterPreview>()
+            val commits = mutableListOf<PixelFilterPlan>()
+            Preview {
+                StudioFilterEditor(state, draft, requests::add, commits::add, { fail("Unexpected dismissal") })
+            }.use { ui ->
+                assertEquals(PixelFilterPreview(draft), requests.last())
+                val reset = ui.find(Res.string.reset)
+                val apply = ui.find(Res.string.common_apply)
+                // Both actions use the same composition, before the reset preview can render.
+                ui.clickWithoutFrame(reset)
+                ui.clickWithoutFrame(apply)
+                assertEquals(expected, commits.single(), filter.name)
+            }
+        }
     }
 
     @Test fun compareTracksThePhysicalKeyAndResetRestoresTheGradientDraft() {
