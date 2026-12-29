@@ -5,7 +5,7 @@
 ## 从现有实现出发
 
 - [工作区模型](../../workspace-core/src/commonMain/kotlin/com/reverie/paint/model/workspace/) 已有 Android 和 desktop JVM 目标，支持单画布、拖拽停靠、标签、浮窗和布局锁定。沿用 [手势契约](../architecture/STUDIO-WORKSPACE.md)。
-- RevoUI 是现有 CMP 组件库。Maven Central 的 [0.1.1 多平台元数据](https://repo.maven.apache.org/maven2/io/github/reverienook/revo-ui/0.1.1/revo-ui-0.1.1.module) 同时发布了 Android 与 desktop JVM 变体。共用主题、图标按钮、滑块、调色板、菜单、对话框，通用控件改动留在 RevoUI。保留 `revoUiPath` 联调入口。
+- RevoUI 是现有 CMP 组件库。Maven Central 的 [0.1.2 多平台元数据](https://repo.maven.apache.org/maven2/io/github/reverienook/revo-ui/0.1.2/revo-ui-0.1.2.module) 同时发布了 Android 与 desktop JVM 变体。共用主题、图标按钮、滑块、调色板、菜单、对话框，通用控件改动留在 RevoUI。保留 `revoUiPath` 联调入口。
 - [StudioContent](../../app/src/main/java/com/reverie/paint/ui/painting/workspace/StudioContent.kt) 的面板直接接收 Android 的 `PaintViewModel`。[窗口](../../app/src/main/java/com/reverie/paint/core/WindowHost.kt)、[视口](../../app/src/main/java/com/reverie/paint/core/CanvasViewHost.kt) 和 [渲染线程](../../app/src/main/java/com/reverie/paint/core/PaintViewModelRenderThread.kt) 有平台依赖。按具体操作提取状态和回调，避免让共享模块依赖 Activity、Context、Android Bitmap 或平台文件选择器。
 - Android 的 [JNI](../../app/src/main/java/com/reverie/paint/core/ReverieCoreBridge.kt) 和 [CMake](../../app/src/main/cpp/CMakeLists.txt) 使用 NDK、Android Qt、Krita 与 KF6。仓库提供的两套 ARM 动态库不能直接在 x64 桌面加载。[核心库 C 接口](../../app/src/main/cpp/reverie_core.h) 目前提供只读快照，写入和渲染仍需专门接入。
 

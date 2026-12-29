@@ -72,7 +72,7 @@ x64 桌面应用使用 Kotlin Multiplatform、Compose Multiplatform 和 RevoUI�
 
 ### 使用 RevoUI 构建
 
-应用默认从 Maven Central 引入 [RevoUI](https://github.com/ReverieNook/RevoUI) 0.1.1，版本固定在 `app/build.gradle.kts` 和 `studio-ui/build.gradle.kts`，无需另行克隆组件库。两种构建方式共用同一套数字键盘、连续圆角和工具栏提示。
+应用默认从 Maven Central 引入 [RevoUI](https://github.com/ReverieNook/RevoUI) 0.1.2，版本固定在 `app/build.gradle.kts` 和 `studio-ui/build.gradle.kts`，无需另行克隆组件库。两种构建方式共用同一套数字键盘、连续圆角和工具栏提示。
 
 ```bash
 ./gradlew :app:assembleDebug                            # Maven Central 发布版

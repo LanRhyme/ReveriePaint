@@ -72,7 +72,7 @@ Open PNG, JPEG or a supported layered RGB8 PSD, draw on layers, and save as Open
 
 ### Building with RevoUI
 
-The app uses [RevoUI](https://github.com/ReverieNook/RevoUI) 0.1.1 from Maven Central by default, with the version pinned in `app/build.gradle.kts` and `studio-ui/build.gradle.kts`. Both build modes use the same in-app numeric keypad, continuous corners and toolbar tooltips.
+The app uses [RevoUI](https://github.com/ReverieNook/RevoUI) 0.1.2 from Maven Central by default, with the version pinned in `app/build.gradle.kts` and `studio-ui/build.gradle.kts`. Both build modes use the same in-app numeric keypad, continuous corners and toolbar tooltips.
 
 ```bash
 ./gradlew :app:assembleDebug                            # Maven Central
@@ -83,7 +83,7 @@ Point `revoUiPath` at the RevoUI repository root using an absolute path or a pat
 
 The desktop app supports the optional `RevoWaveLaunch` API in the local RevoUI checkout.
 With that API, the reveal resumes the loading animation, follows the release point on a gallery card and
-signals when the floating controls can enter. The published 0.1.1 build still uses the card center and
+signals when the floating controls can enter. The published 0.1.2 build still uses the card center and
 the library's own start time. To check the selected implementation, look for
 `RevoUI source build: wave launch API = true` during configuration.
 

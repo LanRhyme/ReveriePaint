@@ -342,7 +342,7 @@ Windows 下使用 `SKIKO_RENDER_API=SOFTWARE` 启动时，应用也会在 AWT �
 
 ## 构建
 
-日常构建使用 RevoUI 0.1.1。要验证从画廊松手位置展开和加载蓄力衔接，在同级目录放置含 `RevoWaveLaunch.kt` 的 RevoUI 源码，运行 `./gradlew -PrevoUiPath=../RevoUI :desktop:installDist :desktop:test`。可对打包任务使用同一参数。配置时检查 `RevoUI source build: wave launch API = true`。联调时通过组合构建替换依赖，移除参数即恢复发布版。
+日常构建使用 RevoUI 0.1.2。要验证从画廊松手位置展开和加载蓄力衔接，在同级目录放置含 `RevoWaveLaunch.kt` 的 RevoUI 源码，运行 `./gradlew -PrevoUiPath=../RevoUI :desktop:installDist :desktop:test`。可对打包任务使用同一参数。配置时检查 `RevoUI source build: wave launch API = true`。联调时通过组合构建替换依赖，移除参数即恢复发布版。
 
 - 发布版使用 `desktop/src/waveLegacy` 适配器。卡片居中展开，加载结束后的蓄力由组件单独计时。
 - 含新接口的源码构建使用 `desktop/src/waveLaunch` 适配器。展开方向跟随卡片上的松手点，等波前清屏后再显示贴边和悬浮工具栏。专业工作区整体不参与工具栏动画。点击菜单、使用键盘或返回画廊时仍对准卡片中心。

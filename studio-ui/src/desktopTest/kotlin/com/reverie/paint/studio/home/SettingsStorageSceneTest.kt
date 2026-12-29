@@ -3,16 +3,26 @@
 
 package com.reverie.paint.studio.home
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.dp
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.getString
+import top.reverienook.revo.ui.RevoBanner
 import kotlin.test.*
 
 class SettingsStorageSceneTest {
@@ -24,6 +34,41 @@ class SettingsStorageSceneTest {
         val click = node.config.getOrNull(SemanticsActions.OnClick)?.action
         if (click != null && contains(node, text)) return click
         return node.children.firstNotNullOfOrNull { action(it, text) }
+    }
+
+    @Test fun narrowScrollableBackupRowsAndBannerCanStackTheirActions() {
+        val state = StudioState()
+        val label = runBlocking { getString(Res.string.backup_restore_title) }
+        var restored = false
+        var actionY = -1f
+        val scroll = ScrollState(0)
+        val scene = ImageComposeScene(128, 230) {
+            StudioTheme(state) {
+                Column(Modifier.verticalScroll(scroll)) {
+                    RevoBanner(label) {
+                        Box(Modifier.size(96.dp, 32.dp).onGloballyPositioned { actionY = it.positionInRoot().y })
+                    }
+                    LocalBackupPreferences(onExport = {}, onRestore = { restored = true })
+                }
+            }
+        }
+        try {
+            repeat(6) {
+                Snapshot.sendApplyNotifications()
+                scene.render(it * 16_000_000L).close()
+            }
+            assertTrue(actionY >= 24f, "The action must fit below the banner title")
+            assertTrue(scroll.dispatchRawDelta(scroll.maxValue.toFloat()) > 0f)
+            repeat(3) {
+                Snapshot.sendApplyNotifications()
+                scene.render((it + 6L) * 16_000_000L).close()
+            }
+            val restore = scene.semanticsOwners.firstNotNullOfOrNull { action(it.rootSemanticsNode, label) }
+            assertTrue(assertNotNull(restore).invoke())
+            assertTrue(restored)
+        } finally {
+            scene.close()
+        }
     }
 
     @Test
