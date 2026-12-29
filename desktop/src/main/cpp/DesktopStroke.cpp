@@ -9,6 +9,15 @@
 
 namespace reverie::desktop {
 namespace {
+// Keep the brush argument compatible with regular strokes. Only portable paint tips
+// can change compositing here. Stamps and Krita have their own erase parameter.
+constexpr int EraseTip = 0x100;
+
+bool isPaintTip(int brush)
+{
+    return (brush >= Round && brush <= Pencil) || (brush >= Calligraphy && brush <= Pigment);
+}
+
 bool isShape(int brush)
 {
     return brush == Line || brush == Rectangle || brush == Ellipse || brush == Polygon;
@@ -58,6 +67,7 @@ void DesktopRaster::maskBounds(DirtyRect rect)
 
 void DesktopRaster::clearMask()
 {
+    m_eraseTip = false;
     if (m_brush == Smudge) {
         m_smudge.reset();
         m_preview.reset();
@@ -285,7 +295,7 @@ Pixel DesktopRaster::strokePixel(Pixel dst, int at) const
     const unsigned coverage = m_surface ? surfaceInk(m_coverage[at], at, ink) : m_coverage[at];
     const unsigned alpha = PixelAlpha::premultiply(ink >> 24, coverage);
     if (!alpha) return dst;
-    if (m_brush == Eraser || (m_brush == StampBrush && m_stamp->erase)) {
+    if (m_eraseTip || m_brush == Eraser || (m_brush == StampBrush && m_stamp->erase)) {
         const unsigned remaining = PixelAlpha::premultiply(dst >> 24, 255 - alpha);
         return remaining ? (remaining << 24) | (dst & 0xffffffu) : 0;
     }
@@ -300,9 +310,13 @@ Pixel DesktopRaster::strokePixel(Pixel dst, int at) const
 
 bool DesktopRaster::beginStroke(float x, float y, float pressure, Pixel color, float size, int brush, Pixel endColor)
 {
+    const bool erase = (brush & EraseTip) != 0;
+    brush &= ~EraseTip;
+    if (erase && !isPaintTip(brush)) return false;
     if (!editable() || !validPoint(x, y, pressure) || !inside(int(std::floor(x)), int(std::floor(y))) ||
         !(size >= .5f && size <= 1024.f) || brush < Round || (brush > RadialGradient && brush != Smudge) ||
-        (brush == Smudge && m_surface) || (brush == Eraser && alphaLocked())) return false;
+        (brush == Smudge && m_surface) || ((erase || brush == Eraser) && alphaLocked())) return false;
+    m_eraseTip = erase;
     m_brush = brush;
     m_copyCount = 0;
     m_color = color;
@@ -351,14 +365,15 @@ int DesktopRaster::prepareCopies(const float *copies, int count)
 bool DesktopRaster::beginSymmetricStroke(float x, float y, float pressure, Pixel color, float size, int brush,
                                          const float *copies, int count)
 {
-    if (count < 1 || brush < Round || (brush > Pigment && brush != Smudge)) return false;
+    const int tip = brush & ~EraseTip;
+    if (count < 1 || tip < Round || (tip > Pigment && tip != Smudge)) return false;
     const int used = prepareCopies(copies, count);
     if (used < 0) return false;
     if (!beginStroke(x, y, pressure, color, size, brush)) return false;
     m_copyCount = used;
-    if (brush == Smudge) return true;
+    if (tip == Smudge) return true;
     for (int i = 0; i < m_copyCount; ++i) {
-        if (m_brushFlow < 1 && !isShape(brush)) {
+        if (m_brushFlow < 1 && !isShape(tip)) {
             const auto p = m_copies[i].map(m_last);
             maskBounds(flowDab(i + 1, p.x, p.y, p.pressure));
         } else {
@@ -528,7 +543,7 @@ bool DesktopRaster::freehandTargetMatches() const
 bool DesktopRaster::stashFreehand()
 {
     if (m_freehand.image || m_selectionPreview || m_brush < 0 || m_brush == Liquify ||
-        m_brush == Smudge || m_brush == Eraser ||
+        m_brush == Smudge || m_brush == Eraser || m_eraseTip ||
         (m_brush == StampBrush && m_stamp->erase) || isShape(m_brush) || gradient() ||
         dirtyRectEmpty(m_extent)) return false;
     // Materialize before releasing the stroke. Allocation failure leaves it open for normal pen-up.

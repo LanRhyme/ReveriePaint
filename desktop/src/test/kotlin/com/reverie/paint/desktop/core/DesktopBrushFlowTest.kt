@@ -51,6 +51,33 @@ class DesktopBrushFlowTest {
         assertEquals(-1, Core.pick(1, 0))
     }
 
+    @Test fun mirroredSoftErasePreservesFalloffAndRejectsInvalidOrAlphaLockedStrokes() {
+        val mirror = floatArrayOf(-1f, 0f, 32f, 0f, 1f, 0f)
+        val erase = Core.SOFT or Core.ERASE_TIP
+        fun begin(brush: Int) = Core.beginSymmetricStroke(6.5f, 6.5f, 1f, -1, 11f, brush, mirror)
+        assertTrue(Core.newDocument(32, 13, 0))
+        assertTrue(Core.fill(0, 0, -1))
+        for (tool in listOf(Core.ERASER, Core.LINE, Core.RECT, Core.SMUDGE, Core.RADIAL_GRADIENT)) {
+            assertFalse(begin(tool or Core.ERASE_TIP))
+            assertFalse(Core.beginStroke(6.5f, 6.5f, 1f, -1, 11f, tool or Core.ERASE_TIP))
+        }
+        assertTrue(Core.setBrushFlow(.5f))
+        assertTrue(begin(erase))
+        assertFalse(Core.stashFreehand())
+        val center = Core.pick(6, 6) ushr 24
+        val edge = Core.pick(9, 6) ushr 24
+        assertTrue(center in 127..129 && edge in (center + 1)..254)
+        assertEquals(center, Core.pick(25, 6) ushr 24)
+        assertEquals(edge, Core.pick(22, 6) ushr 24)
+        Core.cancelStroke()
+        assertTrue(pixels().all { it == -1 })
+        assertTrue(Core.setLayerAlphaLocked(0, true))
+        assertFalse(begin(erase))
+        assertFalse(Core.beginStroke(6.5f, 6.5f, 1f, -1, 11f, erase))
+        assertTrue(begin(Core.SOFT))
+        Core.cancelStroke()
+    }
+
     @Test fun segmentedAndSparseSamplesStayIdenticalAcrossTilesAndReflectedCopies() {
         val mirror = floatArrayOf(-1f, 0f, 270f, 0f, 1f, 0f)
         fun draw(split: Boolean): IntArray {

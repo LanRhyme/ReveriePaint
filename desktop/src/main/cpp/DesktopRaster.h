@@ -772,6 +772,7 @@ private:
     std::shared_ptr<LiquifyState> m_liquify;
     std::shared_ptr<SmudgeState> m_smudge;
     bool m_pigmentMixing = false;
+    bool m_eraseTip = false;
     float m_brushFlow = 1;
     double m_flowUntilNext = 0;
     int m_brush = -1;

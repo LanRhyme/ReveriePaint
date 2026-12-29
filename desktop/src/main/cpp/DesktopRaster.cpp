@@ -254,6 +254,7 @@ void DesktopRaster::clearDocument()
     m_dirty = {};
     m_damage = {};
     m_brush = -1;
+    m_eraseTip = false;
     m_liquify.reset();
     m_smudge.reset();
     m_stamp.reset();

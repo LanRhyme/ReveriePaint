@@ -92,6 +92,8 @@ object ReverieCoreBridge {
     const val SOFT = 1
     const val PENCIL = 2
     const val ERASER = 3
+    /** Preserve the portable brush coverage and subtract it from the destination alpha. */
+    const val ERASE_TIP = 0x100
     const val LINE = 4
     const val RECT = 5
     const val ELLIPSE = 6

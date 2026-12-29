@@ -1594,7 +1594,7 @@ internal class DesktopSession(
                 gesture.start()
                 return
             }
-            StudioTool.Eraser -> Core.ERASER
+            StudioTool.Eraser -> if (tool == StudioTool.Brush) state.tip.nativeBrush() or Core.ERASE_TIP else Core.ERASER
             StudioTool.Smudge -> Core.SMUDGE
             StudioTool.Line -> Core.LINE
             StudioTool.Rectangle, StudioTool.RoundedRectangle -> Core.RECT
