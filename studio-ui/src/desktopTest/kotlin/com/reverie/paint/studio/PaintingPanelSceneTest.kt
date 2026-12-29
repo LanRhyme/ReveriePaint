@@ -43,7 +43,7 @@ import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.home.StudioTheme
 import com.reverie.paint.studio.resources.*
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getPluralString
@@ -51,22 +51,32 @@ import org.jetbrains.compose.resources.getString
 import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoStyle
 import top.reverienook.revo.ui.RevoTheme
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executor
 import kotlin.test.*
 
 class PaintingPanelSceneTest {
     internal class Panel(width: Int, height: Int, content: @Composable () -> Unit) : AutoCloseable {
-        // Render and drain scene effects on the calling thread. A concurrent AWT scroll can otherwise
-        // force a lazy-list remeasure while ImageComposeScene.render is already laying out the same tree.
-        private val scene = ImageComposeScene(width, height, coroutineContext = Dispatchers.Unconfined) { content() }
+        // Snapshot notifications can resume an unconfined recomposer on AWT while the test
+        // thread is rendering. Queue effects from either thread and drain only between frames.
+        private val pending = ConcurrentLinkedQueue<Runnable>()
+        private val dispatcher = Executor { pending.add(it) }.asCoroutineDispatcher()
+        private val scene = ImageComposeScene(width, height, coroutineContext = dispatcher) { content() }
         private var time = 1000L
 
         init { render() }
 
+        private fun drainEffects() {
+            while (true) (pending.poll() ?: return).run()
+        }
+
         private fun render() {
             repeat(3) {
                 Snapshot.sendApplyNotifications()
+                drainEffects()
                 time += 16
                 scene.render(time * 1_000_000).close()
+                drainEffects()
             }
         }
 
@@ -109,7 +119,9 @@ class PaintingPanelSceneTest {
         fun findControl(matches: (SemanticsConfiguration) -> Boolean): SemanticsNode? {
             fun find(node: SemanticsNode): SemanticsNode? =
                 if (matches(node.config)) node else node.children.firstNotNullOfOrNull(::find)
-            return scene.semanticsOwners.firstNotNullOfOrNull { find(it.rootSemanticsNode) }
+            // The same translated label can also belong to a covered panel (e.g. OK and
+            // Confirm in Chinese). Hit the frontmost popup or dialog first.
+            return scene.semanticsOwners.toList().asReversed().firstNotNullOfOrNull { find(it.rootSemanticsNode) }
         }
 
         fun control(matches: (SemanticsConfiguration) -> Boolean) = assertNotNull(findControl(matches))
@@ -134,7 +146,10 @@ class PaintingPanelSceneTest {
             render()
         }
 
-        override fun close() = scene.close()
+        override fun close() {
+            scene.close()
+            drainEffects()
+        }
     }
 
     @Test fun quickShapeActionsStayInTheTopBarAndSquareIsAvailableBeforeExpanding() {
