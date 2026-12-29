@@ -76,6 +76,23 @@ struct Adjustment {
         } else if (type == 0 || type == 35 || type == 19) {
             type = -1;
         }
+
+        // Layer::argument keeps the HUD value. Match ReverieCoreFilterKernels before
+        // computing preview scale and tile margins, without accepting malformed codes.
+        const auto radius = [this](int editorMax, int kernelMax) {
+            if (a > editorMax) type = -1;
+            a = std::min(a, kernelMax);
+        };
+        switch (type) {
+        case 5: radius(80, 64); break;
+        case 11: radius(50, 40); break;
+        case 21: radius(8, 5); break;
+        case 26: radius(50, 30); break;
+        case 33: radius(15, 6); break;
+        case 6: case 12:
+            if (a == 0) a = 100; // Android treats zero as the default full amount.
+            break;
+        }
     }
 
     bool valid(const Mapping &mapping) const

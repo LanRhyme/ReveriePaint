@@ -35,6 +35,8 @@ class StudioCanvasFilter(
     internal val entry: Command = Command.Filters,
     initial: PixelFilterPlan? = null,
 ) : StudioCanvasEdit(preview) {
+    internal val targetCount get() = targets.size
+
     private fun planFor(filter: LayerAdjustment) = document.filterPlan(filter, targets.singleOrNull())
 
     internal var plan by mutableStateOf(initial ?: entry.filter?.let(::planFor))
@@ -85,7 +87,7 @@ internal fun CanvasFilterOverlay(state: StudioState, editor: StudioCanvasFilter,
             ) {
                 PaintingFilterLibrary(
                     available = desktopFilters.keys, initialCategoryId = editor.entry.category,
-                    onBack = dismiss,
+                    count = editor.targetCount, onBack = dismiss,
                     onSelectFilter = { id, _ ->
                         editor.select(desktopFilters.getValue(id))
                     },

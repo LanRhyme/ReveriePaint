@@ -85,7 +85,7 @@ class DesktopSpatialFiltersTest {
         val reduced = Gaussian.encode(listOf(8))
         val preview = Core.renderAdjustmentPreview(33, 1, 0, AddAdjustment.code, reduced, false)
         assertContentEquals(assertNotNull(preview), Core.renderPixelFilterPreview(33, 1, 0, reduced))
-        for (invalid in listOf(0x02000000, 0x02650000, 0x02040001, 0x1a000000, 0x1a1f0000)) {
+        for (invalid in listOf(0x02000000, 0x02650000, 0x02040001, 0x1a000000, 0x1a330000)) {
             assertFalse(Core.applyPixelFilter(0, invalid))
             assertFalse(Core.editNode(0, AddAdjustment, invalid))
             assertNull(Core.renderAdjustmentPreview(33, 1, 0, AddAdjustment.code, invalid, false))

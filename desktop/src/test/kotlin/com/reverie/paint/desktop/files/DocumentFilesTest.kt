@@ -477,6 +477,13 @@ class DocumentFilesTest {
             LayerAdjustment.Ripple.encode(listOf(7, 32)),
             LayerAdjustment.Twirl.encode(listOf(-298, 311)),
             LayerAdjustment.SurfaceBlur.encode(listOf(4, 57)),
+            LayerAdjustment.Mosaic.encode(listOf(80)),
+            LayerAdjustment.Glitch.encode(listOf(50)),
+            LayerAdjustment.OilPaint.encode(listOf(8)),
+            LayerAdjustment.Defocus.encode(listOf(50)),
+            LayerAdjustment.SurfaceBlur.encode(listOf(15, 25)),
+            LayerAdjustment.Invert.encode(listOf(0)),
+            LayerAdjustment.Desaturate.encode(listOf(0)),
         )
         for ((i, code) in codes.withIndex()) {
             assertTrue(Core.editNode(i, NodeAction.AddAdjustment, code, "Filter #$i"))

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.document
 
-/** Android adjustment IDs. The wire format is shared with DesktopAdjustment.h and the ORA extension. */
+/** Android editor ranges. Keep the requested values in ORA even when the rendering kernel limits them. */
 enum class LayerAdjustment(val id: Int, val ranges: List<IntRange>, val defaults: List<Int>) {
     Hsv(0, listOf(-180..180, 0..100, 0..100, 0..100), listOf(0, 50, 50, 50)),
     Hsl(35, Hsv.ranges, Hsv.defaults),
@@ -9,14 +9,14 @@ enum class LayerAdjustment(val id: Int, val ranges: List<IntRange>, val defaults
     Gaussian(2, listOf(1..100), listOf(8)),
     MotionBlur(3, listOf(0..360, 1..100), listOf(0, 12)),
     Sharpen(4, listOf(1..50), listOf(10)),
-    Mosaic(5, listOf(2..64), listOf(10)),
-    Invert(6, listOf(1..100), listOf(100)),
+    Mosaic(5, listOf(2..80), listOf(10)),
+    Invert(6, listOf(0..100), listOf(100)),
     Lineart(7, listOf(0..255, 0..1), listOf(240, 0)),
     Edges(8, listOf(5..50, 0..2), listOf(20, 0)),
     Emboss(9, listOf(5..100, 0..360, 0..1), listOf(20, 45, 1)),
     Noise(10, listOf(1..100), listOf(20)),
-    Glitch(11, listOf(1..40), listOf(8)),
-    Desaturate(12, listOf(1..100), listOf(100)),
+    Glitch(11, listOf(1..50), listOf(8)),
+    Desaturate(12, listOf(0..100), listOf(100)),
     Curves(13, emptyList(), emptyList()),
     Levels(14, listOf(0..254, 1..255, 1_000..30_000), listOf(0, 255, 10_000)),
     Temperature(15, List(2) { -100..100 }, listOf(0, 0)),
@@ -25,19 +25,19 @@ enum class LayerAdjustment(val id: Int, val ranges: List<IntRange>, val defaults
     Bloom(18, listOf(1..30, 1..60, 0..255), listOf(15, 16, 40)),
     DropShadow(19, listOf(1..40, 0..50, 0..360, 0..100), listOf(10, 12, 45, 60)),
     Luminosity(20, listOf(0..1), listOf(0)),
-    OilPaint(21, listOf(1..5), listOf(3)),
+    OilPaint(21, listOf(1..8), listOf(3)),
     RadialBlur(22, listOf(1..50), listOf(15)),
     Halftone(23, listOf(4..24), listOf(10)),
     Exposure(24, listOf(-30..30, 2_000..30_000), listOf(0, 10_000)),
     EdgeGlow(25, listOf(5..50, 1..30, 0..3), listOf(25, 8, 0)),
-    Defocus(26, listOf(1..30), listOf(8)),
+    Defocus(26, listOf(1..50), listOf(8)),
     Shadows(27, List(2) { 0..100 }, listOf(30, 30)),
     Vibrance(28, listOf(-100..100), listOf(40)),
     ColorToAlpha(29, listOf(0..100, 0..50, 0..3), listOf(20, 15, 0)),
     GradientMap(30, emptyList(), emptyList()),
     Ripple(31, listOf(1..30, 1..50), listOf(10, 12)),
     Twirl(32, listOf(-360..360, 20..400), listOf(90, 150)),
-    SurfaceBlur(33, listOf(1..6, 5..80), listOf(6, 25)),
+    SurfaceBlur(33, listOf(1..15, 5..80), listOf(6, 25)),
     Scanlines(34, listOf(2..12, 0..100), listOf(4, 40));
 
     val needsMapping get() = this == Curves || this == GradientMap

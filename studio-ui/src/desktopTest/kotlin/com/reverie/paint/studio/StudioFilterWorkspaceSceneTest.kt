@@ -20,6 +20,8 @@ import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
 import com.reverie.paint.studio.home.StudioTheme
 import com.reverie.paint.studio.resources.*
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.getPluralString
 import kotlin.test.*
 
 class StudioFilterWorkspaceSceneTest {
@@ -56,6 +58,28 @@ class StudioFilterWorkspaceSceneTest {
         assertNull(findControl {
             it.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "Effect" } == true
         })
+    }
+
+    @Test fun libraryCountsOnlyEditablePaintInsideTheSelectedGroup() {
+        val paint = LayerNode(depth = 1)
+        state.document = state.document.copy(
+            layers = listOf(
+                StudioLayer(1, "A", true, false, 255, node = paint),
+                StudioLayer(2, "B", true, true, 255, node = paint),
+                StudioLayer(3, "C", true, false, 255, node = paint),
+                StudioLayer(4, "Group", true, false, 255, node = LayerNode(LayerKind.Group)),
+            ),
+            active = 3,
+        )
+        val targets = state.filterTargets()
+        assertEquals(listOf(0, 2), targets)
+        workspace().use { panel ->
+            edit = StudioCanvasFilter(state.document, targets, { null }, {}, {}, { edit = null })
+            panel.settleDialog()
+            panel.text(runBlocking { getPluralString(Res.plurals.filter_library_multi_layers, 2, 2) })
+            panel.click(Res.string.common_back)
+            assertNull(edit)
+        }
     }
 
     @Test fun libraryAndDirectShortcutWorkWhenTheLayersTabCoversTheCanvas() {

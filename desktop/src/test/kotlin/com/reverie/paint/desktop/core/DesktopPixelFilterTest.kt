@@ -58,6 +58,51 @@ class DesktopPixelFilterTest {
     }
 
     @Test
+    fun hudEndpointsKeepTheirCodesAndMatchAndroidKernelLimitsAtEveryPreviewScale() {
+        val w = 101
+        val h = 23
+        // Keep neighbouring colors inside the surface blur threshold, with visible channel differences.
+        val source = IntArray(w * h) { ((it * 1103515245) and 0x1f1f1f) or 0xff4080c0.toInt() }
+        val limits = listOf(
+            Triple(Mosaic, 80, 64), Triple(Glitch, 50, 40), Triple(OilPaint, 8, 5),
+            Triple(Defocus, 50, 30), Triple(SurfaceBlur, 15, 6),
+            Triple(Invert, 0, 100), Triple(Desaturate, 0, 100),
+        )
+        for ((filter, requested, effective) in limits) {
+            fun code(value: Int) = filter.encode(listOf(value) + filter.defaults.drop(1))
+            val input = code(requested)
+            val reference = code(effective)
+            assertEquals(filter, LayerAdjustment.decode(input))
+            assertEquals(requested, filter.values(input).first())
+            assertTrue(Core.replaceDocument(w, h, listOf(ink), arrayOf(source), 0))
+            for ((width, height) in listOf(w to h, 40 to 9)) {
+                fun layer(arg: Int) = assertNotNull(
+                    Core.renderAdjustmentPreview(width, height, 0, AddAdjustment.code, arg, false),
+                )
+                fun paint(arg: Int) = assertNotNull(Core.renderPixelFilterPreview(width, height, 0, arg))
+                assertContentEquals(layer(reference), layer(input), filter.name)
+                assertContentEquals(paint(reference), paint(input), filter.name)
+            }
+            val before = frame()
+            assertTrue(Core.editNode(0, AddAdjustment, input, filter.name))
+            assertEquals(input, Core.info().layers.last().node.argument)
+            val expected = frame()
+            assertFalse(before.contentEquals(expected), filter.name)
+            assertTrue(Core.undo())
+            assertTrue(Core.applyPixelFilter(0, input))
+            assertContentEquals(expected, frame(), filter.name)
+            assertTrue(Core.undo())
+            assertContentEquals(before, frame())
+
+            val invalid = code(filter.ranges[0].last) + (1 shl 16)
+            assertNull(LayerAdjustment.decode(invalid))
+            assertFalse(Core.editNode(0, AddAdjustment, invalid))
+            assertFalse(Core.applyPixelFilter(0, invalid))
+            assertContentEquals(before, frame())
+        }
+    }
+
+    @Test
     fun allAvailablePresetsPreviewTheCommittedProjectionAndOnlyEditSelectedPaint() {
         val w = 71
         val h = 19
