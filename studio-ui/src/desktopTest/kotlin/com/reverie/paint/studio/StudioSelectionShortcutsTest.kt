@@ -6,6 +6,10 @@ package com.reverie.paint.studio
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.*
 import com.reverie.paint.model.LayerSampling
+import com.reverie.paint.studio.resources.Res
+import com.reverie.paint.studio.resources.ic_grid
+import com.reverie.paint.studio.resources.shortcut_unavailable
+import com.reverie.paint.studio.resources.toast_selection_required
 import kotlin.test.*
 
 class StudioSelectionShortcutsTest {
@@ -68,6 +72,60 @@ class StudioSelectionShortcutsTest {
         repeat(2) { press(Key.F8) }
         state.sampling.syncReference(null)
         assertEquals(options.copy(sampleLayers = LayerSampling.CURRENT), state.selectionOptions)
+    }
+
+    @Test fun unavailableEraseReportsOncePerPressAndDoesNotStealInput() {
+        state.shortcuts = StudioShortcuts.decode("selection_erase\tF5")
+        state.editingText = true
+        assertFalse(send(Key.F5))
+        state.editingText = false
+        state.busy = true
+        assertFalse(send(Key.F5))
+        state.busy = false
+        assertFalse(send(Key.F5, drawing = true))
+        assertNull(state.actions.message)
+
+        val ink = state.document.layers.single()
+        val selected = state.document.copy(selection = CanvasArea(0, 1, 12, 3))
+        for (doc in listOf(
+            state.document, selected.copy(layers = listOf(ink.copy(locked = true))),
+            selected.copy(layers = listOf(ink.copy(alphaLocked = true))),
+        )) {
+            state.document = doc
+            val revision = state.actions.revision
+            repeat(2) { assertTrue(send(Key.F5)) }
+            send(Key.F5, release = true)
+            assertEquals(revision + 1, state.actions.revision)
+            assertEquals(Res.string.shortcut_unavailable, state.actions.message)
+            assertEquals(Res.drawable.ic_grid, state.actions.icon)
+            assertSame(doc, state.document)
+        }
+        state.document = selected
+        val calls = mutableListOf<Command>()
+        val revision = state.actions.revision
+        assertTrue(studioKey(state, KeyEvent(Key.F5, KeyEventType.KeyDown), false, {}, calls::add))
+        assertEquals(listOf(Command.EraseSelection), calls)
+        assertEquals(revision, state.actions.revision)
+    }
+
+    @Test fun copyAndCutKeysWithoutASelectionUseTheToolbarNotice() {
+        val saved = state.savedSelections
+        for (action in listOf(
+            Command.CopySelectionNew, Command.CopySelectionHere, Command.CutSelectionNew, Command.CutSelectionHere,
+        )) {
+            state.shortcuts = StudioShortcuts.Default.assign(action, 0, "F6")
+            val serial = saved.serial
+            repeat(2) { assertTrue(send(Key.F6)) }
+            send(Key.F6, release = true)
+            assertEquals(serial + 1, saved.serial)
+            assertEquals(Res.string.toast_selection_required, saved.notice)
+            assertFalse(saved.open)
+        }
+        assertTrue(state.lasso.addVertex(state.document, Offset(1f, 2f)))
+        val serial = saved.serial
+        press(Key.F6)
+        assertEquals(serial, saved.serial)
+        assertEquals(1, state.lasso.count)
     }
 
     @Test fun inputAndDrawingGuardsKeepShortcutsFromChangingAnActiveGesture() {

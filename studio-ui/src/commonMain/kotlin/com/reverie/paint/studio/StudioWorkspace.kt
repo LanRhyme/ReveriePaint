@@ -135,13 +135,14 @@ fun StudioWorkspace(
                     canvasOverlay(Modifier.align(Alignment.TopEnd).padding(padding))
                 }
                 StudioSelectionPanel(state, onCommand, onLasso, onSavedSelection != null, onSelectionModifiers)
+                StudioPickerPanel(state)
                 when {
                     state.quickShape.active || state.tool.selects -> Unit
                     state.typography.active -> StudioTextPanel(state)
                     state.tool.gradient -> StudioGradientPanel(state)
                     state.tool == StudioTool.Fill -> StudioFillPanel(state)
                     state.tool == StudioTool.EncloseFill -> StudioEncloseFillPanel(state)
-                    state.tool == StudioTool.Picker -> StudioPickerPanel(state)
+                    state.tool == StudioTool.Picker -> Unit
                     state.tool == StudioTool.Measure -> StudioMeasurePanel(state)
                     state.tool.shapeType != null -> StudioShapePanel(state)
                     !status && !zen -> CanvasOptions(state, onFrameDisplay)

@@ -461,6 +461,52 @@ class PaintingPanelSceneTest {
         }
     }
 
+    @Test fun pickerSlidesHalfAPanelAndReleasesItsPopupAsSoonAsTheToolChanges() {
+        val label = runBlocking { getString(Res.string.picker_continue) }
+        for (motion in listOf(RevoMotion.Smooth, RevoMotion.Off)) {
+            val state = StudioState()
+            val offset = Offset(15f, -60f)
+            state.sampling.pickerOffset = offset
+            Panel(920, 480) {
+                RevoTheme(RevoStyle(motion = motion)) {
+                    CompositionLocalProvider(LocalToolPopupCount provides state.toolPopupCount) {
+                        StudioPickerPanel(state)
+                    }
+                }
+            }.use { panel ->
+                fun picker() = panel.findControl {
+                    it.getOrNull(SemanticsProperties.Text)?.any { item -> item.text == label } == true ||
+                        it.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
+                }
+                assertNull(picker())
+                state.tool = StudioTool.Picker
+                panel.hover(Offset.Zero)
+                val first = assertNotNull(picker()).boundsInRoot.center
+                panel.settleBrushTab()
+                val settled = assertNotNull(picker()).boundsInRoot.center
+                if (motion == RevoMotion.Off) assertEquals(settled, first)
+                else {
+                    // The full slide includes the outer 8 dp and inner 10 dp of vertical padding on each side.
+                    assertTrue(first.y - settled.y in 38f..48f, "first=$first settled=$settled")
+                }
+
+                panel.click(settled.x, settled.y)
+                assertTrue(state.toolPopupOpen)
+                state.tool = StudioTool.MagicWand
+                panel.hover(Offset.Zero)
+                assertFalse(state.toolPopupOpen)
+                assertNull(picker())
+                panel.click(settled.x, settled.y)
+                assertFalse(state.toolPopupOpen)
+                state.tool = StudioTool.Picker
+                panel.settleBrushTab()
+                assertEquals(settled, assertNotNull(picker()).boundsInRoot.center)
+                assertEquals(offset, state.sampling.pickerOffset)
+                assertNull(state.sampling.after)
+            }
+        }
+    }
+
     @Test fun selectionPropertiesKeepTheBaseWithoutAReferenceAndCommitModifiersEvenWhenEmpty() {
         for (width in listOf(288, 860)) {
             val state = StudioState()

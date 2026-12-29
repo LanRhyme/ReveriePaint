@@ -16,11 +16,17 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun StudioPickerPanel(state: StudioState) {
     val sampling = state.sampling
-    StudioToolPanel(state, { sampling.pickerOffset }, { sampling.pickerOffset = it }) {
-        PaintingPickerPanel(
-            sampling.picker, { sampling.picker = it },
-            sampling.after ?: PickerAfterAction.defaultFor(temporary = false), { sampling.after = it },
-        )
+    val visible = state.tool == StudioTool.Picker && !state.quickShape.active && !state.typography.active
+    StudioToolPanel(
+        state, { sampling.pickerOffset }, { sampling.pickerOffset = it }, visible, ToolPanelSlide.Picker,
+    ) {
+        // The dropdown owns a separate popup window. Close it as soon as the panel starts leaving.
+        key(visible) {
+            PaintingPickerPanel(
+                sampling.picker, { sampling.picker = it },
+                sampling.after ?: PickerAfterAction.defaultFor(temporary = false), { sampling.after = it },
+            )
+        }
     }
 }
 

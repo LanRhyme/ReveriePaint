@@ -38,16 +38,12 @@ internal fun StudioSelectionPanel(
     onSelectionModifiers: ((SelectionOptions) -> Unit)? = null,
 ) {
     val visible = state.tool.selects && !state.quickShape.active
-    val animated = RevoTheme.motion != RevoMotion.Off
-    val visibility = remember(animated) { MutableTransitionState(visible) }
-    visibility.targetState = visible
-    if (!visible && (!animated || visibility.isIdle)) return
-    val tool = if (visible) state.tool else state.lastTool
-    val lasso = state.lasso
     val saved = state.savedSelections
     StudioToolPanel(
-        state, { saved.panelOffset }, { saved.panelOffset = it }, visibility.takeIf { animated },
+        state, { saved.panelOffset }, { saved.panelOffset = it }, visible, ToolPanelSlide.Selection,
     ) {
+        val tool = if (visible) state.tool else state.lastTool
+        val lasso = state.lasso
         if (lasso.count > 0 && onLasso != null) {
             PaintingSelectionDrawingBar(
                 count = lasso.count, onUndo = { state.undoLassoPoint() }, onCancel = lasso::clear,
@@ -102,14 +98,24 @@ internal fun StudioSelectionPanel(
     }
 }
 
+internal enum class ToolPanelSlide(val heightDivisor: Int, val exitMillis: Int) {
+    Selection(1, 200), Picker(2, 180),
+}
+
 @Composable
 internal fun StudioToolPanel(
     state: StudioState,
     position: () -> Offset,
     onOffset: (Offset) -> Unit,
-    visibility: MutableTransitionState<Boolean>? = null,
+    visible: Boolean = true,
+    slide: ToolPanelSlide? = null,
     content: @Composable () -> Unit,
 ) {
+    val motion = RevoTheme.motion
+    val visibility = if (slide == null || motion == RevoMotion.Off) null else {
+        remember { MutableTransitionState(visible) }.also { it.targetState = visible }
+    }
+    if (!visible && (visibility == null || visibility.isIdle)) return
     val style = state.style
     val bottom = remember(style) { style.floating.toolPanelBottomDp(style.mode == WorkspaceMode.FLOATING) }
     var origin by remember { mutableStateOf(Offset.Unspecified) }
@@ -127,22 +133,24 @@ internal fun StudioToolPanel(
             host.width.toFloat(), host.height.toFloat(), host.width >= host.height, origin, position(), onOffset,
         )
         val background = toolPanelGlass(LocalToolGlass.current, opacity)
-        if (visibility == null) {
+        if (visibility == null || slide == null) {
             PaintingToolFloatPanel(placement, opacity, background = background, content = content)
         } else {
             // Keep the drag anchor outside the slide so animation never changes the saved position.
-            val motion = RevoTheme.motion
-            val guard = if (visibility.targetState) Modifier else Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
+            val guard = if (visible) Modifier else Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
                 }
             }
             AnimatedVisibility(
-                visibleState = visibility, modifier = guard.then(placement),
-                enter = fadeIn(motion.enterSpring()) + slideInVertically(motion.enterSpring()) { it },
-                exit = fadeOut(motion.exitTween(200)) + slideOutVertically(motion.exitTween(200)) { it },
+                visibleState = visibility, modifier = placement,
+                enter = fadeIn(motion.enterSpring()) +
+                    slideInVertically(motion.enterSpring()) { it / slide.heightDivisor },
+                exit = fadeOut(motion.exitTween(slide.exitMillis)) +
+                    slideOutVertically(motion.exitTween(slide.exitMillis)) { it / slide.heightDivisor },
             ) {
-                PaintingToolFloatPanel(opacity = opacity, background = background, content = content)
+                // Follow the translated content. A guard outside placement misses a dragged panel on exit.
+                PaintingToolFloatPanel(guard, opacity, background = background, content = content)
             }
         }
     }
