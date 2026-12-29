@@ -47,7 +47,7 @@
 | 拖动调笔径 | A CanvasShortcutTouch 与 S StudioKeyboard 共用 document-core 的 shortcutBrushSize。三种布局共用 StudioCanvas 输入和 StudioToolPreview 的画布中心预览 | 默认 Ctrl+Alt，可按工具覆盖。Esc 可撤回本次调径。桌面笔径上限仍为 512 px | StudioSizeDragTest、StudioCanvasTest、StudioToolPreviewTest |
 | 视图 → 旋转与导航器 | A ShortcutCatalog、ReferenceWindow，S StudioViewport、StudioNavigator，D DesktopController。区分 90° 整转、15° 微调和回正。框内拖视图，框外拖预览 | 保留桌面滚轮缩放与 4、6 微调。导航器还缺双指缩放旋转和按工程持久化 | StudioShortcutRotationTest、DesktopShortcutBehaviorTest、StudioNavigatorSceneTest |
 | 快捷缩放与视图复位 | A CanvasTouchView、PaintViewModelShortcutActions，W ShortcutZoom，S StudioCanvas、StudioKeyboard、StudioViewport，D DesktopController。指针锚点、连按、离开和失焦回退、视图锁定在三种布局一致，导航器和工具栏按钮仍居中缩放 | A 普通画布 zoom_100 使用相对适配倍率，桌面 Ctrl+1 维持像素 1∶1。桌面适配即时完成 | StudioShortcutZoomTest、StudioViewCommandsTest、StudioCanvasTest、StudioNavigatorSceneTest，三种布局实窗复测见文末 |
-| 工具参数与画布输入 | A ui/painting/panels/、canvas/，S StudioSelectionPanel、StudioSamplingPanels、StudioShapes、StudioCanvas、StudioKeys，D DesktopController、DesktopSession。选区、取色、桶填、圈涂、形状与笔刷均接实际操作 | Android 的返回键还可退回画笔。桌面 Esc 按上下文取消拖动、笔画、套索、弹层或全屏，快捷键可自定义。触控手势和按笔键能力依赖宿主 | PaintingPanelSceneTest、StudioKeySceneTest、DesktopSessionTest。工具属性改动后落笔，取消并核对撤销和原选区 |
+| 工具参数与画布输入 | A ui/painting/panels/、canvas/，S StudioSelectionPanel、StudioSamplingPanels、StudioShapes、StudioCanvas、StudioKeys，D DesktopController、DesktopSession。选区、取色、桶填、圈涂、形状与笔刷均接实际操作 | 桌面 Esc 优先处理拖动、笔画、套索、弹层或全屏，再退回画笔。手势页可选无行为、弹出菜单或返回。触控手势和按笔键能力依赖宿主 | PaintingPanelSceneTest、StudioKeySceneTest、DesktopSessionTest。工具属性改动后落笔，取消并核对撤销和原选区 |
 
 ## 一级设置
 
@@ -1450,6 +1450,17 @@ RevoUI 本地联调提交 `e336c4f` 包含上轮 `80a5909` 的快照修复。动
 Linux 定向 340 项、Wine64 七组 71 项通过，双端 135 个 JNI 签名、描述符、导出和运行依赖检查通过。独立 C++ 对照使用种子 54077，600 组二值、随机灰度和全白蒙版，选区对照主分支羽化函数，圈涂对照优化前的高斯函数，每项 1,285,626 个像素均一致。AddressSanitizer、LeakSanitizer 和 UBSan 未报告错误。
 
 Wine64 首次运行新版贴边样本时，JVM 的 `C1 CompilerThread0` 在 `jvm.dll` 发生访问冲突，单独重跑成功，原因未定位。上述样本没有覆盖原四层工程、Android 真机、原生 Windows 或 GPU，也没有验证全部 Krita 填充场景。
+
+### 画布返回键与手势设置
+
+主分支 `a7c96e794` 的 `PaintingPage.kt` 在变换和浮层处理完后把非画笔工具切回画笔，再读取 `BackKeyAction`。提交 `a60ef340b` 把原有枚举移至 document-core，把 `SettingsTabPage` 的三选一控件和五套文案移至 studio-ui。两端均从齿轮菜单的设置页进入手势子页，在笔模式单指平移下方调整返回键行为。
+
+- 桌面用 Esc 对应系统返回。文本编辑、弹窗、笔画、拖动、套索、变换、全屏等优先处理。普通工具先退回画笔，按住 Esc 的重复按键不会从这一步继续退出画布。
+- 默认“无行为”。“弹出菜单”复用当前布局齿轮按钮的入口。“返回”执行 `Command.Home`，沿用退出画布的保存策略。桌面本机键 `back_key_action` 接受旧键 `backKeyAction`，备份沿用后者和原始三个值，随设置与布局类别恢复。
+- Linux Xvfb 和 Wine64 下的 Windows x64 均为软件渲染，专业工作区、简体中文、关闭动画、950 × 620。共享模块按 RevoUI 0.1.2 编译，窗口沿用联调运行库。W 切换到魔棒后按三次 Esc，依次回画笔、打开齿轮菜单、关闭菜单。第一次和第三次的整窗均与初始画面相同。
+- 将手势页滚到底部，从“弹出菜单”选到“无行为”，按 Esc 回到设置页，再按一次关闭菜单。重新进入时仍选中“无行为”。选中“返回”后关闭应用并沿用原目录重启。两端的选中背景宽高均为 98 × 28 像素，左边界为 618、718、818。Linux 顶边为 217，Wine64 为 215。页面滚动和字体排版仍需原生 Windows 复核。
+- 在重启前的独立样本和重启后的同一配置中，G 填充，按两次 Esc 依次回画笔、提示保存。第三次 Esc 取消退出后整窗与提示前相同，Ctrl+Z 后画布内 [150, 560) × [130, 500) 与原图一致，测试工程均未改写。对照包 `a60ef340b/Canvas-Back-Checks.zip` 含 56 张窗口截图、操作记录、像素对照和校验清单。
+- Linux 定向测试覆盖桌面 255 项和共享界面 26 组 169 项，含三种布局里的齿轮菜单与手势页。Wine64 定向运行 103 项，含退回画笔、按住不连退、取消退出与偏好恢复。以上测试全部通过。Android 完成 `:app:compileDebugKotlin`，未验证真机系统手势、原生 Windows、硬件渲染或平台输入法。
 
 ### 仍需对齐的主分支流程
 
