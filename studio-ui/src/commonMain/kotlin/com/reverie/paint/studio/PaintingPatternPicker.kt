@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -178,7 +179,21 @@ fun PaintingPatternThumbnail(
 
 @Composable
 internal fun PaintingPatternThumbnail(filename: String, description: String?, previews: BrushAssetPreviews) {
-    AssetThumbnail(filename, description, previews, previews::load)
+    AssetThumbnail(filename, description, previews, load = previews::load)
+}
+
+@Composable
+fun PaintingTipThumbnail(
+    filename: String,
+    description: String?,
+    thumbnail: suspend (String) -> ImageBitmap?,
+) {
+    AssetThumbnail(filename, description, null, tip = true) { readBrushPreview(it, thumbnail) }
+}
+
+@Composable
+internal fun PaintingTipThumbnail(filename: String, description: String?, previews: BrushAssetPreviews) {
+    AssetThumbnail(filename, description, previews, tip = true, load = previews::load)
 }
 
 @Composable
@@ -186,6 +201,7 @@ private fun AssetThumbnail(
     filename: String,
     description: String?,
     previews: BrushAssetPreviews?,
+    tip: Boolean = false,
     load: suspend (String) -> ImageBitmap?,
 ) {
     key(filename, previews) {
@@ -195,6 +211,8 @@ private fun AssetThumbnail(
         }.value
         if (image != null) {
             Image(image, description, Modifier.fillMaxSize().padding(2.dp))
+        } else if (tip) {
+            Box(Modifier.size(24.dp).background(Color.White, CircleShape))
         } else {
             Box(
                 Modifier.size(24.dp).clip(RevoSmoothCornerShape(RevoTheme.corners.xs))

@@ -39,7 +39,7 @@ internal fun StudioBrushSurface(
                 number(PresetField.TipDensity), number(PresetField.TipRandomness), flag(PresetField.TipAntiAlias),
                 code(PresetField.TipApplication), number(PresetField.TipLightness),
                 slider, { change(PresetField.Tip, "auto") }, { open = true },
-                thumbnail = { PaintingPatternThumbnail(asset, label, state.presets.maskTipPreviews) },
+                thumbnail = { PaintingTipThumbnail(asset, label, state.presets.maskTipPreviews) },
             ) {
                 if (TIP_LIGHTNESS_OPTION in config.options) {
                     curve(TIP_LIGHTNESS_OPTION, stringResource(Res.string.brush_studio_dyn_lightness))
@@ -265,7 +265,7 @@ internal fun StudioMaskTip(
     // Keep the original label while reporting the format actually stored in the library.
     val displayFile = if (item.isCustom) "${item.name}.${asset.substringAfterLast('.')}" else asset
     PaintingMaskTip(displayFile, label, shape, blend, choose = { open = true }) {
-        PaintingPatternThumbnail(asset, label, library.maskTipPreviews)
+        PaintingTipThumbnail(asset, label, library.maskTipPreviews)
     }
     if (open) StudioBrushTipPicker(library, asset, select, dismiss = { open = false }, automatic = true)
 }

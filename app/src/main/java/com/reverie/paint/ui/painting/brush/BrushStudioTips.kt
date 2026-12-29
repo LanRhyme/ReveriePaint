@@ -17,6 +17,7 @@ import com.reverie.paint.model.decodeBrushTip
 import com.reverie.paint.studio.BrushPatternItem
 import com.reverie.paint.studio.PaintingPatternPicker
 import com.reverie.paint.studio.PaintingPatternThumbnail
+import com.reverie.paint.studio.PaintingTipThumbnail
 import com.reverie.paint.studio.brushPatternItems
 import com.reverie.paint.studio.brushTipItems
 import java.io.File
@@ -112,7 +113,7 @@ internal fun buildTipItems(context: Context): List<BrushTipItem> {
 @Composable
 internal fun TipThumb(filename: String, contentDescription: String?) {
     val context = LocalContext.current
-    PaintingPatternThumbnail(filename, contentDescription) {
+    PaintingTipThumbnail(filename, contentDescription) {
         withContext(Dispatchers.IO) {
             BrushTipDecoder.loadTip(context, it, TIP_THUMB_MAX)?.asImageBitmap()
         }

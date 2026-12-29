@@ -101,7 +101,7 @@ internal fun StudioBrushTipPicker(
         onImport = importer.action(label, onSelect),
         feedback = { importer.Notice(Modifier.align(Alignment.TopCenter)) },
     ) {
-        PaintingPatternThumbnail(it.filename, it.displayName(), library.maskTipPreviews)
+        PaintingTipThumbnail(it.filename, it.displayName(), library.maskTipPreviews)
     }
 }
 

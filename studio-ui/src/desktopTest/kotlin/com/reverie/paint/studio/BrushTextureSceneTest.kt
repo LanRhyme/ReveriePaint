@@ -3,11 +3,15 @@
 
 package com.reverie.paint.studio
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
@@ -16,6 +20,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
 import com.reverie.paint.studio.home.StudioTheme
@@ -87,6 +92,71 @@ class BrushTextureSceneTest {
                 assertEquals("paper.png", selected)
                 assertFalse(open)
             }
+        }
+    }
+
+    @Test fun missingTipsShowAWhiteDiscWhileTexturesKeepTheirPanelPlaceholder() {
+        val state = StudioState().apply { appearance.followSystem = false }
+        val library = state.presets
+        val ink = ImageBitmap(8, 8).also {
+            Canvas(it).drawRect(0f, 0f, 8f, 8f, Paint().apply { color = Color.Red })
+        }
+        val pending = CompletableDeferred<ImageBitmap?>()
+        val read: suspend (String) -> ImageBitmap? = { file ->
+            when (file) {
+                "pending.png" -> pending.await()
+                "ready.png" -> ink
+                else -> null
+            }
+        }
+        library.maskTipThumbnail = read
+        library.patternThumbnail = read
+        var name by mutableStateOf("")
+        var panel = Color.Unspecified
+        val scene = ImageComposeScene(168, 56, coroutineContext = Dispatchers.Unconfined) {
+            StudioTheme(state, painting = true) {
+                panel = RevoTheme.colors.panel
+                Row(Modifier.background(Color.Blue)) {
+                    Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                        PaintingTipThumbnail(name, null, library.maskTipPreviews)
+                    }
+                    Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                        PaintingTipThumbnail(name, null, read)
+                    }
+                    Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                        StudioPatternThumb(library, name)
+                    }
+                }
+            }
+        }
+        var time = 0L
+        try {
+            for (dark in listOf(true, false)) {
+                state.dark = dark
+                for (file in listOf("", "pending.png", "broken.png", "ready.png")) {
+                    name = file
+                    repeat(5) {
+                        Snapshot.sendApplyNotifications()
+                        scene.render(time).close()
+                        time += 16_000_000L
+                    }
+                    val pixels = scene.render(time).use { it.toComposeImageBitmap().toPixelMap() }
+                    time += 16_000_000L
+                    if (file == "ready.png") {
+                        for (x in listOf(28, 84, 140)) assertEquals(Color.Red.toArgb(), pixels[x, 28].toArgb())
+                    } else {
+                        for (x in listOf(28, 84)) {
+                            assertEquals(Color.White.toArgb(), pixels[x, 28].toArgb())
+                            assertEquals(Color.White.toArgb(), pixels[x - 10, 28].toArgb())
+                            assertEquals(Color.Blue.toArgb(), pixels[x - 10, 18].toArgb())
+                            assertEquals(Color.Blue.toArgb(), pixels[x - 13, 28].toArgb())
+                        }
+                        assertEquals(panel.toArgb(), pixels[140, 28].toArgb())
+                    }
+                }
+            }
+        } finally {
+            scene.close()
         }
     }
 
