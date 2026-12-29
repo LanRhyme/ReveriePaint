@@ -5297,8 +5297,13 @@ class DesktopSessionTest {
         assertEquals(red, pixel(3, 3))
         assertEquals(0, pixel(6, 6))
         event { state.tool = StudioTool.Lasso }
+        val regular = openTransform(listOf(0))
+        event { regular.editor.dismiss() }
+        assertEquals(StudioTool.Lasso, state.tool)
+        assertEquals(ring, state.document.selection)
         val plan = StudioTransform(tx = 20f)
         for (operation in listOf(Command.CopySelectionHere, Command.CutSelectionHere)) {
+            event { state.tool = StudioTool.Lasso }
             val source = if (operation == Command.CopySelectionHere) red else 0
             val cancelled = openTransform(listOf(0), operation)
             assertEquals(operation != Command.CopySelectionHere, cancelled.editor.allowAdvanced)
@@ -5316,15 +5321,18 @@ class DesktopSessionTest {
             }
             assertNull(controller.modal)
             assertNull(cancelled.preview.image)
-            assertEquals(StudioTool.Lasso, state.tool)
+            assertEquals(StudioTool.Brush, state.tool)
             assertEquals(ring, state.document.selection)
             assertEquals(red, pixel(3, 3))
             assertEquals(0, pixel(23, 3))
 
+            event { state.tool = StudioTool.Select }
             val active = openTransform(listOf(0), operation)
             event {
                 cancelled.editor.apply(plan)
+                cancelled.editor.dismiss()
                 assertSame(active, controller.modal)
+                assertEquals(StudioTool.Select, state.tool)
                 repeat(2) {
                     val down = KeyEvent(Key.DirectionRight, KeyEventType.KeyDown, isShiftPressed = true)
                     assertTrue(controller.key(down))
@@ -5337,7 +5345,7 @@ class DesktopSessionTest {
             assertNull(session.error)
             assertNull(controller.modal)
             assertNull(state.document.selection)
-            assertEquals(StudioTool.Lasso, state.tool)
+            assertEquals(StudioTool.Brush, state.tool)
             assertEquals(source, pixel(3, 3))
             assertEquals(red, pixel(23, 3))
             assertEquals(0, pixel(26, 6))
@@ -5359,6 +5367,7 @@ class DesktopSessionTest {
             up()
         }
         edit {
+            state.tool = StudioTool.Select
             down(16f, 4f, 1f, StudioTool.Select)
             move(28f, 12f, 1f)
             up()
@@ -5373,6 +5382,7 @@ class DesktopSessionTest {
             waitForIo()
             assertNull(session.error)
             assertNull(controller.modal)
+            assertEquals(StudioTool.Select, state.tool)
             assertEquals(before.selection, state.document.selection)
             assertEquals(before.layers.map { it.id }, state.document.layers.map { it.id })
             assertEquals(before.active, state.document.active)
@@ -5390,7 +5400,10 @@ class DesktopSessionTest {
         }
         val selection = assertNotNull(state.document.selection)
         for (operation in listOf(Command.CopySelectionNew, Command.CutSelectionNew)) {
-            event { state.markedLayerIds = setOf(state.document.layers.first().id) }
+            event {
+                state.tool = StudioTool.Select
+                state.markedLayerIds = setOf(state.document.layers.first().id)
+            }
             val modal = openTransform(listOf(2), operation)
             assertTrue(state.markedLayerIds.isEmpty())
             assertNull(state.document.selection)
@@ -5401,6 +5414,7 @@ class DesktopSessionTest {
             waitForIo()
             assertNull(session.error)
             assertNull(controller.modal)
+            assertEquals(StudioTool.Brush, state.tool)
             val source = if (operation == Command.CopySelectionNew) Color.Green else Color.Transparent
             assertFilterDots(Color.Red, source, Color.Blue)
             assertEquals(Color.Green.toArgb(), pixel(24, 8))
@@ -5440,6 +5454,7 @@ class DesktopSessionTest {
         assertEquals(0, pixel(5, 5))
         assertEquals(Color.Red.toArgb(), pixel(20, 20))
         for (operation in listOf(Command.CopySelectionNew, Command.CutSelectionNew)) {
+            event { state.tool = StudioTool.SelectPolygon }
             val modal = openTransform(listOf(1), operation)
             assertNull(state.document.selection)
             assertEquals(1, state.document.active)
@@ -5447,6 +5462,7 @@ class DesktopSessionTest {
             val inserted = state.document
             event { modal.editor.dismiss() }
             assertNull(controller.modal)
+            assertEquals(StudioTool.Brush, state.tool)
             assertEquals(inserted, state.document)
             assertEquals(0, pixel(5, 5))
             assertEquals(Color.Red.toArgb(), pixel(20, 20))

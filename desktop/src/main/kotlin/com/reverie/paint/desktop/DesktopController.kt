@@ -468,16 +468,20 @@ internal class DesktopController(
         session.settled {
             if (blocked || document != state.document || !state.available(command)) return@settled
             when (command) {
-                Command.CopySelectionHere -> openTransform(TransformSelection.Copy)
-                Command.CutSelectionHere -> openTransform(TransformSelection.Cut)
+                Command.CopySelectionHere -> openTransform(TransformSelection.Copy, fromSelection = true)
+                Command.CutSelectionHere -> openTransform(TransformSelection.Cut, fromSelection = true)
                 else -> session.selectionToLayer(command == Command.CutSelectionNew, selectionLayerName) {
-                    openTransform()
+                    openTransform(fromSelection = true)
                 }
             }
         }
     }
 
-    private fun openTransform(selection: TransformSelection = TransformSelection.Keep, pasted: Boolean = false) {
+    private fun openTransform(
+        selection: TransformSelection = TransformSelection.Keep,
+        pasted: Boolean = false,
+        fromSelection: Boolean = false,
+    ) {
         val clipboard = selection == TransformSelection.Clipboard
         fun currentTargets() = if (clipboard) listOf(state.document.active) else state.transformTargets()
         val targets = currentTargets()
@@ -491,16 +495,17 @@ internal class DesktopController(
                 preview.close()
                 return@transformPreview
             }
+            fun finish(plan: StudioTransform?) {
+                if ((modal as? Modal.Transform)?.preview !== preview) return
+                // Queue the commit before the modal releases the temporary clipboard device.
+                if (plan != null) session.transform(preview.original, plan, targets, bounds, selection)
+                modal = null
+                // A selection copied to a new layer already lost its mask before entering the editor.
+                if (fromSelection) state.tool = StudioTool.Brush
+            }
             val editor = StudioCanvasTransform(
                 bounds, { preview.image }, preview::request,
-                apply = { plan ->
-                    if ((modal as? Modal.Transform)?.preview === preview) {
-                        // Queue the commit before the modal releases the temporary clipboard device.
-                        session.transform(preview.original, plan, targets, bounds, selection)
-                        modal = null
-                    }
-                },
-                dismiss = { if ((modal as? Modal.Transform)?.preview === preview) modal = null },
+                apply = ::finish, dismiss = { finish(null) },
                 allowAdvanced = selection != TransformSelection.Copy,
                 puppetPreview = puppetPreview,
                 clipboard = clipboard,
