@@ -1011,8 +1011,8 @@ class StudioState {
         Command.Deselect -> document.selection != null || transformSelectionPending
         Command.EraseSelection, Command.CopySelectionNew, Command.CutSelectionNew,
         Command.CopySelectionHere, Command.CutSelectionHere ->
-            document.selection != null && document.editable && document.current?.targetAlphaLocked == false &&
-                document.current?.node?.maskSelected == false &&
+            document.selection != null && document.editable && document.current?.node?.maskSelected == false &&
+                (command == Command.CopySelectionNew || document.current?.targetAlphaLocked == false) &&
                 (command != Command.EraseSelection || document.current?.supportsPaint == true)
         Command.Rasterize -> document.canRasterize(document.active)
         Command.MergeDown -> document.canMergeDown()

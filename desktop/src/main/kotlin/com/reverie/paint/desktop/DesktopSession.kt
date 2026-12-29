@@ -97,7 +97,7 @@ internal class DesktopSession(
     private var colorSelection: DesktopColorSelection? = null
     private var fill: DesktopFill? = null
     private var picker: DesktopPicker? = null
-    private var selectionModeOnDown = 0
+    private var lassoModeOnDown = 0
     // These revisions belong exclusively to the worker. A recovered copy needs a new destination.
     private val stats = DesktopProjectStats(creationStats)
     // Only the source file retains its existing credit. Never add an imported identity to the
@@ -1783,7 +1783,7 @@ internal class DesktopSession(
                 error = SessionError(Res.string.engine_rejected)
                 return
             }
-            selectionModeOnDown = state.selectionMode
+            if (tool == StudioTool.Lasso) lassoModeOnDown = state.selectionMode
             val drag = SelectionDrag(doc, x, y, moving = tool == StudioTool.Move, tool = tool)
             selection = drag
             state.selectionPreview = drag.preview(x, y)
@@ -2080,12 +2080,13 @@ internal class DesktopSession(
                 return
             }
             val shape = area.shape
-            val mode = selectionModeOnDown
             if (!drag.moving && shape is SelectionShape.Lasso) {
                 if (shape.xy.size < 6) return
-                commitLasso(shape.xy.toIntArray(), drag.document, mode)
+                commitLasso(shape.xy.toIntArray(), drag.document, lassoModeOnDown)
                 return
             }
+            // Match selectShape on Android. Capture the preview's final mode before queuing work.
+            val mode = state.selectionMode
             edit {
                 when {
                     workerDocument != drag.document -> false

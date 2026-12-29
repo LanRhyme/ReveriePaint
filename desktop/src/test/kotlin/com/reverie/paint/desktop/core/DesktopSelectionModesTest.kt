@@ -318,6 +318,28 @@ class DesktopSelectionModesTest {
         assertEquals(before.selection, Core.info().selection)
     }
 
+    @Test fun copyingFromAnAlphaLockedLayerReadsTheOriginalWithoutChangingItsCoverage() {
+        assertTrue(Core.newDocument(w, h, 0))
+        val source = IntArray(w * h) { 0x80234567.toInt() + it }
+        assertTrue(Core.pasteSelection(0, 0, w, h, source))
+        assertTrue(Core.setLayerAlphaLocked(0, true))
+        assertTrue(Core.setSelection(2, 1, 4, 4))
+        val before = Core.info()
+        assertFalse(Core.copySelectionToNewLayer(true, "Cut"))
+        assertFalse(Core.moveSelection(2, 2, copy = true))
+        assertEquals(before, Core.info())
+        assertTrue(Core.copySelectionToNewLayer(false, "Copy"))
+        assertContentEquals(source, pixels(0))
+        assertContentEquals(IntArray(w * h) {
+            if (it % w in 2..5 && it / w in 1..4) source[it] else 0
+        }, pixels(1))
+        assertTrue(Core.info().layers[0].alphaLocked)
+        assertFalse(Core.info().layers[1].alphaLocked)
+        assertTrue(Core.undo())
+        assertEquals(before.copy(redoCount = 1), Core.info())
+        assertContentEquals(source, pixels(0))
+    }
+
     @Test fun invalidTargetsCannotCutCopyOrLoseTheExistingSelection() {
         fun rejected() {
             val before = Core.info()
@@ -331,9 +353,6 @@ class DesktopSelectionModesTest {
         assertTrue(Core.setLayerLocked(0, true))
         rejected()
         assertTrue(Core.setLayerLocked(0, false))
-        assertTrue(Core.setLayerAlphaLocked(0, true))
-        rejected()
-        assertTrue(Core.setLayerAlphaLocked(0, false))
         assertTrue(Core.editNode(0, NodeAction.AddMask))
         assertFalse(Core.moveSelection(2, 2, copy = true))
         rejected()

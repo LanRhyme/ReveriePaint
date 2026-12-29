@@ -128,6 +128,24 @@ class StudioSelectionShortcutsTest {
         assertEquals(1, state.lasso.count)
     }
 
+    @Test fun onlyModeKeysCanChangeTheLiveShapeSelection() {
+        state.tool = StudioTool.Select
+        state.selectionPreview = CanvasArea(0, 0, 8, 8)
+        assertFalse(send(Key.F8, drawing = true))
+        assertFalse(send(Key.B, drawing = true))
+        state.editingText = true
+        assertFalse(send(Key.F5, drawing = true))
+        state.editingText = false
+        state.busy = true
+        assertFalse(send(Key.F5, drawing = true))
+        state.busy = false
+        for (tool in listOf(StudioTool.Move, StudioTool.MagicWand, StudioTool.Lasso, StudioTool.Brush)) {
+            state.tool = tool
+            assertFalse(send(Key.F5, drawing = true))
+        }
+        assertEquals(0, state.selectionMode)
+    }
+
     @Test fun inputAndDrawingGuardsKeepShortcutsFromChangingAnActiveGesture() {
         state.editingText = true
         assertFalse(send(Key.F5))

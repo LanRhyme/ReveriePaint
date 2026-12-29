@@ -6475,8 +6475,8 @@ class DesktopSessionTest {
             state.selectionMode = 2
             down(4f, 4f, 1f, StudioTool.Select)
             move(8f, 8f, 1f)
-            state.selectionMode = 0
             up()
+            state.selectionMode = 0
         }
         val ring = assertNotNull(state.document.selection)
         assertIs<SelectionShape.Compound>(ring.shape)
@@ -6580,6 +6580,34 @@ class DesktopSessionTest {
             assertEquals(before.active, state.document.active)
             assertEquals(Color.Red.toArgb(), pixel(4, 8))
         }
+    }
+
+    @Test
+    fun copyingSelectionFromAlphaLockStartsTransformOnTheNewLayerOnly() {
+        selectFirstTwoDots()
+        edit { layer(LayerEdit.AlphaLock(1, true)) }
+        edit {
+            down(1f, 2f, 1f, StudioTool.Select)
+            move(23f, 14f, 1f)
+            up()
+        }
+        val selection = assertNotNull(state.document.selection)
+        event { state.tool = StudioTool.Select }
+        for (command in listOf(
+            Command.CutSelectionNew, Command.CopySelectionHere, Command.CutSelectionHere, Command.EraseSelection,
+        )) assertFalse(state.available(command), command.name)
+        val modal = openTransform(listOf(2), Command.CopySelectionNew)
+        assertTrue(state.document.layers[1].alphaLocked)
+        assertFalse(state.document.layers[2].alphaLocked)
+        assertNull(state.document.selection)
+        event { modal.editor.dismiss() }
+        waitForIo()
+        assertNull(controller.modal)
+        edit { command(Command.Undo) }
+        assertEquals(selection, state.document.selection)
+        assertEquals(1, state.document.active)
+        assertTrue(state.document.layers[1].alphaLocked)
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
     }
 
     @Test
@@ -6766,6 +6794,57 @@ class DesktopSessionTest {
         assertEquals(before, state.sampling.fill)
         assertEquals(first, state.document.selection)
         assertFalse(state.document.modified)
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test
+    fun shapeSelectionUsesTheLastModeKeyBeforeReleaseAndEscapeKeepsThePreviousMask() {
+        fun press(key: Key) {
+            assertTrue(controller.key(KeyEvent(key, KeyEventType.KeyDown)))
+            controller.key(KeyEvent(key, KeyEventType.KeyUp))
+        }
+        edit {
+            state.shortcuts = StudioShortcuts.decode("selection_add\tF5\nselection_intersect\tF7")
+            state.tool = StudioTool.Select
+            down(20f, 30f, 1f, state.tool)
+            move(50f, 60f, 1f)
+            up()
+        }
+        val first = assertNotNull(state.document.selection)
+        val history = undoCount()
+        for (tool in listOf(StudioTool.Select, StudioTool.SelectEllipse)) {
+            edit {
+                state.tool = tool
+                state.selectionMode = 0
+                down(80f, 30f, 1f, tool)
+                move(110f, 60f, 1f)
+                val preview = assertNotNull(state.selectionPreview)
+                press(Key.F7)
+                press(Key.F5)
+                assertEquals(1, state.selectionMode)
+                assertEquals(preview, state.selectionPreview)
+                assertEquals(first, state.document.selection)
+                up()
+                state.selectionMode = 0 // The worker must use the mode captured on release.
+            }
+            val combined = assertNotNull(state.document.selection)
+            assertEquals(20, combined.x)
+            assertEquals(90, combined.width)
+            assertEquals(history + 1, undoCount())
+            edit {
+                down(220f, 30f, 1f, tool)
+                move(250f, 60f, 1f)
+                press(Key.F7)
+                press(Key.Escape)
+                assertNull(state.selectionPreview)
+                assertFalse(drawing)
+            }
+            assertEquals(combined, state.document.selection)
+            assertEquals(history + 1, undoCount())
+            edit { command(Command.Undo) }
+            assertEquals(first, state.document.selection)
+            assertEquals(history, undoCount())
+        }
     }
 
     @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)

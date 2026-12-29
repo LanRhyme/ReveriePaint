@@ -559,7 +559,7 @@ bool DesktopRaster::clearLayer()
 bool DesktopRaster::copySelectionToNewLayer(bool cut, std::u16string name)
 {
     const auto &rect = m_current.selection;
-    if (dirtyRectEmpty(rect) || !editable() || alphaLocked() || !canInsertLayer() ||
+    if (dirtyRectEmpty(rect) || !editable() || (cut && alphaLocked()) || !canInsertLayer() ||
         name.size() > MaxNameLength) return false;
     const auto &layer = m_current.layers[m_current.active];
     if (layer.maskSelected) return false;

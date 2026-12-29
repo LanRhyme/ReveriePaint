@@ -1445,8 +1445,17 @@ class StudioCanvasTest {
         }
     }
 
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
     @Test fun featheredSelectionStripesUseFractionalCoverageInTheCanvasAndCombinedPreviews() {
         state.tool = StudioTool.Select
+        state.shortcuts = StudioShortcuts.decode(
+            "selection_replace\tF4\nselection_add\tF5\nselection_sub\tF6\nselection_intersect\tF7",
+        )
+        fun mode(key: Key) {
+            fun send(type: KeyEventType) = studioKey(state, KeyEvent(key, type), true, { fail() }, { fail() })
+            assertTrue(send(KeyEventType.KeyDown))
+            send(KeyEventType.KeyUp)
+        }
         state.appearance.speed = UiAnimationSpeed.OFF
         state.document = state.document.copy(selection = CanvasArea(256, 0, 768, 640))
         // Same A8 transfer as the engine. Each band covers one quarter of the document at any zoom.
@@ -1481,19 +1490,24 @@ class StudioCanvasTest {
             assertTrue(rotated.darkness(450, 656) > .05f)
             state.viewport.reset(actual = true)
             state.selectionPreview = CanvasArea(512, 200, 200, 240)
-            state.selectionMode = 1
+            mode(Key.F5)
             val added = pixels()
             assertEquals(0f, added.darkness(540))
             assertEquals(full * .75f, added.darkness(360), .01f)
-            state.selectionMode = 2
+            mode(Key.F6)
             val cut = pixels()
             assertEquals(full, cut.darkness(540), .01f)
             assertEquals(full * .75f, cut.darkness(360), .01f)
-            state.selectionMode = 3
+            mode(Key.F7)
             val overlap = pixels()
             assertEquals(full * .5f, overlap.darkness(540), .01f)
             assertEquals(full, overlap.darkness(360), .01f)
+            mode(Key.F4)
+            val replaced = pixels()
+            assertEquals(0f, replaced.darkness(540))
+            assertEquals(full, replaced.darkness(360), .01f)
             // Color previews are already merged by the engine, regardless of the selected combine mode.
+            mode(Key.F7)
             state.tool = StudioTool.MagicWand
             state.colorPreviewVisible = true
             state.selectionPreviewMask = overlay(255, 0, 191, 255)

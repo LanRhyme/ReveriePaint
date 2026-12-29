@@ -2,6 +2,7 @@
 package com.reverie.paint.studio
 
 import com.reverie.paint.model.BackKeyAction
+import com.reverie.paint.model.SelectionShape
 import androidx.compose.ui.input.key.*
 import com.reverie.paint.studio.resources.*
 
@@ -100,7 +101,24 @@ fun studioKey(
         if (state.keyboard.accept(event.key, Command.Undo)) cancel()
         return true
     }
-    if (drawing || state.busy) return false
+    if (state.busy) return false
+    if (drawing) {
+        // The shape preview and pointer-up both use the live mode. Keep the general command
+        // dispatcher disabled during a gesture, including for moves of an existing selection.
+        val selecting = when (state.tool) {
+            StudioTool.Select -> state.selectionPreview?.shape == SelectionShape.Rectangle
+            StudioTool.SelectEllipse -> state.selectionPreview?.shape == SelectionShape.Ellipse
+            else -> false
+        }
+        if (!selecting) return false
+        val command = event.studioChord()?.let(state.shortcuts::owner) as? Command ?: return false
+        when (command) {
+            Command.ReplaceSelection, Command.AddSelection, Command.SubtractSelection, Command.IntersectSelection ->
+                if (state.keyboard.accept(event.key, command)) state.applySelectionShortcut(command)
+            else -> return false
+        }
+        return true
+    }
     if (event.key == Key.Escape && !event.isCtrlPressed && !event.isShiftPressed) {
         when {
             state.tool != StudioTool.Brush -> state.tool = StudioTool.Brush
