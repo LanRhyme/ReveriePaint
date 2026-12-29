@@ -59,6 +59,31 @@ class SharedViewportTest {
         }
     }
 
+    @Test fun batchedWheelTicksKeepTheSameZoomAndPivotAsSeparateTicks() {
+        val start = CanvasViewportTransform(1f, 23f, 16f, -9f)
+        fun scroll(sensitivity: Int, vararg events: Float): CanvasViewportTransform {
+            val wheel = CanvasScrollZoom()
+            return events.fold(start) { view, event ->
+                wheel.step(view, event, sensitivity, 73f, 15f) ?: view
+            }
+        }
+        for (sensitivity in listOf(25, 100, 200)) {
+            for (direction in listOf(-1f, 1f)) {
+                for (count in listOf(2, 6, 18)) {
+                    val split = scroll(sensitivity, *FloatArray(count) { direction })
+                    val batch = scroll(sensitivity, direction * count)
+                    assertEquals(split.zoom, batch.zoom, .00001f)
+                    assertEquals(split.panX, batch.panX, .001f)
+                    assertEquals(split.panY, batch.panY, .001f)
+                    assertEquals(start.rotation, batch.rotation)
+                }
+            }
+        }
+        assertEquals(scroll(100, -1f, -.25f).zoom, scroll(100, -1.25f).zoom)
+        assertEquals(16f, scroll(200, -Float.MAX_VALUE).zoom)
+        assertEquals(.1f, scroll(200, Float.MAX_VALUE).zoom)
+    }
+
     @Test fun fractionalScrollAccumulatesBelowFloatPrecisionAndReversesAtTheBounds() {
         val wheel = CanvasScrollZoom()
         val start = CanvasViewportTransform(1f, 23f, 16f, -9f)
