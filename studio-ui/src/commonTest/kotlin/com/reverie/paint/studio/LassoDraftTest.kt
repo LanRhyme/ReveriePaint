@@ -182,6 +182,40 @@ class LassoDraftTest {
         assertTrue(state.available(Command.InvertSelection))
     }
 
+    @Test fun savedSelectionEditsKeepVerticesAndUndoSegmentsOnTheUpdatedMask() {
+        tap(20, 20)
+        tap(250, 20)
+        val loaded = doc.copy(selection = CanvasArea(8, 6, 40, 50))
+        draft.afterSavedSelectionEdit(doc, loaded)
+        draft.invalidateIfChanged(loaded)
+        assertEquals(2, draft.count)
+        draft.undo()
+        assertTrue(draft.addVertex(loaded, Offset(230f, 20f)))
+        assertTrue(draft.addVertex(loaded, Offset(100f, 160f)))
+        draft.finish(loaded) { points, current ->
+            assertSame(loaded, current)
+            commits.add(points.toList())
+        }
+        assertEquals(listOf(20, 20, 230, 20, 100, 160), commits.single())
+    }
+
+    @Test fun staleOrResizedSavedSelectionResultsCannotTransferTheDraft() {
+        val loaded = doc.copy(selection = CanvasArea(5, 5, 20, 25))
+        tap(20, 20)
+        draft.afterSavedSelectionEdit(doc.copy(), loaded)
+        draft.invalidateIfChanged(loaded)
+        assertFalse(draft.active)
+        tap(20, 20)
+        val resized = doc.copy(width = 420)
+        draft.afterSavedSelectionEdit(doc, resized)
+        draft.invalidateIfChanged(resized)
+        assertFalse(draft.active)
+        tap(20, 20)
+        draft.clear()
+        draft.afterSavedSelectionEdit(doc, loaded)
+        assertFalse(draft.active)
+    }
+
     @Test fun changingModeToolOrDocumentInvalidatesDraft() {
         tap(20, 20)
         tap(250, 20)

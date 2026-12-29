@@ -37,8 +37,8 @@ internal fun StudioSelectionPanel(
         if (lasso.count > 0 && onLasso != null) {
             PaintingSelectionDrawingBar(
                 count = lasso.count, onUndo = lasso::undo, onCancel = lasso::clear,
-                canFinish = lasso.canFinish && !lasso.drawing,
-                onFinish = { lasso.finish(state.document, onLasso) },
+                canFinish = state.available(Command.FinishLasso),
+                onFinish = { if (!state.busy) lasso.finish(state.document, onLasso) },
                 segments = state.tool == StudioTool.Lasso && lasso.mode == LassoSubMode.HYBRID,
                 polygon = state.tool == StudioTool.SelectPolygon,
             )

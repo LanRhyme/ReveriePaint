@@ -4602,6 +4602,58 @@ class DesktopSessionTest {
     }
 
     @Test
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    fun editingSavedSelectionsKeepsAnUnfinishedPolygonAndUsesTheLoadedMask() {
+        val library = state.savedSelections
+        edit {
+            state.tool = StudioTool.Select
+            down(20f, 30f, 1f, StudioTool.Select)
+            move(70f, 60f, 1f)
+            up()
+        }
+        val region = assertNotNull(state.document.selection)
+        event { session.editSavedSelection(SavedSelectionEdit.Save("Corner")) }
+        waitForIo()
+        val id = library.items.single().id
+        edit { command(Command.Deselect) }
+        event {
+            session.startSelectionDraft()
+            session.editSavedSelection(SavedSelectionEdit.Rename(id, "Keep"))
+            assertTrue(state.busy)
+            assertTrue(controller.key(KeyEvent(Key.Enter, KeyEventType.KeyDown)))
+            assertEquals(3, state.lasso.count)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals("Keep", library.items.single().name)
+        event { session.editSavedSelection(SavedSelectionEdit.Load(id, 0)) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(region, state.document.selection)
+        event { session.editSavedSelection(SavedSelectionEdit.Delete("unknown")) }
+        waitForIo()
+        assertNotNull(session.error)
+        assertEquals(region, state.document.selection)
+        assertEquals(3, state.lasso.count)
+        event {
+            session.error = null
+            session.editSavedSelection(SavedSelectionEdit.Delete(id))
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertTrue(library.items.isEmpty())
+        edit {
+            state.selectionMode = 1
+            controller.execute(Command.FinishLasso)
+        }
+        assertFalse(state.lasso.active)
+        val combined = assertNotNull(state.document.selection)
+        assertEquals(region.x, combined.x)
+        assertEquals(region.y, combined.y)
+        assertTrue(combined.width > 200 && combined.height > 150)
+    }
+
+    @Test
     fun storedSelectionFollowsProjectHistoryAndRemainsUsableAfterReopen() {
         val library = state.savedSelections
         val file = File(directory, "selection.revp")

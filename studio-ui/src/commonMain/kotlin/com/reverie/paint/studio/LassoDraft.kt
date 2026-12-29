@@ -157,6 +157,13 @@ class LassoDraft {
         if (document !== current) clear()
     }
 
+    /** A saved selection edit can change the mask and history without moving any input vertices. */
+    fun afterSavedSelectionEdit(previous: StudioDocument, current: StudioDocument) {
+        if (document !== previous || !active || drawing) return
+        if (previous.width != current.width || previous.height != current.height) return
+        document = current
+    }
+
     internal fun draw(
         scope: DrawScope, path: Path, state: StudioState, mask: SelectionMask?, accent: Color, previous: Path?,
     ) {

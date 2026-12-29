@@ -107,6 +107,8 @@ internal class DesktopSession(
     private var workerDocument: StudioDocument? = null
     // UI thread. Equal outlines can hide different coverage, and a repaint need not change the mask.
     private var publishedSelectionRevision = 0L
+    // Compose can retain the previous equal value. Keep the exact published worker token on the EDT.
+    private var publishedDocument: StudioDocument? = null
     var recovered by mutableStateOf(false)
         private set
     private var disposed = false
@@ -317,6 +319,7 @@ internal class DesktopSession(
             canvasEntrance = CanvasEntrance.Document
             recentFilter = null
             publishedSelectionRevision = 0L
+            publishedDocument = null
             state.document = StudioDocument(0, 0, emptyList(), -1, false, false, false)
             state.pigmentMixing = false
             state.clearOverlayPanels()
@@ -511,6 +514,7 @@ internal class DesktopSession(
                 state.busy = false
                 if (cleared) {
                     history.reset()
+                    publishedDocument = next
                     state.document = next
                     done(DesktopHistory.Snapshot(next, 0, 0))
                 } else {
@@ -569,6 +573,7 @@ internal class DesktopSession(
             opacity.clear()
             textEditor.revision = info.revision
             publishedSelectionRevision = selectionRevision
+            publishedDocument = doc
             state.document = doc
             state.pigmentMixing = version.pigmentMixing
             if (reset) {
@@ -1281,7 +1286,9 @@ internal class DesktopSession(
     }
 
     fun editSavedSelection(action: SavedSelectionEdit) {
-        if (error != null || state.lasso.active) return
+        if (error != null || state.lasso.drawing) return
+        val draft = state.document.takeIf { state.lasso.active }
+        val source = publishedDocument
         val revision = publishedSelectionRevision
         val usesSelection = when (action) {
             is SavedSelectionEdit.Save, is SavedSelectionEdit.Update -> true
@@ -1289,15 +1296,23 @@ internal class DesktopSession(
             is SavedSelectionEdit.Delete, is SavedSelectionEdit.Rename -> false
         }
         submit(exclusive = true) {
-            if (usesSelection && Core.selectionRevision() != revision) {
+            // The draft belongs to this publication only, even for two identical-looking documents.
+            val staleDraft = draft != null && (workerDocument !== source || source != draft)
+            if (staleDraft || (usesSelection || draft != null) && Core.selectionRevision() != revision) {
                 publish { state.busy = false }
                 return@submit
             }
-            val accepted = savedSelections.apply(action)
+            if (!savedSelections.apply(action)) {
+                publish {
+                    state.busy = false
+                    error = SessionError(Res.string.engine_rejected)
+                }
+                return@submit
+            }
             refresh {
+                if (draft != null) state.lasso.afterSavedSelectionEdit(draft, state.document)
                 state.busy = false
-                if (accepted) state.savedSelections.completed(action)
-                else error = SessionError(Res.string.engine_rejected)
+                state.savedSelections.completed(action)
             }
         }
     }

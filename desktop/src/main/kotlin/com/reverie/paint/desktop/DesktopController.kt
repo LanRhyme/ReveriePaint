@@ -266,7 +266,7 @@ internal class DesktopController(
         if (state.lasso.active && event.type == KeyEventType.KeyDown) {
             when (event.key) {
                 Key.Escape -> state.lasso.clear()
-                Key.Enter, Key.NumPadEnter -> state.lasso.finish(state.document, session::selectLasso)
+                Key.Enter, Key.NumPadEnter -> execute(Command.FinishLasso)
                 else -> return studioKey(state, event, state.lasso.drawing, state.lasso::cancelStroke) {
                     execute(it, fromPanel = false)
                 }
