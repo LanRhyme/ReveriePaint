@@ -28,6 +28,40 @@ import top.reverienook.revo.ui.RevoTheme
 import kotlin.test.*
 
 class QuickColorWindowSceneTest {
+    @Test fun collapsingDoesNotCropTheOutgoingPanelToACapsule() {
+        val placement = QuickColorPlacement()
+        val state = StudioState()
+        val scene = ImageComposeScene(320, 340, coroutineContext = Dispatchers.Unconfined) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Smooth)) {
+                Box(Modifier.fillMaxSize().background(Color.Magenta)) {
+                    QuickColorWindow(state, PaletteAnchor(0f, 0f), placement)
+                }
+            }
+        }
+        fun frame(ms: Long): Color {
+            Snapshot.sendApplyNotifications()
+            return scene.render(ms * 1_000_000L).use { it.toComposeImageBitmap().toPixelMap()[18, 33] }
+        }
+        try {
+            repeat(5) { frame(it * 20L) }
+            // 18 px inside each edge at 1x. The 23 dp corner includes it even on the first collapse frame.
+            assertNotEquals(Color.Magenta, frame(200))
+            placement.collapsed = true
+            frame(216)
+            assertNotEquals(Color.Magenta, frame(217))
+            placement.collapsed = false
+            frame(232)
+            assertNotEquals(Color.Magenta, frame(600))
+            placement.collapsed = true
+            frame(620)
+            frame(640)
+            frame(1400)
+            assertEquals(Color.Magenta, frame(1420))
+        } finally {
+            scene.close()
+        }
+    }
+
     @Test fun draggingClampsBothShapesWhileClicksToggleWithoutPainting() {
         val state = StudioState().apply {
             appearance.speed = UiAnimationSpeed.OFF

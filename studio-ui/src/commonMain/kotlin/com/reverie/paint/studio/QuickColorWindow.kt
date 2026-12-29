@@ -76,7 +76,8 @@ internal fun QuickColorWindow(state: StudioState, pointer: PaletteAnchor?, place
                         shrinkOut(motion.exitTween(120), shrinkTowards = Alignment.TopCenter),
                 ) { grip() }
             }
-            val shape = if (collapsed) CircleShape else RevoSmoothCornerShape(RevoTheme.corners.panel)
+            // Keep the outgoing panel rectangular while its bounds shrink to the 46 dp color ball.
+            val shape = RevoSmoothCornerShape(if (collapsed) 23.dp else RevoTheme.corners.panel)
             RevoPanelTransition(
                 collapsed = collapsed,
                 modifier = Modifier.clip(shape)
