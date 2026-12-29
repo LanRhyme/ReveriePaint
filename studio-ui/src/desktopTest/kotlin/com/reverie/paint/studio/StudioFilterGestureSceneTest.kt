@@ -288,7 +288,8 @@ class StudioFilterGestureSceneTest {
             assertFalse(requests.last().original)
             ui.waitForCompare { requests.last().original }
             ui.pointer(Move, 360)
-            assertFalse(requests.last().original)
+            // Both edges of comparison are reported by the preview's LaunchedEffect.
+            ui.waitForCompare { !requests.last().original }
             assertEquals(listOf(100, -10), filter.values(requests.last().node.value))
             // The preview is 800 px wide. Reverse 40 px after overshooting the endpoint by 80 px.
             ui.pointer(Move, 320)
