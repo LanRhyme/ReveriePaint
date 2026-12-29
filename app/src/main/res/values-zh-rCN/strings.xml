@@ -271,7 +271,6 @@
     <string name="gallery_action_delete_artwork">删除作品</string>
     <string name="gallery_batch_share">分享 (%d)</string>
     <string name="gallery_batch_move">移动 (%d)</string>
-    <string name="gallery_drop_hint">释放以导入作品或笔刷</string>
     <string name="gallery_move_failed">未能移动全部所选项，请检查是否有同名画集</string>
     <string name="gallery_invalid_album">请更换画集名称，不能使用隐藏名称、保留名称或路径分隔符</string>
     <string name="gallery_create_failed">创建画集失败</string>
@@ -874,7 +873,6 @@
     <string name="shortcut_def_layer_add_selection_mask">添加选区蒙版</string>
     <string name="shortcut_def_layer_invert_mask">反相蒙版</string>
     <string name="shortcut_def_layer_remove_mask">删除蒙版</string>
-    <string name="shortcut_def_layer_fill_fg">以前景色填充</string>
     <string name="shortcut_def_panel_brush">画笔面板</string>
     <string name="shortcut_def_panel_layers">图层面板</string>
     <string name="shortcut_def_panel_color">颜色面板</string>
@@ -3344,7 +3342,6 @@
     <string name="theme_selection_custom_color_title">自定义选区蒙版颜色</string>
 
     <!-- External Brush Import -->
-    <string name="brush_import_dialog_title_single">导入笔刷</string>
     <string name="brush_compatibility_title">笔刷兼容性提示</string>
     <string name="brush_compatibility_message">%1$s\n\n各软件的笔刷引擎不同，无法完全复刻原笔刷的压感、纹理和混色效果\n\n请仅导入自制或已获授权在此转换和使用的笔刷，未经许可请勿转发或出售</string>
     <string name="brush_compatibility_continue">继续导入</string>
@@ -3353,16 +3350,6 @@
     <string name="brush_format_gimp_pipe">GIMP（.gih）</string>
     <string name="brush_format_png">PNG 图片 · 仅用作笔尖，无法确定来源软件</string>
     <string name="brush_format_zip">ZIP 压缩包 · 无法确定来源软件，仅导入其中的 Krita 和 MyPaint 预设</string>
-    <string name="brush_import_dialog_title_multiple">批量导入笔刷 (%d)</string>
-    <string name="brush_import_dialog_desc_single">将笔刷预设或笔刷包导入至应用笔刷库</string>
-    <string name="brush_import_dialog_desc_multiple">检测到 %d 个笔刷文件，选择归属分组后导入</string>
-    <string name="brush_import_dialog_target_group">目标分组</string>
-    <string name="brush_import_dialog_new_group">+ 新建分组</string>
-    <string name="brush_import_dialog_new_group_hint">输入新分组名称</string>
-    <string name="brush_import_dialog_btn_import">导入</string>
-    <string name="brush_import_dialog_default_group">导入</string>
-    <string name="toast_brush_import_success_single">已成功导入笔刷：%s</string>
-    <string name="toast_brush_import_success_multiple">已成功导入 %d 个笔刷文件</string>
 
     <!-- Shortcut Conflict & Toolbar Squeeze Warning -->
     <string name="shortcut_conflict_unbound">快捷键冲突：%1$s 占用的 %2$s 已自动解绑</string>

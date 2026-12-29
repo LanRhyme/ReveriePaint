@@ -143,7 +143,6 @@
     <string name="gallery_action_delete_artwork">刪除作品</string>
     <string name="gallery_batch_share">分享 (%d)</string>
     <string name="gallery_batch_move">移動 (%d)</string>
-    <string name="gallery_drop_hint">釋放以匯入作品或筆刷</string>
     <string name="gallery_toast_stack_deleted">畫集已刪除</string>
     <string name="gallery_toast_artwork_deleted">作品已刪除</string>
     <string name="gallery_toast_batch_deleted">已刪除 %d 項內容</string>
@@ -2266,7 +2265,6 @@
     <string name="theme_selection_custom_color_title">自定義選區蒙版顏色</string>
 
     <!-- External Brush Import -->
-    <string name="brush_import_dialog_title_single">匯入筆刷</string>
     <string name="brush_compatibility_title">筆刷相容性提示</string>
     <string name="brush_compatibility_message">%1$s\n\n各軟體的筆刷引擎不同，無法完全重現原筆刷的壓感、紋理與混色效果\n\n請只匯入自行製作或已獲授權在此轉換及使用的筆刷，未經許可請勿轉傳或販售</string>
     <string name="brush_compatibility_continue">繼續匯入</string>
@@ -2275,16 +2273,6 @@
     <string name="brush_format_gimp_pipe">GIMP（.gih）</string>
     <string name="brush_format_png">PNG 圖片 · 僅用作筆尖，無法確認來源軟體</string>
     <string name="brush_format_zip">ZIP 壓縮檔 · 無法確認來源軟體，僅匯入其中的 Krita 和 MyPaint 預設</string>
-    <string name="brush_import_dialog_title_multiple">批次匯入筆刷 (%d)</string>
-    <string name="brush_import_dialog_desc_single">將筆刷預設或筆刷包匯入至應用筆刷庫</string>
-    <string name="brush_import_dialog_desc_multiple">檢測到 %d 個筆刷檔案，選擇歸屬分組後匯入</string>
-    <string name="brush_import_dialog_target_group">目標分組</string>
-    <string name="brush_import_dialog_new_group">+ 新建分組</string>
-    <string name="brush_import_dialog_new_group_hint">輸入新分組名稱</string>
-    <string name="brush_import_dialog_btn_import">匯入</string>
-    <string name="brush_import_dialog_default_group">匯入</string>
-    <string name="toast_brush_import_success_single">已成功匯入筆刷：%s</string>
-    <string name="toast_brush_import_success_multiple">已成功匯入 %d 個筆刷檔案</string>
 
     <!-- Shortcut Conflict & Toolbar Squeeze Warning -->
     <string name="shortcut_conflict_unbound">快捷鍵衝突：%1$s 佔用的 %2$s 已自動解綁</string>
@@ -2848,7 +2836,6 @@
     <string name="shortcut_def_layer_add_selection_mask">新增選區蒙版</string>
     <string name="shortcut_def_layer_invert_mask">反相蒙版</string>
     <string name="shortcut_def_layer_remove_mask">刪除蒙版</string>
-    <string name="shortcut_def_layer_fill_fg">以前景色填充</string>
     <string name="shortcut_def_panel_brush">畫筆面板</string>
     <string name="shortcut_def_panel_layers">圖層面板</string>
     <string name="shortcut_def_panel_color">顏色面板</string>

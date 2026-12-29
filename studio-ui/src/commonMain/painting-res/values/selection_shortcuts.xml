@@ -1,6 +1,7 @@
 <resources>
     <string name="shortcut_def_select_all">Select Layer Content</string>
     <string name="shortcut_def_select_all_canvas">Select Whole Canvas</string>
+    <string name="shortcut_def_layer_fill_fg">Fill with Foreground</string>
     <string name="shortcut_def_layer_to_selection">Selection from Layer</string>
     <string name="shortcut_def_selection_expand">Grow Selection</string>
     <string name="shortcut_def_selection_contract">Shrink Selection</string>

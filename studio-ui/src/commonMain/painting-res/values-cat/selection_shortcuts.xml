@@ -1,6 +1,7 @@
 <resources>
     <string name="shortcut_def_select_all">圈出图层全部内容</string>
     <string name="shortcut_def_select_all_canvas">圈住整张画纸</string>
+    <string name="shortcut_def_layer_fill_fg">涂满前景色</string>
     <string name="shortcut_def_layer_to_selection">照着图层圈出选区</string>
     <string name="shortcut_def_selection_expand">选区往外扩一圈</string>
     <string name="shortcut_def_selection_contract">选区往里缩一圈</string>

@@ -143,7 +143,6 @@
     <string name="gallery_action_delete_artwork">作品を削除</string>
     <string name="gallery_batch_share">共有 (%d)</string>
     <string name="gallery_batch_move">移動 (%d)</string>
-    <string name="gallery_drop_hint">ドロップして作品またはブラシを読み込む</string>
     <string name="gallery_toast_stack_deleted">スタックを削除しました</string>
     <string name="gallery_toast_artwork_deleted">作品を削除しました</string>
     <string name="gallery_toast_batch_deleted">%d 件の項目を削除しました</string>
@@ -2271,7 +2270,6 @@
     <string name="theme_selection_custom_color_title">カスタム選択マスク色</string>
 
     <!-- External Brush Import -->
-    <string name="brush_import_dialog_title_single">ブラシのインポート</string>
     <string name="brush_compatibility_title">ブラシの互換性</string>
     <string name="brush_compatibility_message">%1$s\n\nアプリごとにブラシの仕組みが異なるため、筆圧や質感、混色の効果を完全には再現できません\n\n自作のブラシ、またはこのアプリでの変換と使用が許可されたブラシのみを読み込んでください。無断での再配布や販売はお控えください</string>
     <string name="brush_compatibility_continue">読み込みを続ける</string>
@@ -2280,16 +2278,6 @@
     <string name="brush_format_gimp_pipe">GIMP（.gih）</string>
     <string name="brush_format_png">PNG 画像 · ブラシ先端のみ、作成元のアプリは不明です</string>
     <string name="brush_format_zip">ZIP ファイル · 作成元のアプリは不明です。Krita と MyPaint のプリセットのみ読み込みます</string>
-    <string name="brush_import_dialog_title_multiple">ブラシの一括インポート (%d)</string>
-    <string name="brush_import_dialog_desc_single">ブラシプリセットまたはブラシセットをブラシライブラリにインポートします</string>
-    <string name="brush_import_dialog_desc_multiple">%d 個のブラシファイルを検出しました。追加先グループを選択してインポートしてください</string>
-    <string name="brush_import_dialog_target_group">追加先グループ</string>
-    <string name="brush_import_dialog_new_group">+ 新規グループ</string>
-    <string name="brush_import_dialog_new_group_hint">新しいグループ名を入力</string>
-    <string name="brush_import_dialog_btn_import">インポート</string>
-    <string name="brush_import_dialog_default_group">インポート</string>
-    <string name="toast_brush_import_success_single">ブラシ「%s」をインポートしました</string>
-    <string name="toast_brush_import_success_multiple">%d 個のブラシファイルをインポートしました</string>
 
     <!-- Shortcut Conflict & Toolbar Squeeze Warning -->
     <string name="shortcut_conflict_unbound">ショートカットの競合：%1$s に割り当てられていた「%2$s」を自動解除しました</string>
@@ -2853,7 +2841,6 @@
     <string name="shortcut_def_layer_add_selection_mask">選択範囲マスクを追加</string>
     <string name="shortcut_def_layer_invert_mask">マスクを反転</string>
     <string name="shortcut_def_layer_remove_mask">マスクを削除</string>
-    <string name="shortcut_def_layer_fill_fg">描画色で塗りつぶす</string>
     <string name="shortcut_def_panel_brush">ブラシパネル</string>
     <string name="shortcut_def_panel_layers">レイヤーパネル</string>
     <string name="shortcut_def_panel_color">カラーパネル</string>

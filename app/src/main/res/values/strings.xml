@@ -275,7 +275,6 @@
     <string name="gallery_action_delete_artwork">Delete Artwork</string>
     <string name="gallery_batch_share">Share (%d)</string>
     <string name="gallery_batch_move">Move (%d)</string>
-    <string name="gallery_drop_hint">Release to import projects or brushes</string>
     <string name="gallery_move_failed">Could not move all selected items. Check for duplicate stack names.</string>
     <string name="gallery_invalid_album">Choose another stack name. Hidden names, reserved names and path separators are not allowed.</string>
     <string name="gallery_create_failed">Could not create stack</string>
@@ -885,7 +884,6 @@
     <string name="shortcut_def_layer_add_selection_mask">Add Selection Mask</string>
     <string name="shortcut_def_layer_invert_mask">Invert Mask</string>
     <string name="shortcut_def_layer_remove_mask">Remove Mask</string>
-    <string name="shortcut_def_layer_fill_fg">Fill with Foreground</string>
     <string name="shortcut_def_panel_brush">Brush Panel</string>
     <string name="shortcut_def_panel_layers">Layers Panel</string>
     <string name="shortcut_def_panel_color">Color Panel</string>
@@ -3399,7 +3397,6 @@
     <string name="theme_selection_custom_color_title">Custom Mask Color</string>
 
     <!-- External Brush Import -->
-    <string name="brush_import_dialog_title_single">Import Brush</string>
     <string name="brush_compatibility_title">Brush compatibility</string>
     <string name="brush_compatibility_message">%1$s\n\nBrush engines differ. Pressure, texture and blending cannot be reproduced exactly.\n\nOnly import brushes you created or have permission to convert and use here. Do not redistribute them without permission.</string>
     <string name="brush_compatibility_continue">Continue import</string>
@@ -3408,16 +3405,6 @@
     <string name="brush_format_gimp_pipe">GIMP (.gih)</string>
     <string name="brush_format_png">PNG image · Brush tip only, source app unknown</string>
     <string name="brush_format_zip">ZIP archive · Source app unknown, only Krita and MyPaint presets will be imported</string>
-    <string name="brush_import_dialog_title_multiple">Import Brushes (%d)</string>
-    <string name="brush_import_dialog_desc_single">Import brush preset or bundle to the brush library</string>
-    <string name="brush_import_dialog_desc_multiple">Detected %d brush files, choose target group to import</string>
-    <string name="brush_import_dialog_target_group">Target Group</string>
-    <string name="brush_import_dialog_new_group">+ New Group</string>
-    <string name="brush_import_dialog_new_group_hint">Enter new group name</string>
-    <string name="brush_import_dialog_btn_import">Import</string>
-    <string name="brush_import_dialog_default_group">Imported</string>
-    <string name="toast_brush_import_success_single">Successfully imported brush: %s</string>
-    <string name="toast_brush_import_success_multiple">Successfully imported %d brush files</string>
 
     <!-- Shortcut Conflict & Toolbar Squeeze Warning -->
     <string name="shortcut_conflict_unbound">Shortcut conflict: %2$s on %1$s has been unbound</string>

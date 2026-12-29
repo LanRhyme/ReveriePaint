@@ -1,6 +1,7 @@
 <resources>
     <string name="shortcut_def_select_all">レイヤー内容をすべて選択</string>
     <string name="shortcut_def_select_all_canvas">キャンバス全体を選択</string>
+    <string name="shortcut_def_layer_fill_fg">描画色で塗りつぶす</string>
     <string name="shortcut_def_layer_to_selection">レイヤーから選択範囲を作成</string>
     <string name="shortcut_def_selection_expand">選択範囲を拡張</string>
     <string name="shortcut_def_selection_contract">選択範囲を縮小</string>

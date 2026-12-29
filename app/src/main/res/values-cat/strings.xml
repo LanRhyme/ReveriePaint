@@ -143,7 +143,6 @@
     <string name="gallery_action_delete_artwork">拍飞作品</string>
     <string name="gallery_batch_share">拿去看 (%d)</string>
     <string name="gallery_batch_move">挪走 (%d)</string>
-    <string name="gallery_drop_hint">松爪就叼进来作品或笔刷喵 (=^･ω･^=)</string>
     <string name="gallery_toast_stack_deleted">画集已经拍飞啦喵</string>
     <string name="gallery_toast_artwork_deleted">作品已经拍飞啦喵</string>
     <string name="gallery_toast_batch_deleted">%d 项都拍飞啦</string>
@@ -2340,7 +2339,6 @@
     <string name="theme_selection_custom_color_title">自定义选区蒙版颜色</string>
 
     <!-- External Brush Import -->
-    <string name="brush_import_dialog_title_single">叼进来笔刷</string>
     <string name="brush_compatibility_title">笔刷兼容性提示</string>
     <string name="brush_compatibility_message">%1$s\n\n各软件的笔刷引擎不同，压感、纹理和混色效果没法完全还原喵\n\n请只导入自制或已获授权在这里转换和使用的笔刷，未经许可请勿转发或出售喵</string>
     <string name="brush_compatibility_continue">继续导入</string>
@@ -2349,16 +2347,6 @@
     <string name="brush_format_gimp_pipe">GIMP（.gih）</string>
     <string name="brush_format_png">PNG 图片 · 只能用作笔尖，认不出来源软件喵</string>
     <string name="brush_format_zip">ZIP 压缩包 · 认不出来源软件，只导入其中的 Krita 和 MyPaint 预设喵</string>
-    <string name="brush_import_dialog_title_multiple">批量叼进来笔刷 (%d)</string>
-    <string name="brush_import_dialog_desc_single">把笔刷预设或笔刷包叼进应用的笔刷库</string>
-    <string name="brush_import_dialog_desc_multiple">嗅到 %d 个笔刷文件，挑个分组再叼进来喵</string>
-    <string name="brush_import_dialog_target_group">目标分组</string>
-    <string name="brush_import_dialog_new_group">+ 新建分组</string>
-    <string name="brush_import_dialog_new_group_hint">给新分组起个名喵</string>
-    <string name="brush_import_dialog_btn_import">叼进来</string>
-    <string name="brush_import_dialog_default_group">叼进来的笔刷</string>
-    <string name="toast_brush_import_success_single">笔刷叼进来啦喵：%s</string>
-    <string name="toast_brush_import_success_multiple">%d 个笔刷文件都叼进来啦</string>
 
     <!-- Shortcut Conflict & Toolbar Squeeze Warning -->
     <string name="shortcut_conflict_unbound">快捷键冲突：%1$s 占用的 %2$s 已自动解绑喵</string>
@@ -2885,7 +2873,6 @@
     <string name="shortcut_def_layer_add_selection_mask">贴个选区蒙版</string>
     <string name="shortcut_def_layer_invert_mask">反转蒙版</string>
     <string name="shortcut_def_layer_remove_mask">一爪拍飞蒙版</string>
-    <string name="shortcut_def_layer_fill_fg">涂满前景色</string>
     <string name="shortcut_def_panel_brush">画笔面板</string>
     <string name="shortcut_def_panel_layers">图层面板</string>
     <string name="shortcut_def_panel_color">颜色面板</string>

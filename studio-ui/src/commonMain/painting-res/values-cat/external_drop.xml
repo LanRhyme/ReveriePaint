@@ -1,0 +1,14 @@
+<resources>
+    <string name="gallery_drop_hint">松爪就叼进来作品或笔刷喵 (=^･ω･^=)</string>
+    <string name="brush_import_dialog_title_single">叼进来笔刷</string>
+    <string name="brush_import_dialog_title_multiple">批量叼进来笔刷 (%1$d)</string>
+    <string name="brush_import_dialog_desc_single">把笔刷预设或笔刷包叼进应用的笔刷库</string>
+    <string name="brush_import_dialog_desc_multiple">嗅到 %1$d 个笔刷文件，挑个分组再叼进来喵</string>
+    <string name="brush_import_dialog_target_group">目标分组</string>
+    <string name="brush_import_dialog_new_group">+ 新建分组</string>
+    <string name="brush_import_dialog_new_group_hint">给新分组起个名喵</string>
+    <string name="brush_import_dialog_btn_import">叼进来</string>
+    <string name="brush_import_dialog_default_group">叼进来的笔刷</string>
+    <string name="toast_brush_import_success_single">笔刷叼进来啦喵：%1$s</string>
+    <string name="toast_brush_import_success_multiple">%1$d 个笔刷文件都叼进来啦</string>
+</resources>

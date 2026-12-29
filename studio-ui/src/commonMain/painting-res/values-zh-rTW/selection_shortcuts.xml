@@ -1,6 +1,7 @@
 <resources>
     <string name="shortcut_def_select_all">全選圖層內容</string>
     <string name="shortcut_def_select_all_canvas">全選畫布</string>
+    <string name="shortcut_def_layer_fill_fg">以前景色填充</string>
     <string name="shortcut_def_layer_to_selection">以圖層建立選區</string>
     <string name="shortcut_def_selection_expand">擴充套件選區</string>
     <string name="shortcut_def_selection_contract">收縮選區</string>
