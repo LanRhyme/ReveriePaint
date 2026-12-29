@@ -145,7 +145,6 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
     val fonts = DesktopFontStore(configDirectory)
     val stampStore = DesktopStampStore(configDirectory)
     val brushAssets = DesktopBrushAssets(configDirectory)
-    val fillPatterns = DesktopFillPatterns(configDirectory, brushAssets.patterns)
     val templateStore = DesktopTemplateStore(configDirectory)
     val news by lazy { DesktopNewsStore(configDirectory, enabled = desktopNewsEnabled) }
     val dailyQuotes = DesktopDailyQuotes(configDirectory).actions

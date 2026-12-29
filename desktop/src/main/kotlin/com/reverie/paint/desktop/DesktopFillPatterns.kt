@@ -20,17 +20,37 @@ import javax.imageio.stream.MemoryCacheImageInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Brush presets can own a texture. Only offer deletion for images imported into the fill library itself. */
+/** New imports are registered brush assets. Only unregistered legacy copies can be removed here. */
 internal class DesktopFillPatterns(root: File, private val brushes: DesktopBrushAssetStore) {
     private val folder = root.resolve("fill-patterns")
     private val lock = root.resolve("fill-patterns.lock")
     private val stored = Regex("""([a-f0-9]{64})_([^/\\\p{Cc}]{1,48})\.png""")
 
+    /** Called on the engine worker before presets resolve their texture references. Leave old files intact. */
+    fun restore(): Map<String, String> {
+        val shared = brushes.restore().toMutableMap()
+        for (entry in entries()) {
+            val name = sharedName(entry.id)
+            if (name in shared) continue
+            try {
+                val asset = brushes.preparePng(name, read(entry.id)).install(entry.name)
+                shared[asset.filename] = asset.label
+            } catch (_: IOException) {
+                // One damaged tile or a read-only library must not hide the remaining patterns.
+            }
+        }
+        return shared
+    }
+
+    private fun sharedName(id: String) = "rp_p_${id.substringBefore('_')}.png"
+
     fun library(presets: StudioPresets, choose: suspend () -> File?) = FillPatternLibrary(
         list = {
-            val shared = brushPatternItems(presets.patterns, presets.customPatterns)
+            val custom = presets.customPatterns
+            val shared = brushPatternItems(presets.patterns, custom)
             withContext(Dispatchers.IO) {
-                entries() + shared.map { FillPatternEntry(it.filename, it.name, deletable = false) }
+                entries().filterNot { sharedName(it.id) in custom } +
+                    shared.map { FillPatternEntry(it.filename, it.name, deletable = false) }
             }
         },
         thumbnail = { id ->
@@ -48,13 +68,23 @@ internal class DesktopFillPatterns(root: File, private val brushes: DesktopBrush
             withContext(Dispatchers.Default) { scaledFillPattern(tile, percent, smooth) }
         },
         delete = { id ->
-            withContext(Dispatchers.IO) {
+            if (id in presets.customPatterns || sharedName(id) in presets.customPatterns) false
+            else withContext(Dispatchers.IO) {
                 var removed = false
                 withLibraryLock(lock) { removed = Files.deleteIfExists(local(id).toPath()) }
                 removed
             }
         },
-        importPattern = { choose()?.let { file -> withContext(Dispatchers.IO) { import(file) } } },
+        importPattern = {
+            choose()?.let { file ->
+                val (asset, tile) = withContext(Dispatchers.IO) {
+                    val saved = brushes.install(file)
+                    saved to image(saved.filename)
+                }
+                presets.customPatterns = presets.customPatterns + (asset.filename to asset.label)
+                tile
+            }
+        },
     )
 
     private fun entries(): List<FillPatternEntry> {
@@ -74,21 +104,6 @@ internal class DesktopFillPatterns(root: File, private val brushes: DesktopBrush
     }
 
     private fun digest(png: ByteArray) = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(png))
-
-    private fun import(file: File): ImageBitmap {
-        val bytes = brushes.normalizedPng(file)
-        val hash = digest(bytes)
-        val name = file.nameWithoutExtension.filterNot { it.isISOControl() || it == '/' || it == '\\' }
-            .trim().take(48).dropLastWhile { it.isHighSurrogate() }.ifBlank { "pattern" }
-        Files.createDirectories(folder.toPath())
-        valid(Files.isDirectory(folder.toPath(), NOFOLLOW_LINKS))
-        withLibraryLock(lock) {
-            val saved = entries().firstOrNull { it.id.startsWith(hash) }
-            if (saved == null) atomicWrite(folder.resolve("${hash}_$name.png")) { it.write(bytes) }
-            else if (!read(saved.id).contentEquals(bytes)) fail(FileError.CHANGED)
-        }
-        return decode(bytes, IMPORT_PATTERN_EDGE)
-    }
 
     private fun read(id: String): ByteArray {
         val limit = IMPORT_PATTERN_EDGE * IMPORT_PATTERN_EDGE * 5

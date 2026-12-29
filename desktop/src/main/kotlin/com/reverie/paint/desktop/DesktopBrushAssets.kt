@@ -41,6 +41,7 @@ internal data class ImportedBrushAsset(val filename: String, val label: String)
 internal class DesktopBrushAssets(directory: File) {
     val icons = DesktopBrushIcons(directory)
     val patterns = DesktopBrushAssetStore(directory, "patterns", true) { DesktopNativeLibrary.patternDirectory }
+    val fillPatterns = DesktopFillPatterns(directory, patterns)
     val tips = DesktopBrushAssetStore(directory, "brushes", false) { DesktopNativeLibrary.maskTipDirectory }
 }
 

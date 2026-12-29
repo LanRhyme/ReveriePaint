@@ -773,7 +773,7 @@ internal class DesktopController(
         state.gradientSwatches.actions = gradientMaps
         state.fillPresets.actions = gradientMaps.fillActions
         installBrushExchange()
-        state.sampling.patterns = prefs.fillPatterns.library(state.presets) {
+        state.sampling.patterns = prefs.brushAssets.fillPatterns.library(state.presets) {
             val title = org.jetbrains.compose.resources.getString(Res.string.pattern_import)
             withContext(Dispatchers.Swing) {
                 assetChooser(owner, prefs.directory, title, prefs.brushAssets.patterns.extensions, save = false)

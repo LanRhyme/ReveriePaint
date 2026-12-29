@@ -500,7 +500,7 @@ internal class DesktopSession(
         val layerModes = Core.BLEND_MODES.map { checkNotNull(LayerMode.fromId(it)) }
         val names = Core.presetNames
         val saved = state.presets.active
-        val patterns = brushAssets?.patterns?.restore().orEmpty()
+        val patterns = brushAssets?.fillPatterns?.restore().orEmpty()
         val tips = brushAssets?.tips?.restore().orEmpty()
         val first = if (initialBrushPending && krita && saved == null && state.stamps.selectedId == null) {
             loadInitialBrush(names)
