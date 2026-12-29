@@ -1,6 +1,4 @@
 <resources>
-    <string name="snapshot_copy_hint">Save a snapshot of this artwork to the gallery. Your current canvas stays unchanged.</string>
-    <string name="snapshot_copy">Save a copy…</string>
     <string name="snapshot_new_file">Choose a new ORA filename to keep existing artwork intact.</string>
     <string name="snapshot_saved">Snapshot saved to the gallery</string>
     <string name="snapshot_open">Open copy</string>

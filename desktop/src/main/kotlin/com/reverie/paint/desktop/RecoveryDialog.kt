@@ -34,6 +34,7 @@ import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.RecentPreview
 import com.reverie.paint.studio.home.AutoSaveClearConfirmDialog
 import com.reverie.paint.studio.home.AutoSaveHistoryActions
+import com.reverie.paint.studio.home.AutoSaveRestoreConfirmDialog
 import com.reverie.paint.studio.home.AutoSaveSnapshotCard
 import com.reverie.paint.studio.home.CrashRecoveryContent
 import com.reverie.paint.studio.home.homePalette
@@ -68,6 +69,9 @@ internal fun RecoveryDialog(controller: DesktopController, dialog: Modal.Recover
     val dismiss = { controller.modal = null }
     val colors = homePalette()
     var showClearConfirm by remember(dialog) { mutableStateOf(false) }
+    var pendingRestore by remember(dialog) { mutableStateOf<FileVersion?>(null) }
+    val artwork = controller.session.source?.nameWithoutExtension ?: controller.name
+    val draft = stringResource(Res.string.gallery_status_autosave)
     val empty = dialog.snapshots.isEmpty() && dialog.files.isEmpty()
     RevoDialogSurface(dismiss, maxWidth = 600.dp, containerColor = colors.panel) {
         val limit = controller.state.autoSaveMaxSnapshots
@@ -145,21 +149,36 @@ internal fun RecoveryDialog(controller: DesktopController, dialog: Modal.Recover
             Box(Modifier.fillMaxWidth().heightIn(max = 530.dp).weight(1f, fill = false)) {
                 LazyColumn(Modifier.fillMaxWidth(), state = scroll, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (dialog.snapshots.isNotEmpty()) {
-                        item { HistoryHint(stringResource(Res.string.snapshot_copy_hint)) }
                         items(dialog.snapshots, key = { it.path.toString() }) { snapshot ->
-                            SnapshotRow(controller, snapshot)
+                            SnapshotRow(controller, snapshot, artwork) { pendingRestore = snapshot }
                         }
                     }
                     if (dialog.files.isNotEmpty()) {
                         item { HistoryHint(stringResource(Res.string.recovery_detail)) }
                         items(dialog.files, key = { it.path.toString() }) { version ->
-                            SnapshotRow(controller, version, dialog)
+                            SnapshotRow(controller, version, draft, dialog) { pendingRestore = version }
                         }
                     }
                 }
                 RevoTopRightScrollIndicator(listState = scroll, topPadding = 6.dp, endPadding = 4.dp)
             }
         }
+    }
+    pendingRestore?.let { version ->
+        val displayName = if (version in dialog.files) draft else artwork
+        val copyName = stringResource(Res.string.project_default_copy_name, displayName) + ".ora"
+        AutoSaveRestoreConfirmDialog(
+            displayName, controller.state.document.modified, colors,
+            onDismiss = { pendingRestore = null },
+            onRestoreReplace = {
+                pendingRestore = null
+                controller.restoreHistory(dialog, version)
+            },
+            onRestoreAsCopy = {
+                pendingRestore = null
+                controller.copyHistory(dialog, version, copyName)
+            },
+        )
     }
     if (showClearConfirm) {
         AutoSaveClearConfirmDialog(
@@ -178,22 +197,20 @@ private fun HistoryHint(text: String) {
 }
 
 @Composable
-private fun SnapshotRow(controller: DesktopController, version: FileVersion, abandoned: Modal.Recovery? = null) {
+private fun SnapshotRow(
+    controller: DesktopController, version: FileVersion, name: String,
+    abandoned: Modal.Recovery? = null, onRestore: () -> Unit,
+) {
     val preview by produceState<RecentPreview?>(null, version) {
         value = controller.recoveryPreview(version)
     }
-    val name = if (abandoned != null) stringResource(Res.string.gallery_status_autosave)
-        else controller.session.source?.nameWithoutExtension ?: controller.name
     AutoSaveSnapshotCard(
         displayName = name, timestamp = checkNotNull(version.modifiedMillis), fileSize = checkNotNull(version.sizeBytes),
         strokeCount = preview?.strokes, layerCount = preview?.layers, thumbnail = preview?.image,
         isEmergency = false, colors = homePalette(),
         cardShape = RoundedCornerShape(RevoTheme.corners.lg), thumbShape = RoundedCornerShape(RevoTheme.corners.md),
         badgeShape = RoundedCornerShape(RevoTheme.corners.xs),
-        actionLabel = stringResource(if (abandoned == null) Res.string.snapshot_copy else Res.string.auto_save_restore_action),
-        onRestore = {
-            if (abandoned == null) controller.copySnapshot(version) else controller.restore(version.path.toFile())
-        },
+        onRestore = onRestore,
         onDelete = if (abandoned == null) null else {
             { controller.modal = Modal.DiscardRecovery(version, abandoned) }
         },

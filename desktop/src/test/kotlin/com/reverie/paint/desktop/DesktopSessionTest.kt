@@ -4967,6 +4967,250 @@ class DesktopSessionTest {
         return assertIs<Modal.Recovery>(controller.modal).also { assertEquals(2, it.snapshots.size) }
     }
 
+    private fun restoreHistoryStrokeCount(): Int {
+        var strokes: Int? = null
+        event { session.properties { strokes = it.strokeCount } }
+        waitForIo()
+        assertNull(session.error)
+        return assertNotNull(strokes)
+    }
+
+    @Test
+    fun restoreHistoryRewindsInkAndStrokesWithoutOverwritingTheProjectOrConsumingHistory() {
+        val original = directory.resolve("project.ora")
+        event { session.save(original) }
+        waitForIo()
+        assertNull(session.error)
+        val initial = original.readBytes()
+        val dialog = openRecoveryHistoryWithInk()
+        val firstInk = pixel(80, 65)
+        assertNotEquals(0, firstInk ushr 24)
+        assertNotEquals(0, pixel(120, 65) ushr 24)
+        assertEquals(2, restoreHistoryStrokeCount())
+
+        // The dialog dispatches this operation only after the user confirms replacement.
+        event { controller.restoreHistory(dialog, dialog.snapshots.last()) }
+        waitForIo()
+        assertNull(session.error)
+        assertNull(controller.modal)
+        assertEquals(original, session.source)
+        assertEquals(original, session.target)
+        assertFalse(session.recovered)
+        assertTrue(state.document.modified)
+        assertEquals(firstInk, pixel(80, 65))
+        assertEquals(0, pixel(120, 65) ushr 24)
+        assertEquals(1, restoreHistoryStrokeCount())
+        assertContentEquals(initial, original.readBytes())
+        event { controller.recoveryCopies() }
+        waitForIo()
+        assertEquals(dialog.snapshots, assertIs<Modal.Recovery>(controller.modal).snapshots)
+        dialog.snapshots.forEach { it.checkCurrent() }
+
+        event {
+            controller.modal = null
+            controller.execute(Command.Save)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertFalse(state.document.modified)
+        event { session.open(original) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(firstInk, pixel(80, 65))
+        assertEquals(0, pixel(120, 65) ushr 24)
+        assertEquals(1, restoreHistoryStrokeCount())
+    }
+
+    @Test
+    fun restoreHistoryNextAutosavePromotesTheRestoredInkWithoutLosingTheOtherVersions() {
+        val dialog = openRecoveryHistoryWithInk()
+        val firstInk = pixel(80, 65)
+        event { controller.restoreHistory(dialog, dialog.snapshots.last()) }
+        waitForIo()
+        assertNull(session.error)
+        edit { autoSaveMinute() }
+        assertTrue(state.hasCheckpoint)
+        event { controller.recoveryCopies() }
+        waitForIo()
+        val retained = assertIs<Modal.Recovery>(controller.modal).snapshots
+        assertEquals(dialog.snapshots, retained.drop(1))
+        java.util.zip.ZipFile(retained.first().path.toFile()).use { project ->
+            val image = project.getInputStream(project.getEntry("mergedimage.png")).use { ImageIO.read(it) }
+            assertEquals(firstInk, image.getRGB(80, 65))
+            assertEquals(0, image.getRGB(120, 65) ushr 24)
+        }
+    }
+
+    @Test
+    fun restoreHistoryDoesNotCarryVersionsIntoAnotherCanvasBeforeTheNextAutosave() {
+        val dialog = openRecoveryHistoryWithInk()
+        event { controller.restoreHistory(dialog, dialog.snapshots.last()) }
+        waitForIo()
+        assertNull(session.error)
+        dialog.snapshots.forEach { it.checkCurrent() }
+        event { session.create(48, 36, transparent = true) }
+        waitForIo()
+        assertNull(session.error)
+        event { controller.recoveryCopies() }
+        waitForIo()
+        val fresh = assertIs<Modal.Recovery>(controller.modal)
+        assertTrue(fresh.snapshots.isEmpty())
+        assertTrue(fresh.files.isEmpty())
+    }
+
+    @Test
+    fun restoreHistoryRejectsAnOldDialogAndAnUnlistedHandleEvenForTheSamePath() {
+        val old = openRecoveryHistoryWithInk()
+        val version = old.snapshots.last()
+        val foreign = FileVersion.observe(version.path.toFile())
+        val copy = directory.resolve("unlisted.ora")
+        val destination = FileVersion.observe(copy)
+        val before = state.document
+        event {
+            controller.modal = null
+            controller.recoveryCopies()
+        }
+        waitForIo()
+        val current = assertIs<Modal.Recovery>(controller.modal)
+        assertNotSame(old, current)
+        assertEquals(old, current)
+        for ((dialog, entry) in listOf(old to version, current to foreign)) {
+            event { controller.restoreHistory(dialog, entry) }
+            waitForIo()
+            assertSame(current, controller.modal)
+            event { controller.copyHistoryTo(dialog, entry, destination) }
+            waitForIo()
+            assertSame(current, controller.modal)
+            assertNull(session.error)
+            assertFalse(copy.exists())
+            assertEquals(before, state.document)
+            assertNotEquals(0, pixel(120, 65) ushr 24)
+        }
+    }
+
+    @Test
+    fun restoreHistoryRejectsARotatedVersionWithoutDisturbingNewerInk() {
+        val dialog = openRecoveryHistoryWithInk()
+        val expired = dialog.snapshots.last()
+        for (x in listOf(160f, 200f)) {
+            edit { down(x, 65f, 1f, StudioTool.Brush); up() }
+            edit { autoSaveMinute() }
+        }
+        assertFalse(expired.path.toFile().exists())
+        val before = state.document
+        val ink = pixel(200, 65)
+        assertNotEquals(0, ink ushr 24)
+        event { controller.restoreHistory(dialog, expired) }
+        waitForIo()
+        assertEquals(Res.string.file_issue_changed, session.error?.description)
+        assertNull(session.pendingCanvas)
+        assertEquals(before, state.document)
+        assertEquals(ink, pixel(200, 65))
+        assertTrue(state.hasCheckpoint)
+        assertEquals(3, recoveryRoot.walkTopDown().count { it.extension == "ora" })
+    }
+
+    @Test
+    fun restoreHistoryCopyKeepsAnUnsavedCanvasAndPublishesOnlyTheChosenVersion() {
+        val dialog = openRecoveryHistoryWithInk()
+        val chosen = dialog.snapshots.last()
+        val before = state.document
+        val latestInk = pixel(120, 65)
+        val copy = directory.resolve("new.ora")
+        val destination = FileVersion.observe(copy)
+        event { controller.copyHistoryTo(dialog, chosen, destination) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(Modal.SnapshotSaved(copy), controller.modal)
+        assertContentEquals(chosen.path.toFile().readBytes(), copy.readBytes())
+        assertNull(session.source)
+        assertNull(session.target)
+        assertEquals(before, state.document)
+        assertTrue(state.document.modified)
+        assertNotEquals(0, latestInk ushr 24)
+        assertEquals(latestInk, pixel(120, 65))
+        assertEquals(2, restoreHistoryStrokeCount())
+        dialog.snapshots.forEach { it.checkCurrent() }
+    }
+
+    @Test
+    fun restoreHistoryCopyNeverReplacesAnExistingFileEvenWhenItAppearsAfterPicking() {
+        val dialog = openRecoveryHistoryWithInk()
+        val before = state.document
+        val copy = directory.resolve("occupied.ora")
+        val absent = FileVersion.observe(copy)
+        val existing = dialog.snapshots.first().path.toFile().readBytes()
+        copy.writeBytes(existing)
+        for (destination in listOf(FileVersion.observe(copy), absent)) {
+            event {
+                session.error = null
+                controller.modal = dialog
+                controller.copyHistoryTo(dialog, dialog.snapshots.last(), destination)
+            }
+            waitForIo()
+            assertNotNull(session.error)
+            assertFalse(controller.modal is Modal.Replace)
+            assertContentEquals(existing, copy.readBytes())
+            assertEquals(before, state.document)
+            dialog.snapshots.forEach { it.checkCurrent() }
+        }
+    }
+
+    private fun restoreHistoryFromAbandonedSession(): Modal.Recovery {
+        edit { down(80f, 65f, 1f, StudioTool.Brush); up() }
+        val original = directory.resolve("saved.ora")
+        event { session.save(original) }
+        waitForIo()
+        assertNull(session.error)
+        val abandoned = recoveryRoot.resolve("session-legacy").apply { mkdirs() }
+        abandoned.resolve("session.lock").writeBytes(byteArrayOf(1))
+        original.copyTo(abandoned.resolve("work.ora"))
+        event { session.create(48, 36, transparent = true) }
+        waitForIo()
+        assertFalse(state.document.modified)
+        event { controller.recoveryCopies() }
+        waitForIo()
+        assertNull(session.error)
+        return assertIs<Modal.Recovery>(controller.modal).also { assertTrue(it.snapshots.isEmpty()) }
+    }
+
+    @Test
+    fun restoreHistoryLoadsALegacyDraftAsUnsavedWithoutBindingItsPath() {
+        val dialog = restoreHistoryFromAbandonedSession()
+        val draft = dialog.files.single()
+        event { controller.restoreHistory(dialog, draft) }
+        waitForIo()
+        assertNull(session.error)
+        assertNull(controller.modal)
+        assertTrue(session.recovered)
+        assertTrue(state.document.modified)
+        assertNull(session.source)
+        assertNull(session.target)
+        assertNotEquals(0, pixel(80, 65) ushr 24)
+        assertEquals(1, restoreHistoryStrokeCount())
+        draft.checkCurrent()
+    }
+
+    @Test
+    fun restoreHistoryCopyOpensTheIndependentFileWhenTheCanvasIsClean() {
+        val dialog = restoreHistoryFromAbandonedSession()
+        val draft = dialog.files.single()
+        val copy = directory.resolve("independent.ora")
+        val destination = FileVersion.observe(copy)
+        event { controller.copyHistoryTo(dialog, draft, destination) }
+        waitForIo()
+        assertNull(session.error)
+        assertNull(controller.modal)
+        assertFalse(session.recovered)
+        assertFalse(state.document.modified)
+        assertEquals(copy, session.source)
+        assertEquals(copy, session.target)
+        assertNotEquals(0, pixel(80, 65) ushr 24)
+        assertEquals(1, restoreHistoryStrokeCount())
+        draft.checkCurrent()
+        assertContentEquals(draft.path.toFile().readBytes(), copy.readBytes())
+    }
+
     @Test
     fun clearRecoveryHistoryKeepsTheCanvasAndAllowsTheSameVersionToCheckpointAgain() {
         val history = openRecoveryHistoryWithInk()

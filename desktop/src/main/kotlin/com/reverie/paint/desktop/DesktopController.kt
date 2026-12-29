@@ -610,16 +610,43 @@ internal class DesktopController(
         session.recoveryCopies { copies, snapshots -> modal = Modal.Recovery(copies, snapshots) }
     }
 
-    fun copySnapshot(snapshot: FileVersion) {
-        chooseDestination(Command.Recovery) { destination ->
-            modal = null
-            if (destination.exists) {
-                session.error = SessionError(Res.string.file_error, description = Res.string.snapshot_new_file)
+    private fun canUseHistory(dialog: Modal.Recovery, version: FileVersion) =
+        modal === dialog && !state.busy && !choosing && session.error == null &&
+            (version in dialog.snapshots || version in dialog.files)
+
+    fun restoreHistory(dialog: Modal.Recovery, version: FileVersion) {
+        if (!canUseHistory(dialog, version)) return
+        modal = null
+        if (version in dialog.snapshots) {
+            session.restoreSnapshot(version) { settingsOverCanvas = false }
+        } else {
+            guard {
+                session.open(version.path.toFile(), restore = true, expected = version) { settingsOverCanvas = false }
+            }
+        }
+    }
+
+    fun copyHistory(dialog: Modal.Recovery, version: FileVersion, suggestedName: String) {
+        if (!canUseHistory(dialog, version)) return
+        chooseDestination(Command.Recovery, suggestedName = suggestedName) { destination ->
+            copyHistoryTo(dialog, version, destination)
+        }
+    }
+
+    internal fun copyHistoryTo(dialog: Modal.Recovery, version: FileVersion, destination: FileVersion) {
+        if (!canUseHistory(dialog, version)) return
+        if (destination.exists) {
+            session.error = SessionError(Res.string.file_error, description = Res.string.snapshot_new_file)
+            return
+        }
+        modal = null
+        session.copySnapshot(version, destination) { copy ->
+            val file = copy.path.toFile()
+            galleryThumbnails.invalidate(file)
+            if (state.document.modified) {
+                modal = Modal.SnapshotSaved(file)
             } else {
-                session.copySnapshot(snapshot, destination) { file ->
-                    galleryThumbnails.invalidate(file)
-                    modal = Modal.SnapshotSaved(file)
-                }
+                session.open(file, expected = copy) { settingsOverCanvas = false }
             }
         }
     }
@@ -672,8 +699,10 @@ internal class DesktopController(
     }
 
     // Capture metadata when the picker returns, before a confirmation dialog or queued engine work.
-    private fun chooseDestination(command: Command, format: String? = null, selected: (FileVersion) -> Unit) {
-        showFileDialog({ selectFile(command, format)?.let { FileVersion.observe(it) } }) { destination ->
+    private fun chooseDestination(
+        command: Command, format: String? = null, suggestedName: String? = null, selected: (FileVersion) -> Unit,
+    ) {
+        showFileDialog({ selectFile(command, format, suggestedName)?.let { FileVersion.observe(it) } }) { destination ->
             prefs.directory = destination.path.toFile().parentFile
             selected(destination)
         }
@@ -908,7 +937,7 @@ internal class DesktopController(
         } else if (album.returnToPreview) modal = Modal.Reference
     }
 
-    private fun selectFile(command: Command, format: String? = null): File? {
+    private fun selectFile(command: Command, format: String? = null, suggestedName: String? = null): File? {
         val layer = command == Command.ImportLayer
         val open = command == Command.Open || layer
         val export = command == Command.Export
@@ -931,8 +960,7 @@ internal class DesktopController(
                 extensions.forEach { addChoosableFileFilter(FileNameExtensionFilter("*.$it", it)) }
                 fileFilter = choosableFileFilters.first()
                 val name = session.source?.nameWithoutExtension ?: labels.untitled
-                val suffix = if (command == Command.Recovery) " - ${labels.recovered}" else ""
-                selectedFile = File(currentDirectory, name + suffix)
+                selectedFile = File(currentDirectory, suggestedName ?: name)
             }
         }
         val result = if (open) chooser.showOpenDialog(owner) else chooser.showSaveDialog(owner)

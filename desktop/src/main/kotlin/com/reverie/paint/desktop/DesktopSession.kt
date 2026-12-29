@@ -272,7 +272,7 @@ internal class DesktopSession(
 
     private fun clearRecovery(includeRestored: Boolean = false) {
         try {
-            if (checkpointVersion != null) recovery.clear()
+            if (recovery.snapshots().isNotEmpty()) recovery.clear()
             checkpointVersion = null
             if (includeRestored) recoveredFile?.let { recovery.discard(it) }
         } catch (failure: IOException) {
@@ -355,13 +355,12 @@ internal class DesktopSession(
         }
     }
 
-    fun copySnapshot(snapshot: FileVersion, destination: FileVersion, done: (File) -> Unit) = submit(true) {
-        recovery.copySnapshot(snapshot, destination)
-        val file = destination.path.toFile()
+    fun copySnapshot(snapshot: FileVersion, destination: FileVersion, done: (FileVersion) -> Unit) = submit(true) {
+        val copy = recovery.copySnapshot(snapshot, destination)
         publish {
             state.busy = false
-            rememberFile(file)
-            done(file)
+            rememberFile(copy.path.toFile())
+            done(copy)
         }
     }
 
@@ -796,17 +795,38 @@ internal class DesktopSession(
         }
     }
 
+    /** Reload this artwork in place. The original on disk is only changed by an explicit save. */
+    fun restoreSnapshot(snapshot: FileVersion, done: () -> Unit) =
+        submit(true, leave = true, loading = PendingCanvas(CanvasEntrance.DirectOpen)) {
+            recovery.requireSnapshot(snapshot)
+            val metadata = DocumentFiles.load(snapshot.path.toFile()).metadata
+            val revision = Core.info().revision
+            stats.load(metadata, revision)
+            savedVersion = null
+            // When rolling back, the next autosave should make this version the startup candidate.
+            checkpointVersion = stats.version(revision).takeIf { recovery.snapshots().firstOrNull() === snapshot }
+            refresh(reset = true) {
+                canvasEntrance = CanvasEntrance.DirectOpen
+                pendingCanvas = null
+                state.busy = false
+                done()
+            }
+        }
+
     fun open(
         file: File, restore: Boolean = false, asTemplate: Boolean = false,
-        imagePigmentMixing: Boolean = false, gallery: CanvasCard? = null, done: () -> Unit = {},
+        imagePigmentMixing: Boolean = false, gallery: CanvasCard? = null,
+        expected: FileVersion? = null, done: () -> Unit = {},
     ) = submit(true, leave = true, loading = when {
         asTemplate -> PendingCanvas(CanvasEntrance.Import)
         restore || gallery == null -> PendingCanvas(CanvasEntrance.DirectOpen)
         else -> PendingCanvas(CanvasEntrance.Document, gallery.openedAt, gallery.focus)
     }) {
         require(!restore || !asTemplate)
-        val beforeOpen = FileVersion.observe(file)
-        if (restore) recovery.requireOffered(file)
+        val beforeOpen = FileVersion.observe(file, expected)
+        if (restore) {
+            if (expected == null) recovery.requireOffered(file) else recovery.requireOffered(expected)
+        }
         val (writable, metadata) = DocumentFiles.load(file)
         val independent = restore || asTemplate
         val reference = references.read(file.takeUnless { independent })
