@@ -20,9 +20,7 @@ internal fun StudioBrushProperties(
     val defaults = state.activeDefaults?.takeIf { it.filename == preset.filename }
     val thumb = library.rememberThumbnail(preset.filename)
     val scroll = rememberScrollState(initial = library.positions.propertyScroll)
-    DisposableEffect(library, scroll) {
-        onDispose { library.positions.propertyScroll = scroll.value }
-    }
+    TrackScroll(scroll, { scroll.isScrollInProgress }, { scroll.value }) { library.positions.propertyScroll = it }
     var picking by remember(preset.filename) { mutableStateOf(false) }
     var confirming by remember(preset.filename) { mutableStateOf(false) }
     if (confirming && defaults != null) {

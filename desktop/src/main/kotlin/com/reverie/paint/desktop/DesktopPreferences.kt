@@ -11,7 +11,9 @@ import com.reverie.paint.studio.KritaTip
 import com.reverie.paint.studio.PresetDynamics
 import com.reverie.paint.studio.home.autoSaveMinutes
 import com.reverie.paint.studio.StudioPreset
+import com.reverie.paint.studio.brushScrollSnapshot
 import com.reverie.paint.studio.rememberPresetEdits
+import com.reverie.paint.studio.restoreBrushScroll
 import com.reverie.paint.studio.KritaShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -444,6 +446,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         if (brushStore.legacyParameters) state.migratePresetParameters()
         read("preset_category")?.let { state.presets.category = it }
         state.presets.mode = BrushPanelViewMode.fromPrefs(read("brush_panel_view_mode"), false)
+        state.presets.restoreBrushScroll(values.readBrushScroll())
         state.presets.favorites = read("preset_favorites")?.lines()?.filter(::isPreset)?.toSet().orEmpty()
         state.presets.recent = read("preset_recent")?.lines()?.filter(::isPreset)?.distinct()?.take(20).orEmpty()
         state.presets.active = read("preset_name")?.takeIf(::isPreset)?.let {
@@ -704,6 +707,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("mixing_radius", state.mixing.radius.toString())
             setProperty("brush_size_scales_with_canvas", state.brushSizeScalesWithCanvas.toString())
             setProperty("brush_panel_view_mode", state.presets.mode.prefValue)
+            storeBrushScroll(state.presets.brushScrollSnapshot())
             setProperty("preset_category", state.presets.category)
             setProperty("preset_recent", state.presets.recent.joinToString("\n"))
             setProperty("preset_favorites", state.presets.favorites.joinToString("\n"))

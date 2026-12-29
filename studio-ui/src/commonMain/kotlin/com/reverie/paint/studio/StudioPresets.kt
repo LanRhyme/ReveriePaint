@@ -111,7 +111,13 @@ internal fun StudioPresetBrowser(
     val groups = remember(catalog, all) { catalog.groups(all) }
     val labels = groups.associateWith { catalog.folders[it] ?: brushGroupLabel(it) }
     val category = state.activeCategory.takeIf { it in groups } ?: BrushGroupIds.ALL
-    val categoryScroll = rememberLazyListState()
+    val tool = state.brushEditorTool
+    val restored = remember(manager) { library.positions.categoryStart(tool, groups.size) }
+    val categoryScroll = key(manager) { rememberLazyListState(restored?.index ?: 0, restored?.offset ?: 0) }
+    library.positions.TrackCategory(tool, { categoryScroll.isScrollInProgress }) {
+        BrushListPosition(categoryScroll.firstVisibleItemIndex, categoryScroll.firstVisibleItemScrollOffset)
+    }
+    var keepInitialPosition by remember(manager) { mutableStateOf(restored != null) }
     var searching by remember(manager) { mutableStateOf(false) }
     var query by remember(manager) { mutableStateOf("") }
     val matches = remember(catalog, all, query, labels, library.translations) {
@@ -125,7 +131,11 @@ internal fun StudioPresetBrowser(
     val entries = remember(matches, catalog, category, library.favorites, library.recent) {
         brushLibraryEntries(matches, category, library.favorites, library.recent, id = { it }, group = catalog::group)
     }
-    LaunchedEffect(category, groups) {
+    LaunchedEffect(manager, category, groups) {
+        if (keepInitialPosition) {
+            keepInitialPosition = false
+            return@LaunchedEffect
+        }
         val index = groups.indexOf(category)
         if (index > 0 && categoryScroll.layoutInfo.visibleItemsInfo.none { it.index == index }) {
             categoryScroll.requestScrollToItem(index)
@@ -257,7 +267,7 @@ internal fun StudioPresetBrowser(
                         }
                         if (library.mode.isGrid) {
                             val scroll = rememberLazyGridState(start.index, start.offset)
-                            library.positions.Track(category, library.mode, query) {
+                            library.positions.Track(category, library.mode, query, { scroll.isScrollInProgress }) {
                                 BrushListPosition(scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
                             }
                             val drag = rememberBrushReorder(entries, canReorder, grid = scroll, save = save)
@@ -277,7 +287,7 @@ internal fun StudioPresetBrowser(
                             )
                         } else {
                             val scroll = rememberLazyListState(start.index, start.offset)
-                            library.positions.Track(category, library.mode, query) {
+                            library.positions.Track(category, library.mode, query, { scroll.isScrollInProgress }) {
                                 BrushListPosition(scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
                             }
                             val drag = rememberBrushReorder(entries, canReorder, list = scroll, save = save)
