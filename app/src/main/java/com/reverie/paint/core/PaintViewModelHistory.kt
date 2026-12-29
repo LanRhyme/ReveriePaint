@@ -6,6 +6,7 @@ package com.reverie.paint.core
 
 import android.os.SystemClock
 import com.reverie.paint.R
+import com.reverie.paint.document.TRANSIENT_TRANSFORM_SELECTION_PRE_TAG
 import com.reverie.paint.core.plugin.PluginEvents
 import com.reverie.paint.model.SrtStoryboard
 import com.reverie.paint.model.StoryboardHistory

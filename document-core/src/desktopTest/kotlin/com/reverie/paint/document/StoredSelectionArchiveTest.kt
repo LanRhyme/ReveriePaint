@@ -47,6 +47,27 @@ class StoredSelectionArchiveTest {
     }
 
     @Test
+    fun androidStashesAreStillBoundedAndNeverWritableAsUserSelections() {
+        val pre = RasterSelection("pre", "__transient_transform_stash_pre__")
+        val post = RasterSelection("post", "__transient_transform_stash_post__")
+        val user = document.selections.first()
+        fun archive(vararg masks: RasterSelection) = RasterProject(
+            document.copy(selections = masks.toList()), listOf(LayerSource("image.png")), editable = true,
+        )
+        val empty = archive(post).withoutTransformStashes(limits)
+        assertEquals(emptyList(), empty.document.selections)
+        assertEquals(listOf<Int?>(null), empty.selectionSlots)
+        assertTrue(!empty.editable)
+        val project = archive(pre, user, post)
+        assertIssue(ProjectIssue.DAMAGED) { limits.validate(project) }
+        assertIssue(ProjectIssue.LIMIT) { project.withoutTransformStashes(limits.copy(maxTotalPixels = 17)) }
+        val imported = project.withoutTransformStashes(limits)
+        assertEquals(listOf(user), imported.document.selections)
+        assertEquals(listOf(null, 0, null), imported.selectionSlots)
+        limits.validate(imported)
+    }
+
+    @Test
     fun identifiersAreUniqueAndUnicodeLabelsAreBounded() {
         for (invalid in listOf("", "  ", "ab\u0000", "a\t", "\u007f", "\ud800z", "\udc00", "\ufffe", "\uffff")) {
             for (item in listOf(RasterSelection(invalid, "name"), RasterSelection("id", invalid))) {

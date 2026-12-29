@@ -23,6 +23,20 @@ internal fun JSONObject.readSelections(): List<RasterSelection> {
     }
 }
 
+/** Android can save before its next history cleanup. Keep source paths stable across interleaved stashes. */
+internal fun RasterProject.withoutTransformStashes(limits: RasterLimits): RasterProject {
+    if (document.selections.none { isTransformStash(it.name) }) return this
+    limits.validateSelections(document, androidImport = true)
+    val saved = mutableListOf<RasterSelection>()
+    val slots = document.selections.map { selection ->
+        if (isTransformStash(selection.name)) null else {
+            saved.add(selection)
+            saved.lastIndex
+        }
+    }
+    return copy(document = document.copy(selections = saved), editable = false, selectionSlots = slots)
+}
+
 internal fun JSONObject.putSelections(selections: List<RasterSelection>) {
     if (selections.isEmpty()) return
     put(STORED_SELECTIONS, JSONArray().apply {

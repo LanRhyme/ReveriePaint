@@ -121,6 +121,59 @@ class StoredSelectionFilesTest {
     }
 
     @Test
+    fun androidTransformStashesDoNotHideOrRenumberUserSelectionsInTheSource() {
+        val source = File(directory, "transform.revp")
+        assertTrue(Core.newDocument(5, 3))
+        saveSelections()
+        DocumentFiles.save(source)
+        val entries = source.entries()
+        val meta = JSONObject(entries.getValue("meta.json").decodeToString()).put("appName", "ReveriePaint")
+        val list = meta.getJSONArray("storedSelections")
+        val last = list.getJSONObject(1)
+        fun temporary(index: Int, phase: String) = JSONObject()
+            .put("file", selectionPath(index)).put("id", "stash-$index")
+            .put("name", "__transient_transform_stash_${phase}__")
+        list.put(1, temporary(1, "pre"))
+        list.put(temporary(2, "post"))
+        list.put(last.put("file", selectionPath(3)))
+        val masks = entries + mapOf(
+            selectionPath(1) to gray(127), selectionPath(2) to gray(42),
+            selectionPath(3) to entries.getValue(selectionPath(1)),
+        )
+        fun replace() = source.replaceEntries(masks + ("meta.json" to meta.toString().encodeToByteArray()))
+        replace()
+        val before = source.readBytes()
+        assertTrue(Core.newDocument(1, 1))
+        assertFalse(DocumentFiles.open(source))
+        verifySelections()
+        assertEquals(FileError.SAVE_COPY, assertFailsWith<FileFailure> { DocumentFiles.save(source) }.issue)
+        assertContentEquals(before, source.readBytes())
+        for (extension in listOf("revp", "ora")) {
+            val copy = File(directory, "copy.$extension")
+            DocumentFiles.save(copy)
+            assertFalse(selectionPath(2) in copy.entries())
+            assertTrue(DocumentFiles.open(copy))
+            verifySelections()
+        }
+
+        // Invalid payloads, duplicate IDs and unknown reserved names still abort before installation.
+        val prior = Core.info()
+        source.replaceEntries(source.entries() + (selectionPath(2) to gray(0)))
+        assertFailsWith<FileFailure> { DocumentFiles.open(source) }
+        list.getJSONObject(1).put("id", second.id)
+        replace()
+        assertFailsWith<FileFailure> { DocumentFiles.open(source) }
+        list.put(1, temporary(1, "other"))
+        replace()
+        assertFailsWith<FileFailure> { DocumentFiles.open(source) }
+        list.put(1, temporary(1, "pre"))
+        meta.put("appName", "ReveriePaint Desktop")
+        replace()
+        assertFailsWith<FileFailure> { DocumentFiles.open(source) }
+        assertEquals(prior, Core.info())
+    }
+
+    @Test
     fun androidCoverageSurvivesOraRevpAndRecoveryWithoutThresholdOrGammaConversion() {
         val source = File(directory, "feathered.revp")
         assertTrue(Core.newDocument(16, 16))

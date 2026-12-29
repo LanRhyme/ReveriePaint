@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
+import com.reverie.paint.document.TRANSIENT_TRANSFORM_SELECTION_PREFIX
 import com.reverie.paint.core.plugin.PluginDiagnostics
 import com.reverie.paint.core.plugin.PluginEvents
 import com.reverie.paint.core.plugin.PluginHostBridge
@@ -383,7 +384,7 @@ private const val PLUGIN_EVENT_POLL_MAX = 64
 private const val PLUGIN_STORED_SELECTION_MAX = 16
 
 /** 变换工具临时暂存选区的名字前缀 (对脚本不可见, 与 UI 列表同一过滤口径) */
-private const val PLUGIN_TRANSIENT_SELECTION_PREFIX = "__transient_transform_stash_"
+private const val PLUGIN_TRANSIENT_SELECTION_PREFIX = TRANSIENT_TRANSFORM_SELECTION_PREFIX
 
 /** 引擎内置滤镜 id 上限 (ReverieCoreFilters.cpp applyFilterMulti: 0 灰度 / 1 反相 / 2 模糊 / 3 锐化) */
 private const val PLUGIN_FILTER_ID_MAX = 3

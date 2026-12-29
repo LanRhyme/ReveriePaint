@@ -35,6 +35,8 @@ data class RasterProject(
     val editable: Boolean,
     val syntheticPaper: Boolean = false,
     val metadata: RasterMetadata = RasterMetadata(),
+    /** Physical PNG index to document index. Null slots are Android transform history, still decoded and checked. */
+    val selectionSlots: List<Int?> = document.selections.indices.toList(),
 )
 
 enum class RasterFormat(val extension: String, val mime: String, val preview: String, val thumbnail: String) {

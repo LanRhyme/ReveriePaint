@@ -121,7 +121,7 @@ private class LayerReader(private val zip: ZipFile, format: RasterFormat, privat
 
     /** With no transfer target, verify that replacing an existing archive will not destroy unreadable data. */
     fun read(target: ProjectTransfer?): Boolean {
-        val selections = project.document.selections
+        val selections = project.selectionSlots
         checkCanvas(width, height, project.document.planeCount, if (target == null) 0 else selections.size)
         var writable = project.editable
         if (project.syntheticPaper) {
@@ -188,7 +188,7 @@ private class LayerReader(private val zip: ZipFile, format: RasterFormat, privat
             }
         }
         // Decode even on overwrite. Corrupt or empty masks must never be replaced silently.
-        for (index in selections.indices) {
+        for ((index, slot) in selections.withIndex()) {
             layerInput(selectionPath(index)).use { input ->
                 writable = input.checkPng(width, height, selectionMask = true) && writable
                 val raster = readImage(input, true, width, height).raster
@@ -196,7 +196,7 @@ private class LayerReader(private val zip: ZipFile, format: RasterFormat, privat
                 // Android stores coverage as raw bytes. getRGB would apply a gray-to-sRGB conversion.
                 val mask = raster.getDataElements(0, 0, width, height, null) as ByteArray
                 checkSelectionMask(mask, width * height)
-                if (target != null) target.selectionMasks[index] = mask
+                if (target != null && slot != null) target.selectionMasks[slot] = mask
             }
         }
         return writable

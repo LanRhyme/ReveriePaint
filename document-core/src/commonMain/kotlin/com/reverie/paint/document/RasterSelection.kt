@@ -3,6 +3,13 @@ package com.reverie.paint.document
 
 const val MAX_STORED_SELECTIONS = 64
 
+const val TRANSIENT_TRANSFORM_SELECTION_PREFIX = "__transient_transform_stash_"
+const val TRANSIENT_TRANSFORM_SELECTION_PRE_TAG = "${TRANSIENT_TRANSFORM_SELECTION_PREFIX}pre__"
+const val TRANSIENT_TRANSFORM_SELECTION_POST_TAG = "${TRANSIENT_TRANSFORM_SELECTION_PREFIX}post__"
+
+internal fun isTransformStash(name: String): Boolean =
+    name == TRANSIENT_TRANSFORM_SELECTION_PRE_TAG || name == TRANSIENT_TRANSFORM_SELECTION_POST_TAG
+
 /** Selection masks follow the Android static canvas convention in both archives. */
 data class RasterSelection(val id: String, val name: String)
 
@@ -10,7 +17,7 @@ fun selectionPath(index: Int): String = "selections/selection_" + index.toString
 
 /** Android discards temporary transform masks with this prefix during project cleanup. */
 fun isSavedSelectionName(name: String, maxLength: Int = 1024) =
-    !name.startsWith("__transient_transform_stash_") && isSelectionLabel(name, maxLength)
+    !name.startsWith(TRANSIENT_TRANSFORM_SELECTION_PREFIX) && isSelectionLabel(name, maxLength)
 
 fun isSelectionLabel(value: String, maxLength: Int): Boolean {
     if (value.length !in 1..maxLength || value.isBlank()) return false
@@ -26,7 +33,7 @@ fun isSelectionLabel(value: String, maxLength: Int): Boolean {
 }
 
 /** Byte masks have a separate pixel budget from ARGB layers. Validate before decoding any image. */
-internal fun RasterLimits.validateSelections(document: RasterDocument) {
+internal fun RasterLimits.validateSelections(document: RasterDocument, androidImport: Boolean = false) {
     val selections = document.selections
     if (selections.size > MAX_STORED_SELECTIONS ||
         document.width.toLong() * document.height * selections.size > maxTotalPixels
@@ -34,6 +41,7 @@ internal fun RasterLimits.validateSelections(document: RasterDocument) {
     val ids = mutableSetOf<String>()
     for ((id, name) in selections) {
         if (id.length > maxNameLength || name.length > maxNameLength) fail(ProjectIssue.LIMIT)
-        valid(isSelectionLabel(id, maxNameLength) && isSavedSelectionName(name, maxNameLength) && ids.add(id))
+        val allowed = isSavedSelectionName(name, maxNameLength) || androidImport && isTransformStash(name)
+        valid(isSelectionLabel(id, maxNameLength) && allowed && ids.add(id))
     }
 }

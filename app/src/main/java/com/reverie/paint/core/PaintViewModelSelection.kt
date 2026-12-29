@@ -12,6 +12,9 @@ import android.graphics.PorterDuffColorFilter
 import androidx.compose.ui.geometry.Offset
 import com.reverie.paint.R
 import com.reverie.paint.core.plugin.PluginEvents
+import com.reverie.paint.document.TRANSIENT_TRANSFORM_SELECTION_POST_TAG
+import com.reverie.paint.document.TRANSIENT_TRANSFORM_SELECTION_PREFIX
+import com.reverie.paint.document.TRANSIENT_TRANSFORM_SELECTION_PRE_TAG
 import com.reverie.paint.document.isSavedSelectionName
 import com.reverie.paint.model.*
 import java.util.ArrayList
@@ -1143,7 +1146,7 @@ internal fun PaintViewModel.refreshSavedSelections() {
             // Malformed archives must never supply duplicate lazy-list keys or ambiguous edit targets.
             if (id.isBlank() || occurrences[id] != 1) continue
             val name = ReverieCoreBridge.storedSelectionName(i)
-            if (name.startsWith("__transient_transform_stash_")) continue
+            if (name.startsWith(TRANSIENT_TRANSFORM_SELECTION_PREFIX)) continue
             val px = ReverieCoreBridge.storedSelectionThumbnail(i, 64, 64)
             var bmp: android.graphics.Bitmap? = null
             if (px != null && px.isNotEmpty()) {
@@ -1242,14 +1245,11 @@ internal fun PaintViewModel.renameStoredSelectionAction(id: String, newName: Str
     }
 }
 
-internal const val TRANSIENT_TRANSFORM_SELECTION_PRE_TAG = "__transient_transform_stash_pre__"
-internal const val TRANSIENT_TRANSFORM_SELECTION_POST_TAG = "__transient_transform_stash_post__"
-
 internal fun PaintViewModel.cleanupTransientSelectionStashCore() {
     val count = ReverieCoreBridge.storedSelectionCount()
     for (i in count - 1 downTo 0) {
         val name = ReverieCoreBridge.storedSelectionName(i)
-        if (name.startsWith("__transient_transform_stash_")) {
+        if (name.startsWith(TRANSIENT_TRANSFORM_SELECTION_PREFIX)) {
             ReverieCoreBridge.deleteStoredSelection(i)
         }
     }

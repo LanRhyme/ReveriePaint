@@ -43,7 +43,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
             RasterFormat.ORA -> readOra(zip)
         }
         limits.validate(project)
-        val selections = project.document.selections
+        val selections = project.selectionSlots
         if (zip.size() > baseEntries + selections.size) fail(ProjectIssue.LIMIT)
         val known = mutableSetOf("mimetype", format.preview, format.thumbnail)
         when (format) {

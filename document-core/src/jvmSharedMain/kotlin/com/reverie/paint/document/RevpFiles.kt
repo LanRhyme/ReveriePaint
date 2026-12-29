@@ -229,12 +229,13 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
         valid(document.canUseRevpBackground())
         valid(nodes?.first()?.hasAttribute("uuid") == false || layers.first().uuid != null)
     }
-    return RasterProject(
+    val project = RasterProject(
         document,
         (start..layers.lastIndex).map { LayerSource(REVP.layerPath(it)) },
         editable && (synthetic || existingPaper) && metadata.createdTime != null && meta.opt("createdTime") is Number,
         syntheticPaper = synthetic, metadata = metadata,
     )
+    return if (meta.optString("appName") == "ReveriePaint") project.withoutTransformStashes(limits) else project
 }
 
 private fun Boolean.bit() = if (this) 1 else 0
