@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.WindowState
+import com.reverie.paint.desktop.files.DocumentFiles
+import com.reverie.paint.desktop.files.FileVersion
+import com.reverie.paint.desktop.files.RecoveryStore
+import com.reverie.paint.document.LayerAdjustment
+import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.LayerNode
+import com.reverie.paint.document.NodeAction
+import com.reverie.paint.studio.Command
+import com.reverie.paint.studio.LayerEdit
+import com.reverie.paint.studio.StudioDocument
+import com.reverie.paint.studio.StudioLayer
+import com.reverie.paint.studio.StudioState
+import com.reverie.paint.studio.resources.*
+import java.awt.EventQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.io.path.createTempDirectory
+import kotlin.test.*
+
+class DesktopControllerFormatTest {
+    private val invert = LayerAdjustment.Invert.encode()
+
+    @Test fun projectPickerKeepsOraFirstAndRejectsOnlyUnsupportedTrees() {
+        val state = StudioState()
+        val ink = StudioLayer(1L, "Ink", true, false, 255)
+        val filter = ink.copy(id = 2L, node = LayerNode(LayerKind.Adjustment, argument = invert))
+        val plain = StudioDocument(128, 80, listOf(ink), 0, false, false, false)
+        state.document = plain
+        assertEquals(listOf("ora", "revp"), state.pickerExtensions(Command.SaveAs))
+        assertEquals(listOf("psd"), state.pickerExtensions(Command.Export, "psd"))
+        val filtered = plain.copy(layers = listOf(ink, filter))
+        state.document = filtered
+        assertEquals(listOf("ora", "revp"), state.pickerExtensions(Command.SaveAs))
+        assertEquals(listOf("ora"), state.pickerExtensions(Command.Recovery))
+        assertEquals(DocumentFiles.flatExportExtensions, state.pickerExtensions(Command.Export))
+        assertTrue(state.pickerExtensions(Command.Export, "psd").isEmpty())
+
+        val unsupported = listOf(
+            LayerNode(LayerKind.Group), LayerNode(LayerKind.Clone), LayerNode(LayerKind.Fill),
+            LayerNode(maskEnabled = false), filter.node.copy(maskEnabled = true), filter.node.copy(depth = 1),
+        )
+        for (node in unsupported) {
+            state.document = filtered.copy(layers = filtered.layers + ink.copy(id = 3L, node = node))
+            assertEquals(listOf("ora"), state.pickerExtensions(Command.SaveAs), node.toString())
+            assertEquals(DocumentFiles.openExtensions, state.pickerExtensions(Command.Open))
+        }
+    }
+
+    @Test fun filterProjectSavesInPlaceButRejectsPsdAndStaleRevpAfterAMaskIsAdded() {
+        val root = createTempDirectory("controller-format-").toFile()
+        val state = StudioState()
+        lateinit var session: DesktopSession
+        lateinit var controller: DesktopController
+        EventQueue.invokeAndWait {
+            session = DesktopSession(state, "Layer", "Paper", "Copy", recovery = RecoveryStore(root.resolve("copies")))
+            controller = DesktopController(
+                session, DesktopPreferences(root), WindowState(size = DpSize(1024.dp, 720.dp)),
+                FileLabels("Open", "Save", "Export", "Untitled", "Recovered", "Reference"),
+            ) {}
+        }
+        fun await(action: (() -> Unit) -> Unit) {
+            val done = CountDownLatch(1)
+            EventQueue.invokeAndWait { action { done.countDown() } }
+            assertTrue(done.await(20, TimeUnit.SECONDS), "Controller operation failed: ${session.error}")
+            assertNull(session.error)
+        }
+        fun edit(change: LayerEdit) = await { done ->
+            session.layer(change)
+            session.settled(done)
+        }
+        try {
+            await { session.create(128, 80, transparent = true, done = it) }
+            edit(LayerEdit.Node(0, NodeAction.AddAdjustment, invert, "Invert"))
+            val project = root.resolve("mixed.REVP")
+            val empty = FileVersion.observe(project)
+            await { controller.saveTo(empty, export = false, done = it) }
+            assertEquals(project, session.target)
+            edit(LayerEdit.Rename(0, "Ink"))
+            assertTrue(state.document.modified)
+            await { controller.save(done = it) }
+            assertFalse(state.document.modified)
+            await { session.open(project, done = it) }
+            assertEquals(project, session.target)
+            assertEquals("Ink", state.document.layers.first().name)
+            assertEquals(invert, state.document.layers.single { it.node.adjustment }.node.argument)
+
+            val psd = root.resolve("mixed.PSD")
+            val destination = FileVersion.observe(psd)
+            EventQueue.invokeAndWait { controller.saveTo(destination, export = true) }
+            assertEquals(Res.string.tree_psd_unsupported, session.error?.description)
+            assertFalse(psd.exists())
+            EventQueue.invokeAndWait { session.error = null }
+
+            val existing = FileVersion.observe(project)
+            val bytes = project.readBytes()
+            edit(LayerEdit.Node(0, NodeAction.AddMask))
+            EventQueue.invokeAndWait { controller.saveTo(existing, export = false) }
+            assertEquals(Res.string.tree_ora_only, session.error?.description)
+            assertNull(controller.modal)
+            assertTrue(state.document.modified)
+            assertContentEquals(bytes, project.readBytes())
+        } finally {
+            EventQueue.invokeAndWait {
+                controller.dispose()
+                session.close()
+            }
+            assertTrue(session.awaitClosed(20, TimeUnit.SECONDS))
+            root.deleteRecursively()
+        }
+    }
+}

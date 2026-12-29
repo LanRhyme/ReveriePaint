@@ -20,6 +20,7 @@ import com.reverie.paint.desktop.files.readTips
 import com.reverie.paint.desktop.files.writeTip
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterMetadata
+import com.reverie.paint.document.revpCompatible
 import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.workspace.DockItem
 import kotlinx.coroutines.*
@@ -87,6 +88,20 @@ internal data class FileLabels(
     val open: String, val save: String, val export: String, val untitled: String, val recovered: String,
     val reference: String, val importLayer: String = open, val animation: String = export,
 )
+
+private val StudioDocument.canSaveRevp get() = layers.all { it.node.revpCompatible }
+
+internal fun StudioState.pickerExtensions(command: Command, format: String? = null): List<String> = when (command) {
+    Command.Recovery -> listOf("ora")
+    Command.Animation -> listOf("gif", "zip")
+    Command.ImportLayer -> DocumentFiles.documentImageExtensions
+    Command.Open -> DocumentFiles.openExtensions
+    Command.Export -> {
+        val layered = document.canExportPsd(savedSelections.items.isNotEmpty())
+        exportExtensions(if (layered) DocumentFiles.exportExtensions else DocumentFiles.flatExportExtensions, format)
+    }
+    else -> if (document.canSaveRevp) DocumentFiles.projectExtensions else listOf("ora")
+}
 
 internal class DesktopController(
     val session: DesktopSession,
@@ -618,7 +633,7 @@ internal class DesktopController(
 
     fun save(forceNew: Boolean = false, export: Boolean = false, format: String? = null, done: () -> Unit = {}) {
         val current = session.target
-        val needsOra = state.document.structured && current?.extension.equals("revp", true)
+        val needsOra = current?.extension.equals("revp", true) && !state.document.canSaveRevp
         if (current != null && !needsOra && !forceNew && !export) {
             session.save(current) {
                 galleryThumbnails.invalidate(current)
@@ -642,12 +657,17 @@ internal class DesktopController(
 
     internal fun saveTo(destination: FileVersion, export: Boolean, done: () -> Unit = {}) {
         val file = destination.path.toFile()
-        if (state.document.structured && file.extension.lowercase() in setOf("revp", "psd")) {
-            session.error = SessionError(Res.string.file_error, description = Res.string.tree_ora_only)
-            return
+        val issue = when (file.extension.lowercase()) {
+            "revp" -> if (!state.document.canSaveRevp) Res.string.tree_ora_only else null
+            "psd" -> when {
+                state.document.structured -> Res.string.tree_psd_unsupported
+                export && destination.hasData -> Res.string.psd_new_file
+                else -> null
+            }
+            else -> null
         }
-        if (export && file.extension.equals("psd", ignoreCase = true) && destination.hasData) {
-            session.error = SessionError(Res.string.file_error, description = Res.string.psd_new_file)
+        if (issue != null) {
+            session.error = SessionError(Res.string.file_error, description = issue)
             return
         }
         val write = {
@@ -868,22 +888,9 @@ internal class DesktopController(
         val layer = command == Command.ImportLayer
         val open = command == Command.Open || layer
         val export = command == Command.Export
-        val extensions = when {
-            command == Command.Recovery -> listOf("ora")
-            command == Command.Animation -> listOf("gif", "zip")
-            layer -> DocumentFiles.documentImageExtensions
-            open -> DocumentFiles.openExtensions
-            export -> {
-                val layered = state.document.canExportPsd(state.savedSelections.items.isNotEmpty())
-                val types = if (layered) DocumentFiles.exportExtensions else DocumentFiles.flatExportExtensions
-                exportExtensions(types, format).ifEmpty {
-                    session.error = SessionError(
-                        Res.string.file_error, description = Res.string.file_issue_psd_features,
-                    )
-                    return null
-                }
-            }
-            else -> DocumentFiles.projectExtensions
+        val extensions = state.pickerExtensions(command, format).ifEmpty {
+            session.error = SessionError(Res.string.file_error, description = Res.string.tree_psd_unsupported)
+            return null
         }
         val chooser = JFileChooser(prefs.directory).apply {
             dialogTitle = when {

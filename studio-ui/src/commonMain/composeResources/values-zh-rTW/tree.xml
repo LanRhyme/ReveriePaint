@@ -5,4 +5,6 @@
     <string name="layer_op_move_out_group">移出圖層組</string>
     <string name="layer_op_rasterize">柵格化為普通圖層</string>
     <string name="layer_type_fill">填充圖層</string>
+    <string name="tree_ora_only">含圖層組、圖層遮色片、填色圖層或複製圖層的專案請儲存為 OpenRaster (.ora)</string>
+    <string name="tree_psd_unsupported">PSD 匯出不支援目前的圖層，請儲存專案以保留可編輯的圖層</string>
 </resources>

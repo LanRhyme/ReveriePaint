@@ -15,6 +15,8 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
+import com.reverie.paint.document.LayerAdjustment
+import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterMetadata
@@ -82,7 +84,12 @@ class StudioGearSceneTest {
         val all = listOf("png", "jpg", "webp", "psd", "tiff")
         assertEquals(all, doc.gearExportFormats().map { it.extension })
         assertEquals(flat, doc.gearExportFormats(hasSavedSelections = true).map { it.extension })
-        for (extra in listOf(layer.copy(blend = LayerMode.Glow), layer.copy(node = LayerNode(maskEnabled = true)))) {
+        val filter = LayerNode(LayerKind.Adjustment, argument = LayerAdjustment.Invert.encode())
+        val extras = listOf(
+            layer.copy(blend = LayerMode.Glow), layer.copy(node = LayerNode(maskEnabled = true)),
+            layer.copy(node = filter),
+        )
+        for (extra in extras) {
             val unsupported = doc.copy(layers = listOf(layer, extra))
             assertEquals(flat, unsupported.gearExportFormats().map { it.extension })
         }

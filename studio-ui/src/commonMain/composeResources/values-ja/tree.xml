@@ -5,4 +5,6 @@
     <string name="layer_op_move_out_group">グループから出す</string>
     <string name="layer_op_rasterize">通常レイヤーにラスタライズ</string>
     <string name="layer_type_fill">塗りつぶしレイヤー</string>
+    <string name="tree_ora_only">グループ、レイヤーマスク、塗りつぶしレイヤー、クローンレイヤーを含む作品は OpenRaster (.ora) 形式で保存してください。</string>
+    <string name="tree_psd_unsupported">これらのレイヤーは PSD に書き出せません。編集できる状態を保つには、プロジェクトを保存してください。</string>
 </resources>

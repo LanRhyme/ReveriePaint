@@ -5,4 +5,6 @@
     <string name="layer_op_move_out_group">挪出图层组</string>
     <string name="layer_op_rasterize">栅格化为普通图层</string>
     <string name="layer_type_fill">填充图层</string>
+    <string name="tree_ora_only">有图层组、图层蒙版、填充图层或克隆图层的工程请存为 OpenRaster (.ora) 喵</string>
+    <string name="tree_psd_unsupported">这些图层不能导出为 PSD，保存工程就能继续编辑喵</string>
 </resources>
