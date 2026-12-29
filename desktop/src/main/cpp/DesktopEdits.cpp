@@ -65,7 +65,7 @@ Pixel blur(const Raster &image, DirtyRect bounds, int x, int y)
 bool DesktopRaster::changeMask(int index, NodeAction action, int value, std::u16string name)
 {
     const auto &layer = m_current.layers[index];
-    if (layer.kind != LayerKind::Paint || (!layer.mask && action != NodeAction::AddMask)) return false;
+    if (!layer.supportsPixelEdits() || (!layer.mask && action != NodeAction::AddMask)) return false;
     if (action == NodeAction::SelectMask || (action == NodeAction::AddMask && layer.mask)) {
         // Switching edit targets is as transient as selecting another layer.
         if (!selectLayer(index)) return false;
@@ -124,10 +124,12 @@ bool DesktopRaster::changeMask(int index, NodeAction action, int value, std::u16
         break;
     case NodeAction::ApplyMask:
         if (layer.textJson || layer.alphaLocked || !layer.maskEnabled) return false;
-        target.image = makeRaster(next.width, next.height, [&](int x, int y) {
+        // Apply to the host even when the currently selected device is its mask.
+        // A white mask can be removed without materializing a compact solid fill.
+        target.maskSelected = false;
+        cost = target.applyPixelEdit(makeRaster(next.width, next.height, [&](int x, int y) {
             return Layer::masked(layer.image->pixel(x, y), layer.mask->pixel(x, y));
-        });
-        cost = bytes;
+        }));
         [[fallthrough]];
     case NodeAction::RemoveMask:
         target.mask.reset();
@@ -322,14 +324,13 @@ bool DesktopRaster::rotateCanvas(bool clockwise)
                                  : std::pair{m_current.width - 1 - y, x};
             });
         }
-        if (!layer.storesPixels()) continue;
         const auto rotate = [&](const Raster &plane) {
             return makeRaster(next.width, next.height, [&](int x, int y) {
                 return clockwise ? plane.pixel(y, m_current.height - 1 - x)
                                  : plane.pixel(m_current.width - 1 - y, x);
             });
         };
-        layer.image = rotate(*layer.image);
+        if (layer.storesPixels()) layer.image = rotate(*layer.image);
         if (layer.mask) layer.mask = rotate(*layer.mask);
     }
     commit(std::move(next), documentBytes(m_current), true);
@@ -350,11 +351,10 @@ bool DesktopRaster::cropCanvas(int x, int y, int width, int height)
     })) return false;
     for (auto &layer : next.layers) {
         if (layer.kind == LayerKind::Pattern) translatePattern(layer, -x, -y);
-        if (!layer.storesPixels()) continue;
         const auto crop = [&](const Raster &plane) {
             return makeRaster(width, height, [&](int col, int row) { return plane.pixel(x + col, y + row); });
         };
-        layer.image = crop(*layer.image);
+        if (layer.storesPixels()) layer.image = crop(*layer.image);
         if (layer.mask) layer.mask = crop(*layer.mask);
     }
     commit(std::move(next), documentBytes(m_current), true);

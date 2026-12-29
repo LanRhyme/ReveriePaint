@@ -48,6 +48,9 @@ class PaintedFillArchiveTest {
             if (offset == 1) zip.entry(format.layerPath(0), png(-1, -1))
             zip.entry(format.layerPath(offset), png(-1, -1))
             zip.entry(format.layerPath(offset + 1), png(color, 0))
+            document.layers.forEachIndexed { index, layer ->
+                if (layer.node.hasMask) zip.entry(oraMaskPath(index), png(0xff000000.toInt(), -1))
+            }
         }
     }
 
@@ -77,6 +80,30 @@ class PaintedFillArchiveTest {
             val xml = zip.readEntry("stack.xml").decodeToString()
             assertTrue("reverie:fill-argb=\"ffffffff\"" in xml)
             assertTrue("reverie:paint-fill-argb=\"80ff0000\"" in xml)
+        }
+    }
+
+    @Test fun oraKeepsMasksOnSolidAndPaintedFillsButGeneratorsAndRevpRejectThem() {
+        val masked = document.copy(layers = listOf(
+            solid.copy(node = solid.node.copy(maskEnabled = true, maskOpacity = 128)),
+            painted.copy(node = painted.node.copy(maskEnabled = false, maskLocked = true, maskName = "Detail")),
+        ))
+        save(ORA, masked)
+        codec.open(file).use { zip ->
+            val opened = codec.readManifest(zip, ORA)
+            assertTrue(opened.editable)
+            assertEquals(masked, opened.document)
+            assertEquals(listOf("data/mask0.png", "data/mask1.png"), opened.sources.map { it.maskPath })
+        }
+        for (layer in masked.layers) {
+            assertFalse(layer.node.revpCompatible)
+            assertEquals(ProjectIssue.FEATURES, assertFailsWith<ProjectFormatException> {
+                save(REVP, document.copy(layers = listOf(solid, layer)))
+            }.issue)
+            val generator = layer.node.copy(kind = LayerKind.Pattern, argument = (1 shl 16) or 1)
+            assertEquals(ProjectIssue.FEATURES, assertFailsWith<ProjectFormatException> {
+                codec.limits.validate(document.copy(layers = listOf(solid, layer.copy(node = generator))))
+            }.issue)
         }
     }
 

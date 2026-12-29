@@ -115,7 +115,7 @@ data class RasterLimits(
             valid(if (node.hasMask) node.maskOpacity in 0..255 else node.maskOpacity == 255)
             valid(node.maskName.isEmpty() || isSelectionLabel(node.maskName, maxNameLength))
             supported(!layer.alphaLocked || node.supportsPixelEdits)
-            supported(!node.hasMask || node.paint)
+            supported(!node.hasMask || node.supportsPixelEdits)
             when (node.kind) {
                 LayerKind.Paint, LayerKind.Group -> valid(node.argument == 0)
                 LayerKind.Clone -> valid(document.layers.getOrNull(node.argument)?.node?.paint == true)

@@ -259,8 +259,7 @@ bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY
         if (layer.kind == LayerKind::Fill && (overlap.w < width || overlap.h < height)) {
             layer.kind = LayerKind::PaintedFill;
         }
-        if (!layer.storesPixels()) continue;
-        layer.image = move(*layer.image, 0);
+        if (layer.storesPixels()) layer.image = move(*layer.image, 0);
         if (layer.mask) layer.mask = move(*layer.mask, layer.maskDefaultBlack ? 0xff000000u : 0xffffffffu);
     }
     commitResize(std::move(next));

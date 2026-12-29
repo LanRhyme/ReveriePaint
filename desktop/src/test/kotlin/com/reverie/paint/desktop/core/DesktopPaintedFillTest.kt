@@ -240,7 +240,6 @@ class DesktopPaintedFillTest {
         fun paintOnlyActionsStayDisabled() {
             val before = Core.info()
             val id = before.layers[1].id
-            assertFalse(Core.editNode(1, AddMask))
             assertFalse(Core.editNode(1, Clone))
             assertFalse(Core.setReferenceLayer(id, true))
             assertFalse(Core.mergeDown(1))
@@ -250,6 +249,7 @@ class DesktopPaintedFillTest {
         }
         fun pixelEditsStayDisabled() {
             val before = Core.info()
+            assertFalse(Core.editNode(1, AddMask))
             assertFalse(Core.beginStroke(2.5f, .5f, 1f, blue, 3f, Core.ROUND))
             assertFalse(Core.fill(2, 0, blue))
             assertFalse(Core.copySelectionToNewLayer(true, "Cut"))

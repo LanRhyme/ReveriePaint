@@ -150,7 +150,7 @@ bool Document::resolveNodes(bool editing)
         layer.clipBase = layer.clipEnd = -1;
         if (i != active) layer.maskSelected = false;
         if (layer.mask) {
-            if (layer.kind != LayerKind::Paint || !layer.mask->fits(width, height) ||
+            if (!layer.supportsPixelEdits() || !layer.mask->fits(width, height) ||
                 layer.maskOpacity < 0 || layer.maskOpacity > 255 || layer.maskName.size() > MaxNameLength) return false;
             ++maskCount;
         } else if (layer.maskSelected || layer.maskLocked || layer.maskDefaultBlack ||
@@ -544,7 +544,7 @@ bool DesktopRaster::setFillLayerPattern(int index, int width, int height, Patter
         !tile || width < 1 || height < 1 || width > MaxPatternSide || height > MaxPatternSide ||
         tile->size() != size_t(width * height)) return false;
     const auto &layer = m_current.layers[index];
-    if (!layer.isFill()) return false;
+    if (!layer.isFill() || layer.maskSelected) return false;
     // Android fills a marked paint device over the canvas bounds. Only imported
     // generators retain a separate tile and repeat it when the canvas expands.
     if (layer.kind != LayerKind::Pattern) {
@@ -672,7 +672,7 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
         moveBranch(next, first, index, parent + 1);
         break;
     case NodeAction::SetFill:
-        if (!selected.isFill()) return false;
+        if (!selected.isFill() || selected.maskSelected) return false;
         if (selected.kind == LayerKind::Fill && selected.argument == Pixel(value)) return true;
         layers[index].kind = LayerKind::Fill;
         layers[index].pattern.reset();
@@ -681,8 +681,8 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
         cost = size_t(next.width) * next.height * sizeof(Pixel);
         break;
     case NodeAction::Rasterize:
+        if (selected.maskSelected) return false;
         if (selected.textJson) {
-            if (selected.maskSelected) return false;
             layers[index].textJson.reset();
             break;
         }

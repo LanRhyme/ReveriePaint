@@ -284,6 +284,62 @@ class DocumentFilesTest {
     }
 
     @Test
+    fun `masked fills keep separate ORA planes and cannot overwrite REVP until the mask is applied`() {
+        val red = 0xffff0000.toInt()
+        val blue = 0xff0000ff.toInt()
+        val mask = intArrayOf(0xff000000.toInt(), 0xff808080.toInt())
+        val revp = directory.resolve("existing.revp")
+        assertTrue(Core.newDocument(2, 1, 0))
+        assertTrue(Core.fill(0, 0, blue))
+        DocumentFiles.save(revp)
+        for (kind in listOf(LayerKind.Fill, LayerKind.PaintedFill)) {
+            val node = LayerNode(
+                kind, argument = red, maskEnabled = kind == LayerKind.Fill, maskName = "遮罩 & glow",
+                maskLocked = true, maskDefaultBlack = true, maskOpacity = 137,
+            )
+            val layer = LayerInfo(0, "Wash", true, 255, node = node, colorLabel = 4)
+            val raw = if (kind == LayerKind.Fill) intArrayOf(red, red) else intArrayOf(blue, blue)
+            val payload = if (kind == LayerKind.Fill) intArrayOf() else raw
+            assertTrue(Core.replaceDocument(2, 1, listOf(layer), arrayOf(payload), 0, arrayOf(mask)))
+            val projection = IntArray(2).also { assertTrue(Core.render(it)) }
+            val file = directory.resolve("$kind.ora")
+            repeat(2) {
+                assertTrue(Core.editNode(0, NodeAction.SelectMask))
+                DocumentFiles.save(file)
+                assertTrue(Core.newDocument(1, 1))
+                assertTrue(DocumentFiles.open(file))
+                val reopened = Core.info().layers.single()
+                assertEquals(node, reopened.node)
+                assertEquals(layer.colorLabel, reopened.colorLabel)
+                assertContentEquals(raw, readPixels(0))
+                assertContentEquals(mask, IntArray(2).also { assertTrue(Core.readLayer(0, it, mask = true)) })
+                assertContentEquals(projection, IntArray(2).also { assertTrue(Core.render(it)) })
+            }
+            assertSaveProtected(revp)
+            val entries = ZipFile(file).use { zip ->
+                zip.entries().asSequence().associate { it.name to zip.readEntry(it.name) }
+            }
+            val damaged = directory.resolve("missing-mask.ora")
+            damaged.archive(*(entries - "data/mask0.png").toList().toTypedArray())
+            assertReject(damaged)
+
+            assertTrue(Core.editNode(0, NodeAction.LockMask, 0))
+            assertTrue(Core.editNode(0, NodeAction.EnableMask, 1))
+            assertTrue(Core.editNode(0, NodeAction.SetMaskOpacity, 255))
+            assertTrue(Core.editNode(0, NodeAction.ApplyMask))
+            val applied = intArrayOf(0, (raw[1] and 0xffffff) or 0x80000000.toInt())
+            assertContentEquals(applied, readPixels(0))
+            for (target in listOf(file, revp)) {
+                DocumentFiles.save(target)
+                assertTrue(Core.newDocument(1, 1))
+                assertTrue(DocumentFiles.open(target))
+                assertEquals(LayerNode(LayerKind.PaintedFill, argument = red), Core.info().layers.single().node)
+                assertContentEquals(applied, readPixels(0))
+            }
+        }
+    }
+
+    @Test
     fun `ORA keeps hidden paint intact and refuses missing conflicting or truncated masks`() {
         val paper = intArrayOf(-1, 0xff224466.toInt())
         val mask = intArrayOf(0xff000000.toInt(), 0xff808080.toInt())

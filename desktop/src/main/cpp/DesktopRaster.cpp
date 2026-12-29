@@ -342,7 +342,7 @@ size_t Layer::applyPixelEdit(std::shared_ptr<Raster> output)
 {
     const size_t bytes = output->changeCost(*target());
     if (!bytes) return 0;
-    if (kind == LayerKind::Fill) {
+    if (!maskSelected && kind == LayerKind::Fill) {
         // A same-color dab can detach tiles without altering their contents. Only compare
         // detached spans, once, when committing the first edit to a solid layer.
         bool changed = false;
