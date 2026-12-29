@@ -85,6 +85,31 @@ internal data class PendingCanvas(
     val entrance: CanvasEntrance, val card: Rect? = null, val focus: Offset? = null,
 )
 
+private const val GALLERY_WAVE_TIMEOUT_NS = 18_000_000_000L
+
+/** Android stops waiting for the gallery wave, but the engine still owns the load and its result. */
+@Composable
+internal fun rememberGalleryWaveTimeout(
+    showingCanvas: Boolean, enabled: Boolean, request: () -> PendingCanvas?,
+): Boolean {
+    val pending = if (showingCanvas) null else request()
+    var expired by remember { mutableStateOf<PendingCanvas?>(null, referentialEqualityPolicy()) }
+    if (enabled && pending?.entrance == CanvasEntrance.Document) {
+        LaunchedEffect(pending) {
+            val start = withFrameNanos { it }
+            // Unlike particle movement, this limit is measured in unscaled frame time.
+            do {
+                val elapsed = withFrameNanos { it } - start
+            } while (elapsed < GALLERY_WAVE_TIMEOUT_NS)
+            // A result published on the deadline frame takes precedence over the timeout.
+            if (request() === pending) expired = pending
+        }
+    }
+    // Carry the result across publication of the canvas, never across a failure or a new request.
+    if (!showingCanvas && expired != null && expired !== pending) SideEffect { expired = null }
+    return expired != null && (showingCanvas || expired === pending)
+}
+
 private fun IntSize.waveBounds(entrance: CanvasEntrance, card: Rect?, density: Float) =
     if (entrance == CanvasEntrance.CreationPage) creationWaveBounds(density) else card?.takeIf { it.inViewport(this) }
 
@@ -137,6 +162,9 @@ internal fun DesktopCanvasStage(
     val creatingOverCanvas = controller.painting && controller.modal == Modal.New
     val showingCanvas = controller.painting && !creatingOverCanvas
     val pending = if (showingCanvas) null else controller.session.pendingCanvas
+    val galleryTimedOut = rememberGalleryWaveTimeout(showingCanvas, state.canvasWaveEnabled()) {
+        controller.session.pendingCanvas
+    }
     var gatheringStart by remember { mutableStateOf<Long?>(null) }
     // Forget the previous clock on failure, cancellation, return or a different loading request.
     if (!showingCanvas) LaunchedEffect(pending) { gatheringStart = null }
@@ -153,7 +181,8 @@ internal fun DesktopCanvasStage(
             state, showingCanvas && !leaving,
             creatingOverCanvas = creatingOverCanvas, canvasIdentity = controller.session.canvasIdentity,
             card = controller.session.canvasCard?.openedAt,
-            focus = controller.session.canvasCard?.focus, gatheringStart = gatheringStart,
+            focus = controller.session.canvasCard?.focus, galleryTimedOut = galleryTimedOut,
+            gatheringStart = if (galleryTimedOut) null else gatheringStart,
             returnCard = if (leaving && controller.homeTab == 1) {
                 { viewport ->
                     galleryReturnCard(controller.session.canvasCard, controller.session.savedArtwork?.key)
@@ -177,6 +206,7 @@ internal fun DesktopCanvasStage(
         }
         CanvasLoadingHint(
             state, pending, onGatheringStart = { gatheringStart = it },
+            galleryTimedOut = galleryTimedOut,
             capturing = showingCanvas && !mounted && !leaving, returning = leaving || remeasuring,
         )
     }
@@ -185,11 +215,12 @@ internal fun DesktopCanvasStage(
 @Composable
 internal fun BoxScope.CanvasLoadingHint(
     state: StudioState, pending: PendingCanvas?, capturing: Boolean = false, returning: Boolean = false,
+    galleryTimedOut: Boolean = false,
     onGatheringStart: (Long) -> Unit = {},
 ) {
     val waiting = pending != null
     var slow by remember { mutableStateOf(false) }
-    if (state.canvasWaveEnabled()) {
+    if (state.canvasWaveEnabled() && !galleryTimedOut) {
         val speed = state.appearance.speed
         val style = remember(speed) { DistortionWaveStyle.forSpeed(speed, cornerRadiusDp = 32f) }
         // The engine can finish before RevoUI has captured the gallery and mounted
@@ -300,15 +331,17 @@ internal fun DesktopCanvasReveal(
     returnCard: ((IntSize) -> Rect?)? = null,
     focus: Offset? = null, gatheringStart: Long? = null,
     creatingOverCanvas: Boolean = false, canvasIdentity: Any? = null,
+    galleryTimedOut: Boolean = false,
     background: @Composable (exiting: Boolean) -> Unit, content: @Composable () -> Unit,
 ) {
     val identity = remember { RevealIdentity() }
     // Only sample preferences on navigation. Toggling a setting must not remount the active page.
     val (host, page, wave) = remember(visible) {
+        val lateOpen = visible && galleryTimedOut && entrance == CanvasEntrance.Document
         identity.switch(
             creatingOverCanvas, canvasIdentity,
-            useWave = state.canvasWaveEnabled() && (!visible || entrance.usesWave),
-            animate = state.appearance.speed != UiAnimationSpeed.OFF,
+            useWave = !lateOpen && state.canvasWaveEnabled() && (!visible || entrance.usesWave),
+            animate = !lateOpen && state.appearance.speed != UiAnimationSpeed.OFF,
         )
     }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
