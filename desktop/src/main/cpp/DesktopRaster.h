@@ -522,6 +522,7 @@ public:
     bool endStroke();
     void cancelStroke();
     bool fill(int x, int y, Pixel color);
+    bool fillLayerForeground(int index, Pixel color, float opacity);
     Pixel pick(int x, int y);
     Pixel pickColor(int x, int y, int sampling);
     bool encloseAndFill(std::vector<int32_t> points, const EncloseFill &options);
@@ -636,7 +637,7 @@ private:
     bool renderFill(FillPreview &fill, int tolerance);
     bool previewValid() const;
     void resetSelectionModifiers();
-    bool editable(int index) const;
+    bool editable(int index, bool requireVisible = true) const;
     bool editable() const { return editable(m_current.active); }
     bool canEditWholeLayer(int index) const;
     bool flipLayerRect(int index, DirtyRect rect, bool horizontal);

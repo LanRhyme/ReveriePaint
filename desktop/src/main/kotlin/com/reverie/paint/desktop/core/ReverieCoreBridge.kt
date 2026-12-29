@@ -375,6 +375,8 @@ object ReverieCoreBridge {
     external fun setLayerColorLabel(index: Int, label: Int): Boolean
     external fun renameLayer(index: Int, name: String): Boolean
     external fun clearLayer(): Boolean
+    /** Paint the active plane through the current selection. Opacity is applied once by the painter. */
+    external fun fillLayerForeground(index: Int, color: Int, opacity: Float): Boolean
     /** Clear the entire paint plane without selecting the layer or modifying the canvas selection. */
     external fun clearLayerAt(index: Int): Boolean
     private external fun duplicateLayer(index: Int, name: String, textLayers: Array<String>): Boolean

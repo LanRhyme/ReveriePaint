@@ -1806,4 +1806,9 @@ JNIEXPORT jboolean BRIDGE(renderTile)(JNIEnv *env, jobject, jbyteArray pixels, j
     return JNI_TRUE;
 }
 
+JNIEXPORT jboolean BRIDGE(fillLayerForeground)(JNIEnv *, jobject, jint index, jint color, jfloat opacity)
+{
+    return edit([&] { return g_core.fillLayerForeground(index, Pixel(color), opacity); });
+}
+
 } // extern "C"

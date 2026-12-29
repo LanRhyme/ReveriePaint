@@ -540,14 +540,14 @@ bool DesktopRaster::redo()
     return true;
 }
 
-bool DesktopRaster::editable(int index) const
+bool DesktopRaster::editable(int index, bool requireVisible) const
 {
     if (!hasLayer(index) || painting()) return false;
     const auto &layer = m_current.layers[index];
     return !layer.background && layer.supportsPixelEdits() &&
            (!layer.textJson || layer.maskSelected) &&
-           (!layer.maskSelected || (layer.maskEnabled && !layer.maskLocked)) &&
-           m_current.unlocked(index, true);
+           (!layer.maskSelected || (layer.mask && !layer.maskLocked && (!requireVisible || layer.maskEnabled))) &&
+           m_current.unlocked(index, requireVisible);
 }
 
 bool DesktopRaster::canEditWholeLayer(int index) const

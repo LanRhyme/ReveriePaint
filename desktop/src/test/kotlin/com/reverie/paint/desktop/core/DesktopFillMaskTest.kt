@@ -26,6 +26,30 @@ class DesktopFillMaskTest {
         return IntArray(doc.width * doc.height).also { assertTrue(Core.readLayer(1, it, mask)) }
     }
 
+    @Test fun foregroundFillRespectsHiddenTargetsAlphaLocksAndIndependentMaskLocks() {
+        create(painted = true)
+        assertTrue(Core.setLayerAlphaLocked(1, true))
+        assertTrue(Core.setLayerVisible(1, false))
+        assertFalse(Core.fillLayerForeground(0, black, 1f))
+        assertTrue(Core.fillLayerForeground(1, black, 1f))
+        assertContentEquals(intArrayOf(black, black, 0), pixels())
+        val hidden = Core.info()
+        assertTrue(Core.fillLayerForeground(1, black, 1f))
+        assertEquals(hidden, Core.info())
+        assertTrue(Core.setLayerVisible(1, true))
+        assertTrue(Core.editNode(1, AddMask))
+        assertTrue(Core.editNode(1, EnableMask, 0))
+        assertTrue(Core.setSelection(1, 0, 2, 1))
+        assertTrue(Core.fillLayerForeground(1, gray, 1f))
+        assertContentEquals(intArrayOf(-1, gray, gray), pixels(mask = true))
+        assertContentEquals(intArrayOf(black, black, 0), pixels())
+        assertTrue(Core.editNode(1, LockMask, 1))
+        val locked = Core.info()
+        assertFalse(Core.fillLayerForeground(1, black, 1f))
+        assertEquals(locked, Core.info())
+        assertContentEquals(intArrayOf(-1, gray, gray), pixels(mask = true))
+    }
+
     @Test fun selectedMaskEditsAndTransformsLeaveTheAlphaLockedFillAlone() {
         for (painted in listOf(false, true)) {
             create(painted)

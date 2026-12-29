@@ -55,6 +55,42 @@ Pixel DesktopRaster::pickColor(int x, int y, int sampling)
     return color >> 24 ? color | 0xff000000u : 0;
 }
 
+// Unlike the bucket, this layer command also paints hidden targets and disconnected regions.
+bool DesktopRaster::fillLayerForeground(int index, Pixel color, float opacity)
+{
+    if (index != m_current.active || !editable(index, false) || m_selectionPreview ||
+        !std::isfinite(opacity) || opacity < 0 || opacity > 1) return false;
+    const auto alpha = PixelAlpha::premultiply(color >> 24, unsigned(opacity * 255 + .5f));
+    if (!alpha) return true;
+    const auto &layer = m_current.layers[index];
+    if (layer.maskSelected) {
+        // The foreground alpha is already in the painter strength. Only convert its RGB to gray.
+        color = 0xff000000u | (Layer::coverage(color | 0xff000000u) * 0x010101u);
+    }
+    const auto &base = *layer.target();
+    const auto rect = editBounds();
+    const bool solid = alpha == 255 && !alphaLocked() && !m_current.selection.shape;
+    std::shared_ptr<Raster> result;
+    Pixel row[MaxSide];
+    for (int y = rect.y; y < rect.y + rect.h; ++y) {
+        base.readRow(y, row);
+        for (int x = rect.x; x < rect.x + rect.w; ++x) {
+            const auto amount = PixelAlpha::premultiply(alpha, m_current.selection.coverage(x, y));
+            if (!amount) continue;
+            const auto after = paintOver(row[x], color, amount);
+            if (after == row[x]) continue;
+            if (!result) result = std::make_shared<Raster>(base);
+            if (solid) {
+                result->fillSpan(x, rect.x + rect.w, y, color);
+                break;
+            }
+            result->setPixel(x, y, after);
+        }
+    }
+    if (result) commitLayer(std::move(result));
+    return true;
+}
+
 bool DesktopRaster::beginFillPreview(FillPreview fill)
 {
     const auto &o = fill.seed;

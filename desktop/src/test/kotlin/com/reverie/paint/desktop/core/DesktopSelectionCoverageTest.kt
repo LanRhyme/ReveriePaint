@@ -37,6 +37,26 @@ class DesktopSelectionCoverageTest {
     private fun faded(value: Int) = if (value == 0) 0 else (ink and 0xffffff) or (value shl 24)
     private fun unsigned(mask: ByteArray, i: Int) = mask[i].toInt() and 255
 
+    @Test fun foregroundFillCombinesBrushOpacityColorAlphaAndSoftSelectionOnlyOnce() {
+        val mask = bytes(255, 0, 128, 0, 255)
+        open(5, 1, IntArray(5), mask)
+        val before = Core.info()
+        assertFalse(Core.fillLayerForeground(0, ink, Float.NaN))
+        assertFalse(Core.fillLayerForeground(0, ink, 1.1f))
+        assertTrue(Core.fillLayerForeground(0, ink, 0f))
+        assertTrue(Core.fillLayerForeground(0, 0, 1f))
+        assertEquals(before, Core.info())
+        assertTrue(Core.fillLayerForeground(0, faded(128), .5f))
+        val result = read()
+        assertEquals(listOf(64, 0, 32, 0, 64), result.map { it ushr 24 })
+        assertEquals(before.undoCount + 1, Core.info().undoCount)
+        assertTrue(Core.undo())
+        assertContentEquals(IntArray(5), read())
+        assertTrue(Core.redo())
+        assertContentEquals(result, read())
+        assertContentEquals(mask, capture())
+    }
+
     @Test fun grayCoverageSurvivesLoadingAndCombinesUsingAndroidOpacityRules() {
         val a = bytes(1, 0, 127, 128, 254)
         val b = bytes(0, 7, 125, 180, 32)
