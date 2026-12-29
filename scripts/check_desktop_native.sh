@@ -70,6 +70,7 @@ native = "\n".join(units.values())
 package = re.search(r"^package\s+([\w.]+)", bridge, re.M)
 check(package and "object ReverieCoreBridge" in bridge, "Missing desktop bridge declaration")
 class_name = package.group(1) + ".ReverieCoreBridge"
+types["ShapeRows"] = ("jobject", "L" + class_name.replace(".", "/") + "$ShapeRows;")
 prefix = "Java_" + class_name.replace(".", "_") + "_"
 cmake = (src / "cpp" / "CMakeLists.txt").read_text(encoding="utf-8")
 for name, unit in units.items():
