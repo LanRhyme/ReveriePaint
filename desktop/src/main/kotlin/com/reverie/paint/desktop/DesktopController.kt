@@ -619,6 +619,8 @@ internal class DesktopController(
             }
             return
         }
+        // The native chooser takes window focus and cancels any live slider contact.
+        if (state.layerOpacity.dragging) return session.settled { save(forceNew, export, format, done) }
         val command = if (export) Command.Export else Command.SaveAs
         chooseDestination(command, format) { saveTo(it, export, done) }
     }

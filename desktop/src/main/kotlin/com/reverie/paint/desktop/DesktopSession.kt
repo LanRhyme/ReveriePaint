@@ -277,7 +277,7 @@ internal class DesktopSession(
         publish { state.hasCheckpoint = false }
     }
 
-    fun properties(done: (RasterMetadata) -> Unit) = submit(true) {
+    fun properties(done: (RasterMetadata) -> Unit) = captureDocument {
         val metadata = stats.snapshot().copy(author = sourceAuthor)
         publish {
             state.busy = false
@@ -653,7 +653,7 @@ internal class DesktopSession(
     /** Drain queued pen-up and edits before inspecting the dirty bit or changing files. */
     fun settled(then: () -> Unit) {
         if (state.busy || disposed) return
-        state.layerOpacity.cancel()
+        state.layerOpacity.finish(::layer)
         if (state.quickShape.active) state.quickShape.keepFreehand() else up()
         if (state.typography.active) return state.typography.finish(true) { settled(then) }
         state.commitGradient()
@@ -664,6 +664,12 @@ internal class DesktopSession(
                 if (error == null) then()
             }
         }
+    }
+
+    private fun captureDocument(block: () -> Unit) {
+        // Wait for the actual edit (including possible rejection) before serializing the document.
+        if (state.layerOpacity.dragging) settled { submit(true, block = block) }
+        else submit(true, block = block)
     }
 
     private fun submit(
@@ -767,7 +773,7 @@ internal class DesktopSession(
         }
     }
 
-    fun saveTemplate(store: DesktopTemplateStore, details: TemplateDetails, done: () -> Unit) = submit(true) {
+    fun saveTemplate(store: DesktopTemplateStore, details: TemplateDetails, done: () -> Unit) = captureDocument {
         store.capture(details, stats.dpi, checkNotNull(workerDocument).structured, stats.snapshot().pigmentMixing)
         publish {
             state.busy = false
@@ -822,7 +828,7 @@ internal class DesktopSession(
         val reference = if (export) null else references.capture()
         val imported = previous?.takeIf { target == null }
         val activeCredit = state.authorProfiles.active.profile.forExport()
-        submit(true) {
+        captureDocument {
             // A recovery file must not become a normal save destination or be replaced by an export.
             val protected = imported ?: recoveredFile ?: templateSource
             if (protected != null && protected.canonicalFile == file.canonicalFile) {
@@ -830,7 +836,7 @@ internal class DesktopSession(
                     state.busy = false
                     error = SessionError(Res.string.cannot_replace)
                 }
-                return@submit
+                return@captureDocument
             }
             if (export) {
                 DocumentFiles.export(file, stats.dpi, activeCredit, destination)

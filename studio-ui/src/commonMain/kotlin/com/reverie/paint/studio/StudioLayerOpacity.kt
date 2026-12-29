@@ -12,6 +12,7 @@ class StudioLayerOpacity internal constructor(private val state: StudioState) {
     var onPreview: (LayerEdit.Opacity?) -> Unit = {}
     private val clock = TimeSource.Monotonic.markNow()
     private var active: Drag? = null
+    val dragging get() = active != null
 
     fun begin(index: Int, layerId: Long, inline: Boolean = false): Drag {
         val layer = state.document.layers.getOrNull(index)
@@ -21,6 +22,11 @@ class StudioLayerOpacity internal constructor(private val state: StudioState) {
             active = drag
         }
         return drag
+    }
+
+    /** Flush the latest input, including changes skipped by the preview throttle. */
+    fun finish(edit: (LayerEdit.Opacity) -> Unit) {
+        active?.finish(edit)
     }
 
     fun cancel(): Boolean {

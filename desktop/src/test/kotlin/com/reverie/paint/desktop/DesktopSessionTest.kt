@@ -317,6 +317,73 @@ class DesktopSessionTest {
         assertEquals(0, pixel(32, 36))
     }
 
+    private fun pendingOpacity(inline: Boolean = false) =
+        state.layerOpacity.begin(state.document.active, state.document.current!!.id, inline).apply {
+            change(90, 100L)
+            change(53, 110L) // Last value is newer than the throttled preview.
+        }
+
+    @Test
+    fun opacitySaveWhileDraggingPersistsTheLastByteAndCommitsOnce() {
+        val file = File(directory, "opacity.ora")
+        edit {
+            down(32f, 36f, 1f, StudioTool.Brush)
+            up()
+        }
+        event { session.save(file) }
+        waitForIo()
+        event {
+            val drag = pendingOpacity(inline = true)
+            controller.execute(Command.Save)
+            drag.change(31)
+            drag.finish { fail("Late release committed a second edit") }
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertFalse(state.document.modified)
+        assertEquals(53, state.document.current!!.opacity)
+        edit { command(Command.Undo) }
+        assertEquals(255, pixel(32, 36) ushr 24)
+        event { session.open(file) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(53, pixel(32, 36) ushr 24)
+    }
+
+    @Test
+    fun opacityExportWhileDraggingUsesTheLastValueAndKeepsTheDocumentDirty() {
+        val file = File(directory, "opacity.png")
+        edit {
+            down(32f, 36f, 1f, StudioTool.Brush)
+            up()
+        }
+        event {
+            pendingOpacity()
+            session.save(file, export = true)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(53, ImageIO.read(file).getRGB(32, 36) ushr 24)
+        assertTrue(state.document.modified)
+        assertEquals(53, state.document.current!!.opacity)
+    }
+
+    @Test
+    fun opacityCloseWhileDraggingPromptsBeforeLeavingACleanProject() {
+        event { session.save(File(directory, "opacity.ora")) }
+        waitForIo()
+        assertNull(session.error)
+        assertFalse(state.document.modified)
+        event {
+            pendingOpacity(inline = true)
+            controller.execute(Command.Close)
+        }
+        waitForIo()
+        assertIs<Modal.Unsaved>(controller.modal)
+        assertEquals(53, state.document.current!!.opacity)
+        assertEquals(1L, closed.count)
+    }
+
     @Test
     fun layerOpacityDragCommitsOnceAndUndoRestoresTheExactInitialByte() {
         edit {
