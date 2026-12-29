@@ -6682,7 +6682,7 @@ class DesktopSessionTest {
         assertEquals(recovery, assertNotNull(startup).file)
         assertEquals(saved.length(), assertNotNull(startup).sizeBytes)
         var offered = emptyList<File>()
-        event { session.recoveryCopies { files, _ -> offered = files } }
+        event { session.recoveryCopies { files, _ -> offered = files.map { it.path.toFile() } } }
         waitForIo()
         assertEquals(listOf(recovery), offered)
         event {
@@ -6696,7 +6696,7 @@ class DesktopSessionTest {
         assertNull(session.source)
         assertNull(session.target)
         assertEquals(state.ink, pixel(80, 65))
-        event { session.recoveryCopies { files, _ -> offered = files } }
+        event { session.recoveryCopies { files, _ -> offered = files.map { it.path.toFile() } } }
         waitForIo()
         assertTrue(offered.isEmpty())
         event { session.save(recovery) }

@@ -15,7 +15,6 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption.CREATE_NEW
 import java.nio.file.StandardOpenOption.WRITE
 import java.nio.file.attribute.BasicFileAttributes
-import java.nio.file.attribute.FileTime
 import java.util.concurrent.ConcurrentHashMap
 
 private fun recoveryDirectory(): File {
@@ -34,9 +33,7 @@ private fun recoveryDirectory(): File {
 internal class RecoveryStore(private val directory: File = recoveryDirectory()) : AutoCloseable {
     private var current: Lease? = null
     private var closed = false
-    private val offered = mutableMapOf<Path, Stamp>()
-
-    private data class Stamp(val modified: FileTime, val size: Long, val key: Any?)
+    private val offered = mutableMapOf<Path, FileVersion>()
 
     private fun root(): Path {
         if (closed) fail(FileError.RECOVERY)
@@ -107,12 +104,13 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
     data class Draft(val file: File, val modifiedMillis: Long, val sizeBytes: Long)
 
     /** Use the same scan for the prompt metadata and the version checked on restore. */
-    fun startupDraft(): Draft? = abandoned().firstNotNullOfOrNull { file ->
-        val entry = offered.getValue(file.toPath())
-        if (entry.size > 0L) Draft(file, entry.modified.toMillis(), entry.size) else null
+    fun startupDraft(): Draft? = history().firstOrNull { it.hasData }?.let {
+        Draft(it.path.toFile(), checkNotNull(it.modifiedMillis), checkNotNull(it.sizeBytes))
     }
 
-    fun abandoned(restored: File? = null): List<File> = fileIO(FileError.RECOVERY) {
+    fun abandoned(restored: File? = null): List<File> = history(restored).map { it.path.toFile() }
+
+    fun history(restored: File? = null): List<FileVersion> = fileIO(FileError.RECOVERY) {
         // Reopening history must not authorize deletion of a replacement for the copy we restored.
         val pinned = restored?.toPath()?.toAbsolutePath()?.normalize()
         val original = pinned?.let { offered[it] }
@@ -131,7 +129,7 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
                             for (path in files) {
                                 if (path != lease.work && !SNAPSHOT.matches(path.fileName.toString())) continue
                                 if (path != pinned && Files.isRegularFile(path, NOFOLLOW_LINKS)) {
-                                    offered[path] = stamp(path)
+                                    offered[path] = FileVersion.recoveryFile(path)
                                 }
                             }
                         }
@@ -141,16 +139,16 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
                 }
             }
         }
-        offered.entries.filterNot { it.key == pinned }.sortedWith(
-            compareByDescending<Map.Entry<Path, Stamp>> { it.value.modified }
-                .thenByDescending { it.key.fileName.toString() },
-        ).map { it.key.toFile() }
+        offered.values.filterNot { it.path == pinned }.sortedWith(
+            compareByDescending<FileVersion> { it.modifiedTime }.thenByDescending { it.path.fileName.toString() },
+        )
     }
 
     fun requireOffered(file: File): Unit = fileIO(FileError.RECOVERY) {
         val path = file.toPath().toAbsolutePath().normalize()
         val previous = offered[path] ?: fail(FileError.RECOVERY)
-        if (!Files.isDirectory(path.parent, NOFOLLOW_LINKS) || stamp(path) != previous) fail(FileError.CHANGED)
+        if (!Files.isDirectory(path.parent, NOFOLLOW_LINKS)) fail(FileError.CHANGED)
+        previous.checkCurrent()
     }
 
     /** Only delete a copy returned by this store's scan, provided it is still that same file. */
@@ -160,17 +158,11 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
         if (path.parent.parent != root() || !Files.isDirectory(path.parent, NOFOLLOW_LINKS)) fail(FileError.RECOVERY)
         val lease = acquire(path.parent) ?: fail(FileError.RECOVERY)
         lease.use {
-            if (stamp(path) != previous) fail(FileError.RECOVERY)
+            previous.checkCurrent()
             Files.delete(path)
             offered.remove(path)
             lease.removeTemps()
         }
-    }
-
-    private fun stamp(path: Path): Stamp {
-        val attrs = Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
-        if (!attrs.isRegularFile) fail(FileError.RECOVERY)
-        return Stamp(attrs.lastModifiedTime(), attrs.size(), attrs.fileKey())
     }
 
     override fun close(): Unit = fileIO(FileError.RECOVERY) {

@@ -83,6 +83,34 @@ class RecoveryStoreTest {
     }
 
     @Test
+    fun historyPreviewsUseScanVersionsAndNeverFollowARotatedSlot() {
+        assertTrue(Core.newDocument(37, 24))
+        RecoveryStore(directory).use { writer ->
+            writer.checkpoint(RasterMetadata(strokeCount = 4))
+            val old = writer.snapshots().single()
+            assertEquals(4, readRecoveryPreview(old)?.strokes)
+            assertTrue(Core.newDocument(40, 64))
+            writer.checkpoint(RasterMetadata(strokeCount = 90))
+            assertEquals(null, readRecoveryPreview(old))
+            assertEquals(90, readRecoveryPreview(writer.snapshots().single())?.strokes)
+        }
+        RecoveryStore(directory).use { reader ->
+            val row = reader.history().single()
+            val preview = checkNotNull(readRecoveryPreview(row))
+            assertEquals(90, preview.strokes)
+            assertEquals(40, preview.width)
+            assertEquals(64, preview.height)
+            assertTrue(preview.image != null)
+            val file = row.path.toFile()
+            file.writeText("different version")
+            assertEquals(null, readRecoveryPreview(row))
+            assertFailsWith<IOException> { reader.requireOffered(file) }
+            assertFailsWith<IOException> { reader.discard(file) }
+            assertEquals("different version", file.readText())
+        }
+    }
+
+    @Test
     fun startupOffersLatestNonemptyAbandonedDraftWithItsOriginalStamp() {
         assertTrue(Core.newDocument(7, 3))
         RecoveryStore(directory).use { reader ->

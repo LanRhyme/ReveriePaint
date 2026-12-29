@@ -1,25 +1,35 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.RecoveryStore
-import com.reverie.paint.studio.ArtworkPreview
-import com.reverie.paint.studio.RecentArtwork
+import com.reverie.paint.desktop.files.RecentPreview
+import com.reverie.paint.studio.home.AutoSaveSnapshotCard
 import com.reverie.paint.studio.home.CrashRecoveryContent
 import com.reverie.paint.studio.home.homePalette
 import com.reverie.paint.studio.resources.*
@@ -29,7 +39,8 @@ import java.io.File
 import java.text.DateFormat
 import java.util.Date
 
-internal fun recoveryDate(file: File): String = DateFormat.getDateTimeInstance().format(Date(file.lastModified()))
+internal fun recoveryDate(version: FileVersion): String =
+    DateFormat.getDateTimeInstance().format(Date(checkNotNull(version.modifiedMillis)))
 
 @Composable
 internal fun StartupRecoveryDialog(draft: RecoveryStore.Draft, restore: (File) -> Unit, dismiss: () -> Unit) {
@@ -48,65 +59,97 @@ internal fun StartupRecoveryDialog(draft: RecoveryStore.Draft, restore: (File) -
 @Composable
 internal fun RecoveryDialog(controller: DesktopController, dialog: Modal.Recovery) {
     val dismiss = { controller.modal = null }
-    val active = dialog.snapshots.isNotEmpty()
-    val empty = !active && dialog.files.isEmpty()
-    RevoDialogSurface(dismiss, maxWidth = 540.dp) {
-        val title = if (active) Res.string.auto_save_history_title else Res.string.recovery_title
-        Text(stringResource(title), color = RevoTheme.colors.text, fontSize = 18.sp)
-        Spacer(Modifier.height(10.dp))
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).weight(1f, fill = false)) {
-            if (active) {
-                item { HistoryHint(stringResource(Res.string.snapshot_copy_hint)) }
-                items(dialog.snapshots) { snapshot -> SnapshotRow(controller, snapshot) }
+    val colors = homePalette()
+    val empty = dialog.snapshots.isEmpty() && dialog.files.isEmpty()
+    RevoDialogSurface(dismiss, maxWidth = 600.dp, containerColor = colors.panel) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(colors.panelHi),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.History, null, Modifier.size(22.dp), tint = colors.accent)
             }
-            if (empty) item { HistoryHint(stringResource(Res.string.recovery_empty)) }
-            if (dialog.files.isNotEmpty()) item { HistoryHint(stringResource(Res.string.recovery_detail)) }
-            items(dialog.files) { file ->
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(recoveryDate(file), Modifier.weight(1f), color = RevoTheme.colors.text, fontSize = 13.sp)
-                    RevoTextButton({ controller.modal = Modal.DiscardRecovery(file, dialog) }) {
-                        Text(stringResource(Res.string.discard))
-                    }
-                    RevoButton({ controller.restore(file) }) { Text(stringResource(Res.string.recovery_restore)) }
-                }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(Res.string.auto_save_history_title), color = colors.text,
+                    fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    stringResource(Res.string.settings_auto_save_history_sub), color = colors.subText,
+                    fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(
+                Modifier.size(32.dp).clip(CircleShape).background(colors.panelHi).clickable(onClick = dismiss),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Close, stringResource(Res.string.common_close), Modifier.size(18.dp), tint = colors.icon)
             }
         }
-        RevoTextButton(dismiss, Modifier.align(Alignment.End)) {
-            Text(stringResource(if (dialog.files.isEmpty()) Res.string.common_close else Res.string.recovery_skip))
+        Spacer(Modifier.height(14.dp))
+        if (empty) {
+            Column(
+                Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(RevoTheme.corners.lg))
+                    .background(colors.panelHi),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(Icons.Rounded.History, null, Modifier.size(42.dp), tint = colors.subText)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    stringResource(Res.string.auto_save_history_empty), color = colors.subText,
+                    fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(stringResource(Res.string.auto_save_history_empty_sub), color = colors.subText.copy(alpha = .7f), fontSize = 12.sp)
+            }
+        } else {
+            val scroll = rememberLazyListState()
+            Box(Modifier.fillMaxWidth().heightIn(max = 530.dp).weight(1f, fill = false)) {
+                LazyColumn(Modifier.fillMaxWidth(), state = scroll, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (dialog.snapshots.isNotEmpty()) {
+                        item { HistoryHint(stringResource(Res.string.snapshot_copy_hint)) }
+                        items(dialog.snapshots, key = { it.path.toString() }) { snapshot ->
+                            SnapshotRow(controller, snapshot)
+                        }
+                    }
+                    if (dialog.files.isNotEmpty()) {
+                        item { HistoryHint(stringResource(Res.string.recovery_detail)) }
+                        items(dialog.files, key = { it.path.toString() }) { version ->
+                            SnapshotRow(controller, version, dialog)
+                        }
+                    }
+                }
+                RevoTopRightScrollIndicator(listState = scroll, topPadding = 6.dp, endPadding = 4.dp)
+            }
         }
     }
 }
 
 @Composable
 private fun HistoryHint(text: String) {
-    Text(text, Modifier.padding(vertical = 6.dp), color = RevoTheme.colors.subText, fontSize = 13.sp)
+    Text(text, color = RevoTheme.colors.subText, fontSize = 13.sp)
 }
 
 @Composable
-private fun SnapshotRow(controller: DesktopController, snapshot: FileVersion) {
-    val preview by produceState<ArtworkPreview?>(null, snapshot) {
-        value = controller.preview(RecentArtwork(snapshot.path.toString(), "", ""))
+private fun SnapshotRow(controller: DesktopController, version: FileVersion, abandoned: Modal.Recovery? = null) {
+    val preview by produceState<RecentPreview?>(null, version) {
+        value = controller.recoveryPreview(version)
     }
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
-            preview?.image?.let { Image(it, null, Modifier.fillMaxSize()) }
-        }
-        Column(Modifier.weight(1f)) {
-            val date = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM)
-            val timestamp = date.format(Date(checkNotNull(snapshot.modifiedMillis)))
-            Text(timestamp, color = RevoTheme.colors.text, fontSize = 13.sp)
-            preview?.let {
-                Text("${it.width} × ${it.height} px", color = RevoTheme.colors.subText, fontSize = 12.sp)
-            }
-        }
-        RevoButton({ controller.copySnapshot(snapshot) }) { Text(stringResource(Res.string.snapshot_copy)) }
-    }
+    val name = if (abandoned != null) stringResource(Res.string.gallery_status_autosave)
+        else controller.session.source?.nameWithoutExtension ?: controller.name
+    AutoSaveSnapshotCard(
+        displayName = name, timestamp = checkNotNull(version.modifiedMillis), fileSize = checkNotNull(version.sizeBytes),
+        strokeCount = preview?.strokes, layerCount = preview?.layers, thumbnail = preview?.image,
+        isEmergency = false, colors = homePalette(),
+        cardShape = RoundedCornerShape(RevoTheme.corners.lg), thumbShape = RoundedCornerShape(RevoTheme.corners.md),
+        badgeShape = RoundedCornerShape(RevoTheme.corners.xs),
+        actionLabel = stringResource(if (abandoned == null) Res.string.snapshot_copy else Res.string.auto_save_restore_action),
+        onRestore = {
+            if (abandoned == null) controller.copySnapshot(version) else controller.restore(version.path.toFile())
+        },
+        onDelete = if (abandoned == null) null else {
+            { controller.modal = Modal.DiscardRecovery(version, abandoned) }
+        },
+    )
 }

@@ -305,8 +305,8 @@ internal class DesktopSession(
         }
     }
 
-    fun recoveryCopies(done: (List<File>, List<FileVersion>) -> Unit) = submit(true) {
-        val copies = recovery.abandoned(recoveredFile)
+    fun recoveryCopies(done: (List<FileVersion>, List<FileVersion>) -> Unit) = submit(true) {
+        val copies = recovery.history(recoveredFile)
         val snapshots = recovery.snapshots()
         publish {
             state.busy = false

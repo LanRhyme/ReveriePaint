@@ -17,6 +17,7 @@ import com.reverie.paint.desktop.files.canExportGradient
 import com.reverie.paint.desktop.files.readGradient
 import com.reverie.paint.desktop.files.writeGradient
 import com.reverie.paint.desktop.files.readRecentPreview
+import com.reverie.paint.desktop.files.readRecoveryPreview
 import com.reverie.paint.desktop.files.readTips
 import com.reverie.paint.desktop.files.writeTip
 import com.reverie.paint.document.NodeAction
@@ -79,9 +80,9 @@ internal sealed interface Modal {
     data class ImportLayer(val file: File) : Modal
     data object Layouts : Modal
     data class StartupRecovery(val draft: RecoveryStore.Draft) : Modal
-    data class Recovery(val files: List<File>, val snapshots: List<FileVersion>) : Modal
+    data class Recovery(val files: List<FileVersion>, val snapshots: List<FileVersion>) : Modal
     data class SnapshotSaved(val file: File) : Modal
-    data class DiscardRecovery(val file: File, val previous: Recovery) : Modal
+    data class DiscardRecovery(val version: FileVersion, val previous: Recovery) : Modal
     data class Unsaved(val proceed: () -> Unit) : Modal
     data class Replace(val file: File, val write: () -> Unit) : Modal
 }
@@ -588,6 +589,8 @@ internal class DesktopController(
     suspend fun preview(entry: RecentArtwork): ArtworkPreview? = withContext(previewIO) {
         readRecentPreview(File(entry.key))?.let { ArtworkPreview(it.image, it.width, it.height, it.layers) }
     }
+
+    suspend fun recoveryPreview(version: FileVersion) = withContext(previewIO) { readRecoveryPreview(version) }
 
     fun recoveryCopies() {
         session.recoveryCopies { copies, snapshots -> modal = Modal.Recovery(copies, snapshots) }

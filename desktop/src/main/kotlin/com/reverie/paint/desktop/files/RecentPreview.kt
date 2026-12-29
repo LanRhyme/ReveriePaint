@@ -8,6 +8,8 @@ import com.reverie.paint.document.RevpManifest
 import com.reverie.paint.document.readEntry
 import java.io.DataInputStream
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.util.concurrent.CancellationException
 import java.util.zip.ZipFile
 import javax.imageio.stream.FileImageInputStream
@@ -23,6 +25,18 @@ private const val PREVIEW_EDGE = 384
 private const val EMBEDDED_EDGE = 2048
 private const val EMBEDDED_BYTES = 4 * 1024 * 1024
 internal const val RASTER_BYTES = 80L * 1024 * 1024
+
+/** A rotated checkpoint must not supply the image for an older history row. */
+internal fun readRecoveryPreview(version: FileVersion): RecentPreview? = previewOrNull {
+    fun verify() {
+        valid(Files.isDirectory(version.path.parent, NOFOLLOW_LINKS) && Files.isRegularFile(version.path, NOFOLLOW_LINKS))
+        version.checkCurrent()
+    }
+    verify()
+    val preview = readRecentPreview(version.path.toFile())
+    verify()
+    preview
+}
 
 /** Read on an I/O worker. Dimensions are those of the oriented document, never those of the thumbnail. */
 internal fun readRecentPreview(file: File, metadataOnly: Boolean = false): RecentPreview? = previewOrNull {

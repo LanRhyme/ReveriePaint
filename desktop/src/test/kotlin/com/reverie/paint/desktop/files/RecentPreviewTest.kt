@@ -68,6 +68,16 @@ class RecentPreviewTest {
     }
 
     @Test
+    fun historyKeepsLayerCountsEvenWhenBothPreviewImagesAreDamaged() {
+        val corrupt = byteArrayOf(1, 2, 3)
+        val file = project(RasterFormat.ORA, corrupt, corrupt)
+        val version = FileVersion.recoveryFile(file.toPath())
+        assertEquals(RecentPreview(null, 1280, 640, 2, created = created), readRecoveryPreview(version))
+        assertTrue(file.delete())
+        assertNull(readRecoveryPreview(version))
+    }
+
+    @Test
     fun `raster thumbnails keep alpha and report original EXIF oriented dimensions`() {
         val file = File(directory, "透明.PNG").apply { writeBytes(png(2, 1, Color(2, 4, 8, 121))) }
         val result = assertNotNull(readRecentPreview(file))

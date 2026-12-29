@@ -321,11 +321,11 @@ internal fun DesktopDialogs(controller: DesktopController) {
             onDismissRequest = dismiss,
         )
         is Modal.DiscardRecovery -> RevoConfirmDialog(
-            stringResource(Res.string.recovery_discard), recoveryDate(dialog.file),
+            stringResource(Res.string.recovery_discard), recoveryDate(dialog.version),
             stringResource(Res.string.discard), stringResource(Res.string.cancel),
             onConfirm = {
                 dismiss()
-                session.discardRecovery(dialog.file) { controller.recoveryCopies() }
+                session.discardRecovery(dialog.version.path.toFile()) { controller.recoveryCopies() }
             },
             onDismissRequest = { controller.modal = dialog.previous }, isDestructive = true,
         )
