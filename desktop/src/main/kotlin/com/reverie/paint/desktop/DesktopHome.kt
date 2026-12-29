@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -54,6 +55,7 @@ private fun readGalleryEntry(file: File): HomeArtwork? {
     )
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun DesktopSettings(
     controller: DesktopController,
@@ -61,6 +63,8 @@ internal fun DesktopSettings(
     initialPage: SettingsSubPage = SettingsSubPage.MAIN,
     exit: () -> Unit,
 ) {
+    // Register before any dialogs so their own back handlers take priority over leaving the page.
+    BackHandler(enabled = controller.settingsActive) { controller.settingsBack?.invoke() }
     var showDiagnostics by remember { mutableStateOf(false) }
     val environment = desktopEnvironment(controller.state) { showDiagnostics = true }
     if (showDiagnostics) DesktopDiagnostics(controller, environment) { showDiagnostics = false }

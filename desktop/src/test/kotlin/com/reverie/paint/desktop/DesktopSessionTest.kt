@@ -1411,6 +1411,15 @@ class DesktopSessionTest {
         assertFalse(state.document.modified)
     }
 
+    @Test
+    fun escapeDispatchesToAuthorDialogsBeforeLeavingCanvasSettings() {
+        event {
+            controller.completeSetup(true, 1f, 1f, state.style, true)
+            controller.settingsOverCanvas = true
+            checkSettingsBackNavigation(controller, state)
+        }
+    }
+
     @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
     @Test
     fun galleryLaunchStillReturnsHomeUnlessHiddenAndEscapeTargetsOnlyTheVisiblePage() {
@@ -1427,10 +1436,13 @@ class DesktopSessionTest {
                 // During the tab animation the outgoing page can still have a back handler.
                 controller.galleryBack = { fail("Hidden gallery received Escape") }
                 controller.settingsBack = { controller.settingsBack = null }
-                assertTrue(escape())
+                assertTrue(controller.settingsActive)
+                assertFalse(escape())
+                assertNotNull(controller.settingsBack).invoke()
                 assertEquals(2, controller.homeTab)
                 assertTrue(escape())
                 assertEquals(root, controller.homeTab)
+                assertFalse(controller.settingsActive)
                 controller.tab = 1
                 controller.galleryBack = { controller.galleryBack = null }
                 assertTrue(escape())

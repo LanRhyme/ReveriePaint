@@ -145,6 +145,8 @@ internal class DesktopController(
     var galleryDrop: ((List<File>) -> Unit)? = null
     val canImportGallery get() = !painting && !blocked && !state.busy && !setupRequired && !settingsOverCanvas
     var settingsBack: (() -> Unit)? = null
+    val settingsActive get() = !blocked && !setupRequired && session.pendingCanvas == null &&
+        (settingsOverCanvas || (!painting && homeTab == 2))
     var owner: Window? = null
     private var activeModal by mutableStateOf<Modal?>(null)
     var modal: Modal?
@@ -245,7 +247,8 @@ internal class DesktopController(
             if (session.pendingCanvas != null && event.key == Key.Escape) return true
             if (event.key == Key.Escape) {
                 when {
-                    (settingsOverCanvas || homeTab == 2) && settingsBack != null -> settingsBack?.invoke()
+                    // Let Compose dispatch to the topmost dialog or popup before the settings page.
+                    settingsActive && settingsBack != null -> return false
                     settingsOverCanvas -> settingsOverCanvas = false
                     homeTab == 1 && galleryBack != null -> galleryBack?.invoke()
                     homeTab == 0 && dashboardBack != null -> dashboardBack?.invoke()

@@ -51,11 +51,13 @@ dependencies {
     implementation(project(":studio-ui"))
     implementation(project(":document-core"))
     implementation("org.jetbrains.compose.desktop:desktop-jvm-$target:1.11.1")
+    implementation("org.jetbrains.compose.ui:ui-backhandler:1.11.1")
     implementation("org.jetbrains.compose.material3:material3:1.9.0")
     implementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")
     implementation("org.json:json:20240303")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
     testImplementation(kotlin("test-junit"))
+    testImplementation("androidx.navigationevent:navigationevent:1.0.1")
 }
 
 // Only desktop builds need C and C++ compilers. The APK continues using the checked-in Android libraries.
