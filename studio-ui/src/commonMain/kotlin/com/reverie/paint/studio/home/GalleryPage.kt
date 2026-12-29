@@ -284,7 +284,6 @@ fun HomeGallery(
                             folderOrigin = galleryFolderOrigin(
                                 drag.folders[entry.folder], width, height, drag.origin,
                             )
-                            stopSearching()
                             folders.enter(entry.folder)
                         } else {
                             val bounds = frame.drag.cards[item.key]
@@ -409,7 +408,9 @@ fun HomeGallery(
 
         dialog?.let { active ->
             entries.find { it.artwork.key == active.key }?.let { entry ->
-                GalleryItemDialogContent(active, entry, folders, colors, thumbnail, files, ::setCover) { dialog = null }
+                GalleryItemDialogContent(active, entry, folders, colors, thumbnail, files, ::setCover) {
+                    if (dialog === active) dialog = null
+                }
             }
         }
         if (request != null && creating) {

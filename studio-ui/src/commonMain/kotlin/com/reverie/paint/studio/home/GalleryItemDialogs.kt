@@ -12,6 +12,7 @@ class GalleryFileActions(
     val duplicate: (List<HomeArtwork>) -> Unit,
     val copyPath: (String) -> Unit,
     val copyFiles: ((List<HomeArtwork>) -> Unit)? = null,
+    val validateRename: (suspend (HomeArtwork, String) -> GalleryFolderError?)? = null,
 )
 
 internal sealed class GalleryItemDialog(val key: String) {
@@ -58,8 +59,18 @@ internal fun GalleryItemDialogContent(
         }
         is GalleryItemDialog.Rename -> {
             var name by remember(dialog) { mutableStateOf(artwork.name) }
-            var error by remember(dialog, name) { mutableStateOf<GalleryFolderError?>(null) }
             var pending by remember(dialog) { mutableStateOf(false) }
+            val validate = if (folder == null && name.isNotBlank()) files?.validateRename else null
+            // A previous disk check must never enable submission or replace the error for a later edit.
+            var checking by remember(dialog, artwork, name, validate) { mutableStateOf(validate != null) }
+            var error by remember(dialog, artwork, name) { mutableStateOf<GalleryFolderError?>(null) }
+            if (validate != null && checking) {
+                val input = name.trim()
+                LaunchedEffect(dialog, artwork, name, validate) {
+                    error = validate(artwork, input)
+                    checking = false
+                }
+            }
             val issue = error ?: if (folder == null) null else folders.renameError(folder, name)
             val message = when (issue) {
                 GalleryFolderError.Exists -> if (folder != null) Res.string.home_rename_error_folder_exists
@@ -75,7 +86,7 @@ internal fun GalleryItemDialogContent(
                 onRename = { input ->
                     if (folder != null) {
                         if (folders.rename(folder, input)) dismiss() else error = GalleryFolderError.Failed
-                    } else if (files != null && !pending) {
+                    } else if (files != null && !pending && !checking && input == name.trim()) {
                         pending = true
                         files.rename(artwork, input) { result ->
                             pending = false
@@ -85,7 +96,7 @@ internal fun GalleryItemDialogContent(
                 },
                 onDismiss = { if (!pending) dismiss() },
                 errorText = message?.let { stringResource(it) },
-                confirmEnabled = !pending && name.isNotBlank() && message == null,
+                confirmEnabled = !pending && !checking && name.isNotBlank() && message == null,
                 description = if (folder == null) stringResource(Res.string.gallery_rename_file_info) else null,
             )
         }

@@ -14,6 +14,8 @@ import com.reverie.paint.studio.resources.gallery_files_copied
 import com.reverie.paint.studio.resources.gallery_toast_path_copied
 import com.reverie.paint.studio.resources.home_rename_error_failed
 import com.reverie.paint.studio.resources.shortcut_clipboard_unavailable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.StringResource
 import java.awt.Toolkit
 import java.awt.datatransfer.Clipboard
@@ -31,6 +33,9 @@ internal fun DesktopController.galleryFileActions(
     clipboard: () -> Clipboard = { Toolkit.getDefaultToolkit().systemClipboard },
     onCopied: (StringResource) -> Unit,
 ) = GalleryFileActions(
+    validateRename = { artwork, name ->
+        withContext(Dispatchers.IO) { checkGalleryRename(artwork, name).error }
+    },
     rename = { artwork, name, complete ->
         if (state.busy || File(artwork.key) !in prefs.gallery) complete(GalleryFolderError.Failed)
         else transferAsset({ renameGalleryFile(artwork, name) }, failureMessage = Res.string.home_rename_error_failed) {
@@ -113,7 +118,8 @@ private fun HomeArtwork.source(): File {
 
 private val reservedName = Regex("(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])")
 
-internal fun renameGalleryFile(artwork: HomeArtwork, name: String): GalleryRenameResult {
+/** Read-only preflight for the editor. The destination can exist even when it isn't in the gallery index. */
+internal fun checkGalleryRename(artwork: HomeArtwork, name: String): GalleryRenameResult {
     if (name.isBlank() || name.trim() != name || name.startsWith('.') || name.endsWith('.') ||
         name.any { it.isISOControl() || it in "/\\:*?\"<>|" } ||
         reservedName.matches(name.substringBefore('.').trimEnd())
@@ -122,15 +128,26 @@ internal fun renameGalleryFile(artwork: HomeArtwork, name: String): GalleryRenam
         val source = artwork.source()
         val target = source.resolveSibling("$name.${source.extension}")
         if (target.name.toByteArray().size > 255) return GalleryRenameResult(error = GalleryFolderError.Invalid)
-        if (source.path != target.path) {
-            // Also guard against a different directory entry pointing to the same inode.
-            if (Files.exists(target.toPath(), NOFOLLOW_LINKS)) {
-                return GalleryRenameResult(error = GalleryFolderError.Exists)
-            }
-            // No REPLACE_EXISTING or ATOMIC_MOVE: a collision must leave both files intact.
-            Files.move(source.toPath(), target.toPath())
+        // Also guard against a different directory entry pointing to the same inode.
+        if (source.path != target.path && Files.exists(target.toPath(), NOFOLLOW_LINKS)) {
+            return GalleryRenameResult(error = GalleryFolderError.Exists)
         }
         GalleryRenameResult(file = target)
+    } catch (_: Exception) {
+        GalleryRenameResult(error = GalleryFolderError.Failed)
+    }
+}
+
+internal fun renameGalleryFile(artwork: HomeArtwork, name: String): GalleryRenameResult {
+    // Never trust a result from the editor. Either path may have changed since that check.
+    val checked = checkGalleryRename(artwork, name)
+    val target = checked.file ?: return checked
+    val source = File(artwork.key)
+    if (source.path == target.path) return checked
+    return try {
+        // No REPLACE_EXISTING or ATOMIC_MOVE: a collision must leave both files intact.
+        Files.move(source.toPath(), target.toPath())
+        checked
     } catch (_: FileAlreadyExistsException) {
         GalleryRenameResult(error = GalleryFolderError.Exists)
     } catch (_: Exception) {

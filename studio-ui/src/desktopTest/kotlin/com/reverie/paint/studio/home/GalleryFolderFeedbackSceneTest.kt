@@ -5,6 +5,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.semantics.*
 import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
 import com.reverie.paint.studio.resources.*
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
@@ -14,18 +15,19 @@ import top.reverienook.revo.ui.RevoTheme
 import kotlin.test.*
 
 class GalleryFolderFeedbackSceneTest {
-    private class Gallery : AutoCloseable {
+    private class Gallery(files: GalleryFileActions? = null) : AutoCloseable {
         val folders = GalleryFolders()
         val messages = mutableListOf<String>()
         var artworks by mutableStateOf(listOf(HomeArtwork("a", "Lake", 2), HomeArtwork("b", "Tree", 1)))
         var selecting = false
+        var back: (() -> Unit)? = null
         val panel = Panel(920, 700) {
             RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
                 HomeGallery(
                     artworks, { null }, { _, _ -> fail("Unexpected open") }, {}, {},
                     folders = folders, onForget = { fail("Unexpected removal") },
                     onMessage = { messages.add(it) }, onSelectionModeChange = { selecting = it },
-                    skipEntrance = true,
+                    skipEntrance = true, files = files, registerBack = { back = it },
                 )
             }
         }
@@ -54,6 +56,93 @@ class GalleryFolderFeedbackSceneTest {
         }
 
         override fun close() = panel.close()
+    }
+
+    @Test fun filteredFolderKeepsTheQueryUntilBackForCardAndMenuNavigation() {
+        for (menu in listOf(false, true)) Gallery().use { ui ->
+            val album = "Lake views"
+            ui.folders.restore(listOf(album), mapOf("a" to album, "b" to album))
+            ui.panel.settleDialog()
+            ui.click(Res.string.common_search)
+            ui.panel.type("lak")
+            ui.panel.settleDialog()
+            val tile = generateSequence(ui.panel.text(album)) { it.parent }
+                .last { SemanticsActions.OnClick in it.config }
+            if (menu) {
+                assertTrue(tile.config[SemanticsActions.OnLongClick].action?.invoke() == true)
+                ui.panel.settleDialog()
+                ui.click(Res.string.gallery_action_open_stack)
+            } else {
+                assertTrue(tile.config[SemanticsActions.OnClick].action?.invoke() == true)
+                ui.panel.settleDialog()
+            }
+            assertEquals(album, ui.folders.current)
+            ui.panel.control { it.getOrNull(SemanticsProperties.EditableText)?.text == "lak" }
+            ui.panel.text("Lake")
+            assertNull(ui.panel.findControl {
+                it.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "Tree" } == true
+            })
+            assertNotNull(ui.back).invoke()
+            ui.panel.settleDialog()
+            assertEquals(album, ui.folders.current)
+            ui.panel.text("Tree")
+            assertNull(ui.panel.findControl { SemanticsActions.SetText in it })
+            assertNotNull(ui.back).invoke()
+            ui.panel.settleDialog()
+            assertEquals("", ui.folders.current)
+        }
+    }
+
+    @Test fun renameChecksFollowTheCurrentInputAndSubmissionStillHandlesALateCollision() {
+        val waiting = CompletableDeferred<GalleryFolderError?>()
+        val submitted = mutableListOf<String>()
+        var complete: ((GalleryFolderError?) -> Unit)? = null
+        val files = GalleryFileActions(
+            rename = { _, name, done ->
+                submitted.add(name)
+                complete = done
+            },
+            validateRename = { _, name ->
+                when (name) {
+                    "a/b" -> GalleryFolderError.Invalid
+                    "Tree" -> GalleryFolderError.Exists
+                    "Slow" -> waiting.await()
+                    else -> null
+                }
+            },
+            duplicate = { fail("Unexpected duplication") }, copyPath = { fail("Unexpected copy") },
+        )
+        Gallery(files).use { ui ->
+            fun checkInput(name: String, enabled: Boolean) {
+                ui.panel.type(name)
+                ui.panel.settleDialog()
+                val confirm = ui.panel.text(ui.label(Res.string.common_confirm))
+                val button = generateSequence(confirm) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                assertEquals(enabled, SemanticsProperties.Disabled !in button.config, name)
+            }
+            ui.click("Lake")
+            checkInput(" ", false)
+            checkInput("a/b", false)
+            ui.panel.text(ui.label(Res.string.gallery_rename_invalid_file))
+            checkInput("Tree", false)
+            ui.panel.text(ui.label(Res.string.home_rename_error_project_exists))
+            checkInput("Slow", false)
+            checkInput("  River  ", true)
+            waiting.complete(GalleryFolderError.Exists)
+            ui.panel.settleDialog()
+            assertTrue(submitted.isEmpty())
+            ui.click(Res.string.common_confirm)
+            assertEquals(listOf("River"), submitted)
+            assertNotNull(complete).invoke(GalleryFolderError.Exists)
+            ui.panel.settleDialog()
+            ui.panel.text(ui.label(Res.string.home_rename_error_project_exists))
+            checkInput("Falls", true)
+            ui.click(Res.string.common_confirm)
+            assertNotNull(complete).invoke(null)
+            ui.panel.settleDialog()
+            assertEquals(listOf("River", "Falls"), submitted)
+            assertNull(ui.panel.findControl { SemanticsActions.SetText in it })
+        }
     }
 
     @Test fun creationAndMovingInBothDirectionsReportExactlyOnce() = Gallery().use { ui ->

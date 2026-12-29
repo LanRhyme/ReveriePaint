@@ -61,10 +61,32 @@ class DesktopGalleryFilesTest {
         assertEquals(renamed.path, restored.galleryFolders.covers["projects"])
     }
 
+    @Test fun renameChecksAreReadOnlyAndSubmissionRechecksBothPaths() {
+        val original = item()
+        assertEquals(file, checkGalleryRename(original, original.name).file)
+        assertEquals(GalleryFolderError.Invalid, checkGalleryRename(original, "雪".repeat(84)).error)
+        val target = assertNotNull(checkGalleryRename(original, "Snow").file)
+        assertEquals("Snow.ora", target.name)
+        assertFalse(target.exists())
+        assertEquals("original", file.readText())
+        target.writeText("created after validation")
+        assertEquals(GalleryFolderError.Exists, checkGalleryRename(original, "Snow").error)
+        assertEquals(GalleryFolderError.Exists, renameGalleryFile(original, "Snow").error)
+        assertEquals("created after validation", target.readText())
+        assertEquals("original", file.readText())
+
+        val next = assertNotNull(checkGalleryRename(original, "Rain").file)
+        file.appendText(" modified")
+        assertEquals(GalleryFolderError.Failed, renameGalleryFile(original, "Rain").error)
+        assertFalse(next.exists())
+        assertEquals("original modified", file.readText())
+    }
+
     @Test fun unsafeNamesDuplicatesAndChangedSourcesNeverReplaceFiles() {
         val existing = directory.resolve("old.ora").apply { writeText("previous") }
         val original = item()
         for (name in listOf(" ", "../bad", "a/b", "a\\b", ".hidden", "bad.", "aux", "COM1.txt", "a".repeat(300))) {
+            assertEquals(GalleryFolderError.Invalid, checkGalleryRename(original, name).error, name)
             assertEquals(GalleryFolderError.Invalid, renameGalleryFile(original, name).error, name)
         }
         assertEquals(GalleryFolderError.Exists, renameGalleryFile(original, "old").error)
