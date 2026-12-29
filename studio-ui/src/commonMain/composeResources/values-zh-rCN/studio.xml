@@ -55,7 +55,6 @@
     <string name="save_changes">保存更改？</string>
     <string name="save_prompt">当前作品还有未保存的更改</string>
     <string name="discard">放弃更改</string>
-    <string name="cancel">取消</string>
     <string name="confirm">确定</string>
     <string name="create">创建</string>
     <string name="transparent">透明背景</string>

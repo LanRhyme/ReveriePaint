@@ -31,14 +31,11 @@
     <string name="common_create">创建</string>
     <string name="common_help">帮助</string>
     <string name="confirm">确定</string>
-    <string name="cancel">取消</string>
     <string name="close">关闭</string>
     <string name="reset">重置</string>
     <string name="retry">重试</string>
     <string name="failed">失败</string>
     <string name="clear">清空</string>
-    <string name="copy">复制</string>
-    <string name="paste">粘贴</string>
     <string name="back">返回</string>
     <string name="preview">预览</string>
     <string name="play">播放</string>
@@ -804,9 +801,6 @@
     <string name="toast_brush_opacity">不透明度: %d%%</string>
     <string name="toast_switched_to_eraser">已切换为橡皮擦</string>
     <string name="toast_switched_to_brush">已切换为画笔</string>
-    <string name="toast_eraser_mode_on">已开启橡皮模式</string>
-    <string name="toast_eraser_mode_off">已关闭橡皮模式</string>
-    <string name="toast_eraser_mode_require_brush">请先选择画笔工具</string>
     <string name="toast_toggle_last_tool">切换上一工具</string>
     <string name="toast_color_palette">调色盘</string>
     <string name="toast_single_frame">当前仅有 1 帧</string>
@@ -850,7 +844,6 @@
     <string name="shortcut_def_layer_duplicate">复制图层</string>
     <string name="shortcut_def_layer_merge_down">向下合并</string>
     <string name="shortcut_def_layer_toggle_vis">显隐当前图层</string>
-    <string name="shortcut_def_disable_touch">禁用画布触控</string>
 
     <!-- Shortcut Categories (expanded) -->
     <string name="shortcut_cat_view">视图</string>
@@ -1406,50 +1399,21 @@
         <item quantity="other">%1$d 项</item>
     </plurals>
     <string name="quick_action_enabled_count">已启用 %1$d 项快捷操作</string>
-    <string name="quick_action_all_added">所有操作已全部添加</string>
     <string name="quick_action_add_all">添加全部</string>
     <string name="quick_action_done">完成</string>
-    <string name="quick_action_reset_default">恢复默认</string>
     <string name="quick_action_layout_row">横向单排</string>
     <string name="quick_action_layout_column">纵向单排</string>
     <string name="quick_action_layout_grid_2">2 列网格</string>
     <string name="quick_action_layout_grid_3">3 列网格</string>
-    <string name="quick_action_lock_view">固定视角</string>
-    <string name="quick_action_flip_h">视图翻转·横</string>
-    <string name="quick_action_flip_v">视图翻转·纵</string>
-    <string name="quick_action_reset_view">居中回正</string>
-    <string name="quick_action_zoom_in">放大画布</string>
-    <string name="quick_action_zoom_out">缩小画布</string>
-    <string name="quick_action_rotate_ccw">左转 15°</string>
-    <string name="quick_action_rotate_cw">右转 15°</string>
-    <string name="quick_action_undo">撤销</string>
-    <string name="quick_action_redo">重做</string>
-    <string name="quick_action_toggle_eraser">画笔/橡皮</string>
-    <string name="quick_action_eraser_mode">橡皮模式</string>
-    <string name="quick_action_last_tool">上个工具</string>
-    <string name="quick_action_pick_color">快速吸色</string>
-    <string name="quick_action_swap_color">交换颜色</string>
-    <string name="quick_action_brush_size_inc">放大笔刷</string>
-    <string name="quick_action_brush_size_dec">缩小笔刷</string>
-    <string name="quick_action_alpha_lock">Alpha锁</string>
-    <string name="quick_action_new_layer">新建图层</string>
-    <string name="quick_action_duplicate_layer">复制图层</string>
-    <string name="quick_action_merge_down">向下合并</string>
-    <string name="quick_action_clear_layer">清空图层</string>
-    <string name="quick_action_disable_touch">禁用触控</string>
-    <string name="quick_action_pan">移动画布</string>
-    <string name="quick_action_plugin_window">插件小窗</string>
 
     <!-- Quick Color Strings -->
     <string name="tool_quick_color">快捷颜色</string>
     <string name="quick_color_window_title">快捷颜色</string>
-    <string name="quick_action_toggle_quick_color">快捷颜色</string>
     <string name="quick_color_swap">交换前背景色</string>
     <string name="quick_color_eyedropper">吸管取色</string>
 
     <!-- Quick OKLCH Strings -->
     <string name="tool_quick_oklch">OKLCH 调色</string>
-    <string name="quick_action_toggle_quick_oklch">OKLCH 调色</string>
     <string name="oklch_view_lc">切片</string>
     <string name="oklch_view_wheel">色轮</string>
     <string name="oklch_view_sliders">滑块</string>
@@ -1468,7 +1432,6 @@
     <!-- Quick Layer Strings -->
     <string name="tool_quick_layer">快捷图层</string>
     <string name="quick_layer_window_title">快捷图层</string>
-    <string name="quick_action_toggle_quick_layer">快捷图层</string>
     <string name="quick_layer_open_full_panel">展开图层面板</string>
     <string name="quick_layer_opacity_format">不透明度 %1$d%%</string>
     <string name="quick_layer_new">新建图层</string>
@@ -2528,7 +2491,6 @@
     <string name="stylus_action_flip">翻转视图</string>
     <string name="stylus_action_layer_prev">上一图层</string>
     <string name="stylus_action_layer_next">下一图层</string>
-    <string name="stylus_action_quick_menu">快捷菜单</string>
     <string name="stylus_action_ref_window">参考图浮窗</string>
     <string name="stylus_action_pan">移动画布</string>
 
@@ -3693,20 +3655,7 @@
 
     <string name="settings_three_finger_edit_title">三指下滑打开编辑菜单</string>
     <string name="settings_three_finger_edit_desc">三指一起向下滑动打开自定义菜单；轻点仍可重做</string>
-    <string name="canvas_edit_title">快捷菜单</string>
-    <string name="canvas_edit_customize">自定义快捷菜单</string>
-    <string name="canvas_edit_customize_hint">添加常用操作，用上下箭头调整顺序，至少保留一项</string>
-    <string name="canvas_edit_selected_tab">已选 (%1$d)</string>
-    <string name="canvas_edit_available_tab">添加 (%1$d)</string>
     <string name="canvas_edit_add">添加%1$s</string>
-    <string name="canvas_edit_save">保存</string>
-    <string name="canvas_edit_no_pixels">当前图层没有可复制的像素，或不是普通像素图层</string>
-    <string name="canvas_edit_cut">剪切</string>
-    <string name="canvas_edit_loading">正在读取可用操作…</string>
-    <string name="canvas_edit_unavailable">此版本暂不支持画布剪贴板</string>
-    <string name="canvas_edit_selection_hint">剪切与复制当前图层的选区内容</string>
-    <string name="canvas_edit_layer_hint">剪切与复制当前图层的画布内内容</string>
-    <string name="canvas_edit_clipboard_hint">仅限当前画作内粘贴，每次粘贴生成新图层</string>
     <string name="toast_project_save_failed">保存失败，修改尚未保存，请重试</string>
     <string name="toast_save_failed_disk_full">存储空间不足，工程保存失败，请清理空间或另存为</string>
     <string name="toast_save_failed_memory">可用内存不足导致保存失败，请尝试合并图层或重启应用</string>
@@ -3717,8 +3666,6 @@
     <!-- Canvas View Lock & Krita Weighted Smoothing -->
     <string name="toast_view_locked">视图已锁定</string>
     <string name="toast_view_unlocked">视图已解锁</string>
-    <string name="toast_canvas_touch_disabled">已禁用画布触控</string>
-    <string name="toast_canvas_touch_enabled">已恢复画布触控</string>
     <string name="canvas_view_lock">锁定视图</string>
     <string name="canvas_view_unlock">解锁视图</string>
     <string name="settings_stroke_smoothing_advanced">高级</string>
@@ -3764,8 +3711,6 @@
     <string name="quick_shape_context_changed">画布已变化，形状编辑已结束</string>
     <string name="quick_shape_failed">形状未能写入，请重试或保留原笔画</string>
     <string name="quick_shape_edit_hint">拖动画面移动形状，拖动控制点调整大小或旋转\n原笔画保留作参考，完成后用当前笔刷替换</string>
-    <string name="canvas_edit_previous_page">上一页操作</string>
-    <string name="canvas_edit_next_page">下一页操作</string>
 
     <!-- 帧转图层 -->
     <string name="f2l_menu">帧转图层</string>
@@ -3996,8 +3941,6 @@
     <string name="gesture_conflict_toast">手势「%1$s」已从「%2$s」切换至「%3$s」</string>
     <string name="gesture_touch_slide_warning">已开启单指点击与滑动，单指平移画布已自动禁用</string>
 
-    <string name="gesture_action_quick_menu">快捷菜单</string>
-    <string name="gesture_action_quick_menu_desc">呼出环形悬浮快捷编辑菜单</string>
     <string name="gesture_action_undo">撤销</string>
     <string name="gesture_action_undo_desc">撤销上一笔绘制或操作</string>
     <string name="gesture_action_redo">重做</string>

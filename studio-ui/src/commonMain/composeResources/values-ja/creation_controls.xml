@@ -1,5 +1,4 @@
 <resources>
-    <string name="cancel">キャンセル</string>
     <string name="clear">クリア</string>
     <string name="common_back">戻る(B)</string>
     <string name="common_edit">編集</string>

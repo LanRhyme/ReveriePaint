@@ -62,8 +62,10 @@ import com.reverie.paint.model.QuickActionLayoutMode
 import com.reverie.paint.model.QuickActionScrollSpec
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.WindowOrigin
+import com.reverie.paint.model.iconRes
 import com.reverie.paint.model.isFloatingWindowUnpositioned
 import com.reverie.paint.model.resolveCollapseTransitionOrigin
+import com.reverie.paint.model.titleRes
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.components.reportUiSlot

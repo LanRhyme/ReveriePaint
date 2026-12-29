@@ -7,62 +7,72 @@ package com.reverie.paint.model
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.reverie.paint.R
-import com.reverie.paint.model.workspace.StudioTopAction
 
-/**
- * 快捷操作支持的动作类型定义
- */
-enum class QuickAction(
-    val id: String,
-    @param:StringRes val titleRes: Int,
-    @param:DrawableRes val iconRes: Int,
-) {
-    LOCK_VIEW(StudioTopAction.LOCK_VIEW.id, R.string.quick_action_lock_view, R.drawable.ic_lock),
-    FLIP_H(StudioTopAction.FLIP_H.id, R.string.quick_action_flip_h, R.drawable.ic_flip_horizontal),
-    FLIP_V(StudioTopAction.FLIP_V.id, R.string.quick_action_flip_v, R.drawable.ic_flip_vertical),
-    RESET_VIEW(StudioTopAction.RESET_VIEW.id, R.string.quick_action_reset_view, R.drawable.ic_focus_view),
-    ZOOM_IN(StudioTopAction.ZOOM_IN.id, R.string.quick_action_zoom_in, R.drawable.ic_zoom_in),
-    ZOOM_OUT(StudioTopAction.ZOOM_OUT.id, R.string.quick_action_zoom_out, R.drawable.ic_zoom_out),
-    ROTATE_CCW(StudioTopAction.ROTATE_CCW.id, R.string.quick_action_rotate_ccw, R.drawable.ic_rotate_ccw),
-    ROTATE_CW(StudioTopAction.ROTATE_CW.id, R.string.quick_action_rotate_cw, R.drawable.ic_rotate_cw),
-    UNDO("undo", R.string.quick_action_undo, R.drawable.ic_undo),
-    REDO("redo", R.string.quick_action_redo, R.drawable.ic_redo),
-    TOGGLE_ERASER("toggle_eraser", R.string.quick_action_toggle_eraser, R.drawable.ic_eraser),
-    ERASER_MODE("eraser_mode", R.string.quick_action_eraser_mode, R.drawable.ic_eraser_mode),
-    LAST_TOOL("last_tool", R.string.quick_action_last_tool, R.drawable.ic_last_tool),
-    PICK_COLOR(StudioTopAction.PICK_COLOR.id, R.string.quick_action_pick_color, R.drawable.ic_picker),
-    SWAP_COLOR(StudioTopAction.SWAP_COLOR.id, R.string.quick_action_swap_color, R.drawable.ic_swap_colors),
-    BRUSH_SIZE_INC("brush_size_inc", R.string.quick_action_brush_size_inc, R.drawable.ic_plus),
-    BRUSH_SIZE_DEC("brush_size_dec", R.string.quick_action_brush_size_dec, R.drawable.ic_minus),
-    ALPHA_LOCK("alpha_lock", R.string.quick_action_alpha_lock, R.drawable.ic_alpha_lock),
-    NEW_LAYER(StudioTopAction.NEW_LAYER.id, R.string.quick_action_new_layer, R.drawable.ic_square_plus),
-    DUPLICATE_LAYER("duplicate_layer", R.string.quick_action_duplicate_layer, R.drawable.ic_copy),
-    MERGE_DOWN("merge_down", R.string.quick_action_merge_down, R.drawable.ic_merge_down),
-    CLEAR_LAYER("clear_layer", R.string.quick_action_clear_layer, R.drawable.ic_clear_layer),
-    DISABLE_TOUCH("disable_touch", R.string.quick_action_disable_touch, R.drawable.ic_touch_off),
-    TOGGLE_QUICK_COLOR("toggle_quick_color", R.string.quick_action_toggle_quick_color, R.drawable.ic_palette),
-    TOGGLE_QUICK_OKLCH("toggle_quick_oklch", R.string.quick_action_toggle_quick_oklch, R.drawable.ic_oklch),
-    TOGGLE_QUICK_LAYER("toggle_quick_layer", R.string.quick_action_toggle_quick_layer, R.drawable.ic_quick_layer),
-    PAN("pan", R.string.quick_action_pan, R.drawable.ic_hand),
-    PLUGIN_WINDOW("plugin_window", R.string.quick_action_plugin_window, R.drawable.ic_plugin),
-    ;
-
-    companion object {
-        fun fromId(id: String): QuickAction? = entries.find { it.id == id }
-
-        /** 默认启用的常用快捷动作集合 */
-        val DEFAULT_ACTIONS = listOf(
-            UNDO,
-            REDO,
-            TOGGLE_ERASER,
-            PICK_COLOR,
-            LOCK_VIEW,
-            FLIP_H,
-            RESET_VIEW,
-            NEW_LAYER,
-        )
+@get:StringRes
+val QuickAction.titleRes: Int
+    get() = when (this) {
+        QuickAction.LOCK_VIEW -> R.string.quick_action_lock_view
+        QuickAction.FLIP_H -> R.string.quick_action_flip_h
+        QuickAction.FLIP_V -> R.string.quick_action_flip_v
+        QuickAction.RESET_VIEW -> R.string.quick_action_reset_view
+        QuickAction.ZOOM_IN -> R.string.quick_action_zoom_in
+        QuickAction.ZOOM_OUT -> R.string.quick_action_zoom_out
+        QuickAction.ROTATE_CCW -> R.string.quick_action_rotate_ccw
+        QuickAction.ROTATE_CW -> R.string.quick_action_rotate_cw
+        QuickAction.UNDO -> R.string.quick_action_undo
+        QuickAction.REDO -> R.string.quick_action_redo
+        QuickAction.TOGGLE_ERASER -> R.string.quick_action_toggle_eraser
+        QuickAction.ERASER_MODE -> R.string.quick_action_eraser_mode
+        QuickAction.LAST_TOOL -> R.string.quick_action_last_tool
+        QuickAction.PICK_COLOR -> R.string.quick_action_pick_color
+        QuickAction.SWAP_COLOR -> R.string.quick_action_swap_color
+        QuickAction.BRUSH_SIZE_INC -> R.string.quick_action_brush_size_inc
+        QuickAction.BRUSH_SIZE_DEC -> R.string.quick_action_brush_size_dec
+        QuickAction.ALPHA_LOCK -> R.string.quick_action_alpha_lock
+        QuickAction.NEW_LAYER -> R.string.quick_action_new_layer
+        QuickAction.DUPLICATE_LAYER -> R.string.quick_action_duplicate_layer
+        QuickAction.MERGE_DOWN -> R.string.quick_action_merge_down
+        QuickAction.CLEAR_LAYER -> R.string.quick_action_clear_layer
+        QuickAction.DISABLE_TOUCH -> R.string.quick_action_disable_touch
+        QuickAction.TOGGLE_QUICK_COLOR -> R.string.quick_action_toggle_quick_color
+        QuickAction.TOGGLE_QUICK_OKLCH -> R.string.quick_action_toggle_quick_oklch
+        QuickAction.TOGGLE_QUICK_LAYER -> R.string.quick_action_toggle_quick_layer
+        QuickAction.PAN -> R.string.quick_action_pan
+        QuickAction.PLUGIN_WINDOW -> R.string.quick_action_plugin_window
     }
-}
+
+@get:DrawableRes
+val QuickAction.iconRes: Int
+    get() = when (this) {
+        QuickAction.LOCK_VIEW -> R.drawable.ic_lock
+        QuickAction.FLIP_H -> R.drawable.ic_flip_horizontal
+        QuickAction.FLIP_V -> R.drawable.ic_flip_vertical
+        QuickAction.RESET_VIEW -> R.drawable.ic_focus_view
+        QuickAction.ZOOM_IN -> R.drawable.ic_zoom_in
+        QuickAction.ZOOM_OUT -> R.drawable.ic_zoom_out
+        QuickAction.ROTATE_CCW -> R.drawable.ic_rotate_ccw
+        QuickAction.ROTATE_CW -> R.drawable.ic_rotate_cw
+        QuickAction.UNDO -> R.drawable.ic_undo
+        QuickAction.REDO -> R.drawable.ic_redo
+        QuickAction.TOGGLE_ERASER -> R.drawable.ic_eraser
+        QuickAction.ERASER_MODE -> R.drawable.ic_eraser_mode
+        QuickAction.LAST_TOOL -> R.drawable.ic_last_tool
+        QuickAction.PICK_COLOR -> R.drawable.ic_picker
+        QuickAction.SWAP_COLOR -> R.drawable.ic_swap_colors
+        QuickAction.BRUSH_SIZE_INC -> R.drawable.ic_plus
+        QuickAction.BRUSH_SIZE_DEC -> R.drawable.ic_minus
+        QuickAction.ALPHA_LOCK -> R.drawable.ic_alpha_lock
+        QuickAction.NEW_LAYER -> R.drawable.ic_square_plus
+        QuickAction.DUPLICATE_LAYER -> R.drawable.ic_copy
+        QuickAction.MERGE_DOWN -> R.drawable.ic_merge_down
+        QuickAction.CLEAR_LAYER -> R.drawable.ic_clear_layer
+        QuickAction.DISABLE_TOUCH -> R.drawable.ic_touch_off
+        QuickAction.TOGGLE_QUICK_COLOR -> R.drawable.ic_palette
+        QuickAction.TOGGLE_QUICK_OKLCH -> R.drawable.ic_oklch
+        QuickAction.TOGGLE_QUICK_LAYER -> R.drawable.ic_quick_layer
+        QuickAction.PAN -> R.drawable.ic_hand
+        QuickAction.PLUGIN_WINDOW -> R.drawable.ic_plugin
+    }
 
 /** 快捷面板布局模式 */
 enum class QuickActionLayoutMode(val id: String, @param:StringRes val labelRes: Int) {

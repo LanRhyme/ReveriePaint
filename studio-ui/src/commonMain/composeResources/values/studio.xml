@@ -55,7 +55,6 @@
     <string name="save_changes">Save changes?</string>
     <string name="save_prompt">There are unsaved changes in this document.</string>
     <string name="discard">Discard</string>
-    <string name="cancel">Cancel</string>
     <string name="confirm">OK</string>
     <string name="create">Create</string>
     <string name="transparent">Transparent background</string>

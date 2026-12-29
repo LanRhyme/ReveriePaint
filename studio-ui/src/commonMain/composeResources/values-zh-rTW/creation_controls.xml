@@ -1,5 +1,4 @@
 <resources>
-    <string name="cancel">取消</string>
     <string name="clear">清空</string>
     <string name="common_back">返回</string>
     <string name="common_edit">編輯</string>

@@ -3,9 +3,7 @@
     <string name="tool_move">Move selection</string>
     <string name="selection_none">Deselect</string>
     <string name="selection_menu">Selection</string>
-    <string name="copy">Copy</string>
     <string name="cut">Cut</string>
-    <string name="paste">Paste</string>
     <string name="clipboard_error">Cannot access a supported image on the clipboard.</string>
     <string name="alpha_locked">Unlock transparency</string>
     <string name="alpha_lock">Lock transparency</string>

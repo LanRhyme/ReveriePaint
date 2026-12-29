@@ -69,7 +69,7 @@ object QuickMenuLayout {
             QuickMenuSlotOffset(-1f, -0.5f),
         )
         else -> (0 until count).map { i ->
-            val rad = Math.toRadians((-90.0 + i * (360.0 / count)))
+            val rad = (-90.0 + i * (360.0 / count)) * (kotlin.math.PI / 180.0)
             QuickMenuSlotOffset(kotlin.math.cos(rad).toFloat(), kotlin.math.sin(rad).toFloat())
         }
     }

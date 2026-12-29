@@ -30,14 +30,11 @@
     <string name="common_create">揉一个</string>
     <string name="common_help">求助一下</string>
     <string name="confirm">好喵！</string>
-    <string name="cancel">算啦</string>
     <string name="close">关掉</string>
     <string name="reset">从头再来</string>
     <string name="retry">再试一爪</string>
     <string name="failed">呜呜翻车了喵 (｡•́︿•̀｡)</string>
     <string name="clear">统统扫光</string>
-    <string name="copy">变个分身</string>
-    <string name="paste">贴贴</string>
     <string name="back">回去</string>
     <string name="preview">瞄一眼</string>
     <string name="play">跑起来！</string>
@@ -594,7 +591,6 @@
     <string name="shortcut_def_layer_duplicate">变个分身图层</string>
     <string name="shortcut_def_layer_merge_down">向下合并</string>
     <string name="shortcut_def_layer_toggle_vis">显隐当前图层</string>
-    <string name="shortcut_def_disable_touch">关掉画布触控</string>
 
     <!-- Layers -->
     <string name="layer_title">图层</string>
@@ -908,48 +904,21 @@
     <string name="quick_action_tab_actions">操作排序与管理</string>
     <string name="quick_action_tab_style">排布与预览</string>
     <string name="quick_action_ui_scale">面板大小</string>
-    <string name="quick_action_all_added">所有操作都加进来了</string>
     <string name="quick_action_add_all">全都加上</string>
     <string name="quick_action_done">搞定啦</string>
-    <string name="quick_action_reset_default">恢复默认</string>
     <string name="quick_action_layout_row">横向单排</string>
     <string name="quick_action_layout_column">纵向单排</string>
     <string name="quick_action_layout_grid_2">2 列网格</string>
     <string name="quick_action_layout_grid_3">3 列网格</string>
-    <string name="quick_action_lock_view">固定视角</string>
-    <string name="quick_action_flip_h">视图翻转·横</string>
-    <string name="quick_action_flip_v">视图翻转·纵</string>
-    <string name="quick_action_reset_view">居中回正</string>
-    <string name="quick_action_zoom_in">放大画布</string>
-    <string name="quick_action_zoom_out">缩小画布</string>
-    <string name="quick_action_rotate_ccw">左转 15°</string>
-    <string name="quick_action_rotate_cw">右转 15°</string>
-    <string name="quick_action_undo">倒退一爪</string>
-    <string name="quick_action_redo">重新抓一爪</string>
-    <string name="quick_action_toggle_eraser">画笔/橡皮</string>
-    <string name="quick_action_last_tool">上个工具</string>
-    <string name="quick_action_pick_color">快速吸色</string>
-    <string name="quick_action_swap_color">交换颜色</string>
-    <string name="quick_action_brush_size_inc">放大笔刷</string>
-    <string name="quick_action_brush_size_dec">缩小笔刷</string>
-    <string name="quick_action_alpha_lock">Alpha锁</string>
-    <string name="quick_action_new_layer">加一层</string>
-    <string name="quick_action_duplicate_layer">变个分身图层</string>
-    <string name="quick_action_merge_down">向下合并</string>
-    <string name="quick_action_clear_layer">统统扫光图层</string>
-    <string name="quick_action_disable_touch">禁用触控</string>
 
     <!-- Quick Color Strings -->
-    <string name="quick_action_pan">挪动画布</string>
     <string name="tool_quick_color">快捷颜色</string>
     <string name="quick_color_window_title">快捷颜色</string>
-    <string name="quick_action_toggle_quick_color">快捷颜色</string>
     <string name="quick_color_swap">前景背景对调</string>
     <string name="quick_color_eyedropper">吸管取色</string>
 
     <!-- Quick OKLCH Strings -->
     <string name="tool_quick_oklch">OKLCH 调色</string>
-    <string name="quick_action_toggle_quick_oklch">OKLCH 调色</string>
     <string name="oklch_view_lc">切片</string>
     <string name="oklch_view_wheel">色轮</string>
     <string name="oklch_view_sliders">滑块</string>
@@ -968,7 +937,6 @@
     <!-- Quick Layer Strings -->
     <string name="tool_quick_layer">快捷图层</string>
     <string name="quick_layer_window_title">快捷图层</string>
-    <string name="quick_action_toggle_quick_layer">快捷图层</string>
     <string name="quick_layer_open_full_panel">展开图层面板</string>
     <string name="quick_layer_opacity_format">不透明度 %1$d%%</string>
     <string name="quick_layer_new">加一层</string>
@@ -1819,7 +1787,6 @@
     <string name="stylus_action_flip">翻转视图</string>
     <string name="stylus_action_layer_prev">往上一层</string>
     <string name="stylus_action_layer_next">往下一层</string>
-    <string name="stylus_action_quick_menu">快捷菜单</string>
     <string name="stylus_action_ref_window">参考图浮窗</string>
     <string name="stylus_action_pan">挪动画布</string>
     <string name="stylus_xiaomi_title">小米触控笔专属设置</string>
@@ -2611,27 +2578,12 @@
 
     <string name="settings_three_finger_edit_title">三指下滑打开编辑菜单</string>
     <string name="settings_three_finger_edit_desc">三指一起往下滑打开快捷菜单；轻点还是重新抓一爪喵</string>
-    <string name="canvas_edit_title">快捷菜单</string>
-    <string name="canvas_edit_customize">自定义快捷菜单</string>
-    <string name="canvas_edit_customize_hint">加几个常用操作，用上下箭头排顺序，至少留一项喵</string>
-    <string name="canvas_edit_selected_tab">已选 (%1$d)</string>
-    <string name="canvas_edit_available_tab">添加 (%1$d)</string>
     <string name="canvas_edit_add">添加%1$s</string>
-    <string name="canvas_edit_save">藏好</string>
-    <string name="canvas_edit_no_pixels">当前图层没有能复制的像素，或者不是普通像素图层喵 (´･ω･`)</string>
-    <string name="canvas_edit_cut">叼走</string>
-    <string name="canvas_edit_loading">正在读取可用操作…</string>
-    <string name="canvas_edit_unavailable">此版本暂不支持画布剪贴板</string>
-    <string name="canvas_edit_selection_hint">剪切与复制当前图层选区里的内容喵</string>
-    <string name="canvas_edit_layer_hint">剪切与复制当前图层画布里的内容喵</string>
-    <string name="canvas_edit_clipboard_hint">只在当前画作内粘贴，每次粘贴生成新图层喵</string>
     <string name="toast_project_save_failed">没藏好，改动还没保存，再试一次喵 (｡•́︿•̀｡)</string>
 
     <!-- Canvas View Lock & Krita Weighted Smoothing -->
     <string name="toast_view_locked">视图钉住啦喵</string>
     <string name="toast_view_unlocked">视图松开啦喵</string>
-    <string name="toast_canvas_touch_disabled">画布触控关掉啦喵</string>
-    <string name="toast_canvas_touch_enabled">画布触控回来啦喵</string>
     <string name="canvas_view_lock">钉住视图</string>
     <string name="canvas_view_unlock">松开视图</string>
     <string name="settings_stroke_smoothing_advanced">高级</string>
@@ -2677,8 +2629,6 @@
     <string name="quick_shape_context_changed">画布已变化，形状编辑已结束喵</string>
     <string name="quick_shape_failed">形状未能写入，请重试或保留原笔画喵</string>
     <string name="quick_shape_edit_hint">拖画面移动形状，拖控制点改大小或旋转\n原笔画留着当参考，定好用当前笔刷替换喵</string>
-    <string name="canvas_edit_previous_page">上一页操作</string>
-    <string name="canvas_edit_next_page">下一页操作</string>
 
     <!-- 帧转图层 -->
     <string name="f2l_menu">帧转图层</string>
@@ -2877,8 +2827,6 @@
     <string name="gesture_conflict_toast">手势「%1$s」已从「%2$s」切换至「%3$s」</string>
     <string name="gesture_touch_slide_warning">单指点击与滑动开着，单指平移画布已经自动关掉了喵</string>
 
-    <string name="gesture_action_quick_menu">快捷菜单</string>
-    <string name="gesture_action_quick_menu_desc">呼出六键悬浮快捷编辑菜单喵</string>
     <string name="gesture_action_undo">倒退一爪</string>
     <string name="gesture_action_undo_desc">倒退上一笔绘制或操作喵</string>
     <string name="gesture_action_redo">重新抓一爪</string>
@@ -2991,9 +2939,6 @@
     <string name="gallery_details_type_artwork">单幅画作</string>
     <string name="gallery_details_type_animation">动画工程</string>
     <string name="gallery_toast_path_copied">藏画路径已经拷进剪贴板啦喵</string>
-    <string name="toast_eraser_mode_on">换成橡皮擦啦喵</string>
-    <string name="toast_eraser_mode_off">变回画笔模式啦喵</string>
-    <string name="toast_eraser_mode_require_brush">先挑一个画笔工具喵</string>
     <string name="shortcut_cat_view">视图</string>
     <string name="shortcut_cat_edit">编辑</string>
     <string name="shortcut_cat_selection">选区</string>
@@ -3120,7 +3065,6 @@
     <string name="shortcut_cat_all">全部</string>
     <string name="settings_undo_scrub_bar_title">滑动撤销条</string>
     <string name="settings_undo_scrub_bar_desc">连续倒退或重抓时在底部冒出滑块，左右滑一滑就能快速穿越历史爪印喵</string>
-    <string name="quick_action_eraser_mode">橡皮模式</string>
     <string name="toast_transform_blocks_undo">变换还没结束，先确认或取消再撤销喵</string>
     <string name="toast_transform_cancelled">收爪啦，变换取消了喵</string>
     <string name="brush_import_too_large">画笔包太胖啦 (超过 64MB)，先去电脑上拆瘦一点再叼进来喵</string>
@@ -4471,7 +4415,6 @@
     <string name="shortcut_section_plugin_panels">外掛面板喵</string>
     <string name="shortcut_section_plugin_dialogs">外掛彈窗喵</string>
     <string name="shortcut_section_plugin_filters">外掛濾鏡喵</string>
-    <string name="quick_action_plugin_window">外掛小窗喵</string>
     <string name="color_palette_new_default">新揉的色卡喵</string>
     <string name="color_palette_extracted_default">嗅出來的色卡喵</string>
     <string name="color_palette_builtin_basic">基本色喵</string>
