@@ -3,13 +3,17 @@ package com.reverie.paint.studio
 
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.workspace.*
@@ -21,6 +25,23 @@ import top.reverienook.revo.ui.*
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.graphics.RectangleShape
+
+/** RevoUI handles thumb drags. The toggleable row owns keyboard focus and accessibility. */
+@Composable
+internal fun StudioRowSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    RevoSwitch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = Modifier.focusProperties { canFocus = false }.clearAndSetSemantics {},
+    )
+}
+
+@Composable
+internal fun StudioSwitchSetting(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    RevoSettingRow(title, Modifier.toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange)) {
+        StudioRowSwitch(checked, onCheckedChange)
+    }
+}
 
 @Composable
 internal fun Modifier.railBorder(embedded: Boolean): Modifier =

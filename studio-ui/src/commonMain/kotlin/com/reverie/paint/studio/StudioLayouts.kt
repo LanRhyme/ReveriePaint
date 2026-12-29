@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -134,12 +133,9 @@ fun StudioLayouts(
             ) {
                 StudioStyleOptions(draft) { draft = it }
                 if (studio) {
-                    RevoSettingRow(
-                        stringResource(if (locked) Res.string.layout_locked else Res.string.layout_unlocked),
-                        Modifier.toggleable(locked, role = Role.Switch) {
-                            onWorkspaceChange(workspace.copy(locked = it))
-                        },
-                    ) { RevoSwitch(locked, onCheckedChange = null) }
+                    StudioSwitchSetting(
+                        stringResource(if (locked) Res.string.layout_locked else Res.string.layout_unlocked), locked,
+                    ) { onWorkspaceChange(workspace.copy(locked = it)) }
                     if (locked) {
                         Text(stringResource(Res.string.layout_lock_hint), color = colors.subText, fontSize = 13.sp)
                     }

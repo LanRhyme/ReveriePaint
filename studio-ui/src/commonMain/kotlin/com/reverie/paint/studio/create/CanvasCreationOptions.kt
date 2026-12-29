@@ -22,6 +22,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.studio.StudioRowSwitch
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -221,7 +222,7 @@ fun CanvasOption(
                 CanvasOptionHint(hint, colors.subText)
             }
         }
-        RevoSwitch(checked = checked, onCheckedChange = null)
+        StudioRowSwitch(checked, onChecked)
     }
 }
 

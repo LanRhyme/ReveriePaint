@@ -18,6 +18,8 @@ import com.reverie.paint.model.Point2D
 import com.reverie.paint.model.QuickShapeResult
 import com.reverie.paint.model.QuickShapeType
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -2053,8 +2055,11 @@ class PaintingPanelSceneTest {
             state.presets.customMaskTips = mapOf(mask to "Stencil")
             select(mask)
         }
+        val window = object : WindowInfo { override val isWindowFocused = true }
         Panel(860, 1200) {
-            RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushWorkbench(state, {}) }
+            CompositionLocalProvider(LocalWindowInfo provides window) {
+                RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushWorkbench(state, {}) }
+            }
         }.use { panel ->
             panel.click(Res.string.brush_studio_tab_masking)
             panel.settleBrushTab()
@@ -2115,8 +2120,21 @@ class PaintingPanelSceneTest {
             panel.click(Res.string.brush_studio_tip_flip_y)
             assertEquals(stencil.copy(flipY = true), state.rasterSurface)
             panel.click(Res.string.brush_studio_tip_flip_x)
-            panel.click(Res.string.brush_studio_masking_enable)
-            assertEquals(square.copy(masking = false, maskTip = mask, flipY = true), state.rasterSurface)
+            val maskLabel = runBlocking { getString(Res.string.brush_studio_masking_enable) }
+            val switch = panel.text(maskLabel).boundsInRoot
+            val on = Offset(switch.right - 14f, switch.center.y)
+            val off = on - Offset(20f, 0f)
+            val imported = square.copy(maskTip = mask, flipY = true)
+            panel.pointer(PointerEventType.Press, on)
+            panel.pointer(PointerEventType.Move, off)
+            assertEquals(imported, state.rasterSurface)
+            panel.pointer(PointerEventType.Move, on)
+            panel.pointer(PointerEventType.Release, on)
+            assertEquals(imported, state.rasterSurface)
+            panel.pointer(PointerEventType.Press, on)
+            panel.pointer(PointerEventType.Move, off)
+            panel.pointer(PointerEventType.Release, off)
+            assertEquals(imported.copy(masking = false), state.rasterSurface)
             val flip = runBlocking { getString(Res.string.brush_studio_tip_flip_y) }
             assertNull(panel.findControl {
                 it.getOrNull(SemanticsProperties.Text)?.any { label -> label.text == flip } == true

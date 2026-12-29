@@ -17,7 +17,6 @@ import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import top.reverienook.revo.ui.RevoSwitch
 import top.reverienook.revo.ui.RevoTheme
 
 enum class StudioTab(val titleRes: StringResource, val iconRes: DrawableResource) {
@@ -76,7 +75,7 @@ fun StudioSwitchItem(
             }
         }
         Spacer(Modifier.width(10.dp))
-        RevoSwitch(checked = checked, onCheckedChange = null)
+        StudioRowSwitch(checked, onCheckedChange)
     }
 }
 

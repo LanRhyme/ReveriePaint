@@ -2,11 +2,9 @@
 package com.reverie.paint.studio
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.semantics.Role
 import com.reverie.paint.model.FloatingUiConfig
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.model.workspace.topBarActions
@@ -30,20 +28,14 @@ internal fun StudioStyleOptions(style: StudioLayoutStyle, update: (StudioLayoutS
     ) { mode, modifier ->
         StudioModePreview(mode, style.floating, style.leftHand, modifier, style.tools)
     }
-    @Composable
-    fun toggle(title: String, value: Boolean, change: (Boolean) -> Unit) {
-        RevoSettingRow(title, Modifier.toggleable(value, role = Role.Switch, onValueChange = change)) {
-            RevoSwitch(value, onCheckedChange = null)
-        }
-    }
-    toggle(stringResource(Res.string.style_status), style.status) { update(style.copy(status = it)) }
+    StudioSwitchSetting(stringResource(Res.string.style_status), style.status) { update(style.copy(status = it)) }
     if (style.mode != WorkspaceMode.STUDIO) {
-        toggle(stringResource(Res.string.layout_panel_pinning), style.panelPinning) {
+        StudioSwitchSetting(stringResource(Res.string.layout_panel_pinning), style.panelPinning) {
             update(style.copy(panelPinning = it))
         }
     }
     if (style.mode == WorkspaceMode.ATTACHED) {
-        toggle(stringResource(Res.string.layout_left), style.leftHand) { update(style.copy(leftHand = it)) }
+        StudioSwitchSetting(stringResource(Res.string.layout_left), style.leftHand) { update(style.copy(leftHand = it)) }
     }
     if (style.mode == WorkspaceMode.FLOATING) {
         var editing by remember { mutableStateOf(false) }
