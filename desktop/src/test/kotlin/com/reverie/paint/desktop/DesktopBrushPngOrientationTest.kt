@@ -69,7 +69,11 @@ class DesktopBrushPngOrientationTest {
                 val asset = store.install(source)
                 assertEquals(asset, store.install(upright))
                 val restored = library(pattern)
-                assertEquals("Stencil", restored.restore()[asset.filename])
+                // Each orientation produces different pixels from the same original filename.
+                val digest = asset.filename.substringAfterLast('_').take(8)
+                val expectedLabel = if (index == 0) "Stencil" else "Stencil_$digest"
+                assertEquals(expectedLabel, asset.label)
+                assertEquals(expectedLabel, restored.restore()[asset.filename])
                 val image = restored.image(asset.filename)
                 assertEquals(w to h, image.width to image.height)
                 assertContentEquals(expected, image.getRGB(0, 0, w, h, null, 0, w))

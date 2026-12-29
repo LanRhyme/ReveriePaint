@@ -102,7 +102,10 @@ internal class StudioPickerImport(private val library: StudioPresets, private va
                 if (pending <= ignoredThrough) return@result
                 ignoredThrough = pending
                 if (filename != null) {
-                    if (pattern) name = library.customPatterns[filename] ?: filename
+                    if (pattern) {
+                        name = library.customPatterns[filename]?.let { "$it.${filename.substringAfterLast('.')}" }
+                            ?: filename
+                    }
                     onSelect(filename)
                 }
                 succeeded = filename != null

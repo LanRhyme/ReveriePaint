@@ -1690,7 +1690,7 @@ class PaintingPanelSceneTest {
             if (pattern) library.importPattern = choose else library.importMaskTip = choose
             val button = if (pattern) Res.string.brush_studio_pattern_import else Res.string.brush_studio_tip_import_btn
             val success = runBlocking {
-                if (pattern) getString(Res.string.brush_studio_pattern_toast_imported, "Stencil")
+                if (pattern) getString(Res.string.brush_studio_pattern_toast_imported, "Stencil.png")
                 else getString(Res.string.brush_studio_toast_tip_imported)
             }
             val failure = runBlocking {

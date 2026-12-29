@@ -56,10 +56,10 @@ internal class DesktopBrushAssetStore(
         val target = runtime()
         if (!Files.isDirectory(folder.toPath(), NOFOLLOW_LINKS)) return emptyMap()
         val result = linkedMapOf<String, String>()
-        for (file in folder.listFiles().orEmpty().sortedBy { it.name }) {
-            val match = stored.matchEntire(file.name) ?: continue
-            val (digest, label, extension) = match.destructured
-            if (pattern && extension != "png") continue
+        val labels = StoredLabels(folder.listFiles() ?: return emptyMap())
+        for ((file, label) in labels.entries) {
+            val digest = file.name.substringBefore('_')
+            val extension = file.extension
             try {
                 val bytes = fileIO(FileError.DAMAGED) {
                     val data = readCopy(file.toPath())
@@ -128,7 +128,8 @@ internal class DesktopBrushAssetStore(
         val extension = name.substringAfterLast('.')
         val file = runtime()?.resolve(name) ?: run {
             valid(Files.isDirectory(folder.toPath(), NOFOLLOW_LINKS))
-            findStored(name.removePrefix(prefix).substringBefore('.'), extension, FileError.DAMAGED)
+            val files = folder.listFiles() ?: fail(FileError.DAMAGED)
+            findStored(files, name.removePrefix(prefix).substringBefore('.'), extension)
                 ?.toPath() ?: fail(FileError.DAMAGED)
         }
         val bytes = readCopy(file)
@@ -136,8 +137,8 @@ internal class DesktopBrushAssetStore(
         return bytes
     }
 
-    private fun findStored(digest: String, extension: String, error: FileError) =
-        (folder.listFiles() ?: fail(error)).firstOrNull {
+    private fun findStored(files: Array<File>, digest: String, extension: String) =
+        files.firstOrNull {
             it.name.startsWith("${digest}_") && it.extension == extension && stored.matches(it.name)
         }
 
@@ -197,13 +198,44 @@ internal class DesktopBrushAssetStore(
             if (!Files.isDirectory(folder.toPath(), NOFOLLOW_LINKS)) fail(FileError.WRITE)
             var selected: ImportedBrushAsset? = null
             withLibraryLock(guard) {
-                val old = findStored(digest, extension, FileError.WRITE)
+                val files = folder.listFiles() ?: fail(FileError.WRITE)
+                val old = findStored(files, digest, extension)
                 if (old != null && !readCopy(old.toPath()).contentEquals(bytes)) fail(FileError.CHANGED)
+                val labels = StoredLabels(files)
+                val chosen = if (old == null) labels.claim(label, digest, extension) else labels.entries.getValue(old)
                 val name = stage(target, digest, extension, bytes)
-                if (old == null) atomicWrite(folder.resolve("${digest}_$label.$extension")) { it.write(bytes) }
-                selected = ImportedBrushAsset(name, old?.nameWithoutExtension?.substringAfter('_') ?: label)
+                if (old == null) atomicWrite(folder.resolve("${digest}_$chosen.$extension")) { it.write(bytes) }
+                selected = ImportedBrushAsset(name, chosen)
             }
             checkNotNull(selected)
+        }
+    }
+
+    /** Older libraries can contain duplicate labels. Resolve them in stable order without renaming files. */
+    private inner class StoredLabels(files: Array<File>) {
+        private val taken = mutableSetOf<String>()
+        val entries = linkedMapOf<File, String>()
+
+        init {
+            for (file in files.sortedBy { it.name }) {
+                val match = stored.matchEntire(file.name) ?: continue
+                val (digest, label, extension) = match.destructured
+                if (pattern && extension != "png") continue
+                entries[file] = claim(label, digest, extension)
+            }
+        }
+
+        // Match Android ResourceStore's name_<digest>[_n] convention using the desktop content ID.
+        fun claim(label: String, digest: String, extension: String): String {
+            if (taken.add("$label.$extension")) return label
+            val suffix = "_${digest.take(8)}"
+            var n = 1
+            while (true) {
+                val tail = if (n == 1) suffix else "${suffix}_$n"
+                val candidate = label.take(48 - tail.length).removeSuffixIfSurrogate() + tail
+                if (taken.add("$candidate.$extension")) return candidate
+                n++
+            }
         }
     }
 
