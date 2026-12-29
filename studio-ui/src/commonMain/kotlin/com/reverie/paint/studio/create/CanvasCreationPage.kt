@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -107,7 +108,7 @@ fun CanvasCreationPage(
             deleting = null
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(colors.bg)) {
+    CreationLayout {
         val wide = maxWidth >= 640.dp
         val current = if (wide && section == CreateSection.Custom) lastPresetSection else section
         val inspect = wide || current == CreateSection.Custom
@@ -205,5 +206,12 @@ fun CanvasCreationPage(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun CreationLayout(content: @Composable BoxWithConstraintsScope.() -> Unit) {
+    CompositionLocalProvider(LocalCreationLineHeight provides LocalTextStyle.current.lineHeight) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(RevoTheme.colors.bg), content = content)
     }
 }

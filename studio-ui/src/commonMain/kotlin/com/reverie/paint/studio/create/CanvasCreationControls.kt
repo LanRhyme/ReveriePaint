@@ -14,15 +14,19 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.*
@@ -32,6 +36,33 @@ import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.painterResource
 import top.reverienook.revo.ui.*
+
+// The Android host leaves this unspecified and uses its native paragraph metrics.
+internal val LocalCreationLineHeight = staticCompositionLocalOf { TextUnit.Unspecified }
+
+@Composable
+private fun CreationLabel(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    fontSize: TextUnit,
+    fontWeight: FontWeight? = null,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip,
+) {
+    val body = LocalTextStyle.current
+    val line = LocalCreationLineHeight.current
+    // Skia adds font-dependent leading to explicit line heights for fallback glyphs.
+    // Center the natural text inside the theme line, allowing taller glyphs to expand it.
+    val frame = if (line.isSp) {
+        modifier.heightIn(min = with(LocalDensity.current) { line.toDp() }).wrapContentHeight()
+    } else modifier
+    Text(
+        text, frame, color = color, fontSize = fontSize, fontWeight = fontWeight,
+        maxLines = maxLines, overflow = overflow,
+        style = if (line.isSp) body.copy(lineHeight = TextUnit.Unspecified) else body,
+    )
+}
 
 @Composable
 fun CanvasPresetList(
@@ -102,23 +133,23 @@ fun PaperCanvasPreview(
             infinite = infinite,
         )
         Column(Modifier.weight(0.62f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
+            CreationLabel(
                 if (infinite) stringResource(Res.string.infinite_canvas_name) else ratioLabel,
                 color = colors.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(
+            CreationLabel(
                 "$widthVal × $heightVal px",
                 color = colors.text, fontWeight = FontWeight.Medium, fontSize = 13.sp,
             )
-            Text(
+            CreationLabel(
                 if (infinite) stringResource(Res.string.create_initial_frame)
                 else paintingPlural(Res.plurals.create_max_layers_desc, maxLayers, maxLayers),
                 color = if (!infinite && maxLayers < 10) colors.warning else colors.subText,
                 fontSize = 12.sp,
             )
             if (!infinite && maxLayers < 10) {
-                Text(stringResource(Res.string.create_layer_warning_low), color = colors.warning, fontSize = 11.sp)
+                CreationLabel(stringResource(Res.string.create_layer_warning_low), color = colors.warning, fontSize = 11.sp)
             }
             RevoSegmentedBar(
                 count = 2,
@@ -200,7 +231,7 @@ fun CanvasDimensionsCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
+            CreationLabel(
                 stringResource(Res.string.create_size_and_res),
                 modifier = Modifier.padding(end = 8.dp),
                 color = colors.text,
@@ -259,7 +290,7 @@ fun CanvasDimensionsCard(
 
         if (convertedHint.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
-            Text(
+            CreationLabel(
                 text = convertedHint,
                 color = colors.subText,
                 fontSize = 11.sp,
@@ -275,7 +306,7 @@ fun CanvasDimensionsCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(stringResource(Res.string.create_dpi_label), color = colors.subText, fontSize = 12.sp)
+            CreationLabel(stringResource(Res.string.create_dpi_label), color = colors.subText, fontSize = 12.sp)
 
             Row(
                 modifier = Modifier
@@ -289,7 +320,7 @@ fun CanvasDimensionsCard(
                     NumberInputSpec(ppi, MIN_CANVAS_DPI.toDouble()..MAX_CANVAS_DPI.toDouble(), unit = "DPI"),
                     Modifier.width(46.dp).heightIn(min = 24.dp),
                 ) { onPpiChange(it.toInt().toString()) }
-                Text(
+                CreationLabel(
                     text = "DPI",
                     color = colors.subText,
                     fontSize = 11.sp,
@@ -316,7 +347,7 @@ fun CanvasDimensionsCard(
                         .padding(vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
+                    CreationLabel(
                         "$ppiOption",
                         color = if (isSelected) colors.onAccent else colors.text,
                         fontSize = 11.sp,
@@ -331,7 +362,7 @@ fun CanvasDimensionsCard(
 @Composable
 fun CreateButton(onCreate: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     RevoTextButton(onClick = onCreate, enabled = enabled, modifier = modifier.heightIn(min = 48.dp), primary = true) {
-        Text(stringResource(Res.string.create_title), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        CreationLabel(stringResource(Res.string.create_title), fontSize = 14.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -350,7 +381,7 @@ fun CreateCanvasActions(
             contentColor = RevoTheme.colors.text,
         ) {
             Icon(painterResource(Res.drawable.ic_bookmark_plus), null, Modifier.size(16.dp))
-            Text(stringResource(Res.string.create_save_preset_btn), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            CreationLabel(stringResource(Res.string.create_save_preset_btn), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
         CreateButton(onCreate, Modifier.weight(0.55f), enabled)
     }
@@ -396,7 +427,7 @@ private fun CanvasPresetCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
+                CreationLabel(
                     text = item.name,
                     modifier = Modifier.weight(1f, fill = false),
                     maxLines = 1,
@@ -417,7 +448,7 @@ private fun CanvasPresetCard(
                             .background(colors.warning.copy(alpha = 0.15f))
                             .padding(horizontal = 5.dp, vertical = 2.dp)
                     ) {
-                        Text(
+                        CreationLabel(
                             stringResource(Res.string.create_large_canvas_tag),
                             color = colors.warning,
                             fontSize = 10.sp,
@@ -431,7 +462,7 @@ private fun CanvasPresetCard(
             } else item.description
             if (description.isNotEmpty()) {
                 Spacer(Modifier.height(3.dp))
-                Text(
+                CreationLabel(
                     text = description,
                     overflow = TextOverflow.Ellipsis,
                     color = colors.subText,
@@ -444,14 +475,14 @@ private fun CanvasPresetCard(
         Spacer(Modifier.width(12.dp))
 
         Column(horizontalAlignment = Alignment.End) {
-            Text(
+            CreationLabel(
                 text = "$frameWidth × $frameHeight",
                 color = colors.text,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium
             )
             Spacer(Modifier.height(3.dp))
-            Text(
+            CreationLabel(
                 text = if (item.isInfinite) stringResource(Res.string.create_initial_frame)
                 else paintingPlural(Res.plurals.create_preset_stat_format, maxLayers, item.defaultPpi, maxLayers),
                 color = colors.subText,
@@ -529,7 +560,7 @@ private fun SizeInputField(
     val allowDecimal = unit != CanvasUnit.PX
     val colors = RevoTheme.colors
     Column(modifier = modifier) {
-        Text(
+        CreationLabel(
             "$label · ${unit.symbol}", color = colors.subText, fontSize = 11.sp,
             modifier = Modifier.padding(start = 4.dp),
         )

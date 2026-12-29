@@ -12,6 +12,8 @@ import com.reverie.paint.studio.create.CanvasCreationPage
 import com.reverie.paint.studio.create.TemplateBrowser
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.StringResource
@@ -26,7 +28,9 @@ class StudioCreateSceneTest {
         val animation: Boolean = false, val pigment: Boolean = false,
     )
 
-    private class Editor(width: Int = 1320, height: Int = 900, dark: Boolean = false) : AutoCloseable {
+    private class Editor(
+        width: Int = 1320, height: Int = 900, dark: Boolean = false, density: Density = Density(1.5f),
+    ) : AutoCloseable {
         var created: Created? = null
         var cancelled = false
         var backAction: (() -> Unit)? = null
@@ -38,7 +42,7 @@ class StudioCreateSceneTest {
         var importCategory: String? = null
         private val paper = CanvasTemplate("paper", "Paper 12", "Boards", "template.ora")
         private var catalog by mutableStateOf(TemplateCatalog().adding(paper))
-        private val scene = ImageComposeScene(width, height, Density(1.5f)) {
+        private val scene = ImageComposeScene(width, height, density) {
             RevoTheme(RevoStyle(dark = dark)) {
                 if (visible) CanvasCreationPage(
                     state, 1600, 1100, emptyList(), {}, 8, { _, _ -> 20 },
@@ -172,6 +176,34 @@ class StudioCreateSceneTest {
         Editor().use { ui ->
             ui.click(Res.string.create_title)
             assertEquals(Created(CanvasArea(0, 0, 1600, 1100), false, 300), ui.created)
+        }
+    }
+
+    @Test fun presetLineSpacingDoesNotAccumulateFontFallbackOffsets() {
+        val scales = listOf(Density(1f), Density(1f, 0.85f), Density(1f, 1.3f), Density(1.5f), Density(2f, 1.3f))
+        for (scale in scales) with(scale) {
+            Editor(950.dp.roundToPx(), 620.dp.roundToPx(), density = scale).use { ui ->
+                // Two Material body lines with a 3dp gap, or the thumbnail at small font sizes.
+                val textHeight = 2 * 24.sp.roundToPx() + 3.dp.roundToPx()
+                val height = 2 * 11.dp.roundToPx() + maxOf(44.dp.roundToPx(), textHeight)
+                val stride = height + 8.dp.roundToPx()
+                fun verify() {
+                    val first = ui.named(Res.string.create_preset_current_screen)
+                    val second = ui.named(Res.string.create_preset_square_2k)
+                    val third = ui.named(Res.string.create_preset_square_4k)
+                    assertEquals(height, first.size.height, scale.toString())
+                    assertEquals(height, second.size.height, scale.toString())
+                    assertEquals(first.positionInRoot.y + stride, second.positionInRoot.y, scale.toString())
+                    assertEquals(first.positionInRoot.y + 2 * stride, third.positionInRoot.y, scale.toString())
+                }
+                verify()
+                ui.click(Res.string.create_preset_square_2k)
+                verify()
+                ui.click("72")
+                verify()
+                ui.click(Res.string.create_title)
+                assertEquals(Created(CanvasArea(0, 0, 2048, 2048), false, 72), ui.created)
+            }
         }
     }
 
