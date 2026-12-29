@@ -20,6 +20,16 @@ std::shared_ptr<Raster> makeRaster(int width, int height, Read read)
     return out;
 }
 
+bool isSolid(const Raster &image, Pixel color)
+{
+    Pixel row[MaxSide];
+    for (int y = 0; y < image.height(); ++y) {
+        image.readRow(y, row);
+        if (std::any_of(row, row + image.width(), [color](Pixel p) { return p != color; })) return false;
+    }
+    return true;
+}
+
 size_t documentBytes(const Document &doc)
 {
     return size_t(doc.planeCount()) * doc.width * doc.height * sizeof(Pixel);
@@ -98,6 +108,7 @@ bool DesktopRaster::changeMask(int index, NodeAction action, int value, std::u16
         cost = bytes;
         break;
     case NodeAction::ClearMask:
+        if (isSolid(*layer.mask, 0xffffffffu)) return true;
         target.mask = std::make_shared<Raster>(next.width, next.height, 0xffffffffu);
         cost = bytes;
         break;
@@ -186,15 +197,8 @@ bool DesktopRaster::clearLayerAt(int index)
 {
     if (!canEditWholeLayer(index)) return false;
     // A transparent pixel can still hold RGB data. Clear it too, but keep redo on a blank plane.
-    const auto &image = *m_current.layers[index].image;
-    Pixel row[MaxSide];
-    for (int y = 0; y < m_current.height; ++y) {
-        image.readRow(y, row);
-        if (std::any_of(row, row + m_current.width, [](Pixel value) { return value != 0; })) {
-            commitLayerAt(index, std::make_shared<Raster>(m_current.width, m_current.height));
-            return true;
-        }
-    }
+    if (isSolid(*m_current.layers[index].image, 0)) return true;
+    commitLayerAt(index, std::make_shared<Raster>(m_current.width, m_current.height));
     return true;
 }
 

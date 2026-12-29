@@ -212,6 +212,48 @@ class DesktopTransparencyMaskTest {
     }
 
     @Test
+    fun clearingAnAlreadyWhiteMaskPreservesRedoAndSelection() {
+        colorLayer()
+        assertTrue(Core.setSelection(0, 0, 1, 1))
+        assertTrue(Core.editNode(0, NodeAction.InvertMask))
+        val inverted = Core.info()
+        assertTrue(Core.undo())
+        val before = Core.info()
+        val selection = Core.selectionRevision()
+        assertTrue(before.canRedo)
+        assertTrue(Core.editNode(0, NodeAction.ClearMask))
+        assertEquals(before, Core.info())
+        assertEquals(selection, Core.selectionRevision())
+        assertContentEquals(intArrayOf(-1, -1), pixels(mask = true))
+        assertTrue(Core.redo())
+        assertEquals(inverted, Core.info())
+        assertContentEquals(intArrayOf(black, black), pixels(mask = true))
+        assertContentEquals(intArrayOf(red, red), pixels())
+    }
+
+    @Test
+    fun clearingFindsTheLastMaskPixelBeyondTheSelectionAndIsUndoable() {
+        val layer = LayerInfo(0, "Paint", true, 255, node = LayerNode(maskEnabled = true))
+        val ink = IntArray(65 * 2) { red }
+        val white = IntArray(ink.size) { -1 }
+        val mask = white.copyOf().apply { this[lastIndex] = black }
+        assertTrue(Core.replaceDocument(65, 2, listOf(layer), arrayOf(ink), 0, arrayOf(mask)))
+        assertTrue(Core.editNode(0, NodeAction.SelectMask))
+        assertTrue(Core.setSelection(0, 0, 1, 1))
+        val before = Core.info()
+        assertTrue(Core.editNode(0, NodeAction.ClearMask))
+        val cleared = Core.info()
+        assertEquals(before.undoCount + 1, cleared.undoCount)
+        assertEquals(before.selection, cleared.selection)
+        assertContentEquals(white, pixels(mask = true))
+        assertTrue(Core.editNode(0, NodeAction.ClearMask))
+        assertEquals(cleared, Core.info())
+        assertTrue(Core.undo())
+        assertContentEquals(mask, pixels(mask = true))
+        assertContentEquals(ink, pixels())
+    }
+
+    @Test
     fun missingOrMismatchedPlanesCannotReplaceTheLiveDocument() {
         colorLayer()
         val before = Core.info()
