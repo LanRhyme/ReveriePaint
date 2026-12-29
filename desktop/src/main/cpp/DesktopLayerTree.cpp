@@ -129,9 +129,10 @@ bool Document::resolveNodes(bool editing)
         if (i != active) layer.maskSelected = false;
         if (layer.mask) {
             if (layer.kind != LayerKind::Paint || !layer.mask->fits(width, height) ||
-                layer.maskName.size() > MaxNameLength) return false;
+                layer.maskOpacity < 0 || layer.maskOpacity > 255 || layer.maskName.size() > MaxNameLength) return false;
             ++maskCount;
-        } else if (layer.maskSelected || layer.maskLocked || layer.maskDefaultBlack || !layer.maskName.empty()) {
+        } else if (layer.maskSelected || layer.maskLocked || layer.maskDefaultBlack ||
+                   layer.maskOpacity != 255 || !layer.maskName.empty()) {
             return false;
         }
         if (layer.mapping && layer.kind != LayerKind::Adjustment) return false;
@@ -521,7 +522,7 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
     }
     if (action == NodeAction::FlattenGroup) return flattenGroup(index);
     if ((action >= NodeAction::AddMask && action <= NodeAction::RemoveMask) ||
-        action == NodeAction::LockMask || action == NodeAction::RenameMask) {
+        action == NodeAction::LockMask || action == NodeAction::RenameMask || action == NodeAction::SetMaskOpacity) {
         return changeMask(index, action, value, std::move(name));
     }
     if (action == NodeAction::AddAdjustment || action == NodeAction::AddAdjustmentAbove ||

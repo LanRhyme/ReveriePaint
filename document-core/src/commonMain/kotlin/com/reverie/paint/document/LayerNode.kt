@@ -25,6 +25,8 @@ data class LayerNode(
     val textItems: List<TypographyConfig> = emptyList(),
     /** Coverage outside the saved mask bounds is white unless the mask was inverted. */
     val maskDefaultBlack: Boolean = false,
+    /** The attached mask's own opacity byte, independent of the host and stored coverage. */
+    val maskOpacity: Int = 255,
 ) {
     val adjustment get() = kind == LayerKind.Adjustment
     val group get() = kind == LayerKind.Group
@@ -45,7 +47,7 @@ enum class NodeAction(val code: Int) {
     AddAdjustment(14), AddAdjustmentAbove(15), SetAdjustment(16), FlattenGroup(17),
     StampVisible(18), StampVisibleAbove(19),
     AddMask(20), SelectMask(21), EnableMask(22), InvertMask(23), ClearMask(24), ApplyMask(25), RemoveMask(26),
-    SetBackground(27), LockMask(28), RenameMask(29);
+    SetBackground(27), LockMask(28), RenameMask(29), SetMaskOpacity(30);
 
     val targetsLayer get() = this == MoveInto || this == MoveAbove || this == MoveBelow
 }

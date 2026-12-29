@@ -125,6 +125,7 @@ object ReverieCoreBridge {
     private const val MASK_LOCKED = 1L shl 36
     private const val HAS_TEXT = 1L shl 37
     private const val MASK_DEFAULT_BLACK = 1L shl 38
+    private const val MASK_TRANSPARENCY_SHIFT = 39 // Zero in older snapshots means opacity 255.
 
     private fun blendIndex(mode: String) = LayerBlend.fromId(mode)?.ordinal ?: -1
 
@@ -199,9 +200,10 @@ object ReverieCoreBridge {
                 return false
             }
             if (layer.node.depth !in 0..LayerNode.MAX_DEPTH || layer.opacity !in 0..255 || mode < 0) return false
-            if (layer.colorLabel !in 0..8) return false
+            if (layer.colorLabel !in 0..8 || layer.node.maskOpacity !in 0..255) return false
             if (!layer.node.hasMask &&
-                (layer.node.maskLocked || layer.node.maskDefaultBlack || layer.node.maskName.isNotEmpty())
+                (layer.node.maskLocked || layer.node.maskDefaultBlack || layer.node.maskOpacity != 255 ||
+                    layer.node.maskName.isNotEmpty())
             ) return false
             if (layer.node.maskName.isNotEmpty() && !isSelectionLabel(layer.node.maskName, MAX_NAME_LENGTH)) return false
             val attributes = layer.opacity or
@@ -213,7 +215,8 @@ object ReverieCoreBridge {
                 (if (layer.isReference) REFERENCE else 0) or (if (layer.isBackground) BACKGROUND else 0)
             (attributes.toLong() and 0xffff_ffffL) or (layer.colorLabel.toLong() shl LABEL_SHIFT) or
                 (if (layer.node.maskLocked) MASK_LOCKED else 0L) or
-                (if (layer.node.maskDefaultBlack) MASK_DEFAULT_BLACK else 0L)
+                (if (layer.node.maskDefaultBlack) MASK_DEFAULT_BLACK else 0L) or
+                ((255L - layer.node.maskOpacity) shl MASK_TRANSPARENCY_SHIFT)
         }
         val textLayers = try {
             val ids = mutableSetOf<String>()
@@ -298,6 +301,7 @@ object ReverieCoreBridge {
                     maskSelected = flags and MASK_SELECTED != 0, mapping = mapping,
                     maskLocked = attributes and MASK_LOCKED != 0L,
                     maskDefaultBlack = attributes and MASK_DEFAULT_BLACK != 0L,
+                    maskOpacity = 255 - ((attributes ushr MASK_TRANSPARENCY_SHIFT).toInt() and 255),
                     maskName = if (flags and MASK != 0) layerMaskName(index) else "",
                     textItems = if (attributes and HAS_TEXT != 0L) {
                         decodeLayerText(checkNotNull(layerTextJson(index)))
@@ -327,6 +331,7 @@ object ReverieCoreBridge {
     fun editNode(
         index: Int, action: NodeAction, value: Int = 0, name: String = "", mapping: LayerMapping? = null,
     ) = (action != NodeAction.RenameMask || isSelectionLabel(name, MAX_NAME_LENGTH)) &&
+        (action != NodeAction.SetMaskOpacity || value in 0..255) &&
         (mapping == null || mapping.filter.encode() == value) &&
         changeNode(index, action.code, value, name, mapping?.packet())
 

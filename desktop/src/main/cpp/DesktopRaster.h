@@ -105,7 +105,7 @@ enum class NodeAction {
     DeleteBranches, AddPaintAbove, AddFillAbove, SetAlpha,
     AddAdjustment, AddAdjustmentAbove, SetAdjustment, FlattenGroup, StampVisible, StampVisibleAbove,
     AddMask, SelectMask, EnableMask, InvertMask, ClearMask, ApplyMask, RemoveMask, SetBackground,
-    LockMask, RenameMask
+    LockMask, RenameMask, SetMaskOpacity
 };
 
 // Document history owns the immutable mapping, just like an adjustment's scalar parameters.
@@ -143,6 +143,8 @@ struct Layer {
     bool maskEnabled = true;
     bool maskSelected = false;
     bool maskLocked = false;
+    // The mask node owns this property. Its selection device still stores the original coverage.
+    int maskOpacity = 255;
     // New and imported masks start white outside the canvas. History and copies retain inversions.
     bool maskDefaultBlack = false;
     std::u16string maskName = {}; // Empty keeps the localized default label.

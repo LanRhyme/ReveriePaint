@@ -33,6 +33,69 @@ class DesktopMaskAttributesTest {
 
     private fun pixels(mask: Boolean) = IntArray(2).also { assertTrue(Core.readLayer(0, it, mask)) }
 
+    @Test fun maskOpacityHasIndependentHistoryWithoutChangingCoverageOrTheHost() {
+        create()
+        assertTrue(Core.setLayerOpacity(0, 187))
+        val before = Core.info()
+        val projection = Core.pick(0, 0)
+        assertEquals(255, layer().node.maskOpacity)
+        assertTrue(Core.editNode(0, SetMaskOpacity, 0))
+        val after = Core.info()
+        val host = before.layers.first()
+        assertEquals(host.copy(node = host.node.copy(maskOpacity = 0)), layer())
+        assertEquals(before.active, after.active)
+        assertEquals(before.undoCount + 1, after.undoCount)
+        assertContentEquals(intArrayOf(gray, gray), pixels(mask = true))
+        assertContentEquals(intArrayOf(red, red), pixels(mask = false))
+        assertEquals(projection, Core.pick(0, 0))
+        assertTrue(Core.editNode(0, SetMaskOpacity, 0))
+        assertEquals(after, Core.info())
+        assertTrue(Core.undo())
+        assertEquals(before.copy(redoCount = 1), Core.info())
+        assertTrue(Core.redo())
+        assertEquals(after, Core.info())
+        assertTrue(Core.editNode(0, ApplyMask))
+        assertEquals(LayerNode(), layer().node)
+        assertEquals(projection, Core.pick(0, 0))
+    }
+
+    @Test fun editingMaskPixelsRetainsOpacityUntilTheMaskIsRemoved() {
+        create()
+        assertTrue(Core.editNode(0, SetMaskOpacity, 0))
+        assertTrue(Core.editNode(0, InvertMask))
+        assertEquals(0, layer().node.maskOpacity)
+        assertTrue(Core.editNode(0, ClearMask))
+        assertEquals(0, layer().node.maskOpacity)
+        assertTrue(Core.editNode(0, RemoveMask))
+        assertEquals(LayerNode(), layer().node)
+        assertTrue(Core.editNode(0, AddMask))
+        assertEquals(255, layer().node.maskOpacity)
+    }
+
+    @Test fun maskOpacityRespectsMaskHostAndParentLocksEvenWhenHidden() {
+        create()
+        assertTrue(Core.editNode(0, Group, name = "Group"))
+        assertTrue(Core.editNode(0, EnableMask, 0))
+        assertTrue(Core.editNode(0, SetMaskOpacity, 37))
+        fun checkLocked() {
+            val locked = Core.info()
+            assertFalse(Core.editNode(0, SetMaskOpacity, 255))
+            assertEquals(locked, Core.info())
+        }
+        assertTrue(Core.editNode(0, LockMask, 1))
+        checkLocked()
+        assertTrue(Core.editNode(0, LockMask, 0))
+        for (index in 0..1) {
+            assertTrue(Core.setLayerLocked(index, true))
+            checkLocked()
+            assertTrue(Core.setLayerLocked(index, false))
+        }
+        assertEquals(37, layer().node.maskOpacity)
+        assertTrue(Core.editNode(0, SetMaskOpacity, 255))
+        assertEquals(255, layer().node.maskOpacity)
+        assertEquals(false, layer().node.maskEnabled)
+    }
+
     @Test fun unselectedMaskAttributesHaveIndependentUndoWithoutSelectingOrRenamingTheHost() {
         create()
         assertTrue(Core.setLayerLocked(0, true))
@@ -104,13 +167,25 @@ class DesktopMaskAttributesTest {
         val before = Core.info()
         for (index in listOf(-1, 1, 2)) {
             assertFalse(Core.editNode(index, LockMask, 1))
+            assertFalse(Core.editNode(index, SetMaskOpacity, 127))
             assertFalse(Core.editNode(index, RenameMask, name = name))
+        }
+        for (value in listOf(-1, 256)) {
+            assertFalse(Core.editNode(0, SetMaskOpacity, value))
+            val invalid = layer().copy(node = layer().node.copy(maskOpacity = value))
+            assertFalse(Core.replaceDocument(
+                1, 1, listOf(invalid), arrayOf(intArrayOf(red)), 0, arrayOf(intArrayOf(gray)),
+            ))
         }
         for (value in listOf(-1, 2, 256)) assertFalse(Core.editNode(0, LockMask, value))
         for (invalid in listOf("", "  ", "a\u0000b", "\ud800", "x".repeat(Core.MAX_NAME_LENGTH + 1))) {
             assertFalse(Core.editNode(0, RenameMask, name = invalid))
         }
-        for (node in listOf(LayerNode(maskName = name), LayerNode(maskLocked = true), LayerNode(maskDefaultBlack = true))) {
+        val orphans = listOf(
+            LayerNode(maskName = name), LayerNode(maskLocked = true),
+            LayerNode(maskDefaultBlack = true), LayerNode(maskOpacity = 0),
+        )
+        for (node in orphans) {
             val detached = LayerInfo(0, "Orphan", true, 255, node = node)
             assertFalse(Core.replaceDocument(1, 1, listOf(detached), arrayOf(intArrayOf(red)), 0))
         }
@@ -126,6 +201,8 @@ class DesktopMaskAttributesTest {
         assertTrue(Core.replaceDocument(5, 1, listOf(host), arrayOf(IntArray(5) { red }), 0, arrayOf(original)))
         assertTrue(Core.editNode(0, SelectMask))
         assertTrue(Core.editNode(0, InvertMask))
+        assertTrue(Core.editNode(0, SetMaskOpacity, 73))
+        assertTrue(Core.setLayerOpacity(0, 182))
         assertTrue(Core.flipLayerAt(0, horizontal = true))
         val directory = createTempDirectory("reverie-inverted-mask-").toFile()
         try {
@@ -134,6 +211,8 @@ class DesktopMaskAttributesTest {
             assertTrue(Core.newDocument(1, 1))
             assertTrue(DocumentFiles.open(file))
             assertTrue(layer().node.maskDefaultBlack)
+            assertEquals(73, layer().node.maskOpacity)
+            assertEquals(182, layer().opacity)
             assertFalse(layer().node.maskSelected)
             assertEquals(8, layer().colorLabel)
             assertTrue(Core.editNode(0, SelectMask))

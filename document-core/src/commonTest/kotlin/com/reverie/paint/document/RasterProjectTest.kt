@@ -118,12 +118,16 @@ class RasterProjectTest {
         val masked = LayerNode(maskEnabled = false, maskLocked = true)
         validate(masked)
         validate(masked.copy(maskDefaultBlack = true))
+        validate(masked.copy(maskOpacity = 0))
+        validate(masked.copy(maskOpacity = 127))
         validate(masked.copy(maskName = "🌿".repeat(512)))
         val invalid = listOf(" ", "a\u0000b", "a\u007f", "\ud800", "\udc00", "\uffff", "🌿".repeat(512) + "X")
         val orphaned = listOf(
             LayerNode(maskName = "Detached"), LayerNode(maskLocked = true), LayerNode(maskDefaultBlack = true),
+            LayerNode(maskOpacity = 0),
         )
-        for (node in orphaned + invalid.map { masked.copy(maskName = it) }) {
+        val badOpacity = listOf(masked.copy(maskOpacity = -1), masked.copy(maskOpacity = 256))
+        for (node in orphaned + badOpacity + invalid.map { masked.copy(maskName = it) }) {
             assertEquals(ProjectIssue.DAMAGED, assertFailsWith<ProjectFormatException> { validate(node) }.issue)
         }
     }

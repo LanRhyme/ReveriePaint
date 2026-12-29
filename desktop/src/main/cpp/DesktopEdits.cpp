@@ -84,6 +84,7 @@ bool DesktopRaster::changeMask(int index, NodeAction action, int value, std::u16
         if (!validDimensions(next.width, next.height, next.planeCount() + 1)) return false;
         next.active = index;
         target.maskSelected = true;
+        target.maskOpacity = 255;
         target.maskDefaultBlack = false;
         target.mask = std::make_shared<Raster>(next.width, next.height, 0xffffffffu);
         break;
@@ -96,6 +97,11 @@ bool DesktopRaster::changeMask(int index, NodeAction action, int value, std::u16
         if (name.empty()) return false;
         if (layer.maskName == name) return true;
         target.maskName = std::move(name);
+        break;
+    case NodeAction::SetMaskOpacity:
+        if (value < 0 || value > 255) return false;
+        if (layer.maskOpacity == value) return true;
+        target.maskOpacity = value;
         break;
     case NodeAction::EnableMask:
         if (value != 0 && value != 1) return false;
@@ -127,6 +133,7 @@ bool DesktopRaster::changeMask(int index, NodeAction action, int value, std::u16
         target.maskSelected = false;
         target.maskEnabled = true;
         target.maskLocked = false;
+        target.maskOpacity = 255;
         target.maskDefaultBlack = false;
         target.maskName.clear();
         cost += bytes;
