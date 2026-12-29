@@ -47,6 +47,7 @@ import com.reverie.paint.studio.*
 import com.reverie.paint.studio.create.TemplateDetails
 import com.reverie.paint.studio.home.HomeArtwork
 import com.reverie.paint.studio.resources.Res
+import com.reverie.paint.studio.resources.template_save_success
 import com.reverie.paint.studio.resources.layer_toast_cleared
 import com.reverie.paint.studio.resources.layer_mask_toast_cleared
 import com.reverie.paint.studio.resources.toast_layer_delete_locked
@@ -1733,6 +1734,7 @@ class DesktopSessionTest {
         }
         waitForIo()
         assertNull(session.error)
+        assertEquals(Res.string.template_save_success, state.actions.message)
         assertEquals(before, state.document)
         assertEquals(original, session.target)
         val template = store.load().templates.single()

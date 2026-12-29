@@ -79,6 +79,8 @@ class StudioActions {
         show(label, Res.drawable.ic_copy)
     }
 
+    fun templateSaved() = show(Res.string.template_save_success, Res.drawable.ic_save)
+
     fun noRecentFilter() = show(Res.string.shortcut_no_recent, Res.drawable.ic_image_adjust)
 
     fun viewFlip(horizontal: Boolean, active: Boolean) {

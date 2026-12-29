@@ -35,6 +35,7 @@
     <string name="template_empty_title">还没有模板喵</string>
     <string name="template_import">叼进外部模板</string>
     <string name="template_import_failed">模板没叼进来，检查一下文件格式喵 (；ω；)</string>
+    <string name="template_import_success">模板「%1$s」叼进来啦喵 (=^▽^=)</string>
     <plurals name="template_layer_count_format">
         <item quantity="other">%1$d 层</item>
     </plurals>
@@ -43,6 +44,7 @@
     <string name="template_save_desc_label">备注 (可以不写)</string>
     <string name="template_save_dialog_title">藏成模板</string>
     <string name="template_save_failed">模板没藏好喵 (；ω；)</string>
+    <string name="template_save_success">已经藏进模板库啦喵~ (=^▽^=)</string>
     <string name="template_save_name_label">模板名字</string>
     <string name="template_search_hint">嗅嗅模板名…</string>
     <string name="template_category_comics">漫画</string>

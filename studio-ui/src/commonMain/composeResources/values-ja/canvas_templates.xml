@@ -35,6 +35,7 @@
     <string name="template_empty_title">利用可能なテンプレートがありません</string>
     <string name="template_import">テンプレートをインポート</string>
     <string name="template_import_failed">テンプレートの読み込みに失敗しました。ファイル形式を確認してください</string>
+    <string name="template_import_success">テンプレート「%1$s」を読み込みました</string>
     <plurals name="template_layer_count_format">
         <item quantity="other">%1$d レイヤー</item>
     </plurals>
@@ -43,6 +44,7 @@
     <string name="template_save_desc_label">説明 (省略可能)</string>
     <string name="template_save_dialog_title">テンプレートとして保存</string>
     <string name="template_save_failed">テンプレートの保存に失敗しました</string>
+    <string name="template_save_success">テンプレートライブラリに保存しました</string>
     <string name="template_save_name_label">テンプレート名</string>
     <string name="template_search_hint">テンプレート名を検索...</string>
     <string name="template_category_comics">漫画</string>

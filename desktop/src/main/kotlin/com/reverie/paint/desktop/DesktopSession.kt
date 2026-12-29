@@ -867,6 +867,7 @@ internal class DesktopSession(
         publish {
             state.busy = false
             done()
+            state.actions.templateSaved()
         }
     }
 

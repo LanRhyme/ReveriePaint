@@ -44,6 +44,15 @@ class DesktopTemplateStoreTest {
         assertEquals("independent edits", input.readText())
     }
 
+    @Test fun importReturnsThePublishedNameEvenIfTheCurrentSearchHidesTheCard() {
+        val first = store.importFile(input, "Sketch").templates.single()
+        val next = input.copyTo(File(directory, "画布 01.副本.png"))
+        val updated = store.importFile(next, "Sketch")
+        assertEquals("画布 01.副本", updated.templates.first().name)
+        assertEquals(updated.templates.first(), store.load().templates.first())
+        assertEquals(listOf(first), updated.filtered("Sketch", "原稿"))
+    }
+
     @Test fun anInvalidDocumentDoesNotEnterTheIndexOrLeaveAFileBehind() {
         val old = store.importFile(input, "Sketch")
         input.writeText("invalid")

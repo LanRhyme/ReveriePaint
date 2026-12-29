@@ -35,6 +35,7 @@
     <string name="template_empty_title">暫無模板工程</string>
     <string name="template_import">匯入外部模板</string>
     <string name="template_import_failed">匯入模板失敗，請檢查檔案格式</string>
+    <string name="template_import_success">已成功匯入模板「%1$s」</string>
     <plurals name="template_layer_count_format">
         <item quantity="other">%1$d 圖層</item>
     </plurals>
@@ -43,6 +44,7 @@
     <string name="template_save_desc_label">備註說明 (可選)</string>
     <string name="template_save_dialog_title">儲存為模板</string>
     <string name="template_save_failed">儲存模板失敗</string>
+    <string name="template_save_success">已成功儲存到模板庫</string>
     <string name="template_save_name_label">模板名稱</string>
     <string name="template_search_hint">搜尋模板名稱...</string>
     <string name="template_category_comics">漫畫</string>

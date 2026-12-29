@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import com.reverie.paint.desktop.files.DocumentFiles
@@ -18,10 +23,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoSnackbarHost
+import top.reverienook.revo.ui.RevoSnackbarHostState
 
 @Composable
 internal fun DesktopTemplates(controller: DesktopController, modifier: Modifier, wide: Boolean) {
+    val feedback = remember { RevoSnackbarHostState() }
+    Box(modifier) {
+        TemplateLibrary(controller, wide, feedback)
+        RevoSnackbarHost(feedback, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
+    }
+}
+
+@Composable
+private fun TemplateLibrary(controller: DesktopController, wide: Boolean, feedback: RevoSnackbarHostState) {
     val store = controller.prefs.templateStore
     val session = controller.session
     val scope = rememberCoroutineScope()
@@ -31,20 +48,21 @@ internal fun DesktopTemplates(controller: DesktopController, modifier: Modifier,
     val importTitle = stringResource(Res.string.template_import)
     val exportTitle = stringResource(Res.string.template_export_folder)
 
-    suspend fun refresh(change: () -> TemplateCatalog) {
+    suspend fun refresh(importing: Boolean = false, change: () -> TemplateCatalog): TemplateCatalog? =
         writes.withLock {
             try {
-                catalog = withContext(Dispatchers.IO) { change() }
+                withContext(Dispatchers.IO) { change() }.also { catalog = it }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                session.error = SessionError(Res.string.file_error, failure)
+                if (!importing) session.error = SessionError(Res.string.file_error, failure)
+                null
             }
         }
-    }
-    LaunchedEffect(store) { refresh(store::load) }
+
+    LaunchedEffect(store) { refresh { store.load() } }
     TemplateBrowser(
-        catalog, modifier, wide,
+        catalog, Modifier.fillMaxSize(), wide,
         thumbnail = { item ->
             produceState<ImageBitmap?>(null, item.id) {
                 value = withContext(previewIo) { readRecentPreview(File(item.filePath))?.image }
@@ -56,7 +74,15 @@ internal fun DesktopTemplates(controller: DesktopController, modifier: Modifier,
                     controller.owner, controller.prefs.directory, importTitle, DocumentFiles.openExtensions, false,
                 )
             }) { source ->
-                scope.launch { refresh { store.importFile(source, category) } }
+                scope.launch {
+                    val updated = refresh(importing = true) { store.importFile(source, category) }
+                    // The store prepends the committed template, even if the search hides it.
+                    val imported = updated?.templates?.firstOrNull()
+                    val text = if (imported == null) getString(Res.string.template_import_failed)
+                    else getString(Res.string.template_import_success, imported.name)
+                    feedback.dismiss()
+                    feedback.showSnackbar(text)
+                }
             }
         },
         onOpen = { item ->
