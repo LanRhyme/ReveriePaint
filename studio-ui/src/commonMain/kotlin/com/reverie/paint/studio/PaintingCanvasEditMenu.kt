@@ -51,6 +51,11 @@ import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.glassBorder
 
+internal const val CANVAS_MENU_PAGE_SIZE = 6
+
+internal fun CanvasEditAction.enabledInCanvasMenu(busy: Boolean, capabilities: Int): Boolean =
+    this !is CanvasEditAction.Clipboard || (!busy && capabilities and capability != 0)
+
 /** Floating capsules around the editor entry with smooth burst-in physics animation. */
 @Composable
 fun PaintingCanvasEditMenu(
@@ -66,6 +71,7 @@ fun PaintingCanvasEditMenu(
     visible: Boolean = true,
     hoverIndex: Int = -1,
     clipboardHint: StringResource = Res.string.canvas_edit_clipboard_hint,
+    sliding: Boolean = false,
     onPreviewKeyEvent: (KeyEvent) -> Boolean = { false },
 ) {
     val popupState = rememberPaintingAnchorPopupState(expanded = visible)
@@ -74,9 +80,9 @@ fun PaintingCanvasEditMenu(
     }
 
     val palette = RevoTheme.colors
-    val pages = remember(actions) { actions.ifEmpty { CanvasEditAction.defaults }.chunked(6) }
-    var requestedPage by rememberSaveable { mutableIntStateOf(0) }
-    val page = requestedPage.coerceIn(0, pages.lastIndex)
+    val pages = remember(actions) { actions.ifEmpty { CanvasEditAction.defaults }.chunked(CANVAS_MENU_PAGE_SIZE) }
+    var requestedPage by rememberSaveable(sliding) { mutableIntStateOf(0) }
+    val page = if (sliding) 0 else requestedPage.coerceIn(0, pages.lastIndex)
     val hasClipboard = pages[page].any { it is CanvasEditAction.Clipboard }
     val density = LocalDensity.current
     val windowInfo = LocalWindowInfo.current
@@ -127,10 +133,11 @@ fun PaintingCanvasEditMenu(
     Popup(
         popupPositionProvider = positionProvider,
         onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true),
+        // The canvas owns the initiating contact until it lifts or another pointer cancels it.
+        properties = PopupProperties(focusable = !sliding, dismissOnClickOutside = !sliding),
     ) {
         val focus = remember { FocusRequester() }
-        LaunchedEffect(focus) { focus.requestFocus() }
+        LaunchedEffect(focus, sliding) { if (!sliding && visible) focus.requestFocus() }
         Column(
             modifier = Modifier
                 .width(menuWidth)
@@ -204,7 +211,8 @@ fun PaintingCanvasEditMenu(
                             color = palette.text, fontSize = 12.sp,
                         )
                         IconButton(
-                            onClick = { requestedPage = page + 1 }, enabled = page < pages.lastIndex, colors = colors,
+                            onClick = { requestedPage = page + 1 },
+                            enabled = !sliding && page < pages.lastIndex, colors = colors,
                         ) {
                             Icon(
                                 painterResource(Res.drawable.ic_arrow_left),
@@ -301,7 +309,6 @@ private fun CanvasEditActionButton(
     onClick: () -> Unit,
 ) {
     val palette = RevoTheme.colors
-    val clipboard = action as? CanvasEditAction.Clipboard
     val hoverScale by animateFloatAsState(
         targetValue = if (isHovered) 1.08f else 1.0f,
         animationSpec = RevoTheme.motion.springSpec(dampingRatio = 0.65f, stiffness = 500f),
@@ -325,7 +332,7 @@ private fun CanvasEditActionButton(
             disabledContainerColor = palette.panelHi.copy(alpha = 0.9f),
             disabledContentColor = palette.subText.copy(alpha = 0.6f),
         ),
-        enabled = clipboard == null || (!busy && capabilities and clipboard.capability != 0),
+        enabled = action.enabledInCanvasMenu(busy, capabilities),
         onClick = onClick,
     ) {
         Text(stringResource(action.titleRes), fontSize = 13.sp, textAlign = TextAlign.Center)

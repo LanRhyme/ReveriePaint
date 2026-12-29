@@ -7,8 +7,14 @@ import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.input.key.*
 import com.reverie.paint.model.CanvasEditAction
 import com.reverie.paint.model.QuickAction
+import com.reverie.paint.model.QuickMenuLayout
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.studio.resources.*
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.hypot
+
+private const val SLIDE_THRESHOLD_DP = 48f
 
 /** A desktop document has no Android plugin window. Preserve its slot across backup round trips. */
 private val menuChoices = CanvasEditAction.available.filterNot {
@@ -20,6 +26,10 @@ class StudioCanvasMenu {
     internal val actions by derivedStateOf { saved.filter { it in menuChoices }.ifEmpty { CanvasEditAction.defaults } }
     private var generation = 0L
     internal var visible by mutableStateOf(false)
+        private set
+    internal var sliding by mutableStateOf(false)
+        private set
+    internal var hoverIndex by mutableIntStateOf(-1)
         private set
     internal var customizing by mutableStateOf(false)
         private set
@@ -48,6 +58,7 @@ class StudioCanvasMenu {
     }
 
     internal fun open(input: CanvasInput, at: Offset?) {
+        clearSlide()
         val request = ++generation
         anchor = at
         visible = true
@@ -62,7 +73,47 @@ class StudioCanvasMenu {
         }
     }
 
+    internal fun beginSlide(input: CanvasInput, at: Offset) {
+        if (!at.isFinite) return cancelSlide()
+        open(input, at)
+        sliding = true
+    }
+
+    internal fun slide(delta: Offset, density: Float) {
+        if (!sliding) return
+        if (!delta.isFinite || !density.isFinite() || density <= 0f) return cancelSlide()
+        hoverIndex = if (hypot(delta.x, delta.y) > SLIDE_THRESHOLD_DP * density) {
+            val degrees = (atan2(delta.y.toDouble(), delta.x.toDouble()) * (180.0 / PI)).toFloat()
+            QuickMenuLayout.findHoverIndex(degrees, actions.size.coerceAtMost(CANVAS_MENU_PAGE_SIZE))
+        } else -1
+    }
+
+    internal fun endSlide(delta: Offset, density: Float): CanvasEditAction? {
+        if (!sliding) return null
+        val hovered = actions.getOrNull(hoverIndex)
+        clearSlide()
+        if (!delta.isFinite || !density.isFinite() || density <= 0f) {
+            dismiss()
+            return null
+        }
+        // A tap leaves the menu open. Release confirms only a slot highlighted by a previous move.
+        if (hovered == null || hypot(delta.x, delta.y) < SLIDE_THRESHOLD_DP * density) return null
+        val action = hovered.takeIf { it.enabledInCanvasMenu(busy, capabilities) }
+        dismiss()
+        return action
+    }
+
+    internal fun cancelSlide() {
+        if (sliding) dismiss()
+    }
+
+    private fun clearSlide() {
+        sliding = false
+        hoverIndex = -1
+    }
+
     internal fun dismiss() {
+        clearSlide()
         generation++
         visible = false
         busy = false
@@ -80,11 +131,13 @@ class StudioCanvasMenu {
     }
 }
 
-internal fun StudioState.openCanvasMenu(input: CanvasInput, at: Offset?) {
+internal fun StudioState.openCanvasMenu(input: CanvasInput, at: Offset?, slide: Boolean = false) {
     if (!available(Command.QuickMenu) || canvasMenu.customizing) return
+    val anchor = at?.let { layerHit.origin + it }
+    if (slide && anchor?.isFinite != true) return
     layerHit.dismiss()
     history.dismiss()
-    canvasMenu.open(input, at?.let { layerHit.origin + it })
+    if (slide && anchor != null) canvasMenu.beginSlide(input, anchor) else canvasMenu.open(input, anchor)
 }
 
 fun StudioState.toggleCanvasMenu(input: CanvasInput) {
@@ -105,6 +158,8 @@ internal fun StudioCanvasEditMenu(state: StudioState, execute: (Command) -> Unit
         clipboardAvailable = menu.clipboardAvailable,
         hasSelection = state.document.selection != null,
         visible = menu.visible,
+        sliding = menu.sliding,
+        hoverIndex = menu.hoverIndex,
         clipboardHint = Res.string.canvas_edit_system_clipboard_hint,
         onAction = { action ->
             if (menu.visible) state.executeCanvasAction(action, execute, edit)

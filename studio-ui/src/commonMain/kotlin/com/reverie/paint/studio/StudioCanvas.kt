@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.geometry.isSpecified
 import com.reverie.paint.model.CanvasDecorGeometry
+import com.reverie.paint.model.CanvasEditAction
 import com.reverie.paint.model.DragAction
 import com.reverie.paint.model.QuickShapeViewportGesture
 import com.reverie.paint.model.computeEyedropperOffsetXDp
@@ -95,9 +96,11 @@ fun StudioCanvas(
     modifier: Modifier = Modifier,
     hiddenPointer: PointerIcon = PointerIcon.Default,
     edit: StudioCanvasEdit? = null,
+    onMenuAction: (CanvasEditAction) -> Unit = {},
     onCommand: (Command) -> Unit = {},
 ) {
     val execute = rememberUpdatedState(onCommand)
+    val menuAction = rememberUpdatedState(onMenuAction)
     val tablet = if (edit == null) rememberTabletPressureSource() else null
     val viewport = state.viewport
     val width = state.document.width
@@ -173,7 +176,9 @@ fun StudioCanvas(
             }
             .then(
                 if (edit == null) {
-                    Modifier.pointerHoverIcon(cursor).canvasInput(state, input, brushCursor, wandFlash, execute, tablet)
+                    Modifier.pointerHoverIcon(cursor).canvasInput(
+                        state, input, brushCursor, wandFlash, execute, menuAction, tablet,
+                    )
                 } else Modifier,
             ),
     ) {
@@ -299,7 +304,7 @@ internal fun rememberChecker(): Brush {
     }
 }
 
-private enum class Gesture { None, Captured, Pan, Rotate, HoldRotate, Zoom, Size, Guide, Pending, Draw }
+private enum class Gesture { None, Captured, MenuSlide, Pan, Rotate, HoldRotate, Zoom, Size, Guide, Pending, Draw }
 
 /** Keep only the original sample. Crossing the screen-space slop starts the stroke at that point. */
 internal class PendingCanvasPress(
@@ -323,7 +328,7 @@ private fun StudioSampling.pickerOffset(density: Float) = Offset(
 
 private fun Modifier.canvasInput(
     state: StudioState, input: CanvasInput, cursor: StudioBrushCursor, wandFlash: MutableState<Offset?>,
-    execute: State<(Command) -> Unit>, source: TabletPressureSource?,
+    execute: State<(Command) -> Unit>, menuAction: State<(CanvasEditAction) -> Unit>, source: TabletPressureSource?,
 ): Modifier =
     pointerInput(state, input, source) {
         val doc = FloatArray(2)
@@ -424,6 +429,30 @@ private fun Modifier.canvasInput(
                         navigation = null
                         event.changes.forEach { it.consume() }
                         continue
+                    }
+                    if (gesture == Gesture.MenuSlide) {
+                        val menu = state.canvasMenu
+                        val touch = event.changes.singleOrNull()
+                        if (touch == null || touch.id != pointer || touch.type != PointerType.Touch ||
+                            touch.isConsumed || !touch.position.isFinite || !menu.sliding ||
+                            !state.keyboard.contact || state.busy
+                        ) {
+                            menu.cancelSlide()
+                            state.keyboard.up()
+                            gesture = Gesture.None
+                            // Let another finger start navigation or a pen take over below.
+                        } else {
+                            val delta = touch.position - last
+                            if (touch.pressed) {
+                                menu.slide(delta, density)
+                            } else {
+                                gesture = Gesture.None
+                                state.keyboard.up()
+                                menu.endSlide(delta, density)?.let(menuAction.value)
+                            }
+                            touch.consume()
+                            continue
+                        }
                     }
                     if (gesture == Gesture.Captured) {
                         if (event.changes.none { it.pressed } || !state.keyboard.contact) {
@@ -632,6 +661,18 @@ private fun Modifier.canvasInput(
                                 continue
                             }
                         } else taps.cancel()
+                        if (change.type == PointerType.Touch && primary && action == DragAction.OFF &&
+                            !outside && event.changes.size == 1 && state.sampling.touchSlideMenuEnabled()
+                        ) {
+                            state.openCanvasMenu(input, point, slide = true)
+                            if (state.canvasMenu.sliding) {
+                                taps.cancel()
+                                cursor.clear()
+                                gesture = Gesture.MenuSlide
+                                change.consume()
+                                continue
+                            }
+                        }
                         gesture = if (tool == StudioTool.Zoom) {
                             zoom = if (viewport.locked) null
                             else CanvasZoomDrag(viewport, point, change.uptimeMillis, density)

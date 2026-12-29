@@ -103,6 +103,125 @@ class StudioCanvasMenuTest {
         assertFalse(menu.customizing)
     }
 
+    @Test fun slideRequiresAMoveOutsideTheDensityScaledThresholdAndReleasesTheHighlightedSlot() {
+        val undo = CanvasEditAction.Shortcut(QuickAction.UNDO)
+        val redo = CanvasEditAction.Shortcut(QuickAction.REDO)
+        menu.save(listOf(undo, redo))
+        state.layerHit.origin = Offset(85f, 33f)
+        val start = Offset(270f, 150f)
+        state.openCanvasMenu(input, start, slide = true)
+        assertTrue(menu.sliding && menu.visible)
+        assertEquals(start + state.layerHit.origin, menu.anchor)
+        menu.slide(Offset(-96f, 0f), 2f)
+        assertEquals(-1, menu.hoverIndex)
+        assertNull(menu.endSlide(Offset(-100f, 0f), 2f))
+        assertTrue(menu.visible)
+        assertFalse(menu.sliding)
+        menu.cancelSlide()
+        assertTrue(menu.visible)
+
+        state.openCanvasMenu(input, start, slide = true)
+        menu.slide(Offset(97f, 0f), 2f)
+        assertEquals(1, menu.hoverIndex)
+        menu.slide(Offset(-97f, 0f), 2f)
+        assertEquals(0, menu.hoverIndex)
+        // Android confirms the last highlighted slot even when the up event changes direction.
+        assertEquals<CanvasEditAction?>(undo, menu.endSlide(Offset(96f, 0f), 2f))
+        assertFalse(menu.visible)
+        assertFalse(menu.sliding)
+        assertEquals(-1, menu.hoverIndex)
+        assertNull(menu.endSlide(Offset(-97f, 0f), 2f))
+    }
+
+    @Test fun slidingBackInsideLeavesTheMenuOpenAndCancelOnlyClosesAnActiveSlide() {
+        val out = Offset(0f, -80f)
+        menu.beginSlide(input, Offset.Zero)
+        menu.slide(out, 1f)
+        assertEquals(0, menu.hoverIndex)
+        menu.slide(Offset.Zero, 1f)
+        assertEquals(-1, menu.hoverIndex)
+        menu.slide(out, 1f)
+        assertNull(menu.endSlide(Offset(0f, -47f), 1f))
+        assertTrue(menu.visible && menu.busy)
+        assertFalse(menu.sliding)
+        queries.single()(true, 7)
+        assertEquals(7, menu.capabilities)
+
+        menu.beginSlide(input, Offset.Zero)
+        menu.slide(out, 1f)
+        menu.cancelSlide()
+        queries.last()(true, 7)
+        assertFalse(menu.visible)
+        assertEquals(-1, menu.hoverIndex)
+        assertEquals(0, menu.capabilities)
+        assertNull(menu.endSlide(out, 1f))
+
+        menu.beginSlide(input, Offset.Zero)
+        menu.slide(out, 1f)
+        menu.open(input, null)
+        menu.cancelSlide()
+        assertTrue(menu.visible)
+        assertFalse(menu.sliding)
+        assertEquals(-1, menu.hoverIndex)
+    }
+
+    @Test fun sixDirectionsUseTheFirstPageEvenWithMoreActionsAndPendingClipboardQueries() {
+        val order = QuickAction.DEFAULT_ACTIONS.take(6).map { CanvasEditAction.Shortcut(it) } +
+            CanvasEditAction.Clipboard.PASTE
+        menu.save(order)
+        val directions = listOf(
+            Offset(0f, -80f), Offset(80f, -40f), Offset(80f, 40f),
+            Offset(0f, 80f), Offset(-80f, 40f), Offset(-80f, -40f),
+        )
+        for ((index, delta) in directions.withIndex()) {
+            menu.beginSlide(input, Offset.Zero)
+            assertTrue(menu.busy)
+            menu.slide(delta, 1f)
+            assertEquals(index, menu.hoverIndex)
+            assertEquals(order[index], menu.endSlide(delta, 1f))
+            assertFalse(menu.visible)
+        }
+    }
+
+    @Test fun clipboardSlidesRespectCapabilitiesAtReleaseAndIgnoreLateReplies() {
+        val direction = Offset(100f, 50f) // Copy in the three-action default layout.
+        fun start() {
+            menu.beginSlide(input, Offset.Zero)
+            menu.slide(direction, 1f)
+            assertEquals(1, menu.hoverIndex)
+        }
+        start()
+        assertNull(menu.endSlide(direction, 1f))
+        assertFalse(menu.visible)
+        start()
+        queries.first()(true, 7)
+        assertTrue(menu.busy)
+        queries.last()(true, 2)
+        assertNull(menu.endSlide(direction, 1f))
+        start()
+        queries.last()(false, 7)
+        assertNull(menu.endSlide(direction, 1f))
+        start()
+        queries.last()(true, 1)
+        assertEquals<CanvasEditAction?>(CanvasEditAction.Clipboard.COPY, menu.endSlide(direction, 1f))
+        assertFalse(menu.visible)
+    }
+
+    @Test fun invalidSlideInputCannotExecuteOrLeaveAStuckHighlight() {
+        menu.save(listOf(CanvasEditAction.Shortcut(QuickAction.UNDO)))
+        for (density in listOf(Float.NaN, 0f, -1f, Float.POSITIVE_INFINITY)) {
+            menu.beginSlide(input, Offset.Zero)
+            menu.slide(Offset(0f, -60f), 1f)
+            assertNull(menu.endSlide(Offset(0f, -60f), density))
+            assertFalse(menu.visible)
+            assertEquals(-1, menu.hoverIndex)
+        }
+        menu.beginSlide(input, Offset.Zero)
+        menu.slide(Offset.Unspecified, 1f)
+        assertFalse(menu.sliding)
+        assertFalse(menu.visible)
+    }
+
     @Test fun disableTouchKeepsPenInputAndCanBeReversed() = scene {
         state.sampling.longPressAction = CanvasLongPress.None
         fun tap(type: PointerType) {

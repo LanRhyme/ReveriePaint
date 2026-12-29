@@ -108,6 +108,7 @@ fun StudioWorkspace(
                     StudioCanvas(
                         state, canvasInput, tiles, modifier = if (glass != null) Modifier.hazeSource(glass) else Modifier,
                         hiddenPointer = cursors.hidden, edit = edit, onCommand = onGestureCommand,
+                        onMenuAction = { state.executeCanvasAction(it, onCommand, onLayerEdit) },
                     )
                     if (edit == null) {
                         StudioToolPreviewOverlay(state, Modifier.align(Alignment.Center))

@@ -143,6 +143,7 @@ internal class StudioKeyboard(private val state: StudioState) {
 
     /** Focus loss, cancellation and canvas disposal must leave no captures behind. */
     fun cancel(keepMultiTap: Boolean = false) {
+        state.canvasMenu.cancelSlide()
         if (!keepMultiTap) multiTap.cancel()
         taps.cancel()
         state.layerHit.cancelRequest()

@@ -97,6 +97,15 @@ fun PaintingRotationSettings(
     }
 }
 
+// Desktop persists these two bindings separately. Keep Android's trigger order for reverse lookup.
+internal fun StudioSampling.gestureConfig(): GestureConfig = multiFinger
+    .withTriggerMapping(GestureTrigger.SINGLE_FINGER_LONG_PRESS, GestureAction.fromId(longPressAction.id))
+    .withTriggerMapping(GestureTrigger.SINGLE_FINGER_DOUBLE_TAP, GestureAction.fromId(doubleTapAction.id))
+
+internal fun StudioSampling.touchSlideMenuEnabled(): Boolean =
+    multiFinger.getActionForTrigger(GestureTrigger.SINGLE_FINGER_TOUCH_SLIDE) == GestureAction.QUICK_MENU &&
+        gestureConfig().getTrigger(GestureAction.QUICK_MENU) == GestureTrigger.SINGLE_FINGER_TOUCH_SLIDE
+
 @Composable
 internal fun StudioGestureSettings(state: StudioState, back: () -> Unit) {
     val appearance = state.appearance
@@ -104,12 +113,7 @@ internal fun StudioGestureSettings(state: StudioState, back: () -> Unit) {
     val colors = RevoTheme.colors
     val sampling = state.sampling
     val config = remember(sampling.multiFinger, sampling.longPressAction, sampling.doubleTapAction) {
-        // Single-finger bindings also drive the color settings and are persisted separately on desktop.
-        val hold = GestureAction.fromId(sampling.longPressAction.id)
-        val doubleTap = GestureAction.fromId(sampling.doubleTapAction.id)
-        sampling.multiFinger
-            .withTriggerMapping(GestureTrigger.SINGLE_FINGER_LONG_PRESS, hold)
-            .withTriggerMapping(GestureTrigger.SINGLE_FINGER_DOUBLE_TAP, doubleTap)
+        sampling.gestureConfig()
     }
     var customizing by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
