@@ -98,7 +98,9 @@ private:
 };
 
 // Wire values are shared with LayerNode.kt. Children precede their parent in bottom-first order.
-enum class LayerKind { Paint, Group, Fill, Clone, Adjustment };
+enum class LayerKind { Paint, Group, Fill, Clone, Adjustment, Pattern };
+constexpr int MaxPatternSide = 2048;
+using PatternTile = std::shared_ptr<const std::vector<Pixel>>;
 enum class LayerAlpha { Normal, Clip, Inherit };
 enum class NodeAction {
     Group, Ungroup, MoveInto, MoveOut, AddFill, SetFill, Clone, Rasterize, MoveAbove, MoveBelow,
@@ -154,6 +156,10 @@ struct Layer {
     std::u16string uuid = {};
     int colorLabel = 0;
     TextJson textJson = {};
+    // Retain the complete source even if the canvas is smaller than one repeat.
+    PatternTile pattern = {};
+    int patternWidth() const { return int(argument >> 16); }
+    int patternHeight() const { return int(argument & 0xffff); }
 
     const auto &target() const { return maskSelected ? mask : image; }
     auto &target() { return maskSelected ? mask : image; }
@@ -334,6 +340,7 @@ public:
                            const Mapping &mapping, bool original = false) const;
     bool prepareTextPreview(Document &next, int64_t revision, int64_t layerId, std::shared_ptr<Raster> image) const;
     bool renderDetachedRow(LayerArea &area, const Document &preview, int width, int height, int y, uint8_t *out) const;
+    bool setFillLayerPattern(int index, int width, int height, PatternTile tile);
     bool changeNode(int index, NodeAction action, int value, std::u16string name, const Mapping &mapping = {});
     int findLayersAtPoint(int x, int y, int radius, std::array<int, MaxLayers> &indices);
     bool selectLayer(int index);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "DesktopSelectionBlend.h"
 #include "DesktopRaster.h"
+#include "DesktopPattern.h"
 #include "PixelAlpha.h"
 
 #include <algorithm>
@@ -196,6 +197,12 @@ bool DesktopRaster::flipCanvas(bool horizontal)
     };
     // Mirror all stored planes, including hidden/locked ones. commit rebinds clones to their sources.
     for (auto &layer : next.layers) {
+        if (layer.kind == LayerKind::Pattern) {
+            transformPattern(layer, false, [&](int x, int y) {
+                return horizontal ? std::pair{width - 1 - x, y} : std::pair{x, height - 1 - y};
+            });
+            bytes += size_t(width) * height * sizeof(Pixel);
+        }
         if (layer.kind == LayerKind::Paint) flip(layer.image);
         if (layer.mask) flip(layer.mask);
     }
@@ -309,6 +316,12 @@ bool DesktopRaster::rotateCanvas(bool clockwise)
                          : mask.coverage(m_current.width - 1 - y, x);
     })) return false;
     for (auto &layer : next.layers) {
+        if (layer.kind == LayerKind::Pattern) {
+            transformPattern(layer, true, [&](int x, int y) {
+                return clockwise ? std::pair{y, m_current.height - 1 - x}
+                                 : std::pair{m_current.width - 1 - y, x};
+            });
+        }
         if (layer.kind != LayerKind::Paint) continue;
         const auto rotate = [&](const Raster &plane) {
             return makeRaster(next.width, next.height, [&](int x, int y) {
@@ -336,6 +349,7 @@ bool DesktopRaster::cropCanvas(int x, int y, int width, int height)
         return mask.coverage(x + col, y + row);
     })) return false;
     for (auto &layer : next.layers) {
+        if (layer.kind == LayerKind::Pattern) translatePattern(layer, -x, -y);
         if (layer.kind != LayerKind::Paint) continue;
         const auto crop = [&](const Raster &plane) {
             return makeRaster(width, height, [&](int col, int row) { return plane.pixel(x + col, y + row); });

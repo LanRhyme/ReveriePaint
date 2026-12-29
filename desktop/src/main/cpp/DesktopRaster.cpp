@@ -294,6 +294,10 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
     next.backgroundColor = solidBackground(next, m_current);
     for (const auto &layer : m_current.layers) {
         cost += sizeof(Layer) + (layer.name.size() + layer.uuid.size() + layer.maskName.size()) * sizeof(char16_t);
+        if (layer.pattern) {
+            const int index = next.indexOf(layer.id);
+            if (index < 0 || next.layers[index].pattern != layer.pattern) cost += layer.pattern->size() * sizeof(Pixel);
+        }
         if (layer.textJson) {
             // Only charge the old payload when a replacement or deletion leaves it owned by history.
             const int index = next.indexOf(layer.id);

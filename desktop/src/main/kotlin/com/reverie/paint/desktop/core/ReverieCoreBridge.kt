@@ -336,6 +336,9 @@ object ReverieCoreBridge {
         changeNode(index, action.code, value, name, mapping?.packet())
 
     private external fun layerControls(index: Int): IntArray
+    external fun setFillLayerPattern(index: Int, width: Int, height: Int, pixels: IntArray): Boolean
+    external fun fillLayerPattern(index: Int): IntArray?
+
     private external fun changeNode(index: Int, action: Int, value: Int, name: String, mapping: IntArray?): Boolean
 
     private external fun metadata(): LongArray

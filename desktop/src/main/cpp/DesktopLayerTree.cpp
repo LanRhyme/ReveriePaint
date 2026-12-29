@@ -109,8 +109,31 @@ int DesktopRaster::findLayersAtPoint(int x, int y, int radius, std::array<int, M
     return count;
 }
 
+static std::shared_ptr<Raster> repeatPattern(const Layer &layer, int width, int height)
+{
+    auto result = std::make_shared<Raster>(width, height);
+    const int w = layer.patternWidth(), h = layer.patternHeight();
+    Pixel row[MaxSide];
+    for (int y = 0; y < height; ++y) {
+        const Pixel *source = layer.pattern->data() + (y % h) * w;
+        for (int x = 0; x < width; x += w) std::copy_n(source, std::min(w, width - x), row + x);
+        result->putRow(y, row);
+    }
+    return result;
+}
+
+static bool validPatternBudget(const Document &doc)
+{
+    size_t pixels = 0;
+    for (const auto &layer : doc.layers) {
+        if (layer.pattern) pixels += layer.pattern->size();
+    }
+    return pixels <= MaxPixels;
+}
+
 bool Document::resolveNodes(bool editing)
 {
+    if (!validPatternBudget(*this)) return false;
     // Reading top to bottom, only a group can introduce a deeper child level.
     int maxDepth = 0;
     hasGroups = false;
@@ -135,6 +158,7 @@ bool Document::resolveNodes(bool editing)
                    layer.maskOpacity != 255 || !layer.maskName.empty()) {
             return false;
         }
+        if (bool(layer.pattern) != (layer.kind == LayerKind::Pattern)) return false;
         if (layer.mapping && layer.kind != LayerKind::Adjustment) return false;
         if (layer.textJson) {
             if (layer.kind != LayerKind::Paint || layer.background || layer.textJson->empty() ||
@@ -142,6 +166,13 @@ bool Document::resolveNodes(bool editing)
             hasText = true;
         }
         switch (layer.kind) {
+        case LayerKind::Pattern: {
+            const int w = layer.patternWidth(), h = layer.patternHeight();
+            if (w < 1 || h < 1 || w > MaxPatternSide || h > MaxPatternSide ||
+                layer.pattern->size() != size_t(w * h)) return false;
+            if (!layer.image || !layer.image->fits(width, height)) layer.image = repeatPattern(layer, width, height);
+            break;
+        }
         case LayerKind::Paint:
             if (!layer.image || !layer.image->fits(width, height)) return false;
             break;
@@ -283,6 +314,7 @@ bool DesktopRaster::duplicateLayer(int index, std::u16string name, const std::ve
             if (source >= first && source <= index) copy.sourceId = m_nextId + source - first;
         }
     }
+    if (!validPatternBudget(next)) return false;
     next.active = index + count;
     next.layers[next.active].name = std::move(name);
     commit(std::move(next));
@@ -504,6 +536,26 @@ bool DesktopRaster::flattenGroup(int index)
     return true;
 }
 
+bool DesktopRaster::setFillLayerPattern(int index, int width, int height, PatternTile tile)
+{
+    if (painting() || !hasLayer(index) || !m_current.unlocked(index, true) ||
+        !tile || width < 1 || height < 1 || width > MaxPatternSide || height > MaxPatternSide ||
+        tile->size() != size_t(width * height)) return false;
+    const auto &layer = m_current.layers[index];
+    if (layer.kind != LayerKind::Fill && layer.kind != LayerKind::Pattern) return false;
+    const Pixel dimensions = Pixel(width << 16 | height);
+    if (layer.pattern && layer.argument == dimensions && *tile == *layer.pattern) return true;
+    auto next = m_current;
+    auto &destination = next.layers[index];
+    destination.kind = LayerKind::Pattern;
+    destination.argument = dimensions;
+    destination.pattern = std::move(tile);
+    destination.image.reset();
+    if (!validPatternBudget(next)) return false;
+    commit(std::move(next), size_t(m_current.width) * m_current.height * sizeof(Pixel));
+    return true;
+}
+
 bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16string name, const Mapping &mapping)
 {
     if (mapping && action != NodeAction::AddAdjustment && action != NodeAction::AddAdjustmentAbove &&
@@ -613,8 +665,10 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
         moveBranch(next, first, index, parent + 1);
         break;
     case NodeAction::SetFill:
-        if (selected.kind != LayerKind::Fill) return false;
-        if (selected.argument == Pixel(value)) return true;
+        if (selected.kind != LayerKind::Fill && selected.kind != LayerKind::Pattern) return false;
+        if (selected.kind == LayerKind::Fill && selected.argument == Pixel(value)) return true;
+        layers[index].kind = LayerKind::Fill;
+        layers[index].pattern.reset();
         layers[index].argument = Pixel(value);
         layers[index].image.reset();
         cost = size_t(next.width) * next.height * sizeof(Pixel);
@@ -648,7 +702,9 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
             next.active = std::max(0, index - 1);
             break;
         }
-        if (selected.kind != LayerKind::Clone && selected.kind != LayerKind::Fill) return false;
+        if (selected.kind != LayerKind::Clone && selected.kind != LayerKind::Fill &&
+            selected.kind != LayerKind::Pattern) return false;
+        layers[index].pattern.reset();
         layers[index].kind = LayerKind::Paint;
         layers[index].sourceId = 0;
         layers[index].argument = 0;

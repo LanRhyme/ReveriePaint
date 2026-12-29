@@ -270,6 +270,16 @@ jboolean withImageRows(JNIEnv *env, jintArray pixels, jint width, jint height, W
     });
 }
 
+PatternTile importPattern(JNIEnv *env, jintArray pixels, int width, int height)
+{
+    if (!pixels || width < 1 || height < 1 || width > MaxPatternSide || height > MaxPatternSide ||
+        env->GetArrayLength(pixels) != width * height) return {};
+    auto tile = std::make_shared<std::vector<Pixel>>(width * height);
+    env->GetIntArrayRegion(pixels, 0, width * height, reinterpret_cast<jint *>(tile->data()));
+    if (env->ExceptionCheck()) return {};
+    return tile;
+}
+
 std::shared_ptr<Raster> importArgb(JNIEnv *env, jintArray pixels, int width, int height)
 {
     if (!pixels || !validDimensions(width, height, 1) || env->GetArrayLength(pixels) != width * height) return {};
@@ -408,6 +418,7 @@ JNIEXPORT jboolean BRIDGE(replaceLayers)(JNIEnv *env, jobject, jint w, jint h, j
         if (env->ExceptionCheck()) return false;
         env->GetIntArrayRegion(arguments, 0, count, args);
         if (env->ExceptionCheck()) return false;
+        int patternPixels = 0;
         int planes = count;
         for (int i = 0; i < count; ++i) if (attrs[i] & Mask) ++planes;
         if (!validDimensions(w, h, planes) || !importSelections(env, selectionLabels, selectionMasks, next)) {
@@ -425,7 +436,7 @@ JNIEXPORT jboolean BRIDGE(replaceLayers)(JNIEnv *env, jobject, jint w, jint h, j
             if ((masked && kind != LayerKind::Paint) ||
                 (!masked && (attrs[i] & (MaskEnabled | MaskAttributes))) ||
                 (attrs[i] & MaskSelected)) return false;
-            if (kind > LayerKind::Adjustment || !supportsBlendMode(blend) || depth > MaxDepth ||
+            if (kind > LayerKind::Pattern || !supportsBlendMode(blend) || depth > MaxDepth ||
                 alpha < 0 || alpha > int(LayerAlpha::Inherit) ||
                 ((kind == LayerKind::Paint || kind == LayerKind::Group) && args[i] != 0)) return false;
             auto name = static_cast<jstring>(env->GetObjectArrayElement(names, i));
@@ -436,7 +447,11 @@ JNIEXPORT jboolean BRIDGE(replaceLayers)(JNIEnv *env, jobject, jint w, jint h, j
             auto plane = static_cast<jintArray>(env->GetObjectArrayElement(pixels, i));
             if (!plane) return false;
             std::shared_ptr<Raster> image;
-            if (kind == LayerKind::Paint) {
+            PatternTile pattern;
+            if (kind == LayerKind::Pattern) {
+                pattern = importPattern(env, plane, int(Pixel(args[i]) >> 16), args[i] & 0xffff);
+                if (!pattern || (patternPixels += int(pattern->size())) > MaxPixels) return false;
+            } else if (kind == LayerKind::Paint) {
                 image = importArgb(env, plane, w, h);
                 if (!image) return false;
             } else if (env->GetArrayLength(plane) != 0) {
@@ -445,10 +460,11 @@ JNIEXPORT jboolean BRIDGE(replaceLayers)(JNIEnv *env, jobject, jint w, jint h, j
             env->DeleteLocalRef(plane);
             next.layers.push_back({0, std::move(text), (attrs[i] & Visible) != 0, (attrs[i] & Locked) != 0,
                                    int(attrs[i] & 255), std::move(image), blend, (attrs[i] & AlphaLocked) != 0,
-                                   kind, depth, (kind == LayerKind::Fill || kind == LayerKind::Adjustment)
+                                   kind, depth, (kind == LayerKind::Fill || pattern || kind == LayerKind::Adjustment)
                                        ? Pixel(args[i]) : 0,
                                    kind == LayerKind::Clone ? args[i] : 0, LayerAlpha(alpha)});
             auto &layer = next.layers.back();
+            layer.pattern = std::move(pattern);
             layer.colorLabel = int(label);
             layer.reference = (attrs[i] & Reference) != 0;
             layer.background = (attrs[i] & Background) != 0;
@@ -664,6 +680,25 @@ JNIEXPORT jintArray BRIDGE(layerControls)(JNIEnv *env, jobject, jint index)
     jintArray result = env->NewIntArray(size);
     if (!result) return nullptr;
     env->SetIntArrayRegion(result, 0, size, reinterpret_cast<const jint *>(mapping.data() + MappingLevels));
+    return env->ExceptionCheck() ? nullptr : result;
+}
+
+JNIEXPORT jboolean BRIDGE(setFillLayerPattern)(JNIEnv *env, jobject, jint index, jint w, jint h, jintArray pixels)
+{
+    return edit([&] {
+        return g_core.setFillLayerPattern(index, w, h, importPattern(env, pixels, w, h));
+    });
+}
+
+JNIEXPORT jintArray BRIDGE(fillLayerPattern)(JNIEnv *env, jobject, jint index)
+{
+    const auto &layers = g_core.document().layers;
+    if (index < 0 || index >= int(layers.size()) || !layers[index].pattern) return nullptr;
+    const auto &pattern = *layers[index].pattern;
+    const auto size = jsize(pattern.size());
+    jintArray result = env->NewIntArray(size);
+    if (!result) return nullptr;
+    env->SetIntArrayRegion(result, 0, size, reinterpret_cast<const jint *>(pattern.data()));
     return env->ExceptionCheck() ? nullptr : result;
 }
 

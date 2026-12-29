@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "DesktopRaster.h"
+#include "DesktopPattern.h"
 
 #include <algorithm>
 
@@ -252,6 +253,7 @@ bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY
         return image;
     };
     for (auto &layer : next.layers) {
+        if (layer.kind == LayerKind::Pattern) translatePattern(layer, offsetX, offsetY);
         if (layer.kind != LayerKind::Paint) continue;
         layer.image = move(*layer.image, 0);
         if (layer.mask) layer.mask = move(*layer.mask, layer.maskDefaultBlack ? 0xff000000u : 0xffffffffu);
