@@ -131,6 +131,11 @@ enum class Command(
     Deselect("deselect", Res.string.selection_none, "Ctrl+D"),
     InvertSelection("invert_selection", Res.string.selection_invert, "Ctrl+Shift+I"),
     EraseSelection("selection_erase", Res.string.shortcut_def_selection_erase),
+    ReplaceSelection("selection_replace", Res.string.shortcut_def_selection_replace),
+    AddSelection("selection_add", Res.string.shortcut_def_selection_add),
+    SubtractSelection("selection_sub", Res.string.shortcut_def_selection_sub),
+    IntersectSelection("selection_intersect", Res.string.shortcut_def_selection_intersect),
+    CycleSelectionSample("selection_sample", Res.string.shortcut_def_selection_sample),
     CopySelectionNew("selection_copy_new", Res.string.selection_copy_new),
     CutSelectionNew("selection_cut_new", Res.string.selection_cut_new),
     CopySelectionHere("selection_copy_cur", Res.string.selection_copy_cur),
@@ -838,6 +843,23 @@ class StudioState {
     var selectionOptions: SelectionOptions
         get() = sampling.selection
         set(value) { sampling.selection = value }
+    private val canChangeSelectionOptions
+        get() = !busy && !editingText && !lasso.drawing && document.width > 0 && document.height > 0
+
+    /** Change the next selection operation without replacing the mask or committing a polygon draft. */
+    fun applySelectionShortcut(command: Command): Boolean {
+        if (!canChangeSelectionOptions) return false
+        when (command) {
+            Command.ReplaceSelection -> selectionMode = 0
+            Command.AddSelection -> selectionMode = 1
+            Command.SubtractSelection -> selectionMode = 2
+            Command.IntersectSelection -> selectionMode = 3
+            Command.CycleSelectionSample -> sampling.cycleSelectionSource()
+            else -> return false
+        }
+        return true
+    }
+
     internal val toleranceDrag = SelectionToleranceDrag()
     fun cancelSelectionTolerance() = toleranceDrag.cancel(this)
     // Display-only alpha images. The editable selection remains owned by the document engine.
@@ -967,6 +989,8 @@ class StudioState {
         Command.PreviousFrame -> flipbook.display.adjacent(document, false) != null
         Command.NextFrame -> flipbook.display.adjacent(document, true) != null
         Command.SelectAll, Command.LayerToSelection -> document.current?.node?.adjustment == false
+        Command.ReplaceSelection, Command.AddSelection, Command.SubtractSelection, Command.IntersectSelection,
+        Command.CycleSelectionSample -> canChangeSelectionOptions
         Command.UndoLassoPoint, Command.CancelLasso -> lasso.active
         Command.FinishLasso -> lasso.count > 0 && !lasso.drawing
         Command.ExpandSelection, Command.ContractSelection, Command.FeatherSelection, Command.SmoothSelection,

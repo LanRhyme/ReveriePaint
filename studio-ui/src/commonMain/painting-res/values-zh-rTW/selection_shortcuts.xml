@@ -11,6 +11,11 @@
     <string name="shortcut_def_selection_lasso_finish">完成多段套索</string>
     <string name="shortcut_def_selection_lasso_cancel">取消多段套索</string>
     <string name="shortcut_def_selection_erase">擦除選區內的畫素</string>
+    <string name="shortcut_def_selection_replace">替換選區</string>
+    <string name="shortcut_def_selection_add">新增到選區</string>
+    <string name="shortcut_def_selection_sub">從選區減去</string>
+    <string name="shortcut_def_selection_intersect">與選區相交</string>
+    <string name="shortcut_def_selection_sample">切換選區取樣範圍</string>
     <string name="shortcut_def_layer_clip">切換剪貼至下方圖層</string>
     <string name="shortcut_def_layer_inherit">切換繼承透明度</string>
     <string name="shortcut_def_layer_mask_apply">套用蒙版</string>

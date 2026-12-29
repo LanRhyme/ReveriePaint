@@ -11,6 +11,11 @@
     <string name="shortcut_def_selection_lasso_finish">Finish Multi Lasso</string>
     <string name="shortcut_def_selection_lasso_cancel">Cancel Multi Lasso</string>
     <string name="shortcut_def_selection_erase">Erase selected pixels</string>
+    <string name="shortcut_def_selection_replace">Replace selection</string>
+    <string name="shortcut_def_selection_add">Add to selection</string>
+    <string name="shortcut_def_selection_sub">Subtract from selection</string>
+    <string name="shortcut_def_selection_intersect">Intersect selection</string>
+    <string name="shortcut_def_selection_sample">Toggle selection sampling</string>
     <string name="shortcut_def_layer_clip">Toggle clipping</string>
     <string name="shortcut_def_layer_inherit">Toggle inherit alpha</string>
     <string name="shortcut_def_layer_mask_apply">Apply mask</string>

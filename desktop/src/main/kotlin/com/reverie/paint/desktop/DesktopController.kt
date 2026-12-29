@@ -369,6 +369,7 @@ internal class DesktopController(
             return
         }
         if (session.drawing && command != Command.Close) return
+        if (state.applySelectionShortcut(command)) return
         if ((state.shape.active || state.gradientDraft.active || state.typography.active) && command !in gradientViewCommands) {
             if (command != Command.Redo) session.settled { execute(command, fromPanel) }
             return

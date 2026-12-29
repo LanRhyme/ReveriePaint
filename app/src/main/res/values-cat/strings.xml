@@ -4824,11 +4824,6 @@
     <string name="shortcut_def_brush_rotate_reset">重置笔尖角度</string>
     <string name="shortcut_def_brush_opacity_full">不透明度设为 100%</string>
     <string name="shortcut_def_brush_opacity_half">不透明度设为 50%</string>
-    <string name="shortcut_def_selection_replace">替换选区</string>
-    <string name="shortcut_def_selection_add">添加到选区</string>
-    <string name="shortcut_def_selection_sub">从选区减去</string>
-    <string name="shortcut_def_selection_intersect">与选区相交</string>
-    <string name="shortcut_def_selection_sample">切换选区取样范围</string>
     <string name="shortcut_def_guide_show">显示或隐藏辅助线</string>
     <string name="shortcut_def_guide_symmetry">打开对称绘画</string>
     <string name="shortcut_def_guide_perspective">打开透视辅助</string>

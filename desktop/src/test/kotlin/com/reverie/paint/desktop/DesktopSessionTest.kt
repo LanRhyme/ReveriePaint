@@ -6482,6 +6482,50 @@ class DesktopSessionTest {
 
     @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
     @Test
+    fun selectionModeShortcutsChangeTheNextRectangleAndCycleOnlySelectionSampling() {
+        event {
+            state.shortcuts = StudioShortcuts.decode(
+                "selection_replace\tF4\nselection_add\tF5\nselection_sub\tF6\n" +
+                    "selection_intersect\tF7\nselection_sample\tF8",
+            )
+        }
+        fun press(key: Key) = event {
+            assertTrue(controller.key(KeyEvent(key, KeyEventType.KeyDown)))
+            controller.key(KeyEvent(key, KeyEventType.KeyUp))
+        }
+        fun rectangle(left: Float, right: Float) {
+            edit {
+                down(left, 30f, 1f, StudioTool.Select)
+                move(right, 60f, 1f)
+                up()
+            }
+        }
+        rectangle(20f, 50f)
+        val first = assertNotNull(state.document.selection)
+        press(Key.F5)
+        rectangle(80f, 110f)
+        assertEquals(first.width + 60, state.document.selection?.width)
+        press(Key.F6)
+        rectangle(70f, 120f)
+        assertEquals(first, state.document.selection)
+        press(Key.F7)
+        rectangle(80f, 110f)
+        assertNull(state.document.selection)
+        press(Key.F4)
+        rectangle(20f, 50f)
+        assertEquals(first, state.document.selection)
+        val before = state.sampling.fill
+        press(Key.F8)
+        assertEquals(LayerSampling.CURRENT, state.selectionOptions.sampleLayers)
+        press(Key.F8)
+        assertEquals(LayerSampling.ALL, state.selectionOptions.sampleLayers)
+        assertEquals(before, state.sampling.fill)
+        assertEquals(first, state.document.selection)
+        assertFalse(state.document.modified)
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test
     fun selectionKeysAccumulateWithoutChangingSliderValuesOrDirtyingTheProject() {
         event { session.create(96, 96, transparent = true) }
         waitForIo()

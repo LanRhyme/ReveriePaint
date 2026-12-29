@@ -60,6 +60,10 @@ class StudioSampling {
             selectionValues = options.copy(sampleLayers = selectionSource.mode)
         }
 
+    internal fun cycleSelectionSource() {
+        selection = selection.copy(sampleLayers = selectionSource.next(referenceId != null))
+    }
+
     var fill: FillOptions
         get() = fillValues
         set(value) {

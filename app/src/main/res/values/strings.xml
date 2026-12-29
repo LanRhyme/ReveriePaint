@@ -4974,11 +4974,6 @@
     <string name="shortcut_def_brush_rotate_reset">Reset brush tip angle</string>
     <string name="shortcut_def_brush_opacity_full">Set opacity to 100%</string>
     <string name="shortcut_def_brush_opacity_half">Set opacity to 50%</string>
-    <string name="shortcut_def_selection_replace">Replace selection</string>
-    <string name="shortcut_def_selection_add">Add to selection</string>
-    <string name="shortcut_def_selection_sub">Subtract from selection</string>
-    <string name="shortcut_def_selection_intersect">Intersect selection</string>
-    <string name="shortcut_def_selection_sample">Toggle selection sampling</string>
     <string name="shortcut_def_guide_show">Toggle guide visibility</string>
     <string name="shortcut_def_guide_symmetry">Open symmetry guides</string>
     <string name="shortcut_def_guide_perspective">Open perspective guides</string>
