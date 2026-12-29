@@ -2795,8 +2795,6 @@
     <string name="gesture_action_redo_desc">恢復上一筆被撤銷的操作</string>
     <string name="gesture_action_fullscreen">全屏純淨模式</string>
     <string name="gesture_action_fullscreen_desc">隱藏或顯示所有頂欄與工具面板</string>
-    <string name="gesture_action_eyedropper">吸管取色</string>
-    <string name="gesture_action_eyedropper_desc">吸取畫布當前畫素顏色</string>
     <string name="gesture_action_fit_canvas">快速適應畫布</string>
     <string name="gesture_action_fit_canvas_desc">將畫布檢視居中並縮放至適合螢幕</string>
     <string name="gesture_action_clear_layer">清除當前圖層</string>
@@ -2817,18 +2815,15 @@
     <string name="gesture_action_lock_view_desc">鎖定或解鎖畫布平移、縮放與旋轉</string>
     <string name="gesture_action_brush_slide_adjust">調節筆刷大小與不透明度</string>
     <string name="gesture_action_brush_slide_adjust_desc">橫向滑動調節不透明度，縱向滑動調節筆刷像素大小</string>
-    <string name="gesture_action_none">停用</string>
 
     <string name="gesture_trigger_three_finger_slide">三指滑動調節</string>
     <string name="gesture_brush_adjust_group">畫筆觸控調節</string>
     <string name="brush_slide_adjust_title">三指滑動調節畫筆</string>
     <string name="brush_slide_adjust_desc">在畫布上三指垂直滑動調節筆刷大小，水平滑動調節不透明度</string>
-    <string name="gesture_mappings_title">快捷手勢映射</string>
     <string name="gesture_three_finger_slide_priority_hint">已開啟畫筆觸控調節，三指滑動優先用於調節畫筆</string>
     <string name="gesture_disabled_due_to_tap">輕點已設定操作時自動停用</string>
     <string name="gesture_toast_disable_two_finger_tap">雙指輕點已設定操作，請先將其設為「停用」</string>
     <string name="gesture_toast_disable_three_finger_tap">三指輕點已設定操作，請先將其設為「停用」</string>
-    <string name="gesture_select_action_title">選擇手勢操作</string>
 
     <string name="gesture_trigger_single_finger_touch_slide">單指點選與滑動</string>
     <string name="gesture_trigger_single_finger_touch_slide_desc">手指觸屏展開選單，划向目標方向直接盲操觸發；單擊仍可常駐展示（將停用單指平移畫布）</string>
@@ -2846,7 +2841,6 @@
     <string name="gesture_trigger_three_finger_swipe_left">三指左滑</string>
     <string name="gesture_trigger_three_finger_swipe_right">三指右滑</string>
     <string name="gesture_trigger_four_finger_tap">四指輕點</string>
-    <string name="gesture_trigger_single_finger_long_press">單指長按</string>
     <string name="gesture_trigger_quick_pinch">快速雙捏</string>
     <string name="gesture_trigger_none">無</string>
     <string name="brush_gate_mypaint">MyPaint 筆刷（.myb）不支援此項</string>
@@ -4538,8 +4532,6 @@
     <string name="backup_error_invalid_manifest">無效的 ReveriePaint 備份檔案: 缺少 manifest.json</string>
     <string name="backup_restore_copy_name">%s (備份還原)</string>
     <string name="backup_restore_copy_name_indexed">%1$s (備份還原 %2$d)</string>
-    <string name="gesture_action_rotate_hold">按住旋轉畫布</string>
-    <string name="gesture_action_rotate_hold_desc">長按後滑動即可旋轉畫布，抬筆結束</string>
     <string name="toast_text_layer_unsupported_op">文字圖層不支援此操作，請先點陣化</string>
     <string name="plugin_manager_title">外掛程式</string>
     <string name="plugin_manager_entry">外掛管理</string>

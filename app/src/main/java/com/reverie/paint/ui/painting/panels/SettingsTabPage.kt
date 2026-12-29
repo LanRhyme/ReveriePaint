@@ -23,14 +23,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,6 +55,10 @@ import com.reverie.paint.studio.PaintingPanelPinningSwitch
 import com.reverie.paint.studio.PaintingQuickSliderMode
 import com.reverie.paint.studio.PaintingSubPageHeader
 import com.reverie.paint.studio.PaintingUndoBarSwitch
+import com.reverie.paint.studio.PaintingGestureActionOption
+import com.reverie.paint.studio.PaintingGestureActionPicker
+import com.reverie.paint.studio.PaintingGestureMappings
+import com.reverie.paint.studio.PaintingGestureTrigger
 import com.reverie.paint.studio.PaintingRotationSettings
 import com.reverie.paint.studio.PaintingViewSampling
 import com.reverie.paint.studio.PaintingViewSliderStyle
@@ -79,10 +79,8 @@ import com.reverie.paint.model.descRes
 import com.reverie.paint.model.iconRes
 import com.reverie.paint.model.labelRes
 import com.reverie.paint.ui.painting.CanvasEditMenuCustomizeDialog
-import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.paintShape
 import kotlin.math.roundToInt
-import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoRadioButton
 import top.reverienook.revo.ui.RevoSwitch
 import top.reverienook.revo.ui.RevoTextButton
@@ -367,14 +365,7 @@ internal fun SettingsTabPage(
                     }
 
                     // 卡片 2: 快捷手势映射 (核心离散手势)
-                    Text(
-                        stringResource(R.string.gesture_mappings_title),
-                        color = colors.accent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-                    )
-                    SettingsCard {
+                    PaintingGestureMappings(onReset = { vm.resetGestureConfigToDefaults() }) {
                         for ((index, trigger) in GestureConfig.PRIMARY_TRIGGERS.withIndex()) {
                             if (index > 0) SettingsInnerDivider()
                             val isTwoFingerConflict = (trigger == GestureTrigger.TWO_FINGER_DOUBLE_TAP || trigger == GestureTrigger.TWO_FINGER_LONG_PRESS) &&
@@ -419,23 +410,6 @@ internal fun SettingsTabPage(
                                     ) {
                                         Text(stringResource(R.string.canvas_edit_customize), fontSize = 12.sp)
                                     }
-                                }
-                            }
-                        }
-
-                        SettingsInnerDivider()
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            RevoTextButton(
-                                onClick = { vm.resetGestureConfigToDefaults() },
-                                contentColor = colors.accent,
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(painterResource(R.drawable.ic_refresh), null, Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(stringResource(R.string.gesture_reset_defaults), fontSize = 12.sp)
                                 }
                             }
                         }
@@ -846,100 +820,21 @@ private fun ActionPickerSheet(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
-    val colors = RevoTheme.colors
     val allActions = GestureConfig.TRIGGER_SUPPORTED_ACTIONS[trigger] ?: listOf(GestureAction.NONE)
-    val actionScroll = rememberScrollState()
-
-    RevoDialogSurface(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.widthIn(max = 420.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column {
-                Text(
-                    stringResource(R.string.gesture_select_action_title),
-                    color = colors.text,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    stringResource(trigger.labelRes()),
-                    color = colors.accent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp)
-                    .verticalFeatherEdge(actionScroll, edgeHeight = 16.dp)
-                    .verticalScroll(actionScroll),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+    PaintingGestureActionPicker(stringResource(trigger.labelRes()), onDismiss) {
+        allActions.forEach { action ->
+            val boundTrigger = if (action != GestureAction.NONE) {
+                vm.gestureConfig.getTrigger(action).takeIf { it != trigger && it != GestureTrigger.NONE }
+            } else null
+            PaintingGestureActionOption(
+                label = stringResource(action.labelRes()),
+                description = stringResource(action.descRes()),
+                icon = painterResource(action.iconRes()),
+                selected = action == currentAction,
+                otherTrigger = boundTrigger?.let { stringResource(it.labelRes()) },
             ) {
-                allActions.forEach { action ->
-                    val isSelected = action == currentAction
-                    val boundTrigger = if (action != GestureAction.NONE) {
-                        vm.gestureConfig.getTrigger(action).takeIf { it != trigger && it != GestureTrigger.NONE }
-                    } else null
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RevoTheme.corners.paintShape(8.dp))
-                            .background(if (isSelected) colors.accent.copy(alpha = 0.12f) else Color.Transparent)
-                            .clickable {
-                                vm.updateTriggerAction(trigger, action)
-                                onDismiss()
-                            }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RevoRadioButton(selected = isSelected, onClick = null)
-                        Spacer(Modifier.width(8.dp))
-                        Icon(
-                            painterResource(action.iconRes()),
-                            contentDescription = null,
-                            tint = if (isSelected) colors.accent else colors.subText,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    stringResource(action.labelRes()),
-                                    color = if (isSelected) colors.accent else colors.text,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                                )
-                                if (boundTrigger != null) {
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        "(${stringResource(boundTrigger.labelRes())})",
-                                        color = colors.subText,
-                                        fontSize = 11.sp,
-                                    )
-                                }
-                            }
-                            Text(
-                                stringResource(action.descRes()),
-                                color = colors.subText,
-                                fontSize = 11.sp,
-                                lineHeight = 14.sp,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                        }
-                    }
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                RevoTextButton(onClick = onDismiss, contentColor = colors.accent) {
-                    Text(stringResource(R.string.close), fontSize = 13.sp)
-                }
+                vm.updateTriggerAction(trigger, action)
+                onDismiss()
             }
         }
     }
@@ -953,81 +848,16 @@ private fun GestureTriggerRow(
     disabled: Boolean = false,
     disabledHint: String? = null,
 ) {
-    val colors = RevoTheme.colors
-    val alpha = if (disabled) 0.5f else 1f
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RevoTheme.corners.paintShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(
-                stringResource(trigger.labelRes()),
-                color = colors.text.copy(alpha = alpha),
-                fontSize = 13.sp,
-            )
-            if (disabledHint != null) {
-                Text(
-                    disabledHint,
-                    color = colors.subText.copy(alpha = 0.7f),
-                    fontSize = 10.sp,
-                    modifier = Modifier.padding(top = 1.dp),
-                )
-            } else if (trigger == GestureTrigger.SINGLE_FINGER_TOUCH_SLIDE) {
-                Text(
-                    stringResource(R.string.gesture_trigger_single_finger_touch_slide_desc),
-                    color = colors.subText,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
-        val displayAction = if (disabled) GestureAction.NONE else action
-        val inactive = displayAction == GestureAction.NONE
-        val chipShape = PaintCornerShape(RevoTheme.corners.sm)
-        Box(
-            modifier = Modifier
-                .clip(chipShape)
-                .background(
-                    if (inactive) colors.panelHi.copy(alpha = 0.4f) else colors.accent.copy(alpha = 0.15f),
-                )
-                .border(
-                    1.dp,
-                    if (inactive) colors.hairline else colors.accent.copy(alpha = 0.35f),
-                    chipShape,
-                ),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (!inactive) {
-                    Icon(
-                        painterResource(displayAction.iconRes()),
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(13.dp),
-                    )
-                }
-                Text(
-                    stringResource(displayAction.labelRes()),
-                    color = if (inactive) colors.subText.copy(alpha = 0.7f) else colors.accent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-                Icon(
-                    painterResource(R.drawable.ic_chevron),
-                    contentDescription = null,
-                    tint = if (inactive) colors.subText.copy(alpha = 0.4f) else colors.accent,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-        }
-    }
+    val displayAction = if (disabled) GestureAction.NONE else action
+    PaintingGestureTrigger(
+        trigger = stringResource(trigger.labelRes()),
+        label = stringResource(displayAction.labelRes()),
+        icon = if (displayAction == GestureAction.NONE) null else painterResource(displayAction.iconRes()),
+        disabled = disabled,
+        disabledHint = disabledHint,
+        hint = if (trigger == GestureTrigger.SINGLE_FINGER_TOUCH_SLIDE) {
+            stringResource(R.string.gesture_trigger_single_finger_touch_slide_desc)
+        } else null,
+        onClick = onClick,
+    )
 }

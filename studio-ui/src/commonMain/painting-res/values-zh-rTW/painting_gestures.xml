@@ -7,4 +7,12 @@
     <string name="settings_wheel_sensitivity">捲動縮放靈敏度</string>
     <string name="settings_wheel_hint">在畫布或導覽器上用滑鼠滾輪或觸控板捲動縮放。按住中鍵拖曳可平移。</string>
     <string name="settings_rotation_drag_hint">按住 Shift 和滑鼠中鍵左右拖曳，畫布繞按下位置旋轉。旋轉按鈕不受此開關影響。</string>
+    <string name="gesture_action_eyedropper">吸管取色</string>
+    <string name="gesture_action_eyedropper_desc">吸取畫布當前畫素顏色</string>
+    <string name="gesture_action_none">停用</string>
+    <string name="gesture_select_action_title">選擇手勢操作</string>
+    <string name="gesture_trigger_single_finger_long_press">單指長按</string>
+    <string name="gesture_action_rotate_hold">按住旋轉畫布</string>
+    <string name="gesture_action_rotate_hold_desc">長按後滑動即可旋轉畫布，抬筆結束</string>
+    <string name="gesture_mappings_title">快捷手勢映射</string>
 </resources>

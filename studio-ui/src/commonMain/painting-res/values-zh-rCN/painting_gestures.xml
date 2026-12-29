@@ -7,4 +7,12 @@
     <string name="settings_wheel_sensitivity">滚动缩放灵敏度</string>
     <string name="settings_wheel_hint">在画布或导航器上用鼠标滚轮或触控板滚动缩放。按住中键拖动可平移。</string>
     <string name="settings_rotation_drag_hint">按住 Shift 和鼠标中键左右拖动，画布绕按下位置旋转。旋转按钮不受此开关影响。</string>
+    <string name="gesture_action_eyedropper">吸管取色</string>
+    <string name="gesture_action_eyedropper_desc">吸取画布当前像素颜色</string>
+    <string name="gesture_action_rotate_hold">按住旋转画布</string>
+    <string name="gesture_action_rotate_hold_desc">长按后滑动即可旋转画布，抬笔结束</string>
+    <string name="gesture_action_none">禁用</string>
+    <string name="gesture_select_action_title">选择手势操作</string>
+    <string name="gesture_trigger_single_finger_long_press">单指长按</string>
+    <string name="gesture_mappings_title">快捷手势映射</string>
 </resources>

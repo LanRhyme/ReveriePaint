@@ -7,4 +7,12 @@
     <string name="settings_wheel_sensitivity">スクロールズームの感度</string>
     <string name="settings_wheel_hint">キャンバスやナビゲーター上でマウスホイールやトラックパッドをスクロールすると拡大・縮小します。中ボタンでドラッグすると移動します。</string>
     <string name="settings_rotation_drag_hint">Shift キーを押しながらマウスの中ボタンで左右にドラッグすると、押した位置を中心に回転します。回転ボタンには影響しません。</string>
+    <string name="gesture_action_eyedropper">スポイト</string>
+    <string name="gesture_action_eyedropper_desc">キャンバス上の現在のピクセルから色を取得</string>
+    <string name="gesture_action_none">無効</string>
+    <string name="gesture_select_action_title">ジェスチャー操作を選択</string>
+    <string name="gesture_trigger_single_finger_long_press">1本指長押し</string>
+    <string name="gesture_action_rotate_hold">長押しでキャンバス回転</string>
+    <string name="gesture_action_rotate_hold_desc">長押ししてからスライドするとキャンバスを回転し、離すと終了します</string>
+    <string name="gesture_mappings_title">ショートカットジェスチャー設定</string>
 </resources>

@@ -4066,8 +4066,6 @@
     <string name="gesture_action_redo_desc">Redo last undone stroke</string>
     <string name="gesture_action_fullscreen">Fullscreen Mode</string>
     <string name="gesture_action_fullscreen_desc">Toggle visibility of all bars and panels</string>
-    <string name="gesture_action_eyedropper">Eyedropper</string>
-    <string name="gesture_action_eyedropper_desc">Pick color from current canvas pixels</string>
     <string name="gesture_action_fit_canvas">Fit Canvas</string>
     <string name="gesture_action_fit_canvas_desc">Center and scale canvas view to fit screen</string>
     <string name="gesture_action_clear_layer">Clear Layer</string>
@@ -4088,20 +4086,15 @@
     <string name="gesture_action_lock_view_desc">Lock or unlock canvas panning, zooming, and rotation</string>
     <string name="gesture_action_brush_slide_adjust">Adjust Brush Size &amp; Opacity</string>
     <string name="gesture_action_brush_slide_adjust_desc">Slide horizontally to adjust opacity and vertically for size</string>
-    <string name="gesture_action_rotate_hold">Hold to Rotate Canvas</string>
-    <string name="gesture_action_rotate_hold_desc">Long press then slide to rotate the canvas until the pen lifts</string>
-    <string name="gesture_action_none">Disabled</string>
 
     <string name="gesture_trigger_three_finger_slide">Three-finger Slide</string>
     <string name="gesture_brush_adjust_group">Brush Touch Control</string>
     <string name="brush_slide_adjust_title">Three-finger Brush Adjustment</string>
     <string name="brush_slide_adjust_desc">Slide vertically with three fingers to adjust brush size, horizontally to adjust opacity</string>
-    <string name="gesture_mappings_title">Gesture Shortcuts</string>
     <string name="gesture_three_finger_slide_priority_hint">Brush adjustment enabled; three-finger slide adjusts brush</string>
     <string name="gesture_disabled_due_to_tap">Auto-disabled when tap action is set</string>
     <string name="gesture_toast_disable_two_finger_tap">Two-finger tap is active; set it to Disabled first</string>
     <string name="gesture_toast_disable_three_finger_tap">Three-finger tap is active; set it to Disabled first</string>
-    <string name="gesture_select_action_title">Select Gesture Action</string>
 
     <string name="gesture_trigger_single_finger_touch_slide">Touch &amp; Slide</string>
     <string name="gesture_trigger_single_finger_touch_slide_desc">Touch to summon menu, slide in direction to trigger instantly; tap stays open (disables single-finger canvas pan)</string>
@@ -4119,7 +4112,6 @@
     <string name="gesture_trigger_three_finger_swipe_left">Three-Finger Swipe Left</string>
     <string name="gesture_trigger_three_finger_swipe_right">Three-Finger Swipe Right</string>
     <string name="gesture_trigger_four_finger_tap">Four-Finger Tap</string>
-    <string name="gesture_trigger_single_finger_long_press">Single-Finger Long Press</string>
     <string name="gesture_trigger_quick_pinch">Quick Pinch</string>
     <string name="gesture_trigger_none">None</string>
     <string name="brush_gate_mypaint">Not supported by MyPaint brushes (.myb)</string>

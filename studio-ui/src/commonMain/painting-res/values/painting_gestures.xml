@@ -7,4 +7,12 @@
     <string name="settings_wheel_sensitivity">Scroll zoom sensitivity</string>
     <string name="settings_wheel_hint">Scroll with a mouse wheel or trackpad over the canvas or navigator to zoom. Drag with the middle button to pan.</string>
     <string name="settings_rotation_drag_hint">Hold Shift and drag horizontally with the middle mouse button to rotate around the press point. Rotation buttons work independently.</string>
+    <string name="gesture_action_eyedropper">Eyedropper</string>
+    <string name="gesture_action_eyedropper_desc">Pick color from current canvas pixels</string>
+    <string name="gesture_action_rotate_hold">Hold to Rotate Canvas</string>
+    <string name="gesture_action_rotate_hold_desc">Long press then slide to rotate the canvas until the pen lifts</string>
+    <string name="gesture_action_none">Disabled</string>
+    <string name="gesture_select_action_title">Select Gesture Action</string>
+    <string name="gesture_trigger_single_finger_long_press">Single-Finger Long Press</string>
+    <string name="gesture_mappings_title">Gesture Shortcuts</string>
 </resources>
