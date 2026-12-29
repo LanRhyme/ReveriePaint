@@ -1,0 +1,8 @@
+<resources>
+    <string name="gradient_edit_title">Gradient Presets &amp; Stops</string>
+    <string name="gradient_builtin_presets">Classic Presets</string>
+    <string name="gradient_save_preset">Save Preset</string>
+    <string name="gradient_preset_custom_name" translatable="false">Custom %1$d</string>
+    <string name="gradient_preset_read_error">Cannot read gradient presets</string>
+    <string name="gradient_preset_write_error">Cannot save gradient presets</string>
+</resources>

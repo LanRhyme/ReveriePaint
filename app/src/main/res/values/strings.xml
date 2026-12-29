@@ -2412,11 +2412,7 @@
 
     <!-- Gradient & Fill Tool Panel -->
     <string name="gradient_blend_mode">Blend</string>
-    <string name="gradient_builtin_presets">Classic Presets</string>
-    <string name="gradient_save_preset">Save Preset</string>
     <string name="gradient_preset_name_default">New Gradient</string>
-    <string name="gradient_distribute_stops">Distribute Evenly</string>
-    <string name="gradient_edit_title">Gradient Presets &amp; Stops</string>
 
     <!-- Stylus Settings & Hardware -->
     <string name="stylus_settings_desc">Choose what each button does and adjust how your pen draws.</string>

@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -11,8 +17,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -23,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 import kotlin.math.roundToInt
@@ -50,8 +59,13 @@ fun StudioGradientDialog(
     var selection by remember(state) { mutableIntStateOf(0) }
     val index = selection.coerceIn(stops.indices)
     val selected = stops[index]
-    val scroll = rememberScrollState()
+    var advanced by remember(state) { mutableStateOf(false) }
+    val presetsScroll = rememberScrollState()
+    val optionsScroll = rememberScrollState()
+    var saved by remember(state) { mutableStateOf<List<GradientColorStop>?>(null) }
     var editingHex by remember(state) { mutableStateOf(false) }
+    var picking by remember(state) { mutableStateOf(false) }
+    val tap = remember(state) { StopTap() }
     fun applyColor(argb: Int) {
         val updated = stops.toMutableList()
         updated[index] = selected.copy(colorArgb = argb)
@@ -71,55 +85,114 @@ fun StudioGradientDialog(
         return
     }
     // Arrow and Delete keys belong to the focused stop, never to a canvas tool or a layer.
-    DisposableEffect(state) {
-        state.editingText = true
-        onDispose { state.editingText = false }
-    }
-    RevoDialogSurface(dismiss, maxWidth = 540.dp) {
+    StudioInputDialogEffect(state)
+    RevoDialogSurface(
+        dismiss, maxWidth = if (advanced) 540.dp else 360.dp, shape = RevoSmoothCornerShape(20.dp),
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                stringResource(Res.string.gradients_title), Modifier.weight(1f), color = RevoTheme.colors.text,
-                fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                stringResource(if (advanced) Res.string.gradients_title else Res.string.gradient_edit_title),
+                Modifier.weight(1f), color = RevoTheme.colors.text,
+                fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            RevoTextButton(dismiss, primary = true) { Text(stringResource(Res.string.gradients_done)) }
+            ActionIcon(
+                if (advanced) Icons.Rounded.ArrowBack else Icons.Rounded.Tune,
+                stringResource(if (advanced) Res.string.gradient_edit_title else Res.string.common_more), true,
+            ) { advanced = !advanced }
+            PaintingRailIcon(
+                painterResource(Res.drawable.ic_x), stringResource(Res.string.gradients_done), dismiss,
+                size = 32.dp, iconSize = 24.dp,
+            )
         }
         Column(
-            Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(scroll).padding(top = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.fillMaxWidth().weight(1f, fill = false)
+                .verticalScroll(if (advanced) optionsScroll else presetsScroll).padding(top = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (advanced) 10.dp else 16.dp),
         ) {
-            GradientOptions(state)
-            PackGradients(state) { selection = 0 }
+            if (advanced) {
+                GradientOptions(state, saved) { saved = it }
+                PackGradients(state) { selection = 0 }
+            }
             val preview = stringResource(Res.string.gradients_preview)
             // Revo's RTL track mirrors both the brush and pointer mapping without rounding any stop positions.
             CompositionLocalProvider(LocalLayoutDirection provides gradient.direction) {
                 RevoGradientEditor(
                     track.handles, { updates ->
-                        track.edits(updates)?.let { state.gradient = gradient.copy(stops = it) }
+                        val edited = track.edits(updates)
+                        if (edited == null || edited.size < stops.size) tap.released = false
+                        if (edited != null) state.gradient = gradient.copy(stops = edited)
                     },
-                    track.handle(index), { selection = track.index(it) },
-                    Modifier.semantics { contentDescription = preview }, maxStops = track.capacity,
+                    track.handle(index), { handle ->
+                        selection = track.index(handle)
+                        if (tap.released && handle >= track.handle(0) &&
+                            selection <= state.gradient.effectiveStops(state).lastIndex
+                        ) picking = true
+                    },
+                    tap.observe().semantics { contentDescription = preview }, maxStops = track.capacity,
                 )
             }
-            StopActions(state, track, index) { selection = it }
-            if (gradient.stops.isEmpty()) {
-                Text(stringResource(Res.string.gradients_hint), color = RevoTheme.colors.subText, fontSize = 12.sp)
+            if (advanced) StopNavigation(state, track, index) { selection = it }
+            StopActions(state, track, index, { picking = true }) { selection = it }
+            if (!advanced) {
+                StudioFillPresets(state) { selection = 0 }
+                RevoTextButton(dismiss, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(Res.string.common_confirm))
+                }
             } else {
-                StopColor(
-                    state, selected, ::rgb, { editingHex = true },
-                    move = { state.gradient = gradient.copy(stops = track.move(index, it)) },
-                    alpha = { applyColor((selected.colorArgb and 0xffffff) or (it shl 24)) },
-                )
+                if (gradient.stops.isEmpty()) {
+                    Text(stringResource(Res.string.gradients_hint), color = RevoTheme.colors.subText, fontSize = 12.sp)
+                } else {
+                    StopColor(
+                        state, selected, ::rgb, { editingHex = true },
+                        move = { state.gradient = gradient.copy(stops = track.move(index, it)) },
+                        alpha = { applyColor((selected.colorArgb and 0xffffff) or (it shl 24)) },
+                    )
+                }
+                RevoDivider()
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    RevoTextButton(importFile) { Text(stringResource(Res.string.gradients_import), fontSize = 12.sp) }
+                    RevoTextButton({ exportFile(stops) }) {
+                        Text(stringResource(Res.string.gradients_export), fontSize = 12.sp)
+                    }
+                }
+                Text(stringResource(Res.string.gradients_format), color = RevoTheme.colors.subText, fontSize = 12.sp)
             }
-            RevoDivider()
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                RevoTextButton(importFile) { Text(stringResource(Res.string.gradients_import), fontSize = 12.sp) }
-                RevoTextButton({ exportFile(stops) }) {
-                    Text(stringResource(Res.string.gradients_export), fontSize = 12.sp)
+        }
+    }
+    if (picking) {
+        StudioColorPicker(
+            state, stringResource(Res.string.gradient_set_stop_color), Color(selected.colorArgb),
+            onConfirm = { applyColor(it.toArgb()); picking = false },
+            onDismiss = { picking = false }, editOpacity = true,
+        )
+    }
+}
+
+/** Revo selects on drag start, deletion and tap. Only a tap release should open the picker. */
+private class StopTap {
+    var released = false
+
+    fun observe() = Modifier.pointerInput(this) {
+        awaitEachGesture {
+            val down = awaitFirstDown(pass = PointerEventPass.Initial)
+            if (down.type == PointerType.Mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
+            val slop = minOf(6.dp.toPx(), viewConfiguration.touchSlop)
+            while (true) {
+                val pointer = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: break
+                if (pointer.id != down.id || (pointer.position - down.position).getDistance() > slop) break
+                if (!pointer.pressed) {
+                    released = true
+                    try {
+                        awaitPointerEvent(PointerEventPass.Final)
+                    } finally {
+                        released = false
+                    }
+                    break
                 }
             }
-            Text(stringResource(Res.string.gradients_format), color = RevoTheme.colors.subText, fontSize = 12.sp)
         }
     }
 }
@@ -151,9 +224,12 @@ private fun PackGradients(state: StudioState, reset: () -> Unit) {
 }
 
 @Composable
-private fun GradientOptions(state: StudioState) {
+private fun GradientOptions(
+    state: StudioState,
+    saved: List<GradientColorStop>?,
+    save: (List<GradientColorStop>) -> Unit,
+) {
     val gradient = state.gradient
-    var saved by remember(state) { mutableStateOf<List<GradientColorStop>?>(null) }
     val sources = listOf(
         stringResource(Res.string.gradient_dynamic_fg_trans), stringResource(Res.string.gradient_dynamic_fg_bg),
         stringResource(Res.string.gradient_custom_presets),
@@ -164,7 +240,7 @@ private fun GradientOptions(state: StudioState) {
         if (mode == 2) {
             state.gradient = gradient.copy(stops = saved ?: gradient.effectiveStops(state))
         } else {
-            if (source == 2) saved = gradient.stops
+            if (source == 2) save(gradient.stops)
             state.fadeToTransparent = mode == 0
             state.gradient = gradient.copy(stops = emptyList())
         }
@@ -207,7 +283,7 @@ private fun GradientOptions(state: StudioState) {
 }
 
 @Composable
-private fun StopActions(state: StudioState, track: GradientTrack, index: Int, select: (Int) -> Unit) {
+private fun StopNavigation(state: StudioState, track: GradientTrack, index: Int, select: (Int) -> Unit) {
     val gradient = state.gradient
     val stops = track.stops
     val insert = track.insertion(index)
@@ -247,9 +323,66 @@ private fun StopActions(state: StudioState, track: GradientTrack, index: Int, se
                     select(at)
                 }
             }
-            ActionIcon(Icons.Rounded.Remove, stringResource(Res.string.gradients_remove), stops.size > 2) {
-                state.gradient = gradient.copy(stops = stops.toMutableList().also { it.removeAt(index) })
-                select((index - 1).coerceAtLeast(0))
+        }
+    }
+}
+
+@Composable
+private fun StopActions(state: StudioState, track: GradientTrack, index: Int, pick: () -> Unit, select: (Int) -> Unit) {
+    val gradient = state.gradient
+    val stops = track.stops
+    // A second digit in the percentage must never wrap the actions and move the track mid-drag.
+    Row(
+        Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val selected = stops[index]
+        val title = stringResource(Res.string.gradient_set_stop_color)
+        val colors = RevoTheme.colors
+        Row(
+            Modifier.weight(.46f, fill = false).clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
+                .clickable(onClick = pick).semantics { contentDescription = title }
+                .padding(horizontal = 2.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Box(
+                Modifier.size(24.dp).clip(CircleShape).background(rememberChecker())
+                    .background(Color(selected.colorArgb)).border(1.5.dp, colors.panelHi, CircleShape),
+            )
+            Text(
+                stringResource(Res.string.gradient_stop_pos_format, "${(selected.position * 100).toInt()}%"),
+                fontSize = 13.sp, color = colors.text, fontWeight = FontWeight.Medium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                stringResource(Res.string.gradient_pick_color), fontSize = 12.sp, color = colors.accent,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(
+            Modifier.weight(.54f, fill = false).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            PaintingToolActionButton(
+                painterResource(Res.drawable.ic_distribute), stringResource(Res.string.gradient_distribute_stops),
+            ) {
+                state.gradient = gradient.copy(stops = track.distributed())
+            }
+            PaintingToolActionButton(
+                painterResource(Res.drawable.ic_refresh), stringResource(Res.string.gradient_reverse_btn),
+                description = stringResource(Res.string.gradient_reverse_action),
+            ) {
+                state.gradient = gradient.copy(stops = track.mirrored())
+                select(stops.lastIndex - index)
+            }
+            if (stops.size > 2) {
+                PaintingToolActionButton(
+                    painterResource(Res.drawable.ic_trash), stringResource(Res.string.gradient_delete_stop),
+                    danger = true, description = stringResource(Res.string.gradients_remove),
+                ) {
+                    state.gradient = gradient.copy(stops = stops.toMutableList().also { it.removeAt(index) })
+                    select((index - 1).coerceAtLeast(0))
+                }
             }
         }
     }

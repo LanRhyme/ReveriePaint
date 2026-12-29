@@ -66,6 +66,31 @@ internal class GradientTrack(val stops: List<GradientColorStop>) {
     fun handle(index: Int) = index + leading
     fun index(handle: Int) = (handle - leading).coerceAtLeast(0)
 
+    fun distributed() = stops.mapIndexed { i, stop -> stop.copy(position = i.toFloat() / stops.lastIndex) }
+
+    private fun before(position: Float): Float {
+        val end = position - StudioGradient.MIN_GAP
+        return if (end + StudioGradient.MIN_GAP > position) end.nextDown() else end
+    }
+
+    fun mirrored(): List<GradientColorStop> {
+        // Subtraction can round tightly spaced imports closer than MIN_GAP. Maintain spacing on both edges.
+        val result = mutableListOf<GradientColorStop>()
+        var min = 0f
+        for (stop in stops.asReversed()) {
+            val position = maxOf(min, 1f - stop.position)
+            result.add(stop.copy(position = position))
+            min = position + StudioGradient.MIN_GAP
+        }
+        var max = 1f
+        for (i in result.indices.reversed()) {
+            if (result[i].position <= max) break
+            result[i] = result[i].copy(position = max)
+            max = before(max)
+        }
+        return result
+    }
+
     fun edits(handles: List<RevoGradientStop>): List<GradientColorStop>? {
         if (handles.size - leading - trailing !in 2..StudioGradient.MAX_STOPS) return null
         return handles.subList(leading, handles.size - trailing)
@@ -78,10 +103,7 @@ internal class GradientTrack(val stops: List<GradientColorStop>) {
         if (index !in stops.indices || !position.isFinite()) return stops
         val gap = StudioGradient.MIN_GAP
         val min = stops.getOrNull(index - 1)?.let { it.position + gap } ?: 0f
-        val max = stops.getOrNull(index + 1)?.let {
-            val end = it.position - gap
-            if (end + gap > it.position) end.nextDown() else end
-        } ?: 1f
+        val max = stops.getOrNull(index + 1)?.let { before(it.position) } ?: 1f
         val next = position.coerceIn(min, max.coerceAtLeast(stops[index].position))
         return stops.toMutableList().also { it[index] = it[index].copy(position = next) }
     }

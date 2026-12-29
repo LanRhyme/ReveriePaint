@@ -27,6 +27,26 @@ internal class DesktopGradientMaps(
 ) : StudioGradientSwatches.Actions {
     private val library = controller.state.gradientSwatches
     private val store = controller.prefs.gradientMapStore
+    private val fills = controller.state.fillPresets
+    private val fillStore = controller.prefs.fillPresetStore
+
+    private var writingFill by mutableStateOf(false)
+
+    // Keep the preset tab, scroll position and selected stop mounted during the library write.
+    val showFillEditor: Boolean
+        get() = controller.state.editingGradient && controller.modal == null && !controller.choosing &&
+            (!controller.state.busy || writingFill)
+
+    val fillActions = object : StudioGradientSwatches.EditActions {
+        override fun save(name: String, stops: List<GradientColorStop>) {
+            transfer(Res.string.gradient_preset_write_error, target = fills) { fillStore.add(name, stops) }
+        }
+
+        override fun delete(id: String) {
+            transfer(Res.string.gradient_preset_write_error, target = fills) { fillStore.delete(id) }
+        }
+    }
+
     var replace by mutableStateOf<Modal.Replace?>(null)
         private set
 
@@ -99,21 +119,24 @@ internal class DesktopGradientMaps(
 
     private fun transfer(
         failure: StringResource, success: StringResource? = null,
+        target: StudioGradientSwatches<*> = library,
         work: () -> List<GradientMapSwatch>?,
     ) {
         val state = controller.state
         if (state.busy) return
+        writingFill = target === fills
         state.busy = true
         tasks.launch {
             try {
-                withContext(Dispatchers.IO) { work() }?.let { library.items = it }
-                success?.let(library::report)
+                withContext(Dispatchers.IO) { work() }?.let { target.items = it }
+                if (success == null) target.clearNotice() else target.report(success)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                library.report(failure)
+                target.report(failure)
             } finally {
                 state.busy = false
+                writingFill = false
             }
         }
     }

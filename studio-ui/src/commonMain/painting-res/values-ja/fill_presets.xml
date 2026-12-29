@@ -1,0 +1,8 @@
+<resources>
+    <string name="gradient_edit_title">グラデーションプリセットとカラーストップ</string>
+    <string name="gradient_builtin_presets">クラシックプリセット</string>
+    <string name="gradient_save_preset">プリセットを保存</string>
+    <string name="gradient_preset_custom_name" translatable="false">Custom %1$d</string>
+    <string name="gradient_preset_read_error">グラデーションプリセットを読み込めません</string>
+    <string name="gradient_preset_write_error">グラデーションプリセットを保存できません</string>
+</resources>

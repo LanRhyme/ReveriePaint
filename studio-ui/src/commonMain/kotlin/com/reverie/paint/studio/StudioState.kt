@@ -448,7 +448,8 @@ class StudioState {
     internal val toolPreview = StudioToolPreview()
     var resourcePacks by mutableStateOf<List<ResourcePack>>(emptyList())
     var gradient by mutableStateOf(StudioGradient())
-    val gradientSwatches = StudioGradientSwatches()
+    val gradientSwatches = StudioGradientSwatches<StudioGradientSwatches.Actions>()
+    val fillPresets = StudioGradientSwatches<StudioGradientSwatches.EditActions>()
     var editingGradient by mutableStateOf(false)
     private var selectedTool by mutableStateOf(StudioTool.Brush)
     internal var previousZoomTool = StudioTool.Brush

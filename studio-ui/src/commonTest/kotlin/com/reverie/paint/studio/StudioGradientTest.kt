@@ -11,6 +11,31 @@ class StudioGradientTest {
         GradientColorStop(value, 0x773A80E0 + i)
     }
 
+    @Test fun distributeAndMirrorOperateOnRealStopsPreservingColorsAndAlpha() {
+        val original = stops(.125f, .25f, .625f)
+        val track = GradientTrack(original)
+        assertEquals(stops(0f, .5f, 1f), track.distributed())
+        val mirrored = track.mirrored()
+        assertEquals(listOf(.375f, .75f, .875f), mirrored.map { it.position })
+        assertEquals(original.reversed().map { it.colorArgb }, mirrored.map { it.colorArgb })
+        assertEquals(original, GradientTrack(mirrored).mirrored())
+        assertEquals(stops(.125f, .25f, .625f), original)
+    }
+
+    @Test fun mirroringCloselySpacedImportsKeepsBothEndsInRange() {
+        var position = 0f
+        val original = List(StudioGradient.MAX_STOPS) { i ->
+            GradientColorStop(position, i).also { position += StudioGradient.MIN_GAP }
+        }
+        val reversed = GradientTrack(original).mirrored()
+        assertTrue(StudioGradient.validStops(reversed))
+        assertEquals(1f, reversed.last().position)
+        val restored = GradientTrack(reversed).mirrored()
+        assertTrue(StudioGradient.validStops(restored))
+        assertEquals(0f, restored.first().position)
+        assertEquals(original.map { it.colorArgb }, restored.map { it.colorArgb })
+    }
+
     @Test fun dynamicColorAndTransparentEndpointsFollowTheStudioWithoutBakingInOpacityOrDirection() {
         val state = StudioState().apply {
             color = Color(0xFF149AF0)

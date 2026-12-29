@@ -14,18 +14,23 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /** The mapping editor and the fill tool have separate libraries. Only applying a swatch changes a draft. */
-class StudioGradientSwatches {
-    interface Actions {
+class StudioGradientSwatches<A : StudioGradientSwatches.EditActions> {
+    interface EditActions {
         fun save(name: String, stops: List<GradientColorStop>)
         fun delete(id: String)
+    }
+
+    interface Actions : EditActions {
         fun importFile(title: String, defaultName: String)
         fun exportFile(title: String, name: String, stops: List<GradientColorStop>)
     }
 
-    var actions: Actions? = null
+    var actions: A? = null
     var items by mutableStateOf(emptyList<GradientMapSwatch>())
     internal var notice by mutableStateOf<StringResource?>(null)
     internal var serial by mutableLongStateOf(0)
+
+    fun clearNotice() { notice = null }
 
     fun report(message: StringResource) {
         notice = message

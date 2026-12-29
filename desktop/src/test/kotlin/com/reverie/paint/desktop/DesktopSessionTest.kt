@@ -2693,6 +2693,43 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun fillPresetEditsSurviveReopenAndNeverReplaceTheGradientMapLibrary() {
+        val ramp = listOf(GradientColorStop(0f, 0x00123456), GradientColorStop(1f, -1))
+        val effect = state.gradient
+        val presets = state.fillPresets
+        val edit = assertNotNull(presets.actions)
+        event {
+            state.editingGradient = true
+            assertTrue(controller.gradientMaps.showFillEditor)
+            edit.save("Sunset", ramp)
+            assertTrue(controller.gradientMaps.showFillEditor)
+        }
+        waitForIo()
+        assertTrue(controller.gradientMaps.showFillEditor)
+        event { state.editingGradient = false }
+        assertFalse(controller.gradientMaps.showFillEditor)
+        val saved = presets.items.single()
+        assertEquals(ramp, saved.stops)
+        assertEquals("Sunset", saved.name)
+        assertEquals(effect, state.gradient)
+        val reopened = StudioState()
+        DesktopPreferences(directory).restore(reopened)
+        assertEquals(presets.items, reopened.fillPresets.items)
+        assertTrue(reopened.gradientSwatches.items.isEmpty())
+        event { assertNotNull(state.gradientSwatches.actions).save("Sunset", ramp) }
+        waitForIo()
+        val map = state.gradientSwatches.items.single()
+        assertNotEquals(saved.id, map.id)
+        event { edit.delete(saved.id) }
+        waitForIo()
+        assertTrue(presets.items.isEmpty())
+        DesktopPreferences(directory).restore(reopened)
+        assertTrue(reopened.fillPresets.items.isEmpty())
+        assertEquals(listOf(map), reopened.gradientSwatches.items)
+        assertNull(session.error)
+    }
+
+    @Test
     fun gradientSwatchesPreserveFilterPreviewWhenImportFailsOrExportIsCancelled() {
         val fill = state.gradient
         val ramp = listOf(GradientColorStop(0f, -1), GradientColorStop(1f, 0xff2277aa.toInt()))

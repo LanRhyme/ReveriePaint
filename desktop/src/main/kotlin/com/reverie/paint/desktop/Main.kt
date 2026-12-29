@@ -242,7 +242,7 @@ internal fun DesktopDialogs(controller: DesktopController) {
         )
         return
     }
-    if (canEdit && session.state.editingGradient) {
+    if (controller.gradientMaps.showFillEditor) {
         val read = stringResource(Res.string.gradients_import)
         val write = stringResource(Res.string.gradients_export)
         StudioGradientDialog(

@@ -1,0 +1,8 @@
+<resources>
+    <string name="gradient_edit_title">漸變預設與色標</string>
+    <string name="gradient_builtin_presets">經典預設</string>
+    <string name="gradient_save_preset">儲存預設</string>
+    <string name="gradient_preset_custom_name" translatable="false">Custom %1$d</string>
+    <string name="gradient_preset_read_error">無法讀取漸變預設</string>
+    <string name="gradient_preset_write_error">無法儲存漸變預設</string>
+</resources>

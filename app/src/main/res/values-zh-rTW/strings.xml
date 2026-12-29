@@ -1647,11 +1647,7 @@
 
     <!-- Gradient & Fill Tool Panel -->
     <string name="gradient_blend_mode">混合</string>
-    <string name="gradient_builtin_presets">經典預設</string>
-    <string name="gradient_save_preset">儲存預設</string>
     <string name="gradient_preset_name_default">新漸變預設</string>
-    <string name="gradient_distribute_stops">均勻分佈</string>
-    <string name="gradient_edit_title">漸變預設與色標</string>
 
     <!-- Stylus Settings & Hardware -->
     <string name="stylus_settings_desc">手寫筆硬體級適配、觸感音效與高精度壓感對映</string>

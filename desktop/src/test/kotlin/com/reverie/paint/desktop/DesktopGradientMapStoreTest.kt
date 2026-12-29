@@ -16,6 +16,21 @@ class DesktopGradientMapStoreTest {
     private val file = root.resolve("gradient_map_swatches.json")
     private val lock = root.resolve("gradient_map_swatches.lock")
     private val store = DesktopGradientMapStore(root)
+
+    @Test
+    fun damagedFillLibraryCannotBeRewrittenOrBlockMappingEdits() {
+        val fill = DesktopGradientMapStore(root, DesktopGradientMapStore.Library.FILL)
+        val data = root.resolve("custom_gradient_presets.json")
+        val ramp = fill.add("Fill", stops).single()
+        val mixed = data.readText().dropLast(1) + ",{}]"
+        data.writeText(mixed)
+        assertFailsWith<IOException> { fill.read() }
+        assertFailsWith<IOException> { fill.delete(ramp.id) }
+        assertFailsWith<IOException> { fill.add("Second", stops) }
+        assertEquals(stops, store.add("Map", stops).single().stops)
+        assertEquals(mixed, data.readText())
+    }
+
     private val stops = listOf(
         GradientColorStop(.012345679f, 0x00123456),
         GradientColorStop(.67123455f, 0x80010203.toInt()),

@@ -3,6 +3,7 @@ package com.reverie.paint.desktop
 
 import com.reverie.paint.studio.resources.Res
 import com.reverie.paint.studio.resources.gradient_map_swatch_import_failed
+import com.reverie.paint.studio.resources.gradient_preset_read_error
 import com.reverie.paint.studio.home.GalleryFolders
 import com.reverie.paint.studio.home.GalleryPreferences
 import com.reverie.paint.studio.create.CanvasPresetItem
@@ -118,6 +119,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
     val backupPlanStore = DesktopBackupPlanStore(configDirectory)
     val paletteStore = DesktopPaletteStore(configDirectory)
     val gradientMapStore = DesktopGradientMapStore(configDirectory)
+    val fillPresetStore = DesktopGradientMapStore(configDirectory, DesktopGradientMapStore.Library.FILL)
     val resourcePacks = DesktopResourcePacks(configDirectory)
     var resourcePackLoadError by mutableStateOf(false)
         private set
@@ -213,6 +215,11 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         } catch (_: IOException) {
             // A later update must re-read the file under the lock before replacing it.
             state.gradientSwatches.report(Res.string.gradient_map_swatch_import_failed)
+        }
+        try {
+            state.fillPresets.items = fillPresetStore.read()
+        } catch (_: IOException) {
+            state.fillPresets.report(Res.string.gradient_preset_read_error)
         }
         try {
             state.resourcePacks = resourcePacks.restore()

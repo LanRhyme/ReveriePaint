@@ -70,8 +70,9 @@ class StudioGradientSceneTest {
         }
 
         fun click(node: SemanticsNode) {
-            assertFalse(SemanticsProperties.Disabled in node.config)
-            assertTrue(node.config[SemanticsActions.OnClick].action?.invoke() == true)
+            val button = generateSequence(node) { it.parent }.first { SemanticsActions.OnClick in it.config }
+            assertFalse(SemanticsProperties.Disabled in button.config)
+            assertTrue(button.config[SemanticsActions.OnClick].action?.invoke() == true)
             render()
         }
 
@@ -84,15 +85,27 @@ class StudioGradientSceneTest {
 
         fun insertAt(fraction: Float) {
             val bounds = control(Res.string.gradients_preview).boundsInRoot
-            val point = Offset(bounds.left + bounds.width * fraction, bounds.top + 12f)
-            for (down in listOf(true, false)) {
+            gesture(Offset(bounds.left + bounds.width * fraction, bounds.top + 12f))
+        }
+
+        fun centerMarker(drag: Float = 0f) {
+            val bounds = control(Res.string.gradients_preview).boundsInRoot
+            gesture(Offset(bounds.center.x, bounds.bottom - 21f), drag)
+        }
+
+        private fun gesture(start: Offset, drag: Float = 0f) {
+            fun send(type: PointerEventType, position: Offset) {
                 scene.sendPointerEvent(
-                    if (down) PointerEventType.Press else PointerEventType.Release,
-                    position = point, type = PointerType.Mouse, timeMillis = time,
-                    buttons = PointerButtons(isPrimaryPressed = down), button = PointerButton.Primary,
+                    type, position = position, type = PointerType.Mouse, timeMillis = time,
+                    buttons = PointerButtons(isPrimaryPressed = type != PointerEventType.Release),
+                    button = if (type == PointerEventType.Move) null else PointerButton.Primary,
                 )
                 render()
             }
+            val end = start + Offset(drag, 0f)
+            send(PointerEventType.Press, start)
+            if (drag != 0f) send(PointerEventType.Move, end)
+            send(PointerEventType.Release, end)
         }
 
         override fun close() = scene.close()
@@ -208,6 +221,7 @@ class StudioGradientSceneTest {
 
     @Test fun shapeAndRepeatAreIndependentAndAngularRampsDisableRepeat() {
         Editor().use { ui ->
+            ui.click(Res.string.common_more)
             assertTrue(ui.state.editingText)
             ui.click(Res.string.gradients_none)
             ui.click(Res.string.gradients_mirror)
@@ -227,6 +241,7 @@ class StudioGradientSceneTest {
 
     @Test fun reversedTrackMapsPointersBackToTheOriginalPositionsWithoutCopyingDisplayEndpoints() {
         Editor().use { ui ->
+            ui.click(Res.string.common_more)
             val start = GradientColorStop(.16f, 0x00AABBCC)
             val end = GradientColorStop(.8f, 0xFF33DDFF.toInt())
             ui.state.gradient = StudioGradient(stops = listOf(start, end))
@@ -239,6 +254,8 @@ class StudioGradientSceneTest {
             assertEquals(.25f, edited.stops[1].position, .003f)
             assertEquals(start, edited.stops.first())
             assertEquals(end, edited.stops.last())
+            ui.click(Res.string.common_cancel)
+            assertEquals(edited, ui.state.gradient)
             ui.click(Res.string.gradients_export)
             assertEquals(edited.stops, ui.exported)
             ui.click(Res.string.gradients_remove)
@@ -248,8 +265,79 @@ class StudioGradientSceneTest {
         }
     }
 
+    @Test fun fillMirrorsStopsIndependentlyOfDirectionAndKeepsTheSameColorSelected() {
+        Editor().use { ui ->
+            val start = GradientColorStop(.125f, 0x40123456)
+            val middle = GradientColorStop(.25f, 0x00AABBCC)
+            val end = GradientColorStop(.75f, -1)
+            val initial = StudioGradient(4, 2, true, listOf(start, middle, end), opacity = .7f, dither = false)
+            ui.state.gradient = initial
+            ui.render()
+            ui.click(Res.string.gradient_reverse_action)
+            val flipped = listOf(end.copy(position = .25f), middle.copy(position = .75f), start.copy(position = .875f))
+            assertEquals(initial.copy(stops = flipped), ui.state.gradient)
+            ui.click(Res.string.gradient_distribute_stops)
+            ui.click(Res.string.common_more)
+            ui.adjust(Res.string.opacity, .5f)
+            val result = listOf(
+                end.copy(position = 0f), middle.copy(position = .5f), GradientColorStop(1f, 0x80123456.toInt()),
+            )
+            assertEquals(initial.copy(stops = result), ui.state.gradient)
+            ui.click(Res.string.gradients_export)
+            assertEquals(result, ui.exported)
+        }
+    }
+
+    @Test fun fillSnapshotsTransparentInkOnEditAndRestoresTheCustomRampAfterSwitchingSource() {
+        Editor().use { ui ->
+            ui.click(Res.string.common_more)
+            ui.state.color = Color(0xFF114488)
+            ui.render()
+            ui.click(Res.string.gradient_dynamic_fg_trans)
+            ui.click(Res.string.gradient_reverse_action)
+            val frozen = listOf(GradientColorStop(0f, 0x00114488), GradientColorStop(1f, 0xFF114488.toInt()))
+            assertEquals(frozen, ui.state.gradient.stops)
+            ui.click(Res.string.gradient_dynamic_fg_bg)
+            ui.state.color = Color.Red
+            ui.render()
+            ui.click(Res.string.gradient_custom_presets)
+            assertEquals(frozen, ui.state.gradient.stops)
+        }
+    }
+
+    @Test fun fillPickerOpensForMarkerTapAndColorLabelButNotDrag() {
+        Editor().use { ui ->
+            val stops = listOf(GradientColorStop(0f, -1), GradientColorStop(.5f, 0x40123456), GradientColorStop(1f, 0))
+            val foreground = ui.state.color
+            ui.state.gradient = StudioGradient(stops = stops)
+            ui.render()
+            val track = ui.control(Res.string.gradients_preview).boundsInRoot
+            ui.centerMarker()
+            assertEquals(2, ui.state.inputDialogCount)
+            ui.adjust(Res.string.opacity, .5f)
+            assertEquals(stops, ui.state.gradient.stops)
+            ui.click(Res.string.common_confirm)
+            val edited = listOf(stops.first(), GradientColorStop(.5f, 0x80123456.toInt()), stops.last())
+            assertEquals(edited, ui.state.gradient.stops)
+            ui.click(Res.string.gradient_set_stop_color)
+            ui.adjust(Res.string.opacity, .9f)
+            ui.click(Res.string.common_cancel)
+            assertEquals(edited, ui.state.gradient.stops)
+            ui.render(24)
+            assertEquals(track, ui.control(Res.string.gradients_preview).boundsInRoot)
+            ui.centerMarker(drag = 96f)
+            assertEquals(1, ui.state.inputDialogCount)
+            assertTrue(ui.state.gradient.stops[1].position > .55f, ui.state.gradient.stops.toString())
+            assertEquals(edited[1].colorArgb, ui.state.gradient.stops[1].colorArgb)
+            assertEquals(foreground, ui.state.color)
+            ui.click(Res.string.gradients_done)
+            assertFalse(ui.state.editingText)
+        }
+    }
+
     @Test fun hexadecimalEditsPreserveStopAlphaAndNeverChangeTheMainColor() {
         Editor().use { ui ->
+            ui.click(Res.string.common_more)
             val foreground = ui.state.color
             ui.click(Res.string.gradient_dynamic_fg_trans)
             ui.click(Res.string.gradients_add)
@@ -283,6 +371,7 @@ class StudioGradientSceneTest {
 
     @Test fun shortWindowKeepsDoneVisibleAndScrollsToTheImportAndExportActions() {
         Editor(480, 405).use { ui ->
+            ui.click(Res.string.common_more)
             val done = ui.control(Res.string.gradients_done).boundsInRoot
             val column = ui.find { SemanticsProperties.VerticalScrollAxisRange in it }
             assertTrue(column.config[SemanticsActions.ScrollBy].action?.invoke(0f, 5000f) == true)

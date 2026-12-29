@@ -17,11 +17,16 @@ import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.util.UUID
 
-/** Gradient-map swatches have their own library. All operations run on the caller's I/O worker. */
-internal class DesktopGradientMapStore(directory: File) {
+/** Both Android libraries use the same stop format but have independent identities and locks. */
+internal class DesktopGradientMapStore(directory: File, private val library: Library = Library.MAPPING) {
+    enum class Library(val path: String) {
+        MAPPING("gradient_map_swatches"),
+        FILL("custom_gradient_presets"),
+    }
+
     private val root = directory.toPath()
-    private val file = directory.resolve("gradient_map_swatches.json")
-    private val guard = directory.resolve("gradient_map_swatches.lock")
+    private val file = directory.resolve("${library.path}.json")
+    private val guard = directory.resolve("${library.path}.lock")
 
     fun read(): List<GradientMapSwatch> = load(forUpdate = false)
 
@@ -45,7 +50,11 @@ internal class DesktopGradientMapStore(directory: File) {
         val entries = SettingsBackup.array(text).length()
         val items = GradientMapSwatchCodec.decode(text)
         // Salvage intact swatches for display, but never silently rewrite a partially decoded library.
-        valid(items.size == entries || (!forUpdate && items.isNotEmpty()))
+        if (library == Library.FILL) {
+            valid(items.size == entries && items.all { EditableGradient.validStops(it.stops) })
+        } else {
+            valid(items.size == entries || (!forUpdate && items.isNotEmpty()))
+        }
         items
     }
 
