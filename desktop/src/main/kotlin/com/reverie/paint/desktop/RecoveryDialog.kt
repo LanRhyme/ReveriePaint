@@ -5,6 +5,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,8 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.desktop.files.FileVersion
+import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.studio.ArtworkPreview
 import com.reverie.paint.studio.RecentArtwork
+import com.reverie.paint.studio.home.CrashRecoveryContent
+import com.reverie.paint.studio.home.homePalette
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
@@ -24,6 +30,20 @@ import java.text.DateFormat
 import java.util.Date
 
 internal fun recoveryDate(file: File): String = DateFormat.getDateTimeInstance().format(Date(file.lastModified()))
+
+@Composable
+internal fun StartupRecoveryDialog(draft: RecoveryStore.Draft, restore: (File) -> Unit, dismiss: () -> Unit) {
+    val colors = homePalette()
+    RevoDialogSurface(dismiss, maxWidth = 480.dp, containerColor = colors.panel) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            // Desktop checkpoints use private slot numbers and carry no original filename.
+            CrashRecoveryContent(
+                stringResource(Res.string.gallery_status_autosave), draft.modifiedMillis, draft.sizeBytes,
+                colors, RoundedCornerShape(RevoTheme.corners.md), { restore(draft.file) }, dismiss,
+            )
+        }
+    }
+}
 
 @Composable
 internal fun RecoveryDialog(controller: DesktopController, dialog: Modal.Recovery) {

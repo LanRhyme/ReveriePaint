@@ -104,6 +104,14 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
         }
     }
 
+    data class Draft(val file: File, val modifiedMillis: Long, val sizeBytes: Long)
+
+    /** Use the same scan for the prompt metadata and the version checked on restore. */
+    fun startupDraft(): Draft? = abandoned().firstNotNullOfOrNull { file ->
+        val entry = offered.getValue(file.toPath())
+        if (entry.size > 0L) Draft(file, entry.modified.toMillis(), entry.size) else null
+    }
+
     fun abandoned(restored: File? = null): List<File> = fileIO(FileError.RECOVERY) {
         // Reopening history must not authorize deletion of a replacement for the copy we restored.
         val pinned = restored?.toPath()?.toAbsolutePath()?.normalize()

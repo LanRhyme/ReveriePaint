@@ -6676,6 +6676,11 @@ class DesktopSessionTest {
         val recovery = File(file, "work.ora")
         File(file, "session.lock").writeBytes(byteArrayOf(1))
         saved.copyTo(recovery)
+        var startup: RecoveryStore.Draft? = null
+        event { session.checkStartupDraft { startup = it } }
+        waitForIo()
+        assertEquals(recovery, assertNotNull(startup).file)
+        assertEquals(saved.length(), assertNotNull(startup).sizeBytes)
         var offered = emptyList<File>()
         event { session.recoveryCopies { files, _ -> offered = files } }
         waitForIo()

@@ -83,6 +83,37 @@ class RecoveryStoreTest {
     }
 
     @Test
+    fun startupOffersLatestNonemptyAbandonedDraftWithItsOriginalStamp() {
+        assertTrue(Core.newDocument(7, 3))
+        RecoveryStore(directory).use { reader ->
+            assertEquals(null, reader.startupDraft())
+            RecoveryStore(directory).use { writer ->
+                repeat(3) { writer.checkpoint(maxSnapshots = 3) }
+                assertEquals(null, reader.startupDraft())
+                val (empty, newest, oldest) = writer.snapshots().map { it.path.toFile() }
+                empty.writeBytes(byteArrayOf())
+                listOf(oldest, newest, empty).forEachIndexed { index, file ->
+                    Files.setLastModifiedTime(file.toPath(), FileTime.fromMillis(10_000L * (index + 1)))
+                }
+            }
+            RecoveryStore(directory).use { live ->
+                live.checkpoint()
+                val draft = checkNotNull(reader.startupDraft())
+                assertEquals(20_000L, draft.modifiedMillis)
+                assertEquals(draft.file.length(), draft.sizeBytes)
+                assertTrue(draft.sizeBytes > 0)
+                reader.requireOffered(draft.file)
+                // Deferring recovery keeps all copies available from the gallery.
+                assertEquals(3, reader.abandoned().size)
+                assertEquals(draft, reader.startupDraft())
+                draft.file.writeText("replacement")
+                assertFailsWith<IOException> { reader.requireOffered(draft.file) }
+                assertEquals("replacement", draft.file.readText())
+            }
+        }
+    }
+
+    @Test
     fun rescanningDuringRecoveryNeverAuthorizesDeletionOfAReplacement() {
         assertTrue(Core.newDocument(7, 3))
         RecoveryStore(directory).use { it.checkpoint() }

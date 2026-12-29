@@ -297,6 +297,14 @@ internal class DesktopSession(
         }
     }
 
+    fun checkStartupDraft(done: (RecoveryStore.Draft) -> Unit) = submit(true) {
+        val draft = recovery.startupDraft()
+        publish {
+            state.busy = false
+            if (draft != null) done(draft)
+        }
+    }
+
     fun recoveryCopies(done: (List<File>, List<FileVersion>) -> Unit) = submit(true) {
         val copies = recovery.abandoned(recoveredFile)
         val snapshots = recovery.snapshots()

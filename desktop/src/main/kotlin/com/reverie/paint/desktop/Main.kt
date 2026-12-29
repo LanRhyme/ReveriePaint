@@ -110,7 +110,8 @@ fun main(args: Array<String>) {
             controller.pastedLayerName = pastedLayerName
         }
         DisposableEffect(session) {
-            if (initial != null) session.open(initial) else controller.recoveryCopies(startup = true)
+            if (initial != null) session.open(initial)
+            else session.checkStartupDraft { controller.modal = Modal.StartupRecovery(it) }
             onDispose {
                 controller.dispose()
                 session.close()
@@ -307,6 +308,7 @@ internal fun DesktopDialogs(controller: DesktopController) {
             }
             RevoTextButton(dismiss, Modifier.align(Alignment.End)) { Text(stringResource(Res.string.confirm)) }
         }
+        is Modal.StartupRecovery -> StartupRecoveryDialog(dialog.draft, controller::restore, dismiss)
         is Modal.Recovery -> RecoveryDialog(controller, dialog)
         is Modal.SnapshotSaved -> RevoConfirmDialog(
             stringResource(Res.string.snapshot_saved), dialog.file.absolutePath,
