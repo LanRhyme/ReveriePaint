@@ -64,14 +64,18 @@ data class RasterSurface(
     }
 }
 
-internal val StudioState.canEditRasterSurface get() = !smudgeActive && !kritaAvailable && activePreset == null
+internal val StudioState.canEditRasterSurface
+    get() = !smudgeActive && (eraserActive || !kritaAvailable) && activePreset == null
 
 @Composable
 internal fun StudioRasterSurface(state: StudioState, tab: StudioTab) {
-    val surface = state.rasterSurface
+    val surface = state.activeRasterSurface
+    val tool = state.brushEditorTool
     // File selection and numeric input can complete after other controls have changed.
     fun edit(change: RasterSurface.() -> RasterSurface) {
-        if (state.canEditRasterSurface) state.rasterSurface = state.rasterSurface.change()
+        if (state.brushEditorTool == tool && state.canEditRasterSurface) {
+            state.activeRasterSurface = state.activeRasterSurface.change()
+        }
     }
     fun number(value: Float, change: RasterSurface.(Float) -> RasterSurface) =
         BrushValue(value.toDouble()) { edit { change(it.toFloat()) } }

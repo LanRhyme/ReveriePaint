@@ -245,12 +245,9 @@ private fun StudioStatus(
             StudioTool.Brush -> state.stamps.current?.name
                 ?: state.activePreset?.let { state.presets.catalog.displayName(it.filename) }
                 ?: stringResource(state.tip.title)
-            StudioTool.Smudge -> listOfNotNull(
+            StudioTool.Smudge, StudioTool.Eraser -> listOfNotNull(
                 stringResource(state.tool.title),
-                state.smudgePreset?.let { state.presets.catalog.displayName(it.filename) },
-            ).joinToString(" · ")
-            StudioTool.Eraser -> listOfNotNull(
-                stringResource(state.tool.title), state.stamps.current?.name,
+                state.activePreset?.let { state.presets.catalog.displayName(it.filename) },
             ).joinToString(" · ")
             else -> stringResource(state.tool.title)
         }

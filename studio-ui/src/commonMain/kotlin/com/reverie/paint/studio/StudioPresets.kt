@@ -50,7 +50,7 @@ data class StudioPreset(
 /** The host owns the KPP engine. Only present a new selection after it has loaded successfully. */
 class StudioPresets {
     internal val positions = StudioBrushPositions()
-    internal var detailPreset by mutableStateOf<String?>(null)
+    internal var detailPreset by mutableStateOf<Pair<StudioTool, String>?>(null)
     var catalog by mutableStateOf(BrushCatalog())
     var importBrushes: ((String, (BrushTransfer) -> Boolean) -> Unit)? = null
     var exportBrushes: ((String, BrushBundleDetails, BrushTransfer) -> Unit)? = null
@@ -104,15 +104,15 @@ internal fun StudioPresetBrowser(
 ) {
     val library = state.presets
     val active = state.activePreset?.filename
-    val manager = remember(state, state.smudgeActive) { StudioBrushLibrary(state) }
+    val manager = remember(state, state.brushEditorTool) { StudioBrushLibrary(state) }
     val catalog = library.catalog
     val all = remember(catalog, library.names) { catalog.entries(library.names) }
     val groups = remember(catalog, all) { catalog.groups(all) }
     val labels = groups.associateWith { catalog.folders[it] ?: brushGroupLabel(it) }
     val category = state.activeCategory.takeIf { it in groups } ?: BrushGroupIds.ALL
     val categoryScroll = rememberLazyListState()
-    var searching by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
+    var searching by remember(manager) { mutableStateOf(false) }
+    var query by remember(manager) { mutableStateOf("") }
     val matches = remember(catalog, all, query, labels, library.translations) {
         if (query.isBlank()) all else all.filter { filename ->
             val group = catalog.group(filename)
@@ -210,13 +210,13 @@ internal fun StudioPresetBrowser(
                         }
                     }
                 }
-                if (state.smudgeActive && !manager.batch && !searching) {
+                if (state.brushEditorTool != StudioTool.Brush && !manager.batch && !searching) {
                     RevoTextButton(
-                        state::smudgeUseBuiltin, Modifier.fillMaxWidth(),
-                        enabled = !state.busy, primary = state.smudgePreset == null,
+                        if (state.eraserActive) state::eraserUseBuiltin else state::smudgeUseBuiltin,
+                        Modifier.fillMaxWidth(), enabled = !state.busy, primary = active == null,
                     ) {
                         androidx.compose.material3.Text(
-                            stringResource(Res.string.tool_smudge) + " · " +
+                            stringResource(state.tool.title) + " · " +
                                 stringResource(Res.string.brush_studio_tip_filter_builtin),
                         )
                     }

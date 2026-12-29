@@ -379,6 +379,7 @@ internal class DesktopSession(
 
     private fun choosePreset(filename: String) {
         state.rememberPresetEdits()
+        val erasing = state.eraserActive
         val smudge = state.smudgeActive
         val saved = state.presets.edits[filename]
         val catalog = state.presets.catalog
@@ -397,7 +398,9 @@ internal class DesktopSession(
                     error = SessionError(Res.string.preset_failed)
                 } else {
                     state.presets.recent = (listOf(filename) + state.presets.recent).distinct().take(20)
-                    if (smudge && result.preset.dynamics.smudgeActive) {
+                    if (erasing) {
+                        state.eraserUsePreset(result.preset, result.defaults)
+                    } else if (smudge && result.preset.dynamics.smudgeActive) {
                         state.smudgeUsePreset(filename, result.preset, result.defaults)
                     } else {
                         state.tool = StudioTool.Brush
@@ -417,7 +420,7 @@ internal class DesktopSession(
 
     // Called on the engine thread by both the document stroke and the isolated preview.
     private fun applyDynamics(preset: StudioPreset, secondary: Int): Boolean {
-        // Krita keeps a single paintop. Brush and smudge remember distinct presets across switches.
+        // Krita keeps a single paintop. Each freehand tool remembers its own preset.
         if (loadedPreset != preset.filename) {
             val source = state.presets.catalog.source(preset.filename)
             loadedPreset = null
@@ -455,6 +458,13 @@ internal class DesktopSession(
                 base = state.presets.catalog.copies[it.filename]?.input,
             )
         }
+        // A pen tail can start erasing without selecting the toolbar eraser first.
+        val eraser = if (krita) state.preferredEraserPreset(names)?.let { id ->
+            loadDesktopPreset(
+                id, state.presets.edits[id]?.preset, patterns.keys, tips.keys,
+                source = state.presets.catalog.source(id), base = state.presets.catalog.copies[id]?.input,
+            )
+        } else null
         val smudge = if (krita && state.smudgeActive) {
             state.preferredSmudgePreset(names)?.let { id ->
                 loadDesktopPreset(
@@ -463,7 +473,7 @@ internal class DesktopSession(
                 )?.takeIf { it.preset.dynamics.smudgeActive }
             }
         } else null
-        loadedPreset = if (state.smudgeActive) smudge?.preset?.filename else (restored ?: first)?.preset?.filename
+        loadedPreset = if (state.smudgeActive) smudge?.preset?.filename else eraser?.preset?.filename
         appliedDynamics = null
         libraryReady = true
         publish {
@@ -479,9 +489,10 @@ internal class DesktopSession(
             else ::desktopMaskTipThumbnail
             state.presets.patterns = DesktopNativeLibrary.patterns
             state.presets.customPatterns = patterns
-            state.rasterSurface = state.rasterSurface.withAvailableAssets(
-                patterns.keys + DesktopNativeLibrary.patterns, tips.keys + DesktopNativeLibrary.maskTips,
-            )
+            val textures = patterns.keys + DesktopNativeLibrary.patterns
+            val maskTips = tips.keys + DesktopNativeLibrary.maskTips
+            state.rasterSurface = state.rasterSurface.withAvailableAssets(textures, maskTips)
+            state.eraser.surface = state.eraser.surface.withAvailableAssets(textures, maskTips)
             state.presets.patternThumbnail = if (brushAssets != null) brushAssets.patterns::thumbnail
             else ::desktopPatternThumbnail
             state.presets.defaults = (restored ?: first)?.defaults
@@ -492,6 +503,7 @@ internal class DesktopSession(
                 state.presets.active = restored?.preset
             }
             if (!krita && state.tip == BrushTip.Krita) state.tip = BrushTip.Round
+            if (eraser != null) state.eraserUsePreset(eraser.preset, eraser.defaults)
             if (smudge != null) state.smudgeUsePreset(smudge.preset.filename, smudge.preset, smudge.defaults)
         }
     }
@@ -1565,8 +1577,7 @@ internal class DesktopSession(
             gradient = GradientPreview(tool)
             return
         }
-        val smudge = tool == StudioTool.Smudge
-        val opacity = if (smudge) state.smudgeSettings?.opacity ?: state.smudgeOpacity else state.brushOpacity
+        val opacity = state.opacityFor(tool)
         val ink = state.color.copy(alpha = opacity).toArgb()
         val shape = tool.shapeType
         val options = state.shapeOptions
@@ -1592,11 +1603,11 @@ internal class DesktopSession(
             StudioTool.Brush -> state.tip.nativeBrush()
             else -> return
         }
-        val paint = tool == StudioTool.Brush || tool == StudioTool.Eraser
-        val freehand = paint || smudge
+        val paint = tool == StudioTool.Brush
+        val freehand = tool.freehand
         val stamp = if (paint) state.stamps.current else null
         val preset = if (freehand) state.presetFor(tool) else null
-        val flow = if (smudge) state.smudgeFlow else state.portableBrushFlow
+        val flow = state.builtinFlowFor(tool)
         val auto = if (paint && stamp == null && state.tip == BrushTip.Krita) state.autoTip else null
         val mask = stamp?.let { tipMask(it.id) }
         if (stamp != null && mask == null) {
@@ -1625,7 +1636,7 @@ internal class DesktopSession(
         val clock = preset?.let {
             DesktopStrokeClock(time, it.dynamics.airbrushIntervalMs, initialX, initialY, initialPressure)
         }
-        val next = Stroke(strokeTool, lock, clock)
+        val next = Stroke(strokeTool, lock, clock, state.strokeSurface(tool))
         stroke = next
         if (freehand) state.panelEvasion.begin(x, y, initialPressure, density, size, preset, guide)
         val settings = state.quickShapeOptions
@@ -1970,9 +1981,9 @@ internal class DesktopSession(
         val tool: StudioTool,
         lock: LinearGuideStroke? = null,
         private val clock: DesktopStrokeClock? = null,
+        private val surface: RasterSurface? = null,
     ) : Runnable {
         private val secondary = state.secondaryColor.toArgb()
-        private val surface = if (tool == StudioTool.Smudge) null else state.strokeSurface()
         private val guided = lock?.let { LinearGuideStroke.Buffered(it, ::acceptSample) }
         private var lastTime = 0L
         val direct = tool == StudioTool.Liquify

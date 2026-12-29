@@ -3268,9 +3268,7 @@ class DesktopSessionTest {
         assertEquals(128, pixel(62, 36) ushr 24)
     }
 
-    @Test
-    fun rasterTextureAndSecondaryTipAreCapturedBeforeTheEngineReceivesTheStroke() {
-        if (state.kritaAvailable) return
+    private fun splitBrushSurface(): RasterSurface {
         val image = BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB)
         val source = directory.resolve("split.png")
         for (y in 0..1) {
@@ -3281,9 +3279,15 @@ class DesktopSessionTest {
         val assets = preferences.brushAssets
         val pattern = assets.patterns.install(source)
         val tip = assets.tips.install(source)
-        val config = RasterSurface(
+        return RasterSurface(
             texture = true, pattern = pattern.filename, strength = 1f, masking = true, maskTip = tip.filename,
         )
+    }
+
+    @Test
+    fun rasterTextureAndSecondaryTipAreCapturedBeforeTheEngineReceivesTheStroke() {
+        if (state.kritaAvailable) return
+        val config = splitBrushSurface()
         edit {
             state.diameter = 32f
             state.opacity = 1f
@@ -3307,9 +3311,76 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun selectedAndTemporaryEraserUseTheirOwnSizeFlowAndSurfaceWithoutChangingTheBrush() {
+        if (state.kritaAvailable) return
+        val split = splitBrushSurface()
+        edit {
+            state.diameter = 64f
+            state.color = Color.Red
+            down(64f, 64f, 1f, StudioTool.Brush)
+            up()
+        }
+        val red = Color.Red.toArgb()
+        event {
+            state.diameter = 32f
+            state.rasterSurface = split
+            state.eraserUseBuiltin()
+            state.tool = StudioTool.Eraser
+            state.diameter = 24f
+            state.opacity = .5f
+            state.brushFlow = .5f
+            state.tool = StudioTool.Brush
+        }
+        for (temporary in listOf(true, false)) {
+            edit {
+                if (!temporary) state.tool = StudioTool.Eraser
+                down(64f, 64f, 1f, StudioTool.Eraser, isStylus = temporary)
+                up()
+            }
+            assertEquals(if (temporary) StudioTool.Brush else StudioTool.Eraser, state.tool)
+            // Both sides of the independent round dab erase at half opacity and half flow.
+            assertEquals(191, pixel(56, 64) ushr 24)
+            assertEquals(191, pixel(72, 64) ushr 24)
+            assertEquals(red, pixel(77, 64))
+            edit { command(Command.Undo) }
+            assertEquals(red, pixel(56, 64))
+            assertEquals(red, pixel(72, 64))
+        }
+        edit {
+            state.tool = StudioTool.Brush
+            assertEquals(32f, state.diameter)
+            assertEquals(1f, state.opacity)
+            assertEquals(1f, state.brushFlow)
+            assertEquals(split, state.rasterSurface)
+            state.toggleBrushEraseMode()
+            down(64f, 64f, 1f, StudioTool.Brush)
+            up()
+        }
+        assertEquals(247, pixel(56, 64) ushr 24)
+        assertEquals(0, pixel(72, 64))
+        edit { command(Command.Undo) }
+        edit {
+            state.rasterSurface = RasterSurface()
+            state.tool = StudioTool.Eraser
+            state.diameter = 32f
+            state.opacity = 1f
+            state.brushFlow = 1f
+            state.activeRasterSurface = split
+            down(64f, 64f, 1f, StudioTool.Eraser)
+            up()
+        }
+        assertEquals(247, pixel(56, 64) ushr 24)
+        assertEquals(0, pixel(72, 64))
+        edit { command(Command.Undo) }
+        assertEquals(red, pixel(72, 64))
+    }
+
+    @Test
     fun canvasBrushLimitIsCapturedOnPressForPenAndEraserAndIsNeverBakedIntoTheDocument() {
         event {
             state.diameter = 130f
+            state.eraserUseBuiltin()
+            state.eraser.diameter = 156f
             session.create(160, 112, transparent = true)
         }
         waitForIo()
@@ -3330,6 +3401,7 @@ class DesktopSessionTest {
         val painted = state.document
         event { state.brushSizeScalesWithCanvas = true }
         assertSame(painted, state.document)
+        assertEquals(80f, state.diameterFor(StudioTool.Eraser))
         assertEquals(state.ink, pixel(130, 56))
         edit {
             down(80f, 56f, 1f, StudioTool.Eraser)
@@ -3343,6 +3415,7 @@ class DesktopSessionTest {
         waitForIo()
         assertNull(session.error)
         assertEquals(130f, state.diameter)
+        assertEquals(156f, state.diameterFor(StudioTool.Eraser))
         assertFalse(state.document.modified)
     }
 
@@ -3518,6 +3591,18 @@ class DesktopSessionTest {
         assertTrue(pixel(108, 80) ushr 24 > 220)
         edit { command(Command.Undo) }
         assertEquals(Color.Red.toArgb(), pixel(92, 80))
+        edit {
+            state.eraserUseBuiltin()
+            state.eraser.diameter = 32f
+            down(100f, 80f, 1f, StudioTool.Eraser)
+            up()
+        }
+        assertEquals(0, pixel(92, 80))
+        assertEquals(0, pixel(108, 80))
+        assertEquals(StudioTool.Brush, state.tool)
+        assertTrue(state.brushEraseMode)
+        edit { command(Command.Undo) }
+        assertEquals(Color.Red.toArgb(), pixel(108, 80))
         edit { layer(LayerEdit.AlphaLock(0, true)) }
         val locked = state.document
         edit {
@@ -3550,7 +3635,8 @@ class DesktopSessionTest {
         val painted = pixel(92, 80)
         edit {
             assertTrue(state.stamps.select(batch.entries.single().id))
-            down(100f, 80f, 1f, StudioTool.Eraser)
+            state.toggleBrushEraseMode()
+            down(100f, 80f, 1f, StudioTool.Brush)
             up()
         }
         assertTrue(pixel(92, 80) ushr 24 < 40)

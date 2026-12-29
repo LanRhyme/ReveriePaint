@@ -38,13 +38,18 @@ internal fun StudioPreset?.editorTabs() = buildList {
 /** Hosts can present the same editor as a page while embedded consumers retain back navigation. */
 val LocalBrushWorkbench = staticCompositionLocalOf<(() -> Unit)?> { null }
 
+/** Non-brush tools still edit the regular brush. Only a dedicated tool owns a separate workbench. */
+internal val StudioState.brushEditorTool: StudioTool
+    get() = if (eraserActive || smudgeActive) tool else StudioTool.Brush
+
 @Composable
 fun StudioBrushPanel(state: StudioState) {
     val hasLibrary = state.presets.names.isNotEmpty()
     val launch = LocalBrushWorkbench.current
-    var editing by remember(hasLibrary, state.smudgeActive) { mutableStateOf(false) }
+    val tool = state.brushEditorTool
+    var editing by remember(hasLibrary, tool) { mutableStateOf(false) }
     val preset = state.activePreset
-    val details = state.presets.detailPreset == preset?.filename
+    val details = preset?.let { tool to it.filename }
     val openStudio = launch ?: { editing = true }
     when {
         !hasLibrary -> Column(Modifier.fillMaxSize()) {
@@ -56,8 +61,10 @@ fun StudioBrushPanel(state: StudioState) {
             StudioBrushEditor(state)
         }
         editing -> StudioBrushWorkbench(state, onBack = { editing = false })
-        details && preset != null -> StudioBrushProperties(state, preset, { state.presets.detailPreset = null }, openStudio)
-        else -> StudioPresetBrowser(state, openStudio) { state.presets.detailPreset = preset?.filename }
+        preset != null && state.presets.detailPreset == details -> {
+            StudioBrushProperties(state, preset, { state.presets.detailPreset = null }, openStudio)
+        }
+        else -> StudioPresetBrowser(state, openStudio) { state.presets.detailPreset = details }
     }
 }
 
@@ -88,7 +95,10 @@ private fun BrushWorkbenchContent(
     scratchpadVisible: Boolean,
     toggleScratchpad: (() -> Unit)?,
 ) {
-    val initial = remember(state.smudgeActive, state.activePreset?.filename, state.tip, state.stamps.selectedId) {
+    val tool = state.brushEditorTool
+    val stamp = if (tool == StudioTool.Brush) state.stamps.current else null
+    val tip = if (tool == StudioTool.Brush) state.tip else null
+    val initial = remember(tool, state.activePreset?.filename, tip, stamp?.id) {
         BrushWorkbenchSnapshot(state)
     }
     var revert by remember(initial) { mutableStateOf(false) }
@@ -103,10 +113,10 @@ private fun BrushWorkbenchContent(
         Column(Modifier.fillMaxSize()) {
             PaintingBrushHeading(
                 title = stringResource(Res.string.brush_studio_workbench),
-                name = state.stamps.current?.name?.takeUnless { state.smudgeActive }
+                name = stamp?.name
                     ?: state.activePreset?.let { state.presets.catalog.displayName(it.filename) }
                     ?: stringResource(
-                        if (state.smudgeActive) Res.string.tool_smudge else Res.string.brush_studio_custom_brush,
+                        if (tool == StudioTool.Brush) Res.string.brush_studio_custom_brush else tool.title,
                     ),
                 back = stringResource(Res.string.preset_library),
                 onBack = onBack,
@@ -115,7 +125,7 @@ private fun BrushWorkbenchContent(
                 if (!wide && scratchpad != null && toggleScratchpad != null) {
                     PaintingScratchpadToggle(scratchpadVisible, toggleScratchpad)
                 }
-                StudioBrushWorkbenchActions(state)
+                key(tool) { StudioBrushWorkbenchActions(state) }
             }
             StudioBrushEditor(state, scratchpad)
         }
@@ -136,10 +146,11 @@ private fun StudioBrushEditor(
         val tabs = preset.editorTabs()
         if (raster) tabs + listOf(StudioTab.TEXTURE, StudioTab.MASKING) else tabs
     }
-    var selected by remember(state.smudgeActive, preset?.filename) { mutableStateOf(StudioTab.GENERAL) }
+    val tool = state.brushEditorTool
+    var selected by remember(tool, preset?.filename) { mutableStateOf(StudioTab.GENERAL) }
     val current = selected.takeIf { it in tabs } ?: StudioTab.GENERAL
     BoxWithConstraints(Modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
-        key(preset?.filename) {
+        key(tool, preset?.filename) {
             PaintingBrushEditorLayout(
                 tabs, current, { selected = it }, maxWidth >= 600.dp, Modifier.fillMaxSize(),
                 scratchpad = scratchpad,
@@ -169,13 +180,15 @@ private fun StudioBrushEditor(
                                 { state.activePreset = preset.copy(angle = it) },
                                 { state.activePreset = preset.copy(spacing = it) },
                             )
-                        } else if (!state.smudgeActive && state.stamps.current != null) {
+                        } else if (tool == StudioTool.Brush && state.stamps.current != null) {
                             StampGeometry(state)
-                        } else if (state.kritaAvailable && preset == null) {
+                        } else if (tool == StudioTool.Brush && state.kritaAvailable && preset == null) {
                             KritaGeometry(state)
                         }
                         if (!state.smudgeActive) {
-                            BrushChoices(state, showKrita = state.stamps.current != null || preset != null)
+                            BrushChoices(
+                                state, showKrita = state.eraserActive || state.stamps.current != null || preset != null,
+                            )
                         }
                     }
                     StudioTab.STROKE -> {
@@ -201,7 +214,10 @@ private fun StudioBrushEditor(
 @Composable
 private fun PresetDynamicsEditor(state: StudioState, preset: StudioPreset, tab: StudioTab) {
     val config = preset.dynamics
+    val tool = state.brushEditorTool
     fun update(change: (PresetDynamics) -> PresetDynamics) {
+        // Asset pickers can finish after changing tools, even when both use the same preset.
+        if (state.brushEditorTool != tool) return
         val active = state.activePreset?.takeIf { it.filename == preset.filename } ?: return
         state.activePreset = active.copy(dynamics = change(active.dynamics))
     }

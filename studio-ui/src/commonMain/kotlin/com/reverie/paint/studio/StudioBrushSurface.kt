@@ -16,6 +16,7 @@ internal fun StudioBrushSurface(
     update: ((PresetDynamics) -> PresetDynamics) -> Unit,
     curve: @Composable (String, String) -> Unit,
 ) {
+    val tool = state.brushEditorTool
     fun change(key: PresetField, value: String) = update { it.withField(key, value) }
     fun number(key: PresetField) = BrushValue(config[key]?.toDoubleOrNull() ?: 0.0) {
         change(key, it.toFloat().toString())
@@ -47,6 +48,7 @@ internal fun StudioBrushSurface(
             }
             val degrees = if (preset.angle < 0f) preset.angle + 360f else preset.angle
             fun editPreset(change: (StudioPreset) -> StudioPreset) {
+                if (state.brushEditorTool != tool) return
                 val current = state.activePreset?.takeIf { it.filename == preset.filename } ?: return
                 state.activePreset = change(current)
             }
@@ -77,6 +79,7 @@ internal fun StudioBrushSurface(
         StudioTab.STROKE -> {
             val preset = state.activePreset ?: return
             fun editSpacing(value: Double, automatic: Boolean? = null) {
+                if (state.brushEditorTool != tool) return
                 val current = state.activePreset?.takeIf { it.filename == preset.filename } ?: return
                 val dynamics = if (automatic == null) current.dynamics
                     else current.dynamics.withField(PresetField.StrokeAuto, if (automatic) "1" else "0")

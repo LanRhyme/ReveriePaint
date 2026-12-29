@@ -19,8 +19,9 @@ class StudioStampSceneTest {
     private class Library(width: Int = 1020, height: Int = 1150, count: Int = 2) : AutoCloseable {
         val state = StudioState().apply {
             tip = BrushTip.Calligraphy
-            tool = StudioTool.Eraser
             diameter = 72f
+            tool = StudioTool.Eraser
+            diameter = 51f
             val image = ImageBitmap(48, 12)
             Canvas(image).drawRect(0f, 0f, 48f, 12f, Paint().apply { color = Color.White })
             val entries = List(count) { StudioStamp("id$it", "Tip $it", image, 480, 120) }
@@ -115,6 +116,7 @@ class StudioStampSceneTest {
             assertNull(ui.library.current)
             assertEquals(BrushTip.Calligraphy, ui.state.tip)
             assertEquals(72f, ui.state.diameter)
+            assertEquals(51f, ui.state.diameterFor(StudioTool.Eraser))
         }
     }
 

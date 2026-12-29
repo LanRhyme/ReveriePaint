@@ -184,6 +184,7 @@ internal class StudioBrushLibrary(val state: StudioState) {
         val replacement = active?.let(catalog::source)
         if (library.active?.filename in targets) state.leavePreset()
         if (state.smudgePresetId in targets) state.smudgeUseBuiltin()
+        if (state.eraser.presetId in targets) state.eraserUseBuiltin()
         targets.forEach { library.edits.remove(it) }
         library.favorites = library.favorites - targets
         library.recent = library.recent.filterNot { it in targets }
@@ -202,12 +203,19 @@ internal class StudioBrushLibrary(val state: StudioState) {
 
     fun reset(id: String) {
         if (state.busy) return
-        val defaults = if (library.active?.filename == id) {
+        // Two tools can have live edits of the same file. Reset the one in the editor.
+        val tool = state.brushEditorTool.takeIf { state.activePreset?.filename == id }
+        val defaults = if ((tool == null || tool == StudioTool.Brush) && library.active?.filename == id) {
             library.defaults?.takeIf { it.filename == id } ?: return
         } else null
         if (id in catalog.sizeLimits) catalog = catalog.copy(sizeLimits = catalog.sizeLimits - id)
         defaults?.applyTo(state)
-        if (state.smudgePreset?.filename == id) state.resetSmudgePreset()
+        if ((tool == null || tool == StudioTool.Smudge) && state.smudgePreset?.filename == id) {
+            state.resetSmudgePreset()
+        }
+        if ((tool == null || tool == StudioTool.Eraser) && state.eraser.preset?.filename == id) {
+            state.resetEraserPreset()
+        }
         library.edits.remove(id)
     }
 }

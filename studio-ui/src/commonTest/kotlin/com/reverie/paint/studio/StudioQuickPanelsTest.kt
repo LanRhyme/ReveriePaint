@@ -7,9 +7,11 @@ class StudioQuickPanelsTest {
     @Test fun eraserRoundTripKeepsDiameterAndNewTipsUseTheirOwnDefaults() {
         val state = StudioState().apply {
             tip = BrushTip.Round
-            tool = StudioTool.Eraser
             diameter = 72.5f
             opacity = .65f
+            tool = StudioTool.Eraser
+            diameter = 22f
+            opacity = .25f
         }
         state.chooseQuickBrush(BrushTip.Round)
         assertEquals(StudioTool.Brush, state.tool)
@@ -18,6 +20,9 @@ class StudioQuickPanelsTest {
         assertEquals(BrushTip.Soft, state.tip)
         assertEquals(BrushTip.Soft.diameter, state.diameter)
         assertEquals(.65f, state.opacity)
+        state.tool = StudioTool.Eraser
+        assertEquals(22f, state.diameter)
+        assertEquals(.25f, state.opacity)
     }
 
     @Test fun quickColorHeaderUsesTheActivePickerModel() {

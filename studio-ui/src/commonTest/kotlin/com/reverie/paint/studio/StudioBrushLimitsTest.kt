@@ -9,6 +9,7 @@ class StudioBrushLimitsTest {
         val state = StudioState()
         assertTrue(state.brushSizeScalesWithCanvas)
         state.diameter = 201f
+        state.eraser.diameter = 152f
         val doc = state.document.copy(width = 99, height = 151)
         state.document = doc
         assertEquals(75.5f, state.diameter)

@@ -14,6 +14,7 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.model.BrushGroupIds
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.workspace.RailFlow
 import com.reverie.paint.model.workspace.WorkspaceMode
@@ -134,6 +135,25 @@ class StudioAllToolsSceneTest {
             rail.click(Res.string.style_tools)
             rail.click(Res.string.tool_smudge)
             assertEquals(StudioTool.Smudge, rail.state.tool)
+            assertNull(rail.find(Res.string.tool_all_tools_title))
+        }
+    }
+
+    @Test fun reselectingEraserInAllToolsOpensItsCategoryWithoutMovingTheBrush() {
+        for (mode in WorkspaceMode.entries) Rail(mode).use { rail ->
+            val state = rail.state
+            state.applyStyle(state.style.copy(pinnedTools = listOf("brush")))
+            state.presets.category = BrushGroupIds.RECENT
+            state.eraser.category = BrushGroupIds.ALL
+            rail.click(Res.string.style_tools)
+            rail.click(Res.string.tool_eraser)
+            assertEquals(StudioTool.Eraser, state.tool, mode.name)
+            assertEquals(BrushGroupIds.ALL, state.activeCategory)
+            rail.click(Res.string.style_tools)
+            rail.click(Res.string.tool_eraser)
+            assertEquals(BrushGroupIds.ERASER, state.activeCategory)
+            assertEquals(BrushGroupIds.RECENT, state.presets.category)
+            assertTrue(state.panelVisible(com.reverie.paint.model.workspace.DockItem.BRUSH), mode.name)
             assertNull(rail.find(Res.string.tool_all_tools_title))
         }
     }

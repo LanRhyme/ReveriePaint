@@ -578,6 +578,13 @@ class StudioState {
     var kritaAvailable by mutableStateOf(false)
     var autoTip by mutableStateOf(KritaTip())
     var rasterSurface by mutableStateOf(RasterSurface())
+    val eraser = StudioEraser()
+    val eraserActive get() = tool == StudioTool.Eraser
+    var activeRasterSurface: RasterSurface
+        get() = if (eraserActive) eraser.surface else rasterSurface
+        set(value) {
+            if (eraserActive) eraser.surface = value else rasterSurface = value
+        }
     val brushTips get() = if (kritaAvailable) BrushTip.entries else portableBrushes
     var liquify by mutableStateOf(LiquifyOptions())
     var shapeOptions by mutableStateOf(ShapeOptions())
@@ -643,18 +650,39 @@ class StudioState {
     }
 
     internal var activeCategory: String
-        get() = if (smudgeActive) smudgeCategory else presets.category
-        set(value) {
-            if (smudgeActive) smudgeCategory = value else presets.category = value
+        get() = when (tool) {
+            StudioTool.Eraser -> eraser.category
+            StudioTool.Smudge -> smudgeCategory
+            else -> presets.category
         }
-    internal val activeDefaults get() = if (smudgeActive) smudgeDefaults else presets.defaults
-    val requestedDiameter get() = if (smudgeActive) smudgeSettings?.size ?: smudgeDiameter else requestedBrushDiameter
+        set(value) {
+            when (tool) {
+                StudioTool.Eraser -> eraser.category = value
+                StudioTool.Smudge -> smudgeCategory = value
+                else -> presets.category = value
+            }
+        }
+    internal val activeDefaults get() = when (tool) {
+        StudioTool.Eraser -> eraser.defaults
+        StudioTool.Smudge -> smudgeDefaults
+        else -> presets.defaults
+    }
+    private fun requestedSize(input: StudioTool) = when (input) {
+        StudioTool.Eraser -> eraser.requestedDiameter
+        StudioTool.Smudge -> smudgeSettings?.size ?: smudgeDiameter
+        else -> requestedBrushDiameter
+    }
+    val requestedDiameter get() = requestedSize(tool)
 
     internal fun restoreActiveDiameter(value: Float) {
         if (!value.isFinite()) return
         val size = value.coerceIn(1f, MAX_PRESET_DIAMETER.toFloat())
         val settings = smudgeSettings
         when {
+            eraserActive -> {
+                val current = eraser.settings
+                if (current != null) eraser.settings = current.copy(size = size) else eraser.diameter = size
+            }
             !smudgeActive -> restoreBrushDiameter(size)
             settings != null -> smudgeSettings = settings.copy(size = size)
             else -> smudgeDiameter = size
@@ -662,10 +690,7 @@ class StudioState {
     }
 
     /** Stylus eraser and drag overrides do not change the selected toolbar tool. */
-    fun diameterFor(input: StudioTool): Float {
-        val value = if (input == StudioTool.Smudge) smudgeSettings?.size ?: smudgeDiameter else requestedBrushDiameter
-        return limitedDiameter(value, presetFor(input))
-    }
+    fun diameterFor(input: StudioTool): Float = limitedDiameter(requestedSize(input), presetFor(input))
 
     var diameter: Float
         get() = diameterFor(tool)
@@ -673,13 +698,22 @@ class StudioState {
             if (value.isFinite()) restoreActiveDiameter(limitedDiameter(value))
         }
     var brushOpacity by mutableFloatStateOf(1f)
+    fun opacityFor(input: StudioTool) = when (input) {
+        StudioTool.Eraser -> eraser.effectiveOpacity
+        StudioTool.Smudge -> smudgeSettings?.opacity ?: smudgeOpacity
+        else -> brushOpacity
+    }
     var opacity: Float
-        get() = if (smudgeActive) smudgeSettings?.opacity ?: smudgeOpacity else brushOpacity
+        get() = opacityFor(tool)
         set(value) {
             if (!value.isFinite()) return
             val next = value.coerceIn(0f, 1f)
             val settings = smudgeSettings
             when {
+                eraserActive -> {
+                    val current = eraser.settings
+                    if (current != null) eraser.settings = current.copy(opacity = next) else eraser.opacity = next
+                }
                 !smudgeActive -> brushOpacity = next
                 settings != null -> smudgeSettings = settings.copy(opacity = next)
                 else -> smudgeOpacity = next
@@ -693,15 +727,22 @@ class StudioState {
             if (value.isFinite()) portableFlow = value.coerceIn(0f, 1f)
         }
 
+    fun builtinFlowFor(input: StudioTool) = when (input) {
+        StudioTool.Eraser -> eraser.flow
+        StudioTool.Smudge -> smudgeFlow
+        else -> portableBrushFlow
+    }
+
     /** Preset edits stay with their paintop, independently of the portable brushes and stamps. */
     var brushFlow: Float
-        get() = activePreset?.flow ?: if (smudgeActive) smudgeFlow else portableBrushFlow
+        get() = activePreset?.flow ?: builtinFlowFor(tool)
         set(value) {
             if (!value.isFinite()) return
             val current = activePreset
             val flow = value.coerceIn(0f, 1f)
             when {
                 current != null -> activePreset = current.copy(flow = flow)
+                eraserActive -> eraser.flow = flow
                 smudgeActive -> smudgeFlow = flow
                 else -> portableBrushFlow = flow
             }
@@ -763,6 +804,7 @@ class StudioState {
     val presets = StudioPresets()
     var globalSliderSlots by mutableStateOf<Map<PresetSlider, List<Double?>>>(emptyMap())
     fun presetFor(input: StudioTool): StudioPreset? = when {
+        input == StudioTool.Eraser -> eraser.preset
         input == StudioTool.Smudge -> smudgePreset
         stamps.selectedId == null -> presets.active
         else -> null
@@ -770,7 +812,11 @@ class StudioState {
     var activePreset: StudioPreset?
         get() = presetFor(tool)
         internal set(value) {
-            if (smudgeActive) {
+            if (eraserActive) {
+                if (value != null && value.filename == eraser.presetId) {
+                    eraser.settings = eraser.settings?.copy(preset = value)
+                }
+            } else if (smudgeActive) {
                 if (value != null && value.filename == smudgePresetId) {
                     smudgeSettings = smudgeSettings?.copy(preset = value)
                 }

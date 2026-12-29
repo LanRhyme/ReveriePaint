@@ -74,6 +74,8 @@ class StudioSliderInteractionTest {
             render()
             assertFalse(slotsVisible())
             assertFalse(state.editingText)
+            assertEquals(1f, state.brushFlow)
+            state.tool = StudioTool.Brush
             assertEquals(.37f, state.brushFlow)
         } finally {
             scene.close()

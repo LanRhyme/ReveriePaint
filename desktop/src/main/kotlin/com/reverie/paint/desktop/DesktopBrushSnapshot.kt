@@ -14,6 +14,15 @@ import java.util.Properties
 
 internal const val PORTABLE_BRUSH_FLOW = "portable_brush_flow"
 
+internal data class DesktopEraserSnapshot(
+    val presetId: String?,
+    val category: String,
+    val diameter: Float,
+    val opacity: Float,
+    val flow: Float,
+    val surface: RasterSurface,
+)
+
 /** Values only. Never hand a live StudioState or the mutable preset library to the writer. */
 internal data class DesktopBrushSnapshot(
     val edits: Map<String, StudioPresetSettings>,
@@ -30,6 +39,7 @@ internal data class DesktopBrushSnapshot(
     val smudgeDiameter: Float,
     val smudgeOpacity: Float,
     val smudgeFlow: Float,
+    val eraser: DesktopEraserSnapshot,
     val workspaceSetupCompleted: Boolean,
     val onboardingCompleted: Boolean,
 ) {
@@ -56,8 +66,16 @@ internal data class DesktopBrushSnapshot(
         put("smudge_opacity", smudgeOpacity.toString())
         put("smudge_flow", smudgeFlow.toString())
         put("smudge_preset", smudgePresetId)
+        put("eraser_preset", eraser.presetId)
+        put("eraser_category", eraser.category)
+        put("eraser_diameter", eraser.diameter.toString())
+        put("eraser_opacity", eraser.opacity.toString())
+        put("eraser_flow", eraser.flow.toString())
         put(PORTABLE_BRUSH_FLOW, portableFlow.toString())
-        val surface = Properties().apply { storeRasterSurface(rasterSurface) }
+        val surface = Properties().apply {
+            storeRasterSurface(rasterSurface)
+            storeRasterSurface(eraser.surface, ERASER_SURFACE_PREFIX)
+        }
         for (key in surface.stringPropertyNames()) put(key, surface.getProperty(key))
     }
 }
@@ -74,6 +92,9 @@ internal fun DesktopPreferences.captureBrush(state: StudioState): DesktopBrushSn
         state.stamps.selectedId, diameter, state.brushOpacity,
         state.autoTip, state.rasterSurface, state.portableBrushFlow,
         state.smudgePresetId, state.smudgeDiameter, state.smudgeOpacity, state.smudgeFlow,
+        with(state.eraser) {
+            DesktopEraserSnapshot(presetId, category, this.diameter, opacity, flow, surface)
+        },
         workspaceSetupCompleted, state.onboarding.completed,
     )
 }

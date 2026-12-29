@@ -82,7 +82,12 @@ internal sealed class StudioToolbarEntry(
         if (!enabled(state)) return
         when (this) {
             is Tool -> if (selected(state) && group == ToolGroup.BRUSH) {
-                if (tool == StudioTool.Smudge) state.smudgeCategory = BrushGroupIds.BLEND
+                when (tool) {
+                    StudioTool.Eraser -> state.activeCategory = BrushGroupIds.ERASER
+                    StudioTool.Smudge -> state.activeCategory = BrushGroupIds.BLEND
+                    else -> Unit
+                }
+                state.presets.detailPreset = null
                 state.openEditor(DockItem.BRUSH)
             } else state.tool = tool
             is Action -> execute(command)

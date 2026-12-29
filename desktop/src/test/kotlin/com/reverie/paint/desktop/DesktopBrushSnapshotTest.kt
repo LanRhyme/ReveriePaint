@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.desktop.files.ImportedTip
+import com.reverie.paint.model.BrushGroupIds
 import com.reverie.paint.studio.*
 import java.io.IOException
 import java.util.Properties
@@ -38,6 +40,90 @@ class DesktopBrushSnapshotTest {
         state.rasterSurface = RasterSurface()
         prefs.saveBrush(prefs.captureBrush(state))
         assertEquals(RasterSurface(), reopen().rasterSurface)
+    }
+
+    @Test fun legacyBrushSettingsAndInvalidValuesNeverSeedTheEraser() {
+        file.writeText(
+            "version=1\ntool=Eraser\ndiameter=14\nopacity=0.7\nportable_brush_flow=0.4\n" +
+                "surface_texture=true\nsurface_pattern=paper.png\nsurface_masking=true\nsurface_mask_tip=ring.png\n",
+        )
+        fun checkDefaults() {
+            val state = reopen()
+            assertEquals(StudioTool.Eraser, state.tool)
+            assertEquals("paper.png", state.rasterSurface.pattern)
+            assertEquals("ring.png", state.rasterSurface.maskTip)
+            assertEquals(48f, state.eraser.diameter)
+            assertEquals(1f, state.eraser.opacity)
+            assertEquals(1f, state.eraser.flow)
+            assertEquals(RasterSurface(), state.eraser.surface)
+            assertEquals(BrushGroupIds.ERASER, state.eraser.category)
+            assertNull(state.eraser.presetId)
+        }
+        checkDefaults()
+        file.appendText(
+            "eraser_diameter=NaN\neraser_opacity=-1\neraser_flow=2\neraser_surface_scale=Infinity\n" +
+                "eraser_category=\neraser_preset=bad.png\n",
+        )
+        checkDefaults()
+    }
+
+    @Test fun savingTheBuiltinEraserKeepsTheBrushAndImportedAssetsIndependent() {
+        val prefs = DesktopPreferences(root)
+        val state = reopen(prefs)
+        val stamp = ImportedTip("铅笔", 3, 1, byteArrayOf(0, 0x7f, -1), .35f, 25f)
+        assertTrue(prefs.stampStore.install(state.stamps, StampImport.prepare(listOf(stamp))))
+        val id = assertNotNull(state.stamps.selectedId)
+        state.restoreBrushDiameter(17f)
+        state.brushOpacity = .7f
+        state.portableBrushFlow = .4f
+        state.rasterSurface = first
+        state.tool = StudioTool.Eraser
+        state.eraserUseBuiltin()
+        state.diameter = 73f
+        state.opacity = .55f
+        state.brushFlow = .25f
+        val surface = first.copy(pattern = "织布.png", maskTip = "dots.gih", flipX = true, scatter = .3f)
+        state.activeRasterSurface = surface
+        prefs.save(state)
+
+        val restored = reopen()
+        assertEquals(StudioTool.Eraser, restored.tool)
+        assertEquals("", restored.eraser.presetId)
+        assertEquals(73f, restored.requestedDiameter)
+        assertEquals(.55f, restored.opacity)
+        assertEquals(.25f, restored.brushFlow)
+        assertEquals(surface, restored.activeRasterSurface)
+        restored.tool = StudioTool.Brush
+        assertEquals(17f, restored.requestedDiameter)
+        assertEquals(.7f, restored.opacity)
+        assertEquals(.4f, restored.brushFlow)
+        assertEquals(first, restored.activeRasterSurface)
+        assertEquals(id, restored.stamps.selectedId)
+    }
+
+    @Test fun eraserPresetAndBuiltinSurfaceAreCapturedBeforeSwitchingTools() {
+        val prefs = DesktopPreferences(root)
+        val state = reopen(prefs)
+        val settings = StudioPresetSettings(StudioPreset("chalk.kpp", .8f, 5f, .3f), 36f, .7f)
+        state.tool = StudioTool.Eraser
+        state.eraser.surface = first
+        state.eraser.category = "chalk"
+        state.eraserUsePreset(settings.preset, settings)
+        state.brushFlow = .5f
+        val snapshot = prefs.captureBrush(state)
+        state.eraserUseBuiltin()
+        state.eraser.surface = RasterSurface()
+        state.eraser.category = BrushGroupIds.ERASER
+        state.tool = StudioTool.Brush
+        prefs.saveBrush(snapshot)
+
+        val restored = reopen()
+        assertNull(restored.presets.active)
+        assertEquals(settings.filename, restored.eraser.presetId)
+        assertEquals(.5f, restored.presets.edits[settings.filename]?.preset?.flow)
+        assertEquals("chalk", restored.eraser.category)
+        assertEquals(first, restored.eraser.surface)
+        assertEquals(RasterSurface(), restored.rasterSurface)
     }
 
     @Test fun pendingBrushAndSmudgeOverridesAreCapturedSeparatelyBeforeTheUserSwitchesTools() {

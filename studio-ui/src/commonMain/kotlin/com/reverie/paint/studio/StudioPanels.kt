@@ -31,7 +31,8 @@ internal fun BrushChoices(state: StudioState, showKrita: Boolean = true) {
         StudioStampButton(state)
         state.brushTips.forEach { brush ->
             if (!showKrita && brush == BrushTip.Krita) return@forEach
-            val selected = state.stamps.selectedId == null && state.activePreset == null && state.tip == brush
+            val selected = state.brushEditorTool == StudioTool.Brush && state.stamps.selectedId == null &&
+                state.activePreset == null && state.tip == brush
             Row(
                 Modifier.fillMaxWidth().clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
                     .background(if (selected) colors.accent.copy(.22f) else colors.panelHi)

@@ -6,14 +6,21 @@ import com.reverie.paint.desktop.files.readImageTip
 import com.reverie.paint.model.brushTextureModes
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StudioState
+import com.reverie.paint.studio.StudioTool
 import java.awt.image.BufferedImage
 import java.util.Properties
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Capture on the event thread. A Krita brush already carries its own surface in the preset. */
-internal fun StudioState.strokeSurface(): RasterSurface? =
-    rasterSurface.takeIf { !kritaAvailable && activePreset == null && (it.texture || it.masking) }
+internal fun StudioState.strokeSurface(input: StudioTool = tool): RasterSurface? {
+    val surface = when (input) {
+        StudioTool.Eraser -> eraser.surface.takeIf { eraser.preset == null }
+        StudioTool.Brush -> rasterSurface.takeIf { !kritaAvailable && presetFor(input) == null }
+        else -> null
+    }
+    return surface?.takeIf { it.texture || it.masking }
+}
 
 /** Only the engine worker touches the cache. Both paint targets share a single pair of decoded assets. */
 internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
@@ -157,8 +164,10 @@ internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
     }
 }
 
-internal fun Properties.readRasterSurface(): RasterSurface {
-    fun read(key: String) = getProperty("surface_$key")
+internal const val ERASER_SURFACE_PREFIX = "eraser_surface_"
+
+internal fun Properties.readRasterSurface(prefix: String = "surface_"): RasterSurface {
+    fun read(key: String) = getProperty("$prefix$key")
     fun number(key: String, range: ClosedFloatingPointRange<Float>, fallback: Float) =
         read(key)?.toFloatOrNull()?.takeIf { it in range } ?: fallback
     val defaults = RasterSurface()
@@ -184,8 +193,8 @@ internal fun Properties.readRasterSurface(): RasterSurface {
     return if (value.blendCode == 0) value.copy(blend = defaults.blend) else value
 }
 
-internal fun Properties.storeRasterSurface(value: RasterSurface) {
-    fun put(key: String, data: Any) { setProperty("surface_$key", data.toString()) }
+internal fun Properties.storeRasterSurface(value: RasterSurface, prefix: String = "surface_") {
+    fun put(key: String, data: Any) { setProperty("$prefix$key", data.toString()) }
     put("texture", value.texture)
     put("texture_minimum", value.textureMinimum)
     put("texture_mode", brushTextureModes[value.textureMode])

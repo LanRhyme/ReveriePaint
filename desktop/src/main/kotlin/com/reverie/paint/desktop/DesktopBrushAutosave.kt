@@ -31,7 +31,8 @@ internal class DesktopBrushAutosave(
             snapshotFlow(capture).drop(1).collect { current ->
                 changed = true
                 val switched = current.active?.filename != previous.active?.filename ||
-                    current.smudgePresetId != previous.smudgePresetId
+                    current.smudgePresetId != previous.smudgePresetId ||
+                    current.eraser.presetId != previous.eraser.presetId
                 submit(current, immediate = switched || current == before)
                 previous = current
             }

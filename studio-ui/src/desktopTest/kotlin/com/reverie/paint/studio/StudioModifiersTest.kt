@@ -276,6 +276,7 @@ class StudioModifiersTest {
 
     @Test fun opacityStepsAndToggleRespectRepeatTextAndDrawingGuards() {
         state.opacity = .4f
+        state.eraser.opacity = .65f
         state.tool = StudioTool.Fill
         assertTrue(send(Key.LeftBracket, ctrl = true))
         send(Key.CtrlLeft, release = true)
@@ -290,7 +291,7 @@ class StudioModifiersTest {
         send(Key.PageDown, release = true)
         assertTrue(send(Key.RightBracket, ctrl = true))
         send(Key.RightBracket, release = true)
-        assertEquals(.5f, state.opacity, .00001f)
+        assertEquals(.75f, state.opacity, .00001f)
         assertTrue(send(Key.PageDown))
         send(Key.PageDown, release = true)
         assertEquals(StudioTool.Brush, state.tool)
@@ -302,7 +303,8 @@ class StudioModifiersTest {
         state.editingText = true
         assertFalse(send(Key.LeftBracket, ctrl = true))
         assertFalse(send(Key.PageDown))
-        assertEquals(.5f, state.opacity, .00001f)
+        assertEquals(.4f, state.opacity, .00001f)
+        assertEquals(.75f, state.eraser.opacity, .00001f)
         assertEquals(StudioTool.Brush, state.tool)
         state.editingText = false
         assertTrue(keyboard.accept(Key.LeftBracket, InkAction.DecreaseOpacity, 100))

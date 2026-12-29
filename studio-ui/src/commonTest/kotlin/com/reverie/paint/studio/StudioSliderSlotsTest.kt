@@ -48,6 +48,10 @@ class StudioSliderSlotsTest {
         state.editSlot(size, 0, 26.0)
         state.editSlot(flow, 1, .27)
         state.tool = StudioTool.Eraser
+        assertFalse(state.useLocalSlots)
+        assertEquals(26.0, state.sliderSlots(size)[0])
+        val preset = assertNotNull(library.active)
+        state.eraserUsePreset(preset, StudioPresetSettings(preset, 48f, 1f))
         assertTrue(state.useLocalSlots)
         assertEquals(9.8, state.sliderSlots(size)[0])
         assertEquals(.27, state.sliderSlots(flow)[1])

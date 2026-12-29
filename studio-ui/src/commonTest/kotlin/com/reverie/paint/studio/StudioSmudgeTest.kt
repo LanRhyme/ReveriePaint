@@ -48,7 +48,8 @@ class StudioSmudgeTest {
         assertEquals(53f, state.smudgeDiameter)
         assertEquals(.74f, state.smudgeOpacity)
         assertEquals(.2f, state.smudgeFlow)
-        assertEquals(17f, state.diameterFor(StudioTool.Eraser))
+        assertEquals(17f, state.diameterFor(StudioTool.Brush))
+        assertEquals(48f, state.diameterFor(StudioTool.Eraser))
         state.tool = StudioTool.Picker
         state.finishPicker(StudioTool.Picker, StudioTool.Smudge)
         assertEquals(53f, state.cursorDiameter)
@@ -95,7 +96,8 @@ class StudioSmudgeTest {
         StudioBrushLibrary(state).setCategory(BrushGroupIds.RECENT)
         assertEquals(BrushGroupIds.ALL, library.category)
         assertEquals(basic, state.sliderBrushId)
-        assertEquals(ink, state.presetFor(StudioTool.Eraser)?.filename)
+        assertEquals(ink, state.presetFor(StudioTool.Brush)?.filename)
+        assertNull(state.presetFor(StudioTool.Eraser))
         state.setSlotScope(basic, true)
         state.editSlot(PresetSlider.FLOW, 0, .36)
         val initial = BrushWorkbenchSnapshot(state)
@@ -110,6 +112,11 @@ class StudioSmudgeTest {
         state.opacity = .21f
         state.brushFlow = .3f
         state.tool = StudioTool.Eraser
+        assertNull(state.sliderBrushId)
+        assertEquals(48f, state.diameter)
+        assertEquals(1f, state.opacity)
+        assertEquals(1f, state.brushFlow)
+        state.tool = StudioTool.Brush
         assertEquals(ink, state.sliderBrushId)
         assertEquals(100f, state.diameter)
         assertEquals(.51f, state.opacity)
@@ -128,7 +135,8 @@ class StudioSmudgeTest {
             sizeLimits = mapOf(ink to BrushSizeLimits(1.0, 80.0), basic to BrushSizeLimits(1.0, 56.0)),
         )
         assertEquals(56f, state.diameterFor(StudioTool.Smudge))
-        assertEquals(80f, state.diameterFor(StudioTool.Eraser))
+        assertEquals(80f, state.diameterFor(StudioTool.Brush))
+        assertEquals(48f, state.diameterFor(StudioTool.Eraser))
         assertEquals(71f, state.requestedDiameter)
         StudioBrushLibrary(state).reset(basic)
         assertEquals(blender, state.currentSettings())

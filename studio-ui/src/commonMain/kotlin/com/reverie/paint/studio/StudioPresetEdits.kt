@@ -59,6 +59,7 @@ internal fun StudioState.presetModified(filename: String) =
 
 internal fun StudioState.presetEdits(filename: String): StudioPresetSettings? {
     if (activePreset?.filename == filename) return currentSettings()?.takeUnless { it == activeDefaults }
+    if (eraser.preset?.filename == filename) return eraser.settings?.takeUnless { it == eraser.defaults }
     if (smudgePreset?.filename == filename) return smudgeSettings?.takeUnless { it == smudgeDefaults }
     val brush = presets.active
     if (brush?.filename == filename) {
@@ -74,7 +75,7 @@ fun StudioState.rememberPresetEdits() {
     }
 }
 
-/** Capture both tools for a background save without modifying the observed workbench. */
+/** Capture all freehand tools for a background save without modifying the observed workbench. */
 fun StudioState.snapshotPresetEdits(): Map<String, StudioPresetSettings> {
     var edits = presets.edits.toMap()
     pendingPresetEdits { filename, edit ->
@@ -90,11 +91,17 @@ private fun StudioState.pendingPresetEdits(emit: (String, StudioPresetSettings?)
     }
     val brush = presets.active
     val smudge = smudgeSettings
-    if (brush != null && (!smudgeActive || brush.filename != smudge?.filename)) {
+    val erase = eraser.settings
+    // Catalog edits are indexed by filename. The active tool owns a shared preset on save.
+    val owner = activePreset?.filename
+    if (brush != null && (brush.filename != owner || (!eraserActive && !smudgeActive))) {
         remember(StudioPresetSettings(brush, requestedBrushDiameter, brushOpacity), presets.defaults)
     }
-    if (smudge != null && (smudgeActive || smudge.filename != brush?.filename)) {
+    if (smudge != null && (smudgeActive || smudge.filename != owner && smudge.filename != brush?.filename)) {
         remember(smudge, smudgeDefaults)
+    }
+    if (erase != null && (eraserActive || erase.filename != brush?.filename && erase.filename != smudge?.filename)) {
+        remember(erase, eraser.defaults)
     }
 }
 
@@ -112,28 +119,31 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
     private val diameter = state.requestedDiameter
     private val opacity = state.opacity
     private val smudge = state.smudgeActive
+    private val erasing = state.eraserActive
+    private val painting = !erasing && !smudge
     private val flow = state.brushFlow
     private val smoothing = state.smoothing
     private val pressureSmoothing = state.pressureSmoothing
     private val speedPressure = state.speedPressure
     private val speedPressureInfluence = state.speedPressureInfluence
     private val tip = state.autoTip
-    private val stamp = state.stamps.current
-    private val surface = state.rasterSurface.takeIf { state.canEditRasterSurface }
+    private val stamp = state.stamps.current.takeIf { painting }
+    private val surface = state.activeRasterSurface.takeIf { state.canEditRasterSurface }
 
     fun changed(state: StudioState): Boolean =
         preset != state.activePreset || diameter != state.requestedDiameter || opacity != state.opacity ||
-            flow != state.brushFlow || smoothing != state.smoothing || tip != state.autoTip ||
-            (surface != null && surface != state.rasterSurface) ||
+            flow != state.brushFlow || smoothing != state.smoothing || (painting && tip != state.autoTip) ||
+            (surface != null && surface != state.activeRasterSurface) ||
             credits != state.presets.catalog.copies[preset?.filename]?.credits ||
             limits != state.presets.catalog.sizeLimits[preset?.filename] ||
             pressureSmoothing != state.pressureSmoothing || speedPressure != state.speedPressure ||
             speedPressureInfluence != state.speedPressureInfluence ||
-            stamp?.angle != state.stamps.current?.angle || stamp?.spacing != state.stamps.current?.spacing
+            (painting && (stamp?.angle != state.stamps.current?.angle || stamp?.spacing != state.stamps.current?.spacing))
 
     fun revert(state: StudioState) {
-        if (preset?.filename != state.activePreset?.filename || stamp?.id != state.stamps.selectedId) return
-        if (smudge != state.smudgeActive) return
+        if (smudge != state.smudgeActive || erasing != state.eraserActive) return
+        if (preset?.filename != state.activePreset?.filename) return
+        if (painting && stamp?.id != state.stamps.selectedId) return
         state.activePreset = preset
         val catalog = state.presets.catalog
         val id = preset?.filename
@@ -151,8 +161,8 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
         state.pressureSmoothing = pressureSmoothing
         state.speedPressure = speedPressure
         state.speedPressureInfluence = speedPressureInfluence
-        state.autoTip = tip
-        if (surface != null && state.canEditRasterSurface) state.rasterSurface = surface
+        if (painting) state.autoTip = tip
+        if (surface != null && state.canEditRasterSurface) state.activeRasterSurface = surface
         if (stamp != null) {
             state.stamps.setSpacing(stamp.spacing)
             state.stamps.setAngle(stamp.angle)

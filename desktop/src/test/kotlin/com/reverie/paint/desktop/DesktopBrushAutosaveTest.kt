@@ -49,6 +49,27 @@ class DesktopBrushAutosaveTest {
         }
     }
 
+    @Test fun eraserOnlyEditsTriggerAutosaveAndBackCapturesTheLastReplacement() = runBlocking {
+        val records = Channel<DesktopBrushSnapshot>(Channel.UNLIMITED)
+        val saver = DesktopBrushAutosave(this, ::capture, { records.trySend(it) }, { fail() })
+        try {
+            state.rasterSurface = first
+            saver.enter()
+            state.eraser.presetId = "eraser.kpp"
+            Snapshot.sendApplyNotifications()
+            assertEquals("eraser.kpp", withTimeout(5000) { records.receive() }.eraser.presetId)
+            state.eraser.presetId = ""
+            state.eraser.surface = second
+            saver.leave()
+            val last = withTimeout(5000) { records.receive() }
+            assertEquals("", last.eraser.presetId)
+            assertEquals(second, last.eraser.surface)
+            assertEquals(first, last.rasterSurface)
+        } finally {
+            saver.leave()
+        }
+    }
+
     @Test fun restoringTheInitialBrushWinsEvenWhenAnEarlierWriteIsInProgress() = runBlocking {
         val started = CompletableDeferred<Unit>()
         val release = CountDownLatch(1)

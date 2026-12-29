@@ -33,7 +33,7 @@ import kotlin.math.roundToInt
 
 @Composable
 fun StudioStampButton(state: StudioState) {
-    val stamp = state.stamps.current
+    val stamp = state.stamps.current.takeUnless { state.eraserActive }
     val title = stringResource(Res.string.stamps_title)
     RevoTextButton(
         { state.stamps.managing = true }, Modifier.fillMaxWidth().semantics { contentDescription = title },

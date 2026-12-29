@@ -431,6 +431,15 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.smudgePresetId = read("smudge_preset")
         read("smudge_category")?.let { state.smudgeCategory = it }
         fun isPreset(name: String) = name.endsWith(".kpp") || name.endsWith(".myb")
+        with(state.eraser) {
+            diameter = number("eraser_diameter", 1f..512f, diameter)
+            opacity = number("eraser_opacity", 0f..1f, opacity)
+            flow = number("eraser_flow", 0f..1f, flow)
+            // Missing selects the default preset, while an empty id explicitly selects the built-in eraser.
+            presetId = read("eraser_preset")?.takeIf { it.isEmpty() || isPreset(it) }
+            read("eraser_category")?.takeIf { it.isNotBlank() }?.let { category = it }
+            surface = values.readRasterSurface(ERASER_SURFACE_PREFIX)
+        }
         read("preset_category")?.let { state.presets.category = it }
         state.presets.mode = BrushPanelViewMode.fromPrefs(read("brush_panel_view_mode"), false)
         state.presets.favorites = read("preset_favorites")?.lines()?.filter(::isPreset)?.toSet().orEmpty()

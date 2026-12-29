@@ -8,6 +8,8 @@ import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.StudioPresetSettings
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.StudioTool
+import com.reverie.paint.studio.eraserUseBuiltin
+import com.reverie.paint.studio.eraserUsePreset
 import java.awt.EventQueue
 import java.awt.image.BufferedImage
 import java.util.concurrent.TimeUnit
@@ -74,12 +76,68 @@ class DesktopBrushSessionTest {
         }
     }
 
-    @Test fun returningHomeKeepsTheLatestSmudgeTextureSeparateFromTheBrushMaskAcrossRestart() {
-        fun image(name: String, x: Int) = root.resolve("$name.png").also {
-            val pixels = BufferedImage(12, 8, BufferedImage.TYPE_INT_ARGB)
-            for (y in 0..7) pixels.setRGB(x, y, 0xff000000.toInt())
-            assertTrue(ImageIO.write(pixels, "png", it))
+    @Test fun returningHomeCapturesUnpublishedEraserPresetEditsWithoutChangingTheBrush() {
+        val id = "a)_Eraser_Circle.kpp"
+        val base = StudioPreset(id, 1f, 0f, .2f)
+        val defaults = StudioPresetSettings(base, 48f, 1f)
+        val edited = StudioPresetSettings(base.copy(flow = .42f), 27f, .68f)
+        session {
+            val brush = state.presets.active
+            runAndWait {
+                state.tool = StudioTool.Eraser
+                state.eraserUsePreset(base, defaults)
+                state.diameter = edited.size
+                state.opacity = edited.opacity
+                state.brushFlow = edited.preset.flow
+                assertEquals(edited, state.eraser.settings)
+                assertNull(state.presets.edits[id])
+            }
+            runAndWait { returnHome() }
+            assertEquals(edited, state.presets.edits[id])
+            assertEquals(brush, state.presets.active)
         }
+    }
+
+    private fun image(name: String, x: Int) = root.resolve("$name.png").also {
+        val pixels = BufferedImage(12, 8, BufferedImage.TYPE_INT_ARGB)
+        for (y in 0..7) pixels.setRGB(x, y, 0xff000000.toInt())
+        assertTrue(ImageIO.write(pixels, "png", it))
+    }
+
+    @Test fun returningHomeAndRestartingPreserveSeparateBrushAndEraserTexturesAndMaskTips() {
+        val assets = DesktopBrushAssets(root)
+        fun surface(name: String, x: Int) = RasterSurface(
+            texture = true, pattern = assets.patterns.install(image("${name}Pattern", x)).filename,
+            masking = true, maskTip = assets.tips.install(image("${name}Tip", x + 1)).filename,
+        )
+        val brush = surface("Brush", 1)
+        val eraserSurface = surface("Eraser", 7)
+        fun StudioState.checkSurfaces() {
+            assertEquals(brush, rasterSurface)
+            assertEquals(eraserSurface, eraser.surface)
+            assertEquals("", eraser.presetId)
+            for (surface in listOf(brush, eraserSurface)) {
+                assertContains(presets.customPatterns.keys, surface.pattern)
+                assertContains(presets.customMaskTips.keys, surface.maskTip)
+            }
+        }
+        session { prefs ->
+            runAndWait {
+                state.tool = StudioTool.Brush
+                state.activeRasterSurface = brush
+                state.tool = StudioTool.Eraser
+                state.eraserUseBuiltin()
+                state.activeRasterSurface = eraserSurface
+            }
+            runAndWait { returnHome() }
+            runAndWait { create(160, 96) }
+            state.checkSurfaces()
+            EventQueue.invokeAndWait { prefs.save(state) }
+        }
+        session { state.checkSurfaces() }
+    }
+
+    @Test fun returningHomeKeepsTheLatestSmudgeTextureSeparateFromTheBrushMaskAcrossRestart() {
         val assets = DesktopBrushAssets(root)
         val mask = assets.tips.install(image("Mask", 1)).filename
         val first = assets.patterns.install(image("First", 3)).filename
