@@ -6,9 +6,10 @@ import com.reverie.paint.model.IMPORT_PATTERN_EDGE
 import java.awt.color.ColorSpace
 import java.awt.image.BufferedImage
 import java.io.File
+import java.nio.ByteOrder
 import javax.imageio.stream.FileImageInputStream
 
-internal val brushImageExtensions = listOf("png", "jpg", "jpeg", "webp")
+internal val brushImageExtensions = listOf("png", "jpg", "jpeg", "webp", "bmp")
 
 /** Match the power-of-two sampling of Android brush imports. ImageIO rounds partial rows up. */
 internal fun brushSampleSize(width: Int, height: Int): Int {
@@ -20,8 +21,51 @@ internal fun brushSampleSize(width: Int, height: Int): Int {
 }
 
 /** Only source assets may be quantized. Documents, archive entries and stored masks stay strict. */
-internal fun readBrushRaster(file: File): BufferedImage =
-    if (file.extension.equals("webp", true)) readBrushWebp(file) else readPngOrJpeg(file)
+internal fun readBrushRaster(file: File): BufferedImage = when (file.extension.lowercase()) {
+    "webp" -> readBrushWebp(file)
+    "bmp" -> readBrushBitmap(file)
+    else -> readPngOrJpeg(file)
+}
+
+/** Windows BITMAPINFOHEADER, true-color BI_RGB. The fourth byte of BGRX is padding, not alpha. */
+private fun readBrushBitmap(file: File): BufferedImage = FileImageInputStream(file).use { input ->
+    input.byteOrder = ByteOrder.LITTLE_ENDIAN
+    valid(input.readUnsignedShort() == 0x4d42)
+    val length = input.readUnsignedInt()
+    valid(length == input.length() && input.readInt() == 0)
+    val offset = input.readUnsignedInt()
+    supported(input.readUnsignedInt() == 40L)
+    val width = input.readInt()
+    val signedHeight = input.readInt()
+    val height = kotlin.math.abs(signedHeight)
+    val step = brushSampleSize(width, height)
+    valid(input.readUnsignedShort() == 1)
+    val bits = input.readUnsignedShort()
+    supported((bits == 24 || bits == 32) && input.readInt() == 0)
+    val bytes = bits / 8
+    val stride = (width * bytes + 3) and -4
+    val size = input.readUnsignedInt()
+    val required = stride.toLong() * height
+    valid((size == 0L || size == required) && offset >= 54L && offset + required <= length)
+    input.seek(46)
+    val palette = input.readUnsignedInt()
+    valid(54L + 4L * palette <= offset)
+    val result = BufferedImage((width + step - 1) / step, (height + step - 1) / step, BufferedImage.TYPE_INT_ARGB)
+    val row = ByteArray(stride)
+    for (y in 0 until result.height) {
+        val sourceY = if (signedHeight < 0) y * step else height - 1 - y * step
+        input.seek(offset + sourceY.toLong() * stride)
+        input.readFully(row)
+        for (x in 0 until result.width) {
+            val i = x * step * bytes
+            val b = row[i].toInt() and 255
+            val g = row[i + 1].toInt() and 255
+            val r = row[i + 2].toInt() and 255
+            result.setRGB(x, y, 0xff000000.toInt() or (r shl 16) or (g shl 8) or b)
+        }
+    }
+    result
+}
 
 /** Reuse the static VP8L reader, with the same power-of-two sampling as PNG and JPEG imports. */
 private fun readBrushWebp(source: File): BufferedImage {
