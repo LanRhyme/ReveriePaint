@@ -32,8 +32,8 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
         v.resize(count);
         return v.data();
     };
-    // Adjustments replace the projection instead of painting another source over it.
-    const auto mix = [&](Pixel input, Pixel output, const Layer &layer) {
+    // A clipping chain is merged using its base's blend mode, even for an adjustment base.
+    const auto mixAdjustmentBase = [&](Pixel input, Pixel output, const Layer &layer) {
         // Match Android's associated-channel rounding even when alpha is unchanged. A blur
         // can also add color over transparent pixels that layerPixel would discard.
         if (layer.blendMode == BlendMode::Normal) return mixFilterOpacity(input, output, layer.opacity);
@@ -48,7 +48,7 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
     const auto apply = [&](const Layer &layer, Pixel *target, const Pixel *source) {
         if (!layer.visible || !layer.opacity) return;
         for (int x = 0; x < count; ++x) {
-            if (layer.kind == LayerKind::Adjustment) target[x] = mix(target[x], source[x], layer);
+            if (layer.kind == LayerKind::Adjustment) target[x] = mixAdjustmentBase(target[x], source[x], layer);
             else if (source[x] >> 24) target[x] = layerPixel(target[x], source[x], layer);
         }
     };
@@ -63,8 +63,8 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
         Pixel *target = base || layer.clipBase >= 0 ? clipRow(layer.depth) : stack;
         if (base) std::fill_n(target, count, 0u);
         if (layer.kind == LayerKind::Adjustment) {
-            // Sample only this group's already-composited siblings. A clipped adjustment
-            // operates on the isolated chain. A base defers its opacity until the chain closes.
+            // Android's applyAdjustment replaces the current projection at filter opacity.
+            // This also holds inside groups and clipped chains. Only a base defers the mix.
             if (layer.visible && layer.opacity) {
                 const Adjustment filter(layer.argument);
                 const Pixel *source = base ? stack : target;
@@ -78,7 +78,7 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
                         for (int x = 0; x < count; ++x) {
                             const Pixel effect = layer.alpha == LayerAlpha::Normal
                                 ? tmp[x] : (tmp[x] & 0xffffffu) | (source[x] & 0xff000000u);
-                            target[x] = base ? effect : mix(source[x], effect, layer);
+                            target[x] = base ? effect : mixFilterOpacity(source[x], effect, layer.opacity);
                         }
                     }
                 }
@@ -96,7 +96,7 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
                             }
                         } else if (cols) col = cols[x];
                         const Pixel output = filter.apply(input, layer, col, row);
-                        target[x] = base ? output : mix(input, output, layer);
+                        target[x] = base ? output : mixFilterOpacity(input, output, layer.opacity);
                     }
                 }
             }

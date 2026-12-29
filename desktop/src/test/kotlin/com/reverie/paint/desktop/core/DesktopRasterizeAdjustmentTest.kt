@@ -8,6 +8,7 @@ import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction.Rasterize
+import com.reverie.paint.document.NodeAction.SetAdjustment
 import com.reverie.paint.model.GradientColorStop
 import kotlin.test.*
 
@@ -92,6 +93,57 @@ class DesktopRasterizeAdjustmentTest {
         assertEquals(0, Core.info().active)
         assertTrue(Core.undo())
         assertEquals(before.copy(redoCount = 1), Core.info())
+    }
+
+    @Test fun filterBlendMetadataDoesNotChangePreviewProjectionOrBakedColor() {
+        stack(ink, filter)
+        assertTrue(Core.setLayerBlendMode(1, "multiply"))
+        assertEquals(cyan, Core.pick(0, 0))
+        assertTrue(Core.setLayerOpacity(1, 128))
+        val before = Core.info()
+        assertEquals("multiply", before.layers[1].blendMode)
+        fun preview(original: Boolean) =
+            Core.renderAdjustmentPreview(1, 1, 1, SetAdjustment.code, Invert.encode(), original)
+        assertContentEquals(byteArrayOf(-128, -128, 127, -1), preview(false))
+        assertContentEquals(byteArrayOf(0, 0, -1, -1), preview(true))
+        assertEquals(before, Core.info())
+        val expected = 0xff7f8080.toInt()
+        assertEquals(expected, Core.pick(0, 0))
+        assertTrue(Core.editNode(1, Rasterize))
+        assertEquals(expected, pixels(0).single())
+        assertEquals(expected, Core.pick(0, 0))
+        assertTrue(Core.undo())
+        assertEquals(before.copy(redoCount = 1), Core.info())
+        assertEquals(red, pixels(0).single())
+        assertEquals(expected, Core.pick(0, 0))
+        assertTrue(Core.redo())
+        assertEquals(expected, Core.pick(0, 0))
+    }
+
+    @Test fun groupAndClipChainUseTheGroupBlendOnlyAfterFiltering() {
+        val effect = filter.copy(blendMode = "multiply")
+        stack(ink, child, effect.copy(node = effect.node.copy(depth = 1)), group)
+        assertEquals(cyan, Core.pick(0, 0))
+        assertTrue(Core.setLayerBlendMode(3, "multiply"))
+        assertEquals(black, Core.pick(0, 0))
+        stack(ink, child, group, effect.copy(node = effect.node.copy(alpha = LayerAlpha.Clip)))
+        assertEquals(cyan, Core.pick(0, 0))
+        assertTrue(Core.setLayerBlendMode(2, "multiply"))
+        assertEquals(black, Core.pick(0, 0))
+    }
+
+    @Test fun spatialFilterKeepsItsColorWhenBlurExtendsOverTransparency() {
+        val blur = filter.copy(node = filter.node.copy(argument = Gaussian.encode(listOf(3))))
+        val dot = intArrayOf(0, 0, red, 0, 0)
+        assertTrue(Core.replaceDocument(5, 1, listOf(ink, blur), arrayOf(dot, intArrayOf()), 1))
+        fun projection() = IntArray(5) { Core.pick(it, 0) }
+        val expected = projection()
+        assertTrue((expected[1] ushr 24) in 1..254)
+        assertEquals(0xff0000, expected[1] and 0xffffff)
+        assertTrue(Core.setLayerBlendMode(1, "multiply"))
+        assertContentEquals(expected, projection())
+        assertTrue(Core.editNode(1, Rasterize))
+        assertContentEquals(expected, pixels(0))
     }
 
     @Test fun partialOpacityUsesPremultipliedWeightsAndIgnoresSelectionAndTargetAlphaLock() {
