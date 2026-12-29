@@ -137,6 +137,7 @@ fun main(args: Array<String>) {
             }
             val paintingSurface = controller.painting && !controller.settingsOverCanvas && controller.modal != Modal.New
             val outerText = LocalTextStyle.current
+            if (paintingSurface && controller.modal == null) DesktopTabletInput(window, session)
             if (paintingSurface && canvasRedraw != null) {
                 DisposableEffect(window, canvasRedraw) {
                     canvasRedraw.attach(window)

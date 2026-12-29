@@ -58,6 +58,8 @@ typealias TileRenderer = DrawScope.(FilterQuality) -> Unit
 interface CanvasInput {
     /** Smoothed and mapped pressure for the currently active stroke. */
     val cursorPressure: Float get() = 1f
+    /** Optional pressure for an OS pen packet matching this primary mouse event on the rendering surface. */
+    fun tabletPressure(event: PointerEvent): Float? = null
     /** The live enclosure belongs to the captured gesture, independently of the selected tool. */
     val enclosePreview: FreehandPath? get() = null
     fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long = 0L, density: Float = 1f)
@@ -310,7 +312,8 @@ internal class PendingCanvasPress(
     private val slop = sampling.longPressSlopDp * density
     val remaining get() = delay - start.elapsedNow().inWholeMilliseconds
     fun moved(to: Offset) = (to - point).getDistanceSquared() > slop * slop
-    fun draw(input: CanvasInput, doc: FloatArray) = input.down(doc[0], doc[1], pressure, tool, time, density)
+    fun draw(input: CanvasInput, doc: FloatArray, penPressure: Float? = null) =
+        input.down(doc[0], doc[1], penPressure ?: pressure, tool, time, density)
 }
 
 private fun StudioSampling.pickerOffset(density: Float) = Offset(
@@ -333,6 +336,7 @@ private fun Modifier.canvasInput(
         var pointer = PointerId(-1)
         var last = Offset.Zero
         var pressure = 1f
+        var tabletStroke = false
         var adjusting = false
         var wandSeed: Offset? = null
         val taps = state.keyboard.taps
@@ -553,7 +557,18 @@ private fun Modifier.canvasInput(
                         continue
                     }
                     if (change.pressed) {
-                        pressure = change.canvasPressure()
+                        if (change.changedToDown()) tabletStroke = false
+                        // AWT delivers the stroke once as a mouse stream. Never start another stroke
+                        // from tablet packets or turn a missing packet into a full-pressure spike.
+                        val pen = if (change.type == PointerType.Mouse && state.tool.usesBrushCursor &&
+                            event.buttons.isPrimaryPressed && !event.buttons.isSecondaryPressed &&
+                            !event.buttons.isTertiaryPressed
+                        ) input.tabletPressure(event)?.takeIf { it > 0f && it <= 1f } else null
+                        if (pen != null) {
+                            if (!tabletStroke) taps.cancel()
+                            tabletStroke = true
+                            pressure = pen.coerceAtLeast(.01f)
+                        } else if (!tabletStroke) pressure = change.canvasPressure()
                     }
                     if (change.changedToDown()) {
                         state.layerFlash.cancel()
@@ -615,7 +630,7 @@ private fun Modifier.canvasInput(
                             }
                         }
                         state.keyboard.down(tool)
-                        if (primary && action == DragAction.OFF && tool.usesBrushCursor &&
+                        if (!tabletStroke && primary && action == DragAction.OFF && tool.usesBrushCursor &&
                             !outside && event.changes.size == 1 && !keys.isAltPressed && !keys.isCtrlPressed &&
                             !keys.isMetaPressed && !keys.isShiftPressed
                         ) {
@@ -662,7 +677,7 @@ private fun Modifier.canvasInput(
                                 state.toleranceDrag.begin(point, value, fill)
                             }
                             state.quickShape.constrained = event.keyboardModifiers.isShiftPressed
-                            if (action == DragAction.OFF && tool.usesBrushCursor &&
+                            if (!tabletStroke && action == DragAction.OFF && tool.usesBrushCursor &&
                                 !draft.active && state.sampling.longPressAction != CanvasLongPress.None &&
                                 (change.type == PointerType.Mouse || change.type == PointerType.Touch) &&
                                 event.changes.none { it.pressed && it.id != pointer }
@@ -679,13 +694,13 @@ private fun Modifier.canvasInput(
                     } else if (gesture == Gesture.None) continue
                     else if (gesture == Gesture.Pending) {
                         if (pending == null || state.keyboard.pendingPress !== pending) continue
-                        if (!change.changedToUp() && !pending.moved(point)) {
+                        if (!tabletStroke && !change.changedToUp() && !pending.moved(point)) {
                             change.consume()
                             continue
                         }
                         state.keyboard.pendingPress = null
                         mapPoint(pending.point)
-                        pending.draw(input, doc)
+                        pending.draw(input, doc, if (tabletStroke) pressure else null)
                         gesture = Gesture.Draw
                     }
                     if (gesture == Gesture.Zoom && (point != last || change.changedToUp()) &&

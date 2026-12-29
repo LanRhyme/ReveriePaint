@@ -7,12 +7,15 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.scene.ComposeScenePointer
+import com.reverie.paint.studio.CanvasInput
 import com.reverie.paint.studio.Command
 import com.reverie.paint.studio.StudioCanvas
 import top.reverienook.revo.ui.RevoTheme
@@ -22,12 +25,13 @@ import top.reverienook.revo.ui.RevoTheme
 internal class DesktopCanvasTouchScene(
     private val session: DesktopSession,
     private val onCommand: (Command) -> Unit = { error("Unexpected gesture $it") },
+    input: CanvasInput = session,
 ) {
     private val window = object : WindowInfo { override val isWindowFocused = true }
     private val scene = ImageComposeScene(1050, 580) {
         RevoTheme {
             CompositionLocalProvider(LocalWindowInfo provides window) {
-                StudioCanvas(session.state, session, session.drawTiles, onCommand = onCommand)
+                StudioCanvas(session.state, input, session.drawTiles, onCommand = onCommand)
             }
         }
     }
@@ -45,6 +49,20 @@ internal class DesktopCanvasTouchScene(
     private fun send(type: PointerEventType, vararg fingers: ComposeScenePointer) {
         scene.sendPointerEvent(type, fingers.toList(), timeMillis = time)
         render()
+    }
+
+    fun mouseDab(x: Float) {
+        repeat(4) { render() }
+        session.state.viewport.actualSize()
+        render()
+        for (pressed in listOf(true, false)) {
+            scene.sendPointerEvent(
+                if (pressed) PointerEventType.Press else PointerEventType.Release,
+                Offset(x, 290f), type = PointerType.Mouse, button = PointerButton.Primary,
+                buttons = PointerButtons(isPrimaryPressed = pressed), timeMillis = time,
+            )
+            render()
+        }
     }
 
     fun beginStroke(endY: Float = 290f) {

@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEvent
 import com.reverie.paint.model.GradientHandleId
 import com.reverie.paint.model.SELECTION_FEATHER_PX
 import com.reverie.paint.model.SELECTION_STEP_PX
@@ -49,7 +50,7 @@ import java.util.concurrent.TimeUnit
 internal enum class TransformSelection(val code: Int) { Keep(0), Cut(1), Copy(2), Clipboard(3) }
 
 /**
- * Single-window controller. Public mutations run on the event thread. Every JNI call, display
+ * Single-window controller. Public mutations run on the event thread. Every document JNI call, display
  * transfer and document read/write is sequenced on the same worker, including failure recovery.
  */
 internal class DesktopSession(
@@ -86,6 +87,8 @@ internal class DesktopSession(
     private var resume: NextStroke? = null
     private class NextStroke(val x: Float, val y: Float, val pressure: Float, val time: Long, val density: Float)
     override val cursorPressure: Float get() = samples.p
+    var tablet: DesktopTablet? = null
+    override fun tabletPressure(event: PointerEvent) = tablet?.pressure(event)
     private var selection: SelectionDrag? = null
     private class Enclosure(val options: EncloseFillOptions, val ink: Int, val path: FreehandPath)
     private var enclosure by mutableStateOf<Enclosure?>(null)

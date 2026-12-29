@@ -5,6 +5,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
@@ -4743,6 +4744,39 @@ class DesktopSessionTest {
             if (!visible) Thread.sleep(5)
         }
         assertTrue(visible, message)
+    }
+
+    @Test
+    fun tabletPressureChangesTheRealBrushFootprintWithoutCreatingADuplicateStroke() {
+        lateinit var scene: DesktopCanvasTouchScene
+        var sample: Float? = .5f
+        event {
+            state.diameter = 80f
+            state.quickShapeOptions = QuickShapeOptions(enabled = false)
+            val input = object : CanvasInput by session {
+                override fun tabletPressure(event: PointerEvent) = sample
+            }
+            scene = DesktopCanvasTouchScene(session, input = input)
+        }
+        try {
+            edit { scene.mouseDab(400f) }
+            assertTrue(pixel(416, 290) ushr 24 > 80)
+            assertEquals(0, pixel(428, 290))
+            edit {
+                sample = null
+                scene.mouseDab(550f)
+            }
+            assertTrue(pixel(578, 290) ushr 24 > 80)
+            edit { command(Command.Undo) }
+            assertEquals(0, pixel(550, 290))
+            assertNotEquals(0, pixel(400, 290))
+            edit { command(Command.Undo) }
+            assertFalse(state.document.canUndo)
+            assertFalse(state.document.modified)
+            assertEquals(0, pixel(400, 290))
+        } finally {
+            event { scene.close() }
+        }
     }
 
     @Test
