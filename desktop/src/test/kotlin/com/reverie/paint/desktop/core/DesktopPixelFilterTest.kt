@@ -58,6 +58,48 @@ class DesktopPixelFilterTest {
     }
 
     @Test
+    fun adjustmentTilesKeepThinLinesMaskedEdgesAndFullResolutionBlurWithoutChangingHistory() {
+        val w = 2048
+        val h = 64
+        val red = 0xffff0000.toInt()
+        val original = IntArray(w * h) { if (it % w == 100 || it % w == 511) red else 0 }
+        val mask = IntArray(w * h) { if (it % w == 511) 0xff808080.toInt() else -1 }
+        assertTrue(Core.replaceDocument(
+            w, h, listOf(ink.copy(node = LayerNode(maskEnabled = true))), arrayOf(original), 0, arrayOf(mask),
+        ))
+        assertTrue(Core.setSelection(0, 0, 12, 12))
+        val baseline = frame()
+        val before = Core.info()
+        fun projection(value: Int, compare: Boolean = false): ByteArray {
+            assertTrue(Core.previewAdjustmentTiles(0, AddAdjustment.code, value, compare))
+            return ByteArray(w * h * 4).also { assertTrue(Core.renderTile(it, 0, 0, w, h)) }
+        }
+        val invert = Invert.encode()
+        val preview = projection(invert)
+        assertContentEquals(byteArrayOf(-1, -1, 0, -1), preview.copyOfRange(400, 404))
+        assertEquals(128, preview[511 * 4 + 3].toInt() and 255)
+        assertContentEquals(baseline, projection(invert, compare = true))
+        assertContentEquals(preview, projection(invert))
+        assertEquals(red, Core.pick(100, 0))
+        assertContentEquals(baseline, frame())
+        val blur = Gaussian.encode(listOf(3))
+        val softened = projection(blur)
+        assertTrue((softened[512 * 4 + 3].toInt() and 255) in 1..127)
+        assertFalse(Core.previewAdjustmentTiles(0, SetAdjustment.code, blur, false))
+        assertEquals(before, Core.info())
+        assertContentEquals(mask, pixels(mask = true))
+        assertContentEquals(original, pixels())
+        assertTrue(Core.editNode(0, AddAdjustment, blur, "Blur"))
+        assertContentEquals(softened, frame())
+        assertTrue(Core.undo())
+        assertContentEquals(baseline, frame())
+        assertTrue(Core.beginStroke(1.5f, .5f, 1f, red, 2f, Core.ROUND))
+        assertFalse(Core.previewAdjustmentTiles(0, AddAdjustment.code, invert, false))
+        Core.cancelStroke()
+        assertContentEquals(baseline, frame())
+    }
+
+    @Test
     fun hudEndpointsKeepTheirCodesAndMatchAndroidKernelLimitsAtEveryPreviewScale() {
         val w = 101
         val h = 23

@@ -4,13 +4,20 @@ package com.reverie.paint.desktop
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
+import androidx.compose.ui.graphics.asSkiaBitmap
 import com.reverie.paint.model.TransformPreviewPolicy
+import com.reverie.paint.studio.DisplayTile
 import com.reverie.paint.studio.StudioDocument
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.ImageInfo
 import java.util.concurrent.Executor
+
+internal class TiledPreview<T : Any>(
+    val frames: DesktopFrames,
+    val render: (T) -> List<DisplayTile>,
+)
 
 /** Requests are made on the EDT. At most one in-flight preview and one replacement are retained. */
 internal class DesktopEditPreview<T : Any>(
@@ -20,6 +27,8 @@ internal class DesktopEditPreview<T : Any>(
     private val failed: (Throwable) -> Unit,
     private val maxSide: Int = 512,
     private val onFrame: () -> Unit = {},
+    private val tiled: TiledPreview<T>? = null,
+    private val onClose: () -> Unit = {},
     private val renderPixels: (Int, Int, T) -> ByteArray?,
 ) : AutoCloseable {
     var image by mutableStateOf<ImageBitmap?>(null)
@@ -38,7 +47,7 @@ internal class DesktopEditPreview<T : Any>(
         rendering = true
         engine.execute {
             val result = try {
-                Result.success(render(plan))
+                Result.success(renderFrame(plan))
             } catch (failure: Exception) {
                 Result.failure(failure)
             } catch (failure: LinkageError) {
@@ -49,17 +58,32 @@ internal class DesktopEditPreview<T : Any>(
                 val replacement = queued
                 queued = null
                 if (closed) {
-                    result.getOrNull()?.close()
+                    result.getOrNull()?.invoke(false)
                 } else {
                     // Even when rendering takes longer than the input interval, a continuous drag
                     // must still show progress. Only the most recent waiting request is started.
                     result.fold({
-                        image = it.asComposeImageBitmap()
+                        it(true)
                         onFrame()
                     }, failed)
                     if (replacement != null && replacement != plan) request(replacement)
                 }
             }
+        }
+    }
+
+    /** The EDT accepts or retires every worker result, including a late frame after dismissal. */
+    private fun renderFrame(plan: T): (Boolean) -> Unit {
+        if (tiled != null) {
+            val next = tiled.render(plan)
+            return { show ->
+                if (show) tiled.frames.present(next)
+                else next.forEach { it.bitmap.asSkiaBitmap().close() }
+            }
+        }
+        val bitmap = render(plan)
+        return { show ->
+            if (show) image = bitmap.asComposeImageBitmap() else bitmap.close()
         }
     }
 
@@ -78,7 +102,10 @@ internal class DesktopEditPreview<T : Any>(
     }
 
     override fun close() {
+        if (closed) return
         closed = true
+        tiled?.frames?.present(emptyList())
+        onClose()
         queued = null
         image = null
     }

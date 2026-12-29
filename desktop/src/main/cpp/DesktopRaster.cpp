@@ -890,7 +890,7 @@ void DesktopRaster::refresh(const Document &doc, const FrameView &view)
 {
     // A view change (including a full-document export) invalidates the previous projection.
     // Within one view the ordinary damage list still limits live strokes to the touched pixels.
-    if (!(view == m_projection)) {
+    if (!m_projection || !(view == *m_projection)) {
         markFull();
         m_projection = view;
     }
@@ -987,6 +987,33 @@ const uint8_t *DesktopRaster::renderFrame()
     return m_frame.data();
 }
 
+void DesktopRaster::refreshPreview(const Document &preview, const FrameView &view)
+{
+    try {
+        refresh(preview, view);
+    } catch (...) {
+        markFull();
+#ifdef REVERIE_KRITA
+        m_graph.reset();
+#endif
+        throw;
+    }
+}
+
+bool DesktopRaster::beginAdjustmentTiles(int index, NodeAction action, int value, bool original,
+                                         const Mapping &mapping)
+{
+    Document preview;
+    if (!prepareAdjustment(preview, index, action, value, mapping, original)) return false;
+    // Filter parameters and mappings have no FrameView key. Recompose for every request,
+    // then leave the frame readable by tileFrame() but never reusable by a pick or redraw.
+    m_projection.reset();
+    refreshPreview(preview, {});
+    m_projection.reset();
+    m_damage.count = 0;
+    return true;
+}
+
 DirtyRectList DesktopRaster::beginRenderTiles(bool forceFull, const FrameView &view)
 {
     if (view.opacityIndex >= 0) {
@@ -999,15 +1026,7 @@ DirtyRectList DesktopRaster::beginRenderTiles(bool forceFull, const FrameView &v
         layer.opacity = view.opacity;
         if (layer.kind == LayerKind::Adjustment && !preview.resolveNodes())
             throw std::logic_error("Invalid adjustment preview");
-        try {
-            refresh(preview, view);
-        } catch (...) {
-            markFull();
-#ifdef REVERIE_KRITA
-            m_graph.reset();
-#endif
-            throw;
-        }
+        refreshPreview(preview, view);
     } else {
         refresh(m_current, view);
     }

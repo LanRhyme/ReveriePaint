@@ -33,7 +33,7 @@ constexpr int MaxMaskFrames = 64;
 constexpr int MaxMaskBytes = 4 * 1024 * 1024;
 constexpr int MaxGradientStops = 64;
 constexpr int MaxThumbnailSide = 512;
-// Live filter and transform previews share the canvas and its sampling budget.
+// Sampled previews only. Full-resolution adjustment previews use the canvas tile buffers.
 constexpr int MaxCanvasPreviewSide = 1024;
 
 // Bit positions are the LayerBlend ordinals, including any unavailable entries.
@@ -535,7 +535,8 @@ public:
     const uint8_t *renderFrame();
     const uint8_t *renderLayerThumbnail(int index, int width, int height, bool mask = false);
     DirtyRectList beginRenderTiles(bool forceFull, const FrameView &view = {});
-    // Only read between beginRenderTiles and the next document operation.
+    bool beginAdjustmentTiles(int index, NodeAction action, int value, bool original, const Mapping &mapping);
+    // Only read after a successful tile request and before the next document operation.
     const uint8_t *tileFrame() { return m_dirty.count ? renderFrame() : m_frame.data(); }
 private:
     struct History {
@@ -663,6 +664,7 @@ private:
     void commitLayerAt(int index, std::shared_ptr<Raster> image, const SelectionRegion *selection = nullptr);
     void commitResize(Document next);
     void refresh(const Document &doc, const FrameView &view = {});
+    void refreshPreview(const Document &preview, const FrameView &view);
     void compositeLayer(const Layer &layer, int left, int right, int y, Pixel *out);
     template<int Capacity, class Draw>
     void compositeStack(const Document &doc, Pixel *dst, int count, int y, int left, const int *cols,
@@ -770,7 +772,7 @@ private:
     size_t m_undoBytes = 0;
     DirtyRectList m_dirty; // pending recomposition
     DirtyRectList m_damage; // recomposited pixels not yet consumed by the tile publisher
-    FrameView m_projection;
+    std::optional<FrameView> m_projection;
     LayerArea m_filterArea;
     void projectArea(const Document &doc, DirtyRect rect, bool skipPaper = false);
     std::vector<Pixel> m_composite;

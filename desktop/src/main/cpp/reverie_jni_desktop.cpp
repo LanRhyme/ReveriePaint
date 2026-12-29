@@ -1776,6 +1776,16 @@ JNIEXPORT jint BRIDGE(beginOpacityTiles)(JNIEnv *env, jobject, jintArray out, ji
     return beginTiles(env, out, true, view);
 }
 
+JNIEXPORT jboolean BRIDGE(beginAdjustmentTiles)(JNIEnv *env, jobject, jint index, jint action, jint value,
+                                               jboolean original, jintArray data)
+{
+    return edit([&] {
+        Mapping mapping;
+        return readMapping(env, data, mapping) &&
+            g_core.beginAdjustmentTiles(index, NodeAction(action), value, original, mapping);
+    });
+}
+
 JNIEXPORT jboolean BRIDGE(renderTile)(JNIEnv *env, jobject, jbyteArray pixels, jint left, jint top,
                                       jint width, jint height)
 {

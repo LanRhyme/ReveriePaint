@@ -476,6 +476,16 @@ object ReverieCoreBridge {
 
     private external fun filterPixels(index: Int, value: Int, mapping: IntArray?): Boolean
 
+    /** After success, drain the full-size projection via renderTile before the next engine operation. */
+    fun previewAdjustmentTiles(
+        index: Int, action: Int, value: Int, original: Boolean, mapping: LayerMapping? = null,
+    ) = (mapping == null || mapping.filter.encode() == value) &&
+        beginAdjustmentTiles(index, action, value, original, mapping?.packet())
+
+    private external fun beginAdjustmentTiles(
+        index: Int, action: Int, value: Int, original: Boolean, mapping: IntArray?,
+    ): Boolean
+
     private external fun adjustmentPreview(
         width: Int, height: Int, index: Int, action: Int, value: Int, original: Boolean, mapping: IntArray?,
     ): ByteArray?

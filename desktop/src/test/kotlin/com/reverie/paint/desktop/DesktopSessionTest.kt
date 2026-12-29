@@ -3425,6 +3425,51 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun largeFilterEditorPreviewsOriginalPixelsAndReleasesTilesOnDismissal() {
+        val file = File(directory, "lines.png")
+        val image = BufferedImage(2048, 64, BufferedImage.TYPE_INT_ARGB)
+        for (y in 0 until image.height) image.setRGB(100, y, Color.Red.toArgb())
+        assertTrue(ImageIO.write(image, "png", file))
+        event { session.open(file) }
+        waitForIo()
+        assertNull(session.error)
+        val start = LayerAdjustment.Invert.encode(listOf(50))
+        event {
+            controller.openLayerFilter(LayerEdit.Node(state.document.active, NodeAction.AddAdjustment, start, "Film"))
+        }
+        waitForIo()
+        val editor = assertIs<Modal.FilterLayer>(controller.modal)
+        val before = state.document
+        val initial = pixel(100, 20)
+        val plan = LayerEdit.Node(editor.index, NodeAction.SetAdjustment, LayerAdjustment.Invert.encode())
+        fun request(compare: Boolean) {
+            event { editor.preview.request(LayerFilterPreview(plan, compare)) }
+            waitForEditPreview(editor.preview)
+            assertEquals(before, state.document)
+            assertNull(editor.preview.image)
+            assertEquals(0, pixel(101, 20))
+        }
+        request(false)
+        assertEquals(Color.Cyan.toArgb(), pixel(100, 20))
+        request(true)
+        assertEquals(Color.Red.toArgb(), pixel(100, 20)) // Compare hides just the active filter.
+        request(false)
+        assertEquals(Color.Cyan.toArgb(), pixel(100, 20))
+        event {
+            editor.preview.request(LayerFilterPreview(plan, true))
+            controller.modal = null
+        }
+        waitForEditPreview(editor.preview)
+        assertEquals(initial, pixel(100, 20))
+        assertEquals(before, state.document)
+        event { session.applyFilterLayer(before, plan) }
+        waitForIo()
+        assertEquals(Color.Cyan.toArgb(), pixel(100, 20))
+        edit { command(Command.Undo) }
+        assertEquals(initial, pixel(100, 20))
+    }
+
+    @Test
     fun filterLayerPreviewAndCommitUseTheSameSettledDocument() {
         event { session.create(24, 16, transparent = true) }
         waitForIo()
