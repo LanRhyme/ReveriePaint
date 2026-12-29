@@ -108,7 +108,7 @@ internal fun DesktopScratchpadCanvas(pad: DesktopScratchpad, ink: Color, surface
                 }
                 val stroke = TabletStroke(source)
                 val pressure = stroke.pressure(down, currentEvent)
-                if (!pad.begin(down, size, currentInk, density, pressure)) return@awaitEachGesture
+                if (!pad.begin(down, size, currentInk, density, pressure, stroke.isStylus(down))) return@awaitEachGesture
                 down.consume()
                 try {
                     while (true) {
@@ -120,7 +120,8 @@ internal fun DesktopScratchpadCanvas(pad: DesktopScratchpad, ink: Color, surface
                             point.consume()
                             break
                         }
-                        pad.move(point, size, stroke.pressure(point, event))
+                        val value = stroke.pressure(point, event)
+                        pad.move(point, size, value, stroke.isStylus(point))
                         point.consume()
                     }
                 } finally {
@@ -171,7 +172,7 @@ internal class DesktopScratchpad(
         }
     }
 
-    private val samples = StrokeSamples()
+    private val samples = StrokeSamples(state.speedPressureSource)
     private val pool = ArrayDeque<Batch>()
     private val pending = ArrayDeque<Batch>()
     private var busy = false
@@ -198,7 +199,10 @@ internal class DesktopScratchpad(
         return b
     }
 
-    fun begin(point: PointerInputChange, size: IntSize, ink: Color, density: Float, pressure: Float): Boolean {
+    fun begin(
+        point: PointerInputChange, size: IntSize, ink: Color, density: Float, pressure: Float,
+        isStylus: Boolean = false,
+    ): Boolean {
         if (closed || state.busy || drawing || pending.size >= 8 || size.width <= 0 || size.height <= 0) return false
         val pos = point.position
         if (!pos.isFinite || pos.x < 0f || pos.y < 0f || pos.x >= size.width || pos.y >= size.height) return false
@@ -219,6 +223,7 @@ internal class DesktopScratchpad(
             curve = state.pressureCurve.mapping,
             taper = preset?.taper ?: 0f, diameter = diameter,
             brushPressure = preset?.pressure,
+            fingerOnly = state.speedPressureFingerOnly, isStylus = isStylus,
         )
         val start = batch(Core.SCRATCH_BEGIN)
         start.preset = preset
@@ -246,11 +251,11 @@ internal class DesktopScratchpad(
         return true
     }
 
-    fun move(point: PointerInputChange, size: IntSize, pressure: Float) {
+    fun move(point: PointerInputChange, size: IntSize, pressure: Float, isStylus: Boolean = false) {
         if (!drawing || size.width <= 0 || size.height <= 0) return
         val pos = point.position
         val accepted = samples.sample(
-            pos.x * width / size.width, pos.y * height / size.height, pressure, point.uptimeMillis,
+            pos.x * width / size.width, pos.y * height / size.height, pressure, point.uptimeMillis, isStylus,
         )
         if (accepted) {
             clock?.sample(samples.x, samples.y, samples.p, point.uptimeMillis)

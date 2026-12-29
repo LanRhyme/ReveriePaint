@@ -285,10 +285,10 @@ class PaintingPopupSceneTest {
     @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
     @Test fun studioGuideAndTemporaryRailPalettesEvadeStrokesWithoutChangingDockedPanels() {
         val input = object : CanvasInput {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
                 fail("A click on a floating panel reached the canvas")
             }
-            override fun move(x: Float, y: Float, pressure: Float, time: Long) = Unit
+            override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = Unit
             override fun up() = Unit
             override fun cancel() = Unit
         }

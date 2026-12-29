@@ -31,6 +31,9 @@ class TabletStroke(private val source: TabletPressureSource?) {
     private var last = 0f
     val active get() = last > 0f
 
+    fun isStylus(change: PointerInputChange) =
+        active || change.type == PointerType.Stylus || change.type == PointerType.Eraser
+
     fun pressure(change: PointerInputChange, event: PointerEvent, enabled: Boolean = true): Float {
         if (!enabled || !change.previousPressed || change.type != PointerType.Mouse) last = 0f
         if (enabled && source != null && change.type == PointerType.Mouse && change.pressed &&

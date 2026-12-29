@@ -3293,6 +3293,29 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun fingerOnlyPressureKeepsRealPenPixelsIncludingLaterFullPressureStrokes() {
+        edit {
+            state.diameter = 40f
+            state.speedPressureInfluence = 1f
+            down(55f, 90f, .55f, StudioTool.Brush, 20L, isStylus = true)
+            up()
+            state.speedPressure = true
+            down(125f, 90f, 1f, StudioTool.Brush, 120L, isStylus = true)
+            up()
+            down(195f, 90f, 1f, StudioTool.Brush, 220L)
+            up()
+            state.speedPressureFingerOnly = false
+            down(265f, 90f, 1f, StudioTool.Brush, 320L, isStylus = true)
+            up()
+        }
+        assertEquals(state.ink, pixel(125, 101))
+        assertEquals(0, pixel(195, 101))
+        assertEquals(0, pixel(265, 101))
+        assertEquals(pixel(195, 90), pixel(265, 90))
+        assertTrue(pixel(265, 90) ushr 24 in 130..140)
+    }
+
+    @Test
     fun speedPressureAffectsTheFirstDabAndRemainsFrozenUntilRelease() {
         edit {
             state.diameter = 40f

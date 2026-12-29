@@ -11,6 +11,24 @@ import com.reverie.paint.model.StrokeFilterOptions
 import kotlin.test.*
 
 class StrokeSamplesTest {
+    @Test fun tabletDetectionSurvivesFullPressureAndNeverSuppressesMouseOrTouchSimulation() {
+        val samples = StrokeSamples()
+        val off = BrushSmoothing(BrushSmoothing.OFF)
+        fun press(p: Float, stylus: Boolean = true, fingerOnly: Boolean = true, speed: Float = 1f): Float {
+            samples.begin(3f, 5f, p, 100L, off, 0f, 1f, 1f, speed, fingerOnly = fingerOnly, isStylus = stylus)
+            return samples.p
+        }
+        assertEquals(.28f, press(1f))
+        samples.sample(6f, 5f, .4f, 110L, isStylus = true)
+        assertEquals(.4f, samples.p)
+        samples.sample(8f, 5f, 1f, 120L, isStylus = true)
+        assertEquals(1f, samples.p)
+        assertEquals(1f, press(1f))
+        assertEquals(.28f, press(1f, stylus = false))
+        assertEquals(.14f, press(.5f, fingerOnly = false))
+        assertEquals(.5f, press(.5f, speed = 0f))
+    }
+
     @Test fun responseIsAppliedBeforeSmoothingAndFrozenUntilTheNextPress() {
         val curve = PressureCurveSettings().apply { select(1) }
         val samples = StrokeSamples()

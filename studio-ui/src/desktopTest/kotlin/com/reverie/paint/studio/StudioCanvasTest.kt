@@ -58,11 +58,11 @@ class StudioCanvasTest {
     private val points = mutableListOf<Offset>()
     private var ended = false
     private val input = object : CanvasInput {
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
             points.add(Offset(x, y))
         }
 
-        override fun move(x: Float, y: Float, pressure: Float, time: Long) {
+        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {
             points.add(Offset(x, y))
         }
 
@@ -262,7 +262,7 @@ class StudioCanvasTest {
     @Test fun holdingSmudgeKeepsTheActiveStrokeUntilLiftThenRestoresBrush() {
         val tools = mutableListOf<StudioTool>()
         val adapter = object : CanvasInput by input {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
                 tools += tool
             }
         }
@@ -290,7 +290,7 @@ class StudioCanvasTest {
     @Test fun dragKeysUseTheInitialActionUntilLiftAndPreserveTheSelectedTool() {
         val tools = mutableListOf<StudioTool>()
         val adapter = object : CanvasInput by input {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
                 tools += tool
             }
         }
@@ -387,7 +387,7 @@ class StudioCanvasTest {
         state.sampling.longPressEnabled = false
         val tools = mutableListOf<StudioTool>()
         val adapter = object : CanvasInput by input {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
                 tools += tool
                 input.down(x, y, pressure, tool, time, density)
             }
@@ -429,7 +429,7 @@ class StudioCanvasTest {
     @Test fun scrollAndMiddleDragKeepTheirPivotsWithoutCapturingInkOrPickers() {
         val pressed = mutableListOf<StudioTool>()
         val adapter = object : CanvasInput by input {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
                 pressed += tool
                 input.down(x, y, pressure, tool, time, density)
             }
@@ -1023,7 +1023,7 @@ class StudioCanvasTest {
         val applied = mutableListOf<Int>()
         val cancelled = mutableListOf<Int>()
         val adapter = object : CanvasInput by input {
-            override fun move(x: Float, y: Float, pressure: Float, time: Long) {
+            override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {
                 previews += state.selectionOptions.tolerance
             }
             override fun up() { applied += state.selectionOptions.tolerance }
@@ -1083,12 +1083,12 @@ class StudioCanvasTest {
         override var enclosePreview by mutableStateOf<FreehandPath?>(null)
         var cancelled = false
 
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
             assertEquals(StudioTool.EncloseFill, tool)
             enclosePreview = FreehandPath(state.document).apply { append(x, y) }
         }
 
-        override fun move(x: Float, y: Float, pressure: Float, time: Long) {
+        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {
             enclosePreview?.append(x, y)
         }
 

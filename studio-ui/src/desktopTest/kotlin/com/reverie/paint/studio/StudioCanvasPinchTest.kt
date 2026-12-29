@@ -21,10 +21,10 @@ class StudioCanvasPinchTest {
     private val view get() = state.viewport
     private val events = mutableListOf<String>()
     private val input = object : CanvasInput {
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
             events.add("down")
         }
-        override fun move(x: Float, y: Float, pressure: Float, time: Long) { events.add("move") }
+        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) { events.add("move") }
         override fun up() { events.add("up") }
         override fun cancel() { events.add("cancel") }
     }

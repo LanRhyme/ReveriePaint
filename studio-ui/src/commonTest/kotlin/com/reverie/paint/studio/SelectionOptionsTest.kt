@@ -54,9 +54,9 @@ class SelectionOptionsTest {
         val state = StudioState()
         state.document = StudioDocument(200, 200, emptyList(), -1, false, false, false)
         val input = object : CanvasInput {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) =
+            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) =
                 fail("Draft must own the gesture")
-            override fun move(x: Float, y: Float, pressure: Float, time: Long) = fail("Unexpected move")
+            override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = fail("Unexpected move")
             override fun up() = fail("Unexpected release")
             override fun cancel() = fail("Unexpected cancel")
         }
@@ -96,9 +96,9 @@ class SelectionOptionsTest {
         state.lasso.mode = LassoSubMode.HYBRID
         state.tool = StudioTool.SelectPolygon
         val input = object : CanvasInput {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) =
+            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) =
                 fail("Polygon tool should own the gesture")
-            override fun move(x: Float, y: Float, pressure: Float, time: Long) = fail("Unexpected move")
+            override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = fail("Unexpected move")
             override fun up() = fail("Unexpected release")
             override fun cancel() = fail("Unexpected cancel")
         }

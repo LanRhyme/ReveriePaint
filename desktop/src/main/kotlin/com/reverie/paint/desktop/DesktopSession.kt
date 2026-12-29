@@ -81,10 +81,12 @@ internal class DesktopSession(
         state.history, available = { !disposed && !state.busy && !drawing && error == null },
         canShowBar = { state.canShowUndoBar }, dispatch = ::runHistoryStep,
     )
-    private val samples = StrokeSamples()
+    private val samples = StrokeSamples(state.speedPressureSource)
     private val tracker = DesktopShapeTracker()
     private var resume: NextStroke? = null
-    private class NextStroke(val x: Float, val y: Float, val pressure: Float, val time: Long, val density: Float)
+    private class NextStroke(
+        val x: Float, val y: Float, val pressure: Float, val time: Long, val density: Float, val isStylus: Boolean,
+    )
     override val cursorPressure: Float get() = samples.p
     private var selection: SelectionDrag? = null
     private class Enclosure(val options: EncloseFillOptions, val ink: Int, val path: FreehandPath)
@@ -1432,11 +1434,11 @@ internal class DesktopSession(
         gesture.move(x, y)
     }
 
-    override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+    override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
         if (!pressure.isFinite() || !density.isFinite() || density <= 0f || !x.isFinite() || !y.isFinite()) return
         val draft = state.quickShape
         if (draft.active) {
-            if (draft.stage == ShapeStage.Ready) resume = NextStroke(x, y, pressure, time, density)
+            if (draft.stage == ShapeStage.Ready) resume = NextStroke(x, y, pressure, time, density, isStylus)
             else draft.down(x, y, density / state.viewport.scale.coerceAtLeast(.001f))
             return
         }
@@ -1577,6 +1579,7 @@ internal class DesktopSession(
             curve = if (freehand) state.pressureCurve.mapping else null,
             taper = preset?.taper ?: 0f, diameter = size,
             brushPressure = preset?.pressure,
+            fingerOnly = state.speedPressureFingerOnly, isStylus = isStylus,
         )
         val initialPressure = samples.p
         val initialX = samples.x
@@ -1636,7 +1639,7 @@ internal class DesktopSession(
         next.start()
     }
 
-    override fun move(x: Float, y: Float, pressure: Float, time: Long) {
+    override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {
         if (!x.isFinite() || !y.isFinite() || !pressure.isFinite()) return
         if (state.quickShape.active) {
             val pending = resume
@@ -1645,7 +1648,7 @@ internal class DesktopSession(
             if (distance < 2f * pending.density) return
             // A tap accepts without leaving a dot. A new stroke keeps the original down and pressure.
             state.quickShape.accept()
-            down(pending.x, pending.y, pending.pressure, StudioTool.Brush, pending.time, pending.density)
+            down(pending.x, pending.y, pending.pressure, StudioTool.Brush, pending.time, pending.density, pending.isStylus)
         }
         if (state.gradientDraft.dragging) {
             state.gradientDraft.move(Offset(x, y))
@@ -1663,7 +1666,7 @@ internal class DesktopSession(
         if (current.direct) {
             current.append(x, y, pressure)
         } else {
-            current.sample(x, y, pressure, time)
+            current.sample(x, y, pressure, time, isStylus)
             tracker.move(x, y)
             state.panelEvasion.move(x, y, samples.p, samples.x, samples.y)
         }
@@ -1950,13 +1953,17 @@ internal class DesktopSession(
         private val previewSchedule = DesktopStrokePreview(state.renderScheduleMode)
         private lateinit var timer: java.util.concurrent.ScheduledFuture<*>
 
-        fun sample(x: Float, y: Float, pressure: Float, time: Long) {
+        // The guide can replay earlier mouse samples after the first matching tablet packet arrives.
+        private var stylusFrom = Long.MAX_VALUE
+
+        fun sample(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {
+            if (isStylus && stylusFrom == Long.MAX_VALUE) stylusFrom = time
             if (guided != null) guided.sample(x, y, pressure, time) else acceptSample(x, y, pressure, time)
         }
 
         private fun acceptSample(x: Float, y: Float, pressure: Float, time: Long) {
             lastTime = time
-            if (samples.sample(x, y, pressure, time)) append(samples.x, samples.y, samples.p)
+            if (samples.sample(x, y, pressure, time, time >= stylusFrom)) append(samples.x, samples.y, samples.p)
         }
 
         fun flushGuide() {

@@ -70,10 +70,10 @@ class StudioGuideHandlesTest {
         }
         var strokes = 0
         val input = object : CanvasInput {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
                 strokes++
             }
-            override fun move(x: Float, y: Float, pressure: Float, time: Long) = Unit
+            override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = Unit
             override fun up() = Unit
             override fun cancel() = Unit
         }

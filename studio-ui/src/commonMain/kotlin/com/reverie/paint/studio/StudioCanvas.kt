@@ -61,11 +61,11 @@ interface CanvasInput {
     val cursorPressure: Float get() = 1f
     /** The live enclosure belongs to the captured gesture, independently of the selected tool. */
     val enclosePreview: FreehandPath? get() = null
-    fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long = 0L, density: Float = 1f)
+    fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long = 0L, density: Float = 1f, isStylus: Boolean = false)
     fun longPressPick(x: Float, y: Float) = down(x, y, 1f, StudioTool.Picker)
     fun selectLayerAtPoint(anchor: Offset, x: Float, y: Float) {}
     fun canvasEditCapabilities(result: (available: Boolean, capabilities: Int) -> Unit) = result(false, 0)
-    fun move(x: Float, y: Float, pressure: Float, time: Long = 0L)
+    fun move(x: Float, y: Float, pressure: Float, time: Long = 0L, isStylus: Boolean = false)
     fun up()
     /** Finish immediately. Only hosts that can safely retract this exact tap opt in. */
     fun upForDoubleTap(): CanvasTap? {
@@ -304,7 +304,9 @@ internal fun rememberChecker(): Brush {
     }
 }
 
-private enum class Gesture { None, Captured, MenuSlide, Pan, Rotate, HoldRotate, Zoom, Size, Guide, Pending, Draw }
+private enum class Gesture {
+    None, Captured, MenuSlide, Finger, Pan, Rotate, HoldRotate, Zoom, Size, Guide, Pending, Draw,
+}
 
 /** Keep only the original sample. Crossing the screen-space slop starts the stroke at that point. */
 internal class PendingCanvasPress(
@@ -317,8 +319,8 @@ internal class PendingCanvasPress(
     private val slop = sampling.longPressSlopDp * density
     val remaining get() = delay - start.elapsedNow().inWholeMilliseconds
     fun moved(to: Offset) = (to - point).getDistanceSquared() > slop * slop
-    fun draw(input: CanvasInput, doc: FloatArray, penPressure: Float? = null) =
-        input.down(doc[0], doc[1], penPressure ?: pressure, tool, time, density)
+    fun draw(input: CanvasInput, doc: FloatArray, penPressure: Float? = null, isStylus: Boolean = false) =
+        input.down(doc[0], doc[1], penPressure ?: pressure, tool, time, density, isStylus)
 }
 
 private fun StudioSampling.pickerOffset(density: Float) = Offset(
@@ -383,7 +385,8 @@ private fun Modifier.canvasInput(
                         }
                         // Escape or focus loss may have released the capture while the pointer was still.
                         if (pending == null || state.keyboard.pendingPress !== pending || state.busy ||
-                            pending.action != state.sampling.longPressAction
+                            pending.action != state.sampling.longPressAction ||
+                            gesture == Gesture.Finger && state.touchDisabled
                         ) {
                             state.keyboard.cancel()
                             gesture = Gesture.None
@@ -498,6 +501,16 @@ private fun Modifier.canvasInput(
                         gesture = Gesture.None
                         rotation = null
                         zoom = null
+                    }
+                    // A palm can rest on the canvas before the pen lands. Give the new pen
+                    // the same down event, without allowing the pending finger hold to fire.
+                    if (gesture == Gesture.Finger && (!state.keyboard.contact ||
+                            event.changes.any { it.type != PointerType.Touch && it.pressed })
+                    ) {
+                        taps.cancel()
+                        state.keyboard.up()
+                        gesture = Gesture.None
+                        cursor.clear()
                     }
                     // Quick shapes own their second-finger actions. A pen can reclaim the
                     // canvas mid-pinch, and palm contacts must not take it back from the pen.
@@ -650,7 +663,9 @@ private fun Modifier.canvasInput(
                             }
                         }
                         state.keyboard.down(tool)
-                        if (!tablet.active && primary && action == DragAction.OFF && tool.usesBrushCursor &&
+                        val finger = state.penOnlyMode && change.type == PointerType.Touch
+                        if (!tablet.active && primary && action == DragAction.OFF &&
+                            (tool.usesBrushCursor || finger && tool != StudioTool.Zoom) &&
                             !outside && event.changes.size == 1 && !keys.isAltPressed && !keys.isCtrlPressed &&
                             !keys.isMetaPressed && !keys.isShiftPressed
                         ) {
@@ -661,7 +676,8 @@ private fun Modifier.canvasInput(
                                 continue
                             }
                         } else taps.cancel()
-                        if (change.type == PointerType.Touch && primary && action == DragAction.OFF &&
+                        if (change.type == PointerType.Touch && tool != StudioTool.Zoom && primary &&
+                            action == DragAction.OFF &&
                             !outside && event.changes.size == 1 && state.sampling.touchSlideMenuEnabled()
                         ) {
                             state.openCanvasMenu(input, point, slide = true)
@@ -673,6 +689,14 @@ private fun Modifier.canvasInput(
                                 continue
                             }
                         }
+                        state.keyboard.pendingPress = if (!tablet.active && action == DragAction.OFF &&
+                            tool.usesBrushCursor &&
+                            !draft.active && state.sampling.longPressAction != CanvasLongPress.None &&
+                            (change.type == PointerType.Mouse || change.type == PointerType.Touch) &&
+                            event.changes.none { it.pressed && it.id != pointer }
+                        ) {
+                            PendingCanvasPress(point, tool, pressure, change.uptimeMillis, density, state.sampling)
+                        } else null
                         gesture = if (tool == StudioTool.Zoom) {
                             zoom = if (viewport.locked) null
                             else CanvasZoomDrag(viewport, point, change.uptimeMillis, density)
@@ -687,6 +711,13 @@ private fun Modifier.canvasInput(
                                 rotation = CanvasRotationDrag(viewport, point, density)
                                 Gesture.Rotate
                             } else Gesture.Pan
+                        } else if (finger) {
+                            // Keep tap, hold and multi-touch recognition alive without entering
+                            // any painting, fill-tolerance, layer-move or selection tool path.
+                            adjusting = false
+                            wandSeed = null
+                            cursor.clear()
+                            Gesture.Finger
                         } else {
                             if (state.quickColorAutoHideOnStroke) {
                                 state.windows = state.windows.dismissTemporaryColor()
@@ -709,22 +740,32 @@ private fun Modifier.canvasInput(
                                 state.toleranceDrag.begin(point, value, fill)
                             }
                             state.quickShape.constrained = event.keyboardModifiers.isShiftPressed
-                            if (!tablet.active && action == DragAction.OFF && tool.usesBrushCursor &&
-                                !draft.active && state.sampling.longPressAction != CanvasLongPress.None &&
-                                (change.type == PointerType.Mouse || change.type == PointerType.Touch) &&
-                                event.changes.none { it.pressed && it.id != pointer }
-                            ) {
-                                state.keyboard.pendingPress = PendingCanvasPress(
-                                    point, tool, pressure, change.uptimeMillis, density, state.sampling,
-                                )
+                            if (state.keyboard.pendingPress != null) {
                                 Gesture.Pending
                             } else {
-                                input.down(doc[0], doc[1], pressure, tool, change.uptimeMillis, density)
+                                input.down(
+                                    doc[0], doc[1], pressure, tool, change.uptimeMillis, density, tablet.isStylus(change),
+                                )
                                 Gesture.Draw
                             }
                         }
                     } else if (gesture == Gesture.None) continue
-                    else if (gesture == Gesture.Pending) {
+                    else if (gesture == Gesture.Finger) {
+                        if (change.changedToUp()) {
+                            taps.release(state, null, change, density)
+                            state.keyboard.up()
+                            gesture = Gesture.None
+                        } else if (pending == null || pending.moved(point)) {
+                            state.keyboard.pendingPress = null
+                            if (state.penModeSingleFingerPanEnabled && state.tool != StudioTool.Move) {
+                                viewport.panGesture(point.x - last.x, point.y - last.y)
+                            }
+                        }
+                        last = point
+                        cursor.clear()
+                        change.consume()
+                        continue
+                    } else if (gesture == Gesture.Pending) {
                         if (pending == null || state.keyboard.pendingPress !== pending) continue
                         if (!tablet.active && !change.changedToUp() && !pending.moved(point)) {
                             change.consume()
@@ -732,7 +773,7 @@ private fun Modifier.canvasInput(
                         }
                         state.keyboard.pendingPress = null
                         mapPoint(pending.point)
-                        pending.draw(input, doc, if (tablet.active) pressure else null)
+                        pending.draw(input, doc, if (tablet.active) pressure else null, tablet.isStylus(change))
                         gesture = Gesture.Draw
                     }
                     if (gesture == Gesture.Zoom && (point != last || change.changedToUp()) &&
@@ -764,7 +805,7 @@ private fun Modifier.canvasInput(
                             draft.constrained = constrained
                             // A wand or similar-color tap uses only the captured down point until release.
                             if (!adjusting || !state.toleranceDrag.pendingColorTap) {
-                                input.move(doc[0], doc[1], pressure, change.uptimeMillis)
+                                input.move(doc[0], doc[1], pressure, change.uptimeMillis, tablet.isStylus(change))
                             }
                         }
                         last = point

@@ -74,16 +74,17 @@ internal class CanvasTouchTaps {
         return false
     }
 
-    fun release(state: StudioState, input: CanvasInput, change: PointerInputChange, density: Float) {
+    /** A pen-only finger tap has no stroke to finish or remove before executing a double tap. */
+    fun release(state: StudioState, input: CanvasInput?, change: PointerInputChange, density: Float) {
         if (action != CanvasDoubleTap.None && action == state.sampling.doubleTapAction &&
             type == change.type && tool == state.tool && !state.quickShape.active &&
             change.uptimeMillis - down in 0L..<320L && (change.position - start).getDistance() < 16f * density
         ) {
             lifted = change.uptimeMillis
-            first = input.upForDoubleTap()
+            first = if (input == null) CanvasTap { it() } else input.upForDoubleTap()
         } else {
             cancel()
-            input.up()
+            input?.up()
         }
     }
 }

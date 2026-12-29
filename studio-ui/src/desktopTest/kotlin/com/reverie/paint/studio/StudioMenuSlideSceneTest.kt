@@ -51,8 +51,8 @@ class StudioMenuSlideSceneTest {
     private var ups = 0
     private var time = 0L
     private val input = object : CanvasInput {
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) { downs++ }
-        override fun move(x: Float, y: Float, pressure: Float, time: Long) = Unit
+        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) { downs++ }
+        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = Unit
         override fun cancel() = Unit
         override fun up() { ups++ }
         override fun canvasEditCapabilities(result: (Boolean, Int) -> Unit) = fail("No clipboard slots")

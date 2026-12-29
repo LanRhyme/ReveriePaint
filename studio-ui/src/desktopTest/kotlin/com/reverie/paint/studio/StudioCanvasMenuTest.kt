@@ -27,10 +27,10 @@ class StudioCanvasMenuTest {
     private val queries = mutableListOf<(Boolean, Int) -> Unit>()
     private var strokes = 0
     private val input = object : CanvasInput {
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
             strokes++
         }
-        override fun move(x: Float, y: Float, pressure: Float, time: Long) {}
+        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {}
         override fun up() {}
         override fun cancel() {}
         override fun canvasEditCapabilities(result: (Boolean, Int) -> Unit) { queries += result }

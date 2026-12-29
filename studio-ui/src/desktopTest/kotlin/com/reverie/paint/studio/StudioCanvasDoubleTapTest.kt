@@ -27,8 +27,8 @@ class StudioCanvasDoubleTapTest {
     private var anchor: Offset? = null
     private var sample: Offset? = null
     private val input = object : CanvasInput {
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) { downs++ }
-        override fun move(x: Float, y: Float, pressure: Float, time: Long) {}
+        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) { downs++ }
+        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {}
         override fun up() { ups++ }
         override fun cancel() {}
         override fun upForDoubleTap(): CanvasTap {

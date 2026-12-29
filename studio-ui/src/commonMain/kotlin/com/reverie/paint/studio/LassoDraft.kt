@@ -209,10 +209,10 @@ internal class LassoInput(
     private var captured = false
     private var pendingVertex = false
 
-    override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+    override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
         captured = tool == StudioTool.SelectPolygon ||
             (tool == StudioTool.Lasso && state.lasso.mode != LassoSubMode.FREEHAND)
-        if (!captured) return input.down(x, y, pressure, tool, time, density)
+        if (!captured) return input.down(x, y, pressure, tool, time, density, isStylus)
         if (state.busy) return
         if (tool == StudioTool.SelectPolygon) {
             pendingVertex = state.lasso.addVertex(state.document, Offset(x, y))
@@ -224,8 +224,8 @@ internal class LassoInput(
         if (state.lasso.active) state.history.dismiss()
     }
 
-    override fun move(x: Float, y: Float, pressure: Float, time: Long) {
-        if (captured) state.lasso.move(Offset(x, y)) else input.move(x, y, pressure, time)
+    override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {
+        if (captured) state.lasso.move(Offset(x, y)) else input.move(x, y, pressure, time, isStylus)
     }
 
     override fun up() {

@@ -62,7 +62,7 @@ object DesktopTouchWindowProbe {
         private var canceled = 0
         private var active = false
 
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
             check(!active && tool == StudioTool.Brush)
             active = true
             starts += Offset(x, y)
@@ -92,7 +92,7 @@ object DesktopTouchWindowProbe {
             EventQueue.invokeLater { duplicateDelivered = true }
         }
 
-        override fun move(x: Float, y: Float, pressure: Float, time: Long) {
+        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {
             check(active)
             moves += Offset(x, y)
         }
@@ -311,6 +311,23 @@ object DesktopTouchWindowProbe {
                     EventQueue.invokeAndWait {
                         println("Focus restored: ${report()}")
                         check(!active && committed == 6 && canceled == 4 && opened >= 2)
+                    }
+                    val count = starts.size
+                    EventQueue.invokeAndWait { state.penOnlyMode = true }
+                    send { listOf(packet(1), packet(2, dx = 40), packet(3, dx = 40)) }
+                    EventQueue.invokeAndWait {
+                        val pan = state.viewport.view.panX
+                        check(starts.size == count && abs(pan - 40 * window.graphicsConfiguration.defaultTransform.scaleX) < 2) {
+                            "pen-only pan=$pan " + report()
+                        }
+                        state.penModeSingleFingerPanEnabled = false
+                    }
+                    send { listOf(packet(1), packet(2, dx = -40), packet(3, dx = -40)) }
+                    EventQueue.invokeAndWait {
+                        val pan = state.viewport.view.panX
+                        check(starts.size == count && abs(pan - 40 * window.graphicsConfiguration.defaultTransform.scaleX) < 2)
+                        println("Pen only: pan=$pan enabled then disabled, starts=$count")
+                        state.penOnlyMode = false
                     }
                     // Disposing the window mid-contact must not synthesize a final tap.
                     send { listOf(packet(1)) }

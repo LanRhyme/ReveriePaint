@@ -40,10 +40,10 @@ object DesktopTabletWindowProbe {
             document = StudioDocument(480, 320, listOf(StudioLayer(1, "Ink", true, false, 255)), 0, false, false, false)
         }
         val input = object : CanvasInput {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
                 downs.add(pressure)
             }
-            override fun move(x: Float, y: Float, pressure: Float, time: Long) = Unit
+            override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = Unit
             override fun up() { releases++ }
             override fun cancel() = Unit
         }

@@ -60,11 +60,11 @@ class DesktopStudioSceneTest {
         var finished = false
         var cancelled = 0
         val input = object : CanvasInput {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
                 down = Offset(x, y)
                 assertEquals(scale, density)
             }
-            override fun move(x: Float, y: Float, pressure: Float, time: Long) = Unit
+            override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = Unit
             override fun up() { finished = true }
             override fun cancel() { cancelled++ }
         }

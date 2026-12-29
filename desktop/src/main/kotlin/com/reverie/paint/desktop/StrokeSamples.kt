@@ -9,11 +9,12 @@ import kotlin.math.hypot
  * UI-thread input filter. Freeze the scale and settings for a pen contact, reuse all history buffers
  * and emit the Android catch-up tail before the final native batch is drained.
  */
-internal class StrokeSamples {
+internal class StrokeSamples(private val source: SpeedPressureSource = SpeedPressureSource()) {
     private val filter = StrokeSmoothingSession()
     private val input = StrokePressureInput()
     private var curve: List<Offset>? = null
     private var brushPressure: BrushPressure? = null
+    private var fingerOnly = true
     private var pressureStrength = 0f
     private var pressure = 1.0
     private var scale = 1f
@@ -45,13 +46,17 @@ internal class StrokeSamples {
         taper: Float = 0f,
         diameter: Float = 0f,
         brushPressure: BrushPressure? = null,
+        fingerOnly: Boolean = true,
+        isStylus: Boolean = false,
     ) {
         this.curve = curve
         this.brushPressure = brushPressure
         this.pressureStrength = pressureStrength
         this.zoom = zoom.toDouble()
         scale = zoom / density
-        pressure = mapPressure(input.begin(x, y, p, time, scale, speedInfluence))
+        this.fingerOnly = fingerOnly
+        val simulate = source.allowsSimulation(p.toDouble(), isStylus, fingerOnly)
+        pressure = mapPressure(input.begin(x, y, p, time, scale, speedInfluence, simulate))
         filter.activeSmoothing = settings
         deltaX = 0f
         deltaY = 0f
@@ -61,9 +66,10 @@ internal class StrokeSamples {
         filter.beginStrokeSmoothing(rawX, rawY, pressure, 0.0, 0.0, 0.0, time)
     }
 
-    fun sample(x: Float, y: Float, p: Float, time: Long): Boolean {
+    fun sample(x: Float, y: Float, p: Float, time: Long, isStylus: Boolean = false): Boolean {
         // Measure screen distance before pixel-centering. Freeze zoom and density at press.
-        val raw = input.sample(x, y, p, time)
+        val simulate = source.allowsSimulation(p.toDouble(), isStylus, fingerOnly)
+        val raw = input.sample(x, y, p, time, simulate)
         val dt = input.deltaMs
         pressure = PressureSmoothingMath.step(pressure, mapPressure(raw), pressureStrength, dt)
         val nextX = if (pixel) StrokeFilters.center(x) else x

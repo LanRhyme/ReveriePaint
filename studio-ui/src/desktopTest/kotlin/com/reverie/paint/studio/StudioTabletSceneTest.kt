@@ -15,6 +15,7 @@ class StudioTabletSceneTest {
     private val state = StudioState().apply {
         document = StudioDocument(800, 600, listOf(StudioLayer(1, "Ink", true, false, 255)), 0, false, false, false)
     }
+    private val stylus = mutableListOf<Boolean>()
     private val pressures = mutableListOf<Float>()
     private val surface = Canvas()
     private var current: Float? = null
@@ -27,10 +28,14 @@ class StudioTabletSceneTest {
         current
     }
     private val input = object : CanvasInput {
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+            stylus += isStylus
             pressures += pressure
         }
-        override fun move(x: Float, y: Float, pressure: Float, time: Long) { pressures += pressure }
+        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {
+            stylus += isStylus
+            pressures += pressure
+        }
         override fun up() { ended++ }
         override fun upForDoubleTap(): CanvasTap {
             eligible++
@@ -79,6 +84,7 @@ class StudioTabletSceneTest {
         mouse(PointerEventType.Press, .001f, 150, clicks = 2)
         mouse(PointerEventType.Release, null, 160, clicks = 2)
         assertEquals(listOf(.3f, .3f, .65f, .01f), pressures)
+        assertEquals(List(4) { true }, stylus)
         assertEquals(2, ended)
         assertEquals(0, eligible)
         assertEquals(4, reads)
@@ -86,6 +92,7 @@ class StudioTabletSceneTest {
         assertNotNull(state.keyboard.pendingPress)
         mouse(PointerEventType.Release, null, 520)
         assertEquals(1f, pressures.last())
+        assertFalse(stylus.last())
         assertEquals(1, eligible)
     }
 
@@ -96,6 +103,7 @@ class StudioTabletSceneTest {
         assertNull(state.keyboard.pendingPress)
         mouse(PointerEventType.Release, null, 40, 401)
         assertEquals(listOf(.55f, .55f), pressures)
+        assertEquals(listOf(true, true), stylus)
         assertEquals(1, ended)
         assertEquals(0, eligible)
     }

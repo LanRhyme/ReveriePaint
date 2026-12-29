@@ -30,11 +30,11 @@ class StudioGradientShortcutSceneTest {
     }
     private val draft = state.gradientDraft
     private val input = object : CanvasInput {
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
+        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
             assertEquals(StudioTool.LinearGradient, tool)
             draft.begin(Offset(x, y), GradientHandleId.NONE)
         }
-        override fun move(x: Float, y: Float, pressure: Float, time: Long) = draft.move(Offset(x, y))
+        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = draft.move(Offset(x, y))
         override fun up() = draft.release(cancel = false)
         override fun cancel() = draft.release(cancel = true)
     }

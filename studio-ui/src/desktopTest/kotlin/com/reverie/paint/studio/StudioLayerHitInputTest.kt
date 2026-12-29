@@ -21,9 +21,9 @@ class StudioLayerHitInputTest {
     }
     private val hits = mutableListOf<Pair<Offset, Offset>>()
     private val input = object : CanvasInput {
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) =
+        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) =
             fail("Picking must not draw or sample")
-        override fun move(x: Float, y: Float, pressure: Float, time: Long) = fail("Uncaptured move")
+        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = fail("Uncaptured move")
         override fun up() = fail("Uncaptured release")
         override fun cancel() = Unit
         override fun selectLayerAtPoint(anchor: Offset, x: Float, y: Float) {

@@ -19,8 +19,8 @@ class StudioMultiTapSceneTest {
     }
     private val commands = mutableListOf<Command>()
     private val input = object : CanvasInput {
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) = Unit
-        override fun move(x: Float, y: Float, pressure: Float, time: Long) = Unit
+        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) = Unit
+        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = Unit
         override fun cancel() = Unit
         override fun up() = fail("A contact group must not commit a stroke")
     }
