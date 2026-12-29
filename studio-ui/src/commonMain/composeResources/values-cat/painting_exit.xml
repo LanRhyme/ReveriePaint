@@ -1,0 +1,11 @@
+<resources>
+    <string name="painting_dialog_save_project_title">藏好工程</string>
+    <string name="painting_dialog_save_project_msg">退出前要把当前工程 (%1$s) 藏好吗 喵？</string>
+    <string name="painting_dialog_dont_save">不藏了</string>
+    <string name="painting_dialog_save_and_exit">藏好就走</string>
+    <string name="painting_dialog_discard_title">丢掉没藏好的改动 喵？</string>
+    <string name="painting_dialog_discard_subtitle">还没藏好的笔迹和图层调整都捡不回来了喵</string>
+    <string name="painting_dialog_discard_desc">退出后工程会回到上次藏好的样子，这一笔一笔的新内容都会被永久丢掉喵 (´･ω･`)</string>
+    <string name="painting_dialog_continue_editing">继续画</string>
+    <string name="painting_dialog_hold_to_discard">爪爪按住丢掉并退出</string>
+</resources>

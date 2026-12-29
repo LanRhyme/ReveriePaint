@@ -1,0 +1,11 @@
+<resources>
+    <string name="painting_dialog_save_project_title">Save Project</string>
+    <string name="painting_dialog_save_project_msg">Save current project (%1$s) before exiting?</string>
+    <string name="painting_dialog_dont_save">Don\'t Save</string>
+    <string name="painting_dialog_save_and_exit">Save and Exit</string>
+    <string name="painting_dialog_discard_title">Discard unsaved changes?</string>
+    <string name="painting_dialog_discard_subtitle">Unsaved strokes and layer edits cannot be recovered</string>
+    <string name="painting_dialog_discard_desc">Upon exit, the project reverts to the last saved state. All new drawings will be permanently lost</string>
+    <string name="painting_dialog_continue_editing">Continue Editing</string>
+    <string name="painting_dialog_hold_to_discard">Hold to Discard</string>
+</resources>

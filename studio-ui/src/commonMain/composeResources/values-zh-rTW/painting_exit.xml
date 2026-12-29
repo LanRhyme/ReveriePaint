@@ -1,0 +1,11 @@
+<resources>
+    <string name="painting_dialog_save_project_title">儲存工程</string>
+    <string name="painting_dialog_save_project_msg">是否在退出繪畫之前儲存當前工程 (%1$s)？</string>
+    <string name="painting_dialog_dont_save">不儲存</string>
+    <string name="painting_dialog_save_and_exit">儲存並退出</string>
+    <string name="painting_dialog_discard_title">確認丟棄未儲存的修改？</string>
+    <string name="painting_dialog_discard_subtitle">未儲存的筆跡與圖層調整將無法恢復</string>
+    <string name="painting_dialog_discard_desc">退出後，工程將恢復至上次儲存的狀態；若繼續退出，當前畫布上的所有新繪製內容都將被永久丟棄</string>
+    <string name="painting_dialog_continue_editing">繼續編輯</string>
+    <string name="painting_dialog_hold_to_discard">長按放棄並退出</string>
+</resources>

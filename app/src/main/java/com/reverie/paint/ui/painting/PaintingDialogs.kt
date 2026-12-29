@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,10 +37,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.dismissToolbarSqueezedWarning
@@ -51,75 +47,19 @@ import com.reverie.paint.core.importImageUriToNewLayer
 import com.reverie.paint.core.importReferenceImageFromUri
 import com.reverie.paint.core.updatePaintingUiScale
 import com.reverie.paint.core.updateQuickSliderHeight
+import com.reverie.paint.studio.PaintingDiscardActions
+import com.reverie.paint.studio.PaintingNotice
+import com.reverie.paint.studio.PaintingSaveActions
 import com.reverie.paint.ui.components.PaintInputDialog
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.PaintCornerShape
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.RevoDialogSurface
-import top.reverienook.revo.ui.RevoHoldToConfirmButton
 import top.reverienook.revo.ui.RevoLinearProgressIndicator
 import top.reverienook.revo.ui.RevoSlider
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
-import top.reverienook.revo.ui.glassBorder
-
-/** 保留绘画页 320dp 的紧凑对话框，长文案和大字号时按钮可换行 */
-@Composable
-private fun PaintingNotice(
-    title: String,
-    message: String,
-    onDismiss: () -> Unit,
-    discardSubtitle: String? = null,
-    actionSpacing: Dp = 8.dp,
-    actions: @Composable FlowRowScope.() -> Unit,
-) {
-    val colors = RevoTheme.colors
-    val shape = PaintCornerShape(RevoTheme.corners.lg)
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .width(320.dp)
-                .clip(shape)
-                .background(colors.panel)
-                .glassBorder(shape)
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-        ) {
-            if (discardSubtitle == null) {
-                Text(title, color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(10.dp))
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(colors.error.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(painterResource(R.drawable.ic_trash), null, Modifier.size(20.dp), tint = colors.error)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(title, color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(2.dp))
-                        Text(discardSubtitle, color = colors.subText, fontSize = 12.sp)
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-            Text(message, color = colors.subText, fontSize = 13.sp, lineHeight = 18.sp)
-            Spacer(Modifier.height(20.dp))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(actionSpacing, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                content = actions,
-            )
-        }
-    }
-}
 
 @Composable
 internal fun ExitSaveDialog(
@@ -134,15 +74,14 @@ internal fun ExitSaveDialog(
         onDismiss = onDismiss,
         actionSpacing = 4.dp,
     ) {
-        RevoTextButton(onDismiss, contentColor = RevoTheme.colors.subText) {
-            Text(stringResource(R.string.common_cancel), fontSize = 13.sp)
-        }
-        RevoTextButton(onDiscard, contentColor = RevoTheme.colors.error) {
-            Text(stringResource(R.string.painting_dialog_dont_save), fontSize = 13.sp)
-        }
-        RevoTextButton(onSaveAndExit) {
-            Text(stringResource(R.string.painting_dialog_save_and_exit), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-        }
+        PaintingSaveActions(
+            cancelLabel = stringResource(R.string.common_cancel),
+            discardLabel = stringResource(R.string.painting_dialog_dont_save),
+            saveLabel = stringResource(R.string.painting_dialog_save_and_exit),
+            onDismiss = onDismiss,
+            onDiscard = onDiscard,
+            onSaveAndExit = onSaveAndExit,
+        )
     }
 }
 
@@ -154,21 +93,16 @@ internal fun DiscardConfirmDialog(
     PaintingNotice(
         title = stringResource(R.string.painting_dialog_discard_title),
         discardSubtitle = stringResource(R.string.painting_dialog_discard_subtitle),
+        discardIcon = painterResource(R.drawable.ic_trash),
         message = stringResource(R.string.painting_dialog_discard_desc),
         onDismiss = onDismiss,
     ) {
-        RevoHoldToConfirmButton(
-            text = stringResource(R.string.painting_dialog_hold_to_discard),
-            onConfirm = onDiscard,
-            holdMillis = 600,
+        PaintingDiscardActions(
+            holdLabel = stringResource(R.string.painting_dialog_hold_to_discard),
+            continueLabel = stringResource(R.string.painting_dialog_continue_editing),
+            onDiscard = onDiscard,
+            onDismiss = onDismiss,
         )
-        RevoTextButton(onDismiss) {
-            Text(
-                stringResource(R.string.painting_dialog_continue_editing),
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
-            )
-        }
     }
 }
 

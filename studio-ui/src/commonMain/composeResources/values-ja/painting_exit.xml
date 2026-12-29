@@ -1,0 +1,11 @@
+<resources>
+    <string name="painting_dialog_save_project_title">プロジェクトを保存</string>
+    <string name="painting_dialog_save_project_msg">終了する前に現在のプロジェクト (%1$s) を保存しますか？</string>
+    <string name="painting_dialog_dont_save">保存しない</string>
+    <string name="painting_dialog_save_and_exit">保存して終了</string>
+    <string name="painting_dialog_discard_title">未保存の変更を破棄しますか？</string>
+    <string name="painting_dialog_discard_subtitle">未保存のストロークやレイヤー編集内容は復元できません</string>
+    <string name="painting_dialog_discard_desc">終了すると、プロジェクトは最後に保存した状態に戻ります。このまま終了すると、キャンバス上の新しい描画内容はすべて破棄されます</string>
+    <string name="painting_dialog_continue_editing">編集を続ける</string>
+    <string name="painting_dialog_hold_to_discard">長押しで破棄して終了</string>
+</resources>

@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
@@ -79,17 +80,37 @@ fun CropDialog(
 
 @Composable
 fun SavePrompt(title: String, dismiss: () -> Unit, discard: () -> Unit, save: () -> Unit) {
-    RevoDialogSurface(dismiss) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Heading(stringResource(Res.string.save_changes))
-            Text(title, color = RevoTheme.colors.text, fontWeight = FontWeight.Medium)
-            Text(stringResource(Res.string.save_prompt), color = RevoTheme.colors.subText)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                RevoTextButton(discard) { Text(stringResource(Res.string.discard)) }
-                Spacer(Modifier.weight(1f))
-                RevoTextButton(dismiss) { Text(stringResource(Res.string.cancel)) }
-                RevoButton(save) { Text(stringResource(Res.string.file_save)) }
-            }
+    var confirming by remember(title) { mutableStateOf(false) }
+    if (confirming) {
+        PaintingNotice(
+            title = stringResource(Res.string.painting_dialog_discard_title),
+            discardSubtitle = stringResource(Res.string.painting_dialog_discard_subtitle),
+            discardIcon = painterResource(Res.drawable.ic_trash),
+            message = stringResource(Res.string.painting_dialog_discard_desc),
+            onDismiss = dismiss,
+        ) {
+            PaintingDiscardActions(
+                holdLabel = stringResource(Res.string.painting_dialog_hold_to_discard),
+                continueLabel = stringResource(Res.string.painting_dialog_continue_editing),
+                onDiscard = discard,
+                onDismiss = dismiss,
+            )
+        }
+    } else {
+        PaintingNotice(
+            title = stringResource(Res.string.painting_dialog_save_project_title),
+            message = stringResource(Res.string.painting_dialog_save_project_msg, title),
+            onDismiss = dismiss,
+            actionSpacing = 4.dp,
+        ) {
+            PaintingSaveActions(
+                cancelLabel = stringResource(Res.string.common_cancel),
+                discardLabel = stringResource(Res.string.painting_dialog_dont_save),
+                saveLabel = stringResource(Res.string.painting_dialog_save_and_exit),
+                onDismiss = dismiss,
+                onDiscard = { confirming = true },
+                onSaveAndExit = save,
+            )
         }
     }
 }
