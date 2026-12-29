@@ -281,6 +281,45 @@ class StudioLayerTreeTest {
         assertFalse(state.available(Command.Filters))
     }
 
+    @Test fun adjustmentShortcutsUseOneUnlockedEffectEvenWhenHiddenOrReachedThroughAGroup() {
+        val state = StudioState()
+        val effect = item(12, 2, LayerKind.Adjustment, LayerAdjustment.Invert.encode()).copy(visible = false)
+        val inner = item(13, 1, LayerKind.Group).copy(visible = false)
+        val outer = item(14, 0, LayerKind.Group)
+        val rows = listOf(item(10, 0), effect, inner, outer)
+        state.document = doc.copy(layers = rows, active = 1)
+        assertEquals(listOf(1), state.filterTargets())
+        state.markedLayerIds = setOf(effect.id)
+        assertEquals(listOf(1), state.filterTargets())
+        state.document = state.document.copy(active = 3)
+        state.markedLayerIds = setOf(inner.id, effect.id)
+        assertEquals(listOf(1), state.filterTargets())
+        assertTrue(state.available(Command.FilterRecentApply))
+        assertTrue(state.transformTargets().isEmpty())
+        for (index in 1..3) {
+            val locked = rows.toMutableList().apply { this[index] = this[index].copy(locked = true) }
+            state.document = doc.copy(layers = locked, active = 3)
+            assertFalse(state.available(Command.Filters))
+            state.document = state.document.copy(active = 1)
+            assertFalse(state.available(Command.Invert))
+        }
+    }
+
+    @Test fun mixedFilterTargetsNeverFallBackToReplacingAnEffect() {
+        val state = StudioState()
+        val layer = item(10, 0)
+        val effect = item(11, 0, LayerKind.Adjustment, LayerAdjustment.Invert.encode())
+        fun targets(other: StudioLayer): List<Int> {
+            state.document = doc.copy(layers = listOf(other, effect), active = 1)
+            state.markedLayerIds = setOf(other.id)
+            return state.filterTargets()
+        }
+        assertEquals(listOf(0), targets(layer))
+        assertTrue(targets(layer.copy(visible = false)).isEmpty())
+        assertTrue(targets(effect.copy(id = 12)).isEmpty())
+        assertEquals(listOf(1), targets(layer.copy(locked = true)))
+    }
+
     @Test fun transformTargetsShareTheGroupWalkButRespectAlphaAndMaskLocks() {
         val state = StudioState()
         val rows = doc.layers.toMutableList()

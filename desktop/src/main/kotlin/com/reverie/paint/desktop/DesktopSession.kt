@@ -1179,6 +1179,10 @@ internal class DesktopSession(
         }
     }
 
+    // A group or marked selection can resolve to one adjustment without making it the active row.
+    private fun StudioDocument.singleAdjustment(indices: IntArray): Int? =
+        indices.singleOrNull()?.takeIf { layers.getOrNull(it)?.node?.adjustment == true }
+
     fun pixelFilterPreview(
         targets: List<Int>, onFailure: (Throwable) -> Unit,
     ): DesktopEditPreview<PixelFilterPreview> {
@@ -1186,12 +1190,12 @@ internal class DesktopSession(
         val indices = targets.toIntArray()
         val single = indices.singleOrNull() == original.active
         val frame = state.flipbook.display.projection(original)?.let { DesktopFrameProjection(it).transformView() }
-        val adjustment = single && original.current?.node?.adjustment == true
+        val adjustment = original.singleAdjustment(indices)
         return filterEditor<PixelFilterPreview>(original, onFailure, project = { plan ->
             val filter = plan.filter
-            if (adjustment) {
+            if (adjustment != null) {
                 Core.previewAdjustmentTiles(
-                    original.active, NodeAction.SetAdjustment.code, filter.value, plan.original, filter.mapping,
+                    adjustment, NodeAction.SetAdjustment.code, filter.value, plan.original, filter.mapping,
                 )
             } else {
                 Core.previewPixelFilterTiles(indices, filter.value, plan.original, filter.mapping, frame)
@@ -1199,8 +1203,8 @@ internal class DesktopSession(
         }) { w, h, plan ->
             val filter = plan.filter
             when {
-                adjustment -> Core.renderAdjustmentPreview(
-                    w, h, original.active, NodeAction.SetAdjustment.code, filter.value, plan.original, filter.mapping,
+                adjustment != null -> Core.renderAdjustmentPreview(
+                    w, h, adjustment, NodeAction.SetAdjustment.code, filter.value, plan.original, filter.mapping,
                 )
                 single -> Core.renderPixelFilterPreview(
                     w, h, original.active, filter.value, plan.original, filter.mapping, frame,
@@ -1214,14 +1218,15 @@ internal class DesktopSession(
         original: StudioDocument, filter: PixelFilterPlan, targets: List<Int> = state.filterTargets(),
     ) {
         val indices = targets.toIntArray()
+        val adjustment = original.singleAdjustment(indices)
         edit(true, onAccepted = { recentFilter = filter }) {
             if (workerDocument != original) return@edit false
             when {
+                adjustment != null -> applyLayerEdit(
+                    LayerEdit.Node(adjustment, NodeAction.SetAdjustment, filter.value, mapping = filter.mapping),
+                )
                 indices.singleOrNull() != original.active ->
                     Core.applyPixelFilter(indices, filter.value, filter.mapping)
-                original.current?.node?.adjustment == true -> applyLayerEdit(
-                    LayerEdit.Node(original.active, NodeAction.SetAdjustment, filter.value, mapping = filter.mapping),
-                )
                 else -> Core.applyPixelFilter(original.active, filter.value, filter.mapping)
             }
         }

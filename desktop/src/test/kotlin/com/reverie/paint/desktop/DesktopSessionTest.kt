@@ -2913,7 +2913,21 @@ class DesktopSessionTest {
         assertEquals(before, pixel(3, 4))
         edit { layer(LayerEdit.Show(1, false)) }
         assertEquals(Color.Red.toArgb(), pixel(3, 4))
-        assertFalse(state.available(Command.Invert))
+        val hidden = open(Key.F7, Command.Invert)
+        event { hidden.request(PixelFilterPreview(plan)) }
+        waitForEditPreview(hidden)
+        assertEquals(Color.Red.toArgb(), assertNotNull(hidden.image).toPixelMap()[3, 4].toArgb())
+        event {
+            controller.modal = null
+            session.applyPixelFilter(hidden.original, plan)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertFalse(state.document.layers[1].visible)
+        assertEquals(plan.value, state.document.layers[1].node.argument)
+        assertEquals(Color.Red.toArgb(), pixel(3, 4))
+        edit { layer(LayerEdit.Show(1, true)) }
+        assertEquals(Color.Cyan.toArgb(), pixel(3, 4))
     }
 
     private fun createFilterLayers(width: Int = 36) {
@@ -3129,6 +3143,46 @@ class DesktopSessionTest {
         waitForIo()
         assertNull(session.error)
         assertTrue(state.markedLayerIds.isEmpty())
+    }
+
+    @Test
+    fun groupFilterShortcutsPreviewAndRepeatOnTheOnlyUnlockedEffectWithoutMovingFocus() {
+        createFilterLayers()
+        edit { layer(LayerEdit.Node(2, NodeAction.Group, name = "Group")) }
+        val partial = LayerAdjustment.Invert.encode(listOf(25))
+        edit { layer(LayerEdit.Node(3, NodeAction.AddAdjustment, partial, "Invert")) }
+        edit { layer(LayerEdit.Lock(2, true)) }
+        edit { layer(LayerEdit.Select(4)) }
+        val before = state.document
+        val targets = listOf(3)
+        assertEquals(targets, state.filterTargets())
+        val editor = previewInvertedDots(targets, Color.Red, Color.Green, Color.Yellow)
+        val full = PixelFilterPlan(LayerAdjustment.Invert.encode())
+        event { editor.preview.request(PixelFilterPreview(full, original = true)) }
+        waitForEditPreview(editor.preview)
+        assertEquals(Color.Blue.toArgb(), assertNotNull(editor.preview.image).toPixelMap()[30, 8].toArgb())
+        event { controller.modal = null }
+        assertEquals(before, state.document)
+        assertNull(session.recentFilter)
+
+        confirmInvertedDots(previewInvertedDots(targets, Color.Red, Color.Green, Color.Yellow))
+        fun checkGroup(value: Int) {
+            assertEquals(before.active, state.document.active)
+            assertEquals(before.layers.map { it.id }, state.document.layers.map { it.id })
+            assertEquals(value, state.document.layers[3].node.argument)
+        }
+        checkGroup(full.value)
+        assertFilterDots(Color.Red, Color.Green, Color.Yellow)
+        assertEquals(full, session.recentFilter)
+        edit { command(Command.Undo) }
+        checkGroup(partial)
+        pressEditorKey(Key.F7)
+        assertNull(controller.modal)
+        checkGroup(full.value)
+        assertFilterDots(Color.Red, Color.Green, Color.Yellow)
+        edit { layer(LayerEdit.Lock(4, true)) }
+        assertFalse(state.available(Command.FilterRecentApply))
+        assertTrue(state.filterTargets().isEmpty())
     }
 
     @Test

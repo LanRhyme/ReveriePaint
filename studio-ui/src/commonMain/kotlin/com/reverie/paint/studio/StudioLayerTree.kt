@@ -73,10 +73,14 @@ private fun StudioState.paintTargets(transform: Boolean): List<Int> {
     if (!current.node.group && marked.isEmpty()) {
         // A single editable mask can move independently of its alpha-locked host.
         if (transform) return if (doc.editable && !current.targetAlphaLocked) listOf(doc.active) else emptyList()
-        val filterable = current.supportsPixelActions || (current.node.adjustment && !current.node.maskSelected)
-        return if (filterable && doc.canEdit(doc.active)) listOf(doc.active) else emptyList()
+        // Editing an adjustment changes its settings even when the effect is hidden.
+        val filterable = if (current.node.adjustment) !current.node.maskSelected && doc.unlocked(doc.active)
+        else current.supportsPixelActions && doc.canEdit(doc.active)
+        return if (filterable) listOf(doc.active) else emptyList()
     }
     val targets = mutableListOf<Int>()
+    var filterCandidates = 0
+    var adjustment: Int? = null
     var index = doc.layers.lastIndex
     while (index >= 0) {
         val layer = doc.layers[index]
@@ -87,12 +91,21 @@ private fun StudioState.paintTargets(transform: Boolean): List<Int> {
         val first = doc.firstChildOrSelf(index)
         for (i in index downTo first) {
             val child = doc.layers[i]
+            // Android switches to the settings editor only for a single target. A mixed selection
+            // must never rewrite the effect, even if its other layers have no editable pixels here.
+            if (!transform && filterCandidates < 2 && !child.node.group && !child.isBackground &&
+                !child.node.hasText && doc.unlocked(i)
+            ) {
+                filterCandidates++
+                if (child.node.adjustment && !child.node.maskSelected) adjustment = i
+            }
             if (child.supportsPixelActions && (!transform || !child.alphaLocked) && doc.canEdit(i)) {
                 targets.add(i)
             }
         }
         index = first - 1
     }
+    if (filterCandidates == 1 && adjustment != null) return listOf(adjustment)
     targets.reverse()
     return targets
 }

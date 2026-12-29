@@ -97,6 +97,33 @@ class DesktopAdjustmentLayerTest {
     }
 
     @Test
+    fun editingAnEffectByIndexPreservesTheSelectedMaskOnAnotherLayer() {
+        assertTrue(Core.newDocument(1, 1, 0))
+        assertTrue(Core.fill(0, 0, red))
+        assertTrue(Core.editNode(0, AddAdjustment, Invert.encode(), "Invert"))
+        assertTrue(Core.selectLayer(0))
+        assertTrue(Core.editNode(0, AddMask))
+        val before = Core.info()
+        assertTrue(before.layers[0].node.maskSelected)
+        val value = Desaturate.encode()
+        val preview = Core.renderAdjustmentPreview(1, 1, 1, SetAdjustment.code, value, false)
+        assertContentEquals(byteArrayOf(76, 76, 76, -1), preview)
+        assertEquals(before, Core.info())
+        assertTrue(Core.editNode(1, SetAdjustment, value))
+        fun checkFocus(expected: Int) {
+            val current = Core.info()
+            assertEquals(0, current.active)
+            assertEquals(before.layers[0], current.layers[0])
+            assertEquals(expected, current.layers[1].node.argument)
+        }
+        checkFocus(value)
+        assertTrue(Core.undo())
+        checkFocus(Invert.encode())
+        assertTrue(Core.redo())
+        checkFocus(value)
+    }
+
+    @Test
     fun adjustmentUsesOnlyItsGroupOrClippingChain() {
         assertTrue(Core.newDocument(2, 1, 0))
         assertTrue(Core.fill(0, 0, blue))

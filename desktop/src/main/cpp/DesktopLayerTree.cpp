@@ -432,7 +432,6 @@ bool DesktopRaster::prepareAdjustment(Document &next, int index, NodeAction acti
     if (action == NodeAction::SetAdjustment) {
         if (selected.kind != LayerKind::Adjustment || !m_current.unlocked(index)) return false;
         next = m_current;
-        next.active = index;
         if (original) {
             // Match the Android compare gesture. Hide only this effect in the detached stack.
             next.layers[index].visible = false;
@@ -456,9 +455,11 @@ bool DesktopRaster::prepareAdjustment(Document &next, int index, NodeAction acti
         inheritClipping(m_current, index, layer);
         next.layers.insert(next.layers.begin() + next.active, std::move(layer));
     }
-    next.layers[next.active].argument = Pixel(value);
-    next.layers[next.active].adjustmentLut.reset();
-    next.layers[next.active].mapping = mapping;
+    // A shortcut may edit a child of the active group. Only creation changes the current target.
+    auto &effect = next.layers[action == NodeAction::SetAdjustment ? index : next.active];
+    effect.argument = Pixel(value);
+    effect.adjustmentLut.reset();
+    effect.mapping = mapping;
     return next.resolveNodes();
 }
 
