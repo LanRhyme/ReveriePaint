@@ -238,6 +238,36 @@ class StudioModifiersTest {
         assertFalse(state.available(Command.FlipLayerH))
     }
 
+    @Test fun foregroundFillShortcutTargetsTheFocusedMaskWithoutOverwritingText() {
+        val command = Command.FillLayerForeground
+        assertTrue(StudioShortcuts.Default.keys(command).isEmpty())
+        val bindings = StudioShortcuts.decode("layer_fill_fg\tF5")
+        state.shortcuts = StudioShortcuts.decode(bindings.encode())
+        assertEquals(command, state.shortcuts.owner("F5"))
+        val text = StudioLayer(1, "Text", true, false, 255, node = LayerNode(
+            textItems = listOf(TypographyConfig(text = "A")), maskEnabled = true,
+        ))
+        state.document = StudioDocument(32, 32, listOf(text), 0, false, false, false)
+        val calls = mutableListOf<Command>()
+        fun press() {
+            repeat(2) { assertTrue(studioKey(state, KeyEvent(Key.F5, KeyEventType.KeyDown), false, {}, calls::add)) }
+            send(Key.F5, release = true)
+        }
+        press()
+        assertTrue(calls.isEmpty())
+        assertEquals(Res.string.toast_text_layer_unsupported_op, state.actions.message)
+        val mask = text.copy(node = text.node.copy(maskSelected = true))
+        state.document = state.document.copy(layers = listOf(mask))
+        press()
+        assertEquals(listOf(command), calls)
+        state.document = state.document.copy(layers = listOf(text.copy(isBackground = true, node = LayerNode())))
+        press()
+        assertEquals(listOf(command), calls)
+        assertEquals(Res.string.shortcut_unavailable, state.actions.message)
+        state.editingText = true
+        assertFalse(send(Key.F5))
+    }
+
     @Test fun layerPropertyBindingsFollowTheFocusedPlaneAndNeverRepeatOnHold() {
         val paper = StudioLayer(1, "Paper", true, true, 255, isBackground = true)
         val ink = StudioLayer(2, "Ink", true, false, 255, node = LayerNode(maskEnabled = true))

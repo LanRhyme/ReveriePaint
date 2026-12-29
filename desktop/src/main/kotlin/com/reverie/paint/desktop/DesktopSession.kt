@@ -1516,6 +1516,18 @@ internal class DesktopSession(
                     else -> layer(LayerEdit.Action(index, target.id, command))
                 }
             }
+            Command.FillLayerForeground -> {
+                if (!state.available(command)) return
+                val target = PixelTarget(state.document.current, publishedSelectionRevision)
+                val color = state.color.toArgb()
+                val opacity = state.brushOpacity
+                edit {
+                    val doc = workerDocument ?: return@edit true
+                    // A queued deselect must never widen a partial fill to the entire layer.
+                    if (!target.matches(doc) || !doc.canFillLayerForeground()) return@edit true
+                    Core.fillLayerForeground(doc.active, color, opacity)
+                }
+            }
             Command.EraseSelection -> {
                 if (!state.available(command)) return
                 val target = PixelTarget(state.document.current, publishedSelectionRevision)

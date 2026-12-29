@@ -7223,6 +7223,61 @@ class DesktopSessionTest {
         assertEquals(before.map { it.id }, state.document.layers.map { it.id })
     }
 
+    @Test
+    fun foregroundFillSnapshotsTheBrushAndLeavesPixelsOutsideTheSelectionUntouched() {
+        prepareSelectionErase()
+        val before = undoCount()
+        val region = assertNotNull(state.document.selection)
+        edit {
+            state.color = Color.Blue
+            state.brushOpacity = .5f
+            controller.execute(Command.FillLayerForeground)
+            state.color = Color.Green
+            state.brushOpacity = 1f
+        }
+        assertEquals(region, state.document.selection)
+        assertEquals(before + 1, undoCount())
+        val mixed = pixel(10, 10)
+        assertTrue((mixed and 255) in 127..128)
+        assertTrue((mixed ushr 16 and 255) in 127..128)
+        assertEquals(0, mixed and 0xff00)
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        edit { command(Command.Undo) }
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        edit { command(Command.Redo) }
+        assertEquals(mixed, pixel(10, 10))
+    }
+
+    @Test
+    fun staleForegroundFillCannotFollowAChangedSelectionLayerOrMask() {
+        prepareSelectionErase()
+        edit {
+            state.color = Color.Black
+            command(Command.Deselect)
+            controller.execute(Command.FillLayerForeground)
+        }
+        assertNull(state.document.selection)
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        edit { command(Command.AddLayer) }
+        edit {
+            layer(LayerEdit.Select(0))
+            controller.execute(Command.FillLayerForeground)
+        }
+        assertEquals(0, state.document.active)
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        edit {
+            layer(LayerEdit.Node(0, NodeAction.AddMask))
+            controller.execute(Command.FillLayerForeground)
+        }
+        assertTrue(state.document.current!!.node.maskSelected)
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        edit { controller.execute(Command.FillLayerForeground) }
+        assertEquals(0, pixel(2, 2))
+        edit { command(Command.Undo) }
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+    }
+
     private fun prepareSelectionErase() {
         event { session.create(32, 24, transparent = true) }
         waitForIo()

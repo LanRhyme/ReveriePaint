@@ -119,6 +119,7 @@ enum class Command(
     PickLayer("layer_pick", Res.string.shortcut_def_layer_pick),
     QuickMenu("toggle_quick_menu", Res.string.stylus_action_quick_menu),
     DisableTouch("disable_touch", Res.string.shortcut_def_disable_touch),
+    FillLayerForeground("layer_fill_fg", Res.string.shortcut_def_layer_fill_fg),
     LayerToSelection("layer_to_selection", Res.string.shortcut_def_layer_to_selection),
     ExpandSelection("selection_expand", Res.string.shortcut_def_selection_expand),
     ContractSelection("selection_contract", Res.string.shortcut_def_selection_contract),
@@ -982,6 +983,7 @@ class StudioState {
             !quickShape.active && !shape.active && !lasso.active
         Command.Transform -> transformTargets().isNotEmpty()
         Command.ClipLayer, Command.InheritAlpha, Command.ApplyMask -> layerPropertyEdit(command) != null
+        Command.FillLayerForeground -> layerShortcutReady() && document.canFillLayerForeground()
         Command.IncreaseLayerOpacity, Command.DecreaseLayerOpacity ->
             layerShortcutReady() && !layerOpacity.dragging && document.canStepLayerOpacity()
         Command.FlipLayerH, Command.FlipLayerV, Command.Clear ->

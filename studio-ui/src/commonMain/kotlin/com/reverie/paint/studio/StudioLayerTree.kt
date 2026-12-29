@@ -137,6 +137,13 @@ internal fun StudioDocument.canApplyMask(index: Int): Boolean {
     return layer.node.maskEnabled == true && !layer.node.hasText && !layer.alphaLocked
 }
 
+/** Android's fillLayer can paint hidden targets and preserves alpha on alpha-locked layers. */
+fun StudioDocument.canFillLayerForeground(): Boolean {
+    val layer = current ?: return false
+    if (layer.node.maskSelected) return canModifySelectedMask(active)
+    return layer.supportsPixelActions && unlocked(active)
+}
+
 fun StudioState.layerPropertyEdit(command: Command): LayerEdit.Node? {
     if (!layerShortcutReady()) return null
     val doc = document

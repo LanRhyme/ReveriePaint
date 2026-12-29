@@ -131,6 +131,29 @@ class StudioLayerTreeTest {
         }
     }
 
+    @Test fun foregroundFillAcceptsHiddenTargetsButRespectsPlaneAndAncestorLocks() {
+        val group = item(2, 0, LayerKind.Group).copy(visible = false)
+        fun allowed(target: StudioLayer, parent: StudioLayer = group) =
+            doc.copy(active = 0, layers = listOf(target, parent)).canFillLayerForeground()
+
+        assertFalse(doc.copy(active = -1).canFillLayerForeground())
+        for (kind in listOf(LayerKind.Paint, LayerKind.Fill, LayerKind.PaintedFill)) {
+            val host = item(1, 1, kind).copy(visible = false, alphaLocked = true)
+            val mask = host.copy(node = host.node.copy(maskSelected = true, maskEnabled = false))
+            for (target in listOf(host, mask)) {
+                assertTrue(allowed(target), kind.name)
+                assertFalse(allowed(target.copy(locked = true)))
+                assertFalse(allowed(target, group.copy(locked = true)))
+            }
+            val lockedMask = mask.node.copy(maskLocked = true)
+            assertFalse(allowed(mask.copy(node = lockedMask)))
+            assertTrue(allowed(host.copy(node = lockedMask.copy(maskSelected = false))))
+        }
+        for (kind in listOf(LayerKind.Group, LayerKind.Adjustment, LayerKind.Clone, LayerKind.Pattern)) {
+            assertFalse(allowed(item(1, 1, kind)), kind.name)
+        }
+    }
+
     @Test fun alphaLockedFillsCanStillDrawButRejectErasuresAndMoves() {
         val state = StudioState()
         for (kind in listOf(LayerKind.Fill, LayerKind.PaintedFill)) {
