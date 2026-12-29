@@ -10,6 +10,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -19,6 +20,10 @@ import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.studio.StudioState
 import top.reverienook.revo.ui.RevoStyle
 import top.reverienook.revo.ui.RevoTheme
@@ -27,6 +32,82 @@ import kotlin.test.*
 @OptIn(ExperimentalComposeUiApi::class)
 class DesktopCanvasWaveTimeoutTest {
     private val card = Rect(35f, 35f, 110f, 110f)
+
+    @Test fun slowHintUsesTheFirstGatheringFrameAndFailedLoadsLeaveNoLightOrMessage() {
+        for (entrance in listOf(CanvasEntrance.Document, CanvasEntrance.CreationPage)) {
+            for (speed in listOf(UiAnimationSpeed.NORMAL, UiAnimationSpeed.FAST)) {
+                checkGathering(entrance, speed)
+            }
+        }
+    }
+
+    private fun checkGathering(entrance: CanvasEntrance, speed: UiAnimationSpeed) {
+        val state = StudioState().apply { appearance.speed = speed }
+        val scale = object : MotionDurationScale {
+            override val scaleFactor = if (speed == UiAnimationSpeed.NORMAL) 2f else .5f
+        }
+        val load = PendingCanvas(entrance, card)
+        var pending by mutableStateOf<PendingCanvas?>(load)
+        var visible by mutableStateOf(false)
+        var capturing by mutableStateOf(false)
+        val starts = mutableListOf<Long>()
+        val scene = ImageComposeScene(400, 360, coroutineContext = scale) {
+            RevoTheme(RevoStyle()) {
+                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                    CanvasLoadingHint(state, pending, capturing, showingCanvas = visible) { starts.add(it) }
+                }
+            }
+        }
+        var time = 0L
+        fun frame(at: Long = time + 16_000_000L): Boolean {
+            Snapshot.sendApplyNotifications()
+            time = at
+            return scene.render(time).use {
+                val pixels = it.toComposeImageBitmap().toPixelMap()
+                (0 until 360 step 3).any { y -> (0 until 400 step 3).any { x -> pixels[x, y] != Color.Black } }
+            }
+        }
+        fun hasLabel(node: SemanticsNode): Boolean =
+            !node.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty() || node.children.any(::hasLabel)
+        fun pill() = scene.semanticsOwners.any { hasLabel(it.rootSemanticsNode) }
+        try {
+            repeat(4) { frame() }
+            val start = starts.single()
+            assertTrue(frame(start + 599_000_000L))
+            assertFalse(pill())
+            frame(start + 600_000_000L)
+            repeat(3) { frame(time + 1L) }
+            assertTrue(pill(), "Missing slow hint for $entrance at $speed")
+            frame(start + 1_100_000_000L)
+            pending = null
+            assertFalse(frame(), "Failed $entrance kept the old light or pill at $speed")
+            assertFalse(pill())
+
+            // Retry the exact same source. Publication on the deadline wins, even if
+            // RevoUI takes additional frames to capture the outgoing page.
+            pending = load.copy()
+            repeat(4) { frame() }
+            assertEquals(2, starts.size)
+            val retry = starts.last()
+            frame(retry + 599_000_000L)
+            assertFalse(pill())
+            visible = true
+            capturing = true
+            pending = null
+            frame(retry + 600_000_000L)
+            repeat(4) {
+                assertTrue(frame())
+                assertFalse(pill())
+            }
+            capturing = false
+            assertEquals(!resumesWaveGathering, frame(), "Unexpected light at handoff for $entrance at $speed")
+            repeat(3) { frame(time + 250_000_000L) }
+            assertFalse(frame())
+            assertEquals(2, starts.size, "Capture restarted gathering")
+        } finally {
+            scene.close()
+        }
+    }
 
     @Test fun lateGallerySuccessOpensImmediatelyAndStillReturnsWithAWave() {
         val state = StudioState().apply { busy = true }
@@ -57,7 +138,7 @@ class DesktopCanvasWaveTimeoutTest {
                         }
                         Box(Modifier.fillMaxSize().background(Color.Red))
                     }
-                    CanvasLoadingHint(state, pending, galleryTimedOut = expired)
+                    CanvasLoadingHint(state, pending, galleryTimedOut = expired, showingCanvas = visible)
                 }
             }
         }

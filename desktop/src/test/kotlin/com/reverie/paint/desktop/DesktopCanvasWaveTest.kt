@@ -282,6 +282,7 @@ class DesktopCanvasWaveTest {
         var pending by mutableStateOf<PendingCanvas?>(null)
         var capturing by mutableStateOf(false)
         var returning by mutableStateOf(false)
+        var showingCanvas by mutableStateOf(false)
         var clicks = 0
         val scene = ImageComposeScene(400, 360) {
             RevoTheme(RevoStyle()) {
@@ -289,7 +290,7 @@ class DesktopCanvasWaveTest {
                     Box(Modifier.fillMaxSize().background(Color.Black).clickable(indication = null, interactionSource = null) {
                         clicks++
                     })
-                    CanvasLoadingHint(state, pending, capturing, returning)
+                    CanvasLoadingHint(state, pending, capturing, returning, showingCanvas = showingCanvas)
                 }
             }
         }
@@ -341,6 +342,7 @@ class DesktopCanvasWaveTest {
             click()
             assertEquals(0, clicks)
             pending = null
+            showingCanvas = true
             capturing = true
             // A slow gallery capture must keep breathing until the reveal takes over.
             val gathering = List(12) { frame().first }
@@ -355,6 +357,7 @@ class DesktopCanvasWaveTest {
             settle()
             assertEquals(dark, frame())
 
+            showingCanvas = false
             pending = PendingCanvas(CanvasEntrance.CreationPage)
             settle()
             val creation = frame()

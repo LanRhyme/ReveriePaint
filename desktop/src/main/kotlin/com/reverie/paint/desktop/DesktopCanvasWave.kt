@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.Spring
@@ -83,9 +84,13 @@ internal fun galleryReturnCard(opened: CanvasCard?, savedKey: String?): CanvasCa
 
 internal data class PendingCanvas(
     val entrance: CanvasEntrance, val card: Rect? = null, val focus: Offset? = null,
-)
+) {
+    // A retry of the same card has identical geometry but needs a fresh frame clock.
+    val token = Any()
+}
 
 private const val GALLERY_WAVE_TIMEOUT_NS = 18_000_000_000L
+private const val SLOW_LOAD_HINT_MS = 600L
 
 /** Android stops waiting for the gallery wave, but the engine still owns the load and its result. */
 @Composable
@@ -95,7 +100,7 @@ internal fun rememberGalleryWaveTimeout(
     val pending = if (showingCanvas) null else request()
     var expired by remember { mutableStateOf<PendingCanvas?>(null, referentialEqualityPolicy()) }
     if (enabled && pending?.entrance == CanvasEntrance.Document) {
-        LaunchedEffect(pending) {
+        LaunchedEffect(pending.token) {
             val start = withFrameNanos { it }
             // Unlike particle movement, this limit is measured in unscaled frame time.
             do {
@@ -167,7 +172,7 @@ internal fun DesktopCanvasStage(
     }
     var gatheringStart by remember { mutableStateOf<Long?>(null) }
     // Forget the previous clock on failure, cancellation, return or a different loading request.
-    if (!showingCanvas) LaunchedEffect(pending) { gatheringStart = null }
+    if (!showingCanvas) LaunchedEffect(pending?.token) { gatheringStart = null }
     if (leaving && !mounted) {
         LaunchedEffect(Unit) {
             state.busy = false
@@ -207,6 +212,7 @@ internal fun DesktopCanvasStage(
         CanvasLoadingHint(
             state, pending, onGatheringStart = { gatheringStart = it },
             galleryTimedOut = galleryTimedOut,
+            showingCanvas = showingCanvas,
             capturing = showingCanvas && !mounted && !leaving, returning = leaving || remeasuring,
         )
     }
@@ -215,33 +221,10 @@ internal fun DesktopCanvasStage(
 @Composable
 internal fun BoxScope.CanvasLoadingHint(
     state: StudioState, pending: PendingCanvas?, capturing: Boolean = false, returning: Boolean = false,
-    galleryTimedOut: Boolean = false,
+    galleryTimedOut: Boolean = false, showingCanvas: Boolean = false,
     onGatheringStart: (Long) -> Unit = {},
 ) {
     val waiting = pending != null
-    var slow by remember { mutableStateOf(false) }
-    if (state.canvasWaveEnabled() && !galleryTimedOut) {
-        val speed = state.appearance.speed
-        val style = remember(speed) { DistortionWaveStyle.forSpeed(speed, cornerRadiusDp = 32f) }
-        // The engine can finish before RevoUI has captured the gallery and mounted
-        // the canvas. Keep the last light outside that snapshot until the scene switches.
-        var lastSource by remember { mutableStateOf<PendingCanvas?>(null) }
-        if (!capturing) SideEffect { lastSource = pending }
-        val source = (if (capturing) lastSource else pending)?.takeIf { it.entrance.usesWave }
-        if (resumesWaveGathering) {
-            if (source != null) key(source) {
-                CanvasGathering(source, style, active = true, onGatheringStart)
-            }
-        } else AnimatedContent(
-            targetState = source,
-            modifier = Modifier.matchParentSize(),
-            transitionSpec = {
-                (EnterTransition.None togetherWith fadeOut(tween((style.anticipation * 1000).toInt()))).using(null)
-            },
-        ) { request ->
-            if (request != null) CanvasGathering(request, style, active = request == source)
-        }
-    }
     // The old gallery remains clickable between publishing the tiles and mounting the canvas.
     // RevoUI takes over input blocking once its snapshot has been captured.
     if (waiting || capturing || returning) {
@@ -251,26 +234,49 @@ internal fun BoxScope.CanvasLoadingHint(
             }
         })
     }
-    // Keep the last message while the loading pill fades out.
-    var creating by remember { mutableStateOf(false) }
-    LaunchedEffect(pending) {
-        slow = false
-        if (pending != null) {
-            delay(600L)
-            creating = pending.entrance == CanvasEntrance.CreationPage || pending.entrance == CanvasEntrance.QuickCreate
+    // Keep the outgoing light and message only for a successful handoff. On failure the
+    // gallery is interactive again and must have no frozen card or pill over it.
+    var last by remember { mutableStateOf<PendingCanvas?>(null, referentialEqualityPolicy()) }
+    val request = pending ?: last?.takeIf { (capturing || showingCanvas) && !returning }
+    if (last !== request) SideEffect { last = request }
+    if (request != null) key(request.token) {
+        var slow by remember { mutableStateOf(false) }
+        val wave = state.canvasWaveEnabled() && request.entrance.usesWave
+        if (wave && !galleryTimedOut) {
+            val speed = state.appearance.speed
+            val style = remember(speed) { DistortionWaveStyle.forSpeed(speed, cornerRadiusDp = 32f) }
+            val active = waiting || capturing
+            if (resumesWaveGathering) {
+                if (active) CanvasGathering(request, style, true, onGatheringStart) { slow = true }
+            } else {
+                // 0.1.2 starts gathering again on mount. Fade the last frame using the
+                // same smoothstep as its incoming glow, without advancing two clocks.
+                val duration = (style.anticipation * 1000).toInt()
+                AnimatedVisibility(
+                    visible = active, modifier = Modifier.matchParentSize(), enter = EnterTransition.None,
+                    exit = fadeOut(tween(duration, easing = { WaveFront.smooth(0f, 1f, it) })),
+                ) {
+                    CanvasGathering(request, style, active, onGatheringStart) { slow = true }
+                }
+            }
+        } else if (!wave && waiting) LaunchedEffect(Unit) {
+            // Direct opens and disabled animations don't have a gathering frame clock.
+            delay(SLOW_LOAD_HINT_MS)
             slow = true
         }
-    }
-    val colors = RevoTheme.colors
-    WaveLoadingHint(slow, colors.panelHi, colors.accent, colors.text) {
-        stringResource(if (creating) Res.string.project_creating_canvas else Res.string.project_loading_progress)
+        val colors = RevoTheme.colors
+        WaveLoadingHint(waiting && slow, colors.panelHi, colors.accent, colors.text) {
+            val creating = request.entrance == CanvasEntrance.CreationPage ||
+                request.entrance == CanvasEntrance.QuickCreate
+            stringResource(if (creating) Res.string.project_creating_canvas else Res.string.project_loading_progress)
+        }
     }
 }
 
 /** Use the same pre-launch frame as Android until the engine publishes the first tiles. */
 @Composable
 private fun CanvasGathering(
-    request: PendingCanvas, style: DistortionWaveStyle, active: Boolean, onStart: (Long) -> Unit = {},
+    request: PendingCanvas, style: DistortionWaveStyle, active: Boolean, onStart: (Long) -> Unit, onSlow: () -> Unit,
 ) {
     val accent = RevoTheme.colors.accent
     val dark = RevoTheme.current.dark
@@ -283,13 +289,20 @@ private fun CanvasGathering(
     var seconds by remember { mutableFloatStateOf(0f) }
     // On a fast load the outgoing content may already be fading before its first draw.
     // Freeze the last frame instead of starting a second gathering over the reveal.
-    LaunchedEffect(request, active) {
+    LaunchedEffect(active) {
         if (!active) return@LaunchedEffect
         val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-        if (scale <= 0f) return@LaunchedEffect
         val start = withFrameNanos { it }
         onStart(start)
-        while (true) withFrameNanos { seconds = (it - start) / 1_000_000_000f / scale }
+        var announced = false
+        do {
+            val elapsed = withFrameNanos { it } - start
+            if (!announced && elapsed >= SLOW_LOAD_HINT_MS * 1_000_000L) {
+                announced = true
+                onSlow()
+            }
+            if (scale > 0f) seconds = elapsed / 1_000_000_000f / scale
+        } while (scale > 0f || !announced)
     }
     Canvas(Modifier.fillMaxSize()) {
         if (size.width < 16f || size.height < 16f || seconds <= 0f) return@Canvas
