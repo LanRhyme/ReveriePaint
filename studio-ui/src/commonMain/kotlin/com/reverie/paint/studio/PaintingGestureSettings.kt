@@ -24,6 +24,9 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.model.GestureAction
+import com.reverie.paint.model.GestureConfig
+import com.reverie.paint.model.GestureTrigger
 import com.reverie.paint.model.RotationSnap
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.DrawableResource
@@ -98,8 +101,12 @@ internal fun StudioGestureSettings(state: StudioState, back: () -> Unit) {
     val appearance = state.appearance
     val options = appearance.gestures
     val colors = RevoTheme.colors
-    var reset by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<StringResource?>(null) }
     var revision by remember { mutableLongStateOf(0L) }
+    fun showNotice(message: StringResource) {
+        notice = message
+        revision++
+    }
     Box {
         StudioGearSubPage(stringResource(Res.string.settings_gestures), back) {
             SettingsCard {
@@ -118,15 +125,15 @@ internal fun StudioGestureSettings(state: StudioState, back: () -> Unit) {
                 appearance.gestures = CanvasGestureOptions()
                 state.sampling.longPressAction = CanvasLongPress.Eyedropper
                 state.sampling.doubleTapAction = CanvasDoubleTap.SelectLayer
-                reset = true
-                revision++
+                state.sampling.multiFinger = GestureConfig()
+                showNotice(Res.string.gesture_reset_defaults_done)
             }) {
-                StudioSingleFingerSettings(state.sampling)
+                StudioGestureBindings(state.sampling, ::showNotice)
             }
         }
         PaintingActionToast<DrawableResource>(
-            if (reset) stringResource(Res.string.gesture_reset_defaults_done) else null,
-            null, revision, onTimeout = { reset = false }, painter = { painterResource(it) },
+            notice?.let { stringResource(it) },
+            null, revision, onTimeout = { notice = null }, painter = { painterResource(it) },
             modifier = Modifier.align(Alignment.TopCenter),
         )
     }
@@ -293,98 +300,138 @@ fun PaintingGestureActionOption(
     }
 }
 
-private enum class GestureChoice(
+private val studioTriggers = GestureConfig.MULTI_FINGER_TAPS + listOf(
+    GestureTrigger.SINGLE_FINGER_LONG_PRESS,
+    GestureTrigger.SINGLE_FINGER_DOUBLE_TAP,
+)
+
+private val triggerLabels = mapOf(
+    GestureTrigger.TWO_FINGER_TAP to Res.string.gesture_trigger_two_finger_tap,
+    GestureTrigger.TWO_FINGER_DOUBLE_TAP to Res.string.gesture_trigger_two_finger_double_tap,
+    GestureTrigger.THREE_FINGER_TAP to Res.string.gesture_trigger_three_finger_tap,
+    GestureTrigger.THREE_FINGER_DOUBLE_TAP to Res.string.gesture_trigger_three_finger_double_tap,
+    GestureTrigger.FOUR_FINGER_TAP to Res.string.gesture_trigger_four_finger_tap,
+    GestureTrigger.SINGLE_FINGER_LONG_PRESS to Res.string.gesture_trigger_single_finger_long_press,
+    GestureTrigger.SINGLE_FINGER_DOUBLE_TAP to Res.string.gesture_trigger_single_finger_double_tap,
+)
+
+private data class GestureChoice(
     val label: StringResource,
     val description: StringResource,
     val icon: DrawableResource,
-) {
-    SelectLayer(
-        Res.string.gesture_action_select_layer_at_point, Res.string.gesture_action_select_layer_at_point_desc,
-        Res.drawable.ic_layers,
+)
+
+private val gestureChoices = mapOf(
+    GestureAction.UNDO to GestureChoice(
+        Res.string.gesture_action_undo, Res.string.gesture_action_undo_desc, Res.drawable.ic_undo,
     ),
-    QuickMenu(Res.string.gesture_action_quick_menu, Res.string.gesture_action_quick_menu_desc, Res.drawable.ic_brush_quick),
-    Eyedropper(Res.string.gesture_action_eyedropper, Res.string.gesture_action_eyedropper_desc, Res.drawable.ic_picker),
-    RotateHold(
-        Res.string.gesture_action_rotate_hold, Res.string.gesture_action_rotate_hold_desc, Res.drawable.ic_rotate_cw,
+    GestureAction.REDO to GestureChoice(
+        Res.string.gesture_action_redo, Res.string.gesture_action_redo_desc, Res.drawable.ic_redo,
     ),
-    FitCanvas(Res.string.gesture_action_fit_canvas, Res.string.gesture_action_fit_canvas_desc, Res.drawable.ic_refresh),
-    ResetRotation(
+    GestureAction.FULLSCREEN to GestureChoice(
+        Res.string.gesture_action_fullscreen, Res.string.gesture_action_fullscreen_desc, Res.drawable.ic_focus_view,
+    ),
+    GestureAction.FLIP_CANVAS_H to GestureChoice(
+        Res.string.gesture_action_flip_canvas_h, Res.string.gesture_action_flip_canvas_h_desc,
+        Res.drawable.ic_flip_horizontal,
+    ),
+    GestureAction.FLIP_CANVAS_V to GestureChoice(
+        Res.string.gesture_action_flip_canvas_v, Res.string.gesture_action_flip_canvas_v_desc,
+        Res.drawable.ic_flip_vertical,
+    ),
+    GestureAction.TOGGLE_ERASER to GestureChoice(
+        Res.string.gesture_action_toggle_eraser, Res.string.gesture_action_toggle_eraser_desc, Res.drawable.ic_eraser,
+    ),
+    GestureAction.NEW_LAYER to GestureChoice(
+        Res.string.gesture_action_new_layer, Res.string.gesture_action_new_layer_desc, Res.drawable.ic_plus,
+    ),
+    GestureAction.LOCK_VIEW to GestureChoice(
+        Res.string.gesture_action_lock_view, Res.string.gesture_action_lock_view_desc, Res.drawable.ic_lock,
+    ),
+    GestureAction.QUICK_MENU to GestureChoice(
+        Res.string.gesture_action_quick_menu, Res.string.gesture_action_quick_menu_desc, Res.drawable.ic_brush_quick,
+    ),
+    GestureAction.FIT_CANVAS to GestureChoice(
+        Res.string.gesture_action_fit_canvas, Res.string.gesture_action_fit_canvas_desc, Res.drawable.ic_refresh,
+    ),
+    GestureAction.RESET_ROTATION to GestureChoice(
         Res.string.gesture_action_reset_rotation, Res.string.gesture_action_reset_rotation_desc,
         Res.drawable.ic_rotate_cw,
     ),
-    None(Res.string.gesture_action_none, Res.string.gesture_action_none, Res.drawable.ic_x),
+    GestureAction.SELECT_LAYER_AT_POINT to GestureChoice(
+        Res.string.gesture_action_select_layer_at_point, Res.string.gesture_action_select_layer_at_point_desc,
+        Res.drawable.ic_layers,
+    ),
+    GestureAction.EYEDROPPER to GestureChoice(
+        Res.string.gesture_action_eyedropper, Res.string.gesture_action_eyedropper_desc, Res.drawable.ic_picker,
+    ),
+    GestureAction.ROTATE_HOLD to GestureChoice(
+        Res.string.gesture_action_rotate_hold, Res.string.gesture_action_rotate_hold_desc, Res.drawable.ic_rotate_cw,
+    ),
+    GestureAction.NONE to GestureChoice(
+        Res.string.gesture_action_none, Res.string.gesture_action_none, Res.drawable.ic_x,
+    ),
+)
+
+private fun StudioSampling.gestureFor(trigger: GestureTrigger): GestureAction = when (trigger) {
+    GestureTrigger.SINGLE_FINGER_LONG_PRESS -> GestureAction.fromId(longPressAction.id)
+    GestureTrigger.SINGLE_FINGER_DOUBLE_TAP -> GestureAction.fromId(doubleTapAction.id)
+    else -> multiFinger.getActionForTrigger(trigger)
+        ?.takeIf { it in GestureConfig.TRIGGER_SUPPORTED_ACTIONS.getValue(trigger) } ?: GestureAction.NONE
 }
 
-private val CanvasLongPress.choice get() = when (this) {
-    CanvasLongPress.QuickMenu -> GestureChoice.QuickMenu
-    CanvasLongPress.SelectLayer -> GestureChoice.SelectLayer
-    CanvasLongPress.Eyedropper -> GestureChoice.Eyedropper
-    CanvasLongPress.RotateHold -> GestureChoice.RotateHold
-    CanvasLongPress.None -> GestureChoice.None
-}
-
-private val CanvasDoubleTap.choice get() = when (this) {
-    CanvasDoubleTap.SelectLayer -> GestureChoice.SelectLayer
-    CanvasDoubleTap.Eyedropper -> GestureChoice.Eyedropper
-    CanvasDoubleTap.FitCanvas -> GestureChoice.FitCanvas
-    CanvasDoubleTap.ResetRotation -> GestureChoice.ResetRotation
-    CanvasDoubleTap.None -> GestureChoice.None
+private fun StudioSampling.bindGesture(trigger: GestureTrigger, action: GestureAction) {
+    when (trigger) {
+        GestureTrigger.SINGLE_FINGER_LONG_PRESS -> longPressAction = checkNotNull(CanvasLongPress.fromId(action.id))
+        GestureTrigger.SINGLE_FINGER_DOUBLE_TAP -> doubleTapAction = checkNotNull(CanvasDoubleTap.fromId(action.id))
+        else -> multiFinger = multiFinger.withTriggerMapping(trigger, action)
+    }
 }
 
 @Composable
-private fun StudioSingleFingerSettings(sampling: StudioSampling) {
-    val hold = stringResource(Res.string.gesture_trigger_single_finger_long_press)
-    val tap = stringResource(Res.string.gesture_trigger_single_finger_double_tap)
-    val holdActions = remember {
-        listOf(
-            CanvasLongPress.Eyedropper, CanvasLongPress.QuickMenu, CanvasLongPress.SelectLayer,
-            CanvasLongPress.RotateHold, CanvasLongPress.None,
-        )
+private fun StudioGestureBindings(sampling: StudioSampling, showNotice: (StringResource) -> Unit) {
+    var choosing by remember { mutableStateOf<GestureTrigger?>(null) }
+    for ((index, trigger) in studioTriggers.withIndex()) {
+        if (index > 0) SettingsInnerDivider()
+        val conflict = sampling.multiFinger.isTapConflict(trigger)
+        val display = if (conflict) GestureAction.NONE else sampling.gestureFor(trigger)
+        val option = gestureChoices.getValue(display)
+        PaintingGestureTrigger(
+            trigger = stringResource(triggerLabels.getValue(trigger)),
+            label = stringResource(option.label),
+            icon = if (display == GestureAction.NONE) null else painterResource(option.icon),
+            disabled = conflict,
+            disabledHint = if (conflict) stringResource(Res.string.gesture_disabled_due_to_tap) else null,
+        ) {
+            if (conflict) {
+                showNotice(
+                    if (trigger == GestureTrigger.TWO_FINGER_DOUBLE_TAP) Res.string.gesture_toast_disable_two_finger_tap
+                    else Res.string.gesture_toast_disable_three_finger_tap,
+                )
+            } else {
+                choosing = trigger
+            }
+        }
     }
-    // GestureConfig.getTrigger returns the first binding, even when the action is assigned twice.
-    fun boundTrigger(option: GestureChoice): String? = when (option) {
-        GestureChoice.None -> null
-        sampling.longPressAction.choice -> hold
-        sampling.doubleTapAction.choice -> tap
-        else -> null
-    }
-    StudioGestureSetting(
-        hold, sampling.longPressAction, holdActions, CanvasLongPress::choice, ::boundTrigger,
-    ) { sampling.longPressAction = it }
-    SettingsInnerDivider()
-    StudioGestureSetting(
-        tap, sampling.doubleTapAction, CanvasDoubleTap.entries, CanvasDoubleTap::choice, ::boundTrigger,
-    ) { sampling.doubleTapAction = it }
-}
-
-@Composable
-private fun <T> StudioGestureSetting(
-    trigger: String,
-    current: T,
-    actions: List<T>,
-    choice: (T) -> GestureChoice,
-    boundTrigger: (GestureChoice) -> String?,
-    onSelect: (T) -> Unit,
-) {
-    var choosing by remember { mutableStateOf(false) }
-    val selected = choice(current)
-    PaintingGestureTrigger(
-        trigger, stringResource(selected.label),
-        if (selected == GestureChoice.None) null else painterResource(selected.icon),
-    ) { choosing = true }
-    if (choosing) {
-        PaintingGestureActionPicker(trigger, onDismiss = { choosing = false }) {
-            for (action in actions) {
-                val option = choice(action)
-                val description = if (action == CanvasLongPress.SelectLayer) Res.string.gesture_layer_pick_hold_desc
-                else option.description
+    choosing?.let { trigger ->
+        PaintingGestureActionPicker(stringResource(triggerLabels.getValue(trigger)), onDismiss = { choosing = null }) {
+            val current = sampling.gestureFor(trigger)
+            for (action in GestureConfig.TRIGGER_SUPPORTED_ACTIONS.getValue(trigger)) {
+                val option = gestureChoices.getValue(action)
+                val description = if (trigger == GestureTrigger.SINGLE_FINGER_LONG_PRESS &&
+                    action == GestureAction.SELECT_LAYER_AT_POINT
+                ) Res.string.gesture_layer_pick_hold_desc else option.description
+                // Show only the first binding, ignoring desktop-inactive defaults like quick pinch.
+                val bound = if (action == GestureAction.NONE) null else {
+                    studioTriggers.firstOrNull { sampling.gestureFor(it) == action }?.takeUnless { it == trigger }
+                }
                 PaintingGestureActionOption(
                     stringResource(option.label), stringResource(description), painterResource(option.icon),
                     selected = current == action,
-                    otherTrigger = boundTrigger(option)?.takeUnless { it == trigger },
+                    otherTrigger = bound?.let { stringResource(triggerLabels.getValue(it)) },
                 ) {
-                    onSelect(action)
-                    choosing = false
+                    sampling.bindGesture(trigger, action)
+                    choosing = null
                 }
             }
         }

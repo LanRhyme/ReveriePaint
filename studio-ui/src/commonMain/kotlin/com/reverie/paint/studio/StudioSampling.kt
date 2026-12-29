@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import com.reverie.paint.model.EyedropperLoupeStyle
 import com.reverie.paint.model.EyedropperOffsetDirection
+import com.reverie.paint.model.GestureConfig
 import com.reverie.paint.model.LayerSampling
 import com.reverie.paint.model.PickerAfterAction
 import com.reverie.paint.model.eyedropperHoldMillis
@@ -82,6 +83,7 @@ class StudioSampling {
     var picked by mutableStateOf<Color?>(null)
     var longPressAction by mutableStateOf(CanvasLongPress.Eyedropper)
     var doubleTapAction by mutableStateOf(CanvasDoubleTap.SelectLayer)
+    var multiFinger by mutableStateOf(GestureConfig())
 
     // The color settings switch and the gesture picker edit the same binding.
     var longPressEnabled: Boolean

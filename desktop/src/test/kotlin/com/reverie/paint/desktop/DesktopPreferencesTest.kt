@@ -17,6 +17,9 @@ import com.reverie.paint.model.DragKey
 import com.reverie.paint.model.EyedropperLoupeStyle
 import com.reverie.paint.model.EyedropperOffsetDirection
 import com.reverie.paint.model.FloatingEdgeAnchor
+import com.reverie.paint.model.GestureAction
+import com.reverie.paint.model.GestureConfig
+import com.reverie.paint.model.GestureTrigger
 import com.reverie.paint.model.LayerSampling
 import com.reverie.paint.model.PickerAfterAction
 import com.reverie.paint.model.RenderScheduleMode
@@ -218,6 +221,35 @@ class DesktopPreferencesTest {
             assertEquals(action, restored.doubleTapAction)
             assertEquals(CanvasLongPress.SelectLayer, restored.longPressAction)
         }
+    }
+
+    @Test fun multiFingerPreferencesPreserveInactiveDoubleTapsAndIgnoreOtherGestureKeys() {
+        val prefs = DesktopPreferences(root)
+        file.writeText("version=1\ncanvas_double_tap_action=none\n")
+        val state = StudioState().also(prefs::restore)
+        assertEquals(GestureConfig(), state.sampling.multiFinger)
+        state.sampling.multiFinger = GestureConfig()
+            .withTriggerMapping(GestureTrigger.TWO_FINGER_DOUBLE_TAP, GestureAction.FLIP_CANVAS_H)
+            .withTriggerMapping(GestureTrigger.THREE_FINGER_TAP, GestureAction.NONE)
+            .withTriggerMapping(GestureTrigger.FOUR_FINGER_TAP, GestureAction.NEW_LAYER)
+        prefs.save(state)
+        val properties = Properties().apply { file.inputStream().use { load(it) } }
+        val encoded = properties.getProperty("canvas_multi_finger_actions")
+        assertEquals(state.sampling.multiFinger.serializeMultiFingerTaps(), encoded)
+        assertFalse("gestureConfig" in properties.keys)
+        val restored = StudioState().also(DesktopPreferences(root)::restore)
+        assertEquals(state.sampling.multiFinger, restored.sampling.multiFinger)
+        assertTrue(restored.sampling.multiFinger.isTapConflict(GestureTrigger.TWO_FINGER_DOUBLE_TAP))
+        assertEquals(CanvasDoubleTap.None, restored.sampling.doubleTapAction)
+
+        file.writeText(
+            "version=1\ncanvas_multi_finger_actions=two_finger_tap:future;three_finger_tap:rotate_hold;" +
+                "quick_menu:four_finger_tap;single_finger_long_press:none\n",
+        )
+        val partial = StudioState().also(DesktopPreferences(root)::restore)
+        val expected = GestureConfig().withTriggerMapping(GestureTrigger.FOUR_FINGER_TAP, GestureAction.QUICK_MENU)
+        assertEquals(expected, partial.sampling.multiFinger)
+        assertEquals(CanvasLongPress.Eyedropper, partial.sampling.longPressAction)
     }
 
     @Test fun longPressPickerKeepsTheLevelWhileDisabledAndBoundsInvalidPreferences() {

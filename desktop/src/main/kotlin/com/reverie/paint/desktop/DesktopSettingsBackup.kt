@@ -88,6 +88,7 @@ internal fun StudioState.captureSettingsBackup(
         // Android restores gestureConfig as a whole. Never replace it with a partial map.
         CANVAS_LONG_PRESS_ACTION to sampling.longPressAction.id,
         CANVAS_DOUBLE_TAP_ACTION to sampling.doubleTapAction.id,
+        CANVAS_MULTI_FINGER_ACTIONS to sampling.multiFinger.serializeMultiFingerTaps(),
         CanvasEditAction.PREFERENCE_KEY to canvasMenu.encode(),
         "eyedropperSensitivity" to sampling.sensitivity,
         "mag_interpolation" to appearance.magnificationInterpolation,
@@ -151,6 +152,21 @@ private fun Map<String, Any>.androidGestureBinding(trigger: String): String? =
             else -> null
         }
     }?.lastOrNull()
+
+private fun restoredMultiFinger(values: Map<String, Any>): Map<GestureTrigger, GestureAction> = buildMap {
+    val android = values["gestureConfig"] as? String
+    // Android only reads the old switches when the whole gesture map is absent.
+    if (android.isNullOrBlank()) {
+        (values["gestureTwoFingerUndo"] as? Boolean)?.let {
+            put(GestureTrigger.TWO_FINGER_TAP, if (it) GestureAction.UNDO else GestureAction.NONE)
+        }
+        (values["gestureThreeFingerRedo"] as? Boolean)?.let {
+            put(GestureTrigger.THREE_FINGER_TAP, if (it) GestureAction.REDO else GestureAction.NONE)
+        }
+    }
+    putAll(GestureConfig.multiFingerBindings(values[CANVAS_MULTI_FINGER_ACTIONS] as? String))
+    putAll(GestureConfig.multiFingerBindings(android))
+}
 
 private fun restoredLongPress(values: Map<String, Any>): CanvasLongPress? {
     val picker = values["longPressEyedropperEnabled"] as? Boolean
@@ -258,6 +274,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
         }
         val sizes = backup.presets?.let { decodeCanvasPresets(it) }.orEmpty()
         val longPress = restoredLongPress(values)
+        val taps = restoredMultiFinger(values)
         val menu = values[CanvasEditAction.PREFERENCE_KEY] as? String
         val doubleTap = CanvasDoubleTap.fromId(
             values.androidGestureBinding("single_finger_double_tap") ?: values[CANVAS_DOUBLE_TAP_ACTION] as? String,
@@ -282,7 +299,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             "brushCursorMode", "eraserCursorMode", "cursorStyleMode", "cursorOutlineReflectsActualSize",
         )
         if (menu == null && longPress == null && doubleTap == null && sensitivity == null && sizes.isEmpty() &&
-            values.keys.none { it in supported || it in quickShapeKeys }
+            taps.isEmpty() && values.keys.none { it in supported || it in quickShapeKeys }
         ) return
         val styles = setOf(
             ThemeStyle.MORANDI_TINTED, ThemeStyle.NEUTRAL_STUDIO, ThemeStyle.WARM_EARTHY, ThemeStyle.VIBRANT_GLOW,
@@ -293,6 +310,9 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             if (menu != null) state.canvasMenu.restore(menu)
             if (longPress != null) state.sampling.longPressAction = longPress
             if (doubleTap != null) state.sampling.doubleTapAction = doubleTap
+            if (taps.isNotEmpty()) {
+                state.sampling.multiFinger = GestureConfig(state.sampling.multiFinger.triggerMappings + taps)
+            }
             if (sensitivity != null) state.sampling.sensitivity = sensitivity
             if (mode in setOf("DARK", "LIGHT", "SYSTEM")) {
                 options.followSystem = mode == "SYSTEM"

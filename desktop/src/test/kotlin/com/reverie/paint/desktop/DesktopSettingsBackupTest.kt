@@ -6,6 +6,9 @@ import androidx.compose.ui.graphics.Color
 import com.reverie.paint.model.AuthorProfile
 import com.reverie.paint.model.DragAction
 import com.reverie.paint.model.FloatingEdgeAnchor
+import com.reverie.paint.model.GestureAction
+import com.reverie.paint.model.GestureConfig
+import com.reverie.paint.model.GestureTrigger
 import com.reverie.paint.model.HomeShaderPreset
 import com.reverie.paint.model.QuickSliderStyle
 import com.reverie.paint.model.RenderScheduleMode
@@ -240,6 +243,10 @@ class DesktopSettingsBackupTest {
         val original = StudioState().apply {
             sampling.longPressAction = CanvasLongPress.RotateHold
             sampling.doubleTapAction = CanvasDoubleTap.ResetRotation
+            sampling.multiFinger = GestureConfig()
+                .withTriggerMapping(GestureTrigger.TWO_FINGER_TAP, GestureAction.NONE)
+                .withTriggerMapping(GestureTrigger.TWO_FINGER_DOUBLE_TAP, GestureAction.FLIP_CANVAS_V)
+                .withTriggerMapping(GestureTrigger.FOUR_FINGER_TAP, GestureAction.LOCK_VIEW)
             sampling.sensitivity = 5
         }
         val backup = original.captureSettingsBackup(emptyList())
@@ -247,7 +254,13 @@ class DesktopSettingsBackupTest {
         val decoded = SettingsBackup.read(file)
         assertEquals("rotate_hold", decoded.settings["canvas_long_press_action"])
         assertEquals("reset_rotation", decoded.settings["canvas_double_tap_action"])
+        assertEquals(
+            original.sampling.multiFinger.serializeMultiFingerTaps(),
+            decoded.settings[CANVAS_MULTI_FINGER_ACTIONS],
+        )
         assertFalse("gestureConfig" in decoded.settings)
+        assertFalse("gestureTwoFingerUndo" in decoded.settings)
+        assertFalse("gestureThreeFingerRedo" in decoded.settings)
         assertFalse("longPressEyedropperEnabled" in decoded.settings)
         val plan = PreparedSettingsBackup(decoded)
         val prefs = DesktopPreferences(root)
@@ -255,16 +268,56 @@ class DesktopSettingsBackupTest {
         plan.apply(setOf(SHORTCUTS_STYLUS), target, prefs)
         assertEquals(CanvasLongPress.Eyedropper, target.sampling.longPressAction)
         assertEquals(CanvasDoubleTap.SelectLayer, target.sampling.doubleTapAction)
+        assertEquals(GestureConfig(), target.sampling.multiFinger)
         assertEquals(3, target.sampling.sensitivity)
         plan.apply(setOf(SETTINGS_LAYOUT), target, prefs)
         assertEquals(CanvasLongPress.RotateHold, target.sampling.longPressAction)
         assertEquals(CanvasDoubleTap.ResetRotation, target.sampling.doubleTapAction)
+        assertEquals(original.sampling.multiFinger, target.sampling.multiFinger)
         assertEquals(5, target.sampling.sensitivity)
         prefs.save(target)
         val reopened = StudioState().also(DesktopPreferences(root)::restore)
         assertEquals(CanvasLongPress.RotateHold, reopened.sampling.longPressAction)
         assertEquals(CanvasDoubleTap.ResetRotation, reopened.sampling.doubleTapAction)
+        assertEquals(original.sampling.multiFinger, reopened.sampling.multiFinger)
         assertEquals(5, reopened.sampling.sensitivity)
+    }
+
+    @Test fun androidTapBindingsOverrideDesktopAndLegacySettingsWithoutResettingUnrelatedBindings() {
+        val target = StudioState()
+        val sampling = target.sampling
+        sampling.doubleTapAction = CanvasDoubleTap.FitCanvas
+        sampling.longPressAction = CanvasLongPress.RotateHold
+        fun restore(vararg entries: Pair<String, Any>): GestureConfig {
+            val plan = PreparedSettingsBackup(SettingsBackup(settings = mapOf(*entries)))
+            assertEquals(setOf(SETTINGS_LAYOUT), plan.categories)
+            plan.apply(plan.categories, target, DesktopPreferences(root))
+            return sampling.multiFinger
+        }
+        val undoOff = "gestureTwoFingerUndo" to false
+        val redoOff = "gestureThreeFingerRedo" to false
+        val disabled = GestureConfig()
+            .withTriggerMapping(GestureTrigger.TWO_FINGER_TAP, GestureAction.NONE)
+            .withTriggerMapping(GestureTrigger.THREE_FINGER_TAP, GestureAction.NONE)
+        assertEquals(disabled, restore(undoOff, redoOff))
+        assertEquals(GestureConfig(), restore(
+            "gestureConfig" to "", "gestureTwoFingerUndo" to true, "gestureThreeFingerRedo" to true,
+        ))
+        val expected = GestureConfig()
+            .withTriggerMapping(GestureTrigger.TWO_FINGER_TAP, GestureAction.TOGGLE_ERASER)
+            .withTriggerMapping(GestureTrigger.TWO_FINGER_DOUBLE_TAP, GestureAction.RESET_ROTATION)
+            .withTriggerMapping(GestureTrigger.FOUR_FINGER_TAP, GestureAction.QUICK_MENU)
+        assertEquals(expected, restore(
+            CANVAS_MULTI_FINGER_ACTIONS to "two_finger_tap:none;four_finger_tap:quick_menu",
+            "gestureConfig" to "two_finger_tap:undo;toggle_eraser:two_finger_tap;two_finger_double_tap:reset_rotation",
+            undoOff, redoOff,
+        ))
+        assertEquals(expected, restore(
+            "gestureConfig" to "three_finger_tap:unknown;two_finger_tap:fullscreen;four_finger_tap:invalid:entry",
+            "pixel_grid" to true,
+        ))
+        assertEquals(CanvasDoubleTap.FitCanvas, sampling.doubleTapAction)
+        assertEquals(CanvasLongPress.RotateHold, sampling.longPressAction)
     }
 
     @Test fun androidLongPressSupportsBothMappingFormatsAndIgnoresUnsupportedActions() {
