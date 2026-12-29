@@ -83,6 +83,29 @@ class RecoveryStoreTest {
     }
 
     @Test
+    fun retentionChangeOnlyTrimsPublishedVersionsOwnedByThisSession() {
+        assertTrue(Core.newDocument(18, 20))
+        RecoveryStore(directory).use { it.checkpoint() }
+        RecoveryStore(directory).use { owner ->
+            val abandoned = owner.history().single()
+            val before = abandoned.path.toFile().readBytes()
+            repeat(6) { owner.checkpoint(RasterMetadata(strokeCount = it + 1), maxSnapshots = 8) }
+            val original = owner.snapshots()
+            owner.retainSnapshots(5)
+            assertEquals(original.take(5), owner.snapshots())
+            assertFalse(Files.exists(original.last().path))
+            assertContentEquals(before, Files.readAllBytes(abandoned.path))
+            owner.requireOffered(abandoned.path.toFile())
+            val changed = owner.snapshots().last().path.toFile()
+            changed.writeText("replacement")
+            assertFailsWith<IOException> { owner.retainSnapshots(3) }
+            assertEquals("replacement", changed.readText())
+            assertEquals(original.take(5), owner.snapshots())
+            assertContentEquals(before, Files.readAllBytes(abandoned.path))
+        }
+    }
+
+    @Test
     fun historyPreviewsUseScanVersionsAndNeverFollowARotatedSlot() {
         assertTrue(Core.newDocument(37, 24))
         RecoveryStore(directory).use { writer ->

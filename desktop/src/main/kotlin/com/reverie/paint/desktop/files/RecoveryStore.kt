@@ -77,6 +77,12 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
         }
     }
 
+    /** A retention change affects this writer only, never another session's recovery drafts. */
+    fun retainSnapshots(limit: Int): Unit = fileIO(FileError.RECOVERY) {
+        require(limit in SnapshotLimits.choices)
+        current?.let { trim(it, limit) }
+    }
+
     fun clear(): Unit = fileIO(FileError.RECOVERY) {
         current?.takeIf { it.ownsSession() }?.let {
             trim(it, 0)

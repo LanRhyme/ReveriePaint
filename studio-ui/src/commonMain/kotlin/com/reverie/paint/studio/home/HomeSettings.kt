@@ -44,6 +44,7 @@ fun HomeSettings(
     wallpaper: WallpaperActions? = null,
     version: String? = null,
     about: AboutData? = null,
+    onSnapshotLimit: (Int) -> Unit = { state.autoSaveMaxSnapshots = it },
     referenceCache: (@Composable () -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -122,7 +123,7 @@ fun HomeSettings(
             val (title, summary) = desktopPage(target)
             SettingsDetailPage(stringResource(title), stringResource(summary), back, false, goBack) {
                 when (target) {
-                    GENERAL, MAIN -> GeneralPreferences(state, onRecovery)
+                    GENERAL, MAIN -> GeneralPreferences(state, onRecovery, onSnapshotLimit)
                     THEME -> AppearancePreferences(state, wallpaper)
                     LAYOUT -> LayoutPreferences(state, selection, onLayouts, onShortcuts, smallScreen) {
                         editFloating = true
@@ -385,7 +386,7 @@ private fun desktopSearchRows(
 }
 
 @Composable
-private fun GeneralPreferences(state: StudioState, onRecovery: (() -> Unit)?) {
+private fun GeneralPreferences(state: StudioState, onRecovery: (() -> Unit)?, onSnapshotLimit: (Int) -> Unit) {
     BasicPreferences(
         language = state.appLanguage, homeEntry = state.homeEntry, promptSaveOnExit = state.promptSaveOnExit,
         onLanguage = state.changeLanguage?.let { change ->
@@ -406,7 +407,7 @@ private fun GeneralPreferences(state: StudioState, onRecovery: (() -> Unit)?) {
             onInterval = { state.autoSaveIntervalMinutes = it },
             onHistory = onRecovery,
             maxSnapshots = state.autoSaveMaxSnapshots,
-            onMaxSnapshots = { state.autoSaveMaxSnapshots = it },
+            onMaxSnapshots = onSnapshotLimit,
             toast = state.autoSaveToastEnabled,
             onToast = { state.autoSaveToastEnabled = it },
             info = stringResource(Res.string.settings_auto_save_recovery_info),

@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,15 +30,18 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.RecentPreview
+import com.reverie.paint.studio.home.AutoSaveCapacityDropdown
 import com.reverie.paint.studio.home.AutoSaveSnapshotCard
 import com.reverie.paint.studio.home.CrashRecoveryContent
 import com.reverie.paint.studio.home.homePalette
+import com.reverie.paint.studio.home.snapshotHistorySummary
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
+import java.util.Locale
 
 internal fun recoveryDate(version: FileVersion): String =
     DateFormat.getDateTimeInstance().format(Date(checkNotNull(version.modifiedMillis)))
@@ -62,29 +66,57 @@ internal fun RecoveryDialog(controller: DesktopController, dialog: Modal.Recover
     val colors = homePalette()
     val empty = dialog.snapshots.isEmpty() && dialog.files.isEmpty()
     RevoDialogSurface(dismiss, maxWidth = 600.dp, containerColor = colors.panel) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(40.dp).clip(CircleShape).background(colors.panelHi),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.History, null, Modifier.size(22.dp), tint = colors.accent)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(Res.string.auto_save_history_title), color = colors.text,
-                    fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    stringResource(Res.string.settings_auto_save_history_sub), color = colors.subText,
-                    fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Box(
-                Modifier.size(32.dp).clip(CircleShape).background(colors.panelHi).clickable(onClick = dismiss),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.Close, stringResource(Res.string.common_close), Modifier.size(18.dp), tint = colors.icon)
+        val limit = controller.state.autoSaveMaxSnapshots
+        val count = dialog.snapshots.size + dialog.files.size
+        val total = remember(dialog) {
+            dialog.snapshots.sumOf { it.sizeBytes ?: 0L } + dialog.files.sumOf { it.sizeBytes ?: 0L }
+        }
+        val summary = snapshotHistorySummary(
+            count, limit, String.format(Locale.getDefault(), "%.1f", total / (1024.0 * 1024.0)),
+            includesOtherSessions = dialog.files.isNotEmpty(),
+        )
+        val capacity: @Composable () -> Unit = {
+            AutoSaveCapacityDropdown(
+                colors, RoundedCornerShape(RevoTheme.corners.sm), limit, controller::updateSnapshotLimit,
+            )
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val compact = maxWidth < 416.dp
+            Column {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(colors.panelHi),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.History, null, Modifier.size(22.dp), tint = colors.accent)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            stringResource(Res.string.auto_save_history_title), color = colors.text,
+                            fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            summary, color = colors.subText,
+                            fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    if (!compact) {
+                        capacity()
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Box(
+                        Modifier.size(32.dp).clip(CircleShape).background(colors.panelHi).clickable(onClick = dismiss),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.Close, stringResource(Res.string.common_close), Modifier.size(18.dp), tint = colors.icon)
+                    }
+                }
+                if (compact) {
+                    Spacer(Modifier.height(10.dp))
+                    capacity()
+                }
             }
         }
         Spacer(Modifier.height(14.dp))

@@ -592,6 +592,13 @@ internal class DesktopController(
 
     suspend fun recoveryPreview(version: FileVersion) = withContext(previewIO) { readRecoveryPreview(version) }
 
+    fun updateSnapshotLimit(limit: Int) {
+        val history = modal as? Modal.Recovery
+        session.updateSnapshotLimit(limit) { retained ->
+            if (history != null && modal === history) modal = history.copy(snapshots = retained)
+        }
+    }
+
     fun recoveryCopies() {
         session.recoveryCopies { copies, snapshots -> modal = Modal.Recovery(copies, snapshots) }
     }

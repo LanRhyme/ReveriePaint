@@ -4909,6 +4909,43 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun historyCapacityRefreshesTheCurrentListAndPersistsWithoutClosingTheCanvas() {
+        event {
+            state.autoSaveEnabled = true
+            state.autoSaveIntervalMinutes = 1
+            state.autoSaveMaxSnapshots = 8
+        }
+        repeat(5) { index ->
+            edit {
+                down(80f + index * 40f, 65f, 1f, StudioTool.Brush)
+                up()
+            }
+            edit { autoSaveMinute() }
+        }
+        event { controller.recoveryCopies() }
+        waitForIo()
+        val before = (controller.modal as Modal.Recovery).snapshots
+        assertEquals(5, before.size)
+        val ink = pixel(240, 65)
+        edit { controller.updateSnapshotLimit(3) }
+        assertEquals(before.take(3), (controller.modal as Modal.Recovery).snapshots)
+        assertEquals(3, state.autoSaveMaxSnapshots)
+        assertEquals(3, recoveryRoot.walkTopDown().count { it.extension == "ora" })
+        assertTrue(state.hasCheckpoint)
+        assertEquals(ink, pixel(240, 65))
+        edit {
+            controller.updateSnapshotLimit(12)
+            controller.modal = null
+        }
+        assertNull(controller.modal)
+        assertEquals(12, state.autoSaveMaxSnapshots)
+        preferences.save(state)
+        val reloaded = StudioState()
+        DesktopPreferences(directory).restore(reloaded)
+        assertEquals(12, reloaded.autoSaveMaxSnapshots)
+    }
+
+    @Test
     fun gradientPreviewAllowsRecoveryOfCommittedLayersWithoutWritingTheDraft() {
         edit {
             state.autoSaveEnabled = true

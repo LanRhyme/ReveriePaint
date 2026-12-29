@@ -33,6 +33,7 @@ import com.reverie.paint.model.PuppetWarpGeometry
 import com.reverie.paint.model.QuickShapeAssistPolicy
 import com.reverie.paint.model.ShapeHandleId
 import com.reverie.paint.model.ShapeType
+import com.reverie.paint.model.SnapshotLimits
 import com.reverie.paint.model.symmetryTransforms
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.create.TemplateDetails
@@ -302,6 +303,21 @@ internal class DesktopSession(
         publish {
             state.busy = false
             if (draft != null) done(draft)
+        }
+    }
+
+    fun updateSnapshotLimit(limit: Int, done: (List<FileVersion>) -> Unit) {
+        if (disposed || limit !in SnapshotLimits.choices || limit == state.autoSaveMaxSnapshots) return
+        state.autoSaveMaxSnapshots = limit
+        // Serialize with checkpoint publication without committing an in-progress drawing operation.
+        engine.execute {
+            try {
+                recovery.retainSnapshots(limit)
+            } catch (failure: Exception) {
+                warnRecovery(failure)
+            }
+            val retained = recovery.snapshots()
+            publish { if (state.autoSaveMaxSnapshots == limit) done(retained) }
         }
     }
 

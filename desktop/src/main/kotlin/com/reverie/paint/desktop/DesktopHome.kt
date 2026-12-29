@@ -78,6 +78,7 @@ internal fun DesktopSettings(
             controller.state, exit, { controller.execute(Command.Layouts) }, { controller.execute(Command.Shortcuts) },
             wallpaper = controller.wallpaperActions(),
             onRecovery = { controller.recoveryCopies() },
+            onSnapshotLimit = controller::updateSnapshotLimit,
             showExit = controller.settingsOverCanvas,
             registerBack = { controller.settingsBack = it },
             initialPage = initialPage,
