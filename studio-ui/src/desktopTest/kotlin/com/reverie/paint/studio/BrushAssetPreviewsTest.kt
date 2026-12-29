@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.*
 import kotlinx.coroutines.*
 import kotlin.test.*
@@ -29,19 +30,34 @@ class BrushAssetPreviewsTest {
         var library by mutableStateOf(first)
         var tip by mutableStateOf(false)
         var visible by mutableStateOf(true)
+        data class Request(val library: StudioPresets, val tip: Boolean, val visible: Boolean)
+        fun request() = Request(library, tip, visible)
+        var drawn: Request? = null
         val scene = ImageComposeScene(32, 32, coroutineContext = Dispatchers.Unconfined) {
-            Box(Modifier.fillMaxSize()) {
-                if (visible) {
-                    if (tip) PaintingPatternThumbnail("ink.png", "Ink", library.maskTipPreviews)
-                    else StudioPatternThumb(library, "ink.png")
+            val current = request()
+            Box(Modifier.fillMaxSize().drawWithContent {
+                drawContent()
+                drawn = current
+            }) {
+                if (current.visible) {
+                    if (current.tip) PaintingPatternThumbnail("ink.png", "Ink", current.library.maskTipPreviews)
+                    else StudioPatternThumb(current.library, "ink.png")
                 }
             }
         }
         var time = 0L
         fun frame(): Color {
-            Snapshot.sendApplyNotifications()
-            time += 16_000_000L
-            return scene.render(time).use { it.toComposeImageBitmap().toPixelMap()[16, 16] }
+            // A render can still draw the previous composition. Sample the very first frame of
+            // the requested tile, including a placeholder or wrong color if the cache missed.
+            val expected = request()
+            repeat(8) {
+                Snapshot.sendApplyNotifications()
+                time += 16_000_000L
+                scene.render(time).use { image ->
+                    if (drawn == expected) return image.toComposeImageBitmap().toPixelMap()[16, 16]
+                }
+            }
+            fail("Tile did not draw: expected $expected, last drawn $drawn")
         }
         fun settle(expected: Color) {
             repeat(3) { frame() }
