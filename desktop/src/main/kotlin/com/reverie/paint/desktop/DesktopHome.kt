@@ -81,6 +81,7 @@ internal fun DesktopSettings(
             backups = remember(controller) { controller.backupActions() },
             plugins = remember(controller) { controller.resourcePackActions() },
             environment = environment,
+            referenceCache = { DesktopReferenceCache(controller.session) },
             version = "v$desktopHostVersion",
             about = remember(controller.state.appLanguage) { desktopAboutData() },
         )

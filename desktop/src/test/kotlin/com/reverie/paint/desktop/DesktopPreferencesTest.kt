@@ -51,6 +51,23 @@ class DesktopPreferencesTest {
     private val root = Files.createTempDirectory("reverie-settings-").toFile()
     private val file = root.resolve("settings.properties")
 
+    @Test fun referenceOptionsAreGlobalButImagesAndViewTransformsArePrivateToProjects() {
+        val state = StudioState()
+        assertTrue(state.referenceAllowRotation)
+        assertTrue(state.referenceShowViewport)
+        state.referenceAllowRotation = false
+        state.referenceShowViewport = false
+        state.reference.grayscale = true
+        state.reference.install("local-image.png", androidx.compose.ui.graphics.ImageBitmap(4, 4))
+        DesktopPreferences(root).save(state)
+        val next = StudioState().also(DesktopPreferences(root)::restore)
+        assertFalse(next.referenceAllowRotation)
+        assertFalse(next.referenceShowViewport)
+        assertFalse(next.reference.grayscale)
+        assertNull(next.reference.image)
+        assertFalse(file.readText().contains("local-image.png"))
+    }
+
     @Test fun referenceSamplingNeverOverwritesTheIndependentToolDefaults() {
         val prefs = DesktopPreferences(root)
         val state = StudioState().also(prefs::restore)

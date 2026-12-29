@@ -116,6 +116,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
     private var loadedSettings: Properties? = null
     private var restoredBrush: DesktopBrushSnapshot? = null
     private var unknownDrags = emptyList<String>()
+    val references = DesktopReferenceStore(configDirectory)
     val wallpaper = DesktopWallpaper(configDirectory)
     val backupPlanStore = DesktopBackupPlanStore(configDirectory)
     val paletteStore = DesktopPaletteStore(configDirectory)
@@ -263,6 +264,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.applyStyle(values.restoreLayoutStyle())
         state.quickSliderMode = read(QUICK_SLIDER_MODE)?.toIntOrNull()?.takeIf { it in 0..1 } ?: 0
         state.globalSliderSlots = read(QUICK_SLIDER_SLOTS)?.let { BrushInputProfile.decode(it).banks }.orEmpty()
+        state.referenceAllowRotation = read("ref_allow_rotation")?.toBooleanStrictOrNull() ?: true
+        state.referenceShowViewport = read("ref_show_viewport")?.toBooleanStrictOrNull() ?: true
         state.history.barEnabled = read("undo_bar")?.toBooleanStrictOrNull() ?: true
         state.history.toastEnabled = read("undo_toast")?.toBooleanStrictOrNull() ?: true
         state.layerFlash.enabled = read("layer_flash_enabled")?.toBooleanStrictOrNull() ?: false
@@ -560,6 +563,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             if (state.globalSliderSlots.isNotEmpty()) {
                 setProperty(QUICK_SLIDER_SLOTS, BrushInputProfile(banks = state.globalSliderSlots).encode())
             }
+            setProperty("ref_allow_rotation", state.referenceAllowRotation.toString())
+            setProperty("ref_show_viewport", state.referenceShowViewport.toString())
             setProperty("undo_bar", state.history.barEnabled.toString())
             setProperty("undo_toast", state.history.toastEnabled.toString())
             setProperty("layer_flash_enabled", state.layerFlash.enabled.toString())

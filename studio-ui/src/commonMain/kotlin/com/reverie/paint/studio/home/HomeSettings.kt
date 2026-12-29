@@ -43,6 +43,7 @@ fun HomeSettings(
     wallpaper: WallpaperActions? = null,
     version: String? = null,
     about: AboutData? = null,
+    referenceCache: (@Composable () -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 840.dp && maxWidth > maxHeight
@@ -129,14 +130,16 @@ fun HomeSettings(
                         ResourcePackSettings(state, plugins) { scope.launch { messages.showSnackbar(it) } }
                     }
                     PRIVACY -> {
-                        val image = state.reference.image
-                        val bytes = if (image == null) 0L else image.width.toLong() * image.height * 4
-                        ReferenceCachePreferences(
-                            size = if (bytes == 0L) "0 B" else "${(bytes + 1023) / 1024} KiB",
-                            clearing = false, enabled = image != null && !state.reference.loading,
-                            confirmation = stringResource(Res.string.privacy_reference_confirm),
-                            clear = { state.reference.install("", null) },
-                        )
+                        if (referenceCache != null) referenceCache() else {
+                            val image = state.reference.image
+                            val bytes = if (image == null) 0L else image.width.toLong() * image.height * 4
+                            ReferenceCachePreferences(
+                                size = if (bytes == 0L) "0 B" else "${(bytes + 1023) / 1024} KiB",
+                                clearing = false, enabled = image != null && !state.reference.loading,
+                                confirmation = stringResource(Res.string.privacy_reference_confirm),
+                                clear = { state.reference.install("", null) },
+                            )
+                        }
                         DeveloperNavigation(stringResource(Res.string.privacy_developer_summary)) { developer = true }
                     }
                     AUTHOR -> AuthorSettingsContent(

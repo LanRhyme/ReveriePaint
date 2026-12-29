@@ -63,11 +63,15 @@ internal class DesktopSession(
     private val brushAssets: DesktopBrushAssets? = null,
     private val initialBrushPending: Boolean = false,
     fontStore: DesktopFontStore? = null,
+    referenceStore: DesktopReferenceStore? = null,
     private val rememberFile: (File) -> Unit = {},
 ) : CanvasInput, AutoCloseable {
     private val engine = ScheduledThreadPoolExecutor(1) { task ->
         Thread(task, "ReveriePaint-engine").apply { isDaemon = true }
     }.apply { removeOnCancelPolicy = true }
+    val references = DesktopProjectReferences(state, referenceStore, engine, ::publish) { cause ->
+        error = SessionError(Res.string.reference_cache_failed, cause)
+    }
     private val display = DesktopTiles(state.flipbook.display)
     val textEditor = DesktopTextEditor(state, engine, ::publish, { fail(it, false) }, fontStore)
     private val layers = DesktopLayers()
@@ -169,6 +173,11 @@ internal class DesktopSession(
 
     init {
         Runtime.getRuntime().addShutdownHook(shutdownHook)
+        val pixel = IntArray(1)
+        state.referenceCanvasColorAt = { x, y ->
+            val found = opacity.frames.sample(x, y, pixel) || frames.sample(x, y, pixel)
+            if (found && pixel[0] ushr 24 != 0) Color(pixel[0]) else null
+        }
         state.typography.onSelect = { index ->
             engine.execute {
                 if (Core.selectLayer(index)) refresh()
@@ -303,7 +312,8 @@ internal class DesktopSession(
     }
 
     /** The discard/save decision was made after draining the last pen-up. Keep the application session alive. */
-    fun returnHome() = submit(true) {
+    fun returnHome() = submit(true, leave = true) {
+        references.detach()
         clearRecovery(includeRestored = true)
         closeDocument()
         savedFile = null
@@ -338,7 +348,7 @@ internal class DesktopSession(
         }
     }
 
-    fun prepareClose(done: () -> Unit) = submit(true) {
+    fun prepareClose(done: () -> Unit) = submit(true, leave = true) {
         clearRecovery(includeRestored = true)
         recovery.close()
         closeDocument()
@@ -628,16 +638,18 @@ internal class DesktopSession(
     }
 
     private fun submit(
-        exclusive: Boolean = false, historyStep: Boolean = false, loading: PendingCanvas? = null, block: () -> Unit,
+        exclusive: Boolean = false, historyStep: Boolean = false, loading: PendingCanvas? = null,
+        leave: Boolean = false, block: () -> Unit,
     ) {
         if (disposed || state.busy || drawing) return
         if (state.typography.active) {
-            state.typography.finish(!historyStep) { submit(exclusive, historyStep, loading, block) }
+            state.typography.finish(!historyStep) { submit(exclusive, historyStep, loading, leave, block) }
             return
         }
         state.commitGradient()
         state.layerOpacity.cancel()
         if (!historyStep) state.history.dismiss()
+        if (leave) references.flush(source)
         if (exclusive || historyStep) state.layerFlash.cancel()
         if (exclusive) {
             pendingCanvas = loading
@@ -657,10 +669,13 @@ internal class DesktopSession(
     fun create(
         width: Int, height: Int, transparent: Boolean = false, dpi: Int = 300,
         pigmentMixing: Boolean = false, entrance: CanvasEntrance = CanvasEntrance.QuickCreate, done: () -> Unit = {},
-    ) = submit(true, loading = if (entrance == CanvasEntrance.CreationPage) PendingCanvas(entrance) else null) {
+    ) = submit(
+        true, leave = true, loading = if (entrance == CanvasEntrance.CreationPage) PendingCanvas(entrance) else null,
+    ) {
         val metadata = RasterMetadata(dpi = dpi, pigmentMixing = pigmentMixing.takeIf { it })
         check(Core.newDocument(width, height, if (transparent) 0 else -1, "$layerLabel 1", backgroundLabel))
         if (pigmentMixing) check(Core.setPigmentMixing(true))
+        references.detach()
         clearRecovery(includeRestored = true)
         val revision = Core.info().revision
         savedFile = null
@@ -683,7 +698,7 @@ internal class DesktopSession(
     fun open(
         file: File, restore: Boolean = false, asTemplate: Boolean = false,
         imagePigmentMixing: Boolean = false, card: Rect? = null, focus: Offset? = null, done: () -> Unit = {},
-    ) = submit(true, loading = if (asTemplate) {
+    ) = submit(true, leave = true, loading = if (asTemplate) {
         PendingCanvas(CanvasEntrance.Import)
     } else PendingCanvas(CanvasEntrance.Document, card, focus)) {
         require(!restore || !asTemplate)
@@ -691,6 +706,7 @@ internal class DesktopSession(
         if (restore) recovery.requireOffered(file)
         val (writable, metadata) = DocumentFiles.load(file)
         val independent = restore || asTemplate
+        val reference = references.read(file.takeUnless { independent })
         savedFile = beforeOpen.takeIf { writable && !independent }
         clearRecovery(includeRestored = recoveredFile != file)
         recoveredFile = file.takeIf { restore }
@@ -711,6 +727,7 @@ internal class DesktopSession(
             else canvasCard = card?.let { CanvasCard(file.path, it, focus) }
             recovered = restore
             source = file.takeUnless { independent }
+            references.restore(reference)
             target = file.takeIf { writable && !independent }
             state.busy = false
             if (!independent) rememberFile(file)
@@ -769,7 +786,9 @@ internal class DesktopSession(
     fun save(
         file: File, export: Boolean = false, destination: FileVersion? = null, done: () -> Unit = {},
     ) {
-        val imported = source?.takeIf { target == null }
+        val previous = source
+        val reference = if (export) null else references.capture()
+        val imported = previous?.takeIf { target == null }
         val activeCredit = state.authorProfiles.active.profile.forExport()
         submit(true) {
             // A recovery file must not become a normal save destination or be replaced by an export.
@@ -793,6 +812,10 @@ internal class DesktopSession(
                 val credit = sourceAuthor?.takeIf { sameTarget } ?: activeCredit
                 val metadata = stats.snapshot().copy(author = credit)
                 val version = DocumentFiles.saveProject(file, savedFile, metadata, destination)
+                if (reference != null) {
+                    if (previous != null && previous != file) references.write(previous, reference)
+                    references.write(file, reference)
+                }
                 savedFile = version
                 sourceAuthor = credit
                 creationStats?.flush()
@@ -2045,7 +2068,9 @@ internal class DesktopSession(
         if (disposed) return
         cancel()
         state.cancelGradient()
+        if (!state.busy) references.flush(source)
         textEditor.close()
+        state.referenceCanvasColorAt = { _, _ -> null }
         state.onGradientFinish = { state.gradientDraft.clear() }
         state.onGradientStyleChanged = {}
         disposed = true

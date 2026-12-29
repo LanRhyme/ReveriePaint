@@ -27,6 +27,18 @@ internal class DesktopFrames {
         return true
     }
 
+    /** Read one published pixel before the next presentation can retire its native handle. */
+    @Synchronized
+    fun sample(x: Int, y: Int, pixel: IntArray): Boolean {
+        for (tile in current) {
+            val bounds = tile.bounds
+            if (x < bounds.left || y < bounds.top || x >= bounds.right || y >= bounds.bottom) continue
+            tile.bitmap.readPixels(pixel, x - tile.origin.x, y - tile.origin.y, 1, 1)
+            return true
+        }
+        return false
+    }
+
     /** Explicit snapshots can outlive the draw call. Leave their handles to Skia's JVM cleaner. */
     @Synchronized
     fun snapshot(): List<DisplayTile> {

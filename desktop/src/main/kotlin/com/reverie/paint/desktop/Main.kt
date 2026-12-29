@@ -90,11 +90,13 @@ fun main(args: Array<String>) {
                 state, layer, background, copy, tipMask = preferences.stampStore::mask,
                 creationStats = preferences.creationStats, brushAssets = preferences.brushAssets,
                 initialBrushPending = preferences.initialBrushPending, fontStore = preferences.fonts,
+                referenceStore = preferences.references,
             ) { file ->
                 preferences.rememberProject(file)
             }
         }
         val controller = remember { DesktopController(session, preferences, windowState, labels, ::exitApplication) }
+        LaunchedEffect(session) { session.references.watch { session.source } }
         LaunchedEffect(session, state.maxUndoSteps) { session.updateUndoLimit(state.maxUndoSteps) }
         LaunchedEffect(controller) { controller.localBackups.run() }
         SideEffect {

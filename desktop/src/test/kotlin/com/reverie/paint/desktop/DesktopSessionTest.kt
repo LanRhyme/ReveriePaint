@@ -13,6 +13,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowState
@@ -27,14 +28,17 @@ import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.GuideMode
 import com.reverie.paint.model.LayerSampling
 import com.reverie.paint.model.PickerAfterAction
+import com.reverie.paint.model.ReferenceViewState
 import com.reverie.paint.model.RenderScheduleMode
 import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.model.PuppetPin
 import com.reverie.paint.model.workspace.DockItem
+import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.create.TemplateDetails
 import com.reverie.paint.studio.home.HomeArtwork
 import com.reverie.paint.studio.resources.Res
+import com.reverie.paint.studio.resources.reference_cache_failed
 import com.reverie.paint.studio.resources.file_error
 import com.reverie.paint.studio.resources.file_issue_changed
 import com.reverie.paint.studio.resources.gallery_copy_files_failed
@@ -108,6 +112,7 @@ class DesktopSessionTest {
                 state, "Layer", "Paper", "Copy",
                 DesktopClipboard { clipboard }, RecoveryStore(recoveryRoot), preferences.stampStore::mask,
                 creationStats = preferences.creationStats, brushAssets = preferences.brushAssets,
+                referenceStore = preferences.references,
             )
             controller = DesktopController(
                 session, preferences, WindowState(size = DpSize(1024.dp, 720.dp)),
@@ -3490,18 +3495,126 @@ class DesktopSessionTest {
         assertEquals(state.ink, pixel(84, 24))
     }
 
+    private fun documentIo(block: DesktopSession.() -> Unit) {
+        event { session.block() }
+        waitForIo()
+        assertNull(session.error)
+    }
+
+    @Test
+    fun referencePreviewSamplesOnlyPublishedOpaqueCanvasPixelsAcrossTiles() {
+        event {
+            assertNull(state.referenceCanvasColorAt(1, 3))
+        }
+        documentIo { create(1050, 580) }
+        event {
+            for (x in listOf(0, 511, 512, 1023, 1024, 1049)) {
+                assertEquals(Color.White, state.referenceCanvasColorAt(x, 579))
+            }
+            assertNull(state.referenceCanvasColorAt(-1, 0))
+            assertNull(state.referenceCanvasColorAt(0, 580))
+            assertNull(state.referenceCanvasColorAt(1050, 579))
+        }
+        documentIo { returnHome() }
+        assertNull(state.referenceCanvasColorAt(1, 3))
+    }
+
+    @Test
+    fun referenceFollowsSaveAsButNotExportAndClearSurvivesReopening() {
+        val first = directory.resolve("first.ora")
+        val second = directory.resolve("second.ora")
+        val export = directory.resolve("export.png")
+        val view = ReferenceViewState(
+            flipped = true, grayscale = true, tab = 1, collapsed = true, zoom = 1.3f, rotation = 8f,
+            panX = 7f, panY = -8f, canvasZoom = 2f, canvasRotation = 12f, canvasPanX = 3f, canvasPanY = -4f,
+        )
+        event {
+            state.reference.install("local.png", ImageBitmap(17, 23))
+            state.restoreReferenceView(view)
+        }
+        documentIo { save(first) }
+        documentIo { save(export, export = true) }
+        assertNull(preferences.references.read(export))
+        assertEquals(first, session.source)
+        documentIo { save(second) }
+        val archive = second.readBytes()
+        event { state.reference.grayscale = false }
+        documentIo { open(first) }
+        assertEquals(view, session.references.capture().view)
+        assertEquals("local.png", state.reference.fileName)
+        assertEquals(17, state.reference.image?.width)
+        documentIo { open(second) }
+        assertEquals(view.copy(grayscale = false), session.references.capture().view)
+        val old = state.reference
+        documentIo { references.clear { assertTrue(it) } }
+        assertNotSame(old, state.reference)
+        assertNull(state.reference.image)
+        documentIo { returnHome() }
+        documentIo { open(first) }
+        assertNull(state.reference.image)
+        assertFalse(state.showNavigator)
+        assertEquals(0L, preferences.references.cacheBytes())
+        assertContentEquals(archive, second.readBytes())
+    }
+
+    @Test
+    fun referenceOpenStateRestoresInRailLayoutsWithoutRearrangingStudio() {
+        val file = directory.resolve("window.ora")
+        val item = DockItem.REFERENCE
+        event {
+            state.applyStyle(StudioLayoutStyle(WorkspaceMode.ATTACHED))
+            state.showPanel(item)
+            state.showNavigator = true
+        }
+        documentIo { save(file) }
+        assertTrue(assertNotNull(preferences.references.read(file)).view.open)
+        documentIo { returnHome() }
+        event { state.applyStyle(StudioLayoutStyle(WorkspaceMode.FLOATING)) }
+        documentIo { open(file) }
+        assertTrue(state.panelVisible(item))
+        assertTrue(state.showNavigator)
+        documentIo { returnHome() }
+        val hidden = state.workspace.hide(item).copy(locked = true)
+        event {
+            state.applyStyle(StudioLayoutStyle(WorkspaceMode.STUDIO))
+            state.workspace = hidden
+        }
+        documentIo { open(file) }
+        assertEquals(hidden, state.workspace)
+        assertFalse(state.panelVisible(item))
+        assertTrue(state.showNavigator)
+    }
+
+    @Test
+    fun damagedReferenceDoesNotBlockTheArtworkOrGetOverwrittenOnExit() {
+        val file = directory.resolve("intact.ora")
+        event { state.showNavigator = true }
+        documentIo { save(file) }
+        documentIo { returnHome() }
+        val record = directory.resolve("project_references").listFiles()!!.single { it.extension == "ref" }
+        record.writeText("broken")
+        event { session.open(file) }
+        waitForIo()
+        assertEquals(file, session.source)
+        assertEquals(1050, state.document.width)
+        assertFalse(state.showNavigator)
+        assertEquals(Res.string.reference_cache_failed, session.error?.title)
+        event { session.error = null }
+        documentIo { returnHome() }
+        assertEquals("broken", record.readText())
+    }
+
     @Test
     fun replacingTheDocumentDropsOnlyItsOwnReferenceWindow() {
         val project = directory.resolve("next.ora")
+        documentIo { save(project) }
+        documentIo { create(80, 120) }
         val original = state.reference
         event {
             original.install("previous.png", null)
             original.loading = true
             state.showNavigator = true
-            session.save(project)
         }
-        waitForIo()
-        assertNull(session.error)
         assertSame(original, state.reference)
         event { session.open(directory.resolve("missing.ora")) }
         waitForIo()

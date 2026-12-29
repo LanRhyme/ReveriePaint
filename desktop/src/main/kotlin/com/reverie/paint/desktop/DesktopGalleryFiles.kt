@@ -34,7 +34,11 @@ internal fun DesktopController.galleryFileActions(
     rename = { artwork, name, complete ->
         if (state.busy || File(artwork.key) !in prefs.gallery) complete(GalleryFolderError.Failed)
         else transferAsset({ renameGalleryFile(artwork, name) }, failureMessage = Res.string.home_rename_error_failed) {
-            it.file?.let { target -> prefs.renamedGalleryFile(File(artwork.key), target) }
+            it.file?.let { target ->
+                val old = File(artwork.key)
+                session.references.move(old, target)
+                prefs.renamedGalleryFile(old, target)
+            }
             complete(it.error)
         }
     },
