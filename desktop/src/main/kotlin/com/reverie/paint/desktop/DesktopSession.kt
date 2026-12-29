@@ -1008,12 +1008,18 @@ internal class DesktopSession(
             (change is LayerEdit.Rename || change is LayerEdit.Opacity || change is LayerEdit.Blend)
         ) return
         if (change is LayerEdit.Opacity && !disposed && !state.busy && !drawing) opacity.commit(change)
-        if (change is LayerEdit.Action) {
-            if (change.layerId != id) return
-            edit(exclusive = change.command in expensive, onAccepted = { changed ->
-                if (changed && change.command == Command.Clear) state.actions.layerCleared()
+        val action = (change as? LayerEdit.Action)?.command
+        val node = (change as? LayerEdit.Node)?.action
+        if (change is LayerEdit.Action || change is LayerEdit.Remove ||
+            node == NodeAction.ClearMask || node == NodeAction.RemoveMask
+        ) {
+            if (change is LayerEdit.Action && change.layerId != id) return
+            edit(exclusive = action in expensive, onAccepted = { changed ->
+                if (changed && (action == Command.Clear || node == NodeAction.ClearMask)) {
+                    state.actions.layerCleared(mask = node == NodeAction.ClearMask)
+                }
             }) {
-                // Do not reinterpret a delayed clear, flip or merge after the layer stack changed.
+                // A queued switch can select a mask on the same row or change the children of a group.
                 if (workerDocument != original) return@edit true
                 applyLayerEdit(change)
             }
@@ -1446,23 +1452,29 @@ internal class DesktopSession(
                 val mode = if (command == Command.SelectAll) 0 else state.selectionMode
                 layer(LayerEdit.FromLayer(state.document.active, mode))
             }
-            Command.Clear, Command.EraseSelection -> {
-                val erase = command == Command.EraseSelection
-                if (erase && !state.available(command)) return
+            Command.DeleteLayer, Command.Clear -> {
+                if (!state.available(command)) return
+                val index = state.document.active
+                val target = state.document.current ?: return
+                val remove = command == Command.DeleteLayer
+                when {
+                    target.node.maskSelected -> layer(LayerEdit.Node(
+                        index, if (remove) NodeAction.RemoveMask else NodeAction.ClearMask,
+                    ))
+                    remove -> layer(LayerEdit.Remove(index))
+                    else -> layer(LayerEdit.Action(index, target.id, command))
+                }
+            }
+            Command.EraseSelection -> {
+                if (!state.available(command)) return
                 val target = PixelTarget(state.document.current, publishedSelectionRevision)
                 edit {
                     // Never turn a stale erase-selection request into a whole-layer clear.
                     val doc = workerDocument ?: return@edit true
-                    if (!target.matches(doc)) return@edit true
-                    if (erase) {
-                        if (doc.selection == null) return@edit true
-                        // Mask erasure restores white. The ink bounds query only accepts paint planes.
-                        if (doc.current?.node?.maskSelected == false &&
-                            Core.transformBounds(intArrayOf(doc.active), TransformSelection.Cut.code) == null
-                        ) {
-                            publish { state.actions.emptyEraseSelection() }
-                            return@edit true
-                        }
+                    if (!target.matches(doc) || doc.selection == null) return@edit true
+                    if (Core.transformBounds(intArrayOf(doc.active), TransformSelection.Cut.code) == null) {
+                        publish { state.actions.emptyEraseSelection() }
+                        return@edit true
                     }
                     Core.clearLayer()
                 }

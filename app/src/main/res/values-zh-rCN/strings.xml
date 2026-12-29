@@ -817,7 +817,6 @@
     <string name="shortcut_def_filter_blur">高斯模糊</string>
     <string name="shortcut_def_filter_sharpen">锐化</string>
     <string name="shortcut_def_layer_new">新建图层</string>
-    <string name="shortcut_def_layer_delete">删除图层</string>
     <string name="shortcut_def_layer_duplicate">复制图层</string>
     <string name="shortcut_def_layer_merge_down">向下合并</string>
     <string name="shortcut_def_layer_toggle_vis">显隐当前图层</string>
@@ -1600,7 +1599,6 @@
     <string name="layer_mask_toast_inverted">已反向蒙版</string>
     <string name="layer_mask_toast_applied">已应用蒙版</string>
     <string name="layer_mask_toast_removed">已删除蒙版</string>
-    <string name="layer_mask_toast_cleared">已清空蒙版内容</string>
     <string name="layer_mask_toast_no_selection">请先创建选区后再添加局部选区蒙版</string>
     <string name="layer_tag_selection_mask_prefix">选区 · </string>
     <string name="layer_tag_filter_mask_prefix">滤镜 · </string>
@@ -1634,8 +1632,6 @@
     <string name="selection_discard">放弃</string>
     <string name="canvas_toast_fit_reset">画布已平滑满屏复位</string>
     <string name="canvas_toast_selection_mask_not_drawable">局部选区蒙版用于保存选区，不可直接使用笔刷绘制</string>
-    <string name="toast_layer_delete_background">背景层不能删除</string>
-    <string name="toast_layer_delete_locked">图层已锁定，先解锁再删除</string>
     <string name="toast_layer_delete_stale">图层列表已更新，请重试</string>
     <string name="toast_transform_blocks_undo">变换进行中, 请先确认或取消变换</string>
     <string name="toast_transform_cancelled">已取消变换</string>

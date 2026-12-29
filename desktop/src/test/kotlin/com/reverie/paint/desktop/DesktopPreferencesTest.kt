@@ -57,6 +57,29 @@ class DesktopPreferencesTest {
     private val root = Files.createTempDirectory("reverie-settings-").toFile()
     private val file = root.resolve("settings.properties")
 
+    @Test fun deleteLayerIsDefaultOnlyForNewProfilesAndDoesNotStealLegacyKeys() {
+        fun restore() = StudioState().also(DesktopPreferences(root)::restore)
+        val first = restore()
+        assertEquals(Command.DeleteLayer, first.shortcuts.owner("Delete"))
+        DesktopPreferences(root).save(first)
+        assertEquals(Command.DeleteLayer, restore().shortcuts.owner("Backspace"))
+        for (old in listOf("", "shortcuts=", "shortcuts_v2=")) {
+            file.writeText("version=1\n$old\n")
+            val migrated = restore()
+            assertNull(migrated.shortcuts.owner("Delete"))
+            assertNull(migrated.shortcuts.owner("Backspace"))
+            DesktopPreferences(root).save(migrated)
+            assertEquals(migrated.shortcuts.encode(), restore().shortcuts.encode())
+        }
+        file.writeText("version=1\nshortcuts_v2=selection_erase\tDelete\\nlayer_clear\tF7\n")
+        val custom = restore()
+        assertEquals(Command.EraseSelection, custom.shortcuts.owner("Delete"))
+        assertEquals(Command.Clear, custom.shortcuts.owner("F7"))
+        assertNull(custom.shortcuts.owner("Backspace"))
+        DesktopPreferences(root).save(custom)
+        assertEquals(custom.shortcuts.encode(), restore().shortcuts.encode())
+    }
+
     @Test fun shapeTypeAndPivotSurviveRestartButUnconfirmedGeometryStaysOnTheCanvas() {
         val state = StudioState()
         state.tool = com.reverie.paint.studio.StudioTool.Bezier

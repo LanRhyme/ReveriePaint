@@ -129,6 +129,15 @@ internal fun StudioState.activate(action: StudioAction, execute: (Command) -> Un
                 action == Command.SaveSelection && !busy && !lasso.active &&
                     document.width > 0 && document.selection == null -> savedSelections.selectionRequired()
                 action == Command.Undo || action == Command.Redo || available(action) -> execute(action)
+                action == Command.DeleteLayer && layerShortcutReady() -> {
+                    val layer = document.current ?: return
+                    val reason = when {
+                        layer.isBackground -> Res.string.toast_layer_delete_background
+                        !document.unlocked(document.active) || layer.node.maskLocked -> Res.string.toast_layer_delete_locked
+                        else -> Res.string.shortcut_unavailable
+                    }
+                    actions.show(reason, Res.drawable.ic_trash)
+                }
                 action.targetsFilter ->
                     actions.show(Res.string.shortcut_unavailable, Res.drawable.ic_image_adjust)
             }

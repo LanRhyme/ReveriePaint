@@ -47,6 +47,8 @@ import com.reverie.paint.studio.create.TemplateDetails
 import com.reverie.paint.studio.home.HomeArtwork
 import com.reverie.paint.studio.resources.Res
 import com.reverie.paint.studio.resources.layer_toast_cleared
+import com.reverie.paint.studio.resources.layer_mask_toast_cleared
+import com.reverie.paint.studio.resources.toast_layer_delete_locked
 import com.reverie.paint.studio.resources.canvas_toast_no_layer_content
 import com.reverie.paint.studio.resources.reference_cache_failed
 import com.reverie.paint.studio.resources.file_error
@@ -2678,7 +2680,7 @@ class DesktopSessionTest {
     }
 
     @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
-    private fun pressFilterKey(key: Key) {
+    private fun pressEditorKey(key: Key) {
         event {
             assertTrue(controller.key(KeyEvent(key, KeyEventType.KeyDown)))
             controller.key(KeyEvent(key, KeyEventType.KeyUp))
@@ -2698,7 +2700,7 @@ class DesktopSessionTest {
             up()
         }
         fun open(key: Key, expected: Command): DesktopEditPreview<PixelFilterPreview> {
-            pressFilterKey(key)
+            pressEditorKey(key)
             val modal = assertIs<Modal.PixelFilter>(controller.modal)
             assertEquals(expected, modal.entry)
             return modal.preview
@@ -2764,7 +2766,7 @@ class DesktopSessionTest {
     }
 
     private fun previewInvertedDots(targets: List<Int>, first: Color, second: Color, third: Color): Modal.PixelFilter {
-        pressFilterKey(Key.F6)
+        pressEditorKey(Key.F6)
         val modal = assertIs<Modal.PixelFilter>(controller.modal)
         assertEquals(targets, modal.targets)
         assertEquals(state.document, modal.preview.original)
@@ -2837,7 +2839,7 @@ class DesktopSessionTest {
         assertFilterDots(Color.Red, Color.Green, Color.Blue)
 
         event { state.markedLayerIds = setOf(state.document.layers.last().id) }
-        pressFilterKey(Key.F7)
+        pressEditorKey(Key.F7)
         assertNull(controller.modal)
         assertFilterDots(Color.Red, Color.Magenta, Color.Yellow)
         edit { command(Command.Undo) }
@@ -2965,7 +2967,7 @@ class DesktopSessionTest {
         assertEquals(plan, session.recentFilter)
         edit { command(Command.Undo) }
         assertEquals(initial, state.document.current?.node?.mapping)
-        pressFilterKey(Key.F7)
+        pressEditorKey(Key.F7)
         assertNull(controller.modal)
         assertEquals(mapping, state.document.current?.node?.mapping)
         assertEquals(Color.Cyan.toArgb(), pixel(3, 4))
@@ -2979,7 +2981,7 @@ class DesktopSessionTest {
         }
         val target = state.document
         assertNotNull(target.selection)
-        pressFilterKey(Key.F6)
+        pressEditorKey(Key.F6)
         val recent = assertIs<Modal.PixelFilter>(controller.modal)
         assertEquals(Command.FilterRecentEdit, recent.entry)
         assertEquals(target, recent.preview.original)
@@ -2992,7 +2994,7 @@ class DesktopSessionTest {
         event { controller.modal = null }
         assertEquals(target, state.document)
         assertEquals(plan, session.recentFilter)
-        pressFilterKey(Key.F7)
+        pressEditorKey(Key.F7)
         assertNull(controller.modal)
         assertEquals(target.selection, state.document.selection)
         assertEquals(Color.Cyan.toArgb(), pixel(3, 4))
@@ -3075,7 +3077,7 @@ class DesktopSessionTest {
         waitForIo()
         assertNotNull(session.error)
         event { session.error = null }
-        pressFilterKey(Key.F6)
+        pressEditorKey(Key.F6)
         assertEquals(plan, assertIs<Modal.PixelFilter>(controller.modal).initial)
         event {
             controller.modal = null
@@ -3086,7 +3088,7 @@ class DesktopSessionTest {
         assertNull(session.recentFilter)
         val reopened = state.document
         for (key in listOf(Key.F6, Key.F7)) {
-            pressFilterKey(key)
+            pressEditorKey(key)
             assertNull(controller.modal)
             assertEquals(reopened, state.document)
         }
@@ -6124,7 +6126,7 @@ class DesktopSessionTest {
             up()
         }
         assertIs<SelectionShape.Compound>(state.document.selection?.shape)
-        edit { command(Command.Clear) }
+        edit { command(Command.EraseSelection) }
         assertEquals(Color.Red.toArgb(), pixel(7, 5))
     }
 
@@ -6171,7 +6173,7 @@ class DesktopSessionTest {
         assertEquals(Color.Red.toArgb(), pixel(14, 15))
         edit { command(Command.Undo) }
         assertEquals(lasso, state.document.selection)
-        edit { command(Command.Clear) }
+        edit { command(Command.EraseSelection) }
         assertEquals(0, pixel(17, 9))
         assertEquals(Color.Red.toArgb(), pixel(14, 15))
         edit { command(Command.Undo) }
@@ -6644,6 +6646,72 @@ class DesktopSessionTest {
         assertEquals("Window 🖋", library.items.single().name)
     }
 
+    @Test
+    fun deleteLayerKeysRespectMaskFocusSelectionAndHistory() {
+        prepareSelectionErase()
+        val area = state.document.selection
+        val host = state.document.current!!.id
+        assertFalse(state.available(Command.DeleteLayer))
+        edit { layer(LayerEdit.Node(0, NodeAction.AddMask)) }
+        edit { layer(LayerEdit.Node(0, NodeAction.InvertMask)) }
+        assertEquals(0, pixel(2, 2))
+        assertFalse(state.available(Command.EraseSelection))
+        edit { controller.execute(Command.EraseSelection) }
+        assertEquals(0, pixel(10, 10))
+        edit { controller.execute(Command.Clear) }
+        assertEquals(Res.string.layer_mask_toast_cleared, state.actions.message)
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        assertEquals(area, state.document.selection)
+        edit { command(Command.Undo) }
+        assertEquals(0, pixel(2, 2))
+        assertTrue(state.available(Command.DeleteLayer))
+        pressEditorKey(Key.Delete)
+        edit {} // Removing a layer or its mask runs on the serial worker without a busy overlay.
+        assertEquals(host, state.document.layers.single().id)
+        assertFalse(state.document.current!!.node.hasMask)
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        edit { command(Command.Undo) }
+        assertTrue(state.document.current!!.node.maskSelected)
+        assertEquals(0, pixel(2, 2))
+        edit { command(Command.AddLayer) }
+        val upper = state.document.current!!.id
+        pressEditorKey(Key.Backspace)
+        edit {}
+        assertEquals(host, state.document.layers.single().id)
+        assertEquals(area, state.document.selection)
+        edit { command(Command.Undo) }
+        assertEquals(upper, state.document.current!!.id)
+        assertEquals(2, state.document.layers.size)
+    }
+
+    @Test
+    fun deleteLayerRejectsQueuedSwitchesAndNeverFallsThroughToTheHost() {
+        prepareSelectionErase()
+        edit { command(Command.AddLayer) }
+        val before = state.document.layers
+        edit {
+            layer(LayerEdit.Select(0))
+            controller.execute(Command.DeleteLayer)
+        }
+        assertEquals(before, state.document.layers)
+        assertEquals(0, state.document.active)
+        edit { layer(LayerEdit.Node(0, NodeAction.AddMask)) }
+        edit {
+            layer(LayerEdit.Select(0))
+            controller.execute(Command.DeleteLayer)
+        }
+        assertEquals(2, state.document.layers.size)
+        assertTrue(state.document.current!!.node.hasMask)
+        assertFalse(state.document.current!!.node.maskSelected)
+        edit { layer(LayerEdit.Node(0, NodeAction.SelectMask)) }
+        edit { layer(LayerEdit.Node(0, NodeAction.LockMask, 1)) }
+        assertFalse(state.available(Command.DeleteLayer))
+        pressEditorKey(Key.Delete)
+        assertEquals(Res.string.toast_layer_delete_locked, state.actions.message)
+        assertEquals(before.map { it.id }, state.document.layers.map { it.id })
+    }
+
     private fun prepareSelectionErase() {
         event { session.create(32, 24, transparent = true) }
         waitForIo()
@@ -6662,11 +6730,11 @@ class DesktopSessionTest {
         assertEquals(Color.Red.toArgb(), pixel(2, 2))
     }
 
-    private fun clearInSameEvent(before: DesktopSession.() -> Unit = {}) {
+    private fun eraseSelectionInSameEvent(before: DesktopSession.() -> Unit = {}) {
         event {
-            // Both clicks see the original UI snapshot. The serial worker executes the first edit before Clear.
+            // Both clicks see the original UI snapshot. The serial worker executes the first edit before selection erasure.
             session.before()
-            controller.execute(Command.Clear)
+            controller.execute(Command.EraseSelection)
         }
         waitForIo()
         edit {} // Drain non-exclusive edits as well.
@@ -6698,7 +6766,7 @@ class DesktopSessionTest {
     fun queuedDeselectCannotTurnSelectionEraseIntoWholeLayerClear() {
         prepareSelectionErase()
         val region = assertNotNull(state.document.selection)
-        clearInSameEvent { controller.execute(Command.Deselect) }
+        eraseSelectionInSameEvent { controller.execute(Command.Deselect) }
         assertNull(state.document.selection)
         assertEquals(Color.Red.toArgb(), pixel(10, 10))
         assertEquals(Color.Red.toArgb(), pixel(2, 2))
@@ -6718,12 +6786,12 @@ class DesktopSessionTest {
         edit { command(Command.AddLayer) }
         assertNotEquals(painted, state.document.active)
         assertEquals(region, state.document.selection)
-        clearInSameEvent { layer(LayerEdit.Select(painted)) }
+        eraseSelectionInSameEvent { layer(LayerEdit.Select(painted)) }
         assertEquals(painted, state.document.active)
         assertEquals(region, state.document.selection)
         assertEquals(Color.Red.toArgb(), pixel(10, 10))
         assertEquals(Color.Red.toArgb(), pixel(2, 2))
-        clearInSameEvent()
+        eraseSelectionInSameEvent()
         assertEquals(0, pixel(10, 10))
         assertEquals(Color.Red.toArgb(), pixel(2, 2))
     }
@@ -6749,7 +6817,7 @@ class DesktopSessionTest {
     fun sameLayerStrokeDoesNotInvalidateAQueuedSelectionErase() {
         prepareSelectionErase()
         val region = state.document.selection
-        clearInSameEvent {
+        eraseSelectionInSameEvent {
             state.color = Color.Blue
             state.diameter = 6f
             down(10f, 10f, 1f, StudioTool.Brush)
@@ -6783,7 +6851,7 @@ class DesktopSessionTest {
             softSelectionAction { controller.execute(operation) }
             assertEquals(CanvasArea(0, 0, 16, 16), state.document.selection, operation.name)
             edit { command(Command.Undo) }
-            clearInSameEvent()
+            eraseSelectionInSameEvent()
             assertEquals(96, pixel(8, 8) ushr 24, operation.name)
         }
     }
@@ -6803,7 +6871,7 @@ class DesktopSessionTest {
         // The saved alpha must remain 64 even as the live mask returns to 128.
         softSelectionAction(firstMode = 0) { editSavedSelection(update) }
         softSelectionAction { editSavedSelection(load) }
-        clearInSameEvent()
+        eraseSelectionInSameEvent()
         assertEquals(96, pixel(8, 8) ushr 24)
         edit { command(Command.Undo) } // Erase
         edit { command(Command.Undo) } // Load
@@ -6811,7 +6879,7 @@ class DesktopSessionTest {
         softSelectionAction { editSavedSelection(update) }
         edit { command(Command.Deselect) }
         softSelectionAction { editSavedSelection(load) }
-        clearInSameEvent()
+        eraseSelectionInSameEvent()
         assertEquals(64, pixel(8, 8) ushr 24)
     }
 
@@ -6821,11 +6889,11 @@ class DesktopSessionTest {
         softSelectionAction { editSavedSelection(SavedSelectionEdit.Save("Soft")) }
         val id = state.savedSelections.items.single().id
         softSelectionAction(firstMode = 2) { editSavedSelection(SavedSelectionEdit.Load(id, 1)) }
-        clearInSameEvent()
+        eraseSelectionInSameEvent()
         assertEquals(96, pixel(8, 8) ushr 24)
         edit { command(Command.Undo) }
         softSelectionAction(firstMode = 2) { editSavedSelection(SavedSelectionEdit.Load(id, 0)) }
-        clearInSameEvent()
+        eraseSelectionInSameEvent()
         assertEquals(64, pixel(8, 8) ushr 24)
     }
 
@@ -6856,32 +6924,39 @@ class DesktopSessionTest {
         val source = state.document.active
         val region = assertNotNull(state.document.selection)
         // Subtracting the same layer changes coverage from 128 to 64 without changing any contour point.
-        clearInSameEvent { layer(LayerEdit.FromLayer(source, mode = 2)) }
+        eraseSelectionInSameEvent { layer(LayerEdit.FromLayer(source, mode = 2)) }
         assertEquals(region, state.document.selection)
         assertEquals(128, pixel(8, 8) ushr 24)
-        clearInSameEvent()
+        eraseSelectionInSameEvent()
         assertEquals(96, pixel(8, 8) ushr 24)
         edit { command(Command.Undo) }
         assertEquals(128, pixel(8, 8) ushr 24)
         edit { command(Command.Undo) }
         assertEquals(region, state.document.selection)
-        clearInSameEvent()
+        eraseSelectionInSameEvent()
         assertEquals(64, pixel(8, 8) ushr 24)
     }
 
     @Test
-    fun confirmedClearStillHonorsTheSelectionAndClearsTheWholeLayerAfterDeselect() {
+    fun clearLayerIgnoresTheSelectionWhileSelectionEraseClipsToIt() {
         prepareSelectionErase()
         val region = assertNotNull(state.document.selection)
-        clearInSameEvent()
+        eraseSelectionInSameEvent()
         assertEquals(region, state.document.selection)
         assertEquals(0, pixel(10, 10))
         assertEquals(Color.Red.toArgb(), pixel(2, 2))
         edit { command(Command.Undo) }
         assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        edit { controller.executeGesture(Command.Clear) }
+        assertEquals(region, state.document.selection)
+        assertEquals(0, pixel(10, 10))
+        assertEquals(0, pixel(2, 2))
+        edit { command(Command.Undo) }
+        assertEquals(region, state.document.selection)
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
         edit { command(Command.Deselect) }
         assertNull(state.document.selection)
-        clearInSameEvent()
+        edit { controller.execute(Command.Clear) }
         assertEquals(0, pixel(10, 10))
         assertEquals(0, pixel(2, 2))
         edit { command(Command.Undo) }

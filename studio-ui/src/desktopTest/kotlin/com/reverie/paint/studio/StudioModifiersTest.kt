@@ -18,6 +18,7 @@ import com.reverie.paint.model.ShortcutBehavior
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.workspace.RailFlow
 import com.reverie.paint.studio.resources.Res
+import com.reverie.paint.studio.resources.toast_layer_delete_background
 import com.reverie.paint.studio.resources.toast_eraser_mode_require_brush
 import com.reverie.paint.studio.resources.toast_selection_required
 import kotlin.test.*
@@ -206,6 +207,28 @@ class StudioModifiersTest {
         assertFalse(send(Key.Backspace))
         assertFalse(send(Key.Spacebar))
         assertFalse(state.handHeld)
+    }
+
+    @Test fun deleteDoesNotRepeatAcrossLayersOrFallThroughToTheBackground() {
+        val paper = StudioLayer(1, "Paper", true, true, 255, isBackground = true)
+        val first = StudioLayer(2, "A", true, false, 255)
+        val other = first.copy(id = 3, name = "B")
+        state.document = StudioDocument(32, 32, listOf(paper, first, other), 2, false, false, false)
+        val calls = mutableListOf<Command>()
+        fun key(type: KeyEventType) =
+            studioKey(state, KeyEvent(Key.Delete, type), false, {}, calls::add)
+        assertTrue(key(KeyEventType.KeyDown))
+        state.document = state.document.copy(layers = listOf(paper, first), active = 1)
+        assertTrue(key(KeyEventType.KeyDown))
+        assertEquals(listOf(Command.DeleteLayer), calls)
+        key(KeyEventType.KeyUp)
+        assertTrue(key(KeyEventType.KeyDown))
+        assertEquals(2, calls.size)
+        key(KeyEventType.KeyUp)
+        state.document = state.document.copy(active = 0)
+        assertTrue(key(KeyEventType.KeyDown))
+        assertEquals(2, calls.size)
+        assertEquals(Res.string.toast_layer_delete_background, state.actions.message)
     }
 
     @Test fun discreteActionsNeverRepeatAndContinuousActionsRespectIntervalsAndTheSwitch() {

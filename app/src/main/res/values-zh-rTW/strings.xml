@@ -529,7 +529,6 @@
     <string name="shortcut_def_filter_blur">高斯模糊</string>
     <string name="shortcut_def_filter_sharpen">銳化</string>
     <string name="shortcut_def_layer_new">新建圖層</string>
-    <string name="shortcut_def_layer_delete">刪除圖層</string>
     <string name="shortcut_def_layer_duplicate">複製圖層</string>
     <string name="shortcut_def_layer_merge_down">向下合併</string>
     <string name="shortcut_def_layer_toggle_vis">顯隱當前圖層</string>
@@ -1043,7 +1042,6 @@
     <string name="layer_mask_toast_inverted">已反向蒙版</string>
     <string name="layer_mask_toast_applied">已應用蒙版</string>
     <string name="layer_mask_toast_removed">已刪除蒙版</string>
-    <string name="layer_mask_toast_cleared">已清空濛版內容</string>
     <string name="layer_mask_toast_no_selection">請先建立選區後再新增區域性選區蒙版</string>
     <string name="layer_tag_selection_mask_prefix">選區 · </string>
     <string name="layer_tag_filter_mask_prefix">濾鏡 · </string>
@@ -2933,8 +2931,6 @@
     <string name="shortcut_cat_all">全部</string>
     <string name="settings_undo_scrub_bar_title">滑動撤銷條</string>
     <string name="settings_undo_scrub_bar_desc">連續撤銷或重做時在底部喚出滑塊，支援左右滑動快速穿梭歷史步數</string>
-    <string name="toast_layer_delete_background">背景層不能刪除</string>
-    <string name="toast_layer_delete_locked">圖層已鎖定，先解鎖再刪除</string>
     <string name="toast_layer_delete_stale">圖層列表已更新，請重試</string>
     <string name="toast_transform_blocks_undo">變換進行中, 請先確認或取消變換</string>
     <string name="toast_transform_cancelled">已取消變形</string>

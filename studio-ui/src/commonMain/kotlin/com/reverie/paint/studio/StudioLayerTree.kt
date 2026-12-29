@@ -113,6 +113,17 @@ internal fun StudioDocument.sibling(index: Int, up: Boolean): Int? {
     return next?.takeIf { layers[it].node.depth == depth }
 }
 
+// A pending draft can insert its own layer. Never redirect a destructive shortcut to it.
+internal fun StudioState.layerShortcutReady(): Boolean =
+    !busy && !editingText && !typography.active && !gradientDraft.active && !shape.active && !quickShape.active
+
+internal fun StudioDocument.canDeleteCurrentTarget(): Boolean {
+    val layer = current ?: return false
+    if (layer.isBackground) return false
+    if (layer.node.maskSelected) return layer.node.hasMask && !layer.node.maskLocked && unlocked(active)
+    return canDelete(active)
+}
+
 internal fun StudioDocument.canDelete(index: Int): Boolean = canDeleteSelection(setOf(index))
 
 fun StudioDocument.canRasterize(index: Int): Boolean {

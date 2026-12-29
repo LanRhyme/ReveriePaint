@@ -111,7 +111,8 @@ enum class Command(
     Undo("undo", Res.string.undo, "Ctrl+Z"),
     Redo("redo", Res.string.redo, "Ctrl+Shift+Z", "Ctrl+Y"),
     AddLayer("layer_new", Res.string.add_layer, "Ctrl+Shift+N"),
-    Clear("layer_clear", Res.string.clear_layer, "Delete"),
+    DeleteLayer("layer_delete", Res.string.shortcut_def_layer_delete, "Delete", "Backspace"),
+    Clear("layer_clear", Res.string.clear_layer),
     SelectAll("select_all", Res.string.shortcut_def_select_all, "Ctrl+A"),
     SelectAllCanvas("select_all_canvas", Res.string.shortcut_def_select_all_canvas),
     PickLayer("layer_pick", Res.string.shortcut_def_layer_pick),
@@ -944,8 +945,9 @@ class StudioState {
             document.editable && document.current?.targetAlphaLocked == false
         Command.ResizeImage, Command.ResizeCanvas, Command.CanvasCW, Command.CanvasCCW, Command.Crop ->
             document.width > 0 && document.layers.none { it.node.hasText }
-        Command.Clear, Command.Cut ->
-            document.editable && document.current?.targetAlphaLocked == false
+        Command.DeleteLayer -> layerShortcutReady() && document.canDeleteCurrentTarget()
+        Command.Clear -> layerShortcutReady() && document.editable && document.current?.targetAlphaLocked == false
+        Command.Cut -> document.editable && document.current?.targetAlphaLocked == false
         Command.Tone -> document.editable
         Command.Paste -> document.current != null
         Command.Duplicate -> document.current != null && document.unlocked(document.parent(document.active))
@@ -961,9 +963,7 @@ class StudioState {
         Command.SaveSelection -> document.selection != null && !lasso.active
         Command.InvertSelection -> document.width > 0 && !lasso.active
         Command.Deselect -> document.selection != null || transformSelectionPending
-        Command.EraseSelection -> document.selection != null && document.editable &&
-            document.current?.targetAlphaLocked == false
-        Command.CopySelectionNew, Command.CutSelectionNew,
+        Command.EraseSelection, Command.CopySelectionNew, Command.CutSelectionNew,
         Command.CopySelectionHere, Command.CutSelectionHere ->
             document.selection != null && document.editable && document.current?.targetAlphaLocked == false &&
                 document.current?.node?.maskSelected == false

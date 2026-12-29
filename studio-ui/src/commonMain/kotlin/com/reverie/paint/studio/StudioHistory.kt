@@ -51,7 +51,10 @@ class StudioActions {
         show(Res.string.toast_brush_opacity, Res.drawable.ic_droplet, round(opacity * 100).toInt())
     }
 
-    fun layerCleared() = show(Res.string.layer_toast_cleared, Res.drawable.ic_clear_layer)
+    fun layerCleared(mask: Boolean = false) = show(
+        if (mask) Res.string.layer_mask_toast_cleared else Res.string.layer_toast_cleared,
+        Res.drawable.ic_clear_layer,
+    )
 
     fun emptySelection() = show(Res.string.toast_selection_empty_pixels, Res.drawable.ic_lasso)
 

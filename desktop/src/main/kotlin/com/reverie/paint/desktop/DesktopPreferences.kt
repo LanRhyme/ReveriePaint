@@ -95,7 +95,7 @@ internal const val CANVAS_MULTI_FINGER_ACTIONS = "canvas_multi_finger_actions"
 internal const val BRUSH_SLIDE_ADJUST_ENABLED = "brush_slide_adjust_enabled"
 private const val BACK_KEY_ACTION = "back_key_action"
 private const val GESTURE_CONTINUOUS_UNDO = "gesture_continuous_undo"
-private const val SHORTCUTS = "shortcuts_v2"
+private const val SHORTCUTS = "shortcuts_v3"
 private const val SHORTCUT_DRAG_ACTIONS = "shortcut_drag_actions"
 private val dragSlots = DragKey.entries.flatMap {
     listOf(it.slot("global"), it.slot("brush"), it.slot("eraser"))
@@ -312,7 +312,13 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.rasterSurface = values.readRasterSurface()
         state.workspace = WorkspaceCodec.decode(read("workspace"))?.forDesktop() ?: Workspace.default()
         val shortcuts = read(SHORTCUTS)
-        state.shortcuts = StudioShortcuts.decode(shortcuts ?: read("shortcuts"), legacyDesktop = shortcuts == null)
+        val previousShortcuts = read("shortcuts_v2")
+        // The old default Delete erased pixels. Never upgrade an existing profile to deleting layers silently.
+        state.shortcuts = StudioShortcuts.decode(
+            shortcuts ?: previousShortcuts ?: read("shortcuts"),
+            legacyDesktop = shortcuts == null && previousShortcuts == null,
+            legacyLayerKeys = shortcuts == null,
+        )
         state.shortcutDrags = restoreDrags(read(SHORTCUT_DRAG_ACTIONS))
         val behavior = ShortcutBehavior()
         state.shortcutBehavior = ShortcutBehavior(

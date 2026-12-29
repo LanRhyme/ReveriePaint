@@ -131,8 +131,7 @@ class StudioShortcuts private constructor(private val overrides: Map<String, Lis
 
     /** Stage a partial import. Unknown mobile actions stay out of the desktop registry. */
     internal fun merge(text: String): StudioShortcuts? {
-        val input = readBindings(text)
-        if (input.isEmpty()) return null
+        val input = readBindings(text) ?: return null
         return validated(mergeShortcutScheme(overrides, input))
     }
 
@@ -174,6 +173,7 @@ class StudioShortcuts private constructor(private val overrides: Map<String, Lis
         val actions: List<StudioAction> = StudioTool.entries + InkAction.entries + Command.entries
         private val catalog = actions.associateBy { it.bindingId }
         val Default = StudioShortcuts(emptyMap())
+        private val withoutDeleteLayer = StudioShortcuts(mapOf(Command.DeleteLayer.bindingId to emptyList()))
 
         private val presets by lazy {
             val defaults = actions.associate { it.bindingId to it.defaults }
@@ -185,9 +185,13 @@ class StudioShortcuts private constructor(private val overrides: Map<String, Lis
 
         internal fun preset(preset: ShortcutPreset) = presets.getValue(preset)
 
-        private fun readBindings(text: String) = supported(
-            decodeShortcutScheme(text) { canonicalAction(it) in catalog }.mapKeys { canonicalAction(it.key) },
-        )
+        private fun readBindings(text: String): Map<String, List<String>>? {
+            val raw = decodeShortcutScheme(text) { canonicalAction(it) in catalog }.mapKeys { canonicalAction(it.key) }
+            val bindings = supported(raw)
+            // Dropping an unsupported delete binding would reactivate Delete and Backspace.
+            if (Command.DeleteLayer.bindingId in raw && Command.DeleteLayer.bindingId !in bindings) return null
+            return bindings.takeIf { it.isNotEmpty() }
+        }
 
         private fun supported(raw: Map<String, List<String>>) = buildMap {
             for ((id, keys) in raw) {
@@ -202,9 +206,26 @@ class StudioShortcuts private constructor(private val overrides: Map<String, Lis
             return result.takeIf { actions.sumOf { result.keys(it).size } == result.owners.size }
         }
 
-        fun decode(text: String?, legacyDesktop: Boolean = false): StudioShortcuts {
-            if (text.isNullOrBlank()) return Default
-            val overrides = readBindings(text).toMutableMap()
+        fun decode(
+            text: String?,
+            legacyDesktop: Boolean = false,
+            legacyLayerKeys: Boolean = false,
+        ): StudioShortcuts = decodeOrNull(text, legacyDesktop, legacyLayerKeys)
+            ?: withoutDeleteLayer
+
+        /** A damaged or mobile-only backup must leave the existing desktop shortcuts intact. */
+        fun decodeOrNull(
+            text: String?,
+            legacyDesktop: Boolean = false,
+            legacyLayerKeys: Boolean = false,
+        ): StudioShortcuts? {
+            if (text.isNullOrBlank()) return if (legacyLayerKeys) withoutDeleteLayer else Default
+            val overrides = readBindings(text)?.toMutableMap() ?: return null
+            // Older desktop installs used Delete for a selection-aware clear. Neither deleting the
+            // layer nor clearing the whole plane is a safe implicit replacement for that binding.
+            if (legacyLayerKeys && Command.DeleteLayer.bindingId !in overrides) {
+                overrides[Command.DeleteLayer.bindingId] = emptyList()
+            }
             // Only local settings from older desktop builds used the quarter-turn IDs for 15°.
             // Portable schemes and backups use Android's IDs, including explicit unbindings.
             if (legacyDesktop) {
@@ -221,7 +242,7 @@ class StudioShortcuts private constructor(private val overrides: Map<String, Lis
             for (action in listOf(
                 InkAction.DecreaseOpacity, InkAction.IncreaseOpacity, InkAction.ToggleEraser, InkAction.ResetColors,
                 Command.PreviousFrame, Command.NextFrame, Command.Mirror, Command.RotateQuarterLeft,
-                Command.Transform, Command.Crop,
+                Command.Transform, Command.Crop, Command.DeleteLayer,
                 StudioTool.Select, StudioTool.MagicWand, StudioTool.Lasso, StudioTool.Fill, StudioTool.LinearGradient,
                 StudioTool.Zoom, StudioTool.Smudge, StudioTool.Text, Command.FilterHsv,
             )) {
@@ -230,7 +251,7 @@ class StudioShortcuts private constructor(private val overrides: Map<String, Lis
                 if (remaining != action.defaults) overrides[action.bindingId] = remaining
             }
             // A damaged settings file must never route a key to an ambiguous action.
-            return validated(overrides) ?: Default
+            return validated(overrides)
         }
     }
 }

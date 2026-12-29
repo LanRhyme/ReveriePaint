@@ -253,6 +253,42 @@ class DesktopSettingsBackupTest {
         assertFalse(combined.speedPressureFingerOnly)
     }
 
+    @Test fun invalidShortcutBackupsKeepLocalBindingsWhileRestoringPenOptions() {
+        val prefs = DesktopPreferences(root)
+        val state = StudioState()
+        val local = state.shortcuts.assign(Command.Save, 0, "F7").assign(Command.DeleteLayer, 0, "F8")
+        state.shortcuts = local
+        for (bad in listOf(
+            "layer_delete\tCtrl+S", "layer_delete\tDelete\nundo\tDelete", "layer_delete\tAlt+F4",
+            "plugin_sc:unknown\tQ", "garbage", "x".repeat(32769),
+        )) {
+            state.penOnlyMode = false
+            val plan = PreparedSettingsBackup(SettingsBackup(shortcuts = mapOf(
+                "shortcut_bindings" to bad, "penOnlyMode" to true,
+            )))
+            plan.apply(setOf(SHORTCUTS_STYLUS), state, prefs)
+            assertTrue(state.penOnlyMode)
+            assertSame(local, state.shortcuts)
+            assertNull(state.shortcuts.owner("Delete"))
+        }
+    }
+
+    @Test fun restoringAnExplicitLayerUnbindingKeepsSelectionEraseSeparateAfterRestart() {
+        val prefs = DesktopPreferences(root)
+        val state = StudioState()
+        val backup = SettingsBackup(shortcuts = mapOf(
+            "shortcut_bindings" to "layer_delete\nlayer_clear\tF7\nselection_erase\tDelete",
+        ))
+        PreparedSettingsBackup(backup).apply(setOf(SHORTCUTS_STYLUS), state, prefs)
+        prefs.save(state)
+        val restored = StudioState()
+        prefs.restore(restored)
+        assertEquals(Command.Clear, restored.shortcuts.owner("F7"))
+        assertEquals(Command.EraseSelection, restored.shortcuts.owner("Delete"))
+        assertNull(restored.shortcuts.owner("Backspace"))
+        assertTrue(restored.shortcuts.keys(Command.DeleteLayer).isEmpty())
+    }
+
     @Test fun restoringOnlyThePenEyedropperKeepsTheLongPressBindingAndPenMode() {
         val key = "penModeStylusEyedropperEnabled"
         val state = StudioState().apply { sampling.longPressAction = CanvasLongPress.RotateHold }

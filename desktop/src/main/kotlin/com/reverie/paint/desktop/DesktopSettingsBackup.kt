@@ -400,12 +400,8 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
     private fun prepareInput(values: Map<String, Any>) {
         val penOptions = preparePenOptions(values)
         val raw = values["shortcut_bindings"] as? String
-        val mappings = raw?.let { source ->
-            require(source.length <= 32768)
-            val decoded = StudioShortcuts.decode(source)
-            // Ignore a scheme with only mobile actions rather than resetting the desktop controls.
-            decoded.takeIf { source.isBlank() || it.encode().isNotBlank() }
-        }
+        // A rejected keyboard scheme must not discard the stylus options in the same category.
+        val mappings = raw?.takeIf { it.length <= 32768 }?.let { StudioShortcuts.decodeOrNull(it) }
         val pressure = (values["pressureCurvePreset"] as? Int)?.let { preset ->
             require(preset in 0..PressureCurveMath.CUSTOM)
             val curve = PressureCurveSettings()

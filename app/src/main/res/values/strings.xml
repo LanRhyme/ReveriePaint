@@ -828,7 +828,6 @@
     <string name="shortcut_def_filter_blur">Gaussian Blur</string>
     <string name="shortcut_def_filter_sharpen">Sharpen</string>
     <string name="shortcut_def_layer_new">New Layer</string>
-    <string name="shortcut_def_layer_delete">Delete Layer</string>
     <string name="shortcut_def_layer_duplicate">Duplicate Layer</string>
     <string name="shortcut_def_layer_merge_down">Merge Down</string>
     <string name="shortcut_def_layer_toggle_vis">Toggle Layer Visibility</string>
@@ -1625,7 +1624,6 @@
     <string name="layer_mask_toast_inverted">Mask inverted</string>
     <string name="layer_mask_toast_applied">Mask applied</string>
     <string name="layer_mask_toast_removed">Mask deleted</string>
-    <string name="layer_mask_toast_cleared">Mask content cleared</string>
     <string name="layer_mask_toast_no_selection">Create a selection before adding local selection mask</string>
     <string name="layer_tag_selection_mask_prefix">Selection · </string>
     <string name="layer_tag_filter_mask_prefix">Filter · </string>
@@ -1659,8 +1657,6 @@
     <string name="selection_discard">Discard</string>
     <string name="canvas_toast_fit_reset">Canvas reset to fit screen</string>
     <string name="canvas_toast_selection_mask_not_drawable">Selection mask preserves selection, brush painting is not supported</string>
-    <string name="toast_layer_delete_background">The background layer cannot be deleted</string>
-    <string name="toast_layer_delete_locked">Layer is locked — unlock it before deleting</string>
     <string name="toast_layer_delete_stale">Layer list changed, please try again</string>
     <string name="toast_transform_blocks_undo">Finish or cancel the transform first</string>
     <string name="toast_transform_cancelled">Transform cancelled</string>

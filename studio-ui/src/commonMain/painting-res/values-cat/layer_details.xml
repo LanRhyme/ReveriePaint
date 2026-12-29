@@ -24,4 +24,8 @@
     <string name="canvas_toast_layer_locked">这层被爪爪按住了，改不了喵 (´･ω･`)</string>
     <string name="canvas_toast_layer_hidden">这层藏起来了，改不了喵 (´･ω･`)</string>
     <string name="layer_select_popup_title">触点图层</string>
+    <string name="shortcut_def_layer_delete">拍飞图层</string>
+    <string name="toast_layer_delete_background">背景层拍不飞喵</string>
+    <string name="toast_layer_delete_locked">图层锁着呢，先解锁才能拍飞喵 (´･ω･`)</string>
+    <string name="layer_mask_toast_cleared">蒙版内容已经扫光啦喵</string>
 </resources>

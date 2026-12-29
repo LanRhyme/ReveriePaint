@@ -24,4 +24,8 @@
     <string name="canvas_toast_layer_locked">Layer is locked and cannot be edited</string>
     <string name="canvas_toast_layer_hidden">Layer is hidden and cannot be edited</string>
     <string name="layer_select_popup_title">Layers at Point</string>
+    <string name="shortcut_def_layer_delete">Delete Layer</string>
+    <string name="toast_layer_delete_background">The background layer cannot be deleted</string>
+    <string name="toast_layer_delete_locked">Layer is locked — unlock it before deleting</string>
+    <string name="layer_mask_toast_cleared">Mask content cleared</string>
 </resources>

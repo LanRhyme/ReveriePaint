@@ -529,7 +529,6 @@
     <string name="shortcut_def_filter_blur">ガウシアンぼかし</string>
     <string name="shortcut_def_filter_sharpen">シャープ化</string>
     <string name="shortcut_def_layer_new">新しいレイヤー</string>
-    <string name="shortcut_def_layer_delete">レイヤーを削除</string>
     <string name="shortcut_def_layer_duplicate">レイヤーをコピー</string>
     <string name="shortcut_def_layer_merge_down">結合</string>
     <string name="shortcut_def_layer_toggle_vis">レイヤー表示を切り替えます</string>
@@ -1043,7 +1042,6 @@
     <string name="layer_mask_toast_inverted">マスクを反転しました</string>
     <string name="layer_mask_toast_applied">マスクを適用しました</string>
     <string name="layer_mask_toast_removed">マスクを削除しました</string>
-    <string name="layer_mask_toast_cleared">マスクの内容を消去しました</string>
     <string name="layer_mask_toast_no_selection">選択範囲を作成してから選択範囲マスクを追加してください</string>
     <string name="layer_tag_selection_mask_prefix">選択範囲 · </string>
     <string name="layer_tag_filter_mask_prefix">フィルタ · </string>
@@ -2938,8 +2936,6 @@
     <string name="shortcut_cat_all">すべて</string>
     <string name="settings_undo_scrub_bar_title">履歴スクラブバー</string>
     <string name="settings_undo_scrub_bar_desc">連続して元に戻す / やり直すを実行した際、下部にスライダーを表示して履歴を素早く移動できるようにします</string>
-    <string name="toast_layer_delete_background">背景レイヤーは削除できません</string>
-    <string name="toast_layer_delete_locked">レイヤーがロックされています、ロックを解除してから削除してください</string>
     <string name="toast_layer_delete_stale">レイヤー一覧が更新されました、もう一度お試しください</string>
     <string name="toast_transform_blocks_undo">変形処理中です、先に変形を確定またはキャンセルしてください</string>
     <string name="toast_transform_cancelled">変形をキャンセルしました</string>

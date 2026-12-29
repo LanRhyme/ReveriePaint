@@ -24,4 +24,8 @@
     <string name="canvas_toast_layer_locked">图层已锁定，无法编辑</string>
     <string name="canvas_toast_layer_hidden">图层已隐藏，无法编辑</string>
     <string name="layer_select_popup_title">触点图层</string>
+    <string name="shortcut_def_layer_delete">删除图层</string>
+    <string name="toast_layer_delete_background">背景层不能删除</string>
+    <string name="toast_layer_delete_locked">图层已锁定，先解锁再删除</string>
+    <string name="layer_mask_toast_cleared">已清空蒙版内容</string>
 </resources>
