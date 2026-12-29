@@ -21,6 +21,13 @@ import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoTheme
 import kotlin.math.roundToInt
 
+internal fun selectionResultMessage(mode: Int, replace: StringResource) = when (mode) {
+    1 -> Res.string.selection_toast_added
+    2 -> Res.string.selection_toast_subtracted
+    3 -> Res.string.selection_toast_intersected
+    else -> replace
+}
+
 sealed interface SavedSelectionEdit {
     data class Save(val name: String) : SavedSelectionEdit
     data class Load(val id: String, val mode: Int) : SavedSelectionEdit
@@ -61,12 +68,7 @@ class StudioSavedSelections {
             is SavedSelectionEdit.Update -> Res.string.selection_toast_updated
             is SavedSelectionEdit.Delete -> Res.string.selection_toast_deleted
             is SavedSelectionEdit.Rename -> null
-            is SavedSelectionEdit.Load -> when (action.mode) {
-                1 -> Res.string.selection_toast_added
-                2 -> Res.string.selection_toast_subtracted
-                3 -> Res.string.selection_toast_intersected
-                else -> Res.string.selection_toast_loaded
-            }
+            is SavedSelectionEdit.Load -> selectionResultMessage(action.mode, Res.string.selection_toast_loaded)
         }
         serial++
     }

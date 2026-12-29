@@ -1061,7 +1061,10 @@ internal class DesktopSession(
             else -> null
         }
         val targetId = targetIndex?.let { snapshot.getOrNull(it)?.id ?: return }
-        edit(selecting = change is LayerEdit.Select) {
+        var selectionResult: Int? = null
+        edit(selecting = change is LayerEdit.Select, onAccepted = {
+            selectionResult?.let { state.actions.selectedFromLayer(it, state.document.selection != null) }
+        }) {
             val current = workerDocument?.layers ?: return@edit true
             if (current.getOrNull(change.index)?.id != id) return@edit true
             if (change is LayerEdit.Opacity &&
@@ -1083,6 +1086,8 @@ internal class DesktopSession(
                     return@edit true
                 }
             }
+            // A valid selection can leave the outline unchanged. Stale rows above never produce a notice.
+            if (change is LayerEdit.FromLayer && change.showResult) selectionResult = change.mode
             applyLayerEdit(change)
         }
     }
@@ -1469,7 +1474,7 @@ internal class DesktopSession(
                 if (!state.available(command)) return
                 // Ctrl+A always replaces. The explicit layer action follows the selection panel's combine mode.
                 val mode = if (command == Command.SelectAll) 0 else state.selectionMode
-                layer(LayerEdit.FromLayer(state.document.active, mode))
+                layer(LayerEdit.FromLayer(state.document.active, mode, showResult = command == Command.LayerToSelection))
             }
             Command.IncreaseLayerOpacity, Command.DecreaseLayerOpacity -> {
                 if (state.available(command)) stepLayerOpacity(command == Command.IncreaseLayerOpacity)
@@ -1501,7 +1506,10 @@ internal class DesktopSession(
                 edit {
                     // Never turn a stale erase-selection request into a whole-layer clear.
                     val doc = workerDocument ?: return@edit true
-                    if (!target.matches(doc) || doc.selection == null) return@edit true
+                    // Undoing a rasterization keeps the row ID and selection but restores a fill layer.
+                    if (!target.matches(doc) || doc.selection == null || doc.current?.supportsPaint != true) {
+                        return@edit true
+                    }
                     if (Core.transformBounds(intArrayOf(doc.active), TransformSelection.Cut.code) == null) {
                         publish { state.actions.emptyEraseSelection() }
                         return@edit true

@@ -56,6 +56,12 @@ class StudioActions {
         Res.drawable.ic_clear_layer,
     )
 
+    fun selectedFromLayer(mode: Int, hasSelection: Boolean) = show(
+        if (hasSelection) selectionResultMessage(mode, Res.string.toast_selection_from_layer_success)
+        else Res.string.toast_selection_layer_empty,
+        Res.drawable.ic_select,
+    )
+
     fun emptySelection() = show(Res.string.toast_selection_empty_pixels, Res.drawable.ic_lasso)
 
     fun emptyEraseSelection() = show(Res.string.toast_selection_empty_pixels, Res.drawable.ic_erase)

@@ -321,7 +321,9 @@ sealed interface LayerEdit {
     data class Select(override val index: Int) : LayerEdit
     data class Reference(override val index: Int, val enabled: Boolean) : LayerEdit
     data class ColorLabel(override val index: Int, val label: Int) : LayerEdit
-    data class FromLayer(override val index: Int, val mode: Int = 0) : LayerEdit
+    data class FromLayer(
+        override val index: Int, val mode: Int = 0, val showResult: Boolean = true,
+    ) : LayerEdit
     data class Show(override val index: Int, val visible: Boolean) : LayerEdit
     data class Lock(override val index: Int, val locked: Boolean) : LayerEdit
     data class Blend(override val index: Int, val mode: LayerMode) : LayerEdit
@@ -1008,7 +1010,8 @@ class StudioState {
         Command.EraseSelection, Command.CopySelectionNew, Command.CutSelectionNew,
         Command.CopySelectionHere, Command.CutSelectionHere ->
             document.selection != null && document.editable && document.current?.targetAlphaLocked == false &&
-                document.current?.node?.maskSelected == false
+                document.current?.node?.maskSelected == false &&
+                (command != Command.EraseSelection || document.current?.supportsPaint == true)
         Command.Rasterize -> document.canRasterize(document.active)
         Command.MergeDown -> document.canMergeDown()
         Command.New, Command.Open, Command.Close, Command.Shortcuts, Command.Recovery, Command.Layouts,

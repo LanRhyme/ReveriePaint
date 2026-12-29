@@ -57,6 +57,12 @@ import com.reverie.paint.studio.resources.file_issue_changed
 import com.reverie.paint.studio.resources.gallery_copy_files_failed
 import com.reverie.paint.studio.resources.gallery_files_copied
 import com.reverie.paint.studio.resources.ic_erase
+import com.reverie.paint.studio.resources.ic_select
+import com.reverie.paint.studio.resources.selection_toast_added
+import com.reverie.paint.studio.resources.selection_toast_subtracted
+import com.reverie.paint.studio.resources.selection_toast_intersected
+import com.reverie.paint.studio.resources.toast_selection_from_layer_success
+import com.reverie.paint.studio.resources.toast_selection_layer_empty
 import com.reverie.paint.studio.resources.toast_selection_empty_pixels
 import com.reverie.paint.studio.resources.toast_undo_vertex
 import com.reverie.paint.studio.resources.shortcut_clipboard_unavailable
@@ -7197,6 +7203,59 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun eraseSelectionRejectsSolidAndPaintedFillsWithoutChangingPixelsOrHistory() {
+        prepareSelectionErase()
+        val region = assertNotNull(state.document.selection)
+        assertTrue(state.available(Command.EraseSelection))
+        event { state.shortcuts = StudioShortcuts.decode("selection_erase\tF5") }
+        edit { layer(LayerEdit.Node(0, NodeAction.AddFill, Color.Blue.toArgb(), "Sky")) }
+
+        fun checkProtected(kind: LayerKind, color: Color) {
+            val history = undoCount()
+            assertEquals(kind, state.document.current!!.node.kind)
+            assertEquals(region, state.document.selection)
+            assertFalse(state.available(Command.EraseSelection))
+            pressEditorKey(Key.F5)
+            assertEquals(Res.string.shortcut_unavailable, state.actions.message)
+            edit { command(Command.EraseSelection) }
+            assertEquals(history, undoCount())
+            assertEquals(region, state.document.selection)
+            assertEquals(kind, state.document.current!!.node.kind)
+            assertEquals(color.toArgb(), pixel(10, 10))
+            assertEquals(Color.Blue.toArgb(), pixel(2, 2))
+        }
+        checkProtected(LayerKind.Fill, Color.Blue)
+        edit {
+            state.color = Color.Green
+            state.diameter = 6f
+            down(10f, 10f, 1f, StudioTool.Brush)
+            up()
+        }
+        checkProtected(LayerKind.PaintedFill, Color.Green)
+    }
+
+    @Test
+    fun queuedUndoOfRasterizationCannotEraseASelectionOnTheRestoredFill() {
+        prepareSelectionErase()
+        val region = assertNotNull(state.document.selection)
+        edit { layer(LayerEdit.Node(0, NodeAction.AddFill, Color.Blue.toArgb(), "Sky")) }
+        val id = state.document.current!!.id
+        edit { command(Command.Rasterize) }
+        assertEquals(id, state.document.current!!.id)
+        assertTrue(state.available(Command.EraseSelection))
+        eraseSelectionInSameEvent { command(Command.Undo) }
+        assertEquals(id, state.document.current!!.id)
+        assertEquals(LayerKind.Fill, state.document.current!!.node.kind)
+        assertEquals(region, state.document.selection)
+        assertEquals(Color.Blue.toArgb(), pixel(10, 10))
+        assertTrue(state.document.canRedo)
+        edit { command(Command.Redo) }
+        eraseSelectionInSameEvent()
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        assertEquals(Color.Blue.toArgb(), pixel(2, 2))
+    }
+
+    @Test
     fun eraseSelectionReportsEmptyInkWithoutChangingHistoryOrClearingTheLayer() {
         prepareSelectionErase()
         val region = assertNotNull(state.document.selection)
@@ -7284,6 +7343,46 @@ class DesktopSessionTest {
         assertEquals(Color.Red.toArgb(), pixel(2, 2))
         edit { command(Command.Undo) }
         assertEquals(Color.Blue.toArgb(), pixel(10, 10))
+    }
+
+    @Test
+    fun explicitLayerSelectionReportsTheFinalResultWhileSelectAllStaysSilent() {
+        prepareSoftSelection()
+        assertEquals(Res.string.toast_selection_from_layer_success, state.actions.message)
+        assertEquals(Res.drawable.ic_select, state.actions.icon)
+        for ((mode, label) in listOf(
+            1 to Res.string.selection_toast_added,
+            3 to Res.string.selection_toast_intersected,
+            2 to Res.string.selection_toast_subtracted,
+        )) {
+            edit {
+                state.selectionMode = mode
+                command(Command.LayerToSelection)
+            }
+            assertNotNull(state.document.selection)
+            assertEquals(label, state.actions.message)
+            assertEquals(Res.drawable.ic_select, state.actions.icon)
+        }
+        edit { command(Command.SelectAll) }
+        assertNotNull(state.document.selection)
+        assertNull(state.actions.message) // Submitting a new action dismisses the previous notice.
+
+        edit { command(Command.AddLayer) }
+        val empty = state.document.active
+        edit { layer(LayerEdit.FromLayer(empty, 1)) }
+        assertNotNull(state.document.selection)
+        assertEquals(Res.string.selection_toast_added, state.actions.message)
+        edit { layer(LayerEdit.FromLayer(empty, 3)) }
+        assertNull(state.document.selection)
+        assertEquals(Res.string.toast_selection_layer_empty, state.actions.message)
+        assertEquals(Res.drawable.ic_select, state.actions.icon)
+        edit {
+            layer(LayerEdit.Node(empty, NodeAction.AddMask))
+            layer(LayerEdit.FromLayer(empty))
+        }
+        assertTrue(state.document.current!!.node.maskSelected)
+        assertNull(state.document.selection)
+        assertNull(state.actions.message) // The queued row now targets a mask.
     }
 
     private fun softSelectionAction(firstMode: Int? = null, action: DesktopSession.() -> Unit) {

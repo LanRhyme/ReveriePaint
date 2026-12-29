@@ -101,7 +101,7 @@ class StudioLayerTreeTest {
         val region = CanvasArea(1, 1, 3, 3)
         val commands = listOf(
             Command.Clear, Command.FlipLayerH, Command.FlipLayerV, Command.Transform, Command.Cut,
-            Command.EraseSelection, Command.CopySelectionHere, Command.CutSelectionHere,
+            Command.CopySelectionHere, Command.CutSelectionHere,
             Command.CopySelectionNew, Command.CutSelectionNew, Command.Filters, Command.Tone,
         )
         for (kind in listOf(LayerKind.Fill, LayerKind.PaintedFill, LayerKind.Pattern)) {
@@ -113,6 +113,7 @@ class StudioLayerTreeTest {
             assertEquals(editable, state.canDraw(erase = true))
             assertEquals(editable, single.canClearFromDrawer(0))
             assertFalse(layer.supportsPaint)
+            assertFalse(state.available(Command.EraseSelection), kind.name)
             assertTrue(single.structured)
             assertFalse(single.independentFrames)
             assertTrue(state.available(Command.Rasterize))
