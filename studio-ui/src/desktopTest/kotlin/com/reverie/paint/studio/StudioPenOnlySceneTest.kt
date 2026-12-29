@@ -24,6 +24,7 @@ class StudioPenOnlySceneTest {
     private val commands = mutableListOf<Command>()
     private var moves = 0
     private var ends = 0
+    private var cancels = 0
     private var picks = 0
     private var selected: Offset? = null
     private val input = object : CanvasInput {
@@ -33,7 +34,7 @@ class StudioPenOnlySceneTest {
             starts += tool to isStylus
         }
         override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) { moves++ }
-        override fun cancel() = Unit
+        override fun cancel() { cancels++ }
         override fun up() { ends++ }
         override fun upForDoubleTap(): CanvasTap = fail("An empty tap cannot roll back a stroke")
         override fun longPressPick(x: Float, y: Float) { picks++ }
@@ -213,6 +214,64 @@ class StudioPenOnlySceneTest {
         assertEquals(1, moves)
         assertEquals(1, ends)
         assertEquals(0f, view.panX)
+    }
+
+    @Test fun penStartsBeforeAPendingFingerCanTriggerTheLongPressPicker() = scene {
+        state.penOnlyMode = false
+        state.sampling.longPressAction = CanvasLongPress.Eyedropper
+        val palm = finger(320)
+        val pen = finger(440, 2, type = PointerType.Stylus)
+        send(PointerEventType.Press, 10, palm)
+        assertNotNull(state.keyboard.pendingPress)
+        send(PointerEventType.Press, 20, palm, pen)
+        assertNull(state.keyboard.pendingPress)
+        assertEquals(listOf(StudioTool.Brush to true), starts)
+        send(PointerEventType.Release, 30, finger(320, down = false), pen)
+        assertEquals(0, ends)
+        send(PointerEventType.Release, 40, finger(440, 2, false, PointerType.Stylus))
+        assertEquals(1, ends)
+        assertEquals(0, picks)
+    }
+
+    @Test fun penTakesOverATouchSeedAndTheRestingFingerCannotCommitIt() = scene {
+        state.penOnlyMode = false
+        fun pen(x: Int, pressed: Boolean = true) = finger(x, 2, pressed, PointerType.Stylus)
+        var time = 0L
+        fun event(type: PointerEventType, vararg points: ComposeScenePointer) {
+            time += 10
+            send(type, time, *points)
+        }
+        for (tool in listOf(StudioTool.Fill, StudioTool.MagicWand, StudioTool.SelectSimilar)) {
+            state.tool = tool
+            fun tolerance() = if (tool == StudioTool.Fill) state.sampling.fill.tolerance else state.selectionOptions.tolerance
+            for (preview in listOf(false, true)) {
+                val original = tolerance()
+                val before = ends
+                val cancelled = cancels
+                starts.clear()
+                event(PointerEventType.Press, finger(320))
+                if (preview) {
+                    event(PointerEventType.Move, finger(332))
+                    event(PointerEventType.Move, finger(357))
+                    assertEquals(original + 10, tolerance())
+                }
+                val palm = finger(if (preview) 357 else 320)
+                event(PointerEventType.Press, palm, pen(440))
+                assertEquals(listOf(tool to false, tool to true), starts)
+                assertEquals(cancelled + 1, cancels)
+                assertEquals(original, tolerance())
+                assertFalse(state.toleranceDrag.visible)
+                event(PointerEventType.Move, palm, pen(452))
+                event(PointerEventType.Move, palm, pen(457))
+                assertEquals(original + 2, tolerance())
+                event(PointerEventType.Release, palm, pen(457, false))
+                assertEquals(before + 1, ends)
+                event(PointerEventType.Release, finger(320, down = false))
+                assertEquals(before + 1, ends)
+                assertEquals(original + 2, tolerance())
+                assertFalse(state.toleranceDrag.active)
+            }
+        }
     }
 
     @Test fun mousePenAndEraserStillDrawAndDisablingPenModeRestoresFingerInk() = scene {

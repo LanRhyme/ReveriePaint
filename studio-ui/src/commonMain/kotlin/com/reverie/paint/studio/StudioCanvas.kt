@@ -519,12 +519,17 @@ private fun Modifier.canvasInput(
                         rotation = null
                         zoom = null
                     }
-                    // A palm can rest on the canvas before the pen lands. Give the new pen
-                    // the same down event, without allowing the pending finger hold to fire.
-                    if (gesture == Gesture.Finger && (!state.keyboard.contact ||
+                    // Discard a palm's pending brush press or tolerance preview before routing the same down to the pen.
+                    val penTakesTouch = (gesture == Gesture.Pending || gesture == Gesture.Draw && adjusting) &&
+                        event.changes.size > 1 &&
+                        event.changes.any { it.id == pointer && it.type == PointerType.Touch } &&
+                        event.changes.any {
+                            (it.type == PointerType.Stylus || it.type == PointerType.Eraser) && it.changedToDown()
+                        }
+                    if (penTakesTouch || gesture == Gesture.Finger && (!state.keyboard.contact ||
                             event.changes.any { it.type != PointerType.Touch && it.pressed })
                     ) {
-                        taps.cancel()
+                        cancelDraw()
                         state.keyboard.up()
                         gesture = Gesture.None
                         cursor.clear()
