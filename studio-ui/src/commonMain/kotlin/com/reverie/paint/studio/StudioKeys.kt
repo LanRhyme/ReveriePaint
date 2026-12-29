@@ -102,7 +102,6 @@ fun studioKey(
     }
     if (drawing || state.busy) return false
     if (event.key == Key.Escape && !event.isCtrlPressed && !event.isShiftPressed) {
-        if (!state.keyboard.beginCanvasBack()) return true
         when {
             state.tool != StudioTool.Brush -> state.tool = StudioTool.Brush
             state.backKeyAction == BackKeyAction.OPEN_SETTINGS -> (state.openWorkspaceMenu ?: return false)()

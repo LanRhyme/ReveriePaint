@@ -4400,8 +4400,13 @@ class DesktopSessionTest {
     @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
     @Test
     fun escapeClosesPanelThenReturnsToBrushBeforeAskingToLeaveAModifiedCanvas() {
-        fun down() = controller.key(KeyEvent(Key.Escape, KeyEventType.KeyDown))
-        fun up() = controller.key(KeyEvent(Key.Escape, KeyEventType.KeyUp))
+        val escape = DesktopEscapeKey { true }
+        fun down() = escape.dispatchKeyEvent(escapeEvent(pressed = true)) ||
+            controller.key(KeyEvent(Key.Escape, KeyEventType.KeyDown))
+        fun up() {
+            assertFalse(escape.dispatchKeyEvent(escapeEvent(pressed = false)))
+            controller.key(KeyEvent(Key.Escape, KeyEventType.KeyUp))
+        }
         edit {
             session.down(80f, 45f, 1f, StudioTool.Brush)
             session.move(120f, 45f, 1f)

@@ -126,12 +126,14 @@ fun main(args: Array<String>) {
             },
         ) {
             DisposableEffect(window) {
+                val escape = window.installEscapeKey()
                 controller.owner = window
                 window.minimumSize = Dimension(minOf(800, area.width), minOf(540, area.height))
                 val oldTarget = window.contentPane.dropTarget
                 window.contentPane.dropTarget = FileDropTarget(controller)
                 onDispose {
                     window.contentPane.dropTarget = oldTarget
+                    escape.close()
                     controller.owner = null
                 }
             }
