@@ -21,6 +21,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
+import java.util.Base64
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -74,13 +75,110 @@ class DocumentFilesTest {
             assertReject(damaged)
             assertContentEquals(tile, Core.fillLayerPattern(1))
         }
-        assertFailsWith<IOException> { DocumentFiles.save(directory.resolve("unsupported.revp")) }
+        val copy = directory.resolve("expanded.revp")
+        DocumentFiles.save(copy)
+        assertTrue(DocumentFiles.open(copy))
+        assertContentEquals(tile, Core.fillLayerPattern(1))
+        assertContentEquals(IntArray(21) { tile[it / 7 % 2 * 3 + it % 7 % 3] }, readPixels(1))
         assertTrue(Core.editNode(1, NodeAction.SetFill, -1))
         DocumentFiles.save(file)
         assertTrue(DocumentFiles.open(file))
         assertEquals(LayerKind.Fill, Core.info().layers[1].node.kind)
         assertTrue(readPixels(1).all { it == -1 })
         ZipFile(file).use { assertEquals(null, it.getEntry(path)) }
+    }
+
+    @Test
+    fun `REVP generator retains the complete tile and validates its raster backup before overwrite`() {
+        val tile = intArrayOf(-1, 0, 0x80ff0000.toInt(), -2, -3, -4)
+        assertTrue(Core.newDocument(2, 1, 0))
+        assertTrue(Core.editNode(0, NodeAction.AddFill, -1, "Pattern"))
+        assertTrue(Core.setFillLayerPattern(1, 3, 2, tile))
+        val file = directory.resolve("small.revp")
+        DocumentFiles.save(file)
+        val entries = ZipFile(file).use { zip ->
+            zip.entries().asSequence().associate { it.name to zip.readEntry(it.name) }
+        }
+        assertFalse(entries.keys.any { it.startsWith("data/") })
+        val generator = JdkProjectXml.read(entries.getValue("layers.xml"), "layers").nodes("generatorlayer").single()
+        assertEquals("layer_002.png", generator.getAttribute("filename"))
+        val encoded = generator.getAttribute("pattern_png")
+        val decoded = ImageIO.read(Base64.getDecoder().decode(encoded).inputStream())
+        assertContentEquals(tile, decoded.getRGB(0, 0, 3, 2, null, 0, 3))
+        assertTrue(Core.newDocument(5, 5))
+        assertTrue(DocumentFiles.open(file))
+        assertContentEquals(tile, Core.fillLayerPattern(1))
+        assertContentEquals(tile.copyOf(2), readPixels(1))
+        val damaged = directory.resolve("inconsistent.revp")
+        val xml = entries.getValue("layers.xml").decodeToString()
+        val different = Base64.getEncoder().encodeToString(png(3, 2, -1))
+        for (archive in listOf(
+            entries - "layer_002.png",
+            entries + ("layer_002.png" to png(2, 1, 0)),
+            entries + ("layers.xml" to xml.replace(encoded, different).encodeToByteArray()),
+            entries + ("data/pattern1.png" to png(3, 2, -1)),
+        )) {
+            damaged.archive(*archive.toList().toTypedArray())
+            assertReject(damaged)
+            assertContentEquals(tile, Core.fillLayerPattern(1))
+        }
+        assertTrue(Core.resizeCanvas(7, 3, 0, 0))
+        DocumentFiles.save(file)
+        assertTrue(DocumentFiles.open(file))
+        assertContentEquals(IntArray(21) { tile[it / 7 % 2 * 3 + it % 7 % 3] }, readPixels(1))
+    }
+
+    @Test
+    fun `Android RGB generator imports as a copy and keeps the real paper index`() {
+        val file = directory.resolve("Android.revp")
+        val image = BufferedImage(3, 1, BufferedImage.TYPE_INT_RGB)
+        val tile = intArrayOf(-1, -2, -3)
+        image.setRGB(0, 0, 3, 1, tile, 0, 3)
+        val bytes = ByteArrayOutputStream().apply { ImageIO.write(image, "png", this) }.toByteArray()
+        val tree = """
+            <layers>
+              <paintlayer filename="layer_000.png" background="1" locked="1" alpha_locked="1" name="纸"/>
+              <generatorlayer filename="layer_001.png" name="墨" opacity="128" compositeop="normal"
+                  color_argb="4294967295" pattern_png="${Base64.getEncoder().encodeToString(bytes)}"/>
+            </layers>
+        """.trimIndent()
+        val meta = JSONObject(androidMeta)
+        meta.getJSONArray("layers").getJSONObject(1).put("nodeType", 2)
+        val full = BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB).apply {
+            for (y in 0..1) setRGB(0, y, 2, 1, tile, 0, 2)
+        }
+        file.archive(
+            "meta.json" to meta.toString().toByteArray(), "layers.xml" to tree.toByteArray(),
+            "layer_000.png" to png(2, 2, -1),
+            "layer_001.png" to ByteArrayOutputStream().apply { ImageIO.write(full, "png", this) }.toByteArray(),
+        )
+        assertFalse(DocumentFiles.open(file))
+        assertContentEquals(tile, Core.fillLayerPattern(1))
+        assertSaveProtected(file)
+        val copy = directory.resolve("desktop.revp")
+        DocumentFiles.save(copy)
+        assertTrue(DocumentFiles.open(copy))
+        assertContentEquals(tile, Core.fillLayerPattern(1))
+        assertEquals(2, Core.info().layers.size)
+        assertEquals(128, Core.info().layers[1].opacity)
+    }
+
+    @Test
+    fun `oversized inline patterns keep the prior REVP intact and still save to ORA`() {
+        assertTrue(Core.newDocument(2, 1, 0))
+        assertTrue(Core.editNode(0, NodeAction.AddFill, -1, "Noise"))
+        val file = directory.resolve("prior.revp")
+        DocumentFiles.save(file)
+        val before = file.readBytes()
+        val random = kotlin.random.Random(42)
+        val tile = IntArray(800 * 800) { random.nextInt() or 0xff000000.toInt() }
+        assertTrue(Core.setFillLayerPattern(1, 800, 800, tile))
+        assertEquals(FileError.LIMIT, assertFailsWith<FileFailure> { DocumentFiles.save(file) }.issue)
+        assertContentEquals(before, file.readBytes())
+        val full = directory.resolve("large.ora")
+        DocumentFiles.save(full)
+        assertTrue(DocumentFiles.open(full))
+        assertContentEquals(tile, Core.fillLayerPattern(1))
     }
 
     @Test

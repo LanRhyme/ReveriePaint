@@ -27,6 +27,7 @@ import java.awt.image.BufferedImage
 import java.awt.image.DataBuffer
 import java.awt.image.DataBufferInt
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
@@ -210,10 +211,15 @@ private class LayerReader(private val zip: ZipFile, private val format: RasterFo
 
     // A reader without the extension sees the full layer. Reject conflicts before opening or overwriting.
     private fun readPattern(index: Int, w: Int, h: Int, projection: IntArray): IntArray {
-        val png = zip.readEntry(oraPatternPath(index), w * h * 5 + MAX_MANIFEST_BYTES)
+        val png = if (revp) project.sources[index].patternPng ?: fail(FileError.DAMAGED)
+        else zip.readEntry(oraPatternPath(index), w * h * 5 + MAX_MANIFEST_BYTES)
         val tile = MemoryCacheImageInputStream(ByteArrayInputStream(png)).use { input ->
-            valid(input.checkPng(w, h))
-            readImage(input, true, w, h).getRGB(0, 0, w, h, null, 0, w)
+            // Android imports can carry RGB or PNG metadata. Never strip it on an in-place save.
+            val replaceable = input.checkPng(w, h)
+            valid(replaceable || (revp && !project.editable))
+            val bitmap = readImage(input, true, w, h)
+            valid(bitmap.width == w && bitmap.height == h)
+            bitmap.getRGB(0, 0, w, h, null, 0, w)
         }
         for (y in 0 until height) {
             val row = y % h * w
@@ -254,7 +260,10 @@ internal fun writeProject(
         transfer(Core.readLayer(0, argb))
         argb.all { it == -1 }
     } else false
-    archiveCodec.writeManifest(zip, format, document, metadata, useExistingPaper = existingPaper)
+    archiveCodec.writeManifest(zip, format, document, metadata, useExistingPaper = existingPaper) { index ->
+        val bitmap = patternBitmap(index, info)
+        ByteArrayOutputStream().apply { writePng(this, bitmap) }.toByteArray()
+    }
     // PNGs are already compressed. Reuse one transfer buffer for all layers.
     zip.setLevel(Deflater.NO_COMPRESSION)
     val offset = if (revp && !existingPaper) 1 else 0
@@ -267,12 +276,7 @@ internal fun writeProject(
         if (index != 0 || !existingPaper) transfer(Core.readLayer(index, argb))
         zip.png(format.layerPath(index + offset), image)
         val node = info.layers[index].node
-        if (node.kind == LayerKind.Pattern) {
-            val tile = Core.fillLayerPattern(index) ?: fail(FileError.WRITE)
-            val bitmap = BufferedImage(node.patternWidth, node.patternHeight, BufferedImage.TYPE_INT_ARGB)
-            bitmap.setRGB(0, 0, bitmap.width, bitmap.height, tile, 0, bitmap.width)
-            zip.png(oraPatternPath(index), bitmap)
-        }
+        if (!revp && node.kind == LayerKind.Pattern) zip.png(oraPatternPath(index), patternBitmap(index, info))
         if (node.hasMask) {
             transfer(Core.readLayer(index, argb, mask = true))
             zip.png(oraMaskPath(index), image)
@@ -294,6 +298,14 @@ internal fun writeProject(
 
 private fun checkSelectionMask(mask: ByteArray, area: Int) {
     valid(mask.size == area && mask.any { it != 0.toByte() })
+}
+
+private fun patternBitmap(index: Int, info: DocumentInfo): BufferedImage {
+    val node = info.layers[index].node
+    val tile = Core.fillLayerPattern(index) ?: fail(FileError.WRITE)
+    return BufferedImage(node.patternWidth, node.patternHeight, BufferedImage.TYPE_INT_ARGB).apply {
+        setRGB(0, 0, width, height, tile, 0, width)
+    }
 }
 
 private fun ZipOutputStream.png(name: String, image: BufferedImage) {

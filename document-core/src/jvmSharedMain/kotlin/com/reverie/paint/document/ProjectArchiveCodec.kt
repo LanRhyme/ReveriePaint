@@ -45,8 +45,6 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         }
         limits.validate(project, format)
         val selections = project.selectionSlots
-        val patterns = project.document.layers.count { it.node.kind == LayerKind.Pattern }
-        if (zip.size() > baseEntries + selections.size + patterns) fail(ProjectIssue.LIMIT)
         val known = mutableSetOf("mimetype", format.preview, format.thumbnail)
         when (format) {
             RasterFormat.REVP -> known.addAll(listOf(RevpManifest.ENTRY, "layers.xml"))
@@ -54,9 +52,16 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         }
         val paths = project.sources.mapNotNullTo(mutableSetOf()) { it.path.takeIf(String::isNotEmpty) }
         project.sources.mapNotNullTo(paths) { it.maskPath }
-        project.document.layers.forEachIndexed { index, layer ->
-            if (layer.node.kind == LayerKind.Pattern) paths.add(oraPatternPath(index))
+        var tileEntries = 0
+        if (format == RasterFormat.ORA) {
+            project.document.layers.forEachIndexed { index, layer ->
+                if (layer.node.kind == LayerKind.Pattern) {
+                    paths.add(oraPatternPath(index))
+                    tileEntries++
+                }
+            }
         }
+        if (zip.size() > baseEntries + selections.size + tileEntries) fail(ProjectIssue.LIMIT)
         if (project.syntheticPaper) paths.add(format.layerPath(0))
         for (index in selections.indices) valid(paths.add(selectionPath(index)))
         valid(files.containsAll(paths) && paths.none { it in known })
@@ -70,13 +75,17 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
     fun writeManifest(zip: ZipOutputStream, format: RasterFormat, document: RasterDocument, createdTime: Long? = null) =
         writeManifest(zip, format, document, RasterMetadata(createdTime = createdTime))
 
+    /** REVP requests tiles by the original document index, before inserting any synthetic paper. */
     fun writeManifest(
         zip: ZipOutputStream, format: RasterFormat, document: RasterDocument, metadata: RasterMetadata,
-        useExistingPaper: Boolean = false,
+        useExistingPaper: Boolean = false, patternPng: ((Int) -> ByteArray)? = null,
     ) {
         limits.validate(document)
         if (useExistingPaper) valid(format == RasterFormat.REVP && document.canUseRevpBackground())
-        supported(format == RasterFormat.ORA || document.layers.all { it.node.revpCompatible })
+        if (format == RasterFormat.REVP) {
+            supported(document.layers.all { it.node.revpCompatible })
+            supported(patternPng != null || document.layers.none { it.node.kind == LayerKind.Pattern })
+        }
         val mime = format.mime.encodeToByteArray()
         zip.putNextEntry(ZipEntry("mimetype").apply {
             method = ZipEntry.STORED
@@ -86,7 +95,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         zip.write(mime)
         zip.closeEntry()
         when (format) {
-            RasterFormat.REVP -> writeRevp(zip, document, metadata, useExistingPaper)
+            RasterFormat.REVP -> writeRevp(zip, document, metadata, useExistingPaper, patternPng)
             RasterFormat.ORA -> writeOra(zip, document, metadata)
         }
     }

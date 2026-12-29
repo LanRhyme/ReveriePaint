@@ -61,7 +61,8 @@ class PatternLayerArchiveTest {
         assertEquals(2048, node.patternWidth)
         assertEquals(7, node.patternHeight)
         assertTrue(node.fill && node.rasterizable && solid.node.fill)
-        assertFalse(node.revpCompatible)
+        assertFalse(node.revpCompatible) // Nested under a group.
+        assertTrue(tile.node.revpCompatible)
     }
 
     @Test

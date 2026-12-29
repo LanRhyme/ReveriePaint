@@ -83,18 +83,26 @@ private fun checkStaticProject(meta: JSONObject) {
     }
 }
 
-private fun readRevpLayer(layer: JSONObject, index: Int, xml: Element?): RasterLayer {
+private fun readRevpLayer(layer: JSONObject, index: Int, xml: Element?, patternPng: ByteArray?): RasterLayer {
     valid(layer.int("index", index) == index)
     val type = layer.int("nodeType", 0)
     supported((type == 0 || type == FILL || type == ADJUSTMENT) && layer.int("depth", 0) == 0)
     // The flat metadata lacks fill colors and filter parameters. Never infer either from the PNG.
     valid((type == ADJUSTMENT) == (xml?.tagName == ADJUSTMENT_TAG))
-    if (xml != null) {
-        supported(!xml.hasAttribute("color_argb") && !xml.hasAttribute("pattern_png"))
+    if (patternPng != null) {
+        valid(type == FILL && index > 0 && xml?.tagName == GENERATOR_TAG)
+        val generator = checkNotNull(xml)
+        valid(paintFillAttributes.none { generator.hasAttribute(it) })
+        valid(revpAdjustmentAttributes.none { generator.hasAttribute(it) })
+        supported(generator.int("x", 0) == 0 && generator.int("y", 0) == 0)
+    } else if (xml != null) {
+        supported(revpPatternAttributes.none { xml.hasAttribute(it) })
         valid(xml.attr("is_fill", "0") == (type == FILL).bit().toString())
         valid(xml.hasAttribute("fill_color") == (type == FILL))
     }
-    val node = if (type == ADJUSTMENT) {
+    val node = if (patternPng != null) {
+        LayerNode(LayerKind.Pattern, argument = patternPng.revpPatternSize())
+    } else if (type == ADJUSTMENT) {
         valid(index > 0 && xml != null && !xml.hasAttribute("filename"))
         checkNotNull(xml).readRevpAdjustment()
     } else {
@@ -194,7 +202,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     if (list.length() !in 1..limits.maxLayers + 1) fail(ProjectIssue.LIMIT)
     val tree = zip.getEntry("layers.xml")?.let { xml.read(zip.readEntry(it.name), "layers") }
     supported(tree?.hasAttribute("raster") != true)
-    val nodes = tree?.children("paintlayer", limits.maxLayers + 1, ADJUSTMENT_TAG)
+    val nodes = tree?.children("paintlayer", limits.maxLayers + 1, ADJUSTMENT_TAG, GENERATOR_TAG)
     valid(nodes == null || nodes.size == list.length())
     val desktop = meta.optString("appName") == DESKTOP_APP
     val metadata = manifest.properties()
@@ -213,10 +221,13 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     }
     var editable = desktop && keys - revpStatsFields == fields && metadata.completeFor(meta) &&
         tree != null && !tree.hasAttributes()
+    val patterns = arrayOfNulls<ByteArray>(list.length())
     val layers = MutableList(list.length()) { i ->
         val json = list.getJSONObject(i)
         val id = ids.getOrNull(i)
-        val layer = readRevpLayer(json, i, nodes?.get(i)).copy(
+        val element = nodes?.get(i)
+        if (element?.tagName == GENERATOR_TAG) patterns[i] = element.readRevpPattern()
+        val layer = readRevpLayer(json, i, element, patterns[i]).copy(
             isReference = id != null && id == reference, uuid = id,
         )
         if (nodes != null) {
@@ -232,6 +243,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
             val allowed = when {
                 layer.node.adjustment -> common - "filename" + revpAdjustmentAttributes
                 layer.node.revpPaintFill -> common + paintFillAttributes
+                layer.node.kind == LayerKind.Pattern -> common + revpPatternAttributes
                 else -> common
             }
             editable = editable && x == 0 && y == 0 && nodes[i].onlyAttributes(allowed) &&
@@ -269,7 +281,8 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     val project = RasterProject(
         document,
         (start..layers.lastIndex).map { index ->
-            LayerSource(if (REVP.hasLayerPixels(layers[index].node)) REVP.layerPath(index) else "")
+            val path = if (REVP.hasLayerPixels(layers[index].node)) REVP.layerPath(index) else ""
+            LayerSource(path, patternPng = patterns[index])
         },
         editable && (synthetic || existingPaper) && metadata.createdTime != null && meta.opt("createdTime") is Number,
         syntheticPaper = synthetic, metadata = metadata,
@@ -282,6 +295,7 @@ private fun Boolean.bit() = if (this) 1 else 0
 /** Keep both Android's flat compatibility metadata and its current tree in lockstep. */
 internal fun ProjectArchiveCodec.writeRevp(
     zip: ZipOutputStream, info: RasterDocument, metadata: RasterMetadata, useExistingPaper: Boolean,
+    patternPng: ((Int) -> ByteArray)?,
 ) {
     val layers = if (useExistingPaper) info.layers else listOf(paper) + info.layers
     val selected = if (useExistingPaper) info.active else info.active + 1
@@ -325,21 +339,29 @@ internal fun ProjectArchiveCodec.writeRevp(
                 put("isStrokeLayer", false)
                 put("nodeType", when {
                     layer.node.adjustment -> ADJUSTMENT
-                    layer.node.revpPaintFill -> FILL
+                    layer.node.fill -> FILL
                     else -> 0
                 })
             }
         }))
     }
     zip.metadata(RevpManifest.ENTRY, meta.toString().encodeToByteArray())
+    val patterns = RevpPatternWriter(patternPng)
     zip.metadata("layers.xml", xml.write("layers") {
         layers.forEachIndexed { index, layer ->
-            child(if (layer.node.adjustment) ADJUSTMENT_TAG else "paintlayer") {
+            val tag = when {
+                layer.node.adjustment -> ADJUSTMENT_TAG
+                layer.node.kind == LayerKind.Pattern -> GENERATOR_TAG
+                else -> "paintlayer"
+            }
+            child(tag) {
                 setLayerName(layer.name)
                 if (layer.colorLabel != 0) setAttribute("color_label", layer.colorLabel.toString())
                 if (layer.node.adjustment) writeRevpAdjustment(layer.node)
                 else setAttribute("filename", REVP.layerPath(index))
-                if (layer.node.revpPaintFill) {
+                if (layer.node.kind == LayerKind.Pattern) {
+                    patterns.write(this, layer.node, if (useExistingPaper) index else index - 1)
+                } else if (layer.node.revpPaintFill) {
                     setAttribute("is_fill", "1")
                     setAttribute("fill_color", layer.node.argument.toUInt().toString())
                 }

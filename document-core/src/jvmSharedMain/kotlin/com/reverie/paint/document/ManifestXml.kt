@@ -26,14 +26,14 @@ internal fun Element.setLayerName(name: String) {
 }
 
 internal fun Element.children(
-    tag: String? = null, limit: Int = 1, alternateTag: String? = null,
+    tag: String? = null, limit: Int = 1, vararg alternateTags: String,
 ): List<Element> = buildList {
     val nodes = childNodes
     for (i in 0 until nodes.length) {
         val node = nodes.item(i)
         when (node.nodeType) {
             Node.ELEMENT_NODE -> {
-                supported(node.nodeName == tag || node.nodeName == alternateTag)
+                supported(node.nodeName == tag || node.nodeName in alternateTags)
                 if (size >= limit) fail(ProjectIssue.LIMIT)
                 add(node as Element)
             }

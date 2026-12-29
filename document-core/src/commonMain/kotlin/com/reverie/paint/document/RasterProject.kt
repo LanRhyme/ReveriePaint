@@ -30,13 +30,17 @@ internal val LayerNode.revpPaintFill get() = kind == LayerKind.Fill || kind == L
 
 /** Static REVP nodes supported by both the native Android loader and desktop engine. */
 val LayerNode.revpCompatible: Boolean
-    get() = depth == 0 && !hasMask && (paint || adjustment || revpPaintFill)
+    get() = depth == 0 && !hasMask && (paint || adjustment || fill)
 
 /** ORA uses a transparent compatibility PNG for filters. REVP has no such entry. */
 fun RasterFormat.hasLayerPixels(node: LayerNode) = !node.group && !(this == RasterFormat.REVP && node.adjustment)
 
 /** A node without a raster payload occupies its original index with an empty path. */
-data class LayerSource(val path: String, val x: Int = 0, val y: Int = 0, val maskPath: String? = null)
+data class LayerSource(
+    val path: String, val x: Int = 0, val y: Int = 0, val maskPath: String? = null,
+    /** REVP embeds the source tile in layers.xml. The separate layer PNG is its full canvas projection. */
+    val patternPng: ByteArray? = null,
+)
 
 fun oraMaskPath(index: Int) = "data/mask$index.png"
 
@@ -142,10 +146,9 @@ data class RasterLimits(
             else valid(source.path.isEmpty())
             valid(node.hasMask == (source.maskPath != null))
             source.maskPath?.let { valid(it.isNotEmpty() && paths.add(it)) }
-            if (node.kind == LayerKind.Pattern) {
-                supported(format == RasterFormat.ORA)
-                valid(paths.add(oraPatternPath(index)))
-            }
+            val pattern = node.kind == LayerKind.Pattern
+            valid((source.patternPng != null) == (pattern && format == RasterFormat.REVP))
+            if (pattern && format == RasterFormat.ORA) valid(paths.add(oraPatternPath(index)))
             if (!node.paint || node.hasMask || node.hasText) supported(source.x == 0 && source.y == 0)
             supported(source.x in 0 until document.width && source.y in 0 until document.height)
         }
