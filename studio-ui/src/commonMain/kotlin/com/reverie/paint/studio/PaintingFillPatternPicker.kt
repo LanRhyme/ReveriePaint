@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -226,9 +227,11 @@ private fun PatternThumbnail(
                 )
             }
         }
+        // Keep thumbnail rows aligned when Latin glyphs resolve to a shorter fallback font.
+        val labelHeight = with(LocalDensity.current) { 20.sp.toDp() }
         Text(
-            file.name, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp),
+            file.name.take(24), color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp).heightIn(min = labelHeight).wrapContentHeight(),
         )
     }
 }

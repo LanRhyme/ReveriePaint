@@ -1,20 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.Density
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
+import com.reverie.paint.studio.home.PaintingTheme
 import com.reverie.paint.studio.home.StudioTheme
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import kotlin.test.*
+import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoStyle
 
 class StudioPatternLayerSceneTest {
     private val edits = mutableListOf<LayerEdit>()
@@ -31,6 +37,35 @@ class StudioPatternLayerSceneTest {
         color = Color.Blue
         colorTab = StudioColorTab.Palette
         sampling.pattern = bucket
+    }
+
+    @Test fun fillTilesKeepUniformRowsAndLoadTheOriginalIdForShortenedNames() {
+        val longName = "abcdefghijklmnopqrstuvwxy.png"
+        val tiles = List(8) { i -> FillPatternEntry("id-$i", if (i == 4) longName else "Ink $i", false) }
+        for (scale in listOf(1f, 1.5f)) {
+            var loaded: String? = null
+            val library = FillPatternLibrary(
+                list = { tiles }, thumbnail = { source }, load = { loaded = it; source },
+                preview = { it }, scaled = { image, _, _ -> image },
+            )
+            Panel(950, 800) {
+                PaintingTheme(RevoStyle(motion = RevoMotion.Off)) {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, fontScale = scale)) {
+                        PaintingFillPatternPicker(library, {}, {})
+                    }
+                }
+            }.use { panel ->
+                panel.settleDialog()
+                val first = panel.text("Ink 0").boundsInRoot.center
+                val second = panel.text(longName.take(24)).boundsInRoot.center
+                assertEquals(first.x, second.x, 1f)
+                // Cell width includes the thumbnail padding. Leave 4 dp above the name and 12 dp between rows.
+                val pitch = panel.text("Ink 1").boundsInRoot.center.x - first.x
+                assertTrue(second.y - first.y >= pitch + 4f + 20f * scale - 1f, "scale=$scale $first $second $pitch")
+                panel.click(second.x, second.y)
+                assertEquals("id-4", loaded)
+            }
+        }
     }
 
     private fun panel(onScale: () -> Unit = {}): Panel {
