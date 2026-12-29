@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -92,6 +93,9 @@ private data class GalleryFrame(
     val filtered: Boolean,
 )
 
+// A refresh must never turn a batch move into a partial move or a standalone folder creation.
+private class GalleryFolderRequest(val keys: Set<String> = emptySet(), val creating: Boolean = false)
+
 @Composable
 fun HomeGallery(
     artworks: List<HomeArtwork>,
@@ -146,8 +150,10 @@ fun HomeGallery(
     var confirm by remember { mutableStateOf(false) }
     var menu by remember(current) { mutableStateOf<String?>(null) }
     var dialog by remember(current) { mutableStateOf<GalleryItemDialog?>(null) }
-    var creating by remember { mutableStateOf(false) }
-    var moving by remember { mutableStateOf(false) }
+    var folderRequest by remember(folders, current) { mutableStateOf<GalleryFolderRequest?>(null) }
+    val request = folderRequest
+    val creating = request?.creating == true
+    val moving = request != null && request.keys.isNotEmpty()
     val entries = remember(
         artworks, query, preferences.sort, current, folders.folders, folders.membership, folders.covers,
     ) {
@@ -156,7 +162,8 @@ fun HomeGallery(
     val keys = remember(entries) { entries.mapTo(mutableSetOf()) { it.artwork.key } }
     // Animated tabs retain the outgoing gallery. Cancel its pending menu action on navigation,
     // independently of individual tiles being recycled or moved by the next thumbnail batch.
-    val menuScope = key(current, isGalleryActive()) { rememberCoroutineScope() }
+    val galleryActive = isGalleryActive()
+    val menuScope = key(folders, current, galleryActive) { rememberCoroutineScope() }
     val delayMenuOpen = menuWaveEnabled && RevoTheme.motion != RevoMotion.Off
     val latestKeys by rememberUpdatedState(keys)
     val latestOpen by rememberUpdatedState(onOpen)
@@ -182,7 +189,20 @@ fun HomeGallery(
         selecting = false
         selected = GallerySelection()
         confirm = false
-        moving = false
+        folderRequest = null
+    }
+
+    fun dismissFolderDialog() {
+        if (folderRequest !== request) return
+        folderRequest = if (request != null && creating && moving) GalleryFolderRequest(request.keys) else null
+    }
+
+    fun requestActive() = folderRequest === request && menuScope.isActive &&
+        current == folders.current && isGalleryActive()
+
+    fun moveFailed() {
+        stopSelecting()
+        notify(GalleryNotice(Res.string.gallery_move_failed))
     }
 
     fun stopSearching() {
@@ -190,12 +210,14 @@ fun HomeGallery(
         query = ""
     }
 
-    LaunchedEffect(keys) {
-        selected = selected.visibleIn(keys)
-        if (selection.isEmpty()) {
-            moving = false
-            confirm = false
+    LaunchedEffect(keys, galleryActive) {
+        if (!isGalleryActive()) {
+            folderRequest = null
+        } else if (folderRequest?.keys?.any { it !in keys } == true) {
+            moveFailed()
         }
+        selected = selected.visibleIn(keys)
+        if (selection.isEmpty()) confirm = false
         if (menu?.let(keys::contains) == false) menu = null
         if (dialog?.key?.let(keys::contains) == false) dialog = null
     }
@@ -207,14 +229,13 @@ fun HomeGallery(
     val overlay by rememberUpdatedState(onOverlayChange)
     val back by rememberUpdatedState(registerBack)
     val dragging = drag.source != null
-    DisposableEffect(selecting, searching, confirm, showMore, current, moving, creating, menu, dialog, dragging) {
+    DisposableEffect(selecting, searching, confirm, showMore, current, request, menu, dialog, dragging) {
         overlay(selecting || searching || dragging)
         back(when {
             dragging -> drag::cancel
             menu != null -> { { menu = null } }
             dialog != null -> { { dialog = null } }
-            creating -> { { creating = false } }
-            moving -> { { moving = false } }
+            request != null -> ::dismissFolderDialog
             confirm -> { { confirm = false } }
             showMore -> { { showMore = false } }
             selecting -> ::stopSelecting
@@ -320,7 +341,7 @@ fun HomeGallery(
                             onDismiss = { menu = null }, onOpen = { openEntry(fromMenu = true) },
                             onMove = {
                                 selected = GallerySelection(setOf(item.key))
-                                moving = true
+                                folderRequest = GalleryFolderRequest(selected.keys)
                             },
                             onDetails = { dialog = GalleryItemDialog.Info(item.key) },
                             onRename = if (canRename) ({ dialog = GalleryItemDialog.Rename(item.key) }) else null,
@@ -372,7 +393,7 @@ fun HomeGallery(
                 selected = GallerySelection()
                 selecting = true
             }) else null,
-            onNewStackClick = { creating = true },
+            onNewStackClick = { folderRequest = GalleryFolderRequest(creating = true) },
             folderTitle = if (current.isEmpty()) null else {
                 {
                     GalleryFolderBackPill(
@@ -391,16 +412,23 @@ fun HomeGallery(
                 GalleryItemDialogContent(active, entry, folders, colors, thumbnail, files, ::setCover) { dialog = null }
             }
         }
-        if (creating) {
+        if (request != null && creating) {
             var name by remember { mutableStateOf(proposed) }
             GalleryCreateDialog(
                 colors, name, { name = it },
                 onCreate = { input ->
-                    folders.create(input, if (moving) selection else emptySet()).also { error ->
-                        if (error == null && moving) stopSelecting()
+                    if (!requestActive() || !latestKeys.containsAll(request.keys)) {
+                        GalleryFolderError.Failed
+                    } else {
+                        folders.create(input, request.keys).also { error ->
+                            if (error == null) {
+                                if (moving) stopSelecting() else folderRequest = null
+                                notify(GalleryNotice(Res.string.gallery_toast_stack_created, input))
+                            }
+                        }
                     }
                 },
-                onDismiss = { creating = false },
+                onDismiss = ::dismissFolderDialog,
             )
         }
         if (onForget != null || moving) {
@@ -415,18 +443,31 @@ fun HomeGallery(
                         files.duplicate(selectedArt)
                         stopSelecting()
                     }),
-                    onMove = { moving = true }, onDelete = { confirm = true },
+                    onMove = { if (selection.isNotEmpty()) folderRequest = GalleryFolderRequest(selection) },
+                    onDelete = { confirm = true },
                 )
             }
-            if (moving && !creating) {
-                val targets = folders.choices(selection)
+            if (request != null && !creating) {
+                val targets = folders.choices(request.keys)
                 val counts = folders.membership.values.groupingBy { it }.eachCount()
                 GalleryMoveDialog(
                     colors, targets.filter(String::isNotEmpty).map { it to (counts[it] ?: 0) },
                     hasRootOption = "" in targets,
-                    onMove = { if (folders.move(selection, it)) stopSelecting() },
-                    onDismiss = { moving = false },
-                    onNewFolder = { creating = true },
+                    onMove = { destination ->
+                        if (requestActive()) {
+                            if (latestKeys.containsAll(request.keys) && folders.move(request.keys, destination)) {
+                                stopSelecting()
+                                notify(
+                                    if (destination.isEmpty()) GalleryNotice(Res.string.home_toast_moved_to_root)
+                                    else GalleryNotice(Res.string.home_toast_moved_to_folder, destination),
+                                )
+                            } else moveFailed()
+                        }
+                    },
+                    onDismiss = ::dismissFolderDialog,
+                    onNewFolder = {
+                        if (requestActive()) folderRequest = GalleryFolderRequest(request.keys, creating = true)
+                    },
                 )
             }
             if (confirm && onForget != null) {

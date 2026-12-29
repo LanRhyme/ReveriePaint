@@ -167,12 +167,16 @@ fun CanvasCreationPage(
                         canvasRatioLabel(width, height),
                     )
                     fun mm(px: Int) = formatUnitValue(pxToUnit(px.toDouble(), CanvasUnit.MM, dpi), CanvasUnit.MM)
+                    val convertedHint = if (options.unit == CanvasUnit.PX) {
+                        stringResource(Res.string.create_print_size_format, "${mm(width)} × ${mm(height)} mm")
+                    } else {
+                        stringResource(Res.string.create_pixel_size_format, width, height)
+                    }
                     CompositionLocalProvider(LocalPageDismiss provides overlays) {
                         CanvasDimensionsCard(
                             options.unit, options::selectUnit, options.width, options::editWidth,
                             options.height, options::editHeight, options.dpiText, options::editDpi,
-                            if (options.unit == CanvasUnit.PX) "${mm(width)} × ${mm(height)} mm"
-                            else "$width × $height px", options::swap,
+                            convertedHint, options::swap,
                         )
                     }
                     AnimatedVisibility(

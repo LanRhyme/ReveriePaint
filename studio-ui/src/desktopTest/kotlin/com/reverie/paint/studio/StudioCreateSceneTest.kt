@@ -85,8 +85,8 @@ class StudioCreateSceneTest {
             )
         }
 
-        fun layout(id: StringResource): TextLayoutResult {
-            val label = runBlocking { getString(id) }
+        fun layout(id: StringResource, vararg args: Any): TextLayoutResult {
+            val label = runBlocking { getString(id, *args) }
             val text = find(unmerged = true) {
                 it.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text == label
             }
@@ -217,6 +217,16 @@ class StudioCreateSceneTest {
                 ui.click(Res.string.create_title)
                 assertEquals(Created(CanvasArea(0, 0, 2048, 2048), false, 72), ui.created)
             }
+        }
+    }
+
+    @Test fun dimensionHintLabelsTheOtherUnitAndFollowsTheSelectedResolution() {
+        Editor(1320, 1200).use { ui ->
+            ui.layout(Res.string.create_print_size_format, "135.5 × 93.1 mm")
+            ui.click("72")
+            ui.layout(Res.string.create_print_size_format, "564.4 × 388.1 mm")
+            ui.click("mm")
+            ui.layout(Res.string.create_pixel_size_format, 1600, 1100)
         }
     }
 
