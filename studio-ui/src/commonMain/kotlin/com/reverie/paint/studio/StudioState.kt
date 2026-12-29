@@ -213,6 +213,7 @@ enum class Command(
     OnionSettings("onion_settings", Res.string.onion_settings),
     Guides("drawing_guides", Res.string.guide_title),
     Navigator("navigator", Res.string.panel_navigator),
+    ZenMode("toggle_zen_mode", Res.string.shortcut_def_zen_mode, "Tab"),
     FullScreen("fullscreen", Res.string.full_screen, "F11"),
     Layouts("workspace_layouts", Res.string.layout_presets),
     ResetLayout("reset_layout", Res.string.reset_layout),
@@ -312,6 +313,7 @@ class StudioState {
                 layerHit.dismiss()
                 canvasMenu.dismissAll()
             }
+            if (value.width <= 0) zenMode = false
             snapshot = value
             typography.syncLayer()
         }
@@ -344,6 +346,7 @@ class StudioState {
         private set
 
     fun toggleTouch() {
+        keyboard.multiTap.cancel()
         touchDisabled = !touchDisabled
         actions.show(
             if (touchDisabled) Res.string.toast_canvas_touch_disabled else Res.string.toast_canvas_touch_enabled,
@@ -368,6 +371,19 @@ class StudioState {
         private set
     val onboarding = StudioOnboarding()
     // Like PaintingPage, expose the three canvas rails for the duration of the walkthrough.
+    // Transient canvas presentation. Neither the saved workspace nor the OS window is changed.
+    var zenMode by mutableStateOf(false)
+        private set
+
+    fun toggleZenMode() {
+        if (!available(Command.ZenMode)) return
+        zenMode = !zenMode
+        if (zenMode) {
+            panelEvasion.cancel()
+            actions.show(Res.string.gesture_action_fullscreen, Res.drawable.ic_focus_view)
+        } else if (actions.message == Res.string.gesture_action_fullscreen) actions.message = null
+    }
+
     val studio get() = style.mode == WorkspaceMode.STUDIO && !onboarding.active
     internal val railQuickColorVisible get() = !studio && !onboarding.active && railQuickColorOpen
     var overlay by mutableStateOf<DockItem?>(null)
@@ -395,6 +411,7 @@ class StudioState {
     }
 
     fun startOnboarding() {
+        zenMode = false
         cancelOverlayDrag()
         cancelShortcutInput()
         overlay = null
@@ -804,6 +821,7 @@ class StudioState {
         Command.RotateRight -> document.width > 0 && !viewport.locked
         Command.RotateQuarterLeft, Command.RotateQuarterRight, Command.ResetRotation,
         Command.Mirror, Command.FlipVertical -> document.width > 0
+        Command.ZenMode -> document.width > 0 && !onboarding.active
         Command.ResetLayout -> !studio || !workspace.locked
         Command.Undo -> typography.active || gradientDraft.active || document.canUndo || lasso.count > 0 || quickShape.active
         Command.Redo -> !typography.active && !gradientDraft.active && document.canRedo

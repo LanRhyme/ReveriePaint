@@ -95,7 +95,9 @@ fun StudioCanvas(
     modifier: Modifier = Modifier,
     hiddenPointer: PointerIcon = PointerIcon.Default,
     edit: StudioCanvasEdit? = null,
+    onCommand: (Command) -> Unit = {},
 ) {
+    val execute = rememberUpdatedState(onCommand)
     val viewport = state.viewport
     val width = state.document.width
     val height = state.document.height
@@ -169,7 +171,7 @@ fun StudioCanvas(
                 viewport.resize(it.width, it.height, state.document.width, state.document.height, display.fitToEdges)
             }
             .then(
-                if (edit == null) Modifier.pointerHoverIcon(cursor).canvasInput(state, input, brushCursor, wandFlash)
+                if (edit == null) Modifier.pointerHoverIcon(cursor).canvasInput(state, input, brushCursor, wandFlash, execute)
                 else Modifier,
             ),
     ) {
@@ -318,6 +320,7 @@ private fun StudioSampling.pickerOffset(density: Float) = Offset(
 
 private fun Modifier.canvasInput(
     state: StudioState, input: CanvasInput, cursor: StudioBrushCursor, wandFlash: MutableState<Offset?>,
+    execute: State<(Command) -> Unit>,
 ): Modifier =
     pointerInput(state, input) {
         val doc = FloatArray(2)
@@ -336,6 +339,7 @@ private fun Modifier.canvasInput(
         val pinch = QuickShapeViewportGesture()
         var navigatingShape = false
         var navigation: CanvasPinch? = null
+        val multiTap = state.keyboard.multiTap
         var pickOffset = Offset.Unspecified
         var longPicking = false
         fun mapPoint(point: Offset) {
@@ -398,6 +402,9 @@ private fun Modifier.canvasInput(
                         gesture = Gesture.Draw
                         continue
                     }
+                    if (state.busy || event.changes.any { it.type != PointerType.Touch || it.isConsumed }) {
+                        multiTap.cancel()
+                    }
                     if (state.touchDisabled && event.changes.all { it.type == PointerType.Touch }) {
                         if (gesture != Gesture.None) {
                             cancelDraw()
@@ -457,11 +464,17 @@ private fun Modifier.canvasInput(
                     // canvas mid-pinch, and palm contacts must not take it back from the pen.
                     val touches = (navigation != null || event.changes.size >= 2) &&
                         event.changes.all { it.type == PointerType.Touch }
-                    if (!touches || draft.active) navigation = null
-                    else if (navigation != null || !state.busy && event.changes.count { it.pressed } >= 2) {
+                    if (!touches || draft.active) {
+                        navigation = null
+                        if (draft.active || event.changes.none { it.pressed }) multiTap.cancel()
+                    } else if (navigation != null || !state.busy && event.changes.count { it.pressed } >= 2) {
                         if (navigation == null) {
+                            val canTap = event.changes.any { it.changedToDown() } &&
+                                !state.typography.active && !state.gradientDraft.active && !state.lasso.active &&
+                                !longPicking && gesture != Gesture.HoldRotate && gesture != Gesture.Guide
                             cancelDraw()
-                            state.keyboard.cancel()
+                            state.keyboard.cancel(keepMultiTap = canTap)
+                            if (canTap) multiTap.begin(state.sampling.multiFinger)
                             cursor.clear()
                             gesture = Gesture.None
                             rotation = null
@@ -470,12 +483,14 @@ private fun Modifier.canvasInput(
                             navigation = CanvasPinch()
                         }
                         // Capture through the last lift. A surviving finger must not restart the stroke.
+                        val action = multiTap.update(event, density, state.sampling.multiFinger)
                         if (event.changes.none { it.pressed } || event.changes.any { it.isConsumed || !it.position.isFinite }) {
                             navigation = null
                         } else {
                             navigation?.move(event, viewport, state.appearance.gestures, density)
                         }
                         event.changes.forEach { it.consume() }
+                        if (action != null) state.dispatchCanvasTap(action, input, execute.value)
                         continue
                     }
                     // A second contact cancels the gesture even if it lifts before the first.

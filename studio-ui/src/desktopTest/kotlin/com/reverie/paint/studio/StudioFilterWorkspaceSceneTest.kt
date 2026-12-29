@@ -95,6 +95,45 @@ class StudioFilterWorkspaceSceneTest {
         }
     }
 
+    @Test fun zenModeRestoresWorkspacePinsAndCanvasCoordinatesInEveryLayout() {
+        for (mode in WorkspaceMode.entries) {
+            state.applyStyle(StudioLayoutStyle(mode, status = true, panelPinning = true))
+            if (!state.studio) {
+                state.showPanel(DockItem.LAYERS)
+                state.togglePanelPin(DockItem.LAYERS)
+            }
+            val layout = state.workspace
+            val pins = state.pinnedPanels
+            workspace().use { panel ->
+                panel.text("Effect")
+                val viewport = state.viewport
+                val width = viewport.width
+                val height = viewport.height
+                viewport.reset()
+                viewport.mirror()
+                viewport.applyGesture(viewport.view.copy(zoom = 1.3f, panX = -21f, panY = 31f, rotation = 42f))
+                val marker = Offset(120f, 320f)
+                val original = viewport.docToScreen(marker)
+                state.toggleZenMode()
+                panel.settleDialog()
+                assertEquals(950, viewport.width)
+                assertEquals(620, viewport.height)
+                assertNull(panel.findControl {
+                    it.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "Effect" } == true
+                })
+                state.toggleZenMode()
+                panel.settleDialog()
+                panel.text("Effect")
+                assertEquals(layout, state.workspace)
+                assertEquals(pins, state.pinnedPanels)
+                assertEquals(width, viewport.width)
+                assertEquals(height, viewport.height)
+                assertTrue(viewport.mirrored)
+                assertTrue((viewport.docToScreen(marker) - original).getDistance() < .01f, mode.name)
+            }
+        }
+    }
+
     @Test fun adjustingLayerHidesDockRailsAndStatusThenRestoresTheViewInEveryLayout() {
         for (mode in WorkspaceMode.entries) {
             state.applyStyle(StudioLayoutStyle(mode, status = true, panelPinning = true))

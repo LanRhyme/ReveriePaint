@@ -222,7 +222,7 @@ private fun RecordBinding(
                 cancel()
                 return@onPreviewKeyEvent true
             }
-            if (event.key == Key.Tab) return@onPreviewKeyEvent false
+            if (event.key == Key.Tab && event.studioChord() == null) return@onPreviewKeyEvent false
             if (event.key == Key.CtrlLeft || event.key == Key.CtrlRight ||
                 event.key == Key.ShiftLeft || event.key == Key.ShiftRight
             ) return@onPreviewKeyEvent true

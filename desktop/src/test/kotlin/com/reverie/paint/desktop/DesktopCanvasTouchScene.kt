@@ -13,17 +13,21 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.scene.ComposeScenePointer
+import com.reverie.paint.studio.Command
 import com.reverie.paint.studio.StudioCanvas
 import top.reverienook.revo.ui.RevoTheme
 
 /** Drive the real canvas on the EDT, leaving the worker free to publish intermediate frames. */
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
-internal class DesktopCanvasTouchScene(private val session: DesktopSession) {
+internal class DesktopCanvasTouchScene(
+    private val session: DesktopSession,
+    private val onCommand: (Command) -> Unit = { error("Unexpected gesture $it") },
+) {
     private val window = object : WindowInfo { override val isWindowFocused = true }
     private val scene = ImageComposeScene(1050, 580) {
         RevoTheme {
             CompositionLocalProvider(LocalWindowInfo provides window) {
-                StudioCanvas(session.state, session, session.drawTiles)
+                StudioCanvas(session.state, session, session.drawTiles, onCommand = onCommand)
             }
         }
     }
@@ -50,6 +54,15 @@ internal class DesktopCanvasTouchScene(private val session: DesktopSession) {
         render()
         send(PointerEventType.Press, finger(1, Offset(350f, 290f)))
         send(PointerEventType.Move, finger(1, Offset(425f, endY)))
+    }
+
+    fun tap(count: Int) {
+        repeat(4) { render() }
+        session.state.viewport.actualSize()
+        render()
+        fun point(id: Int, pressed: Boolean) = finger(id.toLong(), Offset(300f + id * 40, 290f), pressed)
+        for (n in 1..count) send(PointerEventType.Press, *(1..n).map { point(it, true) }.toTypedArray())
+        for (n in count downTo 1) send(PointerEventType.Release, *(1..n).map { point(it, it < n) }.toTypedArray())
     }
 
     fun pinchAndLift() {

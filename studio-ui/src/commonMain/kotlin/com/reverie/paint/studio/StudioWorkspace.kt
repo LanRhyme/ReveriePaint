@@ -56,6 +56,7 @@ fun StudioWorkspace(
     canvasOverlay: (@Composable (Modifier) -> Unit)? = null,
     edit: StudioCanvasEdit? = null,
     onFrameDisplay: (FrameDisplay) -> Unit = { state.flipbook.display = it },
+    onGestureCommand: (Command) -> Unit = onCommand,
 ) {
     val panels = state.appearance.panels
     val base = LocalDensity.current
@@ -71,7 +72,8 @@ fun StudioWorkspace(
     val displayed = remember(workspace, transforming) {
         if (transforming) workspace.focus(DockItem.CANVAS) else workspace
     }
-    val status = !adjusting && (state.style.status || state.studio && !state.workspace.visible(DockItem.TOP))
+    val zen = state.zenMode
+    val status = !zen && !adjusting && (state.style.status || state.studio && !state.workspace.visible(DockItem.TOP))
     val layout: (Workspace) -> Unit = { if (!transforming) state.workspace = it }
     val tool = state.tool
     val hasFloatPanel = edit != null || !state.quickShape.active && (
@@ -105,7 +107,7 @@ fun StudioWorkspace(
                     }
                     StudioCanvas(
                         state, canvasInput, tiles, modifier = if (glass != null) Modifier.hazeSource(glass) else Modifier,
-                        hiddenPointer = cursors.hidden, edit = edit,
+                        hiddenPointer = cursors.hidden, edit = edit, onCommand = onGestureCommand,
                     )
                     if (edit == null) {
                         StudioToolPreviewOverlay(state, Modifier.align(Alignment.Center))
@@ -117,7 +119,7 @@ fun StudioWorkspace(
                     if (edit is StudioCanvasTransform) StudioActionToast(state)
                     return@Box
                 }
-                if (canvasOverlay != null) {
+                if (canvasOverlay != null && !zen) {
                     val style = state.style
                     val padding = remember(style) { style.canvasOverlayPadding() }
                     canvasOverlay(Modifier.align(Alignment.TopEnd).padding(padding))
@@ -133,7 +135,7 @@ fun StudioWorkspace(
                     state.tool == StudioTool.Picker -> StudioPickerPanel(state)
                     state.tool == StudioTool.Measure -> StudioMeasurePanel(state)
                     state.tool.shapeType != null -> StudioShapePanel(state)
-                    !status -> CanvasOptions(state, onFrameDisplay)
+                    !status && !zen -> CanvasOptions(state, onFrameDisplay)
                 }
                 SavedSelectionHud(state, onSavedSelection) { onCommand(Command.Deselect) }
                 StudioSamplingHud(state)
@@ -154,21 +156,21 @@ fun StudioWorkspace(
                     DockWorkspace(
                         displayed, layout, { labels[it].orEmpty() }, toolCount = state.style.pinnedTools.size + 1,
                         modifier = if (!state.studio && state.quickShape.active) Modifier.zIndex(1900f) else Modifier,
-                        cursors = cursors, canvasOnly = !state.studio || adjusting,
+                        cursors = cursors, canvasOnly = zen || !state.studio || adjusting,
                         raiseCanvas = state.quickShape.active || transforming, panels = panels,
-                        temporaryColor = state.windows.temporaryColor.takeIf { state.studio && !adjusting },
+                        temporaryColor = state.windows.temporaryColor.takeIf { state.studio && !adjusting && !zen },
                         content = panel,
                     )
-                    if (state.studio && !adjusting) {
+                    if (state.studio && !adjusting && !zen) {
                         rememberPanelEvasion(state)
-                    } else if (!adjusting) {
+                    } else if (!adjusting && !zen) {
                         PaintingRails(state, labels, panel)
                         state.windows.temporaryColor?.let { pointer ->
                             val placement = remember(state, pointer) { state.quickColorPlacement.temporary(pointer) }
                             QuickColorWindow(state, pointer, placement)
                         }
-                        StudioQuickShapeOverlay(state)
                     }
+                    if (!state.studio && !adjusting) StudioQuickShapeOverlay(state)
                     val notices = remember { RevoSnackbarHostState() }
                     val saved = stringResource(Res.string.recovery_saved)
                     LaunchedEffect(state, saved) {

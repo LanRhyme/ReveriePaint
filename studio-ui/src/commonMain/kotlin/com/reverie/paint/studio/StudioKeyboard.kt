@@ -20,6 +20,7 @@ internal class StudioKeyboard(private val state: StudioState) {
     private var hold: Hold? = null
     private var contactTool: StudioTool? = null
     val taps = CanvasTouchTaps()
+    val multiTap = CanvasTapSequence()
     var pendingPress: PendingCanvasPress? = null
     private class SizeDrag(val x: Float, val density: Float, val initial: Double, val requested: Float)
     private var sizeDrag: SizeDrag? = null
@@ -141,7 +142,8 @@ internal class StudioKeyboard(private val state: StudioState) {
     }
 
     /** Focus loss, cancellation and canvas disposal must leave no captures behind. */
-    fun cancel() {
+    fun cancel(keepMultiTap: Boolean = false) {
+        if (!keepMultiTap) multiTap.cancel()
         taps.cancel()
         state.layerHit.cancelRequest()
         sizeDrag?.let { state.restoreActiveDiameter(it.requested) }

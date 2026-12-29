@@ -197,6 +197,7 @@ fun main(args: Array<String>) {
                                             { placement -> DesktopPerformanceHud(placement, session::monitorTiles) }
                                         } else null,
                                         onFrameDisplay = { session.showFrames(it) },
+                                        onGestureCommand = controller::executeGesture,
                                         onLasso = session::selectLasso,
                                         onSavedSelection = session::editSavedSelection,
                                         onSelectionModifiers = session::applySelectionModifiers,

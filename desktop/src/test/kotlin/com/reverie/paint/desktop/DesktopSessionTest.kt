@@ -4746,6 +4746,62 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun multiFingerTapCancelsTentativeInkBeforeUndoAndRedoAndLeavesTheRedoStackIntact() {
+        edit {
+            state.sampling.longPressEnabled = false
+            state.quickShapeOptions = QuickShapeOptions(enabled = false)
+            state.color = Color.Red
+            down(120f, 150f, 1f, StudioTool.Brush)
+            up()
+        }
+        assertEquals(Color.Red.toArgb(), pixel(120, 150))
+        lateinit var scene: DesktopCanvasTouchScene
+        event { scene = DesktopCanvasTouchScene(session, controller::executeGesture) }
+        try {
+            edit { scene.tap(2) }
+            assertFalse(state.document.modified)
+            assertTrue(state.document.canRedo)
+            assertEquals(0, pixel(120, 150))
+            assertEquals(0, pixel(340, 290))
+            edit { scene.tap(3) }
+            assertFalse(state.document.canRedo)
+            assertEquals(Color.Red.toArgb(), pixel(120, 150))
+            assertEquals(0, pixel(340, 290))
+            edit { scene.tap(4) }
+            assertTrue(state.zenMode)
+            edit { scene.tap(4) }
+            assertFalse(state.zenMode)
+            edit { scene.tap(2) }
+            assertFalse(state.document.canUndo)
+            assertEquals(0, pixel(120, 150))
+        } finally {
+            event { scene.close() }
+        }
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test
+    fun zenModeIsSeparateFromWindowFullscreenAndExitsBeforeClosingTheWorkspace() {
+        event {
+            val layout = state.workspace
+            fun press(key: Key) {
+                assertTrue(controller.key(KeyEvent(key, KeyEventType.KeyDown)))
+                controller.key(KeyEvent(key, KeyEventType.KeyUp))
+            }
+            press(Key.F11)
+            assertFalse(state.zenMode)
+            press(Key.Tab)
+            assertTrue(state.zenMode)
+            press(Key.Escape)
+            assertFalse(state.zenMode)
+            press(Key.Escape) // F11 window fullscreen still active
+            assertFalse(controller.key(KeyEvent(Key.Tab, KeyEventType.KeyDown, isShiftPressed = true)))
+            assertFalse(state.zenMode)
+            assertEquals(layout, state.workspace)
+        }
+    }
+
+    @Test
     fun pinchDiscardsTheOpenSelectionPreviewWithoutReplacingThePreviousMask() {
         edit {
             down(100f, 100f, 1f, StudioTool.Select)

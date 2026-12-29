@@ -15,6 +15,7 @@ fun StudioState.zoomFromShortcut(increase: Boolean) = keyboard.zoom(increase)
 /** Release captured drags before handling Escape in any panel or in the active tool. */
 fun StudioState.cancelShortcutDrag(): Boolean {
     keyboard.taps.cancel()
+    keyboard.multiTap.cancel()
     if (canvasMenu.visible || canvasMenu.customizing) {
         canvasMenu.dismissAll()
         return true
@@ -42,6 +43,7 @@ fun studioKey(
         return state.keyboard.release(event.key, nativeTime = event.temporaryToolTime) || handled
     }
     state.keyboard.taps.cancel()
+    state.keyboard.multiTap.cancel()
     if (state.typography.pickerOpen) return false
     if (state.typography.active && event.type == KeyEventType.KeyDown && !drawing && !state.busy) {
         if (event.key == Key.Escape) {

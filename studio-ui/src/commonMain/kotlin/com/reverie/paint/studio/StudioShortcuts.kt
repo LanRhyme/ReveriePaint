@@ -56,6 +56,7 @@ private val keyNames = buildMap {
     listOf(
         Key.F1, Key.F2, Key.F3, Key.F4, Key.F5, Key.F6, Key.F7, Key.F8, Key.F9, Key.F10, Key.F11, Key.F12,
     ).forEachIndexed { i, key -> put(key, "F${i + 1}") }
+    put(Key.Tab, "Tab")
     put(Key.PageDown, "PageDown")
     put(Key.LeftBracket, "[")
     put(Key.RightBracket, "]")
@@ -81,6 +82,7 @@ private fun chord(ctrl: Boolean, shift: Boolean, key: String): String = buildStr
 
 internal fun KeyEvent.studioChord(): String? {
     if (isAltPressed || isMetaPressed) return null
+    if (key == Key.Tab && (isShiftPressed || isCtrlPressed)) return null
     val name = keyNames[key] ?: return null
     return chord(isCtrlPressed, isShiftPressed, name)
 }
@@ -88,6 +90,7 @@ internal fun KeyEvent.studioChord(): String? {
 private val supportedChords = buildMap {
     for (name in keyNames.values) {
         for (modifiers in 0..3) {
+            if (name == "Tab" && modifiers != 0) continue
             val key = chord(modifiers and 1 != 0, modifiers and 2 != 0, name)
             put(normalizeShortcut(key), key)
         }

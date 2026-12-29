@@ -290,6 +290,10 @@ internal class DesktopController(
                 state.selectionPropsOpen = false
                 return true
             }
+            if (state.zenMode && !state.gradientDraft.active && !state.quickShape.active && !state.busy) {
+                state.toggleZenMode()
+                return true
+            }
             if (state.dismissOverlayPanel()) return true
         }
         if (event.key == Key.Escape && event.type == KeyEventType.KeyDown &&
@@ -310,10 +314,12 @@ internal class DesktopController(
     private val gradientViewCommands = setOf(
         Command.Fit, Command.ActualSize, Command.ZoomIn, Command.ZoomOut, Command.RotateLeft,
         Command.RotateRight, Command.RotateQuarterLeft, Command.RotateQuarterRight, Command.ResetRotation,
-        Command.Mirror, Command.FlipVertical, Command.ResetLayout,
+        Command.Mirror, Command.FlipVertical, Command.ResetLayout, Command.ZenMode,
     )
 
     fun execute(command: Command) = execute(command, fromPanel = true)
+
+    fun executeGesture(command: Command) = execute(command, fromPanel = false)
 
     private fun execute(command: Command, fromPanel: Boolean) {
         if (command == Command.Close && modal == Modal.New && !state.busy && !choosing) modal = null
@@ -439,6 +445,7 @@ internal class DesktopController(
             Command.ResizeImage, Command.ResizeCanvas -> session.settled {
                 modal = Modal.Size(canvas = command == Command.ResizeCanvas)
             }
+            Command.ZenMode -> state.toggleZenMode()
             Command.FullScreen -> {
                 if (windowState.placement == WindowPlacement.Fullscreen) windowState.placement = previousPlacement
                 else {
