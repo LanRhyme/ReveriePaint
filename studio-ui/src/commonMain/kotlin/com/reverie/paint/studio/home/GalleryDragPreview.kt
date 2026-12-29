@@ -13,7 +13,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +40,7 @@ import com.reverie.paint.studio.resources.ic_canvas_tab
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
 import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTheme
 import kotlin.math.roundToInt
 
@@ -66,7 +66,7 @@ fun GalleryDragPreview(
     val density = LocalDensity.current
     val halfSizePx = with(density) { (dragCardSize / 2).toPx() }
     val isDark = colors.isDarkTheme()
-    val proxyShape = RoundedCornerShape(RevoTheme.corners.md)
+    val proxyShape = RevoSmoothCornerShape(RevoTheme.corners.md)
     val hairlineBrush = remember(colors) { artboardHairlineBrush(colors) }
     val aspectRatio = (preview.aspect ?: 1f).coerceIn(0.65f, 1.55f)
 

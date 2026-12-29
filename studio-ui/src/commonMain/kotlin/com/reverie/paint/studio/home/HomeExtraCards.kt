@@ -42,11 +42,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.reverie.paint.model.CreationStatsSummary
 import com.reverie.paint.studio.paletteColor
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTheme
 import kotlin.random.Random
 
@@ -189,7 +189,7 @@ fun ColorInspirationCard(
             Spacer(Modifier.height(12.dp))
 
             // Coolors 式无缝紧贴色带：色彩直接相邻贴合，直觉判断冷暖与明度对比
-            val stripShape = RoundedCornerShape(RevoTheme.corners.card)
+            val stripShape = RevoSmoothCornerShape(RevoTheme.corners.card)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

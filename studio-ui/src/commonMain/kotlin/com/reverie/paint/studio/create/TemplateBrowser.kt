@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -124,7 +123,7 @@ fun TemplateBrowser(
         if (isWide) {
             Column(
                 modifier = Modifier.width(180.dp).fillMaxHeight()
-                    .background(colors.panel, RoundedCornerShape(RevoTheme.corners.card)).padding(10.dp),
+                    .background(colors.panel, RevoSmoothCornerShape(RevoTheme.corners.card)).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 categoryItem(TemplateCategories.ALL)
@@ -422,7 +421,7 @@ private fun CategoryTagItem(
         )
         Row(
             modifier = modifier
-                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                .clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
                 .background(rowBg)
                 .combinedClickable(
                     onClick = onClick,
@@ -511,7 +510,7 @@ private fun TemplateCardItem(
 ) {
     var showMenu by remember { mutableStateOf(false) }
 
-    val cardShape = RoundedCornerShape(RevoTheme.corners.md)
+    val cardShape = RevoSmoothCornerShape(RevoTheme.corners.md)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -534,7 +533,7 @@ private fun TemplateCardItem(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1.35f)
-                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                    .clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
                     .background(RevoTheme.colors.bg),
                 contentAlignment = Alignment.Center,
             ) {
@@ -595,7 +594,7 @@ private fun TemplateCardItem(
                 )
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(RevoTheme.corners.xs))
+                        .clip(RevoSmoothCornerShape(RevoTheme.corners.xs))
                         .background(RevoTheme.colors.panel)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
@@ -741,7 +740,7 @@ private fun BatchActionsBar(
 ) {
     val colors = RevoTheme.colors
     BoxWithConstraints(
-        Modifier.fillMaxWidth().background(colors.panel, RoundedCornerShape(RevoTheme.corners.lg))
+        Modifier.fillMaxWidth().background(colors.panel, RevoSmoothCornerShape(RevoTheme.corners.lg))
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         val compact = maxWidth < 580.dp
@@ -904,7 +903,7 @@ private fun CategoryPickerRadioDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                            .clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
                             .background(
                                 if (selected == cat) RevoTheme.colors.accent.copy(alpha = 0.16f) else Color.Transparent,
                             )

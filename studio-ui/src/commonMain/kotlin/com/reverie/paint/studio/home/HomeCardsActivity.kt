@@ -6,7 +6,6 @@ import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.CircularProgressIndicator
@@ -27,6 +26,7 @@ import androidx.compose.ui.unit.*
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.*
 import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTheme
 
 data class HomeQuote(val text: String, val author: String)
@@ -48,7 +48,7 @@ fun DailyQuoteCard(
     HomeCardSurface(
         colors = colors,
         backdrop = backdrop,
-        shape = RoundedCornerShape(RevoTheme.corners.panel),
+        shape = RevoSmoothCornerShape(RevoTheme.corners.panel),
         contentPadding = PaddingValues(16.dp),
         onClick = if (!isEditing) onCopy else null,
         modifier = modifier.fillMaxWidth(),
@@ -157,7 +157,7 @@ fun HomeActivityCard(
     HomeCardSurface(
         colors = colors,
         backdrop = backdrop,
-        shape = RoundedCornerShape(RevoTheme.corners.panel),
+        shape = RevoSmoothCornerShape(RevoTheme.corners.panel),
         contentPadding = PaddingValues(16.dp),
         onClick = if (playing) null else onClick,
         modifier = modifier.fillMaxWidth(),
@@ -253,7 +253,7 @@ fun HomeActivityCard(
 
                     Spacer(Modifier.width(4.dp))
 
-                    val cellShape = RoundedCornerShape(RevoTheme.corners.xs)
+                    val cellShape = RevoTheme.corners.smoothShape(2.5.dp)
                     Row(horizontalArrangement = Arrangement.spacedBy(gapDp)) {
                         for (week in gridWeeks) {
                             Column(verticalArrangement = Arrangement.spacedBy(gapDp)) {
@@ -301,7 +301,7 @@ fun HomeActivityCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        val legendShape = RoundedCornerShape(RevoTheme.corners.xs)
+                        val legendShape = RevoTheme.corners.smoothShape(2.dp)
                         val legendAlphas = listOf(0.14f, 0.28f, 0.52f, 0.78f, 1.0f)
                         for (i in legendAlphas.indices) {
                             val base = if (i == 0) colors.subText else colors.accent

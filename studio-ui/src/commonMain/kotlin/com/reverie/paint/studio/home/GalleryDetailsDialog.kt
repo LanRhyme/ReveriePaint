@@ -5,7 +5,6 @@ import com.reverie.paint.studio.paintingPlural
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -78,7 +77,7 @@ fun GalleryDetailsDialog(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val thumbShape = RoundedCornerShape(RevoTheme.corners.md)
+                    val thumbShape = RevoSmoothCornerShape(RevoTheme.corners.md)
                     Box(
                         modifier = Modifier
                             .size(64.dp)
@@ -195,7 +194,7 @@ fun GalleryDetailsDialog(
                 Spacer(Modifier.height(14.dp))
 
                 // Detail Items Card
-                val detailCardShape = RoundedCornerShape(RevoTheme.corners.lg)
+                val detailCardShape = RevoSmoothCornerShape(RevoTheme.corners.lg)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -257,7 +256,7 @@ fun GalleryDetailsDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                                .clip(RevoTheme.corners.smoothShape(6.dp))
                                 .clickable { onCopyPath(displayPath) }
                                 .padding(vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -312,7 +311,7 @@ private fun QuickMetricTile(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(RevoTheme.corners.lg))
+            .clip(RevoTheme.corners.smoothShape(14.dp))
             .background(colors.panelHi.copy(alpha = 0.72f))
             .padding(horizontal = 10.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.Start,

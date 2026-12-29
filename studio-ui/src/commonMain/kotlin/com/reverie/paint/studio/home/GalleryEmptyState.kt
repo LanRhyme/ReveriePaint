@@ -7,7 +7,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -132,8 +131,8 @@ fun GalleryEmptyState(
                 )
                 val backCardColor = if (isDark) lerp(colors.panelHi, colors.bg, 0.35f)
                 else lerp(colors.panel, Color.Black, 0.04f)
-                val backCardShape = RoundedCornerShape(RevoTheme.corners.card)
-                val frontCardShape = RoundedCornerShape(RevoTheme.corners.card)
+                val backCardShape = RevoTheme.corners.smoothShape(14.dp)
+                val frontCardShape = RevoSmoothCornerShape(RevoTheme.corners.card)
                 Box(
                     modifier = Modifier
                         .size(56.dp)

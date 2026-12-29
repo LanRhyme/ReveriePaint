@@ -5,7 +5,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -32,7 +31,7 @@ import top.reverienook.revo.ui.*
 fun CanvasTargetFolder(name: String, onDetach: () -> Unit) {
     val colors = RevoTheme.colors
     Row(
-        modifier = Modifier.background(colors.panel, RoundedCornerShape(RevoTheme.corners.md))
+        modifier = Modifier.background(colors.panel, RevoSmoothCornerShape(RevoTheme.corners.md))
             .padding(start = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -102,7 +101,7 @@ fun LargeCanvasDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                    .clip(RevoSmoothCornerShape(RevoTheme.corners.sm))
                     .toggleable(dontRemindAgainChecked, role = Role.Checkbox) { dontRemindAgainChecked = it }
                     .padding(vertical = 4.dp),
             ) {
@@ -155,7 +154,7 @@ fun CanvasPerformanceWarningBanner(
     modifier: Modifier = Modifier
 ) {
     val warnColor = RevoTheme.colors.warning
-    val bannerShape = RoundedCornerShape(RevoTheme.corners.md)
+    val bannerShape = RevoSmoothCornerShape(RevoTheme.corners.md)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -204,7 +203,7 @@ fun CanvasOption(
     val colors = RevoTheme.colors
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(RevoTheme.corners.lg))
+            .clip(RevoSmoothCornerShape(RevoTheme.corners.lg))
             .background(colors.panel)
             .toggleable(checked, role = Role.Switch, onValueChange = onChecked)
             .padding(horizontal = 8.dp, vertical = 10.dp),

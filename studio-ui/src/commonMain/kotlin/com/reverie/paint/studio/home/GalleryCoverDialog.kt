@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -128,14 +127,14 @@ fun <T> GalleryCoverDialog(
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(RevoTheme.corners.md))
+                                        .clip(RevoSmoothCornerShape(RevoTheme.corners.md))
                                         .clickable {
                                             onSelectCover(item)
                                             onDismiss()
                                         }
                                         .padding(4.dp),
                                 ) {
-                                    val coverShape = RoundedCornerShape(RevoTheme.corners.md)
+                                    val coverShape = RevoTheme.corners.smoothShape(10.dp)
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()

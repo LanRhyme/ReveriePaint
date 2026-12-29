@@ -6,7 +6,6 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
@@ -127,7 +126,7 @@ private fun GalleryNameDialog(
                     value = name,
                     onValueChange = onNameChange,
                     singleLine = true,
-                    shape = RoundedCornerShape(RevoTheme.corners.md),
+                    shape = RevoSmoothCornerShape(RevoTheme.corners.md),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }),
                     isError = error != null,
@@ -317,7 +316,9 @@ fun GalleryMoveDialog(
 
 @Composable
 private fun moveRowShape(index: Int, size: Int): Shape {
-    val top = if (index == 0) RevoTheme.corners.md else RevoTheme.corners.xs
-    val bottom = if (index == size - 1) RevoTheme.corners.md else RevoTheme.corners.xs
-    return RoundedCornerShape(top, top, bottom, bottom)
+    val corners = RevoTheme.corners
+    val outer = 14.dp * corners.scale
+    val top = if (size <= 1 || index == 0) outer else corners.xs
+    val bottom = if (size <= 1 || index == size - 1) outer else corners.xs
+    return RevoSmoothCornerShape(top, top, bottom, bottom)
 }

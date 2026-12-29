@@ -6,7 +6,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
@@ -27,6 +26,7 @@ import androidx.compose.ui.unit.*
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.*
 import top.reverienook.revo.ui.RevoBadge
+import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.pressScale
 
@@ -67,7 +67,7 @@ fun QuickCanvasCard(
     HomeCardSurface(
         colors = colors,
         backdrop = backdrop,
-        shape = RoundedCornerShape(RevoTheme.corners.panel),
+        shape = RevoSmoothCornerShape(RevoTheme.corners.panel),
         contentPadding = PaddingValues(16.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -188,7 +188,7 @@ fun ShortcutMiniTile(
     HomeCardSurface(
         colors = colors,
         backdrop = backdrop,
-        shape = RoundedCornerShape(RevoTheme.corners.card),
+        shape = RevoSmoothCornerShape(RevoTheme.corners.card),
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 11.dp),
         emphasized = highlighted,
         onClick = if (enabled) onClick else null,

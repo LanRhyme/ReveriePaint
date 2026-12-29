@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -30,6 +29,7 @@ import androidx.compose.ui.unit.*
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.*
 import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.pressScale
 
@@ -58,7 +58,7 @@ fun EaselSpotlightCard(
     HomeCardSurface(
         colors = colors,
         backdrop = backdrop,
-        shape = RoundedCornerShape(RevoTheme.corners.panel),
+        shape = RevoSmoothCornerShape(RevoTheme.corners.panel),
         contentPadding = PaddingValues(if (isPhone) 12.dp else 16.dp),
         modifier = modifier
             .fillMaxWidth()
@@ -113,7 +113,7 @@ fun EaselSpotlightCard(
         }
 
         val isDark = colors.panel.luminance() < 0.5f
-        val previewShape = RoundedCornerShape(RevoTheme.corners.card)
+        val previewShape = RevoSmoothCornerShape(RevoTheme.corners.card)
         val previewInteraction = remember { MutableInteractionSource() }
         val heroPreview = preview(heroProject)
         val matBg = heroPreview?.edgeMatColor ?: colors.panelHi.copy(alpha = 0.45f)
@@ -248,7 +248,7 @@ fun EaselSpotlightCard(
                         items(recentArtworks, key = { it.key }) { item ->
                             val selected = item.key == heroProject.key
                             val thumb = thumbnail(item)
-                            val slotShape = RoundedCornerShape(RevoTheme.corners.xs)
+                            val slotShape = RevoSmoothCornerShape(RevoTheme.corners.xs)
                             Box(
                                 modifier = Modifier
                                     .size(if (isPhone) 32.dp else 36.dp)

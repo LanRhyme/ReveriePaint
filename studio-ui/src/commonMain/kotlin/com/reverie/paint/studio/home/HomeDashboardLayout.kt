@@ -10,7 +10,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
@@ -34,6 +33,7 @@ import androidx.compose.ui.unit.*
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.*
 import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTheme
 import kotlin.math.roundToInt
 import kotlin.time.TimeSource
@@ -411,7 +411,7 @@ fun <K : Any> HomeDashboardLayout(
                         scaleY = 1.03f
                         alpha = 0.94f
                     }
-                    .shadow(22.dp, RoundedCornerShape(RevoTheme.corners.panel)),
+                    .shadow(22.dp, RevoSmoothCornerShape(RevoTheme.corners.panel)),
             ) {
                 renderCardBody(activeDragId)
             }
@@ -455,7 +455,7 @@ private fun <K : Any> EditableCardSlot(
         }
 
         if (isEditing) {
-            val shape = RoundedCornerShape(RevoTheme.corners.panel)
+            val shape = RevoSmoothCornerShape(RevoTheme.corners.panel)
             Box(
                 modifier = Modifier
                     .matchParentSize()
@@ -530,7 +530,7 @@ fun <K : Any> HiddenCardsTray(
     HomeCardSurface(
         colors = colors,
         backdrop = backdrop,
-        shape = RoundedCornerShape(RevoTheme.corners.panel),
+        shape = RevoSmoothCornerShape(RevoTheme.corners.panel),
         contentPadding = PaddingValues(16.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {

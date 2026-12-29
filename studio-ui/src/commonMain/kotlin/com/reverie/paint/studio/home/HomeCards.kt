@@ -6,7 +6,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
@@ -26,6 +25,7 @@ import androidx.compose.ui.unit.*
 import com.reverie.paint.model.CreationStatsSummary
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.*
+import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.pressScale
 
@@ -33,7 +33,7 @@ import top.reverienook.revo.ui.pressScale
 fun HomeCardSurface(
     colors: HomePalette,
     backdrop: Modifier?,
-    shape: Shape = RoundedCornerShape(RevoTheme.corners.panel),
+    shape: Shape = RevoSmoothCornerShape(RevoTheme.corners.panel),
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     emphasized: Boolean = false,
@@ -123,7 +123,7 @@ fun StudioGreetingHeader(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(RevoTheme.corners.md))
+                    .clip(RevoSmoothCornerShape(RevoTheme.corners.md))
                     .clickable(onClick = onClickAuthor)
                     .padding(vertical = 2.dp),
             ) {

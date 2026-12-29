@@ -6,7 +6,6 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -70,7 +69,7 @@ fun GalleryFolderFrame(
     val ratio2 = item2.aspect?.coerceIn(0.72f, 1.38f) ?: ratio0
 
     val isDark = colors.isDarkTheme()
-    val stackShape = RoundedCornerShape(RevoTheme.corners.md)
+    val stackShape = RevoSmoothCornerShape(RevoTheme.corners.md)
     val hairlineBrush = remember(isDark) { artboardHairlineBrush(colors) }
     val backHairlineColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.12f)
     val back1Fill = if (isDark) lerp(colors.panelHi, Color.White, 0.08f) else lerp(colors.panel, Color.Black, 0.07f)
@@ -204,7 +203,7 @@ fun GalleryFolderFrame(
                     modifier = Modifier.fillMaxSize(item0.thumbnailFraction),
                 )
             } else {
-                val innerFolderShape = RoundedCornerShape(RevoTheme.corners.sm)
+                val innerFolderShape = RevoSmoothCornerShape(RevoTheme.corners.sm)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

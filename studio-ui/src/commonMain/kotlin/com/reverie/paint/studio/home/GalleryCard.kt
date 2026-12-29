@@ -8,7 +8,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -77,7 +76,7 @@ fun GalleryArtworkFrame(
         label = "MergePulse",
     )
     val isDark = colors.isDarkTheme()
-    val artShape = RoundedCornerShape(RevoTheme.corners.md)
+    val artShape = RevoSmoothCornerShape(RevoTheme.corners.md)
     val hairlineBrush = remember(isDark) { artboardHairlineBrush(colors) }
     val backdropColor = if (thumb != null) {
         if (isDark) colors.panelHi else Color.White
@@ -355,7 +354,7 @@ fun GalleryMetadata(
         // 标题行: 点击弹出重命名对话框
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                .clip(RevoTheme.corners.smoothShape(6.dp))
                 .combinedClickable(
                     enabled = true,
                     indication = null,
