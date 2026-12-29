@@ -104,6 +104,7 @@ import com.reverie.paint.core.persistReferenceState
 import com.reverie.paint.core.reapplyReferenceAnchor
 import com.reverie.paint.core.resetReferenceTransform
 import com.reverie.paint.core.updateReferenceAllowRotation
+import com.reverie.paint.studio.PaintingReferenceAddImage
 import com.reverie.paint.studio.PaintingReferenceMenuItems
 import com.reverie.paint.studio.PaintingReferenceTabs
 import com.reverie.paint.model.CanvasViewportTransform
@@ -713,22 +714,7 @@ fun ReferenceWindow(
                         isFlipped = vm.referenceIsFlipped
                     )
                 } else {
-                    // Empty Placeholder with "添加图片" button
-                    Box(
-                        modifier = Modifier
-                            .clip(Theme.cornerShape(8.dp))
-                            .background(Morandi.panelHi)
-                            .clickable { showAlbumPicker = true }
-                            .padding(horizontal = 24.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string.reference_add_image),
-                            color = Morandi.text,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
+                    PaintingReferenceAddImage { showAlbumPicker = true }
                 }
             } else {
                 // Canvas Tab (Main canvas projection bitmap)

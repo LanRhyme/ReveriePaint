@@ -36,6 +36,22 @@ import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.glassBorder
 
+/** The same low-emphasis entry appears inside either host's empty reference window. */
+@Composable
+fun PaintingReferenceAddImage(open: () -> Unit) {
+    val colors = RevoTheme.colors
+    Box(
+        Modifier.clip(RevoTheme.corners.shape(8.dp)).background(colors.panelHi)
+            .clickable(onClick = open).padding(horizontal = 24.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            stringResource(Res.string.reference_add_image), color = colors.text, fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
 /** Only the supplied document images and files chosen by the user are available on desktop. */
 @Composable
 fun PaintingReferenceAlbum(

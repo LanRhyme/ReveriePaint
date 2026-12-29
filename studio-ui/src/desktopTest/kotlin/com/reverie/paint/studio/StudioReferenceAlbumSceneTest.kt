@@ -46,6 +46,18 @@ class StudioReferenceAlbumSceneTest {
         text(runBlocking { getString(Res.string.reference_album_selected_count, expected) })
     }
 
+    @Test fun emptyReferenceOffersTheAlbumDirectly() {
+        var opens = 0
+        Panel(260, 190) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                PaintingReferenceAddImage { opens++ }
+            }
+        }.use { ui ->
+            ui.click(Res.string.reference_add_image)
+            assertEquals(1, opens)
+        }
+    }
+
     @Test fun selectionPinsInClickOrderAndRemovingFromTheStripLeavesTheGridIntact() {
         album(listOf(a, b, c), listOf(b, b)).use { ui ->
             ui.count(1)

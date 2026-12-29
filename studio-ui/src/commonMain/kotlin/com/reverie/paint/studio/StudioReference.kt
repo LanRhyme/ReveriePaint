@@ -185,10 +185,10 @@ private fun StudioReference(state: StudioState, open: () -> Unit) {
     val focused = LocalWindowInfo.current.isWindowFocused
     val filter = rememberReferenceFilter(reference.grayscale)
     Box(Modifier.fillMaxSize().clipToBounds().background(colors.bg), contentAlignment = Alignment.Center) {
-        if (images.isEmpty()) {
-            RevoButton(open, enabled = !reference.loading) {
-                Text(stringResource(if (reference.loading) Res.string.working else Res.string.reference_add_image))
-            }
+        if (reference.loading) {
+            Text(stringResource(Res.string.working), color = colors.subText, fontSize = 13.sp)
+        } else if (images.isEmpty()) {
+            PaintingReferenceAddImage(open)
         } else key(layout) {
             Canvas(
                 Modifier.fillMaxSize()
