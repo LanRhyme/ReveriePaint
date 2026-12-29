@@ -3,7 +3,6 @@ package com.reverie.paint.desktop
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -707,10 +706,12 @@ internal class DesktopSession(
 
     fun open(
         file: File, restore: Boolean = false, asTemplate: Boolean = false,
-        imagePigmentMixing: Boolean = false, card: Rect? = null, focus: Offset? = null, done: () -> Unit = {},
-    ) = submit(true, leave = true, loading = if (asTemplate) {
-        PendingCanvas(CanvasEntrance.Import)
-    } else PendingCanvas(CanvasEntrance.Document, card, focus)) {
+        imagePigmentMixing: Boolean = false, gallery: CanvasCard? = null, done: () -> Unit = {},
+    ) = submit(true, leave = true, loading = when {
+        asTemplate -> PendingCanvas(CanvasEntrance.Import)
+        restore || gallery == null -> PendingCanvas(CanvasEntrance.DirectOpen)
+        else -> PendingCanvas(CanvasEntrance.Document, gallery.openedAt, gallery.focus)
+    }) {
         require(!restore || !asTemplate)
         val beforeOpen = FileVersion.observe(file)
         if (restore) recovery.requireOffered(file)
@@ -732,9 +733,9 @@ internal class DesktopSession(
         if (asTemplate) creationStats?.recordCanvas()
         savedVersion = if (independent) null else stats.version(revision)
         refresh(reset = true) {
+            canvasEntrance = checkNotNull(pendingCanvas).entrance
             pendingCanvas = null
-            if (asTemplate) canvasEntrance = CanvasEntrance.Import
-            else canvasCard = card?.let { CanvasCard(file.path, it, focus) }
+            if (!independent) canvasCard = gallery
             recovered = restore
             source = file.takeUnless { independent }
             references.restore(reference)

@@ -32,6 +32,8 @@ import kotlin.test.*
 
 @OptIn(ExperimentalComposeUiApi::class)
 class DesktopCanvasWaveTest {
+    private val direct = listOf(CanvasEntrance.Import, CanvasEntrance.QuickCreate, CanvasEntrance.DirectOpen)
+
     @Test fun animationAndWavePreferencesApplyIndependentlyOfStrokeScheduling() {
         val state = StudioState()
         assertTrue(state.canvasWaveEnabled())
@@ -119,7 +121,7 @@ class DesktopCanvasWaveTest {
     }
 
     @Test fun directEntryFadesTheCanvasUniformlyAndDoesNotReplayTheGalleryWave() {
-        for (entrance in listOf(CanvasEntrance.Import, CanvasEntrance.QuickCreate, CanvasEntrance.Document)) {
+        for (entrance in direct + CanvasEntrance.Document) {
             val state = StudioState()
             state.appearance.canvasOpenWaveEnabled = entrance != CanvasEntrance.Document
             if (entrance == CanvasEntrance.QuickCreate) state.appearance.speed = UiAnimationSpeed.FAST
@@ -325,7 +327,7 @@ class DesktopCanvasWaveTest {
             assertEquals(dark, frame())
             pending = null
             repeat(10) { assertEquals(dark, frame()) }
-            for (entrance in listOf(CanvasEntrance.Import, CanvasEntrance.QuickCreate)) {
+            for (entrance in direct) {
                 pending = PendingCanvas(entrance)
                 settle()
                 assertEquals(dark, frame())

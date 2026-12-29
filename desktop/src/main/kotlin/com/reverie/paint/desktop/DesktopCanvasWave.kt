@@ -59,7 +59,7 @@ internal fun Rect.inViewport(size: IntSize): Boolean = isFinite && !isEmpty &&
     left >= -24f && top >= -24f && right <= size.width + 24f && bottom <= size.height + 24f
 
 internal enum class CanvasEntrance(val usesWave: Boolean) {
-    Document(true), CreationPage(true), QuickCreate(false), Import(false),
+    Document(true), CreationPage(true), QuickCreate(false), Import(false), DirectOpen(false),
 }
 
 // Keep the opening rectangle as a fallback when the most recent save is not visible.

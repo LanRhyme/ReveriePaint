@@ -1030,6 +1030,32 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun externalFilesSkipTheGalleryWaveButACardMenuStillUsesItWithoutBounds() {
+        val file = directory.resolve("external.png")
+        ImageIO.write(BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB), "png", file)
+        event { session.returnHome() }
+        waitForIo()
+        event {
+            session.open(file)
+            assertEquals(PendingCanvas(CanvasEntrance.DirectOpen), session.pendingCanvas)
+        }
+        waitForIo()
+        assertEquals(CanvasEntrance.DirectOpen, session.canvasEntrance)
+        assertNull(session.canvasCard)
+        assertEquals(file, session.source)
+        event { controller.execute(Command.Home) }
+        waitForIo()
+        event { controller.open(file, card = null) }
+        waitForIo()
+        assertEquals(CanvasEntrance.Document, session.canvasEntrance)
+        assertEquals(CanvasCard(file.path, Rect.Zero), session.canvasCard)
+        event { controller.open(file) }
+        waitForIo()
+        assertEquals(CanvasEntrance.DirectOpen, session.canvasEntrance)
+        assertNull(session.canvasCard)
+    }
+
+    @Test
     fun galleryReleaseFollowsOnlyItsOwnPendingAndSuccessfulOpen() {
         val rect = Rect(18f, 34f, 240f, 288f)
         val focus = Offset(193.5f, 72.25f)
@@ -1038,7 +1064,7 @@ class DesktopSessionTest {
         event { session.returnHome() }
         waitForIo()
         event {
-            session.open(file, card = rect, focus = focus)
+            session.open(file, gallery = CanvasCard(file.path, rect, focus))
             assertEquals(PendingCanvas(CanvasEntrance.Document, rect, focus), session.pendingCanvas)
         }
         waitForIo()
@@ -1073,7 +1099,7 @@ class DesktopSessionTest {
         event { session.save(a) }
         waitForIo()
         assertEquals(a.absolutePath, session.savedArtwork?.key)
-        event { session.open(a, card = rect) }
+        event { session.open(a, gallery = CanvasCard(a.path, rect)) }
         waitForIo()
         assertNull(session.savedArtwork)
         event { session.save(b) }
@@ -1192,7 +1218,7 @@ class DesktopSessionTest {
         assertFalse(controller.painting)
         assertNull(session.canvasCard)
         event {
-            session.open(file, card = rect)
+            session.open(file, gallery = CanvasCard(file.path, rect))
             assertEquals(PendingCanvas(CanvasEntrance.Document, rect), session.pendingCanvas)
             assertNull(session.canvasCard)
             assertFalse(controller.painting)
@@ -1224,7 +1250,7 @@ class DesktopSessionTest {
             assertTrue(state.busy)
             val quick = PendingCanvas(CanvasEntrance.QuickCreate)
             assertEquals(quick, session.pendingCanvas)
-            session.open(file, card = rect)
+            session.open(file, gallery = CanvasCard(file.path, rect))
             assertEquals(quick, session.pendingCanvas)
         }
         waitForIo()
@@ -1232,7 +1258,7 @@ class DesktopSessionTest {
             assertNull(session.error)
             assertNull(session.pendingCanvas)
             assertEquals(CanvasEntrance.QuickCreate, session.canvasEntrance)
-            session.open(file, card = rect)
+            session.open(file, gallery = CanvasCard(file.path, rect))
         }
         waitForIo()
         assertEquals(CanvasEntrance.Document, session.canvasEntrance)
@@ -1250,13 +1276,13 @@ class DesktopSessionTest {
             controller.completeSetup(true, 1f, 1f, state.style, true)
             controller.tab = 1
             controller.galleryBack = { fail("Escape navigated away from the loading card") }
-            session.open(missing, card = rect)
+            session.open(missing, gallery = CanvasCard(missing.path, rect))
             assertTrue(controller.key(KeyEvent(Key.Escape, KeyEventType.KeyDown)))
             controller.galleryBack = null
             val expected = PendingCanvas(CanvasEntrance.Document, rect)
             assertEquals(expected, session.pendingCanvas)
             // No worker completion can be published until this event returns.
-            session.open(missing, card = Rect(300f, 34f, 522f, 288f))
+            session.open(missing, gallery = CanvasCard(missing.path, Rect(300f, 34f, 522f, 288f)))
             assertEquals(expected, session.pendingCanvas)
             session.create(128, 64)
             assertEquals(expected, session.pendingCanvas)
@@ -1270,7 +1296,7 @@ class DesktopSessionTest {
             session.error = null
             session.create(0, 64, entrance = CanvasEntrance.CreationPage)
             assertEquals(PendingCanvas(CanvasEntrance.CreationPage), session.pendingCanvas)
-            session.open(missing, card = rect)
+            session.open(missing, gallery = CanvasCard(missing.path, rect))
             assertEquals(PendingCanvas(CanvasEntrance.CreationPage), session.pendingCanvas)
         }
         waitForIo()
@@ -6113,8 +6139,13 @@ class DesktopSessionTest {
         event { session.recoveryCopies { files, _ -> offered = files } }
         waitForIo()
         assertEquals(listOf(recovery), offered)
-        event { session.open(recovery, restore = true) }
+        event {
+            session.open(recovery, restore = true)
+            assertEquals(PendingCanvas(CanvasEntrance.DirectOpen), session.pendingCanvas)
+        }
         waitForIo()
+        assertEquals(CanvasEntrance.DirectOpen, session.canvasEntrance)
+        assertNull(session.canvasCard)
         assertTrue(state.document.modified)
         assertNull(session.source)
         assertNull(session.target)

@@ -576,9 +576,15 @@ internal class DesktopController(
         guard { session.open(file, restore = true) { settingsOverCanvas = false } }
     }
 
-    fun open(file: File, card: Rect? = null, focus: Offset? = null) {
+    // Gallery actions can lack a measured card, for example when invoked from a menu.
+    fun open(file: File, card: Rect?, focus: Offset? = null) =
+        openFile(file, CanvasCard(file.absolutePath, card ?: Rect.Zero, focus))
+
+    fun open(file: File) = openFile(file, null)
+
+    private fun openFile(file: File, gallery: CanvasCard?) {
         if (blocked || state.busy || settingsOverCanvas || brushStudio) return
-        guard { session.open(file.absoluteFile, card = card, focus = focus) }
+        guard { session.open(file.absoluteFile, gallery = gallery) }
     }
 
     private fun guard(autoSave: Boolean = false, proceed: () -> Unit) {
