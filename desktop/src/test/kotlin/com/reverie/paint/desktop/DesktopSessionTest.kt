@@ -74,6 +74,7 @@ import java.awt.image.BufferedImage
 import javax.imageio.ImageIO
 import java.io.File
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.createTempDirectory
 import kotlin.test.*
@@ -1204,22 +1205,31 @@ class DesktopSessionTest {
     @Test
     fun creatingOverADocumentRevealsOnlySuccessfulReplacementsEvenAtTheSameSize() {
         val original = session.canvasIdentity
-        val scene = ImageComposeScene(360, 400) {
-            RevoTheme(RevoStyle()) {
-                DesktopCanvasStage(controller, background = { _, _, _ ->
-                    val color = if (controller.modal == Modal.New || controller.painting) Color.Blue else Color.Green
-                    Box(Modifier.fillMaxSize().background(color))
-                }) {
-                    val color = if (session.canvasIdentity === original) Color.Yellow else Color.Red
-                    Box(Modifier.fillMaxSize().background(color))
+        // Keep the offscreen scene on the same event queue as keyboard and document callbacks.
+        // A frame sampled by a different thread can race the pending snapshot notification.
+        fun <T> onEdt(block: () -> T): T {
+            val task = FutureTask { block() }
+            EventQueue.invokeAndWait(task)
+            return task.get()
+        }
+        val scene = onEdt {
+            ImageComposeScene(360, 400) {
+                RevoTheme(RevoStyle()) {
+                    DesktopCanvasStage(controller, background = { _, _, _ ->
+                        val color = if (controller.modal == Modal.New || controller.painting) Color.Blue else Color.Green
+                        Box(Modifier.fillMaxSize().background(color))
+                    }) {
+                        val color = if (session.canvasIdentity === original) Color.Yellow else Color.Red
+                        Box(Modifier.fillMaxSize().background(color))
+                    }
                 }
             }
         }
         var time = 0L
-        fun frame(): Pair<Color, Color> {
+        fun frame(): Pair<Color, Color> = onEdt {
             Snapshot.sendApplyNotifications()
             time += 16_000_000L
-            return scene.render(time).use {
+            scene.render(time).use {
                 val pixels = it.toComposeImageBitmap().toPixelMap()
                 pixels[180, 340] to pixels[180, 200]
             }
@@ -1244,6 +1254,7 @@ class DesktopSessionTest {
                 session.error = null
                 assertTrue(controller.key(KeyEvent(Key.Escape, KeyEventType.KeyDown)))
             }
+            assertNull(controller.modal)
             repeat(3) { assertEquals(old, frame()) }
             openForm()
             event {
@@ -1266,7 +1277,7 @@ class DesktopSessionTest {
             repeat(30) { frame() }
             assertEquals(Color.Red to Color.Red, frame())
         } finally {
-            scene.close()
+            onEdt { scene.close() }
         }
     }
 
