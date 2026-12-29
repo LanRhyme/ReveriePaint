@@ -8,6 +8,8 @@ import androidx.compose.ui.input.key.*
 import com.reverie.paint.model.DragAction
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.workspace.PaletteAnchor
+import com.reverie.paint.model.workspace.WorkspaceMode
+import com.reverie.paint.model.FloatingEdgeAnchor
 import kotlin.test.*
 
 class StudioDragInputTest {
@@ -22,6 +24,20 @@ class StudioDragInputTest {
                 isCtrlPressed = ctrl, isAltPressed = alt,
             ), false, { fail() }, commands::add,
         )
+
+    @Test fun disablingFollowUsesThePointerOnlyUntilThereIsASavedRailPosition() {
+        state.applyStyle(StudioLayoutStyle(WorkspaceMode.ATTACHED))
+        state.quickColorFollowsStylus = false
+        drag.pointer = Offset(88f, 49f)
+        assertTrue(key(Key.Q))
+        assertEquals(PaletteAnchor(88f, 49f), state.windows.temporaryColor)
+        assertTrue(key(Key.Q, release = true))
+        state.quickColorPlacement.restore(false, null, FloatingEdgeAnchor(true, false, 30f, 10f))
+        assertTrue(key(Key.Q))
+        assertEquals(PaletteAnchor(), state.windows.temporaryColor)
+        assertTrue(key(Key.Q, release = true))
+        assertNull(state.windows.temporaryColor)
+    }
 
     @Test fun normalBindingsTakePrecedenceAndModifiedCommandsDoNotOpenThePalette() {
         assertTrue(key(Key.Q, ctrl = true))

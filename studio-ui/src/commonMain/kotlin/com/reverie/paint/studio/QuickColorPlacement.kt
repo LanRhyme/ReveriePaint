@@ -21,27 +21,70 @@ import kotlin.math.roundToInt
 
 /** Host-local pixels. The measured panel includes its external grip. */
 @Stable
-internal class QuickColorPlacement {
+class QuickColorPlacement {
     var collapsed by mutableStateOf(false)
 
     private data class Placement(
         val edge: FloatingEdgeAnchor,
         val collapsed: Boolean,
-        val size: IntSize,
-        val host: IntSize,
-        val density: Float,
+        val size: IntSize = IntSize.Zero,
+        val host: IntSize = IntSize.Zero,
+        val density: Float = 1f,
     )
 
-    private var placed by mutableStateOf<Placement?>(null)
+    private var wide by mutableStateOf<Placement?>(null)
+    private var tall by mutableStateOf<Placement?>(null)
     private val origin = WindowOrigin()
 
-    fun position(host: IntSize, size: IntSize, density: Float, pointer: PaletteAnchor?): IntOffset {
+    /** A resize can borrow the other orientation, but only an explicit move or collapse owns a slot. */
+    private fun placement(host: IntSize) = if (host.width >= host.height) wide ?: tall else tall ?: wide
+
+    fun restore(collapsed: Boolean, landscape: FloatingEdgeAnchor?, portrait: FloatingEdgeAnchor?) {
+        this.collapsed = collapsed
+        wide = landscape?.let { Placement(it, collapsed) }
+        tall = portrait?.let { Placement(it, collapsed) }
+    }
+
+    fun anchor(landscape: Boolean): FloatingEdgeAnchor? {
+        val old = (if (landscape) wide else tall) ?: return null
+        // A close can arrive before the collapse animation reaches its final size.
+        if (!old.host.measured || old.collapsed == collapsed) return old.edge
+        val size = targetSize(old.host, old.density)
+        resolve(old.host, size, old.density, null)
+        return edge(old.host, size)
+    }
+
+    internal fun targetSize(host: IntSize, density: Float): IntSize {
+        val target = defaultSize(collapsed, density)
+        return IntSize(minOf(target.width, host.width), minOf(target.height, host.height))
+    }
+
+    internal fun toggle(host: IntSize, size: IntSize, density: Float, pointer: PaletteAnchor?) {
+        val old = if (host.width >= host.height) wide else tall
+        if (host.measured && size.measured && old?.host?.measured != true) {
+            // The first grip click also fixes the position of an initially centered or borrowed window.
+            resolve(host, size, density, pointer)
+            capture(host, size, density)
+        }
+        collapsed = !collapsed
+    }
+
+    internal val hasAnchor get() = wide != null || tall != null
+
+    /** Held Q may read the saved position but must not overwrite it or reopen a panel at startup. */
+    internal fun temporary(pointer: PaletteAnchor) = QuickColorPlacement().also {
+        if (pointer.xPx == null && pointer.yPx == null) {
+            it.restore(collapsed, anchor(true), anchor(false))
+        }
+    }
+
+    internal fun position(host: IntSize, size: IntSize, density: Float, pointer: PaletteAnchor?): IntOffset {
         if (!host.measured) return IntOffset.Zero
         resolve(host, if (size.measured) size else defaultSize(collapsed, density), density, pointer)
         return IntOffset(origin.x.roundToInt(), origin.y.roundToInt())
     }
 
-    fun move(delta: Offset, host: IntSize, size: IntSize, density: Float, pointer: PaletteAnchor?) {
+    internal fun move(delta: Offset, host: IntSize, size: IntSize, density: Float, pointer: PaletteAnchor?) {
         if (!host.measured || !size.measured || delta == Offset.Zero || !delta.isFinite) return
         // Keep subpixel motion until layout. All desktop controls must stay reachable during a drag.
         resolve(host, size, density, pointer)
@@ -55,24 +98,34 @@ internal class QuickColorPlacement {
     }
 
     /** Commit the new grip after expansion has pushed a ball away from an edge. */
-    fun settle(host: IntSize, size: IntSize, density: Float, pointer: PaletteAnchor?) {
-        val old = placed ?: return
+    internal fun settle(host: IntSize, size: IntSize, density: Float, pointer: PaletteAnchor?) {
         if (!host.measured || !size.measured) return
-        if (old.collapsed == collapsed && (old.size == size || old.host != host || old.density != density)) return
+        val old = (if (host.width >= host.height) wide else tall) ?: return
+        if (old.collapsed == collapsed && (old.host != host || old.density != density)) {
+            // Retain the saved margin even if it was clamped in a small or high-DPI window.
+            store(old.copy(size = size, host = host, density = density))
+            return
+        }
+        if (old.collapsed == collapsed && old.size == size) return
         resolve(host, size, density, pointer)
         capture(host, size, density)
     }
 
+    private fun edge(host: IntSize, size: IntSize) = captureEdgeAnchor(
+        origin.x, origin.y, size.width.toFloat(), size.height.toFloat(),
+        host.width.toFloat(), host.height.toFloat(),
+    )
+
     private fun capture(host: IntSize, size: IntSize, density: Float) {
-        val edge = captureEdgeAnchor(
-            origin.x, origin.y, size.width.toFloat(), size.height.toFloat(),
-            host.width.toFloat(), host.height.toFloat(),
-        ) ?: return
-        placed = Placement(edge, collapsed, size, host, density)
+        store(Placement(edge(host, size) ?: return, collapsed, size, host, density))
+    }
+
+    private fun store(next: Placement) {
+        if (next.host.width >= next.host.height) wide = next else tall = next
     }
 
     private fun resolve(host: IntSize, size: IntSize, density: Float, pointer: PaletteAnchor?) {
-        val old = placed
+        val old = placement(host)
         // Every frame of a transition, including a reversal, uses the same starting rectangle.
         val from = if (old != null && old.host == host && old.density == density) {
             old.size

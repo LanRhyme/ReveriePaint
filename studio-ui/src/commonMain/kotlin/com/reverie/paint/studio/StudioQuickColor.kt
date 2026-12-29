@@ -92,7 +92,7 @@ private fun QuickColorHeader(state: StudioState, onSwap: () -> Unit) {
             )
             QuickColorSettings(state)
             val temporary = state.windows.temporaryColor != null
-            if (temporary || (!state.studio && state.overlay == DockItem.QUICK_COLOR)) {
+            if (temporary || state.railQuickColorVisible) {
                 RevoIconButton(
                     stringResource(Res.string.common_close), {
                         if (temporary) state.windows = state.windows.dismissTemporaryColor()

@@ -47,7 +47,7 @@ internal fun StudioState.captureSettingsBackup(
     homePaletteMode: Int = 0,
 ): SettingsBackup {
     val canvas = appearance.canvasDisplay
-    val settings = mapOf(
+    val settings = mutableMapOf<String, Any>(
         "themeMode" to if (appearance.followSystem) "SYSTEM" else if (dark) "DARK" else "LIGHT",
         "themeStyle" to appearance.palette,
         "themeContrast" to appearance.contrast,
@@ -87,6 +87,8 @@ internal fun StudioState.captureSettingsBackup(
         "pixel_grid" to appearance.pixelGridEnabled,
         "autoHidePanelsOnStroke" to appearance.autoHidePanelsOnStroke,
         "colorWheelCompareEnabled" to appearance.colorWheelCompareEnabled,
+        QUICK_COLOR_OPEN to railQuickColorOpen,
+        QUICK_COLOR_COLLAPSED to quickColorPlacement.collapsed,
         QUICK_COLOR_TAB to quickColorTab,
         QUICK_COLOR_FOLLOWS_STYLUS to quickColorFollowsStylus,
         QUICK_COLOR_AUTO_HIDE_ON_STROKE to quickColorAutoHideOnStroke,
@@ -106,7 +108,10 @@ internal fun StudioState.captureSettingsBackup(
         "autoSaveIntervalMinutes" to autoSaveIntervalMinutes,
         "autoSaveMaxSnapshots" to autoSaveMaxSnapshots,
         "autoSaveToastEnabled" to autoSaveToastEnabled,
-    ) + quickShapeOptions.backupValues()
+    )
+    quickColorPlacement.anchor(landscape = true)?.let { settings[QUICK_COLOR_ANCHOR_LAND] = it.encode() }
+    quickColorPlacement.anchor(landscape = false)?.let { settings[QUICK_COLOR_ANCHOR_PORT] = it.encode() }
+    settings.putAll(quickShapeOptions.backupValues())
     val input = mapOf(
         "shortcut_bindings" to shortcuts.encode(),
         "speedSimulatedPressureEnabled" to speedPressure,
@@ -147,6 +152,17 @@ private fun StudioState.restorePaintingDisplay(values: Map<String, Any>) {
     )
     (values["mag_interpolation"] as? Boolean)?.let { appearance.magnificationInterpolation = it }
     (values["colorWheelCompareEnabled"] as? Boolean)?.let { appearance.colorWheelCompareEnabled = it }
+    (values[QUICK_COLOR_OPEN] as? Boolean)?.let { railQuickColorOpen = it }
+    val collapsed = values[QUICK_COLOR_COLLAPSED] as? Boolean
+    val landscape = FloatingEdgeAnchor.decode(values[QUICK_COLOR_ANCHOR_LAND] as? String)
+    val portrait = FloatingEdgeAnchor.decode(values[QUICK_COLOR_ANCHOR_PORT] as? String)
+    if (collapsed != null || landscape != null || portrait != null) {
+        quickColorPlacement.restore(
+            collapsed = collapsed ?: quickColorPlacement.collapsed,
+            landscape = landscape ?: quickColorPlacement.anchor(landscape = true),
+            portrait = portrait ?: quickColorPlacement.anchor(landscape = false),
+        )
+    }
     (values[QUICK_COLOR_TAB] as? Int)?.takeIf { it in 0..3 }?.let { quickColorTab = it }
     (values[QUICK_COLOR_FOLLOWS_STYLUS] as? Boolean)?.let { quickColorFollowsStylus = it }
     (values[QUICK_COLOR_AUTO_HIDE_ON_STROKE] as? Boolean)?.let { quickColorAutoHideOnStroke = it }
@@ -215,6 +231,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             "app_ui_scale", "app_font_scale", "uiAnimationSpeed", "fit_canvas_to_edges", "canvas_grid_enabled",
             "wheel_zoom_percent", "canvas_rotation", "canvas_rotation_snap",
             "mag_interpolation", "pixel_grid", "colorWheelCompareEnabled", "autoHidePanelsOnStroke",
+            QUICK_COLOR_OPEN, QUICK_COLOR_COLLAPSED, QUICK_COLOR_ANCHOR_LAND, QUICK_COLOR_ANCHOR_PORT,
             QUICK_COLOR_TAB, QUICK_COLOR_FOLLOWS_STYLUS, QUICK_COLOR_AUTO_HIDE_ON_STROKE,
             "canvas_grid_opacity", "canvas_grid_size_dp", "workspace_layout_mode", "studio_workspace_layout",
             "home_card_layout", "home_palette_mode", "canvasOpenWaveEnabled",

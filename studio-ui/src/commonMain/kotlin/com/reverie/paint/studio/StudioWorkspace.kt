@@ -149,7 +149,8 @@ fun StudioWorkspace(
                     } else {
                         PaintingRails(state, labels, panel)
                         state.windows.temporaryColor?.let { pointer ->
-                            QuickColorWindow(state, pointer, remember(pointer) { QuickColorPlacement() })
+                            val placement = remember(state, pointer) { state.quickColorPlacement.temporary(pointer) }
+                            QuickColorWindow(state, pointer, placement)
                         }
                         StudioQuickShapeOverlay(state)
                     }

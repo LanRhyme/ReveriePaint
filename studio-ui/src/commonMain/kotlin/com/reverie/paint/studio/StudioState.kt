@@ -312,12 +312,18 @@ class StudioState {
     var workspace: Workspace
         get() = windows.layout
         set(value) { windows = windows.withLayout(value) }
+    // Both rail layouts share this window across documents, independently of the professional dock and held Q.
+    val quickColorPlacement = QuickColorPlacement()
+    var railQuickColorOpen: Boolean
+        get() = windows.visible(DockItem.QUICK_COLOR, studio = false)
+        set(value) { windows = windows.restoreLegacy(DockItem.QUICK_COLOR, value) }
     var layerHeaderInheritAlpha by mutableStateOf(false)
     var style by mutableStateOf(StudioLayoutStyle())
         private set
     val onboarding = StudioOnboarding()
     // Like PaintingPage, expose the three canvas rails for the duration of the walkthrough.
     val studio get() = style.mode == WorkspaceMode.STUDIO && !onboarding.active
+    internal val railQuickColorVisible get() = !studio && !onboarding.active && railQuickColorOpen
     var overlay by mutableStateOf<DockItem?>(null)
         private set
     internal var pinnedPanels by mutableStateOf(emptyList<DockItem>())
@@ -330,12 +336,14 @@ class StudioState {
     var quickColorAutoHideOnStroke by mutableStateOf(false)
 
     fun applyStyle(next: StudioLayoutStyle) {
+        if (next.mode != style.mode) windows = windows.dismissTemporaryColor()
         if (next.mode != style.mode || next.panelPinning != style.panelPinning) clearOverlayPanels()
         style = next
     }
 
     fun panelVisible(item: DockItem) = when {
         studio -> workspace.visible(item)
+        item == DockItem.QUICK_COLOR -> railQuickColorVisible
         onboarding.active -> item in pinnedPanels || (item == DockItem.LAYERS && onboarding.showLayers)
         else -> overlay == item || item in pinnedPanels
     }
@@ -351,7 +359,13 @@ class StudioState {
     fun openEditor(item: DockItem) = showPanel(item, studio || !panelVisible(item))
 
     fun showPanel(item: DockItem, open: Boolean = true) {
-        if (item == DockItem.QUICK_COLOR) windows = windows.dismissTemporaryColor()
+        if (item == DockItem.QUICK_COLOR) {
+            windows = windows.dismissTemporaryColor()
+            if (!studio) {
+                if (!onboarding.active) railQuickColorOpen = open
+                return
+            }
+        }
         if (studio) workspace = if (open) workspace.focus(item) else workspace.hide(item)
         else if (!open) {
             if (overlay == item) overlay = null
@@ -380,7 +394,9 @@ class StudioState {
 
     fun dismissOverlayPanel(): Boolean {
         if (cancelOverlayDrag()) return true
-        showPanel(overlay ?: pinnedPanels.lastOrNull() ?: return false, false)
+        val panel = overlay ?: pinnedPanels.lastOrNull()
+            ?: DockItem.QUICK_COLOR.takeIf { railQuickColorVisible } ?: return false
+        showPanel(panel, false)
         return true
     }
 

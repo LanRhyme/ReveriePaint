@@ -93,7 +93,8 @@ internal class StudioDragInput(private val state: StudioState) {
         }
         action = keys.action
         if (action == DragAction.PALETTE && !state.panelVisible(DockItem.QUICK_COLOR)) {
-            val point = pointer.takeIf { it.isSpecified && state.quickColorFollowsStylus }
+            val follow = state.quickColorFollowsStylus || (!state.studio && !state.quickColorPlacement.hasAnchor)
+            val point = pointer.takeIf { it.isSpecified && follow }
             val anchor = PaletteAnchor(point?.x, point?.y)
             state.windows = if (state.studio) state.windows.toggleTemporaryColor(anchor)
             else state.windows.copy(temporaryColor = anchor)

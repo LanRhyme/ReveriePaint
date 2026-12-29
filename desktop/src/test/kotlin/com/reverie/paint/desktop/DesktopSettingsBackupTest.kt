@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import com.reverie.paint.model.AuthorProfile
 import com.reverie.paint.model.DragAction
+import com.reverie.paint.model.FloatingEdgeAnchor
 import com.reverie.paint.model.HomeShaderPreset
 import com.reverie.paint.model.QuickSliderStyle
 import com.reverie.paint.model.RenderScheduleMode
@@ -62,6 +63,12 @@ class DesktopSettingsBackupTest {
             appearance.gestures = CanvasGestureOptions(150, false, 13f)
             appearance.colorWheelCompareEnabled = false
             secondaryColor = Color.Blue
+            railQuickColorOpen = true
+            quickColorPlacement.restore(
+                collapsed = true,
+                landscape = FloatingEdgeAnchor(true, false, 15.25f, 9f),
+                portrait = FloatingEdgeAnchor(false, true, 3f, 7.5f),
+            )
             quickColorTab = 3
             quickColorFollowsStylus = false
             quickColorAutoHideOnStroke = true
@@ -93,6 +100,10 @@ class DesktopSettingsBackupTest {
         val backup = SettingsBackup.read(file)
         assertEquals(2, backup.settings["renderScheduleMode"])
         assertEquals("#0000FF", backup.settings["brushSecondaryColor"])
+        assertEquals(true, backup.settings["quick_color_open"])
+        assertEquals(true, backup.settings["quick_color_collapsed"])
+        assertEquals("R:15.25,T:9.0", backup.settings["quick_color_anchor_land"])
+        assertEquals("L:3.0,B:7.5", backup.settings["quick_color_anchor_port"])
         assertEquals(3, backup.settings["quick_color_tab"])
         assertEquals(false, backup.settings["quick_color_follows_stylus"])
         assertEquals(true, backup.settings["quick_color_auto_hide_on_stroke"])
@@ -146,6 +157,11 @@ class DesktopSettingsBackupTest {
         assertEquals(original.appearance.gestures, restored.appearance.gestures)
         assertFalse(restored.appearance.colorWheelCompareEnabled)
         assertEquals(Color.Blue, restored.secondaryColor)
+        assertTrue(restored.railQuickColorOpen)
+        assertTrue(restored.quickColorPlacement.collapsed)
+        for (landscape in listOf(true, false)) {
+            assertEquals(original.quickColorPlacement.anchor(landscape), restored.quickColorPlacement.anchor(landscape))
+        }
         assertEquals(3, restored.quickColorTab)
         assertFalse(restored.quickColorFollowsStylus)
         assertTrue(restored.quickColorAutoHideOnStroke)
@@ -243,14 +259,30 @@ class DesktopSettingsBackupTest {
             assertEquals(setOf(SETTINGS_LAYOUT), plan.categories)
             plan.apply(plan.categories, state, prefs)
         }
+        assertFalse("quick_color_anchor_land" in state.captureSettingsBackup(emptyList()).settings)
+        applyLayout("quick_color_open" to true)
+        applyLayout("quick_color_collapsed" to true)
+        applyLayout("quick_color_anchor_land" to "R:8,T:6")
+        applyLayout("quick_color_anchor_port" to "L:1,B:5")
         applyLayout("quick_color_tab" to 2)
         applyLayout("quick_color_follows_stylus" to false)
         applyLayout("quick_color_auto_hide_on_stroke" to true)
         applyLayout(
+            "quick_color_open" to "false",
+            "quick_color_collapsed" to 0,
+            "quick_color_anchor_land" to "L:Infinity,B:8",
+            "quick_color_anchor_port" to false,
             "quick_color_tab" to 4,
             "quick_color_follows_stylus" to "true",
             "quick_color_auto_hide_on_stroke" to 0,
         )
+        assertTrue(state.railQuickColorOpen)
+        assertTrue(state.quickColorPlacement.collapsed)
+        assertEquals(FloatingEdgeAnchor(true, false, 8f, 6f), state.quickColorPlacement.anchor(landscape = true))
+        assertEquals(FloatingEdgeAnchor(false, true, 1f, 5f), state.quickColorPlacement.anchor(landscape = false))
+        applyLayout("quick_color_collapsed" to false, "quick_color_anchor_port" to "broken")
+        assertFalse(state.quickColorPlacement.collapsed)
+        assertEquals(FloatingEdgeAnchor(false, true, 1f, 5f), state.quickColorPlacement.anchor(landscape = false))
         assertEquals(2, state.quickColorTab)
         assertFalse(state.quickColorFollowsStylus)
         assertTrue(state.quickColorAutoHideOnStroke)

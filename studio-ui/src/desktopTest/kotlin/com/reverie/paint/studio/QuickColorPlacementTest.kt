@@ -4,6 +4,7 @@ package com.reverie.paint.studio
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.reverie.paint.model.FloatingEdgeAnchor
 import com.reverie.paint.model.workspace.PaletteAnchor
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,6 +13,52 @@ class QuickColorPlacementTest {
     private val host = IntSize(900, 701)
     private val panel = IntSize(212, 287)
     private val ball = IntSize(46, 46)
+
+    @Test fun aBorrowedMarginOnlyBecomesIndependentAfterInteraction() {
+        val saved = FloatingEdgeAnchor(true, true, 14f, 5f)
+        val placement = QuickColorPlacement().apply { restore(false, saved, null) }
+        val narrow = IntSize(600, 900)
+        assertEquals(IntOffset(674, 409), placement.position(host, panel, 1f, null))
+        assertEquals(IntOffset(374, 608), placement.position(narrow, panel, 1f, null))
+        placement.settle(narrow, panel, 1f, null)
+        assertEquals(null, placement.anchor(false))
+        placement.move(Offset(-2000f, -2000f), narrow, panel, 1f, null)
+        assertEquals(FloatingEdgeAnchor(false, false, 0f, 0f), placement.anchor(false))
+        val tiny = IntSize(120, 90)
+        placement.settle(tiny, tiny, 1f, null)
+        assertEquals(saved, placement.anchor(true))
+        assertEquals(IntOffset(674, 409), placement.position(host, panel, 1f, null))
+        assertEquals(IntOffset.Zero, placement.position(narrow, panel, 1f, null))
+    }
+
+    @Test fun closingBeforeTheAnimationFinishesStoresTheFinalGripLocation() {
+        val placement = QuickColorPlacement()
+        placement.move(Offset(2000f, 2000f), host, panel, 1f, null)
+        placement.toggle(host, panel, 1f, null)
+        val saved = placement.anchor(true)
+        assertEquals(FloatingEdgeAnchor(true, true, 83f, 241f), saved)
+        val reopened = QuickColorPlacement().apply { restore(true, saved, null) }
+        assertEquals(IntOffset(771, 414), reopened.position(host, ball, 1f, null))
+        reopened.toggle(host, ball, 1f, null)
+        assertEquals(FloatingEdgeAnchor(true, true, 0f, 0f), reopened.anchor(true))
+    }
+
+    @Test fun aTemporaryWindowCanReadButNeverMoveOrExpandThePersistentBall() {
+        val placement = QuickColorPlacement()
+        placement.toggle(host, panel, 1f, null)
+        val saved = placement.anchor(true)
+        val fixed = placement.temporary(PaletteAnchor())
+        assertEquals(true, fixed.collapsed)
+        assertEquals(IntOffset(427, 207), fixed.position(host, ball, 1f, null))
+        fixed.toggle(host, ball, 1f, null)
+        fixed.move(Offset(50f, 20f), host, panel, 1f, null)
+        val point = PaletteAnchor(400f, 300f)
+        val following = placement.temporary(point)
+        assertEquals(false, following.collapsed)
+        assertEquals(IntOffset(290, 180), following.position(host, panel, 1f, point))
+        assertEquals(true, placement.collapsed)
+        assertEquals(saved, placement.anchor(true))
+    }
 
     @Test fun beforeDraggingTheGripFollowsTheExpandedWindowEvenAtTheEdges() {
         val placement = QuickColorPlacement()

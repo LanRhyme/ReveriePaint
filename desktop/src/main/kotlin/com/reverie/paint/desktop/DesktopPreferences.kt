@@ -32,6 +32,7 @@ import com.reverie.paint.model.BrushPanelViewMode
 import com.reverie.paint.model.ColorHarmonyMode
 import com.reverie.paint.model.DragAction
 import com.reverie.paint.model.DragKey
+import com.reverie.paint.model.FloatingEdgeAnchor
 import com.reverie.paint.model.OnionDecayMode
 import com.reverie.paint.model.StrokeFilterOptions
 import com.reverie.paint.model.toProfileJson
@@ -70,6 +71,10 @@ private const val MAX_SETTINGS_BYTES = 128 * 1024
 private const val ONBOARDING_COMPLETED = "onboarding_completed_v1"
 private const val QUICK_SLIDER_MODE = "quick_slider"
 private const val QUICK_SLIDER_SLOTS = "quick_slider_slots"
+internal const val QUICK_COLOR_OPEN = "quick_color_open"
+internal const val QUICK_COLOR_COLLAPSED = "quick_color_collapsed"
+internal const val QUICK_COLOR_ANCHOR_LAND = "quick_color_anchor_land"
+internal const val QUICK_COLOR_ANCHOR_PORT = "quick_color_anchor_port"
 internal const val QUICK_COLOR_TAB = "quick_color_tab"
 internal const val QUICK_COLOR_FOLLOWS_STYLUS = "quick_color_follows_stylus"
 internal const val QUICK_COLOR_AUTO_HIDE_ON_STROKE = "quick_color_auto_hide_on_stroke"
@@ -264,6 +269,12 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.sphereBase = read("color_sphere_base")?.toIntOrNull()?.let { Color(it).copy(alpha = 1f) }
         state.harmonyHue = read("color_harmony_hue")?.toFloatOrNull()?.takeIf { it in 0f..360f } ?: -1f
         state.colorTab = StudioColorTab.entries.find { it.name == read("color_panel_tab") } ?: StudioColorTab.Wheel
+        state.railQuickColorOpen = read(QUICK_COLOR_OPEN)?.toBooleanStrictOrNull() ?: false
+        state.quickColorPlacement.restore(
+            collapsed = read(QUICK_COLOR_COLLAPSED)?.toBooleanStrictOrNull() ?: false,
+            landscape = FloatingEdgeAnchor.decode(read(QUICK_COLOR_ANCHOR_LAND)),
+            portrait = FloatingEdgeAnchor.decode(read(QUICK_COLOR_ANCHOR_PORT)),
+        )
         state.quickColorTab = read(QUICK_COLOR_TAB)?.toIntOrNull()?.takeIf { it in 0..3 } ?: 0
         state.quickColorFollowsStylus = read(QUICK_COLOR_FOLLOWS_STYLUS)?.toBooleanStrictOrNull() ?: true
         state.quickColorAutoHideOnStroke = read(QUICK_COLOR_AUTO_HIDE_ON_STROKE)?.toBooleanStrictOrNull() ?: false
@@ -545,6 +556,14 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("layer_flash_enabled", state.layerFlash.enabled.toString())
             setProperty("layer_header_inherit_alpha", state.layerHeaderInheritAlpha.toString())
             setProperty("color_panel_tab", state.colorTab.name)
+            setProperty(QUICK_COLOR_OPEN, state.railQuickColorOpen.toString())
+            setProperty(QUICK_COLOR_COLLAPSED, state.quickColorPlacement.collapsed.toString())
+            state.quickColorPlacement.anchor(landscape = true)?.let {
+                setProperty(QUICK_COLOR_ANCHOR_LAND, it.encode())
+            }
+            state.quickColorPlacement.anchor(landscape = false)?.let {
+                setProperty(QUICK_COLOR_ANCHOR_PORT, it.encode())
+            }
             setProperty(QUICK_COLOR_TAB, state.quickColorTab.toString())
             setProperty(QUICK_COLOR_FOLLOWS_STYLUS, state.quickColorFollowsStylus.toString())
             setProperty(QUICK_COLOR_AUTO_HIDE_ON_STROKE, state.quickColorAutoHideOnStroke.toString())

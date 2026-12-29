@@ -16,6 +16,7 @@ import com.reverie.paint.model.DragAction
 import com.reverie.paint.model.DragKey
 import com.reverie.paint.model.EyedropperLoupeStyle
 import com.reverie.paint.model.EyedropperOffsetDirection
+import com.reverie.paint.model.FloatingEdgeAnchor
 import com.reverie.paint.model.LayerSampling
 import com.reverie.paint.model.PickerAfterAction
 import com.reverie.paint.model.RenderScheduleMode
@@ -229,6 +230,53 @@ class DesktopPreferencesTest {
             file.appendText("quick_color_tab=$invalid\n")
             checkDefaults()
         }
+    }
+
+    @Test fun quickColorWindowRetainsIndependentLandscapeAndPortraitAnchorsAcrossRestarts() {
+        fun restore() = StudioState().also(DesktopPreferences(root)::restore)
+        val landscape = FloatingEdgeAnchor(true, true, 15.25f, 9f)
+        val portrait = FloatingEdgeAnchor(false, false, 3f, 7.5f)
+        val state = restore()
+        state.applyStyle(state.style.selectMode(WorkspaceMode.ATTACHED))
+        state.showPanel(QUICK_COLOR)
+        state.quickColorPlacement.restore(true, landscape, portrait)
+        state.applyStyle(state.style.selectMode(WorkspaceMode.STUDIO))
+        DesktopPreferences(root).save(state)
+        val values = Properties().apply { file.reader().use { load(it) } }
+        assertEquals("true", values.getProperty("quick_color_open"))
+        assertEquals("true", values.getProperty("quick_color_collapsed"))
+        assertEquals("R:15.25,B:9.0", values.getProperty("quick_color_anchor_land"))
+        assertEquals("L:3.0,T:7.5", values.getProperty("quick_color_anchor_port"))
+
+        val restored = restore()
+        assertTrue(restored.railQuickColorOpen)
+        assertTrue(restored.quickColorPlacement.collapsed)
+        assertEquals(landscape, restored.quickColorPlacement.anchor(landscape = true))
+        assertEquals(portrait, restored.quickColorPlacement.anchor(landscape = false))
+        assertFalse(restored.panelVisible(QUICK_COLOR))
+        restored.applyStyle(restored.style.selectMode(WorkspaceMode.FLOATING))
+        assertTrue(restored.panelVisible(QUICK_COLOR))
+        restored.showPanel(QUICK_COLOR, false)
+        restored.quickColorPlacement.restore(false, null, portrait)
+        DesktopPreferences(root).save(restored)
+        val reopened = restore()
+        assertFalse(reopened.railQuickColorOpen)
+        assertFalse(reopened.quickColorPlacement.collapsed)
+        assertNull(reopened.quickColorPlacement.anchor(landscape = true))
+        assertEquals(portrait, reopened.quickColorPlacement.anchor(landscape = false))
+        assertFalse("quick_color_anchor_land" in file.readText())
+    }
+
+    @Test fun malformedQuickColorWindowSettingsFallBackIndependently() {
+        file.writeText(
+            "version=1\nquick_color_open=1\nquick_color_collapsed=TRUE\n" +
+                "quick_color_anchor_land=R:NaN,B:10\nquick_color_anchor_port=L:3,T:7\n",
+        )
+        val restored = StudioState().also(DesktopPreferences(root)::restore)
+        assertFalse(restored.railQuickColorOpen)
+        assertFalse(restored.quickColorPlacement.collapsed)
+        assertNull(restored.quickColorPlacement.anchor(landscape = true))
+        assertEquals(FloatingEdgeAnchor(false, false, 3f, 7f), restored.quickColorPlacement.anchor(landscape = false))
     }
 
     @Test fun previousColorOnlySeedsTheSecondaryBrushColorForLegacyProfiles() {

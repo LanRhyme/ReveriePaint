@@ -35,7 +35,7 @@ import com.reverie.paint.studio.resources.quick_color
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
-/** The rail window opens at the pointer. The professional workspace owns its own dock and transient panel. */
+/** The rail window shares its content with held Q. The professional workspace owns its own dock and transient panel. */
 @Composable
 internal fun QuickColorWindow(state: StudioState, pointer: PaletteAnchor?, placement: QuickColorPlacement) {
     val collapsed = placement.collapsed
@@ -44,17 +44,12 @@ internal fun QuickColorWindow(state: StudioState, pointer: PaletteAnchor?, place
     val motion = RevoTheme.motion
     BoxWithConstraints(Modifier.fillMaxSize().zIndex(25f)) {
         val host = IntSize(constraints.maxWidth, constraints.maxHeight)
-        val density = LocalDensity.current
-        val scale = density.density
-        var size by remember { mutableStateOf(IntSize.Zero) }
-        LaunchedEffect(size, host, collapsed, scale) {
-            val target = with(density) {
-                val width = if (collapsed) 46.dp.roundToPx() else 212.dp.roundToPx()
-                val height = if (collapsed) 46.dp.roundToPx() else 272.dp.roundToPx() + 15.dp.roundToPx()
-                IntSize(minOf(host.width, width), minOf(host.height, height))
-            }
-            if (size == target) placement.settle(host, size, scale, pointer)
+        val scale = LocalDensity.current.density
+        var size by remember(placement) { mutableStateOf(IntSize.Zero) }
+        LaunchedEffect(placement, size, host, collapsed, scale) {
+            if (size == placement.targetSize(host, scale)) placement.settle(host, size, scale, pointer)
         }
+        val toggle = { placement.toggle(host, size, scale, pointer) }
         val onDrag: (Offset) -> Unit = { placement.move(it, host, size, scale, pointer) }
         Column(
             Modifier.offset { placement.position(host, size, scale, pointer) }
@@ -63,7 +58,7 @@ internal fun QuickColorWindow(state: StudioState, pointer: PaletteAnchor?, place
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val grip: @Composable () -> Unit = {
-                QuickColorGrip(label, onDrag) { placement.collapsed = true }
+                QuickColorGrip(label, onDrag, toggle)
             }
             if (motion == RevoMotion.Off) {
                 if (!collapsed) grip()
@@ -86,7 +81,7 @@ internal fun QuickColorWindow(state: StudioState, pointer: PaletteAnchor?, place
                 collapsedContent = {
                     val interaction = remember { MutableInteractionSource() }
                     Box(
-                        Modifier.size(46.dp).colorGrip(label, interaction, onDrag) { placement.collapsed = false },
+                        Modifier.size(46.dp).colorGrip(label, interaction, onDrag, toggle),
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(

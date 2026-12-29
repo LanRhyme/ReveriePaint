@@ -105,17 +105,20 @@ internal fun PaintingRails(
                 }
             }
         }
+        if (state.railQuickColorVisible) {
+            // Scope the quick window's z-index below pinned panels and the active popup's outside-click target.
+            Box(Modifier.fillMaxSize()) {
+                QuickColorWindow(state, null, state.quickColorPlacement)
+            }
+        }
         val panels = when {
             tour.showLayers -> (state.pinnedPanels - DockItem.LAYERS) + DockItem.LAYERS
             else -> state.overlay?.let { state.pinnedPanels + it } ?: state.pinnedPanels
         }
-        val colorPlacement = remember(state) { QuickColorPlacement() }
         for (panel in panels) {
             key(panel) {
                 val popup = panel.paintingPopup
-                if (panel == DockItem.QUICK_COLOR) {
-                    QuickColorWindow(state, null, colorPlacement)
-                } else if (popup != null) {
+                if (popup != null) {
                     val (anchor, padding) = popup.placement(style.floating.takeIf { floating }, style.leftHand)
                     val shape = RevoSmoothCornerShape(RevoTheme.corners.panel)
                     val size = when (popup) {
