@@ -371,6 +371,35 @@ class DesktopSelectionCoverageTest {
         assertNull(Core.info().selection)
     }
 
+    @Test fun featheredWandUsesAndroidRowAveragesAcrossPreviewUndoAndRedo() {
+        val w = 31
+        val h = 22
+        val source = IntArray(w * h) { if (it % w < 4 && it / w < 17) red else ink }
+        open(w, h, source)
+        val before = Core.info()
+        fun displayed() = ByteArray(w * h).also { assertTrue(Core.renderSelectionMask(it, w, h)) }
+
+        assertTrue(Core.beginSelectionPreview(false, 1, 2, 8, sampleLayers = 0, feather = 4, closeGap = 0))
+        val first = displayed()
+        assertTrue(Core.updateSelectionPreview(100))
+        assertTrue(Core.updateSelectionPreview(8))
+        assertContentEquals(first, displayed())
+        assertTrue(Core.cancelSelectionPreview())
+        assertEquals(before, Core.info())
+
+        assertTrue(Core.beginSelectionPreview(false, 1, 2, 8, sampleLayers = 0, feather = 4, closeGap = 0))
+        assertTrue(Core.commitSelectionPreview())
+        assertContentEquals(first, displayed())
+        assertEquals(before.undoCount + 1, Core.info().undoCount)
+        assertTrue(Core.undo())
+        assertNull(Core.info().selection)
+        assertTrue(Core.redo())
+        assertContentEquals(first, displayed())
+        // At the bottom edge Android's accumulated row averages round this half step down.
+        assertEquals(42, unsigned(capture(), 18 * w + 4))
+        assertContentEquals(first.map { (255 - (it.toInt() and 255)).toByte() }.toByteArray(), capture())
+    }
+
     @Test fun gapDistanceClosesOffsetLineEndsOnlyWhenWithinReach() {
         val w = 17
         val source = IntArray(w * w) {

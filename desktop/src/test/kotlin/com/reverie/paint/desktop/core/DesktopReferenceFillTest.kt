@@ -188,6 +188,42 @@ class DesktopReferenceFillTest {
         assertEquals(0x80000000.toInt(), Core.pick(3, 4))
     }
 
+    @Test fun bucketGrowthUsesKritasRoundedFootprintBeforeFeathering() {
+        val w = 15
+        val center = 7 * w + 7
+        val walls = IntArray(w * w) { if (it == center) 0 else black }
+        assertTrue(Core.replaceDocument(w, w, listOf(paint, paint), arrayOf(walls, IntArray(w * w)), 1))
+        assertTrue(Core.floodFillAt(7, 7, blue, 8, 1, 1, 0, 0, 1f))
+        val pixels = IntArray(w * w).also { assertTrue(Core.readLayer(1, it)) }
+        // A one-pixel grow reaches the four diagonal neighbors of an isolated point.
+        for (y in 0 until w) for (x in 0 until w) {
+            assertEquals(if (x in 6..8 && y in 6..8) blue else 0, pixels[y * w + x], "($x, $y)")
+        }
+    }
+
+    @Test fun bucketFeatherUsesTheSameGaussianRampAsEnclosureAndSurvivesUndo() {
+        val w = 23
+        val walls = IntArray(w * w) { if (it % w in 6..16 && it / w in 6..16) 0 else black }
+        val clear = IntArray(w * w)
+        assertTrue(Core.replaceDocument(w, w, listOf(paint, paint), arrayOf(walls, clear), 1))
+        fun pixels() = IntArray(w * w).also { assertTrue(Core.readLayer(1, it)) }
+        assertTrue(Core.beginFillPreview(11, 11, red, 8, 1, 0, 2, 0, 1f))
+        val preview = IntArray(w * w).also { assertTrue(Core.render(it)) }
+        assertTrue(Core.updateFillPreview(100))
+        assertTrue(Core.updateFillPreview(8))
+        assertTrue(Core.commitFillPreview())
+        assertContentEquals(preview, IntArray(w * w).also { assertTrue(Core.render(it)) })
+        val filled = pixels()
+        val expected = listOf(0, 39, 95, 160, 216, 255)
+        assertEquals(expected, (3..8).map { filled[11 * w + it] ushr 24 })
+        assertEquals(expected, (3..8).map { filled[it * w + 11] ushr 24 })
+        assertEquals(100, filled[6 * w + 6] ushr 24)
+        assertTrue(Core.undo())
+        assertContentEquals(clear, pixels())
+        assertTrue(Core.redo())
+        assertContentEquals(filled, pixels())
+    }
+
     @Test fun gapGrowShrinkAndFeatherApplyToTheProjectionBeforeSelectionClipping() {
         val w = 48
         val lines = IntArray(w * w) { if (it % w == 24 && it / w != 24) black else 0 }

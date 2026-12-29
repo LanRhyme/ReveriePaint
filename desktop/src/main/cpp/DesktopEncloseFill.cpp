@@ -43,65 +43,6 @@ void selectEnclosed(Mask &mask, const std::vector<Pixel> &colors, int w, int h, 
     result->readBytes(mask.data(), 0, 0, w, h);
 }
 #else
-// Krita grows and shrinks an enclosure with a circular kernel. For a binary mask only the
-// nearest matching column in each row can contribute, so we need no per-pixel kernel storage.
-void resizeMask(Mask &mask, int w, int h, int expand)
-{
-    const int radius = std::abs(expand);
-    const uint8_t target = expand > 0 ? 255 : 0;
-    Mask distance(mask.size());
-    for (int row = 0; row < w * h; row += w) {
-        int last = -255;
-        for (int x = 0; x < w; ++x) {
-            if (mask[row + x] == target) last = x;
-            distance[row + x] = uint8_t(std::min(x - last, 255));
-        }
-        last = w + 255;
-        for (int x = w - 1; x >= 0; --x) {
-            if (mask[row + x] == target) last = x;
-            distance[row + x] = uint8_t(std::min<int>(distance[row + x], last - x));
-        }
-    }
-    for (int dy = -radius; dy <= radius; ++dy) {
-        const double edge = std::max(0., std::abs(dy) - .5);
-        const int width = int(std::round(std::sqrt(radius * radius - edge * edge)));
-        for (int y = std::max(0, -dy); y < std::min(h, h - dy); ++y) {
-            const int row = y * w, other = (y + dy) * w;
-            for (int x = 0; x < w; ++x) {
-                if (distance[other + x] <= width) mask[row + x] = target;
-            }
-        }
-    }
-}
-
-// Separable Gaussian with an 8-bit intermediate, matching the two device writes on Android.
-void blurMask(Mask &mask, int w, int h, int radius)
-{
-    std::vector<double> kernel(radius + 1);
-    double sum = 0;
-    for (int i = 0; i <= radius; ++i) {
-        kernel[i] = std::exp(-.5 * i * i / (radius * radius));
-        sum += (i ? 2 : 1) * kernel[i];
-    }
-    Mask out(mask.size());
-    const auto pass = [&](int rows, int length, int across, int step) {
-        for (int j = 0; j < rows; ++j) {
-            for (int i = 0; i < length; ++i) {
-                const int at = j * across + i * step;
-                double weighted = mask[at] * kernel[0];
-                for (int k = 1; k <= radius; ++k) {
-                    if (i >= k) weighted += mask[at - k * step] * kernel[k];
-                    if (i + k < length) weighted += mask[at + k * step] * kernel[k];
-                }
-                out[at] = uint8_t(std::round(weighted / sum));
-            }
-        }
-        mask.swap(out);
-    };
-    pass(h, w, w, 1);
-    pass(w, h, 1, w);
-}
-
 // Find short open passages between two ends of the same line. Only block the contour flood,
 // never replace source pixels or remove a narrow line from an already enclosed island.
 void markGaps(Mask &gaps, const std::vector<Pixel> &colors, int w, int h, const EncloseFill &o)
@@ -190,9 +131,7 @@ void selectEnclosed(Mask &mask, const std::vector<Pixel> &colors, int w, int h, 
         const Pixel color = o.method == 2 ? 0 : o.regionColor;
         if (matchesFillColor(color, colors[i], o.tolerance) == (o.method == 4)) mask[i] = 0;
     }
-    if (o.expand) resizeMask(mask, w, h, o.expand);
-    if (o.feather) blurMask(mask, w, h, o.feather);
-    else softenBoundary(mask, w, h);
+    applyFillEdges(mask, w, h, o.expand, o.feather);
 }
 #endif
 } // namespace

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <functional>
 #include <queue>
 #include <utility>
@@ -147,7 +148,86 @@ int findExit(Mask &mask, int w, int seed, GapMap &map, std::vector<int> &edges)
     }
     return exit;
 }
+
+// Krita grows and shrinks fill masks with a circular kernel. For a binary mask only the
+// nearest matching column in each row can contribute, so we need no per-pixel kernel storage.
+void resizeMask(Mask &mask, int w, int h, int expand)
+{
+    const int radius = std::abs(expand);
+    const uint8_t target = expand > 0 ? 255 : 0;
+    Mask distance(mask.size());
+    for (int row = 0; row < w * h; row += w) {
+        int last = -255;
+        for (int x = 0; x < w; ++x) {
+            if (mask[row + x] == target) last = x;
+            distance[row + x] = uint8_t(std::min(x - last, 255));
+        }
+        last = w + 255;
+        for (int x = w - 1; x >= 0; --x) {
+            if (mask[row + x] == target) last = x;
+            distance[row + x] = uint8_t(std::min<int>(distance[row + x], last - x));
+        }
+    }
+    for (int dy = -radius; dy <= radius; ++dy) {
+        const double edge = std::max(0., std::abs(dy) - .5);
+        const int width = int(std::round(std::sqrt(radius * radius - edge * edge)));
+        for (int y = std::max(0, -dy); y < std::min(h, h - dy); ++y) {
+            const int row = y * w, other = (y + dy) * w;
+            for (int x = 0; x < w; ++x) {
+                if (distance[other + x] <= width) mask[row + x] = target;
+            }
+        }
+    }
+}
+
+// Separable Gaussian with an 8-bit intermediate, matching the two device writes on Android.
+void blurMask(Mask &mask, int w, int h, int radius)
+{
+    std::vector<double> kernel(radius + 1);
+    double sum = 0;
+    for (int i = 0; i <= radius; ++i) {
+        kernel[i] = std::exp(-.5 * i * i / (radius * radius));
+        sum += (i ? 2 : 1) * kernel[i];
+    }
+    Mask out(mask.size());
+    const auto pass = [&](int rows, int length, int across, int step) {
+        for (int j = 0; j < rows; ++j) {
+            int runStart = 0, runEnd = 0;
+            for (int i = 0; i < length; ++i) {
+                const int at = j * across + i * step;
+                // Most bucket interiors are uniform. Only convolve near a transition
+                // or an edge, where the mask outside the canvas is transparent.
+                if (i == runEnd) {
+                    runStart = i;
+                    while (runEnd < length && mask[j * across + runEnd * step] == mask[at]) ++runEnd;
+                }
+                if (i - radius >= runStart && i + radius < runEnd) {
+                    out[at] = mask[at];
+                    continue;
+                }
+                double weighted = mask[at] * kernel[0];
+                for (int k = 1; k <= radius; ++k) {
+                    if (i >= k) weighted += mask[at - k * step] * kernel[k];
+                    if (i + k < length) weighted += mask[at + k * step] * kernel[k];
+                }
+                out[at] = uint8_t(std::round(weighted / sum));
+            }
+        }
+        mask.swap(out);
+    };
+    pass(h, w, w, 1);
+    pass(w, h, 1, w);
+}
 } // namespace
+
+// Both bucket and enclosure follow KisFillPainter. Selection sliders instead
+// use the separate chamfer and box filters in DesktopSelectionTools.
+void applyFillEdges(Mask &mask, int w, int h, int expand, int feather)
+{
+    if (expand) resizeMask(mask, w, h, expand);
+    if (feather) blurMask(mask, w, h, feather);
+    else softenBoundary(mask, w, h);
+}
 
 void floodConnected(std::vector<uint8_t> &mask, int w, int h, int x, int y, int gap)
 {

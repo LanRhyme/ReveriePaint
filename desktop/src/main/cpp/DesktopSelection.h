@@ -69,6 +69,7 @@ struct ColorSelection {
 #ifndef REVERIE_KRITA
 bool matchesFillColor(uint32_t a, uint32_t b, int tolerance);
 void floodConnected(std::vector<uint8_t> &mask, int w, int h, int x, int y, int gap);
+void applyFillEdges(std::vector<uint8_t> &mask, int w, int h, int expand, int feather);
 void softenBoundary(std::vector<uint8_t> &mask, int w, int h);
 #endif
 

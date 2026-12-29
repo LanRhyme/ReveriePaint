@@ -43,28 +43,38 @@ void morphology(Mask &mask, int w, int h, int radius, bool grow)
     for (size_t i = 0; i < mask.size(); ++i) mask[i] = (distance[i] <= 3 * radius) == grow ? 255 : 0;
 }
 
-// The separable uniform kernel in ReverieCoreInternal.h normalizes by the visible span along
-// both axes. Keep integer column sums and round only once after calculating each complete box.
+// Match ReverieCoreInternal.h::featherMask, including the order of rounding at
+// clipped borders. Keep just the vertical prefix rows the current window needs.
 void feather(Mask &mask, int w, int h, int radius)
 {
-    Mask out(mask.size());
-    std::vector<int> columns(w), prefix(w + 1);
-    const auto add = [&](int row, int sign) {
-        for (int x = 0; x < w; ++x) columns[x] += sign * mask[row * w + x];
-    };
-    for (int y = 0; y < std::min(radius, h); ++y) add(y, 1);
+    const int depth = std::min(h, 2 * radius + 1) + 1;
+    std::vector<double> sums(depth * w);
+    const auto row = [&](int y) { return sums.data() + (y % depth) * w; };
+    std::vector<int> prefix(w + 1);
+    int loaded = 0;
     for (int y = 0; y < h; ++y) {
-        if (y + radius < h) add(y + radius, 1);
-        if (y > radius) add(y - radius - 1, -1);
-        const int rows = std::min(h, y + radius + 1) - std::max(0, y - radius);
-        for (int x = 0; x < w; ++x) prefix[x + 1] = prefix[x] + columns[x];
+        const int top = std::max(0, y - radius);
+        const int bottom = std::min(h, y + radius + 1);
+        while (loaded < bottom) {
+            const auto *source = mask.data() + loaded * w;
+            for (int x = 0; x < w; ++x) prefix[x + 1] = prefix[x] + source[x];
+            const auto *previous = row(loaded);
+            auto *next = row(loaded + 1);
+            for (int x = 0; x < w; ++x) {
+                const int left = std::max(0, x - radius);
+                const int right = std::min(w, x + radius + 1);
+                next[x] = previous[x] + double(prefix[right] - prefix[left]) / (right - left);
+            }
+            ++loaded;
+        }
+        // This source row has already been accumulated and will not be read again.
+        const auto *first = row(top);
+        const auto *last = row(bottom);
         for (int x = 0; x < w; ++x) {
-            const int left = std::max(0, x - radius), right = std::min(w, x + radius + 1);
-            const int count = rows * (right - left);
-            out[y * w + x] = uint8_t((prefix[right] - prefix[left] + count / 2) / count);
+            const double value = (last[x] - first[x]) / (bottom - top);
+            mask[y * w + x] = uint8_t(std::clamp(value, 0., 255.) + .5);
         }
     }
-    mask.swap(out);
 }
 
 Mask liveCoverage(const SelectionRegion &region, int w, int h)
@@ -206,9 +216,7 @@ namespace {
 bool contiguous(Mask &mask, int w, int h, int x, int y, int gap, int expand, int blur)
 {
     floodConnected(mask, w, h, x, y, gap);
-    if (expand) morphology(mask, w, h, std::abs(expand), expand > 0);
-    if (blur) feather(mask, w, h, blur);
-    else softenBoundary(mask, w, h);
+    applyFillEdges(mask, w, h, expand, blur);
     return true;
 }
 #endif
