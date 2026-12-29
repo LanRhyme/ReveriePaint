@@ -5,9 +5,11 @@ package com.reverie.paint.studio
 
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.semantics.*
 import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.studio.resources.*
@@ -83,6 +85,35 @@ class StudioFilterPrecisionSceneTest {
                 render()
             }
         }
+        fun awaitCanvas() {
+            repeat(40) {
+                render()
+                if (!state.editingText && scene.semanticsOwners.size == 1) return
+            }
+            fail("Numeric input still open")
+        }
+        // Editing the number in another row must not redirect subsequent canvas drags.
+        fun dragAndRestoreFirstParameter(gamma: List<Int>) {
+            awaitCanvas()
+            fun drag(start: Float, end: Float) {
+                for ((event, x) in listOf(
+                    PointerEventType.Press to start, PointerEventType.Move to end, PointerEventType.Release to end,
+                )) {
+                    scene.sendPointerEvent(
+                        event, Offset(x, 240f), type = PointerType.Mouse, timeMillis = time / 1_000_000L,
+                        buttons = PointerButtons(isPrimaryPressed = event != PointerEventType.Release),
+                        button = if (event == PointerEventType.Move) null else PointerButton.Primary,
+                    )
+                    render()
+                }
+            }
+            drag(300f, 460f)
+            // One fifth of the canvas moves black by 51 levels or exposure by 1.2 EV.
+            val changed = filter.change(gamma, 0, if (filter == LayerAdjustment.Levels) 51 else 12)
+            assertEquals(PixelFilterPlan(filter.encode(changed)), previews.last().filter)
+            drag(460f, 300f)
+            assertEquals(PixelFilterPlan(filter.encode(gamma)), previews.last().filter)
+        }
         try {
             render()
             val field = label(firstField)
@@ -93,11 +124,14 @@ class StudioFilterPrecisionSceneTest {
             assertEquals(0, dismissals)
             assertEquals(listOf(PixelFilterPreview(initial)), previews)
 
+            dragAndRestoreFirstParameter(filter.defaults)
+            previews.clear()
             click("Gamma") { it.toDoubleOrNull() == 1.0 }
             type(listOf(Key.C) + digits)
-            assertEquals(listOf(PixelFilterPreview(initial)), previews)
+            assertTrue(previews.isEmpty())
             if (filter == LayerAdjustment.Levels) click(label(Res.string.confirm)) else type(listOf(Key.Enter))
-            assertEquals(listOf(PixelFilterPreview(initial), PixelFilterPreview(expected)), previews)
+            assertEquals(listOf(PixelFilterPreview(expected)), previews)
+            dragAndRestoreFirstParameter(values)
             assertTrue(commits.isEmpty())
             click(label(if (apply) Res.string.common_apply else Res.string.common_discard))
             assertEquals(if (apply) listOf(expected) else emptyList(), commits)

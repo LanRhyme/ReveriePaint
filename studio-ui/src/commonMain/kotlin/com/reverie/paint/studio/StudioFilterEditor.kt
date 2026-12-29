@@ -133,7 +133,8 @@ internal fun StudioFilterEditor(
     var values by remember(initial) { mutableStateOf(filter.values(initial.value)) }
     var original by remember { mutableStateOf(false) }
     var selected by remember(filter) { mutableIntStateOf(0) }
-    var input by remember(filter) { mutableStateOf(false) }
+    // A numeric chip edits its own row without changing the canvas drag target.
+    var editingIndex by remember(filter) { mutableStateOf<Int?>(null) }
     val title = stringResource(filter.title)
     var mapping by remember(initial) { mutableStateOf(initial.mapping) }
     val edit = PixelFilterPlan(filter.encode(values), mapping)
@@ -150,8 +151,8 @@ internal fun StudioFilterEditor(
 
     val labels = filter.fields.map { stringResource(it) }
     val range = filter.ranges.getOrNull(selected) ?: 0..1
-    fun update(value: Int) {
-        values = filter.change(values, selected, value)
+    fun update(index: Int, value: Int) {
+        values = filter.change(values, index, value)
         original = false
     }
     val colors = RevoTheme.colors
@@ -166,7 +167,7 @@ internal fun StudioFilterEditor(
     val style = state.style
     val bottom = remember(style) { style.floating.toolPanelBottomDp(style.mode == WorkspaceMode.FLOATING) }
     val focus = remember { FocusRequester() }
-    val acceptsKeys = LocalWindowInfo.current.isWindowFocused && !input && !state.editingText
+    val acceptsKeys = LocalWindowInfo.current.isWindowFocused && editingIndex == null && !state.editingText
     LaunchedEffect(acceptsKeys) {
         if (acceptsKeys) focus.requestFocus() else {
             held.clear()
@@ -199,7 +200,7 @@ internal fun StudioFilterEditor(
                 initial, selected, acceptsKeys, range,
                 viewport = state.viewport, gestures = state.appearance.gestures,
                 value = { if (label == null) null else values[selected] },
-                compare = { original = it }, update = ::update,
+                compare = { original = it }, update = { update(selected, it) },
             ),
         )
         Box(
@@ -210,8 +211,8 @@ internal fun StudioFilterEditor(
             PaintingFilterTopBar(
                 if (label == null) title else "$title · $label", display,
                 ((values.getOrNull(selected) ?: 0) - range.first).toFloat() / span, comparing, { original = it },
-                onSlide = { update(range.first + (it * span).roundToInt()) },
-                onEdit = { input = true },
+                onSlide = { update(selected, range.first + (it * span).roundToInt()) },
+                onEdit = { editingIndex = selected },
             )
         }
         Box(
@@ -223,7 +224,7 @@ internal fun StudioFilterEditor(
                 onReset = ::reset,
                 onCancel = dismiss,
                 onApply = { if (!state.busy) apply(edit) },
-                editSingle = if (single) ({ input = true }) else null,
+                editSingle = if (single) ({ editingIndex = 0 }) else null,
                 controls = if (single) null else ({
                     mapping?.let { controls ->
                         LayerMappingControls(controls, state) {
@@ -234,7 +235,7 @@ internal fun StudioFilterEditor(
                     for (i in labels.indices) {
                         PaintingFilterParameter(
                             labels[i], filter.label(i, values[i]), i == selected, onSelect = { selected = i },
-                            onEditValue = { selected = i; input = true },
+                            onEditValue = { editingIndex = i },
                         )
                     }
                     if (filter == ColorToAlpha) {
@@ -259,16 +260,17 @@ internal fun StudioFilterEditor(
             )
         }
     }
-    if (input && label != null) {
+    editingIndex?.let { index ->
         DisposableEffect(state) {
             state.editingText = true
             onDispose { state.editingText = false }
         }
-        val scale = filter.stepsPerUnit(selected)
+        val scale = filter.stepsPerUnit(index)
+        val bounds = filter.ranges[index]
         PaintingSliderDialog(
-            label, values[selected].toDouble() / scale, range.first.toFloat() / scale..range.last.toFloat() / scale,
-            filter.unit(selected), { input = false },
-        ) { update((it * scale).roundToInt()) }
+            labels[index], values[index].toDouble() / scale, bounds.first.toFloat() / scale..bounds.last.toFloat() / scale,
+            filter.unit(index), { editingIndex = null },
+        ) { update(index, (it * scale).roundToInt()) }
     }
 }
 
