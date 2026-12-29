@@ -159,9 +159,10 @@ private fun StudioGearSettingsList(
                 state.speedPressure, { state.speedPressure = it }, state.speedPressureInfluence,
                 { state.speedPressureInfluence = it },
             ) {
-                Text(
+                PaintingSliderReadout(
                     "${(state.speedPressureInfluence * 100).toInt()}%",
-                    color = RevoTheme.colors.accent, fontSize = 12.sp,
+                    state.speedPressureInfluence, 0.05f..1f, "%",
+                    onConfirm = { state.speedPressureInfluence = it },
                 )
             }
             SettingsInnerDivider()

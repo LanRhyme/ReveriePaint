@@ -9,8 +9,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.reverie.paint.model.QuickSliderInput
 import com.reverie.paint.studio.PaintNumberPad
+import com.reverie.paint.studio.PaintingSliderReadout
 import top.reverienook.revo.ui.RevoTheme
 
 internal typealias NumberInputSpec = com.reverie.paint.studio.NumberInputSpec
@@ -55,17 +55,5 @@ internal fun SliderReadout(
     enabled: Boolean = true,
     onConfirm: (Float) -> Unit,
 ) {
-    if (!enabled) {
-        Text(display, modifier, color = RevoTheme.colors.subText, fontSize = fontSize, maxLines = 1)
-        return
-    }
-    val input = remember(range, unit, decimals) {
-        QuickSliderInput.slider(range.start, range.endInclusive, unit, decimals)
-    }
-    PaintNumberField(
-        NumberInputSpec(input.text(value.toDouble()), input.range, decimals, unit),
-        modifier.heightIn(min = 22.dp), display, fontSize,
-    ) { number ->
-        input.toParameter(number)?.let { onConfirm(it.toFloat().coerceIn(range)) }
-    }
+    PaintingSliderReadout(display, value, range, unit, decimals, modifier, fontSize, enabled, onConfirm)
 }

@@ -10,6 +10,9 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import com.reverie.paint.document.LayerNode
@@ -83,6 +86,65 @@ class StudioGearSceneTest {
             val unsupported = doc.copy(layers = listOf(layer, extra))
             assertEquals(flat, unsupported.gearExportFormats().map { it.extension })
         }
+    }
+
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    private fun verifyPressureKeypad(
+        scene: ImageComposeScene,
+        state: StudioState,
+        render: () -> Unit,
+        find: (String) -> SemanticsNode,
+        click: (String) -> Unit,
+    ) {
+        fun type(keys: List<Key>) {
+            for (key in keys) {
+                scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
+                scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+            }
+            render()
+        }
+        state.speedPressure = true
+        state.speedPressureInfluence = .6725f
+        render()
+        click("67%")
+        find("67.25")
+        type(listOf(Key.Five, Key.Escape))
+        assertEquals(.6725f, state.speedPressureInfluence)
+        assertTrue(state.workspaceMenuOpen)
+
+        click("67%")
+        type(listOf(Key.Four, Key.Period, Key.Nine, Key.Nine, Key.Enter))
+        find("4.99")
+        assertEquals(.6725f, state.speedPressureInfluence)
+        type(listOf(Key.C, Key.One, Key.Zero, Key.One, Key.Enter))
+        find("101")
+        assertEquals(.6725f, state.speedPressureInfluence)
+        type(listOf(Key.C, Key.Five, Key.Enter))
+        assertEquals(.05f, state.speedPressureInfluence)
+        click("5%")
+        type(listOf(Key.One, Key.Zero, Key.Zero, Key.Enter))
+        assertEquals(1f, state.speedPressureInfluence)
+        click("100%")
+        type(listOf(Key.Three, Key.Seven, Key.Period, Key.Nine, Key.Five, Key.Six, Key.Enter))
+        assertEquals(.3795f, state.speedPressureInfluence)
+        assertTrue(state.workspaceMenuOpen)
+
+        // The speed slider scales [0, 1] to [5%, 100%]. The keypad keeps the fraction behind the integer label.
+        val readout = find("37%")
+        val slider = generateSequence(readout) { it.parent }.firstNotNullOf { parent ->
+            parent.children.firstOrNull { SemanticsActions.SetProgress in it.config }
+        }
+        val progress = slider.config[SemanticsProperties.ProgressBarRangeInfo]
+        assertEquals((.3795f - .05f) / .95f, progress.current, .00001f)
+        assertTrue(assertNotNull(slider.config[SemanticsActions.SetProgress].action)(.5f))
+        render()
+        assertEquals(.525f, state.speedPressureInfluence, .00001f)
+        click("52%")
+        find("52.5")
+        type(listOf(Key.Escape))
+        state.speedPressure = false
+        render()
+        assertEquals(.525f, state.speedPressureInfluence, .00001f)
     }
 
     @Test fun allLayoutsOpenTheThreeTabsAndRetainTheNestedMenu() {
@@ -279,6 +341,7 @@ class StudioGearSceneTest {
                 assertTrue(state.penOnlyMode)
                 assertFalse(state.speedPressure)
                 assertTrue(state.workspaceMenuOpen)
+                verifyPressureKeypad(scene, state, ::render, { find(it) }, { clickText(it) })
                 val beforeView = scrollForDetails()
                 click(Res.string.pigment_mixing)
                 assertTrue(state.pigmentMixing)

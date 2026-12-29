@@ -75,6 +75,33 @@ fun PaintNumberField(
     }
 }
 
+@Composable
+fun PaintingSliderReadout(
+    display: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    unit: String = "",
+    decimals: Int = 2,
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 12.sp,
+    enabled: Boolean = true,
+    onConfirm: (Float) -> Unit,
+) {
+    if (!enabled) {
+        Text(display, modifier, color = RevoTheme.colors.subText, fontSize = fontSize, maxLines = 1)
+        return
+    }
+    val input = remember(range, unit, decimals) {
+        QuickSliderInput.slider(range.start, range.endInclusive, unit, decimals)
+    }
+    PaintNumberField(
+        NumberInputSpec(input.text(value.toDouble()), input.range, decimals, unit),
+        modifier.heightIn(min = 22.dp), display, fontSize,
+    ) { number ->
+        input.toParameter(number)?.let { onConfirm(it.toFloat().coerceIn(range)) }
+    }
+}
+
 /** Matches the Android numeric value dialog, including trimmed ranges and fractional inputs. */
 @Composable
 internal fun PaintingSliderDialog(
