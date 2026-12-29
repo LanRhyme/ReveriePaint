@@ -1129,7 +1129,17 @@ Android 参照 `a7c96e79` 的 ShortcutCatalog、ReferenceWindow、PaintingPage�
 - **画面对照**。增加焦点恢复测试前，沿用上一批手势配置及多层 ORA。两端各 12 帧和同平台上一批逐帧比对，中央 552 × 366 取样区均无差异。跨平台十对画布无差异，两对 F4 菜单各有 4,517 像素差异。Windows 使用既有运行库，优先加载本批 DLL 和 JVM 类。
 - **测试范围**。`desktop/src/test/cpp` 中的 `DesktopTouchLinuxTest.cpp`、`DesktopTabletLinuxTest.cpp` 分别用 C++17 链接 `-ldl` 通过。LLVM-MinGW 编译 `DesktopTouchWindowsTest.cpp`，在 Wine64 加 `--window` 执行合成队列和隐藏子窗口测试，608 项断言通过。两平台 131 个 JNI 接口及依赖核对通过，Android 两套 ABI 的符号检查通过。默认依赖及本地 RevoUI 各通过 92 项定向。联调桌面与共享模块通过 2,242 项，Android 共享宿主 626 项、应用 2,980 项通过，33 项跳过，Android 任务沿用 Gradle 最新结果。Wine64 桌面套件通过 1,014 项，四项符号链接用例跳过，另通过 117 项共享场景。`-Xcheck:jni` 输出与上一批同类的 JDK 字体渲染警告。仍缺原生 Windows、真实触屏、XWayland 与 GPU 实测。
 
+### 笔模式、单指平移与压感来源
+
+- 对照主分支的 `StylusSettingsSubPage`、`SettingsTabPage`、`CanvasTouchViewTouchDispatch` 和 `PaintViewModelTools.shouldApplySpeedPressure`。`df9a2f251` 共用硬件压感检测和三个偏好项的备份恢复。`954077f87` 让单指平移避开绘制和选区操作，保留手势与笔接管。`702ae9f99` 共用两端的 RevoUI 开关、五种语言的资源，补齐搜索、绘画内设置和试压板。桌面保留鼠标模拟，未加入 Android 设备预测、厂商按键及笔尖校准。
+- `StudioPenOnlySceneTest` 覆盖九个场景，包括手掌先落、真实绘制工具与非绘制工具、双指、长按、双击和滑动菜单。按上节运行窗口探针，Linux 和 Wine64 在 1 倍和 2 倍缩放下都将 40 个逻辑像素的单指拖动转为 40 和 80 个设备像素。关闭单指平移后反向拖动不会改变视口，两次操作均未新增笔画。触点为注入数据。
+- 两端各取 22 帧。在 950 × 620 窗口打开同一 1440 × 960 多层 ORA，进入绘画设置，开启笔模式、关闭单指平移、开启速度模拟、关闭仅对手指生效。折叠再展开、保存后重开、恢复默认后三组同平台全窗对照均为零差异。鼠标落笔使中央 552 × 366 取样区改变 6607 个像素，撤销和重开后均恢复原稿。试压弹窗关再开模拟时 300 × 256 试画取样区恢复一致，但下层设置列表会随折叠缩短并改变滚动位置。此处全窗仍差 54628 和 52247 个像素。
+- 在桌面测试类路径上以 `-Duser.language=zh -Duser.country=CN` 运行 `com.reverie.paint.studio.home.SettingsTextMetricsProbe`。950 × 2200 的长页场景中，Linux 和 Wine64 的 14sp 标题均使用 24sp 行高，实测各占 25 与 26 像素。压感平滑标题纵坐标为 1481 和 1519。改用 `LineHeightStyle.Trim.None` 后结果不变。950 × 620 实窗的手写笔设置首页跨平台差 110286 个像素，尚需对照原生 Windows 和 Android 的字体与换行。未按 Wine 的差值修改公共组件间距。
+- 默认依赖 210 项定向通过。本地 RevoUI 联调桌面 2257 项、Android 宿主 626 项和应用 2980 项通过，应用另跳过 33 项。Windows 使用便携版 JRE、前一批 DLL 和本轮 Kotlin 类及资源，Wine64 通过 1018 项宿主及 100 项场景测试，另有 4 项符号链接测试跳过。未实测原生 Windows、实体数位笔或触屏。
+
 ### 仍需对齐的主分支流程
+
+- 复核手写笔设置的实际字形高度、曲线弹窗切换速度模拟后的背景滚动、手写笔长按取色选项和绘画内模拟强度的精确数值输入。
 
 - 核对真实设备驱动是否提供独立触点、有无鼠标重复输入，以及多显示器下坐标和焦点切换。在原生 Windows、X11 和 XWayland 上复核不同笔设备的压力读取和跨窗口切换。用实体触屏复核旧版滑动菜单中途加指、笔接管及失焦恢复。
 - 在 Linux 核查窗口管理器启动时序与 AWT 负边距现象，复核冷启动内容区异常。
