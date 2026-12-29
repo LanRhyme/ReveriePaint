@@ -130,6 +130,42 @@ class DesktopLayerTreeTest {
     }
 
     @Test
+    fun `deleting the active row prefers the layer below and restores focus with history`() {
+        assertTrue(Core.newDocument(3, 2, 0))
+        for (name in listOf("Blue", "Green", "Red")) assertTrue(Core.addLayer(name))
+        val layers = Core.info().layers
+        fun activeId() = Core.info().let { it.layers[it.active].id }
+        assertTrue(Core.selectLayer(2))
+        assertTrue(Core.removeLayer(2))
+        assertEquals(layers[1].id, activeId())
+        assertTrue(Core.undo())
+        assertEquals(layers[2].id, activeId())
+        assertTrue(Core.redo())
+        assertEquals(layers[1].id, activeId())
+        assertTrue(Core.removeLayer(0))
+        assertEquals(layers[1].id, activeId())
+        assertTrue(Core.removeLayer(0))
+        assertEquals(layers[3].id, activeId())
+    }
+
+    @Test
+    fun `deleting a group skips its removed descendants when choosing the next active row`() {
+        assertTrue(Core.newDocument(3, 2, 0))
+        for (name in listOf("Blue", "Green", "Red")) assertTrue(Core.addLayer(name))
+        val layers = Core.info().layers
+        assertTrue(Core.editBranches(2, intArrayOf(1, 2), NodeAction.Group, name = "Pair"))
+        val group = Core.info()
+        assertTrue(group.layers[group.active].node.group)
+        assertTrue(Core.removeLayer(group.active))
+        val remaining = Core.info()
+        assertEquals(listOf(layers.first(), layers.last()), remaining.layers)
+        assertEquals(0, remaining.active)
+        assertTrue(Core.undo())
+        assertEquals(group.layers, Core.info().layers)
+        assertEquals(group.active, Core.info().active)
+    }
+
+    @Test
     fun `batch grouping movement and deletion preserve tree order and undo as single edits`() {
         assertTrue(Core.newDocument(3, 2, 0))
         for (name in listOf("A", "B", "C")) assertTrue(Core.addLayer(name))

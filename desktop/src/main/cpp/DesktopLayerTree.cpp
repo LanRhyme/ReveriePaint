@@ -372,7 +372,9 @@ bool DesktopRaster::editBranches(int anchor, const int *indices, int count, Node
     if (next.active < 0) {
         int below = 0;
         for (int i = 0; i < m_current.active; ++i) if (roots[i] < 0) ++below;
-        next.active = std::min(below, int(next.layers.size()) - 1);
+        // After deleting the active branch, select the nearest survivor below it.
+        // If the bottom branch was removed, the first surviving row is the only neighbour.
+        next.active = std::max(0, below - 1);
     }
     size_t removed = remove ? size - next.layers.size() : 0;
     if (remove) {
