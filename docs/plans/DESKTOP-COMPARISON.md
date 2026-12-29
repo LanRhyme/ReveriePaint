@@ -96,7 +96,7 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 | 画布导入图像 | A core/ImageImportHelper 接系统图像入口 | S StudioGear、D Main 的 ImportLayerDialog、DesktopSession.importLayer。PNG、JPEG 及桌面导出的 WebP、TIFF 可按画布适配或裁切，保留当前文稿目标 | DesktopSessionTest.importLayerFitsOrClipsWithoutChangingTheSaveTarget，核对导入、撤销和保存 |
 | 保存、另存为 | A core/PaintViewModelProjects.saveProject 写 REVP，检查空间并记录失败阶段 | D DesktopController.save、DesktopSession.save、files/ProjectArchive。平铺像素层和滤镜图层可写静态 REVP，组、蒙版、填充和克隆层需 ORA。已有目标检查作者、清单和图层。导入源、恢复源及模板源受保护 | files/DocumentFilesTest、files/AuthorMetadataTest。给 REVP 加组后另存 ORA，重开核对结构。并测外部修改 |
 | 未保存就返回或退出 | A ui/painting/PaintingPage、core/PaintViewModelProjects 在离开时处理保存或放弃 | D DesktopController.guard、Main 的 SavePrompt。等待工作线程收尾，改动后提示，关闭返回提示时先保存再回主页，保存失败留在画布 | DesktopSessionTest。抬笔即退出、取消另存、模拟无权限、确认失败后仍可另存 |
-| 自动保存与恢复 | A core/PaintViewModelAutoSaveTimer 按间隔、笔画量和空闲时长触发，AutoSaveHistoryManager 管历史，ui/dialog 下有崩溃恢复与最近快照，可还原原作或副本 | D DesktopSession.checkpoint、files/RecoveryStore、RecoveryDialog。每分钟检查，避开进行中的笔画，按会话持锁写 ORA。意外退出的副本可恢复成独立文稿或确认删除。当前画布的快照按生成次序倒排，可另存为新 ORA 加入画廊并打开。暂不支持覆盖原作或查看其他活跃会话的历史 | files/RecoveryStoreTest、DesktopSessionTest。双会话隔离、旧副本被替换、恢复另存失败后核对副本仍在 |
+| 自动保存与恢复 | A core/PaintViewModelAutoSaveTimer 按间隔、笔画量和空闲时长触发，AutoSaveHistoryManager 管历史，ui/dialog 下有崩溃恢复与最近快照，可还原原作或副本 | D DesktopSession.checkpoint、files/RecoveryStore、RecoveryDialog。每分钟检查，避开进行中的笔画，按会话持锁写 ORA。启动时提示最近的非空遗留草稿。画廊历史可恢复为独立文稿或确认删除。当前画布的快照按生成次序倒排，可另存为新 ORA 加入画廊并打开。暂不支持覆盖原作或查看其他活跃会话的历史 | files/RecoveryStoreTest、DesktopSessionTest。双会话隔离、旧副本被替换、恢复另存失败后核对副本仍在 |
 | 静态导出 | A ui/painting/ExportTabPage、core/PaintViewModelProjects.exportDocument 支持图片、工程、KRA 和系统图库。无限画布有区域导出 | S StudioGear、D files/DocumentFiles.export、PsdExport。文件选择器输出 PNG、JPEG、WebP、TIFF 及限定 PSD，导出不更新文稿目标或清除未保存标记。PSD 拒绝非空目标和不支持的结构。WebP 读回仅支持单块 VP8L，TIFF 读回仅支持共用写入器的单页未压缩 RGBA8 布局 | files/FlatExportTest、PsdExportTest、ImageDpiTest。核对透明、白底、DPI、作者和导出后退出提示 |
 | 动画导出 | A core/PaintViewModelAnimationExport 支持 GIF、PNG 序列、MP4、动画 WebP 及更多参数 | D DesktopController.exportFrames、files/AnimationFiles。逐帧输出白底 GIF 或透明 PNG ZIP。GIF 长边至多 1280，序列保留原尺寸和播放次序 | files/AnimationFilesTest。对照正向、往返、底纸与透明，读回帧序及时间 |
 | 本地备份 | A core/backup/LocalBackupEngine 与画布快照分开 | D DesktopLocalBackups、DesktopSettingsBackup 的 revpbak 备份偏好、色板和快捷键等，不含作品原文件 | DesktopLocalBackupsTest、DesktopSettingsBackupTest。选择部分类别还原，独立验证作品仍可打开 |
@@ -1574,6 +1574,16 @@ Linux 桌面定向 274 项和共享界面 122 项、Wine64 场景 12 项以及 A
 - **修复**　`320eeefd1` 保留 11 sp 半粗数字、等宽数字特性和原有边距，为数字行预留至少 14 sp 高度并居中。两端均覆盖 [22, 40)。Linux 整窗与原版一致，Wine64 仅 [94, 116) × [22, 40) 内的 94 个像素变化。单个数字的宽度仍相差 1 像素。
 - **交互**　进入多选并按 Esc，打开第四件作品再关闭。两端各自的初始画廊、退出多选和返回画廊截图相同。Linux 首轮在工具轨入场结束前取帧，延长等待重测后，两端画布稳定帧都与各自原版相同。
 - **验证**　共享界面 50 项、桌面应用 17 项、Wine64 顶栏与切页 5 项通过，覆盖 7 和 1234、默认和 1.5 倍字号。Android 调试编译、架构和 i18n 检查通过。对照包 `320eeefd1/Gallery-Count-Checks.zip` 保留截图、步骤、测量和回归结果。原生 Windows、Android 真机的系统字体与缩放仍待核对。
+
+### 启动时恢复异常退出草稿
+
+对照主分支 `a7c96e794` 的 `MainActivity`、`CrashHandler.checkCrashRecovery`、`CrashRecoveryDialog`。Android 继续根据崩溃标记查找紧急文件、自动保存文件和历史快照。桌面没有相同的崩溃标记，依靠 ORA 恢复目录的会话锁区分仍在使用和已遗留的副本。
+
+- `b827f45b6` 把警告图标、标题、说明、备份信息卡和两项操作提取到共享的 `CrashRecoveryContent`。保留 Android 弹窗容器、文件名、配色和操作。五套语言各 8 条资源迁到 `painting-res`，逐条对照主分支一致。
+- `3ee02cf88` 在未指定启动文件时，取最近的非空遗留副本。大小和时间来自扫描时的文件版本，恢复前重新校验。使用中的会话不进入备选列表。桌面槽位未保存原作名，以“自动保存草稿”代替内部编号。点击“稍后在画廊查看”或按 Esc 仅关闭提示。副本仍在，下次启动可能再次提示。桌面保留画廊菜单的“最近自动保存历史”入口，暂未像 Android 一样用较新的草稿替换原作卡片。
+- **实窗**　Linux Xvfb 与 Wine64 下的 Windows JVM，RevoUI 0.1.2、软件渲染、简体中文、950 × 620。用独立会话放入已发布但未加锁的 78,748 字节 ORA，模拟遗留副本。分别点“立即恢复”，或点“稍后在画廊查看”再从画廊菜单进入历史并恢复。四次窗口标题均为“已恢复 *”，各自画布整窗与直接打开相同作品的稳定帧逐像素相同，恢复副本字节未变。Linux 另验证 Esc 返回画廊。未触发实际进程崩溃。
+- **差异**　在 x = 487 取弹窗背景实色范围，Linux 为 [144, 476)，Wine64 为 [139, 481)。x = 510 的确认按钮实色范围分别为 [412, 455) 和 [416, 460)。Android 保留原有卡片圆角，桌面使用 RevoUI 的 md 圆角。需复核原生 Windows、Android 真机的字体行高及启动行为。
+- **验证**　桌面 31 项、共享界面 37 项、Wine64 14 项、Android 调试编译、架构和 i18n 检查通过。覆盖空文件、会话隔离、文件替换、稍后恢复、另存失败和成功后清理。对照包 `3ee02cf88/Startup-Recovery-Checks.zip` 收录步骤、画面、ORA 样本、测量和测试日志。
 
 ### 仍需对齐的主分支流程
 
