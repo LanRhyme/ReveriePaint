@@ -14,6 +14,8 @@
     <string name="shortcut_def_layer_clip">Toggle clipping</string>
     <string name="shortcut_def_layer_inherit">Toggle inherit alpha</string>
     <string name="shortcut_def_layer_mask_apply">Apply mask</string>
+    <string name="shortcut_def_layer_opacity_inc">Increase layer opacity by 10%</string>
+    <string name="shortcut_def_layer_opacity_dec">Decrease layer opacity by 10%</string>
     <string name="shortcut_def_layer_flip_h">Flip layer horizontally</string>
     <string name="shortcut_def_layer_flip_v">Flip layer vertically</string>
     <string name="shortcut_def_flip_canvas">View Flip Horizontal</string>

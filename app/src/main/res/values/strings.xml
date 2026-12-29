@@ -4975,8 +4975,6 @@
     <string name="shortcut_def_brush_rotate_reset">Reset brush tip angle</string>
     <string name="shortcut_def_brush_opacity_full">Set opacity to 100%</string>
     <string name="shortcut_def_brush_opacity_half">Set opacity to 50%</string>
-    <string name="shortcut_def_layer_opacity_inc">Increase layer opacity by 10%</string>
-    <string name="shortcut_def_layer_opacity_dec">Decrease layer opacity by 10%</string>
     <string name="shortcut_def_selection_replace">Replace selection</string>
     <string name="shortcut_def_selection_add">Add to selection</string>
     <string name="shortcut_def_selection_sub">Subtract from selection</string>

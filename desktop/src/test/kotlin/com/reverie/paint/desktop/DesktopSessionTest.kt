@@ -6695,6 +6695,70 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun layerOpacityShortcutsAccumulateOnTheWorkerAndRespectTheSelectionAndHistory() {
+        prepareSelectionErase()
+        val area = state.document.selection
+        val history = undoCount()
+        val brush = state.brushOpacity
+        event { state.shortcuts = StudioShortcuts.decode("layer_opacity_inc\tF5\nlayer_opacity_dec\tF6") }
+        fun checkOpacity(value: Int) {
+            assertEquals(value, state.document.current!!.opacity)
+            assertEquals(value, pixel(2, 2) ushr 24)
+            assertEquals(value, pixel(10, 10) ushr 24)
+            assertEquals(area, state.document.selection)
+            assertEquals(brush, state.brushOpacity)
+        }
+        pressEditorKey(Key.F5)
+        edit {}
+        assertEquals(history, undoCount())
+        pressEditorKey(Key.F6)
+        edit {}
+        checkOpacity(229)
+        edit {
+            // The event thread cannot see either worker update until this block returns.
+            repeat(2) { controller.execute(Command.DecreaseLayerOpacity) }
+        }
+        checkOpacity(177)
+        assertEquals(history + 3, undoCount())
+        edit { command(Command.Undo) }
+        checkOpacity(203)
+        edit { command(Command.Redo) }
+        checkOpacity(177)
+        pressEditorKey(Key.F5)
+        edit {}
+        checkOpacity(202)
+        edit { layer(LayerEdit.Opacity(0, 1)) }
+        val almostClear = undoCount()
+        edit { repeat(2) { command(Command.DecreaseLayerOpacity) } }
+        checkOpacity(0)
+        assertEquals(almostClear + 1, undoCount())
+        edit { command(Command.Undo) }
+        checkOpacity(1)
+    }
+
+    @Test
+    fun layerOpacityShortcutsRejectQueuedSwitchesBetweenRowsAndMaskTargets() {
+        edit { command(Command.AddLayer) }
+        edit { layer(LayerEdit.Node(1, NodeAction.AddMask)) }
+        edit { layer(LayerEdit.Select(1)) }
+        val history = undoCount()
+        edit {
+            layer(LayerEdit.Node(1, NodeAction.SelectMask))
+            controller.execute(Command.DecreaseLayerOpacity)
+        }
+        assertTrue(state.document.current!!.node.maskSelected)
+        assertEquals(history, undoCount())
+        edit { layer(LayerEdit.Select(1)) }
+        edit {
+            layer(LayerEdit.Select(0))
+            controller.execute(Command.DecreaseLayerOpacity)
+        }
+        assertEquals(0, state.document.active)
+        assertEquals(listOf(255, 255), state.document.layers.map { it.opacity })
+        assertEquals(history, undoCount())
+    }
+
+    @Test
     fun layerPropertyKeysSwitchExclusiveAlphaModesInOneHistoryStep() {
         event {
             state.shortcuts = StudioShortcuts.decode("layer_clip\tF5\nlayer_inherit\tF6")

@@ -59,6 +59,7 @@ internal class StudioKeyboard(private val state: StudioState) {
                 Command.ZoomIn, Command.ZoomOut, Command.RotateLeft, Command.RotateRight,
                 Command.PreviousFrame, Command.NextFrame,
                 Command.ExpandSelection, Command.ContractSelection,
+                Command.IncreaseLayerOpacity, Command.DecreaseLayerOpacity,
                 InkAction.IncreaseFlow, InkAction.DecreaseFlow,
                 InkAction.IncreaseOpacity, InkAction.DecreaseOpacity, InkAction.Larger, InkAction.Smaller ->
                     ShortcutRepeat.FAST

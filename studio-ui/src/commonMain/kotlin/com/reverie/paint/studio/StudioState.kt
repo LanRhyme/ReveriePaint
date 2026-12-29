@@ -144,6 +144,8 @@ enum class Command(
     ClipLayer("layer_clip", Res.string.shortcut_def_layer_clip),
     InheritAlpha("layer_inherit", Res.string.shortcut_def_layer_inherit),
     ApplyMask("layer_mask_apply", Res.string.shortcut_def_layer_mask_apply),
+    IncreaseLayerOpacity("layer_opacity_inc", Res.string.shortcut_def_layer_opacity_inc),
+    DecreaseLayerOpacity("layer_opacity_dec", Res.string.shortcut_def_layer_opacity_dec),
     FlipLayerH("layer_flip_h", Res.string.shortcut_def_layer_flip_h),
     FlipLayerV("layer_flip_v", Res.string.shortcut_def_layer_flip_v),
     Filters("filters", Res.string.canvas_action_filters),
@@ -945,6 +947,8 @@ class StudioState {
             !quickShape.active && !shape.active && !lasso.active
         Command.Transform -> transformTargets().isNotEmpty()
         Command.ClipLayer, Command.InheritAlpha, Command.ApplyMask -> layerPropertyEdit(command) != null
+        Command.IncreaseLayerOpacity, Command.DecreaseLayerOpacity ->
+            layerShortcutReady() && !layerOpacity.dragging && document.canStepLayerOpacity()
         Command.FlipLayerH, Command.FlipLayerV, Command.Clear ->
             layerShortcutReady() && document.editable && document.current?.targetAlphaLocked == false
         Command.ResizeImage, Command.ResizeCanvas, Command.CanvasCW, Command.CanvasCCW, Command.Crop ->

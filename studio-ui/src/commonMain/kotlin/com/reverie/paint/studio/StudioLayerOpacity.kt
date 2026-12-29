@@ -7,6 +7,12 @@ import androidx.compose.runtime.setValue
 import kotlin.math.roundToInt
 import kotlin.time.TimeSource
 
+// A mask shares its host row on desktop. Never redirect a mask shortcut to the host opacity.
+fun StudioDocument.canStepLayerOpacity(): Boolean {
+    val layer = current ?: return false
+    return !layer.isBackground && !layer.node.maskSelected && unlocked(active)
+}
+
 /** One canvas preview at a time. A cancelled contact stays inert until the control releases it. */
 class StudioLayerOpacity internal constructor(private val state: StudioState) {
     var onPreview: (LayerEdit.Opacity?) -> Unit = {}

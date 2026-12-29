@@ -14,6 +14,8 @@
     <string name="shortcut_def_layer_clip">切换剪贴到下层</string>
     <string name="shortcut_def_layer_inherit">切换继承透明度</string>
     <string name="shortcut_def_layer_mask_apply">应用蒙版</string>
+    <string name="shortcut_def_layer_opacity_inc">图层不透明度增加 10%</string>
+    <string name="shortcut_def_layer_opacity_dec">图层不透明度降低 10%</string>
     <string name="shortcut_def_layer_flip_h">水平翻转当前图层</string>
     <string name="shortcut_def_layer_flip_v">垂直翻转当前图层</string>
     <string name="shortcut_def_flip_canvas">视图水平翻转</string>

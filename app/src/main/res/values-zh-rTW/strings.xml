@@ -4827,8 +4827,6 @@
     <string name="shortcut_def_brush_rotate_reset">重置筆尖角度</string>
     <string name="shortcut_def_brush_opacity_full">不透明度設為 100%</string>
     <string name="shortcut_def_brush_opacity_half">不透明度設為 50%</string>
-    <string name="shortcut_def_layer_opacity_inc">圖層不透明度增加 10%</string>
-    <string name="shortcut_def_layer_opacity_dec">圖層不透明度降低 10%</string>
     <string name="shortcut_def_selection_replace">替換選區</string>
     <string name="shortcut_def_selection_add">新增到選區</string>
     <string name="shortcut_def_selection_sub">從選區減去</string>

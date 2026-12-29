@@ -1453,6 +1453,9 @@ internal class DesktopSession(
                 val mode = if (command == Command.SelectAll) 0 else state.selectionMode
                 layer(LayerEdit.FromLayer(state.document.active, mode))
             }
+            Command.IncreaseLayerOpacity, Command.DecreaseLayerOpacity -> {
+                if (state.available(command)) stepLayerOpacity(command == Command.IncreaseLayerOpacity)
+            }
             Command.ClipLayer, Command.InheritAlpha, Command.ApplyMask ->
                 state.layerPropertyEdit(command)?.let(::layer)
             Command.FlipLayerH, Command.FlipLayerV -> {
@@ -1490,6 +1493,20 @@ internal class DesktopSession(
             }
             Command.InvertSelection -> editSelection { Core.invertSelection() }
             else -> editCommand(command)
+        }
+    }
+
+    private fun stepLayerOpacity(increase: Boolean) {
+        val index = state.document.active
+        val id = state.document.current?.id ?: return
+        edit {
+            // Repeated keys can share a UI snapshot. Accumulate on the worker, but never follow a focus change.
+            val doc = workerDocument ?: return@edit true
+            val layer = doc.current ?: return@edit true
+            if (doc.active != index || layer.id != id || !doc.canStepLayerOpacity()) return@edit true
+            // Android truncates (opacity ± 0.1) * 255 after clamping, not the displayed percentage.
+            val next = (layer.opacity + if (increase) 25 else -26).coerceIn(0, 255)
+            next == layer.opacity || applyLayerEdit(LayerEdit.Opacity(index, next))
         }
     }
 

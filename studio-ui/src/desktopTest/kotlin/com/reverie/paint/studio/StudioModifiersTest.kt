@@ -306,6 +306,62 @@ class StudioModifiersTest {
         assertTrue(state.available(Command.InheritAlpha))
     }
 
+    @Test fun layerOpacityShortcutsRepeatAtTheFastIntervalUnlessDisabled() {
+        val ink = StudioLayer(1, "Ink", true, false, 128)
+        state.document = StudioDocument(32, 32, listOf(ink), 0, false, false, false)
+        state.shortcuts = StudioShortcuts.decode("layer_opacity_inc\tF5\nlayer_opacity_dec\tF6")
+        val keys = listOf(Key.F5 to Command.IncreaseLayerOpacity, Key.F6 to Command.DecreaseLayerOpacity)
+        for ((key, command) in keys) {
+            assertTrue(command.defaults.isEmpty())
+            val calls = mutableListOf<Command>()
+            assertTrue(studioKey(state, KeyEvent(key, KeyEventType.KeyDown), false, {}, calls::add))
+            assertEquals(listOf(command), calls)
+            send(key, release = true)
+            state.shortcutBehavior = ShortcutBehavior(autoRepeat = true)
+            assertTrue(keyboard.accept(key, command, 100))
+            assertFalse(keyboard.accept(key, command, 149))
+            assertTrue(keyboard.accept(key, command, 150))
+            state.shortcutBehavior = ShortcutBehavior(autoRepeat = false)
+            assertFalse(keyboard.accept(key, command, 500))
+            keyboard.release(key, 501)
+        }
+    }
+
+    @Test fun layerOpacityShortcutsProtectMasksLocksTextInputAndSliderPreviews() {
+        val ink = StudioLayer(1, "Ink", true, false, 128, node = LayerNode(maskEnabled = true))
+        val group = StudioLayer(2, "Group", true, false, 128, node = LayerNode(LayerKind.Group))
+        state.shortcuts = StudioShortcuts.decode("layer_opacity_dec\tF6")
+        fun checkTarget(allowed: Boolean, vararg layers: StudioLayer) {
+            state.document = StudioDocument(32, 32, layers.toList(), 0, false, false, false)
+            assertEquals(allowed, state.available(Command.IncreaseLayerOpacity))
+            assertEquals(allowed, state.available(Command.DecreaseLayerOpacity))
+            if (allowed) return
+            val revision = state.actions.revision
+            assertTrue(send(Key.F6))
+            send(Key.F6, release = true)
+            assertEquals(revision + 1, state.actions.revision)
+            assertEquals(Res.string.shortcut_unavailable, state.actions.message)
+        }
+        checkTarget(false, ink.copy(isBackground = true, node = LayerNode()))
+        checkTarget(false, ink.copy(locked = true))
+        checkTarget(false, ink.copy(node = ink.node.copy(depth = 1)), group.copy(locked = true))
+        checkTarget(false, ink.copy(node = ink.node.copy(maskSelected = true)))
+        checkTarget(true, group)
+        checkTarget(true, ink.copy(visible = false))
+        checkTarget(true, ink)
+        state.editingText = true
+        assertFalse(send(Key.F6))
+        state.editingText = false
+        val drag = state.layerOpacity.begin(0, ink.id)
+        drag.change(96)
+        assertFalse(state.available(Command.DecreaseLayerOpacity))
+        send(Key.F6)
+        assertTrue(state.layerOpacity.dragging)
+        assertEquals(96, drag.value)
+        drag.cancel()
+        assertTrue(state.available(Command.DecreaseLayerOpacity))
+    }
+
     @Test fun deleteDoesNotRepeatAcrossLayersOrFallThroughToTheBackground() {
         val paper = StudioLayer(1, "Paper", true, true, 255, isBackground = true)
         val first = StudioLayer(2, "A", true, false, 255)
