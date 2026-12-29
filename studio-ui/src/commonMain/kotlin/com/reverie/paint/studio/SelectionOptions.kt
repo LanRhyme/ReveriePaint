@@ -63,7 +63,13 @@ internal class SelectionToleranceDrag {
         private set
 
     private var filling = false
-    val pendingColorTap get() = initial != 0 && !filling && !visible
+    val active get() = initial != 0
+
+    private fun reachedThreshold(point: Offset, density: Float) =
+        startsToleranceDrag(point.x - start.x, point.y - start.y, density)
+
+    // A release can arrive at a new coordinate without any intervening move event.
+    fun missedTap(point: Offset, density: Float) = active && !visible && reachedThreshold(point, density)
 
     fun begin(point: Offset, tolerance: Int, fill: Boolean = false) {
         filling = fill
@@ -75,7 +81,7 @@ internal class SelectionToleranceDrag {
     fun move(point: Offset, density: Float, state: StudioState) {
         if (initial == 0) return
         if (!visible) {
-            if (startsToleranceDrag(point.x - start.x, point.y - start.y, density)) {
+            if (reachedThreshold(point, density)) {
                 anchor = point.x
                 visible = true
             }

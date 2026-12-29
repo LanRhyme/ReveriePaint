@@ -13,28 +13,27 @@ import java.util.concurrent.Executor
  * Enqueue at most one additional search and always apply the last value before committing.
  * Only the engine executor touches the native preview or its baseline.
  */
-internal abstract class DesktopTolerancePreview(private val engine: Executor, initial: Int) : Runnable {
+internal abstract class DesktopTolerancePreview(private val engine: Executor) : Runnable {
     protected abstract fun begin(value: Int): Boolean
     protected abstract fun change(value: Int): Boolean
     protected abstract fun preview()
     protected abstract fun commit(): Boolean
     protected abstract fun cancelPreview(): Boolean
 
-    @Volatile private var tolerance = initial
+    // Both tools use 1..100. Start only on the first drag sample, even if its value is unchanged.
+    @Volatile private var tolerance = 0
     @Volatile private var finished = false
     @Volatile private var queued = false
     private var applied = 0
     private var failure: Throwable? = null
 
-    fun start() {
-        queued = true
-        engine.execute(this)
-    }
-
     fun update(value: Int) {
         if (value == tolerance || finished) return
         tolerance = value
-        if (!queued) start()
+        if (!queued) {
+            queued = true
+            engine.execute(this)
+        }
     }
 
     override fun run() {
@@ -87,8 +86,7 @@ internal class DesktopColorSelection(
     private val options: SelectionOptions,
     private val mode: Int,
     private val publish: (CanvasArea?) -> Unit,
-) : DesktopTolerancePreview(engine, initial = 0) {
-    // Zero is outside 1..100 so the first drag sample schedules a preview even at the original tolerance.
+) : DesktopTolerancePreview(engine) {
     override fun begin(value: Int) = with(options) {
         Core.beginSelectionPreview(similar, x, y, value, sampleLayers, expand, feather, closeGap, smooth, mode)
     }
@@ -109,7 +107,7 @@ internal class DesktopFill(
     private val options: FillOptions,
     private val pattern: ImageBitmap?,
     private val render: () -> Unit,
-) : DesktopTolerancePreview(engine, options.tolerance) {
+) : DesktopTolerancePreview(engine) {
     override fun begin(value: Int) = with(options) {
         // Only the engine thread reads a pattern, once per gesture. A solid fill uses foreground and normal.
         val pixels = pattern?.let { IntArray(it.width * it.height).also { data -> it.readPixels(data) } }

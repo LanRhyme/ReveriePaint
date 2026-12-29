@@ -1625,7 +1625,6 @@ internal class DesktopSession(
                 }
                 fill = gesture
                 engine.execute { inStroke = true }
-                gesture.start()
                 return
             }
             StudioTool.Eraser -> if (tool == StudioTool.Brush) state.tip.nativeBrush() or Core.ERASE_TIP else Core.ERASER

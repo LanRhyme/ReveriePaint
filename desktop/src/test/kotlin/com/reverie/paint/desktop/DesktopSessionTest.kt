@@ -1070,6 +1070,8 @@ class DesktopSessionTest {
             state.color = Color.Red
             state.tool = StudioTool.Fill
             session.down(2f, 2f, 1f, StudioTool.Fill)
+            // StudioCanvas now sends the first move when the drag reaches 12 dp.
+            session.move(14f, 2f, 1f)
         }
         val limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         var presented = false

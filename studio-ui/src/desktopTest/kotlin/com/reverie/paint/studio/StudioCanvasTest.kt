@@ -951,20 +951,64 @@ class StudioCanvasTest {
         }
     }
 
-    @Test fun fillStillReceivesMovesBeforeTheToleranceThreshold() {
+    @Test fun fillWaitsForTheSameScreenThresholdAsColorSelection() {
         state.tool = StudioTool.Fill
+        for (scale in listOf(1f, 2f)) {
+            ImageComposeScene(900, 700, Density(scale)) {
+                StudioCanvas(state, input, {})
+            }.withScene { scene ->
+                scene.pixelSampler()()
+                points.clear()
+                ended = false
+                scene.primaryMouse(PointerEventType.Press)
+                scene.primaryMouse(PointerEventType.Move, dx = 11f * scale)
+                assertEquals(1, points.size)
+                assertFalse(state.toleranceDrag.visible)
+                scene.primaryMouse(PointerEventType.Release, dx = 11f * scale)
+                assertTrue(ended)
+                assertEquals(1, points.size)
+
+                points.clear()
+                ended = false
+                val initial = state.sampling.fill.tolerance
+                scene.primaryMouse(PointerEventType.Press)
+                scene.primaryMouse(PointerEventType.Move, dy = 12f * scale)
+                assertTrue(state.toleranceDrag.visible)
+                assertEquals(2, points.size)
+                assertEquals(initial, state.sampling.fill.tolerance)
+                scene.primaryMouse(PointerEventType.Move, dx = 25f * scale, dy = 12f * scale)
+                assertEquals(initial + 10, state.sampling.fill.tolerance)
+                scene.primaryMouse(PointerEventType.Release, dx = 25f * scale, dy = 12f * scale)
+                assertTrue(ended)
+                assertFalse(state.toleranceDrag.visible)
+            }
+        }
+    }
+
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    @Test fun releaseBeyondTheTapRadiusWithoutADragDoesNotCommitOrStartAPreview() {
+        var cancellations = 0
+        val capture = object : CanvasInput by input {
+            override fun cancel() { cancellations++ }
+        }
         ImageComposeScene(900, 700, Density(1f)) {
-            StudioCanvas(state, input, {})
+            StudioCanvas(state, capture, {})
         }.withScene { scene ->
-            scene.render(0).close()
-            Snapshot.sendApplyNotifications()
-            scene.render(16_000_000L).close()
-            scene.primaryMouse(PointerEventType.Press)
-            scene.primaryMouse(PointerEventType.Move, dx = 11f)
-            assertEquals(2, points.size)
-            assertFalse(state.toleranceDrag.visible)
-            scene.primaryMouse(PointerEventType.Release, dx = 11f)
-            assertTrue(ended)
+            scene.pixelSampler()()
+            for (tool in listOf(StudioTool.Fill, StudioTool.MagicWand, StudioTool.SelectSimilar)) {
+                state.tool = tool
+                points.clear()
+                val before = cancellations
+                // Mouse hover synthesizes an extra move before an up at a different position.
+                fun touch(x: Float, pressed: Boolean) =
+                    listOf(ComposeScenePointer(PointerId(1), Offset(x, 350f), pressed, PointerType.Touch))
+                scene.sendPointerEvent(PointerEventType.Press, touch(450f, true))
+                scene.sendPointerEvent(PointerEventType.Release, touch(462f, false))
+                assertEquals(before + 1, cancellations, tool.name)
+                assertEquals(1, points.size)
+                assertFalse(ended)
+                assertFalse(state.toleranceDrag.visible)
+            }
         }
     }
 

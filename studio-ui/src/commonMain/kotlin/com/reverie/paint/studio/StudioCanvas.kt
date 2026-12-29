@@ -829,10 +829,11 @@ private fun Modifier.canvasInput(
                         }
                         if (gesture == Gesture.Draw) {
                             mapPoint(point)
-                            if (adjusting) state.toleranceDrag.move(point, density, state)
+                            val drag = state.toleranceDrag
+                            if (adjusting && (change.pressed || drag.visible)) drag.move(point, density, state)
                             draft.constrained = constrained
-                            // A wand or similar-color tap uses only the captured down point until release.
-                            if (!adjusting || !state.toleranceDrag.pendingColorTap) {
+                            // Fill and color selection share the down point until a 12 dp move starts preview.
+                            if (!adjusting || drag.visible) {
                                 input.move(doc[0], doc[1], pressure, change.uptimeMillis, tablet.isStylus(change))
                             }
                         }
@@ -840,14 +841,16 @@ private fun Modifier.canvasInput(
                     }
                     if (change.changedToUp()) {
                         if (gesture == Gesture.Draw) {
-                            if (adjusting) {
-                                val drag = state.toleranceDrag
-                                if (wandSeed != null && (drag.pendingColorTap || drag.visible)) {
-                                    wandFlash.value = wandSeed
+                            val drag = state.toleranceDrag
+                            if (adjusting && drag.missedTap(point, density)) {
+                                cancelDraw()
+                            } else {
+                                if (adjusting) {
+                                    if (wandSeed != null && drag.active) wandFlash.value = wandSeed
+                                    drag.finish()
                                 }
-                                drag.finish()
+                                taps.release(state, input, change, density)
                             }
-                            taps.release(state, input, change, density)
                         }
                         state.keyboard.up()
                         longPicking = false
