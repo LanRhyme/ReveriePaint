@@ -33,7 +33,7 @@ internal fun Modifier.filterPreviewGesture(
             var comparing = false
             var dragging = false
             var lastX = down.position.x
-            var amount = value()?.toFloat()
+            var amount: Float? = null
             try {
                 while (true) {
                     val event = if (dragging || comparing) awaitPointerEvent()
@@ -63,7 +63,10 @@ internal fun Modifier.filterPreviewGesture(
                     }
                     // Curves, gradient maps and toggle-only effects can compare but have no slider.
                     change.consume()
-                    val current = amount ?: continue
+                    // A shortcut can reset the draft without lifting the pointer. Preserve
+                    // sub-step motion only while the displayed parameter still matches it.
+                    val displayed = value() ?: continue
+                    val current = amount?.takeIf { it.roundToInt() == displayed } ?: displayed.toFloat()
                     val delta = (change.position.x - lastX) / size.width.coerceAtLeast(200)
                     lastX = change.position.x
                     // Keep fractional movement, clamping each step so reversing at an endpoint works immediately.

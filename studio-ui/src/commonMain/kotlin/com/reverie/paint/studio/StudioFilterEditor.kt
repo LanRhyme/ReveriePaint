@@ -146,7 +146,7 @@ internal fun StudioFilterEditor(
     fun reset() {
         values = filter.defaults
         mapping = LayerMapping.defaultFor(filter)
-        original = false
+        // A held comparison ends on release, even when a shortcut resets the draft.
     }
 
     val labels = filter.fields.map { stringResource(it) }

@@ -92,9 +92,12 @@ class StudioFilterGestureSceneTest {
             render()
         }
 
-        fun pointer(type: PointerEventType, x: Int, secondary: Boolean = false) {
+        fun pointer(type: PointerEventType, x: Int, secondary: Boolean = false) =
+            pointer(type, Offset(x.toFloat(), 300f), secondary)
+
+        fun pointer(type: PointerEventType, position: Offset, secondary: Boolean = false) {
             scene.sendPointerEvent(
-                type, Offset(x.toFloat(), 300f), type = PointerType.Mouse, timeMillis = time,
+                type, position, type = PointerType.Mouse, timeMillis = time,
                 buttons = PointerButtons(
                     isPrimaryPressed = !secondary && type != Release,
                     isSecondaryPressed = secondary && type != Release,
@@ -271,6 +274,28 @@ class StudioFilterGestureSceneTest {
         }
     }
 
+    @Test fun resetWhileHoldingTheEyeKeepsTheOriginalVisibleUntilRelease() {
+        val state = filterKeyState()
+        val filter = LayerAdjustment.Invert
+        val draft = PixelFilterPlan(filter.encode(listOf(73)))
+        val reset = PixelFilterPlan(filter.encode())
+        val requests = mutableListOf<PixelFilterPreview>()
+        Preview {
+            StudioFilterEditor(state, draft, requests::add, { fail("Unexpected commit") }, {})
+        }.use { ui ->
+            val eye = ui.find(Res.string.filter_hold_compare_tip).boundsInRoot.center
+            ui.pointer(Press, eye)
+            assertEquals(PixelFilterPreview(draft, original = true), requests.last())
+            ui.key(Key.F5)
+            ui.key(Key.F5, release = true)
+            ui.find(Res.string.filter_compare_original)
+            assertEquals(PixelFilterPreview(reset, original = true), requests.last())
+            ui.pointer(Release, eye)
+            ui.find(Res.string.filter_compare_diff)
+            assertEquals(PixelFilterPreview(reset), requests.last())
+        }
+    }
+
     @Test fun numericInputKeepsCompareAndResetOutOfTheFilterUntilDismissed() {
         val state = filterKeyState()
         val filter = LayerAdjustment.Invert
@@ -298,7 +323,7 @@ class StudioFilterGestureSceneTest {
         val filter = LayerAdjustment.Temperature
         val original = filter.encode(listOf(80, -10))
         val node = LayerNode(LayerKind.Adjustment, argument = original)
-        val state = StudioState().apply {
+        val state = filterKeyState().apply {
             document = StudioDocument(
                 64, 64, listOf(
                     StudioLayer(1, "Ink", true, false, 255),
@@ -330,6 +355,19 @@ class StudioFilterGestureSceneTest {
             ui.pointer(Move, 320)
             assertEquals(listOf(90, -10), filter.values(requests.last().node.value))
             ui.pointer(Release, 320)
+            assertEquals(node, state.document.layers[1].node)
+
+            ui.pointer(Press, 200)
+            ui.waitForCompare { requests.last().original }
+            ui.key(Key.F5)
+            ui.key(Key.F5, release = true)
+            assertTrue(requests.last().original)
+            assertEquals(filter.defaults, filter.values(requests.last().node.value))
+            // Continue the same gesture from the reset value. 80 px across 800 px adds 20.
+            ui.pointer(Move, 280)
+            ui.waitForCompare { !requests.last().original }
+            assertEquals(listOf(20, 0), filter.values(requests.last().node.value))
+            ui.pointer(Release, 280)
             assertEquals(node, state.document.layers[1].node)
         }
     }
