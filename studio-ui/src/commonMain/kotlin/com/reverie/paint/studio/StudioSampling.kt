@@ -14,6 +14,14 @@ import com.reverie.paint.model.eyedropperHoldSlopDp
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
 
+enum class CanvasLongPress(val id: String) {
+    None("none"), Eyedropper("eyedropper"), RotateHold("rotate_hold");
+
+    companion object {
+        fun fromId(id: String?): CanvasLongPress? = entries.firstOrNull { it.id == id }
+    }
+}
+
 /** Each tool remembers its own fallback source. A reference is meaningful only in its document. */
 class StudioSampling {
     private var referenceId: Long? = null
@@ -59,7 +67,15 @@ class StudioSampling {
         set(value) { pickerSource = select(pickerSource, value) }
 
     var picked by mutableStateOf<Color?>(null)
-    var longPressEnabled by mutableStateOf(true)
+    var longPressAction by mutableStateOf(CanvasLongPress.Eyedropper)
+
+    // The color settings switch and the gesture picker edit the same binding.
+    var longPressEnabled: Boolean
+        get() = longPressAction == CanvasLongPress.Eyedropper
+        set(enabled) {
+            if (enabled) longPressAction = CanvasLongPress.Eyedropper
+            else if (longPressEnabled) longPressAction = CanvasLongPress.None
+        }
     private var sensitivityLevel by mutableIntStateOf(3)
     var sensitivity: Int
         get() = sensitivityLevel

@@ -671,6 +671,68 @@ class StudioCanvasTest {
         }
     }
 
+    private fun ImageComposeScene.awaitLongRotation() {
+        assertNotNull(state.keyboard.pendingPress)
+        val start = System.nanoTime()
+        while (state.keyboard.pendingPress != null && System.nanoTime() - start < 3_000_000_000L) {
+            Thread.sleep(15)
+            render(System.nanoTime()).close()
+        }
+        assertNull(state.keyboard.pendingPress)
+        assertTrue(state.keyboard.contact)
+    }
+
+    @Test fun longPressRotationAnchorsAtFirstMoveAndNeverResetsOnRelease() {
+        state.sampling.sensitivity = 5
+        state.sampling.longPressAction = CanvasLongPress.RotateHold
+        val adapter = object : CanvasInput by input {
+            override fun longPressPick(x: Float, y: Float) = fail("Rotation cannot sample color")
+        }
+        ImageComposeScene(900, 700, Density(1f)) { StudioCanvas(state, adapter, {}) }.withScene { scene ->
+            scene.render(0L).close()
+            state.viewport.pan(25f, 0f)
+            scene.primaryMouse(PointerEventType.Press, 0f, -120f)
+            scene.awaitLongRotation()
+            scene.primaryMouse(PointerEventType.Move, 120f, 0f)
+            assertEquals(0f, state.viewport.view.rotation)
+            scene.primaryMouse(PointerEventType.Move, 2f, 120f)
+            val turned = state.viewport.view
+            assertEquals(90f, turned.rotation)
+            assertEquals(0f, turned.panX, .001f)
+            assertEquals(25f, turned.panY, .001f)
+            scene.primaryMouse(PointerEventType.Release, 2f, 120f)
+            assertEquals(turned, state.viewport.view)
+            assertFalse(state.keyboard.contact)
+            scene.primaryMouse(PointerEventType.Press, 120f)
+            scene.awaitLongRotation()
+            scene.primaryMouse(PointerEventType.Release, 120f)
+            assertEquals(turned, state.viewport.view)
+            assertFalse(ended)
+            assertTrue(points.isEmpty())
+        }
+    }
+
+    @Test fun cancellingLongRotationStopsMovesAndFastDragsStillPaintFromDown() {
+        state.sampling.sensitivity = 5
+        state.sampling.longPressAction = CanvasLongPress.RotateHold
+        ImageComposeScene(900, 700, Density(1f)) { StudioCanvas(state, input, {}) }.withScene { scene ->
+            scene.render(0L).close()
+            scene.primaryMouse(PointerEventType.Press, 0f, -120f)
+            scene.awaitLongRotation()
+            scene.primaryMouse(PointerEventType.Move, 120f)
+            state.keyboard.cancel()
+            scene.primaryMouse(PointerEventType.Move, 0f, 120f)
+            scene.primaryMouse(PointerEventType.Release, 0f, 120f)
+            assertEquals(0f, state.viewport.view.rotation)
+            assertTrue(points.isEmpty())
+            scene.primaryMouse(PointerEventType.Press)
+            scene.primaryMouse(PointerEventType.Move, 90f)
+            scene.primaryMouse(PointerEventType.Release, 90f)
+            assertEquals(Offset(512f, 320f), points.first())
+            assertTrue(ended)
+        }
+    }
+
     @Test fun holdingEraserUsesOffsetLoupeAndTracksDragWithoutAnInkDown() {
         state.tool = StudioTool.Eraser
         state.sampling.sensitivity = 5

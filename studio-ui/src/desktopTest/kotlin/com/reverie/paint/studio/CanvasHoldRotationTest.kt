@@ -49,6 +49,19 @@ class CanvasHoldRotationTest {
         }
     }
 
+    @Test fun gestureHoldIgnoresTheReleasePositionAndHasNoTapReset() {
+        val view = viewport()
+        view.applyGesture(view.view.copy(rotation = 27f))
+        val origin = point(80)
+        val hold = CanvasHoldRotation(view, origin, 100, 1f, longPress = true)
+        assertTrue(hold.update(point(120), 210, false))
+        assertEquals(27f, view.view.rotation)
+        assertTrue(hold.update(point(150), 230, false))
+        assertEquals(57f, view.view.rotation, .001f)
+        assertTrue(hold.update(origin, 250, true))
+        assertEquals(57f, view.view.rotation, .001f)
+    }
+
     @Test fun tapWithinEightDpResetsRotationAndPanButNotZoom() {
         val view = viewport()
         view.applyGesture(view.view.copy(rotation = 90f, panX = 12f, panY = 45f, zoom = 2f))

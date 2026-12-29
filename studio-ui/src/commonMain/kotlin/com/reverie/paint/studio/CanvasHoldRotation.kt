@@ -9,12 +9,13 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 
-/** Holding R turns the view about its center. Keep the raw angle independent of cardinal snaps. */
+/** Holding R or long pressing turns the view about its center. Keep the raw angle independent of cardinal snaps. */
 internal class CanvasHoldRotation(
     private val viewport: StudioViewport,
     private val origin: Offset,
     time: Long,
     private val density: Float,
+    private val longPress: Boolean = false,
 ) {
     private val startedAt = time
     private val initial = viewport.view
@@ -25,6 +26,7 @@ internal class CanvasHoldRotation(
     private val mirror = viewport.mirrored
     private val flip = viewport.flippedY
     private var previous = if (origin.isFinite) angle(origin) else Float.NaN
+    private var anchored = !longPress
     private var raw = initial.rotation
 
     private fun angle(point: Offset): Float {
@@ -39,10 +41,18 @@ internal class CanvasHoldRotation(
         ) return false
         val rotation = if (released) {
             // Android only uses the up position for tap detection, never for another turn.
-            if (time - startedAt !in 0L..299L || (point - origin).getDistance() >= 8f * density) return true
+            if (longPress || time - startedAt !in 0L..299L || (point - origin).getDistance() >= 8f * density) {
+                return true
+            }
             0f
         } else {
             val current = angle(point)
+            // Android starts a gesture-bound turn on the first move after the timer fires.
+            if (!anchored) {
+                previous = current
+                anchored = true
+                return true
+            }
             val delta = current - previous
             previous = current
             // Preserve the sign of exact half turns, as in CanvasView.normalizeAngle.

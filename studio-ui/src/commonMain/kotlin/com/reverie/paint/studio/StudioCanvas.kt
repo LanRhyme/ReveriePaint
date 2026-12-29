@@ -290,10 +290,11 @@ private enum class Gesture { None, Pan, Rotate, HoldRotate, Zoom, Size, Guide, P
 
 /** Keep only the original sample. Crossing the screen-space slop starts the stroke at that point. */
 internal class PendingCanvasPress(
-    val point: Offset, private val tool: StudioTool, private val pressure: Float, private val time: Long,
+    val point: Offset, private val tool: StudioTool, private val pressure: Float, val time: Long,
     private val density: Float, sampling: StudioSampling,
 ) {
     private val start = TimeSource.Monotonic.markNow()
+    val action = sampling.longPressAction
     private val delay = sampling.longPressDelayMs
     private val slop = sampling.longPressSlopDp * density
     val remaining get() = delay - start.elapsedNow().inWholeMilliseconds
@@ -351,15 +352,23 @@ private fun Modifier.canvasInput(
                     else withTimeoutOrNull(pending.remaining) { awaitPointerEvent() }
                     if (event == null) {
                         // Escape or focus loss may have released the capture while the pointer was still.
-                        if (state.keyboard.pendingPress !== pending || state.busy || !state.sampling.longPressEnabled) {
+                        if (pending == null || state.keyboard.pendingPress !== pending || state.busy ||
+                            pending.action != state.sampling.longPressAction
+                        ) {
                             state.keyboard.cancel()
                             gesture = Gesture.None
                             cursor.clear()
                             continue
                         }
                         state.keyboard.pendingPress = null
+                        if (pending.action == CanvasLongPress.RotateHold) {
+                            holdRotation = CanvasHoldRotation(viewport, pending.point, pending.time, density, longPress = true)
+                            gesture = Gesture.HoldRotate
+                            cursor.clear()
+                            continue
+                        }
                         pickOffset = state.sampling.pickerOffset(density)
-                        mapPoint(checkNotNull(pending).point)
+                        mapPoint(pending.point)
                         input.longPressPick(doc[0], doc[1])
                         longPicking = true
                         gesture = Gesture.Draw
@@ -565,7 +574,7 @@ private fun Modifier.canvasInput(
                             }
                             state.quickShape.constrained = event.keyboardModifiers.isShiftPressed
                             if (action == DragAction.OFF && tool.usesBrushCursor &&
-                                !draft.active && state.sampling.longPressEnabled &&
+                                !draft.active && state.sampling.longPressAction != CanvasLongPress.None &&
                                 (change.type == PointerType.Mouse || change.type == PointerType.Touch) &&
                                 event.changes.none { it.pressed && it.id != pointer }
                             ) {
