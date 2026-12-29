@@ -2,14 +2,9 @@
 package com.reverie.paint.studio.home
 
 import com.reverie.paint.studio.paintingPlural
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -25,14 +20,12 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.studio.resources.*
-import kotlin.math.abs
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -487,60 +480,30 @@ private fun GalleryTile(
 ) {
     val item = entry.artwork
     val interaction = press.interaction
-    val tilt = rememberGalleryCardTilt()
-    val motion = RevoTheme.motion
-    val source = drag.source?.key == item.key
     val folderHover = entry.folder != null && drag.targets.folder == entry.folder
     val artworkHover = drag.targets.artwork == item.key
-    val dragAlpha by animateFloatAsState(
-        when {
-            source -> .22f
-            drag.source != null && !folderHover && !artworkHover -> .8f
-            else -> 1f
-        },
-        motion.exitTween(150), label = "DragFocusAlpha",
+    val card = rememberGalleryCardMotion(
+        interaction, colors.accent,
+        selected = selecting && selected,
+        lifted = press.lifted,
+        dragging = drag.source != null,
+        source = drag.source?.key == item.key,
+        folderHover = folderHover,
+        artworkHover = artworkHover,
     )
-    val dragScale by animateFloatAsState(
-        if (source) .92f else if (folderHover) 1.07f else 1f, motion.enterSpring(), label = "DragScale",
-    )
-    val ring by animateDpAsState(if (selected) 2.5.dp else 0.dp, motion.enterSpring(), label = "CardBorderWidth")
-    val holdScale by animateFloatAsState(
-        if (press.lifted) 1.045f else 1f,
-        motion.springSpec(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow), label = "CardHoldLift",
-    )
-    val holdRing by animateDpAsState(
-        if (press.lifted) 2.dp else 0.dp,
-        motion.springSpec(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium), label = "CardHoldRing",
-    )
-    val tint by animateColorAsState(
-        if (selected) colors.accent.copy(alpha = .16f) else Color.Transparent, motion.colorSpec(), label = "CardTint",
-    )
-    val selectionScale by animateFloatAsState(if (selected) .96f else 1f, motion.enterSpring(), label = "CardScale")
-    val angle = remember(item.key) { (abs(item.key.hashCode() % 5) - 2) * 1.1f }
     Column(
-        Modifier.fillMaxWidth().graphicsLayer {
-            val enter = entrance.value.coerceIn(0f, 1f)
-            alpha = (enter * 1.35f).coerceIn(0f, 1f) * dragAlpha
-            scaleX = (.9f + .1f * enter) * selectionScale * holdScale * dragScale
-            scaleY = scaleX
-            rotationZ = (1f - enter) * angle
-            rotationX = tilt.rotationX
-            rotationY = tilt.rotationY
-            cameraDistance = 12f * density
-            translationY = (1f - enter) * 16.dp.toPx()
-        }.pressScale(interaction, pressedScale = .955f)
+        Modifier.fillMaxWidth()
+            .galleryCardLayer(item.key, entrance, card)
             .combinedClickable(
                 interactionSource = interaction, indication = null, onClick = onClick, onLongClick = onLongClick,
             ),
     ) {
         if (entry.folder != null) {
-            val pressed by interaction.collectIsPressedAsState()
-            val fan by animateFloatAsState(if (pressed) 1f else 0f, motion.enterSpring(), label = "FolderFan")
             val count = entry.children.size
             GalleryFolderFrame(
                 entry.cover(0, thumbnail), entry.cover(1, thumbnail), entry.cover(2, thumbnail),
-                fan, ring, folderHover, selected, selecting, colors,
-                modifier = Modifier.galleryTiltInput(item.key, tilt),
+                card.fan, card.selectionRing, folderHover, selected, selecting, colors,
+                modifier = Modifier.galleryTiltInput(item.key, card.tilt),
             )
             GalleryMetadata(
                 item.name, colors, null, paintingPlural(Res.plurals.gallery_stack_artworks_count, count, count),
@@ -556,10 +519,10 @@ private fun GalleryTile(
             else -> 1f
         }
         GalleryArtworkFrame(
-            thumb, aspect, maxOf(ring, holdRing), tint, selected, selecting,
+            thumb, aspect, card.artworkRing, card.tint, selected, selecting,
             isMergePending = artworkHover && !drag.targets.ready,
             isMergeTarget = artworkHover && drag.targets.ready, colors = colors, thumbnailScale = ContentScale.Crop,
-            modifier = Modifier.galleryTiltInput(item.key, tilt).onGloballyPositioned { press.thumbnail = it },
+            modifier = Modifier.galleryTiltInput(item.key, card.tilt).onGloballyPositioned { press.thumbnail = it },
         ) {
             if (isCover) GalleryBadge(
                 stringResource(Res.string.gallery_cover_badge), painterResource(Res.drawable.ic_image),

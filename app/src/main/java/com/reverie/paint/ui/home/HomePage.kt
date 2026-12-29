@@ -18,7 +18,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -30,8 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -652,108 +649,20 @@ fun HomePage(vm: PaintViewModel) {
                                                 index = index,
                                                 skipAnimation = vm.suppressGalleryEntranceOnce,
                                             )
-                                        val initialFanAngle =
-                                            remember(p.filePath) {
-                                                val hash = kotlin.math.abs(p.filePath.hashCode())
-                                                ((hash % 5) - 2).toFloat() * 1.1f // -2.2° to +2.2° subtle natural tilt
-                                            }
-
                                         val interactionSource = remember { MutableInteractionSource() }
-                                        val isPressed by interactionSource.collectIsPressedAsState()
-                                        val cardPressScale by animateFloatAsState(
-                                            targetValue = if (isPressed) 0.955f else 1.0f,
-                                            animationSpec = Motion.springSpec(
-                                                dampingRatio = 0.76f,
-                                                stiffness = 520f,
-                                            ),
-                                            label = "CardScaleAnim",
-                                        )
-
-                                        val cardSelectScale by animateFloatAsState(
-                                            targetValue = if (isSelectMode && isSelected) 0.96f else 1.0f,
-                                            animationSpec = Motion.springSpec(
-                                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                stiffness = Spring.StiffnessMediumLow,
-                                            ),
-                                            label = "CardSelectScale",
-                                        )
-
-                                        val borderStrokeWidth by animateDpAsState(
-                                            targetValue = if (isSelectMode && isSelected) 2.5.dp else 0.dp,
-                                            animationSpec = Motion.springSpec(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
-                                            label = "CardBorderWidth",
-                                        )
-
-                                        // 选中蒙层: 与边框一起把"已选"画进卡面, 比单纯缩小更好认
-                                        val selectTint by animateColorAsState(
-                                            targetValue =
-                                                if (isSelectMode && isSelected) {
-                                                    colors.accent.copy(alpha = 0.16f)
-                                                } else {
-                                                    Color.Transparent
-                                                },
-                                            animationSpec = Motion.exitTween(180),
-                                            label = "CardSelectTint",
-                                        )
-
                                         val haptic = LocalHapticFeedback.current
-
-                                        // 长按托起: 长按触发/拖拽中把卡片托起并描边, 让"可以拖了"看得见
                                         var holdLifted by remember { mutableStateOf(false) }
-                                        val holdLiftScale by animateFloatAsState(
-                                            targetValue = if (holdLifted) 1.045f else 1.0f,
-                                            animationSpec = Motion.springSpec(
-                                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                stiffness = Spring.StiffnessMediumLow,
-                                            ),
-                                            label = "CardHoldLift",
-                                        )
-                                        val holdRingWidth by animateDpAsState(
-                                            targetValue = if (holdLifted) 2.dp else 0.dp,
-                                            animationSpec = Motion.springSpec(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
-                                            label = "CardHoldRing",
-                                        )
-                                        val cardRingWidth = maxOf(borderStrokeWidth, holdRingWidth)
-
                                         val isFolderHovered = p.isFolder && dropTargets.folder == p.filePath
-                                        val isMergePendingTarget = !p.isFolder && dropTargets.artwork == p.filePath && !dropTargets.ready
-                                        val isMergeReadyTarget = !p.isFolder && dropTargets.artwork == p.filePath && dropTargets.ready
-                                        // 画集卡片按压或拖拽悬停扇形展开: 单个进度驱动三层, Procreate 宽幅弹性扇开
-                                        val fanPress by animateFloatAsState(
-                                            targetValue = if (isPressed || isFolderHovered) 1f else 0f,
-                                            animationSpec = Motion.springSpec(
-                                                dampingRatio = 0.62f,
-                                                stiffness = 360f,
-                                            ),
-                                            label = "FanPress",
+                                        val artworkHover = !p.isFolder && dropTargets.artwork == p.filePath
+                                        val card = rememberGalleryCardMotion(
+                                            interactionSource, colors.accent,
+                                            selected = isSelectMode && isSelected,
+                                            lifted = holdLifted,
+                                            dragging = draggingProject != null,
+                                            source = draggingProject?.filePath == p.filePath,
+                                            folderHover = isFolderHovered,
+                                            artworkHover = artworkHover,
                                         )
-
-                                        val folderHoverScale by animateFloatAsState(
-                                            targetValue = if (isFolderHovered) 1.07f else 1.0f,
-                                            animationSpec = Motion.springSpec(
-                                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                stiffness = Spring.StiffnessMediumLow,
-                                            ),
-                                            label = "FolderHoverScale",
-                                        )
-
-                                        val isBeingDragged = draggingProject?.filePath == p.filePath
-                                        val isDropFocus = isFolderHovered || isMergePendingTarget || isMergeReadyTarget
-                                        val dragFocusAlpha by animateFloatAsState(
-                                            targetValue = when {
-                                                isBeingDragged -> 0.22f
-                                                draggingProject != null && !isDropFocus -> 0.80f
-                                                else -> 1f
-                                            },
-                                            animationSpec = Motion.exitTween(150),
-                                            label = "DragFocusAlpha",
-                                        )
-                                        val dragSourceScale by animateFloatAsState(
-                                            targetValue = if (isBeingDragged) 0.92f else 1f,
-                                            animationSpec = Motion.springSoft,
-                                            label = "DragSourceScale",
-                                        )
-                                        val tilt = rememberGalleryCardTilt()
                                         var itemCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
                                         Box(
@@ -765,21 +674,7 @@ fun HomePage(vm: PaintViewModel) {
                                                         placementSpec = Motion.enterSpring(),
                                                         fadeOutSpec = Motion.exitTween(140),
                                                     )
-                                                    .graphicsLayer {
-                                                        // 入场/按压/3D倾角/选中/拖拽悬停全部在图层阶段取值, 逐帧不触发重组
-                                                        val enter = enterProgress.value.coerceIn(0f, 1f)
-                                                        val scale =
-                                                            (0.90f + 0.10f * enter) * cardPressScale *
-                                                                cardSelectScale * folderHoverScale * holdLiftScale * dragSourceScale
-                                                        alpha = (enter * 1.35f).coerceIn(0f, 1f) * dragFocusAlpha
-                                                        scaleX = scale
-                                                        scaleY = scale
-                                                        rotationZ = (1f - enter) * initialFanAngle
-                                                        rotationX = tilt.rotationX
-                                                        rotationY = tilt.rotationY
-                                                        cameraDistance = 12f * density.density
-                                                        translationY = (1f - enter) * 16.dp.toPx()
-                                                    }
+                                                    .galleryCardLayer(p.filePath, enterProgress, card)
                                                     .onGloballyPositioned { coords ->
                                                         itemCoordinates = coords
                                                         val bounds = coords.boundsInRoot()
@@ -1011,14 +906,14 @@ fun HomePage(vm: PaintViewModel) {
                                             ) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .galleryTiltInput(p.filePath, tilt)
+                                                        .galleryTiltInput(p.filePath, card.tilt)
                                                         .then(cardModifier),
                                                 ) {
                                                     if (p.isFolder) {
                                                         FolderThumbnailBox(
                                                             project = p,
-                                                            fanPress = fanPress,
-                                                            borderStrokeWidth = borderStrokeWidth,
+                                                            fanPress = card.fan,
+                                                            borderStrokeWidth = card.selectionRing,
                                                             isFolderHovered = isFolderHovered,
                                                             isSelected = isSelected,
                                                             isSelectMode = isSelectMode,
@@ -1027,13 +922,13 @@ fun HomePage(vm: PaintViewModel) {
                                                     } else {
                                                         ArtworkThumbnailBox(
                                                             project = p,
-                                                            cardRingWidth = cardRingWidth,
-                                                            selectTint = selectTint,
+                                                            cardRingWidth = card.artworkRing,
+                                                            selectTint = card.tint,
                                                             isSelected = isSelected,
                                                             isSelectMode = isSelectMode,
                                                             isFolderCover = currentFolder != null && p.isFolderCover,
-                                                            isMergePending = isMergePendingTarget,
-                                                            isMergeTarget = isMergeReadyTarget,
+                                                            isMergePending = artworkHover && !dropTargets.ready,
+                                                            isMergeTarget = artworkHover && dropTargets.ready,
                                                             colors = colors,
                                                             dense = isDenseCard,
                                                         )
