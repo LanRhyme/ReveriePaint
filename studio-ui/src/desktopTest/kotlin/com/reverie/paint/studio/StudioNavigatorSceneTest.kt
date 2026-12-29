@@ -19,9 +19,11 @@ import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
-import com.reverie.paint.model.CanvasFit
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoStyle
+import top.reverienook.revo.ui.RevoTheme
 import kotlin.test.*
 
 class StudioNavigatorSceneTest {
@@ -36,8 +38,11 @@ class StudioNavigatorSceneTest {
 
     private val tiles = listOf(tile(0, Color.Red), tile(300, Color.Blue))
 
-    private inner class Panel(width: Int = 300, height: Int = 232, density: Float = 1f) : AutoCloseable {
+    private inner class Panel(
+        width: Int = 300, height: Int = 232, density: Float = 1f, overview: Boolean = false,
+    ) : AutoCloseable {
         val state = StudioState().apply {
+            showNavigator = true
             document = document.copy(width = 600, height = 400)
             viewport.resize(300, 180, 600, 400)
             viewport.reset(actual = true)
@@ -49,10 +54,16 @@ class StudioNavigatorSceneTest {
         }
         private var time = 0L
         private var label = ""
+        private var zoom = ""
         private val scene = ImageComposeScene(width, height, Density(density)) {
             label = stringResource(Res.string.navigator_area)
+            zoom = stringResource(Res.string.zoom_in)
             CompositionLocalProvider(LocalWindowInfo provides window) {
-                StudioNavigator(state, { drawDisplayTiles(tiles, it) })
+                RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                    val draw: TileRenderer = { drawDisplayTiles(tiles, it) }
+                    if (overview) StudioOverview(state, draw) {}
+                    else StudioNavigator(state, draw)
+                }
             }
         }
 
@@ -66,18 +77,22 @@ class StudioNavigatorSceneTest {
             }
         }
 
-        fun area(): SemanticsNode {
+        fun controlsVisible() = byLabel(zoom) != null
+
+        fun area() = assertNotNull(byLabel(label))
+
+        private fun byLabel(label: String): SemanticsNode? {
             fun find(node: SemanticsNode): SemanticsNode? {
                 if (node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true) return node
                 return node.children.firstNotNullOfOrNull(::find)
             }
-            return assertNotNull(scene.semanticsOwners.firstNotNullOfOrNull { find(it.rootSemanticsNode) })
+            return scene.semanticsOwners.firstNotNullOfOrNull { find(it.rootSemanticsNode) }
         }
 
         fun point(x: Float, y: Float): Offset {
             val bounds = area().boundsInRoot
-            val fit = CanvasFit.scale(bounds.width.toInt(), bounds.height.toInt(), 600, 400, false)!!
-            return bounds.center + Offset(x - 300f, y - 200f) * fit
+            val fit = minOf(bounds.width / 600f, bounds.height / 400f) * .95f
+            return bounds.center + state.reference.navigatorPan + Offset(x - 300f, y - 200f) * fit
         }
 
         fun pointer(event: PointerEventType, point: Offset, scroll: Float = 0f) {
@@ -89,6 +104,8 @@ class StudioNavigatorSceneTest {
             )
             render()
         }
+
+        fun advance(millis: Long) { time += millis }
 
         fun click(point: Offset) {
             pointer(Press, point)
@@ -136,21 +153,82 @@ class StudioNavigatorSceneTest {
         assertEquals(Color.Red, panel.pixels()[sample.x.toInt(), sample.y.toInt()])
     }
 
-    @Test fun clickAndDragPreserveTheGrabOffsetAfterRotationAndMirroring() = Panel(450, 348, 1.5f).use { panel ->
+    @Test fun frameDragPreservesGrabOffsetAfterRotationAndMirroring() = Panel(450, 348, 1.5f).use { panel ->
         panel.view.mirror()
         panel.view.rotate(true)
-        panel.view.pan(3000f, -900f)
         panel.render()
-        panel.click(panel.point(420f, 105f))
-        panel.center(420f, 105f)
-        panel.pointer(Press, panel.point(400f, 115f))
-        panel.center(420f, 105f)
-        panel.pointer(Move, panel.point(350f, 135f))
-        panel.center(370f, 125f)
-        panel.pointer(Release, panel.point(320f, 155f))
-        panel.center(340f, 145f)
-        panel.click(panel.point(320f, 155f))
-        panel.center(320f, 155f)
+        panel.pointer(Press, panel.point(320f, 210f))
+        panel.center(300f, 200f)
+        panel.pointer(Move, panel.point(270f, 240f))
+        panel.center(250f, 230f)
+        panel.pointer(Release, panel.point(250f, 260f))
+        panel.center(230f, 250f)
+        assertEquals(Offset.Zero, panel.state.reference.navigatorPan)
+        assertTrue(panel.controlsVisible())
+    }
+
+    @Test fun outsideDragMovesTilesAndFrameTogetherThenHitTestingUsesTheNewOrigin() = Panel().use { panel ->
+        val old = panel.point(350f, 200f)
+        assertEquals(Color.Blue, panel.pixels()[old.x.toInt(), old.y.toInt()])
+        val from = panel.point(50f, 200f)
+        val delta = Offset(60f, 6f)
+        panel.pointer(Press, from)
+        panel.center(300f, 200f)
+        panel.pointer(Move, from + delta)
+        panel.pointer(Release, from + delta)
+        panel.center(300f, 200f)
+        assertEquals(delta, panel.state.reference.navigatorPan)
+        val image = panel.pixels()
+        assertEquals(Color.Red, image[old.x.toInt(), old.y.toInt()])
+        val shifted = panel.point(350f, 200f)
+        assertEquals(Color.Blue, image[shifted.x.toInt(), shifted.y.toInt()])
+        panel.pointer(Press, shifted)
+        panel.pointer(Release, panel.point(380f, 210f))
+        panel.center(330f, 210f)
+        assertEquals(delta, panel.state.reference.navigatorPan)
+    }
+
+    @Test fun tapTogglesBarsAndDoubleTapCentersOnlyThePreview() = Panel(overview = true).use { panel ->
+        val bounds = panel.area().boundsInRoot
+        val delta = Offset(22f, -9f)
+        val from = panel.point(50f, 200f)
+        panel.view.pan(20f, 10f)
+        val main = panel.view.view
+        panel.pointer(Press, from)
+        panel.pointer(Release, from + delta)
+        assertTrue(panel.controlsVisible())
+        val at = panel.point(330f, 200f)
+        panel.click(at)
+        assertFalse(panel.controlsVisible())
+        assertEquals(bounds, panel.area().boundsInRoot)
+        assertEquals(delta, panel.state.reference.navigatorPan)
+        panel.click(at)
+        assertFalse(panel.controlsVisible())
+        assertEquals(Offset.Zero, panel.state.reference.navigatorPan)
+        panel.advance(350L)
+        panel.click(panel.point(40f, 200f))
+        assertTrue(panel.controlsVisible())
+        assertEquals(main, panel.view.view)
+    }
+
+    @Test fun lockedViewStillAllowsPreviewPanAndCancellationRestoresIt() = Panel().use { panel ->
+        panel.view.locked = true
+        panel.render()
+        val original = panel.view.view
+        val frame = panel.point(300f, 200f)
+        panel.pointer(Press, frame)
+        panel.pointer(Release, frame + Offset(20f, 0f))
+        panel.pointer(Scroll, frame, -1f)
+        val from = panel.point(40f, 200f)
+        val target = from + Offset(45f, 12f)
+        panel.pointer(Press, from)
+        panel.pointer(Move, target)
+        assertEquals(Offset(45f, 12f), panel.state.reference.navigatorPan)
+        panel.focused = false
+        panel.render()
+        panel.pointer(Release, target)
+        assertEquals(Offset.Zero, panel.state.reference.navigatorPan)
+        assertEquals(original, panel.view.view)
     }
 
     @Test fun navigatorUsesTheSameFractionalZoomPreferenceAsTheCanvas() = Panel().use { panel ->

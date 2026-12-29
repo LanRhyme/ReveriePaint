@@ -37,6 +37,9 @@ class ReferenceState {
         private set
     var sample by mutableStateOf(false)
     val viewport = StudioViewport()
+    // Switching tabs must not move either the reference image or the document overview.
+    internal var navigatorPan by mutableStateOf(Offset.Zero)
+    internal var navigatorBarsCollapsed by mutableStateOf(false)
     private val position = FloatArray(2)
     private val pixel = IntArray(1)
 
@@ -60,16 +63,26 @@ class ReferenceState {
 
 @Composable
 fun StudioOverview(state: StudioState, tiles: TileRenderer, open: () -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().padding(6.dp)) {
-            RevoSegmentedBar(
-                listOf(stringResource(Res.string.panel_reference), stringResource(Res.string.panel_navigator)),
-                if (state.showNavigator) 1 else 0, { state.showNavigator = it == 1 },
-            )
+    if (state.showNavigator) {
+        Box(Modifier.fillMaxSize()) {
+            StudioNavigator(state, tiles)
+            NavigatorBar(state.reference, top = false) { OverviewTabs(state) }
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (state.showNavigator) StudioNavigator(state, tiles) else StudioReference(state, open)
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) { StudioReference(state, open) }
+            OverviewTabs(state)
         }
+    }
+}
+
+@Composable
+private fun OverviewTabs(state: StudioState) {
+    Box(Modifier.fillMaxWidth().padding(6.dp)) {
+        RevoSegmentedBar(
+            listOf(stringResource(Res.string.panel_reference), stringResource(Res.string.panel_navigator)),
+            if (state.showNavigator) 1 else 0, { state.showNavigator = it == 1 },
+        )
     }
 }
 

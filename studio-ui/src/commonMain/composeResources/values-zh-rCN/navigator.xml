@@ -1,4 +1,4 @@
 <resources>
     <string name="panel_navigator">导航器</string>
-    <string name="navigator_area">点击或拖动定位画布视图，滚动鼠标滚轮缩放</string>
+    <string name="navigator_area">拖动视口框移动画布视图，拖动框外平移预览。轻触收放控制栏，双击居中预览，滚轮缩放。</string>
 </resources>
