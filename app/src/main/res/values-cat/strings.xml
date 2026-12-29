@@ -539,7 +539,6 @@
     <string name="toast_redo">又抓回一爪喵</string>
     <string name="toast_selection_from_layer_success">照图层内容圈好选区啦喵~</string>
     <string name="toast_selection_layer_empty">这层还没画东西喵</string>
-    <string name="toast_selection_points_min">选区至少要 3 个点</string>
     <string name="toast_cancelled">收爪啦</string>
     <string name="toast_importing_media">正在叼媒体进来，稍等一下喵…</string>
     <string name="toast_imported_ref_images">%d 张参考图叼进来啦</string>
@@ -2034,8 +2033,6 @@
     <string name="theme_immersive_desc">隐藏系统状态栏和导航栏，画布一直延展到刘海挖孔区喵</string>
 
     <!-- Painting Page Actions & Toasts -->
-    <string name="toast_undo_vertex">倒退一爪顶点喵</string>
-    <string name="toast_undo_lasso_point">倒退一爪套索点喵</string>
     <string name="toast_project_saved">工程已经藏好啦喵 (＾ω＾)</string>
     <string name="drag_drop_import_hint">松爪就叼进来图层、参考图或笔刷喵</string>
     <string name="selection_select_layer">选中图层</string>

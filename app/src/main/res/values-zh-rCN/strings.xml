@@ -790,7 +790,6 @@
     <string name="setting_speed_pressure_influence_desc">调节运笔速度对笔画粗细压感的强弱影响</string>
     <string name="toast_selection_from_layer_success">已根据图层内容创建选区</string>
     <string name="toast_selection_layer_empty">当前图层无有效像素内容</string>
-    <string name="toast_selection_points_min">选区至少需要3个点</string>
     <string name="toast_cancelled">已取消</string>
     <string name="toast_importing_media">正在导入媒体，请稍候...</string>
     <string name="toast_imported_ref_images">已导入 %d 张参考图</string>
@@ -3026,8 +3025,6 @@
     <string name="theme_immersive_desc">隐藏系统状态栏与导航栏，并将画布延展至刘海挖孔区域</string>
 
     <!-- Painting Page Actions & Toasts -->
-    <string name="toast_undo_vertex">撤销顶点</string>
-    <string name="toast_undo_lasso_point">撤销套索点</string>
     <string name="toast_project_saved">工程已保存</string>
     <string name="drag_drop_import_hint">释放以导入图层、参考图或笔刷</string>
     <string name="selection_select_layer">选中图层</string>

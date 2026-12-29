@@ -504,7 +504,6 @@
     <string name="toast_redo">恢復</string>
     <string name="toast_selection_from_layer_success">已根據圖層內容建立選區</string>
     <string name="toast_selection_layer_empty">當前圖層無有效畫素內容</string>
-    <string name="toast_selection_points_min">選區至少需要3個點</string>
     <string name="toast_cancelled">已取消</string>
     <string name="toast_importing_media">正在匯入媒體，請稍候...</string>
     <string name="toast_imported_ref_images">已匯入 %d 張參考圖</string>
@@ -1960,8 +1959,6 @@
     <string name="theme_immersive_desc">隱藏系統狀態列與導航欄，並將畫布延展至劉海挖孔區域</string>
 
     <!-- Painting Page Actions & Toasts -->
-    <string name="toast_undo_vertex">撤銷頂點</string>
-    <string name="toast_undo_lasso_point">撤銷套索點</string>
     <string name="toast_project_saved">工程已儲存</string>
     <string name="drag_drop_import_hint">釋放以匯入圖層、參考圖或筆刷</string>
     <string name="selection_select_layer">選中圖層</string>

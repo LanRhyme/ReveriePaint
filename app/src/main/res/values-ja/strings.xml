@@ -504,7 +504,6 @@
     <string name="toast_redo">やり直す</string>
     <string name="toast_selection_from_layer_success">レイヤーから選択範囲を作成しました</string>
     <string name="toast_selection_layer_empty">現在のレイヤーに描画内容がありません</string>
-    <string name="toast_selection_points_min">選択範囲には3つ以上のポイントが必要です</string>
     <string name="toast_cancelled">キャンセルしました</string>
     <string name="toast_importing_media">メディアを読み込み中... しばらくお待ちください</string>
     <string name="toast_imported_ref_images">%d 枚の参照画像を読み込みました</string>
@@ -1965,8 +1964,6 @@
     <string name="theme_immersive_desc">ステータスバーとナビゲーションバーを非表示にし、ノッチ・パンチホール領域までキャンバスを拡張</string>
 
     <!-- Painting Page Actions & Toasts -->
-    <string name="toast_undo_vertex">頂点を取り消し</string>
-    <string name="toast_undo_lasso_point">なげなわポイントを取り消し</string>
     <string name="toast_project_saved">プロジェクトを保存しました</string>
     <string name="drag_drop_import_hint">ドロップしてレイヤー、参照画像、またはブラシを読み込み</string>
     <string name="selection_select_layer">レイヤーを選択</string>

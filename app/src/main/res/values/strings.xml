@@ -801,7 +801,6 @@
     <string name="setting_speed_pressure_influence_desc">Adjust the intensity of stroke speed variation on pressure</string>
     <string name="toast_selection_from_layer_success">Selection created from layer</string>
     <string name="toast_selection_layer_empty">Current layer has no pixel content</string>
-    <string name="toast_selection_points_min">Selection requires at least 3 points</string>
     <string name="toast_cancelled">Cancelled</string>
     <string name="toast_importing_media">Importing media, please wait...</string>
     <string name="toast_imported_ref_images">Imported %d reference images</string>
@@ -3073,8 +3072,6 @@
     <string name="theme_immersive_desc">Hide system status and navigation bars, and extend canvas into display cutouts</string>
 
     <!-- Painting Page Actions & Toasts -->
-    <string name="toast_undo_vertex">Undo Vertex</string>
-    <string name="toast_undo_lasso_point">Undo Lasso Point</string>
     <string name="toast_project_saved">Project saved</string>
     <string name="drag_drop_import_hint">Release to import layer, reference image, or brush</string>
     <string name="selection_select_layer">Select Layer</string>
