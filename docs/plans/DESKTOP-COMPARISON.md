@@ -94,7 +94,7 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 |---|---|---|---|
 | 打开作品、从图像新建 | A core/PaintViewModelProjects.loadProject 识别 REVP、KRA、PSD 等，参考图随本地路径绑定 | S PaintingToolbar、D DesktopController.open、DesktopSession.open、files/DocumentFiles.load。支持 ORA、REVP、PNG、JPEG、桌面版导出的 WebP、TIFF 和限定 PSD，先解码再安装。只有可安全写回的工程获得保存目标。图像或模板新建独立文稿 | files/DocumentFilesTest、DesktopSessionTest。打开损坏文件后核对原文稿，打开图片保存时检查原文件未变 |
 | 画布导入图像 | A core/ImageImportHelper 接系统图像入口 | S StudioGear、D Main 的 ImportLayerDialog、DesktopSession.importLayer。PNG、JPEG 及桌面导出的 WebP、TIFF 可按画布适配或裁切，保留当前文稿目标 | DesktopSessionTest.importLayerFitsOrClipsWithoutChangingTheSaveTarget，核对导入、撤销和保存 |
-| 保存、另存为 | A core/PaintViewModelProjects.saveProject 写 REVP，检查空间并记录失败阶段 | D DesktopController.save、DesktopSession.save、files/ProjectArchive。可写 ORA 与有限 REVP，组、蒙版等结构需 ORA。已有目标检查作者、清单和图层。导入源、恢复源及模板源受保护 | files/DocumentFilesTest、files/AuthorMetadataTest。给 REVP 加组后另存 ORA，重开核对结构。并测外部修改 |
+| 保存、另存为 | A core/PaintViewModelProjects.saveProject 写 REVP，检查空间并记录失败阶段 | D DesktopController.save、DesktopSession.save、files/ProjectArchive。平铺像素层和滤镜图层可写静态 REVP，组、蒙版、填充和克隆层需 ORA。已有目标检查作者、清单和图层。导入源、恢复源及模板源受保护 | files/DocumentFilesTest、files/AuthorMetadataTest。给 REVP 加组后另存 ORA，重开核对结构。并测外部修改 |
 | 未保存就返回或退出 | A ui/painting/PaintingPage、core/PaintViewModelProjects 在离开时处理保存或放弃 | D DesktopController.guard、Main 的 SavePrompt。等待工作线程收尾，改动后提示，关闭返回提示时先保存再回主页，保存失败留在画布 | DesktopSessionTest。抬笔即退出、取消另存、模拟无权限、确认失败后仍可另存 |
 | 自动保存与恢复 | A core/PaintViewModelAutoSaveTimer 按间隔、笔画量和空闲时长触发，AutoSaveHistoryManager 管历史，ui/dialog 下有崩溃恢复与最近快照，可还原原作或副本 | D DesktopSession.checkpoint、files/RecoveryStore、RecoveryDialog。每分钟检查，避开进行中的笔画，按会话持锁写 ORA。意外退出的副本可恢复成独立文稿或确认删除。当前画布的快照按生成次序倒排，可另存为新 ORA 加入画廊并打开。暂不支持覆盖原作或查看其他活跃会话的历史 | files/RecoveryStoreTest、DesktopSessionTest。双会话隔离、旧副本被替换、恢复另存失败后核对副本仍在 |
 | 静态导出 | A ui/painting/ExportTabPage、core/PaintViewModelProjects.exportDocument 支持图片、工程、KRA 和系统图库。无限画布有区域导出 | S StudioGear、D files/DocumentFiles.export、PsdExport。文件选择器输出 PNG、JPEG、WebP、TIFF 及限定 PSD，导出不更新文稿目标或清除未保存标记。PSD 拒绝非空目标和不支持的结构。WebP 读回仅支持单块 VP8L，TIFF 读回仅支持共用写入器的单页未压缩 RGBA8 布局 | files/FlatExportTest、PsdExportTest、ImageDpiTest。核对透明、白底、DPI、作者和导出后退出提示 |
@@ -1313,6 +1313,16 @@ Android 参照 `a7c96e79` 的 ShortcutCatalog、ReferenceWindow、PaintingPage�
 - 专业工作区 950 × 620，软件渲染，RevoUI `ef256d1`。从四层 ORA 开始，打开统一入口，拖出矩形，原位复制、移动、确认，两次撤销恢复原画布。重做原件后创建三角形，撤回尾点并重新补点，确认，绘制折线再取消，拖出两个贝塞尔控制柄，Ctrl+S 保存，重启后重新打开。19 对截图在 x = 92–639、y = 160–513 的 RGB 取样区完全一致，两端保存的四个图层与合成图解码后 RGBA 相同。
 - 首轮旋转时 Linux 的 Esc 同时取消了草稿，参考点菜单仍在。修复后，Esc 只关闭菜单，两端均保留旋转手柄。切换画笔提交后，撤销恢复初始画面，重做恢复保存画面。10 对截图里 9 对取样区一致，菜单打开时 Wine64 浮层上缘约高 3 px，取样区差异 10,280 像素。首次 Wine64 旋转测试尚未取图就在 AWT 清理阶段遇到 `skiko-windows-x64.dll+0x177b3a` 访问异常，完整重跑通过。尚未用原生 Windows、Android 真机、GPU 或笔和触屏复测。
 - 默认依赖六组回归通过 5,882 项，另有 33 项 Android 单测跳过。菜单及保存修正后，默认依赖再跑 Android 编译及 369 项定向验证，本地 RevoUI 联调 Linux 160 项、Wine64 209 项通过。各批覆盖范围重叠。国际化、架构、Android 双 ABI 符号检查通过，桌面 Linux 和 Windows x64 均匹配 135 个 JNI 入口。按要求暂缓 lint。
+
+### 静态 REVP 的滤镜图层
+
+对照 Android 主分支 `a7c96e79` 的 `ReverieCoreIO.cpp`、`ReverieCoreLayerIO.cpp`、`LayerFilterPreview` 与 `AdjustmentLutEditor`。本轮使用主线文件结构构造测试稿，仍需 Android 真机双向保存验证。
+
+- `63211e263` 对应 36 种内置滤镜的参数顺序与单位。REVP 的 `nodeType=3` 对应滤镜图层。与 ORA 不同，这一层没有 PNG，后续绘画层的编号不变。曲线与渐变映射按原始查找表校验 RVL1 控制点。旧版纯采样表仅在能逐字节重建时导入。
+- `963a5b93d` 通过真实引擎保存并重开，检查选区蒙版、参考层、活动层、图层像素和合成结果。曲线可继续修改并撤销。额外的同编号 PNG 或冲突的清单不能替换当前文稿或覆盖原档。
+- `0df2a1abd` 在专业工作区把 HSV 工程另存为 REVP，切回原稿再打开副本，应用 HSL、撤销、重做、覆盖并重新打开。另一份手工构造的 Android 工程以反相层为活动层，按 Ctrl+S 选择新文件后原档逐字节不变。副本保留强度 75、不透明度 128、色签 4、UUID 和隐藏层 `layer_003.png`。
+- 本地 RevoUI 联调版，Linux 与 Wine64 下的 Windows x64 包，软件渲染，950 × 620。两组工程的图层 XML、所有图层 PNG、预览和缩略图逐字节相同。元数据只差修改时间或累计时长。18 对实窗截图中央 460 × 440 像素相同，全窗仍有差异，包括右侧色轮和滤镜标题宽度。Windows 包定向 81 项通过。原生 Windows 和硬件渲染待复核。
+- 默认 RevoUI 0.1.2 六组回归合计 5,899 项通过，Android 应用另有 33 项跳过。共享文档桌面 332 项、Android 宿主 253 项，共享界面桌面 926 项、Android 宿主 340 项，桌面应用 1,073 项、Android 应用 2,975 项通过。国际化与架构检查通过。
 
 ### 仍需对齐的主分支流程
 
