@@ -86,6 +86,8 @@ internal const val QUICK_COLOR_AUTO_HIDE_ON_STROKE = "quick_color_auto_hide_on_s
 internal const val CANVAS_LONG_PRESS_ACTION = "canvas_long_press_action"
 internal const val CANVAS_DOUBLE_TAP_ACTION = "canvas_double_tap_action"
 internal const val CANVAS_MULTI_FINGER_ACTIONS = "canvas_multi_finger_actions"
+internal const val BRUSH_SLIDE_ADJUST_ENABLED = "brush_slide_adjust_enabled"
+private const val GESTURE_CONTINUOUS_UNDO = "gesture_continuous_undo"
 private const val SHORTCUTS = "shortcuts_v2"
 private const val SHORTCUT_DRAG_ACTIONS = "shortcut_drag_actions"
 private val dragSlots = DragKey.entries.flatMap {
@@ -399,8 +401,11 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.canvasMenu.restore(read(CanvasEditAction.PREFERENCE_KEY))
         state.sampling.doubleTapAction = CanvasDoubleTap.fromId(read(CANVAS_DOUBLE_TAP_ACTION))
             ?: CanvasDoubleTap.SelectLayer
-        val taps = GestureConfig.multiFingerBindings(read(CANVAS_MULTI_FINGER_ACTIONS))
-        state.sampling.multiFinger = GestureConfig(GestureConfig.DEFAULT_TRIGGER_MAPPINGS + taps)
+        val bindings = GestureConfig.multiFingerBindings(read(CANVAS_MULTI_FINGER_ACTIONS))
+        state.sampling.multiFinger = GestureConfig(GestureConfig.DEFAULT_TRIGGER_MAPPINGS + bindings)
+        state.sampling.continuousUndo = read(GESTURE_CONTINUOUS_UNDO)?.toBooleanStrictOrNull()
+            ?: read("gestureContinuousUndo")?.toBooleanStrictOrNull() ?: true
+        state.sampling.brushSlideAdjustEnabled = read(BRUSH_SLIDE_ADJUST_ENABLED)?.toBooleanStrictOrNull() ?: true
         state.sampling.sensitivity = read("eyedropper_sensitivity")?.toIntOrNull() ?: 3
         state.sampling.loupe = EyedropperLoupeStyle.fromId(read("eyedropper_loupe_style"))
         state.sampling.offset = EyedropperOffsetDirection.fromId(read("eyedropper_offset_direction"))
@@ -654,7 +659,9 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty(CANVAS_LONG_PRESS_ACTION, state.sampling.longPressAction.id)
             setProperty(CanvasEditAction.PREFERENCE_KEY, state.canvasMenu.encode())
             setProperty(CANVAS_DOUBLE_TAP_ACTION, state.sampling.doubleTapAction.id)
-            setProperty(CANVAS_MULTI_FINGER_ACTIONS, state.sampling.multiFinger.serializeMultiFingerTaps())
+            setProperty(CANVAS_MULTI_FINGER_ACTIONS, state.sampling.multiFinger.serializeMultiFingerBindings())
+            setProperty(GESTURE_CONTINUOUS_UNDO, state.sampling.continuousUndo.toString())
+            setProperty(BRUSH_SLIDE_ADJUST_ENABLED, state.sampling.brushSlideAdjustEnabled.toString())
             setProperty("long_press_eyedropper_enabled", state.sampling.longPressEnabled.toString())
             setProperty("eyedropper_sensitivity", state.sampling.sensitivity.toString())
             setProperty("eyedropper_loupe_style", state.sampling.loupe.id)

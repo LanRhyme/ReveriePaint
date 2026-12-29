@@ -52,4 +52,23 @@
     <string name="gesture_trigger_three_finger_double_tap">三指雙擊</string>
     <string name="gesture_trigger_four_finger_tap">四指輕點</string>
     <string name="shortcut_def_zen_mode">全屏純淨模式</string>
+    <string name="settings_gesture_continuous_undo_title">長按連續撤銷與重做</string>
+    <string name="settings_gesture_continuous_undo_desc">長按雙指或三指時持續撤銷或重做。關閉後僅響應單擊手勢，防止手掌誤觸破壞畫面</string>
+    <string name="gesture_action_clear_layer">清除當前圖層</string>
+    <string name="gesture_action_clear_layer_desc">快速清空當前選中圖層內容</string>
+    <string name="gesture_action_brush_slide_adjust">調節筆刷大小與不透明度</string>
+    <string name="gesture_action_brush_slide_adjust_desc">橫向滑動調節不透明度，縱向滑動調節筆刷像素大小</string>
+    <string name="gesture_trigger_three_finger_slide">三指滑動調節</string>
+    <string name="gesture_brush_adjust_group">畫筆觸控調節</string>
+    <string name="brush_slide_adjust_title">三指滑動調節畫筆</string>
+    <string name="brush_slide_adjust_desc">在畫布上三指垂直滑動調節筆刷大小，水平滑動調節不透明度</string>
+    <string name="gesture_three_finger_slide_priority_hint">已開啟畫筆觸控調節，三指滑動優先用於調節畫筆</string>
+    <string name="gesture_trigger_single_finger_touch_slide">單指點選與滑動</string>
+    <string name="gesture_trigger_two_finger_long_press">雙指長按</string>
+    <string name="gesture_trigger_three_finger_long_press">三指長按</string>
+    <string name="gesture_trigger_three_finger_swipe_down">三指下滑</string>
+    <string name="gesture_trigger_three_finger_swipe_up">三指上滑</string>
+    <string name="gesture_trigger_three_finger_swipe_left">三指左滑</string>
+    <string name="gesture_trigger_three_finger_swipe_right">三指右滑</string>
+    <string name="gesture_trigger_quick_pinch">快速雙捏</string>
 </resources>

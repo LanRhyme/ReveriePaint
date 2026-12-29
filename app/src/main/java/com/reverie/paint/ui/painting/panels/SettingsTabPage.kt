@@ -55,10 +55,8 @@ import com.reverie.paint.studio.PaintingPanelPinningSwitch
 import com.reverie.paint.studio.PaintingQuickSliderMode
 import com.reverie.paint.studio.PaintingSubPageHeader
 import com.reverie.paint.studio.PaintingUndoBarSwitch
-import com.reverie.paint.studio.PaintingGestureActionOption
-import com.reverie.paint.studio.PaintingGestureActionPicker
-import com.reverie.paint.studio.PaintingGestureMappings
-import com.reverie.paint.studio.PaintingGestureTrigger
+import com.reverie.paint.studio.PaintingContinuousUndoSwitch
+import com.reverie.paint.studio.PaintingGestureControls
 import com.reverie.paint.studio.PaintingRotationSettings
 import com.reverie.paint.studio.PaintingViewSampling
 import com.reverie.paint.studio.PaintingViewSliderStyle
@@ -72,18 +70,13 @@ import com.reverie.paint.studio.PaintingColorCompareSwitch
 import com.reverie.paint.studio.PaintingLongPressEyedropper
 import com.reverie.paint.studio.PaintingLoupeSettings
 import com.reverie.paint.model.GestureAction
-import com.reverie.paint.model.GestureConfig
 import com.reverie.paint.model.GestureTrigger
 import com.reverie.paint.model.RotationSnap
-import com.reverie.paint.model.descRes
-import com.reverie.paint.model.iconRes
-import com.reverie.paint.model.labelRes
 import com.reverie.paint.ui.painting.CanvasEditMenuCustomizeDialog
 import com.reverie.paint.ui.theme.paintShape
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.RevoRadioButton
 import top.reverienook.revo.ui.RevoSwitch
-import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.verticalFeatherEdge
 
@@ -96,7 +89,6 @@ internal fun SettingsTabPage(
     val motion = RevoTheme.motion
     var currentSubPage by remember { mutableStateOf<String?>(null) }
     var canvasEditMenuCustomizeOpen by remember { mutableStateOf(false) }
-    var selectingTriggerForAction by remember { mutableStateOf<GestureTrigger?>(null) }
 
     AnimatedVisibility(
         visible = canvasEditMenuCustomizeOpen,
@@ -104,15 +96,6 @@ internal fun SettingsTabPage(
         exit = fadeOut(motion.exitTween(150)),
     ) {
         CanvasEditMenuCustomizeDialog(vm, onDismiss = { canvasEditMenuCustomizeOpen = false })
-    }
-
-    selectingTriggerForAction?.let { trigger ->
-        ActionPickerSheet(
-            trigger = trigger,
-            currentAction = vm.gestureConfig.getActionForTrigger(trigger) ?: GestureAction.NONE,
-            vm = vm,
-            onDismiss = { selectingTriggerForAction = null },
-        )
     }
 
     AnimatedContent(
@@ -331,89 +314,15 @@ internal fun SettingsTabPage(
                         onBack = { currentSubPage = null },
                     )
 
-                    // 卡片 1: 画笔触控调节 (独立的连续交互开关)
-                    Text(
-                        stringResource(R.string.gesture_brush_adjust_group),
-                        color = colors.accent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+                    PaintingGestureControls(
+                        config = vm.gestureConfig,
+                        brushSlideAdjustEnabled = vm.brushSlideAdjustEnabled,
+                        onBrushSlideAdjust = vm::updateBrushSlideAdjustEnabled,
+                        onChange = vm::updateTriggerAction,
+                        onConflict = { vm.showActionToast(it) },
+                        onCustomize = { canvasEditMenuCustomizeOpen = true },
+                        onReset = vm::resetGestureConfigToDefaults,
                     )
-                    SettingsCard {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(
-                                    stringResource(R.string.brush_slide_adjust_title),
-                                    color = colors.text, fontSize = 13.sp,
-                                )
-                                Text(
-                                    stringResource(R.string.brush_slide_adjust_desc),
-                                    color = colors.subText, fontSize = 11.sp,
-                                )
-                            }
-                            RevoSwitch(
-                                checked = vm.brushSlideAdjustEnabled,
-                                onCheckedChange = { vm.updateBrushSlideAdjustEnabled(it) },
-                            )
-                        }
-                    }
-
-                    // 卡片 2: 快捷手势映射 (核心离散手势)
-                    PaintingGestureMappings(onReset = { vm.resetGestureConfigToDefaults() }) {
-                        for ((index, trigger) in GestureConfig.PRIMARY_TRIGGERS.withIndex()) {
-                            if (index > 0) SettingsInnerDivider()
-                            val isTwoFingerConflict = (trigger == GestureTrigger.TWO_FINGER_DOUBLE_TAP || trigger == GestureTrigger.TWO_FINGER_LONG_PRESS) &&
-                                (vm.gestureConfig.getActionForTrigger(GestureTrigger.TWO_FINGER_TAP) ?: GestureAction.NONE) != GestureAction.NONE
-                            val isThreeFingerConflict = (trigger == GestureTrigger.THREE_FINGER_DOUBLE_TAP || trigger == GestureTrigger.THREE_FINGER_LONG_PRESS) &&
-                                (vm.gestureConfig.getActionForTrigger(GestureTrigger.THREE_FINGER_TAP) ?: GestureAction.NONE) != GestureAction.NONE
-                            val isAutoDisabled = isTwoFingerConflict || isThreeFingerConflict
-
-                            GestureTriggerRow(
-                                trigger = trigger,
-                                action = vm.gestureConfig.getActionForTrigger(trigger) ?: GestureAction.NONE,
-                                disabled = isAutoDisabled,
-                                disabledHint = if (isAutoDisabled) stringResource(R.string.gesture_disabled_due_to_tap) else null,
-                                onClick = {
-                                    if (isTwoFingerConflict) {
-                                        vm.showActionToast(R.string.gesture_toast_disable_two_finger_tap)
-                                    } else if (isThreeFingerConflict) {
-                                        vm.showActionToast(R.string.gesture_toast_disable_three_finger_tap)
-                                    } else {
-                                        selectingTriggerForAction = trigger
-                                    }
-                                },
-                            )
-                            if (trigger == GestureTrigger.THREE_FINGER_SWIPE_DOWN && vm.brushSlideAdjustEnabled) {
-                                Text(
-                                    stringResource(R.string.gesture_three_finger_slide_priority_hint),
-                                    color = colors.subText,
-                                    fontSize = 11.sp,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                                )
-                            }
-                            if (trigger == GestureTrigger.THREE_FINGER_SWIPE_DOWN &&
-                                vm.gestureConfig.getActionForTrigger(GestureTrigger.THREE_FINGER_SWIPE_DOWN) == GestureAction.QUICK_MENU
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-                                    horizontalArrangement = Arrangement.End,
-                                ) {
-                                    RevoTextButton(
-                                        onClick = { canvasEditMenuCustomizeOpen = true },
-                                        contentColor = colors.accent,
-                                    ) {
-                                        Text(stringResource(R.string.canvas_edit_customize), fontSize = 12.sp)
-                                    }
-                                }
-                            }
-                        }
-                    }
 
                     // 系统截屏提示
                     if (vm.gestureConfig.getTrigger(GestureAction.QUICK_MENU) == GestureTrigger.THREE_FINGER_SWIPE_DOWN) {
@@ -533,28 +442,7 @@ internal fun SettingsTabPage(
 
                         SettingsInnerDivider()
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(
-                                    stringResource(R.string.settings_gesture_continuous_undo_title),
-                                    color = colors.text, fontSize = 13.sp,
-                                )
-                                Text(
-                                    stringResource(R.string.settings_gesture_continuous_undo_desc),
-                                    color = colors.subText, fontSize = 11.sp,
-                                )
-                            }
-                            RevoSwitch(
-                                checked = vm.gestureContinuousUndo,
-                                onCheckedChange = { vm.updateGestureContinuousUndo(it) },
-                            )
-                        }
+                        PaintingContinuousUndoSwitch(vm.gestureContinuousUndo, vm::updateGestureContinuousUndo)
                     }
 
                     Box(
@@ -811,53 +699,4 @@ internal fun SettingInfoRow(
         Text(label, color = colors.subText, fontSize = 12.sp, modifier = Modifier.width(72.dp))
         Text(value, color = colors.text, fontSize = 12.sp)
     }
-}
-
-@Composable
-private fun ActionPickerSheet(
-    trigger: GestureTrigger,
-    currentAction: GestureAction,
-    vm: PaintViewModel,
-    onDismiss: () -> Unit,
-) {
-    val allActions = GestureConfig.TRIGGER_SUPPORTED_ACTIONS[trigger] ?: listOf(GestureAction.NONE)
-    PaintingGestureActionPicker(stringResource(trigger.labelRes()), onDismiss) {
-        allActions.forEach { action ->
-            val boundTrigger = if (action != GestureAction.NONE) {
-                vm.gestureConfig.getTrigger(action).takeIf { it != trigger && it != GestureTrigger.NONE }
-            } else null
-            PaintingGestureActionOption(
-                label = stringResource(action.labelRes()),
-                description = stringResource(action.descRes()),
-                icon = painterResource(action.iconRes()),
-                selected = action == currentAction,
-                otherTrigger = boundTrigger?.let { stringResource(it.labelRes()) },
-            ) {
-                vm.updateTriggerAction(trigger, action)
-                onDismiss()
-            }
-        }
-    }
-}
-
-@Composable
-private fun GestureTriggerRow(
-    trigger: GestureTrigger,
-    action: GestureAction,
-    onClick: () -> Unit,
-    disabled: Boolean = false,
-    disabledHint: String? = null,
-) {
-    val displayAction = if (disabled) GestureAction.NONE else action
-    PaintingGestureTrigger(
-        trigger = stringResource(trigger.labelRes()),
-        label = stringResource(displayAction.labelRes()),
-        icon = if (displayAction == GestureAction.NONE) null else painterResource(displayAction.iconRes()),
-        disabled = disabled,
-        disabledHint = disabledHint,
-        hint = if (trigger == GestureTrigger.SINGLE_FINGER_TOUCH_SLIDE) {
-            stringResource(R.string.gesture_trigger_single_finger_touch_slide_desc)
-        } else null,
-        onClick = onClick,
-    )
 }

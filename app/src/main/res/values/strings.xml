@@ -808,8 +808,6 @@
     <string name="toast_cancelled">Cancelled</string>
     <string name="toast_importing_media">Importing media, please wait...</string>
     <string name="toast_imported_ref_images">Imported %d reference images</string>
-    <string name="toast_brush_size">Brush size: %spx</string>
-    <string name="toast_brush_opacity">Opacity: %d%%</string>
     <string name="toast_switched_to_eraser">Switched to eraser</string>
     <string name="toast_switched_to_brush">Switched to brush</string>
     <string name="toast_toggle_last_tool">Switch to previous tool</string>
@@ -1370,8 +1368,6 @@
     <string name="settings_back_key_exit">Back</string>
     <string name="settings_allow_edge_back_title">Allow Edge Swipe Back</string>
     <string name="settings_allow_edge_back_desc">Enable screen edge swipe to trigger back gesture; disable or set back key to None to exclude edge gestures</string>
-    <string name="settings_gesture_continuous_undo_title">Continuous Undo / Redo on Hold</string>
-    <string name="settings_gesture_continuous_undo_desc">Continuously undo or redo while holding two or three fingers. When disabled, only single taps trigger undo/redo to prevent palm touches from wiping out artwork</string>
     <string name="settings_anim_speed_title">Interface Animation Speed</string>
     <string name="settings_anim_speed_desc">Control panel transitions and popup animations; Fast mode is compressed under 0.1s to maintain painting flow</string>
     <string name="settings_anim_speed_normal">Normal</string>
@@ -4000,26 +3996,9 @@
     <string name="gesture_conflict_toast">Gesture \"%1$s\" reassigned from \"%2$s\" to \"%3$s\"</string>
     <string name="gesture_touch_slide_warning">Single-finger touch &amp; slide enabled; single-finger canvas pan disabled</string>
 
-    <string name="gesture_action_clear_layer">Clear Layer</string>
-    <string name="gesture_action_clear_layer_desc">Quickly clear current layer content</string>
-    <string name="gesture_action_brush_slide_adjust">Adjust Brush Size &amp; Opacity</string>
-    <string name="gesture_action_brush_slide_adjust_desc">Slide horizontally to adjust opacity and vertically for size</string>
 
-    <string name="gesture_trigger_three_finger_slide">Three-finger Slide</string>
-    <string name="gesture_brush_adjust_group">Brush Touch Control</string>
-    <string name="brush_slide_adjust_title">Three-finger Brush Adjustment</string>
-    <string name="brush_slide_adjust_desc">Slide vertically with three fingers to adjust brush size, horizontally to adjust opacity</string>
-    <string name="gesture_three_finger_slide_priority_hint">Brush adjustment enabled; three-finger slide adjusts brush</string>
 
-    <string name="gesture_trigger_single_finger_touch_slide">Touch &amp; Slide</string>
     <string name="gesture_trigger_single_finger_touch_slide_desc">Touch to summon menu, slide in direction to trigger instantly; tap stays open (disables single-finger canvas pan)</string>
-    <string name="gesture_trigger_two_finger_long_press">Two-Finger Long Press</string>
-    <string name="gesture_trigger_three_finger_long_press">Three-Finger Long Press</string>
-    <string name="gesture_trigger_three_finger_swipe_down">Three-Finger Swipe Down</string>
-    <string name="gesture_trigger_three_finger_swipe_up">Three-Finger Swipe Up</string>
-    <string name="gesture_trigger_three_finger_swipe_left">Three-Finger Swipe Left</string>
-    <string name="gesture_trigger_three_finger_swipe_right">Three-Finger Swipe Right</string>
-    <string name="gesture_trigger_quick_pinch">Quick Pinch</string>
     <string name="gesture_trigger_none">None</string>
     <string name="brush_gate_mypaint">Not supported by MyPaint brushes (.myb)</string>
     <string name="brush_gate_colorsmudge_only">Locked — switch the engine to \"Color Smudge\" in the Preset tab first</string>

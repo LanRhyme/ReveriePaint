@@ -139,8 +139,8 @@ data class GestureConfig(
         return triggerMappings.entries.joinToString(";") { "${it.key.id}:${it.value.id}" }
     }
 
-    fun serializeMultiFingerTaps(): String =
-        copy(triggerMappings = triggerMappings.filterKeys { it in MULTI_FINGER_TAPS }).serialize()
+    fun serializeMultiFingerBindings(): String =
+        copy(triggerMappings = triggerMappings.filterKeys { it in MULTI_FINGER_TRIGGERS }).serialize()
 
     companion object {
         val PRIMARY_TRIGGERS: List<GestureTrigger> = listOf(
@@ -157,13 +157,9 @@ data class GestureConfig(
             GestureTrigger.SINGLE_FINGER_DOUBLE_TAP,
         )
 
-        val MULTI_FINGER_TAPS: List<GestureTrigger> = listOf(
-            GestureTrigger.TWO_FINGER_TAP,
-            GestureTrigger.TWO_FINGER_DOUBLE_TAP,
-            GestureTrigger.THREE_FINGER_TAP,
-            GestureTrigger.THREE_FINGER_DOUBLE_TAP,
-            GestureTrigger.FOUR_FINGER_TAP,
-        )
+        val MULTI_FINGER_TRIGGERS = PRIMARY_TRIGGERS.filterNot {
+            it == GestureTrigger.SINGLE_FINGER_LONG_PRESS || it == GestureTrigger.SINGLE_FINGER_DOUBLE_TAP
+        }
 
         val TRIGGER_SUPPORTED_ACTIONS: Map<GestureTrigger, List<GestureAction>> = mapOf(
             GestureTrigger.TWO_FINGER_TAP to listOf(
@@ -386,7 +382,7 @@ data class GestureConfig(
         /** Partial restores must leave missing, unknown and unsupported bindings untouched. */
         fun multiFingerBindings(serialized: String?): Map<GestureTrigger, GestureAction> = buildMap {
             forEachBinding(serialized) { trigger, actionId ->
-                if (trigger in MULTI_FINGER_TAPS) {
+                if (trigger in MULTI_FINGER_TRIGGERS) {
                     val supported = TRIGGER_SUPPORTED_ACTIONS.getValue(trigger)
                     supported.firstOrNull { it.id == actionId }?.let { put(trigger, it) }
                 }

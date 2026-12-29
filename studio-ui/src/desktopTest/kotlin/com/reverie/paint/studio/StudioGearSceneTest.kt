@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.*
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterMetadata
+import com.reverie.paint.model.CanvasEditAction
 import com.reverie.paint.model.EyedropperLoupeStyle
 import com.reverie.paint.model.EyedropperOffsetDirection
 import com.reverie.paint.model.QuickSliderStyle
@@ -155,6 +156,15 @@ class StudioGearSceneTest {
                 return settingsList()[SemanticsProperties.VerticalScrollAxisRange].value().also {
                     assertTrue(it > 0f)
                 }
+            }
+            fun revealGesture(id: StringResource) {
+                val text = runBlocking { getString(id) }
+                val label = find(text)
+                val scroll = generateSequence(label) { it.parent }.first { SemanticsActions.ScrollBy in it.config }
+                val delta = label.positionInRoot.y + label.size.height / 2f - scroll.boundsInRoot.center.y
+                assertTrue(scroll.config[SemanticsActions.ScrollBy].action?.invoke(0f, delta) == true)
+                repeat(4) { render() }
+                assertTrue(find(text).boundsInRoot.height > 0f, text)
             }
             fun adjust(title: StringResource, amount: Float) {
                 val label = runBlocking { getString(title) }
@@ -351,6 +361,22 @@ class StudioGearSceneTest {
                 click(Res.string.common_back)
                 assertEquals(beforeColor, settingsList()[SemanticsProperties.VerticalScrollAxisRange].value())
                 click(Res.string.settings_gestures)
+                if (mode == WorkspaceMode.FLOATING) {
+                    // The editor opens over a focusable gear popup and must leave its subpage open.
+                    val original = listOf<CanvasEditAction>(CanvasEditAction.Clipboard.COPY)
+                    state.canvasMenu.save(original)
+                    revealGesture(Res.string.canvas_edit_customize)
+                    click(Res.string.canvas_edit_customize)
+                    click(Res.string.quick_action_reset_default)
+                    click(Res.string.cancel)
+                    assertEquals(original, state.canvasMenu.actions)
+                    click(Res.string.canvas_edit_customize)
+                    click(Res.string.quick_action_reset_default)
+                    click(Res.string.canvas_edit_save)
+                    assertEquals(CanvasEditAction.defaults, state.canvasMenu.actions)
+                    assertTrue(state.workspaceMenuOpen)
+                }
+                revealGesture(Res.string.settings_wheel_sensitivity)
                 adjust(Res.string.settings_wheel_sensitivity, 67f)
                 adjust(Res.string.settings_canvas_rotation_snap, 0f)
                 click(Res.string.settings_canvas_rotation)
@@ -362,6 +388,7 @@ class StudioGearSceneTest {
                 assertEquals(CanvasGestureOptions(67, true, 12f), state.appearance.gestures)
                 click(Res.string.common_back)
                 click(Res.string.settings_gestures)
+                revealGesture(Res.string.gesture_reset_defaults)
                 click(Res.string.gesture_reset_defaults)
                 assertEquals(CanvasGestureOptions(), state.appearance.gestures)
                 click(Res.string.common_back)

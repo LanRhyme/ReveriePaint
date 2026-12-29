@@ -31,43 +31,59 @@ class StudioLongPressSettingsSceneTest {
                 scene.render(frame++ * 60_000_000L).close()
             }
         }
-        fun labelNode(id: StringResource, hint: Boolean = false): SemanticsNode {
+        fun findLabel(id: StringResource, hint: Boolean = false, description: Boolean = false): SemanticsNode? {
             val text = runBlocking { getString(id) }
             val label = if (hint) "($text)" else text
             fun visit(node: SemanticsNode): SemanticsNode? {
-                if (node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true) return node
+                val matches = if (description) {
+                    node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
+                } else {
+                    node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true
+                }
+                if (matches) return node
                 return node.children.firstNotNullOfOrNull(::visit)
             }
-            return assertNotNull(
-                scene.semanticsOwners.toList().asReversed().firstNotNullOfOrNull { visit(it.rootSemanticsNode) },
-                label,
-            )
+            return scene.semanticsOwners.toList().asReversed().firstNotNullOfOrNull { visit(it.rootSemanticsNode) }
         }
+
+        fun labelNode(id: StringResource, hint: Boolean = false) =
+            assertNotNull(findLabel(id, hint), runBlocking { getString(id) })
+
         fun controlNode(id: StringResource, hint: Boolean = false): SemanticsNode =
             generateSequence(labelNode(id, hint)) { it.parent }.first { SemanticsActions.OnClick in it.config }
 
         fun control(id: StringResource, hint: Boolean = false) = controlNode(id, hint).config
 
-        fun scrollToMappings() {
-            val reset = Res.string.gesture_reset_defaults
-            val scroll = generateSequence(labelNode(reset)) { it.parent }.map { it.config }
-                .first { SemanticsActions.ScrollBy in it }
-            val distance = scroll[SemanticsProperties.VerticalScrollAxisRange].maxValue()
-            if (distance > 0f) {
-                assertTrue(assertNotNull(scroll[SemanticsActions.ScrollBy].action)(0f, distance))
-                render()
-            }
-            assertTrue(labelNode(reset).boundsInRoot.height > 0f)
+        private fun reveal(id: StringResource) {
+            val label = labelNode(id)
+            if (label.boundsInRoot.height >= label.size.height - 1f) return
+            val scroll = generateSequence(label) { it.parent }.first { SemanticsActions.ScrollBy in it.config }
+            val delta = label.positionInRoot.y + label.size.height / 2f - scroll.boundsInRoot.center.y
+            assertTrue(scroll.config[SemanticsActions.ScrollBy].action?.invoke(0f, delta) == true)
+            render()
+            assertTrue(labelNode(id).boundsInRoot.height > 0f)
+        }
+
+        fun toggle(id: StringResource) {
+            reveal(id)
+            val switch = assertNotNull(findLabel(id, description = true))
+            assertTrue(switch.config[SemanticsActions.OnClick].action?.invoke() == true)
+            render()
         }
 
         fun click(id: StringResource) {
+            reveal(id)
             assertTrue(control(id)[SemanticsActions.OnClick].action?.invoke() == true)
             render()
         }
         val twoTap = Res.string.gesture_trigger_two_finger_tap
         val twoDouble = Res.string.gesture_trigger_two_finger_double_tap
+        val twoHold = Res.string.gesture_trigger_two_finger_long_press
         val threeTap = Res.string.gesture_trigger_three_finger_tap
         val threeDouble = Res.string.gesture_trigger_three_finger_double_tap
+        val threeHold = Res.string.gesture_trigger_three_finger_long_press
+        val pinch = Res.string.gesture_trigger_quick_pinch
+        val swipe = Res.string.gesture_trigger_three_finger_swipe_down
         val fourTap = Res.string.gesture_trigger_four_finger_tap
         val trigger = Res.string.gesture_trigger_single_finger_long_press
         val doubleTap = Res.string.gesture_trigger_single_finger_double_tap
@@ -77,7 +93,6 @@ class StudioLongPressSettingsSceneTest {
         val fixture = SettingsScene()
         try {
             fixture.render()
-            fixture.scrollToMappings()
             fixture.block()
         } finally {
             fixture.scene.close()
@@ -153,8 +168,10 @@ class StudioLongPressSettingsSceneTest {
     }
 
     @Test fun tapConflictsExplainHowToRestoreDoubleTapWithoutLosingItsMapping() = withSettings {
-        val ordered = listOf(twoTap, twoDouble, threeTap, threeDouble, fourTap, trigger, doubleTap)
-        val positions = ordered.map { labelNode(it).boundsInRoot.top }
+        val ordered = listOf(
+            twoTap, twoDouble, twoHold, threeTap, threeDouble, threeHold, pinch, swipe, fourTap, trigger, doubleTap,
+        )
+        val positions = ordered.map { labelNode(it).positionInRoot.y }
         assertTrue(positions.zipWithNext().all { (a, b) -> a < b })
         assertEquals(controlNode(twoDouble).id, controlNode(Res.string.gesture_disabled_due_to_tap).id)
         click(twoDouble)
@@ -209,5 +226,53 @@ class StudioLongPressSettingsSceneTest {
         assertEquals(GestureConfig(), state.sampling.multiFinger)
         assertEquals(CanvasDoubleTap.SelectLayer, state.sampling.doubleTapAction)
         assertEquals(CanvasGestureOptions(), state.appearance.gestures)
+    }
+
+    @Test fun holdsRequireDisablingTapAndCanShareTheQuickPinchAction() = withSettings {
+        click(twoHold)
+        labelNode(Res.string.gesture_toast_disable_two_finger_tap)
+        click(threeHold)
+        labelNode(Res.string.gesture_toast_disable_three_finger_tap)
+        click(twoTap)
+        click(Res.string.gesture_action_none)
+        click(twoHold)
+        assertFalse(control(pinch, hint = true)[SemanticsProperties.Selected])
+        click(Res.string.gesture_action_fit_canvas)
+        click(pinch)
+        assertTrue(control(twoHold, hint = true)[SemanticsProperties.Selected])
+        click(Res.string.gesture_action_reset_rotation)
+        click(threeTap)
+        click(Res.string.gesture_action_none)
+        click(threeHold)
+        click(Res.string.gesture_action_clear_layer)
+        val config = state.sampling.multiFinger
+        assertEquals(GestureAction.FIT_CANVAS, config.getActionForTrigger(GestureTrigger.TWO_FINGER_LONG_PRESS))
+        assertEquals(GestureAction.CLEAR_LAYER, config.getActionForTrigger(GestureTrigger.THREE_FINGER_LONG_PRESS))
+        assertEquals(GestureAction.RESET_ROTATION, config.getActionForTrigger(GestureTrigger.QUICK_PINCH))
+    }
+
+    @Test fun brushSlideHasPriorityButDoesNotEraseTheSwipeBindingOrResetWithContinuousUndo() = withSettings {
+        val priority = Res.string.gesture_three_finger_slide_priority_hint
+        labelNode(priority)
+        labelNode(Res.string.canvas_edit_customize)
+        click(swipe)
+        assertTrue(control(Res.string.gesture_action_quick_menu)[SemanticsProperties.Selected])
+        click(Res.string.gesture_action_flip_canvas_v)
+        assertNull(findLabel(Res.string.canvas_edit_customize))
+        labelNode(priority)
+        toggle(Res.string.brush_slide_adjust_title)
+        assertFalse(state.sampling.brushSlideAdjustEnabled)
+        assertNull(findLabel(priority))
+        assertEquals(
+            GestureAction.FLIP_CANVAS_V,
+            state.sampling.multiFinger.getActionForTrigger(GestureTrigger.THREE_FINGER_SWIPE_DOWN),
+        )
+        toggle(Res.string.settings_gesture_continuous_undo_title)
+        assertFalse(state.sampling.continuousUndo)
+        click(Res.string.gesture_reset_defaults)
+        assertTrue(state.sampling.continuousUndo)
+        assertFalse(state.sampling.brushSlideAdjustEnabled)
+        labelNode(Res.string.canvas_edit_customize)
+        assertNull(findLabel(priority))
     }
 }

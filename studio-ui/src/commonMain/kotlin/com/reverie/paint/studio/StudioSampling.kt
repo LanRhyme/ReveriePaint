@@ -84,6 +84,8 @@ class StudioSampling {
     var longPressAction by mutableStateOf(CanvasLongPress.Eyedropper)
     var doubleTapAction by mutableStateOf(CanvasDoubleTap.SelectLayer)
     var multiFinger by mutableStateOf(GestureConfig())
+    var continuousUndo by mutableStateOf(true)
+    var brushSlideAdjustEnabled by mutableStateOf(true)
 
     // The color settings switch and the gesture picker edit the same binding.
     var longPressEnabled: Boolean

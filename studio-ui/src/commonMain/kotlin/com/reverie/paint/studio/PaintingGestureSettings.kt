@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.GestureAction
@@ -101,14 +102,48 @@ internal fun StudioGestureSettings(state: StudioState, back: () -> Unit) {
     val appearance = state.appearance
     val options = appearance.gestures
     val colors = RevoTheme.colors
-    var notice by remember { mutableStateOf<StringResource?>(null) }
+    val sampling = state.sampling
+    val config = remember(sampling.multiFinger, sampling.longPressAction, sampling.doubleTapAction) {
+        // Single-finger bindings also drive the color settings and are persisted separately on desktop.
+        val hold = GestureAction.fromId(sampling.longPressAction.id)
+        val doubleTap = GestureAction.fromId(sampling.doubleTapAction.id)
+        sampling.multiFinger
+            .withTriggerMapping(GestureTrigger.SINGLE_FINGER_LONG_PRESS, hold)
+            .withTriggerMapping(GestureTrigger.SINGLE_FINGER_DOUBLE_TAP, doubleTap)
+    }
+    var customizing by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    val resetMessage = stringResource(Res.string.gesture_reset_defaults_done)
     var revision by remember { mutableLongStateOf(0L) }
-    fun showNotice(message: StringResource) {
+    fun showNotice(message: String) {
         notice = message
         revision++
     }
+    if (customizing) {
+        StudioCanvasMenuCustomizeDialog(state.canvasMenu) { customizing = false }
+    }
     Box {
         StudioGearSubPage(stringResource(Res.string.settings_gestures), back) {
+            PaintingGestureControls(
+                config = config,
+                brushSlideAdjustEnabled = sampling.brushSlideAdjustEnabled,
+                onBrushSlideAdjust = { sampling.brushSlideAdjustEnabled = it },
+                onChange = sampling::bindGesture,
+                onConflict = ::showNotice,
+                onCustomize = { customizing = true },
+                onReset = {
+                    appearance.gestures = CanvasGestureOptions()
+                    sampling.longPressAction = CanvasLongPress.Eyedropper
+                    sampling.doubleTapAction = CanvasDoubleTap.SelectLayer
+                    sampling.multiFinger = GestureConfig()
+                    sampling.continuousUndo = true
+                    showNotice(resetMessage)
+                },
+                holdLayerDescription = Res.string.gesture_layer_pick_hold_desc,
+            )
+            SettingsCard {
+                PaintingContinuousUndoSwitch(sampling.continuousUndo) { sampling.continuousUndo = it }
+            }
             SettingsCard {
                 val range = CanvasGestureOptions.wheelRange
                 GestureSlider(
@@ -121,19 +156,9 @@ internal fun StudioGestureSettings(state: StudioState, back: () -> Unit) {
                 Text(stringResource(Res.string.settings_wheel_hint), color = colors.subText, fontSize = 11.sp)
             }
             SettingsCard { StudioRotationSettings(state) }
-            PaintingGestureMappings(onReset = {
-                appearance.gestures = CanvasGestureOptions()
-                state.sampling.longPressAction = CanvasLongPress.Eyedropper
-                state.sampling.doubleTapAction = CanvasDoubleTap.SelectLayer
-                state.sampling.multiFinger = GestureConfig()
-                showNotice(Res.string.gesture_reset_defaults_done)
-            }) {
-                StudioGestureBindings(state.sampling, ::showNotice)
-            }
         }
         PaintingActionToast<DrawableResource>(
-            notice?.let { stringResource(it) },
-            null, revision, onTimeout = { notice = null }, painter = { painterResource(it) },
+            notice, null, revision, onTimeout = { notice = null }, painter = { painterResource(it) },
             modifier = Modifier.align(Alignment.TopCenter),
         )
     }
@@ -300,19 +325,24 @@ fun PaintingGestureActionOption(
     }
 }
 
-private val studioTriggers = GestureConfig.MULTI_FINGER_TAPS + listOf(
-    GestureTrigger.SINGLE_FINGER_LONG_PRESS,
-    GestureTrigger.SINGLE_FINGER_DOUBLE_TAP,
-)
-
 private val triggerLabels = mapOf(
     GestureTrigger.TWO_FINGER_TAP to Res.string.gesture_trigger_two_finger_tap,
     GestureTrigger.TWO_FINGER_DOUBLE_TAP to Res.string.gesture_trigger_two_finger_double_tap,
+    GestureTrigger.TWO_FINGER_LONG_PRESS to Res.string.gesture_trigger_two_finger_long_press,
     GestureTrigger.THREE_FINGER_TAP to Res.string.gesture_trigger_three_finger_tap,
     GestureTrigger.THREE_FINGER_DOUBLE_TAP to Res.string.gesture_trigger_three_finger_double_tap,
+    GestureTrigger.THREE_FINGER_LONG_PRESS to Res.string.gesture_trigger_three_finger_long_press,
+    GestureTrigger.QUICK_PINCH to Res.string.gesture_trigger_quick_pinch,
+    GestureTrigger.THREE_FINGER_SWIPE_DOWN to Res.string.gesture_trigger_three_finger_swipe_down,
     GestureTrigger.FOUR_FINGER_TAP to Res.string.gesture_trigger_four_finger_tap,
     GestureTrigger.SINGLE_FINGER_LONG_PRESS to Res.string.gesture_trigger_single_finger_long_press,
     GestureTrigger.SINGLE_FINGER_DOUBLE_TAP to Res.string.gesture_trigger_single_finger_double_tap,
+    // Older profiles may refer to these triggers in the already-assigned hint.
+    GestureTrigger.SINGLE_FINGER_TOUCH_SLIDE to Res.string.gesture_trigger_single_finger_touch_slide,
+    GestureTrigger.THREE_FINGER_SLIDE to Res.string.gesture_trigger_three_finger_slide,
+    GestureTrigger.THREE_FINGER_SWIPE_UP to Res.string.gesture_trigger_three_finger_swipe_up,
+    GestureTrigger.THREE_FINGER_SWIPE_LEFT to Res.string.gesture_trigger_three_finger_swipe_left,
+    GestureTrigger.THREE_FINGER_SWIPE_RIGHT to Res.string.gesture_trigger_three_finger_swipe_right,
 )
 
 private data class GestureChoice(
@@ -341,6 +371,13 @@ private val gestureChoices = mapOf(
     ),
     GestureAction.TOGGLE_ERASER to GestureChoice(
         Res.string.gesture_action_toggle_eraser, Res.string.gesture_action_toggle_eraser_desc, Res.drawable.ic_eraser,
+    ),
+    GestureAction.CLEAR_LAYER to GestureChoice(
+        Res.string.gesture_action_clear_layer, Res.string.gesture_action_clear_layer_desc, Res.drawable.ic_clear_layer,
+    ),
+    GestureAction.BRUSH_SLIDE_ADJUST to GestureChoice(
+        Res.string.gesture_action_brush_slide_adjust, Res.string.gesture_action_brush_slide_adjust_desc,
+        Res.drawable.ic_sliders,
     ),
     GestureAction.NEW_LAYER to GestureChoice(
         Res.string.gesture_action_new_layer, Res.string.gesture_action_new_layer_desc, Res.drawable.ic_plus,
@@ -373,13 +410,6 @@ private val gestureChoices = mapOf(
     ),
 )
 
-private fun StudioSampling.gestureFor(trigger: GestureTrigger): GestureAction = when (trigger) {
-    GestureTrigger.SINGLE_FINGER_LONG_PRESS -> GestureAction.fromId(longPressAction.id)
-    GestureTrigger.SINGLE_FINGER_DOUBLE_TAP -> GestureAction.fromId(doubleTapAction.id)
-    else -> multiFinger.getActionForTrigger(trigger)
-        ?.takeIf { it in GestureConfig.TRIGGER_SUPPORTED_ACTIONS.getValue(trigger) } ?: GestureAction.NONE
-}
-
 private fun StudioSampling.bindGesture(trigger: GestureTrigger, action: GestureAction) {
     when (trigger) {
         GestureTrigger.SINGLE_FINGER_LONG_PRESS -> longPressAction = checkNotNull(CanvasLongPress.fromId(action.id))
@@ -389,50 +419,128 @@ private fun StudioSampling.bindGesture(trigger: GestureTrigger, action: GestureA
 }
 
 @Composable
-private fun StudioGestureBindings(sampling: StudioSampling, showNotice: (StringResource) -> Unit) {
+private fun GestureSwitch(
+    title: StringResource,
+    description: StringResource,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    gap: Dp = 8.dp,
+) {
+    val colors = RevoTheme.colors
+    val label = stringResource(title)
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(Modifier.weight(1f).padding(end = gap)) {
+            Text(label, color = colors.text, fontSize = 13.sp)
+            Text(stringResource(description), color = colors.subText, fontSize = 11.sp)
+        }
+        RevoSwitch(
+            modifier = Modifier.semantics { contentDescription = label },
+            checked = checked, onCheckedChange = onCheckedChange,
+        )
+    }
+}
+
+@Composable
+fun PaintingContinuousUndoSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    GestureSwitch(
+        Res.string.settings_gesture_continuous_undo_title, Res.string.settings_gesture_continuous_undo_desc,
+        checked, onCheckedChange,
+    )
+}
+
+@Composable
+fun PaintingGestureControls(
+    config: GestureConfig,
+    brushSlideAdjustEnabled: Boolean,
+    onBrushSlideAdjust: (Boolean) -> Unit,
+    onChange: (GestureTrigger, GestureAction) -> Unit,
+    onConflict: (String) -> Unit,
+    onCustomize: () -> Unit,
+    onReset: () -> Unit,
+    holdLayerDescription: StringResource = Res.string.gesture_action_select_layer_at_point_desc,
+) {
     var choosing by remember { mutableStateOf<GestureTrigger?>(null) }
-    for ((index, trigger) in studioTriggers.withIndex()) {
-        if (index > 0) SettingsInnerDivider()
-        val conflict = sampling.multiFinger.isTapConflict(trigger)
-        val display = if (conflict) GestureAction.NONE else sampling.gestureFor(trigger)
-        val option = gestureChoices.getValue(display)
-        PaintingGestureTrigger(
-            trigger = stringResource(triggerLabels.getValue(trigger)),
-            label = stringResource(option.label),
-            icon = if (display == GestureAction.NONE) null else painterResource(option.icon),
-            disabled = conflict,
-            disabledHint = if (conflict) stringResource(Res.string.gesture_disabled_due_to_tap) else null,
-        ) {
-            if (conflict) {
-                showNotice(
-                    if (trigger == GestureTrigger.TWO_FINGER_DOUBLE_TAP) Res.string.gesture_toast_disable_two_finger_tap
-                    else Res.string.gesture_toast_disable_three_finger_tap,
+    Text(
+        stringResource(Res.string.gesture_brush_adjust_group), Modifier.padding(start = 4.dp, top = 2.dp),
+        color = RevoTheme.colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+    )
+    SettingsCard {
+        GestureSwitch(
+            Res.string.brush_slide_adjust_title, Res.string.brush_slide_adjust_desc,
+            brushSlideAdjustEnabled, onBrushSlideAdjust, gap = 12.dp,
+        )
+    }
+    PaintingGestureMappings(onReset) {
+        for ((index, trigger) in GestureConfig.PRIMARY_TRIGGERS.withIndex()) {
+            if (index > 0) SettingsInnerDivider()
+            val action = config.getActionForTrigger(trigger) ?: GestureAction.NONE
+            val conflict = if (config.isTapConflict(trigger)) {
+                stringResource(
+                    when (trigger) {
+                        GestureTrigger.TWO_FINGER_DOUBLE_TAP, GestureTrigger.TWO_FINGER_LONG_PRESS ->
+                            Res.string.gesture_toast_disable_two_finger_tap
+                        else -> Res.string.gesture_toast_disable_three_finger_tap
+                    },
                 )
-            } else {
-                choosing = trigger
+            } else null
+            val display = if (conflict != null) GestureAction.NONE else action
+            val option = gestureChoices.getValue(display)
+            PaintingGestureTrigger(
+                trigger = stringResource(triggerLabels.getValue(trigger)),
+                label = stringResource(option.label),
+                icon = if (display == GestureAction.NONE) null else painterResource(option.icon),
+                disabled = conflict != null,
+                disabledHint = if (conflict != null) stringResource(Res.string.gesture_disabled_due_to_tap) else null,
+            ) {
+                if (conflict != null) onConflict(conflict) else choosing = trigger
+            }
+            if (trigger == GestureTrigger.THREE_FINGER_SWIPE_DOWN) {
+                ThreeFingerSwipeOptions(brushSlideAdjustEnabled, action, onCustomize)
             }
         }
     }
     choosing?.let { trigger ->
         PaintingGestureActionPicker(stringResource(triggerLabels.getValue(trigger)), onDismiss = { choosing = null }) {
-            val current = sampling.gestureFor(trigger)
+            val current = config.getActionForTrigger(trigger) ?: GestureAction.NONE
             for (action in GestureConfig.TRIGGER_SUPPORTED_ACTIONS.getValue(trigger)) {
                 val option = gestureChoices.getValue(action)
                 val description = if (trigger == GestureTrigger.SINGLE_FINGER_LONG_PRESS &&
                     action == GestureAction.SELECT_LAYER_AT_POINT
-                ) Res.string.gesture_layer_pick_hold_desc else option.description
-                // Show only the first binding, ignoring desktop-inactive defaults like quick pinch.
-                val bound = if (action == GestureAction.NONE) null else {
-                    studioTriggers.firstOrNull { sampling.gestureFor(it) == action }?.takeUnless { it == trigger }
-                }
+                ) holdLayerDescription else option.description
+                val bound = config.getTrigger(action).takeUnless { it == trigger || it == GestureTrigger.NONE }
                 PaintingGestureActionOption(
                     stringResource(option.label), stringResource(description), painterResource(option.icon),
                     selected = current == action,
                     otherTrigger = bound?.let { stringResource(triggerLabels.getValue(it)) },
                 ) {
-                    sampling.bindGesture(trigger, action)
+                    onChange(trigger, action)
                     choosing = null
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThreeFingerSwipeOptions(brushSlideAdjustEnabled: Boolean, action: GestureAction, onCustomize: () -> Unit) {
+    if (brushSlideAdjustEnabled) {
+        Text(
+            stringResource(Res.string.gesture_three_finger_slide_priority_hint),
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+            color = RevoTheme.colors.subText, fontSize = 11.sp,
+        )
+    }
+    if (action == GestureAction.QUICK_MENU) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            RevoTextButton(onClick = onCustomize, contentColor = RevoTheme.colors.accent) {
+                Text(stringResource(Res.string.canvas_edit_customize), fontSize = 12.sp)
             }
         }
     }

@@ -544,8 +544,6 @@
     <string name="toast_cancelled">收爪啦</string>
     <string name="toast_importing_media">正在叼媒体进来，稍等一下喵…</string>
     <string name="toast_imported_ref_images">%d 张参考图叼进来啦</string>
-    <string name="toast_brush_size">画笔粗细: %spx</string>
-    <string name="toast_brush_opacity">不透明度: %d%%</string>
     <string name="toast_switched_to_eraser">换橡皮擦啦喵</string>
     <string name="toast_switched_to_brush">换画笔啦</string>
     <string name="toast_toggle_last_tool">换回上一个工具</string>
@@ -863,8 +861,6 @@
     <string name="settings_back_key_exit">回去</string>
     <string name="settings_allow_edge_back_title">允许边缘侧滑返回</string>
     <string name="settings_allow_edge_back_desc">开启后屏幕左右边缘滑一下就能返回；关掉或返回键无行为时，全屏排除手势防误触喵</string>
-    <string name="settings_gesture_continuous_undo_title">长按连着倒退与抓回</string>
-    <string name="settings_gesture_continuous_undo_desc">长按双指或三指时会一直倒退、一直重新抓，关掉后只认单击，免得手掌压到把画面弄坏喵</string>
     <string name="settings_anim_speed_title">界面动效速度</string>
     <string name="settings_anim_speed_desc">面板展开收起和弹窗动画的时长，极速档压到 0.1 秒内，不打断画画的心流喵</string>
     <string name="settings_anim_speed_normal">标准</string>
@@ -2827,26 +2823,9 @@
     <string name="gesture_conflict_toast">手势「%1$s」已从「%2$s」切换至「%3$s」</string>
     <string name="gesture_touch_slide_warning">单指点击与滑动开着，单指平移画布已经自动关掉了喵</string>
 
-    <string name="gesture_action_clear_layer">扫干净当前图层</string>
-    <string name="gesture_action_clear_layer_desc">快快扫光当前图层喵~</string>
-    <string name="gesture_action_brush_slide_adjust">调节笔刷大小与不透明度</string>
-    <string name="gesture_action_brush_slide_adjust_desc">横向滑动调不透明度，纵向滑动调笔刷大小喵</string>
 
-    <string name="gesture_trigger_three_finger_slide">三指滑动调节</string>
-    <string name="gesture_brush_adjust_group">画笔触控调节</string>
-    <string name="brush_slide_adjust_title">三指滑动调节画笔</string>
-    <string name="brush_slide_adjust_desc">在画布上三指竖滑调笔刷大小，横滑调不透明度喵</string>
-    <string name="gesture_three_finger_slide_priority_hint">已开启画笔触控调节，三指滑动优先拿来调笔刷喵</string>
 
-    <string name="gesture_trigger_single_finger_touch_slide">单指点击与滑动</string>
     <string name="gesture_trigger_single_finger_touch_slide_desc">手指按在屏上展开菜单，朝目标方向滑就直接盲操触发；单击也会常驻展示（会关掉单指平移画布）</string>
-    <string name="gesture_trigger_two_finger_long_press">双指长按</string>
-    <string name="gesture_trigger_three_finger_long_press">三指长按</string>
-    <string name="gesture_trigger_three_finger_swipe_down">三指下滑</string>
-    <string name="gesture_trigger_three_finger_swipe_up">三指上滑</string>
-    <string name="gesture_trigger_three_finger_swipe_left">三指左滑</string>
-    <string name="gesture_trigger_three_finger_swipe_right">三指右滑</string>
-    <string name="gesture_trigger_quick_pinch">快速双捏</string>
     <string name="gesture_trigger_none">无</string>
     <string name="brush_gate_mypaint">MyPaint 笔刷（.myb）不支持此项</string>
     <string name="brush_gate_colorsmudge_only">仅涂抹引擎（colorsmudge）的笔刷有效，当前笔刷引擎不读取此项喵~</string>

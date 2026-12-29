@@ -1,0 +1,4 @@
+<resources>
+    <string name="toast_brush_size">画笔粗细: %1$spx</string>
+    <string name="toast_brush_opacity">不透明度: %1$d%%</string>
+</resources>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="toast_brush_size">Brush size: %1$spx</string>
+    <string name="toast_brush_opacity">Opacity: %1$d%%</string>
+</resources>

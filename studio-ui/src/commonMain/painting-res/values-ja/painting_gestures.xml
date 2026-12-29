@@ -52,4 +52,23 @@
     <string name="gesture_trigger_three_finger_double_tap">3本指ダブルタップ</string>
     <string name="gesture_trigger_four_finger_tap">4本指タップ</string>
     <string name="shortcut_def_zen_mode">フルスクリーン集中モード</string>
+    <string name="settings_gesture_continuous_undo_title">長押しで連続取り消し / やり直し</string>
+    <string name="settings_gesture_continuous_undo_desc">2本指または3本指を長押ししている間、連続して取り消しまたはやり直しを行います。無効にするとタップのみに反応し、手のひらの誤タッチを防ぎます</string>
+    <string name="gesture_action_clear_layer">レイヤーを消去</string>
+    <string name="gesture_action_clear_layer_desc">選択中のレイヤーの内容を消去</string>
+    <string name="gesture_action_brush_slide_adjust">ブラシサイズと不透明度を調整</string>
+    <string name="gesture_action_brush_slide_adjust_desc">左右にスライドして不透明度、上下にスライドしてブラシサイズを調整します</string>
+    <string name="gesture_trigger_three_finger_slide">3本指スライド調整</string>
+    <string name="gesture_brush_adjust_group">ブラシタッチ操作調整</string>
+    <string name="brush_slide_adjust_title">3本指ブラシ調整</string>
+    <string name="brush_slide_adjust_desc">キャンバス上で3本指を上下にスライドしてサイズ、左右にスライドして不透明度を調整します</string>
+    <string name="gesture_three_finger_slide_priority_hint">ブラシタッチ操作が有効なため、3本指スライドはブラシ調整が優先されます</string>
+    <string name="gesture_trigger_single_finger_touch_slide">1本指タッチ＆スライド</string>
+    <string name="gesture_trigger_two_finger_long_press">2本指長押し</string>
+    <string name="gesture_trigger_three_finger_long_press">3本指長押し</string>
+    <string name="gesture_trigger_three_finger_swipe_down">3本指下スワイプ</string>
+    <string name="gesture_trigger_three_finger_swipe_up">3本指上スワイプ</string>
+    <string name="gesture_trigger_three_finger_swipe_left">3本指左スワイプ</string>
+    <string name="gesture_trigger_three_finger_swipe_right">3本指右スワイプ</string>
+    <string name="gesture_trigger_quick_pinch">クイックピンチ</string>
 </resources>

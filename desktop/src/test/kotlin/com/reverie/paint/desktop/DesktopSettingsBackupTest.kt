@@ -247,6 +247,12 @@ class DesktopSettingsBackupTest {
                 .withTriggerMapping(GestureTrigger.TWO_FINGER_TAP, GestureAction.NONE)
                 .withTriggerMapping(GestureTrigger.TWO_FINGER_DOUBLE_TAP, GestureAction.FLIP_CANVAS_V)
                 .withTriggerMapping(GestureTrigger.FOUR_FINGER_TAP, GestureAction.LOCK_VIEW)
+                .withTriggerMapping(GestureTrigger.TWO_FINGER_LONG_PRESS, GestureAction.FIT_CANVAS)
+                .withTriggerMapping(GestureTrigger.THREE_FINGER_LONG_PRESS, GestureAction.FULLSCREEN)
+                .withTriggerMapping(GestureTrigger.QUICK_PINCH, GestureAction.RESET_ROTATION)
+                .withTriggerMapping(GestureTrigger.THREE_FINGER_SWIPE_DOWN, GestureAction.CLEAR_LAYER)
+            sampling.continuousUndo = false
+            sampling.brushSlideAdjustEnabled = false
             sampling.sensitivity = 5
         }
         val backup = original.captureSettingsBackup(emptyList())
@@ -255,9 +261,13 @@ class DesktopSettingsBackupTest {
         assertEquals("rotate_hold", decoded.settings["canvas_long_press_action"])
         assertEquals("reset_rotation", decoded.settings["canvas_double_tap_action"])
         assertEquals(
-            original.sampling.multiFinger.serializeMultiFingerTaps(),
+            original.sampling.multiFinger.serializeMultiFingerBindings(),
             decoded.settings[CANVAS_MULTI_FINGER_ACTIONS],
         )
+        assertEquals(false, decoded.settings["gestureContinuousUndo"])
+        assertEquals(false, decoded.settings["brush_slide_adjust_enabled"])
+        assertFalse("gestureQuickPinchFit" in decoded.settings)
+        assertFalse("gestureThreeFingerEditMenu" in decoded.settings)
         assertFalse("gestureConfig" in decoded.settings)
         assertFalse("gestureTwoFingerUndo" in decoded.settings)
         assertFalse("gestureThreeFingerRedo" in decoded.settings)
@@ -269,18 +279,55 @@ class DesktopSettingsBackupTest {
         assertEquals(CanvasLongPress.Eyedropper, target.sampling.longPressAction)
         assertEquals(CanvasDoubleTap.SelectLayer, target.sampling.doubleTapAction)
         assertEquals(GestureConfig(), target.sampling.multiFinger)
+        assertTrue(target.sampling.continuousUndo)
+        assertTrue(target.sampling.brushSlideAdjustEnabled)
         assertEquals(3, target.sampling.sensitivity)
         plan.apply(setOf(SETTINGS_LAYOUT), target, prefs)
         assertEquals(CanvasLongPress.RotateHold, target.sampling.longPressAction)
         assertEquals(CanvasDoubleTap.ResetRotation, target.sampling.doubleTapAction)
         assertEquals(original.sampling.multiFinger, target.sampling.multiFinger)
+        assertFalse(target.sampling.continuousUndo)
+        assertFalse(target.sampling.brushSlideAdjustEnabled)
         assertEquals(5, target.sampling.sensitivity)
         prefs.save(target)
         val reopened = StudioState().also(DesktopPreferences(root)::restore)
         assertEquals(CanvasLongPress.RotateHold, reopened.sampling.longPressAction)
         assertEquals(CanvasDoubleTap.ResetRotation, reopened.sampling.doubleTapAction)
         assertEquals(original.sampling.multiFinger, reopened.sampling.multiFinger)
+        assertFalse(reopened.sampling.continuousUndo)
+        assertFalse(reopened.sampling.brushSlideAdjustEnabled)
         assertEquals(5, reopened.sampling.sensitivity)
+    }
+
+    @Test fun androidGestureSwitchesAndLegacyFallbacksDoNotReplaceUnrelatedMappings() {
+        val target = StudioState()
+        fun restore(vararg entries: Pair<String, Any>): GestureConfig {
+            val plan = PreparedSettingsBackup(SettingsBackup(settings = mapOf(*entries)))
+            assertEquals(setOf(SETTINGS_LAYOUT), plan.categories)
+            plan.apply(plan.categories, target, DesktopPreferences(root))
+            return target.sampling.multiFinger
+        }
+        val disabled = GestureConfig()
+            .withTriggerMapping(GestureTrigger.QUICK_PINCH, GestureAction.NONE)
+            .withTriggerMapping(GestureTrigger.THREE_FINGER_SWIPE_DOWN, GestureAction.NONE)
+        assertEquals(disabled, restore("gestureQuickPinchFit" to false, "gestureThreeFingerEditMenu" to false))
+        assertEquals(disabled, restore("gestureContinuousUndo" to false))
+        assertFalse(target.sampling.continuousUndo)
+        assertTrue(target.sampling.brushSlideAdjustEnabled)
+        val extended = disabled
+            .withTriggerMapping(GestureTrigger.TWO_FINGER_LONG_PRESS, GestureAction.QUICK_MENU)
+            .withTriggerMapping(GestureTrigger.THREE_FINGER_LONG_PRESS, GestureAction.CLEAR_LAYER)
+            .withTriggerMapping(GestureTrigger.QUICK_PINCH, GestureAction.RESET_ROTATION)
+        assertEquals(extended, restore(
+            "gestureQuickPinchFit" to false,
+            "gestureThreeFingerEditMenu" to true,
+            "gestureConfig" to "quick_menu:two_finger_long_press;three_finger_long_press:clear_layer;" +
+                "quick_pinch:reset_rotation",
+        ))
+        assertEquals(extended, restore(CANVAS_MULTI_FINGER_ACTIONS to "two_finger_tap:undo"))
+        assertEquals(extended, restore("brush_slide_adjust_enabled" to false, "gestureContinuousUndo" to "bad"))
+        assertFalse(target.sampling.continuousUndo)
+        assertFalse(target.sampling.brushSlideAdjustEnabled)
     }
 
     @Test fun androidTapBindingsOverrideDesktopAndLegacySettingsWithoutResettingUnrelatedBindings() {

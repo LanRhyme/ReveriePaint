@@ -122,8 +122,13 @@ internal fun StudioCanvasEditMenu(state: StudioState, execute: (Command) -> Unit
         },
     )
     if (menu.customizing) {
-        PaintingCanvasEditMenuCustomizeDialog(menu.actions, menu::save, menu::dismissAll, menuChoices)
+        StudioCanvasMenuCustomizeDialog(menu, menu::dismissAll)
     }
+}
+
+@Composable
+internal fun StudioCanvasMenuCustomizeDialog(menu: StudioCanvasMenu, dismiss: () -> Unit) {
+    PaintingCanvasEditMenuCustomizeDialog(menu.actions, menu::save, dismiss, menuChoices)
 }
 
 internal fun StudioState.executeCanvasAction(

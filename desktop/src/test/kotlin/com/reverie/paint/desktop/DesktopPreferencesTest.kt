@@ -235,7 +235,7 @@ class DesktopPreferencesTest {
         prefs.save(state)
         val properties = Properties().apply { file.inputStream().use { load(it) } }
         val encoded = properties.getProperty("canvas_multi_finger_actions")
-        assertEquals(state.sampling.multiFinger.serializeMultiFingerTaps(), encoded)
+        assertEquals(state.sampling.multiFinger.serializeMultiFingerBindings(), encoded)
         assertFalse("gestureConfig" in properties.keys)
         val restored = StudioState().also(DesktopPreferences(root)::restore)
         assertEquals(state.sampling.multiFinger, restored.sampling.multiFinger)
@@ -250,6 +250,35 @@ class DesktopPreferencesTest {
         val expected = GestureConfig().withTriggerMapping(GestureTrigger.FOUR_FINGER_TAP, GestureAction.QUICK_MENU)
         assertEquals(expected, partial.sampling.multiFinger)
         assertEquals(CanvasLongPress.Eyedropper, partial.sampling.longPressAction)
+    }
+
+    @Test fun olderTapOnlyPreferencesGainAndroidDefaultsAndNewRowsSurviveRestart() {
+        val old = "two_finger_tap:none;two_finger_double_tap:none;three_finger_tap:redo;" +
+            "three_finger_double_tap:none;four_finger_tap:fullscreen"
+        file.writeText("version=1\ncanvas_multi_finger_actions=$old\n")
+        val state = StudioState().also(DesktopPreferences(root)::restore)
+        val expected = GestureConfig().withTriggerMapping(GestureTrigger.TWO_FINGER_TAP, GestureAction.NONE)
+        assertEquals(expected, state.sampling.multiFinger)
+        assertTrue(state.sampling.continuousUndo)
+        assertTrue(state.sampling.brushSlideAdjustEnabled)
+        state.sampling.multiFinger = expected
+            .withTriggerMapping(GestureTrigger.TWO_FINGER_LONG_PRESS, GestureAction.EYEDROPPER)
+            .withTriggerMapping(GestureTrigger.THREE_FINGER_LONG_PRESS, GestureAction.CLEAR_LAYER)
+            .withTriggerMapping(GestureTrigger.QUICK_PINCH, GestureAction.RESET_ROTATION)
+            .withTriggerMapping(GestureTrigger.THREE_FINGER_SWIPE_DOWN, GestureAction.NONE)
+        state.sampling.continuousUndo = false
+        state.sampling.brushSlideAdjustEnabled = false
+        DesktopPreferences(root).save(state)
+        val restored = StudioState().also(DesktopPreferences(root)::restore).sampling
+        assertEquals(state.sampling.multiFinger, restored.multiFinger)
+        assertFalse(restored.continuousUndo)
+        assertFalse(restored.brushSlideAdjustEnabled)
+        assertContains(file.readText(), "gesture_continuous_undo=false")
+        assertContains(file.readText(), "brush_slide_adjust_enabled=false")
+        file.writeText("version=1\ngestureContinuousUndo=false\nbrush_slide_adjust_enabled=bad\n")
+        val legacy = StudioState().also(DesktopPreferences(root)::restore).sampling
+        assertFalse(legacy.continuousUndo)
+        assertTrue(legacy.brushSlideAdjustEnabled)
     }
 
     @Test fun longPressPickerKeepsTheLevelWhileDisabledAndBoundsInvalidPreferences() {
