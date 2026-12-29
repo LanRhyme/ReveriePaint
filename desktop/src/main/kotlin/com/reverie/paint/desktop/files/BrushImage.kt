@@ -67,16 +67,6 @@ private fun readBrushBitmap(file: File): BufferedImage = FileImageInputStream(fi
     result
 }
 
-/** Reuse the static VP8L reader, with the same power-of-two sampling as PNG and JPEG imports. */
-private fun readBrushWebp(source: File): BufferedImage {
-    val header = readFlatExport(source, edge = null)
-    val step = brushSampleSize(header.width, header.height)
-    val edge = (maxOf(header.width, header.height) + step - 1) / step
-    val decoded = readFlatExport(source, edge)
-    if (decoded.width != header.width || decoded.height != header.height) fail(FileError.CHANGED)
-    return decoded.image ?: fail(FileError.DAMAGED)
-}
-
 private fun readPngOrJpeg(file: File): BufferedImage = FileImageInputStream(file).use { input ->
     val png = file.extension.equals("png", true)
     var orientation = 1

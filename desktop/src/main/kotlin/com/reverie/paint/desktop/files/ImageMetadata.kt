@@ -6,7 +6,7 @@ import java.nio.ByteOrder
 import java.util.zip.CRC32
 import javax.imageio.stream.ImageInputStream
 
-private const val MAX_IMAGE_METADATA = 2 * 1024 * 1024
+internal const val MAX_IMAGE_METADATA = 2 * 1024 * 1024
 
 /**
  * ImageIO decodes only the first frame of APNG and can return a raster despite a missing IEND
@@ -120,7 +120,7 @@ internal fun ImageInputStream.jpegOrientation(): Int {
     }
 }
 
-private fun orientationTag(tiff: ByteBuffer): Int {
+internal fun orientationTag(tiff: ByteBuffer): Int {
     when (tiff.short.toInt()) {
         0x4949 -> tiff.order(ByteOrder.LITTLE_ENDIAN)
         0x4d4d -> tiff.order(ByteOrder.BIG_ENDIAN)
