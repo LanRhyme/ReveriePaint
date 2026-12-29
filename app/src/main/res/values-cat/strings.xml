@@ -2827,24 +2827,8 @@
     <string name="gesture_conflict_toast">手势「%1$s」已从「%2$s」切换至「%3$s」</string>
     <string name="gesture_touch_slide_warning">单指点击与滑动开着，单指平移画布已经自动关掉了喵</string>
 
-    <string name="gesture_action_undo">倒退一爪</string>
-    <string name="gesture_action_undo_desc">倒退上一笔绘制或操作喵</string>
-    <string name="gesture_action_redo">重新抓一爪</string>
-    <string name="gesture_action_redo_desc">把倒退的那一笔抓回来喵~</string>
-    <string name="gesture_action_fullscreen">全屏纯净模式</string>
-    <string name="gesture_action_fullscreen_desc">隐藏或显示所有顶栏与工具面板喵~</string>
     <string name="gesture_action_clear_layer">扫干净当前图层</string>
     <string name="gesture_action_clear_layer_desc">快快扫光当前图层喵~</string>
-    <string name="gesture_action_flip_canvas_h">水平翻转画布</string>
-    <string name="gesture_action_flip_canvas_h_desc">临时水平镜像翻转画布视图喵 (=｀ω´=)</string>
-    <string name="gesture_action_flip_canvas_v">垂直翻转画布</string>
-    <string name="gesture_action_flip_canvas_v_desc">临时垂直镜像翻转画布视图喵 (=｀ω´=)</string>
-    <string name="gesture_action_toggle_eraser">切换画笔/橡皮擦</string>
-    <string name="gesture_action_toggle_eraser_desc">在画笔和橡皮擦之间快速切换喵</string>
-    <string name="gesture_action_new_layer">新建图层</string>
-    <string name="gesture_action_new_layer_desc">在当前图层上方揉一张空白新层喵</string>
-    <string name="gesture_action_lock_view">锁定画布视口</string>
-    <string name="gesture_action_lock_view_desc">锁定或解锁画布平移、缩放与旋转喵</string>
     <string name="gesture_action_brush_slide_adjust">调节笔刷大小与不透明度</string>
     <string name="gesture_action_brush_slide_adjust_desc">横向滑动调不透明度，纵向滑动调笔刷大小喵</string>
 
@@ -2853,23 +2837,15 @@
     <string name="brush_slide_adjust_title">三指滑动调节画笔</string>
     <string name="brush_slide_adjust_desc">在画布上三指竖滑调笔刷大小，横滑调不透明度喵</string>
     <string name="gesture_three_finger_slide_priority_hint">已开启画笔触控调节，三指滑动优先拿来调笔刷喵</string>
-    <string name="gesture_disabled_due_to_tap">轻点已配置操作时会自动停用喵</string>
-    <string name="gesture_toast_disable_two_finger_tap">双指轻点已经配了操作，先把它设成“禁用”喵 (´･ω･`)</string>
-    <string name="gesture_toast_disable_three_finger_tap">三指轻点已经配了操作，先把它设成“禁用”喵 (´･ω･`)</string>
 
     <string name="gesture_trigger_single_finger_touch_slide">单指点击与滑动</string>
     <string name="gesture_trigger_single_finger_touch_slide_desc">手指按在屏上展开菜单，朝目标方向滑就直接盲操触发；单击也会常驻展示（会关掉单指平移画布）</string>
-    <string name="gesture_trigger_two_finger_tap">双指轻点</string>
-    <string name="gesture_trigger_two_finger_double_tap">双指双击</string>
     <string name="gesture_trigger_two_finger_long_press">双指长按</string>
-    <string name="gesture_trigger_three_finger_tap">三指轻点</string>
-    <string name="gesture_trigger_three_finger_double_tap">三指双击</string>
     <string name="gesture_trigger_three_finger_long_press">三指长按</string>
     <string name="gesture_trigger_three_finger_swipe_down">三指下滑</string>
     <string name="gesture_trigger_three_finger_swipe_up">三指上滑</string>
     <string name="gesture_trigger_three_finger_swipe_left">三指左滑</string>
     <string name="gesture_trigger_three_finger_swipe_right">三指右滑</string>
-    <string name="gesture_trigger_four_finger_tap">四指轻点</string>
     <string name="gesture_trigger_quick_pinch">快速双捏</string>
     <string name="gesture_trigger_none">无</string>
     <string name="brush_gate_mypaint">MyPaint 笔刷（.myb）不支持此项</string>
@@ -2969,7 +2945,6 @@
     <string name="shortcut_def_flip_canvas_vertical">视图垂直翻转</string>
     <string name="shortcut_def_view_lock">锁住画面不乱动</string>
     <string name="shortcut_def_pixel_grid">像素网格</string>
-    <string name="shortcut_def_zen_mode">全屏纯净模式</string>
     <string name="shortcut_def_cut">叼走</string>
     <string name="shortcut_def_copy">变个分身</string>
     <string name="shortcut_def_paste">贴贴</string>

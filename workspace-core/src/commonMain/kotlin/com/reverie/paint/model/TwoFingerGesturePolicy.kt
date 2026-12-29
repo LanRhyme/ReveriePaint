@@ -54,7 +54,7 @@ object TwoFingerGesturePolicy {
      */
     fun rotationArcPx(angleDiffDegrees: Float, radiusPx: Float): Float {
         if (radiusPx <= 0f || !radiusPx.isFinite() || !angleDiffDegrees.isFinite()) return 0f
-        return Math.toRadians(angleDiffDegrees.toDouble()).toFloat() * radiusPx
+        return (angleDiffDegrees * (kotlin.math.PI / 180.0)).toFloat() * radiusPx
     }
 
     /**

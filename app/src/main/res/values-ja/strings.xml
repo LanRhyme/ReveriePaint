@@ -2743,24 +2743,8 @@
     <string name="gesture_conflict_toast">ジェスチャー「%1$s」を「%2$s」から「%3$s」に変更しました</string>
     <string name="gesture_touch_slide_warning">1本指タッチ＆スライドが有効になったため、1本指でのキャンバス移動は自動的に無効化されました</string>
 
-    <string name="gesture_action_undo">元に戻す</string>
-    <string name="gesture_action_undo_desc">直前のストロークまたは操作を取り消す</string>
-    <string name="gesture_action_redo">やり直す</string>
-    <string name="gesture_action_redo_desc">取り消した直前の操作をやり直す</string>
-    <string name="gesture_action_fullscreen">フルスクリーンモード</string>
-    <string name="gesture_action_fullscreen_desc">すべてのバーとツールパネルの表示/非表示を切り替え</string>
     <string name="gesture_action_clear_layer">レイヤーを消去</string>
     <string name="gesture_action_clear_layer_desc">選択中のレイヤーの内容を消去</string>
-    <string name="gesture_action_flip_canvas_h">キャンバスを左右反転</string>
-    <string name="gesture_action_flip_canvas_h_desc">キャンバス表示を一時的に左右反転します</string>
-    <string name="gesture_action_flip_canvas_v">キャンバスを上下反転</string>
-    <string name="gesture_action_flip_canvas_v_desc">キャンバス表示を一時的に上下反転します</string>
-    <string name="gesture_action_toggle_eraser">ブラシ/消しゴム切り替え</string>
-    <string name="gesture_action_toggle_eraser_desc">現在のブラシと消しゴムツールをすばやく切り替えます</string>
-    <string name="gesture_action_new_layer">新規レイヤー</string>
-    <string name="gesture_action_new_layer_desc">現在のレイヤーの上に新しい空のレイヤーを作成します</string>
-    <string name="gesture_action_lock_view">キャンバス表示をロック</string>
-    <string name="gesture_action_lock_view_desc">キャンバスの移動・拡大縮小・回転をロックまたは解除します</string>
     <string name="gesture_action_brush_slide_adjust">ブラシサイズと不透明度を調整</string>
     <string name="gesture_action_brush_slide_adjust_desc">左右にスライドして不透明度、上下にスライドしてブラシサイズを調整します</string>
 
@@ -2769,23 +2753,15 @@
     <string name="brush_slide_adjust_title">3本指ブラシ調整</string>
     <string name="brush_slide_adjust_desc">キャンバス上で3本指を上下にスライドしてサイズ、左右にスライドして不透明度を調整します</string>
     <string name="gesture_three_finger_slide_priority_hint">ブラシタッチ操作が有効なため、3本指スライドはブラシ調整が優先されます</string>
-    <string name="gesture_disabled_due_to_tap">タップ操作が設定されている場合は自動的に無効化されます</string>
-    <string name="gesture_toast_disable_two_finger_tap">2本指タップに操作が割り当てられています。先に「無効」に設定してください</string>
-    <string name="gesture_toast_disable_three_finger_tap">3本指タップに操作が割り当てられています。先に「無効」に設定してください</string>
 
     <string name="gesture_trigger_single_finger_touch_slide">1本指タッチ＆スライド</string>
     <string name="gesture_trigger_single_finger_touch_slide_desc">画面にタッチしてメニューを開き、目的の方向にスライドして素早く操作を実行。タップで常時表示（1本指でのキャンバス移動は無効になります）</string>
-    <string name="gesture_trigger_two_finger_tap">2本指タップ</string>
-    <string name="gesture_trigger_two_finger_double_tap">2本指ダブルタップ</string>
     <string name="gesture_trigger_two_finger_long_press">2本指長押し</string>
-    <string name="gesture_trigger_three_finger_tap">3本指タップ</string>
-    <string name="gesture_trigger_three_finger_double_tap">3本指ダブルタップ</string>
     <string name="gesture_trigger_three_finger_long_press">3本指長押し</string>
     <string name="gesture_trigger_three_finger_swipe_down">3本指下スワイプ</string>
     <string name="gesture_trigger_three_finger_swipe_up">3本指上スワイプ</string>
     <string name="gesture_trigger_three_finger_swipe_left">3本指左スワイプ</string>
     <string name="gesture_trigger_three_finger_swipe_right">3本指右スワイプ</string>
-    <string name="gesture_trigger_four_finger_tap">4本指タップ</string>
     <string name="gesture_trigger_quick_pinch">クイックピンチ</string>
     <string name="gesture_trigger_none">なし(N)</string>
     <string name="brush_gate_mypaint">MyPaint ブラシ (.myb) はこの項目をサポートしていません</string>
@@ -2935,7 +2911,6 @@
     <string name="shortcut_def_flip_canvas_vertical">キャンバスを上下反転</string>
     <string name="shortcut_def_view_lock">ズームと回転を固定</string>
     <string name="shortcut_def_pixel_grid">ピクセルグリッド</string>
-    <string name="shortcut_def_zen_mode">フルスクリーン集中モード</string>
     <string name="shortcut_def_cut">切り取り</string>
     <string name="shortcut_def_copy">コピー</string>
     <string name="shortcut_def_paste">貼り付け</string>
