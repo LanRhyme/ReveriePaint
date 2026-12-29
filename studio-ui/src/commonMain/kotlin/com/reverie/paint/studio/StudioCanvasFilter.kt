@@ -15,11 +15,17 @@ import com.reverie.paint.model.workspace.WorkspaceMode
 import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTheme
 
-/** Keep an existing adjustment's parameters only when reopening that same filter. */
+// Android's HSV and HSL editors share hue, saturation, brightness and contrast.
+private val LayerAdjustment.usesHueControls get() = this == LayerAdjustment.Hsv || this == LayerAdjustment.Hsl
+
 internal fun StudioDocument.filterPlan(filter: LayerAdjustment, index: Int? = active): PixelFilterPlan {
     val node = index?.let { layers.getOrNull(it)?.node }
-    if (node?.adjustment == true && LayerAdjustment.decode(node.argument) == filter) {
-        return PixelFilterPlan(node.argument, node.mapping)
+    if (node?.adjustment == true) {
+        val current = LayerAdjustment.decode(node.argument)
+        if (current == filter) return PixelFilterPlan(node.argument, node.mapping)
+        if (current?.usesHueControls == true && filter.usesHueControls) {
+            return PixelFilterPlan(filter.encode(current.values(node.argument)))
+        }
     }
     return PixelFilterPlan(filter.encode(), LayerMapping.defaultFor(filter))
 }

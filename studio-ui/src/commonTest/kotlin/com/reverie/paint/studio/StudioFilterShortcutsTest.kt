@@ -65,7 +65,31 @@ class StudioFilterShortcutsTest {
         }
     }
 
-    @Test fun commandsRequireAnEditableTargetAndOnlyReuseParametersForTheSameAdjustment() {
+    @Test fun hsvAndHslShareAllFourControlsWhenSwitchingFromTheLibraryOrAShortcut() {
+        val values = listOf(-128, 82, 23, 91)
+        val paint = StudioLayer(1, "Paint", true, false, 255)
+        for (command in listOf(Command.FilterHsl, Command.FilterHsv)) {
+            val target = assertNotNull(command.filter)
+            val source = if (target == LayerAdjustment.Hsl) LayerAdjustment.Hsv else LayerAdjustment.Hsl
+            val node = LayerNode(LayerKind.Adjustment, argument = source.encode(values))
+            val doc = StudioDocument(64, 64, listOf(paint, paint.copy(id = 2, node = node)), 1, false, false, false)
+            val expected = PixelFilterPlan(target.encode(values))
+            fun editor(entry: Command) = StudioCanvasFilter(
+                doc, listOf(1), preview = { null }, request = {}, apply = {}, dismiss = {}, entry = entry,
+            )
+            assertEquals(expected, editor(command).plan)
+            val library = editor(Command.Filters)
+            library.select(target)
+            assertEquals(expected, library.plan)
+            assertEquals(PixelFilterPlan(source.encode(values)), doc.filterPlan(source))
+            assertEquals(PixelFilterPlan(target.encode()), doc.filterPlan(target, index = 0))
+            assertEquals(PixelFilterPlan(target.encode()), doc.filterPlan(target, index = null))
+            library.select(LayerAdjustment.DropShadow)
+            assertEquals(PixelFilterPlan(LayerAdjustment.DropShadow.encode()), library.plan)
+        }
+    }
+
+    @Test fun commandsRequireAnEditableTargetAndInvertKeepsItsOwnParameters() {
         val state = StudioState()
         val paint = StudioLayer(1, "Paint", true, false, 255)
         val custom = LayerAdjustment.Invert.encode(listOf(27))
