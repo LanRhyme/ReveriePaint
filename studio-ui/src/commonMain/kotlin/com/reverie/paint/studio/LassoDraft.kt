@@ -184,7 +184,7 @@ class LassoDraft {
             path.close()
             mask?.draw(scope, state, path, previous)
         } else if (previous != null) {
-            mask?.draw(scope, state, previous)
+            mask?.draw(scope, state, previous, image = state.selectionMaskImage)
         }
         val phase = mask?.progress ?: 0f
         if (state.tool == StudioTool.SelectPolygon) {

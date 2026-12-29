@@ -790,6 +790,9 @@ class StudioState {
         set(value) { sampling.selection = value }
     internal val toleranceDrag = SelectionToleranceDrag()
     fun cancelSelectionTolerance() = toleranceDrag.cancel(this)
+    // Display-only alpha images. The editable selection remains owned by the document engine.
+    var selectionMaskImage by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    var selectionPreviewMask by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
     var selectionPreview by mutableStateOf<CanvasArea?>(null)
     // An empty subtract/intersect preview must also hide the previously committed outline.
     var colorPreviewVisible by mutableStateOf(false)

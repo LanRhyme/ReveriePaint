@@ -76,6 +76,7 @@ internal class DesktopSession(
     val textEditor = DesktopTextEditor(state, engine, ::publish, { fail(it, false) }, fontStore)
     private val layers = DesktopLayers()
     private val savedSelections = DesktopSavedSelections()
+    private val selectionMasks = DesktopSelectionMasks()
     private val history: DesktopHistory = DesktopHistory(
         state.history, available = { !disposed && !state.busy && !drawing && error == null },
         canShowBar = { state.canShowUndoBar }, dispatch = ::runHistoryStep,
@@ -345,6 +346,8 @@ internal class DesktopSession(
             state.clearOverlayPanels()
             state.resetReferenceWindow()
             state.selectionPreview = null
+            state.selectionMaskImage = null
+            state.selectionPreviewMask = null
             state.guidePanelOpen = false
             state.savedSelections.publish(emptyList(), reset = true)
             state.sampling.syncReference(null, reset = true)
@@ -519,6 +522,7 @@ internal class DesktopSession(
 
     fun releaseCaches(done: () -> Unit) = submit(exclusive = true) {
         display.releaseTransfer()
+        selectionMasks.clear()
         previews.clear()
         surfaces.releaseDecodedAssets()
         publish {
@@ -585,6 +589,7 @@ internal class DesktopSession(
         val version = stats.version(info.revision)
         val doc = snapshot(info, version, reset, stroke)
         val selectionRevision = Core.selectionRevision()
+        val selectionImage = selectionMasks.committed(doc, selectionRevision, reset)
         val pendingSelection = Core.hasTransformSelection()
         val saved = savedSelections.read(info, reset)
         workerDocument = doc
@@ -613,6 +618,7 @@ internal class DesktopSession(
                 state.transformSelectionPending = pendingSelection
             }
             publishedSelectionRevision = selectionRevision
+            state.selectionMaskImage = selectionImage
             publishedDocument = doc
             state.document = doc
             state.pigmentMixing = version.pigmentMixing
@@ -1525,8 +1531,10 @@ internal class DesktopSession(
                 engine, x.toInt(), y.toInt(), tool == StudioTool.SelectSimilar,
                 state.selectionOptions, state.selectionMode,
             ) { area ->
+                val mask = selectionMasks.preview(doc, area)
                 publish {
                     if (colorSelection === gesture) {
+                        state.selectionPreviewMask = mask
                         state.selectionPreview = area
                         state.colorPreviewVisible = true
                     }
@@ -1810,6 +1818,7 @@ internal class DesktopSession(
         colorSelection?.let { gesture ->
             colorSelection = null
             state.selectionPreview = null
+            state.selectionPreviewMask = null
             state.colorPreviewVisible = false
             edit(operation = gesture.finish(cancel, state.selectionOptions.tolerance))
             return
@@ -2195,6 +2204,7 @@ internal class DesktopSession(
         display.clear()
         layers.clear()
         savedSelections.clear()
+        selectionMasks.clear()
     }
 
     /** Hosts that reuse the process must wait off the event thread before opening another session. */

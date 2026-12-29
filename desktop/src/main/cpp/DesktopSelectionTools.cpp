@@ -373,6 +373,31 @@ const SelectionRegion &DesktopRaster::displayedSelection() const
     return previewValid() ? m_selectionPreview->baseline.result : m_current.selection;
 }
 
+// The stripe shader needs inverse coverage, not the binary boundary used by marching ants.
+// Match Android's SelectionOverlayPolicy. Work is bounded even on the largest allowed canvas.
+bool DesktopRaster::renderSelectionMask(uint8_t *pixels, int width, int height, int capacity) const
+{
+    constexpr int maxOverlayPixels = 2'100'000;
+    if (!pixels || width <= 0 || height <= 0 || width > m_current.width || height > m_current.height ||
+        width > maxOverlayPixels / height || capacity < width * height) return false;
+    const auto &region = displayedSelection();
+    if (!region.shape || region.shape->alpha.empty()) return false;
+    const double stepX = double(m_current.width) / width;
+    const double stepY = double(m_current.height) / height;
+    bool any = false;
+    for (int y = 0; y < height; ++y) {
+        const int row = int(y * stepY);
+        auto *out = pixels + y * width;
+        for (int x = 0; x < width; ++x) {
+            const auto coverage = region.coverage(int(x * stepX), row);
+            any |= coverage != 0;
+            out[x] = uint8_t(255 - coverage);
+        }
+    }
+    // A very narrow selection can fall between samples. Keep its exact vector outline in that case.
+    return any;
+}
+
 bool DesktopRaster::updateSelectionPreview(int tolerance)
 {
     if (!previewValid()) return false;

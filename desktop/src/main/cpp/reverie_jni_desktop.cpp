@@ -1003,6 +1003,20 @@ JNIEXPORT jintArray BRIDGE(selectionOutline)(JNIEnv *env, jobject)
     return env->ExceptionCheck() ? nullptr : result;
 }
 
+JNIEXPORT jboolean BRIDGE(renderSelectionMask)(JNIEnv *env, jobject, jbyteArray pixels, jint width, jint height)
+{
+    if (!pixels || env->ExceptionCheck()) return JNI_FALSE;
+    // Most compound outlines are binary. Skip pinning or copying the transfer array in that case.
+    const auto &shape = g_core.displayedSelection().shape;
+    if (!shape || shape->alpha.empty()) return JNI_FALSE;
+    const auto capacity = env->GetArrayLength(pixels);
+    auto *data = env->GetByteArrayElements(pixels, nullptr);
+    if (!data) return JNI_FALSE;
+    const bool rendered = g_core.renderSelectionMask(reinterpret_cast<uint8_t *>(data), width, height, capacity);
+    env->ReleaseByteArrayElements(pixels, data, rendered ? 0 : JNI_ABORT);
+    return rendered && !env->ExceptionCheck() ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT jboolean BRIDGE(deselect)(JNIEnv *, jobject)
 {
     return g_core.deselect();

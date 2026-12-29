@@ -50,8 +50,15 @@ internal class SelectionOverlay(
         }?.let { paths.currentPath.update(it) }
         val live = preview?.let { paths.previewPath.update(it) }
         when {
-            live != null -> mask?.draw(this, state, live, saved)
-            saved != null && !state.lasso.active -> mask?.draw(this, state, saved)
+            live != null -> mask?.draw(
+                this, state, live, saved,
+                when {
+                    state.colorPreviewVisible -> state.selectionPreviewMask
+                    saved != null -> state.selectionMaskImage
+                    else -> null
+                },
+            )
+            saved != null && !state.lasso.active -> mask?.draw(this, state, saved, image = state.selectionMaskImage)
         }
         clipRect(0f, 0f, doc.width.toFloat(), doc.height.toFloat()) {
             if (saved != null) {

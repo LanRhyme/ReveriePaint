@@ -379,6 +379,7 @@ public:
     bool commitSelectionPreview();
     bool cancelSelectionPreview();
     const SelectionRegion &displayedSelection() const;
+    bool renderSelectionMask(uint8_t *pixels, int width, int height, int capacity) const;
     // Runtime identity of the committed live mask, independent of the saved document revision.
     int64_t selectionRevision() const { return m_selectionRevision; }
     bool hasTransformSelection() const { return !dirtyRectEmpty(m_transformSelection); }

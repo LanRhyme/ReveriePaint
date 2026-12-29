@@ -99,7 +99,17 @@ internal class SelectionMask(private val period: Float, private val phase: State
         end = Offset(period / 2f, -period / 2f), tileMode = TileMode.Repeated,
     )
 
-    fun draw(scope: DrawScope, state: StudioState, path: Path, previous: Path? = null) = with(scope) {
+    private val maskMatrix = Matrix()
+    private val maskPaint = Paint()
+    private val stripePaint = Paint()
+    private val combined = Paint()
+    private var cached: ImageBitmap? = null
+    private var maskBrush: ShaderBrush? = null
+
+    fun draw(
+        scope: DrawScope, state: StudioState, path: Path, previous: Path? = null,
+        image: ImageBitmap? = if (previous == null) null else state.selectionMaskImage,
+    ) = with(scope) {
         val viewport = state.viewport
         val view = viewport.view
         val scale = viewport.scale
@@ -109,7 +119,7 @@ internal class SelectionMask(private val period: Float, private val phase: State
         val offset = progress * period
         val alpha = SelectionStripe.alpha(state.appearance.selectionMaskOpacity) / 255f
         // Clip in document coordinates, then undo the viewport for screen-fixed stripe spacing.
-        fun shade() {
+        fun shade(coverage: ImageBitmap? = null) {
             withTransform({
                 translate(width / 2f, height / 2f)
                 scale(
@@ -119,11 +129,47 @@ internal class SelectionMask(private val period: Float, private val phase: State
                 rotate(-view.rotation, Offset.Zero)
                 translate(-center.x - view.panX + offset, -center.y - view.panY)
             }) {
-                drawRect(stripes, Offset(-period, 0f), Size(size.width + period, size.height), alpha = alpha)
+                if (coverage == null) {
+                    drawRect(stripes, Offset(-period, 0f), Size(size.width + period, size.height), alpha = alpha)
+                    return@withTransform
+                }
+                // Only the stripes move. Map the sampled inverse mask back into their screen space.
+                // Composing shaders avoids allocating a viewport-sized saveLayer on every animation frame.
+                if (coverage !== cached) {
+                    maskBrush = ShaderBrush(ImageShader(coverage))
+                    cached = coverage
+                }
+                maskMatrix.reset()
+                maskMatrix.translate(center.x + view.panX - offset, center.y + view.panY)
+                maskMatrix.rotateZ(view.rotation)
+                maskMatrix.scale(if (viewport.mirrored) -scale else scale, if (viewport.flippedY) -scale else scale)
+                maskMatrix.translate(-width / 2f, -height / 2f)
+                maskMatrix.scale(width / coverage.width, height / coverage.height)
+                val brush = checkNotNull(maskBrush)
+                brush.transform = maskMatrix
+                brush.applyTo(size, maskPaint, 1f)
+                stripes.applyTo(size, stripePaint, 1f)
+                combined.shader = CompositeShader(
+                    checkNotNull(stripePaint.shader), checkNotNull(maskPaint.shader), BlendMode.DstIn,
+                )
+                combined.alpha = alpha
+                drawContext.canvas.drawRect(-period, 0f, size.width, size.height, combined)
             }
         }
         clipRect(0f, 0f, width, height) {
-            if (previous == null || state.selectionMode == 0) {
+            if (image != null) {
+                if (previous == null) {
+                    shade(image)
+                } else {
+                    // The incoming shape is binary. Preserve fractional coverage wherever it leaves the
+                    // previous selection unchanged, and fully mask the discarded part of an intersection/cut.
+                    val intersect = state.selectionMode == 3
+                    clipPath(path, if (intersect) ClipOp.Intersect else ClipOp.Difference) { shade(image) }
+                    if (state.selectionMode != 1) {
+                        clipPath(path, if (intersect) ClipOp.Difference else ClipOp.Intersect) { shade() }
+                    }
+                }
+            } else if (previous == null || state.selectionMode == 0) {
                 clipPath(path, ClipOp.Difference) { shade() }
             } else if (state.selectionMode == 1) {
                 clipPath(previous, ClipOp.Difference) { clipPath(path, ClipOp.Difference) { shade() } }

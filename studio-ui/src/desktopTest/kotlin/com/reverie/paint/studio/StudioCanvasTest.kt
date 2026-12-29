@@ -31,6 +31,10 @@ import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.studio.home.CursorPreferences
 import kotlinx.coroutines.Dispatchers
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.ImageInfo
 import kotlin.test.*
 
 class StudioCanvasTest {
@@ -1326,6 +1330,68 @@ class StudioCanvasTest {
             assertTrue((399..401).any { guides[it, 250].red > guides[it, 250].green })
             state.guides = StudioGuides()
             assertEquals(Color.Black, pixels()[400, 250])
+        }
+    }
+
+    @Test fun featheredSelectionStripesUseFractionalCoverageInTheCanvasAndCombinedPreviews() {
+        state.tool = StudioTool.Select
+        state.appearance.speed = UiAnimationSpeed.OFF
+        state.document = state.document.copy(selection = CanvasArea(256, 0, 768, 640))
+        // Same A8 transfer as the engine. Each band covers one quarter of the document at any zoom.
+        fun overlay(vararg inverse: Int): ImageBitmap {
+            val bitmap = Bitmap()
+            val bytes = ByteArray(16 * 10) { inverse[(it % 16) / 4].toByte() }
+            assertTrue(bitmap.installPixels(ImageInfo(16, 10, ColorType.ALPHA_8, ColorAlphaType.PREMUL), bytes, 16))
+            return bitmap.setImmutable().asComposeImageBitmap()
+        }
+        state.selectionMaskImage = overlay(255, 191, 127, 0)
+        ImageComposeScene(900, 700, Density(1f), coroutineContext = Dispatchers.Unconfined) {
+            StudioCanvas(state, input, { drawDisplayTiles(tiles, it) })
+        }.withScene { scene ->
+            val pixels = scene.pixelSampler()
+            pixels()
+            state.viewport.reset(actual = true)
+            // Pick the same stripe phase in each band, away from outlines and tile boundaries.
+            fun PixelMap.darkness(x: Int, y: Int = 350) = 1f - this[x, y].red
+            val original = pixels()
+            val full = original.darkness(144)
+            assertTrue(full > .05f)
+            assertEquals(full * .75f, original.darkness(360), .01f)
+            assertEquals(full * .5f, original.darkness(540), .01f)
+            assertEquals(0f, original.darkness(756))
+            state.viewport.mirror()
+            val mirrored = pixels()
+            assertEquals(0f, mirrored.darkness(144))
+            assertEquals(full, mirrored.darkness(756), .01f)
+            state.viewport.rotateQuarter(true)
+            val rotated = pixels()
+            assertEquals(0f, rotated.darkness(450, 44))
+            assertTrue(rotated.darkness(450, 656) > .05f)
+            state.viewport.reset(actual = true)
+            state.selectionPreview = CanvasArea(512, 200, 200, 240)
+            state.selectionMode = 1
+            val added = pixels()
+            assertEquals(0f, added.darkness(540))
+            assertEquals(full * .75f, added.darkness(360), .01f)
+            state.selectionMode = 2
+            val cut = pixels()
+            assertEquals(full, cut.darkness(540), .01f)
+            assertEquals(full * .75f, cut.darkness(360), .01f)
+            state.selectionMode = 3
+            val overlap = pixels()
+            assertEquals(full * .5f, overlap.darkness(540), .01f)
+            assertEquals(full, overlap.darkness(360), .01f)
+            // Color previews are already merged by the engine, regardless of the selected combine mode.
+            state.tool = StudioTool.MagicWand
+            state.colorPreviewVisible = true
+            state.selectionPreviewMask = overlay(255, 0, 191, 255)
+            val preview = pixels()
+            assertEquals(0f, preview.darkness(360))
+            assertEquals(full * .75f, preview.darkness(540), .01f)
+            state.selectionPreview = null
+            state.colorPreviewVisible = false
+            state.selectionPreviewMask = null
+            assertEquals(original.darkness(540), pixels().darkness(540), .01f)
         }
     }
 
