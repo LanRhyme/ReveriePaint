@@ -15,4 +15,10 @@
     <string name="gesture_action_rotate_hold">按住轉轉畫布喵</string>
     <string name="gesture_action_rotate_hold_desc">按住再滑動就能轉動畫布，抬爪就停下喵</string>
     <string name="gesture_mappings_title">快捷手势映射</string>
+    <string name="gesture_action_select_layer_at_point">爪爪点选图层</string>
+    <string name="gesture_action_select_layer_at_point_desc">双击爪爪位置，找出这里有内容的图层并切过去喵</string>
+    <string name="canvas_toast_no_layer_content">这里没检测到图层内容喵</string>
+    <string name="shortcut_def_layer_pick">选中爪尖下的图层</string>
+    <string name="shortcut_pick_hint">点一下画布选图层喵</string>
+    <string name="gesture_layer_pick_hold_desc">长按爪爪位置，找出这里有内容的图层并切过去喵</string>
 </resources>

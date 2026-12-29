@@ -2804,8 +2804,6 @@
     <string name="gesture_action_fit_canvas_desc">キャンバスを画面中央に配置し全体が表示されるサイズに合わせる</string>
     <string name="gesture_action_clear_layer">レイヤーを消去</string>
     <string name="gesture_action_clear_layer_desc">選択中のレイヤーの内容を消去</string>
-    <string name="gesture_action_select_layer_at_point">タップ位置のレイヤー選択</string>
-    <string name="gesture_action_select_layer_at_point_desc">ダブルタップした位置に描画内容があるレイヤーを検索して切り替えます</string>
     <string name="gesture_action_flip_canvas_h">キャンバスを左右反転</string>
     <string name="gesture_action_flip_canvas_h_desc">キャンバス表示を一時的に左右反転します</string>
     <string name="gesture_action_flip_canvas_v">キャンバスを上下反転</string>
@@ -2833,8 +2831,6 @@
     <string name="gesture_trigger_single_finger_touch_slide">1本指タッチ＆スライド</string>
     <string name="gesture_trigger_single_finger_touch_slide_desc">画面にタッチしてメニューを開き、目的の方向にスライドして素早く操作を実行。タップで常時表示（1本指でのキャンバス移動は無効になります）</string>
     <string name="gesture_trigger_single_finger_double_tap">1本指ダブルタップ</string>
-    <string name="canvas_toast_no_layer_content">レイヤーの描画内容が検出されませんでした</string>
-    <string name="layer_select_popup_title">タップ位置のレイヤー</string>
     <string name="gesture_trigger_two_finger_tap">2本指タップ</string>
     <string name="gesture_trigger_two_finger_double_tap">2本指ダブルタップ</string>
     <string name="gesture_trigger_two_finger_long_press">2本指長押し</string>
@@ -5004,7 +5000,6 @@
     <string name="shortcut_def_layer_mask_apply">マスクを適用</string>
     <string name="shortcut_def_layer_flip_h">現在のレイヤーを左右反転</string>
     <string name="shortcut_def_layer_flip_v">現在のレイヤーを上下反転</string>
-    <string name="shortcut_def_layer_pick">ペン先の下のレイヤーを選択</string>
     <string name="shortcut_def_layer_opacity_inc">レイヤーの不透明度を 10% 上げる</string>
     <string name="shortcut_def_layer_opacity_dec">レイヤーの不透明度を 10% 下げる</string>
     <string name="shortcut_def_selection_replace">選択範囲を置き換え</string>
@@ -5030,7 +5025,6 @@
     <string name="shortcut_filter_controls">フィルタ操作</string>
     <string name="shortcut_filter_groups">カテゴリを開く</string>
     <string name="shortcut_no_frame">先にタイムラインでキーフレームを選択してください</string>
-    <string name="shortcut_pick_hint">キャンバスをタップしてレイヤーを選択</string>
     <string name="shortcut_zoom_hint">ペン先を中心に拡大縮小 · 長押しで連続調整</string>
     <string name="shortcut_bind_tab">操作の割り当て</string>
     <string name="shortcut_mod_tab">修飾キー</string>

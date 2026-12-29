@@ -107,7 +107,10 @@ fun StudioWorkspace(
                         state, canvasInput, tiles, modifier = if (glass != null) Modifier.hazeSource(glass) else Modifier,
                         hiddenPointer = cursors.hidden, edit = edit,
                     )
-                    if (edit == null) StudioToolPreviewOverlay(state, Modifier.align(Alignment.Center))
+                    if (edit == null) {
+                        StudioToolPreviewOverlay(state, Modifier.align(Alignment.Center))
+                        StudioLayerHitPopup(state, onLayerEdit)
+                    }
                 }
                 if (edit != null) {
                     if (edit is StudioCanvasTransform) StudioActionToast(state)

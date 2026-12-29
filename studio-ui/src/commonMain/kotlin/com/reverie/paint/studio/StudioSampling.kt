@@ -15,7 +15,7 @@ import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
 
 enum class CanvasLongPress(val id: String) {
-    None("none"), Eyedropper("eyedropper"), RotateHold("rotate_hold");
+    None("none"), Eyedropper("eyedropper"), SelectLayer("select_layer_at_point"), RotateHold("rotate_hold");
 
     companion object {
         fun fromId(id: String?): CanvasLongPress? = entries.firstOrNull { it.id == id }

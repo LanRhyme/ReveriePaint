@@ -15,4 +15,10 @@
     <string name="gesture_action_rotate_hold">長押しでキャンバス回転</string>
     <string name="gesture_action_rotate_hold_desc">長押ししてからスライドするとキャンバスを回転し、離すと終了します</string>
     <string name="gesture_mappings_title">ショートカットジェスチャー設定</string>
+    <string name="gesture_action_select_layer_at_point">タップ位置のレイヤー選択</string>
+    <string name="gesture_action_select_layer_at_point_desc">ダブルタップした位置に描画内容があるレイヤーを検索して切り替えます</string>
+    <string name="canvas_toast_no_layer_content">レイヤーの描画内容が検出されませんでした</string>
+    <string name="shortcut_def_layer_pick">ペン先の下のレイヤーを選択</string>
+    <string name="shortcut_pick_hint">キャンバスをタップしてレイヤーを選択</string>
+    <string name="gesture_layer_pick_hold_desc">長押しした位置に描画内容があるレイヤーを選択します</string>
 </resources>

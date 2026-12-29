@@ -280,18 +280,21 @@ fun PaintingGestureActionOption(
 }
 
 private val CanvasLongPress.label get() = when (this) {
+    CanvasLongPress.SelectLayer -> Res.string.gesture_action_select_layer_at_point
     CanvasLongPress.Eyedropper -> Res.string.gesture_action_eyedropper
     CanvasLongPress.RotateHold -> Res.string.gesture_action_rotate_hold
     CanvasLongPress.None -> Res.string.gesture_action_none
 }
 
 private val CanvasLongPress.description get() = when (this) {
+    CanvasLongPress.SelectLayer -> Res.string.gesture_layer_pick_hold_desc
     CanvasLongPress.Eyedropper -> Res.string.gesture_action_eyedropper_desc
     CanvasLongPress.RotateHold -> Res.string.gesture_action_rotate_hold_desc
     CanvasLongPress.None -> Res.string.gesture_action_none
 }
 
 private val CanvasLongPress.icon get() = when (this) {
+    CanvasLongPress.SelectLayer -> Res.drawable.ic_layers
     CanvasLongPress.Eyedropper -> Res.drawable.ic_picker
     CanvasLongPress.RotateHold -> Res.drawable.ic_rotate_cw
     CanvasLongPress.None -> Res.drawable.ic_x
@@ -308,7 +311,7 @@ private fun StudioLongPressSetting(sampling: StudioSampling) {
     ) { choosing = true }
     if (choosing) {
         PaintingGestureActionPicker(trigger, onDismiss = { choosing = false }) {
-            for (action in listOf(CanvasLongPress.Eyedropper, CanvasLongPress.RotateHold, CanvasLongPress.None)) {
+            for (action in listOf(CanvasLongPress.Eyedropper, CanvasLongPress.SelectLayer, CanvasLongPress.RotateHold, CanvasLongPress.None)) {
                 PaintingGestureActionOption(
                     stringResource(action.label), stringResource(action.description), painterResource(action.icon),
                     selected = current == action,

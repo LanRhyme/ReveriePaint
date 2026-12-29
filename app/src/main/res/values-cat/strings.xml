@@ -2890,8 +2890,6 @@
     <string name="gesture_action_fit_canvas_desc">将画布视图居中并缩放至适合屏幕喵</string>
     <string name="gesture_action_clear_layer">扫干净当前图层</string>
     <string name="gesture_action_clear_layer_desc">快快扫光当前图层喵~</string>
-    <string name="gesture_action_select_layer_at_point">爪爪点选图层</string>
-    <string name="gesture_action_select_layer_at_point_desc">双击爪爪位置，找出这里有内容的图层并切过去喵</string>
     <string name="gesture_action_flip_canvas_h">水平翻转画布</string>
     <string name="gesture_action_flip_canvas_h_desc">临时水平镜像翻转画布视图喵 (=｀ω´=)</string>
     <string name="gesture_action_flip_canvas_v">垂直翻转画布</string>
@@ -2919,8 +2917,6 @@
     <string name="gesture_trigger_single_finger_touch_slide">单指点击与滑动</string>
     <string name="gesture_trigger_single_finger_touch_slide_desc">手指按在屏上展开菜单，朝目标方向滑就直接盲操触发；单击也会常驻展示（会关掉单指平移画布）</string>
     <string name="gesture_trigger_single_finger_double_tap">单指双击</string>
-    <string name="canvas_toast_no_layer_content">这里没检测到图层内容喵</string>
-    <string name="layer_select_popup_title">触点图层</string>
     <string name="gesture_trigger_two_finger_tap">双指轻点</string>
     <string name="gesture_trigger_two_finger_double_tap">双指双击</string>
     <string name="gesture_trigger_two_finger_long_press">双指长按</string>
@@ -4999,7 +4995,6 @@
     <string name="shortcut_def_layer_mask_apply">应用蒙版</string>
     <string name="shortcut_def_layer_flip_h">水平翻转当前图层</string>
     <string name="shortcut_def_layer_flip_v">垂直翻转当前图层</string>
-    <string name="shortcut_def_layer_pick">选中爪尖下的图层</string>
     <string name="shortcut_def_layer_opacity_inc">图层不透明度增加 10%</string>
     <string name="shortcut_def_layer_opacity_dec">图层不透明度降低 10%</string>
     <string name="shortcut_def_selection_replace">替换选区</string>
@@ -5025,7 +5020,6 @@
     <string name="shortcut_filter_controls">滤镜操作</string>
     <string name="shortcut_filter_groups">分类入口</string>
     <string name="shortcut_no_frame">先在时间轴选中关键帧喵</string>
-    <string name="shortcut_pick_hint">点一下画布选图层喵</string>
     <string name="shortcut_zoom_hint">围绕笔尖缩放 · 按住可以连续调喵</string>
     <string name="shortcut_bind_tab">操作绑定</string>
     <string name="shortcut_mod_tab">修饰键</string>

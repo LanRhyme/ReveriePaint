@@ -22,4 +22,5 @@
     <string name="canvas_toast_filter_not_drawable">滤镜图层不可直接绘制，请在普通图层绘制或栅格化</string>
     <string name="canvas_toast_layer_locked">图层已锁定，无法编辑</string>
     <string name="canvas_toast_layer_hidden">图层已隐藏，无法编辑</string>
+    <string name="layer_select_popup_title">触点图层</string>
 </resources>

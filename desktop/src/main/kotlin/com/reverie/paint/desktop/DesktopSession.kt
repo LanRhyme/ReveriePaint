@@ -4,6 +4,7 @@ package com.reverie.paint.desktop
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.model.GradientHandleId
@@ -649,7 +650,10 @@ internal class DesktopSession(
         state.commitGradient()
         state.layerOpacity.cancel()
         if (!historyStep) state.history.dismiss()
-        if (leave) references.flush(source)
+        if (leave) {
+            state.layerHit.dismiss()
+            references.flush(source)
+        }
         if (exclusive || historyStep) state.layerFlash.cancel()
         if (exclusive) {
             pendingCanvas = loading
@@ -1370,6 +1374,23 @@ internal class DesktopSession(
         workerDocument == original && Core.selectLasso(points, mode)
     }
 
+    override fun selectLayerAtPoint(anchor: Offset, x: Float, y: Float) {
+        if (disposed || state.busy || drawing || error != null || !anchor.isFinite ||
+            !x.isFinite() || !y.isFinite() || state.typography.active || state.gradientDraft.active
+        ) return
+        val original = publishedDocument ?: return
+        val ticket = state.layerHit.begin()
+        submit {
+            // Indices and cached thumbnails are meaningful only for this exact publication.
+            if (workerDocument !== original) return@submit
+            val hits = Core.findLayersAtPoint(x.toInt(), y.toInt(), 4).toList()
+            publish {
+                if (publishedDocument !== original || drawing || error != null) return@publish
+                if (state.layerHit.complete(ticket, anchor, hits) && hits.isEmpty()) state.noLayerAtPoint()
+            }
+        }
+    }
+
     override fun longPressPick(x: Float, y: Float) {
         if (disposed || state.busy || drawing || error != null || !x.isFinite() || !y.isFinite()) return
         state.history.dismiss()
@@ -2074,6 +2095,7 @@ internal class DesktopSession(
         state.onGradientFinish = { state.gradientDraft.clear() }
         state.onGradientStyleChanged = {}
         disposed = true
+        state.layerHit.dismiss()
         state.layerOpacity.cancel()
         state.layerOpacity.onPreview = {}
         opacity.clear()

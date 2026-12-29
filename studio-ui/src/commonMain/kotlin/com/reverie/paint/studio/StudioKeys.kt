@@ -14,6 +14,11 @@ fun StudioState.zoomFromShortcut(increase: Boolean) = keyboard.zoom(increase)
 
 /** Release captured drags before handling Escape in any panel or in the active tool. */
 fun StudioState.cancelShortcutDrag(): Boolean {
+    if (layerHit.visible || layerHit.waiting) {
+        layerHit.dismiss()
+        if (actions.message == Res.string.shortcut_pick_hint) actions.message = null
+        return true
+    }
     if (!keyboard.zooming && !keyboard.resizing && !keyboard.drag.canDismiss) return false
     keyboard.cancel()
     return true

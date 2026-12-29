@@ -2799,8 +2799,6 @@
     <string name="gesture_action_fit_canvas_desc">將畫布檢視居中並縮放至適合螢幕</string>
     <string name="gesture_action_clear_layer">清除當前圖層</string>
     <string name="gesture_action_clear_layer_desc">快速清空當前選中圖層內容</string>
-    <string name="gesture_action_select_layer_at_point">點選圖層</string>
-    <string name="gesture_action_select_layer_at_point_desc">按兩下觸點位置檢索並切換該位置包含內容的圖層</string>
     <string name="gesture_action_flip_canvas_h">水平翻轉畫布</string>
     <string name="gesture_action_flip_canvas_h_desc">臨時水平鏡像翻轉畫布視圖</string>
     <string name="gesture_action_flip_canvas_v">垂直翻轉畫布</string>
@@ -2828,8 +2826,6 @@
     <string name="gesture_trigger_single_finger_touch_slide">單指點選與滑動</string>
     <string name="gesture_trigger_single_finger_touch_slide_desc">手指觸屏展開選單，划向目標方向直接盲操觸發；單擊仍可常駐展示（將停用單指平移畫布）</string>
     <string name="gesture_trigger_single_finger_double_tap">單指按兩下</string>
-    <string name="canvas_toast_no_layer_content">未偵測到圖層內容</string>
-    <string name="layer_select_popup_title">觸點圖層</string>
     <string name="gesture_trigger_two_finger_tap">雙指輕點</string>
     <string name="gesture_trigger_two_finger_double_tap">雙指雙擊</string>
     <string name="gesture_trigger_two_finger_long_press">雙指長按</string>
@@ -5001,7 +4997,6 @@
     <string name="shortcut_def_layer_mask_apply">套用蒙版</string>
     <string name="shortcut_def_layer_flip_h">水平翻轉目前圖層</string>
     <string name="shortcut_def_layer_flip_v">垂直翻轉目前圖層</string>
-    <string name="shortcut_def_layer_pick">選取筆尖下方的圖層</string>
     <string name="shortcut_def_layer_opacity_inc">圖層不透明度增加 10%</string>
     <string name="shortcut_def_layer_opacity_dec">圖層不透明度降低 10%</string>
     <string name="shortcut_def_selection_replace">替換選區</string>
@@ -5027,7 +5022,6 @@
     <string name="shortcut_filter_controls">濾鏡操作</string>
     <string name="shortcut_filter_groups">分類入口</string>
     <string name="shortcut_no_frame">請先在時間軸選取關鍵幀</string>
-    <string name="shortcut_pick_hint">點按畫布選擇圖層</string>
     <string name="shortcut_zoom_hint">以筆尖為中心縮放 · 按住可連續調整</string>
     <string name="shortcut_bind_tab">操作綁定</string>
     <string name="shortcut_mod_tab">修飾鍵</string>

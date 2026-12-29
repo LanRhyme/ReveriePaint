@@ -111,6 +111,7 @@ enum class Command(
     Clear("layer_clear", Res.string.clear_layer, "Delete"),
     SelectAll("select_all", Res.string.shortcut_def_select_all, "Ctrl+A"),
     SelectAllCanvas("select_all_canvas", Res.string.shortcut_def_select_all_canvas),
+    PickLayer("layer_pick", Res.string.shortcut_def_layer_pick),
     LayerToSelection("layer_to_selection", Res.string.shortcut_def_layer_to_selection),
     ExpandSelection("selection_expand", Res.string.shortcut_def_selection_expand),
     ContractSelection("selection_contract", Res.string.shortcut_def_selection_contract),
@@ -305,6 +306,7 @@ class StudioState {
         get() = snapshot
         set(value) {
             if (markedLayerIds.isNotEmpty() && !snapshot.sameLayerMembership(value)) markedLayerIds = emptySet()
+            if (snapshot !== value) layerHit.dismiss()
             snapshot = value
             typography.syncLayer()
         }
@@ -312,6 +314,8 @@ class StudioState {
     val actions = StudioActions()
     val history = StudioHistory(actions)
     val layerFlash = StudioLayerFlash()
+    val layerHit = StudioLayerHit()
+    fun noLayerAtPoint() = actions.show(Res.string.canvas_toast_no_layer_content, Res.drawable.ic_layers)
     val layerOpacity = StudioLayerOpacity(this)
     val panelEvasion = StudioPanelEvasion(this)
     internal var windows by mutableStateOf(WorkspaceWindows())
@@ -763,6 +767,8 @@ class StudioState {
         Command.ResetLayout -> !studio || !workspace.locked
         Command.Undo -> typography.active || gradientDraft.active || document.canUndo || lasso.count > 0 || quickShape.active
         Command.Redo -> !typography.active && !gradientDraft.active && document.canRedo
+        Command.PickLayer -> document.layers.isNotEmpty() && !typography.active && !gradientDraft.active &&
+            !quickShape.active && !lasso.active
         Command.Transform -> transformTargets().isNotEmpty()
         Command.FlipLayerH, Command.FlipLayerV ->
             document.editable && document.current?.targetAlphaLocked == false

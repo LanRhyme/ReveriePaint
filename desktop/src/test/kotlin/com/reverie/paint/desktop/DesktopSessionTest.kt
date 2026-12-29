@@ -38,6 +38,7 @@ import com.reverie.paint.studio.*
 import com.reverie.paint.studio.create.TemplateDetails
 import com.reverie.paint.studio.home.HomeArtwork
 import com.reverie.paint.studio.resources.Res
+import com.reverie.paint.studio.resources.canvas_toast_no_layer_content
 import com.reverie.paint.studio.resources.reference_cache_failed
 import com.reverie.paint.studio.resources.file_error
 import com.reverie.paint.studio.resources.file_issue_changed
@@ -4340,6 +4341,88 @@ class DesktopSessionTest {
         assertEquals(0x8000ff00.toInt(), pixel(100, 450))
         edit { command(Command.Undo) }
         assertFalse(state.document.modified)
+    }
+
+    @Test
+    fun layerAtPointListsTheStackOutsideTheSelectionWithoutEditingInkOrHistory() {
+        fun paint(color: Color) = edit {
+            state.color = color
+            state.diameter = 16f
+            down(32f, 36f, 1f, StudioTool.Brush)
+            up()
+        }
+        paint(Color.Red)
+        edit { command(Command.AddLayer) }
+        paint(Color.Blue)
+        edit {
+            down(150f, 150f, 1f, StudioTool.Select)
+            move(200f, 200f, 1f)
+            up()
+        }
+        val original = state.document
+        val selection = assertNotNull(original.selection)
+        val anchor = Offset(821.5f, 260.25f)
+        edit { selectLayerAtPoint(anchor, 32.5f, 36.5f) }
+        assertTrue(state.layerHit.visible)
+        assertEquals(anchor, state.layerHit.anchor)
+        assertEquals(listOf(1, 0), state.layerHit.indices)
+        state.layerHit.indices.forEach { assertNotNull(state.document.layers[it].preview) }
+        assertSame(original, state.document)
+        assertEquals(Color.Blue.toArgb(), pixel(32, 36))
+        assertFalse(session.drawing)
+        edit {
+            val lower = state.layerHit.indices.last()
+            state.layerHit.dismiss()
+            layer(LayerEdit.Select(lower))
+        }
+        assertEquals(0, state.document.active)
+        assertEquals(selection, state.document.selection)
+        assertEquals(Color.Blue.toArgb(), pixel(32, 36))
+        edit { command(Command.Undo) }
+        assertNull(state.document.selection)
+        assertEquals(Color.Blue.toArgb(), pixel(32, 36))
+    }
+
+    @Test
+    fun layerAtPointIgnoresDismissedSupersededAndStaleRequestsIncludingMisses() {
+        val anchor = Offset(301f, 202f)
+        edit {
+            down(32f, 36f, 1f, StudioTool.Brush)
+            up()
+        }
+        // The EDT cannot publish either worker result until both requests have been made.
+        edit {
+            selectLayerAtPoint(Offset.Zero, 800f, 450f)
+            selectLayerAtPoint(anchor, 32f, 36f)
+        }
+        assertEquals(listOf(0), state.layerHit.indices)
+        assertEquals(anchor, state.layerHit.anchor)
+        assertTrue(state.layerHit.visible)
+        assertNotEquals(Res.string.canvas_toast_no_layer_content, state.actions.message)
+        edit {
+            selectLayerAtPoint(anchor, 32f, 36f)
+            state.layerHit.dismiss()
+        }
+        assertFalse(state.layerHit.visible)
+        edit {
+            layer(LayerEdit.Rename(0, "Replaced"))
+            selectLayerAtPoint(anchor, 32f, 36f)
+        }
+        assertFalse(state.layerHit.visible)
+        event {
+            session.selectLayerAtPoint(anchor, 800f, 450f)
+            session.create(1050, 580, transparent = true)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertFalse(state.layerHit.visible)
+        assertNotEquals(Res.string.canvas_toast_no_layer_content, state.actions.message)
+        val blank = state.document
+        edit { selectLayerAtPoint(anchor, 32f, 36f) }
+        assertFalse(state.layerHit.visible)
+        assertEquals(Res.string.canvas_toast_no_layer_content, state.actions.message)
+        assertSame(blank, state.document)
+        assertFalse(state.document.canUndo)
     }
 
     @Test

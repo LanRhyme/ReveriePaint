@@ -83,6 +83,11 @@ internal class StudioKeyboard(private val state: StudioState) {
         view.shortcutZoom.point(x, y, view.width, view.height, if (lifted) now else 0L)
     }
 
+    fun hasCanvasPoint(): Boolean {
+        val view = state.viewport
+        return view.shortcutZoom.hasPoint(view.width, view.height, now)
+    }
+
     fun zoom(increase: Boolean) {
         val command = if (increase) Command.ZoomIn else Command.ZoomOut
         if (contact || last == null || lastAction != command) return
@@ -136,6 +141,7 @@ internal class StudioKeyboard(private val state: StudioState) {
 
     /** Focus loss, cancellation and canvas disposal must leave no captures behind. */
     fun cancel() {
+        state.layerHit.cancelRequest()
         sizeDrag?.let { state.restoreActiveDiameter(it.requested) }
         sizeDrag = null
         state.viewport.shortcutZoom.reset()

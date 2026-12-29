@@ -15,4 +15,10 @@
     <string name="gesture_select_action_title">选择手势操作</string>
     <string name="gesture_trigger_single_finger_long_press">单指长按</string>
     <string name="gesture_mappings_title">快捷手势映射</string>
+    <string name="gesture_action_select_layer_at_point">点选图层</string>
+    <string name="gesture_action_select_layer_at_point_desc">双击触点位置检索并切换该位置包含内容的图层</string>
+    <string name="canvas_toast_no_layer_content">未检测到图层内容</string>
+    <string name="shortcut_def_layer_pick">选中笔尖下的图层</string>
+    <string name="shortcut_pick_hint">点按画布选择图层</string>
+    <string name="gesture_layer_pick_hold_desc">长按画布，从触点处有内容的图层中选择</string>
 </resources>

@@ -22,4 +22,5 @@
     <string name="canvas_toast_filter_not_drawable">フィルタレイヤーには直接描画できません。通常レイヤーで描画するかラスタライズしてください</string>
     <string name="canvas_toast_layer_locked">レイヤーがロックされているため編集できません</string>
     <string name="canvas_toast_layer_hidden">レイヤーが非表示のため編集できません</string>
+    <string name="layer_select_popup_title">タップ位置のレイヤー</string>
 </resources>

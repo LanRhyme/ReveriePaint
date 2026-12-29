@@ -413,6 +413,7 @@ internal class DesktopController(
                 val increase = command == Command.ZoomIn
                 if (fromPanel) view.zoom(increase) else state.zoomFromShortcut(increase)
             }
+            Command.PickLayer -> state.pickLayerFromShortcut(session)
             Command.Fit -> view.fitCanvas()
             Command.ActualSize -> view.actualSize()
             Command.RotateLeft -> view.rotate(false)

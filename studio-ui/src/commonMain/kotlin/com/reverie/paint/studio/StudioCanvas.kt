@@ -14,6 +14,7 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -61,6 +62,7 @@ interface CanvasInput {
     val enclosePreview: FreehandPath? get() = null
     fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long = 0L, density: Float = 1f)
     fun longPressPick(x: Float, y: Float) = down(x, y, 1f, StudioTool.Picker)
+    fun selectLayerAtPoint(anchor: Offset, x: Float, y: Float) {}
     fun move(x: Float, y: Float, pressure: Float, time: Long = 0L)
     fun up()
     fun cancel()
@@ -153,6 +155,7 @@ fun StudioCanvas(
             .studioCanvasBackdrop(state)
             .onGloballyPositioned {
                 state.panelEvasion.origin = it.positionInRoot()
+                state.layerHit.origin = it.positionInWindow()
                 edit?.canvasOrigin = state.panelEvasion.origin
             }
             .onSizeChanged {
@@ -286,7 +289,7 @@ internal fun rememberChecker(): Brush {
     }
 }
 
-private enum class Gesture { None, Pan, Rotate, HoldRotate, Zoom, Size, Guide, Pending, Draw }
+private enum class Gesture { None, LayerPick, Pan, Rotate, HoldRotate, Zoom, Size, Guide, Pending, Draw }
 
 /** Keep only the original sample. Crossing the screen-space slop starts the stroke at that point. */
 internal class PendingCanvasPress(
@@ -361,6 +364,12 @@ private fun Modifier.canvasInput(
                             continue
                         }
                         state.keyboard.pendingPress = null
+                        if (pending.action == CanvasLongPress.SelectLayer) {
+                            gesture = Gesture.LayerPick
+                            cursor.clear()
+                            state.pickAtCanvasPoint(input, pending.point)
+                            continue
+                        }
                         if (pending.action == CanvasLongPress.RotateHold) {
                             holdRotation = CanvasHoldRotation(viewport, pending.point, pending.time, density, longPress = true)
                             gesture = Gesture.HoldRotate
@@ -372,6 +381,14 @@ private fun Modifier.canvasInput(
                         input.longPressPick(doc[0], doc[1])
                         longPicking = true
                         gesture = Gesture.Draw
+                        continue
+                    }
+                    if (gesture == Gesture.LayerPick) {
+                        if (event.changes.none { it.pressed } || !state.keyboard.contact) {
+                            gesture = Gesture.None
+                            state.keyboard.up()
+                        }
+                        event.changes.forEach { it.consume() }
                         continue
                     }
                     val draft = state.quickShape
@@ -493,6 +510,17 @@ private fun Modifier.canvasInput(
                     }
                     if (change.changedToDown()) {
                         state.layerFlash.cancel()
+                        val pickingLayer = state.layerHit.waiting
+                        state.layerHit.cancelRequest()
+                        if (pickingLayer) {
+                            state.actions.message = null
+                            state.keyboard.down(state.tool)
+                            cursor.clear()
+                            gesture = Gesture.LayerPick
+                            state.pickAtCanvasPoint(input, point)
+                            change.consume()
+                            continue
+                        }
                         pointer = change.id
                         last = point
                         val keys = event.keyboardModifiers

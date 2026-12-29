@@ -22,4 +22,5 @@
     <string name="canvas_toast_filter_not_drawable">Cannot paint directly on filter layer, rasterize first</string>
     <string name="canvas_toast_layer_locked">Layer is locked and cannot be edited</string>
     <string name="canvas_toast_layer_hidden">Layer is hidden and cannot be edited</string>
+    <string name="layer_select_popup_title">Layers at Point</string>
 </resources>

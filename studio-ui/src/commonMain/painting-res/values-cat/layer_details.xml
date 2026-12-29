@@ -22,4 +22,5 @@
     <string name="canvas_toast_filter_not_drawable">滤镜图层不能直接画，在普通图层画或者先栅格化喵</string>
     <string name="canvas_toast_layer_locked">这层被爪爪按住了，改不了喵 (´･ω･`)</string>
     <string name="canvas_toast_layer_hidden">这层藏起来了，改不了喵 (´･ω･`)</string>
+    <string name="layer_select_popup_title">触点图层</string>
 </resources>

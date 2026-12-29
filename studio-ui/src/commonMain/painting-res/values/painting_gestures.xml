@@ -15,4 +15,10 @@
     <string name="gesture_select_action_title">Select Gesture Action</string>
     <string name="gesture_trigger_single_finger_long_press">Single-Finger Long Press</string>
     <string name="gesture_mappings_title">Gesture Shortcuts</string>
+    <string name="gesture_action_select_layer_at_point">Select Layer at Point</string>
+    <string name="gesture_action_select_layer_at_point_desc">Double-tap to find and switch between layers with content at that point</string>
+    <string name="canvas_toast_no_layer_content">No layer content detected</string>
+    <string name="shortcut_def_layer_pick">Pick layer under pen</string>
+    <string name="shortcut_pick_hint">Tap the canvas to pick a layer</string>
+    <string name="gesture_layer_pick_hold_desc">Press and hold to choose a layer with content at that point</string>
 </resources>
