@@ -239,7 +239,6 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     var onPolyPoint: ((Offset) -> Unit)? = null
     var onPolyPopPoint: (() -> Unit)? = null
     internal var isPolyPointPendingOnTouch = false
-    internal var shapeCreatedOnCurrentTouch = false
     internal var gradientCreatedOnCurrentTouch = false
     var onCropRect: ((Rect?) -> Unit)? = null
 
@@ -614,10 +613,6 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     internal var textSelectedBeforeDown: Boolean = false
     internal var textDraggedDuringGesture: Boolean = false
     internal var textPendingNewOnTap: Boolean = false
-
-    // 形状交互状态
-    internal var lastShapeTapTimeMs: Long = 0L
-    internal var lastShapeTapDocPos: Offset = Offset.Zero
 
     // 多次操作套索状态
     internal var lastLassoTapTimeMs = 0L

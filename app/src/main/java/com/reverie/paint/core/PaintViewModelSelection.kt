@@ -482,19 +482,7 @@ internal fun PaintViewModel.updateShapeFillMode(value: Int) {
 
 internal fun PaintViewModel.updateShapeKeepAspect(value: Boolean) {
     shapeKeepAspect = value
-    shapeState.keepAspect = value
-    if (value && shapeState.active) {
-        val isBoxShape = shapeState.type == ShapeType.RECT ||
-            shapeState.type == ShapeType.ROUNDED_RECT ||
-            shapeState.type == ShapeType.ELLIPSE
-        if (isBoxShape) {
-            val end = shapeState.p2
-            val start = shapeState.p1
-            val box = ShapeBox.fromCorners(Point2D(start.x, start.y), Point2D(end.x, end.y), shapeState.rotationDegrees)
-            val side = maxOf(box.width, box.height, 2f)
-            shapeState.setBox(box.resized(shapeState.effectivePivot, side, side))
-        }
-    }
+    shapeState.updateKeepAspect(value)
     saveToolOptions()
 }
 
@@ -1102,14 +1090,7 @@ internal fun PaintViewModel.commitActiveShape(duplicate: Boolean = false) {
             bitmap.recycle()
         }
     }
-    if (duplicate) {
-        state.centeredCopy = true
-        state.activeHandle = ShapeHandleId.NONE
-        state.dragNodes = emptyList()
-        state.isCreatingNewNode = false
-    } else {
-        state.clear()
-    }
+    if (duplicate) state.duplicate() else state.clear()
 }
 
 internal fun PaintViewModel.cancelActiveShape() {
@@ -1118,12 +1099,7 @@ internal fun PaintViewModel.cancelActiveShape() {
 }
 
 internal fun PaintViewModel.undoShapeNode() {
-    val state = shapeState
-    if (state.nodes.isNotEmpty()) {
-        state.nodes.removeAt(state.nodes.size - 1)
-        state.selectedNodeIndex = state.nodes.size - 1
-        showActionToast(R.string.toast_undo_vertex, R.drawable.ic_undo)
-    }
+    if (shapeState.undoNode()) showActionToast(R.string.toast_undo_vertex, R.drawable.ic_undo)
 }
 
 // ============================================================================

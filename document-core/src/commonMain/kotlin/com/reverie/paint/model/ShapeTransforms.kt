@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 
@@ -12,7 +13,7 @@ enum class ShapePivot(val u: Float, val v: Float) {
     BOTTOM_LEFT(0f, 1f), BOTTOM(0.5f, 1f), BOTTOM_RIGHT(1f, 1f),
 }
 
-internal data class ShapeBox(val center: Point2D, val width: Float, val height: Float, val angle: Float) {
+data class ShapeBox(val center: Point2D, val width: Float, val height: Float, val angle: Float) {
     val first get() = Point2D(center.x - width / 2, center.y - height / 2)
     val second get() = Point2D(center.x + width / 2, center.y + height / 2)
 
@@ -24,7 +25,7 @@ internal data class ShapeBox(val center: Point2D, val width: Float, val height: 
         val fixed = point(pivot)
         fun direction(p: Point2D) = atan2(p.y - fixed.y, p.x - fixed.x)
         if (touch == fixed || down == fixed) return this
-        val delta = Math.toDegrees((direction(touch) - direction(down)).toDouble()).toFloat()
+        val delta = ((direction(touch) - direction(down)) * (180.0 / PI)).toFloat()
         return copy(center = ShapeGeometry.rotatePoint(center, fixed, delta), angle = (angle + delta) % 360f)
     }
 
@@ -55,7 +56,7 @@ internal data class ShapeBox(val center: Point2D, val width: Float, val height: 
 }
 
 /** Each guide branch is a rigid transform, so the mapped X axis and handedness determine Y. */
-internal fun DrawingGuideConfig.shapeTransforms(width: Int, height: Int): List<FloatArray> {
+fun DrawingGuideConfig.shapeTransforms(width: Int, height: Int): List<FloatArray> {
     if (!assistedDrawing || mode != GuideMode.SYMMETRY || width <= 0 || height <= 0) return emptyList()
     val span = maxOf(width, height).toFloat()
     val origins = computeSymmetricPoints(Point2D(0f, 0f), width, height)
