@@ -41,7 +41,7 @@ import top.reverienook.revo.ui.*
 internal val LocalCreationLineHeight = staticCompositionLocalOf { TextUnit.Unspecified }
 
 @Composable
-private fun CreationLabel(
+internal fun CreationLabel(
     text: String,
     modifier: Modifier = Modifier,
     color: Color = Color.Unspecified,
@@ -316,9 +316,13 @@ fun CanvasDimensionsCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                val line = LocalCreationLineHeight.current
+                val field = Modifier.width(46.dp).heightIn(min = 24.dp)
+                // Align the readout with the unit without changing the number pad's text style.
                 PaintNumberField(
                     NumberInputSpec(ppi, MIN_CANVAS_DPI.toDouble()..MAX_CANVAS_DPI.toDouble(), unit = "DPI"),
-                    Modifier.width(46.dp).heightIn(min = 24.dp),
+                    if (line.isSp) field.height(with(LocalDensity.current) { line.toDp() })
+                        .wrapContentHeight(unbounded = true) else field,
                 ) { onPpiChange(it.toInt().toString()) }
                 CreationLabel(
                     text = "DPI",

@@ -7,6 +7,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -14,8 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -208,16 +211,34 @@ fun CanvasOption(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
+            CreationLabel(
                 title,
                 color = colors.text,
                 fontSize = if (compact) 12.sp else 13.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             if (!compact && hint.isNotBlank()) {
-                Text(hint, color = colors.subText, fontSize = 11.sp, lineHeight = 15.sp)
+                CanvasOptionHint(hint, colors.subText)
             }
         }
         RevoSwitch(checked = checked, onCheckedChange = null)
     }
+}
+
+@Composable
+private fun CanvasOptionHint(hint: String, color: Color) {
+    val fontSize = 11.sp
+    val line = 15.sp
+    val lineHeight = if (LocalCreationLineHeight.current.isSp) {
+        // Subtract only the extra leading Skia adds per line for the resolved fallback font.
+        // Keep the fractional line height when scaling and leave room for the glyphs.
+        val measurer = rememberTextMeasurer(cacheSize = 1)
+        val style = LocalTextStyle.current.copy(fontSize = fontSize, lineHeight = line)
+        val measured = measurer.measure(hint, style, maxLines = 1).size.height
+        with(LocalDensity.current) {
+            val extra = (measured - line.roundToPx()).coerceAtLeast(0)
+            if (extra == 0) line else (line.toPx() - extra).coerceAtLeast(fontSize.toPx()).toSp()
+        }
+    } else line
+    Text(hint, color = color, fontSize = fontSize, lineHeight = lineHeight)
 }

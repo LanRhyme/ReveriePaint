@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class)
 
 package com.reverie.paint.studio
 
@@ -11,6 +11,7 @@ import com.reverie.paint.model.TemplateCatalog
 import com.reverie.paint.studio.create.CanvasCreationPage
 import com.reverie.paint.studio.create.TemplateBrowser
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,12 +75,24 @@ class StudioCreateSceneTest {
             }
         }
 
-        private fun find(matches: (SemanticsConfiguration) -> Boolean): SemanticsNode {
+        private fun find(unmerged: Boolean = false, matches: (SemanticsConfiguration) -> Boolean): SemanticsNode {
             fun visit(node: SemanticsNode): SemanticsNode? =
                 if (matches(node.config)) node else node.children.firstNotNullOfOrNull(::visit)
             return assertNotNull(
-                scene.semanticsOwners.toList().asReversed().firstNotNullOfOrNull { visit(it.rootSemanticsNode) },
+                scene.semanticsOwners.toList().asReversed().firstNotNullOfOrNull {
+                    visit(if (unmerged) it.unmergedRootSemanticsNode else it.rootSemanticsNode)
+                },
             )
+        }
+
+        fun layout(id: StringResource): TextLayoutResult {
+            val label = runBlocking { getString(id) }
+            val text = find(unmerged = true) {
+                it.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text == label
+            }
+            val results = mutableListOf<TextLayoutResult>()
+            assertTrue(text.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results) == true)
+            return results.single()
         }
 
         private fun named(label: String) = find {
@@ -203,6 +216,43 @@ class StudioCreateSceneTest {
                 verify()
                 ui.click(Res.string.create_title)
                 assertEquals(Created(CanvasArea(0, 0, 2048, 2048), false, 72), ui.created)
+            }
+        }
+    }
+
+    @Test fun optionHintsKeepTheirLineHeightAfterChangingAnimationAndEditingDpi() {
+        val scales = listOf(Density(1f), Density(1f, 0.85f), Density(1f, 1.3f), Density(1.5f), Density(2f, 1.3f))
+        for (scale in scales) with(scale) {
+            Editor(810.dp.roundToPx(), 850.dp.roundToPx(), density = scale).use { ui ->
+                fun verify(animationHint: StringResource) {
+                    for (hint in listOf(Res.string.create_pigment_mixing_hint, animationHint)) {
+                        val layout = ui.layout(hint)
+                        assertFalse(layout.didOverflowHeight)
+                        for (index in 0 until layout.lineCount) {
+                            assertFalse(layout.isLineEllipsized(index))
+                            assertTrue(layout.getLineRight(index) <= layout.size.width + 1f)
+                        }
+                        assertEquals(layout.layoutInput.text.length, layout.getLineEnd(layout.lineCount - 1))
+                        assertEquals(layout.lineCount * 15.sp.roundToPx(), layout.size.height, scale.toString())
+                    }
+                    val pigment = ui.named(Res.string.pigment_mixing)
+                    val animation = ui.named(Res.string.home_quick_preset_animation)
+                    assertEquals(pigment.size.height, animation.size.height)
+                    assertEquals(
+                        pigment.positionInRoot.y + pigment.size.height + 12.dp.roundToPx(),
+                        ui.named(Res.string.transparent).positionInRoot.y,
+                    )
+                }
+                verify(Res.string.create_anim_single_frame)
+                ui.click("300")
+                ui.escape()
+                ui.click("72")
+                ui.click(Res.string.transparent)
+                ui.click(Res.string.pigment_mixing)
+                ui.click(Res.string.home_quick_preset_animation)
+                verify(Res.string.create_anim_timeline_active)
+                ui.click(Res.string.create_title)
+                assertEquals(Created(CanvasArea(0, 0, 1600, 1100), true, 72, true, true), ui.created)
             }
         }
     }
