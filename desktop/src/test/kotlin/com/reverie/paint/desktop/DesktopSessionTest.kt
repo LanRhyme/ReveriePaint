@@ -5501,6 +5501,10 @@ class DesktopSessionTest {
         press(Key.F7)
         assertNull(state.document.selection)
         assertFalse(state.available(Command.SaveSelection))
+        press(Key.F8)
+        assertNull(session.error)
+        assertNull(state.document.selection)
+        assertEquals(listOf(saved), state.savedSelections.items)
         event { session.editSavedSelection(SavedSelectionEdit.Load(saved.id, 0)) }
         waitForIo()
         assertNull(session.error)

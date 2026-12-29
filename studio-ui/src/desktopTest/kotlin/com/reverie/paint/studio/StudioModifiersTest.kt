@@ -17,6 +17,8 @@ import androidx.compose.ui.platform.WindowInfo
 import com.reverie.paint.model.ShortcutBehavior
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.workspace.RailFlow
+import com.reverie.paint.studio.resources.Res
+import com.reverie.paint.studio.resources.toast_selection_required
 import kotlin.test.*
 
 class StudioModifiersTest {
@@ -50,6 +52,35 @@ class StudioModifiersTest {
     private fun send(key: Key, release: Boolean = false, ctrl: Boolean = false, drawing: Boolean = false): Boolean {
         val event = KeyEvent(key, if (release) KeyEventType.KeyUp else KeyEventType.KeyDown, isCtrlPressed = ctrl)
         return studioKey(state, event, drawing, { cancelled = true }) { fail("Unexpected command") }
+    }
+
+    @Test fun savingWithoutASelectionShowsOneNoticePerPressAndRespectsInputGuards() {
+        state.document = StudioDocument(64, 32, listOf(StudioLayer(1L, "Ink", true, false, 255)), 0, false, false, false)
+        state.shortcuts = StudioShortcuts.decode("selection_save\tF8")
+        val saved = state.savedSelections
+        assertFalse(state.available(Command.SaveSelection))
+        state.editingText = true
+        assertFalse(send(Key.F8))
+        state.editingText = false
+        state.busy = true
+        assertFalse(send(Key.F8))
+        state.busy = false
+        assertFalse(send(Key.F8, drawing = true))
+        assertTrue(state.lasso.addVertex(state.document, Offset(1f, 1f)))
+        assertTrue(send(Key.F8))
+        send(Key.F8, release = true)
+        assertNull(saved.notice)
+        state.lasso.clear()
+
+        repeat(2) { index ->
+            assertTrue(send(Key.F8))
+            assertTrue(send(Key.F8))
+            send(Key.F8, release = true)
+            assertEquals(Res.string.toast_selection_required, saved.notice)
+            assertEquals(index + 1L, saved.serial)
+        }
+        assertFalse(saved.open)
+        assertTrue(saved.items.isEmpty())
     }
 
     @Test fun tapKeepsToolWhereasHoldingAndCancellingRestoreItUnlessManuallyChanged() {

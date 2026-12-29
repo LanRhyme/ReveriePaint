@@ -11,6 +11,8 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
 import com.reverie.paint.studio.resources.*
@@ -115,6 +117,45 @@ class PaintingSavedSelectionsSceneTest {
             panel.click(Res.string.common_close)
             assertEquals(1, panel.saves)
             assertEquals(1, panel.dismissals)
+        }
+    }
+
+    @Test fun savedSelectionRowTakesPriorityWhereItOverlapsTheUndoSlider() {
+        val state = StudioState()
+        val edits = mutableListOf<SavedSelectionEdit>()
+        val targets = mutableListOf<Int>()
+        val row = PaintingSavedSelection("a", "First", null)
+        state.savedSelections.publish(listOf(row), reset = true)
+        state.savedSelections.open = true
+        state.history.scrubTo = { targets.add(it) }
+        state.history.session.requestShow()
+        state.history.session.align(1, 5, 0L)
+        val window = object : WindowInfo { override val isWindowFocused = true }
+        PaintingPanelSceneTest.Panel(360, 540) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                CompositionLocalProvider(LocalWindowInfo provides window) {
+                    Box(Modifier.fillMaxSize()) {
+                        SavedSelectionHud(state, edits::add) { fail() }
+                        StudioHistoryHud(state)
+                    }
+                }
+            }
+        }.use { panel ->
+            val label = runBlocking { getString(Res.string.undo_bar_a11y) }
+            val slider = panel.control {
+                it.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
+            }.boundsInRoot
+            val overlap = slider.intersect(panel.text(row.name).boundsInRoot)
+            assertFalse(overlap.isEmpty)
+            val point = overlap.center
+            panel.click(point.x, point.y)
+            assertEquals(listOf<SavedSelectionEdit>(SavedSelectionEdit.Load(row.id, 0)), edits)
+            assertTrue(targets.isEmpty())
+
+            state.savedSelections.open = false
+            panel.settleDialog()
+            panel.click(point.x, point.y)
+            assertTrue(targets.isNotEmpty())
         }
     }
 

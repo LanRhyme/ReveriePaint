@@ -103,6 +103,8 @@ internal fun StudioState.activate(action: StudioAction, execute: (Command) -> Un
             when {
                 action == Command.FilterCompare || action == Command.FilterReset ->
                     actions.show(Res.string.shortcut_no_filter, Res.drawable.ic_image_adjust)
+                action == Command.SaveSelection && !busy && !lasso.active &&
+                    document.width > 0 && document.selection == null -> savedSelections.selectionRequired()
                 action == Command.Undo || action == Command.Redo || available(action) -> execute(action)
                 action.targetsFilter ->
                     actions.show(Res.string.shortcut_unavailable, Res.drawable.ic_image_adjust)

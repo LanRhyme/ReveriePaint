@@ -11,6 +11,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
@@ -95,7 +96,8 @@ internal fun BoxScope.SavedSelectionHud(
         PaintingSelectionPill(onDeselect)
     }
     if (onEdit != null) AnimatedVisibility(
-        visible = saved.open, modifier = Modifier.align(Alignment.BottomEnd),
+        // The panel overlaps the undo slider near its bottom edge, as in PaintingPage.
+        visible = saved.open, modifier = Modifier.align(Alignment.BottomEnd).zIndex(65f),
         enter = if (off) EnterTransition.None else fadeIn(motion.enterSpring()) +
             slideInVertically(motion.enterSpring()) { it / 3 },
         exit = if (off) ExitTransition.None else fadeOut(motion.exitTween(150)) +
