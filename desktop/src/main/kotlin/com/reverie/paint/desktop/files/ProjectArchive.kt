@@ -17,6 +17,7 @@ import com.reverie.paint.document.RasterLimits
 import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.document.RasterProject
 import com.reverie.paint.document.canUseRevpBackground
+import com.reverie.paint.document.hasLayerPixels
 import com.reverie.paint.document.oraMaskPath
 import com.reverie.paint.document.readEntry
 import com.reverie.paint.document.readPsd
@@ -114,7 +115,7 @@ internal fun checkTarget(file: File, format: RasterFormat): RasterMetadata = arc
     project.metadata
 }
 
-private class LayerReader(private val zip: ZipFile, format: RasterFormat, private val project: RasterProject) {
+private class LayerReader(private val zip: ZipFile, private val format: RasterFormat, private val project: RasterProject) {
     private val width = project.document.width
     private val height = project.document.height
     private val revp = format == RasterFormat.REVP
@@ -140,7 +141,7 @@ private class LayerReader(private val zip: ZipFile, format: RasterFormat, privat
         for (index in cloneSources + layers.indices) {
             val layer = layers[index]
             val node = layer.node
-            if (node.group) continue
+            if (!format.hasLayerPixels(node)) continue
             val source = project.sources[index]
             source.maskPath?.let { path ->
                 layerInput(path).use { input ->
@@ -243,7 +244,7 @@ internal fun writeProject(
         zip.png(format.layerPath(0), image)
     }
     for (index in info.layers.indices) {
-        if (info.layers[index].node.group) continue
+        if (!format.hasLayerPixels(info.layers[index].node)) continue
         if (index != 0 || !existingPaper) transfer(Core.readLayer(index, argb))
         zip.png(format.layerPath(index + offset), image)
         if (info.layers[index].node.hasMask) {

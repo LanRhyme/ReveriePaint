@@ -399,7 +399,58 @@ class DocumentFilesTest {
     }
 
     @Test
-    fun `ORA round trips editable curves and gradient stop alpha and rejects corrupt controls`() {
+    fun `REVP preserves pixels selections and references across a filter slot`() {
+        assertTrue(Core.newDocument(2, 2, 0))
+        assertTrue(Core.fill(0, 0, 0xff456789.toInt()))
+        val temperature = LayerAdjustment.Temperature.encode(listOf(10, -20))
+        assertTrue(Core.editNode(0, NodeAction.AddAdjustment, temperature, "色温"))
+        assertTrue(Core.addLayer("Ink"))
+        assertTrue(Core.setSelection(0, 0, 1, 1))
+        assertTrue(Core.fill(0, 0, -1))
+        assertTrue(Core.saveSelection("corner", "角"))
+        val mask = Core.storedSelectionMask("corner")
+        assertTrue(Core.setReferenceLayer(Core.info().layers[2].id, true))
+        val paint = readPixels(0)
+        val ink = readPixels(2)
+        val before = IntArray(4).also { assertTrue(Core.render(it)) }
+        val file = File(directory, "滤镜.revp")
+        DocumentFiles.save(file)
+        val entries = ZipFile(file).use { zip ->
+            zip.entries().asSequence().associate { it.name to zip.readEntry(it.name) }
+        }
+        assertEquals(setOf("layer_000.png", "layer_001.png", "layer_003.png"),
+            entries.keys.filterTo(mutableSetOf()) { it.startsWith("layer_") })
+        val (meta, xml) = file.revpManifest()
+        assertEquals(3, meta.getInt("selectedLayerIndex"))
+        assertEquals(3, meta.getJSONArray("layers").getJSONObject(2).getInt("nodeType"))
+        assertTrue("<adjustmentlayer" in xml)
+        assertTrue(Core.newDocument(1, 1))
+        assertTrue(DocumentFiles.open(file))
+        assertEquals(2, Core.info().active)
+        assertTrue(Core.info().layers[2].isReference)
+        assertEquals(temperature, Core.info().layers[1].node.argument)
+        assertContentEquals(mask, Core.storedSelectionMask("corner"))
+        assertContentEquals(paint, readPixels(0))
+        assertContentEquals(ink, readPixels(2))
+        assertContentEquals(before, IntArray(4).also { assertTrue(Core.render(it)) })
+        val corrupt = File(directory, "conflict.revp")
+        corrupt.archive(*(entries + ("layer_002.png" to entries.getValue("layer_001.png"))).toList().toTypedArray())
+        assertReject(corrupt)
+        val invert = LayerAdjustment.Invert.encode()
+        assertTrue(Core.editNode(1, NodeAction.SetAdjustment, invert))
+        DocumentFiles.save(file)
+        assertTrue(DocumentFiles.open(file))
+        assertEquals(invert, Core.info().layers[1].node.argument)
+        assertEquals(0xffba9876.toInt(), Core.pick(1, 1))
+        val ora = File(directory, "copy.ora")
+        DocumentFiles.save(ora)
+        assertTrue(DocumentFiles.open(ora))
+        assertEquals(invert, Core.info().layers[1].node.argument)
+        assertContentEquals(ink, readPixels(2))
+    }
+
+    @Test
+    fun `ORA and REVP round trip editable curves and gradient stop alpha and reject corrupt controls`() {
         val source = 0xff000000.toInt()
         assertTrue(Core.newDocument(3, 1, 0))
         assertTrue(Core.fill(0, 0, source))
@@ -425,6 +476,17 @@ class DocumentFilesTest {
         assertFalse(Core.editNode(1, NodeAction.SetAdjustment, code, mapping = map))
         assertTrue(Core.editNode(1, NodeAction.AddAdjustment, map.filter.encode(), "Ramp", map))
         assertEquals(transparentRed, Core.pick(0, 0))
+        val revp = File(directory, "maps.revp")
+        DocumentFiles.save(revp)
+        assertTrue(Core.newDocument(1, 1))
+        assertTrue(DocumentFiles.open(revp))
+        assertEquals(listOf(null, curves, map), Core.info().layers.map { it.node.mapping })
+        assertEquals(transparentRed, Core.pick(1, 0))
+        assertTrue(Core.editNode(1, NodeAction.SetAdjustment, code, mapping = identity))
+        assertEquals(-1, Core.pick(1, 0))
+        assertTrue(Core.undo())
+        assertEquals(curves, Core.info().layers[1].node.mapping)
+        DocumentFiles.save(revp)
         val file = File(directory, "maps.ora")
         DocumentFiles.save(file)
         assertTrue(Core.newDocument(1, 1))

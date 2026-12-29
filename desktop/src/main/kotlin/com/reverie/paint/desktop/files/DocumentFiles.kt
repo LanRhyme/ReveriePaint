@@ -6,6 +6,7 @@ import com.reverie.paint.document.ProjectFormatException
 import com.reverie.paint.document.ProjectIssue
 import com.reverie.paint.document.RasterFormat
 import com.reverie.paint.document.RasterMetadata
+import com.reverie.paint.document.revpCompatible
 import com.reverie.paint.document.writeTiff
 import com.reverie.paint.model.AuthorProfile
 import java.io.File
@@ -53,7 +54,7 @@ object DocumentFiles {
     ): FileVersion = fileIO(FileError.WRITE) {
         val format = format(file.extension.lowercase())
         val info = Core.info()
-        supported(format == RasterFormat.ORA || info.layers.all { it.node.paint && !it.node.hasMask })
+        supported(format == RasterFormat.ORA || info.layers.all { it.node.revpCompatible })
         val expected = FileVersion.observe(file, destination)
         // A deleted destination may be recreated. A replacement that appears during encoding still wins.
         if (expected.exists && previous != null && previous.path.normalize() == expected.path.normalize()) {
