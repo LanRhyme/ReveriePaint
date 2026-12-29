@@ -49,6 +49,9 @@ internal class DesktopBrushAutosave(
         if (latest != before || changed) submit(latest, immediate = true)
     }
 
+    /** A drop on Home edits the catalog without ever mounting the workbench. */
+    fun saveImport() = submit(capture(), immediate = true)
+
     private fun submit(snapshot: DesktopBrushSnapshot, immediate: Boolean) {
         pending?.cancel()
         pending = scope.launch {

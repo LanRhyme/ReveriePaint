@@ -24,6 +24,7 @@ private fun fileMessage(issue: FileError) = when (issue) {
     FileError.LIMIT -> Res.string.file_issue_limit
     FileError.REVP_LIMIT -> Res.string.tree_revp_limit
     FileError.FEATURES -> Res.string.file_issue_features
+    FileError.BRUSH_LIBRARY -> Res.string.brush_library_unavailable
     FileError.PSD_FEATURES -> Res.string.file_issue_psd_features
     FileError.SAVE_COPY -> Res.string.file_issue_save_copy
     FileError.TRANSFER -> Res.string.file_issue_transfer

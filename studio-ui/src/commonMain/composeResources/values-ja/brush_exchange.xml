@@ -15,4 +15,5 @@
     <string name="brush_krita_hint">ReveriePaint 設定を含まない Krita .bundle を保存します。ブラシ単体の共有では .kpp または .myb を使えます。</string>
     <string name="brush_export_native">ReveriePaint</string>
     <string name="brush_export_krita">Krita</string>
+    <string name="brush_library_unavailable">このバージョンには Krita のブラシライブラリが含まれていません。ブラシプリセットの読み込みには Krita 対応版が必要です。</string>
 </resources>

@@ -86,7 +86,7 @@ private fun DesktopController.pickGalleryFiles(title: String): List<File>? {
     return chooser.selectedFiles.toList().ifEmpty { listOfNotNull(chooser.selectedFile) }
 }
 
-/** Both the gallery menu and an external multi-file drop add references to the current virtual stack. */
+/** The gallery menu and Home drops add references to the current virtual stack. */
 @Composable
 internal fun galleryImporter(
     controller: DesktopController, active: Boolean, notify: (String) -> Unit,
@@ -95,8 +95,9 @@ internal fun galleryImporter(
     val title = stringResource(Res.string.gallery_import_title)
     var pending by remember(controller) { mutableStateOf<GalleryImport?>(null) }
     var report by remember(controller) { mutableStateOf<GalleryImportResult?>(null) }
+    var brushes by remember(controller) { mutableStateOf(emptyList<File>()) }
     val start: (List<File>) -> Unit = { files ->
-        if (active && files.isNotEmpty() && controller.canImportGallery && report == null) {
+        if (active && files.isNotEmpty() && controller.canImportGallery && pending == null && report == null) {
             val batch = GalleryImport(files, prefs)
             pending = batch
             controller.session.checkGallery(batch) { result ->
@@ -109,10 +110,37 @@ internal fun galleryImporter(
     LaunchedEffect(controller.session.error) {
         if (controller.session.error != null) pending = null
     }
-    val acceptsDrop = active && report == null
-    DisposableEffect(controller, acceptsDrop) {
-        if (acceptsDrop) controller.galleryDrop = { currentStart(it) }
-        onDispose { controller.galleryDrop = null }
+    val displaying = pending != null || report != null || brushes.isNotEmpty()
+    val acceptsDrop = active && controller.canImportGallery && !displaying
+    val tab = controller.homeTab
+    val folder = prefs.galleryFolders.current
+    DisposableEffect(controller, acceptsDrop, tab, folder, displaying) {
+        controller.homeImportDialog = displaying
+        if (acceptsDrop) controller.fileDrops.gallery = { files ->
+            if (controller.homeTab == tab && prefs.galleryFolders.current == folder &&
+                controller.canImportGallery && pending == null && report == null && brushes.isEmpty()
+            ) {
+                val (presets, documents) = splitHomeDrop(files)
+                brushes = presets
+                if (documents.isNotEmpty()) currentStart(documents)
+            }
+        }
+        onDispose {
+            controller.homeImportDialog = false
+            controller.fileDrops.gallery = null
+        }
+    }
+    // Mixed drops validate the documents first. Never stack the brush prompt on an import report.
+    if (brushes.isNotEmpty() && pending == null && report == null && controller.canImportGallery) {
+        val request = brushes
+        DroppedBrushDialog(
+            request, controller.state.presets.catalog, dismiss = { brushes = emptyList() },
+        ) { group, message ->
+            if (request === brushes && controller.canImportGallery) {
+                brushes = emptyList()
+                controller.importDroppedBrushes(request, group) { notify(message) }
+            }
+        }
     }
     pending?.takeIf { controller.state.busy }?.let { batch ->
         val cancel = {
@@ -153,6 +181,8 @@ internal fun galleryImporter(
         }
     }
     return {
-        if (controller.canImportGallery) controller.showFileDialog({ controller.pickGalleryFiles(title) }, start)
+        if (controller.homeTab == 1 && controller.canImportGallery && !displaying) {
+            controller.showFileDialog({ controller.pickGalleryFiles(title) }, start)
+        }
     }
 }

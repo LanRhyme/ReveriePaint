@@ -22,10 +22,7 @@ import org.jetbrains.skiko.GraphicsApi
 import org.jetbrains.skiko.SkikoProperties
 import top.reverienook.revo.ui.*
 import java.awt.Dimension
-import java.awt.EventQueue
 import java.awt.GraphicsEnvironment
-import java.awt.datatransfer.DataFlavor
-import java.awt.dnd.*
 import java.io.File
 import java.util.Properties
 import javax.swing.UIManager
@@ -130,10 +127,17 @@ fun main(args: Array<String>) {
                 val escape = window.installEscapeKey()
                 controller.owner = window
                 window.minimumSize = Dimension(minOf(800, area.width), minOf(540, area.height))
-                val oldTarget = window.contentPane.dropTarget
-                window.contentPane.dropTarget = FileDropTarget(controller)
+                // Compose installs its own DropTarget on the rendering panel. AWT stops there
+                // even if it rejects the drag, so a target on the outer content pane never fires.
+                val pane = window.contentPane
+                val surface = pane.components.singleOrNull { it.dropTarget != null }
+                    ?: pane.components.singleOrNull() ?: pane
+                val oldTarget = surface.dropTarget
+                val target = FileDropTarget(controller.fileDrops)
+                surface.dropTarget = target
                 onDispose {
-                    window.contentPane.dropTarget = oldTarget
+                    controller.fileDrops.exit()
+                    if (surface.dropTarget === target) surface.dropTarget = oldTarget
                     escape.close()
                     controller.owner = null
                 }
@@ -432,25 +436,4 @@ private fun ReplaceFilePrompt(file: File, done: (Boolean) -> Unit) {
         stringResource(Res.string.confirm), stringResource(Res.string.cancel),
         onConfirm = { done(true) }, onDismissRequest = { done(false) }, isDestructive = true,
     )
-}
-
-private class FileDropTarget(private val controller: DesktopController) : DropTarget() {
-    override fun drop(event: DropTargetDropEvent) {
-        val flavor = DataFlavor.javaFileListFlavor
-        if (!event.isDataFlavorSupported(flavor)) {
-            event.rejectDrop()
-            return
-        }
-        event.acceptDrop(DnDConstants.ACTION_COPY)
-        val files = runCatching {
-            (event.transferable.getTransferData(flavor) as? List<*>)?.map { it as File }
-        }.getOrNull().orEmpty()
-        val single = files.singleOrNull()
-        val gallery = controller.galleryDrop?.takeIf { files.size > 1 && controller.canImportGallery }
-        event.dropComplete(single != null || gallery != null)
-        if (single != null) EventQueue.invokeLater { controller.open(single) }
-        else if (gallery != null) EventQueue.invokeLater {
-            if (controller.galleryDrop === gallery && controller.canImportGallery) gallery(files)
-        }
-    }
 }

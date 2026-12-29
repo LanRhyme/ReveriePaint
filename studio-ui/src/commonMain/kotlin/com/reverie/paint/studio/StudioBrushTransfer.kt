@@ -63,12 +63,23 @@ internal fun StudioBrushLibrary.export(ids: Collection<String>, title: String, s
     prompt = BrushPrompt.Export(title, transfer, single)
 }
 
+internal fun StudioBrushLibrary.receive(transfer: BrushTransfer): Boolean =
+    receive(transfer, library.names, activate = true)
+
+/** Home can import before the first canvas has populated the engine-backed preset picker. */
+fun StudioState.importHomeBrushes(transfer: BrushTransfer, factoryNames: List<String>): Boolean =
+    StudioBrushLibrary(this).receive(transfer, factoryNames, activate = false)
+
 /** Reserve all local keys and names first, then publish the batch without replacing any existing preset. */
-internal fun StudioBrushLibrary.receive(transfer: BrushTransfer): Boolean {
+private fun StudioBrushLibrary.receive(
+    transfer: BrushTransfer,
+    factoryNames: List<String>,
+    activate: Boolean,
+): Boolean {
     val catalog = library.catalog
     val count = transfer.brushes.size
     if (count !in 1..(BrushCatalog.MAX_COPIES - catalog.copies.size)) return false
-    val entries = catalog.entries(library.names)
+    val entries = catalog.entries(factoryNames)
     val taken = entries.mapTo(mutableSetOf()) { catalog.displayName(it).lowercase() }
     val folders = catalog.folders.toMutableMap()
     val copies = linkedMapOf<String, BrushCopy>()
@@ -78,7 +89,7 @@ internal fun StudioBrushLibrary.receive(transfer: BrushTransfer): Boolean {
     val limits = mutableMapOf<String, BrushSizeLimits>()
     val overrides = mutableMapOf<String, BrushSliderSlots>()
     for ((item, settings, group, icon, bounds, slots) in transfer.brushes) {
-        if (item.source !in library.names || !BrushCatalog.validName(item.name) || !BrushCatalog.validName(group)) {
+        if (item.source !in factoryNames || !BrushCatalog.validName(item.name) || !BrushCatalog.validName(group)) {
             return false
         }
         val label = item.name
@@ -116,8 +127,10 @@ internal fun StudioBrushLibrary.receive(transfer: BrushTransfer): Boolean {
         order = entries + copies.keys, icons = catalog.icons + icons, sizeLimits = catalog.sizeLimits + limits,
         slotOverrides = catalog.slotOverrides + overrides,
     )
-    val first = copies.keys.first()
-    locate(first)
-    library.select(first)
+    if (activate) {
+        val first = copies.keys.first()
+        locate(first)
+        library.select(first)
+    }
     return true
 }

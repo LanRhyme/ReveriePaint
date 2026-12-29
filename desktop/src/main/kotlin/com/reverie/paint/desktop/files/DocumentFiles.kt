@@ -132,7 +132,7 @@ internal fun supported(condition: Boolean) {
 }
 
 internal enum class FileError {
-    EXTENSION, DAMAGED, LIMIT, REVP_LIMIT, FEATURES, PSD_FEATURES, SAVE_COPY, TRANSFER, WRITE, CHANGED, RECOVERY,
+    EXTENSION, DAMAGED, LIMIT, REVP_LIMIT, FEATURES, BRUSH_LIBRARY, PSD_FEATURES, SAVE_COPY, TRANSFER, WRITE, CHANGED, RECOVERY,
 }
 
 internal class FileFailure(val issue: FileError, cause: Throwable?) : IOException(issue.name, cause)

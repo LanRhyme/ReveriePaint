@@ -139,14 +139,21 @@ internal class DesktopController(
     var settingsStart by mutableStateOf(SettingsSubPage.MAIN)
     var brushStudioBack: (() -> Unit)? = null
     var creationBack: (() -> Unit)? = null
-    var dashboardBack: (() -> Unit)? = null
+    var dashboardBack by mutableStateOf<(() -> Unit)?>(null)
     var requestCanvasReturn: (() -> Unit)? = null
     // The full-page creation screen temporarily removes DesktopHome. Retain metadata, never bitmaps.
     val galleryThumbnails = DesktopGalleryThumbnails()
     var galleryScan by mutableStateOf(GalleryScan(emptyList(), false))
     var galleryBack: (() -> Unit)? = null
-    var galleryDrop: ((List<File>) -> Unit)? = null
-    val canImportGallery get() = !painting && !blocked && !state.busy && !setupRequired && !settingsOverCanvas
+    private val canDropFiles get() = !blocked && !state.busy && !setupRequired && !settingsOverCanvas &&
+        !brushStudio && session.pendingCanvas == null
+    val canImportGallery get() = !painting && canDropFiles
+    val fileDrops = DesktopFileDrops(
+        available = { canDropFiles && owner?.isDropSurfaceClear() == true },
+        painting = { painting },
+        open = ::open,
+    )
+    var homeImportDialog = false
     var settingsBack: (() -> Unit)? = null
     val settingsActive get() = !blocked && !setupRequired && session.pendingCanvas == null &&
         (settingsOverCanvas || (!painting && homeTab == 2))
@@ -230,6 +237,22 @@ internal class DesktopController(
         brushStudio = false
     }
 
+    fun importDroppedBrushes(files: List<File>, group: String, success: () -> Unit) {
+        if (!canImportGallery || files.isEmpty()) return
+        val capacity = com.reverie.paint.model.BrushCatalog.MAX_COPIES - state.presets.catalog.copies.size
+        transferAsset(
+            transfer = { readDroppedBrushes(files, group, prefs.brushAssets, capacity) },
+            unsupported = Res.string.brush_archive_unsupported,
+        ) { batch ->
+            if (state.importHomeBrushes(batch.transfer, batch.factory)) {
+                brushAutosave.saveImport()
+                success()
+            } else {
+                session.error = SessionError(Res.string.file_error, description = Res.string.brush_archive_unsupported)
+            }
+        }
+    }
+
     fun key(event: KeyEvent): Boolean {
         val transform = modal as? Modal.Transform
         if (transform != null && session.error == null) return transform.editor.key(state, event)
@@ -238,7 +261,7 @@ internal class DesktopController(
             if (!state.busy && !choosing) creationBack?.invoke() ?: run { modal = null }
             return true
         }
-        if (blocked || setupRequired) return false
+        if (blocked || setupRequired || homeImportDialog) return false
         if (brushStudio) {
             if (event.key != Key.Escape || event.type != KeyEventType.KeyDown || state.editingText) return false
             brushStudioBack?.invoke() ?: leaveBrushStudio()

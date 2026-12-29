@@ -28,6 +28,7 @@ import com.reverie.paint.studio.home.*
 import com.reverie.paint.studio.resources.Res
 import com.reverie.paint.studio.resources.project_default_copy_name
 import com.reverie.paint.studio.resources.create_from_image
+import com.reverie.paint.studio.resources.gallery_drop_hint
 import com.reverie.paint.studio.resources.stats_storage_unavailable
 import com.reverie.paint.studio.resources.home_palette_color_applied
 import com.reverie.paint.studio.resources.home_palette_saved_toast
@@ -178,7 +179,12 @@ internal fun DesktopHome(controller: DesktopController, returning: Boolean, cove
     val localOffset = TimeZone.getDefault().getOffset(now).toLong()
     val localNow = now + localOffset
     val selection = controller.homeTab
-    val importGallery = galleryImporter(controller, !covered && selection == 1 && !overlay) { text ->
+    val active = !covered && !returning && when (selection) {
+        0 -> controller.dashboardBack == null
+        1 -> !overlay
+        else -> true
+    }
+    val importGallery = galleryImporter(controller, active) { text ->
         scope.launch {
             feedback.dismiss()
             feedback.showSnackbar(text)
@@ -310,9 +316,7 @@ internal fun DesktopHome(controller: DesktopController, returning: Boolean, cove
             }
             HomeTabs(selection, gallery, tabs)
         }) {
-            if (selection == 0 || selection == 1) {
-                RevoSnackbarHost(feedback, Modifier.align(Alignment.BottomCenter).padding(bottom = 86.dp))
-            }
+            RevoSnackbarHost(feedback, Modifier.align(Alignment.BottomCenter).padding(bottom = 86.dp))
             GalleryBarVisibility(selection != 1 || !selecting, Modifier.align(Alignment.BottomCenter)) {
                 HomeNavigation(
                     colors, selection, { controller.tab = it }, create,
@@ -325,6 +329,10 @@ internal fun DesktopHome(controller: DesktopController, returning: Boolean, cove
                 )
             }
         }
+        ExternalDropOverlay(
+            visible = active && controller.canImportGallery && controller.fileDrops.hoveringHome,
+            hint = stringResource(Res.string.gallery_drop_hint),
+        )
     }
 }
 
