@@ -88,6 +88,7 @@ internal fun StudioState.captureSettingsBackup(
         // Android restores gestureConfig as a whole. Never replace it with a partial map.
         CANVAS_LONG_PRESS_ACTION to sampling.longPressAction.id,
         CANVAS_DOUBLE_TAP_ACTION to sampling.doubleTapAction.id,
+        CanvasEditAction.PREFERENCE_KEY to canvasMenu.encode(),
         "eyedropperSensitivity" to sampling.sensitivity,
         "mag_interpolation" to appearance.magnificationInterpolation,
         "pixel_grid" to appearance.pixelGridEnabled,
@@ -257,6 +258,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
         }
         val sizes = backup.presets?.let { decodeCanvasPresets(it) }.orEmpty()
         val longPress = restoredLongPress(values)
+        val menu = values[CanvasEditAction.PREFERENCE_KEY] as? String
         val doubleTap = CanvasDoubleTap.fromId(
             values.androidGestureBinding("single_finger_double_tap") ?: values[CANVAS_DOUBLE_TAP_ACTION] as? String,
         )
@@ -279,7 +281,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             "brush_size_scales_with_canvas", "brushSecondaryColor",
             "brushCursorMode", "eraserCursorMode", "cursorStyleMode", "cursorOutlineReflectsActualSize",
         )
-        if (longPress == null && doubleTap == null && sensitivity == null && sizes.isEmpty() &&
+        if (menu == null && longPress == null && doubleTap == null && sensitivity == null && sizes.isEmpty() &&
             values.keys.none { it in supported || it in quickShapeKeys }
         ) return
         val styles = setOf(
@@ -288,6 +290,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
         changes[SETTINGS_LAYOUT] = { state, prefs ->
             val options = state.appearance
             state.restorePaintingDisplay(values)
+            if (menu != null) state.canvasMenu.restore(menu)
             if (longPress != null) state.sampling.longPressAction = longPress
             if (doubleTap != null) state.sampling.doubleTapAction = doubleTap
             if (sensitivity != null) state.sampling.sensitivity = sensitivity

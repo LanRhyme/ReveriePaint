@@ -36,6 +36,29 @@ bool Document::unlocked(int index, bool requireVisible) const
     return true;
 }
 
+bool DesktopRaster::hasCopyablePixels() const
+{
+    if (painting() || !hasLayer(m_current.active)) return false;
+    const auto &layer = m_current.layers[m_current.active];
+    if (layer.kind == LayerKind::Group || layer.kind == LayerKind::Adjustment || !layer.target()) return false;
+    const auto rect = editBounds();
+    const auto &selection = m_current.selection;
+    for (int y = rect.y; y < rect.y + rect.h; ++y) {
+        for (int x = rect.x; x < rect.x + rect.w;) {
+            const int end = std::min(rect.x + rect.w, x + Raster::Side - x % Raster::Side);
+            const auto *src = layer.target()->span(x, y);
+            if (src) {
+                for (int i = x; i < end; ++i) {
+                    const Pixel raw = src[i - x];
+                    if ((raw >> 24) && (!selection.shape || (selection.clipped(raw, i, y) >> 24))) return true;
+                }
+            }
+            x = end;
+        }
+    }
+    return false;
+}
+
 int DesktopRaster::findLayersAtPoint(int x, int y, int radius, std::array<int, MaxLayers> &indices)
 {
     // Android samples a square, including corners. Clip before narrowing even for extreme JNI coordinates.

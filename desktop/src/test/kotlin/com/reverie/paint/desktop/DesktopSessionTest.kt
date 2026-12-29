@@ -3191,6 +3191,80 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun brushEraseModeUsesTheCurrentBrushAndFreezesTheModeForOneUndoableStroke() {
+        edit {
+            state.color = Color.Red
+            state.diameter = 64f
+            down(80f, 60f, 1f, StudioTool.Brush)
+            up()
+        }
+        val priorColors = state.palettes.recent
+        edit {
+            state.color = Color.Blue
+            state.diameter = 20f
+            state.opacity = .5f
+            state.toggleBrushEraseMode()
+            assertTrue(state.brushEraseMode)
+            down(80f, 60f, 1f, StudioTool.Brush)
+            state.toggleBrushEraseMode()
+            up()
+        }
+        val erased = pixel(80, 60)
+        assertTrue(erased ushr 24 in 126..129)
+        assertEquals(0xff0000, erased and 0xffffff)
+        assertEquals(Color.Red.toArgb(), pixel(102, 60))
+        assertEquals(priorColors, state.palettes.recent)
+        assertEquals(StudioTool.Brush, state.tool)
+        assertEquals(20f, state.diameter)
+        assertEquals(.5f, state.opacity)
+        assertFalse(state.brushEraseMode)
+        edit { command(Command.Undo) }
+        assertEquals(Color.Red.toArgb(), pixel(80, 60))
+        edit { command(Command.Redo) }
+        assertEquals(erased, pixel(80, 60))
+        edit {
+            state.opacity = 1f
+            down(80f, 60f, 1f, StudioTool.Brush)
+            up()
+        }
+        assertEquals(Color.Blue.toArgb(), pixel(80, 60))
+    }
+
+    @Test
+    fun brushEraseModeKeepsTheStampMaskAndRejectsAlphaLockedTargets() {
+        val tip = ImportedTip("Half", 2, 2, byteArrayOf(-1, 0, -1, 0), 1f, 0f)
+        edit {
+            state.color = Color.Red
+            state.diameter = 64f
+            down(100f, 80f, 1f, StudioTool.Brush)
+            up()
+        }
+        edit {
+            assertTrue(preferences.stampStore.install(state.stamps, StampImport.prepare(listOf(tip))))
+            state.diameter = 32f
+            state.toggleBrushEraseMode()
+            down(100f, 80f, 1f, StudioTool.Brush)
+            up()
+        }
+        assertTrue(pixel(92, 80) ushr 24 < 40)
+        assertTrue(pixel(108, 80) ushr 24 > 220)
+        edit { command(Command.Undo) }
+        assertEquals(Color.Red.toArgb(), pixel(92, 80))
+        edit { layer(LayerEdit.AlphaLock(0, true)) }
+        val locked = state.document
+        edit {
+            assertTrue(state.brushEraseMode)
+            down(100f, 80f, 1f, StudioTool.Brush)
+            assertFalse(drawing)
+            up()
+        }
+        assertEquals(locked, state.document)
+        assertEquals(Color.Red.toArgb(), pixel(92, 80))
+        event { state.tool = StudioTool.Hand }
+        assertFalse(state.brushEraseMode)
+    }
+
+    @Test
     fun stampSelectionIsCapturedOnPressAndWorksWithEraserUndoAndMirror() {
         val tip = ImportedTip("Half", 2, 2, byteArrayOf(-1, 0, -1, 0), 1f, 0f)
         val batch = StampImport.prepare(listOf(tip))
@@ -5568,6 +5642,41 @@ class DesktopSessionTest {
         assertNull(state.document.selection)
         assertEquals(Color.Red.toArgb(), pixel(10, 10))
         assertEquals(Color.Red.toArgb(), pixel(2, 2))
+    }
+
+    @Test
+    fun canvasEditCapabilitiesReturnOnTheEventThreadWithoutChangingInkOrHistory() {
+        fun query(): Pair<Boolean, Int> {
+            val ready = CountDownLatch(1)
+            var flags: Pair<Boolean, Int>? = null
+            var onEdt = false
+            event {
+                session.canvasEditCapabilities { available, value ->
+                    onEdt = EventQueue.isDispatchThread()
+                    flags = available to value
+                    ready.countDown()
+                }
+                assertNull(flags)
+            }
+            assertTrue(ready.await(5, TimeUnit.SECONDS))
+            assertTrue(onEdt)
+            return assertNotNull(flags)
+        }
+        assertEquals(true to 0, query())
+        prepareSelectionErase()
+        val before = state.document
+        assertEquals(true to 3, query())
+        assertSame(before, state.document)
+        assertNull(clipboard.getContents(null))
+        event { session.transfer(Command.Copy) }
+        waitForIo()
+        assertEquals(true to 7, query())
+        val clip = clipboard.getContents(null)
+        edit { layer(LayerEdit.Lock(0, true)) }
+        assertEquals(true to 5, query())
+        assertSame(clip, clipboard.getContents(null))
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        assertEquals(before.selection, state.document.selection)
     }
 
     @Test

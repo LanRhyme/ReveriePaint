@@ -63,6 +63,7 @@ interface CanvasInput {
     fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long = 0L, density: Float = 1f)
     fun longPressPick(x: Float, y: Float) = down(x, y, 1f, StudioTool.Picker)
     fun selectLayerAtPoint(anchor: Offset, x: Float, y: Float) {}
+    fun canvasEditCapabilities(result: (available: Boolean, capabilities: Int) -> Unit) = result(false, 0)
     fun move(x: Float, y: Float, pressure: Float, time: Long = 0L)
     fun up()
     /** Finish immediately. Only hosts that can safely retract this exact tap opt in. */
@@ -372,6 +373,12 @@ private fun Modifier.canvasInput(
                         }
                         state.keyboard.pendingPress = null
                         taps.cancel()
+                        if (pending.action == CanvasLongPress.QuickMenu) {
+                            gesture = Gesture.Captured
+                            cursor.clear()
+                            state.openCanvasMenu(input, pending.point)
+                            continue
+                        }
                         if (pending.action == CanvasLongPress.SelectLayer) {
                             gesture = Gesture.Captured
                             cursor.clear()
@@ -389,6 +396,16 @@ private fun Modifier.canvasInput(
                         input.longPressPick(doc[0], doc[1])
                         longPicking = true
                         gesture = Gesture.Draw
+                        continue
+                    }
+                    if (state.touchDisabled && event.changes.all { it.type == PointerType.Touch }) {
+                        if (gesture != Gesture.None) {
+                            cancelDraw()
+                            state.keyboard.cancel()
+                            gesture = Gesture.None
+                        }
+                        navigation = null
+                        event.changes.forEach { it.consume() }
                         continue
                     }
                     if (gesture == Gesture.Captured) {

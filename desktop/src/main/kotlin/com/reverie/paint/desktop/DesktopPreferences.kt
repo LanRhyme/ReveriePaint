@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.desktop.files.atomicWrite
+import com.reverie.paint.model.CanvasEditAction
 import com.reverie.paint.model.AuthorProfilePreset
 import com.reverie.paint.model.AuthorProfiles
 import com.reverie.paint.model.HomeCardId
@@ -393,6 +394,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         val legacyPicker = read("long_press_eyedropper_enabled")?.toBooleanStrictOrNull()
         state.sampling.longPressAction = CanvasLongPress.fromId(read(CANVAS_LONG_PRESS_ACTION))
             ?: if (legacyPicker == false) CanvasLongPress.None else CanvasLongPress.Eyedropper
+        state.canvasMenu.restore(read(CanvasEditAction.PREFERENCE_KEY))
         state.sampling.doubleTapAction = CanvasDoubleTap.fromId(read(CANVAS_DOUBLE_TAP_ACTION))
             ?: CanvasDoubleTap.SelectLayer
         state.sampling.sensitivity = read("eyedropper_sensitivity")?.toIntOrNull() ?: 3
@@ -646,6 +648,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             }
             setProperty("picker_sample", state.sampling.pickerBase.toString())
             setProperty(CANVAS_LONG_PRESS_ACTION, state.sampling.longPressAction.id)
+            setProperty(CanvasEditAction.PREFERENCE_KEY, state.canvasMenu.encode())
             setProperty(CANVAS_DOUBLE_TAP_ACTION, state.sampling.doubleTapAction.id)
             setProperty("long_press_eyedropper_enabled", state.sampling.longPressEnabled.toString())
             setProperty("eyedropper_sensitivity", state.sampling.sensitivity.toString())

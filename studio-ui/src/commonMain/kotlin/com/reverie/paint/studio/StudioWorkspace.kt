@@ -110,6 +110,7 @@ fun StudioWorkspace(
                     if (edit == null) {
                         StudioToolPreviewOverlay(state, Modifier.align(Alignment.Center))
                         StudioLayerHitPopup(state, onLayerEdit)
+                        StudioCanvasEditMenu(state, onCommand, onLayerEdit)
                     }
                 }
                 if (edit != null) {

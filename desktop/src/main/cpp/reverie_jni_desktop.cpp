@@ -1153,6 +1153,11 @@ JNIEXPORT jboolean BRIDGE(moveSelection)(JNIEnv *, jobject, jint dx, jint dy, jb
     return edit([&] { return g_core.moveSelection(dx, dy, copy); });
 }
 
+JNIEXPORT jboolean BRIDGE(hasCopyablePixels)(JNIEnv *, jobject)
+{
+    return edit([] { return g_core.hasCopyablePixels(); });
+}
+
 JNIEXPORT jboolean BRIDGE(copySelection)(JNIEnv *env, jobject, jintArray pixels)
 {
     const auto &doc = g_core.document();

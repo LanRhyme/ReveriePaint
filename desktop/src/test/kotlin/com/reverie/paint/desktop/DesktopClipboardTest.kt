@@ -6,6 +6,7 @@ import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.desktop.core.StoredSelectionInfo
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
+import com.reverie.paint.document.NodeAction
 import java.awt.datatransfer.Clipboard
 import java.awt.datatransfer.ClipboardOwner
 import java.awt.datatransfer.DataFlavor
@@ -48,6 +49,42 @@ class DesktopClipboardTest {
         assertEquals(height, image.height)
         assertContentEquals(expected, image.argb)
         return image
+    }
+
+    @Test fun canvasMenuChecksInkInsideTheShapeWithoutReadingOrReplacingTheClipboard() {
+        val source = IntArray(16 * 16).also { it[0] = blue }
+        assertTrue(Core.replaceDocument(16, 16, listOf(ink), arrayOf(source), 0))
+        system.setContents(StringSelection("preserve"), null)
+        assertEquals(3, clipboard.capabilities())
+        assertTrue(Core.selectEllipse(0, 0, 16, 16))
+        val before = Core.info()
+        assertEquals(0, clipboard.capabilities())
+        assertEquals("preserve", system.getData(DataFlavor.stringFlavor))
+        external { fail("Menu must not request external pixels") }
+        assertEquals(4, clipboard.capabilities())
+        assertEquals(before, Core.info())
+        assertContentEquals(source, pixels())
+        assertTrue(Core.setSelection(0, 0, 1, 1))
+        assertEquals(7, clipboard.capabilities())
+        assertTrue(Core.setLayerAlphaLocked(0, true))
+        assertEquals(5, clipboard.capabilities())
+        assertNull(DesktopClipboard { error("Clipboard busy") }.capabilities())
+    }
+
+    @Test fun canvasMenuHonorsParentLocksAndSelectedMaskInsteadOfThePaintPlane() {
+        val child = ink.copy(node = LayerNode(depth = 1))
+        val parent = ink.copy(id = 2, name = "Group", locked = true, node = LayerNode(LayerKind.Group))
+        assertTrue(Core.replaceDocument(2, 1, listOf(child, parent), arrayOf(intArrayOf(0, blue), intArrayOf()), 0))
+        assertEquals(1, clipboard.capabilities())
+        assertTrue(clipboard.copy(cut = false))
+        assertEquals(5, clipboard.capabilities())
+        assertTrue(Core.selectLayer(1))
+        assertEquals(4, clipboard.capabilities())
+        assertTrue(Core.newDocument(2, 1, 0))
+        assertEquals(4, clipboard.capabilities())
+        assertTrue(Core.editNode(0, NodeAction.AddMask))
+        assertEquals(7, clipboard.capabilities())
+        read(1, 0, 1, 1, intArrayOf(blue))
     }
 
     @Test fun selectedContentKeepsItsTightOriginWhenTheSelectionChangesOrDisappears() {
@@ -155,6 +192,23 @@ class DesktopClipboardTest {
         assertTrue(Core.undo())
         assertContentEquals(source, pixels())
         assertNull(Core.info().selection)
+    }
+
+    @Test fun menuProbeMatchesTheClippedAlphaOfTheActivePlaneAcrossTileBoundaries() {
+        val width = 263
+        val other = IntArray(width) { blue }
+        for (coverage in listOf(0, 1, 127, 128, 255)) {
+            val source = IntArray(width).also { it[257] = 0x01ffffff }
+            val mask = ByteArray(width).also { it[61] = -1; it[257] = coverage.toByte(); it[262] = -1 }
+            assertTrue(Core.replaceDocument(
+                width, 1, listOf(ink, ink.copy(id = 2, name = "Other")), arrayOf(source, other), 0,
+                selections = listOf(StoredSelectionInfo("soft", "Soft")), selectionMasks = arrayOf(mask),
+            ))
+            assertTrue(Core.loadSelection("soft", 0))
+            val reference = IntArray(Core.info().selection!!.width)
+            assertTrue(Core.copySelection(reference))
+            assertEquals(reference.any { it ushr 24 != 0 }, Core.hasCopyablePixels(), "coverage=$coverage")
+        }
     }
 
     @Test fun softSelectionMasksTheClipboardAndTheSourceExactlyOnce() {

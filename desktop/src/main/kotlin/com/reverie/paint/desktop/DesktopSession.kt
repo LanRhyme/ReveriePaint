@@ -1208,6 +1208,25 @@ internal class DesktopSession(
         }
     }
 
+    override fun canvasEditCapabilities(result: (available: Boolean, capabilities: Int) -> Unit) {
+        val original = publishedDocument
+        if (disposed || state.busy || drawing || error != null || original == null) return result(false, 0)
+        // Unlike an edit, opening the menu must not commit a draft, change history, or claim the clipboard.
+        engine.execute {
+            val flags = try {
+                if (workerDocument === original && !inStroke) clipboard.capabilities() else null
+            } catch (_: Exception) {
+                null
+            } catch (_: LinkageError) {
+                null
+            }
+            publish {
+                if (publishedDocument === original && flags != null && !drawing && error == null) result(true, flags)
+                else result(false, 0)
+            }
+        }
+    }
+
     fun transfer(command: Command) {
         val target = PixelTarget(state.document.current, publishedSelectionRevision)
         submit(true) {
@@ -1492,7 +1511,11 @@ internal class DesktopSession(
             state.selectionPreview = drag.preview(x, y)
             return
         }
-        if (!state.canDraw(erase = tool == StudioTool.Eraser)) return
+        // Freeze erase mode at pen-down. Keep the brush's preset, size, pressure and surface parameters.
+        val strokeTool = if (tool == StudioTool.Brush && state.tool == StudioTool.Brush && state.brushEraseMode) {
+            StudioTool.Eraser
+        } else tool
+        if (!state.canDraw(erase = strokeTool == StudioTool.Eraser)) return
         if (tool == StudioTool.Liquify) {
             val warp = state.liquify
             val mode = warp.modeForView(state.viewport.mirrored xor state.viewport.flippedY)
@@ -1502,7 +1525,7 @@ internal class DesktopSession(
             next.start()
             return
         }
-        if (tool != StudioTool.Eraser && tool != StudioTool.Smudge) state.palettes.addRecent(state.color)
+        if (strokeTool != StudioTool.Eraser && tool != StudioTool.Smudge) state.palettes.addRecent(state.color)
         if (tool.gradient) {
             state.gradientDraft.begin(Offset(x, y), GradientHandleId.NONE)
             gradient = GradientPreview(tool)
@@ -1514,7 +1537,7 @@ internal class DesktopSession(
         val shape = tool.shapeType
         val options = state.shapeOptions
         val size = if (shape == null) state.diameterFor(tool) else options.strokeWidth
-        val brush = when (tool) {
+        val brush = when (strokeTool) {
             StudioTool.Fill -> {
                 val gesture = DesktopFill(
                     engine, x.toInt(), y.toInt(), state.color.toArgb(), state.sampling.fill, state.sampling.pattern,
@@ -1567,11 +1590,11 @@ internal class DesktopSession(
         val clock = preset?.let {
             DesktopStrokeClock(time, it.dynamics.airbrushIntervalMs, initialX, initialY, initialPressure)
         }
-        val next = Stroke(tool, lock, clock)
+        val next = Stroke(strokeTool, lock, clock)
         stroke = next
         if (freehand) state.panelEvasion.begin(x, y, initialPressure, density, size, preset, guide)
         val settings = state.quickShapeOptions
-        if (tool == StudioTool.Brush && settings.enabled && (clock?.intervalMs ?: 0) <= 0 &&
+        if (strokeTool == StudioTool.Brush && settings.enabled && (clock?.intervalMs ?: 0) <= 0 &&
             (stamp != null || preset != null || state.tip != BrushTip.Spray) &&
             QuickShapeAssistPolicy.isQuickShapeAllowed(guide)
         ) {

@@ -112,6 +112,8 @@ enum class Command(
     SelectAll("select_all", Res.string.shortcut_def_select_all, "Ctrl+A"),
     SelectAllCanvas("select_all_canvas", Res.string.shortcut_def_select_all_canvas),
     PickLayer("layer_pick", Res.string.shortcut_def_layer_pick),
+    QuickMenu("toggle_quick_menu", Res.string.stylus_action_quick_menu),
+    DisableTouch("disable_touch", Res.string.shortcut_def_disable_touch),
     LayerToSelection("layer_to_selection", Res.string.shortcut_def_layer_to_selection),
     ExpandSelection("selection_expand", Res.string.shortcut_def_selection_expand),
     ContractSelection("selection_contract", Res.string.shortcut_def_selection_contract),
@@ -306,7 +308,10 @@ class StudioState {
         get() = snapshot
         set(value) {
             if (markedLayerIds.isNotEmpty() && !snapshot.sameLayerMembership(value)) markedLayerIds = emptySet()
-            if (snapshot !== value) layerHit.dismiss()
+            if (snapshot !== value) {
+                layerHit.dismiss()
+                canvasMenu.dismissAll()
+            }
             snapshot = value
             typography.syncLayer()
         }
@@ -315,6 +320,37 @@ class StudioState {
     val history = StudioHistory(actions)
     val layerFlash = StudioLayerFlash()
     val layerHit = StudioLayerHit()
+    val canvasMenu = StudioCanvasMenu()
+    var brushEraseMode by mutableStateOf(false)
+        private set
+
+    fun toggleBrushEraseMode() {
+        if (typography.locked) {
+            actions.show(Res.string.canvas_toast_text_tool_locked, Res.drawable.ic_text)
+            return
+        }
+        if (tool != StudioTool.Brush) {
+            actions.show(Res.string.toast_eraser_mode_require_brush, Res.drawable.ic_brush)
+            return
+        }
+        brushEraseMode = !brushEraseMode
+        actions.show(
+            if (brushEraseMode) Res.string.toast_eraser_mode_on else Res.string.toast_eraser_mode_off,
+            Res.drawable.ic_eraser_mode,
+        )
+    }
+
+    var touchDisabled by mutableStateOf(false)
+        private set
+
+    fun toggleTouch() {
+        touchDisabled = !touchDisabled
+        actions.show(
+            if (touchDisabled) Res.string.toast_canvas_touch_disabled else Res.string.toast_canvas_touch_enabled,
+            Res.drawable.ic_touch_off,
+        )
+    }
+
     fun noLayerAtPoint() = actions.show(Res.string.canvas_toast_no_layer_content, Res.drawable.ic_layers)
     val layerOpacity = StudioLayerOpacity(this)
     val panelEvasion = StudioPanelEvasion(this)
@@ -462,6 +498,8 @@ class StudioState {
     val fillPresets = StudioGradientSwatches<StudioGradientSwatches.EditActions>()
     var editingGradient by mutableStateOf(false)
     private var selectedTool by mutableStateOf(StudioTool.Brush)
+    internal var lastTool = StudioTool.Brush
+        private set
     internal var previousZoomTool = StudioTool.Brush
         private set
     var tool: StudioTool
@@ -488,6 +526,8 @@ class StudioState {
         if (quickShape.active) quickShape.keepFreehand()
         toolPreview.clear()
         lasso.clear()
+        brushEraseMode = false
+        lastTool = tool
         selectedTool = value
         if (value == StudioTool.Smudge && kritaAvailable && smudgePreset == null && !busy) {
             preferredSmudgePreset()?.let { presets.select(it) }
@@ -767,7 +807,7 @@ class StudioState {
         Command.ResetLayout -> !studio || !workspace.locked
         Command.Undo -> typography.active || gradientDraft.active || document.canUndo || lasso.count > 0 || quickShape.active
         Command.Redo -> !typography.active && !gradientDraft.active && document.canRedo
-        Command.PickLayer -> document.layers.isNotEmpty() && !typography.active && !gradientDraft.active &&
+        Command.PickLayer, Command.QuickMenu -> document.layers.isNotEmpty() && !typography.active && !gradientDraft.active &&
             !quickShape.active && !lasso.active
         Command.Transform -> transformTargets().isNotEmpty()
         Command.FlipLayerH, Command.FlipLayerV ->

@@ -414,6 +414,8 @@ internal class DesktopController(
                 if (fromPanel) view.zoom(increase) else state.zoomFromShortcut(increase)
             }
             Command.PickLayer -> state.pickLayerFromShortcut(session)
+            Command.QuickMenu -> state.toggleCanvasMenu(session)
+            Command.DisableTouch -> state.toggleTouch()
             Command.Fit -> view.fitCanvas()
             Command.ActualSize -> view.actualSize()
             Command.RotateLeft -> view.rotate(false)

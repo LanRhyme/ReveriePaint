@@ -590,6 +590,9 @@ object ReverieCoreBridge {
     /** Move selected pixels on the active layer. The destination must fit inside the canvas. */
     external fun moveSelection(dx: Int, dy: Int, copy: Boolean = false): Boolean
 
+    /** Tests the same clipped alpha as copySelection without allocating a canvas-sized buffer. */
+    external fun hasCopyablePixels(): Boolean
+
     /** Straight ARGB within the selection bounds. Pixels outside the selected shape are transparent. */
     external fun copySelection(argb: IntArray): Boolean
 

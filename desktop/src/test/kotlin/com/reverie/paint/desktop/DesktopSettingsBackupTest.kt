@@ -284,12 +284,36 @@ class DesktopSettingsBackupTest {
         assertEquals(CanvasLongPress.RotateHold, restore(
             "gestureConfig" to "two_finger_tap:undo;$hold:none;$hold:rotate_hold", disabled,
         ))
-        assertEquals(CanvasLongPress.RotateHold, restore(
+        assertEquals(CanvasLongPress.QuickMenu, restore(
             "gestureConfig" to "$hold:quick_menu", disabled, "eyedropperSensitivity" to 8,
         ))
         assertEquals(5, target.sampling.sensitivity)
-        assertEquals(CanvasLongPress.RotateHold, restore("canvas_long_press_action" to "future", "pixel_grid" to true))
+        assertEquals(CanvasLongPress.QuickMenu, restore("canvas_long_press_action" to "future", "pixel_grid" to true))
         assertEquals(CanvasLongPress.None, restore("gestureConfig" to "$hold:none"))
+    }
+
+    @Test fun canvasMenuKeepsTheAndroidOrderAcrossBackupAndPreferenceRestore() {
+        val order = "paste,quick:plugin_window,quick:undo,copy,cut"
+        val original = StudioState().apply {
+            sampling.longPressAction = CanvasLongPress.QuickMenu
+            canvasMenu.restore(order)
+        }
+        val backup = original.captureSettingsBackup(emptyList())
+        file.outputStream().use { backup.write(it, SettingsBackup.supported) }
+        val restored = SettingsBackup.read(file)
+        assertEquals(order, restored.settings["canvas_edit_menu_actions"])
+        val plan = PreparedSettingsBackup(restored)
+        val prefs = DesktopPreferences(root)
+        val target = StudioState()
+        plan.apply(setOf(SHORTCUTS_STYLUS), target, prefs)
+        assertEquals("cut,copy,paste", target.canvasMenu.encode())
+        plan.apply(setOf(SETTINGS_LAYOUT), target, prefs)
+        assertEquals(order, target.canvasMenu.encode())
+        prefs.save(target)
+        val reopened = StudioState()
+        prefs.restore(reopened)
+        assertEquals(order, reopened.canvasMenu.encode())
+        assertEquals(CanvasLongPress.QuickMenu, reopened.sampling.longPressAction)
     }
 
     @Test fun androidDoubleTapRestoresBothMappingFormatsWithoutResettingUnrelatedBindings() {

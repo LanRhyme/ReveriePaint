@@ -366,6 +366,7 @@ public:
     bool resizeImage(int width, int height, bool nearest);
     bool resizeCanvas(int width, int height, int offsetX, int offsetY);
     DirtyRect editBounds() const;
+    bool hasCopyablePixels() const;
     bool setSelection(int x, int y, int width, int height, int mode = 0);
     bool selectEllipse(int x, int y, int width, int height, int mode = 0);
     bool selectLasso(std::vector<int32_t> points, int mode = 0);

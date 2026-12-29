@@ -302,6 +302,7 @@ private enum class GestureChoice(
         Res.string.gesture_action_select_layer_at_point, Res.string.gesture_action_select_layer_at_point_desc,
         Res.drawable.ic_layers,
     ),
+    QuickMenu(Res.string.gesture_action_quick_menu, Res.string.gesture_action_quick_menu_desc, Res.drawable.ic_brush_quick),
     Eyedropper(Res.string.gesture_action_eyedropper, Res.string.gesture_action_eyedropper_desc, Res.drawable.ic_picker),
     RotateHold(
         Res.string.gesture_action_rotate_hold, Res.string.gesture_action_rotate_hold_desc, Res.drawable.ic_rotate_cw,
@@ -315,6 +316,7 @@ private enum class GestureChoice(
 }
 
 private val CanvasLongPress.choice get() = when (this) {
+    CanvasLongPress.QuickMenu -> GestureChoice.QuickMenu
     CanvasLongPress.SelectLayer -> GestureChoice.SelectLayer
     CanvasLongPress.Eyedropper -> GestureChoice.Eyedropper
     CanvasLongPress.RotateHold -> GestureChoice.RotateHold
@@ -335,7 +337,8 @@ private fun StudioSingleFingerSettings(sampling: StudioSampling) {
     val tap = stringResource(Res.string.gesture_trigger_single_finger_double_tap)
     val holdActions = remember {
         listOf(
-            CanvasLongPress.Eyedropper, CanvasLongPress.SelectLayer, CanvasLongPress.RotateHold, CanvasLongPress.None,
+            CanvasLongPress.Eyedropper, CanvasLongPress.QuickMenu, CanvasLongPress.SelectLayer,
+            CanvasLongPress.RotateHold, CanvasLongPress.None,
         )
     }
     // GestureConfig.getTrigger returns the first binding, even when the action is assigned twice.
