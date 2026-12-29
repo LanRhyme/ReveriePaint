@@ -37,8 +37,8 @@ import top.reverienook.revo.ui.RevoTheme
 import kotlin.test.*
 
 class StudioFilterGestureSceneTest {
-    private class Preview(content: @Composable () -> Unit) : AutoCloseable {
-        private val scene = ImageComposeScene(800, 600, coroutineContext = Dispatchers.Unconfined) {
+    private class Preview(width: Int = 800, content: @Composable () -> Unit) : AutoCloseable {
+        private val scene = ImageComposeScene(width, 600, coroutineContext = Dispatchers.Unconfined) {
             RevoTheme(RevoStyle(motion = RevoMotion.Off)) { content() }
         }
         private var time = 0L
@@ -164,6 +164,11 @@ class StudioFilterGestureSceneTest {
             })
         }.use { ui ->
             ui.find(Res.string.filter_cat_blur_smooth)
+            ui.click(Res.string.common_search)
+            ui.key(Key.Escape)
+            ui.key(Key.Escape, release = true)
+            assertEquals(0, dismissed)
+            ui.find(Res.string.filter_cat_blur_smooth)
             ui.find(Res.string.filter_name_gaussian_blur)
             ui.click(Res.string.common_back)
             ui.find(Res.string.filter_library_title)
@@ -174,6 +179,36 @@ class StudioFilterGestureSceneTest {
             assertEquals(PixelFilterPreview(PixelFilterPlan(LayerAdjustment.Gaussian.encode())), requests.last())
             ui.click(Res.string.common_discard)
             assertEquals(1, dismissed)
+        }
+    }
+
+    @Test fun dockKeepsParameterWidthAndSeparatesDiscardWhileStillWrappingInNarrowWindows() {
+        for (width in listOf(800, 224)) {
+            var applied = 0
+            var discarded = 0
+            Preview(width) {
+                PaintingFilterDock(
+                    33, "P", {}, { discarded++ }, { applied++ }, controls = {},
+                )
+            }.use { ui ->
+                fun button(node: SemanticsNode) = generateSequence(node) { it.parent }.first {
+                    it.config.contains(SemanticsActions.OnClick)
+                }.boundsInRoot
+                val parameter = button(ui.find("P"))
+                val discard = button(ui.find(Res.string.common_discard))
+                assertEquals(84f, parameter.width)
+                if (width == 800) assertEquals(20f, discard.left - parameter.right)
+                else assertTrue(discard.top >= parameter.bottom)
+                ui.click(ui.find("P"))
+                assertTrue(button(ui.find(Res.string.collapse)).width >= 68f)
+                for (id in listOf(Res.string.common_discard, Res.string.common_apply)) {
+                    val bounds = button(ui.find(id))
+                    assertTrue(bounds.left >= 0f && bounds.right <= width && !bounds.isEmpty)
+                    ui.click(id)
+                }
+                assertEquals(1, discarded)
+                assertEquals(1, applied)
+            }
         }
     }
 

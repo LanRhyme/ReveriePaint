@@ -2,6 +2,7 @@
 package com.reverie.paint.studio
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -47,6 +48,7 @@ fun PaintingFilterTopBar(
     val compare by rememberUpdatedState(onCompare)
     val slide by rememberUpdatedState(onSlide)
     Row(
+        Modifier.animateContentSize(RevoTheme.motion.exitTween(180)),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
@@ -156,6 +158,7 @@ fun PaintingFilterDock(
             }
         }
         FlowRow(
+            Modifier.animateContentSize(motion.exitTween(180)),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -167,10 +170,14 @@ fun PaintingFilterDock(
                     filterId == 30 -> stringResource(Res.string.filter_name_gradient_mini)
                     else -> parameter ?: stringResource(Res.string.filter_params)
                 }
-                FilterAction(Res.drawable.ic_sliders, label, selected = expanded) {
+                FilterAction(
+                    Res.drawable.ic_sliders, label, selected = expanded,
+                    modifier = Modifier.widthIn(min = if (expanded) 68.dp else 84.dp),
+                ) {
                     if (editSingle != null) editSingle() else expanded = !expanded
                 }
             }
+            Spacer(Modifier.width(4.dp))
             FilterAction(
                 Res.drawable.ic_x, stringResource(Res.string.common_discard), danger = true, onClick = onCancel,
             )
@@ -184,7 +191,7 @@ fun PaintingFilterDock(
 @Composable
 private fun FilterAction(
     icon: DrawableResource, label: String, primary: Boolean = false, danger: Boolean = false,
-    selected: Boolean = false, onClick: () -> Unit,
+    selected: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit,
 ) {
     val colors = RevoTheme.colors
     val bg = when {
@@ -200,7 +207,7 @@ private fun FilterAction(
         else -> colors.text
     }
     Row(
-        Modifier.clip(CircleShape).background(bg).clickable(onClick = onClick)
+        modifier.clip(CircleShape).background(bg).clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),

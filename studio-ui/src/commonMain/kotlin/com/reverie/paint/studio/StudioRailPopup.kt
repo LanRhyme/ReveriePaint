@@ -24,7 +24,8 @@ internal fun StudioRailPopup(dismiss: () -> Unit, content: @Composable (Modifier
         val focus = remember { FocusRequester() }
         LaunchedEffect(focus) { focus.requestFocus() }
         content(
-            Modifier.onPreviewKeyEvent {
+            // Search fields handle Escape before the surrounding panel closes.
+            Modifier.onKeyEvent {
                 if (it.key != Key.Escape || it.type != KeyEventType.KeyDown) false else {
                     dismiss()
                     true
