@@ -487,6 +487,7 @@ private fun GalleryTile(
 ) {
     val item = entry.artwork
     val interaction = press.interaction
+    val tilt = rememberGalleryCardTilt()
     val motion = RevoTheme.motion
     val source = drag.source?.key == item.key
     val folderHover = entry.folder != null && drag.targets.folder == entry.folder
@@ -523,6 +524,9 @@ private fun GalleryTile(
             scaleX = (.9f + .1f * enter) * selectionScale * holdScale * dragScale
             scaleY = scaleX
             rotationZ = (1f - enter) * angle
+            rotationX = tilt.rotationX
+            rotationY = tilt.rotationY
+            cameraDistance = 12f * density
             translationY = (1f - enter) * 16.dp.toPx()
         }.pressScale(interaction, pressedScale = .955f)
             .combinedClickable(
@@ -536,6 +540,7 @@ private fun GalleryTile(
             GalleryFolderFrame(
                 entry.cover(0, thumbnail), entry.cover(1, thumbnail), entry.cover(2, thumbnail),
                 fan, ring, folderHover, selected, selecting, colors,
+                modifier = Modifier.galleryTiltInput(item.key, tilt),
             )
             GalleryMetadata(
                 item.name, colors, null, paintingPlural(Res.plurals.gallery_stack_artworks_count, count, count),
@@ -554,7 +559,7 @@ private fun GalleryTile(
             thumb, aspect, maxOf(ring, holdRing), tint, selected, selecting,
             isMergePending = artworkHover && !drag.targets.ready,
             isMergeTarget = artworkHover && drag.targets.ready, colors = colors, thumbnailScale = ContentScale.Crop,
-            modifier = Modifier.onGloballyPositioned { press.thumbnail = it },
+            modifier = Modifier.galleryTiltInput(item.key, tilt).onGloballyPositioned { press.thumbnail = it },
         ) {
             if (isCover) GalleryBadge(
                 stringResource(Res.string.gallery_cover_badge), painterResource(Res.drawable.ic_image),

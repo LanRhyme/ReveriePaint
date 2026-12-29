@@ -753,17 +753,7 @@ fun HomePage(vm: PaintViewModel) {
                                             animationSpec = Motion.springSoft,
                                             label = "DragSourceScale",
                                         )
-                                        var pressNormOffset by remember { mutableStateOf(Offset.Zero) }
-                                        val pressTiltX by animateFloatAsState(
-                                            targetValue = if (Motion.currentSpeed == UiAnimationSpeed.OFF) 0f else -pressNormOffset.y * 5.5f,
-                                            animationSpec = Motion.springSpec(dampingRatio = 0.72f, stiffness = 480f),
-                                            label = "CardTiltX",
-                                        )
-                                        val pressTiltY by animateFloatAsState(
-                                            targetValue = if (Motion.currentSpeed == UiAnimationSpeed.OFF) 0f else pressNormOffset.x * 5.5f,
-                                            animationSpec = Motion.springSpec(dampingRatio = 0.72f, stiffness = 480f),
-                                            label = "CardTiltY",
-                                        )
+                                        val tilt = rememberGalleryCardTilt()
                                         var itemCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
                                         Box(
@@ -785,8 +775,8 @@ fun HomePage(vm: PaintViewModel) {
                                                         scaleX = scale
                                                         scaleY = scale
                                                         rotationZ = (1f - enter) * initialFanAngle
-                                                        rotationX = pressTiltX
-                                                        rotationY = pressTiltY
+                                                        rotationX = tilt.rotationX
+                                                        rotationY = tilt.rotationY
                                                         cameraDistance = 12f * density.density
                                                         translationY = (1f - enter) * 16.dp.toPx()
                                                     }
@@ -1021,26 +1011,7 @@ fun HomePage(vm: PaintViewModel) {
                                             ) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .pointerInput(p.filePath) {
-                                                            awaitEachGesture {
-                                                                val down = awaitFirstDown(requireUnconsumed = false)
-                                                                val w = size.width.toFloat().coerceAtLeast(1f)
-                                                                val h = size.height.toFloat().coerceAtLeast(1f)
-                                                                pressNormOffset = Offset(
-                                                                    x = ((down.position.x / w) * 2f - 1f).coerceIn(-1f, 1f),
-                                                                    y = ((down.position.y / h) * 2f - 1f).coerceIn(-1f, 1f),
-                                                                )
-                                                                try {
-                                                                    while (true) {
-                                                                        val ev = awaitPointerEvent()
-                                                                        val ch = ev.changes.firstOrNull { it.id == down.id }
-                                                                        if (ch == null || !ch.pressed || ch.isConsumed) break
-                                                                    }
-                                                                } finally {
-                                                                    pressNormOffset = Offset.Zero
-                                                                }
-                                                            }
-                                                        }
+                                                        .galleryTiltInput(p.filePath, tilt)
                                                         .then(cardModifier),
                                                 ) {
                                                     if (p.isFolder) {
