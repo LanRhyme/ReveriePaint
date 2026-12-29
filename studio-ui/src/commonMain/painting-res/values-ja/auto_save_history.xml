@@ -1,0 +1,8 @@
+<resources>
+    <string name="auto_save_history_empty">自動保存されたスナップショットはありません</string>
+    <string name="auto_save_history_empty_sub">描画中に自動保存が実行されると、ここに履歴が記録されます</string>
+    <string name="auto_save_restore_action">このバージョンを復元</string>
+    <string name="auto_save_delete_action">削除</string>
+    <string name="auto_save_badge_emergency">クラッシュ復旧</string>
+    <string name="auto_save_snapshot_meta">%1$d ストローク · %2$d レイヤー · %3$s</string>
+</resources>

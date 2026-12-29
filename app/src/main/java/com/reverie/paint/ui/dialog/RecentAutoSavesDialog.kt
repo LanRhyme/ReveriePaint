@@ -6,7 +6,6 @@ package com.reverie.paint.ui.dialog
 
 import android.graphics.BitmapFactory
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -29,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +41,8 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.restoreAutoSaveSnapshot
 import com.reverie.paint.model.AutoSaveSnapshot
 import com.reverie.paint.model.SnapshotLimits
+import com.reverie.paint.studio.home.AutoSaveSnapshotCard
+import com.reverie.paint.ui.home.homePalette
 import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
@@ -57,8 +56,6 @@ import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import com.reverie.paint.core.hasUnsavedChanges
 import com.reverie.paint.core.updateAutoSaveMaxSnapshots
@@ -378,15 +375,6 @@ private fun SnapshotCard(
     onRestore: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val colors = Theme.current
-    val formattedTime = remember(snapshot.timestamp) {
-        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(snapshot.timestamp))
-    }
-    val sizeText = remember(snapshot.fileSize) {
-        val mb = snapshot.fileSize / (1024.0 * 1024.0)
-        String.format(Locale.getDefault(), "%.1f MB", mb)
-    }
-
     val thumbBitmap = remember(snapshot.thumbPath) {
         if (snapshot.thumbPath.isNotBlank() && File(snapshot.thumbPath).exists()) {
             try {
@@ -399,129 +387,13 @@ private fun SnapshotCard(
         }
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(PaintCornerShape(Theme.corners.lg))
-            .background(colors.panelHi)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // 缩略图
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .clip(Theme.cornerShape(10.dp))
-                .background(colors.panel),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (thumbBitmap != null) {
-                Image(
-                    bitmap = thumbBitmap.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Rounded.Image,
-                    contentDescription = null,
-                    tint = colors.subText,
-                    modifier = Modifier.size(28.dp),
-                )
-            }
-        }
-
-        Spacer(Modifier.width(14.dp))
-
-        // 信息区
-        Column(
-            modifier = Modifier.weight(1f),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = snapshot.displayName,
-                    color = colors.text,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (snapshot.isEmergency) {
-                    Spacer(Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(PaintCornerShape(Theme.corners.xs))
-                            .background(colors.accent.copy(alpha = 0.2f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.auto_save_badge_emergency),
-                            color = colors.accent,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = formattedTime,
-                color = colors.subText,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = stringResource(R.string.auto_save_snapshot_meta, snapshot.strokeCount, snapshot.layerCount, sizeText),
-                color = colors.subText.copy(alpha = 0.8f),
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        Spacer(Modifier.width(10.dp))
-
-        // 操作按钮
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .clip(Theme.cornerShape(10.dp))
-                    .background(colors.accent.copy(alpha = 0.15f))
-                    .clickable { onRestore() }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.auto_save_restore_action),
-                    color = colors.accent,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-
-            Spacer(Modifier.width(8.dp))
-
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(colors.panel)
-                    .clickable { onDelete() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "Delete",
-                    tint = colors.subText,
-                    modifier = Modifier.size(17.dp),
-                )
-            }
-        }
-    }
+    AutoSaveSnapshotCard(
+        displayName = snapshot.displayName, timestamp = snapshot.timestamp, fileSize = snapshot.fileSize,
+        strokeCount = snapshot.strokeCount, layerCount = snapshot.layerCount, thumbnail = thumbBitmap?.asImageBitmap(),
+        isEmergency = snapshot.isEmergency, colors = Theme.current.homePalette(),
+        cardShape = PaintCornerShape(Theme.corners.lg), thumbShape = Theme.cornerShape(10.dp),
+        badgeShape = PaintCornerShape(Theme.corners.xs), onRestore = onRestore, onDelete = onDelete,
+    )
 }
 
 @Composable

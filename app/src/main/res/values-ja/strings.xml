@@ -337,17 +337,12 @@
     <string name="settings_auto_save_history">最近の自動保存スナップショット</string>
     <string name="settings_auto_save_history_sub">スナップショットの確認、作品の復元、バックアップの手動削除</string>
     <string name="auto_save_history_title">自動保存履歴</string>
-    <string name="auto_save_history_empty">自動保存されたスナップショットはありません</string>
-    <string name="auto_save_history_empty_sub">描画中に自動保存が実行されると、ここに履歴が記録されます</string>
-    <string name="auto_save_restore_action">このバージョンを復元</string>
-    <string name="auto_save_delete_action">削除</string>
     <string name="auto_save_clear_all">履歴をすべて消去</string>
     <string name="auto_save_restore_replace">現在のキャンバスに上書き読み込み</string>
     <string name="auto_save_restore_as_copy">新しいコピーとして復元</string>
     <string name="auto_save_restore_confirm_title">スナップショットの復元</string>
     <string name="auto_save_restore_confirm_msg">キャンバスに未保存の変更があります。スナップショットを復元すると現在の変更内容は破棄されますが、続行しますか？</string>
     <string name="auto_save_restore_confirm_msg_clean">「%1$s」のスナップショットを復元します。復元方法を選択してください:</string>
-    <string name="auto_save_badge_emergency">クラッシュ復旧</string>
     <string name="settings_history_performance">取り消し履歴とパフォーマンス</string>
     <string name="settings_minute_unit">%d分</string>
     <string name="settings_project_manage">プロジェクト管理</string>
@@ -2583,7 +2578,6 @@
     <string name="settings_snapshot_count_default">%1$d (デフォルト)</string>
     <string name="auto_save_clear_confirm_title">すべての履歴スナップショットを削除しますか？</string>
     <string name="auto_save_clear_confirm_desc">ストレージ容量を解放するため、すべての作品のバックアップスナップショット履歴を削除します。この操作は取り消せません。</string>
-    <string name="auto_save_snapshot_meta">%1$d ストローク · %2$d レイヤー · %3$s</string>
 
     <!-- SRT storyboard import -->
     <string name="srt_import_title">SRT 絵コンテをインポート</string>

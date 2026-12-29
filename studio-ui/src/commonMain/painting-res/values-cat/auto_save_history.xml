@@ -1,0 +1,8 @@
+<resources>
+    <string name="auto_save_history_empty">还没有藏好的快照喵 (´･ω･`)</string>
+    <string name="auto_save_history_empty_sub">画画时触发自动保存后就会记在这儿喵 (＾• ω •＾)</string>
+    <string name="auto_save_restore_action">回到这一版</string>
+    <string name="auto_save_delete_action">拍飞</string>
+    <string name="auto_save_badge_emergency">崩溃抢救</string>
+    <string name="auto_save_snapshot_meta">%1$d 笔画 · %2$d 图层 · %3$s</string>
+</resources>

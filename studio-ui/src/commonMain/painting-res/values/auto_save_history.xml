@@ -1,0 +1,8 @@
+<resources>
+    <string name="auto_save_history_empty">No auto-saved snapshots yet</string>
+    <string name="auto_save_history_empty_sub">Snapshots created during painting will be listed here</string>
+    <string name="auto_save_restore_action">Restore</string>
+    <string name="auto_save_delete_action">Delete</string>
+    <string name="auto_save_badge_emergency">Emergency Rescue</string>
+    <string name="auto_save_snapshot_meta">%1$d strokes · %2$d layers · %3$s</string>
+</resources>

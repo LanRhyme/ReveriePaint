@@ -1,0 +1,8 @@
+<resources>
+    <string name="auto_save_history_empty">暫無自動儲存快照</string>
+    <string name="auto_save_history_empty_sub">作畫過程中觸發自動儲存後將自動記錄在此</string>
+    <string name="auto_save_restore_action">恢復此版本</string>
+    <string name="auto_save_delete_action">刪除</string>
+    <string name="auto_save_badge_emergency">崩潰搶救</string>
+    <string name="auto_save_snapshot_meta">%1$d 筆畫 · %2$d 圖層 · %3$s</string>
+</resources>

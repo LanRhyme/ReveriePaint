@@ -536,17 +536,12 @@
     <string name="settings_auto_save_history">Recent Auto-saved Snapshots</string>
     <string name="settings_auto_save_history_sub">View snapshots, restore drafts, or manually clean up backups</string>
     <string name="auto_save_history_title">Recent Auto-save History</string>
-    <string name="auto_save_history_empty">No auto-saved snapshots yet</string>
-    <string name="auto_save_history_empty_sub">Snapshots created during painting will be listed here</string>
-    <string name="auto_save_restore_action">Restore</string>
-    <string name="auto_save_delete_action">Delete</string>
     <string name="auto_save_clear_all">Clear All</string>
     <string name="auto_save_restore_replace">Load into Canvas</string>
     <string name="auto_save_restore_as_copy">Restore as New Copy</string>
     <string name="auto_save_restore_confirm_title">Restore Snapshot</string>
     <string name="auto_save_restore_confirm_msg">Current canvas has unsaved changes. Restoring this snapshot will replace current unsaved content. Continue?</string>
     <string name="auto_save_restore_confirm_msg_clean">About to restore snapshot of \"%1$s\", please choose restore mode:</string>
-    <string name="auto_save_badge_emergency">Emergency Rescue</string>
     <string name="auto_save_emergency_display_name">%1$s (Emergency Rescue)</string>
     <string name="settings_history_performance">History &amp; Performance</string>
     <string name="settings_minute_unit">%d min</string>
@@ -3792,7 +3787,6 @@
     <string name="settings_snapshot_count_default">%1$d (def.)</string>
     <string name="auto_save_clear_confirm_title">Clear All Snapshots?</string>
     <string name="auto_save_clear_confirm_desc">This will delete all historical backup snapshots across artworks to free up storage space. This action cannot be undone.</string>
-    <string name="auto_save_snapshot_meta">%1$d strokes · %2$d layers · %3$s</string>
 
     <!-- SRT storyboard import -->
     <string name="srt_import_title">Import SRT storyboard</string>
