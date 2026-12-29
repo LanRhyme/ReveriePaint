@@ -125,10 +125,9 @@ fun StudioWorkspace(
                     val padding = remember(style) { style.canvasOverlayPadding() }
                     canvasOverlay(Modifier.align(Alignment.TopEnd).padding(padding))
                 }
+                StudioSelectionPanel(state, onCommand, onLasso, onSavedSelection != null, onSelectionModifiers)
                 when {
-                    state.quickShape.active -> Unit
-                    state.tool.selects ->
-                        StudioSelectionPanel(state, onCommand, onLasso, onSavedSelection != null, onSelectionModifiers)
+                    state.quickShape.active || state.tool.selects -> Unit
                     state.typography.active -> StudioTextPanel(state)
                     state.tool.gradient -> StudioGradientPanel(state)
                     state.tool == StudioTool.Fill -> StudioFillPanel(state)

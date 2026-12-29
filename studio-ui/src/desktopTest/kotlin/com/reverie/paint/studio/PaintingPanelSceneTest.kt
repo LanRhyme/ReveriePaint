@@ -400,6 +400,46 @@ class PaintingPanelSceneTest {
         }
     }
 
+    @Test fun selectionPanelSlidesFromItsOwnEdgeAndStopsTakingClicksWhenLeaving() {
+        val label = runBlocking { getString(Res.string.selection_invert) }
+        for (motion in listOf(RevoMotion.Smooth, RevoMotion.Off)) {
+            val state = StudioState()
+            val offset = Offset(15f, -60f)
+            state.savedSelections.panelOffset = offset
+            val commands = mutableListOf<Command>()
+            Panel(920, 480) {
+                RevoTheme(RevoStyle(motion = motion)) {
+                    StudioSelectionPanel(state, commands::add, null, false)
+                }
+            }.use { panel ->
+                fun invert() = panel.findControl {
+                    it.getOrNull(SemanticsProperties.Text)?.any { item -> item.text == label } == true ||
+                        it.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
+                }
+                assertNull(invert())
+                state.tool = StudioTool.Select
+                panel.hover(Offset.Zero)
+                val first = assertNotNull(invert()).boundsInRoot.center
+                panel.settleBrushTab()
+                val settled = assertNotNull(invert()).boundsInRoot.center
+                if (motion == RevoMotion.Off) assertEquals(settled, first)
+                else assertTrue(first.y > settled.y && first.y - settled.y < 100f)
+                assertEquals(offset, state.savedSelections.panelOffset)
+                panel.click(settled.x, settled.y)
+                assertEquals(listOf(Command.InvertSelection), commands)
+                state.tool = StudioTool.Brush
+                panel.hover(Offset.Zero)
+                assertNull(invert())
+                panel.click(settled.x, settled.y)
+                assertEquals(1, commands.size)
+                state.tool = StudioTool.SelectEllipse
+                panel.settleBrushTab()
+                assertEquals(settled, assertNotNull(invert()).boundsInRoot.center)
+                assertEquals(offset, state.savedSelections.panelOffset)
+            }
+        }
+    }
+
     @Test fun selectionPropertiesKeepTheBaseWithoutAReferenceAndCommitModifiersEvenWhenEmpty() {
         for (width in listOf(288, 860)) {
             val state = StudioState()

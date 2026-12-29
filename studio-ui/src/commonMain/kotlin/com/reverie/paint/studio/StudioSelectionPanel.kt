@@ -1,19 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.FloatingUiConfig
 import com.reverie.paint.model.LassoSubMode
 import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.workspace.WorkspaceMode
+import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoTheme
 
 /** Reserve the same bottom rail stack on both hosts, outside the optional timeline. */
 fun FloatingUiConfig.toolPanelBottomDp(floating: Boolean = enabled): Int {
@@ -30,22 +37,30 @@ internal fun StudioSelectionPanel(
     savedEnabled: Boolean,
     onSelectionModifiers: ((SelectionOptions) -> Unit)? = null,
 ) {
+    val visible = state.tool.selects && !state.quickShape.active
+    val animated = RevoTheme.motion != RevoMotion.Off
+    val visibility = remember(animated) { MutableTransitionState(visible) }
+    visibility.targetState = visible
+    if (!visible && (!animated || visibility.isIdle)) return
+    val tool = if (visible) state.tool else state.lastTool
     val lasso = state.lasso
     val saved = state.savedSelections
-    StudioToolPanel(state, { saved.panelOffset }, { saved.panelOffset = it }) {
+    StudioToolPanel(
+        state, { saved.panelOffset }, { saved.panelOffset = it }, visibility.takeIf { animated },
+    ) {
         if (lasso.count > 0 && onLasso != null) {
             PaintingSelectionDrawingBar(
                 count = lasso.count, onUndo = { state.undoLassoPoint() }, onCancel = lasso::clear,
                 canFinish = state.available(Command.FinishLasso),
                 onFinish = { state.finishLasso(onLasso) },
-                segments = state.tool == StudioTool.Lasso && lasso.mode == LassoSubMode.HYBRID,
-                polygon = state.tool == StudioTool.SelectPolygon,
+                segments = tool == StudioTool.Lasso && lasso.mode == LassoSubMode.HYBRID,
+                polygon = tool == StudioTool.SelectPolygon,
             )
         } else {
-            val colorSelects = state.tool.colorSelects
+            val colorSelects = tool.colorSelects
             PaintingSelectionPanel(
                 options = if (colorSelects && state.selectionPropsOpen) state.selectionOptions else null,
-                contiguous = state.tool == StudioTool.MagicWand,
+                contiguous = tool == StudioTool.MagicWand,
                 allowReference = true,
                 onTolerance = { state.selectionOptions = state.selectionOptions.copy(tolerance = it) },
                 onSample = { state.selectionOptions = state.selectionOptions.copy(sampleLayers = it) },
@@ -78,7 +93,7 @@ internal fun StudioSelectionPanel(
                         { state.selectionPropsOpen = !state.selectionPropsOpen }
                     } else null,
                     lassoMode = lasso.mode,
-                    onLassoMode = if (state.tool == StudioTool.Lasso && onLasso != null) {
+                    onLassoMode = if (tool == StudioTool.Lasso && onLasso != null) {
                         { lasso.mode = it }
                     } else null,
                 )
@@ -92,6 +107,7 @@ internal fun StudioToolPanel(
     state: StudioState,
     position: () -> Offset,
     onOffset: (Offset) -> Unit,
+    visibility: MutableTransitionState<Boolean>? = null,
     content: @Composable () -> Unit,
 ) {
     val style = state.style
@@ -99,25 +115,35 @@ internal fun StudioToolPanel(
     var origin by remember { mutableStateOf(Offset.Unspecified) }
     var host by remember { mutableStateOf(IntSize.Zero) }
     val opacity = state.appearance.panels.floatingOpacity
-    Box(
+    BoxWithConstraints(
         Modifier.fillMaxSize().onGloballyPositioned {
             host = it.size
             origin = it.positionInRoot()
         }.padding(bottom = bottom.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        PaintingToolFloatPanel(
-            modifier = Modifier.widthIn(max = maxPanelWidth(host)).paintingToolPanelDrag(
-                host.width.toFloat(), host.height.toFloat(), host.width >= host.height, origin, position(), onOffset,
-            ),
-            opacity = opacity,
-            background = toolPanelGlass(LocalToolGlass.current, opacity),
-            content = content,
+        // Measure at the actual canvas width before capturing an edge anchor for a restored offset.
+        val placement = Modifier.widthIn(max = (maxWidth - 16.dp).coerceAtLeast(240.dp)).paintingToolPanelDrag(
+            host.width.toFloat(), host.height.toFloat(), host.width >= host.height, origin, position(), onOffset,
         )
+        val background = toolPanelGlass(LocalToolGlass.current, opacity)
+        if (visibility == null) {
+            PaintingToolFloatPanel(placement, opacity, background = background, content = content)
+        } else {
+            // Keep the drag anchor outside the slide so animation never changes the saved position.
+            val motion = RevoTheme.motion
+            val guard = if (visibility.targetState) Modifier else Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                }
+            }
+            AnimatedVisibility(
+                visibleState = visibility, modifier = guard.then(placement),
+                enter = fadeIn(motion.enterSpring()) + slideInVertically(motion.enterSpring()) { it },
+                exit = fadeOut(motion.exitTween(200)) + slideOutVertically(motion.exitTween(200)) { it },
+            ) {
+                PaintingToolFloatPanel(opacity = opacity, background = background, content = content)
+            }
+        }
     }
-}
-
-@Composable
-private fun maxPanelWidth(host: IntSize) = with(androidx.compose.ui.platform.LocalDensity.current) {
-    (host.width.toDp() - 16.dp).coerceAtLeast(240.dp)
 }
