@@ -109,9 +109,9 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 
 | 入口 | 普通桌面版与 Android 共用的部分 | 验证与边界 |
 |---|---|---|
-| 笔刷工作台 → 素材导入和筛选 | A PaintViewModelBrushIO、ImageImportHelper、BrushStudioTabs、BrushStudioTips，S PaintingPatternGrid，D BrushImage、DesktopBrushAssets、TipFiles。素材导入后保留分类，支持 16 位 PNG 和 JPEG，按方向信息校正。自定义笔尖、双重画笔副笔尖及纹理共用静态无损 WebP 导入 | DesktopHighDepthBrushPngTest、DesktopBrushAssetsTest、TipFilesTest、PaintingPanelSceneTest.textureAndBothTipPickersKeepTheirCategoryWhenImportChangesTheSelection |
-| 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、静态无损 WebP、PAT。支持 16 种纹理混合模式、软纹理、「深度随压感变化」及最小深度。设置与画布、试画板相连 | DesktopTextureBlendTest、DesktopTextureColorTest、DesktopTexturePressureTest、DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
-| 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG、静态无损 WebP、静态 GBR 和一维 GIH。用 PaintingMaskParameters 调整自动笔尖硬度、散布强度、轴向以及水平和垂直随机翻转。图片笔尖保留原蒙版并禁用柔和度。普通版含 118 个内置纹理、153 个静态和 101 个动态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest、DesktopMaskScatterTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。DesktopGihMaskTipTest 和 DesktopMaskPipeTest 覆盖动态副笔尖。KPP 预设仍取决于 Krita 版 |
+| 笔刷工作台 → 素材导入和筛选 | A PaintViewModelBrushIO、ImageImportHelper、BrushStudioTabs、BrushStudioTips，S PaintingPatternGrid，D BrushImage、DesktopBrushAssets、TipFiles。素材导入后保留分类，支持 16 位 PNG 和 JPEG，按方向信息校正。自定义笔尖、双重画笔副笔尖及纹理共用静态无损 WebP 和未压缩 BMP 导入 | DesktopBrushBitmapTest、DesktopHighDepthBrushPngTest、DesktopBrushAssetsTest、TipFilesTest、PaintingPanelSceneTest.textureAndBothTipPickersKeepTheirCategoryWhenImportChangesTheSelection |
+| 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、BMP、静态无损 WebP、PAT。支持 16 种纹理混合模式、软纹理、「深度随压感变化」及最小深度。设置与画布、试画板相连 | DesktopTextureBlendTest、DesktopTextureColorTest、DesktopTexturePressureTest、DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
+| 笔刷工作台 → 遮罩 | S PaintingMaskTips、D DesktopMaskTips。可给双重画笔更换副笔尖，支持导入 PNG、JPEG、BMP、静态无损 WebP、静态 GBR 和一维 GIH。用 PaintingMaskParameters 调整自动笔尖硬度、散布强度、轴向以及水平和垂直随机翻转。图片笔尖保留原蒙版并禁用柔和度。普通版含 118 个内置纹理、153 个静态和 101 个动态副笔尖 | DesktopGbrMaskTipTest、DesktopRasterSurfaceTest、DesktopMaskScatterTest。分别选用中空圆和角形，在试画板撤销、换回圆环、落笔到作品后重开。DesktopGihMaskTipTest 和 DesktopMaskPipeTest 覆盖动态副笔尖。KPP 预设仍取决于 Krita 版 |
 | 变换 → 多选图层与嵌套组 | A PaintingPage、PaintViewModel.editTargetLayers、ReverieCore::contentBounds，S StudioLayerTree、TransformFrame、StudioTransformDialog，D DesktopTransform。当前层与滑选行合并去重，按非透明像素的联合范围和选区求交，共用中心缩放、旋转、平移和镜像。确认只生成一步历史 | StudioLayerTreeTest、StudioTransformTest、MultiLayerTransformTest、DesktopSessionTest、StudioCanvasTransformSceneTest。桌面和 Android 共用浮条按钮、拖动、手柄和缩放算法。模式菜单支持标准、自由、透视、扭曲和操控变形，前两种可数值输入。StudioPerspectiveTest、DesktopPerspectiveTest 验证角点与投影。StudioMeshTest、DesktopMeshTransformTest、StudioPuppetTest、DesktopPuppetTransformTest 覆盖两类网格、图钉和撤销 |
 | 快捷键 → 滤镜 | A ShortcutCatalog、PaintViewModelShortcutActions、PaintingPage，S StudioShortcuts、StudioCanvasFilter、PaintingFilterLibrary，D DesktopSession。6 个分类、36 个单项、最近滤镜重调与重复应用、按住对比和重置可分别绑定。颜料层支持多选和递归展开组，按选区应用，整批可一次撤销。单独选中滤镜层时编辑该节点 | 桌面跳过隐藏或锁定分支，混合多选只改颜料，不修改调整节点 | StudioFilterShortcutsTest、StudioFilterGestureSceneTest、DesktopSessionTest |
 | 图层 → 落笔提示 | A CanvasTouchViewToolGesture、PaintingPage，S StudioLayerTree、StudioHistory、PaintingActionToast，D DesktopSession。落笔时提示组、滤镜层、锁定或隐藏，提示自行消失，不阻塞下一笔 | 桌面附加蒙版与宿主共用行，禁用蒙版提示隐藏，锁定蒙版提示锁定。透明度锁下尝试擦除提示 Alpha 锁定 | StudioLayerTreeTest、DesktopSessionTest |
@@ -893,6 +893,17 @@ Android 主线 `dae49a3b` 的 BrushStudioTips 在预览时按二的幂降低采�
 - **释放缓存**。内存详情现在同步清空画廊缩略图索引。固定帧时钟测试确认，已显示的卡片连续四帧不重读，离开并重新挂载后重新解码。
 - **前轮异常复测**。对上轮 `d8a4967a4` 同一 Windows 包追加四轮开画、返回、保存和重开。两轮测试启用 Serial GC，两轮移除该参数，均使用原隔离环境和内存上限。四轮全部通过，保存的 ORA 合成图与 Linux 对照均无像素差异。未改便携包的启动参数。未复现前轮的两次访问冲突，原因仍不明确。
 - **验证**。发布版 RevoUI 0.1.1 的快捷颜色相关测试通过。联调版 Linux 桌面与共享模块 1,980 项通过，Wine64 下 912 项通过、3 项符号链接用例跳过。Android 共享模块宿主测试 603 项通过，应用单测 2,980 项通过、33 项跳过。国际化、架构、桌面 123 项 JNI 和 Android 两套 ABI 符号与依赖检查通过。未跑 lint、打包 APK 或实测原生 Windows、Android 真机、数位笔和 GPU。
+
+### BMP 笔刷素材与多边形草稿中的选区历史
+
+桌面代码截至 `392001d44`。Linux 和 Wine64 下的 Windows x64 便携包使用联调版 RevoUI `ef256d1`，专业布局、中文、950 × 620 和软件渲染。Linux 实窗加载的 62 个 JAR 与便携包逐个比对相同。
+
+- **格式范围**。Android `dae49a3b` 的 PaintViewModelBrushIO 和 ImageImportHelper 交给系统解码普通图片，再以 PNG 注册纹理和副笔尖。桌面原来在文件列表里就排除了 BMP。现在自定义纹理、双重画笔副笔尖和普通自定义笔尖接受 40 字节 BITMAPINFOHEADER 的 24 位和 32 位 BI_RGB。32 位的第四字节不作为透明度。只影响笔刷素材入口。未支持索引色、压缩 BMP 或其他 DIB 头。
+- **纹理与副笔尖实窗**。先取消再导入 24 位纹理，导入等效的自上而下存储的 32 位图后库内仍只有一张。选择圆环副笔尖，导入截断文件被拒绝并保留圆环。再换成折角、换回圆环，落笔、撤销、重做、保存。移走全部源图后重新启动，笔尖和纹理选择都保留。两端保存的颜料层各有 29,698 个像素的透明度变化，整层像素与先前 PNG 纹理和 GBR 圆环的对照相同。普通自定义笔尖本轮只测了解码及蒙版字节。
+- **蒙版与试画区**。两次试画的 331 × 317 像素取样区跨端差异为零。重开后的副笔尖页两端全窗有 43,004 个像素不同，能观察到字体、行高和间距差异，不能据此认定布局已完全统一。DesktopBrushBitmapTest 另测非零行填充、负高度、通道顺序、奇数宽采样、越界、截断，以及删除源文件后的重新加载。
+- **多边形与历史**。对照主分支 PaintingPage、PaintViewModelSelection。原先画到一半打开的历史面板仍能点，但会话层丢弃了所有操作。现在用当前文档快照和选区版本核对草稿，历史操作成功后保留顶点和可撤销的分段。换图、画布尺寸变化和失效回调不得接续。快捷键仍不能在草稿中误存或反选上一次的选区。
+- **实窗与文件**。使用有两个已存选区的 ORA，切到多边形增加模式，先开历史再点三个顶点。将第一条改名为 `a1` 并载入，删除第二条，关闭面板。按 Enter 后矩形和三角形同时在选区内，撤销只保留矩形，重做恢复组合。两端保存的文件只含原第一条的标识与灰度蒙版，两个图层及合成图与原作逐像素相同。画面中的斜纹、虚线、输入光标和文字存在跨系统差异。
+- **验证**。33 对导入截图、16 对选区截图和导航通过检查。发布版定向测试通过。联调版 Linux 桌面及共享模块通过 1,986 项，Wine64 通过 916 项，符号链接限制跳过 3 项。Android 共享模块宿主测试通过 605 项，应用单测通过 2,980 项、跳过 33 项。国际化、架构、两端 123 项桌面 JNI 和 Android 双 ABI 核对通过。未跑 lint、打包 APK 或实测原生 Windows、Android 真机、数位笔及 GPU。
 
 ### 仍需对齐的主分支流程
 
