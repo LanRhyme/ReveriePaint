@@ -35,6 +35,7 @@ add_library(reverie_desktop SHARED
     reverie_jni_desktop.cpp
     reverie_jni_mixing.cpp
     reverie_jni_tablet.cpp
+    reverie_jni_touch.cpp
 )
 if(KRITA_BUILD)
     include(KritaRuntime.cmake)
@@ -67,7 +68,7 @@ else()
     target_compile_options(reverie_desktop PRIVATE -Wall -Wextra)
 endif()
 if(WIN32)
-    target_sources(reverie_desktop PRIVATE DesktopTabletWindows.cpp)
+    target_sources(reverie_desktop PRIVATE DesktopTabletWindows.cpp DesktopTouchWindows.cpp)
     set_target_properties(reverie_desktop PROPERTIES PREFIX "")
     if(MINGW)
         # Keep libc++, libunwind and MinGW runtime archives inside the DLL.
@@ -75,7 +76,7 @@ if(WIN32)
         target_link_options(reverie_desktop PRIVATE -static "LINKER:--no-insert-timestamp")
     endif()
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    target_sources(reverie_desktop PRIVATE DesktopTabletLinux.cpp)
+    target_sources(reverie_desktop PRIVATE DesktopTabletLinux.cpp DesktopTouchLinux.cpp)
     target_link_libraries(reverie_desktop PRIVATE ${CMAKE_DL_LIBS})
     target_link_options(reverie_desktop PRIVATE "LINKER:--no-undefined")
 endif()

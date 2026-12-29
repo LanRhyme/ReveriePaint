@@ -84,6 +84,10 @@ object ReverieCoreBridge {
     external fun readTablet(token: Long, samples: FloatArray): Int
     external fun closeTablet(token: Long)
 
+    external fun openTouch(window: Long): Long
+    external fun readTouch(token: Long, samples: IntArray): Int
+    external fun closeTouch(token: Long)
+
     const val ROUND = 0
     const val SOFT = 1
     const val PENCIL = 2
