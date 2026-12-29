@@ -667,6 +667,23 @@ JNIEXPORT jboolean BRIDGE(changeNode)(JNIEnv *env, jobject, jint index, jint act
     });
 }
 
+JNIEXPORT jintArray BRIDGE(findLayersAtPoint)(JNIEnv *env, jobject, jint x, jint y, jint radius)
+{
+    std::array<int, MaxLayers> indices;
+    int count = 0;
+    edit([&] {
+        count = g_core.findLayersAtPoint(x, y, radius, indices);
+        return true;
+    });
+    auto result = env->NewIntArray(count);
+    if (result && count) {
+        jint values[MaxLayers];
+        std::copy_n(indices.begin(), count, values);
+        env->SetIntArrayRegion(result, 0, count, values);
+    }
+    return env->ExceptionCheck() ? nullptr : result;
+}
+
 JNIEXPORT jboolean BRIDGE(selectLayer)(JNIEnv *, jobject, jint index)
 {
     return g_core.selectLayer(index);

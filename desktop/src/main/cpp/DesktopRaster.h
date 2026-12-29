@@ -330,6 +330,7 @@ public:
     bool prepareTextPreview(Document &next, int64_t revision, int64_t layerId, std::shared_ptr<Raster> image) const;
     bool renderDetachedRow(LayerArea &area, const Document &preview, int width, int height, int y, uint8_t *out) const;
     bool changeNode(int index, NodeAction action, int value, std::u16string name, const Mapping &mapping = {});
+    int findLayersAtPoint(int x, int y, int radius, std::array<int, MaxLayers> &indices);
     bool selectLayer(int index);
     bool setReferenceLayer(int64_t id, bool enabled, std::u16string uuid);
     bool setLayerColorLabel(int index, int label);

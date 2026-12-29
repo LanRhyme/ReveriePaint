@@ -36,6 +36,56 @@ bool Document::unlocked(int index, bool requireVisible) const
     return true;
 }
 
+int DesktopRaster::findLayersAtPoint(int x, int y, int radius, std::array<int, MaxLayers> &indices)
+{
+    // Android samples a square, including corners. Clip before narrowing even for extreme JNI coordinates.
+    const int64_t r = std::max(0, radius);
+    const int left = int(std::max<int64_t>(0, x - r));
+    const int top = int(std::max<int64_t>(0, y - r));
+    const int right = int(std::min<int64_t>(m_current.width, x + r + 1));
+    const int bottom = int(std::min<int64_t>(m_current.height, y + r + 1));
+    if (left >= right || top >= bottom) return 0;
+
+    const auto hasInk = [&](const Layer &layer, bool live) {
+        // Use the paint plane, not the selected mask, clipped alpha or composited pixel.
+        // For a live stroke, composite only this plane onto transparent black to include temporary ink.
+        Layer plane;
+        if (live) {
+            plane.id = layer.id;
+            plane.image = layer.image;
+        }
+        const auto opaque = [](Pixel pixel) { return (pixel >> 24) != 0; };
+        for (int row = top; row < bottom; ++row) {
+            for (int col = left; col < right;) {
+                const int end = std::min(right, col + Raster::Side - col % Raster::Side);
+                const auto *src = layer.image->span(col, row);
+                if (src && std::any_of(src, src + (end - col), opaque)) return true;
+                if (live) {
+                    Pixel pixels[Raster::Side] = {};
+                    compositeLayer(plane, col, end, row, pixels);
+                    if (std::any_of(pixels, pixels + (end - col), opaque)) return true;
+                }
+                col = end;
+            }
+        }
+        return false;
+    };
+
+    int count = 0;
+    std::array<bool, MaxDepth + 1> visible{true};
+    for (int i = int(m_current.layers.size()) - 1; i >= 0; --i) {
+        const auto &layer = m_current.layers[i];
+        const bool shown = layer.visible && visible[layer.depth];
+        if (layer.kind == LayerKind::Group) {
+            if (layer.depth < MaxDepth) visible[layer.depth + 1] = shown;
+            continue;
+        }
+        if (!shown || layer.background || !layer.opacity || layer.kind == LayerKind::Adjustment) continue;
+        if (hasInk(layer, i == m_current.active && m_brush >= 0 && !layer.maskSelected)) indices[count++] = i;
+    }
+    return count;
+}
+
 bool Document::resolveNodes(bool editing)
 {
     // Reading top to bottom, only a group can introduce a deeper child level.

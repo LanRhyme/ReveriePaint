@@ -334,6 +334,8 @@ object ReverieCoreBridge {
 
     external fun removeLayer(index: Int): Boolean
     external fun moveLayer(from: Int, to: Int): Boolean
+    /** Topmost first. Coordinates and the inclusive square radius are in document pixels. */
+    external fun findLayersAtPoint(x: Int, y: Int, radius: Int = 4): IntArray
     external fun selectLayer(index: Int): Boolean
     external fun setLayerVisible(index: Int, visible: Boolean): Boolean
     external fun setLayerLocked(index: Int, locked: Boolean): Boolean
