@@ -28,13 +28,27 @@ internal fun CanvasSceneTransition(
     focus: Offset?, gatheringStart: Long?, background: @Composable () -> Unit, content: @Composable () -> Unit,
 ) {
     var viewport by remember { mutableStateOf(IntSize.Zero) }
-    RevoWaveReveal(
-        visible = visible, retainBackground = retainBackground, sourceBounds = sourceBounds,
-        modifier = modifier.onSizeChanged { viewport = it },
-        background = { background() },
-    ) {
-        val cleared = rememberChromeRelease(viewport, sourceBounds)
-        CompositionLocalProvider(LocalCanvasChromeRevealed provides cleared, content = content)
+    // In 0.1.2 cancellation closes the native pipeline while the old draw node can
+    // still see its overlay. Retire the node with the effect, keeping both scenes alive.
+    val home = remember { movableContentOf<@Composable () -> Unit> { it() } }
+    val canvas = remember { movableContentOf<@Composable () -> Unit> { it() } }
+    val transition = remember(visible) { Any() }
+    var resized by remember { mutableStateOf<Any?>(null) }
+    key(RevoTheme.motion, LocalDensity.current.density, resized) {
+        RevoWaveReveal(
+            visible = visible, retainBackground = retainBackground, sourceBounds = sourceBounds,
+            modifier = modifier.onSizeChanged {
+                // Only the first resize can interrupt this transition. Ignore initial measurement.
+                if (viewport != IntSize.Zero && viewport != it) resized = transition
+                viewport = it
+            },
+            background = { home(background) },
+        ) {
+            canvas {
+                val cleared = rememberChromeRelease(viewport, sourceBounds)
+                CompositionLocalProvider(LocalCanvasChromeRevealed provides cleared, content = content)
+            }
+        }
     }
 }
 

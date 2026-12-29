@@ -31,11 +31,14 @@ class DesktopCanvasChromeTest {
         var entrance: CanvasEntrance = CanvasEntrance.Document,
         initial: Boolean = false,
         motion: RevoMotion = RevoMotion.Smooth,
+        retainBackground: Boolean = false,
     ) : AutoCloseable {
         val state = StudioState()
         var visible by mutableStateOf(initial)
         var motion by mutableStateOf(motion)
         var gate: Boolean? = null
+        var galleryMounts = 0
+        var canvasMounts = 0
         var width by mutableIntStateOf(240)
         var top = 0f
         var tools = 0f
@@ -45,12 +48,22 @@ class DesktopCanvasChromeTest {
                 RevoTheme(RevoStyle(motion = this@Host.motion)) {
                     DesktopCanvasReveal(
                         state, visible, Rect(16f, 23f, 105f, 115f), entrance = entrance,
-                        background = { Box(Modifier.fillMaxSize().background(Color.Blue)) },
+                        retainBackground = retainBackground,
+                        background = {
+                            DisposableEffect(Unit) {
+                                galleryMounts++
+                                onDispose {}
+                            }
+                            Box(Modifier.fillMaxSize().background(Color.Blue))
+                        },
                     ) {
                         val cleared = LocalCanvasChromeRevealed.current
                         val bars = rememberPaintingChromeEntrance(cleared)
                         SideEffect { gate = cleared }
-                        DisposableEffect(Unit) { onDispose { gate = null } }
+                        DisposableEffect(Unit) {
+                            canvasMounts++
+                            onDispose { gate = null }
+                        }
                         Box(Modifier.fillMaxSize().background(Color.Red).drawWithContent {
                             top = bars.topBar.value
                             tools = bars.toolRail.value
@@ -125,7 +138,7 @@ class DesktopCanvasChromeTest {
     }
 
     @Test fun resizingDuringTheWaveReleasesControlsAndDoesNotReplayWhenRestored() {
-        Host().use { host ->
+        Host(retainBackground = true).use { host ->
             host.frame()
             host.visible = true
             host.until { host.gate != null }
@@ -137,6 +150,38 @@ class DesktopCanvasChromeTest {
             repeat(8) { host.frame() }
             assertEquals(true, host.gate)
             assertTrue(host.top > 0f)
+            assertEquals(1, host.canvasMounts)
+            assertEquals(1, host.galleryMounts)
+        }
+    }
+
+    @Test fun interruptingTheWaveKeepsTheSameCanvasAndRetainedGallery() {
+        Host(retainBackground = true).use { host ->
+            host.frame()
+            host.visible = true
+            host.until { host.gate != null }
+            assertEquals(false, host.gate)
+            host.motion = RevoMotion.Off
+            repeat(4) { host.frame() }
+            assertEquals(true, host.gate)
+            host.motion = RevoMotion.Smooth
+            for (width in listOf(200, 160, 240)) {
+                host.width = width
+                repeat(4) { host.frame() }
+                assertEquals(true, host.gate)
+            }
+            assertEquals(1, host.canvasMounts)
+            assertEquals(1, host.galleryMounts)
+            host.visible = false
+            host.until { host.gate == null }
+            host.motion = RevoMotion.Off
+            repeat(4) { host.frame() }
+            assertEquals(1, host.galleryMounts)
+            assertEquals(1, host.canvasMounts)
+            host.visible = true
+            host.until { host.gate == true }
+            assertEquals(2, host.canvasMounts)
+            assertEquals(1, host.galleryMounts)
         }
     }
 
