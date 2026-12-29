@@ -150,6 +150,7 @@ fun main(args: Array<String>) {
                     }
                 }
             }
+            DesktopTouchInput(window)
             DesktopStudioTheme(window, state) {
                 DesktopCanvasStage(controller, background = { returning, covered, grid ->
                     // Keep the create page mounted while RevoUI captures the outgoing frame.
