@@ -94,7 +94,7 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 |---|---|---|---|
 | 打开作品、从图像新建 | A core/PaintViewModelProjects.loadProject 识别 REVP、KRA、PSD 等，参考图随本地路径绑定 | S PaintingToolbar、D DesktopController.open、DesktopSession.open、files/DocumentFiles.load。支持 ORA、REVP、PNG、JPEG、桌面版导出的 WebP、TIFF 和限定 PSD，先解码再安装。只有可安全写回的工程获得保存目标。图像或模板新建独立文稿 | files/DocumentFilesTest、DesktopSessionTest。打开损坏文件后核对原文稿，打开图片保存时检查原文件未变 |
 | 画布导入图像 | A core/ImageImportHelper 接系统图像入口 | S StudioGear、D Main 的 ImportLayerDialog、DesktopSession.importLayer。PNG、JPEG 及桌面导出的 WebP、TIFF 可按画布适配或裁切，保留当前文稿目标 | DesktopSessionTest.importLayerFitsOrClipsWithoutChangingTheSaveTarget，核对导入、撤销和保存 |
-| 保存、另存为 | A core/PaintViewModelProjects.saveProject 写 REVP，检查空间并记录失败阶段 | D DesktopController.save、DesktopSession.save、files/ProjectArchive。平铺像素层和滤镜图层可写静态 REVP，组、蒙版、填充和克隆层需 ORA。已有目标检查作者、清单和图层。导入源、恢复源及模板源受保护 | files/DocumentFilesTest、files/AuthorMetadataTest。给 REVP 加组后另存 ORA，重开核对结构。并测外部修改 |
+| 保存、另存为 | A core/PaintViewModelProjects.saveProject 写 REVP，检查空间并记录失败阶段 | D DesktopController.save、DesktopSession.save、files/ProjectArchive。扁平像素层、滤镜和填充层可写静态 REVP，含图层组、蒙版、克隆层或超出 REVP 元数据限制的图案时使用 ORA。已有目标检查作者、清单和图层。导入源、恢复源及模板源受保护 | files/DocumentFilesTest、files/AuthorMetadataTest。给 REVP 加组后另存 ORA，重开核对结构。并测外部修改 |
 | 未保存就返回或退出 | A ui/painting/PaintingPage、core/PaintViewModelProjects 在离开时处理保存或放弃 | D DesktopController.guard、Main 的 SavePrompt。等待工作线程收尾，改动后提示，关闭返回提示时先保存再回主页，保存失败留在画布 | DesktopSessionTest。抬笔即退出、取消另存、模拟无权限、确认失败后仍可另存 |
 | 自动保存与恢复 | A core/PaintViewModelAutoSaveTimer 按间隔、笔画量和空闲时长触发，AutoSaveHistoryManager 管历史，ui/dialog 下有崩溃恢复与最近快照，可还原原作或副本 | D DesktopSession.checkpoint、files/RecoveryStore、RecoveryDialog。每分钟检查，避开进行中的笔画，按会话持锁写 ORA。启动时提示最近的非空遗留草稿。画廊历史可恢复为独立文稿或确认删除。当前画布的快照按生成次序倒排，可另存为新 ORA 加入画廊并打开。暂不支持覆盖原作或查看其他活跃会话的历史 | files/RecoveryStoreTest、DesktopSessionTest。双会话隔离、旧副本被替换、恢复另存失败后核对副本仍在 |
 | 静态导出 | A ui/painting/ExportTabPage、core/PaintViewModelProjects.exportDocument 支持图片、工程、KRA 和系统图库。无限画布有区域导出 | S StudioGear、D files/DocumentFiles.export、PsdExport。文件选择器输出 PNG、JPEG、WebP、TIFF 及限定 PSD，导出不更新文稿目标或清除未保存标记。PSD 拒绝非空目标和不支持的结构。WebP 读回仅支持单块 VP8L，TIFF 读回仅支持共用写入器的单页未压缩 RGBA8 布局 | files/FlatExportTest、PsdExportTest、ImageDpiTest。核对透明、白底、DPI、作者和导出后退出提示 |
@@ -123,7 +123,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 | 图层 → 多选下的蒙版菜单 | A LayerRow、S StudioLayerSwipe、PaintingLayerDrawer。左滑时优先识别当前行选中的蒙版。未选中蒙版时仍按宿主行处理 | 桌面蒙版与宿主共用一行，名称和锁定状态分别保存 | PaintingPanelSceneTest.multiSelectionKeepsMaskDrawerActionsSeparateFromDeletingTheSelectedLayers |
 | 图层 → 不透明度 | A LayerRow、LayerDetailPanel、PaintViewModelLayers，S LayerOpacityChip、StudioLayerOpacity、PaintingLayerOpacity，D DesktopOpacityPreview、DesktopTiles、DesktopRaster。行内横拖每 40 ms 最多预览一次，滤镜行只更新数字。详情滑杆每 50 ms 最多预览一次。背景层不允许拖动 | 桌面沿用已有的点按弹出滑杆，预览规则与详情一致。Esc 取消。保留原始 8 位数值以避免百分比往返的取整损失 | StudioLayerOpacityTest、StudioLayerOpacitySceneTest、DesktopSessionTest、DesktopOpacityProjectionTest |
 | 滤镜图层 → 渐变映射 → 我的色卡 | A LayerGradientEditor 和 S StudioFilterEditor、StudioToneDialog 共用 PaintingGradientSwatches。D DesktopGradientMapStore 与 Android 使用相同的 GradientMapSwatchCodec。保存、导入、导出、点选与删除独立于填充渐变 | StudioGradientSwatchSceneTest、GradientMapSwatchCodecTest、DesktopGradientMapStoreTest、DesktopSessionTest、GradientFilesTest。桌面严格校验 GGR，不覆盖损坏的色卡库 |
-| 图层 → 栅格化滤镜图层 | S StudioLayers、D DesktopSession、DesktopLayerTree。菜单与详情复用 RevoConfirmDialog，快捷键直接执行。根据组和剪切范围逐层写入，一步撤销。保留颜料层的蒙版和选区 | StudioRasterizeSceneTest、DesktopRasterizeAdjustmentTest、DesktopSessionTest。检查确认期间图层树变化、待执行命令、嵌套组、剪切链、映射、空图层和透明度。高斯模糊的实窗、文件及主分支算法对照见文末 |
+| 图层 → 栅格化滤镜图层 | S StudioLayers、D DesktopSession、DesktopLayerTree。菜单与详情复用 RevoConfirmDialog，快捷键直接执行。根据组和剪切范围逐层写入，一步撤销。保留颜料层的蒙版和选区，填充层保留实际写回的像素与换色能力 | StudioRasterizeSceneTest、DesktopRasterizeAdjustmentTest、DesktopSessionTest。检查确认期间图层树变化、待执行命令、嵌套组、剪切链、映射、空图层和透明度。高斯模糊的实窗、文件及主分支算法对照见文末 |
 | 图层 → 混合 | 共用 document-core 的 LayerBlend 标识，普通版支持 27 种。D 中的原生合成器对接 ORA 的合成运算 | DesktopLayerBlendTest。对照 Krita RGB8 头文件计算新增的 18 种混合。PSD 只导出有等价模式的组合，不能据此推断各应用的 PSD 渲染一致 |
 
 ## 本次窗口实测范围
@@ -1752,6 +1752,21 @@ Linux 桌面定向 274 项和共享界面 122 项、Wine64 场景 12 项以及 A
 - Linux Xvfb 与 Wine64 下 Windows x64 实窗打开 31 × 23 图案平铺的 720 × 480 工程，栅格化反相调整层、撤销、重做、保存和重开。Wine64 旧版保存的图层及合成图各有 345,600 个像素未反相。修复后两端每个像素均符合 RGB 各通道用 255 减原值的结果，纸层未变。
 - 在带蒙版的画稿上用自定义键切换替换、添加、减去、交集并拖出矩形。抽取三个 30 × 40 区域验证选区范围，先合并左右两块，再减去右块、截取左块的一部分，最后替换为右块。两次切换取样后选区不变。会话测试另查取样值和文档修改标记，共享界面测试覆盖参考图层、快捷键重复、文字输入与未结束的套索。
 - 两组共 14 对截图的画布区域 [93,631) × [155,519) 均一致，整窗仍有 14,407 到 15,657 像素不同。Linux 文档 341 项、共享界面 55 项、桌面 301 项以及 Wine64 下 239 项通过。Android 编译和单测通过，3,008 项含 33 项跳过。架构、国际化、双 ABI 符号与空白检查通过。隔离验证包 `7c7bab7ad/Baked-Fills-Checks.zip` 回读核对 155 项。未验原生 Windows、Android 真机、Krita 与 GPU。
+
+### REVP 图案生成器、图案库行距和取色浮板（0e867c147、c5a9f68bd、1514a9f54）
+
+对照主分支 `a7c96e794` 的 ReverieCoreLayerIO.cpp、ReverieCorePatternFill.cpp、ReverieCoreLayers.cpp、PatternPickerDialog.kt 及 PaintingSelectionPanels.kt。REVP 现在可在扁平图层树保存带原始重复图块的填充层。使用 `generatorlayer`、`nodeType=2`、白色 `color_argb` 和 Base64 编码的 `pattern_png`，同时写入按画布尺寸平铺的备用层。重开和覆盖前检查图块尺寸、PNG 及备用层内容。静态 REVP 仍要求 `layers.xml` 不超过 2 MiB，较大的图案可另存 ORA。暂不导入仅有纯色的旧式生成器，防止转成标记绘画层后丢掉生成器语义。
+
+- 在 Linux Xvfb 和 Wine64 的 Windows x64 程序中，从图层详情导入 31 × 23 调色板 BMP，按 100% 应用，撤销、重做、保存 REVP 后重开，再替换为白色并重复撤销、重做及保存。两端嵌入的图块与 BMP 逐像素相同，720 × 480 全幅备份和预览图均符合平铺结果。换色后写回带 `is_fill` 的绘画层，删除图块属性。自动测试另覆盖小画布重开后扩大画布恢复图块、Android RGB 样例另存、合成与真实纸层索引、损坏及超限保护。
+- 图案名称沿用 Android 前 24 个字符的显示限制，按字号保留最小行高。950 × 620 专业工作区中，Linux 前三行缩略图起点为 213、330、447，Wine64 由 213、325、437 调整为相同位置。网格 [286,670) × [210,470) 内差异由 42,179 降至 3,419 个像素，整窗由 64,723 降至 25,963 个像素。图案缩放和颜色弹窗整窗仍分别相差 33,890 和 48,248 个像素，缩放预览纵向相差 1 像素。
+- 取色浮板复用共享过渡，按自身高度的一半滑动，退出使用 180 ms 淡出和下滑。按键切入和切出各连续采样 45 次，统计与两个静止画面均不同的截帧。旧版 Linux 各 0 次，新版 Linux 为 13、8 次，Wine64 为 13、11 次。关闭动效时两端均为 0 次。快速切换魔棒、取色、画笔后整窗与初始画笔画面一致。场景测试另验拖动后退出期间点击不会重新打开弹窗。未建立选区时擦除及复制按键显示相应提示。
+- Linux 文档 346 项、共享界面 126 项、桌面 293 项通过。Wine64 共 208 项，207 项通过，1 项因不支持目录符号链接跳过，同一恢复副本防重定向用例在 Linux 通过。Android 编译和单测通过，3,008 项含 33 项跳过。架构、国际化及空白检查通过。隔离验证包 `1514a9f54/REVP-Pattern-Picker-Checks.zip` 回读核对 695 项。未验原生 Windows、Android 真机、Krita 或 GPU，不能由合成样例推断真机文件完全兼容。
+
+### 图案超限后另存 ORA（707970d72）
+
+静态 REVP 已支持填充图层，五种语言的格式提示不再将填充图层列为仅支持 ORA。若保存含图案的 REVP 时工程清单超限，提示另存为 OpenRaster。其他文件、画布和图层数量错误仍沿用原提示。
+
+Linux Xvfb 和 Wine64 的 Windows x64 程序用 720 × 480 工程，从图层详情导入 800 × 800 的高噪点 BMP，按 100% 应用、撤销、重做并按 Ctrl+S。两端均出现简体中文超限提示。按 Esc 关闭后整窗回到应用图案时的画面，按 Ctrl+Shift+S 另存为 ORA。原 REVP 的 2,259 字节逐字节不变，未遗留临时文件。两端 ORA 中的图块与原图 640,000 个像素全部一致，图层和合成图均与可见区域一致。Linux 桌面 258 项、共享界面 12 项、Wine64 下 83 项通过。Android 编译、架构、国际化与空白检查通过。隔离验证包 `707970d72/REVP-Limit-Checks.zip` 回读核对 114 项。未验原生 Windows、Android 真机及 GPU。
 
 ### 仍需对齐的主分支流程
 
