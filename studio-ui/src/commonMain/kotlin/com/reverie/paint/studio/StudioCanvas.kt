@@ -323,6 +323,12 @@ internal class PendingCanvasPress(
         input.down(doc[0], doc[1], penPressure ?: pressure, tool, time, density, isStylus)
 }
 
+private fun StudioState.canHoldPen() = when (sampling.longPressAction) {
+    CanvasLongPress.Eyedropper -> penModeStylusEyedropperEnabled
+    CanvasLongPress.RotateHold -> true
+    else -> false
+}
+
 private fun StudioSampling.pickerOffset(density: Float) = Offset(
     computeEyedropperOffsetXDp(offset) * density,
     computeEyedropperOffsetYDp(offset, loupe) * density,
@@ -383,6 +389,14 @@ private fun Modifier.canvasInput(
                             multiTap.fireHold(hold, input, execute.value)
                             continue
                         }
+                        // A pen starts drawing immediately. Disarming its timer must not lose the stroke.
+                        if (gesture == Gesture.Draw && pending != null && state.keyboard.pendingPress === pending &&
+                            (!state.canHoldPen() || pending.action != state.sampling.longPressAction ||
+                                state.quickShape.active)
+                        ) {
+                            state.keyboard.pendingPress = null
+                            continue
+                        }
                         // Escape or focus loss may have released the capture while the pointer was still.
                         if (pending == null || state.keyboard.pendingPress !== pending || state.busy ||
                             pending.action != state.sampling.longPressAction ||
@@ -395,6 +409,8 @@ private fun Modifier.canvasInput(
                         }
                         state.keyboard.pendingPress = null
                         taps.cancel()
+                        // Queue cancellation before sampling so the picker never sees the pen's own dab.
+                        if (gesture == Gesture.Draw) input.cancel()
                         if (pending.action == CanvasLongPress.QuickMenu) {
                             gesture = Gesture.Captured
                             cursor.clear()
@@ -689,11 +705,12 @@ private fun Modifier.canvasInput(
                                 continue
                             }
                         }
-                        state.keyboard.pendingPress = if (!tablet.active && action == DragAction.OFF &&
-                            tool.usesBrushCursor &&
+                        val isPen = tablet.isStylus(change)
+                        val canHold = action == DragAction.OFF && tool.usesBrushCursor &&
                             !draft.active && state.sampling.longPressAction != CanvasLongPress.None &&
-                            (change.type == PointerType.Mouse || change.type == PointerType.Touch) &&
                             event.changes.none { it.pressed && it.id != pointer }
+                        state.keyboard.pendingPress = if (!isPen && canHold &&
+                            (change.type == PointerType.Mouse || change.type == PointerType.Touch)
                         ) {
                             PendingCanvasPress(point, tool, pressure, change.uptimeMillis, density, state.sampling)
                         } else null
@@ -743,9 +760,12 @@ private fun Modifier.canvasInput(
                             if (state.keyboard.pendingPress != null) {
                                 Gesture.Pending
                             } else {
-                                input.down(
-                                    doc[0], doc[1], pressure, tool, change.uptimeMillis, density, tablet.isStylus(change),
-                                )
+                                input.down(doc[0], doc[1], pressure, tool, change.uptimeMillis, density, isPen)
+                                if (isPen && canHold && state.canHoldPen()) {
+                                    state.keyboard.pendingPress = PendingCanvasPress(
+                                        point, tool, pressure, change.uptimeMillis, density, state.sampling,
+                                    )
+                                }
                                 Gesture.Draw
                             }
                         }
@@ -774,7 +794,14 @@ private fun Modifier.canvasInput(
                         state.keyboard.pendingPress = null
                         mapPoint(pending.point)
                         pending.draw(input, doc, if (tablet.active) pressure else null, tablet.isStylus(change))
+                        // The first OS pressure packet may arrive on the first small mouse move.
+                        if (tablet.active && state.canHoldPen()) state.keyboard.pendingPress = pending
                         gesture = Gesture.Draw
+                    }
+                    if (gesture == Gesture.Draw && pending != null &&
+                        (pending.moved(point) || event.changes.any { it.pressed && it.id != pointer })
+                    ) {
+                        state.keyboard.pendingPress = null
                     }
                     if (gesture == Gesture.Zoom && (point != last || change.changedToUp()) &&
                         zoom?.update(point, change.uptimeMillis, change.changedToUp()) != true

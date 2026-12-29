@@ -903,10 +903,6 @@
     <string name="quick_layer_more_options">その他のレイヤー操作</string>
 
     <string name="settings_gesture_pen_hint">ヒント：マルチタッチジェスチャーはペンモードの影響を受けません。スタイラスモードでも2本指タップで取り消し、3本指タップでやり直しが可能です</string>
-    <string name="settings_eyedropper_long_press_stylus_desc">ペンモード有効：指またはスタイラスペンでの長押しスポイトに対応しています</string>
-    <string name="settings_eyedropper_long_press_finger_desc">キャンバスを長押ししてスポイトします。ペンモード時は指とスタイラスペンの両方に対応します</string>
-    <string name="settings_eyedropper_stylus_in_pen_mode_title">ペンモード時にスタイラスの長押しスポイトを許可</string>
-    <string name="settings_eyedropper_stylus_in_pen_mode_desc">無効にすると、ペンモード時は指の長押しでのみスポイトが行われ、スタイラスの長押しではスポイトが起動しません</string>
     <string name="settings_eyedropper_footer_desc">説明：感度が高いほど長押しの判定時間が短くなります。移動許容量は1dp固定（これを超えて移動すると発動しません）。ペンモード有効時は、指による長押しからスタイラスの長押しへシームレスに切り替わります</string>
     <string name="settings_shortcut_dialog_title">ショートカットキーの設定</string>
     <string name="settings_shortcut_press_key">ショートカットキーを押してください...</string>

@@ -1,6 +1,9 @@
 <resources>
     <string name="settings_eyedropper_long_press_title">长按画布吸色</string>
-    <string name="settings_eyedropper_long_press_mouse_desc">在画布上长按鼠标左键取色喵</string>
+    <string name="settings_eyedropper_long_press_stylus_desc">笔模式已开：手指和手写笔都能长按画布取色喵</string>
+    <string name="settings_eyedropper_long_press_finger_desc">长按画布取色，笔模式下手指和手写笔都行喵</string>
+    <string name="settings_eyedropper_stylus_in_pen_mode_title">笔模式下允许手写笔长按取色</string>
+    <string name="settings_eyedropper_stylus_in_pen_mode_desc">关掉后笔模式下只有手指长按能取色，手写笔长按不触发喵</string>
     <string name="settings_eyedropper_sensitivity">拾色灵敏度</string>
     <string name="settings_eyedropper_level_summary">%1$d 段 · %2$s (%3$s)</string>
     <string name="settings_eyedropper_level_suffix">%1$d段</string>

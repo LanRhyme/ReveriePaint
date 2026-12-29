@@ -1,6 +1,9 @@
 <resources>
     <string name="settings_eyedropper_long_press_title">Long Press Eyedropper</string>
-    <string name="settings_eyedropper_long_press_mouse_desc">Hold the left mouse button on the canvas to pick a color</string>
+    <string name="settings_eyedropper_long_press_stylus_desc">Stylus mode active: long press canvas with finger or stylus to pick color</string>
+    <string name="settings_eyedropper_long_press_finger_desc">Long press canvas to pick color; supports finger and stylus</string>
+    <string name="settings_eyedropper_stylus_in_pen_mode_title">Allow Stylus Long Press to Pick Color in Pen Mode</string>
+    <string name="settings_eyedropper_stylus_in_pen_mode_desc">When disabled, only finger long press picks color in pen mode, stylus long press will not trigger color picking</string>
     <string name="settings_eyedropper_sensitivity">Eyedropper Sensitivity</string>
     <string name="settings_eyedropper_level_summary">Level %1$d · %2$s (%3$s)</string>
     <string name="settings_eyedropper_level_suffix">L%1$d</string>

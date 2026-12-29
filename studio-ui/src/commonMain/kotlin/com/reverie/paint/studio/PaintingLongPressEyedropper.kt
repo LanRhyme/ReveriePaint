@@ -27,23 +27,19 @@ fun PaintingLongPressEyedropper(
     sensitivity: Int,
     onSensitivity: (Int) -> Unit,
     delayMs: Long,
-    description: String,
+    penOnlyMode: Boolean,
+    stylusEnabled: Boolean,
+    onStylusEnabled: (Boolean) -> Unit,
 ) {
-    val colors = RevoTheme.colors
-    val title = stringResource(Res.string.settings_eyedropper_long_press_title)
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(title, color = colors.text, fontSize = 13.sp)
-            Text(description, color = colors.subText, fontSize = 11.sp)
-        }
-        RevoSwitch(enabled, onEnabled, Modifier.semantics { contentDescription = title })
-    }
+    val description = if (penOnlyMode) Res.string.settings_eyedropper_long_press_stylus_desc
+    else Res.string.settings_eyedropper_long_press_finger_desc
+    EyedropperSwitch(
+        stringResource(Res.string.settings_eyedropper_long_press_title),
+        stringResource(description), enabled, onEnabled,
+    )
     if (!enabled) return
     SettingsInnerDivider()
+    val colors = RevoTheme.colors
     val level = sensitivity.coerceIn(1, 5)
     val label = when (level) {
         1 -> Res.string.settings_eyedropper_speed_lowest
@@ -85,5 +81,32 @@ fun PaintingLongPressEyedropper(
                 fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
             )
         }
+    }
+    SettingsInnerDivider()
+    EyedropperSwitch(
+        stringResource(Res.string.settings_eyedropper_stylus_in_pen_mode_title),
+        stringResource(Res.string.settings_eyedropper_stylus_in_pen_mode_desc),
+        stylusEnabled, onStylusEnabled,
+    )
+}
+
+@Composable
+private fun EyedropperSwitch(
+    title: String,
+    description: String,
+    enabled: Boolean,
+    onEnabled: (Boolean) -> Unit,
+) {
+    val colors = RevoTheme.colors
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, color = colors.text, fontSize = 13.sp)
+            Text(description, color = colors.subText, fontSize = 11.sp)
+        }
+        RevoSwitch(enabled, onEnabled, Modifier.semantics { contentDescription = title })
     }
 }

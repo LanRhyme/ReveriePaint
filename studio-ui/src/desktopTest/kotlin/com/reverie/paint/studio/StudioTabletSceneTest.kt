@@ -20,6 +20,8 @@ class StudioTabletSceneTest {
     private val surface = Canvas()
     private var current: Float? = null
     private var ended = 0
+    private var cancelled = 0
+    private var picked: Offset? = null
     private var reads = 0
     private var eligible = 0
     private val tablet = TabletPressureSource { event ->
@@ -42,7 +44,11 @@ class StudioTabletSceneTest {
             up()
             return CanvasTap { fail("A pen cannot retract another dab") }
         }
-        override fun cancel() = Unit
+        override fun cancel() { cancelled++ }
+        override fun longPressPick(x: Float, y: Float) {
+            assertEquals(1, cancelled, "Sampling must follow stroke cancellation")
+            picked = Offset(x, y)
+        }
     }
 
     private fun scene(block: ImageComposeScene.() -> Unit) {
@@ -72,6 +78,101 @@ class StudioTabletSceneTest {
             buttons = PointerButtons(isPrimaryPressed = type != PointerEventType.Release),
             nativeEvent = MouseEvent(surface, kind, time, 0, x, 300, clicks, false),
         )
+    }
+
+    private fun assertOriginalSamplePoint() {
+        assertEquals(Offset(400f, 236f), state.sampling.samplePoint)
+        val doc = FloatArray(2)
+        state.viewport.screenToDoc(400f, 236f, doc)
+        assertEquals(Offset(doc[0], doc[1]), picked)
+    }
+
+    private fun ImageComposeScene.awaitHold() {
+        val start = System.nanoTime()
+        while (state.awaitingPick && System.nanoTime() - start < 3_000_000_000L) {
+            Thread.sleep(12)
+            render(System.nanoTime() - start).close()
+        }
+        assertFalse(state.awaitingPick)
+    }
+
+    @Test fun matchedPenStartsInkImmediatelyThenCancelsOnlyThatStrokeBeforeSampling() = scene {
+        state.sampling.sensitivity = 5
+        state.penModeStylusEyedropperEnabled = true
+        assertFalse(state.penOnlyMode)
+        mouse(PointerEventType.Press, .4f, 10)
+        assertEquals(listOf(.4f), pressures)
+        assertTrue(state.awaitingPick)
+        mouse(PointerEventType.Move, .6f, 22, 401)
+        assertEquals(listOf(.4f, .6f), pressures)
+        awaitHold()
+        assertOriginalSamplePoint()
+        mouse(PointerEventType.Move, .6f, 600, 425)
+        assertEquals(Offset(425f, 236f), state.sampling.samplePoint)
+        mouse(PointerEventType.Release, null, 625, 425)
+        assertEquals(1, ended)
+        assertEquals(0, eligible)
+    }
+
+    @Test fun latePressureKeepsTheOriginalHoldPointButAStrokeBeyondSlopCannotSample() = scene {
+        state.sampling.sensitivity = 5
+        state.penModeStylusEyedropperEnabled = true
+        mouse(PointerEventType.Press, null, 10)
+        mouse(PointerEventType.Move, .5f, 24, 401)
+        assertTrue(state.awaitingPick)
+        assertEquals(listOf(.5f, .5f), pressures)
+        mouse(PointerEventType.Move, .7f, 36, 404)
+        assertFalse(state.awaitingPick)
+        mouse(PointerEventType.Release, null, 50, 404)
+        assertEquals(1, ended)
+        assertEquals(0, cancelled)
+        mouse(PointerEventType.Press, null, 500)
+        mouse(PointerEventType.Move, .3f, 508, 402)
+        awaitHold()
+        assertOriginalSamplePoint()
+        mouse(PointerEventType.Release, null, 801, 402)
+    }
+
+    @Test fun stylusEraserAndLiquifyRespectTheSwitchAndAReboundGestureKeepsTheStroke() = scene {
+        state.penOnlyMode = true
+        state.sampling.sensitivity = 5
+        val center = Offset(400f, 300f)
+        for (tool in listOf(StudioTool.Brush, StudioTool.Eraser, StudioTool.Smudge, StudioTool.Liquify)) {
+            state.tool = tool
+            state.penModeStylusEyedropperEnabled = true
+            val type = if (tool == StudioTool.Eraser) PointerType.Eraser else PointerType.Stylus
+            sendPointerEvent(PointerEventType.Press, center, type = type)
+            assertTrue(state.awaitingPick, tool.name)
+            sendPointerEvent(PointerEventType.Release, center, type = type)
+            assertFalse(state.awaitingPick)
+        }
+        assertEquals(4, ended)
+        state.tool = StudioTool.Brush
+        mouse(PointerEventType.Press, .4f, 600)
+        state.penModeStylusEyedropperEnabled = false
+        awaitHold()
+        mouse(PointerEventType.Release, null, 910)
+        assertEquals(5, ended)
+        assertNull(picked)
+        assertEquals(0, cancelled)
+    }
+
+    @Test fun onlyRotationCanInterruptThePenIndependentlyOfItsPickerSwitch() = scene {
+        state.sampling.sensitivity = 5
+        for (action in listOf(CanvasLongPress.QuickMenu, CanvasLongPress.SelectLayer, CanvasLongPress.None)) {
+            state.sampling.longPressAction = action
+            mouse(PointerEventType.Press, .4f, 200L * action.ordinal)
+            assertFalse(state.awaitingPick)
+            mouse(PointerEventType.Release, null, 200L * action.ordinal + 10L)
+        }
+        state.sampling.longPressAction = CanvasLongPress.RotateHold
+        mouse(PointerEventType.Press, .6f, 1200)
+        assertTrue(state.awaitingPick)
+        awaitHold()
+        mouse(PointerEventType.Release, null, 1550)
+        assertEquals(1, cancelled)
+        assertEquals(3, ended)
+        assertNull(picked)
     }
 
     @Test fun pressureSkipsLongPressAndDoubleTapAndMissingPacketsNeverSpike() = scene {

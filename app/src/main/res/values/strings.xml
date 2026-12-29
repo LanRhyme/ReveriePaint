@@ -1458,10 +1458,6 @@
     <string name="quick_layer_more_options">More Layer Options</string>
 
     <string name="settings_gesture_pen_hint">Note: Multi-touch gestures work regardless of stylus mode. Two-finger undo and three-finger redo remain available</string>
-    <string name="settings_eyedropper_long_press_stylus_desc">Stylus mode active: long press canvas with finger or stylus to pick color</string>
-    <string name="settings_eyedropper_long_press_finger_desc">Long press canvas to pick color; supports finger and stylus</string>
-    <string name="settings_eyedropper_stylus_in_pen_mode_title">Allow Stylus Long Press to Pick Color in Pen Mode</string>
-    <string name="settings_eyedropper_stylus_in_pen_mode_desc">When disabled, only finger long press picks color in pen mode, stylus long press will not trigger color picking</string>
     <string name="settings_eyedropper_footer_desc">Note: Higher sensitivity triggers faster. Movement tolerance is fixed at 1dp. Seamlessly switches to stylus when stylus mode is active</string>
     <string name="settings_shortcut_dialog_title">Set Shortcut</string>
     <string name="settings_shortcut_press_key">Press a shortcut key...</string>

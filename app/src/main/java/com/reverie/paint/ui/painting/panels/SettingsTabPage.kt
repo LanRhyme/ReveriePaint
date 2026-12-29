@@ -479,8 +479,6 @@ internal fun SettingsTabPage(
                     )
 
                     SettingsCard {
-                        val description = if (vm.penOnlyMode) R.string.settings_eyedropper_long_press_stylus_desc
-                        else R.string.settings_eyedropper_long_press_finger_desc
                         val delayMs = when (vm.eyedropperSensitivity) {
                             1 -> 600L
                             2 -> 520L
@@ -491,35 +489,9 @@ internal fun SettingsTabPage(
                         PaintingLongPressEyedropper(
                             vm.longPressEyedropperEnabled, vm::updateLongPressEyedropperEnabled,
                             vm.eyedropperSensitivity, vm::updateEyedropperSensitivity,
-                            delayMs, stringResource(description),
+                            delayMs, vm.penOnlyMode,
+                            vm.penModeStylusEyedropperEnabled, vm::updatePenModeStylusEyedropperEnabled,
                         )
-                        if (vm.longPressEyedropperEnabled) {
-                            SettingsInnerDivider()
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                    Text(
-                                        stringResource(R.string.settings_eyedropper_stylus_in_pen_mode_title),
-                                        color = colors.text, fontSize = 13.sp,
-                                    )
-                                    Text(
-                                        stringResource(R.string.settings_eyedropper_stylus_in_pen_mode_desc),
-                                        color = colors.subText,
-                                        fontSize = 11.sp,
-                                    )
-                                }
-                                RevoSwitch(
-                                    checked = vm.penModeStylusEyedropperEnabled,
-                                    onCheckedChange = { vm.updatePenModeStylusEyedropperEnabled(it) },
-                                )
-                            }
-                        }
                     }
 
                     SettingsCard {

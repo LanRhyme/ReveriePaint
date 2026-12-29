@@ -88,6 +88,7 @@ class DesktopSettingsBackupTest {
             shortcuts = shortcuts.assign(Command.Save, 1, "Ctrl+F8")
             penOnlyMode = true
             penModeSingleFingerPanEnabled = false
+            penModeStylusEyedropperEnabled = true
             speedPressureFingerOnly = false
             speedPressure = true
             speedPressureInfluence = .85f
@@ -118,6 +119,7 @@ class DesktopSettingsBackupTest {
         val penOptions = mapOf(
             "penOnlyMode" to true,
             "penModeSingleFingerPanEnabled" to false,
+            "penModeStylusEyedropperEnabled" to true,
             "speedPressureFingerOnly" to false,
         )
         for ((key, value) in penOptions) {
@@ -147,6 +149,7 @@ class DesktopSettingsBackupTest {
         assertEquals(0, state.pressureCurve.preset)
         assertFalse(state.penOnlyMode)
         assertTrue(state.penModeSingleFingerPanEnabled)
+        assertFalse(state.penModeStylusEyedropperEnabled)
         assertTrue(state.speedPressureFingerOnly)
         assertFalse(state.speedPressure)
         assertEquals(0f, state.pressureSmoothing)
@@ -196,6 +199,7 @@ class DesktopSettingsBackupTest {
         assertEquals(original.pressureCurve.points, restored.pressureCurve.points)
         assertTrue(restored.penOnlyMode)
         assertFalse(restored.penModeSingleFingerPanEnabled)
+        assertTrue(restored.penModeStylusEyedropperEnabled)
         assertFalse(restored.speedPressureFingerOnly)
         assertTrue(restored.speedPressure)
         assertEquals(original.speedPressureInfluence, restored.speedPressureInfluence)
@@ -216,10 +220,12 @@ class DesktopSettingsBackupTest {
             entry("manifest.json", """{"version":1,"categories":["settings_layout","shortcuts_stylus"]}""")
             entry("data/preferences.json", """{
                 "penOnlyMode":{"t":"bool","v":true},
+                "penModeStylusEyedropperEnabled":{"t":"bool","v":true},
                 "penModeSingleFingerPanEnabled":{"t":"bool","v":false}
             }""")
             entry("data/shortcuts_stylus.json", """{
                 "penOnlyMode":{"t":"bool","v":false},
+                "penModeStylusEyedropperEnabled":{"t":"bool","v":false},
                 "speedPressureFingerOnly":{"t":"bool","v":false},
                 "penModeSingleFingerPanEnabled":{"t":"str","v":"true"}
             }""")
@@ -230,17 +236,36 @@ class DesktopSettingsBackupTest {
         val state = StudioState()
         plan.apply(setOf(SETTINGS_LAYOUT), state, prefs)
         assertTrue(state.penOnlyMode)
+        assertTrue(state.penModeStylusEyedropperEnabled)
         assertFalse(state.penModeSingleFingerPanEnabled)
         assertTrue(state.speedPressureFingerOnly)
         plan.apply(setOf(SHORTCUTS_STYLUS), state, prefs)
         assertFalse(state.penOnlyMode)
+        assertFalse(state.penModeStylusEyedropperEnabled)
         assertFalse(state.penModeSingleFingerPanEnabled)
         assertFalse(state.speedPressureFingerOnly)
         val combined = StudioState()
         plan.apply(linkedSetOf(SHORTCUTS_STYLUS, SETTINGS_LAYOUT), combined, prefs)
         assertFalse(combined.penOnlyMode)
+        assertFalse(combined.penModeStylusEyedropperEnabled)
         assertFalse(combined.penModeSingleFingerPanEnabled)
         assertFalse(combined.speedPressureFingerOnly)
+    }
+
+    @Test fun restoringOnlyThePenEyedropperKeepsTheLongPressBindingAndPenMode() {
+        val key = "penModeStylusEyedropperEnabled"
+        val state = StudioState().apply { sampling.longPressAction = CanvasLongPress.RotateHold }
+        val prefs = DesktopPreferences(root)
+        val plan = PreparedSettingsBackup(SettingsBackup(shortcuts = mapOf(key to true)))
+        assertEquals(setOf(SHORTCUTS_STYLUS), plan.categories)
+        plan.apply(plan.categories, state, prefs)
+        assertTrue(state.penModeStylusEyedropperEnabled)
+        assertFalse(state.penOnlyMode)
+        assertEquals(CanvasLongPress.RotateHold, state.sampling.longPressAction)
+        val invalid = SettingsBackup(shortcuts = mapOf(key to "false", "penOnlyMode" to true))
+        PreparedSettingsBackup(invalid).apply(plan.categories, state, prefs)
+        assertTrue(state.penModeStylusEyedropperEnabled)
+        assertTrue(state.penOnlyMode)
     }
 
     @Test fun savingOnASmallCanvasDoesNotReplaceTheChosenBrushSize() {

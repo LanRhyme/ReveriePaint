@@ -941,10 +941,6 @@
     <string name="quick_layer_more_options">更多图层操作</string>
 
     <string name="settings_gesture_pen_hint">提示：多指手势不受笔模式影响，笔模式下照样能双指倒退一爪、三指抓回来喵</string>
-    <string name="settings_eyedropper_long_press_stylus_desc">笔模式已开：手指和手写笔都能长按画布取色喵</string>
-    <string name="settings_eyedropper_long_press_finger_desc">长按画布取色，笔模式下手指和手写笔都行喵</string>
-    <string name="settings_eyedropper_stylus_in_pen_mode_title">笔模式下允许手写笔长按取色</string>
-    <string name="settings_eyedropper_stylus_in_pen_mode_desc">关掉后笔模式下只有手指长按能取色，手写笔长按不触发喵</string>
     <string name="settings_eyedropper_footer_desc">说明：灵敏度越高，长按要等的时间越短；移动容差固定 1dp（挪出去就不触发）；开着笔模式时，长按取色会从手指无缝交给手写笔喵</string>
     <string name="settings_shortcut_dialog_title">设置快捷键</string>
     <string name="settings_shortcut_press_key">请按下快捷键…</string>

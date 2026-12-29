@@ -18,11 +18,13 @@ import org.jetbrains.compose.resources.getString
 import kotlin.test.*
 
 class StudioLongPressSettingsSceneTest {
-    private class SettingsScene {
+    private class SettingsScene(color: Boolean) {
         val custom = CanvasGestureOptions(67, false, 0f)
         val state = StudioState().apply { appearance.gestures = custom }
         val scene = ImageComposeScene(460, 620, coroutineContext = Dispatchers.Unconfined) {
-            StudioTheme(state, painting = true) { StudioGestureSettings(state) {} }
+            StudioTheme(state, painting = true) {
+                if (color) StudioGearColor(state) {} else StudioGestureSettings(state) {}
+            }
         }
         private var frame = 0L
         fun render() {
@@ -89,14 +91,53 @@ class StudioLongPressSettingsSceneTest {
         val doubleTap = Res.string.gesture_trigger_single_finger_double_tap
     }
 
-    private fun withSettings(block: SettingsScene.() -> Unit) {
-        val fixture = SettingsScene()
+    private fun withSettings(color: Boolean = false, block: SettingsScene.() -> Unit) {
+        val fixture = SettingsScene(color)
         try {
             fixture.render()
             fixture.block()
         } finally {
             fixture.scene.close()
         }
+    }
+
+    @Test fun colorSettingsKeepTheStylusPreferenceWhenLongPressIsReassigned() = withSettings(color = true) {
+        val master = Res.string.settings_eyedropper_long_press_title
+        val stylus = Res.string.settings_eyedropper_stylus_in_pen_mode_title
+        val sensitivity = Res.string.settings_eyedropper_sensitivity
+        val fingerHint = Res.string.settings_eyedropper_long_press_finger_desc
+        val penHint = Res.string.settings_eyedropper_long_press_stylus_desc
+        assertFalse(state.penOnlyMode)
+        assertFalse(state.penModeStylusEyedropperEnabled)
+        labelNode(fingerHint)
+        assertNull(findLabel(penHint))
+        val titleY = labelNode(stylus).positionInRoot.y
+        assertTrue(labelNode(sensitivity).positionInRoot.y < titleY)
+        assertTrue(titleY < labelNode(Res.string.settings_eyedropper_stylus_in_pen_mode_desc).positionInRoot.y)
+        toggle(stylus)
+        assertTrue(state.penModeStylusEyedropperEnabled)
+        assertFalse(state.penOnlyMode)
+        assertEquals(CanvasLongPress.Eyedropper, state.sampling.longPressAction)
+        assertEquals(3, state.sampling.sensitivity)
+
+        state.penOnlyMode = true
+        render()
+        labelNode(penHint)
+        assertNull(findLabel(fingerHint))
+        labelNode(stylus)
+        toggle(master)
+        assertNull(findLabel(stylus))
+        assertNull(findLabel(sensitivity))
+        assertTrue(state.penModeStylusEyedropperEnabled)
+        state.sampling.longPressAction = CanvasLongPress.RotateHold
+        render()
+        assertNull(findLabel(stylus))
+        toggle(master)
+        assertTrue(state.penModeStylusEyedropperEnabled)
+        toggle(stylus)
+        assertFalse(state.penModeStylusEyedropperEnabled)
+        assertTrue(state.penOnlyMode)
+        assertEquals(CanvasLongPress.Eyedropper, state.sampling.longPressAction)
     }
 
     @Test fun pickerSharesTheEyedropperBindingAndDismissDoesNotChangeTheAction() = withSettings {

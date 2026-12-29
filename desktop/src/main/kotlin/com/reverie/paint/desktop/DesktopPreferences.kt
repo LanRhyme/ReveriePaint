@@ -361,6 +361,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.penOnlyMode = penFlag("pen_only_mode", "penOnlyMode", false)
         state.penModeSingleFingerPanEnabled =
             penFlag("pen_mode_single_finger_pan_enabled", "penModeSingleFingerPanEnabled", true)
+        state.penModeStylusEyedropperEnabled =
+            penFlag("pen_mode_stylus_eyedropper_enabled", "penModeStylusEyedropperEnabled", false)
         state.speedPressureFingerOnly = penFlag("speed_pressure_finger_only", "speedPressureFingerOnly", true)
         state.speedPressure = read("speed_pressure")?.toBooleanStrictOrNull() ?: false
         state.speedPressureInfluence = read("speed_pressure_influence")?.toFloatOrNull()?.takeIf { it in .05f..1f }
@@ -706,6 +708,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("pressure_curve", state.pressureCurve.encode())
             setProperty("pen_only_mode", state.penOnlyMode.toString())
             setProperty("pen_mode_single_finger_pan_enabled", state.penModeSingleFingerPanEnabled.toString())
+            setProperty("pen_mode_stylus_eyedropper_enabled", state.penModeStylusEyedropperEnabled.toString())
             setProperty("speed_pressure_finger_only", state.speedPressureFingerOnly.toString())
             setProperty("speed_pressure", state.speedPressure.toString())
             setProperty("speed_pressure_influence", state.speedPressureInfluence.toString())

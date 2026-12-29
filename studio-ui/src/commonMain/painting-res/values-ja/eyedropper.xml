@@ -1,6 +1,9 @@
 <resources>
     <string name="settings_eyedropper_long_press_title">キャンバス長押しでスポイト</string>
-    <string name="settings_eyedropper_long_press_mouse_desc">キャンバス上でマウスの左ボタンを長押しして色を取得します</string>
+    <string name="settings_eyedropper_long_press_stylus_desc">ペンモード有効：指またはスタイラスペンでの長押しスポイトに対応しています</string>
+    <string name="settings_eyedropper_long_press_finger_desc">キャンバスを長押ししてスポイトします。ペンモード時は指とスタイラスペンの両方に対応します</string>
+    <string name="settings_eyedropper_stylus_in_pen_mode_title">ペンモード時にスタイラスの長押しスポイトを許可</string>
+    <string name="settings_eyedropper_stylus_in_pen_mode_desc">無効にすると、ペンモード時は指の長押しでのみスポイトが行われ、スタイラスの長押しではスポイトが起動しません</string>
     <string name="settings_eyedropper_sensitivity">スポイト感度</string>
     <string name="settings_eyedropper_level_summary">レベル %1$d · %2$s (%3$s)</string>
     <string name="settings_eyedropper_level_suffix">レベル%1$d</string>

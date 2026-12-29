@@ -4617,6 +4617,33 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun penHoldCancelsInkBeforeReadingTheUnderlyingColorAndAddsNoUndoStep() {
+        edit {
+            state.color = Color.Red
+            state.diameter = 32f
+            down(120f, 100f, 1f, StudioTool.Brush)
+            up()
+        }
+        val painted = state.document
+        edit {
+            state.color = Color.Blue
+            state.penModeStylusEyedropperEnabled = true
+            down(120f, 100f, 1f, StudioTool.Brush, 100L, isStylus = true)
+            move(121f, 100f, .65f, 117L, isStylus = true)
+            cancel()
+            longPressPick(120f, 100f)
+            up()
+        }
+        assertEquals(Color.Red, state.color)
+        assertEquals(Color.Red.toArgb(), pixel(120, 100))
+        assertEquals(painted, state.document)
+        assertFalse(session.drawing)
+        edit { command(Command.Undo) }
+        assertFalse(state.document.canUndo)
+        assertEquals(0, pixel(120, 100))
+    }
+
+    @Test
     fun heldPickerCommitsOnlyOnAnOpaqueReleaseAndRestoresBrushWithoutEditingPixels() {
         edit {
             state.color = Color.Red

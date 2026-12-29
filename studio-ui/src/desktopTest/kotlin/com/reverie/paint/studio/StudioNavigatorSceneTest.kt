@@ -41,8 +41,21 @@ class StudioNavigatorSceneTest {
 
     private val tiles = listOf(tile(0, Color.Red), tile(300, Color.Blue))
 
+    private class Tablet : TabletPressureSource {
+        var users = 0
+        var reads = 0
+        var packet: Float? = null
+        override fun acquire() { users++ }
+        override fun release() { users-- }
+        override fun pressure(event: PointerEvent): Float? {
+            reads++
+            return packet
+        }
+    }
+
     private inner class Panel(
         width: Int = 300, height: Int = 232, density: Float = 1f, overview: Boolean = false,
+        tablet: TabletPressureSource? = null,
     ) : AutoCloseable {
         val state = StudioState().apply {
             showNavigator = true
@@ -68,7 +81,7 @@ class StudioNavigatorSceneTest {
             settings = stringResource(Res.string.common_settings)
             label = stringResource(Res.string.navigator_area)
             zoom = stringResource(Res.string.zoom_in)
-            CompositionLocalProvider(LocalWindowInfo provides window) {
+            CompositionLocalProvider(LocalWindowInfo provides window, LocalTabletPressureSource provides tablet) {
                 RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
                     val draw: TileRenderer = { drawDisplayTiles(tiles, it) }
                     if (overview) StudioOverview(state, draw) { opened++ }
@@ -119,14 +132,27 @@ class StudioNavigatorSceneTest {
             render()
         }
 
-        fun pointer(event: PointerEventType, point: Offset, scroll: Float = 0f, alt: Boolean = false) {
+        fun pointer(
+            event: PointerEventType, point: Offset, scroll: Float = 0f, alt: Boolean = false,
+            type: PointerType = PointerType.Mouse,
+        ) {
             scene.sendPointerEvent(
-                event, position = point, type = PointerType.Mouse, timeMillis = time,
+                event, position = point, type = type, timeMillis = time,
                 buttons = PointerButtons(isPrimaryPressed = event == Press || event == Move),
                 button = if (event == Press || event == Release) PointerButton.Primary else null,
                 scrollDelta = Offset(0f, scroll), keyboardModifiers = PointerKeyboardModifiers(isAltPressed = alt),
             )
             render()
+        }
+
+        fun awaitSample(expected: Color?) {
+            val timeout = if (expected == null) state.sampling.longPressDelayMs + 120L else 3_000L
+            val start = System.nanoTime()
+            while (state.reference.picked == null && System.nanoTime() - start < timeout * 1_000_000L) {
+                Thread.sleep(15)
+                render()
+            }
+            assertEquals(expected, state.reference.picked)
         }
 
         fun advance(millis: Long) { time += millis }
@@ -402,17 +428,104 @@ class StudioNavigatorSceneTest {
         panel.state.referenceCanvasColorAt = { _, y -> if (y < 100) Color.Blue else Color.Red }
         val center = panel.point(300f, 200f)
         panel.touch(Press, center)
-        val start = System.nanoTime()
-        while (panel.state.reference.picked == null && System.nanoTime() - start < 3_000_000_000L) {
-            Thread.sleep(15)
-            panel.render()
-        }
-        assertEquals(Color.Blue, panel.state.reference.picked)
+        panel.awaitSample(Color.Blue)
         panel.touch(Release, center)
         assertEquals(Color.Blue, panel.state.color)
         assertEquals(StudioTool.Brush, panel.state.tool)
         assertNull(panel.state.reference.picked)
         assertTrue(panel.controlsVisible())
+    }
+
+    @Test fun navigatorRestrictsOnlyThePenHoldAndPreservesManualPickingAndPanning() = Panel().use { panel ->
+        val state = panel.state
+        state.sampling.sensitivity = 5
+        state.penOnlyMode = true
+        state.referenceCanvasColorAt = { _, _ -> Color.Red }
+        state.tool = StudioTool.Eraser
+        panel.render()
+        val center = panel.point(300f, 200f)
+        val pen = PointerType.Stylus
+        panel.pointer(Press, center, type = pen)
+        panel.awaitSample(null)
+        panel.pointer(Release, center + Offset(19f, 0f), type = pen)
+        panel.center(340f, 200f)
+        assertEquals(StudioTool.Eraser, state.tool)
+        panel.pointer(Press, center, alt = true, type = pen)
+        assertEquals(Color.Red, state.reference.picked)
+        panel.pointer(Release, center, alt = true, type = pen)
+        assertEquals(Color.Red, state.color)
+        assertEquals(StudioTool.Eraser, state.tool)
+
+        state.penModeStylusEyedropperEnabled = true
+        panel.render()
+        panel.pointer(Press, center, type = pen)
+        panel.awaitSample(Color.Red)
+        panel.pointer(Release, center, type = pen)
+        assertEquals(StudioTool.Brush, state.tool)
+    }
+
+    @Test fun referenceDistinguishesLateTabletPacketsFromMouseHoldsAndReleasesUnusedSource() {
+        val tablet = Tablet()
+        Panel(overview = true, tablet = tablet).use { panel ->
+            val state = panel.state
+            val image = ImageBitmap(60, 40)
+            Canvas(image).drawRect(0f, 0f, 60f, 40f, Paint().apply { color = Color.Green })
+            state.reference.install("sample", image)
+            state.showNavigator = false
+            state.sampling.sensitivity = 5
+            state.tool = StudioTool.Eraser
+            panel.render()
+            assertEquals(0, tablet.users)
+            val original = state.color
+            val center = Offset(150f, 116f)
+            val near = center + Offset(1f, 0f)
+            state.penOnlyMode = true
+            panel.render()
+            assertEquals(1, tablet.users)
+            panel.pointer(Press, center)
+            tablet.packet = .5f
+            panel.pointer(Move, near)
+            tablet.packet = null
+            panel.pointer(Move, center)
+            panel.awaitSample(null)
+            panel.pointer(Release, center)
+            assertEquals(original, state.color)
+            assertEquals(StudioTool.Eraser, state.tool)
+
+            panel.pointer(Press, center)
+            panel.awaitSample(Color.Green)
+            tablet.packet = .6f
+            panel.pointer(Move, near)
+            assertNull(state.reference.picked)
+            panel.pointer(Release, near)
+            assertEquals(original, state.color)
+            tablet.packet = null
+            panel.pointer(Press, center)
+            panel.awaitSample(Color.Green)
+            panel.pointer(Release, center)
+            assertEquals(Color.Green, state.color)
+            assertEquals(StudioTool.Brush, state.tool)
+
+            state.sampling.longPressEnabled = false
+            panel.render()
+            assertEquals(0, tablet.users)
+            state.sampling.longPressEnabled = true
+            state.reference.sample = true
+            panel.render()
+            assertEquals(0, tablet.users)
+            val reads = tablet.reads
+            tablet.packet = .7f
+            panel.pointer(Press, center)
+            assertEquals(Color.Green, state.reference.picked)
+            panel.pointer(Release, center)
+            assertEquals(reads, tablet.reads)
+            state.reference.sample = false
+            panel.render()
+            assertEquals(1, tablet.users)
+            state.penModeStylusEyedropperEnabled = true
+            panel.render()
+            assertEquals(0, tablet.users)
+        }
     }
 
     @Test fun transparentAndCancelledSamplesKeepTheOriginalColor() = Panel().use { panel ->

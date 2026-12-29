@@ -575,6 +575,7 @@ class StudioState {
     var smoothing by mutableStateOf(BrushSmoothing())
     var penOnlyMode by mutableStateOf(false)
     var penModeSingleFingerPanEnabled by mutableStateOf(true)
+    var penModeStylusEyedropperEnabled by mutableStateOf(false)
     val pressureCurve = com.reverie.paint.studio.home.PressureCurveSettings()
     var pressureSmoothing by mutableFloatStateOf(0f)
     var speedPressure by mutableStateOf(false)

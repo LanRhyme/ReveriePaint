@@ -2,6 +2,7 @@
 package com.reverie.paint.studio
 
 import androidx.compose.foundation.gestures.calculateRotation
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isFinite
@@ -124,41 +125,50 @@ private class ReferenceGesture(
     }
 }
 
+@Composable
 internal fun Modifier.referenceInput(
     state: StudioState, width: Int = 0, height: Int = 0, navigator: Boolean, enabled: Boolean,
-) = pointerInput(state, state.reference, width, height, navigator, enabled) {
-    if (!enabled) return@pointerInput
-    val gesture = ReferenceGesture(state, width, height, navigator)
-    awaitPointerEventScope {
-        while (true) {
-            val event = awaitPointerEvent()
-            if (event.type != PointerEventType.Press && event.type != PointerEventType.Scroll) continue
-            val down = event.changes.firstOrNull() ?: continue
-            val at = down.position
-            if (down.isConsumed || !at.isFinite) continue
-            val area = size
-            val center = Offset(area.width / 2f, area.height / 2f)
-            // Keep this projection fixed while the separately drawn overlay follows the main canvas.
-            if (!gesture.prepare(area, center)) continue
-            if (event.type == PointerEventType.Scroll) {
-                val delta = down.scrollDelta.y
-                if (!delta.isFinite() || delta == 0f || (navigator && state.viewport.locked)) continue
-                gesture.scroll(delta, at, center)
+): Modifier {
+    val checkPen = enabled && state.penOnlyMode && !state.penModeStylusEyedropperEnabled &&
+        state.sampling.longPressEnabled && (navigator || !state.reference.sample)
+    val source = if (checkPen) rememberTabletPressureSource() else null
+    return pointerInput(state, state.reference, width, height, navigator, enabled, checkPen, source) {
+        if (!enabled) return@pointerInput
+        val gesture = ReferenceGesture(state, width, height, navigator)
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent()
+                if (event.type != PointerEventType.Press && event.type != PointerEventType.Scroll) continue
+                val down = event.changes.firstOrNull() ?: continue
+                val at = down.position
+                if (down.isConsumed || !at.isFinite) continue
+                val area = size
+                val center = Offset(area.width / 2f, area.height / 2f)
+                // Keep this projection fixed while the separately drawn overlay follows the main canvas.
+                if (!gesture.prepare(area, center)) continue
+                if (event.type == PointerEventType.Scroll) {
+                    val delta = down.scrollDelta.y
+                    if (!delta.isFinite() || delta == 0f || (navigator && state.viewport.locked)) continue
+                    gesture.scroll(delta, at, center)
+                    down.consume()
+                    continue
+                }
+                if (!down.changedToDown()) continue
+                val pick = (!navigator && gesture.reference.sample) || event.keyboardModifiers.isAltPressed ||
+                    event.buttons.isSecondaryPressed
+                if (down.type == PointerType.Mouse && !pick && !event.buttons.isPrimaryPressed) continue
                 down.consume()
-                continue
+                val tablet = if (checkPen && !pick) TabletStroke(source) else null
+                tablet?.pressure(down, event)
+                referenceDrag(gesture, down, area, pick, tablet)
             }
-            if (!down.changedToDown()) continue
-            val pick = (!navigator && gesture.reference.sample) || event.keyboardModifiers.isAltPressed ||
-                event.buttons.isSecondaryPressed
-            if (down.type == PointerType.Mouse && !pick && !event.buttons.isPrimaryPressed) continue
-            down.consume()
-            referenceDrag(gesture, down, area, pick)
         }
     }
 }
 
 private suspend fun AwaitPointerEventScope.referenceDrag(
     gesture: ReferenceGesture, down: PointerInputChange, area: IntSize, directPick: Boolean,
+    tablet: TabletStroke?,
 ) {
     val state = gesture.state
     val reference = gesture.reference
@@ -179,6 +189,7 @@ private suspend fun AwaitPointerEventScope.referenceDrag(
     val start = TimeSource.Monotonic.markNow()
     val sampling = state.sampling
     var picking = directPick
+    var blockHold = tablet?.isStylus(down) == true
     var offset = Offset.Zero
     var moved = false
     var transforming = false
@@ -187,7 +198,7 @@ private suspend fun AwaitPointerEventScope.referenceDrag(
     try {
         if (picking) gesture.pick(at, area)
         while (size == area && (!grabbed || sameView())) {
-            val hold = !picking && !moved && !transforming && sampling.longPressEnabled
+            val hold = !blockHold && !picking && !moved && !transforming && sampling.longPressEnabled
             val next = if (hold) {
                 withTimeoutOrNull(sampling.longPressDelayMs - start.elapsedNow().inWholeMilliseconds) {
                     awaitPointerEvent()
@@ -218,6 +229,16 @@ private suspend fun AwaitPointerEventScope.referenceDrag(
                 continue
             }
             val point = next.changes.firstOrNull { it.id == down.id } ?: break
+            // The first OS pen packet can arrive with a move after a mouse-like press.
+            if (tablet != null && !blockHold && (hold || picking) && point.pressed) {
+                tablet.pressure(point, next)
+                if (tablet.isStylus(point)) {
+                    blockHold = true
+                    picking = false
+                    reference.picked = null
+                    reference.samplePoint = Offset.Unspecified
+                }
+            }
             point.consume()
             val p = point.position
             val delta = p - at

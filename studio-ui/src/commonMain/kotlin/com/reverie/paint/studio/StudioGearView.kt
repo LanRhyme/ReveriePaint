@@ -84,7 +84,8 @@ internal fun StudioGearColor(state: StudioState, back: () -> Unit) {
             PaintingLongPressEyedropper(
                 sample.longPressEnabled, { sample.longPressEnabled = it },
                 sample.sensitivity, { sample.sensitivity = it },
-                sample.longPressDelayMs, stringResource(Res.string.settings_eyedropper_long_press_mouse_desc),
+                sample.longPressDelayMs, state.penOnlyMode,
+                state.penModeStylusEyedropperEnabled, { state.penModeStylusEyedropperEnabled = it },
             )
         }
         SettingsCard {

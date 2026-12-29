@@ -888,21 +888,25 @@ class DesktopPreferencesTest {
         fun checkDefaults(state: StudioState) {
             assertFalse(state.penOnlyMode)
             assertTrue(state.penModeSingleFingerPanEnabled)
+            assertFalse(state.penModeStylusEyedropperEnabled)
             assertTrue(state.speedPressureFingerOnly)
         }
         checkDefaults(restore())
         file.writeText("version=1\nspeed_pressure=true\n")
         checkDefaults(restore())
         file.writeText(
-            "version=1\npen_only_mode=1\npen_mode_single_finger_pan_enabled=FALSE\nspeed_pressure_finger_only=no\n",
+            "version=1\npen_only_mode=1\npen_mode_single_finger_pan_enabled=FALSE\n" +
+                "pen_mode_stylus_eyedropper_enabled=1\nspeed_pressure_finger_only=no\n",
         )
         checkDefaults(restore())
         file.writeText(
-            "version=1\npenOnlyMode=true\npenModeSingleFingerPanEnabled=false\nspeedPressureFingerOnly=false\n",
+            "version=1\npenOnlyMode=true\npenModeSingleFingerPanEnabled=false\n" +
+                "penModeStylusEyedropperEnabled=true\nspeedPressureFingerOnly=false\n",
         )
         val state = restore()
         assertTrue(state.penOnlyMode)
         assertFalse(state.penModeSingleFingerPanEnabled)
+        assertTrue(state.penModeStylusEyedropperEnabled)
         assertFalse(state.speedPressureFingerOnly)
         state.penOnlyMode = false
         state.speedPressure = false
@@ -910,11 +914,14 @@ class DesktopPreferencesTest {
         val text = file.readText()
         assertContains(text, "pen_only_mode=false")
         assertContains(text, "pen_mode_single_finger_pan_enabled=false")
+        assertContains(text, "pen_mode_stylus_eyedropper_enabled=true")
+        assertFalse("penModeStylusEyedropperEnabled=" in text)
         assertContains(text, "speed_pressure_finger_only=false")
         assertFalse("penOnlyMode=" in text)
         val reopened = restore()
         assertFalse(reopened.penOnlyMode)
         assertFalse(reopened.penModeSingleFingerPanEnabled)
+        assertTrue(reopened.penModeStylusEyedropperEnabled)
         assertFalse(reopened.speedPressure)
         assertFalse(reopened.speedPressureFingerOnly)
     }

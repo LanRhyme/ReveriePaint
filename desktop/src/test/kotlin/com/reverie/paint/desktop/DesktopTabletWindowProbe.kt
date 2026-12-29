@@ -34,6 +34,9 @@ object DesktopTabletWindowProbe {
         lateinit var origin: Point
         var next = 0f
         var releases = 0
+        var ink = false
+        var cancelled = 0
+        var picks = 0
         var disposed = 0
         val downs = mutableListOf<Float>()
         val state = StudioState().apply {
@@ -41,11 +44,23 @@ object DesktopTabletWindowProbe {
         }
         val input = object : CanvasInput {
             override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+                check(!ink)
+                ink = true
                 downs.add(pressure)
             }
             override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = Unit
-            override fun up() { releases++ }
-            override fun cancel() = Unit
+            override fun up() {
+                ink = false
+                releases++
+            }
+            override fun cancel() {
+                if (ink) cancelled++
+                ink = false
+            }
+            override fun longPressPick(x: Float, y: Float) {
+                check(!ink && cancelled == 1 && downs.last() == .5f)
+                picks++
+            }
         }
         EventQueue.invokeAndWait {
             val open: (ComposeWindow) -> DesktopTablet = { surface ->
@@ -90,7 +105,7 @@ object DesktopTabletWindowProbe {
                 hardware?.close()
                 check(opened == 1)
             }
-            fun dab(x: Int, pressure: Float) {
+            fun dab(x: Int, pressure: Float, holdMs: Int = 70) {
                 mouse.mouseMove(origin.x + x, origin.y + 130)
                 mouse.delay(400)
                 EventQueue.invokeAndWait {
@@ -98,13 +113,23 @@ object DesktopTabletWindowProbe {
                     next = pressure
                 }
                 mouse.mousePress(InputEvent.BUTTON1_DOWN_MASK)
-                mouse.delay(70)
+                mouse.delay(holdMs)
                 mouse.mouseRelease(InputEvent.BUTTON1_DOWN_MASK)
                 mouse.delay(400)
             }
             dab(160, .375f)
             dab(260, .375f)
-            EventQueue.invokeAndWait { dialog.value = true }
+            EventQueue.invokeAndWait {
+                state.sampling.sensitivity = 5
+                state.penModeStylusEyedropperEnabled = true
+            }
+            dab(160, .5f, holdMs = 820)
+            EventQueue.invokeAndWait {
+                println("Pen hold: cancelled=$cancelled picks=$picks releases=$releases")
+                check(cancelled == 1 && picks == 1 && releases == 3)
+                state.penModeStylusEyedropperEnabled = false
+                dialog.value = true
+            }
             mouse.delay(800)
             dab(160, .625f)
             EventQueue.invokeAndWait { dialog.value = false }
@@ -128,7 +153,7 @@ object DesktopTabletWindowProbe {
             EventQueue.invokeAndWait {
                 println("downs $downs, releases $releases, opens $opened, closes $disposed")
                 check(opened == 2 && disposed == 2)
-                check(downs == listOf(.375f, 1f, .625f, .25f, .75f) && releases == 5)
+                check(downs == listOf(.375f, 1f, .5f, .625f, .25f, .75f) && releases == 6)
             }
         } finally {
             EventQueue.invokeAndWait { window.dispose() }

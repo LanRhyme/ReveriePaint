@@ -126,6 +126,7 @@ internal fun StudioState.captureSettingsBackup(
         "shortcut_bindings" to shortcuts.encode(),
         "penOnlyMode" to penOnlyMode,
         "penModeSingleFingerPanEnabled" to penModeSingleFingerPanEnabled,
+        "penModeStylusEyedropperEnabled" to penModeStylusEyedropperEnabled,
         "speedPressureFingerOnly" to speedPressureFingerOnly,
         "speedSimulatedPressureEnabled" to speedPressure,
         "speedPressureInfluence" to speedPressureInfluence,
@@ -249,11 +250,13 @@ private fun StudioState.restorePaintingDisplay(values: Map<String, Any>) {
 private fun preparePenOptions(values: Map<String, Any>): ((StudioState) -> Unit)? {
     val penOnly = values["penOnlyMode"] as? Boolean
     val pan = values["penModeSingleFingerPanEnabled"] as? Boolean
+    val eyedropper = values["penModeStylusEyedropperEnabled"] as? Boolean
     val fingerOnly = values["speedPressureFingerOnly"] as? Boolean
-    if (penOnly == null && pan == null && fingerOnly == null) return null
+    if (penOnly == null && pan == null && eyedropper == null && fingerOnly == null) return null
     return { state ->
         if (penOnly != null) state.penOnlyMode = penOnly
         if (pan != null) state.penModeSingleFingerPanEnabled = pan
+        if (eyedropper != null) state.penModeStylusEyedropperEnabled = eyedropper
         if (fingerOnly != null) state.speedPressureFingerOnly = fingerOnly
     }
 }
