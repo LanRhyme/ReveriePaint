@@ -8,7 +8,6 @@ import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.studio.DisplayTile
 import com.reverie.paint.studio.FrameDisplay
 import com.reverie.paint.studio.LayerEdit
-import com.reverie.paint.studio.LayerFilterPreview
 import com.reverie.paint.studio.StudioDocument
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
@@ -57,20 +56,20 @@ internal class DesktopTiles(initial: FrameDisplay) {
     fun previewOpacity(change: LayerEdit.Opacity) =
         checkNotNull(render(width, height, true, projection, change))
 
-    fun previewAdjustment(plan: LayerFilterPreview): List<DisplayTile> =
-        checkNotNull(render(width, height, true, null, adjustment = plan))
+    fun previewFilter(begin: () -> Boolean): List<DisplayTile> =
+        checkNotNull(render(width, height, true, null, filter = begin))
 
     private fun render(
         w: Int, h: Int, full: Boolean, view: DesktopFrameProjection?, opacity: LayerEdit.Opacity? = null,
-        adjustment: LayerFilterPreview? = null,
+        filter: (() -> Boolean)? = null,
     ): List<DisplayTile>? {
         val active = meter
         val startNs = if (active != null) System.nanoTime() else 0L
         val rebuild = full || retry || w != width || h != height
         retry = true
         val count = when {
-            adjustment != null -> with(adjustment.node) {
-                check(Core.previewAdjustmentTiles(index, action.code, value, adjustment.original, mapping))
+            filter != null -> {
+                check(filter())
                 1 // A full projection always replaces every tile. No dirty rectangles are needed.
             }
             opacity == null -> view?.begin(rectangles, rebuild) ?: Core.beginRenderTiles(rectangles, rebuild)
@@ -106,7 +105,7 @@ internal class DesktopTiles(initial: FrameDisplay) {
                 )
             }
         }
-        if (opacity == null && adjustment == null) {
+        if (opacity == null && filter == null) {
             width = w
             height = h
             frame = next

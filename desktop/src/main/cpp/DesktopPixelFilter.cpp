@@ -83,6 +83,18 @@ size_t filterPlane(PixelFilter &plan, const Adjustment &filter, Layer &layer,
     if (!output) return 0;
     return layer.applyPixelEdit(std::move(output));
 }
+
+size_t filterPlanes(PixelFilter &plan, Document &next, const int *indices, int count, DirtyRect rect)
+{
+    const Adjustment filter(plan.config.argument);
+    size_t cost = 0;
+    for (int k = 0; k < count; ++k) {
+        cost += filterPlane(plan, filter, next.layers[indices[k]], next.selection, rect);
+    }
+    // Reuse one spatial buffer across all targets, but free it before projecting the stack.
+    std::vector<Pixel>().swap(plan.samples);
+    return cost;
+}
 } // namespace
 
 bool DesktopRaster::bakeAdjustment(Layer &target, const Layer &filter, size_t &cost)
@@ -202,6 +214,31 @@ bool DesktopRaster::renderPixelFiltersRow(LayerArea &area, PixelFilter &plan, co
                                                        select, adjust, plan.frame ? &*plan.frame : nullptr);
 }
 
+bool DesktopRaster::beginPixelFilterTiles(PixelFilter &plan, const int *indices, int count)
+{
+    if (!preparePixelFilter(plan, indices, count)) return false;
+    const auto view = plan.frame.value_or(FrameView{});
+    Document preview;
+    if (!plan.original) preview = m_current;
+    if (plan.original || !filterPlanes(plan, preview, indices, count, editBounds())) {
+        // Show the unchanged projection without consuming the publisher's pending damage.
+        refreshPreview(m_current, view);
+        return true;
+    }
+    // Rebind clones to the detached results without committing or touching the undo stack.
+    if (!preview.resolveNodes()) return false;
+#ifdef REVERIE_KRITA
+    // syncGraph keys on revision and opacity, which are identical for these different pixels.
+    // Keep the committed graph separate and release all preview devices after projection.
+    auto committed = std::move(m_graph);
+#endif
+    refreshFilterTiles(preview, view);
+#ifdef REVERIE_KRITA
+    m_graph = std::move(committed);
+#endif
+    return true;
+}
+
 bool DesktopRaster::applyPixelFilter(int index, Pixel value, const Mapping &mapping)
 {
     return index == m_current.active && applyPixelFilters(&index, 1, value, mapping);
@@ -213,13 +250,8 @@ bool DesktopRaster::applyPixelFilters(const int *indices, int count, Pixel value
     plan.config.argument = value;
     plan.config.mapping = mapping;
     if (!preparePixelFilter(plan, indices, count)) return false;
-    const Adjustment filter(value);
-    const auto rect = editBounds();
     auto next = m_current;
-    size_t cost = 0;
-    for (int k = 0; k < count; ++k) {
-        cost += filterPlane(plan, filter, next.layers[indices[k]], m_current.selection, rect);
-    }
+    const auto cost = filterPlanes(plan, next, indices, count, editBounds());
     // Commit once to refresh clone aliases, preserve the active layer and undo the entire batch.
     if (cost) commit(std::move(next), cost);
     return true;

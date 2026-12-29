@@ -1786,6 +1786,20 @@ JNIEXPORT jboolean BRIDGE(beginAdjustmentTiles)(JNIEnv *env, jobject, jint index
     });
 }
 
+JNIEXPORT jboolean BRIDGE(beginPixelFilterTiles)(JNIEnv *env, jobject, jintArray indices, jint value,
+                                                jboolean original, jintArray data, jintArray frameView)
+{
+    return edit([&] {
+        int rows[MaxLayers];
+        const int count = readLayerIndices(env, indices, rows);
+        PixelFilter plan;
+        plan.config.argument = Pixel(value);
+        plan.original = original != JNI_FALSE;
+        return count > 0 && readPreviewFrame(env, frameView, plan.frame) &&
+            readMapping(env, data, plan.config.mapping) && g_core.beginPixelFilterTiles(plan, rows, count);
+    });
+}
+
 JNIEXPORT jboolean BRIDGE(renderTile)(JNIEnv *env, jobject, jbyteArray pixels, jint left, jint top,
                                       jint width, jint height)
 {

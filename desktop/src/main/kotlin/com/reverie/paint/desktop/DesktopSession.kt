@@ -129,13 +129,13 @@ internal class DesktopSession(
     private val opacity = DesktopOpacityPreview(engine) { source, change ->
         if (workerDocument == source && !inStroke) display.previewOpacity(change) else null
     }
-    private val adjustmentFrames = DesktopFrames()
-    private var adjustmentPreview: DesktopEditPreview<LayerFilterPreview>? = null
-    val frame: List<DisplayTile> get() = adjustmentFrames.snapshot().ifEmpty {
+    private val filterFrames = DesktopFrames()
+    private var activeFilterPreview: DesktopEditPreview<*>? = null
+    val frame: List<DisplayTile> get() = filterFrames.snapshot().ifEmpty {
         opacity.frames.snapshot().ifEmpty { frames.snapshot() }
     }
     val drawTiles: TileRenderer = { quality ->
-        if (!adjustmentFrames.draw(this, quality) && !opacity.frames.draw(this, quality)) frames.draw(this, quality)
+        if (!filterFrames.draw(this, quality) && !opacity.frames.draw(this, quality)) frames.draw(this, quality)
     }
 
     // Root coordinates of the card that supplied the current document, independent of brush input.
@@ -1137,26 +1137,36 @@ internal class DesktopSession(
         }
     }
 
-    fun filterPreview(onFailure: (Throwable) -> Unit): DesktopEditPreview<LayerFilterPreview> {
-        adjustmentPreview?.close()
-        val original = state.document
-        // Downsampling the source before filtering can drop one-pixel lines entirely. The canvas
-        // already draws tiles when its editor supplies no bitmap, including while the first frame loads.
+    private fun <T : Any> filterEditor(
+        original: StudioDocument, onFailure: (Throwable) -> Unit, project: (T) -> Boolean,
+        render: (Int, Int, T) -> ByteArray?,
+    ): DesktopEditPreview<T> {
+        activeFilterPreview?.close()
+        // Downsampling before filtering can lose one-pixel lines and change the blur radius.
+        // With no editor bitmap the canvas keeps drawing tiles, even as the first frame loads.
         val tiled = if (maxOf(original.width, original.height) > Core.MAX_CANVAS_PREVIEW_SIDE) {
-            TiledPreview<LayerFilterPreview>(adjustmentFrames) { plan ->
+            TiledPreview<T>(filterFrames) { plan ->
                 check(original == workerDocument && !inStroke)
-                display.previewAdjustment(plan)
+                display.previewFilter { project(plan) }
             }
         } else null
-        return DesktopEditPreview<LayerFilterPreview>(
+        return DesktopEditPreview(
             original, engine, { EventQueue.invokeLater(it) }, onFailure,
-            maxSide = Core.MAX_CANVAS_PREVIEW_SIDE, tiled = tiled, onClose = { adjustmentPreview = null },
-        ) { w, h, plan ->
+            maxSide = Core.MAX_CANVAS_PREVIEW_SIDE, tiled = tiled, onClose = { activeFilterPreview = null },
+            renderPixels = render,
+        ).also { activeFilterPreview = it }
+    }
+
+    fun filterPreview(onFailure: (Throwable) -> Unit) =
+        filterEditor<LayerFilterPreview>(state.document, onFailure, project = { plan ->
+            with(plan.node) {
+                Core.previewAdjustmentTiles(index, action.code, value, plan.original, mapping)
+            }
+        }) { w, h, plan ->
             with(plan.node) {
                 Core.renderAdjustmentPreview(w, h, index, action.code, value, plan.original, mapping)
             }
-        }.also { adjustmentPreview = it }
-    }
+        }
 
     fun applyFilterLayer(original: StudioDocument, node: LayerEdit.Node, done: () -> Unit = {}) = submit(true) {
         val applied = workerDocument == original && applyLayerEdit(node)
@@ -1176,12 +1186,20 @@ internal class DesktopSession(
         val indices = targets.toIntArray()
         val single = indices.singleOrNull() == original.active
         val frame = state.flipbook.display.projection(original)?.let { DesktopFrameProjection(it).transformView() }
-        return DesktopEditPreview(
-            original, engine, ::publish, onFailure, maxSide = Core.MAX_CANVAS_PREVIEW_SIDE,
-        ) { w, h, plan ->
+        val adjustment = single && original.current?.node?.adjustment == true
+        return filterEditor<PixelFilterPreview>(original, onFailure, project = { plan ->
+            val filter = plan.filter
+            if (adjustment) {
+                Core.previewAdjustmentTiles(
+                    original.active, NodeAction.SetAdjustment.code, filter.value, plan.original, filter.mapping,
+                )
+            } else {
+                Core.previewPixelFilterTiles(indices, filter.value, plan.original, filter.mapping, frame)
+            }
+        }) { w, h, plan ->
             val filter = plan.filter
             when {
-                single && original.current?.node?.adjustment == true -> Core.renderAdjustmentPreview(
+                adjustment -> Core.renderAdjustmentPreview(
                     w, h, original.active, NodeAction.SetAdjustment.code, filter.value, plan.original, filter.mapping,
                 )
                 single -> Core.renderPixelFilterPreview(
@@ -2463,8 +2481,8 @@ internal class DesktopSession(
         state.transformSelectionPending = false
         state.onGradientStyleChanged = {}
         disposed = true
-        adjustmentPreview?.close()
-        adjustmentPreview = null
+        activeFilterPreview?.close()
+        activeFilterPreview = null
         state.layerHit.dismiss()
         state.layerOpacity.cancel()
         state.layerOpacity.onPreview = {}

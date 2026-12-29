@@ -100,6 +100,35 @@ class DesktopPixelFilterTest {
     }
 
     @Test
+    fun pixelTilesUseTheActualBlurRadiusBeforeTheUpperEffectAndLeaveNoProjectionBehind() {
+        val w = 2048
+        val h = 32
+        val original = IntArray(w * h) { if (it % w == 511) 0xffff0000.toInt() else 0 }
+        assertTrue(Core.replaceDocument(w, h, listOf(ink), arrayOf(original), 0))
+        assertTrue(Core.editNode(0, AddAdjustment, Invert.encode(), "Film"))
+        assertTrue(Core.selectLayer(0))
+        val targets = intArrayOf(0)
+        val blur = Gaussian.encode(listOf(3))
+        val baseline = frame()
+        val info = Core.info()
+        fun read(compare: Boolean): ByteArray {
+            assertTrue(Core.previewPixelFilterTiles(targets, blur, compare))
+            return ByteArray(w * h * 4).also { assertTrue(Core.renderTile(it, 0, 0, w, h)) }
+        }
+        val preview = read(false)
+        assertTrue((preview[512 * 4 + 3].toInt() and 255) in 1..127)
+        assertContentEquals(baseline, read(true))
+        assertContentEquals(preview, read(false))
+        assertEquals(info, Core.info())
+        assertContentEquals(original, pixels())
+        assertContentEquals(baseline, frame())
+        assertTrue(Core.applyPixelFilter(targets, blur))
+        assertContentEquals(preview, frame())
+        assertTrue(Core.undo())
+        assertContentEquals(baseline, frame())
+    }
+
+    @Test
     fun hudEndpointsKeepTheirCodesAndMatchAndroidKernelLimitsAtEveryPreviewScale() {
         val w = 101
         val h = 23
@@ -373,7 +402,18 @@ class DesktopPixelFilterTest {
         val targets = intArrayOf(1, 0)
         val before = Core.info()
         val original = frame()
+        fun tiles(compare: Boolean): ByteArray {
+            assertTrue(Core.previewPixelFilterTiles(targets, code, compare, mapping))
+            return ByteArray(w * 4).also { assertTrue(Core.renderTile(it, 0, 0, w, 1)) }
+        }
+        assertFalse(Core.previewPixelFilterTiles(intArrayOf(1, 1), code, false, mapping))
+        assertFalse(Core.previewPixelFilterTiles(targets, Invert.encode(), false, mapping))
+        assertFalse(Core.previewPixelFilterTiles(targets, code, false, mapping, intArrayOf(-1)))
         val preview = assertNotNull(Core.renderPixelFilterPreview(w, 1, targets, code, false, mapping))
+        assertContentEquals(preview, tiles(false))
+        assertContentEquals(original, tiles(true))
+        assertContentEquals(preview, tiles(false))
+        assertContentEquals(original, frame())
         assertFalse(original.contentEquals(preview))
         assertContentEquals(original, Core.renderPixelFilterPreview(w, 1, targets, code, true, mapping))
         assertContentEquals(original, frame())

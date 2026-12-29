@@ -2916,9 +2916,9 @@ class DesktopSessionTest {
         assertFalse(state.available(Command.Invert))
     }
 
-    private fun createFilterLayers() {
+    private fun createFilterLayers(width: Int = 36) {
         event {
-            session.create(36, 16, transparent = true)
+            session.create(width, 16, transparent = true)
             state.shortcuts = StudioShortcuts.decode("filter_invert\tF6\nfilter_recent_apply\tF7")
         }
         waitForIo()
@@ -2962,6 +2962,47 @@ class DesktopSessionTest {
         }
         waitForIo()
         assertNull(session.error)
+    }
+
+    @Test
+    fun largePixelFilterShortcutsUseCurrentAndOnionFramesWithoutChangingTheCachedDocument() {
+        createFilterLayers(2048)
+        val plan = PixelFilterPlan(LayerAdjustment.Invert.encode())
+        fun preview(original: Boolean): Modal.PixelFilter {
+            val modal = assertIs<Modal.PixelFilter>(controller.modal)
+            event { modal.preview.request(PixelFilterPreview(plan, original)) }
+            waitForEditPreview(modal.preview)
+            assertNull(modal.preview.image)
+            assertEquals(modal.preview.original, state.document)
+            return modal
+        }
+        event { session.showFrames(FrameDisplay(FrameMode.CURRENT)) }
+        waitForIo()
+        pressEditorKey(Key.F6)
+        preview(false)
+        assertFilterDots(Color.Transparent, Color.Transparent, Color.Yellow)
+        preview(true)
+        assertFilterDots(Color.Transparent, Color.Transparent, Color.Blue)
+        preview(false)
+        event { controller.modal = null }
+        assertFilterDots(Color.Transparent, Color.Transparent, Color.Blue)
+
+        edit { layer(LayerEdit.Select(1)) }
+        event {
+            state.markedLayerIds = setOf(state.document.layers.first().id)
+            session.showFrames(FrameDisplay(FrameMode.ONION, onion = OnionSettings(next = 0, opacity = 255, tint = 0)))
+        }
+        waitForIo()
+        pressEditorKey(Key.F6)
+        val editor = preview(false)
+        assertEquals(listOf(0, 1), editor.targets)
+        assertFilterDots(Color.Cyan, Color.Magenta, Color.Transparent)
+        preview(true)
+        assertFilterDots(Color.Red, Color.Green, Color.Transparent)
+        confirmInvertedDots(editor)
+        assertFilterDots(Color.Cyan, Color.Magenta, Color.Transparent)
+        edit { command(Command.Undo) }
+        assertFilterDots(Color.Red, Color.Green, Color.Transparent)
     }
 
     @Test
@@ -3466,6 +3507,16 @@ class DesktopSessionTest {
         assertFalse(exited)
         assertEquals(initial, pixel(100, 20))
         assertEquals(before, state.document)
+        event { controller.execute(Command.Invert) }
+        waitForIo()
+        val direct = assertIs<Modal.PixelFilter>(controller.modal)
+        for (compare in listOf(false, true)) {
+            event { direct.preview.request(PixelFilterPreview(PixelFilterPlan(plan.value), compare)) }
+            waitForEditPreview(direct.preview)
+            assertEquals((if (compare) Color.Red else Color.Cyan).toArgb(), pixel(100, 20))
+        }
+        event { controller.modal = null }
+        assertEquals(initial, pixel(100, 20))
         event { session.applyFilterLayer(before, plan) }
         waitForIo()
         assertEquals(Color.Cyan.toArgb(), pixel(100, 20))

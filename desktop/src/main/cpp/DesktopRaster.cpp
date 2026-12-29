@@ -1000,17 +1000,22 @@ void DesktopRaster::refreshPreview(const Document &preview, const FrameView &vie
     }
 }
 
+void DesktopRaster::refreshFilterTiles(const Document &preview, const FrameView &view)
+{
+    // Filter parameters and mappings have no FrameView key. Recompose for every request,
+    // then leave the frame readable by tileFrame() but never reusable by a pick or redraw.
+    m_projection.reset();
+    refreshPreview(preview, view);
+    m_projection.reset();
+    m_damage.count = 0;
+}
+
 bool DesktopRaster::beginAdjustmentTiles(int index, NodeAction action, int value, bool original,
                                          const Mapping &mapping)
 {
     Document preview;
     if (!prepareAdjustment(preview, index, action, value, mapping, original)) return false;
-    // Filter parameters and mappings have no FrameView key. Recompose for every request,
-    // then leave the frame readable by tileFrame() but never reusable by a pick or redraw.
-    m_projection.reset();
-    refreshPreview(preview, {});
-    m_projection.reset();
-    m_damage.count = 0;
+    refreshFilterTiles(preview, {});
     return true;
 }
 

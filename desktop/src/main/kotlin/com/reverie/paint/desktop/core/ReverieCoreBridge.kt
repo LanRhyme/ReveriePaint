@@ -484,6 +484,15 @@ object ReverieCoreBridge {
     ) = (mapping == null || mapping.filter.encode() == value) &&
         beginAdjustmentTiles(index, action, value, original, mapping?.packet())
 
+    fun previewPixelFilterTiles(
+        indices: IntArray, value: Int, original: Boolean, mapping: LayerMapping? = null, frame: IntArray? = null,
+    ) = indices.size in 1..MAX_LAYERS && (mapping == null || mapping.filter.encode() == value) &&
+        beginPixelFilterTiles(indices, value, original, mapping?.packet(), frame)
+
+    private external fun beginPixelFilterTiles(
+        indices: IntArray, value: Int, original: Boolean, mapping: IntArray?, frame: IntArray?,
+    ): Boolean
+
     private external fun beginAdjustmentTiles(
         index: Int, action: Int, value: Int, original: Boolean, mapping: IntArray?,
     ): Boolean
