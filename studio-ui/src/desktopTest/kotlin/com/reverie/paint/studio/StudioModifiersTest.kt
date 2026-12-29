@@ -14,6 +14,9 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
+import com.reverie.paint.document.LayerAlpha
+import com.reverie.paint.document.LayerKind
+import com.reverie.paint.model.GradientHandleId
 import com.reverie.paint.model.ShortcutBehavior
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.workspace.RailFlow
@@ -233,6 +236,74 @@ class StudioModifiersTest {
         state.editingText = true
         assertFalse(send(Key.F5))
         assertFalse(state.available(Command.FlipLayerH))
+    }
+
+    @Test fun layerPropertyBindingsFollowTheFocusedPlaneAndNeverRepeatOnHold() {
+        val paper = StudioLayer(1, "Paper", true, true, 255, isBackground = true)
+        val ink = StudioLayer(2, "Ink", true, false, 255, node = LayerNode(maskEnabled = true))
+        val mask = ink.copy(node = ink.node.copy(maskSelected = true))
+        val bindings = StudioShortcuts.decode("layer_clip\tF5\nlayer_inherit\tF6\nlayer_mask_apply\tF8")
+        state.shortcuts = StudioShortcuts.decode(bindings.encode())
+        val calls = mutableListOf<Command>()
+        fun press(key: Key, command: Command, target: StudioLayer, allowed: Boolean) {
+            val layers = if (target.isBackground) listOf(target) else listOf(paper, target)
+            state.document = StudioDocument(32, 32, layers, layers.lastIndex, false, false, false)
+            assertTrue(command.defaults.isEmpty())
+            assertEquals(allowed, state.available(command))
+            calls.clear()
+            val revision = state.actions.revision
+            repeat(2) {
+                assertTrue(studioKey(state, KeyEvent(key, KeyEventType.KeyDown), false, {}, calls::add))
+            }
+            send(key, release = true)
+            assertEquals(if (allowed) listOf(command) else emptyList(), calls)
+            if (!allowed) {
+                assertEquals(revision + 1, state.actions.revision)
+                assertEquals(Res.string.shortcut_unavailable, state.actions.message)
+            }
+        }
+        for ((key, command) in listOf(Key.F5 to Command.ClipLayer, Key.F6 to Command.InheritAlpha)) {
+            press(key, command, ink, true)
+            press(key, command, mask, false)
+            press(key, command, ink.copy(locked = true), false)
+            press(key, command, paper, false)
+        }
+        press(Key.F8, Command.ApplyMask, ink, false)
+        press(Key.F8, Command.ApplyMask, mask, true)
+        state.editingText = true
+        assertFalse(send(Key.F8))
+        state.editingText = false
+        state.gradientDraft.begin(Offset(4f, 4f), GradientHandleId.NONE)
+        assertFalse(state.available(Command.ApplyMask))
+        assertTrue(send(Key.F8))
+        assertTrue(state.gradientDraft.active)
+    }
+
+    @Test fun layerPropertyShortcutsRespectGroupBoundariesAndMaskLocks() {
+        val paper = StudioLayer(1, "Paper", true, false, 255, isBackground = true)
+        val child = StudioLayer(2, "Ink", true, false, 255, node = LayerNode(depth = 1))
+        val group = StudioLayer(3, "Folder", true, false, 255, node = LayerNode(LayerKind.Group))
+        state.document = StudioDocument(32, 32, listOf(paper, child, group), 1, false, false, false)
+        assertFalse(state.available(Command.ClipLayer))
+        assertTrue(state.available(Command.InheritAlpha))
+        state.document = state.document.copy(layers = listOf(paper, child, group.copy(locked = true)))
+        assertFalse(state.available(Command.InheritAlpha))
+        state.document = state.document.copy(active = 0)
+        val node = LayerNode(maskEnabled = true, maskSelected = true)
+        val mask = child.copy(node = node)
+        for (protected in listOf(
+            mask.copy(locked = true), mask.copy(alphaLocked = true), mask.copy(node = node.copy(maskLocked = true)),
+            mask.copy(node = node.copy(maskEnabled = false)),
+            mask.copy(node = node.copy(textItems = listOf(TypographyConfig(text = "A")))),
+        )) {
+            state.document = state.document.copy(layers = listOf(protected))
+            assertFalse(state.available(Command.ApplyMask))
+        }
+        state.document = state.document.copy(layers = listOf(mask))
+        assertTrue(state.available(Command.ApplyMask))
+        val inherited = child.copy(node = LayerNode(alpha = LayerAlpha.Inherit))
+        state.document = state.document.copy(layers = listOf(inherited))
+        assertTrue(state.available(Command.InheritAlpha))
     }
 
     @Test fun deleteDoesNotRepeatAcrossLayersOrFallThroughToTheBackground() {

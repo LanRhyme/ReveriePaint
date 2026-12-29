@@ -28,6 +28,7 @@ import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import com.reverie.paint.document.LayerAdjustment
+import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.NodeAction
@@ -59,6 +60,7 @@ import com.reverie.paint.studio.resources.ic_erase
 import com.reverie.paint.studio.resources.toast_selection_empty_pixels
 import com.reverie.paint.studio.resources.toast_undo_vertex
 import com.reverie.paint.studio.resources.shortcut_clipboard_unavailable
+import com.reverie.paint.studio.resources.shortcut_unavailable
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.readNamedGradient
 import com.reverie.paint.desktop.files.writeGradient
@@ -6690,6 +6692,99 @@ class DesktopSessionTest {
             controller.execute(Command.FlipLayerH)
         }
         assertEquals(Color.Blue.toArgb(), pixel(13, 18))
+    }
+
+    @Test
+    fun layerPropertyKeysSwitchExclusiveAlphaModesInOneHistoryStep() {
+        event {
+            state.shortcuts = StudioShortcuts.decode("layer_clip\tF5\nlayer_inherit\tF6")
+            session.create(24, 16, transparent = true)
+        }
+        waitForIo()
+        assertFalse(state.available(Command.ClipLayer))
+        assertFalse(state.available(Command.InheritAlpha))
+        edit { command(Command.AddLayer) }
+        val id = state.document.current!!.id
+        val history = undoCount()
+        fun checkMode(mode: LayerAlpha) {
+            assertEquals(id, state.document.current!!.id)
+            assertEquals(mode, state.document.current!!.node.alpha)
+        }
+        pressEditorKey(Key.F5)
+        edit {}
+        checkMode(LayerAlpha.Clip)
+        pressEditorKey(Key.F6)
+        edit {}
+        checkMode(LayerAlpha.Inherit)
+        assertEquals(history + 2, undoCount())
+        edit { command(Command.Undo) }
+        checkMode(LayerAlpha.Clip)
+        edit { command(Command.Redo) }
+        checkMode(LayerAlpha.Inherit)
+        pressEditorKey(Key.F6)
+        edit {}
+        checkMode(LayerAlpha.Normal)
+    }
+
+    @Test
+    fun layerPropertyApplyMaskKeyBakesOnlyTheFocusedMaskAndUndoRestoresIt() {
+        prepareSelectionErase()
+        val area = state.document.selection
+        val host = state.document.current!!.id
+        edit {
+            state.shortcuts = StudioShortcuts.decode("layer_mask_apply\tF7")
+            layer(LayerEdit.Node(0, NodeAction.AddMask))
+        }
+        edit { layer(LayerEdit.Node(0, NodeAction.InvertMask)) }
+        edit { layer(LayerEdit.Select(0)) }
+        val history = undoCount()
+        pressEditorKey(Key.F7)
+        edit {}
+        assertEquals(Res.string.shortcut_unavailable, state.actions.message)
+        assertTrue(state.document.current!!.node.hasMask)
+        assertEquals(history, undoCount())
+        edit { layer(LayerEdit.Node(0, NodeAction.SelectMask)) }
+        pressEditorKey(Key.F7)
+        edit {}
+        assertEquals(history + 1, undoCount())
+        assertEquals(host, state.document.layers.single().id)
+        assertFalse(state.document.current!!.node.hasMask)
+        assertEquals(area, state.document.selection)
+        assertEquals(0, pixel(2, 2))
+        assertEquals(0, pixel(10, 10))
+        edit { command(Command.Undo) }
+        assertTrue(state.document.current!!.node.maskSelected)
+        edit { layer(LayerEdit.Node(0, NodeAction.EnableMask, 0)) }
+        assertFalse(state.available(Command.ApplyMask))
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+    }
+
+    @Test
+    fun layerPropertyKeysRejectQueuedLayerAndMaskFocusChanges() {
+        event { session.create(24, 16, transparent = true) }
+        waitForIo()
+        edit { command(Command.AddLayer) }
+        edit { layer(LayerEdit.Node(1, NodeAction.AddMask)) }
+        val history = undoCount()
+        assertTrue(state.available(Command.ApplyMask))
+        assertFalse(state.available(Command.ClipLayer))
+        assertFalse(state.available(Command.InheritAlpha))
+        edit {
+            layer(LayerEdit.Select(0))
+            controller.execute(Command.ApplyMask)
+        }
+        assertEquals(0, state.document.active)
+        assertTrue(state.document.layers[1].node.hasMask)
+        edit { layer(LayerEdit.Select(1)) }
+        assertTrue(state.available(Command.ClipLayer))
+        edit {
+            layer(LayerEdit.Node(1, NodeAction.SelectMask))
+            controller.execute(Command.ClipLayer)
+        }
+        assertTrue(state.document.current!!.node.maskSelected)
+        assertEquals(LayerAlpha.Normal, state.document.current!!.node.alpha)
+        assertEquals(history, undoCount())
     }
 
     @Test

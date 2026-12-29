@@ -1011,6 +1011,7 @@ internal class DesktopSession(
         val action = (change as? LayerEdit.Action)?.command
         val node = (change as? LayerEdit.Node)?.action
         if (change is LayerEdit.Action || change is LayerEdit.Remove ||
+            node == NodeAction.SetAlpha || node == NodeAction.ApplyMask ||
             node == NodeAction.ClearMask || node == NodeAction.RemoveMask
         ) {
             if (change is LayerEdit.Action && change.layerId != id) return
@@ -1452,6 +1453,8 @@ internal class DesktopSession(
                 val mode = if (command == Command.SelectAll) 0 else state.selectionMode
                 layer(LayerEdit.FromLayer(state.document.active, mode))
             }
+            Command.ClipLayer, Command.InheritAlpha, Command.ApplyMask ->
+                state.layerPropertyEdit(command)?.let(::layer)
             Command.FlipLayerH, Command.FlipLayerV -> {
                 if (!state.available(command)) return
                 val doc = state.document

@@ -137,6 +137,8 @@ internal fun StudioState.activate(action: StudioAction, execute: (Command) -> Un
                         actions.show(Res.string.shortcut_unavailable, Res.drawable.ic_grid)
                     }
                 }
+                (action == Command.ClipLayer || action == Command.InheritAlpha || action == Command.ApplyMask) &&
+                    layerShortcutReady() -> actions.show(Res.string.shortcut_unavailable, Res.drawable.ic_grid)
                 action == Command.DeleteLayer && layerShortcutReady() -> {
                     val layer = document.current ?: return
                     val reason = when {

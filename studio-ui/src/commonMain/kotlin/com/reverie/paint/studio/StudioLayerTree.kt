@@ -117,6 +117,37 @@ internal fun StudioDocument.sibling(index: Int, up: Boolean): Int? {
 internal fun StudioState.layerShortcutReady(): Boolean =
     !busy && !editingText && !typography.active && !gradientDraft.active && !shape.active && !quickShape.active
 
+internal fun StudioDocument.canToggleAlpha(index: Int, mode: LayerAlpha): Boolean {
+    val layer = layers.getOrNull(index) ?: return false
+    if (layer.isBackground || layer.node.maskSelected || !unlocked(index)) return false
+    return when (mode) {
+        LayerAlpha.Clip -> sibling(index, false) != null
+        LayerAlpha.Inherit -> index > 0 || layer.node.alpha == LayerAlpha.Inherit
+        LayerAlpha.Normal -> false
+    }
+}
+
+internal fun StudioDocument.canApplyMask(index: Int): Boolean {
+    val layer = layers.getOrNull(index) ?: return false
+    val node = layer.node
+    return node.maskSelected && node.maskEnabled == true && !node.maskLocked &&
+        layer.supportsPaint && !node.hasText && !layer.alphaLocked && unlocked(index)
+}
+
+fun StudioState.layerPropertyEdit(command: Command): LayerEdit.Node? {
+    if (!layerShortcutReady()) return null
+    val doc = document
+    val index = doc.active
+    return when (command) {
+        Command.ClipLayer, Command.InheritAlpha -> {
+            val mode = if (command == Command.ClipLayer) LayerAlpha.Clip else LayerAlpha.Inherit
+            if (doc.canToggleAlpha(index, mode)) doc.toggleAlpha(index, mode) else null
+        }
+        Command.ApplyMask -> if (doc.canApplyMask(index)) LayerEdit.Node(index, NodeAction.ApplyMask) else null
+        else -> null
+    }
+}
+
 internal fun StudioDocument.canDeleteCurrentTarget(): Boolean {
     val layer = current ?: return false
     if (layer.isBackground) return false

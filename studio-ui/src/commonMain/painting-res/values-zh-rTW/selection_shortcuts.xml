@@ -11,6 +11,9 @@
     <string name="shortcut_def_selection_lasso_finish">完成多段套索</string>
     <string name="shortcut_def_selection_lasso_cancel">取消多段套索</string>
     <string name="shortcut_def_selection_erase">擦除選區內的畫素</string>
+    <string name="shortcut_def_layer_clip">切換剪貼至下方圖層</string>
+    <string name="shortcut_def_layer_inherit">切換繼承透明度</string>
+    <string name="shortcut_def_layer_mask_apply">套用蒙版</string>
     <string name="shortcut_def_layer_flip_h">水平翻轉目前圖層</string>
     <string name="shortcut_def_layer_flip_v">垂直翻轉目前圖層</string>
     <string name="shortcut_def_flip_canvas">檢視水平翻轉</string>

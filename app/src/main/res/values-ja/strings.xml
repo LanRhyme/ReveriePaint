@@ -4830,9 +4830,6 @@
     <string name="shortcut_def_brush_rotate_reset">ブラシ先端の角度をリセット</string>
     <string name="shortcut_def_brush_opacity_full">不透明度を 100% に設定</string>
     <string name="shortcut_def_brush_opacity_half">不透明度を 50% に設定</string>
-    <string name="shortcut_def_layer_clip">下のレイヤーへのクリッピングを切り替え</string>
-    <string name="shortcut_def_layer_inherit">透明度の継承を切り替え</string>
-    <string name="shortcut_def_layer_mask_apply">マスクを適用</string>
     <string name="shortcut_def_layer_opacity_inc">レイヤーの不透明度を 10% 上げる</string>
     <string name="shortcut_def_layer_opacity_dec">レイヤーの不透明度を 10% 下げる</string>
     <string name="shortcut_def_selection_replace">選択範囲を置き換え</string>

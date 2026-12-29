@@ -272,9 +272,9 @@ internal fun StudioLayerPanel(
                     canMerge = state.available(Command.MergeDown),
                     canLock = !state.busy && !current.isBackground,
                     canLockAlpha = unlocked && current.supportsPaint && !current.node.hasText,
-                    canSetAlpha = unlocked && if (state.layerHeaderInheritAlpha) {
-                        active > 0 || current.node.alpha == LayerAlpha.Inherit
-                    } else doc.sibling(active, false) != null,
+                    canSetAlpha = !state.busy && doc.canToggleAlpha(
+                        active, if (state.layerHeaderInheritAlpha) LayerAlpha.Inherit else LayerAlpha.Clip,
+                    ),
                     useInherit = state.layerHeaderInheritAlpha,
                     canDeleteBatch = !state.busy && doc.canDeleteSelection(batch),
                     merge = { execute(Command.MergeDown) },
@@ -705,7 +705,7 @@ private fun StudioLayerDetails(
                 visible = visible,
                 canModify = unlocked,
                 canEdit = editable,
-                canApply = editable && visible && !layer.alphaLocked && !layer.node.hasText,
+                canApply = enabled && doc.canApplyMask(index),
                 canRemove = editable,
                 canRename = enabled,
                 rename = rename,
@@ -846,8 +846,8 @@ private fun StudioLayerDetails(
         }
         PaintingLayerAlphaToggles(
             layer.node.alpha == LayerAlpha.Clip, layer.node.alpha == LayerAlpha.Inherit,
-            enabled = unlocked && (index > 0 || layer.node.alpha == LayerAlpha.Inherit),
-            canClip = unlocked && doc.sibling(index, false) != null,
+            enabled = enabled && doc.canToggleAlpha(index, LayerAlpha.Inherit),
+            canClip = enabled && doc.canToggleAlpha(index, LayerAlpha.Clip),
             toggleClip = { edit(doc.toggleAlpha(index, LayerAlpha.Clip)) },
             toggleInherit = { edit(doc.toggleAlpha(index, LayerAlpha.Inherit)) },
         )

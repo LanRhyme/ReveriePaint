@@ -141,6 +141,9 @@ enum class Command(
     MergeDown("layer_merge_down", Res.string.layer_merge_down, "Ctrl+E"),
     Rasterize("layer_rasterize", Res.string.shortcut_def_layer_rasterize),
     Transform("tool_transform", Res.string.transform_title),
+    ClipLayer("layer_clip", Res.string.shortcut_def_layer_clip),
+    InheritAlpha("layer_inherit", Res.string.shortcut_def_layer_inherit),
+    ApplyMask("layer_mask_apply", Res.string.shortcut_def_layer_mask_apply),
     FlipLayerH("layer_flip_h", Res.string.shortcut_def_layer_flip_h),
     FlipLayerV("layer_flip_v", Res.string.shortcut_def_layer_flip_v),
     Filters("filters", Res.string.canvas_action_filters),
@@ -941,6 +944,7 @@ class StudioState {
         Command.PickLayer, Command.QuickMenu -> document.layers.isNotEmpty() && !typography.active && !gradientDraft.active &&
             !quickShape.active && !shape.active && !lasso.active
         Command.Transform -> transformTargets().isNotEmpty()
+        Command.ClipLayer, Command.InheritAlpha, Command.ApplyMask -> layerPropertyEdit(command) != null
         Command.FlipLayerH, Command.FlipLayerV, Command.Clear ->
             layerShortcutReady() && document.editable && document.current?.targetAlphaLocked == false
         Command.ResizeImage, Command.ResizeCanvas, Command.CanvasCW, Command.CanvasCCW, Command.Crop ->
