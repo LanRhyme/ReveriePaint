@@ -1,3 +1,4 @@
 <resources>
     <string name="project_loading_progress">作品を読み込み中...</string>
+    <string name="project_creating_canvas">キャンバスを作成中...</string>
 </resources>

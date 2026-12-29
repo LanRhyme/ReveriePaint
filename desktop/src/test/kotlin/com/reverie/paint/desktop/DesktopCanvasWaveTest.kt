@@ -325,11 +325,13 @@ class DesktopCanvasWaveTest {
             assertEquals(dark, frame())
             pending = null
             repeat(10) { assertEquals(dark, frame()) }
-            pending = PendingCanvas(CanvasEntrance.Import)
-            settle()
-            assertEquals(dark, frame())
-            click()
-            assertEquals(0, clicks)
+            for (entrance in listOf(CanvasEntrance.Import, CanvasEntrance.QuickCreate)) {
+                pending = PendingCanvas(entrance)
+                settle()
+                assertEquals(dark, frame())
+                click()
+                assertEquals(0, clicks)
+            }
             pending = PendingCanvas(CanvasEntrance.Document, Rect(35f, 35f, 110f, 110f))
             settle()
             val card = frame()
@@ -338,9 +340,12 @@ class DesktopCanvasWaveTest {
             assertEquals(0, clicks)
             pending = null
             capturing = true
-            // A slow gallery capture cannot leave a dark frame between the two stages.
-            settle()
-            assertTrue(frame().first > 20)
+            // A slow gallery capture must keep breathing until the reveal takes over.
+            val gathering = List(12) { frame().first }
+            assertTrue(gathering.all { it > 20 }, gathering.toString())
+            assertTrue(gathering.toSet().size > 1, "Frozen light during capture: $gathering")
+            click()
+            assertEquals(0, clicks, "The outgoing gallery must stay blocked until capture completes")
             capturing = false
             frame()
             click()

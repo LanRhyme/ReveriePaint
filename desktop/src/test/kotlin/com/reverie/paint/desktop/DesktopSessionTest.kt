@@ -1143,9 +1143,10 @@ class DesktopSessionTest {
             assertEquals(CanvasEntrance.CreationPage, session.canvasEntrance)
             session.create(128, 64)
             assertTrue(state.busy)
-            assertNull(session.pendingCanvas)
+            val quick = PendingCanvas(CanvasEntrance.QuickCreate)
+            assertEquals(quick, session.pendingCanvas)
             session.open(file, card = rect)
-            assertNull(session.pendingCanvas)
+            assertEquals(quick, session.pendingCanvas)
         }
         waitForIo()
         event {
@@ -1159,6 +1160,7 @@ class DesktopSessionTest {
         assertEquals(CanvasCard(file.absolutePath, rect), session.canvasCard)
     }
 
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
     @Test
     fun rejectedCanvasRequestsCannotReplaceThePendingEntranceAndFailuresClearIt() {
         val rect = Rect(18f, 34f, 240f, 288f)
@@ -1166,7 +1168,12 @@ class DesktopSessionTest {
         event { session.returnHome() }
         waitForIo()
         event {
+            controller.completeSetup(true, 1f, 1f, state.style, true)
+            controller.tab = 1
+            controller.galleryBack = { fail("Escape navigated away from the loading card") }
             session.open(missing, card = rect)
+            assertTrue(controller.key(KeyEvent(Key.Escape, KeyEventType.KeyDown)))
+            controller.galleryBack = null
             val expected = PendingCanvas(CanvasEntrance.Document, rect)
             assertEquals(expected, session.pendingCanvas)
             // No worker completion can be published until this event returns.

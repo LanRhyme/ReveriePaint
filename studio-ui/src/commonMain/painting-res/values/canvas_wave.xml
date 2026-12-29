@@ -1,3 +1,4 @@
 <resources>
     <string name="project_loading_progress">Loading artwork...</string>
+    <string name="project_creating_canvas">Creating canvas...</string>
 </resources>

@@ -226,6 +226,8 @@ internal class DesktopController(
         }
         if (!painting || settingsOverCanvas) {
             if (event.type != KeyEventType.KeyDown) return false
+            // Preserve the gallery folder and card while the document worker is loading.
+            if (session.pendingCanvas != null && event.key == Key.Escape) return true
             if (event.key == Key.Escape) {
                 when {
                     (settingsOverCanvas || homeTab == 2) && settingsBack != null -> settingsBack?.invoke()

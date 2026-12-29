@@ -649,7 +649,6 @@
     <string name="project_default_copy_name">%s Copy</string>
     <string name="project_default_copy_name_indexed">%1$s Copy %2$d</string>
     <string name="project_saving_progress">Saving artwork...</string>
-    <string name="project_creating_canvas">Creating canvas...</string>
     <string name="project_preparing_replay">Preparing replay...</string>
     <string name="project_importing_progress">Importing artwork...</string>
     <string name="project_share_chooser_single">Share Artwork: %s</string>

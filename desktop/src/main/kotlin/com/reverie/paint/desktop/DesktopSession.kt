@@ -677,9 +677,7 @@ internal class DesktopSession(
     fun create(
         width: Int, height: Int, transparent: Boolean = false, dpi: Int = 300,
         pigmentMixing: Boolean = false, entrance: CanvasEntrance = CanvasEntrance.QuickCreate, done: () -> Unit = {},
-    ) = submit(
-        true, leave = true, loading = if (entrance == CanvasEntrance.CreationPage) PendingCanvas(entrance) else null,
-    ) {
+    ) = submit(true, leave = true, loading = PendingCanvas(entrance)) {
         val metadata = RasterMetadata(dpi = dpi, pigmentMixing = pigmentMixing.takeIf { it })
         check(Core.newDocument(width, height, if (transparent) 0 else -1, "$layerLabel 1", backgroundLabel))
         if (pigmentMixing) check(Core.setPigmentMixing(true))

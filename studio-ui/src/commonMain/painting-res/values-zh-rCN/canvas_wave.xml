@@ -1,3 +1,4 @@
 <resources>
     <string name="project_loading_progress">正在加载作品...</string>
+    <string name="project_creating_canvas">正在创建画布...</string>
 </resources>

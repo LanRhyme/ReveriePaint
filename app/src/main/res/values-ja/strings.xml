@@ -435,7 +435,6 @@
     <string name="project_default_copy_name">%s のコピー</string>
     <string name="project_default_copy_name_indexed">%1$s のコピー %2$d</string>
     <string name="project_saving_progress">作品を保存中...</string>
-    <string name="project_creating_canvas">キャンバスを作成中...</string>
     <string name="project_preparing_replay">タイムラプス再生を準備中...</string>
     <string name="project_importing_progress">作品をインポート中...</string>
 

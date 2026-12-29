@@ -45,6 +45,7 @@ import com.reverie.paint.studio.drawWaveFrame
 import com.reverie.paint.studio.drawWaveParticles
 import com.reverie.paint.studio.home.rememberGalleryGridState
 import com.reverie.paint.studio.resources.Res
+import com.reverie.paint.studio.resources.project_creating_canvas
 import com.reverie.paint.studio.resources.project_loading_progress
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -204,23 +205,31 @@ internal fun BoxScope.CanvasLoadingHint(
                 (EnterTransition.None togetherWith fadeOut(tween((style.anticipation * 1000).toInt()))).using(null)
             },
         ) { request ->
-            if (request != null) CanvasGathering(request, style, active = request == pending)
+            if (request != null) CanvasGathering(request, style, active = request == source)
         }
     }
-    if (waiting || returning) {
+    // The old gallery remains clickable between publishing the tiles and mounting the canvas.
+    // RevoUI takes over input blocking once its snapshot has been captured.
+    if (waiting || capturing || returning) {
         Box(Modifier.matchParentSize().pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) awaitPointerEvent().changes.forEach { it.consume() }
             }
         })
     }
-    LaunchedEffect(waiting) {
-        if (waiting) delay(600L)
-        slow = waiting
+    // Keep the last message while the loading pill fades out.
+    var creating by remember { mutableStateOf(false) }
+    LaunchedEffect(pending) {
+        slow = false
+        if (pending != null) {
+            delay(600L)
+            creating = pending.entrance == CanvasEntrance.CreationPage || pending.entrance == CanvasEntrance.QuickCreate
+            slow = true
+        }
     }
     val colors = RevoTheme.colors
     WaveLoadingHint(slow, colors.panelHi, colors.accent, colors.text) {
-        stringResource(Res.string.project_loading_progress)
+        stringResource(if (creating) Res.string.project_creating_canvas else Res.string.project_loading_progress)
     }
 }
 
