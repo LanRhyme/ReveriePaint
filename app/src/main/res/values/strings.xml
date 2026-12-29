@@ -536,7 +536,6 @@
     <string name="settings_auto_save_history">Recent Auto-saved Snapshots</string>
     <string name="settings_auto_save_history_sub">View snapshots, restore drafts, or manually clean up backups</string>
     <string name="auto_save_history_title">Recent Auto-save History</string>
-    <string name="auto_save_clear_all">Clear All</string>
     <string name="auto_save_restore_replace">Load into Canvas</string>
     <string name="auto_save_restore_as_copy">Restore as New Copy</string>
     <string name="auto_save_restore_confirm_title">Restore Snapshot</string>
@@ -3779,8 +3778,6 @@
     <string name="settings_auto_save_max_snapshots_sub">When the limit is reached, each new snapshot replaces the oldest one</string>
     <string name="settings_snapshot_count_unit">%1$d</string>
     <string name="settings_snapshot_count_default">%1$d (def.)</string>
-    <string name="auto_save_clear_confirm_title">Clear All Snapshots?</string>
-    <string name="auto_save_clear_confirm_desc">This will delete all historical backup snapshots across artworks to free up storage space. This action cannot be undone.</string>
 
     <!-- SRT storyboard import -->
     <string name="srt_import_title">Import SRT storyboard</string>

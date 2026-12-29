@@ -10,4 +10,7 @@
         <item quantity="other">%1$d / %2$d 個のスナップショット · %3$s MB</item>
     </plurals>
     <string name="auto_save_capacity_pill">上限 %1$d 個</string>
+    <string name="auto_save_clear_all">履歴をすべて消去</string>
+    <string name="auto_save_clear_confirm_title">すべての履歴スナップショットを削除しますか？</string>
+    <string name="auto_save_clear_confirm_desc">ストレージ容量を解放するため、すべての作品のバックアップスナップショット履歴を削除します。この操作は取り消せません。</string>
 </resources>

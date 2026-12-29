@@ -10,4 +10,7 @@
         <item quantity="other">共 %1$d / %2$d 个快照 · 占用 %3$s MB</item>
     </plurals>
     <string name="auto_save_capacity_pill">上限 %1$d 个</string>
+    <string name="auto_save_clear_all">统统扫光记录喵</string>
+    <string name="auto_save_clear_confirm_title">要扫光所有历史快照 喵？</string>
+    <string name="auto_save_clear_confirm_desc">会把所有历史备份快照都拍飞，好腾出空间，这个捡不回来喵 (´･ω･`)</string>
 </resources>

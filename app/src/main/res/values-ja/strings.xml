@@ -337,7 +337,6 @@
     <string name="settings_auto_save_history">最近の自動保存スナップショット</string>
     <string name="settings_auto_save_history_sub">スナップショットの確認、作品の復元、バックアップの手動削除</string>
     <string name="auto_save_history_title">自動保存履歴</string>
-    <string name="auto_save_clear_all">履歴をすべて消去</string>
     <string name="auto_save_restore_replace">現在のキャンバスに上書き読み込み</string>
     <string name="auto_save_restore_as_copy">新しいコピーとして復元</string>
     <string name="auto_save_restore_confirm_title">スナップショットの復元</string>
@@ -2571,8 +2570,6 @@
     <string name="settings_auto_save_max_snapshots_sub">保持する履歴スナップショットの最大数。上限に達すると最も古いバージョンが自動的に削除されます</string>
     <string name="settings_snapshot_count_unit">%1$d 個</string>
     <string name="settings_snapshot_count_default">%1$d (デフォルト)</string>
-    <string name="auto_save_clear_confirm_title">すべての履歴スナップショットを削除しますか？</string>
-    <string name="auto_save_clear_confirm_desc">ストレージ容量を解放するため、すべての作品のバックアップスナップショット履歴を削除します。この操作は取り消せません。</string>
 
     <!-- SRT storyboard import -->
     <string name="srt_import_title">SRT 絵コンテをインポート</string>

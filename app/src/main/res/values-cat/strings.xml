@@ -348,7 +348,6 @@
     <string name="settings_auto_save_history">最近的藏好快照</string>
     <string name="settings_auto_save_history_sub">翻翻历史快照、找回草稿或者手动清理备份喵</string>
     <string name="auto_save_history_title">最近的藏好记录</string>
-    <string name="auto_save_clear_all">统统扫光记录喵</string>
     <string name="auto_save_restore_replace">盖掉当前画布</string>
     <string name="auto_save_restore_as_copy">变个分身回来</string>
     <string name="auto_save_restore_confirm_title">回到历史快照</string>
@@ -2642,8 +2641,6 @@
     <string name="settings_auto_save_max_snapshots_sub">历史快照最多留几个，到上限就淘汰最旧的喵</string>
     <string name="settings_snapshot_count_unit">%1$d 个</string>
     <string name="settings_snapshot_count_default">%1$d (默认)</string>
-    <string name="auto_save_clear_confirm_title">要扫光所有历史快照 喵？</string>
-    <string name="auto_save_clear_confirm_desc">会把所有历史备份快照都拍飞，好腾出空间，这个捡不回来喵 (´･ω･`)</string>
 
     <!-- SRT storyboard import -->
     <string name="srt_import_title">叼进来 SRT 分镜</string>

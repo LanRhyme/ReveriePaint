@@ -11,4 +11,7 @@
         <item quantity="other">%1$d / %2$d snapshots · %3$s MB</item>
     </plurals>
     <string name="auto_save_capacity_pill">Limit: %1$d</string>
+    <string name="auto_save_clear_all">Clear All</string>
+    <string name="auto_save_clear_confirm_title">Clear All Snapshots?</string>
+    <string name="auto_save_clear_confirm_desc">This will delete all historical backup snapshots across artworks to free up storage space. This action cannot be undone.</string>
 </resources>

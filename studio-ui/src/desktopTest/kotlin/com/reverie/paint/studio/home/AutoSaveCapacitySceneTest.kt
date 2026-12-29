@@ -24,10 +24,15 @@ class AutoSaveCapacitySceneTest {
         var local = ""
         var mixed = ""
         var empty = ""
+        var hasSnapshots by mutableStateOf(false)
+        var requests = 0
         val scene = ImageComposeScene(600, 560) {
             RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
                 Column {
-                    AutoSaveCapacityDropdown(homePalette(), RoundedCornerShape(RevoTheme.corners.sm), limit) { limit = it }
+                    AutoSaveHistoryActions(
+                        homePalette(), RoundedCornerShape(RevoTheme.corners.sm), limit,
+                        onSelectCount = { limit = it }, hasSnapshots = hasSnapshots, onClear = { requests++ },
+                    )
                     local = snapshotHistorySummary(2, limit, "1.2", false)
                     mixed = snapshotHistorySummary(35, limit, "31.4", true)
                     empty = snapshotHistorySummary(0, limit, "0.0", false)
@@ -56,6 +61,12 @@ class AutoSaveCapacitySceneTest {
             settle()
             runBlocking {
                 assertEquals(getString(Res.string.settings_auto_save_history_sub), empty)
+                val clear = getString(Res.string.auto_save_clear_all)
+                assertNull(node(clear))
+                hasSnapshots = true
+                settle()
+                click(clear)
+                assertEquals(1, requests)
                 for (n in SnapshotLimits.choices) {
                     click(getString(Res.string.auto_save_capacity_pill, limit))
                     val unit = if (n == SnapshotLimits.DEFAULT) Res.string.settings_snapshot_count_default
@@ -66,6 +77,11 @@ class AutoSaveCapacitySceneTest {
                     assertTrue(local.contains("2 / $n") && local.contains("1.2"), local)
                     assertEquals(getString(Res.string.auto_save_history_stats, 35, "31.4"), mixed)
                 }
+                assertEquals(1, requests)
+                hasSnapshots = false
+                settle()
+                assertNull(node(clear))
+                assertNotNull(node(getString(Res.string.auto_save_capacity_pill, limit)))
             }
         } finally {
             scene.close()

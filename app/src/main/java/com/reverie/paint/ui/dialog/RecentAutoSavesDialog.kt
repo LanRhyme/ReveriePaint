@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
@@ -37,13 +36,12 @@ import com.reverie.paint.core.AutoSaveHistoryManager
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.restoreAutoSaveSnapshot
 import com.reverie.paint.model.AutoSaveSnapshot
-import com.reverie.paint.studio.home.AutoSaveCapacityDropdown
+import com.reverie.paint.studio.home.AutoSaveClearConfirmDialog
+import com.reverie.paint.studio.home.AutoSaveHistoryActions
 import com.reverie.paint.studio.home.AutoSaveSnapshotCard
 import com.reverie.paint.ui.home.homePalette
-import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
-import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
@@ -145,39 +143,15 @@ fun RecentAutoSavesDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             // 容量设置下拉
-                            AutoSaveCapacityDropdown(
+                            AutoSaveHistoryActions(
                                 colors = colors.homePalette(), triggerShape = PaintCornerShape(Theme.corners.sm),
                                 maxSnapshots = vm.autoSaveMaxSnapshots,
                                 onSelectCount = { count ->
                                     vm.updateAutoSaveMaxSnapshots(count)
                                     snapshots = AutoSaveHistoryManager.getSnapshots(context)
                                 },
+                                hasSnapshots = snapshots.isNotEmpty(), onClear = { showClearConfirm = true },
                             )
-
-                            if (snapshots.isNotEmpty()) {
-                                Row(
-                                    modifier = Modifier
-                                        .clip(PaintCornerShape(Theme.corners.sm))
-                                        .background(colors.panelHi)
-                                        .clickable { showClearConfirm = true }
-                                        .padding(horizontal = 9.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = null,
-                                        tint = colors.subText,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                    Spacer(Modifier.width(3.dp))
-                                    Text(
-                                        text = stringResource(R.string.auto_save_clear_all),
-                                        color = colors.subText,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                }
-                            }
 
                             Box(
                                 modifier = Modifier
@@ -223,39 +197,15 @@ fun RecentAutoSavesDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        AutoSaveCapacityDropdown(
+                        AutoSaveHistoryActions(
                             colors = colors.homePalette(), triggerShape = PaintCornerShape(Theme.corners.sm),
                             maxSnapshots = vm.autoSaveMaxSnapshots,
                             onSelectCount = { count ->
                                 vm.updateAutoSaveMaxSnapshots(count)
                                 snapshots = AutoSaveHistoryManager.getSnapshots(context)
                             },
+                            hasSnapshots = snapshots.isNotEmpty(), onClear = { showClearConfirm = true },
                         )
-
-                        if (snapshots.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(PaintCornerShape(Theme.corners.sm))
-                                    .background(colors.panelHi)
-                                    .clickable { showClearConfirm = true }
-                                    .padding(horizontal = 9.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = null,
-                                    tint = colors.subText,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Spacer(Modifier.width(3.dp))
-                                Text(
-                                    text = stringResource(R.string.auto_save_clear_all),
-                                    color = colors.subText,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                            }
-                        }
                     }
                 }
 
@@ -327,19 +277,13 @@ fun RecentAutoSavesDialog(
 
     // 清空全部二次确认对话框
     if (showClearConfirm) {
-        RevoConfirmDialog(
-            title = stringResource(R.string.auto_save_clear_confirm_title),
-            message = stringResource(R.string.auto_save_clear_confirm_desc),
-            confirmText = stringResource(R.string.auto_save_clear_all),
-            cancelText = stringResource(R.string.common_cancel),
-            isDestructive = true,
+        AutoSaveClearConfirmDialog(
             onConfirm = {
                 AutoSaveHistoryManager.clearSnapshots(context)
                 snapshots = emptyList()
                 showClearConfirm = false
             },
-            onDismissRequest = { showClearConfirm = false },
-            icon = { PaintingMenuIcon(R.drawable.ic_alert_triangle) },
+            onDismiss = { showClearConfirm = false },
         )
     }
 
