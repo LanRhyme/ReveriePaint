@@ -3775,12 +3775,6 @@
     <string name="quick_shape_conversions_hint">Show buttons to convert to a parallelogram, rectangle, or square while editing</string>
 
     <!-- AutoSave and Snapshot Recovery Enhancements -->
-    <string name="auto_save_history_stats">%1$d snapshots · %2$s MB</string>
-    <plurals name="auto_save_history_stats_with_limit">
-        <item quantity="one">%1$d / %2$d snapshot · %3$s MB</item>
-        <item quantity="other">%1$d / %2$d snapshots · %3$s MB</item>
-    </plurals>
-    <string name="auto_save_capacity_pill">Limit: %1$d</string>
     <string name="settings_auto_save_max_snapshots">Snapshot Retention Count</string>
     <string name="settings_auto_save_max_snapshots_sub">When the limit is reached, each new snapshot replaces the oldest one</string>
     <string name="settings_snapshot_count_unit">%1$d</string>

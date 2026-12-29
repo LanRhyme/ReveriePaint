@@ -5,4 +5,9 @@
     <string name="auto_save_delete_action">刪除</string>
     <string name="auto_save_badge_emergency">崩潰搶救</string>
     <string name="auto_save_snapshot_meta">%1$d 筆畫 · %2$d 圖層 · %3$s</string>
+    <string name="auto_save_history_stats">共 %1$d 個快照 · 佔用 %2$s MB</string>
+    <plurals name="auto_save_history_stats_with_limit">
+        <item quantity="other">共 %1$d / %2$d 個快照 · 佔用 %3$s MB</item>
+    </plurals>
+    <string name="auto_save_capacity_pill">上限 %1$d 個</string>
 </resources>

@@ -5,11 +5,8 @@
 package com.reverie.paint.ui.dialog
 
 import android.graphics.BitmapFactory
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -40,27 +37,22 @@ import com.reverie.paint.core.AutoSaveHistoryManager
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.restoreAutoSaveSnapshot
 import com.reverie.paint.model.AutoSaveSnapshot
-import com.reverie.paint.model.SnapshotLimits
+import com.reverie.paint.studio.home.AutoSaveCapacityDropdown
 import com.reverie.paint.studio.home.AutoSaveSnapshotCard
 import com.reverie.paint.ui.home.homePalette
 import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
-import top.reverienook.revo.ui.RevoChevronIcon
 import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoDialogSurface
-import top.reverienook.revo.ui.RevoDropdownMenu
-import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
-import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import java.io.File
 import java.util.Locale
 import com.reverie.paint.core.hasUnsavedChanges
 import com.reverie.paint.core.updateAutoSaveMaxSnapshots
 import androidx.compose.ui.res.pluralStringResource
-import top.reverienook.revo.ui.pressScale
 import top.reverienook.revo.ui.revoDialogSurface
 
 @Composable
@@ -154,6 +146,7 @@ fun RecentAutoSavesDialog(
                         ) {
                             // 容量设置下拉
                             AutoSaveCapacityDropdown(
+                                colors = colors.homePalette(), triggerShape = PaintCornerShape(Theme.corners.sm),
                                 maxSnapshots = vm.autoSaveMaxSnapshots,
                                 onSelectCount = { count ->
                                     vm.updateAutoSaveMaxSnapshots(count)
@@ -231,6 +224,7 @@ fun RecentAutoSavesDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         AutoSaveCapacityDropdown(
+                            colors = colors.homePalette(), triggerShape = PaintCornerShape(Theme.corners.sm),
                             maxSnapshots = vm.autoSaveMaxSnapshots,
                             onSelectCount = { count ->
                                 vm.updateAutoSaveMaxSnapshots(count)
@@ -465,73 +459,6 @@ private fun RestoreConfirmDialog(
             // 取消
             RevoTextButton(onClick = onDismiss, primary = false, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.cancel))
-            }
-        }
-    }
-}
-
-@Composable
-private fun AutoSaveCapacityDropdown(
-    maxSnapshots: Int,
-    onSelectCount: (Int) -> Unit,
-) {
-    val colors = Theme.current
-    var showCapacityMenu by remember { mutableStateOf(false) }
-    val capInteraction = remember { MutableInteractionSource() }
-    val triggerShape = PaintCornerShape(Theme.corners.sm)
-    val triggerBg by animateColorAsState(
-        targetValue = if (showCapacityMenu) colors.accent.copy(alpha = 0.12f) else colors.panelHi,
-        animationSpec = Motion.exitTween(160),
-        label = "AutoSaveCapTriggerBg",
-    )
-    val triggerBorder by animateColorAsState(
-        targetValue = if (showCapacityMenu) colors.accent.copy(alpha = 0.45f) else colors.hairline,
-        animationSpec = Motion.exitTween(160),
-        label = "AutoSaveCapTriggerBorder",
-    )
-
-    Box {
-        Row(
-            modifier = Modifier
-                .pressScale(capInteraction, pressedScale = Motion.cardPressScale)
-                .clip(triggerShape)
-                .background(triggerBg)
-                .border(0.75.dp, triggerBorder, triggerShape)
-                .clickable(interactionSource = capInteraction, indication = null) { showCapacityMenu = true }
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.auto_save_capacity_pill, maxSnapshots),
-                color = colors.accent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.width(4.dp))
-            RevoChevronIcon(
-                expanded = showCapacityMenu,
-                tint = colors.accent,
-                size = 11.dp,
-            )
-        }
-        RevoDropdownMenu(
-            expanded = showCapacityMenu,
-            onDismissRequest = { showCapacityMenu = false },
-        ) {
-            SnapshotLimits.choices.forEach { count ->
-                val isSelected = count == maxSnapshots
-                RevoDropdownMenuItem(
-                    text = if (count == SnapshotLimits.DEFAULT) {
-                        stringResource(R.string.settings_snapshot_count_default, count)
-                    } else {
-                        stringResource(R.string.settings_snapshot_count_unit, count)
-                    },
-                    selected = isSelected,
-                    onClick = {
-                        onSelectCount(count)
-                        showCapacityMenu = false
-                    },
-                )
             }
         }
     }

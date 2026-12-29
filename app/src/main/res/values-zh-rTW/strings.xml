@@ -2562,11 +2562,6 @@
     <string name="quick_shape_conversions_hint">編輯時顯示轉為平行四邊形、矩形和正方形的按鈕</string>
 
     <!-- 自动保存与快照恢复增强 -->
-    <string name="auto_save_history_stats">共 %1$d 個快照 · 佔用 %2$s MB</string>
-    <plurals name="auto_save_history_stats_with_limit">
-        <item quantity="other">共 %1$d / %2$d 個快照 · 佔用 %3$s MB</item>
-    </plurals>
-    <string name="auto_save_capacity_pill">上限 %1$d 個</string>
     <string name="settings_auto_save_max_snapshots">快照保留數量</string>
     <string name="settings_auto_save_max_snapshots_sub">歷史快照的最大保留數量，達到上限時自動淘汰最舊版本</string>
     <string name="settings_snapshot_count_unit">%1$d 個</string>
