@@ -702,6 +702,16 @@ class StudioState {
     var reference by mutableStateOf(ReferenceState())
         private set
     var showNavigator by mutableStateOf(false)
+    var referenceShowViewport by mutableStateOf(true)
+    private var allowReferenceRotation by mutableStateOf(true)
+    var referenceAllowRotation: Boolean
+        get() = allowReferenceRotation
+        set(value) {
+            if (!value) reference.resetRotation()
+            allowReferenceRotation = value
+        }
+
+    var referenceCanvasColorAt: (Int, Int) -> Color? = { _, _ -> null }
 
     /** Also invalidates pending reference loads when two documents have the same dimensions. */
     fun resetReferenceWindow() {

@@ -7,26 +7,38 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.input.pointer.*
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.model.CanvasFit
+import com.reverie.paint.model.CanvasViewportTransform
+import com.reverie.paint.model.DragGripSpec
+import com.reverie.paint.model.ReferenceViewState
+import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
 import top.reverienook.revo.ui.*
-import kotlin.math.floor
+import kotlin.math.roundToInt
+
+internal val referenceIdentity = CanvasViewportTransform(1f, 0f, 0f, 0f)
 
 @Stable
 class ReferenceState {
@@ -36,143 +48,187 @@ class ReferenceState {
     var fileName by mutableStateOf("")
         private set
     var sample by mutableStateOf(false)
-    val viewport = StudioViewport()
-    // Switching tabs must not move either the reference image or the document overview.
-    internal var navigatorPan by mutableStateOf(Offset.Zero)
+    var grayscale by mutableStateOf(false)
+    var flipped by mutableStateOf(false)
+    // The two previews share display options but keep independent transforms across tab switches.
+    internal var picture by mutableStateOf(referenceIdentity)
+    internal var navigator by mutableStateOf(referenceIdentity)
+    internal val navigatorPan get() = Offset(navigator.panX, navigator.panY)
     internal var navigatorBarsCollapsed by mutableStateOf(false)
-    private val position = FloatArray(2)
+    internal var samplePoint by mutableStateOf(Offset.Unspecified)
+    internal var picked by mutableStateOf<Color?>(null)
     private val pixel = IntArray(1)
 
     fun install(name: String, next: ImageBitmap?) {
         image = next
         fileName = name
         sample = false
-        viewport.reset()
+        picture = referenceIdentity
     }
 
-    fun colorAt(x: Float, y: Float): Color? {
+    fun resetRotation() {
+        picture = picture.copy(rotation = 0f)
+        navigator = navigator.copy(rotation = 0f)
+    }
+
+    fun centerNavigator() {
+        navigator = referenceIdentity.copy(zoom = navigator.zoom)
+    }
+
+    internal fun imagePixel(x: Int, y: Int): Color? {
         val bitmap = image ?: return null
-        viewport.screenToDoc(x, y, position)
-        val col = floor(position[0]).toInt()
-        val row = floor(position[1]).toInt()
-        if (col !in 0 until bitmap.width || row !in 0 until bitmap.height) return null
-        bitmap.readPixels(pixel, col, row, 1, 1)
+        bitmap.readPixels(pixel, x, y, 1, 1)
         return if (pixel[0] ushr 24 == 0) null else Color(pixel[0])
+    }
+}
+
+fun StudioState.referenceViewState() = with(reference) {
+    ReferenceViewState(
+        open = panelVisible(DockItem.REFERENCE), grayscale = grayscale, flipped = flipped,
+        tab = if (showNavigator) 1 else 0, collapsed = navigatorBarsCollapsed,
+        zoom = picture.zoom, rotation = picture.rotation, panX = picture.panX, panY = picture.panY,
+        canvasZoom = navigator.zoom, canvasRotation = navigator.rotation,
+        canvasPanX = navigator.panX, canvasPanY = navigator.panY,
+    )
+}
+
+fun StudioState.restoreReferenceView(state: ReferenceViewState) {
+    showNavigator = state.tab == 1
+    with(reference) {
+        grayscale = state.grayscale
+        flipped = state.flipped
+        navigatorBarsCollapsed = state.collapsed
+        picture = CanvasViewportTransform(state.zoom, state.rotation, state.panX, state.panY)
+        navigator = CanvasViewportTransform(
+            state.canvasZoom, state.canvasRotation, state.canvasPanX, state.canvasPanY,
+        )
+        if (!referenceAllowRotation) resetRotation()
     }
 }
 
 @Composable
 fun StudioOverview(state: StudioState, tiles: TileRenderer, open: () -> Unit) {
-    if (state.showNavigator) {
-        Box(Modifier.fillMaxSize()) {
-            StudioNavigator(state, tiles)
-            NavigatorBar(state.reference, top = false) { OverviewTabs(state) }
-        }
-    } else {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxWidth()) { StudioReference(state, open) }
-            OverviewTabs(state)
+    Box(Modifier.fillMaxSize()) {
+        if (state.showNavigator) StudioNavigator(state, tiles, open = open)
+        else StudioReference(state, open)
+        val empty = !state.showNavigator && state.reference.image == null
+        NavigatorBar(state.reference, top = false, forceVisible = empty) {
+            PaintingReferenceTabs(
+                activeTab = if (state.showNavigator) 1 else 0,
+                onTabSelect = { tab ->
+                    state.showNavigator = tab == 1
+                    if (tab == 0 && state.reference.image == null && !state.reference.loading) open()
+                },
+            )
         }
     }
 }
 
+/** Keep settings reachable even while the document controls scroll in a narrow dock. */
 @Composable
-private fun OverviewTabs(state: StudioState) {
-    Box(Modifier.fillMaxWidth().padding(6.dp)) {
-        RevoSegmentedBar(
-            listOf(stringResource(Res.string.panel_reference), stringResource(Res.string.panel_navigator)),
-            if (state.showNavigator) 1 else 0, { state.showNavigator = it == 1 },
-        )
+internal fun BoxScope.ReferenceToolbar(
+    state: StudioState, open: (() -> Unit)?, forceVisible: Boolean = false, content: @Composable () -> Unit,
+) {
+    val reference = state.reference
+    NavigatorBar(reference, top = true, forceVisible = forceVisible) {
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().height(DragGripSpec.REFERENCE_TOP_BAR_HEIGHT_DP.dp)
+                .background(RevoTheme.colors.panel.copy(alpha = .92f)),
+        ) {
+            val showTitle = maxWidth >= if (state.showNavigator) 340.dp else 265.dp
+            val padding = if (maxWidth >= 180.dp) 10.dp else 2.dp
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = padding),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (showTitle) Text(
+                    stringResource(Res.string.reference_title), color = RevoTheme.colors.text,
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 74.dp),
+                )
+                Row(
+                    Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = if (state.showNavigator) Arrangement.Center else Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { content() }
+                ActionIcon(
+                    vectorResource(Res.drawable.ic_flip_horizontal), stringResource(Res.string.reference_flip_h),
+                    selected = reference.flipped,
+                ) { reference.flipped = !reference.flipped }
+                ReferenceOptions(state, open)
+            }
+        }
     }
 }
 
 @Composable
 private fun StudioReference(state: StudioState, open: () -> Unit) {
     val reference = state.reference
-    val viewport = reference.viewport
     val image = reference.image
     val colors = RevoTheme.colors
-    val openText = stringResource(Res.string.reference_open)
-    if (image == null) {
-        Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
+    val focused = LocalWindowInfo.current.isWindowFocused
+    val filter = rememberReferenceFilter(reference.grayscale)
+    Box(Modifier.fillMaxSize().clipToBounds().background(colors.bg), contentAlignment = Alignment.Center) {
+        if (image == null) {
             RevoButton(open, enabled = !reference.loading) {
                 Text(stringResource(if (reference.loading) Res.string.working else Res.string.reference_choose))
             }
-        }
-        return
-    }
-    Column(Modifier.fillMaxSize().padding(6.dp)) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ActionIcon(Icons.Rounded.FolderOpen, openText, enabled = !reference.loading, onClick = open)
-            ActionIcon(Icons.Rounded.FitScreen, stringResource(Res.string.fit_canvas)) { viewport.fitCanvas() }
-            ActionIcon(Icons.Rounded.Flip, stringResource(Res.string.mirror), selected = viewport.mirrored) {
-                viewport.mirror()
-            }
-            ActionIcon(
-                Icons.Rounded.Colorize, stringResource(Res.string.reference_sample), selected = reference.sample,
-            ) { reference.sample = !reference.sample }
-            ActionIcon(
-                Icons.Rounded.DeleteOutline, stringResource(Res.string.reference_remove), enabled = !reference.loading,
-            ) { reference.install("", null) }
-            Text(reference.fileName, color = colors.subText, fontSize = 12.sp, maxLines = 1)
-        }
-        val cursor = if (reference.sample) PointerIcon.Crosshair else PointerIcon.Hand
-        key(image) {
+        } else key(image) {
             Canvas(
-                Modifier.fillMaxWidth().weight(1f).clipToBounds().background(colors.bg)
-                    .onSizeChanged { viewport.resize(it.width, it.height, image.width, image.height) }
-                    .pointerHoverIcon(cursor)
-                    .pointerInput(reference) {
-                        awaitPointerEventScope {
-                            var picking = false
-                            var active: PointerId? = null
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { active == null || it.id == active } ?: continue
-                                val p = change.position
-                                if (change.isConsumed || !p.isFinite) {
-                                    active = null
-                                    continue
-                                }
-                                if (event.type == PointerEventType.Scroll) {
-                                    if (change.scrollDelta.y != 0f) viewport.zoom(change.scrollDelta.y < 0f, p.x, p.y)
-                                    change.consume()
-                                    continue
-                                }
-                                if (change.changedToDown()) {
-                                    active = change.id
-                                    picking = reference.sample || event.keyboardModifiers.isAltPressed ||
-                                        event.buttons.isSecondaryPressed
-                                }
-                                if (active == null) continue
-                                if (picking) {
-                                    reference.colorAt(p.x, p.y)?.let { state.selectColor(it) }
-                                } else if (!change.changedToDown()) {
-                                    val delta = p - change.previousPosition
-                                    viewport.pan(delta.x, delta.y)
-                                }
-                                if (change.changedToUp()) active = null
-                                change.consume()
-                            }
-                        }
-                    },
+                Modifier.fillMaxSize()
+                    .pointerHoverIcon(if (reference.sample) PointerIcon.Crosshair else PointerIcon.Hand)
+                    .referenceInput(state, image.width, image.height, navigator = false, enabled = focused),
             ) {
-                val scale = viewport.scale
-                withTransform({
-                    translate(center.x + viewport.view.panX, center.y + viewport.view.panY)
-                    scale(if (viewport.mirrored) -scale else scale, scale, Offset.Zero)
-                    translate(-image.width / 2f, -image.height / 2f)
-                }) {
-                    drawImage(image)
+                drawReference(reference.picture, reference.flipped, image.width, image.height, navigator = false) {
+                    drawImage(image, colorFilter = filter)
                 }
             }
+            ReferenceLoupe(state)
         }
-        Text(
-            stringResource(Res.string.reference_hint), color = colors.subText, fontSize = 11.sp,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
+        ReferenceToolbar(state, open, forceVisible = image == null) {
+            if (image != null) {
+                ActionIcon(Icons.Rounded.FitScreen, stringResource(Res.string.fit_canvas)) {
+                    reference.picture = referenceIdentity
+                }
+                ActionIcon(
+                    vectorResource(Res.drawable.ic_picker), stringResource(Res.string.reference_sample),
+                    selected = reference.sample,
+                ) { reference.sample = !reference.sample }
+            }
+            ActionIcon(
+                vectorResource(Res.drawable.ic_image), stringResource(Res.string.reference_open),
+                enabled = !reference.loading, selected = image != null, onClick = open,
+            )
+        }
     }
+}
+
+@Composable
+internal fun rememberReferenceFilter(grayscale: Boolean): ColorFilter? = remember(grayscale) {
+    if (grayscale) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null
+}
+
+@Composable
+internal fun BoxScope.ReferenceLoupe(state: StudioState) {
+    Canvas(Modifier.matchParentSize()) {
+        val picked = state.reference.picked ?: return@Canvas
+        drawColorLoupe(state.reference.samplePoint, state.color, picked, loupeStyle = state.sampling.loupe)
+    }
+}
+
+internal fun referenceFit(w: Int, h: Int, docWidth: Int, docHeight: Int, navigator: Boolean) =
+    CanvasFit.scale(w, h, docWidth, docHeight, toEdges = true)?.times(if (navigator) .95f else .92f)
+
+internal inline fun DrawScope.drawReference(
+    view: CanvasViewportTransform, flipped: Boolean, width: Int, height: Int, navigator: Boolean,
+    draw: DrawScope.() -> Unit,
+) {
+    val fit = referenceFit(size.width.roundToInt(), size.height.roundToInt(), width, height, navigator) ?: return
+    val scale = fit * view.zoom
+    withTransform({
+        translate(center.x + view.panX, center.y + view.panY)
+        rotate(view.rotation, Offset.Zero)
+        scale(if (flipped) -scale else scale, scale, Offset.Zero)
+        translate(-width / 2f, -height / 2f)
+    }, draw)
 }

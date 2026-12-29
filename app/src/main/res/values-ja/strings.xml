@@ -774,15 +774,7 @@
     <string name="painting_dialog_import_as_layer">新しいレイヤーとして挿入</string>
     <string name="painting_dialog_import_as_reference">参照画像ウィンドウに読み込む</string>
     <string name="painting_dialog_import_as_project">ギャラリーに新規作品としてインポート</string>
-    <string name="reference_title">参照</string>
-    <string name="reference_tab_image">画像</string>
-    <string name="reference_tab_canvas">キャンバス</string>
-    <string name="reference_add_image">画像を追加</string>
-    <string name="reference_clear_image">画像をクリア</string>
     <string name="reference_canvas_empty">キャンバスに描画内容がありません</string>
-    <string name="reference_grayscale">グレースケール/アルファ</string>
-    <string name="reference_allow_rotate">回転を許可</string>
-    <string name="reference_flip_h">水平方向</string>
     <string name="reference_album_title">アルバム</string>
     <string name="reference_album_selected_count">%1$d/50 選択中</string>
     <string name="reference_album_permission_needed">参照画像を選択するにはアルバムへのアクセス権限が必要です</string>
@@ -2646,7 +2638,6 @@
     <string name="reference_cache_clearing">参照画像キャッシュを消去中…</string>
     <string name="reference_cache_cleared">参照画像キャッシュを消去しました</string>
     <string name="reference_cache_failed">一部の参照画像キャッシュを消去できませんでした。もう一度お試しください</string>
-    <string name="reference_import_legacy">旧バージョンの参照画像をインポート</string>
     <string name="reference_import_failed">参照画像のインポートに失敗しました。既存の画像は保持されます</string>
     <string name="reference_restore_failed">一部の参照データを読み込めませんでした。参照画像を再度追加してください</string>
 

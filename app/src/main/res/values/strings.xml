@@ -1315,17 +1315,7 @@
     <string name="painting_dialog_import_as_layer">Insert as New Layer</string>
     <string name="painting_dialog_import_as_reference">Load into Reference Window</string>
     <string name="painting_dialog_import_as_project">Import as New Artwork</string>
-    <string name="reference_title">Reference</string>
-    <string name="reference_tab_image">Image</string>
-    <string name="reference_tab_canvas">Canvas</string>
-    <string name="reference_add_image">Add Image</string>
-    <string name="reference_clear_image">Clear Image</string>
     <string name="reference_canvas_empty">Canvas has no content</string>
-    <string name="reference_grayscale">Grayscale</string>
-    <string name="reference_show_viewport">Show viewport frame</string>
-    <string name="reference_center_preview">Straighten and center preview</string>
-    <string name="reference_allow_rotate">Allow Rotation</string>
-    <string name="reference_flip_h">Flip Horizontal</string>
     <string name="reference_album_title">Album</string>
     <string name="reference_album_selected_count">Selected %1$d/50</string>
     <string name="reference_album_permission_needed">Storage permission needed to access album</string>
@@ -3868,7 +3858,6 @@
     <string name="reference_cache_clearing">Clearing reference cache…</string>
     <string name="reference_cache_cleared">Reference cache cleared</string>
     <string name="reference_cache_failed">Some reference cache files could not be removed. Please retry</string>
-    <string name="reference_import_legacy">Import legacy references</string>
     <string name="reference_import_failed">Could not import references; existing images were kept</string>
     <string name="reference_restore_failed">Could not read reference data; please add the reference images again</string>
 

@@ -1,0 +1,13 @@
+<resources>
+    <string name="reference_title">参考</string>
+    <string name="reference_tab_image">图片</string>
+    <string name="reference_tab_canvas">画布</string>
+    <string name="reference_add_image">添加图片</string>
+    <string name="reference_clear_image">清除图片</string>
+    <string name="reference_grayscale">去色</string>
+    <string name="reference_show_viewport">显示视口框</string>
+    <string name="reference_center_preview">预览回正并居中</string>
+    <string name="reference_allow_rotate">允许旋转</string>
+    <string name="reference_flip_h">水平翻转</string>
+    <string name="reference_import_legacy">导入旧版参考图</string>
+</resources>

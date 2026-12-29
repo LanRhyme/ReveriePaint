@@ -6,6 +6,8 @@ package com.reverie.paint.studio
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.scene.ComposeScenePointer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.*
@@ -19,6 +21,7 @@ import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import com.reverie.paint.model.ReferenceViewState
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoMotion
@@ -53,15 +56,22 @@ class StudioNavigatorSceneTest {
             override val isWindowFocused get() = focused
         }
         private var time = 0L
+        private var imageTab = ""
+        private var canvasTab = ""
+        private var settings = ""
+        var opened = 0
         private var label = ""
         private var zoom = ""
         private val scene = ImageComposeScene(width, height, Density(density)) {
+            imageTab = stringResource(Res.string.reference_tab_image)
+            canvasTab = stringResource(Res.string.reference_tab_canvas)
+            settings = stringResource(Res.string.common_settings)
             label = stringResource(Res.string.navigator_area)
             zoom = stringResource(Res.string.zoom_in)
             CompositionLocalProvider(LocalWindowInfo provides window) {
                 RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
                     val draw: TileRenderer = { drawDisplayTiles(tiles, it) }
-                    if (overview) StudioOverview(state, draw) {}
+                    if (overview) StudioOverview(state, draw) { opened++ }
                     else StudioNavigator(state, draw)
                 }
             }
@@ -79,6 +89,10 @@ class StudioNavigatorSceneTest {
 
         fun controlsVisible() = byLabel(zoom) != null
 
+        fun compactImageTab() = assertNotNull(byLabel(imageTab)).boundsInRoot.center
+        fun compactCanvasTab() = assertNotNull(byLabel(canvasTab)).boundsInRoot.center
+        fun settingsButton() = assertNotNull(byLabel(settings)).boundsInRoot
+
         fun area() = assertNotNull(byLabel(label))
 
         private fun byLabel(label: String): SemanticsNode? {
@@ -95,12 +109,22 @@ class StudioNavigatorSceneTest {
             return bounds.center + state.reference.navigatorPan + Offset(x - 300f, y - 200f) * fit
         }
 
-        fun pointer(event: PointerEventType, point: Offset, scroll: Float = 0f) {
+        @OptIn(InternalComposeUiApi::class)
+        fun touch(event: PointerEventType, first: Offset, second: Offset? = null) {
+            val fingers = buildList {
+                add(ComposeScenePointer(PointerId(1), first, event != Release || second != null, PointerType.Touch))
+                if (second != null) add(ComposeScenePointer(PointerId(2), second, event != Release, PointerType.Touch))
+            }
+            scene.sendPointerEvent(event, fingers, timeMillis = time)
+            render()
+        }
+
+        fun pointer(event: PointerEventType, point: Offset, scroll: Float = 0f, alt: Boolean = false) {
             scene.sendPointerEvent(
                 event, position = point, type = PointerType.Mouse, timeMillis = time,
                 buttons = PointerButtons(isPrimaryPressed = event == Press || event == Move),
                 button = if (event == Press || event == Release) PointerButton.Primary else null,
-                scrollDelta = Offset(0f, scroll),
+                scrollDelta = Offset(0f, scroll), keyboardModifiers = PointerKeyboardModifiers(isAltPressed = alt),
             )
             render()
         }
@@ -293,5 +317,154 @@ class StudioNavigatorSceneTest {
         panel.state.document = panel.state.document.copy(width = 0, height = 0)
         panel.render()
         assertTrue(SemanticsProperties.Disabled in panel.area().config)
+    }
+
+    @Test fun compactTabsAllowBothDirectionsAndKeepSettingsInView() = Panel(110, 160, overview = true).use { panel ->
+        assertTrue(panel.settingsButton().right <= 110f)
+        panel.click(panel.compactImageTab())
+        assertFalse(panel.state.showNavigator)
+        assertEquals(1, panel.opened)
+        assertTrue(panel.settingsButton().right <= 110f)
+        panel.click(panel.compactCanvasTab())
+        assertTrue(panel.state.showNavigator)
+        panel.state.reference.install("test", ImageBitmap(12, 10))
+        panel.click(panel.compactImageTab())
+        assertFalse(panel.state.showNavigator)
+        assertEquals(1, panel.opened)
+    }
+
+    @Test fun independentTabTransformsRoundTripAndRespectRotationLock() {
+        val state = StudioState()
+        val image = ReferenceViewState(
+            grayscale = true, flipped = true, collapsed = true, zoom = 1.4f, rotation = -30f, panX = 6f, panY = 7f,
+            canvasZoom = 2f, canvasRotation = 90f, canvasPanX = 23f, canvasPanY = -13f, tab = 1,
+            open = state.referenceViewState().open,
+        )
+        state.restoreReferenceView(image.copy(open = !image.open))
+        assertEquals(image, state.referenceViewState())
+        state.reference.centerNavigator()
+        assertEquals(image.copy(canvasRotation = 0f, canvasPanX = 0f, canvasPanY = 0f), state.referenceViewState())
+        state.referenceAllowRotation = false
+        assertEquals(0f, state.referenceViewState().rotation)
+        state.restoreReferenceView(image)
+        assertEquals(image.copy(rotation = 0f, canvasRotation = 0f), state.referenceViewState())
+    }
+
+    @Test fun pinchReplacesFrameDragAndSuppressesRemainingFingerUntilLift() = Panel().use { panel ->
+        val center = panel.point(300f, 200f)
+        val start = Offset(32f, 0f)
+        val end = Offset(48f, 36f)
+        val shifted = center + Offset(12f, -8f)
+        panel.touch(Press, center - start)
+        panel.touch(Press, center - start, center + start)
+        panel.touch(Move, shifted - end, shifted + end)
+        panel.touch(Release, shifted - end, shifted + end)
+        panel.touch(Move, center)
+        panel.touch(Release, center)
+        val view = panel.state.referenceViewState()
+        assertEquals(60f / 32f, view.canvasZoom, .001f)
+        assertEquals(25f, view.canvasRotation, .001f)
+        assertEquals(12f, view.canvasPanX, .001f)
+        assertEquals(-8f, view.canvasPanY, .001f)
+        panel.center(300f, 200f)
+        assertTrue(panel.controlsVisible())
+        panel.click(center)
+        panel.click(center)
+        assertEquals(1f, panel.state.referenceViewState().canvasZoom)
+        assertEquals(0f, panel.state.referenceViewState().canvasRotation)
+    }
+
+    @Test fun rotatedMirroredTilesUseSameProjectionForFrameDragAndEyedropper() = Panel().use { panel ->
+        panel.state.restoreReferenceView(ReferenceViewState(tab = 1, flipped = true, canvasRotation = 90f))
+        panel.render()
+        val center = panel.point(300f, 200f)
+        val target = center + Offset(0f, 24f)
+        assertEquals(Color.Red, panel.pixels()[target.x.toInt(), target.y.toInt()])
+        panel.pointer(Press, center)
+        panel.pointer(Release, target)
+        panel.center(300f - 24f / .475f, 200f)
+        panel.state.reference.grayscale = true
+        var sampled = -1
+        panel.state.referenceCanvasColorAt = { x, _ -> sampled = x; Color.Red }
+        panel.render()
+        panel.pointer(Press, target, alt = true)
+        panel.pointer(Release, target, alt = true)
+        assertEquals(249, sampled)
+        assertEquals(.213f, panel.state.color.red, .005f)
+        assertEquals(panel.state.color.red, panel.state.color.blue)
+        val gray = panel.pixels()[target.x.toInt(), target.y.toInt()]
+        assertEquals(gray.red, gray.blue, .005f)
+    }
+
+    @Test fun longPressUsesTheReferenceOffsetAndCommitsOnlyOnRelease() = Panel().use { panel ->
+        panel.state.tool = StudioTool.Eraser
+        panel.state.sampling.sensitivity = 5
+        panel.state.referenceCanvasColorAt = { _, y -> if (y < 100) Color.Blue else Color.Red }
+        val center = panel.point(300f, 200f)
+        panel.touch(Press, center)
+        val start = System.nanoTime()
+        while (panel.state.reference.picked == null && System.nanoTime() - start < 3_000_000_000L) {
+            Thread.sleep(15)
+            panel.render()
+        }
+        assertEquals(Color.Blue, panel.state.reference.picked)
+        panel.touch(Release, center)
+        assertEquals(Color.Blue, panel.state.color)
+        assertEquals(StudioTool.Brush, panel.state.tool)
+        assertNull(panel.state.reference.picked)
+        assertTrue(panel.controlsVisible())
+    }
+
+    @Test fun transparentAndCancelledSamplesKeepTheOriginalColor() = Panel().use { panel ->
+        val target = panel.point(280f, 200f)
+        val color = panel.state.color
+        panel.state.referenceCanvasColorAt = { _, _ -> Color.Transparent }
+        panel.pointer(Press, target, alt = true)
+        assertNull(panel.state.reference.picked)
+        panel.pointer(Release, target, alt = true)
+        assertEquals(color, panel.state.color)
+        panel.state.referenceCanvasColorAt = { _, _ -> Color.Yellow }
+        panel.pointer(Press, target, alt = true)
+        assertEquals(Color.Yellow, panel.state.reference.picked)
+        panel.focused = false
+        panel.render()
+        panel.pointer(Release, target, alt = true)
+        assertNull(panel.state.reference.picked)
+        assertEquals(color, panel.state.color)
+    }
+
+    @Test fun hiddenFrameStopsBothDimmingAndMainViewDrag() = Panel().use { panel ->
+        panel.state.referenceShowViewport = false
+        panel.render()
+        val outside = panel.point(30f, 200f)
+        assertEquals(Color.Red, panel.pixels()[outside.x.toInt(), outside.y.toInt()])
+        val center = panel.point(300f, 200f)
+        panel.pointer(Press, center)
+        panel.pointer(Release, center + Offset(25f, 0f))
+        panel.center(300f, 200f)
+        assertEquals(Offset(25f, 0f), panel.state.reference.navigatorPan)
+    }
+
+    @Test fun imageUsesItsOwnMirroredRotatedCoordinatesAndSharesCollapsedBars() = Panel(overview = true).use { panel ->
+        val image = ImageBitmap(60, 40)
+        Canvas(image).drawRect(0f, 0f, 30f, 40f, Paint().apply { color = Color.Green })
+        panel.state.reference.install("sample", image)
+        panel.state.restoreReferenceView(ReferenceViewState(flipped = true, rotation = 90f, canvasZoom = 1.5f))
+        panel.render()
+        val target = Offset(150f, 156f)
+        panel.pointer(Press, target, alt = true)
+        panel.pointer(Release, target, alt = true)
+        assertEquals(Color.Green, panel.state.color)
+        panel.pointer(Scroll, target, -1f)
+        assertTrue(panel.state.referenceViewState().zoom > 1f)
+        panel.click(target)
+        assertTrue(panel.state.referenceViewState().collapsed)
+        panel.click(target)
+        assertEquals(1f, panel.state.referenceViewState().zoom)
+        assertEquals(0f, panel.state.referenceViewState().rotation)
+        assertEquals(1.5f, panel.state.referenceViewState().canvasZoom)
+        panel.state.showNavigator = true
+        panel.render()
+        assertFalse(panel.controlsVisible())
     }
 }

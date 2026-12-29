@@ -1,0 +1,11 @@
+<resources>
+    <string name="reference_title">參考</string>
+    <string name="reference_tab_image">圖片</string>
+    <string name="reference_tab_canvas">畫布</string>
+    <string name="reference_add_image">新增圖片</string>
+    <string name="reference_clear_image">清除圖片</string>
+    <string name="reference_grayscale">去色</string>
+    <string name="reference_allow_rotate">允許旋轉</string>
+    <string name="reference_flip_h">水平翻轉</string>
+    <string name="reference_import_legacy">匯入舊版參考圖</string>
+</resources>

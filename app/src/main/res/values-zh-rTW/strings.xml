@@ -774,15 +774,7 @@
     <string name="painting_dialog_import_as_layer">插入為新圖層</string>
     <string name="painting_dialog_import_as_reference">載入參考圖視窗</string>
     <string name="painting_dialog_import_as_project">匯入為畫廊新作品</string>
-    <string name="reference_title">參考</string>
-    <string name="reference_tab_image">圖片</string>
-    <string name="reference_tab_canvas">畫布</string>
-    <string name="reference_add_image">新增圖片</string>
-    <string name="reference_clear_image">清除圖片</string>
     <string name="reference_canvas_empty">畫布暫無內容</string>
-    <string name="reference_grayscale">去色</string>
-    <string name="reference_allow_rotate">允許旋轉</string>
-    <string name="reference_flip_h">水平翻轉</string>
     <string name="reference_album_title">相簿</string>
     <string name="reference_album_selected_count">已選 %1$d/50</string>
     <string name="reference_album_permission_needed">需要相簿讀取許可權以選擇參考圖</string>
@@ -2641,7 +2633,6 @@
     <string name="reference_cache_clearing">正在清除參考圖快取…</string>
     <string name="reference_cache_cleared">參考圖快取已清除</string>
     <string name="reference_cache_failed">部分參考圖快取未能清除，請重試</string>
-    <string name="reference_import_legacy">匯入舊版參考圖</string>
     <string name="reference_import_failed">參考圖匯入失敗，已保留原有圖片</string>
     <string name="reference_restore_failed">部分參考資料無法讀取，請重新新增參考圖</string>
 

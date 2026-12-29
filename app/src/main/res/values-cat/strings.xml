@@ -811,15 +811,7 @@
     <string name="painting_dialog_import_as_layer">插成新图层</string>
     <string name="painting_dialog_import_as_reference">放进参考图窗口</string>
     <string name="painting_dialog_import_as_project">叼成画廊里的新作品</string>
-    <string name="reference_title">参考</string>
-    <string name="reference_tab_image">图片</string>
-    <string name="reference_tab_canvas">画布</string>
-    <string name="reference_add_image">叼张图来</string>
-    <string name="reference_clear_image">扫干净</string>
     <string name="reference_canvas_empty">画布上还没有东西喵 (ฅ^ω^*ฅ)</string>
-    <string name="reference_grayscale">去色</string>
-    <string name="reference_allow_rotate">允许旋转</string>
-    <string name="reference_flip_h">水平翻转</string>
     <string name="reference_album_title">相册</string>
     <string name="reference_album_selected_count">挑中 %1$d/50</string>
     <string name="reference_album_permission_needed">要读相册才能挑参考图，给个权限吧喵~</string>
@@ -2719,7 +2711,6 @@
     <string name="reference_cache_clearing">正在扫干净参考图缓存…</string>
     <string name="reference_cache_cleared">参考图缓存扫干净啦</string>
     <string name="reference_cache_failed">有部分缓存没扫掉，再试一次喵</string>
-    <string name="reference_import_legacy">叼进来旧版参考图</string>
     <string name="reference_import_failed">参考图没叼进来，原来的图片还在喵</string>
     <string name="reference_restore_failed">有些参考数据读不出来，重新加一次参考图吧喵~</string>
 

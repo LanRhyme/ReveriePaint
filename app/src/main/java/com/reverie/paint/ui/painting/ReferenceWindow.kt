@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -110,7 +109,8 @@ import com.reverie.paint.core.persistReferenceState
 import com.reverie.paint.core.reapplyReferenceAnchor
 import com.reverie.paint.core.resetReferenceTransform
 import com.reverie.paint.core.updateReferenceAllowRotation
-import top.reverienook.revo.ui.RevoDropdownMenuItem
+import com.reverie.paint.studio.PaintingReferenceMenuItems
+import com.reverie.paint.studio.PaintingReferenceTabs
 
 private data class PlacedReferenceImage(
     val bitmap: Bitmap,
@@ -1033,67 +1033,15 @@ private fun ReferenceBottomBar(
     onResizeEnd: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(36.dp)
-            .background(Morandi.panel.copy(alpha = 0.92f))
-            .padding(start = 8.dp, end = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    PaintingReferenceTabs(
+        activeTab = activeTab,
+        onTabSelect = onTabSelect,
+        modifier = modifier,
+        background = Morandi.panel,
+        accent = Morandi.accent,
+        subText = Morandi.subText,
+        shape = Theme.cornerShape(6.dp),
     ) {
-        // Tab Buttons: "图片" and "画布"
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Tab: 图片
-            Row(
-                modifier = Modifier
-                    .clip(Theme.cornerShape(6.dp))
-                    .clickable { onTabSelect(0) }
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_image),
-                    contentDescription = stringResource(R.string.reference_tab_image),
-                    tint = if (activeTab == 0) Morandi.accent else Morandi.subText,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = stringResource(R.string.reference_tab_image),
-                    color = if (activeTab == 0) Morandi.accent else Morandi.subText,
-                    fontSize = 12.sp,
-                    fontWeight = if (activeTab == 0) FontWeight.SemiBold else FontWeight.Normal
-                )
-            }
-
-            // Tab: 画布
-            Row(
-                modifier = Modifier
-                    .clip(Theme.cornerShape(6.dp))
-                    .clickable { onTabSelect(1) }
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_rect),
-                    contentDescription = stringResource(R.string.reference_tab_canvas),
-                    tint = if (activeTab == 1) Morandi.accent else Morandi.subText,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = stringResource(R.string.reference_tab_canvas),
-                    color = if (activeTab == 1) Morandi.accent else Morandi.subText,
-                    fontSize = 12.sp,
-                    fontWeight = if (activeTab == 1) FontWeight.SemiBold else FontWeight.Normal
-                )
-            }
-        }
-
         if (!embedded) FloatingResizeHandle(onResizeDrag, onResizeEnd, Modifier.size(26.dp))
     }
 }
@@ -1515,77 +1463,41 @@ private fun ReferenceSettingsPopup(
                     .verticalScroll(rememberScrollState())
                     .padding(vertical = 4.dp)
             ) {
-                if (vm.referenceActiveTab == 1) {
-                    RevoDropdownMenuItem(
-                        text = stringResource(R.string.reference_show_viewport),
-                        leadingIcon = { PaintingMenuIcon(R.drawable.ic_crop_frame) },
-                        selected = vm.referenceShowViewport,
-                        onClick = {
-                            vm.referenceShowViewport = !vm.referenceShowViewport
-                            vm.persistReferenceState()
-                        },
-                    )
-                    RevoDropdownMenuItem(
-                        text = stringResource(R.string.reference_center_preview),
-                        leadingIcon = { PaintingMenuIcon(R.drawable.ic_focus_view) },
-                        onClick = {
-                            vm.referenceCanvasRotation = 0f
-                            vm.referenceCanvasPanX = 0f
-                            vm.referenceCanvasPanY = 0f
-                            vm.persistReferenceState()
-                            onDismiss()
-                        },
-                    )
-                }
-                RevoDropdownMenuItem(
-                    text = stringResource(R.string.reference_grayscale),
-                    leadingIcon = { PaintingMenuIcon(R.drawable.ic_contrast) },
-                    selected = vm.referenceIsGrayscale,
-                    onClick = {
-                        vm.referenceIsGrayscale = !vm.referenceIsGrayscale
+                PaintingReferenceMenuItems(
+                    navigator = vm.referenceActiveTab == 1,
+                    showViewport = vm.referenceShowViewport,
+                    grayscale = vm.referenceIsGrayscale,
+                    allowRotation = vm.referenceAllowRotation,
+                    flipped = vm.referenceIsFlipped,
+                    onShowViewport = {
+                        vm.referenceShowViewport = it
                         vm.persistReferenceState()
                     },
-                )
-                RevoDropdownMenuItem(
-                    text = stringResource(R.string.reference_allow_rotate),
-                    leadingIcon = { PaintingMenuIcon(R.drawable.ic_rotate_cw) },
-                    selected = vm.referenceAllowRotation,
-                    onClick = { vm.updateReferenceAllowRotation(!vm.referenceAllowRotation) },
-                )
-                RevoDropdownMenuItem(
-                    text = stringResource(R.string.reference_flip_h),
-                    leadingIcon = { PaintingMenuIcon(R.drawable.ic_flip_horizontal) },
-                    selected = vm.referenceIsFlipped,
-                    onClick = {
-                        vm.referenceIsFlipped = !vm.referenceIsFlipped
+                    onCenter = {
+                        vm.referenceCanvasRotation = 0f
+                        vm.referenceCanvasPanX = 0f
+                        vm.referenceCanvasPanY = 0f
+                        vm.persistReferenceState()
+                        onDismiss()
+                    },
+                    onGrayscale = {
+                        vm.referenceIsGrayscale = it
                         vm.persistReferenceState()
                     },
-                )
-                HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = Morandi.hairline,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                )
-                RevoDropdownMenuItem(
-                    text = stringResource(R.string.reference_add_image),
-                    leadingIcon = { PaintingMenuIcon(R.drawable.ic_image) },
-                    onClick = onAddImage,
-                )
-                if (vm.hasLegacyReferenceImages) {
-                    RevoDropdownMenuItem(
-                        text = stringResource(R.string.reference_import_legacy),
-                        leadingIcon = { PaintingMenuIcon(R.drawable.ic_import) },
-                        onClick = {
+                    onAllowRotation = { vm.updateReferenceAllowRotation(it) },
+                    onFlip = {
+                        vm.referenceIsFlipped = it
+                        vm.persistReferenceState()
+                    },
+                    addImage = onAddImage,
+                    clearImage = onClearImage,
+                    importLegacy = if (vm.hasLegacyReferenceImages) {
+                        {
                             vm.importLegacyProjectReferences()
                             onDismiss()
-                        },
-                    )
-                }
-                RevoDropdownMenuItem(
-                    text = stringResource(R.string.reference_clear_image),
-                    leadingIcon = { PaintingMenuIcon(R.drawable.ic_trash) },
-                    isDestructive = true,
-                    onClick = onClearImage,
+                        }
+                    } else null,
+                    dividerColor = Morandi.hairline,
                 )
             }
         }

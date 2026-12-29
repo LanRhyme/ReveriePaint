@@ -1,0 +1,11 @@
+<resources>
+    <string name="reference_title">参照</string>
+    <string name="reference_tab_image">画像</string>
+    <string name="reference_tab_canvas">キャンバス</string>
+    <string name="reference_add_image">画像を追加</string>
+    <string name="reference_clear_image">画像をクリア</string>
+    <string name="reference_grayscale">グレースケール/アルファ</string>
+    <string name="reference_allow_rotate">回転を許可</string>
+    <string name="reference_flip_h">水平方向</string>
+    <string name="reference_import_legacy">旧バージョンの参照画像をインポート</string>
+</resources>
