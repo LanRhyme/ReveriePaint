@@ -17,7 +17,7 @@
 | 画室首页与作品 | A ui/home/StudioHomeContent，D DesktopHome，S home/HomeDashboard | HomeDashboardLayout、EaselSpotlightCard，切换最近作品、继续绘画、卡片排序和显隐、打开作者资料 | 两端共用去重和修改时间排序，保留最近 10 件。桌面按内置卡片集排版，未接插件卡和笔迹回放 | 新建、保存、返回，切换两张作品，隐藏及恢复卡片，重启核对 |
 | 画室快捷入口 | A ui/home/StudioHomeContent，S home/HomeCardsLaunch、HomeDashboard | QuickCanvasCard，直建固定尺寸或动画、打开模板与自定义尺寸、恢复副本 | Android 可直建无限画布，另有协作、3D 画册。桌面相应快捷卡为画廊、设置、恢复 | 直建动画后看时间轴，模板入口应直接显示模板页 |
 | 画室内容卡 | A ui/home/StudioHomeContent、StudioHomeExtraCards，D DesktopNews、DesktopHome | S home/ 下的 DailyQuoteTile、StudioNews、HomeActivityCard、ColorInspirationCard、常用笔刷和里程碑。可复制、取色、存色板、打开统计 | 桌面动态卡接更新日志。Android 另接插件市场和手动检查更新。热力图无 Android 节日小游戏 | 空画廊和有作品时各试取色。进入统计和更新日志后返回 |
-| 画廊列表与导入 | A ui/home/HomePage、GalleryHeader，D DesktopGalleryImport、DesktopPreferences，S home/GalleryPage | GalleryGrid、GalleryEmptyState、GalleryHeader。搜索、排序、卡片密度与信息、刷新、恢复、多文件导入 | 桌面只索引用户打开、保存、导入的文件，最多 192 项。支持文件拖入、批次校验与取消，不扫描所在目录 | 混入损坏和重复文件，核对结果、取消与重启。搜索后 Esc |
+| 画廊列表与导入 | A ui/home/HomePage、GalleryHeader，D DesktopGalleryImport、DesktopPreferences、DesktopGalleryThumbnails，S home/GalleryPage | GalleryGrid、GalleryEmptyState、GalleryHeader。搜索、排序、卡片密度与信息、刷新、恢复、多文件导入 | 桌面只索引用户打开、保存、导入的文件，最多 192 项。支持文件拖入、批次校验与取消，不扫描所在目录 | 混入损坏和重复文件，核对结果、取消与重启。搜索后 Esc |
 | 画廊单项与画集 | A ui/home/HomePage，S home/GalleryItemMenu、GalleryFolders、GalleryDrag，D DesktopGalleryFiles、DesktopGalleryFolders | 右键或长按、打开、改名、建立副本、移动、拖入画集、封面、详情与复制路径。S GalleryFolderTransition 共享画集转场，切往设置再回来保留滚动位置 | 桌面画集为虚拟组织，移除只改索引。改名和副本实际写入磁盘。Android 另有长按确认删除、回放和 3D 画册 | 拖入画集并设封面，改名重启后检查封面，移除后确认原文件仍在 |
 | 画廊批量操作 | A ui/home/HomePage 的 onShare、core/PaintViewModelProjects.shareProjectFiles，S home/GalleryPage、GalleryFolderActions | GallerySelectionActions。全选、滑选、移动、建立副本、移除。Ctrl 单击增减、Shift 连选，可组合追加。选择模式下支持鼠标、手指或笔滑选 | Android 分享选中的原文件。桌面用「复制文件」把原文件列表交给系统剪贴板。混选时复制与副本仅处理显式选中的作品，不展开画集；仅选画集时禁用这两项 | 选两项跨目录复制，核对文件管理器粘贴、混选过滤、过期文件和剪贴板不可用 |
 | 新建与尺寸 | A ui/create/CreatePage，D DesktopHome.CreateProjectPage，S create/CanvasCreationPage | CanvasCreateHeader、CanvasCreationTabs、CanvasCreationBody、CanvasDimensionsCard、纸张预览、单位与 DPI、方向切换、存取预设及大图提醒 | 桌面普通画布边长至多 8192，总像素不超过 16,777,216，可存 64 个预设。窄窗下按钮可从自定义回预设，Esc 逐级关闭数字输入、预设弹窗或模板操作，再返回上一级 | 调整尺寸，依次用 Esc 关输入浮窗、回预设、退出。保存及删除预设弹窗分别取消 |
@@ -870,8 +870,19 @@ Android 主线 `dae49a3b` 的 BrushStudioTips 在预览时按二的幂降低采�
 
 - **只关闭波纹**。原先直接释放画布，首批卡片出现前曾只见画廊背景。现在画布用 180 ms 淡出，主页用 260 ms 淡入并从 1.08 倍回弹。仅主页缩放，半透明处露出 Android 窗口底色 `#141416`。普通返回保留卡片错峰入场，反向波纹仍跳过这段动效。
 - **返回期间**。离场结束后再释放文档，切换时拦截点击。固定帧时钟覆盖常规与快速两档，检查边缘位移、绘画页卸载和页面透明度。两次在普通入场尚未结束时返回，每次只挂载和卸载画布各一次，同一时刻只有一份画廊布局。
-- **实窗**。用七件作品连续两次打开右上角同一件再返回。两端各自对比，打开两次的画布与返回两次的画廊在稳定后分别为零像素差异。跨系统对比，稳定画布有 14,177 个像素不同，画廊有 10,690 个像素不同。普通返回期间采到画布和卡片同时可见的画面。开启波纹但关闭全部动画时，窗口直接切页，缩略图异步加载完成前能看到占位卡。两端独立采样，不能从截图推算帧率或证明与 Android 真机逐帧一致。
+- **实窗**。用七件作品连续两次打开右上角同一件再返回。两端各自对比，打开两次的画布与返回两次的画廊在稳定后分别为零像素差异。跨系统对比，稳定画布有 14,177 个像素不同，画廊有 10,690 个像素不同。普通返回期间采到画布和卡片同时可见的画面。开启波纹但关闭全部动画时，窗口直接切页，当时缩略图异步加载完成前能看到占位卡，后续补了窗口内缓存。两端独立采样，不能从截图推算帧率或证明与 Android 真机逐帧一致。
 - **验证**。已核对本组 16 对截图及对照页导航。发布版 RevoUI 0.1.1 的转场与画廊扫描测试通过。联调版 Linux 桌面及共享模块共 1,970 项通过，Wine64 下 908 项通过，符号链接环境限制跳过 3 项。Android 编译和宿主测试任务通过，复用了未变更的测试结果。国际化、架构、桌面 123 项 JNI 和 Android 两套 ABI 的符号与依赖检查通过。未跑 lint、打包 APK 或实测原生 Windows、Android 真机和 GPU。
+
+### 缩略图复用与保存后返回
+
+对照 Android `dae49a3b` 的 GalleryCard、PaintViewModelProjects 和 DistortionWaveHost，桌面代码截至 `d8a4967a4`。使用 RevoUI 联调版 `ef256d1`、中文专业布局、950 × 620 窗口和软件渲染。Windows x64 便携包在 Wine64 下运行。
+
+- **预览缓存**。桌面按文件路径、修改时间和长度复用最近 48 张缩略图，长边上限 384 像素。Android 的缩略图缓存按字节数淘汰，解码采样目标为 768 像素。桌面缓存未命中时仍异步读取。窗口关闭后不保留。外部程序替换同名同长度文件并保留修改时间时，需要点「刷新作品」。
+- **未修改的作品**。关闭全部动画，连续两次打开右上角第四张卡片并返回。对每次采到的第一张画廊截图，在七张卡片内各取 177 × 125 像素与稳定画面对照。修复前两端两次都是七张占位卡，修复后两端两次均为七处零差异。另用固定帧时钟验证重新挂载首帧命中，无需二次解码，并覆盖同名刷新、容量淘汰和已离开卡片的迟到解码。
+- **保存和重开**。第三次打开后画一条折线，按 Ctrl+S。原先关闭动画时，作品先出现在第四位，随后才跳到第一位。现在返回前使用刚写入的作品信息更新排序。两端首张画廊采样的第一行与稳定后完全一致。第一张卡片预览有 414 个像素变化，重开后画布采样区域与保存时一致。解码两个系统各自保存的 ORA 合成图，相对原图均有 13,625 个像素变化，两个输出之间像素差异为零。
+- **反向波纹**。未修改时从右上角第四张卡片打开，光效收向右上角。保存后作品移至最前，光效随之收向左上角。截取相应阶段的画面进行对照，不能据此比较帧率或认定与真机逐帧同步。
+- **Wine64 运行时异常**。开启波纹连续四次打开和返回时，前两次运行出现访问冲突。首次在第一张截图前，AWT 线程经过 Skia 的 ParagraphBuilder 和 Wine 的 `ntdll.dll` 堆分配。第二次在重开作品后的最后一次返回，测试截屏进行中，Temurin 17.0.21.1 的 VM 线程在 `jvm.dll` 内执行 GenCollectForAllocation。保留两份错误日志，尚未确定根因。同一便携包第三次运行完整通过，仍需在原生 Windows 复核。
+- **验证**。本组 23 对截图与导航已核对。发布版 RevoUI 0.1.1 的画廊、预览与转场用例通过。联调版 Linux 桌面及共享模块 1,973 项通过，Wine64 下 911 项通过、3 项符号链接用例跳过。Android 编译和宿主测试任务通过，复用未变更的结果。国际化、架构、桌面 123 项 JNI 和 Android 两套 ABI 的符号与依赖检查通过。未跑 lint、打包 APK 或实测原生 Windows、Android 真机和 GPU。
 
 ### 仍需对齐的主分支流程
 
