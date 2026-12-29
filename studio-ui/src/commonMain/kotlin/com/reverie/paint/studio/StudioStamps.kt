@@ -13,6 +13,8 @@ data class StudioStamp(
     val height: Int,
     val spacing: Float = .25f,
     val angle: Float = 0f,
+    /** Derived from the original coverage, never from the downsampled library thumbnail. */
+    val outline: Lazy<List<FloatArray>>? = null,
 )
 
 @Stable

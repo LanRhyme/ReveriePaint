@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import com.reverie.paint.desktop.files.ImportedTip
 import com.reverie.paint.desktop.files.atomicWrite
+import com.reverie.paint.model.BrushTipOutline
 import com.reverie.paint.studio.StudioStamp
 import com.reverie.paint.studio.StudioStamps
 import org.jetbrains.skia.Bitmap
@@ -183,7 +184,10 @@ private data class StoredTip(
         ) throw IOException("Invalid brush tip")
     }
 
-    fun preview() = StudioStamp(id, name, thumbnail(), width, height, spacing, angle)
+    fun preview() = StudioStamp(
+        id, name, thumbnail(), width, height, spacing, angle,
+        outline = lazy { BrushTipOutline.trace(width, height, mask.bytes) },
+    )
 
     private fun thumbnail(): ImageBitmap {
         val scale = minOf(1f, 96f / maxOf(width, height))

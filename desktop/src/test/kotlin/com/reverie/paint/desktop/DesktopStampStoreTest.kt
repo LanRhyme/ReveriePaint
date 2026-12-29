@@ -54,6 +54,26 @@ class DesktopStampStoreTest {
         assertTrue(empty.stamps.items.isEmpty())
     }
 
+    @Test fun theCursorRetainsASingleMissingPixelThatTheDownsampledPreviewFillsIn() {
+        val width = 192
+        val coverage = ByteArray(width * width) { -1 }
+        coverage[width * 96 + 96] = 0
+        val ring = tip.copy(width = width, height = width, mask = coverage)
+        val prefs = DesktopPreferences(home)
+        val state = StudioState()
+        assertTrue(prefs.stampStore.install(state.stamps, StampImport.prepare(listOf(ring))))
+        prefs.save(state)
+        val restored = StudioState().also { DesktopPreferences(home).restore(it) }
+        for (item in listOf(state, restored)) {
+            val stamp = assertNotNull(item.stamps.current)
+            assertTrue(stamp.preview.width < width)
+            val outline = assertNotNull(stamp.outline)
+            assertFalse(outline.isInitialized())
+            assertEquals(2, outline.value.size)
+            assertTrue(outline.value.all { it.size == 8 })
+        }
+    }
+
     @Test fun alphaMaskSurvivesPngImportPreviewSettingsAndGbrExport() {
         val png = home.resolve("印章 🌙.png")
         val image = BufferedImage(512, 2, BufferedImage.TYPE_INT_ARGB)

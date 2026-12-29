@@ -237,7 +237,7 @@ private fun StudioState.restorePaintingDisplay(values: Map<String, Any>) {
     appearance.cursor = cursor.copy(
         brushMode = (values["brushCursorMode"] as? Int)?.takeIf { it in 0..3 } ?: cursor.brushMode,
         eraserMode = (values["eraserCursorMode"] as? Int)?.takeIf { it in 0..3 } ?: cursor.eraserMode,
-        style = (values["cursorStyleMode"] as? Int)?.takeIf { it in 0..5 } ?: cursor.style,
+        style = (values["cursorStyleMode"] as? Int)?.takeIf { it in desktopCursorStyles } ?: cursor.style,
         reflectSize = values["cursorOutlineReflectsActualSize"] as? Boolean ?: cursor.reflectSize,
     )
     number("selection_mask_opacity")?.let { appearance.selectionMaskOpacity = it.coerceIn(0.1f, 0.9f) }

@@ -58,7 +58,7 @@ class DesktopSettingsBackupTest {
             autoSaveMaxSnapshots = 16
             renderScheduleMode = RenderScheduleMode.POWER_SAVER
             appearance.panels = PaintingPanelDisplay(.75f, .8f, 1.2f, 224, QuickSliderStyle.PILL_FILL)
-            appearance.cursor = CursorPreferences(1, 2, 0, false)
+            appearance.cursor = CursorPreferences(1, 2, 6, false)
             appearance.layerHeight = 64
             appearance.selectionMaskOpacity = .25f
             appearance.blurBackground = false
@@ -109,6 +109,7 @@ class DesktopSettingsBackupTest {
         }
         val backup = SettingsBackup.read(file)
         assertEquals(2, backup.settings["renderScheduleMode"])
+        assertEquals(6, backup.settings["cursorStyleMode"])
         assertEquals("#0000FF", backup.settings["brushSecondaryColor"])
         assertEquals(true, backup.settings["quick_color_open"])
         assertEquals(true, backup.settings["quick_color_collapsed"])
@@ -135,6 +136,7 @@ class DesktopSettingsBackupTest {
         val localDrags = mapOf("eraser:ALT" to DragAction.OFF)
         state.shortcutDrags = localDrags
         plan.apply(setOf(SETTINGS_LAYOUT), state, prefs)
+        assertEquals(original.appearance.cursor, state.appearance.cursor)
         assertEquals(WorkspaceMode.FLOATING, state.style.mode)
         assertTrue(state.style.leftHand)
         assertTrue(state.style.panelPinning)
@@ -667,12 +669,12 @@ class DesktopSettingsBackupTest {
         assertTrue(state.appearance.homeShaderEnabled)
     }
 
-    @Test fun unsupportedAndroidOutlineAndInvalidSettingsLeaveWorkingValuesIntact() {
+    @Test fun invalidCursorAndLayoutSettingsLeaveWorkingValuesIntact() {
         val state = StudioState()
         state.renderScheduleMode = RenderScheduleMode.BALANCED
         state.appearance.cursor = CursorPreferences(style = 1)
         val backup = SettingsBackup(settings = mapOf(
-            "renderScheduleMode" to 99, "cursorStyleMode" to 6, "brushCursorMode" to 12, "layerRowHeightDp" to 0,
+            "renderScheduleMode" to 99, "cursorStyleMode" to 7, "brushCursorMode" to 12, "layerRowHeightDp" to 0,
             "quick_slider_style" to "unknown", "paintingUiScale" to Float.POSITIVE_INFINITY,
             "quickSliderHeightDp" to 420, "uiOpacity" to Float.NaN,
         ))

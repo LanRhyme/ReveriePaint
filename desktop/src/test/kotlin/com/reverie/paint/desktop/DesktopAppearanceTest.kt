@@ -17,6 +17,26 @@ import top.reverienook.revo.ui.RevoPalette
 
 class DesktopAppearanceTest {
     @Test
+    fun allSevenCursorStylesRoundTripAndInvalidValuesUseCircleCrosshair() {
+        val properties = java.util.Properties()
+        val original = StudioState().appearance
+        val restored = StudioState().appearance
+        for (style in 0..6) {
+            original.cursor = original.cursor.copy(style = style)
+            properties.storeAppearance(original)
+            assertEquals(style.toString(), properties.getProperty("cursor_style_mode"))
+            properties.restoreAppearance(restored)
+            assertEquals(original.cursor, restored.cursor)
+        }
+        for (invalid in listOf("-1", "7", "outline")) {
+            properties.setProperty("cursor_style_mode", invalid)
+            restored.cursor = restored.cursor.copy(style = 6)
+            properties.restoreAppearance(restored)
+            assertEquals(5, restored.cursor.style, invalid)
+        }
+    }
+
+    @Test
     fun sharedThemeAndCustomCanvasSettingsSurviveRestart() {
         val root = Files.createTempDirectory("reverie-appearance-").toFile()
         try {

@@ -19,6 +19,8 @@ import com.reverie.paint.studio.home.StudioAppearance
 import com.reverie.paint.studio.home.WallpaperDisplay
 import java.util.Properties
 
+internal val desktopCursorStyles = 0..6
+
 internal fun Properties.restoreAppearance(target: StudioAppearance) {
     fun scale(key: String) = getProperty(key)?.toFloatOrNull()?.takeIf { it.isFinite() } ?: 1f
     fun opacity(key: String, default: Float) = getProperty(key)?.toFloatOrNull()?.takeIf { it in .2f..1f } ?: default
@@ -42,7 +44,7 @@ internal fun Properties.restoreAppearance(target: StudioAppearance) {
     target.cursor = CursorPreferences(
         brushMode = getProperty("brush_cursor_mode")?.toIntOrNull()?.takeIf { it in 0..3 } ?: 3,
         eraserMode = getProperty("eraser_cursor_mode")?.toIntOrNull()?.takeIf { it in 0..3 } ?: 3,
-        style = getProperty("cursor_style_mode")?.toIntOrNull()?.takeIf { it in 0..5 } ?: 5,
+        style = getProperty("cursor_style_mode")?.toIntOrNull()?.takeIf { it in desktopCursorStyles } ?: 5,
         reflectSize = getProperty("cursor_outline_reflects_actual_size")?.toBooleanStrictOrNull() ?: true,
     )
     target.panels = PaintingPanelDisplay(

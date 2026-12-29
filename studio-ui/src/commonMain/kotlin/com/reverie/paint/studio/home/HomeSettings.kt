@@ -575,6 +575,7 @@ private fun InputPreferences(state: StudioState) {
             onEraserMode = { cursor = cursor.copy(eraserMode = it) },
             onStyle = { cursor = cursor.copy(style = it) },
             onReflectSize = { cursor = cursor.copy(reflectSize = it) },
+            supportsOutline = true,
         )
     }
     val sampler = state.sampling

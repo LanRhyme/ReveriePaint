@@ -3,11 +3,14 @@ package com.reverie.paint.studio
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import com.reverie.paint.model.BrushCursorGeometry
 import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.model.DynamicOptionConfig
@@ -33,6 +36,26 @@ internal class StudioBrushCursor {
     private val mirrorX = FloatArray(2 * SYMMETRY_RAY_COUNT_MAX - 1)
     private val mirrorY = FloatArray(mirrorX.size)
     private var strokes = CursorStrokes(1f)
+    private var lastOutline: List<FloatArray>? = null
+    private var lastRadius = 0f
+    private val outlinePath by lazy { Path() }
+
+    // A pressure change can change the radius. Translation and rotation alone reuse the path.
+    fun stampPath(stamp: StudioStamp, radius: Float): Path? {
+        val polygons = stamp.outline?.value ?: return null
+        if (polygons.isEmpty()) return null
+        if (polygons === lastOutline && radius == lastRadius) return outlinePath
+        outlinePath.rewind()
+        for (points in polygons) {
+            if (points.size < 6 || points.size % 2 != 0) continue
+            outlinePath.moveTo(points[0] * radius, points[1] * radius)
+            for (i in 2 until points.size step 2) outlinePath.lineTo(points[i] * radius, points[i + 1] * radius)
+            outlinePath.close()
+        }
+        lastRadius = radius
+        lastOutline = polygons
+        return outlinePath
+    }
 
     fun strokes(density: Float): CursorStrokes {
         if (strokes.density != density) strokes = CursorStrokes(density)
@@ -146,11 +169,13 @@ private fun DynamicOptionConfig.cursorFraction(p: Float): Float {
 private val RingShadow = Color(0x82000000)
 private val RingLight = Color(0xf0ffffff)
 private val CrossShadow = Color(0x78000000)
+private val OutlineInk = Color(0xbe000000)
 private const val RingOffset = .8f
 
 internal class CursorStrokes(val density: Float) {
     val shadow = Stroke(1.6f * density)
     val light = Stroke(.9f * density)
+    val outline = Stroke(.4f * density)
 }
 
 private fun DrawScope.drawRing(at: Offset, radius: Float, strokes: CursorStrokes) {
@@ -180,6 +205,35 @@ private fun DrawScope.drawCross(at: Offset, length: Float, angle: Float) {
     }
 }
 
+private fun DrawScope.drawTipOutline(
+    state: StudioState, cursor: StudioBrushCursor, tool: StudioTool, radius: Float, stroke: Stroke,
+) {
+    val at = cursor.position
+    val stamp = if (tool == StudioTool.Brush) state.stamps.current else null
+    val path = stamp?.let { cursor.stampPath(it, radius) }
+    val procedural = tool == StudioTool.Brush && stamp == null && state.presetFor(tool) == null
+    val nib = procedural && state.tip == BrushTip.Calligraphy
+    val auto = if (procedural && state.tip == BrushTip.Krita) state.autoTip else null
+    if (path == null && !nib && auto == null) {
+        // Android uses a single dark ring when the engine cannot provide a bounded contour.
+        drawCircle(OutlineInk, radius, at, style = stroke)
+        return
+    }
+    // DesktopStroke uses x² + y² + 4(x+y)² for its diagonal calligraphy nib.
+    val angle = cursor.degrees(state, tool) - if (nib) 45f else 0f
+    rotate(angle, at) {
+        if (path != null) {
+            translate(at.x, at.y) { drawPath(path, OutlineInk, style = stroke) }
+        } else {
+            val height = radius * (auto?.ratio ?: (1f / 3f))
+            val start = Offset(at.x - radius, at.y - height)
+            val bounds = Size(radius * 2, height * 2)
+            if (auto?.shape == KritaShape.Rectangle) drawRect(OutlineInk, start, bounds, style = stroke)
+            else drawOval(OutlineInk, start, bounds, style = stroke)
+        }
+    }
+}
+
 internal fun DrawScope.drawBrushCursor(
     state: StudioState,
     cursor: StudioBrushCursor,
@@ -195,6 +249,7 @@ internal fun DrawScope.drawBrushCursor(
     val radius = BrushCursorGeometry.outlineRadius(size, scale, fraction, effective)
     val strokes = cursor.strokes(density)
     when (options.style) {
+        6 -> drawTipOutline(state, cursor, tool, radius, strokes.outline)
         0 -> {
             drawRing(at, radius, strokes)
             drawTick(at, radius, cursor.degrees(state, tool), strokes)

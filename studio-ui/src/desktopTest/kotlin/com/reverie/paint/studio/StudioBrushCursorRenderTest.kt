@@ -62,6 +62,45 @@ class StudioBrushCursorRenderTest {
         assertTrue(render(5)[69, 69].alpha > .7f)
     }
 
+    @Test fun outlineKeepsTheStampHoleAndRotatesWithoutRetracingOrUsingTheThumbnail() {
+        val coverage = ByteArray(32) { i -> if (i / 8 in 1..2 && i % 8 in 3..4) 0 else -1 }
+        var traces = 0
+        val stamp = StudioStamp("ring", "Ring", ImageBitmap(1, 1), 8, 4, outline = lazy {
+            traces++
+            com.reverie.paint.model.BrushTipOutline.trace(8, 4, coverage)
+        })
+        state.stamps.restore(listOf(stamp), stamp.id)
+        render(5)
+        assertEquals(0, traces)
+        val wide = render(6)
+        assertEquals(0f, wide[64, 64].alpha)
+        assertTrue(wide[69, 64].alpha > .4f)
+        assertTrue(wide[84, 64].alpha > .4f)
+        assertEquals(0f, wide[84, 64].red)
+        assertEquals(0f, wide[64, 84].alpha)
+        state.stamps.restore(listOf(stamp.copy(angle = 90f)), stamp.id)
+        val tall = render(6)
+        assertTrue(tall[64, 84].alpha > .4f)
+        assertEquals(0f, tall[84, 64].alpha)
+        state.diameter = 24f
+        assertTrue(render(6)[64, 76].alpha > .4f)
+        assertEquals(1, traces)
+    }
+
+    @Test fun outlineUsesTheDiagonalNibAndFallsBackToASingleDarkCircleForUnavailableContours() {
+        state.tip = BrushTip.Calligraphy
+        state.diameter = 40f
+        val nib = render(6)
+        assertTrue(nib[78, 50].alpha > .2f)
+        assertEquals(0f, nib[78, 78].alpha)
+        val stamp = StudioStamp("empty", "Empty", ImageBitmap(2, 2), 2, 2, outline = lazy { emptyList() })
+        state.stamps.restore(listOf(stamp), stamp.id)
+        val fallback = render(6)
+        assertTrue(fallback[84, 64].alpha > .4f)
+        assertEquals(0f, fallback[84, 64].red)
+        assertEquals(0f, fallback[64, 64].alpha)
+    }
+
     @Test fun preciseDotIsHollowAndHiddenAndSystemModesDoNotDraw() {
         val dot = render(2)
         assertEquals(0f, dot[64, 64].alpha)
