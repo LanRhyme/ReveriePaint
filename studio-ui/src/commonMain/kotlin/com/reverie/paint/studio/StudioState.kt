@@ -263,6 +263,7 @@ data class StudioLayer(
 ) {
     val supportsPaint get() = node.paint && !isBackground
     val targetAlphaLocked get() = alphaLocked && !node.maskSelected
+    val targetOpacity get() = if (node.maskSelected) node.maskOpacity else opacity
 }
 
 data class StudioDocument(
@@ -310,7 +311,7 @@ sealed interface LayerEdit {
     data class Lock(override val index: Int, val locked: Boolean) : LayerEdit
     data class Blend(override val index: Int, val mode: LayerMode) : LayerEdit
     data class AlphaLock(override val index: Int, val locked: Boolean) : LayerEdit
-    data class Opacity(override val index: Int, val value: Int) : LayerEdit
+    data class Opacity(override val index: Int, val value: Int, val mask: Boolean = false) : LayerEdit
     data class Rename(override val index: Int, val name: String) : LayerEdit
     data class Move(override val index: Int, val to: Int) : LayerEdit
     data class Remove(override val index: Int) : LayerEdit

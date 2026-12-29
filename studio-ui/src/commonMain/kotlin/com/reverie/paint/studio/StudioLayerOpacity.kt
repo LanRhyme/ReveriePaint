@@ -7,10 +7,15 @@ import androidx.compose.runtime.setValue
 import kotlin.math.roundToInt
 import kotlin.time.TimeSource
 
-// A mask shares its host row on desktop. Never redirect a mask shortcut to the host opacity.
+fun StudioDocument.canEditMaskOpacity(index: Int): Boolean {
+    val layer = layers.getOrNull(index) ?: return false
+    return layer.supportsPaint && layer.node.hasMask && layer.node.maskSelected &&
+        !layer.node.maskLocked && unlocked(index)
+}
+
 fun StudioDocument.canStepLayerOpacity(): Boolean {
     val layer = current ?: return false
-    return !layer.isBackground && !layer.node.maskSelected && unlocked(active)
+    return if (layer.node.maskSelected) canEditMaskOpacity(active) else !layer.isBackground && unlocked(active)
 }
 
 /** One canvas preview at a time. A cancelled contact stays inert until the control releases it. */
@@ -23,7 +28,9 @@ class StudioLayerOpacity internal constructor(private val state: StudioState) {
     fun begin(index: Int, layerId: Long, inline: Boolean = false): Drag {
         val layer = state.document.layers.getOrNull(index)
         val drag = Drag(index, inline)
-        if (!state.busy && layer?.id == layerId && !layer.isBackground) {
+        if (!state.busy && layer?.id == layerId && !layer.isBackground &&
+            (!layer.node.maskSelected || state.document.canEditMaskOpacity(index))
+        ) {
             cancel()
             active = drag
         }
@@ -44,9 +51,11 @@ class StudioLayerOpacity internal constructor(private val state: StudioState) {
     inner class Drag internal constructor(private val index: Int, inline: Boolean) {
         private val document = state.document
         private val layer = document.layers.getOrNull(index)
-        private val original = layer?.opacity ?: 255
+        private val mask = layer?.node?.maskSelected == true
+        private val original = layer?.targetOpacity ?: 255
         private val interval = if (inline) 40L else 50L
-        private val preview = !inline || layer?.node?.adjustment != true
+        // A transparency mask uses its selection for projection. Never preview its node opacity on the host.
+        private val preview = !mask && (!inline || layer?.node?.adjustment != true)
         private var lastPreview: Long? = null
         var value by mutableIntStateOf(original)
             private set
@@ -89,7 +98,7 @@ class StudioLayerOpacity internal constructor(private val state: StudioState) {
             value = original
             try {
                 // Let the host retain the preview until it publishes the committed tiles.
-                if (result != original) edit?.invoke(LayerEdit.Opacity(index, result))
+                if (result != original) edit?.invoke(LayerEdit.Opacity(index, result, mask))
             } finally {
                 if (lastPreview != null) onPreview(null)
             }

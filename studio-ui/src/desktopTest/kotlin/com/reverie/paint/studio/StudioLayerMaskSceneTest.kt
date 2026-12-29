@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
+import com.reverie.paint.studio.home.StudioTheme
 import com.reverie.paint.studio.resources.*
 import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoStyle
@@ -70,6 +71,31 @@ class StudioLayerMaskSceneTest {
             panel.type("Lines")
             panel.click(Res.string.confirm)
             checkEdit(LayerEdit.Rename(0, "Lines"))
+        }
+    }
+
+    @Test fun maskOpacityKeypadEditsOnlyTheSelectedMaskOnConfirmation() {
+        val layer = host.copy(opacity = 127, node = host.node.copy(maskOpacity = 203))
+        state.document = state.document.copy(layers = listOf(layer))
+        Panel(400, 720) {
+            StudioTheme(state, painting = true) {
+                StudioLayerPanel(state, {}, edits::add, closeQuickDetails = {})
+            }
+        }.use { panel ->
+            fun enter() {
+                val readout = panel.text("80%").boundsInRoot.center
+                panel.click(readout.x, readout.y)
+                panel.settleDialog()
+                val digit = panel.text("7").boundsInRoot.center
+                panel.click(digit.x, digit.y)
+            }
+            enter()
+            panel.click(Res.string.cancel)
+            panel.settleDialog()
+            assertTrue(edits.isEmpty())
+            enter()
+            panel.click(Res.string.confirm)
+            checkEdit(LayerEdit.Opacity(0, 18, mask = true))
         }
     }
 

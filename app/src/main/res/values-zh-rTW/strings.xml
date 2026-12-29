@@ -1034,7 +1034,6 @@
     <string name="layer_op_apply_mask">應用蒙版至圖層</string>
     <string name="layer_op_clear_mask">清空濛版內容</string>
     <string name="layer_op_activate_selection_mask">啟用並載入選區</string>
-    <string name="layer_mask_opacity">蒙版不透明度</string>
     <string name="layer_mask_toast_created">已新增透明度蒙版</string>
     <string name="layer_mask_toast_selection_created">已新增區域性選區蒙版</string>
     <string name="layer_mask_toast_selection_activated">已啟用蒙版選區</string>

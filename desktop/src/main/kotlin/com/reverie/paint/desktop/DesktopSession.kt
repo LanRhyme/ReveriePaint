@@ -1007,10 +1007,15 @@ internal class DesktopSession(
         if (layer.isBackground &&
             (change is LayerEdit.Rename || change is LayerEdit.Opacity || change is LayerEdit.Blend)
         ) return
-        if (change is LayerEdit.Opacity && !disposed && !state.busy && !drawing) opacity.commit(change)
+        if (change is LayerEdit.Opacity) {
+            if (change.mask != layer.node.maskSelected) return
+            if (change.mask && !original.canEditMaskOpacity(change.index)) return
+            if (!change.mask && !disposed && !state.busy && !drawing) opacity.commit(change)
+        }
         val action = (change as? LayerEdit.Action)?.command
         val node = (change as? LayerEdit.Node)?.action
         if (change is LayerEdit.Action || change is LayerEdit.Remove ||
+            (change is LayerEdit.Opacity && change.mask) || node == NodeAction.SetMaskOpacity ||
             node == NodeAction.SetAlpha || node == NodeAction.ApplyMask ||
             node == NodeAction.ClearMask || node == NodeAction.RemoveMask
         ) {
@@ -1055,7 +1060,9 @@ internal class DesktopSession(
         edit(selecting = change is LayerEdit.Select) {
             val current = workerDocument?.layers ?: return@edit true
             if (current.getOrNull(change.index)?.id != id) return@edit true
-            if (change is LayerEdit.Opacity && current[change.index].opacity != snapshot[change.index].opacity) {
+            if (change is LayerEdit.Opacity &&
+                (current[change.index].node.maskSelected || current[change.index].opacity != layer.opacity)
+            ) {
                 return@edit true
             }
             if (targetIndex != null && current.getOrNull(targetIndex)?.id != targetId) return@edit true
@@ -1103,7 +1110,8 @@ internal class DesktopSession(
             is LayerEdit.AlphaLock -> Core.setLayerAlphaLocked(i, change.locked)
             is LayerEdit.Lock -> Core.setLayerLocked(i, change.locked)
             is LayerEdit.Show -> Core.setLayerVisible(i, change.visible)
-            is LayerEdit.Opacity -> Core.setLayerOpacity(i, change.value)
+            is LayerEdit.Opacity -> if (change.mask) Core.editNode(i, NodeAction.SetMaskOpacity, change.value)
+                else Core.setLayerOpacity(i, change.value)
             is LayerEdit.Rename -> Core.renameLayer(i, change.name)
             is LayerEdit.Move -> Core.moveLayer(i, change.to)
             is LayerEdit.Remove -> Core.removeLayer(i)
@@ -1498,15 +1506,17 @@ internal class DesktopSession(
 
     private fun stepLayerOpacity(increase: Boolean) {
         val index = state.document.active
-        val id = state.document.current?.id ?: return
+        val target = state.document.current ?: return
         edit {
             // Repeated keys can share a UI snapshot. Accumulate on the worker, but never follow a focus change.
             val doc = workerDocument ?: return@edit true
             val layer = doc.current ?: return@edit true
-            if (doc.active != index || layer.id != id || !doc.canStepLayerOpacity()) return@edit true
+            if (doc.active != index || layer.id != target.id || layer.node.maskSelected != target.node.maskSelected ||
+                !doc.canStepLayerOpacity()
+            ) return@edit true
             // Android truncates (opacity ± 0.1) * 255 after clamping, not the displayed percentage.
-            val next = (layer.opacity + if (increase) 25 else -26).coerceIn(0, 255)
-            next == layer.opacity || applyLayerEdit(LayerEdit.Opacity(index, next))
+            val next = (layer.targetOpacity + if (increase) 25 else -26).coerceIn(0, 255)
+            next == layer.targetOpacity || applyLayerEdit(LayerEdit.Opacity(index, next, layer.node.maskSelected))
         }
     }
 

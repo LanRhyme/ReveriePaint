@@ -327,7 +327,7 @@ class StudioModifiersTest {
         }
     }
 
-    @Test fun layerOpacityShortcutsProtectMasksLocksTextInputAndSliderPreviews() {
+    @Test fun layerOpacityShortcutsRespectTargetLocksTextInputAndSliderPreviews() {
         val ink = StudioLayer(1, "Ink", true, false, 128, node = LayerNode(maskEnabled = true))
         val group = StudioLayer(2, "Group", true, false, 128, node = LayerNode(LayerKind.Group))
         state.shortcuts = StudioShortcuts.decode("layer_opacity_dec\tF6")
@@ -345,7 +345,11 @@ class StudioModifiersTest {
         checkTarget(false, ink.copy(isBackground = true, node = LayerNode()))
         checkTarget(false, ink.copy(locked = true))
         checkTarget(false, ink.copy(node = ink.node.copy(depth = 1)), group.copy(locked = true))
-        checkTarget(false, ink.copy(node = ink.node.copy(maskSelected = true)))
+        val mask = ink.node.copy(maskSelected = true)
+        checkTarget(true, ink.copy(node = mask))
+        checkTarget(true, ink.copy(node = mask.copy(maskEnabled = false)))
+        checkTarget(false, ink.copy(node = mask.copy(maskLocked = true)))
+        checkTarget(false, ink.copy(node = mask, locked = true))
         checkTarget(true, group)
         checkTarget(true, ink.copy(visible = false))
         checkTarget(true, ink)

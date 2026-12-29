@@ -598,10 +598,11 @@ private fun StudioLayerRow(
 
 @Composable
 private fun LayerOpacity(state: StudioState, layer: StudioLayer, index: Int, edit: (LayerEdit) -> Unit) {
-    var open by remember(layer.id, index) { mutableStateOf(false) }
-    val title = stringResource(Res.string.style_layer_opacity)
-    if (layer.isBackground) {
-        LayerOpacityChip(layer.opacity.opacityPercent(), title)
+    val mask = layer.node.maskSelected
+    var open by remember(layer.id, index, mask) { mutableStateOf(false) }
+    val title = stringResource(if (mask) Res.string.layer_mask_opacity else Res.string.style_layer_opacity)
+    if (layer.isBackground || (mask && !state.document.canEditMaskOpacity(index))) {
+        LayerOpacityChip(layer.targetOpacity.opacityPercent(), title)
         return
     }
     Box {
@@ -660,6 +661,27 @@ private fun StudioLayerColor(
 }
 
 @Composable
+private fun LayerOpacityDetails(
+    state: StudioState, layer: StudioLayer, index: Int, edit: (LayerEdit) -> Unit, enabled: Boolean,
+) {
+    val doc = state.document
+    val mask = layer.node.maskSelected
+    LayerOpacityControl(state, index, layer, edit, enabled = enabled) { control ->
+        PaintingLayerOpacity(
+            stringResource(if (mask) Res.string.layer_mask_opacity else Res.string.layer_opacity),
+            control.value / 255f, control::change, control::finish, enabled, sliderModifier = control.contactModifier,
+        ) {
+            PaintingLayerOpacityReadout(control.value / 255f, enabled) {
+                val value = (it * 255).roundToInt()
+                if (enabled && !state.busy && state.document === doc && value != layer.targetOpacity) {
+                    edit(LayerEdit.Opacity(index, value, mask))
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun StudioLayerDetails(
     state: StudioState, layer: StudioLayer, index: Int, edit: (LayerEdit) -> Unit,
     execute: (Command) -> Unit, back: () -> Unit, blend: () -> Unit, rename: () -> Unit, remove: () -> Unit,
@@ -701,6 +723,7 @@ private fun StudioLayerDetails(
         if (layer.node.maskSelected) {
             val visible = layer.node.maskEnabled == true
             val editable = unlocked && !layer.node.maskLocked
+            LayerOpacityDetails(state, layer, index, edit, enabled && doc.canEditMaskOpacity(index))
             PaintingMaskOperations(
                 visible = visible,
                 canModify = unlocked,
@@ -751,19 +774,7 @@ private fun StudioLayerDetails(
             PaintingLayerFiltersRow(available, enabled = available) { execute(Command.Filters) }
         }
         PaintingLayerDivider()
-        LayerOpacityControl(state, index, layer, edit) { control ->
-            PaintingLayerOpacity(
-                stringResource(Res.string.layer_opacity), control.value / 255f, control::change,
-                control::finish, enabled, sliderModifier = control.contactModifier,
-            ) {
-                PaintingLayerOpacityReadout(control.value / 255f, enabled) {
-                    val value = (it * 255).roundToInt()
-                    if (!state.busy && state.document === doc && value != layer.opacity) {
-                        edit(LayerEdit.Opacity(index, value))
-                    }
-                }
-            }
-        }
+        LayerOpacityDetails(state, layer, index, edit, enabled)
         PaintingLayerLabels(layer.colorLabel, enabled) { label ->
             if (label != layer.colorLabel) edit(LayerEdit.ColorLabel(index, label))
         }

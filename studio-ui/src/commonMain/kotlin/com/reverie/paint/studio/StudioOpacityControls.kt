@@ -20,7 +20,7 @@ internal class StudioOpacityControl(
 ) {
     private val document = state.document
     private var drag by mutableStateOf<StudioLayerOpacity.Drag?>(null)
-    val value get() = drag?.value ?: layer.opacity
+    val value get() = drag?.value ?: layer.targetOpacity
     private fun contact(): StudioLayerOpacity.Drag? {
         if (state.document !== document || state.busy) return null
         return drag ?: state.layerOpacity.begin(index, layer.id, inline).also { drag = it }

@@ -26,7 +26,6 @@ import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoSmoothCornerShape
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
-import kotlin.math.roundToInt
 
 /** Use document indices for edits even though layers are displayed topmost first. */
 @Composable
@@ -122,7 +121,7 @@ fun StudioQuickLayers(state: StudioState, onCommand: (Command) -> Unit, onLayerE
                                 modifier = Modifier.weight(1f, fill = false), maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, fontSize = 12.sp,
                             )
-                            if (showOpacity) Text("${(layer.opacity * 100f / 255).roundToInt()}%", fontSize = 11.sp)
+                            if (showOpacity) Text("${layer.targetOpacity.opacityPercent()}%", fontSize = 11.sp)
                         }
                         ActionIcon(
                             if (layer.locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,

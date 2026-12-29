@@ -1611,7 +1611,6 @@
     <string name="layer_op_apply_mask">Apply Mask to Layer</string>
     <string name="layer_op_clear_mask">Clear Mask Content</string>
     <string name="layer_op_activate_selection_mask">Activate as Selection</string>
-    <string name="layer_mask_opacity">Mask Opacity</string>
     <string name="layer_mask_row_label">Layer Mask</string>
     <string name="layer_mask_editing_hint">Editing · black hides, white shows</string>
     <string name="layer_mask_idle_hint">Tap to edit mask</string>

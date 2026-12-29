@@ -1,4 +1,5 @@
 <resources>
+    <string name="layer_mask_opacity">蒙版不透明度</string>
     <string name="layer_opacity">不透明度</string>
     <string name="layer_toast_cleared">已清空图层内容</string>
     <string name="layer_op_duplicate">复制图层</string>

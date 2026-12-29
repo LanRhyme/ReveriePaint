@@ -11,6 +11,7 @@ import androidx.compose.ui.input.pointer.PointerEventType.Companion.Release
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.*
+import com.reverie.paint.document.LayerNode
 import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
 import kotlin.test.*
 
@@ -44,6 +45,21 @@ class StudioLayerOpacitySceneTest {
             panel.pointer(Release, end)
             assertEquals(LayerEdit.Opacity(0, 153), edits.single())
             assertNull(previews.last())
+        }
+    }
+
+    @Test fun maskChipScrubsItsOwnValueWithoutPreviewingHostOpacity() {
+        val mask = LayerNode(maskEnabled = true, maskSelected = true)
+        val ink = state.document.layers.single().copy(opacity = 127, node = mask)
+        state.document = state.document.copy(layers = listOf(ink))
+        Panel(400, 480) { StudioLayers(state, {}, edits::add) }.use { panel ->
+            val start = panel.chip()
+            val end = start - Offset(80f, 0f)
+            panel.pointer(Press, start)
+            panel.pointer(Move, end)
+            panel.pointer(Release, end)
+            assertEquals(LayerEdit.Opacity(0, 153, mask = true), edits.single())
+            assertTrue(previews.isEmpty())
         }
     }
 

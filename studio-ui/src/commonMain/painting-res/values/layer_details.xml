@@ -1,4 +1,5 @@
 <resources>
+    <string name="layer_mask_opacity">Mask Opacity</string>
     <string name="layer_opacity">Opacity</string>
     <string name="layer_toast_cleared">Layer content cleared</string>
     <string name="layer_op_duplicate">Duplicate</string>

@@ -1034,7 +1034,6 @@
     <string name="layer_op_apply_mask">マスクをレイヤーに適用</string>
     <string name="layer_op_clear_mask">マスクの内容を消去</string>
     <string name="layer_op_activate_selection_mask">選択範囲として有効化</string>
-    <string name="layer_mask_opacity">マスクの不透明度</string>
     <string name="layer_mask_toast_created">透過マスクを追加しました</string>
     <string name="layer_mask_toast_selection_created">選択範囲マスクを追加しました</string>
     <string name="layer_mask_toast_selection_activated">マスクから選択範囲を読み込みました</string>

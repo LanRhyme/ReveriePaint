@@ -1586,7 +1586,6 @@
     <string name="layer_op_apply_mask">应用蒙版至图层</string>
     <string name="layer_op_clear_mask">清空蒙版内容</string>
     <string name="layer_op_activate_selection_mask">激活并载入选区</string>
-    <string name="layer_mask_opacity">蒙版不透明度</string>
     <string name="layer_mask_row_label">图层蒙版</string>
     <string name="layer_mask_editing_hint">编辑中 · 黑遮白显</string>
     <string name="layer_mask_idle_hint">点按编辑蒙版</string>

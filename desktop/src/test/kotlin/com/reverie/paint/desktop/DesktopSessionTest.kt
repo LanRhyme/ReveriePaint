@@ -6737,6 +6737,46 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun maskOpacityShortcutsAndSlidersNeverWriteOrPreviewHostOpacity() {
+        prepareSelectionErase()
+        edit { layer(LayerEdit.Opacity(0, 127)) }
+        edit { layer(LayerEdit.Node(0, NodeAction.AddMask)) }
+        val original = pixel(2, 2)
+        val history = undoCount()
+        fun checkMask(value: Int) {
+            val layer = state.document.current!!
+            assertEquals(127, layer.opacity)
+            assertTrue(layer.node.maskSelected)
+            assertEquals(value, layer.targetOpacity)
+            assertEquals(original, pixel(2, 2))
+        }
+        edit { repeat(2) { controller.execute(Command.DecreaseLayerOpacity) } }
+        checkMask(203)
+        edit { command(Command.Undo) }
+        checkMask(229)
+        edit { command(Command.Redo) }
+        checkMask(203)
+        edit {
+            val drag = state.layerOpacity.begin(0, state.document.current!!.id)
+            assertEquals(203, drag.value)
+            drag.change(30)
+            drag.change(50)
+            drag.finish(::layer)
+        }
+        checkMask(50)
+        assertEquals(history + 3, undoCount())
+        edit {
+            layer(LayerEdit.Select(0))
+            layer(LayerEdit.Opacity(0, 98, mask = true))
+            controller.execute(Command.DecreaseLayerOpacity)
+        }
+        val host = state.document.current!!
+        assertEquals(127, host.targetOpacity)
+        assertEquals(50, host.node.maskOpacity)
+        assertEquals(history + 3, undoCount())
+    }
+
+    @Test
     fun layerOpacityShortcutsRejectQueuedSwitchesBetweenRowsAndMaskTargets() {
         edit { command(Command.AddLayer) }
         edit { layer(LayerEdit.Node(1, NodeAction.AddMask)) }
