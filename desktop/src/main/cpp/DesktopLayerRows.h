@@ -32,24 +32,10 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
         v.resize(count);
         return v.data();
     };
-    // A clipping chain is merged using its base's blend mode, even for an adjustment base.
-    const auto mixAdjustmentBase = [&](Pixel input, Pixel output, const Layer &layer) {
-        // Match Android's associated-channel rounding even when alpha is unchanged. A blur
-        // can also add color over transparent pixels that layerPixel would discard.
-        if (layer.blendMode == BlendMode::Normal) return mixFilterOpacity(input, output, layer.opacity);
-        const Pixel before = input >> 24, after = output >> 24;
-        if (before == after) return layerPixel(input, output | 0xff000000u, layer);
-        const Pixel alpha = (before * (255 - layer.opacity) + after * layer.opacity + 127) / 255;
-        if (!alpha) return 0u;
-        const Pixel coverage = std::min(255u, (after * 255 + alpha / 2) / alpha);
-        const Pixel source = (output & 0xffffffu) | (coverage << 24);
-        return (alpha << 24) | (layerPixel(input, source, layer) & 0xffffffu);
-    };
     const auto apply = [&](const Layer &layer, Pixel *target, const Pixel *source) {
         if (!layer.visible || !layer.opacity) return;
         for (int x = 0; x < count; ++x) {
-            if (layer.kind == LayerKind::Adjustment) target[x] = mixAdjustmentBase(target[x], source[x], layer);
-            else if (source[x] >> 24) target[x] = layerPixel(target[x], source[x], layer);
+            if (source[x] >> 24) target[x] = layerPixel(target[x], source[x], layer);
         }
     };
     int depth = 0;
@@ -57,34 +43,35 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
         const auto &layer = layers[i];
         while (depth < layer.depth) std::fill_n(groupRow(depth++), count, 0u);
         Pixel *stack = layer.depth ? groupRow(layer.depth - 1) : dst;
-        // Paint a clipping base at full strength, then preserve its alpha while drawing
-        // the clipped siblings. Apply base opacity and blend to the combined row only once.
+        // As in Android's compositeLayersRange, a chain starts on transparent pixels.
+        // Only its final merge uses the base's blend mode and layer opacity.
         const bool base = layer.clipEnd >= 0;
         Pixel *target = base || layer.clipBase >= 0 ? clipRow(layer.depth) : stack;
         if (base) std::fill_n(target, count, 0u);
         if (layer.kind == LayerKind::Adjustment) {
-            // Android's applyAdjustment replaces the current projection at filter opacity.
-            // This also holds inside groups and clipped chains. Only a base defers the mix.
+            // Android applies the filter at its own opacity even on the empty chain base.
+            // A clipped filter can change the chain's alpha, unlike a clipped paint layer.
             if (layer.visible && layer.opacity) {
                 const Adjustment filter(layer.argument);
-                const Pixel *source = base ? stack : target;
                 if constexpr (!Capacity) {
                     if (filter.margin()) {
                         auto &tmp = area->scratch;
-                        tmp.assign(source, source + count);
+                        tmp.assign(target, target + count);
                         const auto rect = area->rect;
                         const int w = cols ? rect.w : doc.width, h = cols ? rect.h : doc.height;
-                        filter.applyArea(tmp.data(), {rect, w, h, area->scale}, source);
+                        filter.applyArea(tmp.data(), {rect, w, h, area->scale}, target);
+                        // A base inherits alpha at the final merge, not from its empty scratch row.
+                        const bool inherit = !base && layer.alpha == LayerAlpha::Inherit;
                         for (int x = 0; x < count; ++x) {
-                            const Pixel effect = layer.alpha == LayerAlpha::Normal
-                                ? tmp[x] : (tmp[x] & 0xffffffu) | (source[x] & 0xff000000u);
-                            target[x] = base ? effect : mixFilterOpacity(source[x], effect, layer.opacity);
+                            const Pixel effect = inherit
+                                ? (tmp[x] & 0xffffffu) | (target[x] & 0xff000000u) : tmp[x];
+                            target[x] = mixFilterOpacity(target[x], effect, layer.opacity);
                         }
                     }
                 }
                 if (Capacity || !filter.margin()) {
                     for (int x = 0; x < count; ++x) {
-                        const Pixel input = source[x];
+                        const Pixel input = target[x];
                         if (!(input >> 24)) continue;
                         int col = left + x, row = y;
                         if constexpr (!Capacity) {
@@ -96,7 +83,7 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
                             }
                         } else if (cols) col = cols[x];
                         const Pixel output = filter.apply(input, layer, col, row);
-                        target[x] = base ? output : mixFilterOpacity(input, output, layer.opacity);
+                        target[x] = mixFilterOpacity(input, output, layer.opacity);
                     }
                 }
             }

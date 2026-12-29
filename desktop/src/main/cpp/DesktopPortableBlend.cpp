@@ -164,7 +164,7 @@ Pixel rgb8(Pixel dst, Pixel src, int opacity, BlendMode mode)
 
 Pixel DesktopRaster::layerPixel(Pixel dst, Pixel src, const Layer &layer)
 {
-    const bool preserve = layer.alpha != LayerAlpha::Normal || layer.kind == LayerKind::Adjustment;
+    const bool preserve = layer.alpha != LayerAlpha::Normal;
     if (preserve && !(dst >> 24)) return 0;
     const Pixel base = preserve ? dst | 0xff000000u : dst;
     Pixel mixed;

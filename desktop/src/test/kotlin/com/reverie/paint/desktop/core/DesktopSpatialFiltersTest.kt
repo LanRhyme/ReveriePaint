@@ -4,6 +4,7 @@ package com.reverie.paint.desktop.core
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.document.LayerAdjustment.*
 import com.reverie.paint.document.LayerAlpha
+import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction.*
 import kotlin.test.*
 
@@ -244,17 +245,57 @@ class DesktopSpatialFiltersTest {
     }
 
     @Test
-    fun clippedEffectCannotSpillIntoOtherGroupsOrRevealTransparentPixels() {
-        assertTrue(Core.newDocument(47, 1, 0))
-        assertTrue(Core.fill(0, 0, 0xff0000ff.toInt()))
-        assertTrue(Core.importLayer("Dot", intArrayOf(-1), 1, 1, 23, 0))
-        assertTrue(Core.editNode(1, Group, name = "Isolated"))
-        assertTrue(Core.editNode(2, AddAdjustment, Gaussian.encode(), "Blur"))
-        assertNotEquals(0xff0000ff.toInt(), Core.pick(22, 0))
-        assertTrue(Core.editNode(2, SetAlpha, LayerAlpha.Clip.code))
-        assertEquals(0xff0000ff.toInt(), Core.pick(22, 0))
-        assertEquals(-1, Core.pick(23, 0))
+    fun clippedBlurReplacesTheMaskedBaseAlphaButInheritKeepsIt() {
+        val layer = LayerInfo(0, "Dot", true, 255, node = LayerNode(maskEnabled = true))
+        val mask = IntArray(5) { if (it == 2) -1 else 0xff000000.toInt() }
+        val red = IntArray(5) { 0xffff0000.toInt() }
+        assertTrue(Core.replaceDocument(5, 1, listOf(layer), arrayOf(red), 0, masks = arrayOf(mask)))
+        val code = Gaussian.encode(listOf(3))
+        assertTrue(Core.editNode(0, AddAdjustment, code))
+        assertTrue(Core.editNode(1, SetAlpha, LayerAlpha.Clip.code))
+        fun alpha() = IntArray(5) { Core.pick(it, 0) ushr 24 }
+        // Android's three radius-one box passes truncate at each pass and repeat the edge samples.
+        val blurred = intArrayOf(37, 56, 65, 56, 37)
+        assertContentEquals(blurred, alpha())
+        assertEquals(0x38ff0000, Core.pick(1, 0))
+        assertTrue(Core.setLayerOpacity(1, 128))
+        assertContentEquals(intArrayOf(19, 28, 160, 28, 19), alpha())
+        assertContentEquals(frame(5, 1), Core.renderAdjustmentPreview(5, 1, 1, SetAdjustment.code, code, false))
         assertTrue(Core.undo())
-        assertNotEquals(0xff0000ff.toInt(), Core.pick(22, 0))
+        assertContentEquals(blurred, alpha())
+        assertTrue(Core.editNode(1, SetAlpha, LayerAlpha.Inherit.code))
+        assertContentEquals(intArrayOf(0, 0, 255, 0, 0), alpha())
+        assertTrue(Core.undo())
+        assertContentEquals(blurred, alpha())
+        assertContentEquals(mask, IntArray(5).also { assertTrue(Core.readLayer(0, it, true)) })
+        assertContentEquals(red, IntArray(5).also { assertTrue(Core.readLayer(0, it)) })
+    }
+
+    @Test
+    fun clippedBlurSamplesOnlyTheChainAndPassesItsHaloToTheNextClippedFilter() {
+        val width = 257
+        val blue = 0xff0000ff.toInt()
+        assertTrue(Core.newDocument(width, 1, 0))
+        assertTrue(Core.fill(0, 0, blue))
+        assertTrue(Core.importLayer("Dot", intArrayOf(-1), 1, 1, 127, 0))
+        assertTrue(Core.editNode(1, Group, name = "Isolated"))
+        assertTrue(Core.editNode(2, AddAdjustment, Gaussian.encode(listOf(3)), "Blur"))
+        val isolated = frame(width, 1)
+        assertTrue(Core.editNode(2, SetAlpha, LayerAlpha.Clip.code))
+        assertContentEquals(isolated, frame(width, 1))
+        assertTrue(Core.editNode(2, AddAdjustment, Invert.encode()))
+        assertTrue(Core.editNode(3, SetAlpha, LayerAlpha.Clip.code))
+        // Inversion turns the white halo black. The blue sibling below the group stays blue.
+        assertEquals(blue, Core.pick(131, 0))
+        val halo = Core.pick(128, 0)
+        assertEquals(0xff000000.toInt(), halo and 0xffffff00.toInt())
+        assertTrue((halo and 255) in 1..254)
+        val shown = frame(width, 1)
+        assertTrue(Core.setLayerVisible(1, false))
+        assertEquals(blue, Core.pick(128, 0))
+        assertTrue(Core.undo())
+        assertContentEquals(shown, frame(width, 1))
+        assertTrue(Core.editNode(4, FlattenGroup))
+        assertContentEquals(shown, frame(width, 1))
     }
 }

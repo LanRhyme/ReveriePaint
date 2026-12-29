@@ -116,6 +116,60 @@ class DesktopAdjustmentLayerTest {
     }
 
     @Test
+    fun filterAsClipBaseStartsOnTransparencyEvenWithHiddenClippedPaint() {
+        assertTrue(Core.newDocument(2, 1, 0))
+        assertTrue(Core.fill(0, 0, red))
+        assertTrue(Core.editNode(0, AddAdjustment, Invert.encode()))
+        assertTrue(Core.importLayer("Clip", intArrayOf(-1, 0), 2, 1, 0, 0))
+        fun pixels() = IntArray(2) { Core.pick(it, 0) }
+        val separate = intArrayOf(-1, cyan)
+        val isolated = intArrayOf(red, red)
+        assertContentEquals(separate, pixels())
+        assertTrue(Core.editNode(2, SetAlpha, LayerAlpha.Clip.code))
+        assertContentEquals(isolated, pixels())
+        assertTrue(Core.undo())
+        assertContentEquals(separate, pixels())
+        assertTrue(Core.redo())
+        assertContentEquals(isolated, pixels())
+        assertTrue(Core.setLayerVisible(2, false))
+        assertContentEquals(isolated, pixels())
+        assertTrue(Core.editNode(2, SetAlpha, LayerAlpha.Normal.code))
+        assertContentEquals(intArrayOf(cyan, cyan), pixels())
+    }
+
+    @Test
+    fun edgeFilterCanCreateItsOwnClipBaseWithoutReadingTheBackdrop() {
+        assertTrue(Core.newDocument(2, 1, 0))
+        assertTrue(Core.importLayer("Backdrop", intArrayOf(red, 0), 2, 1, 0, 0))
+        assertTrue(Core.editNode(1, AddAdjustment, Invert.encode()))
+        assertTrue(Core.addLayer("Clip"))
+        assertTrue(Core.editNode(3, SetAlpha, LayerAlpha.Clip.code))
+        fun pixels() = IntArray(2) { Core.pick(it, 0) }
+        fun edges(mode: Int) = Edges.encode(listOf(20, mode))
+        val before = Core.info()
+        val preview = Core.renderAdjustmentPreview(2, 1, 2, SetAdjustment.code, edges(0), false)
+        assertContentEquals(ByteArray(8) { -1 }, preview)
+        assertEquals(before, Core.info())
+        assertContentEquals(intArrayOf(red, 0), pixels())
+        assertTrue(Core.editNode(2, SetAdjustment, edges(0)))
+        assertContentEquals(intArrayOf(-1, -1), pixels())
+        assertTrue(Core.setLayerBlendMode(2, "multiply"))
+        assertEquals(red, Core.pick(0, 0))
+        assertTrue(Core.undo())
+        // Android applies the filter at 128, then merges the whole chain at 128.
+        assertTrue(Core.setLayerOpacity(2, 128))
+        assertEquals(64, Core.pick(1, 0) ushr 24)
+        assertTrue(Core.setLayerOpacity(2, 255))
+        assertTrue(Core.editNode(2, SetAdjustment, edges(1)))
+        assertContentEquals(IntArray(2) { 0xff000000.toInt() }, pixels())
+        assertTrue(Core.setLayerVisible(2, false))
+        assertContentEquals(intArrayOf(red, 0), pixels())
+        assertTrue(Core.setLayerVisible(2, true))
+        assertTrue(Core.editNode(2, SetAdjustment, edges(2)))
+        assertContentEquals(intArrayOf(red, 0), pixels())
+    }
+
+    @Test
     fun insertingAdjustmentInsideClipChainPreservesBaseInPreviewAndHistory() {
         assertTrue(Core.newDocument(2, 1, 0))
         assertTrue(Core.fill(0, 0, blue))

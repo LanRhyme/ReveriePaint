@@ -210,7 +210,7 @@ Pixel DesktopRaster::layerPixel(Pixel dst, Pixel src, const Layer &layer)
 {
     const auto &ops = blendOperations();
     const Pixel alpha = dst & 0xff000000u;
-    const bool preserve = layer.alpha != LayerAlpha::Normal || layer.kind == LayerKind::Adjustment;
+    const bool preserve = layer.alpha != LayerAlpha::Normal;
     if (preserve) {
         if (!alpha) return 0;
         dst |= 0xff000000u;
