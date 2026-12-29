@@ -147,7 +147,8 @@ private fun StudioBrushEditor(
         if (raster) tabs + listOf(StudioTab.TEXTURE, StudioTab.MASKING) else tabs
     }
     val tool = state.brushEditorTool
-    var selected by remember(tool, preset?.filename) { mutableStateOf(StudioTab.GENERAL) }
+    // Duplicating a preset selects its copy while keeping the current workbench tab.
+    var selected by remember(tool) { mutableStateOf(StudioTab.GENERAL) }
     val current = selected.takeIf { it in tabs } ?: StudioTab.GENERAL
     BoxWithConstraints(Modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
         key(tool, preset?.filename) {

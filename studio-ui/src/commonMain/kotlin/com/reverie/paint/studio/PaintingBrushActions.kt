@@ -158,7 +158,7 @@ internal fun StudioBrushWorkbenchActions(state: StudioState) {
         exportGroup = if (library.exportBrushes != null && group != null && groupTitle != null) {
             { manager.exportGroup(group, groupTitle) }
         } else null,
-        duplicate = id?.let { { manager.prompt = BrushPrompt.Name(it, duplicate = true) } },
+        duplicate = id?.let { manager.duplicateAction(it) },
         rename = editable?.let { { manager.prompt = BrushPrompt.Name(it) } },
         reset = id?.let { { manager.prompt = BrushPrompt.Reset(it) } },
         delete = editable?.let { { manager.prompt = BrushPrompt.Delete(setOf(it)) } },

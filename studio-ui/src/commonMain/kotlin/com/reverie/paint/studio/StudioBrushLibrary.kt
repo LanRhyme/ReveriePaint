@@ -140,6 +140,24 @@ internal class StudioBrushLibrary(val state: StudioState) {
     fun validBrushName(name: String, except: String? = null) = BrushCatalog.validName(name) &&
         catalog.entries(library.names).none { it != except && catalog.displayName(it).equals(name, true) }
 
+    /** The workbench duplicates immediately. The library keeps its explicit naming dialog. */
+    fun duplicateCurrent(id: String, copySuffix: String, creator: String): Boolean {
+        if (state.busy || state.activePreset?.filename != id || catalog.copies.size >= BrushCatalog.MAX_COPIES) {
+            return false
+        }
+        val source = catalog.displayName(id)
+        val taken = (library.names + catalog.copies.keys).mapTo(mutableSetOf()) { catalog.displayName(it).lowercase() }
+        // Match BrushImportPipeline.uniqueCopyName, retaining the localized suffix even at the name limit.
+        var number = 1
+        while (true) {
+            val suffix = if (number == 1) copySuffix else "$copySuffix $number"
+            if (suffix.length >= BrushCatalog.MAX_NAME) return false
+            val name = source.take(BrushCatalog.MAX_NAME - suffix.length).dropLastWhile { it.isHighSurrogate() } + suffix
+            if (name.lowercase() !in taken) return create(name, id, creator.takeUnless { id in catalog.copies })
+            number++
+        }
+    }
+
     /** Copies always resolve directly to a factory asset, even when duplicating another copy. */
     fun create(name: String, duplicate: String? = null, creator: String? = null): Boolean {
         if (state.busy || catalog.copies.size >= BrushCatalog.MAX_COPIES || !validBrushName(name)) return false

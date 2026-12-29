@@ -33,6 +33,13 @@ internal fun StudioPresets.rememberThumbnail(id: String): ImageBitmap? {
 }
 
 @Composable
+internal fun StudioBrushLibrary.duplicateAction(id: String): () -> Unit {
+    val suffix = stringResource(Res.string.common_copy_suffix, "")
+    val creator = stringResource(Res.string.brush_author_krita_copy)
+    return { duplicateCurrent(id, suffix, creator) }
+}
+
+@Composable
 internal fun StudioBrushLibrary.thumbnailAction(id: String?): (() -> Unit)? {
     val open = library.importThumbnail ?: return null
     if (id == null) return null
@@ -93,7 +100,7 @@ internal fun StudioBrushPresetPage(state: StudioState, engine: @Composable () ->
     }
     PaintingBrushOperations(
         builtIn,
-        onDuplicate = { manager.prompt = BrushPrompt.Name(id, duplicate = true) },
+        onDuplicate = manager.duplicateAction(id),
         onRename = { manager.prompt = BrushPrompt.Name(id) },
         onReset = { manager.prompt = BrushPrompt.Reset(id) },
         onDelete = { manager.prompt = BrushPrompt.Delete(setOf(id)) },
