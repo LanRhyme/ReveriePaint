@@ -59,11 +59,12 @@ object DesktopTouchWindowProbe {
         private val starts = mutableListOf<Offset>()
         private val moves = mutableListOf<Offset>()
         private var committed = 0
+        private var lastTolerance = 0
         private var canceled = 0
         private var active = false
 
         override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
-            check(!active && tool == StudioTool.Brush)
+            check(!active && tool == state.tool)
             active = true
             starts += Offset(x, y)
             if (duplicatePending) {
@@ -100,6 +101,7 @@ object DesktopTouchWindowProbe {
         override fun up() {
             check(active)
             active = false
+            lastTolerance = tolerance()
             committed++
         }
 
@@ -193,6 +195,39 @@ object DesktopTouchWindowProbe {
 
         private fun center(point: Offset) = abs(point.x - 220f) < 2f && abs(point.y - 150f) < 2f
 
+        private fun tolerance() = if (state.tool == StudioTool.Fill) {
+            state.sampling.fill.tolerance
+        } else {
+            state.selectionOptions.tolerance
+        }
+
+        private fun checkToleranceRelease() {
+            for (tool in listOf(StudioTool.Fill, StudioTool.MagicWand, StudioTool.SelectSimilar)) {
+                var before = 0
+                var initial = 0
+                send {
+                    state.tool = tool
+                    before = committed
+                    initial = tolerance()
+                    moves.clear()
+                    listOf(packet(1), packet(2, dx = 11))
+                }
+                EventQueue.invokeAndWait { check(active && moves.isEmpty()) { report() } }
+                send { listOf(packet(2, dx = 12), packet(2, dx = 37)) }
+                EventQueue.invokeAndWait {
+                    check(moves.size == 2 && tolerance() == initial + 10) { report() }
+                }
+                // The last packet has a different position but no intervening MOVE.
+                send { listOf(packet(3, dx = -13)) }
+                EventQueue.invokeAndWait {
+                    println("$tool initial=$initial preview=${initial + 10} committed=$lastTolerance moves=${moves.size}")
+                    check(!active && committed == before + 1 && moves.size == 2 && lastTolerance == initial + 10) {
+                        report()
+                    }
+                }
+            }
+        }
+
         private fun canvasCentered(): Boolean {
             if (!canvasReady) return false
             val point = FloatArray(2)
@@ -261,6 +296,7 @@ object DesktopTouchWindowProbe {
                     check(!active && committed == 3 && canceled == 2 && commands == listOf(Command.Undo)) { report() }
                     println(report())
                 }
+                if (!duplicate) checkToleranceRelease()
                 if (duplicate) {
                     send {
                         duplicatePending = true
