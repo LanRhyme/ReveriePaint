@@ -74,7 +74,7 @@ size_t filterPlane(PixelFilter &plan, const Adjustment &filter, Layer &layer,
             const auto amount = selection.coverage(x, y);
             if (!amount) continue;
             const Pixel effect = adjusted(plan, filter, row[x], x, y, y * image.width() + x, locked);
-            const Pixel after = selectionBlend(row[x], effect, amount);
+            const Pixel after = filterSelectionBlend(row[x], effect, amount);
             if (after == row[x]) continue;
             if (!output) output = std::make_shared<Raster>(image);
             output->setPixel(x, y, after);
@@ -190,7 +190,7 @@ bool DesktopRaster::renderPixelFiltersRow(LayerArea &area, PixelFilter &plan, co
         if (!amount) return src;
         const int sx = (2 * x + 1) * width / (2 * m_current.width);
         const int sy = (2 * row + 1) * height / (2 * m_current.height);
-        return selectionBlend(src, adjusted(plan, filter, src, x, row, sy * width + sx, locked), amount);
+        return filterSelectionBlend(src, adjusted(plan, filter, src, x, row, sy * width + sx, locked), amount);
     };
     return renderLayerPreviewRow<MaxCanvasPreviewSide>(area, m_current, width, height, y, out, wholeLayers,
                                                        select, adjust, plan.frame ? &*plan.frame : nullptr);

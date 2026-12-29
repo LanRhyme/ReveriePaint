@@ -8,6 +8,7 @@ import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction.*
+import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.Point2D
 import kotlin.test.*
 
@@ -186,6 +187,72 @@ class DesktopPixelFilterTest {
         reject()
         reject(1)
         assertContentEquals(intArrayOf(-1, -1), pixels())
+    }
+
+    @Test
+    fun gradientAndTonePreviewsMixEachStraightChannelOnceAcrossAllSelectionWeights() {
+        val source = IntArray(256) { 0xc0ff0000.toInt() }
+        val color = 0x550000ff
+        val ramp = LayerMapping.Gradient(listOf(GradientColorStop(0f, color), GradientColorStop(1f, color)))
+        val value = GradientMap.encode()
+        // Android blendWithSelectionMask blends the gradient result (alpha 192 * 85 / 255) byte by byte.
+        val expected = IntArray(256) { m ->
+            val alpha = (192 * (255 - m) + 64 * m + 127) / 255
+            (alpha shl 24) or ((255 - m) shl 16) or m
+        }
+        assertTrue(Core.replaceDocument(
+            256, 1, listOf(ink), arrayOf(source), 0,
+            selections = listOf(StoredSelectionInfo("ramp", "Ramp")),
+            selectionMasks = arrayOf(ByteArray(256) { it.toByte() }),
+        ))
+        assertTrue(Core.loadSelection("ramp", 0))
+        val before = Core.info()
+        val original = frame()
+        val preview = assertNotNull(Core.renderPixelFilterPreview(256, 1, 0, value, mapping = ramp))
+        assertContentEquals(original, Core.renderPixelFilterPreview(256, 1, 0, value, true, ramp))
+        assertContentEquals(preview, Core.renderTonePreview(256, 1, ramp.table(), true, 255))
+        assertEquals(before, Core.info())
+        assertTrue(Core.applyPixelFilter(0, value, ramp))
+        assertContentEquals(expected, pixels())
+        assertContentEquals(preview, frame())
+        assertEquals(before.selection, Core.info().selection)
+        assertTrue(Core.undo())
+        assertContentEquals(source, pixels())
+        assertTrue(Core.redo())
+        assertContentEquals(expected, pixels())
+        assertTrue(Core.undo())
+        assertTrue(Core.applyTone(ramp.table(), true, 255))
+        assertContentEquals(expected, pixels())
+        assertContentEquals(preview, frame())
+    }
+
+    @Test
+    fun featheredBlurUnderAnAdjustmentBlendsNewCoverageBeforeLayerProjection() {
+        val w = 129
+        val source = IntArray(w) { if (it < 64) -1 else 0 }
+        val value = Gaussian.encode(listOf(5))
+        assertTrue(Core.replaceDocument(w, 1, listOf(ink), arrayOf(source), 0))
+        assertTrue(Core.applyPixelFilter(0, value))
+        val blurred = pixels()
+        assertTrue(blurred[64] ushr 24 in 2..254)
+        val mask = ByteArray(w).apply { this[64] = 128.toByte() }
+        assertTrue(Core.replaceDocument(
+            w, 1, listOf(ink, ink.copy(id = 2)), arrayOf(source, source), 1,
+            selections = listOf(StoredSelectionInfo("soft", "Soft")), selectionMasks = arrayOf(mask),
+        ))
+        assertTrue(Core.editNode(1, AddAdjustment, Invert.encode(), "Invert"))
+        assertTrue(Core.loadSelection("soft", 0))
+        val targets = intArrayOf(0, 1)
+        val preview = assertNotNull(Core.renderPixelFilterPreview(w, 1, targets, value))
+        val expected = source.copyOf()
+        expected[64] = ((((blurred[64] ushr 24) * 128 + 127) / 255) shl 24) or 0x808080
+        assertTrue(Core.applyPixelFilter(targets, value))
+        for (index in targets) assertContentEquals(expected, pixels(index))
+        assertContentEquals(preview, frame())
+        assertTrue(Core.undo())
+        for (index in targets) assertContentEquals(source, pixels(index))
+        assertTrue(Core.redo())
+        assertContentEquals(preview, frame())
     }
 
     @Test

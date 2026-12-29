@@ -76,7 +76,7 @@ bool DesktopRaster::applyTone(const ToneTable &tone)
                     const auto amount = m_current.selection.coverage(col, y);
                     if (!amount) continue;
                     const auto before = span[col - x];
-                    const auto after = selectionBlend(before, adjust(before, tone, locked), amount);
+                    const auto after = filterSelectionBlend(before, adjust(before, tone, locked), amount);
                     if (before == after) continue;
                     if (!output) output = std::make_shared<Raster>(image);
                     output->setPixel(col, y, after);
@@ -95,7 +95,7 @@ bool DesktopRaster::renderTonePreviewRow(LayerArea &area, int width, int height,
     const bool locked = alphaLocked();
     return renderPreviewRow(area, width, height, y, out, [&](Pixel src, int col, int row) {
         const auto amount = m_current.selection.coverage(col, row);
-        return amount ? selectionBlend(src, adjust(src, tone, locked), amount) : src;
+        return amount ? filterSelectionBlend(src, adjust(src, tone, locked), amount) : src;
     });
 }
 } // namespace reverie::desktop

@@ -230,7 +230,7 @@ bool DesktopRaster::filterLayer(int filter)
                                                                  original & 255, 255);
                 result = (original & 0xff000000u) | (gray * 0x010101u);
             }
-            result = selectionBlend(original, result, amount);
+            result = filterSelectionBlend(original, result, amount);
             if (result != original) out->setPixel(x, y, result);
         }
     }
