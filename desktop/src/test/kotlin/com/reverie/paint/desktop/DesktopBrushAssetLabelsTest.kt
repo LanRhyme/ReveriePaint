@@ -39,6 +39,58 @@ class DesktopBrushAssetLabelsTest {
         }
     }
 
+    @Test fun importedBundleLabelsKeepWindowsReservedCharactersOutOfPathsButNotThePicker() {
+        for (pattern in listOf(true, false)) {
+            val library = store(pattern)
+            val source = store(!pattern)
+            val original = source.install(image("input", if (pattern) 10 else 20))
+            val name = (if (pattern) "rp_p_" else "rp_b_") + original.digest + ".png"
+            val png = source.archivePng(original.filename)
+            val label = "纸:点?*|<\"> 100%3A+🎨"
+            val imported = library.preparePng(name, png).install(label)
+            val folder = directory.resolve(if (pattern) "patterns" else "brushes")
+            val saved = folder.listFiles()!!.single { it.name.startsWith(original.digest) }
+            assertFalse(saved.name.any { it in ":*?\"<>|" }, saved.name)
+            assertEquals(label, imported.label)
+            val reopened = store(pattern)
+            assertEquals(label, reopened.restore()[name])
+            assertContentEquals(png, reopened.archivePng(name))
+            assertEquals(imported, reopened.preparePng(name, png).install("renamed"))
+        }
+    }
+
+    @Test fun longestEscapedLabelsSurviveDuplicatesAndIgnoreMalformedCopies() {
+        val source = store(false)
+        val library = store(true)
+        val label = "?".repeat(48)
+        fun install(shade: Int): ImportedBrushAsset {
+            val tip = source.install(image("test", shade))
+            return library.preparePng("rp_p_${tip.digest}.png", source.archivePng(tip.filename)).install(label)
+        }
+        val first = install(10)
+        val second = install(20)
+        assertEquals(label, first.label)
+        assertEquals(label.take(39) + "_" + second.digest.take(8), second.label)
+        val expected = mapOf(first.filename to first.label, second.filename to second.label)
+        assertEquals(expected, store(true).restore())
+        val folder = directory.resolve("patterns")
+        val original = folder.listFiles()!!.single { it.name.startsWith(first.digest) }
+        val malformed = listOf("%3f%2f", "%3f%00", "%3f%5c", "%3f%2", "plain", "%3f" + "x".repeat(48))
+        for (raw in malformed) {
+            original.copyTo(folder.resolve("${first.digest}~$raw.png"))
+        }
+        assertEquals(expected, store(true).restore())
+        assertEquals(first, install(10))
+    }
+
+    @Test fun originalPercentSequencesInLegacyNamesAreAlwaysLiteral() {
+        val name = "Nib%3a+%25"
+        val asset = store(false).install(image(name, 20))
+        val folder = directory.resolve("brushes")
+        assertEquals("${asset.digest}_$name.png", folder.list()!!.single())
+        assertEquals(name, store(false).restore()[asset.filename])
+    }
+
     @Test fun alreadyTakenSuffixAddsOrdinalOnBundleImport() {
         val library = store(true)
         val original = library.install(image("grain", 10))

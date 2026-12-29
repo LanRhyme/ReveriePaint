@@ -58,7 +58,7 @@ internal class DesktopBrushAssetStore(
         val result = linkedMapOf<String, String>()
         val labels = StoredLabels(folder.listFiles() ?: return emptyMap())
         for ((file, label) in labels.entries) {
-            val digest = file.name.substringBefore('_')
+            val digest = file.name.take(DIGEST_LENGTH)
             val extension = file.extension
             try {
                 val bytes = fileIO(FileError.DAMAGED) {
@@ -137,9 +137,32 @@ internal class DesktopBrushAssetStore(
         return bytes
     }
 
+    // A bundle can carry Linux labels that Windows cannot use as path components. Keep legacy
+    // names literal. A separate delimiter prevents old labels such as "%3A" from being decoded.
+    private fun storedName(digest: String, label: String, extension: String): String {
+        if (label.none { it in WINDOWS_RESERVED }) return "${digest}_$label.$extension"
+        val escaped = buildString {
+            for (c in label) {
+                if (c == '%' || c in WINDOWS_RESERVED) append('%').append(c.code.toString(16))
+                else append(c)
+            }
+        }
+        return "$digest~$escaped.$extension"
+    }
+
+    private fun storedLabel(filename: String): String? {
+        val match = stored.matchEntire(filename) ?: return null
+        val (digest, separator, raw, extension) = match.destructured
+        if (separator == "_") return raw.takeIf { it.length <= 48 }
+        val label = escapedByte.replace(raw) { it.groupValues[1].toInt(16).toChar().toString() }
+        // Only the writer's exact form is valid. Never accept encoded separators or controls.
+        if (label.length > 48 || label.any { it.isISOControl() || it == '/' || it == '\\' }) return null
+        return label.takeIf { storedName(digest, label, extension) == filename }
+    }
+
     private fun findStored(files: Array<File>, digest: String, extension: String) =
         files.firstOrNull {
-            it.name.startsWith("${digest}_") && it.extension == extension && stored.matches(it.name)
+            it.name.startsWith(digest) && it.extension == extension && storedLabel(it.name) != null
         }
 
     /** Validate the entire bundle before committing any assets. */
@@ -204,7 +227,7 @@ internal class DesktopBrushAssetStore(
                 val labels = StoredLabels(files)
                 val chosen = if (old == null) labels.claim(label, digest, extension) else labels.entries.getValue(old)
                 val name = stage(target, digest, extension, bytes)
-                if (old == null) atomicWrite(folder.resolve("${digest}_$chosen.$extension")) { it.write(bytes) }
+                if (old == null) atomicWrite(folder.resolve(storedName(digest, chosen, extension))) { it.write(bytes) }
                 selected = ImportedBrushAsset(name, chosen)
             }
             checkNotNull(selected)
@@ -218,8 +241,9 @@ internal class DesktopBrushAssetStore(
 
         init {
             for (file in files.sortedBy { it.name }) {
-                val match = stored.matchEntire(file.name) ?: continue
-                val (digest, label, extension) = match.destructured
+                val label = storedLabel(file.name) ?: continue
+                val digest = file.name.take(DIGEST_LENGTH)
+                val extension = file.extension
                 if (pattern && extension != "png") continue
                 entries[file] = claim(label, digest, extension)
             }
@@ -309,7 +333,10 @@ internal class DesktopBrushAssetStore(
     companion object {
         private const val MAX_PAT_BYTES = 4096 * 4096 * 4 + 65536
         private const val MAX_PNG_BYTES = IMPORT_PATTERN_EDGE * IMPORT_PATTERN_EDGE * 5
-        private val stored = Regex("""([a-f0-9]{64})_([^/\\\p{Cc}]{1,48})\.(png|gih)""")
+        private const val DIGEST_LENGTH = 64
+        private const val WINDOWS_RESERVED = ":*?\"<>|"
+        private val escapedByte = Regex("%([0-9a-f]{2})")
+        private val stored = Regex("""([a-f0-9]{$DIGEST_LENGTH})([_~])([^/\\\p{Cc}]{1,144})\.(png|gih)""")
         private val runtimeName = Regex("""rp_(?:[pb]_[a-f0-9]{64}\.png|b_[a-f0-9]{64}\.gih)""")
     }
 }
