@@ -26,6 +26,10 @@ fun RasterDocument.canUseRevpBackground(): Boolean {
         bottom.opacity == 255 && bottom.blendMode == "normal" && bottom.node == LayerNode()
 }
 
+// This is Android NodeTypeAdjustment. LayerKind codes belong to the desktop engine only.
+private const val ADJUSTMENT = 3
+private const val ADJUSTMENT_TAG = "adjustmentlayer"
+
 private val desktopFields = setOf(
     "appName", "version", "width", "height", "colorDepth", "colorMode", "createdTime", "modifiedTime",
     "selectedLayerIndex", "activeLayerIndex", "layerCount", "layers",
@@ -77,9 +81,19 @@ private fun checkStaticProject(meta: JSONObject) {
     }
 }
 
-private fun readPaintLayer(layer: JSONObject, index: Int, xml: Element?): RasterLayer {
+private fun readRevpLayer(layer: JSONObject, index: Int, xml: Element?): RasterLayer {
     valid(layer.int("index", index) == index)
-    supported(layer.int("nodeType", 0) == 0 && layer.int("depth", 0) == 0)
+    val type = layer.int("nodeType", 0)
+    supported((type == 0 || type == ADJUSTMENT) && layer.int("depth", 0) == 0)
+    // The flat metadata has no filter parameters. Never reinterpret a missing tree as paint.
+    valid((type == ADJUSTMENT) == (xml?.tagName == ADJUSTMENT_TAG))
+    val node = if (type == ADJUSTMENT) {
+        valid(index > 0 && xml != null && !xml.hasAttribute("filename"))
+        checkNotNull(xml).readRevpAdjustment()
+    } else {
+        valid(xml == null || revpAdjustmentAttributes.none { xml.hasAttribute(it) })
+        LayerNode()
+    }
     val mode = blendMode(layer.optString("blendMode", "normal"))
     supported(!layer.flag("isGroup") && !layer.flag("isStrokeLayer"))
     supported(!layer.flag("animated") && layer.emptyList("keyframes"))
@@ -101,13 +115,13 @@ private fun readPaintLayer(layer: JSONObject, index: Int, xml: Element?): Raster
     return RasterLayer(
         layer.getString("name"), layer.flag("visible", true),
         (alpha * 255).roundToInt(), layer.flag("locked", background),
-        mode, layer.flag("alphaLocked", background), LayerNode(alpha = compositing),
+        mode, layer.flag("alphaLocked", background), node.copy(alpha = compositing),
         colorLabel = xml?.layerColorLabel(label) ?: label ?: 0,
     )
 }
 
 /** Android prioritizes layers.xml over meta.json. Never accept different trees or a raster fallback for vector ink. */
-private fun checkPaintNode(node: Element, layer: RasterLayer, index: Int) {
+private fun checkRevpNode(node: Element, layer: RasterLayer, index: Int) {
     val background = index == 0
     node.children()
     valid(blendMode(node.attr("compositeop", "normal")) == layer.blendMode)
@@ -118,7 +132,12 @@ private fun checkPaintNode(node: Element, layer: RasterLayer, index: Int) {
     valid(node.int("clipped", 0) == (layer.node.alpha == LayerAlpha.Clip).bit())
     valid(node.int("inherit_alpha", 0) == (layer.node.alpha == LayerAlpha.Inherit).bit())
     valid(node.int("alpha_locked", background.bit()) == layer.alphaLocked.bit())
-    valid(node.getAttribute("filename") == REVP.layerPath(index) && node.getAttribute("name") == layer.name)
+    valid(node.getAttribute("name") == layer.name)
+    if (layer.node.adjustment) {
+        supported(node.int("x", 0) == 0 && node.int("y", 0) == 0)
+    } else {
+        valid(node.getAttribute("filename") == REVP.layerPath(index))
+    }
     valid(node.int("background", 0) == background.bit())
     valid(node.int("opacity", 255) == layer.opacity && node.int("visible", 1) == layer.visible.bit())
     valid(node.int("locked", 0) == layer.locked.bit())
@@ -162,7 +181,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     if (list.length() !in 1..limits.maxLayers + 1) fail(ProjectIssue.LIMIT)
     val tree = zip.getEntry("layers.xml")?.let { xml.read(zip.readEntry(it.name), "layers") }
     supported(tree?.hasAttribute("raster") != true)
-    val nodes = tree?.children("paintlayer", limits.maxLayers + 1)
+    val nodes = tree?.children("paintlayer", limits.maxLayers + 1, ADJUSTMENT_TAG)
     valid(nodes == null || nodes.size == list.length())
     val desktop = meta.optString("appName") == DESKTOP_APP
     val metadata = manifest.properties()
@@ -184,11 +203,11 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     val layers = MutableList(list.length()) { i ->
         val json = list.getJSONObject(i)
         val id = ids.getOrNull(i)
-        val layer = readPaintLayer(json, i, nodes?.get(i)).copy(
+        val layer = readRevpLayer(json, i, nodes?.get(i)).copy(
             isReference = id != null && id == reference, uuid = id,
         )
         if (nodes != null) {
-            checkPaintNode(nodes[i], layer, i)
+            checkRevpNode(nodes[i], layer, i)
             // REVP snapshots use canvas coordinates. ReverieCoreLayerIO applies node offsets
             // before restoring those pixels, so translating the PNG here would move it twice.
             val x = nodes[i].int("x", 0)
@@ -196,7 +215,8 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
             val hasId = id != null || (i == 0 && nodes[i].getAttribute("uuid") == PAPER_UUID)
             val keys = if (hasId) nodeAttributesWithUuid else nodeAttributes
             val labeled = layer.colorLabel != 0
-            val allowed = if (labeled) keys + "color_label" else keys
+            val common = if (labeled) keys + "color_label" else keys
+            val allowed = if (layer.node.adjustment) common - "filename" + revpAdjustmentAttributes else common
             editable = editable && x == 0 && y == 0 && nodes[i].onlyAttributes(allowed) &&
                 (!labeled || nodes[i].hasAttribute("color_label")) &&
                 json.keys().asSequence().toSet() == (if (labeled) labeledLayerFields else layerFields)
@@ -231,7 +251,9 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     }
     val project = RasterProject(
         document,
-        (start..layers.lastIndex).map { LayerSource(REVP.layerPath(it)) },
+        (start..layers.lastIndex).map { index ->
+            LayerSource(if (REVP.hasLayerPixels(layers[index].node)) REVP.layerPath(index) else "")
+        },
         editable && (synthetic || existingPaper) && metadata.createdTime != null && meta.opt("createdTime") is Number,
         syntheticPaper = synthetic, metadata = metadata,
     )
@@ -284,17 +306,18 @@ internal fun ProjectArchiveCodec.writeRevp(
                 put("depth", 0)
                 put("background", index == 0)
                 put("isStrokeLayer", false)
-                put("nodeType", 0)
+                put("nodeType", if (layer.node.adjustment) ADJUSTMENT else 0)
             }
         }))
     }
     zip.metadata(RevpManifest.ENTRY, meta.toString().encodeToByteArray())
     zip.metadata("layers.xml", xml.write("layers") {
         layers.forEachIndexed { index, layer ->
-            child("paintlayer") {
+            child(if (layer.node.adjustment) ADJUSTMENT_TAG else "paintlayer") {
                 setLayerName(layer.name)
                 if (layer.colorLabel != 0) setAttribute("color_label", layer.colorLabel.toString())
-                setAttribute("filename", REVP.layerPath(index))
+                if (layer.node.adjustment) writeRevpAdjustment(layer.node)
+                else setAttribute("filename", REVP.layerPath(index))
                 val id = when {
                     index == 0 && !useExistingPaper -> PAPER_UUID
                     layer.isReference -> referenceId

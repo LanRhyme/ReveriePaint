@@ -42,7 +42,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
             RasterFormat.REVP -> readRevp(zip)
             RasterFormat.ORA -> readOra(zip)
         }
-        limits.validate(project)
+        limits.validate(project, format)
         val selections = project.selectionSlots
         if (zip.size() > baseEntries + selections.size) fail(ProjectIssue.LIMIT)
         val known = mutableSetOf("mimetype", format.preview, format.thumbnail)
@@ -71,7 +71,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
     ) {
         limits.validate(document)
         if (useExistingPaper) valid(format == RasterFormat.REVP && document.canUseRevpBackground())
-        supported(format == RasterFormat.ORA || document.layers.all { it.node.paint && !it.node.hasMask })
+        supported(format == RasterFormat.ORA || document.layers.all { it.node.revpCompatible })
         val mime = format.mime.encodeToByteArray()
         zip.putNextEntry(ZipEntry("mimetype").apply {
             method = ZipEntry.STORED

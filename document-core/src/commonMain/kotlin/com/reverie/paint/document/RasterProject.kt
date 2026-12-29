@@ -23,7 +23,14 @@ data class RasterDocument(
     val planeCount get() = layers.size + layers.count { it.node.hasMask }
 }
 
-/** Groups have an empty path because they have no raster payload. */
+/** Static REVP nodes supported by both the native Android loader and desktop engine. */
+val LayerNode.revpCompatible: Boolean
+    get() = depth == 0 && !hasMask && (paint || adjustment)
+
+/** ORA uses a transparent compatibility PNG for filters. REVP has no such entry. */
+fun RasterFormat.hasLayerPixels(node: LayerNode) = !node.group && !(this == RasterFormat.REVP && node.adjustment)
+
+/** A node without a raster payload occupies its original index with an empty path. */
 data class LayerSource(val path: String, val x: Int = 0, val y: Int = 0, val maskPath: String? = null)
 
 fun oraMaskPath(index: Int) = "data/mask$index.png"
@@ -104,14 +111,15 @@ data class RasterLimits(
         }
     }
 
-    internal fun validate(project: RasterProject) {
+    internal fun validate(project: RasterProject, format: RasterFormat = RasterFormat.ORA) {
         val document = project.document
         validate(document)
         valid(project.sources.size == document.layers.size)
         val paths = mutableSetOf<String>()
         for ((index, source) in project.sources.withIndex()) {
             val node = document.layers[index].node
-            if (node.group) valid(source.path.isEmpty()) else valid(source.path.isNotEmpty() && paths.add(source.path))
+            if (format.hasLayerPixels(node)) valid(source.path.isNotEmpty() && paths.add(source.path))
+            else valid(source.path.isEmpty())
             valid(node.hasMask == (source.maskPath != null))
             source.maskPath?.let { valid(it.isNotEmpty() && paths.add(it)) }
             if (!node.paint || node.hasMask || node.hasText) supported(source.x == 0 && source.y == 0)
