@@ -36,11 +36,12 @@ class DesktopIndexedLayerTest {
     private fun checkEdit(
         index: Int, expected: IntArray, edit: () -> Boolean, checkOtherPlanes: () -> Unit,
     ) {
-        val original = pixels(index)
         val before = Core.info()
+        val targetMask = before.layers[index].node.maskSelected
+        val original = pixels(index, targetMask)
         val selection = Core.selectionRevision()
         fun checkPixels(result: IntArray) {
-            assertContentEquals(result, pixels(index))
+            assertContentEquals(result, pixels(index, targetMask))
             assertEquals(selection, Core.selectionRevision())
             checkOtherPlanes()
         }
@@ -89,11 +90,11 @@ class DesktopIndexedLayerTest {
         assertTrue(Core.editNode(0, NodeAction.SelectMask))
         assertTrue(Core.loadSelection("a", 0))
         val inverse = ByteArray(coverage.size) { coverage[it].toInt().inv().toByte() }
-        fun checkFocus() {
+        fun checkFocus(expectedMask: IntArray = mask) {
             val doc = Core.info()
             assertEquals(0, doc.active)
             assertTrue(doc.layers[0].node.maskSelected)
-            assertContentEquals(mask, pixels(0, mask = true))
+            assertContentEquals(expectedMask, pixels(0, mask = true))
             assertContentEquals(hostPixels, pixels(0))
             val overlay = ByteArray(coverage.size)
             assertTrue(Core.renderSelectionMask(overlay, width, height))
@@ -102,11 +103,97 @@ class DesktopIndexedLayerTest {
         checkFocus()
         val focused = Core.info()
         assertFalse(Core.clearLayerAt(0))
-        assertFalse(Core.flipLayerAt(0, horizontal = false))
         assertEquals(focused, Core.info())
+        // The single mark at (1, 1) moves to (1, 3) even though the selection ends at y = 2.
+        assertTrue(Core.flipLayerAt(0, horizontal = false))
+        checkFocus(IntArray(width * height) { if (it == 3 * width + 1) 0xff000000.toInt() else -1 })
+        assertContentEquals(ink, pixels(1))
+        assertTrue(Core.undo())
+        assertEquals(focused.copy(redoCount = 1), Core.info())
         checkFocus()
-        checkEdit(1, marks(1, 2, 4, 2, 2, 1), { Core.flipLayerAt(1, horizontal = false) }, ::checkFocus)
-        checkEdit(1, empty, { Core.clearLayerAt(1) }, ::checkFocus)
+        checkEdit(1, marks(1, 2, 4, 2, 2, 1), { Core.flipLayerAt(1, horizontal = false) }) { checkFocus() }
+        checkEdit(1, empty, { Core.clearLayerAt(1) }) { checkFocus() }
+    }
+
+    private fun selectMask(values: IntArray) {
+        val host = paint.copy(node = LayerNode(maskEnabled = true))
+        assertTrue(Core.replaceDocument(width, height, listOf(host), arrayOf(ink), 0, arrayOf(values)))
+        assertTrue(Core.editNode(0, NodeAction.SelectMask))
+        assertTrue(Core.setSelection(2, 2, 2, 1))
+        assertTrue(Core.info().layers.single().node.maskSelected)
+    }
+
+    private fun coverage(lightX: Int, blackX: Int, pairY: Int, grayX: Int, grayY: Int) =
+        IntArray(width * height) { -1 }.apply {
+            this[pairY * width + lightX] = 0xfffefefe.toInt()
+            this[pairY * width + blackX] = 0xff000000.toInt()
+            this[grayY * width + grayX] = 0xff808080.toInt()
+        }
+
+    @Test fun selectedMaskFlipsAcrossTheFullCanvasOnBothAxes() {
+        // The white default spans the full 7 x 5 canvas. Both axes include the empty margin.
+        selectMask(coverage(2, 6, 2, 3, 4))
+        checkEdit(0, coverage(4, 0, 2, 3, 4), { Core.flipLayerAt(0, horizontal = true) }) {
+            assertContentEquals(ink, pixels(0))
+        }
+        checkEdit(0, coverage(4, 0, 2, 3, 0), { Core.flipLayerAt(0, horizontal = false) }) {
+            assertContentEquals(ink, pixels(0))
+        }
+    }
+
+    @Test fun invertedMaskUsesNonBlackBoundsUntilTheWhiteDefaultIsRestored() {
+        fun inverted(values: IntArray) = IntArray(values.size) { values[it] xor 0x00ffffff }
+        fun checkHost() = assertContentEquals(ink, pixels(0))
+        val initial = coverage(2, 6, 2, 3, 4)
+        selectMask(initial)
+        checkEdit(0, inverted(initial), { Core.editNode(0, NodeAction.InvertMask) }, ::checkHost)
+
+        // Coverage 1 at (2, 2) still counts. The black default leaves bounds [2, 7) x [2, 5).
+        checkEdit(0, inverted(coverage(6, 2, 2, 5, 4)), { Core.flipLayerAt(0, horizontal = true) }, ::checkHost)
+        val reversed = coverage(6, 2, 4, 5, 2)
+        checkEdit(0, inverted(reversed), { Core.flipLayerAt(0, horizontal = false) }, ::checkHost)
+
+        checkEdit(0, reversed, { Core.editNode(0, NodeAction.InvertMask) }, ::checkHost)
+        checkEdit(0, coverage(0, 4, 4, 1, 2), { Core.flipLayerAt(0, horizontal = true) }, ::checkHost)
+    }
+
+    @Test fun disabledOrLockedMasksRejectFlipsWithoutFallingBackToHostPaint() {
+        selectMask(mask)
+        fun checkProtected() {
+            val before = Core.info()
+            assertTrue(before.layers.single().node.maskSelected)
+            assertFalse(Core.flipLayerAt(0, horizontal = true))
+            assertFalse(Core.flipLayerAt(0, horizontal = false))
+            assertEquals(before, Core.info())
+            assertContentEquals(ink, pixels(0))
+            assertContentEquals(mask, pixels(0, mask = true))
+        }
+        assertTrue(Core.editNode(0, NodeAction.EnableMask, 0))
+        checkProtected()
+        assertTrue(Core.editNode(0, NodeAction.EnableMask, 1))
+        assertTrue(Core.editNode(0, NodeAction.LockMask, 1))
+        checkProtected()
+    }
+
+    @Test fun emptyMaskFlipsPreserveTheNextRedoAndSelection() {
+        val white = IntArray(width * height) { -1 }
+        selectMask(white)
+        assertTrue(Core.editNode(0, NodeAction.InvertMask))
+        val inverted = Core.info()
+        assertTrue(Core.undo())
+        val before = Core.info()
+        val selection = Core.selectionRevision()
+        assertTrue(before.canRedo)
+        assertTrue(Core.flipLayerAt(0, horizontal = true))
+        assertTrue(Core.flipLayerAt(0, horizontal = false))
+        assertEquals(before, Core.info())
+        assertEquals(selection, Core.selectionRevision())
+        assertContentEquals(white, pixels(0, mask = true))
+        assertContentEquals(ink, pixels(0))
+        assertTrue(Core.redo())
+        assertEquals(inverted, Core.info())
+        assertContentEquals(IntArray(white.size) { 0xff000000.toInt() }, pixels(0, mask = true))
+        assertContentEquals(ink, pixels(0))
     }
 
     @Test fun clearRemovesHiddenRgbEvenWhenTheEntirePlaneIsTransparent() {

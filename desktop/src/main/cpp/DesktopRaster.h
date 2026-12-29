@@ -71,6 +71,7 @@ public:
     void readRow(int y, Pixel *out) const;
     void putRow(int y, const Pixel *in);
     DirtyRect alphaBounds(bool wholeIfPresent = false) const;
+    DirtyRect maskCoverageBounds() const;
 
     static constexpr int Side = 64;
     int tileStride(int x) const;
@@ -142,6 +143,8 @@ struct Layer {
     bool maskEnabled = true;
     bool maskSelected = false;
     bool maskLocked = false;
+    // New and imported masks start white outside the canvas. History and copies retain inversions.
+    bool maskDefaultBlack = false;
     std::u16string maskName = {}; // Empty keeps the localized default label.
     Mapping mapping = {};
     bool reference = false;

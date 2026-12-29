@@ -84,6 +84,7 @@ bool DesktopRaster::changeMask(int index, NodeAction action, int value, std::u16
         if (!validDimensions(next.width, next.height, next.planeCount() + 1)) return false;
         next.active = index;
         target.maskSelected = true;
+        target.maskDefaultBlack = false;
         target.mask = std::make_shared<Raster>(next.width, next.height, 0xffffffffu);
         break;
     case NodeAction::LockMask:
@@ -102,13 +103,15 @@ bool DesktopRaster::changeMask(int index, NodeAction action, int value, std::u16
         target.maskEnabled = bool(value);
         break;
     case NodeAction::InvertMask:
+        target.maskDefaultBlack = !layer.maskDefaultBlack;
         target.mask = makeRaster(next.width, next.height, [&](int x, int y) {
             return 0xff000000u | ((255 - Layer::coverage(layer.mask->pixel(x, y))) * 0x010101u);
         });
         cost = bytes;
         break;
     case NodeAction::ClearMask:
-        if (isSolid(*layer.mask, 0xffffffffu)) return true;
+        if (!layer.maskDefaultBlack && isSolid(*layer.mask, 0xffffffffu)) return true;
+        target.maskDefaultBlack = false;
         target.mask = std::make_shared<Raster>(next.width, next.height, 0xffffffffu);
         cost = bytes;
         break;
@@ -124,6 +127,7 @@ bool DesktopRaster::changeMask(int index, NodeAction action, int value, std::u16
         target.maskSelected = false;
         target.maskEnabled = true;
         target.maskLocked = false;
+        target.maskDefaultBlack = false;
         target.maskName.clear();
         cost += bytes;
         break;
@@ -204,8 +208,17 @@ bool DesktopRaster::clearLayerAt(int index)
 
 bool DesktopRaster::flipLayerAt(int index, bool horizontal)
 {
-    if (!canEditWholeLayer(index)) return false;
-    return flipLayerRect(index, m_current.layers[index].image->alphaBounds(), horizontal);
+    if (!editable(index)) return false;
+    const auto &layer = m_current.layers[index];
+    if (layer.maskSelected) {
+        // A white default includes the canvas in Krita's exact bounds. With a black default,
+        // only the mask's non-zero coverage defines the axis, independently of the host paint.
+        const auto bounds = layer.maskDefaultBlack ? layer.mask->maskCoverageBounds()
+                                                   : DirtyRect{0, 0, m_current.width, m_current.height};
+        return flipLayerRect(index, bounds, horizontal);
+    }
+    if (layer.alphaLocked) return false;
+    return flipLayerRect(index, layer.image->alphaBounds(), horizontal);
 }
 
 bool DesktopRaster::flipLayer(bool horizontal)
@@ -222,11 +235,18 @@ bool DesktopRaster::flipLayerRect(int index, DirtyRect rect, bool horizontal)
     if (dirtyRectEmpty(rect)) return true;
     const auto &image = *m_current.layers[index].target();
     auto out = std::make_shared<Raster>(image);
-    for (int y = rect.y; y < rect.y + rect.h; ++y) {
-        for (int x = rect.x; x < rect.x + rect.w; ++x) {
-            const auto color = horizontal ? image.pixel(2 * rect.x + rect.w - 1 - x, y)
-                                          : image.pixel(x, 2 * rect.y + rect.h - 1 - y);
-            if (color != image.pixel(x, y)) out->setPixel(x, y, color);
+    // Visit each pair once. Equal pixels keep their shared tiles and do not consume undo history.
+    const int endX = rect.x + (horizontal ? rect.w / 2 : rect.w);
+    const int endY = rect.y + (horizontal ? rect.h : rect.h / 2);
+    for (int y = rect.y; y < endY; ++y) {
+        const int otherY = horizontal ? y : 2 * rect.y + rect.h - 1 - y;
+        for (int x = rect.x; x < endX; ++x) {
+            const int otherX = horizontal ? 2 * rect.x + rect.w - 1 - x : x;
+            const Pixel a = image.pixel(x, y);
+            const Pixel b = image.pixel(otherX, otherY);
+            if (a == b) continue;
+            out->setPixel(x, y, b);
+            out->setPixel(otherX, otherY, a);
         }
     }
     commitLayerAt(index, std::move(out));

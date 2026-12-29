@@ -195,6 +195,22 @@ class DesktopTransparencyMaskTest {
     }
 
     @Test
+    fun invertedMaskKeepsItsBlackPaddingThroughDuplicateAndUndoUntilCleared() {
+        colorLayer()
+        assertTrue(Core.editNode(0, NodeAction.InvertMask))
+        assertTrue(Core.duplicateLayer(0, "Copy"))
+        assertTrue(Core.editNode(1, NodeAction.ClearMask))
+        assertTrue(Core.resizeCanvas(4, 1, 1, 0))
+        assertContentEquals(IntArray(4) { black }, pixels(mask = true))
+        assertContentEquals(IntArray(4) { -1 }, pixels(mask = true, index = 1))
+        assertTrue(Core.undo())
+        assertTrue(Core.undo())
+        assertTrue(Core.resizeCanvas(4, 1, 1, 0))
+        assertContentEquals(IntArray(4) { black }, pixels(mask = true, index = 1))
+        assertContentEquals(intArrayOf(0, red, red, 0), pixels(index = 1))
+    }
+
+    @Test
     fun canvasPaddingRevealsOnlyNewPixelsAndClearRespectsSelection() {
         val layer = LayerInfo(0, "Paint", true, 255, node = LayerNode(maskEnabled = true))
         val ink = IntArray(128) { red }
