@@ -64,8 +64,15 @@ fun StudioWorkspace(
     // Keep the library over the workspace. Once a filter is chosen, PaintingPage gives the HUD
     // the entire canvas, including when a different tab currently covers the studio viewport.
     val adjusting = edit is StudioCanvasFilter && edit.plan != null
+    // Transform handles follow the docked canvas. Expose it while the modal blocks tab switches
+    // and moving floating panels, without persisting a different tab or window order.
+    val transforming = state.studio && edit is StudioCanvasTransform
+    val workspace = state.workspace
+    val displayed = remember(workspace, transforming) {
+        if (transforming) workspace.focus(DockItem.CANVAS) else workspace
+    }
     val status = !adjusting && (state.style.status || state.studio && !state.workspace.visible(DockItem.TOP))
-    val layout: (Workspace) -> Unit = { state.workspace = it }
+    val layout: (Workspace) -> Unit = { if (!transforming) state.workspace = it }
     val tool = state.tool
     val hasFloatPanel = edit != null || !state.quickShape.active && (
         tool.selects || tool.gradient || tool == StudioTool.Fill || tool == StudioTool.EncloseFill ||
@@ -141,10 +148,10 @@ fun StudioWorkspace(
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
                     DockWorkspace(
-                        state.workspace, layout, { labels[it].orEmpty() }, toolCount = state.style.pinnedTools.size + 1,
+                        displayed, layout, { labels[it].orEmpty() }, toolCount = state.style.pinnedTools.size + 1,
                         modifier = if (!state.studio && state.quickShape.active) Modifier.zIndex(1900f) else Modifier,
                         cursors = cursors, canvasOnly = !state.studio || adjusting,
-                        raiseCanvas = state.quickShape.active, panels = panels,
+                        raiseCanvas = state.quickShape.active || transforming, panels = panels,
                         temporaryColor = state.windows.temporaryColor.takeIf { state.studio && !adjusting },
                         content = panel,
                     )
