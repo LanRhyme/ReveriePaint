@@ -2,21 +2,16 @@
 package com.reverie.paint.studio.home
 
 import com.reverie.paint.studio.paintingPlural
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
@@ -123,6 +118,7 @@ fun HomeGallery(
     onOpenAt: ((HomeArtwork, Rect?, Offset) -> Unit)? = null,
     menuWaveEnabled: Boolean = false,
     isGalleryActive: () -> Boolean = { true },
+    headerGlass: GalleryHeaderGlass = rememberGalleryHeaderGlass(),
 ) {
     val colors = homePalette()
     val current = folders.current
@@ -232,10 +228,7 @@ fun HomeGallery(
         }
     }
 
-    val capsule: @Composable () -> Modifier = {
-        Modifier.shadow(16.dp, CircleShape).clip(CircleShape)
-            .background(colors.panel.copy(alpha = .94f)).border(.75.dp, studioHairlineBrush(colors), CircleShape)
-    }
+    val capsule: @Composable () -> Modifier = { headerGlass.capsule(colors) }
 
     val proposed = if (creating || drag.targets.artwork != null) nextFolderName(folders) else ""
     BoxWithConstraints(modifier.fillMaxSize().onGloballyPositioned { drag.origin = it.positionInRoot() }) {
@@ -351,7 +344,7 @@ fun HomeGallery(
             RevoTopRightScrollIndicator(gridState = frame.grid, topPadding = GALLERY_TOP + 6.dp, endPadding = 6.dp)
         }
         GalleryFolderTransition(
-            page, folderOrigin, { it.drag.parent }, gridMotion.gallerySingleTouch(selecting),
+            page, folderOrigin, { it.drag.parent }, gridMotion.then(headerGlass.gridSource).gallerySingleTouch(selecting),
         ) { frame ->
             if (frame.entries.isEmpty()) {
                 GalleryEmptyState(
@@ -363,9 +356,7 @@ fun HomeGallery(
             }
         }
 
-        val scrolled by remember(grid) {
-            derivedStateOf { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 0 }
-        }
+        val scrolled by rememberGalleryScrolled(grid)
         GalleryHeader(
             modifier = headerMotion,
             isWide = layout.isTabletWidth, cardSize = preferences.cardSize, showMeta = preferences.showMeta,

@@ -16,5 +16,5 @@
     <string name="theme_home_shader_follow_artwork_title">從焦點畫作擷取氛圍色</string>
     <string name="theme_home_shader_follow_artwork_desc">開啟後會隨焦點畫作自動取色；關閉則嚴格跟隨目前主題色</string>
     <string name="theme_home_shader_auto_disabled_toast">偵測到動態背景掉幀，已自動關閉以維持流暢度，可在主題設定重新開啟</string>
-    <string name="theme_blur_desktop_desc">為首頁、畫廊和設定頁的底部導覽列啟用背景模糊</string>
+    <string name="theme_blur_desktop_desc">模糊畫廊頂欄以及首頁、畫廊和設定頁底部導覽列的背景</string>
 </resources>

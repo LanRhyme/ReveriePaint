@@ -16,5 +16,5 @@
     <string name="theme_home_shader_follow_artwork_title">フォーカス作品から配色を抽出</string>
     <string name="theme_home_shader_follow_artwork_desc">オンにするとフォーカス中の作品から色を自動抽出します。オフの場合は現在のテーマカラーに従います</string>
     <string name="theme_home_shader_auto_disabled_toast">フレーム落ちを検出したため、アニメーション背景を自動でオフにしました。テーマ設定から再び有効にできます</string>
-    <string name="theme_blur_desktop_desc">ホーム、ギャラリー、設定で下部ナビゲーションバーの背景をぼかします</string>
+    <string name="theme_blur_desktop_desc">ギャラリーの上部バーと、ホーム、ギャラリー、設定の下部ナビゲーションバーの背景をぼかします</string>
 </resources>

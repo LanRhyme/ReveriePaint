@@ -16,5 +16,5 @@
     <string name="theme_home_shader_follow_artwork_title">从焦点画作里叼点颜色出来喵</string>
     <string name="theme_home_shader_follow_artwork_desc">打开就跟着焦点画作自动取色喵；关掉就乖乖跟当前主题色走</string>
     <string name="theme_home_shader_auto_disabled_toast">发现动态背景掉帧，先帮你关掉了喵，想开的话去主题设置里再打开</string>
-    <string name="theme_blur_desktop_desc">让主页、画廊与设置页的底部导航栏有毛玻璃效果喵</string>
+    <string name="theme_blur_desktop_desc">让画廊顶栏和主页、画廊、设置页的底部导航栏都有毛玻璃效果喵</string>
 </resources>

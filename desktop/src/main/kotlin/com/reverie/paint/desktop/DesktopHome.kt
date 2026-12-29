@@ -258,10 +258,11 @@ internal fun DesktopHome(controller: DesktopController, returning: Boolean, cove
                 else -> DesktopSettings(controller, artworks, initialPage) { controller.tab = controller.backRootTab }
             }
         }
+        val headerGlass = rememberGalleryHeaderGlass()
         val gallery: @Composable (Modifier, Modifier) -> Unit = { gridMotion, headerMotion ->
             HomeGallery(
                 artworks, thumbnail, open, create, onImport = importGallery,
-                gridMotion = gridMotion, headerMotion = headerMotion,
+                gridMotion = gridMotion, headerMotion = headerMotion, headerGlass = headerGlass,
                 onOpenAt = { item, rect, focus -> controller.open(File(item.key), rect, focus) },
                 menuWaveEnabled = state.canvasWaveEnabled(),
                 isGalleryActive = { controller.homeTab == 1 && !controller.painting && !covered && !returning },
@@ -297,7 +298,11 @@ internal fun DesktopHome(controller: DesktopController, returning: Boolean, cove
         }
         val compact = maxWidth < 440.dp
         RevoGlassHost(Modifier.fillMaxSize(), background = {
-            DesktopWallpaperLayer(controller)
+            if (prefs.wallpaper.image != null) {
+                Box(Modifier.matchParentSize().then(headerGlass.wallpaperSource)) {
+                    DesktopWallpaperLayer(controller)
+                }
+            }
             HomeTabs(selection, gallery, tabs)
         }) {
             if (selection == 0 || selection == 1) {

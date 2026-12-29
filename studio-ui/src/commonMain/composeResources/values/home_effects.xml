@@ -16,5 +16,5 @@
     <string name="theme_home_shader_follow_artwork_title">Sample artwork palette</string>
     <string name="theme_home_shader_follow_artwork_desc">Blend backdrop glow from your focal artwork instead of strictly following theme colors</string>
     <string name="theme_home_shader_auto_disabled_toast">Animated backdrop was disabled due to frame drops; you can re-enable it in Theme settings</string>
-    <string name="theme_blur_desktop_desc">Blur the content behind the bottom navigation bar on Home, Gallery and Settings</string>
+    <string name="theme_blur_desktop_desc">Blur the gallery header and the bottom navigation bar on Home, Gallery and Settings</string>
 </resources>

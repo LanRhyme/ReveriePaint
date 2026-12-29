@@ -15,6 +15,12 @@ import top.reverienook.revo.ui.*
 val GALLERY_TOP = 72.dp
 val GALLERY_BOTTOM = 110.dp
 
+/** Match the Android header's 16 physical pixel threshold, including on high density screens. */
+@Composable
+fun rememberGalleryScrolled(grid: LazyGridState): State<Boolean> = remember(grid) {
+    derivedStateOf { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 16 }
+}
+
 class GalleryLayout(val cardSize: String, containerWidth: Dp) {
     val isTabletWidth = containerWidth >= 600.dp
     val horizontalPadding = when (cardSize) {

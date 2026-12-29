@@ -16,5 +16,5 @@
     <string name="theme_home_shader_follow_artwork_title">从焦点画作提取氛围色</string>
     <string name="theme_home_shader_follow_artwork_desc">开启后随焦点画作自动取色；关闭则严格跟随当前主题色</string>
     <string name="theme_home_shader_auto_disabled_toast">检测到动态背景掉帧，已自动关闭以保证流畅度，可在主题设置重新开启</string>
-    <string name="theme_blur_desktop_desc">为主页、画廊与设置页的底部导航栏启用背景模糊</string>
+    <string name="theme_blur_desktop_desc">模糊画廊顶栏以及主页、画廊和设置页底部导航栏的背景</string>
 </resources>

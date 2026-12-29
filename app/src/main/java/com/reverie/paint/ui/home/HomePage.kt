@@ -500,11 +500,7 @@ fun HomePage(vm: PaintViewModel) {
     val homeBgBitmap = rememberHomeWallpaper(vm)
     val hasCustomBg = homeBgBitmap != null && vm.homeCustomBgEnabled
     val activeGridState = if (currentFolder == null) rootGridState else folderGridState
-    val isGalleryScrolled by remember(activeGridState) {
-        derivedStateOf {
-            activeGridState.firstVisibleItemIndex > 0 || activeGridState.firstVisibleItemScrollOffset > 16
-        }
-    }
+    val isGalleryScrolled by rememberGalleryScrolled(activeGridState)
 
     val shaderAutoDisabledMsg = stringResource(R.string.theme_home_shader_auto_disabled_toast)
     LaunchedEffect(vm.homeShaderAutoDisabledNoticePending) {
