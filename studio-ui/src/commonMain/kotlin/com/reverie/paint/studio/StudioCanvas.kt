@@ -65,6 +65,11 @@ interface CanvasInput {
     fun selectLayerAtPoint(anchor: Offset, x: Float, y: Float) {}
     fun move(x: Float, y: Float, pressure: Float, time: Long = 0L)
     fun up()
+    /** Finish immediately. Only hosts that can safely retract this exact tap opt in. */
+    fun upForDoubleTap(): CanvasTap? {
+        up()
+        return null
+    }
     fun cancel()
 }
 
@@ -289,7 +294,7 @@ internal fun rememberChecker(): Brush {
     }
 }
 
-private enum class Gesture { None, LayerPick, Pan, Rotate, HoldRotate, Zoom, Size, Guide, Pending, Draw }
+private enum class Gesture { None, Captured, Pan, Rotate, HoldRotate, Zoom, Size, Guide, Pending, Draw }
 
 /** Keep only the original sample. Crossing the screen-space slop starts the stroke at that point. */
 internal class PendingCanvasPress(
@@ -326,6 +331,7 @@ private fun Modifier.canvasInput(
         var pressure = 1f
         var adjusting = false
         var wandSeed: Offset? = null
+        val taps = state.keyboard.taps
         val pinch = QuickShapeViewportGesture()
         var navigatingShape = false
         var navigation: CanvasPinch? = null
@@ -337,6 +343,7 @@ private fun Modifier.canvasInput(
             viewport.screenToDoc(sample.x, sample.y, doc)
         }
         fun cancelDraw() {
+            taps.cancel()
             guide = null
             longPicking = false
             if (gesture != Gesture.Draw) return
@@ -364,8 +371,9 @@ private fun Modifier.canvasInput(
                             continue
                         }
                         state.keyboard.pendingPress = null
+                        taps.cancel()
                         if (pending.action == CanvasLongPress.SelectLayer) {
-                            gesture = Gesture.LayerPick
+                            gesture = Gesture.Captured
                             cursor.clear()
                             state.pickAtCanvasPoint(input, pending.point)
                             continue
@@ -383,7 +391,7 @@ private fun Modifier.canvasInput(
                         gesture = Gesture.Draw
                         continue
                     }
-                    if (gesture == Gesture.LayerPick) {
+                    if (gesture == Gesture.Captured) {
                         if (event.changes.none { it.pressed } || !state.keyboard.contact) {
                             gesture = Gesture.None
                             state.keyboard.up()
@@ -498,6 +506,7 @@ private fun Modifier.canvasInput(
                             state.keyboard.zoomPoint(point.x, point.y, lifted = change.changedToUp())
                     }
                     if (event.type == PointerEventType.Scroll) {
+                        taps.cancel()
                         val scroll = change.scrollDelta.y
                         if (gesture == Gesture.None) {
                             viewport.scroll(scroll, state.appearance.gestures.wheelPercent, point.x, point.y)
@@ -513,10 +522,11 @@ private fun Modifier.canvasInput(
                         val pickingLayer = state.layerHit.waiting
                         state.layerHit.cancelRequest()
                         if (pickingLayer) {
+                            taps.cancel()
                             state.actions.message = null
                             state.keyboard.down(state.tool)
                             cursor.clear()
-                            gesture = Gesture.LayerPick
+                            gesture = Gesture.Captured
                             state.pickAtCanvasPoint(input, point)
                             change.consume()
                             continue
@@ -531,6 +541,7 @@ private fun Modifier.canvasInput(
                             keys.isAltPressed, keys.isCtrlPressed || keys.isMetaPressed, keys.isShiftPressed,
                         ) else DragAction.OFF
                         if (action == DragAction.SIZE) {
+                            taps.cancel()
                             if (event.changes.any { it.id != pointer && it.pressed }) continue
                             state.keyboard.beginSizeDrag(point.x, density)
                             gesture = Gesture.Size
@@ -557,6 +568,7 @@ private fun Modifier.canvasInput(
                         ) {
                             guide = StudioGuideDrag.begin(state, point, density)
                             if (guide != null) {
+                                taps.cancel()
                                 state.keyboard.down(tool)
                                 gesture = Gesture.Guide
                                 cursor.clear()
@@ -565,6 +577,17 @@ private fun Modifier.canvasInput(
                             }
                         }
                         state.keyboard.down(tool)
+                        if (primary && action == DragAction.OFF && tool.usesBrushCursor &&
+                            !outside && event.changes.size == 1 && !keys.isAltPressed && !keys.isCtrlPressed &&
+                            !keys.isMetaPressed && !keys.isShiftPressed
+                        ) {
+                            if (taps.press(state, input, change, event, density)) {
+                                gesture = Gesture.Captured
+                                cursor.clear()
+                                change.consume()
+                                continue
+                            }
+                        } else taps.cancel()
                         gesture = if (tool == StudioTool.Zoom) {
                             zoom = if (viewport.locked) null
                             else CanvasZoomDrag(viewport, point, change.uptimeMillis, density)
@@ -670,7 +693,7 @@ private fun Modifier.canvasInput(
                                 }
                                 drag.finish()
                             }
-                            input.up()
+                            taps.release(state, input, change, density)
                         }
                         state.keyboard.up()
                         longPicking = false

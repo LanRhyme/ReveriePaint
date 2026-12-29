@@ -2785,7 +2785,6 @@
     <string name="gesture_screenshot_tip">提示：若裝置系統開啟了「三指下滑截圖」，可能會攔截三指下滑，建議改用「單指點選與滑動」或「四指輕點」</string>
     <string name="gesture_conflict_toast">手勢「%1$s」已從「%2$s」切換至「%3$s」</string>
     <string name="gesture_touch_slide_warning">已開啟單指點選與滑動，單指平移畫布已自動停用</string>
-    <string name="gesture_reset_defaults_done">已恢復預設手勢設定</string>
 
     <string name="gesture_action_quick_menu">快捷選單</string>
     <string name="gesture_action_quick_menu_desc">撥出六鍵懸浮快捷編輯選單</string>
@@ -2795,16 +2794,12 @@
     <string name="gesture_action_redo_desc">恢復上一筆被撤銷的操作</string>
     <string name="gesture_action_fullscreen">全屏純淨模式</string>
     <string name="gesture_action_fullscreen_desc">隱藏或顯示所有頂欄與工具面板</string>
-    <string name="gesture_action_fit_canvas">快速適應畫布</string>
-    <string name="gesture_action_fit_canvas_desc">將畫布檢視居中並縮放至適合螢幕</string>
     <string name="gesture_action_clear_layer">清除當前圖層</string>
     <string name="gesture_action_clear_layer_desc">快速清空當前選中圖層內容</string>
     <string name="gesture_action_flip_canvas_h">水平翻轉畫布</string>
     <string name="gesture_action_flip_canvas_h_desc">臨時水平鏡像翻轉畫布視圖</string>
     <string name="gesture_action_flip_canvas_v">垂直翻轉畫布</string>
     <string name="gesture_action_flip_canvas_v_desc">臨時垂直鏡像翻轉畫布視圖</string>
-    <string name="gesture_action_reset_rotation">重置畫布旋轉</string>
-    <string name="gesture_action_reset_rotation_desc">將畫布旋轉角度重設至 0 度</string>
     <string name="gesture_action_toggle_eraser">切換畫筆/橡皮擦</string>
     <string name="gesture_action_toggle_eraser_desc">在目前畫筆與橡皮擦工具之間快速切換</string>
     <string name="gesture_action_new_layer">新建圖層</string>
@@ -2825,7 +2820,6 @@
 
     <string name="gesture_trigger_single_finger_touch_slide">單指點選與滑動</string>
     <string name="gesture_trigger_single_finger_touch_slide_desc">手指觸屏展開選單，划向目標方向直接盲操觸發；單擊仍可常駐展示（將停用單指平移畫布）</string>
-    <string name="gesture_trigger_single_finger_double_tap">單指按兩下</string>
     <string name="gesture_trigger_two_finger_tap">雙指輕點</string>
     <string name="gesture_trigger_two_finger_double_tap">雙指雙擊</string>
     <string name="gesture_trigger_two_finger_long_press">雙指長按</string>

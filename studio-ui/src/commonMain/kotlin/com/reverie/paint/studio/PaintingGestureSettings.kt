@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.RotationSnap
 import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
@@ -96,25 +98,37 @@ internal fun StudioGestureSettings(state: StudioState, back: () -> Unit) {
     val appearance = state.appearance
     val options = appearance.gestures
     val colors = RevoTheme.colors
-    StudioGearSubPage(stringResource(Res.string.settings_gestures), back) {
-        SettingsCard {
-            val range = CanvasGestureOptions.wheelRange
-            GestureSlider(
-                stringResource(Res.string.settings_wheel_sensitivity),
-                options.wheelPercent.toFloat(), range.first.toFloat()..range.last.toFloat(),
-                { appearance.gestures = appearance.gestures.copy(wheelPercent = it.roundToInt().coerceIn(range)) },
-            ) {
-                Text("${options.wheelPercent}%", color = colors.accent, fontSize = 12.sp)
+    var reset by remember { mutableStateOf(false) }
+    var revision by remember { mutableLongStateOf(0L) }
+    Box {
+        StudioGearSubPage(stringResource(Res.string.settings_gestures), back) {
+            SettingsCard {
+                val range = CanvasGestureOptions.wheelRange
+                GestureSlider(
+                    stringResource(Res.string.settings_wheel_sensitivity),
+                    options.wheelPercent.toFloat(), range.first.toFloat()..range.last.toFloat(),
+                    { appearance.gestures = appearance.gestures.copy(wheelPercent = it.roundToInt().coerceIn(range)) },
+                ) {
+                    Text("${options.wheelPercent}%", color = colors.accent, fontSize = 12.sp)
+                }
+                Text(stringResource(Res.string.settings_wheel_hint), color = colors.subText, fontSize = 11.sp)
             }
-            Text(stringResource(Res.string.settings_wheel_hint), color = colors.subText, fontSize = 11.sp)
+            SettingsCard { StudioRotationSettings(state) }
+            PaintingGestureMappings(onReset = {
+                appearance.gestures = CanvasGestureOptions()
+                state.sampling.longPressAction = CanvasLongPress.Eyedropper
+                state.sampling.doubleTapAction = CanvasDoubleTap.SelectLayer
+                reset = true
+                revision++
+            }) {
+                StudioSingleFingerSettings(state.sampling)
+            }
         }
-        SettingsCard { StudioRotationSettings(state) }
-        PaintingGestureMappings(onReset = {
-            appearance.gestures = CanvasGestureOptions()
-            state.sampling.longPressAction = CanvasLongPress.Eyedropper
-        }) {
-            StudioLongPressSetting(state.sampling)
-        }
+        PaintingActionToast<DrawableResource>(
+            if (reset) stringResource(Res.string.gesture_reset_defaults_done) else null,
+            null, revision, onTimeout = { reset = false }, painter = { painterResource(it) },
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
     }
 }
 
@@ -279,44 +293,94 @@ fun PaintingGestureActionOption(
     }
 }
 
-private val CanvasLongPress.label get() = when (this) {
-    CanvasLongPress.SelectLayer -> Res.string.gesture_action_select_layer_at_point
-    CanvasLongPress.Eyedropper -> Res.string.gesture_action_eyedropper
-    CanvasLongPress.RotateHold -> Res.string.gesture_action_rotate_hold
-    CanvasLongPress.None -> Res.string.gesture_action_none
+private enum class GestureChoice(
+    val label: StringResource,
+    val description: StringResource,
+    val icon: DrawableResource,
+) {
+    SelectLayer(
+        Res.string.gesture_action_select_layer_at_point, Res.string.gesture_action_select_layer_at_point_desc,
+        Res.drawable.ic_layers,
+    ),
+    Eyedropper(Res.string.gesture_action_eyedropper, Res.string.gesture_action_eyedropper_desc, Res.drawable.ic_picker),
+    RotateHold(
+        Res.string.gesture_action_rotate_hold, Res.string.gesture_action_rotate_hold_desc, Res.drawable.ic_rotate_cw,
+    ),
+    FitCanvas(Res.string.gesture_action_fit_canvas, Res.string.gesture_action_fit_canvas_desc, Res.drawable.ic_refresh),
+    ResetRotation(
+        Res.string.gesture_action_reset_rotation, Res.string.gesture_action_reset_rotation_desc,
+        Res.drawable.ic_rotate_cw,
+    ),
+    None(Res.string.gesture_action_none, Res.string.gesture_action_none, Res.drawable.ic_x),
 }
 
-private val CanvasLongPress.description get() = when (this) {
-    CanvasLongPress.SelectLayer -> Res.string.gesture_layer_pick_hold_desc
-    CanvasLongPress.Eyedropper -> Res.string.gesture_action_eyedropper_desc
-    CanvasLongPress.RotateHold -> Res.string.gesture_action_rotate_hold_desc
-    CanvasLongPress.None -> Res.string.gesture_action_none
+private val CanvasLongPress.choice get() = when (this) {
+    CanvasLongPress.SelectLayer -> GestureChoice.SelectLayer
+    CanvasLongPress.Eyedropper -> GestureChoice.Eyedropper
+    CanvasLongPress.RotateHold -> GestureChoice.RotateHold
+    CanvasLongPress.None -> GestureChoice.None
 }
 
-private val CanvasLongPress.icon get() = when (this) {
-    CanvasLongPress.SelectLayer -> Res.drawable.ic_layers
-    CanvasLongPress.Eyedropper -> Res.drawable.ic_picker
-    CanvasLongPress.RotateHold -> Res.drawable.ic_rotate_cw
-    CanvasLongPress.None -> Res.drawable.ic_x
+private val CanvasDoubleTap.choice get() = when (this) {
+    CanvasDoubleTap.SelectLayer -> GestureChoice.SelectLayer
+    CanvasDoubleTap.Eyedropper -> GestureChoice.Eyedropper
+    CanvasDoubleTap.FitCanvas -> GestureChoice.FitCanvas
+    CanvasDoubleTap.ResetRotation -> GestureChoice.ResetRotation
+    CanvasDoubleTap.None -> GestureChoice.None
 }
 
 @Composable
-private fun StudioLongPressSetting(sampling: StudioSampling) {
+private fun StudioSingleFingerSettings(sampling: StudioSampling) {
+    val hold = stringResource(Res.string.gesture_trigger_single_finger_long_press)
+    val tap = stringResource(Res.string.gesture_trigger_single_finger_double_tap)
+    val holdActions = remember {
+        listOf(
+            CanvasLongPress.Eyedropper, CanvasLongPress.SelectLayer, CanvasLongPress.RotateHold, CanvasLongPress.None,
+        )
+    }
+    // GestureConfig.getTrigger returns the first binding, even when the action is assigned twice.
+    fun boundTrigger(option: GestureChoice): String? = when (option) {
+        GestureChoice.None -> null
+        sampling.longPressAction.choice -> hold
+        sampling.doubleTapAction.choice -> tap
+        else -> null
+    }
+    StudioGestureSetting(
+        hold, sampling.longPressAction, holdActions, CanvasLongPress::choice, ::boundTrigger,
+    ) { sampling.longPressAction = it }
+    SettingsInnerDivider()
+    StudioGestureSetting(
+        tap, sampling.doubleTapAction, CanvasDoubleTap.entries, CanvasDoubleTap::choice, ::boundTrigger,
+    ) { sampling.doubleTapAction = it }
+}
+
+@Composable
+private fun <T> StudioGestureSetting(
+    trigger: String,
+    current: T,
+    actions: List<T>,
+    choice: (T) -> GestureChoice,
+    boundTrigger: (GestureChoice) -> String?,
+    onSelect: (T) -> Unit,
+) {
     var choosing by remember { mutableStateOf(false) }
-    val trigger = stringResource(Res.string.gesture_trigger_single_finger_long_press)
-    val current = sampling.longPressAction
+    val selected = choice(current)
     PaintingGestureTrigger(
-        trigger, stringResource(current.label),
-        if (current == CanvasLongPress.None) null else painterResource(current.icon),
+        trigger, stringResource(selected.label),
+        if (selected == GestureChoice.None) null else painterResource(selected.icon),
     ) { choosing = true }
     if (choosing) {
         PaintingGestureActionPicker(trigger, onDismiss = { choosing = false }) {
-            for (action in listOf(CanvasLongPress.Eyedropper, CanvasLongPress.SelectLayer, CanvasLongPress.RotateHold, CanvasLongPress.None)) {
+            for (action in actions) {
+                val option = choice(action)
+                val description = if (action == CanvasLongPress.SelectLayer) Res.string.gesture_layer_pick_hold_desc
+                else option.description
                 PaintingGestureActionOption(
-                    stringResource(action.label), stringResource(action.description), painterResource(action.icon),
+                    stringResource(option.label), stringResource(description), painterResource(option.icon),
                     selected = current == action,
+                    otherTrigger = boundTrigger(option)?.takeUnless { it == trigger },
                 ) {
-                    sampling.longPressAction = action
+                    onSelect(action)
                     choosing = false
                 }
             }

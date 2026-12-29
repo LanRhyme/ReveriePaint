@@ -30,6 +30,7 @@ import com.reverie.paint.model.StrokeFilterOptions
 import com.reverie.paint.model.workspace.*
 import com.reverie.paint.model.workspace.DockItem.*
 import com.reverie.paint.studio.BrushTip
+import com.reverie.paint.studio.CanvasDoubleTap
 import com.reverie.paint.studio.CanvasLongPress
 import com.reverie.paint.studio.Command
 import com.reverie.paint.studio.FrameDisplay
@@ -198,6 +199,24 @@ class DesktopPreferencesTest {
             assertContains(file.readText(), "canvas_long_press_action=${action.id}")
             assertContains(file.readText(), "long_press_eyedropper_enabled=${action == CanvasLongPress.Eyedropper}")
             assertEquals(action, restore().sampling.longPressAction)
+        }
+    }
+
+    @Test fun doubleTapDefaultsToLayerSelectionAndPersistsIndependentlyOfLongPress() {
+        fun restore() = StudioState().also(DesktopPreferences(root)::restore)
+        file.writeText("version=1\ncanvas_long_press_action=select_layer_at_point\n")
+        val state = restore()
+        assertEquals(CanvasDoubleTap.SelectLayer, state.sampling.doubleTapAction)
+        assertEquals(CanvasLongPress.SelectLayer, state.sampling.longPressAction)
+        file.appendText("canvas_double_tap_action=future_action\n")
+        assertEquals(CanvasDoubleTap.SelectLayer, restore().sampling.doubleTapAction)
+        for (action in CanvasDoubleTap.entries) {
+            state.sampling.doubleTapAction = action
+            DesktopPreferences(root).save(state)
+            assertContains(file.readText(), "canvas_double_tap_action=${action.id}")
+            val restored = restore().sampling
+            assertEquals(action, restored.doubleTapAction)
+            assertEquals(CanvasLongPress.SelectLayer, restored.longPressAction)
         }
     }
 

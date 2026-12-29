@@ -4056,7 +4056,6 @@
     <string name="gesture_screenshot_tip">Tip: If system 3-finger screenshot is enabled, it may intercept 3-finger swipe down. Try using Touch &amp; Slide or 4-finger tap</string>
     <string name="gesture_conflict_toast">Gesture \"%1$s\" reassigned from \"%2$s\" to \"%3$s\"</string>
     <string name="gesture_touch_slide_warning">Single-finger touch &amp; slide enabled; single-finger canvas pan disabled</string>
-    <string name="gesture_reset_defaults_done">Gestures reset to default</string>
 
     <string name="gesture_action_quick_menu">Quick Menu</string>
     <string name="gesture_action_quick_menu_desc">Open radial floating quick edit menu</string>
@@ -4066,16 +4065,12 @@
     <string name="gesture_action_redo_desc">Redo last undone stroke</string>
     <string name="gesture_action_fullscreen">Fullscreen Mode</string>
     <string name="gesture_action_fullscreen_desc">Toggle visibility of all bars and panels</string>
-    <string name="gesture_action_fit_canvas">Fit Canvas</string>
-    <string name="gesture_action_fit_canvas_desc">Center and scale canvas view to fit screen</string>
     <string name="gesture_action_clear_layer">Clear Layer</string>
     <string name="gesture_action_clear_layer_desc">Quickly clear current layer content</string>
     <string name="gesture_action_flip_canvas_h">Flip Canvas Horizontally</string>
     <string name="gesture_action_flip_canvas_h_desc">Temporarily flip canvas view horizontally</string>
     <string name="gesture_action_flip_canvas_v">Flip Canvas Vertically</string>
     <string name="gesture_action_flip_canvas_v_desc">Temporarily flip canvas view vertically</string>
-    <string name="gesture_action_reset_rotation">Reset Canvas Rotation</string>
-    <string name="gesture_action_reset_rotation_desc">Reset canvas rotation angle back to 0 degrees</string>
     <string name="gesture_action_toggle_eraser">Toggle Eraser</string>
     <string name="gesture_action_toggle_eraser_desc">Quickly switch between brush and eraser tools</string>
     <string name="gesture_action_new_layer">New Layer</string>
@@ -4096,7 +4091,6 @@
 
     <string name="gesture_trigger_single_finger_touch_slide">Touch &amp; Slide</string>
     <string name="gesture_trigger_single_finger_touch_slide_desc">Touch to summon menu, slide in direction to trigger instantly; tap stays open (disables single-finger canvas pan)</string>
-    <string name="gesture_trigger_single_finger_double_tap">Single-Finger Double Tap</string>
     <string name="gesture_trigger_two_finger_tap">Two-Finger Tap</string>
     <string name="gesture_trigger_two_finger_double_tap">Two-Finger Double Tap</string>
     <string name="gesture_trigger_two_finger_long_press">Two-Finger Long Press</string>

@@ -14,6 +14,7 @@ import com.reverie.paint.studio.home.PaintingPanelDisplay
 import com.reverie.paint.model.backup.BackupCategory.*
 import com.reverie.paint.model.backup.SettingsBackup
 import com.reverie.paint.model.workspace.WorkspaceMode
+import com.reverie.paint.studio.CanvasDoubleTap
 import com.reverie.paint.studio.CanvasGestureOptions
 import com.reverie.paint.studio.CanvasLongPress
 import com.reverie.paint.studio.Command
@@ -235,15 +236,17 @@ class DesktopSettingsBackupTest {
         assertEquals(options.copy(delayMs = 1200), options.restored(invalid))
     }
 
-    @Test fun longPressAndSensitivityRoundTripOnlyWithSettingsWithoutReplacingAndroidGestureBindings() {
+    @Test fun gestureActionsAndSensitivityRoundTripOnlyWithSettingsWithoutReplacingAndroidGestureBindings() {
         val original = StudioState().apply {
             sampling.longPressAction = CanvasLongPress.RotateHold
+            sampling.doubleTapAction = CanvasDoubleTap.ResetRotation
             sampling.sensitivity = 5
         }
         val backup = original.captureSettingsBackup(emptyList())
         file.outputStream().use { backup.write(it, SettingsBackup.supported) }
         val decoded = SettingsBackup.read(file)
         assertEquals("rotate_hold", decoded.settings["canvas_long_press_action"])
+        assertEquals("reset_rotation", decoded.settings["canvas_double_tap_action"])
         assertFalse("gestureConfig" in decoded.settings)
         assertFalse("longPressEyedropperEnabled" in decoded.settings)
         val plan = PreparedSettingsBackup(decoded)
@@ -251,13 +254,16 @@ class DesktopSettingsBackupTest {
         val target = StudioState()
         plan.apply(setOf(SHORTCUTS_STYLUS), target, prefs)
         assertEquals(CanvasLongPress.Eyedropper, target.sampling.longPressAction)
+        assertEquals(CanvasDoubleTap.SelectLayer, target.sampling.doubleTapAction)
         assertEquals(3, target.sampling.sensitivity)
         plan.apply(setOf(SETTINGS_LAYOUT), target, prefs)
         assertEquals(CanvasLongPress.RotateHold, target.sampling.longPressAction)
+        assertEquals(CanvasDoubleTap.ResetRotation, target.sampling.doubleTapAction)
         assertEquals(5, target.sampling.sensitivity)
         prefs.save(target)
         val reopened = StudioState().also(DesktopPreferences(root)::restore)
         assertEquals(CanvasLongPress.RotateHold, reopened.sampling.longPressAction)
+        assertEquals(CanvasDoubleTap.ResetRotation, reopened.sampling.doubleTapAction)
         assertEquals(5, reopened.sampling.sensitivity)
     }
 
@@ -284,6 +290,31 @@ class DesktopSettingsBackupTest {
         assertEquals(5, target.sampling.sensitivity)
         assertEquals(CanvasLongPress.RotateHold, restore("canvas_long_press_action" to "future", "pixel_grid" to true))
         assertEquals(CanvasLongPress.None, restore("gestureConfig" to "$hold:none"))
+    }
+
+    @Test fun androidDoubleTapRestoresBothMappingFormatsWithoutResettingUnrelatedBindings() {
+        val target = StudioState()
+        val tap = "single_finger_double_tap"
+        val hold = "single_finger_long_press"
+        fun restore(vararg entries: Pair<String, Any>): CanvasDoubleTap {
+            val plan = PreparedSettingsBackup(SettingsBackup(settings = mapOf(*entries)))
+            assertEquals(setOf(SETTINGS_LAYOUT), plan.categories)
+            plan.apply(plan.categories, target, DesktopPreferences(root))
+            return target.sampling.doubleTapAction
+        }
+        assertEquals(CanvasDoubleTap.FitCanvas, restore("gestureConfig" to "fit_canvas:$tap;$tap:invalid:entry"))
+        assertEquals(CanvasLongPress.Eyedropper, target.sampling.longPressAction)
+        assertEquals(CanvasDoubleTap.Eyedropper, restore("gestureConfig" to "$tap:eyedropper;$hold:eyedropper"))
+        assertEquals(CanvasLongPress.Eyedropper, target.sampling.longPressAction)
+        assertEquals(CanvasDoubleTap.Eyedropper, restore("longPressEyedropperEnabled" to false))
+        assertEquals(CanvasLongPress.None, target.sampling.longPressAction)
+        assertEquals(CanvasDoubleTap.Eyedropper, restore("canvas_long_press_action" to "rotate_hold"))
+        assertEquals(CanvasLongPress.RotateHold, target.sampling.longPressAction)
+        assertEquals(CanvasDoubleTap.None, restore("gestureConfig" to "$tap:fit_canvas;$tap:none"))
+        assertEquals(CanvasDoubleTap.None, restore("gestureConfig" to "$tap:rotate_hold", "pixel_grid" to true))
+        assertEquals(CanvasDoubleTap.None, restore("canvas_double_tap_action" to "future", "pixel_grid" to false))
+        assertEquals(CanvasDoubleTap.SelectLayer, restore("gestureConfig" to "$tap:select_layer_at_point"))
+        assertEquals(CanvasLongPress.RotateHold, target.sampling.longPressAction)
     }
 
     @Test fun androidSecondaryBrushColorImportsWithoutReplacingTheForegroundOrComparisonColor() {

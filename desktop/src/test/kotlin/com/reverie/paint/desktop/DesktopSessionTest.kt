@@ -4344,6 +4344,100 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun doubleTapRetractsOnlyTheUpperDotBeforePickingEvenWhenPublicationIsPending() {
+        edit {
+            state.color = Color.Red
+            state.diameter = 16f
+            down(32f, 36f, 1f, StudioTool.Brush)
+            up()
+        }
+        edit { command(Command.AddLayer) }
+        val picked = CountDownLatch(1)
+        val anchor = Offset(80f, 72f)
+        var calls = 0
+        var onEdt = false
+        // Both presses occur in the same EDT turn. No worker frame can have been published yet.
+        event {
+            state.color = Color.Blue
+            session.down(32f, 36f, 1f, StudioTool.Brush)
+            val first = session.upForDoubleTap()
+            first.consume {
+                calls++
+                onEdt = EventQueue.isDispatchThread()
+                session.selectLayerAtPoint(anchor, 32f, 36f)
+                picked.countDown()
+            }
+            first.consume { calls++ }
+        }
+        assertTrue(picked.await(5, TimeUnit.SECONDS))
+        edit {} // Drain the hit query submitted from the callback.
+        assertTrue(onEdt)
+        assertEquals(1, calls)
+        assertEquals(anchor, state.layerHit.anchor)
+        assertEquals(listOf(0), state.layerHit.indices)
+        assertEquals(Color.Red.toArgb(), pixel(32, 36))
+        assertTrue(state.document.canRedo)
+        assertFalse(state.history.session.visible)
+        edit { command(Command.Redo) }
+        assertEquals(Color.Blue.toArgb(), pixel(32, 36))
+    }
+
+    @Test
+    fun doubleTapWithoutNewInkDoesNotUndoEarlierEdits() {
+        edit {
+            state.color = Color.Red
+            state.diameter = 16f
+            down(32f, 36f, 1f, StudioTool.Brush)
+            up()
+        }
+        fun tap(tool: StudioTool) {
+            val done = CountDownLatch(1)
+            event {
+                session.down(150f, 150f, 1f, tool)
+                session.upForDoubleTap().consume { done.countDown() }
+            }
+            assertTrue(done.await(5, TimeUnit.SECONDS))
+            assertNull(session.error)
+            assertEquals(Color.Red.toArgb(), pixel(32, 36))
+            assertEquals(0, pixel(150, 150))
+            assertFalse(state.document.canRedo)
+        }
+        tap(StudioTool.Eraser) // Native stroke on transparent pixels, no revision change.
+        edit { layer(LayerEdit.Lock(0, true)) }
+        tap(StudioTool.Brush) // Read-only target, no native stroke.
+        assertTrue(state.document.layers[0].locked)
+    }
+
+    @Test
+    fun doubleTapCannotUndoInterveningEditsOrTheNextDocument() {
+        lateinit var first: CanvasTap
+        fun dot(color: Color) = edit {
+            state.color = color
+            state.diameter = 16f
+            down(32f, 36f, 1f, StudioTool.Brush)
+            first = upForDoubleTap()
+        }
+        var calls = 0
+        dot(Color.Red)
+        assertEquals(Color.Red.toArgb(), pixel(32, 36))
+        edit {
+            command(Command.AddLayer)
+            first.consume { calls++ }
+        }
+        assertEquals(2, state.document.layers.size)
+        assertFalse(state.document.canRedo)
+        dot(Color.Blue)
+        val stale = first
+        event { session.create(1050, 580, transparent = true) }
+        waitForIo()
+        dot(Color.Red)
+        edit { stale.consume { calls++ } }
+        assertEquals(Color.Red.toArgb(), pixel(32, 36))
+        assertFalse(state.document.canRedo)
+        assertEquals(0, calls)
+    }
+
+    @Test
     fun layerAtPointListsTheStackOutsideTheSelectionWithoutEditingInkOrHistory() {
         fun paint(color: Color) = edit {
             state.color = color

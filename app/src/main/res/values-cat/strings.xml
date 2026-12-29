@@ -2876,7 +2876,6 @@
     <string name="gesture_screenshot_tip">提示：系统开了「三指下滑截屏」的话会拦掉三指下滑，建议换成「单指点击与滑动」或「四指轻点」</string>
     <string name="gesture_conflict_toast">手势「%1$s」已从「%2$s」切换至「%3$s」</string>
     <string name="gesture_touch_slide_warning">单指点击与滑动开着，单指平移画布已经自动关掉了喵</string>
-    <string name="gesture_reset_defaults_done">默认手势回来啦</string>
 
     <string name="gesture_action_quick_menu">快捷菜单</string>
     <string name="gesture_action_quick_menu_desc">呼出六键悬浮快捷编辑菜单喵</string>
@@ -2886,16 +2885,12 @@
     <string name="gesture_action_redo_desc">把倒退的那一笔抓回来喵~</string>
     <string name="gesture_action_fullscreen">全屏纯净模式</string>
     <string name="gesture_action_fullscreen_desc">隐藏或显示所有顶栏与工具面板喵~</string>
-    <string name="gesture_action_fit_canvas">快速适应画布</string>
-    <string name="gesture_action_fit_canvas_desc">将画布视图居中并缩放至适合屏幕喵</string>
     <string name="gesture_action_clear_layer">扫干净当前图层</string>
     <string name="gesture_action_clear_layer_desc">快快扫光当前图层喵~</string>
     <string name="gesture_action_flip_canvas_h">水平翻转画布</string>
     <string name="gesture_action_flip_canvas_h_desc">临时水平镜像翻转画布视图喵 (=｀ω´=)</string>
     <string name="gesture_action_flip_canvas_v">垂直翻转画布</string>
     <string name="gesture_action_flip_canvas_v_desc">临时垂直镜像翻转画布视图喵 (=｀ω´=)</string>
-    <string name="gesture_action_reset_rotation">重置画布旋转</string>
-    <string name="gesture_action_reset_rotation_desc">把画布旋转角度扶正到 0 度喵</string>
     <string name="gesture_action_toggle_eraser">切换画笔/橡皮擦</string>
     <string name="gesture_action_toggle_eraser_desc">在画笔和橡皮擦之间快速切换喵</string>
     <string name="gesture_action_new_layer">新建图层</string>
@@ -2916,7 +2911,6 @@
 
     <string name="gesture_trigger_single_finger_touch_slide">单指点击与滑动</string>
     <string name="gesture_trigger_single_finger_touch_slide_desc">手指按在屏上展开菜单，朝目标方向滑就直接盲操触发；单击也会常驻展示（会关掉单指平移画布）</string>
-    <string name="gesture_trigger_single_finger_double_tap">单指双击</string>
     <string name="gesture_trigger_two_finger_tap">双指轻点</string>
     <string name="gesture_trigger_two_finger_double_tap">双指双击</string>
     <string name="gesture_trigger_two_finger_long_press">双指长按</string>

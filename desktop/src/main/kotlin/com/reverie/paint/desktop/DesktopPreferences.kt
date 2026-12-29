@@ -41,6 +41,7 @@ import com.reverie.paint.model.workspace.Workspace
 import com.reverie.paint.studio.studioPanels
 import com.reverie.paint.model.workspace.WorkspaceCodec
 import com.reverie.paint.studio.BrushTip
+import com.reverie.paint.studio.CanvasDoubleTap
 import com.reverie.paint.studio.CanvasLongPress
 import com.reverie.paint.studio.FrameDisplay
 import com.reverie.paint.studio.OnionSettings
@@ -81,6 +82,7 @@ internal const val QUICK_COLOR_TAB = "quick_color_tab"
 internal const val QUICK_COLOR_FOLLOWS_STYLUS = "quick_color_follows_stylus"
 internal const val QUICK_COLOR_AUTO_HIDE_ON_STROKE = "quick_color_auto_hide_on_stroke"
 internal const val CANVAS_LONG_PRESS_ACTION = "canvas_long_press_action"
+internal const val CANVAS_DOUBLE_TAP_ACTION = "canvas_double_tap_action"
 private const val SHORTCUTS = "shortcuts_v2"
 private const val SHORTCUT_DRAG_ACTIONS = "shortcut_drag_actions"
 private val dragSlots = DragKey.entries.flatMap {
@@ -391,6 +393,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         val legacyPicker = read("long_press_eyedropper_enabled")?.toBooleanStrictOrNull()
         state.sampling.longPressAction = CanvasLongPress.fromId(read(CANVAS_LONG_PRESS_ACTION))
             ?: if (legacyPicker == false) CanvasLongPress.None else CanvasLongPress.Eyedropper
+        state.sampling.doubleTapAction = CanvasDoubleTap.fromId(read(CANVAS_DOUBLE_TAP_ACTION))
+            ?: CanvasDoubleTap.SelectLayer
         state.sampling.sensitivity = read("eyedropper_sensitivity")?.toIntOrNull() ?: 3
         state.sampling.loupe = EyedropperLoupeStyle.fromId(read("eyedropper_loupe_style"))
         state.sampling.offset = EyedropperOffsetDirection.fromId(read("eyedropper_offset_direction"))
@@ -642,6 +646,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             }
             setProperty("picker_sample", state.sampling.pickerBase.toString())
             setProperty(CANVAS_LONG_PRESS_ACTION, state.sampling.longPressAction.id)
+            setProperty(CANVAS_DOUBLE_TAP_ACTION, state.sampling.doubleTapAction.id)
             setProperty("long_press_eyedropper_enabled", state.sampling.longPressEnabled.toString())
             setProperty("eyedropper_sensitivity", state.sampling.sensitivity.toString())
             setProperty("eyedropper_loupe_style", state.sampling.loupe.id)

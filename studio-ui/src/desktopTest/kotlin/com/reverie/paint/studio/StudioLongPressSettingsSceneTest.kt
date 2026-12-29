@@ -15,22 +15,22 @@ import org.jetbrains.compose.resources.getString
 import kotlin.test.*
 
 class StudioLongPressSettingsSceneTest {
-    @Test fun pickerSharesTheEyedropperBindingAndDismissDoesNotChangeTheAction() {
-        val state = StudioState()
+    private class SettingsScene {
         val custom = CanvasGestureOptions(67, false, 0f)
-        state.appearance.gestures = custom
+        val state = StudioState().apply { appearance.gestures = custom }
         val scene = ImageComposeScene(460, 620, coroutineContext = Dispatchers.Unconfined) {
             StudioTheme(state, painting = true) { StudioGestureSettings(state) {} }
         }
-        var frame = 0L
+        private var frame = 0L
         fun render() {
             repeat(10) {
                 Snapshot.sendApplyNotifications()
                 scene.render(frame++ * 60_000_000L).close()
             }
         }
-        fun control(id: StringResource): SemanticsConfiguration {
-            val label = runBlocking { getString(id) }
+        fun control(id: StringResource, hint: Boolean = false): SemanticsConfiguration {
+            val text = runBlocking { getString(id) }
+            val label = if (hint) "($text)" else text
             fun visit(node: SemanticsNode): SemanticsConfiguration? {
                 val config = node.config
                 if (config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true) {
@@ -49,35 +49,81 @@ class StudioLongPressSettingsSceneTest {
             render()
         }
         val trigger = Res.string.gesture_trigger_single_finger_long_press
+        val doubleTap = Res.string.gesture_trigger_single_finger_double_tap
+    }
+
+    private fun withSettings(block: SettingsScene.() -> Unit) {
+        val fixture = SettingsScene()
         try {
-            render()
-            click(trigger)
-            assertTrue(control(Res.string.gesture_action_eyedropper)[SemanticsProperties.Selected])
-            click(Res.string.gesture_action_rotate_hold)
-            assertEquals(CanvasLongPress.RotateHold, state.sampling.longPressAction)
-            assertFalse(state.sampling.longPressEnabled)
-            click(trigger)
-            assertTrue(control(Res.string.gesture_action_rotate_hold)[SemanticsProperties.Selected])
-            click(Res.string.close)
-            assertEquals(CanvasLongPress.RotateHold, state.sampling.longPressAction)
-            click(trigger)
-            click(Res.string.gesture_action_select_layer_at_point)
-            assertEquals(CanvasLongPress.SelectLayer, state.sampling.longPressAction)
-            assertFalse(state.sampling.longPressEnabled)
-            click(trigger)
-            click(Res.string.gesture_action_none)
-            assertEquals(CanvasLongPress.None, state.sampling.longPressAction)
-            assertEquals(custom, state.appearance.gestures)
-            state.sampling.longPressEnabled = true
-            render()
-            click(trigger)
-            assertTrue(control(Res.string.gesture_action_eyedropper)[SemanticsProperties.Selected])
-            click(Res.string.gesture_action_rotate_hold)
-            click(Res.string.gesture_reset_defaults)
-            assertEquals(CanvasLongPress.Eyedropper, state.sampling.longPressAction)
-            assertEquals(CanvasGestureOptions(), state.appearance.gestures)
+            fixture.render()
+            fixture.block()
         } finally {
-            scene.close()
+            fixture.scene.close()
         }
+    }
+
+    @Test fun pickerSharesTheEyedropperBindingAndDismissDoesNotChangeTheAction() = withSettings {
+        click(trigger)
+        assertTrue(control(Res.string.gesture_action_eyedropper)[SemanticsProperties.Selected])
+        click(Res.string.gesture_action_rotate_hold)
+        assertEquals(CanvasLongPress.RotateHold, state.sampling.longPressAction)
+        assertFalse(state.sampling.longPressEnabled)
+        click(trigger)
+        assertTrue(control(Res.string.gesture_action_rotate_hold)[SemanticsProperties.Selected])
+        click(Res.string.close)
+        assertEquals(CanvasLongPress.RotateHold, state.sampling.longPressAction)
+        click(trigger)
+        click(Res.string.gesture_action_select_layer_at_point)
+        assertEquals(CanvasLongPress.SelectLayer, state.sampling.longPressAction)
+        assertFalse(state.sampling.longPressEnabled)
+        click(trigger)
+        click(Res.string.gesture_action_none)
+        assertEquals(CanvasLongPress.None, state.sampling.longPressAction)
+        assertEquals(custom, state.appearance.gestures)
+        state.sampling.longPressEnabled = true
+        render()
+        click(trigger)
+        assertTrue(control(Res.string.gesture_action_eyedropper)[SemanticsProperties.Selected])
+        click(Res.string.gesture_action_rotate_hold)
+        click(Res.string.gesture_reset_defaults)
+        assertEquals(CanvasLongPress.Eyedropper, state.sampling.longPressAction)
+        assertEquals(CanvasGestureOptions(), state.appearance.gestures)
+    }
+
+    @Test fun doubleTapShowsTheOtherBindingAndSupportsAllActionsIncludingDisableAndReset() = withSettings {
+        val sampling = state.sampling
+        assertEquals(CanvasDoubleTap.SelectLayer, sampling.doubleTapAction)
+        click(doubleTap)
+        assertTrue(control(Res.string.gesture_action_select_layer_at_point)[SemanticsProperties.Selected])
+        assertFalse(control(trigger, hint = true)[SemanticsProperties.Selected])
+        click(Res.string.gesture_action_eyedropper)
+        assertEquals(CanvasDoubleTap.Eyedropper, sampling.doubleTapAction)
+        assertTrue(sampling.longPressEnabled)
+        click(doubleTap)
+        assertTrue(control(Res.string.gesture_action_eyedropper)[SemanticsProperties.Selected])
+        assertTrue(control(trigger, hint = true)[SemanticsProperties.Selected])
+        click(Res.string.close)
+        assertEquals(CanvasDoubleTap.Eyedropper, sampling.doubleTapAction)
+        click(doubleTap)
+        click(Res.string.gesture_action_fit_canvas)
+        assertEquals(CanvasDoubleTap.FitCanvas, sampling.doubleTapAction)
+        click(doubleTap)
+        click(Res.string.gesture_action_reset_rotation)
+        assertEquals(CanvasDoubleTap.ResetRotation, sampling.doubleTapAction)
+        click(doubleTap)
+        click(Res.string.gesture_action_none)
+        assertEquals(CanvasDoubleTap.None, sampling.doubleTapAction)
+        click(doubleTap)
+        click(Res.string.gesture_action_select_layer_at_point)
+        click(trigger)
+        assertFalse(control(doubleTap, hint = true)[SemanticsProperties.Selected])
+        click(Res.string.gesture_action_select_layer_at_point)
+        assertEquals(CanvasLongPress.SelectLayer, sampling.longPressAction)
+        assertEquals(CanvasDoubleTap.SelectLayer, sampling.doubleTapAction)
+        click(doubleTap)
+        click(Res.string.gesture_action_none)
+        click(Res.string.gesture_reset_defaults)
+        assertEquals(CanvasDoubleTap.SelectLayer, sampling.doubleTapAction)
+        assertEquals(CanvasLongPress.Eyedropper, sampling.longPressAction)
     }
 }

@@ -12,6 +12,11 @@
     <string name="gesture_action_none">無効</string>
     <string name="gesture_select_action_title">ジェスチャー操作を選択</string>
     <string name="gesture_trigger_single_finger_long_press">1本指長押し</string>
+    <string name="gesture_trigger_single_finger_double_tap">1本指ダブルタップ</string>
+    <string name="gesture_action_fit_canvas">キャンバスを画面に合わせる</string>
+    <string name="gesture_action_fit_canvas_desc">キャンバスを画面中央に配置し全体が表示されるサイズに合わせる</string>
+    <string name="gesture_action_reset_rotation">キャンバスの回転をリセット</string>
+    <string name="gesture_action_reset_rotation_desc">キャンバスの回転角度を0度にリセットします</string>
     <string name="gesture_action_rotate_hold">長押しでキャンバス回転</string>
     <string name="gesture_action_rotate_hold_desc">長押ししてからスライドするとキャンバスを回転し、離すと終了します</string>
     <string name="gesture_mappings_title">ショートカットジェスチャー設定</string>
@@ -21,4 +26,5 @@
     <string name="shortcut_def_layer_pick">ペン先の下のレイヤーを選択</string>
     <string name="shortcut_pick_hint">キャンバスをタップしてレイヤーを選択</string>
     <string name="gesture_layer_pick_hold_desc">長押しした位置に描画内容があるレイヤーを選択します</string>
+    <string name="gesture_reset_defaults_done">ジェスチャー設定をデフォルトに戻しました</string>
 </resources>

@@ -12,6 +12,11 @@
     <string name="gesture_action_none">停用</string>
     <string name="gesture_select_action_title">選擇手勢操作</string>
     <string name="gesture_trigger_single_finger_long_press">單指長按</string>
+    <string name="gesture_trigger_single_finger_double_tap">單指按兩下</string>
+    <string name="gesture_action_fit_canvas">快速適應畫布</string>
+    <string name="gesture_action_fit_canvas_desc">將畫布檢視居中並縮放至適合螢幕</string>
+    <string name="gesture_action_reset_rotation">重置畫布旋轉</string>
+    <string name="gesture_action_reset_rotation_desc">將畫布旋轉角度重設至 0 度</string>
     <string name="gesture_action_rotate_hold">按住旋轉畫布</string>
     <string name="gesture_action_rotate_hold_desc">長按後滑動即可旋轉畫布，抬筆結束</string>
     <string name="gesture_mappings_title">快捷手勢映射</string>
@@ -21,4 +26,5 @@
     <string name="shortcut_def_layer_pick">選取筆尖下方的圖層</string>
     <string name="shortcut_pick_hint">點按畫布選擇圖層</string>
     <string name="gesture_layer_pick_hold_desc">長按畫布，從觸點處有內容的圖層中選擇</string>
+    <string name="gesture_reset_defaults_done">已恢復預設手勢設定</string>
 </resources>

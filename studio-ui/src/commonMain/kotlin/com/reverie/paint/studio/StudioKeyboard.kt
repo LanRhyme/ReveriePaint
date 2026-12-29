@@ -19,6 +19,7 @@ internal class StudioKeyboard(private val state: StudioState) {
     private var lastTime = 0L
     private var hold: Hold? = null
     private var contactTool: StudioTool? = null
+    val taps = CanvasTouchTaps()
     var pendingPress: PendingCanvasPress? = null
     private class SizeDrag(val x: Float, val density: Float, val initial: Double, val requested: Float)
     private var sizeDrag: SizeDrag? = null
@@ -141,6 +142,7 @@ internal class StudioKeyboard(private val state: StudioState) {
 
     /** Focus loss, cancellation and canvas disposal must leave no captures behind. */
     fun cancel() {
+        taps.cancel()
         state.layerHit.cancelRequest()
         sizeDrag?.let { state.restoreActiveDiameter(it.requested) }
         sizeDrag = null

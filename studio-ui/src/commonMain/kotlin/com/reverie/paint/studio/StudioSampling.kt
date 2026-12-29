@@ -22,6 +22,18 @@ enum class CanvasLongPress(val id: String) {
     }
 }
 
+enum class CanvasDoubleTap(val id: String) {
+    SelectLayer("select_layer_at_point"),
+    Eyedropper("eyedropper"),
+    FitCanvas("fit_canvas"),
+    ResetRotation("reset_rotation"),
+    None("none");
+
+    companion object {
+        fun fromId(id: String?): CanvasDoubleTap? = entries.firstOrNull { it.id == id }
+    }
+}
+
 /** Each tool remembers its own fallback source. A reference is meaningful only in its document. */
 class StudioSampling {
     private var referenceId: Long? = null
@@ -68,6 +80,7 @@ class StudioSampling {
 
     var picked by mutableStateOf<Color?>(null)
     var longPressAction by mutableStateOf(CanvasLongPress.Eyedropper)
+    var doubleTapAction by mutableStateOf(CanvasDoubleTap.SelectLayer)
 
     // The color settings switch and the gesture picker edit the same binding.
     var longPressEnabled: Boolean

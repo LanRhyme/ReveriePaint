@@ -110,6 +110,7 @@ internal class DesktopSession(
     private var workerGradient: GradientPreview? = null
     private val previews = DesktopBrushPreviews(engine) { inStroke }
     private var workerDocument: StudioDocument? = null
+    private var workerRevision = 0L
     // UI thread. Equal outlines can hide different coverage, and a repaint need not change the mask.
     private var publishedSelectionRevision = 0L
     // Compose can retain the previous equal value. Keep the exact published worker token on the EDT.
@@ -567,6 +568,7 @@ internal class DesktopSession(
         val selectionRevision = Core.selectionRevision()
         val saved = savedSelections.read(info, reset)
         workerDocument = doc
+        workerRevision = info.revision
         if (!doc.modified && checkpointVersion != null) clearRecovery()
         val checkpointIsCurrent = version == checkpointVersion
         val view = if (reset) display.settings.copy(mode = FrameMode.ALL) else display.settings
@@ -1644,6 +1646,38 @@ internal class DesktopSession(
         }
     }
 
+    // A touch tap commits immediately. The second press may arrive before even the first
+    // preview reaches the EDT, so its undo must be queued behind that exact stroke.
+    override fun upForDoubleTap(): CanvasTap {
+        val tap = StrokeTap(if (stroke == null) publishedDocument else null)
+        finish(false, tap)
+        return tap
+    }
+
+    private inner class StrokeTap(var document: StudioDocument?) : CanvasTap {
+        private var consumed = false // EDT
+        var changed = false // worker, along with document after construction
+
+        override fun consume(action: () -> Unit) {
+            if (consumed) return
+            consumed = true
+            if (error != null || state.typography.active || state.gradientDraft.active) return
+            submit {
+                // Every edit (including selection changes) publishes a new identity, even
+                // when the revision or undo depth is unchanged. Never undo a different edit.
+                if (document == null || workerDocument !== document || inStroke) return@submit
+                if (changed) {
+                    check(Core.undo())
+                    refresh()
+                }
+                val result = workerDocument
+                publish {
+                    if (result === publishedDocument && error == null && !state.busy && !drawing) action()
+                }
+            }
+        }
+    }
+
     override fun up() = finish(false)
     override fun cancel() {
         state.panelEvasion.cancel()
@@ -1651,7 +1685,7 @@ internal class DesktopSession(
         finish(true)
     }
 
-    private fun finish(cancel: Boolean) {
+    private fun finish(cancel: Boolean, tap: StrokeTap? = null) {
         if (state.typography.dragging) return state.typography.up(cancel)
         tracker.cancel()
         if (state.quickShape.active) {
@@ -1765,7 +1799,7 @@ internal class DesktopSession(
             last.flushGuide()
             samples.finish { x, y, p -> last.append(x, y, p) }
         }
-        last.stop(cancel)
+        last.stop(cancel, tap)
     }
 
     private fun finishGradient(commit: Boolean) {
@@ -2048,11 +2082,12 @@ internal class DesktopSession(
             }
         }
 
-        fun stop(cancel: Boolean) {
+        fun stop(cancel: Boolean, tap: StrokeTap? = null) {
             timer.cancel(false)
             engine.execute {
                 guarded {
                     if (!valid) return@guarded
+                    val before = workerRevision
                     val replay = fitted
                     if (replay != null) {
                         drain()
@@ -2065,6 +2100,11 @@ internal class DesktopSession(
                     }
                     inStroke = false
                     refresh(stroke = replay != null || !cancel)
+                    if (tap != null && replay == null) {
+                        // A fully clipped or transparent dab can succeed without adding a step.
+                        tap.document = workerDocument
+                        tap.changed = workerRevision != before
+                    }
                 }
             }
         }

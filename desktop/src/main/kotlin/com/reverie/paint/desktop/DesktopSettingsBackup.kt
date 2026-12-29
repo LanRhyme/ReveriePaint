@@ -16,6 +16,7 @@ import com.reverie.paint.desktop.files.fail
 import com.reverie.paint.model.*
 import com.reverie.paint.model.workspace.WorkspaceCodec
 import com.reverie.paint.model.workspace.WorkspaceMode
+import com.reverie.paint.studio.CanvasDoubleTap
 import com.reverie.paint.studio.CanvasGestureOptions
 import com.reverie.paint.studio.CanvasLongPress
 import com.reverie.paint.studio.StudioPalette
@@ -86,6 +87,7 @@ internal fun StudioState.captureSettingsBackup(
         "canvas_rotation_snap" to appearance.gestures.snapDegrees,
         // Android restores gestureConfig as a whole. Never replace it with a partial map.
         CANVAS_LONG_PRESS_ACTION to sampling.longPressAction.id,
+        CANVAS_DOUBLE_TAP_ACTION to sampling.doubleTapAction.id,
         "eyedropperSensitivity" to sampling.sensitivity,
         "mag_interpolation" to appearance.magnificationInterpolation,
         "pixel_grid" to appearance.pixelGridEnabled,
@@ -136,11 +138,10 @@ internal fun StudioState.captureSettingsBackup(
     return SettingsBackup(settings, input, colors.toString(), palettes.recent.joinToString(","), sizes.toString())
 }
 
-private fun restoredLongPress(values: Map<String, Any>): CanvasLongPress? {
-    val picker = values["longPressEyedropperEnabled"] as? Boolean
-    // Android GestureConfig switched from action:trigger to trigger:action. Last binding wins.
-    val trigger = "single_finger_long_press"
-    val binding = (values["gestureConfig"] as? String)?.splitToSequence(';')?.mapNotNull { item ->
+// Android GestureConfig switched from action:trigger to trigger:action. Last binding wins.
+private fun Map<String, Any>.androidGestureBinding(trigger: String): String? =
+    (this["gestureConfig"] as? String)?.splitToSequence(';')?.mapNotNull { item ->
+        if (item.count { it == ':' } != 1) return@mapNotNull null
         val key = item.substringBefore(':')
         val value = item.substringAfter(':', "")
         when {
@@ -149,6 +150,10 @@ private fun restoredLongPress(values: Map<String, Any>): CanvasLongPress? {
             else -> null
         }
     }?.lastOrNull()
+
+private fun restoredLongPress(values: Map<String, Any>): CanvasLongPress? {
+    val picker = values["longPressEyedropperEnabled"] as? Boolean
+    val binding = values.androidGestureBinding("single_finger_long_press")
     if (binding != null) {
         val action = CanvasLongPress.fromId(binding) ?: return null
         return if (action == CanvasLongPress.Eyedropper && picker == false) CanvasLongPress.None else action
@@ -252,6 +257,9 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
         }
         val sizes = backup.presets?.let { decodeCanvasPresets(it) }.orEmpty()
         val longPress = restoredLongPress(values)
+        val doubleTap = CanvasDoubleTap.fromId(
+            values.androidGestureBinding("single_finger_double_tap") ?: values[CANVAS_DOUBLE_TAP_ACTION] as? String,
+        )
         val sensitivity = values["eyedropperSensitivity"] as? Int
         val supported = setOf(
             "themeMode", "themeStyle", "themeContrast", "accentColor", "custom_accent", "canvasBgColor",
@@ -271,7 +279,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             "brush_size_scales_with_canvas", "brushSecondaryColor",
             "brushCursorMode", "eraserCursorMode", "cursorStyleMode", "cursorOutlineReflectsActualSize",
         )
-        if (longPress == null && sensitivity == null && sizes.isEmpty() &&
+        if (longPress == null && doubleTap == null && sensitivity == null && sizes.isEmpty() &&
             values.keys.none { it in supported || it in quickShapeKeys }
         ) return
         val styles = setOf(
@@ -281,6 +289,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             val options = state.appearance
             state.restorePaintingDisplay(values)
             if (longPress != null) state.sampling.longPressAction = longPress
+            if (doubleTap != null) state.sampling.doubleTapAction = doubleTap
             if (sensitivity != null) state.sampling.sensitivity = sensitivity
             if (mode in setOf("DARK", "LIGHT", "SYSTEM")) {
                 options.followSystem = mode == "SYSTEM"

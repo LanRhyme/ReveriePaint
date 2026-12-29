@@ -3995,7 +3995,6 @@
     <string name="gesture_screenshot_tip">提示：若设备系统开启了「三指下滑截屏」，可能会拦截三指下滑，建议改用「单指点击与滑动」或「四指轻点」</string>
     <string name="gesture_conflict_toast">手势「%1$s」已从「%2$s」切换至「%3$s」</string>
     <string name="gesture_touch_slide_warning">已开启单指点击与滑动，单指平移画布已自动禁用</string>
-    <string name="gesture_reset_defaults_done">已恢复默认手势设置</string>
 
     <string name="gesture_action_quick_menu">快捷菜单</string>
     <string name="gesture_action_quick_menu_desc">呼出环形悬浮快捷编辑菜单</string>
@@ -4005,16 +4004,12 @@
     <string name="gesture_action_redo_desc">恢复上一笔被撤销的操作</string>
     <string name="gesture_action_fullscreen">全屏纯净模式</string>
     <string name="gesture_action_fullscreen_desc">隐藏或显示所有顶栏与工具面板</string>
-    <string name="gesture_action_fit_canvas">快速适应画布</string>
-    <string name="gesture_action_fit_canvas_desc">将画布视图居中并缩放至适合屏幕</string>
     <string name="gesture_action_clear_layer">清除当前图层</string>
     <string name="gesture_action_clear_layer_desc">快速清空当前选中图层内容</string>
     <string name="gesture_action_flip_canvas_h">水平翻转画布</string>
     <string name="gesture_action_flip_canvas_h_desc">临时水平镜像翻转画布视图</string>
     <string name="gesture_action_flip_canvas_v">垂直翻转画布</string>
     <string name="gesture_action_flip_canvas_v_desc">临时垂直镜像翻转画布视图</string>
-    <string name="gesture_action_reset_rotation">重置画布旋转</string>
-    <string name="gesture_action_reset_rotation_desc">将画布旋转角度复位至0度</string>
     <string name="gesture_action_toggle_eraser">切换画笔/橡皮擦</string>
     <string name="gesture_action_toggle_eraser_desc">在当前画笔与橡皮擦工具之间快速切换</string>
     <string name="gesture_action_new_layer">新建图层</string>
@@ -4035,7 +4030,6 @@
 
     <string name="gesture_trigger_single_finger_touch_slide">单指点击与滑动</string>
     <string name="gesture_trigger_single_finger_touch_slide_desc">手指触屏展开菜单，划向目标方向直接盲操触发；单击仍可常驻展示（将禁用单指平移画布）</string>
-    <string name="gesture_trigger_single_finger_double_tap">单指双击</string>
     <string name="gesture_trigger_two_finger_tap">双指轻点</string>
     <string name="gesture_trigger_two_finger_double_tap">双指双击</string>
     <string name="gesture_trigger_two_finger_long_press">双指长按</string>

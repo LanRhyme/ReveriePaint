@@ -2790,7 +2790,6 @@
     <string name="gesture_screenshot_tip">ヒント: システムの「3本指下スワイプでスクリーンショット」が有効な場合、ジェスチャーがブロックされることがあります。「1本指タッチ＆スライド」または「4本指タップ」のご利用をおすすめします</string>
     <string name="gesture_conflict_toast">ジェスチャー「%1$s」を「%2$s」から「%3$s」に変更しました</string>
     <string name="gesture_touch_slide_warning">1本指タッチ＆スライドが有効になったため、1本指でのキャンバス移動は自動的に無効化されました</string>
-    <string name="gesture_reset_defaults_done">ジェスチャー設定をデフォルトに戻しました</string>
 
     <string name="gesture_action_quick_menu">クイックメニュー</string>
     <string name="gesture_action_quick_menu_desc">6ボタンのフローティングクイックメニューを表示</string>
@@ -2800,16 +2799,12 @@
     <string name="gesture_action_redo_desc">取り消した直前の操作をやり直す</string>
     <string name="gesture_action_fullscreen">フルスクリーンモード</string>
     <string name="gesture_action_fullscreen_desc">すべてのバーとツールパネルの表示/非表示を切り替え</string>
-    <string name="gesture_action_fit_canvas">キャンバスを画面に合わせる</string>
-    <string name="gesture_action_fit_canvas_desc">キャンバスを画面中央に配置し全体が表示されるサイズに合わせる</string>
     <string name="gesture_action_clear_layer">レイヤーを消去</string>
     <string name="gesture_action_clear_layer_desc">選択中のレイヤーの内容を消去</string>
     <string name="gesture_action_flip_canvas_h">キャンバスを左右反転</string>
     <string name="gesture_action_flip_canvas_h_desc">キャンバス表示を一時的に左右反転します</string>
     <string name="gesture_action_flip_canvas_v">キャンバスを上下反転</string>
     <string name="gesture_action_flip_canvas_v_desc">キャンバス表示を一時的に上下反転します</string>
-    <string name="gesture_action_reset_rotation">キャンバスの回転をリセット</string>
-    <string name="gesture_action_reset_rotation_desc">キャンバスの回転角度を0度にリセットします</string>
     <string name="gesture_action_toggle_eraser">ブラシ/消しゴム切り替え</string>
     <string name="gesture_action_toggle_eraser_desc">現在のブラシと消しゴムツールをすばやく切り替えます</string>
     <string name="gesture_action_new_layer">新規レイヤー</string>
@@ -2830,7 +2825,6 @@
 
     <string name="gesture_trigger_single_finger_touch_slide">1本指タッチ＆スライド</string>
     <string name="gesture_trigger_single_finger_touch_slide_desc">画面にタッチしてメニューを開き、目的の方向にスライドして素早く操作を実行。タップで常時表示（1本指でのキャンバス移動は無効になります）</string>
-    <string name="gesture_trigger_single_finger_double_tap">1本指ダブルタップ</string>
     <string name="gesture_trigger_two_finger_tap">2本指タップ</string>
     <string name="gesture_trigger_two_finger_double_tap">2本指ダブルタップ</string>
     <string name="gesture_trigger_two_finger_long_press">2本指長押し</string>
