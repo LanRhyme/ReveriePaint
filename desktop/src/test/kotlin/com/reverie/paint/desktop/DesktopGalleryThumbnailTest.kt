@@ -67,6 +67,7 @@ class DesktopGalleryThumbnailTest {
 
         fun invalidate(file: File) = ui { cache.invalidate(file) }
         fun clear() = ui { cache.clear() }
+        fun releaseUnused() = ui { cache.releaseUnused() }
         override fun close() = ui { scene.close() }
     }
 
@@ -89,6 +90,21 @@ class DesktopGalleryThumbnailTest {
             card.clear()
             card.await(larger, Color.Cyan)
             assertEquals(5, reads.get())
+        }
+    }
+
+    @Test fun memoryTrimDropsUnusedImagesWithoutReloadingMountedCards() {
+        val reads = AtomicInteger()
+        val first = image(Color.Red)
+        val next = image(Color.Green)
+        Card { if (reads.incrementAndGet() == 1) first else next }.use { card ->
+            card.await(work, Color.Red)
+            card.releaseUnused()
+            repeat(4) { assertEquals(Color.Red, card.frame(work)) }
+            assertEquals(1, reads.get())
+            card.frame(null)
+            card.await(work, Color.Green)
+            assertEquals(2, reads.get())
         }
     }
 

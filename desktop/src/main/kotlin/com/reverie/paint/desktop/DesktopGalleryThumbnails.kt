@@ -29,8 +29,11 @@ internal class DesktopGalleryThumbnails(
     val previewIo = Dispatchers.IO.limitedParallelism(2)
     private var generation by mutableIntStateOf(0)
 
+    // A memory trim must not restart visible decoders. Mounted cards still own their images.
+    fun releaseUnused() = entries.clear()
+
     fun clear() {
-        entries.clear()
+        releaseUnused()
         generation++
     }
 

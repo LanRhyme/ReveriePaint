@@ -174,6 +174,7 @@ internal class DesktopController(
     fun releaseCaches(prompt: Modal.Memory, done: (String) -> Unit) {
         if (modal !== prompt || choosing || session.error != null) return
         session.releaseCaches {
+            galleryThumbnails.releaseUnused()
             if (modal === prompt) done(jvmHeapUsage())
         }
     }
