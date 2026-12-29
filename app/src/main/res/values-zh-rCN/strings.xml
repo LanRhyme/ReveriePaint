@@ -4112,7 +4112,6 @@
     <string name="timelapse_compact_confirm">立即瘦身</string>
     <string name="timelapse_compact_success">瘦身完成，已释放 %1$s 存储空间</string>
 
-    <string name="toast_text_layer_unsupported_op">文本图层不支持此操作，请先栅格化</string>
     <string name="layer_text_settings_title">文字图层设置</string>
     <string name="anim_delete_cel">删除当前格图层</string>
     <string name="anim_create_cel">创建独立帧格</string>

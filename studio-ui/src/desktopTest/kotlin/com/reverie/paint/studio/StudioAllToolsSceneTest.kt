@@ -14,7 +14,9 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.document.LayerNode
 import com.reverie.paint.model.BrushGroupIds
+import com.reverie.paint.model.TypographyConfig
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.workspace.RailFlow
 import com.reverie.paint.model.workspace.WorkspaceMode
@@ -44,7 +46,7 @@ class StudioAllToolsSceneTest {
         }
         init { render() }
 
-        private fun render() {
+        fun render() {
             repeat(3) {
                 Snapshot.sendApplyNotifications()
                 scene.render(time++ * 32_000_000L).close()
@@ -136,6 +138,29 @@ class StudioAllToolsSceneTest {
             rail.click(Res.string.style_tools)
             rail.click(Res.string.tool_smudge)
             assertEquals(StudioTool.Smudge, rail.state.tool)
+            assertNull(rail.find(Res.string.tool_all_tools_title))
+        }
+    }
+
+    @Test fun filterLibraryExplainsTextLayersAndStillAcceptsAMarkedPaintLayer() {
+        Rail(WorkspaceMode.ATTACHED).use { rail ->
+            val state = rail.state
+            // Keep only the unpinnable library in the lazy grid.
+            state.applyStyle(state.style.copy(pinnedTools = studioToolbar.map { it.id }))
+            val ink = state.document.layers.single()
+            val text = LayerNode(textItems = listOf(TypographyConfig(text = "Title")))
+            state.document = state.document.copy(layers = listOf(ink.copy(id = 2, node = text), ink))
+            rail.click(Res.string.style_tools)
+            rail.click(Res.string.filter_library_title)
+            assertEquals(Res.string.toast_text_layer_unsupported_op, state.actions.message)
+            assertEquals(Res.drawable.ic_text, state.actions.icon)
+            assertTrue(rail.commands.isEmpty())
+            assertNotNull(rail.find(Res.string.tool_all_tools_title))
+
+            state.markedLayerIds = setOf(ink.id)
+            rail.render()
+            rail.click(Res.string.filter_library_title)
+            assertEquals(listOf(Command.Filters), rail.commands)
             assertNull(rail.find(Res.string.tool_all_tools_title))
         }
     }

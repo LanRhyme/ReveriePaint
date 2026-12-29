@@ -135,7 +135,7 @@ internal val studioToolbar = buildList<StudioToolbarEntry> {
 }.sortedBy { it.group }
 
 private val filters = StudioToolbarEntry.Action(
-    "filters", ToolGroup.OTHER, Command.Filters, Res.drawable.ic_image_adjust,
+    "filters", ToolGroup.OTHER, Command.Filters, Res.drawable.ic_image_adjust, Res.string.filter_library_title,
 )
 // Preserve individual pins saved by earlier desktop versions, including their exact shape and order.
 private val shapePins = StudioTool.entries.filter { it.shapeType != null }.map { StudioToolbarEntry.Tool(it) }
@@ -249,13 +249,20 @@ internal fun StudioAllTools(
         val label = stringResource(entry.label)
         val key = entry.keyHint(state)
         val title = if (key.isEmpty()) label else "$label  ($key)"
+        val enabled = entry.enabled(state)
+        val explainTextLayer = entry === filters && !enabled && !state.busy &&
+            state.document.current?.node?.hasText == true
         Box(cell) {
             RevoTooltip(title) {
                 PaintingToolCell(
                     label, entry.selected(state), {
-                        dismiss()
-                        entry.activate(state, execute)
-                    }, Modifier.fillMaxWidth(), enabled = entry.enabled(state),
+                        if (explainTextLayer) {
+                            state.actions.show(Res.string.toast_text_layer_unsupported_op, Res.drawable.ic_text)
+                        } else {
+                            dismiss()
+                            entry.activate(state, execute)
+                        }
+                    }, Modifier.fillMaxWidth(), enabled = enabled || explainTextLayer, dimmed = !enabled,
                 ) { Icon(entry.icon, label, Modifier.size(17.dp), it) }
             }
         }

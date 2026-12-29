@@ -45,6 +45,7 @@
     <string name="gradient_pick_color">Pick Color</string>
     <string name="toast_text_rasterized">Text layer rasterized</string>
     <string name="canvas_toast_text_not_drawable">Text layer cannot be drawn on, please rasterize first</string>
+    <string name="toast_text_layer_unsupported_op">Text layers do not support this operation, please rasterize first</string>
     <string name="canvas_toast_text_tool_locked">Text layer selected: Text tool is locked</string>
     <string name="typography_add_text">Add Text</string>
     <string name="typography_empty_placeholder">Enter text...</string>

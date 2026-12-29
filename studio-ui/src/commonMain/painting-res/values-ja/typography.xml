@@ -44,6 +44,7 @@
     <string name="gradient_pick_color">カラーを選択</string>
     <string name="toast_text_rasterized">テキストレイヤーをラスタライズしました</string>
     <string name="canvas_toast_text_not_drawable">テキストレイヤーには直接描画できません。先にラスタライズしてください</string>
+    <string name="toast_text_layer_unsupported_op">テキストレイヤーはこの操作に対応していません。先にラスタライズしてください</string>
     <string name="typography_add_text">テキストを追加</string>
     <string name="typography_empty_placeholder">テキストを入力...</string>
     <string name="layer_default_text_snippet">テキスト：%1$s</string>

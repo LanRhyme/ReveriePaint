@@ -4186,7 +4186,6 @@
     <string name="timelapse_compact_confirm">Thin Now</string>
     <string name="timelapse_compact_success">Completed, freed %1$s storage</string>
 
-    <string name="toast_text_layer_unsupported_op">Text layers do not support this operation, please rasterize first</string>
     <string name="layer_text_settings_title">Text Layer Settings</string>
     <string name="anim_delete_cel">Delete current cel</string>
     <string name="anim_create_cel">Create independent cel</string>

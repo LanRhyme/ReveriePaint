@@ -44,6 +44,7 @@
     <string name="gradient_pick_color">选取颜色</string>
     <string name="toast_text_rasterized">文字图层烘焙成普通层啦喵 (=^･ω･^=)</string>
     <string name="canvas_toast_text_not_drawable">文字层爪爪画不上去，先栅格化才能画喵 (´･ω･`)</string>
+    <string name="toast_text_layer_unsupported_op">文字圖層做不到這個動作喵，先點陣化吧</string>
     <string name="typography_add_text">添加文字</string>
     <string name="typography_empty_placeholder">输入文字...</string>
     <string name="layer_default_text_snippet">文字：%1$s</string>

@@ -44,6 +44,7 @@
     <string name="gradient_pick_color">選取顏色</string>
     <string name="toast_text_rasterized">文字圖層已柵格化</string>
     <string name="canvas_toast_text_not_drawable">文字圖層不可直接繪製，請先柵格化</string>
+    <string name="toast_text_layer_unsupported_op">文字圖層不支援此操作，請先點陣化</string>
     <string name="typography_add_text">新增文字</string>
     <string name="typography_empty_placeholder">輸入文字...</string>
     <string name="layer_default_text_snippet">文字：%1$s</string>
