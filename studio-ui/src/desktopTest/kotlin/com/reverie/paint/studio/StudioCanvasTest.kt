@@ -1012,6 +1012,74 @@ class StudioCanvasTest {
         }
     }
 
+    private fun toolTolerance() =
+        if (state.tool == StudioTool.Fill) state.sampling.fill.tolerance else state.selectionOptions.tolerance
+
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    @Test fun touchLiftCommitsTheLastPreviewedToleranceWithoutSamplingANewValue() {
+        val commits = mutableListOf<Int>()
+        val capture = object : CanvasInput by input {
+            override fun up() { commits += toolTolerance() }
+        }
+        ImageComposeScene(900, 700, Density(1f)) {
+            StudioCanvas(state, capture, {})
+        }.withScene { scene ->
+            scene.pixelSampler()()
+            fun touch(type: PointerEventType, x: Float) {
+                val point = ComposeScenePointer(
+                    PointerId(1), Offset(x, 350f), type != PointerEventType.Release, PointerType.Touch,
+                )
+                scene.sendPointerEvent(type, listOf(point))
+            }
+            for (tool in listOf(StudioTool.Fill, StudioTool.MagicWand, StudioTool.SelectSimilar)) {
+                state.tool = tool
+                points.clear()
+                commits.clear()
+                val initial = toolTolerance()
+                touch(PointerEventType.Press, 450f)
+                touch(PointerEventType.Move, 462f)
+                touch(PointerEventType.Move, 487f)
+                assertEquals(initial + 10, toolTolerance())
+                touch(PointerEventType.Release, 437f)
+                assertEquals(listOf(initial + 10), commits, tool.name)
+                assertEquals(initial + 10, toolTolerance())
+                assertEquals(3, points.size)
+                assertFalse(state.toleranceDrag.active)
+            }
+        }
+    }
+
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    @Test fun secondFingerRestoresTheOriginalToleranceBeforeCancellingThePreview() {
+        val cancellations = mutableListOf<Int>()
+        val capture = object : CanvasInput by input {
+            override fun cancel() { cancellations += toolTolerance() }
+        }
+        ImageComposeScene(900, 700, Density(1f)) {
+            StudioCanvas(state, capture, {})
+        }.withScene { scene ->
+            scene.pixelSampler()()
+            fun finger(id: Long, x: Float, pressed: Boolean = true) =
+                ComposeScenePointer(PointerId(id), Offset(x, 350f), pressed, PointerType.Touch)
+            for (tool in listOf(StudioTool.Fill, StudioTool.MagicWand, StudioTool.SelectSimilar)) {
+                state.tool = tool
+                cancellations.clear()
+                val initial = toolTolerance()
+                scene.sendPointerEvent(PointerEventType.Press, listOf(finger(1, 450f)))
+                scene.sendPointerEvent(PointerEventType.Move, listOf(finger(1, 462f)))
+                scene.sendPointerEvent(PointerEventType.Move, listOf(finger(1, 487f)))
+                assertEquals(initial + 10, toolTolerance())
+                scene.sendPointerEvent(PointerEventType.Press, listOf(finger(1, 487f), finger(2, 320f)))
+                assertEquals(listOf(initial), cancellations, tool.name)
+                assertFalse(state.toleranceDrag.active)
+                scene.sendPointerEvent(PointerEventType.Release, listOf(finger(1, 487f), finger(2, 320f, false)))
+                scene.sendPointerEvent(PointerEventType.Release, listOf(finger(1, 437f, false)))
+                assertEquals(initial, toolTolerance())
+                assertFalse(ended)
+            }
+        }
+    }
+
     @Test fun colorSelectionFlashesTheDocumentSeedOnTapAndDragReleaseOnly() {
         state.tool = StudioTool.MagicWand
         ImageComposeScene(900, 700, Density(1f)) {

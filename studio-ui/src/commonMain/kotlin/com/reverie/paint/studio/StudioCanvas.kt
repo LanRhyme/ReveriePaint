@@ -827,10 +827,11 @@ private fun Modifier.canvasInput(
                                 rotation = null
                             }
                         }
-                        if (gesture == Gesture.Draw) {
+                        // The lift commits the last previewed tolerance. Only drawing tools need the final coordinate.
+                        if (gesture == Gesture.Draw && (!adjusting || change.pressed)) {
                             mapPoint(point)
                             val drag = state.toleranceDrag
-                            if (adjusting && (change.pressed || drag.visible)) drag.move(point, density, state)
+                            if (adjusting) drag.move(point, density, state)
                             draft.constrained = constrained
                             // Fill and color selection share the down point until a 12 dp move starts preview.
                             if (!adjusting || drag.visible) {
