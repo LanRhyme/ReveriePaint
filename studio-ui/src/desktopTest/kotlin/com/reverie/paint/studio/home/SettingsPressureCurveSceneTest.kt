@@ -74,12 +74,18 @@ class SettingsPressureCurveSceneTest {
         }
         try {
             render()
+            // The preview changes immediately, but resizing the list underneath the modal
+            // would clamp its scroll position when the pressure details collapse.
+            val scroll = assertNotNull(generateSequence(find(Res.string.stylus_curve_edit_btn)) { it.parent }
+                .firstNotNullOfOrNull { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) })
+            val collapsed = scroll.maxValue()
             click(Res.string.stylus_curve_edit_btn)
             dab(PointerType.Mouse)
             find(Res.string.stylus_curve_input_output, 100, 100)
             click(Res.string.pressure_test_simulation_off)
             assertTrue(state.speedPressure)
             find(Res.string.pressure_test_simulated_output, 28, 28)
+            assertEquals(collapsed, scroll.maxValue())
             click(Res.string.pressure_test_simulation_on)
             assertFalse(state.speedPressure)
             find(Res.string.stylus_curve_input_output, 100, 100)
@@ -93,6 +99,14 @@ class SettingsPressureCurveSceneTest {
             find(Res.string.pressure_test_simulated_output, 7, 7)
             click(Res.string.common_done)
             assertTrue(state.speedPressure)
+            val expanded = scroll.maxValue()
+            assertTrue(expanded > collapsed)
+            click(Res.string.stylus_curve_edit_btn)
+            click(Res.string.pressure_test_simulation_on)
+            assertFalse(state.speedPressure)
+            assertEquals(expanded, scroll.maxValue())
+            click(Res.string.common_done)
+            assertEquals(collapsed, scroll.maxValue())
         } finally {
             scene.close()
         }

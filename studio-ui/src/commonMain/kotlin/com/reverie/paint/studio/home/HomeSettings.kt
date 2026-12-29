@@ -554,8 +554,11 @@ private fun InputPreferences(state: StudioState) {
         singleFingerPan = state.penModeSingleFingerPanEnabled,
         onSingleFingerPan = { state.penModeSingleFingerPanEnabled = it },
     )
+    // Keep the list behind the dialog at its original height. Collapsing the details
+    // would clamp the scroll position even if the user turns simulation back on.
+    var simulationAtOpen by remember(state) { mutableStateOf<Boolean?>(null) }
     SimulatedPressureSettings(
-        enabled = state.speedPressure, influence = state.speedPressureInfluence,
+        enabled = simulationAtOpen ?: state.speedPressure, influence = state.speedPressureInfluence,
         fingerOnly = state.speedPressureFingerOnly,
         onEnabled = { state.speedPressure = it }, onInfluence = { state.speedPressureInfluence = it },
         onFingerOnly = { state.speedPressureFingerOnly = it },
@@ -593,6 +596,7 @@ private fun InputPreferences(state: StudioState) {
                 state.speedPressure, state.speedPressureInfluence, state.pressureSmoothing,
                 fingerOnly = state.speedPressureFingerOnly, source = state.speedPressureSource,
             ) { state.speedPressure = it },
+            onEditorVisibilityChange = { visible -> simulationAtOpen = if (visible) state.speedPressure else null },
         )
     }
 }
