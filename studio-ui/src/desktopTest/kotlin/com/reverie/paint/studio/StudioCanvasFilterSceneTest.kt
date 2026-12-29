@@ -111,6 +111,8 @@ class StudioCanvasFilterSceneTest {
                     }
                 }
             }
+            // Publish the mirror and gesture writes before sampling the rotated live tiles.
+            render()
             val baseline = strip()
             visible = true
             render()
