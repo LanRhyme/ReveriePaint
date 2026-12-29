@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -346,6 +347,8 @@ internal fun PaintingPatternGrid(
     Spacer(Modifier.height(12.dp))
     Box(Modifier.fillMaxWidth().height(0.8.dp).background(colors.text.copy(alpha = 0.06f)))
     Spacer(Modifier.height(12.dp))
+    // Short Latin metrics must not pull later rows above the adjacent CJK labels.
+    val labelHeight = with(LocalDensity.current) { 14.sp.toDp() }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 72.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -379,7 +382,7 @@ internal fun PaintingPatternGrid(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = labelHeight).wrapContentHeight(),
                 )
             }
         }

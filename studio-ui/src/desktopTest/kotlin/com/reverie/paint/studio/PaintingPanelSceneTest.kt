@@ -13,6 +13,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.Point2D
 import com.reverie.paint.model.QuickShapeResult
@@ -41,6 +43,7 @@ import com.reverie.paint.model.LayerSampling
 import com.reverie.paint.model.brushTextureModes
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.workspace.WorkspaceMode
+import com.reverie.paint.studio.home.PaintingTheme
 import com.reverie.paint.studio.home.StudioTheme
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -2326,6 +2329,31 @@ class PaintingPanelSceneTest {
             val builtin = panel.text("ink dots").boundsInRoot.center
             panel.click(builtin.x, builtin.y)
             assertEquals(listOf("my.png", "ink_dots.pat"), chosen)
+        }
+    }
+
+    @Test fun tipAndTextureRowsReserveTheSameLabelHeightAcrossWritingSystems() {
+        val labels = listOf("\u7eb8", "Ink", "Step", "\u73af")
+        val entries = labels.map { BrushPatternItem("$it.png", it) }
+        for (tip in listOf(false, true)) for (scale in listOf(1f, 1.5f)) {
+            val selected = mutableListOf<String>()
+            Panel(110, 510) {
+                PaintingTheme(RevoStyle(motion = RevoMotion.Off)) {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, fontScale = scale)) {
+                        Column {
+                            PaintingPatternGrid(entries, "", selected::add, allowCustom = false, tipPicker = tip) {}
+                        }
+                    }
+                }
+            }.use { panel ->
+                val centers = labels.map { panel.text(it).boundsInRoot.center }
+                // Padding 12, thumbnail 56, gap 4, label at least 14 sp, grid spacing 8.
+                centers.zipWithNext().forEach { (first, second) ->
+                    assertTrue(second.y - first.y >= 80f + 14f * scale, "scale=$scale tip=$tip centers=$centers")
+                }
+                panel.click(centers[2].x, centers[2].y)
+                assertEquals(listOf("Step.png"), selected)
+            }
         }
     }
 
