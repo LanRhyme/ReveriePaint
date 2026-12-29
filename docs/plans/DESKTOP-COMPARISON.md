@@ -35,6 +35,7 @@
 | 快捷面板 | A ui/painting/PaintingQuickWindows、workspace/StudioContent，S StudioWorkspace、StudioQuickActions。快捷操作、画笔、颜色、OKLCH、图层、混色、参考和时间轴 | 桌面非专业模式的扩展窗共用同一弹层，专业模式可分组。桌面参考面板也承载导航器，时间轴按帧图层工作 | StudioQuickPanelsSceneTest、StudioNavigatorSceneTest、StudioTimelineSceneTest。缩到窄窗切换多个面板，检查焦点和关闭 |
 | 全部工具与固定栏 | A ui/painting/panels/AllToolsPanel、ToolbarCustomizeDialog，S PaintingAllTools、PaintingToolbarCustomizer、StudioAllTools。分组、排序、显隐、重选画笔呼出笔刷库 | 两端提供混合涂抹，默认固定画笔、橡皮擦、涂抹、填充和套索。桌面按 StudioTool 和附加动作枚举，形状及两种渐变可独立选，文字支持快捷键 T，未列出插件工具 | StudioAllToolsSceneTest、PaintingToolsTest。移空固定栏后从更多恢复，拖动时取消再完成 |
 | 测量 | A MeasurePanel、S PaintingMeasure 共享面板、28 dp 端点命中和反色线条。拖动创建，靠近端点可调整，面板可清除或设置线宽 | 屏幕旋转、镜像不改变文档读数。测量不参与保存与撤销 | StudioMeasureTest、StudioAllToolsSceneTest、DesktopSessionTest |
+| 选区 → 选色与擦除 | A CanvasOverlay、PaintViewModelSelection，S StudioCanvas、StudioSelectionPanel，D DesktopSession。释放显示白环，空选区擦除提示 | 静态 REVP 读取两类 Android 变换暂存蒙版，仅把用户选区写入副本 | StudioCanvasTest、DesktopSessionTest、StoredSelectionArchiveTest、StoredSelectionFilesTest |
 | 选区 → 全选和保存 | A `PaintViewModelShortcutActions`、`PaintViewModelSelection`、`ReverieCore::selectShape`。S `SelectionDrag` 以整数端点距离计算矩形和椭圆，D `DesktopSession` 复用图层选区与保存路径。Ctrl+A 按图层透明度替换选区。「全选画布」「以图层创建选区」「保存当前选区」均可单独绑定 | 从图层创建会遵循选区面板的组合方式，Ctrl+A 始终替换。普通版不对调整图层提供按内容选择 | SelectionDragTest、StudioShortcutsTest、DesktopSessionTest、DesktopLayerPropertiesTest |
 | 选区 → 边缘和多段套索 | A `PaintViewModelShortcutActions`、`PaintViewModelSelection`，S `StudioKeyboard`、`LassoDraft`，D `DesktopSelectionTools.cpp`。扩展与收缩每次 4 px，可连发。平滑沿用选区面板半径，未设置时取 4 px。羽化固定 8 px。套索可撤点、完成或取消 | 这七项默认不绑定。快捷键从当前蒙版累加，平滑执行先开后闭，单次操作可撤销。面板滑块按原始蒙版重算。桌面还可按 Enter 完成、Esc 取消。草稿期间收起文档撤回条。多边形浮点预览共用 PaintingLassoOverlay 的顶点与虚线 | StudioCanvasTest、SelectionOptionsTest、LassoDraftTest、DesktopSelectionCoverageTest、DesktopSessionTest、StudioKeySceneTest |
 | 选区 → 撤销与反选 | A `ReverieCoreSelection.cpp`、`PaintViewModelShortcutActions`，D `DesktopRaster::commitSelection`、`DesktopRaster::invertSelection`。按操作先后撤销和重做，反选以 128 为界。无选区时快捷键反选整张画布 | 临时选区操作不更改作品修订号。保存选区到历史会改变工程，重新载入只改变当前选区。预览未确认不入栈 | DesktopSelectionCoverageTest、DesktopSelectionModesTest、DesktopStoredSelectionTest、LayerTransformTest、DesktopSessionTest |
@@ -44,6 +45,7 @@
 | 主副色与动态渐变 | A QuickColorWindow、QuickOklchWindow 和 S StudioQuickColor、StudioOklch 共用 PaintingQuickColorSwap、PaintingOklchSwap。X 交换，D 恢复黑白，支持自定义按键。D DesktopPreferences 与 DesktopSettingsBackup 保存副色 | 动态渐变随当前配色更新至确认。可选 Krita 预设的渐变笔尖、纹理及试画区混色需要带引擎复测 |
 | 快捷颜色窗口 | A QuickColorWindow 与 S StudioQuickColor 共用 PaintingQuickColorPage、PaintingColorTabs、PaintingColorFieldPicker、PaintingSwatchGrid 和模型色转换。色卡数据来自各自的色板库 | 桌面按 Q 随指针弹出，支持落笔自动收起。贴边和自由悬浮布局共用 RevoPanelTransition，常驻窗开关、折叠与横竖位置可重启恢复和备份。关闭跟随后优先沿用常驻位置，专业工作区居中。桌面限制整窗可见。两端都可交换独立主副色 | RailQuickColorSceneTest、QuickColorWindowSceneTest、QuickColorPlacementTest、StudioQuickColorPageTest、StudioQuickPanelsSceneTest、StudioPaletteSceneTest、StudioCanvasTest、DesktopSettingsBackupTest |
 | 拖动调笔径 | A CanvasShortcutTouch 与 S StudioKeyboard 共用 document-core 的 shortcutBrushSize。三种布局共用 StudioCanvas 输入和 StudioToolPreview 的画布中心预览 | 默认 Ctrl+Alt，可按工具覆盖。Esc 可撤回本次调径。桌面笔径上限仍为 512 px | StudioSizeDragTest、StudioCanvasTest、StudioToolPreviewTest |
+| 视图 → 旋转与导航器 | A ShortcutCatalog、ReferenceWindow，S StudioViewport、StudioNavigator，D DesktopController。区分 90° 整转、15° 微调和回正。框内拖视图，框外拖预览 | 保留桌面滚轮缩放与 4、6 微调。导航器还缺双指缩放旋转和按工程持久化 | StudioShortcutRotationTest、DesktopShortcutBehaviorTest、StudioNavigatorSceneTest |
 | 快捷缩放与视图复位 | A CanvasTouchView、PaintViewModelShortcutActions，W ShortcutZoom，S StudioCanvas、StudioKeyboard、StudioViewport，D DesktopController。指针锚点、连按、离开和失焦回退、视图锁定在三种布局一致，导航器和工具栏按钮仍居中缩放 | A 普通画布 zoom_100 使用相对适配倍率，桌面 Ctrl+1 维持像素 1∶1。桌面适配即时完成 | StudioShortcutZoomTest、StudioViewCommandsTest、StudioCanvasTest、StudioNavigatorSceneTest，三种布局实窗复测见文末 |
 | 工具参数与画布输入 | A ui/painting/panels/、canvas/，S StudioSelectionPanel、StudioSamplingPanels、StudioShapes、StudioCanvas、StudioKeys，D DesktopController、DesktopSession。选区、取色、桶填、圈涂、形状与笔刷均接实际操作 | Android 的返回键还可退回画笔。桌面 Esc 按上下文取消拖动、笔画、套索、弹层或全屏，快捷键可自定义。触控手势和按笔键能力依赖宿主 | PaintingPanelSceneTest、StudioKeySceneTest、DesktopSessionTest。工具属性改动后落笔，取消并核对撤销和原选区 |
 
@@ -949,6 +951,16 @@ Android 主线 `dae49a3b` 的 BrushStudioTips 在预览时按二的幂降低采�
 - **测试稳定性**。f69016601 在变更视口后先完成场景重绘，再采集基准帧。首次联调全量回归中，一项长按对比后拖动的测试在预览回调前读取了原图标志。b1fc6270c 等待同一异步回调完成，保留温度参数及原图层断言。复跑通过。
 - **未解决的异常**。Wine64 首轮填充实测中，收到 Shift 按下后、收到 G 之前出现一次原生访问冲突，Temurin 17 的 AWT 事件线程经过 WinNTFileSystem.getBooleanAttributes 和类加载器，栈顶为 ntdll 的 RtlFreeHeap 与 unsafe_block_from_ptr。已留存该次崩溃报告。同包同脚本第二次完整通过，另起两个进程重测首次 Shift+G，打开工程、选择工具与打开编辑器这三步的整窗截图都与成功轮一致。无法确定原始故障原因，也不能断定与此前的 Skiko 访问冲突同源。
 - **范围**。默认依赖下 221 项定向测试通过，调整色带位置后复测了渐变与画布滤镜场景。联调版 Linux 桌面和共享模块通过 2,024 项，Android 共享宿主通过 611 项，应用单测通过 2,980 项、跳过 33 项。Wine64 下桌面 927 项通过、3 项符号链接测试因环境限制跳过，另通过 61 项共享界面测试。Linux 的 62 个运行 JAR 与对应便携包一致。两端各 123 个桌面 JNI 导出、Android 两套 ABI 各 430 个 JNI 符号、依赖闭包、国际化和架构检查通过。暂缓 lint。未验证原生 Windows、Android 真机、数位笔、GPU 及可选 Linux Krita 后端。原生 Krita 强制刷新时的 PSD 合成图与交互画布在剪贴透明度方面仍需分开对照。
+
+### 视图旋转、导航器、粘贴与变换暂存
+
+Android 参照 `a7c96e79` 的 ShortcutCatalog、ReferenceWindow、PaintingPage、CanvasOverlay、PaintViewModelSelection 和 ReverieCoreIO。Linux x64、Windows x64 包来自 `aaec9f130` 和 RevoUI `ef256d1`，均在 950 × 620 中文专业工作区使用软件渲染。Windows 程序运行于 Wine64。
+
+- **旋转和粘贴**。在 1440 × 960 ORA 上按 Shift+R、6、自定义的顺时针 90° 键、回正、4 和 6。含起点的七幅画布取样区 [50, 680) × [73, 505) 在两端逐像素相同。接着按 Ctrl+A、Ctrl+C、Ctrl+V，方向键微移，Esc 取消。另用 StudioTransformWorkspaceSceneTest 在锁定布局下让图层标签遮住画布，验证粘贴确认、变换取消、标签恢复和预览位置。
+- **导航器**。按 Ctrl+1 放至实际像素，打开导航器。从框外 (109, 241) 拖到 (146, 229)，收起控制栏。从框内 (275, 227) 拖到 (295, 199)，再双击居中。检查主画布右侧 [475, 680) × [75, 610) 和预览内部 [75, 432) × [130, 350)。框外平移和双击只改变预览，控制栏收起后预览位置不变。点适配并关闭面板后，画布回到初始状态。
+- **静态 REVP**。按 Android 存储协议在桌面样例中插入变换前、后两张临时灰度蒙版，夹在左侧矩形和右侧圆形之间。修复前打开报损坏。修复后历史只显示两项，按顺序载入可见两种轮廓。右侧圆形不含当前层墨迹，点擦除后出现空内容提示，原文件字节不变。文件测试另覆盖另存 REVP 和 ORA、重开逐字节核对蒙版、重复 ID、损坏掩码和未知保留名称。样例由程序构造，仍需 Android 设备实存工程交叉验证。
+- **魔棒与相似色**。按 Ctrl+1 后，在 (482, 123) 取样黑色圆环，分别采集释放后和白环消失后的画面。魔棒只选连通部分，相似色跨越不相连的圆环。白环显示 450 毫秒，选区边界虚线按各自窗口的动画时钟绘制。
+- **验证边界**。发布版 RevoUI 定向编译与回归通过。联调版 Linux 桌面和共享测试 2,036 项通过，Android 共享宿主 613 项通过，应用单测 2,980 项通过、33 项跳过。Wine64 桌面 931 项通过，三项符号链接用例因环境限制跳过，另通过 55 项共享界面测试。本轮 38 对截图中，上述画布取样区有 20 对逐像素相同。其他帧包含文字栅格化、选区虚线和斜纹动画差异。圆形选区擦除提示消退后，空白区两端的斜纹相位相差 5 个像素，在 [290, 329) × [325, 351) 补偿平移后相同。未验证原生 Windows、Android 真机、数位笔或 GPU。
 
 ### 仍需对齐的主分支流程
 
