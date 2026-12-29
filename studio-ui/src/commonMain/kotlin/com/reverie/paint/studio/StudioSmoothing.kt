@@ -34,7 +34,7 @@ internal fun StudioSmoothing(state: StudioState) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         RevoCheckbox(state.speedPressure, { state.speedPressure = it })
         Spacer(Modifier.width(8.dp))
-        Text(stringResource(Res.string.simulate_pressure), fontSize = 12.sp)
+        Text(stringResource(Res.string.simulate_pressure), color = RevoTheme.colors.text, fontSize = 12.sp)
     }
     if (state.speedPressure) {
         slider(
