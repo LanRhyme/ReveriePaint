@@ -487,11 +487,12 @@ object ReverieCoreBridge {
         puppet: FloatArray? = null, puppetResult: Array<FloatArray?>? = null, frame: IntArray? = null,
     ): ByteArray?
 
+    /** Stash a transformed live mask for optional restoration. Only valid in the default move mode. */
     external fun applyLayersTransform(
         indices: IntArray, bounds: IntArray,
         tx: Float, ty: Float, scaleX: Float, scaleY: Float, rotation: Float, nearest: Boolean,
         selectionMode: Int = 0, quad: FloatArray? = null, mesh: FloatArray? = null,
-        puppet: FloatArray? = null,
+        puppet: FloatArray? = null, stashSelection: Boolean = false,
     ): Boolean
 
     /** Read-only premultiplied BGRA projection, 1..512 per side. An off-canvas transform can still be previewed. */
@@ -525,6 +526,9 @@ object ReverieCoreBridge {
     private external fun selectionOutline(): IntArray?
     /** Tracks committed selection changes, including undo and redo, without marking the document dirty. */
     external fun selectionRevision(): Long
+    external fun hasTransformSelection(): Boolean
+    /** Restore or discard the transient mask without creating a new history step. */
+    external fun resolveTransformSelection(restore: Boolean): Boolean
 
     external fun deselect(): Boolean
     external fun invertSelection(): Boolean

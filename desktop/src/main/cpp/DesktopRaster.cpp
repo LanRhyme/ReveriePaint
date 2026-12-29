@@ -300,6 +300,7 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
     }
     // Allocate the history slot first. Moving the existing document then cannot fail.
     m_undo.emplace_back();
+    m_transformSelection = {};
     cancelClipboardTransform();
     m_freehand = {};
     // Ordinary steps always inherit the current selection on undo and redo.
@@ -334,6 +335,7 @@ void DesktopRaster::commitLayer(std::shared_ptr<Raster> image, const SelectionRe
 
 void DesktopRaster::resetUndoHistory()
 {
+    m_transformSelection = {};
     m_undo.clear();
     m_redo.clear();
     m_undoBytes = 0;
@@ -365,9 +367,10 @@ void DesktopRaster::trimUndo()
     }
 }
 
-void DesktopRaster::commitSelection(SelectionRegion next, SelectionBaseline *baseline)
+bool DesktopRaster::commitSelection(SelectionRegion next, SelectionBaseline *baseline)
 {
-    if (!m_current.selection.sameAs(next)) {
+    const bool changed = !m_current.selection.sameAs(next);
+    if (changed) {
         // Record only the previous live mask. A selection never changes the saved content revision.
         auto &step = m_undo.emplace_back();
         cancelClipboardTransform();
@@ -380,6 +383,7 @@ void DesktopRaster::commitSelection(SelectionRegion next, SelectionBaseline *bas
         m_redo.clear();
         trimUndo();
     }
+    m_transformSelection = {};
     // A new baseline can have the same visible outline but different fractional coverage.
     ++m_selectionRevision;
     m_current.selection = std::move(next);
@@ -392,10 +396,47 @@ void DesktopRaster::commitSelection(SelectionRegion next, SelectionBaseline *bas
         m_current.selection.modifierKey = 0;
     }
     m_selectionPreview.reset();
+    return changed;
+}
+
+void DesktopRaster::stashTransformSelection(bool recorded)
+{
+    m_transformSelection = std::move(m_current.selection);
+    m_transformSelection.modifierKey = 0;
+    m_current.selection = {};
+    m_selectionBase = {};
+    m_selectionPreview.reset();
+    if (!recorded) {
+        // Confirming an identity transform must never attach a mask to an unrelated edit.
+        ++m_selectionRevision;
+        return;
+    }
+    // The commit already bumped the selection revision and charged the source mask.
+    auto &step = m_undo.back();
+    step.transformSelection = m_transformSelection;
+    if (m_transformSelection.shape && m_transformSelection.shape != step.state.selection.shape) {
+        const auto extra = m_transformSelection.shape->bytes();
+        step.bytes += extra;
+        m_undoBytes += extra;
+        trimUndo();
+    }
+}
+
+bool DesktopRaster::resolveTransformSelection(bool restore)
+{
+    if (!hasTransformSelection()) return false;
+    if (restore) {
+        if (painting() || m_freehand.image || m_selectionPreview || !dirtyRectEmpty(m_current.selection)) return false;
+        m_current.selection = std::move(m_transformSelection);
+        ++m_selectionRevision;
+    }
+    m_transformSelection = {};
+    return true;
 }
 
 void DesktopRaster::restoreHistory(History &step, History &inverse)
 {
+    m_transformSelection = {};
     cancelClipboardTransform();
     m_freehand = {};
     // Redo can restore the latest modifier result. A different result must start from its own coverage.
@@ -410,12 +451,19 @@ void DesktopRaster::restoreHistory(History &step, History &inverse)
         inverse.bytes = m_current.selection.shape ? m_current.selection.shape->bytes() : 0;
         inverse.state.selection = std::move(m_current.selection);
         m_current.selection = std::move(step.state.selection);
-        return;
+    } else {
+        inverse = {std::move(m_current), step.bytes, step.restoreSelection};
+        m_current = std::move(step.state);
+        if (!step.restoreSelection) m_current.selection = std::move(inverse.state.selection);
+        markFull();
     }
-    inverse = {std::move(m_current), step.bytes, step.restoreSelection};
-    m_current = std::move(step.state);
-    if (!step.restoreSelection) m_current.selection = std::move(inverse.state.selection);
-    markFull();
+    if (!dirtyRectEmpty(step.transformSelection)) {
+        // Both masks belong to this edit. Another transform's prompt may have hidden the
+        // live mask in between two redos, so the live value cannot reconstruct the inverse.
+        inverse.transformSelection = m_current.selection;
+        inverse.state.selection = std::move(step.transformSelection);
+        inverse.bytes = step.bytes;
+    }
 }
 
 bool DesktopRaster::undo()
@@ -431,6 +479,12 @@ bool DesktopRaster::redo()
 {
     if (!canRedo()) return false;
     restoreHistory(m_redo.back(), m_undo.emplace_back());
+    const auto &post = m_undo.back().transformSelection;
+    if (!dirtyRectEmpty(post)) {
+        m_transformSelection = post;
+        m_current.selection = {};
+        m_selectionBase = {};
+    }
     m_undoBytes += m_undo.back().bytes;
     m_redo.pop_back();
     trimUndo();
@@ -622,6 +676,7 @@ bool DesktopRaster::pasteClipboardLayer(int64_t revision, std::u16string name, i
 bool DesktopRaster::selectLayer(int index)
 {
     if (painting() || !hasLayer(index)) return false;
+    m_transformSelection = {};
     m_selectionPreview.reset();
     cancelClipboardTransform();
     if (index != m_current.active || m_current.layers[index].maskSelected) m_freehand = {};

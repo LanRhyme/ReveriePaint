@@ -360,7 +360,8 @@ public:
     DirtyRect transformBounds(const int *indices, int count, SelectionTransform mode) const;
     bool renderLayersTransformRow(LayerArea &area, TransformPreview &preview, const int *indices, int count,
                                   DirtyRect bounds, const LayerTransform &t, int w, int h, int y, uint8_t *out) const;
-    bool applyLayersTransform(const int *indices, int count, DirtyRect bounds, const LayerTransform &t);
+    bool applyLayersTransform(const int *indices, int count, DirtyRect bounds, const LayerTransform &t,
+                              bool stashSelection = false);
     bool rotateCanvas(bool clockwise);
     bool cropCanvas(int x, int y, int width, int height);
     bool resizeImage(int width, int height, bool nearest);
@@ -380,6 +381,8 @@ public:
     const SelectionRegion &displayedSelection() const;
     // Runtime identity of the committed live mask, independent of the saved document revision.
     int64_t selectionRevision() const { return m_selectionRevision; }
+    bool hasTransformSelection() const { return !dirtyRectEmpty(m_transformSelection); }
+    bool resolveTransformSelection(bool restore);
     bool saveSelection(std::u16string id, std::u16string name);
     bool renameSelection(const std::u16string &id, std::u16string name);
     bool updateSelection(const std::u16string &id);
@@ -518,6 +521,8 @@ private:
         size_t bytes;
         bool restoreSelection;
         bool selectionOnly = false;
+        // Other end of a transient transform: POST on undo stack, PRE on redo stack.
+        SelectionRegion transformSelection{};
     };
     struct Point {
         float x;
@@ -625,7 +630,8 @@ private:
     void markFull();
     void resetUndoHistory();
     void trimUndo();
-    void commitSelection(SelectionRegion next, SelectionBaseline *baseline = nullptr);
+    bool commitSelection(SelectionRegion next, SelectionBaseline *baseline = nullptr);
+    void stashTransformSelection(bool recorded);
     void restoreHistory(History &step, History &inverse);
     void commit(Document next, size_t cost = 0, bool restoreSelection = false);
     void commitLayer(std::shared_ptr<Raster> image, const SelectionRegion *selection = nullptr);
@@ -650,7 +656,8 @@ private:
     std::shared_ptr<Raster> positionedImage(int width, int height, int x, int y, const ReadPixels &read) const;
     bool transformSources(TransformSources &sources, const int *indices, int count, SelectionTransform mode) const;
     const Puppet *preparePuppet(const int *indices, int count, DirtyRect bounds, const LayerTransform &t) const;
-    bool commitTransform(const int *indices, int count, DirtyRect bounds, const LayerTransform &t);
+    bool commitTransform(const int *indices, int count, DirtyRect bounds, const LayerTransform &t,
+                         bool stashSelection = false);
     Pixel paintOver(Pixel dst, Pixel src, unsigned alpha) const;
     Pixel strokePixel(Pixel dst, int at) const;
     bool gradient() const { return m_brush == LinearGradient || m_brush == RadialGradient; }
@@ -725,6 +732,7 @@ private:
         mutable std::shared_ptr<Puppet> puppet;
     } m_clipboard;
     SelectionBaseline m_selectionBase;
+    SelectionRegion m_transformSelection;
     uint64_t m_nextModifierKey = 1;
     std::unique_ptr<SelectionPreview> m_selectionPreview;
     int64_t m_nextId = 1;

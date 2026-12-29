@@ -923,7 +923,8 @@ JNIEXPORT jbyteArray BRIDGE(renderLayersTransform)(JNIEnv *env, jobject, jint wi
 JNIEXPORT jboolean BRIDGE(applyLayersTransform)(JNIEnv *env, jobject, jintArray indices, jintArray bounds,
                                                jfloat tx, jfloat ty, jfloat scaleX, jfloat scaleY,
                                                jfloat rotation, jboolean nearest, jint selectionMode,
-                                               jfloatArray quad, jfloatArray mesh, jfloatArray puppet)
+                                               jfloatArray quad, jfloatArray mesh, jfloatArray puppet,
+                                               jboolean stashSelection)
 {
     int rows[MaxLayers];
     const int count = readLayerIndices(env, indices, rows);
@@ -934,7 +935,7 @@ JNIEXPORT jboolean BRIDGE(applyLayersTransform)(JNIEnv *env, jobject, jintArray 
     if (!readTransformPoints(env, quad, transform.quad) || !readTransformPoints(env, mesh, transform.mesh) ||
         !readPuppet(env, puppet, transform))
         return JNI_FALSE;
-    return edit([&] { return g_core.applyLayersTransform(rows, count, rect, transform); });
+    return edit([&] { return g_core.applyLayersTransform(rows, count, rect, transform, stashSelection != JNI_FALSE); });
 }
 
 JNIEXPORT jboolean BRIDGE(rotateCanvas)(JNIEnv *, jobject, jboolean clockwise)
@@ -978,6 +979,16 @@ JNIEXPORT jboolean BRIDGE(selectLasso)(JNIEnv *env, jobject, jintArray xy, jint 
 JNIEXPORT jlong BRIDGE(selectionRevision)(JNIEnv *, jobject)
 {
     return g_core.selectionRevision();
+}
+
+JNIEXPORT jboolean BRIDGE(hasTransformSelection)(JNIEnv *, jobject)
+{
+    return g_core.hasTransformSelection();
+}
+
+JNIEXPORT jboolean BRIDGE(resolveTransformSelection)(JNIEnv *, jobject, jboolean restore)
+{
+    return g_core.resolveTransformSelection(restore != JNI_FALSE);
 }
 
 JNIEXPORT jintArray BRIDGE(selectionOutline)(JNIEnv *env, jobject)

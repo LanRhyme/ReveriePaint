@@ -867,16 +867,19 @@ bool DesktopRaster::applyTransform(const LayerTransform &t)
     return commitTransform(&m_current.active, 1, editBounds(), t);
 }
 
-bool DesktopRaster::applyLayersTransform(const int *indices, int count, DirtyRect bounds, const LayerTransform &t)
+bool DesktopRaster::applyLayersTransform(const int *indices, int count, DirtyRect bounds, const LayerTransform &t,
+                                         bool stashSelection)
 {
     if (!t.valid() || dirtyRectEmpty(bounds)) return false;
+    if (stashSelection && t.selectionMode != SelectionTransform::None) return false;
     // Recompute once at commit, rejecting a stale or forged crop before any layer is changed.
     const auto current = transformBounds(indices, count, t.selectionMode);
     if (bounds.x != current.x || bounds.y != current.y || bounds.w != current.w || bounds.h != current.h) return false;
-    return commitTransform(indices, count, bounds, t);
+    return commitTransform(indices, count, bounds, t, stashSelection);
 }
 
-bool DesktopRaster::commitTransform(const int *indices, int count, DirtyRect bounds, const LayerTransform &t)
+bool DesktopRaster::commitTransform(const int *indices, int count, DirtyRect bounds, const LayerTransform &t,
+                                    bool stashSelection)
 {
     const bool paste = t.selectionMode == SelectionTransform::Clipboard;
     const auto &region = paste ? m_clipboard.source.selection : m_current.selection;
@@ -909,6 +912,7 @@ bool DesktopRaster::commitTransform(const int *indices, int count, DirtyRect bou
     const bool clearSelection = t.selectionMode != SelectionTransform::None;
     if (plan.identity) {
         if (clearSelection && !t.mesh && !puppet) commitSelection({});
+        if (stashSelection && selected) stashTransformSelection(false);
         return true;
     }
     SelectionRegion to = plan.target;
@@ -934,12 +938,14 @@ bool DesktopRaster::commitTransform(const int *indices, int count, DirtyRect bou
     } else if (!mapped.empty() && !to.assignMask(to.x, to.y, to.w, to.h, mapped.data())) {
         return false;
     }
+    bool recorded = cost != 0;
     if (cost) {
         if (selected) next.selection = std::move(to);
         commit(std::move(next), cost, selected);
     } else if (selected) {
-        commitSelection(std::move(to));
+        recorded = commitSelection(std::move(to));
     }
+    if (stashSelection && selected) stashTransformSelection(recorded);
     return true;
 }
 

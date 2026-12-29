@@ -354,6 +354,7 @@ bool DesktopRaster::colorSelection(ColorSelection options, bool preview)
     if (preview) {
         m_selectionPreview = std::make_unique<SelectionPreview>(
             SelectionPreview{o, std::move(base), m_current.active, layer.maskSelected});
+        m_transformSelection = {};
     } else {
         commitSelection(base.result, &base);
     }
