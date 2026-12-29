@@ -3,6 +3,7 @@ package com.reverie.paint.studio
 
 import com.reverie.paint.model.CanvasUnit
 import com.reverie.paint.model.CanvasUnit.*
+import com.reverie.paint.studio.create.CanvasPresetItem
 import kotlin.test.*
 
 private enum class CreatePreset(
@@ -46,6 +47,39 @@ class StudioCreateTest {
         assertEquals(area(3508, 2480), options.area)
         assertEquals("297", options.width)
         assertEquals("210", options.height)
+    }
+
+    @Test fun choosingSystemAndSavedPresetsKeepsPrintUnitsAndExactPixelsAtTheNewDensity() {
+        for ((unit, w, h) in listOf(
+            Triple(MM, "210", "297"), Triple(CM, "21", "29.70"), Triple(INCH, "8.27", "11.69"),
+        )) {
+            val options = CreateOptions()
+            options.editDpi("72")
+            options.selectUnit(unit)
+            options.choose(CanvasPresetItem(name = "A4", width = 2480, height = 3508))
+            assertEquals(unit, options.unit)
+            assertEquals(300, options.dpi)
+            assertEquals(w, options.width)
+            assertEquals(h, options.height)
+            assertEquals(area(2480, 3508), options.area)
+            options.editDpi("150")
+            assertEquals(w, options.width)
+            assertEquals(h, options.height)
+            assertEquals(area(1240, 1754), options.area)
+            options.editWidth("")
+            options.editDpi("")
+            options.choose(CanvasPresetItem(
+                name = "Custom", width = 987, height = 1234, defaultPpi = 240, isCustom = true,
+            ))
+            assertEquals(unit, options.unit)
+            assertEquals(240, options.dpi)
+            assertEquals(area(987, 1234), options.area)
+            options.editWidth(options.width)
+            options.editHeight(options.height)
+            options.selectUnit(PX)
+            assertEquals("987", options.width)
+            assertEquals("1234", options.height)
+        }
     }
 
     @Test fun changingTheDisplayUnitNeverConvertsFromRoundedText() {

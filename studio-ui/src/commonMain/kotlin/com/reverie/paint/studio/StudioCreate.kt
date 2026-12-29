@@ -22,7 +22,12 @@ private class CreateAxis(val text: String, val unit: CanvasUnit, val dpi: Int) {
 
     fun display(target: CanvasUnit, density: Int): String {
         if (unit == target && (unit != CanvasUnit.PX || dpi == density)) return text
-        return length?.inputText(target, density) ?: text
+        val original = length ?: return text
+        // Match CreatePage's compact print labels without feeding a rounded value back into the raster.
+        if (unit == CanvasUnit.PX && target != CanvasUnit.PX) {
+            return formatUnitValue(pxToUnit(original.value, target, dpi), target)
+        }
+        return original.inputText(target, density)
     }
 }
 
@@ -93,8 +98,13 @@ internal class CreateOptions {
         vertical = old
     }
 
-    fun choose(next: CanvasPresetItem) =
-        choose(next.width.toString(), next.height.toString(), CanvasUnit.PX, next.defaultPpi)
+    fun choose(next: CanvasPresetItem) {
+        // Presets supply pixels and a print density. The user's current display unit stays selected.
+        density = next.defaultPpi
+        dpiText = density.toString()
+        horizontal = CreateAxis(next.width.toString(), CanvasUnit.PX, density)
+        vertical = CreateAxis(next.height.toString(), CanvasUnit.PX, density)
+    }
 
     fun choose(width: String, height: String, unit: CanvasUnit, dpi: Int) {
         density = dpi
