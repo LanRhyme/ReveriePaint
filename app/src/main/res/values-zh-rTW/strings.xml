@@ -549,7 +549,6 @@
     <string name="layer_clipping">剪貼蒙版</string>
     <string name="layer_lock">鎖定圖層</string>
     <string name="layer_clear">清空圖層內容</string>
-    <string name="layer_toast_cleared">已清空圖層內容</string>
 
     <!-- Animation -->
     <string name="layer_toast_finish_edit_before_clear">請先結束編輯，再清空圖層</string>

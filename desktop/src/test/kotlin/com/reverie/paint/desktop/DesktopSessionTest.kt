@@ -46,6 +46,7 @@ import com.reverie.paint.studio.*
 import com.reverie.paint.studio.create.TemplateDetails
 import com.reverie.paint.studio.home.HomeArtwork
 import com.reverie.paint.studio.resources.Res
+import com.reverie.paint.studio.resources.layer_toast_cleared
 import com.reverie.paint.studio.resources.canvas_toast_no_layer_content
 import com.reverie.paint.studio.resources.reference_cache_failed
 import com.reverie.paint.studio.resources.file_error
@@ -2841,6 +2842,37 @@ class DesktopSessionTest {
         edit { layer(LayerEdit.Lock(3, true)) }
         edit { layer(LayerEdit.Select(4)) }
         assertEquals(listOf(2, 2, 1, 1, 0), state.document.layers.map { it.node.depth })
+    }
+
+    @Test
+    fun filterReturnLayerActionsUseTheChildIdentityAndPreserveTheActiveGroup() {
+        createNestedDotLayers()
+        edit { layer(LayerEdit.Lock(1, true)) }
+        assertEquals(listOf(0), state.filterTargets())
+        val parent = state.document.current
+        val child = state.document.layers[0]
+        val clear = LayerEdit.Action(0, child.id, Command.Clear)
+        edit { layer(clear.copy(layerId = state.document.layers[1].id)) }
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
+        edit { layer(clear) }
+        assertEquals(Res.string.layer_toast_cleared, state.actions.message)
+        assertEquals(parent, state.document.current)
+        assertFilterDots(Color.Transparent, Color.Green, Color.Blue)
+        edit { command(Command.Undo) }
+        assertEquals(parent, state.document.current)
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
+        edit { command(Command.Redo) }
+        assertFilterDots(Color.Transparent, Color.Green, Color.Blue)
+        edit { command(Command.Undo) }
+        edit { layer(clear.copy(command = Command.Duplicate)) }
+        val copy = assertNotNull(state.document.current)
+        assertEquals(1, state.document.active)
+        assertEquals(child.node.depth, copy.node.depth)
+        assertNotEquals(child.id, copy.id)
+        assertEquals(6, state.document.layers.size)
+        edit { command(Command.Undo) }
+        assertEquals(parent, state.document.current)
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
     }
 
     @Test

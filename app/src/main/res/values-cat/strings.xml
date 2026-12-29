@@ -586,7 +586,6 @@
     <string name="layer_clipping">剪贴蒙版</string>
     <string name="layer_lock">锁住图层</string>
     <string name="layer_clear">统统扫光图层内容</string>
-    <string name="layer_toast_cleared">已经一爪扫光图层啦喵</string>
 
     <!-- Animation -->
     <string name="layer_toast_finish_edit_before_clear">先结束编辑，再清空图层喵</string>

@@ -94,10 +94,58 @@ class StudioFilterWorkspaceSceneTest {
         state.document = state.document.copy(layers = listOf(child, parent), active = 1)
         val targets = state.filterTargets()
         assertEquals(listOf(0), targets)
-        val library = StudioCanvasFilter(state.document, targets, { null }, {}, {}, {})
-        assertNull(assertNotNull(library.layerReturn(state.document)).detailId)
-        val replacement = state.document.copy(layers = listOf(child.copy(id = 9), parent))
-        assertNull(library.layerReturn(replacement))
+        val library = StudioCanvasFilter(state.document, targets, { null }, {}, {}, { edit = null })
+        assertEquals(child.id, assertNotNull(library.layerReturn(state.document)).detailId)
+        state.applyStyle(StudioLayoutStyle(WorkspaceMode.ATTACHED))
+        val edits = mutableListOf<LayerEdit>()
+        Panel(640, 1120) {
+            StudioTheme(state, painting = true) {
+                StudioWorkspace(
+                    state, "Page", ColorPainter(Color.Black), input, {},
+                    onCommand = { fail("Command $it would act on the active group") },
+                    onLayerEdit = edits::add, edit = edit,
+                )
+            }
+        }.use { panel ->
+            edit = library
+            panel.settleDialog()
+            panel.click(Res.string.common_back)
+            panel.settleDialog()
+            assertNull(edit)
+            assertEquals(parent, state.document.current)
+            val title = runBlocking { getString(Res.string.layer_settings_title) }
+            panel.text(title)
+            panel.click(Res.string.layer_label_blue)
+            assertEquals(LayerEdit.ColorLabel(0, 5), edits.single())
+            panel.click(Res.string.style_blend)
+            panel.settleDialog()
+            panel.click(Res.string.blend_multiply)
+            assertEquals(LayerEdit.Blend(0, LayerMode.Multiply), edits.last())
+            panel.click(Res.string.common_back)
+            panel.settleDialog()
+            panel.text(title)
+
+            edits.clear()
+            panel.click(Res.string.layer_clear)
+            panel.click(Res.string.layer_op_flip_h)
+            panel.click(Res.string.layer_op_flip_v)
+            panel.click(Res.string.layer_op_duplicate)
+            val commands = listOf(Command.Clear, Command.FlipLayerH, Command.FlipLayerV, Command.Duplicate)
+            assertEquals<List<LayerEdit>>(commands.map { LayerEdit.Action(0, child.id, it) }, edits)
+            assertEquals(parent, state.document.current)
+
+            state.showPanel(DockItem.LAYERS, false)
+            panel.settleDialog()
+            edit = library
+            panel.settleDialog()
+            state.document = state.document.copy(layers = listOf(child.copy(id = 9), parent))
+            panel.settleDialog()
+            panel.click(Res.string.common_back)
+            panel.settleDialog()
+            assertNull(edit)
+            assertFalse(state.panelVisible(DockItem.LAYERS))
+            assertEquals(parent, state.document.current)
+        }
     }
 
     @Test fun libraryBackOpensDetailsThenListWithoutMovingTheDockOrLeavingAStaleRequest() {

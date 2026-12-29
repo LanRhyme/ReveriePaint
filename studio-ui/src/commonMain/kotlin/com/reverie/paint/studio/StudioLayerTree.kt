@@ -202,6 +202,12 @@ internal fun StudioDocument.groupMoves(indices: Set<Int>): LayerGroupMoves {
 
 internal fun StudioDocument.groupTargets(index: Int): List<Int> = groupMoves(setOf(index)).targets
 
+internal fun StudioDocument.canMergeDown(): Boolean =
+    editable && canMergeSources() && listOf(current, layers.getOrNull(active - 1)).all {
+        it != null && it.node.independent && it.node.depth == current?.node?.depth &&
+            it.visible && !it.locked && !it.alphaLocked && it.blend == LayerMode.Normal
+    }
+
 internal fun StudioDocument.canMergeSources(): Boolean =
     layers.getOrNull(active - 1)?.node?.hasText != true &&
         sibling(active, true)?.let { layers[it].node.alpha } != LayerAlpha.Clip &&

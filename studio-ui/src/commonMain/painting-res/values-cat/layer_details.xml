@@ -1,5 +1,6 @@
 <resources>
     <string name="layer_opacity">不透明度</string>
+    <string name="layer_toast_cleared">已经一爪扫光图层啦喵</string>
     <string name="layer_op_duplicate">变个分身图层</string>
     <string name="layer_op_select_from_layer">从图层创建选区</string>
     <string name="layer_op_select_from_group">从图层组创建选区</string>

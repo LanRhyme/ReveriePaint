@@ -967,16 +967,17 @@ internal class DesktopSession(
     private fun edit(
         exclusive: Boolean = false,
         selecting: Boolean = false,
-        onAccepted: () -> Unit = {},
+        onAccepted: (changed: Boolean) -> Unit = {},
         operation: () -> Boolean,
     ) {
         val request = state.layerFlash.begin(selecting, state.appearance.speed)
         submit(exclusive) {
             val previous = if (request != null) workerDocument?.current?.id else null
+            val before = workerRevision
             val accepted = operation()
-            refresh {
+            refresh { info ->
                 if (exclusive) state.busy = false
-                if (accepted) onAccepted() else error = SessionError(Res.string.engine_rejected)
+                if (accepted) onAccepted(info.revision != before) else error = SessionError(Res.string.engine_rejected)
             }
             // Queue the normal selection first. A late hint cannot change or delay the selected layer.
             if (accepted && request != null && !request.cancelled) {
@@ -1007,6 +1008,17 @@ internal class DesktopSession(
             (change is LayerEdit.Rename || change is LayerEdit.Opacity || change is LayerEdit.Blend)
         ) return
         if (change is LayerEdit.Opacity && !disposed && !state.busy && !drawing) opacity.commit(change)
+        if (change is LayerEdit.Action) {
+            if (change.layerId != id) return
+            edit(exclusive = change.command in expensive, onAccepted = { changed ->
+                if (changed && change.command == Command.Clear) state.actions.layerCleared()
+            }) {
+                // Do not reinterpret a delayed clear, flip or merge after the layer stack changed.
+                if (workerDocument != original) return@edit true
+                applyLayerEdit(change)
+            }
+            return
+        }
         if (change is LayerEdit.Node && change.action == NodeAction.Rasterize) {
             if (!original.canRasterize(change.index)) return
             edit(exclusive = snapshot[change.index].node.adjustment) {
@@ -1071,6 +1083,13 @@ internal class DesktopSession(
                 Core.setReferenceLayer(id, change.enabled)
             }
             is LayerEdit.ColorLabel -> Core.setLayerColorLabel(i, change.label)
+            is LayerEdit.Action -> when (change.command) {
+                Command.Clear -> Core.clearLayerAt(i)
+                Command.FlipLayerH, Command.FlipLayerV -> Core.flipLayerAt(i, change.command == Command.FlipLayerH)
+                Command.Duplicate -> duplicateLayer(i)
+                Command.MergeDown -> Core.mergeDown(i)
+                else -> false
+            }
             is LayerEdit.FromLayer -> Core.selectFromLayer(i, change.mode)
             is LayerEdit.Select -> Core.selectLayer(i)
             is LayerEdit.Blend -> Core.setLayerBlendMode(i, change.mode.id)
@@ -1453,6 +1472,11 @@ internal class DesktopSession(
         }
     }
 
+    private fun duplicateLayer(index: Int): Boolean {
+        val name = workerDocument?.layers?.getOrNull(index)?.name ?: return false
+        return Core.duplicateLayer(index, "$name $copyLabel".take(Core.MAX_NAME_LENGTH))
+    }
+
     private fun editCommand(command: Command) = edit(
         command in expensive, selecting = command == Command.PreviousFrame || command == Command.NextFrame,
     ) {
@@ -1465,11 +1489,7 @@ internal class DesktopSession(
             Command.SelectAllCanvas -> Core.info().run { Core.setSelection(0, 0, width, height) }
             Command.Deselect -> Core.deselect()
             Command.AddLayer -> Core.addLayer(nextPaintName())
-            Command.Duplicate -> {
-                val info = Core.info()
-                val name = info.layers[info.active].name
-                Core.duplicateLayer(info.active, "$name $copyLabel".take(Core.MAX_NAME_LENGTH))
-            }
+            Command.Duplicate -> duplicateLayer(Core.info().active)
             Command.MergeDown -> Core.mergeDown(Core.info().active)
             Command.FlipLayerH, Command.FlipLayerV -> Core.flipLayer(command == Command.FlipLayerH)
             Command.CanvasCW, Command.CanvasCCW -> Core.rotateCanvas(command == Command.CanvasCW)

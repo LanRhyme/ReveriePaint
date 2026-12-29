@@ -549,7 +549,6 @@
     <string name="layer_clipping">クリッピングマスク</string>
     <string name="layer_lock">レイヤーをロック</string>
     <string name="layer_clear">レイヤーの消去</string>
-    <string name="layer_toast_cleared">レイヤーの内容を消去しました</string>
 
     <!-- Animation -->
     <string name="layer_toast_finish_edit_before_clear">現在の編集を終了してからレイヤーを消去してください</string>

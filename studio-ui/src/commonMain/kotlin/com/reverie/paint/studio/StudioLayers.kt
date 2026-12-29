@@ -89,8 +89,20 @@ internal fun StudioLayerPanel(
     var page by remember(current.id) {
         mutableStateOf(if (closeQuickDetails == null) LayerPage.List else LayerPage.Details)
     }
+    var detailId by remember(current.id) { mutableStateOf(current.id) }
     if (fromFilter != null) LaunchedEffect(fromFilter) {
-        page = if (fromFilter.detailId == current.id) LayerPage.Details else LayerPage.List
+        detailId = fromFilter.detailId ?: current.id
+        page = if (fromFilter.detailId != null) LayerPage.Details else LayerPage.List
+    }
+    // Only the filter library can open a child's settings while its group stays active.
+    // Resolve the stable ID after each stack edit, including a reorder or an undo.
+    val detailIndex = if (detailId == current.id) active else doc.layers.indexOfFirst { it.id == detailId }
+    if (detailIndex < 0) {
+        LaunchedEffect(detailId) {
+            detailId = current.id
+            page = LayerPage.List
+        }
+        return
     }
     var blendLayerId by remember(current.id) { mutableStateOf<Long?>(null) }
     var renameTarget by remember(doc.layers, active) { mutableStateOf<RenameTarget?>(null) }
@@ -169,7 +181,7 @@ internal fun StudioLayerPanel(
         )
     }
 
-    val blendIndex = blendLayerId?.let { id -> doc.layers.indexOfFirst { it.id == id } } ?: active
+    val blendIndex = blendLayerId?.let { id -> doc.layers.indexOfFirst { it.id == id } } ?: detailIndex
     if (page == LayerPage.Blend && doc.layers.getOrNull(blendIndex)?.isBackground == false) {
         val layer = doc.layers[blendIndex]
         val desktopModes = remember(state.layerBlendModes) { state.layerBlendModes.associateBy { it.menuId } }
@@ -211,11 +223,15 @@ internal fun StudioLayerPanel(
         return
     }
     if (page == LayerPage.Details) {
+        val detail = doc.layers[detailIndex]
         StudioLayerDetails(
-            state, current, active, onEdit, execute, closeQuickDetails ?: { page = LayerPage.List },
+            state, detail, detailIndex, onEdit, execute, closeQuickDetails ?: {
+                detailId = current.id
+                page = LayerPage.List
+            },
             { blendLayerId = null; page = LayerPage.Blend },
-            { renameTarget = RenameTarget(active, current.node.maskSelected) }, { removeId = current.id },
-            rasterize = ::rasterize,
+            { renameTarget = RenameTarget(detailIndex, detail.node.maskSelected) }, { removeId = detail.id },
+            rasterize = { if (detailIndex == active) rasterize() },
         )
         return
     }
@@ -653,6 +669,10 @@ private fun StudioLayerDetails(
     val doc = state.document
     val unlocked = enabled && doc.unlocked(index)
     val targets = remember(doc.layers, index) { doc.groupTargets(index) }
+    val target = remember(doc, index) { if (doc.active == index) doc else doc.copy(active = index) }
+    fun action(command: Command) {
+        if (!state.busy && state.document === doc) edit(LayerEdit.Action(index, layer.id, command))
+    }
     var groupPicker by remember(layer.id) { mutableStateOf(false) }
     if (groupPicker) {
         PaintingMoveToGroupDialog(
@@ -726,7 +746,8 @@ private fun StudioLayerDetails(
         )
         val pixelActions = layer.supportsPaint && !layer.node.hasText
         if (pixelActions) {
-            val available = state.available(Command.Filters)
+            val available = state.available(Command.Filters) &&
+                (index == doc.active || state.filterTargets().singleOrNull() == index)
             PaintingLayerFiltersRow(available, enabled = available) { execute(Command.Filters) }
         }
         PaintingLayerDivider()
@@ -787,9 +808,11 @@ private fun StudioLayerDetails(
                 }
             }
             PaintingLayerCopyAndRename(
-                canDuplicate = enabled && state.available(Command.Duplicate),
+                canDuplicate = enabled && doc.unlocked(doc.parent(index)),
                 canRename = enabled,
-                duplicate = { execute(Command.Duplicate) },
+                duplicate = {
+                    if (index == doc.active) execute(Command.Duplicate) else action(Command.Duplicate)
+                },
                 rename = rename,
             )
             if (layer.supportsPaint) {
@@ -798,20 +821,21 @@ private fun StudioLayerDetails(
                     back()
                 }
             }
+            val canEditPixels = enabled && target.editable && !layer.targetAlphaLocked
             PaintingLayerOperations(
                 locked = layer.locked,
                 alphaLocked = layer.alphaLocked,
-                canClear = state.available(Command.Clear),
+                canClear = canEditPixels,
                 canDelete = canDelete,
-                canFlip = state.available(Command.FlipLayerH),
-                canMerge = state.available(Command.MergeDown),
+                canFlip = canEditPixels,
+                canMerge = enabled && target.canMergeDown(),
                 canLock = enabled,
                 canLockAlpha = unlocked && pixelActions,
-                clear = { execute(Command.Clear) },
+                clear = { action(Command.Clear) },
                 delete = remove,
-                flipHorizontal = { execute(Command.FlipLayerH) },
-                flipVertical = { execute(Command.FlipLayerV) },
-                merge = { execute(Command.MergeDown) },
+                flipHorizontal = { action(Command.FlipLayerH) },
+                flipVertical = { action(Command.FlipLayerV) },
+                merge = { action(Command.MergeDown) },
                 toggleLock = toggleLock,
                 toggleAlpha = { edit(LayerEdit.AlphaLock(index, !layer.alphaLocked)) },
                 showAlpha = pixelActions,

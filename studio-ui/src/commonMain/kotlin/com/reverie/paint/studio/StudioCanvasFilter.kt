@@ -46,10 +46,9 @@ class StudioCanvasFilter(
 
     internal fun layerReturn(current: StudioDocument): FilterLayerReturn? {
         if (current != document || targets.isEmpty()) return null
-        // Several detail actions (clear, flip and duplicate) operate on the active layer.
-        // A group can have a single paint target without that child being active.
-        val detail = current.current?.id?.takeIf { targets.singleOrNull() == current.active }
-        return FilterLayerReturn(detail)
+        val index = targets.singleOrNull() ?: return FilterLayerReturn(null)
+        val target = current.layers.getOrNull(index) ?: return null
+        return FilterLayerReturn(target.id)
     }
 
     private fun planFor(filter: LayerAdjustment) = document.filterPlan(filter, targets.singleOrNull())

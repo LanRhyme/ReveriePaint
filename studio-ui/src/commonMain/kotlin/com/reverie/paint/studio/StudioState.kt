@@ -289,6 +289,13 @@ sealed interface LayerEdit {
         override val index: Int, val indices: List<Int>, val action: NodeAction,
         val aboveGroup: Boolean = false, val name: String = "",
     ) : LayerEdit
+    /** A layer detail action may refer to the only editable child of an active group. */
+    data class Action(override val index: Int, val layerId: Long, val command: Command) : LayerEdit {
+        init {
+            require(command == Command.Clear || command == Command.Duplicate || command == Command.MergeDown ||
+                command == Command.FlipLayerH || command == Command.FlipLayerV)
+        }
+    }
     data class Select(override val index: Int) : LayerEdit
     data class Reference(override val index: Int, val enabled: Boolean) : LayerEdit
     data class ColorLabel(override val index: Int, val label: Int) : LayerEdit
@@ -961,11 +968,7 @@ class StudioState {
             document.selection != null && document.editable && document.current?.targetAlphaLocked == false &&
                 document.current?.node?.maskSelected == false
         Command.Rasterize -> document.canRasterize(document.active)
-        Command.MergeDown -> document.editable && document.canMergeSources() &&
-            listOf(document.current, document.layers.getOrNull(document.active - 1)).all {
-                it != null && it.node.independent && it.node.depth == document.current?.node?.depth &&
-                    it.visible && !it.locked && !it.alphaLocked && it.blend == LayerMode.Normal
-            }
+        Command.MergeDown -> document.canMergeDown()
         Command.New, Command.Open, Command.Close, Command.Shortcuts, Command.Recovery, Command.Layouts,
         Command.Settings -> true
         Command.FilterCompare, Command.FilterReset -> false
