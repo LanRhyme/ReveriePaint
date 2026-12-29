@@ -88,16 +88,20 @@ class StudioShapePanelSceneTest {
                 StudioTheme(state, painting = true) { StudioShapePanel(state) }
             }
         }.use { panel ->
-            panel.click(Res.string.shape_pivot)
-            panel.settleDialog()
-            assertTrue(state.toolPopupOpen)
-            panel.click(Res.string.shape_pivot_bottom_left)
-            panel.settleDialog()
-            assertFalse(state.toolPopupOpen)
+            fun selectMenuItem(trigger: StringResource, item: StringResource) {
+                panel.click(trigger)
+                // The popup is mounted and positioned in separate frames even with motion disabled.
+                panel.settleDialog()
+                assertTrue(state.toolPopupOpen)
+                panel.click(item)
+                panel.settleDialog()
+                assertFalse(state.toolPopupOpen)
+            }
+
+            selectMenuItem(Res.string.shape_pivot, Res.string.shape_pivot_bottom_left)
             assertEquals(ShapePivot.BOTTOM_LEFT, shape.effectivePivot)
             assertFalse(shape.centeredCopy)
-            panel.click(Res.string.shape_type_rect)
-            panel.click(Res.string.shape_type_polyline)
+            selectMenuItem(Res.string.shape_type_rect, Res.string.shape_type_polyline)
             assertEquals(StudioTool.Polyline, state.tool)
             assertEquals(ShapeType.POLYLINE, shape.type)
             assertFalse(panel.hasLabel(Res.string.shape_pivot))
@@ -106,13 +110,11 @@ class StudioShapePanelSceneTest {
             panel.text(runBlocking { getPluralString(Res.plurals.shape_node_count, 2, 2) })
             panel.click(Res.string.shape_close)
             assertTrue(shape.closed)
-            panel.click(Res.string.shape_type_polyline)
-            panel.click(Res.string.shape_type_polygon)
+            selectMenuItem(Res.string.shape_type_polyline, Res.string.shape_type_polygon)
             assertEquals(StudioTool.Polygon, state.tool)
             assertFalse(panel.hasLabel(Res.string.shape_close))
             assertTrue(shape.closed)
-            panel.click(Res.string.shape_type_polygon)
-            panel.click(Res.string.shape_type_bezier)
+            selectMenuItem(Res.string.shape_type_polygon, Res.string.shape_type_bezier)
             assertEquals(StudioTool.Bezier, state.tool)
             panel.click(Res.string.selection_undo_point)
             assertEquals(0, shape.selectedNodeIndex)
