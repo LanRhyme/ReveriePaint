@@ -173,7 +173,7 @@ class DocumentFilesTest {
         val random = kotlin.random.Random(42)
         val tile = IntArray(800 * 800) { random.nextInt() or 0xff000000.toInt() }
         assertTrue(Core.setFillLayerPattern(1, 800, 800, tile))
-        assertEquals(FileError.LIMIT, assertFailsWith<FileFailure> { DocumentFiles.save(file) }.issue)
+        assertEquals(FileError.REVP_LIMIT, assertFailsWith<FileFailure> { DocumentFiles.save(file) }.issue)
         assertContentEquals(before, file.readBytes())
         val full = directory.resolve("large.ora")
         DocumentFiles.save(full)

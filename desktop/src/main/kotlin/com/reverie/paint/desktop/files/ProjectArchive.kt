@@ -260,9 +260,17 @@ internal fun writeProject(
         transfer(Core.readLayer(0, argb))
         argb.all { it == -1 }
     } else false
-    archiveCodec.writeManifest(zip, format, document, metadata, useExistingPaper = existingPaper) { index ->
-        val bitmap = patternBitmap(index, info)
-        ByteArrayOutputStream().apply { writePng(this, bitmap) }.toByteArray()
+    try {
+        archiveCodec.writeManifest(zip, format, document, metadata, useExistingPaper = existingPaper) { index ->
+            val bitmap = patternBitmap(index, info)
+            ByteArrayOutputStream().apply { writePng(this, bitmap) }.toByteArray()
+        }
+    } catch (cause: ProjectFormatException) {
+        // REVP embeds tiles in its bounded XML. ORA streams them separately.
+        if (revp && cause.issue == ProjectIssue.LIMIT && layers.any { it.node.kind == LayerKind.Pattern }) {
+            fail(FileError.REVP_LIMIT, cause)
+        }
+        throw cause
     }
     // PNGs are already compressed. Reuse one transfer buffer for all layers.
     zip.setLevel(Deflater.NO_COMPRESSION)

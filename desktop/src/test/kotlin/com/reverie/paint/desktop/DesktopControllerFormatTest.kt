@@ -5,6 +5,8 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowState
 import com.reverie.paint.desktop.files.DocumentFiles
+import com.reverie.paint.desktop.files.FileError
+import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.document.LayerAdjustment
@@ -25,6 +27,12 @@ import kotlin.test.*
 
 class DesktopControllerFormatTest {
     private val invert = LayerAdjustment.Invert.encode()
+
+    @Test fun onlyRevpPatternSaveLimitsSuggestAnotherFormat() {
+        fun message(issue: FileError) = SessionError(Res.string.file_error, FileFailure(issue, null)).description
+        assertEquals(Res.string.tree_revp_limit, message(FileError.REVP_LIMIT))
+        assertEquals(Res.string.file_issue_limit, message(FileError.LIMIT))
+    }
 
     @Test fun projectPickerKeepsOraFirstAndRejectsOnlyUnsupportedTrees() {
         val state = StudioState()
