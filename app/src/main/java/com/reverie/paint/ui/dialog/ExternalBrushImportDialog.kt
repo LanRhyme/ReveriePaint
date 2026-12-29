@@ -6,43 +6,17 @@ package com.reverie.paint.ui.dialog
 
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
+import com.reverie.paint.studio.home.ExternalBrushImportContent
 import com.reverie.paint.core.BrushGroupIds
 import com.reverie.paint.core.BrushImportConfirmation
 import com.reverie.paint.core.PaintViewModel
@@ -51,12 +25,8 @@ import com.reverie.paint.core.canonicalBrushGroupId
 import com.reverie.paint.core.importBrushesFromUris
 import com.reverie.paint.core.queryFileName
 import com.reverie.paint.ui.painting.brush.brushCategoryDisplayName
-import com.reverie.paint.ui.theme.PaintCornerShape
-import top.reverienook.revo.ui.RevoChip
 import top.reverienook.revo.ui.RevoConfirmDialog
 import com.reverie.paint.ui.components.PaintInputDialog
-import top.reverienook.revo.ui.RevoTextButton
-import top.reverienook.revo.ui.RevoTextInput
 import top.reverienook.revo.ui.RevoTheme
 
 @Composable
@@ -86,7 +56,6 @@ internal fun BrushCompatibilityDialog(request: BrushImportConfirmation) {
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExternalBrushImportDialog(
     uris: List<Uri>,
@@ -149,10 +118,6 @@ fun ExternalBrushImportDialog(
         list
     }
 
-    var selectedGroup by remember(recommendedGroup) { mutableStateOf(recommendedGroup) }
-    var isCustomGroupMode by remember { mutableStateOf(false) }
-    var customGroupName by remember { mutableStateOf("") }
-
     val singleSuccess = stringResource(
         R.string.toast_brush_import_success_single, fileNames.first().substringBeforeLast('.'),
     )
@@ -163,186 +128,18 @@ fun ExternalBrushImportDialog(
         containerColor = colors.panel,
         maxWidth = 360.dp,
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            // Header
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(colors.accent.copy(alpha = 0.15f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_brush),
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(20.dp),
-                    )
+        ExternalBrushImportContent(
+            fileNames, existingGroups, recommendedGroup, onDismiss,
+            groupLabel = { brushCategoryDisplayName(it) },
+        ) { targetGroup ->
+            onDismiss()
+            vm.importBrushesFromUris(uris, targetGroup = targetGroup) { success, count ->
+                val message = when {
+                    !success -> failureMessage
+                    isSingle -> singleSuccess
+                    else -> multipleSuccess.format(count)
                 }
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = if (isSingle) {
-                        stringResource(R.string.brush_import_dialog_title_single)
-                    } else {
-                        stringResource(R.string.brush_import_dialog_title_multiple, uris.size)
-                    },
-                    color = colors.text,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = if (isSingle) {
-                    stringResource(R.string.brush_import_dialog_desc_single)
-                } else {
-                    stringResource(R.string.brush_import_dialog_desc_multiple, uris.size)
-                },
-                color = colors.subText,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(Modifier.height(14.dp))
-
-            // File list preview
-            val previewListShape = PaintCornerShape(RevoTheme.corners.md)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(previewListShape)
-                    .background(colors.panelHi)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .heightIn(max = 120.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                fileNames.forEach { name ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_brush),
-                            contentDescription = null,
-                            tint = colors.subText,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = name,
-                            color = colors.text,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            // Target Group Header
-            Text(
-                text = stringResource(R.string.brush_import_dialog_target_group),
-                color = colors.text,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            // Group Chips
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                existingGroups.take(6).forEach { group ->
-                    RevoChip(
-                        text = brushCategoryDisplayName(group),
-                        selected = !isCustomGroupMode && selectedGroup == group,
-                        onClick = {
-                            isCustomGroupMode = false
-                            selectedGroup = group
-                        },
-                    )
-                }
-                RevoChip(
-                    text = stringResource(R.string.brush_import_dialog_new_group),
-                    selected = isCustomGroupMode,
-                    onClick = { isCustomGroupMode = true },
-                )
-            }
-
-            // Custom Group Input Field
-            AnimatedVisibility(
-                visible = isCustomGroupMode,
-                enter = RevoTheme.motion.expandEnter(),
-                exit = RevoTheme.motion.collapseExit(),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.height(10.dp))
-                    RevoTextInput(
-                        value = customGroupName,
-                        onValueChange = { customGroupName = it },
-                        placeholder = stringResource(R.string.brush_import_dialog_new_group_hint),
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(20.dp))
-
-            // Action Buttons
-            RevoTextButton(
-                onClick = {
-                    val targetGroup = if (isCustomGroupMode && customGroupName.isNotBlank()) {
-                        customGroupName.trim()
-                    } else {
-                        selectedGroup.trim().ifBlank { defaultImportGroup }
-                    }
-                    onDismiss()
-                    vm.importBrushesFromUris(uris, targetGroup = targetGroup) { success, count ->
-                        val message = when {
-                            !success -> failureMessage
-                            isSingle -> singleSuccess
-                            else -> multipleSuccess.format(count)
-                        }
-                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = colors.accent,
-                contentColor = colors.onAccent,
-            ) {
-                Icon(painterResource(R.drawable.ic_import), null, Modifier.size(16.dp))
-                Text(
-                    stringResource(R.string.brush_import_dialog_btn_import),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            RevoTextButton(
-                onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = Color.Transparent,
-                contentColor = colors.subText,
-            ) {
-                Text(stringResource(R.string.common_cancel), fontSize = 13.sp)
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             }
         }
     }
