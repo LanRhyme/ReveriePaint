@@ -46,6 +46,7 @@ else()
         DesktopPortableBlend.cpp
         DesktopPortableBlur.cpp
         DesktopPortableFilters.cpp
+        DesktopPortableFlood.cpp
         DesktopPortableSampling.cpp
     )
 endif()

@@ -371,6 +371,74 @@ class DesktopSelectionCoverageTest {
         assertNull(Core.info().selection)
     }
 
+    @Test fun gapDistanceClosesOffsetLineEndsOnlyWhenWithinReach() {
+        val w = 17
+        val source = IntArray(w * w) {
+            val x = it % w
+            val y = it / w
+            if ((x == 7 && y <= 6) || (x == 9 && y >= 10)) ink else 0
+        }
+        open(w, w, source)
+        // Three empty rows and two columns of lateral offset give a squared gap distance of 13.
+        assertTrue(Core.selectContiguousAt(2, 8, 8, closeGap = 3))
+        assertEquals(255, unsigned(capture(), 8 * w + 14))
+        assertTrue(Core.selectContiguousAt(2, 8, 8, closeGap = 4))
+        val sealed = capture()
+        assertEquals(0, unsigned(sealed, 8 * w + 14))
+        assertEquals(255, unsigned(sealed, 8 * w + 2))
+        assertContentEquals(source, read())
+    }
+
+    @Test fun closingGapsPreservesTaperedTips() {
+        val w = 17
+        val wedge = IntArray(w * w) {
+            if (it % w + 2 * kotlin.math.abs(it / w - 8) <= 14) red else 0
+        }
+        open(w, w, wedge)
+        assertTrue(Core.selectContiguousAt(3, 8, 8, closeGap = 0))
+        val tip = capture()
+        assertTrue(Core.selectContiguousAt(3, 8, 8, closeGap = 4))
+        assertContentEquals(tip, capture())
+    }
+
+    @Test fun startingInAPinholeExitsOnOnlyOneSide() {
+        val w = 17
+        open(w, w, IntArray(w * w) { if (it % w == 8 && it / w != 8) ink else 0 })
+        assertTrue(Core.selectContiguousAt(8, 8, 8, closeGap = 4))
+        val fromGap = capture()
+        assertEquals(255, unsigned(fromGap, 8 * w + 2))
+        assertEquals(0, unsigned(fromGap, 8 * w + 14))
+    }
+
+    @Test fun wandPreviewAndBucketShareGapDistancesAcrossTileBoundaries() {
+        val w = 131
+        val source = IntArray(w * w) {
+            val x = it % w
+            val y = it / w
+            if ((x == 61 && y <= 58) || (x == 67 && y >= 70)) ink else 0
+        }
+        val far = 63 * w + 114
+        val near = 63 * w + 20
+        open(w, w, source)
+        // 11 empty rows and a lateral offset of 6 straddle both tile axes.
+        assertTrue(Core.beginSelectionPreview(false, 20, 63, 8, closeGap = 13))
+        assertTrue(Core.updateSelectionPreview(12))
+        assertTrue(Core.commitSelectionPreview())
+        val selected = capture()
+        assertEquals(255, unsigned(selected, near))
+        assertEquals(0, unsigned(selected, far))
+
+        open(w, w, source)
+        for (gap in listOf(12, 13, 32)) {
+            assertTrue(Core.floodFillAt(20, 63, red, 8, 0, 0, 0, gap, 1f))
+            val painted = read()
+            assertEquals(red, painted[near])
+            assertEquals(if (gap == 12) red else 0, painted[far])
+            assertTrue(Core.undo())
+            assertContentEquals(source, read())
+        }
+    }
+
     @Test fun gapControlSealsAPinholeWithoutChangingTheSampledLayer() {
         val w = 48
         val source = IntArray(w * w) { if (it % w == 24 && it / w != 24) ink else 0 }

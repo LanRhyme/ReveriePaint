@@ -205,53 +205,7 @@ void softenBoundary(Mask &mask, int w, int h)
 namespace {
 bool contiguous(Mask &mask, int w, int h, int x, int y, int gap, int expand, int blur)
 {
-    // A bounded run between two line ends is a gap if it also has an open passage across it.
-    // Keep these barriers distinct from the original line art until both passes have finished.
-    constexpr uint8_t barrier = 1, reached = 2;
-    auto close = [&](int count, int length, int across, int step) {
-        for (int j = 0; j < count; ++j) {
-            int last = -1;
-            for (int i = 0; i < length; ++i) {
-                if (mask[j * across + i * step]) continue;
-                if (last >= 0 && i - last - 1 <= gap) {
-                    for (int k = last + 1; k < i; ++k) {
-                        const int at = j * across + k * step;
-                        if (j > 0 && j + 1 < count && mask[at - across] && mask[at + across]) mask[at] = barrier;
-                    }
-                }
-                last = i;
-            }
-        }
-    };
-    if (gap) {
-        close(h, w, w, 1);
-        close(w, h, 1, w);
-    }
-    // Flood horizontal runs, queuing one entry per run instead of every pixel of a large area.
-    struct Span { int row, left, right; };
-    std::vector<Span> stack;
-    const bool passGaps = mask[y * w + x] == barrier;
-    const auto available = [&](int at) { return mask[at] == 255 || (passGaps && mask[at] == barrier); };
-    const auto visit = [&](int row, int col) {
-        int l = col, r = col;
-        while (l && available(row + l - 1)) --l;
-        while (r + 1 < w && available(row + r + 1)) ++r;
-        std::fill(mask.begin() + row + l, mask.begin() + row + r + 1, reached);
-        stack.push_back({row, l, r});
-        return r;
-    };
-    visit(y * w, x);
-    while (!stack.empty()) {
-        const auto span = stack.back();
-        stack.pop_back();
-        for (int row : {span.row - w, span.row + w}) {
-            if (row < 0 || row >= w * h) continue;
-            for (int i = span.left; i <= span.right; ++i) {
-                if (available(row + i)) i = visit(row, i);
-            }
-        }
-    }
-    for (auto &pixel : mask) pixel = pixel == reached ? 255 : 0;
+    floodConnected(mask, w, h, x, y, gap);
     if (expand) morphology(mask, w, h, std::abs(expand), expand > 0);
     if (blur) feather(mask, w, h, blur);
     else softenBoundary(mask, w, h);
