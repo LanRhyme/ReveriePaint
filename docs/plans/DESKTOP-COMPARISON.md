@@ -18,7 +18,7 @@
 | 画室快捷入口 | A ui/home/StudioHomeContent，S home/HomeCardsLaunch、HomeDashboard | QuickCanvasCard，直建固定尺寸或动画、打开模板与自定义尺寸、恢复副本 | Android 可直建无限画布，另有协作、3D 画册。桌面相应快捷卡为画廊、设置、恢复 | 直建动画后看时间轴，模板入口应直接显示模板页 |
 | 画室内容卡 | A ui/home/StudioHomeContent、StudioHomeExtraCards，D DesktopNews、DesktopHome | S home/ 下的 DailyQuoteTile、StudioNews、HomeActivityCard、ColorInspirationCard、常用笔刷和里程碑。可复制、取色、存色板、打开统计 | 桌面动态卡接更新日志。Android 另接插件市场和手动检查更新。热力图无 Android 节日小游戏 | 空画廊和有作品时各试取色。进入统计和更新日志后返回 |
 | 画廊列表与导入 | A ui/home/HomePage、GalleryHeader，D DesktopGalleryImport、DesktopPreferences、DesktopGalleryThumbnails，S home/GalleryPage | GalleryGrid、GalleryEmptyState、GalleryHeader。搜索、排序、卡片密度与信息、刷新、恢复、多文件导入 | 桌面只索引用户打开、保存、导入的文件，最多 192 项。支持文件拖入、批次校验与取消，不扫描所在目录 | 混入损坏和重复文件，核对结果、取消与重启。搜索后 Esc |
-| 画廊单项与画集 | A ui/home/HomePage，S home/GalleryItemMenu、GalleryFolders、GalleryDrag，D DesktopGalleryFiles、DesktopGalleryFolders | 右键或长按、打开、改名、建立副本、移动、拖入画集、封面、详情与复制路径。S GalleryFolderTransition 共享画集转场，切往设置再回来保留滚动位置 | 桌面画集为虚拟组织，移除只改索引。改名和副本实际写入磁盘。Android 另有长按确认删除、回放和 3D 画册 | 拖入画集并设封面，改名重启后检查封面，移除后确认原文件仍在 |
+| 画廊单项与画集 | A ui/home/HomePage，S home/GalleryItemMenu、GalleryFolders、GalleryDrag、GalleryCardTilt、GalleryCardMotion，D DesktopGalleryFiles、DesktopGalleryFolders | 右键或长按、打开、改名、建立副本、移动、拖入画集、封面、详情与复制路径。S GalleryFolderTransition 共享画集转场，切往设置再回来保留滚动位置 | 桌面画集为虚拟组织，移除只改索引。改名和副本实际写入磁盘。Android 另有长按确认删除、回放和 3D 画册 | 拖入画集并设封面，改名重启后检查封面，移除后确认原文件仍在 |
 | 画廊批量操作 | A ui/home/HomePage 的 onShare、core/PaintViewModelProjects.shareProjectFiles，S home/GalleryPage、GalleryFolderActions | GallerySelectionActions。全选、滑选、移动、建立副本、移除。Ctrl 单击增减、Shift 连选，可组合追加。选择模式下支持鼠标、手指或笔滑选 | Android 分享选中的原文件。桌面用「复制文件」把原文件列表交给系统剪贴板。混选时复制与副本仅处理显式选中的作品，不展开画集；仅选画集时禁用这两项 | 选两项跨目录复制，核对文件管理器粘贴、混选过滤、过期文件和剪贴板不可用 |
 | 新建与尺寸 | A ui/create/CreatePage，D DesktopHome.CreateProjectPage，S create/CanvasCreationPage | CanvasCreateHeader、CanvasCreationTabs、CanvasCreationBody、CanvasDimensionsCard、纸张预览、单位与 DPI、方向切换、存取预设及大图提醒 | 桌面普通画布边长至多 8192，总像素不超过 16,777,216，可存 64 个预设。窄窗下按钮可从自定义回预设，Esc 逐级关闭数字输入、预设弹窗或模板操作，再返回上一级 | 调整尺寸，依次用 Esc 关输入浮窗、回预设、退出。保存及删除预设弹窗分别取消 |
 | 新建选项与图像 | A ui/create/CreatePage，D DesktopHome.createCanvas、finishCreating，S create/CanvasOptions | 颜料混合、动画开关、按图像初始化。导入只继承真实混色选项。桌面另有透明底。新建动画直接打开时间轴 | Android 可选无限画布和协作建房。桌面支持 PNG、JPEG 和桌面版导出的 WebP、TIFF，作为无原保存目标的新文档打开 | 透明与不透明动画各建一份，看底纸固定。从图像新建后确认保存不覆盖原图 |
@@ -1333,6 +1333,25 @@ Android 参照 `a7c96e79` 的 ShortcutCatalog、ReferenceWindow、PaintingPage�
 - 取中部 [100, 690) × [90, 410) 首次与最终画面相同的样本，比较右上 [730, 950) × [0, 55) 与最终画面。贴边布局改前 Linux、Wine64 顶栏区域分别仅差 40、0 像素，改后差 6,280、6,386 像素，悬浮布局改后两端均差 9,024 像素。回放可见画布先出现，随后顶栏和工具轨入场。贴边布局各自的最终画面与改前逐像素相同。跨平台贴边和悬浮最终整窗仍分别差 77 和 95 像素。
 - 一次 Linux 贴边复测在松手约 500 毫秒时发生 SIGSEGV。AWT 事件线程的调用栈包含 `WaveStage.capture`、`GraphicsLayer.toImageBitmap` 与 `libskiko-linux-x64.so` 的 `skif::FilterResult::draw`。同一包同一路径随后连续三次通过，第一次重试用于上述对照。原因尚未确认，需继续复核快照稳定性。
 - 默认构建六组回归合计 5,905 项通过，Android 应用另有 33 项跳过。桌面应用 1,079 项本轮重跑，其他五组由 Gradle 复用未变结果。联调组件 `ef256d1` 下桌面定向 38 项和共享界面 3 项通过，Wine64 默认构建定向 36 项通过。原生 Windows、Android 真机和 GPU 仍需验证。
+
+### 画廊按压、画集拖放和菜单入场
+
+对照 Android 主分支 `a7c96e79` 的 `HomePage`。两端现在共用 `GalleryCardMotion`、`GalleryCardTilt` 和卡片图层变换。按压缩略图时，触点相对中心的位置决定两个方向的倾角，单轴最多 5.5°。回弹沿用阻尼比 0.72、刚度 480。关闭动效时倾角为零。按压缩放、选中描边、托起、拖动源变暗和悬停画集扇开也使用主分支参数。
+
+- `ceaeb80f6` 在普通浏览模式区分缩略图与标题。手指或笔短按传递触点，长按托起作品，原地松手调出菜单。提前滑动留给列表，跨卡加指取消。拖到现有画集可以归类，拖到另一件作品上停留 400 毫秒可合并。鼠标仍支持直接拖动、右键及多选修饰键。
+- 开启入场波时，从菜单打开作品先等菜单退出两帧。重复触发只受理一次，切页或作品消失时取消。直接点作品、打开画集和关闭动效无需等待。场景测试覆盖触控、触笔和鼠标，实体触控与笔驱动仍需验证。
+- 在 `68f5265fc` 上用联调组件 `ef256d1`、简体中文、950 × 620、Xvfb 软件渲染运行 Linux 和 Wine64 下的 Windows x64 程序。用鼠标右键点击 (827, 157)，选「打开作品」后每端采样 90 次，聚光时菜单已消失。最终画布跨平台整窗有 77 个像素不同。返回画廊按住缩略图左上方，卡片倾斜，长按出现菜单。按 Esc 退出后各自与初始画廊逐像素一致。拖动 Sketch3 至 Sketch4 后得到一个含两件作品的新画集。
+- `06a9f609f` 共享扇开和图层变换后，两端续测从右侧把 Sketch2 拖入刚创建的画集。悬停时三层封面张开，松手后标记从两件变三件，进入画集确认有 Sketch4、Sketch3、Sketch2。初始画廊两排缩略图所在的整窗横带 [72, 255) 与 [355, 535) 均无差异，整窗相差 10,690 像素，集中在顶部、标题、信息文字及底栏。Wine64 的英文标题更细，需在原生 Windows 上复查。最终画布差异仍为左侧工具栏的 77 像素。
+- 保持动画速度为标准，在主题设置中单独关闭「画布开启波纹特效」，两端各连续通过三轮右键菜单打开和返回。同平台每轮的最终画布都与开启波纹时逐像素相同，返回后与本轮初始画廊逐像素相同。未开启波纹时仍保留淡入淡出。
+- 默认构建六组共 5,917 项通过，Android 应用 33 项跳过，无失败。重跑了共享界面桌面和 Android 宿主、Android 应用及桌面应用，文档核心两组沿用未变结果。联调定向测试在 Linux 上 71 项通过，Wine64 上 65 项通过。另通过国际化及架构检查。尚缺 Android 真机、原生 Windows、实体笔和 GPU 验证。
+
+#### Linux 软件渲染的快照崩溃复查
+
+在本轮画廊改动前，沿用上一节贴边布局和点击位置。同进程循环打开作品再返回，默认 RevoUI 0.1.2 和联调组件各完成四轮。另一次使用 0.1.2 关闭背景模糊，前三轮完成，第四轮打开时再次发生 SIGSEGV。此次位于 `SkCanvas::restore`，和上次一样经过 AWT 事件线程的 `WaveStage.capture`、`GraphicsLayer.toImageBitmap`、`RenderNode_nDrawInto`。关闭背景模糊无法规避。
+
+前两次崩溃前约 20 毫秒有 GC 结束记录。隔离诊断进程在采到快照调用时尝试请求 GC，默认 JVM 和额外排除 `RenderNode.drawInto` 即时编译的进程各完成六轮。采样不能覆盖每次快照，结果不足以证明 GC 或编译优化是原因。应用未增加 GC 调用或改动 JVM 参数，崩溃仍待定位。
+
+本轮共用画集动效后，联调组件在 Linux 首次通过右键菜单打开画布时，也在同一快照路径发生 SIGSEGV，原生栈位于 `SkCanvas::drawRect`。本次最后一条 GC 结束记录距崩溃约 12 毫秒。同一套程序第二次完整通过，上述拖入第三件作品的 Linux 截图取自第二次。Wine64 这轮直接通过。
 
 ### 仍需对齐的主分支流程
 
