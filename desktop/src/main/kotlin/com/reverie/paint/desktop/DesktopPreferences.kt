@@ -79,6 +79,7 @@ internal const val QUICK_COLOR_ANCHOR_PORT = "quick_color_anchor_port"
 internal const val QUICK_COLOR_TAB = "quick_color_tab"
 internal const val QUICK_COLOR_FOLLOWS_STYLUS = "quick_color_follows_stylus"
 internal const val QUICK_COLOR_AUTO_HIDE_ON_STROKE = "quick_color_auto_hide_on_stroke"
+private const val SHORTCUTS = "shortcuts_v2"
 private const val SHORTCUT_DRAG_ACTIONS = "shortcut_drag_actions"
 private val dragSlots = DragKey.entries.flatMap {
     listOf(it.slot("global"), it.slot("brush"), it.slot("eraser"))
@@ -290,7 +291,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.stamps.select(read("stamp_id"))
         state.rasterSurface = values.readRasterSurface()
         state.workspace = WorkspaceCodec.decode(read("workspace"))?.forDesktop() ?: Workspace.default()
-        state.shortcuts = StudioShortcuts.decode(read("shortcuts"))
+        val shortcuts = read(SHORTCUTS)
+        state.shortcuts = StudioShortcuts.decode(shortcuts ?: read("shortcuts"), legacyDesktop = shortcuts == null)
         state.shortcutDrags = restoreDrags(read(SHORTCUT_DRAG_ACTIONS))
         val behavior = ShortcutBehavior()
         state.shortcutBehavior = ShortcutBehavior(
@@ -636,7 +638,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("eyedropper_offset_direction", state.sampling.offset.id)
             state.sampling.after?.let { setProperty("picker_after_action", it.id) }
             setProperty("lasso_sub_mode", state.lasso.mode.toString())
-            setProperty("shortcuts", state.shortcuts.encode())
+            setProperty(SHORTCUTS, state.shortcuts.encode())
             val overrides = drags.toSortedMap().map { (slot, action) -> "$slot:${action.name}" }
             setProperty(SHORTCUT_DRAG_ACTIONS, (overrides + retained).joinToString("\n"))
             setProperty("shortcut_auto_repeat", state.shortcutBehavior.autoRepeat.toString())

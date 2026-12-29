@@ -1,0 +1,7 @@
+<resources>
+    <string name="shortcut_def_rotate_canvas">旋轉畫布</string>
+    <string name="shortcut_def_rotate_ccw">逆時針旋轉 90°</string>
+    <string name="shortcut_def_rotate_fine_cw">順時針微調 15°</string>
+    <string name="shortcut_def_rotate_fine_ccw">逆時針微調 15°</string>
+    <string name="shortcut_def_rotate_reset">重置畫布旋轉</string>
+</resources>

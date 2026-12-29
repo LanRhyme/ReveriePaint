@@ -45,7 +45,8 @@ private val commandGroups = linkedMapOf(
     ),
     Res.string.view_menu to listOf(
         Command.ZoomIn, Command.ZoomOut, Command.ActualSize, Command.Fit, Command.RotateLeft,
-        Command.RotateRight, Command.Mirror, Command.FlipVertical, Command.LockView, Command.Guides, Command.Navigator,
+        Command.RotateRight, Command.RotateQuarterLeft, Command.RotateQuarterRight, Command.ResetRotation,
+        Command.Mirror, Command.FlipVertical, Command.LockView, Command.Guides, Command.Navigator,
         Command.PreviousFrame, Command.NextFrame, Command.OnionSkin, Command.OnionSettings,
         Command.FullScreen, Command.Shortcuts,
     ),

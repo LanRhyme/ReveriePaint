@@ -1,0 +1,7 @@
+<resources>
+    <string name="shortcut_def_rotate_canvas">キャンバスを回転</string>
+    <string name="shortcut_def_rotate_ccw">反時計回りに90°回転</string>
+    <string name="shortcut_def_rotate_fine_cw">時計回りに15°微調整</string>
+    <string name="shortcut_def_rotate_fine_ccw">反時計回りに15°微調整</string>
+    <string name="shortcut_def_rotate_reset">キャンバスの回転をリセット</string>
+</resources>

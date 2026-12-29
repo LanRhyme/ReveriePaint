@@ -32,8 +32,6 @@
     <string name="zoom_out">缩小</string>
     <string name="fit_canvas">适应窗口</string>
     <string name="actual_size">实际像素</string>
-    <string name="rotate_left">向左旋转</string>
-    <string name="rotate_right">向右旋转</string>
     <string name="mirror">镜像视图</string>
     <string name="full_screen">全屏</string>
     <string name="reset_layout">重置布局</string>

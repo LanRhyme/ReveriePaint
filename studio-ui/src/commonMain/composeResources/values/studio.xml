@@ -32,8 +32,6 @@
     <string name="zoom_out">Zoom out</string>
     <string name="fit_canvas">Fit to window</string>
     <string name="actual_size">Actual pixels</string>
-    <string name="rotate_left">Rotate left</string>
-    <string name="rotate_right">Rotate right</string>
     <string name="mirror">Mirror view</string>
     <string name="full_screen">Full screen</string>
     <string name="reset_layout">Reset layout</string>

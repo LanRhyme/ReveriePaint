@@ -1,0 +1,7 @@
+<resources>
+    <string name="shortcut_def_rotate_canvas">转动画布</string>
+    <string name="shortcut_def_rotate_ccw">逆时针转 90°</string>
+    <string name="shortcut_def_rotate_fine_cw">顺时针微调 15°</string>
+    <string name="shortcut_def_rotate_fine_ccw">逆时针微调 15°</string>
+    <string name="shortcut_def_rotate_reset">摆正画布角度</string>
+</resources>

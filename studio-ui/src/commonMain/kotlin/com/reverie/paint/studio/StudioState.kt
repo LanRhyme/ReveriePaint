@@ -192,8 +192,13 @@ enum class Command(
     ZoomOut("zoom_out", Res.string.zoom_out, "Ctrl+-"),
     Fit("fit_canvas", Res.string.fit_canvas, "Ctrl+0"),
     ActualSize("zoom_100", Res.string.actual_size, "Ctrl+1"),
-    RotateLeft("rotate_canvas_ccw", Res.string.rotate_left, "4"),
-    RotateRight("rotate_canvas", Res.string.rotate_right, "6"),
+    RotateQuarterRight("rotate_canvas", Res.string.shortcut_def_rotate_canvas),
+    RotateQuarterLeft(
+        "rotate_canvas_ccw", Res.string.shortcut_def_rotate_ccw, desktopShortcut(ROTATE_CANVAS_CCW_SHORTCUT),
+    ),
+    RotateRight("rotate_fine_cw", Res.string.shortcut_def_rotate_fine_cw, "6"),
+    RotateLeft("rotate_fine_ccw", Res.string.shortcut_def_rotate_fine_ccw, "4"),
+    ResetRotation("rotate_reset", Res.string.shortcut_def_rotate_reset),
     Mirror("flip_canvas", Res.string.mirror),
     FlipVertical("flip_canvas_vertical", Res.string.flip_canvas_vertical),
     LockView("lock_view", Res.string.lock_view),
@@ -734,6 +739,7 @@ class StudioState {
     fun available(command: Command): Boolean = !busy && when (command) {
         Command.Fit, Command.ActualSize, Command.ZoomIn, Command.ZoomOut, Command.RotateLeft,
         Command.RotateRight -> document.width > 0 && !viewport.locked
+        Command.RotateQuarterLeft, Command.RotateQuarterRight, Command.ResetRotation,
         Command.Mirror, Command.FlipVertical -> document.width > 0
         Command.ResetLayout -> !studio || !workspace.locked
         Command.Undo -> typography.active || gradientDraft.active || document.canUndo || lasso.count > 0 || quickShape.active
@@ -890,6 +896,18 @@ class StudioViewport {
         if (locked) return
         val step = if (clockwise) CanvasViewportStep.ROTATE_CW else CanvasViewportStep.ROTATE_CCW
         view = step.apply(view.zoom, view.rotation, view.panX, view.panY, false) ?: return
+        refresh()
+    }
+
+    // Android's explicit quarter turns and reset keep the pan vector and work with navigation locked.
+    fun rotateQuarter(clockwise: Boolean) {
+        val angle = if (clockwise) view.rotation + 90f else view.rotation - 90f + 360f
+        view = view.copy(rotation = angle % 360f)
+        refresh()
+    }
+
+    fun resetRotation() {
+        view = view.copy(rotation = 0f)
         refresh()
     }
 

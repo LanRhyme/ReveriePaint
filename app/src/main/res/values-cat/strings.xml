@@ -570,7 +570,6 @@
     <string name="shortcut_def_zoom_in">画布放大</string>
     <string name="shortcut_def_zoom_out">画布缩小</string>
     <string name="shortcut_def_flip_canvas">视图水平翻转</string>
-    <string name="shortcut_def_rotate_canvas">转动画布</string>
     <string name="shortcut_def_save_document">藏好</string>
     <string name="shortcut_def_undo">倒退一爪</string>
     <string name="shortcut_def_redo">重新抓一爪</string>
@@ -3053,10 +3052,6 @@
     <string name="shortcut_def_eraser_mode">橡皮模式开关</string>
     <string name="shortcut_def_zoom_100">缩放至 100%</string>
     <string name="shortcut_def_fit_canvas">整张画纸收进屏幕</string>
-    <string name="shortcut_def_rotate_ccw">逆时针转 90°</string>
-    <string name="shortcut_def_rotate_fine_cw">顺时针微调 15°</string>
-    <string name="shortcut_def_rotate_fine_ccw">逆时针微调 15°</string>
-    <string name="shortcut_def_rotate_reset">摆正画布角度</string>
     <string name="shortcut_def_flip_canvas_vertical">视图垂直翻转</string>
     <string name="shortcut_def_view_lock">锁住画面不乱动</string>
     <string name="shortcut_def_pixel_grid">像素网格</string>

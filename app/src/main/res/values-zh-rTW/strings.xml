@@ -535,7 +535,6 @@
     <string name="shortcut_def_zoom_in">放大畫布</string>
     <string name="shortcut_def_zoom_out">縮小畫布</string>
     <string name="shortcut_def_flip_canvas">檢視水平翻轉</string>
-    <string name="shortcut_def_rotate_canvas">旋轉畫布</string>
     <string name="shortcut_def_save_document">儲存</string>
     <string name="shortcut_def_undo">撤銷</string>
     <string name="shortcut_def_redo">重做</string>
@@ -3012,10 +3011,6 @@
     <string name="shortcut_def_eraser_mode">橡皮模式開關</string>
     <string name="shortcut_def_zoom_100">縮放至 100%</string>
     <string name="shortcut_def_fit_canvas">適應畫布</string>
-    <string name="shortcut_def_rotate_ccw">逆時針旋轉 90°</string>
-    <string name="shortcut_def_rotate_fine_cw">順時針微調 15°</string>
-    <string name="shortcut_def_rotate_fine_ccw">逆時針微調 15°</string>
-    <string name="shortcut_def_rotate_reset">重置畫布旋轉</string>
     <string name="shortcut_def_flip_canvas_vertical">檢視垂直翻轉</string>
     <string name="shortcut_def_view_lock">固定檢視縮放與旋轉</string>
     <string name="shortcut_def_pixel_grid">畫素網格</string>

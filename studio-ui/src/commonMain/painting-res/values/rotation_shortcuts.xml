@@ -1,0 +1,7 @@
+<resources>
+    <string name="shortcut_def_rotate_canvas">Rotate 90° Clockwise</string>
+    <string name="shortcut_def_rotate_ccw">Rotate 90° Counterclockwise</string>
+    <string name="shortcut_def_rotate_fine_cw">Rotate 15° Clockwise</string>
+    <string name="shortcut_def_rotate_fine_ccw">Rotate 15° Counterclockwise</string>
+    <string name="shortcut_def_rotate_reset">Reset Canvas Rotation</string>
+</resources>

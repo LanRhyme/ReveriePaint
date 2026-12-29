@@ -308,7 +308,7 @@ val ALL_SHORTCUT_DEFINITIONS: List<ShortcutDefinition> = buildList {
     add(def("rotate_canvas", ShortcutCategory.VIEW, ShortcutSection.VIEW_ROTATE,
         R.string.shortcut_def_rotate_canvas))
     add(def("rotate_canvas_ccw", ShortcutCategory.VIEW, ShortcutSection.VIEW_ROTATE,
-        R.string.shortcut_def_rotate_ccw, "LeftShift + R"))
+        R.string.shortcut_def_rotate_ccw, ROTATE_CANVAS_CCW_SHORTCUT))
     add(defRepeat("rotate_fine_cw", ShortcutCategory.VIEW, ShortcutSection.VIEW_ROTATE,
         R.string.shortcut_def_rotate_fine_cw, ShortcutRepeat.FAST))
     add(defRepeat("rotate_fine_ccw", ShortcutCategory.VIEW, ShortcutSection.VIEW_ROTATE,

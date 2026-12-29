@@ -20,6 +20,7 @@ fun toolShortcutDefaults(bindingId: String): List<String> = when (bindingId) {
     else -> emptyList()
 }
 
+const val ROTATE_CANVAS_CCW_SHORTCUT = "LeftShift + R"
 const val MIRROR_CANVAS_SHORTCUT = "LeftShift + H"
 const val OPACITY_INCREASE_SHORTCUT = "LeftCtrl + ]"
 const val OPACITY_DECREASE_SHORTCUT = "LeftCtrl + ["

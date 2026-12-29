@@ -305,7 +305,8 @@ internal class DesktopController(
 
     private val gradientViewCommands = setOf(
         Command.Fit, Command.ActualSize, Command.ZoomIn, Command.ZoomOut, Command.RotateLeft,
-        Command.RotateRight, Command.Mirror, Command.FlipVertical, Command.ResetLayout,
+        Command.RotateRight, Command.RotateQuarterLeft, Command.RotateQuarterRight, Command.ResetRotation,
+        Command.Mirror, Command.FlipVertical, Command.ResetLayout,
     )
 
     fun execute(command: Command) = execute(command, fromPanel = true)
@@ -412,6 +413,9 @@ internal class DesktopController(
             Command.ActualSize -> view.actualSize()
             Command.RotateLeft -> view.rotate(false)
             Command.RotateRight -> view.rotate(true)
+            Command.RotateQuarterLeft -> view.rotateQuarter(false)
+            Command.RotateQuarterRight -> view.rotateQuarter(true)
+            Command.ResetRotation -> view.resetRotation()
             Command.Mirror, Command.FlipVertical -> {
                 val horizontal = command == Command.Mirror
                 view.mirror(vertical = !horizontal)

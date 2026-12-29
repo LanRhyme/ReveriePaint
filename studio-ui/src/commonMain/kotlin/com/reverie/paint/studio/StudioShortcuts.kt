@@ -196,15 +196,26 @@ class StudioShortcuts private constructor(private val overrides: Map<String, Lis
             return result.takeIf { actions.sumOf { result.keys(it).size } == result.owners.size }
         }
 
-        fun decode(text: String?): StudioShortcuts {
+        fun decode(text: String?, legacyDesktop: Boolean = false): StudioShortcuts {
             if (text.isNullOrBlank()) return Default
             val overrides = readBindings(text).toMutableMap()
+            // Only local settings from older desktop builds used the quarter-turn IDs for 15°.
+            // Portable schemes and backups use Android's IDs, including explicit unbindings.
+            if (legacyDesktop) {
+                overrides.remove(Command.RotateQuarterLeft.bindingId)?.let {
+                    overrides[Command.RotateLeft.bindingId] = it
+                }
+                overrides.remove(Command.RotateQuarterRight.bindingId)?.let {
+                    overrides[Command.RotateRight.bindingId] = it
+                }
+            }
             // A user binding saved by an older desktop build wins over newly assigned defaults.
             // Keep the other key of a two-key action (e.g. Ctrl+T) if only its new key is taken.
             val claimed = overrides.values.flatten().toSet()
             for (action in listOf(
                 InkAction.DecreaseOpacity, InkAction.IncreaseOpacity, InkAction.ToggleEraser, InkAction.ResetColors,
-                Command.PreviousFrame, Command.NextFrame, Command.Mirror, Command.Transform, Command.Crop,
+                Command.PreviousFrame, Command.NextFrame, Command.Mirror, Command.RotateQuarterLeft,
+                Command.Transform, Command.Crop,
                 StudioTool.Select, StudioTool.MagicWand, StudioTool.Lasso, StudioTool.Fill, StudioTool.LinearGradient,
                 StudioTool.Zoom, StudioTool.Smudge, StudioTool.Text, Command.FilterHsv,
             )) {

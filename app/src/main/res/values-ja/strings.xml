@@ -535,7 +535,6 @@
     <string name="shortcut_def_zoom_in">倍率拡大(Z)</string>
     <string name="shortcut_def_zoom_out">倍率縮小(M)</string>
     <string name="shortcut_def_flip_canvas">表示を左右反転</string>
-    <string name="shortcut_def_rotate_canvas">キャンバスを回転</string>
     <string name="shortcut_def_save_document">保存</string>
     <string name="shortcut_def_undo">元に戻す</string>
     <string name="shortcut_def_redo">やり直す</string>
@@ -3017,10 +3016,6 @@
     <string name="shortcut_def_eraser_mode">消しゴムモードの切り替え</string>
     <string name="shortcut_def_zoom_100">100% 表示</string>
     <string name="shortcut_def_fit_canvas">キャンバス全体を表示</string>
-    <string name="shortcut_def_rotate_ccw">反時計回りに90°回転</string>
-    <string name="shortcut_def_rotate_fine_cw">時計回りに15°微調整</string>
-    <string name="shortcut_def_rotate_fine_ccw">反時計回りに15°微調整</string>
-    <string name="shortcut_def_rotate_reset">キャンバスの回転をリセット</string>
     <string name="shortcut_def_flip_canvas_vertical">キャンバスを上下反転</string>
     <string name="shortcut_def_view_lock">ズームと回転を固定</string>
     <string name="shortcut_def_pixel_grid">ピクセルグリッド</string>

@@ -333,6 +333,49 @@ class DesktopSessionTest {
         assertFalse(state.document.canRedo)
     }
 
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test
+    fun rotationKeysKeepDocumentPixelsAndResetOnlyTheViewAngle() {
+        edit {
+            down(32f, 36f, 1f, StudioTool.Brush)
+            up()
+        }
+        val original = state.document
+        val ink = pixel(32, 36)
+        assertNotEquals(0, ink)
+        event {
+            fun press(key: Key, shift: Boolean = false) {
+                assertTrue(controller.key(KeyEvent(key, KeyEventType.KeyDown, isShiftPressed = shift)))
+                controller.key(KeyEvent(key, KeyEventType.KeyUp, isShiftPressed = shift))
+            }
+            state.shortcuts = StudioShortcuts.decode("rotate_canvas\tF6\nrotate_reset\tF7")
+            val view = state.viewport
+            view.resize(900, 600, original.width, original.height)
+            view.zoom(true)
+            view.pan(47f, -23f)
+            controller.execute(Command.Mirror)
+            controller.execute(Command.FlipVertical)
+            press(Key.Six)
+            val fine = view.view
+            assertEquals(15f, fine.rotation)
+            press(Key.R, shift = true)
+            assertEquals(fine.copy(rotation = 285f), view.view)
+            press(Key.F6)
+            assertEquals(fine, view.view)
+            controller.execute(Command.LockView)
+            press(Key.Four)
+            assertEquals(fine, view.view)
+            press(Key.F6)
+            assertEquals(fine.copy(rotation = 105f), view.view)
+            press(Key.F7)
+            assertEquals(fine.copy(rotation = 0f), view.view)
+            assertTrue(view.locked && view.mirrored && view.flippedY)
+        }
+        waitForIo()
+        assertEquals(original, state.document)
+        assertEquals(ink, pixel(32, 36))
+    }
+
     @Test
     fun viewFlipIsTransientAndCanvasFlipClearsOnlyTheAppliedAxisAfterPublication() {
         edit {
