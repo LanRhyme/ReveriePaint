@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.reverie.paint.model.PressureCurveMath
+import com.reverie.paint.studio.DismissBeforeLeaving
 import com.reverie.paint.studio.TabletStroke
 import com.reverie.paint.studio.rememberTabletPressureSource
 import com.reverie.paint.studio.resources.*
@@ -282,6 +283,7 @@ internal fun PressureCurveDetailDialog(
 ) {
     val colors = RevoTheme.colors
     var showHelpDialog by remember { mutableStateOf(false) }
+    DismissBeforeLeaving(onDismiss)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -871,6 +873,7 @@ private fun CurvePresetIcon(
 
 @Composable
 internal fun PressureCurveHelpDialog(onDismiss: () -> Unit) {
+    DismissBeforeLeaving(onDismiss)
     val colors = RevoTheme.colors
     RevoDialogSurface(
         onDismissRequest = onDismiss,

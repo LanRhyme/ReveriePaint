@@ -113,6 +113,68 @@ class SettingsPressureCurveSceneTest {
     }
 
     @Test
+    fun hostBackDismissesHelpThenTheEditorBeforeLeavingSettings() {
+        val state = StudioState().apply { appearance.speed = UiAnimationSpeed.OFF }
+        var exits = 0
+        var back: (() -> Unit)? = null
+        val scene = ImageComposeScene(950, 620) {
+            StudioTheme(state) {
+                HomeSettings(
+                    state, { exits++ }, {}, {}, registerBack = { back = it }, initialPage = SettingsSubPage.STYLUS,
+                )
+            }
+        }
+        var frame = 0L
+        fun render() {
+            repeat(5) {
+                Snapshot.sendApplyNotifications()
+                scene.render(frame++ * 16_000_000L).close()
+            }
+        }
+        fun clickTop(id: StringResource) {
+            val label = runBlocking { getString(id) }
+            fun find(node: SemanticsNode): SemanticsNode? {
+                if (node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true) return node
+                if (node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true) return node
+                return node.children.firstNotNullOfOrNull(::find)
+            }
+            val target = assertNotNull(find(scene.semanticsOwners.last().rootSemanticsNode), label)
+            val action = generateSequence(target) { it.parent }
+                .firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }
+            assertTrue(assertNotNull(action)())
+            render()
+        }
+        fun dismissOne() {
+            val count = scene.semanticsOwners.size
+            assertNotNull(back)()
+            // The closing dialog retains its semantics owner during the exit transition.
+            repeat(30) {
+                render()
+                assertEquals(0, exits)
+                if (scene.semanticsOwners.size < count) {
+                    assertEquals(count - 1, scene.semanticsOwners.size)
+                    return
+                }
+            }
+            kotlin.test.fail("Back did not dismiss the topmost dialog")
+        }
+        try {
+            render()
+            clickTop(Res.string.stylus_curve_edit_btn)
+            clickTop(Res.string.common_help)
+            dismissOne()
+            dismissOne()
+            clickTop(Res.string.common_help)
+            dismissOne()
+            assertNotNull(back)()
+            assertEquals(1, exits)
+        } finally {
+            scene.close()
+        }
+        assertEquals(null, back)
+    }
+
+    @Test
     fun selectingSoftPresetInSettingsUpdatesTheCurveForTheNextStroke() {
         val state = StudioState()
         val label = runBlocking { getString(Res.string.stylus_curve_preset_soft) }

@@ -10,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.workspace.WorkspaceMode
+import com.reverie.paint.studio.LocalPageDismiss
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.StudioFloatingLayout
 import com.reverie.paint.studio.LoupeStyleSetting
@@ -60,6 +61,7 @@ fun HomeSettings(
         }
         LaunchedEffect(state) { state.reopenGeneralSettings = false }
         val selection = remember { SettingsSelection() }
+        val overlays = remember { mutableListOf<() -> Unit>() }
         val messages = remember { RevoSnackbarHostState() }
         val scope = rememberCoroutineScope()
         val smallScreen = maxWidth < 600.dp
@@ -102,7 +104,7 @@ fun HomeSettings(
                 }
                 val currentBack by rememberUpdatedState(handler)
                 DisposableEffect(registerBack) {
-                    registerBack?.invoke { currentBack() }
+                    registerBack?.invoke { (overlays.lastOrNull() ?: currentBack).invoke() }
                     onDispose { registerBack?.invoke(null) }
                 }
             },
@@ -125,7 +127,9 @@ fun HomeSettings(
                     LAYOUT -> LayoutPreferences(state, selection, onLayouts, onShortcuts, smallScreen) {
                         editFloating = true
                     }
-                    STYLUS -> InputPreferences(state)
+                    STYLUS -> CompositionLocalProvider(LocalPageDismiss provides overlays) {
+                        InputPreferences(state)
+                    }
                     PLUGINS -> if (plugins != null) {
                         ResourcePackSettings(state, plugins) { scope.launch { messages.showSnackbar(it) } }
                     }
