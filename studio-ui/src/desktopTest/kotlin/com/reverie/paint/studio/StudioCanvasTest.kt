@@ -1366,19 +1366,14 @@ class StudioCanvasTest {
         state.appearance.pixelGridEnabled = false
         state.tool = StudioTool.SelectPolygon
         val vertices = listOf(Offset(507.75f, 316.75f), Offset(516.75f, 316.75f), Offset(515.75f, 324.75f))
-        ImageComposeScene(900, 700, Density(1f)) {
+        ImageComposeScene(900, 700, Density(1f), coroutineContext = Dispatchers.Unconfined) {
             StudioCanvas(state, input, { drawRect(Color.Black) })
         }.withScene { scene ->
-            scene.render(0L).close()
+            val frame = scene.pixelSampler()
+            frame()
             val view = state.viewport
             view.reset(actual = true)
             view.applyGesture(view.view.copy(zoom = 16f * view.view.zoom))
-            var time = 0L
-            fun frame(): PixelMap {
-                Snapshot.sendApplyNotifications()
-                time += 16_000_000L
-                return scene.render(time).use { it.toComposeImageBitmap().toPixelMap() }
-            }
             fun PixelMap.at(point: Offset, dx: Int = 0): Color {
                 val center = view.docToScreen(point)
                 return this[center.x.toInt() + dx, center.y.toInt()]
@@ -1398,7 +1393,9 @@ class StudioCanvasTest {
             view.mirror()
             view.rotate(clockwise = true)
             val closed = frame()
-            for (point in vertices) assertEquals(Color.White, closed.at(point))
+            for (point in vertices) {
+                assertEquals(Color.White, closed.at(point), "Vertex $point at ${view.docToScreen(point)}")
+            }
             state.lasso.undo()
             val open = frame()
             assertEquals(Color.White, open.at(vertices[1]))
