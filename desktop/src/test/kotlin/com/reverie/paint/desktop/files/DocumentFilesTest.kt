@@ -284,7 +284,7 @@ class DocumentFilesTest {
     }
 
     @Test
-    fun `masked fills keep separate ORA planes and cannot overwrite REVP until the mask is applied`() {
+    fun `masked fills retain separate paint and coverage across ORA and REVP until the mask is applied`() {
         val red = 0xffff0000.toInt()
         val blue = 0xff0000ff.toInt()
         val mask = intArrayOf(0xff000000.toInt(), 0xff808080.toInt())
@@ -315,7 +315,30 @@ class DocumentFilesTest {
                 assertContentEquals(mask, IntArray(2).also { assertTrue(Core.readLayer(0, it, mask = true)) })
                 assertContentEquals(projection, IntArray(2).also { assertTrue(Core.render(it)) })
             }
-            assertSaveProtected(revp)
+            assertTrue(Core.editNode(0, NodeAction.SelectMask))
+            DocumentFiles.save(revp)
+            assertTrue(Core.newDocument(1, 1))
+            assertTrue(DocumentFiles.open(revp))
+            val saved = Core.info().layers.single()
+            // Android persists a tagged paint layer even when a solid fill has no brush marks yet.
+            assertEquals(node.copy(kind = LayerKind.PaintedFill, maskSelected = true), saved.node)
+            assertEquals(layer.colorLabel, saved.colorLabel)
+            assertContentEquals(raw, readPixels(0))
+            assertContentEquals(mask, IntArray(2).also { assertTrue(Core.readLayer(0, it, mask = true)) })
+            assertContentEquals(projection, IntArray(2).also { assertTrue(Core.render(it)) })
+            val native = ZipFile(revp).use { zip ->
+                zip.entries().asSequence().associate { it.name to zip.readEntry(it.name) }
+            }
+            val unsafe = directory.resolve("foreign-mask.revp")
+            val path = "layer_002.png"
+            unsafe.archive(*(native - path).toList().toTypedArray())
+            assertReject(unsafe)
+            // An Android sentinel in an otherwise desktop-shaped archive can be imported only as a copy.
+            unsafe.archive(*(native + (path to png(1, 1, 0))).toList().toTypedArray())
+            assertSaveProtected(unsafe)
+            assertFalse(DocumentFiles.open(unsafe))
+            assertContentEquals(intArrayOf(-1, -1), IntArray(2).also { assertTrue(Core.readLayer(0, it, mask = true)) })
+            assertTrue(DocumentFiles.open(revp))
             val entries = ZipFile(file).use { zip ->
                 zip.entries().asSequence().associate { it.name to zip.readEntry(it.name) }
             }
@@ -363,7 +386,8 @@ class DocumentFilesTest {
         }
         val revp = File(directory, "unsafe.revp")
         val psd = File(directory, "unsafe.psd")
-        assertFailsWith<IOException> { DocumentFiles.save(revp) }
+        // Android would reload the non-white mask with black padding instead of the ORA white default.
+        assertEquals(FileError.REVP_MASK, assertFailsWith<FileFailure> { DocumentFiles.save(revp) }.issue)
         assertFailsWith<IOException> { DocumentFiles.export(psd) }
         assertFalse(revp.exists() || psd.exists())
         val entries = ZipFile(file).use { zip ->

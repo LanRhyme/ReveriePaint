@@ -227,12 +227,13 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     supported(tree?.hasAttribute("raster") != true)
     val nodes = tree?.physicalRows(limits.maxLayers + 1)
     val masks = nodes?.indices?.filter { nodes[it].tagName == MASK_TAG }?.toSet().orEmpty()
+    val desktop = meta.optString("appName") == DESKTOP_APP
+    val desktopMasks = desktop && masks.isNotEmpty()
     if (masks.isNotEmpty()) {
-        supported(meta.optString("appName") == "ReveriePaint")
+        supported(desktop || meta.optString("appName") == "ReveriePaint")
         valid(meta.int("layerCount", list.length()) == list.length())
     }
     valid(nodes == null || nodes.size == list.length())
-    val desktop = meta.optString("appName") == DESKTOP_APP
     val metadata = manifest.properties()
     val keys = meta.keys().asSequence().toSet()
     val existingPaper = desktop && meta.flag(EXISTING_PAPER)
@@ -277,6 +278,14 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
             editable = editable && x == 0 && y == 0 && nodes[i].onlyAttributes(allowed) &&
                 (!labeled || nodes[i].hasAttribute("color_label")) &&
                 json.keys().asSequence().toSet() == (if (labeled) labeledLayerFields else layerFields)
+            if (desktopMasks) {
+                // There are no legacy desktop mask archives. Never upgrade omissions or discard a mask UUID.
+                supported(editable && (i !in masks || !nodes[i].hasAttribute("uuid")))
+                valid(nodeAttributes.all { it == "filename" && layer.node.adjustment || nodes[i].hasAttribute(it) })
+                valid(json.number("opacity") == layer.opacity / 255.0)
+                valid(json.opt("blendMode") == layer.blendMode)
+                valid(nodes[i].getAttribute("compositeop") == layer.blendMode)
+            }
         }
         layer
     }
@@ -310,7 +319,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     val start = synthetic.bit()
     val background = when {
         desktop && meta.has(BACKGROUND_INDEX) -> meta.int(BACKGROUND_INDEX).also {
-            valid(it in start..layers.lastIndex)
+            valid(it in start..layers.lastIndex && it !in masks)
         }
         !desktop && !synthetic -> 0
         else -> -1
@@ -337,6 +346,11 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
         editable && (synthetic || existingPaper) && metadata.createdTime != null && meta.opt("createdTime") is Number,
         syntheticPaper = synthetic, metadata = metadata,
     )
+    if (desktopMasks) {
+        supported(project.editable && (existingPaper || nodes?.first()?.getAttribute("uuid") == PAPER_UUID))
+        val modified = meta.opt("modifiedTime") as? Number
+        valid(modified != null && (modified.toString().toLongOrNull() ?: 0L) > 0L)
+    }
     return if (meta.optString("appName") == "ReveriePaint") project.withoutTransformStashes(limits) else project
 }
 
@@ -347,8 +361,18 @@ internal fun ProjectArchiveCodec.writeRevp(
     zip: ZipOutputStream, info: RasterDocument, metadata: RasterMetadata, useExistingPaper: Boolean,
     patternPng: ((Int) -> ByteArray)?,
 ) {
-    val layers = if (useExistingPaper) info.layers else listOf(paper) + info.layers
-    val selected = if (useExistingPaper) info.active else info.active + 1
+    val indices = info.revpLayerIndices(useExistingPaper)
+    // Only the temporary archive rows have depth one. In memory the host owns the mask.
+    val layers = buildList {
+        if (!useExistingPaper) add(paper)
+        for (layer in info.layers) {
+            add(layer)
+            val node = layer.node
+            val enabled = node.maskEnabled ?: continue
+            add(RasterLayer(node.maskName, enabled, node.maskOpacity, node.maskLocked, node = LayerNode(depth = 1)))
+        }
+    }
+    val selected = indices[info.active] + info.layers[info.active].node.maskSelected.bit()
     val reference = layers.singleOrNull { it.isReference }
     val referenceId = reference?.let { it.uuid ?: UUID.randomUUID().toString() }
     val background = layers.indexOfFirst { it.isBackground }
@@ -384,10 +408,11 @@ internal fun ProjectArchiveCodec.writeRevp(
                 put("clipped", layer.node.alpha == LayerAlpha.Clip)
                 put("alphaInherited", layer.node.alpha == LayerAlpha.Inherit)
                 put("isGroup", false)
-                put("depth", 0)
+                put("depth", layer.node.depth)
                 put("background", index == 0)
                 put("isStrokeLayer", false)
                 put("nodeType", when {
+                    layer.node.depth == 1 -> TRANSPARENCY_MASK
                     layer.node.adjustment -> ADJUSTMENT
                     layer.node.fill -> FILL
                     else -> 0
@@ -398,8 +423,10 @@ internal fun ProjectArchiveCodec.writeRevp(
     zip.metadata(RevpManifest.ENTRY, meta.toString().encodeToByteArray())
     val patterns = RevpPatternWriter(patternPng)
     zip.metadata("layers.xml", xml.write("layers") {
-        layers.forEachIndexed { index, layer ->
+        fun Element.writeRow(index: Int, source: Int) {
+            val layer = layers[index]
             val tag = when {
+                layer.node.depth == 1 -> MASK_TAG
                 layer.node.adjustment -> ADJUSTMENT_TAG
                 layer.node.kind == LayerKind.Pattern -> GENERATOR_TAG
                 else -> "paintlayer"
@@ -410,7 +437,7 @@ internal fun ProjectArchiveCodec.writeRevp(
                 if (layer.node.adjustment) writeRevpAdjustment(layer.node)
                 else setAttribute("filename", REVP.layerPath(index))
                 if (layer.node.kind == LayerKind.Pattern) {
-                    patterns.write(this, layer.node, if (useExistingPaper) index else index - 1)
+                    patterns.write(this, layer.node, source)
                 } else if (layer.node.revpPaintFill) {
                     setAttribute("is_fill", "1")
                     setAttribute("fill_color", layer.node.argument.toUInt().toString())
@@ -431,7 +458,10 @@ internal fun ProjectArchiveCodec.writeRevp(
                 setAttribute("y", "0")
                 setAttribute("clipped", (layer.node.alpha == LayerAlpha.Clip).bit().toString())
                 setAttribute("inherit_alpha", (layer.node.alpha == LayerAlpha.Inherit).bit().toString())
+                if (layer.node.hasMask) writeRow(index + 1, source)
             }
         }
+        if (!useExistingPaper) writeRow(0, -1)
+        indices.forEachIndexed { source, index -> writeRow(index, source) }
     })
 }

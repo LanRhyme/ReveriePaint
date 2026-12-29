@@ -9,7 +9,8 @@
     <string name="layer_clone">克隆图层</string>
     <string name="layer_set_fill_ink">使用当前前景色</string>
     <string name="tree_no_frames">逐帧播放仅支持未分组、未启用剪切蒙版或继承透明度的像素图层</string>
-    <string name="tree_ora_only">含图层组、图层蒙版或克隆图层的工程请保存为 OpenRaster (.ora)</string>
+    <string name="tree_ora_only">含图层组或克隆图层的工程请保存为 OpenRaster (.ora)</string>
+    <string name="tree_revp_mask">REVP 无法完整保留蒙版像素或画布外的遮罩范围，请另存为 OpenRaster (.ora)</string>
     <string name="tree_psd_unsupported">PSD 导出不支持当前图层，请保存工程以保留可编辑图层</string>
     <string name="tree_revp_limit">工程超出 REVP 容量上限，请另存为 OpenRaster (.ora) 以保留原始图案</string>
 </resources>

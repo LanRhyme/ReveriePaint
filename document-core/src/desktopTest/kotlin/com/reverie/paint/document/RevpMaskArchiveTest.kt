@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.document
 
+import com.reverie.paint.model.TypographyConfig
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
@@ -78,6 +79,98 @@ class RevpMaskArchiveTest {
         return codec.open(file).use { codec.readManifest(it, RasterFormat.REVP) }
     }
 
+    private fun desktop(
+        document: RasterDocument, existingPaper: Boolean = false, tile: ((Int) -> ByteArray)? = null,
+    ) {
+        val format = RasterFormat.REVP
+        val hosts = document.revpLayerIndices(existingPaper)
+        ZipOutputStream(file.outputStream()).use { zip ->
+            codec.writeManifest(zip, format, document, RasterMetadata(), existingPaper, tile)
+            fun plane(row: Int) {
+                zip.putNextEntry(ZipEntry(format.layerPath(row)))
+                zip.write(png)
+                zip.closeEntry()
+            }
+            if (!existingPaper) plane(0)
+            document.layers.forEachIndexed { index, layer ->
+                if (format.hasLayerPixels(layer.node)) plane(hosts[index])
+                if (layer.node.hasMask) plane(hosts[index] + 1)
+            }
+        }
+    }
+
+    @Test fun desktopRetainsMaskFocusAndPhysicalIndicesForFiltersTextReferencesAndTiles() {
+        val white = RasterLayer("Paper", true, 255, locked = true, alphaLocked = true, isBackground = true)
+        val lower = RasterLayer("Ink", true, 188, alphaLocked = true, node = LayerNode(maskEnabled = false))
+        val filter = RasterLayer("Invert", true, 255, node = LayerNode(
+            LayerKind.Adjustment, argument = LayerAdjustment.Invert.encode(listOf(75)),
+        ))
+        val text = RasterLayer("Title", true, 255, isReference = true, uuid = topId, node = LayerNode(
+            maskEnabled = true, maskLocked = true, maskSelected = true, maskOpacity = 73,
+            maskName = "遮罩 & 光", textItems = listOf(TypographyConfig(id = "title", text = "Header")),
+        ))
+        val tile = RasterLayer("Tile", true, 255, node = LayerNode(LayerKind.Pattern, argument = 0x20001))
+        for (existing in listOf(false, true)) {
+            val stack = listOfNotNull(white.takeIf { existing }, lower, filter, text, tile)
+            val doc = RasterDocument(2, 1, stack, stack.indexOf(text))
+            val indices = if (existing) intArrayOf(0, 1, 3, 4, 6) else intArrayOf(1, 3, 4, 6)
+            assertContentEquals(indices, doc.revpLayerIndices(existing))
+            desktop(doc, existing) { index ->
+                assertEquals(stack.lastIndex, index)
+                png
+            }
+            codec.open(file).use { zip ->
+                val meta = assertNotNull(RevpManifest.read(zip)).json
+                assertEquals(7, meta.getInt("layerCount"))
+                assertEquals(5, meta.getInt("selectedLayerIndex"))
+                assertEquals(5, meta.getInt("activeLayerIndex"))
+                assertEquals(4, meta.getJSONArray("activeTextLayers").getJSONObject(0).getInt("layerIndex"))
+                for (i in listOf(2, 5)) {
+                    val row = meta.rows.getJSONObject(i)
+                    assertEquals(i, row.getInt("index"))
+                    assertEquals(10, row.getInt("nodeType"))
+                    assertEquals(1, row.getInt("depth"))
+                }
+                assertEquals("", meta.mask.getString("name"))
+                val project = codec.readManifest(zip, RasterFormat.REVP)
+                assertTrue(project.editable)
+                assertEquals(!existing, project.syntheticPaper)
+                assertEquals(doc, project.document)
+                assertEquals("layer_002.png", project.sources[stack.indexOf(lower)].maskPath)
+                assertEquals("", project.sources[stack.indexOf(filter)].path)
+                assertEquals("layer_005.png", project.sources[doc.active].maskPath)
+                assertEquals("layer_006.png", project.sources.last().path)
+                assertContentEquals(png, project.sources.last().patternPng)
+            }
+        }
+    }
+
+    @Test fun desktopNeverUpgradesAmbiguousMaskRowsToWritableProjects() {
+        val layer = RasterLayer("Ink", true, 255, node = LayerNode(maskEnabled = true, maskOpacity = 128))
+        val doc = RasterDocument(2, 1, listOf(layer), 0)
+        desktop(doc)
+        val (json, xml) = codec.open(file).use { zip ->
+            assertEquals(doc, codec.readManifest(zip, RasterFormat.REVP).document)
+            zip.readEntry("meta.json").decodeToString() to zip.readEntry("layers.xml").decodeToString()
+        }
+        for (metadata in listOf(
+            JSONObject(json).put(BACKGROUND_INDEX, 2),
+            JSONObject(json).put("modifiedTime", JSONObject()),
+            JSONObject(json).apply { mask.remove("locked") },
+            JSONObject(json).apply { mask.put("opacity", 0.5) },
+            JSONObject(json).apply { mask.put("custom", true) },
+        )) assertFailsWith<ProjectFormatException> { android(metadata, xml, listOf(0, 1, 2)) }
+        for (modified in listOf(
+            xml.replace("name=\"\"", ""),
+            xml.replace("<transparencymask ", "<transparencymask uuid=\"$maskId\" "),
+            xml.replace("uuid=\"$PAPER_UUID\"", ""),
+        )) assertFailsWith<ProjectFormatException> { android(JSONObject(json), modified, listOf(0, 1, 2)) }
+        val focus = layer.copy(node = layer.node.copy(maskSelected = true))
+        assertFailsWith<ProjectFormatException> { desktop(doc.copy(layers = listOf(layer, focus))) }
+        val missing = layer.copy(node = LayerNode(maskSelected = true))
+        assertFailsWith<ProjectFormatException> { desktop(doc.copy(layers = listOf(missing))) }
+    }
+
     @Test fun selectedMaskMapsToHostWithoutShiftingFollowingPngOrHostAttributes() {
         val project = android()
         assertFalse(project.editable)
@@ -99,11 +192,7 @@ class RevpMaskArchiveTest {
             ),
             project.sources,
         )
-        assertFalse(mask.revpCompatible)
-        val failure = assertFailsWith<ProjectFormatException> {
-            ZipOutputStream(ByteArrayOutputStream()).use { codec.writeManifest(it, RasterFormat.REVP, doc) }
-        }
-        assertEquals(ProjectIssue.FEATURES, failure.issue)
+        assertTrue(mask.revpCompatible)
     }
 
     @Test fun selectingTheHostOrAFollowingLayerKeepsTheMaskAttachedButInactive() {
@@ -155,7 +244,8 @@ class RevpMaskArchiveTest {
         assertEquals(LayerKind.PaintedFill, node.kind)
         assertEquals(0xff336699.toInt(), node.argument)
         assertTrue(node.maskSelected)
-        assertFalse(project.editable || node.revpCompatible)
+        assertFalse(project.editable)
+        assertTrue(node.revpCompatible)
         assertEquals("layer_002.png", project.sources[1].maskPath)
     }
 

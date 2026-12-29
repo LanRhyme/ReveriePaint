@@ -3,12 +3,28 @@ package com.reverie.paint.desktop.files
 
 import javax.imageio.stream.ImageInputStream
 
-internal class RevpMask(val pixels: IntArray, val defaultBlack: Boolean)
+internal class RevpMask(val pixels: IntArray, val defaultBlack: Boolean, val replaceable: Boolean)
+
+/**
+ * Android reconstructs a mask's coverage beyond the canvas from the PNG. Never save a mask
+ * that would look correct now but reveal a different area after resizing or moving the layer.
+ */
+internal fun checkRevpMask(pixels: IntArray, defaultBlack: Boolean) {
+    var hasInk = false
+    for (pixel in pixels) {
+        val gray = pixel and 255
+        if (pixel != (0xff000000.toInt() or (gray * 0x010101))) fail(FileError.REVP_MASK)
+        if (gray != 255) hasInk = true
+    }
+    if (hasInk != defaultBlack || pixels.size == 1 && hasInk && pixels[0] != 0xff000000.toInt()) {
+        fail(FileError.REVP_MASK)
+    }
+}
 
 /** Android's LayerPixelLoader restores an A8 device. The PNG also determines coverage outside the canvas. */
 internal fun ImageInputStream.readRevpMask(width: Int, height: Int): RevpMask {
     checkCanvas(width, height)
-    checkPng()
+    val replaceable = checkPng(width, height)
     // Inspect the source layout before ImageIO can expand a palette or a low-bit-depth sample.
     seek(16) // PNG signature, IHDR length and tag
     val w = readInt()
@@ -50,7 +66,7 @@ internal fun ImageInputStream.readRevpMask(width: Int, height: Int): RevpMask {
             val alpha = if (channels == 4) row[i + 3] else 255
             if (constant && alpha == 0) {
                 pixels.fill(-1)
-                return RevpMask(pixels, defaultBlack = false)
+                return RevpMask(pixels, defaultBlack = false, replaceable = false)
             }
             val gray = row[i]
             supported(alpha == 255 && (channels == 1 || gray == row[i + 1] && gray == row[i + 2]))
@@ -59,12 +75,12 @@ internal fun ImageInputStream.readRevpMask(width: Int, height: Int): RevpMask {
                 // A one-pixel PNG sets the device default itself. Desktop can represent only black or white.
                 supported(gray == 0 || gray == 255)
                 pixels.fill(pixel)
-                return RevpMask(pixels, defaultBlack = gray == 0)
+                return RevpMask(pixels, defaultBlack = gray == 0, replaceable = replaceable)
             }
             pixels[y * w + x] = pixel
             // The native loader clears to black and restores a white default only for an all-white image.
             if (gray != 255) defaultBlack = true
         }
     }
-    return RevpMask(pixels, defaultBlack)
+    return RevpMask(pixels, defaultBlack, replaceable)
 }

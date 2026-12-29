@@ -22,6 +22,7 @@ import com.reverie.paint.document.oraMaskPath
 import com.reverie.paint.document.oraPatternPath
 import com.reverie.paint.document.readEntry
 import com.reverie.paint.document.readPsd
+import com.reverie.paint.document.revpLayerIndices
 import com.reverie.paint.document.selectionPath
 import java.awt.image.BufferedImage
 import java.awt.image.DataBuffer
@@ -156,9 +157,10 @@ private class LayerReader(private val zip: ZipFile, private val format: RasterFo
             source.maskPath?.let { path ->
                 layerInput(path).use { input ->
                     if (revp) {
-                        // An attached Android mask has its own physical layer index. Never overwrite it.
-                        writable = false
+                        // Android projects are read-only at the manifest level. Even a desktop
+                        // manifest cannot authorize replacing a sentinel or a foreign PNG layout.
                         val mask = input.readRevpMask(width, height)
+                        writable = writable && mask.replaceable
                         target?.setRevpMask(index, mask)
                     } else {
                         // A damaged or undersized mask must not hide part of a layer on import.
@@ -289,20 +291,23 @@ internal fun writeProject(
     }
     // PNGs are already compressed. Reuse one transfer buffer for all layers.
     zip.setLevel(Deflater.NO_COMPRESSION)
-    val offset = if (revp && !existingPaper) 1 else 0
-    if (offset != 0) {
+    // An Android adjustment has a row but no PNG. A child mask consumes its own row and PNG.
+    val physical = if (revp) document.revpLayerIndices(existingPaper) else null
+    if (revp && !existingPaper) {
         argb.fill(-1)
         zip.png(format.layerPath(0), image)
     }
     for (index in info.layers.indices) {
         if (!format.hasLayerPixels(info.layers[index].node)) continue
         if (index != 0 || !existingPaper) transfer(Core.readLayer(index, argb))
-        zip.png(format.layerPath(index + offset), image)
+        val row = physical?.get(index) ?: index
+        zip.png(format.layerPath(row), image)
         val node = info.layers[index].node
         if (!revp && node.kind == LayerKind.Pattern) zip.png(oraPatternPath(index), patternBitmap(index, info))
         if (node.hasMask) {
             transfer(Core.readLayer(index, argb, mask = true))
-            zip.png(oraMaskPath(index), image)
+            if (revp) checkRevpMask(argb, node.maskDefaultBlack)
+            zip.png(if (revp) format.layerPath(row + 1) else oraMaskPath(index), image)
         }
     }
     transfer(Core.render(argb))

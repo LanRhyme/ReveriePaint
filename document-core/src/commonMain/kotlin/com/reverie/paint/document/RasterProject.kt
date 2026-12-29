@@ -30,7 +30,17 @@ internal val LayerNode.revpPaintFill get() = kind == LayerKind.Fill || kind == L
 
 /** Static REVP nodes supported by both the native Android loader and desktop engine. */
 val LayerNode.revpCompatible: Boolean
-    get() = depth == 0 && !hasMask && (paint || adjustment || fill)
+    get() = depth == 0 && (paint || adjustment || fill) && (if (hasMask) supportsPixelEdits else !maskSelected)
+
+/** Physical JSON and PNG indices of the hosts. A mask follows its host, and even a filter occupies a row. */
+fun RasterDocument.revpLayerIndices(useExistingPaper: Boolean): IntArray {
+    var next = if (useExistingPaper) 0 else 1
+    return IntArray(layers.size) { index ->
+        val host = next++
+        if (layers[index].node.hasMask) next++
+        host
+    }
+}
 
 /** ORA uses a transparent compatibility PNG for filters. REVP has no such entry. */
 fun RasterFormat.hasLayerPixels(node: LayerNode) = !node.group && !(this == RasterFormat.REVP && node.adjustment)

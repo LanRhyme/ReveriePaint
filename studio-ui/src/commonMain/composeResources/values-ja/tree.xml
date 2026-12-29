@@ -5,7 +5,8 @@
     <string name="layer_op_move_out_group">グループから出す</string>
     <string name="layer_op_rasterize">通常レイヤーにラスタライズ</string>
     <string name="layer_type_fill">塗りつぶしレイヤー</string>
-    <string name="tree_ora_only">グループ、レイヤーマスク、クローンレイヤーを含む作品は OpenRaster (.ora) 形式で保存してください。</string>
+    <string name="tree_ora_only">グループやクローンレイヤーを含む作品は OpenRaster (.ora) 形式で保存してください。</string>
+    <string name="tree_revp_mask">REVP ではマスクの画素またはキャンバス外のマスク範囲を保持できません。OpenRaster (.ora) 形式で別名保存してください。</string>
     <string name="tree_psd_unsupported">これらのレイヤーは PSD に書き出せません。編集できる状態を保つには、プロジェクトを保存してください。</string>
     <string name="tree_revp_limit">REVP の容量上限を超えています。元のパターンを保持するには、OpenRaster (.ora) 形式で別名保存してください。</string>
 </resources>

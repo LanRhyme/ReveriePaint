@@ -44,12 +44,15 @@ class PaintedFillArchiveTest {
     private fun save(format: RasterFormat, document: RasterDocument = this.document) {
         ZipOutputStream(file.outputStream()).use { zip ->
             codec.writeManifest(zip, format, document)
-            val offset = if (format == REVP) 1 else 0
-            if (offset == 1) zip.entry(format.layerPath(0), png(-1, -1))
-            zip.entry(format.layerPath(offset), png(-1, -1))
-            zip.entry(format.layerPath(offset + 1), png(color, 0))
+            val indices = if (format == REVP) document.revpLayerIndices(useExistingPaper = false) else null
+            if (indices != null) zip.entry(format.layerPath(0), png(-1, -1))
             document.layers.forEachIndexed { index, layer ->
-                if (layer.node.hasMask) zip.entry(oraMaskPath(index), png(0xff000000.toInt(), -1))
+                val row = indices?.get(index) ?: index
+                zip.entry(format.layerPath(row), if (index == 0) png(-1, -1) else png(color, 0))
+                if (layer.node.hasMask) {
+                    val path = if (indices == null) oraMaskPath(index) else REVP.layerPath(row + 1)
+                    zip.entry(path, png(0xff000000.toInt(), -1))
+                }
             }
         }
     }
@@ -83,7 +86,7 @@ class PaintedFillArchiveTest {
         }
     }
 
-    @Test fun oraKeepsMasksOnSolidAndPaintedFillsButGeneratorsAndRevpRejectThem() {
+    @Test fun oraAndRevpKeepMasksOnSolidAndPaintedFillsButGeneratorsRejectThem() {
         val masked = document.copy(layers = listOf(
             solid.copy(node = solid.node.copy(maskEnabled = true, maskOpacity = 128)),
             painted.copy(node = painted.node.copy(maskEnabled = false, maskLocked = true, maskName = "Detail")),
@@ -95,12 +98,19 @@ class PaintedFillArchiveTest {
             assertEquals(masked, opened.document)
             assertEquals(listOf("data/mask0.png", "data/mask1.png"), opened.sources.map { it.maskPath })
         }
+        save(REVP, masked)
+        codec.open(file).use { zip ->
+            val opened = codec.readManifest(zip, REVP)
+            assertTrue(opened.editable)
+            val first = masked.layers.first()
+            val marked = first.copy(node = first.node.copy(kind = LayerKind.PaintedFill))
+            assertEquals(masked.copy(layers = listOf(marked, masked.layers.last())), opened.document)
+            assertEquals(listOf("layer_002.png", "layer_004.png"), opened.sources.map { it.maskPath })
+        }
         for (layer in masked.layers) {
-            assertFalse(layer.node.revpCompatible)
-            assertEquals(ProjectIssue.FEATURES, assertFailsWith<ProjectFormatException> {
-                save(REVP, document.copy(layers = listOf(solid, layer)))
-            }.issue)
+            assertTrue(layer.node.revpCompatible)
             val generator = layer.node.copy(kind = LayerKind.Pattern, argument = (1 shl 16) or 1)
+            assertFalse(generator.revpCompatible)
             assertEquals(ProjectIssue.FEATURES, assertFailsWith<ProjectFormatException> {
                 codec.limits.validate(document.copy(layers = listOf(solid, layer.copy(node = generator))))
             }.issue)
