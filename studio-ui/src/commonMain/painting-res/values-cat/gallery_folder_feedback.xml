@@ -1,0 +1,5 @@
+<resources>
+    <string name="gallery_toast_stack_created">画集「%1$s」揉好啦喵 (=^･ω･^=)</string>
+    <string name="home_toast_moved_to_root">已经挪到画廊最外层啦喵</string>
+    <string name="home_toast_moved_to_folder">已经挪进画集「%1$s」啦喵</string>
+</resources>

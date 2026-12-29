@@ -144,7 +144,6 @@
     <string name="gallery_batch_share">拿去看 (%d)</string>
     <string name="gallery_batch_move">挪走 (%d)</string>
     <string name="gallery_drop_hint">松爪就叼进来作品或笔刷喵 (=^･ω･^=)</string>
-    <string name="gallery_toast_stack_created">画集「%s」揉好啦喵 (=^･ω･^=)</string>
     <string name="gallery_toast_stack_deleted">画集已经拍飞啦喵</string>
     <string name="gallery_toast_artwork_deleted">作品已经拍飞啦喵</string>
     <string name="gallery_toast_batch_deleted">%d 项都拍飞啦</string>
@@ -521,8 +520,6 @@
     <string name="telemetry_notice_disable">别上报了</string>
     <string name="toast_undo">倒退了一爪喵</string>
     <string name="toast_redo">又抓回一爪喵</string>
-    <string name="toast_selection_from_layer_success">照图层内容圈好选区啦喵~</string>
-    <string name="toast_selection_layer_empty">这层还没画东西喵</string>
     <string name="toast_cancelled">收爪啦</string>
     <string name="toast_importing_media">正在叼媒体进来，稍等一下喵…</string>
     <string name="toast_imported_ref_images">%d 张参考图叼进来啦</string>
@@ -642,9 +639,7 @@
     <string name="home_dialog_rename_project_title">给作品改个名</string>
     <string name="home_dialog_move_title">把作品挪进画集</string>
     <string name="home_dialog_move_to_root">挪到画廊最外层</string>
-    <string name="home_toast_moved_to_root">已经挪到画廊最外层啦喵</string>
     <string name="home_dialog_move_empty_folders">还没有画集，先去右上角菜单揉一个喵 (ฅ^ω^*ฅ)</string>
-    <string name="home_toast_moved_to_folder">已经挪进画集「%s」啦喵</string>
     <string name="home_dialog_delete_folder_title">拍飞画集</string>
     <string name="home_dialog_delete_project_title">拍飞画布</string>
     <string name="home_dialog_delete_folder_confirm">真的要拍飞画集「%s」吗 喵？里面的作品也会一起被永久拍飞，捡不回来的</string>
@@ -2310,8 +2305,6 @@
     <string name="create_unit_mm">毫米 (mm)</string>
     <string name="create_unit_cm">厘米 (cm)</string>
     <string name="create_unit_inch">英寸 (in)</string>
-    <string name="create_print_size_format">打印尺寸 %s</string>
-    <string name="create_pixel_size_format">像素尺寸 %1$d × %2$d px</string>
     <string name="create_layer_warning_low">（内存偏低，图层受限）</string>
     <string name="create_large_canvas_tag">超大画幅</string>
     <string name="create_large_canvas_warning_title">超大画幅性能提示</string>

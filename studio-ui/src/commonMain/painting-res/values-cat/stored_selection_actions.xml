@@ -10,4 +10,6 @@
     <string name="selection_toast_intersected">重叠的部分圈出来啦喵</string>
     <string name="selection_toast_updated">选区换新啦喵</string>
     <string name="selection_toast_deleted">选区已经拍飞啦喵</string>
+    <string name="toast_selection_from_layer_success">照图层内容圈好选区啦喵~</string>
+    <string name="toast_selection_layer_empty">这层还没画东西喵</string>
 </resources>

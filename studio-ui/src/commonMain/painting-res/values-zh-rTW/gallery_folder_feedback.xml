@@ -1,0 +1,5 @@
+<resources>
+    <string name="gallery_toast_stack_created">已建立畫集: %1$s</string>
+    <string name="home_toast_moved_to_root">已移出到畫廊根目錄</string>
+    <string name="home_toast_moved_to_folder">已移動到畫集: %1$s</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="gallery_toast_stack_created">Stack created: %1$s</string>
+    <string name="home_toast_moved_to_root">Moved to root gallery</string>
+    <string name="home_toast_moved_to_folder">Moved to folder: %1$s</string>
+</resources>

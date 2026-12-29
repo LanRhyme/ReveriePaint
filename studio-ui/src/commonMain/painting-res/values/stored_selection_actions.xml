@@ -10,4 +10,6 @@
     <string name="selection_toast_intersected">Intersected with active selection</string>
     <string name="selection_toast_updated">Selection slot updated</string>
     <string name="selection_toast_deleted">Selection deleted</string>
+    <string name="toast_selection_from_layer_success">Selection created from layer</string>
+    <string name="toast_selection_layer_empty">Current layer has no pixel content</string>
 </resources>

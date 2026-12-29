@@ -10,4 +10,6 @@
     <string name="selection_toast_intersected">已提取重疊相交選區</string>
     <string name="selection_toast_updated">選區已覆蓋更新</string>
     <string name="selection_toast_deleted">選區已刪除</string>
+    <string name="toast_selection_from_layer_success">已根據圖層內容建立選區</string>
+    <string name="toast_selection_layer_empty">當前圖層無有效畫素內容</string>
 </resources>

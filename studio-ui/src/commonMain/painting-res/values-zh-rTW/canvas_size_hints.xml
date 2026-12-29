@@ -1,0 +1,4 @@
+<resources>
+    <string name="create_print_size_format">列印尺寸 %1$s</string>
+    <string name="create_pixel_size_format">畫素尺寸 %1$d × %2$d px</string>
+</resources>

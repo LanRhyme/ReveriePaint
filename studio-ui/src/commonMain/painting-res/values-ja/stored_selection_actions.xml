@@ -10,4 +10,6 @@
     <string name="selection_toast_intersected">共通部分の選択範囲を抽出しました</string>
     <string name="selection_toast_updated">選択範囲を上書き更新しました</string>
     <string name="selection_toast_deleted">選択範囲を削除しました</string>
+    <string name="toast_selection_from_layer_success">レイヤーから選択範囲を作成しました</string>
+    <string name="toast_selection_layer_empty">現在のレイヤーに描画内容がありません</string>
 </resources>

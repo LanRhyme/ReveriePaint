@@ -144,7 +144,6 @@
     <string name="gallery_batch_share">共有 (%d)</string>
     <string name="gallery_batch_move">移動 (%d)</string>
     <string name="gallery_drop_hint">ドロップして作品またはブラシを読み込む</string>
-    <string name="gallery_toast_stack_created">スタックを作成しました: %s</string>
     <string name="gallery_toast_stack_deleted">スタックを削除しました</string>
     <string name="gallery_toast_artwork_deleted">作品を削除しました</string>
     <string name="gallery_toast_batch_deleted">%d 件の項目を削除しました</string>
@@ -486,8 +485,6 @@
     <!-- Tool Action Toasts -->
     <string name="toast_undo">元に戻す</string>
     <string name="toast_redo">やり直す</string>
-    <string name="toast_selection_from_layer_success">レイヤーから選択範囲を作成しました</string>
-    <string name="toast_selection_layer_empty">現在のレイヤーに描画内容がありません</string>
     <string name="toast_cancelled">キャンセルしました</string>
     <string name="toast_importing_media">メディアを読み込み中... しばらくお待ちください</string>
     <string name="toast_imported_ref_images">%d 枚の参照画像を読み込みました</string>
@@ -605,9 +602,7 @@
     <string name="home_dialog_rename_project_title">作品名を変更</string>
     <string name="home_dialog_move_title">作品をフォルダーに移動</string>
     <string name="home_dialog_move_to_root">ギャラリーのルートに移動</string>
-    <string name="home_toast_moved_to_root">ギャラリーのルートに移動しました</string>
     <string name="home_dialog_move_empty_folders">フォルダーがありません。右上のメニューからフォルダーを新規作成してください</string>
-    <string name="home_toast_moved_to_folder">フォルダーに移動しました: %s</string>
     <string name="home_dialog_delete_folder_title">フォルダーを削除</string>
     <string name="home_dialog_delete_project_title">キャンバスを削除</string>
     <string name="home_dialog_delete_folder_confirm">フォルダー「%s」を削除してもよろしいですか？フォルダー内のすべての作品も完全に削除され、この操作は取り消せません</string>
@@ -2241,8 +2236,6 @@
     <string name="create_unit_mm">ミリメートル (mm)</string>
     <string name="create_unit_cm">センチメートル (cm)</string>
     <string name="create_unit_inch">インチ (in)</string>
-    <string name="create_print_size_format">印刷サイズ %s</string>
-    <string name="create_pixel_size_format">ピクセルサイズ %1$d × %2$d px</string>
     <string name="create_layer_warning_low">（メモリ不足のためレイヤー制限あり）</string>
     <string name="create_large_canvas_tag">特大キャンバス</string>
     <string name="create_large_canvas_warning_title">特大キャンバスのパフォーマンス警告</string>

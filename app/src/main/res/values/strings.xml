@@ -279,7 +279,6 @@
     <string name="gallery_move_failed">Could not move all selected items. Check for duplicate stack names.</string>
     <string name="gallery_invalid_album">Choose another stack name. Hidden names, reserved names and path separators are not allowed.</string>
     <string name="gallery_create_failed">Could not create stack</string>
-    <string name="gallery_toast_stack_created">Stack created: %s</string>
     <string name="gallery_toast_stack_deleted">Stack deleted</string>
     <string name="gallery_toast_artwork_deleted">Artwork deleted</string>
     <string name="gallery_toast_batch_deleted">Deleted %d items</string>
@@ -783,8 +782,6 @@
     <string name="setting_speed_simulated_pressure_desc">For finger and capacitive styluses, dynamically simulates pressure based on stroke speed</string>
     <string name="setting_speed_pressure_influence_title">Speed Influence</string>
     <string name="setting_speed_pressure_influence_desc">Adjust the intensity of stroke speed variation on pressure</string>
-    <string name="toast_selection_from_layer_success">Selection created from layer</string>
-    <string name="toast_selection_layer_empty">Current layer has no pixel content</string>
     <string name="toast_cancelled">Cancelled</string>
     <string name="toast_importing_media">Importing media, please wait...</string>
     <string name="toast_imported_ref_images">Imported %d reference images</string>
@@ -1124,9 +1121,7 @@
     <string name="home_rename_error_failed">Rename failed, please try again</string>
     <string name="home_dialog_move_title">Move to Folder</string>
     <string name="home_dialog_move_to_root">Move to Root Gallery</string>
-    <string name="home_toast_moved_to_root">Moved to root gallery</string>
     <string name="home_dialog_move_empty_folders">No folders yet. Create a folder from the top right menu first</string>
-    <string name="home_toast_moved_to_folder">Moved to folder: %s</string>
     <string name="home_dialog_delete_folder_title">Delete Folder</string>
     <string name="home_dialog_delete_project_title">Delete Canvas</string>
     <string name="home_dialog_delete_folder_confirm">Are you sure you want to delete folder \"%s\"? All artworks inside will also be permanently deleted. This cannot be undone</string>
@@ -3369,8 +3364,6 @@
     <string name="create_unit_mm">Millimeters (mm)</string>
     <string name="create_unit_cm">Centimeters (cm)</string>
     <string name="create_unit_inch">Inches (in)</string>
-    <string name="create_print_size_format">Print size %s</string>
-    <string name="create_pixel_size_format">Pixel size %1$d × %2$d px</string>
     <string name="create_layer_warning_low">(Low memory, layers limited)</string>
     <string name="create_large_canvas_tag">Large Canvas</string>
     <string name="create_large_canvas_warning_title">Large Canvas Warning</string>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="gallery_toast_stack_created">スタックを作成しました: %1$s</string>
+    <string name="home_toast_moved_to_root">ギャラリーのルートに移動しました</string>
+    <string name="home_toast_moved_to_folder">フォルダーに移動しました: %1$s</string>
+</resources>

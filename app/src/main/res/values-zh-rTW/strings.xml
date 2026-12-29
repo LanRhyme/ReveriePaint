@@ -144,7 +144,6 @@
     <string name="gallery_batch_share">分享 (%d)</string>
     <string name="gallery_batch_move">移動 (%d)</string>
     <string name="gallery_drop_hint">釋放以匯入作品或筆刷</string>
-    <string name="gallery_toast_stack_created">已建立畫集: %s</string>
     <string name="gallery_toast_stack_deleted">畫集已刪除</string>
     <string name="gallery_toast_artwork_deleted">作品已刪除</string>
     <string name="gallery_toast_batch_deleted">已刪除 %d 項內容</string>
@@ -486,8 +485,6 @@
     <!-- Tool Action Toasts -->
     <string name="toast_undo">撤銷</string>
     <string name="toast_redo">恢復</string>
-    <string name="toast_selection_from_layer_success">已根據圖層內容建立選區</string>
-    <string name="toast_selection_layer_empty">當前圖層無有效畫素內容</string>
     <string name="toast_cancelled">已取消</string>
     <string name="toast_importing_media">正在匯入媒體，請稍候...</string>
     <string name="toast_imported_ref_images">已匯入 %d 張參考圖</string>
@@ -605,9 +602,7 @@
     <string name="home_dialog_rename_project_title">重新命名作品</string>
     <string name="home_dialog_move_title">移動作品到畫集</string>
     <string name="home_dialog_move_to_root">移出到畫廊根目錄</string>
-    <string name="home_toast_moved_to_root">已移出到畫廊根目錄</string>
     <string name="home_dialog_move_empty_folders">當前暫無畫集，可先在右上角選單中新建畫集</string>
-    <string name="home_toast_moved_to_folder">已移動到畫集: %s</string>
     <string name="home_dialog_delete_folder_title">刪除畫集</string>
     <string name="home_dialog_delete_project_title">刪除畫布</string>
     <string name="home_dialog_delete_folder_confirm">確定要刪除畫集「%s」嗎？畫集內的所有作品也將被永久刪除，此操作無法撤銷</string>
@@ -2236,8 +2231,6 @@
     <string name="create_unit_mm">毫米 (mm)</string>
     <string name="create_unit_cm">釐米 (cm)</string>
     <string name="create_unit_inch">英寸 (in)</string>
-    <string name="create_print_size_format">列印尺寸 %s</string>
-    <string name="create_pixel_size_format">畫素尺寸 %1$d × %2$d px</string>
     <string name="create_layer_warning_low">（記憶體偏低，圖層受限）</string>
     <string name="create_large_canvas_tag">超大畫幅</string>
     <string name="create_large_canvas_warning_title">超大畫幅效能提示</string>
