@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -63,6 +70,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.createTempDirectory
 import kotlin.test.*
+import top.reverienook.revo.ui.RevoStyle
+import top.reverienook.revo.ui.RevoTheme
 
 /** Exercises the real EDT -> serial worker -> JNI -> Skia path. Views never inspect the native singleton. */
 class DesktopSessionTest {
@@ -1087,6 +1096,76 @@ class DesktopSessionTest {
         }
         waitForIo()
         assertNull(session.savedArtwork)
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test
+    fun creatingOverADocumentRevealsOnlySuccessfulReplacementsEvenAtTheSameSize() {
+        val original = session.canvasIdentity
+        val scene = ImageComposeScene(360, 400) {
+            RevoTheme(RevoStyle()) {
+                DesktopCanvasStage(controller, background = { _, _, _ ->
+                    val color = if (controller.modal == Modal.New || controller.painting) Color.Blue else Color.Green
+                    Box(Modifier.fillMaxSize().background(color))
+                }) {
+                    val color = if (session.canvasIdentity === original) Color.Yellow else Color.Red
+                    Box(Modifier.fillMaxSize().background(color))
+                }
+            }
+        }
+        var time = 0L
+        fun frame(): Pair<Color, Color> {
+            Snapshot.sendApplyNotifications()
+            time += 16_000_000L
+            return scene.render(time).use {
+                val pixels = it.toComposeImageBitmap().toPixelMap()
+                pixels[180, 340] to pixels[180, 200]
+            }
+        }
+        val old = Color.Yellow to Color.Yellow
+        val form = Color.Blue to Color.Blue
+        fun openForm() {
+            event { controller.execute(Command.New) }
+            waitForIo()
+            assertEquals(Modal.New, controller.modal)
+            repeat(3) { assertEquals(form, frame()) }
+        }
+        try {
+            repeat(3) { assertEquals(old, frame()) }
+            openForm()
+            event { session.create(0, 580, entrance = CanvasEntrance.CreationPage) }
+            waitForIo()
+            assertNotNull(session.error)
+            assertSame(original, session.canvasIdentity)
+            assertEquals(form, frame())
+            event {
+                session.error = null
+                assertTrue(controller.key(KeyEvent(Key.Escape, KeyEventType.KeyDown)))
+            }
+            repeat(3) { assertEquals(old, frame()) }
+            openForm()
+            event {
+                session.create(1050, 580, transparent = true, entrance = CanvasEntrance.CreationPage) {
+                    controller.modal = null
+                }
+            }
+            waitForIo()
+            assertNull(session.error)
+            assertNotSame(original, session.canvasIdentity)
+            assertEquals(form, frame())
+            var lowerFirst = false
+            for (index in 1..160) {
+                val (bottom, center) = frame()
+                if (bottom.red > bottom.blue && center.blue > center.red) lowerFirst = true
+                if (bottom == Color.Red && center == Color.Red) break
+                Thread.sleep(3)
+            }
+            assertTrue(lowerFirst, "Expected a wave from the creation button")
+            repeat(30) { frame() }
+            assertEquals(Color.Red to Color.Red, frame())
+        } finally {
+            scene.close()
+        }
     }
 
     @Test

@@ -134,10 +134,12 @@ internal fun DesktopCanvasStage(
         leaving = true
     }
     var mounted by remember { mutableStateOf(false) }
-    val pending = if (controller.painting) null else controller.session.pendingCanvas
+    val creatingOverCanvas = controller.painting && controller.modal == Modal.New
+    val showingCanvas = controller.painting && !creatingOverCanvas
+    val pending = if (showingCanvas) null else controller.session.pendingCanvas
     var gatheringStart by remember { mutableStateOf<Long?>(null) }
     // Forget the previous clock on failure, cancellation, return or a different loading request.
-    if (!controller.painting) LaunchedEffect(pending) { gatheringStart = null }
+    if (!showingCanvas) LaunchedEffect(pending) { gatheringStart = null }
     if (leaving && !mounted) {
         LaunchedEffect(Unit) {
             state.busy = false
@@ -148,7 +150,8 @@ internal fun DesktopCanvasStage(
     }
     Box(Modifier.fillMaxSize()) {
         DesktopCanvasReveal(
-            state, controller.painting && !leaving,
+            state, showingCanvas && !leaving,
+            creatingOverCanvas = creatingOverCanvas, canvasIdentity = controller.session.canvasIdentity,
             card = controller.session.canvasCard?.openedAt,
             focus = controller.session.canvasCard?.focus, gatheringStart = gatheringStart,
             returnCard = if (leaving && controller.homeTab == 1) {
@@ -162,7 +165,7 @@ internal fun DesktopCanvasStage(
                 // The outgoing create page stays visible until the plain fade finishes.
                 // Android suppresses the gallery card cascade only during a reverse wave.
                 val waveReturn = leaving && state.canvasWaveEnabled()
-                val covered = mounted && !exiting && (!leaving || waveReturn)
+                val covered = !creatingOverCanvas && mounted && !exiting && (!leaving || waveReturn)
                 if (!covered || controller.homeTab == 1) background(waveReturn, covered, grid)
             },
         ) {
@@ -174,7 +177,7 @@ internal fun DesktopCanvasStage(
         }
         CanvasLoadingHint(
             state, pending, onGatheringStart = { gatheringStart = it },
-            capturing = controller.painting && !mounted && !leaving, returning = leaving || remeasuring,
+            capturing = showingCanvas && !mounted && !leaving, returning = leaving || remeasuring,
         )
     }
 }
@@ -275,8 +278,15 @@ private class RevealIdentity {
 
     private var host = Any()
     private var page = false
+    private var coveredCanvas: Any? = null
 
-    fun switch(wave: Boolean, fade: Boolean): Target {
+    fun switch(creatingOverCanvas: Boolean, canvasIdentity: Any?, useWave: Boolean, animate: Boolean): Target {
+        // Opening Ctrl+N or cancelling back to its original document is an immediate page swap.
+        // Only a successful replacement should reveal the new canvas from the creation page.
+        val instant = creatingOverCanvas || (coveredCanvas != null && coveredCanvas === canvasIdentity)
+        coveredCanvas = if (creatingOverCanvas) canvasIdentity else null
+        val wave = !instant && useWave
+        val fade = !instant && !wave && animate
         // Reuse the outgoing slot when a fade is reversed before it finishes.
         if (fade) page = !page else if (!wave) host = Any()
         return Target(host, page, wave)
@@ -289,13 +299,17 @@ internal fun DesktopCanvasReveal(
     entrance: CanvasEntrance = CanvasEntrance.Document,
     returnCard: ((IntSize) -> Rect?)? = null,
     focus: Offset? = null, gatheringStart: Long? = null,
+    creatingOverCanvas: Boolean = false, canvasIdentity: Any? = null,
     background: @Composable (exiting: Boolean) -> Unit, content: @Composable () -> Unit,
 ) {
     val identity = remember { RevealIdentity() }
     // Only sample preferences on navigation. Toggling a setting must not remount the active page.
     val (host, page, wave) = remember(visible) {
-        val wave = state.canvasWaveEnabled() && (!visible || entrance.usesWave)
-        identity.switch(wave, fade = !wave && state.appearance.speed != UiAnimationSpeed.OFF)
+        identity.switch(
+            creatingOverCanvas, canvasIdentity,
+            useWave = state.canvasWaveEnabled() && (!visible || entrance.usesWave),
+            animate = state.appearance.speed != UiAnimationSpeed.OFF,
+        )
     }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     key(host) {

@@ -140,6 +140,9 @@ internal class DesktopSession(
     // Keep only the confirmed parameters. Layer and selection always come from the current document.
     var recentFilter by mutableStateOf<PixelFilterPlan?>(null)
         private set
+    // A new canvas can have exactly the same dimensions, layers and revision as the old one.
+    var canvasIdentity by mutableStateOf(Any())
+        private set
     var canvasEntrance by mutableStateOf(CanvasEntrance.Document)
         private set
     var pendingCanvas by mutableStateOf<PendingCanvas?>(null)
@@ -594,6 +597,7 @@ internal class DesktopSession(
             state.document = doc
             state.pigmentMixing = version.pigmentMixing
             if (reset) {
+                canvasIdentity = Any()
                 canvasCard = null
                 savedArtwork = null
                 canvasEntrance = CanvasEntrance.Document

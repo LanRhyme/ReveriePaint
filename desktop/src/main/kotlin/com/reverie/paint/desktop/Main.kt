@@ -165,7 +165,6 @@ fun main(args: Array<String>) {
                     val metrics = if (paintingSurface) outerText else LocalTextStyle.current
                     CompositionLocalProvider(LocalTextStyle provides metrics) {
                         when {
-                            controller.modal == Modal.New -> CreateProjectPage(controller)
                             controller.settingsOverCanvas -> DesktopSettings(
                                 controller, initialPage = controller.settingsStart,
                             ) { controller.settingsOverCanvas = false }
