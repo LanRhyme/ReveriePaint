@@ -883,6 +883,42 @@ class DesktopPreferencesTest {
         assertEquals(StudioGradient(opacity = .6f), loaded.gradient)
     }
 
+    @Test fun penInputDefaultsMatchAndroidAndSurviveRestartWithDependentSwitchesOff() {
+        fun restore() = StudioState().also(DesktopPreferences(root)::restore)
+        fun checkDefaults(state: StudioState) {
+            assertFalse(state.penOnlyMode)
+            assertTrue(state.penModeSingleFingerPanEnabled)
+            assertTrue(state.speedPressureFingerOnly)
+        }
+        checkDefaults(restore())
+        file.writeText("version=1\nspeed_pressure=true\n")
+        checkDefaults(restore())
+        file.writeText(
+            "version=1\npen_only_mode=1\npen_mode_single_finger_pan_enabled=FALSE\nspeed_pressure_finger_only=no\n",
+        )
+        checkDefaults(restore())
+        file.writeText(
+            "version=1\npenOnlyMode=true\npenModeSingleFingerPanEnabled=false\nspeedPressureFingerOnly=false\n",
+        )
+        val state = restore()
+        assertTrue(state.penOnlyMode)
+        assertFalse(state.penModeSingleFingerPanEnabled)
+        assertFalse(state.speedPressureFingerOnly)
+        state.penOnlyMode = false
+        state.speedPressure = false
+        DesktopPreferences(root).save(state)
+        val text = file.readText()
+        assertContains(text, "pen_only_mode=false")
+        assertContains(text, "pen_mode_single_finger_pan_enabled=false")
+        assertContains(text, "speed_pressure_finger_only=false")
+        assertFalse("penOnlyMode=" in text)
+        val reopened = restore()
+        assertFalse(reopened.penOnlyMode)
+        assertFalse(reopened.penModeSingleFingerPanEnabled)
+        assertFalse(reopened.speedPressure)
+        assertFalse(reopened.speedPressureFingerOnly)
+    }
+
     @Test fun gradientsKeepStopPrecisionAndDefaultToTheOriginalToolForOlderSettings() {
         val state = StudioState()
         assertFalse(state.speedPressure)

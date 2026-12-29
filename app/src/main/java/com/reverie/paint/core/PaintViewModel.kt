@@ -1152,7 +1152,7 @@ class PaintViewModel : ViewModel() {
     internal val speedPressureSimulator = com.reverie.paint.model.SpeedPressureSimulator()
     internal var speedSimulatedPressureActiveForStroke: Boolean = false
     internal var lastStrokeEffectivePressure: Double = 1.0
-    internal var stylusHardwarePressureDetected: Boolean = false
+    internal val speedPressureSource = com.reverie.paint.model.SpeedPressureSource()
 
     var colorPickerMode by mutableStateOf("SQUARE")
         internal set

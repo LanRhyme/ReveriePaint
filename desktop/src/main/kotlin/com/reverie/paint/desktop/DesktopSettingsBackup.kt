@@ -124,6 +124,9 @@ internal fun StudioState.captureSettingsBackup(
     settings.putAll(quickShapeOptions.backupValues())
     val input = mapOf(
         "shortcut_bindings" to shortcuts.encode(),
+        "penOnlyMode" to penOnlyMode,
+        "penModeSingleFingerPanEnabled" to penModeSingleFingerPanEnabled,
+        "speedPressureFingerOnly" to speedPressureFingerOnly,
         "speedSimulatedPressureEnabled" to speedPressure,
         "speedPressureInfluence" to speedPressureInfluence,
         "pressureSmoothing" to pressureSmoothing,
@@ -242,6 +245,19 @@ private fun StudioState.restorePaintingDisplay(values: Map<String, Any>) {
     (values["layerHeaderInheritAlpha"] as? Boolean)?.let { layerHeaderInheritAlpha = it }
 }
 
+// Older Android v1 archives placed pen options in the general settings entry.
+private fun preparePenOptions(values: Map<String, Any>): ((StudioState) -> Unit)? {
+    val penOnly = values["penOnlyMode"] as? Boolean
+    val pan = values["penModeSingleFingerPanEnabled"] as? Boolean
+    val fingerOnly = values["speedPressureFingerOnly"] as? Boolean
+    if (penOnly == null && pan == null && fingerOnly == null) return null
+    return { state ->
+        if (penOnly != null) state.penOnlyMode = penOnly
+        if (pan != null) state.penModeSingleFingerPanEnabled = pan
+        if (fingerOnly != null) state.speedPressureFingerOnly = fingerOnly
+    }
+}
+
 private typealias ApplySetting = (StudioState, DesktopPreferences) -> Unit
 
 /** Stage the entire restore before showing the category picker. Applying a choice must not re-read the file. */
@@ -259,12 +275,14 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
     fun apply(selected: Set<BackupCategory>, state: StudioState, prefs: DesktopPreferences) {
         require(selected.isNotEmpty() && categories.containsAll(selected))
         Snapshot.withMutableSnapshot {
-            for (category in selected) changes.getValue(category)(state, prefs)
+            // Apply the dedicated stylus entry after legacy settings, independent of picker order.
+            for ((category, change) in changes) if (category in selected) change(state, prefs)
         }
     }
 
     private fun prepareAppearance(backup: SettingsBackup) {
         val values = backup.settings
+        val penOptions = preparePenOptions(values)
         val mode = values["themeMode"] as? String
         val palette = values["themeStyle"] as? String
         val contrast = values["themeContrast"] as? String
@@ -305,7 +323,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             "brushCursorMode", "eraserCursorMode", "cursorStyleMode", "cursorOutlineReflectsActualSize",
         )
         if (menu == null && longPress == null && doubleTap == null && sensitivity == null && sizes.isEmpty() &&
-            bindings.isEmpty() && continuousUndo == null && brushSlide == null &&
+            bindings.isEmpty() && continuousUndo == null && brushSlide == null && penOptions == null &&
             values.keys.none { it in supported || it in quickShapeKeys }
         ) return
         val styles = setOf(
@@ -314,6 +332,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
         changes[SETTINGS_LAYOUT] = { state, prefs ->
             val options = state.appearance
             state.restorePaintingDisplay(values)
+            penOptions?.invoke(state)
             if (menu != null) state.canvasMenu.restore(menu)
             if (longPress != null) state.sampling.longPressAction = longPress
             if (doubleTap != null) state.sampling.doubleTapAction = doubleTap
@@ -373,6 +392,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
     }
 
     private fun prepareInput(values: Map<String, Any>) {
+        val penOptions = preparePenOptions(values)
         val raw = values["shortcut_bindings"] as? String
         val mappings = raw?.let { source ->
             require(source.length <= 32768)
@@ -397,8 +417,11 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
         val smoothing = values["pressureSmoothing"] as? Float
         val speed = values["speedSimulatedPressureEnabled"] as? Boolean
         val influence = values["speedPressureInfluence"] as? Float
-        if (mappings == null && pressure == null && smoothing == null && speed == null && influence == null) return
+        if (mappings == null && pressure == null && smoothing == null && speed == null && influence == null &&
+            penOptions == null
+        ) return
         changes[SHORTCUTS_STYLUS] = { state, _ ->
+            penOptions?.invoke(state)
             if (mappings != null) state.shortcuts = mappings
             if (pressure != null) state.pressureCurve.restore(pressure)
             if (smoothing != null) state.pressureSmoothing = smoothing.coerceIn(0f, 1f)

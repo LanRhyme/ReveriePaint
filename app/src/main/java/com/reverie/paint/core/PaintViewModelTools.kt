@@ -32,13 +32,8 @@ import java.io.File
 import java.util.zip.ZipFile
 
 internal fun PaintViewModel.shouldApplySpeedPressure(rawPressure: Double, isStylus: Boolean): Boolean {
-    if (isStylus && rawPressure in 0.001..0.985) {
-        stylusHardwarePressureDetected = true
-    }
-    if (!speedSimulatedPressureEnabled) return false
-    if (!speedPressureFingerOnly) return true
-    if (!isStylus) return true
-    return !stylusHardwarePressureDetected && rawPressure >= 0.99
+    val allowed = speedPressureSource.allowsSimulation(rawPressure, isStylus, speedPressureFingerOnly)
+    return speedSimulatedPressureEnabled && allowed
 }
 
 internal fun PaintViewModel.computeEffectivePressure(raw: Double): Double {

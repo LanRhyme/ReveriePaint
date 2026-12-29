@@ -356,6 +356,12 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
                 finishCurve = read("smoothing_finish")?.toBooleanStrictOrNull() ?: true,
             ),
         )
+        fun penFlag(key: String, androidKey: String, fallback: Boolean) =
+            read(key)?.toBooleanStrictOrNull() ?: read(androidKey)?.toBooleanStrictOrNull() ?: fallback
+        state.penOnlyMode = penFlag("pen_only_mode", "penOnlyMode", false)
+        state.penModeSingleFingerPanEnabled =
+            penFlag("pen_mode_single_finger_pan_enabled", "penModeSingleFingerPanEnabled", true)
+        state.speedPressureFingerOnly = penFlag("speed_pressure_finger_only", "speedPressureFingerOnly", true)
         state.speedPressure = read("speed_pressure")?.toBooleanStrictOrNull() ?: false
         state.speedPressureInfluence = read("speed_pressure_influence")?.toFloatOrNull()?.takeIf { it in .05f..1f }
             ?: .7f
@@ -698,6 +704,9 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("smoothing_profile", state.smoothing.toProfileJson().toString())
             setProperty("pressure_smoothing", state.pressureSmoothing.toString())
             setProperty("pressure_curve", state.pressureCurve.encode())
+            setProperty("pen_only_mode", state.penOnlyMode.toString())
+            setProperty("pen_mode_single_finger_pan_enabled", state.penModeSingleFingerPanEnabled.toString())
+            setProperty("speed_pressure_finger_only", state.speedPressureFingerOnly.toString())
             setProperty("speed_pressure", state.speedPressure.toString())
             setProperty("speed_pressure_influence", state.speedPressureInfluence.toString())
             setProperty("smudge_category", state.smudgeCategory)

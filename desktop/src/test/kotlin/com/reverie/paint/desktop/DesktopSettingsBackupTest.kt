@@ -86,6 +86,9 @@ class DesktopSettingsBackupTest {
             appearance.canvasDisplay = appearance.canvasDisplay.copy(grid = false, sizeDp = 36)
             applyStyle(style.copy(mode = WorkspaceMode.FLOATING, leftHand = true, panelPinning = true))
             shortcuts = shortcuts.assign(Command.Save, 1, "Ctrl+F8")
+            penOnlyMode = true
+            penModeSingleFingerPanEnabled = false
+            speedPressureFingerOnly = false
             speedPressure = true
             speedPressureInfluence = .85f
             pressureSmoothing = .65f
@@ -112,6 +115,15 @@ class DesktopSettingsBackupTest {
         assertEquals(3, backup.settings["quick_color_tab"])
         assertEquals(false, backup.settings["quick_color_follows_stylus"])
         assertEquals(true, backup.settings["quick_color_auto_hide_on_stroke"])
+        val penOptions = mapOf(
+            "penOnlyMode" to true,
+            "penModeSingleFingerPanEnabled" to false,
+            "speedPressureFingerOnly" to false,
+        )
+        for ((key, value) in penOptions) {
+            assertFalse(key in backup.settings)
+            assertEquals(value, backup.shortcuts[key])
+        }
         val plan = PreparedSettingsBackup(backup)
         assertEquals(SettingsBackup.supported, plan.categories)
         file.delete()
@@ -133,6 +145,9 @@ class DesktopSettingsBackupTest {
         assertEquals(16, state.autoSaveMaxSnapshots)
         assertEquals(RenderScheduleMode.POWER_SAVER, state.renderScheduleMode)
         assertEquals(0, state.pressureCurve.preset)
+        assertFalse(state.penOnlyMode)
+        assertTrue(state.penModeSingleFingerPanEnabled)
+        assertTrue(state.speedPressureFingerOnly)
         assertFalse(state.speedPressure)
         assertEquals(0f, state.pressureSmoothing)
         assertTrue(state.palettes.users.isEmpty())
@@ -179,12 +194,53 @@ class DesktopSettingsBackupTest {
         assertTrue(restored.layerFlash.enabled)
         assertEquals(paper.copy(isCustom = true), reopened.canvasPresets.single())
         assertEquals(original.pressureCurve.points, restored.pressureCurve.points)
+        assertTrue(restored.penOnlyMode)
+        assertFalse(restored.penModeSingleFingerPanEnabled)
+        assertFalse(restored.speedPressureFingerOnly)
         assertTrue(restored.speedPressure)
         assertEquals(original.speedPressureInfluence, restored.speedPressureInfluence)
         assertEquals(original.pressureSmoothing, restored.pressureSmoothing)
         assertEquals(Command.Save, restored.shortcuts.owner("Ctrl+F8"))
         assertEquals(localDrags, restored.shortcutDrags)
         assertEquals(state.palettes.users, restored.palettes.users)
+    }
+
+    @Test fun legacyPenOptionsFollowTheirOriginalCategoryAndDedicatedOptionsWinWhenBothAreSelected() {
+        // Before BackupPreferenceKeys, Android v1 archives stored these flags in preferences.json.
+        ZipOutputStream(file.outputStream()).use { out ->
+            fun entry(name: String, text: String) {
+                out.putNextEntry(ZipEntry(name))
+                out.write(text.encodeToByteArray())
+                out.closeEntry()
+            }
+            entry("manifest.json", """{"version":1,"categories":["settings_layout","shortcuts_stylus"]}""")
+            entry("data/preferences.json", """{
+                "penOnlyMode":{"t":"bool","v":true},
+                "penModeSingleFingerPanEnabled":{"t":"bool","v":false}
+            }""")
+            entry("data/shortcuts_stylus.json", """{
+                "penOnlyMode":{"t":"bool","v":false},
+                "speedPressureFingerOnly":{"t":"bool","v":false},
+                "penModeSingleFingerPanEnabled":{"t":"str","v":"true"}
+            }""")
+        }
+        val plan = PreparedSettingsBackup(SettingsBackup.read(file))
+        assertEquals(setOf(SETTINGS_LAYOUT, SHORTCUTS_STYLUS), plan.categories)
+        val prefs = DesktopPreferences(root)
+        val state = StudioState()
+        plan.apply(setOf(SETTINGS_LAYOUT), state, prefs)
+        assertTrue(state.penOnlyMode)
+        assertFalse(state.penModeSingleFingerPanEnabled)
+        assertTrue(state.speedPressureFingerOnly)
+        plan.apply(setOf(SHORTCUTS_STYLUS), state, prefs)
+        assertFalse(state.penOnlyMode)
+        assertFalse(state.penModeSingleFingerPanEnabled)
+        assertFalse(state.speedPressureFingerOnly)
+        val combined = StudioState()
+        plan.apply(linkedSetOf(SHORTCUTS_STYLUS, SETTINGS_LAYOUT), combined, prefs)
+        assertFalse(combined.penOnlyMode)
+        assertFalse(combined.penModeSingleFingerPanEnabled)
+        assertFalse(combined.speedPressureFingerOnly)
     }
 
     @Test fun savingOnASmallCanvasDoesNotReplaceTheChosenBrushSize() {
