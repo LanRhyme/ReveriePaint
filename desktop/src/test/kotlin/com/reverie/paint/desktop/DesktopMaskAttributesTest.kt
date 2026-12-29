@@ -110,13 +110,45 @@ class DesktopMaskAttributesTest {
         for (invalid in listOf("", "  ", "a\u0000b", "\ud800", "x".repeat(Core.MAX_NAME_LENGTH + 1))) {
             assertFalse(Core.editNode(0, RenameMask, name = invalid))
         }
-        for (node in listOf(LayerNode(maskName = name), LayerNode(maskLocked = true))) {
+        for (node in listOf(LayerNode(maskName = name), LayerNode(maskLocked = true), LayerNode(maskDefaultBlack = true))) {
             val detached = LayerInfo(0, "Orphan", true, 255, node = node)
             assertFalse(Core.replaceDocument(1, 1, listOf(detached), arrayOf(intArrayOf(red)), 0))
         }
         assertEquals(before, Core.info())
         assertContentEquals(intArrayOf(red, red), pixels(mask = false))
         assertContentEquals(intArrayOf(gray, gray), pixels(mask = true))
+    }
+
+    @Test fun reopenedInvertedMaskKeepsItsFlipAxisAndBlackCanvasPadding() {
+        val black = 0xff000000.toInt()
+        val host = LayerInfo(0, "Ink", true, 255, colorLabel = 8, node = LayerNode(maskEnabled = true))
+        val original = intArrayOf(black, gray, -1, -1, -1)
+        assertTrue(Core.replaceDocument(5, 1, listOf(host), arrayOf(IntArray(5) { red }), 0, arrayOf(original)))
+        assertTrue(Core.editNode(0, SelectMask))
+        assertTrue(Core.editNode(0, InvertMask))
+        assertTrue(Core.flipLayerAt(0, horizontal = true))
+        val directory = createTempDirectory("reverie-inverted-mask-").toFile()
+        try {
+            val file = directory.resolve("inverted.ora")
+            DocumentFiles.save(file)
+            assertTrue(Core.newDocument(1, 1))
+            assertTrue(DocumentFiles.open(file))
+            assertTrue(layer().node.maskDefaultBlack)
+            assertFalse(layer().node.maskSelected)
+            assertEquals(8, layer().colorLabel)
+            assertTrue(Core.editNode(0, SelectMask))
+            assertTrue(Core.flipLayerAt(0, horizontal = true))
+            assertTrue(Core.resizeCanvas(7, 1, 1, 0))
+            val result = IntArray(7)
+            assertTrue(Core.readLayer(0, result, true))
+            assertContentEquals(intArrayOf(black, -1, 0xff7f7f7f.toInt(), black, black, black, black), result)
+            assertTrue(Core.editNode(0, InvertMask))
+            assertFalse(layer().node.maskDefaultBlack)
+            assertTrue(Core.undo())
+            assertTrue(layer().node.maskDefaultBlack)
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 
     @Test fun oraRestoresTheMaskLockNameAndLayerColorLabelsButNotTheTransientEditTarget() {

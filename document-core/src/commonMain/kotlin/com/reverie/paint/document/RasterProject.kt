@@ -96,7 +96,7 @@ data class RasterLimits(
             valid(node.depth in 0..maxDepth)
             maxDepth = node.depth + if (node.group) 1 else 0
             valid(node.adjustment || node.mapping == null)
-            valid(node.hasMask || (!node.maskLocked && node.maskName.isEmpty()))
+            valid(node.hasMask || (!node.maskLocked && !node.maskDefaultBlack && node.maskName.isEmpty()))
             valid(node.maskName.isEmpty() || isSelectionLabel(node.maskName, maxNameLength))
             supported(node.paint || (!layer.alphaLocked && !node.hasMask))
             when (node.kind) {

@@ -66,6 +66,7 @@ class ProjectArchiveCodecTest {
         val format = RasterFormat.ORA
         val legacy = RasterLayer("Shared", true, 255, locked = true, node = LayerNode(maskEnabled = true))
         val mask = LayerNode(
+            maskDefaultBlack = true,
             maskEnabled = false, maskSelected = true, maskLocked = true, maskName = " 遮罩 🌿 & <\"'> ",
         )
         val named = RasterLayer("Shared", true, 255, node = mask, colorLabel = 8)
@@ -82,7 +83,7 @@ class ProjectArchiveCodecTest {
         }
         codec.open(file).use { zip ->
             val xml = zip.readEntry("stack.xml").decodeToString()
-            for (attribute in listOf("mask-name", "mask-locked")) {
+            for (attribute in listOf("mask-name", "mask-locked", "mask-default-black")) {
                 assertEquals(1, Regex("reverie:$attribute=").findAll(xml).count())
             }
             val result = codec.readManifest(zip, format)
@@ -94,7 +95,7 @@ class ProjectArchiveCodecTest {
 
     @Test
     fun `ORA rejects orphaned or malformed mask attributes before image decoding`() {
-        fun read(attributes: String, namespace: String = EXTENSION) {
+        fun read(attributes: String, namespace: String = EXTENSION): LayerNode {
             val xml = """<image version="0.0.3" w="1" h="1" xmlns:reverie="$namespace">
                 <stack><layer src="data/layer0.png" $attributes/></stack></image>"""
             ZipOutputStream(file.outputStream()).use { zip ->
@@ -107,13 +108,17 @@ class ProjectArchiveCodecTest {
                     zip.closeEntry()
                 }
             }
-            codec.open(file).use { codec.readManifest(it, RasterFormat.ORA) }
+            return codec.open(file).use { codec.readManifest(it, RasterFormat.ORA).document.layers.single().node }
         }
         val mask = "reverie:mask-src='data/mask0.png' reverie:mask-enabled='true'"
-        read(mask)
+        assertFalse(read(mask).maskDefaultBlack)
         read("$mask reverie:mask-locked='false'")
+        assertFalse(read("$mask reverie:mask-default-black='false'").maskDefaultBlack)
+        assertTrue(read("$mask reverie:mask-default-black='true'").maskDefaultBlack)
         for (attrs in listOf(
             "reverie:mask-name='Orphan'", "reverie:mask-locked='false'",
+            "reverie:mask-default-black='true'", "reverie:mask-default-black='false'",
+            "$mask reverie:mask-default-black='1'", "$mask reverie:mask-default-black=''",
             "$mask reverie:mask-locked='1'", "$mask reverie:mask-name=''",
             "$mask reverie:mask-name='  '", "$mask reverie:mask-name='${"A".repeat(129)}'",
         )) {

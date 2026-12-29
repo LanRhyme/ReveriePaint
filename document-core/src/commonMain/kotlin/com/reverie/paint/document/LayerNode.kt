@@ -23,6 +23,8 @@ data class LayerNode(
     val maskName: String = "",
     /** Paint pixels remain the saved projection. Only a confirmed text edit regenerates them. */
     val textItems: List<TypographyConfig> = emptyList(),
+    /** Coverage outside the saved mask bounds is white unless the mask was inverted. */
+    val maskDefaultBlack: Boolean = false,
 ) {
     val adjustment get() = kind == LayerKind.Adjustment
     val group get() = kind == LayerKind.Group

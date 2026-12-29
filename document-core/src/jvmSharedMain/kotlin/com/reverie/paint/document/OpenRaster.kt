@@ -15,12 +15,12 @@ private val commonAttributes = setOf(
 private val groupAttributes = commonAttributes + "isolation"
 private val layerAttributes = commonAttributes + setOf(
     "reverie:mask-src", "reverie:mask-enabled", "reverie:mask-locked", "reverie:mask-name", "reverie:mapping",
-    "reverie:reference", "reverie:background", "reverie:text-items",
+    "reverie:mask-default-black", "reverie:reference", "reverie:background", "reverie:text-items",
     "src", "reverie:alpha-locked", "reverie:fill-argb", "reverie:clone-of", "reverie:adjustment",
 )
 private val checkedExtensions = listOf(
     "reference", "background", "uuid", "color-label", "mask-src", "mask-enabled", "mask-locked", "mask-name",
-    "text-items",
+    "mask-default-black", "text-items",
 )
 
 /** ORA serializes the topmost layer first. Children precede their parent in our bottom-first order. */
@@ -137,6 +137,7 @@ private fun Element.rasterLayer(node: LayerNode): RasterLayer {
     valid(hasMask == hasAttributeNS(EXTENSION, "mask-enabled"))
     val maskName = getAttributeNodeNS(EXTENSION, "mask-name")?.value
     valid(hasMask || (maskName == null && !hasAttributeNS(EXTENSION, "mask-locked")))
+    valid(hasMask || !hasAttributeNS(EXTENSION, "mask-default-black"))
     valid(maskName == null || maskName.isNotEmpty())
     val maskEnabled = if (hasMask) extensionFlag("mask-enabled") else null
     val alphaLocked = extensionFlag("alpha-locked")
@@ -154,7 +155,7 @@ private fun Element.rasterLayer(node: LayerNode): RasterLayer {
         getAttribute("name"), visible, (opacity * 255).roundToInt(), flag("edit-locked"), mode, alphaLocked,
         node.copy(
             alpha = alpha, maskEnabled = maskEnabled, maskLocked = extensionFlag("mask-locked"),
-            maskName = maskName.orEmpty(),
+            maskName = maskName.orEmpty(), maskDefaultBlack = extensionFlag("mask-default-black"),
             textItems = getAttributeNodeNS(EXTENSION, "text-items")?.let {
                 valid(it.value.isNotEmpty())
                 decodeLayerText(it.value)
@@ -209,6 +210,7 @@ private fun Element.writeStack(info: RasterDocument, start: Int, depth: Int): In
                 setAttributeNS(EXTENSION, "reverie:mask-src", oraMaskPath(index))
                 setAttributeNS(EXTENSION, "reverie:mask-enabled", enabled.toString())
                 if (node.maskLocked) setAttributeNS(EXTENSION, "reverie:mask-locked", "true")
+                if (node.maskDefaultBlack) setAttributeNS(EXTENSION, "reverie:mask-default-black", "true")
                 if (node.maskName.isNotEmpty()) setAttributeNS(EXTENSION, "reverie:mask-name", node.maskName)
             }
             when (node.alpha) {

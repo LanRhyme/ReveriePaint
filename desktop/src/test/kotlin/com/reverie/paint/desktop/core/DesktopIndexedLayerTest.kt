@@ -34,7 +34,8 @@ class DesktopIndexedLayerTest {
         IntArray(width * height).also { assertTrue(Core.readLayer(index, it, mask)) }
 
     private fun checkEdit(
-        index: Int, expected: IntArray, edit: () -> Boolean, checkOtherPlanes: () -> Unit,
+        index: Int, expected: IntArray, edit: () -> Boolean,
+        invertDefault: Boolean = false, checkOtherPlanes: () -> Unit,
     ) {
         val before = Core.info()
         val targetMask = before.layers[index].node.maskSelected
@@ -48,7 +49,13 @@ class DesktopIndexedLayerTest {
         assertTrue(edit())
         val after = Core.info()
         assertNotEquals(before.revision, after.revision)
-        assertEquals(before.copy(revision = after.revision, undoCount = before.undoCount + 1, redoCount = 0), after)
+        val layers = if (!invertDefault) before.layers else before.layers.mapIndexed { i, layer ->
+            if (i != index) layer else layer.copy(node = layer.node.copy(maskDefaultBlack = !layer.node.maskDefaultBlack))
+        }
+        assertEquals(
+            before.copy(layers = layers, revision = after.revision, undoCount = before.undoCount + 1, redoCount = 0),
+            after,
+        )
         checkPixels(expected)
         assertTrue(Core.undo())
         assertEquals(before.copy(redoCount = 1), Core.info())
@@ -146,15 +153,15 @@ class DesktopIndexedLayerTest {
         fun checkHost() = assertContentEquals(ink, pixels(0))
         val initial = coverage(2, 6, 2, 3, 4)
         selectMask(initial)
-        checkEdit(0, inverted(initial), { Core.editNode(0, NodeAction.InvertMask) }, ::checkHost)
+        checkEdit(0, inverted(initial), { Core.editNode(0, NodeAction.InvertMask) }, invertDefault = true) { checkHost() }
 
         // Coverage 1 at (2, 2) still counts. The black default leaves bounds [2, 7) x [2, 5).
-        checkEdit(0, inverted(coverage(6, 2, 2, 5, 4)), { Core.flipLayerAt(0, horizontal = true) }, ::checkHost)
+        checkEdit(0, inverted(coverage(6, 2, 2, 5, 4)), { Core.flipLayerAt(0, horizontal = true) }) { checkHost() }
         val reversed = coverage(6, 2, 4, 5, 2)
-        checkEdit(0, inverted(reversed), { Core.flipLayerAt(0, horizontal = false) }, ::checkHost)
+        checkEdit(0, inverted(reversed), { Core.flipLayerAt(0, horizontal = false) }) { checkHost() }
 
-        checkEdit(0, reversed, { Core.editNode(0, NodeAction.InvertMask) }, ::checkHost)
-        checkEdit(0, coverage(0, 4, 4, 1, 2), { Core.flipLayerAt(0, horizontal = true) }, ::checkHost)
+        checkEdit(0, reversed, { Core.editNode(0, NodeAction.InvertMask) }, invertDefault = true) { checkHost() }
+        checkEdit(0, coverage(0, 4, 4, 1, 2), { Core.flipLayerAt(0, horizontal = true) }) { checkHost() }
     }
 
     @Test fun disabledOrLockedMasksRejectFlipsWithoutFallingBackToHostPaint() {

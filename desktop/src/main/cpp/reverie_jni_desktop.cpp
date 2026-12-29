@@ -33,6 +33,7 @@ constexpr jlong Background = jlong(1) << 31;
 constexpr int LabelShift = 32;
 constexpr jlong MaskLocked = jlong(1) << 36; // Four bits for color labels 0..8.
 constexpr jlong HasText = jlong(1) << 37; // Output only. replaceLayers derives it from each JSON string.
+constexpr jlong MaskDefaultBlack = jlong(1) << 38;
 static_assert(int(BlendMode::Count) <= (1 << (KindShift - BlendShift)));
 static_assert(MaxDepth < (1 << (AlphaShift - DepthShift)));
 static_assert(sizeof(jint) == sizeof(Pixel) && sizeof(jlong) == 8);
@@ -409,14 +410,16 @@ JNIEXPORT jboolean BRIDGE(replaceLayers)(JNIEnv *env, jobject, jint w, jint h, j
             return false;
         }
         for (int i = 0; i < count; ++i) {
-            const auto label = uint64_t(attrs[i] & ~MaskLocked) >> LabelShift;
+            // Leave read-only and unknown high bits in the value so the label check rejects them.
+            const auto label = uint64_t(attrs[i] & ~(MaskLocked | MaskDefaultBlack)) >> LabelShift;
             if (label > 8) return false;
             const auto kind = LayerKind((attrs[i] >> KindShift) & 15);
             const auto blend = BlendMode((attrs[i] >> BlendShift) & 31);
             const int depth = (attrs[i] >> DepthShift) & 31;
             const int alpha = (attrs[i] >> AlphaShift) & 3;
             const bool masked = (attrs[i] & Mask) != 0;
-            if ((masked && kind != LayerKind::Paint) || (!masked && (attrs[i] & (MaskEnabled | MaskLocked))) ||
+            if ((masked && kind != LayerKind::Paint) ||
+                (!masked && (attrs[i] & (MaskEnabled | MaskLocked | MaskDefaultBlack))) ||
                 (attrs[i] & MaskSelected)) return false;
             if (kind > LayerKind::Adjustment || !supportsBlendMode(blend) || depth > MaxDepth ||
                 alpha < 0 || alpha > int(LayerAlpha::Inherit) ||
@@ -466,6 +469,7 @@ JNIEXPORT jboolean BRIDGE(replaceLayers)(JNIEnv *env, jobject, jint w, jint h, j
                 if (!layer.mask) return false;
                 layer.maskEnabled = (attrs[i] & MaskEnabled) != 0;
                 layer.maskLocked = (attrs[i] & MaskLocked) != 0;
+                layer.maskDefaultBlack = (attrs[i] & MaskDefaultBlack) != 0;
             }
         }
         return g_core.replace(std::move(next));
@@ -490,7 +494,8 @@ JNIEXPORT jlongArray BRIDGE(metadata)(JNIEnv *env, jobject)
                           (layer.mask && layer.maskEnabled ? MaskEnabled : 0) |
                           (layer.maskSelected ? MaskSelected : 0) | (layer.reference ? Reference : 0) |
                           (layer.background ? Background : 0) | (jlong(layer.colorLabel) << LabelShift) |
-                          (layer.maskLocked ? MaskLocked : 0) | (layer.textJson ? HasText : 0);
+                          (layer.maskLocked ? MaskLocked : 0) | (layer.textJson ? HasText : 0) |
+                          (layer.maskDefaultBlack ? MaskDefaultBlack : 0);
         // A paint node has no argument. Its paper color is a read-only hint, never a project property.
         if (layer.background) values[count++] = jint(doc.backgroundColor);
         else values[count++] = layer.kind == LayerKind::Clone ? doc.indexOf(layer.sourceId) : jint(layer.argument);

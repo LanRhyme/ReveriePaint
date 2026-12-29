@@ -131,7 +131,9 @@ bool Document::resolveNodes(bool editing)
             if (layer.kind != LayerKind::Paint || !layer.mask->fits(width, height) ||
                 layer.maskName.size() > MaxNameLength) return false;
             ++maskCount;
-        } else if (layer.maskSelected || layer.maskLocked || !layer.maskName.empty()) return false;
+        } else if (layer.maskSelected || layer.maskLocked || layer.maskDefaultBlack || !layer.maskName.empty()) {
+            return false;
+        }
         if (layer.mapping && layer.kind != LayerKind::Adjustment) return false;
         if (layer.textJson) {
             if (layer.kind != LayerKind::Paint || layer.background || layer.textJson->empty() ||

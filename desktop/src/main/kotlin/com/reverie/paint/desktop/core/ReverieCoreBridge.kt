@@ -124,6 +124,7 @@ object ReverieCoreBridge {
     private const val LABEL_SHIFT = 32
     private const val MASK_LOCKED = 1L shl 36
     private const val HAS_TEXT = 1L shl 37
+    private const val MASK_DEFAULT_BLACK = 1L shl 38
 
     private fun blendIndex(mode: String) = LayerBlend.fromId(mode)?.ordinal ?: -1
 
@@ -199,7 +200,9 @@ object ReverieCoreBridge {
             }
             if (layer.node.depth !in 0..LayerNode.MAX_DEPTH || layer.opacity !in 0..255 || mode < 0) return false
             if (layer.colorLabel !in 0..8) return false
-            if (!layer.node.hasMask && (layer.node.maskLocked || layer.node.maskName.isNotEmpty())) return false
+            if (!layer.node.hasMask &&
+                (layer.node.maskLocked || layer.node.maskDefaultBlack || layer.node.maskName.isNotEmpty())
+            ) return false
             if (layer.node.maskName.isNotEmpty() && !isSelectionLabel(layer.node.maskName, MAX_NAME_LENGTH)) return false
             val attributes = layer.opacity or
                 (if (layer.visible) VISIBLE else 0) or (if (layer.locked) LOCKED else 0) or
@@ -209,7 +212,8 @@ object ReverieCoreBridge {
                 (if (layer.node.maskEnabled == true) MASK_ENABLED else 0) or
                 (if (layer.isReference) REFERENCE else 0) or (if (layer.isBackground) BACKGROUND else 0)
             (attributes.toLong() and 0xffff_ffffL) or (layer.colorLabel.toLong() shl LABEL_SHIFT) or
-                (if (layer.node.maskLocked) MASK_LOCKED else 0L)
+                (if (layer.node.maskLocked) MASK_LOCKED else 0L) or
+                (if (layer.node.maskDefaultBlack) MASK_DEFAULT_BLACK else 0L)
         }
         val textLayers = try {
             val ids = mutableSetOf<String>()
@@ -293,6 +297,7 @@ object ReverieCoreBridge {
                     maskEnabled = if (flags and MASK != 0) flags and MASK_ENABLED != 0 else null,
                     maskSelected = flags and MASK_SELECTED != 0, mapping = mapping,
                     maskLocked = attributes and MASK_LOCKED != 0L,
+                    maskDefaultBlack = attributes and MASK_DEFAULT_BLACK != 0L,
                     maskName = if (flags and MASK != 0) layerMaskName(index) else "",
                     textItems = if (attributes and HAS_TEXT != 0L) {
                         decodeLayerText(checkNotNull(layerTextJson(index)))
@@ -405,7 +410,7 @@ object ReverieCoreBridge {
     }
     external fun mergeDown(index: Int): Boolean
     external fun flipLayer(horizontal: Boolean): Boolean
-    /** Mirror the paint plane around its own ink bounds, independent of the canvas selection. */
+    /** Mirror the targeted paint or mask device about its own bounds, preserving the canvas selection. */
     external fun flipLayerAt(index: Int, horizontal: Boolean): Boolean
     external fun flipCanvas(horizontal: Boolean): Boolean
     external fun filterLayer(filter: Int): Boolean
