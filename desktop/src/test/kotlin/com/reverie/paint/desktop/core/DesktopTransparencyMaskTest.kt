@@ -25,6 +25,28 @@ class DesktopTransparencyMaskTest {
         return IntArray(doc.width * doc.height).also { assertTrue(Core.readLayer(index, it, mask)) }
     }
 
+    @Test
+    fun importingAnActiveMaskRestoresTheTargetAndRejectsStraySelectionFlagsAtomically() {
+        fun replace(active: Int, enabled: Boolean?) = Core.replaceDocument(
+            2, 1,
+            listOf(
+                LayerInfo(0, "Top", true, 255, node = LayerNode(maskEnabled = enabled, maskSelected = true)),
+                LayerInfo(1, "Other", true, 255),
+            ),
+            arrayOf(intArrayOf(red, red), IntArray(2)), active,
+            arrayOf(if (enabled != null) intArrayOf(-1, -1) else null, null),
+        )
+        assertTrue(replace(0, true))
+        val before = Core.info()
+        assertTrue(before.layers.first().node.maskSelected)
+        assertFalse(replace(1, true))
+        assertFalse(replace(0, null))
+        assertEquals(before, Core.info())
+        assertTrue(Core.fill(0, 0, black))
+        assertContentEquals(intArrayOf(red, red), pixels())
+        assertContentEquals(intArrayOf(black, black), pixels(mask = true))
+    }
+
     private fun colorLayer() {
         assertTrue(Core.newDocument(2, 1, 0))
         assertTrue(Core.fill(0, 0, red))

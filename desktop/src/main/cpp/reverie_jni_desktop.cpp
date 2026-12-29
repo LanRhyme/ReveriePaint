@@ -434,7 +434,7 @@ JNIEXPORT jboolean BRIDGE(replaceLayers)(JNIEnv *env, jobject, jint w, jint h, j
             const int alpha = (attrs[i] >> AlphaShift) & 3;
             const bool masked = (attrs[i] & Mask) != 0;
             if ((!masked && (attrs[i] & (MaskEnabled | MaskAttributes))) ||
-                (attrs[i] & MaskSelected)) return false;
+                ((attrs[i] & MaskSelected) && (!masked || i != active))) return false;
             if (kind > LayerKind::PaintedFill || !supportsBlendMode(blend) || depth > MaxDepth ||
                 alpha < 0 || alpha > int(LayerAlpha::Inherit) ||
                 ((kind == LayerKind::Paint || kind == LayerKind::Group) && args[i] != 0)) return false;
@@ -486,6 +486,7 @@ JNIEXPORT jboolean BRIDGE(replaceLayers)(JNIEnv *env, jobject, jint w, jint h, j
                 layer.mask = importArgb(env, mask, w, h);
                 env->DeleteLocalRef(mask);
                 if (!layer.mask) return false;
+                layer.maskSelected = (attrs[i] & MaskSelected) != 0;
                 layer.maskEnabled = (attrs[i] & MaskEnabled) != 0;
                 layer.maskLocked = (attrs[i] & MaskLocked) != 0;
                 layer.maskDefaultBlack = (attrs[i] & MaskDefaultBlack) != 0;

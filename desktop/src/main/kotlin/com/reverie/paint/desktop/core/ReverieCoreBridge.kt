@@ -214,6 +214,7 @@ object ReverieCoreBridge {
                 (layer.node.kind.code shl KIND_SHIFT) or (layer.node.depth shl DEPTH_SHIFT) or
                 (layer.node.alpha.code shl ALPHA_SHIFT) or (if (layer.node.hasMask) MASK else 0) or
                 (if (layer.node.maskEnabled == true) MASK_ENABLED else 0) or
+                (if (layer.node.maskSelected) MASK_SELECTED else 0) or
                 (if (layer.isReference) REFERENCE else 0) or (if (layer.isBackground) BACKGROUND else 0)
             (attributes.toLong() and 0xffff_ffffL) or (layer.colorLabel.toLong() shl LABEL_SHIFT) or
                 (if (layer.node.maskLocked) MASK_LOCKED else 0L) or

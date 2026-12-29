@@ -44,10 +44,18 @@ internal val archiveCodec = ProjectArchiveCodec(
 
 internal data class OpenedDocument(val writable: Boolean, val metadata: RasterMetadata)
 
-private class ProjectTransfer(val document: RasterDocument) {
-    val pixels = Array(document.layers.size) { IntArray(0) }
-    val masks = arrayOfNulls<IntArray>(document.layers.size)
-    val selectionMasks = Array(document.selections.size) { ByteArray(0) }
+private class ProjectTransfer(source: RasterDocument) {
+    private val layers = source.layers.toMutableList()
+    val document = source.copy(layers = layers)
+    val pixels = Array(layers.size) { IntArray(0) }
+    val masks = arrayOfNulls<IntArray>(layers.size)
+    val selectionMasks = Array(source.selections.size) { ByteArray(0) }
+
+    fun setRevpMask(index: Int, mask: RevpMask) {
+        val layer = layers[index]
+        layers[index] = layer.copy(node = layer.node.copy(maskDefaultBlack = mask.defaultBlack))
+        masks[index] = mask.pixels
+    }
 }
 
 private fun decodeProject(file: File, format: RasterFormat) =
@@ -147,10 +155,17 @@ private class LayerReader(private val zip: ZipFile, private val format: RasterFo
             val source = project.sources[index]
             source.maskPath?.let { path ->
                 layerInput(path).use { input ->
-                    // A damaged or undersized mask must not hide part of a layer on import.
-                    valid(input.checkPng(width, height))
-                    val pixels = decodeLayer(input, 0, 0)
-                    if (target != null) target.masks[index] = pixels
+                    if (revp) {
+                        // An attached Android mask has its own physical layer index. Never overwrite it.
+                        writable = false
+                        val mask = input.readRevpMask(width, height)
+                        target?.setRevpMask(index, mask)
+                    } else {
+                        // A damaged or undersized mask must not hide part of a layer on import.
+                        valid(input.checkPng(width, height))
+                        val pixels = decodeLayer(input, 0, 0)
+                        if (target != null) target.masks[index] = pixels
+                    }
                 }
             }
             layerInput(source.path).use { input ->
