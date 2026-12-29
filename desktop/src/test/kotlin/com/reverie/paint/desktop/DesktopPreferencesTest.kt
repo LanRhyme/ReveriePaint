@@ -30,6 +30,7 @@ import com.reverie.paint.model.StrokeFilterOptions
 import com.reverie.paint.model.workspace.*
 import com.reverie.paint.model.workspace.DockItem.*
 import com.reverie.paint.studio.BrushTip
+import com.reverie.paint.studio.CanvasLongPress
 import com.reverie.paint.studio.Command
 import com.reverie.paint.studio.FrameDisplay
 import com.reverie.paint.studio.FrameMode
@@ -182,6 +183,24 @@ class DesktopPreferencesTest {
         }
     }
 
+    @Test fun longPressActionMigratesTheLegacySwitchAndSurvivesRestart() {
+        fun restore() = StudioState().also(DesktopPreferences(root)::restore)
+        file.writeText("version=1\nlong_press_eyedropper_enabled=false\n")
+        val state = restore()
+        assertEquals(CanvasLongPress.None, state.sampling.longPressAction)
+        file.appendText("canvas_long_press_action=future_action\n")
+        assertEquals(CanvasLongPress.None, restore().sampling.longPressAction)
+        file.appendText("long_press_eyedropper_enabled=true\n")
+        assertEquals(CanvasLongPress.Eyedropper, restore().sampling.longPressAction)
+        for (action in CanvasLongPress.entries) {
+            state.sampling.longPressAction = action
+            DesktopPreferences(root).save(state)
+            assertContains(file.readText(), "canvas_long_press_action=${action.id}")
+            assertContains(file.readText(), "long_press_eyedropper_enabled=${action == CanvasLongPress.Eyedropper}")
+            assertEquals(action, restore().sampling.longPressAction)
+        }
+    }
+
     @Test fun longPressPickerKeepsTheLevelWhileDisabledAndBoundsInvalidPreferences() {
         val prefs = DesktopPreferences(root)
         val state = StudioState().also(prefs::restore)
@@ -201,6 +220,7 @@ class DesktopPreferencesTest {
             assertEquals(240L, longPressDelayMs)
             assertEquals(2.1f, longPressSlopDp, .001f)
         }
+        file.appendText("\ncanvas_long_press_action=invalid")
         file.appendText("\nlong_press_eyedropper_enabled=oops\neyedropper_sensitivity=-1\n")
         with(restored()) {
             assertTrue(longPressEnabled)

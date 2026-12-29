@@ -15,6 +15,7 @@ import com.reverie.paint.model.backup.BackupCategory.*
 import com.reverie.paint.model.backup.SettingsBackup
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.CanvasGestureOptions
+import com.reverie.paint.studio.CanvasLongPress
 import com.reverie.paint.studio.Command
 import com.reverie.paint.studio.QuickShapeOptions
 import com.reverie.paint.studio.StudioState
@@ -232,6 +233,57 @@ class DesktopSettingsBackupTest {
         assertEquals(QuickShapeOptions(), restoreQuickShapeOptions("{"))
         val invalid = mapOf("quickShapeHoldDelayMs" to 2000, "quickShapeCurveEnabled" to 0)
         assertEquals(options.copy(delayMs = 1200), options.restored(invalid))
+    }
+
+    @Test fun longPressAndSensitivityRoundTripOnlyWithSettingsWithoutReplacingAndroidGestureBindings() {
+        val original = StudioState().apply {
+            sampling.longPressAction = CanvasLongPress.RotateHold
+            sampling.sensitivity = 5
+        }
+        val backup = original.captureSettingsBackup(emptyList())
+        file.outputStream().use { backup.write(it, SettingsBackup.supported) }
+        val decoded = SettingsBackup.read(file)
+        assertEquals("rotate_hold", decoded.settings["canvas_long_press_action"])
+        assertFalse("gestureConfig" in decoded.settings)
+        assertFalse("longPressEyedropperEnabled" in decoded.settings)
+        val plan = PreparedSettingsBackup(decoded)
+        val prefs = DesktopPreferences(root)
+        val target = StudioState()
+        plan.apply(setOf(SHORTCUTS_STYLUS), target, prefs)
+        assertEquals(CanvasLongPress.Eyedropper, target.sampling.longPressAction)
+        assertEquals(3, target.sampling.sensitivity)
+        plan.apply(setOf(SETTINGS_LAYOUT), target, prefs)
+        assertEquals(CanvasLongPress.RotateHold, target.sampling.longPressAction)
+        assertEquals(5, target.sampling.sensitivity)
+        prefs.save(target)
+        val reopened = StudioState().also(DesktopPreferences(root)::restore)
+        assertEquals(CanvasLongPress.RotateHold, reopened.sampling.longPressAction)
+        assertEquals(5, reopened.sampling.sensitivity)
+    }
+
+    @Test fun androidLongPressSupportsBothMappingFormatsAndIgnoresUnsupportedActions() {
+        val target = StudioState()
+        fun restore(vararg entries: Pair<String, Any>): CanvasLongPress {
+            val plan = PreparedSettingsBackup(SettingsBackup(settings = mapOf(*entries)))
+            assertEquals(setOf(SETTINGS_LAYOUT), plan.categories)
+            plan.apply(plan.categories, target, DesktopPreferences(root))
+            return target.sampling.longPressAction
+        }
+        val disabled = "longPressEyedropperEnabled" to false
+        val hold = "single_finger_long_press"
+        assertEquals(CanvasLongPress.None, restore(disabled))
+        assertEquals(CanvasLongPress.RotateHold, restore("gestureConfig" to "rotate_hold:$hold", disabled))
+        assertEquals(CanvasLongPress.Eyedropper, restore("gestureConfig" to "$hold:eyedropper"))
+        assertEquals(CanvasLongPress.None, restore("gestureConfig" to "$hold:eyedropper", disabled))
+        assertEquals(CanvasLongPress.RotateHold, restore(
+            "gestureConfig" to "two_finger_tap:undo;$hold:none;$hold:rotate_hold", disabled,
+        ))
+        assertEquals(CanvasLongPress.RotateHold, restore(
+            "gestureConfig" to "$hold:quick_menu", disabled, "eyedropperSensitivity" to 8,
+        ))
+        assertEquals(5, target.sampling.sensitivity)
+        assertEquals(CanvasLongPress.RotateHold, restore("canvas_long_press_action" to "future", "pixel_grid" to true))
+        assertEquals(CanvasLongPress.None, restore("gestureConfig" to "$hold:none"))
     }
 
     @Test fun androidSecondaryBrushColorImportsWithoutReplacingTheForegroundOrComparisonColor() {

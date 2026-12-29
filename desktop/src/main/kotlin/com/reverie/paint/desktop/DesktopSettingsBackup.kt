@@ -17,6 +17,7 @@ import com.reverie.paint.model.*
 import com.reverie.paint.model.workspace.WorkspaceCodec
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.CanvasGestureOptions
+import com.reverie.paint.studio.CanvasLongPress
 import com.reverie.paint.studio.StudioPalette
 import com.reverie.paint.studio.StudioPalettes
 import com.reverie.paint.studio.StudioShortcuts
@@ -83,6 +84,9 @@ internal fun StudioState.captureSettingsBackup(
         "wheel_zoom_percent" to appearance.gestures.wheelPercent,
         "canvas_rotation" to appearance.gestures.rotation,
         "canvas_rotation_snap" to appearance.gestures.snapDegrees,
+        // Android restores gestureConfig as a whole. Never replace it with a partial map.
+        CANVAS_LONG_PRESS_ACTION to sampling.longPressAction.id,
+        "eyedropperSensitivity" to sampling.sensitivity,
         "mag_interpolation" to appearance.magnificationInterpolation,
         "pixel_grid" to appearance.pixelGridEnabled,
         "autoHidePanelsOnStroke" to appearance.autoHidePanelsOnStroke,
@@ -130,6 +134,27 @@ internal fun StudioState.captureSettingsBackup(
             .put("height", item.height).put("ppi", item.defaultPpi).put("desc", item.description)
     })
     return SettingsBackup(settings, input, colors.toString(), palettes.recent.joinToString(","), sizes.toString())
+}
+
+private fun restoredLongPress(values: Map<String, Any>): CanvasLongPress? {
+    val picker = values["longPressEyedropperEnabled"] as? Boolean
+    // Android GestureConfig switched from action:trigger to trigger:action. Last binding wins.
+    val trigger = "single_finger_long_press"
+    val binding = (values["gestureConfig"] as? String)?.splitToSequence(';')?.mapNotNull { item ->
+        val key = item.substringBefore(':')
+        val value = item.substringAfter(':', "")
+        when {
+            key == trigger -> value
+            value == trigger -> key
+            else -> null
+        }
+    }?.lastOrNull()
+    if (binding != null) {
+        val action = CanvasLongPress.fromId(binding) ?: return null
+        return if (action == CanvasLongPress.Eyedropper && picker == false) CanvasLongPress.None else action
+    }
+    return CanvasLongPress.fromId(values[CANVAS_LONG_PRESS_ACTION] as? String)
+        ?: picker?.let { if (it) CanvasLongPress.Eyedropper else CanvasLongPress.None }
 }
 
 private fun StudioState.restorePaintingDisplay(values: Map<String, Any>) {
@@ -226,6 +251,8 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             requireNotNull(WorkspaceCodec.decode(it)).forDesktop()
         }
         val sizes = backup.presets?.let { decodeCanvasPresets(it) }.orEmpty()
+        val longPress = restoredLongPress(values)
+        val sensitivity = values["eyedropperSensitivity"] as? Int
         val supported = setOf(
             "themeMode", "themeStyle", "themeContrast", "accentColor", "custom_accent", "canvasBgColor",
             "app_ui_scale", "app_font_scale", "uiAnimationSpeed", "fit_canvas_to_edges", "canvas_grid_enabled",
@@ -244,13 +271,17 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             "brush_size_scales_with_canvas", "brushSecondaryColor",
             "brushCursorMode", "eraserCursorMode", "cursorStyleMode", "cursorOutlineReflectsActualSize",
         )
-        if (values.keys.none { it in supported || it in quickShapeKeys } && sizes.isEmpty()) return
+        if (longPress == null && sensitivity == null && sizes.isEmpty() &&
+            values.keys.none { it in supported || it in quickShapeKeys }
+        ) return
         val styles = setOf(
             ThemeStyle.MORANDI_TINTED, ThemeStyle.NEUTRAL_STUDIO, ThemeStyle.WARM_EARTHY, ThemeStyle.VIBRANT_GLOW,
         )
         changes[SETTINGS_LAYOUT] = { state, prefs ->
             val options = state.appearance
             state.restorePaintingDisplay(values)
+            if (longPress != null) state.sampling.longPressAction = longPress
+            if (sensitivity != null) state.sampling.sensitivity = sensitivity
             if (mode in setOf("DARK", "LIGHT", "SYSTEM")) {
                 options.followSystem = mode == "SYSTEM"
                 if (!options.followSystem) state.dark = mode == "DARK"
