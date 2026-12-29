@@ -393,6 +393,7 @@ public:
     bool deselect();
     bool moveSelection(int dx, int dy, bool copy = false);
     bool pasteSelection(int x, int y, const Raster &source);
+    bool stampShape(int x, int y, int width, int height, const ReadPixels &read);
     int undoCount() const { return painting() ? 0 : int(m_undo.size()); }
     int redoCount() const { return painting() ? 0 : int(m_redo.size()); }
     bool canUndo() const { return undoCount() > 0; }

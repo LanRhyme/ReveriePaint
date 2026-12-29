@@ -666,6 +666,12 @@ object ReverieCoreBridge {
     ): Boolean
 
     /** Polygon vertices are interleaved XY pairs on the unit disk. Other shapes use an empty array. */
+    fun interface ShapeRows {
+        fun read(first: Int, rows: Int): IntArray
+    }
+
+    external fun stampShape(x: Int, y: Int, width: Int, height: Int, source: ShapeRows): Boolean
+
     external fun beginShapeStroke(
         x: Float, y: Float, color: Int, size: Float, brush: Int, fill: Boolean, center: Boolean, square: Boolean,
         cornerRadius: Float, vertices: FloatArray, copies: FloatArray,

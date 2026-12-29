@@ -6,6 +6,38 @@
 
 namespace reverie::desktop {
 
+// A complete vector draft, including all guide branches, is one history entry.
+// Fetch strips synchronously so a large rotated shape does not need a full-page transfer buffer.
+bool DesktopRaster::stampShape(int x, int y, int width, int height, const ReadPixels &read)
+{
+    if (!editable() || !read || !validDimensions(width, height, 1) || x < 0 || y < 0 ||
+        x > m_current.width - width || y > m_current.height - height) return false;
+    const int rows = std::min(height, (1 << 20) / width);
+    std::vector<Pixel> buffer(rows * width);
+    auto out = std::make_shared<Raster>(*m_current.layers[m_current.active].target());
+    const auto &selection = m_current.selection;
+    for (int first = 0; first < height; first += rows) {
+        const int count = std::min(rows, height - first);
+        if (!read(first * width, count * width, buffer.data())) return false;
+        for (int row = 0; row < count; ++row) {
+            const int py = y + first + row;
+            const auto *src = buffer.data() + row * width;
+            for (int col = 0; col < width; ++col) {
+                if (!(src[col] >> 24)) continue;
+                const int px = x + col;
+                const auto amount = selection.coverage(px, py);
+                if (!amount) continue;
+                const auto dst = out->pixel(px, py);
+                const auto alpha = PixelAlpha::premultiply(src[col] >> 24, amount);
+                const auto result = paintOver(dst, src[col], alpha);
+                if (result != dst) out->setPixel(px, py, result);
+            }
+        }
+    }
+    commitLayer(std::move(out));
+    return true;
+}
+
 bool DesktopRaster::beginShapeStroke(float x, float y, Pixel color, float size, int brush,
                                      bool fill, bool center, bool square, float cornerRadius,
                                      const float *vertices, int vertexCount, const float *copies, int count)

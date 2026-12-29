@@ -22,6 +22,52 @@ class DesktopShapesTest {
 
     private fun pixels() = IntArray(128 * 96).also { assertTrue(Core.render(it)) }
 
+    @Test fun committedShapeStripsAreAtomicAndRejectTruncatedOrInvalidTransfers() {
+        assertTrue(Core.newDocument(1024, 1050, 0))
+        val revision = Core.info().revision
+        val block = IntArray(1024 * 1024) { red }
+        assertFalse(Core.stampShape(-1, 0, 1, 1) { _, _ -> fail() })
+        assertFalse(Core.stampShape(0, 0, Int.MAX_VALUE, 1) { _, _ -> fail() })
+        assertFalse(Core.stampShape(0, 0, 1024, 1050) { y, _ -> if (y == 0) block else IntArray(0) })
+        assertEquals(revision, Core.info().revision)
+        assertEquals(0, Core.pick(40, 60))
+        assertFalse(Core.info().canUndo)
+        val calls = mutableListOf<Pair<Int, Int>>()
+        assertTrue(Core.stampShape(0, 0, 1024, 1050) { y, rows ->
+            calls += y to rows
+            block
+        })
+        assertEquals(listOf(0 to 1024, 1024 to 26), calls)
+        for (y in listOf(0, 1023, 1024, 1049)) assertEquals(red, Core.pick(20, y))
+        assertTrue(Core.undo())
+        assertFalse(Core.info().canUndo)
+        assertEquals(0, Core.pick(20, 1049))
+    }
+
+    @Test fun shapeStampPreservesHardAndSoftSelectionAndLockedAlpha() {
+        assertTrue(Core.newDocument(128, 96, 0))
+        assertTrue(Core.setSelection(30, 10, 1, 1))
+        val paint = IntArray(9) { red }
+        assertTrue(Core.stampShape(29, 9, 3, 3) { _, _ -> paint })
+        assertEquals(red, Core.pick(30, 10))
+        assertEquals(0, Core.pick(29, 10))
+        assertEquals(1, Core.info().selection?.width)
+        assertTrue(Core.undo())
+        assertTrue(Core.applySelectionModifiers(0, 0, 1))
+        val revision = Core.selectionRevision()
+        assertTrue(Core.stampShape(29, 9, 3, 3) { _, _ -> paint })
+        assertEquals(revision, Core.selectionRevision())
+        val alpha = Core.pick(30, 10) ushr 24
+        assertTrue(alpha in 1..254)
+        assertTrue(Core.deselect())
+        assertTrue(Core.setLayerAlphaLocked(Core.info().active, true))
+        assertTrue(Core.stampShape(29, 9, 4, 4) { _, _ -> IntArray(16) { -1 } })
+        assertEquals(alpha, Core.pick(30, 10) ushr 24)
+        assertEquals(0, Core.pick(32, 12))
+        assertTrue(Core.setLayerLocked(Core.info().active, true))
+        assertFalse(Core.stampShape(29, 9, 3, 3) { _, _ -> fail() })
+    }
+
     @Test fun invalidShapesAreRejectedBeforeTouchingTheCurrentPreview() {
         assertTrue(Core.newDocument(128, 96, 0))
         assertFalse(begin(Core.LINE))

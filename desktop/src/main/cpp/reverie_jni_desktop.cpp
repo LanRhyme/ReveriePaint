@@ -1277,6 +1277,25 @@ JNIEXPORT jboolean BRIDGE(beginSymmetricStroke)(JNIEnv *env, jobject, jfloat x, 
     });
 }
 
+JNIEXPORT jboolean BRIDGE(stampShape)(JNIEnv *env, jobject, jint x, jint y, jint w, jint h, jobject source)
+{
+    if (!source) return JNI_FALSE;
+    const auto type = env->GetObjectClass(source);
+    if (!type) return JNI_FALSE;
+    const auto read = env->GetMethodID(type, "read", "(II)[I");
+    if (!read) return JNI_FALSE;
+    return edit([&] {
+        return g_core.stampShape(x, y, w, h, [&](int offset, int count, Pixel *out) {
+            auto pixels = static_cast<jintArray>(env->CallObjectMethod(source, read, offset / w, count / w));
+            if (env->ExceptionCheck() || !pixels) return false;
+            const bool enough = env->GetArrayLength(pixels) >= count;
+            if (enough) env->GetIntArrayRegion(pixels, 0, count, reinterpret_cast<jint *>(out));
+            env->DeleteLocalRef(pixels);
+            return enough && !env->ExceptionCheck();
+        });
+    });
+}
+
 JNIEXPORT jboolean BRIDGE(beginShapeStroke)(JNIEnv *env, jobject, jfloat x, jfloat y, jint color,
                                             jfloat size, jint brush, jboolean fill, jboolean center, jboolean square,
                                             jfloat cornerRadius, jfloatArray vertices, jfloatArray copies)
