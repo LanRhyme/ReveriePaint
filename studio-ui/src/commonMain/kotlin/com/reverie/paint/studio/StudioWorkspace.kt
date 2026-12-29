@@ -61,7 +61,10 @@ fun StudioWorkspace(
     val base = LocalDensity.current
     val scaled = remember(base, panels.scale) { Density(base.density * panels.scale, base.fontScale) }
     val labels = studioPanelLabels()
-    val status = state.style.status || state.studio && !state.workspace.visible(DockItem.TOP)
+    // Keep the library over the workspace. Once a filter is chosen, PaintingPage gives the HUD
+    // the entire canvas, including when a different tab currently covers the studio viewport.
+    val adjusting = edit is StudioCanvasFilter && edit.plan != null
+    val status = !adjusting && (state.style.status || state.studio && !state.workspace.visible(DockItem.TOP))
     val layout: (Workspace) -> Unit = { state.workspace = it }
     val tool = state.tool
     val hasFloatPanel = edit != null || !state.quickShape.active && (
@@ -140,13 +143,14 @@ fun StudioWorkspace(
                     DockWorkspace(
                         state.workspace, layout, { labels[it].orEmpty() }, toolCount = state.style.pinnedTools.size + 1,
                         modifier = if (!state.studio && state.quickShape.active) Modifier.zIndex(1900f) else Modifier,
-                        cursors = cursors, canvasOnly = !state.studio, raiseCanvas = state.quickShape.active,
-                        panels = panels, temporaryColor = state.windows.temporaryColor.takeIf { state.studio },
+                        cursors = cursors, canvasOnly = !state.studio || adjusting,
+                        raiseCanvas = state.quickShape.active, panels = panels,
+                        temporaryColor = state.windows.temporaryColor.takeIf { state.studio && !adjusting },
                         content = panel,
                     )
-                    if (state.studio) {
+                    if (state.studio && !adjusting) {
                         rememberPanelEvasion(state)
-                    } else {
+                    } else if (!adjusting) {
                         PaintingRails(state, labels, panel)
                         state.windows.temporaryColor?.let { pointer ->
                             val placement = remember(state, pointer) { state.quickColorPlacement.temporary(pointer) }
@@ -166,8 +170,12 @@ fun StudioWorkspace(
                 }
             }
             if (edit == null) StudioOnboardingOverlay(state)
-            else CompositionLocalProvider(LocalDensity provides base) {
-                // Block unrelated dock and rail actions while the preview owns the document.
+            else if (edit is StudioCanvasFilter) CompositionLocalProvider(LocalDensity provides base) {
+                // Open the library independently of canvas placement, even with an inactive canvas tab.
+                Box(Modifier.matchParentSize().blockPainting()) {
+                    key(edit) { CanvasFilterOverlay(state, edit) }
+                }
+            } else if (edit is StudioCanvasTransform) CompositionLocalProvider(LocalDensity provides base) {
                 var origin by remember { mutableStateOf(Offset.Unspecified) }
                 Box(Modifier.matchParentSize().blockPainting().onGloballyPositioned { origin = it.positionInRoot() }) {
                     val canvas = edit.canvasOrigin
@@ -175,12 +183,7 @@ fun StudioWorkspace(
                         val viewport = state.viewport
                         val placement = Modifier.offset { (canvas - origin).round() }
                             .requiredSize(with(base) { viewport.width.toDp() }, with(base) { viewport.height.toDp() })
-                        key(edit) {
-                            when (edit) {
-                                is StudioCanvasTransform -> CanvasTransformOverlay(state, edit, placement)
-                                is StudioCanvasFilter -> CanvasFilterOverlay(state, edit, placement)
-                            }
-                        }
+                        key(edit) { CanvasTransformOverlay(state, edit, placement) }
                     }
                 }
             }
