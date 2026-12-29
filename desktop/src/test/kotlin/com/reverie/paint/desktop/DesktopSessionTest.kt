@@ -6021,6 +6021,30 @@ class DesktopSessionTest {
 
     @Test
     @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    fun escapeClosesSelectionHistoryBeforeDiscardingPolygonVertices() {
+        event {
+            val original = state.document
+            session.startSelectionDraft()
+            assertTrue(state.savedSelections.open)
+            state.guidePanelOpen = true
+            assertTrue(controller.key(KeyEvent(Key.Escape, KeyEventType.KeyDown)))
+            assertFalse(state.guidePanelOpen)
+            assertTrue(state.savedSelections.open)
+            assertEquals(3, state.lasso.count)
+            assertTrue(controller.key(KeyEvent(Key.Escape, KeyEventType.KeyDown)))
+            assertFalse(state.savedSelections.open)
+            assertEquals(3, state.lasso.count)
+            assertTrue(state.lasso.canFinish)
+            controller.key(KeyEvent(Key.Escape, KeyEventType.KeyUp))
+            assertTrue(state.lasso.canFinish)
+            assertTrue(controller.key(KeyEvent(Key.Escape, KeyEventType.KeyDown)))
+            assertFalse(state.lasso.active)
+            assertSame(original, state.document)
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
     fun editingSavedSelectionsKeepsAnUnfinishedPolygonAndUsesTheLoadedMask() {
         val library = state.savedSelections
         edit {

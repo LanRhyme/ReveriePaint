@@ -290,6 +290,18 @@ internal class DesktopController(
         if (state.shape.active && event.type == KeyEventType.KeyDown && !state.busy &&
             (event.key == Key.Escape || event.key == Key.Enter || event.key == Key.NumPadEnter)
         ) return studioKey(state, event, session.drawing, session::cancel) { execute(it, fromPanel = false) }
+        val escape = event.key == Key.Escape && event.type == KeyEventType.KeyDown
+        // Closing a floating panel must not discard vertices between strokes.
+        if (escape && !session.drawing && !state.lasso.drawing) {
+            if (state.guidePanelOpen) {
+                state.guidePanelOpen = false
+                return true
+            }
+            if (state.savedSelections.open) {
+                state.savedSelections.open = false
+                return true
+            }
+        }
         if (state.lasso.active && event.type == KeyEventType.KeyDown) {
             when (event.key) {
                 Key.Escape -> state.lasso.clear()
@@ -300,15 +312,7 @@ internal class DesktopController(
             }
             return true
         }
-        if (event.key == Key.Escape && event.type == KeyEventType.KeyDown && !session.drawing) {
-            if (state.guidePanelOpen) {
-                state.guidePanelOpen = false
-                return true
-            }
-            if (state.savedSelections.open) {
-                state.savedSelections.open = false
-                return true
-            }
+        if (escape && !session.drawing) {
             if (state.tool.colorSelects && state.selectionPropsOpen) {
                 state.selectionPropsOpen = false
                 return true
@@ -319,8 +323,8 @@ internal class DesktopController(
             }
             if (state.dismissOverlayPanel()) return true
         }
-        if (event.key == Key.Escape && event.type == KeyEventType.KeyDown &&
-            windowState.placement == WindowPlacement.Fullscreen && !session.drawing && !state.gradientDraft.active
+        if (escape && windowState.placement == WindowPlacement.Fullscreen && !session.drawing &&
+            !state.gradientDraft.active
         ) {
             windowState.placement = previousPlacement
             return true
