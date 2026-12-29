@@ -53,10 +53,13 @@ class StudioFloatingLayoutSceneTest {
             return scene.semanticsOwners.toList().asReversed().firstNotNullOfOrNull { visit(it.rootSemanticsNode) }
         }
 
-        fun control(text: String): SemanticsNode = assertNotNull(find { node ->
+        private fun findLabel(text: String) = find { node ->
             node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true ||
                 node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(text) == true
-        }, text)
+        }
+
+        fun hasLabel(id: StringResource) = findLabel(label(id)) != null
+        fun control(text: String): SemanticsNode = assertNotNull(findLabel(text), text)
 
         fun action(id: StringResource): () -> Boolean {
             val node = control(label(id))
@@ -113,6 +116,36 @@ class StudioFloatingLayoutSceneTest {
             host.click(Res.string.common_confirm)
             assertEquals(listOf("copy"), state.style.floating.topBarActionIds)
             assertEquals(workspace, state.workspace)
+        }
+    }
+
+    @Test fun floatingNeedsConfirmationOnlyWhenTheWindowShortSideIsBelow600Dp() {
+        val windows = listOf(
+            Triple(950, 540, true), Triple(480, 900, true),
+            Triple(950, 600, false), Triple(600, 900, false),
+        )
+        for ((width, height, needsConfirmation) in windows) {
+            val state = StudioState().apply { appearance.speed = UiAnimationSpeed.OFF }
+            val original = state.style
+            Host(width, height) {
+                StudioTheme(state) {
+                    HomeSettings(state, {}, {}, {}, initialPage = SettingsSubPage.LAYOUT)
+                }
+            }.use { host ->
+                val warning = Res.string.theme_floating_small_screen_title
+                host.click(Res.string.theme_layout_floating)
+                if (needsConfirmation) {
+                    assertTrue(host.hasLabel(warning))
+                    assertEquals(original, state.style)
+                    host.click(Res.string.cancel)
+                    assertFalse(host.hasLabel(warning))
+                    assertEquals(original, state.style)
+                    host.click(Res.string.theme_layout_floating)
+                    host.click(Res.string.common_confirm_enable)
+                }
+                assertFalse(host.hasLabel(warning))
+                assertEquals(original.selectMode(WorkspaceMode.FLOATING), state.style, "$width × $height")
+            }
         }
     }
 

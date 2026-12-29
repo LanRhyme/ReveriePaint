@@ -65,7 +65,8 @@ fun HomeSettings(
         val overlays = remember { mutableListOf<() -> Unit>() }
         val messages = remember { RevoSnackbarHostState() }
         val scope = rememberCoroutineScope()
-        val smallScreen = maxWidth < 600.dp
+        // Evaluate the whole window before splitting the directory and detail panes.
+        val smallScreen = minOf(maxWidth, maxHeight) < 600.dp
         val page = if (wide && current == MAIN) GENERAL else current
         var developer by remember { mutableStateOf(false) }
         var editFloating by remember(page, state.style.mode) { mutableStateOf(false) }
@@ -183,9 +184,9 @@ fun HomeSettings(
 }
 
 private fun desktopPage(page: SettingsSubPage): Pair<StringResource, StringResource> = when (page) {
-    GENERAL, MAIN -> Res.string.settings_general to Res.string.settings_home_summary
+    GENERAL, MAIN -> Res.string.settings_general to Res.string.settings_general_sub
     THEME -> Res.string.settings_theme to Res.string.settings_colors_summary
-    LAYOUT -> Res.string.settings_layout to Res.string.settings_layout_summary
+    LAYOUT -> Res.string.settings_layout to Res.string.settings_layout_sub
     STYLUS -> Res.string.settings_stylus to Res.string.settings_input_summary
     AUTHOR -> Res.string.author_settings_title to Res.string.author_settings_subtitle
     PLUGINS -> Res.string.plugin_manager_entry to Res.string.plugin_pack_summary
