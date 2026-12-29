@@ -65,6 +65,7 @@ internal fun StudioLayerPanel(
     execute: (Command) -> Unit,
     onEdit: (LayerEdit) -> Unit,
     closeQuickDetails: (() -> Unit)?,
+    fromFilter: FilterLayerReturn? = null,
 ) {
     val doc = state.document
     val active = doc.active
@@ -87,6 +88,9 @@ internal fun StudioLayerPanel(
     val batchTitle = stringResource(Res.string.layer_batch_delete)
     var page by remember(current.id) {
         mutableStateOf(if (closeQuickDetails == null) LayerPage.List else LayerPage.Details)
+    }
+    if (fromFilter != null) LaunchedEffect(fromFilter) {
+        page = if (fromFilter.detailId == current.id) LayerPage.Details else LayerPage.List
     }
     var blendLayerId by remember(current.id) { mutableStateOf<Long?>(null) }
     var renameTarget by remember(doc.layers, active) { mutableStateOf<RenameTarget?>(null) }

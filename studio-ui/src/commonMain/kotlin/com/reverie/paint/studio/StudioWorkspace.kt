@@ -65,6 +65,12 @@ fun StudioWorkspace(
     // Keep the library over the workspace. Once a filter is chosen, PaintingPage gives the HUD
     // the entire canvas, including when a different tab currently covers the studio viewport.
     val adjusting = edit is StudioCanvasFilter && edit.plan != null
+    var fromFilter by remember(state, state.style.mode, state.homeEntry) {
+        mutableStateOf<FilterLayerReturn?>(null)
+    }
+    if (fromFilter != null && (edit != null || !state.studio && !state.panelVisible(DockItem.LAYERS))) {
+        SideEffect { fromFilter = null }
+    }
     // Transform handles follow the docked canvas. Expose it while the modal blocks tab switches
     // and moving floating panels, without persisting a different tab or window order.
     val transforming = state.studio && edit is StudioCanvasTransform
@@ -89,7 +95,10 @@ fun StudioWorkspace(
             DockItem.COLOR -> StudioColorPanel(state, popup = !state.studio)
             DockItem.BRUSH -> StudioBrushPanel(state)
             DockItem.REFERENCE -> StudioOverview(state, tiles) { onCommand(Command.Reference) }
-            DockItem.LAYERS -> StudioLayers(state, onCommand, onLayerEdit)
+            DockItem.LAYERS -> StudioLayerPanel(
+                state, onCommand, onLayerEdit, closeQuickDetails = null,
+                fromFilter = if (state.studio) null else fromFilter,
+            )
             DockItem.QUICK_ACTION -> StudioQuickActions(state, onCommand)
             DockItem.QUICK_BRUSH -> StudioQuickBrushes(state, flow)
             DockItem.QUICK_COLOR -> StudioQuickColor(state)
@@ -182,11 +191,29 @@ fun StudioWorkspace(
                     StudioStatus(state, onCommand, title, logo, onFrameDisplay)
                 }
             }
-            if (edit == null) StudioOnboardingOverlay(state)
-            else if (edit is StudioCanvasFilter) CompositionLocalProvider(LocalDensity provides base) {
+            if (edit == null) {
+                StudioOnboardingOverlay(state)
+                // A filter opened above the studio dock returns to a popup, even if the dock is locked.
+                if (state.studio && fromFilter != null) CompositionLocalProvider(LocalDensity provides base) {
+                    FilterLayerPopup(state, dismiss = { fromFilter = null }) {
+                        StudioLayerPanel(
+                            state, onCommand, onLayerEdit, closeQuickDetails = null, fromFilter = fromFilter,
+                        )
+                    }
+                }
+            } else if (edit is StudioCanvasFilter) CompositionLocalProvider(LocalDensity provides base) {
                 // Open the library independently of canvas placement, even with an inactive canvas tab.
                 Box(Modifier.matchParentSize().blockPainting()) {
-                    key(edit) { CanvasFilterOverlay(state, edit) }
+                    key(edit) {
+                        CanvasFilterOverlay(state, edit) {
+                            val destination = edit.layerReturn(state.document)
+                            edit.dismiss()
+                            if (destination != null) {
+                                fromFilter = destination
+                                if (!state.studio) state.showPanel(DockItem.LAYERS)
+                            }
+                        }
+                    }
                 }
             } else if (edit is StudioCanvasTransform) CompositionLocalProvider(LocalDensity provides base) {
                 var origin by remember { mutableStateOf(Offset.Unspecified) }

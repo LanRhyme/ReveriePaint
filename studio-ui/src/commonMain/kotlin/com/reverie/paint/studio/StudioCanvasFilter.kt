@@ -44,6 +44,14 @@ class StudioCanvasFilter(
 ) : StudioCanvasEdit(preview) {
     internal val targetCount get() = targets.size
 
+    internal fun layerReturn(current: StudioDocument): FilterLayerReturn? {
+        if (current != document || targets.isEmpty()) return null
+        // Several detail actions (clear, flip and duplicate) operate on the active layer.
+        // A group can have a single paint target without that child being active.
+        val detail = current.current?.id?.takeIf { targets.singleOrNull() == current.active }
+        return FilterLayerReturn(detail)
+    }
+
     private fun planFor(filter: LayerAdjustment) = document.filterPlan(filter, targets.singleOrNull())
 
     internal var plan by mutableStateOf(initial ?: entry.filter?.let(::planFor))
@@ -71,8 +79,13 @@ class StudioCanvasFilter(
     }
 }
 
+internal class FilterLayerReturn(val detailId: Long?)
+
 @Composable
-internal fun CanvasFilterOverlay(state: StudioState, editor: StudioCanvasFilter, modifier: Modifier = Modifier) {
+internal fun CanvasFilterOverlay(
+    state: StudioState, editor: StudioCanvasFilter, modifier: Modifier = Modifier,
+    onBack: () -> Unit = editor.dismiss,
+) {
     val plan = editor.plan
     if (plan != null) {
         // Browsing the library leaves the caller intact. Entering the HUD closes even a pinned
@@ -83,7 +96,17 @@ internal fun CanvasFilterOverlay(state: StudioState, editor: StudioCanvasFilter,
         StudioFilterEditor(state, plan, editor.request, editor.apply, editor.dismiss, modifier)
         return
     }
-    val dismiss = editor.dismiss
+    FilterLayerPopup(state, editor.dismiss) {
+        PaintingFilterLibrary(
+            available = desktopFilters.keys, initialCategoryId = editor.entry.category,
+            count = editor.targetCount, onBack = onBack,
+            onSelectFilter = { id, _ -> editor.select(desktopFilters.getValue(id)) },
+        )
+    }
+}
+
+@Composable
+internal fun FilterLayerPopup(state: StudioState, dismiss: () -> Unit, content: @Composable () -> Unit) {
     StudioRailPopup(dismiss) { modifier ->
         BoxWithConstraints(modifier.fillMaxSize()) {
             val style = state.style
@@ -97,13 +120,7 @@ internal fun CanvasFilterOverlay(state: StudioState, editor: StudioCanvasFilter,
                     .clip(RevoSmoothCornerShape(RevoTheme.corners.panel))
                     .background(RevoTheme.colors.panel.copy(alpha = state.appearance.panels.floatingOpacity)),
             ) {
-                PaintingFilterLibrary(
-                    available = desktopFilters.keys, initialCategoryId = editor.entry.category,
-                    count = editor.targetCount, onBack = dismiss,
-                    onSelectFilter = { id, _ ->
-                        editor.select(desktopFilters.getValue(id))
-                    },
-                )
+                content()
             }
         }
     }

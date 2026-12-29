@@ -22,6 +22,7 @@ import com.reverie.paint.studio.home.StudioTheme
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.getPluralString
+import org.jetbrains.compose.resources.getString
 import kotlin.test.*
 
 class StudioFilterWorkspaceSceneTest {
@@ -71,6 +72,7 @@ class StudioFilterWorkspaceSceneTest {
             ),
             active = 3,
         )
+        state.applyStyle(StudioLayoutStyle(WorkspaceMode.ATTACHED))
         val targets = state.filterTargets()
         assertEquals(listOf(0, 2), targets)
         workspace().use { panel ->
@@ -78,7 +80,66 @@ class StudioFilterWorkspaceSceneTest {
             panel.settleDialog()
             panel.text(runBlocking { getPluralString(Res.plurals.filter_library_multi_layers, 2, 2) })
             panel.click(Res.string.common_back)
+            panel.settleDialog()
             assertNull(edit)
+            assertTrue(state.panelVisible(DockItem.LAYERS))
+            panel.text("Group")
+            assertEquals(3, state.document.active)
+        }
+    }
+
+    @Test fun aSoleChildTargetCannotOpenCommandsForItsParentOrAReplacementDocument() {
+        val child = StudioLayer(7, "Paint", true, false, 255, node = LayerNode(depth = 1))
+        val parent = StudioLayer(8, "Group", true, false, 255, node = LayerNode(LayerKind.Group))
+        state.document = state.document.copy(layers = listOf(child, parent), active = 1)
+        val targets = state.filterTargets()
+        assertEquals(listOf(0), targets)
+        val library = StudioCanvasFilter(state.document, targets, { null }, {}, {}, {})
+        assertNull(assertNotNull(library.layerReturn(state.document)).detailId)
+        val replacement = state.document.copy(layers = listOf(child.copy(id = 9), parent))
+        assertNull(library.layerReturn(replacement))
+    }
+
+    @Test fun libraryBackOpensDetailsThenListWithoutMovingTheDockOrLeavingAStaleRequest() {
+        val title = runBlocking { getString(Res.string.layer_settings_title) }
+        for (mode in WorkspaceMode.entries) {
+            state.applyStyle(StudioLayoutStyle(mode, panelPinning = true))
+            val dock = Workspace(Tabs(listOf(DockItem.CANVAS, DockItem.LAYERS), DockItem.CANVAS), locked = true)
+            state.workspace = dock
+            workspace().use { panel ->
+                fun openLibrary() {
+                    edit = StudioCanvasFilter(state.document, listOf(1), { null }, {}, {}, { edit = null })
+                    panel.settleDialog()
+                }
+                openLibrary()
+                panel.click(Res.string.common_back)
+                panel.settleDialog()
+                assertNull(edit)
+                panel.text(title)
+                assertEquals(dock, state.workspace)
+                panel.click(Res.string.common_back)
+                panel.settleDialog()
+                panel.text("Effect")
+                assertEquals(dock, state.workspace)
+                panel.click(450f, 290f)
+                panel.settleDialog()
+                assertFalse(state.panelVisible(DockItem.LAYERS))
+                if (!state.studio) {
+                    state.showPanel(DockItem.LAYERS)
+                    panel.settleDialog()
+                    panel.text("Effect")
+                    state.showPanel(DockItem.LAYERS, false)
+                    panel.settleDialog()
+                }
+                openLibrary()
+                panel.click(450f, 290f)
+                panel.settleDialog()
+                assertNull(edit)
+                assertNull(panel.findControl {
+                    it.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == title } == true
+                })
+                assertEquals(dock, state.workspace)
+            }
         }
     }
 
