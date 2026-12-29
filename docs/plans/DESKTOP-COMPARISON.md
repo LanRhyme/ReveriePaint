@@ -117,7 +117,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 | 变换 → 多选图层与嵌套组 | A PaintingPage、PaintViewModel.editTargetLayers、ReverieCore::contentBounds，S StudioLayerTree、TransformFrame、StudioTransformDialog，D DesktopTransform。当前层与滑选行合并去重，按非透明像素的联合范围和选区求交，共用中心缩放、旋转、平移和镜像。确认只生成一步历史 | StudioLayerTreeTest、StudioTransformTest、MultiLayerTransformTest、DesktopSessionTest、StudioCanvasTransformSceneTest。桌面和 Android 共用浮条按钮、拖动、手柄和缩放算法。模式菜单支持标准、自由、透视、扭曲和操控变形，前两种可数值输入。StudioPerspectiveTest、DesktopPerspectiveTest 验证角点与投影。StudioMeshTest、DesktopMeshTransformTest、StudioPuppetTest、DesktopPuppetTransformTest 覆盖两类网格、图钉和撤销 |
 | 快捷键 → 滤镜 | A ShortcutCatalog、PaintViewModelShortcutActions、PaintingPage，S StudioShortcuts、StudioCanvasFilter、PaintingFilterLibrary，D DesktopSession。6 个分类、36 个单项、最近滤镜重调与重复应用、按住对比和重置可分别绑定。颜料层支持多选和递归展开组，按选区应用，整批可一次撤销。单独选中滤镜层时编辑该节点 | 桌面跳过隐藏或锁定分支，混合多选只改颜料，不修改调整节点 | StudioFilterShortcutsTest、StudioFilterGestureSceneTest、DesktopSessionTest |
 | 图层 → 落笔提示 | A CanvasTouchViewToolGesture、PaintingPage，S StudioLayerTree、StudioHistory、PaintingActionToast，D DesktopSession。落笔时提示组、滤镜层、锁定或隐藏，提示自行消失，不阻塞下一笔 | 桌面附加蒙版与宿主共用行，禁用蒙版提示隐藏，锁定蒙版提示锁定。透明度锁下尝试擦除提示 Alpha 锁定 | StudioLayerTreeTest、DesktopSessionTest |
-| 图层 → 添加或调整滤镜 | A FilterAdjustHUD、PaintingPage、CanvasTouchViewTouchDispatch，S PaintingLayerFilter、StudioCanvasFilter、StudioFilterEditor、StudioFilterGesture，D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。原画布上可按住对比原图、横拖调参、改变视口和取消预览，随 ORA 重开可继续修改参数 | StudioCanvasFilterSceneTest、StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
+| 图层 → 添加或调整滤镜 | A FilterAdjustHUD、PaintingPage、CanvasTouchViewTouchDispatch，S PaintingLayerFilter、StudioCanvasFilter、StudioFilterEditor、StudioFilterGesture，D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。原画布可按住对比、横拖调参、改变视口和取消预览，保留选区轮廓、选区外斜纹、像素网格及辅助线。颜料层按羽化遮罩混合，调整层保留原合成范围，随 ORA 重开可继续修改参数 | StudioCanvasFilterSceneTest、StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
 | 图层 → 蒙版锁定和命名 | A LayerListView、LayerRow、LayerDetailPanel，S StudioLayers、PaintingMaskOperations，D DesktopEdits、OpenRaster。双击行名修改宿主，详情和菜单可修改选中蒙版 | 桌面用宿主附带的蒙版存储，使用 ORA 扩展字段，尚无 Android 独立蒙版节点 | StudioLayerMaskSceneTest、DesktopMaskAttributesTest、DesktopSessionTest、ProjectArchiveCodecTest |
 | 图层 → 背景设置 | A LayerDetailPanel、ReverieCoreLayers，S StudioLayerColor、PaintingLayerBackgroundColor，D DesktopRaster。按背景标记识别，保留改色，禁用改名、混合与不透明度编辑 | 混合像素背景无法安全改色时不显示色块 | DesktopLayerPropertiesTest、PaintingPanelSceneTest.backgroundPickerUsesTheProtectedPaperColorAndConfirmsOnceFromTheQuickPanel |
 | 图层 → 多选下的蒙版菜单 | A LayerRow、S StudioLayerSwipe、PaintingLayerDrawer。左滑时优先识别当前行选中的蒙版。未选中蒙版时仍按宿主行处理 | 桌面蒙版与宿主共用一行，名称和锁定状态分别保存 | PaintingPanelSceneTest.multiSelectionKeepsMaskDrawerActionsSeparateFromDeletingTheSelectedLayers |
@@ -1007,6 +1007,16 @@ Android 参照 `a7c96e79` 的 ShortcutCatalog、ReferenceWindow、PaintingPage�
 - **试画与落笔**。实窗对照共 35 对。圆环和折角的 331 × 317 试画取样区在两端均相差 0 像素。换回圆环后试画板清空，同端与最初空板相同，跨端 868 个差异像素均落在中央提示文字范围。两端在同一条轨迹落笔，作品中有 29,698 个像素的 Alpha 发生变化，保存的 ORA 中两张图层 PNG 逐字节相同。
 - **撤销与重开**。撤销、重做、保存、移走 WebP 源文件后重开、同处再画并撤销，各阶段两端 552 × 348 的画布取样均相差 0 像素。确认重开后仍选中圆环和原纹理。副笔尖页全窗仍有 42,998 个像素不同，纹理页为 30,863 个，字体、行高和控件位置仍需在原生 Windows 上对照。
 - **回归**。首次全量运行时，DesktopBrushPngOrientationTest 仍要求八张不同方向的同名图片都显示 Stencil。更新为逐条核对名称与重新载入的标签，保留原有蒙版、像素、缩略图和去重断言。复跑后 Linux 桌面及共享模块通过 2,090 项，Android 共享宿主通过 616 项，应用单测通过 2,980 项、跳过 33 项。默认依赖另测 51 项通过。Wine64 桌面通过 963 项，4 项因不支持符号链接而跳过，另通过 111 项共享界面及笔刷测试。Windows JVM 的字体栈仍有 JNI 检查警告。
+
+### 羽化选区、像素滤镜与滤镜图层
+
+核对主分支 `a7c96e79` 的 CanvasTouchViewRender、CanvasOverlay、CanvasOverlaySections、ReverieCoreFilterPreview 和 ReverieCoreInternal。普通光栅版使用 `2de9b575c`，联调 RevoUI `ef256d1`。专业布局、中文深色主题、950 × 620 内容区、关闭动画、软件渲染。Linux 用安装目录运行，62 个 JAR 与便携包逐一比对。Windows x64 使用便携包自带的 JVM 和 DLL，在 Wine64 下实测。
+
+- **选区与辅助线**。旧版在打开滤镜库或进入全屏调参时跳过了画布覆盖层。改后保持活动选区轮廓，选择工具显示选区外斜纹，画笔只显示轮廓。像素网格和构图辅助线按开关显示，变换模式仍隐藏选区。StudioCanvasTest 分别模拟原图、替换预览、换工具、变换、退出和高倍缩放。Linux 新旧版共 9 对截图，均对同一画稿羽化后执行 8 px 高斯模糊。
+- **羽化边缘**。取 1440 × 960 原始颜料层、未限定选区的全画布高斯模糊结果、存入工程的选区蒙版，在 Linux 上执行主分支原有的 `blendWithSelectionMask`，仅适配 Qt 和 Krita 的缓冲读写。共 32,840 个像素的覆盖率介于 1 和 254。旧版按笔画的预乘方式混合滤镜，1,400 个边缘像素的颜色不同，透明度和选区外像素一致。改为对直通通道逐个插值。此项单独核对选区混合，未对照 Android 设备的高斯内核与显示链路。
+- **颜料层与调整层实窗**。两端颜料层各有 56,181 个像素改变，和上述选区函数的输出逐像素相同。另对有活动选区的高斯模糊图层从 16 px 横拖至 31 px，取消后重试，应用、撤销、重做、取消选择并保存。重开后参数为 31 px，合成图改变，两张原始画层不变。两组 ORA 在两端的颜料、背景、合成图和选区蒙版均逐像素一致。
+- **显示差异**。44 对截图的固定画布取样区均相差 0 像素。普通布局取内容区内 [90,642) × [160,526)，全屏调参取 [72,878) × [60,525)。全窗口仍有差异，例如高斯模糊预览的颜料层为 5,409 个像素、调整层为 5,668 个，包含两端控件文字与字体栅格化差异。
+- **引擎与回归**。透明渐变映射的全部 256 个选区覆盖率、反相调整层下两张颜料层的半选模糊在改动前均失败。修复后引擎定向 96 项、界面定向 70 项通过。联调版 Linux 桌面和共享模块通过 2,094 项，Android 共享宿主通过 616 项，应用单测通过 2,980 项、跳过 33 项。Wine64 桌面通过 965 项，跳过 4 项符号链接测试，另有 89 项画布、滤镜、变换及选区界面测试通过。Windows JVM 字体处理仍有 JNI 警告，原生 Windows、Android 真机与 GPU 渲染待核对。
 
 ### 仍需对齐的主分支流程
 
