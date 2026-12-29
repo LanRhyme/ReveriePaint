@@ -896,6 +896,10 @@ class StudioCanvasTest {
             StudioCanvas(state, input, { drawRect(Color.Black) })
         }.withScene { scene ->
             fun frame(): PixelMap {
+                // A pointer event may arrive with a previous draw still queued in ImageComposeScene.
+                // Drain that frame before sampling the new state, including the negative assertions.
+                Snapshot.sendApplyNotifications()
+                scene.render(System.nanoTime()).close()
                 Snapshot.sendApplyNotifications()
                 return scene.render(System.nanoTime()).use { it.toComposeImageBitmap().toPixelMap() }
             }
@@ -905,6 +909,8 @@ class StudioCanvasTest {
             scene.primaryMouse(PointerEventType.Press)
             assertEquals(Color.Black, frame()[456, 350])
             scene.primaryMouse(PointerEventType.Release)
+            assertEquals(listOf(Offset(512f, 320f)), points)
+            assertTrue(ended)
             val tap = frame()
             assertTrue(tap[456, 350].red in 0.8f..0.9f)
             assertEquals(Color.Black, tap[450, 350])
