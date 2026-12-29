@@ -337,9 +337,12 @@ internal fun PaintingPatternGrid(
             )
         }
     }
-    val displayed = remember(category, patterns) {
+    val displayed = remember(category, patterns, tipPicker) {
         when (category) {
-            1 -> patterns.filter { !it.isCustom }
+            // The generated mask has no filename. Keep it reachable in long built-in libraries.
+            1 -> patterns.filterNot { it.isCustom }.let { builtins ->
+                if (tipPicker) builtins.sortedBy { it.filename.isNotEmpty() } else builtins
+            }
             2 -> patterns.filter { it.isCustom }
             else -> patterns
         }

@@ -41,11 +41,13 @@ fun PaintingBrushTipPicker(
     textMain: Color = RevoTheme.colors.text,
     textSub: Color = RevoTheme.colors.subText,
     feedback: @Composable BoxScope.() -> Unit = {},
+    automaticShape: Int = 0,
     thumbnail: @Composable (BrushPatternItem) -> Unit,
 ) {
     val label = stringResource(Res.string.brush_studio_prop_auto_vector)
     val tips = remember(items, automatic, label) {
-        if (automatic) listOf(BrushPatternItem("", label)) + items else items
+        // Preserve the same image positions as the primary picker, including after imports.
+        if (automatic) items + BrushPatternItem("", label) else items
     }
     PaintingPatternPicker(
         tips, selected, onSelect, dismiss, onImport, textMain, textSub,
@@ -54,7 +56,7 @@ fun PaintingBrushTipPicker(
         tipPicker = true,
         feedback = feedback,
     ) {
-        if (it.filename.isEmpty()) GeneratedMaskTip(0) else thumbnail(it)
+        if (it.filename.isEmpty()) GeneratedMaskTip(automaticShape) else thumbnail(it)
     }
 }
 
@@ -90,6 +92,7 @@ internal fun StudioBrushTipPicker(
     onSelect: (String) -> Unit,
     dismiss: () -> Unit,
     automatic: Boolean = false,
+    automaticShape: Int = 0,
 ) {
     val items = remember(library.maskTips, library.customMaskTips) {
         brushTipItems(library.maskTips, library.customMaskTips)
@@ -98,7 +101,7 @@ internal fun StudioBrushTipPicker(
     val importer = rememberPickerImport(library, pattern = false)
     PaintingBrushTipPicker(
         items, selected, onSelect, importer.onDismiss(dismiss), automatic = automatic,
-        onImport = importer.action(label, onSelect),
+        onImport = importer.action(label, onSelect), automaticShape = automaticShape,
         feedback = { importer.Notice(Modifier.align(Alignment.TopCenter)) },
     ) {
         PaintingTipThumbnail(it.filename, it.displayName(), library.maskTipPreviews)

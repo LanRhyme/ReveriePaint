@@ -346,6 +346,7 @@ fun BrushStudioPage(
                 },
                 onDismiss = { showMaskingTipPickerModal = false },
                 automatic = true,
+                automaticShape = vm.brushMaskingTipShape,
                 textMain = textMain,
                 textSub = textSub,
             )

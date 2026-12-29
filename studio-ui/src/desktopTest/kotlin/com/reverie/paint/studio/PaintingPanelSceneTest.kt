@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.semantics.*
@@ -92,6 +93,8 @@ class PaintingPanelSceneTest {
             }
             render()
         }
+
+        fun pixels() = scene.render(time * 1_000_000).use { it.toComposeImageBitmap().toPixelMap() }
 
         fun settleDialog() {
             render()

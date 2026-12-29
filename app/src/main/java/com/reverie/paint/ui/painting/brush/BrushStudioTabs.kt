@@ -231,8 +231,10 @@ internal fun BrushTipPickerModal(
     textMain: Color,
     textSub: Color,
     automatic: Boolean = false,
+    automaticShape: Int = 0,
 ) {
     PaintingBrushTipPicker(
         allTips, currentAsset, onSelectTip, onDismiss, automatic, onImportTip, textMain, textSub,
+        automaticShape = automaticShape,
     ) { TipThumb(it.filename, it.displayName()) }
 }

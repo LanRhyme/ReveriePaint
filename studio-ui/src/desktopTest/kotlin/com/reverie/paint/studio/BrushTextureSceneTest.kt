@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.IntOffset
@@ -36,12 +37,88 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class BrushTextureSceneTest {
     private fun Panel.hasPreview(label: String) = findControl {
         it.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
     } != null
+
+    @Test fun maskPickerKeepsEveryImageInItsPrimaryTipSlotAndStillOffersTheGeneratedTip() {
+        val library = StudioPresets().apply {
+            customMaskTips = linkedMapOf("step.png" to "Step", "ring.png" to "Ring")
+            maskTips = listOf("A_Chalk.gbr", "Linen.png")
+            importMaskTip = { _, _ -> }
+        }
+        val names = runBlocking {
+            listOf("Step", "Ring").map { getString(Res.string.brush_studio_asset_custom_prefix, it) } +
+                listOf("Chalk", "Linen")
+        }
+        val generated = runBlocking { getString(Res.string.brush_studio_prop_auto_vector) }
+        val selections = mutableListOf<String>()
+        var closed = 0
+        fun slots(mask: Boolean) = Panel(850, 620) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                StudioBrushTipPicker(library, "ring.png", selections::add, { closed++ }, automatic = mask)
+            }
+        }.use { panel ->
+            panel.settleDialog()
+            val positions = names.map { panel.text(it).boundsInRoot.center }
+            if (mask) {
+                assertTrue(panel.text(generated).boundsInRoot.center.x > positions.last().x)
+                panel.click(Res.string.brush_studio_tip_filter_custom)
+                assertNull(panel.findControl {
+                    it.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == generated } == true
+                })
+                panel.click(Res.string.brush_studio_tip_filter_builtin)
+                val reset = panel.text(generated).boundsInRoot.center
+                assertTrue(reset.x < panel.text("Chalk").boundsInRoot.center.x)
+                panel.click(reset.x, reset.y)
+            }
+            positions
+        }
+        assertEquals(slots(false), slots(true))
+        assertEquals(listOf(""), selections)
+        assertEquals(1, closed)
+    }
+
+    @Test fun generatedMaskTilePreviewsTheShapeThatWillReplaceTheBitmap() {
+        val library = StudioPresets().apply {
+            customMaskTips = mapOf("ring.png" to "Ring")
+            importMaskTip = { _, _ -> }
+        }
+        val generated = runBlocking { getString(Res.string.brush_studio_prop_auto_vector) }
+        for (shape in listOf(0, 1)) {
+            var selected = "ring.png"
+            var foreground = Color.Unspecified
+            Panel(850, 620) {
+                RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                    foreground = RevoTheme.colors.text
+                    Column {
+                        StudioMaskTip(library, selected, BrushValue(shape) {}, BrushValue("multiply") {}) {
+                            selected = it
+                        }
+                    }
+                }
+            }.use { panel ->
+                panel.click(Res.string.brush_studio_masking_tip_choose)
+                panel.settleDialog()
+                val tile = generateSequence(panel.text(generated)) { it.parent }
+                    .first { SemanticsActions.OnClick in it.config }.boundsInRoot
+                val pixels = panel.pixels()
+                // The 56 dp preview starts below the tile's 6 dp inset, independent of label metrics.
+                val x = tile.center.x.toInt()
+                val y = tile.top.toInt() + 6 + 28
+                assertEquals(foreground.toArgb(), pixels[x, y].toArgb(), "shape=$shape tile=$tile")
+                for (dx in listOf(-10, 10)) for (dy in listOf(-9, 9)) {
+                    assertEquals(shape == 1, pixels[x + dx, y + dy].toArgb() == foreground.toArgb())
+                }
+                panel.click(x.toFloat(), y.toFloat())
+                assertEquals("", selected)
+            }
+        }
+    }
 
     @Test fun textureAndMaskPickersRetryAMissingPreviewOnceAndStillSelectTheImportedFile() {
         val label = runBlocking { getString(Res.string.brush_studio_asset_custom_prefix, "Paper") }

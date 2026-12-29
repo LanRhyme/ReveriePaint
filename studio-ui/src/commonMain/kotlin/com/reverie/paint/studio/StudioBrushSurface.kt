@@ -270,5 +270,7 @@ internal fun StudioMaskTip(
     PaintingMaskTip(displayFile, label, shape, blend, choose = { open = true }) {
         PaintingTipThumbnail(asset, label, library.maskTipPreviews)
     }
-    if (open) StudioBrushTipPicker(library, asset, select, dismiss = { open = false }, automatic = true)
+    if (open) StudioBrushTipPicker(
+        library, asset, select, dismiss = { open = false }, automatic = true, automaticShape = shape.value,
+    )
 }
