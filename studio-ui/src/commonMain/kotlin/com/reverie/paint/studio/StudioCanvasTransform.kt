@@ -52,7 +52,7 @@ class StudioCanvasTransform(
     }
 
     fun key(state: StudioState, event: KeyEvent): Boolean {
-        if (details) return false
+        if (details || state.toolPopupOpen) return false
         if (event.type != KeyEventType.KeyDown) return true
         if (event.key == Key.Escape) {
             dismiss()

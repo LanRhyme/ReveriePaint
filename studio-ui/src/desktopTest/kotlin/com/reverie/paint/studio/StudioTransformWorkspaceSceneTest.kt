@@ -96,11 +96,31 @@ class StudioTransformWorkspaceSceneTest {
                 assertEquals(height, viewport.height)
             }
 
-            open(clipboard = true)
+            fun checkFlipMenu(editor: StudioCanvasTransform) {
+                val before = editor.draft.value
+                val commits = applied.size
+                panel.click(Res.string.transform_flip)
+                panel.settleDialog()
+                assertTrue(state.toolPopupOpen)
+                val keys = listOf(Key.DirectionLeft, Key.Enter, Key.NumPadEnter, Key.Delete, Key.Backspace, Key.Escape)
+                for (key in keys) {
+                    assertFalse(editor.key(state, KeyEvent(key, KeyEventType.KeyDown)), key.toString())
+                }
+                assertFalse(editor.key(state, KeyEvent(Key.Z, KeyEventType.KeyDown, isCtrlPressed = true)))
+                assertSame(editor, edit)
+                assertEquals(before, editor.draft.value)
+                assertEquals(commits, applied.size)
+                panel.click(8f, 8f)
+                panel.settleDialog()
+                assertFalse(state.toolPopupOpen)
+            }
+
+            checkFlipMenu(open(clipboard = true))
             panel.click(Res.string.common_done)
             checkRestored()
             assertEquals(1f, applied.single().tx)
             val transform = open(clipboard = false)
+            checkFlipMenu(transform)
             assertTrue(transform.key(state, KeyEvent(Key.Escape, KeyEventType.KeyDown)))
             checkRestored()
             assertEquals(1, applied.size)
