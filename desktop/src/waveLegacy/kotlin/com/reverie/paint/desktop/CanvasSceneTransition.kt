@@ -25,7 +25,8 @@ internal const val resumesWaveGathering = false
 @Composable
 internal fun CanvasSceneTransition(
     visible: Boolean, retainBackground: Boolean, modifier: Modifier, sourceBounds: Rect?,
-    focus: Offset?, gatheringStart: Long?, background: @Composable () -> Unit, content: @Composable () -> Unit,
+    focus: Offset?, gatheringStart: Long?, creating: Boolean,
+    background: @Composable () -> Unit, content: @Composable () -> Unit,
 ) {
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     // In 0.1.2 cancellation closes the native pipeline while the old draw node can

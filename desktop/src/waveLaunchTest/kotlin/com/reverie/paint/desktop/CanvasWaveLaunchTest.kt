@@ -10,8 +10,8 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntSize
 import com.reverie.paint.studio.LocalCanvasChromeRevealed
 import com.reverie.paint.studio.StudioState
 import top.reverienook.revo.ui.RevoStyle
@@ -24,13 +24,17 @@ class CanvasWaveLaunchTest {
     @Test fun aPreparedSceneReleasesItsToolsWithoutRepeatingTheGatheringInterval() {
         val state = StudioState()
         var visible by mutableStateOf(false)
+        var entrance by mutableStateOf(CanvasEntrance.Document)
+        // Keep the gallery card and create button at the same position and size.
+        val source = checkNotNull(IntSize(240, 180).creationWaveBounds(1f))
+        var focus by mutableStateOf<Offset?>(Offset(source.right - 2f, source.center.y))
         var started by mutableStateOf<Long?>(null)
         var controls: Boolean? = null
         var time = 1_000_000_000L
         val scene = ImageComposeScene(240, 180) {
             RevoTheme(RevoStyle()) {
                 DesktopCanvasReveal(
-                    state, visible, Rect(10f, 25f, 80f, 100f), focus = Offset(78f, 62f), gatheringStart = started,
+                    state, visible, source, entrance = entrance, focus = focus, gatheringStart = started,
                     background = { Box(Modifier.fillMaxSize().background(Color.Blue)) },
                 ) {
                     val cleared = LocalCanvasChromeRevealed.current
@@ -67,6 +71,17 @@ class CanvasWaveLaunchTest {
             repeat(100) { frame() }
             val warm = reveal(true)
             assertTrue(cold - warm > 100, "Cold $cold ms, prepared $warm ms")
+            if (immediateCanvasCreation) {
+                visible = false
+                repeat(100) { frame() }
+                focus = null
+                val centered = reveal(false)
+                visible = false
+                repeat(100) { frame() }
+                entrance = CanvasEntrance.CreationPage
+                val creation = reveal(false)
+                assertTrue(centered - creation > 100, "Gallery $centered ms, creation $creation ms")
+            }
         } finally {
             scene.close()
         }

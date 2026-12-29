@@ -16,11 +16,15 @@ internal const val resumesWaveGathering = true
 @Composable
 internal fun CanvasSceneTransition(
     visible: Boolean, retainBackground: Boolean, modifier: Modifier, sourceBounds: Rect?,
-    focus: Offset?, gatheringStart: Long?, background: @Composable () -> Unit, content: @Composable () -> Unit,
+    focus: Offset?, gatheringStart: Long?, creating: Boolean,
+    background: @Composable () -> Unit, content: @Composable () -> Unit,
 ) {
     RevoWaveReveal(
         visible = visible, retainBackground = retainBackground, modifier = modifier, sourceBounds = sourceBounds,
-        launch = remember(focus, gatheringStart) { RevoWaveLaunch(focus, gatheringStart) },
+        launch = remember(focus, gatheringStart, creating) {
+            val launch = RevoWaveLaunch(focus, gatheringStart)
+            if (creating) launch.forCreation() else launch
+        },
         background = { background() },
     ) { cleared ->
         CompositionLocalProvider(LocalCanvasChromeRevealed provides cleared, content = content)

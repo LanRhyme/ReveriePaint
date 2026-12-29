@@ -370,6 +370,7 @@ internal fun DesktopCanvasReveal(
             val painting = visible != exiting
             CanvasSceneTransition(
                 focus = if (painting) focus else null, gatheringStart = if (painting) gatheringStart else null,
+                creating = painting && entrance == CanvasEntrance.CreationPage,
                 visible = painting, retainBackground = retainBackground,
                 modifier = Modifier.fillMaxSize().onSizeChanged { viewport = it },
                 sourceBounds = viewport.waveBounds(
