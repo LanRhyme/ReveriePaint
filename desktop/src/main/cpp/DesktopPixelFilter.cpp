@@ -81,9 +81,7 @@ size_t filterPlane(PixelFilter &plan, const Adjustment &filter, Layer &layer,
         }
     }
     if (!output) return 0;
-    const auto cost = output->changeCost(image);
-    layer.image = std::move(output);
-    return cost;
+    return layer.applyPixelEdit(std::move(output));
 }
 } // namespace
 
@@ -148,7 +146,7 @@ bool DesktopRaster::preparePixelFilter(PixelFilter &plan, const int *indices, in
         const int i = indices[k];
         if (!hasLayer(i) || plan.sources[i] >= 0) return false;
         const auto &layer = m_current.layers[i];
-        if (layer.kind != LayerKind::Paint || layer.textJson || layer.background || layer.maskSelected ||
+        if (!layer.supportsPixelEdits() || layer.textJson || layer.background || layer.maskSelected ||
             !m_current.unlocked(i, true)) return false;
         plan.sources[i] = i;
     }

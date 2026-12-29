@@ -775,7 +775,7 @@ bool DesktopRaster::transformSources(TransformSources &sources, const int *indic
         if (layer.maskSelected) {
             if (mode != SelectionTransform::None || count != 1 || index != m_current.active || !editable())
                 return false;
-        } else if (layer.kind != LayerKind::Paint || layer.textJson || layer.alphaLocked || layer.background ||
+        } else if (!layer.supportsPixelEdits() || layer.textJson || layer.alphaLocked || layer.background ||
                    !m_current.unlocked(index, true)) {
             return false;
         }
@@ -986,8 +986,6 @@ size_t DesktopRaster::Transform::apply(Layer &layer, uint8_t *mapped) const
         }
     }
     if (!output) return 0;
-    const auto cost = output->changeCost(image);
-    layer.target() = std::move(output);
-    return cost;
+    return layer.applyPixelEdit(std::move(output));
 }
 } // namespace reverie::desktop

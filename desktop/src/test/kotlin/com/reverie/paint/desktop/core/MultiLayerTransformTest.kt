@@ -330,9 +330,16 @@ class MultiLayerTransformTest {
             child, group.copy(locked = true), child, group.copy(visible = false),
             ink.copy(node = LayerNode(LayerKind.Clone, argument = 1)),
             ink.copy(node = LayerNode(LayerKind.Adjustment, argument = LayerAdjustment.Invert.encode())),
-            ink.copy(node = LayerNode(LayerKind.Fill, argument = -1)), ink.copy(alphaLocked = true), ink,
+            ink.copy(node = LayerNode(LayerKind.Pattern, argument = (1 shl 16) or 1)),
+            ink.copy(alphaLocked = true), ink,
         )
-        val data = Array(layers.size) { if (layers[it].node.paint) intArrayOf(red, blue, 0) else intArrayOf() }
+        val data = Array(layers.size) {
+            when (layers[it].node.kind) {
+                LayerKind.Pattern -> intArrayOf(-1)
+                LayerKind.Paint -> intArrayOf(red, blue, 0)
+                else -> intArrayOf()
+            }
+        }
         assertTrue(Core.replaceDocument(3, 1, layers, data, 12))
         assertTrue(Core.setSelection(0, 0, 2, 1))
         val valid = intArrayOf(1, 12)

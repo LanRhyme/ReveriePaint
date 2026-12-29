@@ -336,6 +336,35 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
     if (!painting()) markFull();
 }
 
+// A solid fill is compact until the first real pixel change. Changing its tag in the
+// same history step keeps undo, redo and saved projects consistent with the visible plane.
+size_t Layer::applyPixelEdit(std::shared_ptr<Raster> output)
+{
+    const size_t bytes = output->changeCost(*target());
+    if (!bytes) return 0;
+    if (kind == LayerKind::Fill) {
+        // A same-color dab can detach tiles without altering their contents. Only compare
+        // detached spans, once, when committing the first edit to a solid layer.
+        bool changed = false;
+        for (int y = 0; !changed && y < output->height(); ++y) {
+            for (int x = 0; x < output->width(); x += Raster::Side) {
+                const auto *span = output->span(x, y);
+                if (span == image->span(x, y)) continue;
+                const int length = std::min(Raster::Side, output->width() - x);
+                if (span ? std::any_of(span, span + length, [this](Pixel p) { return p != argument; })
+                         : argument != 0) {
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        if (!changed) return 0;
+        kind = LayerKind::PaintedFill;
+    }
+    target() = std::move(output);
+    return bytes;
+}
+
 void DesktopRaster::commitLayer(std::shared_ptr<Raster> image, const SelectionRegion *selection)
 {
     commitLayerAt(m_current.active, std::move(image), selection);
@@ -343,13 +372,12 @@ void DesktopRaster::commitLayer(std::shared_ptr<Raster> image, const SelectionRe
 
 void DesktopRaster::commitLayerAt(int index, std::shared_ptr<Raster> image, const SelectionRegion *selection)
 {
-    const size_t bytes = image->changeCost(*m_current.layers[index].target());
+    auto next = m_current;
+    const size_t bytes = next.layers[index].applyPixelEdit(std::move(image));
     if (!bytes) {
         if (selection) commitSelection(*selection);
         return;
     }
-    auto next = m_current;
-    next.layers[index].target() = std::move(image);
     if (selection) next.selection = *selection;
     commit(std::move(next), bytes, selection != nullptr);
 }
@@ -516,7 +544,7 @@ bool DesktopRaster::editable(int index) const
 {
     if (!hasLayer(index) || painting()) return false;
     const auto &layer = m_current.layers[index];
-    return !layer.background && layer.kind == LayerKind::Paint &&
+    return !layer.background && layer.supportsPixelEdits() &&
            (!layer.textJson || layer.maskSelected) &&
            (!layer.maskSelected || (layer.maskEnabled && !layer.maskLocked)) &&
            m_current.unlocked(index, true);
@@ -577,9 +605,7 @@ void DesktopRaster::insertLayer(std::u16string name, std::shared_ptr<Raster> ima
     auto next = m_current;
     size_t cost = 0;
     if (afterCut) {
-        auto &source = next.layers[next.active].image;
-        cost = afterCut->changeCost(*source);
-        source = std::move(afterCut);
+        cost = next.layers[next.active].applyPixelEdit(std::move(afterCut));
     }
     if (clearSelection) next.selection = {};
     insertPaintPlane(next, m_nextId, std::move(name), std::move(image), std::move(textJson));

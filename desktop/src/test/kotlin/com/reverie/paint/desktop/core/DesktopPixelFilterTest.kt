@@ -409,9 +409,14 @@ class DesktopPixelFilterTest {
             child, group.copy(locked = true), child, group.copy(visible = false),
             ink.copy(node = LayerNode(LayerKind.Clone, argument = 1)),
             ink.copy(node = LayerNode(LayerKind.Adjustment, argument = code)),
-            ink.copy(node = LayerNode(LayerKind.Fill, argument = -1)), ink,
+            ink.copy(node = LayerNode(LayerKind.Pattern, argument = (1 shl 16) or 1)), ink,
         )
-        val data = Array(layers.size) { if (layers[it].node.paint) intArrayOf(-1) else intArrayOf() }
+        val data = Array(layers.size) {
+            when (layers[it].node.kind) {
+                LayerKind.Pattern, LayerKind.Paint -> intArrayOf(-1)
+                else -> intArrayOf()
+            }
+        }
         assertTrue(Core.replaceDocument(1, 1, layers, data, 11))
         fun reject(targets: IntArray, value: Int = code, mapping: LayerMapping? = null) {
             val before = Core.info()

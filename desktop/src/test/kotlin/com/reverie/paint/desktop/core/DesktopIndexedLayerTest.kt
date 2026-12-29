@@ -233,11 +233,17 @@ class DesktopIndexedLayerTest {
         val layers = listOf(
             paint.copy(isBackground = true), paint.copy(locked = true), paint.copy(alphaLocked = true),
             paint.copy(visible = false), child, group.copy(locked = true), child, group.copy(visible = false),
-            paint.copy(node = LayerNode(LayerKind.Fill, argument = red)),
+            paint.copy(node = LayerNode(LayerKind.Pattern, argument = (1 shl 16) or 1)),
             paint.copy(node = LayerNode(textItems = listOf(TypographyConfig(text = "A")))),
             paint,
         )
-        val data = Array(layers.size) { if (layers[it].node.paint) ink else intArrayOf() }
+        val data = Array(layers.size) {
+            when (layers[it].node.kind) {
+                LayerKind.Pattern -> intArrayOf(red)
+                LayerKind.Paint -> ink
+                else -> intArrayOf()
+            }
+        }
         assertTrue(Core.replaceDocument(width, height, layers, data, layers.lastIndex))
         assertTrue(Core.setSelection(0, 0, 1, 1))
         assertTrue(Core.undo())

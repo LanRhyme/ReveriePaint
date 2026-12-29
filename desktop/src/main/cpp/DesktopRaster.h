@@ -162,6 +162,8 @@ struct Layer {
         return kind == LayerKind::Fill || kind == LayerKind::Pattern || kind == LayerKind::PaintedFill;
     }
     bool storesPixels() const { return kind == LayerKind::Paint || kind == LayerKind::PaintedFill; }
+    bool supportsPixelEdits() const { return storesPixels() || kind == LayerKind::Fill; }
+    size_t applyPixelEdit(std::shared_ptr<Raster> output);
     int patternWidth() const { return int(argument >> 16); }
     int patternHeight() const { return int(argument & 0xffff); }
 
