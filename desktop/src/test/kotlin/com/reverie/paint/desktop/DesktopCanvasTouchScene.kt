@@ -15,7 +15,8 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.scene.ComposeScenePointer
-import com.reverie.paint.studio.CanvasInput
+import com.reverie.paint.studio.LocalTabletPressureSource
+import com.reverie.paint.studio.TabletPressureSource
 import com.reverie.paint.studio.Command
 import com.reverie.paint.studio.StudioCanvas
 import top.reverienook.revo.ui.RevoTheme
@@ -25,13 +26,13 @@ import top.reverienook.revo.ui.RevoTheme
 internal class DesktopCanvasTouchScene(
     private val session: DesktopSession,
     private val onCommand: (Command) -> Unit = { error("Unexpected gesture $it") },
-    input: CanvasInput = session,
+    tablet: TabletPressureSource? = null,
 ) {
     private val window = object : WindowInfo { override val isWindowFocused = true }
     private val scene = ImageComposeScene(1050, 580) {
         RevoTheme {
-            CompositionLocalProvider(LocalWindowInfo provides window) {
-                StudioCanvas(session.state, input, session.drawTiles, onCommand = onCommand)
+            CompositionLocalProvider(LocalWindowInfo provides window, LocalTabletPressureSource provides tablet) {
+                StudioCanvas(session.state, session, session.drawTiles, onCommand = onCommand)
             }
         }
     }

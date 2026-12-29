@@ -85,38 +85,7 @@ internal fun DesktopBrushWorkbench(controller: DesktopController) {
             undo = pad::undo, clear = pad::clear, ink = ink, selectColor = { ink = it },
             size = state.diameter, opacity = state.opacity, baseInk = state.color, empty = !pad.hasInk,
         ) { surface ->
-            Canvas(surface.clipToBounds().pointerInput(pad) {
-                try {
-                    awaitEachGesture {
-                        val down = awaitFirstDown()
-                        if (down.type == PointerType.Mouse && !currentEvent.buttons.isPrimaryPressed) {
-                            return@awaitEachGesture
-                        }
-                        if (!pad.begin(down, size, ink, density)) return@awaitEachGesture
-                        down.consume()
-                        try {
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val point = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (point.isConsumed || !point.position.isFinite || !pad.drawing) break
-                                if (!point.pressed) {
-                                    pad.finish(cancel = false)
-                                    point.consume()
-                                    break
-                                }
-                                pad.move(point, size)
-                                point.consume()
-                            }
-                        } finally {
-                            pad.finish(cancel = true)
-                        }
-                    }
-                } finally {
-                    pad.finish(cancel = true)
-                }
-            }) {
-                pad.image?.let { drawImage(it, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())) }
-            }
+            DesktopScratchpadCanvas(pad, ink, surface)
         }
     }
     StudioBrushWorkbench(
@@ -124,6 +93,46 @@ internal fun DesktopBrushWorkbench(controller: DesktopController) {
         scratchpadVisible = visible, toggleScratchpad = { visible = !visible },
         registerBack = { controller.brushStudioBack = it },
     )
+}
+
+@Composable
+internal fun DesktopScratchpadCanvas(pad: DesktopScratchpad, ink: Color, surface: Modifier) {
+    val source = rememberTabletPressureSource()
+    val currentInk by rememberUpdatedState(ink)
+    Canvas(surface.clipToBounds().pointerInput(pad, source) {
+        try {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                if (down.type == PointerType.Mouse && !currentEvent.buttons.isPrimaryPressed) {
+                    return@awaitEachGesture
+                }
+                val stroke = TabletStroke(source)
+                val pressure = stroke.pressure(down, currentEvent)
+                if (!pad.begin(down, size, currentInk, density, pressure)) return@awaitEachGesture
+                down.consume()
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val point = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (point.isConsumed || !point.position.isFinite || !pad.drawing) break
+                        if (!point.pressed) {
+                            pad.finish(cancel = false)
+                            point.consume()
+                            break
+                        }
+                        pad.move(point, size, stroke.pressure(point, event))
+                        point.consume()
+                    }
+                } finally {
+                    pad.finish(cancel = true)
+                }
+            }
+        } finally {
+            pad.finish(cancel = true)
+        }
+    }) {
+        pad.image?.let { drawImage(it, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())) }
+    }
 }
 
 /** One worker at a time. Input accumulates into reusable batches while the engine is rendering.
@@ -189,10 +198,7 @@ internal class DesktopScratchpad(
         return b
     }
 
-    private fun PointerInputChange.pressureValue() =
-        if (type == PointerType.Mouse || !pressure.isFinite()) 1f else pressure.coerceIn(.01f, 1f)
-
-    fun begin(point: PointerInputChange, size: IntSize, ink: Color, density: Float): Boolean {
+    fun begin(point: PointerInputChange, size: IntSize, ink: Color, density: Float, pressure: Float): Boolean {
         if (closed || state.busy || drawing || pending.size >= 8 || size.width <= 0 || size.height <= 0) return false
         val pos = point.position
         if (!pos.isFinite || pos.x < 0f || pos.y < 0f || pos.x >= size.width || pos.y >= size.height) return false
@@ -207,7 +213,7 @@ internal class DesktopScratchpad(
         val mask = stamp?.let { tipMask(it.id) ?: return false }
         val preset = state.activePreset
         samples.begin(
-            pos.x / zoom, pos.y * height / size.height, point.pressureValue(), point.uptimeMillis,
+            pos.x / zoom, pos.y * height / size.height, pressure, point.uptimeMillis,
             preset?.effectiveSmoothing(state.smoothing) ?: state.smoothing, state.pressureSmoothing, zoom, density,
             if (state.speedPressure) state.speedPressureInfluence else 0f,
             curve = state.pressureCurve.mapping,
@@ -240,11 +246,11 @@ internal class DesktopScratchpad(
         return true
     }
 
-    fun move(point: PointerInputChange, size: IntSize) {
+    fun move(point: PointerInputChange, size: IntSize, pressure: Float) {
         if (!drawing || size.width <= 0 || size.height <= 0) return
         val pos = point.position
         val accepted = samples.sample(
-            pos.x * width / size.width, pos.y * height / size.height, point.pressureValue(), point.uptimeMillis,
+            pos.x * width / size.width, pos.y * height / size.height, pressure, point.uptimeMillis,
         )
         if (accepted) {
             clock?.sample(samples.x, samples.y, samples.p, point.uptimeMillis)

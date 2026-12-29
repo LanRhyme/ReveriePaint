@@ -137,7 +137,6 @@ fun main(args: Array<String>) {
             }
             val paintingSurface = controller.painting && !controller.settingsOverCanvas && controller.modal != Modal.New
             val outerText = LocalTextStyle.current
-            if (paintingSurface && controller.modal == null) DesktopTabletInput(window, session)
             if (paintingSurface && canvasRedraw != null) {
                 DisposableEffect(window, canvasRedraw) {
                     canvasRedraw.attach(window)
@@ -151,7 +150,7 @@ fun main(args: Array<String>) {
                     }
                 }
             }
-            StudioTheme(state) {
+            DesktopStudioTheme(window, state) {
                 DesktopCanvasStage(controller, background = { returning, covered, grid ->
                     // Keep the create page mounted while RevoUI captures the outgoing frame.
                     var creating by remember { mutableStateOf(controller.modal == Modal.New) }
@@ -213,6 +212,15 @@ fun main(args: Array<String>) {
                 CompositionLocalProvider(LocalTextStyle provides metrics) { DesktopDialogs(controller) }
             }
         }
+    }
+}
+
+@Composable
+private fun DesktopStudioTheme(
+    window: androidx.compose.ui.awt.ComposeWindow, state: StudioState, content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(LocalTabletPressureSource provides rememberDesktopTablet(window)) {
+        StudioTheme(state, content = content)
     }
 }
 

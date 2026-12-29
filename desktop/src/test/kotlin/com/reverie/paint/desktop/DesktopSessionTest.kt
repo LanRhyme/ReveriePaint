@@ -5,7 +5,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
@@ -3128,7 +3127,7 @@ class DesktopSessionTest {
         event {
             pad = session.brushPreview()
             state.secondaryColor = Color.Blue
-            assertTrue(pad.begin(point, IntSize(128, 64), state.color, 1f))
+            assertTrue(pad.begin(point, IntSize(128, 64), state.color, 1f, pressure = 1f))
             state.secondaryColor = Color.Green
             pad.finish(cancel = false)
         }
@@ -3169,7 +3168,7 @@ class DesktopSessionTest {
             assertEquals(32f, state.diameter)
             state.opacity = 1f
             pad = session.brushPreview()
-            assertTrue(pad.begin(point, IntSize(96, 96), Color.Red, 1f))
+            assertTrue(pad.begin(point, IntSize(96, 96), Color.Red, 1f, pressure = 1f))
             state.stamps.select(null)
             pad.finish(cancel = false)
         }
@@ -4753,10 +4752,7 @@ class DesktopSessionTest {
         event {
             state.diameter = 80f
             state.quickShapeOptions = QuickShapeOptions(enabled = false)
-            val input = object : CanvasInput by session {
-                override fun tabletPressure(event: PointerEvent) = sample
-            }
-            scene = DesktopCanvasTouchScene(session, input = input)
+            scene = DesktopCanvasTouchScene(session, tablet = TabletPressureSource { sample })
         }
         try {
             edit { scene.mouseDab(400f) }

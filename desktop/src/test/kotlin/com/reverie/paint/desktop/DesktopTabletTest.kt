@@ -5,6 +5,29 @@ import com.reverie.paint.desktop.core.ReverieCoreBridge
 import kotlin.test.*
 
 class DesktopTabletTest {
+    @Test fun unavailableDeviceIsRetriedOnlyAfterFocusReturnsOrAllCanvasesClose() {
+        var attempts = 0
+        val source = DesktopTabletSource { attempts++; null }
+        source.acquire()
+        assertEquals(0, attempts)
+        source.focus(true)
+        source.acquire()
+        source.focus(true)
+        source.release()
+        assertEquals(1, attempts)
+        source.focus(false)
+        source.focus(true)
+        assertEquals(2, attempts)
+        source.release()
+        source.focus(false)
+        source.focus(true)
+        assertEquals(2, attempts)
+        source.acquire()
+        source.release()
+        assertEquals(3, attempts)
+        assertFailsWith<IllegalStateException> { source.release() }
+    }
+
     private val samples = TabletSamples(1000L)
 
     private fun packet(x: Float, pressure: Float, index: Int = 0, y: Float = 25f) {

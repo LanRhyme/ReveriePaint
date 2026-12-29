@@ -3,28 +3,59 @@ package com.reverie.paint.desktop
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.platform.LocalWindowInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge
+import com.reverie.paint.studio.TabletPressureSource
 import java.awt.event.MouseEvent
 import javax.swing.SwingUtilities
 import javax.swing.Timer
 
-/** Only the focused painting surface owns the optional OS tablet context. */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun DesktopTabletInput(window: ComposeWindow, session: DesktopSession) {
-    if (!LocalWindowInfo.current.isWindowFocused) return
-    DisposableEffect(window, session) {
-        val tablet = DesktopTablet.attach(window)
-        session.tablet = tablet
-        onDispose {
-            session.tablet = null
-            tablet?.close()
+internal fun rememberDesktopTablet(
+    window: ComposeWindow,
+    open: (ComposeWindow) -> DesktopTablet? = { DesktopTablet.attach(it) },
+): TabletPressureSource {
+    val source = remember(window) { DesktopTabletSource { open(window) } }
+    if (LocalWindowInfo.current.isWindowFocused) {
+        DisposableEffect(source) {
+            source.focus(true)
+            onDispose { source.focus(false) }
         }
     }
+    return source
+}
+
+/** Only one native context is allowed. A preview may overlap the painting while a dialog fades. */
+internal class DesktopTabletSource(private val open: () -> DesktopTablet?) : TabletPressureSource {
+    private var focused = false
+    private var users = 0
+    private var tablet: DesktopTablet? = null
+
+    fun focus(value: Boolean) {
+        if (focused == value) return
+        focused = value
+        refresh()
+    }
+
+    override fun acquire() {
+        if (++users == 1) refresh()
+    }
+
+    override fun release() {
+        check(users > 0)
+        if (--users == 0) refresh()
+    }
+
+    private fun refresh() {
+        tablet?.close()
+        tablet = if (focused && users > 0) open() else null
+    }
+
+    override fun pressure(event: PointerEvent) = tablet?.pressure(event)
 }
 
 internal class DesktopTablet(

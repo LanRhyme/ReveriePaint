@@ -929,25 +929,21 @@ class StudioCanvasTest {
         ImageComposeScene(900, 700, Density(1f)) {
             StudioCanvas(state, input, { drawDisplayTiles(tiles, it) })
         }.withScene { scene ->
-            scene.render(0L).close()
-            // Deliver the initial layout and focus effects before injecting the only hover event.
-            Snapshot.sendApplyNotifications()
-            scene.render(8_000_000L).close()
+            val sample = scene.pixelSampler()
+            // Settle layout and focus before sending the only hover event.
+            sample()
             scene.sendPointerEvent(PointerEventType.Move, Offset(450f, 350f), type = PointerType.Mouse)
-            fun dotShown(time: Long): Boolean {
-                Snapshot.sendApplyNotifications()
-                return scene.render(time).use { frame ->
-                    val pixels = frame.toComposeImageBitmap().toPixelMap()
-                    (446..454).any { x -> (346..354).any { y -> pixels[x, y] != Color.White } }
-                }
+            fun dotShown(): Boolean {
+                val pixels = sample()
+                return (446..454).any { x -> (346..354).any { y -> pixels[x, y] != Color.White } }
             }
-            assertTrue(dotShown(16_000_000L))
+            assertTrue(dotShown())
             state.tool = StudioTool.Eraser
-            assertFalse(dotShown(32_000_000L))
+            assertFalse(dotShown())
             state.appearance.cursor = state.appearance.cursor.copy(eraserMode = 3)
-            assertTrue(dotShown(48_000_000L))
+            assertTrue(dotShown())
             state.appearance.cursor = state.appearance.cursor.copy(style = 4)
-            assertFalse(dotShown(64_000_000L))
+            assertFalse(dotShown())
         }
     }
 

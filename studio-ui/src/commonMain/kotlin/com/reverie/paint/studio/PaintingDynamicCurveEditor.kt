@@ -538,6 +538,7 @@ private fun DynamicTestStrokeCanvas(
     modifier: Modifier = Modifier,
 ) {
     val colors = RevoTheme.colors
+    val tabletSource by rememberUpdatedState(rememberTabletPressureSource())
     var strokes by remember { mutableStateOf(listOf<List<TestStrokePoint>>()) }
     var activeStroke by remember { mutableStateOf<List<TestStrokePoint>?>(null) }
 
@@ -553,7 +554,9 @@ private fun DynamicTestStrokeCanvas(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         down.consume()
-                        val initP = if (down.pressure > 0f) down.pressure else 0.5f
+                        val tablet = tabletSource?.let { TabletStroke(it) }
+                        val initP = tablet?.pressure(down, currentEvent)
+                            ?: if (down.pressure > 0f) down.pressure else 0.5f
                         val active = mutableListOf(TestStrokePoint(down.position.x, down.position.y, initP))
                         activeStroke = active.toList()
 
@@ -563,7 +566,8 @@ private fun DynamicTestStrokeCanvas(
                             if (!change.pressed) break
                             change.consume()
 
-                            val p = if (change.pressure > 0f) change.pressure else 0.5f
+                            val p = tablet?.pressure(change, event)
+                                ?: if (change.pressure > 0f) change.pressure else 0.5f
                             active.add(TestStrokePoint(change.position.x, change.position.y, p))
                             activeStroke = active.toList()
                         }

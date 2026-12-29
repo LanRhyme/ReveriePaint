@@ -60,7 +60,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.reverie.paint.model.PressureCurveMath
-import com.reverie.paint.studio.canvasPressure
+import com.reverie.paint.studio.TabletStroke
+import com.reverie.paint.studio.rememberTabletPressureSource
 import com.reverie.paint.studio.resources.*
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoSettingGroup
@@ -464,6 +465,7 @@ private fun StylusTestStrokeCanvas(
 ) {
     val colors = RevoTheme.colors
     val desktop = test != null
+    val source = if (desktop) rememberTabletPressureSource() else null
     val ink = remember(desktop) { PressureTestInk(desktop) }
     if (test != null) ink.project(curvePoints, test, LocalDensity.current.density)
 
@@ -477,20 +479,24 @@ private fun StylusTestStrokeCanvas(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(ink) {
+                .pointerInput(ink, source) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        val stroke = if (desktop) TabletStroke(source) else null
+                        var event = currentEvent
                         var change = down
                         while (change.pressed) {
                             change.consume()
                             val start = change === down
                             if (!desktop || start || change.position != change.previousPosition) {
                                 val raw = change.pressure
-                                val pressure = if (desktop) change.canvasPressure()
-                                else if (raw.isFinite() && raw > 0f) raw.coerceAtMost(1f) else .5f
+                                // Keep raw samples so the preview can replay speed and curve changes once.
+                                val pressure = stroke?.pressure(change, event)
+                                    ?: if (raw.isFinite() && raw > 0f) raw.coerceAtMost(1f) else .5f
                                 ink.add(change.position, pressure, start, change.uptimeMillis)
                             }
-                            change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            event = awaitPointerEvent()
+                            change = event.changes.firstOrNull { it.id == down.id } ?: break
                         }
                     }
                 },

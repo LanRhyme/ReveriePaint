@@ -3,6 +3,7 @@
 
 package com.reverie.paint.studio
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.*
@@ -20,12 +21,12 @@ class StudioTabletSceneTest {
     private var ended = 0
     private var reads = 0
     private var eligible = 0
+    private val tablet = TabletPressureSource { event ->
+        reads++
+        assertSame(surface, (event.nativeEvent as MouseEvent).component)
+        current
+    }
     private val input = object : CanvasInput {
-        override fun tabletPressure(event: PointerEvent): Float? {
-            reads++
-            assertSame(surface, (event.nativeEvent as MouseEvent).component)
-            return current
-        }
         override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) {
             pressures += pressure
         }
@@ -40,7 +41,9 @@ class StudioTabletSceneTest {
     }
 
     private fun scene(block: ImageComposeScene.() -> Unit) {
-        val scene = ImageComposeScene(800, 600) { StudioCanvas(state, input, {}) }
+        val scene = ImageComposeScene(800, 600) {
+            CompositionLocalProvider(LocalTabletPressureSource provides tablet) { StudioCanvas(state, input, {}) }
+        }
         try {
             scene.render(0L).close()
             scene.block()
