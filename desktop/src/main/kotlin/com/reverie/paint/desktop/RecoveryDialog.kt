@@ -18,8 +18,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,7 +32,8 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.RecentPreview
-import com.reverie.paint.studio.home.AutoSaveCapacityDropdown
+import com.reverie.paint.studio.home.AutoSaveClearConfirmDialog
+import com.reverie.paint.studio.home.AutoSaveHistoryActions
 import com.reverie.paint.studio.home.AutoSaveSnapshotCard
 import com.reverie.paint.studio.home.CrashRecoveryContent
 import com.reverie.paint.studio.home.homePalette
@@ -64,6 +67,7 @@ internal fun StartupRecoveryDialog(draft: RecoveryStore.Draft, restore: (File) -
 internal fun RecoveryDialog(controller: DesktopController, dialog: Modal.Recovery) {
     val dismiss = { controller.modal = null }
     val colors = homePalette()
+    var showClearConfirm by remember(dialog) { mutableStateOf(false) }
     val empty = dialog.snapshots.isEmpty() && dialog.files.isEmpty()
     RevoDialogSurface(dismiss, maxWidth = 600.dp, containerColor = colors.panel) {
         val limit = controller.state.autoSaveMaxSnapshots
@@ -75,9 +79,10 @@ internal fun RecoveryDialog(controller: DesktopController, dialog: Modal.Recover
             count, limit, String.format(Locale.getDefault(), "%.1f", total / (1024.0 * 1024.0)),
             includesOtherSessions = dialog.files.isNotEmpty(),
         )
-        val capacity: @Composable () -> Unit = {
-            AutoSaveCapacityDropdown(
+        val actions: @Composable () -> Unit = {
+            AutoSaveHistoryActions(
                 colors, RoundedCornerShape(RevoTheme.corners.sm), limit, controller::updateSnapshotLimit,
+                hasSnapshots = !empty, onClear = { showClearConfirm = true },
             )
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -103,7 +108,7 @@ internal fun RecoveryDialog(controller: DesktopController, dialog: Modal.Recover
                     }
                     Spacer(Modifier.width(8.dp))
                     if (!compact) {
-                        capacity()
+                        actions()
                         Spacer(Modifier.width(8.dp))
                     }
                     Box(
@@ -115,7 +120,7 @@ internal fun RecoveryDialog(controller: DesktopController, dialog: Modal.Recover
                 }
                 if (compact) {
                     Spacer(Modifier.height(10.dp))
-                    capacity()
+                    actions()
                 }
             }
         }
@@ -155,6 +160,15 @@ internal fun RecoveryDialog(controller: DesktopController, dialog: Modal.Recover
                 RevoTopRightScrollIndicator(listState = scroll, topPadding = 6.dp, endPadding = 4.dp)
             }
         }
+    }
+    if (showClearConfirm) {
+        AutoSaveClearConfirmDialog(
+            onConfirm = {
+                showClearConfirm = false
+                controller.clearRecoveryHistory(dialog)
+            },
+            onDismiss = { showClearConfirm = false },
+        )
     }
 }
 

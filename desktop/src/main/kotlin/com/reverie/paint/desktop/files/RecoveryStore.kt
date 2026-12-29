@@ -157,6 +157,50 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
         previous.checkCurrent()
     }
 
+    /** Preflight the displayed batch. Never rescan for additional files to delete. */
+    fun clearHistory(files: List<FileVersion>, snapshots: List<FileVersion>, restored: File? = null): Unit =
+        fileIO(FileError.RECOVERY) {
+            val pinned = restored?.toPath()?.toAbsolutePath()?.normalize()
+            if (snapshots != this.snapshots() || files.distinctBy { it.path }.size != files.size) {
+                fail(FileError.CHANGED)
+            }
+            val directory = root()
+            val leases = mutableMapOf<Path, Lease>()
+            try {
+                for (version in files) {
+                    val path = version.path
+                    if (path == pinned || offered[path] !== version) fail(FileError.CHANGED)
+                    val session = path.parent
+                    if (session.parent != directory || !Files.isDirectory(session, NOFOLLOW_LINKS)) fail(FileError.CHANGED)
+                    leases.getOrPut(session) { acquire(session) ?: fail(FileError.RECOVERY) }
+                    version.checkCurrent()
+                }
+                if (leases.values.any { !it.ownsSession() }) fail(FileError.CHANGED)
+                if (snapshots.isNotEmpty() && current?.ownsSession() != true) fail(FileError.RECOVERY)
+                snapshots.forEach { it.checkCurrent() }
+
+                for (version in files) {
+                    val path = version.path
+                    if (!leases.getValue(path.parent).ownsSession()) fail(FileError.CHANGED)
+                    version.checkCurrent()
+                    Files.delete(path)
+                    offered.remove(path)
+                }
+                if (snapshots.isNotEmpty()) trim(checkNotNull(current), 0)
+            } finally {
+                // A failed directory cleanup must not strand the other sessions' locks.
+                var failure: Exception? = null
+                for (lease in leases.values) {
+                    try {
+                        lease.close()
+                    } catch (cause: Exception) {
+                        failure = failure ?: cause
+                    }
+                }
+                failure?.let { throw it }
+            }
+        }
+
     /** Only delete a copy returned by this store's scan, provided it is still that same file. */
     fun discard(file: File): Unit = fileIO(FileError.RECOVERY) {
         val path = file.toPath().toAbsolutePath().normalize()

@@ -5,7 +5,9 @@ import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.document.RasterMetadata
 import java.io.File
 import java.io.IOException
+import java.nio.channels.FileChannel
 import java.nio.file.Files
+import java.nio.file.StandardOpenOption.WRITE
 import java.nio.file.attribute.FileTime
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -102,6 +104,109 @@ class RecoveryStoreTest {
             assertEquals("replacement", changed.readText())
             assertEquals(original.take(5), owner.snapshots())
             assertContentEquals(before, Files.readAllBytes(abandoned.path))
+        }
+    }
+
+    @Test
+    fun clearingHistoryPreservesTheRestoredCopyOtherWindowsAndLaterArrivals() {
+        assertTrue(Core.newDocument(18, 20))
+        RecoveryStore(directory).use { writer -> repeat(3) { writer.checkpoint(maxSnapshots = 3) } }
+        RecoveryStore(directory).use { it.checkpoint() }
+        RecoveryStore(directory).use { other ->
+            other.checkpoint()
+            val locked = other.snapshots().single()
+            RecoveryStore(directory).use { owner ->
+                repeat(2) { owner.checkpoint(maxSnapshots = 3) }
+                val restored = owner.history().first { it.path.fileName.toString() != "work.ora" }.path.toFile()
+                val offered = owner.history(restored)
+                assertEquals(3, offered.size)
+                val live = owner.snapshots()
+                val later = RecoveryStore(directory).use {
+                    it.checkpoint()
+                    it.snapshots().single()
+                }
+                val unrelated = restored.resolveSibling("archive.ora").apply { writeText("other file") }
+                val preserved = listOf(restored, locked.path.toFile(), later.path.toFile(), unrelated)
+                    .associateWith { it.readBytes() }
+
+                owner.clearHistory(offered, live, restored)
+                for (row in offered + live) assertFalse(Files.exists(row.path))
+                assertTrue(owner.snapshots().isEmpty())
+                for ((file, bytes) in preserved) assertContentEquals(bytes, file.readBytes())
+                owner.requireOffered(restored)
+                assertEquals(listOf(later.path), owner.history(restored).map { it.path })
+                owner.requireOffered(restored)
+                owner.checkpoint()
+                assertTrue(Files.isRegularFile(owner.snapshots().single().path))
+            }
+        }
+    }
+
+    private fun RecoveryStore.assertHistoryRejected(files: List<FileVersion>, live: List<FileVersion>) {
+        val current = this.snapshots()
+        val before = (files + current).map { it.path.toFile() }.filter { it.isFile }.associateWith { it.readBytes() }
+        assertFailsWith<IOException> { clearHistory(files, live) }
+        assertEquals(current, this.snapshots())
+        for ((file, bytes) in before) assertContentEquals(bytes, file.readBytes())
+    }
+
+    @Test
+    fun expiredOrReplacedEntriesAbortTheWholeClearBeforeAnyDeletion() {
+        assertTrue(Core.newDocument(18, 20))
+        for (case in listOf("removed", "replaced", "live-replaced")) {
+            val root = directory.resolve(case)
+            repeat(2) { RecoveryStore(root).use { it.checkpoint() } }
+            RecoveryStore(root).use { owner ->
+                repeat(2) { owner.checkpoint(maxSnapshots = 3) }
+                val offered = owner.history()
+                val live = owner.snapshots()
+                when (case) {
+                    "removed" -> Files.delete(offered.last().path)
+                    "replaced" -> offered.last().path.toFile().writeText("changed since scan")
+                    "live-replaced" -> live.last().path.toFile().writeText("external edit")
+                }
+                owner.assertHistoryRejected(offered, live)
+                owner.requireOffered(offered.first().path.toFile())
+            }
+        }
+    }
+
+    @Test
+    fun aCheckpointPublishedWhileConfirmingInvalidatesTheEntireRequest() {
+        assertTrue(Core.newDocument(18, 20))
+        for (keep in listOf(1, 3)) {
+            val root = directory.resolve("keep-$keep")
+            RecoveryStore(root).use { it.checkpoint() }
+            RecoveryStore(root).use { owner ->
+                owner.checkpoint(maxSnapshots = keep)
+                val offered = owner.history()
+                val live = owner.snapshots()
+                owner.checkpoint(RasterMetadata(strokeCount = 8), maxSnapshots = keep)
+                val updated = owner.snapshots()
+                if (keep == 1) assertEquals(live.single().path, updated.single().path)
+                else assertEquals(live, updated.drop(1))
+                owner.assertHistoryRejected(offered, live)
+                owner.clearHistory(owner.history(), updated)
+                assertTrue(owner.snapshots().isEmpty())
+                assertTrue(owner.history().isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun aSessionLockedAfterTheScanPreventsPartialDeletion() {
+        assertTrue(Core.newDocument(18, 20))
+        repeat(2) { RecoveryStore(directory).use { it.checkpoint() } }
+        RecoveryStore(directory).use { owner ->
+            owner.checkpoint()
+            val offered = owner.history()
+            val marker = offered.last().path.resolveSibling("session.lock")
+            FileChannel.open(marker, WRITE).use { channel ->
+                channel.lock().use { owner.assertHistoryRejected(offered, owner.snapshots()) }
+            }
+            owner.clearHistory(owner.history(), owner.snapshots())
+            assertTrue(owner.history().isEmpty())
+            assertTrue(owner.snapshots().isEmpty())
         }
     }
 

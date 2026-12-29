@@ -4945,6 +4945,102 @@ class DesktopSessionTest {
         assertEquals(12, reloaded.autoSaveMaxSnapshots)
     }
 
+    private fun openRecoveryHistoryWithInk(): Modal.Recovery {
+        event {
+            state.autoSaveEnabled = true
+            state.autoSaveIntervalMinutes = 1
+            state.autoSaveMaxSnapshots = 3
+            state.color = Color.Red
+        }
+        repeat(2) { index ->
+            edit {
+                down(80f + index * 40f, 65f, 1f, StudioTool.Brush)
+                up()
+            }
+            edit { autoSaveMinute() }
+        }
+        event { controller.recoveryCopies() }
+        waitForIo()
+        assertNull(session.error)
+        assertTrue(state.hasCheckpoint)
+        assertTrue(state.document.modified)
+        return assertIs<Modal.Recovery>(controller.modal).also { assertEquals(2, it.snapshots.size) }
+    }
+
+    @Test
+    fun clearRecoveryHistoryKeepsTheCanvasAndAllowsTheSameVersionToCheckpointAgain() {
+        val history = openRecoveryHistoryWithInk()
+        val before = state.document
+        val ink = pixel(120, 65)
+        assertNotEquals(0, ink ushr 24)
+
+        event { controller.clearRecoveryHistory(history) }
+        waitForIo()
+        assertNull(session.error)
+        val empty = assertIs<Modal.Recovery>(controller.modal)
+        assertTrue(empty.files.isEmpty())
+        assertTrue(empty.snapshots.isEmpty())
+        assertTrue(recoveryRoot.walkTopDown().none { it.extension == "ora" })
+        assertFalse(state.hasCheckpoint)
+        assertEquals(before, state.document)
+        assertEquals(ink, pixel(120, 65))
+
+        // No intervening edit. The next timer tick must replace the removed checkpoint.
+        edit { autoSaveMinute() }
+        assertTrue(state.hasCheckpoint)
+        assertTrue(state.document.modified)
+        val copy = recoveryRoot.walkTopDown().single { it.extension == "ora" }
+        java.util.zip.ZipFile(copy).use { project ->
+            val image = project.getInputStream(project.getEntry("mergedimage.png")).use { ImageIO.read(it) }
+            assertEquals(ink, image.getRGB(120, 65))
+        }
+    }
+
+    @Test
+    fun clearRecoveryHistoryRefreshesAfterAnAutosaveArrivesDuringConfirmation() {
+        val seen = openRecoveryHistoryWithInk()
+        edit {
+            down(160f, 65f, 1f, StudioTool.Brush)
+            up()
+        }
+        edit { autoSaveMinute() }
+        event { controller.clearRecoveryHistory(seen) }
+        waitForIo()
+        assertNotNull(session.error)
+        val refreshed = assertIs<Modal.Recovery>(controller.modal)
+        assertEquals(3, refreshed.snapshots.size)
+        assertEquals(seen.snapshots, refreshed.snapshots.drop(1))
+        refreshed.snapshots.forEach { it.checkCurrent() }
+        assertTrue(state.hasCheckpoint)
+        event {
+            session.error = null
+            controller.clearRecoveryHistory(refreshed)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertTrue(assertIs<Modal.Recovery>(controller.modal).snapshots.isEmpty())
+    }
+
+    @Test
+    fun clearRecoveryHistoryIgnoresAStaleDialogEvenWhenTheReopenedListIsEqual() {
+        val stale = openRecoveryHistoryWithInk()
+        event {
+            controller.modal = null
+            controller.recoveryCopies()
+        }
+        waitForIo()
+        val current = assertIs<Modal.Recovery>(controller.modal)
+        assertNotSame(stale, current)
+        assertEquals(stale, current)
+
+        event { controller.clearRecoveryHistory(stale) }
+        waitForIo()
+        edit {}
+        assertSame(current, controller.modal)
+        assertTrue(state.hasCheckpoint)
+        current.snapshots.forEach { it.checkCurrent() }
+    }
+
     @Test
     fun gradientPreviewAllowsRecoveryOfCommittedLayersWithoutWritingTheDraft() {
         edit {

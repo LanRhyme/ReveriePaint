@@ -599,6 +599,13 @@ internal class DesktopController(
         }
     }
 
+    fun clearRecoveryHistory(dialog: Modal.Recovery) {
+        if (modal !== dialog || (dialog.files.isEmpty() && dialog.snapshots.isEmpty())) return
+        session.clearRecoveryHistory(dialog.files, dialog.snapshots) { copies, snapshots ->
+            if (modal === dialog) modal = Modal.Recovery(copies, snapshots)
+        }
+    }
+
     fun recoveryCopies() {
         session.recoveryCopies { copies, snapshots -> modal = Modal.Recovery(copies, snapshots) }
     }

@@ -321,6 +321,31 @@ internal class DesktopSession(
         }
     }
 
+    fun clearRecoveryHistory(
+        files: List<FileVersion>, snapshots: List<FileVersion>,
+        done: (List<FileVersion>, List<FileVersion>) -> Unit,
+    ) = submit(true) {
+        val failure = try {
+            recovery.clearHistory(files, snapshots, recoveredFile)
+            null
+        } catch (cause: IOException) {
+            cause
+        }
+        // The next timer must be able to protect the same unsaved revision again.
+        val retained = recovery.snapshots()
+        if (retained.isEmpty()) {
+            checkpointVersion = null
+            publish { state.hasCheckpoint = false }
+        }
+        // Even a failed batch can have removed entries before a filesystem error.
+        val copies = recovery.history(recoveredFile)
+        publish {
+            state.busy = false
+            done(copies, retained)
+            if (failure != null) error = SessionError(Res.string.file_error, failure)
+        }
+    }
+
     fun recoveryCopies(done: (List<FileVersion>, List<FileVersion>) -> Unit) = submit(true) {
         val copies = recovery.history(recoveredFile)
         val snapshots = recovery.snapshots()
