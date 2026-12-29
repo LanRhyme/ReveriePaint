@@ -16,6 +16,7 @@ fun StudioWorkspaceSetup(
     fontScale: Float = 1f,
     backdropEnabled: Boolean = true,
     expectedFrameMs: Float = 1000f / 60f,
+    showStudioGuide: Boolean = true,
     onComplete: (Boolean, Float, Float, StudioLayoutStyle, Boolean) -> Unit,
 ) {
     val backdrop = rememberSetupBackdrop(backdropEnabled, expectedFrameMs)
@@ -35,6 +36,7 @@ fun StudioWorkspaceSetup(
                 onComplete(enabled, ui, font, initial.copy(mode = mode, floating = config), backdrop.enabled)
             },
             onConfigureFloating = { editing = true },
+            showStudioGuide = showStudioGuide,
             preview = { mode, size -> StudioModePreview(mode, floating, initial.leftHand, size, initial.tools) },
             startupExtra = { ShaderPreference(backdrop.enabled, backdrop.suggestOff, backdrop::choose) },
             homeDescription = stringResource(Res.string.workspace_setup_home_desc_local),

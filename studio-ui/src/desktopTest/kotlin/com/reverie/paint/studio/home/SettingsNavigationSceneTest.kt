@@ -24,6 +24,7 @@ class SettingsNavigationSceneTest {
         for (width in listOf(480, 1360)) {
             var picture by mutableStateOf<ImageBitmap?>(null)
             var shortcuts = false
+            var historyOpened = 0
             var back: (() -> Unit)? = null
             val state = StudioState().apply {
                 appearance.speed = UiAnimationSpeed.OFF
@@ -33,7 +34,8 @@ class SettingsNavigationSceneTest {
             val scene = ImageComposeScene(width, 740) {
                 StudioTheme(state) {
                     HomeSettings(
-                        state, {}, {}, { shortcuts = true }, onRecovery = {}, registerBack = { back = it },
+                        state, {}, {}, { shortcuts = true },
+                        onRecovery = { historyOpened++ }, registerBack = { back = it },
                         wallpaper = WallpaperActions(picture, { picture = ImageBitmap(16, 16) }, { picture = null }),
                         environment = SettingsEnvironment(
                             "System", "Engine",
@@ -88,6 +90,19 @@ class SettingsNavigationSceneTest {
                     assertEquals(offset, directory().config[SemanticsProperties.VerticalScrollAxisRange].value())
                 }
                 search(Res.string.settings_auto_save_max_snapshots)
+                if (width == 480) { back!!(); render() }
+                val history = Res.string.settings_auto_save_history
+                search(history)
+                assertNotNull(textNode(label(Res.string.settings_auto_save)))
+                assertNull(textNode(label(history)))
+                assertFalse(state.autoSaveEnabled)
+                assertEquals(0, historyOpened)
+                click(Res.string.settings_auto_save_enable)
+                click(history)
+                assertEquals(1, historyOpened)
+                click(Res.string.settings_auto_save_enable)
+                assertNull(textNode(label(history)))
+                assertNull(textNode(label(Res.string.settings_auto_save_info_title)))
                 if (width == 480) { back!!(); render() }
                 search(Res.string.settings_render_schedule_mode)
                 assertEquals(RenderScheduleMode.PERFORMANCE, state.renderScheduleMode)

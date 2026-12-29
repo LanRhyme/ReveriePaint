@@ -246,7 +246,8 @@ internal fun DesktopDialogs(controller: DesktopController) {
         val hz = controller.owner?.graphicsConfiguration?.device?.displayMode?.refreshRate
         StudioWorkspaceSetup(
             state.style, state.homeEntry != 2, state.appearance.uiScale, state.appearance.fontScale,
-            state.appearance.homeShaderEnabled, 1000f / (hz?.takeIf { it > 0 } ?: 60), controller::completeSetup,
+            state.appearance.homeShaderEnabled, 1000f / (hz?.takeIf { it > 0 } ?: 60),
+            showStudioGuide = !state.onboarding.completed, onComplete = controller::completeSetup,
         )
         return
     }

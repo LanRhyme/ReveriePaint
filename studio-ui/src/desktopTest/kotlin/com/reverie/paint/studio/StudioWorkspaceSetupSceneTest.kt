@@ -16,11 +16,11 @@ import kotlin.test.*
 class StudioWorkspaceSetupSceneTest {
     private data class Result(val home: Boolean, val ui: Float, val font: Float, val style: StudioLayoutStyle)
 
-    private class Setup(width: Int, height: Int, scale: Float = 1f) : AutoCloseable {
+    private class Setup(width: Int, height: Int, scale: Float = 1f, showGuide: Boolean = true) : AutoCloseable {
         var result: Result? = null
         private var time = 0L
         private val scene = ImageComposeScene(width, height) {
-            StudioWorkspaceSetup(uiScale = scale) { home, ui, font, style, _ ->
+            StudioWorkspaceSetup(uiScale = scale, showStudioGuide = showGuide) { home, ui, font, style, _ ->
                 result = Result(home, ui, font, style)
             }
         }
@@ -35,17 +35,24 @@ class StudioWorkspaceSetupSceneTest {
             }
         }
 
-        fun action(id: StringResource): SemanticsNode {
+        private fun node(id: StringResource, clickable: Boolean = false): SemanticsNode? {
             val label = runBlocking { getString(id) }
             fun find(node: SemanticsNode): SemanticsNode? {
                 val props = node.config
-                if (SemanticsActions.OnClick in props &&
+                if ((!clickable || SemanticsActions.OnClick in props) &&
                     props.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true
                 ) return node
                 return node.children.firstNotNullOfOrNull(::find)
             }
             val dialogs = scene.semanticsOwners.toList().asReversed()
-            return assertNotNull(dialogs.firstNotNullOfOrNull { find(it.rootSemanticsNode) }, label)
+            return dialogs.firstNotNullOfOrNull { find(it.rootSemanticsNode) }
+        }
+
+        fun action(id: StringResource) = assertNotNull(node(id, clickable = true), id.toString())
+
+        fun assertGuide(shown: Boolean) {
+            assertEquals(shown, node(Res.string.workspace_setup_studio_guide) != null)
+            assertEquals(!shown, node(Res.string.workspace_setup_footer_hint) != null)
         }
 
         fun click(id: StringResource) {
@@ -71,9 +78,25 @@ class StudioWorkspaceSetupSceneTest {
             Setup(width, 410).use { setup ->
                 val button = setup.action(Res.string.workspace_setup_confirm)
                 assertTrue(button.boundsInRoot.height > 0f && button.boundsInRoot.bottom <= 410f)
+                setup.assertGuide(true)
                 setup.click(Res.string.workspace_setup_confirm)
                 assertEquals(Result(true, 1f, 1f, StudioLayoutStyle(mode = WorkspaceMode.STUDIO)), setup.result)
             }
+        }
+    }
+
+    @Test fun onlyStudioWithPendingOnboardingExplainsTheTemporaryBasicWorkspace() {
+        for (width in listOf(420, 940)) {
+            Setup(width, 810).use { setup ->
+                setup.assertGuide(true)
+                setup.click(Res.string.theme_layout_docked)
+                setup.assertGuide(false)
+                setup.click(Res.string.theme_layout_floating)
+                setup.assertGuide(false)
+                setup.click(Res.string.theme_layout_studio)
+                setup.assertGuide(true)
+            }
+            Setup(width, 810, showGuide = false).use { it.assertGuide(false) }
         }
     }
 

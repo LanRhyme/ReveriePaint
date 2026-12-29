@@ -411,7 +411,6 @@ private fun GeneralPreferences(state: StudioState, onRecovery: (() -> Unit)?, on
             toast = state.autoSaveToastEnabled,
             onToast = { state.autoSaveToastEnabled = it },
             info = stringResource(Res.string.settings_auto_save_recovery_info),
-            keepHistoryVisible = true,
         )
     }
     PerformancePreferences(

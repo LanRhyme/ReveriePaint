@@ -142,7 +142,6 @@ fun AutoSavePreferences(
     onMaxSnapshots: (Int) -> Unit,
     toast: Boolean,
     onToast: (Boolean) -> Unit,
-    keepHistoryVisible: Boolean = false,
     info: String = stringResource(Res.string.settings_auto_save_info_desc),
 ) {
     val toggle = stringResource(Res.string.settings_auto_save_enable)
@@ -154,7 +153,7 @@ fun AutoSavePreferences(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         RevoSettingCard(
             modifier = Modifier.settingsAnchor(toggle),
-            first = true, last = !enabled && !keepHistoryVisible, highlighted = highlight == toggle,
+            first = true, last = !enabled, highlighted = highlight == toggle,
         ) {
             AutoSaveSetting(toggle, enabled, onEnabled)
         }
@@ -167,22 +166,18 @@ fun AutoSavePreferences(
                     AutoSaveIntervalSetting(interval, minutes, onInterval)
                 }
                 SnapshotSettings(maxSnapshots, onMaxSnapshots, toast, onToast)
+                RevoSettingCard(
+                    modifier = Modifier.settingsAnchor(history),
+                    first = false, last = true, highlighted = highlight == history,
+                ) {
+                    RecoverySetting(history, onHistory)
+                }
+                RevoSettingInfoCard(
+                    title = stringResource(Res.string.settings_auto_save_info_title),
+                    text = info,
+                    modifier = Modifier.padding(top = 5.dp),
+                )
             }
-        }
-        if (enabled || keepHistoryVisible) {
-            RevoSettingCard(
-                modifier = Modifier.settingsAnchor(history),
-                first = false, last = true, highlighted = highlight == history,
-            ) {
-                RecoverySetting(history, onHistory)
-            }
-        }
-        if (enabled) {
-            RevoSettingInfoCard(
-                title = stringResource(Res.string.settings_auto_save_info_title),
-                text = info,
-                modifier = Modifier.padding(top = 5.dp),
-            )
         }
     }
 }
