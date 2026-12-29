@@ -47,7 +47,17 @@ class StudioLayerTreeTest {
     @Test
     fun drawerActionsRespectProtectedPaintAndFrameDisplayModes() {
         val single = StudioDocument(64, 64, listOf(item(1, 0)), 0, false, false, false)
-        val paper = single.copy(layers = listOf(item(2, 0).copy(locked = true), item(1, 0)))
+        val locked = item(2, 0).copy(locked = true)
+        val paper = single.copy(layers = listOf(locked.copy(isBackground = true), item(1, 0)))
+        assertFalse(single.copy(layers = listOf(locked, item(1, 0))).swipeClears(1))
+        assertFalse(single.copy(layers = listOf(locked.copy(isBackground = true))).swipeClears(0))
+        val mask = LayerNode(maskSelected = true, maskEnabled = true)
+        assertFalse(single.copy(layers = listOf(item(1, 0).copy(node = mask))).swipeClears(0))
+        assertFalse(single.copy(layers = listOf(locked)).canClearFromDrawer(0))
+        assertFalse(single.copy(layers = listOf(locked.copy(locked = false, alphaLocked = true))).canClearFromDrawer(0))
+        assertFalse(single.copy(layers = listOf(item(1, 0).copy(visible = false))).canClearFromDrawer(0))
+        assertFalse(single.canClearFromDrawer(1))
+        assertTrue(paper.canClearFromDrawer(1))
         assertTrue(single.swipeClears(0))
         assertTrue(paper.swipeClears(1))
         assertFalse(paper.swipeClears(0))

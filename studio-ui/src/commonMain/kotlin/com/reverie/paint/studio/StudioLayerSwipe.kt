@@ -25,11 +25,14 @@ internal class LayerSwipe {
 }
 
 fun StudioDocument.swipeClears(index: Int): Boolean {
-    val node = layers.getOrNull(index)?.node ?: return false
-    if (!node.paint || node.hasText) return false
-    // Opaque canvases have one locked base underneath the first editable paint layer.
-    return layers.size == 1 || (index == 1 && layers.size == 2 && layers[0].locked && layers[0].node.independent)
+    val layer = layers.getOrNull(index) ?: return false
+    if (!layer.supportsPaint || layer.node.hasText || layer.node.maskSelected) return false
+    // Attached masks are part of their host. A locked paint layer still counts as a layer.
+    return layers.count { !it.isBackground } == 1
 }
+
+fun StudioDocument.canClearFromDrawer(index: Int): Boolean =
+    swipeClears(index) && canEdit(index) && !layers[index].alphaLocked
 
 fun StudioDocument.canSolo(index: Int, display: FrameDisplay): Boolean =
     layers.getOrNull(index)?.visible == true && independentFrames && !display.pin && display.mode != FrameMode.ONION
@@ -108,7 +111,7 @@ internal fun StudioLayerSwipeRow(
                 soloEnabled = enabled && action != null && doc.canSolo(index, state.flipbook.display),
                 removeEnabled = enabled && when {
                     multiple -> doc.canDeleteSelection(batch)
-                    clear -> action != null && doc.canEdit(index) && !layer.alphaLocked
+                    clear -> action != null && doc.canClearFromDrawer(index)
                     else -> doc.canDelete(index)
                 },
                 copyOrInvert = { run(LayerRowAction.Duplicate) },

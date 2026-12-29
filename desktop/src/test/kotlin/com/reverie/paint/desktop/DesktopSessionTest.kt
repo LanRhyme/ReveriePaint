@@ -2642,14 +2642,25 @@ class DesktopSessionTest {
             down(1f, 1f, 1f, StudioTool.Fill)
             up()
         }
+        edit {
+            down(5f, 4f, 1f, StudioTool.SelectEllipse)
+            move(25f, 24f, 1f)
+            up()
+        }
+        val selection = assertNotNull(state.document.selection)
         val id = checkNotNull(state.document.current?.id)
         event { session.runLayerRowAction(id, LayerRowAction.Clear) }
         waitForIo()
         edit { }
         assertEquals(id, state.document.current?.id)
         assertEquals(0, pixel(1, 1))
+        assertEquals(0, pixel(15, 14))
+        assertEquals(selection, state.document.selection)
+        assertEquals(Res.string.layer_toast_cleared, state.actions.message)
         edit { command(Command.Undo) }
         assertEquals(Color.Red.toArgb(), pixel(1, 1))
+        assertEquals(Color.Red.toArgb(), pixel(15, 14))
+        assertEquals(selection, state.document.selection)
     }
 
     private fun waitForEditPreview(preview: DesktopEditPreview<*>) {
