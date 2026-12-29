@@ -1816,10 +1816,21 @@ class DesktopSessionTest {
     }
 
     private fun confirmTransform(editor: Modal.Transform, plan: StudioTransform) {
-        event {
-            controller.modal = null
-            session.transform(editor.preview.original, plan, editor.targets, editor.bounds)
-        }
+        event { editor.editor.apply(plan) }
+        waitForIo()
+        assertNull(controller.modal)
+        assertNull(session.error)
+    }
+
+    private fun undoCount(): Int {
+        var count: Int? = null
+        event { session.inspectHistory { count = it.undo } }
+        waitForIo()
+        return assertNotNull(count)
+    }
+
+    private fun switchToolAndWait(tool: StudioTool) {
+        event { state.tool = tool }
         waitForIo()
         assertNull(session.error)
     }
@@ -1837,11 +1848,13 @@ class DesktopSessionTest {
         val color = pixel(7, 5)
         assertEquals(0xffff5500.toInt(), color)
         edit {
+            state.tool = StudioTool.Select
             down(4f, 2f, 1f, StudioTool.Select)
             move(14f, 10f, 1f)
             up()
         }
         val area = assertNotNull(state.document.selection)
+        val before = undoCount()
         val editor = openTransform(listOf(0))
         val preview = editor.preview
         val plan = StudioTransform(tx = 10f, ty = 3f)
@@ -1855,15 +1868,116 @@ class DesktopSessionTest {
         confirmTransform(editor, plan)
         assertEquals(0, pixel(7, 5))
         assertEquals(color, pixel(17, 8))
-        assertEquals(area.copy(x = area.x + 10, y = area.y + 3), state.document.selection)
+        assertEquals(StudioTool.Brush, state.tool)
+        assertNull(state.document.selection)
+        assertTrue(state.savedSelections.items.isEmpty())
+        assertEquals(before + 1, undoCount())
         edit { command(Command.Undo) }
         assertEquals(color, pixel(7, 5))
         assertEquals(0, pixel(17, 8))
+        assertEquals(area, state.document.selection)
+        edit { command(Command.Redo) }
+        assertEquals(0, pixel(7, 5))
+        assertEquals(color, pixel(17, 8))
+        assertNull(state.document.selection)
+        switchToolAndWait(StudioTool.SelectEllipse)
+        assertEquals(area.copy(x = area.x + 10, y = area.y + 3), state.document.selection)
+        assertTrue(state.savedSelections.items.isEmpty())
+        assertEquals(before + 1, undoCount())
+        edit { command(Command.Undo) }
         assertEquals(area, state.document.selection)
         edit { layer(LayerEdit.AlphaLock(0, true)) }
         assertFalse(state.available(Command.Transform))
         event { controller.execute(Command.Transform) }
         assertNull(controller.modal)
+    }
+
+    private fun confirmUnmovedSelection(): CanvasArea {
+        event { session.create(32, 18, transparent = true) }
+        waitForIo()
+        edit {
+            state.tool = StudioTool.SelectEllipse
+            down(4f, 2f, 1f, state.tool)
+            move(14f, 10f, 1f)
+            up()
+        }
+        val area = assertNotNull(state.document.selection)
+        val before = undoCount()
+        confirmTransform(openTransform(listOf(0)), StudioTransform())
+        assertEquals(StudioTool.Brush, state.tool)
+        assertNull(state.document.selection)
+        assertTrue(state.savedSelections.items.isEmpty())
+        assertFalse(state.document.modified)
+        assertEquals(before, undoCount())
+        return area
+    }
+
+    @Test
+    fun identityTransformRestoresSelectionOnlyOnceWithoutAddingHistory() {
+        val area = confirmUnmovedSelection()
+        val before = undoCount()
+        switchToolAndWait(StudioTool.Brush)
+        assertNull(state.document.selection)
+        event {
+            state.tool = StudioTool.SelectSimilar
+            assertTrue(state.busy)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(area, state.document.selection)
+        assertTrue(state.savedSelections.items.isEmpty())
+        assertFalse(state.document.modified)
+        assertEquals(before, undoCount())
+        edit { command(Command.Deselect) }
+        switchToolAndWait(StudioTool.Brush)
+        switchToolAndWait(StudioTool.Select)
+        assertNull(state.document.selection)
+    }
+
+    @Test
+    fun firstStrokeAfterTransformPaintsOutsideSelectionAndDiscardsIt() {
+        confirmUnmovedSelection()
+        edit {
+            state.diameter = 4f
+            state.color = Color.Red
+            down(24f, 12f, 1f, state.tool)
+            up()
+        }
+        assertEquals(Color.Red.toArgb(), pixel(23, 11))
+        switchToolAndWait(StudioTool.Lasso)
+        assertNull(state.document.selection)
+        edit { command(Command.Undo) }
+        assertEquals(0, pixel(23, 11))
+        assertNull(state.document.selection)
+    }
+
+    @Test
+    fun cancelledFirstStrokeAfterTransformStillDiscardsTheHiddenSelection() {
+        confirmUnmovedSelection()
+        val before = undoCount()
+        edit {
+            down(24f, 12f, 1f, state.tool)
+            cancel()
+        }
+        switchToolAndWait(StudioTool.Lasso)
+        assertNull(state.document.selection)
+        assertEquals(0, pixel(23, 11))
+        assertFalse(state.document.modified)
+        assertEquals(before, undoCount())
+    }
+
+    @Test
+    fun transformedSelectionExpiresOnAnotherToolOrDocument() {
+        confirmUnmovedSelection()
+        switchToolAndWait(StudioTool.Eraser)
+        switchToolAndWait(StudioTool.Select)
+        assertNull(state.document.selection)
+
+        confirmUnmovedSelection()
+        event { session.create(32, 18, transparent = true) }
+        waitForIo()
+        switchToolAndWait(StudioTool.Lasso)
+        assertNull(state.document.selection)
     }
 
     @Test fun perspectivePreviewUsesAbsoluteCornersAndAppliesOnlyOnce() = advancedPreviewUsesAbsolutePoints(false)
@@ -1988,6 +2102,7 @@ class DesktopSessionTest {
         }
         selectFirstTwoDots()
         edit {
+            state.tool = StudioTool.Select
             down(2f, 4f, 1f, StudioTool.Select)
             move(22f, 12f, 1f)
             up()
@@ -1999,12 +2114,17 @@ class DesktopSessionTest {
         press(Key.DirectionLeft, shift = true)
         press(Key.Escape)
         assertNull(controller.modal)
+        assertEquals(StudioTool.Brush, state.tool)
         assertEquals(bounds, state.document.selection)
         assertFilterDots(Color.Red, Color.Green, Color.Blue)
 
-        val current = openTransform(targets)
+        switchToolAndWait(StudioTool.Lasso)
+        press(Key.T, ctrl = true)
+        val current = assertIs<Modal.Transform>(controller.modal)
+        assertEquals(targets, current.targets)
         event { cancelled.editor.apply(StudioTransform(tx = 2f)) }
         assertSame(current, controller.modal)
+        assertEquals(StudioTool.Lasso, state.tool)
         press(Key.DirectionRight, shift = true)
         repeat(3) { press(Key.DirectionLeft) }
         press(Key.DirectionDown)
@@ -2015,6 +2135,9 @@ class DesktopSessionTest {
         assertFilterDots(Color.Red, Color.Green, Color.Blue)
         press(Key.Enter)
         assertNull(controller.modal)
+        assertEquals(StudioTool.Brush, state.tool)
+        assertNull(state.document.selection)
+        switchToolAndWait(StudioTool.MagicWand)
         assertEquals(bounds.copy(x = bounds.x + 7, y = bounds.y + 1), state.document.selection)
         assertEquals(0, pixel(6, 8))
         assertEquals(Color.Red.toArgb(), pixel(13, 9))
@@ -2023,16 +2146,15 @@ class DesktopSessionTest {
         edit { command(Command.Undo) }
         assertEquals(bounds, state.document.selection)
         assertFilterDots(Color.Red, Color.Green, Color.Blue)
+        edit { command(Command.Redo) }
+        assertNull(state.document.selection)
+        assertEquals(StudioTool.MagicWand, state.tool)
+        switchToolAndWait(StudioTool.MagicWand)
+        assertEquals(bounds.copy(x = bounds.x + 7, y = bounds.y + 1), state.document.selection)
     }
 
     @Test
     fun multipleLayerTransformMirrorsAboutOnePivotAndOnlyConfirmationChangesHistory() {
-        fun undoCount(): Int {
-            var count: Int? = null
-            event { session.inspectHistory { count = it.undo } }
-            waitForIo()
-            return assertNotNull(count)
-        }
         selectFirstTwoDots()
         val before = undoCount()
         val original = state.document
@@ -2070,10 +2192,16 @@ class DesktopSessionTest {
     fun groupTransformExpandsOnceAndExcludesHiddenLockedAndAlphaLockedBranches() {
         createNestedDotLayers()
         val group = state.document.current?.id
-        event { state.markedLayerIds = setOf(state.document.layers[0].id, state.document.layers[2].id) }
+        event {
+            state.tool = StudioTool.Fill
+            state.markedLayerIds = setOf(state.document.layers[0].id, state.document.layers[2].id)
+        }
         val editor = openTransform(listOf(0, 1))
         assertEquals(firstTwoDotBounds(), editor.bounds)
         confirmTransform(editor, StudioTransform(tx = 5f))
+        assertEquals(StudioTool.Brush, state.tool)
+        switchToolAndWait(StudioTool.Select)
+        assertNull(state.document.selection)
         assertEquals(group, state.document.current?.id)
         assertFilterDots(Color.Transparent, Color.Transparent, Color.Blue)
         assertEquals(Color.Red.toArgb(), pixel(11, 8))
@@ -5250,6 +5378,8 @@ class DesktopSessionTest {
         val lasso = CanvasArea(6, 3, 14, 13, SelectionShape.Lasso(listOf(0, 0, 14, 0, 14, 13)))
         assertEquals(lasso, state.document.selection)
         confirmTransform(openTransform(listOf(0)), StudioTransform(tx = 30f))
+        assertNull(state.document.selection)
+        switchToolAndWait(StudioTool.Lasso)
         assertEquals(lasso.copy(x = 36), state.document.selection)
         assertEquals(0, pixel(17, 9))
         assertEquals(Color.Red.toArgb(), pixel(47, 9))
@@ -5299,7 +5429,7 @@ class DesktopSessionTest {
         event { state.tool = StudioTool.Lasso }
         val regular = openTransform(listOf(0))
         event { regular.editor.dismiss() }
-        assertEquals(StudioTool.Lasso, state.tool)
+        assertEquals(StudioTool.Brush, state.tool)
         assertEquals(ring, state.document.selection)
         val plan = StudioTransform(tx = 20f)
         for (operation in listOf(Command.CopySelectionHere, Command.CutSelectionHere)) {

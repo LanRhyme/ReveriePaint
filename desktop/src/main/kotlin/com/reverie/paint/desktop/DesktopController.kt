@@ -498,10 +498,11 @@ internal class DesktopController(
             fun finish(plan: StudioTransform?) {
                 if ((modal as? Modal.Transform)?.preview !== preview) return
                 // Queue the commit before the modal releases the temporary clipboard device.
-                if (plan != null) session.transform(preview.original, plan, targets, bounds, selection)
+                if (plan != null) session.transform(
+                    preview.original, plan, targets, bounds, selection, stashSelection = !fromSelection && !pasted,
+                )
                 modal = null
-                // A selection copied to a new layer already lost its mask before entering the editor.
-                if (fromSelection) state.tool = StudioTool.Brush
+                if (!pasted) state.tool = StudioTool.Brush
             }
             val editor = StudioCanvasTransform(
                 bounds, { preview.image }, preview::request,

@@ -519,6 +519,8 @@ class StudioState {
         private set
     internal var previousZoomTool = StudioTool.Brush
         private set
+    /** Hosts can restore a transient transform mask when a selection tool is activated. */
+    var onToolActivated: (StudioTool) -> Unit = {}
     var tool: StudioTool
         get() = when {
             !selectedTool.gradient -> selectedTool
@@ -534,7 +536,12 @@ class StudioState {
 
     /** Return from a temporary tool without treating an angular, symmetric or diamond ramp as a linear choice. */
     internal fun restoreTool(value: StudioTool) {
-        if (value == selectedTool || !typography.allow(value)) return
+        if (value == selectedTool) {
+            // Redo can hide a transformed mask while the selection tool remains active.
+            if (value.selects) onToolActivated(value)
+            return
+        }
+        if (!typography.allow(value)) return
         if (typography.active && value != StudioTool.Text) {
             typography.finish(true) { if (!typography.locked) restoreTool(value) }
             return
@@ -546,6 +553,7 @@ class StudioState {
         brushEraseMode = false
         lastTool = tool
         selectedTool = value
+        onToolActivated(value)
         if (value == StudioTool.Smudge && kritaAvailable && smudgePreset == null && !busy) {
             preferredSmudgePreset()?.let { presets.select(it) }
         }

@@ -114,6 +114,7 @@ internal class DesktopSession(
     private var workerRevision = 0L
     // UI thread. Equal outlines can hide different coverage, and a repaint need not change the mask.
     private var publishedSelectionRevision = 0L
+    private var pendingTransformSelection: Long? = null
     // Compose can retain the previous equal value. Keep the exact published worker token on the EDT.
     private var publishedDocument: StudioDocument? = null
     var recovered by mutableStateOf(false)
@@ -205,6 +206,9 @@ internal class DesktopSession(
                     fail(failure, true)
                 }
             }
+        }
+        state.onToolActivated = { tool ->
+            if (tool != StudioTool.Brush) resolveTransformSelection(restore = tool.selects)
         }
         state.onGradientFinish = ::finishGradient
         state.onGradientStyleChanged = { gradient?.request() }
@@ -335,6 +339,7 @@ internal class DesktopSession(
             canvasEntrance = CanvasEntrance.Document
             recentFilter = null
             publishedSelectionRevision = 0L
+            pendingTransformSelection = null
             publishedDocument = null
             state.document = StudioDocument(0, 0, emptyList(), -1, false, false, false)
             state.pigmentMixing = false
@@ -570,6 +575,7 @@ internal class DesktopSession(
         val version = stats.version(info.revision)
         val doc = snapshot(info, version, reset, stroke)
         val selectionRevision = Core.selectionRevision()
+        val pendingSelection = if (Core.hasTransformSelection()) selectionRevision else null
         val saved = savedSelections.read(info, reset)
         workerDocument = doc
         workerRevision = info.revision
@@ -592,6 +598,7 @@ internal class DesktopSession(
             opacity.clear()
             textEditor.revision = info.revision
             publishedSelectionRevision = selectionRevision
+            pendingTransformSelection = pendingSelection
             publishedDocument = doc
             state.document = doc
             state.pigmentMixing = version.pigmentMixing
@@ -1127,9 +1134,23 @@ internal class DesktopSession(
         workerDocument == original && Core.applyTone(tone.table(), tone.luminance, tone.opacity)
     }
 
+    // The mask stays on the engine thread. A queued tool switch must never consume a later
+    // transform's mask, even if undo or an open operation published an identical outline.
+    private fun resolveTransformSelection(restore: Boolean) {
+        val revision = pendingTransformSelection ?: return
+        if (disposed || state.busy || drawing) return
+        pendingTransformSelection = null
+        // A drag started on the hidden snapshot would be rejected after the mask is published.
+        // Only restoration needs this barrier. A discard must allow the stroke to start immediately.
+        submit(exclusive = restore) {
+            if (Core.selectionRevision() == revision) Core.resolveTransformSelection(restore)
+            if (restore) refresh { state.busy = false }
+        }
+    }
+
     fun transform(
         original: StudioDocument, plan: StudioTransform, targets: List<Int>, bounds: CanvasArea,
-        selection: TransformSelection = TransformSelection.Keep,
+        selection: TransformSelection = TransformSelection.Keep, stashSelection: Boolean = false,
     ) = edit(true, onAccepted = {
         if (selection == TransformSelection.Copy && plan.tx == 0f && plan.ty == 0f &&
             (plan.scaleX != 1f || plan.scaleY != 1f || plan.rotation != 0f)
@@ -1141,7 +1162,7 @@ internal class DesktopSession(
                 targets.toIntArray(), rect, tx, ty, scaleX, scaleY, rotation, nearest, selection.code,
                 quad = quad?.toFloatArray(),
                 mesh = mesh?.toFloatArray(),
-                puppet = puppet?.pack(),
+                puppet = puppet?.pack(), stashSelection = stashSelection && original.selection != null,
             )
         }
     }
@@ -1521,6 +1542,8 @@ internal class DesktopSession(
             StudioTool.Eraser
         } else tool
         if (!state.canDraw(erase = strokeTool == StudioTool.Eraser)) return
+        // Discard before the first dab, including a stroke cancelled before it reaches history.
+        resolveTransformSelection(restore = false)
         if (tool == StudioTool.Liquify) {
             val warp = state.liquify
             val mode = warp.modeForView(state.viewport.mirrored xor state.viewport.flippedY)
@@ -2166,6 +2189,7 @@ internal class DesktopSession(
         textEditor.close()
         state.referenceCanvasColorAt = { _, _ -> null }
         state.onGradientFinish = { state.gradientDraft.clear() }
+        state.onToolActivated = {}
         state.onGradientStyleChanged = {}
         disposed = true
         state.layerHit.dismiss()
