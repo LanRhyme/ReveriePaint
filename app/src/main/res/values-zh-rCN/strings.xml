@@ -527,11 +527,6 @@
     <string name="settings_auto_save_history">最近自动保存快照</string>
     <string name="settings_auto_save_history_sub">查看历史快照、恢复草稿或手动清理备份</string>
     <string name="auto_save_history_title">最近自动保存历史</string>
-    <string name="auto_save_restore_replace">覆盖载入画布</string>
-    <string name="auto_save_restore_as_copy">恢复为新副本</string>
-    <string name="auto_save_restore_confirm_title">恢复历史快照</string>
-    <string name="auto_save_restore_confirm_msg">当前画布存在未保存的修改，恢复快照将替换当前未保存内容，是否继续？</string>
-    <string name="auto_save_restore_confirm_msg_clean">即将恢复「%1$s」的历史快照，请选择恢复方式：</string>
     <string name="auto_save_emergency_display_name">%1$s (崩溃抢救)</string>
     <string name="settings_history_performance">历史记录与性能</string>
     <string name="settings_minute_unit">%d分钟</string>

@@ -13,4 +13,9 @@
     <string name="auto_save_clear_all">统统扫光记录喵</string>
     <string name="auto_save_clear_confirm_title">要扫光所有历史快照 喵？</string>
     <string name="auto_save_clear_confirm_desc">会把所有历史备份快照都拍飞，好腾出空间，这个捡不回来喵 (´･ω･`)</string>
+    <string name="auto_save_restore_replace">盖掉当前画布</string>
+    <string name="auto_save_restore_as_copy">变个分身回来</string>
+    <string name="auto_save_restore_confirm_title">回到历史快照</string>
+    <string name="auto_save_restore_confirm_msg">当前画布还有没藏好的改动，恢复快照会把它们替换掉，还要继续吗 喵？</string>
+    <string name="auto_save_restore_confirm_msg_clean">即将恢复「%1$s」的历史快照，选个恢复方式：</string>
 </resources>

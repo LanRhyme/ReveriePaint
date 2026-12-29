@@ -348,11 +348,6 @@
     <string name="settings_auto_save_history">最近的藏好快照</string>
     <string name="settings_auto_save_history_sub">翻翻历史快照、找回草稿或者手动清理备份喵</string>
     <string name="auto_save_history_title">最近的藏好记录</string>
-    <string name="auto_save_restore_replace">盖掉当前画布</string>
-    <string name="auto_save_restore_as_copy">变个分身回来</string>
-    <string name="auto_save_restore_confirm_title">回到历史快照</string>
-    <string name="auto_save_restore_confirm_msg">当前画布还有没藏好的改动，恢复快照会把它们替换掉，还要继续吗 喵？</string>
-    <string name="auto_save_restore_confirm_msg_clean">即将恢复「%1$s」的历史快照，选个恢复方式：</string>
     <string name="settings_history_performance">历史记录与性能</string>
     <string name="settings_minute_unit">%d分钟</string>
     <string name="settings_project_manage">项目管理</string>

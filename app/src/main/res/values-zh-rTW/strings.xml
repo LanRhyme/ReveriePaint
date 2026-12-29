@@ -337,11 +337,6 @@
     <string name="settings_auto_save_history">最近自動儲存快照</string>
     <string name="settings_auto_save_history_sub">檢視歷史快照、恢復草稿或手動清理備份</string>
     <string name="auto_save_history_title">最近自動儲存歷史</string>
-    <string name="auto_save_restore_replace">覆蓋載入畫布</string>
-    <string name="auto_save_restore_as_copy">恢復為新副本</string>
-    <string name="auto_save_restore_confirm_title">恢復歷史快照</string>
-    <string name="auto_save_restore_confirm_msg">當前畫布存在未儲存的修改，恢復快照將替換當前未儲存內容，是否繼續？</string>
-    <string name="auto_save_restore_confirm_msg_clean">即將恢復「%1$s」的歷史快照，請選擇恢復方式：</string>
     <string name="settings_history_performance">歷史記錄與效能</string>
     <string name="settings_minute_unit">%d分鐘</string>
     <string name="settings_project_manage">專案管理</string>

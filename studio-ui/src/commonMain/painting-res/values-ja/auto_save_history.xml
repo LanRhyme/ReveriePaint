@@ -13,4 +13,9 @@
     <string name="auto_save_clear_all">履歴をすべて消去</string>
     <string name="auto_save_clear_confirm_title">すべての履歴スナップショットを削除しますか？</string>
     <string name="auto_save_clear_confirm_desc">ストレージ容量を解放するため、すべての作品のバックアップスナップショット履歴を削除します。この操作は取り消せません。</string>
+    <string name="auto_save_restore_replace">現在のキャンバスに上書き読み込み</string>
+    <string name="auto_save_restore_as_copy">新しいコピーとして復元</string>
+    <string name="auto_save_restore_confirm_title">スナップショットの復元</string>
+    <string name="auto_save_restore_confirm_msg">キャンバスに未保存の変更があります。スナップショットを復元すると現在の変更内容は破棄されますが、続行しますか？</string>
+    <string name="auto_save_restore_confirm_msg_clean">「%1$s」のスナップショットを復元します。復元方法を選択してください:</string>
 </resources>

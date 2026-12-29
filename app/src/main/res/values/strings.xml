@@ -536,11 +536,6 @@
     <string name="settings_auto_save_history">Recent Auto-saved Snapshots</string>
     <string name="settings_auto_save_history_sub">View snapshots, restore drafts, or manually clean up backups</string>
     <string name="auto_save_history_title">Recent Auto-save History</string>
-    <string name="auto_save_restore_replace">Load into Canvas</string>
-    <string name="auto_save_restore_as_copy">Restore as New Copy</string>
-    <string name="auto_save_restore_confirm_title">Restore Snapshot</string>
-    <string name="auto_save_restore_confirm_msg">Current canvas has unsaved changes. Restoring this snapshot will replace current unsaved content. Continue?</string>
-    <string name="auto_save_restore_confirm_msg_clean">About to restore snapshot of \"%1$s\", please choose restore mode:</string>
     <string name="auto_save_emergency_display_name">%1$s (Emergency Rescue)</string>
     <string name="settings_history_performance">History &amp; Performance</string>
     <string name="settings_minute_unit">%d min</string>

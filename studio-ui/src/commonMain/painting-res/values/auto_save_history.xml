@@ -14,4 +14,9 @@
     <string name="auto_save_clear_all">Clear All</string>
     <string name="auto_save_clear_confirm_title">Clear All Snapshots?</string>
     <string name="auto_save_clear_confirm_desc">This will delete all historical backup snapshots across artworks to free up storage space. This action cannot be undone.</string>
+    <string name="auto_save_restore_replace">Load into Canvas</string>
+    <string name="auto_save_restore_as_copy">Restore as New Copy</string>
+    <string name="auto_save_restore_confirm_title">Restore Snapshot</string>
+    <string name="auto_save_restore_confirm_msg">Current canvas has unsaved changes. Restoring this snapshot will replace current unsaved content. Continue?</string>
+    <string name="auto_save_restore_confirm_msg_clean">About to restore snapshot of \"%1$s\", please choose restore mode:</string>
 </resources>

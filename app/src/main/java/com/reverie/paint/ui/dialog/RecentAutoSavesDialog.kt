@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -38,12 +37,11 @@ import com.reverie.paint.core.restoreAutoSaveSnapshot
 import com.reverie.paint.model.AutoSaveSnapshot
 import com.reverie.paint.studio.home.AutoSaveClearConfirmDialog
 import com.reverie.paint.studio.home.AutoSaveHistoryActions
+import com.reverie.paint.studio.home.AutoSaveRestoreConfirmDialog
 import com.reverie.paint.studio.home.AutoSaveSnapshotCard
 import com.reverie.paint.ui.home.homePalette
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
-import top.reverienook.revo.ui.RevoDialogSurface
-import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.theme.Theme
 import java.io.File
@@ -289,8 +287,8 @@ fun RecentAutoSavesDialog(
 
     // 恢复确认对话框
     pendingRestoreSnapshot?.let { snapshot ->
-        RestoreConfirmDialog(
-            snapshot = snapshot,
+        AutoSaveRestoreConfirmDialog(
+            displayName = snapshot.displayName, colors = colors.homePalette(),
             hasUnsavedChanges = vm.currentPage == com.reverie.paint.core.Page.PAINTING && vm.hasUnsavedChanges(),
             onDismiss = { pendingRestoreSnapshot = null },
             onRestoreReplace = {
@@ -332,78 +330,4 @@ private fun SnapshotCard(
         cardShape = PaintCornerShape(Theme.corners.lg), thumbShape = Theme.cornerShape(10.dp),
         badgeShape = PaintCornerShape(Theme.corners.xs), onRestore = onRestore, onDelete = onDelete,
     )
-}
-
-@Composable
-private fun RestoreConfirmDialog(
-    snapshot: AutoSaveSnapshot,
-    hasUnsavedChanges: Boolean,
-    onDismiss: () -> Unit,
-    onRestoreReplace: () -> Unit,
-    onRestoreAsCopy: () -> Unit,
-) {
-    val colors = Theme.current
-    RevoDialogSurface(
-        onDismissRequest = onDismiss,
-        containerColor = colors.panel,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(colors.accent.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Refresh,
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = stringResource(R.string.auto_save_restore_confirm_title),
-                color = colors.text,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        Text(
-            text = if (hasUnsavedChanges) {
-                stringResource(R.string.auto_save_restore_confirm_msg)
-            } else {
-                stringResource(R.string.auto_save_restore_confirm_msg_clean, snapshot.displayName)
-            },
-            color = colors.subText,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-        )
-
-        Spacer(Modifier.height(20.dp))
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            // 方式 1: 载入画布
-            RevoTextButton(onClick = onRestoreReplace, primary = true, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.auto_save_restore_replace))
-            }
-
-            // 方式 2: 新建为画廊副本
-            RevoTextButton(onClick = onRestoreAsCopy, primary = false, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.auto_save_restore_as_copy))
-            }
-
-            // 取消
-            RevoTextButton(onClick = onDismiss, primary = false, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.cancel))
-            }
-        }
-    }
 }
