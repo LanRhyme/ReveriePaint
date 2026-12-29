@@ -642,7 +642,11 @@ class StudioState {
     }
 
     var busy by mutableStateOf(false)
-    var editingText by mutableStateOf(false)
+    private var editorActive by mutableStateOf(false)
+    internal var inputDialogCount by mutableIntStateOf(0)
+    var editingText: Boolean
+        get() = editorActive || inputDialogCount > 0
+        set(value) { editorActive = value }
     internal val toolPopupCount = mutableIntStateOf(0)
     val toolPopupOpen get() = toolPopupCount.intValue > 0
     var workspaceMenuOpen = false

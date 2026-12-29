@@ -4,8 +4,6 @@ package com.reverie.paint.studio
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -113,16 +111,7 @@ internal val gradientMapPresets = listOf(
     ),
 )
 
-@Composable
-fun PaintingGradientMap(
-    stops: List<GradientColorStop>,
-    reverse: Boolean,
-    update: (List<GradientColorStop>, Boolean) -> Unit,
-) {
-    PaintingGradientMap(stops, reverse, { color, apply, dismiss -> GradientMapColor(color, apply, dismiss) }, update)
-}
-
-/** Android supplies the full canvas color picker, including its palettes and recent colors. */
+/** Each host supplies its painting color picker, including palettes and recent colors. */
 @Composable
 fun PaintingGradientMap(
     stops: List<GradientColorStop>,
@@ -293,50 +282,6 @@ private fun GradientMapPresets(apply: (List<GradientColorStop>) -> Unit) {
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun GradientMapColor(initial: Color, apply: (Color) -> Unit, dismiss: () -> Unit) {
-    val colors = RevoTheme.colors
-    var hsv by remember { mutableStateOf(RevoHsv.fromColor(initial)) }
-    var alpha by remember { mutableFloatStateOf(initial.alpha) }
-    var hex by remember { mutableStateOf(initial.paletteHex()) }
-    fun parse(text: String) = text.removePrefix("#").takeIf {
-        it.length == 6 && it.all { c -> c in '0'..'9' || c.lowercaseChar() in 'a'..'f' }
-    }?.toIntOrNull(16)
-    val rgb = parse(hex)
-    val title = stringResource(Res.string.gradient_set_stop_color)
-    RevoDialogSurface(dismiss, maxWidth = 340.dp) {
-        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.text)
-        Column(
-            Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            RevoHsvPicker(hsv, {
-                hsv = it
-                hex = it.toColor().paletteHex()
-            }, Modifier.size(172.dp))
-            val opacity = stringResource(Res.string.opacity)
-            Text("$opacity  ${(alpha * 100).roundToInt()}%", color = colors.subText, fontSize = 12.sp)
-            RevoSlider(alpha, { alpha = it }, Modifier.semantics { contentDescription = opacity })
-            RevoTextInput(hex, { text ->
-                hex = text
-                parse(text)?.let { hsv = RevoHsv.fromColor(Color(it or 0xff000000.toInt()), hsv.hue) }
-            }, stringResource(Res.string.color_hex))
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            RevoTextButton(dismiss) { Text(stringResource(Res.string.common_cancel)) }
-            RevoTextButton(
-                {
-                    if (rgb != null) {
-                        apply(Color(rgb or ((alpha * 255).roundToInt() shl 24)))
-                        dismiss()
-                    }
-                },
-                primary = true, enabled = rgb != null,
-            ) { Text(stringResource(Res.string.confirm)) }
         }
     }
 }

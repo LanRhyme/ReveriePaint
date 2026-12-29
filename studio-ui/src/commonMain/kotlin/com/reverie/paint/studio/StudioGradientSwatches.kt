@@ -35,14 +35,26 @@ class StudioGradientSwatches {
 
 @Composable
 internal fun StudioGradientMapEditor(
-    library: StudioGradientSwatches,
+    state: StudioState,
     stops: List<GradientColorStop>,
     reverse: Boolean,
     update: (List<GradientColorStop>, Boolean) -> Unit,
 ) {
     var revision by remember { mutableIntStateOf(0) }
     var lastName by remember { mutableStateOf<String?>(null) }
-    key(revision) { PaintingGradientMap(stops, reverse, update) }
+    key(revision) {
+        PaintingGradientMap(
+            stops, reverse,
+            picker = { color, apply, dismiss ->
+                StudioColorPicker(
+                    state, stringResource(Res.string.gradient_set_stop_color), color, apply, dismiss,
+                    editOpacity = true,
+                )
+            },
+            update = update,
+        )
+    }
+    val library = state.gradientSwatches
     val actions = library.actions ?: return
     val read = stringResource(Res.string.gradient_map_swatch_import)
     val write = stringResource(Res.string.gradient_map_swatch_export)

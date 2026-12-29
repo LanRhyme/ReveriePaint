@@ -76,6 +76,15 @@ internal fun BrushChoices(state: StudioState, showKrita: Boolean = true) {
     }
 }
 
+/** A picker can open a hex or channel dialog inside a tone editor. Dispose only this dialog's claim. */
+@Composable
+internal fun StudioInputDialogEffect(state: StudioState) {
+    DisposableEffect(state) {
+        state.inputDialogCount++
+        onDispose { state.inputDialogCount-- }
+    }
+}
+
 @Composable
 internal fun NameDialog(
     state: StudioState,
@@ -85,10 +94,7 @@ internal fun NameDialog(
     valid: (String) -> Boolean,
     apply: (String) -> Unit,
 ) {
-    DisposableEffect(state) {
-        state.editingText = true
-        onDispose { state.editingText = false }
-    }
+    StudioInputDialogEffect(state)
     var value by remember { mutableStateOf(initial) }
     RevoDialogSurface(dismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {

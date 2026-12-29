@@ -31,7 +31,7 @@ class StudioGradientSceneTest {
         private val scene = ImageComposeScene(width, height, Density(1.5f)) {
             shape = state.gradient.title()
             if (mapOnly) {
-                PaintingGradientMap(state.gradient.stops, state.gradient.reverse) { stops, reverse ->
+                StudioGradientMapEditor(state, state.gradient.stops, state.gradient.reverse) { stops, reverse ->
                     assertTrue(EditableGradient.validStops(stops))
                     state.gradient = StudioGradient(stops = stops, reverse = reverse)
                 }
@@ -131,7 +131,14 @@ class StudioGradientSceneTest {
             val initial = ui.state.gradient
             assertEquals(.45f, initial.stops[1].position, .001f)
             assertEquals(0xc0909090.toInt(), initial.stops[1].colorArgb)
+            val foreground = ui.state.color
+            val tab = ui.state.colorTab
             ui.click(Res.string.gradient_set_stop_color)
+            assertTrue(ui.state.editingText)
+            ui.click(ui.find {
+                SemanticsActions.OnClick in it &&
+                    it.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "#909090" } == true
+            })
             val input = ui.find { SemanticsActions.SetText in it }
             fun type(value: String) {
                 assertTrue(input.config[SemanticsActions.SetText].action?.invoke(AnnotatedString(value)) == true)
@@ -140,16 +147,47 @@ class StudioGradientSceneTest {
             type("-01234")
             assertTrue(SemanticsProperties.Disabled in ui.control(Res.string.confirm).config)
             type("#7A0102")
+            ui.click(Res.string.confirm)
+            assertTrue(ui.state.editingText)
             ui.adjust(Res.string.opacity, .5f)
             assertEquals(initial, ui.state.gradient)
-            ui.click(Res.string.confirm)
+            ui.click(Res.string.common_confirm)
+            assertFalse(ui.state.editingText)
             assertEquals(0x807A0102.toInt(), ui.state.gradient.stops[1].colorArgb)
             assertEquals(stops.first(), ui.state.gradient.stops.first())
             assertEquals(stops.last(), ui.state.gradient.stops.last())
             ui.click(Res.string.gradient_set_stop_color)
             ui.adjust(Res.string.opacity, .9f)
+            for (page in StudioColorTab.entries) {
+                ui.click(page.title)
+                ui.render(16)
+                assertEquals(tab, ui.state.colorTab)
+            }
             ui.click(Res.string.common_cancel)
+            assertFalse(ui.state.editingText)
+            assertEquals(foreground, ui.state.color)
             assertEquals(0x807A0102.toInt(), ui.state.gradient.stops[1].colorArgb)
+        }
+    }
+
+    @Test fun nestedColorPickerKeepsParentShortcutsBlockedAndPreservesStopOpacity() {
+        Editor(720, 660, mapOnly = true).use { ui ->
+            val stops = listOf(GradientColorStop(0f, 0x40abcdef), GradientColorStop(1f, -1))
+            ui.state.gradient = StudioGradient(stops = stops)
+            ui.state.editingText = true
+            ui.state.colorTab = StudioColorTab.Palette
+            ui.render()
+            ui.click(Res.string.gradient_set_stop_color)
+            ui.click(ui.find {
+                SemanticsActions.OnClick in it &&
+                    it.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "#ABCDEF" } == true
+            })
+            ui.click(Res.string.cancel)
+            ui.click(Res.string.common_confirm)
+            assertTrue(ui.state.editingText)
+            assertEquals(stops, ui.state.gradient.stops)
+            ui.state.editingText = false
+            assertFalse(ui.state.editingText)
         }
     }
 

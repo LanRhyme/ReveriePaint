@@ -226,7 +226,7 @@ internal fun StudioFilterEditor(
                 editSingle = if (single) ({ input = true }) else null,
                 controls = if (single) null else ({
                     mapping?.let { controls ->
-                        LayerMappingControls(controls, state.gradientSwatches) {
+                        LayerMappingControls(controls, state) {
                             mapping = it
                             original = false
                         }
@@ -274,7 +274,7 @@ internal fun StudioFilterEditor(
 
 @Composable
 private fun LayerMappingControls(
-    mapping: LayerMapping, swatches: StudioGradientSwatches, update: (LayerMapping) -> Unit,
+    mapping: LayerMapping, state: StudioState, update: (LayerMapping) -> Unit,
 ) {
     when (mapping) {
         is LayerMapping.Curves -> {
@@ -293,7 +293,7 @@ private fun LayerMappingControls(
             }
         }
         is LayerMapping.Gradient -> StudioGradientMapEditor(
-            swatches, mapping.stops, mapping.reverse,
+            state, mapping.stops, mapping.reverse,
         ) { stops, reverse ->
             update(LayerMapping.Gradient(stops, reverse))
         }
