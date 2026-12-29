@@ -110,22 +110,18 @@ internal fun DesktopCanvasStage(
     val activeGrid by rememberUpdatedState(grid)
     DisposableEffect(controller) {
         controller.requestCanvasReturn = {
-            if (state.appearance.speed != UiAnimationSpeed.OFF) {
-                state.busy = true
-                val saved = controller.session.savedArtwork
-                val scan = controller.galleryScan
-                val updated = if (controller.homeTab == 1 && saved != null) {
-                    scan.afterSave(controller.prefs.gallery, saved)
-                } else scan
-                if (updated == scan) {
-                    leaving = true
-                } else {
-                    activeGrid.beforeGalleryBatch()
-                    controller.galleryScan = updated
-                    remeasuring = true
-                }
-            } else {
+            // Even an instant return needs the saved card in the right slot on the very first frame.
+            val saved = controller.session.savedArtwork
+            val scan = controller.galleryScan
+            val updated = if (saved != null) scan.afterSave(controller.prefs.gallery, saved) else scan
+            val gridChanged = updated != scan && controller.homeTab == 1
+            if (gridChanged) activeGrid.beforeGalleryBatch()
+            controller.galleryScan = updated
+            if (state.appearance.speed == UiAnimationSpeed.OFF) {
                 controller.session.returnHome()
+            } else {
+                state.busy = true
+                if (gridChanged && state.canvasWaveEnabled()) remeasuring = true else leaving = true
             }
         }
         onDispose { controller.requestCanvasReturn = null }
