@@ -258,7 +258,6 @@
     <string name="create_initial_frame">Initial frame</string>
     <string name="gallery_badge_anim">Anim</string>
     <string name="gallery_time_just_now">Just now</string>
-    <string name="gallery_status_autosave">Auto-saved draft</string>
     <plurals name="gallery_stack_artworks_count">
         <item quantity="one">%d artwork</item>
         <item quantity="other">%d artworks</item>
@@ -549,10 +548,6 @@
     <string name="auto_save_restore_confirm_msg_clean">About to restore snapshot of \"%1$s\", please choose restore mode:</string>
     <string name="auto_save_badge_emergency">Emergency Rescue</string>
     <string name="auto_save_emergency_display_name">%1$s (Emergency Rescue)</string>
-    <string name="crash_recovery_title">Abnormal Exit Detected</string>
-    <string name="crash_recovery_desc">The app closed unexpectedly last time. A recent backup draft was found. Would you like to restore it now?</string>
-    <string name="crash_recovery_confirm">Restore Now</string>
-    <string name="crash_recovery_dismiss">Review in Gallery Later</string>
     <string name="settings_history_performance">History &amp; Performance</string>
     <string name="settings_minute_unit">%d min</string>
     <string name="settings_project_manage">Project Management</string>
@@ -3797,9 +3792,6 @@
     <string name="settings_snapshot_count_default">%1$d (def.)</string>
     <string name="auto_save_clear_confirm_title">Clear All Snapshots?</string>
     <string name="auto_save_clear_confirm_desc">This will delete all historical backup snapshots across artworks to free up storage space. This action cannot be undone.</string>
-    <string name="crash_recovery_badge">Auto-Backup Disaster Recovery</string>
-    <string name="crash_recovery_time_prefix">Backup Time: %1$s</string>
-    <string name="crash_recovery_size_prefix">File Size: %1$s</string>
     <string name="auto_save_snapshot_meta">%1$d strokes · %2$d layers · %3$s</string>
 
     <!-- SRT storyboard import -->

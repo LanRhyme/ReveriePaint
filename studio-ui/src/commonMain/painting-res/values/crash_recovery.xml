@@ -1,0 +1,10 @@
+<resources>
+    <string name="gallery_status_autosave">Auto-saved draft</string>
+    <string name="crash_recovery_title">Abnormal Exit Detected</string>
+    <string name="crash_recovery_desc">The app closed unexpectedly last time. A recent backup draft was found. Would you like to restore it now?</string>
+    <string name="crash_recovery_confirm">Restore Now</string>
+    <string name="crash_recovery_dismiss">Review in Gallery Later</string>
+    <string name="crash_recovery_badge">Auto-Backup Disaster Recovery</string>
+    <string name="crash_recovery_time_prefix">Backup Time: %1$s</string>
+    <string name="crash_recovery_size_prefix">File Size: %1$s</string>
+</resources>

@@ -128,7 +128,6 @@
     <string name="create_infinite_hint">どの方向にも移動して描けます</string>
     <string name="gallery_badge_anim">アニメーション</string>
     <string name="gallery_time_just_now">たった今</string>
-    <string name="gallery_status_autosave">自動保存された作品</string>
     <plurals name="gallery_stack_artworks_count">
         <item quantity="other">%d 作品</item>
     </plurals>
@@ -349,10 +348,6 @@
     <string name="auto_save_restore_confirm_msg">キャンバスに未保存の変更があります。スナップショットを復元すると現在の変更内容は破棄されますが、続行しますか？</string>
     <string name="auto_save_restore_confirm_msg_clean">「%1$s」のスナップショットを復元します。復元方法を選択してください:</string>
     <string name="auto_save_badge_emergency">クラッシュ復旧</string>
-    <string name="crash_recovery_title">予期しない終了を検出しました</string>
-    <string name="crash_recovery_desc">前回アプリが正常に終了しませんでした。クラッシュ直前のバックアップが見つかりました。今すぐ復元しますか？</string>
-    <string name="crash_recovery_confirm">今すぐ復元</string>
-    <string name="crash_recovery_dismiss">あとでギャラリーで確認</string>
     <string name="settings_history_performance">取り消し履歴とパフォーマンス</string>
     <string name="settings_minute_unit">%d分</string>
     <string name="settings_project_manage">プロジェクト管理</string>
@@ -2588,9 +2583,6 @@
     <string name="settings_snapshot_count_default">%1$d (デフォルト)</string>
     <string name="auto_save_clear_confirm_title">すべての履歴スナップショットを削除しますか？</string>
     <string name="auto_save_clear_confirm_desc">ストレージ容量を解放するため、すべての作品のバックアップスナップショット履歴を削除します。この操作は取り消せません。</string>
-    <string name="crash_recovery_badge">自動バックアップ復旧</string>
-    <string name="crash_recovery_time_prefix">バックアップ日時: %1$s</string>
-    <string name="crash_recovery_size_prefix">ファイルサイズ: %1$s</string>
     <string name="auto_save_snapshot_meta">%1$d ストローク · %2$d レイヤー · %3$s</string>
 
     <!-- SRT storyboard import -->

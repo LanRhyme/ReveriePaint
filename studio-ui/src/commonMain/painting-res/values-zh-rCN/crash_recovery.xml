@@ -1,0 +1,10 @@
+<resources>
+    <string name="gallery_status_autosave">自动保存草稿</string>
+    <string name="crash_recovery_title">检测到异常退出</string>
+    <string name="crash_recovery_desc">检测到应用上次未正常关闭，系统已为您自动找到崩溃前的备份草稿，是否立即恢复？</string>
+    <string name="crash_recovery_confirm">立即恢复</string>
+    <string name="crash_recovery_dismiss">稍后在画廊查看</string>
+    <string name="crash_recovery_badge">自动备份安全抢救</string>
+    <string name="crash_recovery_time_prefix">备份时间：%1$s</string>
+    <string name="crash_recovery_size_prefix">文件大小：%1$s</string>
+</resources>

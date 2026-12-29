@@ -1,0 +1,10 @@
+<resources>
+    <string name="gallery_status_autosave">自動儲存草稿</string>
+    <string name="crash_recovery_title">檢測到異常退出</string>
+    <string name="crash_recovery_desc">檢測到應用上次未正常關閉，系統已為您自動找到崩潰前的備份草稿，是否立即恢復？</string>
+    <string name="crash_recovery_confirm">立即恢復</string>
+    <string name="crash_recovery_dismiss">稍後在畫廊檢視</string>
+    <string name="crash_recovery_badge">自動備份安全搶救</string>
+    <string name="crash_recovery_time_prefix">備份時間：%1$s</string>
+    <string name="crash_recovery_size_prefix">檔案大小：%1$s</string>
+</resources>

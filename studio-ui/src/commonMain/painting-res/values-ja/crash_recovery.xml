@@ -1,0 +1,10 @@
+<resources>
+    <string name="gallery_status_autosave">自動保存された作品</string>
+    <string name="crash_recovery_title">予期しない終了を検出しました</string>
+    <string name="crash_recovery_desc">前回アプリが正常に終了しませんでした。クラッシュ直前のバックアップが見つかりました。今すぐ復元しますか？</string>
+    <string name="crash_recovery_confirm">今すぐ復元</string>
+    <string name="crash_recovery_dismiss">あとでギャラリーで確認</string>
+    <string name="crash_recovery_badge">自動バックアップ復旧</string>
+    <string name="crash_recovery_time_prefix">バックアップ日時: %1$s</string>
+    <string name="crash_recovery_size_prefix">ファイルサイズ: %1$s</string>
+</resources>

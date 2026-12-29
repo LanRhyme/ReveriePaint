@@ -128,7 +128,6 @@
     <string name="create_infinite_hint">往哪边挪都能接着画喵</string>
     <string name="gallery_badge_anim">动画</string>
     <string name="gallery_time_just_now">刚刚</string>
-    <string name="gallery_status_autosave">悄悄藏好的草稿</string>
     <plurals name="gallery_stack_artworks_count">
         <item quantity="other">%d 个作品</item>
     </plurals>
@@ -360,10 +359,6 @@
     <string name="auto_save_restore_confirm_msg">当前画布还有没藏好的改动，恢复快照会把它们替换掉，还要继续吗 喵？</string>
     <string name="auto_save_restore_confirm_msg_clean">即将恢复「%1$s」的历史快照，选个恢复方式：</string>
     <string name="auto_save_badge_emergency">崩溃抢救</string>
-    <string name="crash_recovery_title">上次被撞了一下</string>
-    <string name="crash_recovery_desc">上次好像没正常关掉，系统在画廊里找到了崩溃前的备份草稿，现在就恢复吗 喵？</string>
-    <string name="crash_recovery_confirm">现在就恢复</string>
-    <string name="crash_recovery_dismiss">等会儿去画廊看</string>
     <string name="settings_history_performance">历史记录与性能</string>
     <string name="settings_minute_unit">%d分钟</string>
     <string name="settings_project_manage">项目管理</string>
@@ -2659,9 +2654,6 @@
     <string name="settings_snapshot_count_default">%1$d (默认)</string>
     <string name="auto_save_clear_confirm_title">要扫光所有历史快照 喵？</string>
     <string name="auto_save_clear_confirm_desc">会把所有历史备份快照都拍飞，好腾出空间，这个捡不回来喵 (´･ω･`)</string>
-    <string name="crash_recovery_badge">自动备份安全抢救</string>
-    <string name="crash_recovery_time_prefix">备份时间：%1$s</string>
-    <string name="crash_recovery_size_prefix">文件大小：%1$s</string>
     <string name="auto_save_snapshot_meta">%1$d 笔画 · %2$d 图层 · %3$s</string>
 
     <!-- SRT storyboard import -->
