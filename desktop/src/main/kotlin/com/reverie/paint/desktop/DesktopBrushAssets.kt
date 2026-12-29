@@ -51,7 +51,7 @@ internal class DesktopBrushAssetStore(
     private val folder = directory.resolve(kind)
     private val guard = directory.resolve("$kind.lock")
     val extensions = brushImageExtensions +
-        if (pattern) listOf("pat") else listOf("gbr", "gih")
+        if (pattern) listOf("pat") else listOf("gbr", "gih", "svg")
 
     fun restore(): Map<String, String> {
         val target = runtime()
@@ -112,6 +112,7 @@ internal class DesktopBrushAssetStore(
                     }
                 }
                 "gbr" -> readGbrImage(source)
+                "svg" -> readSvgTip(source)
                 in brushImageExtensions -> readBrushRaster(source)
                 else -> fail(FileError.EXTENSION)
             }
