@@ -150,6 +150,16 @@ internal fun StudioDocument.canApplyMask(index: Int): Boolean {
     return layer.node.maskEnabled == true && !layer.node.hasText && !layer.alphaLocked
 }
 
+/** A new sibling can read locked paint without writing to the protected layer. */
+internal fun StudioDocument.canCopySelectionToNewLayer(): Boolean {
+    val layer = current ?: return false
+    if (selection == null || !layer.supportsPixelActions) return false
+    if (!layer.locked) return canEdit(active)
+    if (!layer.supportsPaint || !layer.visible) return false
+    val group = parent(active)
+    return group < 0 || canEdit(group)
+}
+
 /** Android's fillLayer can paint hidden targets and preserves alpha on alpha-locked layers. */
 fun StudioDocument.canFillLayerForeground(): Boolean {
     val layer = current ?: return false

@@ -559,10 +559,16 @@ bool DesktopRaster::clearLayer()
 bool DesktopRaster::copySelectionToNewLayer(bool cut, std::u16string name)
 {
     const auto &rect = m_current.selection;
-    if (dirtyRectEmpty(rect) || !editable() || (cut && alphaLocked()) || !canInsertLayer() ||
-        name.size() > MaxNameLength) return false;
+    if (dirtyRectEmpty(rect) || !canInsertLayer() || name.size() > MaxNameLength) return false;
     const auto &layer = m_current.layers[m_current.active];
     if (layer.maskSelected) return false;
+    if (!cut && layer.locked) {
+        // Copy only reads the source. Its new sibling still needs a visible, unlocked parent.
+        if (layer.kind != LayerKind::Paint || layer.background || layer.textJson || !layer.visible ||
+            !m_current.unlocked(m_current.parentOf(m_current.active), true)) return false;
+    } else if (!editable() || (cut && alphaLocked())) {
+        return false;
+    }
     auto image = std::make_shared<Raster>(m_current.width, m_current.height);
     auto afterCut = cut ? std::make_shared<Raster>(*layer.image) : nullptr;
     bool copied = false;

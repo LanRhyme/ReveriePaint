@@ -340,6 +340,35 @@ class DesktopSelectionModesTest {
         assertContentEquals(source, pixels(0))
     }
 
+    @Test fun lockedPaintCanOnlyCopySelectedPixelsToANewUnlockedSibling() {
+        create()
+        assertTrue(Core.editNode(0, NodeAction.Group, name = "Group"))
+        assertTrue(Core.selectLayer(0))
+        assertTrue(Core.setLayerLocked(0, true))
+        assertTrue(Core.setSelection(2, 1, 4, 4))
+        val before = Core.info()
+        val source = pixels(0)
+        assertFalse(Core.copySelectionToNewLayer(true, "Cut"))
+        assertFalse(Core.moveSelection(2, 2, copy = true))
+        assertEquals(before, Core.info())
+        assertTrue(Core.copySelectionToNewLayer(false, "Copy"))
+        val after = Core.info()
+        assertEquals(1, after.active)
+        assertNull(after.selection)
+        assertEquals(before.layers[0], after.layers[0])
+        assertFalse(after.layers[1].locked)
+        assertEquals(1, after.layers[1].node.depth)
+        assertContentEquals(source, pixels(0))
+        assertContentEquals(IntArray(w * h) {
+            if (it % w in 2..5 && it / w in 1..4) ink else 0
+        }, pixels(1))
+        assertTrue(Core.undo())
+        assertEquals(before.copy(redoCount = 1), Core.info())
+        assertContentEquals(source, pixels(0))
+        assertTrue(Core.redo())
+        assertEquals(after, Core.info())
+    }
+
     @Test fun invalidTargetsCannotCutCopyOrLoseTheExistingSelection() {
         fun rejected() {
             val before = Core.info()
@@ -351,7 +380,9 @@ class DesktopSelectionModesTest {
         rejected()
         assertTrue(Core.setSelection(2, 1, 4, 4))
         assertTrue(Core.setLayerLocked(0, true))
+        assertTrue(Core.setLayerVisible(0, false))
         rejected()
+        assertTrue(Core.setLayerVisible(0, true))
         assertTrue(Core.setLayerLocked(0, false))
         assertTrue(Core.editNode(0, NodeAction.AddMask))
         assertFalse(Core.moveSelection(2, 2, copy = true))
@@ -360,5 +391,20 @@ class DesktopSelectionModesTest {
         rejected()
         assertTrue(Core.editNode(1, NodeAction.Group, name = "Group"))
         rejected()
+    }
+
+    @Test fun copyingALockedSourceStillRequiresAnEditableParent() {
+        create()
+        assertTrue(Core.editNode(0, NodeAction.Group, name = "Group"))
+        assertTrue(Core.selectLayer(0))
+        assertTrue(Core.setLayerLocked(0, true))
+        assertTrue(Core.setSelection(2, 1, 4, 4))
+        assertTrue(Core.setLayerLocked(1, true))
+        assertFalse(Core.copySelectionToNewLayer(false, "Copy"))
+        assertTrue(Core.setLayerLocked(1, false))
+        assertTrue(Core.setLayerVisible(1, false))
+        assertFalse(Core.copySelectionToNewLayer(false, "Copy"))
+        assertNotNull(Core.info().selection)
+        assertEquals(2, Core.info().layers.size)
     }
 }

@@ -6640,8 +6640,23 @@ class DesktopSessionTest {
 
     @Test
     fun copyingSelectionFromAlphaLockStartsTransformOnTheNewLayerOnly() {
+        copySelectionFromProtectedLayer(LayerEdit.AlphaLock(1, true))
+    }
+
+    @Test
+    fun copyingSelectionFromLockedPaintStartsTransformOnTheNewLayerOnly() {
+        copySelectionFromProtectedLayer(LayerEdit.Lock(1, true))
+    }
+
+    private fun copySelectionFromProtectedLayer(lock: LayerEdit) {
         selectFirstTwoDots()
-        edit { layer(LayerEdit.AlphaLock(1, true)) }
+        edit { layer(lock) }
+        fun checkSource() {
+            val layer = state.document.layers[1]
+            assertEquals(lock is LayerEdit.Lock, layer.locked)
+            assertEquals(lock is LayerEdit.AlphaLock, layer.alphaLocked)
+        }
+        checkSource()
         edit {
             down(1f, 2f, 1f, StudioTool.Select)
             move(23f, 14f, 1f)
@@ -6652,17 +6667,20 @@ class DesktopSessionTest {
         for (command in listOf(
             Command.CutSelectionNew, Command.CopySelectionHere, Command.CutSelectionHere, Command.EraseSelection,
         )) assertFalse(state.available(command), command.name)
+        val history = undoCount()
         val modal = openTransform(listOf(2), Command.CopySelectionNew)
-        assertTrue(state.document.layers[1].alphaLocked)
+        checkSource()
+        assertFalse(state.document.layers[2].locked)
         assertFalse(state.document.layers[2].alphaLocked)
         assertNull(state.document.selection)
         event { modal.editor.dismiss() }
         waitForIo()
         assertNull(controller.modal)
+        assertEquals(history + 1, undoCount())
         edit { command(Command.Undo) }
         assertEquals(selection, state.document.selection)
         assertEquals(1, state.document.active)
-        assertTrue(state.document.layers[1].alphaLocked)
+        checkSource()
         assertFilterDots(Color.Red, Color.Green, Color.Blue)
     }
 

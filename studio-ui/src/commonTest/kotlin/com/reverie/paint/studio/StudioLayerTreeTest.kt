@@ -95,6 +95,29 @@ class StudioLayerTreeTest {
         ), 2, false, false, false,
     )
 
+    @Test fun copyingLockedPaintToANewLayerRequiresAVisibleSourceAndEditableParent() {
+        val state = StudioState()
+        val layer = item(10, 1).copy(locked = true)
+        val group = item(11, 0, LayerKind.Group)
+        fun canCopy(source: StudioLayer, parent: StudioLayer = group): Boolean {
+            state.document = doc.copy(
+                active = 0, layers = listOf(source, parent), selection = CanvasArea(1, 1, 3, 3),
+            )
+            return state.available(Command.CopySelectionNew)
+        }
+        assertTrue(canCopy(layer))
+        assertFalse(state.document.editable)
+        assertFalse(state.available(Command.CutSelectionNew))
+        assertFalse(state.available(Command.CopySelectionHere))
+        assertFalse(state.available(Command.CutSelectionHere))
+        assertFalse(state.available(Command.EraseSelection))
+        assertFalse(canCopy(layer, group.copy(locked = true)))
+        assertFalse(canCopy(layer, group.copy(visible = false)))
+        assertFalse(canCopy(layer.copy(visible = false)))
+        assertFalse(canCopy(layer.copy(isBackground = true)))
+        assertFalse(canCopy(layer.copy(node = layer.node.copy(maskEnabled = true, maskSelected = true))))
+    }
+
     @Test fun markedFillsEditPixelsWithoutBecomingPlainPaintLayers() {
         val state = StudioState()
         val base = item(1, 0)

@@ -1009,10 +1009,11 @@ class StudioState {
         Command.SaveSelection -> document.selection != null && !lasso.active
         Command.InvertSelection -> document.width > 0 && !lasso.active
         Command.Deselect -> document.selection != null || transformSelectionPending
-        Command.EraseSelection, Command.CopySelectionNew, Command.CutSelectionNew,
+        Command.CopySelectionNew -> document.canCopySelectionToNewLayer()
+        Command.EraseSelection, Command.CutSelectionNew,
         Command.CopySelectionHere, Command.CutSelectionHere ->
             document.selection != null && document.editable && document.current?.node?.maskSelected == false &&
-                (command == Command.CopySelectionNew || document.current?.targetAlphaLocked == false) &&
+                document.current?.targetAlphaLocked == false &&
                 (command != Command.EraseSelection || document.current?.supportsPaint == true)
         Command.Rasterize -> document.canRasterize(document.active)
         Command.MergeDown -> document.canMergeDown()
