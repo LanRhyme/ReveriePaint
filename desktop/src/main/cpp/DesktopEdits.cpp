@@ -181,15 +181,43 @@ bool DesktopRaster::flipCanvas(bool horizontal)
     return true;
 }
 
+// Layer details operate on the specified paint plane, independently of the canvas selection.
+bool DesktopRaster::clearLayerAt(int index)
+{
+    if (!canEditWholeLayer(index)) return false;
+    // A transparent pixel can still hold RGB data. Clear it too, but keep redo on a blank plane.
+    const auto &image = *m_current.layers[index].image;
+    Pixel row[MaxSide];
+    for (int y = 0; y < m_current.height; ++y) {
+        image.readRow(y, row);
+        if (std::any_of(row, row + m_current.width, [](Pixel value) { return value != 0; })) {
+            commitLayerAt(index, std::make_shared<Raster>(m_current.width, m_current.height));
+            return true;
+        }
+    }
+    return true;
+}
+
+bool DesktopRaster::flipLayerAt(int index, bool horizontal)
+{
+    if (!canEditWholeLayer(index)) return false;
+    return flipLayerRect(index, m_current.layers[index].image->alphaBounds(), horizontal);
+}
+
 bool DesktopRaster::flipLayer(bool horizontal)
 {
     if (!editable() || alphaLocked()) return false;
     if (m_current.selection.shape) {
         return applyTransform({0, 0, horizontal ? -1.f : 1.f, horizontal ? 1.f : -1.f, 0, true});
     }
-    const auto &image = *m_current.layers[m_current.active].target();
+    return flipLayerRect(m_current.active, editBounds(), horizontal);
+}
+
+bool DesktopRaster::flipLayerRect(int index, DirtyRect rect, bool horizontal)
+{
+    if (dirtyRectEmpty(rect)) return true;
+    const auto &image = *m_current.layers[index].target();
     auto out = std::make_shared<Raster>(image);
-    const auto rect = editBounds();
     for (int y = rect.y; y < rect.y + rect.h; ++y) {
         for (int x = rect.x; x < rect.x + rect.w; ++x) {
             const auto color = horizontal ? image.pixel(2 * rect.x + rect.w - 1 - x, y)
@@ -197,7 +225,7 @@ bool DesktopRaster::flipLayer(bool horizontal)
             if (color != image.pixel(x, y)) out->setPixel(x, y, color);
         }
     }
-    commitLayer(std::move(out));
+    commitLayerAt(index, std::move(out));
     return true;
 }
 

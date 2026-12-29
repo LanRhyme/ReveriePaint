@@ -323,13 +323,18 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
 
 void DesktopRaster::commitLayer(std::shared_ptr<Raster> image, const SelectionRegion *selection)
 {
-    const size_t bytes = image->changeCost(*m_current.layers[m_current.active].target());
+    commitLayerAt(m_current.active, std::move(image), selection);
+}
+
+void DesktopRaster::commitLayerAt(int index, std::shared_ptr<Raster> image, const SelectionRegion *selection)
+{
+    const size_t bytes = image->changeCost(*m_current.layers[index].target());
     if (!bytes) {
         if (selection) commitSelection(*selection);
         return;
     }
     auto next = m_current;
-    next.layers[next.active].target() = std::move(image);
+    next.layers[index].target() = std::move(image);
     if (selection) next.selection = *selection;
     commit(std::move(next), bytes, selection != nullptr);
 }
@@ -492,14 +497,19 @@ bool DesktopRaster::redo()
     return true;
 }
 
-bool DesktopRaster::editable() const
+bool DesktopRaster::editable(int index) const
 {
-    if (!hasLayer(m_current.active) || painting()) return false;
-    const auto &layer = m_current.layers[m_current.active];
+    if (!hasLayer(index) || painting()) return false;
+    const auto &layer = m_current.layers[index];
     return !layer.background && layer.kind == LayerKind::Paint &&
            (!layer.textJson || layer.maskSelected) &&
            (!layer.maskSelected || (layer.maskEnabled && !layer.maskLocked)) &&
-           m_current.unlocked(m_current.active, true);
+           m_current.unlocked(index, true);
+}
+
+bool DesktopRaster::canEditWholeLayer(int index) const
+{
+    return editable(index) && !m_current.layers[index].maskSelected && !m_current.layers[index].alphaLocked;
 }
 
 bool DesktopRaster::canInsertLayer() const

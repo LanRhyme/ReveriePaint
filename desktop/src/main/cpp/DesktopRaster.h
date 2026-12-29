@@ -342,9 +342,11 @@ public:
     bool setLayerOpacity(int index, int opacity);
     bool renameLayer(int index, std::u16string name);
     bool clearLayer();
+    bool clearLayerAt(int index);
     bool duplicateLayer(int index, std::u16string name, const std::vector<TextJson> &texts = {});
     bool mergeDown(int index);
     bool flipLayer(bool horizontal);
+    bool flipLayerAt(int index, bool horizontal);
     bool flipCanvas(bool horizontal);
     bool filterLayer(int filter);
     bool renderPixelFilterRow(LayerArea &area, PixelFilter &plan, int index, int width, int height,
@@ -615,7 +617,10 @@ private:
     bool renderFill(FillPreview &fill, int tolerance);
     bool previewValid() const;
     void resetSelectionModifiers();
-    bool editable() const;
+    bool editable(int index) const;
+    bool editable() const { return editable(m_current.active); }
+    bool canEditWholeLayer(int index) const;
+    bool flipLayerRect(int index, DirtyRect rect, bool horizontal);
     bool changeMask(int index, NodeAction action, int value, std::u16string name = {});
     bool preparePixelFilter(PixelFilter &plan, const int *indices, int count) const;
     bool bakeAdjustment(Layer &target, const Layer &filter, size_t &cost);
@@ -637,6 +642,7 @@ private:
     void restoreHistory(History &step, History &inverse);
     void commit(Document next, size_t cost = 0, bool restoreSelection = false);
     void commitLayer(std::shared_ptr<Raster> image, const SelectionRegion *selection = nullptr);
+    void commitLayerAt(int index, std::shared_ptr<Raster> image, const SelectionRegion *selection = nullptr);
     void commitResize(Document next);
     void refresh(const Document &doc, const FrameView &view = {});
     void compositeLayer(const Layer &layer, int left, int right, int y, Pixel *out);

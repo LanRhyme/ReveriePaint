@@ -357,6 +357,8 @@ object ReverieCoreBridge {
     external fun setLayerColorLabel(index: Int, label: Int): Boolean
     external fun renameLayer(index: Int, name: String): Boolean
     external fun clearLayer(): Boolean
+    /** Clear the entire paint plane without selecting the layer or modifying the canvas selection. */
+    external fun clearLayerAt(index: Int): Boolean
     private external fun duplicateLayer(index: Int, name: String, textLayers: Array<String>): Boolean
     external fun renderTextPreview(
         width: Int, height: Int, revision: Long, layerId: Long, argb: IntArray,
@@ -403,6 +405,8 @@ object ReverieCoreBridge {
     }
     external fun mergeDown(index: Int): Boolean
     external fun flipLayer(horizontal: Boolean): Boolean
+    /** Mirror the paint plane around its own ink bounds, independent of the canvas selection. */
+    external fun flipLayerAt(index: Int, horizontal: Boolean): Boolean
     external fun flipCanvas(horizontal: Boolean): Boolean
     external fun filterLayer(filter: Int): Boolean
 

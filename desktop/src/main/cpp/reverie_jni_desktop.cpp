@@ -733,6 +733,11 @@ JNIEXPORT jboolean BRIDGE(clearLayer)(JNIEnv *, jobject)
     return edit([] { return g_core.clearLayer(); });
 }
 
+JNIEXPORT jboolean BRIDGE(clearLayerAt)(JNIEnv *, jobject, jint index)
+{
+    return edit([&] { return g_core.clearLayerAt(index); });
+}
+
 JNIEXPORT jboolean BRIDGE(duplicateLayer)(JNIEnv *env, jobject, jint index, jstring name, jobjectArray textLayers)
 {
     if (!textLayers) return JNI_FALSE;
@@ -755,6 +760,11 @@ JNIEXPORT jboolean BRIDGE(mergeDown)(JNIEnv *, jobject, jint index)
 JNIEXPORT jboolean BRIDGE(flipLayer)(JNIEnv *, jobject, jboolean horizontal)
 {
     return edit([&] { return g_core.flipLayer(horizontal); });
+}
+
+JNIEXPORT jboolean BRIDGE(flipLayerAt)(JNIEnv *, jobject, jint index, jboolean horizontal)
+{
+    return edit([&] { return g_core.flipLayerAt(index, horizontal); });
 }
 
 JNIEXPORT jboolean BRIDGE(flipCanvas)(JNIEnv *, jobject, jboolean horizontal)
