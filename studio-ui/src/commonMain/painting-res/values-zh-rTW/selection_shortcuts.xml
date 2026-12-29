@@ -10,4 +10,5 @@
     <string name="shortcut_def_selection_lasso_undo">撤銷套索上一個點</string>
     <string name="shortcut_def_selection_lasso_finish">完成多段套索</string>
     <string name="shortcut_def_selection_lasso_cancel">取消多段套索</string>
+    <string name="shortcut_def_selection_erase">擦除選區內的畫素</string>
 </resources>

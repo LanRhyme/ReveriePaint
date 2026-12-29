@@ -5030,7 +5030,6 @@
     <string name="shortcut_def_layer_pick">ペン先の下のレイヤーを選択</string>
     <string name="shortcut_def_layer_opacity_inc">レイヤーの不透明度を 10% 上げる</string>
     <string name="shortcut_def_layer_opacity_dec">レイヤーの不透明度を 10% 下げる</string>
-    <string name="shortcut_def_selection_erase">選択範囲内のピクセルを消去</string>
     <string name="shortcut_def_selection_replace">選択範囲を置き換え</string>
     <string name="shortcut_def_selection_add">選択範囲に追加</string>
     <string name="shortcut_def_selection_sub">選択範囲から削除</string>

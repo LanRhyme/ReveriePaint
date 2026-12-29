@@ -31,7 +31,6 @@ internal fun StudioSelectionPanel(
     onSelectionModifiers: ((SelectionOptions) -> Unit)? = null,
 ) {
     val lasso = state.lasso
-    val hasSelection = state.document.selection != null
     val saved = state.savedSelections
     StudioToolPanel(state, { saved.panelOffset }, { saved.panelOffset = it }) {
         if (lasso.count > 0 && onLasso != null) {
@@ -60,8 +59,8 @@ internal fun StudioSelectionPanel(
                     mode = state.selectionMode,
                     onMode = { state.selectionMode = it },
                     onInvert = { onCommand(Command.InvertSelection) },
-                    canErase = hasSelection && state.available(Command.Clear),
-                    onErase = { if (state.document.selection != null) onCommand(Command.Clear) },
+                    canErase = state.available(Command.EraseSelection),
+                    onErase = { onCommand(Command.EraseSelection) },
                     onDeselect = { onCommand(Command.Deselect) },
                     onCopyOrCut = { cut, newLayer ->
                         if (state.document.selection == null) saved.selectionRequired()

@@ -10,4 +10,5 @@
     <string name="shortcut_def_selection_lasso_undo">Undo Last Lasso Point</string>
     <string name="shortcut_def_selection_lasso_finish">Finish Multi Lasso</string>
     <string name="shortcut_def_selection_lasso_cancel">Cancel Multi Lasso</string>
+    <string name="shortcut_def_selection_erase">Erase selected pixels</string>
 </resources>

@@ -1244,11 +1244,24 @@ internal class DesktopSession(
                 val mode = if (command == Command.SelectAll) 0 else state.selectionMode
                 layer(LayerEdit.FromLayer(state.document.active, mode))
             }
-            Command.Clear -> {
+            Command.Clear, Command.EraseSelection -> {
+                val erase = command == Command.EraseSelection
+                if (erase && !state.available(command)) return
                 val target = PixelTarget(state.document.current, publishedSelectionRevision)
                 edit {
                     // Never turn a stale erase-selection request into a whole-layer clear.
-                    if (!target.matches(workerDocument)) return@edit true
+                    val doc = workerDocument ?: return@edit true
+                    if (!target.matches(doc)) return@edit true
+                    if (erase) {
+                        if (doc.selection == null) return@edit true
+                        // Mask erasure restores white. The ink bounds query only accepts paint planes.
+                        if (doc.current?.node?.maskSelected == false &&
+                            Core.transformBounds(intArrayOf(doc.active), TransformSelection.Cut.code) == null
+                        ) {
+                            publish { state.actions.emptyEraseSelection() }
+                            return@edit true
+                        }
+                    }
                     Core.clearLayer()
                 }
             }

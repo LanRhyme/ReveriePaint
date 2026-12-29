@@ -5179,7 +5179,6 @@
     <string name="shortcut_def_layer_pick">Pick layer under pen</string>
     <string name="shortcut_def_layer_opacity_inc">Increase layer opacity by 10%</string>
     <string name="shortcut_def_layer_opacity_dec">Decrease layer opacity by 10%</string>
-    <string name="shortcut_def_selection_erase">Erase selected pixels</string>
     <string name="shortcut_def_selection_replace">Replace selection</string>
     <string name="shortcut_def_selection_add">Add to selection</string>
     <string name="shortcut_def_selection_sub">Subtract from selection</string>

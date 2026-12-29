@@ -890,6 +890,53 @@ class StudioCanvasTest {
         }
     }
 
+    @Test fun colorSelectionFlashesTheDocumentSeedOnTapAndDragReleaseOnly() {
+        state.tool = StudioTool.MagicWand
+        ImageComposeScene(900, 700, Density(1f)) {
+            StudioCanvas(state, input, { drawRect(Color.Black) })
+        }.withScene { scene ->
+            fun frame(): PixelMap {
+                Snapshot.sendApplyNotifications()
+                return scene.render(System.nanoTime()).use { it.toComposeImageBitmap().toPixelMap() }
+            }
+            frame()
+            state.viewport.reset(actual = true)
+            frame()
+            scene.primaryMouse(PointerEventType.Press)
+            assertEquals(Color.Black, frame()[456, 350])
+            scene.primaryMouse(PointerEventType.Release)
+            val tap = frame()
+            assertTrue(tap[456, 350].red in 0.8f..0.9f)
+            assertEquals(Color.Black, tap[450, 350])
+
+            state.tool = StudioTool.SelectSimilar
+            scene.primaryMouse(PointerEventType.Press, 40f)
+            scene.primaryMouse(PointerEventType.Move, 60f)
+            scene.primaryMouse(PointerEventType.Release, 80f)
+            val drag = frame()
+            assertTrue(drag[496, 350].red in 0.8f..0.9f)
+            assertEquals(Color.Black, drag[536, 350])
+            assertEquals(Color.Black, drag[456, 350])
+            state.viewport.pan(20f, 0f)
+            assertTrue(frame()[516, 350].red > .8f)
+            val start = System.nanoTime()
+            while (frame()[516, 350] != Color.Black && System.nanoTime() - start < 2_000_000_000L) {
+                Thread.sleep(25)
+            }
+            assertEquals(Color.Black, frame()[516, 350])
+            scene.primaryMouse(PointerEventType.Press)
+            scene.primaryMouse(PointerEventType.Move, 20f)
+            state.busy = true
+            scene.primaryMouse(PointerEventType.Release, 20f)
+            state.busy = false
+            assertEquals(Color.Black, frame()[456, 350])
+            state.tool = StudioTool.Fill
+            scene.primaryMouse(PointerEventType.Press)
+            scene.primaryMouse(PointerEventType.Release)
+            assertEquals(Color.Black, frame()[456, 350])
+        }
+    }
+
     @Test fun horizontalToleranceChangesReachMoveBeforeReleaseAndRestoreBeforeCancellation() {
         state.tool = StudioTool.MagicWand
         val previews = mutableListOf<Int>()

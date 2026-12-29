@@ -122,6 +122,7 @@ enum class Command(
     CancelLasso("selection_lasso_cancel", Res.string.shortcut_def_selection_lasso_cancel),
     Deselect("deselect", Res.string.selection_none, "Ctrl+D"),
     InvertSelection("invert_selection", Res.string.selection_invert, "Ctrl+Shift+I"),
+    EraseSelection("selection_erase", Res.string.shortcut_def_selection_erase),
     CopySelectionNew("selection_copy_new", Res.string.selection_copy_new),
     CutSelectionNew("selection_cut_new", Res.string.selection_cut_new),
     CopySelectionHere("selection_copy_cur", Res.string.selection_copy_cur),
@@ -766,6 +767,8 @@ class StudioState {
         Command.SaveSelection -> document.selection != null && !lasso.active
         Command.InvertSelection -> document.width > 0 && !lasso.active
         Command.Deselect -> document.selection != null
+        Command.EraseSelection -> document.selection != null && document.editable &&
+            document.current?.targetAlphaLocked == false
         Command.CopySelectionNew, Command.CutSelectionNew,
         Command.CopySelectionHere, Command.CutSelectionHere ->
             document.selection != null && document.editable && document.current?.targetAlphaLocked == false &&

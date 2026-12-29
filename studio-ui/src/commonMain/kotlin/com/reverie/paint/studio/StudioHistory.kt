@@ -18,8 +18,9 @@ import top.reverienook.revo.ui.RevoTheme
 
 /** All canvas actions share one transient message, including when the same action is repeated. */
 class StudioActions {
-    internal var message by mutableStateOf<StringResource?>(null)
-    internal var icon by mutableStateOf<DrawableResource?>(null)
+    var message by mutableStateOf<StringResource?>(null)
+        internal set
+    var icon by mutableStateOf<DrawableResource?>(null)
         private set
     internal var revision by mutableLongStateOf(0L)
         private set
@@ -31,6 +32,8 @@ class StudioActions {
     }
 
     fun emptySelection() = show(Res.string.toast_selection_empty_pixels, Res.drawable.ic_lasso)
+
+    fun emptyEraseSelection() = show(Res.string.toast_selection_empty_pixels, Res.drawable.ic_erase)
 
     fun copyOverlaps() = show(Res.string.toast_transform_copy_overlaps, Res.drawable.ic_copy)
 

@@ -29,6 +29,7 @@ import com.reverie.paint.model.computeEyedropperOffsetXDp
 import com.reverie.paint.model.computeEyedropperOffsetYDp
 import com.reverie.paint.studio.home.canvasBackdrop
 import com.reverie.paint.studio.home.rememberCanvasGrid
+import kotlinx.coroutines.delay
 import top.reverienook.revo.ui.RevoTheme
 import kotlin.time.TimeSource
 
@@ -106,6 +107,14 @@ fun StudioCanvas(
     val loupeLabel = rememberLoupeLabel(state.sampling.picker)
     val enclosure = input.enclosePreview?.takeIf { it.document === state.document }
     val selectionOverlay = rememberSelectionOverlay(state, edit != null, enclosure != null)
+    // Confirm the seed immediately, even when the worker has not yet returned a contour.
+    val wandFlash = remember(state, input) { mutableStateOf<Offset?>(null) }
+    wandFlash.value?.let { seed ->
+        LaunchedEffect(wandFlash, seed) {
+            delay(450)
+            wandFlash.value = null
+        }
+    }
     val gradientStops = remember(state) {
         derivedStateOf {
             val gradient = state.gradient
@@ -151,7 +160,7 @@ fun StudioCanvas(
                 viewport.resize(it.width, it.height, state.document.width, state.document.height, display.fitToEdges)
             }
             .then(
-                if (edit == null) Modifier.pointerHoverIcon(cursor).canvasInput(state, input, brushCursor)
+                if (edit == null) Modifier.pointerHoverIcon(cursor).canvasInput(state, input, brushCursor, wandFlash)
                 else Modifier,
             ),
     ) {
@@ -208,6 +217,9 @@ fun StudioCanvas(
                 )
             }
             selectionOverlay?.draw(this, state, enclosure?.outline(), accent)
+            wandFlash.value?.let { seed ->
+                drawCircle(Color.White.copy(alpha = .85f), 6.dp.toPx(), seed, style = Stroke(3.dp.toPx()))
+            }
         }
         if (edit != null) return@Canvas
         if (state.quickShape.active) drawQuickShapeHandles(state, accent, panelColor)
@@ -293,7 +305,9 @@ private fun StudioSampling.pickerOffset(density: Float) = Offset(
     computeEyedropperOffsetYDp(offset, loupe) * density,
 )
 
-private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor: StudioBrushCursor): Modifier =
+private fun Modifier.canvasInput(
+    state: StudioState, input: CanvasInput, cursor: StudioBrushCursor, wandFlash: MutableState<Offset?>,
+): Modifier =
     pointerInput(state, input) {
         val doc = FloatArray(2)
         val viewport = state.viewport
@@ -306,6 +320,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
         var last = Offset.Zero
         var pressure = 1f
         var adjusting = false
+        var wandSeed: Offset? = null
         val pinch = QuickShapeViewportGesture()
         var navigatingShape = false
         var pickOffset = Offset.Unspecified
@@ -513,6 +528,7 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                                 doc[0] >= 0 && doc[1] >= 0 &&
                                 doc[0] < state.document.width && doc[1] < state.document.height
                             if (adjusting) {
+                                wandSeed = if (fill) null else Offset(doc[0], doc[1])
                                 val value = if (fill) state.sampling.fill.tolerance else state.selectionOptions.tolerance
                                 state.toleranceDrag.begin(point, value, fill)
                             }
@@ -579,7 +595,13 @@ private fun Modifier.canvasInput(state: StudioState, input: CanvasInput, cursor:
                     }
                     if (change.changedToUp()) {
                         if (gesture == Gesture.Draw) {
-                            if (adjusting) state.toleranceDrag.finish()
+                            if (adjusting) {
+                                val drag = state.toleranceDrag
+                                if (wandSeed != null && (drag.pendingColorTap || drag.visible)) {
+                                    wandFlash.value = wandSeed
+                                }
+                                drag.finish()
+                            }
                             input.up()
                         }
                         state.keyboard.up()

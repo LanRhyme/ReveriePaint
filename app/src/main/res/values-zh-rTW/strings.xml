@@ -5027,7 +5027,6 @@
     <string name="shortcut_def_layer_pick">選取筆尖下方的圖層</string>
     <string name="shortcut_def_layer_opacity_inc">圖層不透明度增加 10%</string>
     <string name="shortcut_def_layer_opacity_dec">圖層不透明度降低 10%</string>
-    <string name="shortcut_def_selection_erase">擦除選區內的畫素</string>
     <string name="shortcut_def_selection_replace">替換選區</string>
     <string name="shortcut_def_selection_add">新增到選區</string>
     <string name="shortcut_def_selection_sub">從選區減去</string>

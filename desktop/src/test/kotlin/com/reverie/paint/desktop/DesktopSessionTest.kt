@@ -39,6 +39,8 @@ import com.reverie.paint.studio.resources.file_error
 import com.reverie.paint.studio.resources.file_issue_changed
 import com.reverie.paint.studio.resources.gallery_copy_files_failed
 import com.reverie.paint.studio.resources.gallery_files_copied
+import com.reverie.paint.studio.resources.ic_erase
+import com.reverie.paint.studio.resources.toast_selection_empty_pixels
 import com.reverie.paint.studio.resources.shortcut_clipboard_unavailable
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.readNamedGradient
@@ -4861,6 +4863,28 @@ class DesktopSessionTest {
         }
         waitForIo()
         edit {} // Drain non-exclusive edits as well.
+    }
+
+    @Test
+    fun eraseSelectionReportsEmptyInkWithoutChangingHistoryOrClearingTheLayer() {
+        prepareSelectionErase()
+        val region = assertNotNull(state.document.selection)
+        edit { controller.execute(Command.EraseSelection) }
+        assertEquals(0, pixel(10, 10))
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        assertNotEquals(Res.string.toast_selection_empty_pixels, state.actions.message)
+        edit { controller.execute(Command.EraseSelection) }
+        assertEquals(Res.string.toast_selection_empty_pixels, state.actions.message)
+        assertEquals(Res.drawable.ic_erase, state.actions.icon)
+        assertEquals(region, state.document.selection)
+        edit { command(Command.Undo) }
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        edit { command(Command.Deselect) }
+        assertFalse(state.available(Command.EraseSelection))
+        edit { command(Command.EraseSelection) }
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        edit { command(Command.Clear) }
+        assertEquals(0, pixel(2, 2))
     }
 
     @Test
