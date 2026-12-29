@@ -20,7 +20,7 @@ class PaintingPluralTest {
             val labels = mutableMapOf<String, String>()
             val scene = ImageComposeScene(80, 80) {
                 for ((name, counter) in Res.allPluralStringResources) {
-                    labels[name] = paintingPlural(counter, 3, 3, 7)
+                    labels[name] = paintingPlural(counter, 3, 3, 7, "1.5")
                 }
             }
             try {
@@ -31,8 +31,9 @@ class PaintingPluralTest {
                 assertEquals("3 轴镜像 (7 瓣)", labels["guide_symmetry_rays_mirrored_format"])
                 assertEquals("3 段", labels["selection_count_segments"])
                 assertEquals("3 DPI · 7层", labels["create_preset_stat_format"])
+                assertEquals("共 3 / 7 个快照 · 占用 1.5 MB", labels["auto_save_history_stats_with_limit"])
                 for ((key, label) in labels) {
-                    assertTrue("3" in label && "%1" !in label && "%2" !in label, key)
+                    assertTrue("3" in label && "%1" !in label && "%2" !in label && "%3" !in label, key)
                 }
             } finally {
                 scene.close()
