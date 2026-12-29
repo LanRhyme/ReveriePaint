@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.17.2] - 2026-12-29
+
+**v1.17.2 Hotfix** — This update fixes a crash on scrollable screens
+
+### Bug Fixes
+- **Settings and notices** — Fixed a crash that could occur when a button or value wrapped below its label in a scrolling list
+
 ## [v1.17.1] - 2026-12-27
 
 ### Features
