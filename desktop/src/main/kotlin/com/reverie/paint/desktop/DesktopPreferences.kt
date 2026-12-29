@@ -401,7 +401,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.canvasMenu.restore(read(CanvasEditAction.PREFERENCE_KEY))
         state.sampling.doubleTapAction = CanvasDoubleTap.fromId(read(CANVAS_DOUBLE_TAP_ACTION))
             ?: CanvasDoubleTap.SelectLayer
-        val bindings = GestureConfig.multiFingerBindings(read(CANVAS_MULTI_FINGER_ACTIONS))
+        val bindings = GestureConfig.desktopBindings(read(CANVAS_MULTI_FINGER_ACTIONS))
         state.sampling.multiFinger = GestureConfig(GestureConfig.DEFAULT_TRIGGER_MAPPINGS + bindings)
         state.sampling.continuousUndo = read(GESTURE_CONTINUOUS_UNDO)?.toBooleanStrictOrNull()
             ?: read("gestureContinuousUndo")?.toBooleanStrictOrNull() ?: true
@@ -659,7 +659,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty(CANVAS_LONG_PRESS_ACTION, state.sampling.longPressAction.id)
             setProperty(CanvasEditAction.PREFERENCE_KEY, state.canvasMenu.encode())
             setProperty(CANVAS_DOUBLE_TAP_ACTION, state.sampling.doubleTapAction.id)
-            setProperty(CANVAS_MULTI_FINGER_ACTIONS, state.sampling.multiFinger.serializeMultiFingerBindings())
+            setProperty(CANVAS_MULTI_FINGER_ACTIONS, state.sampling.multiFinger.serializeDesktopBindings())
             setProperty(GESTURE_CONTINUOUS_UNDO, state.sampling.continuousUndo.toString())
             setProperty(BRUSH_SLIDE_ADJUST_ENABLED, state.sampling.brushSlideAdjustEnabled.toString())
             setProperty("long_press_eyedropper_enabled", state.sampling.longPressEnabled.toString())

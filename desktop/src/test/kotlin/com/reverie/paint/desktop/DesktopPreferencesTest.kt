@@ -252,6 +252,32 @@ class DesktopPreferencesTest {
         assertEquals(CanvasLongPress.Eyedropper, partial.sampling.longPressAction)
     }
 
+    @Test fun legacyTouchSlideSurvivesRestartWithoutDuplicatingSingleFingerPreferences() {
+        val key = CANVAS_MULTI_FINGER_ACTIONS
+        val slide = GestureTrigger.SINGLE_FINGER_TOUCH_SLIDE
+        file.writeText("version=1\n$key=three_finger_swipe_down:none;quick_menu:single_finger_touch_slide\n")
+        val prefs = DesktopPreferences(root)
+        val state = StudioState().also(prefs::restore)
+        assertEquals(slide, state.sampling.multiFinger.getTrigger(GestureAction.QUICK_MENU))
+        state.sampling.doubleTapAction = CanvasDoubleTap.None
+        fun saved(): String {
+            prefs.save(state)
+            val data = Properties().apply { file.inputStream().use { load(it) } }
+            val reopened = StudioState().also(DesktopPreferences(root)::restore)
+            assertEquals(state.sampling.multiFinger, reopened.sampling.multiFinger)
+            assertEquals(CanvasDoubleTap.None, reopened.sampling.doubleTapAction)
+            return data.getProperty(key)
+        }
+        val enabled = saved()
+        assertContains(enabled, "single_finger_touch_slide:quick_menu")
+        assertFalse("single_finger_double_tap" in enabled)
+        assertFalse("single_finger_long_press" in enabled)
+        state.sampling.multiFinger = state.sampling.multiFinger.withTriggerMapping(slide, GestureAction.NONE)
+        assertContains(saved(), "single_finger_touch_slide:none")
+        state.sampling.multiFinger = GestureConfig()
+        assertEquals(GestureConfig().serializeMultiFingerBindings(), saved())
+    }
+
     @Test fun olderTapOnlyPreferencesGainAndroidDefaultsAndNewRowsSurviveRestart() {
         val old = "two_finger_tap:none;two_finger_double_tap:none;three_finger_tap:redo;" +
             "three_finger_double_tap:none;four_finger_tap:fullscreen"

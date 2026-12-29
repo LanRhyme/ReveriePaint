@@ -299,6 +299,46 @@ class DesktopSettingsBackupTest {
         assertEquals(5, reopened.sampling.sensitivity)
     }
 
+    @Test fun legacySlideBackupsKeepExplicitDisablesAndPreferValidAndroidEntries() {
+        val target = StudioState()
+        val slide = GestureTrigger.SINGLE_FINGER_TOUCH_SLIDE
+        val key = CANVAS_MULTI_FINGER_ACTIONS
+        fun restore(vararg entries: Pair<String, Any>): GestureConfig {
+            val plan = PreparedSettingsBackup(SettingsBackup(settings = mapOf(*entries)))
+            assertEquals(setOf(SETTINGS_LAYOUT), plan.categories)
+            plan.apply(plan.categories, target, DesktopPreferences(root))
+            return target.sampling.multiFinger
+        }
+        val enabled = restore(
+            key to "single_finger_touch_slide:none",
+            "gestureConfig" to "three_finger_swipe_down:none;quick_menu:single_finger_touch_slide",
+        )
+        assertEquals(slide, enabled.getTrigger(GestureAction.QUICK_MENU))
+        assertEquals(enabled, restore("gestureConfig" to "single_finger_touch_slide:undo;two_finger_tap:undo"))
+        assertEquals(enabled, restore(key to "three_finger_tap:redo"))
+        fun roundTrip(expected: GestureConfig) {
+            val backup = target.captureSettingsBackup(emptyList())
+            file.outputStream().use { backup.write(it, setOf(SETTINGS_LAYOUT)) }
+            val decoded = SettingsBackup.read(file)
+            assertFalse("gestureConfig" in decoded.settings)
+            assertEquals(expected.serializeDesktopBindings(), decoded.settings[key])
+            val next = StudioState()
+            PreparedSettingsBackup(decoded).apply(setOf(SETTINGS_LAYOUT), next, DesktopPreferences(root))
+            assertEquals(expected, next.sampling.multiFinger)
+        }
+        roundTrip(enabled)
+        val disabled = restore(
+            key to "single_finger_touch_slide:quick_menu",
+            "gestureConfig" to "single_finger_touch_slide:none",
+        )
+        assertEquals(GestureAction.NONE, disabled.triggerMappings[slide])
+        roundTrip(disabled)
+        assertEquals(enabled, restore(
+            key to "single_finger_touch_slide:quick_menu",
+            "gestureConfig" to "single_finger_touch_slide:future",
+        ))
+    }
+
     @Test fun androidGestureSwitchesAndLegacyFallbacksDoNotReplaceUnrelatedMappings() {
         val target = StudioState()
         fun restore(vararg entries: Pair<String, Any>): GestureConfig {

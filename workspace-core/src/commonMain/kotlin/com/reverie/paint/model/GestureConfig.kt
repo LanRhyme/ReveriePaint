@@ -142,6 +142,14 @@ data class GestureConfig(
     fun serializeMultiFingerBindings(): String =
         copy(triggerMappings = triggerMappings.filterKeys { it in MULTI_FINGER_TRIGGERS }).serialize()
 
+    /** Retain an explicit legacy slide binding without adding it to the gesture picker. */
+    fun serializeDesktopBindings(): String = copy(
+        triggerMappings = triggerMappings.filter { (trigger, action) ->
+            trigger in MULTI_FINGER_TRIGGERS ||
+                trigger == GestureTrigger.SINGLE_FINGER_TOUCH_SLIDE && action in TOUCH_SLIDE_ACTIONS
+        },
+    ).serialize()
+
     companion object {
         val PRIMARY_TRIGGERS: List<GestureTrigger> = listOf(
             GestureTrigger.TWO_FINGER_TAP,
@@ -379,13 +387,25 @@ data class GestureConfig(
             return GestureConfig(map)
         }
 
+        private val TOUCH_SLIDE_ACTIONS = listOf(GestureAction.QUICK_MENU, GestureAction.NONE)
+
+        fun multiFingerBindings(serialized: String?): Map<GestureTrigger, GestureAction> =
+            readBindings(serialized, includeTouchSlide = false)
+
+        fun desktopBindings(serialized: String?): Map<GestureTrigger, GestureAction> =
+            readBindings(serialized, includeTouchSlide = true)
+
         /** Partial restores must leave missing, unknown and unsupported bindings untouched. */
-        fun multiFingerBindings(serialized: String?): Map<GestureTrigger, GestureAction> = buildMap {
+        private fun readBindings(
+            serialized: String?, includeTouchSlide: Boolean,
+        ): Map<GestureTrigger, GestureAction> = buildMap {
             forEachBinding(serialized) { trigger, actionId ->
-                if (trigger in MULTI_FINGER_TRIGGERS) {
-                    val supported = TRIGGER_SUPPORTED_ACTIONS.getValue(trigger)
-                    supported.firstOrNull { it.id == actionId }?.let { put(trigger, it) }
+                val supported = when {
+                    trigger in MULTI_FINGER_TRIGGERS -> TRIGGER_SUPPORTED_ACTIONS.getValue(trigger)
+                    includeTouchSlide && trigger == GestureTrigger.SINGLE_FINGER_TOUCH_SLIDE -> TOUCH_SLIDE_ACTIONS
+                    else -> return@forEachBinding
                 }
+                supported.firstOrNull { it.id == actionId }?.let { put(trigger, it) }
             }
         }
 

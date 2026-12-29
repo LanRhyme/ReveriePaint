@@ -32,6 +32,44 @@ class MultiFingerGestureConfigTest {
         }
     }
 
+    @Test fun legacySlideIsOptionalAndDoesNotExpandThePickerOrTheMultiFingerBindings() {
+        val defaults = GestureConfig()
+        assertEquals(11, GestureConfig.PRIMARY_TRIGGERS.size)
+        assertFalse(SINGLE_FINGER_TOUCH_SLIDE in GestureConfig.PRIMARY_TRIGGERS)
+        assertFalse(SINGLE_FINGER_TOUCH_SLIDE in GestureConfig.TRIGGER_SUPPORTED_ACTIONS)
+        assertEquals(defaults.serializeMultiFingerBindings(), defaults.serializeDesktopBindings())
+        for (action in listOf(GestureAction.QUICK_MENU, GestureAction.NONE)) {
+            val config = defaults.withTriggerMapping(SINGLE_FINGER_TOUCH_SLIDE, action)
+            val encoded = config.serializeDesktopBindings()
+            assertEquals(action, GestureConfig.desktopBindings(encoded)[SINGLE_FINGER_TOUCH_SLIDE])
+            assertFalse(SINGLE_FINGER_TOUCH_SLIDE in GestureConfig.multiFingerBindings(encoded))
+            assertEquals(defaults.serializeMultiFingerBindings(), config.serializeMultiFingerBindings())
+        }
+        val unsupported = defaults.withTriggerMapping(SINGLE_FINGER_TOUCH_SLIDE, GestureAction.UNDO)
+        assertEquals(defaults.serializeDesktopBindings(), unsupported.serializeDesktopBindings())
+    }
+
+    @Test fun legacySlideRestoresOnlySupportedActionsAndKeepsAndroidFirstTriggerPriority() {
+        val slide = SINGLE_FINGER_TOUCH_SLIDE
+        val reverse = "quick_menu:single_finger_touch_slide"
+        val malformed = "single_finger_touch_slide:undo;single_finger_touch_slide:unknown;" +
+            "single_finger_touch_slide:quick_menu:extra;quick_menu:three_finger_swipe_up;single_finger_long_press:none"
+        assertTrue(GestureConfig.desktopBindings(malformed).isEmpty())
+        assertEquals(mapOf(slide to GestureAction.QUICK_MENU), GestureConfig.desktopBindings("$reverse;$malformed"))
+        val disabled = "$reverse;single_finger_touch_slide:none;$malformed"
+        assertEquals(mapOf(slide to GestureAction.NONE), GestureConfig.desktopBindings(disabled))
+        fun restored(encoded: String) = GestureConfig(
+            GestureConfig.DEFAULT_TRIGGER_MAPPINGS + GestureConfig.desktopBindings(encoded),
+        )
+        // Reverse entries alone do not remove the earlier default three-finger shortcut.
+        assertEquals(THREE_FINGER_SWIPE_DOWN, restored(reverse).getTrigger(GestureAction.QUICK_MENU))
+        val old = GestureConfig().withMapping(GestureAction.QUICK_MENU, slide).first
+        assertEquals(old, restored(old.serialize()))
+        assertEquals(slide, restored("three_finger_swipe_down:none;$reverse").getTrigger(GestureAction.QUICK_MENU))
+        val conflict = old.withTriggerMapping(SINGLE_FINGER_LONG_PRESS, GestureAction.QUICK_MENU)
+        assertEquals(SINGLE_FINGER_LONG_PRESS, conflict.getTrigger(GestureAction.QUICK_MENU))
+    }
+
     @Test fun disablingATapReactivatesOnlyItsOwnSavedDoubleTapAndHold() {
         val config = GestureConfig()
             .withTriggerMapping(TWO_FINGER_DOUBLE_TAP, GestureAction.RESET_ROTATION)

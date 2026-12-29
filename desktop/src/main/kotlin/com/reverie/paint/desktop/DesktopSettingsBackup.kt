@@ -88,7 +88,7 @@ internal fun StudioState.captureSettingsBackup(
         // Android restores gestureConfig as a whole. Never replace it with a partial map.
         CANVAS_LONG_PRESS_ACTION to sampling.longPressAction.id,
         CANVAS_DOUBLE_TAP_ACTION to sampling.doubleTapAction.id,
-        CANVAS_MULTI_FINGER_ACTIONS to sampling.multiFinger.serializeMultiFingerBindings(),
+        CANVAS_MULTI_FINGER_ACTIONS to sampling.multiFinger.serializeDesktopBindings(),
         "gestureContinuousUndo" to sampling.continuousUndo,
         BRUSH_SLIDE_ADJUST_ENABLED to sampling.brushSlideAdjustEnabled,
         CanvasEditAction.PREFERENCE_KEY to canvasMenu.encode(),
@@ -155,7 +155,7 @@ private fun Map<String, Any>.androidGestureBinding(trigger: String): String? =
         }
     }?.lastOrNull()
 
-private fun restoredMultiFinger(values: Map<String, Any>): Map<GestureTrigger, GestureAction> = buildMap {
+private fun restoredCanvasBindings(values: Map<String, Any>): Map<GestureTrigger, GestureAction> = buildMap {
     val android = values["gestureConfig"] as? String
     // Android only reads the old switches when the whole gesture map is absent.
     if (android.isNullOrBlank()) {
@@ -168,8 +168,8 @@ private fun restoredMultiFinger(values: Map<String, Any>): Map<GestureTrigger, G
         legacySwitch("gestureQuickPinchFit", GestureTrigger.QUICK_PINCH)
         legacySwitch("gestureThreeFingerEditMenu", GestureTrigger.THREE_FINGER_SWIPE_DOWN)
     }
-    putAll(GestureConfig.multiFingerBindings(values[CANVAS_MULTI_FINGER_ACTIONS] as? String))
-    putAll(GestureConfig.multiFingerBindings(android))
+    putAll(GestureConfig.desktopBindings(values[CANVAS_MULTI_FINGER_ACTIONS] as? String))
+    putAll(GestureConfig.desktopBindings(android))
 }
 
 private fun restoredLongPress(values: Map<String, Any>): CanvasLongPress? {
@@ -278,7 +278,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
         }
         val sizes = backup.presets?.let { decodeCanvasPresets(it) }.orEmpty()
         val longPress = restoredLongPress(values)
-        val bindings = restoredMultiFinger(values)
+        val bindings = restoredCanvasBindings(values)
         val continuousUndo = values["gestureContinuousUndo"] as? Boolean
         val brushSlide = values[BRUSH_SLIDE_ADJUST_ENABLED] as? Boolean
         val menu = values[CanvasEditAction.PREFERENCE_KEY] as? String
