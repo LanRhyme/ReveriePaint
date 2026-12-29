@@ -42,6 +42,14 @@ internal class StudioKeyboard(private val state: StudioState) {
     private fun selected(tool: StudioTool) =
         state.tool == tool && (tool != StudioTool.LinearGradient || state.gradient.kind == 0)
 
+    // A held Escape must not repeat from switching to the brush into leaving the document.
+    fun beginCanvasBack(): Boolean {
+        if (last == Key.Escape) return false
+        last = Key.Escape
+        lastAction = null
+        return true
+    }
+
     fun accept(key: Key, action: StudioAction, time: Long = now, nativeTime: Long? = null): Boolean {
         if (resizing && action != Command.Close) return false
         if (contact && (action == InkAction.ToggleEraser || action == InkAction.EraserMode ||

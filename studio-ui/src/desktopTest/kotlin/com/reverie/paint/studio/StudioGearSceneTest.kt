@@ -3,6 +3,7 @@
 
 package com.reverie.paint.studio
 
+import com.reverie.paint.model.BackKeyAction
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
@@ -154,6 +155,7 @@ class StudioGearSceneTest {
         assertEquals(.525f, state.speedPressureInfluence, .00001f)
     }
 
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
     @Test fun allLayoutsOpenTheThreeTabsAndRetainTheNestedMenu() {
         for (mode in WorkspaceMode.entries) {
             val state = StudioState().apply {
@@ -201,13 +203,18 @@ class StudioGearSceneTest {
                     scene.render(frame++ * 40_000_000L).close()
                 }
             }
-            fun find(label: String, descriptionOnly: Boolean = false): SemanticsNode {
+            fun find(label: String, descriptionOnly: Boolean = false, radio: Boolean = false): SemanticsNode {
                 fun visit(node: SemanticsNode): SemanticsNode? {
                     val config = node.config
                     val textMatches = config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true
                     if ((!descriptionOnly && textMatches) ||
                         config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
-                    ) return node
+                    ) {
+                        if (!radio || generateSequence(node) { it.parent }.any {
+                                it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton
+                            }
+                        ) return node
+                    }
                     return node.children.firstNotNullOfOrNull(::visit)
                 }
                 return assertNotNull(scene.semanticsOwners.firstNotNullOfOrNull { visit(it.rootSemanticsNode) }, label)
@@ -247,8 +254,8 @@ class StudioGearSceneTest {
                 assertTrue(assertNotNull(slider.config[SemanticsActions.SetProgress].action)(amount))
                 render()
             }
-            fun clickText(label: String, descriptionOnly: Boolean = false) {
-                val action = generateSequence(find(label, descriptionOnly)) { it.parent }
+            fun clickText(label: String, descriptionOnly: Boolean = false, radio: Boolean = false) {
+                val action = generateSequence(find(label, descriptionOnly, radio)) { it.parent }
                     .firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }
                 assertTrue(assertNotNull(action, label)(), label)
                 render()
@@ -460,6 +467,14 @@ class StudioGearSceneTest {
                 clickText(runBlocking { getString(pan) }, descriptionOnly = true)
                 assertFalse(state.penModeSingleFingerPanEnabled)
                 assertTrue(state.penOnlyMode)
+                revealGesture(Res.string.settings_back_key_open_settings)
+                click(Res.string.settings_back_key_open_settings)
+                assertEquals(BackKeyAction.OPEN_SETTINGS, state.backKeyAction)
+                // The page's back arrow and this option both say "Back".
+                clickText(runBlocking { getString(Res.string.settings_back_key_exit) }, radio = true)
+                assertEquals(BackKeyAction.EXIT, state.backKeyAction)
+                click(Res.string.settings_back_key_none)
+                assertEquals(BackKeyAction.NONE, state.backKeyAction)
                 revealGesture(Res.string.settings_wheel_sensitivity)
                 adjust(Res.string.settings_wheel_sensitivity, 67f)
                 adjust(Res.string.settings_canvas_rotation_snap, 0f)
@@ -480,7 +495,12 @@ class StudioGearSceneTest {
                 click(Res.string.common_back)
                 click(Res.string.settings_stylus)
                 assertEquals(listOf(SettingsSubPage.STYLUS), settings)
-                click(Res.string.layout_menu)
+                state.backKeyAction = BackKeyAction.OPEN_SETTINGS
+                state.tool = StudioTool.Brush
+                assertTrue(studioKey(state, KeyEvent(Key.Escape, KeyEventType.KeyDown), false, {}, commands::add))
+                studioKey(state, KeyEvent(Key.Escape, KeyEventType.KeyUp), false, {}, commands::add)
+                render()
+                assertTrue(state.workspaceMenuOpen)
                 click(Res.string.plugin_more_actions)
                 assertTrue(state.workspaceMenuOpen)
                 click(Res.string.file_menu)

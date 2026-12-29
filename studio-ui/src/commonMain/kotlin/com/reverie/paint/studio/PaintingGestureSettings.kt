@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import com.reverie.paint.model.BackKeyAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -151,6 +152,8 @@ internal fun StudioGestureSettings(state: StudioState, back: () -> Unit) {
                     Res.string.settings_pen_mode_single_finger_pan_desc,
                     state.penModeSingleFingerPanEnabled, { state.penModeSingleFingerPanEnabled = it },
                 )
+                SettingsInnerDivider()
+                PaintingBackKeySelector(state.backKeyAction) { state.backKeyAction = it }
                 SettingsInnerDivider()
                 PaintingContinuousUndoSwitch(sampling.continuousUndo) { sampling.continuousUndo = it }
             }
@@ -451,6 +454,42 @@ private fun GestureSwitch(
             modifier = Modifier.semantics { contentDescription = label },
             checked = checked, onCheckedChange = onCheckedChange,
         )
+    }
+}
+
+@Composable
+fun PaintingBackKeySelector(selected: BackKeyAction, onSelect: (BackKeyAction) -> Unit) {
+    val colors = RevoTheme.colors
+    val scale = RevoTheme.corners.scale
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text(stringResource(Res.string.settings_back_key_title), color = colors.text, fontSize = 13.sp)
+        Text(stringResource(Res.string.settings_back_key_desc), color = colors.subText, fontSize = 11.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().height(32.dp).clip(RevoSmoothCornerShape(8.dp * scale))
+                .background(colors.panel).padding(2.dp).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            for (action in BackKeyAction.entries) {
+                val active = selected == action
+                val label = when (action) {
+                    BackKeyAction.NONE -> Res.string.settings_back_key_none
+                    BackKeyAction.OPEN_SETTINGS -> Res.string.settings_back_key_open_settings
+                    BackKeyAction.EXIT -> Res.string.settings_back_key_exit
+                }
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().clip(RevoSmoothCornerShape(6.dp * scale))
+                        .background(if (active) colors.accent else Color.Transparent)
+                        .selectable(active, role = Role.RadioButton) { onSelect(action) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(label), color = if (active) colors.onAccent else colors.subText,
+                        fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
     }
 }
 

@@ -5,4 +5,9 @@
     <string name="settings_pen_mode_single_finger_pan_desc">有効にするとスタイラスモード時に1本指でキャンバスをドラッグ移動できます。無効にするとパームリジェクションのため1本指のタッチ操作を無視します</string>
     <string name="setting_speed_pressure_finger_only_title">指・非筆圧ペンのみ有効</string>
     <string name="setting_speed_pressure_finger_only_desc">ハードウェア筆圧対応スタイラス使用時は実際の筆圧をそのまま使います</string>
+    <string name="settings_back_key_title">戻るキーの動作</string>
+    <string name="settings_back_key_desc">キャンバス上にパネルやダイアログが開いていない状態で、システムの戻るキーを押したときの動作</string>
+    <string name="settings_back_key_none">何もしない</string>
+    <string name="settings_back_key_open_settings">メニューを開く</string>
+    <string name="settings_back_key_exit">戻る(B)</string>
 </resources>

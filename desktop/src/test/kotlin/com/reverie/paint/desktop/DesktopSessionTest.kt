@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.model.BackKeyAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -4394,6 +4395,53 @@ class DesktopSessionTest {
             assertTrue(state.workspace.visible(reference))
             assertFalse(state.document.modified)
         }
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test
+    fun escapeClosesPanelThenReturnsToBrushBeforeAskingToLeaveAModifiedCanvas() {
+        fun down() = controller.key(KeyEvent(Key.Escape, KeyEventType.KeyDown))
+        fun up() = controller.key(KeyEvent(Key.Escape, KeyEventType.KeyUp))
+        edit {
+            session.down(80f, 45f, 1f, StudioTool.Brush)
+            session.move(120f, 45f, 1f)
+            session.up()
+        }
+        event {
+            assertTrue(state.document.modified)
+            assertFalse(down())
+            up()
+            state.backKeyAction = BackKeyAction.EXIT
+            state.tool = StudioTool.Fill
+            state.guidePanelOpen = true
+            assertTrue(down())
+            up()
+            assertFalse(state.guidePanelOpen)
+            assertEquals(StudioTool.Fill, state.tool)
+            state.editingText = true
+            assertFalse(down())
+            up()
+            state.editingText = false
+            assertFalse(controller.key(KeyEvent(Key.Escape, KeyEventType.KeyDown, isCtrlPressed = true)))
+            up()
+            assertEquals(StudioTool.Fill, state.tool)
+            assertTrue(down())
+            assertEquals(StudioTool.Brush, state.tool)
+            assertTrue(down()) // Auto-repeat must not skip the brush step.
+            up()
+        }
+        waitForIo()
+        assertNull(controller.modal)
+        event {
+            assertTrue(down())
+            up()
+        }
+        waitForIo()
+        assertIs<Modal.Unsaved>(controller.modal)
+        assertFalse(exited)
+        event { controller.modal = null }
+        assertTrue(controller.painting)
+        assertEquals(state.ink, pixel(120, 45))
     }
 
     @Test

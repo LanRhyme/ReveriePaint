@@ -805,6 +805,8 @@ class StudioState {
         set(value) { editorActive = value }
     internal val toolPopupCount = mutableIntStateOf(0)
     val toolPopupOpen get() = toolPopupCount.intValue > 0
+    var backKeyAction by mutableStateOf(BackKeyAction.NONE)
+    internal var openWorkspaceMenu: (() -> Unit)? = null
     var workspaceMenuOpen = false
         internal set
 

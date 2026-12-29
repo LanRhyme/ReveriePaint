@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.model.BackKeyAction
 import com.reverie.paint.studio.KritaTip
 import com.reverie.paint.studio.PresetDynamics
 import com.reverie.paint.studio.create.CanvasPresetItem
@@ -321,6 +322,20 @@ class DesktopPreferencesTest {
         val legacy = StudioState().also(DesktopPreferences(root)::restore).sampling
         assertFalse(legacy.continuousUndo)
         assertTrue(legacy.brushSlideAdjustEnabled)
+    }
+
+    @Test fun canvasBackDefaultsToNoActionAndKeepsTheAndroidIdsAcrossRestart() {
+        fun read() = StudioState().also(DesktopPreferences(root)::restore).backKeyAction
+        assertEquals(BackKeyAction.NONE, read())
+        file.writeText("version=1\nbackKeyAction=open_settings\n")
+        assertEquals(BackKeyAction.OPEN_SETTINGS, read())
+        file.writeText("version=1\nback_key_action=unknown\nbackKeyAction=exit\n")
+        assertEquals(BackKeyAction.NONE, read())
+        for (action in BackKeyAction.entries) {
+            DesktopPreferences(root).save(StudioState().apply { backKeyAction = action })
+            assertContains(file.readText(), "back_key_action=" + action.id)
+            assertEquals(action, read())
+        }
     }
 
     @Test fun longPressPickerKeepsTheLevelWhileDisabledAndBoundsInvalidPreferences() {

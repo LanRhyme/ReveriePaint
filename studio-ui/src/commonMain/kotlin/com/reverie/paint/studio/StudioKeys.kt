@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import com.reverie.paint.model.BackKeyAction
 import androidx.compose.ui.input.key.*
 import com.reverie.paint.studio.resources.*
 
@@ -70,8 +71,8 @@ fun studioKey(
             return true
         }
     }
-    if (event.key == Key.Escape && (drawing || state.keyboard.holding)) {
-        if (drawing) cancel()
+    if (event.key == Key.Escape && (drawing || state.quickShape.active || state.keyboard.holding)) {
+        if (drawing || state.quickShape.active) cancel()
         state.keyboard.cancel()
         return true
     }
@@ -100,6 +101,16 @@ fun studioKey(
         return true
     }
     if (drawing || state.busy) return false
+    if (event.key == Key.Escape && !event.isCtrlPressed && !event.isShiftPressed) {
+        if (!state.keyboard.beginCanvasBack()) return true
+        when {
+            state.tool != StudioTool.Brush -> state.tool = StudioTool.Brush
+            state.backKeyAction == BackKeyAction.OPEN_SETTINGS -> (state.openWorkspaceMenu ?: return false)()
+            state.backKeyAction == BackKeyAction.EXIT -> execute(Command.Home)
+            else -> return false
+        }
+        return true
+    }
     val key = event.studioChord() ?: return false
     val binding = state.shortcuts.owner(key) ?: return false
     // Resolve the shared action before tracking temporary key holds, like a directly bound shape.

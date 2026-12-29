@@ -5,4 +5,9 @@
     <string name="settings_pen_mode_single_finger_pan_desc">開啟後筆模式下可用單指拖拽平移畫布，關閉後單指觸控將被忽略以嚴格防誤觸</string>
     <string name="setting_speed_pressure_finger_only_title">僅對手指/無感壓筆生效</string>
     <string name="setting_speed_pressure_finger_only_desc">接入具備真實硬體感壓的觸控筆時，自動使用真實硬體感壓</string>
+    <string name="settings_back_key_title">返回鍵行為</string>
+    <string name="settings_back_key_desc">畫布上沒有開啟的面板或對話方塊時，按系統返回鍵執行的操作</string>
+    <string name="settings_back_key_none">無行為</string>
+    <string name="settings_back_key_open_settings">彈出選單</string>
+    <string name="settings_back_key_exit">返回</string>
 </resources>

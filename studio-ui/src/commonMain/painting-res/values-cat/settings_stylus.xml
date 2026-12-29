@@ -5,4 +5,9 @@
     <string name="settings_pen_mode_single_finger_pan_desc">开启后笔模式下单指能拖动画布，关掉后单指触控会被忽略，严格防误触喵</string>
     <string name="setting_speed_pressure_finger_only_title">仅对手指/无压感笔生效</string>
     <string name="setting_speed_pressure_finger_only_desc">接上有真压感的手写笔时会自动用回真实硬件压感喵</string>
+    <string name="settings_back_key_title">返回键行为</string>
+    <string name="settings_back_key_desc">画布上没有打开面板或对话框时，按系统返回键会做的事喵</string>
+    <string name="settings_back_key_none">无行为</string>
+    <string name="settings_back_key_open_settings">弹出菜单</string>
+    <string name="settings_back_key_exit">回去</string>
 </resources>

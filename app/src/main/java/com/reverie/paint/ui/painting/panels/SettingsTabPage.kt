@@ -65,7 +65,7 @@ import com.reverie.paint.studio.SettingsCard
 import com.reverie.paint.studio.SettingsGroupCard
 import com.reverie.paint.studio.SettingsInnerDivider
 import com.reverie.paint.core.*
-import com.reverie.paint.model.BackKeyAction
+import com.reverie.paint.studio.PaintingBackKeySelector
 import com.reverie.paint.studio.PaintingColorCompareSwitch
 import com.reverie.paint.studio.PaintingLongPressEyedropper
 import com.reverie.paint.studio.PaintingLoupeSettings
@@ -370,50 +370,7 @@ internal fun SettingsTabPage(
 
                         SettingsInnerDivider()
 
-                        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                            Text(
-                                stringResource(R.string.settings_back_key_title),
-                                color = colors.text,
-                                fontSize = 13.sp,
-                            )
-                            Text(
-                                stringResource(R.string.settings_back_key_desc),
-                                color = colors.subText,
-                                fontSize = 11.sp,
-                            )
-
-                            Spacer(Modifier.height(8.dp))
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(32.dp)
-                                    .clip(RevoTheme.corners.paintShape(8.dp))
-                                    .background(colors.panel)
-                                    .padding(2.dp),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                for (action in BackKeyAction.entries) {
-                                    val isSelected = vm.backKeyAction == action
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxHeight()
-                                            .clip(RevoTheme.corners.paintShape(6.dp))
-                                            .background(if (isSelected) colors.accent else Color.Transparent)
-                                            .clickable { vm.updateBackKeyAction(action) },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            stringResource(action.labelRes()),
-                                            color = if (isSelected) colors.onAccent else colors.subText,
-                                            fontSize = 11.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        PaintingBackKeySelector(vm.backKeyAction, vm::updateBackKeyAction)
 
                         SettingsInnerDivider()
 

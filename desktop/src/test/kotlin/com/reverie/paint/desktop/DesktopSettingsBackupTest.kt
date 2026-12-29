@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.model.BackKeyAction
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import com.reverie.paint.model.AuthorProfile
@@ -322,6 +323,7 @@ class DesktopSettingsBackupTest {
 
     @Test fun gestureActionsAndSensitivityRoundTripOnlyWithSettingsWithoutReplacingAndroidGestureBindings() {
         val original = StudioState().apply {
+            backKeyAction = BackKeyAction.OPEN_SETTINGS
             sampling.longPressAction = CanvasLongPress.RotateHold
             sampling.doubleTapAction = CanvasDoubleTap.ResetRotation
             sampling.multiFinger = GestureConfig()
@@ -345,6 +347,7 @@ class DesktopSettingsBackupTest {
             original.sampling.multiFinger.serializeMultiFingerBindings(),
             decoded.settings[CANVAS_MULTI_FINGER_ACTIONS],
         )
+        assertEquals("open_settings", decoded.settings["backKeyAction"])
         assertEquals(false, decoded.settings["gestureContinuousUndo"])
         assertEquals(false, decoded.settings["brush_slide_adjust_enabled"])
         assertFalse("gestureQuickPinchFit" in decoded.settings)
@@ -360,6 +363,7 @@ class DesktopSettingsBackupTest {
         assertEquals(CanvasLongPress.Eyedropper, target.sampling.longPressAction)
         assertEquals(CanvasDoubleTap.SelectLayer, target.sampling.doubleTapAction)
         assertEquals(GestureConfig(), target.sampling.multiFinger)
+        assertEquals(BackKeyAction.NONE, target.backKeyAction)
         assertTrue(target.sampling.continuousUndo)
         assertTrue(target.sampling.brushSlideAdjustEnabled)
         assertEquals(3, target.sampling.sensitivity)
@@ -367,6 +371,7 @@ class DesktopSettingsBackupTest {
         assertEquals(CanvasLongPress.RotateHold, target.sampling.longPressAction)
         assertEquals(CanvasDoubleTap.ResetRotation, target.sampling.doubleTapAction)
         assertEquals(original.sampling.multiFinger, target.sampling.multiFinger)
+        assertEquals(BackKeyAction.OPEN_SETTINGS, target.backKeyAction)
         assertFalse(target.sampling.continuousUndo)
         assertFalse(target.sampling.brushSlideAdjustEnabled)
         assertEquals(5, target.sampling.sensitivity)

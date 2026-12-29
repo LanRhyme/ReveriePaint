@@ -811,11 +811,6 @@
     <string name="settings_three_finger_redo_desc">キャンバスを3本指でタップして取り消した操作をやり直します</string>
     <string name="settings_quick_pinch_fit_title">クイックピンチインでキャンバスを画面に合わせる</string>
     <string name="settings_quick_pinch_fit_desc">2本指ですばやく内側にピンチすると、自動的に滑らかに中央配置され画面全体に収まります</string>
-    <string name="settings_back_key_title">戻るキーの動作</string>
-    <string name="settings_back_key_desc">キャンバス上にパネルやダイアログが開いていない状態で、システムの戻るキーを押したときの動作</string>
-    <string name="settings_back_key_none">何もしない</string>
-    <string name="settings_back_key_open_settings">メニューを開く</string>
-    <string name="settings_back_key_exit">戻る(B)</string>
     <string name="settings_allow_edge_back_title">画面端スワイプでの戻るを許可</string>
     <string name="settings_allow_edge_back_desc">有効にすると画面の左右端からのスワイプで戻ることができます。無効時または戻るキーが「何もしない」の場合は誤操作防止のため端のスワイプジェスチャーを除外します</string>
     <string name="settings_anim_speed_title">UIアニメーション速度</string>

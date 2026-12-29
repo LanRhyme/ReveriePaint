@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.model.BackKeyAction
 import com.reverie.paint.studio.resources.Res
 import com.reverie.paint.studio.resources.gradient_map_swatch_import_failed
 import com.reverie.paint.studio.resources.gradient_preset_read_error
@@ -92,6 +93,7 @@ internal const val CANVAS_LONG_PRESS_ACTION = "canvas_long_press_action"
 internal const val CANVAS_DOUBLE_TAP_ACTION = "canvas_double_tap_action"
 internal const val CANVAS_MULTI_FINGER_ACTIONS = "canvas_multi_finger_actions"
 internal const val BRUSH_SLIDE_ADJUST_ENABLED = "brush_slide_adjust_enabled"
+private const val BACK_KEY_ACTION = "back_key_action"
 private const val GESTURE_CONTINUOUS_UNDO = "gesture_continuous_undo"
 private const val SHORTCUTS = "shortcuts_v2"
 private const val SHORTCUT_DRAG_ACTIONS = "shortcut_drag_actions"
@@ -417,6 +419,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             ?: CanvasDoubleTap.SelectLayer
         val bindings = GestureConfig.desktopBindings(read(CANVAS_MULTI_FINGER_ACTIONS))
         state.sampling.multiFinger = GestureConfig(GestureConfig.DEFAULT_TRIGGER_MAPPINGS + bindings)
+        state.backKeyAction = BackKeyAction.fromId(read(BACK_KEY_ACTION) ?: read("backKeyAction"))
         state.sampling.continuousUndo = read(GESTURE_CONTINUOUS_UNDO)?.toBooleanStrictOrNull()
             ?: read("gestureContinuousUndo")?.toBooleanStrictOrNull() ?: true
         state.sampling.brushSlideAdjustEnabled = read(BRUSH_SLIDE_ADJUST_ENABLED)?.toBooleanStrictOrNull() ?: true
@@ -691,6 +694,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty(CanvasEditAction.PREFERENCE_KEY, state.canvasMenu.encode())
             setProperty(CANVAS_DOUBLE_TAP_ACTION, state.sampling.doubleTapAction.id)
             setProperty(CANVAS_MULTI_FINGER_ACTIONS, state.sampling.multiFinger.serializeDesktopBindings())
+            setProperty(BACK_KEY_ACTION, state.backKeyAction.id)
             setProperty(GESTURE_CONTINUOUS_UNDO, state.sampling.continuousUndo.toString())
             setProperty(BRUSH_SLIDE_ADJUST_ENABLED, state.sampling.brushSlideAdjustEnabled.toString())
             setProperty("long_press_eyedropper_enabled", state.sampling.longPressEnabled.toString())

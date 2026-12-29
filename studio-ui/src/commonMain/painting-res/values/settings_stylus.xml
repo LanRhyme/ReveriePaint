@@ -5,4 +5,9 @@
     <string name="settings_pen_mode_single_finger_pan_desc">When enabled, drag with one finger to pan canvas in stylus mode; when disabled, single-finger touches are ignored for strict palm rejection</string>
     <string name="setting_speed_pressure_finger_only_title">Only for Finger/Capacitive Pens</string>
     <string name="setting_speed_pressure_finger_only_desc">Automatically preserves hardware pressure when a pressure-sensitive stylus is used</string>
+    <string name="settings_back_key_title">Back Key Behavior</string>
+    <string name="settings_back_key_desc">What the system back key does when no panel or dialog is open on the canvas</string>
+    <string name="settings_back_key_none">No Action</string>
+    <string name="settings_back_key_open_settings">Open Menu</string>
+    <string name="settings_back_key_exit">Back</string>
 </resources>

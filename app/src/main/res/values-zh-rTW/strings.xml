@@ -811,11 +811,6 @@
     <string name="settings_three_finger_redo_desc">三指輕點畫布恢復已撤銷的操作</string>
     <string name="settings_quick_pinch_fit_title">雙指快速內捏復位畫布</string>
     <string name="settings_quick_pinch_fit_desc">雙指快速向內收攏捏合時自動平滑居中並滿屏復位</string>
-    <string name="settings_back_key_title">返回鍵行為</string>
-    <string name="settings_back_key_desc">畫布上沒有開啟的面板或對話方塊時，按系統返回鍵執行的操作</string>
-    <string name="settings_back_key_none">無行為</string>
-    <string name="settings_back_key_open_settings">彈出選單</string>
-    <string name="settings_back_key_exit">返回</string>
     <string name="settings_allow_edge_back_title">允許邊緣側滑返回</string>
     <string name="settings_allow_edge_back_desc">開啟後支援螢幕左右邊緣側滑返回；關閉或返回鍵無行為時全屏排除手勢以防誤觸</string>
     <string name="settings_anim_speed_title">介面動效速度</string>

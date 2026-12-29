@@ -89,6 +89,7 @@ internal fun StudioState.captureSettingsBackup(
         CANVAS_LONG_PRESS_ACTION to sampling.longPressAction.id,
         CANVAS_DOUBLE_TAP_ACTION to sampling.doubleTapAction.id,
         CANVAS_MULTI_FINGER_ACTIONS to sampling.multiFinger.serializeDesktopBindings(),
+        "backKeyAction" to backKeyAction.id,
         "gestureContinuousUndo" to sampling.continuousUndo,
         BRUSH_SLIDE_ADJUST_ENABLED to sampling.brushSlideAdjustEnabled,
         CanvasEditAction.PREFERENCE_KEY to canvasMenu.encode(),
@@ -300,6 +301,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
         val sizes = backup.presets?.let { decodeCanvasPresets(it) }.orEmpty()
         val longPress = restoredLongPress(values)
         val bindings = restoredCanvasBindings(values)
+        val backAction = (values["backKeyAction"] as? String)?.let { id -> BackKeyAction.entries.find { it.id == id } }
         val continuousUndo = values["gestureContinuousUndo"] as? Boolean
         val brushSlide = values[BRUSH_SLIDE_ADJUST_ENABLED] as? Boolean
         val menu = values[CanvasEditAction.PREFERENCE_KEY] as? String
@@ -326,7 +328,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             "brushCursorMode", "eraserCursorMode", "cursorStyleMode", "cursorOutlineReflectsActualSize",
         )
         if (menu == null && longPress == null && doubleTap == null && sensitivity == null && sizes.isEmpty() &&
-            bindings.isEmpty() && continuousUndo == null && brushSlide == null && penOptions == null &&
+            bindings.isEmpty() && backAction == null && continuousUndo == null && brushSlide == null && penOptions == null &&
             values.keys.none { it in supported || it in quickShapeKeys }
         ) return
         val styles = setOf(
@@ -342,6 +344,7 @@ internal class PreparedSettingsBackup(backup: SettingsBackup) {
             if (bindings.isNotEmpty()) {
                 state.sampling.multiFinger = GestureConfig(state.sampling.multiFinger.triggerMappings + bindings)
             }
+            if (backAction != null) state.backKeyAction = backAction
             if (continuousUndo != null) state.sampling.continuousUndo = continuousUndo
             if (brushSlide != null) state.sampling.brushSlideAdjustEnabled = brushSlide
             if (sensitivity != null) state.sampling.sensitivity = sensitivity

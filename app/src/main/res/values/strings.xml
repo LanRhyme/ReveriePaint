@@ -1352,11 +1352,6 @@
     <string name="settings_three_finger_redo_desc">Tap canvas with three fingers to redo last undone stroke</string>
     <string name="settings_quick_pinch_fit_title">Quick Pinch to Fit Canvas</string>
     <string name="settings_quick_pinch_fit_desc">Pinch inward quickly to smooth center and fit screen</string>
-    <string name="settings_back_key_title">Back Key Behavior</string>
-    <string name="settings_back_key_desc">What the system back key does when no panel or dialog is open on the canvas</string>
-    <string name="settings_back_key_none">No Action</string>
-    <string name="settings_back_key_open_settings">Open Menu</string>
-    <string name="settings_back_key_exit">Back</string>
     <string name="settings_allow_edge_back_title">Allow Edge Swipe Back</string>
     <string name="settings_allow_edge_back_desc">Enable screen edge swipe to trigger back gesture; disable or set back key to None to exclude edge gestures</string>
     <string name="settings_anim_speed_title">Interface Animation Speed</string>

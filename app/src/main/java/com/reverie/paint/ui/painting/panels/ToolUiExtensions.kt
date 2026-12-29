@@ -8,7 +8,6 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
-import com.reverie.paint.model.BackKeyAction
 import com.reverie.paint.model.CompositionGuide
 import com.reverie.paint.model.GuideMode
 import com.reverie.paint.model.QuickShapeType
@@ -64,13 +63,6 @@ fun Tool.labelRes(): Int = when (this) {
     Tool.PLUGIN -> R.string.plugin_tool_title
     Tool.PAN -> R.string.tool_pan
     Tool.ZOOM -> R.string.tool_zoom
-}
-
-@StringRes
-fun BackKeyAction.labelRes(): Int = when (this) {
-    BackKeyAction.NONE -> R.string.settings_back_key_none
-    BackKeyAction.OPEN_SETTINGS -> R.string.settings_back_key_open_settings
-    BackKeyAction.EXIT -> R.string.settings_back_key_exit
 }
 
 @StringRes

@@ -167,18 +167,24 @@ internal fun WorkspaceMenu(
         open = false
         execute(command)
     }
+    fun showMenu() {
+        if (!state.studio) {
+            state.guidePanelOpen = false
+            state.overlay?.let { state.showPanel(it, open = false) }
+        }
+        group = null
+        if (host == null) open = true else showGear = true
+    }
+    DisposableEffect(state, host) {
+        val show = ::showMenu
+        state.openWorkspaceMenu = show
+        onDispose { if (state.openWorkspaceMenu === show) state.openWorkspaceMenu = null }
+    }
     Box {
         ActionIcon(
             vectorResource(Res.drawable.ic_settings), stringResource(Res.string.layout_menu),
             enabled = !state.busy, placement = RevoTooltipPlacement.Below,
-        ) {
-            if (!state.studio) {
-                state.guidePanelOpen = false
-                state.overlay?.let { state.showPanel(it, open = false) }
-            }
-            group = null
-            if (host == null) open = true else showGear = true
-        }
+        ) { showMenu() }
         if (open || (showGear && host != null)) {
             DisposableEffect(state) {
                 state.workspaceMenuOpen = true

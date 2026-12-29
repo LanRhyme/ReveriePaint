@@ -848,11 +848,6 @@
     <string name="settings_three_finger_redo_desc">三指轻点画布，把倒退的一爪抓回来喵</string>
     <string name="settings_quick_pinch_fit_title">双指快速内捏复位画布</string>
     <string name="settings_quick_pinch_fit_desc">双指快速往里一捏，画布会自动居中并铺满全屏喵~</string>
-    <string name="settings_back_key_title">返回键行为</string>
-    <string name="settings_back_key_desc">画布上没有打开面板或对话框时，按系统返回键会做的事喵</string>
-    <string name="settings_back_key_none">无行为</string>
-    <string name="settings_back_key_open_settings">弹出菜单</string>
-    <string name="settings_back_key_exit">回去</string>
     <string name="settings_allow_edge_back_title">允许边缘侧滑返回</string>
     <string name="settings_allow_edge_back_desc">开启后屏幕左右边缘滑一下就能返回；关掉或返回键无行为时，全屏排除手势防误触喵</string>
     <string name="settings_anim_speed_title">界面动效速度</string>
