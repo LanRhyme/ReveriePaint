@@ -94,6 +94,7 @@ internal val topBarButtons = buildMap {
     put("tool_brush", StudioButton(StudioTool.Brush, Res.drawable.ic_brush))
     put("tool_eraser", StudioButton(StudioTool.Eraser, Res.drawable.ic_eraser))
     put("tool_text", StudioButton(StudioTool.Text, Res.drawable.ic_text))
+    put("tool_shapes", StudioButton(InkAction.Shapes, Res.drawable.ic_shapes))
     put("tool_smudge", StudioButton(StudioTool.Smudge, Res.drawable.ic_finger_smudge))
     put("tool_fill", StudioButton(StudioTool.Fill, Res.drawable.ic_fill))
     put("tool_enclose_fill", StudioButton(StudioTool.EncloseFill, Res.drawable.ic_enclose_fill))
@@ -123,6 +124,7 @@ internal fun PaintingToolbar(
                 Command.Mirror -> state.viewport.mirrored
                 Command.FlipVertical -> state.viewport.flippedY
                 Command.LockView -> state.viewport.locked
+                InkAction.Shapes -> state.tool.shapeType != null
                 is StudioTool -> state.tool == action
                 else -> null
             },

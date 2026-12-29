@@ -28,6 +28,7 @@ internal enum class InkAction(
     override val title: StringResource,
     key: String? = null,
 ) : StudioAction {
+    Shapes("tool_shapes", Res.string.tool_shapes),
     Swap("swap_colors", Res.string.shortcut_def_swap_colors, "X"),
     ResetColors("reset_colors", Res.string.shortcut_def_reset_colors, "D"),
     Smaller("brush_size_dec", Res.string.keys_smaller, "["),

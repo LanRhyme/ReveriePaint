@@ -56,6 +56,22 @@ class DesktopPreferencesTest {
     private val root = Files.createTempDirectory("reverie-settings-").toFile()
     private val file = root.resolve("settings.properties")
 
+    @Test fun shapeTypeAndPivotSurviveRestartButUnconfirmedGeometryStaysOnTheCanvas() {
+        val state = StudioState()
+        state.tool = com.reverie.paint.studio.StudioTool.Bezier
+        state.shape.pivot = com.reverie.paint.model.ShapePivot.BOTTOM_RIGHT
+        state.shape.fillMode = com.reverie.paint.model.ShapeFillMode.STROKE_AND_FILL
+        state.tool = com.reverie.paint.studio.StudioTool.Brush
+        DesktopPreferences(root).save(state)
+        val next = StudioState().also(DesktopPreferences(root)::restore)
+        assertEquals(state.tool, next.tool)
+        assertEquals(com.reverie.paint.model.ShapeType.BEZIER, next.shape.type)
+        assertEquals(state.shape.pivot, next.shape.pivot)
+        assertEquals(state.shapeOptions, next.shapeOptions)
+        assertFalse(next.shape.active)
+        assertTrue(next.shape.nodes.isEmpty())
+    }
+
     @Test fun referenceOptionsAreGlobalButImagesAndViewTransformsArePrivateToProjects() {
         val state = StudioState()
         assertTrue(state.referenceAllowRotation)

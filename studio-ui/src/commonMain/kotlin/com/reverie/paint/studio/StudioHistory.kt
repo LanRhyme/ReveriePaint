@@ -82,7 +82,10 @@ class StudioActions {
 
     fun colorPicked() = show(Res.string.canvas_toast_color_picked, Res.drawable.ic_picker)
 
-    fun shapeCreated() = show(Res.string.toast_shape_created, Res.drawable.ic_check)
+    fun shapeCreated(duplicate: Boolean = false) {
+        if (duplicate) show(Res.string.shape_duplicated, Res.drawable.ic_copy)
+        else show(Res.string.toast_shape_created, Res.drawable.ic_check)
+    }
 
     fun canvasFlip(horizontal: Boolean) {
         show(

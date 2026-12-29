@@ -1,0 +1,23 @@
+<resources>
+    <string name="tool_shapes">Shapes</string>
+    <string name="toast_cancelled">Cancelled</string>
+    <string name="selection_undo_point">Undo Point</string>
+    <string name="shape_duplicate">Duplicate in place</string>
+    <string name="shape_duplicated">Original applied. Drag the copy to adjust it.</string>
+    <string name="shape_pivot">Pivot</string>
+    <string name="shape_pivot_auto">Automatic</string>
+    <string name="shape_pivot_top_left">Top left</string>
+    <string name="shape_pivot_top">Top</string>
+    <string name="shape_pivot_top_right">Top right</string>
+    <string name="shape_pivot_left">Left</string>
+    <string name="shape_pivot_center">Center</string>
+    <string name="shape_pivot_right">Right</string>
+    <string name="shape_pivot_bottom_left">Bottom left</string>
+    <string name="shape_pivot_bottom">Bottom</string>
+    <string name="shape_pivot_bottom_right">Bottom right</string>
+    <string name="shape_close">Close</string>
+    <plurals name="shape_node_count">
+        <item quantity="one">%1$d Point</item>
+        <item quantity="other">%1$d Points</item>
+    </plurals>
+</resources>

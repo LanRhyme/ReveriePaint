@@ -51,13 +51,14 @@ class StudioAllToolsSceneTest {
             }
         }
 
-        fun find(id: StringResource, unmerged: Boolean = false): SemanticsNode? {
+        fun find(id: StringResource, unmerged: Boolean = false, toolCell: Boolean = false): SemanticsNode? {
             val label = runBlocking { getString(id) }
             fun visit(node: SemanticsNode): SemanticsNode? {
                 val config = node.config
-                if (config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true ||
+                val matches = config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true ||
                     config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
-                ) return node
+                val cell = SemanticsProperties.Selected in config && SemanticsActions.OnClick in config
+                if (matches && (!toolCell || cell)) return node
                 return node.children.firstNotNullOfOrNull(::visit)
             }
             return scene.semanticsOwners.toList().asReversed().firstNotNullOfOrNull {
@@ -154,6 +155,19 @@ class StudioAllToolsSceneTest {
             assertEquals(BrushGroupIds.ERASER, state.activeCategory)
             assertEquals(BrushGroupIds.RECENT, state.presets.category)
             assertTrue(state.panelVisible(com.reverie.paint.model.workspace.DockItem.BRUSH), mode.name)
+            assertNull(rail.find(Res.string.tool_all_tools_title))
+        }
+    }
+
+    @Test fun allLayoutsUseOneShapeLauncherAndReopenTheLastShape() {
+        for (mode in WorkspaceMode.entries) Rail(mode).use { rail ->
+            rail.state.tool = StudioTool.Polyline
+            rail.state.tool = StudioTool.Brush
+            rail.click(Res.string.style_tools)
+            // The group heading and the button have the same name in English.
+            val shapes = assertNotNull(rail.find(Res.string.tool_shapes, toolCell = true))
+            rail.tap(shapes.boundsInRoot.center)
+            assertEquals(StudioTool.Polyline, rail.state.tool, mode.name)
             assertNull(rail.find(Res.string.tool_all_tools_title))
         }
     }

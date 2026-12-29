@@ -269,6 +269,9 @@ internal class DesktopController(
         if (event.key == Key.Escape && event.type == KeyEventType.KeyDown &&
             (state.layerOpacity.cancel() || state.cancelShortcutDrag() || state.cancelOverlayDrag())
         ) return true
+        if (state.shape.active && event.type == KeyEventType.KeyDown && !state.busy &&
+            (event.key == Key.Escape || event.key == Key.Enter || event.key == Key.NumPadEnter)
+        ) return studioKey(state, event, session.drawing, session::cancel) { execute(it, fromPanel = false) }
         if (state.lasso.active && event.type == KeyEventType.KeyDown) {
             when (event.key) {
                 Key.Escape -> state.lasso.clear()
@@ -328,6 +331,10 @@ internal class DesktopController(
         if (blocked || state.busy) return
         if (command != Command.Undo && command != Command.Redo && !state.available(command)) return
         if (state.typography.active && command == Command.Undo) return state.typography.finish(false)
+        if (state.shape.active && command == Command.Undo) {
+            if (state.shape.nodes.size > 1 && !session.drawing) state.undoShapeNode() else state.cancelShape()
+            return
+        }
         if (state.gradientDraft.active && command == Command.Undo) {
             state.cancelGradient()
             return
@@ -337,7 +344,7 @@ internal class DesktopController(
             return
         }
         if (session.drawing && command != Command.Close) return
-        if ((state.gradientDraft.active || state.typography.active) && command !in gradientViewCommands) {
+        if ((state.shape.active || state.gradientDraft.active || state.typography.active) && command !in gradientViewCommands) {
             if (command != Command.Redo) session.settled { execute(command, fromPanel) }
             return
         }

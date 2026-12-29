@@ -57,12 +57,9 @@ internal val StudioTool.icon: ImageVector
         StudioTool.LinearGradient -> vectorResource(Res.drawable.ic_gradient)
         StudioTool.RadialGradient -> Icons.Rounded.BlurCircular
         StudioTool.Picker -> vectorResource(Res.drawable.ic_picker)
-        StudioTool.Line -> vectorResource(Res.drawable.ic_line)
-        StudioTool.Rectangle -> vectorResource(Res.drawable.ic_rect)
-        StudioTool.Ellipse -> vectorResource(Res.drawable.ic_ellipse)
-        StudioTool.RoundedRectangle -> vectorResource(Res.drawable.ic_rect)
-        StudioTool.RegularPolygon -> vectorResource(Res.drawable.ic_triangle)
-        StudioTool.Star -> vectorResource(Res.drawable.ic_star)
+        StudioTool.Line, StudioTool.Rectangle, StudioTool.Ellipse, StudioTool.RoundedRectangle,
+        StudioTool.RegularPolygon, StudioTool.Star, StudioTool.Polyline, StudioTool.Polygon, StudioTool.Bezier ->
+            vectorResource(checkNotNull(shapeType).icon)
         StudioTool.Select -> vectorResource(Res.drawable.ic_select_rect)
         StudioTool.SelectEllipse -> vectorResource(Res.drawable.ic_select_ellipse)
         StudioTool.SelectPolygon -> vectorResource(Res.drawable.ic_select_polygon)

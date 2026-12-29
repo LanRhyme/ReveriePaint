@@ -22,7 +22,7 @@ internal fun ShapeOptions.pathVertices(type: ShapeType): FloatArray {
 internal fun Properties.restoreShapeOptions(): ShapeOptions {
     val defaults = ShapeOptions()
     return ShapeOptions(
-        fillMode = if (getProperty("shape_fill") == "1") ShapeFillMode.FILL else ShapeFillMode.STROKE,
+        fillMode = ShapeFillMode.entries.firstOrNull { it.id.toString() == getProperty("shape_fill") } ?: defaults.fillMode,
         strokeWidth = getProperty("shape_w")?.toFloatOrNull()?.takeIf { it in 1f..100f } ?: defaults.strokeWidth,
         keepAspect = getProperty("shape_aspect").toBoolean(),
         fromCenter = getProperty("shape_from_center").toBoolean(),

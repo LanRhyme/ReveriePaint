@@ -227,6 +227,7 @@ fun StudioCanvas(
                 wandFlash.value?.let { seed ->
                     drawCircle(Color.White.copy(alpha = .85f), 6.dp.toPx(), seed, style = Stroke(3.dp.toPx()))
                 }
+                drawShapeOverlay(state, accent, panelColor)
                 text.box(density, scale)?.let { box ->
                     drawStudioTextOverlay(box, text.guides, IntSize(width, height), accent, placeholder)
                 }

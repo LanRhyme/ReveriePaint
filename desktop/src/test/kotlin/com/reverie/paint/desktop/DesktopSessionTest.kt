@@ -3775,6 +3775,124 @@ class DesktopSessionTest {
         assertEquals(0, pixel(949, 80))
     }
 
+    private fun DesktopSession.rectangleDraft() {
+        state.tool = StudioTool.Rectangle
+        state.color = Color.Red
+        state.shapeOptions = ShapeOptions(fillMode = com.reverie.paint.model.ShapeFillMode.FILL)
+        down(90f, 60f, 1f, state.tool)
+        move(290f, 210f, 1f)
+        up()
+        assertTrue(state.shape.active)
+        assertFalse(drawing)
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test
+    fun shapeDraftOnlyCommitsOnConfirmationAndUsesTheFinalStyleAcrossSymmetryBranches() {
+        edit {
+            state.guides = StudioGuides(DrawingGuideConfig(mode = GuideMode.SYMMETRY, assistedDrawing = true))
+            rectangleDraft()
+            assertFalse(state.document.modified)
+            assertEquals(0, pixel(190, 120))
+            state.color = Color.Blue
+            state.brushOpacity = .5f
+            assertTrue(controller.key(KeyEvent(Key.Enter, KeyEventType.KeyDown)))
+            assertFalse(state.shape.active)
+            state.color = Color.Green
+        }
+        assertEquals(0x7f0000ff, pixel(190, 120))
+        assertEquals(0x7f0000ff, pixel(859, 120))
+        assertEquals(0, pixel(430, 120))
+        edit { command(Command.Undo) }
+        assertEquals(0, pixel(190, 120))
+        assertEquals(0, pixel(859, 120))
+        assertFalse(state.document.canUndo)
+        edit {
+            rectangleDraft()
+            assertTrue(controller.key(KeyEvent(Key.Escape, KeyEventType.KeyDown)))
+        }
+        assertFalse(state.document.modified)
+        assertFalse(state.shape.active)
+        assertTrue(state.document.canRedo)
+    }
+
+    @Test
+    fun shapeCloseDuringHandleDragFinishesTheCurrentGeometryBeforeCheckingForUnsavedEdits() {
+        event {
+            session.rectangleDraft()
+            session.down(190f, 135f, 1f, state.tool)
+            session.move(510f, 135f, 1f)
+            assertTrue(session.drawing)
+            controller.execute(Command.Close)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertIs<Modal.Unsaved>(controller.modal)
+        assertFalse(session.drawing)
+        assertFalse(state.shape.active)
+        assertEquals(0, pixel(190, 135))
+        assertEquals(Color.Red.toArgb(), pixel(510, 135))
+        assertEquals(1L, closed.count)
+    }
+
+    @Test
+    fun shapeDuplicateLeavesAMovableCopyAndToolChangeCommitsItSeparately() {
+        edit {
+            rectangleDraft()
+            state.duplicateShape()
+            assertTrue(state.shape.active)
+            assertTrue(state.shape.centeredCopy)
+            down(190f, 135f, 1f, state.tool)
+            move(510f, 135f, 1f)
+            up()
+            state.color = Color.Blue
+            state.tool = StudioTool.Brush
+            assertFalse(state.shape.active)
+        }
+        assertEquals(Color.Red.toArgb(), pixel(190, 135))
+        assertEquals(Color.Blue.toArgb(), pixel(510, 135))
+        edit { command(Command.Undo) }
+        assertEquals(Color.Red.toArgb(), pixel(190, 135))
+        assertEquals(0, pixel(510, 135))
+        edit { command(Command.Undo) }
+        assertFalse(state.document.canUndo)
+    }
+
+    @Test
+    fun shapeNodeEditingKeepsHistoryCleanAndSavingCommitsOnePolygon() {
+        val file = File(directory, "polygon.ora")
+        event {
+            state.tool = StudioTool.Polygon
+            state.shapeOptions = ShapeOptions(fillMode = com.reverie.paint.model.ShapeFillMode.FILL)
+            state.color = Color.Red
+            fun vertex(x: Float, y: Float) {
+                session.down(x, y, 1f, state.tool)
+                session.up()
+            }
+            vertex(80f, 80f)
+            vertex(330f, 80f)
+            vertex(330f, 380f)
+            assertEquals(3, state.shape.nodes.size)
+            controller.execute(Command.Undo)
+            assertEquals(2, state.shape.nodes.size)
+            assertFalse(state.document.canUndo)
+            vertex(330f, 380f)
+            session.save(file)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertFalse(state.shape.active)
+        assertFalse(state.document.modified)
+        assertEquals(Color.Red.toArgb(), pixel(255, 150))
+        assertEquals(0, pixel(100, 330))
+        edit { command(Command.Undo) }
+        assertFalse(state.document.canUndo)
+        event { session.open(file) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(Color.Red.toArgb(), pixel(255, 150))
+    }
+
     @Test
     fun shapeToolFreezesPropertiesOnPressWithoutChangingTheBrush() {
         val settings = ShapeOptions(

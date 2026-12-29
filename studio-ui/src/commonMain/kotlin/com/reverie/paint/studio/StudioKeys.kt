@@ -59,6 +59,17 @@ fun studioKey(
     if (event.key == Key.Escape && state.cancelShortcutDrag()) return true
     if (!state.busy && !state.quickShape.active && state.keyboard.drag.press(event)) return true
     if (event.isAltPressed || event.isMetaPressed) return false
+    if (state.shape.active && !state.busy) {
+        if (event.key == Key.Escape) {
+            state.cancelShape()
+            state.keyboard.cancel()
+            return true
+        }
+        if (event.key == Key.Enter || event.key == Key.NumPadEnter) {
+            if (!drawing) state.commitShape()
+            return true
+        }
+    }
     if (event.key == Key.Escape && (drawing || state.keyboard.holding)) {
         if (drawing) cancel()
         state.keyboard.cancel()
@@ -90,7 +101,9 @@ fun studioKey(
     }
     if (drawing || state.busy) return false
     val key = event.studioChord() ?: return false
-    val action = state.shortcuts.owner(key) ?: return false
+    val binding = state.shortcuts.owner(key) ?: return false
+    // Resolve the shared action before tracking temporary key holds, like a directly bound shape.
+    val action = if (binding == InkAction.Shapes) state.shape.type.studioTool else binding
     val nativeTime = if (action is StudioTool) event.temporaryToolTime else null
     if (state.keyboard.accept(event.key, action, nativeTime = nativeTime)) state.activate(action, execute)
     return true
@@ -114,6 +127,7 @@ internal fun StudioState.activate(action: StudioAction, execute: (Command) -> Un
             if (action == StudioTool.Zoom && tool == StudioTool.Zoom) restoreTool(previousZoomTool)
             else tool = action
         }
+        InkAction.Shapes -> tool = shape.type.studioTool
         InkAction.Swap -> swapColors()
         InkAction.ResetColors -> resetColors()
         InkAction.Smaller, InkAction.Larger -> {

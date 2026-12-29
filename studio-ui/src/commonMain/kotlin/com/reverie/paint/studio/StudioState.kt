@@ -37,6 +37,9 @@ enum class StudioTool(
     RoundedRectangle("tool_rounded_rect", Res.string.shape_type_round_rect),
     RegularPolygon("tool_regular_polygon", Res.string.shape_type_regular_poly),
     Star("tool_star", Res.string.shape_type_star),
+    Polyline("tool_polyline", Res.string.shape_type_polyline),
+    Polygon("tool_polygon", Res.string.shape_type_polygon),
+    Bezier("tool_bezier", Res.string.shape_type_bezier),
     Select("tool_select_rect", Res.string.tool_select),
     SelectEllipse("tool_select_ellipse", Res.string.tool_select_ellipse),
     SelectPolygon("tool_select_polygon", Res.string.tool_select_polygon),
@@ -548,12 +551,18 @@ class StudioState {
             typography.finish(true) { if (!typography.locked) restoreTool(value) }
             return
         }
+        if (shape.active && value.shapeType == null) {
+            commitShape()
+            if (shape.active) return
+        }
+        value.shapeType?.let { if (shape.type != it) shape.switchType(it) }
         if (!value.gradient) commitGradient()
         if (quickShape.active) quickShape.keepFreehand()
         toolPreview.clear()
         lasso.clear()
         brushEraseMode = false
-        lastTool = tool
+        // All shape subtypes share a single tool in the painting toolbar.
+        if (tool.shapeType == null || value.shapeType == null) lastTool = tool
         selectedTool = value
         onToolActivated(value)
         if (value == StudioTool.Smudge && kritaAvailable && smudgePreset == null && !busy) {
@@ -587,7 +596,30 @@ class StudioState {
         }
     val brushTips get() = if (kritaAvailable) BrushTip.entries else portableBrushes
     var liquify by mutableStateOf(LiquifyOptions())
-    var shapeOptions by mutableStateOf(ShapeOptions())
+    val shape = PaintingShapeState()
+    var shapeOptions: ShapeOptions
+        get() = shape.options
+        set(value) { shape.options = value }
+    var onShapeCommit: (duplicate: Boolean) -> Unit = { if (!it) shape.clear() }
+
+    fun commitShape() {
+        if (shape.active) onShapeCommit(false)
+    }
+
+    fun duplicateShape() {
+        if (shape.active) onShapeCommit(true)
+    }
+
+    fun cancelShape() {
+        if (!shape.active) return
+        shape.clear()
+        actions.show(Res.string.toast_cancelled, Res.drawable.ic_x)
+    }
+
+    fun undoShapeNode() {
+        if (shape.active && shape.undoNode()) actions.show(Res.string.toast_undo_vertex, Res.drawable.ic_undo)
+    }
+
     internal var shapeOffset by mutableStateOf(Offset.Zero)
     var smoothing by mutableStateOf(BrushSmoothing())
     var penOnlyMode by mutableStateOf(false)
@@ -894,10 +926,10 @@ class StudioState {
         Command.Mirror, Command.FlipVertical -> document.width > 0
         Command.ZenMode -> document.width > 0 && !onboarding.active
         Command.ResetLayout -> !studio || !workspace.locked
-        Command.Undo -> typography.active || gradientDraft.active || document.canUndo || lasso.count > 0 || quickShape.active
-        Command.Redo -> !typography.active && !gradientDraft.active && document.canRedo
+        Command.Undo -> shape.active || typography.active || gradientDraft.active || document.canUndo || lasso.count > 0 || quickShape.active
+        Command.Redo -> !shape.active && !typography.active && !gradientDraft.active && document.canRedo
         Command.PickLayer, Command.QuickMenu -> document.layers.isNotEmpty() && !typography.active && !gradientDraft.active &&
-            !quickShape.active && !lasso.active
+            !quickShape.active && !shape.active && !lasso.active
         Command.Transform -> transformTargets().isNotEmpty()
         Command.FlipLayerH, Command.FlipLayerV ->
             document.editable && document.current?.targetAlphaLocked == false

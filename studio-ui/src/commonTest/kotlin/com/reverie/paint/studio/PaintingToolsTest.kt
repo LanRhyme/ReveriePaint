@@ -5,6 +5,7 @@ import com.reverie.paint.model.FloatingUiConfig
 import com.reverie.paint.model.PanelAlignment
 import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.PanelPosition
+import com.reverie.paint.model.ShapeType
 import com.reverie.paint.model.ToolGroup
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.workspace.WorkspaceMode
@@ -15,12 +16,39 @@ class PaintingToolsTest {
     @Test fun everyToolIsReachableOnceAndGroupsUseAndroidOrder() {
         assertEquals(studioToolbar.size, studioToolbar.map { it.id }.distinct().size)
         val tools = studioToolbar.filterIsInstance<StudioToolbarEntry.Tool>().map { it.tool }
-        assertEquals(StudioTool.entries.toSet(), tools.toSet())
+        val shapes = ShapeType.entries.map { it.studioTool }
+        assertEquals(9, shapes.distinct().size)
+        assertEquals(ShapeType.entries, shapes.map { it.shapeType })
+        assertEquals(StudioTool.entries.toSet(), (tools + shapes).toSet())
+        assertTrue(tools.none { it in shapes })
+        assertSame(StudioToolbarEntry.Shapes, studioToolbar.single { it.group == ToolGroup.SHAPES })
         val pinned = StudioLayoutStyle().tools
         val groups = paintingToolGroups(studioToolbar, pinned) { it.group }
         assertEquals(ToolGroup.entries.drop(1), groups.keys.toList())
         assertEquals(studioToolbar.filterNot { it in pinned }, groups.values.flatten())
         assertTrue(paintingToolGroups(studioToolbar, studioToolbar) { it.group }.isEmpty())
+    }
+
+    @Test fun shapeEntryReopensTheLastTypeWhileIndividualPinsAndShortcutsStayDirect() {
+        val state = StudioState()
+        val pins = restoreToolPins("shapes,rectangle,ellipse,line,star,select_polygon")
+        assertEquals(listOf("shapes", "rectangle", "ellipse", "line", "star", "select_polygon"), pins)
+        val buttons = StudioLayoutStyle(pinnedTools = pins).tools
+        val shapes = buttons.first()
+        assertEquals(listOf("tool_shapes"), supportedTopBarActions(listOf("tool_shapes")))
+        shapes.activate(state) { fail() }
+        assertEquals(StudioTool.Rectangle, state.tool)
+        state.tool = StudioTool.Bezier
+        assertTrue(shapes.selected(state))
+        state.tool = StudioTool.Brush
+        shapes.activate(state) { fail() }
+        assertEquals(StudioTool.Bezier, state.tool)
+        buttons.single { it.id == "star" }.activate(state) { fail() }
+        assertEquals(StudioTool.Star, state.tool)
+        assertEquals(StudioTool.Ellipse, state.shortcuts.owner("O"))
+        buttons.last().activate(state) { fail() }
+        assertEquals(StudioTool.SelectPolygon, state.tool)
+        assertFalse(shapes.selected(state))
     }
 
     @Test fun reorderCancelAndBulkActionsKeepStableSelectionAndOrder() {

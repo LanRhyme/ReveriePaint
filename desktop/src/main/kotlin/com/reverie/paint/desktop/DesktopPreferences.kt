@@ -15,6 +15,9 @@ import com.reverie.paint.studio.brushScrollSnapshot
 import com.reverie.paint.studio.rememberPresetEdits
 import com.reverie.paint.studio.restoreBrushScroll
 import com.reverie.paint.studio.KritaShape
+import com.reverie.paint.studio.shapeType
+import com.reverie.paint.model.ShapeType
+import com.reverie.paint.model.ShapePivot
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -424,6 +427,10 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         state.tool = StudioTool.entries.find { it.name == read("tool") } ?: state.tool
         state.gradient = values.restoreGradient(state.tool)
         state.shapeOptions = values.restoreShapeOptions()
+        state.shape.pivot = ShapePivot.entries.firstOrNull { it.name == read("shape_pivot") } ?: ShapePivot.AUTO
+        if (state.tool.shapeType == null) {
+            ShapeType.entries.firstOrNull { it.name == read("shape_type") }?.let(state.shape::switchType)
+        }
         val defaultTip = KritaTip()
         fun number(key: String, range: ClosedFloatingPointRange<Float>, fallback: Float) =
             read(key)?.toFloatOrNull()?.takeIf { it in range } ?: fallback
@@ -598,6 +605,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("quick_shape_options", state.quickShapeOptions.encodePreferences())
             storeGradient(state.gradient)
             storeShapeOptions(state.shapeOptions)
+            setProperty("shape_type", state.shape.type.name)
+            setProperty("shape_pivot", state.shape.pivot.name)
             setProperty("is_view_transform_locked", state.viewport.locked.toString())
             storeLayoutStyle(state.style)
             setProperty(QUICK_SLIDER_MODE, state.quickSliderMode.toString())

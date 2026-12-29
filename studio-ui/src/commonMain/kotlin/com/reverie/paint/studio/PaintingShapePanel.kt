@@ -5,18 +5,25 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.ShapeFillMode
+import com.reverie.paint.model.ShapePivot
 import com.reverie.paint.model.ShapeType
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
 
 /** Tool preferences are independent of the current brush and the host's in-progress geometry. */
 data class ShapeOptions(
@@ -59,18 +66,20 @@ private val ShapeType.title get() = when (this) {
     ShapeType.BEZIER -> Res.string.shape_type_bezier
 }
 
-/** The host supplies actions that depend on editing a live path or a draggable pivot. */
+/** The host owns document commits and preference writes. Geometry and controls are shared. */
 @Composable
 fun PaintingShapePanel(
-    type: ShapeType,
+    state: PaintingShapeState,
     onType: (ShapeType) -> Unit,
-    options: ShapeOptions,
     onChange: (ShapeOptions) -> Unit,
-    types: List<ShapeType> = ShapeType.entries,
-    nodes: @Composable () -> Unit = {},
-    pivot: @Composable () -> Unit = {},
-    actions: @Composable () -> Unit = {},
+    onUndoNode: () -> Unit,
+    onDuplicate: () -> Unit,
+    onCommit: () -> Unit,
+    onCancel: () -> Unit,
+    onPivotChange: () -> Unit = {},
 ) {
+    val type = state.type
+    val options = state.options
     var propsOpen by remember { mutableStateOf(false) }
     val stroke = !options.filled(type)
     val hasProps = stroke || type == ShapeType.ROUNDED_RECT || type == ShapeType.REGULAR_POLYGON ||
@@ -86,7 +95,7 @@ fun PaintingShapePanel(
         ) {
             PaintingToolBubbleDropdown(
                 iconPainter = { painterResource(it) },
-                items = types.map { PaintingToolItem(it, it.icon, stringResource(it.title)) },
+                items = ShapeType.entries.map { PaintingToolItem(it, it.icon, stringResource(it.title)) },
                 selected = type, onSelect = onType,
             )
             if (type.supportsFill) {
@@ -113,7 +122,7 @@ fun PaintingShapePanel(
                     onClick = { onChange(options.copy(keepAspect = !options.keepAspect)) },
                 )
             }
-            if (type.hasNodes) nodes() else {
+            if (type.hasNodes) ShapeNodeControls(state, onUndoNode) else {
                 PaintingToolActionButton(
                     icon = painterResource(Res.drawable.ic_focus_view),
                     label = stringResource(Res.string.shape_from_center_short),
@@ -122,7 +131,7 @@ fun PaintingShapePanel(
                     onClick = { onChange(options.copy(fromCenter = !options.fromCenter)) },
                 )
             }
-            if (type.isBox) pivot()
+            if (type.isBox) ShapePivotMenu(state, onPivotChange)
             if (hasProps) {
                 PaintingToolActionButton(
                     icon = painterResource(Res.drawable.ic_sliders),
@@ -130,7 +139,22 @@ fun PaintingShapePanel(
                     active = propsOpen, onClick = { propsOpen = !propsOpen },
                 )
             }
-            actions()
+            if (state.active) {
+                PaintingToolActionButton(
+                    icon = painterResource(Res.drawable.ic_copy),
+                    label = stringResource(Res.string.shape_duplicate),
+                    enabled = if (type.hasNodes) state.nodes.size >= 2 else state.p1 != state.p2,
+                    onClick = onDuplicate,
+                )
+                PaintingToolActionButton(
+                    icon = painterResource(Res.drawable.ic_check),
+                    label = stringResource(Res.string.common_confirm), primary = true, onClick = onCommit,
+                )
+                PaintingToolActionButton(
+                    icon = painterResource(Res.drawable.ic_x),
+                    label = stringResource(Res.string.cancel), danger = true, onClick = onCancel,
+                )
+            }
         }
         if (propsOpen && hasProps) {
             Column(
@@ -169,4 +193,83 @@ fun PaintingShapePanel(
             }
         }
     }
+}
+
+@Composable
+private fun ShapeNodeControls(state: PaintingShapeState, onUndoNode: () -> Unit) {
+    val count = state.nodes.size
+    if (count > 0) {
+        PaintingToolActionButton(
+            icon = painterResource(Res.drawable.ic_undo),
+            label = stringResource(Res.string.selection_undo_point), onClick = onUndoNode,
+        )
+    }
+    if (state.type != ShapeType.POLYGON) {
+        PaintingToolActionButton(
+            icon = painterResource(Res.drawable.ic_select_polygon),
+            label = stringResource(Res.string.shape_close),
+            modifier = Modifier.semantics { selected = state.closed },
+            active = state.closed, onClick = { state.closed = !state.closed },
+        )
+    }
+    Text(
+        paintingPlural(Res.plurals.shape_node_count, count, count),
+        color = RevoTheme.colors.subText, fontSize = 12.sp,
+    )
+}
+
+@Composable
+private fun ShapePivotMenu(state: PaintingShapeState, onChange: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    if (open) TrackToolPopup()
+    fun select(pivot: ShapePivot) {
+        state.pivot = pivot
+        state.centeredCopy = false
+        onChange()
+        open = false
+    }
+    Box {
+        PaintingToolActionButton(
+            icon = painterResource(Res.drawable.ic_grid),
+            label = stringResource(Res.string.shape_pivot),
+            dropdown = true,
+            active = open || state.effectivePivot != ShapePivot.AUTO,
+            onClick = { open = !open },
+        )
+        RevoDropdownMenu(expanded = open, onDismissRequest = { open = false }, minWidth = 264.dp) {
+            RevoDropdownMenuItem(
+                text = stringResource(Res.string.shape_pivot_auto),
+                selected = state.pivot == ShapePivot.AUTO && !state.centeredCopy,
+                onClick = { select(ShapePivot.AUTO) },
+            )
+            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ShapePivot.entries.drop(1).chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (pivot in row) {
+                            RevoTextButton(
+                                modifier = Modifier.weight(1f),
+                                primary = state.effectivePivot == pivot,
+                                onClick = { select(pivot) },
+                            ) {
+                                Text(stringResource(pivot.labelRes()), fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun ShapePivot.labelRes() = when (this) {
+    ShapePivot.AUTO -> Res.string.shape_pivot_auto
+    ShapePivot.TOP_LEFT -> Res.string.shape_pivot_top_left
+    ShapePivot.TOP -> Res.string.shape_pivot_top
+    ShapePivot.TOP_RIGHT -> Res.string.shape_pivot_top_right
+    ShapePivot.LEFT -> Res.string.shape_pivot_left
+    ShapePivot.CENTER -> Res.string.shape_pivot_center
+    ShapePivot.RIGHT -> Res.string.shape_pivot_right
+    ShapePivot.BOTTOM_LEFT -> Res.string.shape_pivot_bottom_left
+    ShapePivot.BOTTOM -> Res.string.shape_pivot_bottom
+    ShapePivot.BOTTOM_RIGHT -> Res.string.shape_pivot_bottom_right
 }

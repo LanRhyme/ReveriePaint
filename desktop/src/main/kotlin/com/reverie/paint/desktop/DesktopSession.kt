@@ -31,6 +31,7 @@ import com.reverie.paint.model.LinearGuideStroke
 import com.reverie.paint.model.Point2D
 import com.reverie.paint.model.PuppetWarpGeometry
 import com.reverie.paint.model.QuickShapeAssistPolicy
+import com.reverie.paint.model.ShapeHandleId
 import com.reverie.paint.model.ShapeType
 import com.reverie.paint.model.symmetryTransforms
 import com.reverie.paint.studio.*
@@ -158,7 +159,8 @@ internal class DesktopSession(
     var target by mutableStateOf<File?>(null)
         private set
 
-    val drawing get() = state.gradientDraft.dragging || state.typography.dragging || state.awaitingPick ||
+    private val draggingShape get() = state.shape.active && state.shape.activeHandle != ShapeHandleId.NONE
+    val drawing get() = draggingShape || state.gradientDraft.dragging || state.typography.dragging || state.awaitingPick ||
         stroke != null || selection != null || colorSelection != null ||
         fill != null || enclosure != null || picker != null || state.measure.dragging
 
@@ -210,6 +212,7 @@ internal class DesktopSession(
         state.onToolActivated = { tool ->
             if (tool != StudioTool.Brush) resolveTransformSelection(restore = tool.selects)
         }
+        state.onShapeCommit = ::commitShape
         state.onGradientFinish = ::finishGradient
         state.onGradientStyleChanged = { gradient?.request() }
         state.layerOpacity.onPreview = { change ->
@@ -663,6 +666,8 @@ internal class DesktopSession(
         if (state.quickShape.active) state.quickShape.keepFreehand() else up()
         if (state.typography.active) return state.typography.finish(true) { settled(then) }
         state.commitGradient()
+        state.commitShape()
+        if (state.shape.active) return
         state.busy = true
         engine.execute {
             publish {
@@ -674,7 +679,7 @@ internal class DesktopSession(
 
     private fun captureDocument(block: () -> Unit) {
         // Wait for the actual edit (including possible rejection) before serializing the document.
-        if (state.layerOpacity.dragging) settled { submit(true, block = block) }
+        if (state.layerOpacity.dragging || state.shape.active) settled { submit(true, block = block) }
         else submit(true, block = block)
     }
 
@@ -688,6 +693,11 @@ internal class DesktopSession(
             return
         }
         state.commitGradient()
+        if (state.shape.active) {
+            if (historyStep) return
+            state.commitShape()
+            if (state.shape.active) return
+        }
         state.layerOpacity.cancel()
         if (!historyStep) state.history.dismiss()
         if (leave) {
@@ -1505,6 +1515,17 @@ internal class DesktopSession(
             state.typography.down(Offset(x, y), density, time)
             return
         }
+        // Handles can be outside the document, especially after rotating or drawing from the centre.
+        if (tool == state.tool && tool.shapeType != null) {
+            val shape = state.shape
+            if (!shape.active && (x < 0 || y < 0 || x >= doc.width || y >= doc.height)) return
+            if (!state.canDraw()) return
+            state.history.dismiss()
+            resolveTransformSelection(restore = false)
+            state.palettes.addRecent(state.color)
+            shape.down(Offset(x, y), state.viewport.scale, density, state::commitShape)
+            return
+        }
         // The endpoints of a shifted axis can lie outside the document.
         if (tool.gradient && state.gradientDraft.active) {
             val point = Offset(x, y)
@@ -1697,6 +1718,7 @@ internal class DesktopSession(
 
     override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {
         if (!x.isFinite() || !y.isFinite() || !pressure.isFinite()) return
+        if (draggingShape) return state.shape.move(Offset(x, y))
         if (state.quickShape.active) {
             val pending = resume
             if (pending == null) return state.quickShape.drag(x, y)
@@ -1743,7 +1765,7 @@ internal class DesktopSession(
         override fun consume(action: () -> Unit) {
             if (consumed) return
             consumed = true
-            if (error != null || state.typography.active || state.gradientDraft.active) return
+            if (error != null || state.shape.active || state.typography.active || state.gradientDraft.active) return
             submit {
                 // Every edit (including selection changes) publishes a new identity, even
                 // when the revision or undo depth is unchanged. Never undo a different edit.
@@ -1768,6 +1790,10 @@ internal class DesktopSession(
     }
 
     private fun finish(cancel: Boolean, tap: StrokeTap? = null) {
+        if (draggingShape) {
+            if (cancel) state.shape.cancelGesture() else state.shape.up()
+            return
+        }
         if (state.typography.dragging) return state.typography.up(cancel)
         tracker.cancel()
         if (state.quickShape.active) {
@@ -1883,6 +1909,35 @@ internal class DesktopSession(
             samples.finish { x, y, p -> last.append(x, y, p) }
         }
         last.stop(cancel, tap)
+    }
+
+    private fun commitShape(duplicate: Boolean) {
+        if (disposed || state.busy || error != null || !state.canDraw()) return
+        val original = state.document
+        val target = original.current ?: return
+        // Snapshot before resetting the handles. The next shape can start in the very same down event.
+        val ink = state.shapeInk()
+        if (ink == null) {
+            if (duplicate) error = SessionError(Res.string.engine_rejected) else state.shape.clear()
+            return
+        }
+        if (duplicate) state.shape.duplicate() else state.shape.clear()
+        engine.execute {
+            try {
+                val current = workerDocument
+                val layer = current?.current
+                check(current != null && current.width == original.width && current.height == original.height &&
+                    layer?.id == target.id && layer.node.maskSelected == target.node.maskSelected)
+                check(ink.stamp())
+                refresh(stroke = true) { state.actions.shapeCreated(duplicate) }
+            } catch (failure: Exception) {
+                fail(failure, false)
+            } catch (failure: LinkageError) {
+                fail(failure, false)
+            } catch (failure: OutOfMemoryError) {
+                fail(failure, false)
+            }
+        }
     }
 
     private fun finishGradient(commit: Boolean) {
@@ -2220,6 +2275,8 @@ internal class DesktopSession(
         if (!state.busy) references.flush(source)
         textEditor.close()
         state.referenceCanvasColorAt = { _, _ -> null }
+        state.shape.clear()
+        state.onShapeCommit = { state.shape.clear() }
         state.onGradientFinish = { state.gradientDraft.clear() }
         state.onToolActivated = {}
         state.transformSelectionPending = false

@@ -1,0 +1,22 @@
+<resources>
+    <string name="tool_shapes">形狀</string>
+    <string name="toast_cancelled">已取消</string>
+    <string name="selection_undo_point">撤銷點</string>
+    <string name="shape_duplicate">原地複製</string>
+    <string name="shape_duplicated">原圖形已繪製到畫布上，可繼續調整副本</string>
+    <string name="shape_pivot">參考點</string>
+    <string name="shape_pivot_auto">自動</string>
+    <string name="shape_pivot_top_left">左上</string>
+    <string name="shape_pivot_top">上中</string>
+    <string name="shape_pivot_top_right">右上</string>
+    <string name="shape_pivot_left">左中</string>
+    <string name="shape_pivot_center">中心</string>
+    <string name="shape_pivot_right">右中</string>
+    <string name="shape_pivot_bottom_left">左下</string>
+    <string name="shape_pivot_bottom">下中</string>
+    <string name="shape_pivot_bottom_right">右下</string>
+    <string name="shape_close">閉合</string>
+    <plurals name="shape_node_count">
+        <item quantity="other">點數 %1$d</item>
+    </plurals>
+</resources>

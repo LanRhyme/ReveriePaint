@@ -35,17 +35,20 @@ private val StudioTool.group get() = when (this) {
     StudioTool.Brush, StudioTool.Eraser, StudioTool.Smudge -> ToolGroup.BRUSH
     StudioTool.Fill, StudioTool.EncloseFill, StudioTool.LinearGradient, StudioTool.RadialGradient -> ToolGroup.FILL
     StudioTool.Line, StudioTool.Rectangle, StudioTool.Ellipse, StudioTool.RoundedRectangle,
-    StudioTool.RegularPolygon, StudioTool.Star -> ToolGroup.SHAPES
+    StudioTool.RegularPolygon, StudioTool.Star, StudioTool.Polyline, StudioTool.Polygon, StudioTool.Bezier ->
+        ToolGroup.SHAPES
     StudioTool.Select, StudioTool.SelectEllipse, StudioTool.SelectPolygon, StudioTool.Lasso,
     StudioTool.MagicWand, StudioTool.SelectSimilar, StudioTool.Move -> ToolGroup.SELECTION
     StudioTool.Hand, StudioTool.Zoom, StudioTool.Measure -> ToolGroup.VIEW
     StudioTool.Picker, StudioTool.Text, StudioTool.Liquify -> ToolGroup.OTHER
 }
 
-/** IDs match pinned_tools on Android. Separate shape and gradient modes remain directly selectable. */
+/** IDs match pinned_tools on Android. The shape entry reopens the last selected type. */
 internal sealed class StudioToolbarEntry(
     val id: String, val group: ToolGroup, val label: StringResource,
 ) {
+    object Shapes : StudioToolbarEntry("shapes", ToolGroup.SHAPES, Res.string.tool_shapes)
+
     class Tool(val tool: StudioTool) : StudioToolbarEntry(
         if (tool == StudioTool.LinearGradient) "gradient" else tool.bindingId.removePrefix("tool_"),
         tool.group, tool.title,
@@ -60,12 +63,14 @@ internal sealed class StudioToolbarEntry(
 
     val icon: ImageVector
         @Composable get() = when (this) {
+            Shapes -> vectorResource(Res.drawable.ic_shapes)
             is Tool -> tool.icon
             is Action -> vectorResource(drawable)
             is Panel -> vectorResource(drawable)
         }
 
     fun selected(state: StudioState) = when (this) {
+        Shapes -> state.tool.shapeType != null
         is Tool -> state.tool == tool
         is Action -> command == Command.Guides && state.guides.config.mode != GuideMode.OFF
         is Panel -> state.panelVisible(item)
@@ -73,6 +78,7 @@ internal sealed class StudioToolbarEntry(
 
     fun enabled(state: StudioState) = !state.busy && when (this) {
         is Action -> state.available(command)
+        Shapes -> !state.typography.locked
         is Tool -> !state.typography.locked || tool == StudioTool.Text
         is Panel -> !state.studio || !state.workspace.locked ||
             (item in state.workspace.items && !state.panelVisible(item))
@@ -81,6 +87,7 @@ internal sealed class StudioToolbarEntry(
     fun activate(state: StudioState, execute: (Command) -> Unit) {
         if (!enabled(state)) return
         when (this) {
+            Shapes -> state.activate(InkAction.Shapes, execute)
             is Tool -> if (selected(state) && group == ToolGroup.BRUSH) {
                 when (tool) {
                     StudioTool.Eraser -> state.activeCategory = BrushGroupIds.ERASER
@@ -96,6 +103,7 @@ internal sealed class StudioToolbarEntry(
     }
 
     fun keyHint(state: StudioState) = when (this) {
+        Shapes -> state.shortcuts.primary(InkAction.Shapes)
         is Tool -> state.shortcuts.primary(tool)
         is Action -> state.shortcuts.primary(command)
         is Panel -> ""
@@ -103,7 +111,8 @@ internal sealed class StudioToolbarEntry(
 }
 
 internal val studioToolbar = buildList<StudioToolbarEntry> {
-    StudioTool.entries.forEach { add(StudioToolbarEntry.Tool(it)) }
+    StudioTool.entries.filter { it.shapeType == null }.forEach { add(StudioToolbarEntry.Tool(it)) }
+    add(StudioToolbarEntry.Shapes)
     add(StudioToolbarEntry.Action(
         "transform", ToolGroup.TRANSFORM, Command.Transform, Res.drawable.ic_tf_standard, Res.string.tool_transform,
     ))
@@ -128,7 +137,9 @@ internal val studioToolbar = buildList<StudioToolbarEntry> {
 private val filters = StudioToolbarEntry.Action(
     "filters", ToolGroup.OTHER, Command.Filters, Res.drawable.ic_image_adjust,
 )
-private val byId = studioToolbar.associateBy { it.id }
+// Preserve individual pins saved by earlier desktop versions, including their exact shape and order.
+private val shapePins = StudioTool.entries.filter { it.shapeType != null }.map { StudioToolbarEntry.Tool(it) }
+private val byId = (studioToolbar + shapePins).associateBy { it.id }
 internal val defaultToolPins = compactTools.map { it.bindingId.removePrefix("tool_") }
 internal val StudioLayoutStyle.tools get() = pinnedTools.mapNotNull(byId::get).distinct()
 
@@ -160,7 +171,9 @@ internal fun StudioTools(state: StudioState, flow: RailFlow, execute: (Command) 
 
     @Composable
     fun moreButton() {
-        val active = more || pinned.none { it is StudioToolbarEntry.Tool && it.tool == state.tool }
+        val active = more || pinned.none {
+            (it is StudioToolbarEntry.Tool || it === StudioToolbarEntry.Shapes) && it.selected(state)
+        }
         ActionIcon(
             vectorResource(Res.drawable.ic_menu), stringResource(Res.string.style_tools),
             selected = active, placement = placement,
@@ -200,7 +213,8 @@ internal fun StudioTools(state: StudioState, flow: RailFlow, execute: (Command) 
     if (more) CompositionLocalProvider(LocalDensity provides density) {
         if (customize) {
             PaintingToolbarCustomizer(
-                catalog = studioToolbar, pinned = pinned, defaults = StudioLayoutStyle().tools,
+                catalog = studioToolbar + pinned.filter { it in shapePins },
+                pinned = pinned, defaults = StudioLayoutStyle().tools,
                 key = { it.id }, label = { stringResource(it.label) },
                 icon = { entry, tint -> Icon(entry.icon, null, Modifier.size(20.dp), tint) },
                 onSave = { entries ->

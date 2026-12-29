@@ -1,0 +1,22 @@
+<resources>
+    <string name="tool_shapes">形状</string>
+    <string name="toast_cancelled">キャンセルしました</string>
+    <string name="selection_undo_point">ポイントを取り消し</string>
+    <string name="shape_duplicate">同じ位置に複製</string>
+    <string name="shape_duplicated">元の図形を確定しました。複製した図形は引き続き調整できます</string>
+    <string name="shape_pivot">基準点</string>
+    <string name="shape_pivot_auto">自動</string>
+    <string name="shape_pivot_top_left">左上</string>
+    <string name="shape_pivot_top">上中央</string>
+    <string name="shape_pivot_top_right">右上</string>
+    <string name="shape_pivot_left">左中央</string>
+    <string name="shape_pivot_center">中央</string>
+    <string name="shape_pivot_right">右中央</string>
+    <string name="shape_pivot_bottom_left">左下</string>
+    <string name="shape_pivot_bottom">下中央</string>
+    <string name="shape_pivot_bottom_right">右下</string>
+    <string name="shape_close">閉じる(C)</string>
+    <plurals name="shape_node_count">
+        <item quantity="other">ポイント数 %1$d</item>
+    </plurals>
+</resources>
