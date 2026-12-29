@@ -139,7 +139,9 @@ internal fun DesktopHome(controller: DesktopController, returning: Boolean, cove
     var generation by remember { mutableIntStateOf(0) }
     val files = prefs.gallery
     val scan = controller.galleryScan
+    val thumbnails = controller.galleryThumbnails
     LaunchedEffect(files, generation, covered) {
+        thumbnails.retain(files)
         if (covered) return@LaunchedEffect
         // Limit work in flight and publish the first screen before scanning the rest of the index.
         val found = mutableListOf<HomeArtwork>()
@@ -152,15 +154,7 @@ internal fun DesktopHome(controller: DesktopController, returning: Boolean, cove
         if (files.isEmpty()) controller.galleryScan = GalleryScan(emptyList(), true)
     }
     val artworks = scan.artworks
-    // Only visible cards need decoded pixels. A refresh invalidates even same-name replacements.
-    val previewIo = remember { Dispatchers.IO.limitedParallelism(2) }
-    val thumbnail: @Composable (HomeArtwork) -> ImageBitmap? = { item ->
-        key(item.key, item.modified, generation) {
-            produceState<ImageBitmap?>(null) {
-                value = withContext(previewIo) { readRecentPreview(File(item.key))?.image }
-            }.value
-        }
-    }
+    val thumbnail: @Composable (HomeArtwork) -> ImageBitmap? = { thumbnails.thumbnail(it) }
     val feedback = remember { RevoSnackbarHostState() }
     val copySuffix = stringResource(Res.string.project_default_copy_name, "")
     val scope = rememberCoroutineScope()
@@ -234,7 +228,7 @@ internal fun DesktopHome(controller: DesktopController, returning: Boolean, cove
                     inspiration = DashboardColors(
                         mode = prefs.homePaletteMode,
                         onMode = { prefs.homePaletteMode = it },
-                        load = { withContext(previewIo) { artworkPalette(it) } },
+                        load = { withContext(thumbnails.previewIo) { artworkPalette(it) } },
                         save = { name, swatches ->
                             if (state.palettes.create(name, swatches, select = false)) {
                                 scope.launch {
@@ -268,7 +262,16 @@ internal fun DesktopHome(controller: DesktopController, returning: Boolean, cove
                 artworks, thumbnail, open, create, onImport = importGallery,
                 gridMotion = gridMotion, headerMotion = headerMotion,
                 onOpenAt = { item, rect, focus -> controller.open(File(item.key), rect, focus) },
-                skipEntrance = returning, onRefresh = { generation++ }, onForget = prefs::forgetProjects,
+                skipEntrance = returning,
+                onRefresh = {
+                    // Reload same-name replacements even when their size and timestamp are unchanged.
+                    thumbnails.clear()
+                    generation++
+                },
+                onForget = { paths ->
+                    paths.forEach { thumbnails.invalidate(File(it)) }
+                    prefs.forgetProjects(paths)
+                },
                 preferences = prefs.galleryOptions, folders = prefs.galleryFolders, grid = grid,
                 hasCustomBg = prefs.wallpaper.image != null, onSelectionModeChange = { selecting = it },
                 files = remember(controller, copySuffix) {

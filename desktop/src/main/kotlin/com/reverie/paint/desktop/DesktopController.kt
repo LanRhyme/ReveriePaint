@@ -120,6 +120,7 @@ internal class DesktopController(
     var dashboardBack: (() -> Unit)? = null
     var requestCanvasReturn: (() -> Unit)? = null
     // The full-page creation screen temporarily removes DesktopHome. Retain metadata, never bitmaps.
+    val galleryThumbnails = DesktopGalleryThumbnails()
     var galleryScan by mutableStateOf(GalleryScan(emptyList(), false))
     var galleryBack: (() -> Unit)? = null
     var galleryDrop: ((List<File>) -> Unit)? = null
@@ -541,7 +542,10 @@ internal class DesktopController(
             if (destination.exists) {
                 session.error = SessionError(Res.string.file_error, description = Res.string.snapshot_new_file)
             } else {
-                session.copySnapshot(snapshot, destination) { file -> modal = Modal.SnapshotSaved(file) }
+                session.copySnapshot(snapshot, destination) { file ->
+                    galleryThumbnails.invalidate(file)
+                    modal = Modal.SnapshotSaved(file)
+                }
             }
         }
     }
@@ -575,7 +579,10 @@ internal class DesktopController(
         val current = session.target
         val needsOra = state.document.structured && current?.extension.equals("revp", true)
         if (current != null && !needsOra && !forceNew && !export) {
-            session.save(current, done = done)
+            session.save(current) {
+                galleryThumbnails.invalidate(current)
+                done()
+            }
             return
         }
         val command = if (export) Command.Export else Command.SaveAs
@@ -600,7 +607,12 @@ internal class DesktopController(
             session.error = SessionError(Res.string.file_error, description = Res.string.psd_new_file)
             return
         }
-        val write = { session.save(file, export, destination, done) }
+        val write = {
+            session.save(file, export, destination) {
+                galleryThumbnails.invalidate(file)
+                done()
+            }
+        }
         if (destination.exists) modal = Modal.Replace(file, write) else write()
     }
 
