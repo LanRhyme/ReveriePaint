@@ -828,7 +828,6 @@
     <string name="canvas_action_filters">滤镜效果</string>
 
     <!-- Painting: Settings Tab Page -->
-    <string name="settings_pen_mode">笔模式</string>
     <string name="settings_view_display">视图显示</string>
     <string name="settings_shortcuts_title">快捷键设置</string>
     <string name="settings_more_settings">更多设置</string>
@@ -852,8 +851,6 @@
     <string name="settings_three_finger_redo_desc">三指轻点画布，把倒退的一爪抓回来喵</string>
     <string name="settings_quick_pinch_fit_title">双指快速内捏复位画布</string>
     <string name="settings_quick_pinch_fit_desc">双指快速往里一捏，画布会自动居中并铺满全屏喵~</string>
-    <string name="settings_pen_mode_single_finger_pan_title">笔模式下允许单指移动画布</string>
-    <string name="settings_pen_mode_single_finger_pan_desc">开启后笔模式下单指能拖动画布，关掉后单指触控会被忽略，严格防误触喵</string>
     <string name="settings_back_key_title">返回键行为</string>
     <string name="settings_back_key_desc">画布上没有打开面板或对话框时，按系统返回键会做的事喵</string>
     <string name="settings_back_key_none">无行为</string>
@@ -1651,7 +1648,6 @@
     <string name="stylus_touch_and_cursor">触控与光标</string>
     <string name="stylus_category_touch_prediction">触控与笔画预测</string>
     <string name="stylus_category_cursor">光标与准星指示</string>
-    <string name="stylus_pen_mode_desc">开启后手指不能画，单指平移画布，双指缩放和旋转画布</string>
     <string name="stylus_prediction_title">前缓冲预测</string>
     <string name="stylus_prediction_desc">通过前缓冲直出与软件预测算法让笔迹更跟手，部分系统环境下可能会出现兼容或闪退问题喵</string>
     <string name="stylus_prediction_algo_hardware">硬件SDK算法</string>
@@ -3519,8 +3515,6 @@
     <string name="setting_speed_simulated_pressure_desc">给指绘和无压感笔用的，按运笔快慢动态模拟下笔力度喵</string>
     <string name="setting_speed_pressure_influence_title">速度影响程度</string>
     <string name="setting_speed_pressure_influence_desc">调整运笔速度对笔画粗细压感的强弱影响喵</string>
-    <string name="setting_speed_pressure_finger_only_title">仅对手指/无压感笔生效</string>
-    <string name="setting_speed_pressure_finger_only_desc">接上有真压感的手写笔时会自动用回真实硬件压感喵</string>
     <string name="brush_studio_tab_general">通用混合</string>
     <string name="brush_studio_tab_dynamics">动态曲线</string>
     <string name="brush_studio_tab_masking">双重画笔</string>

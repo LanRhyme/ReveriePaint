@@ -251,6 +251,22 @@ class StudioLongPressSettingsSceneTest {
         assertEquals(GestureAction.RESET_ROTATION, config.getActionForTrigger(GestureTrigger.QUICK_PINCH))
     }
 
+    @Test fun singleFingerPanIsConfigurableEvenBeforeEnteringStylusMode() = withSettings {
+        val pan = Res.string.settings_pen_mode_single_finger_pan_title
+        val reset = labelNode(Res.string.gesture_reset_defaults).positionInRoot.y
+        val undo = labelNode(Res.string.settings_gesture_continuous_undo_title).positionInRoot.y
+        val title = labelNode(pan).positionInRoot.y
+        val hint = labelNode(Res.string.settings_pen_mode_single_finger_pan_desc).positionInRoot.y
+        assertTrue(reset < title && title < hint && hint < undo)
+        assertFalse(state.penOnlyMode)
+        toggle(pan)
+        assertFalse(state.penModeSingleFingerPanEnabled)
+        assertFalse(state.penOnlyMode)
+        assertTrue(state.sampling.continuousUndo)
+        toggle(pan)
+        assertTrue(state.penModeSingleFingerPanEnabled)
+    }
+
     @Test fun brushSlideHasPriorityButDoesNotEraseTheSwipeBindingOrResetWithContinuousUndo() = withSettings {
         val priority = Res.string.gesture_three_finger_slide_priority_hint
         labelNode(priority)

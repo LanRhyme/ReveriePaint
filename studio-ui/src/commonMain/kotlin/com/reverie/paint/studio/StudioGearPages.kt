@@ -14,6 +14,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -24,6 +26,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoSwitch
 import top.reverienook.revo.ui.RevoTheme
 
 internal enum class StudioExportFormat(
@@ -144,6 +147,14 @@ private fun StudioGearSettingsList(
     }
     PaintingPanelScroll(mainScroll) {
         SettingsGroupCard(stringResource(Res.string.settings_group_touch_stylus)) {
+            val penMode = stringResource(Res.string.settings_pen_mode)
+            PaintingPanelSettingRow(penMode, painterResource(Res.drawable.ic_pencil)) {
+                RevoSwitch(
+                    modifier = Modifier.semantics { contentDescription = penMode },
+                    checked = state.penOnlyMode, onCheckedChange = { state.penOnlyMode = it },
+                )
+            }
+            SettingsInnerDivider()
             PaintingSpeedPressure(
                 state.speedPressure, { state.speedPressure = it }, state.speedPressureInfluence,
                 { state.speedPressureInfluence = it },

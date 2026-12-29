@@ -87,6 +87,9 @@ class SettingsPressureCurveSceneTest {
             dab(PointerType.Stylus)
             find(Res.string.stylus_curve_input_output, 25, 25)
             click(Res.string.pressure_test_simulation_off)
+            find(Res.string.stylus_curve_input_output, 25, 25)
+            state.speedPressureFingerOnly = false
+            render()
             find(Res.string.pressure_test_simulated_output, 7, 7)
             click(Res.string.common_done)
             assertTrue(state.speedPressure)

@@ -76,7 +76,7 @@ class SettingsTabletPressureSceneTest {
                     val curve = state.pressureCurve
                     PressureCurveDetailDialog(
                         curve.points, curve.preset, curve::edit, curve::select, {}, Color.Gray,
-                        if (desktop) PressureTestSettings(state.speedPressure, 1f, 0f) {} else null,
+                        if (desktop) PressureTestSettings(state.speedPressure, 1f, 0f, state.speedPressureFingerOnly) {} else null,
                     )
                 }
             }
@@ -108,7 +108,7 @@ class SettingsTabletPressureSceneTest {
     }
 
     private fun expectPressure(raw: Float) {
-        val label = if (state.speedPressure) Res.string.pressure_test_simulated_output
+        val label = if (state.speedPressure && !state.speedPressureFingerOnly) Res.string.pressure_test_simulated_output
         else Res.string.stylus_curve_input_output
         val mapped = PressureCurveMath.map(state.pressureCurve.points, raw, { it.x }, { it.y })
         find(label, (raw * 100).toInt(), (mapped * 100).toInt())
@@ -133,6 +133,9 @@ class SettingsTabletPressureSceneTest {
         pointer(PointerEventType.Release, null)
         expectPressure(.25f)
         state.speedPressure = true
+        render()
+        expectPressure(.25f)
+        state.speedPressureFingerOnly = false
         render()
         expectPressure(.25f * .28f)
         state.speedPressure = false

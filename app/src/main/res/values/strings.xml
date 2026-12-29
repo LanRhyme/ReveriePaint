@@ -800,8 +800,6 @@
     <string name="setting_speed_simulated_pressure_desc">For finger and capacitive styluses, dynamically simulates pressure based on stroke speed</string>
     <string name="setting_speed_pressure_influence_title">Speed Influence</string>
     <string name="setting_speed_pressure_influence_desc">Adjust the intensity of stroke speed variation on pressure</string>
-    <string name="setting_speed_pressure_finger_only_title">Only for Finger/Capacitive Pens</string>
-    <string name="setting_speed_pressure_finger_only_desc">Automatically preserves hardware pressure when a pressure-sensitive stylus is used</string>
     <string name="toast_selection_from_layer_success">Selection created from layer</string>
     <string name="toast_selection_layer_empty">Current layer has no pixel content</string>
     <string name="toast_selection_points_min">Selection requires at least 3 points</string>
@@ -1328,7 +1326,6 @@
     <string name="canvas_action_filters">Filters</string>
 
     <!-- Painting: Settings Tab Page -->
-    <string name="settings_pen_mode">Stylus Mode</string>
     <string name="settings_view_display">View &amp; Display</string>
     <string name="settings_shortcuts_title">Shortcuts</string>
     <string name="settings_more_settings">More Settings</string>
@@ -1359,8 +1356,6 @@
     <string name="settings_three_finger_redo_desc">Tap canvas with three fingers to redo last undone stroke</string>
     <string name="settings_quick_pinch_fit_title">Quick Pinch to Fit Canvas</string>
     <string name="settings_quick_pinch_fit_desc">Pinch inward quickly to smooth center and fit screen</string>
-    <string name="settings_pen_mode_single_finger_pan_title">Allow Single-Finger Pan in Stylus Mode</string>
-    <string name="settings_pen_mode_single_finger_pan_desc">When enabled, drag with one finger to pan canvas in stylus mode; when disabled, single-finger touches are ignored for strict palm rejection</string>
     <string name="settings_back_key_title">Back Key Behavior</string>
     <string name="settings_back_key_desc">What the system back key does when no panel or dialog is open on the canvas</string>
     <string name="settings_back_key_none">No Action</string>
@@ -2356,7 +2351,6 @@
     <string name="stylus_touch_and_cursor">Touch &amp; Cursor</string>
     <string name="stylus_category_touch_prediction">Touch &amp; Prediction</string>
     <string name="stylus_category_cursor">Cursor &amp; Crosshair</string>
-    <string name="stylus_pen_mode_desc">Disable finger drawing. One finger pans, two fingers zoom and rotate</string>
     <string name="stylus_prediction_title">Front-Buffer Prediction</string>
     <string name="stylus_prediction_desc">Reduces stroke latency with front-buffer rendering and software prediction; compatibility or crash issues may occur on some system environments</string>
     <string name="stylus_prediction_algo_hardware">Hardware SDK Algorithm</string>

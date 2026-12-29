@@ -791,7 +791,6 @@
     <string name="canvas_action_filters">フィルタ</string>
 
     <!-- Painting: Settings Tab Page -->
-    <string name="settings_pen_mode">スタイラスモード</string>
     <string name="settings_view_display">表示・画面設定</string>
     <string name="settings_shortcuts_title">ショートカット</string>
     <string name="settings_more_settings">詳細設定</string>
@@ -815,8 +814,6 @@
     <string name="settings_three_finger_redo_desc">キャンバスを3本指でタップして取り消した操作をやり直します</string>
     <string name="settings_quick_pinch_fit_title">クイックピンチインでキャンバスを画面に合わせる</string>
     <string name="settings_quick_pinch_fit_desc">2本指ですばやく内側にピンチすると、自動的に滑らかに中央配置され画面全体に収まります</string>
-    <string name="settings_pen_mode_single_finger_pan_title">スタイラスモード時に1本指でのキャンバス移動を許可</string>
-    <string name="settings_pen_mode_single_finger_pan_desc">有効にするとスタイラスモード時に1本指でキャンバスをドラッグ移動できます。無効にするとパームリジェクションのため1本指のタッチ操作を無視します</string>
     <string name="settings_back_key_title">戻るキーの動作</string>
     <string name="settings_back_key_desc">キャンバス上にパネルやダイアログが開いていない状態で、システムの戻るキーを押したときの動作</string>
     <string name="settings_back_key_none">何もしない</string>
@@ -1604,7 +1601,6 @@
     <string name="stylus_touch_and_cursor">タッチとカーソル</string>
     <string name="stylus_category_touch_prediction">タッチとストローク予測</string>
     <string name="stylus_category_cursor">カーソルと照準表示</string>
-    <string name="stylus_pen_mode_desc">有効にすると指での描画を無効化し、一本指でキャンバス移動、二本指で拡大・縮小と回転を行えます</string>
     <string name="stylus_prediction_title">フロントバッファ予測</string>
     <string name="stylus_prediction_desc">フロントバッファ直接描画と予測アルゴリズムによりペンの追従遅延を低減します。一部のシステム環境では互換性やクラッシュの問題が発生する場合があります</string>
     <string name="stylus_prediction_algo_hardware">ハードウェア SDK アルゴリズム</string>
@@ -3523,8 +3519,6 @@
     <string name="setting_speed_simulated_pressure_desc">指描きや筆圧非対応ペン向けに、描く速さから筆圧を動的にシミュレートします</string>
     <string name="setting_speed_pressure_influence_title">速度の影響度</string>
     <string name="setting_speed_pressure_influence_desc">ストローク速度が筆圧と線の太さに与える影響の強さを調整します</string>
-    <string name="setting_speed_pressure_finger_only_title">指・非筆圧ペンのみ有効</string>
-    <string name="setting_speed_pressure_finger_only_desc">ハードウェア筆圧対応スタイラス使用時は実際の筆圧をそのまま使います</string>
     <string name="brush_studio_tab_general">全般・合成</string>
     <string name="brush_studio_tab_dynamics">動的カーブ</string>
     <string name="brush_studio_tab_masking">デュアルブラシ</string>

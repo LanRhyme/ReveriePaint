@@ -1,0 +1,8 @@
+<resources>
+    <string name="settings_pen_mode">Stylus Mode</string>
+    <string name="stylus_pen_mode_desc">Disable finger drawing. One finger pans, two fingers zoom and rotate</string>
+    <string name="settings_pen_mode_single_finger_pan_title">Allow Single-Finger Pan in Stylus Mode</string>
+    <string name="settings_pen_mode_single_finger_pan_desc">When enabled, drag with one finger to pan canvas in stylus mode; when disabled, single-finger touches are ignored for strict palm rejection</string>
+    <string name="setting_speed_pressure_finger_only_title">Only for Finger/Capacitive Pens</string>
+    <string name="setting_speed_pressure_finger_only_desc">Automatically preserves hardware pressure when a pressure-sensitive stylus is used</string>
+</resources>

@@ -289,11 +289,21 @@ private fun desktopSearchRows(
     if (state.style.mode == WorkspaceMode.ATTACHED) {
         add(LAYOUT, Res.string.theme_left_hand_mode_title, Res.string.theme_left_hand_mode_desc, workspace)
     }
+    val touch = Res.string.settings_group_touch_stylus
+    add(STYLUS, Res.string.settings_pen_mode, Res.string.stylus_pen_mode_desc, touch)
+    add(
+        STYLUS, Res.string.settings_pen_mode_single_finger_pan_title,
+        Res.string.settings_pen_mode_single_finger_pan_desc, touch,
+    )
     val simulation = Res.string.setting_speed_simulated_pressure_title
     add(STYLUS, simulation, Res.string.setting_speed_simulated_pressure_desc, simulation)
     add(
         STYLUS, Res.string.setting_speed_pressure_influence_title,
         Res.string.setting_speed_pressure_influence_desc, simulation,
+    )
+    add(
+        STYLUS, Res.string.setting_speed_pressure_finger_only_title,
+        Res.string.setting_speed_pressure_finger_only_desc, simulation,
     )
     val cursor = Res.string.stylus_category_cursor
     add(STYLUS, Res.string.stylus_brush_cursor, Res.string.stylus_brush_cursor_desc, cursor)
@@ -538,19 +548,18 @@ private fun LayoutPreferences(
 
 @Composable
 private fun InputPreferences(state: StudioState) {
+    SettingsSection(stringResource(Res.string.settings_group_touch_stylus))
+    StylusTouchSettings(
+        penMode = state.penOnlyMode, onPenMode = { state.penOnlyMode = it },
+        singleFingerPan = state.penModeSingleFingerPanEnabled,
+        onSingleFingerPan = { state.penModeSingleFingerPanEnabled = it },
+    )
     SimulatedPressureSettings(
         enabled = state.speedPressure, influence = state.speedPressureInfluence,
+        fingerOnly = state.speedPressureFingerOnly,
         onEnabled = { state.speedPressure = it }, onInfluence = { state.speedPressureInfluence = it },
+        onFingerOnly = { state.speedPressureFingerOnly = it },
     )
-    PressureResponseSettings(state.pressureSmoothing, { state.pressureSmoothing = it }) {
-        val curve = state.pressureCurve
-        GlobalPressureCurveSettings(
-            curve.points, curve.preset, curve::select, curve::edit,
-            test = PressureTestSettings(state.speedPressure, state.speedPressureInfluence, state.pressureSmoothing) {
-                state.speedPressure = it
-            },
-        )
-    }
     with(state.appearance) {
         CursorSettings(
             cursor,
@@ -575,5 +584,15 @@ private fun InputPreferences(state: StudioState) {
                 LoupeOffsetSetting(sampler.offset) { sampler.offset = it }
             }
         }
+    }
+    PressureResponseSettings(state.pressureSmoothing, { state.pressureSmoothing = it }) {
+        val curve = state.pressureCurve
+        GlobalPressureCurveSettings(
+            curve.points, curve.preset, curve::select, curve::edit,
+            test = PressureTestSettings(
+                state.speedPressure, state.speedPressureInfluence, state.pressureSmoothing,
+                fingerOnly = state.speedPressureFingerOnly, source = state.speedPressureSource,
+            ) { state.speedPressure = it },
+        )
     }
 }

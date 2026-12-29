@@ -4,6 +4,7 @@ package com.reverie.paint.studio.home
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material3.Icon
@@ -11,20 +12,53 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 import kotlin.math.roundToInt
 
 @Composable
+fun StylusTouchSettings(
+    penMode: Boolean,
+    onPenMode: (Boolean) -> Unit,
+    singleFingerPan: Boolean,
+    onSingleFingerPan: (Boolean) -> Unit,
+    extra: RevoSettingGroupScope.() -> Unit = {},
+) {
+    val pen = stringResource(Res.string.settings_pen_mode)
+    val pan = stringResource(Res.string.settings_pen_mode_single_finger_pan_title)
+    val highlight = LocalSettingsSelection.current?.highlightTitle
+    RevoSettingGroup {
+        settingsRow(pen, highlight == pen) { title ->
+            RevoSettingSwitch(
+                title = title, icon = { Icon(Icons.Rounded.Edit, null, Modifier.size(22.dp)) },
+                summary = stringResource(Res.string.stylus_pen_mode_desc),
+                checked = penMode, onCheckedChange = onPenMode,
+            )
+        }
+        settingsRow(pan, highlight == pan) { title ->
+            RevoSettingSwitch(
+                title = title, icon = { Icon(painterResource(Res.drawable.ic_hand), null, Modifier.size(22.dp)) },
+                summary = stringResource(Res.string.settings_pen_mode_single_finger_pan_desc),
+                checked = singleFingerPan, onCheckedChange = onSingleFingerPan,
+            )
+        }
+        extra()
+    }
+}
+
+@Composable
 fun SimulatedPressureSettings(
     enabled: Boolean,
     influence: Float,
+    fingerOnly: Boolean,
     onEnabled: (Boolean) -> Unit,
     onInfluence: (Float) -> Unit,
-    stylusOverride: (@Composable () -> Unit)? = null,
+    onFingerOnly: (Boolean) -> Unit,
 ) {
     val title = stringResource(Res.string.setting_speed_simulated_pressure_title)
     val strength = stringResource(Res.string.setting_speed_pressure_influence_title)
+    val finger = stringResource(Res.string.setting_speed_pressure_finger_only_title)
     val highlight = LocalSettingsSelection.current?.highlightTitle
     val motion = RevoTheme.motion
     SettingsSection(title)
@@ -42,7 +76,7 @@ fun SimulatedPressureSettings(
         AnimatedVisibility(enabled, enter = motion.expandEnter(), exit = motion.collapseExit()) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 RevoSettingCard(
-                    modifier = Modifier.settingsAnchor(strength), first = false, last = stylusOverride == null,
+                    modifier = Modifier.settingsAnchor(strength), first = false, last = false,
                     highlighted = highlight == strength,
                 ) {
                     RevoSettingSlider(
@@ -52,7 +86,17 @@ fun SimulatedPressureSettings(
                         onValueChange = onInfluence,
                     )
                 }
-                stylusOverride?.invoke()
+                RevoSettingCard(
+                    modifier = Modifier.settingsAnchor(finger), first = false, last = true,
+                    highlighted = highlight == finger,
+                ) {
+                    RevoSettingSwitch(
+                        title = finger,
+                        icon = { Icon(painterResource(Res.drawable.ic_hand), null, Modifier.size(22.dp)) },
+                        summary = stringResource(Res.string.setting_speed_pressure_finger_only_desc),
+                        checked = fingerOnly, onCheckedChange = onFingerOnly,
+                    )
+                }
             }
         }
     }

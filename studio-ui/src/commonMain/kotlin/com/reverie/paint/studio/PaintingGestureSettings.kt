@@ -146,6 +146,12 @@ internal fun StudioGestureSettings(state: StudioState, back: () -> Unit) {
                 holdLayerDescription = Res.string.gesture_layer_pick_hold_desc,
             )
             SettingsCard {
+                GestureSwitch(
+                    Res.string.settings_pen_mode_single_finger_pan_title,
+                    Res.string.settings_pen_mode_single_finger_pan_desc,
+                    state.penModeSingleFingerPanEnabled, { state.penModeSingleFingerPanEnabled = it },
+                )
+                SettingsInnerDivider()
                 PaintingContinuousUndoSwitch(sampling.continuousUndo) { sampling.continuousUndo = it }
             }
             SettingsCard {

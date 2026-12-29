@@ -1,0 +1,8 @@
+<resources>
+    <string name="settings_pen_mode">スタイラスモード</string>
+    <string name="stylus_pen_mode_desc">有効にすると指での描画を無効化し、一本指でキャンバス移動、二本指で拡大・縮小と回転を行えます</string>
+    <string name="settings_pen_mode_single_finger_pan_title">スタイラスモード時に1本指でのキャンバス移動を許可</string>
+    <string name="settings_pen_mode_single_finger_pan_desc">有効にするとスタイラスモード時に1本指でキャンバスをドラッグ移動できます。無効にするとパームリジェクションのため1本指のタッチ操作を無視します</string>
+    <string name="setting_speed_pressure_finger_only_title">指・非筆圧ペンのみ有効</string>
+    <string name="setting_speed_pressure_finger_only_desc">ハードウェア筆圧対応スタイラス使用時は実際の筆圧をそのまま使います</string>
+</resources>

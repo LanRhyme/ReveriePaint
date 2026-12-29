@@ -22,7 +22,7 @@
     <string name="settings_group_sync">同步与备份</string>
     <string name="settings_group_tools">硬件与偏好</string>
     <string name="settings_home_summary">语言、开场页、退出前提醒和自动存画喵</string>
-    <string name="settings_input_summary">模拟压感和平滑喵</string>
+    <string name="settings_input_summary">笔模式、爪子手势和压感喵</string>
     <string name="settings_layout">界面与布局</string>
     <string name="settings_layout_sub">画布网格、面板透明度与缩放、停靠或悬浮工作区喵</string>
     <string name="settings_layout_summary">界面缩放、工作区布局和键盘快捷键喵</string>

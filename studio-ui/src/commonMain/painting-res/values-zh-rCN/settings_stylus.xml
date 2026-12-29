@@ -1,0 +1,8 @@
+<resources>
+    <string name="settings_pen_mode">笔模式</string>
+    <string name="stylus_pen_mode_desc">开启后禁止手指绘制，单指可平移画布，双指可缩放与旋转画布</string>
+    <string name="settings_pen_mode_single_finger_pan_title">笔模式下允许单指移动画布</string>
+    <string name="settings_pen_mode_single_finger_pan_desc">开启后笔模式下可用单指拖拽平移画布，关闭后单指触控将被忽略以严格防误触</string>
+    <string name="setting_speed_pressure_finger_only_title">仅对手指/无压感笔生效</string>
+    <string name="setting_speed_pressure_finger_only_desc">接入具备真实硬件压感的手写笔时，自动使用真实硬件压感</string>
+</resources>

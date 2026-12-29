@@ -22,7 +22,7 @@
     <string name="settings_group_sync">同期とバックアップ</string>
     <string name="settings_group_tools">環境設定とハードウェア</string>
     <string name="settings_home_summary">言語、起動ページ、保存の確認と自動保存</string>
-    <string name="settings_input_summary">筆圧のシミュレーションと平滑化</string>
+    <string name="settings_input_summary">スタイラスモード、タッチ操作、筆圧</string>
     <string name="settings_layout">インターフェースとレイアウト</string>
     <string name="settings_layout_sub">キャンバスグリッド、パネルの不透明度とスケール、固定ドックまたはフローティングのワークスペース</string>
     <string name="settings_layout_summary">表示倍率、ワークスペースとキーボードショートカット</string>

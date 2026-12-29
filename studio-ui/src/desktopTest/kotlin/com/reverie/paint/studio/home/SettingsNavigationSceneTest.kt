@@ -58,9 +58,11 @@ class SettingsNavigationSceneTest {
                 return scene.semanticsOwners.firstNotNullOfOrNull { visit(it.rootSemanticsNode) }
             }
             fun label(id: StringResource) = runBlocking { getString(id) }
+            fun textNode(text: String) =
+                find { it.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true }
             fun click(id: StringResource) {
                 val text = label(id)
-                val node = find { it.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true }
+                val node = textNode(text)
                 val click = generateSequence(assertNotNull(node, text)) { it.parent }
                     .firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.OnClick)?.action }
                 assertTrue(assertNotNull(click, text)(), text)
@@ -122,6 +124,39 @@ class SettingsNavigationSceneTest {
                 search(Res.string.shortcuts)
                 click(Res.string.shortcuts)
                 assertTrue(shortcuts)
+                if (width == 480) { back!!(); render() }
+                search(Res.string.settings_pen_mode_single_finger_pan_title)
+                assertFalse(state.penOnlyMode)
+                assertTrue(state.penModeSingleFingerPanEnabled)
+                click(Res.string.settings_pen_mode_single_finger_pan_title)
+                assertFalse(state.penModeSingleFingerPanEnabled)
+                click(Res.string.settings_pen_mode)
+                assertTrue(state.penOnlyMode)
+                assertFalse(state.penModeSingleFingerPanEnabled)
+                if (width == 480) { back!!(); render() }
+                val finger = Res.string.setting_speed_pressure_finger_only_title
+                search(finger)
+                assertFalse(state.speedPressure)
+                assertNull(textNode(label(finger)))
+                click(Res.string.setting_speed_simulated_pressure_desc)
+                assertTrue(state.speedPressure)
+                assertTrue(state.speedPressureFingerOnly)
+                val order = listOf(
+                    Res.string.settings_pen_mode,
+                    Res.string.settings_pen_mode_single_finger_pan_title,
+                    Res.string.setting_speed_simulated_pressure_desc,
+                    Res.string.setting_speed_pressure_influence_title,
+                    finger,
+                    Res.string.stylus_category_cursor,
+                    Res.string.stylus_curve_title,
+                ).map { assertNotNull(textNode(label(it)), label(it)).positionInRoot.y }
+                assertTrue(order.zipWithNext().all { (a, b) -> a < b }, "Stylus rows at $width dp: $order")
+                click(finger)
+                assertFalse(state.speedPressureFingerOnly)
+                click(Res.string.setting_speed_simulated_pressure_desc)
+                assertFalse(state.speedPressure)
+                assertNull(textNode(label(finger)))
+                assertFalse(state.speedPressureFingerOnly)
                 if (width == 480) { back!!(); render() }
                 search(Res.string.desktop_performance_hud)
                 assertFalse(state.performanceHudEnabled)

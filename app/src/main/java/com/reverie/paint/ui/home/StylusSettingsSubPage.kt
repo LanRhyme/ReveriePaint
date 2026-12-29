@@ -11,6 +11,7 @@ import com.reverie.paint.studio.home.GlobalPressureCurveSettings
 import com.reverie.paint.studio.home.PressureResponseSettings
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.studio.home.SimulatedPressureSettings
+import com.reverie.paint.studio.home.StylusTouchSettings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -161,28 +162,11 @@ internal fun StylusSettingsSubPage(
 
         // 1. 触控与笔画预测
         SettingCategoryTitle(stringResource(R.string.stylus_category_touch_prediction))
-        val pen = stringResource(R.string.settings_pen_mode)
-        val pan = stringResource(R.string.settings_pen_mode_single_finger_pan_title)
         val prediction = stringResource(R.string.stylus_prediction_title)
-        RevoSettingGroup {
-            searchItem(pen) { title ->
-                RevoSettingSwitch(
-                    icon = { SettingIcon(Icons.Rounded.Edit, tint = LocalContentColor.current) },
-                    title = title,
-                    summary = stringResource(R.string.stylus_pen_mode_desc),
-                    checked = vm.penOnlyMode,
-                    onCheckedChange = { vm.updatePenOnlyMode(it) },
-                )
-            }
-            searchItem(pan) { title ->
-                RevoSettingSwitch(
-                    icon = { SettingIcon(R.drawable.ic_hand, tint = LocalContentColor.current) },
-                    title = title,
-                    summary = stringResource(R.string.settings_pen_mode_single_finger_pan_desc),
-                    checked = vm.penModeSingleFingerPanEnabled,
-                    onCheckedChange = { vm.updatePenModeSingleFingerPan(it) },
-                )
-            }
+        StylusTouchSettings(
+            penMode = vm.penOnlyMode, onPenMode = vm::updatePenOnlyMode,
+            singleFingerPan = vm.penModeSingleFingerPanEnabled, onSingleFingerPan = vm::updatePenModeSingleFingerPan,
+        ) {
             searchItem(prediction) { title ->
                 RevoSettingSwitch(
                     icon = { SettingIcon(Icons.Rounded.Speed, tint = LocalContentColor.current) },
@@ -197,18 +181,10 @@ internal fun StylusSettingsSubPage(
         // 2. 速度模拟压感
         SimulatedPressureSettings(
             enabled = vm.speedSimulatedPressureEnabled, influence = vm.speedPressureInfluence,
+            fingerOnly = vm.speedPressureFingerOnly,
             onEnabled = vm::updateSpeedSimulatedPressureEnabled, onInfluence = vm::updateSpeedPressureInfluence,
-        ) {
-            PaintSettingCard(R.string.setting_speed_pressure_finger_only_title, last = true) { title ->
-                RevoSettingSwitch(
-                    icon = { SettingIcon(R.drawable.ic_hand, tint = LocalContentColor.current) },
-                    title = title,
-                    summary = stringResource(R.string.setting_speed_pressure_finger_only_desc),
-                    checked = vm.speedPressureFingerOnly,
-                    onCheckedChange = { vm.updateSpeedPressureFingerOnly(it) },
-                )
-            }
-        }
+            onFingerOnly = vm::updateSpeedPressureFingerOnly,
+        )
 
         // 2. 光标与准星指示
         // 笔尖落点校准: 磁吸壳 / 磁化笔造成的固定偏差补偿 (非零时把当前修正量直接挂在徽章上)

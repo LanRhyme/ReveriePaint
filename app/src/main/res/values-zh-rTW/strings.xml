@@ -791,7 +791,6 @@
     <string name="canvas_action_filters">濾鏡效果</string>
 
     <!-- Painting: Settings Tab Page -->
-    <string name="settings_pen_mode">筆模式</string>
     <string name="settings_view_display">檢視顯示</string>
     <string name="settings_shortcuts_title">快捷鍵設定</string>
     <string name="settings_more_settings">更多設定</string>
@@ -815,8 +814,6 @@
     <string name="settings_three_finger_redo_desc">三指輕點畫布恢復已撤銷的操作</string>
     <string name="settings_quick_pinch_fit_title">雙指快速內捏復位畫布</string>
     <string name="settings_quick_pinch_fit_desc">雙指快速向內收攏捏合時自動平滑居中並滿屏復位</string>
-    <string name="settings_pen_mode_single_finger_pan_title">筆模式下允許單指移動畫布</string>
-    <string name="settings_pen_mode_single_finger_pan_desc">開啟後筆模式下可用單指拖拽平移畫布，關閉後單指觸控將被忽略以嚴格防誤觸</string>
     <string name="settings_back_key_title">返回鍵行為</string>
     <string name="settings_back_key_desc">畫布上沒有開啟的面板或對話方塊時，按系統返回鍵執行的操作</string>
     <string name="settings_back_key_none">無行為</string>
@@ -1604,7 +1601,6 @@
     <string name="stylus_touch_and_cursor">觸控與游標</string>
     <string name="stylus_category_touch_prediction">觸控與筆畫預測</string>
     <string name="stylus_category_cursor">游標與準星指示</string>
-    <string name="stylus_pen_mode_desc">開啟後禁止手指繪製，單指可平移畫布，雙指可縮放與旋轉畫布</string>
     <string name="stylus_prediction_title">前緩衝預測</string>
     <string name="stylus_prediction_desc">透過前緩衝直出與軟體預測演算法降低運筆跟手延遲，部分系統環境下可能會出現相容或閃退問題</string>
     <string name="stylus_prediction_algo_hardware">硬體SDK演算法</string>
@@ -3518,8 +3514,6 @@
     <string name="setting_speed_simulated_pressure_desc">適用於指繪與無感壓筆，依運筆快慢動態模擬下筆壓力</string>
     <string name="setting_speed_pressure_influence_title">速度影響程度</string>
     <string name="setting_speed_pressure_influence_desc">調整運筆速度對筆畫粗細感壓的強弱影響</string>
-    <string name="setting_speed_pressure_finger_only_title">僅對手指/無感壓筆生效</string>
-    <string name="setting_speed_pressure_finger_only_desc">接入具備真實硬體感壓的觸控筆時，自動使用真實硬體感壓</string>
     <string name="brush_studio_tab_general">通用混合</string>
     <string name="brush_studio_tab_dynamics">動態曲線</string>
     <string name="brush_studio_tab_masking">雙重畫筆</string>

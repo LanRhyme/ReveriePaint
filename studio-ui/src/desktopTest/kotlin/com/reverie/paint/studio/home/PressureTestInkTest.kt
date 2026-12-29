@@ -8,6 +8,24 @@ import com.reverie.paint.model.SpeedPressureSimulator
 import kotlin.test.*
 
 class PressureTestInkTest {
+    @Test fun replayRespectsHardwareDetectionAtTheTimeOfEachSampleAndAfterRingWrap() {
+        val ink = PressureTestInk(true, capacity = 4)
+        val curve = PressureCurveSettings().points
+        fun project(fingerOnly: Boolean) = ink.project(curve, PressureTestSettings(true, 1f, 0f, fingerOnly) {}, 1f)
+        ink.add(Offset.Zero, 1f, true, 50L, isStylus = true)
+        ink.add(Offset.Zero, .5f, true, 60L, isStylus = true)
+        ink.add(Offset.Zero, 1f, true, 70L, isStylus = true)
+        ink.add(Offset.Zero, 1f, true, 80L)
+        project(true)
+        assertEquals(listOf(.28f, .5f, 1f, .28f), List(4, ink::input))
+        project(false)
+        assertEquals(listOf(.28f, .14f, .28f, .28f), List(4, ink::input))
+        ink.add(Offset.Zero, 1f, true, 90L, isStylus = true)
+        project(true)
+        assertEquals(listOf(.5f, 1f, .28f, 1f), List(4, ink::input))
+        assertEquals(listOf(false, false, true, false), List(4, ink::simulated))
+    }
+
     @Test fun simulationUsesScreenDpThenMapsAndSmoothsWithTheCanvasEventClock() {
         val ink = PressureTestInk(desktop = true)
         val curve = PressureCurveSettings().apply { select(1) }

@@ -22,7 +22,7 @@
     <string name="settings_group_sync">Sync &amp; Backup</string>
     <string name="settings_group_tools">Preferences &amp; Hardware</string>
     <string name="settings_home_summary">Language, startup page, save prompts and auto-save</string>
-    <string name="settings_input_summary">Pressure simulation and smoothing</string>
+    <string name="settings_input_summary">Stylus mode, touch gestures and pressure</string>
     <string name="settings_layout">Interface &amp; Layout</string>
     <string name="settings_layout_sub">Canvas grid, panel opacity and scale, docked or floating workspace</string>
     <string name="settings_layout_summary">Interface scale, workspaces and keyboard shortcuts</string>

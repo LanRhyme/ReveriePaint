@@ -22,7 +22,7 @@
     <string name="settings_group_sync">同步與備份</string>
     <string name="settings_group_tools">偏好與硬體</string>
     <string name="settings_home_summary">應用語言、啟動頁面、退出提示與自動儲存</string>
-    <string name="settings_input_summary">模擬壓感與壓感平滑</string>
+    <string name="settings_input_summary">筆模式、觸控手勢與感壓</string>
     <string name="settings_layout">介面與佈局</string>
     <string name="settings_layout_sub">畫布網格、面板透明度與縮放、停靠或懸浮工作區</string>
     <string name="settings_layout_summary">介面縮放、工作區佈局和鍵盤快捷鍵</string>

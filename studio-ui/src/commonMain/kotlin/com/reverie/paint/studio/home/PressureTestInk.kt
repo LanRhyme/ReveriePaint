@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import com.reverie.paint.model.PressureCurveMath
 import com.reverie.paint.model.PressureSmoothingMath
+import com.reverie.paint.model.SpeedPressureSource
 import com.reverie.paint.model.StrokePressureInput
 
 /** The optional desktop controls edit the same preferences as the canvas. */
@@ -14,6 +15,8 @@ class PressureTestSettings(
     val enabled: Boolean,
     val influence: Float,
     val smoothing: Float,
+    val fingerOnly: Boolean = true,
+    val source: SpeedPressureSource? = null,
     val onEnabled: (Boolean) -> Unit,
 )
 
@@ -32,14 +35,21 @@ internal class PressureTestInk(desktop: Boolean, private val capacity: Int = 819
         preview?.processed = 0L
     }
 
-    fun add(point: Offset, pressure: Float, start: Boolean, time: Long) {
+    fun add(
+        point: Offset, pressure: Float, start: Boolean, time: Long, isStylus: Boolean = false,
+        source: SpeedPressureSource? = null,
+    ) {
         if (!point.x.isFinite() || !point.y.isFinite()) return
         val slot = (total % capacity).toInt()
         starts[slot] = start
         coordinates[slot * 3] = point.x
         coordinates[slot * 3 + 1] = point.y
         coordinates[slot * 3 + 2] = pressure
-        preview?.times?.set(slot, time)
+        preview?.let {
+            it.times[slot] = time
+            // Replaying a curve edit must not reinterpret a pen’s earlier full-pressure contacts.
+            it.eligible[slot] = (source ?: it.source).allowsSimulation(pressure.toDouble(), isStylus, true)
+        }
         total++
         if (total > capacity) oldest = (slot + 1) % capacity
     }
@@ -47,6 +57,10 @@ internal class PressureTestInk(desktop: Boolean, private val capacity: Int = 819
     private fun slot(index: Int) = (oldest + index) % capacity
     fun startsStroke(index: Int) = index == 0 || starts[slot(index)]
     fun input(index: Int): Float = preview?.inputs?.get(slot(index)) ?: coordinates[slot(index) * 3 + 2]
+    fun simulated(index: Int): Boolean {
+        val cache = checkNotNull(preview)
+        return cache.speed > 0f && (!cache.fingerOnly || cache.eligible[slot(index)])
+    }
     fun output(index: Int): Float = checkNotNull(preview).outputs[slot(index)]
     fun position(index: Int): Offset {
         val at = slot(index) * 3
@@ -60,11 +74,12 @@ internal class PressureTestInk(desktop: Boolean, private val capacity: Int = 819
         val scale = 1f / density
         val first = total - size
         if (cache.points != points || cache.smoothing != settings.smoothing ||
-            cache.speed != speed || cache.scale != scale
+            cache.speed != speed || cache.scale != scale || cache.fingerOnly != settings.fingerOnly
         ) {
             cache.points = points
             cache.smoothing = settings.smoothing
             cache.speed = speed
+            cache.fingerOnly = settings.fingerOnly
             cache.scale = scale
             cache.processed = first
         }
@@ -74,8 +89,9 @@ internal class PressureTestInk(desktop: Boolean, private val capacity: Int = 819
             val x = coordinates[i * 3]
             val y = coordinates[i * 3 + 1]
             val p = coordinates[i * 3 + 2]
-            val raw = if (start) cache.input.begin(x, y, p, cache.times[i], scale, speed)
-            else cache.input.sample(x, y, p, cache.times[i])
+            val simulate = !cache.fingerOnly || cache.eligible[i]
+            val raw = if (start) cache.input.begin(x, y, p, cache.times[i], scale, speed, simulate)
+            else cache.input.sample(x, y, p, cache.times[i], simulate)
             cache.inputs[i] = raw.toFloat()
             val target = PressureCurveMath.map(points, raw.toFloat(), { it.x }, { it.y }).toDouble()
             cache.last = if (start) target else {
@@ -87,6 +103,9 @@ internal class PressureTestInk(desktop: Boolean, private val capacity: Int = 819
     }
 
     private class Preview(capacity: Int) {
+        val source = SpeedPressureSource()
+        val eligible = BooleanArray(capacity)
+        var fingerOnly = true
         val times = LongArray(capacity)
         val inputs = FloatArray(capacity)
         val outputs = FloatArray(capacity)

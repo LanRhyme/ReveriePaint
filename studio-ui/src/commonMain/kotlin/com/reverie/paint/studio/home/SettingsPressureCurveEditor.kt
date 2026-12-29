@@ -479,7 +479,7 @@ private fun StylusTestStrokeCanvas(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(ink, source) {
+                .pointerInput(ink, source, test?.source) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val stroke = if (desktop) TabletStroke(source) else null
@@ -493,7 +493,10 @@ private fun StylusTestStrokeCanvas(
                                 // Keep raw samples so the preview can replay speed and curve changes once.
                                 val pressure = stroke?.pressure(change, event)
                                     ?: if (raw.isFinite() && raw > 0f) raw.coerceAtMost(1f) else .5f
-                                ink.add(change.position, pressure, start, change.uptimeMillis)
+                                ink.add(
+                                    change.position, pressure, start, change.uptimeMillis,
+                                    stroke?.isStylus(change) == true, test?.source,
+                                )
                             }
                             event = awaitPointerEvent()
                             change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -553,7 +556,7 @@ private fun StylusTestStrokeCanvas(
             ) {
                 Text(
                     text = stringResource(
-                        if (test?.enabled == true) Res.string.pressure_test_simulated_output
+                        if (desktop && ink.simulated(last)) Res.string.pressure_test_simulated_output
                         else Res.string.stylus_curve_input_output,
                         (currentRawPressure * 100).toInt(),
                         (currentMappedPressure * 100).toInt(),

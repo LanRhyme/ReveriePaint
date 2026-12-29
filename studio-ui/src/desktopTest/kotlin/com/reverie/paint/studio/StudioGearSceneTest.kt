@@ -271,6 +271,14 @@ class StudioGearSceneTest {
                 assertEquals(listOf("jpg", "webp", "tiff"), exports)
                 click(Res.string.layout_menu)
                 click(Res.string.panel_tab_settings)
+                val pen = runBlocking { getString(Res.string.settings_pen_mode) }
+                val speed = runBlocking { getString(Res.string.setting_speed_simulated_pressure_title) }
+                assertTrue(find(pen).positionInRoot.y < find(speed).positionInRoot.y)
+                assertFalse(state.penOnlyMode)
+                clickText(pen, descriptionOnly = true)
+                assertTrue(state.penOnlyMode)
+                assertFalse(state.speedPressure)
+                assertTrue(state.workspaceMenuOpen)
                 val beforeView = scrollForDetails()
                 click(Res.string.pigment_mixing)
                 assertTrue(state.pigmentMixing)
@@ -376,6 +384,12 @@ class StudioGearSceneTest {
                     assertEquals(CanvasEditAction.defaults, state.canvasMenu.actions)
                     assertTrue(state.workspaceMenuOpen)
                 }
+                val pan = Res.string.settings_pen_mode_single_finger_pan_title
+                revealGesture(pan)
+                assertTrue(state.penModeSingleFingerPanEnabled)
+                clickText(runBlocking { getString(pan) }, descriptionOnly = true)
+                assertFalse(state.penModeSingleFingerPanEnabled)
+                assertTrue(state.penOnlyMode)
                 revealGesture(Res.string.settings_wheel_sensitivity)
                 adjust(Res.string.settings_wheel_sensitivity, 67f)
                 adjust(Res.string.settings_canvas_rotation_snap, 0f)
@@ -391,6 +405,8 @@ class StudioGearSceneTest {
                 revealGesture(Res.string.gesture_reset_defaults)
                 click(Res.string.gesture_reset_defaults)
                 assertEquals(CanvasGestureOptions(), state.appearance.gestures)
+                assertTrue(state.penOnlyMode)
+                assertFalse(state.penModeSingleFingerPanEnabled)
                 click(Res.string.common_back)
                 click(Res.string.settings_stylus)
                 assertEquals(listOf(SettingsSubPage.STYLUS), settings)
