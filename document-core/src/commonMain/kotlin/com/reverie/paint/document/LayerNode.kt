@@ -4,7 +4,7 @@ package com.reverie.paint.document
 import com.reverie.paint.model.TypographyConfig
 
 /** Bottom-first, children immediately precede their parent. Clone indices only exist at the transfer boundary. */
-enum class LayerKind(val code: Int) { Paint(0), Group(1), Fill(2), Clone(3), Adjustment(4) }
+enum class LayerKind(val code: Int) { Paint(0), Group(1), Fill(2), Clone(3), Adjustment(4), Pattern(5) }
 
 /** Clipping preserves one sibling's alpha. Inheritance preserves the whole lower stack's alpha. */
 enum class LayerAlpha(val code: Int) { Normal(0), Clip(1), Inherit(2) }
@@ -12,7 +12,7 @@ enum class LayerAlpha(val code: Int) { Normal(0), Clip(1), Inherit(2) }
 data class LayerNode(
     val kind: LayerKind = LayerKind.Paint,
     val depth: Int = 0,
-    val argument: Int = 0, // Fill ARGB, clone source index or LayerAdjustment code.
+    val argument: Int = 0, // Fill ARGB, clone source index, LayerAdjustment code or packed tile width and height.
     val alpha: LayerAlpha = LayerAlpha.Normal,
     /** null means no attached transparency mask. The selected edit target is transient. */
     val maskEnabled: Boolean? = null,
@@ -31,8 +31,11 @@ data class LayerNode(
     val adjustment get() = kind == LayerKind.Adjustment
     val group get() = kind == LayerKind.Group
     val paint get() = kind == LayerKind.Paint
+    val fill get() = kind == LayerKind.Fill || kind == LayerKind.Pattern
+    val patternWidth get() = if (kind == LayerKind.Pattern) argument ushr 16 else 0
+    val patternHeight get() = if (kind == LayerKind.Pattern) argument and 0xffff else 0
     val hasText get() = textItems.isNotEmpty()
-    val rasterizable get() = hasText || adjustment || kind == LayerKind.Clone || kind == LayerKind.Fill
+    val rasterizable get() = hasText || adjustment || kind == LayerKind.Clone || fill
     val hasMask get() = maskEnabled != null
     val independent get() = paint && alpha == LayerAlpha.Normal && !hasMask && !hasText
 

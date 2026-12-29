@@ -9,6 +9,7 @@ import com.reverie.paint.document.NodeAction
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.model.*
 import com.reverie.paint.model.plugin.ResourcePack
@@ -292,6 +293,7 @@ sealed interface LayerEdit {
         override val index: Int, val action: NodeAction, val value: Int = 0, val name: String = "",
         val mapping: LayerMapping? = null,
     ) : LayerEdit
+    data class Pattern(override val index: Int, val layerId: Long, val tile: ImageBitmap) : LayerEdit
     data class Branches(
         override val index: Int, val indices: List<Int>, val action: NodeAction,
         val aboveGroup: Boolean = false, val name: String = "",

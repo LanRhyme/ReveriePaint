@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.document
 
+import com.reverie.paint.model.IMPORT_PATTERN_EDGE
+
 /** Static layer tree in bottom-first order. IDs, history and pixels stay with the engine. */
 data class RasterLayer(
     val name: String,
@@ -34,6 +36,11 @@ fun RasterFormat.hasLayerPixels(node: LayerNode) = !node.group && !(this == Rast
 data class LayerSource(val path: String, val x: Int = 0, val y: Int = 0, val maskPath: String? = null)
 
 fun oraMaskPath(index: Int) = "data/mask$index.png"
+
+/** The full ORA layer projection remains in layerPath. Tiles may extend beyond the canvas. */
+fun oraPatternPath(index: Int) = "data/pattern$index.png"
+
+const val MAX_PATTERN_PIXELS = 16 * 1024 * 1024
 
 /** Sources and layers share the same bottom-first order, excluding Android's reserved background if synthetic. */
 data class RasterProject(
@@ -88,6 +95,7 @@ data class RasterLimits(
             siblings[node.depth] = true
         }
         var maxDepth = 0
+        var patternPixels = 0
         for (layer in document.layers.asReversed()) {
             valid(layer.name.length <= maxNameLength && layer.opacity in 0..255)
             valid(layer.colorLabel in 0..8)
@@ -108,6 +116,14 @@ data class RasterLimits(
                     valid(node.mapping?.filter == filter.takeIf { it.needsMapping })
                 }
                 LayerKind.Fill -> Unit
+                LayerKind.Pattern -> {
+                    val width = node.patternWidth
+                    val height = node.patternHeight
+                    valid(width > 0 && height > 0)
+                    if (width > IMPORT_PATTERN_EDGE || height > IMPORT_PATTERN_EDGE) fail(ProjectIssue.LIMIT)
+                    patternPixels += width * height
+                    if (patternPixels > MAX_PATTERN_PIXELS) fail(ProjectIssue.LIMIT)
+                }
             }
         }
     }
@@ -123,6 +139,10 @@ data class RasterLimits(
             else valid(source.path.isEmpty())
             valid(node.hasMask == (source.maskPath != null))
             source.maskPath?.let { valid(it.isNotEmpty() && paths.add(it)) }
+            if (node.kind == LayerKind.Pattern) {
+                supported(format == RasterFormat.ORA)
+                valid(paths.add(oraPatternPath(index)))
+            }
             if (!node.paint || node.hasMask || node.hasText) supported(source.x == 0 && source.y == 0)
             supported(source.x in 0 until document.width && source.y in 0 until document.height)
         }

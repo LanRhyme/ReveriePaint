@@ -16,12 +16,12 @@ private val groupAttributes = commonAttributes + "isolation"
 private val layerAttributes = commonAttributes + setOf(
     "reverie:mask-src", "reverie:mask-enabled", "reverie:mask-locked", "reverie:mask-name", "reverie:mapping",
     "reverie:mask-default-black", "reverie:mask-opacity", "reverie:reference", "reverie:background",
-    "reverie:text-items",
+    "reverie:text-items", "reverie:pattern-src", "reverie:pattern-width", "reverie:pattern-height",
     "src", "reverie:alpha-locked", "reverie:fill-argb", "reverie:clone-of", "reverie:adjustment",
 )
 private val checkedExtensions = listOf(
     "reference", "background", "uuid", "color-label", "mask-src", "mask-enabled", "mask-locked", "mask-name",
-    "mask-default-black", "mask-opacity", "text-items",
+    "mask-default-black", "mask-opacity", "text-items", "pattern-src", "pattern-width", "pattern-height",
 )
 
 /** ORA serializes the topmost layer first. Children precede their parent in our bottom-first order. */
@@ -54,7 +54,7 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
                 element.children()
             }
             val index = layers.size
-            val node = element.layerNode(depth, group) { clones[index] = it }
+            val node = element.layerNode(depth, group, index) { clones[index] = it }
             val layer = element.rasterLayer(node)
             if (element.flag("selected")) {
                 valid(selected == -1)
@@ -83,18 +83,32 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
     return RasterProject(document, sources, editable, metadata = metadata)
 }
 
-private fun Element.layerNode(depth: Int, group: Boolean, clone: (String) -> Unit): LayerNode {
+private fun Element.layerNode(depth: Int, group: Boolean, index: Int, clone: (String) -> Unit): LayerNode {
     val fill = hasAttributeNS(EXTENSION, "fill-argb")
+    val pattern = hasAttributeNS(EXTENSION, "pattern-src")
+    valid(pattern == hasAttributeNS(EXTENSION, "pattern-width"))
+    valid(pattern == hasAttributeNS(EXTENSION, "pattern-height"))
     val linked = hasAttributeNS(EXTENSION, "clone-of")
     val adjustment = hasAttributeNS(EXTENSION, "adjustment")
     valid(adjustment || !hasAttributeNS(EXTENSION, "mapping"))
-    valid(listOf(fill, linked, group, adjustment).count { it } <= 1)
+    valid(listOf(fill, pattern, linked, group, adjustment).count { it } <= 1)
     return when {
         group -> LayerNode(LayerKind.Group, depth)
         fill -> {
             val color = getAttributeNS(EXTENSION, "fill-argb")
             valid(color.length == 8 && color.all { it.digitToIntOrNull(16) != null })
             LayerNode(LayerKind.Fill, depth, color.toUInt(16).toInt())
+        }
+        pattern -> {
+            valid(getAttributeNS(EXTENSION, "pattern-src") == oraPatternPath(index))
+            // Reject values that would overflow or change the other field before packing.
+            fun dimension(name: String): Int {
+                val raw = getAttributeNS(EXTENSION, name)
+                valid(raw.length in 1..5 && raw.all { it in '0'..'9' })
+                return raw.toInt().also { valid(it in 1..0xffff) }
+            }
+            val size = (dimension("pattern-width") shl 16) or dimension("pattern-height")
+            LayerNode(LayerKind.Pattern, depth, size)
         }
         adjustment -> {
             val code = getAttributeNS(EXTENSION, "adjustment")
@@ -182,7 +196,7 @@ internal fun ProjectArchiveCodec.writeOra(zip: ZipOutputStream, info: RasterDocu
             metadata.strokeCount != null || metadata.elapsedSeconds != null || info.selections.isNotEmpty() ||
             info.layers.any { it.isReference || it.isBackground || it.uuid != null || it.colorLabel != 0 } ||
             info.layers.any { it.alphaLocked || it.node.hasText || it.node.hasMask || it.node.alpha != LayerAlpha.Normal ||
-                it.node.kind == LayerKind.Fill || it.node.kind == LayerKind.Clone || it.node.adjustment }
+                it.node.fill || it.node.kind == LayerKind.Clone || it.node.adjustment }
         ) {
             setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:reverie", EXTENSION)
         }
@@ -239,6 +253,11 @@ private fun Element.writeStack(info: RasterDocument, start: Int, depth: Int): In
                 LayerKind.Fill -> {
                     val color = node.argument.toUInt().toString(16).padStart(8, '0')
                     setAttributeNS(EXTENSION, "reverie:fill-argb", color)
+                }
+                LayerKind.Pattern -> {
+                    setAttributeNS(EXTENSION, "reverie:pattern-src", oraPatternPath(index))
+                    setAttributeNS(EXTENSION, "reverie:pattern-width", node.patternWidth.toString())
+                    setAttributeNS(EXTENSION, "reverie:pattern-height", node.patternHeight.toString())
                 }
                 LayerKind.Adjustment -> {
                     val code = node.argument.toUInt().toString(16).padStart(8, '0')

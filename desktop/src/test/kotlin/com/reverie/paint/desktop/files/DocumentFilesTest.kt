@@ -47,6 +47,43 @@ class DocumentFilesTest {
     }
 
     @Test
+    fun `ORA stores the full pattern beyond canvas bounds and rejects conflicting projections`() {
+        val tile = intArrayOf(-1, 0, 0x80ff0000.toInt(), -2, -3, -4)
+        assertTrue(Core.newDocument(2, 1, 0))
+        assertTrue(Core.editNode(0, NodeAction.AddFill, -1, "Pattern"))
+        assertTrue(Core.setFillLayerPattern(1, 3, 2, tile))
+        val file = directory.resolve("repeat.ora")
+        DocumentFiles.save(file)
+        val entries = ZipFile(file).use { zip ->
+            zip.entries().asSequence().associate { it.name to zip.readEntry(it.name) }
+        }
+        val path = "data/pattern1.png"
+        val projection = "data/layer1.png"
+        assertTrue(Core.newDocument(4, 4))
+        assertTrue(DocumentFiles.open(file))
+        assertContentEquals(tile, Core.fillLayerPattern(1))
+        assertContentEquals(tile.copyOf(2), readPixels(1))
+        assertTrue(Core.resizeCanvas(7, 3, 0, 0))
+        assertContentEquals(IntArray(21) { tile[it / 7 % 2 * 3 + it % 7 % 3] }, readPixels(1))
+        val damaged = directory.resolve("conflict.ora")
+        for (archive in listOf(
+            entries - path, entries + (path to png(2, 1, -1)), entries + (path to png(3, 2, -1)),
+            entries + (projection to png(2, 1, 0)), entries + (path to byteArrayOf(0)),
+        )) {
+            damaged.archive(*archive.toList().toTypedArray())
+            assertReject(damaged)
+            assertContentEquals(tile, Core.fillLayerPattern(1))
+        }
+        assertFailsWith<IOException> { DocumentFiles.save(directory.resolve("unsupported.revp")) }
+        assertTrue(Core.editNode(1, NodeAction.SetFill, -1))
+        DocumentFiles.save(file)
+        assertTrue(DocumentFiles.open(file))
+        assertEquals(LayerKind.Fill, Core.info().layers[1].node.kind)
+        assertTrue(readPixels(1).all { it == -1 })
+        ZipFile(file).use { assertEquals(null, it.getEntry(path)) }
+    }
+
+    @Test
     fun `ORA keeps hidden paint intact and refuses missing conflicting or truncated masks`() {
         val paper = intArrayOf(-1, 0xff224466.toInt())
         val mask = intArrayOf(0xff000000.toInt(), 0xff808080.toInt())

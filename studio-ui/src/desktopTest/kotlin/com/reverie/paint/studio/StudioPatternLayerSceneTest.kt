@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.LayerNode
+import com.reverie.paint.document.NodeAction
+import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
+import com.reverie.paint.studio.home.StudioTheme
+import com.reverie.paint.studio.resources.*
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
+import kotlin.test.*
+
+class StudioPatternLayerSceneTest {
+    private val edits = mutableListOf<LayerEdit>()
+    private val paint = StudioLayer(1, "Ink", true, false, 255)
+    private val fill = StudioLayer(
+        9, "Wash", true, false, 255, node = LayerNode(LayerKind.Fill, argument = 0xff001122.toInt()),
+    )
+    private val patterned = fill.copy(node = LayerNode(LayerKind.Pattern, argument = (8 shl 16) or 4))
+    private val bucket = ImageBitmap(2, 2)
+    private val source = ImageBitmap(8, 4)
+    private val prepared = ImageBitmap(8, 4)
+    private val state = StudioState().apply {
+        document = StudioDocument(64, 64, listOf(paint, fill), 1, false, false, false)
+        color = Color.Blue
+        colorTab = StudioColorTab.Palette
+        sampling.pattern = bucket
+    }
+
+    private fun panel(onScale: () -> Unit = {}): Panel {
+        state.sampling.patterns = FillPatternLibrary(
+            list = { listOf(FillPatternEntry("tile", "Lines", false)) },
+            load = { source }, thumbnail = { source }, preview = { it },
+            scaled = { image, percent, _ ->
+                assertSame(source, image)
+                assertEquals(100f, percent)
+                onScale()
+                prepared
+            },
+            importPattern = { source },
+        )
+        return Panel(810, 760) {
+            StudioTheme(state, painting = true) {
+                StudioLayerPanel(state, {}, edits::add, closeQuickDetails = {})
+            }
+        }
+    }
+
+    private fun Panel.absent(label: StringResource) {
+        val name = runBlocking { getString(label) }
+        assertNull(findControl { config ->
+            config.getOrNull(SemanticsProperties.Text)?.any { it.text == name } == true
+        }, name)
+    }
+
+    private fun Panel.open() {
+        click(Res.string.pattern_layer_choose)
+        settleDialog()
+        text("Lines")
+        absent(Res.string.pattern_use_color)
+    }
+
+    @Test fun onlyApplyReplacesTheLayerAndTheBucketKeepsItsOwnTile() {
+        panel().use { ui ->
+            ui.open()
+            ui.click(Res.string.pattern_import)
+            ui.settleDialog()
+            ui.click(Res.string.common_cancel)
+            ui.settleDialog()
+            ui.click(Res.string.common_close)
+            ui.settleDialog()
+            assertTrue(edits.isEmpty())
+            ui.open()
+            val tile = ui.text("Lines").boundsInRoot.center
+            ui.click(tile.x, tile.y)
+            ui.settleDialog()
+            assertTrue(edits.isEmpty())
+            ui.click(Res.string.common_apply)
+            ui.settleDialog()
+            assertEquals(LayerEdit.Pattern(1, fill.id, prepared), edits.single())
+            ui.absent(Res.string.pattern_title)
+            assertSame(bucket, state.sampling.pattern)
+            assertEquals(Color.Blue, state.color)
+        }
+    }
+
+    @Test fun patternedLayerCanChooseAnotherTileOrSwitchBackToWhite() {
+        state.document = state.document.copy(layers = listOf(paint, patterned))
+        panel().use { ui ->
+            ui.open()
+            ui.click(Res.string.pattern_import)
+            ui.settleDialog()
+            ui.click(Res.string.common_apply)
+            ui.settleDialog()
+            assertEquals(LayerEdit.Pattern(1, patterned.id, prepared), edits.single())
+            ui.click(Res.string.layer_fill_color)
+            ui.settleDialog()
+            ui.text("#FFFFFF")
+            ui.click(Res.string.common_confirm)
+            ui.settleDialog()
+            assertEquals(LayerEdit.Node(1, NodeAction.SetFill, -1), edits[1])
+            assertSame(bucket, state.sampling.pattern)
+            assertEquals(Color.Blue, state.color)
+        }
+    }
+
+    @Test fun replacingTheTargetWhileScalingRejectsTheLateResult() {
+        panel {
+            state.document = state.document.copy(layers = listOf(paint, fill.copy(id = 10)))
+        }.use { ui ->
+            ui.open()
+            ui.click(Res.string.pattern_import)
+            ui.settleDialog()
+            ui.click(Res.string.common_apply)
+            ui.settleDialog()
+            assertEquals(10L, state.document.current?.id)
+            ui.absent(Res.string.pattern_scale_title)
+            assertTrue(edits.isEmpty())
+            assertSame(bucket, state.sampling.pattern)
+        }
+    }
+
+    @Test fun thePickerClosesOnLockAndIsUnavailableForPaintOrWithoutALibrary() {
+        panel().use { ui ->
+            ui.open()
+            val parent = StudioLayer(10, "Group", true, true, 255, node = LayerNode(LayerKind.Group))
+            val child = fill.copy(node = fill.node.copy(depth = 1))
+            state.document = state.document.copy(layers = listOf(paint, child, parent))
+            ui.settleDialog()
+            ui.absent(Res.string.pattern_title)
+            ui.click(Res.string.pattern_layer_choose)
+            ui.settleDialog()
+            ui.absent(Res.string.pattern_title)
+            state.document = state.document.copy(
+                layers = listOf(paint, child, parent.copy(visible = false, locked = false)),
+            )
+            ui.settleDialog()
+            ui.click(Res.string.pattern_layer_choose)
+            ui.settleDialog()
+            ui.absent(Res.string.pattern_title)
+            state.document = state.document.copy(active = 0)
+            ui.settleDialog()
+            ui.absent(Res.string.pattern_layer_choose)
+            state.sampling.patterns = null
+            state.document = state.document.copy(active = 1, layers = listOf(paint, fill))
+            ui.settleDialog()
+            ui.absent(Res.string.pattern_layer_choose)
+            assertTrue(edits.isEmpty())
+        }
+    }
+}

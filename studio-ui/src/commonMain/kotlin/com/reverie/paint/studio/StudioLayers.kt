@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -496,7 +497,7 @@ private fun LayerOptions(
                         onClick = { apply(LayerEdit.Node(index, NodeAction.MoveInto, target)) },
                     )
                 }
-                if (layer.node.kind == LayerKind.Fill) {
+                if (layer.node.fill) {
                     RevoDropdownMenuItem(
                         stringResource(Res.string.layer_set_fill_ink), enabled = unlocked,
                         onClick = { apply(LayerEdit.Node(index, NodeAction.SetFill, ink)) },
@@ -568,7 +569,8 @@ private fun StudioLayerRow(
                 } else Modifier,
             ) {
                 when (layer.node.kind) {
-                    LayerKind.Fill -> PaintingLayerTypeTag(stringResource(Res.string.layer_tag_fill_prefix))
+                    LayerKind.Fill, LayerKind.Pattern ->
+                        PaintingLayerTypeTag(stringResource(Res.string.layer_tag_fill_prefix))
                     LayerKind.Adjustment -> PaintingLayerTypeTag(stringResource(Res.string.layer_tag_filter_prefix))
                     LayerKind.Clone -> PaintingLayerTypeTag(stringResource(Res.string.layer_clone))
                     else -> Unit
@@ -627,6 +629,38 @@ private fun LayerOpacity(state: StudioState, layer: StudioLayer, index: Int, edi
 }
 
 @Composable
+private fun StudioLayerPattern(
+    state: StudioState, layer: StudioLayer, index: Int, edit: (LayerEdit) -> Unit,
+) {
+    val library = state.sampling.patterns ?: return
+    val document = state.document
+    val enabled = !state.busy && document.active == index && document.canEdit(index)
+    var open by remember(document, enabled, library) { mutableStateOf(false) }
+    RevoTextButton(
+        onClick = { open = true },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+        enabled = enabled,
+    ) {
+        Text(stringResource(Res.string.pattern_layer_choose))
+    }
+    if (open && enabled) {
+        DisposableEffect(Unit) { onDispose { open = false } }
+        PaintingFillPatternPicker(
+            library = library,
+            onSelect = { tile ->
+                // The file chooser and scale operation may finish after a layer or document switch.
+                if (open && !state.busy && state.document === document && state.sampling.patterns === library &&
+                    document.active == index && document.current?.id == layer.id && document.canEdit(index)
+                ) {
+                    edit(LayerEdit.Pattern(index, layer.id, tile))
+                }
+            },
+            onDismiss = { open = false },
+        )
+    }
+}
+
+@Composable
 private fun StudioLayerColor(
     state: StudioState, layer: StudioLayer, index: Int, edit: (LayerEdit) -> Unit,
 ) {
@@ -634,6 +668,7 @@ private fun StudioLayerColor(
     val original = when {
         background -> layer.backgroundColor ?: return
         layer.node.kind == LayerKind.Fill -> layer.node.argument
+        layer.node.kind == LayerKind.Pattern -> Color.White.toArgb()
         else -> return
     }
     val color = Color(original)
@@ -648,8 +683,9 @@ private fun StudioLayerColor(
             onConfirm = { chosen ->
                 val argb = chosen.toArgb()
                 val current = state.document
+                val changed = argb != original || layer.node.kind == LayerKind.Pattern
                 if (!state.busy && current.active == index && current.current == layer &&
-                    (background || current.unlocked(index)) && argb != original
+                    (background || current.unlocked(index)) && changed
                 ) {
                     val action = if (background) NodeAction.SetBackground else NodeAction.SetFill
                     edit(LayerEdit.Node(index, action, argb))
@@ -762,6 +798,7 @@ private fun StudioLayerDetails(
                 },
             )
         }
+        if (!layer.isBackground && layer.node.fill) StudioLayerPattern(state, layer, index, edit)
         StudioLayerColor(state, layer, index, edit)
         if (layer.isBackground) return@Column
         PaintingLayerBlendRow(

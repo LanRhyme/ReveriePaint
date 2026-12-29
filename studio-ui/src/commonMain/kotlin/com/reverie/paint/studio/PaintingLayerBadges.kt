@@ -28,7 +28,7 @@ fun PaintingLayerImage(image: ImageBitmap) {
 @Composable
 fun PaintingLayerTypeIcon(kind: LayerKind, accent: Color = RevoTheme.colors.accent) {
     when (kind) {
-        LayerKind.Fill -> Icon(
+        LayerKind.Fill, LayerKind.Pattern -> Icon(
             painterResource(Res.drawable.ic_fill), stringResource(Res.string.layer_fill_layer),
             Modifier.size(12.dp), accent,
         )

@@ -19,6 +19,7 @@ import com.reverie.paint.document.RasterProject
 import com.reverie.paint.document.canUseRevpBackground
 import com.reverie.paint.document.hasLayerPixels
 import com.reverie.paint.document.oraMaskPath
+import com.reverie.paint.document.oraPatternPath
 import com.reverie.paint.document.readEntry
 import com.reverie.paint.document.readPsd
 import com.reverie.paint.document.selectionPath
@@ -182,6 +183,10 @@ private class LayerReader(private val zip: ZipFile, private val format: RasterFo
                         // A filter has no paint pixels. Its source is the live lower stack.
                         LayerKind.Adjustment -> valid(pixels.all { it == 0 })
                         LayerKind.Fill -> valid(pixels.all { it == node.argument })
+                        LayerKind.Pattern -> {
+                            val tile = readPattern(index, node.patternWidth, node.patternHeight, pixels)
+                            if (target != null) target.pixels[index] = tile
+                        }
                         LayerKind.Clone -> valid(pixels.contentEquals(originals[node.argument]))
                         LayerKind.Group -> Unit
                     }
@@ -201,6 +206,20 @@ private class LayerReader(private val zip: ZipFile, private val format: RasterFo
             }
         }
         return writable
+    }
+
+    // A reader without the extension sees the full layer. Reject conflicts before opening or overwriting.
+    private fun readPattern(index: Int, w: Int, h: Int, projection: IntArray): IntArray {
+        val png = zip.readEntry(oraPatternPath(index), w * h * 5 + MAX_MANIFEST_BYTES)
+        val tile = MemoryCacheImageInputStream(ByteArrayInputStream(png)).use { input ->
+            valid(input.checkPng(w, h))
+            readImage(input, true, w, h).getRGB(0, 0, w, h, null, 0, w)
+        }
+        for (y in 0 until height) {
+            val row = y % h * w
+            for (x in 0 until width) valid(projection[y * width + x] == tile[row + x % w])
+        }
+        return tile
     }
 
     private fun layerInput(name: String): ImageInputStream {
@@ -247,7 +266,14 @@ internal fun writeProject(
         if (!format.hasLayerPixels(info.layers[index].node)) continue
         if (index != 0 || !existingPaper) transfer(Core.readLayer(index, argb))
         zip.png(format.layerPath(index + offset), image)
-        if (info.layers[index].node.hasMask) {
+        val node = info.layers[index].node
+        if (node.kind == LayerKind.Pattern) {
+            val tile = Core.fillLayerPattern(index) ?: fail(FileError.WRITE)
+            val bitmap = BufferedImage(node.patternWidth, node.patternHeight, BufferedImage.TYPE_INT_ARGB)
+            bitmap.setRGB(0, 0, bitmap.width, bitmap.height, tile, 0, bitmap.width)
+            zip.png(oraPatternPath(index), bitmap)
+        }
+        if (node.hasMask) {
             transfer(Core.readLayer(index, argb, mask = true))
             zip.png(oraMaskPath(index), image)
         }

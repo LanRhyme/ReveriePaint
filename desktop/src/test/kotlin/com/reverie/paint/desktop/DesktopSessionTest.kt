@@ -1573,6 +1573,35 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun patternLayerRejectsStaleIdsAndKeepsTheBucketAndOtherLayersUntouched() {
+        val tile = BufferedImage(2, 1, BufferedImage.TYPE_INT_ARGB).apply {
+            setRGB(0, 0, Color.Red.toArgb())
+            setRGB(1, 0, Color.Blue.toArgb())
+        }.toComposeImageBitmap()
+        val bucket = ImageBitmap(1, 1)
+        edit {
+            state.sampling.pattern = bucket
+            layer(LayerEdit.Node(0, NodeAction.AddFill, -1, "Wash"))
+        }
+        val target = state.document.active
+        val request = LayerEdit.Pattern(target, checkNotNull(state.document.current).id, tile)
+        edit { layer(request.copy(layerId = -1)) }
+        assertEquals(-1, pixel(100, 200))
+        event { session.layer(request) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(Color.Red.toArgb(), pixel(100, 200))
+        assertEquals(Color.Blue.toArgb(), pixel(101, 200))
+        assertTrue(state.sampling.pattern === bucket)
+        edit { layer(LayerEdit.Node(target, NodeAction.SetFill, -1)) }
+        edit { layer(LayerEdit.Select(0)) }
+        edit { layer(request) }
+        assertEquals(-1, pixel(100, 200))
+        assertEquals(LayerKind.Fill, state.document.layers[target].node.kind)
+        assertTrue(state.sampling.pattern === bucket)
+    }
+
+    @Test
     fun groupFillAndLiveCloneEditsRemainUndoableAndRespectTheSource() {
         edit { layer(LayerEdit.Node(0, NodeAction.Group, name = "Group")) }
         assertEquals(LayerKind.Group, state.document.current?.node?.kind)

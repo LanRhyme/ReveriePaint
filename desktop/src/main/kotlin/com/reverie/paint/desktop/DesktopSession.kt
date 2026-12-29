@@ -1014,13 +1014,16 @@ internal class DesktopSession(
         }
         val action = (change as? LayerEdit.Action)?.command
         val node = (change as? LayerEdit.Node)?.action
-        if (change is LayerEdit.Action || change is LayerEdit.Remove ||
+        if (change is LayerEdit.Pattern &&
+            (change.layerId != id || original.active != change.index || !layer.node.fill)
+        ) return
+        if (change is LayerEdit.Action || change is LayerEdit.Remove || change is LayerEdit.Pattern ||
             (change is LayerEdit.Opacity && change.mask) || node == NodeAction.SetMaskOpacity ||
             node == NodeAction.SetAlpha || node == NodeAction.ApplyMask ||
             node == NodeAction.ClearMask || node == NodeAction.RemoveMask
         ) {
             if (change is LayerEdit.Action && change.layerId != id) return
-            edit(exclusive = action in expensive, onAccepted = { changed ->
+            edit(exclusive = change is LayerEdit.Pattern || action in expensive, onAccepted = { changed ->
                 if (changed && (action == Command.Clear || node == NodeAction.ClearMask)) {
                     state.actions.layerCleared(mask = node == NodeAction.ClearMask)
                 }
@@ -1095,6 +1098,12 @@ internal class DesktopSession(
             is LayerEdit.Reference -> {
                 val id = workerDocument?.layers?.getOrNull(i)?.id ?: return false
                 Core.setReferenceLayer(id, change.enabled)
+            }
+            is LayerEdit.Pattern -> {
+                val tile = change.tile
+                val pixels = IntArray(tile.width * tile.height)
+                tile.readPixels(pixels)
+                Core.setFillLayerPattern(i, tile.width, tile.height, pixels)
             }
             is LayerEdit.ColorLabel -> Core.setLayerColorLabel(i, change.label)
             is LayerEdit.Action -> when (change.command) {
