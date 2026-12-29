@@ -7,20 +7,101 @@ import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.drawscope.rotate
 import com.reverie.paint.model.BrushCursorGeometry
 import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.model.DynamicOptionConfig
+import com.reverie.paint.model.GuideMode
+import com.reverie.paint.model.SYMMETRY_RAY_COUNT_MAX
+import com.reverie.paint.model.StylusCursorRotation
 import com.reverie.paint.studio.home.CursorPreferences
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.hypot
 
 internal class StudioBrushCursor {
     var position by mutableStateOf(Offset.Unspecified)
+        private set
     var touching by mutableStateOf(false)
     var eraser by mutableStateOf(false)
     var pressure by mutableFloatStateOf(1f)
+    private var anchor = Offset.Unspecified
+    private var motionDegrees by mutableFloatStateOf(0f)
+    private var lastDynamics: PresetDynamics? = null
+    private var rotation = 0.0
+    private val point = FloatArray(2)
+    private val mirrorX = FloatArray(2 * SYMMETRY_RAY_COUNT_MAX - 1)
+    private val mirrorY = FloatArray(mirrorX.size)
+    private var strokes = CursorStrokes(1f)
+
+    fun strokes(density: Float): CursorStrokes {
+        if (strokes.density != density) strokes = CursorStrokes(density)
+        return strokes
+    }
+
+    /** Android measures motion in document pixels, accumulating small steps until they exceed 1.5 px. */
+    fun moveTo(at: Offset, viewport: StudioViewport, down: Boolean) {
+        position = at
+        viewport.screenToDoc(at.x, at.y, point)
+        val doc = Offset(point[0], point[1])
+        if (down || !anchor.isSpecified) {
+            anchor = doc
+            return
+        }
+        val delta = doc - anchor
+        if (hypot(delta.x, delta.y) > 1.5f) {
+            motionDegrees = (atan2(delta.y.toDouble(), delta.x.toDouble()) * 180 / PI).toFloat()
+            anchor = doc
+        }
+    }
+
+    fun degrees(state: StudioState, tool: StudioTool): Float {
+        val preset = if (tool.freehand) state.presetFor(tool) else null
+        val dynamics = preset?.dynamics
+        if (lastDynamics !== dynamics) {
+            lastDynamics = dynamics
+            rotation = dynamics?.get(PresetField.TipRotation)?.toDoubleOrNull() ?: 0.0
+        }
+        val angle = when {
+            preset != null -> preset.angle
+            tool != StudioTool.Brush -> 0f
+            state.stamps.selectedId != null -> state.stamps.current?.angle ?: 0f
+            state.tip == BrushTip.Krita -> state.autoTip.angle
+            else -> 0f
+        }
+        val sensor = dynamics?.options?.get("Rotation")
+        val follows = sensor?.enabled == true && sensor.sensorId == BrushSensor.DRAWING_ANGLE.id
+        return StylusCursorRotation.degrees(
+            brushAngle = angle.toDouble(),
+            brushRotation = rotation,
+            barrelRoll = 0.0, // Desktop tablet events currently supply pressure only.
+            motionDegrees = if (follows) motionDegrees else 0f,
+            canvasRotation = state.viewport.view.rotation,
+        )
+    }
+
+    inline fun forEachMirror(state: StudioState, draw: (Offset) -> Unit) {
+        val guide = state.guides.config
+        if (!guide.assistedDrawing || guide.mode != GuideMode.SYMMETRY) return
+        val viewport = state.viewport
+        viewport.screenToDoc(position.x, position.y, point)
+        val count = guide.writeSymmetricPoints(
+            point[0], point[1], state.document.width, state.document.height, mirrorX, mirrorY,
+        )
+        for (i in 0 until count) {
+            viewport.docToScreen(mirrorX[i], mirrorY[i], point)
+            draw(Offset(point[0], point[1]))
+        }
+    }
+
+    fun leave() {
+        position = Offset.Unspecified
+        anchor = Offset.Unspecified
+    }
 
     fun clear() {
-        position = Offset.Unspecified
+        leave()
+        motionDegrees = 0f
         touching = false
         eraser = false
     }
@@ -61,6 +142,44 @@ private fun DynamicOptionConfig.cursorFraction(p: Float): Float {
         (3f * (a.y - b.y) + after - before) * t * t * t)).coerceIn(0f, 1f)
 }
 
+// CanvasTouchView paints use density-scaled strokes, but the ring and tick offsets are physical pixels.
+private val RingShadow = Color(0x82000000)
+private val RingLight = Color(0xf0ffffff)
+private val CrossShadow = Color(0x78000000)
+private const val RingOffset = .8f
+
+internal class CursorStrokes(val density: Float) {
+    val shadow = Stroke(1.6f * density)
+    val light = Stroke(.9f * density)
+}
+
+private fun DrawScope.drawRing(at: Offset, radius: Float, strokes: CursorStrokes) {
+    drawCircle(RingShadow, radius + RingOffset, at, style = strokes.shadow)
+    drawCircle(RingLight, radius, at, style = strokes.light)
+}
+
+private fun DrawScope.drawTick(at: Offset, radius: Float, angle: Float, strokes: CursorStrokes) {
+    val length = minOf(5f * density, radius)
+    if (length <= .5f) return
+    rotate(angle, at) {
+        val start = Offset(at.x + radius - RingOffset, at.y)
+        val end = Offset(start.x - length, at.y)
+        drawLine(RingShadow, start, end, strokes.shadow.width)
+        drawLine(RingLight, start, end, strokes.light.width)
+    }
+}
+
+private fun DrawScope.drawCross(at: Offset, length: Float, angle: Float) {
+    rotate(angle, at) {
+        val horizontal = Offset(length, 0f)
+        val vertical = Offset(0f, length)
+        drawLine(CrossShadow, at - horizontal, at + horizontal, 1.2f * density)
+        drawLine(CrossShadow, at - vertical, at + vertical, 1.2f * density)
+        drawLine(Color.White, at - horizontal, at + horizontal, .7f * density)
+        drawLine(Color.White, at - vertical, at + vertical, .7f * density)
+    }
+}
+
 internal fun DrawScope.drawBrushCursor(
     state: StudioState,
     cursor: StudioBrushCursor,
@@ -69,27 +188,26 @@ internal fun DrawScope.drawBrushCursor(
 ) {
     val at = cursor.position
     val tool = if (cursor.eraser) StudioTool.Eraser else state.keyboard.drag.action.canvasTool ?: state.tool
-    if (!at.isSpecified || !cursor.visible(options, tool)) return
-    val unit = 1.dp.toPx()
-    val outline = Color.Black.copy(alpha = .75f)
-    if (options.style == 0 || options.style == 5) {
-        val effective = options.reflectSize && cursor.touching && tool != StudioTool.Liquify
-        val fraction = if (effective) cursorSizeFraction(cursor.pressure, state.presetFor(tool)) else 1f
-        val size = if (tool == StudioTool.Liquify) state.liquify.size else state.diameterFor(tool)
-        val radius = BrushCursorGeometry.outlineRadius(size, scale, fraction, effective)
-        drawCircle(outline, radius, at, style = Stroke(2f * unit))
-        drawCircle(Color.White, radius, at, style = Stroke(unit))
+    if (!at.isSpecified || !cursor.visible(options, tool) || options.style == 4) return
+    val effective = options.reflectSize && cursor.touching && tool != StudioTool.Liquify
+    val fraction = if (effective) cursorSizeFraction(cursor.pressure, state.presetFor(tool)) else 1f
+    val size = if (tool == StudioTool.Liquify) state.liquify.size else state.diameterFor(tool)
+    val radius = BrushCursorGeometry.outlineRadius(size, scale, fraction, effective)
+    val strokes = cursor.strokes(density)
+    when (options.style) {
+        0 -> {
+            drawRing(at, radius, strokes)
+            drawTick(at, radius, cursor.degrees(state, tool), strokes)
+        }
+        1 -> drawCross(at, 7f * density, cursor.degrees(state, tool))
+        2 -> {
+            drawCircle(RingShadow, 3f * density, at, style = strokes.shadow)
+            drawCircle(RingLight, 1.8f * density, at, style = strokes.light)
+        }
+        5 -> {
+            drawRing(at, radius, strokes)
+            drawCross(at, 4.5f * density, cursor.degrees(state, tool))
+        }
     }
-    if (options.style == 1 || options.style == 5) {
-        val horizontal = Offset(7f * unit, 0f)
-        val vertical = Offset(0f, 7f * unit)
-        drawLine(outline, at - horizontal, at + horizontal, 3f * unit)
-        drawLine(outline, at - vertical, at + vertical, 3f * unit)
-        drawLine(Color.White, at - horizontal, at + horizontal, unit)
-        drawLine(Color.White, at - vertical, at + vertical, unit)
-    }
-    if (options.style == 2) {
-        drawCircle(outline, 2.5f * unit, at)
-        drawCircle(Color.White, 1.5f * unit, at)
-    }
+    cursor.forEachMirror(state) { drawRing(it, radius, strokes) }
 }

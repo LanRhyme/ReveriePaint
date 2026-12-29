@@ -600,7 +600,8 @@ private fun Modifier.canvasInput(
                     // Captured moves and releases can follow Exit. Keep their raw samples for the stroke only.
                     val outside = event.type == PointerEventType.Exit ||
                         point.x < 0f || point.y < 0f || point.x >= size.width || point.y >= size.height
-                    cursor.position = if (outside) Offset.Unspecified else point
+                    if (outside) cursor.leave()
+                    else cursor.moveTo(point, viewport, change.changedToDown() || event.type == PointerEventType.Enter)
                     state.keyboard.drag.pointer = cursor.position
                     cursor.eraser = change.type == PointerType.Eraser
                     // Keep the raw canvas position independent of the brush cursor and picker offsets.
@@ -869,7 +870,7 @@ private fun Modifier.canvasInput(
                     cursor.touching = gesture == Gesture.Draw || gesture == Gesture.Pending
                     if (cursor.touching) cursor.pressure = input.cursorPressure
                     if (!cursor.touching && gesture != Gesture.None) {
-                        cursor.position = Offset.Unspecified
+                        cursor.leave()
                     }
                     change.consume()
                 }

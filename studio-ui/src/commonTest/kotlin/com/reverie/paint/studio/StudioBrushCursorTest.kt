@@ -1,11 +1,57 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import androidx.compose.ui.geometry.Offset
 import com.reverie.paint.model.BrushCursorGeometry
 import com.reverie.paint.studio.home.CursorPreferences
 import kotlin.test.*
 
 class StudioBrushCursorTest {
+    @Test fun cursorUsesTheActiveTipAndAddsTheCanvasRotationOnce() {
+        val cursor = StudioBrushCursor()
+        val state = StudioState()
+        fun angle(tool: StudioTool = StudioTool.Brush) = cursor.degrees(state, tool)
+        assertEquals(0f, angle())
+        state.tip = BrushTip.Krita
+        state.autoTip = KritaTip(angle = -30f)
+        assertEquals(-30f, angle())
+        state.viewport.rotateQuarter(clockwise = true)
+        assertEquals(60f, angle())
+        val dynamics = PresetDynamics.load("mask=-1\n@TipRotation=25")
+        val preset = StudioPreset("test.kpp", 1f, -10f, .1f, dynamics)
+        state.activePreset = preset
+        assertEquals(105f, angle())
+        assertEquals(90f, angle(StudioTool.Liquify))
+        assertEquals(90f, angle(StudioTool.Eraser))
+        state.eraser.settings = StudioPresetSettings(preset.copy(angle = 15f), 30f, 1f)
+        assertEquals(130f, angle(StudioTool.Eraser))
+        assertEquals(105f, angle())
+    }
+
+    @Test fun directionUsesDocumentDistanceAndOnlyAnEnabledDrawingAngleSensor() {
+        val state = StudioState()
+        val viewport = state.viewport
+        viewport.resize(400, 400, 100, 100, fitToEdges = true)
+        viewport.rotateQuarter(clockwise = true)
+        val cursor = StudioBrushCursor()
+        fun angle() = cursor.degrees(state, StudioTool.Brush)
+        fun preset(rotation: String) = StudioPreset(
+            "test.kpp", 1f, 10f, .1f, PresetDynamics.load("mask=-1\nRotation|$rotation|1|0,0;1,1;"),
+        )
+        state.activePreset = preset("1|drawingangle")
+        cursor.moveTo(Offset(200f, 200f), viewport, down = true)
+        cursor.moveTo(Offset(205f, 200f), viewport, down = false)
+        assertEquals(100f, angle(), .001f)
+        cursor.moveTo(Offset(208f, 200f), viewport, down = false)
+        assertEquals(10f, angle(), .001f)
+        cursor.moveTo(Offset(72f, 80f), viewport, down = true)
+        assertEquals(10f, angle(), .001f)
+        state.activePreset = preset("0|drawingangle")
+        assertEquals(100f, angle())
+        state.activePreset = preset("1|pressure")
+        assertEquals(100f, angle())
+    }
+
     @Test fun drawingAndHoverModesAreIndependentForThePenAndItsEraser() {
         val cursor = StudioBrushCursor()
         val options = CursorPreferences(brushMode = 1, eraserMode = 2)
