@@ -29,6 +29,8 @@ fun RasterDocument.canUseRevpBackground(): Boolean {
 // Android NodeType values. LayerKind codes belong to the desktop engine only.
 private const val FILL = 2
 private const val ADJUSTMENT = 3
+private const val TRANSPARENCY_MASK = 10
+private const val MASK_TAG = "transparencymask"
 private const val ADJUSTMENT_TAG = "adjustmentlayer"
 
 private val desktopFields = setOf(
@@ -83,10 +85,32 @@ private fun checkStaticProject(meta: JSONObject) {
     }
 }
 
+// Android numbers the JSON rows and PNGs in tree order, including a mask immediately
+// after its host. Only a real child is unambiguous. Older sibling masks need migration.
+private fun Element.physicalRows(limit: Int): List<Element> = buildList {
+    for (host in children("paintlayer", limit, ADJUSTMENT_TAG, GENERATOR_TAG)) {
+        add(host)
+        if (host.tagName == "paintlayer") {
+            for (mask in host.children(MASK_TAG)) {
+                supported(size > 1)
+                mask.children()
+                add(mask)
+            }
+        } else host.children()
+        if (size > limit) fail(ProjectIssue.LIMIT)
+    }
+}
+
 private fun readRevpLayer(layer: JSONObject, index: Int, xml: Element?, patternPng: ByteArray?): RasterLayer {
     valid(layer.int("index", index) == index)
     val type = layer.int("nodeType", 0)
-    supported((type == 0 || type == FILL || type == ADJUSTMENT) && layer.int("depth", 0) == 0)
+    if (xml?.tagName == MASK_TAG) {
+        valid(type == TRANSPARENCY_MASK && layer.int("depth") == 1 && layer.int("index") == index)
+        supported(xml.onlyAttributes(nodeAttributesWithUuid + "color_label"))
+        supported(xml.int("x", 0) == 0 && xml.int("y", 0) == 0 && !layer.flag("isReference"))
+    } else {
+        supported((type == 0 || type == FILL || type == ADJUSTMENT) && layer.int("depth", 0) == 0)
+    }
     // The flat metadata lacks fill colors and filter parameters. Never infer either from the PNG.
     valid((type == ADJUSTMENT) == (xml?.tagName == ADJUSTMENT_TAG))
     if (patternPng != null) {
@@ -144,7 +168,6 @@ private fun readRevpLayer(layer: JSONObject, index: Int, xml: Element?, patternP
 /** Android prioritizes layers.xml over meta.json. Never accept different trees or a raster fallback for vector ink. */
 private fun checkRevpNode(node: Element, layer: RasterLayer, index: Int) {
     val background = index == 0
-    node.children()
     valid(blendMode(node.attr("compositeop", "normal")) == layer.blendMode)
     supported(!node.hasAttribute("ink_id") && !node.hasAttribute("vector_ink") && !node.hasAttribute("panel"))
     for (key in listOf("is_stroke", "is_transparency_mask", "collab_perm")) {
@@ -202,7 +225,12 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     if (list.length() !in 1..limits.maxLayers + 1) fail(ProjectIssue.LIMIT)
     val tree = zip.getEntry("layers.xml")?.let { xml.read(zip.readEntry(it.name), "layers") }
     supported(tree?.hasAttribute("raster") != true)
-    val nodes = tree?.children("paintlayer", limits.maxLayers + 1, ADJUSTMENT_TAG, GENERATOR_TAG)
+    val nodes = tree?.physicalRows(limits.maxLayers + 1)
+    val masks = nodes?.indices?.filter { nodes[it].tagName == MASK_TAG }?.toSet().orEmpty()
+    if (masks.isNotEmpty()) {
+        supported(meta.optString("appName") == "ReveriePaint")
+        valid(meta.int("layerCount", list.length()) == list.length())
+    }
     valid(nodes == null || nodes.size == list.length())
     val desktop = meta.optString("appName") == DESKTOP_APP
     val metadata = manifest.properties()
@@ -257,6 +285,23 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     // Older projects without selection metadata open on the first paint layer in ReverieCore.
     val requested = manifest.selectedLayerIndex(default = 1)
     val selected = if (desktop) requested else requested.coerceIn(layers.indices)
+    if (masks.isNotEmpty()) {
+        valid(requested in layers.indices)
+        for (key in listOf("selectedLayerIndex", "activeLayerIndex", "currentLayerIndex")) {
+            valid(meta.int(key, selected) == selected)
+        }
+        for (index in masks) {
+            val mask = layers[index]
+            val host = layers[index - 1]
+            supported(host.node.supportsPixelEdits && !mask.isReference && !mask.node.hasText)
+            supported(!mask.alphaLocked && mask.node.alpha == LayerAlpha.Normal && mask.blendMode == "normal")
+            supported(mask.colorLabel == 0)
+            layers[index - 1] = host.copy(node = host.node.copy(
+                maskEnabled = mask.visible, maskLocked = mask.locked, maskOpacity = mask.opacity,
+                maskName = mask.name, maskSelected = selected == index,
+            ))
+        }
+    }
     if (editable) {
         valid(meta.int("selectedLayerIndex") == selected && meta.int("activeLayerIndex") == selected)
         valid(meta.int("layerCount") == layers.size)
@@ -271,8 +316,12 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
         else -> -1
     }
     if (background >= 0) layers[background] = layers[background].copy(isBackground = true)
+    // Bind text, reference UUIDs and Android paper using physical indices before folding
+    // the mask rows into their hosts. Each remaining source keeps its original PNG index.
+    val hosts = (start..layers.lastIndex).filterNot { it in masks }
+    val active = hosts.indexOf(if (selected in masks) selected - 1 else selected)
     val document = RasterDocument(
-        meta.int("width"), meta.int("height"), layers.drop(start), selected - start, selections,
+        meta.int("width"), meta.int("height"), hosts.map(layers::get), active, selections,
     )
     if (existingPaper) {
         valid(document.canUseRevpBackground())
@@ -280,9 +329,10 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     }
     val project = RasterProject(
         document,
-        (start..layers.lastIndex).map { index ->
+        hosts.map { index ->
             val path = if (REVP.hasLayerPixels(layers[index].node)) REVP.layerPath(index) else ""
-            LayerSource(path, patternPng = patterns[index])
+            val maskPath = if (index + 1 in masks) REVP.layerPath(index + 1) else null
+            LayerSource(path, maskPath = maskPath, patternPng = patterns[index])
         },
         editable && (synthetic || existingPaper) && metadata.createdTime != null && meta.opt("createdTime") is Number,
         syntheticPaper = synthetic, metadata = metadata,

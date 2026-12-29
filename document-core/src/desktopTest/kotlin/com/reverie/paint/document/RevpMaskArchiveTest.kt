@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.document
+
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import javax.imageio.ImageIO
+import kotlin.test.*
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Android stores mask rows in meta.json but nests their XML elements inside the paint layer. */
+class RevpMaskArchiveTest {
+    private val codec = ProjectArchiveCodec(RasterLimits(64, 4096, 8, 32768, 128), JdkProjectXml)
+    private val file = Files.createTempFile("android-mask", ".revp").toFile()
+    private val topId = "ba3cf341-b97b-43fb-af31-efe0e06c90a1"
+    private val maskId = "df2e5157-621b-4068-8658-d8c5241ae988"
+
+    @AfterTest fun cleanup() {
+        file.delete()
+    }
+
+    // Physical indices and filenames include the attached mask, even for layers above its host.
+    private fun metadata(selected: Int = 2) = JSONObject(
+        """
+        {
+          "version":1,"appName":"ReveriePaint","width":2,"height":1,"colorDepth":8,"colorMode":"RGB",
+          "selectedLayerIndex":$selected,"activeLayerIndex":$selected,"layerCount":4,
+          "layers":[
+            {"index":0,"name":"纸","nodeType":0,"depth":0,"visible":true,"opacity":1,
+             "background":true,"locked":true,"alphaLocked":true,"blendMode":"normal"},
+            {"index":1,"name":"墨","nodeType":0,"depth":0,"visible":true,"opacity":0.8,
+             "background":false,"locked":false,"alphaLocked":true,"colorLabel":3,"blendMode":"normal"},
+            {"index":2,"name":"边缘 & 光","nodeType":10,"depth":1,"visible":false,"opacity":0.4,
+             "background":false,"locked":true,"alphaLocked":false,"colorLabel":0,"blendMode":"normal",
+             "isGroup":false,"isStrokeLayer":false,"clipped":false,"alphaInherited":false},
+            {"index":3,"name":"高光","nodeType":0,"depth":0,"visible":true,"opacity":1,
+             "background":false,"locked":false,"alphaLocked":false,"blendMode":"normal"}
+          ]
+        }
+        """,
+    )
+
+    private val JSONObject.rows get() = getJSONArray("layers")
+    private val JSONObject.mask get() = rows.getJSONObject(2)
+    private val paper = """<paintlayer name="纸" filename="layer_000.png" locked="1" alpha_locked="1" background="1"/>"""
+    private val host = """<paintlayer name="墨" filename="layer_001.png" opacity="204" alpha_locked="1" color_label="3">"""
+    private val maskXml = """
+        <transparencymask name="边缘 &amp; 光" filename="layer_002.png" visible="0" opacity="102"
+          locked="1" alpha_locked="0" clipped="0" inherit_alpha="0" background="0" x="0" y="0"
+          color_label="0" uuid="$maskId"/>
+    """.trimIndent()
+    private val top = """<paintlayer name="高光" filename="layer_003.png" uuid="$topId"/>"""
+    private val tree = "<layers>$paper$host$maskXml</paintlayer>$top</layers>"
+    private val png = ByteArrayOutputStream().also {
+        val image = BufferedImage(2, 1, BufferedImage.TYPE_INT_ARGB)
+        image.setRGB(0, 0, -1)
+        image.setRGB(1, 0, 0xff000000.toInt())
+        check(ImageIO.write(image, "png", it))
+    }.toByteArray()
+
+    private fun android(
+        meta: JSONObject = metadata(), xml: String? = tree, files: List<Int> = listOf(0, 1, 2, 3),
+    ): RasterProject {
+        ZipOutputStream(file.outputStream()).use { zip ->
+            fun entry(path: String, bytes: ByteArray) {
+                zip.putNextEntry(ZipEntry(path))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+            entry("mimetype", "application/x-reveriepaint".encodeToByteArray())
+            entry("meta.json", meta.toString().encodeToByteArray())
+            if (xml != null) entry("layers.xml", xml.encodeToByteArray())
+            for (i in files) entry("layer_00$i.png", png)
+        }
+        return codec.open(file).use { codec.readManifest(it, RasterFormat.REVP) }
+    }
+
+    @Test fun selectedMaskMapsToHostWithoutShiftingFollowingPngOrHostAttributes() {
+        val project = android()
+        assertFalse(project.editable)
+        assertFalse(project.syntheticPaper)
+        val doc = project.document
+        assertEquals(1, doc.active)
+        assertEquals(4, doc.planeCount)
+        assertEquals(listOf("纸", "墨", "高光"), doc.layers.map { it.name })
+        assertTrue(doc.layers.first().isBackground)
+        val mask = LayerNode(
+            maskSelected = true, maskEnabled = false, maskLocked = true, maskOpacity = 102, maskName = "边缘 & 光",
+        )
+        assertEquals(RasterLayer("墨", true, 204, alphaLocked = true, node = mask, colorLabel = 3), doc.layers[1])
+        assertEquals(RasterLayer("高光", true, 255, uuid = topId), doc.layers.last())
+        assertEquals(
+            listOf(
+                LayerSource("layer_000.png"), LayerSource("layer_001.png", maskPath = "layer_002.png"),
+                LayerSource("layer_003.png"),
+            ),
+            project.sources,
+        )
+        assertFalse(mask.revpCompatible)
+        val failure = assertFailsWith<ProjectFormatException> {
+            ZipOutputStream(ByteArrayOutputStream()).use { codec.writeManifest(it, RasterFormat.REVP, doc) }
+        }
+        assertEquals(ProjectIssue.FEATURES, failure.issue)
+    }
+
+    @Test fun selectingTheHostOrAFollowingLayerKeepsTheMaskAttachedButInactive() {
+        for ((physical, active) in listOf(1 to 1, 3 to 2)) {
+            val meta = metadata(physical).apply {
+                mask.put("locked", false).put("visible", true)
+                put("reference_layer_uuid", topId)
+            }
+            val visible = maskXml.replace("locked=\"1\"", "locked=\"0\"").replace("visible=\"0\"", "visible=\"1\"")
+            val project = android(meta, tree.replace(maskXml, visible))
+            assertFalse(project.editable)
+            assertEquals(active, project.document.active)
+            val node = project.document.layers[1].node
+            assertEquals(true, node.maskEnabled)
+            assertFalse(node.maskLocked || node.maskSelected)
+            assertTrue(project.document.layers.last().isReference)
+            assertEquals("layer_003.png", project.sources.last().path)
+        }
+    }
+
+    @Test fun twoHostsKeepIndependentMaskPathsAndTextBindsBeforeIndexRemapping() {
+        val meta = metadata(4)
+        meta.rows.put(JSONObject(meta.mask.toString()).put("index", 4).put("name", "Second"))
+        meta.put("layerCount", 5)
+        val record = JSONObject().put("layerId", 42).put("layerIndex", 3).put("text", "Above")
+        meta.put("activeTextLayers", JSONArray().put(record))
+        val next = maskXml.replace("002.png", "004.png").replace("边缘 &amp; 光", "Second")
+            .replace(" uuid=\"$maskId\"", "")
+        val xml = tree.replace(top, top.removeSuffix("/>") + ">$next</paintlayer>")
+        val project = android(meta, xml, (0..4).toList())
+        val layers = project.document.layers
+        assertEquals(3, layers.size)
+        assertEquals(2, project.document.active)
+        assertFalse(layers[1].node.maskSelected)
+        assertTrue(layers[2].node.maskSelected)
+        assertEquals("Second", layers[2].node.maskName)
+        assertEquals("Above", layers[2].node.textItems.single().text)
+        assertEquals(listOf(null, "layer_002.png", "layer_004.png"), project.sources.map { it.maskPath })
+
+        record.put("layerIndex", 2)
+        assertFailsWith<ProjectFormatException> { android(meta, xml, (0..4).toList()) }
+    }
+
+    @Test fun markedPaintFillKeepsItsRememberedColorAndSelectedMask() {
+        val meta = metadata().apply { rows.getJSONObject(1).put("nodeType", 2) }
+        val fill = host.dropLast(1) + """ is_fill="1" fill_color="4281558681">"""
+        val project = android(meta, tree.replace(host, fill))
+        val node = project.document.layers[1].node
+        assertEquals(LayerKind.PaintedFill, node.kind)
+        assertEquals(0xff336699.toInt(), node.argument)
+        assertTrue(node.maskSelected)
+        assertFalse(project.editable || node.revpCompatible)
+        assertEquals("layer_002.png", project.sources[1].maskPath)
+    }
+
+    @Test fun rejectsFlatMissingDuplicatedOrMisidentifiedMaskElements() {
+        val flat = tree.replace("$maskXml</paintlayer>", "</paintlayer>$maskXml")
+        assertFailsWith<ProjectFormatException> { android(metadata().put("appName", "ReveriePaint Desktop")) }
+        assertFailsWith<ProjectFormatException> { android(xml = flat) }
+        assertFailsWith<ProjectFormatException> { android(xml = null) }
+        assertFailsWith<ProjectFormatException> { android(xml = tree.replace(maskXml, "")) }
+        assertFailsWith<ProjectFormatException> { android(xml = tree.replace("transparencymask", "selectionmask")) }
+
+        val meta = metadata()
+        val second = JSONObject(meta.mask.toString()).put("index", 3)
+        val next = meta.rows.getJSONObject(3).put("index", 4)
+        meta.rows.put(3, second).put(next)
+        meta.put("layerCount", 5)
+        val extra = maskXml.replace("002.png", "003.png").replace(" uuid=\"$maskId\"", "")
+        val two = tree.replace(top, top.replace("003.png", "004.png")).replace(maskXml, maskXml + extra)
+        assertFailsWith<ProjectFormatException> { android(meta, two, (0..4).toList()) }
+    }
+
+    @Test fun refusesMasksOnPaperOrAdjustmentLayers() {
+        val meta = metadata(1)
+        meta.rows.remove(1)
+        meta.rows.getJSONObject(1).put("index", 1)
+        meta.rows.getJSONObject(2).put("index", 2)
+        meta.put("layerCount", 3)
+        val onPaper = paper.removeSuffix("/>") + ">" + maskXml.replace("002.png", "001.png") + "</paintlayer>"
+        val xml = "<layers>$onPaper${top.replace("003.png", "002.png")}</layers>"
+        assertFailsWith<ProjectFormatException> { android(meta, xml, listOf(0, 1, 2)) }
+
+        val adjusted = metadata().apply { rows.getJSONObject(1).put("nodeType", 3).put("alphaLocked", false) }
+        val filter = """<adjustmentlayer name="墨" opacity="204" color_label="3"
+            filter="reverie-f6" p1="75" p2="0" p3="0" p4="0">"""
+        val onFilter = "<layers>$paper$filter$maskXml</adjustmentlayer>$top</layers>"
+        assertFailsWith<ProjectFormatException> { android(adjusted, onFilter, listOf(0, 2, 3)) }
+    }
+
+    @Test fun rejectsConflictingIndicesFilePathsAndSelection() {
+        for (invalid in listOf(
+            metadata().apply { mask.put("index", 1) },
+            metadata().apply { rows.getJSONObject(3).put("index", 2) },
+            metadata().put("layerCount", 3),
+            metadata().put("activeLayerIndex", 1),
+            metadata().put("currentLayerIndex", 3),
+            metadata(4),
+        )) assertFailsWith<ProjectFormatException>(invalid.toString()) { android(invalid) }
+        for (path in listOf("layer_001.png", "layer_003.png", "mask.png")) {
+            assertFailsWith<ProjectFormatException>(path) { android(xml = tree.replace("layer_002.png", path)) }
+        }
+        assertFailsWith<ProjectFormatException> { android(xml = tree.replace("003.png", "002.png")) }
+        assertFailsWith<ProjectFormatException> { android(files = listOf(0, 1, 3)) }
+        assertFailsWith<ProjectFormatException> { android(files = (0..4).toList()) }
+    }
+
+    @Test fun rejectsConflictingOrUnsupportedMaskMetadataAndAnimation() {
+        for ((key, value) in listOf(
+            "depth" to 0, "depth" to 2, "nodeType" to 0, "nodeType" to 11,
+            "locked" to false, "visible" to true, "name" to "Other", "opacity" to 1.0,
+            "animated" to true, "keyframes" to JSONArray().put(0),
+        )) {
+            val meta = metadata().apply { mask.put(key, value) }
+            assertFailsWith<ProjectFormatException>("$key=$value") { android(meta) }
+        }
+        val labeled = metadata().apply { mask.put("colorLabel", 4) }
+        val tagged = maskXml.replace("color_label=\"0\"", "color_label=\"4\"")
+        assertFailsWith<ProjectFormatException> { android(labeled, tree.replace(maskXml, tagged)) }
+        val animated = metadata().put("animation", JSONObject().put("keyframeTags", JSONArray().put("Intro")))
+        assertFailsWith<ProjectFormatException> { android(animated) }
+    }
+}
