@@ -3198,8 +3198,10 @@ class DesktopSessionTest {
         val canceled = open()
         event {
             canceled.request(PixelFilterPreview(plan))
-            controller.modal = null
+            controller.execute(Command.Close)
         }
+        assertNull(controller.modal)
+        assertFalse(exited)
         val preview = open()
         assertNull(canceled.image)
         assertNull(session.recentFilter)
@@ -3457,9 +3459,11 @@ class DesktopSessionTest {
         assertEquals(Color.Cyan.toArgb(), pixel(100, 20))
         event {
             editor.preview.request(LayerFilterPreview(plan, true))
-            controller.modal = null
+            controller.execute(Command.Close)
         }
         waitForEditPreview(editor.preview)
+        assertNull(controller.modal)
+        assertFalse(exited)
         assertEquals(initial, pixel(100, 20))
         assertEquals(before, state.document)
         event { session.applyFilterLayer(before, plan) }

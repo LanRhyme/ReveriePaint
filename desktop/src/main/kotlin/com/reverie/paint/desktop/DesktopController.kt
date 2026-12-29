@@ -352,7 +352,18 @@ internal class DesktopController(
     fun executeGesture(command: Command) = execute(command, fromPanel = false)
 
     private fun execute(command: Command, fromPanel: Boolean) {
-        if (command == Command.Close && modal == Modal.New && !state.busy && !choosing) modal = null
+        if (command == Command.Close && !state.busy && !choosing) {
+            when (modal) {
+                Modal.New -> modal = null
+                is Modal.FilterLayer, is Modal.PixelFilter -> {
+                    // A window close acts like Back in the filter HUD. Leave the document
+                    // open so a second close still follows the ordinary unsaved-work guard.
+                    if (session.error == null && !state.editingText) modal = null
+                    return
+                }
+                else -> Unit
+            }
+        }
         if (blocked || state.busy) return
         if (command != Command.Undo && command != Command.Redo && !state.available(command)) return
         if (state.typography.active && command == Command.Undo) return state.typography.finish(false)
