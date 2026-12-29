@@ -1906,6 +1906,7 @@ class DesktopSessionTest {
         confirmTransform(openTransform(listOf(0)), StudioTransform())
         assertEquals(StudioTool.Brush, state.tool)
         assertNull(state.document.selection)
+        assertTrue(state.available(Command.Deselect))
         assertTrue(state.savedSelections.items.isEmpty())
         assertFalse(state.document.modified)
         assertEquals(before, undoCount())
@@ -1932,6 +1933,30 @@ class DesktopSessionTest {
         switchToolAndWait(StudioTool.Brush)
         switchToolAndWait(StudioTool.Select)
         assertNull(state.document.selection)
+    }
+
+    @Test
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    fun deselectShortcutDiscardsHiddenTransformSelectionWithoutEditingTheDocument() {
+        confirmUnmovedSelection()
+        val before = undoCount()
+        assertFalse(state.available(Command.SaveSelection))
+        assertFalse(state.available(Command.EraseSelection))
+        event {
+            assertTrue(controller.key(KeyEvent(Key.D, KeyEventType.KeyDown, isCtrlPressed = true)))
+            controller.key(KeyEvent(Key.D, KeyEventType.KeyUp, isCtrlPressed = true))
+            assertFalse(state.available(Command.Deselect))
+            assertTrue(controller.key(KeyEvent(Key.M, KeyEventType.KeyDown)))
+            controller.key(KeyEvent(Key.M, KeyEventType.KeyUp))
+        }
+        waitForIo()
+        assertEquals(before, undoCount())
+        assertEquals(StudioTool.Select, state.tool)
+        assertNull(state.document.selection)
+        assertFalse(state.available(Command.Deselect))
+        assertFalse(state.document.modified)
+        assertTrue(state.savedSelections.items.isEmpty())
+        assertNull(session.error)
     }
 
     @Test
@@ -1970,12 +1995,14 @@ class DesktopSessionTest {
     fun transformedSelectionExpiresOnAnotherToolOrDocument() {
         confirmUnmovedSelection()
         switchToolAndWait(StudioTool.Eraser)
+        assertFalse(state.available(Command.Deselect))
         switchToolAndWait(StudioTool.Select)
         assertNull(state.document.selection)
 
         confirmUnmovedSelection()
         event { session.create(32, 18, transparent = true) }
         waitForIo()
+        assertFalse(state.available(Command.Deselect))
         switchToolAndWait(StudioTool.Lasso)
         assertNull(state.document.selection)
     }

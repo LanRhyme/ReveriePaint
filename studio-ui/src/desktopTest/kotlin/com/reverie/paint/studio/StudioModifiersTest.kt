@@ -18,6 +18,7 @@ import com.reverie.paint.model.ShortcutBehavior
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.workspace.RailFlow
 import com.reverie.paint.studio.resources.Res
+import com.reverie.paint.studio.resources.toast_eraser_mode_require_brush
 import com.reverie.paint.studio.resources.toast_selection_required
 import kotlin.test.*
 
@@ -221,6 +222,56 @@ class StudioModifiersTest {
         assertFalse(keyboard.accept(Key.Z, Command.Undo, 1500))
         keyboard.release(Key.Z, 1600)
         assertTrue(keyboard.accept(Key.Z, Command.Undo, 1700))
+    }
+
+    @Test fun brushEraseModeBindingDoesNotSelectTheEraserOrRepeatOnHold() {
+        assertTrue(InkAction.EraserMode.defaults.isEmpty())
+        assertTrue(InkAction.ToggleLastTool.defaults.isEmpty())
+        val scheme = StudioShortcuts.decode("eraser_mode\tF5\ntoggle_last_tool\tF6")
+        state.shortcuts = StudioShortcuts.decode(scheme.encode())
+        assertEquals(InkAction.EraserMode, state.shortcuts.owner("F5"))
+        assertEquals(InkAction.ToggleLastTool, state.shortcuts.owner("F6"))
+        assertEquals(InkAction.ToggleEraser, state.shortcuts.owner("PageDown"))
+        assertTrue(send(Key.F5))
+        assertTrue(send(Key.F5))
+        assertTrue(state.brushEraseMode)
+        assertEquals(StudioTool.Brush, state.tool)
+        send(Key.F5, release = true)
+        assertTrue(send(Key.B))
+        send(Key.B, release = true)
+        assertFalse(state.brushEraseMode)
+        assertTrue(send(Key.PageDown))
+        send(Key.PageDown, release = true)
+        assertTrue(send(Key.F5))
+        send(Key.F5, release = true)
+        assertFalse(state.brushEraseMode)
+        assertEquals(StudioTool.Eraser, state.tool)
+        assertEquals(Res.string.toast_eraser_mode_require_brush, state.actions.message)
+    }
+
+    @Test fun lastToolBindingRestoresTheRampAndRespectsTextAndContactGuards() {
+        state.shortcuts = StudioShortcuts.decode("eraser_mode\tF5\ntoggle_last_tool\tF6")
+        state.tool = StudioTool.LinearGradient
+        state.gradient = state.gradient.copy(kind = 4)
+        state.tool = StudioTool.Brush
+        state.editingText = true
+        assertFalse(send(Key.F6))
+        assertFalse(send(Key.F5))
+        state.editingText = false
+        assertFalse(send(Key.F6, drawing = true))
+        assertFalse(send(Key.F5, drawing = true))
+        keyboard.down(StudioTool.Hand)
+        assertFalse(keyboard.accept(Key.F6, InkAction.ToggleLastTool))
+        assertFalse(keyboard.accept(Key.F5, InkAction.EraserMode))
+        keyboard.up()
+        assertTrue(send(Key.F6))
+        assertTrue(send(Key.F6))
+        assertEquals(StudioTool.LinearGradient, state.tool)
+        assertEquals(4, state.gradient.kind)
+        send(Key.F6, release = true)
+        assertTrue(send(Key.F6))
+        assertEquals(StudioTool.Brush, state.tool)
+        assertFalse(state.brushEraseMode)
     }
 
     @Test fun opacityStepsAndToggleRespectRepeatTextAndDrawingGuards() {

@@ -131,5 +131,9 @@ internal fun StudioState.activate(action: StudioAction, execute: (Command) -> Un
             toolPreview.show(size = false, flow = true)
         }
         InkAction.ToggleEraser -> tool = if (tool == StudioTool.Eraser) StudioTool.Brush else StudioTool.Eraser
+        InkAction.EraserMode -> toggleBrushEraseMode()
+        InkAction.ToggleLastTool -> if (lastTool != tool) {
+            if (lastTool.gradient) restoreTool(lastTool) else tool = lastTool
+        }
     }
 }

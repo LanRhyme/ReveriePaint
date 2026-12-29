@@ -566,7 +566,6 @@
     <string name="shortcut_def_save_document">藏好</string>
     <string name="shortcut_def_undo">倒退一爪</string>
     <string name="shortcut_def_redo">重新抓一爪</string>
-    <string name="shortcut_def_toggle_last_tool">当前工具与上次工具互换</string>
     <string name="shortcut_def_deselect">不要这个选区</string>
     <string name="shortcut_def_select_rect">矩形选区</string>
     <string name="shortcut_def_lasso">套索选区</string>
@@ -2906,7 +2905,6 @@
     <string name="shortcut_section_anim_frame">帧与洋葱皮</string>
     <string name="shortcut_def_brush_prev_preset">换上一个画笔预设</string>
     <string name="shortcut_def_brush_next_preset">换下一个画笔预设</string>
-    <string name="shortcut_def_eraser_mode">橡皮模式开关</string>
     <string name="shortcut_def_zoom_100">缩放至 100%</string>
     <string name="shortcut_def_fit_canvas">整张画纸收进屏幕</string>
     <string name="shortcut_def_flip_canvas_vertical">视图垂直翻转</string>

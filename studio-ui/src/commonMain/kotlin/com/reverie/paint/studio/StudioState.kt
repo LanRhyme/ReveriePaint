@@ -537,6 +537,8 @@ class StudioState {
     /** Return from a temporary tool without treating an angular, symmetric or diamond ramp as a linear choice. */
     internal fun restoreTool(value: StudioTool) {
         if (value == selectedTool) {
+            // Explicitly reselecting the brush puts the current tip back in paint mode.
+            if (value == StudioTool.Brush) brushEraseMode = false
             // Redo can hide a transformed mask while the selection tool remains active.
             if (value.selects) onToolActivated(value)
             return
@@ -737,6 +739,8 @@ class StudioState {
     val measure = StudioMeasure()
     val quickShape = StudioQuickShape()
     val savedSelections = StudioSavedSelections()
+    // A hidden transform mask can be dismissed but must not enable edits or draw an outline.
+    var transformSelectionPending by mutableStateOf(false)
     var selectionMode by mutableIntStateOf(0)
     var selectionPropsOpen by mutableStateOf(false)
     val sampling = StudioSampling()
@@ -861,7 +865,7 @@ class StudioState {
         Command.ExpandSelection, Command.ContractSelection, Command.FeatherSelection, Command.SmoothSelection,
         Command.SaveSelection -> document.selection != null && !lasso.active
         Command.InvertSelection -> document.width > 0 && !lasso.active
-        Command.Deselect -> document.selection != null
+        Command.Deselect -> document.selection != null || transformSelectionPending
         Command.EraseSelection -> document.selection != null && document.editable &&
             document.current?.targetAlphaLocked == false
         Command.CopySelectionNew, Command.CutSelectionNew,

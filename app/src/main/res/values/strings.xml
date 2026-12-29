@@ -828,7 +828,6 @@
     <string name="shortcut_def_save_document">Save</string>
     <string name="shortcut_def_undo">Undo</string>
     <string name="shortcut_def_redo">Redo</string>
-    <string name="shortcut_def_toggle_last_tool">Toggle Last Tool</string>
     <string name="shortcut_def_deselect">Deselect</string>
     <string name="shortcut_def_select_rect">Rectangular Selection</string>
     <string name="shortcut_def_lasso">Lasso Selection</string>
@@ -881,7 +880,6 @@
     <string name="shortcut_section_plugin_filters">Plugin Filters</string>
     <string name="shortcut_def_brush_prev_preset">Previous Brush Preset</string>
     <string name="shortcut_def_brush_next_preset">Next Brush Preset</string>
-    <string name="shortcut_def_eraser_mode">Toggle Eraser Mode</string>
     <string name="shortcut_def_zoom_100">Zoom to 100%</string>
     <string name="shortcut_def_fit_canvas">Fit Canvas</string>
     <string name="shortcut_def_flip_canvas_vertical">Flip View Vertically</string>

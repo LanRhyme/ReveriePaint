@@ -2,6 +2,8 @@
     <string name="shortcut_def_brush_opacity_inc">增大不透明度</string>
     <string name="shortcut_def_brush_opacity_dec">缩小不透明度</string>
     <string name="shortcut_def_toggle_eraser">画笔与橡皮切换</string>
+    <string name="shortcut_def_eraser_mode">橡皮模式开关</string>
+    <string name="shortcut_def_toggle_last_tool">当前工具与上次使用工具切换</string>
     <string name="shortcut_def_brush_flow_inc">增大笔刷流量</string>
     <string name="shortcut_def_brush_flow_dec">减小笔刷流量</string>
 </resources>

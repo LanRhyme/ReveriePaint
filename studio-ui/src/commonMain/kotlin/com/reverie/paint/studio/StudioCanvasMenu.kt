@@ -207,8 +207,8 @@ internal fun StudioState.executeCanvasAction(
             QuickAction.UNDO -> execute(Command.Undo)
             QuickAction.REDO -> execute(Command.Redo)
             QuickAction.TOGGLE_ERASER -> activate(InkAction.ToggleEraser, execute)
-            QuickAction.ERASER_MODE -> toggleBrushEraseMode()
-            QuickAction.LAST_TOOL -> tool = lastTool
+            QuickAction.ERASER_MODE -> activate(InkAction.EraserMode, execute)
+            QuickAction.LAST_TOOL -> activate(InkAction.ToggleLastTool, execute)
             QuickAction.PICK_COLOR -> tool = StudioTool.Picker
             QuickAction.SWAP_COLOR -> swapColors()
             QuickAction.BRUSH_SIZE_INC -> activate(InkAction.Larger, execute)

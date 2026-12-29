@@ -114,7 +114,6 @@ internal class DesktopSession(
     private var workerRevision = 0L
     // UI thread. Equal outlines can hide different coverage, and a repaint need not change the mask.
     private var publishedSelectionRevision = 0L
-    private var pendingTransformSelection: Long? = null
     // Compose can retain the previous equal value. Keep the exact published worker token on the EDT.
     private var publishedDocument: StudioDocument? = null
     var recovered by mutableStateOf(false)
@@ -339,7 +338,7 @@ internal class DesktopSession(
             canvasEntrance = CanvasEntrance.Document
             recentFilter = null
             publishedSelectionRevision = 0L
-            pendingTransformSelection = null
+            state.transformSelectionPending = false
             publishedDocument = null
             state.document = StudioDocument(0, 0, emptyList(), -1, false, false, false)
             state.pigmentMixing = false
@@ -575,7 +574,7 @@ internal class DesktopSession(
         val version = stats.version(info.revision)
         val doc = snapshot(info, version, reset, stroke)
         val selectionRevision = Core.selectionRevision()
-        val pendingSelection = if (Core.hasTransformSelection()) selectionRevision else null
+        val pendingSelection = Core.hasTransformSelection()
         val saved = savedSelections.read(info, reset)
         workerDocument = doc
         workerRevision = info.revision
@@ -597,8 +596,12 @@ internal class DesktopSession(
             state.layerOpacity.cancel()
             opacity.clear()
             textEditor.revision = info.revision
+            // Only a new selection revision can offer a new mask. An older queued refresh
+            // must not re-enable a prompt already consumed on the UI thread.
+            if (!pendingSelection || selectionRevision != publishedSelectionRevision) {
+                state.transformSelectionPending = pendingSelection
+            }
             publishedSelectionRevision = selectionRevision
-            pendingTransformSelection = pendingSelection
             publishedDocument = doc
             state.document = doc
             state.pigmentMixing = version.pigmentMixing
@@ -1137,9 +1140,9 @@ internal class DesktopSession(
     // The mask stays on the engine thread. A queued tool switch must never consume a later
     // transform's mask, even if undo or an open operation published an identical outline.
     private fun resolveTransformSelection(restore: Boolean) {
-        val revision = pendingTransformSelection ?: return
-        if (disposed || state.busy || drawing) return
-        pendingTransformSelection = null
+        if (!state.transformSelectionPending || disposed || state.busy || drawing) return
+        val revision = publishedSelectionRevision
+        state.transformSelectionPending = false
         // A drag started on the hidden snapshot would be rejected after the mask is published.
         // Only restoration needs this barrier. A discard must allow the stroke to start immediately.
         submit(exclusive = restore) {
@@ -1293,6 +1296,9 @@ internal class DesktopSession(
     }
 
     fun command(command: Command, fromPanel: Boolean = true) {
+        if (command == Command.Deselect && state.transformSelectionPending) {
+            return resolveTransformSelection(restore = false)
+        }
         if (state.typography.active && command == Command.Undo) return state.typography.finish(false)
         if (state.gradientDraft.active && command == Command.Undo) return state.cancelGradient()
         if (state.gradientDraft.active && command == Command.Redo) return
@@ -2190,6 +2196,7 @@ internal class DesktopSession(
         state.referenceCanvasColorAt = { _, _ -> null }
         state.onGradientFinish = { state.gradientDraft.clear() }
         state.onToolActivated = {}
+        state.transformSelectionPending = false
         state.onGradientStyleChanged = {}
         disposed = true
         state.layerHit.dismiss()

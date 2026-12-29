@@ -531,7 +531,6 @@
     <string name="shortcut_def_save_document">儲存</string>
     <string name="shortcut_def_undo">撤銷</string>
     <string name="shortcut_def_redo">重做</string>
-    <string name="shortcut_def_toggle_last_tool">當前工具與上次使用工具切換</string>
     <string name="shortcut_def_deselect">取消選區</string>
     <string name="shortcut_def_select_rect">矩形選區</string>
     <string name="shortcut_def_lasso">套索選區</string>
@@ -2867,7 +2866,6 @@
     <string name="shortcut_section_anim_frame">幀與洋蔥皮</string>
     <string name="shortcut_def_brush_prev_preset">上一筆刷預設</string>
     <string name="shortcut_def_brush_next_preset">下一筆刷預設</string>
-    <string name="shortcut_def_eraser_mode">橡皮模式開關</string>
     <string name="shortcut_def_zoom_100">縮放至 100%</string>
     <string name="shortcut_def_fit_canvas">適應畫布</string>
     <string name="shortcut_def_flip_canvas_vertical">檢視垂直翻轉</string>

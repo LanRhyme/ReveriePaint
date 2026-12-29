@@ -37,6 +37,8 @@ internal enum class InkAction(
     DecreaseFlow("brush_flow_dec", Res.string.shortcut_def_brush_flow_dec),
     IncreaseFlow("brush_flow_inc", Res.string.shortcut_def_brush_flow_inc),
     ToggleEraser("toggle_eraser", Res.string.shortcut_def_toggle_eraser, TOGGLE_ERASER_SHORTCUT),
+    EraserMode("eraser_mode", Res.string.shortcut_def_eraser_mode),
+    ToggleLastTool("toggle_last_tool", Res.string.shortcut_def_toggle_last_tool),
     ;
 
     override val defaults = if (key == null) emptyList() else listOf(desktopShortcut(key))
