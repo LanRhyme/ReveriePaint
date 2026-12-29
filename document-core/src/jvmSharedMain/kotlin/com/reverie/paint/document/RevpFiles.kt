@@ -26,7 +26,8 @@ fun RasterDocument.canUseRevpBackground(): Boolean {
         bottom.opacity == 255 && bottom.blendMode == "normal" && bottom.node == LayerNode()
 }
 
-// This is Android NodeTypeAdjustment. LayerKind codes belong to the desktop engine only.
+// Android NodeType values. LayerKind codes belong to the desktop engine only.
+private const val FILL = 2
 private const val ADJUSTMENT = 3
 private const val ADJUSTMENT_TAG = "adjustmentlayer"
 
@@ -44,6 +45,7 @@ private val nodeAttributes = setOf(
     "background", "x", "y", "clipped", "inherit_alpha",
 )
 private val nodeAttributesWithUuid = nodeAttributes + "uuid"
+private val paintFillAttributes = setOf("is_fill", "fill_color")
 private val androidPaperFields = layerFields + setOf(
     "colorLabel", "strokeSize", "strokeColor", "strokePosition", "strokeOpacity",
 )
@@ -84,15 +86,26 @@ private fun checkStaticProject(meta: JSONObject) {
 private fun readRevpLayer(layer: JSONObject, index: Int, xml: Element?): RasterLayer {
     valid(layer.int("index", index) == index)
     val type = layer.int("nodeType", 0)
-    supported((type == 0 || type == ADJUSTMENT) && layer.int("depth", 0) == 0)
-    // The flat metadata has no filter parameters. Never reinterpret a missing tree as paint.
+    supported((type == 0 || type == FILL || type == ADJUSTMENT) && layer.int("depth", 0) == 0)
+    // The flat metadata lacks fill colors and filter parameters. Never infer either from the PNG.
     valid((type == ADJUSTMENT) == (xml?.tagName == ADJUSTMENT_TAG))
+    if (xml != null) {
+        supported(!xml.hasAttribute("color_argb") && !xml.hasAttribute("pattern_png"))
+        valid(xml.attr("is_fill", "0") == (type == FILL).bit().toString())
+        valid(xml.hasAttribute("fill_color") == (type == FILL))
+    }
     val node = if (type == ADJUSTMENT) {
         valid(index > 0 && xml != null && !xml.hasAttribute("filename"))
         checkNotNull(xml).readRevpAdjustment()
     } else {
         valid(xml == null || revpAdjustmentAttributes.none { xml.hasAttribute(it) })
-        LayerNode()
+        if (type == FILL) {
+            valid(index > 0 && xml?.tagName == "paintlayer")
+            val raw = checkNotNull(xml).getAttribute("fill_color")
+            valid(raw.length in 1..10 && raw.all { it in '0'..'9' })
+            val argb = raw.toUIntOrNull() ?: fail(ProjectIssue.DAMAGED)
+            LayerNode(LayerKind.PaintedFill, argument = argb.toInt())
+        } else LayerNode()
     }
     val mode = blendMode(layer.optString("blendMode", "normal"))
     supported(!layer.flag("isGroup") && !layer.flag("isStrokeLayer"))
@@ -126,7 +139,7 @@ private fun checkRevpNode(node: Element, layer: RasterLayer, index: Int) {
     node.children()
     valid(blendMode(node.attr("compositeop", "normal")) == layer.blendMode)
     supported(!node.hasAttribute("ink_id") && !node.hasAttribute("vector_ink") && !node.hasAttribute("panel"))
-    for (key in listOf("is_fill", "is_stroke", "is_transparency_mask", "collab_perm")) {
+    for (key in listOf("is_stroke", "is_transparency_mask", "collab_perm")) {
         supported(node.int(key, 0) == 0)
     }
     valid(node.int("clipped", 0) == (layer.node.alpha == LayerAlpha.Clip).bit())
@@ -216,7 +229,11 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
             val keys = if (hasId) nodeAttributesWithUuid else nodeAttributes
             val labeled = layer.colorLabel != 0
             val common = if (labeled) keys + "color_label" else keys
-            val allowed = if (layer.node.adjustment) common - "filename" + revpAdjustmentAttributes else common
+            val allowed = when {
+                layer.node.adjustment -> common - "filename" + revpAdjustmentAttributes
+                layer.node.revpPaintFill -> common + paintFillAttributes
+                else -> common
+            }
             editable = editable && x == 0 && y == 0 && nodes[i].onlyAttributes(allowed) &&
                 (!labeled || nodes[i].hasAttribute("color_label")) &&
                 json.keys().asSequence().toSet() == (if (labeled) labeledLayerFields else layerFields)
@@ -306,7 +323,11 @@ internal fun ProjectArchiveCodec.writeRevp(
                 put("depth", 0)
                 put("background", index == 0)
                 put("isStrokeLayer", false)
-                put("nodeType", if (layer.node.adjustment) ADJUSTMENT else 0)
+                put("nodeType", when {
+                    layer.node.adjustment -> ADJUSTMENT
+                    layer.node.revpPaintFill -> FILL
+                    else -> 0
+                })
             }
         }))
     }
@@ -318,6 +339,10 @@ internal fun ProjectArchiveCodec.writeRevp(
                 if (layer.colorLabel != 0) setAttribute("color_label", layer.colorLabel.toString())
                 if (layer.node.adjustment) writeRevpAdjustment(layer.node)
                 else setAttribute("filename", REVP.layerPath(index))
+                if (layer.node.revpPaintFill) {
+                    setAttribute("is_fill", "1")
+                    setAttribute("fill_color", layer.node.argument.toUInt().toString())
+                }
                 val id = when {
                     index == 0 && !useExistingPaper -> PAPER_UUID
                     layer.isReference -> referenceId

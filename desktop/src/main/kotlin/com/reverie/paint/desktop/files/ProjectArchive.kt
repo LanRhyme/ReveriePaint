@@ -176,7 +176,7 @@ private class LayerReader(private val zip: ZipFile, private val format: RasterFo
                     // Reject conflicting PNGs before installing or overwriting a project. The
                     // engine regenerates non-pixel layers exclusively from their node data.
                     when (node.kind) {
-                        LayerKind.Paint -> {
+                        LayerKind.Paint, LayerKind.PaintedFill -> {
                             if (index in cloneSources) originals[index] = pixels
                             if (target != null) target.pixels[index] = pixels
                         }

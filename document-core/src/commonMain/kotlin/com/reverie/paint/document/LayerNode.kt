@@ -4,7 +4,11 @@ package com.reverie.paint.document
 import com.reverie.paint.model.TypographyConfig
 
 /** Bottom-first, children immediately precede their parent. Clone indices only exist at the transfer boundary. */
-enum class LayerKind(val code: Int) { Paint(0), Group(1), Fill(2), Clone(3), Adjustment(4), Pattern(5) }
+enum class LayerKind(val code: Int) {
+    Paint(0), Group(1), Fill(2), Clone(3), Adjustment(4), Pattern(5),
+    /** An Android paintlayer with a fill marker. Its saved pixels may differ from the last fill color. */
+    PaintedFill(6),
+}
 
 /** Clipping preserves one sibling's alpha. Inheritance preserves the whole lower stack's alpha. */
 enum class LayerAlpha(val code: Int) { Normal(0), Clip(1), Inherit(2) }
@@ -31,7 +35,7 @@ data class LayerNode(
     val adjustment get() = kind == LayerKind.Adjustment
     val group get() = kind == LayerKind.Group
     val paint get() = kind == LayerKind.Paint
-    val fill get() = kind == LayerKind.Fill || kind == LayerKind.Pattern
+    val fill get() = kind == LayerKind.Fill || kind == LayerKind.Pattern || kind == LayerKind.PaintedFill
     val patternWidth get() = if (kind == LayerKind.Pattern) argument ushr 16 else 0
     val patternHeight get() = if (kind == LayerKind.Pattern) argument and 0xffff else 0
     val hasText get() = textItems.isNotEmpty()

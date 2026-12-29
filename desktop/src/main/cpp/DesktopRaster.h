@@ -98,7 +98,7 @@ private:
 };
 
 // Wire values are shared with LayerNode.kt. Children precede their parent in bottom-first order.
-enum class LayerKind { Paint, Group, Fill, Clone, Adjustment, Pattern };
+enum class LayerKind { Paint, Group, Fill, Clone, Adjustment, Pattern, PaintedFill };
 constexpr int MaxPatternSide = 2048;
 using PatternTile = std::shared_ptr<const std::vector<Pixel>>;
 enum class LayerAlpha { Normal, Clip, Inherit };
@@ -158,6 +158,10 @@ struct Layer {
     TextJson textJson = {};
     // Retain the complete source even if the canvas is smaller than one repeat.
     PatternTile pattern = {};
+    bool isFill() const {
+        return kind == LayerKind::Fill || kind == LayerKind::Pattern || kind == LayerKind::PaintedFill;
+    }
+    bool storesPixels() const { return kind == LayerKind::Paint || kind == LayerKind::PaintedFill; }
     int patternWidth() const { return int(argument >> 16); }
     int patternHeight() const { return int(argument & 0xffff); }
 

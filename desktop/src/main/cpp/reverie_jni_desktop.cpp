@@ -436,7 +436,7 @@ JNIEXPORT jboolean BRIDGE(replaceLayers)(JNIEnv *env, jobject, jint w, jint h, j
             if ((masked && kind != LayerKind::Paint) ||
                 (!masked && (attrs[i] & (MaskEnabled | MaskAttributes))) ||
                 (attrs[i] & MaskSelected)) return false;
-            if (kind > LayerKind::Pattern || !supportsBlendMode(blend) || depth > MaxDepth ||
+            if (kind > LayerKind::PaintedFill || !supportsBlendMode(blend) || depth > MaxDepth ||
                 alpha < 0 || alpha > int(LayerAlpha::Inherit) ||
                 ((kind == LayerKind::Paint || kind == LayerKind::Group) && args[i] != 0)) return false;
             auto name = static_cast<jstring>(env->GetObjectArrayElement(names, i));
@@ -451,7 +451,7 @@ JNIEXPORT jboolean BRIDGE(replaceLayers)(JNIEnv *env, jobject, jint w, jint h, j
             if (kind == LayerKind::Pattern) {
                 pattern = importPattern(env, plane, int(Pixel(args[i]) >> 16), args[i] & 0xffff);
                 if (!pattern || (patternPixels += int(pattern->size())) > MaxPixels) return false;
-            } else if (kind == LayerKind::Paint) {
+            } else if (kind == LayerKind::Paint || kind == LayerKind::PaintedFill) {
                 image = importArgb(env, plane, w, h);
                 if (!image) return false;
             } else if (env->GetArrayLength(plane) != 0) {
@@ -460,8 +460,7 @@ JNIEXPORT jboolean BRIDGE(replaceLayers)(JNIEnv *env, jobject, jint w, jint h, j
             env->DeleteLocalRef(plane);
             next.layers.push_back({0, std::move(text), (attrs[i] & Visible) != 0, (attrs[i] & Locked) != 0,
                                    int(attrs[i] & 255), std::move(image), blend, (attrs[i] & AlphaLocked) != 0,
-                                   kind, depth, (kind == LayerKind::Fill || pattern || kind == LayerKind::Adjustment)
-                                       ? Pixel(args[i]) : 0,
+                                   kind, depth, kind == LayerKind::Clone ? 0 : Pixel(args[i]),
                                    kind == LayerKind::Clone ? args[i] : 0, LayerAlpha(alpha)});
             auto &layer = next.layers.back();
             layer.pattern = std::move(pattern);

@@ -110,6 +110,24 @@ class StudioPatternLayerSceneTest {
         }
     }
 
+    @Test fun paintedFillCanRestoreItsRememberedColorWithoutChoosingADifferentSwatch() {
+        val painted = fill.copy(node = fill.node.copy(kind = LayerKind.PaintedFill))
+        state.document = state.document.copy(layers = listOf(paint, painted))
+        panel().use { ui ->
+            ui.open()
+            ui.click(Res.string.common_close)
+            ui.settleDialog()
+            ui.click(Res.string.layer_fill_color)
+            ui.settleDialog()
+            ui.text("#001122")
+            ui.click(Res.string.common_confirm)
+            ui.settleDialog()
+            assertEquals(LayerEdit.Node(1, NodeAction.SetFill, fill.node.argument), edits.single())
+            assertSame(bucket, state.sampling.pattern)
+            assertEquals(Color.Blue, state.color)
+        }
+    }
+
     @Test fun replacingTheTargetWhileScalingRejectsTheLateResult() {
         panel {
             state.document = state.document.copy(layers = listOf(paint, fill.copy(id = 10)))

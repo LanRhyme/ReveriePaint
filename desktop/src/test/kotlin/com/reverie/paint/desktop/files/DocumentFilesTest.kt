@@ -84,6 +84,31 @@ class DocumentFilesTest {
     }
 
     @Test
+    fun `paint fills retain filtered pixels separately from the remembered color in ORA and REVP`() {
+        val red = 0xffff0000.toInt()
+        for (extension in listOf("ora", "revp")) {
+            assertTrue(Core.newDocument(4, 2, 0))
+            assertTrue(Core.editNode(0, NodeAction.AddFill, red, "Wash"))
+            assertTrue(Core.editNode(1, NodeAction.AddAdjustment, LayerAdjustment.Invert.encode(), "Invert"))
+            assertTrue(Core.editNode(2, NodeAction.Rasterize))
+            val path = directory.resolve("filtered.$extension")
+            repeat(2) {
+                DocumentFiles.save(path)
+                assertTrue(Core.newDocument(5, 5))
+                assertTrue(DocumentFiles.open(path))
+                val node = Core.info().layers[1].node
+                assertEquals(LayerKind.PaintedFill, node.kind)
+                assertEquals(red, node.argument)
+                assertTrue(readPixels(1).all { it == 0xff00ffff.toInt() })
+            }
+            assertTrue(Core.editNode(1, NodeAction.SetFill, red))
+            assertTrue(readPixels(1).all { it == red })
+            assertTrue(Core.undo())
+            assertTrue(readPixels(1).all { it == 0xff00ffff.toInt() })
+        }
+    }
+
+    @Test
     fun `ORA keeps hidden paint intact and refuses missing conflicting or truncated masks`() {
         val paper = intArrayOf(-1, 0xff224466.toInt())
         val mask = intArrayOf(0xff000000.toInt(), 0xff808080.toInt())

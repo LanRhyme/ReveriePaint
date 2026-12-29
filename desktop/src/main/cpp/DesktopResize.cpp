@@ -195,13 +195,13 @@ bool DesktopRaster::resizeImage(int width, int height, bool nearest)
     })) return false;
     if (nearest) {
         for (auto &layer : next.layers) {
-            if (layer.kind == LayerKind::Paint) layer.image = scaleNearest(*layer.image, width, height);
+            if (layer.storesPixels()) layer.image = scaleNearest(*layer.image, width, height);
             if (layer.mask) layer.mask = scaleNearest(*layer.mask, width, height);
         }
     } else {
         const Axis horizontal(m_current.width, width), vertical(m_current.height, height);
         for (auto &layer : next.layers) {
-            if (layer.kind == LayerKind::Paint) layer.image = scaleSmooth(*layer.image, horizontal, vertical);
+            if (layer.storesPixels()) layer.image = scaleSmooth(*layer.image, horizontal, vertical);
             if (layer.mask) layer.mask = scaleSmooth(*layer.mask, horizontal, vertical);
         }
     }
@@ -254,7 +254,7 @@ bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY
     };
     for (auto &layer : next.layers) {
         if (layer.kind == LayerKind::Pattern) translatePattern(layer, offsetX, offsetY);
-        if (layer.kind != LayerKind::Paint) continue;
+        if (!layer.storesPixels()) continue;
         layer.image = move(*layer.image, 0);
         if (layer.mask) layer.mask = move(*layer.mask, layer.maskDefaultBlack ? 0xff000000u : 0xffffffffu);
     }

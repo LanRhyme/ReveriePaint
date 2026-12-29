@@ -203,7 +203,7 @@ bool DesktopRaster::flipCanvas(bool horizontal)
             });
             bytes += size_t(width) * height * sizeof(Pixel);
         }
-        if (layer.kind == LayerKind::Paint) flip(layer.image);
+        if (layer.storesPixels()) flip(layer.image);
         if (layer.mask) flip(layer.mask);
     }
     commit(std::move(next), bytes);
@@ -322,7 +322,7 @@ bool DesktopRaster::rotateCanvas(bool clockwise)
                                  : std::pair{m_current.width - 1 - y, x};
             });
         }
-        if (layer.kind != LayerKind::Paint) continue;
+        if (!layer.storesPixels()) continue;
         const auto rotate = [&](const Raster &plane) {
             return makeRaster(next.width, next.height, [&](int x, int y) {
                 return clockwise ? plane.pixel(y, m_current.height - 1 - x)
@@ -350,7 +350,7 @@ bool DesktopRaster::cropCanvas(int x, int y, int width, int height)
     })) return false;
     for (auto &layer : next.layers) {
         if (layer.kind == LayerKind::Pattern) translatePattern(layer, -x, -y);
-        if (layer.kind != LayerKind::Paint) continue;
+        if (!layer.storesPixels()) continue;
         const auto crop = [&](const Raster &plane) {
             return makeRaster(width, height, [&](int col, int row) { return plane.pixel(x + col, y + row); });
         };

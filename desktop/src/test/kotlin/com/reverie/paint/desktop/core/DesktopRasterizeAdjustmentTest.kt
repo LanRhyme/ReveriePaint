@@ -47,13 +47,15 @@ class DesktopRasterizeAdjustmentTest {
         val before = Core.info()
         assertTrue(Core.editNode(14, Rasterize))
         val after = Core.info()
-        assertEquals(before.layers.filterIndexed { i, _ -> i != 14 }, after.layers)
+        val expected = before.layers.filterIndexed { i, _ -> i != 14 }.toMutableList()
+        expected[11] = expected[11].copy(node = expected[11].node.copy(kind = LayerKind.PaintedFill))
+        assertEquals(expected, after.layers)
         assertEquals(13, after.active)
         assertEquals(before.undoCount + 1, after.undoCount)
         assertNotEquals(before.revision, after.revision)
         fun checkEdited() {
             for (index in listOf(0, 1, 2, 3, 5, 9, 14)) assertEquals(red, pixels(index).single(), "row $index")
-            assertEquals(black, pixels(11).single())
+            assertEquals(-1, pixels(11).single())
             // Nested child and lower sibling are edited independently. The upper clone follows its source.
             for (index in listOf(7, 13, 15)) assertEquals(cyan, pixels(index).single(), "row $index")
         }
@@ -64,6 +66,34 @@ class DesktopRasterizeAdjustmentTest {
         assertTrue(Core.redo())
         assertEquals(after, Core.info())
         checkEdited()
+    }
+
+    @Test fun filterBakesPatternPixelsOnceAndUndoRestoresTheLiveTile() {
+        val blue = 0xff0000ff.toInt()
+        val tile = intArrayOf(red, blue, 0)
+        val node = LayerNode(LayerKind.Pattern, argument = (3 shl 16) or 1)
+        val pattern = ink.copy(node = node)
+        assertTrue(Core.replaceDocument(
+            5, 1, listOf(pattern.copy(locked = true), pattern, filter),
+            arrayOf(tile, tile, intArrayOf()), 2,
+        ))
+        val before = pixels(1)
+        val projected = IntArray(5).also { assertTrue(Core.render(it)) }
+        assertTrue(Core.editNode(2, Rasterize))
+        assertEquals(LayerKind.PaintedFill, Core.info().layers[1].node.kind)
+        assertContentEquals(tile, Core.fillLayerPattern(0))
+        assertContentEquals(before, pixels(0))
+        assertNull(Core.fillLayerPattern(1))
+        assertContentEquals(intArrayOf(cyan, 0xffffff00.toInt(), 0, cyan, 0xffffff00.toInt()), pixels(1))
+        assertContentEquals(projected, IntArray(5).also { assertTrue(Core.render(it)) })
+        assertTrue(Core.undo())
+        assertContentEquals(tile, Core.fillLayerPattern(1))
+        assertContentEquals(before, pixels(1))
+        assertTrue(Core.redo())
+        assertTrue(Core.flipCanvas(true))
+        assertContentEquals(projected.reversedArray(), pixels(1))
+        assertTrue(Core.setFillLayerPattern(1, 3, 1, tile))
+        assertContentEquals(before, pixels(1))
     }
 
     @Test fun innerFilterDoesNotCrossTheParentOrTouchSiblingsAboveIt() {

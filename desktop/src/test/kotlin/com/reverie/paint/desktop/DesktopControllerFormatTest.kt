@@ -41,8 +41,12 @@ class DesktopControllerFormatTest {
         assertEquals(DocumentFiles.flatExportExtensions, state.pickerExtensions(Command.Export))
         assertTrue(state.pickerExtensions(Command.Export, "psd").isEmpty())
 
+        for (kind in listOf(LayerKind.Fill, LayerKind.PaintedFill)) {
+            state.document = plain.copy(layers = listOf(ink, ink.copy(id = 2L, node = LayerNode(kind))))
+            assertEquals(listOf("ora", "revp"), state.pickerExtensions(Command.SaveAs))
+        }
         val unsupported = listOf(
-            LayerNode(LayerKind.Group), LayerNode(LayerKind.Clone), LayerNode(LayerKind.Fill),
+            LayerNode(LayerKind.Group), LayerNode(LayerKind.Clone), LayerNode(LayerKind.Pattern, argument = 65537),
             LayerNode(maskEnabled = false), filter.node.copy(maskEnabled = true), filter.node.copy(depth = 1),
         )
         for (node in unsupported) {

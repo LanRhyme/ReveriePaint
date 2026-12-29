@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.document
+
+import com.reverie.paint.document.RasterFormat.ORA
+import com.reverie.paint.document.RasterFormat.REVP
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import javax.imageio.ImageIO
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class PaintedFillArchiveTest {
+    private val codec = ProjectArchiveCodec(RasterLimits(64, 4096, 8, 32768, 128), JdkProjectXml)
+    private val file = Files.createTempFile("paint-fill", ".zip").toFile()
+    private val color = 0x80ff0000.toInt()
+    private val solid = RasterLayer("Solid", true, 255, node = LayerNode(LayerKind.Fill, argument = -1))
+    private val painted = RasterLayer("Ink", true, 255, node = LayerNode(LayerKind.PaintedFill, argument = color))
+    private val document = RasterDocument(2, 1, listOf(solid, painted), 1)
+
+    @AfterTest fun close() {
+        file.delete()
+    }
+
+    private fun ZipOutputStream.entry(path: String, bytes: ByteArray) {
+        putNextEntry(ZipEntry(path))
+        write(bytes)
+        closeEntry()
+    }
+
+    private fun png(left: Int, right: Int) = ByteArrayOutputStream().also {
+        val image = BufferedImage(2, 1, BufferedImage.TYPE_INT_ARGB)
+        image.setRGB(0, 0, left)
+        image.setRGB(1, 0, right)
+        check(ImageIO.write(image, "png", it))
+    }.toByteArray()
+
+    private fun save(format: RasterFormat) {
+        ZipOutputStream(file.outputStream()).use { zip ->
+            codec.writeManifest(zip, format, document)
+            val offset = if (format == REVP) 1 else 0
+            if (offset == 1) zip.entry(format.layerPath(0), png(-1, -1))
+            zip.entry(format.layerPath(offset), png(-1, -1))
+            zip.entry(format.layerPath(offset + 1), png(color, 0))
+        }
+    }
+
+    @Test fun oraKeepsSolidAndPaintedFillsDistinct() {
+        save(ORA)
+        codec.open(file).use { zip ->
+            val result = codec.readManifest(zip, ORA)
+            assertTrue(result.editable)
+            assertEquals(document, result.document)
+            assertEquals(listOf("data/layer0.png", "data/layer1.png"), result.sources.map { it.path })
+            val xml = zip.readEntry("stack.xml").decodeToString()
+            assertTrue("reverie:fill-argb=\"ffffffff\"" in xml)
+            assertTrue("reverie:paint-fill-argb=\"80ff0000\"" in xml)
+        }
+    }
+
+    @Test fun revpExportsBothAsPaintLayersWithUnsignedColorAndFullPixels() {
+        save(REVP)
+        codec.open(file).use { zip ->
+            val tree = JdkProjectXml.read(zip.readEntry("layers.xml"), "layers").children("paintlayer", 3)
+            val layers = RevpManifest.read(zip)!!.json.getJSONArray("layers")
+            assertFalse(tree[0].hasAttribute("is_fill"))
+            for (i in 1..2) {
+                assertEquals(2, layers.getJSONObject(i).getInt("nodeType"))
+                assertEquals("1", tree[i].getAttribute("is_fill"))
+                assertEquals(REVP.layerPath(i), tree[i].getAttribute("filename"))
+            }
+            assertEquals("4294967295", tree[1].getAttribute("fill_color"))
+            assertEquals("2164195328", tree[2].getAttribute("fill_color"))
+            val result = codec.readManifest(zip, REVP)
+            assertTrue(result.syntheticPaper && result.editable)
+            val first = solid.copy(node = LayerNode(LayerKind.PaintedFill, argument = -1))
+            assertEquals(document.copy(layers = listOf(first, painted)), result.document)
+            assertEquals(listOf("layer_001.png", "layer_002.png"), result.sources.map { it.path })
+        }
+    }
+
+    // Construct the two independent representations emitted by ReverieCoreIO and ReverieCoreLayerIO.
+    private val marker = "is_fill='1' fill_color='2164195328'"
+    private fun android(attributes: String? = marker, type: Int = 2, tag: String = "paintlayer"): RasterProject {
+        val meta = """{"version":1,"appName":"ReveriePaint","width":2,"height":1,"selectedLayerIndex":1,
+            "layers":[{"name":"Paper","nodeType":0,"background":true},
+                      {"name":"Ink","nodeType":$type,"background":false}]}"""
+        ZipOutputStream(file.outputStream()).use { zip ->
+            zip.entry("meta.json", meta.encodeToByteArray())
+            if (attributes != null) {
+                val xml = """<layers>
+                    <paintlayer name="Paper" filename="layer_000.png" background="1" locked="1" alpha_locked="1"/>
+                    <$tag name="Ink" filename="layer_001.png" $attributes/>
+                    </layers>"""
+                zip.entry("layers.xml", xml.encodeToByteArray())
+            }
+            zip.entry("layer_000.png", png(-1, -1))
+            zip.entry("layer_001.png", png(color, 0))
+        }
+        return codec.open(file).use { codec.readManifest(it, REVP) }
+    }
+
+    @Test fun androidMarkedPaintKeepsItsLastFillColorIndependentOfItsPixels() {
+        val result = android()
+        assertFalse(result.editable)
+        assertEquals(painted, result.document.layers[1])
+        assertEquals("layer_001.png", result.sources[1].path)
+        val node = painted.node
+        assertEquals(6, node.kind.code)
+        assertTrue(node.fill && node.rasterizable && node.revpCompatible)
+        assertFalse(node.paint)
+        assertEquals(0, android("is_fill='1' fill_color='0'").document.layers[1].node.argument)
+    }
+
+    @Test fun revpRejectsConflictingTypesAndInvalidOrMissingFillMetadata() {
+        for (attributes in listOf(
+            null, "", "is_fill='1'", "fill_color='0'", "is_fill='0' fill_color='0'", "is_fill='01' fill_color='0'",
+            "is_fill='1' fill_color='-1'", "is_fill='1' fill_color='4294967296'", "is_fill='1' fill_color='ff000000'",
+            "$marker color_argb='1'", "$marker pattern_png='abc'", "$marker filter='reverie-f6'",
+        )) {
+            assertFailsWith<ProjectFormatException>(attributes) { android(attributes) }
+        }
+        assertFailsWith<ProjectFormatException> { android(type = 0) }
+        assertFailsWith<ProjectFormatException> { android("fill_color='0'", type = 0) }
+        assertFailsWith<ProjectFormatException> { android("color_argb='0'", tag = "generatorlayer") }
+        assertFailsWith<ProjectFormatException> { android(tag = "generatorlayer") }
+    }
+
+    @Test fun oraRejectsContradictoryOrMalformedFillColors() {
+        for (color in listOf("'ffffffff' reverie:fill-argb='ffffffff'", "'fffffffff'", "'-0000001'", "'zzzzzzzz'")) {
+            val xml = """<image xmlns:reverie="$EXTENSION" w="2" h="1"><stack>
+                <layer src="data/layer0.png" reverie:paint-fill-argb=$color/></stack></image>"""
+            ZipOutputStream(file.outputStream()).use { zip ->
+                zip.entry("mimetype", ORA.mime.encodeToByteArray())
+                zip.entry("stack.xml", xml.encodeToByteArray())
+                zip.entry(ORA.layerPath(0), png(-1, 0))
+            }
+            assertFailsWith<ProjectFormatException>(color) {
+                codec.open(file).use { codec.readManifest(it, ORA) }
+            }
+        }
+    }
+}

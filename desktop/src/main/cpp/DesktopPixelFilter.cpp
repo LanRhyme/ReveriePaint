@@ -89,7 +89,8 @@ size_t filterPlane(PixelFilter &plan, const Adjustment &filter, Layer &layer,
 
 bool DesktopRaster::bakeAdjustment(Layer &target, const Layer &filter, size_t &cost)
 {
-    if (target.kind != LayerKind::Paint || !target.image || filter.kind != LayerKind::Adjustment) return false;
+    if ((target.kind != LayerKind::Paint && !target.isFill()) || !target.image ||
+        filter.kind != LayerKind::Adjustment) return false;
     if (!filter.opacity) return true;
     if (target.textJson) return false;
     // The committed adjustment already owns its validated mapping and gamma LUT.
@@ -125,6 +126,13 @@ bool DesktopRaster::bakeAdjustment(Layer &target, const Layer &filter, size_t &c
     }
     if (output) {
         cost += output->changeCost(image);
+        // Android creates tagged paint layers for fills. A baked edge or blur need not repeat,
+        // so retain the exact canvas pixels, keeping the fill controls available for replacement.
+        if (target.isFill()) {
+            if (target.pattern) target.argument = 0xffffffffu;
+            target.pattern.reset();
+            target.kind = LayerKind::PaintedFill;
+        }
         target.image = std::move(output);
     }
     return true;

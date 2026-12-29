@@ -25,9 +25,12 @@ data class RasterDocument(
     val planeCount get() = layers.size + layers.count { it.node.hasMask }
 }
 
+/** Android's marked paintlayer cannot encode the separate source tile of a repeating pattern. */
+internal val LayerNode.revpPaintFill get() = kind == LayerKind.Fill || kind == LayerKind.PaintedFill
+
 /** Static REVP nodes supported by both the native Android loader and desktop engine. */
 val LayerNode.revpCompatible: Boolean
-    get() = depth == 0 && !hasMask && (paint || adjustment)
+    get() = depth == 0 && !hasMask && (paint || adjustment || revpPaintFill)
 
 /** ORA uses a transparent compatibility PNG for filters. REVP has no such entry. */
 fun RasterFormat.hasLayerPixels(node: LayerNode) = !node.group && !(this == RasterFormat.REVP && node.adjustment)
@@ -115,7 +118,7 @@ data class RasterLimits(
                     val filter = LayerAdjustment.decode(node.argument) ?: fail(ProjectIssue.FEATURES)
                     valid(node.mapping?.filter == filter.takeIf { it.needsMapping })
                 }
-                LayerKind.Fill -> Unit
+                LayerKind.Fill, LayerKind.PaintedFill -> Unit
                 LayerKind.Pattern -> {
                     val width = node.patternWidth
                     val height = node.patternHeight

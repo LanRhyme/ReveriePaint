@@ -174,6 +174,7 @@ bool Document::resolveNodes(bool editing)
             break;
         }
         case LayerKind::Paint:
+        case LayerKind::PaintedFill:
             if (!layer.image || !layer.image->fits(width, height)) return false;
             break;
         case LayerKind::Clone: {
@@ -542,7 +543,7 @@ bool DesktopRaster::setFillLayerPattern(int index, int width, int height, Patter
         !tile || width < 1 || height < 1 || width > MaxPatternSide || height > MaxPatternSide ||
         tile->size() != size_t(width * height)) return false;
     const auto &layer = m_current.layers[index];
-    if (layer.kind != LayerKind::Fill && layer.kind != LayerKind::Pattern) return false;
+    if (!layer.isFill()) return false;
     const Pixel dimensions = Pixel(width << 16 | height);
     if (layer.pattern && layer.argument == dimensions && *tile == *layer.pattern) return true;
     auto next = m_current;
@@ -665,7 +666,7 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
         moveBranch(next, first, index, parent + 1);
         break;
     case NodeAction::SetFill:
-        if (selected.kind != LayerKind::Fill && selected.kind != LayerKind::Pattern) return false;
+        if (!selected.isFill()) return false;
         if (selected.kind == LayerKind::Fill && selected.argument == Pixel(value)) return true;
         layers[index].kind = LayerKind::Fill;
         layers[index].pattern.reset();
@@ -689,7 +690,8 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
                 auto &target = layers[i];
                 if (!target.visible || target.locked || target.background) {
                     i = next.firstInBranch(i);
-                } else if (target.kind == LayerKind::Paint && !bakeAdjustment(target, selected, cost)) {
+                } else if ((target.kind == LayerKind::Paint || target.isFill()) &&
+                           !bakeAdjustment(target, selected, cost)) {
                     return false;
                 }
             }
@@ -702,8 +704,7 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
             next.active = std::max(0, index - 1);
             break;
         }
-        if (selected.kind != LayerKind::Clone && selected.kind != LayerKind::Fill &&
-            selected.kind != LayerKind::Pattern) return false;
+        if (selected.kind != LayerKind::Clone && !selected.isFill()) return false;
         layers[index].pattern.reset();
         layers[index].kind = LayerKind::Paint;
         layers[index].sourceId = 0;
