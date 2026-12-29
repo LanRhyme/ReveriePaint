@@ -865,7 +865,12 @@ class StudioViewport {
     internal fun docToScreen(x: Float, y: Float, out: FloatArray) = transform.docToScreen(x, y, out)
 
     fun pan(dx: Float, dy: Float) {
-        if (locked || !dx.isFinite() || !dy.isFinite()) return
+        if (!locked) panGesture(dx, dy)
+    }
+
+    // Two-finger navigation may pan even when the zoom and rotation are locked.
+    internal fun panGesture(dx: Float, dy: Float) {
+        if (!dx.isFinite() || !dy.isFinite() || (dx == 0f && dy == 0f)) return
         view = view.copy(panX = view.panX + dx, panY = view.panY + dy)
         refresh()
     }

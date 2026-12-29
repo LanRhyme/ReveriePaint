@@ -324,6 +324,7 @@ private fun Modifier.canvasInput(
         var wandSeed: Offset? = null
         val pinch = QuickShapeViewportGesture()
         var navigatingShape = false
+        var navigation: CanvasPinch? = null
         var pickOffset = Offset.Unspecified
         var longPicking = false
         fun mapPoint(point: Offset) {
@@ -401,6 +402,31 @@ private fun Modifier.canvasInput(
                         rotation = null
                         zoom = null
                     }
+                    // Quick shapes own their second-finger actions. A pen can reclaim the
+                    // canvas mid-pinch, and palm contacts must not take it back from the pen.
+                    val touches = (navigation != null || event.changes.size >= 2) &&
+                        event.changes.all { it.type == PointerType.Touch }
+                    if (!touches || draft.active) navigation = null
+                    else if (navigation != null || !state.busy && event.changes.count { it.pressed } >= 2) {
+                        if (navigation == null) {
+                            cancelDraw()
+                            state.keyboard.cancel()
+                            cursor.clear()
+                            gesture = Gesture.None
+                            rotation = null
+                            holdRotation = null
+                            zoom = null
+                            navigation = CanvasPinch()
+                        }
+                        // Capture through the last lift. A surviving finger must not restart the stroke.
+                        if (event.changes.none { it.pressed } || event.changes.any { it.isConsumed || !it.position.isFinite }) {
+                            navigation = null
+                        } else {
+                            navigation?.move(event, viewport, state.appearance.gestures, density)
+                        }
+                        event.changes.forEach { it.consume() }
+                        continue
+                    }
                     // A second contact cancels the gesture even if it lifts before the first.
                     if ((gesture == Gesture.HoldRotate || gesture == Gesture.Zoom ||
                             gesture == Gesture.Guide || gesture == Gesture.Size ||
@@ -414,8 +440,12 @@ private fun Modifier.canvasInput(
                         cursor.clear()
                         continue
                     }
-                    val change = if (gesture == Gesture.None) event.changes.firstOrNull()
-                    else event.changes.firstOrNull { it.id == pointer }
+                    val change = when {
+                        gesture != Gesture.None -> event.changes.firstOrNull { it.id == pointer }
+                        event.changes.size <= 1 -> event.changes.firstOrNull()
+                        else -> event.changes.firstOrNull { it.type != PointerType.Touch && it.pressed }
+                            ?: event.changes.firstOrNull()
+                    }
                     if (change == null) continue
                     val point = change.position
                     if (!point.isFinite || change.isConsumed || state.busy) {

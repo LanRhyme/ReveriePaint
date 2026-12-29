@@ -4484,6 +4484,84 @@ class DesktopSessionTest {
         assertEquals(visible.frames, meter.sample().frames)
     }
 
+    private fun awaitPixel(x: Int, y: Int, expected: Int, message: String) {
+        val limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        var visible = false
+        while (!visible && System.nanoTime() < limit) {
+            event { visible = pixel(x, y) == expected }
+            if (!visible) Thread.sleep(5)
+        }
+        assertTrue(visible, message)
+    }
+
+    @Test
+    fun pinchDiscardsTheOpenSelectionPreviewWithoutReplacingThePreviousMask() {
+        edit {
+            down(100f, 100f, 1f, StudioTool.Select)
+            move(150f, 150f, 1f)
+            up()
+        }
+        val previous = assertNotNull(state.document.selection)
+        lateinit var scene: DesktopCanvasTouchScene
+        event {
+            state.tool = StudioTool.Select
+            scene = DesktopCanvasTouchScene(session)
+        }
+        try {
+            event { scene.beginStroke(endY = 330f) }
+            assertNotNull(state.selectionPreview)
+            edit { scene.pinchAndLift() }
+            assertNull(state.selectionPreview)
+            assertEquals(previous, state.document.selection)
+        } finally {
+            event { scene.close() }
+        }
+    }
+
+    @Test
+    fun pinchRollsBackVisibleInkAndMapsNewStrokesAndSelectionsOnTheMirroredCanvas() {
+        lateinit var scene: DesktopCanvasTouchScene
+        event {
+            state.tool = StudioTool.Brush
+            state.color = Color.Red
+            state.diameter = 10f
+            state.sampling.longPressEnabled = false
+            state.quickShapeOptions = QuickShapeOptions(enabled = false)
+            state.appearance.gestures = CanvasGestureOptions(snapDegrees = 0f)
+            scene = DesktopCanvasTouchScene(session)
+        }
+        try {
+            event { scene.beginStroke() }
+            awaitPixel(645, 290, Color.Red.toArgb(), "First contact must publish ink before takeover")
+            edit { scene.pinchAndLift() }
+            assertEquals(0, pixel(645, 290))
+            assertFalse(state.document.canUndo)
+            assertFalse(state.document.modified)
+            assertTrue(state.viewport.mirrored)
+            assertEquals(1.21655f, state.viewport.scale, .001f)
+            assertEquals(9.462f, state.viewport.view.rotation, .001f)
+
+            edit { scene.dragAfterPinch(3, Offset(400f, 220f), Offset(440f, 220f)) }
+            assertEquals(Color.Red.toArgb(), pixel(420, 220))
+            assertEquals(0, pixel(630, 220))
+            edit {
+                state.tool = StudioTool.Select
+                scene.dragAfterPinch(4, Offset(390.5f, 200.5f), Offset(450.5f, 260.5f))
+            }
+            assertEquals(CanvasArea(390, 200, 60, 60), state.document.selection)
+            edit {
+                state.tool = StudioTool.Brush
+                state.color = Color.Blue
+                scene.dragAfterPinch(5, Offset(370f, 240f), Offset(470f, 240f))
+            }
+            assertEquals(0, pixel(380, 240))
+            assertEquals(Color.Blue.toArgb(), pixel(420, 240))
+            assertEquals(0, pixel(460, 240))
+        } finally {
+            event { scene.close() }
+        }
+    }
+
     @Test
     fun throttledStrokesShowStationaryInkRollBackOnCancelAndCommitFastTails() {
         event { session.create(96, 64, transparent = true) }
@@ -4496,13 +4574,7 @@ class DesktopSessionTest {
                 session.down(12f, 16f, 1f, StudioTool.Brush)
                 session.move(54f, 16f, 1f)
             }
-            val limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            var visible = false
-            while (!visible && System.nanoTime() < limit) {
-                event { visible = pixel(50, 16) == red }
-                if (!visible) Thread.sleep(5)
-            }
-            assertTrue(visible, mode.name)
+            awaitPixel(50, 16, red, mode.name)
             edit {
                 move(80f, 16f, 1f)
                 cancel()
