@@ -42,7 +42,7 @@
 | 修饰键与按住拖动 | A ShortcutControls 与 S StudioShortcutEditor 共用 ShortcutDragOptions、ShortcutDragSource 和五种语言的文案。两端用 document-core 的 ShortcutDragState 处理六组按键、工具继承和笔画边界 | 桌面 F1 先暂存，应用后本机保存。R 默认绕视口中心旋转，Q 临时调用 StudioQuickColor。保留 Shift 加中键的独立桌面旋转。系统按键和触控笔仍需逐端实测 | SharedShortcutDragStateTest、StudioDragInputTest、StudioShortcutDragSceneTest、CanvasHoldRotationTest、DesktopPreferencesTest |
 | 渐变浮条和手柄 | A ToolPanels、CanvasOverlaySections、CanvasTouchViewShapeGesture 和 S StudioGradientPanel、StudioCanvas 共用 PaintingGradientPanel、drawPaintingGradientHandles 和 GradientHandleGeometry。D DesktopSession 预览和确认 | 桌面有 Enter、Esc 和撤销入口，窄窗固定确认和取消。两端共用混合菜单和防断层开关。桌面预览直接合成到目标图层投影，Android 使用画布覆盖层 |
 | 主副色与动态渐变 | A QuickColorWindow、QuickOklchWindow 和 S StudioQuickColor、StudioOklch 共用 PaintingQuickColorSwap、PaintingOklchSwap。X 交换，D 恢复黑白，支持自定义按键。D DesktopPreferences 与 DesktopSettingsBackup 保存副色 | 动态渐变随当前配色更新至确认。可选 Krita 预设的渐变笔尖、纹理及试画区混色需要带引擎复测 |
-| 快捷颜色窗口 | A QuickColorWindow 与 S StudioQuickColor 共用 PaintingQuickColorPage、PaintingColorTabs、PaintingColorFieldPicker、PaintingSwatchGrid 和模型色转换。色卡数据来自各自的色板库 | 桌面按 Q 随指针弹出，关闭跟随后居中，支持落笔自动收起。Android 贴边和悬浮布局可拖动折叠到浮动手柄，桌面暂用固定面板。两端都可交换独立主副色 | StudioQuickColorPageTest、StudioQuickPanelsSceneTest、StudioPaletteSceneTest、StudioCanvasTest、DesktopSettingsBackupTest |
+| 快捷颜色窗口 | A QuickColorWindow 与 S StudioQuickColor 共用 PaintingQuickColorPage、PaintingColorTabs、PaintingColorFieldPicker、PaintingSwatchGrid 和模型色转换。色卡数据来自各自的色板库 | 桌面按 Q 随指针弹出，关闭跟随后居中，支持落笔自动收起。贴边和自由悬浮布局共用 RevoPanelTransition，可拖动和折叠成主色球。桌面限制整窗可见，常驻窗位置仅在当前布局会话保留。两端都可交换独立主副色 | QuickColorWindowSceneTest、QuickColorPlacementTest、StudioQuickColorPageTest、StudioQuickPanelsSceneTest、StudioPaletteSceneTest、StudioCanvasTest、DesktopSettingsBackupTest |
 | 拖动调笔径 | A CanvasShortcutTouch 与 S StudioKeyboard 共用 document-core 的 shortcutBrushSize。三种布局共用 StudioCanvas 输入和 StudioToolPreview 的画布中心预览 | 默认 Ctrl+Alt，可按工具覆盖。Esc 可撤回本次调径。桌面笔径上限仍为 512 px | StudioSizeDragTest、StudioCanvasTest、StudioToolPreviewTest |
 | 快捷缩放与视图复位 | A CanvasTouchView、PaintViewModelShortcutActions，W ShortcutZoom，S StudioCanvas、StudioKeyboard、StudioViewport，D DesktopController。指针锚点、连按、离开和失焦回退、视图锁定在三种布局一致，导航器和工具栏按钮仍居中缩放 | A 普通画布 zoom_100 使用相对适配倍率，桌面 Ctrl+1 维持像素 1∶1。桌面适配即时完成 | StudioShortcutZoomTest、StudioViewCommandsTest、StudioCanvasTest、StudioNavigatorSceneTest，三种布局实窗复测见文末 |
 | 工具参数与画布输入 | A ui/painting/panels/、canvas/，S StudioSelectionPanel、StudioSamplingPanels、StudioShapes、StudioCanvas、StudioKeys，D DesktopController、DesktopSession。选区、取色、桶填、圈涂、形状与笔刷均接实际操作 | Android 的返回键还可退回画笔。桌面 Esc 按上下文取消拖动、笔画、套索、弹层或全屏，快捷键可自定义。触控手势和按笔键能力依赖宿主 | PaintingPanelSceneTest、StudioKeySceneTest、DesktopSessionTest。工具属性改动后落笔，取消并核对撤销和原选区 |
@@ -73,7 +73,7 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 |---|---|---|---|
 | 驻笔与编辑 | A ui/painting/canvas/QuickShapeEditor 和 panels/QuickShapeTopBar，S PaintingQuickShapeBar，D DesktopShapeReplay。共用顶部提示、变换操作、控制点、识别和插值算法 | 桌面由串行引擎队列重绘，原生暂存手绘，提交时补齐最后一帧。鼠标支持 Shift，实际多指输入仍取决于平台 | StudioQuickShapeTest、PaintingPanelSceneTest、DesktopSessionTest |
 | 绘图辅助 | A ui/painting/panels/DrawingGuidePanel、canvas/CanvasGuidesOverlay 和 CanvasTouchViewAssist，S PaintingGuideContent、PaintingDrawingGuides、PaintingGuideHandles。共用侧边浮窗内容、网格、对称、普通透视、3D 和鱼眼几何 | 桌面按文档宽高保存灭点相对位置，画布外可保留。3D 仅显示。构图线入口在时间轴，桌面浮窗无 Android 背景模糊 | StudioGuideHandlesTest、DesktopGuidePreferencesTest、BufferedGuideStrokeTest、FisheyeStrokeTest |
-| 齿轮 → 画布 | 信息、时长、笔数、图层数、JVM 堆，保存/另存、最近自动保存快照、导图为层、盖印、尺寸、滤镜。水平/垂直翻转轻点镜像视图，长按翻转整份作品并清除该轴视图镜像，锁定视图时仍可操作 | 内存详情能释放可重建缓存，另有清空历史确认。用量只计 JVM 堆 | StudioGearSceneTest、StudioViewportTest、DesktopSessionTest、DesktopTransparencyMaskTest |
+| 齿轮 → 画布 | 信息、时长、笔数、图层数、JVM 堆，保存/另存、最近自动保存快照、导图为层、盖印、尺寸、滤镜。水平/垂直翻转轻点镜像视图，长按翻转整份作品并清除该轴视图镜像，锁定视图时仍可操作 | 内存详情能释放可重建缓存，包括画廊缩略图，另有清空历史确认。用量只计 JVM 堆 | StudioGearSceneTest、StudioViewportTest、DesktopSessionTest、DesktopTransparencyMaskTest |
 | 齿轮 → 导出 | PNG、JPEG、无损 WebP、TIFF、满足图层条件时 PSD，保存模板。可独立成帧时进入动画预览并导出 GIF / PNG 序列 ZIP。D `files/DocumentFiles`、`AnimationFiles` | ORA/REVP 走工程保存。无该页的 KRA、MP4、系统相册分享、无限画布选区导出、延时摄影 | DesktopGearTest、StudioGearSceneTest、DesktopSessionTest |
 | 齿轮 → 设置 | 模拟压感与强度、全局笔画平滑与解除预设覆盖，颜料混合切换（D `DesktopSession` 更新文档元数据和引擎状态），进入视图、颜色与手势子页，跳转手写笔、主题、快捷键、插件、更多设置 | 高级设置可重播七步引导，键鼠提示与 Android 触摸手势分开 | StudioGearSceneTest、StudioOnboardingTest、HomeSettingsSceneTest |
 | 新手功能引导 | A `PaintingPage`、`OnboardingSpotlight` 与 S `PaintingOnboardingSpotlight`、`PaintingOnboardingCards`。共用遮罩、弹簧动画、卡片避让、滑块编辑和五套文案。专业工作区在引导期间临时显示贴边工具栏，退出后还原 | D `DesktopPreferences` 分开保存首次布局选择和引导完成状态。旧配置已选布局但缺少引导记录时，默认不强制重播。方向键前后翻页，Enter 前进或完成，Esc 跳过 | PaintingOnboardingSpotlightTest、StudioOnboardingTest、DesktopPreferencesTest |
@@ -883,6 +883,16 @@ Android 主线 `dae49a3b` 的 BrushStudioTips 在预览时按二的幂降低采�
 - **反向波纹**。未修改时从右上角第四张卡片打开，光效收向右上角。保存后作品移至最前，光效随之收向左上角。截取相应阶段的画面进行对照，不能据此比较帧率或认定与真机逐帧同步。
 - **Wine64 运行时异常**。开启波纹连续四次打开和返回时，前两次运行出现访问冲突。首次在第一张截图前，AWT 线程经过 Skia 的 ParagraphBuilder 和 Wine 的 `ntdll.dll` 堆分配。第二次在重开作品后的最后一次返回，测试截屏进行中，Temurin 17.0.21.1 的 VM 线程在 `jvm.dll` 内执行 GenCollectForAllocation。保留两份错误日志，尚未确定根因。同一便携包第三次运行完整通过，仍需在原生 Windows 复核。
 - **验证**。本组 23 对截图与导航已核对。发布版 RevoUI 0.1.1 的画廊、预览与转场用例通过。联调版 Linux 桌面及共享模块 1,973 项通过，Wine64 下 911 项通过、3 项符号链接用例跳过。Android 编译和宿主测试任务通过，复用未变更的结果。国际化、架构、桌面 123 项 JNI 和 Android 两套 ABI 的符号与依赖检查通过。未跑 lint、打包 APK 或实测原生 Windows、Android 真机和 GPU。
+
+### 贴边与自由悬浮布局的快捷颜色窗
+
+对照 Android `dae49a3b` 的 QuickColorWindow、FloatingPillHandle 和 PaintViewModelQuickWindows，桌面代码截至 `3ffc6f02f`。Linux 与 Wine64 下的 Windows x64 包使用 RevoUI 联调版 `ef256d1`，中文，950 × 620，软件渲染。
+
+- **手柄和主色球**。两个布局都用顶部短横条拖动，点按收起为 46 dp 主色球。点球展开时按顶边中点定位。采用同款 RevoPanelTransition 和工作区边缘锚点。桌面限制整窗可见，Android 允许部分藏边。按住 Q 从指针位置偏移 110 和 120 像素唤起临时窗，关闭跟随则居中。工具栏常驻窗独立保留位置和折叠状态，尚未像 Android 那样跨进程保存。专业工作区仍使用停靠和原有临时面板。
+- **实窗**。两个布局各核对 18 对画面。拖动主色球，中心从 (300, 203) 移到 (487, 281)，展开后继续拖动手柄，第二次收起的中心为 (634, 207)。切到色方后松开 Q，再从左下角唤起并松开。工具栏常驻窗移位后折叠、展开，点关闭按钮再开，面板区域与移位完成时相同。每个平台各自对比，两次松开 Q、关闭按钮和 Esc 退出后与初始窗口均为零像素差异。跨平台全窗差异为 77 到 620 个像素。
+- **释放缓存**。内存详情现在同步清空画廊缩略图索引。固定帧时钟测试确认，已显示的卡片连续四帧不重读，离开并重新挂载后重新解码。
+- **前轮异常复测**。对上轮 `d8a4967a4` 同一 Windows 包追加四轮开画、返回、保存和重开。两轮测试启用 Serial GC，两轮移除该参数，均使用原隔离环境和内存上限。四轮全部通过，保存的 ORA 合成图与 Linux 对照均无像素差异。未改便携包的启动参数。未复现前轮的两次访问冲突，原因仍不明确。
+- **验证**。发布版 RevoUI 0.1.1 的快捷颜色相关测试通过。联调版 Linux 桌面与共享模块 1,980 项通过，Wine64 下 912 项通过、3 项符号链接用例跳过。Android 共享模块宿主测试 603 项通过，应用单测 2,980 项通过、33 项跳过。国际化、架构、桌面 123 项 JNI 和 Android 两套 ABI 符号与依赖检查通过。未跑 lint、打包 APK 或实测原生 Windows、Android 真机、数位笔和 GPU。
 
 ### 仍需对齐的主分支流程
 
