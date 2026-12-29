@@ -24,7 +24,7 @@ class LassoDraft {
         }
 
     private var document: StudioDocument? = null
-    private var points = IntArray(128)
+    private var points = FloatArray(128)
     private val segments = mutableListOf<Int>()
     private var used by mutableIntStateOf(0)
     private var committed = 0
@@ -72,20 +72,22 @@ class LassoDraft {
         if (drawing || !point.isFinite || used >= SelectionShape.MAX_POINTS * 2) return false
         if (point.x < 0f || point.y < 0f || point.x >= original.width || point.y >= original.height) return false
         document = original
-        append(point)
+        // Keep the exact pointer location for the polygon preview, especially at high zoom.
+        append(point, polygon = true)
         commitSegment()
         return true
     }
 
-    private fun append(point: Offset) {
+    private fun append(point: Offset, polygon: Boolean = false) {
         val doc = document ?: return
         if (used >= SelectionShape.MAX_POINTS * 2) {
             overflow = true
             return
         }
         if (used == points.size) points = points.copyOf(used * 2)
-        points[used] = point.x.toInt().coerceIn(0, doc.width)
-        points[used + 1] = point.y.toInt().coerceIn(0, doc.height)
+        // Lasso snapping and segment previews still use the integer samples accepted by the engine.
+        points[used] = if (polygon) point.x else point.x.toInt().coerceIn(0, doc.width).toFloat()
+        points[used + 1] = if (polygon) point.y else point.y.toInt().coerceIn(0, doc.height).toFloat()
         used += 2
         last = point
     }
@@ -125,7 +127,7 @@ class LassoDraft {
     fun finish(current: StudioDocument, submit: (IntArray, StudioDocument) -> Unit) {
         if (document !== current) return clear()
         if (!canFinish || drawing) return
-        val result = points.copyOf(committed)
+        val result = IntArray(committed) { points[it].toInt() }
         clear()
         submit(result, current)
     }
@@ -169,13 +171,13 @@ class LassoDraft {
     ) {
         val scale = state.viewport.scale
         if (!active || document !== state.document || !scale.isFinite() || scale <= 0f) return
-        fun vertex(i: Int) = Offset(points[i].toFloat(), points[i + 1].toFloat())
+        fun vertex(i: Int) = Offset(points[i], points[i + 1])
         val origin = if (used > 0) vertex(0) else end
         val tip = if (drawing) end else vertex(used - 2)
         path.reset()
         path.fillType = PathFillType.EvenOdd
         path.moveTo(origin.x, origin.y)
-        for (i in 2 until used step 2) path.lineTo(points[i].toFloat(), points[i + 1].toFloat())
+        for (i in 2 until used step 2) path.lineTo(points[i], points[i + 1])
         if (drawing) path.lineTo(tip.x, tip.y)
         if (used >= 6 || (drawing && used >= 4)) {
             path.close()
@@ -183,7 +185,13 @@ class LassoDraft {
         } else if (previous != null) {
             mask?.draw(scope, state, previous)
         }
-        scope.drawLassoBoundary(path, scale, mask?.progress ?: 0f, multiPart = true)
+        val phase = mask?.progress ?: 0f
+        if (state.tool == StudioTool.SelectPolygon) {
+            scope.drawPolygonBoundary(path, scale, phase, closed = used >= 6)
+            for (i in 0 until used step 2) scope.drawPolygonVertex(vertex(i), scale, accent, first = i == 0)
+            return
+        }
+        scope.drawLassoBoundary(path, scale, phase, multiPart = true)
         for (segment in 1 until count) {
             val joint = segments[segment] - 2
             if (joint > 0) scope.drawLassoJoint(vertex(joint), scale)
@@ -212,6 +220,8 @@ internal class LassoInput(
             val pixelsPerDp = density / state.viewport.scale.coerceAtLeast(.01f)
             state.lasso.start(state.document, Offset(x, y), time, pixelsPerDp, submit)
         }
+        // These tools own pointer down, bypassing the host's ordinary stroke-start dismissal.
+        if (state.lasso.active) state.history.dismiss()
     }
 
     override fun move(x: Float, y: Float, pressure: Float, time: Long) {

@@ -41,6 +41,8 @@ import com.reverie.paint.studio.gradientDisplayStops
 import com.reverie.paint.studio.drawLassoBoundary
 import com.reverie.paint.studio.drawLassoEndpoints
 import com.reverie.paint.studio.drawLassoJoint
+import com.reverie.paint.studio.drawPolygonBoundary
+import com.reverie.paint.studio.drawPolygonVertex
 import com.reverie.paint.model.CanvasDecorGeometry
 import com.reverie.paint.model.GradientRepeat
 import com.reverie.paint.model.GradientType
@@ -224,65 +226,20 @@ internal fun DrawScope.drawPolygonToolOverlay(
     if (polyPoints.isEmpty()) return
     val scX = if (vm.docWidth > 0) bmpW.toFloat() / vm.docWidth else 1f
     val scY = if (vm.docHeight > 0) bmpH.toFloat() / vm.docHeight else 1f
-    val mappedPts = polyPoints.map { Offset(it.x * scX - bmpW / 2f, it.y * scY - bmpH / 2f) }
+    fun mapped(point: Offset) = Offset(point.x * scX - bmpW / 2f, point.y * scY - bmpH / 2f)
     val polyPath = Path()
-    polyPath.moveTo(mappedPts[0].x, mappedPts[0].y)
-    for (i in 1 until mappedPts.size) {
-        polyPath.lineTo(mappedPts[i].x, mappedPts[i].y)
+    val start = mapped(polyPoints.first())
+    polyPath.moveTo(start.x, start.y)
+    for (i in 1 until polyPoints.size) {
+        val vertex = mapped(polyPoints[i])
+        polyPath.lineTo(vertex.x, vertex.y)
     }
-
-    val strokeW = 1.0.dp.toPx() / currentScale
-    val blackStrokeW = 1.5.dp.toPx() / currentScale
-    val dashInterval = 3.5.dp.toPx() / currentScale
-    val antPhase = animFraction * (dashInterval * 2)
-    val drawPathTarget = if (mappedPts.size >= 3) {
-        Path().apply {
-            addPath(polyPath)
-            close()
-        }
-    } else {
-        polyPath
-    }
-    val blackAlpha = if (mappedPts.size >= 3) 0.85f else 0.75f
-    drawPath(
-        path = drawPathTarget,
-        color = Color.Black.copy(alpha = blackAlpha),
-        style = Stroke(
-            width = blackStrokeW,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashInterval, dashInterval), phase = antPhase),
-        ),
-    )
-    drawPath(
-        path = drawPathTarget,
-        color = Color.White,
-        style = Stroke(
-            width = strokeW,
-            pathEffect = PathEffect.dashPathEffect(
-                floatArrayOf(dashInterval, dashInterval),
-                phase = antPhase + dashInterval,
-            ),
-        ),
-    )
-
-    mappedPts.forEachIndexed { idx, pt ->
-        if (idx == 0) {
-            drawCircle(
-                color = Color.Black.copy(alpha = 0.6f),
-                radius = 8.5.dp.toPx() / currentScale,
-                center = pt,
-                style = Stroke(width = 2.8.dp.toPx() / currentScale),
-            )
-            drawCircle(
-                color = Morandi.accent,
-                radius = 8.dp.toPx() / currentScale,
-                center = pt,
-                style = Stroke(width = 2.dp.toPx() / currentScale),
-            )
-            drawCircle(color = Color.White, radius = 3.5.dp.toPx() / currentScale, center = pt)
-        } else {
-            drawCircle(color = Color.Black.copy(alpha = 0.65f), radius = 4.dp.toPx() / currentScale, center = pt)
-            drawCircle(color = Color.White, radius = 2.5.dp.toPx() / currentScale, center = pt)
-        }
+    val closed = polyPoints.size >= 3
+    if (closed) polyPath.close()
+    drawPolygonBoundary(polyPath, currentScale, animFraction, closed)
+    val accent = Morandi.accent
+    for (i in polyPoints.indices) {
+        drawPolygonVertex(mapped(polyPoints[i]), currentScale, accent, first = i == 0)
     }
 }
 

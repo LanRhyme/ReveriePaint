@@ -11,6 +11,7 @@ import kotlin.time.TimeSource
 internal class DesktopHistory(
     private val model: StudioHistory,
     private val available: () -> Boolean,
+    private val canShowBar: () -> Boolean,
     private val dispatch: (Step) -> Unit,
 ) {
     class Step(val session: HistorySessionState, val redo: Boolean, val scrub: Boolean)
@@ -32,7 +33,7 @@ internal class DesktopHistory(
         if (!available()) return
         val session = model.session
         session.cancelTarget()
-        if (model.barEnabled) session.recordAction(now, fromPanel)
+        if (canShowBar()) session.recordAction(now, fromPanel)
         queued++
         dispatch(Step(session, redo, scrub = false))
     }
@@ -40,7 +41,7 @@ internal class DesktopHistory(
     fun activity() = model.session.activity(now)
 
     fun scrubTo(target: Int) {
-        if (!model.barEnabled || !model.session.visible || !available()) return
+        if (!canShowBar() || !model.session.visible || !available()) return
         activity()
         model.session.dragTo(target)
         pump()
@@ -50,7 +51,7 @@ internal class DesktopHistory(
     fun complete(step: Step, changed: Boolean, info: DocumentInfo) {
         val session = step.session
         if (session !== model.session) return
-        if (!model.barEnabled) session.hide()
+        if (!canShowBar()) session.hide()
         if (step.scrub) {
             session.finishOperation(changed, info.undoCount, info.redoCount, now)
         } else {
@@ -66,7 +67,7 @@ internal class DesktopHistory(
         val session = model.session
         val direction = session.nextStep()
         if (direction == 0) return
-        if (!available()) {
+        if (!canShowBar() || !available()) {
             session.hide()
             return
         }

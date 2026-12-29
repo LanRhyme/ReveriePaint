@@ -74,7 +74,7 @@ internal class DesktopSession(
     private val savedSelections = DesktopSavedSelections()
     private val history: DesktopHistory = DesktopHistory(
         state.history, available = { !disposed && !state.busy && !drawing && error == null },
-        dispatch = ::runHistoryStep,
+        canShowBar = { state.canShowUndoBar }, dispatch = ::runHistoryStep,
     )
     private val samples = StrokeSamples()
     private val tracker = DesktopShapeTracker()

@@ -102,13 +102,16 @@ class StudioHistory(private val actions: StudioActions = StudioActions()) {
     }
 }
 
+/** While a path owns Undo, a slider step must not replace its document with a different snapshot. */
+val StudioState.canShowUndoBar: Boolean get() = history.barEnabled && !lasso.active
+
 /** A sibling of the canvas intercepts slider drags without resizing or covering the docked panels. */
 @Composable
 internal fun BoxScope.StudioHistoryHud(state: StudioState) {
     val history = state.history
     val session = history.session
     StudioActionToast(state)
-    if (history.barEnabled) {
+    if (state.canShowUndoBar) {
         PaintingUndoScrubBar(
             session,
             scrubTo = { if (session === history.session) history.scrubTo?.invoke(it) },

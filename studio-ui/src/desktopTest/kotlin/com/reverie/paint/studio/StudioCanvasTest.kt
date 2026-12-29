@@ -1159,6 +1159,51 @@ class StudioCanvasTest {
         }
     }
 
+    @Test fun polygonMarkersFollowFractionalVerticesAtHighZoomAndAfterMirroring() {
+        state.appearance.speed = UiAnimationSpeed.OFF
+        state.appearance.pixelGridEnabled = false
+        state.tool = StudioTool.SelectPolygon
+        val vertices = listOf(Offset(507.75f, 316.75f), Offset(516.75f, 316.75f), Offset(515.75f, 324.75f))
+        ImageComposeScene(900, 700, Density(1f)) {
+            StudioCanvas(state, input, { drawRect(Color.Black) })
+        }.withScene { scene ->
+            scene.render(0L).close()
+            val view = state.viewport
+            view.reset(actual = true)
+            view.applyGesture(view.view.copy(zoom = 16f * view.view.zoom))
+            var time = 0L
+            fun frame(): PixelMap {
+                Snapshot.sendApplyNotifications()
+                time += 16_000_000L
+                return scene.render(time).use { it.toComposeImageBitmap().toPixelMap() }
+            }
+            fun PixelMap.at(point: Offset, dx: Int = 0): Color {
+                val center = view.docToScreen(point)
+                return this[center.x.toInt() + dx, center.y.toInt()]
+            }
+            val first = vertices.first()
+            assertTrue(state.lasso.addVertex(state.document, first))
+            val start = frame()
+            assertEquals(Color.White, start.at(first))
+            assertEquals(Color.Black, start.at(Offset(507f, 316f)))
+            val ring = start.at(first, 7)
+            assertNotEquals(Color.Black, ring)
+            state.selectionMode = 2
+            assertEquals(ring, frame().at(first, 7))
+            assertTrue(state.lasso.addVertex(state.document, vertices[1]))
+            assertEquals(Color.White, frame().at(vertices[1]))
+            assertTrue(state.lasso.addVertex(state.document, vertices[2]))
+            view.mirror()
+            view.rotate(clockwise = true)
+            val closed = frame()
+            for (point in vertices) assertEquals(Color.White, closed.at(point))
+            state.lasso.undo()
+            val open = frame()
+            assertEquals(Color.White, open.at(vertices[1]))
+            assertEquals(Color.Black, open.at(vertices[2]))
+        }
+    }
+
     @Test fun uncommittedPolygonShadesOutsideItsClosedContourAndUndoRemovesShading() {
         state.appearance.speed = UiAnimationSpeed.OFF
         state.tool = StudioTool.Lasso

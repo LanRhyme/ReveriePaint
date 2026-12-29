@@ -216,6 +216,22 @@ class LassoDraftTest {
         assertFalse(draft.active)
     }
 
+    @Test fun polygonSubmissionTruncatesFractionalVerticesAfterUndoAndSelectionEdits() {
+        assertTrue(draft.addVertex(doc, Offset(20.75f, 20.5f)))
+        assertTrue(draft.addVertex(doc, Offset(250.5f, 20.875f)))
+        assertTrue(draft.addVertex(doc, Offset(200.5f, 100.25f)))
+        draft.undo()
+        val loaded = doc.copy(selection = CanvasArea(5, 6, 40, 50))
+        draft.afterSavedSelectionEdit(doc, loaded)
+        assertTrue(draft.addVertex(loaded, Offset(110.625f, 150.75f)))
+        draft.finish(loaded) { points, current ->
+            assertSame(loaded, current)
+            commits.add(points.toList())
+        }
+        assertEquals(listOf(20, 20, 250, 20, 110, 150), commits.single())
+        assertFalse(draft.active)
+    }
+
     @Test fun changingModeToolOrDocumentInvalidatesDraft() {
         tap(20, 20)
         tap(250, 20)

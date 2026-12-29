@@ -50,6 +50,45 @@ class SelectionOptionsTest {
         }
     }
 
+    @Test fun startingAPolygonOrMultipartLassoDismissesTheUndoBarAndDisarmsItsTarget() {
+        val state = StudioState()
+        state.document = StudioDocument(200, 200, emptyList(), -1, false, false, false)
+        val input = object : CanvasInput {
+            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float) =
+                fail("Draft must own the gesture")
+            override fun move(x: Float, y: Float, pressure: Float, time: Long) = fail("Unexpected move")
+            override fun up() = fail("Unexpected release")
+            override fun cancel() = fail("Unexpected cancel")
+        }
+        val adapter = LassoInput(state, input) { _, _ -> fail("Unexpected selection") }
+        val history = state.history.session
+        for (mode in listOf(LassoSubMode.FREEHAND, LassoSubMode.POLYLINE, LassoSubMode.HYBRID)) {
+            state.tool = if (mode == LassoSubMode.FREEHAND) StudioTool.SelectPolygon else StudioTool.Lasso
+            state.lasso.mode = mode
+            history.recordAction(0L, fromPanel = true)
+            history.align(2, 1, 0L)
+            history.dragTo(3)
+            assertEquals(1, history.nextStep())
+            adapter.down(-1f, 30f, 1f, state.tool)
+            adapter.up()
+            assertTrue(history.visible)
+            adapter.down(30f, 30f, 1f, state.tool)
+            assertFalse(history.needsCounts)
+            assertFalse(state.canShowUndoBar)
+            adapter.up()
+            assertEquals(1, state.lasso.count)
+            assertFalse(state.canShowUndoBar)
+            history.align(2, 1, 1L)
+            assertFalse(history.visible)
+            state.lasso.undo()
+            assertTrue(state.canShowUndoBar)
+            history.recordAction(2L, fromPanel = true)
+            history.align(2, 1, 2L)
+            assertTrue(history.visible)
+            assertEquals(0, history.nextStep())
+        }
+    }
+
     @Test fun polygonUsesDownCoordinatesAndExplicitClosureRegardlessOfSavedLassoMode() {
         val state = StudioState()
         val doc = StudioDocument(200, 200, emptyList(), -1, false, false, false)

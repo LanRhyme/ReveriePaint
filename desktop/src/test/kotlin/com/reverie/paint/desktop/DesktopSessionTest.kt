@@ -3555,6 +3555,34 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun startingAPolygonDismissesHistoryAndLateSliderInputCannotRedoTheDocument() {
+        edit { repeat(2) { command(Command.AddLayer) } }
+        edit { controller.execute(Command.Undo) }
+        val history = state.history.session
+        assertTrue(history.visible)
+        val previous = state.document
+        event {
+            val scrub = assertNotNull(state.history.scrubTo)
+            session.startSelectionDraft()
+            assertFalse(history.visible)
+            scrub(history.max)
+        }
+        edit { controller.execute(Command.Undo) }
+        assertSame(previous, state.document)
+        assertEquals(2, state.lasso.count)
+        assertEquals(1, history.position)
+        assertFalse(history.visible)
+        edit {
+            controller.execute(Command.CancelLasso)
+            controller.execute(Command.Undo)
+        }
+        assertFalse(state.lasso.active)
+        assertTrue(history.visible)
+        assertEquals(0, history.position)
+        assertEquals(1, state.document.layers.size)
+    }
+
+    @Test
     fun historyDismissalStopsFurtherStepsAndANewCanvasStartsFresh() {
         edit { repeat(4) { command(Command.AddLayer) } }
         edit { command(Command.Undo) }
