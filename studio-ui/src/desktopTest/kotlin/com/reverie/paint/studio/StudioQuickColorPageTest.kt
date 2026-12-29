@@ -8,7 +8,8 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import com.reverie.paint.model.UiAnimationSpeed
-import com.reverie.paint.model.workspace.DockRect
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import com.reverie.paint.model.workspace.PaletteAnchor
 import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
 import com.reverie.paint.studio.home.StudioTheme
@@ -95,10 +96,15 @@ class StudioQuickColorPageTest {
     }
 
     @Test fun temporaryPanelInRailLayoutsClampsThePointerAndFitsSmallHosts() {
-        assertEquals(DockRect(0f, 0f, 212f, 272f), PaletteAnchor(20f, 12f).railBounds(800f, 600f, 2f))
-        assertEquals(DockRect(100f, 90f, 212f, 272f), PaletteAnchor(310f, 300f).railBounds(800f, 600f, 2f))
-        assertEquals(DockRect(588f, 328f, 212f, 272f), PaletteAnchor(1590f, 1180f).railBounds(800f, 600f, 2f))
-        assertEquals(DockRect(294f, 164f, 212f, 272f), PaletteAnchor().railBounds(800f, 600f, 2f))
-        assertEquals(DockRect(0f, 0f, 180f, 140f), PaletteAnchor().railBounds(180f, 140f, 2f))
+        val host = IntSize(1600, 1200)
+        val panel = IntSize(424, 574)
+        val placement = QuickColorPlacement()
+        fun at(pointer: PaletteAnchor?) = placement.position(host, panel, 2f, pointer)
+        assertEquals(IntOffset.Zero, at(PaletteAnchor(20f, 12f)))
+        assertEquals(IntOffset(200, 180), at(PaletteAnchor(310f, 300f)))
+        assertEquals(IntOffset(1176, 626), at(PaletteAnchor(1590f, 1180f)))
+        assertEquals(IntOffset(588, 313), at(null))
+        val small = IntSize(180, 140)
+        assertEquals(IntOffset.Zero, placement.position(small, small, 1f, null))
     }
 }

@@ -18,7 +18,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -27,8 +26,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.workspace.DockItem
-import com.reverie.paint.model.workspace.DockRect
-import com.reverie.paint.model.workspace.PaletteAnchor
 import com.reverie.paint.model.workspace.FloatingRailSlots
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.model.workspace.Workspace
@@ -40,7 +37,6 @@ import top.reverienook.revo.ui.RevoSnackbarHost
 import top.reverienook.revo.ui.RevoSnackbarHostState
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
-import top.reverienook.revo.ui.RevoSmoothCornerShape
 import kotlin.math.roundToInt
 
 @Composable
@@ -152,7 +148,9 @@ fun StudioWorkspace(
                         rememberPanelEvasion(state)
                     } else {
                         PaintingRails(state, labels, panel)
-                        state.windows.temporaryColor?.let { TemporaryQuickColor(state, it) }
+                        state.windows.temporaryColor?.let { pointer ->
+                            QuickColorWindow(state, pointer, remember(pointer) { QuickColorPlacement() })
+                        }
                         StudioQuickShapeOverlay(state)
                     }
                     val notices = remember { RevoSnackbarHostState() }
@@ -187,29 +185,6 @@ fun StudioWorkspace(
             }
         }
     }
-}
-
-// In the rail layouts the canvas fills the host. Keep the temporary panel above the rails.
-@Composable
-private fun TemporaryQuickColor(state: StudioState, anchor: PaletteAnchor) {
-    BoxWithConstraints(Modifier.fillMaxSize().zIndex(25f)) {
-        val bounds = anchor.railBounds(maxWidth.value, maxHeight.value, LocalDensity.current.density)
-        val shape = RevoSmoothCornerShape(RevoTheme.corners.panel)
-        Box(
-            Modifier.dockAt(bounds, 1f).shadow(5.dp, shape, clip = true)
-                .fadeDuringStroke(state, eligible = true)
-                .background(RevoTheme.colors.panel.copy(alpha = state.appearance.panels.floatingOpacity))
-                .blockPainting(state.panelEvasion),
-        ) { StudioQuickColor(state) }
-    }
-}
-
-internal fun PaletteAnchor.railBounds(width: Float, height: Float, density: Float): DockRect {
-    val w = minOf(212f, width)
-    val h = minOf(272f, height)
-    val x = xPx?.let { (it - 110f) / density } ?: ((width - w) / 2f)
-    val y = yPx?.let { (it - 120f) / density } ?: ((height - h) / 2f)
-    return DockRect(x.coerceIn(0f, width - w), y.coerceIn(0f, height - h), w, h)
 }
 
 // The studio canvas already excludes docked panels. Other layouts draw their rails over the canvas.

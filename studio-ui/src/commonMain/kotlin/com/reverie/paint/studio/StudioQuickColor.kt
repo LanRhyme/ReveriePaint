@@ -32,7 +32,11 @@ internal fun quickColorModelLabel(model: String): String = when (model) {
 
 @Composable
 fun StudioQuickColor(state: StudioState) {
-    val cursor = rememberStudioHsv(state.brushColors, state.colorModel)
+    StudioQuickColorContent(state, rememberStudioHsv(state.brushColors, state.colorModel))
+}
+
+@Composable
+internal fun StudioQuickColorContent(state: StudioState, cursor: MutableState<Hsv>) {
     val index = state.quickColorTab.coerceIn(0, 3)
     Column(
         Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 6.dp),
@@ -87,9 +91,13 @@ private fun QuickColorHeader(state: StudioState, onSwap: () -> Unit) {
                 state.color, state.secondaryColor, stringResource(Res.string.palette_swap), onSwap = onSwap,
             )
             QuickColorSettings(state)
-            if (state.windows.temporaryColor != null) {
+            val temporary = state.windows.temporaryColor != null
+            if (temporary || (!state.studio && state.overlay == DockItem.QUICK_COLOR)) {
                 RevoIconButton(
-                    stringResource(Res.string.common_close), { state.windows = state.windows.dismissTemporaryColor() },
+                    stringResource(Res.string.common_close), {
+                        if (temporary) state.windows = state.windows.dismissTemporaryColor()
+                        else state.showPanel(DockItem.QUICK_COLOR, false)
+                    },
                     size = 22.dp, iconSize = 14.dp, tint = colors.subText,
                 ) { tint, size ->
                     Icon(painterResource(Res.drawable.ic_x), null, Modifier.size(size), tint)
