@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#ifdef REVERIE_WIN64_CROSS
+#define JNIEXPORT __declspec(dllexport)
+#endif
+#include <jni.h>
+
+#include "DesktopTablet.h"
+#include <mutex>
+
+#define BRIDGE(name) JNICALL Java_com_reverie_paint_desktop_core_ReverieCoreBridge_##name
+
+namespace {
+constexpr int capacity = 64;
+std::mutex lock;
+std::unique_ptr<desktop::tablet::Source> tablet;
+jlong generation = 0;
+}
+
+// A stale disposal must never close a replacement surface. Do not expose native addresses.
+extern "C" JNIEXPORT jlong BRIDGE(openTablet)(JNIEnv*, jobject, jlong window) {
+    if (!window) return 0;
+#if defined(_WIN32) || defined(__linux__)
+    try {
+        std::lock_guard<std::mutex> guard(lock);
+        if (tablet) return 0;
+        tablet = desktop::tablet::open(static_cast<std::uint64_t>(window));
+        if (tablet) {
+            generation = generation == INT64_MAX ? 1 : generation + 1;
+            return generation;
+        }
+    } catch (...) {
+        // An unavailable tablet must not disable painting with the normal mouse stream.
+    }
+#endif
+    return 0;
+}
+
+extern "C" JNIEXPORT jint BRIDGE(readTablet)(JNIEnv* env, jobject, jlong token, jfloatArray samples) {
+    if (!token || !samples || env->GetArrayLength(samples) < capacity * 3) return -1;
+    try {
+        const std::lock_guard<std::mutex> guard(lock);
+        if (!tablet || token != generation) return -1;
+        desktop::tablet::Sample batch[capacity];
+        const int count = tablet->read(batch, capacity);
+        if (count <= 0 || count > capacity) return count == 0 ? 0 : -1;
+        jfloat buffer[capacity * 3];
+        for (int i = 0; i < count; ++i) {
+            buffer[i * 3] = static_cast<float>(batch[i].x);
+            buffer[i * 3 + 1] = static_cast<float>(batch[i].y);
+            buffer[i * 3 + 2] = batch[i].pressure;
+        }
+        env->SetFloatArrayRegion(samples, 0, count * 3, buffer);
+        return count;
+    } catch (...) {
+        return -1;
+    }
+}
+
+extern "C" JNIEXPORT void BRIDGE(closeTablet)(JNIEnv*, jobject, jlong token) {
+    const std::lock_guard<std::mutex> guard(lock);
+    if (token == generation) tablet.reset();
+}
