@@ -2,4 +2,7 @@
     <string name="layer_default_selection">Selection %1$d</string>
     <string name="toast_selection_empty_pixels">No pixels within selection</string>
     <string name="toast_transform_copy_overlaps">Copy overlaps the original — drag it to see the duplicated content</string>
+    <string name="toast_selection_points_min">Selection requires at least 3 points</string>
+    <string name="toast_undo_vertex">Undo Vertex</string>
+    <string name="toast_undo_lasso_point">Undo Lasso Point</string>
 </resources>

@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.reverie.paint.model.LassoSubMode
 import com.reverie.paint.model.SelectionShape
+import com.reverie.paint.studio.resources.*
 import kotlin.math.hypot
 
 /** Uncommitted polygon vertices and hybrid strokes are input geometry, never document coverage. */
@@ -198,6 +199,30 @@ class LassoDraft {
         }
         scope.drawLassoEndpoints(origin, tip, scale, state.selectionMode == 2, accent)
     }
+}
+
+/** A global undo reports the consumed step. The lasso's own undo control only changes its counter. */
+fun StudioState.undoLassoPoint(fromHistory: Boolean = false) {
+    if (!available(Command.UndoLassoPoint)) return
+    lasso.invalidateIfChanged(document)
+    if (lasso.drawing) return lasso.cancelStroke()
+    if (lasso.count == 0) return
+    lasso.undo()
+    when {
+        tool == StudioTool.SelectPolygon -> actions.show(Res.string.toast_undo_vertex, Res.drawable.ic_undo)
+        fromHistory -> actions.show(Res.string.toast_undo_lasso_point, Res.drawable.ic_undo)
+    }
+}
+
+/** Explicit Done ends a short draft too. Automatic closure still needs three sampled points. */
+fun StudioState.finishLasso(submit: (IntArray, StudioDocument) -> Unit) {
+    if (!available(Command.FinishLasso)) return
+    lasso.invalidateIfChanged(document)
+    if (lasso.canFinish) return lasso.finish(document, submit)
+    if (lasso.count > 0 && tool == StudioTool.Lasso) {
+        actions.show(Res.string.toast_selection_points_min, Res.drawable.ic_lasso)
+    }
+    lasso.clear()
 }
 
 /** The polygon tool always records single vertices, independently of the saved lasso mode. */

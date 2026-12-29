@@ -46,12 +46,14 @@ class StudioKeySceneTest {
             studioKey(state, KeyEvent(key, KeyEventType.KeyUp), false, { fail() }) { calls += it }
         }
         send(Key.F6)
+        send(Key.F7)
         send(Key.F8)
         assertTrue(calls.isEmpty())
         draft.addVertex(state.document, Offset(10f, 10f))
         draft.addVertex(state.document, Offset(20f, 10f))
         send(Key.F7)
-        assertTrue(calls.isEmpty())
+        assertEquals(listOf(Command.FinishLasso), calls)
+        calls.clear()
         send(Key.F6)
         draft.addVertex(state.document, Offset(20f, 20f))
         send(Key.F7)

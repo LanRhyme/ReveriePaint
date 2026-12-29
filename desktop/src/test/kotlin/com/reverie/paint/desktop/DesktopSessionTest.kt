@@ -53,6 +53,7 @@ import com.reverie.paint.studio.resources.gallery_copy_files_failed
 import com.reverie.paint.studio.resources.gallery_files_copied
 import com.reverie.paint.studio.resources.ic_erase
 import com.reverie.paint.studio.resources.toast_selection_empty_pixels
+import com.reverie.paint.studio.resources.toast_undo_vertex
 import com.reverie.paint.studio.resources.shortcut_clipboard_unavailable
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.readNamedGradient
@@ -4100,12 +4101,13 @@ class DesktopSessionTest {
         edit { controller.execute(Command.Undo) }
         assertSame(previous, state.document)
         assertEquals(2, state.lasso.count)
+        assertEquals(Res.string.toast_undo_vertex, state.actions.message)
         assertEquals(1, history.position)
         assertFalse(history.visible)
-        edit {
-            controller.execute(Command.CancelLasso)
-            controller.execute(Command.Undo)
-        }
+        edit { controller.execute(Command.FinishLasso) }
+        assertFalse(state.lasso.active)
+        assertSame(previous, state.document)
+        edit { controller.execute(Command.Undo) }
         assertFalse(state.lasso.active)
         assertTrue(history.visible)
         assertEquals(0, history.position)

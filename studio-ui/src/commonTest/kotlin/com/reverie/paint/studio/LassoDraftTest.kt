@@ -7,6 +7,7 @@ import com.reverie.paint.model.LassoSubMode
 import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.PanelPosition
 import com.reverie.paint.model.SelectionShape
+import com.reverie.paint.studio.resources.*
 import kotlin.test.*
 
 class LassoDraftTest {
@@ -21,6 +22,56 @@ class LassoDraftTest {
     private fun tap(x: Int, y: Int, time: Long = 0) {
         draft.start(doc, Offset(x.toFloat(), y.toFloat()), time, 1f, ::publish)
         draft.release(doc, ::publish)
+    }
+
+    @Test fun onlyUndoOfACommittedLassoSegmentReportsAHistoryStep() {
+        val state = StudioState()
+        state.document = doc
+        state.tool = StudioTool.Lasso
+        val overlay = state.lasso
+        overlay.mode = LassoSubMode.HYBRID
+        overlay.start(doc, Offset(10f, 10f), 0, 1f, ::publish)
+        overlay.release(doc, ::publish)
+        overlay.start(doc, Offset(100f, 50f), 600, 1f, ::publish)
+        state.finishLasso(::publish)
+        assertTrue(overlay.drawing)
+        state.undoLassoPoint(fromHistory = true)
+        assertFalse(overlay.drawing)
+        state.busy = true
+        state.finishLasso(::publish)
+        state.undoLassoPoint(fromHistory = true)
+        assertEquals(1, overlay.count)
+        assertNull(state.actions.message)
+        state.busy = false
+        state.undoLassoPoint(fromHistory = true)
+        assertFalse(overlay.active)
+        assertEquals(Res.string.toast_undo_lasso_point, state.actions.message)
+        assertEquals(Res.drawable.ic_undo, state.actions.icon)
+        val revision = state.actions.revision
+        state.undoLassoPoint(fromHistory = true)
+        state.finishLasso(::publish)
+        overlay.start(doc, Offset(100f, 50f), 1200, 1f, ::publish)
+        overlay.release(doc, ::publish)
+        state.document = doc.copy(width = 400)
+        state.finishLasso(::publish)
+        assertFalse(overlay.active)
+        assertEquals(revision, state.actions.revision)
+        assertTrue(commits.isEmpty())
+    }
+
+    @Test fun oneHybridSegmentWithThreeSamplesCanFinish() {
+        val state = StudioState()
+        state.document = doc
+        state.tool = StudioTool.Lasso
+        state.lasso.mode = LassoSubMode.HYBRID
+        state.lasso.start(doc, Offset(10f, 10f), 0, 1f, ::publish)
+        state.lasso.move(Offset(180f, 10f))
+        state.lasso.move(Offset(180f, 120f))
+        state.lasso.release(doc, ::publish)
+        assertEquals(1, state.lasso.count)
+        state.finishLasso(::publish)
+        assertEquals(listOf(10, 10, 180, 10, 180, 120), commits.single())
+        assertNull(state.actions.message)
     }
 
     @Test fun doubleClickAndTapNearOriginCloseWithoutAddingTheFinishingVertex() {

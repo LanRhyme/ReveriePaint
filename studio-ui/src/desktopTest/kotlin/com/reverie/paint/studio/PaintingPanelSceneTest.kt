@@ -36,6 +36,7 @@ import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.BrushPanelViewMode
 import com.reverie.paint.model.BrushPressure
 import com.reverie.paint.model.EncloseFillRegionMode
+import com.reverie.paint.model.LassoSubMode
 import com.reverie.paint.model.LayerSampling
 import com.reverie.paint.model.brushTextureModes
 import com.reverie.paint.model.workspace.DockItem
@@ -495,10 +496,44 @@ class PaintingPanelSceneTest {
             panel.text(runBlocking { getPluralString(Res.plurals.selection_count_vertices, 2, 2) })
             panel.click(Res.string.common_done)
             assertTrue(commits.isEmpty())
+            assertFalse(state.lasso.active)
+            assertNull(state.actions.message)
+            state.lasso.addVertex(state.document, Offset(10f, 10f))
+            state.lasso.addVertex(state.document, Offset(120f, 10f))
+            state.lasso.addVertex(state.document, Offset(180f, 35f))
+            panel.hover(Offset.Zero)
+            panel.click(Res.string.common_undo)
+            assertEquals(Res.string.toast_undo_vertex, state.actions.message)
+            assertEquals(Res.drawable.ic_undo, state.actions.icon)
             state.lasso.addVertex(state.document, Offset(80f, 90f))
             panel.hover(Offset.Zero)
             panel.click(Res.string.common_done)
             assertEquals(listOf(10, 10, 120, 10, 80, 90), commits.single())
+        }
+    }
+
+    @Test fun shortPolylineShowsMinimumOnlyOnDoneAndNeverCommits() {
+        val state = StudioState()
+        state.tool = StudioTool.Lasso
+        state.document = StudioDocument(200, 200, emptyList(), -1, false, false, false)
+        state.lasso.mode = LassoSubMode.POLYLINE
+        val reject: (IntArray, StudioDocument) -> Unit = { _, _ -> fail("Incomplete lasso") }
+        for (point in listOf(Offset(10f, 10f), Offset(120f, 10f))) {
+            state.lasso.start(state.document, point, 0, 1f, reject)
+            state.lasso.release(state.document, reject)
+        }
+        Panel(460, 300) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                StudioSelectionPanel(state, {}, reject, false)
+            }
+        }.use { panel ->
+            panel.click(Res.string.common_undo)
+            assertEquals(1, state.lasso.count)
+            assertNull(state.actions.message)
+            panel.click(Res.string.common_done)
+            assertFalse(state.lasso.active)
+            assertEquals(Res.string.toast_selection_points_min, state.actions.message)
+            assertEquals(Res.drawable.ic_lasso, state.actions.icon)
         }
     }
 

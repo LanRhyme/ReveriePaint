@@ -343,8 +343,9 @@ internal class DesktopController(
         }
         if (state.lasso.active) {
             when (command) {
-                Command.Undo, Command.UndoLassoPoint -> return state.lasso.undo()
-                Command.FinishLasso -> return state.lasso.finish(state.document, session::selectLasso)
+                Command.Undo -> return state.undoLassoPoint(fromHistory = true)
+                Command.UndoLassoPoint -> return state.undoLassoPoint()
+                Command.FinishLasso -> return state.finishLasso(session::selectLasso)
                 Command.CancelLasso -> return state.lasso.clear()
                 else -> if (state.lasso.drawing && command != Command.Close) return
             }

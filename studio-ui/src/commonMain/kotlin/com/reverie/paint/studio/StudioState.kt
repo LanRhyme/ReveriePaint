@@ -849,7 +849,7 @@ class StudioState {
         Command.NextFrame -> flipbook.display.adjacent(document, true) != null
         Command.SelectAll, Command.LayerToSelection -> document.current?.node?.adjustment == false
         Command.UndoLassoPoint, Command.CancelLasso -> lasso.active
-        Command.FinishLasso -> lasso.canFinish && !lasso.drawing
+        Command.FinishLasso -> lasso.count > 0 && !lasso.drawing
         Command.ExpandSelection, Command.ContractSelection, Command.FeatherSelection, Command.SmoothSelection,
         Command.SaveSelection -> document.selection != null && !lasso.active
         Command.InvertSelection -> document.width > 0 && !lasso.active

@@ -2,4 +2,7 @@
     <string name="layer_default_selection">选区 %1$d</string>
     <string name="toast_selection_empty_pixels">选区范围内无像素</string>
     <string name="toast_transform_copy_overlaps">副本与原件重合了，拖动一下就能看到复制出来的那份</string>
+    <string name="toast_selection_points_min">选区至少需要3个点</string>
+    <string name="toast_undo_vertex">撤销顶点</string>
+    <string name="toast_undo_lasso_point">撤销套索点</string>
 </resources>
