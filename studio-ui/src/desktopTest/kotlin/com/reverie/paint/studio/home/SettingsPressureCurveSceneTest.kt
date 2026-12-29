@@ -25,6 +25,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SettingsPressureCurveSceneTest {
@@ -34,7 +35,7 @@ class SettingsPressureCurveSceneTest {
             appearance.speed = UiAnimationSpeed.OFF
             speedPressureInfluence = 1f
         }
-        val scene = ImageComposeScene(1280, 900) {
+        val scene = ImageComposeScene(950, 620) {
             StudioTheme(state) { HomeSettings(state, {}, {}, {}, initialPage = SettingsSubPage.STYLUS) }
         }
         var frame = 0L
@@ -44,14 +45,14 @@ class SettingsPressureCurveSceneTest {
                 scene.render(frame++ * 16_000_000L).close()
             }
         }
+        fun visit(node: SemanticsNode, label: String): SemanticsNode? {
+            if (node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true) return node
+            if (node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true) return node
+            return node.children.firstNotNullOfOrNull { visit(it, label) }
+        }
         fun find(id: StringResource, vararg args: Any): SemanticsNode {
             val label = runBlocking { getString(id, *args) }.replace("%%", "%")
-            fun visit(node: SemanticsNode): SemanticsNode? {
-                if (node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true) return node
-                if (node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true) return node
-                return node.children.firstNotNullOfOrNull(::visit)
-            }
-            return assertNotNull(scene.semanticsOwners.firstNotNullOfOrNull { visit(it.rootSemanticsNode) }, label)
+            return assertNotNull(scene.semanticsOwners.firstNotNullOfOrNull { visit(it.rootSemanticsNode, label) }, label)
         }
         fun click(id: StringResource) {
             val action = generateSequence(find(id)) { it.parent }
@@ -74,39 +75,35 @@ class SettingsPressureCurveSceneTest {
         }
         try {
             render()
-            // The preview changes immediately, but resizing the list underneath the modal
-            // would clamp its scroll position when the pressure details collapse.
-            val scroll = assertNotNull(generateSequence(find(Res.string.stylus_curve_edit_btn)) { it.parent }
-                .firstNotNullOfOrNull { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) })
-            val collapsed = scroll.maxValue()
             click(Res.string.stylus_curve_edit_btn)
+            val simulation = runBlocking { getString(Res.string.setting_speed_simulated_pressure_title) }
+            assertNull(visit(scene.semanticsOwners.last().rootSemanticsNode, simulation))
+            assertTrue(find(Res.string.common_done).boundsInWindow.height > 0f)
             dab(PointerType.Mouse)
             find(Res.string.stylus_curve_input_output, 100, 100)
-            click(Res.string.pressure_test_simulation_off)
-            assertTrue(state.speedPressure)
-            find(Res.string.pressure_test_simulated_output, 28, 28)
-            assertEquals(collapsed, scroll.maxValue())
-            click(Res.string.pressure_test_simulation_on)
+            click(Res.string.common_done)
             assertFalse(state.speedPressure)
-            find(Res.string.stylus_curve_input_output, 100, 100)
+
+            click(Res.string.setting_speed_simulated_pressure_desc)
+            assertTrue(state.speedPressure)
+            click(Res.string.stylus_curve_edit_btn)
+            dab(PointerType.Mouse)
+            find(Res.string.pressure_test_simulated_output, 28, 28)
             click(Res.string.stylus_curve_clear_ink)
             dab(PointerType.Stylus)
             find(Res.string.stylus_curve_input_output, 25, 25)
-            click(Res.string.pressure_test_simulation_off)
-            find(Res.string.stylus_curve_input_output, 25, 25)
-            state.speedPressureFingerOnly = false
-            render()
+            click(Res.string.common_done)
+            assertTrue(state.speedPressure)
+            assertTrue(state.speedPressureFingerOnly)
+
+            click(Res.string.setting_speed_pressure_finger_only_title)
+            assertFalse(state.speedPressureFingerOnly)
+            click(Res.string.stylus_curve_edit_btn)
+            dab(PointerType.Stylus)
             find(Res.string.pressure_test_simulated_output, 7, 7)
             click(Res.string.common_done)
             assertTrue(state.speedPressure)
-            val expanded = scroll.maxValue()
-            assertTrue(expanded > collapsed)
-            click(Res.string.stylus_curve_edit_btn)
-            click(Res.string.pressure_test_simulation_on)
-            assertFalse(state.speedPressure)
-            assertEquals(expanded, scroll.maxValue())
-            click(Res.string.common_done)
-            assertEquals(collapsed, scroll.maxValue())
+            assertFalse(state.speedPressureFingerOnly)
         } finally {
             scene.close()
         }

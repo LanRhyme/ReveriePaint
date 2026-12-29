@@ -1,5 +1,3 @@
 <resources>
-    <string name="pressure_test_simulation_on">試し描きとキャンバスで、速く描くほど筆圧が弱くなります。試し描きにも筆圧の平滑化が適用されます</string>
-    <string name="pressure_test_simulation_off">マウスの入力は 100% 固定です。オンにすると試し描きとキャンバスで描く速さから筆圧を再現します</string>
     <string name="pressure_test_simulated_output">模擬 %1$d%% → 出力 %2$d%%</string>
 </resources>

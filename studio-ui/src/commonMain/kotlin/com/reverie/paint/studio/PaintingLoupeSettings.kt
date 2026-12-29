@@ -29,7 +29,7 @@ fun PaintingLoupeSettings(
 }
 
 @Composable
-internal fun LoupeStyleSetting(style: EyedropperLoupeStyle, onStyle: (EyedropperLoupeStyle) -> Unit) {
+private fun LoupeStyleSetting(style: EyedropperLoupeStyle, onStyle: (EyedropperLoupeStyle) -> Unit) {
     val description = when (style) {
         EyedropperLoupeStyle.CENTERED -> Res.string.settings_eyedropper_style_centered_desc
         EyedropperLoupeStyle.CLASSIC -> Res.string.settings_eyedropper_style_classic_desc
@@ -44,7 +44,7 @@ internal fun LoupeStyleSetting(style: EyedropperLoupeStyle, onStyle: (Eyedropper
 }
 
 @Composable
-internal fun LoupeOffsetSetting(offset: EyedropperOffsetDirection, onOffset: (EyedropperOffsetDirection) -> Unit) {
+private fun LoupeOffsetSetting(offset: EyedropperOffsetDirection, onOffset: (EyedropperOffsetDirection) -> Unit) {
     LoupeChoice(
         Res.string.settings_eyedropper_offset_title, Res.string.settings_eyedropper_offset_desc, offset, onOffset,
         listOf(

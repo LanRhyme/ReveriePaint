@@ -27,8 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,8 +63,6 @@ import com.reverie.paint.studio.TabletStroke
 import com.reverie.paint.studio.rememberTabletPressureSource
 import com.reverie.paint.studio.resources.*
 import top.reverienook.revo.ui.RevoDialogSurface
-import top.reverienook.revo.ui.RevoSettingGroup
-import top.reverienook.revo.ui.RevoSettingSwitch
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.revoDialogSurface
@@ -424,22 +420,6 @@ internal fun PressureCurveDetailDialog(
                 )
 
                 Spacer(Modifier.height(14.dp))
-
-                if (test != null) {
-                    RevoSettingGroup {
-                        item(key = Res.string.setting_speed_simulated_pressure_title) {
-                            RevoSettingSwitch(
-                                title = stringResource(Res.string.setting_speed_simulated_pressure_title),
-                                icon = { Icon(Icons.Rounded.Speed, null) },
-                                summary = stringResource(
-                                    if (test.enabled) Res.string.pressure_test_simulation_on
-                                    else Res.string.pressure_test_simulation_off,
-                                ),
-                                checked = test.enabled, onCheckedChange = test.onEnabled,
-                            )
-                        }
-                    }
-                }
 
                 // 底部操作栏
                 Row(

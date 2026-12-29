@@ -70,10 +70,13 @@ class SettingsNavigationSceneTest {
                 assertTrue(assertNotNull(click, text)(), text)
                 render()
             }
-            fun search(id: StringResource) {
+            fun enterQuery(id: StringResource) {
                 val input = assertNotNull(find { SemanticsActions.SetText in it.config })
                 assertTrue(input.config[SemanticsActions.SetText].action!!(AnnotatedString(label(id))))
                 render()
+            }
+            fun search(id: StringResource) {
+                enterQuery(id)
                 click(id)
             }
             try {
@@ -140,7 +143,13 @@ class SettingsNavigationSceneTest {
                 click(Res.string.shortcuts)
                 assertTrue(shortcuts)
                 if (width == 480) { back!!(); render() }
+                val canvasOnly = listOf(Res.string.settings_eyedropper_style_title, Res.string.settings_eyedropper_offset_title)
+                for (title in canvasOnly) {
+                    enterQuery(title)
+                    assertNotNull(textNode(label(Res.string.settings_search_empty)), label(title))
+                }
                 search(Res.string.settings_pen_mode_single_finger_pan_title)
+                for (title in canvasOnly) assertNull(textNode(label(title)), label(title))
                 assertFalse(state.penOnlyMode)
                 assertTrue(state.penModeSingleFingerPanEnabled)
                 click(Res.string.settings_pen_mode_single_finger_pan_title)

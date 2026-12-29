@@ -13,8 +13,6 @@ import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.LocalPageDismiss
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.StudioFloatingLayout
-import com.reverie.paint.studio.LoupeStyleSetting
-import com.reverie.paint.studio.LoupeOffsetSetting
 import com.reverie.paint.studio.paletteColor
 import com.reverie.paint.studio.paletteHex
 import com.reverie.paint.studio.resources.*
@@ -316,8 +314,6 @@ private fun desktopSearchRows(
     add(STYLUS, Res.string.stylus_eraser_cursor, Res.string.stylus_eraser_cursor_desc, cursor)
     add(STYLUS, Res.string.stylus_cursor_style, Res.string.stylus_cursor_style_desc, cursor)
     add(STYLUS, Res.string.stylus_cursor_outline_actual_size, Res.string.stylus_cursor_outline_actual_size_desc, cursor)
-    add(STYLUS, Res.string.settings_eyedropper_style_title, Res.string.settings_eyedropper_style_centered_desc, cursor)
-    add(STYLUS, Res.string.settings_eyedropper_offset_title, Res.string.settings_eyedropper_offset_desc, cursor)
     val response = Res.string.stylus_curve_title
     add(STYLUS, Res.string.stylus_curve_mapping, Res.string.stylus_curve_mapping_desc, response)
     add(STYLUS, Res.string.stylus_curve_edit_btn, Res.string.stylus_curve_editor_hint, Res.string.stylus_curve_mapping)
@@ -559,11 +555,8 @@ private fun InputPreferences(state: StudioState) {
         singleFingerPan = state.penModeSingleFingerPanEnabled,
         onSingleFingerPan = { state.penModeSingleFingerPanEnabled = it },
     )
-    // Keep the list behind the dialog at its original height. Collapsing the details
-    // would clamp the scroll position even if the user turns simulation back on.
-    var simulationAtOpen by remember(state) { mutableStateOf<Boolean?>(null) }
     SimulatedPressureSettings(
-        enabled = simulationAtOpen ?: state.speedPressure, influence = state.speedPressureInfluence,
+        enabled = state.speedPressure, influence = state.speedPressureInfluence,
         fingerOnly = state.speedPressureFingerOnly,
         onEnabled = { state.speedPressure = it }, onInfluence = { state.speedPressureInfluence = it },
         onFingerOnly = { state.speedPressureFingerOnly = it },
@@ -578,22 +571,6 @@ private fun InputPreferences(state: StudioState) {
             supportsOutline = true,
         )
     }
-    val sampler = state.sampling
-    val highlight = LocalSettingsSelection.current?.highlightTitle
-    val style = stringResource(Res.string.settings_eyedropper_style_title)
-    val offset = stringResource(Res.string.settings_eyedropper_offset_title)
-    RevoSettingGroup {
-        settingsRow(style, highlight == style) {
-            Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                LoupeStyleSetting(sampler.loupe) { sampler.loupe = it }
-            }
-        }
-        settingsRow(offset, highlight == offset) {
-            Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                LoupeOffsetSetting(sampler.offset) { sampler.offset = it }
-            }
-        }
-    }
     PressureResponseSettings(state.pressureSmoothing, { state.pressureSmoothing = it }) {
         val curve = state.pressureCurve
         GlobalPressureCurveSettings(
@@ -601,8 +578,7 @@ private fun InputPreferences(state: StudioState) {
             test = PressureTestSettings(
                 state.speedPressure, state.speedPressureInfluence, state.pressureSmoothing,
                 fingerOnly = state.speedPressureFingerOnly, source = state.speedPressureSource,
-            ) { state.speedPressure = it },
-            onEditorVisibilityChange = { visible -> simulationAtOpen = if (visible) state.speedPressure else null },
+            ),
         )
     }
 }

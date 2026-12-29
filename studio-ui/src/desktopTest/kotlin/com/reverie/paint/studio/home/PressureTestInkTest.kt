@@ -11,7 +11,7 @@ class PressureTestInkTest {
     @Test fun replayRespectsHardwareDetectionAtTheTimeOfEachSampleAndAfterRingWrap() {
         val ink = PressureTestInk(true, capacity = 4)
         val curve = PressureCurveSettings().points
-        fun project(fingerOnly: Boolean) = ink.project(curve, PressureTestSettings(true, 1f, 0f, fingerOnly) {}, 1f)
+        fun project(fingerOnly: Boolean) = ink.project(curve, PressureTestSettings(true, 1f, 0f, fingerOnly), 1f)
         ink.add(Offset.Zero, 1f, true, 50L, isStylus = true)
         ink.add(Offset.Zero, .5f, true, 60L, isStylus = true)
         ink.add(Offset.Zero, 1f, true, 70L, isStylus = true)
@@ -29,7 +29,7 @@ class PressureTestInkTest {
     @Test fun simulationUsesScreenDpThenMapsAndSmoothsWithTheCanvasEventClock() {
         val ink = PressureTestInk(desktop = true)
         val curve = PressureCurveSettings().apply { select(1) }
-        val test = PressureTestSettings(true, .85f, .6f) {}
+        val test = PressureTestSettings(true, .85f, .6f)
         val speed = SpeedPressureSimulator()
         var expected = 0.0
         var x = 0f
@@ -58,7 +58,7 @@ class PressureTestInkTest {
 
     @Test fun replayAfterWrapClearOrSwitchKeepsContactBoundariesAndRealPointerPressure() {
         val ink = PressureTestInk(desktop = true, capacity = 3)
-        val direct = PressureTestSettings(false, 1f, .9f) {}
+        val direct = PressureTestSettings(false, 1f, .9f)
         val points = PressureCurveSettings().points
         ink.add(Offset.Unspecified, .7f, true, 2L)
         assertEquals(0, ink.size)
@@ -73,7 +73,7 @@ class PressureTestInkTest {
         assertFalse(ink.startsStroke(2))
         assertEquals(.3f, ink.output(1))
         assertTrue(ink.output(2) in .301f..0.899f)
-        val simulated = PressureTestSettings(true, 1f, .9f) {}
+        val simulated = PressureTestSettings(true, 1f, .9f)
         ink.project(points, simulated, 1f)
         assertEquals(.3f * .28f, ink.input(1), 1e-6f)
         ink.project(points, direct, 1f)

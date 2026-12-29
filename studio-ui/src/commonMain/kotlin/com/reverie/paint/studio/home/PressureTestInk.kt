@@ -10,14 +10,13 @@ import com.reverie.paint.model.PressureSmoothingMath
 import com.reverie.paint.model.SpeedPressureSource
 import com.reverie.paint.model.StrokePressureInput
 
-/** The optional desktop controls edit the same preferences as the canvas. */
+/** Desktop preview uses the current canvas preferences without changing them. */
 class PressureTestSettings(
     val enabled: Boolean,
     val influence: Float,
     val smoothing: Float,
     val fingerOnly: Boolean = true,
     val source: SpeedPressureSource? = null,
-    val onEnabled: (Boolean) -> Unit,
 )
 
 /** Keep recent test marks in a bounded ring. Android continues to test the unmodified pointer pressure. */

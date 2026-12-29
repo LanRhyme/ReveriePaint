@@ -57,17 +57,12 @@ fun GlobalPressureCurveSettings(
     onPointsChanged: (List<Offset>) -> Unit,
     gridColor: Color = RevoTheme.colors.hairline,
     test: PressureTestSettings? = null,
-    onEditorVisibilityChange: (Boolean) -> Unit = {},
 ) {
     var showHelp by remember { mutableStateOf(false) }
     var showEditor by remember { mutableStateOf(false) }
-    fun toggleEditor(visible: Boolean) {
-        showEditor = visible
-        onEditorVisibilityChange(visible)
-    }
     CompactPressureCurveCard(
         points, presetIndex, onSelectPreset,
-        onOpenEditDialog = { toggleEditor(true) },
+        onOpenEditDialog = { showEditor = true },
         onOpenHelpDialog = { showHelp = true },
         gridColor = gridColor,
     )
@@ -75,7 +70,7 @@ fun GlobalPressureCurveSettings(
     if (showEditor) {
         PressureCurveDetailDialog(
             points = points, presetIndex = presetIndex, onPointsChanged = onPointsChanged,
-            onSelectPreset = onSelectPreset, onDismiss = { toggleEditor(false) }, gridColor = gridColor,
+            onSelectPreset = onSelectPreset, onDismiss = { showEditor = false }, gridColor = gridColor,
             test = test,
         )
     }

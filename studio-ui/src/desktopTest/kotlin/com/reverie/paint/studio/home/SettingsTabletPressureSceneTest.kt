@@ -76,7 +76,7 @@ class SettingsTabletPressureSceneTest {
                     val curve = state.pressureCurve
                     PressureCurveDetailDialog(
                         curve.points, curve.preset, curve::edit, curve::select, {}, Color.Gray,
-                        if (desktop) PressureTestSettings(state.speedPressure, 1f, 0f, state.speedPressureFingerOnly) {} else null,
+                        if (desktop) PressureTestSettings(state.speedPressure, 1f, 0f, state.speedPressureFingerOnly) else null,
                     )
                 }
             }
