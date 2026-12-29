@@ -16,6 +16,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.junit.Assume.assumeTrue
 
 class RecoveryStoreTest {
     private val directory = Files.createTempDirectory("恢复🌸").toFile()
@@ -67,20 +68,160 @@ class RecoveryStoreTest {
         RecoveryStore(root).use { store ->
             store.checkpoint()
             val first = store.snapshots().single()
+            store.requireSnapshot(first)
+            assertFailsWith<IOException> { store.requireSnapshot(FileVersion.recoveryFile(first.path)) }
+            assertFailsWith<IOException> { store.requireOffered(first) }
             val output = directory.resolve("old.ora")
             val target = FileVersion.observe(output)
             store.checkpoint()
             val replacement = store.snapshots().single()
             assertEquals(first.path, replacement.path)
+            assertFailsWith<IOException> { store.requireSnapshot(first) }
+            store.requireSnapshot(replacement)
             assertFailsWith<IOException> { store.copySnapshot(first, target) }
             assertFailsWith<IOException> { store.copySnapshot(replacement, FileVersion.observe(root.resolve("a.ora"))) }
             val extra = directory.resolve("other.revp")
             assertFailsWith<IOException> { store.copySnapshot(replacement, FileVersion.observe(extra)) }
             replacement.path.toFile().writeText("external change")
+            assertFailsWith<IOException> { store.requireSnapshot(replacement) }
             assertFailsWith<IOException> { store.copySnapshot(replacement, target) }
             assertFalse(output.exists())
             assertFalse(extra.exists())
             assertEquals("external change", replacement.path.toFile().readText())
+        }
+    }
+
+    @Test
+    fun onlyTheDisplayedDraftCanBeCopiedAndRescanningExpiresEvenAnUnchangedRow() {
+        val root = directory.resolve("store")
+        val output = directory.resolve("export.ORA")
+        assertTrue(Core.newDocument(18, 20))
+        RecoveryStore(root).use { it.checkpoint() }
+        assertTrue(Core.newDocument(35, 29))
+        RecoveryStore(root).use { reader ->
+            reader.checkpoint()
+            val live = reader.snapshots().single()
+            val draft = reader.history().single()
+            val target = FileVersion.observe(output)
+            val foreign = directory.resolve("external.ora").apply { writeText("other file") }
+            fun reject(row: FileVersion) {
+                assertFailsWith<IOException> { reader.requireOffered(row) }
+                assertFailsWith<IOException> { reader.copySnapshot(row, target) }
+                assertFalse(output.exists())
+            }
+            reject(FileVersion.observe(foreign))
+            reject(FileVersion.recoveryFile(draft.path))
+            reader.requireOffered(draft)
+            assertFailsWith<IOException> { reader.requireSnapshot(draft) }
+
+            val refreshed = reader.history().single()
+            reject(draft)
+            val restored = refreshed.path.toFile()
+            assertTrue(reader.history(restored).isEmpty())
+            reader.requireOffered(restored)
+            reject(refreshed)
+
+            val row = reader.history().single()
+            val before = Core.info()
+            reader.copySnapshot(row, target)
+            assertEquals(before, Core.info())
+            assertContentEquals(Files.readAllBytes(row.path), output.readBytes())
+            reader.requireOffered(row)
+            reader.requireSnapshot(live)
+            assertEquals(listOf(live), reader.snapshots())
+        }
+        assertTrue(DocumentFiles.open(output))
+        assertEquals(18, Core.info().width)
+    }
+
+    @Test
+    fun aLateArrivalWhileWritingACopyIsNeverReplaced() {
+        val output = directory.resolve("late.ora")
+        val destination = FileVersion.observe(output)
+        assertFailsWith<IOException> {
+            writeNewCopy(destination) {
+                it.write(77)
+                output.writeText("other artwork")
+            }
+        }
+        assertEquals("other artwork", output.readText())
+        assertTrue(directory.listFiles().orEmpty().none { it.name.startsWith(".reverie-") })
+    }
+
+    @Test
+    fun abandonedCopyRejectsLocksReplacementsAndOccupiedDestinations() {
+        val root = directory.resolve("store")
+        val output = directory.resolve("copy.ora")
+        val target = FileVersion.observe(output)
+        assertTrue(Core.newDocument(12, 14))
+        RecoveryStore(root).use { it.checkpoint() }
+        RecoveryStore(root).use { reader ->
+            val row = reader.history().single()
+            val marker = row.path.resolveSibling("session.lock")
+            FileChannel.open(marker, WRITE).use { channel ->
+                channel.lock().use {
+                    assertFailsWith<IOException> { reader.requireOffered(row) }
+                    assertFailsWith<IOException> { reader.copySnapshot(row, target) }
+                }
+            }
+            assertFalse(output.exists())
+            reader.requireOffered(row)
+            val inside = root.resolve("copy.ora")
+            assertFailsWith<IOException> { reader.copySnapshot(row, FileVersion.observe(inside)) }
+            assertFalse(inside.exists())
+            output.writeText("created while choosing")
+            assertFailsWith<IOException> { reader.copySnapshot(row, target) }
+            assertFailsWith<IOException> { reader.copySnapshot(row, FileVersion.observe(output)) }
+            assertEquals("created while choosing", output.readText())
+            assertTrue(output.delete())
+            row.path.toFile().writeText("changed")
+            assertFailsWith<IOException> { reader.requireOffered(row) }
+            assertFailsWith<IOException> { reader.copySnapshot(row, target) }
+            assertFalse(output.exists())
+            assertEquals("changed", row.path.toFile().readText())
+        }
+    }
+
+    @Test
+    fun draftCopiesDoNotFollowRedirectedSessionsOrWriteThroughAliasesOfRecovery() {
+        val root = directory.resolve("store")
+        assertTrue(Core.newDocument(7, 3))
+        RecoveryStore(root).use { it.checkpoint() }
+        RecoveryStore(root).use { reader ->
+            val row = reader.history().single()
+            val alias = directory.resolve("redirect")
+            try {
+                Files.createSymbolicLink(alias.toPath(), root.toPath())
+            } catch (error: IOException) {
+                if (!System.getProperty("os.name").startsWith("Windows")) throw error
+                assumeTrue("Symbolic links unavailable", false)
+            }
+            // Some Windows compatibility layers return success but create no directory entry.
+            if (System.getProperty("os.name").startsWith("Windows")) {
+                assumeTrue("Directory symlink unavailable", !Files.notExists(alias.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            }
+            assertTrue(Files.isSymbolicLink(alias.toPath()))
+            assertTrue(Files.isSameFile(alias.toPath(), root.toPath()))
+            val inside = alias.resolve("new.ora")
+            assertFailsWith<IOException> { reader.copySnapshot(row, FileVersion.observe(inside)) }
+            assertFalse(inside.exists())
+            Files.delete(alias.toPath())
+
+            // The file stamp alone would still match if the parent link were followed.
+            val output = directory.resolve("copy.ora")
+            for (path in listOf(row.path, row.path.parent)) {
+                val moved = Files.move(path, directory.resolve("outside").toPath())
+                Files.createSymbolicLink(path, moved)
+                try {
+                    assertFailsWith<IOException> { reader.requireOffered(row) }
+                    assertFailsWith<IOException> { reader.copySnapshot(row, FileVersion.observe(output)) }
+                    assertFalse(output.exists())
+                } finally {
+                    Files.delete(path)
+                    Files.move(moved, path)
+                }
+            }
+            reader.requireOffered(row)
         }
     }
 

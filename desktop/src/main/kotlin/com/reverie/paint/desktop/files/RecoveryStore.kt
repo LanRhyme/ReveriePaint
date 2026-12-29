@@ -34,6 +34,8 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
     private var current: Lease? = null
     private var closed = false
     private val offered = mutableMapOf<Path, FileVersion>()
+    // The restored copy stays pinned for discard, but is not a selectable history row.
+    private var pinnedCopy: FileVersion? = null
 
     private fun root(): Path {
         if (closed) fail(FileError.RECOVERY)
@@ -93,18 +95,52 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
     /** Version handles expire when the worker replaces, trims or clears the checkpoint. */
     fun snapshots(): List<FileVersion> = current?.published?.values?.reversed().orEmpty()
 
-    /** A history copy is independent of both the live document and the recovery store. */
-    fun copySnapshot(snapshot: FileVersion, destination: FileVersion): Unit = fileIO(FileError.RECOVERY) {
+    private fun activeLease(snapshot: FileVersion): Lease {
         val lease = current ?: fail(FileError.RECOVERY)
-        if (!lease.ownsSession() || lease.published[snapshot.path] !== snapshot) fail(FileError.CHANGED)
+        if (lease.published[snapshot.path] !== snapshot) fail(FileError.CHANGED)
+        return lease
+    }
+
+    private fun offeredLease(snapshot: FileVersion): Lease {
+        if (offered[snapshot.path] !== snapshot) fail(FileError.CHANGED)
+        val session = snapshot.path.parent
+        val marker = session.resolve(LOCK)
+        if (session.parent != root() || !Files.isDirectory(session, NOFOLLOW_LINKS) ||
+            !Files.isRegularFile(marker, NOFOLLOW_LINKS) || Files.size(marker) != 1L
+        ) fail(FileError.CHANGED)
+        return acquire(session) ?: fail(FileError.RECOVERY)
+    }
+
+    private fun Lease.checkVersion(snapshot: FileVersion) {
+        if (!ownsSession() || snapshot.path.parent.parent != root()) fail(FileError.CHANGED)
+        snapshot.checkCurrent()
+    }
+
+    fun requireSnapshot(snapshot: FileVersion): Unit = fileIO(FileError.RECOVERY) {
+        activeLease(snapshot).checkVersion(snapshot)
+    }
+
+    fun requireOffered(snapshot: FileVersion): Unit = fileIO(FileError.RECOVERY) {
+        offeredLease(snapshot).use { it.checkVersion(snapshot) }
+    }
+
+    /** A history copy is independent of both the live document and the recovery store. */
+    fun copySnapshot(snapshot: FileVersion, destination: FileVersion): FileVersion = fileIO(FileError.RECOVERY) {
         val output = destination.path
         if (!output.toFile().extension.equals("ora", true)) fail(FileError.EXTENSION)
-        if (destination.exists || output.parent.toRealPath().startsWith(root())) fail(FileError.CHANGED)
-        snapshot.checkCurrent()
-        atomicWrite(output.toFile(), destination) { stream ->
-            Files.newInputStream(snapshot.path, NOFOLLOW_LINKS).use { it.copyTo(stream) }
-            snapshot.checkCurrent()
+        if (destination.exists || output.normalize().startsWith(directory.toPath().toAbsolutePath().normalize()) ||
+            output.parent.toRealPath().startsWith(root())
+        ) fail(FileError.CHANGED)
+
+        fun copy(lease: Lease): FileVersion {
+            lease.checkVersion(snapshot)
+            return writeNewCopy(destination) { stream ->
+                Files.newInputStream(snapshot.path, NOFOLLOW_LINKS).use { it.copyTo(stream) }
+                lease.checkVersion(snapshot)
+            }
         }
+        if (offered[snapshot.path] === snapshot) offeredLease(snapshot).use(::copy)
+        else copy(activeLease(snapshot))
     }
 
     data class Draft(val file: File, val modifiedMillis: Long, val sizeBytes: Long)
@@ -116,12 +152,13 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
 
     fun abandoned(restored: File? = null): List<File> = history(restored).map { it.path.toFile() }
 
+    private fun knownCopy(path: Path) = offered[path] ?: pinnedCopy?.takeIf { it.path == path }
+
     fun history(restored: File? = null): List<FileVersion> = fileIO(FileError.RECOVERY) {
         // Reopening history must not authorize deletion of a replacement for the copy we restored.
         val pinned = restored?.toPath()?.toAbsolutePath()?.normalize()
-        val original = pinned?.let { offered[it] }
+        pinnedCopy = pinned?.let(::knownCopy)
         offered.clear()
-        if (pinned != null && original != null) offered[pinned] = original
         Files.newDirectoryStream(root(), "session-*").use { sessions ->
             for (session in sessions) {
                 try {
@@ -145,14 +182,14 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
                 }
             }
         }
-        offered.values.filterNot { it.path == pinned }.sortedWith(
+        offered.values.sortedWith(
             compareByDescending<FileVersion> { it.modifiedTime }.thenByDescending { it.path.fileName.toString() },
         )
     }
 
     fun requireOffered(file: File): Unit = fileIO(FileError.RECOVERY) {
         val path = file.toPath().toAbsolutePath().normalize()
-        val previous = offered[path] ?: fail(FileError.RECOVERY)
+        val previous = knownCopy(path) ?: fail(FileError.RECOVERY)
         if (!Files.isDirectory(path.parent, NOFOLLOW_LINKS)) fail(FileError.CHANGED)
         previous.checkCurrent()
     }
@@ -204,19 +241,21 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
     /** Only delete a copy returned by this store's scan, provided it is still that same file. */
     fun discard(file: File): Unit = fileIO(FileError.RECOVERY) {
         val path = file.toPath().toAbsolutePath().normalize()
-        val previous = offered[path] ?: fail(FileError.RECOVERY)
+        val previous = knownCopy(path) ?: fail(FileError.RECOVERY)
         if (path.parent.parent != root() || !Files.isDirectory(path.parent, NOFOLLOW_LINKS)) fail(FileError.RECOVERY)
         val lease = acquire(path.parent) ?: fail(FileError.RECOVERY)
         lease.use {
             previous.checkCurrent()
             Files.delete(path)
             offered.remove(path)
+            if (pinnedCopy === previous) pinnedCopy = null
             lease.removeTemps()
         }
     }
 
     override fun close(): Unit = fileIO(FileError.RECOVERY) {
         closed = true
+        pinnedCopy = null
         offered.clear()
         val lease = current
         current = null

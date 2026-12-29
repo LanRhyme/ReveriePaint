@@ -165,7 +165,17 @@ internal fun atomicWrite(
     replace(FileVersion.observe(file, destination), write)
 }
 
-private fun replace(target: FileVersion, write: (OutputStream) -> Unit): FileVersion {
+/** Publish a new copy without granting permission to replace a late-arriving destination. */
+internal fun writeNewCopy(target: FileVersion, write: (OutputStream) -> Unit): FileVersion = fileIO(FileError.WRITE) {
+    if (target.exists) fail(FileError.CHANGED)
+    target.checkCurrent()
+    publishFile(target, write, replaceExisting = false)
+}
+
+private fun replace(target: FileVersion, write: (OutputStream) -> Unit) =
+    publishFile(target, write, replaceExisting = true)
+
+private fun publishFile(target: FileVersion, write: (OutputStream) -> Unit, replaceExisting: Boolean): FileVersion {
     val path = target.path
     if (Files.isSymbolicLink(path) || Files.isDirectory(path)) fail(FileError.WRITE)
     val temp = Files.createTempFile(path.parent, ".reverie-", ".tmp")
@@ -174,8 +184,13 @@ private fun replace(target: FileVersion, write: (OutputStream) -> Unit): FileVer
         FileChannel.open(temp, WRITE).use { it.force(true) }
         val replacement = target.replacement(temp)
         target.checkCurrent()
-        // If the filesystem lacks atomic replacement, leave the original alone.
-        Files.move(temp, path, ATOMIC_MOVE, REPLACE_EXISTING)
+        if (replaceExisting) {
+            // If the filesystem lacks atomic replacement, leave the original alone.
+            Files.move(temp, path, ATOMIC_MOVE, REPLACE_EXISTING)
+        } else {
+            // ATOMIC_MOVE is allowed to overwrite even without REPLACE_EXISTING.
+            Files.move(temp, path)
+        }
         return replacement
     } finally {
         Files.deleteIfExists(temp)
