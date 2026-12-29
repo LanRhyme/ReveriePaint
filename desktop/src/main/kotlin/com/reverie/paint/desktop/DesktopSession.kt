@@ -491,6 +491,7 @@ internal class DesktopSession(
         previews.clear()
         surfaces.releaseDecodedAssets()
         publish {
+            state.presets.releaseAssetPreviews()
             state.busy = false
             done()
         }

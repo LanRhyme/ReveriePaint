@@ -131,6 +131,7 @@ class BrushTextureSceneTest {
         }
         var name by mutableStateOf("a.png")
         var origin = IntOffset.Zero
+        var tile = IntOffset.Zero
         var first = Color.Unspecified
         var second = Color.Unspecified
         val toggle = BrushValue(true) {}
@@ -149,6 +150,11 @@ class BrushTextureSceneTest {
                         },
                         onOpenPatternPicker = {}, slider = { _, _, _, _, _ -> },
                     )
+                    PaintingPatternGrid(listOf(BrushPatternItem(name, name)), name, {}, allowCustom = false) {
+                        Box(Modifier.fillMaxSize().onGloballyPositioned { tile = it.positionInRoot().round() }) {
+                            StudioPatternThumb(library, it.filename)
+                        }
+                    }
                 }
             }
         }
@@ -166,6 +172,11 @@ class BrushTextureSceneTest {
                     val pixels = draw().use { it.toComposeImageBitmap().toPixelMap() }
                     fun at(x: Int, y: Int) = pixels[origin.x + x, origin.y + y].toArgb()
                     assertNotEquals(first.toArgb(), second.toArgb())
+                    for (x in listOf(9, 13)) {
+                        val expected = if (x < 12) first else second
+                        assertEquals(expected.toArgb(), at(x, 6))
+                        assertEquals(expected.toArgb(), pixels[tile.x + x, tile.y + 6].toArgb())
+                    }
                     assertEquals(first.toArgb(), at(6, 30))
                     assertEquals(second.toArgb(), at(6, 18))
                     assertEquals(if (asset == "a.png") Color.Red.toArgb() else Color.Blue.toArgb(), at(25, 25))

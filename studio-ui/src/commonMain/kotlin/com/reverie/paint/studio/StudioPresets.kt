@@ -70,14 +70,32 @@ class StudioPresets {
     var customThumbnail: suspend (String) -> ImageBitmap? = { null }
     var thumbnail: suspend (String) -> ImageBitmap? = { null }
     var maskTips by mutableStateOf<List<String>>(emptyList())
-    var customMaskTips by mutableStateOf<Map<String, String>>(emptyMap())
+    // Replacing a library or decoder also replaces its cache, even when filenames are unchanged.
+    internal var maskTipPreviews by mutableStateOf(BrushAssetPreviews())
+        private set
+    var customMaskTips: Map<String, String>
+        get() = maskTipPreviews.custom
+        set(value) { maskTipPreviews = BrushAssetPreviews(value, maskTipPreviews.read) }
     // Both pickers receive a filename on success, null on failure and no callback on cancellation.
     var importMaskTip: ((String, (String?) -> Unit) -> Unit)? = null
-    var maskTipThumbnail: suspend (String) -> ImageBitmap? = { null }
+    var maskTipThumbnail: suspend (String) -> ImageBitmap?
+        get() = maskTipPreviews.read
+        set(value) { maskTipPreviews = BrushAssetPreviews(maskTipPreviews.custom, value) }
     var patterns by mutableStateOf<List<String>>(emptyList())
-    var customPatterns by mutableStateOf<Map<String, String>>(emptyMap())
+    internal var patternPreviews by mutableStateOf(BrushAssetPreviews())
+        private set
+    var customPatterns: Map<String, String>
+        get() = patternPreviews.custom
+        set(value) { patternPreviews = BrushAssetPreviews(value, patternPreviews.read) }
     var importPattern: ((String, (String?) -> Unit) -> Unit)? = null
-    var patternThumbnail: suspend (String) -> ImageBitmap? = { null }
+    var patternThumbnail: suspend (String) -> ImageBitmap?
+        get() = patternPreviews.read
+        set(value) { patternPreviews = BrushAssetPreviews(patternPreviews.custom, value) }
+
+    fun releaseAssetPreviews() {
+        patternPreviews.clear()
+        maskTipPreviews.clear()
+    }
 }
 
 @Composable

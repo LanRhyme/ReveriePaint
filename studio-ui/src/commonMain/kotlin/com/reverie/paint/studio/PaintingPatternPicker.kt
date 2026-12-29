@@ -132,7 +132,7 @@ internal class StudioPickerImport(private val library: StudioPresets, private va
 
 @Composable
 internal fun StudioPatternThumb(library: StudioPresets, filename: String) {
-    PaintingPatternThumbnail(filename, library.patternItem(filename).displayName(), library.patternThumbnail)
+    PaintingPatternThumbnail(filename, library.patternItem(filename).displayName(), library.patternPreviews)
 }
 
 internal fun StudioPresets.patternItem(filename: String) =
@@ -152,12 +152,16 @@ fun brushPatternItems(builtins: List<String>, custom: Map<String, String>): List
 
 /** Keep black ink and white cutouts visible on transparent tips in both themes. */
 @Composable
-internal fun BrushAssetCheckerboard(modifier: Modifier) {
+internal fun BrushAssetCheckerboard(modifier: Modifier, tip: Boolean = true) {
     val colors = RevoTheme.colors
-    PaintingCheckerboard(
-        modifier, colors.text.copy(alpha = .36f).compositeOver(colors.panel),
-        colors.text.copy(alpha = .46f).compositeOver(colors.panel), gridSize = 8.dp,
-    )
+    if (tip) {
+        PaintingCheckerboard(
+            modifier, colors.text.copy(alpha = .36f).compositeOver(colors.panel),
+            colors.text.copy(alpha = .46f).compositeOver(colors.panel),
+        )
+    } else {
+        PaintingCheckerboard(modifier, colors.panel, colors.panelHi)
+    }
 }
 
 @Composable
@@ -166,17 +170,26 @@ fun PaintingPatternThumbnail(
     description: String?,
     thumbnail: suspend (String) -> ImageBitmap?,
 ) {
-    key(filename) {
-        val bitmap by produceState<ImageBitmap?>(null) {
-            if (filename.isBlank()) return@produceState
-            // Android's TipThumb and PatternThumb retry a failed first read once. Keep both
-            // loads in this tile's effect so filtering or replacing it also cancels the retry.
-            value = thumbnail(filename) ?: run {
-                withFrameNanos { }
-                thumbnail(filename)
-            }
-        }
-        val image = bitmap
+    AssetThumbnail(filename, description, null) { readBrushPreview(it, thumbnail) }
+}
+
+@Composable
+internal fun PaintingPatternThumbnail(filename: String, description: String?, previews: BrushAssetPreviews) {
+    AssetThumbnail(filename, description, previews, previews::load)
+}
+
+@Composable
+private fun AssetThumbnail(
+    filename: String,
+    description: String?,
+    previews: BrushAssetPreviews?,
+    load: suspend (String) -> ImageBitmap?,
+) {
+    key(filename, previews) {
+        val hit = remember { previews?.peek(filename) }
+        val image = hit ?: produceState<ImageBitmap?>(null) {
+            if (filename.isNotBlank()) value = load(filename)
+        }.value
         if (image != null) {
             Image(image, description, Modifier.fillMaxSize().padding(2.dp))
         } else {
@@ -199,6 +212,7 @@ fun PaintingPatternPicker(
     textSub: Color = RevoTheme.colors.subText,
     title: String = stringResource(Res.string.brush_studio_pattern_title),
     importLabel: String = stringResource(Res.string.brush_studio_pattern_import),
+    tipPicker: Boolean = false,
     feedback: @Composable BoxScope.() -> Unit = {},
     thumbnail: @Composable (BrushPatternItem) -> Unit,
 ) {
@@ -255,7 +269,7 @@ fun PaintingPatternPicker(
                 PaintingPatternGrid(patterns, selected, {
                     onSelect(it)
                     dismiss()
-                }, onImport != null, textMain, textSub, thumbnail)
+                }, onImport != null, textMain, textSub, tipPicker, thumbnail)
             }
             feedback()
         }
@@ -270,6 +284,7 @@ internal fun PaintingPatternGrid(
     allowCustom: Boolean,
     textMain: Color = RevoTheme.colors.text,
     textSub: Color = RevoTheme.colors.subText,
+    tipPicker: Boolean = false,
     thumbnail: @Composable (BrushPatternItem) -> Unit,
 ) {
     val colors = RevoTheme.colors
@@ -333,7 +348,7 @@ internal fun PaintingPatternGrid(
                         .clip(RevoSmoothCornerShape(RevoTheme.corners.sm)).background(colors.panel),
                     contentAlignment = Alignment.Center,
                 ) {
-                    BrushAssetCheckerboard(Modifier.fillMaxSize())
+                    BrushAssetCheckerboard(Modifier.fillMaxSize(), tip = tipPicker)
                     thumbnail(item)
                 }
                 Text(

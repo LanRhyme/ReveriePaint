@@ -51,6 +51,7 @@ fun PaintingBrushTipPicker(
         tips, selected, onSelect, dismiss, onImport, textMain, textSub,
         title = stringResource(Res.string.brush_studio_tip_library_title),
         importLabel = stringResource(Res.string.brush_studio_tip_import_btn),
+        tipPicker = true,
         feedback = feedback,
     ) {
         if (it.filename.isEmpty()) GeneratedMaskTip(0) else thumbnail(it)
@@ -100,7 +101,7 @@ internal fun StudioBrushTipPicker(
         onImport = importer.action(label, onSelect),
         feedback = { importer.Notice(Modifier.align(Alignment.TopCenter)) },
     ) {
-        PaintingPatternThumbnail(it.filename, it.displayName(), library.maskTipThumbnail)
+        PaintingPatternThumbnail(it.filename, it.displayName(), library.maskTipPreviews)
     }
 }
 
