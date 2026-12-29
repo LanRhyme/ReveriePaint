@@ -1656,6 +1656,9 @@ class DesktopSessionTest {
         assertNull(session.error)
         assertEquals(Color.Red.toArgb(), pixel(100, 200))
         assertEquals(Color.Blue.toArgb(), pixel(101, 200))
+        assertEquals(Color.Red.toArgb(), state.document.current!!.paintedFillColor)
+        assertEquals(-1, state.document.current!!.node.argument)
+        assertTrue(state.document.editable)
         assertTrue(state.sampling.pattern === bucket)
         edit { layer(LayerEdit.Node(target, NodeAction.SetFill, -1)) }
         edit { layer(LayerEdit.Select(0)) }

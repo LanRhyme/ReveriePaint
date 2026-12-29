@@ -48,7 +48,9 @@ class DesktopRasterizeAdjustmentTest {
         assertTrue(Core.editNode(14, Rasterize))
         val after = Core.info()
         val expected = before.layers.filterIndexed { i, _ -> i != 14 }.toMutableList()
-        expected[11] = expected[11].copy(node = expected[11].node.copy(kind = LayerKind.PaintedFill))
+        expected[11] = expected[11].copy(
+            node = expected[11].node.copy(kind = LayerKind.PaintedFill), paintedFillColor = -1,
+        )
         assertEquals(expected, after.layers)
         assertEquals(13, after.active)
         assertEquals(before.undoCount + 1, after.undoCount)

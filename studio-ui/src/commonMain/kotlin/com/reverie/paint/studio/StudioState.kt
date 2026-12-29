@@ -266,6 +266,7 @@ data class StudioLayer(
     val isBackground: Boolean = false,
     val colorLabel: Int = 0,
     val backgroundColor: Int? = null,
+    val paintedFillColor: Int? = null,
 ) {
     val supportsPaint get() = node.paint && !isBackground
     // A marked fill accepts pixel edits without gaining a paint layer's mask or reference controls.

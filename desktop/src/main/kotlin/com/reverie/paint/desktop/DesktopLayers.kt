@@ -46,6 +46,7 @@ internal class DesktopLayers {
                 checkNotNull(LayerMode.fromId(layer.blendMode)), layer.alphaLocked, preview, layer.node, mask,
                 isReference = layer.isReference, isBackground = layer.isBackground, colorLabel = layer.colorLabel,
                 backgroundColor = info.backgroundColor.takeIf { layer.isBackground },
+                paintedFillColor = layer.paintedFillColor,
             )
         }
         lastRevision = info.revision

@@ -179,6 +179,23 @@ class StudioPatternLayerSceneTest {
         }
     }
 
+    @Test fun paintedFillPickerStartsAtTheActualOriginAndCanFlattenToThatColor() {
+        val painted = fill.copy(node = fill.node.copy(kind = LayerKind.PaintedFill), paintedFillColor = 0xff336699.toInt())
+        state.document = state.document.copy(layers = listOf(paint, painted))
+        panel().use { ui ->
+            ui.open()
+            ui.click(Res.string.common_close)
+            ui.settleDialog()
+            ui.click(Res.string.layer_fill_color)
+            ui.settleDialog()
+            ui.text("#336699")
+            ui.click(Res.string.common_confirm)
+            ui.settleDialog()
+            assertEquals(LayerEdit.Node(1, NodeAction.SetFill, 0xff336699.toInt()), edits.single())
+            assertSame(bucket, state.sampling.pattern)
+        }
+    }
+
     @Test fun paintedFillCanRestoreItsRememberedColorWithoutChoosingADifferentSwatch() {
         val painted = fill.copy(node = fill.node.copy(kind = LayerKind.PaintedFill))
         state.document = state.document.copy(layers = listOf(paint, painted))

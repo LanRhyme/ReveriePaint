@@ -109,13 +109,12 @@ int DesktopRaster::findLayersAtPoint(int x, int y, int radius, std::array<int, M
     return count;
 }
 
-static std::shared_ptr<Raster> repeatPattern(const Layer &layer, int width, int height)
+static std::shared_ptr<Raster> repeatPattern(const PatternTile &tile, int w, int h, int width, int height)
 {
     auto result = std::make_shared<Raster>(width, height);
-    const int w = layer.patternWidth(), h = layer.patternHeight();
     Pixel row[MaxSide];
     for (int y = 0; y < height; ++y) {
-        const Pixel *source = layer.pattern->data() + (y % h) * w;
+        const Pixel *source = tile->data() + (y % h) * w;
         for (int x = 0; x < width; x += w) std::copy_n(source, std::min(w, width - x), row + x);
         result->putRow(y, row);
     }
@@ -170,7 +169,9 @@ bool Document::resolveNodes(bool editing)
             const int w = layer.patternWidth(), h = layer.patternHeight();
             if (w < 1 || h < 1 || w > MaxPatternSide || h > MaxPatternSide ||
                 layer.pattern->size() != size_t(w * h)) return false;
-            if (!layer.image || !layer.image->fits(width, height)) layer.image = repeatPattern(layer, width, height);
+            if (!layer.image || !layer.image->fits(width, height)) {
+                layer.image = repeatPattern(layer.pattern, w, h, width, height);
+            }
             break;
         }
         case LayerKind::Paint:
@@ -544,11 +545,16 @@ bool DesktopRaster::setFillLayerPattern(int index, int width, int height, Patter
         tile->size() != size_t(width * height)) return false;
     const auto &layer = m_current.layers[index];
     if (!layer.isFill()) return false;
+    // Android fills a marked paint device over the canvas bounds. Only imported
+    // generators retain a separate tile and repeat it when the canvas expands.
+    if (layer.kind != LayerKind::Pattern) {
+        commitLayerAt(index, repeatPattern(tile, width, height, m_current.width, m_current.height));
+        return true;
+    }
     const Pixel dimensions = Pixel(width << 16 | height);
     if (layer.pattern && layer.argument == dimensions && *tile == *layer.pattern) return true;
     auto next = m_current;
     auto &destination = next.layers[index];
-    destination.kind = LayerKind::Pattern;
     destination.argument = dimensions;
     destination.pattern = std::move(tile);
     destination.image.reset();

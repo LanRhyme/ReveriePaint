@@ -519,7 +519,10 @@ JNIEXPORT jlongArray BRIDGE(metadata)(JNIEnv *env, jobject)
                           (jlong(255 - layer.maskOpacity) << MaskTransparencyShift);
         // A paint node has no argument. Its paper color is a read-only hint, never a project property.
         if (layer.background) values[count++] = jint(doc.backgroundColor);
-        else values[count++] = layer.kind == LayerKind::Clone ? doc.indexOf(layer.sourceId) : jint(layer.argument);
+        else if (layer.kind == LayerKind::PaintedFill) {
+            // The picker reads the raw origin. The project still needs the remembered fill below it.
+            values[count++] = jlong((uint64_t(layer.image->pixel(0, 0)) << 32) | layer.argument);
+        } else values[count++] = layer.kind == LayerKind::Clone ? doc.indexOf(layer.sourceId) : jint(layer.argument);
     }
     values[count++] = doc.storedSelectionRevision;
     auto array = env->NewLongArray(count);

@@ -31,6 +31,8 @@ data class LayerInfo @JvmOverloads constructor(
     val isBackground: Boolean = false,
     val uuid: String? = null,
     val colorLabel: Int = 0,
+    /** Raw pixel (0, 0) for the color picker, separate from the project's remembered fill. */
+    val paintedFillColor: Int? = null,
 )
 
 data class SelectionRect(
@@ -279,7 +281,8 @@ object ReverieCoreBridge {
         val layers = List((data.size - 11) / 3) { index ->
             val attributes = data[11 + index * 3]
             val flags = attributes.toInt()
-            val value = data[12 + index * 3].toInt()
+            val payload = data[12 + index * 3]
+            val value = payload.toInt()
             // Keep the derived paper color out of LayerNode. Paint arguments must stay zero in ORA and REVP.
             val argument = if (flags and BACKGROUND != 0) {
                 backgroundColor = value.takeIf { it ushr 24 == 255 }
@@ -309,6 +312,7 @@ object ReverieCoreBridge {
                 ),
                 flags and REFERENCE != 0, flags and BACKGROUND != 0, layerUuid(index),
                 (attributes ushr LABEL_SHIFT).toInt() and 15,
+                if (kind == LayerKind.PaintedFill) (payload ushr 32).toInt() else null,
             )
         }
         return DocumentInfo(

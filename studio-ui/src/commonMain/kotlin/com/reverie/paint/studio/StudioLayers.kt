@@ -667,7 +667,8 @@ private fun StudioLayerColor(
     val background = layer.isBackground
     val original = when {
         background -> layer.backgroundColor ?: return
-        layer.node.kind == LayerKind.Fill || layer.node.kind == LayerKind.PaintedFill -> layer.node.argument
+        layer.node.kind == LayerKind.Fill -> layer.node.argument
+        layer.node.kind == LayerKind.PaintedFill -> layer.paintedFillColor ?: layer.node.argument
         layer.node.kind == LayerKind.Pattern -> Color.White.toArgb()
         else -> return
     }
@@ -683,7 +684,7 @@ private fun StudioLayerColor(
             onConfirm = { chosen ->
                 val argb = chosen.toArgb()
                 val current = state.document
-                // Confirming the remembered color also replaces a pattern or painted pixels with a solid fill.
+                // Confirming the displayed color also replaces a pattern or painted pixels with a solid fill.
                 val changed = argb != original || (!background && layer.node.kind != LayerKind.Fill)
                 if (!state.busy && current.active == index && current.current == layer &&
                     (background || current.unlocked(index)) && changed

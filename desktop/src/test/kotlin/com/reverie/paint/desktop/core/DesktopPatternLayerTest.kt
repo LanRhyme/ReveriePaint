@@ -20,7 +20,7 @@ class DesktopPatternLayerTest {
 
     @AfterTest fun close() = Core.closeDocument()
 
-    private fun create() {
+    private fun createFill() {
         assertTrue(Core.newDocument(67, 5, 0))
         assertTrue(Core.editNode(0, NodeAction.AddFill, blue, "Fill"))
         assertNull(Core.fillLayerPattern(1))
@@ -36,15 +36,66 @@ class DesktopPatternLayerTest {
         assertEquals(3, node.patternWidth)
         assertEquals(2, node.patternHeight)
         assertContentEquals(tile, Core.fillLayerPattern(1))
+        checkRepeat(width, height, tile)
+    }
+
+    private fun checkRepeat(width: Int, height: Int, source: IntArray) {
         val rendered = IntArray(width * height)
         assertTrue(Core.render(rendered))
         // The repeat period crosses the native 64-pixel tile boundary.
-        val expected = IntArray(rendered.size) { tile[(it / width % 2) * 3 + it % width % 3] }
+        val expected = IntArray(rendered.size) { source[(it / width % 2) * 3 + it % width % 3] }
+        assertContentEquals(expected, rendered)
+        assertTrue(Core.readLayer(1, rendered))
         assertContentEquals(expected, rendered)
     }
 
+    @Test fun tilingReplacesTheEntireFillAndKeepsThePixelsEditableAcrossHistory() {
+        createFill()
+        assertTrue(Core.setLayerColorLabel(1, 3))
+        assertTrue(Core.setSelection(61, 0, 5, 5))
+        val solid = Core.info()
+        val source = tile.copyOf()
+        assertTrue(Core.setFillLayerPattern(1, 3, 2, source))
+        source.fill(0)
+        val tiled = Core.info()
+        val layer = solid.layers[1]
+        val paintedLayer = layer.copy(node = layer.node.copy(kind = LayerKind.PaintedFill), paintedFillColor = red)
+        assertEquals(paintedLayer, tiled.layers[1])
+        assertEquals(solid.selection, tiled.selection)
+        assertEquals(solid.undoCount + 1, tiled.undoCount)
+        assertNull(Core.fillLayerPattern(1))
+        checkRepeat(67, 5, tile)
+
+        assertTrue(Core.beginStroke(64.5f, 2.5f, 1f, blue, 3f, Core.ROUND))
+        assertTrue(Core.endStroke())
+        val painted = Core.info()
+        assertEquals(tiled.layers, painted.layers)
+        assertEquals(blue, Core.pick(64, 2))
+        assertEquals(0, Core.pick(1, 2))
+        val replacement = tile.reversedArray()
+        assertTrue(Core.setFillLayerPattern(1, 3, 2, replacement))
+        val replaced = Core.info()
+        assertEquals(paintedLayer.copy(paintedFillColor = 0), replaced.layers[1])
+        assertEquals(tiled.undoCount + 2, replaced.undoCount)
+        assertNull(Core.fillLayerPattern(1))
+        checkRepeat(67, 5, replacement)
+
+        assertTrue(Core.undo())
+        assertEquals(painted.copy(redoCount = 1), Core.info())
+        assertEquals(blue, Core.pick(64, 2))
+        assertTrue(Core.undo())
+        assertEquals(tiled.copy(redoCount = 2), Core.info())
+        checkRepeat(67, 5, tile)
+        assertTrue(Core.undo())
+        assertEquals(solid.copy(redoCount = 3), Core.info())
+        assertEquals(blue, Core.pick(0, 0))
+        repeat(3) { assertTrue(Core.redo()) }
+        assertEquals(replaced, Core.info())
+        checkRepeat(67, 5, replacement)
+    }
+
     @Test fun replacingAndRemovingThePatternPreservesLayerIdentityAndUndoData() {
-        create()
+        importPatternGenerator(67, 5)
         val original = Core.info()
         val input = tile.copyOf()
         assertTrue(Core.setFillLayerPattern(1, 3, 2, input))
@@ -61,7 +112,8 @@ class DesktopPatternLayerTest {
         assertEquals(first.undoCount + 1, second.undoCount)
         assertTrue(Core.editNode(1, NodeAction.SetFill, blue))
         val solid = Core.info()
-        assertEquals(original.layers, solid.layers)
+        val layer = original.layers[1]
+        assertEquals(layer.copy(node = layer.node.copy(kind = LayerKind.Fill, argument = blue)), solid.layers[1])
         assertNull(Core.fillLayerPattern(1))
         assertEquals(blue, Core.pick(0, 0))
         assertTrue(Core.undo())
@@ -70,6 +122,7 @@ class DesktopPatternLayerTest {
         checkPattern(67, 5)
         assertTrue(Core.undo())
         assertEquals(original.copy(redoCount = 3), Core.info())
+        assertContentEquals(intArrayOf(blue), Core.fillLayerPattern(1))
         assertTrue(Core.redo())
         assertTrue(Core.redo())
         assertTrue(Core.redo())
@@ -77,7 +130,7 @@ class DesktopPatternLayerTest {
     }
 
     @Test fun canvasTransformsKeepTheVisiblePhaseEvenAcrossPartialRepeats() {
-        create()
+        importPatternGenerator(67, 5)
         assertTrue(Core.setFillLayerPattern(1, 3, 2, tile))
         fun verify(w: Int, h: Int, at: (Int, Int) -> Int) {
             val pixels = IntArray(w * h)
@@ -102,7 +155,7 @@ class DesktopPatternLayerTest {
     }
 
     @Test fun resizeRetilesFromTheCanvasOriginUntilRasterized() {
-        create()
+        importPatternGenerator(67, 5)
         assertTrue(Core.setFillLayerPattern(1, 3, 2, tile))
         assertTrue(Core.resizeCanvas(71, 7, 0, 0))
         checkPattern(71, 7)
@@ -128,7 +181,16 @@ class DesktopPatternLayerTest {
     }
 
     @Test fun invalidTilesAndProtectedTargetsLeaveThePatternAndHistoryUntouched() {
-        create()
+        importPatternGenerator(67, 5)
+        checkRejectedChanges(tile)
+    }
+
+    @Test fun invalidTilesAndProtectedTargetsLeaveThePaintedFillAndHistoryUntouched() {
+        createFill()
+        checkRejectedChanges(null)
+    }
+
+    private fun checkRejectedChanges(storedTile: IntArray?) {
         assertTrue(Core.setFillLayerPattern(1, 3, 2, tile))
         val before = Core.info()
         for (index in listOf(-1, 0, 2)) {
@@ -143,7 +205,10 @@ class DesktopPatternLayerTest {
             val protected = Core.info()
             assertFalse(Core.setFillLayerPattern(1, 1, 1, intArrayOf(red)))
             assertEquals(protected, Core.info())
-            assertContentEquals(tile, Core.fillLayerPattern(1))
+            assertContentEquals(storedTile, Core.fillLayerPattern(1))
+            val pixels = IntArray(67 * 5)
+            assertTrue(Core.readLayer(1, pixels))
+            assertContentEquals(IntArray(pixels.size) { tile[it / 67 % 2 * 3 + it % 67 % 3] }, pixels)
         }
         assertTrue(Core.setLayerVisible(1, false))
         checkRejected()

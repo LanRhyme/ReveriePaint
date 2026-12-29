@@ -27,7 +27,8 @@ class DesktopPaintedFillTest {
 
     private fun frame() = ByteArray(Core.info().width * 4).also { assertTrue(Core.renderFrame(it)) }
 
-    private fun LayerInfo.painted() = copy(node = node.copy(kind = LayerKind.PaintedFill))
+    private fun LayerInfo.painted(origin: Int = red) =
+        copy(node = node.copy(kind = LayerKind.PaintedFill), paintedFillColor = origin)
 
     @Test fun firstStrokeAndEraserShareTheFillIdentityAndUndoRestoresTheSolid() {
         create()
@@ -163,7 +164,7 @@ class DesktopPaintedFillTest {
         assertTrue(Core.applyLayersTransform(targets, bounds, 1f, 0f, 1f, 1f, 0f, true))
         val after = Core.info()
         assertEquals(before.undoCount + 1, after.undoCount)
-        assertEquals(before.layers[1].painted(), after.layers[1])
+        assertEquals(before.layers[1].painted(0), after.layers[1])
         assertEquals(before.layers[2], after.layers[2])
         assertContentEquals(intArrayOf(0, red, red, red, red), pixels())
         assertContentEquals(intArrayOf(0, 0, blue, 0, 0), pixels(2))
@@ -187,7 +188,7 @@ class DesktopPaintedFillTest {
         assertTrue(Core.clearLayerAt(1))
         val cleared = Core.info()
         assertEquals(0, cleared.active)
-        assertEquals(before.layers[1].painted(), cleared.layers[1])
+        assertEquals(before.layers[1].painted(0), cleared.layers[1])
         assertContentEquals(IntArray(5), pixels())
         assertTrue(Core.undo())
         assertEquals(before.copy(redoCount = 1), Core.info())
@@ -233,6 +234,7 @@ class DesktopPaintedFillTest {
         assertTrue(Core.setLayerLocked(2, true))
         pixelEditsStayDisabled()
         assertTrue(Core.setLayerLocked(2, false))
+        importPatternGenerator(5, 1)
         assertTrue(Core.setFillLayerPattern(1, 2, 1, intArrayOf(red, blue)))
         pixelEditsStayDisabled()
         assertContentEquals(intArrayOf(red, blue, red, blue, red), pixels())

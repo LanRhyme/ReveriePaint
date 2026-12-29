@@ -3,6 +3,7 @@ package com.reverie.paint.desktop.files
 
 import com.reverie.paint.desktop.core.LayerInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.desktop.core.importPatternGenerator
 import com.reverie.paint.document.JdkProjectXml
 import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerAlpha
@@ -34,6 +35,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.json.JSONObject
 import org.w3c.dom.Element
@@ -50,8 +52,7 @@ class DocumentFilesTest {
     @Test
     fun `ORA stores the full pattern beyond canvas bounds and rejects conflicting projections`() {
         val tile = intArrayOf(-1, 0, 0x80ff0000.toInt(), -2, -3, -4)
-        assertTrue(Core.newDocument(2, 1, 0))
-        assertTrue(Core.editNode(0, NodeAction.AddFill, -1, "Pattern"))
+        importPatternGenerator(2, 1)
         assertTrue(Core.setFillLayerPattern(1, 3, 2, tile))
         val file = directory.resolve("repeat.ora")
         DocumentFiles.save(file)
@@ -91,8 +92,7 @@ class DocumentFilesTest {
     @Test
     fun `REVP generator retains the complete tile and validates its raster backup before overwrite`() {
         val tile = intArrayOf(-1, 0, 0x80ff0000.toInt(), -2, -3, -4)
-        assertTrue(Core.newDocument(2, 1, 0))
-        assertTrue(Core.editNode(0, NodeAction.AddFill, -1, "Pattern"))
+        importPatternGenerator(2, 1)
         assertTrue(Core.setFillLayerPattern(1, 3, 2, tile))
         val file = directory.resolve("small.revp")
         DocumentFiles.save(file)
@@ -165,8 +165,7 @@ class DocumentFilesTest {
 
     @Test
     fun `oversized inline patterns keep the prior REVP intact and still save to ORA`() {
-        assertTrue(Core.newDocument(2, 1, 0))
-        assertTrue(Core.editNode(0, NodeAction.AddFill, -1, "Noise"))
+        importPatternGenerator(2, 1)
         val file = directory.resolve("prior.revp")
         DocumentFiles.save(file)
         val before = file.readBytes()
@@ -179,6 +178,56 @@ class DocumentFilesTest {
         DocumentFiles.save(full)
         assertTrue(DocumentFiles.open(full))
         assertContentEquals(tile, Core.fillLayerPattern(1))
+
+        // A painted fill has no inline source. Only its two visible pixels need to fit in REVP.
+        assertTrue(Core.editNode(1, NodeAction.SetFill, -1))
+        assertTrue(Core.setFillLayerPattern(1, 800, 800, tile))
+        val cropped = directory.resolve("cropped.revp")
+        DocumentFiles.save(cropped)
+        assertTrue(DocumentFiles.open(cropped))
+        assertNull(Core.fillLayerPattern(1))
+        assertContentEquals(tile.copyOf(2), readPixels(1))
+    }
+
+    @Test
+    fun `tiled fills save only painted pixels and stay editable after reopening ORA and REVP`() {
+        val blue = 0xff0000ff.toInt()
+        val tile = intArrayOf(-1, 0, 0x80ff0000.toInt(), 0, -1, 0xff00ff00.toInt())
+        val tiled = IntArray(21) { tile[it / 7 % 2 * 3 + it % 7 % 3] }
+        for (extension in listOf("ora", "revp")) {
+            assertTrue(Core.newDocument(7, 3, 0))
+            assertTrue(Core.editNode(0, NodeAction.AddFill, blue, "Tiles"))
+            assertTrue(Core.setFillLayerPattern(1, 3, 2, tile))
+            val file = directory.resolve("tiled.$extension")
+            fun roundTrip(expected: IntArray) {
+                DocumentFiles.save(file)
+                ZipFile(file).use { zip ->
+                    assertNull(zip.getEntry("data/pattern1.png"))
+                    if (extension == "revp") {
+                        val tree = JdkProjectXml.read(zip.readEntry("layers.xml"), "layers")
+                        assertTrue(tree.nodes("generatorlayer").isEmpty())
+                        val layer = tree.nodes("paintlayer").single { it.getAttribute("name") == "Tiles" }
+                        assertEquals("1", layer.getAttribute("is_fill"))
+                        assertEquals(blue.toUInt().toString(), layer.getAttribute("fill_color"))
+                    }
+                }
+                assertTrue(Core.newDocument(1, 1))
+                assertTrue(DocumentFiles.open(file))
+                assertEquals(LayerNode(LayerKind.PaintedFill, argument = blue), Core.info().layers[1].node)
+                assertNull(Core.fillLayerPattern(1))
+                assertContentEquals(expected, readPixels(1))
+            }
+            roundTrip(tiled)
+            assertTrue(Core.beginStroke(3.5f, 1.5f, 1f, blue, 3f, Core.ROUND))
+            assertTrue(Core.endStroke())
+            val painted = readPixels(1)
+            assertEquals(blue, painted[10])
+            assertEquals(tiled[7], painted[7])
+            roundTrip(painted)
+            assertTrue(Core.resizeCanvas(10, 5, 0, 0))
+            val expanded = IntArray(50) { if (it / 10 < 3 && it % 10 < 7) painted[it / 10 * 7 + it % 10] else 0 }
+            assertContentEquals(expanded, readPixels(1))
+        }
     }
 
     @Test
