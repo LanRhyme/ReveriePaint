@@ -145,7 +145,7 @@ bool Document::resolveNodes(bool editing)
     for (int i = int(layers.size()) - 1; i >= 0; --i) {
         auto &layer = layers[i];
         if (layer.depth < 0 || layer.depth > maxDepth || layer.depth > MaxDepth ||
-            (layer.kind != LayerKind::Paint && layer.alphaLocked)) return false;
+            (!layer.supportsPixelEdits() && layer.alphaLocked)) return false;
         maxDepth = layer.depth + int(layer.kind == LayerKind::Group);
         layer.clipBase = layer.clipEnd = -1;
         if (i != active) layer.maskSelected = false;

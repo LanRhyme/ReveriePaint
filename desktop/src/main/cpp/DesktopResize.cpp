@@ -254,6 +254,11 @@ bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY
     };
     for (auto &layer : next.layers) {
         if (layer.kind == LayerKind::Pattern) translatePattern(layer, offsetX, offsetY);
+        // A newly created solid covers only the old document. Exposed margins must
+        // match a marked paint layer reopened from REVP, including a pure translation.
+        if (layer.kind == LayerKind::Fill && (overlap.w < width || overlap.h < height)) {
+            layer.kind = LayerKind::PaintedFill;
+        }
         if (!layer.storesPixels()) continue;
         layer.image = move(*layer.image, 0);
         if (layer.mask) layer.mask = move(*layer.mask, layer.maskDefaultBlack ? 0xff000000u : 0xffffffffu);

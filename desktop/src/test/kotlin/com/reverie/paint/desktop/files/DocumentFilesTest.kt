@@ -190,6 +190,28 @@ class DocumentFilesTest {
     }
 
     @Test
+    fun `solid fill canvas margins agree before and after reopening either format`() {
+        val blue = 0xff0000ff.toInt()
+        for (extension in listOf(null, "ora", "revp")) {
+            assertTrue(Core.newDocument(3, 2, 0))
+            assertTrue(Core.editNode(0, NodeAction.AddFill, blue, "Solid"))
+            if (extension != null) {
+                val file = directory.resolve("solid.$extension")
+                DocumentFiles.save(file)
+                assertTrue(DocumentFiles.open(file))
+            }
+            val original = Core.info()
+            assertTrue(Core.resizeCanvas(5, 4, 1, 1))
+            assertContentEquals(IntArray(20) { if (it / 5 in 1..2 && it % 5 in 1..3) blue else 0 }, readPixels(1))
+            assertEquals(LayerKind.PaintedFill, Core.info().layers[1].node.kind)
+            assertTrue(Core.undo())
+            assertEquals(original.copy(redoCount = 1), Core.info())
+            assertTrue(Core.resizeCanvas(3, 2, -1, 0))
+            assertContentEquals(intArrayOf(blue, blue, 0, blue, blue, 0), readPixels(1))
+        }
+    }
+
+    @Test
     fun `tiled fills save only painted pixels and stay editable after reopening ORA and REVP`() {
         val blue = 0xff0000ff.toInt()
         val tile = intArrayOf(-1, 0, 0x80ff0000.toInt(), 0, -1, 0xff00ff00.toInt())
@@ -238,16 +260,22 @@ class DocumentFilesTest {
             assertTrue(Core.editNode(0, NodeAction.AddFill, red, "Wash"))
             assertTrue(Core.editNode(1, NodeAction.AddAdjustment, LayerAdjustment.Invert.encode(), "Invert"))
             assertTrue(Core.editNode(2, NodeAction.Rasterize))
+            assertTrue(Core.setLayerAlphaLocked(1, true))
             val path = directory.resolve("filtered.$extension")
             repeat(2) {
                 DocumentFiles.save(path)
                 assertTrue(Core.newDocument(5, 5))
                 assertTrue(DocumentFiles.open(path))
-                val node = Core.info().layers[1].node
+                val layer = Core.info().layers[1]
+                assertTrue(layer.alphaLocked)
+                assertFalse(layer.locked)
+                assertFalse(Core.clearLayerAt(1))
+                val node = layer.node
                 assertEquals(LayerKind.PaintedFill, node.kind)
                 assertEquals(red, node.argument)
                 assertTrue(readPixels(1).all { it == 0xff00ffff.toInt() })
             }
+            assertTrue(Core.setLayerAlphaLocked(1, false))
             assertTrue(Core.editNode(1, NodeAction.SetFill, red))
             assertTrue(readPixels(1).all { it == red })
             assertTrue(Core.undo())

@@ -783,7 +783,7 @@ bool DesktopRaster::setLayerAlphaLocked(int index, bool locked)
 {
     if (painting() || !hasLayer(index)) return false;
     const auto &layer = m_current.layers[index];
-    if (layer.background || layer.kind != LayerKind::Paint) return false;
+    if (layer.background || !layer.supportsPixelEdits()) return false;
     if (layer.alphaLocked == locked) return true;
     if (locked && layer.textJson) return false;
     auto next = m_current;

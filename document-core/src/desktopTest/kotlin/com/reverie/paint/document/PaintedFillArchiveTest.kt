@@ -41,13 +41,29 @@ class PaintedFillArchiveTest {
         check(ImageIO.write(image, "png", it))
     }.toByteArray()
 
-    private fun save(format: RasterFormat) {
+    private fun save(format: RasterFormat, document: RasterDocument = this.document) {
         ZipOutputStream(file.outputStream()).use { zip ->
             codec.writeManifest(zip, format, document)
             val offset = if (format == REVP) 1 else 0
             if (offset == 1) zip.entry(format.layerPath(0), png(-1, -1))
             zip.entry(format.layerPath(offset), png(-1, -1))
             zip.entry(format.layerPath(offset + 1), png(color, 0))
+        }
+    }
+
+    @Test fun alphaLockRoundTripsForBothPaintFillKindsButNeverForGenerators() {
+        val locked = document.copy(layers = document.layers.map { it.copy(alphaLocked = true) })
+        for (format in listOf(ORA, REVP)) {
+            save(format, locked)
+            codec.open(file).use { zip ->
+                val layers = codec.readManifest(zip, format).document.layers
+                assertEquals(listOf(true, true), layers.map { it.alphaLocked })
+                assertTrue(layers.none { it.locked })
+            }
+        }
+        val generator = painted.copy(alphaLocked = true, node = LayerNode(LayerKind.Pattern, argument = (1 shl 16) or 1))
+        assertFailsWith<ProjectFormatException> {
+            codec.limits.validate(document.copy(layers = listOf(solid, generator)))
         }
     }
 

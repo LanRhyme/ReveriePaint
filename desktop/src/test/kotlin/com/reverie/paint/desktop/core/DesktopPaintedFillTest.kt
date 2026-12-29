@@ -201,12 +201,45 @@ class DesktopPaintedFillTest {
         assertContentEquals(IntArray(5), pixels())
     }
 
+    @Test fun alphaLockFollowsTheFillAcrossBrushAndPatternChanges() {
+        create(3)
+        val partial = 0x40ff0000
+        assertTrue(Core.editNode(1, SetFill, partial))
+        assertTrue(Core.setLayerAlphaLocked(1, true))
+        val solid = Core.info()
+        fun dab() {
+            val before = Core.info()
+            assertFalse(Core.clearLayer())
+            assertFalse(Core.beginStroke(1.5f, .5f, 1f, -1, 10f, Core.ERASER))
+            assertEquals(before, Core.info())
+            assertTrue(Core.beginStroke(1.5f, .5f, 1f, 0x800000ff.toInt(), 10f, Core.ROUND))
+            assertTrue(Core.endStroke())
+            assertTrue(Core.info().layers[1].alphaLocked)
+        }
+        dab()
+        assertEquals(LayerKind.PaintedFill, Core.info().layers[1].node.kind)
+        assertContentEquals(IntArray(3) { 0x407f0080 }, pixels())
+        assertTrue(Core.undo())
+        assertEquals(solid.copy(redoCount = 1), Core.info())
+        assertTrue(Core.redo())
+
+        val tile = intArrayOf(0, partial, red)
+        assertTrue(Core.setFillLayerPattern(1, 3, 1, tile))
+        assertContentEquals(tile, pixels())
+        dab()
+        assertContentEquals(intArrayOf(0, 0x407f0080, 0xff7f0080.toInt()), pixels())
+        assertTrue(Core.undo())
+        assertContentEquals(tile, pixels())
+        assertTrue(Core.setLayerAlphaLocked(1, false))
+        assertTrue(Core.clearLayer())
+        assertContentEquals(IntArray(3), pixels())
+    }
+
     @Test fun fillEditsDoNotEnablePaintOnlyActionsOrOverrideGroupLocksOrPatternProtection() {
         create()
         fun paintOnlyActionsStayDisabled() {
             val before = Core.info()
             val id = before.layers[1].id
-            assertFalse(Core.setLayerAlphaLocked(1, true))
             assertFalse(Core.editNode(1, AddMask))
             assertFalse(Core.editNode(1, Clone))
             assertFalse(Core.setReferenceLayer(id, true))
@@ -235,6 +268,7 @@ class DesktopPaintedFillTest {
         pixelEditsStayDisabled()
         assertTrue(Core.setLayerLocked(2, false))
         importPatternGenerator(5, 1)
+        assertFalse(Core.setLayerAlphaLocked(1, true))
         assertTrue(Core.setFillLayerPattern(1, 2, 1, intArrayOf(red, blue)))
         pixelEditsStayDisabled()
         assertContentEquals(intArrayOf(red, blue, red, blue, red), pixels())
