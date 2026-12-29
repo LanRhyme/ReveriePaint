@@ -55,7 +55,7 @@ A `ui/home/SettingsPage` 与 S `home/HomeSettings` 共用 `SettingsShell`、搜�
 |---|---|---|---|
 | 通用 | 语言、默认页、返回首页前询问保存、自动保存间隔和副本数、提示、恢复历史、渲染调度、撤销上限。D `DesktopController.guard`、`DesktopSession`、`DesktopStrokePreview`、`Main` | 关闭询问会先保存再返回首页。自动保存写恢复副本。缺延时摄影开关、质量、分辨率、间隔和帧上限 | SettingsLanguageSceneTest、DesktopSessionTest、DesktopStrokePreviewTest |
 | 主题 | 明暗/跟随系统、对比度、风格、强调色、画布底色、壁纸导入/清除/透明度/模糊/缩放/蒙版、底栏毛玻璃、动画速度、三组动态背景及作品取色。S `SettingsAppearance`，D `DesktopAppearance`、`DesktopHomeShader` | 系统取色、节日特效未接。毛玻璃限支持的底栏，动态背景有慢帧监测，未移植移动端电量策略 | SettingsNavigationSceneTest、DesktopAppearanceTest、DesktopWallpaperTest、DesktopHomeShaderTest |
-| 主题 → 开启波纹 | D `DesktopCanvasStage` 在画廊与工作区之间调用 RevoUI 0.1.1 `RevoWaveReveal`。画廊和画室传入卡片坐标，新建页从窗口高度 85% 处展开，快捷创建不播放进入波纹。返回先截取画布，再释放文档。画廊网格保留，隐藏时暂停背景动效及文件扫描。等待首帧时共用 Android 的 `WaveFront.gathering` 和粒子绘制，超过 600 ms 显示 `WaveLoadingHint` | A `DistortionWaveHost` 使用 AGSL，桌面由 RevoUI 的 SkSL 管线绘制。着色器不可用时库内降级。返回画廊时按作品路径读取当前网格的测量结果。卡片不可见时沿用原位置，原位置也越界时回落中心。关闭波纹时保留普通转场，关闭全部动效时直接切换 | DesktopCanvasWaveTest、DesktopGalleryScanTest、DesktopSessionTest、GallerySceneTest、HomeDashboardSceneTest |
+| 主题 → 开启波纹 | D `DesktopCanvasStage` 在画廊与工作区之间调用 RevoUI 0.1.2 `RevoWaveReveal`。画廊和画室传入卡片坐标，新建页从窗口高度 85% 处展开，快捷创建不播放进入波纹。返回先截取画布，再释放文档。画廊网格保留，隐藏时暂停背景动效及文件扫描。等待首帧时共用 Android 的 `WaveFront.gathering` 和粒子绘制，超过 600 ms 显示 `WaveLoadingHint` | A `DistortionWaveHost` 使用 AGSL，桌面由 RevoUI 的 SkSL 管线绘制。着色器不可用时库内降级。返回画廊时按作品路径读取当前网格的测量结果。卡片不可见时沿用原位置，原位置也越界时回落中心。关闭波纹时保留普通转场，关闭全部动效时直接切换 | DesktopCanvasWaveTest、DesktopGalleryScanTest、DesktopSessionTest、GallerySceneTest、HomeDashboardSceneTest |
 | 界面与布局 | 贴边、网格、界面/字体/绘画缩放、圆角、透明度、滑块、图层行高、继承透明度、选区遮罩、状态栏、撤销提示与历史条、布局预设和快捷键。S `LayoutPreferences`、`StudioWorkspace` | 专业、贴边、悬浮分别保留。悬浮配置仅该模式生效，其余模式搜索定位到选择项。左手选项限贴边。贴边和悬浮模式可固定与拖动绘画面板 | StudioFloatingLayoutSceneTest、StudioLayoutsSceneTest、DesktopLayoutsTest |
 | 手写笔与按键 | 速度模拟、强度、全局曲线预设/自定义/试画/清除、压感平滑、笔刷与橡皮光标、取色放大镜和偏移。S `SettingsPressureCurveEditor` 与 D `StrokeSamples` 共用压力输入计算，试笔切换同步全局偏好 | AWT 鼠标原始输入固定 100%。没有新增硬件压感、倾斜、笔尖校准、厂商/音量键、仅手指模拟、手写音效或预测 | SettingsPressureCurveSceneTest、PressureTestInkTest、StrokeSamplesTest |
 | 隐私与高级 | 清除已载入的参考图，开发者选项显示系统/引擎、预览诊断并复制或保存、开关性能标尺。D `DesktopDiagnostics`、`DesktopPerformanceHud` | 不删除原图。标尺默认关，显示瓦片渲染帧率、耗时及 JVM 堆，不等于屏幕刷新率或原生内存。Android 遥测、缓存和调试实验另有边界 | SettingsStorageSceneTest、DesktopTileMeterTest、DesktopSessionTest |
@@ -742,7 +742,7 @@ Linux 桌面四模块共 1,373 项，Android 三个共享模块共 471 项宿主
 - 独立 RevoUI 分支 feat/canvas-wave-lifecycle 的 9ec60a8 保留原方法，新增 RevoWaveLaunch 重载。以同一帧时钟的起点接续蓄力。主线程仍等待画面就绪，超过蓄力时长后从扫屏起点开始，保留蓄力粒子相位。RevoWaveLaunchTest 用两倍像素密度验证卡片两端分别偏移卡宽和卡高的 15%，卡片与返回位置不变。CanvasWaveLaunchTest 在可控时钟下比较直接进入和预先蓄力 800 毫秒，后者从挂载到工具可见缩短超过 100 毫秒。
 - de6b91640 让 Android 与桌面共享入场方向、缩放和弹簧。波前清屏后顶部、工具、浮动滑杆分别延迟 0、45、85 毫秒，快速动效延迟减半。贴边的滑杆跟随工具轨，专业工作区保持独立。禁用动效时直接显示。隐藏工具栏不接收点击。
 - 首轮场景加载失败，JVM 报告 PaintingRailsKt 含非法匿名方法名。移除内联 key 里的提前返回，使用条件组合。再次测试发现离屏场景的绘制线程与延迟回调互相等锁，已保留线程记录并终止该测试进程。改为同一帧时钟的延迟动画后，工具栏、弹窗、渐变和全量共享界面回归通过。
-- 日常构建仍使用发布版 RevoUI 0.1.1，采用卡片中心与组件自身的蓄力计时。完整的触点、蓄力衔接、清屏通知和软件渲染优化要求通过 `-PrevoUiPath` 指向含新接口的源码检出，详见[桌面构建说明](../architecture/DESKTOP.md#构建)。两个仓库的分支均仅在本地提交。
+- 当时的日常构建使用发布版 RevoUI 0.1.1，采用卡片中心与组件自身的蓄力计时。完整的触点、蓄力衔接、清屏通知和软件渲染优化要求通过 `-PrevoUiPath` 指向含新接口的源码检出，详见[桌面构建说明](../architecture/DESKTOP.md#构建)。两个仓库的分支均仅在本地提交。
 
 ### 软件渲染与实窗取帧
 
@@ -904,6 +904,14 @@ Android 主线 `dae49a3b` 的 BrushStudioTips 在预览时按二的幂降低采�
 - **多边形与历史**。对照主分支 PaintingPage、PaintViewModelSelection。原先画到一半打开的历史面板仍能点，但会话层丢弃了所有操作。现在用当前文档快照和选区版本核对草稿，历史操作成功后保留顶点和可撤销的分段。换图、画布尺寸变化和失效回调不得接续。快捷键仍不能在草稿中误存或反选上一次的选区。
 - **实窗与文件**。使用有两个已存选区的 ORA，切到多边形增加模式，先开历史再点三个顶点。将第一条改名为 `a1` 并载入，删除第二条，关闭面板。按 Enter 后矩形和三角形同时在选区内，撤销只保留矩形，重做恢复组合。两端保存的文件只含原第一条的标识与灰度蒙版，两个图层及合成图与原作逐像素相同。画面中的斜纹、虚线、输入光标和文字存在跨系统差异。
 - **验证**。33 对导入截图、16 对选区截图和导航通过检查。发布版定向测试通过。联调版 Linux 桌面及共享模块通过 1,986 项，Wine64 通过 916 项，符号链接限制跳过 3 项。Android 共享模块宿主测试通过 605 项，应用单测通过 2,980 项、跳过 33 项。国际化、架构、两端 123 项桌面 JNI 和 Android 双 ABI 核对通过。未跑 lint、打包 APK 或实测原生 Windows、Android 真机、数位笔及 GPU。
+
+### 快捷颜色窗收起过程与 RevoUI 0.1.2
+
+- **圆角裁剪**。对照主分支 QuickColorWindow 和 PaintCornerShape。收起时直接用圆形裁剪，宽面板会先变成胶囊形。桌面 `0139fb21c` 改为固定 23 dp 的 RevoSmoothCornerShape。以洋红色底板检查面板内侧 18 像素的点，旧版在收起首帧已经露底。修复后检查开始收起、中途展开和最终收起。Linux 与 Wine64 下的 Windows 包都能在旧版本复现，修正后通过。两种布局的 36 对实窗截图也重新采集，关闭后各自回到初始画面。
+- **联调包**。便携包取自 `0139fb21c` 和 RevoUI `ef256d1`，包含 RevoWaveLaunch。联调版 Linux 桌面和共享模块通过 1,987 项。Wine64 下桌面测试通过 916 项、3 项符号链接用例受限跳过，另有 11 项快捷颜色用例通过。截图索引包括 76 组、2,818 对画面，已检查导航。此前的 Wine64 访问冲突仍未确认根因。
+- **主分支更新**。通过 GitHub 核对主分支从 `dae49a3b` 到 `a7c96e79` 的差异。新提交改动双语更新日志、版本和 RevoUI 依赖。桌面分支 `44f61e81c` 同步 Android 与共享 UI 的 Maven 依赖到 0.1.2，保留本分支的应用版本。发布版提供 RevoWaveReveal，未提供联调版的加载衔接接口。
+- **窄窗复现**。SettingsStorageSceneTest 在 128 × 230 的纵向滚动容器放入带操作区的提示条和本地备份设置。Linux 与 Wine64 使用相同测试分别加载两版发布构件。0.1.1 在 AdaptiveActionRow 把无限高度减为 2,147,483,609，测量宽度 108 时抛出异常。0.1.2 能将操作区移到标题下方，滚到底部并触发恢复备份回调。测试没有执行真实的备份恢复。源码联调版的设置与快捷颜色定向测试也通过。
+- **默认构建**。初次并行构建 APK 和跑应用单测时磁盘用尽，原生库合并失败，54 项测试失败。释放临时编译缓存并分开重跑后，Linux 桌面 918 项、共享桌面 1,069 项、Android 共享宿主 605 项、应用单测 2,980 项通过，应用跳过 33 项。Debug APK 通过完整性与签名检查，包名 `com.reverie.paint`，架构 arm64-v8a。国际化、架构、桌面 JNI 和 Android 双 ABI 检查通过。未运行 lint，未安装 APK，未实测原生 Windows、Android 真机、GPU 和数位笔。
 
 ### 仍需对齐的主分支流程
 
