@@ -21,8 +21,10 @@ import androidx.compose.ui.scene.ComposeScenePointer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
+import com.reverie.paint.model.CompositionGuide
 import com.reverie.paint.model.DragAction
 import com.reverie.paint.model.LassoSubMode
 import com.reverie.paint.model.SelectionShape
@@ -35,6 +37,20 @@ class StudioCanvasTest {
     private inline fun ImageComposeScene.withScene(block: (ImageComposeScene) -> Unit) {
         try { block(this) } finally { close() }
     }
+
+    private fun ImageComposeScene.pixelSampler(): () -> PixelMap {
+        var time = 0L
+        return {
+            Snapshot.sendApplyNotifications()
+            render(time++ * 16_000_000L).close()
+            Snapshot.sendApplyNotifications()
+            render(time++ * 16_000_000L).use { it.toComposeImageBitmap().toPixelMap() }
+        }
+    }
+
+    private fun PixelMap.gridVisible() = (318..482).any { x -> (256..304).any { y ->
+        this[x, y].red in .05f..0.35f
+    } }
 
     private val state = StudioState().apply {
         document = StudioDocument(1024, 640, emptyList(), -1, false, false, false)
@@ -1184,6 +1200,77 @@ class StudioCanvasTest {
         }
     }
 
+    @Test fun filterLibraryAndPreviewRetainSelectionStripesAndBrushOutlineButTransformHidesBoth() {
+        state.tool = StudioTool.Select
+        state.appearance.speed = UiAnimationSpeed.OFF
+        val layer = StudioLayer(1L, "Ink", true, false, 255)
+        state.document = state.document.copy(
+            layers = listOf(layer), active = 0, selection = CanvasArea(392, 240, 160, 160),
+        )
+        var edit by mutableStateOf<StudioCanvasEdit?>(null)
+        var preview by mutableStateOf<ImageBitmap?>(null)
+        val filter = StudioCanvasFilter(state.document, listOf(0), { preview }, {}, {}, {})
+        ImageComposeScene(900, 700, Density(1f), coroutineContext = Dispatchers.Unconfined) {
+            StudioCanvas(state, input, { drawDisplayTiles(tiles, it) }, edit = edit)
+        }.withScene { scene ->
+            val pixels = scene.pixelSampler()
+            // At actual size the selection extends from (330, 270) to (490, 430).
+            fun PixelMap.edge() = (360..460).map { this[it, 270] }
+            pixels()
+            state.viewport.reset(actual = true)
+            val live = pixels()
+            assertTrue(live[290, 350].red < 1f)
+            assertEquals(Color.White, live[450, 350])
+            edit = filter
+            val library = pixels()
+            assertEquals(live[290, 350], library[290, 350])
+            assertEquals(live.edge(), library.edge())
+            filter.select(LayerAdjustment.Invert)
+            preview = ImageBitmap(1024, 640).also {
+                Canvas(it).drawRect(0f, 0f, 1024f, 640f, Paint().apply { color = Color.Yellow })
+            }
+            val adjusted = pixels()
+            assertEquals(Color.Yellow, adjusted[450, 350])
+            assertTrue(adjusted[290, 350].red < 1f)
+            state.tool = StudioTool.Brush
+            val brush = pixels()
+            assertEquals(Color.Yellow, brush[290, 350])
+            assertTrue(brush.edge().any { it.red < .9f })
+            state.tool = StudioTool.Select
+            edit = StudioCanvasTransform(CanvasArea(600, 240, 80, 80), { null }, {}, {}, {})
+            val transform = pixels()
+            assertEquals(Color.White, transform[290, 350])
+            assertTrue(transform.edge().all { it == Color.White })
+            edit = null
+            assertEquals(live.edge(), pixels().edge())
+        }
+    }
+
+    @Test fun filterPreviewKeepsPixelGridAndCompositionGuidesAtHighZoom() {
+        val layer = StudioLayer(1L, "Ink", true, false, 255)
+        state.document = state.document.copy(layers = listOf(layer), active = 0)
+        val bitmap = ImageBitmap(1024, 640)
+        Canvas(bitmap).drawRect(0f, 0f, 1024f, 640f, Paint().apply { color = Color.Black })
+        val filter = StudioCanvasFilter(state.document, listOf(0), { bitmap }, {}, {}, {}, Command.Invert)
+        ImageComposeScene(800, 560, Density(1f), coroutineContext = Dispatchers.Unconfined) {
+            StudioCanvas(state, input, { drawRect(Color.White) }, edit = filter)
+        }.withScene { scene ->
+            val pixels = scene.pixelSampler()
+            pixels()
+            state.viewport.reset(actual = true)
+            repeat(17) { state.viewport.zoom(true) }
+            state.appearance.pixelGridEnabled = true
+            assertTrue(pixels().gridVisible())
+            state.appearance.pixelGridEnabled = false
+            state.guides = StudioGuides(composition = setOf(CompositionGuide.CENTER))
+            val guides = pixels()
+            assertEquals(Color.Black, guides[380, 250])
+            assertTrue((399..401).any { guides[it, 250].red > guides[it, 250].green })
+            state.guides = StudioGuides()
+            assertEquals(Color.Black, pixels()[400, 250])
+        }
+    }
+
     @Test fun selectionStripesStayOutsideSelectionAndFollowOpacityOnlyDuringSelection() {
         state.tool = StudioTool.Select
         state.appearance.speed = UiAnimationSpeed.OFF
@@ -1348,16 +1435,7 @@ class StudioCanvasTest {
                 drawDisplayTiles(frame, it)
             })
         }.withScene { scene ->
-            var time = 0L
-            fun pixels(): PixelMap {
-                Snapshot.sendApplyNotifications()
-                scene.render(time++ * 16_000_000L).close()
-                Snapshot.sendApplyNotifications()
-                return scene.render(time++ * 16_000_000L).use { it.toComposeImageBitmap().toPixelMap() }
-            }
-            fun PixelMap.gridVisible() = (318..482).any { x -> (256..304).any { y ->
-                this[x, y].red in .05f..0.35f
-            } }
+            val pixels = scene.pixelSampler()
             pixels()
             assertTrue(state.viewport.scale < 1f)
             pixels()

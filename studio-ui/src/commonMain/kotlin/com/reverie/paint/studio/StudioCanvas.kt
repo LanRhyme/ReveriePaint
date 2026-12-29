@@ -105,8 +105,8 @@ fun StudioCanvas(
     SideEffect { text.placeholderSize = placeholder?.size ?: IntSize.Zero }
     val measureText = if (state.tool == StudioTool.Measure) rememberTextMeasurer(cacheSize = 2) else null
     val loupeLabel = rememberLoupeLabel(state.sampling.picker)
-    val enclosure = input.enclosePreview?.takeIf { it.document === state.document }
-    val selectionOverlay = rememberSelectionOverlay(state, edit != null, enclosure != null)
+    val enclosure = input.enclosePreview?.takeIf { edit == null && it.document === state.document }
+    val selectionOverlay = rememberSelectionOverlay(state, edit is StudioCanvasTransform, enclosure != null)
     // Confirm the seed immediately, even when the worker has not yet returned a contour.
     val wandFlash = remember(state, input) { mutableStateOf<Offset?>(null) }
     wandFlash.value?.let { seed ->
@@ -198,28 +198,29 @@ fun StudioCanvas(
                     canvas.restore()
                 }
             }
-            if (edit is StudioCanvasFilter) return@withTransform
-            if (flash != null) state.layerFlash.image?.let { mask ->
-                flash.draw(this, mask, IntOffset.Zero, IntSize(width, height))
-            }
+            // Keep the same document-space overlays on the live tiles and the filter's compare frame.
             if (CanvasDecorGeometry.pixelGridDrawn(state.appearance.pixelGridEnabled, scale)) {
                 pixelGrid.draw(drawContext.canvas, viewport, width, height)
             }
-            guides.draw(this, scale, accent, state.guidePanelOpen)
-            if (edit != null) return@withTransform
-            text.box(density, scale)?.let { box ->
-                drawStudioTextOverlay(box, text.guides, IntSize(width, height), accent, placeholder)
+            if (flash != null) state.layerFlash.image?.let { mask ->
+                flash.draw(this, mask, IntOffset.Zero, IntSize(width, height))
             }
-            val gradient = state.gradientDraft
-            if (gradient.active) {
-                drawPaintingGradientHandles(
-                    gradient.start, gradient.end, gradientStops.value, gradient.handle, scale, accent,
-                )
+            if (edit == null) {
+                wandFlash.value?.let { seed ->
+                    drawCircle(Color.White.copy(alpha = .85f), 6.dp.toPx(), seed, style = Stroke(3.dp.toPx()))
+                }
+                text.box(density, scale)?.let { box ->
+                    drawStudioTextOverlay(box, text.guides, IntSize(width, height), accent, placeholder)
+                }
+                val gradient = state.gradientDraft
+                if (gradient.active) {
+                    drawPaintingGradientHandles(
+                        gradient.start, gradient.end, gradientStops.value, gradient.handle, scale, accent,
+                    )
+                }
             }
             selectionOverlay?.draw(this, state, enclosure?.outline(), accent)
-            wandFlash.value?.let { seed ->
-                drawCircle(Color.White.copy(alpha = .85f), 6.dp.toPx(), seed, style = Stroke(3.dp.toPx()))
-            }
+            guides.draw(this, scale, accent, state.guidePanelOpen)
         }
         if (edit != null) return@Canvas
         if (state.quickShape.active) drawQuickShapeHandles(state, accent, panelColor)
