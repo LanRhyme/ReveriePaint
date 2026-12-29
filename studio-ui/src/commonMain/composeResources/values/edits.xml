@@ -5,8 +5,6 @@
     <string name="image_menu">Image</string>
     <string name="layer_duplicate">Duplicate layer</string>
     <string name="layer_merge_down">Merge down</string>
-    <string name="layer_flip_h">Flip layer horizontally</string>
-    <string name="layer_flip_v">Flip layer vertically</string>
     <string name="filter_invert">Invert colors</string>
     <string name="filter_gray">Grayscale</string>
     <string name="filter_blur">Blur</string>

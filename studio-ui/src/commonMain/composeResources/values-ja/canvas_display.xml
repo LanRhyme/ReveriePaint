@@ -10,6 +10,5 @@
     <string name="theme_canvas_grid_title">背景グリッド</string>
     <string name="theme_value_dp">%1$d dp</string>
     <string name="theme_value_percent">%1$d%%</string>
-    <string name="flip_canvas_vertical">キャンバスを上下反転</string>
     <string name="lock_view">ビューをロック</string>
 </resources>

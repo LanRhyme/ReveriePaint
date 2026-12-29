@@ -808,7 +808,6 @@
     <string name="shortcut_def_pan_canvas">Pan Canvas</string>
     <string name="shortcut_def_zoom_in">Zoom In</string>
     <string name="shortcut_def_zoom_out">Zoom Out</string>
-    <string name="shortcut_def_flip_canvas">View Flip Horizontal</string>
     <string name="shortcut_def_save_document">Save</string>
     <string name="shortcut_def_undo">Undo</string>
     <string name="shortcut_def_redo">Redo</string>
@@ -865,7 +864,6 @@
     <string name="shortcut_def_brush_next_preset">Next Brush Preset</string>
     <string name="shortcut_def_zoom_100">Zoom to 100%</string>
     <string name="shortcut_def_fit_canvas">Fit Canvas</string>
-    <string name="shortcut_def_flip_canvas_vertical">Flip View Vertically</string>
     <string name="shortcut_def_view_lock">Lock View Zoom &amp; Rotation</string>
     <string name="shortcut_def_pixel_grid">Pixel Grid</string>
     <string name="shortcut_def_cut">Cut</string>
@@ -4980,8 +4978,6 @@
     <string name="shortcut_def_layer_clip">Toggle clipping</string>
     <string name="shortcut_def_layer_inherit">Toggle inherit alpha</string>
     <string name="shortcut_def_layer_mask_apply">Apply mask</string>
-    <string name="shortcut_def_layer_flip_h">Flip layer horizontally</string>
-    <string name="shortcut_def_layer_flip_v">Flip layer vertically</string>
     <string name="shortcut_def_layer_opacity_inc">Increase layer opacity by 10%</string>
     <string name="shortcut_def_layer_opacity_dec">Decrease layer opacity by 10%</string>
     <string name="shortcut_def_selection_replace">Replace selection</string>

@@ -141,8 +141,8 @@ enum class Command(
     MergeDown("layer_merge_down", Res.string.layer_merge_down, "Ctrl+E"),
     Rasterize("layer_rasterize", Res.string.shortcut_def_layer_rasterize),
     Transform("tool_transform", Res.string.transform_title),
-    FlipLayerH("layer_flip_h", Res.string.layer_flip_h),
-    FlipLayerV("layer_flip_v", Res.string.layer_flip_v),
+    FlipLayerH("layer_flip_h", Res.string.shortcut_def_layer_flip_h),
+    FlipLayerV("layer_flip_v", Res.string.shortcut_def_layer_flip_v),
     Filters("filters", Res.string.canvas_action_filters),
     Tone("desktop_tone", Res.string.tones_title),
     FilterRecentEdit("filter_recent_edit", Res.string.shortcut_def_filter_recent_edit),
@@ -207,8 +207,8 @@ enum class Command(
     RotateRight("rotate_fine_cw", Res.string.shortcut_def_rotate_fine_cw, "6"),
     RotateLeft("rotate_fine_ccw", Res.string.shortcut_def_rotate_fine_ccw, "4"),
     ResetRotation("rotate_reset", Res.string.shortcut_def_rotate_reset),
-    Mirror("flip_canvas", Res.string.mirror),
-    FlipVertical("flip_canvas_vertical", Res.string.flip_canvas_vertical),
+    Mirror("flip_canvas", Res.string.shortcut_def_flip_canvas),
+    FlipVertical("flip_canvas_vertical", Res.string.shortcut_def_flip_canvas_vertical),
     LockView("lock_view", Res.string.lock_view),
     Animation("layer_animation", Res.string.flipbook_open),
     PreviousFrame("anim_prev_frame", Res.string.flipbook_back, ","),
@@ -941,12 +941,11 @@ class StudioState {
         Command.PickLayer, Command.QuickMenu -> document.layers.isNotEmpty() && !typography.active && !gradientDraft.active &&
             !quickShape.active && !shape.active && !lasso.active
         Command.Transform -> transformTargets().isNotEmpty()
-        Command.FlipLayerH, Command.FlipLayerV ->
-            document.editable && document.current?.targetAlphaLocked == false
+        Command.FlipLayerH, Command.FlipLayerV, Command.Clear ->
+            layerShortcutReady() && document.editable && document.current?.targetAlphaLocked == false
         Command.ResizeImage, Command.ResizeCanvas, Command.CanvasCW, Command.CanvasCCW, Command.Crop ->
             document.width > 0 && document.layers.none { it.node.hasText }
         Command.DeleteLayer -> layerShortcutReady() && document.canDeleteCurrentTarget()
-        Command.Clear -> layerShortcutReady() && document.editable && document.current?.targetAlphaLocked == false
         Command.Cut -> document.editable && document.current?.targetAlphaLocked == false
         Command.Tone -> document.editable
         Command.Paste -> document.current != null

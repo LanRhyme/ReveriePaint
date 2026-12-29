@@ -11,4 +11,8 @@
     <string name="shortcut_def_selection_lasso_finish">Finish Multi Lasso</string>
     <string name="shortcut_def_selection_lasso_cancel">Cancel Multi Lasso</string>
     <string name="shortcut_def_selection_erase">Erase selected pixels</string>
+    <string name="shortcut_def_layer_flip_h">Flip layer horizontally</string>
+    <string name="shortcut_def_layer_flip_v">Flip layer vertically</string>
+    <string name="shortcut_def_flip_canvas">View Flip Horizontal</string>
+    <string name="shortcut_def_flip_canvas_vertical">Flip View Vertically</string>
 </resources>

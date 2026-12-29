@@ -511,7 +511,6 @@
     <string name="shortcut_def_pan_canvas">移動畫布</string>
     <string name="shortcut_def_zoom_in">放大畫布</string>
     <string name="shortcut_def_zoom_out">縮小畫布</string>
-    <string name="shortcut_def_flip_canvas">檢視水平翻轉</string>
     <string name="shortcut_def_save_document">儲存</string>
     <string name="shortcut_def_undo">撤銷</string>
     <string name="shortcut_def_redo">重做</string>
@@ -2833,7 +2832,6 @@
     <string name="shortcut_def_brush_next_preset">下一筆刷預設</string>
     <string name="shortcut_def_zoom_100">縮放至 100%</string>
     <string name="shortcut_def_fit_canvas">適應畫布</string>
-    <string name="shortcut_def_flip_canvas_vertical">檢視垂直翻轉</string>
     <string name="shortcut_def_view_lock">固定檢視縮放與旋轉</string>
     <string name="shortcut_def_pixel_grid">畫素網格</string>
     <string name="shortcut_def_cut">剪下</string>
@@ -4832,8 +4830,6 @@
     <string name="shortcut_def_layer_clip">切換剪貼至下方圖層</string>
     <string name="shortcut_def_layer_inherit">切換繼承透明度</string>
     <string name="shortcut_def_layer_mask_apply">套用蒙版</string>
-    <string name="shortcut_def_layer_flip_h">水平翻轉目前圖層</string>
-    <string name="shortcut_def_layer_flip_v">垂直翻轉目前圖層</string>
     <string name="shortcut_def_layer_opacity_inc">圖層不透明度增加 10%</string>
     <string name="shortcut_def_layer_opacity_dec">圖層不透明度降低 10%</string>
     <string name="shortcut_def_selection_replace">替換選區</string>

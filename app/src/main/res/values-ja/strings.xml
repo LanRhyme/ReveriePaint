@@ -511,7 +511,6 @@
     <string name="shortcut_def_pan_canvas">キャンバスの表示範囲を移動</string>
     <string name="shortcut_def_zoom_in">倍率拡大(Z)</string>
     <string name="shortcut_def_zoom_out">倍率縮小(M)</string>
-    <string name="shortcut_def_flip_canvas">表示を左右反転</string>
     <string name="shortcut_def_save_document">保存</string>
     <string name="shortcut_def_undo">元に戻す</string>
     <string name="shortcut_def_redo">やり直す</string>
@@ -2838,7 +2837,6 @@
     <string name="shortcut_def_brush_next_preset">次のブラシプリセット</string>
     <string name="shortcut_def_zoom_100">100% 表示</string>
     <string name="shortcut_def_fit_canvas">キャンバス全体を表示</string>
-    <string name="shortcut_def_flip_canvas_vertical">キャンバスを上下反転</string>
     <string name="shortcut_def_view_lock">ズームと回転を固定</string>
     <string name="shortcut_def_pixel_grid">ピクセルグリッド</string>
     <string name="shortcut_def_cut">切り取り</string>
@@ -4835,8 +4833,6 @@
     <string name="shortcut_def_layer_clip">下のレイヤーへのクリッピングを切り替え</string>
     <string name="shortcut_def_layer_inherit">透明度の継承を切り替え</string>
     <string name="shortcut_def_layer_mask_apply">マスクを適用</string>
-    <string name="shortcut_def_layer_flip_h">現在のレイヤーを左右反転</string>
-    <string name="shortcut_def_layer_flip_v">現在のレイヤーを上下反転</string>
     <string name="shortcut_def_layer_opacity_inc">レイヤーの不透明度を 10% 上げる</string>
     <string name="shortcut_def_layer_opacity_dec">レイヤーの不透明度を 10% 下げる</string>
     <string name="shortcut_def_selection_replace">選択範囲を置き換え</string>

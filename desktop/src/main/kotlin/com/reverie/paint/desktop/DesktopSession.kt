@@ -1452,6 +1452,12 @@ internal class DesktopSession(
                 val mode = if (command == Command.SelectAll) 0 else state.selectionMode
                 layer(LayerEdit.FromLayer(state.document.active, mode))
             }
+            Command.FlipLayerH, Command.FlipLayerV -> {
+                if (!state.available(command)) return
+                val doc = state.document
+                // The layer command mirrors the target itself. Only a transform mirrors a selection.
+                layer(LayerEdit.Action(doc.active, doc.current?.id ?: return, command))
+            }
             Command.DeleteLayer, Command.Clear -> {
                 if (!state.available(command)) return
                 val index = state.document.active
@@ -1503,7 +1509,6 @@ internal class DesktopSession(
             Command.AddLayer -> Core.addLayer(nextPaintName())
             Command.Duplicate -> duplicateLayer(Core.info().active)
             Command.MergeDown -> Core.mergeDown(Core.info().active)
-            Command.FlipLayerH, Command.FlipLayerV -> Core.flipLayer(command == Command.FlipLayerH)
             Command.CanvasCW, Command.CanvasCCW -> Core.rotateCanvas(command == Command.CanvasCW)
             else -> false
         }

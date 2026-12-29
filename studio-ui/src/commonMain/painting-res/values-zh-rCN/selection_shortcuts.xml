@@ -11,4 +11,8 @@
     <string name="shortcut_def_selection_lasso_finish">完成多段套索</string>
     <string name="shortcut_def_selection_lasso_cancel">取消多段套索</string>
     <string name="shortcut_def_selection_erase">擦除选区内像素</string>
+    <string name="shortcut_def_layer_flip_h">水平翻转当前图层</string>
+    <string name="shortcut_def_layer_flip_v">垂直翻转当前图层</string>
+    <string name="shortcut_def_flip_canvas">视图水平翻转</string>
+    <string name="shortcut_def_flip_canvas_vertical">视图垂直翻转</string>
 </resources>

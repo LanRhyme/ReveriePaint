@@ -129,6 +129,14 @@ internal fun StudioState.activate(action: StudioAction, execute: (Command) -> Un
                 action == Command.SaveSelection && !busy && !lasso.active &&
                     document.width > 0 && document.selection == null -> savedSelections.selectionRequired()
                 action == Command.Undo || action == Command.Redo || available(action) -> execute(action)
+                (action == Command.FlipLayerH || action == Command.FlipLayerV) && layerShortcutReady() -> {
+                    val layer = document.current
+                    if (layer != null && !layer.locked && layer.node.hasText && !layer.node.maskSelected) {
+                        actions.show(Res.string.toast_text_layer_unsupported_op, Res.drawable.ic_text)
+                    } else {
+                        actions.show(Res.string.shortcut_unavailable, Res.drawable.ic_grid)
+                    }
+                }
                 action == Command.DeleteLayer && layerShortcutReady() -> {
                     val layer = document.current ?: return
                     val reason = when {

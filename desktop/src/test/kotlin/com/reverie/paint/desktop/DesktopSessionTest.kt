@@ -6647,6 +6647,52 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun flipLayerKeysUseInkBoundsAndNeverMirrorTheCanvasSelection() {
+        val file = File(directory, "corners.png")
+        val image = BufferedImage(32, 24, BufferedImage.TYPE_INT_ARGB)
+        image.setRGB(3, 4, Color.Red.toArgb())
+        image.setRGB(13, 4, Color.Blue.toArgb())
+        image.setRGB(3, 18, Color.Green.toArgb())
+        assertTrue(ImageIO.write(image, "png", file))
+        event { session.open(file) }
+        waitForIo()
+        edit {
+            state.shortcuts = StudioShortcuts.decode("layer_flip_h\tF5\nlayer_flip_v\tF6")
+            down(1f, 2f, 1f, StudioTool.Select)
+            move(8f, 9f, 1f)
+            up()
+        }
+        val area = assertNotNull(state.document.selection)
+        val id = state.document.current!!.id
+        pressEditorKey(Key.F5)
+        edit {}
+        assertEquals(area, state.document.selection)
+        assertEquals(Color.Blue.toArgb(), pixel(3, 4))
+        assertEquals(Color.Red.toArgb(), pixel(13, 4))
+        assertEquals(Color.Green.toArgb(), pixel(13, 18))
+        edit { command(Command.Undo) }
+        assertEquals(Color.Green.toArgb(), pixel(3, 18))
+        pressEditorKey(Key.F6)
+        edit {}
+        assertEquals(area, state.document.selection)
+        assertEquals(id, state.document.current!!.id)
+        assertEquals(Color.Green.toArgb(), pixel(3, 4))
+        assertEquals(Color.Red.toArgb(), pixel(3, 18))
+        assertEquals(Color.Blue.toArgb(), pixel(13, 18))
+        edit { command(Command.Undo) }
+        assertEquals(Color.Blue.toArgb(), pixel(13, 4))
+        edit { command(Command.Redo) }
+        assertEquals(Color.Blue.toArgb(), pixel(13, 18))
+        assertEquals(area, state.document.selection)
+        edit { command(Command.AddLayer) }
+        edit {
+            layer(LayerEdit.Select(0))
+            controller.execute(Command.FlipLayerH)
+        }
+        assertEquals(Color.Blue.toArgb(), pixel(13, 18))
+    }
+
+    @Test
     fun deleteLayerKeysRespectMaskFocusSelectionAndHistory() {
         prepareSelectionErase()
         val area = state.document.selection

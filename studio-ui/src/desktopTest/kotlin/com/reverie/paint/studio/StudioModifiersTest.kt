@@ -18,6 +18,10 @@ import com.reverie.paint.model.ShortcutBehavior
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.workspace.RailFlow
 import com.reverie.paint.studio.resources.Res
+import com.reverie.paint.studio.resources.shortcut_unavailable
+import com.reverie.paint.studio.resources.toast_text_layer_unsupported_op
+import com.reverie.paint.document.LayerNode
+import com.reverie.paint.model.TypographyConfig
 import com.reverie.paint.studio.resources.toast_layer_delete_background
 import com.reverie.paint.studio.resources.toast_eraser_mode_require_brush
 import com.reverie.paint.studio.resources.toast_selection_required
@@ -207,6 +211,28 @@ class StudioModifiersTest {
         assertFalse(send(Key.Backspace))
         assertFalse(send(Key.Spacebar))
         assertFalse(state.handHeld)
+    }
+
+    @Test fun flipShortcutRejectsProtectedRowsAndTextButCanTargetAnAttachedMask() {
+        val ink = StudioLayer(1, "Ink", true, false, 255)
+        val text = ink.copy(node = LayerNode(textItems = listOf(TypographyConfig(text = "A"))))
+        state.document = StudioDocument(32, 32, listOf(ink), 0, false, false, false)
+        state.shortcuts = StudioShortcuts.decode("layer_flip_h\tF5")
+        for (protected in listOf(ink.copy(locked = true), ink.copy(isBackground = true), text)) {
+            state.document = state.document.copy(layers = listOf(protected))
+            assertTrue(send(Key.F5))
+            send(Key.F5, release = true)
+            assertEquals(
+                if (protected == text) Res.string.toast_text_layer_unsupported_op else Res.string.shortcut_unavailable,
+                state.actions.message,
+            )
+        }
+        val masked = text.copy(node = text.node.copy(maskSelected = true, maskEnabled = true))
+        state.document = state.document.copy(layers = listOf(masked))
+        assertTrue(state.available(Command.FlipLayerH))
+        state.editingText = true
+        assertFalse(send(Key.F5))
+        assertFalse(state.available(Command.FlipLayerH))
     }
 
     @Test fun deleteDoesNotRepeatAcrossLayersOrFallThroughToTheBackground() {

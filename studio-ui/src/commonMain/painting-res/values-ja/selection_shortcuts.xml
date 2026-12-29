@@ -11,4 +11,8 @@
     <string name="shortcut_def_selection_lasso_finish">折れ線なげなわを完了</string>
     <string name="shortcut_def_selection_lasso_cancel">折れ線なげなわをキャンセル</string>
     <string name="shortcut_def_selection_erase">選択範囲内のピクセルを消去</string>
+    <string name="shortcut_def_layer_flip_h">現在のレイヤーを左右反転</string>
+    <string name="shortcut_def_layer_flip_v">現在のレイヤーを上下反転</string>
+    <string name="shortcut_def_flip_canvas">表示を左右反転</string>
+    <string name="shortcut_def_flip_canvas_vertical">キャンバスを上下反転</string>
 </resources>

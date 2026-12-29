@@ -5,8 +5,6 @@
     <string name="image_menu">图像</string>
     <string name="layer_duplicate">复制图层</string>
     <string name="layer_merge_down">向下合并</string>
-    <string name="layer_flip_h">水平翻转图层</string>
-    <string name="layer_flip_v">垂直翻转图层</string>
     <string name="filter_invert">反相</string>
     <string name="filter_gray">灰度</string>
     <string name="filter_blur">模糊</string>
