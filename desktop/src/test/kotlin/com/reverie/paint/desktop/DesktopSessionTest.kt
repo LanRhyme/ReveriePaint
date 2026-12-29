@@ -3491,6 +3491,51 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun replacingTheDocumentDropsOnlyItsOwnReferenceWindow() {
+        val project = directory.resolve("next.ora")
+        val original = state.reference
+        event {
+            original.install("previous.png", null)
+            original.loading = true
+            state.showNavigator = true
+            session.save(project)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertSame(original, state.reference)
+        event { session.open(directory.resolve("missing.ora")) }
+        waitForIo()
+        assertNotNull(session.error)
+        assertSame(original, state.reference)
+        assertTrue(state.showNavigator)
+        assertEquals("previous.png", original.fileName)
+        event {
+            session.error = null
+            session.open(project)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertNotSame(original, state.reference)
+        assertFalse(state.reference.loading)
+        assertEquals("", state.reference.fileName)
+        assertFalse(state.showNavigator)
+        event {
+            state.showNavigator = true
+            session.create(1050, 580)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertFalse(state.showNavigator)
+        event {
+            state.showNavigator = true
+            session.returnHome()
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertFalse(state.showNavigator)
+    }
+
+    @Test
     fun navigatorUsesTheReferenceSlotAndHonorsLockedHiddenPanels() {
         val reference = DockItem.REFERENCE
         event {

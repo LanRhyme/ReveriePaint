@@ -323,7 +323,7 @@ internal class DesktopSession(
             state.document = StudioDocument(0, 0, emptyList(), -1, false, false, false)
             state.pigmentMixing = false
             state.clearOverlayPanels()
-            state.reference.install("", null)
+            state.resetReferenceWindow()
             state.selectionPreview = null
             state.guidePanelOpen = false
             state.savedSelections.publish(emptyList(), reset = true)
@@ -567,6 +567,7 @@ internal class DesktopSession(
                 state.lasso.clear()
                 state.measure.clear()
                 state.viewport.reset()
+                state.resetReferenceWindow()
                 state.flipbook.display = view
             }
             if (tiles != null) frames.present(tiles)

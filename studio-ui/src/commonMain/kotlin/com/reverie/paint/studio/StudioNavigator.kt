@@ -166,7 +166,7 @@ private fun StudioViewport.centerOn(frame: ReferenceViewport) {
 }
 
 private fun Modifier.navigatorInput(state: StudioState, width: Int, height: Int, enabled: Boolean) =
-    pointerInput(state, width, height, enabled) {
+    pointerInput(state, state.reference, width, height, enabled) {
         if (!enabled) return@pointerInput
         val viewport = state.viewport
         val reference = state.reference

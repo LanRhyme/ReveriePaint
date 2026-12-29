@@ -817,12 +817,13 @@ internal class DesktopController(
         tasks.launch {
             try {
                 val image = withContext(Dispatchers.IO) { readReference(file) }
+                if (state.reference !== reference) return@launch
                 reference.install(file.name, image)
                 showOverview(navigate = false)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                session.error = SessionError(Res.string.reference_error, failure)
+                if (state.reference === reference) session.error = SessionError(Res.string.reference_error, failure)
             } finally {
                 reference.loading = false
             }

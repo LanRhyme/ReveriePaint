@@ -211,6 +211,26 @@ class StudioNavigatorSceneTest {
         assertEquals(main, panel.view.view)
     }
 
+    @Test fun newDocumentResetsPreviewAndRebindsDragsEvenAtTheSameSize() = Panel().use { panel ->
+        val old = panel.state.reference
+        val point = panel.point(40f, 200f)
+        val delta = Offset(25f, 12f)
+        panel.pointer(Press, point)
+        panel.pointer(Release, point + delta)
+        panel.click(panel.point(300f, 200f))
+        assertTrue(old.navigatorBarsCollapsed)
+        assertEquals(delta, old.navigatorPan)
+
+        panel.state.resetReferenceWindow()
+        panel.render()
+        assertTrue(panel.controlsVisible())
+        assertEquals(Offset.Zero, panel.state.reference.navigatorPan)
+        panel.pointer(Press, point)
+        panel.pointer(Release, point - delta)
+        assertEquals(-delta, panel.state.reference.navigatorPan)
+        assertEquals(delta, old.navigatorPan)
+    }
+
     @Test fun lockedViewStillAllowsPreviewPanAndCancellationRestoresIt() = Panel().use { panel ->
         panel.view.locked = true
         panel.render()

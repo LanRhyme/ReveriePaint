@@ -699,8 +699,16 @@ class StudioState {
             } else presets.active = value
         }
     val flipbook = FlipbookOptions()
-    val reference = ReferenceState()
+    var reference by mutableStateOf(ReferenceState())
+        private set
     var showNavigator by mutableStateOf(false)
+
+    /** Also invalidates pending reference loads when two documents have the same dimensions. */
+    fun resetReferenceWindow() {
+        reference = ReferenceState()
+        showNavigator = false
+    }
+
     val mixing = StudioMixingState()
     var pigmentMixing by mutableStateOf(false)
     var updatePigmentMixing: (Boolean) -> Unit = {}
