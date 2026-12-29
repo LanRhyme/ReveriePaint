@@ -392,6 +392,58 @@ class StudioFilterGestureSceneTest {
         }
     }
 
+    @Test fun returningWithinEightDpPausesTheSlideWithoutResettingTheLastAcceptedPoint() {
+        val updates = mutableListOf<Int>()
+        val comparisons = mutableListOf<Boolean>()
+        Preview {
+            Box(
+                Modifier.fillMaxSize().filterPreviewGesture(
+                    PixelFilterPlan(LayerAdjustment.Noise.encode()), 0, true, 0..200,
+                    value = { updates.lastOrNull() ?: 100 }, compare = comparisons::add, update = updates::add,
+                ),
+            )
+        }.use { ui ->
+            ui.pointer(Press, 200)
+            ui.waitForCompare { comparisons.lastOrNull() == true }
+            ui.pointer(Move, 208)
+            assertEquals(listOf(true), comparisons)
+            ui.pointer(Move, 240)
+            assertEquals(listOf(true, false), comparisons)
+            assertEquals(listOf(110), updates)
+            for (x in listOf(208, 200, 192)) ui.pointer(Move, x)
+            assertEquals(listOf(110), updates)
+            ui.pointer(Move, 184)
+            assertEquals(listOf(110, 96), updates)
+            ui.pointer(Move, 200)
+            ui.pointer(Release, 200)
+            assertEquals(listOf(110, 96), updates)
+            assertEquals(listOf(true, false), comparisons)
+        }
+    }
+
+    @Test fun narrowTouchPreviewUsesRadialSlopAndKeepsTheMinimumSlideWidth() {
+        val updates = mutableListOf<Int>()
+        Preview(width = 160) {
+            Box(
+                Modifier.fillMaxSize().filterPreviewGesture(
+                    PixelFilterPlan(LayerAdjustment.Noise.encode()), 0, true, 0..100,
+                    value = { updates.lastOrNull() ?: 50 }, compare = {}, update = updates::add,
+                ),
+            )
+        }.use { ui ->
+            val start = Offset(80f, 240f)
+            ui.touch(Press, start)
+            ui.touch(Move, start + Offset(4f, 6f))
+            assertTrue(updates.isEmpty())
+            ui.touch(Move, start + Offset(6f, 6f))
+            ui.touch(Move, start)
+            ui.touch(Release, start)
+            assertEquals(listOf(53), updates)
+        }
+        assertFalse(FilterCanvasGesture.outsideTapRadius(16f, 0f, 2f))
+        assertTrue(FilterCanvasGesture.outsideTapRadius(16f, 1f, 2f))
+    }
+
     private fun navigating(
         viewport: StudioViewport, comparisons: MutableList<Boolean>,
         options: CanvasGestureOptions = CanvasGestureOptions(),

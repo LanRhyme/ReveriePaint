@@ -4,9 +4,18 @@ package com.reverie.paint.studio
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.input.pointer.*
-import androidx.compose.ui.unit.dp
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.time.TimeSource
+
+/** The radius is checked on every move. Returning to it leaves the last accepted position unchanged. */
+object FilterCanvasGesture {
+    const val COMPARE_DELAY_MS = 300L
+
+    fun outsideTapRadius(dx: Float, dy: Float, density: Float) = hypot(dx, dy) > 8f * density
+
+    fun slideRatio(dx: Float, width: Int) = dx / width.coerceAtLeast(200)
+}
 
 /** CanvasTouchViewTouchDispatch uses the whole preview for both comparison and parameter drags. */
 internal fun Modifier.filterPreviewGesture(
@@ -15,7 +24,6 @@ internal fun Modifier.filterPreviewGesture(
     value: () -> Int?, compare: (Boolean) -> Unit, update: (Int) -> Unit,
 ): Modifier = pointerInput(initial, selected, focused, viewport, gestures) {
     if (!focused) return@pointerInput
-    val slop = 8.dp.toPx()
     awaitPointerEventScope {
         while (true) {
             val first = awaitPointerEvent()
@@ -37,7 +45,9 @@ internal fun Modifier.filterPreviewGesture(
             try {
                 while (true) {
                     val event = if (dragging || comparing) awaitPointerEvent()
-                    else withTimeoutOrNull(300L - start.elapsedNow().inWholeMilliseconds) { awaitPointerEvent() }
+                    else withTimeoutOrNull(FilterCanvasGesture.COMPARE_DELAY_MS - start.elapsedNow().inWholeMilliseconds) {
+                        awaitPointerEvent()
+                    }
                     if (event == null) {
                         comparing = true
                         compare(true)
@@ -55,7 +65,8 @@ internal fun Modifier.filterPreviewGesture(
                     if (change.id != down.id || change.isConsumed || !change.pressed) break
                     if (!change.position.isFinite) break
                     if (mouse && !event.buttons.isPrimaryPressed) break
-                    if (!dragging && (change.position - down.position).getDistanceSquared() <= slop * slop) continue
+                    val distance = change.position - down.position
+                    if (!FilterCanvasGesture.outsideTapRadius(distance.x, distance.y, density)) continue
                     dragging = true
                     if (comparing) {
                         comparing = false
@@ -67,7 +78,7 @@ internal fun Modifier.filterPreviewGesture(
                     // sub-step motion only while the displayed parameter still matches it.
                     val displayed = value() ?: continue
                     val current = amount?.takeIf { it.roundToInt() == displayed } ?: displayed.toFloat()
-                    val delta = (change.position.x - lastX) / size.width.coerceAtLeast(200)
+                    val delta = FilterCanvasGesture.slideRatio(change.position.x - lastX, size.width)
                     lastX = change.position.x
                     // Keep fractional movement, clamping each step so reversing at an endpoint works immediately.
                     amount = (current + delta * (range.last - range.first))

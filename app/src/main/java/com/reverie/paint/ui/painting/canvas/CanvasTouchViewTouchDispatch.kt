@@ -14,6 +14,7 @@ import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.core.plugin.PluginGestureSuppressions
 import com.reverie.paint.model.*
+import com.reverie.paint.studio.FilterCanvasGesture
 import com.reverie.paint.ui.painting.panels.sampleLayerIcon
 import com.reverie.paint.ui.painting.panels.sampleLayerLabel
 import kotlin.math.abs
@@ -325,13 +326,11 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     isFilterDragging = false
                     isFilterComparing = false
                     removeCallbacks(filterLongPressRunnable)
-                    postDelayed(filterLongPressRunnable, 300)
+                    postDelayed(filterLongPressRunnable, FilterCanvasGesture.COMPARE_DELAY_MS)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = curX - previousSinglePos.x
-                    val totalDist = hypot(curX - filterTouchStartX, curY - filterTouchStartY)
-                    val touchSlop = 8f * density
-                    if (totalDist > touchSlop) {
+                    if (FilterCanvasGesture.outsideTapRadius(curX - filterTouchStartX, curY - filterTouchStartY, density)) {
                         if (!isFilterDragging) {
                             isFilterDragging = true
                             removeCallbacks(filterLongPressRunnable)
@@ -341,8 +340,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                             }
                         }
                         previousSinglePos = Offset(curX, curY)
-                        val deltaRatio = dx / (viewW.toFloat().coerceAtLeast(200f))
-                        onFilterSlideDelta?.invoke(deltaRatio)
+                        onFilterSlideDelta?.invoke(FilterCanvasGesture.slideRatio(dx, viewW))
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
