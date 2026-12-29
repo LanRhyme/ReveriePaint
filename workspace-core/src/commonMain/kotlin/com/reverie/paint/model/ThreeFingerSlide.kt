@@ -4,7 +4,7 @@ package com.reverie.paint.model
 import kotlin.math.abs
 
 /** One slide owns one adjustment until the first contact is lost. */
-internal class ThreeFingerSlide {
+class ThreeFingerSlide {
     enum class Adjustment { SIZE, OPACITY, LIQUIFY_SIZE }
 
     var adjustment: Adjustment? = null

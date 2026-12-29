@@ -7,6 +7,8 @@ import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerType
+import com.reverie.paint.model.GestureTrigger
+import com.reverie.paint.model.SwipeDirection
 import com.reverie.paint.model.ThreeFingerSwipe
 import com.reverie.paint.model.TwoFingerGesturePolicy
 import kotlin.math.PI
@@ -14,7 +16,7 @@ import kotlin.math.abs
 import kotlin.math.atan2
 
 /** One contact group, starting with the second finger. Observe before the canvas consumes the event. */
-internal class CanvasMultiTap {
+internal class CanvasMultiTap(private val slide: CanvasBrushSlide? = null) {
     private class Finger(val id: PointerId, val start: Offset) {
         var current = start
         var down = true
@@ -31,6 +33,20 @@ internal class CanvasMultiTap {
     private var three: ThreeFingerSwipe? = null
     private var releasing = false
     private var ended = false
+    private var moved = false
+    private var lastSpacing = 0f
+    val holdingCount get() = if (ended || releasing || moved) 0 else fingers.size
+    var anchor = Offset.Zero
+        private set
+    var releaseTrigger: GestureTrigger? = null
+        private set
+
+    fun cancel() {
+        ended = true
+        slide?.finish()
+    }
+
+    private fun tripleCenter() = (fingers[0].current + fingers[1].current + fingers[2].current) / 3f
 
     fun update(event: PointerEvent, density: Float): Int {
         if (ended) return 0
@@ -68,6 +84,7 @@ internal class CanvasMultiTap {
         if (now < lastTime || fingers.size < 2) return reject()
         lastTime = now
         for (i in 0 until previousCount) if (fingers[i].down && !fingers[i].seen) return reject()
+        val wasReleasing = releasing
         if (pressed < fingers.size) {
             if (fingers.size != previousCount) return reject()
             releasing = true
@@ -80,10 +97,17 @@ internal class CanvasMultiTap {
             spacing = vector.getDistance().coerceAtLeast(1f)
             if (!spacing.isFinite() || !centroid.isFinite) return reject()
             angle = atan2(vector.y.toDouble(), vector.x.toDouble())
-        } else if (previousCount == 2 && pairMoved(density)) {
-            return reject()
+            lastSpacing = spacing
+            anchor = centroid
+        } else if (previousCount == 2) {
+            if (!wasReleasing) lastSpacing = (fingers[1].current - fingers[0].current).getDistance()
+            if (!lastSpacing.isFinite()) return reject()
+            if (pairMoved(density)) moved = true
+            if (moved && fingers.size > 2) return reject()
         }
         if (previousCount < 3 && fingers.size == 3) {
+            anchor = tripleCenter()
+            slide?.begin(anchor)
             three = ThreeFingerSwipe().apply {
                 begin(now, density)
                 for (i in 0..2) {
@@ -97,7 +121,19 @@ internal class CanvasMultiTap {
                 val point = fingers[i].current
                 tracker.update(i, point.x, point.y)
             }
-            if (tracker.moved) return reject()
+            if (tracker.moved) moved = true
+            if (fingers.size > 3) {
+                slide?.finish()
+                if (moved) return reject()
+            } else if (!wasReleasing) {
+                if (!releasing && slide?.move(tripleCenter(), density) == true) {
+                    tracker.reject()
+                    moved = true
+                } else {
+                    tracker.evaluate(now)
+                }
+                if (releasing) slide?.finish()
+            }
         }
         if (fingers.size >= 4) {
             for (i in fingers.indices) {
@@ -107,8 +143,19 @@ internal class CanvasMultiTap {
         }
         if (pressed != 0) return 0
         ended = true
+        val duration = now - startedAt
+        // Freeze the last pair distance at the first lift, but time the gesture to the final lift.
+        releaseTrigger = when {
+            fingers.size == 2 && duration in 60L..250L && spacing > 130f * density &&
+                lastSpacing < spacing * .45f && (spacing - lastSpacing) / duration > .60f * density ->
+                GestureTrigger.QUICK_PINCH
+            fingers.size == 3 && three?.swipeDirection == SwipeDirection.DOWN ->
+                GestureTrigger.THREE_FINGER_SWIPE_DOWN
+            else -> null
+        }
+        if (moved || releaseTrigger != null) return 0
         return when (fingers.size) {
-            2 -> if (now - startedAt < 360L) 2 else 0
+            2 -> if (duration < 360L) 2 else 0
             3 -> if (three?.isTap(now) == true) 3 else 0
             else -> {
                 val distance = (fingers[0].current - centroid).getDistance()
@@ -136,7 +183,7 @@ internal class CanvasMultiTap {
     }
 
     private fun reject(): Int {
-        ended = true
+        cancel()
         return 0
     }
 }

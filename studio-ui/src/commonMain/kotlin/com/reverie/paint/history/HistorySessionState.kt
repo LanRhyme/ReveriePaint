@@ -32,6 +32,10 @@ class HistorySessionState {
         if (visible) lastActivityAt = now
     }
 
+    fun requestShow() {
+        showRequested = true
+    }
+
     fun recordAction(now: Long, fromPanel: Boolean) {
         val previous = lastActionMs
         lastActionMs = now

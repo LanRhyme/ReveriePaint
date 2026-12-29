@@ -6,6 +6,7 @@ import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
+import com.reverie.paint.model.GestureTrigger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -30,6 +31,7 @@ class CanvasMultiTapTest {
 
     private class Stream(first: Point, private val density: Float = 1f) {
         private val tap = CanvasMultiTap()
+        val trigger get() = tap.releaseTrigger
         private var previous = mapOf(first.id to first)
         private var time = 0L
 
@@ -149,6 +151,46 @@ class CanvasMultiTapTest {
         assertEquals(0, tap.frame(20, a, b.up))
         assertEquals(0, tap.frame(30, a, c))
         assertEquals(0, tap.frame(40, a.up, c.up))
+    }
+
+    @Test fun quickPinchRequiresDistanceRatioSpeedAndFinalLiftWithinTheWindow() {
+        fun pinch(duration: Long, initial: Float = 200f, final: Float = 40f, density: Float = 1f, tail: Float = 0f) =
+            Stream(a, density).run {
+                frame(100, a, b.copy(x = initial))
+                frame(134, a, b.copy(x = final))
+                frame(150, a, b.up.copy(x = final))
+                assertEquals(null, trigger)
+                assertEquals(0, frame(100 + duration, a.up.copy(x = tail)))
+                trigger
+            }
+        assertEquals(GestureTrigger.QUICK_PINCH, pinch(60))
+        assertEquals(GestureTrigger.QUICK_PINCH, pinch(250))
+        assertEquals(null, pinch(59))
+        assertEquals(null, pinch(251))
+        assertEquals(null, pinch(100, initial = 130f))
+        assertEquals(null, pinch(100, final = 90f))
+        assertEquals(null, pinch(250, final = 50f))
+        assertEquals(null, pinch(100, density = 2f))
+        assertEquals(null, pinch(100, tail = 2.5f))
+    }
+
+    @Test fun swipeRequiresThreeStableIdsThroughRecognitionThenWaitsForLastLift() {
+        fun swipe(y: Float, time: Long, lag: Float = y, replacement: Boolean = false) = Stream(a).run {
+            frame(0, a, b)
+            frame(10, a, b, c)
+            frame(time, c.copy(y = y), a.copy(y = y), b.copy(y = lag))
+            assertEquals(null, trigger)
+            frame(time + 10, c.up.copy(y = y), b.copy(y = lag), a.copy(y = y))
+            assertEquals(null, trigger)
+            if (replacement) frame(time + 15, a, b, d)
+            assertEquals(0, frame(time + 20, a.up, b.up))
+            trigger
+        }
+        assertEquals(GestureTrigger.THREE_FINGER_SWIPE_DOWN, swipe(28f, 660))
+        assertEquals(null, swipe(28f, 661))
+        assertEquals(null, swipe(-30f, 60))
+        assertEquals(null, swipe(55f, 60, lag = 9f))
+        assertEquals(null, swipe(35f, 60, replacement = true))
     }
 
     @Test fun incompleteCanceledOrInvalidSequencesNeverFire() {

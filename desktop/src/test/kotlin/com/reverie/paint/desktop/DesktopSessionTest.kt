@@ -4746,6 +4746,43 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun multiFingerHoldRepeatsHistoryStopsOnLiftAndNeverCommitsTheFirstFinger() {
+        edit {
+            state.sampling.longPressEnabled = false
+            state.quickShapeOptions = QuickShapeOptions(enabled = false)
+            state.history.barEnabled = true
+            state.color = Color.Red
+        }
+        repeat(4) { index ->
+            edit {
+                down(120f + index * 50f, 150f, 1f, StudioTool.Brush)
+                up()
+            }
+        }
+        lateinit var scene: DesktopCanvasTouchScene
+        event { scene = DesktopCanvasTouchScene(session, controller::executeGesture) }
+        try {
+            edit { scene.hold(2) }
+            waitForHistoryPosition(3)
+            event { assertTrue(state.history.session.visible) }
+            waitForHistoryPosition(2)
+            edit { scene.lift(2) }
+            Thread.sleep(350)
+            event { assertEquals(2, state.history.session.position) }
+            assertEquals(Color.Red.toArgb(), pixel(170, 150))
+            assertEquals(0, pixel(220, 150))
+            edit { scene.hold(3) }
+            waitForHistoryPosition(4)
+            edit { scene.lift(3) }
+            assertFalse(state.document.canRedo)
+            assertEquals(Color.Red.toArgb(), pixel(270, 150))
+            assertEquals(0, pixel(340, 290))
+        } finally {
+            event { scene.close() }
+        }
+    }
+
+    @Test
     fun multiFingerTapCancelsTentativeInkBeforeUndoAndRedoAndLeavesTheRedoStackIntact() {
         edit {
             state.sampling.longPressEnabled = false

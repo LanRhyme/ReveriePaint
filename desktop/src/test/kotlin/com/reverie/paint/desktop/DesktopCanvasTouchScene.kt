@@ -57,11 +57,20 @@ internal class DesktopCanvasTouchScene(
     }
 
     fun tap(count: Int) {
+        hold(count)
+        lift(count)
+    }
+
+    private fun point(id: Int, pressed: Boolean) = finger(id.toLong(), Offset(300f + id * 40, 290f), pressed)
+
+    fun hold(count: Int) {
         repeat(4) { render() }
         session.state.viewport.actualSize()
         render()
-        fun point(id: Int, pressed: Boolean) = finger(id.toLong(), Offset(300f + id * 40, 290f), pressed)
         for (n in 1..count) send(PointerEventType.Press, *(1..n).map { point(it, true) }.toTypedArray())
+    }
+
+    fun lift(count: Int) {
         for (n in count downTo 1) send(PointerEventType.Release, *(1..n).map { point(it, it < n) }.toTypedArray())
     }
 

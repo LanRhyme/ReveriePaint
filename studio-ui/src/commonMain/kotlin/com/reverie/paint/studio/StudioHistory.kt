@@ -9,26 +9,46 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.history.HistorySessionState
+import com.reverie.paint.model.PresetSlider
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoTheme
+import kotlin.math.round
+import kotlin.math.roundToInt
 
 /** All canvas actions share one transient message, including when the same action is repeated. */
 class StudioActions {
-    var message by mutableStateOf<StringResource?>(null)
-        internal set
+    private var label by mutableStateOf<StringResource?>(null)
+    internal var argument by mutableStateOf<Any?>(null)
+        private set
+    var message: StringResource?
+        get() = label
+        internal set(value) {
+            label = value
+            argument = null
+        }
     var icon by mutableStateOf<DrawableResource?>(null)
         private set
     internal var revision by mutableLongStateOf(0L)
         private set
 
-    internal fun show(text: StringResource, drawable: DrawableResource) {
-        message = text
+    internal fun show(text: StringResource, drawable: DrawableResource, argument: Any? = null) {
+        label = text
+        this.argument = argument
         icon = drawable
         revision++
+    }
+
+    internal fun brushSize(size: Double, liquify: Boolean) {
+        val pixels = if (liquify) size.roundToInt().toString() else PresetSlider.SIZE.formatSlot(size)
+        show(Res.string.toast_brush_size, Res.drawable.ic_brush, pixels)
+    }
+
+    internal fun brushOpacity(opacity: Double) {
+        show(Res.string.toast_brush_opacity, Res.drawable.ic_droplet, round(opacity * 100).toInt())
     }
 
     fun emptySelection() = show(Res.string.toast_selection_empty_pixels, Res.drawable.ic_lasso)
@@ -129,8 +149,12 @@ internal fun BoxScope.StudioHistoryHud(state: StudioState) {
 internal fun BoxScope.StudioActionToast(state: StudioState) {
     val actions = state.actions
     val historyIcon = actions.icon == Res.drawable.ic_undo || actions.icon == Res.drawable.ic_redo
+    val message = actions.message?.let {
+        val argument = actions.argument
+        if (argument == null) stringResource(it) else stringResource(it, argument).replace("%%", "%")
+    }
     PaintingActionToast(
-        actions.message?.let { stringResource(it) }, actions.icon, actions.revision,
+        message, actions.icon, actions.revision,
         onTimeout = { actions.message = null }, painter = { painterResource(it) },
         modifier = Modifier.align(Alignment.TopCenter).padding(top = if (state.studio) 8.dp else 56.dp),
         enabled = state.history.toastEnabled || !historyIcon,

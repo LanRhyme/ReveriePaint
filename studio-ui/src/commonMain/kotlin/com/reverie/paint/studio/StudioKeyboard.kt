@@ -20,7 +20,7 @@ internal class StudioKeyboard(private val state: StudioState) {
     private var hold: Hold? = null
     private var contactTool: StudioTool? = null
     val taps = CanvasTouchTaps()
-    val multiTap = CanvasTapSequence()
+    val multiTap = CanvasTapSequence(state)
     var pendingPress: PendingCanvasPress? = null
     private class SizeDrag(val x: Float, val density: Float, val initial: Double, val requested: Float)
     private var sizeDrag: SizeDrag? = null

@@ -53,7 +53,7 @@ internal class StudioToolPreview {
         private set
 
     /** A canvas size drag adjusts the brush even while shape or liquify is selected. */
-    fun showBrushSize() = show(Kind.BrushSize, pinned = false)
+    fun showBrushSize(pinned: Boolean = false) = show(Kind.BrushSize, pinned)
 
     fun show(size: Boolean, pinned: Boolean = false, flow: Boolean = false) {
         val kind = when {
@@ -65,7 +65,8 @@ internal class StudioToolPreview {
     }
 
     private fun show(kind: Kind, pinned: Boolean) {
-        if (!pinned || !this.pinned) revision++
+        // Even another pinned preview of the same kind transfers ownership.
+        revision++
         this.kind = kind
         this.pinned = pinned
     }
@@ -84,9 +85,9 @@ internal class StudioToolPreview {
 internal fun StudioToolPreviewOverlay(state: StudioState, modifier: Modifier = Modifier) {
     val preview = state.toolPreview
     if (!preview.visible) return
-    val revision = preview.revision
-    LaunchedEffect(preview, revision, preview.pinned) {
-        if (!preview.pinned) {
+    if (!preview.pinned) {
+        val revision = preview.revision
+        LaunchedEffect(preview, revision) {
             delay(CIRCLE_PREVIEW_MILLIS)
             if (!preview.pinned && preview.revision == revision) preview.clear()
         }

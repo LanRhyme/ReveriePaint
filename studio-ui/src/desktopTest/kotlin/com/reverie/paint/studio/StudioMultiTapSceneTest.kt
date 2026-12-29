@@ -52,6 +52,128 @@ class StudioMultiTapSceneTest {
         )
     }
 
+    @Test fun longPressMenuUsesTheInitialCenterAndCannotBecomeATap() = scene {
+        bind(GestureTrigger.TWO_FINGER_TAP, GestureAction.NONE)
+        bind(GestureTrigger.TWO_FINGER_LONG_PRESS, GestureAction.QUICK_MENU)
+        val sequence = state.keyboard.multiTap
+        tap(2, 200) {
+            val hold = assertNotNull(sequence.hold)
+            sequence.fireHold(hold, input, commands::add)
+            assertTrue(state.canvasMenu.visible)
+            assertEquals(state.layerHit.origin + Offset(300f, 260f), state.canvasMenu.anchor)
+            state.canvasMenu.dismiss()
+            sequence.fireHold(hold, input, commands::add)
+        }
+        assertFalse(state.canvasMenu.visible)
+        bind(GestureTrigger.THREE_FINGER_TAP, GestureAction.NONE)
+        bind(GestureTrigger.THREE_FINGER_LONG_PRESS, GestureAction.CLEAR_LAYER)
+        tap(3, 500) {
+            val hold = assertNotNull(sequence.hold)
+            assertEquals(3, hold.fingers)
+            sequence.fireHold(hold, input, commands::add)
+        }
+        assertEquals(listOf(Command.Clear), commands)
+    }
+
+    @Test fun disabledLongPressDoesNotBlockContinuousHistoryOrSurviveCancellation() = scene {
+        val sequence = state.keyboard.multiTap
+        bind(GestureTrigger.TWO_FINGER_LONG_PRESS, GestureAction.QUICK_MENU)
+        tap(2, 100) {
+            sequence.fireHold(assertNotNull(sequence.hold), input, commands::add)
+            assertNull(sequence.hold)
+            assertFalse(state.history.session.needsCounts)
+        }
+        assertTrue(commands.isEmpty())
+        state.document = state.document.copy(canUndo = true)
+        tap(2, 300) {
+            val hold = assertNotNull(sequence.hold)
+            assertEquals(GestureAction.UNDO, hold.action)
+            sequence.fireHold(hold, input, commands::add)
+            assertTrue(state.history.session.needsCounts)
+            assertTrue(hold.repeating)
+            state.keyboard.cancel()
+            sequence.fireHold(hold, input, commands::add)
+        }
+        state.sampling.continuousUndo = false
+        tap(2, 400) { assertNull(sequence.hold) }
+        tap(3, 600) { assertNull(sequence.hold) }
+        state.sampling.continuousUndo = true
+        tap(3, 800) {
+            val hold = assertNotNull(sequence.hold)
+            sequence.fireHold(hold, input, commands::add)
+            sequence.fireHold(hold, input, commands::add)
+        }
+        assertEquals(listOf(Command.Undo, Command.Undo, Command.Redo, Command.Redo, Command.Redo), commands)
+        assertFalse(state.canvasMenu.visible)
+    }
+
+    @Test fun quickPinchUsesTheSelectedActionOnlyAfterBothFingersLift() = scene {
+        fun pinch(start: Long) {
+            fun send(type: PointerEventType, elapsed: Long, spread: Float, remaining: Int) {
+                val count = if (remaining == 0 || elapsed == 0L) 1 else 2
+                sendPointerEvent(type, (1..count).map { id ->
+                    val center = Offset(400f, 300f)
+                    val position = center + Offset(if (id == 1) -spread else spread, 0f)
+                    ComposeScenePointer(PointerId(id.toLong()), position, id <= remaining, PointerType.Touch)
+                }, timeMillis = start + elapsed)
+            }
+            val before = commands.size
+            send(PointerEventType.Press, 0, 140f, 1)
+            send(PointerEventType.Press, 10, 140f, 2)
+            send(PointerEventType.Move, 80, 40f, 2)
+            assertNull(state.keyboard.multiTap.hold)
+            send(PointerEventType.Release, 100, 40f, 1)
+            assertEquals(before, commands.size)
+            send(PointerEventType.Release, 120, 40f, 0)
+        }
+        pinch(0)
+        bind(GestureTrigger.QUICK_PINCH, GestureAction.RESET_ROTATION)
+        pinch(200)
+        bind(GestureTrigger.QUICK_PINCH, GestureAction.NONE)
+        pinch(400)
+        assertEquals(listOf(Command.Fit, Command.ResetRotation), commands)
+    }
+
+    @Test fun verticalSlideAdjustsBrushBeforeSwipeAndCapturesTheSurvivingPair() = scene {
+        fun swipe(start: Long, slide: Boolean) {
+            fun send(type: PointerEventType, time: Long, total: Int, down: Int, dy: Float) {
+                sendPointerEvent(type, (1..total).map { id ->
+                    val position = Offset(250f + id * 45f, 270f + dy)
+                    ComposeScenePointer(PointerId(id.toLong()), position, id <= down, PointerType.Touch)
+                }, timeMillis = start + time)
+            }
+            val view = state.viewport.view
+            for (n in 1..3) send(PointerEventType.Press, 10L * n, n, n, 0f)
+            send(PointerEventType.Move, 80, 3, 3, 90f)
+            assertEquals(slide, state.toolPreview.pinned)
+            assertNull(state.keyboard.multiTap.hold)
+            send(PointerEventType.Release, 90, 3, 2, 90f)
+            assertFalse(state.toolPreview.pinned)
+            send(PointerEventType.Move, 110, 2, 2, 100f)
+            send(PointerEventType.Move, 130, 2, 2, 125f)
+            assertEquals(view, state.viewport.view)
+            send(PointerEventType.Release, 140, 2, 1, 125f)
+            assertFalse(state.canvasMenu.visible)
+            send(PointerEventType.Release, 150, 1, 0, 125f)
+        }
+        state.diameter = 40f
+        swipe(0, true)
+        assertEquals(20f, state.diameter, .01f)
+        assertFalse(state.canvasMenu.visible)
+        state.sampling.brushSlideAdjustEnabled = false
+        swipe(200, false)
+        assertTrue(state.canvasMenu.visible)
+        assertNull(state.canvasMenu.anchor)
+        state.canvasMenu.dismiss()
+        bind(GestureTrigger.THREE_FINGER_SWIPE_DOWN, GestureAction.NONE)
+        swipe(400, false)
+        assertFalse(state.canvasMenu.visible)
+        bind(GestureTrigger.THREE_FINGER_SWIPE_DOWN, GestureAction.FLIP_CANVAS_V)
+        swipe(600, false)
+        assertEquals(20f, state.diameter, .01f)
+        assertEquals(listOf(Command.FlipVertical), commands)
+    }
+
     @Test fun peakCountFiresOnceWhenAllFingersLift() = scene {
         tap(2, 200) { assertTrue(commands.isEmpty()) }
         tap(3, 400)

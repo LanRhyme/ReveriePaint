@@ -363,9 +363,15 @@ private fun Modifier.canvasInput(
                         gesture = Gesture.None
                         cursor.clear()
                     }
-                    val event = if (pending == null) awaitPointerEvent()
-                    else withTimeoutOrNull(pending.remaining) { awaitPointerEvent() }
+                    val hold = multiTap.hold
+                    val wait = pending?.remaining ?: hold?.remaining
+                    val event = if (wait == null) awaitPointerEvent()
+                    else withTimeoutOrNull(wait) { awaitPointerEvent() }
                     if (event == null) {
+                        if (hold != null) {
+                            multiTap.fireHold(hold, input, execute.value)
+                            continue
+                        }
                         // Escape or focus loss may have released the capture while the pointer was still.
                         if (pending == null || state.keyboard.pendingPress !== pending || state.busy ||
                             pending.action != state.sampling.longPressAction
@@ -474,7 +480,7 @@ private fun Modifier.canvasInput(
                                 !longPicking && gesture != Gesture.HoldRotate && gesture != Gesture.Guide
                             cancelDraw()
                             state.keyboard.cancel(keepMultiTap = canTap)
-                            if (canTap) multiTap.begin(state.sampling.multiFinger)
+                            multiTap.begin(state.sampling.multiFinger.takeIf { canTap })
                             cursor.clear()
                             gesture = Gesture.None
                             rotation = null
@@ -486,7 +492,7 @@ private fun Modifier.canvasInput(
                         val action = multiTap.update(event, density, state.sampling.multiFinger)
                         if (event.changes.none { it.pressed } || event.changes.any { it.isConsumed || !it.position.isFinite }) {
                             navigation = null
-                        } else {
+                        } else if (!multiTap.captured) {
                             navigation?.move(event, viewport, state.appearance.gestures, density)
                         }
                         event.changes.forEach { it.consume() }
