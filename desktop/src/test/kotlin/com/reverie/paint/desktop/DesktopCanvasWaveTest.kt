@@ -4,9 +4,12 @@ package com.reverie.paint.desktop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
@@ -100,6 +103,8 @@ class DesktopCanvasWaveTest {
             assertTrue(lowerFirst)
             state.appearance.canvasOpenWaveEnabled = false
             painting = false
+            assertEquals(canvas, sample())
+            repeat(38) { sample() }
             assertEquals(home, sample())
             state.appearance.canvasOpenWaveEnabled = true
             entrance = CanvasEntrance.QuickCreate
@@ -162,10 +167,119 @@ class DesktopCanvasWaveTest {
         }
     }
 
+    @Test fun plainReturnKeepsTheCanvasUntilFadeOutAndScalesOnlyTheHomePage() {
+        for (speed in listOf(UiAnimationSpeed.NORMAL, UiAnimationSpeed.FAST)) {
+            val state = StudioState()
+            state.appearance.canvasOpenWaveEnabled = false
+            state.appearance.speed = speed
+            var painting by mutableStateOf(true)
+            var mounted = false
+            var mounts = 0
+            var backgrounds = 0
+            val scene = ImageComposeScene(320, 240) {
+                RevoTheme(RevoStyle()) {
+                    DesktopCanvasReveal(state, painting, null, retainBackground = true, background = {
+                        DisposableEffect(Unit) {
+                            backgrounds++
+                            onDispose { backgrounds-- }
+                        }
+                        Box(Modifier.fillMaxSize().background(Color.Blue), contentAlignment = Alignment.Center) {
+                            Box(Modifier.fillMaxHeight().fillMaxWidth(.5f).background(Color.Green))
+                        }
+                    }) {
+                        DisposableEffect(Unit) {
+                            mounts++
+                            mounted = true
+                            onDispose { mounted = false }
+                        }
+                        Box(Modifier.fillMaxSize().background(Color.Red))
+                    }
+                }
+            }
+            var time = 0L
+            fun frame(x: Int = 78): Color {
+                Snapshot.sendApplyNotifications()
+                time += 16_000_000L
+                return scene.render(time).use { it.toComposeImageBitmap().toPixelMap()[x, 120] }
+            }
+            try {
+                assertEquals(Color.Red, frame())
+                painting = false
+                assertEquals(Color.Red, frame())
+                repeat(3) { frame() }
+                // The green half-width panel starts at x=80 at rest and extends past x=78 during scale-in.
+                val edge = frame()
+                assertTrue(edge.red > 0f && edge.green > edge.blue && edge.alpha == 1f, "$speed: $edge")
+                assertTrue(edge.blue < .08f, "Window background should stay dark: $edge")
+                assertTrue(mounted)
+                assertEquals(1, backgrounds)
+                repeat(34) { frame() }
+                assertEquals(Color.Blue, frame())
+                assertEquals(Color.Green, frame(160))
+                assertFalse(mounted)
+                assertEquals(1, mounts)
+                assertEquals(1, backgrounds)
+            } finally {
+                scene.close()
+            }
+        }
+    }
+
+    @Test fun reversingPlainEntryKeepsOneGalleryAndDisposesTheCanvasOnce() {
+        val state = StudioState()
+        state.appearance.canvasOpenWaveEnabled = false
+        var painting by mutableStateOf(false)
+        var galleries = 0
+        var mounts = 0
+        var disposals = 0
+        val scene = ImageComposeScene(320, 240) {
+            RevoTheme(RevoStyle()) {
+                DesktopCanvasReveal(state, painting, null, retainBackground = true, background = {
+                    DisposableEffect(Unit) {
+                        galleries++
+                        onDispose { galleries-- }
+                    }
+                    Box(Modifier.fillMaxSize().background(Color.Blue))
+                }) {
+                    DisposableEffect(Unit) {
+                        mounts++
+                        onDispose { disposals++ }
+                    }
+                    Box(Modifier.fillMaxSize().background(Color.Red))
+                }
+            }
+        }
+        var time = 0L
+        fun frame(): Color {
+            Snapshot.sendApplyNotifications()
+            time += 16_000_000L
+            val center = scene.render(time).use { it.toComposeImageBitmap().toPixelMap()[160, 120] }
+            assertEquals(1, galleries)
+            return center
+        }
+        try {
+            assertEquals(Color.Blue, frame())
+            for (visit in 1..2) {
+                painting = true
+                repeat(5) { frame() }
+                assertEquals(visit, mounts)
+                assertEquals(visit - 1, disposals)
+                painting = false
+                repeat(42) { frame() }
+                assertEquals(Color.Blue, frame())
+                assertEquals(visit, mounts)
+                assertEquals(visit, disposals)
+            }
+        } finally {
+            scene.close()
+        }
+    }
+
     @Test fun pendingLightFollowsTheSourceAndReleasesInputBeforeItsFadeEnds() {
         val state = StudioState()
         var pending by mutableStateOf<PendingCanvas?>(null)
         var capturing by mutableStateOf(false)
+        var returning by mutableStateOf(false)
         var clicks = 0
         val scene = ImageComposeScene(400, 360) {
             RevoTheme(RevoStyle()) {
@@ -173,7 +287,7 @@ class DesktopCanvasWaveTest {
                     Box(Modifier.fillMaxSize().background(Color.Black).clickable(indication = null, interactionSource = null) {
                         clicks++
                     })
-                    CanvasLoadingHint(state, pending, capturing)
+                    CanvasLoadingHint(state, pending, capturing, returning)
                 }
             }
         }
@@ -249,6 +363,13 @@ class DesktopCanvasWaveTest {
             state.renderScheduleMode = RenderScheduleMode.BALANCED
             assertEquals(dark, frame())
             pending = null
+            returning = true
+            state.appearance.speed = UiAnimationSpeed.NORMAL
+            state.appearance.canvasOpenWaveEnabled = false
+            assertEquals(dark, frame())
+            click()
+            assertEquals(1, clicks)
+            returning = false
             frame()
             click()
             assertEquals(2, clicks)
@@ -318,7 +439,8 @@ class DesktopCanvasWaveTest {
             repeat(8) { frame() }
             assertEquals(Color.Red, frame())
             painting = false
-            assertEquals(Color.Blue, frame())
+            assertEquals(Color.Red, frame())
+            settle(Color.Blue)
             state.appearance.speed = UiAnimationSpeed.OFF
             state.appearance.canvasOpenWaveEnabled = true
             painting = true

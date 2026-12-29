@@ -4,12 +4,16 @@ package com.reverie.paint.desktop
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -91,7 +96,7 @@ internal fun IntSize.creationWaveBounds(density: Float): Rect? {
     return Rect(x - 60f * density, y - 24f * density, x + 60f * density, y + 24f * density)
 }
 
-/** RevoUI switches scenes after capturing the old one. Keep the document alive until then. */
+/** Keep the document alive until RevoUI captures it or the outgoing canvas finishes fading. */
 @Composable
 internal fun DesktopCanvasStage(
     controller: DesktopController,
@@ -105,7 +110,7 @@ internal fun DesktopCanvasStage(
     val activeGrid by rememberUpdatedState(grid)
     DisposableEffect(controller) {
         controller.requestCanvasReturn = {
-            if (state.canvasWaveEnabled()) {
+            if (state.appearance.speed != UiAnimationSpeed.OFF) {
                 state.busy = true
                 val saved = controller.session.savedArtwork
                 val scan = controller.galleryScan
@@ -158,8 +163,10 @@ internal fun DesktopCanvasStage(
             retainBackground = true, entrance = controller.session.canvasEntrance,
             background = { exiting ->
                 // The outgoing create page stays visible until the plain fade finishes.
-                val covered = mounted && !exiting
-                if (!covered || controller.homeTab == 1) background(leaving, covered, grid)
+                // Android suppresses the gallery card cascade only during a reverse wave.
+                val waveReturn = leaving && state.canvasWaveEnabled()
+                val covered = mounted && !exiting && (!leaving || waveReturn)
+                if (!covered || controller.homeTab == 1) background(waveReturn, covered, grid)
             },
         ) {
             DisposableEffect(Unit) {
@@ -170,14 +177,14 @@ internal fun DesktopCanvasStage(
         }
         CanvasLoadingHint(
             state, pending, onGatheringStart = { gatheringStart = it },
-            capturing = controller.painting && !mounted && !leaving,
+            capturing = controller.painting && !mounted && !leaving, returning = leaving || remeasuring,
         )
     }
 }
 
 @Composable
 internal fun BoxScope.CanvasLoadingHint(
-    state: StudioState, pending: PendingCanvas?, capturing: Boolean = false,
+    state: StudioState, pending: PendingCanvas?, capturing: Boolean = false, returning: Boolean = false,
     onGatheringStart: (Long) -> Unit = {},
 ) {
     val waiting = pending != null
@@ -204,7 +211,7 @@ internal fun BoxScope.CanvasLoadingHint(
             if (request != null) CanvasGathering(request, style, active = request == pending)
         }
     }
-    if (waiting) {
+    if (waiting || returning) {
         Box(Modifier.matchParentSize().pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) awaitPointerEvent().changes.forEach { it.consume() }
@@ -259,12 +266,15 @@ private fun CanvasGathering(
 
 /** Reuse RevoUI for waves, switch pages for a fade, and reset both for an instant switch. */
 private class RevealIdentity {
-    private var host = Any()
-    private var page = Any()
+    data class Target(val host: Any, val page: Boolean, val wave: Boolean)
 
-    fun switch(wave: Boolean, fade: Boolean): Pair<Any, Any> {
-        if (fade) page = Any() else if (!wave) host = Any()
-        return host to page
+    private var host = Any()
+    private var page = false
+
+    fun switch(wave: Boolean, fade: Boolean): Target {
+        // Reuse the outgoing slot when a fade is reversed before it finishes.
+        if (fade) page = !page else if (!wave) host = Any()
+        return Target(host, page, wave)
     }
 }
 
@@ -278,21 +288,34 @@ internal fun DesktopCanvasReveal(
 ) {
     val identity = remember { RevealIdentity() }
     // Only sample preferences on navigation. Toggling a setting must not remount the active page.
-    val (host, page) = remember(visible) {
+    val (host, page, wave) = remember(visible) {
         val wave = state.canvasWaveEnabled() && (!visible || entrance.usesWave)
-        identity.switch(wave, fade = visible && !wave && state.appearance.speed != UiAnimationSpeed.OFF)
+        identity.switch(wave, fade = !wave && state.appearance.speed != UiAnimationSpeed.OFF)
     }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     key(host) {
         AnimatedContent(
             targetState = page,
+            // The Android window background shows through while both pages are translucent.
+            modifier = Modifier.background(Color(0xFF141416)),
             transitionSpec = {
-                // Match MainActivity. Only the outgoing page scales, keeping the drawing surface fixed.
-                (fadeIn(tween(160)) togetherWith (fadeOut(tween(180)) + scaleOut(tween(220), 1.08f))).using(null)
+                // Match MainActivity. Only the home/create page scales, keeping the drawing surface fixed.
+                if (visible) {
+                    (fadeIn(tween(160)) togetherWith (fadeOut(tween(180)) + scaleOut(tween(220), 1.08f))).using(null)
+                } else {
+                    val settle = scaleIn(
+                        initialScale = 1.08f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow,
+                        ),
+                    )
+                    ((fadeIn(tween(260)) + settle) togetherWith fadeOut(tween(180))).using(null)
+                }
             },
         ) { current ->
-            val exiting = current !== page
-            val painting = visible && !exiting
+            val exiting = current != page
+            if (exiting && wave) return@AnimatedContent
+            val painting = visible != exiting
             CanvasSceneTransition(
                 focus = if (painting) focus else null, gatheringStart = if (painting) gatheringStart else null,
                 visible = painting, retainBackground = retainBackground,
@@ -303,7 +326,9 @@ internal fun DesktopCanvasReveal(
                 ),
                 background = {
                     // Never attach one retained gallery grid to two layouts during a page fade.
-                    if (exiting || !visible || transition.currentState == EnterExitState.Visible) background(exiting)
+                    if (!painting || (!exiting && transition.currentState == EnterExitState.Visible)) {
+                        background(exiting)
+                    }
                 },
                 content = content,
             )
