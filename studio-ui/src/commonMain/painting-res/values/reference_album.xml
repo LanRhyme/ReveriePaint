@@ -1,0 +1,8 @@
+<resources>
+    <string name="reference_album_title">Album</string>
+    <string name="reference_album_selected_count">Selected %1$d/50</string>
+    <string name="reference_album_max_hint">Maximum 50 reference images allowed</string>
+    <string name="reference_album_system_picker">System Files</string>
+    <string name="reference_album_selected_strip">Selected (%1$d)</string>
+    <string name="reference_album_clear_all">Clear</string>
+</resources>

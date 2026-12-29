@@ -32,16 +32,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -94,7 +90,6 @@ import dev.chrisbanes.haze.HazeState
 import com.reverie.paint.ui.theme.Motion
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import com.reverie.paint.ui.painting.canvas.angleDegrees
@@ -111,11 +106,11 @@ import com.reverie.paint.core.resetReferenceTransform
 import com.reverie.paint.core.updateReferenceAllowRotation
 import com.reverie.paint.studio.PaintingReferenceMenuItems
 import com.reverie.paint.studio.PaintingReferenceTabs
-
-private data class PlacedReferenceImage(
-    val bitmap: Bitmap,
-    val bounds: Rect
-)
+import com.reverie.paint.model.CanvasViewportTransform
+import com.reverie.paint.studio.ReferenceImageLayout
+import com.reverie.paint.studio.drawReferenceImages
+import com.reverie.paint.studio.referenceImageLayout
+import com.reverie.paint.studio.rememberReferenceFilter
 
 @Composable
 fun ReferenceWindow(
@@ -224,16 +219,12 @@ fun ReferenceWindow(
     var eyedropperInitialColor by remember { mutableStateOf(Color.Black) }
     var eyedropperCurrentColor by remember { mutableStateOf(Color.Black) }
 
-    val (placedImages, totalLayoutSize) = remember(vm.referenceImages) {
-        if (vm.referenceImages.isNotEmpty()) {
-            computeOptimalLayout(vm.referenceImages)
-        } else {
-            emptyList<PlacedReferenceImage>() to Size.Zero
-        }
+    val imageLayout = remember(vm.referenceImages) {
+        referenceImageLayout(vm.referenceImages.map { IntSize(it.width, it.height) })
     }
     // Deferred decoding can publish images after this gesture coroutine has started.
-    val currentPlacedImages by rememberUpdatedState(placedImages)
-    val currentLayoutSize by rememberUpdatedState(totalLayoutSize)
+    val currentLayout by rememberUpdatedState(imageLayout)
+    val currentImages by rememberUpdatedState(vm.referenceImages)
 
     var viewportSize by remember { mutableStateOf(IntSize(1, 1)) }
     var lastTapTimeMs by remember { mutableLongStateOf(0L) }
@@ -525,8 +516,8 @@ fun ReferenceWindow(
                                     isFlipped = vm.referenceIsFlipped,
                                     isGrayscale = vm.referenceIsGrayscale,
                                     activeTab = vm.referenceActiveTab,
-                                    placedImages = currentPlacedImages,
-                                    totalSize = currentLayoutSize,
+                                    images = currentImages,
+                                    layout = currentLayout,
                                     canvasBitmap = vm.displayBitmap
                                 )
                                 var sampledAny = initialSampled != null
@@ -565,8 +556,8 @@ fun ReferenceWindow(
                                         isFlipped = vm.referenceIsFlipped,
                                         isGrayscale = vm.referenceIsGrayscale,
                                         activeTab = vm.referenceActiveTab,
-                                        placedImages = currentPlacedImages,
-                                        totalSize = currentLayoutSize,
+                                        images = currentImages,
+                                        layout = currentLayout,
                                         canvasBitmap = vm.displayBitmap
                                     )
                                     if (sampled != null) {
@@ -713,8 +704,7 @@ fun ReferenceWindow(
                 } else if (images.isNotEmpty()) {
                     ReferenceImagesView(
                         images = images,
-                        placedImages = placedImages,
-                        totalSize = totalLayoutSize,
+                        layout = imageLayout,
                         zoom = vm.referenceZoom,
                         rotation = vm.referenceRotation,
                         panX = vm.referencePanX,
@@ -1046,114 +1036,6 @@ private fun ReferenceBottomBar(
     }
 }
 
-/**
- * Arranges N images naturally in rows/columns without stretching,
- * optimizing row partition so the overall layout aspect ratio is as close to 1:1 as possible.
- */
-private fun computeOptimalLayout(
-    images: List<Bitmap>,
-    spacing: Float = 16f
-): Pair<List<PlacedReferenceImage>, Size> {
-    if (images.isEmpty()) return emptyList<PlacedReferenceImage>() to Size.Zero
-    if (images.size == 1) {
-        val bmp = images[0]
-        val w = bmp.width.toFloat()
-        val h = bmp.height.toFloat()
-        return listOf(PlacedReferenceImage(bmp, Rect(-w / 2f, -h / 2f, w / 2f, h / 2f))) to Size(w, h)
-    }
-
-    val n = images.size
-    val stdH = 600f
-    // Compute natural aspect ratios
-    val aspectRatios = images.map {
-        val w = it.width.toFloat().coerceAtLeast(1f)
-        val h = it.height.toFloat().coerceAtLeast(1f)
-        w / h
-    }
-
-    var bestRows = 1
-    var bestDiff = Float.MAX_VALUE
-
-    // Test row counts from 1 to n to find layout closest to 1:1
-    for (r in 1..n) {
-        val itemsPerRow = (n + r - 1) / r
-        var maxRowW = 0f
-        var totalH = 0f
-        var curIdx = 0
-        for (row in 0 until r) {
-            val count = min(itemsPerRow, n - curIdx)
-            if (count <= 0) break
-            var rowW = 0f
-            for (j in 0 until count) {
-                rowW += aspectRatios[curIdx + j] * stdH
-            }
-            rowW += (count - 1) * spacing
-            maxRowW = max(maxRowW, rowW)
-            totalH += stdH + (if (row > 0) spacing else 0f)
-            curIdx += count
-        }
-        val aspect = if (totalH > 0f) maxRowW / totalH else 1f
-        val diff = abs(aspect - 1.0f)
-        if (diff < bestDiff) {
-            bestDiff = diff
-            bestRows = r
-        }
-    }
-
-    // Build placed items using bestRows
-    val itemsPerRow = (n + bestRows - 1) / bestRows
-    val rowPlacedLists = mutableListOf<List<PlacedReferenceImage>>()
-    var curIdx = 0
-    var maxRowWidth = 0f
-
-    for (row in 0 until bestRows) {
-        val count = min(itemsPerRow, n - curIdx)
-        if (count <= 0) break
-        val rowItems = mutableListOf<PlacedReferenceImage>()
-        var curX = 0f
-        for (j in 0 until count) {
-            val bmp = images[curIdx + j]
-            val w = aspectRatios[curIdx + j] * stdH
-            rowItems.add(
-                PlacedReferenceImage(
-                    bitmap = bmp,
-                    bounds = Rect(curX, 0f, curX + w, stdH)
-                )
-            )
-            curX += w + spacing
-        }
-        val thisRowW = curX - spacing
-        maxRowWidth = max(maxRowWidth, thisRowW)
-        rowPlacedLists.add(rowItems)
-        curIdx += count
-    }
-
-    val totalHeight = rowPlacedLists.size * stdH + (rowPlacedLists.size - 1) * spacing
-    val finalPlaced = mutableListOf<PlacedReferenceImage>()
-
-    // Center each row horizontally and stack vertically centered around (0, 0)
-    var curY = -totalHeight / 2f
-    for (rowItems in rowPlacedLists) {
-        val rowW = if (rowItems.isNotEmpty()) rowItems.last().bounds.right else 0f
-        val startX = -rowW / 2f
-        for (item in rowItems) {
-            finalPlaced.add(
-                item.copy(
-                    bounds = Rect(
-                        left = startX + item.bounds.left,
-                        top = curY,
-                        right = startX + item.bounds.right,
-                        bottom = curY + stdH
-                    )
-                )
-            )
-        }
-        curY += stdH + spacing
-    }
-
-    return finalPlaced to Size(maxRowWidth, totalHeight)
-}
-
 private const val MAX_HWUI_REFERENCE_BYTES = 48L * 1024L * 1024L
 private const val MAX_HWUI_REFERENCE_EDGE = 4096
 
@@ -1205,8 +1087,7 @@ private fun downsampleToBitmap(src: Bitmap, reuse: Bitmap?): Bitmap? {
 @Composable
 private fun ReferenceImagesView(
     images: List<Bitmap>,
-    placedImages: List<PlacedReferenceImage>,
-    totalSize: Size,
+    layout: ReferenceImageLayout,
     zoom: Float,
     rotation: Float,
     panX: Float,
@@ -1221,74 +1102,29 @@ private fun ReferenceImagesView(
         },
         key1 = images
     ) {
-        val immediate = images.filter { isBitmapHwuiSafe(it) }.associateWith { it }.toMutableMap()
-        val oversized = images.filter { !it.isRecycled && !isBitmapHwuiSafe(it) }
-        if (oversized.isEmpty()) {
-            value = immediate
-            return@produceState
-        }
+        val immediate = images.filter { isBitmapHwuiSafe(it) }.associateWith { it }
         value = immediate
+        val oversized = images.filter { !it.isRecycled && !isBitmapHwuiSafe(it) }
+        if (oversized.isEmpty()) return@produceState
         val scaled = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             oversized.mapNotNull { src ->
                 downsampleToBitmap(src, null)?.let { src to it }
             }
         }
-        scaled.forEach { (k, v) -> immediate[k] = v }
-        value = immediate
+        // Publish a new map so remember(safeImages) also sees asynchronously downsampled sources.
+        value = immediate + scaled
     }
 
     val imageBitmaps = remember(safeImages) {
         safeImages.mapValues { (_, safeBmp) -> safeBmp.asImageBitmap() }
     }
 
-    val colorFilter = remember(isGrayscale) {
-        if (isGrayscale) {
-            ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
-        } else {
-            null
-        }
-    }
-
-    Canvas(
-        modifier = modifier.fillMaxSize()
-    ) {
-        val totalW = totalSize.width
-        val totalH = totalSize.height
-        if (totalW <= 0f || totalH <= 0f) return@Canvas
-
-        val fitScale = min(size.width / totalW, size.height / totalH) * 0.92f
-        val finalScale = fitScale * zoom
-        val centerX = size.width / 2f + panX
-        val centerY = size.height / 2f + panY
-
-        withTransform({
-            translate(centerX, centerY)
-            rotate(rotation, pivot = Offset.Zero)
-            scale(
-                scaleX = if (isFlipped) -finalScale else finalScale,
-                scaleY = finalScale,
-                pivot = Offset.Zero
-            )
-        }) {
-            for (placed in placedImages) {
-                val safeBmp = safeImages[placed.bitmap] ?: continue
-                if (safeBmp.isRecycled) continue
-                val imgBitmap = imageBitmaps[placed.bitmap] ?: continue
-                val b = placed.bounds
-                withTransform({
-                    translate(b.left, b.top)
-                    scale(
-                        scaleX = b.width / safeBmp.width.toFloat(),
-                        scaleY = b.height / safeBmp.height.toFloat(),
-                        pivot = Offset.Zero
-                    )
-                }) {
-                    drawImage(
-                        image = imgBitmap,
-                        colorFilter = colorFilter
-                    )
-                }
-            }
+    val colorFilter = rememberReferenceFilter(isGrayscale)
+    val view = CanvasViewportTransform(zoom, rotation, panX, panY)
+    Canvas(modifier.fillMaxSize()) {
+        drawReferenceImages(layout, view, isFlipped, colorFilter) { index ->
+            val original = images[index]
+            if (safeImages[original]?.isRecycled == false) imageBitmaps[original] else null
         }
     }
 }
@@ -1668,11 +1504,20 @@ private fun sampleReferenceColor(
     isFlipped: Boolean,
     isGrayscale: Boolean,
     activeTab: Int,
-    placedImages: List<PlacedReferenceImage>,
-    totalSize: Size,
+    images: List<Bitmap>,
+    layout: ReferenceImageLayout,
     canvasBitmap: Bitmap?
 ): Color? {
     if (viewportW <= 0f || viewportH <= 0f) return null
+    if (activeTab == 0) {
+        val view = CanvasViewportTransform(zoom, rotation, panX, panY)
+        return layout.sample(touchPos, Size(viewportW, viewportH), view, isFlipped) { index, x, y ->
+            val image = images[index]
+            if (image.isRecycled) return@sample null
+            val pixel = image.getPixel(x, y)
+            if (isGrayscale) toGrayscale(pixel) else Color(pixel)
+        }
+    }
     val centerX = viewportW / 2f + panX
     val centerY = viewportH / 2f + panY
     val dx = touchPos.x - centerX
@@ -1684,56 +1529,26 @@ private fun sampleReferenceColor(
     val rx = dx * cosR - dy * sinR
     val ry = dx * sinR + dy * cosR
 
-    if (activeTab == 0) {
-        val totalW = totalSize.width
-        val totalH = totalSize.height
-        if (totalW <= 0f || totalH <= 0f || placedImages.isEmpty()) return null
+    val bmp = canvasBitmap ?: return null
+    if (bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) return null
+    val bw = bmp.width.toFloat()
+    val bh = bmp.height.toFloat()
+    if (bw <= 0f || bh <= 0f) return null
 
-        val fitScale = min(viewportW / totalW, viewportH / totalH) * 0.92f
-        val finalScale = fitScale * zoom
-        if (finalScale <= 0f) return null
+    val fitScale = min(viewportW / bw, viewportH / bh) * 0.95f
+    val finalScale = fitScale * zoom
+    if (finalScale <= 0f) return null
 
-        val sx = if (isFlipped) -finalScale else finalScale
-        val sy = finalScale
-        val worldX = rx / sx
-        val worldY = ry / sy
+    val sx = if (isFlipped) -finalScale else finalScale
+    val sy = finalScale
+    val worldX = rx / sx + bw / 2f
+    val worldY = ry / sy + bh / 2f
 
-        for (placed in placedImages) {
-            val b = placed.bounds
-            if (worldX >= b.left && worldX < b.right && worldY >= b.top && worldY < b.bottom) {
-                val bmp = placed.bitmap
-                if (bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) continue
-                val u = (worldX - b.left) / b.width
-                val v = (worldY - b.top) / b.height
-                val ix = (u * bmp.width).toInt().coerceIn(0, bmp.width - 1)
-                val iy = (v * bmp.height).toInt().coerceIn(0, bmp.height - 1)
-                val pixel = bmp.getPixel(ix, iy)
-                return if (isGrayscale) toGrayscale(pixel) else Color(pixel)
-            }
-        }
-        return null
-    } else {
-        val bmp = canvasBitmap ?: return null
-        if (bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) return null
-        val bw = bmp.width.toFloat()
-        val bh = bmp.height.toFloat()
-        if (bw <= 0f || bh <= 0f) return null
-
-        val fitScale = min(viewportW / bw, viewportH / bh) * 0.95f
-        val finalScale = fitScale * zoom
-        if (finalScale <= 0f) return null
-
-        val sx = if (isFlipped) -finalScale else finalScale
-        val sy = finalScale
-        val worldX = rx / sx + bw / 2f
-        val worldY = ry / sy + bh / 2f
-
-        val ix = worldX.toInt()
-        val iy = worldY.toInt()
-        if (ix in 0 until bmp.width && iy in 0 until bmp.height) {
-            val pixel = bmp.getPixel(ix, iy)
-            return if (isGrayscale) toGrayscale(pixel) else Color(pixel)
-        }
-        return null
+    val ix = worldX.toInt()
+    val iy = worldY.toInt()
+    if (ix in 0 until bmp.width && iy in 0 until bmp.height) {
+        val pixel = bmp.getPixel(ix, iy)
+        return if (isGrayscale) toGrayscale(pixel) else Color(pixel)
     }
+    return null
 }

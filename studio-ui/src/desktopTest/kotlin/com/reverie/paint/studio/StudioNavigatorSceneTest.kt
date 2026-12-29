@@ -445,6 +445,52 @@ class StudioNavigatorSceneTest {
         assertEquals(Offset(25f, 0f), panel.state.reference.navigatorPan)
     }
 
+    @Test fun multipleImagesRenderAndSampleIndependentlyWhileGapsLeaveColorAlone() =
+        Panel(overview = true).use { panel ->
+            fun solid(name: String, w: Int, color: Color): ReferenceImage {
+                val bitmap = ImageBitmap(w, w * 2)
+                Canvas(bitmap).drawRect(0f, 0f, w.toFloat(), w * 2f, Paint().apply { this.color = color })
+                return ReferenceImage(name, bitmap)
+            }
+            val red = solid("red", 25, Color.Red)
+            val blue = solid("blue", 40, Color.Blue)
+            val images = mutableListOf(red, blue)
+            val reference = panel.state.reference
+            reference.install(images)
+            images.clear()
+            assertEquals(listOf(red, blue), reference.images)
+            assertSame(red.bitmap, reference.image)
+            assertEquals("red", reference.fileName)
+            panel.state.showNavigator = false
+            panel.render()
+            fun pick(x: Float) {
+                val point = Offset(x, 116f)
+                panel.pointer(Press, point, alt = true)
+                panel.pointer(Release, point, alt = true)
+            }
+            val image = panel.pixels()
+            assertEquals(Color.Red, image[90, 116])
+            assertEquals(Color.Blue, image[210, 116])
+            pick(90f)
+            assertEquals(Color.Red, panel.state.color)
+            pick(150f)
+            assertEquals(Color.Red, panel.state.color)
+            pick(210f)
+            assertEquals(Color.Blue, panel.state.color)
+            panel.state.restoreReferenceView(ReferenceViewState(rotation = 90f, flipped = true, panY = 4f))
+            panel.render()
+            assertEquals(Color.Blue, panel.pixels()[150, 65])
+            reference.install("old", red.bitmap)
+            assertEquals(listOf(ReferenceImage("old", red.bitmap)), reference.images)
+            assertEquals(0f, panel.state.referenceViewState().rotation)
+            reference.install("pending", null)
+            assertTrue(reference.images.isEmpty())
+            assertNull(reference.image)
+            assertEquals("pending", reference.fileName)
+            reference.install(emptyList())
+            assertEquals("", reference.fileName)
+        }
+
     @Test fun imageUsesItsOwnMirroredRotatedCoordinatesAndSharesCollapsedBars() = Panel(overview = true).use { panel ->
         val image = ImageBitmap(60, 40)
         Canvas(image).drawRect(0f, 0f, 30f, 40f, Paint().apply { color = Color.Green })

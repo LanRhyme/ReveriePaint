@@ -775,15 +775,9 @@
     <string name="painting_dialog_import_as_reference">参照画像ウィンドウに読み込む</string>
     <string name="painting_dialog_import_as_project">ギャラリーに新規作品としてインポート</string>
     <string name="reference_canvas_empty">キャンバスに描画内容がありません</string>
-    <string name="reference_album_title">アルバム</string>
-    <string name="reference_album_selected_count">%1$d/50 選択中</string>
     <string name="reference_album_permission_needed">参照画像を選択するにはアルバムへのアクセス権限が必要です</string>
     <string name="reference_album_grant_permission">アクセスを許可</string>
-    <string name="reference_album_max_hint">参照画像は最大50枚まで選択できます</string>
-    <string name="reference_album_system_picker">システムファイル</string>
     <string name="reference_album_empty">アルバムに画像がありません</string>
-    <string name="reference_album_selected_strip">選択済み (%1$d)</string>
-    <string name="reference_album_clear_all">クリア</string>
     <string name="canvas_toast_stamp_success">表示レイヤーのコピーを新規レイヤーに結合しました</string>
     <string name="canvas_info_created_time">作成日時</string>
     <string name="canvas_info_canvas_size">キャンバスの大きさ</string>

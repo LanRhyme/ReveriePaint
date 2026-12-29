@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
+const val MAX_REFERENCE_IMAGES = 50
+
 data class ReferenceViewState(
     val open: Boolean = false,
     val grayscale: Boolean = false,

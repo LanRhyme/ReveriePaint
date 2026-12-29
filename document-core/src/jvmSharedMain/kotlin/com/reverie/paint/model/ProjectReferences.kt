@@ -5,7 +5,7 @@ import java.io.File
 
 /** Local-only limits and path matching; no project format or binary protocol. */
 object ProjectReferences {
-    const val MAX_IMAGES = 50
+    const val MAX_IMAGES = MAX_REFERENCE_IMAGES
     const val MAX_BYTES = 64 * 1024 * 1024
 
     fun validState(state: ReferenceViewState): ReferenceViewState =

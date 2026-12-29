@@ -25,6 +25,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.CanvasFit
@@ -40,12 +41,17 @@ import kotlin.math.roundToInt
 
 internal val referenceIdentity = CanvasViewportTransform(1f, 0f, 0f, 0f)
 
+data class ReferenceImage(val name: String, val bitmap: ImageBitmap)
+
 @Stable
 class ReferenceState {
     var loading by mutableStateOf(false)
-    var image by mutableStateOf<ImageBitmap?>(null)
+    var images by mutableStateOf<List<ReferenceImage>>(emptyList())
         private set
+    val image get() = images.firstOrNull()?.bitmap
     var fileName by mutableStateOf("")
+        private set
+    internal var layout by mutableStateOf(referenceImageLayout(emptyList()))
         private set
     var sample by mutableStateOf(false)
     var grayscale by mutableStateOf(false)
@@ -60,8 +66,16 @@ class ReferenceState {
     private val pixel = IntArray(1)
 
     fun install(name: String, next: ImageBitmap?) {
-        image = next
+        // A single-image load can have a name before its bitmap is available.
+        install(if (next == null) emptyList() else listOf(ReferenceImage(name, next)), name)
+    }
+
+    fun install(images: List<ReferenceImage>) = install(images, images.firstOrNull()?.name.orEmpty())
+
+    private fun install(images: List<ReferenceImage>, name: String) {
+        this.images = images.toList()
         fileName = name
+        layout = referenceImageLayout(this.images.map { IntSize(it.bitmap.width, it.bitmap.height) })
         sample = false
         picture = referenceIdentity
     }
@@ -75,8 +89,9 @@ class ReferenceState {
         navigator = referenceIdentity.copy(zoom = navigator.zoom)
     }
 
-    internal fun imagePixel(x: Int, y: Int): Color? {
-        val bitmap = image ?: return null
+    internal fun imagePixel(index: Int, x: Int, y: Int): Color? {
+        val bitmap = images.getOrNull(index)?.bitmap ?: return null
+        if (x !in 0 until bitmap.width || y !in 0 until bitmap.height) return null
         bitmap.readPixels(pixel, x, y, 1, 1)
         return if (pixel[0] ushr 24 == 0) null else Color(pixel[0])
     }
@@ -164,29 +179,28 @@ internal fun BoxScope.ReferenceToolbar(
 @Composable
 private fun StudioReference(state: StudioState, open: () -> Unit) {
     val reference = state.reference
-    val image = reference.image
+    val images = reference.images
+    val layout = reference.layout
     val colors = RevoTheme.colors
     val focused = LocalWindowInfo.current.isWindowFocused
     val filter = rememberReferenceFilter(reference.grayscale)
     Box(Modifier.fillMaxSize().clipToBounds().background(colors.bg), contentAlignment = Alignment.Center) {
-        if (image == null) {
+        if (images.isEmpty()) {
             RevoButton(open, enabled = !reference.loading) {
-                Text(stringResource(if (reference.loading) Res.string.working else Res.string.reference_choose))
+                Text(stringResource(if (reference.loading) Res.string.working else Res.string.reference_add_image))
             }
-        } else key(image) {
+        } else key(layout) {
             Canvas(
                 Modifier.fillMaxSize()
                     .pointerHoverIcon(if (reference.sample) PointerIcon.Crosshair else PointerIcon.Hand)
-                    .referenceInput(state, image.width, image.height, navigator = false, enabled = focused),
+                    .referenceInput(state, navigator = false, enabled = focused),
             ) {
-                drawReference(reference.picture, reference.flipped, image.width, image.height, navigator = false) {
-                    drawImage(image, colorFilter = filter)
-                }
+                drawReferenceImages(layout, reference.picture, reference.flipped, filter) { images[it].bitmap }
             }
             ReferenceLoupe(state)
         }
-        ReferenceToolbar(state, open, forceVisible = image == null) {
-            if (image != null) {
+        ReferenceToolbar(state, open, forceVisible = images.isEmpty()) {
+            if (images.isNotEmpty()) {
                 ActionIcon(Icons.Rounded.FitScreen, stringResource(Res.string.fit_canvas)) {
                     reference.picture = referenceIdentity
                 }
@@ -196,15 +210,15 @@ private fun StudioReference(state: StudioState, open: () -> Unit) {
                 ) { reference.sample = !reference.sample }
             }
             ActionIcon(
-                vectorResource(Res.drawable.ic_image), stringResource(Res.string.reference_open),
-                enabled = !reference.loading, selected = image != null, onClick = open,
+                vectorResource(Res.drawable.ic_image), stringResource(Res.string.reference_album_title),
+                enabled = !reference.loading, selected = images.isNotEmpty(), onClick = open,
             )
         }
     }
 }
 
 @Composable
-internal fun rememberReferenceFilter(grayscale: Boolean): ColorFilter? = remember(grayscale) {
+fun rememberReferenceFilter(grayscale: Boolean): ColorFilter? = remember(grayscale) {
     if (grayscale) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null
 }
 

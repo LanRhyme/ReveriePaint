@@ -1,0 +1,8 @@
+<resources>
+    <string name="reference_album_title">アルバム</string>
+    <string name="reference_album_selected_count">%1$d/50 選択中</string>
+    <string name="reference_album_max_hint">参照画像は最大50枚まで選択できます</string>
+    <string name="reference_album_system_picker">システムファイル</string>
+    <string name="reference_album_selected_strip">選択済み (%1$d)</string>
+    <string name="reference_album_clear_all">クリア</string>
+</resources>

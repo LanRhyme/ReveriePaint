@@ -49,7 +49,7 @@ import java.util.zip.ZipFile
 import kotlin.math.roundToInt
 
 /** Max reference images allowed in reference window and album picker */
-const val MAX_REFERENCE_IMAGES = 50
+const val MAX_REFERENCE_IMAGES = com.reverie.paint.model.MAX_REFERENCE_IMAGES
 
 /** Max stroke samples buffered between render-thread drains. Sized for a
  *  240Hz stylus under heavy multi-frame stalls with generous headroom (256 samples);

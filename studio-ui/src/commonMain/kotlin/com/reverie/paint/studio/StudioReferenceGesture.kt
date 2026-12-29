@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.CanvasScrollZoom
 import com.reverie.paint.model.CanvasViewTransform
@@ -29,6 +30,8 @@ private class ReferenceGesture(
     val reference = state.reference
     val viewport = state.viewport
     val frame = ReferenceViewport()
+    val layout = if (navigator) null else reference.layout
+    private var fit = 0f
     val pinch = QuickShapeViewportGesture()
     private val wheel = CanvasScrollZoom()
     private val transform = CanvasViewTransform()
@@ -92,18 +95,27 @@ private class ReferenceGesture(
         preview = if (abs(delta) > .01f) moved.rotateAround(view.rotation + delta, x, y) ?: return else moved
     }
 
-    fun pick(at: Offset, area: IntSize, fit: Float) {
+    fun prepare(area: IntSize, center: Offset): Boolean {
+        if (!navigator) return layout != null && layout === reference.layout
+        fit = referenceFit(area.width, area.height, width, height, navigator = true) ?: return false
+        return frame.update(viewport, width, height, center, fit, reference)
+    }
+
+    fun pick(at: Offset, area: IntSize) {
         reference.samplePoint = at
         val view = preview
-        transform.update(
-            area.width, area.height, view.panX, view.panY, view.zoom, fit, view.rotation,
-            width, height, width, height, flipX = reference.flipped,
-        )
-        transform.screenToDoc(at.x, at.y, point)
-        if (point[0] < 0f || point[0] >= width || point[1] < 0f || point[1] >= height) return
-        val col = point[0].toInt()
-        val row = point[1].toInt()
-        val color = if (navigator) state.referenceCanvasColorAt(col, row) else reference.imagePixel(col, row)
+        val color = if (layout != null) {
+            if (layout !== reference.layout) return
+            layout.sample(at, area.toSize(), view, reference.flipped, reference::imagePixel)
+        } else {
+            transform.update(
+                area.width, area.height, view.panX, view.panY, view.zoom, fit, view.rotation,
+                width, height, width, height, flipX = reference.flipped,
+            )
+            transform.screenToDoc(at.x, at.y, point)
+            if (point[0] < 0f || point[0] >= width || point[1] < 0f || point[1] >= height) return
+            state.referenceCanvasColorAt(point[0].toInt(), point[1].toInt())
+        }
         if (color == null || color.alpha <= 0f) return
         reference.picked = if (reference.grayscale) {
             val gray = (.213f * color.red + .715f * color.green + .072f * color.blue).coerceIn(0f, 1f)
@@ -113,7 +125,7 @@ private class ReferenceGesture(
 }
 
 internal fun Modifier.referenceInput(
-    state: StudioState, width: Int, height: Int, navigator: Boolean, enabled: Boolean,
+    state: StudioState, width: Int = 0, height: Int = 0, navigator: Boolean, enabled: Boolean,
 ) = pointerInput(state, state.reference, width, height, navigator, enabled) {
     if (!enabled) return@pointerInput
     val gesture = ReferenceGesture(state, width, height, navigator)
@@ -125,12 +137,9 @@ internal fun Modifier.referenceInput(
             val at = down.position
             if (down.isConsumed || !at.isFinite) continue
             val area = size
-            val fit = referenceFit(area.width, area.height, width, height, navigator) ?: continue
             val center = Offset(area.width / 2f, area.height / 2f)
             // Keep this projection fixed while the separately drawn overlay follows the main canvas.
-            if (navigator && !gesture.frame.update(state.viewport, width, height, center, fit, gesture.reference)) {
-                continue
-            }
+            if (!gesture.prepare(area, center)) continue
             if (event.type == PointerEventType.Scroll) {
                 val delta = down.scrollDelta.y
                 if (!delta.isFinite() || delta == 0f || (navigator && state.viewport.locked)) continue
@@ -143,13 +152,13 @@ internal fun Modifier.referenceInput(
                 event.buttons.isSecondaryPressed
             if (down.type == PointerType.Mouse && !pick && !event.buttons.isPrimaryPressed) continue
             down.consume()
-            referenceDrag(gesture, down, area, fit, pick)
+            referenceDrag(gesture, down, area, pick)
         }
     }
 }
 
 private suspend fun AwaitPointerEventScope.referenceDrag(
-    gesture: ReferenceGesture, down: PointerInputChange, area: IntSize, fit: Float, directPick: Boolean,
+    gesture: ReferenceGesture, down: PointerInputChange, area: IntSize, directPick: Boolean,
 ) {
     val state = gesture.state
     val reference = gesture.reference
@@ -176,7 +185,7 @@ private suspend fun AwaitPointerEventScope.referenceDrag(
     var released = false
     gesture.pinch.reset()
     try {
-        if (picking) gesture.pick(at, area, fit)
+        if (picking) gesture.pick(at, area)
         while (size == area && (!grabbed || sameView())) {
             val hold = !picking && !moved && !transforming && sampling.longPressEnabled
             val next = if (hold) {
@@ -191,7 +200,7 @@ private suspend fun AwaitPointerEventScope.referenceDrag(
                     computeEyedropperOffsetXDp(sampling.offset, isReference = true) * density,
                     computeEyedropperOffsetYDp(sampling.offset, sampling.loupe, isReference = true) * density,
                 )
-                gesture.pick(at + offset, area, fit)
+                gesture.pick(at + offset, area)
                 continue
             }
             if (next.changes.any { it.isConsumed || !it.position.isFinite }) break
@@ -214,7 +223,7 @@ private suspend fun AwaitPointerEventScope.referenceDrag(
             val delta = p - at
             if (delta.getDistance() > slop) moved = true
             if (picking) {
-                gesture.pick(p + offset, area, fit)
+                gesture.pick(p + offset, area)
             } else if (moved) {
                 if (!grabbed) gesture.preview = origin.copy(panX = origin.panX + delta.x, panY = origin.panY + delta.y)
                 else if (!locked && gesture.frame.dragTo(p.x, p.y)) viewport.centerOn(gesture.frame)
@@ -237,7 +246,7 @@ private suspend fun AwaitPointerEventScope.referenceDrag(
         reference.samplePoint = Offset.Unspecified
         if (!released) {
             gesture.cancelTap()
-            gesture.preview = origin
+            if (gesture.navigator || gesture.layout === reference.layout) gesture.preview = origin
             if (grabbed && sameView()) viewport.pan(original.panX - last.panX, original.panY - last.panY)
         }
     }

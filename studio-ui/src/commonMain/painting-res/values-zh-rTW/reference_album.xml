@@ -1,0 +1,8 @@
+<resources>
+    <string name="reference_album_title">相簿</string>
+    <string name="reference_album_selected_count">已選 %1$d/50</string>
+    <string name="reference_album_max_hint">最多選擇 50 張參考圖</string>
+    <string name="reference_album_system_picker">系統檔案</string>
+    <string name="reference_album_selected_strip">已選參考 (%1$d)</string>
+    <string name="reference_album_clear_all">清空已選</string>
+</resources>
