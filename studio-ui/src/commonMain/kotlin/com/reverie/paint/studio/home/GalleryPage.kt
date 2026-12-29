@@ -3,12 +3,12 @@ package com.reverie.paint.studio.home
 
 import com.reverie.paint.studio.paintingPlural
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -33,6 +33,8 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.studio.resources.*
 import kotlin.math.abs
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -126,6 +128,8 @@ fun HomeGallery(
     gridMotion: Modifier = Modifier,
     headerMotion: Modifier = Modifier,
     onOpenAt: ((HomeArtwork, Rect?, Offset) -> Unit)? = null,
+    menuWaveEnabled: Boolean = false,
+    isGalleryActive: () -> Boolean = { true },
 ) {
     val colors = homePalette()
     val current = folders.current
@@ -161,6 +165,25 @@ fun HomeGallery(
         folders.entries(artworks, query, preferences.sort)
     }
     val keys = remember(entries) { entries.mapTo(mutableSetOf()) { it.artwork.key } }
+    // Animated tabs retain the outgoing gallery. Cancel its pending menu action on navigation,
+    // independently of individual tiles being recycled or moved by the next thumbnail batch.
+    val menuScope = key(current, isGalleryActive()) { rememberCoroutineScope() }
+    val delayMenuOpen = menuWaveEnabled && RevoTheme.motion != RevoMotion.Off
+    val latestKeys by rememberUpdatedState(keys)
+    val latestOpen by rememberUpdatedState(onOpen)
+    var opening by remember { mutableStateOf<Job?>(null) }
+    fun openAfterDismissal(item: HomeArtwork, bounds: Rect?) {
+        if (opening?.isActive == true) return
+        // Match Android's two dismissal frames before starting the gallery wave.
+        opening = menuScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            repeat(2) {
+                withFrameNanos { }
+                if (!isGalleryActive() || current != folders.current || item.key !in latestKeys) return@launch
+            }
+            latestOpen(item, bounds)
+        }
+    }
+
     val selection = remember(selected, keys) { selected.visibleIn(keys).keys }
     LaunchedEffect(query) {
         if (query.isNotEmpty()) grid.scrollToItem(0)
@@ -243,8 +266,13 @@ fun HomeGallery(
                         selected = if (range) before.range(entries, item.key, additive) else before.toggle(item.key)
                         selecting = true
                     }
-                    fun openEntry(focus: Offset? = null) {
-                        if (!active) return
+                    fun openEntry(focus: Offset? = null, fromMenu: Boolean = false) {
+                        if (!active || !isGalleryActive()) return
+                        if (fromMenu && entry.folder == null && delayMenuOpen) {
+                            openAfterDismissal(item, frame.drag.cards[item.key])
+                            return
+                        }
+                        opening?.cancel()
                         if (entry.folder != null) {
                             folderOrigin = galleryFolderOrigin(
                                 drag.folders[entry.folder], width, height, drag.origin,
@@ -261,13 +289,14 @@ fun HomeGallery(
                     val isCover = folders.covers[frame.drag.parent] == item.key
                     val canRename = entry.folder != null || files != null
                     val longClick = if (selecting) null else ({ menu = item.key })
+                    val press = remember(item.key) { GalleryCardPress() }
                     Box(
                         Modifier.animateItem(
                             fadeInSpec = null, placementSpec = RevoTheme.motion.enterSpring(),
                             fadeOutSpec = RevoTheme.motion.exitTween(140),
                         ).galleryDragItem(
                             frame.drag, entry, active && menu == null && dialog == null, selecting,
-                            item.key in selection,
+                            item.key in selection, press, onTap = { openEntry(it) }, onHold = longClick,
                             onModifiedClick = if (onForget != null) ::select else null,
                             onSwipe = { key, add ->
                                 if (key in keys && (key in selected.keys) != add) selected = selected.toggle(key)
@@ -298,11 +327,11 @@ fun HomeGallery(
                                     else -> openCard()
                                 }
                             },
-                            onLongClick = longClick, isCover = isCover, drag = frame.drag,
+                            onLongClick = longClick, isCover = isCover, drag = frame.drag, press = press,
                         )
                         GalleryItemMenu(
                             active && menu == item.key, colors, entry.folder != null, isCover,
-                            onDismiss = { menu = null }, onOpen = { openEntry() },
+                            onDismiss = { menu = null }, onOpen = { openEntry(fromMenu = true) },
                             onMove = {
                                 selected = GallerySelection(setOf(item.key))
                                 moving = true
@@ -328,7 +357,9 @@ fun HomeGallery(
             }
             RevoTopRightScrollIndicator(gridState = frame.grid, topPadding = GALLERY_TOP + 6.dp, endPadding = 6.dp)
         }
-        GalleryFolderTransition(page, folderOrigin, { it.drag.parent }, gridMotion) { frame ->
+        GalleryFolderTransition(
+            page, folderOrigin, { it.drag.parent }, gridMotion.gallerySingleTouch(selecting),
+        ) { frame ->
             if (frame.entries.isEmpty()) {
                 GalleryEmptyState(
                     colors, frame.filtered, frame.drag.parent.isNotEmpty(), onNew, onImport, { query = "" },
@@ -452,10 +483,10 @@ private fun GalleryTile(
     selecting: Boolean, selected: Boolean,
     entrance: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
     onClick: () -> Unit, onTitleClick: () -> Unit, onLongClick: (() -> Unit)?, isCover: Boolean,
-    drag: GalleryDrag,
+    drag: GalleryDrag, press: GalleryCardPress,
 ) {
     val item = entry.artwork
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = press.interaction
     val motion = RevoTheme.motion
     val source = drag.source?.key == item.key
     val folderHover = entry.folder != null && drag.targets.folder == entry.folder
@@ -472,6 +503,14 @@ private fun GalleryTile(
         if (source) .92f else if (folderHover) 1.07f else 1f, motion.enterSpring(), label = "DragScale",
     )
     val ring by animateDpAsState(if (selected) 2.5.dp else 0.dp, motion.enterSpring(), label = "CardBorderWidth")
+    val holdScale by animateFloatAsState(
+        if (press.lifted) 1.045f else 1f,
+        motion.springSpec(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow), label = "CardHoldLift",
+    )
+    val holdRing by animateDpAsState(
+        if (press.lifted) 2.dp else 0.dp,
+        motion.springSpec(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium), label = "CardHoldRing",
+    )
     val tint by animateColorAsState(
         if (selected) colors.accent.copy(alpha = .16f) else Color.Transparent, motion.colorSpec(), label = "CardTint",
     )
@@ -481,7 +520,7 @@ private fun GalleryTile(
         Modifier.fillMaxWidth().graphicsLayer {
             val enter = entrance.value.coerceIn(0f, 1f)
             alpha = (enter * 1.35f).coerceIn(0f, 1f) * dragAlpha
-            scaleX = (.9f + .1f * enter) * selectionScale * dragScale
+            scaleX = (.9f + .1f * enter) * selectionScale * holdScale * dragScale
             scaleY = scaleX
             rotationZ = (1f - enter) * angle
             translationY = (1f - enter) * 16.dp.toPx()
@@ -512,9 +551,10 @@ private fun GalleryTile(
             else -> 1f
         }
         GalleryArtworkFrame(
-            thumb, aspect, ring, tint, selected, selecting,
+            thumb, aspect, maxOf(ring, holdRing), tint, selected, selecting,
             isMergePending = artworkHover && !drag.targets.ready,
             isMergeTarget = artworkHover && drag.targets.ready, colors = colors, thumbnailScale = ContentScale.Crop,
+            modifier = Modifier.onGloballyPositioned { press.thumbnail = it },
         ) {
             if (isCover) GalleryBadge(
                 stringResource(Res.string.gallery_cover_badge), painterResource(Res.drawable.ic_image),

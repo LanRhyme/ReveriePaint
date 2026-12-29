@@ -263,6 +263,8 @@ internal fun DesktopHome(controller: DesktopController, returning: Boolean, cove
                 artworks, thumbnail, open, create, onImport = importGallery,
                 gridMotion = gridMotion, headerMotion = headerMotion,
                 onOpenAt = { item, rect, focus -> controller.open(File(item.key), rect, focus) },
+                menuWaveEnabled = state.canvasWaveEnabled(),
+                isGalleryActive = { controller.homeTab == 1 && !controller.painting && !covered && !returning },
                 skipEntrance = returning,
                 onRefresh = {
                     // Reload same-name replacements even when their size and timestamp are unchanged.

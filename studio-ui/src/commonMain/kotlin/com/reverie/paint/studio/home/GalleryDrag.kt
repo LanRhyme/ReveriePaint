@@ -3,14 +3,18 @@ package com.reverie.paint.studio.home
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
@@ -89,17 +93,72 @@ private suspend fun AwaitPointerEventScope.modifiedClick(down: PointerInputChang
     }
 }
 
-/** Only a mouse moves artwork. Touch and pen keep scrolling until selection mode is entered. */
+@Stable
+internal class GalleryCardPress {
+    val interaction = MutableInteractionSource()
+    var thumbnail: LayoutCoordinates? = null
+    var lifted by mutableStateOf(false)
+}
+
+// Sibling tiles see only their own pointers. Cancel at the grid before either can mistake a
+// two-finger gesture across different artworks for an independent tap, hold or drop.
+internal fun Modifier.gallerySingleTouch(selecting: Boolean): Modifier = if (selecting) this else pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val changes = awaitPointerEvent(PointerEventPass.Initial).changes
+            if (changes.size > 1) {
+                changes.forEach { if (it.type == PointerType.Touch || it.type == PointerType.Stylus) it.consume() }
+            }
+        }
+    }
+}
+
+/** Reserve thumbnail taps from combinedClickable, but leave movement to the grid until the hold. */
+private suspend fun AwaitPointerEventScope.awaitThumbnailLift(
+    down: PointerInputChange,
+    onTap: (Offset) -> Unit,
+): Offset? {
+    down.consume()
+    var position = down.position
+    val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val change = event.changes.singleOrNull() ?: break
+            if (change.id != down.id || change.isConsumed || event.type == PointerEventType.Scroll ||
+                event.buttons.isSecondaryPressed ||
+                (change.position - down.position).getDistance() > viewConfiguration.touchSlop
+            ) break
+            position = change.position
+            if (!change.pressed) {
+                if (event.type == PointerEventType.Release) {
+                    change.consume()
+                    onTap(position)
+                }
+                break
+            }
+            awaitPointerEvent(PointerEventPass.Final)
+            if (change.isConsumed) break
+        }
+        true
+    }
+    return if (ended == null) position else null
+}
+
+/** Mouse drags immediately. Touch and pen lift an artwork first, except during swipe selection. */
 @Composable
 internal fun Modifier.galleryDragItem(
     drag: GalleryDrag, entry: GalleryEntry, enabled: Boolean,
     selecting: Boolean, selected: Boolean,
+    press: GalleryCardPress, onTap: (Offset) -> Unit, onHold: (() -> Unit)?,
     onModifiedClick: ((range: Boolean, additive: Boolean) -> Unit)?,
     onSwipe: (String, Boolean) -> Unit, onDrop: () -> Unit,
 ): Modifier {
     val folder = entry.folder
     val key = entry.artwork.key
     val selectedNow by rememberUpdatedState(selected)
+    val tapAt by rememberUpdatedState(onTap)
+    val hold by rememberUpdatedState(onHold)
+    val haptic = LocalHapticFeedback.current
     val select by rememberUpdatedState(onModifiedClick)
     val swipe by rememberUpdatedState(onSwipe)
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -136,16 +195,48 @@ internal fun Modifier.galleryDragItem(
                 return@awaitEachGesture
             }
             if (folder != null && !selecting) return@awaitEachGesture
+            val touch = down.type != PointerType.Mouse && !selecting
+            val thumbnail = if (touch) {
+                val point = coords?.takeIf { it.isAttached }?.localToRoot(down.position) ?: return@awaitEachGesture
+                press.thumbnail?.takeIf { it.isAttached }?.boundsInRoot()?.contains(point) == true
+            } else false
+            val interaction = if (thumbnail) PressInteraction.Press(down.position) else null
             val add = !selectedNow
             var tap = !selecting
             var active = false
+            var released = false
             try {
+                val start = if (interaction != null) {
+                    press.interaction.tryEmit(interaction)
+                    val liftedAt = awaitThumbnailLift(down) { position ->
+                        val point = coords?.takeIf { it.isAttached }?.localToRoot(position)
+                        if (point != null && drag.cards[key]?.contains(point) == true) {
+                            released = true
+                            tapAt(point)
+                        }
+                    } ?: return@awaitEachGesture
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    press.lifted = true
+                    liftedAt
+                } else down.position
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.singleOrNull()?.takeIf { it.id == down.id } ?: break
                     if (change.isConsumed || (active && !selecting && drag.source == null)) break
+                    if (thumbnail) {
+                        if (event.type == PointerEventType.Scroll || event.buttons.isSecondaryPressed) break
+                        change.consume()
+                        if (!change.pressed) {
+                            if (event.type != PointerEventType.Release) break
+                            released = true
+                            if (!active) {
+                                hold?.invoke()
+                                break
+                            }
+                        }
+                    }
                     if (!active) {
-                        val moved = (change.position - down.position).getDistance() >= viewConfiguration.touchSlop
+                        val moved = (change.position - start).getDistance() >= viewConfiguration.touchSlop
                         if (event.type == PointerEventType.Scroll || event.buttons.isSecondaryPressed) tap = false
                         if (!change.pressed) {
                             if (tap && !moved && event.type == PointerEventType.Release &&
@@ -161,7 +252,7 @@ internal fun Modifier.galleryDragItem(
                             break
                         }
                         if (!moved) continue
-                        if (down.type != PointerType.Mouse && !selecting) break
+                        if (touch && !thumbnail) break
                         active = true
                         if (selecting) swipe(key, add)
                     }
@@ -182,6 +273,12 @@ internal fun Modifier.galleryDragItem(
                     }
                 }
             } finally {
+                if (interaction != null) {
+                    press.lifted = false
+                    press.interaction.tryEmit(
+                        if (released) PressInteraction.Release(interaction) else PressInteraction.Cancel(interaction),
+                    )
+                }
                 if (drag.release?.first == key) drag.release = null
                 if (active && !selecting) drag.cancel()
             }
