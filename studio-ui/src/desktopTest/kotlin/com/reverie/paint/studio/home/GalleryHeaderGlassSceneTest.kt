@@ -28,6 +28,49 @@ import kotlin.math.abs
 import kotlin.test.*
 
 class GalleryHeaderGlassSceneTest {
+    @Test fun itemCountBadgeKeepsItsHeightAcrossDigitCountsAndScalesWithText() {
+        for (scale in listOf(1f, 1.5f)) {
+            var count by mutableIntStateOf(7)
+            val scene = ImageComposeScene(900, 80, Density(1f, scale)) {
+                RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                    GalleryHeader(
+                        isWide = true, cardSize = "STANDARD", showMeta = true, sortMode = "MODIFIED",
+                        colors = homePalette().copy(panelHi = Color.Red), capsule = { Modifier },
+                        itemCount = count, isSelectMode = false, selectedCount = 0, allSelected = false,
+                        isSearchActive = false, searchQuery = "", isScrolled = false, hasCustomBg = false,
+                        showMoreMenu = false, onSearchQueryChange = {}, onOpenSearch = {}, onCloseSearch = {},
+                        onToggleSelectAll = {}, onDoneSelect = {}, onToggleMoreMenu = {}, onImportClick = {},
+                        onSelectSortMode = {}, onSelectCardSize = {}, onToggleShowCardMeta = {},
+                    )
+                }
+            }
+            var time = 0L
+            fun badgeSize(): Pair<Int, Int> {
+                repeat(3) {
+                    Snapshot.sendApplyNotifications()
+                    scene.render(++time * 16_000_000L).close()
+                }
+                return scene.render(++time * 16_000_000L).use {
+                    val pixels = it.toComposeImageBitmap().toPixelMap()
+                    fun inBadge(x: Int, y: Int) = pixels[x, y].run { red - green > .5f && alpha > .5f }
+                    val width = (0 until 400).count { x -> (0 until 80).any { y -> inBadge(x, y) } }
+                    val height = (0 until 80).count { y -> (0 until 400).any { x -> inBadge(x, y) } }
+                    width to height
+                }
+            }
+            try {
+                val small = badgeSize()
+                count = 1234
+                val large = badgeSize()
+                assertTrue(small.second >= 14 * scale + 4, "scale=$scale badge=$small")
+                assertEquals(small.second, large.second)
+                assertTrue(large.first > small.first)
+            } finally {
+                scene.close()
+            }
+        }
+    }
+
     @Test fun scrollThresholdIsPhysicalAndFollowsTheActiveGrid() {
         var grid by mutableStateOf(LazyGridState(0, 16))
         var scrolled = false

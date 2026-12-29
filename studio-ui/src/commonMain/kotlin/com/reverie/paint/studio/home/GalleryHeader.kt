@@ -21,6 +21,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
@@ -332,11 +333,15 @@ fun GalleryHeader(
                                             },
                                             label = "GalleryItemCountAnim",
                                         ) { count ->
+                                            // Some desktop fonts give digits a shorter line than the surrounding title.
+                                            val lineHeight = with(LocalDensity.current) { 14.sp.toDp() }
                                             Box(
                                                 modifier = Modifier
                                                     .clip(CircleShape)
                                                     .background(colors.panelHi.copy(alpha = 0.82f))
-                                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                                                    .heightIn(min = lineHeight),
+                                                contentAlignment = Alignment.Center,
                                             ) {
                                                 Text(
                                                     text = "$count",
