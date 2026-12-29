@@ -73,10 +73,8 @@ private fun StudioState.paintTargets(transform: Boolean): List<Int> {
     if (!current.node.group && marked.isEmpty()) {
         // A single editable mask can move independently of its alpha-locked host.
         if (transform) return if (doc.editable && !current.targetAlphaLocked) listOf(doc.active) else emptyList()
-        val paint = current.supportsPaint && !current.node.hasText
-        return if ((paint || current.node.adjustment) && !current.node.maskSelected &&
-            doc.canEdit(doc.active)
-        ) listOf(doc.active) else emptyList()
+        val filterable = current.supportsPixelActions || (current.node.adjustment && !current.node.maskSelected)
+        return if (filterable && doc.canEdit(doc.active)) listOf(doc.active) else emptyList()
     }
     val targets = mutableListOf<Int>()
     var index = doc.layers.lastIndex
@@ -89,10 +87,9 @@ private fun StudioState.paintTargets(transform: Boolean): List<Int> {
         val first = doc.firstChildOrSelf(index)
         for (i in index downTo first) {
             val child = doc.layers[i]
-            if (child.supportsPaint && !child.node.hasText && !child.node.maskSelected &&
-                (!transform || !child.alphaLocked) &&
-                doc.canEdit(i)
-            ) targets.add(i)
+            if (child.supportsPixelActions && (!transform || !child.alphaLocked) && doc.canEdit(i)) {
+                targets.add(i)
+            }
         }
         index = first - 1
     }

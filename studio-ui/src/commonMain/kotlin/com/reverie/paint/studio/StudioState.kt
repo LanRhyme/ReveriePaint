@@ -268,6 +268,9 @@ data class StudioLayer(
     val backgroundColor: Int? = null,
 ) {
     val supportsPaint get() = node.paint && !isBackground
+    // A marked fill accepts pixel edits without gaining a paint layer's mask or reference controls.
+    internal val supportsPixelActions
+        get() = node.supportsPixelEdits && !isBackground && !node.hasText && !node.maskSelected
     val targetAlphaLocked get() = alphaLocked && !node.maskSelected
     val targetOpacity get() = if (node.maskSelected) node.maskOpacity else opacity
 }
@@ -284,9 +287,12 @@ data class StudioDocument(
 ) {
     val current get() = layers.getOrNull(active)
     val referenceLayer get() = layers.firstOrNull { it.isReference }
-    val editable get() = current?.let {
-        it.supportsPaint && (!it.node.hasText || it.node.maskSelected) && canEdit(active) &&
-            (!it.node.maskSelected || it.node.maskEnabled == true && !it.node.maskLocked)
+    val editable get() = current?.let { layer ->
+        val node = layer.node
+        val target = if (node.maskSelected) {
+            layer.supportsPaint && node.maskEnabled == true && !node.maskLocked
+        } else layer.supportsPixelActions
+        target && canEdit(active)
     } == true
     val structured get() = layers.any { !it.node.paint || it.node.hasMask }
     val independentFrames get() = layers.all { it.node.independent }

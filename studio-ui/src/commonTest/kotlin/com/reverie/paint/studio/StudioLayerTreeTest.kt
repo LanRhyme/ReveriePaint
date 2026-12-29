@@ -95,6 +95,64 @@ class StudioLayerTreeTest {
         ), 2, false, false, false,
     )
 
+    @Test fun markedFillsEditPixelsWithoutBecomingPlainPaintLayers() {
+        val state = StudioState()
+        val base = item(1, 0)
+        val region = CanvasArea(1, 1, 3, 3)
+        val commands = listOf(
+            Command.Clear, Command.FlipLayerH, Command.FlipLayerV, Command.Transform, Command.Cut,
+            Command.EraseSelection, Command.CopySelectionHere, Command.CutSelectionHere,
+            Command.CopySelectionNew, Command.CutSelectionNew, Command.Filters, Command.Tone,
+        )
+        for (kind in listOf(LayerKind.Fill, LayerKind.PaintedFill, LayerKind.Pattern)) {
+            val layer = item(2, 0, kind, if (kind == LayerKind.Pattern) (2 shl 16) or 3 else -1)
+            val editable = kind != LayerKind.Pattern
+            val single = doc.copy(active = 0, layers = listOf(layer), selection = region)
+            state.document = single
+            assertEquals(editable, state.canDraw())
+            assertEquals(editable, state.canDraw(erase = true))
+            assertEquals(editable, single.canClearFromDrawer(0))
+            assertFalse(layer.supportsPaint)
+            assertTrue(single.structured)
+            assertFalse(single.independentFrames)
+            assertTrue(state.available(Command.Rasterize))
+            for (command in commands) assertEquals(editable, state.available(command), "$kind $command")
+            for (protected in listOf(layer.copy(locked = true), layer.copy(visible = false))) {
+                state.document = single.copy(layers = listOf(protected))
+                assertFalse(state.canDraw())
+                assertFalse(state.document.canClearFromDrawer(0))
+                for (command in commands) assertFalse(state.available(command), "$kind $command")
+            }
+            state.document = single.copy(active = 1, layers = listOf(base, layer))
+            assertFalse(state.available(Command.MergeDown))
+            assertFalse(state.available(Command.Animation))
+            assertFalse(state.available(Command.ApplyMask))
+        }
+    }
+
+    @Test fun groupAndMultiLayerPixelOperationsIncludeMarkedFillsButSkipGeneratorsAndProtectedChildren() {
+        val state = StudioState()
+        val rows = listOf(
+            item(1, 0), item(2, 1, LayerKind.Fill), item(3, 1, LayerKind.Pattern, (2 shl 16) or 3),
+            item(4, 1, LayerKind.PaintedFill), item(5, 1, LayerKind.Fill).copy(locked = true),
+            item(6, 0, LayerKind.Group),
+        )
+        state.document = doc.copy(active = 5, layers = rows)
+        assertEquals(listOf(1, 3), state.filterTargets())
+        assertEquals(listOf(1, 3), state.transformTargets())
+        state.markedLayerIds = setOf(1L, 2L, 3L, 4L)
+        assertEquals(listOf(0, 1, 3), state.filterTargets())
+        assertEquals(listOf(0, 1, 3), state.transformTargets())
+        state.document = state.document.copy(layers = rows.dropLast(1) + rows.last().copy(visible = false))
+        assertEquals(listOf(0), state.filterTargets())
+        assertEquals(listOf(0), state.transformTargets())
+        state.markedLayerIds = emptySet()
+        state.document = state.document.copy(active = 3)
+        assertFalse(state.canDraw())
+        assertFalse(state.available(Command.Filters))
+        assertFalse(state.available(Command.Transform))
+    }
+
     @Test fun filterTargetsExpandNestedGroupsOnceAndRespectProtectedBranches() {
         val state = StudioState()
         state.document = doc.copy(active = 4)

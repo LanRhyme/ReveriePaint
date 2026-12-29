@@ -805,8 +805,8 @@ private fun StudioLayerDetails(
         PaintingLayerBlendRow(
             stringResource(Res.string.style_blend), stringResource(layer.blend.title), enabled, blend,
         )
-        val pixelActions = layer.supportsPaint && !layer.node.hasText
-        if (pixelActions) {
+        val paintControls = layer.supportsPaint && !layer.node.hasText
+        if (layer.supportsPixelActions) {
             val available = state.available(Command.Filters) &&
                 (index == doc.active || state.filterTargets().singleOrNull() == index)
             PaintingLayerFiltersRow(available, enabled = available) { execute(Command.Filters) }
@@ -851,7 +851,7 @@ private fun StudioLayerDetails(
                 },
             )
         } else {
-            if (pixelActions) {
+            if (paintControls) {
                 PaintingReferenceLayerToggle(layer.isReference, enabled) {
                     edit(LayerEdit.Reference(index, !layer.isReference))
                 }
@@ -879,7 +879,7 @@ private fun StudioLayerDetails(
                 canFlip = canEditPixels,
                 canMerge = enabled && target.canMergeDown(),
                 canLock = enabled,
-                canLockAlpha = unlocked && pixelActions,
+                canLockAlpha = unlocked && paintControls,
                 clear = { action(Command.Clear) },
                 delete = remove,
                 flipHorizontal = { action(Command.FlipLayerH) },
@@ -887,8 +887,8 @@ private fun StudioLayerDetails(
                 merge = { action(Command.MergeDown) },
                 toggleLock = toggleLock,
                 toggleAlpha = { edit(LayerEdit.AlphaLock(index, !layer.alphaLocked)) },
-                showAlpha = pixelActions,
-                showPixelActions = pixelActions,
+                showAlpha = paintControls,
+                showPixelActions = layer.supportsPixelActions,
                 hierarchy = hierarchy,
                 selection = selection,
             )

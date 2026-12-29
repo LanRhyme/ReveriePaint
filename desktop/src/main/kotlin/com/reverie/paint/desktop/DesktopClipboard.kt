@@ -85,7 +85,7 @@ internal class DesktopClipboard(
 // Mirror the native clear preconditions before replacing a valid system clipboard.
 private fun DocumentInfo.canCut(): Boolean {
     val layer = layers[active]
-    if (layer.isBackground || !layer.node.paint) return false
+    if (layer.isBackground || !layer.node.supportsPixelEdits) return false
     if (layer.node.maskSelected) {
         if (layer.node.maskEnabled != true || layer.node.maskLocked) return false
     } else if (layer.alphaLocked || layer.node.hasText) return false

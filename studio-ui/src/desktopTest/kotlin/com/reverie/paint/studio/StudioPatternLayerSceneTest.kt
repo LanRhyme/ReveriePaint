@@ -101,6 +101,40 @@ class StudioPatternLayerSceneTest {
         absent(Res.string.pattern_use_color)
     }
 
+    @Test fun fillDetailsKeepPixelOperationsSeparateFromMaskReferenceAndAlphaLock() {
+        val commands = mutableListOf<Command>()
+        Panel(480, 1120) {
+            PaintingTheme(RevoStyle(motion = RevoMotion.Off)) {
+                StudioLayerPanel(state, commands::add, edits::add, closeQuickDetails = {})
+            }
+        }.use { ui ->
+            val painted = fill.copy(node = fill.node.copy(kind = LayerKind.PaintedFill))
+            for (layer in listOf(fill, painted, patterned)) {
+                state.document = state.document.copy(layers = listOf(paint, layer))
+                ui.settleDialog()
+                ui.absent(Res.string.layer_op_add_mask)
+                ui.absent(Res.string.layer_op_reference)
+                ui.absent(Res.string.layer_op_alpha_lock)
+                if (layer == patterned) {
+                    ui.absent(Res.string.layer_filters_and_color)
+                    ui.absent(Res.string.layer_clear)
+                    ui.absent(Res.string.layer_op_flip_h)
+                    ui.absent(Res.string.layer_op_flip_v)
+                    continue
+                }
+                edits.clear()
+                commands.clear()
+                ui.click(Res.string.layer_filters_and_color)
+                ui.click(Res.string.layer_clear)
+                ui.click(Res.string.layer_op_flip_h)
+                ui.click(Res.string.layer_op_flip_v)
+                assertEquals(listOf(Command.Filters), commands)
+                val expected = listOf(Command.Clear, Command.FlipLayerH, Command.FlipLayerV)
+                assertEquals<List<LayerEdit>>(expected.map { LayerEdit.Action(1, layer.id, it) }, edits)
+            }
+        }
+    }
+
     @Test fun onlyApplyReplacesTheLayerAndTheBucketKeepsItsOwnTile() {
         panel().use { ui ->
             ui.open()

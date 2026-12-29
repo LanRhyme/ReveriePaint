@@ -26,7 +26,7 @@ internal class LayerSwipe {
 
 fun StudioDocument.swipeClears(index: Int): Boolean {
     val layer = layers.getOrNull(index) ?: return false
-    if (!layer.supportsPaint || layer.node.hasText || layer.node.maskSelected) return false
+    if (!layer.supportsPixelActions) return false
     // Attached masks are part of their host. A locked paint layer still counts as a layer.
     return layers.count { !it.isBackground } == 1
 }

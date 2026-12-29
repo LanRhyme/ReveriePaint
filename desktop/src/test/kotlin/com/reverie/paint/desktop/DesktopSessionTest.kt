@@ -1573,6 +1573,70 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun paintedFillKeepsItsTagAndPixelsAcrossUndoClipboardAndProjectReopen() {
+        val blue = Color.Blue.toArgb()
+        edit { layer(LayerEdit.Node(0, NodeAction.AddFill, blue, "Sky")) }
+        val id = state.document.current!!.id
+        assertTrue(state.document.editable)
+        edit {
+            state.color = Color.Red
+            state.diameter = 48f
+            down(100f, 200f, 1f, StudioTool.Brush)
+            up()
+        }
+        val mark = pixel(100, 200)
+        assertEquals(Color.Red.toArgb(), mark)
+        assertEquals(id, state.document.current!!.id)
+        assertEquals(LayerKind.PaintedFill, state.document.current!!.node.kind)
+        edit { command(Command.Undo) }
+        assertEquals(LayerKind.Fill, state.document.current!!.node.kind)
+        assertEquals(blue, pixel(100, 200))
+        edit { command(Command.Redo) }
+        for (ext in listOf("ora", "revp")) {
+            val file = File(directory, "painted.$ext")
+            event { session.save(file) }
+            waitForIo()
+            assertNull(session.error)
+            event { session.open(file) }
+            waitForIo()
+            assertNull(session.error)
+            assertEquals(LayerKind.PaintedFill, state.document.current!!.node.kind)
+            assertEquals(blue, state.document.current!!.node.argument)
+            assertEquals(mark, pixel(100, 200))
+            assertEquals(blue, pixel(500, 200))
+            assertTrue(state.available(Command.Cut))
+            event { controller.execute(Command.Cut) }
+            waitForIo()
+            assertNull(session.error)
+            val clip = assertIs<BufferedImage>(clipboard.getData(DataFlavor.imageFlavor))
+            assertEquals(mark, clip.getRGB(100, 200))
+            assertEquals(0, pixel(100, 200))
+            assertEquals(LayerKind.PaintedFill, state.document.current!!.node.kind)
+            edit { command(Command.Undo) }
+            assertEquals(mark, pixel(100, 200))
+            assertFalse(state.document.modified)
+        }
+    }
+
+    @Test
+    fun queuedFillColorCannotOverwriteNewPixelsOnTheSameLayer() {
+        edit { layer(LayerEdit.Node(0, NodeAction.AddFill, Color.Blue.toArgb(), "Sky")) }
+        val index = state.document.active
+        val id = state.document.current!!.id
+        val history = undoCount()
+        edit {
+            layer(LayerEdit.Action(index, id, Command.Clear))
+            layer(LayerEdit.Node(index, NodeAction.SetFill, Color.Red.toArgb()))
+        }
+        assertEquals(id, state.document.current!!.id)
+        assertEquals(LayerKind.PaintedFill, state.document.current!!.node.kind)
+        assertEquals(0, pixel(100, 200))
+        assertEquals(history + 1, undoCount())
+        edit { command(Command.Undo) }
+        assertEquals(Color.Blue.toArgb(), pixel(100, 200))
+    }
+
+    @Test
     fun patternLayerRejectsStaleIdsAndKeepsTheBucketAndOtherLayersUntouched() {
         val tile = BufferedImage(2, 1, BufferedImage.TYPE_INT_ARGB).apply {
             setRGB(0, 0, Color.Red.toArgb())

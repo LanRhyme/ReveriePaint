@@ -1019,7 +1019,7 @@ internal class DesktopSession(
         ) return
         if (change is LayerEdit.Action || change is LayerEdit.Remove || change is LayerEdit.Pattern ||
             (change is LayerEdit.Opacity && change.mask) || node == NodeAction.SetMaskOpacity ||
-            node == NodeAction.SetAlpha || node == NodeAction.ApplyMask ||
+            node == NodeAction.SetAlpha || node == NodeAction.ApplyMask || node == NodeAction.SetFill ||
             node == NodeAction.ClearMask || node == NodeAction.RemoveMask
         ) {
             if (change is LayerEdit.Action && change.layerId != id) return
