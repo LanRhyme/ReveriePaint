@@ -185,7 +185,11 @@ internal class StudioBrushLibrary(val state: StudioState) {
         if (library.active?.filename in targets) state.leavePreset()
         if (state.smudgePresetId in targets) state.smudgeUseBuiltin()
         if (state.eraser.presetId in targets) state.eraserUseBuiltin()
-        targets.forEach { library.edits.remove(it) }
+        // Leaving each tool snapshots its live values. Clear deleted records only after all tools have left.
+        targets.forEach { id ->
+            library.edits.remove(id)
+            library.clearPresetParameters(id)
+        }
         library.favorites = library.favorites - targets
         library.recent = library.recent.filterNot { it in targets }
         catalog = catalog.removeCopies(targets)
@@ -203,19 +207,15 @@ internal class StudioBrushLibrary(val state: StudioState) {
 
     fun reset(id: String) {
         if (state.busy) return
-        // Two tools can have live edits of the same file. Reset the one in the editor.
-        val tool = state.brushEditorTool.takeIf { state.activePreset?.filename == id }
-        val defaults = if ((tool == null || tool == StudioTool.Brush) && library.active?.filename == id) {
+        // Factory reset affects every tool using this preset. Workbench revert only restores its own tool.
+        val defaults = if (library.active?.filename == id) {
             library.defaults?.takeIf { it.filename == id } ?: return
         } else null
         if (id in catalog.sizeLimits) catalog = catalog.copy(sizeLimits = catalog.sizeLimits - id)
-        defaults?.applyTo(state)
-        if ((tool == null || tool == StudioTool.Smudge) && state.smudgePreset?.filename == id) {
-            state.resetSmudgePreset()
-        }
-        if ((tool == null || tool == StudioTool.Eraser) && state.eraser.preset?.filename == id) {
-            state.resetEraserPreset()
-        }
         library.edits.remove(id)
+        library.clearPresetParameters(id)
+        defaults?.applyTo(state)
+        if (state.smudgePreset?.filename == id) state.resetSmudgePreset()
+        if (state.eraser.preset?.filename == id) state.resetEraserPreset()
     }
 }

@@ -9,8 +9,11 @@ import com.reverie.paint.model.fromProfileJson
 import com.reverie.paint.model.toProfileJson
 import com.reverie.paint.studio.PresetDynamics
 import com.reverie.paint.studio.StudioPreset
+import com.reverie.paint.studio.StudioPresetKey
+import com.reverie.paint.studio.StudioPresetParameters
 import com.reverie.paint.studio.StudioPresetSettings
 import com.reverie.paint.studio.StudioPresets
+import com.reverie.paint.studio.StudioTool
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -30,20 +33,60 @@ internal fun decodeBrushSmoothing(raw: String?): BrushSmoothing? {
     }
 }
 
+private fun validPresetFilename(name: String) = name.length in 1..1024 &&
+    (name.endsWith(".kpp") || name.endsWith(".myb")) &&
+    name.none { it.isISOControl() || it == '/' || it == '\\' }
+
+// A slash cannot occur in a legacy preset key. Keep each tool and filename independently mergeable.
+private val parameterPrefixes = mapOf(
+    StudioTool.Brush to "@brush/",
+    StudioTool.Eraser to "@eraser/",
+    StudioTool.Smudge to "@smudge/",
+)
+
+private fun brushFileVersion(keys: Set<String>) = when {
+    keys.any { '/' in it } -> "3"
+    BRUSH_CATALOG in keys -> "2"
+    else -> "1"
+}
+
+private fun StudioPresetParameters.inRange() = size in 1f..512f && opacity in 0f..1f && flow in 0f..1f
+
+private fun decodeParameters(name: String, record: String): Pair<StudioPresetKey, StudioPresetParameters>? {
+    if (record.length > 64) return null
+    val (tool, prefix) = parameterPrefixes.entries.firstOrNull { name.startsWith(it.value) } ?: return null
+    val filename = name.removePrefix(prefix)
+    if (!validPresetFilename(filename)) return null
+    val parts = record.split(',')
+    if (parts.size != 3) return null
+    val (size, opacity, flow) = parts.map { it.toFloatOrNull() ?: return null }
+    val parameters = StudioPresetParameters(size, opacity, flow)
+    if (!parameters.inRange()) return null
+    return StudioPresetKey(tool, filename) to parameters
+}
+
 /** Brush curves may exceed the window preferences budget. Key overrides by the bundled filename,
  * never by translated display text or by a path supplied by the user. */
 internal class DesktopBrushStore(directory: File) {
     private val file = directory.resolve("brushes.properties")
     private val guard = directory.resolve("brushes.lock")
     private var loaded = emptyMap<String, String>()
+    internal val legacyParameters: Boolean
+        get() = loaded.isNotEmpty() && brushFileVersion(loaded.keys) != "3"
 
     fun restore(library: StudioPresets) {
         try {
             loaded = read()
             library.catalog = loaded[BRUSH_CATALOG]?.let(::readBrushCatalog) ?: BrushCatalog()
             library.edits.clear()
+            library.parameters.clear()
             loaded.forEach { (name, record) ->
-                DesktopBrushRecord.decode(name, record)?.let { library.edits[name] = it }
+                if ('/' in name) {
+                    val (key, parameters) = checkNotNull(decodeParameters(name, record))
+                    library.parameters[key] = parameters
+                } else if (name != BRUSH_CATALOG) {
+                    library.edits[name] = checkNotNull(DesktopBrushRecord.decode(name, record))
+                }
             }
         } catch (_: IOException) {
             // An unreadable file must also pass read() under the lock before it can be replaced.
@@ -56,11 +99,23 @@ internal class DesktopBrushStore(directory: File) {
     fun withBrushLock(update: () -> Unit) = withLibraryLock(guard, update)
 
     fun save(library: StudioPresets) = withBrushLock {
-        saveLocked(library.edits, library.catalog)
+        saveLocked(library.edits, library.catalog, library.parameters)
     }
 
-    fun saveLocked(edits: Map<String, StudioPresetSettings>, catalog: BrushCatalog) {
-        val current = edits.mapValuesTo(mutableMapOf()) { (_, settings) -> DesktopBrushRecord.encode(settings) }
+    fun saveLocked(
+        edits: Map<String, StudioPresetSettings>,
+        catalog: BrushCatalog,
+        parameters: Map<StudioPresetKey, StudioPresetParameters>,
+    ) {
+        val current = edits.mapValuesTo(mutableMapOf()) { (name, settings) ->
+            if (!validPresetFilename(name)) throw IOException("Invalid brush filename")
+            DesktopBrushRecord.encode(settings)
+        }
+        for ((key, value) in parameters) {
+            val prefix = parameterPrefixes[key.tool] ?: throw IOException("Invalid brush tool")
+            if (!validPresetFilename(key.filename) || !value.inRange()) throw IOException("Invalid brush parameters")
+            current[prefix + key.filename] = "${value.size},${value.opacity},${value.flow}"
+        }
         if (catalog != BrushCatalog()) {
             val metadata = catalog.toCatalogJson()
             if (readBrushCatalog(metadata) != catalog) throw IOException("Invalid brush catalog")
@@ -78,7 +133,7 @@ internal class DesktopBrushStore(directory: File) {
         }
         val data = Properties().apply {
             putAll(merged)
-            setProperty("version", if (BRUSH_CATALOG in merged) "2" else "1")
+            setProperty("version", brushFileVersion(merged.keys))
         }
         val text = java.io.StringWriter().also { data.writeSettings(it) }.toString()
         val bytes = text.encodeToByteArray()
@@ -98,12 +153,15 @@ internal class DesktopBrushStore(directory: File) {
             val values = Properties()
             bytes.decodeToString(throwOnInvalidSequence = true).reader().use { values.load(it) }
             val version = values.remove("version")
-            require(version == "1" || version == "2")
-            require((version == "2") == values.containsKey(BRUSH_CATALOG))
-            return values.stringPropertyNames().associateWith { name ->
+            val keys = values.stringPropertyNames()
+            require(version == brushFileVersion(keys))
+            return keys.associateWith { name ->
                 values.getProperty(name).also {
-                    if (name == BRUSH_CATALOG) require(readBrushCatalog(it) != null)
-                    else require(DesktopBrushRecord.decode(name, it) != null)
+                    when {
+                        name == BRUSH_CATALOG -> require(readBrushCatalog(it) != null)
+                        '/' in name -> require(decodeParameters(name, it) != null)
+                        else -> require(DesktopBrushRecord.decode(name, it) != null)
+                    }
                 }
             }
         } catch (error: IllegalArgumentException) {
@@ -137,8 +195,7 @@ internal object DesktopBrushRecord {
     }
 
     fun decode(name: String, record: String): StudioPresetSettings? {
-        if (name.length !in 1..1024 || name.any { it.isISOControl() || it == '/' || it == '\\' }) return null
-        if ((!name.endsWith(".kpp") && !name.endsWith(".myb")) || record.length > 33024 + 2048) return null
+        if (!validPresetFilename(name) || record.length > 33024 + 2048) return null
         val pressure = if (record.startsWith(PRESSURE)) {
             val header = record.substringBefore('\n').removePrefix(PRESSURE)
             val enabled = header.substringBefore(',').toBooleanStrictOrNull() ?: return null

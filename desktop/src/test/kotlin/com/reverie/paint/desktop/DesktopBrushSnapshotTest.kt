@@ -120,10 +120,50 @@ class DesktopBrushSnapshotTest {
         val restored = reopen()
         assertNull(restored.presets.active)
         assertEquals(settings.filename, restored.eraser.presetId)
-        assertEquals(.5f, restored.presets.edits[settings.filename]?.preset?.flow)
+        assertNull(restored.presets.edits[settings.filename])
+        assertEquals(
+            StudioPresetParameters(36f, .7f, .5f),
+            restored.presets.parameters[StudioPresetKey(StudioTool.Eraser, settings.filename)],
+        )
         assertEquals("chalk", restored.eraser.category)
         assertEquals(first, restored.eraser.surface)
         assertEquals(RasterSurface(), restored.rasterSurface)
+    }
+
+    @Test fun aSharedDynamicsEditKeepsFactorySlidersWhileEraserChangesStayLocalToTheTool() {
+        val prefs = DesktopPreferences(root)
+        val state = reopen(prefs)
+        val id = "blend.kpp"
+        val key = StudioPresetKey(StudioTool.Eraser, id)
+        val base = StudioPreset(id, .8f, 0f, .2f, PresetDynamics.restore("mask=-1\n@Engine=colorsmudge"))
+        val defaults = StudioPresetSettings(base, 39f, .6f)
+        val edited = base.copy(
+            dynamics = PresetDynamics.restore("mask=-1\n@Engine=colorsmudge\n@Texture=1\n@Pattern=paper.png"),
+        )
+        state.tool = StudioTool.Eraser
+        state.eraserUsePreset(edited, defaults)
+        state.diameter = 21f
+        state.opacity = .47f
+        state.brushFlow = .25f
+        val snapshot = prefs.captureBrush(state)
+        assertNull(state.presets.edits[id])
+        assertNull(state.presets.parameters[key])
+        state.brushFlow = .97f
+        state.eraserUseBuiltin()
+        prefs.saveBrush(snapshot)
+
+        val restored = reopen()
+        val shared = assertNotNull(restored.presets.edits[id])
+        assertEquals(defaults.copy(preset = edited), shared)
+        assertEquals(mapOf(key to StudioPresetParameters(21f, .47f, .25f)), restored.presets.parameters.toMap())
+        restored.brushUsePreset(shared.preset, defaults)
+        restored.smudgeUsePreset(id, shared.preset, defaults)
+        restored.eraserUsePreset(shared.preset, defaults)
+        assertEquals(shared.preset, restored.presets.active)
+        assertEquals(defaults.size, restored.requestedBrushDiameter)
+        assertEquals(defaults.opacity, restored.brushOpacity)
+        assertEquals(shared, restored.smudgeSettings)
+        assertEquals(StudioPresetSettings(edited.copy(flow = .25f), 21f, .47f), restored.eraser.settings)
     }
 
     @Test fun pendingBrushAndSmudgeOverridesAreCapturedSeparatelyBeforeTheUserSwitchesTools() {
@@ -152,6 +192,36 @@ class DesktopBrushSnapshotTest {
         assertEquals(ink.preset, restored.presets.active)
         assertEquals(smudge.filename, restored.smudgePresetId)
         assertEquals(listOf(ink, smudge, inactive).associateBy { it.filename }, restored.presets.edits.toMap())
+    }
+
+    @Test fun legacySliderValuesSeedOnlyExistingToolsOnceAndNeverOverwriteNewValues() {
+        val id = "Ink.kpp"
+        val old = StudioPresetParameters(62f, .51f, .26f)
+        val library = root.resolve("brushes.properties")
+        library.writeText("version=1\n$id=62,0.51,0.26,0,0.2\n")
+        file.writeText("version=1\neraser_preset=$id\n")
+        val prefs = DesktopPreferences(root)
+        val state = reopen(prefs)
+        val ink = StudioPresetKey(StudioTool.Brush, id)
+        val erase = StudioPresetKey(StudioTool.Eraser, id)
+        assertEquals(mapOf(ink to old, erase to old), state.presets.parameters.toMap())
+        val base = StudioPresetSettings(StudioPreset(id, .8f, 0f, .2f), 20f, .6f)
+        state.eraserUsePreset(base.preset, base)
+        state.tool = StudioTool.Eraser
+        assertEquals(old.size, state.diameter)
+        state.diameter = 31f
+        state.opacity = .4f
+        state.smudgeUsePreset(id, base.preset, base)
+        assertEquals(base, state.smudgeSettings)
+        state.brushUsePreset(base.preset, base)
+        state.tool = StudioTool.Brush
+        assertEquals(old.flow, state.brushFlow)
+        prefs.save(state)
+        assertTrue("version=3" in library.readLines())
+        val restored = reopen()
+        val changed = old.copy(size = 31f, opacity = .4f)
+        assertEquals(mapOf(ink to old, erase to changed), restored.presets.parameters.toMap())
+        assertNull(restored.presets.edits[id])
     }
 
     @Test fun leavingALegacyPresetRemovesStaleActiveSettingsAndKeepsUnrelatedDiskChanges() {

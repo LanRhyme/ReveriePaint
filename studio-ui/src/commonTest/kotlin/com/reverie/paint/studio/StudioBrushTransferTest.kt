@@ -42,6 +42,42 @@ class StudioBrushTransferTest {
         assertTrue(frozen.brushes.all { it.copy.credits == credits })
     }
 
+    @Test fun importedBaseSurvivesLocalSliderEditsAndRoundTripWithoutExportingToolMemory() {
+        library.names = listOf(source)
+        assertTrue(manager.receive(BrushTransfer(listOf(record))))
+        val id = library.catalog.copies.keys.single()
+        val imported = library.edits.getValue(id)
+        val factory = StudioPresetSettings(StudioPreset(id, .8f, 0f, .1f), 48f, .9f)
+        state.brushUsePreset(imported.preset, factory)
+        assertEquals(imported, state.currentSettings())
+        state.diameter = 101f
+        state.opacity = .12f
+        state.brushFlow = .75f
+        state.eraserUsePreset(imported.preset, factory)
+        state.tool = StudioTool.Eraser
+        assertEquals(imported, state.currentSettings())
+        state.diameter = 90f
+        state.brushFlow = .42f
+        state.activePreset = assertNotNull(state.activePreset).copy(taper = .5f)
+        state.rememberPresetEdits()
+        assertEquals(.5f, state.presets.active?.taper)
+        assertEquals(.75f, state.presets.active?.flow)
+        manager.export(listOf(id), "Export")
+        val outgoing = assertIs<BrushPrompt.Export>(manager.prompt).transfer
+        assertEquals(imported.copy(preset = imported.preset.copy(taper = .5f)), outgoing.brushes.single().settings)
+        state.eraserUseBuiltin()
+        state.eraserUsePreset(library.edits.getValue(id).preset, factory)
+        assertEquals(90f, state.diameter)
+        assertEquals(.42f, state.brushFlow)
+        state.tool = StudioTool.Brush
+        assertEquals(101f, state.diameter)
+        assertEquals(.12f, state.opacity)
+        assertTrue(manager.receive(outgoing))
+        val second = (library.catalog.copies.keys - id).single()
+        assertTrue(library.parameters.keys.none { it.filename == second })
+        assertEquals(settings.parameters(), library.edits.getValue(second).parameters())
+    }
+
     @Test fun ownerLockSurvivesEditsRevertAndTransferWhileDuplicateIsEditable() {
         library.names = listOf(source)
         library.select = { library.active = StudioPreset(it, .5f, 0f, .1f) }

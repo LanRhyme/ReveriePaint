@@ -47,7 +47,7 @@ internal fun loadDesktopPreset(
     )
     val minimum = base?.minSizeLimit?.toFloat() ?: 1f
     val maximum = base?.maxSizeLimit?.toFloat()?.coerceAtMost(512f) ?: 512f
-    val defaults = StudioPresetSettings(preset, settings[0].coerceIn(minimum, maximum), settings[1].coerceIn(.01f, 1f))
+    val defaults = StudioPresetSettings(preset, settings[0].coerceIn(minimum, maximum), settings[1].coerceIn(0f, 1f))
     val restored = previous?.let {
         val edits = PresetDynamics.load(
             native, previous.dynamics,

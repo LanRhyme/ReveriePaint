@@ -122,8 +122,8 @@ class StudioSmudgeTest {
         assertEquals(.51f, state.opacity)
         assertEquals(.4f, state.brushFlow)
         state.rememberPresetEdits()
-        assertEquals(71f, library.edits[basic]?.size)
-        assertEquals(100f, library.edits[ink]?.size)
+        assertEquals(71f, library.parameters[StudioPresetKey(StudioTool.Smudge, basic)]?.size)
+        assertEquals(100f, library.parameters[StudioPresetKey(StudioTool.Brush, ink)]?.size)
         state.tool = StudioTool.Smudge
         assertEquals(1, loads)
         assertEquals(.36, state.sliderSlots(PresetSlider.FLOW)[0])

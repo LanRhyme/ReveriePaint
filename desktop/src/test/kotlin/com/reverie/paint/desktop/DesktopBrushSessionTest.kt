@@ -5,9 +5,12 @@ import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.studio.PresetDynamics
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StudioPreset
+import com.reverie.paint.studio.StudioPresetKey
+import com.reverie.paint.studio.StudioPresetParameters
 import com.reverie.paint.studio.StudioPresetSettings
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.StudioTool
+import com.reverie.paint.studio.brushUsePreset
 import com.reverie.paint.studio.eraserUseBuiltin
 import com.reverie.paint.studio.eraserUsePreset
 import java.awt.EventQueue
@@ -93,8 +96,94 @@ class DesktopBrushSessionTest {
                 assertNull(state.presets.edits[id])
             }
             runAndWait { returnHome() }
-            assertEquals(edited, state.presets.edits[id])
+            assertNull(state.presets.edits[id])
+            assertEquals(
+                StudioPresetParameters(27f, .68f, .42f),
+                state.presets.parameters[StudioPresetKey(StudioTool.Eraser, id)],
+            )
             assertEquals(brush, state.presets.active)
+        }
+    }
+
+    @Test fun sharedPresetSlidersStaySeparateAcrossCanvasChangesRestartAndReselection() {
+        val id = "k)_Blender_Basic.kpp"
+        val blender = StudioPreset(id, .85f, 0f, .2f, PresetDynamics.restore("mask=-1\n@Engine=colorsmudge"))
+        val defaults = StudioPresetSettings(blender, 63f, .67f)
+        val expected = mapOf(
+            StudioTool.Brush to StudioPresetParameters(19f, .72f, .43f),
+            StudioTool.Eraser to StudioPresetParameters(37f, .51f, .24f),
+            StudioTool.Smudge to StudioPresetParameters(46f, .38f, .65f),
+        )
+        fun DesktopSession.select(tool: StudioTool) {
+            runAndWait { state.tool = tool }
+            runAndWait {
+                if (state.kritaAvailable) {
+                    state.presets.select(id)
+                } else {
+                    // Exercise the same state transitions when no native presets are installed.
+                    when (tool) {
+                        StudioTool.Brush -> state.brushUsePreset(blender, defaults)
+                        StudioTool.Eraser -> state.eraserUsePreset(blender, defaults)
+                        StudioTool.Smudge -> state.smudgeUsePreset(id, blender, defaults)
+                        else -> fail("Unexpected tool $tool")
+                    }
+                }
+            }
+            assertEquals(tool, state.tool)
+            assertEquals(id, state.activePreset?.filename)
+        }
+        fun StudioState.checkSavedParameters() {
+            assertNull(presets.edits[id])
+            for ((tool, values) in expected) assertEquals(values, presets.parameters[StudioPresetKey(tool, id)])
+        }
+        fun StudioState.checkActiveParameters() {
+            assertEquals(expected[tool], StudioPresetParameters(requestedDiameter, opacity, brushFlow), tool.name)
+        }
+        session { prefs ->
+            for ((tool, values) in expected) {
+                select(tool)
+                runAndWait {
+                    state.diameter = values.size
+                    state.opacity = values.opacity
+                    state.brushFlow = values.flow
+                }
+            }
+            runAndWait { returnHome() }
+            state.checkSavedParameters()
+            runAndWait { create(160, 96) }
+            state.checkSavedParameters()
+            if (state.kritaAvailable) {
+                assertEquals(StudioTool.Smudge, state.tool)
+                state.checkActiveParameters()
+            }
+            EventQueue.invokeAndWait { prefs.save(state) }
+        }
+        session { prefs ->
+            state.checkSavedParameters()
+            if (state.kritaAvailable) {
+                for (tool in expected.keys) {
+                    runAndWait { state.tool = tool }
+                    assertEquals(id, state.activePreset?.filename)
+                    state.checkActiveParameters()
+                }
+            } else {
+                // Editing fallback tips must not replace parameters for an unavailable preset.
+                for (tool in expected.keys) {
+                    runAndWait {
+                        state.tool = tool
+                        assertNull(state.activePreset)
+                        state.diameter = 12f
+                        state.opacity = .3f
+                        state.brushFlow = .9f
+                    }
+                }
+                EventQueue.invokeAndWait { prefs.save(state) }
+                StudioState().also(DesktopPreferences(root)::restore).checkSavedParameters()
+            }
+            for (tool in expected.keys.reversed()) {
+                select(tool)
+                state.checkActiveParameters()
+            }
         }
     }
 

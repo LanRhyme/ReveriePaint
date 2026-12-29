@@ -63,6 +63,7 @@ class StudioPresets {
     var mode by mutableStateOf(BrushPanelViewMode.STROKE_ICON_NAME)
     var defaults by mutableStateOf<StudioPresetSettings?>(null)
     val edits = mutableStateMapOf<String, StudioPresetSettings>()
+    val parameters = mutableStateMapOf<StudioPresetKey, StudioPresetParameters>()
     var stroke: suspend (String, StudioPresetSettings?) -> ImageBitmap? = { _, _ -> null }
     var select: (String) -> Unit = {}
     var importThumbnail: ((String, (String) -> Unit) -> Unit)? = null

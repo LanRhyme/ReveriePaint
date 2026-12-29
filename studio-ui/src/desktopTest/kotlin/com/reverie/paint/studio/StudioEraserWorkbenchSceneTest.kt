@@ -4,6 +4,7 @@ package com.reverie.paint.studio
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import com.reverie.paint.model.BrushCopy
 import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.runBlocking
@@ -120,10 +121,8 @@ class StudioEraserWorkbenchSceneTest {
         }.use { panel ->
             val row = panel.text(state.presets.catalog.displayName(id)).boundsInRoot.center
             panel.click(row.x, row.y)
-            assertEquals(id, state.eraser.preset?.filename)
-            state.diameter = 91f
-            StudioBrushLibrary(state).reset(id)
             assertEquals(defaults, state.eraser.settings)
+            state.diameter = 91f
             assertEquals(28f, state.requestedBrushDiameter)
             val label = runBlocking {
                 getString(Res.string.tool_eraser) + " · " + getString(Res.string.brush_studio_tip_filter_builtin)
@@ -135,6 +134,77 @@ class StudioEraserWorkbenchSceneTest {
             state.tool = StudioTool.Brush
             assertEquals(defaults.preset, state.activePreset)
             assertEquals(28f, state.diameter)
+        }
+    }
+
+    @Test fun workbenchRevertsOneToolButFactoryResetAndDeleteClearEveryToolUsingTheCopy() {
+        val source = "k)_Blender_Basic.kpp"
+        val id = "brush_000000000000abcd.kpp"
+        val preset = StudioPreset(id, .7f, 0f, .1f, PresetDynamics.load("mask=-1\n@SmudgeMode=1"))
+        val defaults = StudioPresetSettings(preset, 45f, .8f)
+        val state = StudioState().apply {
+            presets.names = listOf(source)
+            presets.catalog = presets.catalog.copy(copies = mapOf(id to BrushCopy("Copy", source)))
+            presets.defaults = defaults
+            defaults.applyTo(this)
+            smudgeUsePreset(id, preset, defaults)
+            eraserUsePreset(preset, defaults)
+        }
+        val tools = listOf(StudioTool.Brush, StudioTool.Smudge, StudioTool.Eraser)
+        val sourceMemory = mapOf(StudioPresetKey(StudioTool.Brush, source) to StudioPresetParameters(17f, .5f, .9f))
+        state.presets.parameters.putAll(sourceMemory)
+        fun editEachTool() {
+            tools.forEachIndexed { index, tool ->
+                state.tool = tool
+                state.diameter = 21f + index
+                state.opacity = .4f + index * .1f
+                state.brushFlow = .2f + index * .1f
+            }
+            state.rememberPresetEdits()
+            assertTrue(tools.all { StudioPresetKey(it, id) in state.presets.parameters })
+        }
+        editEachTool()
+        val initial = state.presets.parameters.toMap()
+        workbench(state).use { panel ->
+            state.diameter = 91f
+            state.rememberPresetEdits()
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_revert_changes)
+            panel.settleDialog()
+            panel.click(Res.string.common_confirm)
+            panel.settleDialog()
+            assertEquals(23f, state.diameter)
+            assertEquals(initial, state.presets.parameters.toMap())
+        }
+        // Slider memory alone does not enable factory reset. A preset adjustment does.
+        assertFalse(state.presetModified(id))
+        state.activePreset = assertNotNull(state.activePreset).copy(taper = .5f)
+        state.rememberPresetEdits()
+        assertTrue(state.presetModified(id))
+        val manager = StudioBrushLibrary(state)
+        manager.prompt = BrushPrompt.Reset(id)
+        Panel(760, 620) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                manager.Dialogs(state, listOf(source, id), listOf(id), emptyMap())
+            }
+        }.use { panel ->
+            panel.settleDialog()
+            panel.click(Res.string.common_reset)
+            panel.settleDialog()
+            assertEquals(sourceMemory, state.presets.parameters.toMap())
+            assertFalse(state.presetModified(id))
+            for (tool in tools) {
+                state.tool = tool
+                assertEquals(defaults, state.currentSettings())
+            }
+            editEachTool()
+            manager.prompt = BrushPrompt.Delete(setOf(id))
+            panel.settleDialog()
+            panel.click(Res.string.common_delete)
+            panel.settleDialog()
+            assertFalse(id in state.presets.catalog.copies)
+            assertEquals(sourceMemory, state.presets.parameters.toMap())
+            assertTrue(tools.none { state.presetFor(it)?.filename == id })
         }
     }
 }

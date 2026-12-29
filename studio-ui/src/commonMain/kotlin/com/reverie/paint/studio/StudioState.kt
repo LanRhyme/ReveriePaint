@@ -642,7 +642,7 @@ class StudioState {
         rememberPresetEdits()
         smudgePresetId = id
         smudgeDefaults = defaults
-        smudgeSettings = (presets.edits[id] ?: defaults).copy(preset = preset)
+        smudgeSettings = presets.settingsFor(StudioTool.Smudge, preset, defaults)
     }
 
     internal fun resetSmudgePreset() {
@@ -812,15 +812,20 @@ class StudioState {
     var activePreset: StudioPreset?
         get() = presetFor(tool)
         internal set(value) {
-            if (eraserActive) {
-                if (value != null && value.filename == eraser.presetId) {
-                    eraser.settings = eraser.settings?.copy(preset = value)
-                }
-            } else if (smudgeActive) {
-                if (value != null && value.filename == smudgePresetId) {
-                    smudgeSettings = smudgeSettings?.copy(preset = value)
-                }
-            } else presets.active = value
+            if (eraserActive && value?.filename != eraser.presetId) return
+            if (smudgeActive && value?.filename != smudgePresetId) return
+            if (!eraserActive && !smudgeActive) presets.active = value
+            if (value == null) return
+            // Workbench edits belong to the preset. Each open tool retains its own flow.
+            if (eraserActive || smudgeActive) {
+                presets.active?.takeIf { it.filename == value.filename }?.let { presets.active = value.copy(flow = it.flow) }
+            }
+            eraser.settings?.takeIf { it.filename == value.filename }?.let {
+                eraser.settings = it.copy(preset = if (eraserActive) value else value.copy(flow = it.preset.flow))
+            }
+            smudgeSettings?.takeIf { it.filename == value.filename }?.let {
+                smudgeSettings = it.copy(preset = if (smudgeActive) value else value.copy(flow = it.preset.flow))
+            }
         }
     val flipbook = FlipbookOptions()
     var reference by mutableStateOf(ReferenceState())

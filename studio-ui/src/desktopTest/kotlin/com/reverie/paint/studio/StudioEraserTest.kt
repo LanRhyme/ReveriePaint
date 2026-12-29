@@ -36,15 +36,17 @@ class StudioEraserTest {
         state.brushFlow = .37f
         assertTrue(entry.changed(state))
         val edit = state.currentSettings()
-        assertEquals(edit, state.snapshotPresetEdits()[id])
+        assertEquals(edit?.parameters(), state.snapshotPresetParameters()[StudioPresetKey(StudioTool.Eraser, id)])
         state.tool = StudioTool.Brush
         entry.revert(state)
         assertEquals(12f, state.diameter)
-        assertEquals(edit, state.presetEdits(id))
+        assertEquals(edit, state.eraser.settings)
+        assertNull(state.presetEdits(id))
         state.tool = StudioTool.Eraser
         entry.revert(state)
         assertEquals(defaults, state.currentSettings())
         assertNull(state.snapshotPresetEdits()[id])
+        assertTrue(state.snapshotPresetParameters().isEmpty())
     }
 
     @Test fun samePresetHasOneCatalogEntryAndIndependentLiveControls() {
@@ -54,9 +56,11 @@ class StudioEraserTest {
         state.diameter = 21f
         state.tool = StudioTool.Eraser
         state.diameter = 54f
-        assertEquals(54f, state.snapshotPresetEdits()[id]?.size)
+        val edits = state.snapshotPresetParameters()
+        assertEquals(54f, edits[StudioPresetKey(StudioTool.Eraser, id)]?.size)
         state.tool = StudioTool.Brush
-        assertEquals(21f, state.snapshotPresetEdits()[id]?.size)
+        assertEquals(21f, edits[StudioPresetKey(StudioTool.Brush, id)]?.size)
+        assertEquals(edits, state.snapshotPresetParameters())
         assertEquals(54f, state.diameterFor(StudioTool.Eraser))
     }
 }

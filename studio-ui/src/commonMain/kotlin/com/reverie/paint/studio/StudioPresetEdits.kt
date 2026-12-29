@@ -58,18 +58,21 @@ internal fun StudioState.presetModified(filename: String) =
     filename in presets.catalog.sizeLimits || presetEdits(filename) != null
 
 internal fun StudioState.presetEdits(filename: String): StudioPresetSettings? {
-    if (activePreset?.filename == filename) return currentSettings()?.takeUnless { it == activeDefaults }
-    if (eraser.preset?.filename == filename) return eraser.settings?.takeUnless { it == eraser.defaults }
-    if (smudgePreset?.filename == filename) return smudgeSettings?.takeUnless { it == smudgeDefaults }
+    if (activePreset?.filename == filename) return currentSettings()?.let { presets.sharedEdit(it, activeDefaults) }
+    if (eraser.preset?.filename == filename) return eraser.settings?.let { presets.sharedEdit(it, eraser.defaults) }
+    if (smudgePreset?.filename == filename) return smudgeSettings?.let { presets.sharedEdit(it, smudgeDefaults) }
     val brush = presets.active
     if (brush?.filename == filename) {
-        return StudioPresetSettings(brush, requestedBrushDiameter, brushOpacity).takeUnless { it == presets.defaults }
+        return presets.sharedEdit(StudioPresetSettings(brush, requestedBrushDiameter, brushOpacity), presets.defaults)
     }
     return presets.edits[filename]
 }
 
 /** Commit pending slider changes when saving or leaving a brush, outside the stroke input path. */
 fun StudioState.rememberPresetEdits() {
+    pendingPresetParameters { key, value ->
+        if (value == null) presets.parameters.remove(key) else presets.parameters[key] = value
+    }
     pendingPresetEdits { filename, edit ->
         if (edit == null) presets.edits.remove(filename) else presets.edits[filename] = edit
     }
@@ -87,7 +90,7 @@ fun StudioState.snapshotPresetEdits(): Map<String, StudioPresetSettings> {
 private fun StudioState.pendingPresetEdits(emit: (String, StudioPresetSettings?) -> Unit) {
     fun remember(settings: StudioPresetSettings, defaults: StudioPresetSettings?) {
         if (settings.filename != defaults?.filename) return
-        emit(settings.filename, settings.takeUnless { it == defaults })
+        emit(settings.filename, presets.sharedEdit(settings, defaults))
     }
     val brush = presets.active
     val smudge = smudgeSettings

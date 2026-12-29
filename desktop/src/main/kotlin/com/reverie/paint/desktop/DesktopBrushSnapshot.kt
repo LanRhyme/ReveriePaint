@@ -7,9 +7,13 @@ import com.reverie.paint.studio.BrushTip
 import com.reverie.paint.studio.KritaTip
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StudioPreset
+import com.reverie.paint.studio.StudioPresetKey
+import com.reverie.paint.studio.StudioPresetParameters
 import com.reverie.paint.studio.StudioPresetSettings
 import com.reverie.paint.studio.StudioState
+import com.reverie.paint.studio.StudioTool
 import com.reverie.paint.studio.snapshotPresetEdits
+import com.reverie.paint.studio.snapshotPresetParameters
 import java.util.Properties
 
 internal const val PORTABLE_BRUSH_FLOW = "portable_brush_flow"
@@ -26,6 +30,7 @@ internal data class DesktopEraserSnapshot(
 /** Values only. Never hand a live StudioState or the mutable preset library to the writer. */
 internal data class DesktopBrushSnapshot(
     val edits: Map<String, StudioPresetSettings>,
+    val parameters: Map<StudioPresetKey, StudioPresetParameters>,
     val catalog: BrushCatalog,
     val active: StudioPreset?,
     val tip: BrushTip?,
@@ -88,7 +93,8 @@ internal fun DesktopPreferences.captureBrush(state: StudioState): DesktopBrushSn
     val pending = initialBrushPending && state.presets.names.isEmpty() && brush == null &&
         state.tip == BrushTip.Round && diameter == BrushTip.Round.diameter && state.stamps.selectedId == null
     return DesktopBrushSnapshot(
-        state.snapshotPresetEdits(), state.presets.catalog, brush, state.tip.takeUnless { pending },
+        state.snapshotPresetEdits(), state.snapshotPresetParameters(), state.presets.catalog,
+        brush, state.tip.takeUnless { pending },
         state.stamps.selectedId, diameter, state.brushOpacity,
         state.autoTip, state.rasterSurface, state.portableBrushFlow,
         state.smudgePresetId, state.smudgeDiameter, state.smudgeOpacity, state.smudgeFlow,
@@ -97,4 +103,14 @@ internal fun DesktopPreferences.captureBrush(state: StudioState): DesktopBrushSn
         },
         workspaceSetupCompleted, state.onboarding.completed,
     )
+}
+
+/** Versions 1 and 2 stored one slider triplet for the whole preset. Seed only previously used tools. */
+internal fun StudioState.migratePresetParameters() {
+    for ((id, settings) in presets.edits) {
+        val values = StudioPresetParameters(settings.size, settings.opacity, settings.preset.flow)
+        presets.parameters.putIfAbsent(StudioPresetKey(StudioTool.Brush, id), values)
+        if (eraser.presetId != null) presets.parameters.putIfAbsent(StudioPresetKey(StudioTool.Eraser, id), values)
+        if (smudgePresetId != null) presets.parameters.putIfAbsent(StudioPresetKey(StudioTool.Smudge, id), values)
+    }
 }

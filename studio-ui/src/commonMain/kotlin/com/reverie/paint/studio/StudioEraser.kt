@@ -44,7 +44,7 @@ fun StudioState.eraserUsePreset(preset: StudioPreset, defaults: StudioPresetSett
     rememberPresetEdits()
     eraser.presetId = preset.filename
     eraser.defaults = defaults
-    eraser.settings = (presets.edits[preset.filename] ?: defaults).copy(preset = preset)
+    eraser.settings = presets.settingsFor(StudioTool.Eraser, preset, defaults)
 }
 
 internal fun StudioState.resetEraserPreset() {

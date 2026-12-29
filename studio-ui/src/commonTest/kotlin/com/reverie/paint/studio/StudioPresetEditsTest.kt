@@ -6,6 +6,7 @@ import kotlin.test.*
 class StudioPresetEditsTest {
     private val dynamics = PresetDynamics.load("mask=0\nSize|1|pressure|1|0,0;1,1;")
     private val defaults = StudioPresetSettings(StudioPreset("ink.kpp", .7f, 10f, .3f, dynamics), 6f, .6f)
+    private val key = StudioPresetKey(StudioTool.Brush, defaults.filename)
     private val state = StudioState().apply {
         presets.defaults = defaults
         defaults.applyTo(this)
@@ -13,16 +14,17 @@ class StudioPresetEditsTest {
 
     @Test fun snapshotIncludesPendingValuesAndResetsWithoutUpdatingTheLibrary() {
         state.diameter = 96f
-        val captured = state.snapshotPresetEdits()
-        assertTrue(state.presets.edits.isEmpty())
-        state.rememberPresetEdits()
-        assertEquals(captured, state.presets.edits.toMap())
-        defaults.applyTo(state)
+        val captured = state.snapshotPresetParameters()
+        assertTrue(state.presets.parameters.isEmpty())
         assertTrue(state.snapshotPresetEdits().isEmpty())
-        assertEquals(captured, state.presets.edits.toMap())
         state.rememberPresetEdits()
-        assertTrue(state.presets.edits.isEmpty())
-        assertEquals(96f, captured.getValue(defaults.filename).size)
+        assertEquals(captured, state.presets.parameters.toMap())
+        defaults.applyTo(state)
+        assertTrue(state.snapshotPresetParameters().isEmpty())
+        assertEquals(captured, state.presets.parameters.toMap())
+        state.rememberPresetEdits()
+        assertTrue(state.presets.parameters.isEmpty())
+        assertEquals(96f, captured.getValue(key).size)
     }
 
     @Test fun portableFlowAndPresetFlowHaveIndependentWorkbenchHistory() {
@@ -30,7 +32,8 @@ class StudioPresetEditsTest {
         val initial = BrushWorkbenchSnapshot(state)
         assertEquals(.7f, state.brushFlow)
         state.brushFlow = .22f
-        assertEquals(.22f, state.presetEdits("ink.kpp")?.preset?.flow)
+        assertEquals(.22f, state.snapshotPresetParameters()[key]?.flow)
+        assertFalse(state.presetModified("ink.kpp"))
         initial.revert(state)
         assertEquals(.7f, state.brushFlow)
         state.chooseQuickBrush(BrushTip.Soft)
@@ -51,12 +54,13 @@ class StudioPresetEditsTest {
         assertNull(state.presetEdits("ink.kpp"))
         state.diameter = 196f
         state.opacity = .25f
-        val previous = state.presetEdits("ink.kpp")
+        val previous = state.snapshotPresetParameters()[key]
         assertNotNull(previous)
         state.chooseQuickBrush(BrushTip.Pencil)
         assertEquals(BrushTip.Pencil.diameter, state.diameter)
         assertNull(state.activePreset)
-        assertEquals(previous, state.presetEdits("ink.kpp"))
+        assertEquals(previous, state.presets.parameters[key])
+        assertNull(state.presetEdits("ink.kpp"))
         assertNull(state.presetEdits("other.kpp"))
     }
 
@@ -72,7 +76,8 @@ class StudioPresetEditsTest {
         assertTrue(initial.changed(state))
         initial.revert(state)
         assertFalse(initial.changed(state))
-        assertEquals(previous, state.presets.edits["ink.kpp"])
+        assertEquals(previous?.parameters(), state.presets.parameters[key])
+        assertNull(state.presets.edits["ink.kpp"])
         assertEquals(smoothing, state.smoothing)
         defaults.applyTo(state)
         state.rememberPresetEdits()

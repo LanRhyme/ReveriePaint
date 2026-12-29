@@ -14,29 +14,30 @@ class StudioBrushLibraryTest {
         presets.select = { id ->
             leavePreset()
             val defaults = StudioPresetSettings(StudioPreset(id, .9f, 0f, .1f), 17f, 1f)
-            presets.defaults = defaults
-            (presets.edits[id] ?: defaults).applyTo(this)
+            brushUsePreset(presets.edits[id]?.preset ?: defaults.preset, defaults)
         }
     }
     private val library = state.presets
     private val manager = StudioBrushLibrary(state)
 
-    @Test fun duplicateSnapshotsTheCurrentSettingsAndSurvivesDeletionOfItsParent() {
+    @Test fun duplicateCopiesSharedEditsWithoutBorrowingTheParentToolsAndSurvivesDeletion() {
         library.select(inkId)
         state.diameter = 23f
         library.active = library.active?.copy(taper = .51f)
         assertTrue(manager.create("First", inkId))
         val first = assertNotNull(state.activePreset).filename
         assertEquals(.51f, state.activePreset?.taper)
-        assertEquals(23f, state.diameter)
+        assertEquals(17f, state.diameter)
         state.diameter = 44f
         assertTrue(manager.create("Second", first))
         val second = assertNotNull(state.activePreset).filename
         assertEquals(inkId, library.catalog.source(second))
-        assertEquals(23f, library.edits[inkId]?.size)
+        assertEquals(17f, library.edits[inkId]?.size)
+        assertEquals(23f, library.parameters[StudioPresetKey(StudioTool.Brush, inkId)]?.size)
         assertTrue(manager.rename(second, "Nib 🖌"))
         assertEquals("Nib 🖌", library.catalog.displayName(second))
-        assertEquals(44f, library.edits[second]?.size)
+        assertEquals(17f, library.edits[second]?.size)
+        assertEquals(44f, library.parameters[StudioPresetKey(StudioTool.Brush, first)]?.size)
         manager.favorites(setOf(first, second, inkId))
         library.recent = listOf(second, first, inkId)
         manager.delete(setOf(first, inkId))

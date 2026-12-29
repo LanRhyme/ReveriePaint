@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.BrushPanelViewMode
 import com.reverie.paint.model.BrushPressure
 import com.reverie.paint.model.BrushSmoothing
@@ -40,7 +41,8 @@ class DesktopBrushStoreTest {
         assertEquals(another, restored.presets.edits[another.filename])
         val saved = restored.presets.edits.getValue("brush.kpp")
         assertEquals(-11f, saved.preset.angle)
-        assertEquals(101f, saved.size)
+        assertEquals(defaults.size, saved.size)
+        assertEquals(101f, restored.presets.parameters[StudioPresetKey(StudioTool.Brush, saved.filename)]?.size)
         assertEquals(modified, PresetDynamics.load(native, saved.preset.dynamics))
         defaults.applyTo(state)
         prefs.save(state)
@@ -145,6 +147,132 @@ class DesktopBrushStoreTest {
         assertEquals(setOf(defaults.filename, another.filename), all.edits.keys.toSet())
         other.edits[defaults.filename] = defaults.copy(size = 66f)
         assertFailsWith<IOException> { second.save(other) }
+    }
+
+    @Test fun perToolParametersRoundTripWithAndWithoutCatalogAndClearBackToLegacyVersions() {
+        val file = root.resolve("brushes.properties")
+        val store = DesktopBrushStore(root)
+        val library = StudioPresets().also(store::restore)
+        assertFalse(store.legacyParameters)
+        library.edits[another.filename] = another
+        store.save(library)
+        assertTrue("version=1" in file.readLines())
+        val old = DesktopBrushStore(root)
+        assertTrue(StudioPresets().also(old::restore).parameters.isEmpty())
+        assertTrue(old.legacyParameters)
+
+        val parameters = mapOf(
+            StudioPresetKey(StudioTool.Brush, another.filename) to StudioPresetParameters(1f, 0f, 1f),
+            StudioPresetKey(StudioTool.Smudge, another.filename) to StudioPresetParameters(512f, 1f, 0f),
+            StudioPresetKey(StudioTool.Eraser, another.filename) to StudioPresetParameters(64.5f, .3f, .7f),
+            StudioPresetKey(StudioTool.Eraser, defaults.filename) to StudioPresetParameters(47f, .6f, .4f),
+        )
+        library.parameters.putAll(parameters)
+        for (catalog in listOf(BrushCatalog(), BrushCatalog(order = listOf(defaults.filename)))) {
+            library.catalog = catalog
+            store.save(library)
+            assertTrue("version=3" in file.readLines())
+            assertTrue("@eraser/brush.kpp=47.0,0.6,0.4" in file.readLines())
+            val next = DesktopBrushStore(root)
+            val restored = StudioPresets().also(next::restore)
+            assertFalse(next.legacyParameters)
+            assertEquals(catalog, restored.catalog)
+            assertEquals(parameters, restored.parameters.toMap())
+            assertEquals(mapOf(another.filename to another), restored.edits.toMap())
+        }
+        library.parameters.clear()
+        store.save(library)
+        assertTrue("version=2" in file.readLines())
+        val previous = DesktopBrushStore(root)
+        assertTrue(StudioPresets().also(previous::restore).parameters.isEmpty())
+        assertTrue(previous.legacyParameters)
+        library.catalog = BrushCatalog()
+        store.save(library)
+        assertTrue("version=1" in file.readLines())
+    }
+
+    @Test fun staleWindowsMergeIndependentToolsAndRejectAConcurrentReplacementOrRemoval() {
+        val first = DesktopBrushStore(root)
+        val second = DesktopBrushStore(root)
+        val left = StudioPresets().also(first::restore)
+        val right = StudioPresets().also(second::restore)
+        val brush = StudioPresetKey(StudioTool.Brush, defaults.filename)
+        val eraser = StudioPresetKey(StudioTool.Eraser, defaults.filename)
+        val ink = StudioPresetParameters(9f, .8f, .4f)
+        val rubber = StudioPresetParameters(72f, .5f, 1f)
+        left.parameters[brush] = ink
+        first.save(left)
+        right.edits[another.filename] = another
+        second.save(right)
+        val file = root.resolve("brushes.properties")
+        assertTrue("version=3" in file.readLines())
+        right.parameters[eraser] = rubber
+        second.save(right)
+        val third = DesktopBrushStore(root)
+        val fresh = StudioPresets().also(third::restore)
+        assertEquals(mapOf(brush to ink, eraser to rubber), fresh.parameters.toMap())
+        assertEquals(another, fresh.edits[another.filename])
+
+        left.parameters[brush] = ink.copy(size = 27f)
+        first.save(left)
+        val expected = file.readBytes()
+        right.parameters[brush] = ink
+        assertFailsWith<IOException> { second.save(right) }
+        fresh.parameters.remove(brush)
+        assertFailsWith<IOException> { third.save(fresh) }
+        assertContentEquals(expected, file.readBytes())
+    }
+
+    @Test fun invalidToolRecordsOrVersionMismatchBlockTheEntireReadAndReplacement() {
+        val file = root.resolve("brushes.properties")
+        for (bad in listOf(
+            "version=1\n@eraser/ink.kpp=24,1,1",
+            "version=3",
+            "version=3\n@fill/ink.kpp=24,1,1",
+            "version=3\n@brush/../ink.kpp=24,1,1",
+            "version=3\n@eraser/ink.png=24,1,1",
+            "version=3\n@smudge/ink.kpp=0,1,1",
+            "version=3\n@smudge/ink.kpp=513,1,1",
+            "version=3\n@brush/ink.kpp=24,NaN,1",
+            "version=3\n@brush/ink.kpp=24,1,Infinity",
+            "version=3\n@brush/ink.kpp=24,1.1,0",
+            "version=3\n@eraser/ink.kpp=24,1,-0.1",
+            "version=3\n@eraser/ink.kpp=24,1",
+            "version=3\n@eraser/ink.kpp=24,1,1,1",
+        )) {
+            val contents = "valid.kpp=11,0.5,0.7,3,0.1\n$bad\n"
+            file.writeText(contents)
+            val store = DesktopBrushStore(root)
+            val library = StudioPresets().also(store::restore)
+            assertTrue(library.edits.isEmpty(), bad)
+            assertTrue(library.parameters.isEmpty(), bad)
+            library.edits[another.filename] = another
+            assertFailsWith<IOException>(bad) { store.save(library) }
+            assertEquals(contents, file.readText())
+        }
+    }
+
+    @Test fun invalidParametersCannotCorruptAValidLibraryOnSave() {
+        val store = DesktopBrushStore(root)
+        val library = StudioPresets()
+        val key = StudioPresetKey(StudioTool.Eraser, defaults.filename)
+        val values = StudioPresetParameters(18f, .3f, .9f)
+        library.parameters[key] = values
+        store.save(library)
+        val file = root.resolve("brushes.properties")
+        val expected = file.readBytes()
+        for ((id, parameters) in listOf(
+            key to values.copy(size = Float.NaN),
+            key to values.copy(opacity = 2f),
+            key to values.copy(flow = -.1f),
+            key.copy(filename = "tips/ink.kpp") to values,
+            key.copy(filename = "ink.png") to values,
+        )) {
+            library.parameters.clear()
+            library.parameters[id] = parameters
+            assertFailsWith<IOException> { store.save(library) }
+            assertContentEquals(expected, file.readBytes())
+        }
     }
 
     @Test fun damagedOverridesCannotReplaceTheExistingFileOnExit() {

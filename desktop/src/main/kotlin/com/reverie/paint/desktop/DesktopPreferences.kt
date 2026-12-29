@@ -250,6 +250,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             null
         }
         if (values == null) {
+            if (brushStore.legacyParameters) state.migratePresetParameters()
             restoredBrush = captureBrush(state)
             return
         }
@@ -440,6 +441,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             read("eraser_category")?.takeIf { it.isNotBlank() }?.let { category = it }
             surface = values.readRasterSurface(ERASER_SURFACE_PREFIX)
         }
+        if (brushStore.legacyParameters) state.migratePresetParameters()
         read("preset_category")?.let { state.presets.category = it }
         state.presets.mode = BrushPanelViewMode.fromPrefs(read("brush_panel_view_mode"), false)
         state.presets.favorites = read("preset_favorites")?.lines()?.filter(::isPreset)?.toSet().orEmpty()
@@ -566,7 +568,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
                 output.writer(Charsets.UTF_8).use { values.writeSettings(it) }
                 if (output.size() > MAX_SETTINGS_BYTES) throw IOException("Desktop settings exceed the size limit")
             }
-            brushStore.saveLocked(snapshot.edits, snapshot.catalog)
+            brushStore.saveLocked(snapshot.edits, snapshot.catalog, snapshot.parameters)
             if (bytes != null) atomicWrite(file) { bytes.writeTo(it) }
             if (!keepRemote) {
                 loadedSettings = values

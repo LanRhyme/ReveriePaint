@@ -405,8 +405,7 @@ internal class DesktopSession(
                     } else {
                         state.tool = StudioTool.Brush
                         state.stamps.select(null)
-                        state.presets.defaults = result.defaults
-                        (saved ?: result.defaults).copy(preset = result.preset).applyTo(state)
+                        state.brushUsePreset(result.preset, result.defaults)
                     }
                 }
                 state.busy = false
@@ -497,7 +496,7 @@ internal class DesktopSession(
             else ::desktopPatternThumbnail
             state.presets.defaults = (restored ?: first)?.defaults
             if (first != null) {
-                first.defaults.applyTo(state)
+                state.brushUsePreset(first.preset, first.defaults)
                 state.presets.category = BrushGroupIds.BASIC
             } else {
                 state.presets.active = restored?.preset
