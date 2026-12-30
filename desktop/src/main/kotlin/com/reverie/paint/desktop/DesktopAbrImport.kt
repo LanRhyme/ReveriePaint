@@ -4,6 +4,7 @@ package com.reverie.paint.desktop
 import com.reverie.paint.desktop.files.*
 import com.reverie.paint.document.AbrPresetInfo
 import com.reverie.paint.document.AbrPresetReader
+import com.reverie.paint.document.abrPresetName
 import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.BrushCopy
 import com.reverie.paint.model.BrushGroupIds
@@ -41,7 +42,10 @@ private fun readAbr(file: File, capacity: Int): AbrPack {
         samples[sample.uuid] = tip
     }
     original.checkCurrent()
-    val presets = result.presets.filter { it.supportedAbrBrush() }
+    val presets = result.presets.mapIndexedNotNull { index, info ->
+        if (!info.supportedAbrBrush()) return@mapIndexedNotNull null
+        info.copy(name = abrPresetName(info.name, base, index))
+    }
     supported(presets.isNotEmpty())
     val referenced = presets.mapNotNullTo(mutableSetOf()) { it.tipUuid }
     valid(samples.keys.containsAll(referenced))

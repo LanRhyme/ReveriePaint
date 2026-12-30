@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.document.abrPresetName
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -43,6 +44,8 @@ class AbrPresetNamingTest {
     fun `空名回落到包名加序号`() {
         assertEquals("marKA 1", abrPresetName("", "marKA", 0))
         assertEquals("marKA 6", abrPresetName("   ", "marKA", 5))
+        assertEquals("2026 4", abrPresetName("2026 4", "2026", 1))
+        assertEquals("2026_4", abrPresetName("4", "2026", 1))
     }
 
     @Test

@@ -110,3 +110,14 @@ data class AbrPresetInfo(
     /** Strict import can surface a substituted or unrecognized Photoshop brush blend mode. */
     val compositeApproximate: Boolean = false,
 )
+
+/** Keep numbered Photoshop tips identifiable across packs without renaming descriptive brushes. */
+fun abrPresetName(rawName: String, packBaseName: String, index: Int): String {
+    val trimmed = rawName.trim()
+    if (trimmed.isBlank()) return "$packBaseName ${index + 1}"
+    if (trimmed.any { it.isLetter() }) return trimmed
+    // Unnamed samples may already carry the pack and the original index, even after filtering.
+    val number = trimmed.removePrefix("$packBaseName ")
+    if (number != trimmed && number.isNotEmpty() && number.all { it.isDigit() }) return trimmed
+    return "${packBaseName}_$trimmed"
+}

@@ -144,6 +144,43 @@ class DesktopAbrImportTest {
         assertTrue(store.restore().isEmpty())
     }
 
+    @Test fun numericNamesKeepTheirPackAcrossLibraryEditsRestartAndReimport() {
+        val pens = pack(modern(
+            sampled(" 1 ", "a"), sampled("星芒笔刷", "a"), tips = listOf(nib),
+        ), "Pens.abr")
+        val ink = pack(modern(
+            sampled("1", "a"), sampled("4ever", "a"), tips = listOf(nib),
+        ), "Ink.ABR")
+        val names = listOf("Pens_1", "星芒笔刷", "Ink_1", "4ever")
+        val first = readAbrStamps(listOf(pens, ink), emptyList()).batch
+        assertEquals(names, first.entries.map { it.name })
+        assertEquals(names, listOf(pens, ink).flatMap { file ->
+            readAbrBrushes(file, 2, store).brushes.map { it.copy.name }
+        })
+
+        val writer = DesktopStampStore(root)
+        val stamps = StudioStamps()
+        assertNotNull(writer.commitImport(emptyList(), first)).invoke(stamps)
+        assertTrue(stamps.setScatter(.75f))
+        writer.save(stamps)
+        val reader = DesktopStampStore(root)
+        val restored = StudioStamps().also(reader::restore)
+        val existing = restored.items.map { it.name }
+        assertEquals(names, existing)
+        val again = readAbrStamps(listOf(pens), existing).batch
+        assertNotNull(reader.commitImport(restored.items, again)).invoke(restored)
+        assertEquals(names + listOf("Pens_1 (2)", "星芒笔刷 (2)"), restored.items.map { it.name })
+        assertEquals(.75f, restored.items.first().scatter)
+        assertEquals(0f, restored.current?.scatter)
+    }
+
+    @Test fun aNumericPackNameIsNotRepeatedOnAnUnnamedBrush() {
+        val file = pack(modern(sampled("", "a"), sampled("2", "a"), tips = listOf(nib)), "2026.abr")
+        val names = listOf("2026 1", "2026_2")
+        assertEquals(names, readAbrStamps(listOf(file), emptyList()).batch.entries.map { it.name })
+        assertEquals(names, readAbrBrushes(file, 2, store).brushes.map { it.copy.name })
+    }
+
     @Test fun legacyNamesAndSpacingSurviveBothImportPaths() {
         for (version in 1..2) {
             val file = pack(legacy(version), "Graphite.ABR")
