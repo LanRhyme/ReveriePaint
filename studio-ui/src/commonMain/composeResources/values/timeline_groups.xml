@@ -1,0 +1,5 @@
+<resources>
+    <string name="tl_collapse_group">Collapse group</string>
+    <string name="tl_expand_group">Expand group</string>
+    <string name="timeline_expand_groups">Expand all groups</string>
+</resources>

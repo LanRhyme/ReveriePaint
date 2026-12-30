@@ -1,0 +1,5 @@
+<resources>
+    <string name="tl_collapse_group">折叠该组</string>
+    <string name="tl_expand_group">展开该组</string>
+    <string name="timeline_expand_groups">展开所有组喵</string>
+</resources>

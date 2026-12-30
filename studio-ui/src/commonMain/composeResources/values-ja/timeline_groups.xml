@@ -1,0 +1,5 @@
+<resources>
+    <string name="tl_collapse_group">グループを折りたたむ</string>
+    <string name="tl_expand_group">グループを展開</string>
+    <string name="timeline_expand_groups">すべてのグループを展開</string>
+</resources>

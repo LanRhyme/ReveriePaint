@@ -112,12 +112,16 @@ internal fun TimelineGrid(
     val audio = remember(tools) { TimelineAudioTracks(tools) }
     var editingAudio by remember(tools) { mutableStateOf<String?>(null) }
     val tracks = remember(timeline.tracks) { timeline.tracks.associateBy { it.layer } }
-    val rows = remember(document.layers) {
-        document.layers.indices.reversed().filterNot { document.layers[it].isBackground }
+    val collapsed = state.animation.collapsedGroups
+    val rows = remember(document.layers, collapsed, timeline.motion.keys) {
+        document.timelineRows(collapsed, timeline.motion.keys)
+    }
+    val focus = remember(document.layers, document.active, collapsed) {
+        document.collapsedParent(document.active, collapsed) ?: document.active
     }
     val scroll = rememberLazyListState()
-    LaunchedEffect(document.active, rows) {
-        val index = rows.indexOf(document.active)
+    LaunchedEffect(focus, rows) {
+        val index = rows.indexOf(focus)
         if (index >= 0 && scroll.layoutInfo.visibleItemsInfo.none { it.index == index }) {
             scroll.requestScrollToItem(index)
         }
@@ -204,11 +208,14 @@ internal fun TimelineGrid(
                     val index = rows[row]
                     val layer = document.layers[index]
                     val track = tracks[index]
+                    val summary = if (layer.node.group) remember(index, document.layers, tracks) {
+                        document.groupSummary(index, tracks)
+                    } else null
                     val selected = document.active == index
                     val marker = timeline.markerAt(index)
                     val background = when {
                         marker != null -> marker.color.copy(if (selected) .25f else .12f)
-                        selected -> colors.accent.copy(.1f)
+                        selected || index == focus -> colors.accent.copy(.1f)
                         else -> colors.panelHi.copy(.45f)
                     }
                     Row(
@@ -236,10 +243,14 @@ internal fun TimelineGrid(
                         for (time in window.range) {
                             val keyed = motion.binarySearchBy(time) { it.frame } >= 0
                             ExposureCell(
-                                track, time, timeline.current == time, layer, ready, choosing, previews,
-                                scroll.isScrollInProgress || pan.isScrollInProgress,
+                                summary?.track ?: track, time, timeline.current == time, layer, ready, choosing,
+                                previews, scroll.isScrollInProgress || pan.isScrollInProgress,
                                 Modifier.weight(1f).motionMarker(keyed, time), marker, time == window.first,
+                                summary, window.count,
                             ) {
+                                if (document.collapsedParent(index, state.animation.collapsedGroups) != null) {
+                                    return@ExposureCell
+                                }
                                 if (choosing != null) {
                                     state.animation.selection.toggle(tools, time)
                                 } else if (time == timeline.current) {
@@ -266,7 +277,8 @@ internal fun TimelineGrid(
 private fun ExposureCell(
     track: RasterTrack?, time: Int, current: Boolean, layer: StudioLayer, enabled: Boolean,
     selection: Set<Int>?, previews: TimelineThumbnailCache?, paused: Boolean,
-    modifier: Modifier, marker: TimelineMarker?, first: Boolean, seek: () -> Unit,
+    modifier: Modifier, marker: TimelineMarker?, first: Boolean, summary: TimelineGroupSummary?,
+    columns: Int, seek: () -> Unit,
 ) {
     if (marker != null) {
         TimelineMarkerCell(marker, layer.name, time, current, first, enabled, modifier, seek)
@@ -300,8 +312,13 @@ private fun ExposureCell(
             val line = if (starts) Modifier.fillMaxWidth(.5f).align(Alignment.CenterEnd) else Modifier.fillMaxWidth()
             Box(line.height(3.dp).background(swatch.copy(if (beyondHold) .16f else .48f)))
             if (starts) {
-                val thumbnail = frameThumbnail(previews, layer.id, time, paused || !enabled)
-                TimelineDrawing(thumbnail, swatch, Modifier.size(31.dp, 24.dp))
+                val size = Modifier.size(31.dp, 24.dp)
+                if (summary != null) {
+                    TimelineGroupDrawing(summary, time, previews, paused || !enabled, columns, swatch, size)
+                } else {
+                    val thumbnail = frameThumbnail(previews, layer.id, time, paused || !enabled)
+                    TimelineDrawing(thumbnail, swatch, size)
+                }
             }
             if (marked && starts) {
                 Icon(Icons.Rounded.Check, null, Modifier.align(Alignment.TopEnd).size(13.dp), colors.text)

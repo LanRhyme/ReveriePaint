@@ -68,7 +68,7 @@ internal fun TimelineBatchBar(
             } else {
                 if (tools.track != null) {
                     ActionIcon(Icons.Rounded.Checklist, stringResource(Res.string.timeline_multi), editable) {
-                        mode.enter(tools)
+                        tools.enterSelection(state)
                     }
                 }
                 if (tools.track != null || clipboard) {

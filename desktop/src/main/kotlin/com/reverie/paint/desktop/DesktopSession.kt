@@ -787,9 +787,7 @@ internal class DesktopSession(
         publish {
             if (reset) {
                 history.reset()
-                state.animation.cameraEnabled = true
-                state.animation.clearSelection()
-                state.animation.clearShiftTrace()
+                state.animation.resetDocument()
                 state.clearOverlayPanels()
                 state.lasso.clear()
                 state.measure.clear()

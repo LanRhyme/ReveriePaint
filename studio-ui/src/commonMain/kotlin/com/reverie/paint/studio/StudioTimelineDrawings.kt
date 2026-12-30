@@ -11,6 +11,7 @@ internal class TimelineDrawings(
     private val source: TimelineTools, private val selection: TimelineSelection? = null,
 ) {
     private val layer = source.layer
+    val layerName get() = layer?.name.orEmpty()
     private val keys = source.track?.frames.orEmpty()
     val current = source.exposure?.time
     private val index = if (current == null) -1 else keys.binarySearchBy(current) { it.time }
@@ -60,6 +61,20 @@ internal class TimelineDrawings(
     }
 }
 
+/**
+ * Right-clicking an inactive row must not switch the working layer before confirmation. Use a local
+ * target for planning only, then dispatch through the original document. A batch is never transferable.
+ */
+internal fun TimelineTools.trackConversion(index: Int, selection: TimelineSelection?): TimelineDrawings? {
+    if (index !in document.layers.indices || timeline == null) return null
+    if (selection != null && (index != document.active || selection.ordered.isEmpty() || !selection.matches(this))) {
+        return null
+    }
+    val target = if (index == document.active) this else TimelineTools(document.copy(active = index), timeline, time)
+    if (!target.editable || target.track == null) return null
+    return TimelineDrawings(target, selection)
+}
+
 /** Called after the host has published a completed edit. Zero fills is a valid, unchanged result. */
 fun StudioState.timelineResult(edit: TimelineEdit, regions: Int = 0) {
     when (edit) {
@@ -73,9 +88,10 @@ fun StudioState.timelineResult(edit: TimelineEdit, regions: Int = 0) {
             actions.show(message, Res.drawable.ic_layers)
         }
         is TimelineEdit.Inbetween -> actions.show(Res.string.timeline_inbetween_done, Res.drawable.ic_magicwand)
-        is TimelineEdit.FramesToLayers -> actions.show(
-            Res.string.timeline_to_layers_done, Res.drawable.ic_layers, edit.times.size,
-        )
+        is TimelineEdit.FramesToLayers -> {
+            collapseConvertedGroup(edit)
+            actions.show(Res.string.timeline_to_layers_done, Res.drawable.ic_layers, edit.times.size)
+        }
         is TimelineEdit.PropagateColor -> when {
             regions > 0 -> actions.show(Res.string.timeline_propagate_done, Res.drawable.ic_fill, regions)
             regions == 0 -> actions.show(Res.string.timeline_propagate_none, Res.drawable.ic_fill)

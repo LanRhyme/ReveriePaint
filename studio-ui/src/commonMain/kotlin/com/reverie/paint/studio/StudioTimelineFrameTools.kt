@@ -56,15 +56,23 @@ internal fun TimelineFrameTools(source: TimelineTools, open: (FrameTool) -> Unit
 internal fun TimelineFrameToolDialog(
     state: StudioState, source: TimelineTools, selection: TimelineSelection?, tool: FrameTool, dismiss: () -> Unit,
 ) {
-    DismissBeforeLeaving(dismiss)
     val frames = remember(source, selection) { TimelineDrawings(source, selection) }
+    TimelineFrameToolDialog(state, source, selection, tool, frames, dismiss)
+}
+
+@Composable
+internal fun TimelineFrameToolDialog(
+    state: StudioState, source: TimelineTools, selection: TimelineSelection?, tool: FrameTool,
+    frames: TimelineDrawings, dismiss: () -> Unit,
+) {
+    DismissBeforeLeaving(dismiss)
     val submit = { edit: TimelineEdit ->
         if (selection == state.animation.selection.forTrack(source) && source.dispatch(state, edit)) dismiss()
     }
     when (tool) {
         FrameTool.Inbetween -> InbetweenDialog(frames, state.color.toArgb(), dismiss, submit)
         FrameTool.Color -> PropagateDialog(frames, dismiss, submit)
-        FrameTool.Layers -> FramesToLayersDialog(frames, source.layer?.name.orEmpty(), dismiss, submit)
+        FrameTool.Layers -> FramesToLayersDialog(frames, frames.layerName, dismiss, submit)
     }
 }
 

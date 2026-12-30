@@ -25,13 +25,14 @@ typealias TimelineThumbnailRequest =
     (layerId: Long, time: Int, deliver: (TimelineThumbnail?) -> Unit) -> Unit
 
 internal data class ThumbnailKey(val layerId: Long, val time: Int)
+private const val THUMBNAIL_CAPACITY = 128
 
 /**
  * One engine read at a time, limited to cells with active observers. Each revision owns its own cache.
  * A slow reply can populate the LRU after scrolling, but never a different cell or project.
  */
 internal class TimelineThumbnailCache(
-    private val load: TimelineThumbnailRequest, private val capacity: Int = 128,
+    private val load: TimelineThumbnailRequest, private val capacity: Int = THUMBNAIL_CAPACITY,
 ) {
     init { require(capacity > 0) }
 
@@ -129,5 +130,39 @@ internal fun TimelineDrawing(thumbnail: TimelineThumbnail?, tint: Color, modifie
             thumbnail.image, null, modifier.background(rememberChecker()), contentScale = ContentScale.Fit,
         )
         else -> Box(Modifier.size(11.dp).background(tint, CircleShape))
+    }
+}
+
+/** A group owns no raster channel. Stack held child drawings in paint order, never request a group key. */
+@Composable
+internal fun TimelineGroupDrawing(
+    summary: TimelineGroupSummary, time: Int, previews: TimelineThumbnailCache?, paused: Boolean,
+    columns: Int, tint: Color, modifier: Modifier,
+) {
+    // Keep a dense group from subscribing a full column of children for every visible key.
+    val slots = minOf(columns, summary.track.frames.size)
+    if (previews == null || summary.children.isEmpty() || slots * summary.children.size > THUMBNAIL_CAPACITY) {
+        TimelineDrawing(null, tint, modifier)
+        return
+    }
+    val visible = mutableListOf<Pair<ImageBitmap, Float>>()
+    var pending = false
+    var hasFrame = false
+    for (child in summary.children) {
+        val key = child.track.frameAt(time) ?: continue
+        hasFrame = true
+        val thumbnail = frameThumbnail(previews, child.layer.id, key.time, paused)
+        val image = thumbnail?.image
+        if (image != null) visible.add(image to (child.layer.opacity / 255f))
+        else if (thumbnail?.blank != true) pending = true
+    }
+    if (visible.isEmpty()) {
+        TimelineDrawing(if (hasFrame && !pending) TimelineThumbnail(null, true) else null, tint, modifier)
+    } else {
+        Box(modifier.background(rememberChecker())) {
+            for ((image, alpha) in visible) {
+                Image(image, null, modifier, alpha = alpha, contentScale = ContentScale.Fit)
+            }
+        }
     }
 }

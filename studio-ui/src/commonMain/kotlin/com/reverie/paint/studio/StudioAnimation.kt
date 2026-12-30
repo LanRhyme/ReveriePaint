@@ -70,11 +70,9 @@ class StudioAnimationState {
             if (value == null) {
                 mode = AnimationPlaybackMode.LOOP
                 viewMode = TimelineViewMode.TIMELINE
-                clearShiftTrace()
-                cameraEnabled = true
+                resetDocument()
                 unsupportedAudioNames = emptySet()
                 audioWaveforms = emptyMap()
-                selection.exit()
             }
             snapshot = value
         }
@@ -109,7 +107,17 @@ class StudioAnimationState {
     var hasClipboard by mutableStateOf(false)
     internal val selection = TimelineSelectionState()
 
-    /** Layer IDs can repeat across projects. Never carry a selection into a replacement document. */
+    // Timeline/X-sheet only. The layers dock has its own independent set.
+    internal var collapsedGroups by mutableStateOf(emptySet<Long>())
+
+    /** Layer IDs can repeat across projects. Seeks and layer changes must keep the current folds. */
+    fun resetDocument() {
+        collapsedGroups = emptySet()
+        cameraEnabled = true
+        clearShiftTrace()
+        clearSelection()
+    }
+
     fun clearSelection() {
         motionEditor = null
         pendingDeletion = null

@@ -48,7 +48,7 @@ internal fun TimelineMarkerChips(state: StudioState, tools: TimelineTools) {
     }
 }
 
-/** Long press, right click or reselect the active track. Opening a menu never switches drawing targets. */
+/** The chevron always toggles. Reselect, long press or right click opens the existing track menu. */
 @Composable
 internal fun TimelineTrackHeader(
     state: StudioState, tools: TimelineTools, index: Int, animated: Boolean, modifier: Modifier, select: () -> Unit,
@@ -58,7 +58,24 @@ internal fun TimelineTrackHeader(
     val ready = state.timelineReady()
     val colors = RevoTheme.colors
     var open by remember(tools, index, ready) { mutableStateOf(false) }
+    val selection = state.animation.selection.forTrack(tools)
+    var conversion by remember(tools, index, ready, selection) { mutableStateOf<TimelineDrawings?>(null) }
     val label = stringResource(Res.string.timeline_track_menu)
+    val foldable = layer.node.group && index > 0 && tools.document.layers[index - 1].node.depth > layer.node.depth
+    val collapsed = layer.id in state.animation.collapsedGroups
+    val groupLabel = if (foldable) {
+        stringResource(if (collapsed) Res.string.tl_expand_group else Res.string.tl_collapse_group)
+    } else null
+    fun toggle() {
+        if (tools.toggleGroup(state, index) && !selected) select()
+    }
+    fun activate() {
+        when {
+            selected -> open = true
+            foldable -> toggle()
+            else -> select()
+        }
+    }
     Box(modifier.fillMaxHeight()) {
         Row(
             Modifier.fillMaxSize().pointerInput(tools, index, ready) {
@@ -74,10 +91,11 @@ internal fun TimelineTrackHeader(
                 }
             }.combinedClickable(
                 enabled = ready, onLongClickLabel = label, onLongClick = { open = true },
-                onClickLabel = label.takeIf { selected }, onClick = { if (selected) open = true else select() },
-            ).padding(horizontal = 6.dp),
+                onClickLabel = if (selected) label else groupLabel, onClick = ::activate,
+            ).padding(start = (6 + layer.node.depth.coerceAtMost(3) * 4).dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (foldable) PaintingGroupChevron(collapsed, ::toggle)
             Text(
                 layer.name, Modifier.weight(1f), color = if (selected) colors.accent else colors.text,
                 fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -105,6 +123,22 @@ internal fun TimelineTrackHeader(
                         color = colors.subText, fontSize = 12.sp,
                     )
                 }
+                if (groupLabel != null) {
+                    RevoDropdownMenuItem(groupLabel, onClick = {
+                        dismiss()
+                        tools.toggleGroup(state, index)
+                    })
+                }
+                if (animated && layer.supportsPaint && marked == null) {
+                    val drawing = remember(tools, index, selection) { tools.trackConversion(index, selection) }
+                    RevoDropdownMenuItem(
+                        stringResource(Res.string.timeline_to_layers), enabled = drawing != null,
+                        onClick = {
+                            dismiss()
+                            conversion = drawing
+                        },
+                    )
+                }
                 for (role in TimelineMarker.entries) {
                     val clear = role == marked
                     val change = tools.toggleMarker(index, role)
@@ -126,6 +160,9 @@ internal fun TimelineTrackHeader(
                 )
                 if (state.protectsLastTrack(setOf(index))) LastTrackHint()
             }
+        }
+        conversion?.let { frames ->
+            TimelineFrameToolDialog(state, tools, selection, FrameTool.Layers, frames) { conversion = null }
         }
     }
 }

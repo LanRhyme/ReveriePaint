@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,6 +30,7 @@ import com.reverie.paint.document.RasterTimeline
 import com.reverie.paint.document.RasterTrack
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 
 @Composable
@@ -36,21 +38,32 @@ internal fun TimelineXSheet(
     state: StudioState, tools: TimelineTools, timeline: RasterTimeline,
     previews: TimelineThumbnailCache?, modifier: Modifier,
 ) {
-    val tracks = remember(tools) { tools.drawingTracks() }
+    val collapsed = state.animation.collapsedGroups
+    val tracks = remember(tools, collapsed) { tools.drawingTracks(collapsed) }
+    val hidden = remember(tools, collapsed) { collapsed.isNotEmpty() && tracks.size < tools.drawingTracks().size }
     val colors = RevoTheme.colors
+    val document = tools.document
+    val ready = state.timelineReady()
+    fun expand() {
+        if (state.timelineReady() && document === state.document && timeline === state.animation.timeline) {
+            state.animation.collapsedGroups = emptySet()
+        }
+    }
     if (tracks.isEmpty()) {
         Box(modifier, contentAlignment = Alignment.Center) {
-            Text(stringResource(Res.string.anim_xsheet_empty_tracks), color = colors.subText, fontSize = 12.sp)
+            if (hidden) {
+                RevoTextButton(::expand, enabled = ready) { Text(stringResource(Res.string.timeline_expand_groups)) }
+            } else {
+                Text(stringResource(Res.string.anim_xsheet_empty_tracks), color = colors.subText, fontSize = 12.sp)
+            }
         }
         return
     }
-    val document = tools.document
-    val ready = state.timelineReady()
     val selection = state.animation.selection.forTrack(tools)
     val rowCount = remember(timeline) { timeline.sheetRows() }
     val scroll = rememberLazyListState(initialFirstVisibleItemIndex = timeline.current)
     BoxWithConstraints(modifier) {
-        val header = minOf(82.dp, maxWidth * .4f)
+        val header = if (hidden && tracks.size > 1) minOf(108.dp, maxWidth * .48f) else minOf(82.dp, maxWidth * .4f)
         val count = ((maxWidth - header) / 80.dp).toInt().coerceIn(1, tracks.size)
         val width = with(LocalDensity.current) { (maxWidth - header).toPx() / count }
         val columns = remember(tracks.size, count) { TimelineWindow(count, 0, tracks.size) }
@@ -70,6 +83,11 @@ internal fun TimelineXSheet(
                     Modifier.width(header), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
+                    if (hidden) {
+                        ActionIcon(
+                            Icons.Rounded.UnfoldMore, stringResource(Res.string.timeline_expand_groups), ready,
+                        ) { expand() }
+                    }
                     if (count < tracks.size) {
                         ActionIcon(
                             Icons.Rounded.ChevronLeft, stringResource(Res.string.timeline_tracks_previous),
@@ -79,7 +97,7 @@ internal fun TimelineXSheet(
                             Icons.Rounded.ChevronRight, stringResource(Res.string.timeline_tracks_next),
                             columns.hasNext,
                         ) { columns.page(forward = true) }
-                    } else {
+                    } else if (!hidden) {
                         Text(
                             stringResource(Res.string.anim_xsheet_frame_column),
                             color = colors.subText, fontSize = 12.sp,

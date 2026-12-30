@@ -19,10 +19,12 @@ import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
 /** Drawing tracks are ordered like the layer panel. Static roles keep their underlying keys private. */
-internal fun TimelineTools.drawingTracks(): List<RasterTrack> {
+internal fun TimelineTools.drawingTracks(): List<RasterTrack> = drawingTracks(emptySet())
+
+internal fun TimelineTools.drawingTracks(collapsed: Set<Long>): List<RasterTrack> {
     val snapshot = timeline ?: return emptyList()
     val tracks = snapshot.tracks.associateBy(RasterTrack::layer)
-    return document.layers.indices.reversed().mapNotNull { index ->
+    return document.timelineRows(collapsed, snapshot.motion.keys).mapNotNull { index ->
         val layer = document.layers[index]
         if (layer.supportsPaint && snapshot.markerAt(index) == null) tracks[index] else null
     }
@@ -71,6 +73,9 @@ internal fun TimelineTools.visitCell(state: StudioState, index: Int, time: Int):
     if (!target.supportsPaint || timeline.markerAt(index) != null || timeline.tracks.none { it.layer == index }) {
         return false
     }
+    if (state.animation.viewMode == TimelineViewMode.XSHEET &&
+        document.collapsedParent(index, state.animation.collapsedGroups) != null
+    ) return false
     val active = index == document.active
     val choosing = active && state.animation.selection.forTrack(this) != null
     val key = if (choosing) track?.sheetKey(time) else null
