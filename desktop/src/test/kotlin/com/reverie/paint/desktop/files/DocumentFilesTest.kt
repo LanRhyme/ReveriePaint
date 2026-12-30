@@ -164,24 +164,28 @@ class DocumentFilesTest {
     }
 
     @Test
-    fun `oversized inline patterns keep the prior REVP intact and still save to ORA`() {
+    fun `large inline patterns survive gallery lookup reopening and another save without clipping the tile`() {
         importPatternGenerator(2, 1)
         val file = directory.resolve("prior.revp")
         DocumentFiles.save(file)
-        val before = file.readBytes()
         val random = kotlin.random.Random(42)
-        val tile = IntArray(800 * 800) { random.nextInt() or 0xff000000.toInt() }
-        assertTrue(Core.setFillLayerPattern(1, 800, 800, tile))
-        assertEquals(FileError.REVP_LIMIT, assertFailsWith<FileFailure> { DocumentFiles.save(file) }.issue)
-        assertContentEquals(before, file.readBytes())
-        val full = directory.resolve("large.ora")
-        DocumentFiles.save(full)
-        assertTrue(DocumentFiles.open(full))
-        assertContentEquals(tile, Core.fillLayerPattern(1))
+        val edge = 1280
+        val tile = IntArray(edge * edge) { random.nextInt() or 0xff000000.toInt() }
+        assertTrue(Core.setFillLayerPattern(1, edge, edge, tile))
+        repeat(2) {
+            DocumentFiles.save(file)
+            ZipFile(file).use { zip -> assertTrue(zip.getEntry("layers.xml").compressedSize > 4 * 1024 * 1024) }
+            assertTrue(readRecentPreview(file)?.image != null)
+            assertEquals(2, readRecentPreview(file, metadataOnly = true)?.width)
+            assertTrue(Core.newDocument(1, 1))
+            assertTrue(DocumentFiles.open(file))
+            assertContentEquals(tile, Core.fillLayerPattern(1))
+            assertContentEquals(tile.copyOf(2), readPixels(1))
+        }
 
         // A painted fill has no inline source. Only its two visible pixels need to fit in REVP.
         assertTrue(Core.editNode(1, NodeAction.SetFill, -1))
-        assertTrue(Core.setFillLayerPattern(1, 800, 800, tile))
+        assertTrue(Core.setFillLayerPattern(1, edge, edge, tile))
         val cropped = directory.resolve("cropped.revp")
         DocumentFiles.save(cropped)
         assertTrue(DocumentFiles.open(cropped))

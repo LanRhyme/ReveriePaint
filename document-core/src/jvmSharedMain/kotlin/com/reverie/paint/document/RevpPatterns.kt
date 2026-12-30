@@ -4,39 +4,72 @@ package com.reverie.paint.document
 import com.reverie.paint.model.IMPORT_PATTERN_EDGE
 import java.nio.ByteBuffer
 import java.util.zip.CRC32
+import javax.xml.parsers.SAXParserFactory
 import kotlin.io.encoding.Base64
 import org.w3c.dom.Element
+import org.xml.sax.Attributes
+import org.xml.sax.helpers.DefaultHandler
 
 internal const val GENERATOR_TAG = "generatorlayer"
 internal val revpPatternAttributes = setOf("pattern_png", "color_argb")
 private const val GENERATOR_WHITE = "4294967295"
+
+// Android checks each encoded attribute against 24 MiB and each decoded PNG against 16 MiB.
+// Share the encoded allowance across all generators to bound the extra memory used by the DOM.
+private const val MAX_PATTERN_PNG_BYTES = 16 * 1024 * 1024
+private const val MAX_ENCODED_PATTERN_BYTES = 24 * 1024 * 1024
+const val MAX_REVP_TREE_BYTES = MAX_MANIFEST_BYTES + MAX_ENCODED_PATTERN_BYTES
+
+/** Count only actual generator attributes before allowing an oversized XML tree into the DOM. */
+internal fun ByteArray.checkRevpTreeSize(maxLayers: Int) {
+    if (size <= MAX_MANIFEST_BYTES) return
+    val factory = SAXParserFactory.newInstance().apply {
+        setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+    }
+    var elements = 0
+    var encoded = 0
+    factory.newSAXParser().parse(inputStream(), object : DefaultHandler() {
+        override fun startElement(uri: String, localName: String, qName: String, attributes: Attributes) {
+            if (++elements > maxLayers + 1) fail(ProjectIssue.LIMIT)
+            if (qName != GENERATOR_TAG) return
+            val value = attributes.getValue("pattern_png") ?: return
+            encoded += value.length
+            if (encoded > MAX_ENCODED_PATTERN_BYTES) fail(ProjectIssue.LIMIT)
+        }
+    })
+    if (size - encoded > MAX_MANIFEST_BYTES) fail(ProjectIssue.LIMIT)
+}
 
 internal fun Element.readRevpPattern(): ByteArray {
     // A solid generator has no pattern_png. Converting it to a marked paintlayer would change its behavior.
     supported(hasAttribute("pattern_png"))
     valid(getAttribute("color_argb") == GENERATOR_WHITE)
     val encoded = getAttribute("pattern_png")
-    if (encoded.length > MAX_MANIFEST_BYTES) fail(ProjectIssue.LIMIT)
+    if (encoded.length > (MAX_PATTERN_PNG_BYTES + 2) / 3 * 4) fail(ProjectIssue.LIMIT)
     valid(encoded.isNotEmpty() && encoded.length % 4 == 0)
     val bytes = try {
         Base64.decode(encoded)
     } catch (_: IllegalArgumentException) {
         fail(ProjectIssue.DAMAGED)
     }
+    if (bytes.size > MAX_PATTERN_PNG_BYTES) fail(ProjectIssue.LIMIT)
     valid(Base64.encode(bytes) == encoded)
     return bytes
 }
 
-/** Bound the combined tile strings before building the DOM. The final serialized XML has the same size limit. */
+/** Only the Base64 payloads can extend the ordinary XML budget. */
 internal class RevpPatternWriter(private val patternPng: ((Int) -> ByteArray)?) {
-    private var remaining = MAX_MANIFEST_BYTES
+    var encodedBytes = 0
+        private set
 
     fun write(element: Element, node: LayerNode, index: Int) {
         val bytes = patternPng?.invoke(index) ?: fail(ProjectIssue.FEATURES)
-        if (bytes.size > remaining / 4 * 3) fail(ProjectIssue.LIMIT)
+        if (bytes.size > MAX_PATTERN_PNG_BYTES || bytes.size > (MAX_ENCODED_PATTERN_BYTES - encodedBytes) / 4 * 3) {
+            fail(ProjectIssue.LIMIT)
+        }
         valid(bytes.revpPatternSize() == node.argument)
         val encoded = Base64.encode(bytes)
-        remaining -= encoded.length
+        encodedBytes += encoded.length
         element.setAttribute("color_argb", GENERATOR_WHITE)
         element.setAttribute("pattern_png", encoded)
     }

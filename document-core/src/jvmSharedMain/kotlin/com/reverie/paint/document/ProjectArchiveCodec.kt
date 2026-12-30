@@ -143,8 +143,8 @@ fun ZipFile.readEntry(name: String, maxBytes: Int = MAX_MANIFEST_BYTES): ByteArr
     return bytes
 }
 
-internal fun ZipOutputStream.metadata(name: String, bytes: ByteArray) {
-    if (bytes.size > MAX_MANIFEST_BYTES) fail(ProjectIssue.LIMIT)
+internal fun ZipOutputStream.metadata(name: String, bytes: ByteArray, maxBytes: Int = MAX_MANIFEST_BYTES) {
+    if (bytes.size > maxBytes) fail(ProjectIssue.LIMIT)
     putNextEntry(ZipEntry(name))
     write(bytes)
     closeEntry()

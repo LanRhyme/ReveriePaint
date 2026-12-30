@@ -236,7 +236,11 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     checkStaticProject(meta)
     val list = meta.getJSONArray("layers")
     if (list.length() !in 1..limits.maxLayers + 1) fail(ProjectIssue.LIMIT)
-    val tree = zip.getEntry("layers.xml")?.let { xml.read(zip.readEntry(it.name), "layers") }
+    val tree = zip.getEntry("layers.xml")?.let {
+        val bytes = zip.readEntry(it.name, MAX_REVP_TREE_BYTES)
+        bytes.checkRevpTreeSize(list.length())
+        xml.read(bytes, "layers")
+    }
     supported(tree?.hasAttribute("raster") != true)
     val rows = tree?.let { RevpTree(it, limits.maxLayers + 1) }
     val nodes = rows?.nodes
@@ -464,7 +468,7 @@ internal fun ProjectArchiveCodec.writeRevp(
     }
     zip.metadata(RevpManifest.ENTRY, meta.toString().encodeToByteArray())
     val patterns = RevpPatternWriter(patternPng)
-    zip.metadata("layers.xml", xml.write("layers") {
+    val tree = xml.write("layers") {
         var next = 0
         fun Element.writeRow() {
             val index = next++
@@ -513,5 +517,6 @@ internal fun ProjectArchiveCodec.writeRevp(
             }
         }
         while (next < layers.size) writeRow()
-    })
+    }
+    zip.metadata("layers.xml", tree, MAX_MANIFEST_BYTES + patterns.encodedBytes)
 }

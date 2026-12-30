@@ -110,32 +110,44 @@ class DesktopSaveOraTest {
         assertContentEquals(bytes, original.readBytes())
     }
 
-    @Test fun saveAsOversizedPatternOffersOraWithoutPublishingAPartialFile() {
+    @Test fun saveAsOversizedPatternCollectionOffersOraWithoutPublishingAPartialFile() {
         val random = Random(42)
         val image = BufferedImage(800, 800, BufferedImage.TYPE_INT_ARGB).apply {
             setRGB(0, 0, width, height, IntArray(width * height) { random.nextInt() or 0xff000000.toInt() }, 0, width)
         }.toComposeImageBitmap()
         // Only imported generators retain the full tile. A painted fill would clip it to the canvas.
         val source = directory.resolve("Generator.ora")
+        val target = directory.resolve("Large.revp")
         try {
             importPatternGenerator(64, 40)
             DocumentFiles.save(source)
+            DocumentFiles.save(target)
         } finally {
             Core.closeDocument()
         }
+        val original = target.readBytes()
         runOnUi { session.open(source) }
         val id = assertNotNull(state.document.current).id
         runOnUi { session.layer(LayerEdit.Pattern(state.document.active, id, image)) }
-        val target = directory.resolve("Large.revp")
+        // A single tile fits Android v1. Only their combined Base64 payload exceeds our tree budget.
+        repeat(9) {
+            val current = assertNotNull(state.document.current)
+            edit { layer(LayerEdit.Action(state.document.active, current.id, Command.Duplicate)) }
+        }
         val destination = FileVersion.observe(target)
         var completed = false
         runOnUi { controller.saveTo(destination, export = false) { completed = true } }
+        val replace = assertIs<Modal.Replace>(controller.modal)
+        runOnUi {
+            controller.modal = null
+            replace.write()
+        }
         val prompt = assertIs<Modal.SaveOra>(controller.modal)
         assertEquals(Res.string.tree_revp_limit, prompt.reason)
         assertEquals("Large.ora", prompt.suggestedName)
         assertTrue(state.document.modified)
         assertEquals(source, session.target)
-        assertFalse(target.exists())
+        assertContentEquals(original, target.readBytes())
         assertFalse(completed)
         val copy = directory.resolve(prompt.suggestedName)
         val ora = FileVersion.observe(copy)
@@ -145,7 +157,7 @@ class DesktopSaveOraTest {
         }
         assertTrue(completed)
         assertEquals(copy, session.target)
-        assertFalse(target.exists())
+        assertContentEquals(original, target.readBytes())
         assertFalse(state.document.modified)
     }
 }

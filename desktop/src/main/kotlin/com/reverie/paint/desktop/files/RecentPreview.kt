@@ -3,6 +3,7 @@ package com.reverie.paint.desktop.files
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.reverie.paint.document.MAX_REVP_TREE_BYTES
 import com.reverie.paint.document.RasterFormat
 import com.reverie.paint.document.RevpManifest
 import com.reverie.paint.document.openKra
@@ -67,7 +68,8 @@ internal fun readRecentPreview(file: File, metadataOnly: Boolean = false): Recen
                 // Only visit the manifests and standard preview paths, never decode layer pixels.
                 for (name in listOf("mimetype", "stack.xml", RevpManifest.ENTRY, "layers.xml")) {
                     val entry = zip.getEntry(name) ?: continue
-                    valid(entry.compressedSize in 1L..EMBEDDED_BYTES.toLong())
+                    val limit = if (name == "layers.xml") MAX_REVP_TREE_BYTES else EMBEDDED_BYTES
+                    valid(entry.compressedSize in 1L..limit.toLong())
                 }
                 val project = archiveCodec.readManifest(zip, format)
                 val document = project.document

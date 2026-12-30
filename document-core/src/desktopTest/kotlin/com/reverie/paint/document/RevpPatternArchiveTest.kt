@@ -159,21 +159,53 @@ class RevpPatternArchiveTest {
         }
     }
 
-    @Test fun boundsBothTheDecodedSizeAndTheCombinedXmlPayload() {
-        val oversize = png(2049, 1) { _, _ -> 0 }
-        assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> {
-            android(data = Base64.getEncoder().encodeToString(oversize))
-        }.issue)
-        assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> {
-            android(data = "A".repeat(MAX_MANIFEST_BYTES))
-        }.issue)
+    @Test fun multipleGeneratorsCanExceedTheOrdinaryManifestBudgetWithoutLosingSourcePixels() {
         val random = Random(42)
         val bytes = png(460, 460) { _, _ -> random.nextInt() }
         val node = LayerNode(LayerKind.Pattern, argument = (460 shl 16) or 460)
         val doc = RasterDocument(2, 1, List(2) { pattern.copy(node = node) }, 0)
         ZipOutputStream(file.outputStream()).use { zip ->
+            codec.writeManifest(zip, REVP, doc, RasterMetadata()) { bytes }
+            zip.entry("layer_000.png", white)
+            for (i in 1..2) zip.entry(REVP.layerPath(i), projection)
+        }
+        codec.open(file).use { zip ->
+            assertTrue(zip.getEntry("layers.xml").size > MAX_MANIFEST_BYTES)
+            val project = codec.readManifest(zip, REVP)
+            assertTrue(project.editable)
+            assertEquals(doc, project.document)
+            project.sources.forEach { assertContentEquals(bytes, it.patternPng) }
+        }
+    }
+
+    @Test fun largeAndroidGeneratorUsesOnlyItsOwnEncodedAttributeAllowance() {
+        val random = Random(321)
+        val source = png(800, 800) { _, _ -> random.nextInt() }
+        val payload = Base64.getEncoder().encodeToString(source)
+        assertTrue(payload.length > MAX_MANIFEST_BYTES)
+        assertContentEquals(source, android(data = payload).sources[1].patternPng)
+        val padding = "x".repeat(MAX_MANIFEST_BYTES)
+        assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> {
+            android(data = payload, extra = "notes='$padding'")
+        }.issue)
+        // Neither comments nor attributes on other nodes may borrow the pattern allowance.
+        for (extra in listOf("<!-- pattern_png='$padding' -->", "<paintlayer pattern_png='$padding'/>")) {
+            val xml = "<layers>$extra</layers>".encodeToByteArray()
             assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> {
-                codec.writeManifest(zip, REVP, doc, RasterMetadata()) { bytes }
+                xml.checkRevpTreeSize(1)
+            }.issue)
+        }
+    }
+
+    @Test fun rejectsTilesBeyondAndroidDimensionsOrPngByteLimit() {
+        val oversize = png(2049, 1) { _, _ -> 0 }
+        assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> {
+            android(data = Base64.getEncoder().encodeToString(oversize))
+        }.issue)
+        val doc = RasterDocument(2, 1, listOf(pattern), 0)
+        ZipOutputStream(file.outputStream()).use { zip ->
+            assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> {
+                codec.writeManifest(zip, REVP, doc, RasterMetadata()) { ByteArray(16 * 1024 * 1024 + 1) }
             }.issue)
         }
     }
