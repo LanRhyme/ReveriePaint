@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio.home
 
+import com.reverie.paint.studio.StudioTimelapseState
 import com.reverie.paint.studio.paintingPlural
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -123,6 +124,7 @@ fun HomeGallery(
     menuWaveEnabled: Boolean = false,
     isGalleryActive: () -> Boolean = { true },
     headerGlass: GalleryHeaderGlass = rememberGalleryHeaderGlass(),
+    timelapse: StudioTimelapseState? = null,
 ) {
     val colors = homePalette()
     val current = folders.current
@@ -343,6 +345,9 @@ fun HomeGallery(
                                 folderRequest = GalleryFolderRequest(selected.keys)
                             },
                             onDetails = { dialog = GalleryItemDialog.Info(item.key) },
+                            onReplay = if (active && !selecting && menu == item.key) {
+                                timelapse?.replay(item, entry.folder != null)
+                            } else null,
                             onRename = if (canRename) ({ dialog = GalleryItemDialog.Rename(item.key) }) else null,
                             onCover = when {
                                 entry.folder != null -> ({ dialog = GalleryItemDialog.Cover(item.key) })
@@ -408,7 +413,7 @@ fun HomeGallery(
 
         dialog?.let { active ->
             entries.find { it.artwork.key == active.key }?.let { entry ->
-                GalleryItemDialogContent(active, entry, folders, colors, thumbnail, files, ::setCover) {
+                GalleryItemDialogContent(active, entry, folders, colors, thumbnail, files, ::setCover, timelapse) {
                     if (dialog === active) dialog = null
                 }
             }

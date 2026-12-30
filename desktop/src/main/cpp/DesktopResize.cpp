@@ -190,6 +190,16 @@ bool DesktopRaster::renderTimelineFrame(const int *indices, int count, int width
     return true;
 }
 
+// Record only the committed drawing. The live viewport can include a solo mask, a partially
+// painted stroke or onion references and is deliberately never used as a capture source.
+bool DesktopRaster::captureDocument(int width, int height, const WriteRow &write)
+{
+    if (!write || painting() || m_freehand.image || m_current.layers.empty() ||
+        width < 1 || height < 1 || width > 3840 || height > 3840 ||
+        width > m_current.width || height > m_current.height) return false;
+    return renderSizedRows(m_current, width, height, write);
+}
+
 bool DesktopRaster::renderSizedRows(const Document &doc, int width, int height, const WriteRow &write)
 {
     if (width == doc.width && height == doc.height) return renderDocumentRows(doc, write);

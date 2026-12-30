@@ -145,6 +145,9 @@ object ReverieCoreBridge {
         DesktopNativeLibrary.load(javaClass)
     }
 
+    /** Volume and file index of an entry on Windows, without following reparse points. */
+    external fun windowsFileIdentity(path: String): IntArray?
+
     fun newDocument(
         width: Int,
         height: Int,
@@ -310,6 +313,7 @@ object ReverieCoreBridge {
     /** Returns the number of filled regions, zero for no match and -1 for a rejected edit. */
     external fun animationPropagateColor(revision: Long, layerId: Long, fromTime: Int, toTime: Int): Int
     external fun renderTimelineAt(time: Int, argb: IntArray, width: Int, height: Int): Boolean
+    external fun captureDocument(argb: IntArray, width: Int, height: Int): Boolean
 
     /** Atomically replace full paint planes and project the entire stack as straight ARGB. */
     fun renderTimelineFrame(

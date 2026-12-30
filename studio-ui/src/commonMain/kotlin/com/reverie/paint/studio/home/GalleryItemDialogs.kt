@@ -4,6 +4,7 @@ package com.reverie.paint.studio.home
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import com.reverie.paint.studio.StudioTimelapseState
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -25,7 +26,8 @@ internal sealed class GalleryItemDialog(val key: String) {
 internal fun GalleryItemDialogContent(
     dialog: GalleryItemDialog, entry: GalleryEntry, folders: GalleryFolders,
     colors: HomePalette, thumbnail: @Composable (HomeArtwork) -> ImageBitmap?,
-    files: GalleryFileActions?, setCover: (String, HomeArtwork?) -> Unit, dismiss: () -> Unit,
+    files: GalleryFileActions?, setCover: (String, HomeArtwork?) -> Unit,
+    timelapse: StudioTimelapseState? = null, dismiss: () -> Unit,
 ) {
     val artwork = entry.artwork
     val folder = entry.folder
@@ -51,10 +53,13 @@ internal fun GalleryItemDialogContent(
                 // A desktop stack is virtual. Never show its synthetic key as a file path.
                 artwork.copy(fileSize = entry.children.sumOf { it.fileSize })
             }
+            val replay = timelapse?.replay(artwork, folder != null)
             GalleryDetailsDialog(
                 colors, info, FolderPreview(image, thumbnailScale = ContentScale.Crop), dismiss,
                 onCopyPath = { files?.copyPath?.invoke(it) },
                 folderCount = if (folder != null) entry.children.size else null,
+                hasReplay = replay != null && timelapse.hasReplay != null,
+                onReplay = if (replay == null) null else ({ dismiss(); replay() }),
             )
         }
         is GalleryItemDialog.Rename -> {

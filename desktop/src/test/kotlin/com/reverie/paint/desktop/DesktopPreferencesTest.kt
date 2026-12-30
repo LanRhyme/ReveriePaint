@@ -46,6 +46,8 @@ import com.reverie.paint.studio.StudioGradient
 import com.reverie.paint.studio.StudioLayoutStyle
 import com.reverie.paint.studio.SelectionOptions
 import com.reverie.paint.studio.StudioState
+import com.reverie.paint.studio.TimelapseSettings
+import com.reverie.paint.studio.TimelapseStats
 import com.reverie.paint.studio.StudioTool
 import com.reverie.paint.studio.studioKey
 import java.io.IOException
@@ -787,6 +789,26 @@ class DesktopPreferencesTest {
         val config = defaults.floating.copy(topBarPosition = PanelPosition(PanelEdge.RIGHT, PanelAlignment.START))
         assertEquals(defaults.copy(floating = config), restore().style)
         assertEquals(StudioColorTab.Wheel, restore().colorTab)
+    }
+
+    @Test fun timelapseOptInAndBudgetsSurviveRestartButNoSessionStatisticsLeak() {
+        val prefs = DesktopPreferences(root)
+        assertFalse(StudioState().also(prefs::restore).timelapse.settings.enabled)
+        assertFalse(prefs.recordingDirectory.exists())
+        val recording = TimelapseSettings(true, 500, 1234, 1440, 92)
+        prefs.save(StudioState().apply {
+            timelapse.settings = recording
+            timelapse.stats = TimelapseStats(111, 33_400)
+        })
+        val restored = StudioState().also(DesktopPreferences(root)::restore).timelapse
+        assertEquals(recording, restored.settings)
+        assertEquals(TimelapseStats(), restored.stats)
+        file.writeText(
+            "version=1\ntimelapse_recording=yes\ntimelapse_min_interval_ms=0\ntimelapse_quality=9999\n" +
+                "timelapse_max_frames=bad\ntimelapse_resolution=99999999\n",
+        )
+        val invalid = StudioState().also(prefs::restore).timelapse
+        assertEquals(TimelapseSettings(false, 100, 3000, 3840, 100), invalid.settings)
     }
 
     @Test fun onionTuningPersistsButOpeningAnUnrelatedWorkNeverHidesLayers() {

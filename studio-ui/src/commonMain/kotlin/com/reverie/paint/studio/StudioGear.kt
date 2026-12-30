@@ -127,7 +127,7 @@ internal fun StudioGearPanel(
                     dismiss()
                     host.edit(change)
                 }
-                SettingsTab.EXPORT -> StudioExportPage(state, ::run) { format ->
+                SettingsTab.EXPORT -> StudioExportPage(state, ::run, dismiss) { format ->
                     dismiss()
                     host.export(format)
                 }

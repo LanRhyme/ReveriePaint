@@ -51,4 +51,5 @@
     <string name="gallery_copy_files">复制文件</string>
     <string name="gallery_files_copied">文件已复制，可以粘贴到文件夹里喵</string>
     <string name="gallery_copy_files_failed">未复制任何文件，请检查选中的文件并刷新画廊喵</string>
+    <string name="gallery_timelapse_warning">画画过程没能一起带过去，画还好好的喵</string>
 </resources>

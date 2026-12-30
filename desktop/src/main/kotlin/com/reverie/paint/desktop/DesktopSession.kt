@@ -87,6 +87,7 @@ internal class DesktopSession(
     fontStore: DesktopFontStore? = null,
     referenceStore: DesktopReferenceStore? = null,
     private val autoSave: DesktopAutoSave = DesktopAutoSave(),
+    recordingDirectory: File? = null,
     private val rememberFile: (File) -> Unit = {},
 ) : CanvasInput, AutoCloseable {
     private val engine = ScheduledThreadPoolExecutor(1) { task ->
@@ -148,6 +149,17 @@ internal class DesktopSession(
     var recovered by mutableStateOf(false)
         private set
     private var disposed = false
+    val timelapseRecorder = recordingDirectory?.let {
+        DesktopTimelapseRecorder(
+            it, engine, state.timelapse.settings, drawing = { inStroke },
+            updated = { stats, failure ->
+                if (!disposed) {
+                    state.timelapse.stats = stats
+                    if (failure != null) state.timelapseRecordingFailed()
+                }
+            },
+        )
+    }
     private var stroke: Stroke? = null
     private var gradient: GradientPreview? = null
     var error by mutableStateOf<SessionError?>(null)
@@ -210,6 +222,7 @@ internal class DesktopSession(
         try {
             engine.execute {
                 closeDocument()
+                timelapseRecorder?.close()
                 creationStats?.finish()
             }
             engine.shutdown()
@@ -221,6 +234,13 @@ internal class DesktopSession(
 
     init {
         Runtime.getRuntime().addShutdownHook(shutdownHook)
+        if (timelapseRecorder != null) state.timelapse.onSettings = { requested ->
+            if (!disposed) {
+                val settings = requested.normalized()
+                state.timelapse.settings = settings
+                engine.execute { timelapseRecorder.configure(settings) }
+            }
+        }
         state.animation.onEdit = ::editTimeline
         state.animation.onManualKeyframes = ::setManualKeyframes
         state.animation.onOnionChange = ::showTimelineOnion
@@ -725,6 +745,8 @@ internal class DesktopSession(
         val selectionImage = selectionMasks.committed(doc, selectionRevision, reset)
         val pendingSelection = Core.hasTransformSelection()
         val saved = savedSelections.read(info, reset)
+        if (reset) timelapseRecorder?.begin(savedFile)
+        else if (workerRevision != info.revision) timelapseRecorder?.changed(info.width, info.height)
         workerDocument = doc
         workerRevision = info.revision
         if (!doc.modified && checkpointVersion != null) clearRecovery()
@@ -814,6 +836,17 @@ internal class DesktopSession(
             publish {
                 state.busy = false
                 if (error == null) then()
+            }
+        }
+    }
+
+    /** Do not show the replay until the last pen-up and its pending capture have drained. */
+    fun reviewRecording(done: () -> Unit) = settled {
+        submit(true) {
+            timelapseRecorder?.flush()
+            publish {
+                state.busy = false
+                done()
             }
         }
     }
@@ -1194,6 +1227,7 @@ internal class DesktopSession(
                 val sameTarget = savedFile?.path?.normalize() == file.toPath().toAbsolutePath().normalize()
                 val credit = sourceAuthor?.takeIf { sameTarget || workerTimeline != null } ?: activeCredit
                 val metadata = stats.snapshot().copy(author = credit)
+                timelapseRecorder?.flush()
                 val report = try {
                     DocumentFiles.saveProjectWithReport(file, savedFile, metadata, destination)
                 } catch (failure: FileFailure) {
@@ -1213,6 +1247,7 @@ internal class DesktopSession(
                 }
                 val version = report.version
                 savedFile = version
+                timelapseRecorder?.saved(version)
                 sourceAuthor = credit
                 creationStats?.flush()
                 clearRecovery(includeRestored = true)
@@ -2794,6 +2829,7 @@ internal class DesktopSession(
 
     private fun closeDocument() {
         if (workerDocument == null) return
+        timelapseRecorder?.discard()
         Core.closeDocument()
         Core.setAutoKeyframes(false)
         workerDocument = null
@@ -2843,6 +2879,7 @@ internal class DesktopSession(
         state.cancelLayerCompExport = null
         state.layerCompProgress = null
         state.layerCompPreview = null
+        state.timelapse.onSettings = null
         state.animation.onEdit = null
         state.animation.onManualKeyframes = null
         state.animation.onOnionChange = null
@@ -2853,6 +2890,7 @@ internal class DesktopSession(
         engine.execute {
             runCatching { recovery.close() }
             closeDocument()
+            timelapseRecorder?.close()
             creationStats?.finish()
             runCatching { Runtime.getRuntime().removeShutdownHook(shutdownHook) }
         }

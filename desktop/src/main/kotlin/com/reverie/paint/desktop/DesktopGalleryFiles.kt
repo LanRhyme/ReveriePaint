@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.desktop.files.DesktopTimelapseStore
 import com.reverie.paint.desktop.files.DocumentFiles
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.checkFileSize
@@ -11,6 +12,7 @@ import com.reverie.paint.studio.resources.Res
 import com.reverie.paint.studio.resources.gallery_copy_files_failed
 import com.reverie.paint.studio.resources.gallery_duplicate_failed
 import com.reverie.paint.studio.resources.gallery_files_copied
+import com.reverie.paint.studio.resources.gallery_timelapse_warning
 import com.reverie.paint.studio.resources.gallery_toast_path_copied
 import com.reverie.paint.studio.resources.home_rename_error_failed
 import com.reverie.paint.studio.resources.shortcut_clipboard_unavailable
@@ -31,30 +33,37 @@ import java.nio.file.attribute.BasicFileAttributes
 internal fun DesktopController.galleryFileActions(
     suffix: String,
     clipboard: () -> Clipboard = { Toolkit.getDefaultToolkit().systemClipboard },
-    onCopied: (StringResource) -> Unit,
+    onNotice: (StringResource) -> Unit,
 ) = GalleryFileActions(
     validateRename = { artwork, name ->
         withContext(Dispatchers.IO) { checkGalleryRename(artwork, name).error }
     },
     rename = { artwork, name, complete ->
         if (state.busy || File(artwork.key) !in prefs.gallery) complete(GalleryFolderError.Failed)
-        else transferAsset({ renameGalleryFile(artwork, name) }, failureMessage = Res.string.home_rename_error_failed) {
-            it.file?.let { target ->
-                val old = File(artwork.key)
-                session.references.move(old, target)
-                prefs.renamedGalleryFile(old, target)
+        else {
+            val recordings = GalleryRecordings(prefs.recordingDirectory)
+            transferAsset(
+                { renameGalleryFile(artwork, name, recordings) }, failureMessage = Res.string.home_rename_error_failed,
+            ) { result ->
+                result.file?.let { target ->
+                    val old = File(artwork.key)
+                    session.references.move(old, target)
+                    prefs.renamedGalleryFile(old, target)
+                }
+                complete(result.error)
+                if (recordings.failed) onNotice(Res.string.gallery_timelapse_warning)
             }
-            complete(it.error)
         }
     },
     duplicate = { artworks ->
         if (!state.busy && artworks.isNotEmpty()) {
             val selected = artworks.filter { File(it.key) in prefs.gallery }.distinctBy { it.key }
             val folder = prefs.galleryFolders.current
+            val recordings = GalleryRecordings(prefs.recordingDirectory)
             transferAsset({
                 selected.mapNotNull { item ->
                     try {
-                        duplicateGalleryFile(item, suffix)
+                        duplicateGalleryFile(item, suffix, recordings)
                     } catch (_: Exception) {
                         null
                     }
@@ -63,12 +72,13 @@ internal fun DesktopController.galleryFileActions(
                 // Preserve the original virtual collection even if the user has since changed tabs.
                 for (copy in copies.asReversed()) prefs.rememberProject(copy, folder)
                 if (copies.size != artworks.size) session.error = SessionError(Res.string.gallery_duplicate_failed)
+                if (recordings.failed) onNotice(Res.string.gallery_timelapse_warning)
             }
         }
     },
     copyPath = { path ->
         copyPaletteCodes(path)
-        if (session.error == null) onCopied(Res.string.gallery_toast_path_copied)
+        if (session.error == null) onNotice(Res.string.gallery_toast_path_copied)
     },
     copyFiles = { artworks ->
         val indexed = prefs.gallery.toSet()
@@ -81,7 +91,7 @@ internal fun DesktopController.galleryFileActions(
                 session.error = SessionError(Res.string.shortcut_clipboard_unavailable)
                 return@transferAsset
             }
-            onCopied(Res.string.gallery_files_copied)
+            onNotice(Res.string.gallery_files_copied)
         }
     },
 )
@@ -138,15 +148,43 @@ internal fun checkGalleryRename(artwork: HomeArtwork, name: String): GalleryRena
     }
 }
 
-internal fun renameGalleryFile(artwork: HomeArtwork, name: String): GalleryRenameResult {
+/** One worker operation (possibly several copies) reports at most one recording warning to the gallery. */
+internal class GalleryRecordings(private val root: File) {
+    var failed = false
+        private set
+
+    /** The artwork is already on disk. A sidecar failure must not turn a successful file change into a retry. */
+    fun transfer(source: FileVersion, target: File, move: Boolean, expected: FileVersion? = null) {
+        try {
+            val destination = FileVersion.observe(target, expected)
+            DesktopTimelapseStore(root).use { it.transfer(source, destination, move) }
+        } catch (_: Exception) {
+            failed = true
+        } catch (_: OutOfMemoryError) {
+            failed = true
+        }
+    }
+}
+
+private fun HomeArtwork.version(file: File) = FileVersion.observe(file).also {
+    require(it.sizeBytes == fileSize && it.modifiedMillis == modified)
+}
+
+private val File.canHaveRecording get() = extension.lowercase() in DocumentFiles.projectExtensions
+
+internal fun renameGalleryFile(
+    artwork: HomeArtwork, name: String, recordings: GalleryRecordings? = null,
+): GalleryRenameResult {
     // Never trust a result from the editor. Either path may have changed since that check.
     val checked = checkGalleryRename(artwork, name)
     val target = checked.file ?: return checked
     val source = File(artwork.key)
     if (source.path == target.path) return checked
     return try {
+        val before = if (recordings != null && source.canHaveRecording) artwork.version(source) else null
         // No REPLACE_EXISTING or ATOMIC_MOVE: a collision must leave both files intact.
         Files.move(source.toPath(), target.toPath())
+        if (before != null) recordings?.transfer(before, target, move = true)
         checked
     } catch (_: FileAlreadyExistsException) {
         GalleryRenameResult(error = GalleryFolderError.Exists)
@@ -155,11 +193,15 @@ internal fun renameGalleryFile(artwork: HomeArtwork, name: String): GalleryRenam
     }
 }
 
-internal fun duplicateGalleryFile(artwork: HomeArtwork, suffix: String): File {
+internal fun duplicateGalleryFile(
+    artwork: HomeArtwork, suffix: String, recordings: GalleryRecordings? = null,
+): File {
     require(suffix.isNotBlank() && suffix.none { it == '/' || it == '\\' })
     val source = artwork.source()
-    val version = FileVersion.observe(source)
+    val version = artwork.version(source)
+    val attach = recordings?.takeIf { source.canHaveRecording }
     val tmp = Files.createTempFile(source.toPath().parent, ".reverie-", ".tmp")
+    var moved = false
     try {
         Files.newInputStream(source.toPath(), NOFOLLOW_LINKS).use { input ->
             Files.newOutputStream(tmp).use { out ->
@@ -178,15 +220,19 @@ internal fun duplicateGalleryFile(artwork: HomeArtwork, suffix: String): File {
         for (number in 1..999) {
             val index = if (number == 1) "" else " $number"
             val target = source.resolveSibling("${source.nameWithoutExtension}$suffix$index.${source.extension}")
+            // Bind a recording to this exact copy, even if another writer replaces it with identical data.
+            val expected = if (attach != null) FileVersion.absent(target.toPath()).replacement(tmp) else null
             try {
                 Files.move(tmp, target.toPath())
-                return target
             } catch (_: FileAlreadyExistsException) {
                 continue
             }
+            moved = true
+            attach?.transfer(version, target, move = false, expected = expected)
+            return target
         }
         error("No free copy name")
     } finally {
-        Files.deleteIfExists(tmp)
+        if (!moved) Files.deleteIfExists(tmp)
     }
 }

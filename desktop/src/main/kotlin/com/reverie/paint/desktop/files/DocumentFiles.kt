@@ -16,6 +16,7 @@ import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.NoSuchFileException
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.nio.file.StandardOpenOption.WRITE
@@ -202,14 +203,30 @@ internal fun writeNewCopy(target: FileVersion, write: (OutputStream) -> Unit): F
 private fun replace(target: FileVersion, write: (OutputStream) -> Unit) =
     publishFile(target, write, replaceExisting = true)
 
-private fun publishFile(target: FileVersion, write: (OutputStream) -> Unit, replaceExisting: Boolean): FileVersion {
+/** A muxer may seek to patch headers. It receives only the unpublished file, never the original. */
+internal fun atomicWriteChannel(
+    target: FileVersion, beforePublish: () -> Unit, write: (FileChannel) -> Unit,
+): Unit = fileIO(FileError.WRITE) {
+    target.checkCurrent()
+    publishTemporary(target, replaceExisting = true, beforePublish) { temp ->
+        FileChannel.open(temp, WRITE).use(write)
+    }
+}
+
+private fun publishFile(target: FileVersion, write: (OutputStream) -> Unit, replaceExisting: Boolean): FileVersion =
+    publishTemporary(target, replaceExisting) { temp -> Files.newOutputStream(temp).buffered().use(write) }
+
+private fun publishTemporary(
+    target: FileVersion, replaceExisting: Boolean, beforePublish: () -> Unit = {}, write: (Path) -> Unit,
+): FileVersion {
     val path = target.path
     if (Files.isSymbolicLink(path) || Files.isDirectory(path)) fail(FileError.WRITE)
     val temp = Files.createTempFile(path.parent, ".reverie-", ".tmp")
     try {
-        Files.newOutputStream(temp).buffered().use(write)
+        write(temp)
         FileChannel.open(temp, WRITE).use { it.force(true) }
         val replacement = target.replacement(temp)
+        beforePublish()
         target.checkCurrent()
         if (replaceExisting) {
             // If the filesystem lacks atomic replacement, leave the original alone.

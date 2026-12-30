@@ -1,14 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.WindowState
+import com.reverie.paint.desktop.files.DesktopTimelapseStore
+import com.reverie.paint.desktop.files.FileVersion
+import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.home.GalleryFolderError
 import com.reverie.paint.studio.home.HomeArtwork
+import com.reverie.paint.studio.resources.Res
+import com.reverie.paint.studio.resources.gallery_timelapse_warning
+import org.jetbrains.compose.resources.StringResource
+import java.awt.EventQueue
 import java.awt.datatransfer.Clipboard
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.UnsupportedFlavorException
+import java.awt.image.BufferedImage
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.TimeUnit
 import kotlin.test.*
 
 class DesktopGalleryFilesTest {
@@ -112,5 +124,193 @@ class DesktopGalleryFilesTest {
         assertFails { galleryFileTransfer(listOf(item(link)), setOf(link)) }
         assertEquals(GalleryFolderError.Failed, renameGalleryFile(item(link), "renamed").error)
         assertEquals("original", file.readText())
+    }
+
+    private val recordingRoot = directory.resolve("timelapse")
+
+    private fun record(artwork: File, vararg widths: Int) {
+        DesktopTimelapseStore(recordingRoot).use { store ->
+            store.begin()
+            for (width in widths) {
+                store.append(BufferedImage(width, 6, BufferedImage.TYPE_INT_RGB), quality = 85, maxFrames = 100)
+            }
+            store.publish(FileVersion.observe(artwork))
+        }
+    }
+
+    private fun widths(artwork: File): List<Int> = DesktopTimelapseStore(recordingRoot).use { store ->
+        val stats = store.begin(FileVersion.observe(artwork))
+        List(stats.count) { store.read(it).width }
+    }
+
+    @Test fun renamingThenDuplicatingPreservesBothProjectFormatsAndKeepsTheirFramesIndependent() {
+        for (suffix in listOf("ReVP", "ora")) {
+            val source = directory.resolve("Ink.$suffix").apply { writeText("layers $suffix") }
+            val transfers = GalleryRecordings(recordingRoot)
+            record(source, 19, 22)
+            assertEquals(source, renameGalleryFile(item(source), "Ink", transfers).file)
+            val renamed = assertNotNull(renameGalleryFile(item(source), "春雪", transfers).file)
+            assertFalse(source.exists())
+            assertEquals(listOf(19, 22), widths(renamed))
+            val previous = directory.resolve("春雪 Copy.$suffix").apply { writeText("unrelated") }
+            record(previous, 13)
+            val copy = duplicateGalleryFile(item(renamed), " Copy", transfers)
+            assertEquals("春雪 Copy 2.$suffix", copy.name)
+            assertEquals("layers $suffix", copy.readText())
+            assertEquals(listOf(19, 22), widths(copy))
+            assertFalse(transfers.failed)
+            DesktopTimelapseStore(recordingRoot).use {
+                it.begin(FileVersion.observe(copy))
+                it.clear(persist = true)
+            }
+            assertTrue(widths(copy).isEmpty())
+            assertEquals(listOf(19, 22), widths(renamed))
+            assertEquals(listOf(13), widths(previous))
+        }
+    }
+
+    @Test fun failedPreflightAndFlatImportsNeverOpenTheRecordingStore() {
+        val unavailable = recordingRoot.apply { writeText("not a directory") }
+        val transfers = GalleryRecordings(unavailable)
+        val occupied = file.resolveSibling("existing.ora").apply { writeText("previous") }
+        assertEquals(GalleryFolderError.Exists, renameGalleryFile(item(), "existing", transfers).error)
+        assertEquals("previous", occupied.readText())
+        val stale = item()
+        file.appendText(" updated")
+        assertFails { duplicateGalleryFile(stale, " Copy", transfers) }
+        assertEquals(GalleryFolderError.Failed, renameGalleryFile(stale, "Something", transfers).error)
+        val image = directory.resolve("image.png").apply { writeText("picture") }
+        val moved = assertNotNull(renameGalleryFile(item(image), "Picture", transfers).file)
+        val copy = duplicateGalleryFile(item(moved), " Copy", transfers)
+        assertEquals("picture", copy.readText())
+        assertFalse(transfers.failed)
+        assertEquals("not a directory", unavailable.readText())
+    }
+
+    @Test fun unrecordedProjectsNeedNoStorageAndDoNotReportAnError() {
+        val transfers = GalleryRecordings(recordingRoot)
+        val moved = assertNotNull(renameGalleryFile(item(), "Sky", transfers).file)
+        val copy = duplicateGalleryFile(item(moved), " Copy", transfers)
+        assertEquals("original", copy.readText())
+        assertFalse(transfers.failed)
+        assertFalse(recordingRoot.exists())
+    }
+
+    @Test fun aRecordingCollisionCannotUndoTheArtworkRenameOrConsumeEitherRecording() {
+        record(file, 14)
+        val target = directory.resolve("Sky.ora").apply { writeText("other project") }
+        record(target, 23)
+        val parked = directory.resolve("backup.ora")
+        Files.move(target.toPath(), parked.toPath())
+        val transfers = GalleryRecordings(recordingRoot)
+        val result = renameGalleryFile(item(), "Sky", transfers)
+        assertEquals(target, result.file)
+        assertNull(result.error)
+        assertTrue(transfers.failed)
+        assertFalse(file.exists())
+        assertEquals("original", target.readText())
+        assertTrue(widths(target).isEmpty())
+        Files.move(target.toPath(), file.toPath())
+        Files.move(parked.toPath(), target.toPath())
+        assertEquals(listOf(14), widths(file))
+        assertEquals(listOf(23), widths(target))
+    }
+
+    @Test fun aRecordingCopyFailureLeavesExactlyOneCompletedProjectAndTheOriginalFrames() {
+        record(file, 21)
+        val target = directory.resolve("imagine Copy.ora").apply { writeText("other project") }
+        record(target, 27)
+        val parked = directory.resolve("backup.ora")
+        Files.move(target.toPath(), parked.toPath())
+        val transfers = GalleryRecordings(recordingRoot)
+        val copy = duplicateGalleryFile(item(), " Copy", transfers)
+        assertTrue(transfers.failed)
+        assertEquals(target, copy)
+        assertEquals("original", copy.readText())
+        assertFalse(directory.resolve("imagine Copy 2.ora").exists())
+        assertTrue(widths(copy).isEmpty())
+        assertEquals(listOf(21), widths(file))
+        Files.move(copy.toPath(), directory.resolve("kept.ora").toPath())
+        Files.move(parked.toPath(), target.toPath())
+        assertEquals(listOf(27), widths(target))
+    }
+
+    @Test fun anExternallyReplacedCopyCannotInheritFramesEvenWhenItsContentsMatch() {
+        record(file, 28)
+        val destination = duplicateGalleryFile(item(), " Copy")
+        val expected = FileVersion.observe(destination)
+        Files.move(destination.toPath(), directory.resolve("parked.ora").toPath())
+        destination.writeText(file.readText())
+        assertTrue(destination.setLastModified(destination.lastModified() - 60_000))
+        val transfers = GalleryRecordings(recordingRoot)
+        transfers.transfer(FileVersion.observe(file), destination, move = false, expected = expected)
+        assertTrue(transfers.failed)
+        assertTrue(widths(destination).isEmpty())
+        assertEquals(listOf(28), widths(file))
+    }
+
+    @Test fun transfersReturnToTheUiAndReportOneWarningForAnEntireBatch() {
+        val other = directory.resolve("Glow.revp").apply { writeText("night") }
+        val original = item()
+        val prefs = DesktopPreferences(directory)
+        record(file, 16)
+        val state = StudioState()
+        lateinit var session: DesktopSession
+        lateinit var controller: DesktopController
+        EventQueue.invokeAndWait {
+            prefs.rememberProject(other)
+            prefs.rememberProject(file)
+            session = DesktopSession(
+                state, "Layer", "Paper", "Copy", recovery = RecoveryStore(directory.resolve("copies")),
+            )
+            controller = DesktopController(
+                session, prefs, WindowState(size = DpSize(1024.dp, 720.dp)),
+                FileLabels("Open", "Save", "Export", "Untitled", "Recovered", "Reference"),
+            ) {}
+        }
+        try {
+            val notices = mutableListOf<StringResource>()
+            var renamed = false
+            var notifiedOnUi = false
+            val actions = controller.galleryFileActions(" Copy") {
+                notifiedOnUi = EventQueue.isDispatchThread()
+                notices += it
+            }
+            EventQueue.invokeAndWait {
+                actions.rename(original, "Sky") { renamed = it == null && EventQueue.isDispatchThread() }
+                assertTrue(state.busy)
+                assertFalse(renamed)
+            }
+            state.awaitDocumentIo()
+            assertNull(session.error)
+            assertTrue(renamed)
+            assertTrue(notices.isEmpty())
+            val target = directory.resolve("Sky.ora")
+            assertEquals(listOf(target, other), prefs.gallery)
+            assertEquals(listOf(16), widths(target))
+
+            // Both copies succeed even if storage becomes inaccessible between gallery operations.
+            Files.move(recordingRoot.toPath(), directory.resolve("parked").toPath())
+            recordingRoot.writeText("not a directory")
+            val batch = listOf(item(target), item(other))
+            EventQueue.invokeAndWait {
+                actions.duplicate(batch)
+                assertTrue(state.busy)
+                assertTrue(notices.isEmpty())
+            }
+            state.awaitDocumentIo()
+            assertNull(session.error)
+            assertTrue(notifiedOnUi)
+            assertEquals(listOf(Res.string.gallery_timelapse_warning), notices)
+            val names = listOf("Sky Copy.ora", "Glow Copy.revp", "Sky.ora", "Glow.revp")
+            assertEquals(names, prefs.gallery.map { it.name })
+            assertEquals(listOf("original", "night"), prefs.gallery.take(2).map { it.readText() })
+        } finally {
+            EventQueue.invokeAndWait {
+                controller.dispose()
+                session.close()
+            }
+            assertTrue(session.awaitClosed(20, TimeUnit.SECONDS))
+        }
     }
 }

@@ -458,6 +458,7 @@ public:
     // A tool preference, independent of the document and its undo history.
     bool setAutoKeyframes(bool enabled);
     bool renderTimelineAt(int time, int width, int height, const WriteRow &write);
+    bool captureDocument(int width, int height, const WriteRow &write);
     bool editTimeline(int64_t revision, int64_t layerId, TimelineAction action, int time, int value);
     bool editTimelineKeys(int64_t revision, int64_t layerId, TimelineBatch action,
                           const std::vector<int> &times, int value);

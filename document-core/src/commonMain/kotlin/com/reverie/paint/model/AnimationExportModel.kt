@@ -4,11 +4,45 @@
 
 package com.reverie.paint.model
 
+import kotlin.math.max
+import kotlin.math.roundToInt
+
 /**
  * 纯 Kotlin 动画导出参数解析逻辑 (帧范围 / MP4 时长倍增 / GIF 循环次数 / 背景方案 / 底色合成)。
  * 供导出 UI 与帧编码会话共用, 无 Android 依赖, 可单测。
  */
 object AnimationExportModel {
+
+    /** Shared by Android and desktop. H.264 uses full 16 px blocks, GIF and PNG retain aspect ratio. */
+    fun exportDimensions(baseW: Int, baseH: Int, scale: Float, format: String): Pair<Int, Int> {
+        val safeW = max(2, baseW)
+        val safeH = max(2, baseH)
+        val safeScale = if (scale.isNaN()) 1f else scale.coerceIn(.1f, 1f)
+        var targetW = max(2, (safeW * safeScale).roundToInt())
+        var targetH = max(2, (safeH * safeScale).roundToInt())
+
+        when (val kind = format.lowercase()) {
+            "mp4" -> {
+                targetW = max(16, (targetW / 16) * 16)
+                targetH = max(16, (targetH / 16) * 16)
+                if (targetW > 3840 || targetH > 2160) {
+                    val ratio = minOf(3840f / targetW, 2160f / targetH)
+                    targetW = max(16, ((targetW * ratio).toInt() / 16) * 16)
+                    targetH = max(16, ((targetH * ratio).toInt() / 16) * 16)
+                }
+            }
+            else -> {
+                val maxEdge = max(targetW, targetH)
+                val cap = if (kind == "gif") 1920 else 3840
+                if (maxEdge > cap) {
+                    val ratio = cap.toFloat() / maxEdge
+                    targetW = max(2, (targetW * ratio).roundToInt())
+                    targetH = max(2, (targetH * ratio).roundToInt())
+                }
+            }
+        }
+        return targetW to targetH
+    }
 
     /** 导出背景处理方案: 是否隐藏背景层 / GIF 是否启用透明索引 / 每帧铺底颜色 (null = 不铺) */
     data class BackgroundPlan(

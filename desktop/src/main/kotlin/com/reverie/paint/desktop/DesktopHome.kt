@@ -271,6 +271,7 @@ internal fun DesktopHome(controller: DesktopController, returning: Boolean, cove
         val gallery: @Composable (Modifier, Modifier) -> Unit = { gridMotion, headerMotion ->
             HomeGallery(
                 artworks, thumbnail, open, create, onImport = importGallery,
+                timelapse = state.timelapse,
                 gridMotion = gridMotion, headerMotion = headerMotion, headerGlass = headerGlass,
                 onOpenAt = { item, rect, focus -> controller.open(File(item.key), rect, focus) },
                 menuWaveEnabled = state.canvasWaveEnabled(),

@@ -227,6 +227,13 @@ private fun desktopSearchRows(
         add(GENERAL, Res.string.settings_auto_save_toast, Res.string.settings_auto_save_toast_sub, auto)
         add(GENERAL, Res.string.settings_auto_save_history, Res.string.settings_auto_save_history_sub, auto)
     }
+    if (state.timelapse.onSettings != null) {
+        for (item in TimelapsePreference.entries) {
+            if (item == TimelapsePreference.Record || state.timelapse.settings.enabled) {
+                add(GENERAL, item.label, item.hint, Res.string.gallery_action_replay)
+            }
+        }
+    }
     val performance = Res.string.settings_category_storage_perf
     add(GENERAL, Res.string.settings_render_schedule_mode, Res.string.settings_render_schedule_mode_sub, performance)
     add(GENERAL, Res.string.settings_max_undo_steps, Res.string.settings_max_undo_steps_sub, performance)
@@ -410,6 +417,7 @@ private fun GeneralPreferences(state: StudioState, onRecovery: (() -> Unit)?, on
             info = stringResource(Res.string.settings_auto_save_recovery_info),
         )
     }
+    TimelapsePreferences(state.timelapse)
     PerformancePreferences(
         schedule = state.renderScheduleMode, onSchedule = { state.renderScheduleMode = it },
         maxUndoSteps = state.maxUndoSteps, onMaxUndoSteps = { state.maxUndoSteps = it },

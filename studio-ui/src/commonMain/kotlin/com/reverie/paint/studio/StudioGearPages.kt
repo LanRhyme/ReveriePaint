@@ -71,7 +71,9 @@ internal fun StudioDocument.gearExportFormats(selections: List<PaintingSavedSele
     StudioExportFormat.entries.filter { !it.isLayered || canExportLayered(it.extension, selections) }
 
 @Composable
-internal fun StudioExportPage(state: StudioState, execute: (Command) -> Unit, export: (String) -> Unit) {
+internal fun StudioExportPage(
+    state: StudioState, execute: (Command) -> Unit, dismiss: () -> Unit = {}, export: (String) -> Unit,
+) {
     val colors = RevoTheme.colors
     val doc = state.document
     val selections = state.savedSelections.items
@@ -123,6 +125,7 @@ internal fun StudioExportPage(state: StudioState, execute: (Command) -> Unit, ex
                 HorizontalDivider(color = colors.hairline, thickness = 0.8.dp)
                 if (!animated) PaintingTemplateCard(false) { execute(Command.SaveTemplate) }
             }
+            TimelapseExportEntry(state, dismiss)
         }
     }
 }

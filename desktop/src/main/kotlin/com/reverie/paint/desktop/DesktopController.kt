@@ -35,6 +35,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.swing.Swing
 import com.reverie.paint.model.workspace.Workspace
 import com.reverie.paint.studio.*
+import com.reverie.paint.studio.home.HomeArtwork
 import com.reverie.paint.studio.home.SettingsSubPage
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
@@ -85,6 +86,7 @@ internal sealed interface Modal {
     data class Preview(val book: Flipbook) : Modal
     data class Timeline(val source: TimelineSource) : Modal
     data class Playback(val source: ProjectTimeline, val autoPlay: Boolean) : Modal
+    class Timelapse(val viewer: DesktopTimelapseViewer) : Modal
     data class ImportLayer(val file: File) : Modal
     data object Layouts : Modal
     data class StartupRecovery(val draft: RecoveryStore.Draft) : Modal
@@ -201,6 +203,7 @@ internal class DesktopController(
             if (activeModal !== value) {
                 gradientMaps.finishReplace(false)
                 (activeModal as? Modal.Adjustment)?.preview?.close()
+                (activeModal as? Modal.Timelapse)?.viewer?.close()
                 if ((activeModal as? Modal.Transform)?.editor?.clipboard == true) session.cancelPaste()
             }
             if (value != null) {
@@ -902,6 +905,36 @@ internal class DesktopController(
         session.writeFrames(destination.path.toFile(), preview.book, destination)
     }
 
+    private fun openTimelapse(item: HomeArtwork?) {
+        val recorder = session.timelapseRecorder ?: return
+        if (blocked || state.busy || painting != (item == null)) return
+        fun show() {
+            if (blocked || painting != (item == null)) return
+            val title = item?.name ?: session.source?.nameWithoutExtension ?: labels.untitled
+            val author = state.authorProfiles.active.profile.forExport()?.artist.orEmpty()
+            val viewer = DesktopTimelapseViewer(title, recorder, item, author) { state.timelapse.stats = it }
+            modal = Modal.Timelapse(viewer)
+            viewer.open()
+        }
+        if (item == null) session.reviewRecording(::show) else show()
+    }
+
+    fun exportTimelapse(dialog: Modal.Timelapse, options: TimelapseExportOptions) {
+        val viewer = dialog.viewer
+        if (modal !== dialog || viewer.busy || viewer.replace != null) return
+        val extension = options.format.name.lowercase()
+        showFileDialog({
+            selectFile(
+                Command.Export, suggestedName = "${viewer.title}.$extension", extensions = listOf(extension),
+            )?.let { FileVersion.observe(it) }
+        }) { destination ->
+            if (modal === dialog) {
+                prefs.directory = destination.path.toFile().parentFile
+                viewer.requestExport(destination, options)
+            }
+        }
+    }
+
     private fun chooseAnimationTarget(name: String? = null, write: (FileVersion) -> Unit) {
         modal = null
         chooseDestination(Command.Animation, suggestedName = name) { destination ->
@@ -940,6 +973,7 @@ internal class DesktopController(
     }
 
     init {
+        if (session.timelapseRecorder != null) state.timelapse.onOpen = ::openTimelapse
         state.exportLayerComps = ::exportComps
         state.gradientSwatches.actions = gradientMaps
         state.fillPresets.actions = gradientMaps.fillActions
@@ -972,6 +1006,7 @@ internal class DesktopController(
     }
 
     fun dispose() {
+        state.timelapse.onOpen = null
         state.exportLayerComps = null
         state.presets.captureThumbnail = null
         state.presets.importThumbnail = null

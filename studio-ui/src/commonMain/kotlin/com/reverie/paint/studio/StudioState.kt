@@ -948,6 +948,7 @@ class StudioState {
         }
     val flipbook = FlipbookOptions()
     val animation = StudioAnimationState()
+    val timelapse = StudioTimelapseState()
     var reference by mutableStateOf(ReferenceState())
         private set
     var showNavigator by mutableStateOf(false)

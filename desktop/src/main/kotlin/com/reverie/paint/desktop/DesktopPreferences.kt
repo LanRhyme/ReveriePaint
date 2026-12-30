@@ -66,6 +66,7 @@ import com.reverie.paint.studio.EncloseFillOptions
 import com.reverie.paint.studio.FillOptions
 import com.reverie.paint.studio.SelectionOptions
 import com.reverie.paint.studio.StudioState
+import com.reverie.paint.studio.TimelapseSettings
 import com.reverie.paint.studio.StudioTool
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -132,6 +133,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
     private var loadedSettings: Properties? = null
     private var restoredBrush: DesktopBrushSnapshot? = null
     private var unknownDrags = emptyList<String>()
+    val recordingDirectory = configDirectory.resolve("timelapse")
     val references = DesktopReferenceStore(configDirectory)
     val wallpaper = DesktopWallpaper(configDirectory)
     val backupPlanStore = DesktopBackupPlanStore(configDirectory)
@@ -339,6 +341,14 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         )
         state.animation.manualKeyframes = read("manual_keyframes")?.toBooleanStrictOrNull() ?: false
         state.animation.onionSettings = values.restoreOnion("timeline_")
+        val recording = TimelapseSettings()
+        state.timelapse.settings = recording.copy(
+            enabled = read("timelapse_recording")?.toBooleanStrictOrNull() ?: false,
+            intervalMillis = read("timelapse_min_interval_ms")?.toLongOrNull() ?: recording.intervalMillis,
+            maxFrames = read("timelapse_max_frames")?.toIntOrNull() ?: recording.maxFrames,
+            resolution = read("timelapse_resolution")?.toIntOrNull() ?: recording.resolution,
+            quality = read("timelapse_quality")?.toIntOrNull() ?: recording.quality,
+        ).normalized()
         state.flipbook.setSpeed(read("frames_fps")?.toIntOrNull() ?: 12)
         state.flipbook.mode = com.reverie.paint.model.AnimationPlaybackMode.entries
             .firstOrNull { it.name == read("frames_mode") } ?: state.flipbook.mode
@@ -723,6 +733,12 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             storeOnion(state.flipbook.display.onion)
             setProperty("manual_keyframes", state.animation.manualKeyframes.toString())
             storeOnion(state.animation.onionSettings, "timeline_")
+            val recording = state.timelapse.settings.normalized()
+            setProperty("timelapse_recording", recording.enabled.toString())
+            setProperty("timelapse_min_interval_ms", recording.intervalMillis.toString())
+            setProperty("timelapse_max_frames", recording.maxFrames.toString())
+            setProperty("timelapse_resolution", recording.resolution.toString())
+            setProperty("timelapse_quality", recording.quality.toString())
             setProperty("frames_fps", state.flipbook.fps.toString())
             setProperty("frames_mode", state.flipbook.mode.name)
             setProperty("mixing_pigment", state.mixing.pigment.toString())

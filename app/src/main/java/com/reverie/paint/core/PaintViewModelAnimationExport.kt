@@ -29,8 +29,6 @@ import com.reverie.paint.model.AnimationExportModel
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.roundToInt
 
 /**
  * 清理导出文件名中的非法路径字符。
@@ -53,42 +51,7 @@ internal fun computeExportDimensions(
     baseH: Int,
     scale: Float,
     format: String,
-): Pair<Int, Int> {
-    val safeW = max(2, baseW)
-    val safeH = max(2, baseH)
-    val safeScale = scale.coerceIn(0.1f, 1.0f)
-    var targetW = max(2, (safeW * safeScale).roundToInt())
-    var targetH = max(2, (safeH * safeScale).roundToInt())
-
-    when (format.lowercase()) {
-        "mp4" -> {
-            targetW = max(16, (targetW / 16) * 16)
-            targetH = max(16, (targetH / 16) * 16)
-            if (targetW > 3840 || targetH > 2160) {
-                val ratio = minOf(3840f / targetW, 2160f / targetH)
-                targetW = max(16, ((targetW * ratio).toInt() / 16) * 16)
-                targetH = max(16, ((targetH * ratio).toInt() / 16) * 16)
-            }
-        }
-        "gif" -> {
-            val maxEdge = max(targetW, targetH)
-            if (maxEdge > 1920) {
-                val ratio = 1920f / maxEdge
-                targetW = max(2, (targetW * ratio).roundToInt())
-                targetH = max(2, (targetH * ratio).roundToInt())
-            }
-        }
-        else -> {
-            val maxEdge = max(targetW, targetH)
-            if (maxEdge > 3840) {
-                val ratio = 3840f / maxEdge
-                targetW = max(2, (targetW * ratio).roundToInt())
-                targetH = max(2, (targetH * ratio).roundToInt())
-            }
-        }
-    }
-    return targetW to targetH
-}
+): Pair<Int, Int> = AnimationExportModel.exportDimensions(baseW, baseH, scale, format)
 
 /**
  * 公共多格式帧编码会话 (封装 GIF / MP4 / PNG-ZIP 的初始化、逐帧写入、收尾校验与异常清理)。

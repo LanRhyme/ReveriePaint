@@ -88,7 +88,7 @@ fun main(args: Array<String>) {
                 state, layer, background, copy, tipMask = preferences.stampStore::mask,
                 creationStats = preferences.creationStats, brushAssets = preferences.brushAssets,
                 initialBrushPending = preferences.initialBrushPending, fontStore = preferences.fonts,
-                referenceStore = preferences.references,
+                referenceStore = preferences.references, recordingDirectory = preferences.recordingDirectory,
             ) { file ->
                 preferences.rememberProject(file)
             }
@@ -403,6 +403,20 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
         is Modal.Replace -> ReplaceFilePrompt(dialog.file) { confirmed ->
             dismiss()
             if (confirmed) dialog.write()
+        }
+        is Modal.Timelapse -> {
+            val viewer = dialog.viewer
+            val pending = viewer.replace
+            if (pending != null) {
+                ReplaceFilePrompt(pending.file, viewer::finishReplace)
+            } else TimelapseDialog(
+                viewer.title, viewer.stats, viewer::read,
+                onExport = { controller.exportTimelapse(dialog, it) },
+                onCompact = viewer::compact, onClear = viewer::clear, onDismiss = dismiss,
+                busy = viewer.busy || controller.choosing,
+                error = viewer.error?.let { stringResource(fileMessage(it)) },
+                progress = viewer.progress, onCancel = if (viewer.progress != null) viewer::cancel else null,
+            )
         }
         is Modal.Timeline -> TimelinePreviewDialog(
             session.state, dialog.source.preview, onDismiss = dismiss,

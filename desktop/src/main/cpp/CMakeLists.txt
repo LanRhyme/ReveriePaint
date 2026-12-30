@@ -38,6 +38,7 @@ add_library(reverie_desktop SHARED
     DesktopComposite.cpp
     ../../../../app/src/main/cpp/ReverieCoreMixingPalette.cpp
     reverie_jni_desktop.cpp
+    reverie_jni_files.cpp
     reverie_jni_mixing.cpp
     reverie_jni_tablet.cpp
     reverie_jni_touch.cpp

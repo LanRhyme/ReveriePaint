@@ -38,6 +38,7 @@ fun GalleryDetailsDialog(
     colorMode: String? = null,
     hasReplay: Boolean = false,
     type: String? = null,
+    onReplay: (() -> Unit)? = null,
 ) {
     val isFolder = folderCount != null
     val count = folderCount ?: 0
@@ -298,11 +299,13 @@ fun GalleryDetailsDialog(
 
                 Spacer(Modifier.height(18.dp))
 
-                // Footer button
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
+                    if (onReplay != null && !isFolder) {
+                        RevoTextButton(onReplay) { Text(stringResource(Res.string.gallery_action_replay)) }
+                    }
                     RevoTextButton(onClick = onDismiss, contentColor = colors.accent) {
                         Text(stringResource(Res.string.close), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }

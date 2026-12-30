@@ -51,4 +51,5 @@
     <string name="gallery_copy_files">复制文件</string>
     <string name="gallery_files_copied">文件已复制，可以粘贴到文件夹中</string>
     <string name="gallery_copy_files_failed">未复制任何文件，请检查选中的文件并刷新画廊</string>
+    <string name="gallery_timelapse_warning">未能同步延时摄影记录，作品文件已保留</string>
 </resources>

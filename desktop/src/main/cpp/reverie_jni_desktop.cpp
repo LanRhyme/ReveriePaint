@@ -2017,6 +2017,17 @@ JNIEXPORT jboolean BRIDGE(renderTimelineAt)(JNIEnv *env, jobject, jint time, jin
     });
 }
 
+JNIEXPORT jboolean BRIDGE(captureDocument)(JNIEnv *env, jobject, jintArray pixels, jint width, jint height)
+{
+    if (!validDimensions(width, height, 1) || !validBuffer(env, pixels, width * height)) return JNI_FALSE;
+    return edit([&] {
+        return g_core.captureDocument(width, height, [&](int y, const Pixel *row) {
+            env->SetIntArrayRegion(pixels, y * width, width, reinterpret_cast<const jint *>(row));
+            return !env->ExceptionCheck();
+        });
+    });
+}
+
 JNIEXPORT void BRIDGE(releaseTimeline)(JNIEnv *, jobject)
 {
     g_core.releaseTimeline();

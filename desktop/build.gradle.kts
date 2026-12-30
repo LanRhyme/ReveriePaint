@@ -56,6 +56,7 @@ dependencies {
     implementation("org.jetbrains.compose.material3:material3:1.9.0")
     implementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")
     implementation("org.json:json:20240303")
+    implementation("org.jcodec:jcodec:0.2.5")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
     testImplementation(kotlin("test-junit"))
     testImplementation("androidx.navigationevent:navigationevent:1.0.1")
@@ -187,6 +188,7 @@ distributions.main {
     contents {
         if (kritaBuild != null) from(rootProject.file("docs/architecture/DESKTOP.md"))
         from(rootProject.files("LICENSE", "LICENSE-PLUGIN-EXCEPTION"))
+        from("licenses") { into("licenses") }
         from(rootProject.file("third_party/libwebp-src")) {
             include("COPYING", "PATENTS", "AUTHORS")
             into("licenses/libwebp")
@@ -224,6 +226,7 @@ tasks.register<Zip>("portableZip") {
     destinationDirectory.set(layout.buildDirectory.dir("distributions"))
     into("ReveriePaint") {
         from(rootProject.files("LICENSE", "LICENSE-PLUGIN-EXCEPTION"))
+        from("licenses") { into("licenses") }
         from(rootProject.file("third_party/libwebp-src")) {
             include("COPYING", "PATENTS", "AUTHORS")
             into("licenses/libwebp")

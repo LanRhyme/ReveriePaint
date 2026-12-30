@@ -52,4 +52,5 @@
     <string name="gallery_copy_files">Copy files</string>
     <string name="gallery_files_copied">Files copied. Paste them into a folder.</string>
     <string name="gallery_copy_files_failed">No files copied. Check the selected files and refresh the gallery.</string>
+    <string name="gallery_timelapse_warning">Could not transfer the timelapse. The artwork is safe.</string>
 </resources>

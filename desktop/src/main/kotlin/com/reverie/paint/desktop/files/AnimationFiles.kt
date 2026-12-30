@@ -9,6 +9,7 @@ import java.awt.image.DataBufferInt
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import java.nio.channels.Channels
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -61,32 +62,69 @@ internal fun encodeFrames(
     // One forward and one reverse traversal of the largest supported document.
     if (width.toLong() * height * order.size > 2L * Core.MAX_TOTAL_PIXELS) fail(FileError.LIMIT)
 
-    atomicWrite(file, destination) { output ->
-        val type = if (gif) BufferedImage.TYPE_INT_RGB else BufferedImage.TYPE_INT_ARGB
-        val image = BufferedImage(width, height, type)
-        val argb = (image.raster.dataBuffer as DataBufferInt).data
-        var rendered = 0
-        fun render(index: Int): BufferedImage {
-            draw(index, argb, width, height)
-            progress(++rendered, order.size)
-            if (gif) for (i in argb.indices) argb[i] = AnimationExportModel.compositeOverBackground(argb[i], -1)
-            return image
-        }
+    val target = fileIO(FileError.WRITE) { FileVersion.observe(file, destination) }
+    val type = if (gif) BufferedImage.TYPE_INT_RGB else BufferedImage.TYPE_INT_ARGB
+    val image = BufferedImage(width, height, type)
+    val argb = (image.raster.dataBuffer as DataBufferInt).data
+    writeFrameSequence(target, order, fps, loop, exposures.size, beforePublish, progress) { index ->
+        draw(index, argb, width, height)
+        if (gif) for (i in argb.indices) argb[i] = AnimationExportModel.compositeOverBackground(argb[i], -1)
+        image
+    }
+}
 
-        if (gif) {
-            writeGif(output, order, exposures.size, fps, loop, ::render)
-        } else {
-            ZipOutputStream(output).use { zip ->
-                zip.setLevel(Deflater.NO_COMPRESSION)
-                val digits = maxOf(4, order.size.toString().length)
-                order.forEachIndexed { position, index ->
-                    zip.putNextEntry(ZipEntry((position + 1).toString().padStart(digits, '0') + ".png"))
-                    writePng(zip, render(index))
-                    zip.closeEntry()
+/** The renderer can reuse one image. A GIF's timing is based on all exposures, including skipped ones. */
+internal fun writeFrameSequence(
+    target: FileVersion,
+    order: IntArray,
+    fps: Int,
+    loop: Boolean = true,
+    exposures: Int = order.size,
+    beforePublish: () -> Unit = {},
+    progress: (Int, Int) -> Unit = { _, _ -> },
+    zipName: (Int, Int) -> String = { i, digits -> (i + 1).toString().padStart(digits, '0') + ".png" },
+    maxBytes: Long = MAX_SEQUENCE_BYTES,
+    render: (Int) -> BufferedImage,
+) {
+    val format = target.path.toFile().extension.lowercase()
+    if (format !in setOf("mp4", "gif", "zip")) fail(FileError.EXTENSION)
+    if (order.isEmpty() || exposures < order.size || fps !in 1..240) fail(FileError.LIMIT)
+    atomicWriteChannel(target, beforePublish) { file ->
+        val channel = FrameChannel(file, maxBytes)
+        var rendered = 0
+        fun frame(index: Int) = render(index).also { progress(++rendered, order.size) }
+        try {
+            if (format == "mp4") {
+                writeMp4(channel, order, fps, ::frame)
+            } else {
+                Channels.newOutputStream(channel).buffered().use { output ->
+                    if (format == "gif") writeGif(output, order, exposures, fps, loop, ::frame)
+                    else writePngSequence(output, order, zipName, ::frame)
                 }
             }
+        } catch (e: IOException) {
+            // ImageIO wraps an exception from the stream in one or more IIOExceptions.
+            if (channel.limitExceeded) fail(FileError.LIMIT, e)
+            throw e
         }
-        beforePublish()
+    }
+}
+
+private fun writePngSequence(
+    output: OutputStream, order: IntArray, name: (Int, Int) -> String, render: (Int) -> BufferedImage,
+) {
+    ZipOutputStream(output).use { zip ->
+        zip.setLevel(Deflater.NO_COMPRESSION)
+        val digits = maxOf(4, order.size.toString().length)
+        order.forEachIndexed { position, index ->
+            zip.putNextEntry(ZipEntry(name(position, digits)))
+            // Keep only this frame's compressed output. ImageIO's default disk cache can outlive a failed write.
+            val frame = render(index)
+            MemoryCacheImageOutputStream(zip).use { stream ->
+                if (!ImageIO.write(frame, "png", stream)) fail(FileError.WRITE)
+            }
+            zip.closeEntry()
+        }
     }
 }
 
