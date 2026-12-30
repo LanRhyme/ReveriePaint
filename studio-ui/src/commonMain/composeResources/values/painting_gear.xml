@@ -19,7 +19,7 @@
     <string name="export_format_jpeg_desc">High quality compressed image, ideal for web sharing</string>
     <string name="export_format_jpeg_name">JPEG Image</string>
     <string name="export_format_jpeg_tag">Compact</string>
-    <string name="export_format_kra_desc">Preserves paint layers, groups, transparency masks and local selections</string>
+    <string name="export_format_kra_desc">Preserves paint layers, clones, groups, transparency masks and local selections</string>
     <string name="export_format_kra_name">Krita Project</string>
     <string name="export_format_kra_tag">Native Krita</string>
     <string name="export_format_png_desc">Lossless transparent merged layer, standard bitmap format</string>

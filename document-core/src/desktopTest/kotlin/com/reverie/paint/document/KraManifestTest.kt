@@ -33,6 +33,41 @@ class KraManifestTest {
     private fun parse(text: String, bounds: RasterLimits = limits): RasterProject =
         readKraManifest(text.encodeToByteArray(), bounds, JdkProjectXml).project.also { bounds.validate(it.document) }
 
+    @Test fun cloneReferencesUseCanonicalIdsAcrossGroupsInEitherDirection() {
+        val first = """<layer nodetype="clonelayer" filename="layer5" name="Ink &amp; Wash"
+            clonefrom="Ink &amp; Wash" clonefromuuid="${id.trim('{', '}').uppercase()}" clonetype="1"/>"""
+        val last = first.replace("layer5", "layer6").replace("""clonetype="1"""", """clonetype="0"""")
+        val project = parse(base.replace("<layers>", "<layers>$first")
+            .replace("</layers>", group(last) + "</layers>"))
+        val layers = project.document.layers
+        assertEquals(5, layers.size)
+        assertEquals(LayerNode(LayerKind.Clone, depth = 1, argument = 3), layers.first().node)
+        assertEquals(LayerNode(LayerKind.Clone, argument = 3), layers.last().node)
+        assertEquals(LayerSource(""), project.sources.first())
+        assertEquals(LayerSource(""), project.sources.last())
+        assertEquals(2, project.document.active)
+    }
+
+    @Test fun clonesRequireUnambiguousPaintSourcesAndRepresentablePixels() {
+        val clone = """<layer nodetype="clonelayer" filename="layer5" clonefromuuid="$id" clonetype="1"/>"""
+        val masked = base.replace("""onionskin="0"/>""", """onionskin="0">
+            <masks><mask filename="mask7" nodetype="transparencymask"/></masks></layer>""")
+        fun read(link: String, source: String = masked) = parse(source.replace("<layers>", "<layers>$link"))
+        assertEquals(LayerKind.Clone, read(clone).document.layers.last().node.kind)
+        for (bad in listOf(
+            clone.replace("layer5", "layer2"), clone.replace("clonefromuuid", "clonefrom"),
+            clone.replace(id, "{ce108eb4-2e5d-4fe3-841d-d9ec567fdebb}"), clone.replace(id, "missing"),
+            clone.replace("/>", """ x="2"/>"""), clone.replace("/>", """ y="-1"/>"""),
+            clone.replace("/>", """ uuid="$id"/>"""), clone.replace("/>", "><masks/></layer>"),
+            clone.replace("""clonetype="1"""", ""), clone.replace("""clonetype="1"""", """clonetype="0""""),
+            clone.replace("""clonetype="1"""", """clonetype="2""""),
+        )) assertFailsWith<ProjectFormatException>(bad) { read(bad) }
+        val self = clone.replace("/>", """ uuid="$id"/>""")
+        assertFailsWith<ProjectFormatException> { read(self, base.replace("""uuid="$id"""", "")) }
+        val groupSource = group("", """uuid="$id"""")
+        assertFailsWith<ProjectFormatException> { read(clone + groupSource, base.replace("""uuid="$id"""", "")) }
+    }
+
     @Test fun staticKritaLayerOrderAndAlphaFlagsSurviveDefaultPlaybackPreferences() {
         val project = parse(base)
         assertFalse(project.editable)

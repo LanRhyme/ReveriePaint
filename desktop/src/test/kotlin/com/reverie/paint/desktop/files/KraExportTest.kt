@@ -23,6 +23,54 @@ class KraExportTest {
         folder.deleteRecursively()
     }
 
+    @Test fun linkedClonesKeepTheirSourceThroughRenameReorderAndReopen() {
+        val layers = listOf(
+            LayerInfo(0, "Repeat", true, 255, node = LayerNode(LayerKind.Clone, 1, 3)),
+            LayerInfo(0, "Folder", true, 255, node = LayerNode(LayerKind.Group)),
+            LayerInfo(0, "Ink", false, 255),
+            LayerInfo(0, "Ink", false, 255, node = LayerNode(maskEnabled = true, maskName = "Hidden")),
+            LayerInfo(0, "Second", false, 176, node = LayerNode(LayerKind.Clone, argument = 3)),
+        )
+        val ink = IntArray(6) { 0xff102030.toInt() }
+        val pixels = arrayOf(IntArray(0), IntArray(0), IntArray(6) { -1 }, ink, IntArray(0))
+        val black = IntArray(6) { 0xff000000.toInt() }
+        assertTrue(Core.replaceDocument(3, 2, layers, pixels, 4, arrayOf(null, null, null, black, null)))
+        DocumentFiles.export(file)
+        ZipFile(file).use { zip ->
+            val xml = zip.readEntry("maindoc.xml").decodeToString()
+            assertEquals(2, """nodetype="clonelayer"""".toRegex().findAll(xml).count())
+            assertEquals(2, """clonetype="1"""".toRegex().findAll(xml).count())
+            for (index in listOf(0, 4)) assertNull(zip.getEntry("Artwork/layers/layer$index"))
+        }
+        assertTrue(Core.newDocument(1, 1))
+        assertFalse(DocumentFiles.open(file))
+        assertEquals(4, Core.info().active)
+        fun checkLinks(source: Int, expected: IntArray) {
+            val current = Core.info().layers
+            for (index in listOf(0, 4)) {
+                assertEquals(LayerKind.Clone, current[index].node.kind)
+                assertEquals(source, current[index].node.argument)
+            }
+            assertTrue(Core.render(pixels[2]))
+            assertContentEquals(expected, pixels[2])
+        }
+        checkLinks(3, ink)
+        assertTrue(Core.renameLayer(3, "Source <&>"))
+        assertTrue(Core.moveLayer(3, 2))
+        checkLinks(2, ink)
+        assertTrue(Core.setLayerVisible(2, true))
+        assertTrue(Core.selectLayer(2))
+        assertTrue(Core.fillLayerForeground(2, -1, 1f))
+        checkLinks(2, IntArray(6) { -1 })
+        assertTrue(Core.undo())
+        checkLinks(2, ink)
+        val copy = folder.resolve("Again.kra")
+        DocumentFiles.export(copy)
+        assertFalse(DocumentFiles.open(copy))
+        assertEquals("Source <&>", Core.info().layers[2].name)
+        checkLinks(2, ink)
+    }
+
     @Test fun independentLocalSelectionsAndTransparencyCoexistAcrossGroupAndTileBoundaries() {
         val width = 65
         val height = 66

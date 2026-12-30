@@ -75,6 +75,24 @@ class KraImportTest {
         assertContentEquals(IntArray(20).apply { this[11] = 0x01112233 }, pixels)
     }
 
+    @Test fun orphanCloneDevicesAndDanglingLinksLeaveTheLiveDocumentIntact() {
+        val id = "{84d7a531-987e-4223-aec8-c8a78c0e3fab}"
+        val link = """<layer name="Copy" filename="layer3" nodetype="clonelayer" clonefromuuid="$id" clonetype="1"/>"""
+        val source = manifest.replace("<layers>", "<layers>$link")
+            .replace("""name="Ink"""", """name="Ink" uuid="$id"""")
+        assertTrue(Core.newDocument(8, 7))
+        val live = Core.info()
+        for (orphan in listOf(false, true)) {
+            write {
+                val xml = if (orphan) source else source.replace(""" uuid="$id"""", "")
+                this["maindoc.xml"] = xml.encodeToByteArray()
+                if (orphan) this["Study/layers/layer3"] = empty
+            }
+            assertFailsWith<FileFailure> { DocumentFiles.open(file) }
+            assertEquals(live, Core.info())
+        }
+    }
+
     @Test fun opensIndependentLayersChecksPreviewsAndRoundTripsAsOraWithoutChangingKritaFile() {
         write()
         val source = file.readBytes()

@@ -96,6 +96,7 @@ class StudioGearSceneTest {
         assertEquals(withKra, grouped.gearExportFormats().map { it.extension })
         assertEquals(flat, doc.copy(layers = listOf(group)).gearExportFormats().map { it.extension })
         for (extra in listOf(
+            layer.copy(node = LayerNode(LayerKind.Clone, argument = 0)),
             layer.copy(blend = LayerMode.Glow), layer.copy(node = LayerNode(maskEnabled = true)),
             layer.copy(colorLabel = 3), layer.copy(node = LayerNode(maskEnabled = false)),
         )) {

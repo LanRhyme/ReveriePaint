@@ -73,7 +73,7 @@ fun ProjectArchiveCodec.readKra(file: File, beforeTransfer: (RasterDocument) -> 
         zip.checkKraProfile(project.kraRoot + "/annotations/icc")
         val masks = arrayOfNulls<IntArray>(doc.layers.size)
         val pixels = Array(doc.layers.size) { index ->
-            if (doc.layers[index].node.group) return@Array IntArray(0)
+            if (!doc.layers[index].node.paint) return@Array IntArray(0)
             val source = project.sources[index]
             zip.checkKraProfile(source.path + ".icc")
             val pixel = zip.readEntry(source.path + ".defaultpixel", 4)

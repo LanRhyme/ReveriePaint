@@ -39,7 +39,7 @@ fun ProjectArchiveCodec.writeKra(
     zip.metadata("maindoc.xml", manifest)
     zip.metadata("documentinfo.xml", xml.documentInfo(metadata.author))
     for ((index, layer) in document.layers.withIndex()) {
-        if (layer.node.group) continue
+        if (!layer.node.paint) continue
         val path = "$ARTWORK/layers/layer$index"
         readLayer(index, false, buffer)
         zip.putNextEntry(ZipEntry(path))
@@ -93,6 +93,8 @@ private fun ManifestXml.kraDocument(document: RasterDocument, dpi: Int): ByteArr
 }
 
 private fun Element.writeKraLayers(document: RasterDocument) {
+    // Allocate once: either the clone or its source can appear first in Krita's top-first tree.
+    val ids = document.layers.map { it.uuid ?: newUuid() }
     // The validated tree is bottom-first. In reverse each group precedes its children.
     val parents = mutableListOf(this)
     for (index in document.layers.indices.reversed()) {
@@ -102,16 +104,24 @@ private fun Element.writeKraLayers(document: RasterDocument) {
         parents.last().child("layer") {
             setLayerName(layer.name)
             setAttribute("filename", "layer$index")
-            setAttribute("nodetype", if (node.group) "grouplayer" else "paintlayer")
+            setAttribute("nodetype", when (node.kind) {
+                LayerKind.Group -> "grouplayer"
+                LayerKind.Clone -> "clonelayer"
+                else -> "paintlayer"
+            })
             setAttribute("colorspacename", "RGBA")
             setAttribute("compositeop", layer.blendMode)
-            setAttribute("uuid", layer.uuid ?: newUuid())
+            setAttribute("uuid", ids[index])
             setAttribute("colorlabel", layer.colorLabel.toString())
             setAttribute("channelflags", if (node.alpha == LayerAlpha.Inherit) "1110" else "1111")
             flag("inherit-alpha", node.alpha == LayerAlpha.Inherit)
             if (layer.isBackground) flag("reverie-background", true)
             properties(layer.visible, layer.locked, layer.opacity, index == document.active && !node.maskSelected)
-            if (node.group) {
+            if (node.kind == LayerKind.Clone) {
+                setAttribute("clonefromuuid", ids[node.argument])
+                setAttribute("clonefrom", document.layers[node.argument].name)
+                setAttribute("clonetype", "1") // Original paint device, independent of the source mask.
+            } else if (node.group) {
                 flag("passthrough", false)
                 child("layers") { parents.add(this) }
             } else {

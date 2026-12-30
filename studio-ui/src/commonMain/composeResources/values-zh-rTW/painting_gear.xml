@@ -19,7 +19,7 @@
     <string name="export_format_jpeg_desc">高品質壓縮合並圖，適合網路快速分享</string>
     <string name="export_format_jpeg_name">JPEG 影像</string>
     <string name="export_format_jpeg_tag">輕量分享</string>
-    <string name="export_format_kra_desc">保留繪畫圖層、群組、透明度遮色片和局部選取範圍</string>
+    <string name="export_format_kra_desc">保留繪畫圖層、複製圖層、群組、透明度遮色片和局部選取範圍</string>
     <string name="export_format_kra_name">Krita 原生工程</string>
     <string name="export_format_kra_tag">Krita 原生</string>
     <string name="export_format_png_desc">無損透明合層，最常用的點陣圖格式</string>

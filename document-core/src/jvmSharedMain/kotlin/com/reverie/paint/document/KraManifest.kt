@@ -22,6 +22,7 @@ private val kraLayerKeys = setOf(
     "colorlabel", "color_label", "x", "y", "collapsed", "intimeline", "onionskin", "reverie-background",
 )
 
+private val kraCloneKeys = kraLayerKeys + setOf("clonefrom", "clonefromuuid", "clonetype")
 private val kraGroupKeys = kraLayerKeys + "passthrough"
 private val kraMaskFile = Regex("(?:mask|layer)[0-9]+")
 private val kraMaskKeys = setOf(
@@ -32,7 +33,9 @@ private val kraMaskKeys = setOf(
 /** Local selection devices follow the document selection order, independent of transparency masks. */
 internal data class KraManifest(val project: RasterProject, val selectionSources: List<LayerSource>)
 
-/** Import static RGBA8 paint layers and isolated groups as an independent document. */
+private data class KraClone(val source: String, val projection: Boolean)
+
+/** Import static RGBA8 paint layers, linked clones and isolated groups as an independent document. */
 internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: ManifestXml): KraManifest {
     val doc = xml.kraRoot(bytes)
     supported(doc.attr("xmlns", KRA_NAMESPACE) == KRA_NAMESPACE)
@@ -51,6 +54,7 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
     val layers = mutableListOf<RasterLayer>()
     val sources = mutableListOf<LayerSource>()
     val filenames = mutableSetOf<String>()
+    val clones = mutableMapOf<Int, KraClone>()
     val selections = mutableListOf<RasterSelection>()
     val selectionSources = mutableListOf<LayerSource>()
 
@@ -69,12 +73,14 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
         for (entry in stack.children("layer", limits.maxLayers).asReversed()) {
             count++
             if (depth > LayerNode.MAX_DEPTH || !limits.fits(width, height, count)) fail(ProjectIssue.LIMIT)
-            val group = when (entry.getAttribute("nodetype")) {
-                "grouplayer" -> true
-                "paintlayer" -> false
+            val kind = when (entry.getAttribute("nodetype")) {
+                "grouplayer" -> LayerKind.Group
+                "paintlayer" -> LayerKind.Paint
+                "clonelayer" -> LayerKind.Clone
                 else -> fail(ProjectIssue.FEATURES)
             }
-            val masks = if (group) emptyList() else entry.kraMasks()
+            val group = kind == LayerKind.Group
+            val masks = if (kind == LayerKind.Paint) entry.kraMasks() else emptyList()
             val transparency = masks.filter { it.getAttribute("nodetype") == "transparencymask" }
             supported(transparency.size <= 1)
             val mask = transparency.singleOrNull()
@@ -82,7 +88,7 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
                 count++
                 if (!limits.fits(width, height, count)) fail(ProjectIssue.LIMIT)
             }
-            val layer = entry.kraLayer(depth, group, mask)
+            val layer = entry.kraLayer(depth, kind, mask)
             val file = entry.getAttribute("filename")
             // Krita numbers groups too. Android omits their filename. Neither stores group pixels.
             if (!group || entry.hasAttribute("filename")) {
@@ -91,7 +97,17 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
             }
             val x = entry.int("x", 0)
             val y = entry.int("y", 0)
-            if (group) {
+            if (kind == LayerKind.Clone) {
+                supported(x == 0 && y == 0)
+                entry.children()
+                val type = entry.getAttribute("clonetype")
+                supported(type == "0" || type == "1")
+                // A name alone is ambiguous, even across different groups.
+                supported(entry.hasAttribute("clonefromuuid"))
+                val id = canonicalLayerUuid(entry.getAttribute("clonefromuuid")) ?: fail(ProjectIssue.DAMAGED)
+                clones[layers.size] = KraClone(id, projection = type == "0")
+                sources.add(LayerSource(""))
+            } else if (group) {
                 supported(!entry.kraFlag("passthrough") && x == 0 && y == 0)
                 val children = entry.children("layers").singleOrNull() ?: fail(ProjectIssue.FEATURES)
                 readStack(children, depth + 1)
@@ -124,6 +140,22 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
 
     readStack(image.kraLayers(), 0)
     valid(layers.isNotEmpty())
+    // A clone may precede its source in the bottom-first transfer. Resolve only after reading the tree.
+    if (clones.isNotEmpty()) {
+        val byId = mutableMapOf<String, Int>()
+        for ((index, layer) in layers.withIndex()) {
+            val id = canonicalLayerUuid(layer.uuid ?: continue) ?: fail(ProjectIssue.DAMAGED)
+            valid(byId.put(id, index) == null)
+        }
+        for ((index, link) in clones) {
+            val source = byId[link.source] ?: fail(ProjectIssue.DAMAGED)
+            val node = layers[source].node
+            // Desktop clones alias the paint device, not the output of a transparency mask.
+            supported(node.paint && !(link.projection && node.hasMask))
+            val clone = layers[index]
+            layers[index] = clone.copy(node = clone.node.copy(argument = source))
+        }
+    }
     supported(layers.any { it.node.paint })
     val document = RasterDocument(width, height, layers, selected ?: layers.lastIndex, selections)
     val project = RasterProject(document, sources, editable = false, metadata = RasterMetadata(dpi = image.kraDpi()))
@@ -207,8 +239,13 @@ private fun Element.kraMasks(): List<Element> {
     return masks
 }
 
-private fun Element.kraLayer(depth: Int, group: Boolean, mask: Element?): RasterLayer {
-    supported(onlyAttributes(if (group) kraGroupKeys else kraLayerKeys))
+private fun Element.kraLayer(depth: Int, kind: LayerKind, mask: Element?): RasterLayer {
+    val keys = when (kind) {
+        LayerKind.Group -> kraGroupKeys
+        LayerKind.Clone -> kraCloneKeys
+        else -> kraLayerKeys
+    }
+    supported(onlyAttributes(keys))
     supported(attr("colorspacename", "RGBA") == "RGBA" && !kraFlag("onionskin"))
     val inherit = kraAlphaOff("channelflags", "inherit-alpha")
     val alpha = when {
@@ -221,7 +258,7 @@ private fun Element.kraLayer(depth: Int, group: Boolean, mask: Element?): Raster
         locked = kraFlag("locked"), blendMode = blendMode(attr("compositeop", "normal")),
         alphaLocked = kraAlphaOff("channellockflags", "lockalpha"),
         node = LayerNode(
-            if (group) LayerKind.Group else LayerKind.Paint, depth, alpha = alpha,
+            kind, depth, alpha = alpha,
             maskEnabled = mask?.kraFlag("visible", true), maskLocked = mask?.kraFlag("locked") ?: false,
             maskName = mask?.getAttribute("name").orEmpty(), maskOpacity = mask?.int("opacity", 255) ?: 255,
             maskSelected = mask?.kraFlag("selected") ?: false,
