@@ -79,7 +79,7 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 | 驻笔与编辑 | A ui/painting/canvas/QuickShapeEditor 和 panels/QuickShapeTopBar，S PaintingQuickShapeBar，D DesktopShapeReplay。共用顶部提示、变换操作、控制点、识别和插值算法 | 桌面由串行引擎队列重绘，原生暂存手绘，提交时补齐最后一帧。鼠标支持 Shift，实际多指输入仍取决于平台 | StudioQuickShapeTest、PaintingPanelSceneTest、DesktopSessionTest |
 | 绘图辅助 | A ui/painting/panels/DrawingGuidePanel、canvas/CanvasGuidesOverlay 和 CanvasTouchViewAssist，S PaintingGuideContent、PaintingDrawingGuides、PaintingGuideHandles。共用侧边浮窗内容、网格、对称、普通透视、3D 和鱼眼几何 | 桌面按文档宽高保存灭点相对位置，画布外可保留。3D 仅显示。构图线入口在时间轴，桌面浮窗无 Android 背景模糊 | StudioGuideHandlesTest、DesktopGuidePreferencesTest、BufferedGuideStrokeTest、FisheyeStrokeTest |
 | 齿轮 → 画布 | 信息、时长、笔数、图层数、JVM 堆，保存/另存、最近自动保存快照、导图为层、盖印、尺寸、滤镜。水平/垂直翻转轻点镜像视图，长按翻转整份作品并清除该轴视图镜像，锁定视图时仍可操作 | 内存详情能释放可重建缓存，包括画廊缩略图，另有清空历史确认。用量只计 JVM 堆 | StudioGearSceneTest、StudioViewportTest、DesktopSessionTest、DesktopTransparencyMaskTest |
-| 齿轮 → 导出 | PNG、JPEG、无损 WebP、TIFF、满足图层条件时 PSD、KRA，保存模板。可独立成帧时进入动画预览并导出 GIF / PNG 序列 ZIP。D `files/DocumentFiles`、`AnimationFiles` | ORA/REVP 走工程保存。延时摄影可回放和导出 MP4、GIF、PNG 序列。无系统相册分享和无限画布选区导出 | DesktopGearTest、StudioGearSceneTest、DesktopSessionTest |
+| 齿轮 → 导出 | PNG、JPEG、无损 WebP、TIFF、满足图层条件时 PSD、KRA，保存模板。可独立成帧时进入动画预览并导出 GIF、PNG 序列 ZIP、MP4、动画 WebP。D `files/DocumentFiles`、`AnimationFiles` | ORA/REVP 走工程保存。延时摄影可回放和导出 MP4、GIF、PNG 序列。无系统相册分享和无限画布选区导出 | DesktopGearTest、StudioGearSceneTest、DesktopSessionTest |
 | 齿轮 → 设置 | 笔模式、模拟压感与强度精确输入、全局笔画平滑与解除预设覆盖，颜料混合切换（D `DesktopSession` 更新文档元数据和引擎状态），进入视图、颜色与手势子页，跳转手写笔、主题、快捷键、插件、更多设置 | 高级设置可重播七步引导，键鼠提示与 Android 触摸手势分开 | StudioGearSceneTest、StudioOnboardingTest、HomeSettingsSceneTest |
 | 新手功能引导 | A `PaintingPage`、`OnboardingSpotlight` 与 S `PaintingOnboardingSpotlight`、`PaintingOnboardingCards`。共用遮罩、弹簧动画、卡片避让、滑块编辑和五套文案。专业工作区在引导期间临时显示贴边工具栏，退出后还原 | D `DesktopPreferences` 分开保存首次布局选择和引导完成状态。旧配置已选布局但缺少引导记录时，默认不强制重播。方向键前后翻页，Enter 前进或完成，Esc 跳过 | PaintingOnboardingSpotlightTest、StudioOnboardingTest、DesktopPreferencesTest |
 | 设置 → 视图与显示 | S `StudioGearView` 使用共用返回栏和开关，直达全局布局，切换快捷滑块的不透明度与流量，修改滑块样式、图层标题、撤销提示和滑动撤销条。S `StudioCanvas` 读取放大插值和像素网格，沿用 Android `CanvasDecorGeometry` 的缩小采样及旋转裁剪。放大插值默认关，像素网格默认开，4 倍起渐显至 8 倍，与背景格独立 | 不修改作品或导出像素。已接旋转开关与吸附，贴边和自由悬浮可直接设置面板固定，与布局设置同步。S PaintingLayerFlash 共用切层提示，桌面预览长边上限 512，Android 为 2048。运笔靠近固定面板会淡至半透明，专业停靠布局保持原样。默认笔径上限取画布长边的一半并受桌面 512 px 限制，和视图缩放无关。ABR 目前读取采样笔尖，未解析双笔刷预设的混合策略 | StudioGearSceneTest、StudioCanvasTest、CanvasDecorGeometryTest、DesktopSettingsBackupTest |
@@ -102,9 +102,9 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 | 未保存就返回或退出 | A ui/painting/PaintingPage、core/PaintViewModelProjects 在离开时处理保存或放弃 | D DesktopController.guard、Main 的 SavePrompt。等待工作线程收尾，改动后提示，关闭返回提示时先保存再回主页，保存失败留在画布 | DesktopSessionTest。抬笔即退出、取消另存、模拟无权限、确认失败后仍可另存 |
 | 自动保存与恢复 | A core/PaintViewModelAutoSaveTimer 按间隔、笔画量和空闲时长触发，AutoSaveHistoryManager 管历史，ui/dialog 下有崩溃恢复与最近快照，可还原原作或副本 | 共享 AutoSaveTiming 决定定时和提前保存。D DesktopAutoSave 每秒检查有修改的画布，DesktopSession 避开绘画与快速形状编辑，files/RecoveryStore 按会话持锁写 ORA，RecoveryDialog 展示历史。启动时提示最近的非空遗留草稿。画廊历史可恢复为独立文稿或确认删除。当前画布的快照按生成次序倒排，可另存为新 ORA 或动画 REVP 加入画廊并打开。暂不支持覆盖原作或查看其他活跃会话的历史 | AutoSaveTimingTest、DesktopAutoSaveTest、StudioAutoSaveTest、files/RecoveryStoreTest、DesktopSessionTest。双会话隔离、旧副本被替换、恢复另存失败后核对副本仍在 |
 | 静态导出 | A ui/painting/ExportTabPage、core/PaintViewModelProjects.exportDocument 支持图片、工程、KRA 和系统图库。无限画布有区域导出 | S StudioGear、D files/DocumentFiles.export、PsdExport。文件选择器输出 PNG、JPEG、WebP、TIFF 及限定 PSD、KRA，导出不更新文稿目标或清除未保存标记。PSD 和 KRA 拒绝非空目标和不支持的结构。PSD 可保留隔离组、受限的穿透组、绘画层或隔离组上的单个普通像素蒙版及七种色标。KRA 可保留隔离组的透明度蒙版、局部选区和克隆层的来源关联，有全局选区时仍禁用。WebP 支持静态 VP8、VP8L 和 VP8X，TIFF 读回仅支持共用写入器的单页未压缩 RGBA8 布局 | files/FlatExportTest、PsdExportTest、PsdTreeImportTest、KraExportTest、ImageDpiTest。核对透明、白底、DPI、作者和导出后退出提示 |
-| 图层翻帧和预览 | A PaintViewModelShortcutActions、PaintViewModelExtendedShortcuts 与 PaintViewModelAnimationPlayback，按时间定位关键帧 | S StudioFlipbook、StudioFrameDisplay、StudioTimeline，D DesktopSession。共用播放模式顺序，按可见图层定位，预览独立于当前画层。多轨工程可编辑关键帧、撤销并保存 REVP，按真实曝光导出 GIF 或原尺寸 PNG 序列 | StudioFlipbookTest、StudioPlaybackKeysTest、DesktopSessionTest。检查固定背景、隐藏层、暂停定位、单次播放、关闭预览后继续绘画 |
+| 图层翻帧和预览 | A PaintViewModelShortcutActions、PaintViewModelExtendedShortcuts 与 PaintViewModelAnimationPlayback，按时间定位关键帧 | S StudioFlipbook、StudioFrameDisplay、StudioTimeline，D DesktopSession。共用播放模式顺序，按可见图层定位，预览独立于当前画层。多轨工程可编辑关键帧、撤销并保存 REVP，编辑摄影机关键帧，按真实曝光和取景导出动画 | StudioFlipbookTest、StudioPlaybackKeysTest、DesktopSessionTest。检查固定背景、隐藏层、暂停定位、单次播放、关闭预览后继续绘画 |
 | 延时摄影 | A PaintViewModelTimelapse、TimelapseStorage、TimelapseExport。D DesktopTimelapseRecorder、DesktopTimelapseStore、DesktopTimelapseViewer。S StudioTimelapseDialog、SettingsTimelapse | 本机保存按作品版本关联的画面，回放、抽帧、清空、区间与水印导出。未实现跨设备笔触事件回放 | DesktopTimelapseStoreTest、DesktopTimelapseExportTest、StudioTimelapseSceneTest。另存、重启、查首尾帧并独立解码 |
-| 动画导出 | A core/PaintViewModelAnimationExport 支持 GIF、PNG 序列、MP4、动画 WebP 及更多参数 | D DesktopController.exportFrames、files/AnimationFiles。逐帧输出白底 GIF 或透明 PNG ZIP。GIF 长边至多 1280，序列保留原尺寸和播放次序 | files/AnimationFilesTest。对照正向、往返、底纸与透明，读回帧序及时间 |
+| 动画导出 | A core/PaintViewModelAnimationExport 支持 GIF、PNG 序列、MP4、动画 WebP 及更多参数 | D DesktopController.exportFrames、files/AnimationFiles。逐帧输出 GIF、透明 PNG ZIP、无声 H.264 MP4 或无损动画 WebP。GIF 长边至多 1280，PNG 序列保留原尺寸，摄影机和播放顺序在四种格式间共用 | files/AnimationFilesTest。对照正向、往返、底纸与透明，读回帧序及时间 |
 | 本地备份 | A core/backup/LocalBackupEngine 与画布快照分开 | D DesktopLocalBackups、DesktopSettingsBackup 的 revpbak 备份偏好、色板和快捷键等，不含作品原文件 | DesktopLocalBackupsTest、DesktopSettingsBackupTest。选择部分类别还原，独立验证作品仍可打开 |
 
 ### 写入时的文件保护
@@ -2238,8 +2238,14 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 
 - `DesktopTimelapseRecorder` 在引擎线程读取已提交画面，由独立队列写 JPEG 和带校验的索引。录制默认关闭。编辑中的草稿有独立租约，保存后按文件版本绑定，画廊复制和改名同步处理。单份记录上限 20,000 帧、4 GiB。录制与作品分开存储，外部复制工程不携带录制。
 - Windows JDK 读不到文件键时，Wine64 创建子项会改变目录创建时间，导致旧的目录判断拒绝正常更新。桌面 JNI 以卷和文件索引识别目录与文件，拒绝重解析点。另将组蒙版状态切换放入独立快照，卡片交互和回弹跟随场景测试时钟。
-- Linux 桌面 1,508 项、共享界面 1,156 项、共享文档 483 项通过。Windows JDK 和 DLL 在 Wine64 下验证 1,120 项，另两项因目录符号链接不可用跳过。Android 应用 2,969 项、界面 427 项、文档 274 项通过，另跳过 33 项。双桌面构建、JNI 符号、架构、五语、Lint 和 Debug APK 检查通过。
+- Linux 桌面 1,508 项、共享界面 1,156 项、共享文档 483 项通过。Windows JDK 和 DLL 在 Wine64 下验证 1,120 项，另两项因目录符号链接不可用跳过。Android 应用 2,969 项、界面 427 项、文档 274 项通过，另跳过 33 项。双桌面构建、JNI 符号、架构、五语和 Debug APK 检查通过。该批运行清单未包含 Lint，提交说明误列了这一项。之后补跑 `:app:lintDebug`，沿用现有基线通过，报告 2,861 条警告和 27 条提示。
 - Linux 与 Wine64 窗口从同一份 Android 动画工程各画四笔，保存副本后重启，各自找回四张不同的画面。独立读取 480×270 的四张 PNG、16 帧 GIF，FFmpeg 完整解码 480×256 的 H.264 MP4，12 帧/秒，包括一秒定格。仍需原生 Windows 文件系统、Android 真机和长时间录制实测。
+
+### 摄影机与动画视频（`d4433ccc5`）
+
+- 对照 Android 的 AnimationCameraModel 与 AnimationExportModel。增加取景框、平移、缩放、旋转、增加、更新与删除关键帧。工程副本读写 `reverie.anim.camera`，与循环区间共存。镜头只作用于播放与导出。
+- Linux 和 Wine64 打开 480 × 270 的 Android 双轨工程，24 个时间点加上区间重复和往返共 52 帧。两端的无损动画 WebP 每帧与原尺寸 PNG 序列的 RGBA 字节相同，帧长 125 毫秒。FFmpeg 解码两份 H.264 视频的像素摘要相同，480 × 256，8 帧/秒，6.5 秒。原工程字节未变。编辑副本插入第 5 个镜头并再次旋转，撤销、重做、保存和重开后，界面第 10 帧缩放 1.65，旋转 6.7 度。
+- Linux 3,187 项通过。Wine64 1,208 项通过、2 项目录链接条件不满足。Android 3,681 项通过、33 项跳过，Debug 包完整性、五语、架构、Android 双 ABI 与 168 项桌面 JNI 检查通过。视频暂时无声，原生 Windows 与 Android 真机待核对。
 
 ### 仍需对齐的主分支流程
 
