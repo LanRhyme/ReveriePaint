@@ -4,7 +4,9 @@
 #include "DesktopSelection.h"
 #include "DesktopVectorInk.h"
 #include "PixelAlpha.h"
+#include <algorithm>
 #include <array>
+#include <bitset>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -847,7 +849,7 @@ public:
     bool beginAdjustmentTiles(int index, NodeAction action, int value, bool original, const Mapping &mapping);
     bool beginPixelFilterTiles(PixelFilter &plan, const int *indices, int count);
     // Only read after a successful tile request and before the next document operation.
-    const uint8_t *tileFrame() { return m_dirty.count ? renderFrame() : m_frame.data(); }
+    const uint8_t *tileFrame() { return needsRefresh() ? renderFrame() : m_frame.data(); }
 private:
     struct History {
         Document state;
@@ -1082,6 +1084,7 @@ private:
     void rectangle(Point a, Point b, const StrokeCopy *copy);
     void polygon(Point a, Point b);
     void fillPolygon(const Point *vertices, int count);
+    void invalidateMask();
     void clearMask();
     void maskBounds(DirtyRect rect);
     void cover(int x, int y, float distance, float pressure, const StrokeCopy *copy = nullptr);
@@ -1161,6 +1164,56 @@ private:
     std::deque<History> m_redo;
     size_t m_undoLimit = 50;
     size_t m_undoBytes = 0;
+    // A single diagonal can touch very few of the tiles in its bounding box. Keep exact
+    // tile membership until compositing. Only the published frame needs the 8-rectangle ABI.
+    struct StrokeTiles {
+        static constexpr int Side = Raster::Side;
+        static constexpr int Count = (MaxSide + Side - 1) / Side;
+        struct Band {
+            std::bitset<Count> tiles;
+            DirtyRect bounds;
+        };
+        std::array<Band, Count> rows{};
+        DirtyRect bounds{};
+
+        bool empty() const { return dirtyRectEmpty(bounds); }
+        void addSpan(int left, int right, int y)
+        {
+            auto &row = rows[y / Side];
+            row.bounds = dirtyRectUnited(row.bounds, {left, y, right - left, 1});
+            for (int i = left / Side; i <= (right - 1) / Side; ++i) row.tiles[i] = true;
+        }
+        void add(const StrokeTiles &other)
+        {
+            bounds = dirtyRectUnited(bounds, other.bounds);
+            for (int y = other.bounds.y / Side; y * Side < other.bounds.y + other.bounds.h; ++y) {
+                rows[y].tiles |= other.rows[y].tiles;
+                rows[y].bounds = dirtyRectUnited(rows[y].bounds, other.rows[y].bounds);
+            }
+        }
+
+        // Disjoint runs ensure overlapping dabs, mirrored tips and crossings are painted once.
+        template<class Draw> void visit(const Draw &draw) const
+        {
+            for (int j = bounds.y / Side; j * Side < bounds.y + bounds.h; ++j) {
+                const auto &row = rows[j];
+                const auto &box = row.bounds;
+                const int right = box.x + box.w;
+                for (int i = box.x / Side; i * Side < right;) {
+                    if (!row.tiles[i]) {
+                        ++i;
+                        continue;
+                    }
+                    const int left = std::max(box.x, i * Side);
+                    do { ++i; } while (i * Side < right && row.tiles[i]);
+                    draw(DirtyRect{left, box.y, std::min(right, i * Side) - left, box.h});
+                }
+            }
+        }
+    };
+    StrokeTiles m_traceMask; // coverage accumulated since pen down
+    StrokeTiles m_traceDamage; // sparse changes since the last projection, including old previews
+    bool needsRefresh() const { return m_dirty.count || !m_traceDamage.empty(); }
     DirtyRectList m_dirty; // pending recomposition
     DirtyRectList m_damage; // recomposited pixels not yet consumed by the tile publisher
     std::optional<FrameView> m_projection;

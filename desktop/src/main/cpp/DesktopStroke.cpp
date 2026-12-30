@@ -23,6 +23,19 @@ bool isShape(int brush)
     return brush == Line || brush == Rectangle || brush == Ellipse || brush == Polygon;
 }
 
+// Keep one rectangle while the end dabs overlap or have less than a tile between them.
+// In particular a short move with a wide tip should coalesce with the original dab.
+bool sparseTrace(float width, float height, float radius)
+{
+    const float threshold = 2 * (2 * radius + 1) + Raster::Side;
+    return width > threshold && height > threshold;
+}
+
+bool sparseTrace(DirtyRect rect, float radius)
+{
+    return sparseTrace(rect.w, rect.h, radius);
+}
+
 bool validPoint(float x, float y, float pressure)
 {
     // Pointer capture can legally deliver coordinates outside the viewport.
@@ -65,6 +78,12 @@ void DesktopRaster::maskBounds(DirtyRect rect)
     m_extent = dirtyRectUnited(m_extent, rect);
 }
 
+void DesktopRaster::invalidateMask()
+{
+    if (sparseTrace(m_traceMask.bounds, m_radius)) m_traceDamage.add(m_traceMask);
+    else appendOrCoalesce(m_dirty, m_extent);
+}
+
 void DesktopRaster::clearMask()
 {
     m_eraseTip = false;
@@ -80,11 +99,16 @@ void DesktopRaster::clearMask()
         return;
     }
     const bool masked = m_surface && !m_surface->mask.empty();
-    for (int y = m_extent.y; y < m_extent.y + m_extent.h; ++y) {
-        const int at = y * m_current.width + m_extent.x;
-        std::fill_n(m_coverage.data() + at, m_extent.w, 0);
-        if (masked) std::fill_n(m_maskCoverage.data() + at, m_extent.w, 0);
-    }
+    const auto clear = [&](DirtyRect rect) {
+        for (int y = rect.y; y < rect.y + rect.h; ++y) {
+            const int at = y * m_current.width + rect.x;
+            std::fill_n(m_coverage.data() + at, rect.w, 0);
+            if (masked) std::fill_n(m_maskCoverage.data() + at, rect.w, 0);
+        }
+    };
+    if (sparseTrace(m_traceMask.bounds, m_radius)) m_traceMask.visit(clear);
+    else clear(m_extent);
+    if (!m_traceMask.empty()) m_traceMask = {};
     m_surface.reset();
     m_extent = {};
 }
@@ -182,6 +206,10 @@ void DesktopRaster::trace(Point a, Point b, const StrokeCopy *copy)
     const float ux = dx + along * nx;
     const float uy = dy + along * ny;
     const float squared = dx * ux + dy * uy;
+    // Other shapes and secondary stamp masks can also write coverage outside this trace.
+    // Keep their existing rectangular path, as well as exact damage for short pointer moves.
+    const bool tiled = (m_brush == Line || !isShape(m_brush)) && !(m_surface && !m_surface->mask.empty());
+    const bool diagonal = tiled && sparseTrace(std::abs(dx) + 2 * pad, std::abs(dy) + 2 * pad, m_radius);
     // A preceding branch can already have reached this segment's maximum
     // coverage. Keep normal (non-symmetric) strokes on their existing path.
     const bool bounded = m_copyCount && !(m_surface && m_surface->pressureTexture());
@@ -200,6 +228,8 @@ void DesktopRaster::trace(Point a, Point b, const StrokeCopy *copy)
         const int start = std::max(rect.x, int(std::floor(std::min(x0, x1) - pad)));
         const int end = std::min(rect.x + rect.w, int(std::ceil(std::max(x0, x1) + pad)));
         if (start >= end) continue;
+        if (tiled) m_traceMask.addSpan(start, end, y);
+        if (diagonal) m_traceDamage.addSpan(start, end, y);
         left = std::min(left, start);
         right = std::max(right, end);
         const auto *coverage = m_coverage.data() + y * m_current.width;
@@ -214,7 +244,15 @@ void DesktopRaster::trace(Point a, Point b, const StrokeCopy *copy)
             cover(x, y, std::sqrt(ox * ox + oy * oy + skew * normal * normal), pressure, copy);
         }
     }
-    maskBounds({left, top, right - left, bottom - top});
+    if (left >= right) return;
+    const DirtyRect damage{left, top, right - left, bottom - top};
+    if (tiled) m_traceMask.bounds = dirtyRectUnited(m_traceMask.bounds, damage);
+    if (diagonal) {
+        m_extent = dirtyRectUnited(m_extent, damage);
+        m_traceDamage.bounds = dirtyRectUnited(m_traceDamage.bounds, damage);
+    } else {
+        maskBounds(damage);
+    }
 }
 
 void DesktopRaster::ellipse(Point a, Point b, const StrokeCopy *copy)
@@ -424,7 +462,7 @@ bool DesktopRaster::moveStroke(const float *samples, int count, const int *times
     }
     if (isShape(m_brush)) {
         // The anchor stays fixed. Only the last pointer in the batch controls the preview.
-        appendOrCoalesce(m_dirty, m_extent);
+        invalidateMask();
         clearMask();
         const auto *p = samples + 3 * (count - 1);
         moveShape({p[0], p[1], 1});
@@ -536,17 +574,21 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
 std::shared_ptr<Raster> DesktopRaster::paintedStroke() const
 {
     auto image = std::make_shared<Raster>(strokeBase());
-    for (int y = m_extent.y; y < m_extent.y + m_extent.h; ++y) {
-        for (int x = m_extent.x; x < m_extent.x + m_extent.w; ++x) {
-            const int at = y * m_current.width + x;
-            if (!gradient() && !m_coverage[at]) continue;
-            const auto amount = m_current.selection.coverage(x, y);
-            if (!amount) continue;
-            const Pixel prev = image->pixel(x, y);
-            const Pixel next = selectedStrokePixel(prev, x, y, at, amount);
-            if (prev != next) image->setPixel(x, y, next);
+    const auto paint = [&](DirtyRect rect) {
+        for (int y = rect.y; y < rect.y + rect.h; ++y) {
+            for (int x = rect.x; x < rect.x + rect.w; ++x) {
+                const int at = y * m_current.width + x;
+                if (!gradient() && !m_coverage[at]) continue;
+                const auto amount = m_current.selection.coverage(x, y);
+                if (!amount) continue;
+                const Pixel prev = image->pixel(x, y);
+                const Pixel next = selectedStrokePixel(prev, x, y, at, amount);
+                if (prev != next) image->setPixel(x, y, next);
+            }
         }
-    }
+    };
+    if (sparseTrace(m_traceMask.bounds, m_radius)) m_traceMask.visit(paint);
+    else paint(m_extent);
     return image;
 }
 
@@ -626,7 +668,7 @@ bool DesktopRaster::endStroke()
 void DesktopRaster::cancelStroke()
 {
     if (m_brush < 0) return;
-    appendOrCoalesce(m_dirty, m_extent);
+    invalidateMask();
 #ifdef REVERIE_KRITA
     m_preset.reset();
     m_preview.reset();

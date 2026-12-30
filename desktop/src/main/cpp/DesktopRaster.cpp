@@ -317,6 +317,8 @@ void DesktopRaster::clearDocument()
     resetUndoHistory();
     m_dirty = {};
     m_damage = {};
+    m_traceMask = {};
+    m_traceDamage = {};
     m_brush = -1;
     m_eraseTip = false;
     m_liquify.reset();
@@ -335,6 +337,7 @@ void DesktopRaster::clearDocument()
 
 void DesktopRaster::markFull()
 {
+    m_traceDamage = {};
     m_dirty = {};
     m_damage = {};
     appendOrCoalesce(m_dirty, {0, 0, m_current.width, m_current.height});
@@ -1052,11 +1055,11 @@ void DesktopRaster::refresh(const Document &source, const FrameView &view)
     const auto &unposed = m_solo ? *m_solo : source;
     const bool stack = view.active < 0 || view.soloStack() || view.timeline();
     std::optional<OnionView> onions;
-    if (view.timeline() && m_dirty.count) {
+    if (view.timeline() && needsRefresh()) {
         onions.emplace(unposed, view, m_autoBlank && m_autoBlank != unposed.layers[unposed.active].image);
     }
     std::optional<Document> posed;
-    if (stack && m_dirty.count && unposed.hasMotion()) {
+    if (stack && needsRefresh() && unposed.hasMotion()) {
         // A local dab can move outside the damage rectangle through any ancestor transform.
         markFull();
         posed.emplace(unposed);
@@ -1079,7 +1082,7 @@ void DesktopRaster::refresh(const Document &source, const FrameView &view)
     // backdrop through RGB8 even under fully transparent component layers. Use
     // the same Krita ops and transparent-pixel skips as strokes, frames and previews.
     bool useGraph = false;
-    if (view.active < 0 && !onions && !painting() && m_dirty.count) {
+    if (view.active < 0 && !onions && !painting() && needsRefresh()) {
         useGraph = usesGraph(doc);
         if (useGraph) syncGraph(doc);
         else m_graph.reset();
@@ -1098,8 +1101,12 @@ void DesktopRaster::refresh(const Document &source, const FrameView &view)
     };
     DirtyRectList pending;
     for (int i = 0; i < m_dirty.count; ++i) appendOrCoalesce(pending, expand(m_dirty.rects[i], margin));
-    for (int i = 0; i < pending.count; ++i) {
-        const auto &rect = pending.rects[i];
+    // Spatial effects need the complete source halo. Preserve the existing graph and filter
+    // paths, and avoid a second pass when a view change already invalidated the whole canvas.
+    const bool sparse = !m_traceDamage.empty() && !useGraph && !margin &&
+        !(pending.count == 1 && pending.rects[0].w == doc.width && pending.rects[0].h == doc.height);
+    if (!sparse && !m_traceDamage.empty()) appendOrCoalesce(pending, expand(m_traceDamage.bounds, margin));
+    const auto refreshRect = [&](const DirtyRect &rect) {
         int bandEnd = rect.y;
         appendOrCoalesce(m_damage, rect);
 #ifdef REVERIE_KRITA
@@ -1156,7 +1163,10 @@ void DesktopRaster::refresh(const Document &source, const FrameView &view)
                 out[3] = uint8_t(alpha);
             }
         }
-    }
+    };
+    for (int i = 0; i < pending.count; ++i) refreshRect(pending.rects[i]);
+    if (sparse) m_traceDamage.visit(refreshRect);
+    if (!m_traceDamage.empty()) m_traceDamage = {};
     m_dirty.count = 0;
 }
 
