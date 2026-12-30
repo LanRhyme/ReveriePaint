@@ -58,7 +58,7 @@ A `ui/home/SettingsPage` 与 S `home/HomeSettings` 共用 `SettingsShell`、搜�
 
 | 子页 | 桌面操作及实际落点 | Android 差异或限制 | 相关测试 |
 |---|---|---|---|
-| 通用 | 语言、默认页、返回首页前询问保存、自动保存间隔和副本数、提示、恢复历史、渲染调度、撤销上限。D `DesktopController.guard`、`DesktopSession`、`DesktopStrokePreview`、`Main` | 关闭询问会先保存再返回首页。自动保存写恢复副本。缺延时摄影开关、质量、分辨率、间隔和帧上限 | SettingsLanguageSceneTest、DesktopSessionTest、DesktopStrokePreviewTest |
+| 通用 | 语言、默认页、返回首页前询问保存、自动保存间隔和副本数、提示、恢复历史、渲染调度、撤销上限。D `DesktopController.guard`、`DesktopSession`、`DesktopStrokePreview`、`Main` | 关闭询问会先保存再返回首页。自动保存写恢复副本。S SettingsTimelapse 支持延时摄影开关、质量、长边上限、间隔和帧数上限，默认关闭 | SettingsLanguageSceneTest、DesktopSessionTest、DesktopStrokePreviewTest |
 | 主题 | 明暗/跟随系统、对比度、风格、强调色、画布底色、壁纸导入/清除/透明度/模糊/缩放/蒙版、底栏毛玻璃、动画速度、三组动态背景及作品取色。S `SettingsAppearance`，D `DesktopAppearance`、`DesktopHomeShader` | 系统取色、节日特效未接。底栏和画廊顶部胶囊按 RevoUI 能力启用模糊，不支持时胶囊改用半透明底色，动态背景有慢帧监测，未移植移动端电量策略 | SettingsNavigationSceneTest、DesktopAppearanceTest、DesktopWallpaperTest、DesktopHomeShaderTest |
 | 主题 → 开启波纹 | D `DesktopCanvasStage` 在画廊与工作区之间调用 RevoUI 0.1.2 `RevoWaveReveal`。画廊和画室传入卡片坐标，新建页从窗口高度 85% 处展开，快捷创建不播放进入波纹。返回先截取画布，再释放文档。画廊网格保留，隐藏时暂停背景动效及文件扫描。等待首帧时共用 Android 的 `WaveFront.gathering` 和粒子绘制，画廊聚光首次绘制满 600 ms 显示 `WaveLoadingHint`，重试重新计时 | A `DistortionWaveHost` 使用 AGSL，桌面由 RevoUI 的 SkSL 管线绘制。着色器不可用时库内降级。默认版用淡出衔接。延续蓄力时钟、按触点偏移扫屏和新建跳过最短蓄力仅在本地联调版可用。返回画廊时按作品路径读取当前网格的测量结果。卡片不可见时沿用原位置，原位置也越界时回落中心。关闭波纹时保留普通转场，关闭全部动效时直接切换 | DesktopCanvasWaveTest、DesktopGalleryScanTest、DesktopSessionTest、GallerySceneTest、HomeDashboardSceneTest |
 | 界面与布局 | 贴边、网格、界面/字体/绘画缩放、圆角、透明度、滑块、图层行高、继承透明度、选区遮罩、状态栏、撤销提示与历史条、布局预设和快捷键。S `LayoutPreferences`、`StudioWorkspace` | 专业、贴边、悬浮分别保留。窗口短边不足 600 dp 时切换到悬浮需确认，取消保留原布局。悬浮配置仅该模式生效，其余模式搜索定位到选择项。左手选项限贴边。贴边和悬浮模式可固定与拖动绘画面板 | StudioFloatingLayoutSceneTest、StudioLayoutsSceneTest、DesktopLayoutsTest |
@@ -79,7 +79,7 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 | 驻笔与编辑 | A ui/painting/canvas/QuickShapeEditor 和 panels/QuickShapeTopBar，S PaintingQuickShapeBar，D DesktopShapeReplay。共用顶部提示、变换操作、控制点、识别和插值算法 | 桌面由串行引擎队列重绘，原生暂存手绘，提交时补齐最后一帧。鼠标支持 Shift，实际多指输入仍取决于平台 | StudioQuickShapeTest、PaintingPanelSceneTest、DesktopSessionTest |
 | 绘图辅助 | A ui/painting/panels/DrawingGuidePanel、canvas/CanvasGuidesOverlay 和 CanvasTouchViewAssist，S PaintingGuideContent、PaintingDrawingGuides、PaintingGuideHandles。共用侧边浮窗内容、网格、对称、普通透视、3D 和鱼眼几何 | 桌面按文档宽高保存灭点相对位置，画布外可保留。3D 仅显示。构图线入口在时间轴，桌面浮窗无 Android 背景模糊 | StudioGuideHandlesTest、DesktopGuidePreferencesTest、BufferedGuideStrokeTest、FisheyeStrokeTest |
 | 齿轮 → 画布 | 信息、时长、笔数、图层数、JVM 堆，保存/另存、最近自动保存快照、导图为层、盖印、尺寸、滤镜。水平/垂直翻转轻点镜像视图，长按翻转整份作品并清除该轴视图镜像，锁定视图时仍可操作 | 内存详情能释放可重建缓存，包括画廊缩略图，另有清空历史确认。用量只计 JVM 堆 | StudioGearSceneTest、StudioViewportTest、DesktopSessionTest、DesktopTransparencyMaskTest |
-| 齿轮 → 导出 | PNG、JPEG、无损 WebP、TIFF、满足图层条件时 PSD、KRA，保存模板。可独立成帧时进入动画预览并导出 GIF / PNG 序列 ZIP。D `files/DocumentFiles`、`AnimationFiles` | ORA/REVP 走工程保存。无该页的 MP4、系统相册分享、无限画布选区导出、延时摄影 | DesktopGearTest、StudioGearSceneTest、DesktopSessionTest |
+| 齿轮 → 导出 | PNG、JPEG、无损 WebP、TIFF、满足图层条件时 PSD、KRA，保存模板。可独立成帧时进入动画预览并导出 GIF / PNG 序列 ZIP。D `files/DocumentFiles`、`AnimationFiles` | ORA/REVP 走工程保存。延时摄影可回放和导出 MP4、GIF、PNG 序列。无系统相册分享和无限画布选区导出 | DesktopGearTest、StudioGearSceneTest、DesktopSessionTest |
 | 齿轮 → 设置 | 笔模式、模拟压感与强度精确输入、全局笔画平滑与解除预设覆盖，颜料混合切换（D `DesktopSession` 更新文档元数据和引擎状态），进入视图、颜色与手势子页，跳转手写笔、主题、快捷键、插件、更多设置 | 高级设置可重播七步引导，键鼠提示与 Android 触摸手势分开 | StudioGearSceneTest、StudioOnboardingTest、HomeSettingsSceneTest |
 | 新手功能引导 | A `PaintingPage`、`OnboardingSpotlight` 与 S `PaintingOnboardingSpotlight`、`PaintingOnboardingCards`。共用遮罩、弹簧动画、卡片避让、滑块编辑和五套文案。专业工作区在引导期间临时显示贴边工具栏，退出后还原 | D `DesktopPreferences` 分开保存首次布局选择和引导完成状态。旧配置已选布局但缺少引导记录时，默认不强制重播。方向键前后翻页，Enter 前进或完成，Esc 跳过 | PaintingOnboardingSpotlightTest、StudioOnboardingTest、DesktopPreferencesTest |
 | 设置 → 视图与显示 | S `StudioGearView` 使用共用返回栏和开关，直达全局布局，切换快捷滑块的不透明度与流量，修改滑块样式、图层标题、撤销提示和滑动撤销条。S `StudioCanvas` 读取放大插值和像素网格，沿用 Android `CanvasDecorGeometry` 的缩小采样及旋转裁剪。放大插值默认关，像素网格默认开，4 倍起渐显至 8 倍，与背景格独立 | 不修改作品或导出像素。已接旋转开关与吸附，贴边和自由悬浮可直接设置面板固定，与布局设置同步。S PaintingLayerFlash 共用切层提示，桌面预览长边上限 512，Android 为 2048。运笔靠近固定面板会淡至半透明，专业停靠布局保持原样。默认笔径上限取画布长边的一半并受桌面 512 px 限制，和视图缩放无关。ABR 目前读取采样笔尖，未解析双笔刷预设的混合策略 | StudioGearSceneTest、StudioCanvasTest、CanvasDecorGeometryTest、DesktopSettingsBackupTest |
@@ -103,6 +103,7 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 | 自动保存与恢复 | A core/PaintViewModelAutoSaveTimer 按间隔、笔画量和空闲时长触发，AutoSaveHistoryManager 管历史，ui/dialog 下有崩溃恢复与最近快照，可还原原作或副本 | 共享 AutoSaveTiming 决定定时和提前保存。D DesktopAutoSave 每秒检查有修改的画布，DesktopSession 避开绘画与快速形状编辑，files/RecoveryStore 按会话持锁写 ORA，RecoveryDialog 展示历史。启动时提示最近的非空遗留草稿。画廊历史可恢复为独立文稿或确认删除。当前画布的快照按生成次序倒排，可另存为新 ORA 或动画 REVP 加入画廊并打开。暂不支持覆盖原作或查看其他活跃会话的历史 | AutoSaveTimingTest、DesktopAutoSaveTest、StudioAutoSaveTest、files/RecoveryStoreTest、DesktopSessionTest。双会话隔离、旧副本被替换、恢复另存失败后核对副本仍在 |
 | 静态导出 | A ui/painting/ExportTabPage、core/PaintViewModelProjects.exportDocument 支持图片、工程、KRA 和系统图库。无限画布有区域导出 | S StudioGear、D files/DocumentFiles.export、PsdExport。文件选择器输出 PNG、JPEG、WebP、TIFF 及限定 PSD、KRA，导出不更新文稿目标或清除未保存标记。PSD 和 KRA 拒绝非空目标和不支持的结构。PSD 可保留隔离组、受限的穿透组、绘画层或隔离组上的单个普通像素蒙版及七种色标。KRA 可保留隔离组的透明度蒙版、局部选区和克隆层的来源关联，有全局选区时仍禁用。WebP 支持静态 VP8、VP8L 和 VP8X，TIFF 读回仅支持共用写入器的单页未压缩 RGBA8 布局 | files/FlatExportTest、PsdExportTest、PsdTreeImportTest、KraExportTest、ImageDpiTest。核对透明、白底、DPI、作者和导出后退出提示 |
 | 图层翻帧和预览 | A PaintViewModelShortcutActions、PaintViewModelExtendedShortcuts 与 PaintViewModelAnimationPlayback，按时间定位关键帧 | S StudioFlipbook、StudioFrameDisplay、StudioTimeline，D DesktopSession。共用播放模式顺序，按可见图层定位，预览独立于当前画层。多轨工程可编辑关键帧、撤销并保存 REVP，按真实曝光导出 GIF 或原尺寸 PNG 序列 | StudioFlipbookTest、StudioPlaybackKeysTest、DesktopSessionTest。检查固定背景、隐藏层、暂停定位、单次播放、关闭预览后继续绘画 |
+| 延时摄影 | A PaintViewModelTimelapse、TimelapseStorage、TimelapseExport。D DesktopTimelapseRecorder、DesktopTimelapseStore、DesktopTimelapseViewer。S StudioTimelapseDialog、SettingsTimelapse | 本机保存按作品版本关联的画面，回放、抽帧、清空、区间与水印导出。未实现跨设备笔触事件回放 | DesktopTimelapseStoreTest、DesktopTimelapseExportTest、StudioTimelapseSceneTest。另存、重启、查首尾帧并独立解码 |
 | 动画导出 | A core/PaintViewModelAnimationExport 支持 GIF、PNG 序列、MP4、动画 WebP 及更多参数 | D DesktopController.exportFrames、files/AnimationFiles。逐帧输出白底 GIF 或透明 PNG ZIP。GIF 长边至多 1280，序列保留原尺寸和播放次序 | files/AnimationFilesTest。对照正向、往返、底纸与透明，读回帧序及时间 |
 | 本地备份 | A core/backup/LocalBackupEngine 与画布快照分开 | D DesktopLocalBackups、DesktopSettingsBackup 的 revpbak 备份偏好、色板和快捷键等，不含作品原文件 | DesktopLocalBackupsTest、DesktopSettingsBackupTest。选择部分类别还原，独立验证作品仍可打开 |
 
@@ -2226,6 +2227,19 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 - `953581d68` 对照 `PaintViewModelAnimation.kt` 与 `AnimationCycleModel.kt`，补齐单格清空、跨轨剪贴、多选位移和复制、波纹删除和时长、曝光调整、整段循环。Android 循环段模型移入 document-core。画廊、首页、最近作品和详情使用同一帧率及帧数信息。批量导入验证隐藏帧并支持中途取消。
 - 两端实窗选中第 9 帧及第 11 帧，设置共播两次，批量复制后撤销，再另存、重开。原件和 18 个关键帧不变，资源内容为 `8,10,2`。单程 27 帧，往返导出 52 帧。两端各 52 张 PNG 逐帧匹配分轨原画，跨平台字节一致。
 - Linux 桌面 1,447、共享界面 1,133、文档 481 项通过。Wine64 1,035 项通过，1 项目录符号链接受限。Android 宿主 3,657 项通过，跳过 33 项 ABR。Debug APK 完整性、架构、五语种、161 项桌面 JNI 和 Android 符号检查通过。原生 Windows、真机及 GPU 仍待验证。
+
+### 补间绘制、传色和帧转图层
+
+- `6cfee6d02` 对照 Android 的 `ReverieCoreInbetween.cpp` 和 `FramesToLayersOps.kt`。共用帧转图层规划。可指定补间目标和比例，从相邻画面为封闭区域传色。相邻关键帧顺移与插入成组撤销。无有效端点时桌面端拒绝顺移，已占用目标不被覆盖。
+- Linux 与 Wine64 窗口均在第 9、11 帧之间生成第 10 帧，分别撤销、重做补间和帧转图层后另存 REVP 并重开。18 个原关键帧逐像素不变，13 张静态图层逐帧匹配，两个工程内 38 份 PNG 字节相同。传色另用原生引擎与桌面会话用例覆盖。
+- Linux 桌面 1,463、共享界面 1,143、文档 481 项通过。Windows x64 的图层组蒙版文字用例在一次 Wine64 运行中失败，同版完整复跑 1,061 项通过，1 项目录符号链接受限。Android 宿主 3,663 项通过，跳过 33 项 ABR。五语、架构、164 项桌面 JNI、Android 符号和 Debug APK 完整性检查通过。原生 Windows 和真机仍待验。
+
+### 桌面绘画过程录制和导出（`60b1be7ea`、`c472c8d26`）
+
+- `DesktopTimelapseRecorder` 在引擎线程读取已提交画面，由独立队列写 JPEG 和带校验的索引。录制默认关闭。编辑中的草稿有独立租约，保存后按文件版本绑定，画廊复制和改名同步处理。单份记录上限 20,000 帧、4 GiB。录制与作品分开存储，外部复制工程不携带录制。
+- Windows JDK 读不到文件键时，Wine64 创建子项会改变目录创建时间，导致旧的目录判断拒绝正常更新。桌面 JNI 以卷和文件索引识别目录与文件，拒绝重解析点。另将组蒙版状态切换放入独立快照，卡片交互和回弹跟随场景测试时钟。
+- Linux 桌面 1,508 项、共享界面 1,156 项、共享文档 483 项通过。Windows JDK 和 DLL 在 Wine64 下验证 1,120 项，另两项因目录符号链接不可用跳过。Android 应用 2,969 项、界面 427 项、文档 274 项通过，另跳过 33 项。双桌面构建、JNI 符号、架构、五语、Lint 和 Debug APK 检查通过。
+- Linux 与 Wine64 窗口从同一份 Android 动画工程各画四笔，保存副本后重启，各自找回四张不同的画面。独立读取 480×270 的四张 PNG、16 帧 GIF，FFmpeg 完整解码 480×256 的 H.264 MP4，12 帧/秒，包括一秒定格。仍需原生 Windows 文件系统、Android 真机和长时间录制实测。
 
 ### 仍需对齐的主分支流程
 
