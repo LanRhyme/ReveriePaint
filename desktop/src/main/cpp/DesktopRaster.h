@@ -528,7 +528,8 @@ public:
                           int kind, float ratio, float hardness, float spacing, float angle,
                           bool erase, const float *copies, int count);
     bool beginStampStroke(float x, float y, float pressure, Pixel color, float size, int width, int height,
-                          const uint8_t *mask, float spacing, float angle, bool erase, const float *copies, int count);
+                          const uint8_t *mask, float spacing, float angle, bool erase, const float *copies, int count,
+                          float scatter = 0, bool scatterBothAxes = true);
     bool beginGradientStroke(float x, float y, int kind, int repeat,
                              const float *positions, const Pixel *colors, int count,
                              BlendMode blendMode, float opacity, bool dither);
@@ -542,6 +543,8 @@ public:
         int width;
         int height;
         const uint8_t *mask;
+        float scatter;
+        bool scatterBothAxes;
     };
     int scratch(ScratchOp action, int width, int height, const float *points, int count,
                 int brush, Pixel ink, float size, float flow, float angle, float spacing,
@@ -739,7 +742,7 @@ private:
     bool startSurfaceMask(float size);
     uint8_t pressureTextureAlpha(uint8_t alpha, int x, int y, float pressure);
     unsigned surfaceInk(unsigned coverage, int at, Pixel &ink) const;
-    void startStamp(Stamp &tip, std::vector<uint8_t> &field, float angle, float scatter = 0);
+    void startStamp(Stamp &tip, std::vector<uint8_t> &field, float angle, float scatter, bool scatterBothAxes);
     void moveDabs(Stamp *tip, std::vector<uint8_t> &field, Point point);
     // Built-in tips use their continuous capsule at full flow and 10% diameter spacing otherwise.
     double flowSpacing() const { return m_radius > 2.5f ? .2 * m_radius : .5; }

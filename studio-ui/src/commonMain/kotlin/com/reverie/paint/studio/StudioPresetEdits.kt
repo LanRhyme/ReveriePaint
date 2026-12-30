@@ -133,6 +133,10 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
     private val stamp = state.stamps.current.takeIf { painting }
     private val surface = state.activeRasterSurface.takeIf { state.canEditRasterSurface }
 
+    private fun stampChanged(current: StudioStamp?) =
+        stamp?.angle != current?.angle || stamp?.spacing != current?.spacing ||
+            stamp?.scatter != current?.scatter || stamp?.scatterBothAxes != current?.scatterBothAxes
+
     fun changed(state: StudioState): Boolean =
         preset != state.activePreset || diameter != state.requestedDiameter || opacity != state.opacity ||
             flow != state.brushFlow || smoothing != state.smoothing || (painting && tip != state.autoTip) ||
@@ -141,7 +145,7 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
             limits != state.presets.catalog.sizeLimits[preset?.filename] ||
             pressureSmoothing != state.pressureSmoothing || speedPressure != state.speedPressure ||
             speedPressureInfluence != state.speedPressureInfluence ||
-            (painting && (stamp?.angle != state.stamps.current?.angle || stamp?.spacing != state.stamps.current?.spacing))
+            (painting && stampChanged(state.stamps.current))
 
     fun revert(state: StudioState) {
         if (smudge != state.smudgeActive || erasing != state.eraserActive) return
@@ -166,10 +170,7 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
         state.speedPressureInfluence = speedPressureInfluence
         if (painting) state.autoTip = tip
         if (surface != null && state.canEditRasterSurface) state.activeRasterSurface = surface
-        if (stamp != null) {
-            state.stamps.setSpacing(stamp.spacing)
-            state.stamps.setAngle(stamp.angle)
-        }
+        if (stamp != null) state.stamps.restoreSettings(stamp)
         state.rememberPresetEdits()
     }
 }

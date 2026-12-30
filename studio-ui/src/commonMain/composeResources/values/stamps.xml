@@ -5,7 +5,7 @@
     <string name="stamps_import">Import tips…</string>
     <string name="stamps_formats">Import PNG, JPEG, BMP, static WebP, GBR or ABR samples. Textures and brush dynamics are omitted.</string>
     <string name="stamps_export">Export GBR…</string>
-    <string name="stamps_grayscale">GBR saves a grayscale tip without color or rotation.</string>
+    <string name="stamps_grayscale">GBR saves the grayscale tip and spacing. Color, rotation and scatter are omitted.</string>
     <string name="stamps_limit">All 64 slots are in use. Delete a tip to import another.</string>
     <string name="stamps_rename">Rename tip</string>
     <string name="stamps_delete">Delete tip</string>

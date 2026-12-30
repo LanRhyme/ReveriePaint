@@ -822,6 +822,7 @@ object ReverieCoreBridge {
     external fun beginStampStroke(
         x: Float, y: Float, pressure: Float, color: Int, size: Float, width: Int, height: Int,
         mask: ByteArray, spacing: Float, angle: Float, erase: Boolean, copies: FloatArray, surface: Long = 0,
+        scatter: Float = 0f, scatterBothAxes: Boolean = true,
     ): Boolean
 
     /**
@@ -971,6 +972,7 @@ object ReverieCoreBridge {
         brush: Int, ink: Int, size: Float, flow: Float, angle: Float, spacing: Float,
         shape: Int, ratio: Float, hardness: Float, output: ByteArray, elapsedMs: IntArray? = null,
         stampWidth: Int = 0, stampHeight: Int = 0, stampMask: ByteArray? = null, surface: Long = 0,
+        scatter: Float = 0f, scatterBothAxes: Boolean = true,
     ): Int
 
     /**

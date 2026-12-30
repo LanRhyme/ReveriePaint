@@ -1572,7 +1572,7 @@ JNIEXPORT jboolean BRIDGE(beginKritaStroke)(JNIEnv *env, jobject, jfloat x, jflo
 JNIEXPORT jboolean BRIDGE(beginStampStroke)(JNIEnv *env, jobject, jfloat x, jfloat y, jfloat pressure,
                                             jint color, jfloat size, jint width, jint height, jbyteArray mask,
                                             jfloat spacing, jfloat angle, jboolean erase, jfloatArray copies,
-                                            jlong surface)
+                                            jlong surface, jfloat scatter, jboolean scatterBothAxes)
 {
     if (!copies) return JNI_FALSE;
     jfloat matrices[MaxStrokeCopies * 6];
@@ -1581,7 +1581,7 @@ JNIEXPORT jboolean BRIDGE(beginStampStroke)(JNIEnv *env, jobject, jfloat x, jflo
     const auto *pixels = readStampMask(env, width, height, mask);
     return pixels && g_core.withSurface(size, surface, g_core, [&] {
         return g_core.beginStampStroke(x, y, pressure, Pixel(color), size, width, height, pixels,
-                                       spacing, angle, erase, matrices, count);
+                                       spacing, angle, erase, matrices, count, scatter, scatterBothAxes != JNI_FALSE);
     });
 }
 
@@ -1618,14 +1618,15 @@ JNIEXPORT jint BRIDGE(processScratchpad)(JNIEnv *env, jobject, jint action, jint
                                         jfloatArray input, jint count, jint brush, jint ink, jfloat size, jfloat flow,
                                         jfloat angle, jfloat spacing, jint shape, jfloat ratio, jfloat hardness,
                                         jbyteArray output, jintArray elapsedMs,
-                                        jint stampWidth, jint stampHeight, jbyteArray stampMask, jlong surface)
+                                        jint stampWidth, jint stampHeight, jbyteArray stampMask, jlong surface,
+                                        jfloat scatter, jboolean scatterBothAxes)
 {
     if (width < 1 || height < 1 || width > DesktopRaster::ScratchSide || height > DesktopRaster::ScratchSide ||
         count < 0 || count > MaxBatch || (count && !validBuffer(env, input, 3 * count))) return -1;
     const int bytes = width * height * 4;
     const auto op = static_cast<DesktopRaster::ScratchOp>(action);
     if (op != DesktopRaster::ScratchOp::Clear && !validBuffer(env, output, bytes)) return -1;
-    DesktopRaster::SampledTip stamp{stampWidth, stampHeight, nullptr};
+    DesktopRaster::SampledTip stamp{stampWidth, stampHeight, nullptr, scatter, scatterBothAxes != JNI_FALSE};
     if (op == DesktopRaster::ScratchOp::Begin && brush == DesktopRaster::ScratchStamp) {
         stamp.mask = readStampMask(env, stampWidth, stampHeight, stampMask);
         if (!stamp.mask) return -1;

@@ -3,16 +3,23 @@
 
 package com.reverie.paint.studio
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
+import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
+import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoStyle
+import top.reverienook.revo.ui.RevoTheme
 import kotlin.test.*
 
 class StudioStampSceneTest {
@@ -178,6 +185,63 @@ class StudioStampSceneTest {
             assertEquals(ink, rotated[x, y + delta])
             assertEquals(90f, ui.library.current?.angle)
             assertSame(image, ui.library.current?.preview)
+        }
+    }
+
+    @Test fun scatterChangesOnlyTheStrokeStripAndKeepsItStableBetweenFrames() {
+        Library().use { ui ->
+            val sample = ui.control(Res.string.stamps_sample).boundsInRoot
+            val strip = ui.control(Res.string.stamps_stroke).boundsInRoot
+            fun pixels(frame: PixelMap, area: androidx.compose.ui.geometry.Rect) = buildList {
+                for (y in area.top.toInt() + 2 until area.bottom.toInt() - 2) {
+                    for (x in area.left.toInt() + 2 until area.right.toInt() - 2) add(frame[x, y])
+                }
+            }
+            val before = ui.pixels()
+            ui.library.setScatter(.95f)
+            ui.render()
+            val both = ui.pixels()
+            assertEquals(pixels(before, sample), pixels(both, sample))
+            assertNotEquals(pixels(before, strip), pixels(both, strip))
+            assertEquals(pixels(both, strip), pixels(ui.pixels(), strip))
+            ui.library.setScatterBothAxes(false)
+            ui.render()
+            assertNotEquals(pixels(both, strip), pixels(ui.pixels(), strip))
+        }
+    }
+
+    @Test fun strokeTabEditsAndResetsTheMainStampWithoutChangingTheMask() {
+        val state = StudioState()
+        val stamp = StudioStamp("tip", "Ink", ImageBitmap(2, 2), 2, 2, scatter = .23f)
+        val mask = RasterSurface(masking = true, scatter = .41f)
+        state.stamps.restore(listOf(stamp), stamp.id)
+        state.rasterSurface = mask
+        val window = object : WindowInfo { override val isWindowFocused = true }
+        Panel(840, 880) {
+            CompositionLocalProvider(LocalWindowInfo provides window) {
+                RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushWorkbench(state, {}) }
+            }
+        }.use { panel ->
+            panel.click(Res.string.brush_studio_tab_stroke)
+            panel.settleBrushTab()
+            val number = panel.text("23%").boundsInRoot.center
+            panel.click(number.x, number.y)
+            panel.settleDialog()
+            panel.type("75")
+            panel.click(Res.string.confirm)
+            panel.settleDialog()
+            panel.click(Res.string.brush_studio_scatter_normal)
+            assertEquals(stamp.copy(scatter = .75f, scatterBothAxes = false), state.stamps.current)
+            assertEquals(mask, state.rasterSurface)
+            panel.click(Res.string.common_reset)
+            assertEquals(stamp.copy(scatter = 0f), state.stamps.current)
+            assertEquals(mask, state.rasterSurface)
+            panel.click(Res.string.brush_studio_revert_changes)
+            panel.settleDialog()
+            panel.click(Res.string.common_confirm)
+            panel.settleDialog()
+            assertEquals(stamp, state.stamps.current)
+            assertEquals(mask, state.rasterSurface)
         }
     }
 

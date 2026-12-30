@@ -8,8 +8,7 @@ import kotlin.test.*
 class DesktopMaskScatterTest {
     @AfterTest fun close() = Core.closeDocument()
 
-    // Only a 2x2 center of the 8x8 mask is opaque. Its centroid measures displacement
-    // independently of the primary brush, which fully covers each sampled area.
+    // The centroid of this 2x2 dot measures displacement of either tip independently.
     private val dot = ByteArray(64) { if (it % 8 in 3..4 && it / 8 in 3..4) -1 else 0 }
     private fun configure(scatter: Float, both: Boolean, mask: ByteArray = dot, ratio: Float = .25f) =
         Core.configureRasterSurface(
@@ -19,15 +18,26 @@ class DesktopMaskScatterTest {
 
     private fun pixels(width: Int, height: Int) = IntArray(width * height).also { assertTrue(Core.render(it)) }
 
-    @Test fun scatterUsesStrokeNormalsAndMirrorsOneSampleAcrossBranches() {
+    @Test fun scatterUsesStrokeNormalsAndMirrorsOneSampleAcrossBranches() = verifyScatter(primary = false)
+
+    @Test fun customStampScattersAlongNormalsAndSharesSamplesAcrossSymmetryBranches() = verifyScatter(primary = true)
+
+    private fun verifyScatter(primary: Boolean) {
         val width = 12 * 64
         val height = 48
         assertTrue(Core.newDocument(width, height, 0))
         val mirror = floatArrayOf(1f, 0f, 0f, 0f, -1f, height.toFloat())
         fun paint(amount: Float, both: Boolean): List<Pair<Float, Float>> {
-            val key = configure(amount, both)
-            assertTrue(key > 0)
-            assertTrue(Core.beginSymmetricStroke(6f, 12f, 1f, -1, 32f, Core.ROUND, mirror, key))
+            if (primary) {
+                assertTrue(Core.beginStampStroke(
+                    6f, 12f, 1f, -1, 8f, 8, 8, dot, 1.5f, 0f, false, mirror,
+                    scatter = amount, scatterBothAxes = both,
+                ))
+            } else {
+                val key = configure(amount, both)
+                assertTrue(key > 0)
+                assertTrue(Core.beginSymmetricStroke(6f, 12f, 1f, -1, 32f, Core.ROUND, mirror, key))
+            }
             for (end in listOf(51f, 342f, width - 6f)) {
                 assertTrue(Core.moveStroke(floatArrayOf(end, 12f, 1f), 1))
             }
@@ -67,6 +77,60 @@ class DesktopMaskScatterTest {
         assertTrue(plane.any { (x, y) -> abs(x) > 1f && abs(y) > 1f })
         assertNotEquals(plane, paint(.5f, true))
         assertEquals(baseline, paint(0f, false))
+    }
+
+    @Test fun quickShapeReplaysUseTheSamePrimaryAndSecondaryScatterUntilPenUp() {
+        for (primary in listOf(true, false)) {
+            assertTrue(Core.newDocument(384, 64, 0))
+            val surface = if (primary) 0L else configure(.5f, true)
+            fun replay(): IntArray {
+                val started = if (primary) Core.beginStampStroke(
+                    12f, 32f, 1f, -1, 8f, 8, 8, dot, 1.5f, 0f, false, floatArrayOf(), scatter = .5f,
+                ) else Core.beginStroke(12f, 32f, 1f, -1, 32f, Core.ROUND, surface = surface)
+                assertTrue(started)
+                assertTrue(Core.moveStroke(floatArrayOf(372f, 32f, 1f), 1))
+                return pixels(384, 64)
+            }
+            val original = replay()
+            assertTrue(Core.stashFreehand())
+            assertContentEquals(original, replay())
+            Core.cancelStroke()
+            assertContentEquals(original, replay())
+            assertTrue(Core.endStroke())
+            assertContentEquals(original, pixels(384, 64))
+            assertTrue(Core.undo())
+            assertFalse(original.contentEquals(replay()))
+            Core.cancelStroke()
+        }
+    }
+
+    @Test fun scratchpadUsesPrimaryScatterAndRejectsInvalidSettingsWithoutTouchingTheDocument() {
+        val w = 384
+        val h = 24
+        val image = ByteArray(w * h * 4)
+        assertTrue(Core.newDocument(w, h, 0))
+        val before = Core.info()
+        for (bad in listOf(-.1f, 1.01f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            assertFalse(Core.beginStampStroke(
+                6f, 12f, 1f, -1, 8f, 8, 8, dot, 1.5f, 0f, false, floatArrayOf(), scatter = bad,
+            ))
+        }
+        fun start(scatter: Float) = Core.processScratchpad(
+            Core.SCRATCH_BEGIN, w, h, floatArrayOf(6f, 12f, 1f), 1,
+            Core.SCRATCH_STAMP, -1, 8f, 1f, 0f, 1.5f, 0, 1f, 1f, image,
+            stampWidth = 8, stampHeight = 8, stampMask = dot, scatter = scatter, scatterBothAxes = false,
+        )
+        assertEquals(-1, start(Float.NaN))
+        assertEquals(2, start(.5f))
+        assertEquals(1, Core.processScratchpad(
+            Core.SCRATCH_END, w, h, floatArrayOf(w - 6f, 12f, 1f), 1,
+            0, 0, 0f, 0f, 0f, 0f, 0, 0f, 0f, image,
+        ))
+        val ink = (0 until w * h).filter { image[it * 4 + 3].toInt() != 0 }
+        assertTrue(ink.any { it / w !in 11..12 })
+        assertTrue(ink.all { it % 12 in 5..6 })
+        assertEquals(before, Core.info())
+        assertTrue(pixels(w, h).all { it == 0 })
     }
 
     @Test fun turnThenStationaryPressureUsesLastNormalAndKeepsTheDabAtTheSameStep() {

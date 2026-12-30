@@ -1,0 +1,20 @@
+<resources>
+    <string name="stamps_title">カスタムブラシ先端</string>
+    <string name="stamps_empty">カスタムブラシ先端はまだありません</string>
+    <string name="stamps_builtin">標準のブラシ先端</string>
+    <string name="stamps_import">ブラシ先端を読み込む…</string>
+    <string name="stamps_formats">PNG、JPEG、BMP、静止 WebP、GBR、ABR のサンプルに対応。先端の形状のみを読み込み、テクスチャと動的設定は除外します。</string>
+    <string name="stamps_export">GBR で書き出す…</string>
+    <string name="stamps_grayscale">GBR にはグレースケールの先端と間隔を保存します。色、回転角度、散布設定は含まれません。</string>
+    <string name="stamps_limit">上限の 64 個に達しました。先端を削除してから読み込んでください。</string>
+    <string name="stamps_rename">先端の名前を変更</string>
+    <string name="stamps_delete">先端を削除</string>
+    <string name="stamps_delete_question">ライブラリから「%1$s」を削除しますか？</string>
+    <string name="stamps_spacing">間隔</string>
+    <string name="stamps_angle">角度</string>
+    <string name="stamps_spacing_input">間隔（ブラシ径に対する割合、5～200）</string>
+    <string name="stamps_angle_input">時計回りの角度（−180°～180°）</string>
+    <string name="stamps_sample">先端のプレビュー</string>
+    <string name="stamps_stroke">ストロークのプレビュー</string>
+    <string name="stamps_done">完了</string>
+</resources>

@@ -100,7 +100,10 @@ internal class DesktopStampStore(directory: File) {
     fun save(state: StudioStamps) {
         val current = state.items.map { item ->
             val mask = masks[item.id] ?: throw IOException("Missing brush mask")
-            StoredTip(item.id, item.name, item.width, item.height, item.spacing, item.angle, Mask(mask))
+            StoredTip(
+                item.id, item.name, item.width, item.height, item.spacing, item.angle, Mask(mask),
+                item.scatter, item.scatterBothAxes,
+            )
         }
         if (current == loaded) return
         withLibraryLock(lock) {
@@ -132,7 +135,8 @@ internal class DesktopStampStore(directory: File) {
         }
         val checksum = CRC32()
         return DataInputStream(CheckedInputStream(input.buffered(), checksum)).use { stream ->
-            if (stream.readInt() != VERSION) throw IOException("Unknown brush library")
+            val version = stream.readInt()
+            if (version != RPT1 && version != RPT2) throw IOException("Unknown brush library")
             val count = stream.readInt()
             if (count !in 0..StudioStamps.MAX_STAMPS) throw IOException("Invalid tip count")
             val entries = List(count) {
@@ -142,10 +146,16 @@ internal class DesktopStampStore(directory: File) {
                 val height = stream.readUnsignedShort()
                 val spacing = stream.readFloat()
                 val angle = stream.readFloat()
+                val scatter = if (version == RPT2) stream.readFloat() else 0f
+                val bothAxes = if (version == RPT1) true else when (stream.readUnsignedByte()) {
+                    0 -> false
+                    1 -> true
+                    else -> throw IOException("Invalid tip scatter axes")
+                }
                 if (width !in 1..512 || height !in 1..512) throw IOException("Invalid tip size")
                 val bytes = ByteArray(width * height)
                 stream.readFully(bytes)
-                StoredTip(id, name, width, height, spacing, angle, Mask(bytes))
+                StoredTip(id, name, width, height, spacing, angle, Mask(bytes), scatter, bothAxes)
             }
             val sum = checksum.value.toInt()
             if (sum != stream.readInt() || stream.read() != -1 || entries.distinctBy { it.id }.size != count) {
@@ -159,7 +169,9 @@ internal class DesktopStampStore(directory: File) {
         atomicWrite(file) { output ->
             val checksum = CRC32()
             val data = DataOutputStream(CheckedOutputStream(output, checksum))
-            data.writeInt(VERSION)
+            // Keep libraries using only the original defaults readable by older desktop builds.
+            val version = if (entries.any { it.scatter != 0f || !it.scatterBothAxes }) RPT2 else RPT1
+            data.writeInt(version)
             data.writeInt(entries.size)
             for (tip in entries) {
                 data.writeUTF(tip.id)
@@ -168,6 +180,10 @@ internal class DesktopStampStore(directory: File) {
                 data.writeShort(tip.height)
                 data.writeFloat(tip.spacing)
                 data.writeFloat(tip.angle)
+                if (version == RPT2) {
+                    data.writeFloat(tip.scatter)
+                    data.writeBoolean(tip.scatterBothAxes)
+                }
                 data.write(tip.mask.bytes)
             }
             data.writeInt(checksum.value.toInt())
@@ -176,7 +192,8 @@ internal class DesktopStampStore(directory: File) {
     }
 
     private companion object {
-        const val VERSION = 0x52505401 // RPT, version 1
+        const val RPT1 = 0x52505401
+        const val RPT2 = 0x52505402 // Scatter amount and axis flag precede each mask.
     }
 }
 
@@ -188,10 +205,12 @@ private class Mask(val bytes: ByteArray) {
 private data class StoredTip(
     val id: String, val name: String, val width: Int, val height: Int,
     val spacing: Float, val angle: Float, val mask: Mask,
+    val scatter: Float = 0f, val scatterBothAxes: Boolean = true,
 ) {
     init {
         if (width !in 1..512 || height !in 1..512 || mask.bytes.size != width * height ||
-            mask.bytes.none { it != 0.toByte() } || spacing !in .05f..2f || angle !in -180f..180f ||
+            mask.bytes.none { it != 0.toByte() } || spacing !in StudioStamps.SPACING ||
+            angle !in StudioStamps.ANGLE || scatter !in StudioStamps.SCATTER ||
             name.isBlank() || name.length > StudioStamps.MAX_NAME_LENGTH || name.any { it.isISOControl() } ||
             id.isBlank() || id.length > StudioStamps.MAX_ID_LENGTH || id.any { it.isISOControl() }
         ) throw IOException("Invalid brush tip")
@@ -200,6 +219,7 @@ private data class StoredTip(
     fun preview() = StudioStamp(
         id, name, thumbnail(), width, height, spacing, angle,
         outline = lazy { BrushTipOutline.trace(width, height, mask.bytes) },
+        scatter = scatter, scatterBothAxes = scatterBothAxes,
     )
 
     private fun thumbnail(): ImageBitmap {

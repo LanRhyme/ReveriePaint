@@ -2499,6 +2499,7 @@ internal class DesktopSession(
         ) = Core.beginStampStroke(
             x, y, pressure, ink, size, tip.width, tip.height, mask, tip.spacing, tip.angle,
             tool == StudioTool.Eraser, copies, surfaces.prepare(surface, secondary),
+            tip.scatter, tip.scatterBothAxes,
         )
 
         fun liquify(

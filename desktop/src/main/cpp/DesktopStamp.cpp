@@ -277,12 +277,13 @@ DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field,
 
 bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel color, float size, int width, int height,
                                      const uint8_t *mask, float spacing, float angle, bool erase,
-                                     const float *copies, int count)
+                                     const float *copies, int count, float scatter, bool scatterBothAxes)
 {
     if (!editable() || (erase && alphaLocked()) || !mask || width < 1 || width > MaxStampSide ||
         height < 1 || height > MaxStampSide || !(x >= 0 && x < m_current.width && y >= 0 && y < m_current.height) ||
         !(pressure >= 0 && pressure <= 1 && size >= .5f && size <= 1024.f &&
-          spacing >= .05f && spacing <= 2.f && angle >= -180 && angle <= 180)) return false;
+          spacing >= .05f && spacing <= 2.f && angle >= -180 && angle <= 180 &&
+          scatter >= 0 && scatter <= 1)) return false;
     const int used = prepareCopies(copies, count);
     if (used < 0) return false;
     m_copyCount = used;
@@ -291,13 +292,22 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
     m_last = {x, y, pressure};
     auto &tip = *m_stamp;
     tip.prepare(width, height, mask, size, spacing, erase);
-    startStamp(tip, m_coverage, angle);
+    // Advance the primary tip once per scattered stroke, independently of the
+    // secondary mask, mirror count, input batches and off-canvas clipping.
+    // Quick-shape drags replay the same captured stroke, including its scatter pattern.
+    if (scatter && !m_freehand.image) tip.seed = mixBits(tip.seed + 0x9e3779b97f4a7c15ULL);
+    startStamp(tip, m_coverage, angle, scatter, scatterBothAxes);
     return true;
 }
 
-void DesktopRaster::startStamp(Stamp &tip, std::vector<uint8_t> &field, float angle, float scatter)
+void DesktopRaster::startStamp(Stamp &tip, std::vector<uint8_t> &field, float angle,
+                               float scatter, bool scatterBothAxes)
 {
     if (!tip.maximum || !(m_color >> 24)) return;
+    // A stationary first dab has no direction. Never inherit the previous stroke's normal.
+    tip.scatterBothAxes = scatterBothAxes;
+    tip.normalX = 0;
+    tip.normalY = 1;
     const int width = tip.width, height = tip.height, used = m_copyCount;
     // Building the extra bounds table pays off for many overlapping branches.
     tip.bounded = !tip.animated && !tip.solid && used >= 4 && .5f / tip.scale <= Stamp::Block;

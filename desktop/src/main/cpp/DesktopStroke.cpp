@@ -464,8 +464,9 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
 #endif
                 }
                 if (brush == ScratchStamp) {
-                    return pad.beginStampStroke(x, y, pressure, ink, size, stamp.width, stamp.height, stamp.mask,
-                                                spacing, angle, false, nullptr, 0);
+                    return pad.beginStampStroke(x, y, pressure, ink, size, stamp.width, stamp.height,
+                                                stamp.mask, spacing, angle, false, nullptr, 0,
+                                                stamp.scatter, stamp.scatterBothAxes);
                 }
                 if (brush == -2) {
                     return pad.beginKritaStroke(x, y, pressure, ink, size, shape, ratio, hardness,

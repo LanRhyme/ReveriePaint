@@ -15,6 +15,8 @@ data class StudioStamp(
     val angle: Float = 0f,
     /** Derived from the original coverage, never from the downsampled library thumbnail. */
     val outline: Lazy<List<FloatArray>>? = null,
+    val scatter: Float = 0f,
+    val scatterBothAxes: Boolean = true,
 )
 
 @Stable
@@ -25,6 +27,7 @@ class StudioStamps {
         const val MAX_ID_LENGTH = 96
         val SPACING = .05f..2f
         val ANGLE = -180f..180f
+        val SCATTER = 0f..1f
 
         internal fun validName(name: String) =
             name.isNotBlank() && name.length <= MAX_NAME_LENGTH && name.none { it.isISOControl() }
@@ -46,7 +49,7 @@ class StudioStamps {
                 val id = stamp.id
                 if (id.isBlank() || id.length > MAX_ID_LENGTH || id.any { it.isISOControl() } || id in seen) continue
                 if (stamp.width < 1 || stamp.height < 1 || stamp.preview.width < 1 || stamp.preview.height < 1) continue
-                if (stamp.spacing !in SPACING || stamp.angle !in ANGLE) continue
+                if (stamp.spacing !in SPACING || stamp.angle !in ANGLE || stamp.scatter !in SCATTER) continue
                 val name = stamp.name.trim()
                 if (!validName(name)) continue
                 seen += id
@@ -70,6 +73,19 @@ class StudioStamps {
     internal fun setSpacing(value: Float) = value in SPACING && update { it.copy(spacing = value) }
 
     internal fun setAngle(value: Float) = value in ANGLE && update { it.copy(angle = value) }
+
+    fun setScatter(value: Float) = value in SCATTER && update { it.copy(scatter = value) }
+
+    fun setScatterBothAxes(value: Boolean) = update { it.copy(scatterBothAxes = value) }
+
+    internal fun resetScatter() = update { it.copy(scatter = 0f, scatterBothAxes = true) }
+
+    internal fun restoreSettings(stamp: StudioStamp) = stamp.id == selectedId && update {
+        it.copy(
+            angle = stamp.angle, spacing = stamp.spacing,
+            scatter = stamp.scatter, scatterBothAxes = stamp.scatterBothAxes,
+        )
+    }
 
     private inline fun update(change: (StudioStamp) -> StudioStamp): Boolean {
         val id = selectedId ?: return false

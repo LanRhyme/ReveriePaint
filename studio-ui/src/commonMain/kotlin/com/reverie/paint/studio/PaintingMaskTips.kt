@@ -215,17 +215,7 @@ fun PaintingMaskParameters(
             }
         },
         extras = {
-            StudioSegmentedRow(
-                label = stringResource(Res.string.brush_studio_scatter_axes),
-                options = listOf(
-                    1 to stringResource(Res.string.brush_studio_scatter_both),
-                    0 to stringResource(Res.string.brush_studio_scatter_normal),
-                ),
-                selected = if (bothAxes.value) 1 else 0,
-                textMain = textMain,
-                textSub = textSub,
-                onSelect = { bothAxes.change(it == 1) },
-            )
+            PaintingScatterAxes(bothAxes, textMain, textSub)
             PaintingBrushTipFlips(flipX, flipY, textMain)
         },
     )

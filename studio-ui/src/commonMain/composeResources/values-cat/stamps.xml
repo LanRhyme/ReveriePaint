@@ -1,0 +1,20 @@
+<resources>
+    <string name="stamps_title">自定义笔尖</string>
+    <string name="stamps_empty">还没有自定义笔尖喵</string>
+    <string name="stamps_builtin">内置笔尖</string>
+    <string name="stamps_import">导入笔尖…</string>
+    <string name="stamps_formats">支持 PNG、JPEG、BMP、静态 WebP、GBR 和 ABR 采样笔尖，只导入形状，不含纹理和动态预设喵</string>
+    <string name="stamps_export">导出 GBR…</string>
+    <string name="stamps_grayscale">GBR 会保存灰阶笔尖和间距，颜色、旋转角度和散布设置不会保存喵</string>
+    <string name="stamps_limit">笔尖已经有 64 个了，先删除一个再导入喵</string>
+    <string name="stamps_rename">给笔尖改名</string>
+    <string name="stamps_delete">删除笔尖</string>
+    <string name="stamps_delete_question">要从笔尖库里删除「%1$s」吗喵？</string>
+    <string name="stamps_spacing">间距</string>
+    <string name="stamps_angle">角度</string>
+    <string name="stamps_spacing_input">间距（笔径百分比，5–200）</string>
+    <string name="stamps_angle_input">顺时针角度（−180° 至 180°）</string>
+    <string name="stamps_sample">笔尖预览</string>
+    <string name="stamps_stroke">笔迹预览</string>
+    <string name="stamps_done">完成</string>
+</resources>

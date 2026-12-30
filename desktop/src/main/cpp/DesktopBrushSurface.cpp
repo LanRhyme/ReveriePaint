@@ -150,13 +150,10 @@ bool DesktopRaster::startSurfaceMask(float size)
                            std::max(s.spacing, .025f / diameter), false, s.pipeMaximum);
         m_maskTip->flipX = s.flipX;
         m_maskTip->flipY = s.flipY;
-        m_maskTip->scatterBothAxes = s.scatterBothAxes;
-        m_maskTip->normalX = 0;
-        m_maskTip->normalY = 1;
-        if (s.flipX || s.flipY || s.scatter || s.maskMode == BrushSurface::Random) {
+        if (!m_freehand.image && (s.flipX || s.flipY || s.scatter || s.maskMode == BrushSurface::Random)) {
             m_maskTip->seed = ++m_maskStrokeSequence * 0x9e3779b97f4a7c15ULL;
         }
-        startStamp(*m_maskTip, m_maskCoverage, s.angle, s.scatter);
+        startStamp(*m_maskTip, m_maskCoverage, s.angle, s.scatter, s.scatterBothAxes);
     }
     return true;
 }

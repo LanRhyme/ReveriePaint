@@ -44,18 +44,7 @@ fun PaintingBrushStroke(
     }
 
     StudioGroupCard(stringResource(Res.string.brush_studio_dynamics_spacing_scatter)) {
-        slider(stringResource(Res.string.brush_studio_dynamics_scatter), scatter, 0.0, 1.0, "%")
-        StudioSegmentedRow(
-            label = stringResource(Res.string.brush_studio_scatter_axes),
-            options = listOf(
-                1 to stringResource(Res.string.brush_studio_scatter_both),
-                0 to stringResource(Res.string.brush_studio_scatter_normal),
-            ),
-            selected = if (bothAxes.value) 1 else 0,
-            textMain = textMain,
-            textSub = textSub,
-            onSelect = { bothAxes.change(it == 1) },
-        )
+        PaintingBrushScatter(scatter, bothAxes, slider, textMain, textSub)
         StudioInnerDivider()
         slider(stringResource(Res.string.brush_studio_jitter_size), sizeJitter, 0.0, 1.0, "%")
         if (speedSize != null) {
@@ -76,4 +65,31 @@ fun PaintingBrushStroke(
             }
         }
     }
+}
+
+@Composable
+internal fun PaintingBrushScatter(
+    scatter: BrushValue<Double>,
+    bothAxes: BrushValue<Boolean>,
+    slider: BrushValueSlider,
+    textMain: Color = RevoTheme.colors.text,
+    textSub: Color = RevoTheme.colors.subText,
+) {
+    slider(stringResource(Res.string.brush_studio_dynamics_scatter), scatter, 0.0, 1.0, "%")
+    PaintingScatterAxes(bothAxes, textMain, textSub)
+}
+
+@Composable
+internal fun PaintingScatterAxes(bothAxes: BrushValue<Boolean>, textMain: Color, textSub: Color) {
+    StudioSegmentedRow(
+        label = stringResource(Res.string.brush_studio_scatter_axes),
+        options = listOf(
+            1 to stringResource(Res.string.brush_studio_scatter_both),
+            0 to stringResource(Res.string.brush_studio_scatter_normal),
+        ),
+        selected = if (bothAxes.value) 1 else 0,
+        textMain = textMain,
+        textSub = textSub,
+        onSelect = { bothAxes.change(it == 1) },
+    )
 }

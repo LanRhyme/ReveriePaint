@@ -32,6 +32,7 @@ class StudioStampsTest {
             first.copy(width = 0), first.copy(height = -1),
             first.copy(angle = Float.NaN), first.copy(angle = 181f),
             first.copy(spacing = .01f), first.copy(spacing = Float.POSITIVE_INFINITY),
+            first.copy(scatter = Float.NaN), first.copy(scatter = -.001f), first.copy(scatter = 1.01f),
             first.copy(name = "  Fern "), first.copy(name = "Duplicate"), second,
         )
         stamps.restore(items, second.id)
@@ -70,6 +71,54 @@ class StudioStampsTest {
         assertFalse(stamps.rename("Other"))
         assertFalse(stamps.setSpacing(.5f))
         assertFalse(stamps.setAngle(10f))
+    }
+
+    @Test fun scatterIsPerStampAndItsResetPreservesTheOriginalMaskAndGeometry() {
+        assertFalse(stamps.setScatter(.5f))
+        assertFalse(stamps.setScatterBothAxes(false))
+        stamps.restore(listOf(first, second), second.id)
+        for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, -.01f, 1.001f)) {
+            assertFalse(stamps.setScatter(bad))
+        }
+        assertEquals(second, stamps.current)
+        assertTrue(stamps.setScatter(1f))
+        assertTrue(stamps.setScatterBothAxes(false))
+        val changed = second.copy(scatter = 1f, scatterBothAxes = false)
+        assertEquals(changed, stamps.current)
+        assertTrue(stamps.select(first.id))
+        assertEquals(first, stamps.current)
+        assertFalse(stamps.restoreSettings(changed))
+        assertTrue(stamps.select(second.id))
+        assertEquals(changed, stamps.current)
+        assertTrue(stamps.resetScatter())
+        assertEquals(second, stamps.current)
+        assertSame(Preview, stamps.current?.preview)
+    }
+
+    @Test fun workbenchRevertsOnlyTheOriginalStampAndLeavesTheSecondaryTipIndependent() {
+        val state = StudioState()
+        val original = first.copy(scatter = .28f, scatterBothAxes = false)
+        val mask = RasterSurface(masking = true, scatter = .51f)
+        state.rasterSurface = mask
+        state.stamps.restore(listOf(original, second), original.id)
+        val initial = BrushWorkbenchSnapshot(state)
+        assertFalse(initial.changed(state))
+        state.stamps.setScatterBothAxes(true)
+        assertTrue(initial.changed(state))
+        initial.revert(state)
+        assertEquals(original, state.stamps.current)
+        state.stamps.setScatter(0f)
+        assertTrue(initial.changed(state))
+        assertEquals(mask, state.rasterSurface)
+        state.stamps.select(second.id)
+        initial.revert(state)
+        assertEquals(second, state.stamps.current)
+        state.stamps.select(original.id)
+        state.stamps.rename("Renamed")
+        initial.revert(state)
+        assertEquals(original.copy(name = "Renamed"), state.stamps.current)
+        assertEquals(mask, state.rasterSurface)
+        assertFalse(initial.changed(state))
     }
 
     @Test fun onlyTheFirstSixtyFourUniqueValidTipsCanBeRestored() {

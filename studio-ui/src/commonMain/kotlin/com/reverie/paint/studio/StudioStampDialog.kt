@@ -28,8 +28,13 @@ import androidx.compose.ui.unit.*
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.random.Random
 
 @Composable
 fun StudioStampButton(state: StudioState) {
@@ -244,7 +249,16 @@ private fun StampPreview(stamp: StudioStamp, modifier: Modifier, stroke: Boolean
         val edge = minOf(size.width, size.height)
         if (edge <= 0f) return@Canvas
         val diagonal = hypot(stamp.width.toFloat(), stamp.height.toFloat())
-        val scale = edge * (if (stroke) .7f else 1f) / diagonal
+        // Keep the single tip unchanged. The stroke sample reserves room for the rotated dab and
+        // its maximum offset. A fixed seed keeps the same dabs as spacing and scatter are edited.
+        val span = if (stroke && stamp.scatter > 0f) {
+            val radians = stamp.angle * PI / 180.0
+            val c = abs(cos(radians)).toFloat()
+            val s = abs(sin(radians)).toFloat()
+            stamp.scatter * maxOf(c * stamp.width + s * stamp.height, s * stamp.width + c * stamp.height)
+        } else 0f
+        val scale = if (stroke) minOf(edge * .7f / diagonal, edge / (diagonal + 2f * span)) else edge / diagonal
+        val random = if (span > 0f) Random(0) else null
         val width = (scale * stamp.width).roundToInt().coerceAtLeast(1)
         val height = (scale * stamp.height).roundToInt().coerceAtLeast(1)
         val bounds = IntSize(width, height)
@@ -252,9 +266,18 @@ private fun StampPreview(stamp: StudioStamp, modifier: Modifier, stroke: Boolean
         val count = if (stroke) ((size.width - edge) / step).toInt().coerceIn(0, 512) else 0
         val start = center.x - count * step / 2f
         for (i in 0..count) {
-            val x = start + i * step
-            val origin = IntOffset((x - width / 2f).roundToInt(), (center.y - height / 2f).roundToInt())
-            rotate(stamp.angle, Offset(x, center.y)) {
+            var x = start + i * step
+            var y = center.y
+            if (random != null) {
+                val radius = span * scale * random.nextFloat()
+                val offset = radius * (2f * random.nextFloat() - 1f)
+                if (stamp.scatterBothAxes) {
+                    x += offset
+                    y += radius * (2f * random.nextFloat() - 1f)
+                } else y += offset
+            }
+            val origin = IntOffset((x - width / 2f).roundToInt(), (y - height / 2f).roundToInt())
+            rotate(stamp.angle, Offset(x, y)) {
                 drawImage(stamp.preview, dstOffset = origin, dstSize = bounds, colorFilter = filter)
             }
         }

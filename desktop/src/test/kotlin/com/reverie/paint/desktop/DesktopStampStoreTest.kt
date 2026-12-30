@@ -8,7 +8,10 @@ import com.reverie.paint.desktop.files.writeTip
 import com.reverie.paint.studio.StudioStamps
 import com.reverie.paint.studio.StudioState
 import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.io.IOException
+import java.util.zip.CRC32
 import javax.imageio.ImageIO
 import kotlin.io.path.createTempDirectory
 import kotlin.test.*
@@ -34,14 +37,20 @@ class DesktopStampStoreTest {
         assertEquals(tip.name, item.name)
         assertEquals(tip.angle, item.angle)
         assertEquals(tip.spacing, item.spacing)
+        assertEquals(0f, item.scatter)
+        assertTrue(item.scatterBothAxes)
         assertEquals(127f / 255, item.preview.toPixelMap()[1, 0].alpha, .01f)
         assertContentEquals(mask, restored.stampStore.mask(id))
-        val edit = item.copy(name = "石墨", spacing = 1.5f, angle = -33f)
+        val edit = item.copy(name = "石墨", spacing = 1.5f, angle = -33f, scatter = .68f, scatterBothAxes = false)
         state.stamps.restore(listOf(edit), id)
         restored.save(state)
         val reloaded = DesktopPreferences(home)
         val again = StudioState().also { reloaded.restore(it) }
-        val exported = assertNotNull(reloaded.stampStore.export(assertNotNull(again.stamps.current)))
+        val selected = assertNotNull(again.stamps.current)
+        assertEquals(id, selected.id)
+        assertEquals(.68f, selected.scatter)
+        assertFalse(selected.scatterBothAxes)
+        val exported = assertNotNull(reloaded.stampStore.export(selected))
         assertContentEquals(mask, exported.mask)
         assertEquals("石墨", exported.name)
         assertEquals(-33f, exported.angle)
@@ -117,6 +126,48 @@ class DesktopStampStoreTest {
         }
     }
 
+    // Independent fixtures with valid checksums, including semantically invalid scatter data.
+    private fun record(scatter: Float? = null, axes: Int = 1): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        DataOutputStream(bytes).use {
+            it.writeInt(if (scatter == null) 0x52505401 else 0x52505402)
+            it.writeInt(1)
+            it.writeUTF("legacy")
+            it.writeUTF(tip.name)
+            it.writeShort(tip.width)
+            it.writeShort(tip.height)
+            it.writeFloat(tip.spacing)
+            it.writeFloat(tip.angle)
+            if (scatter != null) {
+                it.writeFloat(scatter)
+                it.writeByte(axes)
+            }
+            it.write(mask)
+            it.writeInt(CRC32().apply { update(bytes.toByteArray()) }.value.toInt())
+        }
+        return bytes.toByteArray()
+    }
+
+    @Test fun legacyDefaultsStayReadableAndAnAxisOnlyChangeSurvivesRestart() {
+        val original = record()
+        file.writeBytes(original)
+        val store = DesktopStampStore(home)
+        val state = StudioStamps()
+        store.restore(state)
+        val old = state.items.single()
+        assertEquals(0f, old.scatter)
+        assertTrue(old.scatterBothAxes)
+        store.save(state)
+        assertContentEquals(original, file.readBytes())
+        state.restore(listOf(old.copy(scatterBothAxes = false)), old.id)
+        store.save(state)
+        val fresh = DesktopStampStore(home)
+        val restored = StudioStamps().also { fresh.restore(it) }.items.single()
+        assertEquals(0f, restored.scatter)
+        assertFalse(restored.scatterBothAxes)
+        assertContentEquals(mask, fresh.mask(old.id))
+    }
+
     @Test fun corruptionIsNeverOverwrittenByStartingOrClosingTheEditor() {
         val store = DesktopStampStore(home)
         val source = StudioStamps()
@@ -125,6 +176,7 @@ class DesktopStampStoreTest {
         val good = file.readBytes()
         for (bad in listOf(
             good.copyOf(8), good + byteArrayOf(17),
+            record(Float.NaN), record(-.1f), record(1.01f), record(.5f, axes = 2),
             good.copyOf().apply { this[lastIndex] = (last() + 1).toByte() },
         )) {
             file.writeBytes(bad)
@@ -147,8 +199,8 @@ class DesktopStampStoreTest {
         first.save(a)
         second.restore(b)
         val item = a.items.single()
-        a.restore(listOf(item.copy(name = "Fine")), item.id)
-        b.restore(listOf(b.items.single().copy(name = "Broad")), item.id)
+        a.restore(listOf(item.copy(name = "Fine", scatter = .2f)), item.id)
+        b.restore(listOf(b.items.single().copy(name = "Broad", scatter = 1f, scatterBothAxes = false)), item.id)
         first.save(a)
         second.save(b)
         assertEquals("Broad", b.current?.name)
@@ -157,6 +209,8 @@ class DesktopStampStoreTest {
         val merged = StudioStamps()
         check.restore(merged)
         assertEquals(listOf("Fine", "Broad"), merged.items.map { it.name })
+        assertEquals(listOf(.2f, 1f), merged.items.map { it.scatter })
+        assertEquals(listOf(true, false), merged.items.map { it.scatterBothAxes })
         for (entry in merged.items) assertContentEquals(mask, check.mask(entry.id))
     }
 }

@@ -196,6 +196,7 @@ private fun StudioBrushEditor(
                         if (preset != null && preset.spacing > 0f && preset.dynamics[PresetField.StrokeAuto] != null) {
                             PresetDynamicsEditor(state, preset, tab)
                         } else {
+                            if (tool == StudioTool.Brush && preset == null) StampScatter(state)
                             StudioGroupCard(stringResource(Res.string.brush_studio_tab_stroke)) {
                                 StudioSmoothing(state)
                             }
@@ -354,6 +355,27 @@ private fun KritaGeometry(state: StudioState) {
         state, tip.ratio, tip.shape.code, tip.angle, tip.spacing,
         { state.autoTip = tip.copy(angle = it) }, { state.autoTip = tip.copy(spacing = it) },
     )
+}
+
+@Composable
+private fun StampScatter(state: StudioState) {
+    val library = state.stamps
+    val stamp = library.current ?: return
+    // A shortcut can switch tips while the numeric editor is open.
+    key(stamp.id) {
+        StudioGroupCard(stringResource(Res.string.brush_studio_dynamics_spacing_scatter)) {
+            PaintingBrushScatter(
+                BrushValue(stamp.scatter.toDouble()) { library.setScatter(it.toFloat()) },
+                BrushValue(stamp.scatterBothAxes) { library.setScatterBothAxes(it) },
+                state.surfaceSlider(),
+            )
+            if (stamp.scatter != 0f || !stamp.scatterBothAxes) {
+                RevoTextButton({ library.resetScatter() }, Modifier.fillMaxWidth()) {
+                    Text(stringResource(Res.string.common_reset))
+                }
+            }
+        }
+    }
 }
 
 @Composable
