@@ -13,6 +13,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
+import com.reverie.paint.studio.home.ArtworkAnimation
 import com.reverie.paint.studio.home.HomeArtwork
 import java.awt.EventQueue
 import java.io.File
@@ -90,6 +91,20 @@ class DesktopGalleryThumbnailTest {
             card.clear()
             card.await(larger, Color.Cyan)
             assertEquals(5, reads.get())
+        }
+    }
+
+    @Test fun animationMetadataCanInvalidateAThumbnailWithTheSameSizeAndTimestamp() {
+        val reads = AtomicInteger()
+        val versions = listOf(Color.Red, Color.Green, Color.Blue).map(::image)
+        Card { versions[reads.getAndIncrement()] }.use { card ->
+            val animated = work.copy(animation = ArtworkAnimation(7, 12))
+            card.await(work, Color.Red)
+            card.await(animated, Color.Green)
+            card.frame(null)
+            assertEquals(Color.Green, card.frame(animated))
+            card.await(animated.copy(animation = ArtworkAnimation(7, 24)), Color.Blue)
+            assertEquals(3, reads.get())
         }
     }
 

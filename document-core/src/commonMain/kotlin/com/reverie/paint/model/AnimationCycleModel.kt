@@ -23,6 +23,10 @@ object AnimationCycleModel {
     const val MAX_CYCLES = 64
     const val MAX_PLAYS = 99
 
+    /** Desktop REVP bounds. Legacy Android playback can keep using expand() independently. */
+    const val MAX_TIME = 1_000_000
+    const val MAX_EXPOSURES = 10_000
+
     /** 紧凑文本编码: `start,end,plays;...` (空列表 → 空串) */
     fun encode(cycles: List<AnimationCycle>): String =
         cycles.joinToString(";") { "${it.startFrame},${it.endFrame},${it.plays}" }
@@ -63,6 +67,24 @@ object AnimationCycleModel {
         return out
     }
 
+    /** Count a normalized sequence without allocating frames. Saturate on malformed, overlapping input. */
+    fun expandedLength(start: Int, end: Int, cycles: List<AnimationCycle>): Long {
+        if (end < start) return 0L
+        var length = end.toLong() - start + 1
+        for (i in cycles.indices) {
+            val cycle = cycles[i]
+            if (cycle.plays < 2) continue
+            val left = maxOf(start, cycle.startFrame)
+            val right = minOf(end, cycle.endFrame)
+            if (right < left) continue
+            // Even the entire Int domain times Int.MAX_VALUE - 1 fits in a Long.
+            val extra = (right.toLong() - left + 1) * (cycle.plays - 1)
+            if (extra > Long.MAX_VALUE - length) return Long.MAX_VALUE
+            length += extra
+        }
+        return length
+    }
+
     /**
      * 把基础帧区间 [start, end] 按循环段展开成实际播放/导出序列。
      * 无循环段时等价于 start..end 的逐帧数组。循环段与区间求交后展开,
@@ -73,12 +95,9 @@ object AnimationCycleModel {
         val active = cycles
             .filter { it.plays >= 2 && it.startFrame <= end && it.endFrame >= start }
             .sortedBy { it.startFrame }
-        var size = end - start + 1
-        for (c in active) {
-            val s = c.startFrame.coerceAtLeast(start)
-            val e = c.endFrame.coerceAtMost(end)
-            size += (e - s + 1) * (c.plays - 1)
-        }
+        val length = expandedLength(start, end, active)
+        require(length <= Int.MAX_VALUE)
+        val size = length.toInt()
         val out = IntArray(size)
         var i = 0
         var f = start
@@ -91,10 +110,12 @@ object AnimationCycleModel {
                 repeat(c.plays) {
                     for (k in cs..e) out[i++] = k
                 }
+                if (e == end) break
                 f = e + 1
                 ci++
             } else {
                 out[i++] = f
+                if (f == end) break
                 f++
                 while (ci < active.size && active[ci].endFrame < f) ci++
             }

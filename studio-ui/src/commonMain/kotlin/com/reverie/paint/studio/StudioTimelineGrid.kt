@@ -21,7 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -94,6 +96,7 @@ internal fun TimelineGrid(
 ) {
     val document = state.document
     val ready = state.timelineReady()
+    val selection = state.animation.selection.forTrack(tools)
     val tracks = remember(timeline.tracks) { timeline.tracks.associateBy { it.layer } }
     val rows = remember(document.layers, tracks) {
         document.layers.indices.reversed().filter { index ->
@@ -143,11 +146,15 @@ internal fun TimelineGrid(
                 for (time in window.first..window.last) {
                     val active = time == timeline.current
                     val within = time in timeline.first..timeline.last
+                    val cycle = timeline.cycleAt(time)
+                    val label = cycle?.let { cycleLabel(it) }
                     val tint = if (active) colors.accent else if (within) colors.text else colors.subText
                     Box(
                         Modifier.weight(1f).fillMaxHeight().background(
                             if (active) colors.accent.copy(.19f) else if (within) colors.panelHi else Color.Transparent,
-                        ).clickable(enabled = ready && !active) {
+                        ).semantics {
+                            if (label != null) stateDescription = label
+                        }.clickable(enabled = ready && !active) {
                             tools.dispatch(state, TimelineEdit.Seek(time))
                         },
                         contentAlignment = Alignment.Center,
@@ -156,6 +163,15 @@ internal fun TimelineGrid(
                             (time + 1).toString(), color = tint, fontSize = 11.sp, maxLines = 1,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                         )
+                        if (cycle != null) {
+                            Box(
+                                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp)
+                                    .padding(
+                                        start = if (time == cycle.startFrame) 3.dp else 0.dp,
+                                        end = if (time == cycle.endFrame) 3.dp else 0.dp,
+                                    ).background(colors.accent.copy(if (within) .85f else .34f)),
+                            )
+                        }
                     }
                 }
             }
@@ -183,11 +199,14 @@ internal fun TimelineGrid(
                                 ) { tools.dispatch(state, edit) }
                             }
                         }
+                        val choosing = selection?.selected?.takeIf { selected }
                         for (time in window.first..window.last) {
                             ExposureCell(
-                                track, time, timeline.current == time, layer.name, ready, Modifier.weight(1f),
+                                track, time, timeline.current == time, layer.name, ready, choosing, Modifier.weight(1f),
                             ) {
-                                if (time == timeline.current) {
+                                if (choosing != null) {
+                                    state.animation.selection.toggle(tools, time)
+                                } else if (time == timeline.current) {
                                     if (!selected) select(index)
                                 } else {
                                     tools.dispatch(state, TimelineEdit.Seek(time, layer.id.takeUnless { selected }))
@@ -225,7 +244,7 @@ private fun TrackName(
 @Composable
 private fun ExposureCell(
     track: RasterTrack?, time: Int, current: Boolean, layer: String, enabled: Boolean,
-    modifier: Modifier, seek: () -> Unit,
+    selection: Set<Int>?, modifier: Modifier, seek: () -> Unit,
 ) {
     val colors = RevoTheme.colors
     val key = track?.frameAt(time)
@@ -236,12 +255,18 @@ private fun ExposureCell(
         starts -> stringResource(Res.string.timeline_key, time + 1)
         else -> stringResource(Res.string.timeline_held, time + 1, key.time + 1)
     }
-    val highlight = if (current) {
-        Modifier.background(colors.accent.copy(.14f)).border(1.dp, colors.accent)
-    } else Modifier
+    val marked = key != null && selection?.contains(key.time) == true
+    val highlight = when {
+        marked -> Modifier.background(colors.accent.copy(.25f))
+        current -> Modifier.background(colors.accent.copy(.14f))
+        else -> Modifier
+    }
     Box(
-        modifier.fillMaxHeight().then(highlight).semantics { contentDescription = "$layer · $description" }
-            .clickable(enabled, onClick = seek),
+        modifier.fillMaxHeight().then(highlight).then(if (current) Modifier.border(1.dp, colors.accent) else Modifier)
+            .semantics {
+                contentDescription = "$layer · $description"
+                if (selection != null) selected = marked
+            }.clickable(enabled && (selection == null || key != null), onClick = seek),
         contentAlignment = Alignment.Center,
     ) {
         if (key != null) {
@@ -249,6 +274,9 @@ private fun ExposureCell(
             val line = if (starts) Modifier.fillMaxWidth(.5f).align(Alignment.CenterEnd) else Modifier.fillMaxWidth()
             Box(line.height(3.dp).background(swatch.copy(if (beyondHold) .16f else .48f)))
             if (starts) Box(Modifier.size(11.dp).background(swatch, CircleShape))
+            if (marked && starts) {
+                Icon(Icons.Rounded.Check, null, Modifier.align(Alignment.TopEnd).size(13.dp), colors.text)
+            }
         }
     }
 }

@@ -22,6 +22,13 @@
     <string name="gallery_details_stack_count">Artworks</string>
     <string name="gallery_details_strokes">Total Strokes</string>
     <string name="gallery_details_time">Tracked Time</string>
+    <string name="gallery_badge_anim">Anim</string>
+    <string name="gallery_details_type_animation">Animation</string>
+    <string name="gallery_details_playback">Playback</string>
+    <plurals name="gallery_playback_frames">
+        <item quantity="one">%1$d frame · %2$d fps</item>
+        <item quantity="other">%1$d frames · %2$d fps</item>
+    </plurals>
     <string name="gallery_details_type_artwork">Artwork</string>
     <string name="gallery_details_type_stack">Stack</string>
     <string name="gallery_dialog_choose_cover_title">Choose Stack Cover</string>

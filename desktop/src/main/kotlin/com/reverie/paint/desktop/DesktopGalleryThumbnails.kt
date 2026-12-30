@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import com.reverie.paint.desktop.files.readRecentPreview
+import com.reverie.paint.studio.home.ArtworkAnimation
 import com.reverie.paint.studio.home.HomeArtwork
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -23,7 +24,9 @@ internal class DesktopGalleryThumbnails(
     private val maxEntries: Int = 48, // 48 RGBA previews at 384 × 384 occupy at most 27 MiB.
     private val read: (File) -> ImageBitmap? = { readRecentPreview(it)?.image },
 ) {
-    private data class Entry(val modified: Long, val size: Long, val image: ImageBitmap)
+    private data class Entry(
+        val modified: Long, val size: Long, val animation: ArtworkAnimation?, val image: ImageBitmap,
+    )
 
     private val entries = LinkedHashMap<File, Entry>(maxEntries, .75f, true)
     val previewIo = Dispatchers.IO.limitedParallelism(2)
@@ -50,14 +53,18 @@ internal class DesktopGalleryThumbnails(
     @Composable
     fun thumbnail(item: HomeArtwork): ImageBitmap? {
         val request = generation
-        return key(this, item.key, item.modified, item.fileSize, request) {
+        return key(this, item.key, item.modified, item.fileSize, item.animation, request) {
             val file = remember { File(item.key).absoluteFile.normalize() }
-            val hit = remember { entries[file]?.takeIf { it.modified == item.modified && it.size == item.fileSize } }
+            val hit = remember {
+                entries[file]?.takeIf {
+                    it.modified == item.modified && it.size == item.fileSize && it.animation == item.animation
+                }
+            }
             hit?.image ?: produceState<ImageBitmap?>(null) {
                 val image = withContext(previewIo) { read(file) } ?: return@produceState
                 // A refresh or successful overwrite can precede disposal of this card's coroutine.
                 if (request != generation) return@produceState
-                entries[file] = Entry(item.modified, item.fileSize, image)
+                entries[file] = Entry(item.modified, item.fileSize, item.animation, image)
                 if (entries.size > maxEntries) entries.remove(entries.keys.first())
                 value = image
             }.value

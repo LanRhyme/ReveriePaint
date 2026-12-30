@@ -12,6 +12,7 @@ endif()
 add_library(reverie_desktop SHARED
     DesktopRaster.cpp
     DesktopTimeline.cpp
+    DesktopTimelineBatch.cpp
     DesktopLayerComps.cpp
     DesktopLayerTree.cpp
     DesktopKrita.cpp

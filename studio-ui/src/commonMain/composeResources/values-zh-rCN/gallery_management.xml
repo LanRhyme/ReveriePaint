@@ -22,6 +22,12 @@
     <string name="gallery_details_stack_count">收纳作品</string>
     <string name="gallery_details_strokes">笔画总数</string>
     <string name="gallery_details_time">绘制耗时</string>
+    <string name="gallery_badge_anim">动画</string>
+    <string name="gallery_details_type_animation">动画工程</string>
+    <string name="gallery_details_playback">播放</string>
+    <plurals name="gallery_playback_frames">
+        <item quantity="other">%1$d 帧 · %2$d 帧/秒</item>
+    </plurals>
     <string name="gallery_details_type_artwork">画作</string>
     <string name="gallery_details_type_stack">画集</string>
     <string name="gallery_dialog_choose_cover_title">选择画集封面</string>

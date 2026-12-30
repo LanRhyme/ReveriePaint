@@ -99,6 +99,16 @@ private:
 
 // Stable transfer values, shared with the desktop bridge.
 enum class TimelineAction { Enable, Blank, Duplicate, Remove, Move, Tag, Hold, Onion, Copy };
+enum class TimelineBatch {
+    Clear, Copy, Cut, Paste, Shift, Delete, Duplicate, AdjustExposure, SetDuration, RippleDelete, RippleDuration
+};
+
+// Keep both single and batch edits within the limits of RevpTimeline.kt.
+constexpr int MaxTimelineKeys = 4096;
+constexpr int MaxTimelineExposures = 10000;
+constexpr int MaxTimelineTime = 1000000;
+constexpr int MaxTimelineCycles = 64;
+constexpr int MaxCyclePlays = 99;
 
 struct RasterKey {
     int time;
@@ -111,7 +121,16 @@ struct RasterTrack {
     int lastHold = 1;
     bool onion = false;
     const RasterKey *frameAt(int time) const;
+    std::vector<RasterKey>::iterator slot(int time);
 };
+
+struct TimelineCycle {
+    int startFrame, endFrame, plays;
+    bool operator==(const TimelineCycle &other) const {
+        return startFrame == other.startFrame && endFrame == other.endFrame && plays == other.plays;
+    }
+};
+using TimelineCycles = std::vector<TimelineCycle>;
 
 struct AnimationSettings {
     int fps = 12;
@@ -119,6 +138,12 @@ struct AnimationSettings {
     int last = 0;
     int current = 0;
     bool custom = false;
+    // Document-wide inclusive ranges. Share the immutable list across strokes and history.
+    std::shared_ptr<const TimelineCycles> cycles = {};
+    const TimelineCycles &cycleList() const {
+        static const TimelineCycles empty;
+        return cycles ? *cycles : empty;
+    }
 };
 
 // Wire values are shared with LayerNode.kt. Children precede their parent in bottom-first order.
@@ -427,14 +452,18 @@ public:
     const Document *stagedTimeline() const { return m_timeline ? &m_timeline->m_current : nullptr; }
     bool stageTimelineKey(int index, int time, int tag, int lastHold, bool onion,
                           std::shared_ptr<const Raster> image);
-    bool installTimeline(int fps, int first, int last, int current, bool custom);
+    bool installTimeline(int fps, int first, int last, int current, bool custom, TimelineCycles cycles);
     void releaseTimeline() { m_timeline.reset(); }
     bool seekTimeline(int time);
     // A tool preference, independent of the document and its undo history.
     bool setAutoKeyframes(bool enabled);
     bool renderTimelineAt(int time, int width, int height, const WriteRow &write);
     bool editTimeline(int64_t revision, int64_t layerId, TimelineAction action, int time, int value);
+    bool editTimelineKeys(int64_t revision, int64_t layerId, TimelineBatch action,
+                          const std::vector<int> &times, int value);
+    bool hasTimelineClipboard() const;
     bool setTimelineSettings(int64_t revision, int fps, int first, int last, bool custom);
+    bool setTimelineCycles(int64_t revision, TimelineCycles cycles);
     bool renderLayerComp(int64_t revision, const std::vector<LayerCompState> &states, const WriteRow &write);
     bool setReferenceLayer(int64_t id, bool enabled, std::u16string uuid);
     bool setLayerColorLabel(int index, int label);
@@ -870,6 +899,8 @@ private:
     std::unique_ptr<FillPreview> m_fill;
     std::unique_ptr<DesktopRaster> m_scratch;
     std::unique_ptr<DesktopRaster> m_timeline;
+    // One independent cel, shared until either the source or destination is edited.
+    std::optional<RasterKey> m_timelineClipboard;
     // Populated only on the detached renderer during a streaming archive import.
     std::vector<RasterTrack> m_stagedTracks;
     Document m_current;

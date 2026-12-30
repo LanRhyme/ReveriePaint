@@ -168,6 +168,7 @@ fun HomeDashboard(
                         onContinueProject = { item, bounds -> if (!editing) onOpen(item, bounds) },
                         onStartNew = { if (!editing) onNew() },
                         formatDuration = ::dashboardDuration,
+                        badges = { if (hero?.animation != null) AnimationBadge() },
                     )
                     HomeCardId.DAILY_QUOTE -> DailyQuoteTile(
                         colors, null, dailyQuotes, chinese, today.toString(), editing, onQuoteCopied,

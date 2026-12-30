@@ -18,15 +18,16 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
     private val baseEntries = limits.maxLayers + 16
     // At most one additional tile per layer. Tighten this after parsing the declared layer types.
     private val maxEntries = baseEntries + limits.maxLayers + MAX_STORED_SELECTIONS
+    private val maxRevpEntries = maxEntries + MAX_REVP_KEYFRAMES + 1 // optional cycle asset
 
     fun open(file: File): ZipFile = openBoundedZip(file, maxEntries)
 
     /** Animation is opt-in. Existing static imports and overwrite checks retain their original limits. */
-    fun openRevp(file: File): ZipFile = openBoundedZip(file, maxEntries + MAX_REVP_KEYFRAMES)
+    fun openRevp(file: File): ZipFile = openBoundedZip(file, maxRevpEntries)
 
     fun readRevpProject(zip: ZipFile): RevpContents {
         val format = RasterFormat.REVP
-        val files = zip.manifestFiles(format, maxEntries + MAX_REVP_KEYFRAMES)
+        val files = zip.manifestFiles(format, maxRevpEntries)
         val contents = readRevp(zip, allowAnimation = true)
         val project = validateManifest(zip, format, files, contents.project, contents.timeline)
         return contents.copy(project = project)
@@ -73,7 +74,9 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
             }
         }
         val keys = timeline?.tracks?.sumOf { it.frames.size } ?: 0
-        if (zip.size() > baseEntries + selections.size + tileEntries + keys) fail(ProjectIssue.LIMIT)
+        val cycleEntries = if (!timeline?.cycles.isNullOrEmpty()) 1 else 0
+        if (cycleEntries != 0) valid(paths.add(REVP_CYCLE_PATH))
+        if (zip.size() > baseEntries + selections.size + tileEntries + keys + cycleEntries) fail(ProjectIssue.LIMIT)
         if (timeline != null) {
             if (project.editable) valid("mimetype" in files)
             // Check even hidden and out-of-range keys before the host starts a lazy preview.

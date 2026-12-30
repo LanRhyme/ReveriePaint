@@ -1,0 +1,18 @@
+<resources>
+    <string name="timeline_cycles">曝光循環段</string>
+    <string name="timeline_cycle_hint">播放與匯出時，只重複播放範圍內的部分，次數含首次</string>
+    <string name="timeline_cycle_plays">播放次數（2–99）</string>
+    <string name="timeline_cycle_less">減少一次播放</string>
+    <string name="timeline_cycle_more">增加一次播放</string>
+    <string name="timeline_cycle_existing">選擇現有循環段進行編輯（%1$d/64）</string>
+    <string name="timeline_cycle_item">第 %1$d–%2$d 幀 ×%3$d</string>
+    <string name="timeline_cycle_add">新增循環段</string>
+    <string name="timeline_cycle_delete">移除第 %1$d–%2$d 幀的循環段</string>
+    <string name="timeline_cycle_remove">移除此循環段？</string>
+    <string name="timeline_cycle_invalid">依序填寫起訖幀，播放次數為 2–99</string>
+    <string name="timeline_cycle_full">已有 64 個循環段，請先編輯或移除一段</string>
+    <string name="timeline_cycle_overlap">循環段不能重疊，請調整範圍或選擇現有循環段</string>
+    <string name="timeline_cycle_limit">計入重複後，每輪播放最多 10,000 幀</string>
+    <string name="timeline_cycle_length">每輪 %1$d 幀 · %2$s 秒</string>
+    <string name="timeline_cycle_position">播放進度 %1$d/%2$d · 每輪 %3$s 秒</string>
+</resources>

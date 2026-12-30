@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.document
 
+import com.reverie.paint.model.AnimationCycle
+import com.reverie.paint.model.AnimationCycleModel
+
 /** The layer snapshots in an animated archive represent a single instant, never a static import. */
 data class RevpContents(val project: RasterProject, val timeline: RasterTimeline?)
 
@@ -28,10 +31,19 @@ data class RasterTimeline(
     val ignoredAnnotations: Boolean = false,
     /** A custom interval stays fixed, even if it is one exposure or happens to match the engine default. */
     val customRange: Boolean = false,
+    val cycles: List<AnimationCycle> = emptyList(),
 ) {
     init {
         require(fps in 1..240 && first >= 0 && last >= first && current >= 0 && tracks.isNotEmpty())
         require(tracks.map { it.layer }.distinct().size == tracks.size)
+    }
+
+    /** One pass before any whole-sequence playback mode. Check again if an editor owns mutable lists. */
+    val playbackCount: Int get() = checkedPlaybackCount(first, last, cycles)
+
+    fun playbackTimes(): IntArray {
+        checkedPlaybackCount(first, last, cycles)
+        return AnimationCycleModel.expand(first, last, cycles)
     }
 
     /** Render the opening exposure even if the range starts in the middle of a hold. */
@@ -41,6 +53,23 @@ data class RasterTimeline(
             if (frame.time in first..last) add(frame.time)
         }
     }.sorted()
+}
+
+/** Check every cycle even outside the custom playback range. Only overlapping times consume exposures. */
+internal fun checkedPlaybackCount(first: Int, last: Int, cycles: List<AnimationCycle>): Int {
+    valid(first >= 0 && last >= first)
+    if (last > AnimationCycleModel.MAX_TIME || cycles.size > AnimationCycleModel.MAX_CYCLES) fail(ProjectIssue.LIMIT)
+    var previous = -1
+    for (cycle in cycles) {
+        valid(cycle.startFrame > previous && cycle.startFrame <= cycle.endFrame && cycle.plays >= 2)
+        if (cycle.endFrame > AnimationCycleModel.MAX_TIME || cycle.plays > AnimationCycleModel.MAX_PLAYS) {
+            fail(ProjectIssue.LIMIT)
+        }
+        previous = cycle.endFrame
+    }
+    val count = AnimationCycleModel.expandedLength(first, last, cycles)
+    if (count > AnimationCycleModel.MAX_EXPOSURES) fail(ProjectIssue.LIMIT)
+    return count.toInt()
 }
 
 /** Android pads row and time to minimum widths. A mask or reserved paper can shift every later path. */

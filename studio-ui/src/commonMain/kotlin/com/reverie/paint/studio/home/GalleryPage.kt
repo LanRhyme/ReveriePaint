@@ -557,6 +557,7 @@ private fun GalleryTile(
             isMergeTarget = artworkHover && drag.targets.ready, colors = colors, thumbnailScale = ContentScale.Crop,
             modifier = Modifier.galleryTiltInput(item.key, card.tilt).onGloballyPositioned { press.thumbnail = it },
         ) {
+            if (item.animation != null) AnimationBadge(dense)
             if (isCover) GalleryBadge(
                 stringResource(Res.string.gallery_cover_badge), painterResource(Res.drawable.ic_image),
                 Color(0xFF141418).copy(alpha = .68f), Color.White, Color.White.copy(alpha = .16f), dense,

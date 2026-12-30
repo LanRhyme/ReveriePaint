@@ -46,7 +46,7 @@ private class AnimationTransfer(
         }
     }
 
-    fun frame(key: RasterKeyframe): IntArray {
+    private inline fun <T> consume(read: () -> T): T {
         task.checkActive()
         // Once native upload has completed, retain only playhead planes awaiting verification.
         if (count == 0) {
@@ -54,10 +54,20 @@ private class AnimationTransfer(
             data.masks.fill(null)
             data.selectionMasks.fill(ByteArray(0))
         }
+        val result = read()
+        task.report(++count, total)
+        return result
+    }
+
+    fun frame(key: RasterKeyframe): IntArray = consume {
         val pixels = reader.readFrame(key.path) { if (!it) writable = false }
         exposures.remove(key.path)?.let { valid(it.contentEquals(pixels)) }
-        task.report(++count, total)
-        return pixels
+        pixels
+    }
+
+    fun verify(key: RasterKeyframe) {
+        if (key.path in exposures) frame(key)
+        else consume { writable = reader.verifyFrame(key.path) && writable }
     }
 
     fun finish() {
@@ -84,9 +94,11 @@ internal fun installAnimation(
 }
 
 /** Gallery and overwrite checks share the same playhead and PNG checks as installation. */
-internal fun verifyAnimation(zip: ZipFile, project: RasterProject, timeline: RasterTimeline): Boolean {
-    val check = AnimationTransfer(zip, project, timeline, TimelineTask())
-    for (track in timeline.tracks) for (key in track.frames) check.frame(key)
+internal fun verifyAnimation(
+    zip: ZipFile, project: RasterProject, timeline: RasterTimeline, task: TimelineTask = TimelineTask(),
+): Boolean {
+    val check = AnimationTransfer(zip, project, timeline, task)
+    for (track in timeline.tracks) for (key in track.frames) check.verify(key)
     check.finish()
     return check.writable
 }

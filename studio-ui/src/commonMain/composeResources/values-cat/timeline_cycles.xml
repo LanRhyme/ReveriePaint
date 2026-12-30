@@ -1,0 +1,18 @@
+<resources>
+    <string name="timeline_cycles">曝光循环段喵</string>
+    <string name="timeline_cycle_hint">播放和导出只重复范围里的部分，第一遍也算喵</string>
+    <string name="timeline_cycle_plays">播放几遍（2–99）</string>
+    <string name="timeline_cycle_less">少播一遍喵</string>
+    <string name="timeline_cycle_more">多播一遍喵</string>
+    <string name="timeline_cycle_existing">选一段来改喵（%1$d/64）</string>
+    <string name="timeline_cycle_item">第 %1$d–%2$d 帧 ×%3$d</string>
+    <string name="timeline_cycle_add">再加一段喵</string>
+    <string name="timeline_cycle_delete">拿走第 %1$d–%2$d 帧的循环段喵</string>
+    <string name="timeline_cycle_remove">拿走这段循环吗喵？</string>
+    <string name="timeline_cycle_invalid">起止帧要顺着填，播放 2–99 遍喵</string>
+    <string name="timeline_cycle_full">已经有 64 段了，先改一段或拿走一段喵</string>
+    <string name="timeline_cycle_overlap">循环段挤在一起啦，改改范围或选已有的一段喵</string>
+    <string name="timeline_cycle_limit">算上重复，每轮最多播放 10,000 帧喵</string>
+    <string name="timeline_cycle_length">一轮 %1$d 帧 · %2$s 秒喵</string>
+    <string name="timeline_cycle_position">播到 %1$d/%2$d · 一轮 %3$s 秒喵</string>
+</resources>

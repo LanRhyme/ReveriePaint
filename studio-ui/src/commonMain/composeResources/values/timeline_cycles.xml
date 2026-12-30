@@ -1,0 +1,18 @@
+<resources>
+    <string name="timeline_cycles">Exposure cycles</string>
+    <string name="timeline_cycle_hint">Playback and export repeat the part inside the playback range. The first pass counts.</string>
+    <string name="timeline_cycle_plays">Total plays (2–99)</string>
+    <string name="timeline_cycle_less">Play one fewer time</string>
+    <string name="timeline_cycle_more">Play one more time</string>
+    <string name="timeline_cycle_existing">Select a cycle to edit (%1$d/64)</string>
+    <string name="timeline_cycle_item">Frames %1$d–%2$d ×%3$d</string>
+    <string name="timeline_cycle_add">New cycle</string>
+    <string name="timeline_cycle_delete">Remove cycle on frames %1$d–%2$d</string>
+    <string name="timeline_cycle_remove">Remove this cycle?</string>
+    <string name="timeline_cycle_invalid">Enter frames in order and a play count from 2 to 99.</string>
+    <string name="timeline_cycle_full">This project already has 64 cycles. Edit or remove one first.</string>
+    <string name="timeline_cycle_overlap">Cycles cannot overlap. Adjust the range or select an existing cycle.</string>
+    <string name="timeline_cycle_limit">One pass including repeats can contain up to 10,000 frames.</string>
+    <string name="timeline_cycle_length">One pass · %1$d frames · %2$s s</string>
+    <string name="timeline_cycle_position">Playback %1$d/%2$d · One pass %3$s s</string>
+</resources>

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.document
 
+import com.reverie.paint.model.AnimationCycle
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.util.zip.ZipOutputStream
@@ -126,6 +127,53 @@ class RevpTimelineSaveTest {
             assertTrue(explicit.customRange)
             assertEquals(range, explicit.first..explicit.last)
         }
+    }
+
+    @Test fun cyclesRoundTripInAndroidResourceFormatAndClearingRemovesBothBindings() {
+        val cycles = listOf(AnimationCycle(7, 8, 2), AnimationCycle(15, 1_000_000, 3))
+        write(timeline = clip.copy(first = 0, last = 100, cycles = cycles))
+        val restored = codec.openRevp(file).use { zip ->
+            val assets = assertNotNull(RevpManifest.read(zip)).json.getJSONArray("assets")
+            assertEquals(1, assets.length())
+            assertEquals("reverie.anim.cycles", assets.getString(0))
+            assertEquals("7,8,2;15,1000000,3", zip.readEntry("assets/reverie.anim.cycles").decodeToString())
+            val (project, timeline) = codec.readRevpProject(zip)
+            assertTrue(project.editable)
+            assertFailsWith<ProjectFormatException> { codec.readManifest(zip, RasterFormat.REVP) }
+            assertNotNull(timeline)
+        }
+        assertEquals(cycles, restored.cycles)
+        assertEquals(7..15, restored.first..restored.last)
+        assertContentEquals(intArrayOf(7, 8, 7, 8, 9, 10, 11, 12, 13, 14, 15, 15, 15), restored.playbackTimes())
+        write(timeline = restored.copy(cycles = emptyList()))
+        codec.openRevp(file).use { zip ->
+            assertFalse(assertNotNull(RevpManifest.read(zip)).json.has("assets"))
+            assertNull(zip.getEntry("assets/reverie.anim.cycles"))
+            assertEquals(restored.copy(cycles = emptyList()), codec.readRevpProject(zip).timeline)
+        }
+    }
+
+    @Test fun checkAllCyclesAndExpandedPlaybackBudgetBeforeWritingAnyEntry() {
+        val first = AnimationCycle(0, 1, 2)
+        val second = AnimationCycle(2, 3, 2)
+        for (bad in listOf(
+            listOf(second, first), listOf(first, first), listOf(first, second.copy(startFrame = 1)),
+            listOf(first.copy(startFrame = -1)), listOf(second.copy(endFrame = 1)),
+            listOf(first.copy(plays = 1)), listOf(second.copy(plays = 100)), listOf(second.copy(endFrame = 1_000_001)),
+            List(65) { AnimationCycle(it, it, 2) },
+        )) {
+            rejectWrite(clip.copy(cycles = bad))
+        }
+        val many = List(64) { AnimationCycle(999_937 + it, 999_937 + it, 99) }
+        write(timeline = clip.copy(cycles = many))
+        assertEquals(many, read().timeline?.cycles)
+        val limit = clip.copy(first = 0, last = 9997, customRange = true, cycles = listOf(first))
+        write(timeline = limit)
+        assertEquals(10_000, assertNotNull(read().timeline).playbackCount)
+        assertEquals(ProjectIssue.LIMIT, rejectWrite(limit.copy(last = 9998)))
+        // A stale narrow interval must not bypass the recalculated automatic range.
+        val longTrack = RasterTrack(0, listOf(RasterKeyframe(0)), lastHold = 9999)
+        assertEquals(ProjectIssue.LIMIT, rejectWrite(clip.copy(tracks = listOf(longTrack), cycles = listOf(first))))
     }
 
     @Test fun lastPhysicalRowCanEqualLogicalLimitAndSixDigitTimesAreNotTruncated() {

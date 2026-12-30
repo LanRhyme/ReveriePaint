@@ -45,6 +45,7 @@ import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.create.TemplateDetails
+import com.reverie.paint.studio.home.ArtworkAnimation
 import com.reverie.paint.studio.home.HomeArtwork
 import com.reverie.paint.studio.resources.Res
 import com.reverie.paint.studio.resources.template_save_success
@@ -259,6 +260,61 @@ class DesktopSessionTest {
         assertEquals(0, pixel(32, 45))
     }
 
+    private fun timelineEdit(request: TimelineEdit) {
+        // Exclusive timeline commands already own the busy flag, so settled() cannot enqueue another barrier.
+        if (request is TimelineEdit.Seek) return edit { editTimeline(request) }
+        event { assertNotNull(state.animation.onEdit).invoke(request) }
+        waitForIo()
+        assertNull(session.error)
+    }
+
+    @Test
+    fun timelineClipboardFollowsTheActiveDocumentAndBatchesUndoAsOneEdit() {
+        event { session.create(140, 72, transparent = true, animation = true) }
+        waitForIo()
+        fun timeline() = assertNotNull(state.animation.timeline)
+        fun apply(action: TimelineBatch, vararg times: Int, value: Int = 0) {
+            val layer = assertNotNull(state.document.current).id
+            timelineEdit(TimelineEdit.Batch(layer, action, times.toList(), value))
+        }
+        edit {
+            state.color = Color.Red
+            down(31f, 31f, 1f, StudioTool.Brush)
+            up()
+        }
+        val ink = pixel(31, 31)
+        assertNotEquals(0, ink)
+        val saved = File(directory, "clipboard.revp")
+        event { session.save(saved) }
+        waitForIo()
+        assertNull(session.error)
+        assertFalse(state.animation.hasClipboard)
+        apply(TimelineBatch.Copy, 0)
+        assertTrue(state.animation.hasClipboard)
+        assertFalse(state.document.modified)
+        edit { command(Command.AddLayer) }
+        edit { layer(LayerEdit.Show(0, false)) }
+        assertEquals(0, pixel(31, 31))
+        apply(TimelineBatch.Paste, 4)
+        assertEquals(2, timeline().tracks.size)
+        edit { editTimeline(TimelineEdit.Seek(4)) }
+        assertEquals(ink, pixel(31, 31))
+        apply(TimelineBatch.Duplicate, 0, 4)
+        val duplicated = timeline().tracks.last().frames
+        assertEquals(4, duplicated.size)
+        edit { command(Command.Undo) }
+        assertEquals(listOf(0, 4), timeline().tracks.last().frames.map { it.time })
+        edit { command(Command.Redo) }
+        assertEquals(duplicated, timeline().tracks.last().frames)
+        assertTrue(state.animation.hasClipboard)
+        event { session.open(saved) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(1, timeline().tracks.size)
+        assertFalse(state.animation.hasClipboard)
+        assertEquals(ink, pixel(31, 31))
+    }
+
     @Test
     fun newAnimationStartsOnOneCleanKeyAndNeverUsesPaperAsItsTrack() {
         for (transparent in listOf(false, true)) {
@@ -288,11 +344,7 @@ class DesktopSessionTest {
     fun animationEditingKeepsExposureHistoryAndRestoresTheCompleteProject() {
         val project = File(directory, "animation.revp")
         val layer = assertNotNull(state.document.current).id
-        fun change(change: TimelineEdit) {
-            event { assertNotNull(state.animation.onEdit).invoke(change) }
-            waitForIo()
-            assertNull(session.error)
-        }
+        fun change(change: TimelineEdit) = timelineEdit(change)
         fun go(time: Int) {
             edit { editTimeline(TimelineEdit.Seek(time)) }
             assertEquals(time, state.animation.timeline?.current)
@@ -403,6 +455,13 @@ class DesktopSessionTest {
         waitForIo()
         assertNull(session.error)
         assertEquals(saved, session.target)
+        val animation = ArtworkAnimation(6, 60)
+        assertEquals(animation, session.savedArtwork?.animation)
+        assertEquals(animation, readGalleryEntry(saved)?.animation)
+        for (file in listOf(android, saved)) {
+            val preview = runBlocking { controller.preview(RecentArtwork(file.path, file.name, "")) }
+            assertEquals(animation, preview?.animation)
+        }
         assertContentEquals(bytes, android.readBytes())
     }
 

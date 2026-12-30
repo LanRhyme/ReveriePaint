@@ -5,6 +5,8 @@ import androidx.compose.runtime.*
 import com.reverie.paint.document.RasterKeyframe
 import com.reverie.paint.document.RasterTimeline
 import com.reverie.paint.document.RasterTrack
+import com.reverie.paint.model.AnimationCycle
+import com.reverie.paint.model.AnimationCycleModel
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.AnimationPlaybackModel
 
@@ -15,6 +17,10 @@ sealed interface TimelineEdit {
         val layerId: Long, val action: TimelineAction, val time: Int, val value: Int = 0,
     ) : TimelineEdit
     data class Settings(val fps: Int, val first: Int, val last: Int, val custom: Boolean) : TimelineEdit
+    data class Cycles(val cycles: List<AnimationCycle>) : TimelineEdit
+    data class Batch(
+        val layerId: Long, val action: TimelineBatch, val times: List<Int>, val value: Int = 0,
+    ) : TimelineEdit
 }
 
 /** Explicit wire codes keep the host contract independent of toolbar order. */
@@ -22,9 +28,9 @@ enum class TimelineAction(val code: Int) {
     Enable(0), Blank(1), Duplicate(2), Remove(3), Move(4), Tag(5), Hold(6), Onion(7), Copy(8),
 }
 
-internal const val MAX_TIMELINE_TIME = 1_000_000
-internal const val MAX_TIMELINE_EXPOSURES = 10_000
-private const val MAX_TIMELINE_KEYS = 4096
+internal const val MAX_TIMELINE_TIME = AnimationCycleModel.MAX_TIME
+internal const val MAX_TIMELINE_EXPOSURES = AnimationCycleModel.MAX_EXPOSURES
+internal const val MAX_TIMELINE_KEYS = 4096
 
 @Stable
 class StudioAnimationState {
@@ -32,11 +38,24 @@ class StudioAnimationState {
     var timeline: RasterTimeline?
         get() = snapshot
         set(value) {
-            if (value == null) mode = AnimationPlaybackMode.LOOP
+            if (value == null) {
+                mode = AnimationPlaybackMode.LOOP
+                selection.exit()
+            }
             snapshot = value
         }
     var onEdit by mutableStateOf<((TimelineEdit) -> Unit)?>(null)
     var mode by mutableStateOf(AnimationPlaybackMode.LOOP)
+    var hasClipboard by mutableStateOf(false)
+    internal val selection = TimelineSelectionState()
+
+    /** Layer IDs can repeat across projects. Never carry a selection into a replacement document. */
+    fun clearSelection() = selection.exit()
+
+    /** Called by the host only after the edited track has been published. */
+    fun batchApplied(edit: TimelineEdit.Batch) {
+        selection.applied(edit, timeline)
+    }
 
     // The drawing preference survives changing projects. The host applies it before the first brush dab.
     var manualKeyframes by mutableStateOf(false)
@@ -130,7 +149,7 @@ internal class TimelineTools(private val document: StudioDocument, val timeline:
             first = minOf(first, other.frames.first().time)
             last = maxOf(last, other.frames.last().time + other.lastHold - 1)
         }
-        return last <= MAX_TIMELINE_TIME && last - first < MAX_TIMELINE_EXPOSURES
+        return last <= MAX_TIMELINE_TIME && timeline.fitsPlayback(first, last)
     }
 
     /** A pinned reference is a track property. Toggling it must not select the layer or move the playhead. */

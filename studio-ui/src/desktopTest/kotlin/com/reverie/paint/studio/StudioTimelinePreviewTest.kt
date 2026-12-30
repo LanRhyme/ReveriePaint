@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.*
 import com.reverie.paint.document.RasterKeyframe
 import com.reverie.paint.document.RasterTimeline
 import com.reverie.paint.document.RasterTrack
+import com.reverie.paint.model.AnimationCycle
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.AnimationPlaybackMode.*
 import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
@@ -137,5 +138,50 @@ class StudioTimelinePreviewTest {
             assertTrue(dismissed)
             verifyDrawing()
         }
+    }
+
+    @Test fun previewSliderSeeksAcrossCyclesWithoutDuplicatingTheSourceImages() {
+        val source = timeline.copy(cycles = listOf(AnimationCycle(7, 8, 2)))
+        val a = ImageBitmap(3, 2)
+        val b = ImageBitmap(3, 2)
+        val preview = TimelinePreview(source, listOf(a, a, b))
+        assertFailsWith<IllegalArgumentException> { TimelinePreview(source, listOf(a, a, a, a, b)) }
+        Panel(840, 750) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                TimelinePreviewDialog(state, preview, onDismiss = {}) { _, _ -> fail("Unexpected export") }
+            }
+        }.use { panel ->
+            panel.settleDialog()
+            panel.text(label(Res.string.timeline_cycle_position, 2, 5, "0.042"))
+            panel.adjust(0f..4f, 2f)
+            panel.text(label(Res.string.timeline_preview_position, 8L, 8L, 10L))
+            panel.text(label(Res.string.timeline_cycle_position, 3, 5, "0.042"))
+            panel.adjust(1f..240f, 50f)
+            panel.adjust(0f..4f, 4f)
+            panel.text(label(Res.string.timeline_preview_position, 10L, 8L, 10L))
+            panel.text(label(Res.string.timeline_cycle_position, 5, 5, "0.1"))
+            verifyDrawing()
+        }
+    }
+
+    @Test fun navigationShortcutsSeekExpandedOccurrencesInsideThePreview() {
+        val source = timeline.copy(cycles = listOf(AnimationCycle(7, 8, 2)))
+        val playback = TimelinePlayback(source)
+        val keys = PlaybackKeys(state, playback.cursor, playback.options)
+        fun press(key: Key) {
+            assertTrue(keys.handle(KeyEvent(key, KeyEventType.KeyDown)))
+            assertTrue(keys.handle(KeyEvent(key, KeyEventType.KeyUp)))
+        }
+        press(Key.F3)
+        assertEquals(4, playback.cursor.position)
+        assertEquals(9, playback.time)
+        press(Key.Comma)
+        assertEquals(8, playback.time)
+        press(Key.Comma)
+        assertEquals(7, playback.time)
+        assertEquals(2, playback.cursor.position)
+        press(Key.F2)
+        assertEquals(0, playback.cursor.position)
+        verifyDrawing()
     }
 }

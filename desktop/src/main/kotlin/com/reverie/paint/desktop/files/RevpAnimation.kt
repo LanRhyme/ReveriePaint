@@ -25,7 +25,10 @@ internal class TimelineSource(
 internal class TimelineCancelled : Exception()
 
 /** Report at most one UI update per percent, but check cancellation at every decode and render. */
-internal class TimelineTask(private val publish: (Int, Int) -> Unit = { _, _ -> }) {
+internal class TimelineTask(
+    private val stopRequested: () -> Boolean = { false },
+    private val publish: (Int, Int) -> Unit = { _, _ -> },
+) {
     @Volatile private var cancelled = false
     private var lastPercent = -1
 
@@ -34,7 +37,7 @@ internal class TimelineTask(private val publish: (Int, Int) -> Unit = { _, _ -> 
     }
 
     fun checkActive() {
-        if (cancelled) throw TimelineCancelled()
+        if (cancelled || stopRequested()) throw TimelineCancelled()
     }
 
     fun report(done: Int, total: Int) {
@@ -55,7 +58,7 @@ internal fun LayerReader.checkFrames(
     for (track in timeline.tracks) for (frame in track.frames) {
         if (frame.path in visited) continue
         task.checkActive()
-        readFrame(frame.path)
+        verifyFrame(frame.path)
     }
 }
 
@@ -159,11 +162,11 @@ internal fun previewProjectTimeline(task: TimelineTask): ProjectTimeline = fileI
 }
 
 private fun RasterTimeline.order(mode: AnimationPlaybackMode): IntArray {
-    val count = last - first + 1
-    val reverse = if (mode == AnimationPlaybackMode.PING_PONG) maxOf(0, count - 2) else 0
-    return IntArray(count + reverse) { i ->
-        if (i < count) first + i else last - 1 - (i - count)
-    }
+    // Repeat the designated intervals before mirroring. The turnarounds each occur once.
+    val forward = playbackTimes()
+    if (mode != AnimationPlaybackMode.PING_PONG || forward.size < 3) return forward
+    val size = forward.size * 2 - 2
+    return IntArray(size) { i -> forward[if (i < forward.size) i else size - i] }
 }
 
 /** Project playback observes the complete layer stack without seeking the editor or growing history. */

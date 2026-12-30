@@ -379,6 +379,7 @@ class StudioState {
                 layerHit.dismiss()
                 canvasMenu.dismissAll()
             }
+            if (snapshot.current?.id != value.current?.id) animation.clearSelection()
             if (value.width <= 0) zenMode = false
             snapshot = value
             typography.syncLayer()
@@ -1037,7 +1038,7 @@ class StudioState {
         } else document.independentFrames && document.layers.any { it.visible }
         Command.Animation, Command.CyclePlayback -> if (animation.timeline != null) timelineReady()
             else document.independentFrames && document.layers.any { it.visible }
-        Command.PlayPause -> animation.timeline?.let { timelineReady() && it.first < it.last }
+        Command.PlayPause -> animation.timeline?.let { timelineReady() && it.playbackCount > 1 }
             ?: (FrameSequence.from(document, flipbook.pin).layers.size > 1)
         Command.FirstFrame, Command.LastFrame, Command.PreviousFrame, Command.NextFrame ->
             if (animation.timeline != null) timelineReady() && animation.destination(command) != null

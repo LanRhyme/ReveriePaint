@@ -68,7 +68,7 @@ class Flipbook(val sequence: FrameSequence, val frames: List<ImageBitmap>) {
 
 private val RasterTimeline.exposures get() = last.toLong() - first + 1
 
-/** One reference per exposure. Held frames share the bitmap prepared on the engine thread. */
+/** One reference per physical frame. Holds and cycles reuse the bitmap prepared on the engine thread. */
 class TimelinePreview(val timeline: RasterTimeline, val frames: List<ImageBitmap>) {
     init {
         require(frames.size.toLong() == timeline.exposures)
@@ -77,12 +77,16 @@ class TimelinePreview(val timeline: RasterTimeline, val frames: List<ImageBitmap
 }
 
 /** Scoped to one dialog. Never bind an imported timeline to the open drawing's flipbook settings. */
-internal class TimelinePlayback(timeline: RasterTimeline) {
+internal class TimelinePlayback(val timeline: RasterTimeline) {
+    private val times = timeline.playbackTimes()
     val options = FlipbookOptions(240, timeline.fps)
-    val cursor = PlaybackCursor(timeline.exposures.toInt()).apply {
-        // Open paused on the saved pose, clamped to the custom playback range.
-        jump(timeline.current.coerceIn(timeline.first, timeline.last) - timeline.first)
+    val cursor = PlaybackCursor(times.size).apply {
+        // A repeated pose opens on its first occurrence, clamped to the custom playback range.
+        jump(times.indexOf(timeline.current.coerceIn(timeline.first, timeline.last)))
     }
+    val time get() = times[cursor.position]
+    val frameIndex get() = time - timeline.first
+    val repeated = times.size.toLong() > timeline.exposures
 }
 
 /** Keep preview shortcuts local. Seeking a snapshot must never change the active paint layer. */

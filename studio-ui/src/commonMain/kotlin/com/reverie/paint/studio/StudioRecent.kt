@@ -21,13 +21,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.studio.home.AnimationBadge
+import com.reverie.paint.studio.home.ArtworkAnimation
+import com.reverie.paint.studio.home.playbackLabel
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
 /** The host supplies a stable identifier, display labels and a bounded preview loader. */
 data class RecentArtwork(val key: String, val name: String, val location: String)
-data class ArtworkPreview(val image: ImageBitmap?, val width: Int, val height: Int, val layers: Int?)
+data class ArtworkPreview(
+    val image: ImageBitmap?, val width: Int, val height: Int, val layers: Int?, val animation: ArtworkAnimation? = null,
+)
 
 @Composable
 fun StudioRecentDialog(
@@ -101,6 +106,7 @@ internal fun RecentGrid(
                             entry.key !in previews -> RevoCircularProgressIndicator(modifier = Modifier.size(24.dp))
                             else -> Icon(Icons.Rounded.Image, null, Modifier.size(36.dp), tint = colors.subText)
                         }
+                        if (preview?.animation != null) AnimationBadge()
                     }
                     Row(
                         Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 4.dp),
@@ -124,6 +130,12 @@ internal fun RecentGrid(
                         metadata, Modifier.padding(horizontal = 10.dp), colors.subText, fontSize = 12.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
+                    preview?.animation?.let {
+                        Text(
+                            it.playbackLabel(), Modifier.padding(horizontal = 10.dp), colors.subText,
+                            fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Text(
                         entry.location, Modifier.padding(start = 10.dp, end = 10.dp, top = 3.dp, bottom = 10.dp),
                         colors.subText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,

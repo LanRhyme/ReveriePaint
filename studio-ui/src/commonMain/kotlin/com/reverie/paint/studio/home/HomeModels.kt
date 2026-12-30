@@ -5,7 +5,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import com.reverie.paint.document.RasterTimeline
 import top.reverienook.revo.ui.RevoTheme
+
+/** Compact gallery metadata. Keep no keyframe paths, image planes or animation proxies in the index. */
+@Immutable
+data class ArtworkAnimation(val frames: Int, val fps: Int)
+
+/** Playback includes holds and uses the selected range even if there are keys outside it. */
+fun RasterTimeline.artworkAnimation() = ArtworkAnimation(playbackCount, fps)
 
 @Immutable
 data class HomeArtwork(
@@ -21,6 +29,7 @@ data class HomeArtwork(
     val fileSize: Long = 0,
     val created: Long = 0,
     val dpi: Int? = null,
+    val animation: ArtworkAnimation? = null,
 )
 
 /** "Continue creating" follows file modification time, independent of gallery sort and open order. */

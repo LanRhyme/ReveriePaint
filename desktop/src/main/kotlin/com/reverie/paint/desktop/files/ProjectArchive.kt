@@ -113,7 +113,7 @@ private fun decodeProject(zip: ZipFile, format: RasterFormat, source: RasterProj
     return data to OpenedDocument(editable, project.metadata, project.importedClonePixels)
 }
 
-/** Only interactive opens can display a timeline. Imports, recovery and overwrite checks remain static. */
+/** Desktop animations can reopen for editing or recovery. Only interactive opens can preview Android timelines. */
 internal fun openForDisplay(
     version: FileVersion, task: TimelineTask = TimelineTask(), editCopy: TimelineSource? = null,
     recovery: Boolean = false,
@@ -185,18 +185,21 @@ internal fun importLayeredImage(file: File): Int? {
 }
 
 /** On the engine worker for backend capabilities. Decode one file without installing its layers. */
-internal fun checkGalleryDocument(file: File): Unit = fileIO(FileError.DAMAGED) {
+internal fun checkGalleryDocument(file: File, task: TimelineTask = TimelineTask()): Unit = fileIO(FileError.DAMAGED) {
+    task.checkActive()
     checkFileSize(file)
     when (val ext = file.extension.lowercase()) {
         in DocumentFiles.imageExtensions -> readRaster(file).flush()
         "psd", "kra" -> decodeLayeredImage(file)
         "revp" -> archiveCodec.openRevp(file).use { zip ->
             val (project, timeline) = archiveCodec.readRevpProject(zip)
-            if (timeline != null && project.editable) {
-                verifyAnimation(zip, project, timeline)
-            } else {
-                decodeProject(zip, RasterFormat.REVP, project)
-                if (timeline != null) LayerReader(zip, RasterFormat.REVP, project).checkFrames(timeline)
+            when {
+                timeline == null -> decodeProject(zip, RasterFormat.REVP, project)
+                project.editable -> verifyAnimation(zip, project, timeline, task)
+                else -> {
+                    supported(project.document.layers.all { it.blendMode in Core.BLEND_MODES })
+                    LayerReader(zip, RasterFormat.REVP, project).verifyPreview(timeline, task)
+                }
             }
         }
         else -> {
@@ -239,9 +242,18 @@ internal class LayerReader(private val zip: ZipFile, private val format: RasterF
     private val revp = format == RasterFormat.REVP
 
     /** With no transfer target, verify that replacing an existing archive will not destroy unreadable data. */
-    fun read(target: ProjectTransfer?, checkActive: () -> Unit = {}): Boolean {
+    fun read(target: ProjectTransfer?, checkActive: () -> Unit = {}): Boolean =
+        readLayers(target, checkActive, overwrite = target == null)
+
+    /** Android previews must validate the whole archive, even though it cannot be overwritten. */
+    fun verifyPreview(timeline: RasterTimeline, task: TimelineTask) {
+        readLayers(null, task::checkActive, overwrite = false)
+        checkFrames(timeline, task = task)
+    }
+
+    private fun readLayers(target: ProjectTransfer?, checkActive: () -> Unit, overwrite: Boolean): Boolean {
         val selections = project.selectionSources
-        checkCanvas(width, height, project.document.planeCount, if (target == null) 0 else selections.size)
+        checkCanvas(width, height, project.document.planeCount, if (overwrite) 0 else selections.size)
         var writable = project.editable
         if (project.syntheticPaper) {
             layerInput(RasterFormat.REVP.layerPath(0)).use {
@@ -284,20 +296,16 @@ internal class LayerReader(private val zip: ZipFile, private val format: RasterF
                 // Verify the declared background even when only checking an overwrite destination.
                 val existingPaper = revp && index == 0 && project.editable && !project.syntheticPaper
                 writable = input.checkPng(width, height, reservedPaper = existingPaper) && writable
-                if (target == null && node.paint && !existingPaper && index !in cloneSources) {
-                    if (!writable) return false
-                    // Chunk CRCs alone cannot tell us whether IDAT contains a decodable zlib stream.
-                    // Read every scanline from the same in-memory PNG but retain just one column.
-                    withImageReader(input, png = true) { reader, w, _ ->
-                        val params = reader.defaultReadParam.apply { setSourceSubsampling(w, 1, 0, 0) }
-                        reader.read(0, params)
-                    }
+                val visiblePaper = revp && !project.syntheticPaper && index == 0 && layer.visible
+                if (target == null && node.paint && !existingPaper && !visiblePaper && index !in cloneSources) {
+                    if (overwrite && !writable) return false
+                    verifyPixels(input)
                 } else {
                     val pixels = decodeLayer(input, source.x, source.y)
                     // A visible REVP background also enables a white projection in ReverieCore.
                     if (existingPaper) {
                         supported(pixels.all { it == -1 })
-                    } else if (revp && !project.syntheticPaper && index == 0 && layer.visible) {
+                    } else if (visiblePaper) {
                         supported(layer.opacity == 255 && pixels.all { it ushr 24 == 255 })
                     }
                     // Reject conflicting PNGs before installing or overwriting a project. The
@@ -362,6 +370,24 @@ internal class LayerReader(private val zip: ZipFile, private val format: RasterF
             for (x in 0 until width) valid(projection[y * width + x] == tile[row + x % w])
         }
         return tile
+    }
+
+    /** CRCs do not guarantee a decodable IDAT stream. Decode all scanlines but keep one column
+     * when there is no need to import or compare pixels. Still reject a nonempty Android sentinel. */
+    private fun verifyPixels(input: ImageInputStream) {
+        withImageReader(input, true, width, height) { reader, w, h ->
+            val sentinel = revp && (w != width || h != height)
+            if (sentinel) valid(w == 1 && h == 1)
+            val params = reader.defaultReadParam.apply { setSourceSubsampling(w, 1, 0, 0) }
+            val column = reader.read(0, params)
+            if (sentinel) valid(column.getRGB(0, 0) ushr 24 == 0)
+        }
+    }
+
+    fun verifyFrame(path: String): Boolean = layerInput(path).use { input ->
+        val replaceable = input.checkPng(width, height)
+        verifyPixels(input)
+        replaceable
     }
 
     /** Frame devices use the same Android empty-layer sentinel and full-canvas coordinates. */

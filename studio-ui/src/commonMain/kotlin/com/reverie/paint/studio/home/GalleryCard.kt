@@ -33,6 +33,19 @@ import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
 @Composable
+internal fun BoxScope.AnimationBadge(dense: Boolean = false) {
+    GalleryBadge(
+        stringResource(Res.string.gallery_badge_anim), painterResource(Res.drawable.ic_clock),
+        Color(0xFF141418).copy(alpha = .68f), Color.White, Color.White.copy(alpha = .16f), dense,
+        Modifier.align(Alignment.TopEnd).padding(6.dp),
+    )
+}
+
+@Composable
+internal fun ArtworkAnimation.playbackLabel(): String =
+    paintingPlural(Res.plurals.gallery_playback_frames, frames, frames, fps)
+
+@Composable
 fun GalleryArtworkFrame(
     thumb: ImageBitmap?,
     aspect: Float,

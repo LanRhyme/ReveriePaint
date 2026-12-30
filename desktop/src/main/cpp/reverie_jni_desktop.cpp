@@ -64,6 +64,22 @@ bool readLasso(JNIEnv *env, jintArray xy, std::vector<int32_t> &points)
     return !env->ExceptionCheck();
 }
 
+bool readTimelineCycles(JNIEnv *env, jintArray data, TimelineCycles &cycles)
+{
+    if (!data) return false;
+    const int length = env->GetArrayLength(data);
+    if (length % 3 || length > 3 * MaxTimelineCycles) return false;
+    if (!length) return true;
+    jint values[3 * MaxTimelineCycles];
+    env->GetIntArrayRegion(data, 0, length, values);
+    if (env->ExceptionCheck()) return false;
+    cycles.reserve(length / 3);
+    for (int i = 0; i < length; i += 3) {
+        cycles.push_back({int(values[i]), int(values[i + 1]), int(values[i + 2])});
+    }
+    return true;
+}
+
 int readLayerIndices(JNIEnv *env, jintArray indices, int *rows)
 {
     if (!indices) return -1;
@@ -1833,7 +1849,11 @@ JNIEXPORT jintArray BRIDGE(timelineData)(JNIEnv *env, jobject)
     const auto &a = *doc.animation;
     jintArray result = nullptr;
     const auto ok = edit([&] {
-        std::vector<jint> data{a.fps, a.first, a.last, a.current, a.custom ? 1 : 0};
+        const auto &cycles = a.cycleList();
+        std::vector<jint> data{a.fps, a.first, a.last, a.current, a.custom ? 1 : 0, int(cycles.size())};
+        for (const auto &cycle : cycles) {
+            data.insert(data.end(), {cycle.startFrame, cycle.endFrame, cycle.plays});
+        }
         for (int i = 0; i < int(doc.layers.size()); ++i) {
             const auto &track = doc.layers[i].track;
             if (!track) continue;
@@ -1880,10 +1900,14 @@ JNIEXPORT jboolean BRIDGE(stageTimelineKey)(JNIEnv *env, jobject, jint index, ji
     });
 }
 
-JNIEXPORT jboolean BRIDGE(installTimeline)(JNIEnv *, jobject, jint fps, jint first, jint last, jint current,
-                                          jboolean custom)
+JNIEXPORT jboolean BRIDGE(installTimeline)(JNIEnv *env, jobject, jint fps, jint first, jint last, jint current,
+                                          jboolean custom, jintArray data)
 {
-    return edit([&] { return g_core.installTimeline(fps, first, last, current, custom == JNI_TRUE); });
+    return edit([&] {
+        TimelineCycles cycles;
+        if (!readTimelineCycles(env, data, cycles)) return false;
+        return g_core.installTimeline(fps, first, last, current, custom == JNI_TRUE, std::move(cycles));
+    });
 }
 
 JNIEXPORT jboolean BRIDGE(setAutoKeyframes)(JNIEnv *, jobject, jboolean enabled)
@@ -1903,10 +1927,39 @@ JNIEXPORT jboolean BRIDGE(editTimeline)(JNIEnv *, jobject, jlong revision, jlong
     return edit([&] { return g_core.editTimeline(revision, layerId, TimelineAction(action), time, value); });
 }
 
+JNIEXPORT jboolean BRIDGE(hasTimelineClipboard)(JNIEnv *, jobject)
+{
+    return g_core.hasTimelineClipboard();
+}
+
+JNIEXPORT jboolean BRIDGE(editTimelineKeys)(JNIEnv *env, jobject, jlong revision, jlong layerId,
+                                            jint action, jintArray times, jint value)
+{
+    if (!times || action < int(TimelineBatch::Clear) || action > int(TimelineBatch::RippleDuration)) return JNI_FALSE;
+    const int count = env->GetArrayLength(times);
+    if (count < 1 || count > MaxTimelineKeys) return JNI_FALSE;
+    return edit([&] {
+        // The Windows JNI definition of jint is not always int.
+        std::vector<jint> input(count);
+        env->GetIntArrayRegion(times, 0, count, input.data());
+        if (env->ExceptionCheck()) return false;
+        const std::vector<int> offsets(input.begin(), input.end());
+        return g_core.editTimelineKeys(revision, layerId, TimelineBatch(action), offsets, value);
+    });
+}
+
 JNIEXPORT jboolean BRIDGE(setTimelineSettings)(JNIEnv *, jobject, jlong revision, jint fps, jint first, jint last,
                                               jboolean custom)
 {
     return edit([&] { return g_core.setTimelineSettings(revision, fps, first, last, custom == JNI_TRUE); });
+}
+
+JNIEXPORT jboolean BRIDGE(writeTimelineCycles)(JNIEnv *env, jobject, jlong revision, jintArray data)
+{
+    return edit([&] {
+        TimelineCycles cycles;
+        return readTimelineCycles(env, data, cycles) && g_core.setTimelineCycles(revision, std::move(cycles));
+    });
 }
 
 JNIEXPORT jboolean BRIDGE(renderTimelineAt)(JNIEnv *env, jobject, jint time, jintArray pixels, jint width, jint height)

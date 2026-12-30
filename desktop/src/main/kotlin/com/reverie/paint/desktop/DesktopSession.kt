@@ -56,6 +56,7 @@ import com.reverie.paint.model.symmetryTransforms
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.create.TemplateDetails
 import com.reverie.paint.studio.home.HomeArtwork
+import com.reverie.paint.studio.home.artworkAnimation
 import com.reverie.paint.studio.resources.*
 import java.awt.EventQueue
 import java.io.File
@@ -454,6 +455,7 @@ internal class DesktopSession(
             state.transformSelectionPending = false
             publishedDocument = null
             state.animation.timeline = null
+            state.animation.hasClipboard = false
             state.document = StudioDocument(0, 0, emptyList(), -1, false, false, false)
             state.layerComps = LayerComps()
             state.pigmentMixing = false
@@ -711,6 +713,7 @@ internal class DesktopSession(
         }
         val version = stats.version(info.revision)
         val timeline = Core.timeline()
+        val hasFrameClipboard = timeline != null && Core.hasTimelineClipboard()
         // Time changes can switch the pixels without changing the editable document revision.
         val oldTimeline = workerTimeline
         if (oldTimeline != null && timeline != null && oldTimeline.current != timeline.current &&
@@ -736,6 +739,7 @@ internal class DesktopSession(
         publish {
             if (reset) {
                 history.reset()
+                state.animation.clearSelection()
                 state.clearOverlayPanels()
                 state.lasso.clear()
                 state.measure.clear()
@@ -756,6 +760,7 @@ internal class DesktopSession(
             state.selectionMaskImage = selectionImage
             publishedDocument = doc
             state.animation.timeline = timeline
+            state.animation.hasClipboard = hasFrameClipboard
             state.animation.onionSkin = showOnion
             state.document = doc
             if (reset && timeline != null) state.showPanel(DockItem.TIMELINE)
@@ -1020,12 +1025,21 @@ internal class DesktopSession(
         }
     }
 
-    fun editTimeline(change: TimelineEdit) {
+    fun editTimeline(input: TimelineEdit) {
         val doc = publishedDocument ?: return
         if (drawing || state.busy || state.transformSelectionPending || state.lasso.active) return
-        val target = (change as? TimelineEdit.Seek)?.layerId
-        edit(exclusive = change !is TimelineEdit.Seek, selecting = target != null) {
-            when (change) {
+        val target = (input as? TimelineEdit.Seek)?.layerId
+        val request = when (input) {
+            is TimelineEdit.Batch -> input.copy(times = input.times.toList())
+            is TimelineEdit.Cycles -> input.copy(cycles = input.cycles.toList())
+            else -> input
+        }
+        edit(
+            exclusive = request !is TimelineEdit.Seek,
+            selecting = target != null,
+            onAccepted = { if (request is TimelineEdit.Batch) state.animation.batchApplied(request) },
+        ) {
+            when (val change = request) {
                 is TimelineEdit.Seek -> {
                     val index = target?.let { id -> workerDocument?.layers?.indexOfFirst { it.id == id } }
                     (index == null || index >= 0) && Core.seekTimeline(change.time) &&
@@ -1034,6 +1048,11 @@ internal class DesktopSession(
                 is TimelineEdit.Key -> doc === workerDocument && Core.editTimeline(
                     workerRevision, change.layerId, change.action.code, change.time, change.value,
                 )
+                is TimelineEdit.Batch -> doc === workerDocument && Core.editTimelineKeys(
+                    workerRevision, change.layerId, change.action.code, change.times.toIntArray(), change.value,
+                )
+                is TimelineEdit.Cycles -> doc === workerDocument &&
+                    Core.setTimelineCycles(workerRevision, change.cycles)
                 is TimelineEdit.Settings -> doc === workerDocument && Core.setTimelineSettings(
                     workerRevision, change.fps, change.first, change.last, change.custom,
                 )
@@ -1235,7 +1254,7 @@ internal class DesktopSession(
                         entry.path, entry.nameWithoutExtension, version.modifiedMillis ?: 0L,
                         info.width, info.height, info.layers.size, metadata.elapsedSeconds ?: 0,
                         entry.parentFile?.name.orEmpty(), metadata.strokeCount ?: 0, version.sizeBytes ?: 0,
-                        metadata.createdTime ?: 0L, metadata.dpi,
+                        metadata.createdTime ?: 0L, metadata.dpi, state.animation.timeline?.artworkAnimation(),
                     )
                     state.busy = false
                     rememberFile(file)

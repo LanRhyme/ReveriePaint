@@ -43,14 +43,14 @@ import java.io.File
 import java.util.TimeZone
 
 /** Use only files opened, saved or imported by the user. Never enumerate the last directory. */
-private fun readGalleryEntry(file: File): HomeArtwork? {
+internal fun readGalleryEntry(file: File): HomeArtwork? {
     if (!file.isFile) return null
     val modified = file.lastModified()
     val preview = readRecentPreview(file, metadataOnly = true)
     return HomeArtwork(
         file.path, file.nameWithoutExtension, modified, preview?.width ?: 0, preview?.height ?: 0,
         preview?.layers ?: 0, preview?.seconds ?: 0, file.parentFile?.name.orEmpty(), preview?.strokes ?: 0,
-        file.length(), preview?.created ?: 0L, preview?.dpi,
+        file.length(), preview?.created ?: 0L, preview?.dpi, preview?.animation,
     )
 }
 

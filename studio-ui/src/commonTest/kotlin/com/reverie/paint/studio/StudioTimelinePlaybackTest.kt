@@ -4,6 +4,7 @@ package com.reverie.paint.studio
 import com.reverie.paint.document.RasterKeyframe
 import com.reverie.paint.document.RasterTimeline
 import com.reverie.paint.document.RasterTrack
+import com.reverie.paint.model.AnimationCycle
 import com.reverie.paint.model.AnimationPlaybackMode.*
 import kotlin.test.*
 
@@ -52,5 +53,46 @@ class StudioTimelinePlaybackTest {
         assertEquals(12, book.fps)
         book.setSpeed(120)
         assertEquals(30, book.fps)
+    }
+
+    @Test fun cyclesSeekTheFirstMatchingPoseAndMapEveryPassToThePhysicalFrame() {
+        val cycles = listOf(AnimationCycle(2, 8, 3), AnimationCycle(20, 22, 99))
+        val expected = listOf(7, 8, 7, 8, 7, 8, 9)
+        for ((saved, index) in listOf(0 to 0, 7 to 0, 8 to 1, 9 to 6, 99 to 6)) {
+            val playback = TimelinePlayback(timeline.copy(current = saved, cycles = cycles))
+            assertTrue(playback.repeated)
+            assertFalse(playback.cursor.playing)
+            assertEquals(index, playback.cursor.position)
+            assertEquals(expected.size, playback.cursor.count)
+            expected.forEachIndexed { position, time ->
+                playback.cursor.jump(position)
+                assertEquals(time, playback.time)
+                assertEquals(time - 7, playback.frameIndex)
+            }
+        }
+    }
+
+    @Test fun pingPongReversesTheExpandedSequenceAndOnceStopsAtItsLastOccurrence() {
+        val source = timeline.copy(current = 7, cycles = listOf(AnimationCycle(8, 9, 2)))
+        val forward = listOf(7, 8, 9, 8, 9)
+        val playback = TimelinePlayback(source)
+        val cursor = playback.cursor
+        cursor.toggle(PING_PONG)
+        for (time in forward + listOf(8, 9, 8, 7)) {
+            assertEquals(time, playback.time)
+            cursor.advance(PING_PONG)
+        }
+        cursor.jump(0)
+        cursor.toggle(ONCE)
+        for (time in forward) {
+            assertTrue(cursor.playing)
+            assertEquals(time, playback.time)
+            cursor.advance(ONCE)
+        }
+        assertFalse(cursor.playing)
+        assertEquals(4, cursor.position)
+        cursor.toggle(LOOP)
+        cursor.advance(LOOP)
+        assertEquals(7, playback.time)
     }
 }

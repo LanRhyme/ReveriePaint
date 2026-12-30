@@ -7,7 +7,10 @@ import com.reverie.paint.document.RasterSelection
 import com.reverie.paint.document.readEntry
 import com.reverie.paint.document.revpFramePath
 import com.reverie.paint.document.selectionPath
+import com.reverie.paint.model.AnimationCycle
+import com.reverie.paint.model.AnimationPlaybackMode
 import java.nio.file.Files
+import java.util.zip.ZipFile
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import javax.imageio.ImageIO
@@ -251,6 +254,39 @@ class RevpAnimationProjectTest {
         assertTrue(Core.undo())
         edit()
         assertEquals(2, Core.info().width)
+    }
+
+    @Test fun cyclesRoundTripAndExportRepeatedExposuresWithoutChangingThePlayhead() {
+        edit()
+        val cycles = listOf(AnimationCycle(0, 2, 2), AnimationCycle(3, 4, 3), AnimationCycle(8, 12, 4))
+        assertTrue(Core.setTimelineCycles(Core.info().revision, cycles))
+        val forward = listOf(1, 2, 1, 2, 3, 4, 3, 4, 3, 4, 5, 6)
+        val original = assertNotNull(Core.timeline())
+        assertEquals(forward, original.playbackTimes().toList())
+        val saved = DocumentFiles.saveProject(desktop, null, metadata)
+        Core.closeDocument()
+        reopen(saved)
+        assertEquals(original, Core.timeline())
+        val before = Core.info()
+        val preview = previewProjectTimeline(TimelineTask())
+        assertEquals(6, preview.preview.frames.size)
+        assertEquals(forward.size, preview.preview.timeline.playbackCount)
+        for (mode in listOf(AnimationPlaybackMode.ONCE, AnimationPlaybackMode.PING_PONG)) {
+            val file = root.resolve("${mode.name}.zip")
+            exportProjectTimeline(preview, FileVersion.observe(file), mode, 24, TimelineTask())
+            val expected = if (mode == AnimationPlaybackMode.ONCE) forward
+                else forward + forward.drop(1).dropLast(1).asReversed()
+            ZipFile(file).use { zip ->
+                val entries = zip.entries().asSequence().toList().sortedBy { it.name }
+                assertEquals(expected.size, entries.size)
+                expected.forEachIndexed { i, time ->
+                    val image = zip.getInputStream(entries[i]).use { ImageIO.read(it) }
+                    assertContentEquals(projection(time), image.getRGB(0, 0, 2, 1, null, 0, 2))
+                }
+            }
+        }
+        assertEquals(before, Core.info())
+        assertEquals(original, Core.timeline())
     }
 
     @Test fun realTimelineCheckpointsRotateRestoreAndCopyWithoutFlattening() {

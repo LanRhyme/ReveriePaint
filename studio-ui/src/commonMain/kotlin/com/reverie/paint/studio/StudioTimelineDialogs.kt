@@ -32,10 +32,10 @@ private val TimelinePrompt.title get() = when (this) {
     TimelinePrompt.Hold -> Res.string.timeline_hold
 }
 
-private fun String.frameTime() = toIntOrNull()?.takeIf { it in 1..MAX_TIMELINE_TIME + 1 }?.minus(1)
+internal fun String.frameTime() = toIntOrNull()?.takeIf { it in 1..MAX_TIMELINE_TIME + 1 }?.minus(1)
 
 @Composable
-private fun FrameInput(
+internal fun TimelineFrameInput(
     title: StringResource, value: String, modifier: Modifier = Modifier, change: (String) -> Unit,
 ) {
     val label = stringResource(title)
@@ -84,15 +84,15 @@ internal fun TimelineEditDialog(
                 TimelinePrompt.Settings -> PlaybackSettings(timeline, dismiss, submit)
                 TimelinePrompt.Seek -> {
                     val time = target.frameTime()
-                    FrameInput(Res.string.timeline_target, target) { target = it }
+                    TimelineFrameInput(Res.string.timeline_target, target) { target = it }
                     val edit = time?.takeUnless { it == timeline.current }?.let { TimelineEdit.Seek(it) }
-                    CommitRow(edit, dismiss, submit, Res.string.confirm)
+                    TimelineCommitRow(edit, dismiss, submit, Res.string.confirm)
                 }
                 TimelinePrompt.Transfer -> {
                     val time = target.frameTime()
                     val move = tools.transfer(time, copy = false)
                     val copy = tools.transfer(time, copy = true)
-                    FrameInput(Res.string.timeline_target, target) { target = it }
+                    TimelineFrameInput(Res.string.timeline_target, target) { target = it }
                     if (time != null && tools.track?.frameAt(time)?.time == time) {
                         Text(stringResource(Res.string.timeline_occupied), color = colors.subText, fontSize = 13.sp)
                     } else if (time != null && (move == null || copy == null)) {
@@ -109,12 +109,12 @@ internal fun TimelineEditDialog(
                     }
                 }
                 TimelinePrompt.Hold -> {
-                    FrameInput(Res.string.timeline_hold_length, target) { target = it }
+                    TimelineFrameInput(Res.string.timeline_hold_length, target) { target = it }
                     val change = tools.hold(target.toIntOrNull())
                     if (change == null && target.toIntOrNull() != tools.track?.lastHold) {
                         Text(stringResource(Res.string.timeline_limit), color = colors.subText, fontSize = 13.sp)
                     }
-                    CommitRow(change, dismiss, submit)
+                    TimelineCommitRow(change, dismiss, submit)
                 }
                 TimelinePrompt.Tag -> {
                     RevoSegmentedBar(
@@ -130,9 +130,9 @@ internal fun TimelineEditDialog(
                             )
                         }
                     }
-                    CommitRow(tools.tag(tag), dismiss, submit)
+                    TimelineCommitRow(tools.tag(tag), dismiss, submit)
                 }
-                TimelinePrompt.Delete -> CommitRow(tools.remove(), dismiss, submit, Res.string.common_delete)
+                TimelinePrompt.Delete -> TimelineCommitRow(tools.remove(), dismiss, submit, Res.string.common_delete)
             }
         }
     }
@@ -145,15 +145,15 @@ private fun PlaybackSettings(timeline: RasterTimeline, dismiss: () -> Unit, subm
     var first by remember { mutableStateOf((timeline.first + 1).toString()) }
     var last by remember { mutableStateOf((timeline.last + 1).toString()) }
     var custom by remember { mutableStateOf(timeline.customRange) }
-    FrameInput(Res.string.timeline_fps, fps) { fps = it }
+    TimelineFrameInput(Res.string.timeline_fps, fps) { fps = it }
     RevoSegmentedBar(
         listOf(stringResource(Res.string.timeline_auto), stringResource(Res.string.timeline_custom)),
         if (custom) 1 else 0, { custom = it == 1 },
     )
     if (custom) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FrameInput(Res.string.timeline_start, first, Modifier.weight(1f)) { first = it }
-            FrameInput(Res.string.timeline_end, last, Modifier.weight(1f)) { last = it }
+            TimelineFrameInput(Res.string.timeline_start, first, Modifier.weight(1f)) { first = it }
+            TimelineFrameInput(Res.string.timeline_end, last, Modifier.weight(1f)) { last = it }
         }
     } else {
         Text(stringResource(Res.string.timeline_range, auto.first + 1, auto.last + 1), color = RevoTheme.colors.subText)
@@ -162,20 +162,22 @@ private fun PlaybackSettings(timeline: RasterTimeline, dismiss: () -> Unit, subm
         fps.toIntOrNull(), if (custom) first.frameTime() else auto.first,
         if (custom) last.frameTime() else auto.last, custom,
     )
-    if (settings == null) {
-        Text(stringResource(Res.string.timeline_invalid_range), color = RevoTheme.colors.subText, fontSize = 13.sp)
+    val change = settings?.takeIf { timeline.fitsPlayback(it.first, it.last) }
+    if (change == null) {
+        val reason = if (settings == null) Res.string.timeline_invalid_range else Res.string.timeline_cycle_limit
+        Text(stringResource(reason), color = RevoTheme.colors.subText, fontSize = 13.sp)
     }
-    CommitRow(settings, dismiss, submit)
+    TimelineCommitRow(change, dismiss, submit)
 }
 
 @Composable
-private fun CommitRow(
-    change: TimelineEdit?,
+internal fun <T : TimelineEdit> TimelineCommitRow(
+    change: T?,
     dismiss: () -> Unit,
-    submit: (TimelineEdit) -> Unit,
+    submit: (T) -> Unit,
     label: StringResource = Res.string.common_apply,
 ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         RevoTextButton(dismiss) { Text(stringResource(Res.string.cancel)) }
         RevoButton({ change?.let(submit) }, enabled = change != null) { Text(stringResource(label)) }
     }

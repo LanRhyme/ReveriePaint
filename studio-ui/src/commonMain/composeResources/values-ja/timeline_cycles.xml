@@ -1,0 +1,18 @@
+<resources>
+    <string name="timeline_cycles">露出サイクル</string>
+    <string name="timeline_cycle_hint">再生と書き出しでは、再生範囲と重なる部分だけを繰り返します。回数には初回を含みます。</string>
+    <string name="timeline_cycle_plays">再生回数（2～99）</string>
+    <string name="timeline_cycle_less">再生回数を減らす</string>
+    <string name="timeline_cycle_more">再生回数を増やす</string>
+    <string name="timeline_cycle_existing">編集するサイクルを選択（%1$d/64）</string>
+    <string name="timeline_cycle_item">%1$d～%2$d フレーム ×%3$d</string>
+    <string name="timeline_cycle_add">新規サイクル</string>
+    <string name="timeline_cycle_delete">%1$d～%2$d フレームのサイクルを削除</string>
+    <string name="timeline_cycle_remove">このサイクルを削除しますか？</string>
+    <string name="timeline_cycle_invalid">開始と終了を順に入力し、再生回数を 2～99 にしてください。</string>
+    <string name="timeline_cycle_full">サイクルは 64 個までです。既存のサイクルを編集または削除してください。</string>
+    <string name="timeline_cycle_overlap">サイクルが重なっています。範囲を変更するか、既存のサイクルを選択してください。</string>
+    <string name="timeline_cycle_limit">繰り返しを含め、1 周の再生は 10,000 フレームまでです。</string>
+    <string name="timeline_cycle_length">1 周 %1$d フレーム · %2$s 秒</string>
+    <string name="timeline_cycle_position">再生 %1$d/%2$d · 1 周 %3$s 秒</string>
+</resources>

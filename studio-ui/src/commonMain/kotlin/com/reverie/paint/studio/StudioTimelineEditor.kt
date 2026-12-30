@@ -49,7 +49,7 @@ internal fun StudioTimelineEditor(
     var prompt by remember(tools) { mutableStateOf<TimelinePrompt?>(null) }
     val ready = state.timelineReady()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val narrow = maxWidth < (if (state.animation.onOnionChange == null) 640.dp else 708.dp)
+        val narrow = maxWidth < (if (state.animation.onOnionChange == null) 676.dp else 744.dp)
         // Even a collapsed dock must leave one complete track and its controls reachable.
         val minimum = if (narrow) 186.dp else 150.dp
         val height = if (maxHeight == Dp.Infinity) 220.dp else maxOf(minimum, maxHeight)
@@ -71,6 +71,7 @@ internal fun StudioTimelineEditor(
                         Icons.Rounded.IosShare, stringResource(Res.string.timeline_export),
                         state.available(Command.Animation),
                     ) { execute(Command.Animation) }
+                    TimelineCycleButton(state, timeline, tools)
                     ActionIcon(Icons.Rounded.Tune, stringResource(Res.string.timeline_settings), ready) {
                         prompt = TimelinePrompt.Settings
                     }
@@ -135,13 +136,10 @@ private fun KeyActions(
     val ready = state.timelineReady()
     val editable = ready && tools.editable
     val hasKey = editable && tools.exposure != null
-    Row(
-        modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
+    TimelineBatchBar(state, tools, modifier) {
         if (tools.track == null) {
             AnimateLayerButton(state)
-            return@Row
+            return@TimelineBatchBar
         }
         ActionIcon(Icons.Rounded.AddBox, stringResource(Res.string.timeline_blank), ready && tools.blank() != null) {
             tools.dispatch(state, tools.blank())
@@ -197,6 +195,7 @@ private fun TimelineStatus(state: StudioState, timeline: RasterTimeline, tools: 
     val colors = RevoTheme.colors
     val key = tools.exposure
     val hint = when {
+        state.animation.selection.forTrack(tools) != null -> stringResource(Res.string.timeline_batch_hint)
         !tools.editable -> stringResource(Res.string.timeline_select_paint)
         tools.track == null -> stringResource(
             if (tools.enable() == null) Res.string.timeline_limit else Res.string.timeline_enable_hint,
@@ -219,6 +218,12 @@ private fun TimelineStatus(state: StudioState, timeline: RasterTimeline, tools: 
             stringResource(Res.string.timeline_range, timeline.first + 1, timeline.last + 1),
             color = colors.text, fontSize = 12.sp,
         )
+        if (timeline.cycles.isNotEmpty()) {
+            timeline.cycleAt(timeline.current)?.let {
+                Text(cycleLabel(it), color = colors.accent, fontSize = 12.sp)
+            }
+            TimelineCycleLength(timeline.playbackCount, timeline.fps)
+        }
         if (key != null && key.tag in 1..3) {
             Text(stringResource(timelineTagTitle(key.tag)), color = colors.text, fontSize = 12.sp)
         }

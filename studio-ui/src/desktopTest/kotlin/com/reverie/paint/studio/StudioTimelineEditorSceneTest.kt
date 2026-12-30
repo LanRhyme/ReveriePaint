@@ -5,10 +5,12 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.Key as InputKey
 import androidx.compose.ui.semantics.*
 import com.reverie.paint.document.*
+import com.reverie.paint.model.AnimationCycle
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.OnionDecayMode
 import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
 import com.reverie.paint.studio.TimelineAction.*
+import com.reverie.paint.studio.TimelineEdit.Batch
 import com.reverie.paint.studio.TimelineEdit.Key
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.runBlocking
@@ -223,6 +225,106 @@ class StudioTimelineEditorSceneTest {
         assertTrue(edits.isEmpty())
     }
 
+    @Test fun heldCellsToggleTheirOwnerAndDeletingEverythingRequiresConfirmation() {
+        state.animation.timeline = timeline
+        editor().use { panel ->
+            panel.activate(Res.string.timeline_multi)
+            panel.text(label(Res.string.timeline_selected, 1))
+            panel.activate("Ink · " + label(Res.string.timeline_held, 6, 3))
+            panel.text(label(Res.string.timeline_selected, 0))
+            panel.activate("Ink · " + label(Res.string.timeline_key, 9))
+            panel.activate(Res.string.timeline_invert)
+            panel.activate(Res.string.timeline_batch_duplicate)
+            assertEquals(Batch(51, TimelineBatch.Duplicate, listOf(2)), edits.single())
+            panel.activate(Res.string.timeline_select_all)
+            panel.activate(Res.string.timeline_batch_delete)
+            panel.text(label(Res.string.timeline_delete_all))
+            panel.activate(Res.string.cancel)
+            assertEquals(1, edits.size)
+            panel.activate(Res.string.timeline_batch_delete)
+            panel.activate(Res.string.common_delete)
+            val request = Batch(51, TimelineBatch.Delete, listOf(2, 8))
+            assertEquals(request, edits.last())
+            panel.text(label(Res.string.timeline_selected, 2))
+            state.animation.batchApplied(request)
+            panel.settleDialog()
+            panel.activate(Res.string.timeline_multi)
+            panel.activate(Res.string.timeline_batch_exit)
+            assertTrue(layers.isEmpty())
+        }
+    }
+
+    @Test fun timingDialogSendsSignedOffsetsAndFrameIntervals() {
+        state.animation.timeline = timeline
+        editor().use { panel ->
+            panel.activate(Res.string.timeline_multi)
+            panel.activate(Res.string.timeline_select_all)
+            val times = listOf(2, 8)
+            panel.activate(Res.string.timeline_timing)
+            panel.activate(Res.string.timeline_move_left)
+            panel.activate(Res.string.common_apply)
+            assertEquals(Batch(51, TimelineBatch.Shift, times, -1), edits.last())
+            panel.activate(Res.string.timeline_timing)
+            panel.activate(Res.string.timeline_adjust)
+            panel.type("2")
+            panel.activate(Res.string.common_apply)
+            assertEquals(Batch(51, TimelineBatch.AdjustExposure, times, 2), edits.last())
+            panel.activate(Res.string.timeline_timing)
+            panel.activate(Res.string.timeline_interval)
+            panel.type("3")
+            panel.activate(Res.string.common_apply)
+            assertEquals(Batch(51, TimelineBatch.SetDuration, times, 3), edits.last())
+            assertSame(timeline, state.animation.timeline)
+        }
+    }
+
+    @Test fun clipboardSupportsOtherTracksAndNeverOverwritesWithoutConfirmation() {
+        state.animation.timeline = timeline
+        editor().use { panel ->
+            panel.activate(Res.string.timeline_frame_menu)
+            panel.activate(Res.string.timeline_copy)
+            assertEquals(Batch(51, TimelineBatch.Copy, listOf(2)), edits.single())
+            state.animation.hasClipboard = true
+            state.document = state.document.copy(active = 1)
+            panel.settleDialog()
+            panel.activate(Res.string.timeline_frame_menu)
+            panel.activate(Res.string.timeline_paste)
+            assertEquals(Batch(73, TimelineBatch.Paste, listOf(5)), edits.last())
+            state.animation.timeline = timeline.copy(current = 4)
+            panel.settleDialog()
+            panel.activate(Res.string.timeline_frame_menu)
+            panel.activate(Res.string.timeline_paste)
+            panel.text(label(Res.string.timeline_overwrite))
+            assertEquals(2, edits.size)
+            panel.activate(Res.string.timeline_paste)
+            assertEquals(Batch(73, TimelineBatch.Paste, listOf(4)), edits.last())
+        }
+    }
+
+    @Test fun clearUsesTheCellButRippleAndCutUseItsOwningKeyframe() {
+        state.animation.timeline = timeline
+        editor().use { panel ->
+            panel.activate(Res.string.timeline_frame_menu)
+            panel.activate(Res.string.timeline_clear)
+            panel.text(label(Res.string.timeline_clear_confirm))
+            panel.activate(Res.string.timeline_clear)
+            assertEquals(Batch(51, TimelineBatch.Clear, listOf(5)), edits.single())
+            panel.activate(Res.string.timeline_frame_menu)
+            panel.activate(Res.string.timeline_cut)
+            panel.text(label(Res.string.timeline_cut_confirm))
+            panel.activate(Res.string.timeline_cut)
+            assertEquals(Batch(51, TimelineBatch.Cut, listOf(2)), edits.last())
+            panel.activate(Res.string.timeline_frame_menu)
+            panel.type("3")
+            panel.activate(Res.string.common_apply)
+            assertEquals(Batch(51, TimelineBatch.RippleDuration, listOf(2), 3), edits.last())
+            panel.activate(Res.string.timeline_frame_menu)
+            panel.activate(Res.string.timeline_ripple_delete)
+            panel.activate(Res.string.common_delete)
+            assertEquals(Batch(51, TimelineBatch.RippleDelete, listOf(2)), edits.last())
+        }
+    }
+
     @Test fun copyPromptAndProjectPreviewStayDistinctInShortWindows() {
         val frame = ImageBitmap(4, 3)
         val preview = TimelinePreview(timeline, List(8) { frame })
@@ -263,6 +365,58 @@ class StudioTimelineEditorSceneTest {
                     assertTrue(copied)
                 }
             }
+        }
+    }
+
+    @Test fun cyclesUseSelectedKeyBoundsAndLeaveTheSelectionAndPlayheadAlone() {
+        state.animation.timeline = timeline
+        editor(920, 740).use { panel ->
+            panel.activate(Res.string.timeline_multi)
+            panel.activate(Res.string.timeline_select_all)
+            panel.activate(Res.string.timeline_cycles)
+            panel.activate(Res.string.timeline_cycle_more)
+            panel.text(label(Res.string.timeline_cycle_length, 22, "0.183"))
+            panel.activate(Res.string.common_apply)
+            assertEquals(TimelineEdit.Cycles(listOf(AnimationCycle(2, 8, 3))), edits.single())
+            panel.text(label(Res.string.timeline_selected, 2))
+            assertSame(timeline, state.animation.timeline)
+            assertTrue(layers.isEmpty())
+        }
+    }
+
+    @Test fun cyclesKeepOtherRangesWhenChangingOrRemovingOneSegment() {
+        val cycle = AnimationCycle(4, 6, 3)
+        val other = AnimationCycle(12, 19, 2)
+        state.animation.timeline = timeline.copy(cycles = listOf(cycle, other))
+        editor(920, 740).use { panel ->
+            val item = label(Res.string.timeline_cycle_item, 5, 7, 3)
+            panel.control { it.getOrNull(SemanticsProperties.StateDescription) == item }
+            panel.activate(Res.string.timeline_cycles)
+            panel.text(label(Res.string.timeline_cycle_overlap))
+            panel.activate(item)
+            panel.activate(Res.string.timeline_cycle_less)
+            panel.activate(Res.string.common_apply)
+            assertEquals(TimelineEdit.Cycles(listOf(cycle.copy(plays = 2), other)), edits.single())
+            val remove = label(Res.string.timeline_cycle_delete, 5, 7)
+            panel.activate(Res.string.timeline_cycles)
+            panel.activate(remove)
+            panel.activate(Res.string.cancel)
+            assertEquals(1, edits.size)
+            panel.activate(remove)
+            panel.activate(Res.string.common_delete)
+            assertEquals(TimelineEdit.Cycles(listOf(other)), edits.last())
+        }
+    }
+
+    @Test fun shortCycleDialogKeepsApplyVisibleAndUsesOneBasedInput() {
+        state.animation.timeline = timeline
+        editor(720, 480).use { panel ->
+            panel.activate(Res.string.timeline_cycles)
+            val bounds = panel.text(label(Res.string.common_apply)).boundsInRoot
+            assertTrue(bounds.height > 10f && bounds.top > 0 && bounds.bottom < 480, bounds.toString())
+            panel.type("7")
+            panel.activate(Res.string.common_apply)
+            assertEquals(TimelineEdit.Cycles(listOf(AnimationCycle(6, 9, 2))), edits.single())
         }
     }
 }

@@ -29,7 +29,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.reverie.paint.document.RasterTimeline
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -199,7 +198,7 @@ fun TimelinePreviewDialog(
             playback.cursor.pause()
             onExport(playback.options.mode, playback.options.fps)
         },
-        timeline = preview.timeline, isProject = isProject, editCopy = onEditCopy.takeUnless { isProject },
+        playback = playback, isProject = isProject, editCopy = onEditCopy.takeUnless { isProject },
     )
 }
 
@@ -213,12 +212,13 @@ private fun PlaybackDialog(
     dismiss: () -> Unit,
     export: () -> Unit,
     reload: ((Boolean) -> Unit)? = null,
-    timeline: RasterTimeline? = null,
+    playback: TimelinePlayback? = null,
     isProject: Boolean = false,
     editCopy: (() -> Unit)? = null,
 ) {
     val colors = RevoTheme.colors
     val focus = remember { FocusRequester() }
+    val timeline = playback?.timeline
     val keys = remember(cursor, state, options) { PlaybackKeys(state, cursor, options) }
     PlaybackClock(cursor, options.fps, options.mode)
     // A software surface can miss the last presentation when there is no subsequent frame.
@@ -244,14 +244,14 @@ private fun PlaybackDialog(
                 Modifier.fillMaxWidth().height(frameHeight).background(colors.bg),
                 contentAlignment = Alignment.Center,
             ) {
-                val frame = frames[cursor.position]
+                val frame = frames[playback?.frameIndex ?: cursor.position]
                 Image(
                     frame, null, Modifier.aspectRatio(frame.width.toFloat() / frame.height)
                         .background(rememberChecker()),
                     contentScale = ContentScale.Fit,
                 )
             }
-            PlaybackControls(cursor, options.mode, timeline)
+            PlaybackControls(cursor, options.mode, playback)
             Row(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -314,7 +314,7 @@ private fun PlaybackClock(cursor: PlaybackCursor, fps: Int, mode: AnimationPlayb
 }
 
 @Composable
-private fun PlaybackControls(cursor: PlaybackCursor, mode: AnimationPlaybackMode, timeline: RasterTimeline?) {
+private fun PlaybackControls(cursor: PlaybackCursor, mode: AnimationPlaybackMode, playback: TimelinePlayback?) {
     val count = cursor.count
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -331,14 +331,25 @@ private fun PlaybackControls(cursor: PlaybackCursor, mode: AnimationPlaybackMode
             cursor.jump(cursor.position + 1)
         }
         Spacer(Modifier.width(8.dp))
-        val position = if (timeline == null) {
+        val position = if (playback == null) {
             stringResource(Res.string.flipbook_position, cursor.position + 1, count)
         } else {
             // The Android timeline displays one-based absolute frame numbers, even for a cropped range.
-            val start = timeline.first.toLong() + 1
-            stringResource(Res.string.timeline_preview_position, start + cursor.position, start, timeline.last + 1L)
+            val source = playback.timeline
+            stringResource(
+                Res.string.timeline_preview_position, playback.time + 1L, source.first + 1L, source.last + 1L,
+            )
         }
         Text(position, fontSize = 13.sp, color = RevoTheme.colors.text)
+    }
+    if (playback?.repeated == true) {
+        Text(
+            stringResource(
+                Res.string.timeline_cycle_position, cursor.position + 1, count,
+                playbackSeconds(count, playback.options.fps),
+            ),
+            fontSize = 12.sp, color = RevoTheme.colors.subText,
+        )
     }
     if (count > 1) {
         RevoSlider(

@@ -5,21 +5,43 @@
 
 namespace reverie::desktop {
 namespace {
-// Keep editable projects within the ranges accepted by RevpTimeline.kt. Playback
-// can be shorter than the archive, so never discard keys outside the custom range.
-constexpr int MaxKeys = 4096;
-constexpr int MaxExposures = 10000;
-constexpr int MaxTime = 1000000;
-
-bool validTime(int time) { return time >= 0 && time <= MaxTime; }
+bool validTime(int time) { return time >= 0 && time <= MaxTimelineTime; }
 bool validTag(int tag) { return tag >= 0 && tag <= 3; }
-bool validHold(int hold) { return hold > 0 && hold <= MaxExposures; }
+bool validHold(int hold) { return hold > 0 && hold <= MaxTimelineExposures; }
 
-bool validSettings(const AnimationSettings &settings)
+bool validRange(const AnimationSettings &settings)
 {
     return settings.fps >= 1 && settings.fps <= 240 && validTime(settings.current) &&
         validTime(settings.first) && validTime(settings.last) && settings.first <= settings.last &&
-        settings.last - settings.first < MaxExposures;
+        settings.last - settings.first < MaxTimelineExposures;
+}
+
+bool validSettings(const AnimationSettings &settings)
+{
+    if (!validRange(settings)) return false;
+    const auto &cycles = settings.cycleList();
+    if (cycles.size() > MaxTimelineCycles) return false;
+
+    // AnimationCycleModel.expand repeats the intersection, including the first
+    // play. Keep the original intervals intact, even outside a custom range.
+    int previous = -1;
+    int64_t exposures = settings.last - settings.first + 1;
+    for (const auto &cycle : cycles) {
+        if (cycle.startFrame <= previous || cycle.endFrame < cycle.startFrame || cycle.endFrame > MaxTimelineTime ||
+            cycle.plays < 2 || cycle.plays > MaxCyclePlays) return false;
+        const int first = std::max(settings.first, cycle.startFrame);
+        const int last = std::min(settings.last, cycle.endFrame);
+        if (first <= last) exposures += int64_t(last - first + 1) * (cycle.plays - 1);
+        if (exposures > MaxTimelineExposures) return false;
+        previous = cycle.endFrame;
+    }
+    return true;
+}
+
+std::shared_ptr<const TimelineCycles> sharedCycles(TimelineCycles cycles)
+{
+    if (cycles.empty()) return {};
+    return std::make_shared<const TimelineCycles>(std::move(cycles));
 }
 
 bool sameExposures(const Document &doc, int time)
@@ -33,12 +55,6 @@ bool sameExposures(const Document &doc, int time)
         if (layer.track->frameAt(time) != active) return false;
     }
     return true;
-}
-
-auto slot(RasterTrack &track, int time)
-{
-    return std::lower_bound(track.keys.begin(), track.keys.end(), time,
-                            [](const RasterKey &key, int t) { return key.time < t; });
 }
 
 // Each operation prepares a private index. Copies can share a device until
@@ -57,7 +73,7 @@ bool editKeys(RasterTrack &track, TimelineAction action, int time, int value, Do
         return true;
     }
     if (!validTime(time)) return false;
-    const auto it = slot(track, time);
+    const auto it = track.slot(time);
     const bool occupied = it != keys.end() && it->time == time;
     if (action == TimelineAction::Blank || action == TimelineAction::Duplicate) {
         if (occupied) return false;
@@ -80,12 +96,12 @@ bool editKeys(RasterTrack &track, TimelineAction action, int time, int value, Do
     case TimelineAction::Move:
     case TimelineAction::Copy: {
         if (!validTime(value)) return false;
-        auto target = slot(track, value);
+        auto target = track.slot(value);
         if (target != keys.end() && target->time == value) return false;
         RasterKey key{value, it->tag, it->image};
         if (action == TimelineAction::Move) {
             keys.erase(it);
-            target = slot(track, value);
+            target = track.slot(value);
         }
         keys.insert(target, std::move(key));
         doc.animation->current = value;
@@ -96,6 +112,12 @@ bool editKeys(RasterTrack &track, TimelineAction action, int time, int value, Do
     }
 }
 } // namespace
+
+std::vector<RasterKey>::iterator RasterTrack::slot(int time)
+{
+    return std::lower_bound(keys.begin(), keys.end(), time,
+                            [](const RasterKey &key, int t) { return key.time < t; });
+}
 
 const RasterKey *RasterTrack::frameAt(int time) const
 {
@@ -159,11 +181,11 @@ void Document::bindExposures()
 bool Document::updateTimelineRange()
 {
     if (!animation) return true;
-    int first = MaxTime, last = 0, count = 0;
+    int first = MaxTimelineTime, last = 0, count = 0;
     for (const auto &layer : layers) {
         if (!layer.track) continue;
         const auto &keys = layer.track->keys;
-        if (!layer.animatable() || keys.empty() || keys.size() > size_t(MaxKeys - count)) return false;
+        if (!layer.animatable() || keys.empty() || keys.size() > size_t(MaxTimelineKeys - count)) return false;
         const auto *key = layer.track->frameAt(animation->current);
         if (layer.exposure != (key ? int(key - keys.data()) : -1) || (key && layer.image != key->image)) return false;
         count += int(keys.size());
@@ -185,6 +207,9 @@ size_t Document::timelineChangeCost(const Document &next) const
 {
     if (!animation) return 0;
     size_t bytes = 0;
+    if (animation->cycles && (!next.animation || next.animation->cycles != animation->cycles)) {
+        bytes += sizeof(TimelineCycles) + animation->cycles->capacity() * sizeof(TimelineCycle);
+    }
     for (const auto &layer : layers) {
         if (!layer.track) continue;
         const int i = next.indexOf(layer.id);
@@ -233,7 +258,7 @@ bool DesktopRaster::prepareStrokeTarget(std::shared_ptr<const Raster> &blank) co
         if (row.track) keys += int(row.track->keys.size());
     }
     const int planes = m_current.storedPlaneCount() + 1;
-    if (keys >= MaxKeys || m_current.width * m_current.height > MaxTotalPixels / planes) return false;
+    if (keys >= MaxTimelineKeys || m_current.width * m_current.height > MaxTotalPixels / planes) return false;
     auto settings = *m_current.animation;
     if (!settings.custom) {
         settings.first = std::min(settings.first, time);
@@ -290,7 +315,7 @@ bool DesktopRaster::commitStrokeImage(std::shared_ptr<Raster> image, const Raste
     if (!layer.track || layer.maskSelected) return false;
     const int time = next.playhead();
     auto track = std::make_shared<RasterTrack>(*layer.track);
-    const auto it = slot(*track, time);
+    const auto it = track->slot(time);
     if (it != track->keys.end() && it->time == time) return false;
     layer.exposure = int(it - track->keys.begin());
     track->keys.insert(it, RasterKey{time, 0, image});
@@ -328,7 +353,7 @@ bool DesktopRaster::stageTimelineKey(int index, int time, int tag, int lastHold,
         keys += int(other.keys.size());
         planes += int(other.keys.size()) - 1;
     }
-    if (keys > MaxKeys || doc.width * doc.height > MaxTotalPixels / planes) return false;
+    if (keys > MaxTimelineKeys || doc.width * doc.height > MaxTotalPixels / planes) return false;
     track.keys.push_back({time, tag, std::move(image)});
     if (first) {
         track.lastHold = lastHold;
@@ -342,13 +367,14 @@ bool DesktopRaster::stageTimelineKey(int index, int time, int tag, int lastHold,
     return true;
 }
 
-bool DesktopRaster::installTimeline(int fps, int first, int last, int current, bool custom)
+bool DesktopRaster::installTimeline(int fps, int first, int last, int current, bool custom, TimelineCycles cycles)
 {
     if (!m_timeline || !canChangeTime() || m_timeline->m_stagedTracks.empty()) return false;
     auto next = m_timeline->m_current;
     if (next.layers.front().id != m_nextId || next.revision != m_current.revision) return false;
-    next.animation = AnimationSettings{fps, first, last, current, custom};
-    if (!validSettings(*next.animation)) return false;
+    next.animation = AnimationSettings{fps, first, last, current, custom, sharedCycles(std::move(cycles))};
+    // Validate the expanded exposure budget after deriving the automatic track range.
+    if (!validRange(*next.animation)) return false;
     for (size_t i = 0; i < next.layers.size(); ++i) {
         const auto &track = m_timeline->m_stagedTracks[i];
         if (!track.keys.empty()) next.layers[i].track = std::make_shared<RasterTrack>(track);
@@ -432,10 +458,21 @@ bool DesktopRaster::setTimelineSettings(int64_t revision, int fps, int first, in
     if (m_current.revision != revision || !m_current.animation || !canChangeTime() || m_timeline) return false;
     const auto &before = *m_current.animation;
     auto next = m_current;
-    next.animation = AnimationSettings{fps, first, last, before.current, custom};
-    if (!validSettings(*next.animation) || !next.updateTimelineRange()) return false;
+    next.animation = AnimationSettings{fps, first, last, before.current, custom, before.cycles};
+    if (!validRange(*next.animation) || !next.updateTimelineRange()) return false;
     if (before.custom == custom && before.fps == fps &&
         before.first == next.animation->first && before.last == next.animation->last) return true;
+    commit(std::move(next));
+    return true;
+}
+
+bool DesktopRaster::setTimelineCycles(int64_t revision, TimelineCycles cycles)
+{
+    if (m_current.revision != revision || !m_current.animation || !canChangeTime() || m_timeline) return false;
+    if (cycles == m_current.animation->cycleList()) return true;
+    auto next = m_current;
+    next.animation->cycles = sharedCycles(std::move(cycles));
+    if (!validSettings(*next.animation)) return false;
     commit(std::move(next));
     return true;
 }

@@ -22,6 +22,12 @@
     <string name="gallery_details_stack_count">収録作品数</string>
     <string name="gallery_details_strokes">総ストローク数</string>
     <string name="gallery_details_time">描画時間</string>
+    <string name="gallery_badge_anim">アニメーション</string>
+    <string name="gallery_details_type_animation">アニメーション作品</string>
+    <string name="gallery_details_playback">再生</string>
+    <plurals name="gallery_playback_frames">
+        <item quantity="other">%1$d フレーム · %2$d fps</item>
+    </plurals>
     <string name="gallery_details_type_artwork">イラスト作品</string>
     <string name="gallery_details_type_stack">スタック</string>
     <string name="gallery_dialog_choose_cover_title">スタックの表紙を選択</string>

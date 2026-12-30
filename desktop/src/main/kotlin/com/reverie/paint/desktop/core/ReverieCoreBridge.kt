@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop.core
 
+import com.reverie.paint.model.AnimationCycle
+import com.reverie.paint.model.AnimationCycleModel
 import com.reverie.paint.model.LayerComp
 import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.model.TypographyConfig
@@ -220,6 +222,7 @@ object ReverieCoreBridge {
         masks: Array<IntArray?>, selections: List<StoredSelectionInfo>, selectionMasks: Array<ByteArray>,
         timeline: RasterTimeline, read: (RasterKeyframe) -> IntArray, beforeInstall: () -> Unit = {},
     ): Boolean = withStagedTimeline {
+        val cycles = cyclePacket(timeline.cycles) ?: return@withStagedTimeline false
         if (!uploadDocument(width, height, layers, pixels, active, masks, selections, selectionMasks, true)) {
             return@withStagedTimeline false
         }
@@ -229,7 +232,7 @@ object ReverieCoreBridge {
             }
         }
         beforeInstall()
-        installTimeline(timeline.fps, timeline.first, timeline.last, timeline.current, timeline.customRange)
+        installTimeline(timeline.fps, timeline.first, timeline.last, timeline.current, timeline.customRange, cycles)
     }
 
     private fun withStagedTimeline(block: () -> Boolean): Boolean {
@@ -249,7 +252,9 @@ object ReverieCoreBridge {
     fun timeline(): RasterTimeline? {
         val raw = checkNotNull(timelineData())
         if (raw.isEmpty()) return null
-        var offset = 5
+        // The inclusive cycle triples precede the layer and key records in the same snapshot.
+        var offset = 6
+        val cycles = List(raw[5]) { AnimationCycle(raw[offset++], raw[offset++], raw[offset++]) }
         val tracks = buildList {
             while (offset < raw.size) {
                 val layer = raw[offset++]
@@ -260,18 +265,40 @@ object ReverieCoreBridge {
                 add(RasterTrack(layer, keys, hold, onion))
             }
         }
-        return RasterTimeline(raw[0], raw[1], raw[2], raw[3], tracks, customRange = raw[4] != 0)
+        return RasterTimeline(raw[0], raw[1], raw[2], raw[3], tracks, customRange = raw[4] != 0, cycles = cycles)
+    }
+
+    private fun cyclePacket(cycles: List<AnimationCycle>): IntArray? {
+        if (cycles.size > AnimationCycleModel.MAX_CYCLES) return null
+        val data = IntArray(cycles.size * 3)
+        var offset = 0
+        for (cycle in cycles) {
+            data[offset++] = cycle.startFrame
+            data[offset++] = cycle.endFrame
+            data[offset++] = cycle.plays
+        }
+        return data
+    }
+
+    fun setTimelineCycles(revision: Long, cycles: List<AnimationCycle>): Boolean {
+        val data = cyclePacket(cycles) ?: return false
+        return writeTimelineCycles(revision, data)
     }
 
     private external fun timelineData(): IntArray?
     private external fun stageTimelineKey(
         layer: Int, time: Int, tag: Int, hold: Int, onion: Boolean, argb: IntArray,
     ): Boolean
-    private external fun installTimeline(fps: Int, first: Int, last: Int, current: Int, custom: Boolean): Boolean
+    private external fun installTimeline(
+        fps: Int, first: Int, last: Int, current: Int, custom: Boolean, cycles: IntArray,
+    ): Boolean
+    private external fun writeTimelineCycles(revision: Long, data: IntArray): Boolean
     external fun readTimelineKey(layer: Int, time: Int, argb: IntArray): Boolean
     external fun setAutoKeyframes(enabled: Boolean): Boolean
     external fun seekTimeline(time: Int): Boolean
     external fun editTimeline(revision: Long, layerId: Long, action: Int, time: Int, value: Int): Boolean
+    external fun hasTimelineClipboard(): Boolean
+    external fun editTimelineKeys(revision: Long, layerId: Long, action: Int, times: IntArray, value: Int): Boolean
     external fun setTimelineSettings(revision: Long, fps: Int, first: Int, last: Int, custom: Boolean): Boolean
     external fun renderTimelineAt(time: Int, argb: IntArray, width: Int, height: Int): Boolean
 

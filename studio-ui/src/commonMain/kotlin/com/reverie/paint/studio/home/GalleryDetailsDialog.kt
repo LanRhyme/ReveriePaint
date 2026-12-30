@@ -44,7 +44,11 @@ fun GalleryDetailsDialog(
     val displayPath = if (isFolder) project.folder else project.key
     val thumb = preview.image
     val typeLabel = type ?: stringResource(
-        if (isFolder) Res.string.gallery_details_type_stack else Res.string.gallery_details_type_artwork,
+        when {
+            isFolder -> Res.string.gallery_details_type_stack
+            project.animation != null -> Res.string.gallery_details_type_animation
+            else -> Res.string.gallery_details_type_artwork
+        },
     )
     val hairlineBrush = remember(colors) { artboardHairlineBrush(colors) }
     val rowDividerColor = (if (colors.isDarkTheme()) Color.White else Color.Black).copy(alpha = 0.06f)
@@ -211,6 +215,12 @@ fun GalleryDetailsDialog(
                         )
                         DetailDivider(rowDividerColor)
                     } else {
+                        project.animation?.let { animation ->
+                            DetailRow(
+                                stringResource(Res.string.gallery_details_playback), animation.playbackLabel(), colors,
+                            )
+                            DetailDivider(rowDividerColor)
+                        }
                         project.dpi?.takeIf { it > 0 }?.let { dpi ->
                             DetailRow(stringResource(Res.string.gallery_details_dpi), "$dpi DPI", colors)
                             DetailDivider(rowDividerColor)

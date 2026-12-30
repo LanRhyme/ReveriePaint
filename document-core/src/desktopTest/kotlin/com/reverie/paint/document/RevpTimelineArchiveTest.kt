@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.document
 
+import com.reverie.paint.model.AnimationCycle
 import java.nio.file.Files
 import java.util.zip.ZipOutputStream
 import kotlin.test.*
@@ -54,11 +55,13 @@ class RevpTimelineArchiveTest {
 
     private fun load(
         meta: JSONObject = metadata(), paths: List<String> = frames, xml: String = tree, emptyFrame: String? = null,
+        cycleBytes: ByteArray? = null,
     ): RevpContents {
         ZipOutputStream(file.outputStream()).use { zip ->
             zip.writeMimeType(RasterFormat.REVP.mime)
             zip.metadata("meta.json", meta.toString().encodeToByteArray())
             zip.metadata("layers.xml", xml.encodeToByteArray())
+            if (cycleBytes != null) zip.metadata("assets/reverie.anim.cycles", cycleBytes)
             // This suite checks manifests and path binding. The platform reader checks the PNG bytes.
             for (path in snapshots + paths) zip.metadata(path, if (path == emptyFrame) byteArrayOf() else byteArrayOf(1))
         }
@@ -99,6 +102,58 @@ class RevpTimelineArchiveTest {
         meta.animation.remove("playbackStart")
         meta.animation.remove("playbackEnd")
         assertEquals(8, load(meta).timeline?.last)
+    }
+
+    private fun withCycles() = metadata().put("assets", JSONArray().put("reverie.anim.cycles"))
+
+    @Test fun androidCyclesRepeatOnlyClippedExposuresButKeepTheirOriginalEndpoints() {
+        val meta = withCycles()
+        meta.animation.put("playbackStart", 3).put("playbackEnd", 5)
+        val (project, timeline) = load(meta, cycleBytes = "0,3,2;5,6,3;100,102,2".encodeToByteArray())
+        assertFalse(project.editable)
+        val clip = assertNotNull(timeline)
+        assertEquals(listOf(AnimationCycle(0, 3, 2), AnimationCycle(5, 6, 3), AnimationCycle(100, 102, 2)), clip.cycles)
+        assertEquals(6, clip.playbackCount)
+        assertContentEquals(intArrayOf(3, 3, 4, 5, 5, 5), clip.playbackTimes())
+        assertEquals(listOf(3, 4), clip.changeTimes())
+        codec.open(file).use { zip ->
+            assertFailsWith<ProjectFormatException> { codec.readManifest(zip, RasterFormat.REVP) }
+        }
+    }
+
+    @Test fun acceptOnlyDeclaredCycleAssetBoundToARealTimeline() {
+        val bytes = "1,2,3".encodeToByteArray()
+        val empty = metadata().put("assets", JSONArray())
+        assertEquals(emptyList(), assertNotNull(load(empty).timeline).cycles)
+        assertFailsWith<ProjectFormatException> { load(withCycles()) }
+        assertFailsWith<ProjectFormatException> { load(cycleBytes = bytes) }
+        assertFailsWith<ProjectFormatException> { load(withCycles(), frames + "assets/audio.wav", cycleBytes = bytes) }
+        for (extra in listOf("reverie.anim.cycles", "audio.wav")) {
+            val meta = withCycles()
+            meta.getJSONArray("assets").put(extra)
+            assertFailsWith<ProjectFormatException> { load(meta, cycleBytes = bytes) }
+        }
+        val meta = withCycles()
+        for (row in 3..4) meta.row(row).put("animated", false).put("keyframes", JSONArray())
+        meta.animation.put("keyframeTags", JSONArray()).put("lastFrameHolds", JSONObject())
+        assertFailsWith<ProjectFormatException> { load(meta, emptyList(), cycleBytes = bytes) }
+        meta.remove("animation")
+        assertFailsWith<ProjectFormatException> { load(meta, emptyList(), cycleBytes = bytes) }
+    }
+
+    @Test fun rejectRepairsTruncationAndOversizeCycleExpansions() {
+        for (text in listOf(
+            "", "-1,1,3", "1,0,2", "1,1,1", "1,2,100", "1,1,3;bad", "1,2,3;2,3,4", "2,3,4;0,1,2",
+            "1,2,3;", "1,2,3\n", "1,2, 3", "0,1000001,2", "0,2147483647,3", "0,0,2".repeat(300),
+            (0..64).joinToString(";") { "$it,$it,2" },
+        )) {
+            assertFailsWith<ProjectFormatException>(text) { load(withCycles(), cycleBytes = text.encodeToByteArray()) }
+        }
+        assertFailsWith<ProjectFormatException> { load(withCycles(), cycleBytes = byteArrayOf(-1)) }
+        val meta = withCycles()
+        meta.animation.put("playbackEnd", 9999)
+        val error = assertFailsWith<ProjectFormatException> { load(meta, cycleBytes = "0,0,2".encodeToByteArray()) }
+        assertEquals(ProjectIssue.LIMIT, error.issue)
     }
 
     @Test fun staticReaderAndAnimationReaderAgreeOnStaticProjects() {

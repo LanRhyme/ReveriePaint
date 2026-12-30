@@ -676,7 +676,9 @@ internal class DesktopController(
     }
 
     suspend fun preview(entry: RecentArtwork): ArtworkPreview? = withContext(previewIO) {
-        readRecentPreview(File(entry.key))?.let { ArtworkPreview(it.image, it.width, it.height, it.layers) }
+        readRecentPreview(File(entry.key))?.let {
+            ArtworkPreview(it.image, it.width, it.height, it.layers, it.animation)
+        }
     }
 
     suspend fun recoveryPreview(version: FileVersion) = withContext(previewIO) { readRecoveryPreview(version) }

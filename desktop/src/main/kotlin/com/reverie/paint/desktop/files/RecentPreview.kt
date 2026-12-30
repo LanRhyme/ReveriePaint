@@ -9,6 +9,8 @@ import com.reverie.paint.document.RevpManifest
 import com.reverie.paint.document.openKra
 import com.reverie.paint.document.readEntry
 import com.reverie.paint.document.readKraManifest
+import com.reverie.paint.studio.home.ArtworkAnimation
+import com.reverie.paint.studio.home.artworkAnimation
 import java.io.DataInputStream
 import java.io.File
 import java.nio.file.Files
@@ -22,6 +24,7 @@ import javax.imageio.stream.MemoryCacheImageInputStream
 internal data class RecentPreview(
     val image: ImageBitmap?, val width: Int, val height: Int, val layers: Int?,
     val seconds: Long = 0, val strokes: Int = 0, val dpi: Int? = null, val created: Long = 0,
+    val animation: ArtworkAnimation? = null,
 )
 
 private const val PREVIEW_EDGE = 384
@@ -72,13 +75,14 @@ internal fun readRecentPreview(file: File, metadataOnly: Boolean = false): Recen
                     val limit = if (name == "layers.xml") MAX_REVP_TREE_BYTES else EMBEDDED_BYTES
                     valid(entry.compressedSize in 1L..limit.toLong())
                 }
-                val project = if (revp) archiveCodec.readRevpProject(zip).project else archiveCodec.readManifest(zip, format)
+                val contents = if (revp) archiveCodec.readRevpProject(zip) else null
+                val project = contents?.project ?: archiveCodec.readManifest(zip, format)
                 val document = project.document
                 val image = if (metadataOnly) null else zip.preview(format.thumbnail) ?: zip.preview(format.preview)
                 RecentPreview(
                     image, document.width, document.height, document.layers.size,
                     project.metadata.elapsedSeconds ?: 0, project.metadata.strokeCount ?: 0, project.metadata.dpi,
-                    project.metadata.createdTime ?: 0L,
+                    project.metadata.createdTime ?: 0L, contents?.timeline?.artworkAnimation(),
                 )
             }
         }

@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.desktop.files.DocumentFiles
 import com.reverie.paint.desktop.files.FileVersion
+import com.reverie.paint.desktop.files.TimelineTask
 import com.reverie.paint.desktop.files.checkGalleryDocument
 import com.reverie.paint.studio.StudioMessage
 import com.reverie.paint.studio.resources.*
@@ -47,6 +48,7 @@ internal class GalleryImport(private val files: List<File>, prefs: DesktopPrefer
     }
 
     fun checkFiles(progress: (Int) -> Unit = {}): GalleryImportResult {
+        val validation = TimelineTask(stopRequested = { cancelled })
         val seen = existing.toMutableSet()
         val accepted = mutableListOf<File>()
         val invalid = mutableListOf<String>()
@@ -61,10 +63,12 @@ internal class GalleryImport(private val files: List<File>, prefs: DesktopPrefer
                 else -> try {
                     require(Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS))
                     val version = FileVersion.observe(file)
-                    checkGalleryDocument(file)
+                    checkGalleryDocument(file, validation)
+                    if (cancelled) break
                     version.checkCurrent()
                     accepted.add(file)
                 } catch (_: Exception) {
+                    if (cancelled) break
                     invalid.add(file.name)
                 }
             }
