@@ -10,6 +10,15 @@
     <string name="stamps_rename">Rename tip</string>
     <string name="stamps_delete">Delete tip</string>
     <string name="stamps_delete_question">Delete “%1$s” from your brush tips?</string>
+    <string name="stamps_pressure_minimum">Minimum at light pressure</string>
+    <string name="stamps_pressure_hint">Set a minimum for each control. At 100% the pen pressure has no effect on that control.</string>
+    <string name="stamps_roundness">Roundness</string>
+    <string name="stamps_dab_variation">Direction and jitter</string>
+    <string name="stamps_roundness_jitter">Roundness jitter</string>
+    <string name="stamps_opacity_jitter">Opacity jitter</string>
+    <string name="stamps_flow_jitter">Flow jitter</string>
+    <string name="stamps_scatter_count">Dabs per step</string>
+    <string name="stamps_scatter_pressure">Pressure controls scatter</string>
     <string name="stamps_spacing">Spacing</string>
     <string name="stamps_angle">Angle</string>
     <string name="stamps_spacing_input">Spacing as a percent of diameter (5–200)</string>

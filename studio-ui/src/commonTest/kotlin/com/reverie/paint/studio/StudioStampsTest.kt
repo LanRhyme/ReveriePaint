@@ -121,6 +121,38 @@ class StudioStampsTest {
         assertFalse(initial.changed(state))
     }
 
+    @Test fun tipChangesRejectStaleEditsAndDoNotPromoteStandaloneMasksIntoPresets() {
+        val original = StampPreset(24f, .5f, .75f, .13f, .35f, .1f)
+        val tip = first.copy(preset = original)
+        stamps.restore(listOf(tip, second), tip.id)
+        assertFalse(stamps.editPreset(tip.id) { it.copy(sizeMinimum = Float.NaN) })
+        assertFalse(stamps.editPreset(tip.id) { it.copy(variation = it.variation.copy(scatterCount = 17)) })
+        assertEquals(tip, stamps.current)
+        assertTrue(stamps.select(second.id))
+        assertFalse(stamps.editPreset(tip.id) { it.copy(sizeMinimum = .7f) })
+        assertFalse(stamps.editPreset(second.id) { original })
+        assertEquals(listOf(tip, second), stamps.items)
+    }
+
+    @Test fun scatterResetOnlyClearsScatterAndWorkbenchRevertRestoresAllDynamics() {
+        val original = StampPreset(24f, .5f, .75f, .13f, .35f, .1f)
+        val tip = first.copy(preset = original)
+        val state = StudioState()
+        state.stamps.restore(listOf(tip, second), tip.id)
+        val initial = BrushWorkbenchSnapshot(state)
+        val pressure = StampVariation(roundnessMinimum = .25f, followDirection = true, sizeJitter = .1f)
+        val multi = pressure.copy(scatterCount = 8, scatterPressure = true)
+        assertTrue(state.stamps.editPreset(tip.id) { it.copy(flowMinimum = .2f, variation = multi) })
+        assertTrue(initial.changed(state))
+        state.stamps.setScatter(.8f)
+        state.stamps.setScatterBothAxes(false)
+        assertTrue(state.stamps.resetScatter())
+        assertEquals(tip.copy(preset = original.copy(flowMinimum = .2f, variation = pressure)), state.stamps.current)
+        initial.revert(state)
+        assertEquals(listOf(tip, second), state.stamps.items)
+        assertFalse(initial.changed(state))
+    }
+
     @Test fun onlyTheFirstSixtyFourUniqueValidTipsCanBeRestored() {
         val incoming = List(70) { first.copy(id = "tip$it") }
         stamps.restore(incoming, "tip64")

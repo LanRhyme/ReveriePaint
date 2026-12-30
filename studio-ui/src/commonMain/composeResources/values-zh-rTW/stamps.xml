@@ -10,6 +10,15 @@
     <string name="stamps_rename">重新命名筆尖</string>
     <string name="stamps_delete">刪除筆尖</string>
     <string name="stamps_delete_question">從筆尖庫中刪除「%1$s」？</string>
+    <string name="stamps_pressure_minimum">輕壓下限</string>
+    <string name="stamps_pressure_hint">分別調整輕壓時的最小值。設為 100% 時，該項不隨筆壓變化。</string>
+    <string name="stamps_roundness">圓度</string>
+    <string name="stamps_dab_variation">方向與抖動</string>
+    <string name="stamps_roundness_jitter">圓度抖動</string>
+    <string name="stamps_opacity_jitter">不透明度抖動</string>
+    <string name="stamps_flow_jitter">流量抖動</string>
+    <string name="stamps_scatter_count">每次蓋印數量</string>
+    <string name="stamps_scatter_pressure">筆壓控制散佈</string>
     <string name="stamps_spacing">間距</string>
     <string name="stamps_angle">角度</string>
     <string name="stamps_spacing_input">間距（筆徑百分比，5–200）</string>

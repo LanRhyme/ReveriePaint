@@ -134,7 +134,7 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
     private val surface = state.activeRasterSurface.takeIf { state.canEditRasterSurface }
 
     private fun stampChanged(current: StudioStamp?) =
-        stamp?.angle != current?.angle || stamp?.spacing != current?.spacing ||
+        stamp?.preset != current?.preset || stamp?.angle != current?.angle || stamp?.spacing != current?.spacing ||
             stamp?.scatter != current?.scatter || stamp?.scatterBothAxes != current?.scatterBothAxes
 
     fun changed(state: StudioState): Boolean =

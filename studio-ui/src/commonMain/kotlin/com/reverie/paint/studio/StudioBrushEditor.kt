@@ -139,14 +139,15 @@ private fun StudioBrushEditor(
     val preset = state.activePreset
     val raster = state.canEditRasterSurface
     val builtinSmudge = state.smudgeActive && preset == null
+    val tool = state.brushEditorTool
+    val stamp = state.stamps.current?.takeIf { tool == StudioTool.Brush && preset == null && it.preset != null }
     val tabs = remember(
-        preset?.filename, preset?.dynamics?.options?.keys, preset?.dynamics?.engine, raster, builtinSmudge,
+        preset?.filename, preset?.dynamics?.options?.keys, preset?.dynamics?.engine, raster, builtinSmudge, stamp != null,
     ) {
         if (builtinSmudge) return@remember listOf(StudioTab.GENERAL, StudioTab.STROKE)
-        val tabs = preset.editorTabs()
+        val tabs = if (stamp == null) preset.editorTabs() else preset.editorTabs() + StudioTab.DYNAMICS
         if (raster) tabs + listOf(StudioTab.TEXTURE, StudioTab.MASKING) else tabs
     }
-    val tool = state.brushEditorTool
     // Duplicating a preset selects its copy while keeping the current workbench tab.
     var selected by remember(tool) { mutableStateOf(StudioTab.GENERAL) }
     val current = selected.takeIf { it in tabs } ?: StudioTab.GENERAL
@@ -202,10 +203,10 @@ private fun StudioBrushEditor(
                             }
                         }
                     }
-                    else -> if (preset != null) {
-                        PresetDynamicsEditor(state, preset, tab)
-                    } else if (raster) {
-                        StudioRasterSurface(state, tab)
+                    else -> when {
+                        preset != null -> PresetDynamicsEditor(state, preset, tab)
+                        tab == StudioTab.DYNAMICS && stamp != null -> key(stamp.id) { StampDynamics(state, stamp) }
+                        raster -> StudioRasterSurface(state, tab)
                     }
                 }
             }
@@ -392,7 +393,22 @@ private fun StampScatter(state: StudioState) {
                 BrushValue(stamp.scatterBothAxes) { library.setScatterBothAxes(it) },
                 state.surfaceSlider(),
             )
-            if (stamp.scatter != 0f || !stamp.scatterBothAxes) {
+            val variation = stamp.preset?.variation
+            if (variation != null) {
+                BrushParameter(
+                    state, stringResource(Res.string.stamps_scatter_count), variation.scatterCount.toFloat(), 1f..16f, "",
+                ) { count ->
+                    library.editPreset(stamp.id) {
+                        it.copy(variation = it.variation.copy(scatterCount = count.roundToInt()))
+                    }
+                }
+                StudioSwitchItem(stringResource(Res.string.stamps_scatter_pressure), variation.scatterPressure) { enabled ->
+                    library.editPreset(stamp.id) { it.copy(variation = it.variation.copy(scatterPressure = enabled)) }
+                }
+            }
+            if (stamp.scatter != 0f || !stamp.scatterBothAxes || (variation?.scatterCount ?: 1) > 1 ||
+                variation?.scatterPressure == true
+            ) {
                 RevoTextButton({ library.resetScatter() }, Modifier.fillMaxWidth()) {
                     Text(stringResource(Res.string.common_reset))
                 }
@@ -405,8 +421,10 @@ private fun StampScatter(state: StudioState) {
 private fun StampGeometry(state: StudioState) {
     val stamp = state.stamps.current ?: return
     val ratio = stamp.height.toFloat() / stamp.width
-    TipGeometry(state, ratio, 1, stamp.angle, stamp.spacing,
-        { state.stamps.setAngle(it) }, { state.stamps.setSpacing(it) })
+    key(stamp.id) {
+        TipGeometry(state, ratio, 1, stamp.angle, stamp.spacing,
+            { state.stamps.setAngle(it) }, { state.stamps.setSpacing(it) })
+    }
 }
 
 @Composable

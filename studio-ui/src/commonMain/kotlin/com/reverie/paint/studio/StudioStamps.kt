@@ -116,11 +116,25 @@ class StudioStamps {
 
     fun setScatterBothAxes(value: Boolean) = update { it.copy(scatterBothAxes = value) }
 
-    internal fun resetScatter() = update { it.copy(scatter = 0f, scatterBothAxes = true) }
+    internal fun resetScatter() = update {
+        val reset = it.preset?.let { tip ->
+            tip.copy(variation = tip.variation.copy(scatterCount = 1, scatterPressure = false))
+        }
+        it.copy(scatter = 0f, scatterBothAxes = true, preset = reset)
+    }
+
+    /** Numeric editors can outlive their tab or be invalidated by a brush shortcut. */
+    internal fun editPreset(id: String, change: (StampPreset) -> StampPreset): Boolean {
+        if (id != selectedId) return false
+        val preset = current?.preset ?: return false
+        val edited = change(preset)
+        if (!edited.valid) return false
+        return update { it.copy(preset = edited) }
+    }
 
     internal fun restoreSettings(stamp: StudioStamp) = stamp.id == selectedId && update {
         it.copy(
-            angle = stamp.angle, spacing = stamp.spacing,
+            angle = stamp.angle, spacing = stamp.spacing, preset = stamp.preset,
             scatter = stamp.scatter, scatterBothAxes = stamp.scatterBothAxes,
         )
     }
