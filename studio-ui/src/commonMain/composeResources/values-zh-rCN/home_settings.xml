@@ -112,6 +112,15 @@
     <string name="settings_group_project_community">项目与社区</string>
     <string name="settings_sponsors">赞助与支持</string>
     <string name="settings_sponsors_sub">在爱发电支持作者与后续开发维护</string>
+    <string name="settings_version_title">版本</string>
+    <string name="settings_check_update">检查更新</string>
+    <string name="settings_checking_update">检查中</string>
+    <string name="desktop_update_stable">v%1$s · 仅检查 GitHub 正式版</string>
+    <string name="desktop_update_current">v%1$s · 暂无更新的正式版</string>
+    <string name="desktop_update_unavailable">%1$s 未提供当前平台的安装包</string>
+    <string name="desktop_update_failed">无法从 GitHub 检查更新，点击重试</string>
+    <string name="desktop_update_available">发现新正式版 %1$s</string>
+    <string name="desktop_update_open">查看新版</string>
     <string name="settings_website">项目官网</string>
     <string name="settings_website_sub">访问 ReveriePaint 官方主页</string>
     <string name="settings_language">应用语言</string>

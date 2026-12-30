@@ -107,6 +107,15 @@
     <string name="settings_group_project_community">プロジェクトとコミュニティ</string>
     <string name="settings_sponsors">スポンサーと支援</string>
     <string name="settings_sponsors_sub">Afdian（愛発電）で開発者を支援して継続的な開発を応援する</string>
+    <string name="settings_version_title">バージョン</string>
+    <string name="settings_check_update">アップデートを確認</string>
+    <string name="settings_checking_update">確認中</string>
+    <string name="desktop_update_stable">v%1$s · GitHub の正式版のみ確認</string>
+    <string name="desktop_update_current">v%1$s · 新しい正式版はありません</string>
+    <string name="desktop_update_unavailable">%1$s にはこの環境向けの配布ファイルがありません</string>
+    <string name="desktop_update_failed">GitHub を確認できません。クリックして再試行してください</string>
+    <string name="desktop_update_available">正式版 %1$s が利用できます</string>
+    <string name="desktop_update_open">リリースを見る</string>
     <string name="settings_website">公式サイト</string>
     <string name="settings_website_sub">ReveriePaint 公式サイトへアクセス</string>
     <string name="settings_language">言語</string>

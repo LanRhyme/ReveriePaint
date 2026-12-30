@@ -203,14 +203,18 @@ fun SettingsAbout(
         }
     }
     if (showContributors && about != null) ContributorsDialog(about, ::open) { showContributors = false }
-    unopened?.let { link ->
-        RevoDialogSurface(onDismissRequest = { unopened = null }) {
-            Text(stringResource(Res.string.about_link_unavailable), color = colors.text)
-            Spacer(Modifier.height(10.dp))
-            SelectionContainer { Text(link, color = colors.accent) }
-            RevoTextButton(onClick = { unopened = null }, modifier = Modifier.align(Alignment.End)) {
-                Text(stringResource(Res.string.common_close))
-            }
+    unopened?.let { link -> UnavailableAboutLink(link) { unopened = null } }
+}
+
+@Composable
+internal fun UnavailableAboutLink(link: String, dismiss: () -> Unit) {
+    val colors = RevoTheme.colors
+    RevoDialogSurface(onDismissRequest = dismiss) {
+        Text(stringResource(Res.string.about_link_unavailable), color = colors.text)
+        Spacer(Modifier.height(10.dp))
+        SelectionContainer { Text(link, color = colors.accent) }
+        RevoTextButton(onClick = dismiss, modifier = Modifier.align(Alignment.End)) {
+            Text(stringResource(Res.string.common_close))
         }
     }
 }

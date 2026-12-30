@@ -107,6 +107,15 @@
     <string name="settings_group_project_community">项目与社区</string>
     <string name="settings_sponsors">投喂开发者</string>
     <string name="settings_sponsors_sub">在爱发电支持作者和后续开发维护喵 (ฅ´ω`ฅ)</string>
+    <string name="settings_version_title">版本</string>
+    <string name="settings_check_update">闻闻新版本</string>
+    <string name="settings_checking_update">正在闻喵… ( =ω= )</string>
+    <string name="desktop_update_stable">v%1$s · 只找 GitHub 正式版喵</string>
+    <string name="desktop_update_current">v%1$s · 没有更新的正式版喵</string>
+    <string name="desktop_update_unavailable">%1$s 没有这个平台的安装包喵</string>
+    <string name="desktop_update_failed">没能连上 GitHub，点一下再试喵</string>
+    <string name="desktop_update_available">找到新正式版 %1$s 啦喵</string>
+    <string name="desktop_update_open">看看新版喵</string>
     <string name="settings_website">项目主页</string>
     <string name="settings_website_sub">去 ReveriePaint 官方主页看看喵</string>
     <string name="settings_language">应用语言</string>

@@ -112,6 +112,15 @@
     <string name="settings_group_project_community">Project &amp; Community</string>
     <string name="settings_sponsors">Sponsors &amp; Support</string>
     <string name="settings_sponsors_sub">Support author on Afdian for future maintenance</string>
+    <string name="settings_version_title">Version</string>
+    <string name="settings_check_update">Check for Updates</string>
+    <string name="settings_checking_update">Checking</string>
+    <string name="desktop_update_stable">v%1$s · Check GitHub for stable releases only</string>
+    <string name="desktop_update_current">v%1$s · No newer stable release</string>
+    <string name="desktop_update_unavailable">%1$s has no build for this platform</string>
+    <string name="desktop_update_failed">Could not check GitHub. Click to retry.</string>
+    <string name="desktop_update_available">Stable release %1$s is available</string>
+    <string name="desktop_update_open">View Release</string>
     <string name="settings_website">Official Website</string>
     <string name="settings_website_sub">Visit ReveriePaint official homepage</string>
     <string name="settings_language">Language</string>

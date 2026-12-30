@@ -68,7 +68,7 @@ A `ui/home/SettingsPage` 与 S `home/HomeSettings` 共用 `SettingsShell`、搜�
 | 创作统计 | 共用 `CreationStatisticsContent`。D `DesktopCreationStats` 汇总创作时长、笔画、热图、画幅、笔刷及导出，支持重置 | 无 Android 桌面小组件 | SettingsStatisticsSceneTest、DesktopCreationStatsTest |
 | 同步与备份 | 本地选择目录、计划/立即备份、清除计划、导出、检查后选择恢复。WebDAV 连接/测试、选择分类、确认上传/恢复/双向交换。D `DesktopLocalBackups`、`DesktopSettingsBackup`、`DesktopSettingsSync` | 设置备份涵盖布局、快捷键与手写笔、色板三类。可在本机单独备份或提取作品原件。凭据限挂载会话，未提供全量作品云同步、自动云备份、仅 Wi-Fi 或信任自签名选项 | DesktopLocalBackupsTest、DesktopSettingsBackupTest、SettingsCloudSceneTest、WebDavSettingsTest |
 | 插件管理 | 导入/替换确认、搜索、详情、授权、单个/批量启停、卸载、复制色板、应用渐变。S `SettingsPlugins`，D `DesktopPluginActions` | 限声明式资源包。无脚本、WASM、着色器运行环境、市场或插件快捷键注册 | DesktopResourcePacksTest、SettingsStorageSceneTest |
-| 关于 | 版本、项目链接、贡献者、赞助外链、离线更新日志、许可证、免责声明、诊断。S `SettingsAbout`、`SettingsLicenses` | 未接 Android 自动检查与安装更新、赞助榜。打开外链依赖系统浏览器 | SettingsAboutSceneTest、SettingsStorageSceneTest |
+| 关于 | 版本、按平台手动检查 GitHub 正式版、项目链接、贡献者、赞助外链、离线更新日志、许可证、免责声明、诊断。S `SettingsAbout`、`SettingsLicenses` | 不自动安装更新。未接赞助榜。打开外链依赖系统浏览器 | SettingsAboutSceneTest、DesktopReleaseTest、DesktopReleaseFeedTest、SettingsStorageSceneTest |
 
 ## 绘画页及独立编辑器
 

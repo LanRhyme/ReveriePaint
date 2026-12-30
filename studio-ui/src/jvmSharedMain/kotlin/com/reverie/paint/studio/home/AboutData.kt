@@ -2,6 +2,7 @@
 package com.reverie.paint.studio.home
 
 import androidx.compose.ui.graphics.ImageBitmap
+import com.reverie.paint.community.DesktopRelease
 import com.reverie.paint.community.ProjectCommunity
 import com.reverie.paint.model.MarkdownParser
 import com.reverie.paint.model.ProjectContributor
@@ -12,12 +13,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 fun bundledAboutData(
-    version: String, locale: Locale, open: (String) -> InputStream?, decodeAvatar: (ByteArray) -> ImageBitmap?,
+    version: String, locale: Locale, open: (String) -> InputStream?,
+    checkDesktopRelease: (suspend () -> DesktopRelease?)? = null,
+    decodeAvatar: (ByteArray) -> ImageBitmap?,
 ): AboutData {
     val preferChinese = ReleaseNotesLocalizer.shouldPreferChinese(locale)
     val images = Dispatchers.IO.limitedParallelism(3)
     return AboutData(
         version = version,
+        checkDesktopRelease = checkDesktopRelease,
         changelog = {
             withContext(Dispatchers.IO) {
                 MarkdownParser.parse(ReleaseNotesLocalizer.loadBundled(preferChinese, open))

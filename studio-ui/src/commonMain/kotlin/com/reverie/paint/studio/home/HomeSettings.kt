@@ -93,6 +93,7 @@ fun HomeSettings(
                 desktopSearchRows(
                     state, onRecovery != null, pages, backups, wallpaper != null, about != null,
                     environment?.performanceHud, environment?.tablet?.supportsProtocolChoice == true,
+                    about?.checkDesktopRelease != null,
                 )
             },
             pages = pages,
@@ -198,6 +199,7 @@ private fun desktopPage(page: SettingsSubPage): Pair<StringResource, StringResou
 private fun desktopSearchRows(
     state: StudioState, recovery: Boolean, pages: Set<SettingsSubPage>, backups: SettingsBackupActions?,
     wallpaper: Boolean, about: Boolean, performanceHud: PerformanceHudSetting?, tablet: Boolean,
+    releaseCheck: Boolean,
 ): List<SettingsSearchRow> {
     val rows = mutableListOf<SettingsSearchRow>()
 
@@ -383,6 +385,7 @@ private fun desktopSearchRows(
     val community = Res.string.settings_group_project_community
     val system = Res.string.settings_group_app_system
     add(ABOUT, Res.string.settings_website, Res.string.settings_website_sub, community)
+    if (releaseCheck) add(ABOUT, Res.string.settings_version_title, Res.string.settings_check_update, system)
     if (about) {
         add(ABOUT, Res.string.settings_contributors, Res.string.settings_contributors_sub, community)
         add(ABOUT, Res.string.settings_sponsors, Res.string.settings_sponsors_sub, community)

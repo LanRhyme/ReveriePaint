@@ -47,9 +47,14 @@ fun AppSystemPreferences(
     val licenses = stringResource(Res.string.settings_licenses)
     val disclaimer = stringResource(Res.string.settings_disclaimer)
     val export = stringResource(Res.string.settings_export_log)
+    val checker = about?.checkDesktopRelease?.takeUnless { platform == SettingsPlatform.Android }
+    val version = stringResource(Res.string.settings_version_title)
     SettingsSection(stringResource(Res.string.settings_group_app_system))
     RevoSettingGroup {
         versionRow()
+        if (checker != null) settingsRow(version, highlight == version) { title ->
+            DesktopVersionRow(title, about.version, checker)
+        }
         if (about != null) settingsRow(changelog, highlight == changelog) { title ->
             RevoSettingNavigation(
                 title = title,

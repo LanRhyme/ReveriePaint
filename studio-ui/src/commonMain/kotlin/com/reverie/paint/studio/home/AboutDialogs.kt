@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.community.DesktopRelease
 import com.reverie.paint.model.MarkdownBlock
 import com.reverie.paint.model.ProjectContributor
 import com.reverie.paint.studio.resources.*
@@ -41,6 +42,7 @@ class AboutData(
     val changelog: suspend () -> List<MarkdownBlock>,
     val contributors: suspend () -> List<ProjectContributor>,
     val avatar: suspend (Long) -> ImageBitmap? = { null },
+    val checkDesktopRelease: (suspend () -> DesktopRelease?)? = null,
 )
 
 @Composable

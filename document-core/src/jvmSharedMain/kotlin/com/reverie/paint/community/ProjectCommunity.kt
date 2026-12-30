@@ -45,6 +45,9 @@ object ProjectCommunity {
 
     fun newsCover(url: String): ByteArray? = if (trustedNewsUrl(url)) fetch(url, 2L * 1024 * 1024) else null
 
+    /** Synchronous. A failed or malformed lookup returns null, an Android-only release is unavailable. */
+    fun latestDesktopRelease(windows: Boolean): DesktopRelease? = checkDesktopRelease(windows, ::fetch)
+
     fun contributors(): List<ProjectContributor> {
         val url = "https://api.github.com/repos/LanRhyme/ReveriePaint/contributors?per_page=100"
         val bytes = fetch(url, 512L * 1024) ?: return emptyList()
