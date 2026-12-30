@@ -82,11 +82,13 @@ private inline fun ImageInputStream.readRevpSamples(
 }
 
 /** A selection is bounded to the canvas. Transparent margins are unselected, even around solid white. */
-internal fun ImageInputStream.readRevpSelection(width: Int, height: Int): ByteArray {
+internal fun ImageInputStream.readRevpSelection(width: Int, height: Int, legacy: Boolean = false): ByteArray {
     checkCanvas(width, height)
     val mask = ByteArray(width * height)
     readRevpSamples(width, height) { x, y, alpha, gray, constant ->
-        // A uniform device is written as a single pixel, with transparent standing for default 255.
+        // The old snapshot writer used 1×1 transparent for an empty device. Never turn it into Select All.
+        if (legacy && constant) supported(mask.size == 1 && alpha != 0)
+        // A uniform native device uses one pixel, with transparent standing for default 255.
         if (constant) mask.fill(if (alpha == 0) -1 else gray.toByte())
         else mask[y * width + x] = gray.toByte()
     }
@@ -94,9 +96,25 @@ internal fun ImageInputStream.readRevpSelection(width: Int, height: Int): ByteAr
 }
 
 /** Android's LayerPixelLoader reconstructs the transparency default beyond the canvas. */
-internal fun ImageInputStream.readRevpMask(width: Int, height: Int, explicitBlack: Boolean?): RevpMask {
+internal fun ImageInputStream.readRevpMask(
+    width: Int, height: Int, explicitBlack: Boolean?, legacy: Boolean = false,
+): RevpMask {
     checkCanvas(width, height)
     val pixels = IntArray(width * height)
+    if (legacy) {
+        // Android's Layer-as-Mask used ordinary RGBA. The old snapshot writer emits a transparent
+        // 1×1 for an empty layer. Transparent margins around sparse white panels must stay black.
+        valid(explicitBlack == null)
+        readRevpSamples(width, height) { x, y, alpha, gray, constant ->
+            if (constant && pixels.size > 1) {
+                supported(alpha == 0)
+                pixels.fill(0xff000000.toInt())
+            } else {
+                pixels[y * width + x] = 0xff000000.toInt() or (gray * 0x010101)
+            }
+        }
+        return RevpMask(pixels, defaultBlack = true, replaceable = false)
+    }
     var left = width
     var right = 0
     var top = height

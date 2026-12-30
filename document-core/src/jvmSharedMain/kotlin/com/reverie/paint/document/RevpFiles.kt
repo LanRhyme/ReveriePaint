@@ -133,11 +133,14 @@ private fun JSONObject.readStroke(
 
 private fun readRevpLayer(
     layer: JSONObject, index: Int, xml: Element?, depth: Int, patternPng: ByteArray?, desktop: Boolean,
+    legacySelection: Boolean,
 ): RasterLayer {
     valid(layer.int("index", index) == index)
     val type = layer.int("nodeType", 0)
     supported(!layer.has("panel") && !layer.has("panelDefaults") && !layer.has("collapsedPanels"))
-    valid(layer.int("depth", 0) == depth)
+    // Before native transparency, Android added an extra display level to real child selections too.
+    val declaredDepth = layer.int("depth", 0)
+    valid(declaredDepth == depth || legacySelection && declaredDepth == depth + 1)
     valid((type == GROUP) == (xml?.tagName == GROUP_TAG) && layer.flag("isGroup") == (type == GROUP))
     valid((type == CLONE) == (xml?.tagName == CLONE_TAG))
     val linked = type == CLONE && desktop
@@ -148,7 +151,8 @@ private fun readRevpLayer(
         val expected = if (xml.tagName == MASK_TAG) TRANSPARENCY_MASK else SELECTION_MASK
         valid(type == expected && layer.int("index") == index)
         valid(!layer.has("uuid") || layer.opt("uuid") == xml.getAttributeNode("uuid")?.value)
-        supported(xml.onlyAttributes(nodeAttributesWithUuid + setOf("color_label", MASK_DEFAULT_XML)))
+        val marker = if (xml.legacyRevpMask) LEGACY_MASK_ATTRIBUTE else MASK_DEFAULT_XML
+        supported(xml.onlyAttributes(nodeAttributesWithUuid + setOf("color_label", marker)))
         supported(xml.int("x", 0) == 0 && xml.int("y", 0) == 0 && !layer.flag("isReference"))
     } else {
         supported(type == 0 || type == FILL || type == ADJUSTMENT || type == GROUP ||
@@ -232,9 +236,8 @@ private fun checkRevpNode(node: Element, layer: RasterLayer, index: Int) {
     valid(blendMode(node.attr("compositeop", "normal")) == layer.blendMode)
     supported(!node.hasAttribute("ink_id") && !node.hasAttribute("vector_ink"))
     valid(layer.node.group || !node.hasAttribute("panel"))
-    for (key in listOf("is_transparency_mask", "collab_perm")) {
-        supported(node.int(key, 0) == 0)
-    }
+    supported(node.legacyRevpMask || node.int(LEGACY_MASK_ATTRIBUTE, 0) == 0)
+    supported(node.int("collab_perm", 0) == 0)
     valid(node.int("clipped", 0) == (layer.node.alpha == LayerAlpha.Clip).bit())
     valid(node.int("inherit_alpha", 0) == (layer.node.alpha == LayerAlpha.Inherit).bit())
     valid(node.int("alpha_locked", background.bit()) == layer.alphaLocked.bit())
@@ -304,10 +307,16 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
         bytes.checkRevpTreeSize(list.length())
         xml.read(bytes, "layers")
     }
-    supported(tree?.hasAttribute("raster") != true)
+    supported(tree?.hasAttribute("raster") != true && tree?.hasAttribute(LEGACY_MASK_ATTRIBUTE) != true)
     valid(tree?.hasAttribute("panel") != true && !meta.has("panel"))
     valid(!meta.has(MASK_DEFAULT_JSON) && tree?.hasAttribute(MASK_DEFAULT_XML) != true)
-    val rows = tree?.let { RevpTree(it, rowLimit) }
+    val rows = tree?.let { root ->
+        RevpTree(root, rowLimit) { row ->
+            supported(meta.optString("appName") == "ReveriePaint")
+            val mask = list.optJSONObject(row) ?: fail(ProjectIssue.DAMAGED)
+            mask.int("depth")
+        }
+    }
     val nodes = rows?.nodes
     val maskHosts = rows?.maskHosts.orEmpty()
     val masks = maskHosts.keys
@@ -353,7 +362,10 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
         val element = nodes?.get(i)
         json.maskDefaultBlack(element, desktop)?.let { maskDefaults[i] = it }
         if (element?.tagName == GENERATOR_TAG) patterns[i] = element.readRevpPattern()
-        val layer = readRevpLayer(json, i, element, rows?.depths?.get(i) ?: 0, patterns[i], desktop).copy(
+        val layer = readRevpLayer(
+            json, i, element, rows?.depths?.get(i) ?: 0, patterns[i], desktop,
+            legacySelection = rows?.hasLegacyMaskSiblings == true && i in selectionRows,
+        ).copy(
             isReference = id != null && id == reference, uuid = id,
         )
         if (nodes != null) {
@@ -424,7 +436,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
             layers[parent] = host.copy(node = host.node.copy(
                 maskEnabled = mask.visible, maskLocked = mask.locked, maskOpacity = mask.opacity,
                 maskName = mask.name, maskSelected = selected == index, maskUuid = mask.uuid,
-                maskDefaultBlack = maskDefaults[index] ?: false,
+                maskDefaultBlack = maskDefaults[index] ?: (nodes?.get(index)?.legacyRevpMask == true),
             ))
         }
     }
@@ -487,6 +499,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
             LayerSource(
                 path, maskPath = mask?.let(REVP::layerPath), patternPng = patterns[index],
                 revpMaskDefaultBlack = mask?.let(maskDefaults::get),
+                legacyRevpMask = mask != null && nodes?.get(mask)?.legacyRevpMask == true,
             )
         },
         editable && (synthetic || existingPaper) && metadata.createdTime != null && meta.opt("createdTime") is Number,

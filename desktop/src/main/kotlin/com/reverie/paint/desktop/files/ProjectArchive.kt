@@ -276,7 +276,9 @@ internal class LayerReader(private val zip: ZipFile, private val format: RasterF
                     if (revp) {
                         // Android projects are read-only at the manifest level. Even a desktop
                         // manifest cannot authorize replacing a sentinel or a foreign PNG layout.
-                        val mask = input.readRevpMask(width, height, source.revpMaskDefaultBlack)
+                        val mask = input.readRevpMask(
+                            width, height, source.revpMaskDefaultBlack, legacy = source.legacyRevpMask,
+                        )
                         writable = writable && mask.replaceable
                         target?.setRevpMask(index, mask)
                     } else {
@@ -331,12 +333,13 @@ internal class LayerReader(private val zip: ZipFile, private val format: RasterF
             }
         }
         // Decode even on overwrite. Corrupt or empty masks must never be replaced silently.
+        val legacyMasks = selections.isNotEmpty() && project.sources.any { it.legacyRevpMask }
         for ((path, slot, layerMask) in selections) {
             checkActive()
             layerInput(path).use { input ->
                 val mask = if (layerMask) {
                     writable = false
-                    input.readRevpSelection(width, height)
+                    input.readRevpSelection(width, height, legacy = legacyMasks)
                 } else {
                     writable = input.checkPng(width, height, selectionMask = true) && writable
                     val raster = readImage(input, true, width, height).raster

@@ -9,11 +9,13 @@ import java.awt.color.ColorSpace
 import java.awt.image.BufferedImage
 import java.awt.image.ComponentColorModel
 import java.awt.image.DataBuffer
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import javax.imageio.ImageIO
+import javax.imageio.stream.MemoryCacheImageInputStream
 import kotlin.io.path.createTempDirectory
 import kotlin.test.*
 
@@ -41,8 +43,10 @@ class RevpMaskImportTest {
         return ByteArrayOutputStream().apply { assertTrue(ImageIO.write(image, "png", this)) }.toByteArray()
     }
 
-    // Native XML nests the mask. Its flat JSON row and PNG still consume physical index 2.
-    private fun archive(mask: ByteArray?, fill: Boolean = false, selected: Int = 2, visible: Boolean = true) {
+    // The PNG and flat row stay at index 2 in both the old sibling and native child representations.
+    private fun archive(
+        mask: ByteArray?, fill: Boolean = false, selected: Int = 2, visible: Boolean = true, legacy: Boolean = false,
+    ) {
         val meta = """
             {"appName":"ReveriePaint","version":1,"width":3,"height":1,"colorDepth":8,"colorMode":"RGB",
              "layerCount":4,"selectedLayerIndex":$selected,"activeLayerIndex":$selected,"layers":[
@@ -55,14 +59,17 @@ class RevpMaskImportTest {
               {"index":3,"name":"Top","nodeType":0,"depth":0,"visible":false}]}
         """.trimIndent()
         val attributes = if (fill) "is_fill='1' fill_color='${red.toUInt()}'" else ""
+        val marker = if (legacy) "is_transparency_mask='1'" else ""
+        val open = if (legacy) "/>" else ">"
+        val close = if (legacy) "" else "</paintlayer>"
         val xml = """
             <layers>
               <paintlayer name="Paper" filename="layer_000.png" background="1" locked="1" alpha_locked="1" visible="0"/>
-              <paintlayer name="Ink" filename="layer_001.png" $attributes>
-                <transparencymask name="Edge &amp; 光" filename="layer_002.png" opacity="73" locked="1"
+              <paintlayer name="Ink" filename="layer_001.png" $attributes$open
+                <transparencymask name="Edge &amp; 光" filename="layer_002.png" opacity="73" locked="1" $marker
                     visible="${if (visible) 1 else 0}" color_label="0" x="0" y="0"
                     alpha_locked="0" clipped="0" inherit_alpha="0" background="0"/>
-              </paintlayer>
+              $close
               <paintlayer name="Top" filename="layer_003.png" visible="0"/>
             </layers>
         """.trimIndent()
@@ -147,6 +154,67 @@ class RevpMaskImportTest {
         assertTrue(Core.editNode(1, NodeAction.RemoveMask))
         assertEquals(FileError.SAVE_COPY, assertFailsWith<FileFailure> { DocumentFiles.save(file) }.issue)
         assertContentEquals(original, file.readBytes())
+    }
+
+    @Test fun legacySiblingMasksKeepSparseWhiteEmptyAndRgbaCoverageAcrossNativeResave() {
+        val samples = listOf(
+            png(0, -1, 0) to intArrayOf(black, -1, black),
+            png(0) to intArrayOf(black, black, black),
+            png(red, 0x8000ff00.toInt(), blue) to
+                intArrayOf(0xff4d4d4d.toInt(), 0xff4b4b4b.toInt(), 0xff1c1c1c.toInt()),
+            png(-1, -1, -1) to intArrayOf(-1, -1, -1),
+        )
+        samples.forEachIndexed { index, (source, expected) ->
+            archive(source, legacy = true)
+            val original = file.readBytes()
+            assertFalse(DocumentFiles.open(file))
+            val doc = Core.info()
+            assertEquals(1, doc.active)
+            val host = doc.layers[1].node
+            assertTrue(host.maskSelected && host.maskDefaultBlack && host.maskLocked)
+            assertEquals("Edge & 光", host.maskName)
+            assertContentEquals(expected, pixels(1, mask = true))
+            if (index == 0) assertContentEquals(intArrayOf(0, red, 0), IntArray(3) { Core.pick(it, 0) })
+            assertEquals(FileError.SAVE_COPY, assertFailsWith<FileFailure> { DocumentFiles.save(file) }.issue)
+            val copy = directory.resolve("upgraded-$index.revp")
+            DocumentFiles.save(copy)
+            assertContentEquals(original, file.readBytes())
+            assertTrue(Core.newDocument(1, 1))
+            assertTrue(DocumentFiles.open(copy))
+            assertEquals(host, Core.info().layers[1].node)
+            assertContentEquals(expected, pixels(1, mask = true))
+            assertTrue(Core.resizeCanvas(5, 1, 1, 0))
+            val expanded = IntArray(5)
+            assertTrue(Core.readLayer(1, expanded, mask = true))
+            assertContentEquals(intArrayOf(black) + expected + black, expanded)
+        }
+    }
+
+    @Test fun realOnePixelLegacyCanvasKeepsItsPartialCoverage() {
+        val sample = png(0x80ff0000.toInt())
+        val mask = MemoryCacheImageInputStream(ByteArrayInputStream(sample)).use {
+            it.readRevpMask(1, 1, explicitBlack = null, legacy = true)
+        }
+        assertFalse(mask.replaceable)
+        assertTrue(mask.defaultBlack)
+        assertContentEquals(intArrayOf(0xff272727.toInt()), mask.pixels)
+        assertTrue(needsRevpMaskDefault(mask.pixels, mask.defaultBlack))
+    }
+
+    @Test fun legacyLocalSelectionDoesNotGuessAnEmptySnapshotMeansSelectAll() {
+        fun selection(data: ByteArray, legacy: Boolean): ByteArray =
+            MemoryCacheImageInputStream(ByteArrayInputStream(data)).use { it.readRevpSelection(3, 1, legacy) }
+        assertContentEquals(byteArrayOf(0, -1, 0), selection(png(0, -1, 0), true))
+        assertContentEquals(byteArrayOf(-1, -1, -1), selection(png(0), false))
+        assertFailsWith<FileFailure> { selection(png(0), true) }
+        assertFailsWith<FileFailure> { selection(png(-1), true) }
+    }
+
+    @Test fun legacyNonemptyOnePixelCannotBeGuessedAsAConstantOnALargerCanvas() {
+        archive(png(-1), legacy = true)
+        assertTrue(Core.newDocument(2, 1))
+        assertFailsWith<FileFailure> { DocumentFiles.open(file) }
+        assertEquals(2, Core.info().width)
     }
 
     @Test fun fullWhiteAndSinglePixelSentinelsRestoreTheNativePaddingDefault() {

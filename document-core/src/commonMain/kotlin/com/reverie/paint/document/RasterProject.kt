@@ -77,8 +77,10 @@ data class LayerSource(
     val patternPng: ByteArray? = null,
     /** A mask device can be offset independently of its host layer. */
     val maskX: Int = 0, val maskY: Int = 0,
-    /** Null means the legacy REVP reader must infer off-canvas coverage from the PNG. */
+    /** Native transparency devices infer padding from the PNG unless the desktop writer declares it. */
     val revpMaskDefaultBlack: Boolean? = null,
+    /** Older Android paint-device masks stored straight RGBA. Transparent pixels mean zero coverage. */
+    val legacyRevpMask: Boolean = false,
 )
 
 fun oraMaskPath(index: Int) = "data/mask$index.png"
@@ -246,6 +248,10 @@ data class RasterLimits(
             else valid(source.path.isEmpty())
             valid(node.hasMask == (source.maskPath != null))
             source.maskPath?.let { valid(it.isNotEmpty() && paths.add(it)) }
+            if (source.legacyRevpMask) {
+                valid(format == RasterFormat.REVP && node.hasMask && node.maskDefaultBlack)
+                valid(source.revpMaskDefaultBlack == null && !project.editable)
+            }
             source.revpMaskDefaultBlack?.let {
                 valid(format == RasterFormat.REVP && node.hasMask && it == node.maskDefaultBlack)
             }
