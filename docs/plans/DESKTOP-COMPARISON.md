@@ -97,7 +97,7 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 |---|---|---|---|
 | 打开作品、从图像新建 | A core/PaintViewModelProjects.loadProject 识别 REVP、KRA、PSD 等，参考图随本地路径绑定 | S PaintingToolbar、D DesktopController.open、DesktopSession.open、files/DocumentFiles.load。支持 ORA、REVP、PNG、JPEG、BMP、单帧 GIF、静态 WebP、桌面版导出的 TIFF、限定分层 PSD 和静态 KRA（绘画层、无偏移的克隆层、单透明度蒙版、多个局部选区、隔离分组），先解码再安装。只有可安全写回的工程获得保存目标。图像或模板新建独立文稿 | files/DocumentFilesTest、KraImportTest、DesktopSessionTest。打开损坏文件后核对原文稿，打开图片保存时检查原文件未变 |
 | 画布导入图像 | A core/ImageImportHelper 解码，PaintViewModelLayers 放置图层 | S StudioGear、ImportLayerDialog 与 D DesktopSession.importLayer。导入框与两端实际放置共用 document-core 的 imageLayerPlacement。PNG、JPEG、BMP、单帧 GIF、静态 WebP 及桌面导出的 TIFF 可按画布适配或裁切，保留当前文稿目标 | ImageLayerPlacementTest、DesktopSessionTest.importLayerFitsOrClipsWithoutChangingTheSaveTarget，核对适配与裁切的结果、撤销和保存 |
-| 保存、另存为 | A core/PaintViewModelProjects.saveProject 写 REVP，检查空间并记录失败阶段 | D DesktopController.save、DesktopSession.save、files/ProjectArchive。静态 REVP 可写隔离组及其中的绘画、滤镜、填充和克隆层。桌面版保留克隆来源，Android v1 按独立像素层读入。普通绘画、纯色和已绘制填充层可各带一个直属透明度蒙版，要求不透明灰阶且扩边底色能还原，单像素限黑白。REVP 可保留局部选区的图层归属，Android v1 将它们读作全局选区。编码时发现不可保真的蒙版或超限的内嵌图案，可从提示直接另存 ORA。取消保留当前文档，另存成功后继续待处理的关闭或打开操作。Android 原档只读，桌面自产工程通过校验后可原位保存。导入源、恢复源及模板源受保护 | DesktopSaveOraTest、files/DocumentFilesTest、files/AuthorMetadataTest、files/RevpMaskImportTest、files/RevpMaskExportTest。核对另存、覆盖、外部修改和失败后原件字节。Android 真机交叉重开待验 |
+| 保存、另存为 | A core/PaintViewModelProjects.saveProject 写 REVP，检查空间并记录失败阶段 | D DesktopController.save、DesktopSession.save、files/ProjectArchive。静态 REVP 可写隔离组及其中的绘画、滤镜、填充和克隆层。桌面版保留克隆来源，Android v1 按独立像素层读入。普通绘画、纯色和已绘制填充层可各带一个直属透明度蒙版，要求不透明灰阶且扩边底色能还原，单像素限黑白。REVP 可保留局部选区的图层归属，Android v1 将它们读作全局选区。图层清单和内嵌图案分别计量。编码时发现不可保真的蒙版或超限的内嵌图案，可从提示直接另存 ORA。取消保留当前文档，另存成功后继续待处理的关闭或打开操作。Android 原档只读，桌面自产工程通过校验后可原位保存。导入源、恢复源及模板源受保护 | DesktopSaveOraTest、files/DocumentFilesTest、files/AuthorMetadataTest、files/RevpMaskImportTest、files/RevpMaskExportTest。核对另存、覆盖、外部修改和失败后原件字节。Android 真机交叉重开待验 |
 | 未保存就返回或退出 | A ui/painting/PaintingPage、core/PaintViewModelProjects 在离开时处理保存或放弃 | D DesktopController.guard、Main 的 SavePrompt。等待工作线程收尾，改动后提示，关闭返回提示时先保存再回主页，保存失败留在画布 | DesktopSessionTest。抬笔即退出、取消另存、模拟无权限、确认失败后仍可另存 |
 | 自动保存与恢复 | A core/PaintViewModelAutoSaveTimer 按间隔、笔画量和空闲时长触发，AutoSaveHistoryManager 管历史，ui/dialog 下有崩溃恢复与最近快照，可还原原作或副本 | 共享 AutoSaveTiming 决定定时和提前保存。D DesktopAutoSave 每秒检查有修改的画布，DesktopSession 避开绘画与快速形状编辑，files/RecoveryStore 按会话持锁写 ORA，RecoveryDialog 展示历史。启动时提示最近的非空遗留草稿。画廊历史可恢复为独立文稿或确认删除。当前画布的快照按生成次序倒排，可另存为新 ORA 加入画廊并打开。暂不支持覆盖原作或查看其他活跃会话的历史 | AutoSaveTimingTest、DesktopAutoSaveTest、StudioAutoSaveTest、files/RecoveryStoreTest、DesktopSessionTest。双会话隔离、旧副本被替换、恢复另存失败后核对副本仍在 |
 | 静态导出 | A ui/painting/ExportTabPage、core/PaintViewModelProjects.exportDocument 支持图片、工程、KRA 和系统图库。无限画布有区域导出 | S StudioGear、D files/DocumentFiles.export、PsdExport。文件选择器输出 PNG、JPEG、WebP、TIFF 及限定 PSD、KRA，导出不更新文稿目标或清除未保存标记。PSD 和 KRA 拒绝非空目标和不支持的结构。KRA 可保留局部选区和克隆层的来源关联，有全局选区时仍禁用。WebP 支持静态 VP8、VP8L 和 VP8X，TIFF 读回仅支持共用写入器的单页未压缩 RGBA8 布局 | files/FlatExportTest、PsdExportTest、KraExportTest、ImageDpiTest。核对透明、白底、DPI、作者和导出后退出提示 |
@@ -1762,7 +1762,7 @@ Linux 桌面定向 274 项和共享界面 122 项、Wine64 场景 12 项以及 A
 
 ### REVP 图案生成器、图案库行距和取色浮板（0e867c147、c5a9f68bd、1514a9f54）
 
-对照主分支 `a7c96e794` 的 ReverieCoreLayerIO.cpp、ReverieCorePatternFill.cpp、ReverieCoreLayers.cpp、PatternPickerDialog.kt 及 PaintingSelectionPanels.kt。REVP 现在可在扁平图层树保存带原始重复图块的填充层。使用 `generatorlayer`、`nodeType=2`、白色 `color_argb` 和 Base64 编码的 `pattern_png`，同时写入按画布尺寸平铺的备用层。重开和覆盖前检查图块尺寸、PNG 及备用层内容。静态 REVP 仍要求 `layers.xml` 不超过 2 MiB，较大的图案可另存 ORA。暂不导入仅有纯色的旧式生成器，防止转成标记绘画层后丢掉生成器语义。
+对照主分支 `a7c96e794` 的 ReverieCoreLayerIO.cpp、ReverieCorePatternFill.cpp、ReverieCoreLayers.cpp、PatternPickerDialog.kt 及 PaintingSelectionPanels.kt。REVP 现在可在扁平图层树保存带原始重复图块的填充层。使用 `generatorlayer`、`nodeType=2`、白色 `color_argb` 和 Base64 编码的 `pattern_png`，同时写入按画布尺寸平铺的备用层。重开和覆盖前检查图块尺寸、PNG 及备用层内容。当时静态 REVP 限制整个 `layers.xml` 不超过 2 MiB，后续已将图案与结构分开计量。暂不导入仅有纯色的旧式生成器，防止转成标记绘画层后丢掉生成器语义。
 
 - 在 Linux Xvfb 和 Wine64 的 Windows x64 程序中，从图层详情导入 31 × 23 调色板 BMP，按 100% 应用，撤销、重做、保存 REVP 后重开，再替换为白色并重复撤销、重做及保存。两端嵌入的图块与 BMP 逐像素相同，720 × 480 全幅备份和预览图均符合平铺结果。换色后写回带 `is_fill` 的绘画层，删除图块属性。自动测试另覆盖小画布重开后扩大画布恢复图块、Android RGB 样例另存、合成与真实纸层索引、损坏及超限保护。
 - 图案名称沿用 Android 前 24 个字符的显示限制，按字号保留最小行高。950 × 620 专业工作区中，Linux 前三行缩略图起点为 213、330、447，Wine64 由 213、325、437 调整为相同位置。网格 [286,670) × [210,470) 内差异由 42,179 降至 3,419 个像素，整窗由 64,723 降至 25,963 个像素。图案缩放和颜色弹窗整窗仍分别相差 33,890 和 48,248 个像素，缩放预览纵向相差 1 像素。
@@ -2080,6 +2080,15 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 - 两端交换上一轮未带编辑目标的旧 ORA，分别在宿主和蒙版上各画一笔并保存。重开后点击宿主缩略图，再画一笔。两边均修改宿主 28,114 个像素，蒙版保持不变，保存时清除蒙版选中标记。
 - Linux 桌面 1,288 项、共享 UI 1,051 项、文档核心 407 项通过。Android Host 共享 UI 371 项、文档核心 267 项通过。Android 应用单测 2967 项通过，33 项跳过。Debug 打包和 APK 压缩数据校验通过。架构、多语言及差异检查通过，按要求暂缓 lint。
 - Windows x64 JVM、DLL 在 Wine64 下使用软件渲染。专项 343 项通过，目录符号链接不可用跳过 1 项。文字用例中 JDK 的 FreeType 字体加载报告 JNI 检查警告。未验证原生 Windows、GPU 或 Android 真机。样本、脚本、截图及测试报告保存在本地 `ec568696a/ORA-Mask-Checks.zip`，共 1082 项。
+
+### 扩大 REVP 可保存的图案范围（`5657d6615`）
+
+- 对照 Android 主分支 `a7c96e794`。单个 `generatorlayer` 在 `ReverieCoreLayerIO.cpp` 中允许 24 MiB 的 Base64 文本，在 `ReverieCorePatternFill.cpp` 中还需满足 PNG 不超过 16 MiB、宽高各不超过 2,048 像素。旧桌面版将图案计入 2 MiB 的 XML 限额。现在桌面版为所有图案合计保留 24 MiB 的编码容量，单张 PNG 仍检查 Android 的尺寸和字节上限。多张大图案的工程仍可能需要另存 ORA。
+- 超过 2 MiB 的图层树在建立 DOM 前用 SAX 检查元素数量，禁止 DTD，仅 `generatorlayer` 的 `pattern_png` 计入额外容量。普通属性、注释等仍占用原有的 2 MiB。未调整通用清单、中央目录和缩略图的容量。画廊读取 REVP 图层树时使用同一上限。专项测试覆盖普通属性与注释、超尺寸图块、多图案、1,280 × 1,280 图块的预览和再次保存。十层噪点图案合计超限时，确认覆盖后原文件仍逐字节相同，可以继续另存 ORA。
+- Linux Xvfb 和 Wine64 实窗重复 `707970d72` 的 720 × 480 画布与 800 × 800 高噪点 BMP。第一次用的是普通填充层，只能证明 345,600 个可见像素写入成功。第二次使用原有图案生成器，导入、撤销、重做、保存 REVP、退出重开、栅格化、撤销后再保存。两端图层与预览 PNG 一致。四份存档中的 `layers.xml` 均为 2,930,695 字节，原始图块 PNG 为 2,197,486 字节。用系统 libpng 独立解码，比对原 BMP 全部 640,000 个像素，包含画布外的 294,400 个像素。
+- Linux 用 512 MiB 堆和 2 × 1 画布测试 2,048 × 2,048 的随机图案。不透明图案保存为 REVP 后完整重开，XML 为 19,197,550 字节。随机透明度的图案 PNG 达到 16,790,591 字节，REVP 保护原件，另存 ORA 再重开后 4,194,304 个像素一致。
+- Linux 桌面 1,288 项、共享 UI 1,051 项、文档核心 409 项通过。Android Host 共享 UI 371 项、文档核心 267 项通过。Android 应用单测 2967 项通过，33 项跳过。Debug 打包和 APK 压缩数据校验通过。架构、多语言及差异检查通过，按要求暂缓 lint。
+- Windows x64 JVM 与 DLL 在 Wine64 下使用软件渲染，专项 366 项通过，目录符号链接不可用跳过 1 项。JDK 字体加载仍有 JNI 检查警告。未实测原生 Windows、GPU、Android 真机互开。样本、脚本、截图和报告在本地 `5657d6615/REVP-Patterns-Checks.tar.xz`，共 1069 项。
 
 ### 仍需对齐的主分支流程
 
