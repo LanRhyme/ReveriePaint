@@ -28,7 +28,7 @@ internal class DesktopTouchDevice(val read: (IntArray) -> Int, val close: () -> 
         fun attach(window: ComposeWindow): DesktopTouchDevice? {
             if (!window.isShowing || !window.isFocused) return null
             val handle = try {
-                window.windowHandle
+                window.pointerSurfaceHandle()
             } catch (_: IllegalStateException) {
                 return null
             }

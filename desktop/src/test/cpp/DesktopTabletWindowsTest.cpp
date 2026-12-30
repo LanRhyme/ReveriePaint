@@ -4,7 +4,9 @@
 // Optional --window exercises the real Windows forwarding procedure on a private hidden peer.
 #include "../../main/cpp/DesktopTabletWindows.cpp"
 
+#include <atomic>
 #include <cstdio>
+#include <thread>
 #include <cstring>
 #include <limits>
 
@@ -218,6 +220,8 @@ void checkInk(Checks &check)
     check.sample(samples[0], {260, 135, 1.f / 1024}, "negative monitor coordinates and minimum pressure");
     check.sample(samples[1], {260, 135, 600.f / 1024}, "normalized intermediate pen pressure");
     check.sample(samples[2], {260, 135, 1.f}, "maximum pen pressure");
+    check.expect(samples[0].ageMs == 3 && samples[1].ageMs == 2 && samples[2].ageMs == 1,
+                 "Ink age stays ordered across DWORD wrap");
     check.expect(!queue.read(samples, 4, 2, 1), "no duplicate WinTab samples");
     check.expect(!queue.handle(stylus(WM_POINTERUP, 3)), "up passes through");
     check.expect(queue.read(samples, 4, 4, 1) == 1 && !samples[0].pressure, "lift resets pressure");
@@ -230,6 +234,7 @@ void checkInk(Checks &check)
     queue.handle(stylus(WM_POINTERUP, 73));
     check.expect(queue.read(samples, 4, 74, 0) == 2 && samples[0].pressure == .25f && !samples[1].pressure,
                  "a measured move and its immediate up stay in order");
+    check.expect(samples[0].ageMs == 2 && samples[1].ageMs == 1, "real up bounds an earlier pressure");
     queue.handle(stylus(WM_POINTERDOWN, 100));
     for (int i = 0; i < 130; ++i) queue.handle(stylus(WM_POINTERUPDATE, 101, 700 + i));
     check.expect(queue.read(samples, 3, 102, 0) == 3 && samples[0].pressure == 827.f / 1024 &&
@@ -308,7 +313,8 @@ void checkCancellation(Checks &check)
     queue.handle(stylus(WM_POINTERLEAVE, 101, 0, 6));
     check.expect(queue.read(batch, 2, 102, 0) == 1 && batch[0].pressure == .5f, "other pen cannot end contact");
     queue.cancel(103);
-    check.expect(queue.read(batch, 2, 104, 0) == 1 && !batch[0].pressure, "focus loss after delivery");
+    check.expect(queue.read(batch, 2, 104, 0) == 1 && !batch[0].pressure && batch[0].ageMs < 0,
+                 "focus loss after delivery is a hard reset");
     queue.lost = true;
     check.expect(queue.read(batch, 2, 105, 1) == -1, "destroyed source cannot use WinTab fallback");
 }
@@ -320,6 +326,111 @@ LRESULT CALLBACK observe(HWND window, UINT code, WPARAM wp, LPARAM lp)
         return 42;
     }
     return CallWindowProcW(original, window, code, wp, lp);
+}
+
+void checkWinTabQueue(Checks &check)
+{
+    WinTabPackets packets;
+    Sample batch[3]{};
+    check.expect(!packets.available() && !packets.read(nullptr, batch, 3), "waiting for peer is not failure");
+    const Sample sample{7, 8, .625f};
+    packets.publish(&sample, 1, WinTabPackets::clockMs() - 65);
+    check.expect(packets.available() && !packets.read(nullptr, batch, 3), "old peer samples expire");
+    Sample burst[70]{};
+    for (int i = 0; i < 70; ++i) burst[i] = {i, 8, i / 100.f};
+    packets.publish(burst, 70);
+    check.expect(packets.read(nullptr, batch, 3) == 3 && batch[0].x == 67 && batch[2].x == 69,
+                 "newest driver samples survive overflow in timestamp order");
+    check.expect(batch[0].ageMs >= 0 && batch[0].ageMs == batch[2].ageMs, "WinTab ages each driver batch");
+    check.expect(!packets.read(nullptr, batch, 3), "no duplicate on second read");
+    packets.publish(&sample, 1);
+    packets.cancel(GetTickCount());
+    check.expect(!packets.read(nullptr, batch, 3), "cancel clears pending data");
+    packets.publish(nullptr, 0);
+    check.expect(!packets.available() && packets.read(nullptr, batch, 3) < 0, "bad driver is unavailable");
+    packets.publish(&sample, 1);
+    check.expect(!packets.available(), "late event cannot revive a failed context");
+}
+
+struct Calls {
+    DWORD thread = 0, released = 0;
+    int polls = 0;
+};
+
+class Probe final : public desktop::pointer::PeerInput {
+public:
+    Probe(HWND window, Calls &calls) : m_window(window), m_calls(calls) {}
+    ~Probe() override { m_calls.released = GetCurrentThreadId(); }
+
+    void pump() noexcept override
+    {
+        m_calls.thread = GetCurrentThreadId();
+        ++m_calls.polls;
+        // A real driver can make nested User32 calls. This must not deadlock.
+        SendMessageW(m_window, WM_GETTEXTLENGTH, 0, 0);
+    }
+
+private:
+    HWND m_window;
+    Calls &m_calls;
+};
+
+void checkPeer(Checks &check)
+{
+    using namespace desktop::pointer;
+    const DWORD owner = GetCurrentThreadId();
+    const HWND hwnd = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 100, 100,
+                                      nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    if (!hwnd) return check.expect(false, "create WinTab test window");
+    WinTabPackets queue, replacement;
+    std::unique_ptr<Subscription> driver;
+    const auto fromEdt = [](auto task) {
+        std::atomic_bool done{false};
+        std::thread edt([&] { task(); done = true; });
+        while (!done) {
+            MSG message{};
+            // Keep posted wakeups pending until the simulated EDT finishes.
+            PeekMessageW(&message, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+            Sleep(1);
+        }
+        edt.join();
+    };
+    const auto wake = [&] {
+        MSG message{};
+        while (PeekMessageW(&message, hwnd, api().wake, api().wake, PM_REMOVE)) DispatchMessageW(&message);
+    };
+    Calls first, second;
+    bool attached = false;
+    fromEdt([&] {
+        driver = std::make_unique<Subscription>(hwnd, Channel::Driver, queue);
+        attached = driver->attach(std::make_shared<Probe>(hwnd, first));
+    });
+    check.expect(attached && !first.polls, "attaching on EDT does not initialize driver on EDT");
+    wake();
+    check.expect(first.thread == owner && first.polls > 0, "registered wake-up initializes driver on peer");
+    const int before = first.polls;
+    SendMessageW(hwnd, tabletPacket, 0, 0);
+    check.expect(first.polls == before + 1, "WT_PACKET is drained before posting a mouse event");
+    check.expect(!recipients(hwnd).pen, "manual WinTab never enables the Ink reader");
+    Pen pen;
+    {
+        Subscription ink(hwnd, Channel::Pen, pen);
+        check.expect(ink.attach() && recipients(hwnd).contains(pen), "Ink and WinTab can share one peer");
+        fromEdt([&] {
+            driver.reset();
+            driver = std::make_unique<Subscription>(hwnd, Channel::Driver, replacement);
+            attached = driver->attach(std::make_shared<Probe>(hwnd, second));
+        });
+        check.expect(attached && !first.released && !second.polls, "EDT switch never closes a live driver");
+        wake();
+        check.expect(first.released == owner && second.thread == owner, "peer replaces driver safely");
+        check.expect(recipients(hwnd).contains(pen), "switching WinTab leaves Ink intact");
+    }
+    wake();
+    check.expect(onTop(hwnd) && !second.released, "closing Ink leaves WinTab active");
+    DestroyWindow(hwnd);
+    check.expect(replacement.lost && second.released == owner, "destroy closes active driver on peer");
+    fromEdt([&] { driver.reset(); });
 }
 
 void checkWindow(Checks &check)
@@ -376,7 +487,11 @@ int main(int argc, char **argv)
     checkInk(check);
     checkIgnored(check);
     checkCancellation(check);
-    if (argc == 2 && !std::strcmp(argv[1], "--window")) checkWindow(check);
+    checkWinTabQueue(check);
+    if (argc == 2 && !std::strcmp(argv[1], "--window")) {
+        checkWindow(check);
+        checkPeer(check);
+    }
     std::printf("DesktopTabletWindows: %d checks, %d failed\n", check.total, check.failed);
     return check.failed ? 1 : 0;
 }

@@ -104,6 +104,7 @@ object ReverieCoreBridge {
     external fun openTablet(window: Long, protocol: Int = 0): Long
     external fun tabletBackends(token: Long): Int
     external fun tabletPress(token: Long, request: Boolean, rootX: Int, rootY: Int): Float
+    // Up to 64 entries (client x, client y, pressure, age in ms). A negative age is untimed.
     external fun readTablet(token: Long, samples: FloatArray): Int
     external fun closeTablet(token: Long)
 

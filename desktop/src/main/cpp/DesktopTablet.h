@@ -13,6 +13,8 @@ enum class Protocol : int { Auto = 0, WinTab = 1, WindowsInk = 2 };
 struct Sample {
     int x, y;
     float pressure;
+    // Monotonic age at readout. A negative value means untimed input or a hard reset.
+    int ageMs = -1;
 };
 
 // Owned and polled on the AWT event thread. This supplemental stream never draws on its own.

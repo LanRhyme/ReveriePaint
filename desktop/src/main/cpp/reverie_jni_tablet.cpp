@@ -11,6 +11,7 @@
 
 namespace {
 constexpr int capacity = 64;
+constexpr int stride = 4; // x, y, pressure, age in ms (TabletSamples)
 std::mutex lock;
 std::unique_ptr<desktop::tablet::Source> tablet;
 jlong generation = 0;
@@ -49,20 +50,22 @@ extern "C" JNIEXPORT jfloat BRIDGE(tabletPress)(JNIEnv*, jobject, jlong token, j
 }
 
 extern "C" JNIEXPORT jint BRIDGE(readTablet)(JNIEnv* env, jobject, jlong token, jfloatArray samples) {
-    if (!token || !samples || env->GetArrayLength(samples) < capacity * 3) return -1;
+    if (!token || !samples || env->GetArrayLength(samples) < capacity * stride) return -1;
     try {
         const std::lock_guard<std::mutex> guard(lock);
         if (!tablet || token != generation) return -1;
         desktop::tablet::Sample batch[capacity];
         const int count = tablet->read(batch, capacity);
         if (count <= 0 || count > capacity) return count == 0 ? 0 : -1;
-        jfloat buffer[capacity * 3];
+        jfloat buffer[capacity * stride];
         for (int i = 0; i < count; ++i) {
-            buffer[i * 3] = static_cast<float>(batch[i].x);
-            buffer[i * 3 + 1] = static_cast<float>(batch[i].y);
-            buffer[i * 3 + 2] = batch[i].pressure;
+            const int at = i * stride;
+            buffer[at] = static_cast<float>(batch[i].x);
+            buffer[at + 1] = static_cast<float>(batch[i].y);
+            buffer[at + 2] = batch[i].pressure;
+            buffer[at + 3] = static_cast<float>(batch[i].ageMs);
         }
-        env->SetFloatArrayRegion(samples, 0, count * 3, buffer);
+        env->SetFloatArrayRegion(samples, 0, count * stride, buffer);
         return count;
     } catch (...) {
         return -1;

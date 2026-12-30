@@ -11,7 +11,9 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <memory>
 #include <mutex>
+#include <utility>
 #include <unordered_map>
 
 // AWT uses one window for stylus input and touch. Share its forwarding procedure even when
@@ -75,12 +77,16 @@ struct UserApi {
     decltype(&IsWindowEnabled) isWindowEnabled = resolve<decltype(isWindowEnabled)>(user, "IsWindowEnabled");
     decltype(&IsWindowVisible) isWindowVisible = resolve<decltype(isWindowVisible)>(user, "IsWindowVisible");
     decltype(&PostMessageW) postMessageW = resolve<decltype(postMessageW)>(user, "PostMessageW");
+    // AWT's message pump may discard WM_NULL before it reaches a subclassed window.
+    decltype(&RegisterWindowMessageW) registerMessage =
+        resolve<decltype(registerMessage)>(user, "RegisterWindowMessageW");
+    UINT wake = registerMessage ? registerMessage(L"ReveriePaint.DesktopPointer.Wake") : 0;
     decltype(&SetWindowLongPtrW) setWindowLongPtrW = resolve<decltype(setWindowLongPtrW)>(user, "SetWindowLongPtrW");
     bool ready = callWindowProcW && clientToScreen && defWindowProcW &&
         getAncestor && getClientRect && getForegroundWindow &&
         getSystemMetrics && getWindowLongPtrW && getWindowThreadProcessId &&
         isIconic && isWindowEnabled && isWindowVisible &&
-        postMessageW && setWindowLongPtrW;
+        postMessageW && wake && setWindowLongPtrW;
     decltype(&GetPointerInfo) info = resolve<decltype(info)>(user, "GetPointerInfo");
     decltype(&GetPointerPenInfo) pen = resolve<decltype(pen)>(user, "GetPointerPenInfo");
     decltype(&GetPointerType) type = resolve<decltype(type)>(user, "GetPointerType");
@@ -118,7 +124,8 @@ inline DWORD localOwner(HWND window)
     return pid == GetCurrentProcessId() ? thread : 0;
 }
 
-enum class Channel { Touch, Pen };
+enum class Channel { Touch, Pen, Driver };
+constexpr UINT tabletPacket = 0x7ff0; // WinTab WT_DEFBASE + WT_PACKET
 
 // Called only under the registry lock. Implementations update bounded queues, never call AWT.
 struct Listener {
@@ -131,14 +138,28 @@ protected:
     ~Listener() = default;
 };
 
+// Optional pen driver which has to live on the native peer thread, distinct from the
+// Java EDT. Construction is inert. Only the window procedure starts and retires it.
+struct PeerInput {
+    virtual ~PeerInput() = default;
+    virtual void pump() noexcept = 0;
+};
+
 struct Binding {
     DWORD owner;
     WNDPROC previous;
     Listener *touch = nullptr;
     Listener *pen = nullptr;
+    Listener *driver = nullptr;
+    std::shared_ptr<PeerInput> requested{};
+    std::shared_ptr<PeerInput> active{};
 
-    Listener *&slot(Channel channel) { return channel == Channel::Touch ? touch : pen; }
-    bool empty() const { return !touch && !pen; }
+    Listener *&slot(Channel channel)
+    {
+        return channel == Channel::Touch ? touch : channel == Channel::Pen ? pen : driver;
+    }
+
+    bool empty() const { return !touch && !pen && !driver; }
 };
 
 struct Windows {
@@ -219,6 +240,7 @@ inline LRESULT CALLBACK surfaceProc(HWND window, UINT code, WPARAM wParam, LPARA
     const Message message = currentMessage(api(), window, code, wParam, receivers.pen != 0);
     WNDPROC previous = nullptr;
     bool consume = false;
+    std::shared_ptr<PeerInput> retired, input;
     auto &registry = windows();
     {
         const std::lock_guard<std::mutex> guard(registry.mutex);
@@ -227,7 +249,7 @@ inline LRESULT CALLBACK surfaceProc(HWND window, UINT code, WPARAM wParam, LPARA
             auto &binding = it->second;
             previous = binding.previous;
             const bool destroy = code == WM_NCDESTROY;
-            for (auto *stream : {binding.touch, binding.pen}) {
+            for (auto *stream : {binding.touch, binding.pen, binding.driver}) {
                 if (!stream) continue;
                 if (destroy || code == WM_DESTROY) stream->lost = true;
                 if (stream->lost || code == WM_CANCELMODE || code == WM_KILLFOCUS ||
@@ -239,6 +261,16 @@ inline LRESULT CALLBACK surfaceProc(HWND window, UINT code, WPARAM wParam, LPARA
                     if (stream == binding.touch && message.type != PT_PEN && handled) consume = true;
                 }
             }
+            // The EDT may have switched protocols more than once since it posted the wake-up.
+            // The binding retains the active object until this thread can close it.
+            if (destroy || code == WM_DESTROY) binding.requested.reset();
+            if (binding.active != binding.requested) {
+                retired = std::exchange(binding.active, binding.requested);
+                input = binding.active;
+            } else if (code == api().wake || (code >= WM_MOUSEFIRST && code <= WM_MOUSELAST) ||
+                       code == tabletPacket) {
+                input = binding.active;
+            }
             // Only the window owner restores its prior procedure. If another subclass
             // sits above us, keep forwarding rather than dismantling its chain.
             if (destroy || binding.empty()) {
@@ -248,6 +280,10 @@ inline LRESULT CALLBACK surfaceProc(HWND window, UINT code, WPARAM wParam, LPARA
             }
         }
     }
+    // Driver calls can dispatch nested messages. Never hold the registry lock across
+    // open, close or reads. Collect pressure before AWT handles the corresponding mouse.
+    retired.reset();
+    if (input) input->pump();
     // Returning zero for handled PT_TOUCH messages prevents DefWindowProc from
     // promoting them to a second mouse stroke. Never call AWT under the registry lock.
     if (consume) return 0;
@@ -262,8 +298,9 @@ public:
     Subscription(const Subscription &) = delete;
     Subscription &operator=(const Subscription &) = delete;
 
-    bool attach()
+    bool attach(std::shared_ptr<PeerInput> input = {})
     {
+        if ((m_channel == Channel::Driver) != bool(input)) return false;
         const DWORD owner = localOwner(m_window);
         if (!owner) return false;
         // A later subclass may retain our procedure after close. Keep only callback code
@@ -297,7 +334,9 @@ public:
         m_listener.generation = registry.generation;
         slot = &m_listener;
         m_attached = true;
-        return true;
+        if (!input) return true;
+        binding.requested = std::move(input);
+        return api().postMessageW(m_window, api().wake, 0, 0);
     }
 
     ~Subscription()
@@ -313,12 +352,13 @@ public:
                 auto &slot = binding.slot(m_channel);
                 if (slot == &m_listener) {
                     slot = nullptr;
-                    if (binding.empty()) owner = binding.owner;
+                    if (m_channel == Channel::Driver) binding.requested.reset();
+                    if (binding.empty() || binding.active != binding.requested) owner = binding.owner;
                 }
             }
         }
-        // No synchronous send or wait from the EDT. A re-open before WM_NULL is harmless.
-        if (owner && localOwner(m_window) == owner) api().postMessageW(m_window, WM_NULL, 0, 0);
+        // A re-open before the peer wakes is harmless. Never wait for the peer on the EDT.
+        if (owner && localOwner(m_window) == owner) api().postMessageW(m_window, api().wake, 0, 0);
     }
 
 private:

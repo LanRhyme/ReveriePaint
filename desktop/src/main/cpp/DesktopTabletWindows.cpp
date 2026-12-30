@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <climits>
 #include <cstddef>
 #include <iterator>
@@ -38,7 +39,8 @@ constexpr UINT defaultSystemContext = 4; // WTI_DEFSYSCTX
 constexpr UINT devices = 100;           // WTI_DEVICES
 constexpr UINT normalPressure = 15;     // DVC_NPRESSURE
 constexpr UINT systemCursor = 0x0001;   // CXO_SYSTEM
-constexpr UINT notifications = 0x0004 | 0x0008; // CXO_MESSAGES | CXO_CSRMESSAGES
+constexpr UINT messages = 0x0004;       // CXO_MESSAGES
+constexpr UINT cursorMessages = 0x0008; // CXO_CSRMESSAGES
 
 // Absolute packet fields, in increasing PK_* bit order. No pointer-sized HCTX field.
 constexpr DWORD fields = 0x0080 | 0x0100 | 0x0400; // PK_X | PK_Y | PK_NORMAL_PRESSURE
@@ -62,7 +64,7 @@ bool validSystemMapping(const LogContext &context, int x, int y, int width, int 
 
 bool validPacketLayout(const LogContext &context)
 {
-    return context.pktData == fields && !(context.pktMode & fields) && !(context.options & notifications) &&
+    return context.pktData == fields && !(context.pktMode & fields) && !(context.options & cursorMessages) &&
            !context.outOrgX && !context.outOrgY && context.outExtX > 0 && context.outExtY > 0;
 }
 
@@ -99,7 +101,7 @@ HMODULE loadDriver()
 
 class WinTabDriver {
 public:
-    explicit WinTabDriver(HWND window) : m_window(window) {}
+    WinTabDriver(HWND window, HWND owner) : m_window(window), m_owner(owner) {}
 
     ~WinTabDriver()
     {
@@ -110,7 +112,7 @@ public:
     bool initialize()
     {
         pointer::Surface target;
-        if (!surface(target)) return false;
+        if (pointer::localOwner(m_owner) != GetCurrentThreadId() || !surface(target)) return false;
         m_driver = loadDriver();
         if (!m_driver) return false;
         const auto info = pointer::resolve<UINT (WINAPI *)(UINT, UINT, void *)>(m_driver, "WTInfoA");
@@ -127,13 +129,14 @@ public:
 
         // Leave the system cursor, tablet input area, acceleration and button mappings alone.
         // Request a private absolute packet stream in the tablet's native bottom-up coordinates.
-        config.options &= ~notifications;
+        config.options = (config.options & ~cursorMessages) | messages;
+        config.msgBase = pointer::tabletPacket;
         config.pktData = config.moveMask = fields;
         config.pktMode = 0;
         config.outOrgX = config.outOrgY = 0;
         config.outExtX = config.inExtX;
         config.outExtY = config.inExtY;
-        m_context = create(m_window, &config, TRUE);
+        m_context = create(m_owner, &config, TRUE);
         if (!m_context || !get(m_context, &m_map) || !validMapping(m_map) ||
             !validPacketLayout(m_map)) return false;
 
@@ -153,7 +156,7 @@ public:
         pointer::Surface target;
         const bool usable = surface(target) && validMapping(m_map);
         int count = 0, next = 0;
-        // A queue's worth of packets bounds EDT work even while the pen is producing more.
+        // A queue's worth of packets bounds work per message even while the pen is producing more.
         Packet packets[64];
         for (int remaining = m_queueSize; remaining > 0;) {
             const int request = std::min(remaining, int(std::size(packets)));
@@ -186,7 +189,7 @@ private:
                                   metrics(SM_CXVIRTUALSCREEN), metrics(SM_CYVIRTUALSCREEN));
     }
 
-    HWND m_window;
+    HWND m_window, m_owner;
     HMODULE m_driver = nullptr;
     HANDLE m_context = nullptr;
     BOOL (WINAPI *m_close)(HANDLE) = nullptr;
@@ -194,6 +197,108 @@ private:
     LogContext m_map{};
     Axis m_pressure{};
     int m_queueSize = 0;
+};
+
+// Only this bounded mailbox crosses the peer/EDT boundary. In particular the last
+// reference to a live WinTab context must never be released by the polling thread.
+class WinTabPackets final : public pointer::Listener {
+public:
+    // WM_POINTER belongs to the drawing surface. The owner only receives driver
+    // notifications and cancels this mailbox on focus loss or destruction.
+    bool handle(const pointer::Message &) override { return false; }
+
+    void cancel(DWORD) override
+    {
+        const std::lock_guard<std::mutex> guard(m_mutex);
+        m_size = 0;
+        if (lost) m_ready = -1;
+    }
+
+    // Unlike GetTickCount, the monotonic clock can distinguish a short tap within a timer tick.
+    static DWORD clockMs()
+    {
+        using namespace std::chrono;
+        return DWORD(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
+    }
+
+    void publish(const Sample *samples, int count, DWORD now = clockMs())
+    {
+        const std::lock_guard<std::mutex> guard(m_mutex);
+        if (m_ready < 0) return;
+        m_ready = samples ? 1 : -1;
+        m_polled = now;
+        for (int i = 0; i < count; ++i) {
+            m_ring[m_head] = {samples[i], now};
+            if (++m_head == limit) m_head = 0;
+            if (m_size < limit) ++m_size;
+        }
+    }
+
+    bool available() const
+    {
+        const std::lock_guard<std::mutex> guard(m_mutex);
+        return m_ready > 0;
+    }
+
+    int read(HWND window, Sample *out, int capacity)
+    {
+        const std::lock_guard<std::mutex> guard(m_mutex);
+        if (m_ready <= 0) return m_ready;
+        const DWORD now = clockMs();
+        // Also drain motionless releases and hover packets, at the EDT timer cadence.
+        if (window && DWORD(now - m_polled) >= 16 && DWORD(now - m_wake) >= 32) {
+            m_wake = now;
+            pointer::api().postMessageW(window, pointer::api().wake, 0, 0);
+        }
+        int count = 0;
+        m_size = std::min(m_size, unsigned(capacity));
+        while (m_size) {
+            const auto &entry = m_ring[(m_head + limit - m_size) % limit];
+            --m_size;
+            const DWORD age = now - entry.time;
+            if (age > 64) continue;
+            out[count] = entry.sample;
+            out[count++].ageMs = int(age);
+        }
+        return count;
+    }
+
+    static constexpr unsigned limit = 64;
+
+private:
+    struct Entry { Sample sample; DWORD time; };
+    mutable std::mutex m_mutex;
+    std::array<Entry, limit> m_ring{};
+    unsigned m_head = 0, m_size = 0;
+    int m_ready = 0;
+    DWORD m_polled = 0, m_wake = 0;
+};
+
+class WinTabInput final : public pointer::PeerInput {
+public:
+    WinTabInput(HWND window, HWND owner, std::shared_ptr<WinTabPackets> packets)
+        : m_driver(std::in_place, window, owner), m_packets(std::move(packets)) {}
+
+    void pump() noexcept override
+    {
+        if (m_busy || !m_driver) return;
+        m_busy = true;
+        if (!m_open) m_open = m_driver->initialize();
+        if (m_open) {
+            Sample buffer[WinTabPackets::limit];
+            const int count = m_driver->read(buffer, int(std::size(buffer)));
+            m_packets->publish(buffer, count);
+        } else {
+            m_driver.reset();
+            m_packets->publish(nullptr, 0);
+        }
+        m_busy = false;
+    }
+
+private:
+    std::optional<WinTabDriver> m_driver;
+    std::shared_ptr<WinTabPackets> m_packets;
+    bool m_busy = false, m_open = false;
 };
 
 // WM_POINTER and WinTab may describe the very same contact. While receiving real pressure
@@ -234,7 +339,7 @@ public:
         }
         if (up) {
             m_tracking = false;
-            if (m_contact) release(message.tick);
+            if (m_contact) release(p.dwTime, true);
             return false;
         }
         if (!(flags & POINTER_FLAG_INCONTACT)) {
@@ -276,21 +381,26 @@ public:
         while (m_size) {
             const auto &entry = m_entries[(m_next + limit - m_size) % limit];
             --m_size;
-            if (DWORD(now - entry.time) <= maxAge) out[n++] = entry.sample;
+            const DWORD age = now - entry.time;
+            if (age > maxAge) continue;
+            out[n] = entry.sample;
+            if (entry.timed) out[n].ageMs = int(age);
+            ++n;
         }
         return n;
     }
 
 private:
-    void release(DWORD tick)
+    void release(DWORD tick, bool normalUp = false)
     {
         m_contact = false;
-        push({0, 0, 0.f}, tick);
+        // Capture loss, bad pressure and cancellation must invalidate even a queued press.
+        push({0, 0, 0.f}, tick, normalUp);
     }
 
-    void push(Sample sample, DWORD tick)
+    void push(Sample sample, DWORD tick, bool timed = true)
     {
-        m_entries[m_next] = {sample, tick};
+        m_entries[m_next] = {sample, tick, timed};
         if (++m_next == limit) m_next = 0;
         if (m_size < limit) ++m_size;
         m_recent = true;
@@ -299,7 +409,7 @@ private:
 
     static constexpr DWORD maxAge = 64; // Same bound as TabletSamples, including a stalled EDT.
     static constexpr unsigned limit = 64;
-    struct Entry { Sample sample; DWORD time; };
+    struct Entry { Sample sample; DWORD time; bool timed; };
     std::array<Entry, limit> m_entries{};
     unsigned m_size = 0, m_next = 0;
     UINT32 m_id = 0;
@@ -326,31 +436,45 @@ public:
         const auto requested = requestedBackends(protocol);
         const auto &user = pointer::api();
         pointer::Surface target;
-        if (!requested || !pointer::localOwner(m_window) || !user.surface(m_window, target)) return false;
-        if (requested & WinTab) {
-            auto driver = std::make_unique<WinTabDriver>(m_window);
-            if (driver->initialize()) m_driver = std::move(driver);
-        }
-        // SM_DIGITIZER cannot prove a third-party driver will send WM_POINTER pressure.
-        // Advertise an installed listener, not a connected pressure-capable pen.
+        const DWORD thread = pointer::localOwner(m_window);
+        if (!requested || !thread || !user.surface(m_window, target)) return false;
+        // Windows Ink targets the actual Skiko canvas. WinTab associates a context with
+        // the top-level AWT peer. Both return coordinates relative to the same canvas.
         if ((requested & WindowsInk) && user.info && user.pen) m_ink = m_subscription.attach();
-        return backends() != 0;
+        if (requested & WinTab) {
+            m_owner = user.getAncestor(m_window, GA_ROOT);
+            if (m_owner && pointer::localOwner(m_owner) == thread) {
+                // A context opened on the Java EDT may look valid but receive no packets.
+                m_packets = std::make_shared<WinTabPackets>();
+                m_peer.emplace(m_owner, pointer::Channel::Driver, *m_packets);
+                if (!m_peer->attach(std::make_shared<WinTabInput>(m_window, m_owner, m_packets))) {
+                    m_peer.reset();
+                    m_packets.reset();
+                }
+            }
+        }
+        return m_ink || m_packets;
     }
 
-    int backends() const override { return (m_driver ? WinTab : 0) | (m_ink ? WindowsInk : 0); }
+    int backends() const override
+    {
+        return (m_packets && m_packets->available() ? WinTab : 0) | (m_ink ? WindowsInk : 0);
+    }
 
     int read(Sample *out, int capacity) override
     {
         if (!out || capacity <= 0) return 0;
-        const int fallback = m_driver ? m_driver->read(out, capacity) : 0;
+        const int fallback = m_packets ? m_packets->read(m_owner, out, capacity) : 0;
         if (!m_ink) return fallback;
         const std::lock_guard<std::mutex> guard(pointer::windows().mutex);
-        return m_pen.read(out, capacity, GetTickCount(), fallback);
+        return m_pen.read(out, capacity, GetTickCount(), std::max(0, fallback));
     }
 
 private:
     HWND m_window;
-    std::unique_ptr<WinTabDriver> m_driver;
+    HWND m_owner = nullptr;
+    std::shared_ptr<WinTabPackets> m_packets;
+    std::optional<pointer::Subscription> m_peer;
     Pen m_pen;
     pointer::Subscription m_subscription;
     bool m_ink = false;

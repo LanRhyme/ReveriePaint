@@ -106,10 +106,61 @@ class DesktopTabletTest {
 
     private val samples = TabletSamples(1000L)
 
-    private fun packet(x: Float, pressure: Float, index: Int = 0, y: Float = 25f) {
-        samples.buffer[3 * index] = x
-        samples.buffer[3 * index + 1] = y
-        samples.buffer[3 * index + 2] = pressure
+    private fun packet(x: Float, pressure: Float, index: Int = 0, y: Float = 25f, age: Float = -1f) {
+        val at = TabletSamples.STRIDE * index
+        samples.buffer[at] = x
+        samples.buffer[at + 1] = y
+        samples.buffer[at + 2] = pressure
+        samples.buffer[at + 3] = age
+    }
+
+    @Test fun aWholeTapBetweenTwoPollsBelongsOnlyToTheEarlierAwtEvent() {
+        packet(30f, .405f, age = 31f)
+        packet(30f, 0f, 1, age = 18f)
+        samples.accept(2, 1040L)
+        assertNull(samples.match(30f, 25f, 1022L, 1040L))
+        assertNull(samples.match(30f, 25f, 1039L, 1040L))
+        assertEquals(.405f, samples.match(30f, 25f, 1008L, 1040L))
+        assertNull(samples.match(30f, 25f, 1008L, 1041L))
+    }
+
+    @Test fun fastRepeatedTapsAndSubsequentHoverDoNotExchangeOrExtendPressure() {
+        packet(30f, .2f, age = 38f)
+        packet(30f, 0f, 1, age = 25f)
+        packet(30f, .7f, 2, age = 21f)
+        samples.accept(3, 1040L)
+        assertEquals(.2f, samples.match(30f, 25f, 1013L, 1041L))
+        packet(30f, 0f, age = 15f)
+        packet(30f, 0f, 1, age = 1f)
+        samples.accept(2, 1044L)
+        assertNull(samples.match(30f, 25f, 1030L, 1044L))
+        assertEquals(.7f, samples.match(30f, 25f, 1019L, 1044L))
+    }
+
+    @Test fun aStallCanOnlyRecoverFreshTimedInputAndNeverRefreshesItsExpiry() {
+        packet(30f, .25f, age = 14f)
+        samples.accept(1, 1100L)
+        assertNull(samples.match(30f, 25f, 1050L, 1101L))
+        assertEquals(.25f, samples.match(30f, 25f, 1083L, 1101L))
+        packet(20f, .5f, age = 63f)
+        samples.accept(1, 1112L)
+        assertNull(samples.match(20f, 25f, 1109L, 1114L))
+        packet(30f, .3f, age = 0f)
+        samples.accept(1, 1100L)
+        assertNull(samples.match(30f, 25f, 1100L, 1100L))
+    }
+
+    @Test fun onlyAnOrderedNormalUpCanRetainAQuickTap() {
+        for (age in listOf(-1f, 10f, 14f, 65f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            packet(30f, .5f, age = 10f)
+            packet(30f, 0f, 1, age = age)
+            samples.accept(2, 1020L)
+            assertNull(samples.match(30f, 25f, 1008L, 1021L))
+        }
+        packet(30f, .5f, age = 10f)
+        packet(30f, Float.NaN, 1, age = 5f)
+        samples.accept(2, 1020L)
+        assertNull(samples.match(30f, 25f, 1010L, 1021L))
     }
 
     @Test fun closestPacketWinsAndCoalescingCannotReplayEarlierPressure() {

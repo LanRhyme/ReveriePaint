@@ -109,7 +109,7 @@ internal class DesktopTablet(
             if (!window.isShowing || !window.isFocused) return null
             // A surface can be detached while the focus change is still being delivered.
             val handle = try {
-                window.windowHandle
+                window.pointerSurfaceHandle()
             } catch (_: IllegalStateException) {
                 return null
             }
@@ -149,7 +149,13 @@ internal class DesktopTablet(
     private val queue = TabletSamples(System.currentTimeMillis())
     private var closed = false
     // Bound the age of queued packets even when the pen leaves the drawing area.
-    private val drain = Timer(32) { poll(System.currentTimeMillis()) }.apply { start() }
+    private val drain = Timer(32) {
+        poll(System.currentTimeMillis())
+        // WinTab is opened asynchronously on the Win32 window thread.
+        if (!closed && settings?.supportsProtocolChoice == true && settings.signal == TabletSignal.Waiting) {
+            settings.readers = backends()
+        }
+    }.apply { start() }
 
     private fun poll(now: Long) {
         if (closed) return
@@ -162,7 +168,7 @@ internal class DesktopTablet(
         }
         queue.accept(count, now)
         if (settings != null && count > 0 && settings.signal == TabletSignal.Waiting) {
-            if ((0 until count).any { queue.buffer[it * 3 + 2].let { p -> p > 0f && p <= 1f } }) {
+            if ((0 until count).any { queue.buffer[it * TabletSamples.STRIDE + 2].let { p -> p > 0f && p <= 1f } }) {
                 settings.readers = backends()
                 settings.signal = TabletSignal.Unmatched
             }
@@ -209,40 +215,76 @@ internal class DesktopTablet(
 
 /** Match by surface coordinates before the canvas applies pan, rotation or zoom. EDT only. */
 internal class TabletSamples(private var lastPoll: Long) {
-    private companion object {
-        const val CAPACITY = 64
-        const val AGE_MS = 64L
-        const val RADIUS_PX = 4f
+    companion object {
+        const val STRIDE = 4 // x, y, pressure, age in ms. See reverie_jni_tablet.cpp.
+        private const val CAPACITY = 64
+        private const val AGE_MS = 64L
+        private const val RADIUS_PX = 4f
+        private const val DRIVER_DELAY_MS = 8L
     }
 
     fun timely(eventTime: Long, now: Long) = now - eventTime in 0..AGE_MS
 
-    val buffer = FloatArray(CAPACITY * 3)
-    private val points = FloatArray(buffer.size)
+    val buffer = FloatArray(CAPACITY * STRIDE)
+    private val points = FloatArray(CAPACITY * 3)
     private val received = LongArray(CAPACITY)
+    private val firstEvent = LongArray(CAPACITY)
+    private val lifted = LongArray(CAPACITY)
+    private var lastLift = Long.MIN_VALUE
     private var head = 0
     private var size = 0
 
     fun accept(count: Int, now: Long) {
-        // The two OS queues use different epochs. On a stalled UI thread discard the
-        // unbounded interval instead of treating the whole backlog as freshly received.
-        val timely = now - lastPoll in 0..AGE_MS
+        val elapsed = now - lastPoll
         lastPoll = now
-        if (!timely || count !in 0..CAPACITY) {
+        if (elapsed < 0 || count !in 0..CAPACITY) {
             size = 0
+            lastLift = Long.MIN_VALUE
             return
         }
-        for (i in 0 until count) {
-            val pressure = buffer[i * 3 + 2]
-            if (!(pressure > 0f && pressure <= 1f)) {
-                size = 0
-                continue
-            }
-            buffer.copyInto(points, head * 3, i * 3, i * 3 + 3)
-            received[head] = now
-            head = (head + 1) % CAPACITY
-            if (size < CAPACITY) size++
+        // Linux reports no packet age. Only a timestamped packet can survive a stalled EDT.
+        if (elapsed > AGE_MS) {
+            size = 0
+            lastLift = Long.MIN_VALUE
         }
+        for (i in 0 until count) {
+            val at = i * STRIDE
+            val pressure = buffer[at + 2]
+            val age = buffer[at + 3]
+            val validPressure = pressure > 0f && pressure <= 1f
+            when {
+                age == -1f && elapsed <= AGE_MS && validPressure -> append(at, now, Long.MIN_VALUE)
+                !(age >= 0f && age <= AGE_MS.toFloat()) -> size = 0
+                pressure == 0f -> lift(now - age.toLong())
+                validPressure -> {
+                    // Mouse promotion can slightly precede driver delivery. Never cross a
+                    // previous lift, even when two taps at the same pixel arrive together.
+                    val time = now - age.toLong()
+                    append(at, time, maxOf(lastLift, time - DRIVER_DELAY_MS))
+                }
+                else -> size = 0
+            }
+        }
+    }
+
+    // A Windows tap can start and end between two EDT polls. Keep its packets for
+    // pre-lift events, never for a later mouse click at the same pixel.
+    private fun lift(end: Long) {
+        for (i in 1..size) {
+            val index = (head - i + CAPACITY) % CAPACITY
+            if (lifted[index] != Long.MAX_VALUE) break
+            lifted[index] = end
+            lastLift = end
+        }
+    }
+
+    private fun append(at: Int, time: Long, earliest: Long) {
+        buffer.copyInto(points, head * 3, at, at + 3)
+        received[head] = time
+        firstEvent[head] = earliest
+        lifted[head] = Long.MAX_VALUE
+        head = (head + 1) % CAPACITY
+        if (size < CAPACITY) size++
     }
 
     fun match(x: Float, y: Float, eventTime: Long, now: Long): Float? {
@@ -251,7 +293,9 @@ internal class TabletSamples(private var lastPoll: Long) {
         var distance = RADIUS_PX * RADIUS_PX
         for (i in 1..size) {
             val index = (head - i + CAPACITY) % CAPACITY
-            if (now - received[index] !in 0..AGE_MS) break
+            if (!timely(received[index], now) || eventTime < firstEvent[index] ||
+                eventTime >= lifted[index] || received[index] >= lifted[index]
+            ) continue
             val dx = points[index * 3] - x
             val dy = points[index * 3 + 1] - y
             val squared = dx * dx + dy * dy
