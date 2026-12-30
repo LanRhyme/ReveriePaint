@@ -5,6 +5,7 @@ import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
+import com.reverie.paint.document.RasterTimeline
 import com.reverie.paint.studio.resources.*
 
 /** The host and attached mask share a row index but their lock controls address distinct targets. */
@@ -187,8 +188,22 @@ internal fun StudioDocument.canInsertAt(index: Int, aboveGroup: Boolean = false)
     return unlocked(parent) && (parent < 0 || layers[parent].node.depth < LayerNode.MAX_DEPTH)
 }
 
-internal fun StudioDocument.canApplyMask(index: Int): Boolean {
-    if (!canModifySelectedMask(index)) return false
+/** A stroke style belongs to the paint host, even with a disabled or hidden mask. */
+fun StudioDocument.canEditStroke(index: Int, layerId: Long): Boolean {
+    val layer = layers.getOrNull(index) ?: return false
+    return index == active && layer.id == layerId && layer.supportsPaint && layer.node.stroke != null &&
+        !layer.node.maskSelected && !layer.node.hasText && unlocked(index)
+}
+
+private fun StudioDocument.animatedSource(index: Int, timeline: RasterTimeline?): Boolean {
+    if (timeline == null) return false
+    val node = layers[index].node
+    val source = if (node.kind == LayerKind.Clone) node.argument else index
+    return index in timeline.motion || timeline.tracks.any { it.layer == source }
+}
+
+internal fun StudioDocument.canApplyMask(index: Int, timeline: RasterTimeline? = null): Boolean {
+    if (!canModifySelectedMask(index) || timeline?.tracks?.any { it.layer == index } == true) return false
     val layer = layers[index]
     return layer.node.supportsPixelEdits && layer.node.maskEnabled == true && !layer.node.hasText && !layer.alphaLocked
 }
@@ -243,7 +258,7 @@ val layerEditCommands = setOf(
 )
 
 fun StudioState.layerShortcutEdit(command: Command, stampName: String = "", groupName: String = ""): LayerEdit? {
-    if (!layerShortcutReady() || layerOpacity.dragging) return null
+    if (!layerShortcutReady() || layerSliders.dragging) return null
     val doc = document
     val index = doc.active
     val layer = doc.current ?: return null
@@ -258,7 +273,9 @@ fun StudioState.layerShortcutEdit(command: Command, stampName: String = "", grou
         Command.MoveLayerOut -> if (!node.maskSelected && node.depth > 0 && doc.unlocked(index)) {
             LayerEdit.Node(index, NodeAction.MoveOut)
         } else null
-        Command.FlattenGroup -> if (doc.canFlatten(index)) LayerEdit.Node(index, NodeAction.FlattenGroup) else null
+        Command.FlattenGroup -> if (doc.canFlatten(index, animation.timeline)) {
+            LayerEdit.Node(index, NodeAction.FlattenGroup)
+        } else null
         Command.ToggleLayerVisibility -> when {
             !node.maskSelected -> LayerEdit.Show(index, !layer.visible)
             doc.unlocked(index) -> LayerEdit.Node(index, NodeAction.EnableMask, if (node.maskEnabled == true) 0 else 1)
@@ -284,7 +301,9 @@ fun StudioState.layerShortcutEdit(command: Command, stampName: String = "", grou
             val mode = if (command == Command.ClipLayer) LayerAlpha.Clip else LayerAlpha.Inherit
             if (doc.canToggleAlpha(index, mode)) doc.toggleAlpha(index, mode) else null
         }
-        Command.ApplyMask -> if (doc.canApplyMask(index)) LayerEdit.Node(index, NodeAction.ApplyMask) else null
+        Command.ApplyMask -> if (doc.canApplyMask(index, animation.timeline)) {
+            LayerEdit.Node(index, NodeAction.ApplyMask)
+        } else null
         else -> null
     }
 }
@@ -298,9 +317,9 @@ internal fun StudioDocument.canDeleteCurrentTarget(): Boolean {
 
 internal fun StudioDocument.canDelete(index: Int): Boolean = canDeleteSelection(setOf(index))
 
-fun StudioDocument.canRasterize(index: Int): Boolean {
+fun StudioDocument.canRasterize(index: Int, timeline: RasterTimeline? = null): Boolean {
     val node = layers.getOrNull(index)?.node ?: return false
-    if (!node.rasterizable || node.maskSelected) return false
+    if (!node.rasterizable || node.maskSelected || animatedSource(index, timeline)) return false
     if (!node.adjustment) return unlocked(index)
     if (!canDelete(index)) return false
     // Match the native bake scope. Locked or hidden branches and siblings below the clip base are untouched.
@@ -311,8 +330,9 @@ fun StudioDocument.canRasterize(index: Int): Boolean {
     var i = index - 1
     while (i >= limit && layers[i].node.depth >= node.depth) {
         val layer = layers[i]
+        if (animatedSource(i, timeline)) return false
         if (!layer.visible || layer.locked || layer.isBackground) i = firstChildOrSelf(i)
-        else if (layer.node.hasText) return false
+        else if (layer.node.hasText || layer.node.stroke != null) return false
         i--
     }
     return true
@@ -340,20 +360,22 @@ internal fun StudioDocument.canDeleteSelection(indices: Set<Int>): Boolean {
     }
 }
 
-internal fun StudioDocument.canUngroup(index: Int): Boolean {
+internal fun StudioDocument.canUngroup(index: Int, timeline: RasterTimeline? = null): Boolean {
     val target = layers.getOrNull(index)?.node ?: return false
-    return target.group && !target.hasMask && layers.size > 1 && unlocked(index)
+    return target.group && !target.hasMask && layers.size > 1 && unlocked(index) && !animatedSource(index, timeline)
 }
 
-internal fun StudioDocument.canFlatten(index: Int): Boolean {
+internal fun StudioDocument.canFlatten(index: Int, timeline: RasterTimeline? = null): Boolean {
     val target = layers.getOrNull(index)?.node ?: return false
     // Pass-through children can depend on pixels below their parent. Only isolated branches can be baked alone.
-    if (!target.group || target.hasMask || target.passThrough || !unlocked(index)) return false
+    if (!target.group || target.hasMask || target.passThrough || !unlocked(index) ||
+        animatedSource(index, timeline)
+    ) return false
     val children = firstChildOrSelf(index) until index
     if (children.isEmpty()) return false
     return layers.indices.none { i ->
         val node = layers[i].node
-        if (i in children) layers[i].locked || node.maskLocked || node.hasText
+        if (i in children) layers[i].locked || node.maskLocked || node.hasText || animatedSource(i, timeline)
         else node.kind == LayerKind.Clone && node.argument in children
     }
 }
@@ -397,9 +419,10 @@ private fun StudioLayer.canMergePaint(): Boolean =
     supportsPaint && !node.hasText && !node.maskSelected && !node.maskLocked &&
         node.alpha == LayerAlpha.Normal && blend == LayerMode.Normal && visible && !locked && !alphaLocked
 
-internal fun StudioDocument.canMergeDown(): Boolean {
+internal fun StudioDocument.canMergeDown(timeline: RasterTimeline? = null): Boolean {
     val upper = current ?: return false
     val lower = layers.getOrNull(active - 1) ?: return false
+    if (animatedSource(active, timeline) || animatedSource(active - 1, timeline)) return false
     if (upper.node.depth != lower.node.depth || !upper.canMergePaint() || !lower.canMergePaint()) return false
     return canEdit(active) && sibling(active, true)?.let { layers[it].node.alpha } != LayerAlpha.Clip &&
         layers.none { it.node.kind == LayerKind.Clone && it.node.argument in active - 1..active }

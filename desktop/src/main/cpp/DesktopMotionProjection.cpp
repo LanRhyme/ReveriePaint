@@ -79,7 +79,7 @@ bool DesktopRaster::motionSource(const Document &doc, int index, MotionSurface &
     auto host = doc.layers[index];
     const bool group = host.kind == LayerKind::Group;
     const auto *ghosts = onions ? onions->layers[index] : nullptr;
-    if (!group && !painting() && !ghosts && !host.hasVisibleMask() && surface.translation()) {
+    if (!group && !host.stroke && !painting() && !ghosts && !host.hasVisibleMask() && surface.translation()) {
         surface.direct = host.image;
         return true;
     }
@@ -102,7 +102,7 @@ bool DesktopRaster::motionSource(const Document &doc, int index, MotionSurface &
         const int margin = children.filterMargin;
         const int left = std::max(0, rect.x - margin);
         const int right = std::min(doc.width, rect.x + rect.w + margin);
-        const int band = std::max(Raster::Side, margin);
+        const int band = std::max(children.strokeMargin ? LayerStroke::BandHeight : Raster::Side, margin);
         LayerArea area;
         for (int y = rect.y; y < rect.y + rect.h; y += band) {
             const int top = std::max(0, y - margin);
@@ -121,6 +121,10 @@ bool DesktopRaster::motionSource(const Document &doc, int index, MotionSurface &
     host.visible = true;
     host.opacity = 255;
     host.clipEnd = index;
+    if (host.stroke) {
+        drawLayerStroke(host, rect, surface.pixels.data(), rect.w, ghosts);
+        return true;
+    }
     for (int y = 0; y < rect.h; ++y) {
         compositeLayer(host, rect.x, rect.x + rect.w, rect.y + y, surface.pixels.data() + y * rect.w, ghosts);
     }

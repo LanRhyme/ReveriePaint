@@ -143,9 +143,22 @@ bool DesktopRaster::changeMask(int index, NodeAction action, int value, std::u16
         // Apply to the host even when the currently selected device is its mask.
         // A white mask can be removed without materializing a compact solid fill.
         target.maskSelected = false;
-        cost = target.applyPixelEdit(makeRaster(next.width, next.height, [&](int x, int y) {
-            return Layer::masked(layer.image->pixel(x, y), layer.mask->pixel(x, y));
-        }));
+        if (layer.stroke) {
+            // Applying the mask to raw ink and then recomputing the stroke would grow a new contour.
+            auto image = std::make_shared<Raster>(next.width, next.height);
+            Pixel row[MaxSide];
+            styledRows(layer, [&](int y, const Pixel *src) {
+                for (int x = 0; x < next.width; ++x) row[x] = Layer::masked(src[x], layer.mask->pixel(x, y));
+                image->putRow(y, row);
+            });
+            target.stroke.reset();
+            target.image = std::move(image);
+            cost = bytes;
+        } else {
+            cost = target.applyPixelEdit(makeRaster(next.width, next.height, [&](int x, int y) {
+                return Layer::masked(layer.image->pixel(x, y), layer.mask->pixel(x, y));
+            }));
+        }
         [[fallthrough]];
     case NodeAction::RemoveMask:
         detachMask(target);
@@ -181,12 +194,25 @@ bool DesktopRaster::mergeDown(int index)
     auto next = m_current;
     auto &merged = next.layers[index - 1];
     auto image = std::make_shared<Raster>(next.width, next.height);
-    Pixel row[MaxSide];
-    for (int y = 0; y < next.height; ++y) {
-        std::fill_n(row, next.width, 0u);
-        compositeLayer(lower, 0, next.width, y, row);
-        compositeLayer(upper, 0, next.width, y, row);
-        image->putRow(y, row);
+    if (upper.stroke || lower.stroke) {
+        Document pair;
+        pair.width = next.width;
+        pair.height = next.height;
+        pair.layers = {lower, upper};
+        for (auto &host : pair.layers) host.depth = 0;
+        if (!pair.resolveNodes() || !renderDocumentRows(pair, [&](int y, const Pixel *row) {
+            image->putRow(y, row);
+            return true;
+        })) return false;
+        merged.stroke.reset();
+    } else {
+        Pixel row[MaxSide];
+        for (int y = 0; y < next.height; ++y) {
+            std::fill_n(row, next.width, 0u);
+            compositeLayer(lower, 0, next.width, y, row);
+            compositeLayer(upper, 0, next.width, y, row);
+            image->putRow(y, row);
+        }
     }
     merged.image = std::move(image);
     detachMask(merged);

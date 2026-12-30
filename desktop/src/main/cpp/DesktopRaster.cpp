@@ -956,10 +956,15 @@ void DesktopRaster::projectArea(const Document &doc, DirtyRect rect, LayerArea &
     area.pixels.assign(rect.w * rect.h, 0);
     compositeStack<0>(doc, area.pixels.data(), rect.w * rect.h, rect.y, rect.x, nullptr,
                       [&](int index, Pixel *target) {
-        if (skipPaper && doc.layers[index].background) return;
+        const auto &layer = doc.layers[index];
+        if (skipPaper && layer.background) return;
+        const auto *ghosts = onions ? onions->layers[index + offset] : nullptr;
+        if (layer.stroke && layer.stroke->opacity && !layer.projectedMotion) {
+            drawLayerStroke(layer, rect, target, rect.w, ghosts);
+            return;
+        }
         for (int dy = 0; dy < rect.h; ++dy) {
-            compositeLayer(doc.layers[index], rect.x, rect.x + rect.w, rect.y + dy, target + dy * rect.w,
-                           onions ? onions->layers[index + offset] : nullptr);
+            compositeLayer(layer, rect.x, rect.x + rect.w, rect.y + dy, target + dy * rect.w, ghosts);
         }
     }, &area);
 }
@@ -971,7 +976,7 @@ bool DesktopRaster::usesGraph(const Document &doc)
         std::none_of(doc.layers.begin(), doc.layers.end(), [](const Layer &layer) {
             // Keep pass-through clipping and parent alpha identical to live strokes
             // and previews by using the same stack with Krita's RGB8 operations.
-            if (layer.passThrough || layer.motion) return true;
+            if (layer.passThrough || layer.motion || layer.stroke) return true;
             const auto mode = layer.blendMode;
             return layer.visible && (mode == BlendMode::LuminositySai || mode == BlendMode::Hue ||
                 mode == BlendMode::Saturation || mode == BlendMode::Color || mode == BlendMode::Value);
@@ -1037,18 +1042,18 @@ void DesktopRaster::refresh(const Document &source, const FrameView &view)
 #endif
     // A stroke changes output on both sides of the touched rectangle. Expand once more to
     // supply every kernel with the source halo it needs. Publish only the inner rectangle.
-    const int margin = stack ? doc.filterMargin : 0;
+    const int margin = stack ? doc.filterMargin + doc.strokeMargin : 0;
     if (!margin && !m_filterArea.pixels.empty()) m_filterArea = {};
-    const auto expand = [&](DirtyRect r) {
-        const int x = std::max(0, r.x - margin), y = std::max(0, r.y - margin);
-        return DirtyRect{x, y, std::min(doc.width, r.x + r.w + margin) - x,
-                        std::min(doc.height, r.y + r.h + margin) - y};
+    const auto expand = [&](DirtyRect r, int pad) {
+        const int x = std::max(0, r.x - pad), y = std::max(0, r.y - pad);
+        return DirtyRect{x, y, std::min(doc.width, r.x + r.w + pad) - x,
+                        std::min(doc.height, r.y + r.h + pad) - y};
     };
     DirtyRectList pending;
-    for (int i = 0; i < m_dirty.count; ++i) appendOrCoalesce(pending, expand(m_dirty.rects[i]));
+    for (int i = 0; i < m_dirty.count; ++i) appendOrCoalesce(pending, expand(m_dirty.rects[i], margin));
     for (int i = 0; i < pending.count; ++i) {
         const auto &rect = pending.rects[i];
-        if (margin) projectArea(doc, expand(rect), m_filterArea, false, onions ? &*onions : nullptr);
+        int bandEnd = rect.y;
         appendOrCoalesce(m_damage, rect);
 #ifdef REVERIE_KRITA
         if (useGraph) project(rect);
@@ -1059,6 +1064,14 @@ void DesktopRaster::refresh(const Document &source, const FrameView &view)
             const int right = rect.x + rect.w;
             Pixel *out = m_composite.data() + row + rect.x;
             if (margin) {
+                if (y == bandEnd) {
+                    // The outline reads its own halo. Only spatial adjustments need extra projected
+                    // rows. Bound group and clipping surfaces for a full-canvas style preview.
+                    const int band = doc.strokeMargin ? std::max(LayerStroke::BandHeight, doc.filterMargin) : rect.h;
+                    bandEnd = std::min(y + band, rect.y + rect.h);
+                    const auto bounds = expand({rect.x, y, rect.w, bandEnd - y}, doc.filterMargin);
+                    projectArea(doc, bounds, m_filterArea, false, onions ? &*onions : nullptr);
+                }
                 const auto &area = m_filterArea.rect;
                 const int src = (y - area.y) * area.w + rect.x - area.x;
                 std::copy_n(m_filterArea.pixels.data() + src, rect.w, out);

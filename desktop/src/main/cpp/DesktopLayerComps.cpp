@@ -134,7 +134,8 @@ bool DesktopRaster::renderDocumentRows(const Document &source, const WriteRow &w
     // inner rows, so a blur or a stack of adjustments has no seams at the joins.
     LayerArea area;
     const int margin = doc.filterMargin;
-    const int band = margin ? std::max(Raster::Side, margin) : 1;
+    const int rows = doc.strokeMargin ? LayerStroke::BandHeight : (margin ? Raster::Side : 1);
+    const int band = std::max(rows, margin);
     for (int start = 0; start < doc.height; start += band) {
         const int first = std::max(0, start - margin);
         const int end = std::min(doc.height, start + band);

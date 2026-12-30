@@ -215,7 +215,7 @@ internal class DesktopController(
                 if ((activeModal as? Modal.Transform)?.editor?.clipboard == true) session.cancelPaste()
             }
             if (value != null) {
-                state.layerOpacity.cancel()
+                state.layerSliders.cancel()
                 state.cancelShortcutInput()
                 state.history.dismiss()
             }
@@ -358,7 +358,7 @@ internal class DesktopController(
         }
         if (state.editingText && event.type == KeyEventType.KeyDown) return false
         if (event.key == Key.Escape && event.type == KeyEventType.KeyDown &&
-            (state.layerOpacity.cancel() || state.cancelShortcutDrag() || state.cancelOverlayDrag())
+            (state.layerSliders.cancel() || state.cancelShortcutDrag() || state.cancelOverlayDrag())
         ) return true
         if (state.shape.active && event.type == KeyEventType.KeyDown && !state.busy &&
             (event.key == Key.Escape || event.key == Key.Enter || event.key == Key.NumPadEnter)
@@ -793,7 +793,7 @@ internal class DesktopController(
             return
         }
         // The native chooser takes window focus and cancels any live slider contact.
-        if (state.layerOpacity.dragging) return session.settled { save(forceNew, export, format, done) }
+        if (state.layerSliders.dragging) return session.settled { save(forceNew, export, format, done) }
         val command = if (export) Command.Export else Command.SaveAs
         chooseDestination(command, format) { saveTo(it, export, done) }
     }

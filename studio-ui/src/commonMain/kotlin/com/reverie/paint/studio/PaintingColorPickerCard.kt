@@ -56,7 +56,7 @@ fun PaintingLayerBackgroundColor(
 }
 
 @Composable
-private fun PaintingLayerColorRow(
+internal fun PaintingLayerColorRow(
     color: Color, title: String, subtitle: String, enabled: Boolean, onClick: () -> Unit,
     action: @Composable () -> Unit = {},
 ) {

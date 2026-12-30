@@ -94,7 +94,7 @@ internal fun StudioLayerSwipeRow(
                     modifier = placement,
                     mask = true,
                     copyEnabled = unlocked,
-                    soloEnabled = enabled && doc.canApplyMask(index),
+                    soloEnabled = enabled && doc.canApplyMask(index, state.animation.timeline),
                     removeEnabled = unlocked,
                     copyOrInvert = { mask(NodeAction.InvertMask) },
                     soloOrApply = { mask(NodeAction.ApplyMask) },

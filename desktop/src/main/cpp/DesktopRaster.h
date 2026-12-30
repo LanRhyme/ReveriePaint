@@ -226,7 +226,7 @@ enum class NodeAction {
     DeleteBranches, AddPaintAbove, AddFillAbove, SetAlpha,
     AddAdjustment, AddAdjustmentAbove, SetAdjustment, FlattenGroup, StampVisible, StampVisibleAbove,
     AddMask, SelectMask, EnableMask, InvertMask, ClearMask, ApplyMask, RemoveMask, SetBackground,
-    LockMask, RenameMask, SetMaskOpacity, SetPassThrough
+    LockMask, RenameMask, SetMaskOpacity, SetPassThrough, AddStroke, AddStrokeAbove
 };
 
 // Document history owns the immutable mapping, just like an adjustment's scalar parameters.
@@ -239,6 +239,27 @@ Pixel mixFilterOpacity(Pixel source, Pixel effect, unsigned opacity);
 
 // Kotlin owns the text schema and layout. History shares each immutable payload with its rendered plane.
 using TextJson = std::shared_ptr<const std::u16string>;
+
+// Android's non-destructive paint outline. Never store this style in the raster or in typography JSON.
+struct LayerStroke {
+    static constexpr int BandHeight = 192;
+    int size = 6;
+    Pixel color = 0xff000000u;
+    int position = 0;
+    int opacity = 100;
+
+    uint64_t packet() const {
+        return color | (uint64_t(size) << 32) | (uint64_t(position) << 40) | (uint64_t(opacity) << 48);
+    }
+    static LayerStroke unpack(uint64_t value) {
+        return {int((value >> 32) & 255), Pixel(value), int((value >> 40) & 255), int(value >> 48)};
+    }
+    bool valid() const {
+        return size >= 1 && size <= 100 && position >= 0 && position <= 2 && opacity >= 0 && opacity <= 100;
+    }
+    int margin() const { return opacity == 0 ? 0 : size + 3; }
+    void apply(Pixel *argb, int w, int h, double scale = 1.0) const;
+};
 
 struct Layer {
     int64_t id = 0;
@@ -282,6 +303,7 @@ struct Layer {
     // Retain the complete source even if the canvas is smaller than one repeat.
     PatternTile pattern = {};
     bool passThrough = false; // Only groups. Keep the isolated mode and opacity for switching back.
+    std::optional<LayerStroke> stroke = {};
     // An animated paint plane aliases its currently exposed key. Masks stay static.
     std::shared_ptr<const RasterTrack> track = {};
     int exposure = -1; // Key index, or -1 before the first key and on static layers.
@@ -380,6 +402,7 @@ struct Document {
     int maskCount = 0;
     int planeCount() const { return int(layers.size()) + maskCount; }
     int filterMargin = 0;
+    int strokeMargin = 0;
     bool structured = false;
 
     int indexOf(int64_t id) const;
@@ -525,6 +548,7 @@ public:
     bool renderDetachedRow(LayerArea &area, const Document &preview, int width, int height, int y, uint8_t *out) const;
     bool setFillLayerPattern(int index, int width, int height, PatternTile tile);
     bool changeNode(int index, NodeAction action, int value, std::u16string name, const Mapping &mapping = {});
+    bool updateStrokeStyle(int64_t revision, int64_t layerId, LayerStroke stroke, bool preview);
     int findLayersAtPoint(int x, int y, int radius, std::array<int, MaxLayers> &indices);
     bool selectLayer(int index);
     bool bindLayerUuids(int64_t revision, std::vector<std::u16string> ids);
@@ -910,6 +934,9 @@ private:
     bool prepareMotion(Document &doc, const OnionView *onions);
     bool motionSource(const Document &doc, int index, MotionSurface &surface, const OnionView *onions);
     static void drawMotion(const Layer &layer, int left, int right, int y, Pixel *out);
+    void drawLayerStroke(const Layer &layer, DirtyRect rect, Pixel *dst, int stride, const OnionLayer *onion);
+    void styledRows(const Layer &layer, const std::function<void(int, const Pixel *)> &consume);
+    std::shared_ptr<Raster> styledImage(const Layer &layer);
     void compositeLayer(const Layer &layer, int left, int right, int y, Pixel *out,
                         const OnionLayer *onion = nullptr);
     template<int Capacity, class Draw>

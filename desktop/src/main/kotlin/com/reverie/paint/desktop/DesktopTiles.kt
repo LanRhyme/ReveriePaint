@@ -60,6 +60,12 @@ internal class DesktopTiles(initial: FrameDisplay) {
     fun previewOpacity(change: LayerEdit.Opacity) =
         checkNotNull(render(width, height, true, projection, change))
 
+    fun previewStroke(revision: Long, change: LayerEdit.Stroke): List<DisplayTile>? {
+        // A full-stack effect must not replace an isolated, raw, mask or onion-skin view while dragging.
+        if (projection != null) return null
+        return previewFilter { Core.beginStrokeStyleTiles(revision, change.layerId, change.style) }
+    }
+
     fun previewFilter(begin: () -> Boolean): List<DisplayTile> =
         checkNotNull(render(width, height, true, null, filter = begin))
 

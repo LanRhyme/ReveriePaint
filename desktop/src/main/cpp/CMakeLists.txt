@@ -22,6 +22,7 @@ add_library(reverie_desktop SHARED
     DesktopPortableInbetween.cpp
     DesktopLayerComps.cpp
     DesktopLayerTree.cpp
+    DesktopLayerStroke.cpp
     DesktopKrita.cpp
     DesktopStroke.cpp
     DesktopSmudge.cpp

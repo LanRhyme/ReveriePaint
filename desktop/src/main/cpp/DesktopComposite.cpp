@@ -30,6 +30,15 @@ unsigned channelBlend(unsigned dst, unsigned src, BlendMode mode)
 struct BoxSum {
     uint64_t red = 0, green = 0, blue = 0, alpha = 0;
 
+    void add(Pixel color, int dx, int dy)
+    {
+        const uint64_t a = uint64_t(color >> 24) * dx * dy;
+        alpha += a;
+        blue += a * (color & 255);
+        green += a * ((color >> 8) & 255);
+        red += a * ((color >> 16) & 255);
+    }
+
     Pixel straight(uint64_t area) const
     {
         const auto a = (alpha + area / 2) / area;
@@ -70,11 +79,7 @@ BoxSum sample(const Raster &image, const Raster *base, int x, int y, int width, 
                 for (int i = col; i < end; ++i) {
                     const int dx = std::min(right, (i + 1) * width) - std::max(left, i * width);
                     const Pixel color = compose(pixels ? pixels[i - col] : 0, under ? under[i - col] : 0);
-                    const uint64_t a = uint64_t(color >> 24) * dx * dy;
-                    result.alpha += a;
-                    result.blue += a * (color & 255);
-                    result.green += a * ((color >> 8) & 255);
-                    result.red += a * ((color >> 16) & 255);
+                    result.add(color, dx, dy);
                 }
             }
             col = end;
@@ -176,6 +181,7 @@ Document FrameView::soloDocument(const Document &doc) const
         target.blendMode = BlendMode::Normal;
         target.alpha = LayerAlpha::Normal;
         target.maskEnabled = false;
+        target.stroke.reset();
     }
     if (!result.resolveNodes()) throw std::logic_error("Invalid solo projection");
     return result;
@@ -283,6 +289,31 @@ const uint8_t *DesktopRaster::renderLayerThumbnail(int index, int width, int hei
     const int left = (width - w) / 2;
     const int top = (height - h) / 2;
     m_thumbnail.assign(width * height * 4, 0);
+    if (!mask && layer.stroke && layer.stroke->opacity) {
+        // Reduce the actual styled pixels, not an undersampled alpha map. Keep one output
+        // scanline of box sums so a thumbnail never needs a second full-size document.
+        std::vector<BoxSum> sums(w);
+        const int sw = image.width(), sh = image.height();
+        styledRows(layer, [&](int sy, const Pixel *row) {
+            const int start = sy * h, end = start + h;
+            for (int y = start / sh; y * sh < end; ++y) {
+                const int dy = std::min(end, (y + 1) * sh) - std::max(start, y * sh);
+                for (int x = 0; x < w; ++x) {
+                    const int lo = x * sw, hi = lo + sw;
+                    for (int sx = lo / w; sx * w < hi; ++sx) {
+                        const int dx = std::min(hi, (sx + 1) * w) - std::max(lo, sx * w);
+                        sums[x].add(row[sx], dx, dy);
+                    }
+                    if ((y + 1) * sh <= end) {
+                        auto *out = m_thumbnail.data() + ((top + y) * width + left + x) * 4;
+                        sums[x].premultiplied(uint64_t(sw) * sh, out);
+                        sums[x] = {};
+                    }
+                }
+            }
+        });
+        return m_thumbnail.data();
+    }
     const auto raw = [mask](Pixel pixel, Pixel) {
         return mask ? Layer::maskGray(pixel) : pixel;
     };

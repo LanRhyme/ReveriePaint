@@ -21,10 +21,10 @@ private val layerAttributes = commonAttributes + setOf(
     "reverie:mapping", "reverie:reference", "reverie:background",
     "reverie:text-items", "reverie:pattern-src", "reverie:pattern-width", "reverie:pattern-height",
     "src", "reverie:alpha-locked", "reverie:fill-argb", "reverie:paint-fill-argb", "reverie:clone-of",
-    "reverie:adjustment",
+    "reverie:adjustment", "reverie:stroke",
 )
 private val checkedExtensions = listOf(
-    "reference", "background", "uuid", "color-label", "mask-src", "mask-enabled", "mask-locked", "mask-name",
+    "stroke", "reference", "background", "uuid", "color-label", "mask-src", "mask-enabled", "mask-locked", "mask-name",
     "mask-default-black", "mask-opacity", "text-items", "pattern-src", "pattern-width", "pattern-height",
     "fill-argb", "paint-fill-argb", "mask-selected", "mask-uuid", "group-opacity", "group-composite-op",
 )
@@ -102,6 +102,18 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
     return RasterProject(document, sources, editable, metadata = metadata)
 }
 
+private fun String.readOraStroke(): LayerStroke {
+    valid(length in 14..18)
+    val parts = split(',')
+    valid(parts.size == 4 && parts[1].length == 8 && parts[1].all { it in "0123456789abcdefABCDEF" })
+    fun decimal(index: Int): Int {
+        val value = parts[index]
+        valid(value.length in 1..3 && value.all { it in '0'..'9' })
+        return value.toInt()
+    }
+    return LayerStroke(decimal(0), parts[1].toUInt(16).toInt(), decimal(2), decimal(3))
+}
+
 private fun Element.layerNode(depth: Int, group: Boolean, index: Int, clone: (String) -> Unit): LayerNode {
     valid(group || !hasAttribute("isolation"))
     val fill = hasAttributeNS(EXTENSION, "fill-argb")
@@ -111,8 +123,9 @@ private fun Element.layerNode(depth: Int, group: Boolean, index: Int, clone: (St
     valid(pattern == hasAttributeNS(EXTENSION, "pattern-height"))
     val linked = hasAttributeNS(EXTENSION, "clone-of")
     val adjustment = hasAttributeNS(EXTENSION, "adjustment")
+    val stroke = getAttributeNodeNS(EXTENSION, "stroke")?.value
     valid(adjustment || !hasAttributeNS(EXTENSION, "mapping"))
-    valid(listOf(fill, paintedFill, pattern, linked, group, adjustment).count { it } <= 1)
+    valid(listOf(fill, paintedFill, pattern, linked, group, adjustment, stroke != null).count { it } <= 1)
     return when {
         group -> {
             val pass = when (attr("isolation", "isolate")) {
@@ -156,7 +169,7 @@ private fun Element.layerNode(depth: Int, group: Boolean, index: Int, clone: (St
             clone(getAttributeNS(EXTENSION, "clone-of"))
             LayerNode(LayerKind.Clone, depth)
         }
-        else -> LayerNode(depth = depth)
+        else -> LayerNode(depth = depth, stroke = stroke?.readOraStroke())
     }
 }
 
@@ -238,7 +251,8 @@ internal fun ProjectArchiveCodec.writeOra(zip: ZipOutputStream, info: RasterDocu
             metadata.strokeCount != null || metadata.elapsedSeconds != null || info.selections.isNotEmpty() ||
             info.layers.any { it.isReference || it.isBackground || it.uuid != null || it.colorLabel != 0 } ||
             info.layers.any { it.alphaLocked || it.node.hasText || it.node.hasMask || it.node.alpha != LayerAlpha.Normal ||
-                it.node.passThrough || it.node.fill || it.node.kind == LayerKind.Clone || it.node.adjustment }
+                it.node.stroke != null || it.node.passThrough || it.node.fill ||
+                it.node.kind == LayerKind.Clone || it.node.adjustment }
         ) {
             setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:reverie", EXTENSION)
         }
@@ -270,6 +284,10 @@ private fun Element.writeStack(
             if (layer.isBackground) setAttributeNS(EXTENSION, "reverie:background", "true")
             layer.uuid?.let { setAttributeNS(EXTENSION, "reverie:uuid", it) }
             if (node.hasText) setAttributeNS(EXTENSION, "reverie:text-items", encodeLayerText(node.textItems))
+            node.stroke?.let {
+                val color = it.color.toUInt().toString(16).padStart(8, '0')
+                setAttributeNS(EXTENSION, "reverie:stroke", "${it.size},$color,${it.position},${it.opacity}")
+            }
             if (layer.alphaLocked) setAttributeNS(EXTENSION, "reverie:alpha-locked", "true")
             node.maskEnabled?.let { enabled ->
                 setAttributeNS(EXTENSION, "reverie:mask-src", oraMaskPath(index))

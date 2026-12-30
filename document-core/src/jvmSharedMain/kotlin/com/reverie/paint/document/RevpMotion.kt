@@ -48,7 +48,8 @@ internal fun RevpTimelineAssets.resolveMotion(
         val meta = rows.getJSONObject(row)
         valid(!meta.has("uuid") || meta.opt("uuid") == id)
         val type = if (meta.has("nodeType")) meta.opt("nodeType") else 0
-        supported(row > 0 && !layer.isBackground && (layer.node.group && type == 1 || layer.node.paint && type == 0))
+        val paint = layer.node.paint && (type == 0 || type == REVP_STROKE)
+        supported(row > 0 && !layer.isBackground && (layer.node.group && type == 1 || paint))
         result[position] = keys
     }
     // A stale UUID is not an invitation to bind by name, index, or the nearest surviving layer.

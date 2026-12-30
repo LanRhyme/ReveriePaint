@@ -205,7 +205,8 @@ internal fun JSONObject.readRevpTimeline(
         valid(animated)
         val position = positions[row]
         // An imported Android clone can look like a paint snapshot. It is never a paint channel.
-        supported(row > 0 && layer.frameInt("nodeType", 0) == 0)
+        val type = layer.frameInt("nodeType", 0)
+        supported(row > 0 && (type == 0 || type == REVP_STROKE))
         document.checkChannel(position)
         count = document.addFrames(count, keys.length(), limits.revpFramePixels)
         var previous = -1

@@ -1,0 +1,16 @@
+<resources>
+    <string name="layer_default_stroke">Stroke Layer</string>
+    <string name="layer_default_stroke_indexed">Stroke Layer %1$d</string>
+    <string name="layer_tag_stroke_prefix">Stroke · </string>
+    <string name="layer_stroke_properties">Stroke Properties</string>
+    <string name="layer_stroke_size">Stroke Size</string>
+    <string name="layer_stroke_color">Stroke Color</string>
+    <string name="layer_stroke_color_dialog_title">Select Stroke Color</string>
+    <string name="layer_stroke_position">Position</string>
+    <string name="layer_stroke_pos_outside">Outside</string>
+    <string name="layer_stroke_pos_inside">Inside</string>
+    <string name="layer_stroke_pos_center">Center</string>
+    <string name="layer_stroke_opacity">Stroke Opacity</string>
+    <string name="layer_stroke_rasterize">Rasterize Stroke</string>
+    <string name="layer_stroke_rasterize_desc">Bake stroke effect directly into layer pixels. This is undoable.</string>
+</resources>

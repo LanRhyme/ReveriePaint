@@ -31,6 +31,7 @@ private const val GROUP = 1
 private const val FILL = 2
 private const val ADJUSTMENT = 3
 private const val CLONE = 5
+internal const val REVP_STROKE = 6
 private const val CLONE_SOURCE = "desktopCloneSource"
 private const val CLONE_PATH = "desktop_clone_of"
 private const val TRANSPARENCY_MASK = 10
@@ -53,9 +54,9 @@ private val nodeAttributes = setOf(
 )
 private val nodeAttributesWithUuid = nodeAttributes + "uuid"
 private val paintFillAttributes = setOf("is_fill", "fill_color")
-private val androidPaperFields = layerFields + setOf(
-    "colorLabel", "strokeSize", "strokeColor", "strokePosition", "strokeOpacity",
-)
+private val strokeFields = setOf("strokeSize", "strokeColor", "strokePosition", "strokeOpacity")
+private val strokeAttributes = setOf("is_stroke", "stroke_size", "stroke_color", "stroke_pos", "stroke_opacity")
+private val androidPaperFields = labeledLayerFields + strokeFields
 
 private fun JSONObject.number(key: String, default: Double? = null): Double {
     if (default != null && !has(key)) return default
@@ -98,6 +99,38 @@ private fun Element.argb(key: String): Int {
     return raw.toUIntOrNull()?.toInt() ?: fail(ProjectIssue.DAMAGED)
 }
 
+/** Android writes default style values on ordinary rows too. Only a tagged paint row owns a live stroke. */
+private fun JSONObject.readStroke(
+    type: Int, index: Int, xml: Element?, desktop: Boolean,
+): LayerStroke? {
+    val marked = flag("isStrokeLayer", type == REVP_STROKE)
+    val xmlFlag = xml?.attr("is_stroke", "0") ?: "0"
+    if (!marked) {
+        valid(type != REVP_STROKE && xmlFlag == "0")
+        valid(xml == null || strokeAttributes.none { it != "is_stroke" && xml.hasAttribute(it) })
+        return null
+    }
+    // Android's old flat reader restores the style from isStrokeLayer even without layers.xml or nodeType.
+    valid(index > 0 && (type == REVP_STROKE || !desktop && type == 0))
+    if (desktop) {
+        valid(xml != null && has("isStrokeLayer") && strokeFields.all { has(it) })
+        valid(strokeAttributes.all { xml?.hasAttribute(it) == true })
+    }
+    val color = number("strokeColor", 0xff000000L.toDouble())
+    valid(color == color.toLong().toDouble() && color.toLong() in Int.MIN_VALUE.toLong()..0xffffffffL)
+    val style = LayerStroke(
+        int("strokeSize", 6), color.toLong().toInt(), int("strokePosition", 0), int("strokeOpacity", 100),
+    )
+    if (xml != null) {
+        valid(xml.tagName == "paintlayer" && xmlFlag == "1")
+        valid(xml.int("stroke_size", 6) == style.size && xml.int("stroke_pos", 0) == style.position)
+        valid(xml.int("stroke_opacity", 100) == style.opacity)
+        val argb = if (xml.hasAttribute("stroke_color")) xml.argb("stroke_color") else 0xff000000.toInt()
+        valid(argb == style.color)
+    }
+    return style
+}
+
 private fun readRevpLayer(
     layer: JSONObject, index: Int, xml: Element?, depth: Int, patternPng: ByteArray?, desktop: Boolean,
 ): RasterLayer {
@@ -117,7 +150,8 @@ private fun readRevpLayer(
         supported(xml.onlyAttributes(nodeAttributesWithUuid + setOf("color_label", MASK_DEFAULT_XML)))
         supported(xml.int("x", 0) == 0 && xml.int("y", 0) == 0 && !layer.flag("isReference"))
     } else {
-        supported(type == 0 || type == FILL || type == ADJUSTMENT || type == GROUP || type == CLONE)
+        supported(type == 0 || type == FILL || type == ADJUSTMENT || type == GROUP ||
+            type == CLONE || type == REVP_STROKE)
     }
     // The flat metadata lacks fill colors and filter parameters. Never infer either from the PNG.
     valid((type == ADJUSTMENT) == (xml?.tagName == ADJUSTMENT_TAG))
@@ -166,7 +200,7 @@ private fun readRevpLayer(
         } else LayerNode()
     }
     val mode = blendMode(layer.optString("blendMode", "normal"))
-    supported(!layer.flag("isStrokeLayer"))
+    val stroke = layer.readStroke(type, index, xml, desktop)
     val clipped = layer.flag("clipped")
     val inherited = layer.flag("alphaInherited")
     valid(!clipped || !inherited)
@@ -185,7 +219,7 @@ private fun readRevpLayer(
     return RasterLayer(
         layer.getString("name"), layer.flag("visible", true),
         (alpha * 255).roundToInt(), layer.flag("locked", background),
-        mode, layer.flag("alphaLocked", background), node.copy(depth = depth, alpha = compositing),
+        mode, layer.flag("alphaLocked", background), node.copy(depth = depth, alpha = compositing, stroke = stroke),
         colorLabel = xml?.layerColorLabel(label) ?: label ?: 0,
     )
 }
@@ -195,7 +229,7 @@ private fun checkRevpNode(node: Element, layer: RasterLayer, index: Int) {
     val background = index == 0
     valid(blendMode(node.attr("compositeop", "normal")) == layer.blendMode)
     supported(!node.hasAttribute("ink_id") && !node.hasAttribute("vector_ink") && !node.hasAttribute("panel"))
-    for (key in listOf("is_stroke", "is_transparency_mask", "collab_perm")) {
+    for (key in listOf("is_transparency_mask", "collab_perm")) {
         supported(node.int(key, 0) == 0)
     }
     valid(node.int("clipped", 0) == (layer.node.alpha == LayerAlpha.Clip).bit())
@@ -334,10 +368,12 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
                 layer.node.kind == LayerKind.Clone -> common + CLONE_PATH
                 layer.node.adjustment -> common - "filename" + revpAdjustmentAttributes
                 layer.node.revpPaintFill -> common + paintFillAttributes
+                layer.node.stroke != null -> common + strokeAttributes
                 layer.node.kind == LayerKind.Pattern -> common + revpPatternAttributes
                 else -> common
             }
-            val fields = if (labeled) labeledLayerFields else layerFields
+            val base = if (labeled) labeledLayerFields else layerFields
+            val fields = if (layer.node.stroke != null) base + strokeFields else base
             val expected = when {
                 desktopTimeline && json.has("animated") -> fields + desktopKeyframeFields
                 i in maskDefaults -> fields + MASK_DEFAULT_JSON
@@ -517,13 +553,20 @@ internal fun ProjectArchiveCodec.writeRevp(
                 if (layer.node.kind == LayerKind.Clone) put(CLONE_SOURCE, rows.indices[layer.node.argument])
                 put("depth", layer.node.depth)
                 put("background", index == 0)
-                put("isStrokeLayer", false)
+                put("isStrokeLayer", layer.node.stroke != null)
+                layer.node.stroke?.let {
+                    put("strokeSize", it.size)
+                    put("strokeColor", it.color.toUInt().toLong())
+                    put("strokePosition", it.position)
+                    put("strokeOpacity", it.opacity)
+                }
                 put("nodeType", when {
                     index in rows.masks -> TRANSPARENCY_MASK
                     layer.node.group -> GROUP
                     layer.node.kind == LayerKind.Clone -> CLONE
                     layer.node.adjustment -> ADJUSTMENT
                     layer.node.fill -> FILL
+                    layer.node.stroke != null -> REVP_STROKE
                     else -> 0
                 })
             }
@@ -561,6 +604,13 @@ internal fun ProjectArchiveCodec.writeRevp(
                 } else if (layer.node.revpPaintFill) {
                     setAttribute("is_fill", "1")
                     setAttribute("fill_color", layer.node.argument.toUInt().toString())
+                }
+                layer.node.stroke?.let {
+                    setAttribute("is_stroke", "1")
+                    setAttribute("stroke_size", it.size.toString())
+                    setAttribute("stroke_color", it.color.toUInt().toString())
+                    setAttribute("stroke_pos", it.position.toString())
+                    setAttribute("stroke_opacity", it.opacity.toString())
                 }
                 val id = when {
                     index == 0 && !useExistingPaper -> PAPER_UUID

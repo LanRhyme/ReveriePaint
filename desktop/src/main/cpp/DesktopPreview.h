@@ -37,7 +37,8 @@ bool DesktopRaster::renderLayerPreviewRow(LayerArea &area, const Document &sourc
     int cols[MaxSide];
     Pixel pixels[MaxSide]{};
     for (int x = 0; x < width; ++x) cols[x] = (2 * x + 1) * m_current.width / (2 * width);
-    const auto draw = [&](int i, Pixel *target, int row, const Pixel *tint = nullptr) {
+    const auto draw = [&](int i, Pixel *target, int row, const Pixel *tint = nullptr,
+                          bool collectInk = false, const Pixel *styled = nullptr) {
         const auto &layer = doc.layers[i];
         if (!layer.visible) return;
         const auto opacity = tint ? PixelAlpha::premultiply(*tint >> 24, layer.opacity) : layer.opacity;
@@ -49,7 +50,7 @@ bool DesktopRaster::renderLayerPreviewRow(LayerArea &area, const Document &sourc
         int first = 0, end = 0;
         for (int x = 0; x < width; ++x) {
             const int col = cols[x];
-            if (!group && col >= end) {
+            if (!group && !styled && col >= end) {
                 first = col;
                 end = first + Raster::Side - first % Raster::Side;
                 span = layer.image->span(first, row);
@@ -59,9 +60,13 @@ bool DesktopRaster::renderLayerPreviewRow(LayerArea &area, const Document &sourc
                     span = source;
                 }
             }
-            if (!group && !span && !active) continue;
-            Pixel src = group ? target[x] : (span ? span[col - first] : 0);
-            if (active && !layer.maskSelected) src = adjust(src, col, row);
+            if (!group && !span && !active && !styled) continue;
+            Pixel src = styled ? styled[x] : (group ? target[x] : (span ? span[col - first] : 0));
+            if (!styled && active && !layer.maskSelected) src = adjust(src, col, row);
+            if (collectInk) {
+                target[x] = src;
+                continue;
+            }
             if (layer.hasVisibleMask()) {
                 Pixel factor = layer.mask->pixel(col, row);
                 if (active && layer.maskSelected) factor = adjust(factor, col, row);
@@ -87,7 +92,7 @@ bool DesktopRaster::renderLayerPreviewRow(LayerArea &area, const Document &sourc
         }
     } else if (frame && !wholeLayers) {
         frame->visit([&](int index, const Pixel *tint) { draw(index, pixels, sourceRow(y), tint); });
-    } else if (doc.filterMargin || wholeLayers) {
+    } else if (doc.filterMargin || doc.strokeMargin || wholeLayers) {
         // Compute the sampled projection once per request, not once per row. Tone and transform
         // previews also run through any effects above the active paint layer.
         if (!y) {
@@ -96,7 +101,19 @@ bool DesktopRaster::renderLayerPreviewRow(LayerArea &area, const Document &sourc
             area.pixels.assign(width * height, 0);
             // Finish each selected plane before reusing the spatial filter's one source buffer.
             const auto drawPlane = [&](int i, Pixel *target, const Pixel *tint = nullptr) {
-                for (int r = 0; r < height; ++r) draw(i, target + r * width, sourceRow(r), tint);
+                const auto &layer = doc.layers[i];
+                const bool styled = layer.stroke && layer.stroke->opacity && layer.visible && layer.opacity;
+                if (styled) {
+                    area.scratch.assign(width * height, 0);
+                    for (int r = 0; r < height; ++r) {
+                        draw(i, area.scratch.data() + r * width, sourceRow(r), tint, true);
+                    }
+                    layer.stroke->apply(area.scratch.data(), width, height, area.scale);
+                }
+                for (int r = 0; r < height; ++r) {
+                    const auto *plane = styled ? area.scratch.data() + r * width : nullptr;
+                    draw(i, target + r * width, sourceRow(r), tint, false, plane);
+                }
             };
             if (frame) {
                 frame->visit([&](int i, const Pixel *tint) { drawPlane(i, area.pixels.data(), tint); });

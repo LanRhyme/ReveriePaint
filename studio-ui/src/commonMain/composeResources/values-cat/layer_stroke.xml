@@ -1,0 +1,16 @@
+<resources>
+    <string name="layer_default_stroke">描边图层</string>
+    <string name="layer_default_stroke_indexed">描边图层 %1$d</string>
+    <string name="layer_tag_stroke_prefix">描边 · </string>
+    <string name="layer_stroke_properties">描边属性</string>
+    <string name="layer_stroke_size">描边粗细</string>
+    <string name="layer_stroke_color">描边颜色</string>
+    <string name="layer_stroke_color_dialog_title">选择描边颜色</string>
+    <string name="layer_stroke_position">描边位置</string>
+    <string name="layer_stroke_pos_outside">外部</string>
+    <string name="layer_stroke_pos_inside">内部</string>
+    <string name="layer_stroke_pos_center">居中</string>
+    <string name="layer_stroke_opacity">描边不透明度</string>
+    <string name="layer_stroke_rasterize">栅格化描边</string>
+    <string name="layer_stroke_rasterize_desc">将描边效果固化烘焙至图层像素中，此操作可以倒退一爪喵</string>
+</resources>

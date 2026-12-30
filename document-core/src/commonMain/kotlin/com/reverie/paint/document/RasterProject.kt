@@ -31,7 +31,7 @@ internal val LayerNode.revpPaintFill get() = kind == LayerKind.Fill || kind == L
 /** Static REVP nodes with an Android representation. V1 Android loads a clone's raster snapshot. */
 val LayerNode.revpCompatible: Boolean
     get() = depth in 0..LayerNode.MAX_DEPTH && (paint || group || adjustment || fill || kind == LayerKind.Clone) &&
-        (if (hasMask) supportsTransparencyMask else !maskSelected)
+        (stroke == null || paint && !hasText) && (if (hasMask) supportsTransparencyMask else !maskSelected)
 
 /**
  * Android numbers a group before its children. Desktop keeps it after its children.
@@ -189,6 +189,7 @@ data class RasterLimits(
             valid(node.depth in 0..maxDepth)
             maxDepth = node.depth + if (node.group) 1 else 0
             valid(node.adjustment || node.mapping == null)
+            supported(node.stroke == null || (node.paint && !node.hasText && !layer.isBackground))
             if (node.generatorColor != null) {
                 valid(node.kind == LayerKind.Pattern && node.argument == LayerNode.SINGLE_PIXEL_TILE)
             }
@@ -234,7 +235,9 @@ data class RasterLimits(
             val pattern = node.kind == LayerKind.Pattern
             valid((source.patternPng != null) == (node.needsPatternPng && format == RasterFormat.REVP))
             if (pattern && format == RasterFormat.ORA) valid(paths.add(oraPatternPath(index)))
-            if (!node.paint || node.hasMask || node.hasText) supported(source.x == 0 && source.y == 0)
+            if (!node.paint || node.hasMask || node.hasText || node.stroke != null) {
+                supported(source.x == 0 && source.y == 0)
+            }
             supported(source.x in 0 until document.width && source.y in 0 until document.height)
         }
     }

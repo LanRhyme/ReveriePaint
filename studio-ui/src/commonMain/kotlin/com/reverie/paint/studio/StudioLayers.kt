@@ -111,14 +111,15 @@ internal fun StudioLayerPanel(
         if (timeline != null && !state.deletesExposure(index)) state.confirmTrackDeletion(index)
         else removeId = doc.layers[index].id
     }
-    var askRasterize by remember(doc.layers, active) { mutableStateOf(false) }
+    var askRasterize by remember(doc.layers, active, timeline) { mutableStateOf(false) }
     fun canRasterizeCurrent(): Boolean {
         val latest = state.document
-        return !state.busy && latest.active == active && latest.layers == doc.layers && latest.canRasterize(active)
+        return !state.busy && latest.active == active && latest.layers == doc.layers &&
+            latest.canRasterize(active, state.animation.timeline)
     }
     fun rasterize() {
         if (!canRasterizeCurrent()) return
-        if (current.node.adjustment) askRasterize = true
+        if (current.node.adjustment || current.node.stroke != null) askRasterize = true
         else {
             onEdit(LayerEdit.Node(active, NodeAction.Rasterize))
             if (current.node.hasText && page == LayerPage.Details) {
@@ -127,9 +128,14 @@ internal fun StudioLayerPanel(
         }
     }
     if (askRasterize) {
+        val stroke = current.node.stroke != null
         RevoConfirmDialog(
-            title = stringResource(Res.string.layer_rasterize_dialog_title),
-            message = stringResource(Res.string.layer_rasterize_dialog_desc),
+            title = stringResource(
+                if (stroke) Res.string.layer_stroke_rasterize else Res.string.layer_rasterize_dialog_title,
+            ),
+            message = stringResource(
+                if (stroke) Res.string.layer_stroke_rasterize_desc else Res.string.layer_rasterize_dialog_desc,
+            ),
             confirmText = stringResource(Res.string.layer_rasterize_confirm),
             cancelText = stringResource(Res.string.common_cancel),
             onConfirm = {
@@ -409,6 +415,13 @@ private fun LayerOptions(
         }
         val name = if (number == 0) fill else stringResource(Res.string.layer_default_fill_indexed, number)
         val addFill = if (above) NodeAction.AddFillAbove else NodeAction.AddFill
+        val stroke = stringResource(Res.string.layer_default_stroke)
+        val strokeNumber = remember(doc.layers, stroke) {
+            nextLayerNumber(doc.layers.map { it.name }, stroke, DefaultLayerName.Stroke)
+        }
+        val strokeName = if (strokeNumber == 0) stroke
+        else stringResource(Res.string.layer_default_stroke_indexed, strokeNumber)
+        val addStroke = if (above) NodeAction.AddStrokeAbove else NodeAction.AddStroke
         val stamp = if (above) NodeAction.StampVisibleAbove else NodeAction.StampVisible
         val stampName = stringResource(Res.string.layer_default_stamp)
         val clone = stringResource(Res.string.layer_clone)
@@ -430,6 +443,11 @@ private fun LayerOptions(
             } else null,
             addFill = { edit(LayerEdit.Node(index, addFill, ink, name)) },
             addFilter = openFilters,
+            addStroke = {
+                if (!state.busy && state.document === doc && doc.canInsertAt(index, above)) {
+                    edit(LayerEdit.Node(index, addStroke, name = strokeName))
+                }
+            },
             addMask = if (unlocked && layer.supportsTransparencyMask && !layer.node.hasMask) ({
                 edit(LayerEdit.Node(index, NodeAction.AddMask))
             }) else null,
@@ -446,6 +464,7 @@ private fun LayerOptions(
                     )
                 }
             },
+            extraActionsFirst = batch.isNotEmpty(),
             extraActions = {
                 if (batch.isNotEmpty()) {
                     RevoDropdownMenuItem(
@@ -522,7 +541,8 @@ private fun LayerOptions(
                 )
                 if (layer.node.group) {
                     RevoDropdownMenuItem(
-                        stringResource(Res.string.layer_ungroup), enabled = !state.busy && doc.canUngroup(index),
+                        stringResource(Res.string.layer_ungroup),
+                        enabled = !state.busy && doc.canUngroup(index, state.animation.timeline),
                         onClick = { apply(LayerEdit.Node(index, NodeAction.Ungroup)) },
                     )
                 }
@@ -552,8 +572,11 @@ private fun LayerOptions(
                 }
                 if (layer.node.rasterizable) {
                     RevoDropdownMenuItem(
-                        stringResource(Res.string.layer_op_rasterize),
-                        enabled = !state.busy && doc.canRasterize(index),
+                        stringResource(
+                            if (layer.node.stroke != null) Res.string.layer_stroke_rasterize
+                            else Res.string.layer_op_rasterize,
+                        ),
+                        enabled = !state.busy && doc.canRasterize(index, state.animation.timeline),
                         onClick = { open = false; rasterize() },
                     )
                 }
@@ -608,7 +631,7 @@ private fun StudioLayerRow(
                     PaintingLayerAlphaBadge(
                         layer.node.alpha == LayerAlpha.Clip, layer.node.alpha == LayerAlpha.Inherit,
                     )
-                    PaintingLayerTypeIcon(layer.node.kind)
+                    PaintingLayerTypeIcon(layer.node.kind, stroke = layer.node.stroke != null)
                     if (layer.node.hasText) PaintingTextLayerBadge(layer.node.textItems.size)
                 },
                 nameModifier = if (enabled && !layer.isBackground) {
@@ -620,6 +643,9 @@ private fun StudioLayerRow(
                         PaintingLayerTypeTag(stringResource(Res.string.layer_tag_fill_prefix))
                     LayerKind.Adjustment -> PaintingLayerTypeTag(stringResource(Res.string.layer_tag_filter_prefix))
                     LayerKind.Clone -> PaintingLayerTypeTag(stringResource(Res.string.layer_clone))
+                    LayerKind.Paint -> if (layer.node.stroke != null) {
+                        PaintingLayerTypeTag(stringResource(Res.string.layer_tag_stroke_prefix))
+                    }
                     else -> Unit
                 }
                 LayerOpacity(state, layer, index, edit)
@@ -655,7 +681,7 @@ private fun LayerOpacity(state: StudioState, layer: StudioLayer, index: Int, edi
         return
     }
     Box {
-        LayerOpacityControl(state, index, layer, edit, inline = true) { control ->
+        LayerSliderControl(state, index, layer, edit, inline = true) { control ->
             LayerOpacityChip(
                 control.value.opacityPercent(), title,
                 control.contactModifier.clickable(enabled = !state.busy) { open = true },
@@ -663,7 +689,7 @@ private fun LayerOpacity(state: StudioState, layer: StudioLayer, index: Int, edi
             )
         }
         RevoDropdownMenu(open, { open = false }, minWidth = 214.dp) {
-            LayerOpacityControl(state, index, layer, edit, enabled = open) { control ->
+            LayerSliderControl(state, index, layer, edit, enabled = open) { control ->
                 RevoQuickSlider(
                     control.value / 255f, control::change, title, "${control.value.opacityPercent()}%",
                     modifier = Modifier.padding(10.dp).width(190.dp).height(28.dp).then(control.contactModifier),
@@ -752,7 +778,7 @@ private fun LayerOpacityDetails(
 ) {
     val doc = state.document
     val mask = layer.node.maskSelected
-    LayerOpacityControl(state, index, layer, edit, enabled = enabled) { control ->
+    LayerSliderControl(state, index, layer, edit, enabled = enabled) { control ->
         PaintingLayerOpacity(
             stringResource(if (mask) Res.string.layer_mask_opacity else Res.string.layer_opacity),
             control.value / 255f, control::change, control::finish, enabled, sliderModifier = control.contactModifier,
@@ -819,7 +845,7 @@ private fun StudioLayerDetails(
                 visible = visible,
                 canModify = unlocked,
                 canEdit = editable,
-                canApply = enabled && doc.canApplyMask(index),
+                canApply = enabled && doc.canApplyMask(index, state.animation.timeline),
                 canRemove = editable,
                 canRename = enabled,
                 rename = rename,
@@ -853,6 +879,7 @@ private fun StudioLayerDetails(
                 },
             )
         }
+        if (layer.node.stroke != null) StudioLayerStroke(state, layer, index, edit, rasterize)
         if (!layer.isBackground && layer.node.fill) StudioLayerPattern(state, layer, index, edit)
         StudioLayerColor(state, layer, index, edit)
         if (layer.isBackground) return@Column
@@ -903,7 +930,7 @@ private fun StudioLayerDetails(
                 canDuplicate = enabled && state.available(Command.Duplicate),
                 canRename = enabled,
                 canDelete = canDelete,
-                canMerge = enabled && doc.canFlatten(index),
+                canMerge = enabled && doc.canFlatten(index, state.animation.timeline),
                 canLock = enabled,
                 duplicate = { execute(Command.Duplicate); back() },
                 rename = rename,
@@ -938,7 +965,7 @@ private fun StudioLayerDetails(
                 canClear = canEditPixels,
                 canDelete = canDelete,
                 canFlip = canEditPixels,
-                canMerge = enabled && target.canMergeDown(),
+                canMerge = enabled && target.canMergeDown(state.animation.timeline),
                 canLock = enabled,
                 canLockAlpha = unlocked && layer.supportsHostPixelActions,
                 clear = { action(Command.Clear) },
@@ -974,10 +1001,10 @@ private fun StudioLayerDetails(
                 painterResource(Res.drawable.ic_text), stringResource(Res.string.typography_edit_text), canEditText,
             ) { editText(item.id) }
         }
-        if (layer.node.rasterizable) {
+        if (layer.node.rasterizable && layer.node.stroke == null) {
             PaintingLayerAction(
                 painterResource(Res.drawable.ic_rasterize), stringResource(Res.string.layer_op_rasterize),
-                enabled && doc.canRasterize(index), rasterize,
+                enabled && doc.canRasterize(index, state.animation.timeline), rasterize,
             )
         }
         PaintingLayerToggle(

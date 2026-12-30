@@ -1,0 +1,16 @@
+<resources>
+    <string name="layer_default_stroke">描邊圖層</string>
+    <string name="layer_default_stroke_indexed">描邊圖層 %1$d</string>
+    <string name="layer_tag_stroke_prefix">描邊 · </string>
+    <string name="layer_stroke_properties">描邊屬性</string>
+    <string name="layer_stroke_size">描邊粗細</string>
+    <string name="layer_stroke_color">描邊顏色</string>
+    <string name="layer_stroke_color_dialog_title">選擇描邊顏色</string>
+    <string name="layer_stroke_position">描邊位置</string>
+    <string name="layer_stroke_pos_outside">外部</string>
+    <string name="layer_stroke_pos_inside">內部</string>
+    <string name="layer_stroke_pos_center">居中</string>
+    <string name="layer_stroke_opacity">描邊不透明度</string>
+    <string name="layer_stroke_rasterize">柵格化描邊</string>
+    <string name="layer_stroke_rasterize_desc">將描邊效果固化烘焙至圖層畫素中，此操作可撤銷</string>
+</resources>

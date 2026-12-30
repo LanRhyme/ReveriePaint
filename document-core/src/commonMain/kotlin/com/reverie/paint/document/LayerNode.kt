@@ -3,6 +3,19 @@ package com.reverie.paint.document
 
 import com.reverie.paint.model.TypographyConfig
 
+/** Android stroke-layer style. The host stores original paint pixels, independent of typography outlines. */
+data class LayerStroke(
+    val size: Int = 6,
+    val color: Int = 0xff000000.toInt(),
+    /** 0 outside, 1 inside, 2 centered on the alpha contour. */
+    val position: Int = 0,
+    val opacity: Int = 100,
+) {
+    init {
+        valid(size in 1..100 && position in 0..2 && opacity in 0..100)
+    }
+}
+
 /** Bottom-first, children immediately precede their parent. Clone indices only exist at the transfer boundary. */
 enum class LayerKind(val code: Int) {
     Paint(0), Group(1), Fill(2), Clone(3), Adjustment(4), Pattern(5),
@@ -37,6 +50,7 @@ data class LayerNode(
     val maskUuid: String? = null,
     /** Group children blend directly with the parent backdrop instead of an isolated surface. */
     val passThrough: Boolean = false,
+    val stroke: LayerStroke? = null,
 ) {
     val adjustment get() = kind == LayerKind.Adjustment
     val group get() = kind == LayerKind.Group
@@ -51,9 +65,9 @@ data class LayerNode(
     val patternWidth get() = if (kind == LayerKind.Pattern) argument ushr 16 else 0
     val patternHeight get() = if (kind == LayerKind.Pattern) argument and 0xffff else 0
     val hasText get() = textItems.isNotEmpty()
-    val rasterizable get() = hasText || adjustment || kind == LayerKind.Clone || fill
+    val rasterizable get() = stroke != null || hasText || adjustment || kind == LayerKind.Clone || fill
     val hasMask get() = maskEnabled != null
-    val independent get() = paint && alpha == LayerAlpha.Normal && !hasMask && !hasText
+    val independent get() = paint && alpha == LayerAlpha.Normal && !hasMask && !hasText && stroke == null
 
     companion object {
         const val MAX_DEPTH = 16
@@ -67,7 +81,8 @@ enum class NodeAction(val code: Int) {
     AddAdjustment(14), AddAdjustmentAbove(15), SetAdjustment(16), FlattenGroup(17),
     StampVisible(18), StampVisibleAbove(19),
     AddMask(20), SelectMask(21), EnableMask(22), InvertMask(23), ClearMask(24), ApplyMask(25), RemoveMask(26),
-    SetBackground(27), LockMask(28), RenameMask(29), SetMaskOpacity(30), SetPassThrough(31);
+    SetBackground(27), LockMask(28), RenameMask(29), SetMaskOpacity(30), SetPassThrough(31),
+    AddStroke(32), AddStrokeAbove(33);
 
     val targetsLayer get() = this == MoveInto || this == MoveAbove || this == MoveBelow
 }

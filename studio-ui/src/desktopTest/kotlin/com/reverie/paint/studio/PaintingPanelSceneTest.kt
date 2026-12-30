@@ -858,6 +858,9 @@ class PaintingPanelSceneTest {
                 fun menu(action: StringResource) {
                     panel.click(Res.string.layer_more_types)
                     panel.settleDialog()
+                    val batch = panel.text(runBlocking { getString(action) }).boundsInRoot
+                    val fill = panel.text(runBlocking { getString(Res.string.layer_type_fill) }).boundsInRoot
+                    assertTrue(batch.height > 0f && batch.bottom <= fill.top)
                     panel.click(action)
                     panel.settleDialog()
                 }

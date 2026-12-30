@@ -9,20 +9,20 @@ import java.awt.EventQueue
 import java.util.concurrent.Executor
 
 /** One in-flight projection and the newest replacement. Only render runs on the engine thread. */
-internal class DesktopOpacityPreview(
+internal class DesktopLayerPreview(
     private val engine: Executor,
-    private val render: (StudioDocument, LayerEdit.Opacity) -> List<DisplayTile>?,
+    private val render: (StudioDocument, LayerEdit.Preview) -> List<DisplayTile>?,
 ) {
-    private class Request(val source: StudioDocument, val change: LayerEdit.Opacity) {
+    private class Request(val source: StudioDocument, val change: LayerEdit.Preview) {
         var cancelled = false
     }
     val frames = DesktopFrames()
     private var active: Request? = null
     private var queued: Request? = null
-    private var visible: LayerEdit.Opacity? = null
+    private var visible: LayerEdit.Preview? = null
     private var committing = false
 
-    fun request(source: StudioDocument, change: LayerEdit.Opacity?) {
+    fun request(source: StudioDocument, change: LayerEdit.Preview?) {
         if (change == null) {
             if (!committing) clear()
             return
@@ -59,7 +59,7 @@ internal class DesktopOpacityPreview(
     }
 
     /** Keep the last image on screen until the committed tiles arrive, avoiding a flash of the original. */
-    fun commit(change: LayerEdit.Opacity) {
+    fun commit(change: LayerEdit.Preview) {
         if (visible?.index == change.index) committing = true
         invalidateRequests()
     }

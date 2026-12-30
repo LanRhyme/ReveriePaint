@@ -22,6 +22,7 @@ import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerBlend
 import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
+import com.reverie.paint.document.LayerStroke
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.AudioClip
@@ -623,6 +624,9 @@ object ReverieCoreBridge {
             }
             if (layer.node.depth !in 0..LayerNode.MAX_DEPTH || layer.opacity !in 0..255 || mode < 0) return false
             if (layer.node.passThrough && !layer.node.group) return false
+            if (layer.node.stroke != null && (!layer.node.paint || layer.isBackground || layer.node.hasText)) {
+                return false
+            }
             if (layer.node.hasMask && !layer.node.supportsTransparencyMask) return false
             if (layer.colorLabel !in 0..8 || layer.node.maskOpacity !in 0..255) return false
             if (!layer.node.hasMask &&
@@ -656,7 +660,7 @@ object ReverieCoreBridge {
         } catch (_: IllegalArgumentException) {
             return false
         }
-        return uploadLayersWithHosts(
+        return uploadStyledLayers(
             width, height, Array(layers.size) { layers[it].name }, flags, pixels, active,
             IntArray(layers.size) { layers[it].node.argument }, masks,
             if (layers.none { it.node.mapping != null }) null else Array(layers.size) {
@@ -673,15 +677,17 @@ object ReverieCoreBridge {
                 else layer.uuid ?: if (layer.isReference) java.util.UUID.randomUUID().toString() else ""
             },
             Array(layers.size) { layers[it].node.maskName }, textLayers,
+            LongArray(layers.size) { layers[it].node.stroke?.packet() ?: 0L },
             IntArray(selections.size) { selections[it].hostIndex ?: -1 }, timeline,
         )
     }
 
-    private external fun uploadLayersWithHosts(
+    private external fun uploadStyledLayers(
         width: Int, height: Int, names: Array<String>, flags: LongArray, pixels: Array<IntArray>, active: Int,
         arguments: IntArray, masks: Array<IntArray?>?, mappings: Array<IntArray?>?,
         selectionLabels: Array<String>, selectionMasks: Array<ByteArray>, uuids: Array<String>,
-        maskNames: Array<String>, textLayers: Array<String>, selectionHosts: IntArray, timeline: Boolean,
+        maskNames: Array<String>, textLayers: Array<String>, strokeStyles: LongArray,
+        selectionHosts: IntArray, timeline: Boolean,
     ): Boolean
 
     /** A drag preview needs only the mask geometry, never the layer names or adjustment curves. */
@@ -700,6 +706,23 @@ object ReverieCoreBridge {
         } else null
     }
 
+    // A plain paint row has no style (zero). Color alone, including transparent black, is never a sentinel.
+    private fun LayerStroke.packet(): Long = (color.toLong() and 0xffff_ffffL) or (size.toLong() shl 32) or
+        (position.toLong() shl 40) or (opacity.toLong() shl 48)
+
+    private fun unpackStroke(packet: Long) = LayerStroke(
+        (packet ushr 32).toInt() and 255, packet.toInt(),
+        (packet ushr 40).toInt() and 255, (packet ushr 48).toInt() and 255,
+    )
+
+    fun setLayerStroke(revision: Long, layerId: Long, stroke: LayerStroke): Boolean =
+        updateStrokeStyle(revision, layerId, stroke.packet(), false)
+
+    fun beginStrokeStyleTiles(revision: Long, layerId: Long, stroke: LayerStroke): Boolean =
+        updateStrokeStyle(revision, layerId, stroke.packet(), true)
+
+    private external fun updateStrokeStyle(revision: Long, layerId: Long, packet: Long, preview: Boolean): Boolean
+
     fun info(): DocumentInfo {
         val data = metadata()
         val selection = selectionRect(data)
@@ -709,12 +732,13 @@ object ReverieCoreBridge {
             val flags = attributes.toInt()
             val payload = data[12 + index * 3]
             val value = payload.toInt()
-            // Keep the derived paper color out of LayerNode. Paint arguments must stay zero in ORA and REVP.
+            val kind = LayerKind.entries.single { it.code == ((flags ushr KIND_SHIFT) and 15) }
+            val styled = kind == LayerKind.Paint && flags and BACKGROUND == 0 && payload != 0L
+            // Keep derived paper colors and stroke packets out of the zero paint argument.
             val argument = if (flags and BACKGROUND != 0) {
                 backgroundColor = value.takeIf { it ushr 24 == 255 }
                 0
-            } else value
-            val kind = LayerKind.entries.single { it.code == ((flags ushr KIND_SHIFT) and 15) }
+            } else if (styled) 0 else value
             val mapping = if (kind == LayerKind.Adjustment) {
                 val filter = checkNotNull(LayerAdjustment.decode(argument))
                 if (filter.needsMapping) checkNotNull(LayerMapping.decode(filter, layerControls(index))) else null
@@ -730,6 +754,7 @@ object ReverieCoreBridge {
                     maskSelected = flags and MASK_SELECTED != 0, mapping = mapping,
                     maskLocked = attributes and MASK_LOCKED != 0L,
                     passThrough = attributes and PASS_THROUGH != 0L,
+                    stroke = if (styled) unpackStroke(payload) else null,
                     maskDefaultBlack = attributes and MASK_DEFAULT_BLACK != 0L,
                     maskOpacity = 255 - ((attributes ushr MASK_TRANSPARENCY_SHIFT).toInt() and 255),
                     maskName = if (flags and MASK != 0) layerMaskName(index) else "",
@@ -790,7 +815,7 @@ object ReverieCoreBridge {
         val data = metadata()
         val count = (data.size - 11) / 3
         if (count == 0) return
-        // Same host/mask slot ordering as uploadLayersWithHosts. Keep absent masks unbound.
+        // Same host/mask slot ordering as uploadStyledLayers. Keep absent masks unbound.
         val ids = Array(2 * count) { slot ->
             val index = slot / 2
             val mask = slot % 2 == 1
@@ -1363,7 +1388,7 @@ object ReverieCoreBridge {
     /** Display transfer uses premultiplied BGRA bytes. Do not write into a published front buffer. */
     external fun renderFrame(bgra: ByteArray): Boolean
 
-    /** Centered and aspect-fitted, with transparent padding. Samples the raw committed layer. */
+    /** Fit committed pixels and their stroke style inside transparent padding. Masks remain independent. */
     external fun renderLayerThumbnail(
         index: Int, bgra: ByteArray, width: Int, height: Int, mask: Boolean = false,
     ): Boolean

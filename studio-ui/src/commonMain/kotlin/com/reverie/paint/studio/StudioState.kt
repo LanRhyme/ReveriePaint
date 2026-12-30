@@ -5,6 +5,7 @@ import com.reverie.paint.studio.home.StudioAppearance
 import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
+import com.reverie.paint.document.LayerStroke
 import com.reverie.paint.document.NodeAction
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
@@ -354,7 +355,9 @@ sealed interface LayerEdit {
     data class Lock(override val index: Int, val locked: Boolean) : LayerEdit
     data class Blend(override val index: Int, val mode: LayerMode) : LayerEdit
     data class AlphaLock(override val index: Int, val locked: Boolean) : LayerEdit
-    data class Opacity(override val index: Int, val value: Int, val mask: Boolean = false) : LayerEdit
+    sealed interface Preview : LayerEdit
+    data class Opacity(override val index: Int, val value: Int, val mask: Boolean = false) : Preview
+    data class Stroke(override val index: Int, val layerId: Long, val style: LayerStroke) : Preview
     data class Rename(override val index: Int, val name: String) : LayerEdit
     data class Move(override val index: Int, val to: Int) : LayerEdit
     data class Remove(override val index: Int) : LayerEdit
@@ -423,6 +426,7 @@ class StudioState {
     }
 
     fun noLayerAtPoint() = actions.show(Res.string.canvas_toast_no_layer_content, Res.drawable.ic_layers)
+    val layerSliders = StudioLayerSliders(this)
     val layerOpacity = StudioLayerOpacity(this)
     val panelEvasion = StudioPanelEvasion(this)
     internal var windows by mutableStateOf(WorkspaceWindows())
@@ -1019,12 +1023,12 @@ class StudioState {
             !quickShape.active && !shape.active && !lasso.active
         Command.Transform -> transformTargets().isNotEmpty()
         Command.PreviousLayer, Command.NextLayer ->
-            layerShortcutReady() && !layerOpacity.dragging && document.adjacentLayer(command) != null
+            layerShortcutReady() && !layerSliders.dragging && document.adjacentLayer(command) != null
         in layerEditCommands -> layerShortcutEdit(command) != null
         Command.SoloLayer -> layerShortcutReady() && document.canSolo(document.active, flipbook.display)
         Command.FillLayerForeground -> layerShortcutReady() && document.canFillLayerForeground()
         Command.IncreaseLayerOpacity, Command.DecreaseLayerOpacity ->
-            layerShortcutReady() && !layerOpacity.dragging && document.canStepLayerOpacity()
+            layerShortcutReady() && !layerSliders.dragging && document.canStepLayerOpacity()
         Command.FlipLayerH, Command.FlipLayerV, Command.Clear ->
             layerShortcutReady() && document.editable && document.current?.targetAlphaLocked == false
         Command.ResizeImage, Command.ResizeCanvas, Command.CanvasCW, Command.CanvasCCW, Command.Crop ->
@@ -1056,7 +1060,7 @@ class StudioState {
         Command.FinishLasso -> lasso.count > 0 && !lasso.drawing
         Command.ExpandSelection, Command.ContractSelection, Command.FeatherSelection, Command.SmoothSelection,
         Command.SaveSelection -> document.selection != null && !lasso.active
-        Command.AddSelectionMask -> layerShortcutReady() && !lasso.active && !layerOpacity.dragging &&
+        Command.AddSelectionMask -> layerShortcutReady() && !lasso.active && !layerSliders.dragging &&
             document.selection != null && canAttachSelection()
         Command.InvertSelection -> document.width > 0 && !lasso.active
         Command.Deselect -> document.selection != null || transformSelectionPending
@@ -1067,8 +1071,8 @@ class StudioState {
                 document.current?.targetAlphaLocked == false &&
                 (command != Command.EraseSelection || document.current?.supportsPaint == true)
         Command.SaveTemplate -> animation.timeline == null && document.layers.isNotEmpty()
-        Command.Rasterize -> document.canRasterize(document.active)
-        Command.MergeDown -> document.canMergeDown()
+        Command.Rasterize -> document.canRasterize(document.active, animation.timeline)
+        Command.MergeDown -> document.canMergeDown(animation.timeline)
         Command.New, Command.Open, Command.Close, Command.Shortcuts, Command.Recovery, Command.Layouts,
         Command.Settings -> true
         Command.FilterCompare, Command.FilterReset -> false

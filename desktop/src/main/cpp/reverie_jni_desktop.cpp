@@ -35,7 +35,7 @@ constexpr int Reference = 1 << 30;
 constexpr jlong Background = jlong(1) << 31;
 constexpr int LabelShift = 32;
 constexpr jlong MaskLocked = jlong(1) << 36; // Four bits for color labels 0..8.
-constexpr jlong HasText = jlong(1) << 37; // Output only. uploadLayersWithHosts derives it from each JSON string.
+constexpr jlong HasText = jlong(1) << 37; // Output only. uploadStyledLayers derives it from each JSON string.
 constexpr jlong MaskDefaultBlack = jlong(1) << 38;
 // Store 255 - opacity so a legacy zero field decodes as a fully opaque mask node.
 constexpr int MaskTransparencyShift = 39;
@@ -590,16 +590,18 @@ JNIEXPORT void BRIDGE(closeDocument)(JNIEnv *, jobject)
     g_core.close();
 }
 
-JNIEXPORT jboolean BRIDGE(uploadLayersWithHosts)(JNIEnv *env, jobject, jint w, jint h, jobjectArray names,
+JNIEXPORT jboolean BRIDGE(uploadStyledLayers)(JNIEnv *env, jobject, jint w, jint h, jobjectArray names,
                                          jlongArray flags, jobjectArray pixels, jint active, jintArray arguments,
                                          jobjectArray masks, jobjectArray mappings, jobjectArray selectionLabels,
                                          jobjectArray selectionMasks, jobjectArray uuids, jobjectArray maskNames,
-                                         jobjectArray textLayers, jintArray selectionHosts, jboolean timeline)
+                                         jobjectArray textLayers, jlongArray strokeStyles,
+                                         jintArray selectionHosts, jboolean timeline)
 {
-    if (!names || !flags || !pixels || !arguments || !uuids || !maskNames || !textLayers) return JNI_FALSE;
+    if (!names || !flags || !pixels || !arguments || !uuids || !maskNames || !textLayers || !strokeStyles)
+        return JNI_FALSE;
     const int count = env->GetArrayLength(names);
     if (!validDimensions(w, h, count) || active < 0 || active >= count ||
-        env->GetArrayLength(textLayers) != count ||
+        env->GetArrayLength(textLayers) != count || env->GetArrayLength(strokeStyles) != count ||
         env->GetArrayLength(uuids) != 2 * count || env->GetArrayLength(maskNames) != count ||
         env->GetArrayLength(flags) != count || env->GetArrayLength(pixels) != count ||
         env->GetArrayLength(arguments) != count || (masks && env->GetArrayLength(masks) != count) ||
@@ -609,8 +611,10 @@ JNIEXPORT jboolean BRIDGE(uploadLayersWithHosts)(JNIEnv *env, jobject, jint w, j
         next.width = w;
         next.height = h;
         next.active = active;
-        jlong attrs[MaxLayers];
+        jlong attrs[MaxLayers], styles[MaxLayers];
         jint args[MaxLayers];
+        env->GetLongArrayRegion(strokeStyles, 0, count, styles);
+        if (env->ExceptionCheck()) return false;
         env->GetLongArrayRegion(flags, 0, count, attrs);
         if (env->ExceptionCheck()) return false;
         env->GetIntArrayRegion(arguments, 0, count, args);
@@ -660,6 +664,7 @@ JNIEXPORT jboolean BRIDGE(uploadLayersWithHosts)(JNIEnv *env, jobject, jint w, j
                                    kind == LayerKind::Clone ? args[i] : 0, LayerAlpha(alpha)});
             auto &layer = next.layers.back();
             layer.passThrough = (attrs[i] & PassThrough) != 0;
+            if (styles[i]) layer.stroke = LayerStroke::unpack(styles[i]);
             layer.pattern = std::move(pattern);
             layer.colorLabel = int(label);
             layer.reference = (attrs[i] & Reference) != 0;
@@ -726,6 +731,7 @@ JNIEXPORT jlongArray BRIDGE(metadata)(JNIEnv *env, jobject)
                           (jlong(255 - layer.maskOpacity) << MaskTransparencyShift);
         // A paint node has no argument. Its paper color is a read-only hint, never a project property.
         if (layer.background) values[count++] = jint(doc.backgroundColor);
+        else if (layer.stroke) values[count++] = jlong(layer.stroke->packet());
         else if (layer.kind == LayerKind::PaintedFill) {
             // The picker reads the raw origin. The project still needs the remembered fill below it.
             values[count++] = jlong((uint64_t(layer.image->pixel(0, 0)) << 32) | layer.argument);
@@ -2442,6 +2448,12 @@ JNIEXPORT jint BRIDGE(beginOpacityTiles)(JNIEnv *env, jobject, jintArray out, ji
     view.opacityIndex = index;
     view.opacity = opacity;
     return beginTiles(env, out, true, view);
+}
+
+JNIEXPORT jboolean BRIDGE(updateStrokeStyle)(JNIEnv *, jobject, jlong revision, jlong id, jlong packet,
+                                            jboolean preview)
+{
+    return edit([&] { return g_core.updateStrokeStyle(revision, id, LayerStroke::unpack(packet), preview); });
 }
 
 JNIEXPORT jboolean BRIDGE(beginAdjustmentTiles)(JNIEnv *env, jobject, jint index, jint action, jint value,

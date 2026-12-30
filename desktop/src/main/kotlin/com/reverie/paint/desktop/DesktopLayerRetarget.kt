@@ -17,6 +17,7 @@ internal fun LayerEdit.afterTextCommit(before: StudioDocument, after: StudioDocu
         is LayerEdit.Move -> copy(index = row, to = resolve(to) ?: return null)
         is LayerEdit.Action -> copy(index = row).takeIf { it.layerId == after.layers[row].id }
         is LayerEdit.Pattern -> copy(index = row).takeIf { it.layerId == after.layers[row].id }
+        is LayerEdit.Stroke -> copy(index = row).takeIf { it.layerId == after.layers[row].id }
         is LayerEdit.Composition -> null
         is LayerEdit.Select -> copy(index = row)
         is LayerEdit.Reference -> copy(index = row)

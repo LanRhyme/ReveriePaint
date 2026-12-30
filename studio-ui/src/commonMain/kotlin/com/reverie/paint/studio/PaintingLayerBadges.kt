@@ -26,7 +26,14 @@ fun PaintingLayerImage(image: ImageBitmap) {
 }
 
 @Composable
-fun PaintingLayerTypeIcon(kind: LayerKind, accent: Color = RevoTheme.colors.accent) {
+fun PaintingLayerTypeIcon(kind: LayerKind, accent: Color = RevoTheme.colors.accent, stroke: Boolean = false) {
+    if (stroke) {
+        Icon(
+            painterResource(Res.drawable.ic_shape_stroke), stringResource(Res.string.layer_type_stroke),
+            Modifier.size(12.dp), accent,
+        )
+        return
+    }
     when (kind) {
         LayerKind.Fill, LayerKind.Pattern, LayerKind.PaintedFill -> Icon(
             painterResource(Res.drawable.ic_fill), stringResource(Res.string.layer_fill_layer),

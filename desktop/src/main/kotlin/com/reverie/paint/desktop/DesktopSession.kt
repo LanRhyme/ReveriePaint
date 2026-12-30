@@ -176,16 +176,21 @@ internal class DesktopSession(
     private var gradient: GradientPreview? = null
     var error by mutableStateOf<SessionError?>(null)
     private val frames = DesktopFrames()
-    private val opacity = DesktopOpacityPreview(engine) { source, change ->
-        if (workerDocument == source && !inStroke) display.previewOpacity(change) else null
+    private val layerPreview = DesktopLayerPreview(engine) { source, change ->
+        if (workerDocument != source || inStroke) null else when (change) {
+            is LayerEdit.Opacity -> display.previewOpacity(change)
+            is LayerEdit.Stroke -> if (source.canEditStroke(change.index, change.layerId)) {
+                display.previewStroke(workerRevision, change)
+            } else null
+        }
     }
     private val filterFrames = DesktopFrames()
     private var activeFilterPreview: DesktopEditPreview<*>? = null
     val frame: List<DisplayTile> get() = filterFrames.snapshot().ifEmpty {
-        opacity.frames.snapshot().ifEmpty { frames.snapshot() }
+        layerPreview.frames.snapshot().ifEmpty { frames.snapshot() }
     }
     val drawTiles: TileRenderer = { quality ->
-        if (!filterFrames.draw(this, quality) && !opacity.frames.draw(this, quality)) frames.draw(this, quality)
+        if (!filterFrames.draw(this, quality) && !layerPreview.frames.draw(this, quality)) frames.draw(this, quality)
     }
 
     // Root coordinates of the card that supplied the current document, independent of brush input.
@@ -262,7 +267,7 @@ internal class DesktopSession(
         state.animation.onOnionChange = ::showTimelineOnion
         val pixel = IntArray(1)
         state.referenceCanvasColorAt = { x, y ->
-            val found = opacity.frames.sample(x, y, pixel) || frames.sample(x, y, pixel)
+            val found = layerPreview.frames.sample(x, y, pixel) || frames.sample(x, y, pixel)
             if (found && pixel[0] ushr 24 != 0) Color(pixel[0]) else null
         }
         state.typography.onSelect = { index ->
@@ -293,9 +298,9 @@ internal class DesktopSession(
         state.onShapeCommit = ::commitShape
         state.onGradientFinish = ::finishGradient
         state.onGradientStyleChanged = { gradient?.request() }
-        state.layerOpacity.onPreview = { change ->
+        state.layerSliders.onPreview = { change ->
             if (change == null || (!disposed && !state.busy && !drawing && error == null)) {
-                opacity.request(state.document, change)
+                layerPreview.request(state.document, change)
             }
         }
         state.history.scrubTo = history::scrubTo
@@ -333,7 +338,7 @@ internal class DesktopSession(
 
     /** Check UI gestures on the event thread, then queue behind any pending pen-up or document edit. */
     internal fun autoSaveTick() {
-        if (disposed || state.busy || drawing || state.quickShape.active || state.layerOpacity.dragging) return
+        if (disposed || state.busy || drawing || state.quickShape.active || state.layerSliders.dragging) return
         engine.execute {
             if (!state.autoSaveEnabled) {
                 autoSave.reset()
@@ -793,8 +798,8 @@ internal class DesktopSession(
             }
             state.flipbook.display = view
             if (tiles != null) frames.present(tiles)
-            state.layerOpacity.cancel()
-            opacity.clear()
+            state.layerSliders.cancel()
+            layerPreview.clear()
             textEditor.revision = info.revision
             // Only a new selection revision can offer a new mask. An older queued refresh
             // must not re-enable a prompt already consumed on the UI thread.
@@ -850,8 +855,8 @@ internal class DesktopSession(
                 state.busy = false
             }
             history.reset()
-            state.layerOpacity.cancel()
-            opacity.clear()
+            state.layerSliders.cancel()
+            layerPreview.clear()
             state.panelEvasion.cancel()
             error = message
         }
@@ -860,7 +865,7 @@ internal class DesktopSession(
     /** Drain queued pen-up and edits before inspecting the dirty bit or changing files. */
     fun settled(then: () -> Unit) {
         if (state.busy || disposed) return
-        state.layerOpacity.finish(::layer)
+        state.layerSliders.finish(::layer)
         if (state.quickShape.active) state.quickShape.keepFreehand() else up()
         if (state.typography.active) return state.typography.finish(true) { settled(then) }
         state.commitGradient()
@@ -888,7 +893,7 @@ internal class DesktopSession(
 
     private fun captureDocument(block: () -> Unit) {
         // Wait for the actual edit (including possible rejection) before serializing the document.
-        if (state.layerOpacity.dragging || state.shape.active) settled { submit(true, block = block) }
+        if (state.layerSliders.dragging || state.shape.active) settled { submit(true, block = block) }
         else submit(true, block = block)
     }
 
@@ -907,7 +912,7 @@ internal class DesktopSession(
             state.commitShape()
             if (state.shape.active) return
         }
-        state.layerOpacity.cancel()
+        state.layerSliders.cancel()
         if (!historyStep) state.history.dismiss()
         if (leave) {
             state.layerHit.dismiss()
@@ -1482,10 +1487,21 @@ internal class DesktopSession(
         if (layer.isBackground &&
             (change is LayerEdit.Rename || change is LayerEdit.Opacity || change is LayerEdit.Blend)
         ) return
+        if (change is LayerEdit.Stroke) {
+            if (disposed || state.busy || drawing || !original.canEditStroke(change.index, change.layerId)) return
+            val source = publishedDocument ?: return
+            if (source != original || layer.node.stroke == change.style) return
+            layerPreview.commit(change)
+            edit {
+                // A queued undo, layer switch or timeline change must not apply a stale style to new ink.
+                workerDocument !== source || applyLayerEdit(change)
+            }
+            return
+        }
         if (change is LayerEdit.Opacity) {
             if (change.mask != layer.node.maskSelected) return
             if (change.mask && !original.canEditMaskOpacity(change.index)) return
-            if (!change.mask && !disposed && !state.busy && !drawing) opacity.commit(change)
+            if (!change.mask && !disposed && !state.busy && !drawing) layerPreview.commit(change)
         }
         val action = (change as? LayerEdit.Action)?.command
         val node = (change as? LayerEdit.Node)?.action
@@ -1515,10 +1531,11 @@ internal class DesktopSession(
             return
         }
         if (change is LayerEdit.Node && change.action == NodeAction.Rasterize) {
-            if (!original.canRasterize(change.index)) return
-            edit(exclusive = snapshot[change.index].node.adjustment) {
-                // The same filter ID can now cover different pixels or different siblings.
-                if (workerDocument != original) return@edit true
+            val timeline = state.animation.timeline
+            if (!original.canRasterize(change.index, timeline)) return
+            edit(exclusive = layer.node.adjustment || layer.node.stroke != null) {
+                // The same stable ID can now cover different pixels, siblings or keyframes.
+                if (workerDocument != original || workerTimeline != timeline) return@edit true
                 applyLayerEdit(change)
             }
             return
@@ -1610,6 +1627,7 @@ internal class DesktopSession(
             is LayerEdit.AlphaLock -> Core.setLayerAlphaLocked(i, change.locked)
             is LayerEdit.Lock -> Core.setLayerLocked(i, change.locked)
             is LayerEdit.Show -> Core.setLayerVisible(i, change.visible)
+            is LayerEdit.Stroke -> Core.setLayerStroke(workerRevision, change.layerId, change.style)
             is LayerEdit.Opacity -> if (change.mask) Core.editNode(i, NodeAction.SetMaskOpacity, change.value)
                 else Core.setLayerOpacity(i, change.value)
             is LayerEdit.Rename -> Core.renameLayer(i, change.name)
@@ -2217,7 +2235,7 @@ internal class DesktopSession(
             return
         }
         if (disposed || state.busy || drawing || error != null) return
-        state.layerOpacity.cancel()
+        state.layerSliders.cancel()
         state.layerFlash.cancel()
         val doc = state.document
         if (!x.isFinite() || !y.isFinite() || doc.width <= 0 || doc.height <= 0) return
@@ -3021,9 +3039,9 @@ internal class DesktopSession(
         activeFilterPreview?.close()
         activeFilterPreview = null
         state.layerHit.dismiss()
-        state.layerOpacity.cancel()
-        state.layerOpacity.onPreview = {}
-        opacity.clear()
+        state.layerSliders.cancel()
+        state.layerSliders.onPreview = {}
+        layerPreview.clear()
         state.layerFlash.cancel()
         frames.present(emptyList())
         state.presets.select = {}

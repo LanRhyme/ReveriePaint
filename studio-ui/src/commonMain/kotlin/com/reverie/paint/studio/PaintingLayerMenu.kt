@@ -37,6 +37,7 @@ fun PaintingLayerMenu(
     addSelectionMask: (() -> Unit)? = null,
     stampVisible: (() -> Unit)? = null,
     extraTypes: @Composable () -> Unit = {},
+    extraActionsFirst: Boolean = false,
     extraActions: @Composable () -> Unit = {},
 ) {
     @Composable
@@ -51,6 +52,7 @@ fun PaintingLayerMenu(
     }
 
     RevoDropdownMenu(expanded, dismiss, modifier = Modifier.width(190.dp)) {
+        if (extraActionsFirst) extraActions()
         Item(Res.string.layer_comps, Res.drawable.ic_layerstack, compositions)
         LayerMenuSection(Res.string.layer_menu_section_layers, first = true)
         Item(Res.string.layer_type_fill, Res.drawable.ic_fill, addFill, canInsert)
@@ -67,7 +69,7 @@ fun PaintingLayerMenu(
         LayerMenuSection(Res.string.layer_menu_section_actions)
         Item(Res.string.layer_stamp_visible, Res.drawable.ic_stamp_visible, stampVisible, canInsert)
         Item(Res.string.canvas_action_import_image, Res.drawable.ic_image, importImage, canImport)
-        extraActions()
+        if (!extraActionsFirst) extraActions()
     }
 }
 
