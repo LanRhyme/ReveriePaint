@@ -175,19 +175,49 @@ fun StudioDocument.canFillLayerForeground(): Boolean {
     return layer.supportsPixelActions && unlocked(active)
 }
 
-val layerPropertyCommands = setOf(
+internal fun StudioDocument.markedIndices(ids: Set<Long>): Set<Int> =
+    if (ids.isEmpty()) emptySet() else layers.indices.filterTo(mutableSetOf()) { layers[it].id in ids }
+
+internal fun StudioDocument.moveSibling(index: Int, up: Boolean): LayerEdit.Move? {
+    val row = layers.getOrNull(index) ?: return null
+    if (row.isBackground || row.node.maskSelected || !unlocked(index)) return null
+    return sibling(index, up)?.let { LayerEdit.Move(index, it) }
+}
+
+// Android walks the document indices, including groups. Frame navigation has separate filters.
+fun StudioDocument.adjacentLayer(command: Command): Int? {
+    if (active !in layers.indices) return null
+    return when (command) {
+        Command.PreviousLayer -> active - 1
+        Command.NextLayer -> active + 1
+        else -> return null
+    }.takeIf { it in layers.indices }
+}
+
+val layerEditCommands = setOf(
+    Command.NewGroup, Command.MoveLayerUp, Command.MoveLayerDown, Command.MoveLayerOut, Command.FlattenGroup,
     Command.ClipLayer, Command.InheritAlpha, Command.ToggleLayerVisibility, Command.ToggleLayerLock,
     Command.ToggleAlphaLock, Command.StampVisible, Command.AddMask, Command.InvertMask, Command.RemoveMask,
     Command.ApplyMask,
 )
 
-fun StudioState.layerPropertyEdit(command: Command, stampName: String = ""): LayerEdit? {
+fun StudioState.layerShortcutEdit(command: Command, stampName: String = "", groupName: String = ""): LayerEdit? {
     if (!layerShortcutReady() || layerOpacity.dragging) return null
     val doc = document
     val index = doc.active
     val layer = doc.current ?: return null
     val node = layer.node
     return when (command) {
+        Command.NewGroup -> {
+            val marked = doc.markedIndices(markedLayerIds)
+            if (marked.size != markedLayerIds.size || !doc.canGroup(index, marked, above = false)) null
+            else LayerEdit.Branches(index, marked.sorted(), NodeAction.Group, name = groupName)
+        }
+        Command.MoveLayerUp, Command.MoveLayerDown -> doc.moveSibling(index, command == Command.MoveLayerUp)
+        Command.MoveLayerOut -> if (!node.maskSelected && node.depth > 0 && doc.unlocked(index)) {
+            LayerEdit.Node(index, NodeAction.MoveOut)
+        } else null
+        Command.FlattenGroup -> if (doc.canFlatten(index)) LayerEdit.Node(index, NodeAction.FlattenGroup) else null
         Command.ToggleLayerVisibility -> if (node.maskSelected) {
             LayerEdit.Node(index, NodeAction.EnableMask, if (node.maskEnabled == true) 0 else 1)
         } else LayerEdit.Show(index, !layer.visible)

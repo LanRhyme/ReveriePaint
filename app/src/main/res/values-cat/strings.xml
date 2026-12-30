@@ -2856,14 +2856,7 @@
     <string name="shortcut_def_invert_selection">选区反过来</string>
     <string name="shortcut_def_canvas_adjust">裁切与改画布尺寸</string>
     <string name="shortcut_def_canvas_resize">缩放整幅画卷</string>
-    <string name="shortcut_def_layer_new_group">揉个新图层组</string>
-    <string name="shortcut_def_layer_flatten">合并图层组</string>
     <string name="shortcut_def_layer_clear">一爪擦光这层</string>
-    <string name="shortcut_def_layer_prev">跳到上一层</string>
-    <string name="shortcut_def_layer_next">跳到下一层</string>
-    <string name="shortcut_def_layer_move_up">图层往上挪</string>
-    <string name="shortcut_def_layer_move_down">图层往下挪</string>
-    <string name="shortcut_def_layer_move_out">移出图层组</string>
     <string name="shortcut_def_layer_stamp">盖印所有看得见的层</string>
     <string name="shortcut_def_layer_add_selection_mask">贴个选区蒙版</string>
     <string name="shortcut_def_panel_brush">画笔面板</string>

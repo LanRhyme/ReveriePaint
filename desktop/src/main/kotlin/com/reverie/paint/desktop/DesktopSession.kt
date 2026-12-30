@@ -77,6 +77,7 @@ internal class DesktopSession(
     private val display = DesktopTiles(state.flipbook.display)
     val textEditor = DesktopTextEditor(state, engine, ::publish, { fail(it, false) }, fontStore)
     var stampLabel: String = layerLabel
+    var groupLabel: String = layerLabel
     private val layers = DesktopLayers()
     private val savedSelections = DesktopSavedSelections()
     private val selectionMasks = DesktopSelectionMasks()
@@ -1523,9 +1524,15 @@ internal class DesktopSession(
             Command.SoloLayer -> if (state.available(command)) {
                 state.document.current?.let { runLayerRowAction(it.id, LayerRowAction.Solo) }
             }
-            in layerPropertyCommands -> {
+            Command.PreviousLayer, Command.NextLayer -> if (state.available(command)) {
+                edit(selecting = true) {
+                    val next = workerDocument?.adjacentLayer(command)
+                    next == null || Core.selectLayer(next)
+                }
+            }
+            in layerEditCommands -> {
                 val original = state.document
-                val change = state.layerPropertyEdit(command, stampLabel) ?: return
+                val change = state.layerShortcutEdit(command, stampLabel, groupLabel) ?: return
                 // A shortcut addresses the focused target. A queued row or mask switch must cancel it.
                 edit { workerDocument != original || applyLayerEdit(change) }
             }

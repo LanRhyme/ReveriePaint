@@ -867,14 +867,7 @@
     <string name="shortcut_def_invert_selection">Invert Selection</string>
     <string name="shortcut_def_canvas_adjust">Canvas Size &amp; Crop</string>
     <string name="shortcut_def_canvas_resize">Resize Image</string>
-    <string name="shortcut_def_layer_new_group">New Layer Group</string>
-    <string name="shortcut_def_layer_flatten">Merge Group</string>
     <string name="shortcut_def_layer_clear">Clear Layer Content</string>
-    <string name="shortcut_def_layer_prev">Previous Layer</string>
-    <string name="shortcut_def_layer_next">Next Layer</string>
-    <string name="shortcut_def_layer_move_up">Move Layer Up</string>
-    <string name="shortcut_def_layer_move_down">Move Layer Down</string>
-    <string name="shortcut_def_layer_move_out">Move Out of Group</string>
     <string name="shortcut_def_layer_stamp">Stamp Visible Layers</string>
     <string name="shortcut_def_layer_add_selection_mask">Add Selection Mask</string>
     <string name="shortcut_def_panel_brush">Brush Panel</string>

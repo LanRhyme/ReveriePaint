@@ -370,6 +370,24 @@ class StudioModifiersTest {
         assertTrue(state.available(Command.InheritAlpha))
     }
 
+    @Test fun layerNavigationRepeatsSlowlyWhileStructuralChangesOnlyRunOnce() {
+        val ink = StudioLayer(1, "Ink", true, false, 255)
+        state.document = StudioDocument(32, 32, listOf(ink, ink.copy(id = 2), ink.copy(id = 3)), 1,
+            false, false, false)
+        state.shortcuts = StudioShortcuts.decode("layer_prev\tF5\nlayer_next\tF6\nlayer_move_up\tF7")
+        for ((key, command) in listOf(Key.F5 to Command.PreviousLayer, Key.F6 to Command.NextLayer,
+            Key.F7 to Command.MoveLayerUp)) {
+            val calls = mutableListOf<Command>()
+            assertTrue(studioKey(state, KeyEvent(key, KeyEventType.KeyDown), false, {}, calls::add))
+            assertEquals(listOf(command), calls)
+            send(key, release = true)
+            assertTrue(keyboard.accept(key, command, 100))
+            assertFalse(keyboard.accept(key, command, 299))
+            assertEquals(command != Command.MoveLayerUp, keyboard.accept(key, command, 300))
+            keyboard.release(key, 301)
+        }
+    }
+
     @Test fun layerOpacityShortcutsRepeatAtTheFastIntervalUnlessDisabled() {
         val ink = StudioLayer(1, "Ink", true, false, 128)
         state.document = StudioDocument(32, 32, listOf(ink), 0, false, false, false)

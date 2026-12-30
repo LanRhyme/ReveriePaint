@@ -177,6 +177,40 @@ class StudioLayerTreeTest {
         }
     }
 
+    @Test fun layerStackKeysMoveWholeSiblingsAndKeepEditingWithinTheParent() {
+        val state = StudioState()
+        val base = StudioLayer(1, "Base", true, false, 255)
+        val child = StudioLayer(2, "Child", true, false, 255, node = LayerNode(depth = 1))
+        val folder = StudioLayer(3, "Folder", true, false, 255, node = LayerNode(kind = LayerKind.Group))
+        val doc = StudioDocument(32, 24, listOf(base, child, folder), 0, false, false, false)
+        state.document = doc
+        assertFalse(state.available(Command.PreviousLayer))
+        assertEquals(1, doc.adjacentLayer(Command.NextLayer))
+        assertEquals(LayerEdit.Move(0, 2), state.layerShortcutEdit(Command.MoveLayerUp))
+        assertFalse(state.available(Command.MoveLayerDown))
+        assertFalse(state.available(Command.MoveLayerOut))
+        state.document = doc.copy(active = 2)
+        assertFalse(state.available(Command.NextLayer))
+        assertEquals(1, state.document.adjacentLayer(Command.PreviousLayer))
+        assertEquals(LayerEdit.Move(2, 0), state.layerShortcutEdit(Command.MoveLayerDown))
+        assertEquals(LayerEdit.Node(2, NodeAction.FlattenGroup), state.layerShortcutEdit(Command.FlattenGroup))
+        state.document = doc.copy(active = 2, layers = listOf(base, child.copy(locked = true), folder))
+        assertFalse(state.available(Command.FlattenGroup))
+        state.document = doc.copy(active = 1)
+        assertFalse(state.available(Command.MoveLayerDown))
+        assertFalse(state.available(Command.MoveLayerUp))
+        assertEquals(LayerEdit.Node(1, NodeAction.MoveOut), state.layerShortcutEdit(Command.MoveLayerOut))
+        state.markedLayerIds = setOf(child.id, base.id)
+        assertEquals(LayerEdit.Branches(1, listOf(0, 1), NodeAction.Group, name = "Team"),
+            state.layerShortcutEdit(Command.NewGroup, groupName = "Team"))
+        state.document = doc.copy(active = 1, layers = listOf(base, child, folder.copy(locked = true)))
+        assertFalse(state.available(Command.MoveLayerOut))
+        assertFalse(state.available(Command.NewGroup))
+        state.document = doc.copy(active = 1, layers = listOf(base, child.copy(
+            node = child.node.copy(maskEnabled = true, maskSelected = true)), folder))
+        assertFalse(state.available(Command.MoveLayerOut))
+    }
+
     @Test fun propertyShortcutsDistinguishMaskAndHostAndRespectParentLocks() {
         val state = StudioState()
         val host = StudioLayer(1, "Ink", true, false, 255, node = LayerNode(maskEnabled = true))
@@ -185,14 +219,14 @@ class StudioLayerTreeTest {
             state.document = StudioDocument(32, 24, listOf(row), 0, false, false, false)
         }
         focus(host)
-        assertEquals(LayerEdit.Node(0, NodeAction.SelectMask), state.layerPropertyEdit(Command.AddMask))
-        assertEquals(LayerEdit.Show(0, false), state.layerPropertyEdit(Command.ToggleLayerVisibility))
-        assertEquals(LayerEdit.AlphaLock(0, true), state.layerPropertyEdit(Command.ToggleAlphaLock))
-        assertEquals(LayerEdit.Lock(0, true), state.layerPropertyEdit(Command.ToggleLayerLock))
+        assertEquals(LayerEdit.Node(0, NodeAction.SelectMask), state.layerShortcutEdit(Command.AddMask))
+        assertEquals(LayerEdit.Show(0, false), state.layerShortcutEdit(Command.ToggleLayerVisibility))
+        assertEquals(LayerEdit.AlphaLock(0, true), state.layerShortcutEdit(Command.ToggleAlphaLock))
+        assertEquals(LayerEdit.Lock(0, true), state.layerShortcutEdit(Command.ToggleLayerLock))
         for (row in listOf(host, mask)) {
             focus(row)
-            assertEquals(LayerEdit.Node(0, NodeAction.InvertMask), state.layerPropertyEdit(Command.InvertMask))
-            assertEquals(LayerEdit.Node(0, NodeAction.RemoveMask), state.layerPropertyEdit(Command.RemoveMask))
+            assertEquals(LayerEdit.Node(0, NodeAction.InvertMask), state.layerShortcutEdit(Command.InvertMask))
+            assertEquals(LayerEdit.Node(0, NodeAction.RemoveMask), state.layerShortcutEdit(Command.RemoveMask))
             focus(row.copy(node = row.node.copy(maskLocked = true)))
             assertFalse(state.available(Command.InvertMask))
             assertFalse(state.available(Command.RemoveMask))
@@ -200,8 +234,8 @@ class StudioLayerTreeTest {
         focus(mask)
         assertFalse(state.available(Command.AddMask))
         assertFalse(state.available(Command.ToggleAlphaLock))
-        assertEquals(LayerEdit.Node(0, NodeAction.LockMask, 1), state.layerPropertyEdit(Command.ToggleLayerLock))
-        assertEquals(LayerEdit.Node(0, NodeAction.EnableMask, 0), state.layerPropertyEdit(Command.ToggleLayerVisibility))
+        assertEquals(LayerEdit.Node(0, NodeAction.LockMask, 1), state.layerShortcutEdit(Command.ToggleLayerLock))
+        assertEquals(LayerEdit.Node(0, NodeAction.EnableMask, 0), state.layerShortcutEdit(Command.ToggleLayerVisibility))
         state.document = state.document.copy(layers = listOf(
             host.copy(node = host.node.copy(depth = 1)),
             StudioLayer(2, "Group", true, true, 255, node = LayerNode(kind = LayerKind.Group)),
@@ -214,7 +248,7 @@ class StudioLayerTreeTest {
         assertFalse(state.available(Command.ToggleAlphaLock))
         assertTrue(state.available(Command.StampVisible))
         state.editingText = true
-        for (action in layerPropertyCommands) assertFalse(state.available(action))
+        for (action in layerEditCommands) assertFalse(state.available(action))
     }
 
     @Test fun alphaLockedFillsCanStillDrawButRejectErasuresAndMoves() {
@@ -259,7 +293,7 @@ class StudioLayerTreeTest {
             assertEquals(LayerEdit.Opacity(0, 80, mask = true), edits.single())
             val unlocked = mask.copy(alphaLocked = false)
             select(unlocked)
-            assertEquals(LayerEdit.Node(0, NodeAction.ApplyMask), state.layerPropertyEdit(Command.ApplyMask))
+            assertEquals(LayerEdit.Node(0, NodeAction.ApplyMask), state.layerShortcutEdit(Command.ApplyMask))
             select(unlocked.copy(node = node.copy(maskEnabled = false)))
             assertFalse(state.canDraw())
             assertFalse(state.available(Command.ApplyMask))

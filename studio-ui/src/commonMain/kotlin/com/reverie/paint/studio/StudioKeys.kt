@@ -158,7 +158,7 @@ internal fun StudioState.activate(action: StudioAction, execute: (Command) -> Un
                         actions.show(Res.string.shortcut_unavailable, Res.drawable.ic_grid)
                     }
                 }
-                (action == Command.EraseSelection || action == Command.SoloLayer || action in layerPropertyCommands) &&
+                (action == Command.EraseSelection || action == Command.SoloLayer || action in layerEditCommands) &&
                     layerShortcutReady() -> actions.show(Res.string.shortcut_unavailable, Res.drawable.ic_grid)
                 (action == Command.IncreaseLayerOpacity || action == Command.DecreaseLayerOpacity) &&
                     layerShortcutReady() && !layerOpacity.dragging ->

@@ -46,7 +46,7 @@ private enum class LayerPage { List, Details, Blend, Filters }
 internal val desktopFilters = LayerAdjustment.entries.associateBy { it.id }
 
 @Composable
-internal fun StudioDocument.defaultGroupName(): String {
+fun StudioDocument.defaultGroupName(): String {
     val groupBase = stringResource(Res.string.layer_default_group)
     val number = remember(layers, groupBase) {
         nextLayerNumber(layers.map { it.name }, groupBase, DefaultLayerName.Group)
@@ -77,11 +77,7 @@ internal fun StudioLayerPanel(
     val above = current.node.group && current.id in collapsed
     val canInsert = !state.busy && doc.canInsertAt(active, above)
     val marked = state.markedLayerIds
-    val batch: Set<Int> = remember(doc.layers, marked) {
-        if (marked.isEmpty()) emptySet() else doc.layers.indices.filterTo(mutableSetOf()) {
-            doc.layers[it].id in marked
-        }
-    }
+    val batch = remember(doc.layers, marked) { doc.markedIndices(marked) }
     var askBatch by remember(doc.layers) { mutableStateOf(false) }
     val batchTitle = stringResource(Res.string.layer_batch_delete)
     var page by remember(current.id) {
@@ -389,8 +385,8 @@ private fun LayerOptions(
             open = false
             edit(change)
         }
-        val up = doc.sibling(index, true)
-        val down = doc.sibling(index, false)
+        val up = doc.moveSibling(index, true)
+        val down = doc.moveSibling(index, false)
         PaintingLayerMenu(
             expanded = open,
             dismiss = { open = false },
@@ -468,12 +464,12 @@ private fun LayerOptions(
                     onClick = { open = false; remove() },
                 )
                 RevoDropdownMenuItem(
-                    stringResource(Res.string.layer_up), enabled = unlocked && up != null,
-                    onClick = { up?.let { apply(LayerEdit.Move(index, it)) } },
+                    stringResource(Res.string.layer_up), enabled = up != null,
+                    onClick = { up?.let(::apply) },
                 )
                 RevoDropdownMenuItem(
-                    stringResource(Res.string.layer_down), enabled = unlocked && down != null,
-                    onClick = { down?.let { apply(LayerEdit.Move(index, it)) } },
+                    stringResource(Res.string.layer_down), enabled = down != null,
+                    onClick = { down?.let(::apply) },
                 )
                 if (layer.node.group) {
                     RevoDropdownMenuItem(

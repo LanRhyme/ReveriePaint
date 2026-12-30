@@ -150,6 +150,13 @@ enum class Command(
     Transform("tool_transform", Res.string.transform_title),
     ClipLayer("layer_clip", Res.string.shortcut_def_layer_clip),
     InheritAlpha("layer_inherit", Res.string.shortcut_def_layer_inherit),
+    NewGroup("layer_new_group", Res.string.shortcut_def_layer_new_group),
+    PreviousLayer("layer_prev", Res.string.shortcut_def_layer_prev),
+    NextLayer("layer_next", Res.string.shortcut_def_layer_next),
+    MoveLayerUp("layer_move_up", Res.string.shortcut_def_layer_move_up),
+    MoveLayerDown("layer_move_down", Res.string.shortcut_def_layer_move_down),
+    MoveLayerOut("layer_move_out", Res.string.shortcut_def_layer_move_out),
+    FlattenGroup("layer_flatten_group", Res.string.shortcut_def_layer_flatten),
     ToggleLayerVisibility("layer_toggle_vis", Res.string.shortcut_def_layer_toggle_vis, "Ctrl+H"),
     ToggleLayerLock("layer_lock", Res.string.shortcut_def_layer_lock),
     ToggleAlphaLock("layer_alpha_lock", Res.string.shortcut_def_layer_alpha_lock),
@@ -990,7 +997,9 @@ class StudioState {
         Command.PickLayer, Command.QuickMenu -> document.layers.isNotEmpty() && !typography.active && !gradientDraft.active &&
             !quickShape.active && !shape.active && !lasso.active
         Command.Transform -> transformTargets().isNotEmpty()
-        in layerPropertyCommands -> layerPropertyEdit(command) != null
+        Command.PreviousLayer, Command.NextLayer ->
+            layerShortcutReady() && !layerOpacity.dragging && document.adjacentLayer(command) != null
+        in layerEditCommands -> layerShortcutEdit(command) != null
         Command.SoloLayer -> layerShortcutReady() && document.canSolo(document.active, flipbook.display)
         Command.FillLayerForeground -> layerShortcutReady() && document.canFillLayerForeground()
         Command.IncreaseLayerOpacity, Command.DecreaseLayerOpacity ->

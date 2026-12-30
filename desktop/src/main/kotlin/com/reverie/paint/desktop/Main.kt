@@ -94,6 +94,7 @@ fun main(args: Array<String>) {
             }
         }
         val controller = remember { DesktopController(session, preferences, windowState, labels, ::exitApplication) }
+        DesktopGroupLabel(state, session)
         LaunchedEffect(session) { session.references.watch { session.source } }
         LaunchedEffect(session, state.maxUndoSteps) { session.updateUndoLimit(state.maxUndoSteps) }
         LaunchedEffect(controller) { controller.localBackups.run() }
@@ -222,6 +223,12 @@ fun main(args: Array<String>) {
             }
         }
     }
+}
+
+@Composable
+private fun DesktopGroupLabel(state: StudioState, session: DesktopSession) {
+    val label = key(state.appLanguage) { state.document.defaultGroupName() }
+    SideEffect { session.groupLabel = label }
 }
 
 @Composable

@@ -7301,6 +7301,64 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun layerStackKeysKeepPixelsAndSelectionWhenGroupingMovingAndFlattening() {
+        prepareSelectionErase()
+        val selection = state.document.selection
+        val ink = state.document.current!!.id
+        edit {
+            groupLabel = "Team"
+            state.shortcuts = checkNotNull(StudioShortcuts.decodeOrNull(
+                "layer_new_group\tF5\nlayer_prev\tF6\nlayer_next\tF7\nlayer_move_up\tF8\n" +
+                    "layer_move_down\tF9\nlayer_move_out\tF10\nlayer_flatten_group\tF4",
+            ))
+            command(Command.AddLayer)
+        }
+        val other = state.document.current!!.id
+        fun press(key: Key) {
+            pressEditorKey(key)
+            edit {}
+        }
+        press(Key.F9)
+        assertEquals(listOf(other, ink), state.document.layers.map { it.id })
+        press(Key.F8)
+        assertEquals(listOf(ink, other), state.document.layers.map { it.id })
+        event { state.markedLayerIds = setOf(ink, other) }
+        press(Key.F5)
+        val group = state.document.current!!
+        assertTrue(group.node.group)
+        assertEquals("Team", group.name)
+        assertEquals(listOf(1, 1, 0), state.document.layers.map { it.node.depth })
+        assertTrue(state.markedLayerIds.isEmpty())
+        val history = undoCount()
+        press(Key.F6)
+        assertEquals(other, state.document.current!!.id)
+        assertEquals(history, undoCount())
+        press(Key.F10)
+        assertEquals(listOf(ink, group.id, other), state.document.layers.map { it.id })
+        assertEquals(listOf(1, 0, 0), state.document.layers.map { it.node.depth })
+        edit { command(Command.Undo) }
+        assertEquals(other, state.document.current!!.id)
+        press(Key.F7)
+        assertEquals(group.id, state.document.current!!.id)
+        press(Key.F4)
+        assertEquals(1, state.document.layers.size)
+        assertTrue(state.document.current!!.node.paint)
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        assertEquals(selection, state.document.selection)
+        edit { command(Command.Undo) }
+        assertEquals(listOf(ink, other, group.id), state.document.layers.map { it.id })
+        assertTrue(state.document.current!!.node.group)
+        assertEquals(selection, state.document.selection)
+        edit {
+            layer(LayerEdit.Select(0))
+            controller.execute(Command.FlattenGroup)
+        }
+        assertEquals(ink, state.document.current!!.id)
+        assertEquals(3, state.document.layers.size)
+    }
+
+    @Test
     fun layerPropertyMaskKeysKeepTheHostAndSelectionThroughRemovalAndUndo() {
         prepareSelectionErase()
         val selection = state.document.selection

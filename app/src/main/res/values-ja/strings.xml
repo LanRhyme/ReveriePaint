@@ -2824,14 +2824,7 @@
     <string name="shortcut_def_invert_selection">選択範囲を反転</string>
     <string name="shortcut_def_canvas_adjust">キャンバスサイズとトリミング</string>
     <string name="shortcut_def_canvas_resize">画像の解像度を変更</string>
-    <string name="shortcut_def_layer_new_group">新規レイヤーグループ</string>
-    <string name="shortcut_def_layer_flatten">グループを結合</string>
     <string name="shortcut_def_layer_clear">レイヤー内容を消去</string>
-    <string name="shortcut_def_layer_prev">前のレイヤー</string>
-    <string name="shortcut_def_layer_next">次のレイヤー</string>
-    <string name="shortcut_def_layer_move_up">レイヤーを上へ移動</string>
-    <string name="shortcut_def_layer_move_down">レイヤーを下へ移動</string>
-    <string name="shortcut_def_layer_move_out">グループ外へ移動</string>
     <string name="shortcut_def_layer_stamp">表示レイヤーを結合</string>
     <string name="shortcut_def_layer_add_selection_mask">選択範囲マスクを追加</string>
     <string name="shortcut_def_panel_brush">ブラシパネル</string>

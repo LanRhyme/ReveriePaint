@@ -33,4 +33,11 @@
     <string name="shortcut_def_layer_flip_v">現在のレイヤーを上下反転</string>
     <string name="shortcut_def_flip_canvas">表示を左右反転</string>
     <string name="shortcut_def_flip_canvas_vertical">キャンバスを上下反転</string>
+    <string name="shortcut_def_layer_new_group">新規レイヤーグループ</string>
+    <string name="shortcut_def_layer_flatten">グループを結合</string>
+    <string name="shortcut_def_layer_prev">前のレイヤー</string>
+    <string name="shortcut_def_layer_next">次のレイヤー</string>
+    <string name="shortcut_def_layer_move_up">レイヤーを上へ移動</string>
+    <string name="shortcut_def_layer_move_down">レイヤーを下へ移動</string>
+    <string name="shortcut_def_layer_move_out">グループ外へ移動</string>
 </resources>

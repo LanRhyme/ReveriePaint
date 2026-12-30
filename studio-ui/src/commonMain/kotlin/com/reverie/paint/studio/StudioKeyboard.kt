@@ -55,7 +55,7 @@ internal class StudioKeyboard(private val state: StudioState) {
         if (key == last) {
             if (action != lastAction) return false
             val repeat = when (action) {
-                Command.Undo, Command.Redo -> ShortcutRepeat.SLOW
+                Command.Undo, Command.Redo, Command.PreviousLayer, Command.NextLayer -> ShortcutRepeat.SLOW
                 Command.ZoomIn, Command.ZoomOut, Command.RotateLeft, Command.RotateRight,
                 Command.PreviousFrame, Command.NextFrame,
                 Command.ExpandSelection, Command.ContractSelection,

@@ -33,4 +33,11 @@
     <string name="shortcut_def_layer_flip_v">Flip layer vertically</string>
     <string name="shortcut_def_flip_canvas">View Flip Horizontal</string>
     <string name="shortcut_def_flip_canvas_vertical">Flip View Vertically</string>
+    <string name="shortcut_def_layer_new_group">New Layer Group</string>
+    <string name="shortcut_def_layer_flatten">Merge Group</string>
+    <string name="shortcut_def_layer_prev">Previous Layer</string>
+    <string name="shortcut_def_layer_next">Next Layer</string>
+    <string name="shortcut_def_layer_move_up">Move Layer Up</string>
+    <string name="shortcut_def_layer_move_down">Move Layer Down</string>
+    <string name="shortcut_def_layer_move_out">Move Out of Group</string>
 </resources>

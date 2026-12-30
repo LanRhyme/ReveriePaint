@@ -33,4 +33,11 @@
     <string name="shortcut_def_layer_flip_v">垂直翻轉目前圖層</string>
     <string name="shortcut_def_flip_canvas">檢視水平翻轉</string>
     <string name="shortcut_def_flip_canvas_vertical">檢視垂直翻轉</string>
+    <string name="shortcut_def_layer_new_group">新建圖層組</string>
+    <string name="shortcut_def_layer_flatten">合併圖層組</string>
+    <string name="shortcut_def_layer_prev">上一圖層</string>
+    <string name="shortcut_def_layer_next">下一圖層</string>
+    <string name="shortcut_def_layer_move_up">圖層上移</string>
+    <string name="shortcut_def_layer_move_down">圖層下移</string>
+    <string name="shortcut_def_layer_move_out">移出圖層組</string>
 </resources>
