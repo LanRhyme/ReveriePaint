@@ -132,10 +132,9 @@ object AbrParser {
      * 47 presets were affected. The damage is not limited to a wrong thumbnail: the emitted
      * .kpp turns into a `png_brush` pointing at someone else's tip, so the actual stroke is wrong.
      *
-     * A sampled brush whose UUID cannot be resolved (should not happen with a well-formed file)
-     * still falls back to the index, which at least belongs to a real tip. When nothing matches
-     * at all we return null so the caller degrades to a round `auto_brush` instead of forcing an
-     * unrelated tip upon it.
+     * A missing sampledData reference must not fall back to another brush. Descriptor order can
+     * differ from sample order, and malformed samples may have been skipped. Legacy and anonymous
+     * samples receive matching synthetic IDs when their own fallback presets are created.
      */
     fun matchTipForPreset(
         preset: AbrPresetInfo,
@@ -143,10 +142,10 @@ object AbrParser {
         tipsByIndex: Map<Int, AbrDecodedTip>,
         allTips: List<AbrDecodedTip>,
     ): AbrDecodedTip? {
-        if (preset.tipUuid == null) return null
-        return tipsByUuid[preset.tipUuid]
-            ?: tipsByIndex[preset.tipIndex]
-            ?: allTips.firstOrNull()
+        val id = preset.tipUuid ?: return null
+        if (preset.isComputed || id.isBlank()) return null
+        val tip = tipsByUuid[id] ?: tipsByIndex[preset.tipIndex] ?: allTips.getOrNull(preset.tipIndex - 1)
+        return tip?.takeIf { it.uuid == id }
     }
 
     fun computeSha256(data: ByteArray): String {
@@ -349,6 +348,7 @@ object AbrParser {
         cursor += 2L
 
         val tips = mutableListOf<AbrDecodedTip>()
+        val samples = AbrSampleReader(source)
         val patterns = mutableListOf<AbrPatternResource>()
         var descriptorRoot: ActionDescriptorNode? = null
 
@@ -384,7 +384,9 @@ object AbrParser {
             val sectionEnd = (sectionStart + sectionLen).coerceAtMost(fileSize)
 
             if (key == "samp") {
-                tips.addAll(parseSampSection(source, sectionStart, sectionEnd, subversion, onTipDecoded))
+                samples.readSection(sectionStart, sectionEnd, subversion) { sample ->
+                    tips.add(keepTip(sample, onTipDecoded))
+                }
             } else if (key == "desc") {
                 try {
                     val descDis = SourceCursor(source, sectionStart, sectionEnd)
@@ -426,20 +428,6 @@ object AbrParser {
         }
 
         return AbrParseResult(version, subversion, tips, presets, patterns)
-    }
-
-    private fun parseSampSection(
-        source: AbrSource,
-        sectionStart: Long,
-        sectionEnd: Long,
-        subversion: Int,
-        onTipDecoded: ((AbrDecodedTip) -> Unit)? = null,
-    ): List<AbrDecodedTip> {
-        val tips = mutableListOf<AbrDecodedTip>()
-        AbrSampleReader(source).readSection(sectionStart, sectionEnd, subversion) { sample ->
-            tips.add(keepTip(sample, onTipDecoded))
-        }
-        return tips
     }
 
     private fun keepTip(sample: AbrSampleReader.Sample, onTipDecoded: ((AbrDecodedTip) -> Unit)?): AbrDecodedTip {

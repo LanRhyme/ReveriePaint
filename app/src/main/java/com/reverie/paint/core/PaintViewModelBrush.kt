@@ -4,7 +4,6 @@
 
 package com.reverie.paint.core
 
-import com.reverie.paint.core.brushstore.BrushDiagnostics
 import com.reverie.paint.core.brushstore.BrushFileFormat
 import com.reverie.paint.core.brushstore.BrushGroupIdMigration
 import com.reverie.paint.core.brushstore.BrushIdPrefs
@@ -12,7 +11,6 @@ import com.reverie.paint.core.brushstore.BrushIdentity
 import com.reverie.paint.core.brushstore.BrushImportPipeline
 import com.reverie.paint.core.brushstore.BrushStoreBootstrap
 import com.reverie.paint.core.brushstore.ResourceDirs
-import com.reverie.paint.core.brushstore.ResourceStore
 import com.reverie.paint.model.BrushReorderLogic
 import java.io.IOException
 import android.graphics.Bitmap
@@ -34,6 +32,7 @@ import java.io.File
 import org.json.JSONObject
 import org.json.JSONArray
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -1392,168 +1391,51 @@ import kotlinx.coroutines.withContext
                 }
                 BrushImportResult(success = true, presetName = presetName, groupName = group)
             } else if (format == BrushFileFormat.PHOTOSHOP) {
-                val packBaseName = filename.substringBeforeLast(".").trim().ifBlank { "ABR" }
-                val targetGroupName = canonicalBrushGroupId(chosenGroup ?: packBaseName)
-
-                val safeGroupPrefix = packBaseName.replace(Regex("""[^\w\u4e00-\u9fa5]"""), "_")
-                val tipFileNameMap = mutableMapOf<Int, String>()
-                val tipUuidToFileName = mutableMapOf<String, String>()
-                val tipShaMap = mutableMapOf<String, String>()
-                val patternRefs = LinkedHashMap<String, ResourceStore.Ref>()
-                var patternIdx = 0
-                val resourceStore = BrushStoreBootstrap.resourceStore(appContext.filesDir)
-
-                val parseResult = try {
-                    withZeroCopyAbrSource(uri, expectedSize = fileSize) { source ->
-                        AbrParser.parse(
-                            source,
-                            basePackName = targetGroupName,
-                            onPatternDecoded = { pattern ->
-                                runCatching {
-                                    val idx = patternIdx++
-                                    val token = pattern.uuid.ifBlank { idx.toString() }
-                                        .replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), "_")
-                                        .ifBlank { idx.toString() }
-                                    val ref = resourceStore.register(
-                                        pattern.pngBytes,
-                                        ResourceStore.Kind.PATTERN,
-                                        "abr_pat_${safeGroupPrefix}_$token.png",
-                                    )
-                                    if (pattern.uuid.isNotEmpty()) patternRefs[pattern.uuid] = ref
-                                }.onFailure { t ->
-                                    BrushDiagnostics.log(
-                                        "abr_pattern_register_failed",
-                                        "uuid" to pattern.uuid,
-                                        "err" to t.javaClass.simpleName,
-                                    )
-                                }
-                            },
-                            onTipDecoded = { decodedTip ->
-                                // 1. Tip SHA-256 去重: 若该笔尖像素已在当前包存在，直接复用文件
-                                val sha = decodedTip.sha256
-                                val existingTipName = if (sha.isNotBlank()) tipShaMap[sha] else null
-                                val tipFileName = if (existingTipName != null) {
-                                    existingTipName
-                                } else {
-                                    val tipBytes = AbrParser.encodeTipPng(decodedTip)
-                                    val registered = resourceStore.register(
-                                        tipBytes,
-                                        ResourceStore.Kind.TIP,
-                                        "${safeGroupPrefix}_tip_${decodedTip.index}.png",
-                                    )
-                                    if (sha.isNotBlank()) tipShaMap[sha] = registered.file
-                                    registered.file
-                                }
-                                tipFileNameMap[decodedTip.index] = tipFileName
-                                tipUuidToFileName[decodedTip.uuid] = tipFileName
-                            },
-                        )
-                    }
-                } catch (e: IOException) {
-                    BrushDiagnostics.log(
-                        "import_io_error",
-                        "file" to filename,
-                        "msg" to e.message,
+                val store = BrushStoreBootstrap.resourceStore(appContext.filesDir)
+                val batch = AbrBrushImport(filename, chosenGroup, store)
+                val targetGroupName = batch.group
+                val parsed = withZeroCopyAbrSource(uri, expectedSize = fileSize) { source ->
+                    AbrParser.parse(
+                        source,
+                        basePackName = targetGroupName,
+                        onPatternDecoded = batch::registerPattern,
+                        onTipDecoded = batch::registerTip,
                     )
-                    return BrushImportResult(success = false)
-                }
-
-                if (parseResult?.tooLarge == true) {
+                } ?: return BrushImportResult(success = false)
+                if (parsed.tooLarge) {
                     notifyImportTooLarge()
                     return BrushImportResult(success = false)
                 }
-                if (parseResult == null || (parseResult.tips.isEmpty() && parseResult.presets.isEmpty())) {
-                    return BrushImportResult(success = false)
-                }
+                if (parsed.presets.isEmpty()) return BrushImportResult(success = false)
 
-                // 非流式旧调用路径兜底：若 parseResult.patterns 不为空，用 registerPatterns 补齐未流式注册的图案
-                if (parseResult.patterns.isNotEmpty()) {
-                    val fallback = AbrPresetConverter.registerPatterns(
-                        parseResult.patterns,
-                        resourceStore,
-                        safeGroupPrefix,
-                    )
-                    for ((k, v) in fallback) {
-                        if (k !in patternRefs) {
-                            patternRefs[k] = v
-                        }
+                val total = parsed.presets.size
+                val installed = try {
+                    val policy = withContext(Dispatchers.Main) {
+                        brushImportProgress = 0 to total
+                        abrBlendPolicy
                     }
-                }
-
-                val tipsByUuid = parseResult.tips.associateBy { it.uuid }
-                val tipsByIndex = parseResult.tips.associateBy { it.index }
-
-                // 2. Export preset .kpp files to filesDir/paintoppresets/
-                val totalPresets = parseResult.presets.size
-                withContext(Dispatchers.Main) {
-                    brushImportProgress = Pair(0, totalPresets)
-                }
-
-                val importedPresetNames = mutableListOf<String>()
-                val importedPresetIds = mutableListOf<String>()
-                // W-08/W-09：撞名集合 = 内置 ∪ 已注册 ∪ 磁盘 .kpp/.myb，大小写不敏感
-                val takenPresetNames = com.reverie.paint.core.brushstore.BrushImportPipeline.takenNames(presetDir)
-
-                for ((idx, preset) in parseResult.presets.withIndex()) {
-                    // Computed presets must NOT bind a sampled tip; see AbrParser.matchTipForPreset.
-                    val matchedTip = AbrParser.matchTipForPreset(
-                        preset, tipsByUuid, tipsByIndex, parseResult.tips,
-                    )
-                    val matchedTipFileName = (preset.tipUuid?.let { tipUuidToFileName[it] })
-                        ?: (matchedTip?.let { tipFileNameMap[it.index] })
-                        ?: ""
-
-                    val rawName = abrPresetName(preset.name, targetGroupName, idx)
-                    val safeName = rawName.replace(Regex("""[\\/:*?"<>|]"""), "_")
-                    // 撞名规则只有一份：kpp / bundle 导入同款 uniqueDisplayName（"名字 (包名)"，仍撞再加序号）
-                    val candidateName = com.reverie.paint.core.brushstore.BrushIdentity.uniqueDisplayName(safeName, packBaseName, takenPresetNames)
-                    takenPresetNames += candidateName
-                    importedPresetNames.add(candidateName)
-
-                    val converted = AbrPresetConverter.convert(
-                        preset, candidateName, matchedTip, matchedTipFileName, tipUuidToFileName, packBaseName,
-                        patternRefs = patternRefs,
-                        policy = abrBlendPolicy,
-                    )
-                    // W-09：快照 = 转换后的 kpp，source.json 带 abrParams + 转换器版本；重置回到 baseline
-                    val baseline = com.reverie.paint.core.brushstore.PresetReadback.baselineJson(converted.bp)
-                    val abrId = com.reverie.paint.core.brushstore.BrushImportPipeline.importAbr(
-                        candidateName, converted.kppBytes, AbrPresetConverter.abrParamsJson(preset),
-                        AbrPresetConverter.CONVERTER_VERSION, filename, presetDir, baseline,
-                        blendPolicy = abrBlendPolicy.name,
-                    )
-
-                    importedPresetIds.add(abrId)
-                    withContext(Dispatchers.Main) {
-                        brushImportProgress = Pair(idx + 1, totalPresets)
+                    batch.install(parsed, presetDir, policy) { done ->
+                        withContext(Dispatchers.Main) { brushImportProgress = done to total }
                     }
+                } finally {
+                    withContext(NonCancellable + Dispatchers.Main) { brushImportProgress = null }
                 }
-
-                // 3. Update groups and state
-                var newCustomGroups = customBrushGroups
-                if (!newCustomGroups.contains(targetGroupName) && targetGroupName !in BrushGroupIds.BUILT_IN &&
-                    targetGroupName !in BrushGroupIds.PINNED
-                ) {
-                    newCustomGroups = newCustomGroups + targetGroupName
-                }
-                var newUserGroups = userBrushGroups
-                for (pId in importedPresetIds) {
-                    newUserGroups = newUserGroups + (pId to targetGroupName)
-                }
-
+                if (installed.isEmpty()) return BrushImportResult(success = false)
+                val assignments = installed.associate { it.id to targetGroupName }
                 withContext(Dispatchers.Main) {
-                    customBrushGroups = newCustomGroups
-                    userBrushGroups = newUserGroups
+                    if (targetGroupName !in customBrushGroups && targetGroupName !in BrushGroupIds.BUILT_IN &&
+                        targetGroupName !in BrushGroupIds.PINNED
+                    ) {
+                        customBrushGroups = customBrushGroups + targetGroupName
+                    }
+                    userBrushGroups = userBrushGroups + assignments
                     saveBrushGroups()
-                    brushImportProgress = null
-                    // 不在这里重载：importBrushFromUri / importBrushesFromUris 拿到结果后统一重载一次
                 }
-
                 BrushImportResult(
                     success = true,
-                    presetName = importedPresetNames.firstOrNull(),
+                    presetName = installed.first().name,
                     groupName = targetGroupName,
-                    count = importedPresetNames.size,
+                    count = installed.size,
                 )
             } else if (format == BrushFileFormat.PNG || format == BrushFileFormat.GIMP ||
                 format == BrushFileFormat.GIMP_PIPE
@@ -1645,21 +1527,4 @@ import kotlinx.coroutines.withContext
             android.util.Log.e("ReveriePaint", "importSingleBrushInternal failed", e)
             BrushImportResult(success = false)
         }
-    }
-
-    /**
-     * ABR 预设的落盘名。
-     *
-     * Photoshop 给很多 ABR 包的笔刷名就是纯数字 ("1"、"2"、"3"…)，Krita 自己的
-     * 资源名也是把包名拼在前面 (`brushes_by_mar_ka_d338ela_2`)。裸数字名有两个
-     * 实际问题: 用户在笔刷列表里完全认不出这是哪个包; 再导入第二个同命名的包
-     * 会走重名兜底变成 "1_2"、"2_2"，越导越乱。
-     *
-     * 所以纯数字名补包名前缀，自带描述的名字（"Round 10 Hardness 80%"）保持原样。
-     */
-    internal fun abrPresetName(rawName: String, packBaseName: String, index: Int): String {
-        val trimmed = rawName.trim()
-        if (trimmed.isBlank()) return "$packBaseName ${index + 1}"
-        val hasLetter = trimmed.any { it.isLetter() }
-        return if (hasLetter) trimmed else "${packBaseName}_$trimmed"
     }

@@ -44,6 +44,7 @@ class AbrConverterDriftBootstrapTest {
 
     @After
     fun tearDown() {
+        AtomicFiles.flushPending()
         BrushStoreBootstrap.resetForTest()
         root.walkBottomUp().forEach { it.setWritable(true) }
         root.deleteRecursively()
@@ -128,6 +129,33 @@ class AbrConverterDriftBootstrapTest {
         BrushEditSession.reset(id, presetDir)
         assertArrayEquals("重置后 == 新快照", newSnap, effectiveFile(preset.name).readBytes())
         assertTrue(BrushOverrideStore.get(id).isEmpty())
+    }
+
+    @Test
+    fun v14EmptyScatterListIsRepairedWithoutBakingInUserOpacity() {
+        val p = AbrParser.AbrPresetInfo(
+            name = "V14Scatter", isComputed = true, scatter = 0.4, scatterPressure = true, toolOpacity = 0.8,
+        )
+        val conv = AbrPresetConverter.convert(p, p.name, null, "", emptyMap(), "scatter.abr")
+        val oldXml = KppSensors.writeSensor(xmlOf(conv.kppBytes), "Scatter", KppSensors.single("sensorslist"))
+        val oldBytes = KppHelper.replacePresetXml(conv.kppBytes, oldXml)
+        val id = BrushImportPipeline.importAbr(
+            p.name, oldBytes, AbrPresetConverter.abrParamsJson(p), 14, "scatter.abr", presetDir,
+            PresetReadback.baselineJson(conv.bp.copy(pressureEnabled = false)),
+        )
+        BrushOverrideStore.replace(id, BrushOverrideStore.Overrides(controls = mapOf("opacity" to 0.45), dirty = setOf("opacity")))
+        EffectivePresetBuilder.materialize(id, presetDir)
+
+        boot()
+
+        val snapshot = PresetSnapshotStore.read(id)!!
+        val effective = effectiveFile(p.name).readBytes()
+        assertTrue(PresetReadback.baseline(id).pressureEnabled)
+        assertEquals(0.8, PresetReadback.fromEffectiveBytes(snapshot).opacity, 1e-6)
+        assertEquals(0.45, PresetReadback.fromEffectiveBytes(effective).opacity, 1e-6)
+        for (bytes in listOf(snapshot, effective)) {
+            assertEquals(listOf("fuzzy", "pressure"), KppSensors.sensorIds(KppSensors.sensorXml(xmlOf(bytes), "Scatter")))
+        }
     }
 
     @Test

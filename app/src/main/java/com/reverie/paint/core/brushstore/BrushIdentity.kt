@@ -119,6 +119,19 @@ object BrushIdentity {
         }
     }
 
+    /** Another import or a rename may have claimed this display name while the KPP was being built. */
+    internal fun registerIfFree(entry: Entry): Boolean = synchronized(lock) {
+        if (entry.id in byId || byName.keys.any { it.equals(entry.name, ignoreCase = true) }) return false
+        try {
+            register(entry)
+        } catch (t: Throwable) {
+            byId.remove(entry.id)
+            byName.remove(entry.name)
+            throw t
+        }
+        true
+    }
+
     /** 批量注册（只落盘一次）；内置同步时用 */
     fun registerAll(entries: Collection<Entry>) {
         if (entries.isEmpty()) return

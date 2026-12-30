@@ -51,7 +51,7 @@ internal object AbrSnapshotBuilder {
     }
 
     /** 复合动态涉及的曲线选项（与 AbrPresetConverter 的通道一一对应） */
-    private val CURVE_OPTIONS = listOf("Size", "Opacity", "Flow", "Rotation", "Ratio")
+    private val CURVE_OPTIONS = listOf("Size", "Opacity", "Flow", "Rotation", "Ratio", "Scatter")
 
     /**
      * 复合动态（pressure/tilt 主源 + fuzzy 抖动共存）的传感器列表：
@@ -86,7 +86,10 @@ internal object AbrSnapshotBuilder {
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;")
 
-    /** 只含"大小 + 自动笔尖"的骨架；其余一律由表按差异写入 */
+    /**
+     * 未开启的三路动态需显式关闭，否则缺键时会读回 BrushParams 的默认满压感。
+     * 已启用的压力、倾斜或抖动仍由属性表按差异写入。
+     */
     private fun skeleton(name: String, p: BrushParams): String {
         val d = BrushParams()
         val op = if (p.paintOpId.isBlank() || p.paintOpId == "defaultpaintop") "paintbrush" else p.paintOpId
@@ -106,6 +109,9 @@ internal object AbrSnapshotBuilder {
   <param type="string" name="paintop"><![CDATA[$op]]></param>
   <param type="string" name="paintopSize"><![CDATA[$size]]></param>
   <param type="string" name="brush_definition"><![CDATA[$def]]></param>
+  <param type="string" name="SizeUseCurve"><![CDATA[false]]></param>
+  <param type="string" name="OpacityUseCurve"><![CDATA[false]]></param>
+  <param type="string" name="FlowUseCurve"><![CDATA[false]]></param>
 </Preset>"""
     }
 }

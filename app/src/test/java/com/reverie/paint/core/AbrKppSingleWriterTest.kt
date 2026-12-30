@@ -4,9 +4,11 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.core.brushstore.KppSensors
 import com.reverie.paint.core.brushstore.PresetReadback
 import com.reverie.paint.core.brushstore.ResourceStore
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -71,6 +73,44 @@ class AbrKppSingleWriterTest {
         assertEquals("pressure", back.flowSensor)
         assertEquals(1.0, back.pressureOpacity, 1e-9)
         assertEquals(1.0, back.pressureFlow, 1e-9)
+    }
+
+    @Test
+    fun scatterPressureOnlyKeepsBothSensorsAndOtherChannelsOff() {
+        val p = AbrParser.AbrPresetInfo(name = "Scatter", isComputed = true, scatter = 0.4, scatterPressure = true)
+        val c = convert(p)
+        val xml = xmlOf(c)
+        assertTrue(c.bp.pressureEnabled)
+        assertEquals(listOf("fuzzy", "pressure"), KppSensors.sensorIds(KppSensors.sensorXml(xml, "Scatter")))
+        assertEquals("false", KppXml_get(xml, "ScatterUseSameCurve"))
+        assertEquals("0", KppXml_get(xml, "ScattercurveMode"))
+        assertTrue(KppSensors.useCurve(xml, "Scatter"))
+        val back = PresetReadback.fromEffectiveBytes(c.kppBytes)
+        assertEquals(0.4, back.scatter, 1e-6)
+        assertEquals(0.0, back.pressureSize, 0.0)
+        assertEquals(0.0, back.pressureOpacity, 0.0)
+        assertEquals(0.0, back.pressureFlow, 0.0)
+
+        val randomOnly = convert(p.copy(scatterPressure = false))
+        assertFalse(randomOnly.bp.pressureEnabled)
+        assertEquals(listOf("fuzzy"), KppSensors.sensorIds(KppSensors.sensorXml(xmlOf(randomOnly), "Scatter")))
+        assertFalse(convert(p.copy(scatter = 0.0)).bp.pressureEnabled)
+    }
+
+    @Test
+    fun roundnessAndTexturePressureRequireAnActiveChannel() {
+        val p = AbrParser.AbrPresetInfo(name = "Ratio", isComputed = true, minRoundness = 0.3)
+        val ratio = convert(p.copy(pressureRoundness = true))
+        assertTrue(ratio.bp.pressureEnabled)
+        assertEquals(listOf("pressure"), KppSensors.sensorIds(KppSensors.sensorXml(xmlOf(ratio), "Ratio")))
+        assertFalse(convert(p.copy(roundnessJitter = 0.3)).bp.pressureEnabled)
+
+        val tex = AbrParser.AbrTextureInfo(patternUuid = "u", depthPressure = true, depthMin = 0.3)
+        val bound = convert(p.copy(texture = tex), mapOf("u" to ref))
+        assertTrue(bound.bp.pressureEnabled)
+        assertEquals(0.3, PresetReadback.fromEffectiveBytes(bound.kppBytes).textureStrengthPressureMin, 1e-6)
+        assertFalse(convert(p.copy(texture = tex)).bp.pressureEnabled)
+        assertFalse(convert(p.copy(texture = tex.copy(depthPressure = false)), mapOf("u" to ref)).bp.pressureEnabled)
     }
 
     private fun KppXml_get(xml: String, name: String) =

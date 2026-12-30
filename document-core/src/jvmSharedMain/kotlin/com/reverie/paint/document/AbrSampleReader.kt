@@ -39,11 +39,12 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
                 supported(type == 1 || type == 2)
                 valid(size > 0 && next <= source.size)
             }
-            if (next <= cursor) break
+            if (size < 0) break
+            val end = minOf(next, source.size)
             cursor += 6
             if (type == 2) {
                 if (strict) valid(cursor + 6 <= next)
-                if (cursor + 6 > source.size) {
+                if (cursor + 6 > end) {
                     cursor = next
                     continue
                 }
@@ -54,11 +55,11 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
                 var name = fallback
                 if (version == 2) {
                     if (strict) valid(cursor + 4 <= next)
-                    if (cursor + 4 <= minOf(next, source.size)) {
+                    if (cursor + 4 <= end) {
                         val length = source.i32(cursor)
                         cursor += 4
                         if (strict) valid(length in 0..4096 && cursor + length * 2L <= next)
-                        if (length in 1..4096 && cursor + length * 2L <= minOf(next, source.size)) {
+                        if (length in 1..4096 && cursor + length * 2L <= end) {
                             val decoded = if (strict) {
                                 val bytes = ByteBuffer.wrap(source.sliceBytes(cursor, length * 2))
                                 try {
@@ -76,8 +77,8 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
                 val start = cursor + 9
                 val uuid = "v${version}_tip_$index"
                 if (strict) valid(start + 19 <= next)
-                if (start + 19 <= source.size) {
-                    sample(start, next, source.size, uuid, index, name.ifBlank { fallback }, spacing)?.let(emit)
+                if (start + 19 <= end) {
+                    sample(start, end, uuid, index, name.ifBlank { fallback }, spacing)?.let(emit)
                 }
             }
             cursor = next
@@ -91,7 +92,9 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
     private fun readSection(start: Long, end: Long, subversion: Int, presets: Boolean, emit: (Sample) -> Unit) {
         val skip = if (subversion == 1) 47 else 301
         var cursor = start
-        var index = if (presets) tipCount + 1 else 1
+        // Whole-preset importers bind streamed samples by ID and index across all samp sections.
+        // Keep section-local numbering for the independent mask-only reader.
+        var index = if (strict && !presets) 1 else tipCount + 1
         while (cursor + 4 < end) {
             val length = source.u32(cursor)
             val data = cursor + 4
@@ -101,12 +104,14 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
             if (strict) valid(entryEnd <= end && bounds + 19 <= entryEnd)
             val uuidLength = source.u8(data)
             if (strict) valid(uuidLength < skip)
-            val uuid = if (uuidLength > 0 && data + 1 + uuidLength <= end) {
+            val limit = minOf(entryEnd, end)
+            val uuid = if (uuidLength > 0 && data + 1 + uuidLength <= limit) {
                 source.readString(data + 1, uuidLength, Charsets.US_ASCII)
             } else if (presets) "" else "tip_$index"
             if (presets && uuidLength > 0) valid(uuid.isNotBlank() && uuid.all { it.code in 32..126 })
-            if (bounds + 19 <= minOf(end, next)) {
-                val tip = sample(bounds, if (strict) entryEnd else minOf(next, end), end, uuid, index, "", 0.25)
+            // The decoder may recover damaged rows, but padding and following records are never pixels.
+            if (bounds + 19 <= limit) {
+                val tip = sample(bounds, limit, uuid, index, "", 0.25)
                 if (tip != null) {
                     emit(tip)
                     index++
@@ -121,7 +126,6 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
     private fun sample(
         bounds: Long,
         limit: Long,
-        legacyRawLimit: Long,
         uuid: String,
         index: Int,
         name: String,
@@ -139,7 +143,7 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
             valid(right > left && bottom > top)
             supported(depth == 8 || depth == 16)
             supported(compression == 0 || compression == 1)
-            if (++tipCount > MAX_TIPS || !plausibleTipDimensions(w, h)) fail(ProjectIssue.LIMIT)
+            if (tipCount >= MAX_TIPS || !plausibleTipDimensions(w, h)) fail(ProjectIssue.LIMIT)
             val pixels = w.toLong() * h
             totalPixels += pixels
             if (pixels > MAX_SAMPLE_PIXELS || totalPixels > MAX_TOTAL_PIXELS) fail(ProjectIssue.LIMIT)
@@ -156,15 +160,16 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
                 else -> decodePackBitsRaw(source, offset, limit, h, w)
             }
         } else {
-            val size = w * h * (depth / 8).coerceAtLeast(1)
-            val rawLimit = if (strict) limit else legacyRawLimit
-            if (offset + size <= rawLimit) {
-                val raw = source.sliceBytes(offset, size)
+            val size = w.toLong() * h * (depth / 8).coerceAtLeast(1)
+            if (size <= Int.MAX_VALUE && size <= limit - offset) {
+                val raw = source.sliceBytes(offset, size.toInt())
                 if (depth == 16) be16DensityTo8(raw) else raw
             } else null
         }
         if (strict) valid(data != null)
-        return if (data == null) null else Sample(uuid, index, w, h, depth, data, name, spacing)
+        if (data == null) return null
+        tipCount++
+        return Sample(uuid, index, w, h, depth, data, name, spacing)
     }
 
     private fun readFile(

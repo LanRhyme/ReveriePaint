@@ -16,18 +16,19 @@ import java.util.Locale
 import org.json.JSONObject
 
 /**
- * ABR 单个预设 → kpp 的转换（W-09 从 importSingleBrushInternal 原样抽出，行为不变）。
+ * 把单个 ABR 预设转换为 KPP 导入快照。
  *
- * 转换结果的 kpp 字节就是 ABR 预设的快照（重置 = 回到这份字节）；[abrParamsJson] 把 AbrParser 的原始结构
- * 和 [CONVERTER_VERSION] 一起写进 source.json，仅作快照标签与诊断（转换器只有当前这一套规则，无版本分支，也没有重新转换入口）。
+ * source.json 记录原始参数 [abrParamsJson] 和 [CONVERTER_VERSION]。启动时旧快照可据此重建，
+ * 用户修改仍由覆盖层叠加，重置则回到更新后的导入快照。
  */
 internal object AbrPresetConverter {
-    /** 快照标签：转换逻辑有改动（会改变产出字节）时 +1；不参与任何分支 */
+    /** 转换规则改变快照内容时递增。 */
     // v12: 最小直径取值规则修正——szVr.Mnm>0 才优先，Mnm 缺失/为 0 时吃顶层 minimumDiameter
     // （#1 十九号 70% 与 #48 肌理-粗糙 72% 下限保真修正）
     // v13: 颜色动态 fgBgControl==0 时 fgBgJitter 不再映射恒定 secondaryMix（置 0）；启动支持版本漂移自动重转
     // v14: COMPAT_SAFE 下为极小间距采样笔尖 (<0.04) 与双重画笔 (<0.05) 加防过载下限（无散布时）
-    const val CONVERTER_VERSION = 14
+    // v15: 保留散布的复合传感器，修正散布、圆度和纹理独立启用压感时的基线
+    const val CONVERTER_VERSION = 15
     internal const val SAMPLED_MIN_SAFE_SPACING = 0.04
     internal const val DUAL_MIN_SAFE_SPACING = 0.05
 
@@ -169,7 +170,9 @@ internal object AbrPresetConverter {
         val cd = preset.colorDynamics
 
         val hasPressureDynamics = preset.pressureSize || preset.pressureOpacity || preset.pressureFlow ||
-            preset.tiltSize || preset.tiltOpacity || preset.tiltFlow || preset.tiltAngle
+            preset.tiltSize || preset.tiltOpacity || preset.tiltFlow || preset.tiltAngle ||
+            preset.pressureRoundness || (preset.scatterPressure && "Scatter" in dynamicOptions) ||
+            (textureApplied && tex.depthPressure)
         val hasDynamics = hasPressureDynamics || preset.scatter > 0.001 || preset.followDirection ||
             preset.flipX || preset.flipY || preset.flipXJitter || preset.flipYJitter || preset.sizeJitter > 0.001 || preset.angleJitter > 0.001 ||
             preset.opacityJitter > 0.001 || preset.flowJitter > 0.001 || dynamicOptions.isNotEmpty() ||
@@ -676,9 +679,8 @@ internal object AbrPresetConverter {
             // ④ flip 系（形状动态随机翻转）：convert 写进 Mirror 选项（PressureMirror + Horizontal/VerticalMirrorEnabled）
             if (!p.flipXJitter && old.randomFlipX) p = p.copy(flipXJitter = true)
             if (!p.flipYJitter && old.randomFlipY) p = p.copy(flipYJitter = true)
-            // ⑤ scatterPressure：convert 把 pressure 挂进 Scatter 传感器列表；该 sensorslist 经
-            //    writeCurve 的 CurveValue 往返会退化成无子传感器的 `<params id="sensorslist">` 形态
-            //    （fuzzy 单传感器则是 `<params id="fuzzy">`），两种形态都认
+            // ⑤ v14 及更早的散布压感列表可能丢失子传感器，只剩 sensorslist 外壳。
+            //    无压感时一直是单个 fuzzy，可据此还原旧快照。
             if (!p.scatterPressure && p.scatter > 0.001) {
                 val scat = KppSensors.sensorXml(fallbackXml, "Scatter")
                 val hasPressure = scat != null &&

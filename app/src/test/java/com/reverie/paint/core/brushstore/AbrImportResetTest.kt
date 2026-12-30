@@ -44,6 +44,7 @@ class AbrImportResetTest {
 
     @After
     fun tearDown() {
+        AtomicFiles.flushPending()
         BrushStoreBootstrap.resetForTest()
         root.deleteRecursively()
     }
@@ -122,6 +123,7 @@ class AbrImportResetTest {
 
         // 重启：materializeAll 不改字节、identity 保留
         val before = imported.map { BrushDiagnostics.md5(File(presetDir, "${it.first}.kpp").readBytes()) }
+        AtomicFiles.flushPending()
         BrushStoreBootstrap.resetForTest()
         val stem = KppFixtures.all.first().first
         assertTrue(BrushStoreBootstrap.run(root, presetDir, true, "1", { mapOf("$stem.kpp" to KppFixtures.bytes(stem)) }, migrate = { true }))

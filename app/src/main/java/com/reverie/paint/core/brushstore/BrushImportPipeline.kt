@@ -12,6 +12,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.File
+import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
@@ -863,15 +864,38 @@ object BrushImportPipeline {
         appBaseline: JSONObject = JSONObject(),
         blendPolicy: String = "",
     ): String {
+        val invalid = name.isBlank() || name.any { it == '/' || it == '\\' || it.isISOControl() }
+        if (BrushStoreBootstrap.readOnly || invalid) {
+            throw IOException("Invalid ABR destination")
+        }
+        val xml = KppHelper.readPresetXml(kppBytes, stripEmbeddedResources = true)
+        if (xml == null || KppXml.paintOpId(xml).isNullOrBlank()) throw IOException("Invalid ABR preset")
         val id = BrushIdentity.newImportedId()
         val source = JSONObject().put("provenance", PROVENANCE_ABR).put("pack", pack).put("file", "$name.kpp")
             .put("md5", BrushDiagnostics.md5(kppBytes))
             .put("abrConverterVersion", converterVersion).put("abrParams", abrParams)
             .put("appBaseline", appBaseline)
         if (blendPolicy.isNotBlank()) source.put("abrBlendPolicy", blendPolicy)
-        PresetSnapshotStore.putImported(id, "kpp", kppBytes, source)
-        BrushIdentity.register(BrushIdentity.Entry(id, name, "kpp", BrushIdentity.Kind.IMPORTED, pack))
-        EffectivePresetBuilder.materialize(id, presetDir)
+        val entry = BrushIdentity.Entry(id, name, "kpp", BrushIdentity.Kind.IMPORTED, pack)
+        val target = EffectivePresetBuilder.targetFile(presetDir, entry)
+        val pending = File(presetDir, "${target.name}.tmp")
+        presetDir.mkdirs()
+        // Reserve a new target before materializing. Never roll back a pre-existing file or snapshot.
+        if (pending.exists() || PresetSnapshotStore.importedDir(id).exists() || !target.createNewFile()) {
+            throw IOException("ABR destination already exists")
+        }
+        try {
+            PresetSnapshotStore.putImported(id, "kpp", kppBytes, source)
+            val result = EffectivePresetBuilder.materializeEntry(entry, presetDir, BrushOverrideStore.Overrides())
+            if (result == null || target.length() == 0L || !BrushIdentity.registerIfFree(entry)) {
+                throw IOException("Could not install ABR preset")
+            }
+        } catch (t: Throwable) {
+            pending.delete()
+            target.delete()
+            PresetSnapshotStore.removeImported(id)
+            throw t
+        }
         BrushDiagnostics.log("import_abr", "name" to name, "id" to id, "pack" to pack, "converter" to converterVersion)
         return id
     }
