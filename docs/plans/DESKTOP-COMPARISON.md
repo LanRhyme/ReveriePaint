@@ -92,7 +92,7 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 
 | 场景 | Android 行为 | 桌面实际路径与差异 | 回归入口与建议验证 |
 |---|---|---|---|
-| 打开作品、从图像新建 | A core/PaintViewModelProjects.loadProject 识别 REVP、KRA、PSD 等，参考图随本地路径绑定 | S PaintingToolbar、D DesktopController.open、DesktopSession.open、files/DocumentFiles.load。支持 ORA、REVP、PNG、JPEG、静态 WebP、桌面版导出的 TIFF、限定分层 PSD 和静态绘画层 KRA，先解码再安装。只有可安全写回的工程获得保存目标。图像或模板新建独立文稿 | files/DocumentFilesTest、KraImportTest、DesktopSessionTest。打开损坏文件后核对原文稿，打开图片保存时检查原文件未变 |
+| 打开作品、从图像新建 | A core/PaintViewModelProjects.loadProject 识别 REVP、KRA、PSD 等，参考图随本地路径绑定 | S PaintingToolbar、D DesktopController.open、DesktopSession.open、files/DocumentFiles.load。支持 ORA、REVP、PNG、JPEG、静态 WebP、桌面版导出的 TIFF、限定分层 PSD 和静态绘画层及隔离分组 KRA，先解码再安装。只有可安全写回的工程获得保存目标。图像或模板新建独立文稿 | files/DocumentFilesTest、KraImportTest、DesktopSessionTest。打开损坏文件后核对原文稿，打开图片保存时检查原文件未变 |
 | 画布导入图像 | A core/ImageImportHelper 接系统图像入口 | S StudioGear、D Main 的 ImportLayerDialog、DesktopSession.importLayer。PNG、JPEG 及桌面导出的 WebP、TIFF 可按画布适配或裁切，保留当前文稿目标 | DesktopSessionTest.importLayerFitsOrClipsWithoutChangingTheSaveTarget，核对导入、撤销和保存 |
 | 保存、另存为 | A core/PaintViewModelProjects.saveProject 写 REVP，检查空间并记录失败阶段 | D DesktopController.save、DesktopSession.save、files/ProjectArchive。静态 REVP 可写扁平绘画、滤镜和填充层。普通绘画、纯色和已绘制填充层可各带一个直属透明度蒙版，要求不透明灰阶且扩边底色能还原，单像素限黑白。组、克隆层、不可保真的蒙版或图案须另存 ORA。Android 原档只读，桌面自产工程通过校验后可原位保存。导入源、恢复源及模板源受保护 | files/DocumentFilesTest、files/AuthorMetadataTest、files/RevpMaskImportTest、files/RevpMaskExportTest。核对另存、覆盖、外部修改和失败后原件字节。Android 真机交叉重开待验 |
 | 未保存就返回或退出 | A ui/painting/PaintingPage、core/PaintViewModelProjects 在离开时处理保存或放弃 | D DesktopController.guard、Main 的 SavePrompt。等待工作线程收尾，改动后提示，关闭返回提示时先保存再回主页，保存失败留在画布 | DesktopSessionTest。抬笔即退出、取消另存、模拟无权限、确认失败后仍可另存 |
@@ -1918,6 +1918,12 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 - [Krita 上游样本版本](https://github.com/KDE/krita/tree/d2dc289dd16cae5493cdde6935c157ad784726e7) 的 7 份工程由实际编译的 document-core 读取。`jxl-multipage.kra`、`single_layer_no_channel_flags_transp_def_pixel.kra` 与 `Texture256x2568bitsrgb.kra` 共 6 层，独立 Python 解码逐像素核对 RGBA 一致。非透明全局背景、关键帧、分组矢量与旧版 1.3 工程 4 份均明确拒绝。样本路径及 blob ID 见归档，仓库不附二进制样本。
 - Linux Xvfb 和 Wine64 的 950×620 实窗直接打开三层样本，先后关闭顶部两层再恢复，Ctrl+S 另存 Flow.ora，关窗并重开。两端导出均保持 Page3、Page2、Page1 顺序、底层选中及 300 DPI，每层 RGBA 与独立解码结果相同，KRA 字节未变。Wine64 首次在 Temurin 17.0.21.1 的 C1 编译线程编译 `java.awt.EventQueue::coalesceEvent` 时出现访问异常（`jvm.dll+0x25fa86`），相同配置重跑完成。原生 Windows 稳定性仍待验证。
 - Linux 文档 372 项、桌面定向 81 项与 Android 文档主机 253 项通过。Wine64 Windows JVM 与 x64 DLL 按完整类执行 92 项，含 9 项 KRA 文档测试和桌面方法筛选之外的 2 项。Android 编译、架构与国际化检查通过。隔离归档 `4ec17fd1b/KRA-Import-Checks.zip` 共 165 项已回读核对 SHA-256。
+
+### KRA 隔离分组（a04ad5cda）
+
+- 在上节基础上支持静态绘画层的嵌套隔离组。对照主分支 `ReverieCoreIO.cpp` 的 `writeKraNodesXml`，兼容 Android 不提供组文件名和 Krita 为组编号的两种写法。沿用 ORA 的图层树、空像素行和容量检查，深度上限为 16。组的初始折叠状态不保留。穿透组、非零组偏移、组蒙版和没有绘画层的文档暂不支持。分组文档可另存 ORA。
+- 用上节三层样本构造双层嵌套组，Page1 在组外，Page2 与 Page3 在 Pages → Inner 内。保留原始瓦片。此文件是修改 XML 的测试夹具，未用 Krita 应用重新写出。Linux Xvfb 与 Wine64 实窗均打开工程、隐藏整个外组、恢复外组、隐藏 Page3、另存 ORA 并重开。两端各 6 个状态的画布区域与同平台未分组对照一致。独立检查两级隔离关系、三层 RGBA、Page3 隐藏、Page1 选中、300 DPI 与源文件字节不变。
+- Linux 文档 374 项、桌面 84 项、Android 文档主机 253 项与 Wine64 95 项通过，Android 编译、架构及国际化检查通过。初次超深测试在 XML 层误报损坏，调整解析预算后第 17 层由图层树返回超限。隔离归档 `a04ad5cda/KRA-Groups-Checks.zip` 共 162 项回读核对 SHA-256。未验证原生 Windows、Android 真机和 Krita 桌面应用。
 
 ### 仍需对齐的主分支流程
 
