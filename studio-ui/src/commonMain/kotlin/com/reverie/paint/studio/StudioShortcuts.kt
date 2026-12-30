@@ -37,6 +37,13 @@ internal enum class InkAction(
     IncreaseOpacity("brush_opacity_inc", Res.string.shortcut_def_brush_opacity_inc, OPACITY_INCREASE_SHORTCUT),
     DecreaseFlow("brush_flow_dec", Res.string.shortcut_def_brush_flow_dec),
     IncreaseFlow("brush_flow_inc", Res.string.shortcut_def_brush_flow_inc),
+    PreviousPreset("brush_prev_preset", Res.string.shortcut_def_brush_prev_preset),
+    NextPreset("brush_next_preset", Res.string.shortcut_def_brush_next_preset),
+    RotateTipLeft("brush_rotate_left", Res.string.shortcut_def_brush_rotate_left),
+    RotateTipRight("brush_rotate_right", Res.string.shortcut_def_brush_rotate_right),
+    ResetTipAngle("brush_rotate_reset", Res.string.shortcut_def_brush_rotate_reset),
+    HalfOpacity("brush_opacity_half", Res.string.shortcut_def_brush_opacity_half),
+    FullOpacity("brush_opacity_full", Res.string.shortcut_def_brush_opacity_full),
     ToggleEraser("toggle_eraser", Res.string.shortcut_def_toggle_eraser, TOGGLE_ERASER_SHORTCUT),
     EraserMode("eraser_mode", Res.string.shortcut_def_eraser_mode),
     ToggleLastTool("toggle_last_tool", Res.string.shortcut_def_toggle_last_tool),
@@ -178,7 +185,9 @@ class StudioShortcuts private constructor(private val overrides: Map<String, Lis
         private val presets by lazy {
             val defaults = actions.associate { it.bindingId to it.defaults }
             ShortcutPreset.entries.associateWith { preset ->
-                val selected = supported(preset.bindings(defaults)).filter { (id, keys) -> keys != defaults[id] }
+                val selected = supported(preset.bindings(defaults)).toMutableMap()
+                // A preset can claim a desktop default, e.g. Photoshop uses frame keys for brushes.
+                releaseDefaults(selected, actions)
                 checkNotNull(validated(selected))
             }
         }
@@ -238,20 +247,24 @@ class StudioShortcuts private constructor(private val overrides: Map<String, Lis
             }
             // A user binding saved by an older desktop build wins over newly assigned defaults.
             // Keep the other key of a two-key action (e.g. Ctrl+T) if only its new key is taken.
-            val claimed = overrides.values.flatten().toSet()
-            for (action in listOf(
+            releaseDefaults(overrides, listOf(
                 InkAction.DecreaseOpacity, InkAction.IncreaseOpacity, InkAction.ToggleEraser, InkAction.ResetColors,
                 Command.PreviousFrame, Command.NextFrame, Command.Mirror, Command.RotateQuarterLeft,
                 Command.Transform, Command.Crop, Command.DeleteLayer, Command.ToggleLayerVisibility,
                 StudioTool.Select, StudioTool.MagicWand, StudioTool.Lasso, StudioTool.Fill, StudioTool.LinearGradient,
                 StudioTool.Zoom, StudioTool.Smudge, StudioTool.Text, Command.FilterHsv,
-            )) {
+            ))
+            // A damaged settings file must never route a key to an ambiguous action.
+            return validated(overrides)
+        }
+
+        private fun releaseDefaults(overrides: MutableMap<String, List<String>>, candidates: List<StudioAction>) {
+            val claimed = overrides.values.flatten().toSet()
+            for (action in candidates) {
                 if (action.bindingId in overrides) continue
                 val remaining = action.defaults - claimed
                 if (remaining != action.defaults) overrides[action.bindingId] = remaining
             }
-            // A damaged settings file must never route a key to an ambiguous action.
-            return validated(overrides)
         }
     }
 }

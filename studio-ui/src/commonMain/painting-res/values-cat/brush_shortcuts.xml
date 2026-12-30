@@ -6,4 +6,13 @@
     <string name="shortcut_def_toggle_last_tool">当前工具与上次工具互换</string>
     <string name="shortcut_def_brush_flow_inc">画笔流量多来点</string>
     <string name="shortcut_def_brush_flow_dec">画笔流量少来点</string>
+    <string name="shortcut_def_brush_prev_preset">换上一个画笔预设</string>
+    <string name="shortcut_def_brush_next_preset">换下一个画笔预设</string>
+    <string name="shortcut_def_brush_rotate_left">笔尖左转 15°</string>
+    <string name="shortcut_def_brush_rotate_right">笔尖右转 15°</string>
+    <string name="shortcut_def_brush_rotate_reset">重置笔尖角度</string>
+    <string name="shortcut_def_brush_opacity_half">不透明度设为 50%</string>
+    <string name="shortcut_def_brush_opacity_full">不透明度设为 100%</string>
+    <string name="brush_selection_notice">笔刷 · %1$s</string>
+    <string name="brush_angle_notice">笔尖角度 · %1$s°</string>
 </resources>

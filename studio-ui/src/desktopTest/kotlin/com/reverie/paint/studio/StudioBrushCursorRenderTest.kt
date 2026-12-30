@@ -28,6 +28,30 @@ class StudioBrushCursorRenderTest {
         return image.toPixelMap()
     }
 
+    @Test fun cyclingAndRotatingCustomStampsUpdatesTheCursorAndKeepsOtherTipsIntact() {
+        val first = StudioStamp("a", "Nib", ImageBitmap(4, 2), 4, 2)
+        val second = first.copy(id = "b", name = "Bar", angle = 30f)
+        state.stamps.restore(listOf(first, second), null)
+        fun press(action: InkAction) = state.activate(action) { fail() }
+        press(InkAction.PreviousPreset)
+        assertEquals(second, state.stamps.current)
+        press(InkAction.PreviousPreset)
+        assertEquals("Nib", state.actions.argument)
+        assertTrue(render(0)[76, 64].alpha > .7f)
+        repeat(6) { press(InkAction.RotateTipLeft) }
+        assertEquals(-90f, state.stamps.current?.angle)
+        assertTrue(render(0)[64, 50].alpha > .7f)
+        press(InkAction.NextPreset)
+        assertEquals(second, state.stamps.current)
+        press(InkAction.NextPreset)
+        assertNull(state.stamps.current)
+        assertEquals(BrushTip.Round, state.tip)
+        repeat(2) { press(InkAction.PreviousPreset) }
+        assertEquals(-90f, state.stamps.current?.angle)
+        press(InkAction.ResetTipAngle)
+        assertEquals(first, state.stamps.current)
+    }
+
     @Test fun ringHasAnInwardTickAtTheStampAngleAndASeparateOuterShadow() {
         val stamp = StudioStamp("test", "Stamp", ImageBitmap(2, 2), 2, 2, angle = -90f)
         state.stamps.restore(listOf(stamp), stamp.id)

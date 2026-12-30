@@ -90,6 +90,24 @@ class StudioShortcutSchemesTest {
         assertTrue(StudioShortcuts.preset(ShortcutPreset.PHOTOSHOP).keys(Command.Mirror).isEmpty())
     }
 
+    @Test fun brushPresetsReplaceFrameKeysOnlyWhenTheChosenSchemeRequestsThem() {
+        val defaults = StudioShortcuts.Default
+        val photoshop = StudioShortcuts.preset(ShortcutPreset.PHOTOSHOP)
+        val clip = StudioShortcuts.preset(ShortcutPreset.CLIP_STUDIO)
+        assertEquals(Command.PreviousFrame, defaults.owner(","))
+        assertEquals(Command.NextFrame, defaults.owner("."))
+        assertEquals(InkAction.PreviousPreset, photoshop.owner(","))
+        assertEquals(InkAction.NextPreset, photoshop.owner("."))
+        assertTrue(photoshop.keys(Command.PreviousFrame).isEmpty())
+        assertTrue(photoshop.keys(Command.NextFrame).isEmpty())
+        assertEquals(InkAction.PreviousPreset, clip.owner("Shift+["))
+        assertEquals(InkAction.NextPreset, clip.owner("Shift+]"))
+        assertEquals(Command.PreviousFrame, clip.owner(","))
+        assertEquals(Command.NextFrame, clip.owner("."))
+        assertNull(defaults.merge("brush_next_preset\t."))
+        assertEquals(InkAction.NextPreset, StudioShortcuts.decode(photoshop.encode()).owner("."))
+    }
+
     @Test fun mergeIsPartialAndUnrecognizedOrConflictingSchemesNeverStealKeys() {
         val initial = StudioShortcuts.Default.assign(StudioTool.Brush, 1, "Ctrl+Y", transfer = true)
         assertNull(initial.merge("garbage"))

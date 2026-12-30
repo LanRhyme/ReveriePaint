@@ -467,6 +467,7 @@ internal class DesktopSession(
                         state.stamps.select(null)
                         state.brushUsePreset(result.preset, result.defaults)
                     }
+                    state.actions.brushSelected(catalog.displayName(filename))
                 }
                 state.busy = false
             }

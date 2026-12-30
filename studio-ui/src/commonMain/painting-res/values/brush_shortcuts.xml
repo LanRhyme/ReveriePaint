@@ -6,4 +6,13 @@
     <string name="shortcut_def_toggle_last_tool">Toggle Last Tool</string>
     <string name="shortcut_def_brush_flow_inc">Increase Brush Flow</string>
     <string name="shortcut_def_brush_flow_dec">Decrease Brush Flow</string>
+    <string name="shortcut_def_brush_prev_preset">Previous Brush Preset</string>
+    <string name="shortcut_def_brush_next_preset">Next Brush Preset</string>
+    <string name="shortcut_def_brush_rotate_left">Rotate brush tip left 15°</string>
+    <string name="shortcut_def_brush_rotate_right">Rotate brush tip right 15°</string>
+    <string name="shortcut_def_brush_rotate_reset">Reset brush tip angle</string>
+    <string name="shortcut_def_brush_opacity_half">Set opacity to 50%</string>
+    <string name="shortcut_def_brush_opacity_full">Set opacity to 100%</string>
+    <string name="brush_selection_notice">Brush · %1$s</string>
+    <string name="brush_angle_notice">Tip angle · %1$s°</string>
 </resources>

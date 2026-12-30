@@ -129,12 +129,6 @@ private fun StampLibrary(state: StudioState, grid: LazyGridState, importFile: ()
     val library = state.stamps
     val full = library.items.size >= StudioStamps.MAX_STAMPS
     val hint = stringResource(Res.string.stamps_formats)
-    fun choose(id: String?) {
-        if (library.select(id)) {
-            state.leavePreset()
-            state.tool = StudioTool.Brush
-        }
-    }
     @Composable
     fun Import() {
         RevoTextButton(importFile, primary = library.items.isEmpty(), enabled = !full && !state.busy) {
@@ -150,7 +144,7 @@ private fun StampLibrary(state: StudioState, grid: LazyGridState, importFile: ()
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         RevoTextButton(
-            { choose(null) }, Modifier.semantics { selected = library.selectedId == null },
+            { state.chooseStamp(null) }, Modifier.semantics { selected = library.selectedId == null },
             primary = library.selectedId == null, enabled = !state.busy,
         ) { Text(stringResource(Res.string.stamps_builtin), fontSize = 13.sp) }
         Import()
@@ -165,7 +159,7 @@ private fun StampLibrary(state: StudioState, grid: LazyGridState, importFile: ()
                 val active = library.selectedId == item.id
                 RevoTooltip(item.name) {
                     RevoTextButton(
-                        { choose(item.id) }, Modifier.fillMaxWidth().semantics { selected = active },
+                        { state.chooseStamp(item.id) }, Modifier.fillMaxWidth().semantics { selected = active },
                         primary = active, enabled = !state.busy,
                     ) {
                         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {

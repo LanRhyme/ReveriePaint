@@ -855,8 +855,6 @@
     <string name="shortcut_section_plugin_panels">Plugin Panels</string>
     <string name="shortcut_section_plugin_dialogs">Plugin Dialogs</string>
     <string name="shortcut_section_plugin_filters">Plugin Filters</string>
-    <string name="shortcut_def_brush_prev_preset">Previous Brush Preset</string>
-    <string name="shortcut_def_brush_next_preset">Next Brush Preset</string>
     <string name="shortcut_def_zoom_100">Zoom to 100%</string>
     <string name="shortcut_def_fit_canvas">Fit Canvas</string>
     <string name="shortcut_def_view_lock">Lock View Zoom &amp; Rotation</string>
@@ -4933,11 +4931,6 @@
     <string name="button_first_contact">Hold primary</string>
     <string name="button_second_contact">Hold secondary</string>
     <string name="shortcut_def_brush_fav">Toggle favorite brush</string>
-    <string name="shortcut_def_brush_rotate_left">Rotate brush tip left 15°</string>
-    <string name="shortcut_def_brush_rotate_right">Rotate brush tip right 15°</string>
-    <string name="shortcut_def_brush_rotate_reset">Reset brush tip angle</string>
-    <string name="shortcut_def_brush_opacity_full">Set opacity to 100%</string>
-    <string name="shortcut_def_brush_opacity_half">Set opacity to 50%</string>
     <string name="shortcut_def_guide_show">Toggle guide visibility</string>
     <string name="shortcut_def_guide_symmetry">Open symmetry guides</string>
     <string name="shortcut_def_guide_perspective">Open perspective guides</string>

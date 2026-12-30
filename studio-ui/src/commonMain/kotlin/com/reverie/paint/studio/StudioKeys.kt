@@ -189,8 +189,16 @@ internal fun StudioState.activate(action: StudioAction, execute: (Command) -> Un
             resizeTip(if (action == InkAction.Larger) 1.25f else 1f / 1.25f)
             toolPreview.show(size = true)
         }
-        InkAction.DecreaseOpacity, InkAction.IncreaseOpacity -> {
-            val value = tool.opacityTarget.stepped(toolOpacity, increase = action == InkAction.IncreaseOpacity)
+        InkAction.PreviousPreset, InkAction.NextPreset -> stepBrushPreset(if (action == InkAction.NextPreset) 1 else -1)
+        InkAction.RotateTipLeft -> rotateBrushTip(-15f)
+        InkAction.RotateTipRight -> rotateBrushTip(15f)
+        InkAction.ResetTipAngle -> rotateBrushTip(0f)
+        InkAction.DecreaseOpacity, InkAction.IncreaseOpacity, InkAction.HalfOpacity, InkAction.FullOpacity -> {
+            val value = when (action) {
+                InkAction.HalfOpacity -> .5
+                InkAction.FullOpacity -> 1.0
+                else -> tool.opacityTarget.stepped(toolOpacity, increase = action == InkAction.IncreaseOpacity)
+            }
             updateToolOpacity(tool, value)
             toolPreview.show(size = false)
         }

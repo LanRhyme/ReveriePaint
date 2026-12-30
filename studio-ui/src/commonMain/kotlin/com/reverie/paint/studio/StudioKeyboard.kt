@@ -45,7 +45,7 @@ internal class StudioKeyboard(private val state: StudioState) {
     fun accept(key: Key, action: StudioAction, time: Long = now, nativeTime: Long? = null): Boolean {
         if (resizing && action != Command.Close) return false
         if (contact && (action == InkAction.ToggleEraser || action == InkAction.EraserMode ||
-                action == InkAction.ToggleLastTool)
+                action == InkAction.ToggleLastTool || action == InkAction.PreviousPreset || action == InkAction.NextPreset)
         ) return false
         when (action) {
             Command.ZoomIn, Command.ZoomOut, Command.RotateLeft, Command.RotateRight ->
@@ -55,11 +55,13 @@ internal class StudioKeyboard(private val state: StudioState) {
         if (key == last) {
             if (action != lastAction) return false
             val repeat = when (action) {
-                Command.Undo, Command.Redo, Command.PreviousLayer, Command.NextLayer -> ShortcutRepeat.SLOW
+                Command.Undo, Command.Redo, Command.PreviousLayer, Command.NextLayer,
+                InkAction.PreviousPreset, InkAction.NextPreset -> ShortcutRepeat.SLOW
                 Command.ZoomIn, Command.ZoomOut, Command.RotateLeft, Command.RotateRight,
                 Command.PreviousFrame, Command.NextFrame,
                 Command.ExpandSelection, Command.ContractSelection,
                 Command.IncreaseLayerOpacity, Command.DecreaseLayerOpacity,
+                InkAction.RotateTipLeft, InkAction.RotateTipRight,
                 InkAction.IncreaseFlow, InkAction.DecreaseFlow,
                 InkAction.IncreaseOpacity, InkAction.DecreaseOpacity, InkAction.Larger, InkAction.Smaller ->
                     ShortcutRepeat.FAST
