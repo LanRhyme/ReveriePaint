@@ -414,6 +414,30 @@ bool validBuffer(JNIEnv *env, jarray array, int length)
     return length > 0 && array && env->GetArrayLength(array) >= length;
 }
 
+// Same order as stampVariationPacket(). Validate integers before narrowing any untrusted float.
+bool readStampVariation(JNIEnv *env, jfloatArray values, DesktopRaster::StampPressure &out)
+{
+    if (!values) return true;
+    if (!out.active() || env->GetArrayLength(values) != 11) return false;
+    jfloat v[11];
+    env->GetFloatArrayRegion(values, 0, 11, v);
+    if (env->ExceptionCheck()) return false;
+    if (!(v[6] >= 1.f && v[6] <= 16.f) || int(v[6]) != v[6]) return false;
+    for (int i = 7; i <= 10; ++i) if (v[i] != 0.f && v[i] != 1.f) return false;
+    out.roundnessMinimum = v[0];
+    out.sizeJitter = v[1];
+    out.angleJitter = v[2];
+    out.roundnessJitter = v[3];
+    out.opacityJitter = v[4];
+    out.flowJitter = v[5];
+    out.scatterCount = int(v[6]);
+    out.scatterPressure = v[7] != 0;
+    out.followDirection = v[8] != 0;
+    out.flipXJitter = v[9] != 0;
+    out.flipYJitter = v[10] != 0;
+    return out.valid();
+}
+
 // Only the engine thread accesses this buffer. Both surfaces copy the tip before returning.
 const uint8_t *readStampMask(JNIEnv *env, int width, int height, jbyteArray mask)
 {
@@ -1997,9 +2021,11 @@ JNIEXPORT jboolean BRIDGE(beginStampStroke)(JNIEnv *env, jobject, jfloat x, jflo
                                             jint color, jfloat size, jint width, jint height, jbyteArray mask,
                                             jfloat spacing, jfloat angle, jboolean erase, jfloatArray copies,
                                             jlong surface, jfloat scatter, jboolean scatterBothAxes,
-                                            jfloat sizeMinimum, jfloat opacityMinimum, jfloat flowMinimum)
+                                            jfloat sizeMinimum, jfloat opacityMinimum, jfloat flowMinimum,
+                                            jfloatArray variation)
 {
-    if (!copies) return JNI_FALSE;
+    DesktopRaster::StampPressure response{sizeMinimum, opacityMinimum, flowMinimum};
+    if (!copies || !readStampVariation(env, variation, response)) return JNI_FALSE;
     jfloat matrices[MaxStrokeCopies * 6];
     const int count = readCopies(env, copies, matrices);
     if (count < 0) return JNI_FALSE;
@@ -2007,7 +2033,7 @@ JNIEXPORT jboolean BRIDGE(beginStampStroke)(JNIEnv *env, jobject, jfloat x, jflo
     return pixels && g_core.withSurface(size, surface, g_core, [&] {
         return g_core.beginStampStroke(x, y, pressure, Pixel(color), size, width, height, pixels,
                                        spacing, angle, erase, matrices, count, scatter, scatterBothAxes != JNI_FALSE,
-                                       {sizeMinimum, opacityMinimum, flowMinimum});
+                                       response);
     });
 }
 
@@ -2046,7 +2072,8 @@ JNIEXPORT jint BRIDGE(processScratchpad)(JNIEnv *env, jobject, jint action, jint
                                         jbyteArray output, jintArray elapsedMs,
                                         jint stampWidth, jint stampHeight, jbyteArray stampMask, jlong surface,
                                         jfloat scatter, jboolean scatterBothAxes,
-                                        jfloat sizeMinimum, jfloat opacityMinimum, jfloat flowMinimum)
+                                        jfloat sizeMinimum, jfloat opacityMinimum, jfloat flowMinimum,
+                                        jfloatArray variation)
 {
     if (width < 1 || height < 1 || width > DesktopRaster::ScratchSide || height > DesktopRaster::ScratchSide ||
         count < 0 || count > MaxBatch || (count && !validBuffer(env, input, 3 * count))) return -1;
@@ -2056,6 +2083,7 @@ JNIEXPORT jint BRIDGE(processScratchpad)(JNIEnv *env, jobject, jint action, jint
     DesktopRaster::SampledTip stamp{stampWidth, stampHeight, nullptr, scatter, scatterBothAxes != JNI_FALSE,
                                     {sizeMinimum, opacityMinimum, flowMinimum}};
     if (op == DesktopRaster::ScratchOp::Begin && brush == DesktopRaster::ScratchStamp) {
+        if (!readStampVariation(env, variation, stamp.response)) return -1;
         stamp.mask = readStampMask(env, stampWidth, stampHeight, stampMask);
         if (!stamp.mask) return -1;
     }

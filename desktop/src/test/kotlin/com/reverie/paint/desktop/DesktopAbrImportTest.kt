@@ -13,6 +13,7 @@ import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.readImageTip
 import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.studio.StampPreset
+import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamps
 import com.reverie.paint.studio.brushResources
 import java.nio.file.Files
@@ -32,6 +33,33 @@ class DesktopAbrImportTest {
     private fun rejected(error: FileError, block: () -> Unit) {
         assertEquals(error, assertFailsWith<FileFailure> { block() }.issue)
         assertTrue(store.restore().isEmpty())
+    }
+
+    @Test fun portableDabsRetainDynamicsAndUseOneStepForAllFourScatteredImpressions() {
+        val file = pack(modern(DesktopAbrFixture.variation(), computed()))
+        val result = readAbrStamps(listOf(file), emptyList())
+        assertEquals(0, result.skipped)
+        val (dynamic, plain) = result.batch.entries
+        assertEquals("Breeze", dynamic.name)
+        assertEquals(.46f, dynamic.spacing)
+        assertEquals(.64f, dynamic.scatter)
+        assertFalse(dynamic.scatterBothAxes)
+        assertEquals(15f, dynamic.angle)
+        val preset = assertNotNull(dynamic.preset)
+        assertEquals(.2f, preset.sizeMinimum)
+        assertEquals(.34f, preset.opacityMinimum)
+        assertEquals(.5f, preset.flowMinimum)
+        val expected = StampVariation(
+            roundnessMinimum = .45f, sizeJitter = .25f, angleJitter = .14f, roundnessJitter = .24f,
+            opacityJitter = .31f, flowJitter = .08f, scatterCount = 4, scatterPressure = true,
+            followDirection = true, flipXJitter = true, flipYJitter = true,
+        )
+        assertEquals(expected, preset.variation)
+        assertContentEquals(
+            floatArrayOf(.45f, .25f, .14f, .24f, .31f, .08f, 4f, 1f, 1f, 1f, 1f),
+            preset.variation.stampVariationPacket(),
+        )
+        assertNull(assertNotNull(plain.preset).variation.stampVariationPacket())
     }
 
     @Test fun portableBatchKeepsPressureMinimaAndBuildsAnUnrotatedEllipticalMask() {

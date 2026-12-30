@@ -1439,6 +1439,7 @@ object ReverieCoreBridge {
      * spacing is a fixed multiple (0.05..2) of size, and angle is clockwise in degrees (-180..180).
      * Pressure minima must all be -1 for legacy stamps or all in 0..1 for linear responses.
      * A minimum of 1 disables that pressure channel. Zero pressure never deposits ink.
+     * The optional eleven values follow stampVariationPacket() and readStampVariation().
      * Pass an empty array for no symmetry.
      */
     external fun beginStampStroke(
@@ -1446,6 +1447,7 @@ object ReverieCoreBridge {
         mask: ByteArray, spacing: Float, angle: Float, erase: Boolean, copies: FloatArray, surface: Long = 0,
         scatter: Float = 0f, scatterBothAxes: Boolean = true,
         sizeMinimum: Float = -1f, opacityMinimum: Float = -1f, flowMinimum: Float = -1f,
+        variation: FloatArray? = null,
     ): Boolean
 
     /**
@@ -1657,6 +1659,7 @@ object ReverieCoreBridge {
         stampWidth: Int = 0, stampHeight: Int = 0, stampMask: ByteArray? = null, surface: Long = 0,
         scatter: Float = 0f, scatterBothAxes: Boolean = true,
         sizeMinimum: Float = -1f, opacityMinimum: Float = -1f, flowMinimum: Float = -1f,
+        variation: FloatArray? = null,
     ): Int
 
     /**

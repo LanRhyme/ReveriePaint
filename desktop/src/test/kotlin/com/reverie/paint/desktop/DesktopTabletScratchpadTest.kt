@@ -14,14 +14,19 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.scene.ComposeScenePointer
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.studio.LocalTabletPressureSource
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.TabletPressureSource
+import com.reverie.paint.studio.StudioTool
+import com.reverie.paint.studio.chooseStamp
 import java.awt.EventQueue
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.io.path.createTempDirectory
 import kotlin.test.*
 
 /** Real Compose pointer dispatch, scratchpad filtering, JNI rasterization and published Skia pixels. */
@@ -33,6 +38,8 @@ class DesktopTabletScratchpadTest {
         diameter = 32f
     }
     private val xs = floatArrayOf(24f, 72f, 120f, 168f)
+
+    private val nativePressure = floatArrayOf(.25f, .375f, .5f, .75f)
 
     private class Source : TabletPressureSource {
         var sample: Float? = null
@@ -49,13 +56,33 @@ class DesktopTabletScratchpadTest {
 
     private fun stroke(
         type: PointerType, expected: FloatArray, packets: List<Float?>? = null, resetCurveAfterDown: Boolean = false,
+    ) = compareStroke(type, packets, resetCurveAfterDown) {
+        assertTrue(Core.beginStroke(xs[0], 32f, expected[0], Color.Red.toArgb(), 32f, Core.ROUND))
+        val moves = FloatArray((xs.size - 1) * 3)
+        for (i in 1 until xs.size) {
+            moves[(i - 1) * 3] = xs[i]
+            moves[(i - 1) * 3 + 1] = 32f
+            moves[(i - 1) * 3 + 2] = expected[i]
+        }
+        assertTrue(Core.moveStroke(moves, xs.size - 1))
+        assertTrue(Core.endStroke())
+        val pixels = IntArray(width * height)
+        assertTrue(Core.render(pixels))
+        IntArray(pixels.size) { pixels[it] ushr 24 }
+    }
+
+    private fun compareStroke(
+        type: PointerType,
+        packets: List<Float?>? = null,
+        resetCurveAfterDown: Boolean = false,
+        mask: (String) -> ByteArray? = { null },
+        expectedAlpha: () -> IntArray,
     ) {
         val source = packets?.let { Source() }
         val engine = Executors.newSingleThreadScheduledExecutor()
         val finished = CountDownLatch(1)
         var failure: Throwable? = null
         lateinit var pad: DesktopScratchpad
-        val nativePressure = floatArrayOf(.25f, .375f, .5f, .75f)
         pad = DesktopScratchpad(
             state, engine, publish = { update ->
                 EventQueue.invokeLater {
@@ -63,7 +90,7 @@ class DesktopTabletScratchpadTest {
                     if (pad.canUndo || failure != null) finished.countDown()
                 }
             },
-            preparePreset = { _, _ -> false }, surfaces = DesktopRasterSurface(null), tipMask = { null },
+            preparePreset = { _, _ -> false }, surfaces = DesktopRasterSurface(null), tipMask = mask,
             report = { failure = it },
         )
         try {
@@ -87,7 +114,7 @@ class DesktopTabletScratchpadTest {
                             PointerId(1), Offset(xs.getOrElse(i) { xs.last() }, 32f), pressed, type,
                             pressure = nativePressure.getOrElse(i) { 0f },
                         )
-                        source?.sample = packets?.getOrNull(i)
+                        source?.sample = packets.getOrNull(i)
                         scene.sendPointerEvent(
                             event, listOf(point), timeMillis = 16L * (i + 1),
                             buttons = PointerButtons(isPrimaryPressed = pressed),
@@ -108,18 +135,7 @@ class DesktopTabletScratchpadTest {
             }
             val reference = engine.submit<IntArray> {
                 assertFalse(Core.info().canUndo)
-                assertTrue(Core.beginStroke(xs[0], 32f, expected[0], Color.Red.toArgb(), 32f, Core.ROUND))
-                val moves = FloatArray((xs.size - 1) * 3)
-                for (i in 1 until xs.size) {
-                    moves[(i - 1) * 3] = xs[i]
-                    moves[(i - 1) * 3 + 1] = 32f
-                    moves[(i - 1) * 3 + 2] = expected[i]
-                }
-                assertTrue(Core.moveStroke(moves, xs.size - 1))
-                assertTrue(Core.endStroke())
-                val pixels = IntArray(width * height)
-                assertTrue(Core.render(pixels))
-                IntArray(pixels.size) { pixels[it] ushr 24 }
+                expectedAlpha()
             }.get()
             EventQueue.invokeAndWait {
                 val pixels = assertNotNull(pad.image).toPixelMap()
@@ -149,6 +165,59 @@ class DesktopTabletScratchpadTest {
     @Test fun nativePenAndTouchRespectTheirOwnSamplesWithoutPollingTheMouseSource() {
         for (type in listOf(PointerType.Stylus, PointerType.Touch)) {
             stroke(type, floatArrayOf(.25f, .375f, .5f, .75f), List(4) { .9f })
+        }
+    }
+
+    @Test fun importedPressureRoundnessReachesTheCanvasAndMatchesScratchpadAfterRestart() {
+        val home = createTempDirectory("abr-ribbon-").toFile()
+        try {
+            val abr = home.resolve("Ribbon.abr").apply { writeBytes(DesktopAbrFixture.modern(DesktopAbrFixture.ribbon())) }
+            val batch = readAbrStamps(listOf(abr), emptyList()).batch
+            val prefs = DesktopPreferences(home)
+            val brush = StudioState().apply { smoothing = BrushSmoothing(BrushSmoothing.OFF) }
+            assertNotNull(prefs.stampStore.commitImport(emptyList(), batch))(brush.stamps)
+            brush.chooseStamp(brush.stamps.selectedId)
+            prefs.save(brush)
+            val reference = drawOnCanvas(home, brush, prefs.stampStore)
+            fun thickness(x: Int) = (0 until height).count { reference[it * width + x] > 0 }
+            val widths = xs.map { thickness(it.toInt()) }
+            assertTrue(widths.first() in 5..16, "Nib widths $widths for ${brush.stamps.current?.preset}")
+            assertTrue(widths.last() > widths.first() + 6, "Nib widths $widths")
+
+            val reopened = DesktopPreferences(home)
+            reopened.restore(state)
+            assertEquals("Ribbon", state.stamps.current?.name)
+            compareStroke(PointerType.Stylus, mask = reopened.stampStore::mask) { reference }
+        } finally {
+            home.deleteRecursively()
+        }
+    }
+
+    private fun drawOnCanvas(home: File, brush: StudioState, store: DesktopStampStore): IntArray {
+        lateinit var session: DesktopSession
+        EventQueue.invokeAndWait {
+            session = DesktopSession(
+                brush, "Paint", "Paper", "Copy", recovery = RecoveryStore(home.resolve("recovery")),
+                tipMask = store::mask,
+            )
+            session.create(width, height, transparent = true)
+        }
+        try {
+            brush.awaitDocumentIo()
+            EventQueue.invokeAndWait {
+                brush.color = Color.Red
+                session.down(xs[0], 32f, nativePressure[0], StudioTool.Brush, 16L, 1f, true)
+                for (i in 1 until xs.size) session.move(xs[i], 32f, nativePressure[i], 16L * (i + 1), true)
+                session.up()
+                if (!brush.busy) session.settled {}
+            }
+            brush.awaitDocumentIo()
+            assertNull(session.error)
+            val pixels = session.frame.single().bitmap.toPixelMap()
+            return IntArray(width * height) { pixels[it % width, it / width].toArgb() ushr 24 }
+        } finally {
+            EventQueue.invokeAndWait { session.close() }
+            assertTrue(session.awaitClosed(20, TimeUnit.SECONDS))
         }
     }
 }

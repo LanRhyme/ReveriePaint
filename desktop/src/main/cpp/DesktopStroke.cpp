@@ -430,6 +430,7 @@ bool DesktopRaster::moveStroke(const float *samples, int count, const int *times
         moveShape({p[0], p[1], 1});
         return true;
     }
+    if (m_brush == StampBrush && m_stamp->stepCost && !preflightStamp(samples, count)) return false;
     for (int i = 0; i < count; ++i) {
         const auto *p = samples + 3 * i;
         const Point next{p[0], p[1], p[2]};

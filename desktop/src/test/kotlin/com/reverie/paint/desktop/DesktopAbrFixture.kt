@@ -25,6 +25,34 @@ internal object DesktopAbrFixture {
         )
     }
 
+    /** A compact v6 descriptor. All controls are explicit so the sampler can be verified independently. */
+    fun variation() = obj(
+        "brushPreset", "Nm  " to text("Breeze"),
+        "Brsh" to obj(
+            "computedBrush", "Dmtr" to number(72), "Rndn" to number(50), "Hrdn" to number(90),
+            "Angl" to number(15), "Spcn" to number(46),
+        ),
+        "useTipDynamics" to on, "flipX" to on, "flipY" to on,
+        "szVr" to dynamic(2, 20, 25), "angleDynamics" to dynamic(7, 0, 14),
+        "roundnessDynamics" to dynamic(2, 45, 24),
+        "useTransfer" to on, "opVr" to dynamic(2, 34, 31), "prVr" to dynamic(2, 50, 8),
+        "useScatter" to on, "Cnt " to number(4), "scatterDynamics" to dynamic(2, 0, 64),
+    )
+
+    private fun dynamic(control: Int, floor: Int, jitter: Int) = obj(
+        "brVr", "bVTy" to number(control), "Mnm " to number(floor), "jitter" to number(jitter),
+    )
+
+    /** Deterministic pressure test. Only the height of this nib varies with the pen. */
+    fun ribbon() = obj(
+        "brushPreset", "Nm  " to text("Ribbon"),
+        "Brsh" to obj(
+            "computedBrush", "Dmtr" to number(32), "Rndn" to number(100), "Hrdn" to number(100),
+            "Angl" to number(0), "Spcn" to number(15),
+        ),
+        "useTipDynamics" to on, "roundnessDynamics" to dynamic(2, 10, 0),
+    )
+
     fun computed() = obj(
         "brushPreset", "Nm  " to text("Slanted Ink"),
         "Brsh" to obj(

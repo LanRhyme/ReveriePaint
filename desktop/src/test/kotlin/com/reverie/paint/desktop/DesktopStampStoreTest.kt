@@ -6,6 +6,7 @@ import com.reverie.paint.desktop.files.ImportedTip
 import com.reverie.paint.desktop.files.readTips
 import com.reverie.paint.desktop.files.writeTip
 import com.reverie.paint.studio.StampPreset
+import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.chooseStamp
 import com.reverie.paint.studio.StudioStamps
 import com.reverie.paint.studio.StudioState
@@ -252,6 +253,62 @@ class DesktopStampStoreTest {
         next.stamps.restore(listOf(next.stamps.items.last()), null)
         restored.save(next)
         assertEquals(1, file.readBytes()[3].toInt())
+    }
+
+    @Test fun dynamicAndLegacyBrushesRoundTripTogetherAndFallBackToV3WhenRemoved() {
+        val classic = StampPreset(37f, .42f, .75f, .15f, .25f, .37f)
+        val dynamic = classic.copy(variation = StampVariation(
+            .31f, .17f, .44f, .28f, .5f, .32f, 16, scatterPressure = true, followDirection = false,
+            flipXJitter = true, flipYJitter = false,
+        ))
+        val source = StampImport.prepareBrushes(listOf(
+            StampSource(tip, dynamic, .3f, false),
+            StampSource(tip.copy(name = "Classic"), classic),
+            StampSource(tip.copy(name = "Plain")),
+        ))
+        val library = StudioStamps()
+        val store = DesktopStampStore(home)
+        assertTrue(store.install(library, source))
+        store.save(library)
+        assertEquals(4, file.readBytes()[3].toInt())
+        val reload = DesktopStampStore(home)
+        val next = StudioStamps().also { reload.restore(it) }
+        assertEquals(listOf(dynamic, classic, null), next.items.map { it.preset })
+        assertContentEquals(mask, reload.mask(next.items.first().id))
+        next.restore(next.items.drop(1), null)
+        reload.save(next)
+        assertEquals(3, file.readBytes()[3].toInt())
+        val legacy = StudioStamps().also { DesktopStampStore(home).restore(it) }
+        assertEquals(listOf(classic, null), legacy.items.map { it.preset })
+    }
+
+    @Test fun malformedDabControlsCannotReplaceALibraryEvenWithARecomputedChecksum() {
+        val dynamic = StampPreset(32f, 1f, 1f, .1f, .2f, .3f, StampVariation(scatterCount = 4))
+        val library = StudioStamps()
+        val store = DesktopStampStore(home)
+        assertTrue(store.install(library, StampImport.prepareBrushes(listOf(StampSource(tip, dynamic)))))
+        store.save(library)
+        val source = file.readBytes()
+        val start = source.size - 4 - mask.size - 29
+        for (kind in 0..4) {
+            val broken = source.copyOf()
+            val buffer = java.nio.ByteBuffer.wrap(broken)
+            when (kind) {
+                0 -> buffer.putFloat(start, Float.NaN)
+                1 -> buffer.putFloat(start + 16, 1.1f)
+                2 -> buffer.put(start + 24, 0)
+                3 -> buffer.put(start + 24, 17)
+                4 -> buffer.put(start + 28, 2)
+            }
+            buffer.putInt(broken.size - 4, CRC32().apply { update(broken, 0, broken.size - 4) }.value.toInt())
+            file.writeBytes(broken)
+            val safe = DesktopStampStore(home)
+            val loaded = StudioStamps().also { safe.restore(it) }
+            assertTrue(loaded.items.isEmpty())
+            assertTrue(safe.install(loaded, StampImport.prepare(listOf(tip))))
+            assertFailsWith<IOException> { safe.save(loaded) }
+            assertContentEquals(broken, file.readBytes())
+        }
     }
 
     @Test fun badFlagsAndInvalidPressureNeverReplaceAnExistingLibraryEvenWithAValidChecksum() {

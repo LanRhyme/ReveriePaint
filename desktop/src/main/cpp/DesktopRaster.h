@@ -766,15 +766,31 @@ public:
                           bool erase, const float *copies, int count);
     struct StampPressure {
         float sizeMinimum, opacityMinimum, flowMinimum;
+        float roundnessMinimum = 1, sizeJitter = 0, angleJitter = 0, roundnessJitter = 0;
+        float opacityJitter = 0, flowJitter = 0;
+        int scatterCount = 1;
+        bool scatterPressure = false, followDirection = false, flipXJitter = false, flipYJitter = false;
         bool active() const { return sizeMinimum >= 0; }
+        bool jittered() const
+        {
+            return sizeJitter || angleJitter || roundnessJitter || opacityJitter || flowJitter ||
+                   flipXJitter || flipYJitter;
+        }
+        bool rotates() const { return followDirection || angleJitter; }
+        bool varied() const
+        {
+            return roundnessMinimum != 1 || scatterCount != 1 || scatterPressure || followDirection || jittered();
+        }
         bool valid() const
         {
-            return (sizeMinimum == -1 && opacityMinimum == -1 && flowMinimum == -1) ||
-                   (sizeMinimum >= 0 && sizeMinimum <= 1 && opacityMinimum >= 0 && opacityMinimum <= 1 &&
-                    flowMinimum >= 0 && flowMinimum <= 1);
+            if (!active()) return sizeMinimum == -1 && opacityMinimum == -1 && flowMinimum == -1 && !varied();
+            const auto unit = [](float v) { return v >= 0 && v <= 1; };
+            return unit(sizeMinimum) && unit(opacityMinimum) && unit(flowMinimum) && unit(roundnessMinimum) &&
+                   unit(sizeJitter) && unit(angleJitter) && unit(roundnessJitter) && unit(opacityJitter) &&
+                   unit(flowJitter) && scatterCount >= 1 && scatterCount <= 16;
         }
     };
-    static constexpr StampPressure DefaultStampPressure{-1, -1, -1};
+    static constexpr StampPressure DefaultStampPressure{-1, -1, -1, 1, 0, 0, 0, 0, 0, 1, false, false, false, false};
     bool beginStampStroke(float x, float y, float pressure, Pixel color, float size, int width, int height,
                           const uint8_t *mask, float spacing, float angle, bool erase, const float *copies, int count,
                           float scatter = 0, bool scatterBothAxes = true,
@@ -858,11 +874,31 @@ private:
             v = (a * y - c * x) * inverseDet;
         }
     };
+    struct DabPosition { double x, y; };
     struct Stamp {
+        struct Variation {
+            float size, roundness, opacity, flow;
+            float cosine = 1, sine = 0;
+            bool flipX = false, flipY = false;
+        };
         struct Branch {
             float xx, xy, yx, yy; // inverse of local rotation followed by the symmetry transform
             float halfWidth, halfHeight;
+            double reachX = 0, reachY = 0; // include every allowed tip angle and both scatter axes
+            float halfDet = .5f;
+            bool reaches(DabPosition p, DirtyRect area) const
+            {
+                return p.x + reachX >= area.x && p.x - reachX <= area.x + area.w &&
+                       p.y + reachY >= area.y && p.y - reachY <= area.y + area.h;
+            }
         };
+        struct Budget {
+            Point origin;
+            double untilNext;
+            int64_t remaining;
+        };
+        int64_t stepCost = 0, remaining = 0;
+        int impressions = 1;
         int width, height;
         float scale;
         double spacing, untilNext;
@@ -882,7 +918,8 @@ private:
 
         void prepare(int w, int h, const uint8_t *pixels, float size, float step, bool erasing,
                      uint8_t pipeMaximum = 0);
-        const Branch &axis(int branch, uint64_t index) const;
+        Variation vary(uint64_t index, float pressure) const;
+        Branch axis(int branch, uint64_t index, const Variation &variation) const;
         void prepareMaxima();
         struct Sampler {
             int width, height;
@@ -890,7 +927,7 @@ private:
             uint8_t maximum;
             const uint8_t *mask;
             const int32_t *integral;
-            float sample(float x, float y, float scale, float inverse) const;
+            float sample(float x, float y, float zoomX, float zoomY, float inverseX, float inverseY) const;
         };
         Sampler sampler(const BrushSurface *surface, uint64_t index, float pressure) const;
     };
@@ -1027,13 +1064,17 @@ private:
     uint8_t pressureTextureAlpha(uint8_t alpha, int x, int y, float pressure, DabFlow flow);
     unsigned surfaceInk(unsigned coverage, int at, Pixel &ink) const;
     void startStamp(Stamp &tip, std::vector<uint8_t> &field, float angle, float scatter, bool scatterBothAxes);
-    void moveDabs(Stamp *tip, std::vector<uint8_t> &field, Point point);
+    DabPosition dabPosition(const Stamp *tip, int branch, Point point) const;
+    bool preflightStamp(const float *samples, int count);
+    bool moveDabs(Stamp *tip, std::vector<uint8_t> &field, Point point, Stamp::Budget *budget = nullptr);
     // Built-in tips use their continuous capsule at full flow and 10% diameter spacing otherwise.
     double flowSpacing() const { return m_radius > 2.5f ? .2 * m_radius : .5; }
     DirtyRect flowDab(int branch, double x, double y, float pressure);
     uint8_t tipAlpha(int x, int y, float distance, float pressure, const StrokeCopy *copy);
     DirtyRect stampDab(const Stamp &tip, std::vector<uint8_t> &field, int branch, uint64_t index,
-                       float x, float y, float pressure);
+                       double x, double y, float pressure);
+    DirtyRect stampImpression(const Stamp &tip, std::vector<uint8_t> &field, int branch, uint64_t index,
+                              double x, double y, float pressure);
     void trace(Point a, Point b, const StrokeCopy *copy = nullptr);
     void traceAll(Point a, Point b);
     void ellipse(Point a, Point b, const StrokeCopy *copy = nullptr);

@@ -8,6 +8,7 @@ import com.reverie.paint.desktop.files.atomicWrite
 import com.reverie.paint.desktop.files.readTips
 import com.reverie.paint.model.BrushTipOutline
 import com.reverie.paint.studio.StampPreset
+import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamp
 import com.reverie.paint.studio.StudioStamps
 import org.jetbrains.skia.Bitmap
@@ -171,7 +172,7 @@ internal class DesktopStampStore(directory: File) {
         val checksum = CRC32()
         return DataInputStream(CheckedInputStream(input.buffered(), checksum)).use { stream ->
             val version = stream.readInt()
-            if (version !in RPT1..RPT3) throw IOException("Unknown brush library")
+            if (version !in RPT1..RPT4) throw IOException("Unknown brush library")
             val count = stream.readInt()
             if (count !in 0..StudioStamps.MAX_STAMPS) throw IOException("Invalid tip count")
             val entries = List(count) {
@@ -186,6 +187,7 @@ internal class DesktopStampStore(directory: File) {
                 val preset = if (version >= RPT3 && stream.flag()) StampPreset(
                     stream.readFloat(), stream.readFloat(), stream.readFloat(),
                     stream.readFloat(), stream.readFloat(), stream.readFloat(),
+                    if (version >= RPT4) stream.variation() else StampVariation.None,
                 ) else null
                 if (width !in 1..512 || height !in 1..512) throw IOException("Invalid tip size")
                 val bytes = ByteArray(width * height)
@@ -206,12 +208,33 @@ internal class DesktopStampStore(directory: File) {
         else -> throw IOException("Invalid tip flag")
     }
 
+    // RPT4 uses fixed-width values inside the optional preset record. Plain tips have no extra payload.
+    private fun DataInputStream.variation() = StampVariation(
+        readFloat(), readFloat(), readFloat(), readFloat(), readFloat(), readFloat(),
+        readUnsignedByte(), flag(), flag(), flag(), flag(),
+    )
+
+    private fun DataOutputStream.variation(value: StampVariation) {
+        writeFloat(value.roundnessMinimum)
+        writeFloat(value.sizeJitter)
+        writeFloat(value.angleJitter)
+        writeFloat(value.roundnessJitter)
+        writeFloat(value.opacityJitter)
+        writeFloat(value.flowJitter)
+        writeByte(value.scatterCount)
+        writeBoolean(value.scatterPressure)
+        writeBoolean(value.followDirection)
+        writeBoolean(value.flipXJitter)
+        writeBoolean(value.flipYJitter)
+    }
+
     private fun write(entries: List<StoredTip>) {
         atomicWrite(file) { output ->
             val checksum = CRC32()
             val data = DataOutputStream(CheckedOutputStream(output, checksum))
             // Keep libraries using only the original defaults readable by older desktop builds.
             val version = when {
+                entries.any { it.preset != null && it.preset.variation != StampVariation.None } -> RPT4
                 entries.any { it.preset != null } -> RPT3
                 entries.any { it.scatter != 0f || !it.scatterBothAxes } -> RPT2
                 else -> RPT1
@@ -238,6 +261,7 @@ internal class DesktopStampStore(directory: File) {
                         data.writeFloat(it.sizeMinimum)
                         data.writeFloat(it.opacityMinimum)
                         data.writeFloat(it.flowMinimum)
+                        if (version >= RPT4) data.variation(it.variation)
                     }
                 }
                 data.write(tip.mask.bytes)
@@ -251,6 +275,7 @@ internal class DesktopStampStore(directory: File) {
         const val RPT1 = 0x52505401
         const val RPT2 = 0x52505402 // Scatter amount and axis flag precede each mask.
         const val RPT3 = 0x52505403 // Optional preset defaults and pressure minima.
+        const val RPT4 = 0x52505404 // Per-dab shape, transfer and scatter variation.
     }
 }
 

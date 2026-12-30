@@ -4,6 +4,28 @@ package com.reverie.paint.studio
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
 
+/** Extra variation applied independently at each step of a sampled or computed brush. */
+data class StampVariation(
+    val roundnessMinimum: Float = 1f,
+    val sizeJitter: Float = 0f,
+    val angleJitter: Float = 0f,
+    val roundnessJitter: Float = 0f,
+    val opacityJitter: Float = 0f,
+    val flowJitter: Float = 0f,
+    val scatterCount: Int = 1,
+    val scatterPressure: Boolean = false,
+    val followDirection: Boolean = false,
+    val flipXJitter: Boolean = false,
+    val flipYJitter: Boolean = false,
+) {
+    val valid get() = roundnessMinimum in 0f..1f && sizeJitter in 0f..1f && angleJitter in 0f..1f &&
+        roundnessJitter in 0f..1f && opacityJitter in 0f..1f && flowJitter in 0f..1f && scatterCount in 1..16
+
+    companion object {
+        val None = StampVariation()
+    }
+}
+
 /** Defaults from an imported brush. A minimum of one means the channel is independent of pressure. */
 data class StampPreset(
     val diameter: Float,
@@ -12,9 +34,10 @@ data class StampPreset(
     val sizeMinimum: Float,
     val opacityMinimum: Float,
     val flowMinimum: Float,
+    val variation: StampVariation = StampVariation.None,
 ) {
     val valid: Boolean get() = diameter in 1f..512f && opacity in 0f..1f && flow in 0f..1f &&
-        sizeMinimum in 0f..1f && opacityMinimum in 0f..1f && flowMinimum in 0f..1f
+        sizeMinimum in 0f..1f && opacityMinimum in 0f..1f && flowMinimum in 0f..1f && variation.valid
 }
 
 /** The host owns the full mask. The small preview is an unrotated coverage map in the alpha channel. */

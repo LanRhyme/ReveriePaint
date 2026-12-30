@@ -113,9 +113,12 @@ internal val AbrPresetInfo.brushDiameter get() = diameter.coerceIn(1.0, 512.0)
 internal val AbrPresetInfo.brushAngle get() = ((angle % 360.0 + 540.0) % 360.0 - 180.0).toFloat()
 internal val AbrPresetInfo.brushRatio get() = roundness.coerceIn(.05, 1.0)
 
-internal fun AbrPresetInfo.compatibleSpacing(): Double = when {
-    // Spacing is already a diameter fraction. Multiple stamps per step have no exact Krita equivalent.
-    scatter > SCATTER_THRESHOLD -> spacing / scatterCount
+// Krita approximates multiple impressions by reducing the distance between steps.
+internal fun AbrPresetInfo.compatibleSpacing(): Double =
+    if (scatter > SCATTER_THRESHOLD) spacing / scatterCount else stampSpacing()
+
+internal fun AbrPresetInfo.stampSpacing(): Double = when {
+    scatter > SCATTER_THRESHOLD -> spacing
     isComputed && spacing <= .02 -> .06
     !isComputed && spacing < .04 -> .04
     else -> spacing

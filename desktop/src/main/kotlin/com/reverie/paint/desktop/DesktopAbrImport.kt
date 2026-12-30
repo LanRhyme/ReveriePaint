@@ -10,6 +10,7 @@ import com.reverie.paint.model.BrushGroupIds
 import com.reverie.paint.studio.BrushTransfer
 import com.reverie.paint.studio.PortableBrush
 import com.reverie.paint.studio.StampPreset
+import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamps
 import java.io.File
 import java.nio.file.Files
@@ -127,12 +128,27 @@ private fun AbrPresetInfo.stampSource(name: String, sample: ImportedTip?): Stamp
         }
     }
     supported(mask.any { it != 0.toByte() })
-    val tip = ImportedTip(name, width, height, mask, compatibleSpacing().toFloat().coerceIn(StudioStamps.SPACING), brushAngle)
+    // The portable engine emits the requested number of dabs itself. Keep the step size independent.
+    val spacing = stampSpacing().toFloat().coerceIn(StudioStamps.SPACING)
+    val tip = ImportedTip(name, width, height, mask, spacing, brushAngle)
     val preset = StampPreset(
         brushDiameter.toFloat(), toolOpacity.toFloat(), toolFlow.toFloat(),
         if (pressureSize) minDiameterRatio.toFloat() else 1f,
         if (pressureOpacity) opacityMin.toFloat() else 1f,
         if (pressureFlow) flowMin.toFloat() else 1f,
+        StampVariation(
+            roundnessMinimum = if (pressureRoundness) minRoundness.toFloat() else 1f,
+            sizeJitter = sizeJitter.coerceAtMost(1.0 - minDiameterRatio).toFloat(),
+            angleJitter = angleJitter.toFloat(),
+            roundnessJitter = roundnessJitter.coerceAtMost(1.0 - minRoundness).toFloat(),
+            opacityJitter = opacityJitter.coerceAtMost(1.0 - opacityMin).toFloat(),
+            flowJitter = flowJitter.coerceAtMost(1.0 - flowMin).toFloat(),
+            scatterCount = scatterCount,
+            scatterPressure = scatterPressure,
+            followDirection = followDirection,
+            flipXJitter = flipXJitter,
+            flipYJitter = flipYJitter,
+        ),
     )
     return StampSource(tip, preset, scatter.toFloat().coerceIn(StudioStamps.SCATTER), scatterBothAxes)
 }
