@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.document
+
+import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import java.util.zip.ZipOutputStream
+import kotlin.test.*
+import org.json.JSONObject
+
+/** Archive binding tests. Desktop integration exercises the actual PNG encoder and frame devices. */
+class RevpTimelineSaveTest {
+    private val codec = ProjectArchiveCodec(RasterLimits(8192, 16_777_216, 8, 67_108_864, 128), JdkProjectXml)
+    private val file = Files.createTempFile("timeline-save", ".revp").toFile()
+    private val metadata = RasterMetadata(300, 1715000000000L, 23, 52L, pigmentMixing = true)
+    private val ink = RasterLayer("Ink", true, 255)
+    private val paper = RasterLayer("Paper", true, 255, locked = true, alphaLocked = true, isBackground = true)
+    private val single = RasterDocument(2, 1, listOf(ink), 0)
+    private val clip = RasterTimeline(12, 7, 15, 4, listOf(
+        RasterTrack(0, listOf(RasterKeyframe(7, tag = 1), RasterKeyframe(13)), lastHold = 3),
+    ))
+
+    @AfterTest fun cleanup() {
+        file.delete()
+    }
+
+    private fun write(
+        doc: RasterDocument = single, timeline: RasterTimeline = clip, existing: Boolean = false,
+        comment: String? = null,
+    ) {
+        val rows = doc.revpLayerIndices(existing)
+        val masks = doc.layers.indices.filterTo(mutableSetOf()) { doc.layers[it].node.hasMask }
+        ZipOutputStream(file.outputStream()).use { zip ->
+            if (comment != null) zip.setComment(comment)
+            codec.writeRevpTimelineManifest(zip, doc, metadata, timeline, existing, masks)
+            fun plane(row: Int) = zip.metadata(RasterFormat.REVP.layerPath(row), byteArrayOf(row.toByte()))
+            if (!existing) plane(0)
+            doc.layers.forEachIndexed { index, layer ->
+                if (RasterFormat.REVP.hasLayerPixels(layer.node)) plane(rows[index])
+                if (layer.node.hasMask) plane(rows[index] + 1)
+            }
+            doc.selections.indices.forEach { zip.metadata(selectionPath(it), byteArrayOf(1)) }
+            for (track in timeline.tracks) for (key in track.frames) {
+                val path = doc.revpFramePath(existing, track.layer, key.time)
+                zip.metadata(path, byteArrayOf(rows[track.layer].toByte(), key.time.toByte()))
+            }
+        }
+    }
+
+    private fun read() = codec.openRevp(file).use { codec.readRevpProject(it) }
+
+    @Test fun writeAndReopenBothPaperLayoutsWithNestedMasksAndLocalSelections() {
+        val child = ink.copy(
+            node = LayerNode(
+                depth = 1, maskEnabled = false, maskSelected = true, maskDefaultBlack = true,
+                maskName = "Child", maskOpacity = 121, maskUuid = "f0ef7364-df11-4fdd-a120-d987354cb5d5",
+            ),
+            uuid = "5c68c1b8-6a60-47c2-9bc8-61427147580e", isReference = true, colorLabel = 2,
+        )
+        val folder = RasterLayer(
+            "Folder", true, 167, node = LayerNode(
+                LayerKind.Group, maskEnabled = true, maskLocked = true, maskName = "Group", passThrough = true,
+            ),
+        )
+        val filter = RasterLayer("Invert", true, 255, node = LayerNode(
+            LayerKind.Adjustment, argument = LayerAdjustment.Invert.encode(),
+        ))
+        for (existing in listOf(false, true)) {
+            val layers = listOfNotNull(paper.takeIf { existing }, child, folder, ink.copy(visible = false), filter)
+            val active = layers.indexOf(child)
+            val doc = RasterDocument(2, 1, layers, active, listOf(
+                RasterSelection("local", "Ink", active), RasterSelection("global", "Shared"),
+                RasterSelection("folder", "Folder", active + 1),
+            ))
+            val timeline = RasterTimeline(24, 0, 100, 127, listOf(
+                RasterTrack(
+                    active, listOf(RasterKeyframe(0, "frame_001_00000.png", 1), RasterKeyframe(7, tag = 3)), 2, true,
+                ),
+                RasterTrack(active + 2, listOf(RasterKeyframe(2, tag = 2), RasterKeyframe(8)), 5),
+            ), customRange = true)
+            write(doc, timeline, existing)
+            codec.openRevp(file).use { zip ->
+                val manifest = assertNotNull(RevpManifest.read(zip))
+                assertTrue(manifest.isAnimation)
+                assertEquals(7, manifest.layerCount)
+                assertEquals(4, manifest.selectedLayerIndex())
+                val meta = manifest.json
+                assertEquals(3, meta.getJSONArray("storedSelections").getJSONObject(0).getInt("desktopHost"))
+                assertEquals(1, meta.getJSONArray("storedSelections").getJSONObject(2).getInt("desktopHost"))
+                val animation = meta.getJSONObject("animation")
+                assertEquals(5, animation.getJSONObject("lastFrameHolds").getInt("5"))
+                assertEquals(3, animation.getJSONArray("keyframeTags").getJSONObject(0).getInt("layer"))
+                assertContentEquals(byteArrayOf(3, 0), zip.readEntry("frame_003_00000.png"))
+                assertContentEquals(byteArrayOf(5, 8), zip.readEntry("frame_005_00008.png"))
+                assertNull(zip.getEntry("frame_001_00000.png"))
+                assertNull(zip.getEntry("layer_006.png"))
+                val (project, restored) = codec.readRevpProject(zip)
+                assertTrue(project.editable)
+                assertEquals(!existing, project.syntheticPaper)
+                assertEquals(metadata, project.metadata)
+                assertEquals(doc, project.document)
+                assertEquals("layer_004.png", project.sources[active].maskPath)
+                assertEquals("layer_002.png", project.sources[active + 1].maskPath)
+                assertEquals(true, project.sources[active].revpMaskDefaultBlack)
+                assertEquals(false, project.sources[active + 1].revpMaskDefaultBlack)
+                val expected = timeline.copy(tracks = timeline.tracks.map { track ->
+                    track.copy(frames = track.frames.map { key ->
+                        key.copy(path = doc.revpFramePath(existing, track.layer, key.time))
+                    })
+                })
+                assertEquals(expected, restored)
+                assertFailsWith<ProjectFormatException> { codec.readManifest(zip, RasterFormat.REVP) }
+            }
+        }
+    }
+
+    @Test fun changingKeysRecomputesAutomaticRangeButExplicitIntervalsSurvive() {
+        val stale = clip.copy(first = 0, last = 100)
+        write(timeline = stale)
+        val auto = assertNotNull(read().timeline)
+        assertEquals(7..15, auto.first..auto.last)
+        assertFalse(auto.customRange)
+        assertEquals(4, auto.current)
+        for (range in listOf(0..100, 9..9, 9..13)) {
+            write(timeline = stale.copy(first = range.first, last = range.last, customRange = true))
+            val explicit = assertNotNull(read().timeline)
+            assertTrue(explicit.customRange)
+            assertEquals(range, explicit.first..explicit.last)
+        }
+    }
+
+    @Test fun lastPhysicalRowCanEqualLogicalLimitAndSixDigitTimesAreNotTruncated() {
+        val doc = RasterDocument(2, 1, listOf(paper.copy(visible = false)) + List(7) { ink }, 7)
+        val track = RasterTrack(7, listOf(RasterKeyframe(100000, tag = 2)))
+        write(doc, clip.copy(tracks = listOf(track)))
+        val (project, timeline) = read()
+        assertTrue(project.syntheticPaper)
+        assertEquals(doc, project.document)
+        val saved = assertNotNull(timeline).tracks.single()
+        assertEquals(track.copy(frames = listOf(RasterKeyframe(100000, "frame_008_100000.png", 2))), saved)
+    }
+
+    @Test fun commentBearingArchivesCannotBeReplacedEvenWithACompleteTimeline() {
+        write(comment = "Keep attribution")
+        val (project, timeline) = read()
+        assertFalse(project.editable)
+        assertNotNull(timeline)
+    }
+
+    private fun rejectWrite(
+        timeline: RasterTimeline, doc: RasterDocument = single, existing: Boolean = false,
+    ): ProjectIssue {
+        val bytes = ByteArrayOutputStream()
+        return ZipOutputStream(bytes).use { zip ->
+            val issue = assertFailsWith<ProjectFormatException> {
+                codec.writeRevpTimelineManifest(zip, doc, metadata, timeline, existing)
+            }.issue
+            assertEquals(0, bytes.size())
+            issue
+        }
+    }
+
+    @Test fun noPartialManifestForUnsupportedHostsOrUnresolvedAnnotations() {
+        rejectWrite(clip.copy(ignoredAnnotations = true))
+        rejectWrite(clip, single.copy(layers = listOf(paper)))
+        rejectWrite(
+            clip, single.copy(layers = listOf(paper.copy(isBackground = false), ink), active = 1), existing = true,
+        )
+        rejectWrite(clip, single.copy(layers = listOf(ink.copy(node = LayerNode(LayerKind.Group)))))
+        rejectWrite(clip.copy(tracks = listOf(clip.tracks.single().copy(layer = 1))))
+        rejectWrite(clip.copy(tracks = listOf(RasterTrack(0, listOf(RasterKeyframe(7, tag = 4))))))
+    }
+
+    @Test fun budgetValidationCoversAllKeysIncludingThoseOutsideThePlaybackInterval() {
+        fun keys(count: Int) = clip.copy(
+            tracks = listOf(RasterTrack(0, List(count) { RasterKeyframe(it) })), customRange = true,
+        )
+        assertEquals(ProjectIssue.LIMIT, rejectWrite(keys(4097)))
+        assertEquals(ProjectIssue.LIMIT, rejectWrite(keys(65), single.copy(width = 2048, height = 2048)))
+        assertEquals(ProjectIssue.LIMIT, rejectWrite(clip.copy(current = Int.MAX_VALUE)))
+        assertEquals(ProjectIssue.LIMIT, rejectWrite(clip.copy(first = 0, last = 10000, customRange = true)))
+        val held = RasterTrack(0, listOf(RasterKeyframe(1_000_000)), lastHold = 2)
+        assertEquals(ProjectIssue.LIMIT, rejectWrite(clip.copy(tracks = listOf(held))))
+        assertEquals(ProjectIssue.LIMIT, rejectWrite(clip.copy(tracks = listOf(held.copy(lastHold = Int.MAX_VALUE)))))
+    }
+
+    private fun rejectChange(change: JSONObject.() -> Unit) {
+        write()
+        val entries = codec.openRevp(file).use { zip ->
+            zip.entries().asSequence().associate { it.name to zip.readEntry(it.name) }
+        }
+        ZipOutputStream(file.outputStream()).use { zip ->
+            for ((name, original) in entries) {
+                val bytes = if (name == "meta.json") {
+                    JSONObject(original.decodeToString()).apply(change).toString().encodeToByteArray()
+                } else original
+                zip.metadata(name, bytes)
+            }
+        }
+        assertFailsWith<ProjectFormatException> { read() }
+    }
+
+    @Test fun rejectUnknownFieldsOrMissingDesktopBindingsInsteadOfDroppingThemOnOverwrite() {
+        rejectChange { put("future", true) }
+        rejectChange { getJSONObject("animation").put("future", true) }
+        rejectChange { getJSONObject("animation").remove("desktopCustomRange") }
+        rejectChange { getJSONObject("animation").put("desktopCustomRange", "true") }
+        rejectChange { getJSONObject("animation").put("playbackEnd", 50) }
+        rejectChange { getJSONObject("animation").getJSONObject("lastFrameHolds").remove("1") }
+        rejectChange { getJSONObject("animation").getJSONObject("lastFrameHolds").put("0", 1) }
+        rejectChange { getJSONObject("animation").getJSONArray("keyframeTags").getJSONObject(0).put("extension", 1) }
+        rejectChange { getJSONObject("animation").getJSONArray("keyframeTags").getJSONObject(0).put("time", 12) }
+        rejectChange { getJSONArray("layers").getJSONObject(1).remove("onionskin") }
+        rejectChange { getJSONArray("layers").getJSONObject(1).put("animated", false) }
+        rejectChange { getJSONArray("layers").getJSONObject(0).put("onionskin", true) }
+        rejectChange { remove("animation") }
+    }
+}

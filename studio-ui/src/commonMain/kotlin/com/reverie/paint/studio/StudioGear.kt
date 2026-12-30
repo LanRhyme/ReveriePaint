@@ -16,6 +16,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterMetadata
+import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.studio.home.SettingsSubPage
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.DrawableResource
@@ -113,7 +114,10 @@ internal fun StudioGearPanel(
             ActionIcon(Icons.Rounded.MoreVert, stringResource(Res.string.plugin_more_actions), onClick = more)
         }) { page ->
             when (page) {
-                SettingsTab.CANVAS -> StudioCanvasPage(state, info, ::run, openMemory = {
+                SettingsTab.CANVAS -> StudioCanvasPage(state, info, ::run, openTimeline = {
+                    dismiss()
+                    state.showPanel(DockItem.TIMELINE)
+                }, openMemory = {
                     dismiss()
                     host.openMemory()
                 }, flipCanvas = { horizontal ->
@@ -154,7 +158,7 @@ private fun drawingDuration(seconds: Long): String {
 @Composable
 private fun StudioCanvasPage(
     state: StudioState, info: GearInfo?, execute: (Command) -> Unit,
-    openMemory: () -> Unit, flipCanvas: (Boolean) -> Unit, edit: (LayerEdit) -> Unit,
+    openTimeline: () -> Unit, openMemory: () -> Unit, flipCanvas: (Boolean) -> Unit, edit: (LayerEdit) -> Unit,
 ) {
     val doc = state.document
     @Composable
@@ -204,6 +208,12 @@ private fun StudioCanvasPage(
         }
         Row(Modifier.fillMaxWidth()) {
             action(Res.drawable.ic_clock, Res.string.settings_auto_save_history, Command.Recovery)
+            if (state.animation.onEdit != null) {
+                CanvasActionTile(
+                    painterResource(Res.drawable.ic_play), stringResource(Res.string.timeline_panel), openTimeline,
+                    Modifier.weight(1f), enabled = !state.busy,
+                )
+            }
         }
     }
 }

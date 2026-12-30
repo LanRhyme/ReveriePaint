@@ -33,6 +33,10 @@ internal fun StudioDocument.canEdit(index: Int): Boolean {
 /** Only a drawing attempt should show a notice. Selecting, measuring and sampling remain available. */
 fun StudioState.canDraw(erase: Boolean = false, tool: StudioTool? = null): Boolean {
     val layer = document.current ?: return false
+    if (!layer.node.maskSelected && animation.beforeFirstKey(document)) {
+        actions.show(Res.string.timeline_before_first, Res.drawable.ic_clock)
+        return false
+    }
     if (document.editable && !(erase && layer.targetAlphaLocked)) return true
     // Use the actual input tool. A pending shape can commit while another tool is selected.
     val liquify = tool == StudioTool.Liquify && !erase

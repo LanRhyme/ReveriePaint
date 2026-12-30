@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.reverie.paint.document.RasterTimeline
+import com.reverie.paint.document.RasterTrack
+import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoTheme
+
+/** Only lay out the visible cells. Never size a Compose row to the entire million-frame time axis. */
+@Stable
+internal class TimelineWindow(val count: Int, current: Int) {
+    init {
+        require(count in 1..MAX_TIMELINE_TIME + 1)
+    }
+
+    private val limit = MAX_TIMELINE_TIME - count + 1
+    var first by mutableIntStateOf((current - count / 2).coerceIn(0, limit))
+        private set
+    val last get() = first + count - 1
+    private var remainder = 0f
+
+    fun reveal(time: Int) {
+        if (time !in first..last) {
+            first = (time - count / 2).coerceIn(0, limit)
+            remainder = 0f
+        }
+    }
+
+    fun page(forward: Boolean) {
+        first = (first + if (forward) count else -count).coerceIn(0, limit)
+        remainder = 0f
+    }
+
+    fun drag(delta: Float, width: Float): Float {
+        if (width <= 0f || !delta.isFinite() || (first == 0 && delta > 0f) || (first == limit && delta < 0f)) {
+            return 0f
+        }
+        val frames = remainder - delta / width
+        val steps = frames.toInt()
+        first += steps.coerceIn(-first, limit - first)
+        remainder = frames - steps
+        return delta
+    }
+}
+
+internal fun timelineTagTitle(tag: Int) = when (tag) {
+    1 -> Res.string.timeline_tag_key
+    2 -> Res.string.timeline_tag_breakdown
+    3 -> Res.string.timeline_tag_guide
+    else -> Res.string.timeline_tag_none
+}
+
+/** Preserve Android's key, breakdown and guide swatches across light and dark themes. */
+internal fun timelineTagColor(tag: Int, fallback: Color) = when (tag) {
+    1 -> Color(0xFFE55D42)
+    2 -> Color(0xFF3F77B0)
+    3 -> Color(0xFF4FA06B)
+    else -> fallback
+}
+
+@Composable
+internal fun TimelineGrid(
+    state: StudioState,
+    timeline: RasterTimeline,
+    tools: TimelineTools,
+    onLayer: (LayerEdit) -> Unit,
+    modifier: Modifier,
+) {
+    val document = state.document
+    val ready = state.timelineReady()
+    val tracks = remember(timeline.tracks) { timeline.tracks.associateBy { it.layer } }
+    val rows = remember(document.layers, tracks) {
+        document.layers.indices.reversed().filter { index ->
+            val layer = document.layers[index]
+            index in tracks || (layer.node.paint && !layer.node.hasText && !layer.isBackground)
+        }
+    }
+    val scroll = rememberLazyListState()
+    LaunchedEffect(document.active, rows) {
+        val index = rows.indexOf(document.active)
+        if (index >= 0 && scroll.layoutInfo.visibleItemsInfo.none { it.index == index }) {
+            scroll.requestScrollToItem(index)
+        }
+    }
+    fun select(index: Int) {
+        if (document === state.document && state.timelineReady()) onLayer(LayerEdit.Select(index))
+    }
+    val colors = RevoTheme.colors
+    BoxWithConstraints(modifier) {
+        val header = if (maxWidth >= 390.dp) 116.dp else minOf(84.dp, maxWidth * .42f)
+        val count = ((maxWidth - header) / 46.dp).toInt().coerceIn(1, 64)
+        val cellWidth = with(LocalDensity.current) { (maxWidth - header).toPx() / count }
+        val window = remember(count) { TimelineWindow(count, timeline.current) }
+        LaunchedEffect(window, timeline.current) { window.reveal(timeline.current) }
+        val pan = rememberScrollableState { window.drag(it, cellWidth) }
+        Column(Modifier.fillMaxSize().scrollable(pan, Orientation.Horizontal)) {
+            Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.width(header), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    ActionIcon(
+                        Icons.Rounded.ChevronLeft, stringResource(Res.string.timeline_earlier), window.first > 0,
+                    ) { window.page(false) }
+                    if (header >= 100.dp) {
+                        ActionIcon(Icons.Rounded.MyLocation, stringResource(Res.string.timeline_locate)) {
+                            window.reveal(timeline.current)
+                        }
+                    }
+                    ActionIcon(
+                        Icons.Rounded.ChevronRight, stringResource(Res.string.timeline_later),
+                        window.last < MAX_TIMELINE_TIME,
+                    ) { window.page(true) }
+                }
+                for (time in window.first..window.last) {
+                    val active = time == timeline.current
+                    val within = time in timeline.first..timeline.last
+                    val tint = if (active) colors.accent else if (within) colors.text else colors.subText
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight().background(
+                            if (active) colors.accent.copy(.19f) else if (within) colors.panelHi else Color.Transparent,
+                        ).clickable(enabled = ready && !active) {
+                            tools.dispatch(state, TimelineEdit.Seek(time))
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            (time + 1).toString(), color = tint, fontSize = 11.sp, maxLines = 1,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), state = scroll) {
+                items(rows.size, key = { document.layers[rows[it]].id }) { row ->
+                    val index = rows[row]
+                    val layer = document.layers[index]
+                    val track = tracks[index]
+                    val selected = document.active == index
+                    val background = if (selected) colors.accent.copy(.1f) else colors.panelHi.copy(.45f)
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 1.dp).height(31.dp).background(background),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            Modifier.width(header).fillMaxHeight().clickable(enabled = ready && !selected) {
+                                select(index)
+                            }.padding(horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                layer.name, Modifier.weight(1f), color = if (selected) colors.accent else colors.text,
+                                fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                            when {
+                                layer.locked -> Icon(Icons.Rounded.Lock, null, Modifier.size(14.dp), colors.subText)
+                                !layer.visible -> Icon(
+                                    Icons.Rounded.VisibilityOff, null, Modifier.size(14.dp), colors.subText,
+                                )
+                                track == null -> Icon(Icons.Rounded.Image, null, Modifier.size(14.dp), colors.subText)
+                            }
+                        }
+                        for (time in window.first..window.last) {
+                            ExposureCell(
+                                track, time, timeline.current == time, layer.name, ready, Modifier.weight(1f),
+                            ) {
+                                if (time == timeline.current) {
+                                    if (!selected) select(index)
+                                } else {
+                                    tools.dispatch(state, TimelineEdit.Seek(time, layer.id.takeUnless { selected }))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExposureCell(
+    track: RasterTrack?, time: Int, current: Boolean, layer: String, enabled: Boolean,
+    modifier: Modifier, seek: () -> Unit,
+) {
+    val colors = RevoTheme.colors
+    val key = track?.frameAt(time)
+    val starts = key?.time == time
+    val swatch = timelineTagColor(key?.tag ?: 0, colors.accent)
+    val description = when {
+        key == null -> stringResource(Res.string.timeline_time, time + 1)
+        starts -> stringResource(Res.string.timeline_key, time + 1)
+        else -> stringResource(Res.string.timeline_held, time + 1, key.time + 1)
+    }
+    val highlight = if (current) {
+        Modifier.background(colors.accent.copy(.14f)).border(1.dp, colors.accent)
+    } else Modifier
+    Box(
+        modifier.fillMaxHeight().then(highlight).semantics { contentDescription = "$layer · $description" }
+            .clickable(enabled, onClick = seek),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (key != null) {
+            val beyondHold = time >= track.frames.last().time + track.lastHold
+            val line = if (starts) Modifier.fillMaxWidth(.5f).align(Alignment.CenterEnd) else Modifier.fillMaxWidth()
+            Box(line.height(3.dp).background(swatch.copy(if (beyondHold) .16f else .48f)))
+            if (starts) Box(Modifier.size(11.dp).background(swatch, CircleShape))
+        }
+    }
+}

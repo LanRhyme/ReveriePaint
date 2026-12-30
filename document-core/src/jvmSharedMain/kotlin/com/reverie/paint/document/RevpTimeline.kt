@@ -10,6 +10,12 @@ private const val MAX_FRAME_PIXELS = 256L * 1024 * 1024
 private const val MAX_EXPOSURES = 10_000
 private const val MAX_TIME = 1_000_000
 
+internal val desktopKeyframeFields = setOf("animated", "keyframes", "onionskin")
+private const val CUSTOM_RANGE = "desktopCustomRange"
+private val desktopAnimationFields = setOf(
+    "framerate", "playbackStart", "playbackEnd", CUSTOM_RANGE, "currentTime", "keyframeTags", "lastFrameHolds",
+)
+
 private fun JSONObject.frameInt(key: String, default: Int? = null): Int {
     if (!has(key) && default != null) return default
     return opt(key) as? Int ?: fail(ProjectIssue.DAMAGED)
@@ -27,12 +33,93 @@ private fun checkedTime(value: Int): Int {
     return value
 }
 
-private fun JSONObject.tags(maxLayers: Int): MutableMap<Pair<Int, Int>, Int> {
+private fun checkedHold(value: Int): Int {
+    valid(value > 0)
+    if (value > MAX_EXPOSURES) fail(ProjectIssue.LIMIT)
+    return value
+}
+
+private fun RasterDocument.addFrames(count: Int, size: Int): Int {
+    valid(size > 0)
+    if (size > MAX_REVP_KEYFRAMES - count) fail(ProjectIssue.LIMIT)
+    val total = count + size
+    if (width.toLong() * height > MAX_FRAME_PIXELS / total) fail(ProjectIssue.LIMIT)
+    return total
+}
+
+private fun RasterDocument.checkChannel(position: Int) {
+    val host = layers.getOrNull(position) ?: fail(ProjectIssue.FEATURES)
+    supported(!host.isBackground && host.node.paint && !host.node.hasText)
+}
+
+private fun List<RasterTrack>.playbackRange(custom: IntRange?): IntRange {
+    // The time and hold limits are checked before computing the inclusive final exposure.
+    val range = custom ?: AnimationPlaybackModel.computeAutoPlaybackRange(
+        associate { it.layer to it.frames.map(RasterKeyframe::time) },
+        associate { it.layer to it.lastHold }, fallbackLength = 1,
+    )
+    valid(range.first >= 0 && range.first <= range.last)
+    if (range.last > MAX_TIME || range.last.toLong() - range.first + 1 > MAX_EXPOSURES) fail(ProjectIssue.LIMIT)
+    return range
+}
+
+/** Recheck editor-owned lists and limits before opening any ZIP entry. No source paths are trusted. */
+internal fun RasterTimeline.forRevpSave(document: RasterDocument, useExistingPaper: Boolean): RasterTimeline {
+    supported(!ignoredAnnotations)
+    checkedTime(current)
+    valid(tracks.isNotEmpty())
+    val seen = mutableSetOf<Int>()
+    var count = 0
+    for (track in tracks) {
+        valid(seen.add(track.layer))
+        document.checkChannel(track.layer)
+        supported(!useExistingPaper || track.layer != 0)
+        checkedHold(track.lastHold)
+        count = document.addFrames(count, track.frames.size)
+        var previous = -1
+        for (key in track.frames) {
+            valid(checkedTime(key.time) > previous)
+            supported(key.tag in 0..3)
+            previous = key.time
+        }
+    }
+    val range = tracks.playbackRange(if (customRange) first..last else null)
+    return copy(first = range.first, last = range.last)
+}
+
+/** Use exactly the same physical row table as the XML tree, masks, layer snapshots and selections. */
+internal fun JSONObject.putRevpTimeline(indices: IntArray, timeline: RasterTimeline) {
+    val layers = getJSONArray("layers")
+    val tags = JSONArray()
+    val holds = JSONObject()
+    for (track in timeline.tracks) {
+        val row = indices[track.layer]
+        val times = JSONArray()
+        for (key in track.frames) {
+            times.put(key.time)
+            if (key.tag != 0) tags.put(JSONObject().put("layer", row).put("time", key.time).put("tag", key.tag))
+        }
+        layers.getJSONObject(row).put("animated", true).put("keyframes", times).put("onionskin", track.onion)
+        holds.put(row.toString(), track.lastHold)
+    }
+    put("animation", JSONObject().apply {
+        put("framerate", timeline.fps)
+        put("playbackStart", timeline.first)
+        put("playbackEnd", timeline.last)
+        put(CUSTOM_RANGE, timeline.customRange)
+        put("currentTime", timeline.current)
+        put("keyframeTags", tags)
+        put("lastFrameHolds", holds)
+    })
+}
+
+private fun JSONObject.tags(maxLayers: Int, desktop: Boolean): MutableMap<Pair<Int, Int>, Int> {
     val values = frameArray("keyframeTags") ?: return mutableMapOf()
     if (values.length() > MAX_REVP_KEYFRAMES) fail(ProjectIssue.LIMIT)
     val result = mutableMapOf<Pair<Int, Int>, Int>()
     for (index in 0 until values.length()) {
         val item = values.optJSONObject(index) ?: fail(ProjectIssue.DAMAGED)
+        if (desktop) supported(item.length() == 3)
         val key = item.frameInt("layer") to checkedTime(item.frameInt("time"))
         valid(key.first in 0 until maxLayers)
         val tag = item.frameInt("tag")
@@ -50,74 +137,66 @@ private fun JSONObject.holds(layerCount: Int): MutableMap<Int, Int> {
     for (key in values.keys()) {
         val layer = key.toIntOrNull() ?: fail(ProjectIssue.DAMAGED)
         valid(layer in 0 until layerCount && key == layer.toString())
-        val hold = values.frameInt(key)
-        valid(hold > 0)
-        if (hold > MAX_EXPOSURES) fail(ProjectIssue.LIMIT)
-        result[layer] = hold
+        result[layer] = checkedHold(values.frameInt(key))
     }
     return result
 }
 
-private fun JSONObject.range(tracks: List<RasterTrack>): IntRange {
-    val start = checkedTime(frameInt("playbackStart", 0))
-    val end = checkedTime(frameInt("playbackEnd", 0))
-    valid(start <= end)
-    // Android only restores a non-degenerate interval. The Krita engine initially reports
-    // 0..100 even for a two-frame animation. There is no persisted custom-range flag.
-    if (end > start && !(start == 0 && end == 100)) return start..end
-    return AnimationPlaybackModel.computeAutoPlaybackRange(
-        tracks.associate { it.layer to it.frames.map(RasterKeyframe::time) },
-        tracks.associate { it.layer to it.lastHold }, fallbackLength = 1,
-    )
-}
-
 /** Bind paths, holds and tags by physical row before flattening groups and attached mask nodes. */
 internal fun JSONObject.readRevpTimeline(
-    document: RasterDocument, positions: IntArray, allowAnimation: Boolean, maxLayers: Int,
+    document: RasterDocument, positions: IntArray, allowAnimation: Boolean, maxLayers: Int, desktop: Boolean,
 ): RasterTimeline? {
     val animation = if (has("animation")) optJSONObject("animation") ?: fail(ProjectIssue.DAMAGED) else null
     val rows = getJSONArray("layers")
-    val tags = animation?.tags(maxLayers) ?: mutableMapOf()
-    val holds = animation?.holds(maxLayers) ?: mutableMapOf()
+    if (desktop) supported(animation != null && animation.keys().asSequence().toSet() == desktopAnimationFields)
+    // The synthetic paper can make the last physical row equal to the logical layer budget.
+    val rowLimit = if (desktop) positions.size else maxOf(maxLayers, positions.size)
+    val tags = animation?.tags(rowLimit, desktop) ?: mutableMapOf()
+    val holds = animation?.holds(rowLimit) ?: mutableMapOf()
     val tracks = mutableListOf<RasterTrack>()
     var count = 0
     for (row in positions.indices) {
         val layer = rows.getJSONObject(row)
         val animated = layer.frameFlag("animated")
         val times = layer.frameArray("keyframes")
+        if (desktop && !animated) valid(desktopKeyframeFields.none { layer.has(it) })
         if (!animated && (times == null || times.length() == 0)) continue
-        supported(allowAnimation && optString("appName") == "ReveriePaint")
+        supported(allowAnimation && (desktop || optString("appName") == "ReveriePaint"))
         val keys = times ?: fail(ProjectIssue.DAMAGED)
-        valid(animated && keys.length() > 0)
+        valid(animated)
         val position = positions[row]
-        val host = document.layers.getOrNull(position) ?: fail(ProjectIssue.FEATURES)
-        // A linked Android clone can import as a paint snapshot. It is never a paint channel.
-        supported(layer.frameInt("nodeType", 0) == 0 && !host.isBackground && host.node.paint && !host.node.hasText)
-        if (keys.length() > MAX_REVP_KEYFRAMES - count) fail(ProjectIssue.LIMIT)
-        count += keys.length()
-        if (document.width.toLong() * document.height > MAX_FRAME_PIXELS / count) fail(ProjectIssue.LIMIT)
+        // An imported Android clone can look like a paint snapshot. It is never a paint channel.
+        supported(row > 0 && layer.frameInt("nodeType", 0) == 0)
+        document.checkChannel(position)
+        count = document.addFrames(count, keys.length())
         var previous = -1
         val frames = List(keys.length()) { index ->
             val time = checkedTime(keys.opt(index) as? Int ?: fail(ProjectIssue.DAMAGED))
             valid(time > previous)
             previous = time
-            val path = "frame_" + row.toString().padStart(3, '0') + "_" + time.toString().padStart(5, '0') + ".png"
-            RasterKeyframe(time, path, tags.remove(row to time) ?: 0)
+            RasterKeyframe(time, revpFramePath(row, time), tags.remove(row to time) ?: 0)
         }
+        if (desktop) valid(row in holds)
         tracks.add(RasterTrack(position, frames, holds.remove(row) ?: 1, layer.frameFlag("onionskin")))
     }
     // Android writes both annotation tables verbatim, even after a channel or key is deleted.
     // A read-only preview can skip stale entries. Never infer a replacement layer by name.
     val orphaned = tags.isNotEmpty() || holds.isNotEmpty()
     if (tracks.isEmpty()) {
-        supported(!orphaned)
+        supported(!desktop && !orphaned)
         return null
     }
     if (animation == null) fail(ProjectIssue.DAMAGED)
+    if (desktop) valid(!orphaned)
     val fps = animation.frameInt("framerate")
     valid(fps in 1..240)
-    val range = animation.range(tracks)
-    if (range.last > MAX_TIME || range.last.toLong() - range.first + 1 > MAX_EXPOSURES) fail(ProjectIssue.LIMIT)
+    val start = checkedTime(animation.frameInt("playbackStart", 0))
+    val end = checkedTime(animation.frameInt("playbackEnd", 0))
+    valid(start <= end)
+    // Android does not persist a custom-range flag. Its engine initially reports 0..100.
+    val custom = if (desktop) animation.frameFlag(CUSTOM_RANGE) else end > start && !(start == 0 && end == 100)
+    val range = tracks.playbackRange(if (custom) start..end else null)
+    if (desktop) valid(range.first == start && range.last == end)
     val current = checkedTime(animation.frameInt("currentTime", 0))
-    return RasterTimeline(fps, range.first, range.last, current, tracks, orphaned)
+    return RasterTimeline(fps, range.first, range.last, current, tracks, orphaned, custom)
 }

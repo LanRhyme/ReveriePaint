@@ -21,7 +21,11 @@ import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.OpenedDocument
+import com.reverie.paint.desktop.files.ProjectTimeline
+import com.reverie.paint.desktop.files.exportProjectTimeline
+import com.reverie.paint.desktop.files.previewProjectTimeline
 import com.reverie.paint.desktop.files.TimelineCancelled
+import com.reverie.paint.document.RasterTimeline
 import com.reverie.paint.desktop.files.TimelineSource
 import com.reverie.paint.desktop.files.TimelineTask
 import com.reverie.paint.desktop.files.exportTimeline
@@ -34,6 +38,7 @@ import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.document.nextLayerNumber
 import com.reverie.paint.model.AnimationPlaybackMode
+import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.AuthorProfile
 import com.reverie.paint.model.AssistedDrawingGeometry
 import com.reverie.paint.model.BrushSmoothing
@@ -130,6 +135,7 @@ internal class DesktopSession(
     private var workerGradient: GradientPreview? = null
     private val previews = DesktopBrushPreviews(engine) { inStroke }
     private var workerDocument: StudioDocument? = null
+    private var workerTimeline: RasterTimeline? = null
     private var workerRevision = 0L
     // UI thread. Equal outlines can hide different coverage, and a repaint need not change the mask.
     private var publishedSelectionRevision = 0L
@@ -211,6 +217,7 @@ internal class DesktopSession(
 
     init {
         Runtime.getRuntime().addShutdownHook(shutdownHook)
+        state.animation.onEdit = ::editTimeline
         val pixel = IntArray(1)
         state.referenceCanvasColorAt = { x, y ->
             val found = opacity.frames.sample(x, y, pixel) || frames.sample(x, y, pixel)
@@ -441,6 +448,7 @@ internal class DesktopSession(
             publishedSelectionRevision = 0L
             state.transformSelectionPending = false
             publishedDocument = null
+            state.animation.timeline = null
             state.document = StudioDocument(0, 0, emptyList(), -1, false, false, false)
             state.layerComps = LayerComps()
             state.pigmentMixing = false
@@ -696,6 +704,13 @@ internal class DesktopSession(
             autoSave.changed(stroke)
         }
         val version = stats.version(info.revision)
+        val timeline = Core.timeline()
+        // Time changes can switch the pixels without changing the editable document revision.
+        val oldTimeline = workerTimeline
+        if (oldTimeline != null && timeline != null && oldTimeline.current != timeline.current &&
+            timeline.tracks.any { it.frameAt(oldTimeline.current) != it.frameAt(timeline.current) }
+        ) layers.clear()
+        workerTimeline = timeline
         val doc = snapshot(info, version, reset, stroke, strokeTargets)
         val selectionRevision = Core.selectionRevision()
         val selectionImage = selectionMasks.committed(doc, selectionRevision, reset)
@@ -705,8 +720,11 @@ internal class DesktopSession(
         workerRevision = info.revision
         if (!doc.modified && checkpointVersion != null) clearRecovery()
         val checkpointIsCurrent = version == checkpointVersion
-        val view = if (reset) display.settings.copy(mode = FrameMode.ALL, solo = null)
-            else display.settings.normalized(doc)
+        val view = when {
+            timeline != null && (reset || oldTimeline == null) -> FrameDisplay()
+            reset -> display.settings.copy(mode = FrameMode.ALL, solo = null)
+            else -> display.settings.normalized(doc)
+        }
         val tiles = display.update(doc, view, reset)
         publish {
             if (reset) {
@@ -730,7 +748,9 @@ internal class DesktopSession(
             publishedSelectionRevision = selectionRevision
             state.selectionMaskImage = selectionImage
             publishedDocument = doc
+            state.animation.timeline = timeline
             state.document = doc
+            if (reset && timeline != null) state.showPanel(DockItem.TIMELINE)
             state.pigmentMixing = version.pigmentMixing
             state.layerComps = version.layerComps
             if (reset) {
@@ -830,11 +850,20 @@ internal class DesktopSession(
 
     fun create(
         width: Int, height: Int, transparent: Boolean = false, dpi: Int = 300,
-        pigmentMixing: Boolean = false, entrance: CanvasEntrance = CanvasEntrance.QuickCreate, done: () -> Unit = {},
+        pigmentMixing: Boolean = false, entrance: CanvasEntrance = CanvasEntrance.QuickCreate,
+        animation: Boolean = false, done: () -> Unit = {},
     ) = submit(true, leave = true, loading = PendingCanvas(entrance)) {
         val metadata = RasterMetadata(dpi = dpi, pigmentMixing = pigmentMixing.takeIf { it })
         check(Core.newDocument(width, height, if (transparent) 0 else -1, "$layerLabel 1", backgroundLabel))
         if (pigmentMixing) check(Core.setPigmentMixing(true))
+        if (animation) {
+            // Initialize the first drawing as a key without leaving a synthetic undo step.
+            val initial = Core.info()
+            val id = initial.layers[initial.active].id
+            check(Core.editTimeline(initial.revision, id, TimelineAction.Enable.code, 0, 0))
+            val ready = Core.info()
+            if (ready.canUndo) check(Core.clearUndoHistory(ready.undoCount, ready.redoCount))
+        }
         references.detach()
         clearRecovery(includeRestored = true)
         val revision = Core.info().revision
@@ -859,7 +888,10 @@ internal class DesktopSession(
     fun restoreSnapshot(snapshot: FileVersion, done: () -> Unit) =
         submit(true, leave = true, loading = PendingCanvas(CanvasEntrance.DirectOpen)) {
             recovery.requireSnapshot(snapshot)
-            val metadata = DocumentFiles.load(snapshot.path.toFile()).metadata
+            val loaded = runTimelineTask { task ->
+                openForDisplay(snapshot, task, recovery = true)
+            } ?: return@submit
+            val metadata = (loaded as? OpenedDocument)?.metadata ?: throw FileFailure(FileError.RECOVERY, null)
             val revision = Core.info().revision
             stats.load(metadata, revision)
             savedVersion = null
@@ -876,7 +908,8 @@ internal class DesktopSession(
     fun open(
         file: File, restore: Boolean = false, asTemplate: Boolean = false,
         imagePigmentMixing: Boolean = false, gallery: CanvasCard? = null,
-        expected: FileVersion? = null, onTimeline: ((TimelineSource) -> Unit)? = null, done: () -> Unit = {},
+        expected: FileVersion? = null, onTimeline: ((TimelineSource) -> Unit)? = null,
+        editCopy: TimelineSource? = null, done: () -> Unit = {},
     ) = submit(true, leave = true, loading = when {
         asTemplate -> PendingCanvas(CanvasEntrance.Import)
         restore || gallery == null -> PendingCanvas(CanvasEntrance.DirectOpen)
@@ -888,16 +921,17 @@ internal class DesktopSession(
             if (expected == null) recovery.requireOffered(file) else recovery.requireOffered(expected)
         }
         val independent = restore || asTemplate
-        val opened = if (!independent && onTimeline != null && file.extension.equals("revp", true)) {
-            runTimelineTask { task -> openForDisplay(beforeOpen, task) } ?: return@submit
+        val opened = if (!asTemplate && file.extension.equals("revp", true)) {
+            runTimelineTask { task -> openForDisplay(beforeOpen, task, editCopy, restore) } ?: return@submit
         } else DocumentFiles.load(file)
         val (writable, metadata, importedClonePixels) = when (opened) {
             is TimelineSource -> {
+                if (onTimeline == null) throw FileFailure(FileError.FEATURES, null)
                 publish {
                     pendingCanvas = null
                     state.busy = false
                     rememberFile(file)
-                    checkNotNull(onTimeline)(opened)
+                    onTimeline(opened)
                 }
                 return@submit
             }
@@ -952,6 +986,35 @@ internal class DesktopSession(
             state.flipbook.display = next
             state.busy = false
             done()
+        }
+    }
+
+    fun editTimeline(change: TimelineEdit) {
+        val doc = publishedDocument ?: return
+        if (drawing || state.busy || state.transformSelectionPending || state.lasso.active) return
+        val target = (change as? TimelineEdit.Seek)?.layerId
+        edit(exclusive = change !is TimelineEdit.Seek, selecting = target != null) {
+            when (change) {
+                is TimelineEdit.Seek -> {
+                    val index = target?.let { id -> workerDocument?.layers?.indexOfFirst { it.id == id } }
+                    (index == null || index >= 0) && Core.seekTimeline(change.time) &&
+                        (index == null || Core.selectLayer(index))
+                }
+                is TimelineEdit.Key -> doc === workerDocument && Core.editTimeline(
+                    workerRevision, change.layerId, change.action.code, change.time, change.value,
+                )
+                is TimelineEdit.Settings -> doc === workerDocument && Core.setTimelineSettings(
+                    workerRevision, change.fps, change.first, change.last, change.custom,
+                )
+            }
+        }
+    }
+
+    fun previewTimeline(done: (ProjectTimeline) -> Unit) = submit(true) {
+        val preview = runTimelineTask(::previewProjectTimeline) ?: return@submit
+        publish {
+            state.busy = false
+            done(preview)
         }
     }
 
@@ -1051,6 +1114,16 @@ internal class DesktopSession(
         publish { state.busy = false }
     }
 
+    fun writeProjectTimeline(
+        source: ProjectTimeline, destination: FileVersion, mode: AnimationPlaybackMode, fps: Int,
+    ) = submit(true) {
+        runTimelineTask { task ->
+            exportProjectTimeline(source, destination, mode, fps, task)
+        } ?: return@submit
+        creationStats?.recordExport()
+        publish { state.busy = false }
+    }
+
     fun writeFrames(file: File, preview: Flipbook, destination: FileVersion? = null) {
         val speed = state.flipbook.fps
         val mode = state.flipbook.mode
@@ -1095,13 +1168,13 @@ internal class DesktopSession(
                 }
             } else {
                 val sameTarget = savedFile?.path?.normalize() == file.toPath().toAbsolutePath().normalize()
-                val credit = sourceAuthor?.takeIf { sameTarget } ?: activeCredit
+                val credit = sourceAuthor?.takeIf { sameTarget || workerTimeline != null } ?: activeCredit
                 val metadata = stats.snapshot().copy(author = credit)
                 val report = try {
                     DocumentFiles.saveProjectWithReport(file, savedFile, metadata, destination)
                 } catch (failure: FileFailure) {
                     // The REVP encoder can only discover these limits while reading the actual layer data.
-                    if (onOraRequired == null ||
+                    if (workerTimeline != null || onOraRequired == null ||
                         (failure.issue != FileError.REVP_MASK && failure.issue != FileError.REVP_LIMIT)
                     ) throw failure
                     publish {
@@ -1811,9 +1884,13 @@ internal class DesktopSession(
     ) {
         when (command) {
             Command.FirstFrame, Command.LastFrame, Command.PreviousFrame, Command.NextFrame -> {
-                val doc = checkNotNull(workerDocument)
-                val next = display.settings.destination(doc, command)
-                next == null || Core.selectLayer(next)
+                val timeline = workerTimeline
+                if (timeline != null) {
+                    state.animation.destination(command, timeline)?.let(Core::seekTimeline) ?: true
+                } else {
+                    val next = display.settings.destination(checkNotNull(workerDocument), command)
+                    next == null || Core.selectLayer(next)
+                }
             }
             Command.SelectAllCanvas -> Core.info().run { Core.setSelection(0, 0, width, height) }
             Command.Deselect -> Core.deselect()
@@ -2695,6 +2772,7 @@ internal class DesktopSession(
         if (workerDocument == null) return
         Core.closeDocument()
         workerDocument = null
+        workerTimeline = null
         display.clear()
         layers.clear()
         savedSelections.clear()
@@ -2740,6 +2818,7 @@ internal class DesktopSession(
         state.cancelLayerCompExport = null
         state.layerCompProgress = null
         state.layerCompPreview = null
+        state.animation.onEdit = null
         state.mixing.dispatch = null
         state.history.scrubTo = null
         state.history.activity = {}

@@ -19,8 +19,10 @@ internal val AnimationPlaybackMode.title get() = when (this) {
 }
 
 fun StudioState.cyclePlaybackMode() {
-    flipbook.mode = flipbook.mode.nextMode()
-    actions.show(flipbook.mode.title, Res.drawable.ic_clock)
+    val project = animation.timeline != null
+    val mode = (if (project) animation.mode else flipbook.mode).nextMode()
+    if (project) animation.mode = mode else flipbook.mode = mode
+    actions.show(mode.title, Res.drawable.ic_clock)
 }
 
 /** Layer indices are bottom-first. A pinned bottom layer remains beneath every frame. */

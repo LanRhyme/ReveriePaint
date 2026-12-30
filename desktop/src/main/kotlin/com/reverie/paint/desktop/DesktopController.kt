@@ -13,6 +13,7 @@ import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.TimelineSource
+import com.reverie.paint.desktop.files.ProjectTimeline
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.desktop.files.stampExtensions
 import com.reverie.paint.desktop.files.suggestedPngName
@@ -83,6 +84,7 @@ internal sealed interface Modal {
     ) : CanvasEdit
     data class Preview(val book: Flipbook) : Modal
     data class Timeline(val source: TimelineSource) : Modal
+    data class Playback(val source: ProjectTimeline, val autoPlay: Boolean) : Modal
     data class ImportLayer(val file: File) : Modal
     data object Layouts : Modal
     data class StartupRecovery(val draft: RecoveryStore.Draft) : Modal
@@ -103,17 +105,22 @@ private val StudioState.canSaveRevp
     get() = document.layers.all { it.node.revpCompatible }
 
 internal fun StudioState.pickerExtensions(command: Command, format: String? = null): List<String> = when (command) {
-    Command.Recovery -> listOf("ora")
+    Command.Recovery -> listOf(if (format.equals("revp", true)) "revp" else "ora")
     Command.Animation -> listOf("gif", "zip")
     Command.ImportLayer -> DocumentFiles.imageExtensions
     Command.Open -> DocumentFiles.openExtensions
     Command.Export -> {
         val available = DocumentFiles.exportExtensions.filter {
-            it in DocumentFiles.flatExportExtensions || document.canExportLayered(it, savedSelections.items)
+            it in DocumentFiles.flatExportExtensions ||
+                (animation.timeline == null && document.canExportLayered(it, savedSelections.items))
         }
         exportExtensions(available, format)
     }
-    else -> if (canSaveRevp && format != "ora") DocumentFiles.projectExtensions else listOf("ora")
+    else -> when {
+        animation.timeline != null -> listOf("revp")
+        canSaveRevp && format != "ora" -> DocumentFiles.projectExtensions
+        else -> listOf("ora")
+    }
 }
 
 /** Keep completed imports in the library, but only update the tool that opened the picker. */
@@ -490,7 +497,11 @@ internal class DesktopController(
             Command.Recent -> modal = Modal.Recent
             Command.Properties -> session.properties { modal = Modal.Properties(it) }
             Command.ImportLayer -> choose(command) { modal = Modal.ImportLayer(it) }
-            Command.Animation, Command.PlayPause -> session.previewFrames { modal = Modal.Preview(it) }
+            Command.Animation, Command.PlayPause -> if (state.animation.timeline != null) {
+                session.previewTimeline { modal = Modal.Playback(it, command == Command.PlayPause) }
+            } else {
+                session.previewFrames { modal = Modal.Preview(it) }
+            }
             Command.CyclePlayback -> state.cyclePlaybackMode()
             Command.Reference -> if (!state.reference.loading) modal = Modal.ReferenceAlbum(state.reference)
             Command.Guides -> state.guidePanelOpen = !state.guidePanelOpen
@@ -704,7 +715,7 @@ internal class DesktopController(
 
     fun copyHistory(dialog: Modal.Recovery, version: FileVersion, suggestedName: String) {
         if (!canUseHistory(dialog, version)) return
-        chooseDestination(Command.Recovery, suggestedName = suggestedName) { destination ->
+        chooseDestination(Command.Recovery, version.path.toFile().extension, suggestedName) { destination ->
             copyHistoryTo(dialog, version, destination)
         }
     }
@@ -761,7 +772,8 @@ internal class DesktopController(
     fun save(forceNew: Boolean = false, export: Boolean = false, format: String? = null, done: () -> Unit = {}) {
         val current = session.target
         val needsOra = current?.extension.equals("revp", true) && !state.canSaveRevp
-        if (current != null && !needsOra && !forceNew && !export) {
+        val needsTimeline = state.animation.timeline != null && !current?.extension.equals("revp", true)
+        if (current != null && !needsOra && !needsTimeline && !forceNew && !export) {
             writeFile(current, export = false, destination = null, done)
             return
         }
@@ -783,15 +795,19 @@ internal class DesktopController(
 
     internal fun saveTo(destination: FileVersion, export: Boolean, done: () -> Unit = {}) {
         val file = destination.path.toFile()
-        val issue = when (file.extension.lowercase()) {
+        val extension = file.extension.lowercase()
+        val issue = when (extension) {
             "revp" -> if (!state.canSaveRevp) Res.string.tree_ora_only else null
+            "ora" -> if (state.animation.timeline != null) Res.string.timeline_revp_only else null
             "kra" -> when {
+                state.animation.timeline != null -> Res.string.timeline_revp_only
                 !state.document.canExportLayered("kra", state.savedSelections.items) ->
                     Res.string.tree_kra_unsupported
                 destination.hasData -> Res.string.kra_new_file
                 else -> null
             }
             "psd" -> when {
+                state.animation.timeline != null -> Res.string.timeline_revp_only
                 !state.document.canExportLayered("psd", state.savedSelections.items) ->
                     Res.string.tree_psd_unsupported
                 export && destination.hasData -> Res.string.psd_new_file
@@ -855,6 +871,20 @@ internal class DesktopController(
 
     fun previewTimeline(source: TimelineSource) {
         modal = Modal.Timeline(source)
+    }
+
+    fun editTimelineCopy(preview: Modal.Timeline) {
+        if (modal !== preview || state.busy || !preview.source.canEditCopy) return
+        modal = null
+        val version = preview.source.version
+        session.open(version.path.toFile(), expected = version, editCopy = preview.source)
+    }
+
+    fun exportProjectTimeline(preview: Modal.Playback, mode: AnimationPlaybackMode, fps: Int) {
+        val name = session.source?.nameWithoutExtension?.let { "$it.gif" }
+        chooseAnimationTarget(name) { destination ->
+            session.writeProjectTimeline(preview.source, destination, mode, fps)
+        }
     }
 
     fun exportTimeline(preview: Modal.Timeline, mode: AnimationPlaybackMode, fps: Int) {

@@ -610,5 +610,134 @@ class RecoveryStoreTest {
         assertEquals(listOf(other), directory.walkTopDown().filter { it.extension == "ora" }.toList())
     }
 
+    @Test
+    fun mixedSnapshotsShareOneLeaseAndKeepTheirPublicationOrderAcrossFormats() {
+        val root = directory.resolve("mixed")
+        assertTrue(Core.newDocument(20, 14))
+        RecoveryStore(root).use { reader ->
+            val retained = RecoveryStore(root).use { writer ->
+                // Select each container explicitly so this test needs no timeline editing commands.
+                for (number in 1..6) {
+                    writer.checkpoint(
+                        RasterMetadata(strokeCount = number), maxSnapshots = 5, animated = number % 2 == 0,
+                    )
+                }
+                assertTrue(reader.history().isEmpty())
+                val all = writer.snapshots()
+                assertEquals(listOf(6, 5, 4, 3, 2), all.map { readRecoveryPreview(it)?.strokes })
+                assertEquals(listOf("revp", "ora", "revp", "ora", "revp"), all.map { it.path.toFile().extension })
+                assertEquals(1, all.map { it.path.parent }.distinct().size)
+                writer.retainSnapshots(3)
+                assertEquals(all.take(3), writer.snapshots())
+                for (expired in all.drop(3)) {
+                    assertFalse(Files.exists(expired.path))
+                    assertFailsWith<IOException> { writer.requireSnapshot(expired) }
+                }
+                val latest = all.first()
+                val wrongType = directory.resolve("wrong.ora")
+                assertEquals(FileError.EXTENSION, assertFailsWith<FileFailure> {
+                    writer.copySnapshot(latest, FileVersion.observe(wrongType))
+                }.issue)
+                assertFalse(wrongType.exists())
+                assertFailsWith<IOException> {
+                    writer.copySnapshot(latest, FileVersion.observe(root.resolve("inside.revp")))
+                }
+                val output = directory.resolve("latest.REVP")
+                writer.copySnapshot(latest, FileVersion.observe(output))
+                assertContentEquals(Files.readAllBytes(latest.path), output.readBytes())
+                writer.snapshots().map { it.path }
+            }
+            // Force the same timestamp to exercise the cross-format sequence tie-break.
+            retained.forEach { Files.setLastModifiedTime(it, FileTime.fromMillis(20_000)) }
+            val offered = reader.history()
+            assertEquals(retained, offered.map { it.path })
+            reader.clearHistory(offered, emptyList())
+            assertTrue(reader.history().isEmpty())
+        }
+    }
+
+    @Test
+    fun switchingSingleSlotFormatProtectsTheLastCheckpointUntilPublicationSucceeds() {
+        assertTrue(Core.newDocument(7, 5))
+        RecoveryStore(directory).use { writer ->
+            writer.checkpoint(animated = false)
+            for (animated in listOf(true, false)) {
+                val before = writer.snapshots().single()
+                val content = Files.readAllBytes(before.path)
+                val target = before.path.resolveSibling(if (animated) "work.revp" else "work.ora").toFile()
+                target.writeText("foreign file")
+                assertEquals(FileError.CHANGED, assertFailsWith<FileFailure> {
+                    writer.checkpoint(animated = animated)
+                }.issue)
+                assertEquals("foreign file", target.readText())
+                writer.requireSnapshot(before)
+                assertContentEquals(content, Files.readAllBytes(before.path))
+
+                assertTrue(target.delete())
+                writer.checkpoint(animated = animated)
+                val replacement = writer.snapshots().single()
+                assertEquals(target, replacement.path.toFile())
+                assertFalse(Files.exists(before.path))
+                assertFailsWith<IOException> { writer.requireSnapshot(before) }
+                writer.checkpoint(RasterMetadata(strokeCount = 42), animated = animated)
+                val latest = writer.snapshots().single()
+                assertEquals(replacement.path, latest.path)
+                assertFailsWith<IOException> { writer.requireSnapshot(replacement) }
+                assertEquals(42, readRecoveryPreview(latest)?.strokes)
+            }
+        }
+    }
+
+    @Test
+    fun abandonedAnimatedDraftKeepsEveryKeyOnCopyAndCannotBeConfusedWithAStaticSnapshot() {
+        val root = directory.resolve("timeline")
+        assertTrue(Core.newDocument(12, 8))
+        val paths = RecoveryStore(root).use { writer ->
+            writer.checkpoint(animated = true)
+            writer.checkpoint(maxSnapshots = 3, animated = false)
+            writer.checkpoint(maxSnapshots = 3, animated = true)
+            writer.snapshots().map { it.path }
+        }
+        val (latest, _, single) = paths
+        // Exercise a genuine multi-track archive after its producer has released the session.
+        writeAndroidTimeline(latest.toFile())
+        writeAndroidTimeline(single.toFile(), width = 5)
+        val bytes = Files.readAllBytes(latest)
+        paths.forEach { Files.setLastModifiedTime(it, FileTime.fromMillis(30_000)) }
+        val unrelated = latest.resolveSibling("work-1.revp").toFile().apply { writeText("unrelated") }
+        RecoveryStore(root).use { reader ->
+            assertEquals(latest.toFile(), reader.startupDraft()?.file)
+            val rows = reader.history()
+            assertEquals(paths, rows.map { it.path })
+            val draft = rows.first()
+            val preview = checkNotNull(readRecoveryPreview(draft))
+            assertEquals(2, preview.width)
+            assertTrue(preview.image != null)
+            assertEquals(5, readRecoveryPreview(rows.last())?.width)
+            assertFailsWith<IOException> {
+                reader.copySnapshot(draft, FileVersion.observe(directory.resolve("wrong.ora")))
+            }
+            val exported = directory.resolve("recovered.revp")
+            reader.copySnapshot(draft, FileVersion.observe(exported))
+            assertContentEquals(bytes, exported.readBytes())
+            assertEquals(3, archiveCodec.openRevp(exported).use {
+                archiveCodec.readRevpProject(it).timeline?.tracks?.size
+            })
+            checkGalleryDocument(exported)
+            assertEquals(12, Core.info().width)
+
+            val restored = latest.toFile()
+            val other = reader.history(restored)
+            assertEquals(paths.drop(1), other.map { it.path })
+            reader.clearHistory(other, emptyList(), restored)
+            reader.requireOffered(restored)
+            assertContentEquals(bytes, restored.readBytes())
+            reader.discard(restored)
+            assertFalse(restored.exists())
+            assertEquals("unrelated", unrelated.readText())
+            assertTrue(reader.history().isEmpty())
+        }
+    }
+
     private fun snapshots() = directory.walkTopDown().filter { it.name == "work.ora" }.toList()
 }

@@ -42,9 +42,24 @@ internal fun StudioTimeline(
     onDisplay: (FrameDisplay) -> Unit,
 ) {
     val doc = state.document
+    val timeline = state.animation.timeline
+    if (timeline != null) {
+        StudioTimelineEditor(state, timeline, execute, onLayer)
+        return
+    }
     if (!doc.independentFrames) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text(stringResource(Res.string.tree_no_frames), Modifier.padding(12.dp), color = RevoTheme.colors.subText)
+            if (state.animation.onEdit != null) {
+                AnimateLayerButton(state)
+                val help = if (state.document.current?.node?.paint == true) Res.string.timeline_enable_hint
+                    else Res.string.timeline_select_paint
+                Text(stringResource(help), Modifier.padding(12.dp), color = RevoTheme.colors.subText)
+            } else {
+                Text(
+                    stringResource(Res.string.tree_no_frames), Modifier.padding(12.dp),
+                    color = RevoTheme.colors.subText,
+                )
+            }
             StudioCompositionGuides(state)
         }
         return
@@ -70,6 +85,7 @@ internal fun StudioTimeline(
             ActionIcon(
                 Icons.Rounded.PlayCircle, stringResource(Res.string.flipbook_open), state.available(Command.Animation),
             ) { execute(Command.Animation) }
+            if (state.animation.onEdit != null) AnimateLayerButton(state)
             ActionIcon(Icons.Rounded.Add, stringResource(Command.AddLayer.title), state.available(Command.AddLayer)) {
                 execute(Command.AddLayer)
             }
@@ -163,16 +179,27 @@ fun TimelinePreviewDialog(
     preview: TimelinePreview,
     onDismiss: () -> Unit,
     onFrameSettled: (() -> Unit)? = null,
+    isProject: Boolean = false,
+    autoPlay: Boolean = false,
+    onEditCopy: (() -> Unit)? = null,
     onExport: (mode: AnimationPlaybackMode, fps: Int) -> Unit,
 ) {
-    val playback = remember(preview) { TimelinePlayback(preview.timeline) }
+    val playback = remember(preview, isProject, autoPlay) {
+        TimelinePlayback(preview.timeline).apply {
+            if (isProject) options.mode = state.animation.mode
+            if (autoPlay) cursor.toggle(options.mode)
+        }
+    }
+    if (isProject) {
+        LaunchedEffect(playback.options.mode) { state.animation.mode = playback.options.mode }
+    }
     PlaybackDialog(
         state, preview.frames, playback.cursor, playback.options, onFrameSettled, onDismiss,
         export = {
             playback.cursor.pause()
             onExport(playback.options.mode, playback.options.fps)
         },
-        timeline = preview.timeline,
+        timeline = preview.timeline, isProject = isProject, editCopy = onEditCopy.takeUnless { isProject },
     )
 }
 
@@ -187,6 +214,8 @@ private fun PlaybackDialog(
     export: () -> Unit,
     reload: ((Boolean) -> Unit)? = null,
     timeline: RasterTimeline? = null,
+    isProject: Boolean = false,
+    editCopy: (() -> Unit)? = null,
 ) {
     val colors = RevoTheme.colors
     val focus = remember { FocusRequester() }
@@ -240,18 +269,25 @@ private fun PlaybackDialog(
                 Text(stringResource(Res.string.flipbook_help), color = colors.subText, fontSize = 12.sp)
                 Text(stringResource(Res.string.flipbook_format), color = colors.subText, fontSize = 12.sp)
             } else {
+                val info = if (isProject) Res.string.timeline_project else Res.string.timeline_preview_info
                 Text(
-                    stringResource(Res.string.timeline_preview_info, timeline.tracks.size),
+                    stringResource(info, timeline.tracks.size),
                     color = colors.subText, fontSize = 12.sp,
                 )
                 if (timeline.ignoredAnnotations) {
                     Text(stringResource(Res.string.timeline_preview_stale), color = colors.subText, fontSize = 12.sp)
                 }
                 Text(stringResource(Res.string.timeline_preview_export), color = colors.subText, fontSize = 12.sp)
+                if (editCopy != null) {
+                    Text(stringResource(Res.string.timeline_copy_hint), color = colors.subText, fontSize = 12.sp)
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            if (editCopy != null) {
+                RevoTextButton({ cursor.pause(); editCopy() }) { Text(stringResource(Res.string.timeline_edit_copy)) }
+            }
             RevoTextButton(dismiss) { Text(stringResource(Res.string.confirm)) }
             RevoButton(export) { Text(stringResource(Res.string.flipbook_export)) }
         }

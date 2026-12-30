@@ -14,6 +14,9 @@ import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.NodeAction
+import com.reverie.paint.document.RasterKeyframe
+import com.reverie.paint.document.RasterTimeline
+import com.reverie.paint.document.RasterTrack
 import com.reverie.paint.document.isSavedSelectionName
 import com.reverie.paint.document.isSelectionLabel
 import java.util.concurrent.atomic.AtomicReference
@@ -203,22 +206,73 @@ object ReverieCoreBridge {
         active: Int,
         masks: Array<IntArray?>,
         block: () -> Unit,
-    ): Boolean {
+    ): Boolean = withStagedTimeline {
+        if (!uploadDocument(width, height, layers, pixels, active, masks, emptyList(), emptyArray(), true)) {
+            return@withStagedTimeline false
+        }
+        block()
+        true
+    }
+
+    /** Retain the existing drawing and undo queue until the complete archive has been checked and closed. */
+    fun replaceTimeline(
+        width: Int, height: Int, layers: List<LayerInfo>, pixels: Array<IntArray>, active: Int,
+        masks: Array<IntArray?>, selections: List<StoredSelectionInfo>, selectionMasks: Array<ByteArray>,
+        timeline: RasterTimeline, read: (RasterKeyframe) -> IntArray, beforeInstall: () -> Unit = {},
+    ): Boolean = withStagedTimeline {
+        if (!uploadDocument(width, height, layers, pixels, active, masks, selections, selectionMasks, true)) {
+            return@withStagedTimeline false
+        }
+        for (track in timeline.tracks) for (key in track.frames) {
+            if (!stageTimelineKey(track.layer, key.time, key.tag, track.lastHold, track.onion, read(key))) {
+                return@withStagedTimeline false
+            }
+        }
+        beforeInstall()
+        installTimeline(timeline.fps, timeline.first, timeline.last, timeline.current, timeline.customRange)
+    }
+
+    private fun withStagedTimeline(block: () -> Boolean): Boolean {
         if (!timelineOwner.compareAndSet(null, Thread.currentThread())) return false
         try {
-            if (!uploadDocument(width, height, layers, pixels, active, masks, emptyList(), emptyArray(), true)) {
-                return false
-            }
-            try {
-                block()
-                return true
-            } finally {
-                releaseTimeline()
-            }
+            return block()
         } finally {
-            timelineOwner.set(null)
+            try {
+                releaseTimeline()
+            } finally {
+                timelineOwner.set(null)
+            }
         }
     }
+
+    /** Read one immutable header and per-track index. No bitmap data crosses JNI during a seek. */
+    fun timeline(): RasterTimeline? {
+        val raw = checkNotNull(timelineData())
+        if (raw.isEmpty()) return null
+        var offset = 5
+        val tracks = buildList {
+            while (offset < raw.size) {
+                val layer = raw[offset++]
+                val hold = raw[offset++]
+                val onion = raw[offset++] != 0
+                val count = raw[offset++]
+                val keys = List(count) { RasterKeyframe(raw[offset++], tag = raw[offset++]) }
+                add(RasterTrack(layer, keys, hold, onion))
+            }
+        }
+        return RasterTimeline(raw[0], raw[1], raw[2], raw[3], tracks, customRange = raw[4] != 0)
+    }
+
+    private external fun timelineData(): IntArray?
+    private external fun stageTimelineKey(
+        layer: Int, time: Int, tag: Int, hold: Int, onion: Boolean, argb: IntArray,
+    ): Boolean
+    private external fun installTimeline(fps: Int, first: Int, last: Int, current: Int, custom: Boolean): Boolean
+    external fun readTimelineKey(layer: Int, time: Int, argb: IntArray): Boolean
+    external fun seekTimeline(time: Int): Boolean
+    external fun editTimeline(revision: Long, layerId: Long, action: Int, time: Int, value: Int): Boolean
+    external fun setTimelineSettings(revision: Long, fps: Int, first: Int, last: Int, custom: Boolean): Boolean
+    external fun renderTimelineAt(time: Int, argb: IntArray, width: Int, height: Int): Boolean
 
     /** Atomically replace full paint planes and project the entire stack as straight ARGB. */
     fun renderTimelineFrame(

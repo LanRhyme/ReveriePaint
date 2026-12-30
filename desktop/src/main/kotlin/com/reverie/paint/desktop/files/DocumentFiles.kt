@@ -62,6 +62,8 @@ object DocumentFiles {
     ): SavedProject = fileIO(FileError.WRITE) {
         val format = format(file.extension.lowercase())
         val info = Core.info()
+        val timeline = Core.timeline()
+        if (timeline != null && format != RasterFormat.REVP) fail(FileError.ANIMATION_REVP)
         supported(format == RasterFormat.ORA || info.layers.all { it.node.revpCompatible })
         val expected = FileVersion.observe(file, destination)
         // A deleted destination may be recreated. A replacement that appears during encoding still wins.
@@ -72,7 +74,8 @@ object DocumentFiles {
         val existing = if (expected.hasData) {
             reading {
                 checkFileSize(file)
-                checkTarget(file, format)
+                val sameTarget = previous != null && previous.path.normalize() == expected.path.normalize()
+                checkTarget(file, format, allowTimeline = timeline != null && sameTarget)
             }
         } else null
         checkCanvas(info.width, info.height, info.planeCount)
@@ -81,7 +84,7 @@ object DocumentFiles {
         if (existing?.author != null && existing.author != properties.author) fail(FileError.SAVE_COPY)
         var maskDefaults = false
         val version = replace(expected) { stream ->
-            maskDefaults = ZipOutputStream(stream).use { zip -> writeProject(zip, format, info, properties) }
+            maskDefaults = ZipOutputStream(stream).use { zip -> writeProject(zip, format, info, properties, timeline) }
         }
         SavedProject(version, maskDefaults)
     }
@@ -91,6 +94,7 @@ object DocumentFiles {
 
     internal fun export(file: File, dpi: Int?, author: AuthorProfile?, destination: FileVersion?) {
         val ext = file.extension.lowercase()
+        if (ext in setOf("psd", "kra") && Core.timeline() != null) fail(FileError.ANIMATION_REVP)
         if (ext == "psd") return exportPsd(file, dpi, destination)
         if (ext == "kra") return exportKra(file, dpi, author, destination)
         if (ext !in flatExportExtensions) fail(FileError.EXTENSION)
@@ -153,7 +157,8 @@ internal fun supported(condition: Boolean) {
 }
 
 internal enum class FileError {
-    EXTENSION, DAMAGED, LIMIT, REVP_LIMIT, REVP_MASK, FEATURES, BRUSH_LIBRARY, PSD_FEATURES, KRA_FEATURES,
+    EXTENSION, DAMAGED, LIMIT, REVP_LIMIT, REVP_MASK, ANIMATION_REVP, FEATURES, BRUSH_LIBRARY,
+    PSD_FEATURES, KRA_FEATURES,
     SAVE_COPY, TRANSFER, WRITE, CHANGED, RECOVERY,
 }
 

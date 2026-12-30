@@ -139,7 +139,7 @@ void DesktopRaster::syncGraph(const Document &doc, std::shared_ptr<KritaGraph> &
 {
     // Opacity projections share the original revision. Check the override in both directions,
     // including when a preset needs the committed graph before the next display refresh.
-    if (cache && cache->state.revision == doc.revision &&
+    if (cache && cache->state.revision == doc.revision && cache->state.playhead() == doc.playhead() &&
         std::equal(doc.layers.begin(), doc.layers.end(), cache->state.layers.begin(), cache->state.layers.end(),
                    [](const Layer &a, const Layer &b) { return a.opacity == b.opacity; })) return;
     const bool rebuild = !cache || doc.width != cache->state.width || doc.height != cache->state.height ||

@@ -218,8 +218,24 @@ internal fun WorkspaceMenu(
                     }
                 }
                 for (command in commandGroups.getValue(section)) {
+                    val animation = command == Command.Animation
+                    if (animation && state.animation.onEdit != null) {
+                        val tools = TimelineTools(state.document, state.animation.timeline)
+                        if (tools.track == null) {
+                            RevoDropdownMenuItem(
+                                text = stringResource(Res.string.timeline_enable),
+                                enabled = state.timelineReady() && tools.enable() != null,
+                                onClick = {
+                                    open = false
+                                    if (tools.dispatch(state, tools.enable())) state.showPanel(DockItem.TIMELINE)
+                                },
+                            )
+                        }
+                    }
+                    val name = if (animation && state.animation.timeline != null) Res.string.timeline_preview
+                        else command.title
                     RevoDropdownMenuItem(
-                        text = stringResource(command.title), enabled = state.available(command),
+                        text = stringResource(name), enabled = state.available(command),
                         trailingIcon = {
                             Text(state.shortcuts.primary(command), color = RevoTheme.colors.subText, fontSize = 11.sp)
                         },

@@ -1824,6 +1824,98 @@ JNIEXPORT jbyteArray BRIDGE(encodeWebp)(JNIEnv *env, jobject)
     return ok ? result : nullptr;
 }
 
+// A compact immutable description. Bitmap transfers remain per key and never use a JNI object graph.
+// Empty represents a static document. Allocation failure must never be mistaken for a static document.
+JNIEXPORT jintArray BRIDGE(timelineData)(JNIEnv *env, jobject)
+{
+    const auto &doc = g_core.document();
+    if (!doc.animation) return env->NewIntArray(0);
+    const auto &a = *doc.animation;
+    jintArray result = nullptr;
+    const auto ok = edit([&] {
+        std::vector<jint> data{a.fps, a.first, a.last, a.current, a.custom ? 1 : 0};
+        for (int i = 0; i < int(doc.layers.size()); ++i) {
+            const auto &track = doc.layers[i].track;
+            if (!track) continue;
+            data.insert(data.end(), {i, track->lastHold, track->onion ? 1 : 0, int(track->keys.size())});
+            for (const auto &key : track->keys) {
+                data.push_back(key.time);
+                data.push_back(key.tag);
+            }
+        }
+        result = env->NewIntArray(jsize(data.size()));
+        if (!result) return false;
+        env->SetIntArrayRegion(result, 0, jsize(data.size()), data.data());
+        return !env->ExceptionCheck();
+    });
+    return ok ? result : nullptr;
+}
+
+JNIEXPORT jboolean BRIDGE(readTimelineKey)(JNIEnv *env, jobject, jint index, jint time, jintArray pixels)
+{
+    const auto &doc = g_core.document();
+    if (g_core.painting() || index < 0 || index >= int(doc.layers.size()) ||
+        !validBuffer(env, pixels, doc.width * doc.height)) return JNI_FALSE;
+    const auto &track = doc.layers[index].track;
+    const auto *key = track ? track->frameAt(time) : nullptr;
+    if (!key || key->time != time) return JNI_FALSE;
+    return edit([&] {
+        Pixel row[MaxSide];
+        for (int y = 0; y < doc.height; ++y) {
+            key->image->readRow(y, row);
+            env->SetIntArrayRegion(pixels, y * doc.width, doc.width, reinterpret_cast<const jint *>(row));
+            if (env->ExceptionCheck()) return false;
+        }
+        return true;
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(stageTimelineKey)(JNIEnv *env, jobject, jint index, jint time, jint tag,
+                                            jint hold, jboolean onion, jintArray pixels)
+{
+    return edit([&] {
+        const auto *doc = g_core.stagedTimeline();
+        return doc && g_core.stageTimelineKey(index, time, tag, hold, onion == JNI_TRUE,
+                                              importArgb(env, pixels, doc->width, doc->height));
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(installTimeline)(JNIEnv *, jobject, jint fps, jint first, jint last, jint current,
+                                          jboolean custom)
+{
+    return edit([&] { return g_core.installTimeline(fps, first, last, current, custom == JNI_TRUE); });
+}
+
+JNIEXPORT jboolean BRIDGE(seekTimeline)(JNIEnv *, jobject, jint time)
+{
+    return edit([&] { return g_core.seekTimeline(time); });
+}
+
+JNIEXPORT jboolean BRIDGE(editTimeline)(JNIEnv *, jobject, jlong revision, jlong layerId, jint action,
+                                       jint time, jint value)
+{
+    if (action < int(TimelineAction::Enable) || action > int(TimelineAction::Copy)) return JNI_FALSE;
+    return edit([&] { return g_core.editTimeline(revision, layerId, TimelineAction(action), time, value); });
+}
+
+JNIEXPORT jboolean BRIDGE(setTimelineSettings)(JNIEnv *, jobject, jlong revision, jint fps, jint first, jint last,
+                                              jboolean custom)
+{
+    return edit([&] { return g_core.setTimelineSettings(revision, fps, first, last, custom == JNI_TRUE); });
+}
+
+JNIEXPORT jboolean BRIDGE(renderTimelineAt)(JNIEnv *env, jobject, jint time, jintArray pixels, jint width, jint height)
+{
+    if (!validDimensions(width, height, 1) || !validBuffer(env, pixels, width * height)) return JNI_FALSE;
+    return edit([&] {
+        const auto write = [&](int y, const Pixel *row) {
+            env->SetIntArrayRegion(pixels, y * width, width, reinterpret_cast<const jint *>(row));
+            return !env->ExceptionCheck();
+        };
+        return g_core.renderTimelineAt(time, width, height, write);
+    });
+}
+
 JNIEXPORT void BRIDGE(releaseTimeline)(JNIEnv *, jobject)
 {
     g_core.releaseTimeline();

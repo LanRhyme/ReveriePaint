@@ -209,7 +209,7 @@ bool Document::resolveNodes(bool editing)
             return false;
         }
     }
-    if (!validDimensions(width, height, planeCount())) return false;
+    if (!fitsCanvas(width, height)) return false;
     structured |= maskCount > 0;
     // Only preceding siblings are eligible as bases. A nested group may itself be
     // clipped, so skip its children when linking its chain to the parent stack.
@@ -251,6 +251,15 @@ bool Document::resolveNodes(bool editing)
 }
 
 namespace {
+// A clone can refer to a keyframe outside the branch about to be flattened.
+bool animatedSource(const Document &doc, const Layer &layer)
+{
+    if (layer.track) return true;
+    if (layer.kind != LayerKind::Clone) return false;
+    const int source = doc.indexOf(layer.sourceId);
+    return source >= 0 && doc.layers[source].track;
+}
+
 // A new sibling inside an existing clipping chain must not become its new base.
 void inheritClipping(const Document &doc, int index, Layer &node)
 {
@@ -329,6 +338,7 @@ bool DesktopRaster::duplicateLayer(int index, std::u16string name, const std::ve
         copy.reference = copy.background = false;
         copy.uuid.clear();
         if (copy.mask) {
+            ++next.maskCount;
             copy.maskId = nextId++;
             copy.maskUuid.clear();
         }
@@ -338,7 +348,10 @@ bool DesktopRaster::duplicateLayer(int index, std::u16string name, const std::ve
             if (source >= first && source <= index) copy.sourceId = m_nextId + source - first;
         }
     }
-    if (!validPatternBudget(next) || !next.duplicateSelections(first, index)) return false;
+    // Unlike clones a duplicated branch can acquire independent copies of every key.
+    if (!next.updateTimelineRange() || !validPatternBudget(next) || !next.duplicateSelections(first, index)) {
+        return false;
+    }
     next.active = index + count;
     next.layers[next.active].name = std::move(name);
     commit(std::move(next));
@@ -358,7 +371,7 @@ bool DesktopRaster::editBranches(int anchor, const int *indices, int count, Node
     if (painting() || !hasLayer(anchor) || count < 0 || count > size || (!count && !group) ||
         name.size() > MaxNameLength || (count && !indices)) return false;
     if (!group && !remove && !inside && action != NodeAction::MoveAbove && action != NodeAction::MoveBelow) return false;
-    if (group && !validDimensions(m_current.width, m_current.height, m_current.planeCount() + 1)) return false;
+    if (group && !m_current.fitsCanvas(m_current.width, m_current.height, 1)) return false;
     const auto &layers = m_current.layers;
     std::array<bool, MaxLayers> chosen{};
     for (int k = 0; k < count; ++k) {
@@ -466,7 +479,7 @@ bool DesktopRaster::prepareAdjustment(Document &next, int index, NodeAction acti
         const bool child = group && action == NodeAction::AddAdjustment;
         if (!m_current.unlocked(child ? index : m_current.parentOf(index)) ||
             (child && selected.depth >= MaxDepth) ||
-            !validDimensions(m_current.width, m_current.height, m_current.planeCount() + 1)) return false;
+            !m_current.fitsCanvas(m_current.width, m_current.height, 1)) return false;
         next = m_current;
         if (original) return true;
         next.active = index + int(!child);
@@ -543,7 +556,7 @@ bool DesktopRaster::flattenGroup(int index)
     for (int i = 0; i < int(m_current.layers.size()); ++i) {
         const auto &layer = m_current.layers[i];
         if (i >= first && i < index) {
-            if (layer.locked || layer.maskLocked || layer.textJson) return false;
+            if (layer.locked || layer.maskLocked || layer.textJson || animatedSource(m_current, layer)) return false;
         } else if (layer.kind == LayerKind::Clone) {
             const int source = m_current.indexOf(layer.sourceId);
             if (source >= first && source < index) return false;
@@ -635,7 +648,7 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
                        action == NodeAction::StampVisibleAbove;
     if (above && !group) return false;
     const bool adding = above || stamp || action == NodeAction::AddFill || action == NodeAction::Clone;
-    if (adding && !validDimensions(m_current.width, m_current.height, m_current.planeCount() + 1)) return false;
+    if (adding && !m_current.fitsCanvas(m_current.width, m_current.height, 1)) return false;
     const int parent = m_current.parentOf(index);
     const bool sibling = above || action == NodeAction::Clone || ((stamp || action == NodeAction::AddFill) && !group);
     if (!m_current.unlocked(sibling ? parent : index)) return false;
@@ -711,7 +724,7 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
         cost = size_t(next.width) * next.height * sizeof(Pixel);
         break;
     case NodeAction::Rasterize:
-        if (selected.maskSelected) return false;
+        if (selected.maskSelected || animatedSource(m_current, selected)) return false;
         if (selected.textJson) {
             layers[index].textJson.reset();
             break;
@@ -724,6 +737,7 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
             const int limit = selected.clipBase >= 0 ? next.firstInBranch(selected.clipBase) : 0;
             for (int i = index - 1; selected.opacity && i >= limit && layers[i].depth >= selected.depth; --i) {
                 auto &target = layers[i];
+                if (animatedSource(m_current, target)) return false;
                 if (!target.visible || target.locked || target.background) {
                     i = next.firstInBranch(i);
                 } else if ((target.kind == LayerKind::Paint || target.isFill()) &&

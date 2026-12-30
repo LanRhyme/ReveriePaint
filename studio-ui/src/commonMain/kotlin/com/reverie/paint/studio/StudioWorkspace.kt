@@ -305,7 +305,12 @@ private fun StudioStatus(
         }
         label(description, Modifier.weight(1f))
         if (state.hasCheckpoint) label(stringResource(Res.string.recovery_saved))
-        if (state.flipbook.display.mode == FrameMode.ALL) label(stringResource(Res.string.draft_mode))
+        val timeline = state.animation.timeline
+        if (timeline != null) {
+            RevoTextButton({ state.showPanel(DockItem.TIMELINE) }) {
+                Text(stringResource(Res.string.timeline_time, timeline.current + 1), fontSize = 12.sp)
+            }
+        } else if (state.flipbook.display.mode == FrameMode.ALL) label(stringResource(Res.string.draft_mode))
         else if (state.flipbook.display.solo == null) FrameIndicator(state, onFrameDisplay)
         ActionIcon(Icons.Rounded.Remove, stringResource(Res.string.zoom_out)) { execute(Command.ZoomOut) }
         label("${(view.scale * 100).roundToInt()}%")

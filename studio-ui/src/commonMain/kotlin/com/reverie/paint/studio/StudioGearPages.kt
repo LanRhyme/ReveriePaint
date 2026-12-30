@@ -75,18 +75,31 @@ internal fun StudioExportPage(state: StudioState, execute: (Command) -> Unit, ex
     val colors = RevoTheme.colors
     val doc = state.document
     val selections = state.savedSelections.items
-    val formats = remember(doc.layers, selections) { doc.gearExportFormats(selections) }
+    val animated = state.animation.timeline != null
+    val formats = remember(doc.layers, selections, animated) {
+        doc.gearExportFormats(selections).filterNot { animated && it.isLayered }
+    }
     var choice by remember(formats) { mutableStateOf(formats.first()) }
     var animation by remember { mutableStateOf(false) }
     PaintingExportPage(animation, state.available(Command.Animation), { animation = it }) { frames ->
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (frames) {
+                val timeline = state.animation.timeline
                 SettingsCard {
-                    Text(stringResource(Res.string.flipbook_help), color = colors.text, fontSize = 13.sp)
-                    Text(stringResource(Res.string.flipbook_format), color = colors.subText, fontSize = 11.sp)
+                    if (timeline == null) {
+                        Text(stringResource(Res.string.flipbook_help), color = colors.text, fontSize = 13.sp)
+                        Text(stringResource(Res.string.flipbook_format), color = colors.subText, fontSize = 11.sp)
+                    } else {
+                        Text(stringResource(Res.string.timeline_project, timeline.tracks.size), color = colors.text)
+                        Text(
+                            stringResource(Res.string.timeline_preview_export),
+                            color = colors.subText, fontSize = 11.sp,
+                        )
+                    }
                 }
                 ExportSecondaryButton(
-                    painterResource(Res.drawable.ic_export), stringResource(Res.string.flipbook_open),
+                    painterResource(Res.drawable.ic_export),
+                    stringResource(if (timeline == null) Res.string.flipbook_open else Res.string.timeline_preview),
                     state.available(Command.Animation), false, Modifier.fillMaxWidth(), emphasize = true,
                 ) { execute(Command.Animation) }
             } else {
@@ -108,7 +121,7 @@ internal fun StudioExportPage(state: StudioState, execute: (Command) -> Unit, ex
                     if (state.available(Command.Export) && choice in formats) export(choice.extension)
                 }
                 HorizontalDivider(color = colors.hairline, thickness = 0.8.dp)
-                PaintingTemplateCard(false) { execute(Command.SaveTemplate) }
+                if (!animated) PaintingTemplateCard(false) { execute(Command.SaveTemplate) }
             }
         }
     }

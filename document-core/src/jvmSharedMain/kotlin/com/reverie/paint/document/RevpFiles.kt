@@ -272,7 +272,9 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
     if (selections.size + selectionRows.size > MAX_STORED_SELECTIONS) fail(ProjectIssue.LIMIT)
     val localMasks = selections.any { it.hostIndex != null }
     val structured = localMasks || clones || masks.isNotEmpty() || nodes?.any { it.tagName == GROUP_TAG } == true
-    val strictDesktop = desktop && (masks.isNotEmpty() || clones || localMasks)
+    val desktopTimeline = desktop && meta.has("animation")
+    supported(!desktopTimeline || allowAnimation)
+    val strictDesktop = desktop && (masks.isNotEmpty() || clones || localMasks || desktopTimeline)
     if (structured) {
         supported(desktop || meta.optString("appName") == "ReveriePaint")
         valid(meta.int("layerCount", list.length()) == list.length())
@@ -285,6 +287,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
     val reference = meta.opt(REFERENCE_LAYER)
     val fields = buildSet {
         addAll(desktopFields)
+        if (desktopTimeline) add("animation")
         if (existingPaper) add(EXISTING_PAPER)
         if (meta.has(BACKGROUND_INDEX)) add(BACKGROUND_INDEX)
         if (reference != null) add(REFERENCE_LAYER)
@@ -325,6 +328,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
             }
             val fields = if (labeled) labeledLayerFields else layerFields
             val expected = when {
+                desktopTimeline && json.has("animated") -> fields + desktopKeyframeFields
                 i in maskDefaults -> fields + MASK_DEFAULT_JSON
                 layer.node.group -> fields + "passThrough"
                 layer.node.kind == LayerKind.Clone -> fields + CLONE_SOURCE
@@ -333,7 +337,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
             editable = editable && x == 0 && y == 0 && nodes[i].onlyAttributes(allowed) &&
                 (!labeled || nodes[i].hasAttribute("color_label")) && json.keys().asSequence().toSet() == expected
             if (strictDesktop) {
-                // Desktop masks, local selections and linked clones require the full tree.
+                // In-place saves require the complete tree, including the timeline's physical host rows.
                 supported(editable)
                 valid(nodeAttributes.all {
                     it == "filename" && !REVP.hasLayerPixels(layer.node) || nodes[i].hasAttribute(it)
@@ -446,7 +450,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
         val modified = meta.opt("modifiedTime") as? Number
         valid(modified != null && (modified.toString().toLongOrNull() ?: 0L) > 0L)
     }
-    val timeline = meta.readRevpTimeline(document, positions, allowAnimation, limits.maxLayers)
+    val timeline = meta.readRevpTimeline(document, positions, allowAnimation, limits.maxLayers, desktopTimeline)
     val result = if (meta.optString("appName") == "ReveriePaint") project.withoutTransformStashes(limits) else project
     return RevpContents(result, timeline)
 }
@@ -456,7 +460,7 @@ private fun Boolean.bit() = if (this) 1 else 0
 /** Keep both Android's flat compatibility metadata and its current tree in lockstep. */
 internal fun ProjectArchiveCodec.writeRevp(
     zip: ZipOutputStream, info: RasterDocument, metadata: RasterMetadata, useExistingPaper: Boolean,
-    revpMaskDefaults: Set<Int>, patternPng: ((Int) -> ByteArray)?,
+    revpMaskDefaults: Set<Int>, patternPng: ((Int) -> ByteArray)?, timeline: RasterTimeline?,
 ) {
     val rows = RevpRows(info, useExistingPaper, paper)
     val layers = rows.layers
@@ -516,6 +520,7 @@ internal fun ProjectArchiveCodec.writeRevp(
             }
         }))
     }
+    if (timeline != null) meta.putRevpTimeline(rows.indices, timeline)
     zip.metadata(RevpManifest.ENTRY, meta.toString().encodeToByteArray())
     val patterns = RevpPatternWriter(patternPng)
     val tree = xml.write("layers") {

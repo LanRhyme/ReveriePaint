@@ -97,6 +97,30 @@ private:
     int m_cols;
 };
 
+// Stable transfer values, shared with the desktop bridge.
+enum class TimelineAction { Enable, Blank, Duplicate, Remove, Move, Tag, Hold, Onion, Copy };
+
+struct RasterKey {
+    int time;
+    int tag;
+    std::shared_ptr<const Raster> image;
+};
+
+struct RasterTrack {
+    std::vector<RasterKey> keys;
+    int lastHold = 1;
+    bool onion = false;
+    const RasterKey *frameAt(int time) const;
+};
+
+struct AnimationSettings {
+    int fps = 12;
+    int first = 0;
+    int last = 0;
+    int current = 0;
+    bool custom = false;
+};
+
 // Wire values are shared with LayerNode.kt. Children precede their parent in bottom-first order.
 enum class LayerKind { Paint, Group, Fill, Clone, Adjustment, Pattern, PaintedFill };
 constexpr int MaxPatternSide = 2048;
@@ -163,6 +187,12 @@ struct Layer {
     // Retain the complete source even if the canvas is smaller than one repeat.
     PatternTile pattern = {};
     bool passThrough = false; // Only groups. Keep the isolated mode and opacity for switching back.
+    // An animated paint plane aliases its currently exposed key. Masks stay static.
+    std::shared_ptr<const RasterTrack> track = {};
+    int exposure = -1; // Key index, or -1 before the first key and on static layers.
+    bool animatable() const { return kind == LayerKind::Paint && !background && !textJson; }
+    bool hasExposure() const { return !track || exposure >= 0; }
+    void mapImages(const std::function<std::shared_ptr<const Raster>(const Raster &)> &transform);
     bool isFill() const {
         return kind == LayerKind::Fill || kind == LayerKind::Pattern || kind == LayerKind::PaintedFill;
     }
@@ -220,6 +250,13 @@ struct Document {
     // Shared immutable snapshots keep strokes and previews independent of the number of saved masks.
     std::shared_ptr<const StoredSelections> selections;
     int64_t storedSelectionRevision = 0;
+    std::optional<AnimationSettings> animation = {};
+    int playhead() const { return animation ? animation->current : -1; }
+    int storedPlaneCount() const;
+    bool fitsCanvas(int w, int h, int addedPlanes = 0) const;
+    bool updateTimelineRange();
+    size_t timelineChangeCost(const Document &next) const;
+    void bindExposures();
     const StoredSelection *findSelection(const std::u16string &id) const;
     bool validSelections() const;
     bool canEditSelectionHost(int64_t hostId) const;
@@ -382,7 +419,15 @@ public:
     using ReadTimelinePlane = std::function<std::shared_ptr<Raster>(int slot, int width, int height)>;
     bool renderTimelineFrame(const int *indices, int count, int width, int height,
                              const ReadTimelinePlane &read, const WriteRow &write);
+    const Document *stagedTimeline() const { return m_timeline ? &m_timeline->m_current : nullptr; }
+    bool stageTimelineKey(int index, int time, int tag, int lastHold, bool onion,
+                          std::shared_ptr<const Raster> image);
+    bool installTimeline(int fps, int first, int last, int current, bool custom);
     void releaseTimeline() { m_timeline.reset(); }
+    bool seekTimeline(int time);
+    bool renderTimelineAt(int time, int width, int height, const WriteRow &write);
+    bool editTimeline(int64_t revision, int64_t layerId, TimelineAction action, int time, int value);
+    bool setTimelineSettings(int64_t revision, int fps, int first, int last, bool custom);
     bool renderLayerComp(int64_t revision, const std::vector<LayerCompState> &states, const WriteRow &write);
     bool setReferenceLayer(int64_t id, bool enabled, std::u16string uuid);
     bool setLayerColorLabel(int index, int label);
@@ -669,7 +714,10 @@ private:
     bool hasLayer(int index) const { return index >= 0 && index < int(m_current.layers.size()); }
     bool inside(int x, int y) const { return x >= 0 && y >= 0 && x < m_current.width && y < m_current.height; }
     void clearDocument();
+    void installDocument(Document next, int64_t nextId);
+    bool canChangeTime() const;
     bool renderDocumentRows(const Document &doc, const WriteRow &write);
+    bool renderSizedRows(const Document &doc, int width, int height, const WriteRow &write);
     bool commitSelections(StoredSelections items);
     bool applySelection(const SelectionRegion &incoming, int mode);
     const Raster *sampleLayer(int sampling) const;
@@ -799,6 +847,8 @@ private:
     std::unique_ptr<FillPreview> m_fill;
     std::unique_ptr<DesktopRaster> m_scratch;
     std::unique_ptr<DesktopRaster> m_timeline;
+    // Populated only on the detached renderer during a streaming archive import.
+    std::vector<RasterTrack> m_stagedTracks;
     Document m_current;
     mutable std::shared_ptr<Puppet> m_puppet;
     // A detached source for a single paste. Its sole plane carries the destination ID for stale-target checks.

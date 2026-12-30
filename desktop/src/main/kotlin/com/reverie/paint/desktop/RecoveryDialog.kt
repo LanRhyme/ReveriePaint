@@ -166,7 +166,8 @@ internal fun RecoveryDialog(controller: DesktopController, dialog: Modal.Recover
     }
     pendingRestore?.let { version ->
         val displayName = if (version in dialog.files) draft else artwork
-        val copyName = stringResource(Res.string.project_default_copy_name, displayName) + ".ora"
+        val copyName = stringResource(Res.string.project_default_copy_name, displayName) +
+            "." + version.path.toFile().extension
         AutoSaveRestoreConfirmDialog(
             displayName, controller.state.document.modified, colors,
             onDismiss = { pendingRestore = null },

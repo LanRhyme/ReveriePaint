@@ -167,6 +167,7 @@ bool DesktopRaster::renderTimelineFrame(const int *indices, int count, int width
 {
     if (!m_timeline || count < 0 || count > MaxLayers || (count && (!indices || !read)) || !write) return false;
     auto &renderer = *m_timeline;
+    if (!renderer.m_stagedTracks.empty()) return false;
     auto &current = renderer.m_current;
     if (width < 1 || width > current.width || height < 1 || height > current.height) return false;
 
@@ -178,39 +179,41 @@ bool DesktopRaster::renderTimelineFrame(const int *indices, int count, int width
         const int index = indices[i];
         if (!renderer.hasLayer(index) || seen[index]) return false;
         auto &layer = next.layers[index];
-        if (layer.kind != LayerKind::Paint || layer.background || layer.textJson) return false;
+        if (!layer.animatable()) return false;
         seen[index] = true;
         layer.image = read(i, next.width, next.height);
         if (!layer.image) return false;
     }
     if (count && !next.resolveNodes()) return false;
-    if (width == next.width && height == next.height) {
-        if (!renderer.renderDocumentRows(next, write)) return false;
-    } else {
-        // Reuse the resize filter on the composite, never on individual layers.
-        // A source row can contribute to two output rows on fractional scales.
-        const Axis horizontal(next.width, width), vertical(next.height, height);
-        const unsigned area = horizontal.denominator * vertical.denominator;
-        std::vector<Weighted> row(next.width);
-        std::vector<Pixel> out(width);
-        int y = 0;
-        const auto reduce = [&](int sourceY, const Pixel *pixels) {
-            while (y < height && vertical.pixels[y].first <= sourceY) {
-                const auto &span = vertical.pixels[y];
-                const auto weight = span.weight(sourceY);
-                for (int x = 0; x < next.width; ++x) row[x].add(pixels[x], weight);
-                if (sourceY != span.last) break;
-                for (int x = 0; x < width; ++x) out[x] = horizontal.pixels[x].sample(row.data()).straight(area);
-                if (!write(y, out.data())) return false;
-                ++y;
-                std::fill(row.begin(), row.end(), Weighted{});
-            }
-            return true;
-        };
-        if (!renderer.renderDocumentRows(next, reduce) || y != height) return false;
-    }
+    if (!renderer.renderSizedRows(next, width, height, write)) return false;
     current = std::move(next);
     return true;
+}
+
+bool DesktopRaster::renderSizedRows(const Document &doc, int width, int height, const WriteRow &write)
+{
+    if (width == doc.width && height == doc.height) return renderDocumentRows(doc, write);
+    // Reuse the resize filter on the composite, never on individual layers.
+    // A source row can contribute to two output rows on fractional scales.
+    const Axis horizontal(doc.width, width), vertical(doc.height, height);
+    const unsigned area = horizontal.denominator * vertical.denominator;
+    std::vector<Weighted> row(doc.width);
+    std::vector<Pixel> out(width);
+    int y = 0;
+    const auto reduce = [&](int sourceY, const Pixel *pixels) {
+        while (y < height && vertical.pixels[y].first <= sourceY) {
+            const auto &span = vertical.pixels[y];
+            const auto weight = span.weight(sourceY);
+            for (int x = 0; x < doc.width; ++x) row[x].add(pixels[x], weight);
+            if (sourceY != span.last) break;
+            for (int x = 0; x < width; ++x) out[x] = horizontal.pixels[x].sample(row.data()).straight(area);
+            if (!write(y, out.data())) return false;
+            ++y;
+            std::fill(row.begin(), row.end(), Weighted{});
+        }
+        return true;
+    };
+    return renderDocumentRows(doc, reduce) && y == height;
 }
 
 void DesktopRaster::commitResize(Document next)
@@ -223,7 +226,7 @@ void DesktopRaster::commitResize(Document next)
     std::vector<uint8_t> frame(growth * 4), coverage(growth);
     // The undo stack receives the old layers. Charging the new size as well
     // would count a large image twice when it is enlarged and then reduced.
-    const size_t stored = size_t(m_current.planeCount()) * m_current.width * m_current.height * sizeof(Pixel);
+    const size_t stored = size_t(m_current.storedPlaneCount()) * m_current.width * m_current.height * sizeof(Pixel);
     commit(std::move(next), stored, true);
     if (growth) {
         m_composite.swap(composite);
@@ -234,7 +237,7 @@ void DesktopRaster::commitResize(Document next)
 
 bool DesktopRaster::resizeImage(int width, int height, bool nearest)
 {
-    if (painting() || !validDimensions(width, height, m_current.planeCount())) return false;
+    if (painting() || !m_current.fitsCanvas(width, height)) return false;
     if (m_current.width == width && m_current.height == height) return true;
     if (m_current.hasText) return false;
     auto next = m_current;
@@ -246,13 +249,13 @@ bool DesktopRaster::resizeImage(int width, int height, bool nearest)
     })) return false;
     if (nearest) {
         for (auto &layer : next.layers) {
-            if (layer.storesPixels()) layer.image = scaleNearest(*layer.image, width, height);
+            layer.mapImages([&](const Raster &plane) { return scaleNearest(plane, width, height); });
             if (layer.mask) layer.mask = scaleNearest(*layer.mask, width, height);
         }
     } else {
         const Axis horizontal(m_current.width, width), vertical(m_current.height, height);
         for (auto &layer : next.layers) {
-            if (layer.storesPixels()) layer.image = scaleSmooth(*layer.image, horizontal, vertical);
+            layer.mapImages([&](const Raster &plane) { return scaleSmooth(plane, horizontal, vertical); });
             if (layer.mask) layer.mask = scaleSmooth(*layer.mask, horizontal, vertical);
         }
     }
@@ -272,7 +275,7 @@ bool DesktopRaster::resizeImage(int width, int height, bool nearest)
 bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY)
 {
     // Require overlap before performing any arithmetic on untrusted offsets.
-    if (painting() || !validDimensions(width, height, m_current.planeCount()) ||
+    if (painting() || !m_current.fitsCanvas(width, height) ||
         offsetX <= -m_current.width || offsetX >= width || offsetY <= -m_current.height || offsetY >= height) {
         return false;
     }
@@ -310,7 +313,7 @@ bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY
         if (layer.kind == LayerKind::Fill && (overlap.w < width || overlap.h < height)) {
             layer.kind = LayerKind::PaintedFill;
         }
-        if (layer.storesPixels()) layer.image = move(*layer.image, 0);
+        layer.mapImages([&](const Raster &plane) { return move(plane, 0); });
         if (layer.mask) layer.mask = move(*layer.mask, layer.maskDefaultBlack ? 0xff000000u : 0xffffffffu);
     }
     commitResize(std::move(next));

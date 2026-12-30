@@ -33,7 +33,7 @@ bool isSolid(const Raster &image, Pixel color)
 
 size_t documentBytes(const Document &doc)
 {
-    return size_t(doc.planeCount()) * doc.width * doc.height * sizeof(Pixel);
+    return size_t(doc.storedPlaneCount()) * doc.width * doc.height * sizeof(Pixel);
 }
 
 void detachMask(Layer &layer)
@@ -95,7 +95,7 @@ bool DesktopRaster::changeMask(int index, NodeAction action, int value, std::u16
     size_t cost = 0;
     switch (action) {
     case NodeAction::AddMask:
-        if (!validDimensions(next.width, next.height, next.planeCount() + 1)) return false;
+        if (!next.fitsCanvas(next.width, next.height, 1)) return false;
         next.active = index;
         target.maskSelected = true;
         target.maskId = m_nextId;
@@ -137,7 +137,9 @@ bool DesktopRaster::changeMask(int index, NodeAction action, int value, std::u16
         cost = bytes;
         break;
     case NodeAction::ApplyMask:
-        if (!layer.supportsPixelEdits() || layer.textJson || layer.alphaLocked || !layer.maskEnabled) return false;
+        // Removing a shared mask after baking just the exposed key would reveal all other keys.
+        if (!layer.supportsPixelEdits() || layer.track || layer.textJson ||
+            layer.alphaLocked || !layer.maskEnabled) return false;
         // Apply to the host even when the currently selected device is its mask.
         // A white mask can be removed without materializing a compact solid fill.
         target.maskSelected = false;
@@ -164,7 +166,7 @@ bool DesktopRaster::mergeDown(int index)
     const auto &lower = m_current.layers[index - 1];
     // Non-normal blending and clipping depend on the surrounding stack.
     const auto mergeable = [](const Layer &layer) {
-        return layer.kind == LayerKind::Paint && !layer.textJson && !layer.background &&
+        return layer.kind == LayerKind::Paint && !layer.textJson && !layer.background && !layer.track &&
             layer.visible && !layer.locked && !layer.alphaLocked && !layer.maskLocked && !layer.maskSelected &&
             layer.blendMode == BlendMode::Normal && layer.alpha == LayerAlpha::Normal && layer.clipEnd < 0;
     };
@@ -198,20 +200,20 @@ bool DesktopRaster::mergeDown(int index)
 bool DesktopRaster::flipCanvas(bool horizontal)
 {
     const int width = m_current.width, height = m_current.height;
-    if (painting() || m_current.hasText || !validDimensions(width, height, m_current.planeCount())) return false;
+    if (painting() || m_current.hasText || !m_current.fitsCanvas(width, height)) return false;
 
     auto next = m_current;
     size_t bytes = 0;
     Pixel row[MaxSide];
-    auto flip = [&](std::shared_ptr<const Raster> &plane) {
+    auto flip = [&](const Raster &plane) {
         auto out = std::make_shared<Raster>(width, height);
         for (int y = 0; y < height; ++y) {
-            plane->readRow(y, row);
+            plane.readRow(y, row);
             if (horizontal) std::reverse(row, row + width);
             out->putRow(horizontal ? y : height - 1 - y, row);
         }
-        plane = std::move(out);
         bytes += size_t(width) * height * sizeof(Pixel);
+        return out;
     };
     // Mirror all stored planes, including hidden/locked ones. commit rebinds clones to their sources.
     for (auto &layer : next.layers) {
@@ -221,8 +223,8 @@ bool DesktopRaster::flipCanvas(bool horizontal)
             });
             bytes += size_t(width) * height * sizeof(Pixel);
         }
-        if (layer.storesPixels()) flip(layer.image);
-        if (layer.mask) flip(layer.mask);
+        layer.mapImages(flip);
+        if (layer.mask) layer.mask = flip(*layer.mask);
     }
     commit(std::move(next), bytes);
     return true;
@@ -346,7 +348,7 @@ bool DesktopRaster::rotateCanvas(bool clockwise)
                                  : plane.pixel(m_current.width - 1 - y, x);
             });
         };
-        if (layer.storesPixels()) layer.image = rotate(*layer.image);
+        layer.mapImages(rotate);
         if (layer.mask) layer.mask = rotate(*layer.mask);
     }
     commit(std::move(next), documentBytes(m_current), true);
@@ -370,7 +372,7 @@ bool DesktopRaster::cropCanvas(int x, int y, int width, int height)
         const auto crop = [&](const Raster &plane) {
             return makeRaster(width, height, [&](int col, int row) { return plane.pixel(x + col, y + row); });
         };
-        if (layer.storesPixels()) layer.image = crop(*layer.image);
+        layer.mapImages(crop);
         if (layer.mask) layer.mask = crop(*layer.mask);
     }
     commit(std::move(next), documentBytes(m_current), true);

@@ -102,7 +102,7 @@ bool DesktopRaster::bakeAdjustment(Layer &target, const Layer &filter, size_t &c
     if ((target.kind != LayerKind::Paint && !target.isFill()) || !target.image ||
         filter.kind != LayerKind::Adjustment) return false;
     if (!filter.opacity) return true;
-    if (target.textJson) return false;
+    if (target.textJson || target.track) return false;
     // The committed adjustment already owns its validated mapping and gamma LUT.
     const Adjustment kernel(filter.argument);
     const auto &image = *target.image;
@@ -158,7 +158,8 @@ bool DesktopRaster::preparePixelFilter(PixelFilter &plan, const int *indices, in
         const int i = indices[k];
         if (!hasLayer(i) || plan.sources[i] >= 0) return false;
         const auto &layer = m_current.layers[i];
-        if (!layer.supportsPixelEdits() || layer.textJson || layer.background || layer.maskSelected ||
+        if (!layer.supportsPixelEdits() || !layer.hasExposure() || layer.textJson ||
+            layer.background || layer.maskSelected ||
             !m_current.unlocked(i, true)) return false;
         plan.sources[i] = i;
     }

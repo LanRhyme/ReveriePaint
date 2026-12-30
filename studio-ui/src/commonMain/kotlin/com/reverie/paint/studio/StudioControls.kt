@@ -170,7 +170,7 @@ private val panelTitles = mapOf(
     DockItem.QUICK_OKLCH to Res.string.quick_oklch,
     DockItem.QUICK_LAYER to Res.string.quick_layers,
     DockItem.MIXING to Res.string.panel_mixing,
-    DockItem.TIMELINE to Res.string.flipbook,
+    DockItem.TIMELINE to Res.string.timeline_panel,
 )
 
 val studioPanels: Set<DockItem> get() = panelTitles.keys

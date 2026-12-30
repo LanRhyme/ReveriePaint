@@ -1,0 +1,340 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "DesktopRaster.h"
+
+#include <algorithm>
+
+namespace reverie::desktop {
+namespace {
+// Keep editable projects within the ranges accepted by RevpTimeline.kt. Playback
+// can be shorter than the archive, so never discard keys outside the custom range.
+constexpr int MaxKeys = 4096;
+constexpr int MaxExposures = 10000;
+constexpr int MaxTime = 1000000;
+
+bool validTime(int time) { return time >= 0 && time <= MaxTime; }
+bool validTag(int tag) { return tag >= 0 && tag <= 3; }
+bool validHold(int hold) { return hold > 0 && hold <= MaxExposures; }
+
+bool validSettings(const AnimationSettings &settings)
+{
+    return settings.fps >= 1 && settings.fps <= 240 && validTime(settings.current) &&
+        validTime(settings.first) && validTime(settings.last) && settings.first <= settings.last &&
+        settings.last - settings.first < MaxExposures;
+}
+
+bool sameExposures(const Document &doc, int time)
+{
+    if (time == doc.playhead()) return true;
+    for (const auto &layer : doc.layers) {
+        if (!layer.track) continue;
+        // Duplicates can share the same image, yet the next stroke must target
+        // the key under the playhead. Compare keys, not raster pointers.
+        const auto *active = layer.exposure < 0 ? nullptr : &layer.track->keys[layer.exposure];
+        if (layer.track->frameAt(time) != active) return false;
+    }
+    return true;
+}
+
+auto slot(RasterTrack &track, int time)
+{
+    return std::lower_bound(track.keys.begin(), track.keys.end(), time,
+                            [](const RasterKey &key, int t) { return key.time < t; });
+}
+
+// Each operation prepares a private index. Copies can share a device until
+// Layer::applyPixelEdit publishes new tiles for one exposure.
+bool editKeys(RasterTrack &track, TimelineAction action, int time, int value, Document &doc)
+{
+    auto &keys = track.keys;
+    if (action == TimelineAction::Hold) {
+        if (!validHold(value)) return false;
+        track.lastHold = value;
+        return true;
+    }
+    if (action == TimelineAction::Onion) {
+        if (value != 0 && value != 1) return false;
+        track.onion = value != 0;
+        return true;
+    }
+    if (!validTime(time)) return false;
+    const auto it = slot(track, time);
+    const bool occupied = it != keys.end() && it->time == time;
+    if (action == TimelineAction::Blank || action == TimelineAction::Duplicate) {
+        if (occupied) return false;
+        const auto *previous = action == TimelineAction::Duplicate ? track.frameAt(time) : nullptr;
+        RasterKey key{time, 0, previous ? previous->image : std::make_shared<Raster>(doc.width, doc.height)};
+        keys.insert(it, std::move(key));
+        doc.animation->current = time;
+        return true;
+    }
+    if (!occupied) return false;
+    switch (action) {
+    case TimelineAction::Remove:
+        if (keys.size() == 1) return false;
+        keys.erase(it);
+        return true;
+    case TimelineAction::Tag:
+        if (!validTag(value)) return false;
+        it->tag = value;
+        return true;
+    case TimelineAction::Move:
+    case TimelineAction::Copy: {
+        if (!validTime(value)) return false;
+        auto target = slot(track, value);
+        if (target != keys.end() && target->time == value) return false;
+        RasterKey key{value, it->tag, it->image};
+        if (action == TimelineAction::Move) {
+            keys.erase(it);
+            target = slot(track, value);
+        }
+        keys.insert(target, std::move(key));
+        doc.animation->current = value;
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+} // namespace
+
+const RasterKey *RasterTrack::frameAt(int time) const
+{
+    const auto it = std::upper_bound(keys.begin(), keys.end(), time,
+                                     [](int t, const RasterKey &key) { return t < key.time; });
+    return it == keys.begin() ? nullptr : &*(it - 1);
+}
+
+void Layer::mapImages(const std::function<std::shared_ptr<const Raster>(const Raster &)> &transform)
+{
+    if (!storesPixels()) return;
+    if (!track) {
+        image = transform(*image);
+        return;
+    }
+    auto mapped = std::make_shared<RasterTrack>(*track);
+    for (auto &key : mapped->keys) key.image = transform(*key.image);
+    track = std::move(mapped);
+    if (exposure >= 0) {
+        image = track->keys[exposure].image;
+    } else {
+        // The separate transparent plane before the first key only needs the new bounds.
+        const auto &first = *track->keys.front().image;
+        if (!image->fits(first.width(), first.height())) {
+            image = std::make_shared<Raster>(first.width(), first.height());
+        }
+    }
+}
+
+int Document::storedPlaneCount() const
+{
+    int count = planeCount();
+    for (const auto &layer : layers) {
+        if (layer.track) count += int(layer.track->keys.size()) - 1;
+    }
+    return count;
+}
+
+bool Document::fitsCanvas(int w, int h, int addedPlanes) const
+{
+    if (!validDimensions(w, h, planeCount() + addedPlanes)) return false;
+    // A key does not occupy a layer slot. The exposed plane is already counted
+    // once per track, even when the playhead currently precedes the first key.
+    return !animation || w * h <= MaxTotalPixels / (storedPlaneCount() + addedPlanes);
+}
+
+void Document::bindExposures()
+{
+    std::shared_ptr<const Raster> empty;
+    for (auto &layer : layers) {
+        if (!layer.track) continue;
+        const auto *key = layer.track->frameAt(animation->current);
+        if (!key && !empty) empty = std::make_shared<Raster>(width, height);
+        layer.exposure = key ? int(key - layer.track->keys.data()) : -1;
+        layer.image = key ? key->image : empty;
+    }
+}
+
+// A structural edit can duplicate or remove entire animated branches. Derive
+// the automatic range and validate the binding before touching the undo stack.
+bool Document::updateTimelineRange()
+{
+    if (!animation) return true;
+    int first = MaxTime, last = 0, count = 0;
+    for (const auto &layer : layers) {
+        if (!layer.track) continue;
+        const auto &keys = layer.track->keys;
+        if (!layer.animatable() || keys.empty() || keys.size() > size_t(MaxKeys - count)) return false;
+        const auto *key = layer.track->frameAt(animation->current);
+        if (layer.exposure != (key ? int(key - keys.data()) : -1) || (key && layer.image != key->image)) return false;
+        count += int(keys.size());
+        first = std::min(first, keys.front().time);
+        last = std::max(last, keys.back().time + layer.track->lastHold - 1);
+    }
+    if (!count) {
+        animation.reset();
+        return true;
+    }
+    if (!animation->custom) {
+        animation->first = first;
+        animation->last = last;
+    }
+    return validSettings(*animation) && fitsCanvas(width, height);
+}
+
+size_t Document::timelineChangeCost(const Document &next) const
+{
+    if (!animation) return 0;
+    size_t bytes = 0;
+    for (const auto &layer : layers) {
+        if (!layer.track) continue;
+        const int i = next.indexOf(layer.id);
+        const auto *after = i < 0 ? nullptr : next.layers[i].track.get();
+        if (after == layer.track.get()) continue;
+        const auto count = layer.track->keys.size();
+        bytes += sizeof(RasterTrack) + layer.track->keys.capacity() * sizeof(RasterKey);
+        // Pixel edits charge detached tiles. A removed layer already accounts
+        // for its displayed plane, leaving only the other keys to charge here.
+        const size_t retained = after ? after->keys.size() : 1;
+        if (count > retained) bytes += (count - retained) * width * height * sizeof(Pixel);
+    }
+    return bytes;
+}
+
+bool DesktopRaster::canChangeTime() const
+{
+    return !painting() && !m_freehand.image && !m_selectionPreview && m_clipboard.source.layers.empty() &&
+        dirtyRectEmpty(m_transformSelection);
+}
+
+bool DesktopRaster::stageTimelineKey(int index, int time, int tag, int lastHold, bool onion,
+                                     std::shared_ptr<const Raster> image)
+{
+    if (!m_timeline || !m_timeline->hasLayer(index) || !validTime(time) || !validTag(tag) ||
+        !validHold(lastHold) || !image) return false;
+    auto &doc = m_timeline->m_current;
+    auto &layer = doc.layers[index];
+    if (!layer.animatable() || !image->fits(doc.width, doc.height)) return false;
+
+    auto &tracks = m_timeline->m_stagedTracks;
+    if (tracks.empty()) tracks.resize(doc.layers.size());
+    auto &track = tracks[index];
+    const bool first = track.keys.empty();
+    if (!first && (track.keys.back().time >= time || track.lastHold != lastHold || track.onion != onion)) return false;
+    int keys = 1, planes = doc.planeCount() + int(!first);
+    for (const auto &other : tracks) {
+        if (other.keys.empty()) continue;
+        keys += int(other.keys.size());
+        planes += int(other.keys.size()) - 1;
+    }
+    if (keys > MaxKeys || doc.width * doc.height > MaxTotalPixels / planes) return false;
+    track.keys.push_back({time, tag, std::move(image)});
+    if (first) {
+        track.lastHold = lastHold;
+        track.onion = onion;
+        // Drop the redundant archive snapshot, including aliases held by clones.
+        layer.image = track.keys.front().image;
+        for (auto &other : doc.layers) {
+            if (other.kind == LayerKind::Clone && other.sourceId == layer.id) other.image = layer.image;
+        }
+    }
+    return true;
+}
+
+bool DesktopRaster::installTimeline(int fps, int first, int last, int current, bool custom)
+{
+    if (!m_timeline || !canChangeTime() || m_timeline->m_stagedTracks.empty()) return false;
+    auto next = m_timeline->m_current;
+    if (next.layers.front().id != m_nextId || next.revision != m_current.revision) return false;
+    next.animation = AnimationSettings{fps, first, last, current, custom};
+    if (!validSettings(*next.animation)) return false;
+    for (size_t i = 0; i < next.layers.size(); ++i) {
+        const auto &track = m_timeline->m_stagedTracks[i];
+        if (!track.keys.empty()) next.layers[i].track = std::make_shared<RasterTrack>(track);
+    }
+    next.bindExposures();
+    if (!next.updateTimelineRange() || !next.animation || !next.resolveNodes()) return false;
+    // The staged document already owns validated IDs, mask hosts, selections
+    // and clone links. Publish once without assigning those IDs a second time.
+    installDocument(std::move(next), m_timeline->m_nextId);
+    releaseTimeline();
+    return true;
+}
+
+bool DesktopRaster::seekTimeline(int time)
+{
+    if (!m_current.animation || !validTime(time) || !canChangeTime() || m_timeline) return false;
+    if (sameExposures(m_current, time)) {
+        m_current.animation->current = time;
+        return true;
+    }
+    auto next = m_current;
+    next.animation->current = time;
+    next.bindExposures();
+    if (!next.resolveNodes()) return false;
+    // Scrubbing changes the projected devices but is not an edit. Preserve the
+    // content revision, undo/redo branches and selection modifier baseline.
+    m_current = std::move(next);
+    m_puppet.reset();
+    markFull();
+    return true;
+}
+
+bool DesktopRaster::renderTimelineAt(int time, int width, int height, const WriteRow &write)
+{
+    if (!m_current.animation || !validTime(time) || !write || painting() ||
+        width < 1 || width > m_current.width || height < 1 || height > m_current.height) return false;
+    // Export observes committed devices only. Leave the editor's playhead, tile
+    // damage, solo view and graph untouched even when the consumer aborts.
+    if (sameExposures(m_current, time)) return renderSizedRows(m_current, width, height, write);
+    auto frame = m_current;
+    frame.animation->current = time;
+    frame.bindExposures();
+    if (!frame.resolveNodes()) return false;
+    return renderSizedRows(frame, width, height, write);
+}
+
+bool DesktopRaster::editTimeline(int64_t revision, int64_t layerId, TimelineAction action, int time, int value)
+{
+    if (m_current.revision != revision || !canChangeTime() || m_timeline) return false;
+    const int index = m_current.indexOf(layerId);
+    if (index < 0 || !m_current.unlocked(index, true)) return false;
+    const auto &layer = m_current.layers[index];
+    if (!layer.animatable() || layer.maskSelected) return false;
+    auto next = m_current;
+    if (action == TimelineAction::Enable) {
+        if (layer.track) return true;
+        auto track = std::make_shared<RasterTrack>();
+        track->keys.push_back({0, 0, layer.image});
+        next.layers[index].track = std::move(track);
+        if (!next.animation) next.animation.emplace();
+    } else {
+        if (!layer.track) return false;
+        if (action == TimelineAction::Hold && layer.track->lastHold == value) return true;
+        if (action == TimelineAction::Onion && int(layer.track->onion) == value) return true;
+        if (action == TimelineAction::Tag) {
+            const auto *key = layer.track->frameAt(time);
+            if (key && key->time == time && key->tag == value) return true;
+        }
+        auto track = std::make_shared<RasterTrack>(*layer.track);
+        if (!editKeys(*track, action, time, value, next)) return false;
+        next.layers[index].track = std::move(track);
+    }
+    next.bindExposures();
+    if (!next.updateTimelineRange()) return false;
+    commit(std::move(next));
+    return true;
+}
+
+bool DesktopRaster::setTimelineSettings(int64_t revision, int fps, int first, int last, bool custom)
+{
+    if (m_current.revision != revision || !m_current.animation || !canChangeTime() || m_timeline) return false;
+    const auto &before = *m_current.animation;
+    auto next = m_current;
+    next.animation = AnimationSettings{fps, first, last, before.current, custom};
+    if (!validSettings(*next.animation) || !next.updateTimelineRange()) return false;
+    if (before.custom == custom && before.fps == fps &&
+        before.first == next.animation->first && before.last == next.animation->last) return true;
+    commit(std::move(next));
+    return true;
+}
+} // namespace reverie::desktop

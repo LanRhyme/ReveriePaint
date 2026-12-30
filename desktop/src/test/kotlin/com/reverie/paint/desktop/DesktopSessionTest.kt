@@ -192,6 +192,150 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun newAnimationStartsOnOneCleanKeyAndNeverUsesPaperAsItsTrack() {
+        for (transparent in listOf(false, true)) {
+            event { session.create(60, 36, transparent = transparent, animation = true) }
+            waitForIo()
+            assertNull(session.error)
+            val track = assertNotNull(state.animation.timeline).tracks.single()
+            assertEquals(0, track.frames.single().time)
+            assertEquals(state.document.active, track.layer)
+            assertFalse(state.document.layers[track.layer].isBackground)
+            assertFalse(state.document.modified)
+            assertFalse(state.document.canUndo)
+            assertEquals(if (transparent) 0 else -1, pixel(5, 5))
+            edit {
+                down(5f, 5f, 1f, StudioTool.Brush)
+                up()
+            }
+            assertTrue(state.document.canUndo)
+            edit { command(Command.Undo) }
+            assertFalse(state.document.canUndo)
+            assertFalse(state.document.modified)
+            assertEquals(0, assertNotNull(state.animation.timeline).current)
+        }
+    }
+
+    @Test
+    fun animationEditingKeepsExposureHistoryAndRestoresTheCompleteProject() {
+        val project = File(directory, "animation.revp")
+        val layer = assertNotNull(state.document.current).id
+        fun change(change: TimelineEdit) {
+            event { assertNotNull(state.animation.onEdit).invoke(change) }
+            waitForIo()
+            assertNull(session.error)
+        }
+        fun go(time: Int) {
+            edit { editTimeline(TimelineEdit.Seek(time)) }
+            assertEquals(time, state.animation.timeline?.current)
+        }
+        fun brush(color: Color) {
+            edit {
+                state.color = color
+                down(42f, 28f, 1f, StudioTool.Brush)
+                up()
+            }
+        }
+        brush(Color.Red)
+        val original = pixel(42, 28)
+        assertNotEquals(0, original)
+        change(TimelineEdit.Key(layer, TimelineAction.Enable, 0))
+        change(TimelineEdit.Key(layer, TimelineAction.Blank, 3))
+        assertEquals(3, state.animation.timeline?.current)
+        assertEquals(0, pixel(42, 28))
+        brush(Color.Blue)
+        val blue = pixel(42, 28)
+        assertNotEquals(original, blue)
+        assertNotEquals(0, blue)
+        change(TimelineEdit.Key(layer, TimelineAction.Tag, 3, 2))
+        change(TimelineEdit.Key(layer, TimelineAction.Hold, 3, 4))
+        assertEquals(6, state.animation.timeline?.last)
+        assertEquals(listOf("revp"), state.pickerExtensions(Command.SaveAs))
+        assertFalse(state.available(Command.SaveTemplate))
+        assertFalse("kra" in state.pickerExtensions(Command.Export))
+        assertFalse("psd" in state.pickerExtensions(Command.Export))
+        event { session.save(project) }
+        waitForIo()
+        assertNull(session.error)
+        assertFalse(state.document.modified)
+        go(2)
+        assertEquals(original, pixel(42, 28))
+        edit { command(Command.NextFrame) }
+        assertEquals(3, state.animation.timeline?.current)
+        assertEquals(blue, pixel(42, 28))
+        assertFalse(state.document.modified)
+        go(5)
+        brush(Color.Green)
+        val green = pixel(42, 28)
+        assertNotEquals(blue, green)
+        go(3)
+        assertEquals(green, pixel(42, 28))
+        edit { command(Command.Undo) }
+        assertEquals(blue, pixel(42, 28))
+        assertFalse(state.document.modified)
+        edit { command(Command.Redo) }
+        assertEquals(green, pixel(42, 28))
+        event { controller.save() }
+        waitForIo()
+        assertNull(session.error)
+        assertFalse(state.document.modified)
+        event { session.create(16, 16) }
+        waitForIo()
+        assertNull(state.animation.timeline)
+        event { session.open(project) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(project, session.target)
+        val loaded = assertNotNull(state.animation.timeline)
+        assertEquals(2, loaded.tracks.single().frames.last().tag)
+        assertEquals(6, loaded.last)
+        assertEquals(green, pixel(42, 28))
+        go(0)
+        assertEquals(original, pixel(42, 28))
+        assertFalse(state.document.modified)
+    }
+
+    @Test
+    fun androidCopyOpensIntoTheEditorAndPlaysWithoutChangingThePlayhead() {
+        val android = File(directory, "android.revp")
+        val saved = File(directory, "desktop.revp")
+        val frames = File(directory, "sequence.zip")
+        writeAndroidTimeline(android)
+        val bytes = android.readBytes()
+        event { controller.open(android) }
+        waitForIo()
+        val preview = assertIs<Modal.Timeline>(controller.modal)
+        assertTrue(preview.source.canEditCopy)
+        event { controller.editTimelineCopy(preview) }
+        waitForIo()
+        assertNull(session.error)
+        assertNull(session.target)
+        assertEquals(android, session.source)
+        val timeline = assertNotNull(state.animation.timeline)
+        assertEquals(3, timeline.current)
+        assertEquals(3, timeline.tracks.size)
+        assertEquals(listOf("revp"), state.pickerExtensions(Command.Recovery, "revp"))
+        event { controller.execute(Command.Animation) }
+        waitForIo()
+        val playback = assertIs<Modal.Playback>(controller.modal)
+        assertFalse(playback.autoPlay)
+        assertEquals(6, playback.source.preview.frames.size)
+        event {
+            controller.modal = null
+            session.writeProjectTimeline(playback.source, FileVersion.observe(frames), AnimationPlaybackMode.ONCE, 24)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(timeline, state.animation.timeline)
+        java.util.zip.ZipFile(frames).use { assertEquals(6, it.size()) }
+        event { session.save(saved) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(saved, session.target)
+        assertContentEquals(bytes, android.readBytes())
+    }
+
+    @Test
     fun textInputCommitsOnSaveAndResumesOnItsOwnLayer() {
         val file = File(directory, "text.ora")
         val draft = state.typography

@@ -26,6 +26,8 @@ import com.reverie.paint.document.readEntry
 import com.reverie.paint.document.readKra
 import com.reverie.paint.document.readPsd
 import com.reverie.paint.document.revpLayerIndices
+import com.reverie.paint.document.revpFramePath
+import com.reverie.paint.document.RasterTimeline
 import com.reverie.paint.document.selectionPath
 import com.reverie.paint.document.writeKra
 import com.reverie.paint.model.AuthorProfile
@@ -113,7 +115,8 @@ private fun decodeProject(zip: ZipFile, format: RasterFormat, source: RasterProj
 
 /** Only interactive opens can display a timeline. Imports, recovery and overwrite checks remain static. */
 internal fun openForDisplay(
-    version: FileVersion, task: TimelineTask = TimelineTask(),
+    version: FileVersion, task: TimelineTask = TimelineTask(), editCopy: TimelineSource? = null,
+    recovery: Boolean = false,
 ): OpenResult = fileIO(FileError.DAMAGED) {
     val file = version.path.toFile()
     if (!file.extension.equals("revp", true)) return@fileIO DocumentFiles.load(file)
@@ -121,13 +124,28 @@ internal fun openForDisplay(
     // A symlink's own modification time does not change when a writer replaces its target.
     val realFile = file.toPath().toRealPath().toFile()
     val source = if (realFile == file) version else FileVersion.observe(realFile)
+    if (editCopy != null) {
+        if (!editCopy.canEditCopy || source.path != editCopy.version.path) fail(FileError.CHANGED)
+        editCopy.version.checkCurrent()
+    }
     val decoded = archiveCodec.openRevp(realFile).use { zip ->
         val (project, timeline) = archiveCodec.readRevpProject(zip)
+        if (editCopy != null && editCopy.preview.timeline != timeline) fail(FileError.CHANGED)
         if (timeline != null) {
+            if (recovery && !project.editable) fail(FileError.RECOVERY)
+            if (project.editable || editCopy != null) {
+                return@fileIO installAnimation(zip, project.upgradeMaskComps(), timeline, task) {
+                    // Even failure while closing the input must leave the previous drawing intact.
+                    zip.close()
+                    editCopy?.version?.checkCurrent()
+                    version.checkCurrent()
+                    source.checkCurrent()
+                }
+            }
             val preview = prepareTimeline(zip, project, timeline, task)
             version.checkCurrent()
             source.checkCurrent()
-            return@fileIO TimelineSource(source, preview)
+            return@fileIO TimelineSource(source, preview, project.document.canEdit(timeline))
         }
         decodeProject(zip, RasterFormat.REVP, project)
     }
@@ -174,8 +192,12 @@ internal fun checkGalleryDocument(file: File): Unit = fileIO(FileError.DAMAGED) 
         "psd", "kra" -> decodeLayeredImage(file)
         "revp" -> archiveCodec.openRevp(file).use { zip ->
             val (project, timeline) = archiveCodec.readRevpProject(zip)
-            decodeProject(zip, RasterFormat.REVP, project)
-            if (timeline != null) LayerReader(zip, RasterFormat.REVP, project).checkFrames(timeline)
+            if (timeline != null && project.editable) {
+                verifyAnimation(zip, project, timeline)
+            } else {
+                decodeProject(zip, RasterFormat.REVP, project)
+                if (timeline != null) LayerReader(zip, RasterFormat.REVP, project).checkFrames(timeline)
+            }
         }
         else -> {
             val format = RasterFormat.entries.firstOrNull { it.extension == ext } ?: fail(FileError.EXTENSION)
@@ -200,12 +222,15 @@ internal fun RasterDocument.layerInfo() = layers.map {
     )
 }
 
-internal fun checkTarget(file: File, format: RasterFormat): RasterMetadata = archiveCodec.open(file).use { zip ->
-    val project = archiveCodec.readManifest(zip, format)
-    if (!project.editable || project.document.layers.any { it.blendMode !in Core.BLEND_MODES } ||
-        !LayerReader(zip, format, project).read(null)
-    ) fail(FileError.SAVE_COPY)
-    project.metadata
+internal fun checkTarget(file: File, format: RasterFormat, allowTimeline: Boolean): RasterMetadata {
+    if (allowTimeline && format == RasterFormat.REVP) return checkTimelineTarget(file)
+    return archiveCodec.open(file).use { zip ->
+        val project = archiveCodec.readManifest(zip, format)
+        if (!project.editable || project.document.layers.any { it.blendMode !in Core.BLEND_MODES } ||
+            !LayerReader(zip, format, project).read(null)
+        ) fail(FileError.SAVE_COPY)
+        project.metadata
+    }
 }
 
 internal class LayerReader(private val zip: ZipFile, private val format: RasterFormat, private val project: RasterProject) {
@@ -340,8 +365,8 @@ internal class LayerReader(private val zip: ZipFile, private val format: RasterF
     }
 
     /** Frame devices use the same Android empty-layer sentinel and full-canvas coordinates. */
-    fun readFrame(path: String): IntArray = layerInput(path).use { input ->
-        input.checkPng(width, height)
+    fun readFrame(path: String, onLayout: (Boolean) -> Unit = {}): IntArray = layerInput(path).use { input ->
+        onLayout(input.checkPng(width, height))
         decodeLayer(input, 0, 0)
     }
 
@@ -401,6 +426,7 @@ internal fun exportKra(
 /** Returns whether any mask needs desktop metadata to retain its coverage outside the canvas. */
 internal fun writeProject(
     zip: ZipOutputStream, format: RasterFormat, info: DocumentInfo, metadata: RasterMetadata,
+    timeline: RasterTimeline?,
 ): Boolean {
     val document = info.rasterDocument()
     val image = BufferedImage(info.width, info.height, BufferedImage.TYPE_INT_ARGB)
@@ -415,16 +441,22 @@ internal fun writeProject(
             if (needsRevpMaskDefault(argb, layer.node.maskDefaultBlack)) add(index)
         }
     }
-    val existingPaper = if (revp && document.canUseRevpBackground()) {
+    val animatedBase = timeline?.tracks?.any { it.layer == 0 } == true
+    val existingPaper = if (revp && !animatedBase && document.canUseRevpBackground()) {
         transfer(Core.readLayer(0, argb))
         argb.all { it == -1 }
     } else false
     try {
-        archiveCodec.writeManifest(
-            zip, format, document, metadata, useExistingPaper = existingPaper, revpMaskDefaults = maskDefaults,
-        ) { index ->
+        val pattern: (Int) -> ByteArray = { index ->
             val bitmap = patternBitmap(index, info)
             ByteArrayOutputStream().apply { writePng(this, bitmap) }.toByteArray()
+        }
+        if (timeline == null) {
+            archiveCodec.writeManifest(zip, format, document, metadata, existingPaper, maskDefaults, pattern)
+        } else {
+            archiveCodec.writeRevpTimelineManifest(
+                zip, document, metadata, timeline, existingPaper, maskDefaults, pattern,
+            )
         }
     } catch (cause: ProjectFormatException) {
         // REVP embeds tiles in its bounded XML. ORA streams them separately.
@@ -453,6 +485,10 @@ internal fun writeProject(
             transfer(Core.readLayer(index, argb, mask = true))
             zip.png(if (revp) format.layerPath(row + 1) else oraMaskPath(index), image)
         }
+    }
+    if (timeline != null) for (track in timeline.tracks) for (key in track.frames) {
+        transfer(Core.readTimelineKey(track.layer, key.time, argb))
+        zip.png(document.revpFramePath(existingPaper, track.layer, key.time), image)
     }
     transfer(Core.render(argb))
     zip.png(format.preview, image)

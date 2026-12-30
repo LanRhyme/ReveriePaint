@@ -223,13 +223,21 @@ bool DesktopRaster::replace(Document next, const std::vector<int> &selectionHost
     }
     if (!next.validSelections() || !next.resolveNodes()) return false;
     if (timeline) {
-        // Isolate projection from live strokes, solo and onion skin. No history,
-        // display buffers or stamp storage are needed for a read-only timeline.
+        // Preview and streaming imports both use a detached stack without history,
+        // display buffers or stamp storage. Guard against edits during decoding.
+        next.revision = m_current.revision;
         auto renderer = std::make_unique<DesktopRaster>();
+        renderer->m_nextId = id;
         renderer->m_current = std::move(next);
         m_timeline = std::move(renderer);
         return true;
     }
+    installDocument(std::move(next), id);
+    return true;
+}
+
+void DesktopRaster::installDocument(Document next, int64_t nextId)
+{
     next.backgroundColor = solidBackground(next, m_current);
     // Prepare everything before replacing any state, so a failed import is non-destructive.
     const int count = next.width * next.height;
@@ -239,7 +247,7 @@ bool DesktopRaster::replace(Document next, const std::vector<int> &selectionHost
     // Reserve tip and downsampling storage once. Only initialized mask rows
     // are read, so opening a document need not touch the whole allocation.
     auto stamp = std::unique_ptr<Stamp>(new Stamp);
-    m_nextId = id;
+    m_nextId = nextId;
     next.revision = m_nextRevision++;
     next.storedSelectionRevision = next.selections ? next.revision : 0;
     next.selection = {};
@@ -250,7 +258,6 @@ bool DesktopRaster::replace(Document next, const std::vector<int> &selectionHost
     m_stamp = std::move(stamp);
     m_frame.swap(frame);
     markFull();
-    return true;
 }
 
 void DesktopRaster::close()
@@ -310,7 +317,8 @@ void DesktopRaster::markFull()
 void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
 {
     // Refresh clone aliases and derived images before touching the old state or its history.
-    if (!next.resolveNodes(true)) throw std::logic_error("Invalid layer tree");
+    if (!next.resolveNodes(true) || !next.updateTimelineRange()) throw std::logic_error("Invalid layer tree");
+    cost += m_current.timelineChangeCost(next);
     next.backgroundColor = solidBackground(next, m_current);
     for (const auto &layer : m_current.layers) {
         cost += sizeof(Layer) + sizeof(char16_t) *
@@ -362,6 +370,7 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
 // same history step keeps undo, redo and saved projects consistent with the visible plane.
 size_t Layer::applyPixelEdit(std::shared_ptr<Raster> output)
 {
+    if (!maskSelected && !hasExposure()) return 0;
     const size_t bytes = output->changeCost(*target());
     if (!bytes) return 0;
     if (!maskSelected && kind == LayerKind::Fill) {
@@ -382,6 +391,12 @@ size_t Layer::applyPixelEdit(std::shared_ptr<Raster> output)
         }
         if (!changed) return 0;
         kind = LayerKind::PaintedFill;
+    }
+    if (track && !maskSelected) {
+        // Detach this key's entry, even if a duplicate points to the same immutable device.
+        auto updated = std::make_shared<RasterTrack>(*track);
+        updated->keys[exposure].image = output;
+        track = std::move(updated);
     }
     target() = std::move(output);
     return bytes;
@@ -568,7 +583,7 @@ bool DesktopRaster::editable(int index, bool requireVisible) const
     const auto &layer = m_current.layers[index];
     if (layer.background || !m_current.unlocked(index, requireVisible)) return false;
     if (layer.maskSelected) return layer.mask && !layer.maskLocked && (!requireVisible || layer.maskEnabled);
-    return layer.supportsPixelEdits() && !layer.textJson;
+    return layer.supportsPixelEdits() && layer.hasExposure() && !layer.textJson;
 }
 
 bool DesktopRaster::canEditWholeLayer(int index) const
@@ -583,7 +598,7 @@ bool DesktopRaster::canInsertLayer() const
     const bool child = layer.kind == LayerKind::Group;
     return (!child || layer.depth < MaxDepth) &&
            m_current.unlocked(child ? m_current.active : m_current.parentOf(m_current.active)) &&
-           validDimensions(m_current.width, m_current.height, m_current.planeCount() + 1);
+           m_current.fitsCanvas(m_current.width, m_current.height, 1);
 }
 
 static void insertPaintPlane(Document &next, int64_t id, std::u16string name,
@@ -732,7 +747,7 @@ bool DesktopRaster::pasteClipboardLayer(int64_t revision, std::u16string name, i
 {
     if (painting() || m_selectionPreview || !m_clipboard.source.layers.empty() || !hasLayer(m_current.active) ||
         revision != m_current.revision || name.size() > MaxNameLength ||
-        !validDimensions(m_current.width, m_current.height, m_current.planeCount() + 1)) return false;
+        !m_current.fitsCanvas(m_current.width, m_current.height, 1)) return false;
     auto image = positionedImage(width, height, x, y, read);
     if (!image || dirtyRectEmpty(image->alphaBounds(true))) return false;
 
@@ -939,6 +954,7 @@ void DesktopRaster::refresh(const Document &source, const FrameView &view)
     // Selecting another device does not change the revision. A subsequent live stroke
     // must still go to the new target, independently of which layer is soloed.
     if (view.soloStack() && (!m_solo || m_solo->revision != source.revision || m_solo->active != source.active ||
+        m_solo->playhead() != source.playhead() ||
         m_solo->layers[source.active].maskSelected != source.layers[source.active].maskSelected)) {
         m_solo = view.soloDocument(source);
     }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop.files
 
+import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.document.RasterFormat
 import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.model.SnapshotLimits
 import java.io.File
@@ -27,7 +29,7 @@ private fun recoveryDirectory(): File {
 }
 
 /**
- * One engine worker owns one store. Each process writes its own atomically published ORA snapshots.
+ * One engine worker owns one store. Static ORA and animated REVP snapshots share its retention order.
  * The lock is a sibling of the document so a rename never releases it or blocks saving on Windows.
  */
 internal class RecoveryStore(private val directory: File = recoveryDirectory()) : AutoCloseable {
@@ -44,7 +46,7 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
 
     /** Never clear an older checkpoint until its replacement is safely on disk. */
     fun checkpoint(
-        metadata: RasterMetadata? = null, maxSnapshots: Int = 1,
+        metadata: RasterMetadata? = null, maxSnapshots: Int = 1, animated: Boolean = Core.timeline() != null,
     ): Unit = fileIO(FileError.RECOVERY) {
         if (current?.ownsSession() == false) {
             val lost = current
@@ -56,11 +58,13 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
             (acquire(session, create = true) ?: fail(FileError.RECOVERY)).also { current = it }
         }
         val keep = maxSnapshots.coerceIn(1, SnapshotLimits.MAX)
-        val path = if (keep == 1) lease.work else lease.nextSnapshot()
+        // Changing format publishes a new file first. Only a successful save can retire the old format.
+        val format = if (animated) RasterFormat.REVP else RasterFormat.ORA
+        val path = if (keep == 1) lease.work(format) else lease.nextSnapshot(format)
         // Only overwrite a copy we published ourselves. A newly selected slot must still be absent.
         val expected = lease.published[path]?.takeUnless { Files.notExists(path, NOFOLLOW_LINKS) }
             ?: FileVersion.absent(path)
-        val saved = DocumentFiles.saveProject(path.toFile(), null, metadata, expected)
+        val saved = DocumentFiles.saveProject(path.toFile(), expected.takeIf { it.hasData }, metadata, expected)
         lease.published.remove(path)
         lease.published[path] = saved
         trim(lease, keep)
@@ -127,7 +131,7 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
     /** A history copy is independent of both the live document and the recovery store. */
     fun copySnapshot(snapshot: FileVersion, destination: FileVersion): FileVersion = fileIO(FileError.RECOVERY) {
         val output = destination.path
-        if (!output.toFile().extension.equals("ora", true)) fail(FileError.EXTENSION)
+        if (!output.toFile().extension.equals(snapshot.path.toFile().extension, true)) fail(FileError.EXTENSION)
         if (destination.exists || output.normalize().startsWith(directory.toPath().toAbsolutePath().normalize()) ||
             output.parent.toRealPath().startsWith(root())
         ) fail(FileError.CHANGED)
@@ -168,9 +172,9 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
                     if (!Files.isRegularFile(marker, NOFOLLOW_LINKS) || Files.size(marker) != 1L) continue
                     acquire(session)?.use { lease ->
                         lease.removeTemps()
-                        Files.newDirectoryStream(session, "work*.ora").use { files ->
+                        Files.newDirectoryStream(session, "work*").use { files ->
                             for (path in files) {
-                                if (path != lease.work && !SNAPSHOT.matches(path.fileName.toString())) continue
+                                if (!SNAPSHOT.matches(path.fileName.toString())) continue
                                 if (path != pinned && Files.isRegularFile(path, NOFOLLOW_LINKS)) {
                                     offered[path] = FileVersion.recoveryFile(path)
                                 }
@@ -183,7 +187,9 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
             }
         }
         offered.values.sortedWith(
-            compareByDescending<FileVersion> { it.modifiedTime }.thenByDescending { it.path.fileName.toString() },
+            // On coarse clocks numbered copies follow a previous single slot, regardless of extension.
+            compareByDescending<FileVersion> { it.modifiedTime }
+                .thenByDescending { it.path.toFile().nameWithoutExtension },
         )
     }
 
@@ -263,12 +269,13 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
     }
 
     private class Lease(private val session: Path, private val lock: FileLock) : AutoCloseable {
-        val work: Path = session.resolve("work.ora")
+        fun work(format: RasterFormat): Path = session.resolve("work.${format.extension}")
         val published = linkedMapOf<Path, FileVersion>()
         private var serial = 0L
 
-        fun nextSnapshot(): Path {
-            val path = session.resolve("work-${(++serial).toString().padStart(12, '0')}.ora")
+        fun nextSnapshot(format: RasterFormat): Path {
+            val number = (++serial).toString().padStart(12, '0')
+            val path = session.resolve("work-$number.${format.extension}")
             if (!Files.notExists(path, NOFOLLOW_LINKS)) fail(FileError.RECOVERY)
             return path
         }
@@ -292,7 +299,7 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
         override fun close() {
             try {
                 val clean = try {
-                    ownsSession() && Files.notExists(work, NOFOLLOW_LINKS)
+                    ownsSession() && RasterFormat.entries.all { Files.notExists(work(it), NOFOLLOW_LINKS) }
                 } finally {
                     lock.channel().close()
                 }
@@ -310,7 +317,7 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
 
     private companion object {
         const val LOCK = "session.lock"
-        val SNAPSHOT = Regex("work-[0-9]{12}[.]ora")
+        val SNAPSHOT = Regex("work(?:-[0-9]{12})?[.](?:ora|revp)")
 
         // Closing even a second descriptor for a file can release this JVM's POSIX lock.
         // Keep concurrent windows and probes in this process from opening it twice.

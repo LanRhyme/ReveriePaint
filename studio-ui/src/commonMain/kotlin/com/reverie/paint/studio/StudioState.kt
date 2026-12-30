@@ -946,6 +946,7 @@ class StudioState {
             }
         }
     val flipbook = FlipbookOptions()
+    val animation = StudioAnimationState()
     var reference by mutableStateOf(ReferenceState())
         private set
     var showNavigator by mutableStateOf(false)
@@ -1031,11 +1032,15 @@ class StudioState {
         Command.Paste -> document.current != null
         Command.Duplicate -> document.current != null && document.unlocked(document.parent(document.active))
         Command.Copy -> document.current?.node?.hasClipboardTarget == true
-        Command.OnionSettings, Command.OnionSkin, Command.Animation, Command.CyclePlayback ->
-            document.independentFrames && document.layers.any { it.visible }
-        Command.PlayPause -> FrameSequence.from(document, flipbook.pin).layers.size > 1
+        Command.OnionSettings, Command.OnionSkin ->
+            animation.timeline == null && document.independentFrames && document.layers.any { it.visible }
+        Command.Animation, Command.CyclePlayback -> if (animation.timeline != null) timelineReady()
+            else document.independentFrames && document.layers.any { it.visible }
+        Command.PlayPause -> animation.timeline?.let { timelineReady() && it.first < it.last }
+            ?: (FrameSequence.from(document, flipbook.pin).layers.size > 1)
         Command.FirstFrame, Command.LastFrame, Command.PreviousFrame, Command.NextFrame ->
-            flipbook.display.destination(document, command) != null
+            if (animation.timeline != null) timelineReady() && animation.destination(command) != null
+            else flipbook.display.destination(document, command) != null
         Command.SelectAll, Command.LayerToSelection -> document.current?.node?.adjustment == false
         Command.ReplaceSelection, Command.AddSelection, Command.SubtractSelection, Command.IntersectSelection,
         Command.CycleSelectionSample -> canChangeSelectionOptions
@@ -1053,6 +1058,7 @@ class StudioState {
             document.selection != null && document.editable && document.current?.node?.maskSelected == false &&
                 document.current?.targetAlphaLocked == false &&
                 (command != Command.EraseSelection || document.current?.supportsPaint == true)
+        Command.SaveTemplate -> animation.timeline == null && document.layers.isNotEmpty()
         Command.Rasterize -> document.canRasterize(document.active)
         Command.MergeDown -> document.canMergeDown()
         Command.New, Command.Open, Command.Close, Command.Shortcuts, Command.Recovery, Command.Layouts,

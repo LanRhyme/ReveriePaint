@@ -405,7 +405,14 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
         is Modal.Timeline -> TimelinePreviewDialog(
             session.state, dialog.source.preview, onDismiss = dismiss,
             onFrameSettled = canvasRedraw?.let { it::shortcutHandled },
+            onEditCopy = if (dialog.source.canEditCopy) ({ controller.editTimelineCopy(dialog) }) else null,
             onExport = { mode, fps -> controller.exportTimeline(dialog, mode, fps) },
+        )
+        is Modal.Playback -> TimelinePreviewDialog(
+            session.state, dialog.source.preview, onDismiss = dismiss,
+            onFrameSettled = canvasRedraw?.let { it::shortcutHandled },
+            isProject = true, autoPlay = dialog.autoPlay,
+            onExport = { mode, fps -> controller.exportProjectTimeline(dialog, mode, fps) },
         )
         is Modal.Preview -> FlipbookDialog(
             session.state, dialog.book,

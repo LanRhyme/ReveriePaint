@@ -18,7 +18,9 @@ import java.util.zip.ZipFile
 import kotlin.math.sqrt
 
 /** An open preview owns only immutable proxies. No native document or source stream survives the task. */
-internal class TimelineSource(val version: FileVersion, val preview: TimelinePreview) : OpenResult
+internal class TimelineSource(
+    val version: FileVersion, val preview: TimelinePreview, val canEditCopy: Boolean,
+) : OpenResult
 
 internal class TimelineCancelled : Exception()
 
@@ -108,28 +110,83 @@ private fun withRenderer(
     })
 }
 
+private typealias DrawExposure = (Int, IntArray, Int, Int) -> Unit
+
+internal class ProjectTimeline(val preview: TimelinePreview, val revision: Long)
+
+private fun renderPreview(
+    sourceWidth: Int, sourceHeight: Int, timeline: RasterTimeline, task: TimelineTask, draw: DrawExposure,
+): TimelinePreview {
+    val changes = timeline.changeTimes()
+    val cap = sqrt(6_000_000.0 / changes.size).toInt().coerceAtMost(960)
+    val (width, height) = AnimationPlaybackModel.proxySize(sourceWidth, sourceHeight, cap)
+    val frames = ArrayList<ImageBitmap>(timeline.last - timeline.first + 1)
+    val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
+    val argb = (image.raster.dataBuffer as DataBufferInt).data
+    task.report(0, changes.size)
+    changes.forEachIndexed { index, time ->
+        task.checkActive()
+        draw(time, argb, width, height)
+        val bitmap = image.toComposeImageBitmap()
+        val end = changes.getOrNull(index + 1) ?: (timeline.last + 1)
+        repeat(end - time) { frames.add(bitmap) }
+        task.report(index + 1, changes.size)
+    }
+    return TimelinePreview(timeline, frames)
+}
+
 internal fun prepareTimeline(
     zip: ZipFile, project: RasterProject, timeline: RasterTimeline, task: TimelineTask,
 ): TimelinePreview {
-    val changes = timeline.changeTimes()
     val doc = project.document
-    val cap = sqrt(6_000_000.0 / changes.size).toInt().coerceAtMost(960)
-    val (width, height) = AnimationPlaybackModel.proxySize(doc.width, doc.height, cap)
-    val frames = ArrayList<ImageBitmap>(timeline.last - timeline.first + 1)
-    task.report(0, changes.size)
+    lateinit var preview: TimelinePreview
+    task.report(0, timeline.changeTimes().size)
     withRenderer(zip, project, timeline, task) { renderer ->
-        val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
-        val argb = (image.raster.dataBuffer as DataBufferInt).data
-        changes.forEachIndexed { index, time ->
-            renderer.draw(time, argb, width, height)
-            val bitmap = image.toComposeImageBitmap()
-            val end = changes.getOrNull(index + 1) ?: (timeline.last + 1)
-            repeat(end - time) { frames.add(bitmap) }
-            task.report(index + 1, changes.size)
-        }
+        preview = renderPreview(doc.width, doc.height, timeline, task, renderer::draw)
         renderer.finish()
     }
-    return TimelinePreview(timeline, frames)
+    return preview
+}
+
+private fun drawProject(time: Int, pixels: IntArray, width: Int, height: Int) {
+    transfer(Core.renderTimelineAt(time, pixels, width, height))
+}
+
+internal fun previewProjectTimeline(task: TimelineTask): ProjectTimeline = fileIO(FileError.TRANSFER) {
+    val doc = Core.info()
+    val timeline = Core.timeline() ?: fail(FileError.CHANGED)
+    ProjectTimeline(renderPreview(doc.width, doc.height, timeline, task, ::drawProject), doc.revision)
+}
+
+private fun RasterTimeline.order(mode: AnimationPlaybackMode): IntArray {
+    val count = last - first + 1
+    val reverse = if (mode == AnimationPlaybackMode.PING_PONG) maxOf(0, count - 2) else 0
+    return IntArray(count + reverse) { i ->
+        if (i < count) first + i else last - 1 - (i - count)
+    }
+}
+
+/** Project playback observes the complete layer stack without seeking the editor or growing history. */
+internal fun exportProjectTimeline(
+    source: ProjectTimeline, destination: FileVersion, mode: AnimationPlaybackMode, fps: Int, task: TimelineTask,
+) = fileIO(FileError.WRITE) {
+    val doc = Core.info()
+    val timeline = source.preview.timeline
+    if (doc.revision != source.revision || Core.timeline() != timeline) fail(FileError.CHANGED)
+    val order = timeline.order(mode)
+    task.report(0, order.size)
+    val changes = timeline.changeTimes()
+    var lastChange = Int.MIN_VALUE
+    encodeFrames(
+        destination.path.toFile(), destination, doc.width, doc.height, order, fps, mode != AnimationPlaybackMode.ONCE,
+        beforePublish = task::checkActive, progress = task::report,
+    ) { time, pixels, width, height ->
+        task.checkActive()
+        val index = changes.binarySearch(time)
+        val change = if (index < 0) -index - 2 else index
+        if (lastChange != change) drawProject(time, pixels, width, height)
+        lastChange = change
+    }
 }
 
 /** Reopen the same version and project at export resolution instead of upscaling a preview. */
@@ -144,11 +201,7 @@ internal fun exportTimeline(
         val (project, timeline) = archiveCodec.readRevpProject(zip)
         if (timeline == null || timeline != source.preview.timeline) fail(FileError.CHANGED)
         val doc = project.document
-        val count = timeline.last - timeline.first + 1
-        val reverse = if (mode == AnimationPlaybackMode.PING_PONG) maxOf(0, count - 2) else 0
-        val order = IntArray(count + reverse) { i ->
-            if (i < count) timeline.first + i else timeline.last - 1 - (i - count)
-        }
+        val order = timeline.order(mode)
         task.report(0, order.size)
         withRenderer(zip, project, timeline, task) { renderer ->
             encodeFrames(

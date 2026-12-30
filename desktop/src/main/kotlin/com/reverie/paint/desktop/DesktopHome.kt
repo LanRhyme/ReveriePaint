@@ -19,9 +19,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.desktop.files.DocumentFiles
 import com.reverie.paint.desktop.files.readRecentPreview
-import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.studio.Command
-import com.reverie.paint.studio.FrameMode
 import com.reverie.paint.studio.create.CanvasCreationOptions
 import com.reverie.paint.model.CreationStatsSummary
 import com.reverie.paint.studio.home.*
@@ -345,18 +343,10 @@ private fun artworkPalette(art: HomeArtwork): List<String>? {
 private fun DesktopController.createCanvas(
     width: Int, height: Int, options: CanvasCreationOptions, dpi: Int, entrance: CanvasEntrance,
 ) {
-    session.create(width, height, options.transparent, dpi, options.pigmentMixing, entrance) {
-        finishCreating(options)
-    }
-}
-
-private fun DesktopController.finishCreating(options: CanvasCreationOptions) {
-    modal = null
-    if (!options.animation) return
-    // Only an opaque new document has a separate paper layer. Never pin the first drawing.
-    val pin = !options.transparent && state.document.layers.size > 1
-    session.showFrames(state.flipbook.display.copy(mode = FrameMode.CURRENT, pin = pin, solo = null)) {
-        state.showPanel(DockItem.TIMELINE)
+    session.create(
+        width, height, options.transparent, dpi, options.pigmentMixing, entrance, animation = options.animation,
+    ) {
+        modal = null
     }
 }
 

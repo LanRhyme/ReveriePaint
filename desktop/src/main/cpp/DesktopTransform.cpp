@@ -775,7 +775,8 @@ bool DesktopRaster::transformSources(TransformSources &sources, const int *indic
         if (layer.maskSelected) {
             if (mode != SelectionTransform::None || count != 1 || index != m_current.active || !editable())
                 return false;
-        } else if (!layer.supportsPixelEdits() || layer.textJson || layer.alphaLocked || layer.background ||
+        } else if (!layer.supportsPixelEdits() || !layer.hasExposure() || layer.textJson ||
+                   layer.alphaLocked || layer.background ||
                    !m_current.unlocked(index, true)) {
             return false;
         }

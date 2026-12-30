@@ -75,6 +75,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         val keys = timeline?.tracks?.sumOf { it.frames.size } ?: 0
         if (zip.size() > baseEntries + selections.size + tileEntries + keys) fail(ProjectIssue.LIMIT)
         if (timeline != null) {
+            if (project.editable) valid("mimetype" in files)
             // Check even hidden and out-of-range keys before the host starts a lazy preview.
             val maxBytes = project.document.width.toLong() * project.document.height * 5 + MAX_MANIFEST_BYTES
             for (track in timeline.tracks) for (frame in track.frames) {
@@ -89,7 +90,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         // Reject undeclared data, including unreferenced masks, tiles or selection payloads.
         supported(files.all { it in paths || it in known })
         // Our writer does not reproduce ZIP comments, which can contain author or license details.
-        return if (hasComments || timeline != null) project.copy(editable = false) else project
+        return if (hasComments) project.copy(editable = false) else project
     }
 
     /** Write MIME, metadata and tree first, then let the platform stream the PNGs. */
@@ -101,6 +102,24 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         zip: ZipOutputStream, format: RasterFormat, document: RasterDocument, metadata: RasterMetadata,
         useExistingPaper: Boolean = false, revpMaskDefaults: Set<Int> = emptySet(),
         patternPng: ((Int) -> ByteArray)? = null,
+    ) = writeManifestData(zip, format, document, metadata, useExistingPaper, revpMaskDefaults, patternPng, null)
+
+    /**
+     * Emit the complete desktop timeline manifest before the host streams layer snapshots and keys.
+     * Each key needs its own PNG at [RasterDocument.revpFramePath], including hidden and clipped keys.
+     */
+    fun writeRevpTimelineManifest(
+        zip: ZipOutputStream, document: RasterDocument, metadata: RasterMetadata, timeline: RasterTimeline,
+        useExistingPaper: Boolean = false, revpMaskDefaults: Set<Int> = emptySet(),
+        patternPng: ((Int) -> ByteArray)? = null,
+    ) = writeManifestData(
+        zip, RasterFormat.REVP, document, metadata, useExistingPaper, revpMaskDefaults, patternPng, timeline,
+    )
+
+    private fun writeManifestData(
+        zip: ZipOutputStream, format: RasterFormat, document: RasterDocument, metadata: RasterMetadata,
+        useExistingPaper: Boolean, revpMaskDefaults: Set<Int>, patternPng: ((Int) -> ByteArray)?,
+        timeline: RasterTimeline?,
     ) {
         limits.validate(document)
         limits.validateComps(document, metadata.layerComps)
@@ -112,9 +131,12 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
             supported(document.layers.all { it.node.revpCompatible })
             supported(patternPng != null || document.layers.none { it.node.needsPatternPng })
         }
+        val checked = timeline?.forRevpSave(document, useExistingPaper)
         zip.writeMimeType(format.mime)
         when (format) {
-            RasterFormat.REVP -> writeRevp(zip, document, metadata, useExistingPaper, revpMaskDefaults, patternPng)
+            RasterFormat.REVP -> writeRevp(
+                zip, document, metadata, useExistingPaper, revpMaskDefaults, patternPng, checked,
+            )
             RasterFormat.ORA -> writeOra(zip, document, metadata)
         }
     }
