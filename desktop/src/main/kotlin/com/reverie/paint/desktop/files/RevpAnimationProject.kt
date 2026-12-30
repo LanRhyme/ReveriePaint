@@ -90,7 +90,7 @@ internal fun installAnimation(
         beforeInstall()
     })
     if (project.metadata.pigmentMixing == true) transfer(Core.setPigmentMixing(true))
-    return OpenedDocument(upload.writable, project.metadata, project.importedClonePixels)
+    return OpenedDocument(upload.writable, project.metadata, project.importedClonePixels, animated = true)
 }
 
 /** Gallery and overwrite checks share the same playhead and PNG checks as installation. */
@@ -103,7 +103,7 @@ internal fun verifyAnimation(
     return check.writable
 }
 
-/** Called only on an animation save to a version already owned by this editor or recovery writer. */
+/** Saving to an owned version can also remove its last track or add its first one. */
 internal fun checkTimelineTarget(file: File): RasterMetadata = archiveCodec.openRevp(file).use { zip ->
     val (project, timeline) = archiveCodec.readRevpProject(zip)
     if (!project.editable || project.document.layers.any { it.blendMode !in Core.BLEND_MODES }) {

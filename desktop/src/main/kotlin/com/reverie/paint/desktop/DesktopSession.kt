@@ -146,7 +146,8 @@ internal class DesktopSession(
     // profile list, recovery snapshots, or a new file created via Save As.
     private var sourceAuthor: AuthorProfile? = null
     private var savedVersion: DesktopProjectStats.Version? = null
-    private var savedFile: FileVersion? = null
+    private class SavedTarget(val version: FileVersion, val animated: Boolean)
+    private var savedTarget: SavedTarget? = null
     private var checkpointVersion: DesktopProjectStats.Version? = null
     private var recoveredFile: File? = null
     private var templateSource: File? = null
@@ -503,7 +504,7 @@ internal class DesktopSession(
         references.detach()
         clearRecovery(includeRestored = true)
         closeDocument()
-        savedFile = null
+        savedTarget = null
         templateSource = null
         libraryReady = false
         publish {
@@ -781,7 +782,7 @@ internal class DesktopSession(
         val selectionImage = selectionMasks.committed(doc, selectionRevision, reset)
         val pendingSelection = Core.hasTransformSelection()
         val saved = savedSelections.read(info, reset)
-        if (reset) timelapseRecorder?.begin(savedFile)
+        if (reset) timelapseRecorder?.begin(savedTarget?.version)
         else if (workerRevision != info.revision) timelapseRecorder?.changed(info.width, info.height)
         workerDocument = doc
         workerRevision = info.revision
@@ -978,7 +979,7 @@ internal class DesktopSession(
         references.detach()
         clearRecovery(includeRestored = true)
         val revision = Core.info().revision
-        savedFile = null
+        savedTarget = null
         templateSource = null
         sourceAuthor = null
         stats.load(metadata, revision)
@@ -1035,7 +1036,7 @@ internal class DesktopSession(
         val opened = if (!asTemplate && file.extension.equals("revp", true)) {
             runTimelineTask { task -> openForDisplay(beforeOpen, task, editCopy, restore) } ?: return@submitCanvas
         } else DocumentFiles.load(file)
-        val (writable, metadata, importedClonePixels) = when (opened) {
+        val (writable, metadata, importedClonePixels, animated) = when (opened) {
             is TimelineSource -> {
                 if (onTimeline == null) throw FileFailure(FileError.FEATURES, null)
                 publish {
@@ -1049,7 +1050,7 @@ internal class DesktopSession(
             is OpenedDocument -> opened
         }
         val reference = references.read(file.takeUnless { independent })
-        savedFile = beforeOpen.takeIf { writable && !independent }
+        savedTarget = if (writable && !independent) SavedTarget(beforeOpen, animated) else null
         clearRecovery(includeRestored = recoveredFile != file)
         recoveredFile = file.takeIf { restore }
         templateSource = file.takeIf { asTemplate }
@@ -1402,12 +1403,15 @@ internal class DesktopSession(
                     done()
                 }
             } else {
-                val sameTarget = savedFile?.path?.normalize() == file.toPath().toAbsolutePath().normalize()
+                val saved = savedTarget
+                val sameTarget = saved?.version?.path?.normalize() == file.toPath().toAbsolutePath().normalize()
                 val credit = sourceAuthor?.takeIf { sameTarget || workerTimeline != null } ?: activeCredit
                 val metadata = stats.snapshot().copy(author = credit)
                 timelapseRecorder?.flush()
                 val report = try {
-                    DocumentFiles.saveProjectWithReport(file, savedFile, metadata, destination)
+                    DocumentFiles.saveProjectWithReport(
+                        file, saved?.version, metadata, destination, previousAnimated = saved?.animated == true,
+                    )
                 } catch (failure: FileFailure) {
                     // The REVP encoder can only discover these limits while reading the actual layer data.
                     if (workerTimeline != null || onOraRequired == null ||
@@ -1424,7 +1428,7 @@ internal class DesktopSession(
                     references.write(file, reference)
                 }
                 val version = report.version
-                savedFile = version
+                savedTarget = SavedTarget(version, report.animated)
                 timelapseRecorder?.saved(version)
                 sourceAuthor = credit
                 creationStats?.flush()

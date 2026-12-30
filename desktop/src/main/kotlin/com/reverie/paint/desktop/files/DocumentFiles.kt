@@ -60,10 +60,11 @@ object DocumentFiles {
         file: File, previous: FileVersion?, metadata: RasterMetadata? = null, destination: FileVersion? = null,
     ): FileVersion = saveProjectWithReport(file, previous, metadata, destination).version
 
-    internal class SavedProject(val version: FileVersion, val maskDefaults: Boolean)
+    internal class SavedProject(val version: FileVersion, val maskDefaults: Boolean, val animated: Boolean)
 
     internal fun saveProjectWithReport(
         file: File, previous: FileVersion?, metadata: RasterMetadata? = null, destination: FileVersion? = null,
+        previousAnimated: Boolean = false,
     ): SavedProject = fileIO(FileError.WRITE) {
         val format = format(file.extension.lowercase())
         val info = Core.info()
@@ -72,15 +73,16 @@ object DocumentFiles {
         supported(format == RasterFormat.ORA || info.layers.all { it.node.revpCompatible })
         val expected = FileVersion.observe(file, destination)
         // A deleted destination may be recreated. A replacement that appears during encoding still wins.
-        if (expected.exists && previous != null && previous.path.normalize() == expected.path.normalize()) {
-            previous.checkCurrent()
-        }
+        val sameTarget = previous != null && previous.path.normalize() == expected.path.normalize()
+        if (expected.exists && sameTarget) previous.checkCurrent()
         // Save As can point back at an imported project. Never strip its extra data by accident.
         val existing = if (expected.hasData) {
             reading {
                 checkProjectSize(file)
-                val sameTarget = previous != null && previous.path.normalize() == expected.path.normalize()
-                checkTarget(file, format, allowTimeline = timeline != null && sameTarget)
+                // A session can undo or delete its last animation key. A file version alone
+                // does not authorize a static document to replace an unrelated animation.
+                val allowTimeline = sameTarget && (timeline != null || previousAnimated && previous.sameEntry(expected))
+                checkTarget(file, format, allowTimeline)
             }
         } else null
         checkCanvas(info.width, info.height, info.planeCount)
@@ -91,7 +93,7 @@ object DocumentFiles {
         val version = publishProjectArchive(expected, format) { zip ->
             maskDefaults = writeProject(zip, format, info, properties, timeline)
         }
-        SavedProject(version, maskDefaults)
+        SavedProject(version, maskDefaults, animated = timeline != null)
     }
 
     @Throws(IOException::class)

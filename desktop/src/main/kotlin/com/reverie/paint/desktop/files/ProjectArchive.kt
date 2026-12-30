@@ -61,6 +61,7 @@ internal sealed interface OpenResult
 
 internal data class OpenedDocument(
     val writable: Boolean, val metadata: RasterMetadata, val importedClonePixels: Boolean = false,
+    val animated: Boolean = false,
 ) : OpenResult
 
 internal class ProjectTransfer(source: RasterDocument) {
