@@ -31,6 +31,7 @@ import com.reverie.paint.desktop.files.TimelineTask
 import com.reverie.paint.desktop.files.exportTimeline
 import com.reverie.paint.desktop.files.openForDisplay
 import com.reverie.paint.desktop.files.importImageLayer
+import com.reverie.paint.desktop.files.importTimelineFrames
 import com.reverie.paint.desktop.files.exportAnimation
 import com.reverie.paint.desktop.files.exportLayerComps
 import com.reverie.paint.document.LayerKind
@@ -737,7 +738,9 @@ internal class DesktopSession(
         // Time changes can switch the pixels without changing the editable document revision.
         val oldTimeline = workerTimeline
         if (oldTimeline != null && timeline != null && oldTimeline.current != timeline.current &&
-            timeline.tracks.any { it.frameAt(oldTimeline.current) != it.frameAt(timeline.current) }
+            timeline.tracks.any {
+                oldTimeline.exposureAt(it, oldTimeline.current) != timeline.exposureAt(it, timeline.current)
+            }
         ) layers.clear()
         workerTimeline = timeline
         val doc = snapshot(info, version, reset, stroke, strokeTargets)
@@ -1065,6 +1068,24 @@ internal class DesktopSession(
         val command = DesktopTimelineCommand(input, doc)
         edit(command.exclusive, command.selecting, onAccepted = { command.applied(state) }) {
             command.run(workerDocument, workerRevision)
+        }
+    }
+
+    fun importTimelineMedia(layerId: Long, time: Int, fps: Int, files: List<FileVersion>) {
+        val doc = publishedDocument ?: return
+        if (drawing || state.busy || state.transformSelectionPending || state.lasso.active || files.isEmpty()) return
+        val inputs = files.toList()
+        submit(true) {
+            if (workerDocument !== doc) throw FileFailure(FileError.CHANGED, null)
+            val firstTrack = workerTimeline == null
+            val count = runTimelineTask { task ->
+                importTimelineFrames(inputs, workerRevision, layerId, time, fps, doc.width, doc.height, task)
+            } ?: return@submit
+            refresh {
+                state.busy = false
+                if (firstTrack) state.showPanel(DockItem.TIMELINE)
+                state.timelineImported(count)
+            }
         }
     }
 

@@ -75,7 +75,7 @@ private class TimelineRenderer(
         val indices = ArrayList<Int>()
         val updates = ArrayList<IntArray>()
         timeline.tracks.forEachIndexed { index, track ->
-            val key = track.frameAt(time)
+            val key = timeline.exposureAt(track, time)
             val next = key?.time ?: -1
             if (loaded[index] == next) return@forEachIndexed
             task.checkActive()

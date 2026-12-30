@@ -40,7 +40,7 @@ private class AnimationTransfer(
         task.report(0, total)
         writable = reader.read(data, task::checkActive)
         if (project.editable) for (track in timeline.tracks) {
-            val key = track.frameAt(timeline.current)
+            val key = timeline.exposureAt(track, timeline.current)
             val pixels = data.pixels[track.layer]
             if (key == null) valid(pixels.all { it == 0 }) else exposures[key.path] = pixels
         }

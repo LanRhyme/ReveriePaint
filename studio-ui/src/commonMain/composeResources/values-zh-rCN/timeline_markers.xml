@@ -1,0 +1,20 @@
+<resources>
+    <string name="timeline_static_bg">背景</string>
+    <string name="timeline_static_fg">前景</string>
+    <string name="timeline_static_set_bg">设为动画背景</string>
+    <string name="timeline_static_set_fg">设为动画前景</string>
+    <string name="timeline_static_clear_bg">取消动画背景</string>
+    <string name="timeline_static_clear_fg">取消动画前景</string>
+    <string name="timeline_static_menu">前景与背景</string>
+    <string name="timeline_static_hint">前景移至最上方，背景移至其他绘画图层下方。所有帧共享该层内容</string>
+    <string name="timeline_static_shared">编辑此图层会影响所有帧</string>
+    <string name="timeline_static_clear_hint">再次点击已选标记即可取消，图层位置保持不变</string>
+    <string name="timeline_static_paper">画纸不能设为动画前景或背景</string>
+    <string name="timeline_static_top">请选择组外的单个图层，图层组无法设置</string>
+    <string name="timeline_static_mask">请先选中图层缩略图，退出蒙版编辑</string>
+    <string name="timeline_static_locked">请先解锁该图层，再设置前景或背景</string>
+    <string name="timeline_static_multi">请选择最多只有一个关键帧的图层</string>
+    <string name="timeline_static_cleared">已取消标记，图层顺序不变</string>
+    <string name="timeline_static_bg_done">已设为所有帧的动画背景</string>
+    <string name="timeline_static_fg_done">已设为所有帧的动画前景</string>
+</resources>

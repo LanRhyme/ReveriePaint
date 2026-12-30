@@ -93,7 +93,7 @@ struct DesktopRaster::OnionView {
     {
         for (int i = 0; i < int(doc.layers.size()); ++i) {
             const auto &layer = doc.layers[i];
-            if (!layer.track || (!layer.track->onion && i != view.active)) continue;
+            if (!layer.track || doc.timelineStatic(layer.id) || (!layer.track->onion && i != view.active)) continue;
             tracks[i].prepare(view, layer, doc.playhead(), autoBlank && i == doc.active);
             if (tracks[i].count) layers[i] = &tracks[i];
         }

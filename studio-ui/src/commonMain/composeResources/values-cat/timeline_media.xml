@@ -1,0 +1,16 @@
+<resources>
+    <string name="timeline_media_title">导入帧喵</string>
+    <string name="timeline_media_choose">选文件喵…</string>
+    <string name="timeline_media_track">这层会变成动画轨道，记得保存成 REVP 喵</string>
+    <string name="timeline_media_keep">这层会变成轨道，原画留在第 1 帧喵</string>
+    <string name="timeline_media_images">静图按选择顺序一张一帧，从左上角按原尺寸放好，超出的会裁掉喵</string>
+    <string name="timeline_media_animated">动图选一个 GIF 或 WebP，跟静图一样放，每秒取 %1$d 帧喵</string>
+    <string name="timeline_media_video">视频选一个 H.264 的 MP4，按比例缩放到正中间，每秒取 %1$d 帧，不带声音喵</string>
+    <string name="timeline_media_fast">MP4 每秒最多取 60 帧，在这个工程里会播得更快喵</string>
+    <string name="timeline_media_limit">最多连续导入 %1$d 帧，工程剩余容量不够就整次取消喵</string>
+    <string name="timeline_media_replace_original">允许第 1 帧覆盖这层原来的画喵</string>
+    <string name="timeline_media_overwrite">允许覆盖导入范围里已有的关键帧，最早可能覆盖第 %1$d 帧喵</string>
+    <string name="timeline_media_static">先取消这层的前景或背景标记喵</string>
+    <string name="timeline_media_alpha">先解开透明度锁定喵</string>
+    <string name="timeline_media_done">已导入 %1$d 帧喵</string>
+</resources>

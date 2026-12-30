@@ -1,0 +1,20 @@
+<resources>
+    <string name="timeline_static_bg">背景</string>
+    <string name="timeline_static_fg">前景</string>
+    <string name="timeline_static_set_bg">设为动画背景喵</string>
+    <string name="timeline_static_set_fg">设为动画前景喵</string>
+    <string name="timeline_static_clear_bg">取消动画背景喵</string>
+    <string name="timeline_static_clear_fg">取消动画前景喵</string>
+    <string name="timeline_static_menu">前景和背景喵</string>
+    <string name="timeline_static_hint">前景放在最上面，背景放在其他画层下面。每一帧都共用这层画喵</string>
+    <string name="timeline_static_shared">改这层画会一起改到所有帧喵</string>
+    <string name="timeline_static_clear_hint">再点一下选中的标记就能取消，画层留在原位喵</string>
+    <string name="timeline_static_paper">画纸不能设为动画前景或背景喵</string>
+    <string name="timeline_static_top">请选组外的单个画层，图层组不能设置喵</string>
+    <string name="timeline_static_mask">先点画层缩略图，退出蒙版编辑喵</string>
+    <string name="timeline_static_locked">先解锁画层再设置喵</string>
+    <string name="timeline_static_multi">请选择最多只有一个关键帧的画层喵</string>
+    <string name="timeline_static_cleared">标记取消啦，画层顺序没变喵</string>
+    <string name="timeline_static_bg_done">每一帧都用这层做背景啦喵</string>
+    <string name="timeline_static_fg_done">每一帧都用这层做前景啦喵</string>
+</resources>

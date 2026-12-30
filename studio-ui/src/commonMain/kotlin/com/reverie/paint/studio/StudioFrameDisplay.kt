@@ -113,9 +113,12 @@ fun OnionSettings.timelineProjection(
     timeline: RasterTimeline, document: StudioDocument, enabled: Boolean,
 ): FrameProjection? {
     if (opacity == 0 || (previous == 0 && next == 0)) return null
-    val active = if (enabled && document.current != null) document.active else -1
+    val active = if (enabled && document.current != null && timeline.markerAt(document.active) == null) {
+        document.active
+    } else -1
     // A visible clone can reference a hidden source. Leave tree visibility, opacity and masks to the renderer.
     val applicable = timeline.tracks.any { track ->
+        if (timeline.markerAt(track.layer) != null) return@any false
         val layer = document.layers.getOrNull(track.layer)
         (track.onion || track.layer == active) && layer != null && layer.supportsPaint && !layer.node.hasText
     }

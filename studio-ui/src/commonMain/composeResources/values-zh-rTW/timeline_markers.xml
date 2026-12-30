@@ -1,0 +1,20 @@
+<resources>
+    <string name="timeline_static_bg">背景</string>
+    <string name="timeline_static_fg">前景</string>
+    <string name="timeline_static_set_bg">設為動畫背景</string>
+    <string name="timeline_static_set_fg">設為動畫前景</string>
+    <string name="timeline_static_clear_bg">取消動畫背景</string>
+    <string name="timeline_static_clear_fg">取消動畫前景</string>
+    <string name="timeline_static_menu">前景與背景</string>
+    <string name="timeline_static_hint">前景移至最上方，背景移至其他繪圖圖層下方。所有影格共用此圖層的內容</string>
+    <string name="timeline_static_shared">編輯此圖層會影響所有影格</string>
+    <string name="timeline_static_clear_hint">再次點選已選取的標記即可取消，圖層位置保持不變</string>
+    <string name="timeline_static_paper">畫紙無法設為動畫前景或背景</string>
+    <string name="timeline_static_top">請選取群組外的單一圖層，圖層群組無法設定</string>
+    <string name="timeline_static_mask">請先選取圖層縮圖，離開遮色片編輯</string>
+    <string name="timeline_static_locked">請先解鎖此圖層，再設定前景或背景</string>
+    <string name="timeline_static_multi">請選擇最多只有一個關鍵影格的圖層</string>
+    <string name="timeline_static_cleared">已取消標記，圖層順序不變</string>
+    <string name="timeline_static_bg_done">已設為所有影格的動畫背景</string>
+    <string name="timeline_static_fg_done">已設為所有影格的動畫前景</string>
+</resources>

@@ -31,9 +31,13 @@ internal fun AnimateLayerButton(state: StudioState) {
         TimelineTools(state.document, state.animation.timeline)
     }
     val enabled = state.timelineReady() && tools.enable() != null
-    RevoTooltip(stringResource(if (enabled) Res.string.timeline_enable_hint else Res.string.timeline_select_paint)) {
-        RevoTextButton({ tools.dispatch(state, tools.enable()) }, primary = true, enabled = enabled) {
-            Text(stringResource(Res.string.timeline_enable))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (tools.timeline == null) TimelineMediaButton(state, tools)
+        val hint = if (enabled) Res.string.timeline_enable_hint else Res.string.timeline_select_paint
+        RevoTooltip(stringResource(hint)) {
+            RevoTextButton({ tools.dispatch(state, tools.enable()) }, primary = true, enabled = enabled) {
+                Text(stringResource(Res.string.timeline_enable))
+            }
         }
     }
 }
@@ -50,7 +54,9 @@ internal fun StudioTimelineEditor(
     var prompt by remember(tools) { mutableStateOf<TimelinePrompt?>(null) }
     val ready = state.timelineReady()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val narrow = maxWidth < (if (state.animation.onOnionChange == null) 712.dp else 780.dp)
+        val baseWidth = if (state.animation.onOnionChange == null) 712.dp else 780.dp
+        val mediaWidth = if (state.animation.onImportMedia == null) 0.dp else 32.dp
+        val narrow = maxWidth < baseWidth + mediaWidth
         // Even a collapsed dock must leave one complete track and its controls reachable.
         val minimum = if (narrow) 186.dp else 150.dp
         val height = if (maxHeight == Dp.Infinity) 220.dp else maxOf(minimum, maxHeight)
@@ -68,6 +74,7 @@ internal fun StudioTimelineEditor(
                         KeyActions(state, tools, Modifier.weight(1f)) { prompt = it }
                         TimelineOnionActions(state, execute)
                     }
+                    TimelineMediaButton(state, tools)
                     ActionIcon(
                         Icons.Rounded.IosShare, stringResource(Res.string.timeline_export),
                         state.available(Command.Animation),
@@ -135,6 +142,12 @@ private fun KeyActions(
     modifier: Modifier,
     open: (TimelinePrompt) -> Unit,
 ) {
+    if (tools.marker != null) {
+        Row(modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp)) {
+            Text(stringResource(Res.string.timeline_static_shared), color = RevoTheme.colors.text, fontSize = 12.sp)
+        }
+        return
+    }
     val ready = state.timelineReady()
     val editable = ready && tools.editable
     val hasKey = editable && tools.exposure != null
@@ -197,6 +210,7 @@ private fun TimelineStatus(state: StudioState, timeline: RasterTimeline, tools: 
     val colors = RevoTheme.colors
     val key = tools.exposure
     val hint = when {
+        tools.marker != null -> stringResource(Res.string.timeline_static_clear_hint)
         state.animation.selection.forTrack(tools) != null -> stringResource(Res.string.timeline_batch_hint)
         !tools.editable -> stringResource(Res.string.timeline_select_paint)
         tools.track == null -> stringResource(
@@ -214,7 +228,8 @@ private fun TimelineStatus(state: StudioState, timeline: RasterTimeline, tools: 
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        KeyframePreference(state)
+        if (tools.marker == null) KeyframePreference(state)
+        TimelineMarkerChips(state, tools)
         Text(stringResource(Res.string.flipbook_fps, timeline.fps), color = colors.accent, fontSize = 12.sp)
         Text(
             stringResource(Res.string.timeline_range, timeline.first + 1, timeline.last + 1),

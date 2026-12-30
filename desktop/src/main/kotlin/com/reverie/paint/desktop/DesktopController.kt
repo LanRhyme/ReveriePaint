@@ -11,6 +11,7 @@ import com.reverie.paint.desktop.files.DocumentFiles
 import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.FileVersion
+import com.reverie.paint.desktop.files.timelineMediaExtensions
 import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.TimelineSource
 import com.reverie.paint.desktop.files.ProjectTimeline
@@ -102,6 +103,7 @@ internal sealed interface Modal {
 internal data class FileLabels(
     val open: String, val save: String, val export: String, val untitled: String, val recovered: String,
     val reference: String, val importLayer: String = open, val animation: String = export,
+    val importFrames: String = open,
 )
 
 private val StudioState.canSaveRevp
@@ -973,7 +975,26 @@ internal class DesktopController(
         }
     }
 
+    private fun importTimelineMedia(layerId: Long, time: Int, fps: Int) {
+        if (blocked || state.busy || !painting) return
+        val document = state.document
+        val timeline = state.animation.timeline
+        showFileDialog({
+            chooseAssetFiles(owner, prefs.directory, labels.importFrames, timelineMediaExtensions)?.map {
+                FileVersion.observe(it)
+            }
+        }) { files ->
+            // The default selection can change while a native chooser is open.
+            if (blocked || state.busy || document !== state.document || timeline !== state.animation.timeline) {
+                return@showFileDialog
+            }
+            prefs.directory = files.first().path.toFile().parentFile
+            session.importTimelineMedia(layerId, time, fps, files)
+        }
+    }
+
     init {
+        state.animation.onImportMedia = ::importTimelineMedia
         if (session.timelapseRecorder != null) state.timelapse.onOpen = ::openTimelapse
         state.exportLayerComps = ::exportComps
         state.gradientSwatches.actions = gradientMaps
@@ -1007,6 +1028,7 @@ internal class DesktopController(
     }
 
     fun dispose() {
+        state.animation.onImportMedia = null
         state.timelapse.onOpen = null
         state.exportLayerComps = null
         state.presets.captureThumbnail = null
@@ -1080,7 +1102,7 @@ internal class DesktopController(
         unsupported: StringResource? = null, complete: (T) -> Unit,
     ) {
         if (state.busy || choosing || modal != null) return
-        showFileDialog({ chooseBrushAssets(owner, prefs.directory, title, formats) }) { files ->
+        showFileDialog({ chooseAssetFiles(owner, prefs.directory, title, formats) }) { files ->
             prefs.directory = files.first().parentFile
             transferAsset({ transfer(files) }, unsupported, complete = complete)
         }

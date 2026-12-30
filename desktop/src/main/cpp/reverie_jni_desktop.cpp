@@ -1946,6 +1946,8 @@ JNIEXPORT jintArray BRIDGE(timelineData)(JNIEnv *env, jobject)
                 key.time, cameraBits(key.tx), cameraBits(key.ty), cameraBits(key.scale), cameraBits(key.rotation)
             });
         }
+        data.push_back(a.backgroundId ? doc.indexOf(a.backgroundId) : -1);
+        data.push_back(a.foregroundId ? doc.indexOf(a.foregroundId) : -1);
         for (int i = 0; i < int(doc.layers.size()); ++i) {
             const auto &track = doc.layers[i].track;
             if (!track) continue;
@@ -1993,16 +1995,45 @@ JNIEXPORT jboolean BRIDGE(stageTimelineKey)(JNIEnv *env, jobject, jint index, ji
 }
 
 JNIEXPORT jboolean BRIDGE(installTimeline)(JNIEnv *env, jobject, jint fps, jint first, jint last, jint current,
-                                          jboolean custom, jintArray data, jintArray keys)
+                                          jboolean custom, jintArray data, jintArray keys,
+                                          jint background, jint foreground)
 {
     return edit([&] {
         TimelineCycles cycles;
         TimelineCamera camera;
         if (!readTimelineCycles(env, data, cycles) || !readCameraKeys(env, keys, camera)) return false;
         return g_core.installTimeline(
-            fps, first, last, current, custom == JNI_TRUE, std::move(cycles), std::move(camera)
+            fps, first, last, current, custom == JNI_TRUE, std::move(cycles), std::move(camera), background, foreground
         );
     });
+}
+
+JNIEXPORT jint BRIDGE(beginTimelineMedia)(JNIEnv *, jobject, jlong revision, jlong layerId, jint start, jint fps)
+{
+    int limit = -1;
+    edit([&] {
+        limit = g_core.beginTimelineMedia(revision, layerId, start, fps);
+        return limit > 0;
+    });
+    return limit;
+}
+
+JNIEXPORT jboolean BRIDGE(stageTimelineMedia)(JNIEnv *env, jobject, jintArray pixels)
+{
+    return edit([&] {
+        const auto &doc = g_core.document();
+        return g_core.stageTimelineMedia(importArgb(env, pixels, doc.width, doc.height));
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(commitTimelineMedia)(JNIEnv *, jobject, jint count)
+{
+    return edit([&] { return g_core.commitTimelineMedia(count); });
+}
+
+JNIEXPORT void BRIDGE(discardTimelineMedia)(JNIEnv *, jobject)
+{
+    g_core.discardTimelineMedia();
 }
 
 JNIEXPORT jboolean BRIDGE(setAutoKeyframes)(JNIEnv *, jobject, jboolean enabled)
@@ -2047,6 +2078,14 @@ JNIEXPORT jboolean BRIDGE(setTimelineSettings)(JNIEnv *, jobject, jlong revision
                                               jboolean custom)
 {
     return edit([&] { return g_core.setTimelineSettings(revision, fps, first, last, custom == JNI_TRUE); });
+}
+
+JNIEXPORT jboolean BRIDGE(setTimelineStatic)(JNIEnv *, jobject, jlong revision, jlong layerId,
+                                             jboolean foreground, jboolean enabled)
+{
+    return edit([&] {
+        return g_core.setTimelineStatic(revision, layerId, foreground == JNI_TRUE, enabled == JNI_TRUE);
+    });
 }
 
 JNIEXPORT jboolean BRIDGE(writeTimelineCamera)(JNIEnv *env, jobject, jlong revision, jintArray data)

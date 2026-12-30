@@ -1,0 +1,20 @@
+<resources>
+    <string name="timeline_static_bg">BG</string>
+    <string name="timeline_static_fg">FG</string>
+    <string name="timeline_static_set_bg">Set as animation background</string>
+    <string name="timeline_static_set_fg">Set as animation foreground</string>
+    <string name="timeline_static_clear_bg">Clear animation background</string>
+    <string name="timeline_static_clear_fg">Clear animation foreground</string>
+    <string name="timeline_static_menu">Foreground and background</string>
+    <string name="timeline_static_hint">Foreground moves this layer to the top. Background moves it below the other drawings. All frames share its content.</string>
+    <string name="timeline_static_shared">Edits to this layer apply to every frame.</string>
+    <string name="timeline_static_clear_hint">Select the active badge again to clear it and keep the layer in place.</string>
+    <string name="timeline_static_paper">Canvas paper cannot be an animation foreground or background.</string>
+    <string name="timeline_static_top">Select a layer outside all groups. Groups cannot be marked.</string>
+    <string name="timeline_static_mask">Select the layer thumbnail to set a foreground or background.</string>
+    <string name="timeline_static_locked">Unlock this layer to set a foreground or background.</string>
+    <string name="timeline_static_multi">Choose a layer with at most one keyframe.</string>
+    <string name="timeline_static_cleared">Marker cleared. Layer order kept.</string>
+    <string name="timeline_static_bg_done">Animation background set for all frames.</string>
+    <string name="timeline_static_fg_done">Animation foreground set for all frames.</string>
+</resources>

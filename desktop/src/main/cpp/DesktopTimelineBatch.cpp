@@ -196,7 +196,7 @@ bool DesktopRaster::editTimelineKeys(int64_t revision, int64_t layerId, Timeline
     const int index = m_current.indexOf(layerId);
     if (index < 0) return false;
     const auto &layer = m_current.layers[index];
-    if (!layer.animatable() || layer.maskSelected) return false;
+    if (!layer.animatable() || layer.maskSelected || m_current.timelineStatic(layer.id)) return false;
     const int time = times.front();
     if (action != Action::Clear && action != Action::Paste) {
         if (!layer.track) return false;

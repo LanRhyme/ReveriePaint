@@ -72,7 +72,7 @@ bool sameExposures(const Document &doc, int time)
         // Duplicates can share the same image, yet the next stroke must target
         // the key under the playhead. Compare keys, not raster pointers.
         const auto *active = layer.exposure < 0 ? nullptr : &layer.track->keys[layer.exposure];
-        if (layer.track->frameAt(time) != active) return false;
+        if (doc.exposureAt(layer, time) != active) return false;
     }
     return true;
 }
@@ -184,12 +184,20 @@ bool Document::fitsCanvas(int w, int h, int addedPlanes) const
     return !animation || w * h <= MaxTotalPixels / (storedPlaneCount() + addedPlanes);
 }
 
+const RasterKey *Document::exposureAt(const Layer &layer, int time) const
+{
+    if (!layer.track) return nullptr;
+    // Keep the original key time. Clearing the marker restores the empty lead-in exactly.
+    if (layer.track->keys.size() == 1 && timelineStatic(layer.id)) return &layer.track->keys.front();
+    return layer.track->frameAt(time);
+}
+
 void Document::bindExposures()
 {
     std::shared_ptr<const Raster> empty;
     for (auto &layer : layers) {
         if (!layer.track) continue;
-        const auto *key = layer.track->frameAt(animation->current);
+        const auto *key = exposureAt(layer, animation->current);
         if (!key && !empty) empty = std::make_shared<Raster>(width, height);
         layer.exposure = key ? int(key - layer.track->keys.data()) : -1;
         layer.image = key ? key->image : empty;
@@ -201,12 +209,18 @@ void Document::bindExposures()
 bool Document::updateTimelineRange()
 {
     if (!animation) return true;
+    // Structural edits can remove a marked layer. Undo restores both its ID and marker.
+    for (auto *id : {&animation->backgroundId, &animation->foregroundId}) {
+        if (!*id) continue;
+        const int index = indexOf(*id);
+        if (index < 0 || (layers[index].track && layers[index].track->keys.size() > 1)) *id = 0;
+    }
     int first = MaxTimelineTime, last = 0, count = 0;
     for (const auto &layer : layers) {
         if (!layer.track) continue;
         const auto &keys = layer.track->keys;
         if (!layer.animatable() || keys.empty() || keys.size() > size_t(MaxTimelineKeys - count)) return false;
-        const auto *key = layer.track->frameAt(animation->current);
+        const auto *key = exposureAt(layer, animation->current);
         if (layer.exposure != (key ? int(key - keys.data()) : -1) || (key && layer.image != key->image)) return false;
         count += int(keys.size());
         first = std::min(first, keys.front().time);
@@ -261,7 +275,7 @@ bool DesktopRaster::prepareStrokeTarget(std::shared_ptr<const Raster> &blank) co
     if (!editable(m_current.active, true, m_autoKeyframes)) return false;
     if (!m_autoKeyframes) return true;
     const auto &layer = m_current.layers[m_current.active];
-    if (!layer.track || layer.maskSelected) return true;
+    if (!layer.track || layer.maskSelected || m_current.timelineStatic(layer.id)) return true;
     const int time = m_current.playhead();
     if (layer.exposure >= 0 && layer.track->keys[layer.exposure].time == time) return true;
 
@@ -391,7 +405,7 @@ bool DesktopRaster::stageTimelineKey(int index, int time, int tag, int lastHold,
 }
 
 bool DesktopRaster::installTimeline(int fps, int first, int last, int current, bool custom, TimelineCycles cycles,
-                                    TimelineCamera camera)
+                                    TimelineCamera camera, int background, int foreground)
 {
     if (!m_timeline || !canChangeTime() || m_timeline->m_stagedTracks.empty()) return false;
     auto next = m_timeline->m_current;
@@ -404,6 +418,18 @@ bool DesktopRaster::installTimeline(int fps, int first, int last, int current, b
     for (size_t i = 0; i < next.layers.size(); ++i) {
         const auto &track = m_timeline->m_stagedTracks[i];
         if (!track.keys.empty()) next.layers[i].track = std::make_shared<RasterTrack>(track);
+    }
+    if (background != -1 && background == foreground) return false;
+    const auto marker = [&](int row, int64_t &id) {
+        if (row == -1) return true;
+        if (row < 0 || row >= int(next.layers.size())) return false;
+        const auto &layer = next.layers[row];
+        if (layer.track && layer.track->keys.size() > 1) return false;
+        id = layer.id;
+        return true;
+    };
+    if (!marker(background, next.animation->backgroundId) || !marker(foreground, next.animation->foregroundId)) {
+        return false;
     }
     next.bindExposures();
     if (!next.updateTimelineRange() || !next.animation || !next.resolveNodes()) return false;
@@ -453,7 +479,7 @@ bool DesktopRaster::editTimeline(int64_t revision, int64_t layerId, TimelineActi
     const int index = m_current.indexOf(layerId);
     if (index < 0 || !m_current.unlocked(index, true)) return false;
     const auto &layer = m_current.layers[index];
-    if (!layer.animatable() || layer.maskSelected) return false;
+    if (!layer.animatable() || layer.maskSelected || m_current.timelineStatic(layer.id)) return false;
     auto next = m_current;
     if (action == TimelineAction::Enable) {
         if (layer.track) return true;

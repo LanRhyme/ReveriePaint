@@ -63,6 +63,15 @@ internal class TimelineDrawings(
 /** Called after the host has published a completed edit. Zero fills is a valid, unchanged result. */
 fun StudioState.timelineResult(edit: TimelineEdit, regions: Int = 0) {
     when (edit) {
+        is TimelineEdit.StaticLayer -> {
+            if (edit.enabled) animation.selection.clearLayer(edit.layerId)
+            val message = when {
+                !edit.enabled -> Res.string.timeline_static_cleared
+                edit.foreground -> Res.string.timeline_static_fg_done
+                else -> Res.string.timeline_static_bg_done
+            }
+            actions.show(message, Res.drawable.ic_layers)
+        }
         is TimelineEdit.Inbetween -> actions.show(Res.string.timeline_inbetween_done, Res.drawable.ic_magicwand)
         is TimelineEdit.FramesToLayers -> actions.show(
             Res.string.timeline_to_layers_done, Res.drawable.ic_layers, edit.times.size,

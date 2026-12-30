@@ -1,0 +1,16 @@
+<resources>
+    <string name="timeline_media_title">Import frames</string>
+    <string name="timeline_media_choose">Choose files…</string>
+    <string name="timeline_media_track">This layer will become an animation track. Save the project as REVP.</string>
+    <string name="timeline_media_keep">This layer will become a track. Its original drawing stays at frame 1.</string>
+    <string name="timeline_media_images">Still images follow selection order, one per frame. Images start at the top left at full size. Excess is cropped.</string>
+    <string name="timeline_media_animated">Choose one animated GIF or WebP. It uses the same placement and is sampled at %1$d fps.</string>
+    <string name="timeline_media_video">Choose one H.264 MP4. Video is scaled to fit, centered and sampled at %1$d fps without audio.</string>
+    <string name="timeline_media_fast">MP4 sampling is capped at 60 fps. Video will play faster at this project rate.</string>
+    <string name="timeline_media_limit">Up to %1$d consecutive frames. Imports exceeding the remaining project capacity are canceled.</string>
+    <string name="timeline_media_replace_original">Replace the current drawing on this layer at frame 1.</string>
+    <string name="timeline_media_overwrite">Allow replacing overlapping keys in the imported range, starting at frame %1$d.</string>
+    <string name="timeline_media_static">Clear the foreground or background marker first.</string>
+    <string name="timeline_media_alpha">Unlock transparency before importing.</string>
+    <string name="timeline_media_done">Frames imported · %1$d</string>
+</resources>

@@ -3,6 +3,7 @@ package com.reverie.paint.studio
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.input.key.Key as InputKey
 import androidx.compose.ui.semantics.*
 import com.reverie.paint.document.*
@@ -597,6 +598,144 @@ class StudioTimelineEditorSceneTest {
             panel.activate(Res.string.common_close)
             assertTrue(edits.isEmpty())
             assertFalse(state.animation.cameraEnabled)
+        }
+    }
+
+    @Test fun markerShortcutsTargetTheCurrentLayerAndKeepTheBandSeekableWithoutFrameActions() {
+        state.document = state.document.copy(active = 1)
+        state.animation.timeline = timeline
+        state.animation.onOnionChange = { _, _ -> fail("A static layer must not receive an onion change") }
+        editor().use { panel ->
+            panel.activate(Res.string.timeline_static_set_bg)
+            assertEquals(TimelineEdit.StaticLayer(73, foreground = false, enabled = true), edits.single())
+            assertSame(timeline, state.animation.timeline)
+            state.animation.timeline = timeline.copy(backgroundLayer = 1)
+            panel.settleDialog()
+            panel.text(label(Res.string.timeline_static_shared))
+            for (value in listOf(
+                label(Res.string.timeline_blank), label(Res.string.timeline_multi),
+                label(Res.string.timeline_pin, "Light"), label(Res.string.timeline_unpin, "Light"),
+            )) {
+                assertNull(panel.findControl {
+                    it.getOrNull(SemanticsProperties.ContentDescription)?.contains(value) == true
+                })
+            }
+            val badge = label(Res.string.timeline_static_bg)
+            panel.activate("Light · $badge · " + label(Res.string.timeline_time, 8))
+            assertEquals(TimelineEdit.Seek(7), edits.last())
+            panel.activate(Res.string.timeline_static_set_fg)
+            assertEquals(TimelineEdit.StaticLayer(73, foreground = true, enabled = true), edits.last())
+            state.animation.timeline = timeline.copy(foregroundLayer = 1)
+            val layers = state.document.layers
+            state.document = state.document.copy(layers = listOf(layers[0], layers[1].copy(locked = true)))
+            panel.settleDialog()
+            panel.activate(Res.string.timeline_static_clear_fg)
+            assertEquals(TimelineEdit.StaticLayer(73, foreground = true, enabled = false), edits.last())
+            assertTrue(this.layers.isEmpty())
+        }
+    }
+
+    @Test fun trackMenuAssignsAnUnselectedLayerAndExplainsWhyAMultiKeyTrackIsProtected() {
+        state.animation.timeline = timeline
+        editor().use { panel ->
+            val header = generateSequence(panel.text("Light")) { it.parent }.first {
+                SemanticsActions.OnLongClick in it.config
+            }
+            assertTrue(header.config[SemanticsActions.OnLongClick].action?.invoke() == true)
+            panel.settleDialog()
+            val title = panel.text(label(Res.string.timeline_static_set_fg))
+            val action = generateSequence(title) { it.parent }.first { SemanticsActions.OnClick in it.config }
+            assertTrue(action.config[SemanticsActions.OnClick].action?.invoke() == true)
+            panel.settleDialog()
+            assertEquals(TimelineEdit.StaticLayer(73, foreground = true, enabled = true), edits.single())
+            assertEquals(0, state.document.active)
+            assertTrue(layers.isEmpty())
+            panel.activate("Ink")
+            panel.text(label(Res.string.timeline_static_multi))
+            assertEquals(1, edits.size)
+        }
+    }
+
+    @Test fun aHiddenFillLayerCanBecomeAStaticBackgroundEvenInAShortDock() {
+        val sky = StudioLayer(96, "Sky", false, false, 255, node = LayerNode(LayerKind.Fill))
+        state.document = state.document.copy(layers = state.document.layers + sky, active = 2)
+        state.animation.timeline = timeline
+        editor(360, 190).use { panel ->
+            panel.settleDialog()
+            panel.text("Sky")
+            val chip = panel.text(label(Res.string.timeline_static_bg))
+            val bounds = chip.boundsInRoot
+            assertTrue(bounds.height > 8f && bounds.top >= 0f && bounds.bottom <= 190f, bounds.toString())
+            panel.activate(Res.string.timeline_static_set_bg)
+            assertEquals(TimelineEdit.StaticLayer(96, foreground = false, enabled = true), edits.single())
+            assertFalse(state.document.layers.last().visible)
+        }
+    }
+
+    @Test fun importingAnAnimationAtHighFpsRequiresConsentForOverlappingKeys() {
+        val calls = mutableListOf<Triple<Long, Int, Int>>()
+        state.animation.onImportMedia = { id, time, fps -> calls += Triple(id, time, fps) }
+        state.animation.timeline = timeline
+        editor(850, 680).use { panel ->
+            panel.activate(Res.string.timeline_media_title)
+            panel.text(label(Res.string.timeline_time, 6) + " · Ink")
+            panel.text(label(Res.string.timeline_media_animated, 120))
+            panel.text(label(Res.string.timeline_media_video, 60))
+            panel.text(label(Res.string.timeline_media_fast))
+            val warning = label(Res.string.timeline_media_overwrite, 9)
+            panel.text(warning)
+            val choose = panel.text(label(Res.string.timeline_media_choose))
+            assertTrue(generateSequence(choose) { it.parent }.any { SemanticsProperties.Disabled in it.config })
+            panel.activate(Res.string.cancel)
+            assertTrue(calls.isEmpty())
+            panel.activate(Res.string.timeline_media_title)
+            panel.activate(warning)
+            panel.activate(Res.string.timeline_media_choose)
+            assertEquals(Triple(51L, 5, 120), calls.single())
+            assertSame(timeline, state.animation.timeline)
+            assertTrue(edits.isEmpty())
+        }
+    }
+
+    @Test fun theOriginalDrawingAndFileActionsStayInViewInAShortImportDialog() {
+        val calls = mutableListOf<Triple<Long, Int, Int>>()
+        state.animation.onImportMedia = { id, time, fps -> calls += Triple(id, time, fps) }
+        editor(620, 350).use { panel ->
+            panel.activate(Res.string.timeline_media_title)
+            for (id in listOf(
+                Res.string.timeline_media_replace_original, Res.string.timeline_media_choose, Res.string.cancel,
+            )) {
+                val bounds = panel.text(label(id)).boundsInRoot
+                assertTrue(bounds.height > 8f && bounds.top >= 0f && bounds.bottom <= 350f, bounds.toString())
+            }
+            panel.activate(Res.string.timeline_media_replace_original)
+            panel.activate(Res.string.timeline_media_choose)
+            assertEquals(Triple(51L, 0, 12), calls.single())
+            assertNull(state.animation.timeline)
+            assertTrue(edits.isEmpty())
+        }
+    }
+
+    @Test fun theFileMenuCanImportToAStaticLayerWithNoTimelinePanel() {
+        val calls = mutableListOf<Triple<Long, Int, Int>>()
+        state.animation.onImportMedia = { id, time, fps -> calls += Triple(id, time, fps) }
+        state.animation.timeline = timeline.copy(tracks = listOf(timeline.tracks.last()))
+        Panel(900, 720) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                WorkspaceMenu(state, commands::add, "Canvas", ColorPainter(Color.Blue))
+            }
+        }.use { panel ->
+            assertNotNull(state.openWorkspaceMenu).invoke()
+            panel.settleDialog()
+            panel.activate(Res.string.file_menu)
+            panel.activate(Res.string.timeline_media_title)
+            panel.text(label(Res.string.timeline_media_keep))
+            assertTrue(state.workspaceMenuOpen)
+            panel.activate(Res.string.timeline_media_choose)
+            assertFalse(state.workspaceMenuOpen)
+            assertEquals(Triple(51L, 5, 120), calls.single())
+            assertTrue(commands.isEmpty())
+            assertTrue(edits.isEmpty())
         }
     }
 }

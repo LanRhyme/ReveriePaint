@@ -164,6 +164,7 @@ internal fun WorkspaceMenu(
     var showGear by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
     var group by remember { mutableStateOf<StringResource?>(null) }
+    var importMedia by remember(state) { mutableStateOf<TimelineMediaRequest?>(null) }
     fun run(command: Command) {
         open = false
         execute(command)
@@ -186,7 +187,8 @@ internal fun WorkspaceMenu(
             vectorResource(Res.drawable.ic_settings), stringResource(Res.string.layout_menu),
             enabled = !state.busy, placement = RevoTooltipPlacement.Below,
         ) { showMenu() }
-        if (open || (showGear && host != null)) {
+        importMedia?.let { request -> TimelineMediaDialog(state, request) { importMedia = null } }
+        if (open || importMedia != null || (showGear && host != null)) {
             DisposableEffect(state) {
                 state.workspaceMenuOpen = true
                 onDispose { state.workspaceMenuOpen = false }
@@ -221,7 +223,7 @@ internal fun WorkspaceMenu(
                     val animation = command == Command.Animation
                     if (animation && state.animation.onEdit != null) {
                         val tools = TimelineTools(state.document, state.animation.timeline)
-                        if (tools.track == null) {
+                        if (tools.track == null && tools.marker == null) {
                             RevoDropdownMenuItem(
                                 text = stringResource(Res.string.timeline_enable),
                                 enabled = state.timelineReady() && tools.enable() != null,
@@ -229,6 +231,13 @@ internal fun WorkspaceMenu(
                                     open = false
                                     if (tools.dispatch(state, tools.enable())) state.showPanel(DockItem.TIMELINE)
                                 },
+                            )
+                        }
+                        state.animation.onImportMedia?.let { callback ->
+                            val request = TimelineMediaRequest(tools, callback)
+                            RevoDropdownMenuItem(
+                                text = stringResource(Res.string.timeline_media_title), enabled = request.ready(state),
+                                onClick = { open = false; importMedia = request },
                             )
                         }
                     }

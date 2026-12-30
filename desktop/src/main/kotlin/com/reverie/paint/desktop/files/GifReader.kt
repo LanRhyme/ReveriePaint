@@ -20,6 +20,15 @@ internal fun FileImageInputStream.readStaticGif(sample: (Int, Int) -> Int?): Fla
     if (size > RASTER_BYTES || size > Runtime.getRuntime().maxMemory() / 4) fail(FileError.LIMIT)
     valid(size >= 13)
     val bytes = ByteArray(size.toInt()).also { readFully(it) }
+    return scanGif(bytes, sample, null)
+}
+
+/** Multi-frame imports use the same bounds, palette and exact LZW checks as brushes and flat images. */
+internal fun scanTimelineGif(bytes: ByteArray, frame: (Int) -> Unit): FlatImage =
+    scanGif(bytes, { w, h -> checkCanvas(w, h); null }, frame)
+
+private fun scanGif(bytes: ByteArray, sample: (Int, Int) -> Int?, exposure: ((Int) -> Unit)?): FlatImage {
+    valid(bytes.size >= 13)
     valid(bytes.decodeToString(0, 6) in listOf("GIF87a", "GIF89a"))
     val input = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).position(6)
     val width = input.word()
@@ -34,6 +43,7 @@ internal fun FileImageInputStream.readStaticGif(sample: (Int, Int) -> Int?): Fla
 
     var frame: GifFrame? = null
     var transparent: Int? = null
+    var delay = 0
     var metadata = 0
     while (true) {
         when (input.byte()) {
@@ -44,7 +54,7 @@ internal fun FileImageInputStream.readStaticGif(sample: (Int, Int) -> Int?): Fla
                         valid(transparent == null && input.byte() == 4)
                         val control = input.byte()
                         valid(control and 0xe0 == 0 && control and 0x1c <= 12)
-                        input.word() // Delay
+                        delay = input.word() * 10 // Centiseconds to milliseconds
                         val index = input.byte()
                         transparent = if (control and 1 != 0) index else -1
                         valid(input.byte() == 0)
@@ -68,7 +78,7 @@ internal fun FileImageInputStream.readStaticGif(sample: (Int, Int) -> Int?): Fla
                 if (metadata > MAX_IMAGE_METADATA) fail(FileError.LIMIT)
             }
             0x2c -> {
-                supported(frame == null)
+                supported(frame == null || exposure != null)
                 val left = input.word()
                 val top = input.word()
                 val w = input.word()
@@ -85,10 +95,12 @@ internal fun FileImageInputStream.readStaticGif(sample: (Int, Int) -> Int?): Fla
                 // The JDK 17 reader advances only one interlace pass at a time, skipping rows in
                 // images below five lines. Decode such a frame in file order, then undo the swap.
                 val shortPass = h < 5 && descriptor and 0x40 != 0
-                if (shortPass) bytes[descriptorOffset] = (descriptor and 0x40.inv()).toByte()
+                if (shortPass && exposure == null) bytes[descriptorOffset] = (descriptor and 0x40.inv()).toByte()
                 val fill = if (clear < 0 && global != null) global[background] else 0
                 frame = GifFrame(left, top, w, h, fill, shortPass, firstBlock)
+                exposure?.invoke(delay)
                 transparent = null
+                delay = 0
             }
             0x3b -> {
                 valid(transparent == null && !input.hasRemaining())

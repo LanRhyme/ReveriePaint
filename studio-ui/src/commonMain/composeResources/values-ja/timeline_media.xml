@@ -1,0 +1,16 @@
+<resources>
+    <string name="timeline_media_title">フレームを読み込む</string>
+    <string name="timeline_media_choose">ファイルを選択…</string>
+    <string name="timeline_media_track">このレイヤーをアニメーショントラックに変換します。REVP 形式で保存してください。</string>
+    <string name="timeline_media_keep">このレイヤーをトラックに変換し、元の絵を 1 フレーム目に残します。</string>
+    <string name="timeline_media_images">静止画は選択順に 1 枚ずつ読み込みます。原寸で左上に配置し、はみ出す部分は切り取ります。</string>
+    <string name="timeline_media_animated">アニメーション GIF または WebP は 1 ファイルを選択してください。静止画と同じ位置に %1$d fps で読み込みます。</string>
+    <string name="timeline_media_video">H.264 の MP4 を 1 本選択します。縦横比を保って中央に合わせ、音声なしで %1$d fps で読み込みます。</string>
+    <string name="timeline_media_fast">MP4 は最大 60 fps で読み込むため、このプロジェクトでは早送りになります。</string>
+    <string name="timeline_media_limit">連続して最大 %1$d フレームまで。プロジェクトの残り容量を超えた場合は読み込みを中止します。</string>
+    <string name="timeline_media_replace_original">1 フレーム目でこのレイヤーの元の絵を上書きする</string>
+    <string name="timeline_media_overwrite">読み込み範囲内の既存キーを上書きする（最初の対象は %1$d フレーム目）</string>
+    <string name="timeline_media_static">先に前景または背景の設定を解除してください。</string>
+    <string name="timeline_media_alpha">透明度のロックを解除してください。</string>
+    <string name="timeline_media_done">%1$d フレームを読み込みました</string>
+</resources>

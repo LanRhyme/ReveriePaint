@@ -273,6 +273,29 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun timelineImportCreatesATrackAndStaticMarkerAndUndoesWithoutChangingTheDestination() {
+        val image = BufferedImage(13, 18, BufferedImage.TYPE_INT_ARGB).apply { setRGB(1, 1, Color.Green.toArgb()) }
+        val file = File(directory, "cel.png")
+        assertTrue(ImageIO.write(image, "png", file))
+        val source = session.source
+        val id = assertNotNull(state.document.current).id
+        assertNotNull(state.animation.onImportMedia)
+        event { session.importTimelineMedia(id, 0, 12, listOf(FileVersion.observe(file))) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(1, state.animation.timeline?.tracks?.size)
+        assertEquals(Color.Green.toArgb(), pixel(1, 1))
+        timelineEdit(TimelineEdit.StaticLayer(id, foreground = true, enabled = true))
+        assertEquals(state.document.active, state.animation.timeline?.foregroundLayer)
+        edit { command(Command.Undo) }
+        assertNull(state.animation.timeline?.foregroundLayer)
+        edit { command(Command.Undo) }
+        assertNull(state.animation.timeline)
+        assertEquals(0, pixel(1, 1))
+        assertEquals(source, session.source)
+    }
+
+    @Test
     fun cameraEditsEnableTheViewfinderAndOnlyAffectAnimationPlayback() {
         event { session.create(140, 72, transparent = true, animation = true) }
         waitForIo()

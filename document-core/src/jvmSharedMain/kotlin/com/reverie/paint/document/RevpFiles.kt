@@ -241,6 +241,12 @@ private fun reservedPaper(
         listOf("selectedLayerIndex", "activeLayerIndex", "currentLayerIndex").all { meta.int(it, selected) == selected }
 }
 
+/** Masks, local selection rows and synthetic paper have no host position of their own. */
+internal fun IntArray.revpHostPosition(row: Int): Int {
+    valid(row in indices && this[row] >= 0)
+    return this[row]
+}
+
 internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean): RevpContents {
     val text = zip.readEntry(RevpManifest.ENTRY).decodeToString(throwOnInvalidSequence = true)
     val manifest = RevpManifest(parseProjectJson(text))
@@ -398,26 +404,23 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
     // hosts have a desktop position. Never bind a reference to a mask or synthetic paper.
     val positions = IntArray(layers.size) { -1 }
     hosts.forEachIndexed { position, row -> positions[row] = position }
-    fun position(row: Int): Int {
-        valid(row in positions.indices && positions[row] >= 0)
-        return positions[row]
-    }
     if (desktop && clones) {
         for (row in hosts) {
             val layer = layers[row]
             if (layer.node.kind != LayerKind.Clone) continue
             val source = layer.node.argument
-            val target = position(source)
+            val target = positions.revpHostPosition(source)
             valid(layers[source].node.paint)
             layers[row] = layer.copy(node = layer.node.copy(argument = target))
         }
     }
-    val active = position(maskHosts[selected] ?: selected)
+    val active = positions.revpHostPosition(maskHosts[selected] ?: selected)
     val saved = selections.map { item ->
-        item.hostIndex?.let { item.copy(hostIndex = position(it)) } ?: item
+        item.hostIndex?.let { item.copy(hostIndex = positions.revpHostPosition(it)) } ?: item
     } + selectionRows.map { row ->
         val mask = layers[row]
-        RasterSelection(mask.uuid ?: REVP.layerPath(row), mask.name, position(maskHosts.getValue(row)))
+        val host = positions.revpHostPosition(maskHosts.getValue(row))
+        RasterSelection(mask.uuid ?: REVP.layerPath(row), mask.name, host)
     }
     // Global history and layer nodes use different file names and different pixel encodings.
     val selectionSources = selections.indices.map { SelectionSource(selectionPath(it), it) } +
@@ -575,5 +578,5 @@ internal fun ProjectArchiveCodec.writeRevp(
         while (next < layers.size) writeRow()
     }
     zip.metadata("layers.xml", tree, MAX_MANIFEST_BYTES + patterns.encodedBytes)
-    if (timeline != null) zip.writeRevpAssets(timeline)
+    if (timeline != null) zip.writeRevpAssets(timeline, rows.indices)
 }

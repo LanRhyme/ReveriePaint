@@ -1,0 +1,16 @@
+<resources>
+    <string name="timeline_media_title">匯入影格</string>
+    <string name="timeline_media_choose">選擇檔案…</string>
+    <string name="timeline_media_track">目前圖層將轉為動畫軌道，請以 REVP 格式儲存專案</string>
+    <string name="timeline_media_keep">目前圖層將轉為動畫軌道，原始畫面保留在第 1 格</string>
+    <string name="timeline_media_images">靜態圖片依選取順序逐格匯入，從畫布左上角按原尺寸放置，超出部分會裁切</string>
+    <string name="timeline_media_animated">動圖請單選 GIF 或 WebP，放置方式與靜態圖片相同，依專案影格速率每秒 %1$d 格取樣</string>
+    <string name="timeline_media_video">影片請單選 H.264 編碼的 MP4，等比縮放置中，每秒取樣 %1$d 格，不匯入音訊</string>
+    <string name="timeline_media_fast">MP4 每秒最多取樣 60 格，依目前專案影格速率播放時會加快</string>
+    <string name="timeline_media_limit">最多連續匯入 %1$d 格，超出專案剩餘容量時取消此次匯入</string>
+    <string name="timeline_media_replace_original">允許在第 1 格覆寫此圖層的原始畫面</string>
+    <string name="timeline_media_overwrite">允許覆寫匯入範圍內現有的關鍵影格，最早可能覆寫第 %1$d 格</string>
+    <string name="timeline_media_static">請先取消此圖層的動畫前景或背景標記</string>
+    <string name="timeline_media_alpha">請先關閉透明度鎖定</string>
+    <string name="timeline_media_done">已匯入 %1$d 格</string>
+</resources>

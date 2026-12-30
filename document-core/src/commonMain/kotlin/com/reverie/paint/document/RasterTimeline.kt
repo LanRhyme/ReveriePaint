@@ -36,6 +36,9 @@ data class RasterTimeline(
     val cycles: List<AnimationCycle> = emptyList(),
     /** Document coordinates, sampled at the source exposure after cycle expansion. */
     val camera: List<CameraKey> = emptyList(),
+    /** Logical layer positions like [RasterTrack.layer], never engine IDs or physical archive rows. */
+    val backgroundLayer: Int? = null,
+    val foregroundLayer: Int? = null,
 ) {
     init {
         require(fps in 1..240 && first >= 0 && last >= first && current >= 0 && tracks.isNotEmpty())
@@ -49,6 +52,12 @@ data class RasterTimeline(
         checkedPlaybackCount(first, last, cycles)
         return AnimationCycleModel.expand(first, last, cycles)
     }
+
+    /** Marking a lone drawing keeps its original key and makes it visible before its start. */
+    fun exposureAt(track: RasterTrack, time: Int): RasterKeyframe? =
+        if (track.frames.size == 1 && (track.layer == backgroundLayer || track.layer == foregroundLayer)) {
+            track.frames.single()
+        } else track.frameAt(time)
 
     /** Null keeps the original pixels intact. Camera keys never split raster exposures. */
     fun cameraAt(time: Int): CameraKey? {

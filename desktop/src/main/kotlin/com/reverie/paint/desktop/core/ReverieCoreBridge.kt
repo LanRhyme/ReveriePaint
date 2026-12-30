@@ -228,6 +228,9 @@ object ReverieCoreBridge {
         masks: Array<IntArray?>, selections: List<StoredSelectionInfo>, selectionMasks: Array<ByteArray>,
         timeline: RasterTimeline, read: (RasterKeyframe) -> IntArray, beforeInstall: () -> Unit = {},
     ): Boolean = withStagedTimeline {
+        if (timeline.backgroundLayer?.let { it !in layers.indices } == true ||
+            timeline.foregroundLayer?.let { it !in layers.indices } == true
+        ) return@withStagedTimeline false
         val cycles = cyclePacket(timeline.cycles) ?: return@withStagedTimeline false
         val camera = cameraPacket(timeline.camera) ?: return@withStagedTimeline false
         if (!uploadDocument(width, height, layers, pixels, active, masks, selections, selectionMasks, true)) {
@@ -241,6 +244,7 @@ object ReverieCoreBridge {
         beforeInstall()
         installTimeline(
             timeline.fps, timeline.first, timeline.last, timeline.current, timeline.customRange, cycles, camera,
+            timeline.backgroundLayer ?: -1, timeline.foregroundLayer ?: -1,
         )
     }
 
@@ -270,6 +274,8 @@ object ReverieCoreBridge {
                 Float.fromBits(raw[offset++]), Float.fromBits(raw[offset++]),
             )
         }
+        val background = raw[offset++].takeIf { it >= 0 }
+        val foreground = raw[offset++].takeIf { it >= 0 }
         val tracks = buildList {
             while (offset < raw.size) {
                 val layer = raw[offset++]
@@ -282,6 +288,7 @@ object ReverieCoreBridge {
         }
         return RasterTimeline(
             raw[0], raw[1], raw[2], raw[3], tracks, customRange = raw[4] != 0, cycles = cycles, camera = camera,
+            backgroundLayer = background, foregroundLayer = foreground,
         )
     }
 
@@ -327,11 +334,17 @@ object ReverieCoreBridge {
     ): Boolean
     private external fun installTimeline(
         fps: Int, first: Int, last: Int, current: Int, custom: Boolean, cycles: IntArray, camera: IntArray,
+        background: Int, foreground: Int,
     ): Boolean
     private external fun writeTimelineCycles(revision: Long, data: IntArray): Boolean
     private external fun writeTimelineCamera(revision: Long, data: IntArray): Boolean
     external fun readTimelineKey(layer: Int, time: Int, argb: IntArray): Boolean
     external fun setAutoKeyframes(enabled: Boolean): Boolean
+    external fun setTimelineStatic(revision: Long, layerId: Long, foreground: Boolean, enabled: Boolean): Boolean
+    external fun beginTimelineMedia(revision: Long, layerId: Long, start: Int, fps: Int): Int
+    external fun stageTimelineMedia(argb: IntArray): Boolean
+    external fun commitTimelineMedia(count: Int): Boolean
+    external fun discardTimelineMedia()
     external fun seekTimeline(time: Int): Boolean
     external fun editTimeline(revision: Long, layerId: Long, action: Int, time: Int, value: Int): Boolean
     external fun hasTimelineClipboard(): Boolean

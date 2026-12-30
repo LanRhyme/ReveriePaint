@@ -79,6 +79,7 @@ fun main(args: Array<String>) {
                 stringResource(Res.string.image_export), stringResource(Res.string.untitled),
                 stringResource(Res.string.recovery_label), stringResource(Res.string.reference_open),
                 stringResource(Res.string.layer_import), stringResource(Res.string.flipbook_export),
+                stringResource(Res.string.timeline_media_title),
             )
         }
         DesktopBrushTranslations(state)

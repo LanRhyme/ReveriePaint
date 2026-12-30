@@ -1,0 +1,16 @@
+<resources>
+    <string name="timeline_media_title">导入帧</string>
+    <string name="timeline_media_choose">选择文件…</string>
+    <string name="timeline_media_track">当前图层将转为动画轨道，请以 REVP 格式保存工程</string>
+    <string name="timeline_media_keep">当前图层将转为动画轨道，原画面保留在第 1 帧</string>
+    <string name="timeline_media_images">静态图片按选择顺序逐帧导入，从画布左上角按原尺寸放置，超出部分会裁切</string>
+    <string name="timeline_media_animated">动图请单选 GIF 或 WebP，放置方式同静态图片，按工程帧率 %1$d 帧/秒采样</string>
+    <string name="timeline_media_video">视频请单选 H.264 编码的 MP4，等比缩放居中，按 %1$d 帧/秒采样，不导入音频</string>
+    <string name="timeline_media_fast">MP4 采样上限为 60 帧/秒，按当前工程帧率播放时会加速</string>
+    <string name="timeline_media_limit">最多连续导入 %1$d 帧，超出工程剩余容量时取消本次导入</string>
+    <string name="timeline_media_replace_original">允许在第 1 帧覆盖该图层的原画面</string>
+    <string name="timeline_media_overwrite">允许覆盖导入范围内已有的关键帧，最早可能覆盖第 %1$d 帧</string>
+    <string name="timeline_media_static">请先取消该层的动画前景或背景标记</string>
+    <string name="timeline_media_alpha">请先关闭透明度锁定</string>
+    <string name="timeline_media_done">已导入 %1$d 帧</string>
+</resources>

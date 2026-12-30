@@ -281,6 +281,7 @@ void DesktopRaster::clearDocument()
     m_fill.reset();
     m_autoBlank.reset();
     m_timelineClipboard.reset();
+    discardTimelineMedia();
     m_preview.reset();
 #ifdef REVERIE_KRITA
     m_preset.reset();

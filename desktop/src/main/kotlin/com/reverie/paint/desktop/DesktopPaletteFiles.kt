@@ -19,7 +19,7 @@ private fun assetPicker(directory: File?, title: String, extensions: List<String
     fileFilter = FileNameExtensionFilter(extensions.joinToString { "*.$it" }, *extensions.toTypedArray())
 }
 
-internal fun chooseBrushAssets(owner: Window?, directory: File?, title: String, extensions: List<String>): List<File>? {
+internal fun chooseAssetFiles(owner: Window?, directory: File?, title: String, extensions: List<String>): List<File>? {
     val chooser = assetPicker(directory, title, extensions).apply { isMultiSelectionEnabled = true }
     if (chooser.showOpenDialog(owner) != JFileChooser.APPROVE_OPTION) return null
     return chooser.selectedFiles.toList().ifEmpty { listOfNotNull(chooser.selectedFile) }.ifEmpty { null }

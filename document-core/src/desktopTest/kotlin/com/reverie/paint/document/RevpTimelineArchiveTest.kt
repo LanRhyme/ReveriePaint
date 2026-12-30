@@ -56,7 +56,7 @@ class RevpTimelineArchiveTest {
 
     private fun load(
         meta: JSONObject = metadata(), paths: List<String> = frames, xml: String = tree, emptyFrame: String? = null,
-        cycleBytes: ByteArray? = null, cameraBytes: ByteArray? = null,
+        cycleBytes: ByteArray? = null, cameraBytes: ByteArray? = null, markers: Map<String, String> = emptyMap(),
     ): RevpContents {
         ZipOutputStream(file.outputStream()).use { zip ->
             zip.writeMimeType(RasterFormat.REVP.mime)
@@ -64,6 +64,7 @@ class RevpTimelineArchiveTest {
             zip.metadata("layers.xml", xml.encodeToByteArray())
             if (cycleBytes != null) zip.metadata("assets/reverie.anim.cycles", cycleBytes)
             if (cameraBytes != null) zip.metadata("assets/reverie.anim.camera", cameraBytes)
+            for ((key, text) in markers) zip.metadata("assets/reverie.anim.$key", text.encodeToByteArray())
             // This suite checks manifests and path binding. The platform reader checks the PNG bytes.
             for (path in snapshots + paths) zip.metadata(path, if (path == emptyFrame) byteArrayOf() else byteArrayOf(1))
         }
@@ -106,7 +107,76 @@ class RevpTimelineArchiveTest {
         assertEquals(8, load(meta).timeline?.last)
     }
 
-    private fun withCamera() = metadata().put("assets", JSONArray().put("reverie.anim.camera"))
+    private fun withAssets(vararg names: String) = metadata().put("assets", JSONArray().apply {
+        for (name in names) put("reverie.anim.$name")
+    })
+
+    @Test fun androidMarkersBindToGroupsAndSingleKeyHostsWithoutChangingTheirExposure() {
+        val meta = withAssets("fg", "cycles", "bg", "camera")
+        meta.row(4).put("keyframes", JSONArray("[2]"))
+        val paths = frames.dropLast(1)
+        val markers = mapOf("bg" to "1", "fg" to "4")
+        val result = load(
+            meta, paths, cycleBytes = "1,2,2".encodeToByteArray(), cameraBytes = "0,0,0,1,0".encodeToByteArray(),
+            markers = markers,
+        )
+        val layers = result.project.document.layers
+        assertTrue(layers[2].node.group && layers[2].node.hasMask)
+        assertFalse(layers[3].visible)
+        meta.remove("assets")
+        val plain = assertNotNull(load(meta, paths).timeline)
+        val expected = plain.copy(
+            backgroundLayer = 2, foregroundLayer = 3, cycles = listOf(AnimationCycle(1, 2, 2)),
+            camera = listOf(CameraKey(0)),
+        )
+        assertEquals(expected, result.timeline)
+    }
+
+    @Test fun realPaperCanBeMarkedButAMaskOrLocalSelectionCannotAliasItsHost() {
+        val meta = withAssets("bg", "fg")
+        val markers = mapOf("bg" to "0", "fg" to "1")
+        for (type in listOf(10, 13)) {
+            val xml = if (type == 10) tree else tree.replace("transparencymask", "selectionmask")
+            meta.row(2).put("nodeType", type)
+            val result = load(meta, xml = xml, markers = markers)
+            assertTrue(result.project.document.layers.first().isBackground)
+            val timeline = assertNotNull(result.timeline)
+            assertEquals(0, timeline.backgroundLayer)
+            assertEquals(2, timeline.foregroundLayer)
+            assertFailsWith<ProjectFormatException> { load(meta, xml = xml, markers = markers + ("fg" to "2")) }
+        }
+    }
+
+    @Test fun rejectInvalidMarkerRowsConflictsAndMultiKeyHosts() {
+        for (text in listOf(
+            "", " ", " 1", "1\n", "-1", "-0", "+1", "01", "1.0", "１", "3", "4", "5", "2147483647", "2147483648",
+        )) {
+            assertFailsWith<ProjectFormatException>(text) { load(withAssets("bg"), markers = mapOf("bg" to text)) }
+        }
+        val error = assertFailsWith<ProjectFormatException> {
+            load(withAssets("fg"), markers = mapOf("fg" to "0".repeat(11)))
+        }
+        assertEquals(ProjectIssue.LIMIT, error.issue)
+        assertFailsWith<ProjectFormatException> {
+            load(withAssets("bg", "fg"), markers = mapOf("bg" to "1", "fg" to "1"))
+        }
+    }
+
+    @Test fun rejectMissingDuplicateAndOrphanMarkerAssets() {
+        val marker = mapOf("bg" to "1")
+        assertFailsWith<ProjectFormatException> { load(withAssets("bg")) }
+        assertFailsWith<ProjectFormatException> { load(markers = marker) }
+        assertFailsWith<ProjectFormatException> { load(withAssets("bg", "bg"), markers = marker) }
+        assertFailsWith<ProjectFormatException> { load(withAssets("fg"), markers = marker) }
+        val meta = withAssets("bg")
+        for (row in 3..4) meta.row(row).put("animated", false).put("keyframes", JSONArray())
+        meta.animation.put("keyframeTags", JSONArray()).put("lastFrameHolds", JSONObject())
+        assertFailsWith<ProjectFormatException> { load(meta, emptyList(), markers = marker) }
+        meta.remove("animation")
+        assertFailsWith<ProjectFormatException> { load(meta, emptyList(), markers = marker) }
+    }
+
+    private fun withCamera() = withAssets("camera")
 
     @Test fun androidCameraUsesDocumentTimesWithoutChangingRasterBindingsOrExposureLength() {
         val camera = "0,0,0,1,0;8,1.6e1,-8.0,2,720;1000000,0.0002,-1.0E-5,0.5,-180".encodeToByteArray()
@@ -176,7 +246,7 @@ class RevpTimelineArchiveTest {
         }
     }
 
-    private fun withCycles() = metadata().put("assets", JSONArray().put("reverie.anim.cycles"))
+    private fun withCycles() = withAssets("cycles")
 
     @Test fun androidCyclesRepeatOnlyClippedExposuresButKeepTheirOriginalEndpoints() {
         val meta = withCycles()

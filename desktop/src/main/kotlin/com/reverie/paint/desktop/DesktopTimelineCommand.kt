@@ -38,6 +38,9 @@ internal class DesktopTimelineCommand(input: TimelineEdit, private val source: S
                 revision, edit.layerId, edit.action.code, edit.times.toIntArray(), edit.value,
             )
             is TimelineEdit.Cycles -> Core.setTimelineCycles(revision, edit.cycles)
+            is TimelineEdit.StaticLayer -> Core.setTimelineStatic(
+                revision, edit.layerId, edit.foreground, edit.enabled,
+            )
             is TimelineEdit.Camera -> {
                 val current = Core.timeline() ?: return false
                 activateCamera = edit.keys.isNotEmpty() && edit.keys.size >= current.camera.size

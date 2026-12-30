@@ -20,6 +20,7 @@ sealed interface TimelineEdit {
     data class Settings(val fps: Int, val first: Int, val last: Int, val custom: Boolean) : TimelineEdit
     data class Cycles(val cycles: List<AnimationCycle>) : TimelineEdit
     data class Camera(val keys: List<CameraKey>) : TimelineEdit
+    data class StaticLayer(val layerId: Long, val foreground: Boolean, val enabled: Boolean) : TimelineEdit
     data class Inbetween(
         val layerId: Long, val timeA: Int, val timeB: Int, val targetTime: Int = -1,
         val t: Float = .5f, val strokeColor: Int = 0xff000000.toInt(),
@@ -58,6 +59,7 @@ class StudioAnimationState {
             snapshot = value
         }
     var onEdit by mutableStateOf<((TimelineEdit) -> Unit)?>(null)
+    var onImportMedia by mutableStateOf<((layerId: Long, time: Int, fps: Int) -> Unit)?>(null)
     var mode by mutableStateOf(AnimationPlaybackMode.LOOP)
     // Temporary preview and export override. Camera keys remain in the project when this is off.
     var cameraEnabled by mutableStateOf(true)
@@ -106,6 +108,7 @@ class StudioAnimationState {
 
     internal fun beforeFirstKey(document: StudioDocument): Boolean {
         val snapshot = timeline ?: return false
+        if (snapshot.markerAt(document.active) != null) return false
         val track = snapshot.tracks.firstOrNull { it.layer == document.active } ?: return false
         return snapshot.current < track.frames.first().time
     }
@@ -140,10 +143,13 @@ private fun RasterTrack.vacantAtOrAfter(time: Int): Int? {
 /** Resolve operations against the active drawing and the key that owns the current exposure. */
 internal class TimelineTools(val document: StudioDocument, val timeline: RasterTimeline?) {
     val layer = document.current
-    val track = timeline?.tracks?.firstOrNull { it.layer == document.active }
+    val marker = timeline?.markerAt(document.active)
+    // Keep any underlying key in the snapshot for save and clear, out of reach of per-frame actions.
+    val track = timeline?.tracks?.firstOrNull { it.layer == document.active }?.takeIf { marker == null }
     private val time = timeline?.current ?: 0
     val exposure = track?.frameAt(time)
-    val editable = layer != null && layer.node.paint && layer.supportsPixelActions && document.canEdit(document.active)
+    val editable = marker == null && layer != null && layer.node.paint && layer.supportsPixelActions &&
+        document.canEdit(document.active)
     private val room = (timeline?.tracks?.sumOf { it.frames.size } ?: 0) < MAX_TIMELINE_KEYS
     val insertion = track?.vacantAtOrAfter(time)
     val canCopy get() = editable && room && exposure != null
@@ -169,6 +175,7 @@ internal class TimelineTools(val document: StudioDocument, val timeline: RasterT
 
     /** A pinned reference is a track property. Toggling it must not select the layer or move the playhead. */
     fun toggleOnion(index: Int): TimelineEdit.Key? {
+        if (timeline?.markerAt(index) != null) return null
         val target = document.layers.getOrNull(index) ?: return null
         val channel = timeline?.tracks?.firstOrNull { it.layer == index } ?: return null
         if (!target.supportsPaint || target.node.hasText || !document.unlocked(index)) return null
@@ -213,6 +220,7 @@ internal class TimelineTools(val document: StudioDocument, val timeline: RasterT
         if (edit == null || document !== state.document || timeline !== state.animation.timeline ||
             !state.timelineReady()
         ) return false
+        if (edit is TimelineEdit.StaticLayer && !acceptsMarker(edit)) return false
         val submit = state.animation.onEdit ?: return false
         submit(edit)
         return true

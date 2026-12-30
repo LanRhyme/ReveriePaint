@@ -53,6 +53,18 @@ private fun RasterDocument.checkChannel(position: Int) {
     supported(!host.isBackground && host.node.paint && !host.node.hasText)
 }
 
+/** A marker can survive later locking or reordering. Android clears it on a second key on that host. */
+private fun RasterTimeline.checkMarkers(document: RasterDocument) {
+    valid(backgroundLayer == null || backgroundLayer != foregroundLayer)
+    fun checkHost(layer: Int?) {
+        if (layer == null) return
+        valid(layer in document.layers.indices)
+        valid(tracks.none { it.layer == layer && it.frames.size > 1 })
+    }
+    checkHost(backgroundLayer)
+    checkHost(foregroundLayer)
+}
+
 private fun List<RasterTrack>.playbackRange(custom: IntRange?, cycles: List<AnimationCycle>): IntRange {
     // The time and hold limits are checked before computing the inclusive final exposure.
     val range = custom ?: AnimationPlaybackModel.computeAutoPlaybackRange(
@@ -85,6 +97,7 @@ internal fun RasterTimeline.forRevpSave(document: RasterDocument, useExistingPap
     }
     val range = tracks.playbackRange(if (customRange) first..last else null, cycles)
     checkCamera(camera)
+    checkMarkers(document)
     return copy(first = range.first, last = range.last, cycles = cycles.toList(), camera = camera.toList())
 }
 
@@ -202,5 +215,9 @@ internal fun JSONObject.readRevpTimeline(
     val range = tracks.playbackRange(if (custom) start..end else null, assets.cycles)
     if (desktop) valid(range.first == start && range.last == end)
     val current = checkedTime(animation.frameInt("currentTime", 0))
-    return RasterTimeline(fps, range.first, range.last, current, tracks, orphaned, custom, assets.cycles, assets.camera)
+    return RasterTimeline(
+        fps, range.first, range.last, current, tracks, orphaned, custom, assets.cycles, assets.camera,
+        backgroundLayer = assets.backgroundRow?.let(positions::revpHostPosition),
+        foregroundLayer = assets.foregroundRow?.let(positions::revpHostPosition),
+    ).also { it.checkMarkers(document) }
 }

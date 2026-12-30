@@ -15,30 +15,38 @@ private const val CAMERA_RECORD_BYTES = 7 + 4 * COMPONENT_LENGTH + 5
 
 /** The allowlist also bounds the ZIP directory and every uncompressed payload. */
 internal enum class RevpTimelineAsset(val key: String, val maxBytes: Int) {
+    // Android writes one non-negative Int in decimal. Clearing a marker deletes its asset.
+    Background("reverie.anim.bg", 10),
     Camera(AnimationCameraModel.ASSET_NAME, CAMERA_RECORD_BYTES * AnimationCameraModel.MAX_KEYS),
     // Two seven-digit endpoints and two-digit plays, including delimiters: 1000000,1000000,99;
-    Cycles(AnimationCycleModel.ASSET_NAME, 19 * AnimationCycleModel.MAX_CYCLES);
+    Cycles(AnimationCycleModel.ASSET_NAME, 19 * AnimationCycleModel.MAX_CYCLES),
+    Foreground("reverie.anim.fg", 10);
 
     val path = "assets/$key"
 }
 
 internal class RevpTimelineAssets(
     val cycles: List<AnimationCycle> = emptyList(), val camera: List<CameraKey> = emptyList(),
+    val backgroundRow: Int? = null, val foregroundRow: Int? = null,
 ) {
-    val empty get() = cycles.isEmpty() && camera.isEmpty()
+    val empty get() = cycles.isEmpty() && camera.isEmpty() && backgroundRow == null && foregroundRow == null
 }
 
 /** Use one declaration for meta.json, the ZIP entries and the archive's path ownership check. */
 internal fun RasterTimeline.revpAssets() = buildList {
+    if (backgroundLayer != null) add(RevpTimelineAsset.Background)
     if (camera.isNotEmpty()) add(RevpTimelineAsset.Camera)
     if (cycles.isNotEmpty()) add(RevpTimelineAsset.Cycles)
+    if (foregroundLayer != null) add(RevpTimelineAsset.Foreground)
 }
 
-internal fun ZipOutputStream.writeRevpAssets(timeline: RasterTimeline) {
+internal fun ZipOutputStream.writeRevpAssets(timeline: RasterTimeline, indices: IntArray) {
     for (asset in timeline.revpAssets()) {
         val text = when (asset) {
+            RevpTimelineAsset.Background -> indices[checkNotNull(timeline.backgroundLayer)].toString()
             RevpTimelineAsset.Camera -> AnimationCameraModel.encode(timeline.camera)
             RevpTimelineAsset.Cycles -> AnimationCycleModel.encode(timeline.cycles)
+            RevpTimelineAsset.Foreground -> indices[checkNotNull(timeline.foregroundLayer)].toString()
         }
         metadata(asset.path, text.encodeToByteArray(), asset.maxBytes)
     }
@@ -57,10 +65,14 @@ internal fun JSONObject.readRevpAssets(zip: ZipFile, allowAnimation: Boolean): R
     }
     var cycles = emptyList<AnimationCycle>()
     var camera = emptyList<CameraKey>()
+    var backgroundRow: Int? = null
+    var foregroundRow: Int? = null
     for (asset in declared) {
-        // Both grammars are ASCII. A replacement character from malformed UTF-8 fails validation.
+        // The grammars are ASCII. A replacement character from malformed UTF-8 fails validation.
         val text = zip.readEntry(asset.path, asset.maxBytes).decodeToString()
         when (asset) {
+            RevpTimelineAsset.Background -> backgroundRow = markerRow(text)
+            RevpTimelineAsset.Foreground -> foregroundRow = markerRow(text)
             RevpTimelineAsset.Camera -> camera = readCamera(text)
             RevpTimelineAsset.Cycles -> {
                 if (text.count { it == ';' } >= AnimationCycleModel.MAX_CYCLES) fail(ProjectIssue.LIMIT)
@@ -69,7 +81,13 @@ internal fun JSONObject.readRevpAssets(zip: ZipFile, allowAnimation: Boolean): R
             }
         }
     }
-    return RevpTimelineAssets(cycles, camera)
+    return RevpTimelineAssets(cycles, camera, backgroundRow, foregroundRow)
+}
+
+private fun markerRow(text: String): Int {
+    val row = text.toIntOrNull() ?: fail(ProjectIssue.DAMAGED)
+    valid(row >= 0 && row.toString() == text)
+    return row
 }
 
 // Android and the desktop JVM can choose different shortest representations for the same Float.

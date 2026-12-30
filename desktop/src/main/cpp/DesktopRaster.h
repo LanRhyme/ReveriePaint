@@ -153,6 +153,9 @@ struct AnimationSettings {
     // Document-wide inclusive ranges. Share the immutable list across strokes and history.
     std::shared_ptr<const TimelineCycles> cycles = {};
     std::shared_ptr<const TimelineCamera> camera = {};
+    // Markers follow the live node through moves, history and insertions, never its row number.
+    int64_t backgroundId = 0, foregroundId = 0;
+    bool marked(int64_t id) const { return id && (id == backgroundId || id == foregroundId); }
     const TimelineCamera &cameraKeys() const {
         static const TimelineCamera empty;
         return camera ? *camera : empty;
@@ -294,6 +297,8 @@ struct Document {
     int64_t storedSelectionRevision = 0;
     std::optional<AnimationSettings> animation = {};
     int playhead() const { return animation ? animation->current : -1; }
+    bool timelineStatic(int64_t id) const { return animation && animation->marked(id); }
+    const RasterKey *exposureAt(const Layer &layer, int time) const;
     int storedPlaneCount() const;
     bool fitsCanvas(int w, int h, int addedPlanes = 0) const;
     bool updateTimelineRange();
@@ -470,7 +475,7 @@ public:
     bool stageTimelineKey(int index, int time, int tag, int lastHold, bool onion,
                           std::shared_ptr<const Raster> image);
     bool installTimeline(int fps, int first, int last, int current, bool custom, TimelineCycles cycles,
-                         TimelineCamera camera);
+                         TimelineCamera camera, int background, int foreground);
     void releaseTimeline() { m_timeline.reset(); }
     bool seekTimeline(int time);
     // A tool preference, independent of the document and its undo history.
@@ -484,6 +489,11 @@ public:
     bool setTimelineSettings(int64_t revision, int fps, int first, int last, bool custom);
     bool setTimelineCycles(int64_t revision, TimelineCycles cycles);
     bool setTimelineCamera(int64_t revision, TimelineCamera camera);
+    bool setTimelineStatic(int64_t revision, int64_t layerId, bool foreground, bool enabled);
+    int beginTimelineMedia(int64_t revision, int64_t layerId, int start, int fps);
+    bool stageTimelineMedia(std::shared_ptr<const Raster> image);
+    bool commitTimelineMedia(int count);
+    void discardTimelineMedia() { m_media.reset(); }
     bool generateInbetween(int64_t revision, int64_t layerId, int timeA, int timeB,
                            int targetTime, float t, Pixel strokeColor);
     int animationPropagateColor(int64_t revision, int64_t layerId, int fromTime, int toTime);
@@ -930,6 +940,15 @@ private:
     std::optional<RasterKey> m_timelineClipboard;
     // Populated only on the detached renderer during a streaming archive import.
     std::vector<RasterTrack> m_stagedTracks;
+    // Sequential media imports share untouched keys. The staged copy is never used by the compositor.
+    struct TimelineMedia {
+        int64_t revision, layerId;
+        int start, limit;
+        std::shared_ptr<RasterTrack> track;
+        int count = 0;
+        size_t replacedBytes = 0;
+    };
+    std::optional<TimelineMedia> m_media;
     Document m_current;
     mutable std::shared_ptr<Puppet> m_puppet;
     // A detached source for a single paste. Its sole plane carries the destination ID for stale-target checks.

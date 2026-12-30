@@ -310,6 +310,36 @@ bool DesktopRaster::moveLayer(int from, int to)
     return true;
 }
 
+bool DesktopRaster::setTimelineStatic(int64_t revision, int64_t layerId, bool foreground, bool enabled)
+{
+    if (revision != m_current.revision || !canChangeTime() || m_timeline || !m_current.animation) return false;
+    const int index = m_current.indexOf(layerId);
+    if (index < 0) return false;
+    auto next = m_current;
+    auto &settings = *next.animation;
+    auto &marker = foreground ? settings.foregroundId : settings.backgroundId;
+    auto &other = foreground ? settings.backgroundId : settings.foregroundId;
+    if (enabled) {
+        const auto &layer = m_current.layers[index];
+        if (layer.background || layer.depth != 0 || layer.kind == LayerKind::Group || layer.locked ||
+            layer.maskSelected || (layer.track && layer.track->keys.size() > 1)) return false;
+        // A top-level row starts before a group's children. Never split the group or displace paper.
+        const int before = foreground ? int(next.layers.size()) : int(next.layers.front().background);
+        if (marker == layerId && (index == before || index + 1 == before)) return true;
+        moveBranch(next, index, index, before);
+        marker = layerId;
+        if (other == layerId) other = 0;
+    } else {
+        // Clearing is metadata only. An imported or subsequently locked layer may still be unmarked.
+        if (marker != layerId) return false;
+        marker = 0;
+    }
+    next.bindExposures();
+    if (!next.updateTimelineRange()) return false;
+    commit(std::move(next));
+    return true;
+}
+
 bool DesktopRaster::framesToLayers(int64_t revision, int64_t layerId, std::u16string groupName,
                                    std::vector<FrameLayer> frames)
 {
@@ -322,7 +352,8 @@ bool DesktopRaster::framesToLayers(int64_t revision, int64_t layerId, std::u16st
     if (index < 0 || !m_current.unlocked(index, true) ||
         !m_current.fitsCanvas(m_current.width, m_current.height, count + 1)) return false;
     const auto &source = m_current.layers[index];
-    if (!source.animatable() || !source.track || source.maskSelected || source.depth >= MaxDepth) return false;
+    if (!source.animatable() || !source.track || source.maskSelected || source.depth >= MaxDepth ||
+        m_current.timelineStatic(source.id)) return false;
 
     // Never make a new group the base for existing clipped siblings. Children precede the group
     // in bottom-first order, with the last requested key on top and ready to paint.

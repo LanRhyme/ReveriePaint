@@ -26,7 +26,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.document.RasterTimeline
@@ -106,10 +105,10 @@ internal fun TimelineGrid(
     val ready = state.timelineReady()
     val selection = state.animation.selection.forTrack(tools)
     val tracks = remember(timeline.tracks) { timeline.tracks.associateBy { it.layer } }
-    val rows = remember(document.layers, tracks) {
+    val rows = remember(document.layers, tracks, timeline.backgroundLayer, timeline.foregroundLayer) {
         document.layers.indices.reversed().filter { index ->
             val layer = document.layers[index]
-            index in tracks || (layer.node.paint && !layer.node.hasText && !layer.isBackground)
+            index in tracks || timeline.markerAt(index) != null || (!layer.node.group && !layer.isBackground)
         }
     }
     val scroll = rememberLazyListState()
@@ -202,7 +201,12 @@ internal fun TimelineGrid(
                     val layer = document.layers[index]
                     val track = tracks[index]
                     val selected = document.active == index
-                    val background = if (selected) colors.accent.copy(.1f) else colors.panelHi.copy(.45f)
+                    val marker = timeline.markerAt(index)
+                    val background = when {
+                        marker != null -> marker.color.copy(if (selected) .25f else .12f)
+                        selected -> colors.accent.copy(.1f)
+                        else -> colors.panelHi.copy(.45f)
+                    }
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 1.dp).height(31.dp).background(background),
                         verticalAlignment = Alignment.CenterVertically,
@@ -210,8 +214,10 @@ internal fun TimelineGrid(
                         Row(
                             Modifier.width(header).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            TrackName(layer, selected, ready, track != null, Modifier.weight(1f)) { select(index) }
-                            if (pins && track != null) {
+                            TimelineTrackHeader(state, tools, index, track != null, Modifier.weight(1f)) {
+                                select(index)
+                            }
+                            if (pins && track != null && marker == null) {
                                 val edit = tools.toggleOnion(index)
                                 val label = if (track.onion) Res.string.timeline_unpin else Res.string.timeline_pin
                                 ActionIcon(
@@ -224,6 +230,7 @@ internal fun TimelineGrid(
                         for (time in window.first..window.last) {
                             ExposureCell(
                                 track, time, timeline.current == time, layer.name, ready, choosing, Modifier.weight(1f),
+                                marker, time == window.first,
                             ) {
                                 if (choosing != null) {
                                     state.animation.selection.toggle(tools, time)
@@ -242,31 +249,14 @@ internal fun TimelineGrid(
 }
 
 @Composable
-private fun TrackName(
-    layer: StudioLayer, selected: Boolean, enabled: Boolean, animated: Boolean, modifier: Modifier, select: () -> Unit,
-) {
-    val colors = RevoTheme.colors
-    Row(
-        modifier.fillMaxHeight().clickable(enabled = enabled && !selected, onClick = select).padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            layer.name, Modifier.weight(1f), color = if (selected) colors.accent else colors.text,
-            fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-        when {
-            layer.locked -> Icon(Icons.Rounded.Lock, null, Modifier.size(14.dp), colors.subText)
-            !layer.visible -> Icon(Icons.Rounded.VisibilityOff, null, Modifier.size(14.dp), colors.subText)
-            !animated -> Icon(Icons.Rounded.Image, null, Modifier.size(14.dp), colors.subText)
-        }
-    }
-}
-
-@Composable
 private fun ExposureCell(
     track: RasterTrack?, time: Int, current: Boolean, layer: String, enabled: Boolean,
-    selection: Set<Int>?, modifier: Modifier, seek: () -> Unit,
+    selection: Set<Int>?, modifier: Modifier, marker: TimelineMarker?, first: Boolean, seek: () -> Unit,
 ) {
+    if (marker != null) {
+        TimelineMarkerCell(marker, layer, time, current, first, enabled, modifier, seek)
+        return
+    }
     val colors = RevoTheme.colors
     val key = track?.frameAt(time)
     val starts = key?.time == time

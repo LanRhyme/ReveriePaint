@@ -1,0 +1,20 @@
+<resources>
+    <string name="timeline_static_bg">背景</string>
+    <string name="timeline_static_fg">前景</string>
+    <string name="timeline_static_set_bg">アニメーション背景に設定</string>
+    <string name="timeline_static_set_fg">アニメーション前景に設定</string>
+    <string name="timeline_static_clear_bg">アニメーション背景を解除</string>
+    <string name="timeline_static_clear_fg">アニメーション前景を解除</string>
+    <string name="timeline_static_menu">前景と背景</string>
+    <string name="timeline_static_hint">前景は最上部、背景はほかの作画レイヤーの下に移動します。内容は全フレームで共有されます。</string>
+    <string name="timeline_static_shared">このレイヤーの編集は全フレームに反映されます。</string>
+    <string name="timeline_static_clear_hint">選択中の印を再度押すと、位置を変えずに解除できます。</string>
+    <string name="timeline_static_paper">用紙はアニメーションの前景や背景に設定できません。</string>
+    <string name="timeline_static_top">グループ外の単独のレイヤーを選択してください。</string>
+    <string name="timeline_static_mask">レイヤーのサムネイルを選択し、マスク編集を終了してください。</string>
+    <string name="timeline_static_locked">レイヤーのロックを解除してから設定してください。</string>
+    <string name="timeline_static_multi">キーフレームが 1 つ以下のレイヤーを選択してください。</string>
+    <string name="timeline_static_cleared">レイヤーの順序を保ったまま印を解除しました。</string>
+    <string name="timeline_static_bg_done">全フレームの背景に設定しました。</string>
+    <string name="timeline_static_fg_done">全フレームの前景に設定しました。</string>
+</resources>

@@ -47,6 +47,10 @@ internal class TimelineSelectionState {
         current = null
     }
 
+    fun clearLayer(id: Long) {
+        if (current?.layerId == id) exit()
+    }
+
     fun toggle(tools: TimelineTools, time: Int) {
         val selection = forTrack(tools) ?: return
         val key = selection.track.frameAt(time)?.time ?: return

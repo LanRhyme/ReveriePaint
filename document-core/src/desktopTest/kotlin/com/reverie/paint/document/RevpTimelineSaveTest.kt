@@ -79,7 +79,9 @@ class RevpTimelineSaveTest {
                     active, listOf(RasterKeyframe(0, "frame_001_00000.png", 1), RasterKeyframe(7, tag = 3)), 2, true,
                 ),
                 RasterTrack(active + 2, listOf(RasterKeyframe(2, tag = 2), RasterKeyframe(8)), 5),
-            ), customRange = true, camera = listOf(CameraKey(30, tx = 20f)))
+            ), customRange = true, cycles = listOf(AnimationCycle(2, 6, 2)), camera = listOf(CameraKey(30, tx = 20f)),
+                backgroundLayer = active + 1, foregroundLayer = active + 3,
+            )
             write(doc, timeline, existing)
             codec.openRevp(file).use { zip ->
                 val manifest = assertNotNull(RevpManifest.read(zip))
@@ -87,6 +89,13 @@ class RevpTimelineSaveTest {
                 assertEquals(7, manifest.layerCount)
                 assertEquals(4, manifest.selectedLayerIndex())
                 val meta = manifest.json
+                val assets = meta.getJSONArray("assets")
+                assertEquals(
+                    listOf("reverie.anim.bg", "reverie.anim.camera", "reverie.anim.cycles", "reverie.anim.fg"),
+                    List(assets.length()) { assets.getString(it) },
+                )
+                assertEquals("1", zip.readEntry("assets/reverie.anim.bg").decodeToString())
+                assertEquals("6", zip.readEntry("assets/reverie.anim.fg").decodeToString())
                 assertEquals(3, meta.getJSONArray("storedSelections").getJSONObject(0).getInt("desktopHost"))
                 assertEquals(1, meta.getJSONArray("storedSelections").getJSONObject(2).getInt("desktopHost"))
                 val animation = meta.getJSONObject("animation")
@@ -114,6 +123,59 @@ class RevpTimelineSaveTest {
                 assertFailsWith<ProjectFormatException> { codec.readManifest(zip, RasterFormat.REVP) }
             }
         }
+    }
+
+    @Test fun markerRowsAreRecomputedAfterChangingPaperLayoutAndRemovedWhenCleared() {
+        val doc = single.copy(layers = listOf(paper, ink, ink.copy(locked = true)), active = 1)
+        var timeline = clip.copy(
+            tracks = listOf(clip.tracks.single().copy(layer = 1), RasterTrack(2, listOf(RasterKeyframe(7)))),
+            backgroundLayer = 0, foregroundLayer = 2,
+        )
+        for (existing in listOf(true, false, true)) {
+            write(doc, timeline, existing)
+            timeline = codec.openRevp(file).use { zip ->
+                val offset = if (existing) 0 else 1
+                assertEquals(offset.toString(), zip.readEntry("assets/reverie.anim.bg").decodeToString())
+                assertEquals((offset + 2).toString(), zip.readEntry("assets/reverie.anim.fg").decodeToString())
+                val restored = codec.readRevpProject(zip)
+                assertEquals(doc, restored.project.document)
+                assertNotNull(restored.timeline)
+            }
+            assertEquals(0, timeline.backgroundLayer)
+            assertEquals(2, timeline.foregroundLayer)
+        }
+        for (next in listOf(
+            timeline.copy(backgroundLayer = null),
+            timeline.copy(foregroundLayer = null),
+            timeline.copy(backgroundLayer = null, foregroundLayer = null),
+        )) {
+            write(doc, next, existing = true)
+            codec.openRevp(file).use { zip ->
+                val assets = assertNotNull(RevpManifest.read(zip)).json.optJSONArray("assets")
+                assertEquals(next.backgroundLayer != null, zip.getEntry("assets/reverie.anim.bg") != null)
+                assertEquals(next.foregroundLayer != null, zip.getEntry("assets/reverie.anim.fg") != null)
+                if (next.backgroundLayer == null && next.foregroundLayer == null) assertNull(assets)
+                else assertEquals(1, assets?.length())
+                assertEquals(next, codec.readRevpProject(zip).timeline)
+            }
+        }
+    }
+
+    @Test fun syntheticPaperNeverBecomesTheFirstLogicalLayerThroughAMarker() {
+        val track = RasterTrack(0, listOf(RasterKeyframe(7)))
+        write(timeline = clip.copy(tracks = listOf(track), backgroundLayer = 0))
+        assertEquals(0, read().timeline?.backgroundLayer)
+        rewrite { name, bytes -> if (name == "assets/reverie.anim.bg") "0".encodeToByteArray() else bytes }
+        assertFailsWith<ProjectFormatException> { read() }
+    }
+
+    @Test fun invalidMarkersFailBeforeAnyArchiveEntryIsWritten() {
+        val doc = single.copy(layers = listOf(ink, ink))
+        rejectWrite(clip.copy(backgroundLayer = -1), doc)
+        rejectWrite(clip.copy(foregroundLayer = Int.MAX_VALUE), doc)
+        rejectWrite(clip.copy(backgroundLayer = 1, foregroundLayer = 1), doc)
+        rejectWrite(clip.copy(backgroundLayer = 0), doc)
+        rejectWrite(clip.copy(first = 7, last = 7, customRange = true, foregroundLayer = 0), doc)
     }
 
     @Test fun changingKeysRecomputesAutomaticRangeButExplicitIntervalsSurvive() {
@@ -250,8 +312,9 @@ class RevpTimelineSaveTest {
     @Test fun lastPhysicalRowCanEqualLogicalLimitAndSixDigitTimesAreNotTruncated() {
         val doc = RasterDocument(2, 1, listOf(paper.copy(visible = false)) + List(7) { ink }, 7)
         val track = RasterTrack(7, listOf(RasterKeyframe(100000, tag = 2)))
-        write(doc, clip.copy(tracks = listOf(track)))
+        write(doc, clip.copy(tracks = listOf(track), foregroundLayer = 7))
         val (project, timeline) = read()
+        assertEquals(7, timeline?.foregroundLayer)
         assertTrue(project.syntheticPaper)
         assertEquals(doc, project.document)
         val saved = assertNotNull(timeline).tracks.single()
@@ -302,18 +365,21 @@ class RevpTimelineSaveTest {
         assertEquals(ProjectIssue.LIMIT, rejectWrite(clip.copy(tracks = listOf(held.copy(lastHold = Int.MAX_VALUE)))))
     }
 
-    private fun rejectChange(change: JSONObject.() -> Unit) {
-        write()
+    private fun rewrite(transform: (String, ByteArray) -> ByteArray) {
         val entries = codec.openRevp(file).use { zip ->
             zip.entries().asSequence().associate { it.name to zip.readEntry(it.name) }
         }
         ZipOutputStream(file.outputStream()).use { zip ->
-            for ((name, original) in entries) {
-                val bytes = if (name == "meta.json") {
-                    JSONObject(original.decodeToString()).apply(change).toString().encodeToByteArray()
-                } else original
-                zip.metadata(name, bytes)
-            }
+            for ((name, original) in entries) zip.metadata(name, transform(name, original))
+        }
+    }
+
+    private fun rejectChange(change: JSONObject.() -> Unit) {
+        write()
+        rewrite { name, original ->
+            if (name == "meta.json") {
+                JSONObject(original.decodeToString()).apply(change).toString().encodeToByteArray()
+            } else original
         }
         assertFailsWith<ProjectFormatException> { read() }
     }
