@@ -15,6 +15,7 @@ import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.TimelineSource
 import com.reverie.paint.desktop.files.ProjectTimeline
 import com.reverie.paint.model.AnimationPlaybackMode
+import com.reverie.paint.desktop.files.animationExportExtensions
 import com.reverie.paint.desktop.files.stampExtensions
 import com.reverie.paint.desktop.files.suggestedPngName
 import com.reverie.paint.desktop.files.canExportGradient
@@ -108,7 +109,7 @@ private val StudioState.canSaveRevp
 
 internal fun StudioState.pickerExtensions(command: Command, format: String? = null): List<String> = when (command) {
     Command.Recovery -> listOf(if (format.equals("revp", true)) "revp" else "ora")
-    Command.Animation -> listOf("gif", "zip")
+    Command.Animation -> animationExportExtensions
     Command.ImportLayer -> DocumentFiles.imageExtensions
     Command.Open -> DocumentFiles.openExtensions
     Command.Export -> {
@@ -888,14 +889,14 @@ internal class DesktopController(
     }
 
     fun exportProjectTimeline(preview: Modal.Playback, mode: AnimationPlaybackMode, fps: Int) {
-        val name = session.source?.nameWithoutExtension?.let { "$it.gif" }
+        val name = session.source?.nameWithoutExtension
         chooseAnimationTarget(name) { destination ->
             session.writeProjectTimeline(preview.source, destination, mode, fps)
         }
     }
 
     fun exportTimeline(preview: Modal.Timeline, mode: AnimationPlaybackMode, fps: Int) {
-        val name = preview.source.version.path.toFile().nameWithoutExtension + ".gif"
+        val name = preview.source.version.path.toFile().nameWithoutExtension
         chooseAnimationTarget(name) { destination ->
             session.writeTimeline(preview.source, destination, mode, fps)
         }
@@ -1156,7 +1157,10 @@ internal class DesktopController(
             session.error = SessionError(Res.string.file_error, description = issue)
             return null
         }
-        val chooser = JFileChooser(prefs.directory).apply {
+        val baseName = suggestedName ?: session.source?.nameWithoutExtension ?: labels.untitled
+        val picker = if (command == Command.Animation) AnimationFileChooser(prefs.directory, baseName)
+            else JFileChooser(prefs.directory)
+        val chooser = picker.apply {
             dialogTitle = when {
                 command == Command.Animation -> labels.animation
                 layer -> labels.importLayer
@@ -1170,8 +1174,8 @@ internal class DesktopController(
             ) else {
                 extensions.forEach { addChoosableFileFilter(FileNameExtensionFilter("*.$it", it)) }
                 fileFilter = choosableFileFilters.first()
-                val name = session.source?.nameWithoutExtension ?: labels.untitled
-                selectedFile = File(currentDirectory, suggestedName ?: name)
+                if (this is AnimationFileChooser) suggest(extensions.first())
+                else selectedFile = File(currentDirectory, baseName)
             }
         }
         val result = if (open) chooser.showOpenDialog(owner) else chooser.showSaveDialog(owner)

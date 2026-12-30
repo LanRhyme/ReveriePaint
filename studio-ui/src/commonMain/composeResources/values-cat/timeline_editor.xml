@@ -43,7 +43,7 @@
     <string name="timeline_export">预览并导出动画喵</string>
     <string name="flipbook_open">预览图层动画喵…</string>
     <string name="flipbook_help">从下到上播放可见图层，每层一帧喵</string>
-    <string name="flipbook_format">GIF 铺白底，长边最多 1280 像素。ZIP 收好原尺寸透明 PNG 帧喵</string>
+    <string name="flipbook_format">GIF 和 MP4 铺白纸，GIF 长边最多 1280 像素。动态 WebP 和 ZIP 里的原尺寸 PNG 会保留透明喵</string>
     <string name="tree_no_frames">图层翻帧要用没分组、没剪切蒙版也没继承透明度的像素图层喵</string>
     <string name="timeline_revp_only">用 REVP 保存动画才能留住所有关键帧喵。当前帧也可以单独导出为图片。</string>
 </resources>

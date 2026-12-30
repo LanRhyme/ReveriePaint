@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.document
 
+import com.reverie.paint.model.AnimationCameraModel
 import com.reverie.paint.model.AnimationCycle
+import com.reverie.paint.model.CameraKey
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.util.zip.ZipOutputStream
@@ -77,7 +79,7 @@ class RevpTimelineSaveTest {
                     active, listOf(RasterKeyframe(0, "frame_001_00000.png", 1), RasterKeyframe(7, tag = 3)), 2, true,
                 ),
                 RasterTrack(active + 2, listOf(RasterKeyframe(2, tag = 2), RasterKeyframe(8)), 5),
-            ), customRange = true)
+            ), customRange = true, camera = listOf(CameraKey(30, tx = 20f)))
             write(doc, timeline, existing)
             codec.openRevp(file).use { zip ->
                 val manifest = assertNotNull(RevpManifest.read(zip))
@@ -151,6 +153,75 @@ class RevpTimelineSaveTest {
             assertNull(zip.getEntry("assets/reverie.anim.cycles"))
             assertEquals(restored.copy(cycles = emptyList()), codec.readRevpProject(zip).timeline)
         }
+    }
+
+    @Test fun cameraAndCyclesRoundTripAndCanBeClearedIndependently() {
+        val camera = listOf(CameraKey(0), CameraKey(12, 40f, -20f, 1.5f, 15f))
+        val cycles = listOf(AnimationCycle(7, 8, 2))
+        write(timeline = clip.copy(camera = camera, cycles = cycles))
+        val cameraPath = "assets/reverie.anim.camera"
+        val cyclesPath = "assets/reverie.anim.cycles"
+        val restored = codec.openRevp(file).use { zip ->
+            val assets = assertNotNull(RevpManifest.read(zip)).json.getJSONArray("assets")
+            assertEquals(2, assets.length())
+            assertEquals("reverie.anim.camera", assets.getString(0))
+            assertEquals("reverie.anim.cycles", assets.getString(1))
+            val text = zip.readEntry(cameraPath).decodeToString()
+            assertEquals("0,0.0,0.0,1.0,0.0;12,40.0,-20.0,1.5,15.0", text)
+            assertEquals(camera, AnimationCameraModel.decode(text))
+            assertEquals("7,8,2", zip.readEntry(cyclesPath).decodeToString())
+            val (project, timeline) = codec.readRevpProject(zip)
+            assertTrue(project.editable)
+            assertNotNull(timeline)
+        }
+        assertEquals(camera, restored.camera)
+        assertEquals(cycles, restored.cycles)
+        assertEquals(7..15, restored.first..restored.last)
+        for (next in listOf(
+            restored.copy(cycles = emptyList()),
+            restored.copy(camera = emptyList()),
+            restored.copy(camera = emptyList(), cycles = emptyList()),
+        )) {
+            write(timeline = next)
+            codec.openRevp(file).use { zip ->
+                val list = assertNotNull(RevpManifest.read(zip)).json.optJSONArray("assets")
+                assertEquals(next.camera.isNotEmpty(), zip.getEntry(cameraPath) != null)
+                assertEquals(next.cycles.isNotEmpty(), zip.getEntry(cyclesPath) != null)
+                if (next.camera.isEmpty() && next.cycles.isEmpty()) {
+                    assertNull(list)
+                } else {
+                    assertEquals(1, list?.length())
+                }
+                assertEquals(next, codec.readRevpProject(zip).timeline)
+            }
+        }
+    }
+
+    @Test fun fullCameraAtTheTimeAndNumericLimitsKeepsUnexposedKeys() {
+        val keys = List(256) { CameraKey(999_745 + it, -1e6f, 1e6f, 20f, -1e6f) }
+        val tiny = CameraKey(999_745, -0.0f, Float.MIN_VALUE, 0.0501f, -1.0e-8f)
+        val complete = listOf(tiny) + keys.drop(1)
+        val mutable = complete.toMutableList()
+        val snapshot = clip.copy(camera = mutable).forRevpSave(single, false)
+        mutable.clear()
+        assertEquals(complete, snapshot.camera)
+        write(timeline = snapshot)
+        val result = assertNotNull(read().timeline)
+        assertEquals(complete, result.camera)
+        assertEquals(7..15, result.first..result.last)
+        assertEquals(tiny.copy(time = 8), result.cameraAt(8))
+    }
+
+    @Test fun invalidCameraKeysAreRejectedBeforeTheFirstArchiveEntry() {
+        val key = CameraKey(6)
+        for (bad in listOf(
+            listOf(key, key), listOf(key, CameraKey(5)), listOf(CameraKey(-1)),
+            listOf(key.copy(tx = Float.NaN)), listOf(key.copy(ty = Float.POSITIVE_INFINITY)),
+            listOf(key.copy(scale = -0.5f)), listOf(key.copy(scale = 0.05f)), listOf(key.copy(scale = 20.1f)),
+            listOf(key.copy(rotDeg = Float.NEGATIVE_INFINITY)), listOf(key.copy(tx = 1_000_001f)),
+        )) rejectWrite(clip.copy(camera = bad))
+        assertEquals(ProjectIssue.LIMIT, rejectWrite(clip.copy(camera = List(257) { CameraKey(it) })))
+        assertEquals(ProjectIssue.LIMIT, rejectWrite(clip.copy(camera = listOf(CameraKey(1_000_001)))))
     }
 
     @Test fun checkAllCyclesAndExpandedPlaybackBudgetBeforeWritingAnyEntry() {

@@ -24,6 +24,10 @@ import androidx.compose.ui.unit.dp
 import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
+import com.reverie.paint.document.RasterKeyframe
+import com.reverie.paint.document.RasterTimeline
+import com.reverie.paint.document.RasterTrack
+import com.reverie.paint.model.CameraKey
 import com.reverie.paint.model.CompositionGuide
 import com.reverie.paint.model.DragAction
 import com.reverie.paint.model.LassoSubMode
@@ -1766,6 +1770,66 @@ class StudioCanvasTest {
                 state.viewport.screenToDoc(screen.x, screen.y, expected)
                 assertEquals(Offset(expected[0], expected[1]), points[i])
             }
+        }
+    }
+
+    @Test fun cameraGuideFollowsTheWorkspaceWithoutMovingTheDocumentOrChangingInputCoordinates() {
+        val pose = CameraKey(4, tx = 170f, ty = 100f, scale = 2f, rotDeg = 30f)
+        state.animation.timeline = RasterTimeline(
+            24, 0, 8, 4, listOf(RasterTrack(0, listOf(RasterKeyframe(0, "exposure")))), camera = listOf(pose),
+        )
+        ImageComposeScene(800, 620, Density(1f)) {
+            StudioCanvas(state, input, { drawDisplayTiles(tiles, it) })
+        }.withScene { scene ->
+            val pixels = scene.pixelSampler()
+            pixels()
+            val view = state.viewport
+            val framing = CameraFraming(1024, 640, pose)
+            val midpoint = (framing.corners[0] + framing.corners[1]) / 2f
+            fun verify() {
+                val point = view.docToScreen(midpoint)
+                val before = view.view
+                state.animation.cameraEnabled = true
+                val guide = pixels()
+                state.animation.cameraEnabled = false
+                val plain = pixels()
+                assertEquals(before, view.view)
+                val x = point.x.toInt()
+                val y = point.y.toInt()
+                val changed = (x - 8..x + 8).any { u ->
+                    (y - 8..y + 8).any { v -> guide[u, v] != plain[u, v] }
+                }
+                assertTrue(changed, "Missing camera guide near $point")
+                val center = view.docToScreen(framing.focus)
+                assertEquals(Color.White, guide[center.x.toInt(), center.y.toInt()])
+                val doc = FloatArray(2)
+                view.screenToDoc(point.x, point.y, doc)
+                assertEquals(midpoint.x, doc[0], .001f)
+                assertEquals(midpoint.y, doc[1], .001f)
+            }
+            verify()
+            view.rotate(clockwise = true)
+            view.mirror()
+            view.pan(5f, -15f)
+            verify()
+        }
+    }
+
+    @Test fun identityCameraFrameStaysVisibleWhenTheCanvasFitsAllFourWindowEdges() {
+        state.appearance.canvasDisplay = state.appearance.canvasDisplay.copy(fitToEdges = true)
+        state.animation.timeline = RasterTimeline(
+            24, 0, 0, 0, listOf(RasterTrack(0, listOf(RasterKeyframe(0, "frame")))), camera = listOf(CameraKey(0)),
+        )
+        ImageComposeScene(512, 320, Density(1f)) {
+            StudioCanvas(state, input, { drawDisplayTiles(tiles, it) })
+        }.withScene { scene ->
+            val pixels = scene.pixelSampler()
+            val frame = pixels()
+            state.animation.cameraEnabled = false
+            val plain = pixels()
+            assertTrue((0..8).any { x -> frame[x, 160] != plain[x, 160] })
+            assertTrue((0..8).any { y -> frame[256, y] != plain[256, y] })
+            assertEquals(plain[256, 160], frame[256, 160])
         }
     }
 }

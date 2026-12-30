@@ -68,9 +68,16 @@ class Flipbook(val sequence: FrameSequence, val frames: List<ImageBitmap>) {
 
 private val RasterTimeline.exposures get() = last.toLong() - first + 1
 
-/** One reference per physical frame. Holds and cycles reuse the bitmap prepared on the engine thread. */
-class TimelinePreview(val timeline: RasterTimeline, val frames: List<ImageBitmap>) {
+/** Each entry is an unframed proxy. A single held drawing may be seen through many camera poses. */
+class TimelinePreview(
+    val timeline: RasterTimeline,
+    val frames: List<ImageBitmap>,
+    val sourceWidth: Int = frames.firstOrNull()?.width ?: 0,
+    val sourceHeight: Int = frames.firstOrNull()?.height ?: 0,
+    val cameraEnabled: Boolean = true,
+) {
     init {
+        require(sourceWidth > 0 && sourceHeight > 0)
         require(frames.size.toLong() == timeline.exposures)
         require(frames.all { it.width > 0 && it.height > 0 })
     }

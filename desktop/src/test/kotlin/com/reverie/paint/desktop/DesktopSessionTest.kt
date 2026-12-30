@@ -75,6 +75,7 @@ import com.reverie.paint.studio.resources.shortcut_unavailable
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.writeAndroidTimeline
 import com.reverie.paint.model.AnimationPlaybackMode
+import com.reverie.paint.model.CameraKey
 import com.reverie.paint.desktop.files.readNamedGradient
 import com.reverie.paint.desktop.files.writeGradient
 import com.reverie.paint.desktop.files.ImportedTip
@@ -269,6 +270,31 @@ class DesktopSessionTest {
         event { assertNotNull(state.animation.onEdit).invoke(request) }
         waitForIo()
         assertNull(session.error)
+    }
+
+    @Test
+    fun cameraEditsEnableTheViewfinderAndOnlyAffectAnimationPlayback() {
+        event { session.create(140, 72, transparent = true, animation = true) }
+        waitForIo()
+        val track = assertNotNull(state.animation.timeline).tracks
+        val positions = listOf(CameraKey(0), CameraKey(5, tx = 10f, rotDeg = -15f))
+        event { state.animation.cameraEnabled = false }
+        timelineEdit(TimelineEdit.Camera(positions))
+        assertTrue(state.animation.cameraEnabled)
+        assertEquals(positions, state.animation.timeline?.camera)
+        event { state.animation.cameraEnabled = false }
+        timelineEdit(TimelineEdit.Camera(positions.take(1)))
+        assertFalse(state.animation.cameraEnabled)
+        var captured: Boolean? = null
+        event { session.previewTimeline { captured = it.preview.cameraEnabled } }
+        waitForIo()
+        assertEquals(false, captured)
+        edit { command(Command.Undo) }
+        assertEquals(positions, state.animation.timeline?.camera)
+        assertEquals(track, state.animation.timeline?.tracks)
+        timelineEdit(TimelineEdit.Camera(emptyList()))
+        assertEquals(emptyList(), state.animation.timeline?.camera)
+        assertFalse(state.animation.cameraEnabled)
     }
 
     @Test

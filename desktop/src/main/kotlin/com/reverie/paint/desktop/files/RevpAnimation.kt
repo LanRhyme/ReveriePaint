@@ -119,6 +119,7 @@ internal class ProjectTimeline(val preview: TimelinePreview, val revision: Long)
 
 private fun renderPreview(
     sourceWidth: Int, sourceHeight: Int, timeline: RasterTimeline, task: TimelineTask, draw: DrawExposure,
+    cameraEnabled: Boolean = true,
 ): TimelinePreview {
     val changes = timeline.changeTimes()
     val cap = sqrt(6_000_000.0 / changes.size).toInt().coerceAtMost(960)
@@ -135,7 +136,7 @@ private fun renderPreview(
         repeat(end - time) { frames.add(bitmap) }
         task.report(index + 1, changes.size)
     }
-    return TimelinePreview(timeline, frames)
+    return TimelinePreview(timeline, frames, sourceWidth, sourceHeight, cameraEnabled)
 }
 
 internal fun prepareTimeline(
@@ -155,10 +156,12 @@ private fun drawProject(time: Int, pixels: IntArray, width: Int, height: Int) {
     transfer(Core.renderTimelineAt(time, pixels, width, height))
 }
 
-internal fun previewProjectTimeline(task: TimelineTask): ProjectTimeline = fileIO(FileError.TRANSFER) {
+internal fun previewProjectTimeline(
+    task: TimelineTask, cameraEnabled: Boolean = true,
+): ProjectTimeline = fileIO(FileError.TRANSFER) {
     val doc = Core.info()
     val timeline = Core.timeline() ?: fail(FileError.CHANGED)
-    ProjectTimeline(renderPreview(doc.width, doc.height, timeline, task, ::drawProject), doc.revision)
+    ProjectTimeline(renderPreview(doc.width, doc.height, timeline, task, ::drawProject, cameraEnabled), doc.revision)
 }
 
 private fun RasterTimeline.order(mode: AnimationPlaybackMode): IntArray {
@@ -177,12 +180,17 @@ internal fun exportProjectTimeline(
     val timeline = source.preview.timeline
     if (doc.revision != source.revision || Core.timeline() != timeline) fail(FileError.CHANGED)
     val order = timeline.order(mode)
-    task.report(0, order.size)
+    task.checkActive()
     val changes = timeline.changeTimes()
     var lastChange = Int.MIN_VALUE
     encodeFrames(
         destination.path.toFile(), destination, doc.width, doc.height, order, fps, mode != AnimationPlaybackMode.ONCE,
-        beforePublish = task::checkActive, progress = task::report,
+        beforePublish = {
+            task.checkActive()
+            if (Core.info().revision != source.revision || Core.timeline() != timeline) fail(FileError.CHANGED)
+        },
+        progress = task::report,
+        cameraAt = if (source.preview.cameraEnabled && timeline.camera.isNotEmpty()) timeline::cameraAt else null,
     ) { time, pixels, width, height ->
         task.checkActive()
         val index = changes.binarySearch(time)
@@ -205,7 +213,7 @@ internal fun exportTimeline(
         if (timeline == null || timeline != source.preview.timeline) fail(FileError.CHANGED)
         val doc = project.document
         val order = timeline.order(mode)
-        task.report(0, order.size)
+        task.checkActive()
         withRenderer(zip, project, timeline, task) { renderer ->
             encodeFrames(
                 file, destination, doc.width, doc.height, order, fps, mode != AnimationPlaybackMode.ONCE,
@@ -214,6 +222,7 @@ internal fun exportTimeline(
                     version.checkCurrent()
                 },
                 progress = task::report,
+                cameraAt = if (timeline.camera.isNotEmpty()) timeline::cameraAt else null,
                 draw = renderer::draw,
             )
         }

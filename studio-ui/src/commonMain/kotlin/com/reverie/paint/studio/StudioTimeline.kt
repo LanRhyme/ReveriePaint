@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -38,12 +37,12 @@ import kotlin.math.roundToInt
 @Composable
 internal fun StudioTimeline(
     state: StudioState, execute: (Command) -> Unit, onLayer: (LayerEdit) -> Unit,
-    onDisplay: (FrameDisplay) -> Unit,
+    tiles: TileRenderer? = null, onDisplay: (FrameDisplay) -> Unit,
 ) {
     val doc = state.document
     val timeline = state.animation.timeline
     if (timeline != null) {
-        StudioTimelineEditor(state, timeline, execute, onLayer)
+        StudioTimelineEditor(state, timeline, execute, onLayer, tiles)
         return
     }
     if (!doc.independentFrames) {
@@ -167,9 +166,13 @@ fun FlipbookDialog(
     dismiss: () -> Unit,
 ) {
     val cursor = remember(book) { PlaybackCursor(book.frames.size) }
-    PlaybackDialog(
-        state, book.frames, cursor, state.flipbook, onFrameSettled, dismiss, export, reload = reload,
-    )
+    PlaybackDialog(state, cursor, state.flipbook, onFrameSettled, dismiss, export, reload = reload) {
+        val frame = book.frames[cursor.position]
+        Image(
+            frame, null, Modifier.aspectRatio(frame.width.toFloat() / frame.height).background(rememberChecker()),
+            contentScale = ContentScale.Fit,
+        )
+    }
 }
 
 @Composable
@@ -193,19 +196,19 @@ fun TimelinePreviewDialog(
         LaunchedEffect(playback.options.mode) { state.animation.mode = playback.options.mode }
     }
     PlaybackDialog(
-        state, preview.frames, playback.cursor, playback.options, onFrameSettled, onDismiss,
+        state, playback.cursor, playback.options, onFrameSettled, onDismiss,
         export = {
             playback.cursor.pause()
             onExport(playback.options.mode, playback.options.fps)
         },
-        playback = playback, isProject = isProject, editCopy = onEditCopy.takeUnless { isProject },
-    )
+        playback = playback, cameraEnabled = preview.cameraEnabled, isProject = isProject,
+        editCopy = onEditCopy.takeUnless { isProject },
+    ) { TimelinePreviewFrame(preview, playback.time) }
 }
 
 @Composable
 private fun PlaybackDialog(
     state: StudioState,
-    frames: List<ImageBitmap>,
     cursor: PlaybackCursor,
     options: FlipbookOptions,
     onFrameSettled: (() -> Unit)?,
@@ -213,8 +216,10 @@ private fun PlaybackDialog(
     export: () -> Unit,
     reload: ((Boolean) -> Unit)? = null,
     playback: TimelinePlayback? = null,
+    cameraEnabled: Boolean = true,
     isProject: Boolean = false,
     editCopy: (() -> Unit)? = null,
+    frame: @Composable BoxScope.() -> Unit,
 ) {
     val colors = RevoTheme.colors
     val focus = remember { FocusRequester() }
@@ -239,18 +244,16 @@ private fun PlaybackDialog(
                 Text(stringResource(title), fontWeight = FontWeight.SemiBold, color = colors.text)
                 Spacer(Modifier.weight(1f))
                 if (reload != null && canPin(state.document)) PinBackground(options.pin, reload)
+                if (timeline != null && timeline.camera.isNotEmpty()) {
+                    val status = if (cameraEnabled) Res.string.timeline_camera_on
+                        else Res.string.timeline_camera_off
+                    Text(stringResource(status), color = colors.subText, fontSize = 12.sp)
+                }
             }
             Box(
                 Modifier.fillMaxWidth().height(frameHeight).background(colors.bg),
-                contentAlignment = Alignment.Center,
-            ) {
-                val frame = frames[playback?.frameIndex ?: cursor.position]
-                Image(
-                    frame, null, Modifier.aspectRatio(frame.width.toFloat() / frame.height)
-                        .background(rememberChecker()),
-                    contentScale = ContentScale.Fit,
-                )
-            }
+                contentAlignment = Alignment.Center, content = frame,
+            )
             PlaybackControls(cursor, options.mode, playback)
             Row(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),

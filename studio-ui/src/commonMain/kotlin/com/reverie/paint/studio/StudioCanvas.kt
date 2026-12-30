@@ -135,6 +135,7 @@ fun StudioCanvas(
             gradientDisplayStops(gradient.effectiveStops(state), gradient.reverse)
         }
     }
+    val camera = rememberCameraGuide(state.animation, width, height)
     val accent = RevoTheme.colors.accent
     val panelColor = RevoTheme.colors.panel
     val flash = rememberStudioLayerFlash(state, accent)
@@ -241,6 +242,7 @@ fun StudioCanvas(
             selectionOverlay?.draw(this, state, enclosure?.outline(), accent)
             guides.draw(this, scale, accent, state.guidePanelOpen)
         }
+        camera?.draw(this, viewport, accent)
         if (edit != null) return@Canvas
         if (state.quickShape.active) drawQuickShapeHandles(state, accent, panelColor)
         if (measureText != null && state.measure.start.isSpecified) {

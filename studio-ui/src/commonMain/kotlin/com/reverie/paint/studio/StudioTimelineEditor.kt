@@ -44,12 +44,13 @@ internal fun StudioTimelineEditor(
     timeline: RasterTimeline,
     execute: (Command) -> Unit,
     onLayer: (LayerEdit) -> Unit,
+    tiles: TileRenderer?,
 ) {
     val tools = remember(state.document, timeline) { TimelineTools(state.document, timeline) }
     var prompt by remember(tools) { mutableStateOf<TimelinePrompt?>(null) }
     val ready = state.timelineReady()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val narrow = maxWidth < (if (state.animation.onOnionChange == null) 676.dp else 744.dp)
+        val narrow = maxWidth < (if (state.animation.onOnionChange == null) 712.dp else 780.dp)
         // Even a collapsed dock must leave one complete track and its controls reachable.
         val minimum = if (narrow) 186.dp else 150.dp
         val height = if (maxHeight == Dp.Infinity) 220.dp else maxOf(minimum, maxHeight)
@@ -72,6 +73,7 @@ internal fun StudioTimelineEditor(
                         state.available(Command.Animation),
                     ) { execute(Command.Animation) }
                     TimelineCycleButton(state, timeline, tools)
+                    TimelineCameraButton(state, timeline, tools, tiles)
                     ActionIcon(Icons.Rounded.Tune, stringResource(Res.string.timeline_settings), ready) {
                         prompt = TimelinePrompt.Settings
                     }
@@ -223,6 +225,12 @@ private fun TimelineStatus(state: StudioState, timeline: RasterTimeline, tools: 
                 Text(cycleLabel(it), color = colors.accent, fontSize = 12.sp)
             }
             TimelineCycleLength(timeline.playbackCount, timeline.fps)
+        }
+        if (timeline.hasCameraKey(timeline.current)) {
+            Text(
+                stringResource(Res.string.timeline_camera_key, timeline.current + 1),
+                color = if (state.animation.cameraEnabled) colors.accent else colors.subText, fontSize = 12.sp,
+            )
         }
         if (key != null && key.tag in 1..3) {
             Text(stringResource(timelineTagTitle(key.tag)), color = colors.text, fontSize = 12.sp)

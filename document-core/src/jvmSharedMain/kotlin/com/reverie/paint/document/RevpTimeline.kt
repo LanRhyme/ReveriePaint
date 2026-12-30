@@ -2,20 +2,14 @@
 package com.reverie.paint.document
 
 import com.reverie.paint.model.AnimationCycle
-import com.reverie.paint.model.AnimationCycleModel
 import com.reverie.paint.model.AnimationCycleModel.MAX_EXPOSURES
 import com.reverie.paint.model.AnimationCycleModel.MAX_TIME
 import com.reverie.paint.model.AnimationPlaybackModel
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.zip.ZipFile
-import java.util.zip.ZipOutputStream
 
 internal const val MAX_REVP_KEYFRAMES = 4096
 private const val MAX_FRAME_PIXELS = 256L * 1024 * 1024
-internal const val REVP_CYCLE_PATH = "assets/" + AnimationCycleModel.ASSET_NAME
-// Seven-digit endpoints and two-digit plays, including delimiters: 1000000,1000000,99;
-private const val MAX_CYCLE_BYTES = 19 * AnimationCycleModel.MAX_CYCLES
 
 internal val desktopKeyframeFields = setOf("animated", "keyframes", "onionskin")
 private const val CUSTOM_RANGE = "desktopCustomRange"
@@ -33,25 +27,6 @@ private fun JSONObject.frameFlag(key: String): Boolean =
 
 private fun JSONObject.frameArray(key: String): JSONArray? =
     if (has(key)) optJSONArray(key) ?: fail(ProjectIssue.DAMAGED) else null
-
-/** Accept only Android's exact resource and encoding. Its forgiving decoder may repair malformed data. */
-internal fun JSONObject.readRevpCycles(zip: ZipFile, allowAnimation: Boolean): List<AnimationCycle> {
-    val assets = frameArray("assets") ?: return emptyList()
-    if (assets.length() == 0) return emptyList()
-    supported(allowAnimation && has("animation") && assets.length() == 1 &&
-        assets.opt(0) == AnimationCycleModel.ASSET_NAME)
-    val text = zip.readEntry(REVP_CYCLE_PATH, MAX_CYCLE_BYTES).decodeToString()
-    if (text.count { it == ';' } >= AnimationCycleModel.MAX_CYCLES) fail(ProjectIssue.LIMIT)
-    val cycles = AnimationCycleModel.decode(text)
-    valid(cycles.isNotEmpty() && AnimationCycleModel.encode(cycles) == text)
-    return cycles
-}
-
-internal fun ZipOutputStream.writeRevpCycles(timeline: RasterTimeline) {
-    if (timeline.cycles.isNotEmpty()) {
-        metadata(REVP_CYCLE_PATH, AnimationCycleModel.encode(timeline.cycles).encodeToByteArray(), MAX_CYCLE_BYTES)
-    }
-}
 
 private fun checkedTime(value: Int): Int {
     valid(value >= 0)
@@ -109,7 +84,8 @@ internal fun RasterTimeline.forRevpSave(document: RasterDocument, useExistingPap
         }
     }
     val range = tracks.playbackRange(if (customRange) first..last else null, cycles)
-    return copy(first = range.first, last = range.last, cycles = cycles.toList())
+    checkCamera(camera)
+    return copy(first = range.first, last = range.last, cycles = cycles.toList(), camera = camera.toList())
 }
 
 /** Use exactly the same physical row table as the XML tree, masks, layer snapshots and selections. */
@@ -127,7 +103,8 @@ internal fun JSONObject.putRevpTimeline(indices: IntArray, timeline: RasterTimel
         layers.getJSONObject(row).put("animated", true).put("keyframes", times).put("onionskin", track.onion)
         holds.put(row.toString(), track.lastHold)
     }
-    if (timeline.cycles.isNotEmpty()) put("assets", JSONArray().put(AnimationCycleModel.ASSET_NAME))
+    val assets = timeline.revpAssets()
+    if (assets.isNotEmpty()) put("assets", JSONArray().apply { for (asset in assets) put(asset.key) })
     put("animation", JSONObject().apply {
         put("framerate", timeline.fps)
         put("playbackStart", timeline.first)
@@ -171,7 +148,7 @@ private fun JSONObject.holds(layerCount: Int): MutableMap<Int, Int> {
 /** Bind paths, holds and tags by physical row before flattening groups and attached mask nodes. */
 internal fun JSONObject.readRevpTimeline(
     document: RasterDocument, positions: IntArray, allowAnimation: Boolean, maxLayers: Int, desktop: Boolean,
-    cycles: List<AnimationCycle>,
+    assets: RevpTimelineAssets,
 ): RasterTimeline? {
     val animation = if (has("animation")) optJSONObject("animation") ?: fail(ProjectIssue.DAMAGED) else null
     val rows = getJSONArray("layers")
@@ -210,7 +187,7 @@ internal fun JSONObject.readRevpTimeline(
     // A read-only preview can skip stale entries. Never infer a replacement layer by name.
     val orphaned = tags.isNotEmpty() || holds.isNotEmpty()
     if (tracks.isEmpty()) {
-        supported(!desktop && !orphaned && cycles.isEmpty())
+        supported(!desktop && !orphaned && assets.empty)
         return null
     }
     if (animation == null) fail(ProjectIssue.DAMAGED)
@@ -222,8 +199,8 @@ internal fun JSONObject.readRevpTimeline(
     valid(start <= end)
     // Android does not persist a custom-range flag. Its engine initially reports 0..100.
     val custom = if (desktop) animation.frameFlag(CUSTOM_RANGE) else end > start && !(start == 0 && end == 100)
-    val range = tracks.playbackRange(if (custom) start..end else null, cycles)
+    val range = tracks.playbackRange(if (custom) start..end else null, assets.cycles)
     if (desktop) valid(range.first == start && range.last == end)
     val current = checkedTime(animation.frameInt("currentTime", 0))
-    return RasterTimeline(fps, range.first, range.last, current, tracks, orphaned, custom, cycles)
+    return RasterTimeline(fps, range.first, range.last, current, tracks, orphaned, custom, assets.cycles, assets.camera)
 }

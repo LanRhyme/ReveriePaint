@@ -43,7 +43,7 @@
     <string name="timeline_export">アニメーションのプレビューと書き出し</string>
     <string name="flipbook_open">レイヤーアニメーションをプレビュー…</string>
     <string name="flipbook_help">表示中のレイヤーを下から順に 1 フレームずつ再生します。</string>
-    <string name="flipbook_format">GIF は白い背景で長辺 1280 px まで。ZIP は原寸の透過 PNG 連番です。</string>
+    <string name="flipbook_format">GIF と MP4 は白背景です。GIF の長辺は 1280 px まで。アニメ WebP と ZIP 内の原寸 PNG は透過を維持します。</string>
     <string name="tree_no_frames">レイヤー再生にはグループ化、クリッピング、透明度の継承を使っていないペイントレイヤーが必要です。</string>
     <string name="timeline_revp_only">すべてのキーフレームを保持するには REVP 形式で保存してください。現在のフレームを画像として書き出すこともできます。</string>
 </resources>

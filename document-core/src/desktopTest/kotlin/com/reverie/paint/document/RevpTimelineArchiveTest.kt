@@ -2,6 +2,7 @@
 package com.reverie.paint.document
 
 import com.reverie.paint.model.AnimationCycle
+import com.reverie.paint.model.CameraKey
 import java.nio.file.Files
 import java.util.zip.ZipOutputStream
 import kotlin.test.*
@@ -55,13 +56,14 @@ class RevpTimelineArchiveTest {
 
     private fun load(
         meta: JSONObject = metadata(), paths: List<String> = frames, xml: String = tree, emptyFrame: String? = null,
-        cycleBytes: ByteArray? = null,
+        cycleBytes: ByteArray? = null, cameraBytes: ByteArray? = null,
     ): RevpContents {
         ZipOutputStream(file.outputStream()).use { zip ->
             zip.writeMimeType(RasterFormat.REVP.mime)
             zip.metadata("meta.json", meta.toString().encodeToByteArray())
             zip.metadata("layers.xml", xml.encodeToByteArray())
             if (cycleBytes != null) zip.metadata("assets/reverie.anim.cycles", cycleBytes)
+            if (cameraBytes != null) zip.metadata("assets/reverie.anim.camera", cameraBytes)
             // This suite checks manifests and path binding. The platform reader checks the PNG bytes.
             for (path in snapshots + paths) zip.metadata(path, if (path == emptyFrame) byteArrayOf() else byteArrayOf(1))
         }
@@ -102,6 +104,76 @@ class RevpTimelineArchiveTest {
         meta.animation.remove("playbackStart")
         meta.animation.remove("playbackEnd")
         assertEquals(8, load(meta).timeline?.last)
+    }
+
+    private fun withCamera() = metadata().put("assets", JSONArray().put("reverie.anim.camera"))
+
+    @Test fun androidCameraUsesDocumentTimesWithoutChangingRasterBindingsOrExposureLength() {
+        val camera = "0,0,0,1,0;8,1.6e1,-8.0,2,720;1000000,0.0002,-1.0E-5,0.5,-180".encodeToByteArray()
+        val plain = assertNotNull(load().timeline)
+        val result = load(withCamera(), cameraBytes = camera)
+        assertFalse(result.project.editable)
+        val keys = listOf(
+            CameraKey(0), CameraKey(8, 16f, -8f, 2f, 720f), CameraKey(1_000_000, .0002f, -1e-5f, .5f, -180f),
+        )
+        val timeline = assertNotNull(result.timeline)
+        assertEquals(plain.copy(camera = keys), timeline)
+        assertEquals(CameraKey(4, 8f, -4f, 1.5f, 360f), timeline.cameraAt(4))
+        codec.open(file).use { zip ->
+            assertFailsWith<ProjectFormatException> { codec.readManifest(zip, RasterFormat.REVP) }
+        }
+        for (names in listOf(
+            JSONArray().put("reverie.anim.camera").put("reverie.anim.cycles"),
+            JSONArray().put("reverie.anim.cycles").put("reverie.anim.camera"),
+        )) {
+            val meta = metadata().put("assets", names)
+            val both = load(meta, cycleBytes = "1,2,2".encodeToByteArray(), cameraBytes = camera)
+            assertEquals(timeline.copy(cycles = listOf(AnimationCycle(1, 2, 2))), both.timeline)
+        }
+    }
+
+    @Test fun eachCameraAssetNeedsOneDeclarationAndARealPaintChannel() {
+        val bytes = "0,0,0,1,0".encodeToByteArray()
+        assertFailsWith<ProjectFormatException> { load(withCamera()) }
+        assertFailsWith<ProjectFormatException> { load(cameraBytes = bytes) }
+        assertFailsWith<ProjectFormatException> { load(withCamera(), frames + "assets/unknown", cameraBytes = bytes) }
+        for (name in listOf("reverie.anim.camera", "reverie.anim.plugin.x", "audio.wav", "../camera", "")) {
+            val meta = withCamera()
+            meta.getJSONArray("assets").put(name)
+            assertFailsWith<ProjectFormatException>(name) { load(meta, cameraBytes = bytes) }
+        }
+        val noTrack = withCamera()
+        for (row in 3..4) noTrack.row(row).put("animated", false).put("keyframes", JSONArray())
+        noTrack.animation.put("keyframeTags", JSONArray()).put("lastFrameHolds", JSONObject())
+        assertFailsWith<ProjectFormatException> { load(noTrack, emptyList(), cameraBytes = bytes) }
+        val noHeader = withCamera().apply { remove("animation") }
+        assertFailsWith<ProjectFormatException> { load(noHeader, cameraBytes = bytes) }
+    }
+
+    @Test fun damagedCameraRowsCannotBeRepairedIntoADifferentShot() {
+        for (text in listOf(
+            "", ";", "1,1,1,1", "0,0,0,1,0;", "0,0,0,1,0,1", "-1,0,0,1,0", "1.0,0,0,1,0", " 0,0,0,1,0",
+            "0,0,0,1,0;bad", "0,0,0,1,0;0,1,1,1,1", "1,0,0,1,0;0,0,0,1,0",
+            "0,1e-999,1,1,0", "0,NaN,0,1,0", "0,0,-Infinity,1,0", "0,0,0,NaN,0", "0,0,0,1,Infinity",
+            "0,1f,0,1,0", "0,0,0x1p1,1,0", "0,0,0,0.05,0", "0,0,0,20.01,0", "0,0,0,-1,0",
+            "0,1000001,0,1,0", "0,0,-1000001,1,0", "0,0,0,1,1000001", "0,0,0,1,0\n",
+        )) {
+            assertFailsWith<ProjectFormatException>(text) {
+                load(withCamera(), cameraBytes = text.encodeToByteArray())
+            }
+        }
+        assertFailsWith<ProjectFormatException> { load(withCamera(), cameraBytes = byteArrayOf(-1)) }
+    }
+
+    @Test fun projectReaderRejectsExcessKeysAndExpansionBeforePreview() {
+        for (text in listOf(
+            "1000001,0,0,1,0", "0,0,0,1,0".repeat(4000), (0..256).joinToString(";") { "$it,0,0,1,0" },
+        )) {
+            val error = assertFailsWith<ProjectFormatException> {
+                load(withCamera(), cameraBytes = text.encodeToByteArray())
+            }
+            assertEquals(ProjectIssue.LIMIT, error.issue)
+        }
     }
 
     private fun withCycles() = metadata().put("assets", JSONArray().put("reverie.anim.cycles"))

@@ -14,7 +14,7 @@
     <string name="flipbook_loop">循环</string>
     <string name="flipbook_pingpong">往返</string>
     <string name="flipbook_export">导出动画…</string>
-    <string name="flipbook_format">GIF 使用白色底纸，长边最多 1280 像素。ZIP 包含原始尺寸、保留透明度的 PNG 帧序列</string>
+    <string name="flipbook_format">GIF 和 MP4 使用白底，GIF 长边最多 1280 像素。动画 WebP 和 ZIP 内的原尺寸 PNG 保留透明度。</string>
     <string name="frame_all">全部图层</string>
     <string name="frame_current">当前帧</string>
     <string name="onion">洋葱皮</string>

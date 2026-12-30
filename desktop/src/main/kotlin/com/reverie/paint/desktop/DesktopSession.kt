@@ -761,6 +761,7 @@ internal class DesktopSession(
         publish {
             if (reset) {
                 history.reset()
+                state.animation.cameraEnabled = true
                 state.animation.clearSelection()
                 state.clearOverlayPanels()
                 state.lasso.clear()
@@ -1067,11 +1068,14 @@ internal class DesktopSession(
         }
     }
 
-    fun previewTimeline(done: (ProjectTimeline) -> Unit) = submit(true) {
-        val preview = runTimelineTask(::previewProjectTimeline) ?: return@submit
-        publish {
-            state.busy = false
-            done(preview)
+    fun previewTimeline(done: (ProjectTimeline) -> Unit) {
+        val camera = state.animation.cameraEnabled
+        submit(true) {
+            val preview = runTimelineTask { task -> previewProjectTimeline(task, camera) } ?: return@submit
+            publish {
+                state.busy = false
+                done(preview)
+            }
         }
     }
 
@@ -1187,7 +1191,9 @@ internal class DesktopSession(
         val indices = preview.sequence.playbackOrder(mode)
         val background = preview.sequence.background
         submit(true) {
-            exportAnimation(file, indices, background, speed, mode != AnimationPlaybackMode.ONCE, destination)
+            runTimelineTask { task ->
+                exportAnimation(file, indices, background, speed, mode != AnimationPlaybackMode.ONCE, destination, task)
+            } ?: return@submit
             creationStats?.recordExport()
             publish { state.busy = false }
         }

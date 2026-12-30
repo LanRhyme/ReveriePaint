@@ -43,7 +43,7 @@
     <string name="timeline_export">預覽並匯出動畫</string>
     <string name="flipbook_open">預覽圖層動畫…</string>
     <string name="flipbook_help">由下往上依序播放可見圖層，每層一幀</string>
-    <string name="flipbook_format">GIF 使用白色底紙，長邊最多 1280 像素。ZIP 包含原尺寸的透明 PNG 序列</string>
+    <string name="flipbook_format">GIF 和 MP4 使用白底，GIF 長邊最多 1280 像素。動畫 WebP 和 ZIP 內的原尺寸 PNG 保留透明度。</string>
     <string name="tree_no_frames">逐幀播放僅支援未分組且未啟用剪裁遮色片或繼承透明度的像素圖層</string>
     <string name="timeline_revp_only">請以 REVP 儲存動畫，保留所有關鍵影格。也可以將目前影格單獨匯出為圖片。</string>
 </resources>

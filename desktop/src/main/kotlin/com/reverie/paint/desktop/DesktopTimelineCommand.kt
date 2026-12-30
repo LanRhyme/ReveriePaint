@@ -12,10 +12,12 @@ internal class DesktopTimelineCommand(input: TimelineEdit, private val source: S
     private val request = when (input) {
         is TimelineEdit.Batch -> input.copy(times = input.times.toList())
         is TimelineEdit.Cycles -> input.copy(cycles = input.cycles.toList())
+        is TimelineEdit.Camera -> input.copy(keys = input.keys.toList())
         is TimelineEdit.FramesToLayers -> input.copy(times = input.times.toList())
         else -> input
     }
     private var regions = 0
+    private var activateCamera = false
 
     val exclusive get() = request !is TimelineEdit.Seek
     val selecting get() = (request as? TimelineEdit.Seek)?.layerId != null
@@ -36,6 +38,11 @@ internal class DesktopTimelineCommand(input: TimelineEdit, private val source: S
                 revision, edit.layerId, edit.action.code, edit.times.toIntArray(), edit.value,
             )
             is TimelineEdit.Cycles -> Core.setTimelineCycles(revision, edit.cycles)
+            is TimelineEdit.Camera -> {
+                val current = Core.timeline() ?: return false
+                activateCamera = edit.keys.isNotEmpty() && edit.keys.size >= current.camera.size
+                Core.setTimelineCamera(revision, edit.keys)
+            }
             is TimelineEdit.Settings -> Core.setTimelineSettings(
                 revision, edit.fps, edit.first, edit.last, edit.custom,
             )
@@ -54,6 +61,7 @@ internal class DesktopTimelineCommand(input: TimelineEdit, private val source: S
 
     fun applied(state: StudioState) {
         if (request is TimelineEdit.Batch) state.animation.batchApplied(request)
+        if (activateCamera) state.animation.cameraEnabled = true
         state.timelineResult(request, regions)
     }
 }

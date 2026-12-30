@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.*
 import com.reverie.paint.document.*
 import com.reverie.paint.model.AnimationCycle
 import com.reverie.paint.model.AnimationPlaybackMode
+import com.reverie.paint.model.CameraKey
 import com.reverie.paint.model.OnionDecayMode
 import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
 import com.reverie.paint.studio.TimelineAction.*
@@ -39,9 +40,9 @@ class StudioTimelineEditorSceneTest {
         animation.onEdit = { edits.add(it) }
     }
 
-    private fun editor(width: Int = 920, height: Int = 540) = Panel(width, height) {
+    private fun editor(width: Int = 920, height: Int = 540, tiles: TileRenderer? = null) = Panel(width, height) {
         RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
-            StudioTimeline(state, commands::add, layers::add) { fail("Changed layer animation display") }
+            StudioTimeline(state, commands::add, layers::add, tiles) { fail("Changed layer animation display") }
         }
     }
 
@@ -509,6 +510,93 @@ class StudioTimelineEditorSceneTest {
             panel.activate(Res.string.timeline_to_layers)
             panel.activate(Res.string.common_apply)
             assertEquals(listOf(5), assertIs<TimelineEdit.FramesToLayers>(edits.single()).times)
+        }
+    }
+
+    @Test fun cameraEditorStagesAnInsertionThenCommitsExistingKeysOnReleaseAndSeeksFromTheList() {
+        val start = CameraKey(2)
+        val end = CameraKey(8, tx = 120f)
+        val original = timeline.copy(camera = listOf(start, end))
+        val document = state.document
+        state.animation.timeline = original
+        state.animation.onEdit = { edit ->
+            edits += edit
+            val current = assertNotNull(state.animation.timeline)
+            state.animation.timeline = when (edit) {
+                is TimelineEdit.Camera -> current.copy(camera = edit.keys)
+                is TimelineEdit.Seek -> current.copy(current = edit.time)
+                else -> fail("Unexpected camera edit $edit")
+            }
+        }
+        var tileDraws = 0
+        editor(920, 880) {
+            tileDraws++
+            drawRect(Color.White)
+        }.use { panel ->
+            panel.activate(Res.string.timeline_camera)
+            assertTrue(tileDraws > 0)
+            val toggle = label(Res.string.timeline_camera_enable)
+            val switch = panel.control {
+                it.getOrNull(SemanticsProperties.ContentDescription)?.contains(toggle) == true
+            }
+            val button = generateSequence(switch) { it.parent }.first { SemanticsActions.OnClick in it.config }
+            assertTrue(button.config[SemanticsActions.OnClick].action?.invoke() == true)
+            panel.settleDialog()
+            assertFalse(state.animation.cameraEnabled)
+            assertSame(original, state.animation.timeline)
+            assertTrue(edits.isEmpty())
+            state.animation.cameraEnabled = true
+            panel.settleDialog()
+            fun adjust(range: ClosedFloatingPointRange<Float>, value: Float) {
+                val slider = panel.control { it.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.range == range }
+                assertTrue(slider.config[SemanticsActions.SetProgress].action?.invoke(value) == true)
+                panel.settleDialog()
+            }
+            adjust(.2f..4f, 2f)
+            assertTrue(edits.isEmpty())
+            panel.activate(Res.string.timeline_camera_set)
+            val inserted = CameraKey(5, tx = 60f, scale = 2f)
+            assertEquals(TimelineEdit.Camera(listOf(start, inserted, end)), edits.single())
+            adjust(-180f..180f, -90f)
+            val updated = inserted.copy(rotDeg = -90f)
+            assertEquals(TimelineEdit.Camera(listOf(start, updated, end)), edits.last())
+            assertEquals(2, edits.size)
+            panel.activate(label(Res.string.timeline_camera_entry, 9, "120", "0", "1", "0"))
+            assertEquals(TimelineEdit.Seek(8), edits.last())
+            panel.type("3")
+            panel.activate(Res.string.timeline_jump)
+            assertEquals(TimelineEdit.Seek(2), edits.last())
+            panel.activate(label(Res.string.timeline_camera_remove, 6))
+            panel.activate(Res.string.cancel)
+            assertEquals(4, edits.size)
+            panel.activate(label(Res.string.timeline_camera_remove, 6))
+            panel.activate(Res.string.common_delete)
+            assertEquals(TimelineEdit.Camera(original.camera), edits.last())
+            panel.activate(Res.string.timeline_camera_clear)
+            panel.activate(Res.string.common_delete)
+            assertEquals(TimelineEdit.Camera(emptyList()), edits.last())
+            assertSame(document, state.document)
+            assertTrue(layers.isEmpty())
+        }
+    }
+
+    @Test fun cameraMarksCoexistWithCyclesAndKeepTheirMeaningWhenTheCameraIsOff() {
+        state.animation.timeline = timeline.copy(
+            camera = listOf(CameraKey(5)), cycles = listOf(AnimationCycle(4, 7, 2)),
+        )
+        state.animation.cameraEnabled = false
+        editor(760, 380).use { panel ->
+            val marker = label(Res.string.timeline_camera_key, 6)
+            val cycle = label(Res.string.timeline_cycle_item, 5, 8, 2)
+            panel.control { it.getOrNull(SemanticsProperties.StateDescription) == "$marker · $cycle" }
+            panel.activate(Res.string.timeline_camera)
+            for (name in listOf(Res.string.common_close, Res.string.timeline_camera_clear)) {
+                val bounds = panel.text(label(name)).boundsInRoot
+                assertTrue(bounds.height > 10f && bounds.top >= 0f && bounds.bottom <= 380f, bounds.toString())
+            }
+            panel.activate(Res.string.common_close)
+            assertTrue(edits.isEmpty())
+            assertFalse(state.animation.cameraEnabled)
         }
     }
 }

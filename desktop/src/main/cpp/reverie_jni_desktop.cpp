@@ -7,6 +7,7 @@
 #include "DesktopRaster.h"
 #include <webp/encode.h>
 #include <algorithm>
+#include <cstring>
 
 using namespace reverie::desktop;
 
@@ -76,6 +77,41 @@ bool readTimelineCycles(JNIEnv *env, jintArray data, TimelineCycles &cycles)
     cycles.reserve(length / 3);
     for (int i = 0; i < length; i += 3) {
         cycles.push_back({int(values[i]), int(values[i + 1]), int(values[i + 2])});
+    }
+    return true;
+}
+
+// Keep the native timeline snapshot contiguous. Kotlin uses Float.toBits/fromBits for the camera fields.
+static_assert(sizeof(float) == sizeof(jint));
+jint cameraBits(float value)
+{
+    jint bits;
+    std::memcpy(&bits, &value, sizeof(bits));
+    return bits;
+}
+
+float cameraFloat(jint bits)
+{
+    float value;
+    std::memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+bool readCameraKeys(JNIEnv *env, jintArray data, TimelineCamera &camera)
+{
+    if (!data) return false;
+    const int length = env->GetArrayLength(data);
+    if (length % 5 || length > 5 * MaxCameraKeys) return false;
+    if (!length) return true;
+    jint input[5 * MaxCameraKeys];
+    env->GetIntArrayRegion(data, 0, length, input);
+    if (env->ExceptionCheck()) return false;
+    camera.reserve(length / 5);
+    for (int i = 0; i < length; i += 5) {
+        camera.push_back({
+            input[i], cameraFloat(input[i + 1]), cameraFloat(input[i + 2]),
+            cameraFloat(input[i + 3]), cameraFloat(input[i + 4])
+        });
     }
     return true;
 }
@@ -411,6 +447,38 @@ jint beginTiles(JNIEnv *env, jintArray out, bool forceFull, const FrameView &vie
     if (result.count) env->SetIntArrayRegion(out, 0, result.count * 4, rects);
     return env->ExceptionCheck() ? -1 : result.count;
 }
+// Own the WebP pixel buffer for the entire call. Never hold a Java array pinned while encoding.
+template<class Fill>
+jbyteArray encodeLosslessWebp(JNIEnv *env, int width, int height, Fill provide)
+{
+    if (!validDimensions(width, height, 1) || width > WEBP_MAX_DIMENSION || height > WEBP_MAX_DIMENSION)
+        return nullptr;
+    WebPConfig config;
+    WebPPicture picture;
+    if (!WebPConfigInit(&config) || !WebPPictureInit(&picture)) return nullptr;
+    config.lossless = 1;
+    config.exact = 1;
+    picture.use_argb = 1;
+    picture.width = width;
+    picture.height = height;
+    WebPMemoryWriter writer;
+    WebPMemoryWriterInit(&writer);
+    picture.writer = WebPMemoryWrite;
+    picture.custom_ptr = &writer;
+    jbyteArray result = nullptr;
+    const bool ok = edit([&] {
+        if (!provide(picture) || !WebPEncode(&config, &picture) ||
+            !writer.size || writer.size > INT32_MAX) return false;
+        result = env->NewByteArray(jsize(writer.size));
+        if (!result) return false;
+        env->SetByteArrayRegion(result, 0, jsize(writer.size), reinterpret_cast<const jbyte *>(writer.mem));
+        return !env->ExceptionCheck();
+    });
+    WebPPictureFree(&picture);
+    WebPMemoryWriterClear(&writer);
+    return ok ? result : nullptr;
+}
+
 } // namespace
 
 #define BRIDGE(name) JNICALL Java_com_reverie_paint_desktop_core_ReverieCoreBridge_##name
@@ -1836,33 +1904,26 @@ JNIEXPORT jboolean BRIDGE(render)(JNIEnv *env, jobject, jintArray pixels)
 JNIEXPORT jbyteArray BRIDGE(encodeWebp)(JNIEnv *env, jobject)
 {
     const auto &doc = g_core.document();
-    if (!validDimensions(doc.width, doc.height, 1)) return nullptr;
-    WebPConfig config;
-    WebPPicture picture;
-    if (!WebPConfigInit(&config) || !WebPPictureInit(&picture)) return nullptr;
-    config.lossless = 1;
-    config.exact = 1;
-    picture.use_argb = 1;
-    picture.width = doc.width;
-    picture.height = doc.height;
-    WebPMemoryWriter writer;
-    WebPMemoryWriterInit(&writer);
-    picture.writer = WebPMemoryWrite;
-    picture.custom_ptr = &writer;
-    jbyteArray result = nullptr;
-    const bool ok = edit([&] {
+    return encodeLosslessWebp(env, doc.width, doc.height, [&](WebPPicture &picture) {
         // x64 stores straight ARGB as BGRA. The encoder owns its copy, never a document tile.
         const auto *bgra = reinterpret_cast<const uint8_t *>(g_core.render());
-        if (!bgra || !WebPPictureImportBGRA(&picture, bgra, doc.width * 4) ||
-            !WebPEncode(&config, &picture) || !writer.size || writer.size > INT32_MAX) return false;
-        result = env->NewByteArray(jsize(writer.size));
-        if (!result) return false;
-        env->SetByteArrayRegion(result, 0, jsize(writer.size), reinterpret_cast<const jbyte *>(writer.mem));
-        return !env->ExceptionCheck();
+        return bgra && WebPPictureImportBGRA(&picture, bgra, doc.width * 4);
     });
-    WebPPictureFree(&picture);
-    WebPMemoryWriterClear(&writer);
-    return ok ? result : nullptr;
+}
+
+JNIEXPORT jbyteArray BRIDGE(encodeWebpFrame)(JNIEnv *env, jobject, jintArray pixels, jint width, jint height)
+{
+    if (!pixels || !validDimensions(width, height, 1) || env->GetArrayLength(pixels) != width * height)
+        return nullptr;
+    return encodeLosslessWebp(env, width, height, [&](WebPPicture &picture) {
+        if (!WebPPictureAlloc(&picture)) return false;
+        for (int y = 0; y < height; ++y) {
+            auto *row = picture.argb + y * picture.argb_stride;
+            env->GetIntArrayRegion(pixels, y * width, width, reinterpret_cast<jint *>(row));
+            if (env->ExceptionCheck()) return false;
+        }
+        return true;
+    });
 }
 
 // A compact immutable description. Bitmap transfers remain per key and never use a JNI object graph.
@@ -1878,6 +1939,12 @@ JNIEXPORT jintArray BRIDGE(timelineData)(JNIEnv *env, jobject)
         std::vector<jint> data{a.fps, a.first, a.last, a.current, a.custom ? 1 : 0, int(cycles.size())};
         for (const auto &cycle : cycles) {
             data.insert(data.end(), {cycle.startFrame, cycle.endFrame, cycle.plays});
+        }
+        data.push_back(int(a.cameraKeys().size()));
+        for (const auto &key : a.cameraKeys()) {
+            data.insert(data.end(), {
+                key.time, cameraBits(key.tx), cameraBits(key.ty), cameraBits(key.scale), cameraBits(key.rotation)
+            });
         }
         for (int i = 0; i < int(doc.layers.size()); ++i) {
             const auto &track = doc.layers[i].track;
@@ -1926,12 +1993,15 @@ JNIEXPORT jboolean BRIDGE(stageTimelineKey)(JNIEnv *env, jobject, jint index, ji
 }
 
 JNIEXPORT jboolean BRIDGE(installTimeline)(JNIEnv *env, jobject, jint fps, jint first, jint last, jint current,
-                                          jboolean custom, jintArray data)
+                                          jboolean custom, jintArray data, jintArray keys)
 {
     return edit([&] {
         TimelineCycles cycles;
-        if (!readTimelineCycles(env, data, cycles)) return false;
-        return g_core.installTimeline(fps, first, last, current, custom == JNI_TRUE, std::move(cycles));
+        TimelineCamera camera;
+        if (!readTimelineCycles(env, data, cycles) || !readCameraKeys(env, keys, camera)) return false;
+        return g_core.installTimeline(
+            fps, first, last, current, custom == JNI_TRUE, std::move(cycles), std::move(camera)
+        );
     });
 }
 
@@ -1977,6 +2047,14 @@ JNIEXPORT jboolean BRIDGE(setTimelineSettings)(JNIEnv *, jobject, jlong revision
                                               jboolean custom)
 {
     return edit([&] { return g_core.setTimelineSettings(revision, fps, first, last, custom == JNI_TRUE); });
+}
+
+JNIEXPORT jboolean BRIDGE(writeTimelineCamera)(JNIEnv *env, jobject, jlong revision, jintArray data)
+{
+    return edit([&] {
+        TimelineCamera camera;
+        return readCameraKeys(env, data, camera) && g_core.setTimelineCamera(revision, std::move(camera));
+    });
 }
 
 JNIEXPORT jboolean BRIDGE(writeTimelineCycles)(JNIEnv *env, jobject, jlong revision, jintArray data)

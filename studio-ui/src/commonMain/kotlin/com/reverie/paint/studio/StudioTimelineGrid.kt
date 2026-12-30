@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
@@ -86,6 +87,13 @@ internal fun timelineTagColor(tag: Int, fallback: Color) = when (tag) {
     else -> fallback
 }
 
+private val cameraMarker = GenericShape { size, _ ->
+    moveTo(0f, 0f)
+    lineTo(size.width, 0f)
+    lineTo(size.width / 2, size.height)
+    close()
+}
+
 @Composable
 internal fun TimelineGrid(
     state: StudioState,
@@ -147,7 +155,13 @@ internal fun TimelineGrid(
                     val active = time == timeline.current
                     val within = time in timeline.first..timeline.last
                     val cycle = timeline.cycleAt(time)
-                    val label = cycle?.let { cycleLabel(it) }
+                    val cycleTitle = cycle?.let { cycleLabel(it) }
+                    val marker = if (timeline.hasCameraKey(time)) {
+                        stringResource(Res.string.timeline_camera_key, time + 1)
+                    } else null
+                    val label = if (marker != null && cycleTitle != null) {
+                        "$marker · $cycleTitle"
+                    } else marker ?: cycleTitle
                     val tint = if (active) colors.accent else if (within) colors.text else colors.subText
                     Box(
                         Modifier.weight(1f).fillMaxHeight().background(
@@ -163,6 +177,13 @@ internal fun TimelineGrid(
                             (time + 1).toString(), color = tint, fontSize = 11.sp, maxLines = 1,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                         )
+                        if (marker != null) {
+                            val alpha = if (state.animation.cameraEnabled) .95f else .45f
+                            Box(
+                                Modifier.align(Alignment.TopCenter).size(9.dp, 6.dp)
+                                    .background(colors.accent.copy(alpha), cameraMarker),
+                            )
+                        }
                         if (cycle != null) {
                             Box(
                                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp)

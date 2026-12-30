@@ -2,6 +2,7 @@
 #include "DesktopRaster.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace reverie::desktop {
 namespace {
@@ -16,9 +17,22 @@ bool validRange(const AnimationSettings &settings)
         settings.last - settings.first < MaxTimelineExposures;
 }
 
+bool validCamera(const TimelineCamera &camera)
+{
+    if (camera.size() > MaxCameraKeys) return false;
+    int previous = -1;
+    const auto withinBounds = [](float value) { return std::abs(value) <= 1000000.f; };
+    for (const auto &key : camera) {
+        if (key.time <= previous || !validTime(key.time) || !(key.scale > .05f && key.scale <= 20.f) ||
+            !withinBounds(key.tx) || !withinBounds(key.ty) || !withinBounds(key.rotation)) return false;
+        previous = key.time;
+    }
+    return true;
+}
+
 bool validSettings(const AnimationSettings &settings)
 {
-    if (!validRange(settings)) return false;
+    if (!validRange(settings) || !validCamera(settings.cameraKeys())) return false;
     const auto &cycles = settings.cycleList();
     if (cycles.size() > MaxTimelineCycles) return false;
 
@@ -42,6 +56,12 @@ std::shared_ptr<const TimelineCycles> sharedCycles(TimelineCycles cycles)
 {
     if (cycles.empty()) return {};
     return std::make_shared<const TimelineCycles>(std::move(cycles));
+}
+
+std::shared_ptr<const TimelineCamera> sharedCamera(TimelineCamera camera)
+{
+    if (camera.empty()) return {};
+    return std::make_shared<const TimelineCamera>(std::move(camera));
 }
 
 bool sameExposures(const Document &doc, int time)
@@ -210,6 +230,9 @@ size_t Document::timelineChangeCost(const Document &next) const
     if (animation->cycles && (!next.animation || next.animation->cycles != animation->cycles)) {
         bytes += sizeof(TimelineCycles) + animation->cycles->capacity() * sizeof(TimelineCycle);
     }
+    if (animation->camera && (!next.animation || next.animation->camera != animation->camera)) {
+        bytes += sizeof(TimelineCamera) + animation->camera->capacity() * sizeof(TimelineCameraKey);
+    }
     for (const auto &layer : layers) {
         if (!layer.track) continue;
         const int i = next.indexOf(layer.id);
@@ -367,12 +390,15 @@ bool DesktopRaster::stageTimelineKey(int index, int time, int tag, int lastHold,
     return true;
 }
 
-bool DesktopRaster::installTimeline(int fps, int first, int last, int current, bool custom, TimelineCycles cycles)
+bool DesktopRaster::installTimeline(int fps, int first, int last, int current, bool custom, TimelineCycles cycles,
+                                    TimelineCamera camera)
 {
     if (!m_timeline || !canChangeTime() || m_timeline->m_stagedTracks.empty()) return false;
     auto next = m_timeline->m_current;
     if (next.layers.front().id != m_nextId || next.revision != m_current.revision) return false;
-    next.animation = AnimationSettings{fps, first, last, current, custom, sharedCycles(std::move(cycles))};
+    next.animation = AnimationSettings{
+        fps, first, last, current, custom, sharedCycles(std::move(cycles)), sharedCamera(std::move(camera))
+    };
     // Validate the expanded exposure budget after deriving the automatic track range.
     if (!validRange(*next.animation)) return false;
     for (size_t i = 0; i < next.layers.size(); ++i) {
@@ -458,7 +484,10 @@ bool DesktopRaster::setTimelineSettings(int64_t revision, int fps, int first, in
     if (m_current.revision != revision || !m_current.animation || !canChangeTime() || m_timeline) return false;
     const auto &before = *m_current.animation;
     auto next = m_current;
-    next.animation = AnimationSettings{fps, first, last, before.current, custom, before.cycles};
+    next.animation->fps = fps;
+    next.animation->first = first;
+    next.animation->last = last;
+    next.animation->custom = custom;
     if (!validRange(*next.animation) || !next.updateTimelineRange()) return false;
     if (before.custom == custom && before.fps == fps &&
         before.first == next.animation->first && before.last == next.animation->last) return true;
@@ -473,6 +502,17 @@ bool DesktopRaster::setTimelineCycles(int64_t revision, TimelineCycles cycles)
     auto next = m_current;
     next.animation->cycles = sharedCycles(std::move(cycles));
     if (!validSettings(*next.animation)) return false;
+    commit(std::move(next));
+    return true;
+}
+
+bool DesktopRaster::setTimelineCamera(int64_t revision, TimelineCamera camera)
+{
+    if (m_current.revision != revision || !m_current.animation || !canChangeTime() || m_timeline) return false;
+    if (!validCamera(camera)) return false;
+    if (camera == m_current.animation->cameraKeys()) return true;
+    auto next = m_current;
+    next.animation->camera = sharedCamera(std::move(camera));
     commit(std::move(next));
     return true;
 }

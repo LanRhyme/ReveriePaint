@@ -3,5 +3,5 @@
     <string name="timeline_preview_position">第 %1$d 帧 · 播放范围 %2$d–%3$d</string>
     <string name="timeline_preview_info">只读预览 · %1$d 条轨道</string>
     <string name="timeline_preview_stale">已跳过找不到对应关键帧的色标或保持时长。</string>
-    <string name="timeline_preview_export">GIF 最高 30 帧/秒，保持播放时长。ZIP 包含每一帧的原尺寸透明 PNG</string>
+    <string name="timeline_preview_export">GIF 最高 30 帧/秒，MP4 使用白底。动画 WebP 和 ZIP 内的原尺寸 PNG 保留透明度。</string>
 </resources>

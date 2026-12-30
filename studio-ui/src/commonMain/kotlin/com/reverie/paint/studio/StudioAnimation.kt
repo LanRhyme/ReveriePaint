@@ -9,6 +9,7 @@ import com.reverie.paint.model.AnimationCycle
 import com.reverie.paint.model.AnimationCycleModel
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.AnimationPlaybackModel
+import com.reverie.paint.model.CameraKey
 
 /** Zero-based document times. The host resolves stable layer IDs on the engine thread. */
 sealed interface TimelineEdit {
@@ -18,6 +19,7 @@ sealed interface TimelineEdit {
     ) : TimelineEdit
     data class Settings(val fps: Int, val first: Int, val last: Int, val custom: Boolean) : TimelineEdit
     data class Cycles(val cycles: List<AnimationCycle>) : TimelineEdit
+    data class Camera(val keys: List<CameraKey>) : TimelineEdit
     data class Inbetween(
         val layerId: Long, val timeA: Int, val timeB: Int, val targetTime: Int = -1,
         val t: Float = .5f, val strokeColor: Int = 0xff000000.toInt(),
@@ -50,12 +52,15 @@ class StudioAnimationState {
         set(value) {
             if (value == null) {
                 mode = AnimationPlaybackMode.LOOP
+                cameraEnabled = true
                 selection.exit()
             }
             snapshot = value
         }
     var onEdit by mutableStateOf<((TimelineEdit) -> Unit)?>(null)
     var mode by mutableStateOf(AnimationPlaybackMode.LOOP)
+    // Temporary preview and export override. Camera keys remain in the project when this is off.
+    var cameraEnabled by mutableStateOf(true)
     var hasClipboard by mutableStateOf(false)
     internal val selection = TimelineSelectionState()
 

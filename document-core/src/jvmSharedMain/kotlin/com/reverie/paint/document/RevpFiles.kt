@@ -246,7 +246,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
     val manifest = RevpManifest(parseProjectJson(text))
     val meta = manifest.json
     checkRasterProject(meta)
-    val cycles = meta.readRevpCycles(zip, allowAnimation)
+    val assets = meta.readRevpAssets(zip, allowAnimation)
     val list = meta.getJSONArray("layers")
     // Android serializes local selections as rows. Their byte masks have a separate budget.
     val rowLimit = limits.maxLayers + 1 + MAX_STORED_SELECTIONS
@@ -287,7 +287,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
     val fields = buildSet {
         addAll(desktopFields)
         if (desktopTimeline) add("animation")
-        if (cycles.isNotEmpty()) add("assets")
+        if (!assets.empty) add("assets")
         if (existingPaper) add(EXISTING_PAPER)
         if (meta.has(BACKGROUND_INDEX)) add(BACKGROUND_INDEX)
         if (reference != null) add(REFERENCE_LAYER)
@@ -450,7 +450,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
         val modified = meta.opt("modifiedTime") as? Number
         valid(modified != null && (modified.toString().toLongOrNull() ?: 0L) > 0L)
     }
-    val timeline = meta.readRevpTimeline(document, positions, allowAnimation, limits.maxLayers, desktopTimeline, cycles)
+    val timeline = meta.readRevpTimeline(document, positions, allowAnimation, limits.maxLayers, desktopTimeline, assets)
     val result = if (meta.optString("appName") == "ReveriePaint") project.withoutTransformStashes(limits) else project
     return RevpContents(result, timeline)
 }
@@ -575,5 +575,5 @@ internal fun ProjectArchiveCodec.writeRevp(
         while (next < layers.size) writeRow()
     }
     zip.metadata("layers.xml", tree, MAX_MANIFEST_BYTES + patterns.encodedBytes)
-    if (timeline != null) zip.writeRevpCycles(timeline)
+    if (timeline != null) zip.writeRevpAssets(timeline)
 }

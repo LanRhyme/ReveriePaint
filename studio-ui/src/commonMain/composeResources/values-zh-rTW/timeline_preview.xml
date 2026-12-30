@@ -3,7 +3,7 @@
     <string name="timeline_preview_position">第 %1$d 幀 · 播放範圍 %2$d–%3$d</string>
     <string name="timeline_preview_info">唯讀預覽 · %1$d 條軌道</string>
     <string name="timeline_preview_stale">已略過找不到對應關鍵影格的色彩標籤或停留時間。</string>
-    <string name="timeline_preview_export">GIF 最高 30 幀/秒，保留播放時長。ZIP 包含每一幀的原尺寸透明 PNG</string>
+    <string name="timeline_preview_export">GIF 最高 30 幀/秒，MP4 使用白底。動畫 WebP 和 ZIP 內的原尺寸 PNG 保留透明度。</string>
     <string name="flipbook_fps">%1$d 幀/秒</string>
     <string name="flipbook_play">播放</string>
     <string name="flipbook_pause">暫停</string>

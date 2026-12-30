@@ -1,0 +1,22 @@
+<resources>
+    <string name="timeline_camera">攝影機關鍵影格</string>
+    <string name="timeline_camera_enable">播放與匯出時使用攝影機</string>
+    <string name="timeline_camera_hint">取景框會標示輸出範圍，繪圖座標保持不變。關閉攝影機會保留關鍵影格</string>
+    <string name="timeline_camera_on">攝影機已開啟</string>
+    <string name="timeline_camera_off">攝影機已關閉</string>
+    <string name="timeline_camera_frame">取景框</string>
+    <string name="timeline_camera_key">攝影機關鍵影格 · 第 %1$d 格</string>
+    <string name="timeline_camera_keys">攝影機關鍵影格（%1$d）</string>
+    <string name="timeline_camera_entry">第 %1$d 格 · X %2$s · Y %3$s · %4$s× · %5$s°</string>
+    <string name="timeline_camera_remove">移除第 %1$d 格的攝影機關鍵影格</string>
+    <string name="timeline_camera_set">加入關鍵影格</string>
+    <string name="timeline_camera_clear">清除攝影機關鍵影格</string>
+    <string name="timeline_camera_confirm">確定移除選取的攝影機關鍵影格嗎？所有繪圖影格都會保留</string>
+    <string name="timeline_camera_full">攝影機關鍵影格已達 %1$d 個上限，請選取現有關鍵影格調整或移除</string>
+    <string name="timeline_camera_x">水平平移</string>
+    <string name="timeline_camera_y">垂直平移</string>
+    <string name="timeline_camera_zoom">縮放</string>
+    <string name="timeline_camera_rotation">旋轉</string>
+    <string name="timeline_camera_edit">放開滑桿即可更新此關鍵影格，點選數值可精確輸入</string>
+    <string name="timeline_camera_new">加入關鍵影格以儲存此取景，相鄰關鍵影格之間會自動補間</string>
+</resources>

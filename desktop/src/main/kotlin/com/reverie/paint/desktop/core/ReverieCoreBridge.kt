@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop.core
 
+import com.reverie.paint.model.AnimationCameraModel
 import com.reverie.paint.model.AnimationCycle
+import com.reverie.paint.model.CameraKey
 import com.reverie.paint.model.AnimationCycleModel
 import com.reverie.paint.model.FramesToLayersOps
 import com.reverie.paint.model.LayerComp
@@ -227,6 +229,7 @@ object ReverieCoreBridge {
         timeline: RasterTimeline, read: (RasterKeyframe) -> IntArray, beforeInstall: () -> Unit = {},
     ): Boolean = withStagedTimeline {
         val cycles = cyclePacket(timeline.cycles) ?: return@withStagedTimeline false
+        val camera = cameraPacket(timeline.camera) ?: return@withStagedTimeline false
         if (!uploadDocument(width, height, layers, pixels, active, masks, selections, selectionMasks, true)) {
             return@withStagedTimeline false
         }
@@ -236,7 +239,9 @@ object ReverieCoreBridge {
             }
         }
         beforeInstall()
-        installTimeline(timeline.fps, timeline.first, timeline.last, timeline.current, timeline.customRange, cycles)
+        installTimeline(
+            timeline.fps, timeline.first, timeline.last, timeline.current, timeline.customRange, cycles, camera,
+        )
     }
 
     private fun withStagedTimeline(block: () -> Boolean): Boolean {
@@ -259,6 +264,12 @@ object ReverieCoreBridge {
         // The inclusive cycle triples precede the layer and key records in the same snapshot.
         var offset = 6
         val cycles = List(raw[5]) { AnimationCycle(raw[offset++], raw[offset++], raw[offset++]) }
+        val camera = List(raw[offset++]) {
+            CameraKey(
+                raw[offset++], Float.fromBits(raw[offset++]), Float.fromBits(raw[offset++]),
+                Float.fromBits(raw[offset++]), Float.fromBits(raw[offset++]),
+            )
+        }
         val tracks = buildList {
             while (offset < raw.size) {
                 val layer = raw[offset++]
@@ -269,7 +280,9 @@ object ReverieCoreBridge {
                 add(RasterTrack(layer, keys, hold, onion))
             }
         }
-        return RasterTimeline(raw[0], raw[1], raw[2], raw[3], tracks, customRange = raw[4] != 0, cycles = cycles)
+        return RasterTimeline(
+            raw[0], raw[1], raw[2], raw[3], tracks, customRange = raw[4] != 0, cycles = cycles, camera = camera,
+        )
     }
 
     private fun cyclePacket(cycles: List<AnimationCycle>): IntArray? {
@@ -289,14 +302,34 @@ object ReverieCoreBridge {
         return writeTimelineCycles(revision, data)
     }
 
+    private fun cameraPacket(keys: List<CameraKey>): IntArray? {
+        if (!AnimationCameraModel.valid(keys)) return null
+        val data = IntArray(keys.size * 5)
+        var offset = 0
+        for (key in keys) {
+            data[offset++] = key.time
+            data[offset++] = key.tx.toBits()
+            data[offset++] = key.ty.toBits()
+            data[offset++] = key.scale.toBits()
+            data[offset++] = key.rotDeg.toBits()
+        }
+        return data
+    }
+
+    fun setTimelineCamera(revision: Long, keys: List<CameraKey>): Boolean {
+        val data = cameraPacket(keys) ?: return false
+        return writeTimelineCamera(revision, data)
+    }
+
     private external fun timelineData(): IntArray?
     private external fun stageTimelineKey(
         layer: Int, time: Int, tag: Int, hold: Int, onion: Boolean, argb: IntArray,
     ): Boolean
     private external fun installTimeline(
-        fps: Int, first: Int, last: Int, current: Int, custom: Boolean, cycles: IntArray,
+        fps: Int, first: Int, last: Int, current: Int, custom: Boolean, cycles: IntArray, camera: IntArray,
     ): Boolean
     private external fun writeTimelineCycles(revision: Long, data: IntArray): Boolean
+    private external fun writeTimelineCamera(revision: Long, data: IntArray): Boolean
     external fun readTimelineKey(layer: Int, time: Int, argb: IntArray): Boolean
     external fun setAutoKeyframes(enabled: Boolean): Boolean
     external fun seekTimeline(time: Int): Boolean
@@ -1083,6 +1116,9 @@ object ReverieCoreBridge {
     external fun readLayer(index: Int, argb: IntArray, mask: Boolean = false): Boolean
     external fun render(argb: IntArray): Boolean
     external fun encodeWebp(): ByteArray?
+
+    /** Encode straight ARGB pixels without reading the active document or modifying an exposure. */
+    external fun encodeWebpFrame(argb: IntArray, width: Int, height: Int): ByteArray?
 
     /**
      * Straight ARGB projection of a visible frame over one visible lower layer, or -1 for transparency.

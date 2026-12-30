@@ -108,6 +108,7 @@ constexpr int MaxTimelineKeys = 4096;
 constexpr int MaxTimelineExposures = 10000;
 constexpr int MaxTimelineTime = 1000000;
 constexpr int MaxTimelineCycles = 64;
+constexpr int MaxCameraKeys = 256;
 constexpr int MaxCyclePlays = 99;
 
 struct RasterKey {
@@ -132,6 +133,17 @@ struct TimelineCycle {
 };
 using TimelineCycles = std::vector<TimelineCycle>;
 
+// Camera samples affect playback and export only. Editing continues in untransformed document space.
+struct TimelineCameraKey {
+    int time;
+    float tx, ty, scale, rotation;
+    bool operator==(const TimelineCameraKey &other) const {
+        return time == other.time && tx == other.tx && ty == other.ty &&
+            scale == other.scale && rotation == other.rotation;
+    }
+};
+using TimelineCamera = std::vector<TimelineCameraKey>;
+
 struct AnimationSettings {
     int fps = 12;
     int first = 0;
@@ -140,6 +152,11 @@ struct AnimationSettings {
     bool custom = false;
     // Document-wide inclusive ranges. Share the immutable list across strokes and history.
     std::shared_ptr<const TimelineCycles> cycles = {};
+    std::shared_ptr<const TimelineCamera> camera = {};
+    const TimelineCamera &cameraKeys() const {
+        static const TimelineCamera empty;
+        return camera ? *camera : empty;
+    }
     const TimelineCycles &cycleList() const {
         static const TimelineCycles empty;
         return cycles ? *cycles : empty;
@@ -452,7 +469,8 @@ public:
     const Document *stagedTimeline() const { return m_timeline ? &m_timeline->m_current : nullptr; }
     bool stageTimelineKey(int index, int time, int tag, int lastHold, bool onion,
                           std::shared_ptr<const Raster> image);
-    bool installTimeline(int fps, int first, int last, int current, bool custom, TimelineCycles cycles);
+    bool installTimeline(int fps, int first, int last, int current, bool custom, TimelineCycles cycles,
+                         TimelineCamera camera);
     void releaseTimeline() { m_timeline.reset(); }
     bool seekTimeline(int time);
     // A tool preference, independent of the document and its undo history.
@@ -465,6 +483,7 @@ public:
     bool hasTimelineClipboard() const;
     bool setTimelineSettings(int64_t revision, int fps, int first, int last, bool custom);
     bool setTimelineCycles(int64_t revision, TimelineCycles cycles);
+    bool setTimelineCamera(int64_t revision, TimelineCamera camera);
     bool generateInbetween(int64_t revision, int64_t layerId, int timeA, int timeB,
                            int targetTime, float t, Pixel strokeColor);
     int animationPropagateColor(int64_t revision, int64_t layerId, int fromTime, int toTime);

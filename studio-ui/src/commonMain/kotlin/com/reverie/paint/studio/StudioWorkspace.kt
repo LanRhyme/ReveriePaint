@@ -105,7 +105,7 @@ fun StudioWorkspace(
             DockItem.QUICK_COLOR -> StudioQuickColor(state)
             DockItem.QUICK_OKLCH -> StudioOklch(state)
             DockItem.QUICK_LAYER -> StudioQuickLayers(state, onCommand, onLayerEdit)
-            DockItem.TIMELINE -> StudioTimeline(state, onCommand, onLayerEdit, onFrameDisplay)
+            DockItem.TIMELINE -> StudioTimeline(state, onCommand, onLayerEdit, tiles, onFrameDisplay)
             DockItem.MIXING -> StudioMixing(state)
             DockItem.CANVAS -> Box(Modifier.fillMaxSize()) {
                 CompositionLocalProvider(LocalDensity provides base) {

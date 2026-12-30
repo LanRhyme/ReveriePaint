@@ -22,12 +22,46 @@ import com.reverie.paint.studio.StudioLayer
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.resources.*
 import java.awt.EventQueue
+import java.io.File
+import javax.swing.filechooser.FileNameExtensionFilter
+import javax.swing.plaf.basic.BasicFileChooserUI
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.createTempDirectory
 import kotlin.test.*
 
 class DesktopControllerFormatTest {
+    @Test fun movieChoicesStaySeparateFromSingleImageFormatsAndKeepDotsInTheSuggestedTitle() {
+        val state = StudioState()
+        val choices = state.pickerExtensions(Command.Animation)
+        assertEquals(listOf("gif", "zip", "mp4", "webp"), choices)
+        assertFalse("mp4" in state.pickerExtensions(Command.Export))
+        assertFalse("zip" in state.pickerExtensions(Command.Export))
+        assertTrue("webp" in state.pickerExtensions(Command.Export))
+        // Swing normally clears selectedFile before a filter-changed listener can inspect it.
+        EventQueue.invokeAndWait {
+            val chooser = AnimationFileChooser(null, "Scene.1").apply {
+                isAcceptAllFileFilterUsed = false
+                choices.forEach { addChoosableFileFilter(FileNameExtensionFilter(it, it)) }
+                fileFilter = choosableFileFilters.first()
+                suggest(choices.first())
+            }
+            for ((i, extension) in choices.withIndex()) {
+                chooser.fileFilter = chooser.choosableFileFilters[i]
+                assertEquals("Scene.1.$extension", chooser.selectedFile?.name)
+            }
+            val editor = chooser.ui as? BasicFileChooserUI
+            if (editor != null) {
+                editor.fileName = "custom"
+                chooser.fileFilter = chooser.choosableFileFilters.first()
+                assertEquals("custom", editor.fileName)
+            }
+            chooser.selectedFile = File(chooser.currentDirectory, "mine.gif")
+            chooser.fileFilter = chooser.choosableFileFilters.last()
+            assertNotEquals("Scene.1.webp", chooser.selectedFile?.name)
+        }
+    }
+
     private val invert = LayerAdjustment.Invert.encode()
 
     @Test fun onlyRevpPatternSaveLimitsSuggestAnotherFormat() {

@@ -1,0 +1,22 @@
+<resources>
+    <string name="timeline_camera">镜头关键帧喵</string>
+    <string name="timeline_camera_enable">播放和导出都用镜头喵</string>
+    <string name="timeline_camera_hint">框里是最后拍到的画面，落笔位置不变。关掉镜头也会留着关键帧喵</string>
+    <string name="timeline_camera_on">镜头开着喵</string>
+    <string name="timeline_camera_off">镜头关着喵</string>
+    <string name="timeline_camera_frame">取景框喵</string>
+    <string name="timeline_camera_key">镜头关键帧 · 第 %1$d 帧喵</string>
+    <string name="timeline_camera_keys">镜头关键帧（%1$d）喵</string>
+    <string name="timeline_camera_entry">第 %1$d 帧 · X %2$s · Y %3$s · %4$s× · %5$s°</string>
+    <string name="timeline_camera_remove">移除第 %1$d 帧的镜头关键帧喵</string>
+    <string name="timeline_camera_set">加关键帧喵</string>
+    <string name="timeline_camera_clear">清空镜头关键帧喵</string>
+    <string name="timeline_camera_confirm">要移除选好的镜头关键帧吗？画的每一帧都会留下喵</string>
+    <string name="timeline_camera_full">镜头关键帧已经有 %1$d 个啦，先调整或移除一个喵</string>
+    <string name="timeline_camera_x">左右移喵</string>
+    <string name="timeline_camera_y">上下移喵</string>
+    <string name="timeline_camera_zoom">缩放喵</string>
+    <string name="timeline_camera_rotation">转一转喵</string>
+    <string name="timeline_camera_edit">松开滑杆就更新这一帧，点数字还能精确输入喵</string>
+    <string name="timeline_camera_new">加一帧就能记住取景，镜头会在关键帧之间平滑移动喵</string>
+</resources>

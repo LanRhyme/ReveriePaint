@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.document
 
+import com.reverie.paint.model.AnimationCameraModel
 import com.reverie.paint.model.AnimationCycle
 import com.reverie.paint.model.AnimationCycleModel
+import com.reverie.paint.model.CameraKey
 
 /** The layer snapshots in an animated archive represent a single instant, never a static import. */
 data class RevpContents(val project: RasterProject, val timeline: RasterTimeline?)
@@ -32,6 +34,8 @@ data class RasterTimeline(
     /** A custom interval stays fixed, even if it is one exposure or happens to match the engine default. */
     val customRange: Boolean = false,
     val cycles: List<AnimationCycle> = emptyList(),
+    /** Document coordinates, sampled at the source exposure after cycle expansion. */
+    val camera: List<CameraKey> = emptyList(),
 ) {
     init {
         require(fps in 1..240 && first >= 0 && last >= first && current >= 0 && tracks.isNotEmpty())
@@ -44,6 +48,13 @@ data class RasterTimeline(
     fun playbackTimes(): IntArray {
         checkedPlaybackCount(first, last, cycles)
         return AnimationCycleModel.expand(first, last, cycles)
+    }
+
+    /** Null keeps the original pixels intact. Camera keys never split raster exposures. */
+    fun cameraAt(time: Int): CameraKey? {
+        if (camera.isEmpty()) return null
+        val key = AnimationCameraModel.interpolate(camera, time)
+        return key.takeUnless { AnimationCameraModel.isIdentity(it) }
     }
 
     /** Render the opening exposure even if the range starts in the middle of a hold. */

@@ -1,0 +1,22 @@
+<resources>
+    <string name="timeline_camera">摄影机关键帧</string>
+    <string name="timeline_camera_enable">播放和导出时启用摄影机</string>
+    <string name="timeline_camera_hint">取景框标出输出范围，绘画坐标保持不变。关闭摄影机会保留关键帧</string>
+    <string name="timeline_camera_on">摄影机已开启</string>
+    <string name="timeline_camera_off">摄影机已关闭</string>
+    <string name="timeline_camera_frame">取景框</string>
+    <string name="timeline_camera_key">摄影机关键帧 · 第 %1$d 帧</string>
+    <string name="timeline_camera_keys">摄影机关键帧（%1$d）</string>
+    <string name="timeline_camera_entry">第 %1$d 帧 · X %2$s · Y %3$s · %4$s× · %5$s°</string>
+    <string name="timeline_camera_remove">移除第 %1$d 帧的摄影机关键帧</string>
+    <string name="timeline_camera_set">添加关键帧</string>
+    <string name="timeline_camera_clear">清空摄影机关键帧</string>
+    <string name="timeline_camera_confirm">确定移除所选摄影机关键帧吗？所有绘画帧都会保留</string>
+    <string name="timeline_camera_full">摄影机关键帧已达 %1$d 个上限，请选择已有关键帧调整或移除</string>
+    <string name="timeline_camera_x">水平平移</string>
+    <string name="timeline_camera_y">垂直平移</string>
+    <string name="timeline_camera_zoom">缩放</string>
+    <string name="timeline_camera_rotation">旋转</string>
+    <string name="timeline_camera_edit">松开滑杆即可更新此关键帧，点击数值可精确输入</string>
+    <string name="timeline_camera_new">添加关键帧以保存此取景，相邻关键帧之间自动插值</string>
+</resources>

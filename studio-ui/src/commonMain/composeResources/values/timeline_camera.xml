@@ -1,0 +1,22 @@
+<resources>
+    <string name="timeline_camera">Camera keys</string>
+    <string name="timeline_camera_enable">Use camera for playback and export</string>
+    <string name="timeline_camera_hint">The frame shows the output area. Drawing coordinates stay fixed. Switching the camera off keeps your keys.</string>
+    <string name="timeline_camera_on">Camera on</string>
+    <string name="timeline_camera_off">Camera off</string>
+    <string name="timeline_camera_frame">Output frame</string>
+    <string name="timeline_camera_key">Camera key · frame %1$d</string>
+    <string name="timeline_camera_keys">Camera keys (%1$d)</string>
+    <string name="timeline_camera_entry">Frame %1$d · X %2$s · Y %3$s · %4$s× · %5$s°</string>
+    <string name="timeline_camera_remove">Remove the camera key at frame %1$d</string>
+    <string name="timeline_camera_set">Add key</string>
+    <string name="timeline_camera_clear">Clear camera keys</string>
+    <string name="timeline_camera_confirm">Remove the selected camera keys? All drawing frames will be kept.</string>
+    <string name="timeline_camera_full">The limit is %1$d camera keys. Select a key to adjust or remove it.</string>
+    <string name="timeline_camera_x">Pan X</string>
+    <string name="timeline_camera_y">Pan Y</string>
+    <string name="timeline_camera_zoom">Zoom</string>
+    <string name="timeline_camera_rotation">Rotation</string>
+    <string name="timeline_camera_edit">Releasing a slider updates this key. Tap a value for precise input.</string>
+    <string name="timeline_camera_new">Add a key to save this view. Motion between keys is interpolated.</string>
+</resources>

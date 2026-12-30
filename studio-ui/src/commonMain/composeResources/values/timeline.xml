@@ -14,7 +14,7 @@
     <string name="flipbook_loop">Loop</string>
     <string name="flipbook_pingpong">Ping-pong</string>
     <string name="flipbook_export">Export animation…</string>
-    <string name="flipbook_format">GIF uses white paper, up to 1280 px. ZIP contains full-size PNG frames with alpha.</string>
+    <string name="flipbook_format">GIF and MP4 use white paper. GIF up to 1280 px. WebP and full-size PNG frames in ZIP keep transparency.</string>
     <string name="frame_all">All layers</string>
     <string name="frame_current">Current frame</string>
     <string name="onion">Onion skin</string>

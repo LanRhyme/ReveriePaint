@@ -68,17 +68,25 @@ internal fun PaintViewModel.cameraAtFrame(frame: Int): CameraKey? {
     return if (AnimationCameraModel.isIdentity(k)) null else k
 }
 
-/** onDraw 用: 把插值结果写进 [AnimationState.drawCameraScratch], 返回是否非单位变换 */
+/** Mutable display data stays local to the canvas. Camera keys in saved and undo snapshots are immutable. */
+internal class DrawCameraScratch {
+    var tx = 0f
+    var ty = 0f
+    var scale = 1f
+    var rotDeg = 0f
+}
+
+/** Draw the viewfinder even for an enabled camera with an identity transform. */
 internal fun PaintViewModel.fillDrawCamera(frame: Int): Boolean {
     if (!anim.cameraEnabled) return false
     // 启用即显示取景框: 无键/单位变换时框 = 整幅文档 (导出画面 = 全画布)
-    val k = if (anim.cameraKeys.isEmpty()) CameraKey(frame) else AnimationCameraModel.interpolate(anim.cameraKeys, frame)
     val out = anim.drawCameraScratch
-    out.time = k.time
-    out.tx = k.tx
-    out.ty = k.ty
-    out.scale = k.scale
-    out.rotDeg = k.rotDeg
+    AnimationCameraModel.sample(anim.cameraKeys, frame) { tx, ty, scale, rotDeg ->
+        out.tx = tx
+        out.ty = ty
+        out.scale = scale
+        out.rotDeg = rotDeg
+    }
     return true
 }
 /** 滑杆松手时: 当前帧已有关键帧则立即更新 (实时反馈), 没有则不动 (等落键) */

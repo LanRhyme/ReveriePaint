@@ -376,7 +376,7 @@ internal class AnimationState {
     var motionEditor by mutableStateOf(false)
     @Volatile var motionState = LayerMotionState()
     /** onDraw 摄影机插值 scratch (热路径零分配) */
-    val drawCameraScratch = CameraKey(0)
+    val drawCameraScratch = DrawCameraScratch()
 
     /** 多轨音频归一化波形振幅数据: assetName -> samples (0f ~ 1f) */
     var audioWaveforms by mutableStateOf<Map<String, List<Float>>>(emptyMap())

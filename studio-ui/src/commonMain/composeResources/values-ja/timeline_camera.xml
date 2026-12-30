@@ -1,0 +1,22 @@
+<resources>
+    <string name="timeline_camera">カメラのキーフレーム</string>
+    <string name="timeline_camera_enable">再生と書き出しでカメラを使う</string>
+    <string name="timeline_camera_hint">枠は出力範囲を示します。描画座標は変わりません。カメラをオフにしてもキーは残ります。</string>
+    <string name="timeline_camera_on">カメラオン</string>
+    <string name="timeline_camera_off">カメラオフ</string>
+    <string name="timeline_camera_frame">出力範囲</string>
+    <string name="timeline_camera_key">カメラキー · %1$d フレーム</string>
+    <string name="timeline_camera_keys">カメラキー（%1$d）</string>
+    <string name="timeline_camera_entry">%1$d フレーム · X %2$s · Y %3$s · %4$s× · %5$s°</string>
+    <string name="timeline_camera_remove">%1$d フレームのカメラキーを削除</string>
+    <string name="timeline_camera_set">キーを追加</string>
+    <string name="timeline_camera_clear">カメラキーを全削除</string>
+    <string name="timeline_camera_confirm">選択したカメラキーを削除しますか？作画フレームはすべて残ります。</string>
+    <string name="timeline_camera_full">カメラキーは最大 %1$d 個です。既存のキーを選んで調整または削除してください。</string>
+    <string name="timeline_camera_x">横移動</string>
+    <string name="timeline_camera_y">縦移動</string>
+    <string name="timeline_camera_zoom">ズーム</string>
+    <string name="timeline_camera_rotation">回転</string>
+    <string name="timeline_camera_edit">スライダーを離すとキーが更新されます。数値を選ぶと直接入力できます。</string>
+    <string name="timeline_camera_new">キーを追加するとこの構図が保存されます。キー間の動きは自動で補間されます。</string>
+</resources>
