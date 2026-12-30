@@ -677,7 +677,7 @@ private fun StudioLayerColor(
         background -> layer.backgroundColor ?: return
         layer.node.kind == LayerKind.Fill -> layer.node.argument
         layer.node.kind == LayerKind.PaintedFill -> layer.paintedFillColor ?: layer.node.argument
-        layer.node.kind == LayerKind.Pattern -> Color.White.toArgb()
+        layer.node.kind == LayerKind.Pattern -> layer.node.generatorColor ?: Color.White.toArgb()
         else -> return
     }
     val color = Color(original)
@@ -693,7 +693,8 @@ private fun StudioLayerColor(
                 val argb = chosen.toArgb()
                 val current = state.document
                 // Confirming the displayed color also replaces a pattern or painted pixels with a solid fill.
-                val changed = argb != original || (!background && layer.node.kind != LayerKind.Fill)
+                val changed = argb != original ||
+                    (!background && layer.node.kind != LayerKind.Fill && layer.node.generatorColor == null)
                 if (!state.busy && current.active == index && current.current == layer &&
                     (background || current.unlocked(index)) && changed
                 ) {

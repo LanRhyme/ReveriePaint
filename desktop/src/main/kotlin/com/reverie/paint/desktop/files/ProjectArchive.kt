@@ -215,7 +215,11 @@ private class LayerReader(private val zip: ZipFile, private val format: RasterFo
                         LayerKind.Adjustment -> valid(pixels.all { it == 0 })
                         LayerKind.Fill -> valid(pixels.all { it == node.argument })
                         LayerKind.Pattern -> {
-                            val tile = readPattern(index, node.patternWidth, node.patternHeight, pixels)
+                            val tile = node.generatorColor?.let { color ->
+                                // Android also writes the projected layer PNG. Refuse conflicting backups.
+                                valid(pixels.all { it == color || (it ushr 24 == 0 && color ushr 24 == 0) })
+                                intArrayOf(color)
+                            } ?: readPattern(index, node.patternWidth, node.patternHeight, pixels)
                             if (target != null) target.pixels[index] = tile
                         }
                         LayerKind.Clone -> valid(pixels.contentEquals(originals[node.argument]))

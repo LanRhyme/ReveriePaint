@@ -181,7 +181,12 @@ class PaintedFillArchiveTest {
         }
         assertFailsWith<ProjectFormatException> { android(type = 0) }
         assertFailsWith<ProjectFormatException> { android("fill_color='0'", type = 0) }
-        assertFailsWith<ProjectFormatException> { android("color_argb='0'", tag = "generatorlayer") }
+        for (color in listOf("-1", "4294967296", "0.5", "ff000000", "")) {
+            assertFailsWith<ProjectFormatException> { android("color_argb='$color'", tag = "generatorlayer") }
+        }
+        val solid = android("color_argb='0'", tag = "generatorlayer")
+        assertEquals(0, solid.document.layers[1].node.generatorColor)
+        assertFalse(solid.editable)
         assertFailsWith<ProjectFormatException> { android(tag = "generatorlayer") }
     }
 

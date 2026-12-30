@@ -72,7 +72,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         if (useExistingPaper) valid(format == RasterFormat.REVP && document.canUseRevpBackground())
         if (format == RasterFormat.REVP) {
             supported(document.layers.all { it.node.revpCompatible })
-            supported(patternPng != null || document.layers.none { it.node.kind == LayerKind.Pattern })
+            supported(patternPng != null || document.layers.none { it.node.needsPatternPng })
         }
         zip.writeMimeType(format.mime)
         when (format) {

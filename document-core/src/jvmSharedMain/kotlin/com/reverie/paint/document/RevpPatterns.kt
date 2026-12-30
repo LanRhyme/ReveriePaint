@@ -40,9 +40,9 @@ internal fun ByteArray.checkRevpTreeSize(maxLayers: Int) {
     if (size - encoded > MAX_MANIFEST_BYTES) fail(ProjectIssue.LIMIT)
 }
 
-internal fun Element.readRevpPattern(): ByteArray {
-    // A solid generator has no pattern_png. Converting it to a marked paintlayer would change its behavior.
-    supported(hasAttribute("pattern_png"))
+internal fun Element.readRevpPattern(): ByteArray? {
+    // A missing attribute denotes a solid generator. An empty or corrupt tile remains an error.
+    if (!hasAttribute("pattern_png")) return null
     valid(getAttribute("color_argb") == GENERATOR_WHITE)
     val encoded = getAttribute("pattern_png")
     if (encoded.length > (MAX_PATTERN_PNG_BYTES + 2) / 3 * 4) fail(ProjectIssue.LIMIT)
@@ -63,6 +63,10 @@ internal class RevpPatternWriter(private val patternPng: ((Int) -> ByteArray)?) 
         private set
 
     fun write(element: Element, node: LayerNode, index: Int) {
+        node.generatorColor?.let { color ->
+            element.setAttribute("color_argb", color.toUInt().toString())
+            return
+        }
         val bytes = patternPng?.invoke(index) ?: fail(ProjectIssue.FEATURES)
         if (bytes.size > MAX_PATTERN_PNG_BYTES || bytes.size > (MAX_ENCODED_PATTERN_BYTES - encodedBytes) / 4 * 3) {
             fail(ProjectIssue.LIMIT)

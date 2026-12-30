@@ -80,6 +80,8 @@ import java.awt.datatransfer.DataFlavor
 import java.awt.image.BufferedImage
 import javax.imageio.ImageIO
 import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
@@ -1644,6 +1646,59 @@ class DesktopSessionTest {
         assertEquals(history + 1, undoCount())
         edit { command(Command.Undo) }
         assertEquals(Color.Blue.toArgb(), pixel(100, 200))
+    }
+
+    @Test
+    fun generatorColorEditsKeepTheSourceLiveAcrossUndoAndCanvasExpansion() {
+        val file = directory.resolve("generator.revp")
+        val blue = Color.Blue.toArgb()
+        val red = Color.Red.toArgb()
+        val json = """{"appName":"ReveriePaint","version":1,"width":8,"height":8,"selectedLayerIndex":1,
+            "layers":[{"name":"Paper","background":true},{"name":"Ink","nodeType":2}]}"""
+        val xml = """<layers>
+            <paintlayer name="Paper" filename="layer_000.png" background="1" locked="1" alpha_locked="1"/>
+            <generatorlayer name="Ink" filename="layer_001.png" color_argb="${blue.toUInt()}"/>
+            </layers>"""
+        ZipOutputStream(file.outputStream()).use { zip ->
+            for ((name, text) in listOf("meta.json" to json, "layers.xml" to xml)) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(text.encodeToByteArray())
+                zip.closeEntry()
+            }
+            listOf(-1, blue).forEachIndexed { index, color ->
+                zip.putNextEntry(ZipEntry("layer_00$index.png"))
+                val image = BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB)
+                image.setRGB(0, 0, 8, 8, IntArray(64) { color }, 0, 8)
+                assertTrue(ImageIO.write(image, "png", zip))
+                zip.closeEntry()
+            }
+        }
+        event { session.open(file) }
+        waitForIo()
+        assertNull(session.error)
+        val id = checkNotNull(state.document.current).id
+        assertEquals(blue, state.document.current?.node?.generatorColor)
+        val tile = BufferedImage(2, 1, BufferedImage.TYPE_INT_ARGB).apply {
+            setRGB(0, 0, red)
+            setRGB(1, 0, blue)
+        }.toComposeImageBitmap()
+        event { session.layer(LayerEdit.Pattern(1, id, tile)) }
+        waitForIo()
+        assertNull(session.error)
+        assertNull(state.document.current?.node?.generatorColor)
+        assertEquals(blue, pixel(1, 0))
+        edit { layer(LayerEdit.Node(1, NodeAction.SetFill, red)) }
+        assertEquals(red, state.document.current?.node?.generatorColor)
+        assertEquals(red, pixel(1, 0))
+        edit { command(Command.Undo) }
+        assertEquals(blue, pixel(1, 0))
+        edit { command(Command.Redo) }
+        event { session.resize(Resize.Canvas(12, 12, 2, 2)) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(id, state.document.current?.id)
+        assertEquals(red, pixel(11, 11))
+        assertEquals(red, pixel(0, 0))
     }
 
     @Test

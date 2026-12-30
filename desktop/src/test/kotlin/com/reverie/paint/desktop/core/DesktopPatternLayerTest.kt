@@ -113,7 +113,7 @@ class DesktopPatternLayerTest {
         assertTrue(Core.editNode(1, NodeAction.SetFill, blue))
         val solid = Core.info()
         val layer = original.layers[1]
-        assertEquals(layer.copy(node = layer.node.copy(kind = LayerKind.Fill, argument = blue)), solid.layers[1])
+        assertEquals(layer.copy(node = layer.node.copy(kind = LayerKind.Fill, argument = blue, generatorColor = null)), solid.layers[1])
         assertNull(Core.fillLayerPattern(1))
         assertEquals(blue, Core.pick(0, 0))
         assertTrue(Core.undo())

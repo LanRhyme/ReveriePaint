@@ -31,6 +31,8 @@ data class LayerNode(
     val maskDefaultBlack: Boolean = false,
     /** The attached mask's own opacity byte, independent of the host and stored coverage. */
     val maskOpacity: Int = 255,
+    /** A solid generator is a single repeating pixel. Keep its color separate from the packed tile size. */
+    val generatorColor: Int? = null,
 ) {
     val adjustment get() = kind == LayerKind.Adjustment
     val group get() = kind == LayerKind.Group
@@ -38,6 +40,7 @@ data class LayerNode(
     /** Direct edits preserve the fill tag. Live generators and structural operations have separate rules. */
     val supportsPixelEdits get() = paint || kind == LayerKind.Fill || kind == LayerKind.PaintedFill
     val fill get() = kind == LayerKind.Fill || kind == LayerKind.Pattern || kind == LayerKind.PaintedFill
+    val needsPatternPng get() = kind == LayerKind.Pattern && generatorColor == null
     val patternWidth get() = if (kind == LayerKind.Pattern) argument ushr 16 else 0
     val patternHeight get() = if (kind == LayerKind.Pattern) argument and 0xffff else 0
     val hasText get() = textItems.isNotEmpty()
@@ -47,6 +50,7 @@ data class LayerNode(
 
     companion object {
         const val MAX_DEPTH = 16
+        const val SINGLE_PIXEL_TILE = (1 shl 16) or 1
     }
 }
 

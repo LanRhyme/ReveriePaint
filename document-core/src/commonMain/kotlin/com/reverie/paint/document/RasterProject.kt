@@ -144,6 +144,9 @@ data class RasterLimits(
             valid(node.depth in 0..maxDepth)
             maxDepth = node.depth + if (node.group) 1 else 0
             valid(node.adjustment || node.mapping == null)
+            if (node.generatorColor != null) {
+                valid(node.kind == LayerKind.Pattern && node.argument == LayerNode.SINGLE_PIXEL_TILE)
+            }
             valid(node.hasMask || (!node.maskLocked && !node.maskDefaultBlack && node.maskName.isEmpty()))
             valid(if (node.hasMask) node.maskOpacity in 0..255 else node.maskOpacity == 255)
             valid(node.maskName.isEmpty() || isSelectionLabel(node.maskName, maxNameLength))
@@ -181,7 +184,7 @@ data class RasterLimits(
             valid(node.hasMask == (source.maskPath != null))
             source.maskPath?.let { valid(it.isNotEmpty() && paths.add(it)) }
             val pattern = node.kind == LayerKind.Pattern
-            valid((source.patternPng != null) == (pattern && format == RasterFormat.REVP))
+            valid((source.patternPng != null) == (node.needsPatternPng && format == RasterFormat.REVP))
             if (pattern && format == RasterFormat.ORA) valid(paths.add(oraPatternPath(index)))
             if (!node.paint || node.hasMask || node.hasText) supported(source.x == 0 && source.y == 0)
             supported(source.x in 0 until document.width && source.y in 0 until document.height)

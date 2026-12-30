@@ -1142,7 +1142,12 @@ internal class DesktopSession(
                 Core.editBranches(i, change.indices.toIntArray(), change.action, change.aboveGroup, change.name)
             is LayerEdit.Node -> {
                 val label = if (change.action == NodeAction.AddPaintAbove) nextPaintName() else change.name
-                Core.editNode(i, change.action, change.value, label, change.mapping)
+                if (change.action == NodeAction.SetFill &&
+                    workerDocument?.layers?.getOrNull(i)?.node?.kind == LayerKind.Pattern
+                ) {
+                    // Android changes the generator config in place. Keep future canvas margins live.
+                    Core.setFillLayerPattern(i, 1, 1, intArrayOf(change.value))
+                } else Core.editNode(i, change.action, change.value, label, change.mapping)
             }
             is LayerEdit.Reference -> {
                 val id = workerDocument?.layers?.getOrNull(i)?.id ?: return false

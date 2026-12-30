@@ -88,6 +88,12 @@ private fun checkStaticProject(meta: JSONObject) {
     }
 }
 
+private fun Element.argb(key: String): Int {
+    val raw = getAttribute(key)
+    valid(raw.length in 1..10 && raw.all { it in '0'..'9' })
+    return raw.toUIntOrNull()?.toInt() ?: fail(ProjectIssue.DAMAGED)
+}
+
 private fun readRevpLayer(
     layer: JSONObject, index: Int, xml: Element?, depth: Int, patternPng: ByteArray?, desktop: Boolean,
 ): RasterLayer {
@@ -109,9 +115,9 @@ private fun readRevpLayer(
     }
     // The flat metadata lacks fill colors and filter parameters. Never infer either from the PNG.
     valid((type == ADJUSTMENT) == (xml?.tagName == ADJUSTMENT_TAG))
-    if (patternPng != null) {
-        valid(type == FILL && index > 0 && xml?.tagName == GENERATOR_TAG)
-        val generator = checkNotNull(xml)
+    if (xml?.tagName == GENERATOR_TAG) {
+        valid(type == FILL && index > 0)
+        val generator = xml
         valid(paintFillAttributes.none { generator.hasAttribute(it) })
         valid(revpAdjustmentAttributes.none { generator.hasAttribute(it) })
         supported(generator.int("x", 0) == 0 && generator.int("y", 0) == 0)
@@ -139,8 +145,9 @@ private fun readRevpLayer(
         supported(group.attr("pass_through", "0") == "0")
         supported(group.onlyAttributes(nodeAttributesWithUuid - "filename" + setOf("pass_through", "color_label")))
         LayerNode(LayerKind.Group)
-    } else if (patternPng != null) {
-        LayerNode(LayerKind.Pattern, argument = patternPng.revpPatternSize())
+    } else if (xml?.tagName == GENERATOR_TAG) {
+        if (patternPng != null) LayerNode(LayerKind.Pattern, argument = patternPng.revpPatternSize())
+        else LayerNode(LayerKind.Pattern, argument = LayerNode.SINGLE_PIXEL_TILE, generatorColor = xml.argb("color_argb"))
     } else if (type == ADJUSTMENT) {
         valid(index > 0 && xml != null && !xml.hasAttribute("filename"))
         checkNotNull(xml).readRevpAdjustment()
@@ -148,10 +155,7 @@ private fun readRevpLayer(
         valid(xml == null || revpAdjustmentAttributes.none { xml.hasAttribute(it) })
         if (type == FILL) {
             valid(index > 0 && xml?.tagName == "paintlayer")
-            val raw = checkNotNull(xml).getAttribute("fill_color")
-            valid(raw.length in 1..10 && raw.all { it in '0'..'9' })
-            val argb = raw.toUIntOrNull() ?: fail(ProjectIssue.DAMAGED)
-            LayerNode(LayerKind.PaintedFill, argument = argb.toInt())
+            LayerNode(LayerKind.PaintedFill, argument = checkNotNull(xml).argb("fill_color"))
         } else LayerNode()
     }
     val mode = blendMode(layer.optString("blendMode", "normal"))

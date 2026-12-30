@@ -163,6 +163,51 @@ class DocumentFilesTest {
         assertEquals(128, Core.info().layers[1].opacity)
     }
 
+    @Test fun androidSolidGeneratorsKeepUniformCoverageAcrossExpansionAndFormatChanges() {
+        val source = directory.resolve("generator.revp")
+        fun create(color: Int, projection: ByteArray) {
+            val tree = """
+                <layers>
+                  <paintlayer filename="layer_000.png" name="纸" background="1" locked="1" alpha_locked="1"/>
+                  <generatorlayer filename="layer_001.png" name="墨" opacity="128" color_argb="${color.toUInt()}"/>
+                </layers>
+            """.trimIndent()
+            val meta = JSONObject(androidMeta)
+            meta.getJSONArray("layers").getJSONObject(1).put("nodeType", 2)
+            source.archive(
+                "meta.json" to meta.toString().encodeToByteArray(), "layers.xml" to tree.encodeToByteArray(),
+                "layer_000.png" to png(2, 2, -1), "layer_001.png" to projection,
+            )
+        }
+        for (color in listOf(0x80ff0066.toInt(), 0xff00ff00.toInt(), 0x00abcdef)) {
+            create(color, if (color ushr 24 == 0) png(1, 1, 0) else png(2, 2, color))
+            assertFalse(DocumentFiles.open(source))
+            assertSaveProtected(source)
+            assertEquals(color, Core.info().layers[1].node.generatorColor)
+            assertEquals(128, Core.info().layers[1].opacity)
+            assertTrue(Core.resizeCanvas(7, 5, 2, 1))
+            assertContentEquals(IntArray(35) { color }, readPixels(1))
+            for (extension in listOf("revp", "ora", "revp")) {
+                val copy = directory.resolve("solid-${color.toUInt()}.$extension")
+                DocumentFiles.save(copy)
+                assertTrue(Core.newDocument(1, 1))
+                assertTrue(DocumentFiles.open(copy))
+                assertEquals(color, Core.info().layers[1].node.generatorColor)
+                assertContentEquals(intArrayOf(color), Core.fillLayerPattern(1))
+                assertContentEquals(IntArray(35) { color }, readPixels(1))
+                if (extension == "revp") {
+                    val xml = copy.revpManifest().second
+                    assertTrue("generatorlayer" in xml && "color_argb=\"${color.toUInt()}\"" in xml)
+                    assertFalse("pattern_png" in xml)
+                }
+            }
+        }
+        create(-1, png(2, 2, 0xffeeeeee.toInt()))
+        assertReject(source)
+        create(-1, png(1, 1, 0))
+        assertReject(source)
+    }
+
     @Test
     fun `large inline patterns survive gallery lookup reopening and another save without clipping the tile`() {
         importPatternGenerator(2, 1)

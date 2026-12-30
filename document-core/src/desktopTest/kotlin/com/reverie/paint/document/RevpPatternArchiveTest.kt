@@ -131,6 +131,45 @@ class RevpPatternArchiveTest {
         }
     }
 
+    @Test fun solidGeneratorRoundTripsAsArgbWithoutRequestingATileOrPaintingTheMargins() {
+        for (color in listOf(0, 0x00123456, 0x80557799.toInt(), -1)) {
+            val solid = pattern.copy(node = LayerNode(
+                LayerKind.Pattern, argument = LayerNode.SINGLE_PIXEL_TILE, generatorColor = color,
+            ))
+            for (existing in listOf(false, true)) {
+                val layers = if (existing) listOf(paper, solid) else listOf(solid)
+                val doc = RasterDocument(2, 1, layers, layers.lastIndex)
+                ZipOutputStream(file.outputStream()).use { zip ->
+                    codec.writeManifest(zip, REVP, doc, RasterMetadata(createdTime = 1), useExistingPaper = existing)
+                    zip.entry("layer_000.png", white)
+                    zip.entry("layer_001.png", png(2, 1) { _, _ -> color })
+                }
+                codec.open(file).use { zip ->
+                    val node = JdkProjectXml.read(zip.readEntry("layers.xml"), "layers")
+                        .children("paintlayer", 2, "generatorlayer").last()
+                    assertEquals("generatorlayer", node.tagName)
+                    assertEquals(color.toUInt().toString(), node.getAttribute("color_argb"))
+                    assertFalse(node.hasAttribute("pattern_png") || node.hasAttribute("is_fill"))
+                    val imported = codec.readManifest(zip, REVP)
+                    assertTrue(imported.editable)
+                    assertEquals(solid.node, imported.document.layers.last().node)
+                    assertNull(imported.sources.last().patternPng)
+                }
+            }
+        }
+    }
+
+    @Test fun onlyAOnePixelGeneratorMayUseAnInlineColor() {
+        for (invalid in listOf(
+            pattern.node.copy(generatorColor = -1), LayerNode(generatorColor = -1),
+            LayerNode(LayerKind.Fill, argument = -1, generatorColor = 0),
+        )) {
+            assertFailsWith<ProjectFormatException> {
+                codec.limits.validate(RasterDocument(2, 1, listOf(pattern.copy(node = invalid)), 0))
+            }
+        }
+    }
+
     @Test fun rejectsPaintOrFilterMarkersAndMissingOrUnexpectedPayloads() {
         val markers = listOf("is_fill='1'", "is_fill='0'", "fill_color='0'", "filter='reverie-f6'", "p1='0'", "x='2'")
         for (extra in markers) {

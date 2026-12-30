@@ -198,6 +198,11 @@ object ReverieCoreBridge {
         val flags = LongArray(layers.size) { index ->
             val layer = layers[index]
             val mode = blendIndex(layer.blendMode)
+            layer.node.generatorColor?.let { color ->
+                if (layer.node.kind != LayerKind.Pattern || layer.node.argument != LayerNode.SINGLE_PIXEL_TILE ||
+                    pixels[index].singleOrNull() != color
+                ) return false
+            }
             if (layer.uuid?.let { it.isBlank() || it.length > MAX_NAME_LENGTH } == true) return false
             if (layer.node.mapping?.let { !layer.node.adjustment || it.filter.encode() != layer.node.argument } == true) {
                 return false
@@ -309,6 +314,9 @@ object ReverieCoreBridge {
                     maskDefaultBlack = attributes and MASK_DEFAULT_BLACK != 0L,
                     maskOpacity = 255 - ((attributes ushr MASK_TRANSPARENCY_SHIFT).toInt() and 255),
                     maskName = if (flags and MASK != 0) layerMaskName(index) else "",
+                    generatorColor = if (kind == LayerKind.Pattern && argument == LayerNode.SINGLE_PIXEL_TILE) {
+                        checkNotNull(fillLayerPattern(index)).single()
+                    } else null,
                     textItems = if (attributes and HAS_TEXT != 0L) {
                         decodeLayerText(checkNotNull(layerTextJson(index)))
                     } else emptyList(),
