@@ -344,7 +344,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
         for ((index, parent) in maskHosts) {
             val mask = layers[index]
             val host = layers[parent]
-            supported(host.node.supportsPixelEdits && !mask.isReference && !mask.node.hasText)
+            supported(host.node.supportsTransparencyMask && !mask.isReference && !mask.node.hasText)
             supported(!mask.alphaLocked && mask.node.alpha == LayerAlpha.Normal && mask.blendMode == "normal")
             supported(mask.colorLabel == 0)
             if (index in selectionRows) {

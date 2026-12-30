@@ -247,6 +247,7 @@ struct DesktopRaster::PresetStroke {
     };
     bool airbrush = false;
     KisFakeRunnableStrokeJobsExecutor executor;
+    KisPaintLayerSP maskNode;
     KisPaintDeviceSP temporary;
     std::unique_ptr<KisMaskingBrushRenderer> renderer;
     std::unique_ptr<KisPainter> composite;
@@ -340,11 +341,19 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
         }
     }
     syncGraph(m_current);
-    KisPaintLayerSP node = dynamic_cast<KisPaintLayer *>(m_graph->layers[m_current.active].data());
-    if (!node) return false;
-    auto preview = std::make_shared<Raster>(*m_current.layers[m_current.active].target());
-    auto target = preview->device().pixels;
     auto stroke = std::make_shared<PresetStroke>();
+    const auto &layer = m_current.layers[m_current.active];
+    KisPaintLayerSP node = dynamic_cast<KisPaintLayer *>(m_graph->layers[m_current.active].data());
+    if (!node && layer.maskSelected) {
+        // A group has no paint device. Give paintops a detached mask snapshot
+        // for the lifetime of the stroke, without adding a node to the graph.
+        KisPaintDeviceSP pixels = new KisPaintDevice(*layer.mask->device().pixels);
+        stroke->maskNode = new KisPaintLayer(m_graph->image, {}, 255, pixels);
+        node = stroke->maskNode;
+    }
+    if (!node) return false;
+    auto preview = std::make_shared<Raster>(*layer.target());
+    auto target = preview->device().pixels;
     const auto bounds = editBounds();
     KisSelectionSP selection = new KisSelection();
     if (m_current.selection.shape) {

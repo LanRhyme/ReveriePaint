@@ -515,7 +515,7 @@ JNIEXPORT jboolean BRIDGE(replaceLayersWithHosts)(JNIEnv *env, jobject, jint w, 
             auto mask = masks ? static_cast<jintArray>(env->GetObjectArrayElement(masks, i)) : nullptr;
             if (env->ExceptionCheck() || (mask != nullptr) != masked) return false;
             if (mask) {
-                if (!layer.supportsPixelEdits()) return false;
+                if (!layer.supportsMask()) return false;
                 layer.mask = importArgb(env, mask, w, h);
                 env->DeleteLocalRef(mask);
                 if (!layer.mask) return false;

@@ -1658,10 +1658,11 @@ internal class DesktopSession(
                 // A shortcut addresses the focused target. A queued row or mask switch must cancel it.
                 edit { workerDocument != original || applyLayerEdit(change) }
             }
-            Command.FlipLayerH, Command.FlipLayerV -> {
+            Command.FlipLayerH, Command.FlipLayerV, Command.MergeDown -> {
                 if (!state.available(command)) return
                 val doc = state.document
-                // The layer command mirrors the target itself. Only a transform mirrors a selection.
+                // Use the same snapshot guard as the layer panel. A queued change of the
+                // active mask or the lower sibling must not retarget a destructive merge.
                 layer(LayerEdit.Action(doc.active, doc.current?.id ?: return, command))
             }
             Command.DeleteLayer, Command.Clear -> {
@@ -1745,7 +1746,6 @@ internal class DesktopSession(
             Command.Deselect -> Core.deselect()
             Command.AddLayer -> Core.addLayer(nextPaintName())
             Command.Duplicate -> duplicateLayer(Core.info().active)
-            Command.MergeDown -> Core.mergeDown(Core.info().active)
             Command.CanvasCW, Command.CanvasCCW -> Core.rotateCanvas(command == Command.CanvasCW)
             else -> false
         }

@@ -38,7 +38,8 @@ fun StudioState.canDraw(erase: Boolean = false): Boolean {
     when {
         node.hasText && !node.maskSelected ->
             actions.show(Res.string.canvas_toast_text_not_drawable, Res.drawable.ic_text)
-        node.group -> actions.show(Res.string.canvas_toast_group_not_drawable, Res.drawable.ic_folder)
+        node.group && !node.maskSelected ->
+            actions.show(Res.string.canvas_toast_group_not_drawable, Res.drawable.ic_folder)
         node.adjustment -> actions.show(Res.string.canvas_toast_filter_not_drawable, Res.drawable.ic_image_adjust)
         layer.isBackground || !document.unlocked(document.active) || (node.maskSelected && node.maskLocked) ->
             actions.show(Res.string.canvas_toast_layer_locked, Res.drawable.ic_lock)
@@ -70,7 +71,7 @@ private fun StudioState.paintTargets(transform: Boolean): List<Int> {
     val doc = document
     val current = doc.current ?: return emptyList()
     val marked = markedLayerIds
-    if (!current.node.group && marked.isEmpty()) {
+    if ((!current.node.group || current.node.maskSelected) && marked.isEmpty()) {
         // A single editable mask can move independently of its alpha-locked host.
         if (transform) return if (doc.editable && !current.targetAlphaLocked) listOf(doc.active) else emptyList()
         // Editing an adjustment changes its settings even when the effect is hidden.
@@ -88,7 +89,8 @@ private fun StudioState.paintTargets(transform: Boolean): List<Int> {
             index--
             continue
         }
-        val first = doc.firstChildOrSelf(index)
+        // A selected group mask is one target. It never implicitly marks the group's children.
+        val first = if (layer.node.maskSelected) index else doc.firstChildOrSelf(index)
         for (i in index downTo first) {
             val child = doc.layers[i]
             // Android switches to the settings editor only for a single target. A mixed selection
@@ -155,7 +157,7 @@ internal fun StudioDocument.canInsertAt(index: Int, aboveGroup: Boolean = false)
 internal fun StudioDocument.canApplyMask(index: Int): Boolean {
     if (!canModifySelectedMask(index)) return false
     val layer = layers[index]
-    return layer.node.maskEnabled == true && !layer.node.hasText && !layer.alphaLocked
+    return layer.node.supportsPixelEdits && layer.node.maskEnabled == true && !layer.node.hasText && !layer.alphaLocked
 }
 
 /** A new sibling can read locked paint without writing to the protected layer. */
@@ -224,9 +226,11 @@ fun StudioState.layerShortcutEdit(command: Command, stampName: String = "", grou
             LayerEdit.Node(index, NodeAction.MoveOut)
         } else null
         Command.FlattenGroup -> if (doc.canFlatten(index)) LayerEdit.Node(index, NodeAction.FlattenGroup) else null
-        Command.ToggleLayerVisibility -> if (node.maskSelected) {
-            LayerEdit.Node(index, NodeAction.EnableMask, if (node.maskEnabled == true) 0 else 1)
-        } else LayerEdit.Show(index, !layer.visible)
+        Command.ToggleLayerVisibility -> when {
+            !node.maskSelected -> LayerEdit.Show(index, !layer.visible)
+            doc.unlocked(index) -> LayerEdit.Node(index, NodeAction.EnableMask, if (node.maskEnabled == true) 0 else 1)
+            else -> null
+        }
         Command.ToggleLayerLock -> if (layer.isBackground) null else layer.toggleTargetLock(index)
         Command.ToggleAlphaLock -> if (layer.supportsPixelActions && doc.unlocked(index)) {
             LayerEdit.AlphaLock(index, !layer.alphaLocked)
@@ -303,10 +307,15 @@ internal fun StudioDocument.canDeleteSelection(indices: Set<Int>): Boolean {
     }
 }
 
+internal fun StudioDocument.canUngroup(index: Int): Boolean {
+    val target = layers.getOrNull(index)?.node ?: return false
+    return target.group && !target.hasMask && layers.size > 1 && unlocked(index)
+}
+
 internal fun StudioDocument.canFlatten(index: Int): Boolean {
     val target = layers.getOrNull(index)?.node ?: return false
     // Pass-through children can depend on pixels below their parent. Only isolated branches can be baked alone.
-    if (!target.group || target.passThrough || !unlocked(index)) return false
+    if (!target.group || target.hasMask || target.passThrough || !unlocked(index)) return false
     val children = firstChildOrSelf(index) until index
     if (children.isEmpty()) return false
     return layers.indices.none { i ->
@@ -350,16 +359,18 @@ internal fun StudioDocument.groupMoves(indices: Set<Int>): LayerGroupMoves {
 
 internal fun StudioDocument.groupTargets(index: Int): List<Int> = groupMoves(setOf(index)).targets
 
-internal fun StudioDocument.canMergeDown(): Boolean =
-    editable && canMergeSources() && listOf(current, layers.getOrNull(active - 1)).all {
-        it != null && it.node.independent && it.node.depth == current?.node?.depth &&
-            it.visible && !it.locked && !it.alphaLocked && it.blend == LayerMode.Normal
-    }
+// Merge consumes both masks, including disabled ones. Each host must own editable, ordinary paint.
+private fun StudioLayer.canMergePaint(): Boolean =
+    supportsPaint && !node.hasText && !node.maskSelected && !node.maskLocked &&
+        node.alpha == LayerAlpha.Normal && blend == LayerMode.Normal && visible && !locked && !alphaLocked
 
-internal fun StudioDocument.canMergeSources(): Boolean =
-    layers.getOrNull(active - 1)?.node?.hasText != true &&
-        sibling(active, true)?.let { layers[it].node.alpha } != LayerAlpha.Clip &&
+internal fun StudioDocument.canMergeDown(): Boolean {
+    val upper = current ?: return false
+    val lower = layers.getOrNull(active - 1) ?: return false
+    if (upper.node.depth != lower.node.depth || !upper.canMergePaint() || !lower.canMergePaint()) return false
+    return canEdit(active) && sibling(active, true)?.let { layers[it].node.alpha } != LayerAlpha.Clip &&
         layers.none { it.node.kind == LayerKind.Clone && it.node.argument in active - 1..active }
+}
 
 internal data class LayerTreeRow(val index: Int, val hasNextSibling: Boolean, val openDepths: Set<Int>)
 

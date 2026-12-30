@@ -31,7 +31,7 @@ internal val LayerNode.revpPaintFill get() = kind == LayerKind.Fill || kind == L
 /** Static REVP nodes with an Android representation. V1 Android loads a clone's raster snapshot. */
 val LayerNode.revpCompatible: Boolean
     get() = depth in 0..LayerNode.MAX_DEPTH && (paint || group || adjustment || fill || kind == LayerKind.Clone) &&
-        (if (hasMask) supportsPixelEdits else !maskSelected)
+        (if (hasMask) supportsTransparencyMask else !maskSelected)
 
 /**
  * Android numbers a group before its children. Desktop keeps it after its children.
@@ -152,7 +152,7 @@ data class RasterLimits(
             valid(if (node.hasMask) node.maskOpacity in 0..255 else node.maskOpacity == 255)
             valid(node.maskName.isEmpty() || isSelectionLabel(node.maskName, maxNameLength))
             supported(!layer.alphaLocked || node.supportsPixelEdits)
-            supported(!node.hasMask || node.supportsPixelEdits)
+            supported(!node.hasMask || node.supportsTransparencyMask)
             when (node.kind) {
                 LayerKind.Paint, LayerKind.Group -> valid(node.argument == 0)
                 LayerKind.Clone -> valid(document.layers.getOrNull(node.argument)?.node?.paint == true)

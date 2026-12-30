@@ -81,13 +81,13 @@ fun writePsd(
     val buffer = ByteArray(minOf(area, 64 * 1024))
     for (header in headers) {
         if (header.divider != 0) {
-            repeat(4) { out.writeShort(0) } // Four empty Raw channels on group markers.
-            continue
-        }
-        readLayer(header.index, pixels)
-        for (shift in 24 downTo 0 step 8) {
-            out.writeShort(0)
-            out.writePlane(pixels, buffer, shift, matte = false)
+            repeat(4) { out.writeShort(0) } // Empty RGBA on both markers, even for a masked folder.
+        } else {
+            readLayer(header.index, pixels)
+            for (shift in 24 downTo 0 step 8) {
+                out.writeShort(0)
+                out.writePlane(pixels, buffer, shift, matte = false)
+            }
         }
         if (header.layer.node.hasMask) {
             checkNotNull(readMask)(header.index, pixels)
@@ -131,8 +131,9 @@ private class PsdLayerHeader(val layer: RasterLayer, val index: Int, val divider
     private val label = psdColorLabel(layer.colorLabel) ?: fail(ProjectIssue.FEATURES)
 
     fun byteSize(planeBytes: Long): Long {
-        val channels = if (layer.node.hasMask) 5 else 4
-        return 34L + extraBytes + channels * (6L + if (divider == 0) planeBytes else 2L)
+        val rgba = 4 * (6L + if (divider == 0) planeBytes else 2L)
+        val mask = if (layer.node.hasMask) 6L + planeBytes else 0L
+        return 34L + extraBytes + rgba + mask
     }
 
     init {

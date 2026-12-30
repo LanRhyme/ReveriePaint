@@ -103,8 +103,17 @@ class RasterProjectTest {
                 limits.validate(two.copy(layers = two.layers + layer))
             }.issue)
             val group = layer.copy(node = masked.copy(kind = LayerKind.Group))
+            val grouped = two.copy(layers = listOf(layer, group))
+            limits.validate(grouped)
+            assertTrue(group.node.supportsTransparencyMask)
+            assertFalse(group.node.supportsPixelEdits)
+            assertFalse(group.node.hasClipboardTarget)
+            assertTrue(group.node.copy(maskSelected = true).hasClipboardTarget)
             assertEquals(ProjectIssue.FEATURES, assertFailsWith<ProjectFormatException> {
-                limits.validate(two.copy(layers = listOf(layer, group)))
+                limits.validate(grouped.copy(layers = listOf(layer, group.copy(alphaLocked = true))))
+            }.issue)
+            assertEquals(ProjectIssue.FEATURES, assertFailsWith<ProjectFormatException> {
+                limits.validate(two.copy(layers = listOf(layer, layer.copy(node = masked.copy(kind = LayerKind.Clone)))))
             }.issue)
         }
     }

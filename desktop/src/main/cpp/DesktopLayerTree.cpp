@@ -40,7 +40,8 @@ bool DesktopRaster::hasCopyablePixels() const
 {
     if (painting() || !hasLayer(m_current.active)) return false;
     const auto &layer = m_current.layers[m_current.active];
-    if (layer.kind == LayerKind::Group || layer.kind == LayerKind::Adjustment || !layer.target()) return false;
+    if ((layer.kind == LayerKind::Group && !layer.maskSelected) ||
+        layer.kind == LayerKind::Adjustment || !layer.target()) return false;
     const auto rect = editBounds();
     const auto &selection = m_current.selection;
     for (int y = rect.y; y < rect.y + rect.h; ++y) {
@@ -151,7 +152,7 @@ bool Document::resolveNodes(bool editing)
         layer.clipBase = layer.clipEnd = -1;
         if (i != active) layer.maskSelected = false;
         if (layer.mask) {
-            if (!layer.supportsPixelEdits() || !layer.mask->fits(width, height) ||
+            if (!layer.supportsMask() || !layer.mask->fits(width, height) ||
                 layer.maskId <= 0 || layer.maskUuid.size() > MaxNameLength ||
                 layer.maskOpacity < 0 || layer.maskOpacity > 255 || layer.maskName.size() > MaxNameLength) return false;
             ++maskCount;
@@ -243,7 +244,7 @@ bool Document::resolveNodes(bool editing)
         const int parent = layer.projectionParent = parents[layer.depth];
         if (layer.kind != LayerKind::Group || layer.depth == MaxDepth) continue;
         const bool hidden = parent >= 0 && !layers[parent].visible;
-        const bool pass = layer.visible && layer.passThrough && layer.clipBase < 0 && layer.clipEnd < 0;
+        const bool pass = layer.visible && layer.passesThrough() && layer.clipBase < 0;
         parents[layer.depth + 1] = hidden || pass ? parent : i;
     }
     return true;
@@ -535,7 +536,7 @@ bool DesktopRaster::flattenGroup(int index)
     const auto &group = m_current.layers[index];
     // A pass-through branch can depend on pixels outside it. Flattening just its
     // children against transparency would bake the wrong backdrop.
-    if (group.kind != LayerKind::Group || group.passThrough || !m_current.unlocked(index)) return false;
+    if (group.kind != LayerKind::Group || group.passThrough || group.mask || !m_current.unlocked(index)) return false;
     const int first = m_current.firstInBranch(index);
     if (first == index) return false;
     // Refuse to leave dangling references to any source removed with the children.
@@ -692,7 +693,7 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
         break;
     }
     case NodeAction::Ungroup:
-        if (!group || layers.size() == 1 || !shiftDepth(next, first, index - 1, -1)) return false;
+        if (!group || selected.mask || layers.size() == 1 || !shiftDepth(next, first, index - 1, -1)) return false;
         layers.erase(layers.begin() + index);
         next.active = std::max(0, index - 1);
         break;

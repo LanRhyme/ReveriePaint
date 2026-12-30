@@ -133,8 +133,10 @@ class DesktopTransparencyMaskTest {
         assertEquals(0, Core.pick(1, 0))
         assertEquals(red, Core.pick(1, 1))
         assertTrue(Core.editNode(1, NodeAction.Group, name = "Group"))
-        assertFalse(Core.editNode(2, NodeAction.AddMask))
+        assertTrue(Core.editNode(2, NodeAction.AddMask))
+        assertTrue(Core.info().layers[2].node.maskSelected)
         assertTrue(Core.setLayerLocked(2, true))
+        assertFalse(Core.editNode(2, NodeAction.RemoveMask))
         assertFalse(Core.editNode(1, NodeAction.RemoveMask))
     }
 

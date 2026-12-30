@@ -34,7 +34,9 @@ const Raster *DesktopRaster::sampleLayer(int sampling) const
     if (sampling != 0 || !hasLayer(m_current.active)) return nullptr;
     const auto &current = m_current.layers[m_current.active];
     // Groups and adjustments own transparent placeholder planes, not sampleable content.
-    if (current.kind == LayerKind::Group || current.kind == LayerKind::Adjustment) return nullptr;
+    if (!current.maskSelected && (current.kind == LayerKind::Group || current.kind == LayerKind::Adjustment)) {
+        return nullptr;
+    }
     return current.target().get();
 }
 

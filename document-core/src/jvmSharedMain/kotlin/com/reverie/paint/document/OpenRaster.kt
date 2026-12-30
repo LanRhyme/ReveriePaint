@@ -11,16 +11,17 @@ import org.w3c.dom.Element
 private val commonAttributes = setOf(
     "name", "x", "y", "opacity", "visibility", "composite-op", "edit-locked", "selected",
     "reverie:clipped", "reverie:inherit-alpha", "reverie:uuid", "reverie:color-label",
+    "reverie:mask-src", "reverie:mask-enabled", "reverie:mask-locked", "reverie:mask-name",
+    "reverie:mask-default-black", "reverie:mask-opacity", "reverie:mask-selected", "reverie:mask-uuid",
 )
 private val groupAttributes = commonAttributes + setOf(
     "isolation", "reverie:group-opacity", "reverie:group-composite-op",
 )
 private val layerAttributes = commonAttributes + setOf(
-    "reverie:mask-src", "reverie:mask-enabled", "reverie:mask-locked", "reverie:mask-name", "reverie:mapping",
-    "reverie:mask-default-black", "reverie:mask-opacity", "reverie:reference", "reverie:background",
+    "reverie:mapping", "reverie:reference", "reverie:background",
     "reverie:text-items", "reverie:pattern-src", "reverie:pattern-width", "reverie:pattern-height",
     "src", "reverie:alpha-locked", "reverie:fill-argb", "reverie:paint-fill-argb", "reverie:clone-of",
-    "reverie:adjustment", "reverie:mask-selected", "reverie:mask-uuid",
+    "reverie:adjustment",
 )
 private val checkedExtensions = listOf(
     "reference", "background", "uuid", "color-label", "mask-src", "mask-enabled", "mask-locked", "mask-name",

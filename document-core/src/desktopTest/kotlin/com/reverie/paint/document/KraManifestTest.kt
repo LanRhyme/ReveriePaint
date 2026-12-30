@@ -142,6 +142,33 @@ class KraManifestTest {
         }.issue)
     }
 
+    @Test fun androidGroupMaskIsSeparateFromChildLayersAndCannotBypassDeviceChecks() {
+        val mask = """<mask nodetype="transparencymask" filename="mask6" selected="true" x="1" y="-2"/>"""
+        val group = wrap(base.replace("selected=\"true\"", ""))
+        fun withMask(child: String) = group.replace("</layer>", "<masks>$child</masks></layer>")
+        val project = parse(withMask(mask))
+        val nested = group.replace("</layers></layer>", "$mask</layers></layer>")
+        assertEquals(project, parse(nested))
+        assertFailsWith<ProjectFormatException> {
+            parse(nested.replace("</layer>", "<masks>$mask</masks></layer>"))
+        }
+        assertFalse(project.editable)
+        assertEquals(2, project.document.active)
+        assertEquals(4, project.document.planeCount)
+        assertTrue(project.document.layers.last().node.maskSelected)
+        assertEquals(LayerSource("", maskPath = "Sketch/layers/mask6.pixelselection", maskX = 1, maskY = -2),
+            project.sources.last())
+        assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> {
+            parse(withMask(mask), limits.copy(maxLayers = 3))
+        }.issue)
+        for (bad in listOf(
+            withMask(mask + mask), withMask(mask.replace("mask6", "layer2")),
+            withMask(mask.replace("transparencymask", "selectionmask")),
+            withMask(mask).replace("grouplayer\"", "grouplayer\" passthrough=\"1\""),
+            withMask(mask).replace("grouplayer\"", "grouplayer\" selected=\"true\""),
+        )) assertFailsWith<ProjectFormatException> { parse(bad) }
+    }
+
     @Test fun attachedMaskHasItsOwnDeviceAndCountsAgainstTheTransferBudget() {
         val mask = """<mask nodetype="transparencymask" filename="mask0" name="Wash" visible="0"
             locked="1" opacity="137" x="2" y="-1" selected="true"/>"""

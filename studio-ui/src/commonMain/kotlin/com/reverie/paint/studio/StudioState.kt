@@ -295,7 +295,7 @@ data class StudioLayer(
 ) {
     val supportsPaint get() = node.paint && !isBackground
     // A text layer may have an editable mask even when its own pixels cannot be changed directly.
-    internal val supportsTransparencyMask get() = node.supportsPixelEdits && !isBackground
+    internal val supportsTransparencyMask get() = node.supportsTransparencyMask && !isBackground
     internal val supportsHostPixelActions get() = node.supportsPixelEdits && !isBackground && !node.hasText
     internal val supportsPixelActions get() = supportsHostPixelActions && !node.maskSelected
     val targetAlphaLocked get() = alphaLocked && !node.maskSelected
@@ -1030,7 +1030,7 @@ class StudioState {
         Command.Tone -> document.editable
         Command.Paste -> document.current != null
         Command.Duplicate -> document.current != null && document.unlocked(document.parent(document.active))
-        Command.Copy -> document.current?.node?.let { !it.group && !it.adjustment } == true
+        Command.Copy -> document.current?.node?.hasClipboardTarget == true
         Command.OnionSettings, Command.OnionSkin, Command.Animation, Command.CyclePlayback ->
             document.independentFrames && document.layers.any { it.visible }
         Command.PlayPause -> FrameSequence.from(document, flipbook.pin).layers.size > 1

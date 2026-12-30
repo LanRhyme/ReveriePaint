@@ -43,6 +43,8 @@ data class LayerNode(
     val paint get() = kind == LayerKind.Paint
     /** Direct edits preserve the fill tag. Live generators and structural operations have separate rules. */
     val supportsPixelEdits get() = paint || kind == LayerKind.Fill || kind == LayerKind.PaintedFill
+    val supportsTransparencyMask get() = supportsPixelEdits || group
+    val hasClipboardTarget get() = (hasMask && maskSelected) || (!group && !adjustment)
     val fill get() = kind == LayerKind.Fill || kind == LayerKind.Pattern || kind == LayerKind.PaintedFill
     val needsPatternPng get() = kind == LayerKind.Pattern && generatorColor == null
     val patternWidth get() = if (kind == LayerKind.Pattern) argument ushr 16 else 0

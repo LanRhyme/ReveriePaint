@@ -6,4 +6,6 @@
     <string name="layer_op_lock_group">グループをロック</string>
     <string name="layer_op_pass_through">通過モード (Pass-through)</string>
     <string name="layer_pass_through_hint">グループ内のレイヤーを下のレイヤーと合成できます。グループを統合するには通過モードをオフにしてください</string>
+    <string name="layer_group_mask_hint">マスク付きのグループは統合やグループ解除ができません</string>
+    <string name="layer_pass_through_mask_hint">マスクが有効な間はグループ内で合成します。マスクを無効にすると通過モードに戻ります</string>
 </resources>

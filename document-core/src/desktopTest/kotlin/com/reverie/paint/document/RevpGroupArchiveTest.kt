@@ -74,6 +74,45 @@ class RevpGroupArchiveTest {
         }
     }
 
+    @Test fun groupAndChildMasksHaveDistinctPhysicalRowsAndOnlyTheSelectedHostIsActive() {
+        val paper = RasterLayer("Paper", true, 255, locked = true, alphaLocked = true, isBackground = true)
+        val folder = group.copy(node = group.node.copy(
+            passThrough = true, maskEnabled = true, maskSelected = true, maskLocked = true,
+            maskName = "Edge", maskOpacity = 124, maskUuid = "c1b09675-6b91-4a57-b63f-c4ef68764fcb",
+        ))
+        val child = ink.copy(node = LayerNode(depth = 1, maskEnabled = false))
+        for (existing in listOf(false, true)) {
+            val layers = listOfNotNull(paper.takeIf { existing }, child, folder, ink)
+            val doc = RasterDocument(2, 1, layers, layers.indexOf(folder))
+            assertEquals(listOfNotNull(0.takeIf { existing }, 3, 1, 5), doc.revpLayerIndices(existing).toList())
+            write(doc, existing, listOf(0, 2, 3, 4, 5))
+            codec.open(file).use { zip ->
+                val meta = assertNotNull(RevpManifest.read(zip)).json
+                assertEquals(2, meta.getInt("selectedLayerIndex"))
+                val rows = meta.getJSONArray("layers")
+                assertEquals(listOf(0, 0, 1, 1, 2, 0), List(6) { rows.getJSONObject(it).getInt("depth") })
+                val restored = codec.readManifest(zip, format)
+                assertTrue(restored.editable)
+                assertEquals(doc, restored.document)
+                assertEquals(LayerSource("", maskPath = "layer_002.png"), restored.sources[doc.active])
+                assertEquals(LayerSource("layer_003.png", maskPath = "layer_004.png"), restored.sources[doc.active - 1])
+            }
+        }
+    }
+
+    @Test fun deepestEmptyGroupCanOwnAMaskButNoDeeperLayer() {
+        val depth = LayerNode.MAX_DEPTH
+        val layers = (depth downTo 0).map { level ->
+            group.copy(node = group.node.copy(depth = level, maskEnabled = true.takeIf { level == depth }))
+        }
+        val doc = RasterDocument(1, 1, layers, 0)
+        write(doc, false, listOf(0, depth + 2))
+        codec.open(file).use { assertEquals(doc, codec.readManifest(it, format).document) }
+        assertFailsWith<ProjectFormatException> {
+            codec.limits.validate(doc.copy(layers = listOf(ink.copy(node = LayerNode(depth = depth + 1))) + layers))
+        }
+    }
+
     @Test fun deepestSupportedGroupCanStillOwnAMaskedPaintLayer() {
         val depth = LayerNode.MAX_DEPTH
         val layers = listOf(ink.copy(node = LayerNode(depth = depth, maskEnabled = false))) +
@@ -115,6 +154,27 @@ class RevpGroupArchiveTest {
         assertEquals(listOf(0, 1, 0, 0), project.document.layers.map { it.node.depth })
         assertEquals(group, project.document.layers[2])
         assertEquals(listOf("layer_000.png", "layer_002.png", "", "layer_003.png"), project.sources.map { it.path })
+    }
+
+    @Test fun androidMaskAfterPaintSiblingsBelongsToTheGroupAndRequiresItsOwnPng() {
+        val json = JSONObject(meta).put("selectedLayerIndex", 3)
+        json.getJSONArray("layers").getJSONObject(3).put("nodeType", 10).put("depth", 1)
+        val mask = """<transparencymask name="Ink" filename="layer_003.png"/>"""
+        val tree = xml.replace("""<paintlayer name="Ink" filename="layer_003.png"/>""", "")
+            .replace("</group>", "$mask</group>")
+        val result = android(json.toString(), tree)
+        assertFalse(result.editable)
+        assertEquals(2, result.document.active)
+        assertEquals(group.node.copy(maskName = "Ink", maskEnabled = true, maskSelected = true),
+            result.document.layers.last().node)
+        assertEquals(LayerSource("", maskPath = "layer_003.png"), result.sources.last())
+        assertNull(result.sources[1].maskPath)
+        for (invalid in listOf(tree.replace(mask, mask + mask), tree.replace(mask, ""),
+            tree.replace("transparencymask", "selectionmask"), tree.replace("$mask</group>", "</group>$mask"))) {
+            assertFailsWith<ProjectFormatException> { android(json.toString(), invalid) }
+        }
+        write(result.document, true, listOf(0, 3))
+        assertFailsWith<ProjectFormatException> { codec.open(file).use { codec.readManifest(it, format) } }
     }
 
     @Test fun androidThroughGroupsUseMatchingJsonAndXmlFlagsAndRemainEditableInCopies() {

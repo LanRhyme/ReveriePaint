@@ -38,14 +38,15 @@ fun ProjectArchiveCodec.writeKra(
     zip.metadata("maindoc.xml", manifest)
     zip.metadata("documentinfo.xml", xml.documentInfo(metadata.author))
     for ((index, layer) in document.layers.withIndex()) {
-        if (!layer.node.paint) continue
-        val path = "$ARTWORK/layers/layer$index"
-        readLayer(index, false, buffer)
-        zip.putNextEntry(ZipEntry(path))
-        writeKraTiles(zip, document.width, document.height, buffer, KraDevice.Paint)
-        zip.closeEntry()
-        zip.metadata("$path.defaultpixel", ByteArray(4))
-        zip.metadata("$path.icc", srgb)
+        if (layer.node.paint) {
+            val path = "$ARTWORK/layers/layer$index"
+            readLayer(index, false, buffer)
+            zip.putNextEntry(ZipEntry(path))
+            writeKraTiles(zip, document.width, document.height, buffer, KraDevice.Paint)
+            zip.closeEntry()
+            zip.metadata("$path.defaultpixel", ByteArray(4))
+            zip.metadata("$path.icc", srgb)
+        }
         if (layer.node.hasMask) {
             readLayer(index, true, buffer)
             val mask = "$ARTWORK/layers/mask$index.pixelselection"
@@ -126,27 +127,31 @@ private fun Element.writeKraLayers(document: RasterDocument) {
             } else {
                 flag("lockalpha", layer.alphaLocked)
                 setAttribute("channellockflags", if (layer.alphaLocked) "1110" else "1111")
-                val local = document.selections.indices.filter { document.selections[it].hostIndex == index }
-                if (node.hasMask || local.isNotEmpty()) child("masks") {
-                    node.maskEnabled?.let { enabled ->
-                        child("mask") {
-                            setLayerName(node.maskName)
-                            setAttribute("nodetype", "transparencymask")
-                            setAttribute("filename", "mask$index")
-                            setAttribute("uuid", newUuid())
-                            properties(enabled, node.maskLocked, node.maskOpacity, node.maskSelected)
-                        }
-                    }
-                    for (slot in local) child("mask") {
-                        setLayerName(document.selections[slot].name)
-                        setAttribute("nodetype", "selectionmask")
-                        setAttribute("filename", document.selectionFile(slot))
+            }
+            val local = document.selections.indices.filter { document.selections[it].hostIndex == index }
+            val writeMasks: Element.() -> Unit = {
+                node.maskEnabled?.let { enabled ->
+                    child("mask") {
+                        setLayerName(node.maskName)
+                        setAttribute("nodetype", "transparencymask")
+                        setAttribute("filename", "mask$index")
                         setAttribute("uuid", newUuid())
-                        flag("active", false)
-                        properties(visible = true, locked = false, opacity = 255, selected = false)
+                        properties(enabled, node.maskLocked, node.maskOpacity, node.maskSelected)
                     }
                 }
+                for (slot in local) child("mask") {
+                    setLayerName(document.selections[slot].name)
+                    setAttribute("nodetype", "selectionmask")
+                    setAttribute("filename", document.selectionFile(slot))
+                    setAttribute("uuid", newUuid())
+                    flag("active", false)
+                    properties(visible = true, locked = false, opacity = 255, selected = false)
+                }
             }
+            // Krita 5.2 ignores a sibling <masks> block on a group. Its own writer
+            // puts the mask inside the group's <layers>, before the child layers.
+            if (node.group && node.hasMask) parents.last().writeMasks()
+            else if (node.hasMask || local.isNotEmpty()) child("masks", writeMasks)
         }
     }
 }

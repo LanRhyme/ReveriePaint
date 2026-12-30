@@ -41,7 +41,7 @@ internal class DesktopClipboard(
         var flags = if (formats.any { it == localImage || it == DataFlavor.imageFlavor }) {
             ClipboardAction.PASTE.capability
         } else 0
-        if (layer.node.group || layer.node.adjustment) return flags
+        if (!layer.node.hasClipboardTarget) return flags
         val canCut = info.canCut()
         if (!Core.hasCopyablePixels()) return flags
         flags = flags or ClipboardAction.COPY.capability
@@ -51,7 +51,7 @@ internal class DesktopClipboard(
     fun copy(cut: Boolean): Boolean {
         val info = Core.info()
         val layer = info.layers.getOrNull(info.active) ?: return false
-        if (layer.node.group || layer.node.adjustment || (cut && !info.canCut())) return false
+        if (!layer.node.hasClipboardTarget || (cut && !info.canCut())) return false
         val image = info.copyVisiblePixels() ?: return false
         try {
             clipboard().setContents(ClipboardContent(image), null)
@@ -85,10 +85,10 @@ internal class DesktopClipboard(
 // Mirror the native clear preconditions before replacing a valid system clipboard.
 private fun DocumentInfo.canCut(): Boolean {
     val layer = layers[active]
-    if (layer.isBackground || !layer.node.supportsPixelEdits) return false
+    if (layer.isBackground) return false
     if (layer.node.maskSelected) {
         if (layer.node.maskEnabled != true || layer.node.maskLocked) return false
-    } else if (layer.alphaLocked || layer.node.hasText) return false
+    } else if (!layer.node.supportsPixelEdits || layer.alphaLocked || layer.node.hasText) return false
 
     var depth = layers[active].node.depth + 1
     for (index in active..layers.lastIndex) {

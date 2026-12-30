@@ -6,4 +6,6 @@
     <string name="layer_op_lock_group">锁定图层组</string>
     <string name="layer_op_pass_through">穿透混合模式 (Pass-through)</string>
     <string name="layer_pass_through_hint">组内图层可以与组下方的图层混合。合并此组前，请先关闭穿透</string>
+    <string name="layer_group_mask_hint">带蒙版的组无法合并或取消编组</string>
+    <string name="layer_pass_through_mask_hint">启用蒙版时，组内图层会单独合成。禁用蒙版后自动恢复穿透</string>
 </resources>

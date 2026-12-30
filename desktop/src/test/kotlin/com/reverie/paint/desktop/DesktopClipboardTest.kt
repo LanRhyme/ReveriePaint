@@ -87,6 +87,33 @@ class DesktopClipboardTest {
         read(1, 0, 1, 1, intArrayOf(blue))
     }
 
+    @Test fun onlyTheSelectedGroupMaskIsACopyOrCutTarget() {
+        val child = ink.copy(node = LayerNode(depth = 1))
+        val parent = ink.copy(id = 2, name = "Group", node = LayerNode(LayerKind.Group))
+        val data = intArrayOf(red, red)
+        assertTrue(Core.replaceDocument(2, 1, listOf(child, parent), arrayOf(data, intArrayOf()), 1))
+        assertEquals(0, clipboard.capabilities())
+        assertFalse(clipboard.copy(cut = true))
+        assertTrue(Core.editNode(1, NodeAction.AddMask))
+        assertTrue(Core.setSelection(0, 0, 1, 1))
+        assertTrue(Core.fill(0, 0, 0xff000000.toInt()))
+        assertTrue(Core.deselect())
+        assertEquals(3, clipboard.capabilities())
+        assertTrue(Core.editNode(1, NodeAction.LockMask, 1))
+        assertEquals(1, clipboard.capabilities())
+        assertFalse(clipboard.copy(cut = true))
+        assertTrue(Core.editNode(1, NodeAction.LockMask, 0))
+        assertTrue(clipboard.copy(cut = true))
+        read(0, 0, 2, 1, intArrayOf(0xff000000.toInt(), -1))
+        assertTrue(Core.undo())
+        assertEquals(0, Core.pick(0, 0))
+        assertEquals(red, Core.pick(1, 0))
+        assertTrue(Core.selectLayer(1))
+        assertFalse(clipboard.copy(cut = false))
+        assertEquals(4, clipboard.capabilities())
+        assertContentEquals(data, IntArray(2).also { assertTrue(Core.readLayer(0, it)) })
+    }
+
     @Test fun selectedContentKeepsItsTightOriginWhenTheSelectionChangesOrDisappears() {
         val data = IntArray(8 * 6).also {
             it[0] = red

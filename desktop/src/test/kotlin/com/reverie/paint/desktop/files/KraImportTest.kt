@@ -303,6 +303,35 @@ class KraImportTest {
         file.writeBytes(original)
     }
 
+    @Test fun kritaLayerStateAnnotationFromPsdIsBoundedAndNeverOverridesTheKraSelection() {
+        val type = "PSD Resource Block: 1024"
+        val path = "Study/annotations/$type"
+        val section = """<Annotations><Annotation description="Layer state info" type="$type"/></Annotations>"""
+        val original = manifest.replace("</IMAGE>", "$section</IMAGE>")
+        fun archive(name: String?, content: ByteArray = byteArrayOf(0, 1), xml: String = original) = write {
+            this["maindoc.xml"] = xml.encodeToByteArray()
+            if (name != null) this[name] = content
+        }
+        archive(path)
+        assertFalse(DocumentFiles.open(file))
+        assertEquals("Base", Core.info().layers[Core.info().active].name)
+        val before = Core.info()
+        fun reject() {
+            assertFailsWith<FileFailure> { DocumentFiles.open(file) }
+            assertEquals(before, Core.info())
+        }
+        for (name in listOf(null, "Other/annotations/$type", "C:/annotations/$type", "$path:extra")) {
+            archive(name)
+            reject()
+        }
+        archive(path, byteArrayOf(1, 2, 3))
+        reject()
+        archive(path, xml = manifest)
+        reject()
+        archive(path, xml = original.replace(type, "Unknown"))
+        reject()
+    }
+
     @Test fun missingOrDamagedTopLayerAndExtraChannelsDoNotReplaceOpenDocumentOrPublishTemplate() {
         write()
         DocumentFiles.open(file)

@@ -48,15 +48,10 @@ const auto &blendOperations()
     return ops;
 }
 
-// Presets may sample the Krita image even when display uses the shared stack.
-bool passesThrough(const Layer &layer)
-{
-    return layer.passThrough && layer.clipEnd < 0;
-}
-
 void configure(KisLayerSP node, const Layer &layer)
 {
-    const bool pass = passesThrough(layer);
+    // Presets may sample the Krita image even when display uses the shared stack.
+    const bool pass = layer.passesThrough();
     if (auto *group = dynamic_cast<KisGroupLayer *>(node.data())) group->setPassThroughMode(pass);
     node->setName(QString::fromStdU16String(layer.name));
     node->setOpacity(pass ? 255 : layer.opacity);
@@ -203,7 +198,7 @@ void DesktopRaster::syncGraph(const Document &doc, std::shared_ptr<KritaGraph> &
         }
         if (layer.opacity != prev.opacity || layer.visible != prev.visible || layer.blendMode != prev.blendMode ||
             layer.locked != prev.locked || layer.alphaLocked != prev.alphaLocked ||
-            layer.alpha != prev.alpha || layer.name != prev.name || passesThrough(layer) != passesThrough(prev)) {
+            layer.alpha != prev.alpha || layer.name != prev.name || layer.passesThrough() != prev.passesThrough()) {
             configure(node, layer);
             node->setDirty(graph.image->bounds());
         }

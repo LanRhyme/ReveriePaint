@@ -168,6 +168,10 @@ struct Layer {
     }
     bool storesPixels() const { return kind == LayerKind::Paint || kind == LayerKind::PaintedFill; }
     bool supportsPixelEdits() const { return storesPixels() || kind == LayerKind::Fill; }
+    bool supportsMask() const { return supportsPixelEdits() || kind == LayerKind::Group; }
+    bool hasVisibleMask() const { return mask && maskEnabled; }
+    // Masking a pass-through result in place would also erase the parent backdrop.
+    bool passesThrough() const { return passThrough && clipEnd < 0 && !hasVisibleMask(); }
     size_t applyPixelEdit(std::shared_ptr<Raster> output);
     int patternWidth() const { return int(argument >> 16); }
     int patternHeight() const { return int(argument & 0xffff); }

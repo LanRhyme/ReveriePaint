@@ -36,6 +36,19 @@ size_t documentBytes(const Document &doc)
     return size_t(doc.planeCount()) * doc.width * doc.height * sizeof(Pixel);
 }
 
+void detachMask(Layer &layer)
+{
+    layer.mask.reset();
+    layer.maskId = 0;
+    layer.maskUuid.clear();
+    layer.maskSelected = false;
+    layer.maskEnabled = true;
+    layer.maskLocked = false;
+    layer.maskOpacity = 255;
+    layer.maskDefaultBlack = false;
+    layer.maskName.clear();
+}
+
 // 3x3 Gaussian, weighted in associated color space to keep hidden RGB out of translucent edges.
 Pixel blur(const Raster &image, DirtyRect bounds, int x, int y)
 {
@@ -65,7 +78,7 @@ Pixel blur(const Raster &image, DirtyRect bounds, int x, int y)
 bool DesktopRaster::changeMask(int index, NodeAction action, int value, std::u16string name)
 {
     const auto &layer = m_current.layers[index];
-    if (!layer.supportsPixelEdits() || (!layer.mask && action != NodeAction::AddMask)) return false;
+    if (!layer.supportsMask() || (!layer.mask && action != NodeAction::AddMask)) return false;
     if (action == NodeAction::SelectMask || (action == NodeAction::AddMask && layer.mask)) {
         // Switching edit targets is as transient as selecting another layer.
         if (!selectLayer(index)) return false;
@@ -124,7 +137,7 @@ bool DesktopRaster::changeMask(int index, NodeAction action, int value, std::u16
         cost = bytes;
         break;
     case NodeAction::ApplyMask:
-        if (layer.textJson || layer.alphaLocked || !layer.maskEnabled) return false;
+        if (!layer.supportsPixelEdits() || layer.textJson || layer.alphaLocked || !layer.maskEnabled) return false;
         // Apply to the host even when the currently selected device is its mask.
         // A white mask can be removed without materializing a compact solid fill.
         target.maskSelected = false;
@@ -133,15 +146,7 @@ bool DesktopRaster::changeMask(int index, NodeAction action, int value, std::u16
         }));
         [[fallthrough]];
     case NodeAction::RemoveMask:
-        target.mask.reset();
-        target.maskId = 0;
-        target.maskUuid.clear();
-        target.maskSelected = false;
-        target.maskEnabled = true;
-        target.maskLocked = false;
-        target.maskOpacity = 255;
-        target.maskDefaultBlack = false;
-        target.maskName.clear();
+        detachMask(target);
         cost += bytes;
         break;
     default:
@@ -157,29 +162,36 @@ bool DesktopRaster::mergeDown(int index)
     if (painting() || index <= 0 || !hasLayer(index)) return false;
     const auto &upper = m_current.layers[index];
     const auto &lower = m_current.layers[index - 1];
-    if (upper.textJson || lower.textJson || upper.mask || lower.mask ||
-        upper.kind != LayerKind::Paint || lower.kind != LayerKind::Paint ||
-        upper.depth != lower.depth || !m_current.unlocked(index, true)) return false;
+    // Non-normal blending and clipping depend on the surrounding stack.
+    const auto mergeable = [](const Layer &layer) {
+        return layer.kind == LayerKind::Paint && !layer.textJson && !layer.background &&
+            layer.visible && !layer.locked && !layer.alphaLocked && !layer.maskLocked && !layer.maskSelected &&
+            layer.blendMode == BlendMode::Normal && layer.alpha == LayerAlpha::Normal && layer.clipEnd < 0;
+    };
+    if (!mergeable(upper) || !mergeable(lower) || upper.depth != lower.depth ||
+        !m_current.unlocked(index, true)) return false;
     for (const auto &layer : m_current.layers) {
         if (layer.sourceId == upper.id || layer.sourceId == lower.id) return false;
     }
-    // A blend mode depends on all lower layers. Flattening an isolated pair
-    // would change the projection where other layers show through.
-    if (upper.alpha != LayerAlpha::Normal || lower.alpha != LayerAlpha::Normal || upper.clipEnd >= 0) return false;
-    if (upper.locked || upper.alphaLocked || !upper.visible || upper.blendMode != BlendMode::Normal ||
-        lower.locked || lower.alphaLocked || !lower.visible || lower.blendMode != BlendMode::Normal) return false;
+    // Project each host with its own enabled mask and opacity. Removing both
+    // masks afterwards keeps the lower one from hiding the incoming paint.
     auto next = m_current;
     auto &merged = next.layers[index - 1];
-    merged.image = makeRaster(next.width, next.height, [&](int x, int y) {
-        const auto base = lower.image->pixel(x, y);
-        const auto top = upper.image->pixel(x, y);
-        const auto dst = over(0, base, PixelAlpha::premultiply(base >> 24, lower.opacity));
-        return over(dst, top, PixelAlpha::premultiply(top >> 24, upper.opacity));
-    });
+    auto image = std::make_shared<Raster>(next.width, next.height);
+    Pixel row[MaxSide];
+    for (int y = 0; y < next.height; ++y) {
+        std::fill_n(row, next.width, 0u);
+        compositeLayer(lower, 0, next.width, y, row);
+        compositeLayer(upper, 0, next.width, y, row);
+        image->putRow(y, row);
+    }
+    merged.image = std::move(image);
+    detachMask(merged);
     merged.opacity = 255;
     next.layers.erase(next.layers.begin() + index);
     next.active = index - 1;
-    commit(std::move(next), size_t(m_current.width) * m_current.height * sizeof(Pixel) * 2);
+    const size_t planes = 2 + bool(lower.mask) + bool(upper.mask);
+    commit(std::move(next), size_t(m_current.width) * m_current.height * sizeof(Pixel) * planes);
     return true;
 }
 

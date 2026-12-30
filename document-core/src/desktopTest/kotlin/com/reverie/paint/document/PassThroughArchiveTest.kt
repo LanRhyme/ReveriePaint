@@ -55,6 +55,60 @@ class PassThroughArchiveTest {
         }
     }
 
+    @Test fun oraNestedGroupRestoresItsOwnMaskAndInactiveProperties() {
+        for (enabled in listOf(true, false)) {
+            val mask = folder.node.copy(
+                maskEnabled = enabled, maskSelected = true, maskLocked = true, maskName = "Cloud & sky",
+                maskDefaultBlack = true, maskOpacity = 96, maskUuid = "4feca127-be7a-424f-8828-4f1e93b8a16e",
+            )
+            val document = doc.copy(layers = doc.layers.toMutableList().apply { set(2, folder.copy(node = mask)) })
+            ZipOutputStream(file.outputStream()).use {
+                codec.writeManifest(it, RasterFormat.ORA, document)
+                it.plane(0)
+                it.plane(1)
+                it.metadata(oraMaskPath(2), byteArrayOf(1))
+            }
+            codec.open(file).use { zip ->
+                val restored = codec.readManifest(zip, RasterFormat.ORA)
+                assertTrue(restored.editable)
+                assertEquals(document, restored.document)
+                assertEquals(LayerSource("", maskPath = oraMaskPath(2)), restored.sources[2])
+            }
+        }
+    }
+
+    @Test fun kraStreamsIsolatedGroupMaskWithoutInventingAGroupPaintDevice() {
+        val mask = folder.node.copy(passThrough = false, maskEnabled = true, maskSelected = true,
+            maskName = "Fog", maskLocked = true)
+        fun masked(node: LayerNode) = doc.copy(layers = doc.layers.toMutableList().apply {
+            set(2, folder.copy(node = node))
+        })
+        val document = masked(mask)
+        val coverage = intArrayOf(-1, 0xff000000.toInt(), 0xff808080.toInt(), -1)
+        val paintPixels = intArrayOf(0x7faabbcc, 0, -1, 1)
+        ZipOutputStream(file.outputStream()).use {
+            codec.writeKra(it, document, RasterMetadata(), IntArray(4)) { index, isMask, pixels ->
+                if (isMask) {
+                    assertEquals(2, index)
+                    coverage.copyInto(pixels)
+                } else {
+                    assertTrue(index in 0..1)
+                    paintPixels.copyInto(pixels)
+                }
+            }
+        }
+        val restored = codec.readKra(file) { assertEquals(5, it.planeCount) }
+        assertEquals(document, restored.document.copy(layers = restored.document.layers.map { it.copy(uuid = null) }))
+        assertContentEquals(coverage, restored.masks!![2])
+        assertTrue(restored.pixels[2].isEmpty())
+        assertContentEquals(paintPixels, restored.pixels[1])
+        assertFalse(LayerBlend.Normal.canWritePsd(mask.copy(alpha = LayerAlpha.Normal)))
+        for (bad in listOf(mask.copy(passThrough = true), mask.copy(maskDefaultBlack = true),
+            mask.copy(maskOpacity = 254), mask.copy(alpha = LayerAlpha.Clip))) {
+            assertFalse(masked(bad).canExportKra())
+        }
+    }
+
     @Test fun kraUsesItsOwnPassThroughAttributeAndKeepsNestedGroupState() {
         ZipOutputStream(file.outputStream()).use {
             codec.writeKra(it, doc, RasterMetadata(), IntArray(4)) { _, _, pixels -> pixels.fill(-1) }

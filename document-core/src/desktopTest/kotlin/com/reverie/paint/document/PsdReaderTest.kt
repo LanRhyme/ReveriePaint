@@ -156,6 +156,96 @@ class PsdReaderTest {
         reject(samplePsd(false, profile = ByteArray(32)))
     }
 
+    @Test fun closedFolderHasAnOffsetUserMaskIndependentOfItsEmptyBounds() {
+        for (rle in listOf(false, true)) {
+            file.writeBytes(maskedFolder(rle))
+            val result = readPsd(file, limits) {}
+            assertEquals(1, result.document.active)
+            assertEquals(LayerNode(LayerKind.Group, maskEnabled = true), result.document.layers[1].node)
+            assertTrue(result.pixels[1].isEmpty())
+            val expected = intArrayOf(-1, -1, -1, -1, -1, 0xff444444.toInt(), 0xffaaaaaa.toInt(), -1)
+            assertContentEquals(expected, result.masks!![1])
+        }
+        reject(maskedFolder(true, maskOn = 3))
+        reject(maskedFolder(false, pass = true))
+        reject(maskedFolder(false, groupPixels = true))
+        reject(maskedFolder(true, wideMask = true))
+    }
+
+    /** Hand-written RGB fixture. The mask comes before the folder's empty colour channels. */
+    private fun maskedFolder(
+        rle: Boolean, maskOn: Int = 2, pass: Boolean = false, groupPixels: Boolean = false,
+        wideMask: Boolean = false,
+    ) = bytes {
+        writeBytes("8BPS")
+        writeShort(1)
+        write(ByteArray(6))
+        writeShort(3)
+        writeInt(2)
+        writeInt(4)
+        writeShort(8)
+        writeShort(3)
+        writeInt(0)
+        writeInt(0)
+        val mask = encodeRows(rle, listOf(listOf(68, 170)))
+        val empty = encodeRows(rle, emptyList())
+        val color = encodeRows(rle, List(2) { List(4) { 128 } })
+        section {
+            section {
+                val planes = mutableListOf<ByteArray>()
+                writeShort(3)
+                for (divider in listOf(3, 0, 2)) {
+                    val paint = divider == 0
+                    val masked = divider == maskOn
+                    writeInt(0)
+                    writeInt(0)
+                    writeInt(if (paint) 2 else 0)
+                    writeInt(if (paint) 4 else 0)
+                    writeShort(if (masked) 4 else 3)
+                    if (masked) {
+                        writeShort(-2)
+                        writeInt(mask.size)
+                        planes.add(mask)
+                    }
+                    repeat(3) {
+                        val data = if (paint || divider == 2 && groupPixels) color else empty
+                        writeShort(it)
+                        writeInt(data.size)
+                        planes.add(data)
+                    }
+                    writeBytes("8BIM")
+                    writeBytes(if (pass && divider == 2) "pass" else "norm")
+                    writeByte(255)
+                    writeByte(0)
+                    writeShort(0)
+                    section {
+                        if (masked) {
+                            writeInt(20)
+                            writeInt(1)
+                            writeInt(1)
+                            writeInt(2)
+                            writeInt(if (wideMask) 4 else 3)
+                            writeByte(255)
+                            writeByte(0)
+                            writeShort(0)
+                        } else writeInt(0)
+                        writeInt(0) // Blending ranges.
+                        writeInt(0) // Empty Pascal name.
+                        if (!paint) {
+                            writeBytes("8BIMlsct")
+                            writeInt(4)
+                            writeInt(divider)
+                        }
+                    }
+                }
+                planes.forEach { write(it) }
+                if (size() % 2 != 0) writeByte(0)
+            }
+            writeInt(0)
+        }
+        write(encodeRows(rle, List(6) { List(4) { 128 } }))
+    }
+
     private fun reject(bytes: ByteArray) {
         file.writeBytes(bytes)
         assertFailsWith<ProjectFormatException> { readPsd(file, limits) {} }

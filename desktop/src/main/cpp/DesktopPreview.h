@@ -37,12 +37,13 @@ bool DesktopRaster::renderLayerPreviewRow(LayerArea &area, const Document &doc, 
         const auto opacity = tint ? PixelAlpha::premultiply(*tint >> 24, layer.opacity) : layer.opacity;
         if (!opacity) return;
         const bool active = select(i);
+        const bool group = layer.kind == LayerKind::Group;
         Pixel source[Raster::Side];
         const Pixel *span = nullptr;
         int first = 0, end = 0;
         for (int x = 0; x < width; ++x) {
             const int col = cols[x];
-            if (col >= end) {
+            if (!group && col >= end) {
                 first = col;
                 end = first + Raster::Side - first % Raster::Side;
                 span = layer.image->span(first, row);
@@ -52,13 +53,17 @@ bool DesktopRaster::renderLayerPreviewRow(LayerArea &area, const Document &doc, 
                     span = source;
                 }
             }
-            if (!span && !active) continue;
-            Pixel src = span ? span[col - first] : 0;
+            if (!group && !span && !active) continue;
+            Pixel src = group ? target[x] : (span ? span[col - first] : 0);
             if (active && !layer.maskSelected) src = adjust(src, col, row);
-            if (layer.mask && layer.maskEnabled) {
+            if (layer.hasVisibleMask()) {
                 Pixel factor = layer.mask->pixel(col, row);
                 if (active && layer.maskSelected) factor = adjust(factor, col, row);
                 src = Layer::masked(src, factor);
+            }
+            if (group) {
+                target[x] = src; // Include zero coverage. The stack merges this group only once.
+                continue;
             }
             if (!(src >> 24)) continue;
             if (tint) target[x] = ghostPixel(target[x], src, *tint, frame->tint, opacity);

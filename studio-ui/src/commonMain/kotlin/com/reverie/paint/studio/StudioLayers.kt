@@ -494,7 +494,7 @@ private fun LayerOptions(
                 )
                 if (layer.node.group) {
                     RevoDropdownMenuItem(
-                        stringResource(Res.string.layer_ungroup), enabled = unlocked && doc.layers.size > 1,
+                        stringResource(Res.string.layer_ungroup), enabled = !state.busy && doc.canUngroup(index),
                         onClick = { apply(LayerEdit.Node(index, NodeAction.Ungroup)) },
                     )
                 }
@@ -768,7 +768,7 @@ private fun StudioLayerDetails(
         PaintingLayerSelectionAction(
             hasSelection = doc.selection != null,
             enabled = enabled && !layer.node.adjustment,
-            group = layer.node.group,
+            group = layer.node.group && !layer.node.maskSelected,
         ) { mode ->
             edit(LayerEdit.FromLayer(index, mode))
             back()
@@ -850,6 +850,18 @@ private fun StudioLayerDetails(
                 moveIn = { groupPicker = true },
             )
         }
+        val maskAction: @Composable () -> Unit = {
+            if (layer.supportsTransparencyMask) {
+                PaintingMaskAction(layer.node.hasMask, unlocked) {
+                    if (!state.busy && state.document === doc) {
+                        val action = if (layer.node.hasMask) NodeAction.SelectMask else NodeAction.AddMask
+                        edit(LayerEdit.Node(index, action))
+                        back()
+                    }
+                }
+                if (layer.node.group && layer.node.hasMask) PaintingGroupMaskHint()
+            }
+        }
         val toggleLock = { edit(LayerEdit.Lock(index, !layer.locked)) }
         val canDelete = enabled && doc.canDelete(index)
         if (layer.node.group) {
@@ -865,6 +877,7 @@ private fun StudioLayerDetails(
                 delete = remove,
                 merge = { edit(LayerEdit.Node(index, NodeAction.FlattenGroup)); back() },
                 toggleLock = toggleLock,
+                mask = maskAction,
                 extra = {
                     hierarchy()
                     selection()
@@ -884,12 +897,7 @@ private fun StudioLayerDetails(
                 },
                 rename = rename,
             )
-            if (layer.supportsTransparencyMask) {
-                PaintingMaskAction(layer.node.hasMask, unlocked) {
-                    edit(LayerEdit.Node(index, if (layer.node.hasMask) NodeAction.SelectMask else NodeAction.AddMask))
-                    back()
-                }
-            }
+            maskAction()
             val canEditPixels = enabled && target.editable && !layer.targetAlphaLocked
             PaintingLayerOperations(
                 locked = layer.locked,
@@ -921,7 +929,7 @@ private fun StudioLayerDetails(
             toggleInherit = { edit(doc.toggleAlpha(index, LayerAlpha.Inherit)) },
         )
         if (layer.node.group) {
-            PaintingGroupPassThrough(layer.node.passThrough, unlocked) {
+            PaintingGroupPassThrough(layer.node.passThrough, unlocked, maskEnabled = layer.node.maskEnabled == true) {
                 if (!state.busy && state.document === doc) {
                     edit(LayerEdit.Node(index, NodeAction.SetPassThrough, if (layer.node.passThrough) 0 else 1))
                 }

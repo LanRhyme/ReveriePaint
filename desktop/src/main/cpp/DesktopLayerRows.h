@@ -45,7 +45,7 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
         if (layer.projectionParent >= 0) {
             const auto &parent = layers[layer.projectionParent];
             if (!parent.visible) continue;
-            if (parent.passThrough && parent.clipBase >= 0) {
+            if (parent.passesThrough() && parent.clipBase >= 0) {
                 stack = clipRow(parent.depth);
             } else {
                 auto &row = open[parent.depth];
@@ -103,8 +103,11 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
         } else if (layer.kind != LayerKind::Group) {
             draw(i, target);
         } else if (layer.depth < MaxDepth && open[layer.depth]) {
-            const Pixel *source = open[layer.depth];
+            Pixel *source = open[layer.depth];
             open[layer.depth] = nullptr;
+            // Modulate the isolated children before any blending or clipping.
+            // Reuse the live or sampled mask reader so edits preview on the group.
+            if (layer.hasVisibleMask()) draw(i, source);
             if (base) std::copy_n(source, count, target);
             else apply(layer, target, source);
         }

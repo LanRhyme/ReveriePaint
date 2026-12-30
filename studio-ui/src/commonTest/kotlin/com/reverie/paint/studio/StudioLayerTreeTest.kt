@@ -567,6 +567,43 @@ class StudioLayerTreeTest {
         }
     }
 
+    @Test fun mergeDownAcceptsEitherMaskButCannotDiscardProtectedPixelsOrDependencies() {
+        val state = StudioState()
+        val lower = item(10, 1).copy(node = LayerNode(depth = 1, maskEnabled = false))
+        val upper = item(11, 1).copy(node = LayerNode(depth = 1, maskEnabled = true))
+        val group = item(12, 0, LayerKind.Group).copy(node = LayerNode(LayerKind.Group, maskEnabled = true))
+        fun allowed(
+            bottom: StudioLayer = lower, top: StudioLayer = upper,
+            parent: StudioLayer = group, extra: StudioLayer? = null,
+        ): Boolean {
+            state.document = doc.copy(active = 1, layers = listOfNotNull(bottom, top, extra, parent))
+            return state.available(Command.MergeDown)
+        }
+        for (a in listOf(null, true, false)) for (b in listOf(null, true, false)) {
+            val bottom = lower.copy(node = lower.node.copy(maskEnabled = a))
+            val top = upper.copy(node = upper.node.copy(maskEnabled = b))
+            assertTrue(allowed(bottom, top), "lower=$a upper=$b")
+        }
+        assertTrue(allowed(top = upper.copy(isReference = true)))
+        assertFalse(allowed(parent = group.copy(locked = true)))
+        assertFalse(allowed(parent = group.copy(visible = false)))
+        assertFalse(allowed(extra = upper.copy(id = 13, node = upper.node.copy(alpha = LayerAlpha.Clip))))
+        for (index in 0..1) {
+            assertFalse(allowed(extra = item(13, 1, LayerKind.Clone, index)))
+            val row = if (index == 0) lower else upper
+            val protected = listOf(
+                row.copy(node = row.node.copy(maskSelected = true)), row.copy(node = row.node.copy(maskLocked = true)),
+                row.copy(node = row.node.copy(alpha = LayerAlpha.Inherit)), row.copy(blend = LayerMode.Multiply),
+                row.copy(locked = true), row.copy(alphaLocked = true), row.copy(visible = false),
+            )
+            for (layer in protected) {
+                assertFalse(if (index == 0) allowed(bottom = layer) else allowed(top = layer), layer.toString())
+            }
+        }
+        state.document = doc.copy(active = 1, layers = listOf(item(1, 0).copy(isBackground = true), item(2, 0)))
+        assertFalse(state.available(Command.MergeDown))
+    }
+
     @Test
     fun maskSelectionSeparatesPaintAlphaLocksAndDisablesUnsafeCommands() {
         val state = StudioState()

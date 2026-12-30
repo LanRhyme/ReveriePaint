@@ -97,7 +97,7 @@ internal fun ZipOutputStream.writeMimeType(type: String) {
 }
 
 /** Check paths and duplicates before any codec looks up an entry by name. */
-internal fun ZipFile.checkedFileNames(maxEntries: Int): Set<String> {
+internal fun ZipFile.checkedFileNames(maxEntries: Int, kra: Boolean = false): Set<String> {
     if (size() > maxEntries) fail(ProjectIssue.LIMIT)
     val files = mutableSetOf<String>()
     for (entry in entries()) {
@@ -106,7 +106,11 @@ internal fun ZipFile.checkedFileNames(maxEntries: Int): Set<String> {
             continue
         }
         val name = entry.name
-        valid(name.length in 1..256 && '\\' !in name && ':' !in name)
+        valid(name.length in 1..256 && '\\' !in name)
+        // Only this literal Krita metadata suffix contains a colon. Check the full directory
+        // prefix as usual. No archive entry is ever extracted to a filesystem path.
+        val checked = if (kra) name.removeSuffix("/annotations/$KRA_PSD_LAYER_STATE") else name
+        valid(':' !in checked)
         valid(name.split('/').none { it == "." || it == ".." || it.isEmpty() })
         valid(files.add(name))
     }

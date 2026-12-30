@@ -20,25 +20,32 @@ fun ProjectArchiveCodec.openKra(file: File): ZipFile = openBoundedZip(file, kraE
 fun ProjectArchiveCodec.readKraManifest(zip: ZipFile): RasterProject = inspectKra(zip).project
 
 private fun ProjectArchiveCodec.inspectKra(zip: ZipFile): KraManifest {
-    val names = zip.checkedFileNames(kraEntryLimit)
+    val names = zip.checkedFileNames(kraEntryLimit, kra = true)
     val mime = zip.getEntry("mimetype") ?: fail(ProjectIssue.DAMAGED)
     // Some Krita 2 templates leave the MIME entry empty. The IMAGE type is checked in all cases.
     if (mime.size != 0L) valid(zip.readEntry("mimetype", 64).decodeToString() == "application/x-krita")
-    val (project, selectionSources) = readKraManifest(zip.readEntry("maindoc.xml"), limits, xml)
+    val manifest = readKraManifest(zip.readEntry("maindoc.xml"), limits, xml)
+    val project = manifest.project
     limits.validate(project.document)
     val root = project.kraRoot
     val allowed = mutableSetOf(
         "mimetype", "maindoc.xml", "documentinfo.xml", "preview.png", "mergedimage.png",
         "$root/annotations/icc", "$root/animation/index.xml",
     )
+    if (manifest.hasPsdLayerState) {
+        val state = "$root/annotations/$KRA_PSD_LAYER_STATE"
+        valid(zip.readEntry(state, 2).size == 2)
+        allowed.add(state)
+    }
     val layers = project.document.layers.toMutableList()
     for ((index, source) in project.sources.withIndex()) {
         val path = source.path
-        if (path.isEmpty()) continue
-        valid(path in names && "$path.defaultpixel" in names)
-        allowed.add(path)
-        allowed.add("$path.defaultpixel")
-        allowed.add("$path.icc")
+        if (path.isNotEmpty()) {
+            valid(path in names && "$path.defaultpixel" in names)
+            allowed.add(path)
+            allowed.add("$path.defaultpixel")
+            allowed.add("$path.icc")
+        }
         source.maskPath?.let { mask ->
             valid(mask in names)
             allowed.add(mask)
@@ -54,14 +61,14 @@ private fun ProjectArchiveCodec.inspectKra(zip: ZipFile): KraManifest {
             }
         }
     }
-    for (source in selectionSources) {
+    for (source in manifest.selectionSources) {
         valid(source.path in names && "${source.path}.defaultpixel" in names)
         allowed.add(source.path)
         allowed.add("${source.path}.defaultpixel")
     }
     // In particular, never reduce keyframed channels or orphaned masks to the first frame.
     supported(allowed.containsAll(names))
-    return KraManifest(project.copy(document = project.document.copy(layers = layers)), selectionSources)
+    return manifest.copy(project = project.copy(document = project.document.copy(layers = layers)))
 }
 
 /** Import-only. Complete every layer and close the archive before a host can install the document. */
@@ -73,16 +80,16 @@ fun ProjectArchiveCodec.readKra(file: File, beforeTransfer: (RasterDocument) -> 
         zip.checkKraProfile(project.kraRoot + "/annotations/icc")
         val masks = arrayOfNulls<IntArray>(doc.layers.size)
         val pixels = Array(doc.layers.size) { index ->
-            if (!doc.layers[index].node.paint) return@Array IntArray(0)
             val source = project.sources[index]
-            zip.checkKraProfile(source.path + ".icc")
-            val pixel = zip.readEntry(source.path + ".defaultpixel", 4)
-            valid(pixel.size == 4)
-            val default = ByteBuffer.wrap(pixel).order(ByteOrder.LITTLE_ENDIAN).int
             source.maskPath?.let { path ->
                 val background = if (doc.layers[index].node.maskDefaultBlack) 0xff000000.toInt() else -1
                 masks[index] = zip.readDevice(doc, path, source.maskX, source.maskY, background, KraDevice.Alpha8)
             }
+            if (!doc.layers[index].node.paint) return@Array IntArray(0)
+            zip.checkKraProfile(source.path + ".icc")
+            val pixel = zip.readEntry(source.path + ".defaultpixel", 4)
+            valid(pixel.size == 4)
+            val default = ByteBuffer.wrap(pixel).order(ByteOrder.LITTLE_ENDIAN).int
             zip.readDevice(doc, source.path, source.x, source.y, default, KraDevice.Paint)
         }
         val selections = Array(selectionSources.size) { index ->

@@ -48,6 +48,63 @@ class PsdTreeTest {
         }
     }
 
+    @Test fun nestedPaintAndFolderMasksConsumeSeparatePlanesWithoutReadingGroupPixels() {
+        for (enabled in listOf(true, false)) for (black in listOf(true, false)) {
+            val masked = folder.node.copy(maskEnabled = enabled, maskDefaultBlack = black, depth = 1)
+            val inner = folder.copy(node = masked, blendMode = "multiply")
+            val doc = RasterDocument(2, 2, listOf(layers[1], inner, folder, paint), 1)
+            file.outputStream().use { out ->
+                writePsd(out, limits, doc, readLayer = { index, pixels ->
+                    assertTrue(index == 0 || index == 3)
+                    pixels.fill(index)
+                }, render = { it.fill(-1) }, readMask = { index, pixels ->
+                    assertTrue(index == 0 || index == 1)
+                    if (index == 0) pixels.fill(-1) else gray.copyInto(pixels)
+                })
+            }
+            val restored = readPsd(file, limits) { assertEquals(doc, it) }
+            assertTrue(restored.pixels[1].isEmpty())
+            assertContentEquals(IntArray(4) { 3 }, restored.pixels[3])
+            val masks = assertNotNull(restored.masks)
+            assertContentEquals(IntArray(4) { -1 }, masks[0])
+            assertContentEquals(gray, masks[1])
+            assertNull(masks[2])
+            assertFailsWith<ProjectFormatException> {
+                readPsd(file, limits.copy(maxLayers = 5)) { error("mask omitted from budget") }
+            }
+        }
+    }
+
+    @Test fun deepestEmptyFolderMayOwnAMaskWithoutADeeperPaintDevice() {
+        val depth = LayerNode.MAX_DEPTH
+        val tree = listOf(paint) + (depth downTo 0).map { level ->
+            folder.copy(node = folder.node.copy(depth = level, maskEnabled = true.takeIf { level == depth }))
+        }
+        val doc = RasterDocument(2, 2, tree, 1)
+        val bounds = limits.copy(maxLayers = doc.planeCount)
+        file.outputStream().use { out ->
+            writePsd(out, bounds, doc, { _, pixels -> pixels.fill(-1) }, { it.fill(-1) },
+                readMask = { index, pixels -> assertEquals(1, index); gray.copyInto(pixels) })
+        }
+        val restored = readPsd(file, bounds) {}
+        assertEquals(doc, restored.document)
+        assertContentEquals(gray, restored.masks!![1])
+    }
+
+    @Test fun unsafeFolderMaskPropertiesAreRejectedBeforeStreaming() {
+        val mask = folder.node.copy(maskEnabled = true)
+        for (node in listOf(mask.copy(passThrough = true), mask.copy(maskEnabled = false, passThrough = true),
+            mask.copy(maskName = "Edge"), mask.copy(maskLocked = true), mask.copy(maskOpacity = 254))) {
+            val doc = RasterDocument(2, 2, listOf(paint, folder.copy(node = node, opacity = 255)), 1)
+            val output = ByteArrayOutputStream()
+            assertFailsWith<ProjectFormatException> {
+                writePsd(output, limits, doc, { _, _ -> error("read") }, { error("render") },
+                    readMask = { _, _ -> error("read mask") })
+            }
+            assertEquals(0, output.size())
+        }
+    }
+
     @Test fun passThroughUsesTheFolderDividerAndKeepsPaintRecordsNormal() {
         val pass = folder.copy(opacity = 255, node = folder.node.copy(passThrough = true))
         val doc = RasterDocument(2, 2, listOf(paint, paint.copy(node = LayerNode(depth = 1)), pass), 2)

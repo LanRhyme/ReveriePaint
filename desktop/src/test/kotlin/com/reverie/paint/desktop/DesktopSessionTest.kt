@@ -3191,6 +3191,116 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun mergeDownUsesTheDisplayedMasksAndNeverFollowsAQueuedMaskFocusChange() {
+        event { session.create(40, 40, transparent = true) }
+        waitForIo()
+        fun paint(index: Int, color: Color, hole: Float) {
+            edit {
+                // Fill the entire plane, including the transparent hole in the masked layer below.
+                state.sampling.fill = state.sampling.fill.copy(sampleLayers = LayerSampling.CURRENT)
+                state.color = color
+                down(2f, 2f, 1f, StudioTool.Fill)
+                up()
+            }
+            edit { layer(LayerEdit.Node(index, NodeAction.AddMask)) }
+            edit {
+                state.color = Color.Black
+                state.diameter = 10f
+                down(hole, 20f, 1f, StudioTool.Brush)
+                up()
+            }
+            edit { layer(LayerEdit.Select(index)) }
+        }
+        paint(0, Color.Blue, 10f)
+        edit { command(Command.AddLayer) }
+        paint(1, Color.Red, 30f)
+        assertEquals(Color.Red.toArgb(), pixel(10, 20))
+        assertEquals(Color.Blue.toArgb(), pixel(30, 20))
+        assertTrue(state.available(Command.MergeDown))
+        val lower = state.document.layers[0].id
+        val before = undoCount()
+        event {
+            session.layer(LayerEdit.Node(1, NodeAction.SelectMask))
+            session.command(Command.MergeDown)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertTrue(state.document.current!!.node.maskSelected)
+        assertFalse(state.available(Command.MergeDown))
+        assertEquals(before, undoCount())
+        edit { layer(LayerEdit.Select(1)) }
+        event { session.command(Command.MergeDown) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(before + 1, undoCount())
+        assertEquals(lower, state.document.layers.single().id)
+        assertFalse(state.document.current!!.node.hasMask)
+        assertEquals(Color.Red.toArgb(), pixel(10, 20))
+        assertEquals(Color.Blue.toArgb(), pixel(30, 20))
+        edit { command(Command.Undo) }
+        assertEquals(2, state.document.layers.size)
+        assertTrue(state.document.layers.all { it.node.hasMask && it.maskPreview != null })
+        edit { command(Command.Redo) }
+        assertEquals(Color.Red.toArgb(), pixel(10, 20))
+        assertEquals(Color.Blue.toArgb(), pixel(30, 20))
+    }
+
+    @Test
+    fun groupMaskBrushTargetsOnlyTheGroupMaskAndReopensWithItsOwnThumbnailAndHistory() {
+        event { session.create(40, 40, transparent = true) }
+        waitForIo()
+        val red = Color.Red.toArgb()
+        edit { layer(LayerEdit.Node(0, NodeAction.AddFill, red, "Ink")) }
+        edit { layer(LayerEdit.Node(1, NodeAction.Group, name = "Mix")) }
+        fun group() = assertNotNull(state.document.current).also { assertTrue(it.node.group) }
+        assertFalse(state.document.editable)
+        edit { layer(LayerEdit.Node(2, NodeAction.AddMask)) }
+        assertTrue(group().node.maskSelected)
+        assertTrue(state.document.editable)
+        assertFalse(state.available(Command.ApplyMask))
+        edit {
+            state.color = Color.Black
+            state.diameter = 12f
+            down(20f, 20f, 1f, StudioTool.Brush)
+            up()
+        }
+        fun checkMask() {
+            assertEquals(0, pixel(20, 20))
+            assertEquals(red, pixel(2, 2))
+            assertTrue(group().node.maskSelected)
+            assertEquals(Color.Black.toArgb(), assertNotNull(group().maskPreview).toPixelMap()[32, 32].toArgb())
+            assertEquals(red, assertNotNull(state.document.layers[1].preview).toPixelMap()[32, 32].toArgb())
+        }
+        checkMask()
+        comp(CompEdit.Capture("Masked", true))
+        val id = assertNotNull(group().node.maskUuid)
+        edit { layer(LayerEdit.Node(2, NodeAction.EnableMask, 0)) }
+        assertFalse(state.document.editable)
+        assertEquals(red, pixel(20, 20))
+        comp(CompEdit.Apply(state.layerComps.items.single()))
+        checkMask()
+        val file = File(directory, "group.ora")
+        event { session.save(file) }
+        waitForIo()
+        assertNull(session.error)
+        event { session.open(file) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(id, group().node.maskUuid)
+        checkMask()
+        edit { layer(LayerEdit.Node(2, NodeAction.RemoveMask)) }
+        assertFalse(group().node.hasMask)
+        assertFalse(state.document.editable)
+        assertEquals(red, pixel(20, 20))
+        edit { command(Command.Undo) }
+        checkMask()
+        assertFalse(state.document.modified)
+        edit { layer(LayerEdit.Select(2)) }
+        assertFalse(state.document.editable)
+        assertFalse(group().node.maskSelected)
+    }
+
+    @Test
     fun pairedMaskSelectionRoutesPaintingAndAnInactiveDrawerStillTargetsItsOwnLayer() {
         event { session.create(24, 16, transparent = true) }
         waitForIo()

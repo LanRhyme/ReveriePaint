@@ -556,10 +556,9 @@ bool DesktopRaster::editable(int index, bool requireVisible) const
 {
     if (!hasLayer(index) || painting()) return false;
     const auto &layer = m_current.layers[index];
-    return !layer.background && layer.supportsPixelEdits() &&
-           (!layer.textJson || layer.maskSelected) &&
-           (!layer.maskSelected || (layer.mask && !layer.maskLocked && (!requireVisible || layer.maskEnabled))) &&
-           m_current.unlocked(index, requireVisible);
+    if (layer.background || !m_current.unlocked(index, requireVisible)) return false;
+    if (layer.maskSelected) return layer.mask && !layer.maskLocked && (!requireVisible || layer.maskEnabled);
+    return layer.supportsPixelEdits() && !layer.textJson;
 }
 
 bool DesktopRaster::canEditWholeLayer(int index) const
@@ -844,6 +843,8 @@ void DesktopRaster::compositeLayer(const Layer &layer, int left, int right, int 
 {
     const int row = y * m_current.width;
     if (!layer.visible || layer.opacity == 0) return;
+    // For a group, out is its isolated projection. Only apply the mask here.
+    const bool group = layer.kind == LayerKind::Group;
     const Raster *source = layer.image.get();
     const Raster *mask = layer.maskEnabled ? layer.mask.get() : nullptr;
     const auto &active = m_current.layers[m_current.active];
@@ -854,7 +855,7 @@ void DesktopRaster::compositeLayer(const Layer &layer, int left, int right, int 
     }
     const bool warp = live && m_brush == Liquify;
     for (int x = left; x < right;) {
-        const Pixel *src = source->span(x, y);
+        const Pixel *src = group ? out + (x - left) : source->span(x, y);
         const int end = std::min(right, x + Raster::Side - x % Raster::Side);
         Pixel warped[Raster::Side];
         const Pixel *coverage = mask ? mask->span(x, y) : nullptr;
@@ -874,7 +875,9 @@ void DesktopRaster::compositeLayer(const Layer &layer, int left, int right, int 
                     target = selectionBlend(target, painted, amount);
                 }
                 if (mask) color = Layer::masked(color, factor);
-                if (color >> 24) {
+                if (group) {
+                    out[column - left] = color;
+                } else if (color >> 24) {
                     out[column - left] = layer.clipEnd >= 0
                         ? color : layerPixel(out[column - left], color, layer);
                 }

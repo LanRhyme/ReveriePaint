@@ -6,4 +6,6 @@
     <string name="layer_op_lock_group">鎖定圖層組</string>
     <string name="layer_op_pass_through">穿透混合模式 (Pass-through)</string>
     <string name="layer_pass_through_hint">群組內的圖層可以與群組下方的圖層混合。合併此群組前，請先關閉穿透</string>
+    <string name="layer_group_mask_hint">含蒙版的群組無法合併或取消群組</string>
+    <string name="layer_pass_through_mask_hint">啟用蒙版時，群組內的圖層會單獨合成。停用蒙版後自動恢復穿透</string>
 </resources>

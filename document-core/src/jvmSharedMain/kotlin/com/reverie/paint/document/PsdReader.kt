@@ -77,10 +77,9 @@ private fun RandomAccessFile.readDocument(
     val masks = if (records.any { it.mask != null }) arrayOfNulls<IntArray>(pixels.size) else null
     var index = 0
     for (record in records) {
-        if (record.divider != 0) {
-            // Group records must never discard pixel payloads.
+        if (record.divider == 3) {
+            // Only the bounding marker lacks a logical layer slot.
             for (channel in record.channels) readRows(filePointer + channel.length, 0, 0, null)
-            if (record.divider != 3) index++
         } else {
             pixels[index] = readLayer(record, width, height, masks, index)
             index++
@@ -168,7 +167,9 @@ private fun layerTree(width: Int, height: Int, records: List<Record>, activeReco
     for ((index, record) in records.withIndex()) {
         when (record.divider) {
             3 -> {
-                if (++depth > LayerNode.MAX_DEPTH) fail(ProjectIssue.LIMIT)
+                // At maximum layer depth an empty folder may still own a mask. It has
+                // one more bounding marker, but no layer at that temporary depth.
+                if (++depth > LayerNode.MAX_DEPTH + 1) fail(ProjectIssue.LIMIT)
                 continue
             }
             1, 2 -> valid(--depth >= 0)
@@ -309,15 +310,17 @@ private fun RandomAccessFile.readRecord(end: Long, width: Int, height: Int, maxN
     if (divider == 0) {
         supported(flags and 16 == 0)
     } else {
-        supported(bounds.width == 0 && mask == null && !alphaLocked)
-        if (divider == 3) supported(label == 0 && protection == 0)
+        supported(bounds.width == 0 && !alphaLocked)
+        // Folder RGB and alpha have only compression words. Channel -2 uses its own bounds.
+        supported(channels.all { it.shift == MASK_CHANNEL || it.length == 2 })
+        if (divider == 3) supported(mask == null && label == 0 && protection == 0)
     }
     // Accept the folder key in either location, never on paint or bounding records. A non-default
     // opacity can change the rendered PSD even though the Android pass-through model ignores it.
     val passThrough = blendKey == "pass"
     if (recordKey == "pass") supported(passThrough)
     val blend = if (passThrough) {
-        supported(divider in 1..2 && opacity == 255 && (recordKey == "norm" || recordKey == "pass"))
+        supported(divider in 1..2 && mask == null && opacity == 255 && (recordKey == "norm" || recordKey == "pass"))
         "normal"
     } else psdBlends[blendKey] ?: fail(ProjectIssue.FEATURES)
     val node = LayerNode(
@@ -331,7 +334,7 @@ private fun RandomAccessFile.readRecord(end: Long, width: Int, height: Int, maxN
 private fun RandomAccessFile.readLayer(
     record: Record, width: Int, height: Int, masks: Array<IntArray?>?, index: Int,
 ): IntArray {
-    val pixels = IntArray(width * height)
+    val pixels = if (record.divider == 0) IntArray(width * height) else IntArray(0)
     val bounds = record.bounds
     if (record.channels.none { it.shift == 24 }) {
         for (y in bounds.y until bounds.y + bounds.height) {

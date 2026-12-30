@@ -27,23 +27,34 @@ internal class RevpTree(root: Element, limit: Int) {
             return nodes.lastIndex
         }
 
-        fun visit(parent: Element, depth: Int) {
-            for (node in parent.children("paintlayer", limit, ADJUSTMENT_TAG, GENERATOR_TAG, GROUP_TAG, CLONE_TAG)) {
+        fun attach(mask: Element, host: Int, depth: Int) {
+            // The reserved paper cannot own masks. Only paint layers can host local selections.
+            supported(host > 0)
+            mask.children()
+            val row = append(mask, depth)
+            maskHosts[row] = host
+            if (mask.tagName == MASK_TAG) {
+                supported(transparencyByHost.put(host, row) == null)
+            } else {
+                selectionRows.add(row)
+            }
+        }
+
+        fun visit(parent: Element, depth: Int, group: Int? = null) {
+            val children = parent.children("paintlayer", limit, ADJUSTMENT_TAG, GENERATOR_TAG, GROUP_TAG, CLONE_TAG, MASK_TAG)
+            for (node in children) {
+                // Android may interleave the group's mask with its layers. It consumes a physical
+                // row, but not a level of the desktop layer tree, even at maximum group depth.
+                if (node.tagName == MASK_TAG) {
+                    attach(node, group ?: fail(ProjectIssue.FEATURES), depth)
+                    continue
+                }
                 if (depth > LayerNode.MAX_DEPTH) fail(ProjectIssue.LIMIT)
                 val index = append(node, depth)
                 when (node.tagName) {
-                    GROUP_TAG -> visit(node, depth + 1)
+                    GROUP_TAG -> visit(node, depth + 1, index)
                     "paintlayer" -> for (mask in node.children(MASK_TAG, MAX_STORED_SELECTIONS + 1, SELECTION_TAG)) {
-                        // Sibling masks and masks on the reserved paper have no unambiguous desktop host.
-                        supported(index > 0)
-                        mask.children()
-                        val row = append(mask, depth + 1)
-                        maskHosts[row] = index
-                        if (mask.tagName == MASK_TAG) {
-                            supported(transparencyByHost.put(index, row) == null)
-                        } else {
-                            selectionRows.add(row)
-                        }
+                        attach(mask, index, depth + 1)
                     }
                     else -> node.children()
                 }

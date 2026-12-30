@@ -215,6 +215,7 @@ object ReverieCoreBridge {
             }
             if (layer.node.depth !in 0..LayerNode.MAX_DEPTH || layer.opacity !in 0..255 || mode < 0) return false
             if (layer.node.passThrough && !layer.node.group) return false
+            if (layer.node.hasMask && !layer.node.supportsTransparencyMask) return false
             if (layer.colorLabel !in 0..8 || layer.node.maskOpacity !in 0..255) return false
             if (!layer.node.hasMask &&
                 (layer.node.maskLocked || layer.node.maskDefaultBlack || layer.node.maskOpacity != 255 ||

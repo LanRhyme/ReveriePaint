@@ -44,7 +44,7 @@ enum class LayerBlend(val id: String, internal val ora: String, val psd: String?
         (!node.passThrough || node.group && this == Normal && opacity == 255) &&
             psd != null && psdColorLabel(colorLabel) != null && (node.paint || node.group) &&
             node.alpha == LayerAlpha.Normal && !node.hasText &&
-            (!node.hasMask || node.paint && !node.maskLocked && node.maskName.isEmpty() && node.maskOpacity == 255)
+            (!node.hasMask || !node.passThrough && !node.maskLocked && node.maskName.isEmpty() && node.maskOpacity == 255)
 
     companion object {
         val portable: List<LayerBlend> = entries
@@ -57,7 +57,8 @@ enum class LayerBlend(val id: String, internal val ora: String, val psd: String?
  * Android assumes white outside a mask and Krita 5.2 ignores the mask opacity attribute. */
 fun LayerBlend.canWriteKra(node: LayerNode): Boolean =
     (node.paint || node.group || node.kind == LayerKind.Clone) && !node.hasText && node.alpha != LayerAlpha.Clip &&
-        !node.maskDefaultBlack && node.maskOpacity == 255 && (node.paint || !node.hasMask)
+        !node.maskDefaultBlack && node.maskOpacity == 255 &&
+        (!node.hasMask || node.paint || node.group && !node.passThrough)
 
 internal val compositeOps = LayerBlend.entries.associate { it.id to it.ora }
 internal val blendModes = LayerBlend.entries.associate { it.ora to it.id } +

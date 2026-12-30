@@ -183,7 +183,7 @@ bool DesktopRaster::selectFromLayer(int index, int mode)
             alpha[y * w + x] = uint8_t(layer.maskSelected ? Layer::coverage(row[x]) : row[x] >> 24);
         }
     };
-    if (layer.kind == LayerKind::Group) {
+    if (layer.kind == LayerKind::Group && !layer.maskSelected) {
         if (renderGroupRows(index, collect) < 0) return false;
     } else {
         Pixel row[MaxSide];

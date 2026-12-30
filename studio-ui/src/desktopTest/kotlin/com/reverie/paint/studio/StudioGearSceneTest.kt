@@ -102,6 +102,14 @@ class StudioGearSceneTest {
         assertEquals(withKra, formats(pass.copy(opacity = 254)))
         assertEquals(withKra, formats(pass.copy(blend = LayerMode.Multiply)))
         assertEquals(all, formats(group.copy(opacity = 154, blend = LayerMode.Multiply)))
+        for (enabled in listOf(true, false)) {
+            val mask = group.node.copy(maskEnabled = enabled)
+            assertEquals(all, formats(group.copy(node = mask)))
+            assertEquals(all - "kra", formats(group.copy(node = mask.copy(maskDefaultBlack = true))))
+            assertEquals(flat, formats(group.copy(node = mask.copy(maskOpacity = 180))))
+            assertEquals(flat, formats(group.copy(node = mask.copy(passThrough = true))))
+            assertEquals(flat, formats(group.copy(node = mask.copy(alpha = LayerAlpha.Clip))))
+        }
         assertEquals(flat, doc.copy(layers = listOf(group)).gearExportFormats().map { it.extension })
         for (extra in listOf(
             layer.copy(node = LayerNode(LayerKind.Clone, argument = 0)),

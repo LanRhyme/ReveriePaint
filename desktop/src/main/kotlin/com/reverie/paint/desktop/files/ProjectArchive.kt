@@ -196,7 +196,6 @@ private class LayerReader(private val zip: ZipFile, private val format: RasterFo
         for (index in cloneSources + layers.indices) {
             val layer = layers[index]
             val node = layer.node
-            if (!format.hasLayerPixels(node)) continue
             val source = project.sources[index]
             source.maskPath?.let { path ->
                 layerInput(path).use { input ->
@@ -214,6 +213,8 @@ private class LayerReader(private val zip: ZipFile, private val format: RasterFo
                     }
                 }
             }
+            // Groups have no bitmap of their own, but their masks still need decoding and validation.
+            if (!format.hasLayerPixels(node)) continue
             layerInput(source.path).use { input ->
                 // Desktop-authored REVP files can use a real, locked white layer as Android paper.
                 // Verify the declared background even when only checking an overwrite destination.
@@ -383,11 +384,12 @@ internal fun writeProject(
         zip.png(format.layerPath(0), image)
     }
     for (index in info.layers.indices) {
-        if (!format.hasLayerPixels(info.layers[index].node)) continue
-        if (index != 0 || !existingPaper) transfer(Core.readLayer(index, argb))
-        val row = physical?.get(index) ?: index
-        zip.png(format.layerPath(row), image)
         val node = info.layers[index].node
+        val row = physical?.get(index) ?: index
+        if (format.hasLayerPixels(node)) {
+            if (index != 0 || !existingPaper) transfer(Core.readLayer(index, argb))
+            zip.png(format.layerPath(row), image)
+        }
         if (!revp && node.kind == LayerKind.Pattern) zip.png(oraPatternPath(index), patternBitmap(index, info))
         if (node.hasMask) {
             transfer(Core.readLayer(index, argb, mask = true))

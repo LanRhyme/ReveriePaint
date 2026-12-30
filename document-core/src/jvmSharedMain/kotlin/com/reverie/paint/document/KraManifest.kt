@@ -30,7 +30,13 @@ private val kraMaskKeys = setOf(
 )
 
 /** Local selection devices follow the document selection order, independent of transparency masks. */
-internal data class KraManifest(val project: RasterProject, val selectionSources: List<LayerSource>)
+// Krita preserves the original PSD active layer index as a two-byte annotation.
+// It does not override Krita's own current selection when importing the KRA.
+internal const val KRA_PSD_LAYER_STATE = "PSD Resource Block: 1024"
+
+internal data class KraManifest(
+    val project: RasterProject, val selectionSources: List<LayerSource>, val hasPsdLayerState: Boolean,
+)
 
 private data class KraClone(val source: String, val projection: Boolean)
 
@@ -68,8 +74,8 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
     var count = 0
 
     // Like OpenRaster, KRA lists the top layer first. Emit children before their parent.
-    fun readStack(stack: Element, depth: Int) {
-        for (entry in stack.children("layer", limits.maxLayers).asReversed()) {
+    fun readStack(entries: List<Element>, depth: Int) {
+        for (entry in entries.asReversed()) {
             count++
             if (depth > LayerNode.MAX_DEPTH || !limits.fits(width, height, count)) fail(ProjectIssue.LIMIT)
             val kind = when (entry.getAttribute("nodetype")) {
@@ -79,9 +85,26 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
                 else -> fail(ProjectIssue.FEATURES)
             }
             val group = kind == LayerKind.Group
-            val masks = if (kind == LayerKind.Paint) entry.kraMasks() else emptyList()
+            // Android writes <layers> and <masks> as siblings. Krita puts a group mask
+            // directly among its children. Both layouts share one mask budget and validation.
+            val parts = when (kind) {
+                LayerKind.Group -> entry.children("layers", 2, "masks", "mask")
+                LayerKind.Paint -> entry.children("masks", 2, "mask")
+                else -> entry.children()
+            }
+            val children = if (group) {
+                val stack = parts.singleOrNull { it.tagName == "layers" } ?: fail(ProjectIssue.FEATURES)
+                stack.children("layer", limits.maxLayers, "mask")
+            } else emptyList()
+            val maskEntries = parts.filterNot { it.tagName == "layers" } + children.filter { it.tagName == "mask" }
+            val masks = maskEntries.kraMasks()
             val transparency = masks.filter { it.getAttribute("nodetype") == "transparencymask" }
             supported(transparency.size <= 1)
+            // Group selections have no desktop host. A mask can also suppress pass-through
+            // differently across renderers, so only import isolated masked groups from KRA.
+            if (group && masks.isNotEmpty()) {
+                supported(masks.size == transparency.size && !entry.kraFlag("passthrough"))
+            }
             val mask = transparency.singleOrNull()
             if (mask != null) {
                 count++
@@ -98,19 +121,15 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
             val y = entry.int("y", 0)
             if (kind == LayerKind.Clone) {
                 supported(x == 0 && y == 0)
-                entry.children()
                 val type = entry.getAttribute("clonetype")
                 supported(type == "0" || type == "1")
                 // A name alone is ambiguous, even across different groups.
                 supported(entry.hasAttribute("clonefromuuid"))
                 val id = canonicalLayerUuid(entry.getAttribute("clonefromuuid")) ?: fail(ProjectIssue.DAMAGED)
                 clones[layers.size] = KraClone(id, projection = type == "0")
-                sources.add(LayerSource(""))
             } else if (group) {
                 supported(x == 0 && y == 0)
-                val children = entry.children("layers").singleOrNull() ?: fail(ProjectIssue.FEATURES)
-                readStack(children, depth + 1)
-                sources.add(LayerSource(""))
+                readStack(children.filter { it.tagName == "layer" }, depth + 1)
             } else {
                 for (selection in masks) {
                     if (selection === mask) continue
@@ -122,11 +141,12 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
                     selections.add(RasterSelection(id, selection.getAttribute("name"), layers.size))
                     selectionSources.add(LayerSource(path, selection.int("x", 0), selection.int("y", 0)))
                 }
-                sources.add(LayerSource(
-                    "$directory/layers/$file", x, y, mask?.let(::maskPath),
-                    maskX = mask?.int("x", 0) ?: 0, maskY = mask?.int("y", 0) ?: 0,
-                ))
             }
+            val path = if (kind == LayerKind.Paint) "$directory/layers/$file" else ""
+            sources.add(LayerSource(
+                path, x, y, mask?.let(::maskPath),
+                maskX = mask?.int("x", 0) ?: 0, maskY = mask?.int("y", 0) ?: 0,
+            ))
             val hostSelected = entry.kraFlag("selected")
             val selectedMasks = masks.count { it.kraFlag("selected") }
             if (hostSelected || selectedMasks > 0) {
@@ -137,7 +157,9 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
         }
     }
 
-    readStack(image.kraLayers(), 0)
+    val sections = image.kraSections()
+    val stack = sections.singleOrNull { it.tagName == "layers" } ?: fail(ProjectIssue.DAMAGED)
+    readStack(stack.children("layer", limits.maxLayers), 0)
     valid(layers.isNotEmpty())
     // A clone may precede its source in the bottom-first transfer. Resolve only after reading the tree.
     if (clones.isNotEmpty()) {
@@ -158,7 +180,7 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
     supported(layers.any { it.node.paint })
     val document = RasterDocument(width, height, layers, selected ?: layers.lastIndex, selections)
     val project = RasterProject(document, sources, editable = false, metadata = RasterMetadata(dpi = image.kraDpi()))
-    return KraManifest(project, selectionSources)
+    return KraManifest(project, selectionSources, sections.any { it.tagName == "Annotations" })
 }
 
 /** Remove only the known prolog. The shared XML parser continues to forbid DTDs and external resources. */
@@ -189,15 +211,21 @@ private fun ManifestXml.kraRoot(bytes: ByteArray): Element {
     }
 }
 
-private fun Element.kraLayers(): Element {
+private fun Element.kraSections(): List<Element> {
     val sections = children(
         "layers", 12, "ProjectionBackgroundColor", "GlobalAssistantsColor", "MirrorAxis",
-        "ColorHistory", "Palettes", "resources", "animation",
+        "ColorHistory", "Palettes", "resources", "animation", "Annotations",
     )
     valid(sections.distinctBy { it.tagName }.size == sections.size)
     for (section in sections) when (section.tagName) {
         // Krita writes playback preferences even for a static document. Animated layers have keyframes.
         "animation" -> section.children("framerate", 3, "range", "currentTime")
+        "Annotations" -> {
+            val entry = section.children("Annotation").singleOrNull() ?: fail(ProjectIssue.FEATURES)
+            supported(section.attributes.length == 0 && entry.onlyAttributes(setOf("type", "description")))
+            supported(entry.getAttribute("type") == KRA_PSD_LAYER_STATE)
+            entry.children()
+        }
         "ProjectionBackgroundColor" -> {
             val encoded = section.getAttribute("ColorData")
             valid(encoded.length == 8)
@@ -210,14 +238,13 @@ private fun Element.kraLayers(): Element {
             supported(pixel[3].toInt() == 0)
         }
     }
-    return sections.singleOrNull { it.tagName == "layers" } ?: fail(ProjectIssue.DAMAGED)
+    return sections
 }
 
 /** Android and modern Krita wrap masks in <masks>. Older documents may attach a mask directly. */
-private fun Element.kraMasks(): List<Element> {
-    val children = children("masks", 2, "mask")
-    if (children.isEmpty()) return emptyList()
-    val child = children.singleOrNull() ?: fail(ProjectIssue.FEATURES)
+private fun List<Element>.kraMasks(): List<Element> {
+    if (isEmpty()) return emptyList()
+    val child = singleOrNull() ?: fail(ProjectIssue.FEATURES)
     val masks = if (child.tagName == "mask") listOf(child) else child.children("mask", MAX_STORED_SELECTIONS + 1)
     valid(masks.isNotEmpty())
     for (mask in masks) {
