@@ -57,6 +57,7 @@ internal sealed interface Modal {
     data object New : Modal
     data class SaveTemplate(val dpi: Int) : Modal
     data class Properties(val metadata: RasterMetadata) : Modal
+    class Panels(val editor: DesktopPanels) : Modal
     class Memory(val history: DesktopHistory.Snapshot) : Modal
     data object Crop : Modal
     data object Onion : Modal
@@ -508,6 +509,7 @@ internal class DesktopController(
             Command.Open -> choose(command) { open(it) }
             Command.Recent -> modal = Modal.Recent
             Command.Properties -> session.properties { modal = Modal.Properties(it) }
+            Command.ComicPanels -> session.panels { modal = Modal.Panels(it) }
             Command.ImportLayer -> choose(command) { modal = Modal.ImportLayer(it) }
             Command.Animation, Command.PlayPause -> if (state.animation.timeline != null) {
                 session.previewTimeline { modal = Modal.Playback(it, command == Command.PlayPause) }

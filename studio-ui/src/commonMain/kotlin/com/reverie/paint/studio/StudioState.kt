@@ -250,6 +250,7 @@ enum class Command(
     NextFrame("anim_next_frame", Res.string.flipbook_next, "."),
     OnionSkin("anim_onion", Res.string.onion_toggle),
     OnionSettings("onion_settings", Res.string.onion_settings),
+    ComicPanels("tool_panel", Res.string.panel_tool_title),
     Guides("panel_drawing_guide", Res.string.guide_title),
     GuideLines("guide_show", Res.string.shortcut_def_guide_show),
     SymmetryGuide("guide_symmetry", Res.string.shortcut_def_guide_symmetry),
@@ -1052,6 +1053,7 @@ class StudioState(internal val rasterLimits: RasterLimits? = null) {
         }
         Command.Cut -> document.editable && document.current?.targetAlphaLocked == false
         Command.Tone -> document.editable
+        Command.ComicPanels -> document.layers.isNotEmpty() && !onboarding.active
         Command.AddLayer, Command.ImportLayer -> hasLayerRoom && document.canInsertAt(document.active)
         Command.Paste -> document.current != null && (hasLayerRoom || document.canPasteInPlace)
         Command.Duplicate -> canDuplicateLayer(document.active)

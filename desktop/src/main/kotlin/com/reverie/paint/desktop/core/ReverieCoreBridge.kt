@@ -25,6 +25,7 @@ import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.LayerStroke
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.MAX_MANIFEST_BYTES
+import com.reverie.paint.document.PanelMetadata
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.AudioClip
 import com.reverie.paint.document.RasterAudioClip
@@ -151,6 +152,7 @@ object ReverieCoreBridge {
     private const val HAS_TEXT = 1L shl 37
     private const val MASK_DEFAULT_BLACK = 1L shl 38
     private const val PASS_THROUGH = 1L shl 47
+    private const val HAS_PANEL = 1L shl 48
     private const val MASK_TRANSPARENCY_SHIFT = 39 // Zero in older snapshots means opacity 255.
 
     private fun blendIndex(mode: String) = LayerBlend.fromId(mode)?.ordinal ?: -1
@@ -625,7 +627,7 @@ object ReverieCoreBridge {
                 return false
             }
             if (layer.node.depth !in 0..LayerNode.MAX_DEPTH || layer.opacity !in 0..255 || mode < 0) return false
-            if (layer.node.passThrough && !layer.node.group) return false
+            if ((layer.node.passThrough || layer.node.panelJson != null) && !layer.node.group) return false
             if (layer.node.stroke != null && (!layer.node.paint || layer.isBackground || layer.node.hasText)) {
                 return false
             }
@@ -651,6 +653,9 @@ object ReverieCoreBridge {
                 ((255L - layer.node.maskOpacity) shl MASK_TRANSPARENCY_SHIFT)
         }
         val textLayers = try {
+            if (layers.any { it.node.panelJson != null }) {
+                PanelMetadata.validateGroups(layers.mapNotNull { it.node.panelJson })
+            }
             val ids = mutableSetOf<String>()
             Array(layers.size) { index ->
                 val layer = layers[index]
@@ -662,7 +667,7 @@ object ReverieCoreBridge {
         } catch (_: IllegalArgumentException) {
             return false
         }
-        return uploadStyledLayers(
+        return uploadLayerTree(
             width, height, Array(layers.size) { layers[it].name }, flags, pixels, active,
             IntArray(layers.size) { layers[it].node.argument }, masks,
             if (layers.none { it.node.mapping != null }) null else Array(layers.size) {
@@ -679,16 +684,17 @@ object ReverieCoreBridge {
                 else layer.uuid ?: if (layer.isReference) java.util.UUID.randomUUID().toString() else ""
             },
             Array(layers.size) { layers[it].node.maskName }, textLayers,
+            Array(layers.size) { layers[it].node.panelJson.orEmpty() },
             LongArray(layers.size) { layers[it].node.stroke?.packet() ?: 0L },
             IntArray(selections.size) { selections[it].hostIndex ?: -1 }, timeline,
         )
     }
 
-    private external fun uploadStyledLayers(
+    private external fun uploadLayerTree(
         width: Int, height: Int, names: Array<String>, flags: LongArray, pixels: Array<IntArray>, active: Int,
         arguments: IntArray, masks: Array<IntArray?>?, mappings: Array<IntArray?>?,
         selectionLabels: Array<String>, selectionMasks: Array<ByteArray>, uuids: Array<String>,
-        maskNames: Array<String>, textLayers: Array<String>, strokeStyles: LongArray,
+        maskNames: Array<String>, textLayers: Array<String>, groups: Array<String>, strokeStyles: LongArray,
         selectionHosts: IntArray, timeline: Boolean,
     ): Boolean
 
@@ -756,6 +762,7 @@ object ReverieCoreBridge {
                     maskSelected = flags and MASK_SELECTED != 0, mapping = mapping,
                     maskLocked = attributes and MASK_LOCKED != 0L,
                     passThrough = attributes and PASS_THROUGH != 0L,
+                    panelJson = if (attributes and HAS_PANEL != 0L) checkNotNull(layerPayload(index, true)) else null,
                     stroke = if (styled) unpackStroke(payload) else null,
                     maskDefaultBlack = attributes and MASK_DEFAULT_BLACK != 0L,
                     maskOpacity = 255 - ((attributes ushr MASK_TRANSPARENCY_SHIFT).toInt() and 255),
@@ -765,7 +772,7 @@ object ReverieCoreBridge {
                         checkNotNull(fillLayerPattern(index)).single()
                     } else null,
                     textItems = if (attributes and HAS_TEXT != 0L) {
-                        decodeLayerText(checkNotNull(layerTextJson(index)))
+                        decodeLayerText(checkNotNull(layerPayload(index, false)))
                     } else emptyList(),
                 ),
                 flags and REFERENCE != 0, flags and BACKGROUND != 0, nodeUuid(index, false),
@@ -817,7 +824,7 @@ object ReverieCoreBridge {
         val data = metadata()
         val count = (data.size - 11) / 3
         if (count == 0) return
-        // Same host/mask slot ordering as uploadStyledLayers. Keep absent masks unbound.
+        // Same host/mask slot ordering as uploadLayerTree. Keep absent masks unbound.
         val ids = Array(2 * count) { slot ->
             val index = slot / 2
             val mask = slot % 2 == 1
@@ -882,6 +889,20 @@ object ReverieCoreBridge {
     fun setReferenceLayer(id: Long, enabled: Boolean): Boolean =
         markReference(id, enabled, if (enabled) java.util.UUID.randomUUID().toString() else "")
 
+    /** Geometry, crop masks and the generated fill/border layers are one native undo step. */
+    internal fun applyPanels(change: PanelChange): Boolean {
+        val packet = change.encode(info()) ?: return false
+        return changePanels(
+            change.revision, change.rootId, change.groupId, change.fillId, change.borderId,
+            packet.names, packet.records, packet.groupInfo, packet.styles, packet.coordinates,
+        )
+    }
+
+    private external fun changePanels(
+        revision: Long, rootId: Long, groupId: Long, fillId: Long, borderId: Long,
+        names: Array<String>, records: Array<String>, groupInfo: IntArray, styles: IntArray, coordinates: FloatArray,
+    ): Boolean
+
     external fun addLayer(name: String): Boolean
 
     /** Insert a decoded straight ARGB image above the active layer, clipped to the canvas. */
@@ -933,7 +954,7 @@ object ReverieCoreBridge {
     external fun renderTextPreview(
         width: Int, height: Int, revision: Long, layerId: Long, argb: IntArray,
     ): ByteArray?
-    private external fun layerTextJson(index: Int): String?
+    private external fun layerPayload(index: Int, panel: Boolean): String?
     private external fun setTextLayer(
         revision: Long, layerId: Long, name: String, argb: IntArray, json: String,
     ): Boolean
@@ -977,7 +998,14 @@ object ReverieCoreBridge {
     external fun flipLayer(horizontal: Boolean): Boolean
     /** Mirror the targeted paint or mask device about its own bounds, preserving the canvas selection. */
     external fun flipLayerAt(index: Int, horizontal: Boolean): Boolean
-    external fun flipCanvas(horizontal: Boolean): Boolean
+    fun flipCanvas(horizontal: Boolean): Boolean {
+        val doc = info()
+        val panels = if (horizontal) doc.mapPanelGeometry(sx = -1.0, dx = doc.width)
+        else doc.mapPanelGeometry(sy = -1.0, dy = doc.height)
+        return flipPage(doc.revision, horizontal, panels ?: return false)
+    }
+
+    private external fun flipPage(revision: Long, horizontal: Boolean, groups: Array<String>): Boolean
     external fun filterLayer(filter: Int): Boolean
 
     /**
@@ -1103,7 +1131,14 @@ object ReverieCoreBridge {
         tx: Float, ty: Float, scaleX: Float, scaleY: Float, rotation: Float, nearest: Boolean,
     ): Boolean
 
-    external fun rotateCanvas(clockwise: Boolean): Boolean
+    fun rotateCanvas(clockwise: Boolean): Boolean {
+        val doc = info()
+        val panels = if (clockwise) doc.mapPanelGeometry(sx = -1.0, dx = doc.height, swapAxes = true)
+        else doc.mapPanelGeometry(sy = -1.0, dy = doc.width, swapAxes = true)
+        return rotatePage(doc.revision, clockwise, panels ?: return false)
+    }
+
+    private external fun rotatePage(revision: Long, clockwise: Boolean, groups: Array<String>): Boolean
 
     /** A crop is a canvas move whose result lies entirely inside the old document. */
     fun cropCanvas(x: Int, y: Int, width: Int, height: Int): Boolean {
@@ -1114,7 +1149,16 @@ object ReverieCoreBridge {
     }
 
     /** Scale every layer and the selection. Smooth scaling averages associated color on each shrinking axis. */
-    external fun resizeImage(width: Int, height: Int, nearest: Boolean): Boolean
+    fun resizeImage(width: Int, height: Int, nearest: Boolean): Boolean {
+        val doc = info()
+        if (width <= 0 || height <= 0 || doc.width <= 0 || doc.height <= 0) return false
+        val panels = doc.mapPanelGeometry(width.toDouble() / doc.width, height.toDouble() / doc.height)
+        return scalePage(doc.revision, width, height, nearest, panels ?: return false)
+    }
+
+    private external fun scalePage(
+        revision: Long, width: Int, height: Int, nearest: Boolean, groups: Array<String>,
+    ): Boolean
 
     /** Move the old origin to (offsetX, offsetY), clipping all layers and padding exposed pixels with transparency. */
     fun resizeCanvas(width: Int, height: Int, offsetX: Int, offsetY: Int): Boolean =
@@ -1123,8 +1167,9 @@ object ReverieCoreBridge {
     /** Move stored glyph pixels without font substitution. Keep the editable boxes, even off canvas,
      * in the same coordinate system as their host layer. Validate every item before entering native undo. */
     private fun DocumentInfo.moveCanvas(width: Int, height: Int, dx: Int, dy: Int): Boolean {
+        val panels = mapPanelGeometry(dx = dx, dy = dy) ?: return false
         if (dx == 0 && dy == 0 || layers.none { it.node.hasText }) {
-            return moveCanvas(revision, width, height, dx, dy, emptyArray())
+            return movePage(revision, width, height, dx, dy, emptyArray(), panels)
         }
         val texts = Array(layers.size) { "" }
         var remaining = MAX_MANIFEST_BYTES
@@ -1142,11 +1187,11 @@ object ReverieCoreBridge {
         } catch (_: IllegalArgumentException) {
             return false
         }
-        return moveCanvas(revision, width, height, dx, dy, texts)
+        return movePage(revision, width, height, dx, dy, texts, panels)
     }
 
-    private external fun moveCanvas(
-        revision: Long, width: Int, height: Int, dx: Int, dy: Int, texts: Array<String>,
+    private external fun movePage(
+        revision: Long, width: Int, height: Int, dx: Int, dy: Int, texts: Array<String>, groups: Array<String>,
     ): Boolean
 
     /** Android modes: 0 replaces, 1 adds, 2 subtracts, 3 intersects the previous mask. */

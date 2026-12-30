@@ -16,8 +16,9 @@ internal val StudioState.hasSelectionRoom: Boolean
 internal fun StudioState.canDuplicateLayer(index: Int): Boolean {
     val doc = document
     if (index !in doc.layers.indices || !doc.unlocked(doc.parent(index)) || !hasLayerRoom) return false
-    val limits = rasterLimits ?: return true
     val branch = doc.firstChildOrSelf(index)..index
+    if (branch.any { doc.layers[it].node.panelJson != null }) return false
+    val limits = rasterLimits ?: return true
     var planes = doc.rasterPlanes
     for (i in branch) planes += if (doc.layers[i].node.hasMask) 2 else 1
     val selections = savedSelections.items

@@ -154,6 +154,15 @@ class PanelModelsTest {
     }
 
     @Test
+    fun `insetBorder does not cut an inverted hole when the frame is thicker than half the short side`() {
+        val wide = square(0f, 0f, 100f, 20f)
+        val small = square(0f, 0f, 12f, 12f)
+        assertSame(wide, wide.insetBorder(11f))
+        assertSame(small, small.insetBorder(9f))
+        assertEquals(164f, wide.insetBorder(9f).area(), 0.001f)
+    }
+
+    @Test
     fun `insetBorder keeps concave quad finite and shrinks area`() {
         val d = dart()
         val inset = d.insetBorder(2f)
@@ -1067,6 +1076,8 @@ class PanelModelsTest {
         val q = square(0f, 0f, 100f, 100f)
         val pts = q.roundedCorners(10f)
         assertEquals(q.corners.size * 6, pts.size)
+        assertEquals(Point2D(0f, 10f), pts.first())
+        assertEquals(Point2D(90f, 0f), pts[6])
         // 切线钳制: 每角切点距角点 10px (10 < 45% × 100); 角 0 (TL) 的第 6 个采样是
         // 出切点 (s=1), 恰落在顶边 y=0 距左角 10px 处
         assertEquals(10f, pts[5].x, 0.001f)

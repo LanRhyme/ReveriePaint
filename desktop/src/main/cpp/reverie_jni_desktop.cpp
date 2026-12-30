@@ -5,6 +5,7 @@
 #include <jni.h>
 
 #include "DesktopRaster.h"
+#include "DesktopPanels.h"
 #include "DesktopJniAudio.h"
 #include <webp/encode.h>
 #include <algorithm>
@@ -35,12 +36,13 @@ constexpr int Reference = 1 << 30;
 constexpr jlong Background = jlong(1) << 31;
 constexpr int LabelShift = 32;
 constexpr jlong MaskLocked = jlong(1) << 36; // Four bits for color labels 0..8.
-constexpr jlong HasText = jlong(1) << 37; // Output only. uploadStyledLayers derives it from each JSON string.
+constexpr jlong HasText = jlong(1) << 37; // Output only. uploadLayerTree derives it from each JSON string.
 constexpr jlong MaskDefaultBlack = jlong(1) << 38;
 // Store 255 - opacity so a legacy zero field decodes as a fully opaque mask node.
 constexpr int MaskTransparencyShift = 39;
 constexpr jlong MaskTransparency = jlong(255) << MaskTransparencyShift;
 constexpr jlong PassThrough = jlong(1) << 47;
+constexpr jlong HasPanel = jlong(1) << 48; // Output only. The JSON payload belongs to a group.
 constexpr jlong MaskAttributes = MaskLocked | MaskDefaultBlack | MaskTransparency;
 static_assert(int(BlendMode::Count) <= (1 << (KindShift - BlendShift)));
 static_assert(MaxDepth < (1 << (AlphaShift - DepthShift)));
@@ -249,9 +251,9 @@ bool readStoryboard(JNIEnv *env, jintArray data, jstring text, std::shared_ptr<T
     return readLongText(env, text, out->script, MaxStoryboardText) && out->valid();
 }
 
-bool readNodeUuid(JNIEnv *env, jobjectArray uuids, int slot, std::u16string &out)
+bool readShortString(JNIEnv *env, jobjectArray strings, int slot, std::u16string &out)
 {
-    auto value = static_cast<jstring>(env->GetObjectArrayElement(uuids, slot));
+    auto value = static_cast<jstring>(env->GetObjectArrayElement(strings, slot));
     if (!value) return false;
     const bool ok = readName(env, value, out);
     env->DeleteLocalRef(value);
@@ -280,23 +282,85 @@ bool readLayerComp(JNIEnv *env, jintArray data, std::vector<LayerCompState> &sta
     return true;
 }
 
-bool readLayerText(JNIEnv *env, jobjectArray strings, int index, TextJson &out)
+bool readLayerText(JNIEnv *env, jobjectArray strings, int index, TextJson &out, int limit = MaxTextLength)
 {
     auto value = static_cast<jstring>(env->GetObjectArrayElement(strings, index));
     if (!value) return false;
-    const bool ok = readTextJson(env, value, out);
+    const bool ok = readLongText(env, value, out, limit);
     env->DeleteLocalRef(value);
     return ok;
 }
 
-bool readTextLayers(JNIEnv *env, jobjectArray strings, std::vector<TextJson> &out)
+bool readTextLayers(JNIEnv *env, jobjectArray strings, std::vector<TextJson> &out, int limit = MaxTextLength)
 {
     if (!strings) return false;
     const int length = env->GetArrayLength(strings);
     if (length && length != int(g_core.document().layers.size())) return false;
     out.resize(length);
-    for (int i = 0; i < length; ++i) if (!readLayerText(env, strings, i, out[i])) return false;
+    for (int i = 0; i < length; ++i) if (!readLayerText(env, strings, i, out[i], limit)) return false;
     return true;
+}
+
+// One bounded transfer for an entire panel edit. Names start with root, fill, content, border.
+// Records start with page defaults. Each contour carries two point counts and two straight ARGBs.
+bool readPanelChange(JNIEnv *env, jobjectArray names, jobjectArray records, jintArray groupInfo,
+                     jintArray styles, jfloatArray coordinates, PanelChange &out)
+{
+    if (!names || !records || !groupInfo || !styles || !coordinates) return false;
+    const int groups = env->GetArrayLength(records) - 1;
+    const int fields = env->GetArrayLength(styles);
+    const int size = env->GetArrayLength(coordinates);
+    if (groups < 1 || groups > MaxLayers / 5 || env->GetArrayLength(names) != groups + 4 ||
+        env->GetArrayLength(groupInfo) != groups * 2 || fields < groups * 4 ||
+        fields > MaxPanelContours * 4 || fields % 4 || size < 6 || size > MaxPanelPoints * fields) return false;
+    if (!readShortString(env, names, 0, out.rootName) || !readShortString(env, names, 1, out.fillName) ||
+        !readShortString(env, names, 2, out.contentName) || !readShortString(env, names, 3, out.borderName) ||
+        !readLayerText(env, records, 0, out.defaults, MaxPanelLength)) return false;
+    std::vector<jint> info(groups * 2), attributes(fields);
+    std::vector<jfloat> xy(size);
+    env->GetIntArrayRegion(groupInfo, 0, groups * 2, info.data());
+    if (env->ExceptionCheck()) return false;
+    env->GetIntArrayRegion(styles, 0, fields, attributes.data());
+    if (env->ExceptionCheck()) return false;
+    env->GetFloatArrayRegion(coordinates, 0, size, xy.data());
+    if (env->ExceptionCheck()) return false;
+    int column = 0, offset = 0;
+    auto ring = [&](std::vector<float> &points, int count) {
+        if (count < 3 || count > MaxPanelPoints || size - offset < count * 2) return false;
+        points.assign(xy.begin() + offset, xy.begin() + offset + count * 2);
+        offset += count * 2;
+        return true;
+    };
+    out.groups.resize(groups);
+    for (int i = 0; i < groups; ++i) {
+        auto &group = out.groups[i];
+        const int count = info[2 * i], crop = info[2 * i + 1];
+        if (count < 1 || count > (fields - column) / 4 || (crop != 0 && crop != 1) ||
+            !readShortString(env, names, 4 + i, group.name) ||
+            !readLayerText(env, records, 1 + i, group.metadata, MaxPanelLength)) return false;
+        group.crop = crop != 0;
+        group.contours.resize(count);
+        for (auto &contour : group.contours) {
+            if (!ring(contour.outer, attributes[column]) ||
+                (attributes[column + 1] && !ring(contour.inner, attributes[column + 1]))) return false;
+            contour.fill = Pixel(attributes[column + 2]);
+            contour.border = Pixel(attributes[column + 3]);
+            column += 4;
+        }
+    }
+    return column == fields && offset == size;
+}
+
+template <class F>
+jboolean mapPage(JNIEnv *env, jlong revision, jobjectArray groups, F &&apply)
+{
+    return edit([&] {
+        std::vector<PanelJson> panels;
+        if (g_core.document().revision != revision || !readTextLayers(env, groups, panels, MaxPanelLength)) {
+            return false;
+        }
+        return apply(panels);
+    });
 }
 
 bool importSelections(JNIEnv *env, jobjectArray labels, jobjectArray masks, Document &next)
@@ -600,18 +664,19 @@ JNIEXPORT void BRIDGE(closeDocument)(JNIEnv *, jobject)
     g_core.close();
 }
 
-JNIEXPORT jboolean BRIDGE(uploadStyledLayers)(JNIEnv *env, jobject, jint w, jint h, jobjectArray names,
+JNIEXPORT jboolean BRIDGE(uploadLayerTree)(JNIEnv *env, jobject, jint w, jint h, jobjectArray names,
                                          jlongArray flags, jobjectArray pixels, jint active, jintArray arguments,
                                          jobjectArray masks, jobjectArray mappings, jobjectArray selectionLabels,
                                          jobjectArray selectionMasks, jobjectArray uuids, jobjectArray maskNames,
-                                         jobjectArray textLayers, jlongArray strokeStyles,
+                                         jobjectArray textLayers, jobjectArray groups, jlongArray strokeStyles,
                                          jintArray selectionHosts, jboolean timeline)
 {
-    if (!names || !flags || !pixels || !arguments || !uuids || !maskNames || !textLayers || !strokeStyles)
+    if (!names || !flags || !pixels || !arguments || !uuids || !maskNames || !textLayers || !groups || !strokeStyles)
         return JNI_FALSE;
     const int count = env->GetArrayLength(names);
     if (!validDimensions(w, h, count) || active < 0 || active >= count ||
-        env->GetArrayLength(textLayers) != count || env->GetArrayLength(strokeStyles) != count ||
+        env->GetArrayLength(textLayers) != count || env->GetArrayLength(groups) != count ||
+        env->GetArrayLength(strokeStyles) != count ||
         env->GetArrayLength(uuids) != 2 * count || env->GetArrayLength(maskNames) != count ||
         env->GetArrayLength(flags) != count || env->GetArrayLength(pixels) != count ||
         env->GetArrayLength(arguments) != count || (masks && env->GetArrayLength(masks) != count) ||
@@ -679,14 +744,15 @@ JNIEXPORT jboolean BRIDGE(uploadStyledLayers)(JNIEnv *env, jobject, jint w, jint
             layer.colorLabel = int(label);
             layer.reference = (attrs[i] & Reference) != 0;
             layer.background = (attrs[i] & Background) != 0;
-            if (!readNodeUuid(env, uuids, 2 * i, layer.uuid) ||
-                !readNodeUuid(env, uuids, 2 * i + 1, layer.maskUuid) ||
+            if (!readShortString(env, uuids, 2 * i, layer.uuid) ||
+                !readShortString(env, uuids, 2 * i + 1, layer.maskUuid) ||
                 (!masked && !layer.maskUuid.empty())) return false;
             auto maskName = static_cast<jstring>(env->GetObjectArrayElement(maskNames, i));
             if (!maskName || !readName(env, maskName, layer.maskName)) return false;
             env->DeleteLocalRef(maskName);
             if (!masked && !layer.maskName.empty()) return false;
-            if (!readLayerText(env, textLayers, i, layer.textJson)) return false;
+            if (!readLayerText(env, textLayers, i, layer.textJson) ||
+                !readLayerText(env, groups, i, layer.panelJson, MaxPanelLength)) return false;
             if (mappings) {
                 auto data = static_cast<jintArray>(env->GetObjectArrayElement(mappings, i));
                 if (env->ExceptionCheck() || !readMapping(env, data, next.layers.back().mapping)) return false;
@@ -736,7 +802,7 @@ JNIEXPORT jlongArray BRIDGE(metadata)(JNIEnv *env, jobject)
                           (layer.maskSelected ? MaskSelected : 0) | (layer.reference ? Reference : 0) |
                           (layer.background ? Background : 0) | (jlong(layer.colorLabel) << LabelShift) |
                           (layer.maskLocked ? MaskLocked : 0) | (layer.textJson ? HasText : 0) |
-                          (layer.passThrough ? PassThrough : 0) |
+                          (layer.passThrough ? PassThrough : 0) | (layer.panelJson ? HasPanel : 0) |
                           (layer.maskDefaultBlack ? MaskDefaultBlack : 0) |
                           (jlong(255 - layer.maskOpacity) << MaskTransparencyShift);
         // A paint node has no argument. Its paper color is a read-only hint, never a project property.
@@ -773,11 +839,13 @@ JNIEXPORT jstring BRIDGE(layerMaskName)(JNIEnv *env, jobject, jint index)
     return env->NewString(value, jsize(name.size()));
 }
 
-JNIEXPORT jstring BRIDGE(layerTextJson)(JNIEnv *env, jobject, jint index)
+JNIEXPORT jstring BRIDGE(layerPayload)(JNIEnv *env, jobject, jint index, jboolean panel)
 {
     const auto &layers = g_core.document().layers;
-    if (index < 0 || index >= int(layers.size()) || !layers[index].textJson) return nullptr;
-    const auto &text = *layers[index].textJson;
+    if (index < 0 || index >= int(layers.size())) return nullptr;
+    const auto &payload = panel ? layers[index].panelJson : layers[index].textJson;
+    if (!payload) return nullptr;
+    const auto &text = *payload;
     jstring result = nullptr;
     edit([&] {
         const std::vector<jchar> value(text.begin(), text.end());
@@ -823,7 +891,7 @@ JNIEXPORT jboolean BRIDGE(bindLayerUuids)(JNIEnv *env, jobject, jlong revision, 
         const int count = env->GetArrayLength(uuids);
         if (count <= 0 || count > 2 * MaxLayers || count % 2 != 0) return false;
         std::vector<std::u16string> ids(count);
-        for (int i = 0; i < count; ++i) if (!readNodeUuid(env, uuids, i, ids[i])) return false;
+        for (int i = 0; i < count; ++i) if (!readShortString(env, uuids, i, ids[i])) return false;
         return g_core.bindLayerUuids(revision, std::move(ids));
     });
 }
@@ -868,6 +936,22 @@ JNIEXPORT jboolean BRIDGE(markReference)(JNIEnv *env, jobject, jlong id, jboolea
     return edit([&] {
         std::u16string value;
         return readName(env, uuid, value) && g_core.setReferenceLayer(id, enabled, std::move(value));
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(changePanels)(JNIEnv *env, jobject, jlong revision, jlong rootId, jlong groupId,
+                                       jlong fillId, jlong borderId, jobjectArray names, jobjectArray records,
+                                       jintArray groupInfo, jintArray styles, jfloatArray coordinates)
+{
+    return edit([&] {
+        if (g_core.document().revision != revision) return false;
+        PanelChange change;
+        change.rootId = rootId;
+        change.groupId = groupId;
+        change.fillId = fillId;
+        change.borderId = borderId;
+        return readPanelChange(env, names, records, groupInfo, styles, coordinates, change) &&
+               g_core.applyPanels(revision, change);
     });
 }
 
@@ -1106,9 +1190,9 @@ JNIEXPORT jboolean BRIDGE(flipLayerAt)(JNIEnv *, jobject, jint index, jboolean h
     return edit([&] { return g_core.flipLayerAt(index, horizontal); });
 }
 
-JNIEXPORT jboolean BRIDGE(flipCanvas)(JNIEnv *, jobject, jboolean horizontal)
+JNIEXPORT jboolean BRIDGE(flipPage)(JNIEnv *env, jobject, jlong revision, jboolean horizontal, jobjectArray groups)
 {
-    return edit([&] { return g_core.flipCanvas(horizontal); });
+    return mapPage(env, revision, groups, [&](const auto &panels) { return g_core.flipCanvas(horizontal, panels); });
 }
 
 JNIEXPORT jboolean BRIDGE(filterLayer)(JNIEnv *, jobject, jint filter)
@@ -1287,23 +1371,26 @@ JNIEXPORT jboolean BRIDGE(applyLayersTransform)(JNIEnv *env, jobject, jintArray 
     return edit([&] { return g_core.applyLayersTransform(rows, count, rect, transform, stashSelection != JNI_FALSE); });
 }
 
-JNIEXPORT jboolean BRIDGE(rotateCanvas)(JNIEnv *, jobject, jboolean clockwise)
+JNIEXPORT jboolean BRIDGE(rotatePage)(JNIEnv *env, jobject, jlong revision, jboolean clockwise, jobjectArray groups)
 {
-    return edit([&] { return g_core.rotateCanvas(clockwise); });
+    return mapPage(env, revision, groups, [&](const auto &panels) { return g_core.rotateCanvas(clockwise, panels); });
 }
 
-JNIEXPORT jboolean BRIDGE(resizeImage)(JNIEnv *, jobject, jint width, jint height, jboolean nearest)
+JNIEXPORT jboolean BRIDGE(scalePage)(JNIEnv *env, jobject, jlong revision, jint width, jint height,
+                                    jboolean nearest, jobjectArray groups)
 {
-    return edit([&] { return g_core.resizeImage(width, height, nearest); });
+    return mapPage(env, revision, groups, [&](const auto &panels) {
+        return g_core.resizeImage(width, height, nearest, panels);
+    });
 }
 
-JNIEXPORT jboolean BRIDGE(moveCanvas)(JNIEnv *env, jobject, jlong revision, jint width, jint height,
-                                     jint offsetX, jint offsetY, jobjectArray textLayers)
+JNIEXPORT jboolean BRIDGE(movePage)(JNIEnv *env, jobject, jlong revision, jint width, jint height,
+                                   jint offsetX, jint offsetY, jobjectArray textLayers, jobjectArray groups)
 {
-    return edit([&] {
+    return mapPage(env, revision, groups, [&](const auto &panels) {
         std::vector<TextJson> texts;
-        if (g_core.document().revision != revision || !readTextLayers(env, textLayers, texts)) return false;
-        return g_core.resizeCanvas(width, height, offsetX, offsetY, texts);
+        if (!readTextLayers(env, textLayers, texts)) return false;
+        return g_core.resizeCanvas(width, height, offsetX, offsetY, texts, panels);
     });
 }
 

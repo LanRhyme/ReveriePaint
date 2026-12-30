@@ -1,0 +1,33 @@
+<resources>
+    <string name="panel_tool_title">漫画分格喵</string>
+    <string name="panel_tool_preview">分格预览喵</string>
+    <string name="panel_tool_rows">行数</string>
+    <string name="panel_tool_columns">列数</string>
+    <string name="panel_tool_h_gap">水平间隔</string>
+    <string name="panel_tool_v_gap">垂直间隔</string>
+    <string name="panel_tool_border_width">边框粗细</string>
+    <string name="panel_tool_border_color">边框颜色</string>
+    <string name="panel_tool_radius">圆角</string>
+    <string name="panel_tool_fill">格内填充</string>
+    <string name="panel_tool_fill_color">填充颜色</string>
+    <string name="panel_tool_crop">裁剪格外内容</string>
+    <string name="panel_tool_group_crop">按分格裁剪整组内容</string>
+    <string name="panel_tool_new_hint">每个新格都有独立的内容组，样式只用于这次创建喵</string>
+    <string name="panel_tool_group">%1$d · %2$s</string>
+    <string name="panel_tool_selected">第 %1$d 格 / 共 %2$d 格</string>
+    <string name="panel_tool_reshape">调整</string>
+    <string name="panel_tool_split">切分</string>
+    <string name="panel_tool_cut_gap">切分间隔</string>
+    <string name="panel_tool_horizontal">水平切分</string>
+    <string name="panel_tool_vertical">垂直切分</string>
+    <string name="panel_tool_adjust_hint">点选分格改样式，拖动角点调整形状，拖动格内可移动喵</string>
+    <string name="panel_tool_split_hint">划线穿过选中的格子，或用下方按钮从中心切分。两格共享原有绘画内容喵</string>
+    <string name="panel_tool_locked">这组只能查看，选其他组来编辑喵</string>
+    <string name="panel_tool_capacity">这个布局需要 %1$d 格，最多还能新建 %2$d 格喵</string>
+    <string name="panel_tool_too_small">减小间隔或减少格数吧，每格面积至少要 64 px² 喵</string>
+    <string name="panel_tool_invalid">请保持凸多边形，面积至少为 64 px² 喵</string>
+    <string name="panel_tool_missed">避开角点，划线穿过两条边，两侧都要留出 64 px² 喵</string>
+    <string name="panel_tool_full">这组格数已经到上限，不能再切分喵</string>
+    <string name="panel_tool_discard">放弃这次分格编辑吗？</string>
+    <string name="panel_tool_rebuild">应用后会重绘这组的蒙版、填充和边框，直接画在这些图层上的修改会丢失喵</string>
+</resources>

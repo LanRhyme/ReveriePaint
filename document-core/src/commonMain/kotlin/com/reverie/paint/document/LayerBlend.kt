@@ -43,7 +43,7 @@ enum class LayerBlend(val id: String, internal val ora: String, val psd: String?
         // Photoshop can attenuate a pass-through group. Android ignores its stored opacity and mode.
         (!node.passThrough || node.group && this == Normal && opacity == 255) &&
             psd != null && psdColorLabel(colorLabel) != null && (node.paint || node.group) &&
-            node.alpha == LayerAlpha.Normal && !node.hasText && node.stroke == null &&
+            node.alpha == LayerAlpha.Normal && !node.hasText && node.stroke == null && node.panelJson == null &&
             (!node.hasMask || !node.passThrough && !node.maskLocked && node.maskName.isEmpty() && node.maskOpacity == 255)
 
     companion object {
@@ -57,6 +57,7 @@ enum class LayerBlend(val id: String, internal val ora: String, val psd: String?
  * Android assumes white outside a mask and Krita 5.2 ignores the mask opacity attribute. */
 fun LayerBlend.canWriteKra(node: LayerNode): Boolean =
     (node.paint || node.group || node.kind == LayerKind.Clone) && !node.hasText && node.stroke == null &&
+        node.panelJson == null &&
         node.alpha != LayerAlpha.Clip &&
         !node.maskDefaultBlack && node.maskOpacity == 255 &&
         (!node.hasMask || node.paint || node.group && !node.passThrough)

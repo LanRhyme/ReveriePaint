@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
+import com.reverie.paint.desktop.core.PanelNames
 import com.reverie.paint.desktop.core.desktopRasterLimits
 import com.reverie.paint.desktop.files.archiveCodec
 import com.reverie.paint.studio.*
@@ -378,6 +379,17 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
                 { controller.layoutFile(read, null) }, { controller.layoutFile(write, it) }, dismiss,
                 style = session.state.style, onStyleChange = session.state::applyStyle,
             )
+        }
+        is Modal.Panels -> {
+            val names = PanelNames(
+                stringResource(Res.string.comic_root_layer), stringResource(Res.string.comic_fill_layer),
+                stringResource(Res.string.comic_content_layer), stringResource(Res.string.comic_border_layer),
+                stringResource(Res.string.comic_panel_group),
+            )
+            StudioPanelDialog(session.state, dialog.editor.page, submit = {
+                dismiss()
+                session.applyPanels(dialog.editor, it, names)
+            }, dismiss = dismiss)
         }
         is Modal.Properties -> {
             val created = dialog.metadata.createdTime?.let { java.text.DateFormat.getDateTimeInstance().format(it) }

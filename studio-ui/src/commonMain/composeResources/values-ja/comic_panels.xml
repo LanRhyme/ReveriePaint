@@ -1,0 +1,33 @@
+<resources>
+    <string name="panel_tool_title">コマ割り</string>
+    <string name="panel_tool_preview">コマのプレビュー</string>
+    <string name="panel_tool_rows">行数</string>
+    <string name="panel_tool_columns">列数</string>
+    <string name="panel_tool_h_gap">左右の間隔</string>
+    <string name="panel_tool_v_gap">上下の間隔</string>
+    <string name="panel_tool_border_width">枠線の太さ</string>
+    <string name="panel_tool_border_color">枠線の色</string>
+    <string name="panel_tool_radius">角の丸み</string>
+    <string name="panel_tool_fill">コマ内を塗りつぶす</string>
+    <string name="panel_tool_fill_color">塗りつぶしの色</string>
+    <string name="panel_tool_crop">描画をコマ内にクリップ</string>
+    <string name="panel_tool_group_crop">グループ全体をコマ内にクリップ</string>
+    <string name="panel_tool_new_hint">新しいコマごとにグループを作成します。設定は今回のコマにだけ適用されます</string>
+    <string name="panel_tool_group">%1$d · %2$s</string>
+    <string name="panel_tool_selected">%1$d / %2$d コマ</string>
+    <string name="panel_tool_reshape">調整</string>
+    <string name="panel_tool_split">分割</string>
+    <string name="panel_tool_cut_gap">分割の間隔</string>
+    <string name="panel_tool_horizontal">横に切る</string>
+    <string name="panel_tool_vertical">縦に切る</string>
+    <string name="panel_tool_adjust_hint">コマを選んでスタイルを編集できます。角をドラッグして変形、内側をドラッグして移動します</string>
+    <string name="panel_tool_split_hint">選択したコマを横切る線を引くか、下のボタンで中央から分割します。分割後も描画内容は共有されます</string>
+    <string name="panel_tool_locked">このグループは読み取り専用です。別のグループを選んでください</string>
+    <string name="panel_tool_capacity">この配置には %1$d コマ必要です。追加できるのはあと %2$d コマです</string>
+    <string name="panel_tool_too_small">間隔を狭くするか、コマ数を減らしてください。各コマに 64 px² 以上必要です</string>
+    <string name="panel_tool_invalid">コマは凸多角形で、面積は 64 px² 以上にしてください</string>
+    <string name="panel_tool_missed">頂点を避けて 2 辺を横切り、両側に 64 px² 以上残してください</string>
+    <string name="panel_tool_full">コマ数の上限に達したため、これ以上分割できません</string>
+    <string name="panel_tool_discard">このコマ割りへの変更を破棄しますか？</string>
+    <string name="panel_tool_rebuild">適用するとグループのマスク、塗りつぶし、枠線を再描画します。これらのレイヤーに直接描いた内容は失われます</string>
+</resources>

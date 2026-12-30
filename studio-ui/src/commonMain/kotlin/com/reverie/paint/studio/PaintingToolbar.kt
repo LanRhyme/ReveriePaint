@@ -33,7 +33,7 @@ private val commandGroups = linkedMapOf(
     ),
     Res.string.edit_menu to listOf(
         Command.Undo, Command.Redo, Command.AddLayer, Command.Duplicate, Command.MergeDown,
-        Command.Transform, Command.Clear, Command.FlipLayerH, Command.FlipLayerV,
+        Command.Transform, Command.Clear, Command.FlipLayerH, Command.FlipLayerV, Command.ComicPanels,
     ),
     Res.string.selection_menu to listOf(
         Command.SelectAll, Command.Deselect, Command.InvertSelection, Command.Copy, Command.Cut, Command.Paste,

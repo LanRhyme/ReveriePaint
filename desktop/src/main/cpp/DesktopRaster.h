@@ -25,6 +25,7 @@ using PixelLimits = std::array<int, MaxLayers + 1>;
 bool configurePixelLimits(const PixelLimits &limits);
 int totalPixelLimit();
 constexpr int MaxNameLength = 1024;
+constexpr int MaxPanelLength = 64 * 1024; // PanelMetadata.MAX_LENGTH, in UTF-16 units.
 constexpr int MaxTextLength = 512 * 1024; // UTF-16 code units, shared with the layer text codec.
 constexpr int MaxBatch = 256;
 constexpr int MaxStrokeCopies = 71;
@@ -128,6 +129,7 @@ struct TimelineMotion {
     MotionPose sample(int time) const;
 };
 struct MotionSurface;
+struct PanelChange;
 constexpr int MaxCyclePlays = 99;
 
 struct RasterKey {
@@ -239,6 +241,7 @@ Pixel mixFilterOpacity(Pixel source, Pixel effect, unsigned opacity);
 
 // Kotlin owns the text schema and layout. History shares each immutable payload with its rendered plane.
 using TextJson = std::shared_ptr<const std::u16string>;
+using PanelJson = std::shared_ptr<const std::u16string>;
 
 // Android's non-destructive paint outline. Never store this style in the raster or in typography JSON.
 struct LayerStroke {
@@ -300,6 +303,8 @@ struct Layer {
     std::u16string uuid = {};
     int colorLabel = 0;
     TextJson textJson = {};
+    // Android reverie_panel belongs to this group, independent of its row, children and optional mask.
+    PanelJson panelJson = {};
     // Retain the complete source even if the canvas is smaller than one repeat.
     PatternTile pattern = {};
     bool passThrough = false; // Only groups. Keep the isolated mode and opacity for switching back.
@@ -385,6 +390,7 @@ struct Document {
     void initializeCel(Layer &layer, bool imported) const;
     bool updateTimelineRange();
     bool hasMotion() const;
+    bool mapPanels(const std::vector<PanelJson> &panels);
     bool mapMotion(int64_t revision, double sx, double sy, double dx, double dy, bool swapAxes = false);
     size_t timelineChangeCost(const Document &next) const;
     void bindExposures();
@@ -529,6 +535,7 @@ public:
         return true;
     }
     bool addLayer(std::u16string name);
+    bool applyPanels(int64_t revision, const PanelChange &change);
     bool setTextLayer(int64_t revision, int64_t layerId, std::u16string name,
                       std::shared_ptr<Raster> image, TextJson json);
     using ReadPixels = std::function<bool(int offset, int count, Pixel *out)>;
@@ -615,7 +622,7 @@ public:
     bool mergeDown(int index);
     bool flipLayer(bool horizontal);
     bool flipLayerAt(int index, bool horizontal);
-    bool flipCanvas(bool horizontal);
+    bool flipCanvas(bool horizontal, const std::vector<PanelJson> &panels);
     bool filterLayer(int filter);
     bool renderPixelFilterRow(LayerArea &area, PixelFilter &plan, int index, int width, int height,
                               int y, uint8_t *out) const;
@@ -632,9 +639,10 @@ public:
                                   DirtyRect bounds, const LayerTransform &t, int w, int h, int y, uint8_t *out) const;
     bool applyLayersTransform(const int *indices, int count, DirtyRect bounds, const LayerTransform &t,
                               bool stashSelection = false);
-    bool rotateCanvas(bool clockwise);
-    bool resizeImage(int width, int height, bool nearest);
-    bool resizeCanvas(int width, int height, int offsetX, int offsetY, const std::vector<TextJson> &texts);
+    bool rotateCanvas(bool clockwise, const std::vector<PanelJson> &panels);
+    bool resizeImage(int width, int height, bool nearest, const std::vector<PanelJson> &panels);
+    bool resizeCanvas(int width, int height, int offsetX, int offsetY,
+                      const std::vector<TextJson> &texts, const std::vector<PanelJson> &panels);
     DirtyRect editBounds() const;
     bool hasCopyablePixels() const;
     bool setSelection(int x, int y, int width, int height, int mode = 0);

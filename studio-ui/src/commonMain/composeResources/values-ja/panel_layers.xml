@@ -1,0 +1,7 @@
+<resources>
+    <string name="comic_root_layer">コマ割り</string>
+    <string name="comic_fill_layer">コマの塗り</string>
+    <string name="comic_content_layer">内容</string>
+    <string name="comic_border_layer">コマ枠</string>
+    <string name="comic_panel_group">コマグループ</string>
+</resources>

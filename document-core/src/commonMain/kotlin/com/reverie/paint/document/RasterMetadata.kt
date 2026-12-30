@@ -5,6 +5,7 @@ import com.reverie.paint.model.AuthorProfile
 import com.reverie.paint.model.LayerComps
 import com.reverie.paint.model.MAX_CANVAS_DPI
 import com.reverie.paint.model.MIN_CANVAS_DPI
+import com.reverie.paint.model.PanelDefaults
 
 /** Read attribution for inspection. Only an explicit host save may attach it to a new project. */
 data class RasterMetadata(
@@ -15,6 +16,9 @@ data class RasterMetadata(
     val author: AuthorProfile? = null,
     val pigmentMixing: Boolean? = null,
     val layerComps: LayerComps = LayerComps(),
+    val panelDefaults: PanelDefaults? = null,
+    /** Missing means legacy automatic folding. An empty list means the user expanded all panels. */
+    val collapsedPanels: List<Long>? = null,
 ) {
     init {
         require(author == null || author.forExport() != null)

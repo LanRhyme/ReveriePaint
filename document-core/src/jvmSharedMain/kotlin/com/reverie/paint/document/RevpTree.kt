@@ -75,23 +75,24 @@ internal class RevpTree(root: Element, limit: Int) {
 /** Physical rows also contain attached masks, which are not independent desktop layers. */
 internal class RevpRows(document: RasterDocument, existingPaper: Boolean, paper: RasterLayer) {
     val indices = document.revpLayerIndices(existingPaper)
-    val layers = mutableListOf<RasterLayer>()
+    val maskIndices = document.revpMaskIndices(existingPaper)
     val masks = mutableSetOf<Int>()
     val sources = IntArray(document.planeCount + if (existingPaper) 0 else 1) { -1 }
+    val layers = MutableList(sources.size) { paper }
 
     init {
-        if (!existingPaper) layers.add(paper)
-        for (source in document.layers.indices.sortedBy { indices[it] }) {
-            val layer = document.layers[source]
-            sources[layers.size] = source
-            layers.add(layer)
+        for ((source, layer) in document.layers.withIndex()) {
+            val row = indices[source]
+            sources[row] = source
+            layers[row] = layer
             val node = layer.node
             val enabled = node.maskEnabled ?: continue
-            masks.add(layers.size)
-            layers.add(RasterLayer(
+            val mask = maskIndices[source]
+            masks.add(mask)
+            layers[mask] = RasterLayer(
                 node.maskName, enabled, node.maskOpacity, node.maskLocked,
                 node = LayerNode(depth = node.depth + 1), uuid = node.maskUuid,
-            ))
+            )
         }
     }
 }

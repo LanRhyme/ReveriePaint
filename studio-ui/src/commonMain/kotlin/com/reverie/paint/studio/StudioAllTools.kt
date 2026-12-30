@@ -132,6 +132,7 @@ internal val studioToolbar = buildList<StudioToolbarEntry> {
     panel("quick_oklch", DockItem.QUICK_OKLCH, Res.drawable.ic_oklch, Res.string.tool_quick_oklch)
     panel("quick_layer", DockItem.QUICK_LAYER, Res.drawable.ic_quick_layer, Res.string.tool_quick_layer)
     add(StudioToolbarEntry.Action("drawing_guide", ToolGroup.OTHER, Command.Guides, Res.drawable.ic_grid))
+    add(StudioToolbarEntry.Action("panel", ToolGroup.OTHER, Command.ComicPanels, Res.drawable.ic_panel_frame))
 }.sortedBy { it.group }
 
 private val filters = StudioToolbarEntry.Action(

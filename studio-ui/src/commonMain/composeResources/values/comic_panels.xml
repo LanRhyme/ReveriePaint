@@ -1,0 +1,33 @@
+<resources>
+    <string name="panel_tool_title">Comic panels</string>
+    <string name="panel_tool_preview">Panel preview</string>
+    <string name="panel_tool_rows">Rows</string>
+    <string name="panel_tool_columns">Columns</string>
+    <string name="panel_tool_h_gap">Horizontal gap</string>
+    <string name="panel_tool_v_gap">Vertical gap</string>
+    <string name="panel_tool_border_width">Border width</string>
+    <string name="panel_tool_border_color">Border color</string>
+    <string name="panel_tool_radius">Corner radius</string>
+    <string name="panel_tool_fill">Panel fill</string>
+    <string name="panel_tool_fill_color">Fill color</string>
+    <string name="panel_tool_crop">Clip drawings to panels</string>
+    <string name="panel_tool_group_crop">Clip the entire group to its panels</string>
+    <string name="panel_tool_new_hint">Each new panel gets its own group. These settings only apply to the new panels.</string>
+    <string name="panel_tool_group">%1$d · %2$s</string>
+    <string name="panel_tool_selected">Panel %1$d of %2$d</string>
+    <string name="panel_tool_reshape">Adjust</string>
+    <string name="panel_tool_split">Split</string>
+    <string name="panel_tool_cut_gap">Split gap</string>
+    <string name="panel_tool_horizontal">Horizontal cut</string>
+    <string name="panel_tool_vertical">Vertical cut</string>
+    <string name="panel_tool_adjust_hint">Select a panel to edit its style. Drag a corner to reshape it or drag inside to move it.</string>
+    <string name="panel_tool_split_hint">Drag across the selected panel or cut through its center below. Both parts share the same drawing.</string>
+    <string name="panel_tool_locked">This group is read-only. Select another group to edit.</string>
+    <string name="panel_tool_capacity">This layout needs %1$d panels. Space remains for %2$d.</string>
+    <string name="panel_tool_too_small">Reduce the gaps or panel count. Each panel needs at least 64 px².</string>
+    <string name="panel_tool_invalid">Keep the panel convex and at least 64 px² in area.</string>
+    <string name="panel_tool_missed">Drag through two edges, avoiding corners. Leave at least 64 px² on each side.</string>
+    <string name="panel_tool_full">This group has reached its panel limit.</string>
+    <string name="panel_tool_discard">Discard the changes to this layout?</string>
+    <string name="panel_tool_rebuild">Applying changes replaces the mask, fills and borders in this group. Edits painted directly on those layers will be lost.</string>
+</resources>

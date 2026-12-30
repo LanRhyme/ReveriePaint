@@ -1,0 +1,33 @@
+<resources>
+    <string name="panel_tool_title">漫畫分格</string>
+    <string name="panel_tool_preview">分格預覽</string>
+    <string name="panel_tool_rows">列數</string>
+    <string name="panel_tool_columns">欄數</string>
+    <string name="panel_tool_h_gap">水平間隔</string>
+    <string name="panel_tool_v_gap">垂直間隔</string>
+    <string name="panel_tool_border_width">邊框粗細</string>
+    <string name="panel_tool_border_color">邊框顏色</string>
+    <string name="panel_tool_radius">圓角</string>
+    <string name="panel_tool_fill">格內填色</string>
+    <string name="panel_tool_fill_color">填色</string>
+    <string name="panel_tool_crop">裁切格外內容</string>
+    <string name="panel_tool_group_crop">依分格裁切整組內容</string>
+    <string name="panel_tool_new_hint">每個新格都有獨立的內容群組，樣式僅用於本次建立</string>
+    <string name="panel_tool_group">%1$d · %2$s</string>
+    <string name="panel_tool_selected">第 %1$d 格 / 共 %2$d 格</string>
+    <string name="panel_tool_reshape">調整</string>
+    <string name="panel_tool_split">切分</string>
+    <string name="panel_tool_cut_gap">切分間隔</string>
+    <string name="panel_tool_horizontal">水平切分</string>
+    <string name="panel_tool_vertical">垂直切分</string>
+    <string name="panel_tool_adjust_hint">點選分格可編輯樣式，拖曳角點調整形狀，拖曳格內可移動</string>
+    <string name="panel_tool_split_hint">劃線穿過選取的格子，或用下方按鈕從中心切分。兩格共用原有繪畫內容</string>
+    <string name="panel_tool_locked">此群組僅供檢視，請選擇其他群組進行編輯</string>
+    <string name="panel_tool_capacity">此配置需 %1$d 格，目前最多還能新增 %2$d 格</string>
+    <string name="panel_tool_too_small">請縮小間隔或減少格數，每格面積至少為 64 px²</string>
+    <string name="panel_tool_invalid">請保持分格為凸多邊形，面積至少為 64 px²</string>
+    <string name="panel_tool_missed">請避開角點，劃線穿過兩條邊，兩側面積均須至少為 64 px²</string>
+    <string name="panel_tool_full">此群組格數已達上限，無法繼續切分</string>
+    <string name="panel_tool_discard">捨棄本次分格編輯嗎？</string>
+    <string name="panel_tool_rebuild">套用後將重繪此群組的遮色片、填色和邊框，直接畫在這些圖層上的修改會遺失</string>
+</resources>

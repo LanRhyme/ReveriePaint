@@ -187,6 +187,43 @@ data class PanelQuad(val corners: List<Point2D>) {
         return true
     }
 
+    /** Editable imported frames may wind either way. Test every vertex to exclude crossing edges. */
+    fun isConvexEitherWay(): Boolean {
+        val signed = signedArea()
+        if (!signed.isFinite() || abs(signed) < DEGENERATE_AREA_EPS) return false
+        val direction = if (signed < 0f) -1f else 1f
+        for (i in corners.indices) {
+            val next = (i + 1) % corners.size
+            val a = corners[i]
+            val b = corners[next]
+            for (j in corners.indices) {
+                if (j == i || j == next) continue
+                val p = corners[j]
+                val side = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
+                if (!side.isFinite() || side * direction <= POINT_ON_LINE_EPS) return false
+            }
+        }
+        return true
+    }
+
+    /** Strict overlap on both canvas axes and the inward normal of each convex edge. */
+    fun overlapsCanvas(width: Int, height: Int): Boolean {
+        if (width <= 0 || height <= 0 || !isConvexEitherWay()) return false
+        val box = bounds()
+        if (box.left >= width || box.right <= 0f || box.top >= height || box.bottom <= 0f) return false
+        val sign = if (signedArea() < 0f) -1f else 1f
+        for (i in corners.indices) {
+            val a = corners[i]
+            val b = corners[(i + 1) % corners.size]
+            val nx = (a.y - b.y) * sign
+            val ny = (b.x - a.x) * sign
+            val x = if (nx > 0f) width else 0
+            val y = if (ny > 0f) height else 0
+            if (nx * (x - a.x) + ny * (y - a.y) <= 0f) return false
+        }
+        return true
+    }
+
     /**
      * 射线法点包含测试 (偶奇规则), 支持凹多边形。
      * 面积 < 1e-6 的退化 quad 或含非有限坐标一律 false; 边界点归属不保证。
@@ -238,6 +275,14 @@ data class PanelQuad(val corners: List<Point2D>) {
         }
         val inset = PanelQuad(out)
         if (inset.corners.any { !it.x.isFinite() || !it.y.isFinite() }) return this
+        // Opposite edges of a small convex frame can pass one another. Even if the resulting
+        // polygon has positive area again, there is no hole left to erase in a solid border.
+        if (isConvexEitherWay()) for (i in out.indices) {
+            val next = (i + 1) % n
+            val before = corners[next] - corners[i]
+            val after = out[next] - out[i]
+            if (before.x * after.x + before.y * after.y <= 0f) return this
+        }
         return if (inset.area() < DEGENERATE_AREA_EPS) this else inset
     }
 
@@ -283,14 +328,14 @@ data class PanelQuad(val corners: List<Point2D>) {
      * [radius] <= 0 或非有限时原样返回 [corners] (0 圆角 = 与旧渲染逐像素一致); 每角切线
      * 长度 = min(radius, 前后邻边长各 45%) (相邻圆角不重叠, radius 大于半边长时自动钳制),
      * 邻边过短 (< [MIN_EDGE_EPS]) 的角退化为原角点。弧线用以拐角为控制点、两切点为端点的
-     * 二次贝塞尔按 [SEGMENTS_PER_CORNER] 段离散。凸性保持: 输入凸则输出凸。
+     * 二次贝塞尔按 [SAMPLES_PER_CORNER] 个点离散。凸性保持: 输入凸则输出凸。
      */
     fun roundedCorners(radius: Float): List<Point2D> {
         if (!radius.isFinite() || radius <= 0f) return corners
         val n = corners.size
         if (n < MIN_VERTICES) return corners
         if (corners.any { !it.x.isFinite() || !it.y.isFinite() }) return corners
-        val out = ArrayList<Point2D>(n * SEGMENTS_PER_CORNER)
+        val out = ArrayList<Point2D>(n * SAMPLES_PER_CORNER)
         for (i in 0 until n) {
             val c = corners[i]
             val p = corners[(i + n - 1) % n]
@@ -306,14 +351,15 @@ data class PanelQuad(val corners: List<Point2D>) {
             val ay = c.y + (p.y - c.y) / backLen * t
             val bx = c.x + (nxt.x - c.x) / fwdLen * t
             val by = c.y + (nxt.y - c.y) / fwdLen * t
-            for (k in 1..SEGMENTS_PER_CORNER) {
-                val s = k / SEGMENTS_PER_CORNER.toFloat()
-                val u = 1f - s
+            // 两侧切点都要保留，否则圆角之间的直边也会微微倾斜。
+            for (k in 0 until SAMPLES_PER_CORNER) {
+                val s = k / (SAMPLES_PER_CORNER - 1).toDouble()
+                val u = 1.0 - s
                 // 二次贝塞尔: B(s) = u²·A + 2us·C + s²·B (控制点 = 拐角 C)
                 val w0 = u * u
-                val w1 = 2f * u * s
+                val w1 = 2.0 * u * s
                 val w2 = s * s
-                out.add(Point2D(w0 * ax + w1 * c.x + w2 * bx, w0 * ay + w1 * c.y + w2 * by))
+                out.add(Point2D((w0 * ax + w1 * c.x + w2 * bx).toFloat(), (w0 * ay + w1 * c.y + w2 * by).toFloat()))
             }
         }
         return out
@@ -469,8 +515,8 @@ data class PanelQuad(val corners: List<Point2D>) {
         const val MIN_VERTICES = 3
         const val MAX_VERTICES = 12
 
-        /** [roundedCorners] 每个拐角的离散段数 (顶点数 = 角数 × 6)。 */
-        private const val SEGMENTS_PER_CORNER = 6
+        /** [roundedCorners] 每个拐角的采样点数 (顶点数 = 角数 × 6)。 */
+        private const val SAMPLES_PER_CORNER = 6
 
         /** [roundedCorners] 切线长度占邻边长比例上限 (45% × 2 邻角 < 1, 保证不重叠)。 */
         private const val CORNER_TANGENT_RATIO = 0.45f
@@ -1189,7 +1235,7 @@ fun parsePanelMeta(json: String): PanelMeta? {
     return parsePanelMetaFromObject(root)
 }
 
-private fun parsePanelMetaFromObject(root: PanelJsonObject): PanelMeta? {
+internal fun parsePanelMetaFromObject(root: PanelJsonObject): PanelMeta? {
     val panelId = (root.fields["panelId"] as? PanelJsonNumber)?.raw?.toLongOrNull() ?: return null
     val cropEnabled = (root.fields["cropEnabled"] as? PanelJsonBoolean)?.value ?: return null
     val quadObj = root.fields["quad"] as? PanelJsonObject ?: return null
@@ -1260,39 +1306,42 @@ fun serializePanelMetas(panels: List<PanelMeta>): String {
 }
 
 /** 手写极简 JSON 值模型 (仅覆盖分格元数据用到的类型)。 */
-private sealed interface PanelJsonNode
+internal sealed interface PanelJsonNode
 
-private class PanelJsonObject(val fields: MutableMap<String, PanelJsonNode>) : PanelJsonNode
+internal class PanelJsonObject(val fields: MutableMap<String, PanelJsonNode>) : PanelJsonNode
 
-private class PanelJsonArray(val items: MutableList<PanelJsonNode>) : PanelJsonNode
+internal class PanelJsonArray(val items: MutableList<PanelJsonNode>) : PanelJsonNode
 
-private class PanelJsonNumber(val raw: String) : PanelJsonNode
+internal class PanelJsonNumber(val raw: String) : PanelJsonNode
 
-private class PanelJsonBoolean(val value: Boolean) : PanelJsonNode
+internal class PanelJsonBoolean(val value: Boolean) : PanelJsonNode
 
 private class PanelJsonString(val value: String) : PanelJsonNode
 
 private object PanelJsonNull : PanelJsonNode
 
 /** 递归下降极简 JSON 解析器: 对象/数组/数字/布尔/null, 字符串不支持转义 (本模型不含字符串值)。 */
-private object PanelJsonParser {
+internal object PanelJsonParser {
     private const val MAX_DEPTH = 32
 
-    fun parse(text: String): PanelJsonNode? {
-        val p = Parser(text)
+    private val number = Regex("""-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?""")
+
+    // 工程读写拒绝重复键和非法数字，Android 旧调用保持宽松。
+    fun parse(text: String, strict: Boolean = false): PanelJsonNode? {
+        val p = Parser(text, strict)
         p.skipWs()
         val v = p.value(0) ?: return null
         p.skipWs()
         return if (p.atEnd()) v else null // 根值后仍有内容视为非法
     }
 
-    private class Parser(val s: String) {
+    private class Parser(val s: String, val strict: Boolean) {
         var i = 0
 
         fun atEnd(): Boolean = i >= s.length
 
         fun skipWs() {
-            while (i < s.length && s[i].isWhitespace()) i++
+            while (i < s.length && (if (strict) s[i] in " \t\r\n" else s[i].isWhitespace())) i++
         }
 
         fun value(depth: Int): PanelJsonNode? {
@@ -1318,6 +1367,7 @@ private object PanelJsonParser {
             while (true) {
                 skipWs()
                 val key = string() ?: return null
+                if (strict && key in fields) return null
                 skipWs()
                 if (atEnd() || s[i] != ':') return null
                 i++
@@ -1372,7 +1422,7 @@ private object PanelJsonParser {
                     i++
                     return v
                 }
-                if (c == '\\' || c == '\n' || c == '\r') return null
+                if (c == '\\' || c == '\n' || c == '\r' || strict && c < ' ') return null
                 i++
             }
             return null
@@ -1387,6 +1437,7 @@ private object PanelJsonParser {
                 "false" -> PanelJsonBoolean(false)
                 "null" -> PanelJsonNull
                 else -> if (tok.all { it.isDigit() || it == '-' || it == '+' || it == '.' || it == 'e' || it == 'E' }) {
+                    if (strict && (tok.length > 64 || !number.matches(tok))) return null
                     PanelJsonNumber(tok)
                 } else {
                     null

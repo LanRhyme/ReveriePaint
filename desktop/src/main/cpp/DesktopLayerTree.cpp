@@ -131,6 +131,24 @@ static bool validPatternBudget(const Document &doc)
     return pixels <= MaxPatternPixels;
 }
 
+// Geometry is decoded once by the shared Kotlin model. Require one replacement per original
+// group, including hidden groups, before any pixels or history can adopt the new coordinates.
+bool Document::mapPanels(const std::vector<PanelJson> &panels)
+{
+    if (panels.empty()) {
+        return std::none_of(layers.begin(), layers.end(), [](const Layer &layer) { return bool(layer.panelJson); });
+    }
+    if (panels.size() != layers.size()) return false;
+    for (size_t i = 0; i < layers.size(); ++i) {
+        if (bool(layers[i].panelJson) != bool(panels[i])) return false;
+        if (panels[i] && (panels[i]->empty() || panels[i]->size() > MaxPanelLength)) return false;
+    }
+    for (size_t i = 0; i < layers.size(); ++i) {
+        if (panels[i] && *layers[i].panelJson != *panels[i]) layers[i].panelJson = panels[i];
+    }
+    return true;
+}
+
 bool Document::resolveNodes(bool editing)
 {
     if (!validPatternBudget(*this)) return false;
@@ -148,7 +166,8 @@ bool Document::resolveNodes(bool editing)
         auto &layer = layers[i];
         if (layer.depth < 0 || layer.depth > maxDepth || layer.depth > MaxDepth ||
             (!layer.supportsPixelEdits() && layer.alphaLocked)) return false;
-        if (layer.passThrough && layer.kind != LayerKind::Group) return false;
+        if ((layer.passThrough || layer.panelJson) && layer.kind != LayerKind::Group) return false;
+        if (layer.panelJson && (layer.panelJson->empty() || layer.panelJson->size() > MaxPanelLength)) return false;
         if (layer.stroke) {
             if (!layer.stroke->valid() || layer.kind != LayerKind::Paint || layer.background || layer.textJson)
                 return false;
@@ -404,6 +423,8 @@ bool DesktopRaster::duplicateLayer(int index, std::u16string name, const std::ve
     // indexed in the original document so nested branches cannot receive a sibling's payload.
     if (!texts.empty() && texts.size() != m_current.layers.size()) return false;
     for (int i = 0; i < int(m_current.layers.size()); ++i) {
+        // Panel IDs are persistent across reopening. Never produce a second group with the same IDs.
+        if (i >= first && i <= index && m_current.layers[i].panelJson) return false;
         const auto &original = m_current.layers[i].textJson;
         const bool needed = i >= first && i <= index && original;
         if (needed != (!texts.empty() && bool(texts[i]))) return false;
@@ -641,7 +662,7 @@ bool DesktopRaster::flattenGroup(int index)
     const auto &group = m_current.layers[index];
     // A pass-through branch can depend on pixels outside it. Flattening just its
     // children against transparency would bake the wrong backdrop.
-    if (group.kind != LayerKind::Group || group.passThrough || group.mask || group.motion ||
+    if (group.kind != LayerKind::Group || group.passThrough || group.mask || group.motion || group.panelJson ||
         !m_current.unlocked(index)) return false;
     const int first = m_current.firstInBranch(index);
     if (first == index) return false;
@@ -649,7 +670,8 @@ bool DesktopRaster::flattenGroup(int index)
     for (int i = 0; i < int(m_current.layers.size()); ++i) {
         const auto &layer = m_current.layers[i];
         if (i >= first && i < index) {
-            if (layer.locked || layer.maskLocked || layer.textJson || animatedSource(m_current, layer)) return false;
+            if (layer.locked || layer.maskLocked || layer.textJson || layer.panelJson ||
+                animatedSource(m_current, layer)) return false;
         } else if (layer.kind == LayerKind::Clone) {
             const int source = m_current.indexOf(layer.sourceId);
             if (source >= first && source < index) return false;
@@ -809,7 +831,7 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
         break;
     }
     case NodeAction::Ungroup:
-        if (!group || selected.mask || selected.motion || layers.size() == 1 ||
+        if (!group || selected.mask || selected.motion || selected.panelJson || layers.size() == 1 ||
             !shiftDepth(next, first, index - 1, -1)) return false;
         layers.erase(layers.begin() + index);
         next.active = std::max(0, index - 1);

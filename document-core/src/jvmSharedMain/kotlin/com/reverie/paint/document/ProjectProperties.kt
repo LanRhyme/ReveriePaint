@@ -7,6 +7,7 @@ import com.reverie.paint.model.jsonObject
 import com.reverie.paint.model.toJson
 import com.reverie.paint.model.MAX_CANVAS_DPI
 import com.reverie.paint.model.MIN_CANVAS_DPI
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -16,10 +17,12 @@ internal const val EXTENSION = "urn:reveriepaint:openraster:1"
 
 internal val revpStatsFields = setOf(
     "dpi", "strokeCount", "elapsedSeconds", "author", "pigment_mixing", "pigment_version", REVP_COMPS,
+    "panelDefaults", "collapsedPanels",
 )
 internal val oraImageAttributes = setOf(
     "version", "w", "h", "xmlns:reverie", "xres", "yres",
     "reverie:pigment-mixing", ORA_SELECTIONS, ORA_COMPS,
+    "reverie:panel-defaults", "reverie:collapsed-panels",
     "reverie:created-time", "reverie:stroke-count", "reverie:elapsed-seconds", "reverie:author",
 )
 
@@ -72,7 +75,7 @@ private fun Element.projectAuthor(): AuthorProfile? {
     }
 }
 
-/** Treat invalid optional properties as absent on import. Only a fully preserved document may be replaced. */
+/** Optional stats may be absent. Layer comps and panel settings must survive a round trip. */
 internal fun RevpManifest.properties(): RasterMetadata = RasterMetadata(
     dpi = json.numberText("dpi")?.dpi(),
     createdTime = createdTime.takeIf { it > 0 },
@@ -80,6 +83,16 @@ internal fun RevpManifest.properties(): RasterMetadata = RasterMetadata(
     elapsedSeconds = json.numberText("elapsedSeconds")?.seconds(),
     author = json.optJSONObject("author")?.projectAuthor(),
     layerComps = json.readLayerComps(),
+    panelDefaults = if (json.has("panelDefaults")) {
+        val page = json.optJSONObject("panelDefaults") ?: fail(ProjectIssue.DAMAGED)
+        // Early Android projects wrote an empty object even when no panels existed.
+        if (page.length() == 0) null else PanelMetadata.requireDefaults(page.toString())
+    } else null,
+    collapsedPanels = if (json.has("collapsedPanels")) {
+        val ids = json.optJSONArray("collapsedPanels") ?: fail(ProjectIssue.DAMAGED)
+        if (ids.length() > PanelMetadata.MAX_PANELS) fail(ProjectIssue.LIMIT)
+        PanelMetadata.readCollapsed(ids.toString())
+    } else null,
     // Match ReverieCore's v1 flag. Ignore future algorithms without claiming safe overwrite.
     pigmentMixing = (json.opt("pigment_mixing") as? Boolean)?.takeIf {
         !json.has("pigment_version") || json.numberText("pigment_version") == "1"
@@ -96,6 +109,8 @@ internal fun RasterMetadata.completeFor(json: JSONObject) =
 
 internal fun JSONObject.putStats(properties: RasterMetadata) {
     if (properties.hasLayerComps) put(REVP_COMPS, properties.layerComps.toJson())
+    properties.panelDefaults?.let { put("panelDefaults", JSONObject(PanelMetadata.encodeDefaults(it))) }
+    properties.collapsedPanels?.let { put("collapsedPanels", JSONArray(PanelMetadata.encodeCollapsed(it))) }
     properties.pigmentMixing?.let {
         put("pigment_mixing", it)
         put("pigment_version", 1)
@@ -104,6 +119,11 @@ internal fun JSONObject.putStats(properties: RasterMetadata) {
     properties.dpi?.let { put("dpi", it) }
     properties.strokeCount?.let { put("strokeCount", it) }
     properties.elapsedSeconds?.let { put("elapsedSeconds", it) }
+}
+
+internal fun Element.panelAttribute(name: String): String? {
+    getAttributeNode("reverie:$name")?.let { supported(it.namespaceURI == EXTENSION) }
+    return getAttributeNodeNS(EXTENSION, name)?.value
 }
 
 internal fun Element.properties(): RasterMetadata {
@@ -115,6 +135,8 @@ internal fun Element.properties(): RasterMetadata {
         elapsedSeconds = getAttributeNS(EXTENSION, "elapsed-seconds").seconds(),
         author = projectAuthor(),
         layerComps = readLayerComps(),
+        panelDefaults = panelAttribute("panel-defaults")?.let(PanelMetadata::requireDefaults),
+        collapsedPanels = panelAttribute("collapsed-panels")?.let(PanelMetadata::readCollapsed),
         pigmentMixing = getAttributeNS(EXTENSION, "pigment-mixing").toBooleanStrictOrNull(),
     )
 }
@@ -129,6 +151,12 @@ internal fun RasterMetadata.completeFor(image: Element) =
 
 internal fun Element.putStats(properties: RasterMetadata) {
     if (properties.hasLayerComps) setAttributeNS(EXTENSION, ORA_COMPS, properties.layerComps.toJson().toString())
+    properties.panelDefaults?.let {
+        setAttributeNS(EXTENSION, "reverie:panel-defaults", PanelMetadata.encodeDefaults(it))
+    }
+    properties.collapsedPanels?.let {
+        setAttributeNS(EXTENSION, "reverie:collapsed-panels", PanelMetadata.encodeCollapsed(it))
+    }
     properties.pigmentMixing?.let { setAttributeNS(EXTENSION, "reverie:pigment-mixing", it.toString()) }
     properties.author?.let { setAttributeNS(EXTENSION, "reverie:author", it.toJson()) }
     properties.dpi?.let {

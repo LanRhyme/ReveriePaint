@@ -570,6 +570,8 @@ internal fun applyPanelMetaEvent(
         val quad = metaQuad
         if (quad != null) {
             clearLayerPixels(e.borderIdx)
+            // Zero width disables the border. Drawing the outer quad without a hole would hide the artwork.
+            if (!e.borderWidth.isFinite() || e.borderWidth <= 0f) return
             ReverieCoreBridge.paintPanelQuad(e.borderIdx, pointsToXY(quad.roundedCorners(e.cornerRadius)), e.borderColor, false)
             val inner = quad.insetBorder(e.borderWidth)
             if (inner !== quad) {

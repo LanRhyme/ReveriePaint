@@ -99,7 +99,9 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         // Reject undeclared data, including unreferenced masks, tiles or selection payloads.
         supported(files.all { it in paths || it in known })
         // Our writer does not reproduce ZIP comments, which can contain author or license details.
-        return if (hasComments) project.copy(editable = false) else project
+        val metadata = project.metadata.withPanelDefaults(project.document)
+        if (!hasComments && metadata === project.metadata) return project
+        return project.copy(editable = project.editable && !hasComments, metadata = metadata)
     }
 
     /** Write MIME, metadata and tree first, then let the platform stream the PNGs. */
@@ -142,12 +144,13 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         }
         val checked = timeline?.forRevpSave(document, useExistingPaper, limits.revpFramePixels)
         val identified = document.withMotionIds(checked)
+        val properties = metadata.withPanelDefaults(document)
         zip.writeMimeType(format.mime)
         when (format) {
             RasterFormat.REVP -> writeRevp(
-                zip, identified, metadata, useExistingPaper, revpMaskDefaults, patternPng, checked,
+                zip, identified, properties, useExistingPaper, revpMaskDefaults, patternPng, checked,
             )
-            RasterFormat.ORA -> writeOra(zip, document, metadata)
+            RasterFormat.ORA -> writeOra(zip, document, properties)
         }
     }
 }

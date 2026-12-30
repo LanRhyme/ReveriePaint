@@ -136,6 +136,7 @@ private fun readRevpLayer(
 ): RasterLayer {
     valid(layer.int("index", index) == index)
     val type = layer.int("nodeType", 0)
+    supported(!layer.has("panel") && !layer.has("panelDefaults") && !layer.has("collapsedPanels"))
     valid(layer.int("depth", 0) == depth)
     valid((type == GROUP) == (xml?.tagName == GROUP_TAG) && layer.flag("isGroup") == (type == GROUP))
     valid((type == CLONE) == (xml?.tagName == CLONE_TAG))
@@ -184,8 +185,9 @@ private fun readRevpLayer(
         val group = checkNotNull(xml)
         // Android restores the XML flag. A conflicting metadata row must never silently change the blend.
         valid(group.attr("pass_through", "0") == passThrough.bit().toString())
-        supported(group.onlyAttributes(nodeAttributesWithUuid - "filename" + setOf("pass_through", "color_label")))
-        LayerNode(LayerKind.Group, passThrough = passThrough)
+        val allowed = nodeAttributesWithUuid - "filename" + setOf("pass_through", "color_label", "panel")
+        supported(group.onlyAttributes(allowed))
+        LayerNode(LayerKind.Group, passThrough = passThrough, panelJson = group.getAttributeNode("panel")?.value)
     } else if (xml?.tagName == GENERATOR_TAG) {
         if (patternPng != null) LayerNode(LayerKind.Pattern, argument = patternPng.revpPatternSize())
         else LayerNode(LayerKind.Pattern, argument = LayerNode.SINGLE_PIXEL_TILE, generatorColor = xml.argb("color_argb"))
@@ -228,7 +230,8 @@ private fun readRevpLayer(
 private fun checkRevpNode(node: Element, layer: RasterLayer, index: Int) {
     val background = index == 0
     valid(blendMode(node.attr("compositeop", "normal")) == layer.blendMode)
-    supported(!node.hasAttribute("ink_id") && !node.hasAttribute("vector_ink") && !node.hasAttribute("panel"))
+    supported(!node.hasAttribute("ink_id") && !node.hasAttribute("vector_ink"))
+    valid(layer.node.group || !node.hasAttribute("panel"))
     for (key in listOf("is_transparency_mask", "collab_perm")) {
         supported(node.int(key, 0) == 0)
     }
@@ -302,6 +305,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
         xml.read(bytes, "layers")
     }
     supported(tree?.hasAttribute("raster") != true)
+    valid(tree?.hasAttribute("panel") != true && !meta.has("panel"))
     valid(!meta.has(MASK_DEFAULT_JSON) && tree?.hasAttribute(MASK_DEFAULT_XML) != true)
     val rows = tree?.let { RevpTree(it, rowLimit) }
     val nodes = rows?.nodes
@@ -364,7 +368,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
             val common = if (labeled) keys + "color_label" else keys
             val allowed = when {
                 i in maskDefaults -> common + MASK_DEFAULT_XML
-                layer.node.group -> common - "filename" + "pass_through"
+                layer.node.group -> common - "filename" + "pass_through" + "panel"
                 layer.node.kind == LayerKind.Clone -> common + CLONE_PATH
                 layer.node.adjustment -> common - "filename" + revpAdjustmentAttributes
                 layer.node.revpPaintFill -> common + paintFillAttributes
@@ -510,9 +514,11 @@ internal fun ProjectArchiveCodec.writeRevp(
     val rows = RevpRows(info, useExistingPaper, paper)
     val layers = rows.layers
     val maskDefaults = revpMaskDefaults.associate { host ->
-        (rows.indices[host] + 1) to if (info.layers[host].node.maskDefaultBlack) 0 else 255
+        rows.maskIndices[host] to if (info.layers[host].node.maskDefaultBlack) 0 else 255
     }
-    val selected = rows.indices[info.active] + info.layers[info.active].node.maskSelected.bit()
+    val selected = if (info.layers[info.active].node.maskSelected) {
+        rows.maskIndices[info.active]
+    } else rows.indices[info.active]
     val reference = layers.singleOrNull { it.isReference }
     val referenceId = reference?.let { it.uuid ?: UUID.randomUUID().toString() }
     val background = layers.indexOfFirst { it.isBackground }
@@ -593,7 +599,10 @@ internal fun ProjectArchiveCodec.writeRevp(
                 maskDefaults[index]?.let { setAttribute(MASK_DEFAULT_XML, it.toString()) }
                 if (layer.colorLabel != 0) setAttribute("color_label", layer.colorLabel.toString())
                 when {
-                    layer.node.group -> setAttribute("pass_through", layer.node.passThrough.bit().toString())
+                    layer.node.group -> {
+                        setAttribute("pass_through", layer.node.passThrough.bit().toString())
+                        layer.node.panelJson?.let { setAttribute("panel", it) }
+                    }
                     layer.node.adjustment -> writeRevpAdjustment(layer.node)
                     else -> setAttribute("filename", REVP.layerPath(index))
                 }

@@ -363,21 +363,23 @@ internal fun StudioDocument.canDeleteSelection(indices: Set<Int>): Boolean {
 
 internal fun StudioDocument.canUngroup(index: Int, timeline: RasterTimeline? = null): Boolean {
     val target = layers.getOrNull(index)?.node ?: return false
-    return target.group && !target.hasMask && layers.size > 1 && unlocked(index) && !animatedSource(index, timeline)
+    return target.group && !target.hasMask && target.panelJson == null && layers.size > 1 &&
+        unlocked(index) && !animatedSource(index, timeline)
 }
 
 internal fun StudioDocument.canFlatten(index: Int, timeline: RasterTimeline? = null): Boolean {
     val target = layers.getOrNull(index)?.node ?: return false
     // Pass-through children can depend on pixels below their parent. Only isolated branches can be baked alone.
-    if (!target.group || target.hasMask || target.passThrough || !unlocked(index) ||
+    if (!target.group || target.hasMask || target.passThrough || target.panelJson != null || !unlocked(index) ||
         animatedSource(index, timeline)
     ) return false
     val children = firstChildOrSelf(index) until index
     if (children.isEmpty()) return false
     return layers.indices.none { i ->
         val node = layers[i].node
-        if (i in children) layers[i].locked || node.maskLocked || node.hasText || animatedSource(i, timeline)
-        else node.kind == LayerKind.Clone && node.argument in children
+        if (i in children) {
+            layers[i].locked || node.maskLocked || node.hasText || node.panelJson != null || animatedSource(i, timeline)
+        } else node.kind == LayerKind.Clone && node.argument in children
     }
 }
 

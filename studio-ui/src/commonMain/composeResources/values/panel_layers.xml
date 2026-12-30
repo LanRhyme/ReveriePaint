@@ -1,0 +1,7 @@
+<resources>
+    <string name="comic_root_layer">Comic panels</string>
+    <string name="comic_fill_layer">Panel fill</string>
+    <string name="comic_content_layer">Content</string>
+    <string name="comic_border_layer">Panel border</string>
+    <string name="comic_panel_group">Panel group</string>
+</resources>

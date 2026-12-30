@@ -1,0 +1,7 @@
+<resources>
+    <string name="comic_root_layer">分格</string>
+    <string name="comic_fill_layer">格内填充</string>
+    <string name="comic_content_layer">内容</string>
+    <string name="comic_border_layer">格边框</string>
+    <string name="comic_panel_group">分格组</string>
+</resources>

@@ -15,7 +15,7 @@ private val commonAttributes = setOf(
     "reverie:mask-default-black", "reverie:mask-opacity", "reverie:mask-selected", "reverie:mask-uuid",
 )
 private val groupAttributes = commonAttributes + setOf(
-    "isolation", "reverie:group-opacity", "reverie:group-composite-op", ORA_SELECTION_HOST,
+    "isolation", "reverie:group-opacity", "reverie:group-composite-op", "reverie:panel", ORA_SELECTION_HOST,
 )
 private val layerAttributes = commonAttributes + setOf(
     "reverie:mapping", "reverie:reference", "reverie:background",
@@ -33,6 +33,8 @@ private val checkedExtensions = listOf(
 internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
     val image = xml.read(zip.readEntry("stack.xml"), "image")
     val stack = image.children("stack").singleOrNull() ?: fail(ProjectIssue.FEATURES)
+    valid(image.panelAttribute("panel") == null && stack.panelAttribute("panel") == null)
+    valid(stack.panelAttribute("panel-defaults") == null && stack.panelAttribute("collapsed-panels") == null)
     val anchor = ORA_SELECTION_HOST.substringAfter(':')
     valid(!image.hasAttributeNS(EXTENSION, anchor) && !stack.hasAttributeNS(EXTENSION, anchor))
     supported(stack.attr("composite-op", "svg:src-over") == "svg:src-over")
@@ -115,7 +117,9 @@ private fun String.readOraStroke(): LayerStroke {
 }
 
 private fun Element.layerNode(depth: Int, group: Boolean, index: Int, clone: (String) -> Unit): LayerNode {
-    valid(group || !hasAttribute("isolation"))
+    val panel = panelAttribute("panel")
+    valid(panelAttribute("panel-defaults") == null && panelAttribute("collapsed-panels") == null)
+    valid(group || !hasAttribute("isolation") && panel == null)
     val fill = hasAttributeNS(EXTENSION, "fill-argb")
     val paintedFill = hasAttributeNS(EXTENSION, "paint-fill-argb")
     val pattern = hasAttributeNS(EXTENSION, "pattern-src")
@@ -133,7 +137,7 @@ private fun Element.layerNode(depth: Int, group: Boolean, index: Int, clone: (St
                 "auto" -> true
                 else -> fail(ProjectIssue.FEATURES)
             }
-            LayerNode(LayerKind.Group, depth, passThrough = pass)
+            LayerNode(LayerKind.Group, depth, passThrough = pass, panelJson = panel)
         }
         fill || paintedFill -> {
             val color = getAttributeNS(EXTENSION, if (fill) "fill-argb" else "paint-fill-argb")
@@ -247,11 +251,12 @@ internal fun ProjectArchiveCodec.writeOra(zip: ZipOutputStream, info: RasterDocu
         setAttribute("version", "0.0.3")
         setAttribute("w", info.width.toString())
         setAttribute("h", info.height.toString())
-        if (metadata.hasLayerComps || metadata.pigmentMixing != null || metadata.author != null || metadata.createdTime != null ||
+        if (metadata.hasLayerComps || metadata.pigmentMixing != null || metadata.author != null ||
+            metadata.panelDefaults != null || metadata.collapsedPanels != null || metadata.createdTime != null ||
             metadata.strokeCount != null || metadata.elapsedSeconds != null || info.selections.isNotEmpty() ||
             info.layers.any { it.isReference || it.isBackground || it.uuid != null || it.colorLabel != 0 } ||
             info.layers.any { it.alphaLocked || it.node.hasText || it.node.hasMask || it.node.alpha != LayerAlpha.Normal ||
-                it.node.stroke != null || it.node.passThrough || it.node.fill ||
+                it.node.stroke != null || it.node.panelJson != null || it.node.passThrough || it.node.fill ||
                 it.node.kind == LayerKind.Clone || it.node.adjustment }
         ) {
             setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:reverie", EXTENSION)
@@ -314,6 +319,7 @@ private fun Element.writeStack(
             when (node.kind) {
                 LayerKind.Group -> {
                     setAttribute("isolation", if (node.passThrough) "auto" else "isolate")
+                    node.panelJson?.let { setAttributeNS(EXTENSION, "reverie:panel", it) }
                     if (node.passThrough && (layer.opacity != 255 || layer.blendMode != "normal")) {
                         setAttributeNS(EXTENSION, "reverie:group-opacity", layer.opacity.toString())
                         setAttributeNS(EXTENSION, "reverie:group-composite-op", mode)

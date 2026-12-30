@@ -15,6 +15,7 @@ import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.model.selectionSmoothingStep
 import com.reverie.paint.desktop.core.DesktopNativeLibrary
 import com.reverie.paint.desktop.core.DocumentInfo
+import com.reverie.paint.desktop.core.PanelNames
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.desktop.files.DocumentFiles
 import com.reverie.paint.desktop.files.FileError
@@ -390,6 +391,19 @@ internal class DesktopSession(
         }
         if (includeRestored) recoveredFile = null
         publish { state.hasCheckpoint = false }
+    }
+
+    fun panels(done: (DesktopPanels) -> Unit) = captureDocument {
+        val editor = DesktopPanels(Core.info(), workerTimeline, stats.panelDefaults)
+        publish {
+            state.busy = false
+            done(editor)
+        }
+    }
+
+    fun applyPanels(editor: DesktopPanels, change: StudioPanelEdit, names: PanelNames) = edit(exclusive = true) {
+        val plan = editor.plan(change, names) ?: return@edit false
+        Core.applyPanels(plan)
     }
 
     fun properties(done: (RasterMetadata) -> Unit) = captureDocument {

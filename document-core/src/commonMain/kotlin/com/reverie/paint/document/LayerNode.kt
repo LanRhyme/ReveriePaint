@@ -51,6 +51,8 @@ data class LayerNode(
     /** Group children blend directly with the parent backdrop instead of an isolated surface. */
     val passThrough: Boolean = false,
     val stroke: LayerStroke? = null,
+    /** Original Android group attribute, including legacy single panels and explicit style overrides. */
+    val panelJson: String? = null,
 ) {
     val adjustment get() = kind == LayerKind.Adjustment
     val group get() = kind == LayerKind.Group

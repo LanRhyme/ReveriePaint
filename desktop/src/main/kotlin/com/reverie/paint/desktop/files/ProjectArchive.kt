@@ -26,6 +26,7 @@ import com.reverie.paint.document.readEntry
 import com.reverie.paint.document.readKra
 import com.reverie.paint.document.readPsd
 import com.reverie.paint.document.revpLayerIndices
+import com.reverie.paint.document.revpMaskIndices
 import com.reverie.paint.document.revpFramePath
 import com.reverie.paint.document.RasterTimeline
 import com.reverie.paint.document.selectionPath
@@ -494,6 +495,7 @@ internal fun writeProject(
     zip.setLevel(Deflater.NO_COMPRESSION)
     // An Android adjustment has a row but no PNG. A child mask consumes its own row and PNG.
     val physical = if (revp) document.revpLayerIndices(existingPaper) else null
+    val maskRows = if (revp) document.revpMaskIndices(existingPaper) else null
     if (revp && !existingPaper) {
         argb.fill(-1)
         zip.png(format.layerPath(0), image)
@@ -508,7 +510,8 @@ internal fun writeProject(
         if (!revp && node.kind == LayerKind.Pattern) zip.png(oraPatternPath(index), patternBitmap(index, info))
         if (node.hasMask) {
             transfer(Core.readLayer(index, argb, mask = true))
-            zip.png(if (revp) format.layerPath(row + 1) else oraMaskPath(index), image)
+            // Android panel groups store their crop mask after the child layers.
+            zip.png(if (revp) format.layerPath(checkNotNull(maskRows)[index]) else oraMaskPath(index), image)
         }
     }
     if (timeline != null) for (track in timeline.tracks) for (key in track.frames) {

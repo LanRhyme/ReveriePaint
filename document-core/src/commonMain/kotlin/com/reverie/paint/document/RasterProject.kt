@@ -31,14 +31,22 @@ internal val LayerNode.revpPaintFill get() = kind == LayerKind.Fill || kind == L
 /** Static REVP nodes with an Android representation. V1 Android loads a clone's raster snapshot. */
 val LayerNode.revpCompatible: Boolean
     get() = depth in 0..LayerNode.MAX_DEPTH && (paint || group || adjustment || fill || kind == LayerKind.Clone) &&
-        (stroke == null || paint && !hasText) && (if (hasMask) supportsTransparencyMask else !maskSelected)
+        (panelJson == null || group) && (stroke == null || paint && !hasText) &&
+        (if (hasMask) supportsTransparencyMask else !maskSelected)
 
 /**
  * Android numbers a group before its children. Desktop keeps it after its children.
  * Walk backwards so the next group always owns the following deeper rows, and assign
  * its index after visiting them. Sibling order stays bottom-first in both formats.
  */
-fun RasterDocument.revpLayerIndices(useExistingPaper: Boolean): IntArray {
+fun RasterDocument.revpLayerIndices(useExistingPaper: Boolean): IntArray =
+    revpRowIndices(useExistingPaper, masks = false)
+
+/** Physical mask rows, or -1 for unmasked layers. Android finds a panel's mask at the end of its subtree. */
+fun RasterDocument.revpMaskIndices(useExistingPaper: Boolean): IntArray =
+    revpRowIndices(useExistingPaper, masks = true)
+
+private fun RasterDocument.revpRowIndices(useExistingPaper: Boolean, masks: Boolean): IntArray {
     val indices = IntArray(layers.size)
     var row = planeCount + if (useExistingPaper) 0 else 1
     var source = layers.lastIndex
@@ -46,9 +54,12 @@ fun RasterDocument.revpLayerIndices(useExistingPaper: Boolean): IntArray {
         while (source >= 0 && layers[source].node.depth == depth) {
             val index = source--
             val node = layers[index].node
+            val trailing = node.hasMask && node.group && node.panelJson != null
+            var mask = if (trailing) --row else -1
             if (node.group && depth < LayerNode.MAX_DEPTH) visit(depth + 1)
-            if (node.hasMask) row--
-            indices[index] = --row
+            if (node.hasMask && !trailing) mask = --row
+            row--
+            indices[index] = if (masks) mask else row
         }
     }
     visit(0)
@@ -172,6 +183,7 @@ data class RasterLimits(
         validateSelections(document)
         document.validateLayerIdentities()
         document.validateTextLayers()
+        document.validatePanels()
         valid(document.active in document.layers.indices)
         val siblings = BooleanArray(LayerNode.MAX_DEPTH + 1)
         for ((index, layer) in document.layers.withIndex()) {

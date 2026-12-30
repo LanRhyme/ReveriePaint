@@ -39,3 +39,12 @@ fun isLegacyTextLayerName(name: String): Boolean = name.startsWith("文本") || 
 fun isLegacyStoryboardLayerName(name: String): Boolean =
     name == "SRT 分镜" || name.startsWith("SRT 分镜 ") ||
         name == "SRT storyboard" || name.startsWith("SRT storyboard ")
+
+/** Android identifies generated decorations by name. Treat renamed artwork as user content. */
+enum class PanelDecoration { Fill, Border }
+
+fun panelDecoration(name: String): PanelDecoration? = when (name) {
+    "格内填充", "格內填充", "Panel fill", "コマの塗り" -> PanelDecoration.Fill
+    "格边框", "格邊框", "Panel border", "コマ枠" -> PanelDecoration.Border
+    else -> null
+}

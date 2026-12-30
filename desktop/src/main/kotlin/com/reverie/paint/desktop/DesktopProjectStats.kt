@@ -4,6 +4,7 @@ package com.reverie.paint.desktop
 import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.model.LayerComps
 import com.reverie.paint.model.PaintingActivityClock
+import com.reverie.paint.model.PanelDefaults
 
 /** Accessed only by the engine queue. Statistics describe work performed, including work later undone. */
 internal class DesktopProjectStats(private val creation: DesktopCreationStats? = null) {
@@ -16,6 +17,10 @@ internal class DesktopProjectStats(private val creation: DesktopCreationStats? =
     private var strokes = 0
     private var lastRevision = 0L
     var layerComps = LayerComps()
+    // Android also stores a fallback for older files without a marked root. The live group wins on save.
+    var panelDefaults: PanelDefaults? = null
+        private set
+    private var collapsedPanels: List<Long>? = null
     var pigmentMixing: Boolean? = null
     var dpi = 300
         private set
@@ -25,6 +30,8 @@ internal class DesktopProjectStats(private val creation: DesktopCreationStats? =
     fun load(input: RasterMetadata, revision: Long, now: Long = System.currentTimeMillis()) {
         clock.reset()
         layerComps = input.layerComps
+        panelDefaults = input.panelDefaults
+        collapsedPanels = input.collapsedPanels?.toList()
         pigmentMixing = input.pigmentMixing
         dpi = input.dpi ?: 300
         created = input.createdTime ?: now
@@ -51,5 +58,6 @@ internal class DesktopProjectStats(private val creation: DesktopCreationStats? =
 
     fun snapshot() = RasterMetadata(
         dpi, created, strokes, seconds, pigmentMixing = pigmentMixing, layerComps = layerComps,
+        panelDefaults = panelDefaults, collapsedPanels = collapsedPanels,
     )
 }
