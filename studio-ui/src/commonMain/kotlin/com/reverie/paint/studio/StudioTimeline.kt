@@ -41,6 +41,8 @@ internal fun StudioTimeline(
 ) {
     val doc = state.document
     val timeline = state.animation.timeline
+    // Keep the same editor when the first motion key creates a timeline, or the last one removes it.
+    if (state.animation.motionEditor != null) TimelineMotionHost(state, tiles)
     if (timeline != null) {
         StudioTimelineEditor(state, timeline, execute, onLayer, tiles)
         return
@@ -165,8 +167,24 @@ fun FlipbookDialog(
     onFrameSettled: (() -> Unit)? = null,
     dismiss: () -> Unit,
 ) {
+    FlipbookDialog(state, book, reload, export, onFrameSettled, null, dismiss)
+}
+
+@Composable
+fun FlipbookDialog(
+    state: StudioState,
+    book: Flipbook,
+    reload: (Boolean) -> Unit,
+    export: () -> Unit = {},
+    onFrameSettled: (() -> Unit)? = null,
+    onExportOptions: ((AnimationExportRequest) -> Unit)?,
+    dismiss: () -> Unit,
+) {
     val cursor = remember(book) { PlaybackCursor(book.frames.size) }
-    PlaybackDialog(state, cursor, state.flipbook, onFrameSettled, dismiss, export, reload = reload) {
+    PlaybackDialog(
+        state, cursor, state.flipbook, onFrameSettled, dismiss, export,
+        reload = reload, onExportOptions = onExportOptions,
+    ) {
         val frame = book.frames[cursor.position]
         Image(
             frame, null, Modifier.aspectRatio(frame.width.toFloat() / frame.height).background(rememberChecker()),
@@ -184,7 +202,26 @@ fun TimelinePreviewDialog(
     isProject: Boolean = false,
     autoPlay: Boolean = false,
     onEditCopy: (() -> Unit)? = null,
+    audio: TimelinePreviewAudio? = null,
     onExport: (mode: AnimationPlaybackMode, fps: Int) -> Unit,
+) {
+    TimelinePreviewDialog(
+        state, preview, onDismiss, onFrameSettled, isProject, autoPlay, onEditCopy, audio, null, onExport,
+    )
+}
+
+@Composable
+fun TimelinePreviewDialog(
+    state: StudioState,
+    preview: TimelinePreview,
+    onDismiss: () -> Unit,
+    onFrameSettled: (() -> Unit)? = null,
+    isProject: Boolean = false,
+    autoPlay: Boolean = false,
+    onEditCopy: (() -> Unit)? = null,
+    audio: TimelinePreviewAudio? = null,
+    onExportOptions: ((AnimationExportRequest) -> Unit)?,
+    onExport: (mode: AnimationPlaybackMode, fps: Int) -> Unit = { _, _ -> },
 ) {
     val playback = remember(preview, isProject, autoPlay) {
         TimelinePlayback(preview.timeline).apply {
@@ -202,7 +239,8 @@ fun TimelinePreviewDialog(
             onExport(playback.options.mode, playback.options.fps)
         },
         playback = playback, cameraEnabled = preview.cameraEnabled, isProject = isProject,
-        editCopy = onEditCopy.takeUnless { isProject },
+        editCopy = onEditCopy.takeUnless { isProject }, audio = audio,
+        sourceWidth = preview.sourceWidth, sourceHeight = preview.sourceHeight, onExportOptions = onExportOptions,
     ) { TimelinePreviewFrame(preview, playback.time) }
 }
 
@@ -219,13 +257,28 @@ private fun PlaybackDialog(
     cameraEnabled: Boolean = true,
     isProject: Boolean = false,
     editCopy: (() -> Unit)? = null,
+    audio: TimelinePreviewAudio? = null,
+    sourceWidth: Int = state.document.width,
+    sourceHeight: Int = state.document.height,
+    onExportOptions: ((AnimationExportRequest) -> Unit)? = null,
     frame: @Composable BoxScope.() -> Unit,
 ) {
     val colors = RevoTheme.colors
     val focus = remember { FocusRequester() }
     val timeline = playback?.timeline
+    var configuring by remember(cursor) { mutableStateOf(false) }
+    val draft = if (onExportOptions == null) null else remember(cursor, options.mode, options.fps) {
+        AnimationExportDraft(sourceWidth, sourceHeight, cursor.count, timeline, options.mode, options.fps)
+    }
+    if (configuring && draft != null && onExportOptions != null) {
+        AnimationExportDialog(state, draft, dismiss = { configuring = false }) {
+            configuring = false
+            onExportOptions(it)
+        }
+        return
+    }
     val keys = remember(cursor, state, options) { PlaybackKeys(state, cursor, options) }
-    PlaybackClock(cursor, options.fps, options.mode)
+    PlaybackClock(cursor, options.fps, options.mode, audio)
     // A software surface can miss the last presentation when there is no subsequent frame.
     if (onFrameSettled != null && !cursor.playing) {
         LaunchedEffect(cursor, cursor.position, options.mode) { onFrameSettled() }
@@ -257,6 +310,12 @@ private fun PlaybackDialog(
             if (playback != null && playback.timeline.storyboard != null) {
                 StoryboardSubtitle(playback.timeline, playback.time)
             }
+            val warning = when {
+                audio?.deviceUnavailable == true -> Res.string.anim_audio_device_unavailable
+                audio?.missingSource == true -> Res.string.anim_audio_unavailable
+                else -> null
+            }
+            if (warning != null) Text(stringResource(warning), color = colors.error, fontSize = 12.sp)
             PlaybackControls(cursor, options.mode, playback)
             Row(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -273,17 +332,23 @@ private fun PlaybackDialog(
             )
             if (timeline == null) {
                 Text(stringResource(Res.string.flipbook_help), color = colors.subText, fontSize = 12.sp)
-                Text(stringResource(Res.string.flipbook_format), color = colors.subText, fontSize = 12.sp)
+                val help = if (draft != null) Res.string.anim_out_hint else Res.string.flipbook_format
+                Text(stringResource(help), color = colors.subText, fontSize = 12.sp)
             } else {
                 val info = if (isProject) Res.string.timeline_project else Res.string.timeline_preview_info
                 Text(
-                    stringResource(info, timeline.tracks.size),
+                    stringResource(info, remember(timeline) { timeline.animatedLayerCount() }),
                     color = colors.subText, fontSize = 12.sp,
                 )
                 if (timeline.ignoredAnnotations) {
                     Text(stringResource(Res.string.timeline_preview_stale), color = colors.subText, fontSize = 12.sp)
                 }
-                Text(stringResource(Res.string.timeline_preview_export), color = colors.subText, fontSize = 12.sp)
+                val help = when {
+                    draft == null -> Res.string.timeline_preview_export
+                    AnimationOutput.Mov in draft.formats -> Res.string.anim_out_sound_hint
+                    else -> Res.string.anim_out_hint
+                }
+                Text(stringResource(help), color = colors.subText, fontSize = 12.sp)
                 if (editCopy != null) {
                     Text(stringResource(Res.string.timeline_copy_hint), color = colors.subText, fontSize = 12.sp)
                 }
@@ -295,26 +360,34 @@ private fun PlaybackDialog(
                 RevoTextButton({ cursor.pause(); editCopy() }) { Text(stringResource(Res.string.timeline_edit_copy)) }
             }
             RevoTextButton(dismiss) { Text(stringResource(Res.string.confirm)) }
-            RevoButton(export) { Text(stringResource(Res.string.flipbook_export)) }
+            RevoButton({
+                if (draft == null) export() else {
+                    cursor.pause()
+                    configuring = true
+                }
+            }) { Text(stringResource(Res.string.flipbook_export)) }
         }
     }
 }
 
 @Composable
-private fun PlaybackClock(cursor: PlaybackCursor, fps: Int, mode: AnimationPlaybackMode) {
-    LaunchedEffect(cursor, cursor.playing, fps, mode) {
+private fun PlaybackClock(
+    cursor: PlaybackCursor, fps: Int, mode: AnimationPlaybackMode, audio: TimelinePreviewAudio?,
+) {
+    LaunchedEffect(cursor, cursor.playing, fps, mode, audio) {
         if (!cursor.playing) return@LaunchedEffect
-        var previous = withFrameNanos { it }
-        var remainder = 0L
-        while (cursor.playing) {
-            val now = withFrameNanos { it }
-            // Ignore long suspends such as a sleeping computer. Keep fractional frame time between ticks.
-            remainder += (now - previous).coerceIn(0L, 250_000_000L) * fps
-            previous = now
-            while (remainder >= 1_000_000_000L && cursor.playing) {
-                cursor.advance(mode)
-                remainder -= 1_000_000_000L
+        val clock = PlaybackTime(fps)
+        try {
+            audio?.play(cursor.position, cursor.direction, fps, mode)
+            var previous = withFrameNanos { it }
+            while (cursor.playing) {
+                val now = withFrameNanos { it }
+                var frames = clock.advance(now - previous, audio?.elapsedNanos())
+                previous = now
+                while (frames-- > 0 && cursor.playing) cursor.advance(mode)
             }
+        } finally {
+            audio?.stop()
         }
     }
 }

@@ -1,0 +1,29 @@
+<resources>
+    <string name="export_anim_select_format">Select Animation Format</string>
+    <string name="export_anim_scale_ratio">Resolution Scale</string>
+    <string name="export_dimensions_pixels_format">%1$d × %2$d px</string>
+    <string name="export_anim_frame_range">Frame Range</string>
+    <string name="export_anim_range_all">All Frames</string>
+    <string name="export_anim_range_playback">Playback</string>
+    <string name="export_anim_range_custom">Custom</string>
+    <string name="export_anim_bg_color">Background Color</string>
+    <string name="export_anim_bg_default">Auto</string>
+    <string name="export_anim_bg_reset">Reset</string>
+    <string name="export_anim_gif_loop">Loop Count</string>
+    <string name="export_anim_gif_loop_tip">0 means infinite loop</string>
+    <string name="export_anim_gif_dither">Color Dithering</string>
+    <string name="export_anim_gif_dither_tip">Error diffusion reduces gradient banding</string>
+    <string name="anim_out_hint">Choose the file format, frame range and output size when exporting.</string>
+    <string name="anim_out_sound_hint">MP4 is silent. Choose MOV for video with sound or WAV for audio only.</string>
+    <string name="anim_out_gif">GIF plays at up to 30 fps. Transparency uses a single palette entry.</string>
+    <string name="anim_out_mp4">Silent H.264 video. Clips under one second repeat to fill at least one second.</string>
+    <string name="anim_out_zip">A ZIP archive with one PNG image per frame.</string>
+    <string name="anim_out_webp">Animated WebP keeps transparency with both lossy and lossless compression.</string>
+    <string name="anim_out_mov">QuickTime MOV with H.264 video and stereo PCM audio.</string>
+    <string name="anim_out_wav">Audio only. Mix the selected range to 44.1 kHz, 16-bit stereo PCM.</string>
+    <string name="anim_out_lossless">Lossless compression</string>
+    <string name="anim_out_seconds">Duration · %1$s s</string>
+    <string name="anim_out_audio_range">Select a range containing an unmuted audio clip.</string>
+    <string name="anim_out_loop_range">Enter a loop count from 0 to 99.</string>
+    <string name="anim_out_pixel_limit">This export is too large. Reduce the scale or shorten the range.</string>
+</resources>

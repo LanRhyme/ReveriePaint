@@ -83,6 +83,7 @@ fun main(args: Array<String>) {
                 stringResource(Res.string.storyboard_file_open), stringResource(Res.string.storyboard_file_save),
                 stringResource(Res.string.storyboard_file_name),
                 stringResource(Res.string.srt_pdf_page_title), stringResource(Res.string.srt_shot_header),
+                stringResource(Res.string.anim_audio_file_open),
             )
         }
         DesktopBrushTranslations(state)
@@ -426,13 +427,15 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
             session.state, dialog.source.preview, onDismiss = dismiss,
             onFrameSettled = canvasRedraw?.let { it::shortcutHandled },
             onEditCopy = if (dialog.source.canEditCopy) ({ controller.editTimelineCopy(dialog) }) else null,
-            onExport = { mode, fps -> controller.exportTimeline(dialog, mode, fps) },
+            audio = remember(dialog.source) { session.timelineAudio.preview(dialog.source.preview.timeline) },
+            onExportOptions = { controller.exportAnimation(dialog, it) },
         )
         is Modal.Playback -> TimelinePreviewDialog(
             session.state, dialog.source.preview, onDismiss = dismiss,
             onFrameSettled = canvasRedraw?.let { it::shortcutHandled },
             isProject = true, autoPlay = dialog.autoPlay,
-            onExport = { mode, fps -> controller.exportProjectTimeline(dialog, mode, fps) },
+            audio = remember(dialog.source) { session.timelineAudio.preview(dialog.source.preview.timeline) },
+            onExportOptions = { controller.exportAnimation(dialog, it) },
         )
         is Modal.Preview -> FlipbookDialog(
             session.state, dialog.book,
@@ -442,7 +445,7 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
                     controller.execute(Command.Animation)
                 }
             },
-            export = { controller.exportFrames(dialog) },
+            onExportOptions = { controller.exportAnimation(dialog, it) },
             onFrameSettled = canvasRedraw?.let { it::shortcutHandled },
             dismiss = dismiss,
         )

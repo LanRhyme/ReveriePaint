@@ -100,7 +100,8 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
                     }
                 }
             }
-        } else if (layer.kind != LayerKind::Group) {
+        } else if (layer.kind != LayerKind::Group || layer.projectedMotion) {
+            if (layer.kind == LayerKind::Group && layer.depth < MaxDepth) open[layer.depth] = nullptr;
             draw(i, target);
         } else if (layer.depth < MaxDepth && open[layer.depth]) {
             Pixel *source = open[layer.depth];

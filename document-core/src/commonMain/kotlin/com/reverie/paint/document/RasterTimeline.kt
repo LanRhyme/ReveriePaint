@@ -4,7 +4,10 @@ package com.reverie.paint.document
 import com.reverie.paint.model.AnimationCameraModel
 import com.reverie.paint.model.AnimationCycle
 import com.reverie.paint.model.AnimationCycleModel
+import com.reverie.paint.model.AnimationMotionModel
 import com.reverie.paint.model.CameraKey
+import com.reverie.paint.model.LayerPose
+import com.reverie.paint.model.MotionEase
 
 /** The layer snapshots in an animated archive represent a single instant, never a static import. */
 data class RevpContents(val project: RasterProject, val timeline: RasterTimeline?)
@@ -41,9 +44,14 @@ data class RasterTimeline(
     val foregroundLayer: Int? = null,
     /** Script text and its exposure references are metadata, never pixels in rendered frames. */
     val storyboard: RasterStoryboard? = null,
+    /** Trimming and moving a clip share its original encoded source across snapshots. */
+    val audio: List<RasterAudioClip> = emptyList(),
+    /** Logical layer positions, including groups and static drawings with no raster track. */
+    val motion: Map<Int, List<LayerPose>> = emptyMap(),
 ) {
     init {
-        require(fps in 1..240 && first >= 0 && last >= first && current >= 0 && tracks.isNotEmpty())
+        require(fps in 1..240 && first >= 0 && last >= first && current >= 0)
+        require(tracks.isNotEmpty() || motion.isNotEmpty())
         require(tracks.map { it.layer }.distinct().size == tracks.size)
     }
 
@@ -68,13 +76,43 @@ data class RasterTimeline(
         return key.takeUnless { AnimationCameraModel.isIdentity(it) }
     }
 
+    /** Local pose before parent groups. Outside a keyed interval the nearest endpoint is held. */
+    fun motionAt(layer: Int, time: Int): LayerPose? = AnimationMotionModel.at(motion[layer].orEmpty(), time)
+
     /** Render the opening exposure even if the range starts in the middle of a hold. */
     fun changeTimes(): List<Int> = buildSet {
         add(first)
         for (track in tracks) for (frame in track.frames) {
             if (frame.time in first..last) add(frame.time)
         }
+        if (motion.isNotEmpty()) addMotionChanges()
     }.sorted()
+
+    // Count overlapping interpolation intervals once, even with many animated groups. A held
+    // segment only needs a new preview at its right key. Camera sampling stays independent.
+    private fun MutableSet<Int>.addMotionChanges() {
+        checkedPlaybackCount(first, last, cycles)
+        val changes = IntArray(last - first + 2)
+        for (keys in motion.values) {
+            for (i in 1 until keys.size) {
+                val a = keys[i - 1]
+                val b = keys[i]
+                if (b.frame <= first || a.frame >= last) continue
+                if (a.tx == b.tx && a.ty == b.ty && a.angle == b.angle && a.scale == b.scale &&
+                    a.px == b.px && a.py == b.py
+                ) continue
+                val start = if (a.ease == MotionEase.HOLD) b.frame else maxOf(first, a.frame + 1)
+                if (start > last) continue
+                changes[start - first]++
+                changes[minOf(last, b.frame) - first + 1]--
+            }
+        }
+        var running = 0
+        for (time in first..last) {
+            running += changes[time - first]
+            if (running > 0) add(time)
+        }
+    }
 }
 
 /** Check every cycle even outside the custom playback range. Only overlapping times consume exposures. */

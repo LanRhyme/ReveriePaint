@@ -1,0 +1,15 @@
+<resources>
+    <string name="anim_view_timeline">多軌檢視</string>
+    <string name="anim_view_flipbook">翻頁檢視</string>
+    <string name="anim_view_xsheet">攝影表檢視</string>
+    <string name="anim_xsheet_frame_column">幀</string>
+    <string name="anim_xsheet_empty_tracks">暫無動畫軌道</string>
+    <string name="anim_settings_thumbnails">幀縮圖</string>
+    <string name="timeline_add_tail_frame">新增影格</string>
+    <string name="timeline_card">%1$s · 第 %2$d 幀 · 曝光 %3$d 幀</string>
+    <string name="timeline_pick_track">選擇繪圖軌道</string>
+    <string name="timeline_copy_tail_frame">在尾端複製最後一幀</string>
+    <string name="timeline_tracks_previous">上一組軌道</string>
+    <string name="timeline_tracks_next">下一組軌道</string>
+    <string name="timeline_blank_key">空白關鍵幀</string>
+</resources>

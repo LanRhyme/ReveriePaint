@@ -1,0 +1,35 @@
+<resources>
+    <string name="anim_motion">變換關鍵幀</string>
+    <string name="anim_motion_add">新增關鍵幀 · %1$d</string>
+    <string name="anim_motion_delete">刪除關鍵幀 · %1$d</string>
+    <string name="anim_motion_prev">上一個變換關鍵幀</string>
+    <string name="anim_motion_next">下一個變換關鍵幀</string>
+    <string name="anim_motion_linear">線性</string>
+    <string name="anim_motion_in">緩入</string>
+    <string name="anim_motion_out">緩出</string>
+    <string name="anim_motion_smooth">緩入緩出</string>
+    <string name="anim_motion_hold">保持</string>
+    <string name="anim_motion_custom">自訂</string>
+    <string name="anim_motion_curve_title">自訂緩動曲線</string>
+    <string name="anim_motion_curve_hint">拖曳控制點，調整到下一個關鍵幀的過渡效果</string>
+    <string name="anim_motion_curve_start">起點</string>
+    <string name="anim_motion_curve_end">終點</string>
+    <string name="anim_motion_curve_sample">時間 %1$d%%   ·   進度 %2$d%%</string>
+    <string name="anim_motion_unavailable">請選擇未鎖定的繪畫圖層或圖層組</string>
+    <string name="anim_motion_reset">重置位置</string>
+    <string name="anim_motion_error">無法儲存變換關鍵幀</string>
+    <string name="anim_motion_canvas">拖曳畫面或錨點</string>
+    <string name="anim_motion_clear">清空變換鍵</string>
+    <string name="anim_motion_easing">緩動</string>
+    <string name="anim_motion_edit_hint">拖曳畫面移動圖層，拖曳十字調整錨點。修改會自動新增關鍵影格，點選數值可精確輸入</string>
+    <string name="anim_motion_key">第 %1$d 影格有變換鍵</string>
+    <string name="anim_motion_limit">此鍵會超出專案或播放上限，請編輯已有鍵或調整播放範圍</string>
+    <string name="anim_motion_preview_unavailable">即時預覽無法使用，十字仍會跟隨錨點</string>
+    <string name="anim_motion_px">錨點 X</string>
+    <string name="anim_motion_py">錨點 Y</string>
+    <string name="anim_motion_remove_hint">要移除「%1$s」的所選變換嗎？原畫和曝光保持不變</string>
+    <string name="anim_motion_size">縮放</string>
+    <string name="anim_motion_start">首鍵會建立 12 影格/秒的時間軸，請儲存為 REVP 以保留變換</string>
+    <string name="anim_motion_x">位移 X</string>
+    <string name="anim_motion_y">位移 Y</string>
+</resources>

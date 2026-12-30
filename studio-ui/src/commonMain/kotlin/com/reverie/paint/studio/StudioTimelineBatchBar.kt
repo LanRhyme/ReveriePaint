@@ -85,14 +85,21 @@ internal fun TimelineBatchBar(
             }
         }
     }
-    if (!ready) return
-    when (val page = prompt) {
+    if (ready) TimelineFramePrompt(state, batch, selection, prompt) { prompt = it }
+}
+
+@Composable
+internal fun TimelineFramePrompt(
+    state: StudioState, batch: TimelineBatchTools, selection: TimelineSelection?, page: FrameMenuPrompt?,
+    open: (FrameMenuPrompt?) -> Unit,
+) {
+    when (page) {
         is BatchPrompt -> TimelineBatchDialog(
-            batch, page, selection?.ordered?.size ?: 0, open = { prompt = it }, dismiss = { prompt = null },
+            batch, page, selection?.ordered?.size ?: 0, open = open, dismiss = { open(null) },
         ) { edit ->
-            if (batch.dispatch(state, edit)) prompt = null
+            if (batch.dispatch(state, edit)) open(null)
         }
-        is FrameTool -> TimelineFrameToolDialog(state, tools, selection, page) { prompt = null }
+        is FrameTool -> TimelineFrameToolDialog(state, batch.source, selection, page) { open(null) }
         null -> Unit
     }
 }

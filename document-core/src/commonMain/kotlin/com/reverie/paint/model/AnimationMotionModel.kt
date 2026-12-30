@@ -1,13 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-internal data class MotionBezier(
+data class MotionBezier(
     val x1: Float = 0.42f, val y1: Float = 0f, val x2: Float = 0.58f, val y2: Float = 1f,
 ) {
     fun valid() = x1 in 0f..1f && y1 in 0f..1f && x2 in 0f..1f && y2 in 0f..1f
@@ -37,7 +36,7 @@ internal data class MotionBezier(
 }
 
 // Stable wire order, shared with LayerMotion.h. The left key controls the outgoing segment.
-internal enum class MotionEase {
+enum class MotionEase {
     LINEAR, IN, OUT, SMOOTH, HOLD, CUSTOM;
 
     fun map(time: Double, curve: MotionBezier): Float {
@@ -53,7 +52,7 @@ internal enum class MotionEase {
     }
 }
 
-internal data class LayerPose(
+data class LayerPose(
     val frame: Int,
     val tx: Float = 0f,
     val ty: Float = 0f,
@@ -64,7 +63,7 @@ internal data class LayerPose(
     val ease: MotionEase = MotionEase.LINEAR,
     val curve: MotionBezier = MotionBezier.Default,
 ) {
-    private val radians get() = Math.toRadians(angle.toDouble())
+    private val radians get() = angle * (PI / 180.0)
     fun map(point: Point2D): Point2D {
         val c = cos(radians).toFloat() * scale
         val s = sin(radians).toFloat() * scale
@@ -91,9 +90,24 @@ internal data class LayerPose(
         abs(tx) <= 1e6f && abs(ty) <= 1e6f && abs(angle) <= 1e6f && abs(px) <= 1e6f && abs(py) <= 1e6f
 }
 
-internal object AnimationMotionModel {
+object AnimationMotionModel {
     const val PREFIX = "reverie.anim.motion."
     const val LIMIT = 4096
+    /** Total budget across all motion tracks in one desktop document. */
+    const val MAX_TOTAL_KEYS = 65_536
+    private const val STRIDE_V1 = 32
+    private const val STRIDE_V2 = 48
+    const val MAX_BYTES = 1 + LIMIT * STRIDE_V2
+
+    fun valid(keys: List<LayerPose>): Boolean {
+        if (keys.size > LIMIT) return false
+        var previous = -1
+        for (key in keys) {
+            if (key.frame <= previous || !key.valid()) return false
+            previous = key.frame
+        }
+        return true
+    }
 
     fun at(keys: List<LayerPose>, frame: Int): LayerPose? {
         if (keys.isEmpty()) return null
@@ -117,36 +131,60 @@ internal object AnimationMotionModel {
         return keys.toMutableList().apply { if (i < 0) add(-i - 1, pose) else set(i, pose) }
     }
 
+    /** LayerMotion.h reads one version byte and fixed-width little-endian words, without a count. */
     fun encode(keys: List<LayerPose>): ByteArray {
         if (keys.isEmpty()) return ByteArray(0)
+        require(keys.size <= LIMIT)
         val extended = keys.any { it.ease == MotionEase.CUSTOM || it.curve != MotionBezier.Default }
-        val stride = if (extended) 48 else 32
-        val b = ByteBuffer.allocate(1 + keys.size * stride).order(ByteOrder.LITTLE_ENDIAN)
-        b.put(if (extended) 2 else 1)
-        for (k in keys) {
-            b.putInt(k.frame).putFloat(k.tx).putFloat(k.ty).putFloat(k.scale).putFloat(k.angle)
-                .putFloat(k.px).putFloat(k.py).putInt(k.ease.ordinal)
-            if (extended) b.putFloat(k.curve.x1).putFloat(k.curve.y1).putFloat(k.curve.x2).putFloat(k.curve.y2)
+        val stride = if (extended) STRIDE_V2 else STRIDE_V1
+        val bytes = ByteArray(1 + keys.size * stride)
+        bytes[0] = if (extended) 2 else 1
+        var offset = 1
+        fun word(value: Int) {
+            for (shift in 0..24 step 8) bytes[offset++] = (value ushr shift).toByte()
         }
-        return b.array()
+        for (k in keys) {
+            word(k.frame)
+            word(k.tx.toRawBits())
+            word(k.ty.toRawBits())
+            word(k.scale.toRawBits())
+            word(k.angle.toRawBits())
+            word(k.px.toRawBits())
+            word(k.py.toRawBits())
+            word(k.ease.ordinal)
+            if (extended) {
+                word(k.curve.x1.toRawBits())
+                word(k.curve.y1.toRawBits())
+                word(k.curve.x2.toRawBits())
+                word(k.curve.y2.toRawBits())
+            }
+        }
+        return bytes
     }
 
     fun decode(bytes: ByteArray?): List<LayerPose> {
         if (bytes == null || bytes.isEmpty()) return emptyList()
         val stride = when (bytes[0].toInt()) {
-            1 -> 32
-            2 -> 48
+            1 -> STRIDE_V1
+            2 -> STRIDE_V2
             else -> return emptyList()
         }
         if (bytes.size !in (1 + stride)..(1 + LIMIT * stride) || bytes.size % stride != 1) return emptyList()
-        val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        b.position(1)
+        var offset = 1
+        fun word(): Int {
+            var value = 0
+            for (shift in 0..24 step 8) value = value or ((bytes[offset++].toInt() and 255) shl shift)
+            return value
+        }
+        fun scalar() = Float.fromBits(word())
         val keys = ArrayList<LayerPose>(bytes.size / stride)
-        while (b.hasRemaining()) {
-            val k = LayerPose(b.int, b.float, b.float, b.float, b.float, b.float, b.float,
-                MotionEase.entries.getOrNull(b.int) ?: return emptyList(),
-                if (stride == 48) MotionBezier(b.float, b.float, b.float, b.float) else MotionBezier.Default)
-            if (stride == 32 && k.ease == MotionEase.CUSTOM) return emptyList()
+        while (offset < bytes.size) {
+            val k = LayerPose(
+                word(), scalar(), scalar(), scalar(), scalar(), scalar(), scalar(),
+                MotionEase.entries.getOrNull(word()) ?: return emptyList(),
+                if (stride == STRIDE_V2) MotionBezier(scalar(), scalar(), scalar(), scalar()) else MotionBezier.Default,
+            )
+            if (stride == STRIDE_V1 && k.ease == MotionEase.CUSTOM) return emptyList()
             if (!k.valid() || k.frame <= (keys.lastOrNull()?.frame ?: -1)) return emptyList()
             keys.add(k)
         }

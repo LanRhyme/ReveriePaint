@@ -6,7 +6,7 @@
     <string name="timeline_delete_tracks">Delete entire tracks</string>
     <string name="timeline_delete_branches">Remove these layers, masks and child layers from all frames? You can undo this action.\n\n%1$s</string>
     <string name="timeline_delete_last">Removing the last animated track also removes the timeline and its settings.</string>
-    <string name="timeline_keep_last_track">Keep another animated track or remove the storyboard before deleting the last track.</string>
+    <string name="timeline_keep_last_track">Keep another animated track or remove the storyboard and audio before deleting the last track.</string>
     <string name="timeline_delete_storyboard_track">The storyboard will keep its text as a read-only reference.</string>
     <string name="timeline_delete_key_message">Delete the keyframe at frame %2$d in “%1$s”? This affects its entire exposure. The layer stays in place.</string>
     <string name="timeline_clear_cel_message">Clear the drawing at frame %2$d in “%1$s”? The layer and its timing will be kept.</string>

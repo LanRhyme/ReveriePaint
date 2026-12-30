@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.document
 
+import com.reverie.paint.model.AnimationAudioClips
 import com.reverie.paint.model.AnimationCameraModel
 import com.reverie.paint.model.AnimationCycle
 import com.reverie.paint.model.AnimationCycleModel
+import com.reverie.paint.model.AnimationMotionModel
 import com.reverie.paint.model.CameraKey
+import com.reverie.paint.model.LayerPose
 import com.reverie.paint.model.SrtStoryboard
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -16,6 +19,7 @@ private const val CAMERA_RECORD_BYTES = 7 + 4 * COMPONENT_LENGTH + 5
 
 /** The allowlist also bounds the ZIP directory and every uncompressed payload. */
 internal enum class RevpTimelineAsset(val key: String, val maxBytes: Int) {
+    AudioClips(AnimationAudioClips.ASSET, MAX_AUDIO_CLIPS * (MAX_AUDIO_NAME_BYTES + 80)),
     // Android writes one non-negative Int in decimal. Clearing a marker deletes its asset.
     Background("reverie.anim.bg", 10),
     Camera(AnimationCameraModel.ASSET_NAME, CAMERA_RECORD_BYTES * AnimationCameraModel.MAX_KEYS),
@@ -34,13 +38,16 @@ internal enum class RevpTimelineAsset(val key: String, val maxBytes: Int) {
 internal class RevpTimelineAssets(
     val cycles: List<AnimationCycle> = emptyList(), val camera: List<CameraKey> = emptyList(),
     val backgroundRow: Int? = null, val foregroundRow: Int? = null,
-    val storyboard: RevpStoryboard? = null, val declared: Set<RevpTimelineAsset> = emptySet(),
+    val storyboard: RevpStoryboard? = null, val audio: RevpAudio? = null,
+    val declared: Set<RevpTimelineAsset> = emptySet(),
+    val motion: Map<String, List<LayerPose>> = emptyMap(),
 ) {
-    val empty get() = declared.isEmpty()
+    val empty get() = declared.isEmpty() && audio == null && motion.isEmpty()
 }
 
 /** Use one declaration for meta.json and its ZIP entries, in Android's sorted resource order. */
 internal fun RasterTimeline.revpAssets() = buildList {
+    if (audio.isNotEmpty()) add(RevpTimelineAsset.AudioClips)
     if (backgroundLayer != null) add(RevpTimelineAsset.Background)
     if (camera.isNotEmpty()) add(RevpTimelineAsset.Camera)
     if (cycles.isNotEmpty()) add(RevpTimelineAsset.Cycles)
@@ -54,10 +61,13 @@ internal fun RasterTimeline.revpAssets() = buildList {
     }
 }
 
-internal fun ZipOutputStream.writeRevpAssets(timeline: RasterTimeline, indices: IntArray) {
+internal fun ZipOutputStream.writeRevpAssets(
+    timeline: RasterTimeline, indices: IntArray, motion: Map<String, List<LayerPose>>,
+) {
     for (asset in timeline.revpAssets()) {
         val script = timeline.storyboard
         val bytes = when (asset) {
+            RevpTimelineAsset.AudioClips -> AnimationAudioClips.encode(timeline.audio.map { it.clip })
             RevpTimelineAsset.Background -> indices[checkNotNull(timeline.backgroundLayer)].decimalBytes()
             RevpTimelineAsset.Camera -> AnimationCameraModel.encode(timeline.camera).encodeToByteArray()
             RevpTimelineAsset.Cycles -> AnimationCycleModel.encode(timeline.cycles).encodeToByteArray()
@@ -71,20 +81,31 @@ internal fun ZipOutputStream.writeRevpAssets(timeline: RasterTimeline, indices: 
         }
         metadata(asset.path, bytes, asset.maxBytes)
     }
+    for ((name, keys) in motion) {
+        metadata("assets/$name", AnimationMotionModel.encode(keys), AnimationMotionModel.MAX_BYTES)
+    }
+    writeAudioSources(timeline.audio)
 }
 
 private fun Int.decimalBytes() = toString().encodeToByteArray()
 
-internal fun JSONObject.readRevpAssets(zip: ZipFile, allowAnimation: Boolean): RevpTimelineAssets {
+internal fun JSONObject.readRevpAssets(zip: ZipFile, allowAnimation: Boolean, maxLayers: Int): RevpTimelineAssets {
     if (!has("assets")) return RevpTimelineAssets()
     val names = optJSONArray("assets") ?: fail(ProjectIssue.DAMAGED)
     if (names.length() == 0) return RevpTimelineAssets()
-    supported(allowAnimation && has("animation") && names.length() <= RevpTimelineAsset.entries.size)
+    supported(allowAnimation && has("animation"))
+    if (names.length() > RevpTimelineAsset.entries.size + MAX_AUDIO_CLIPS + maxLayers) fail(ProjectIssue.LIMIT)
     val declared = mutableSetOf<RevpTimelineAsset>()
+    val motion = mutableListOf<String>()
+    val sources = mutableListOf<String>()
     for (index in 0 until names.length()) {
         val name = names.opt(index) as? String ?: fail(ProjectIssue.DAMAGED)
-        val asset = RevpTimelineAsset.entries.firstOrNull { it.key == name } ?: fail(ProjectIssue.FEATURES)
-        valid(declared.add(asset))
+        val asset = RevpTimelineAsset.entries.firstOrNull { it.key == name }
+        when {
+            asset != null -> valid(declared.add(asset))
+            name.startsWith(AnimationMotionModel.PREFIX) -> motion.add(name)
+            else -> sources.add(name)
+        }
     }
     val data = declared.associateWith { zip.readEntry(it.path, it.maxBytes) }
     // Numeric assets are ASCII. A replacement character from malformed UTF-8 fails validation.
@@ -95,10 +116,13 @@ internal fun JSONObject.readRevpAssets(zip: ZipFile, allowAnimation: Boolean): R
             valid(it.isNotEmpty() && AnimationCycleModel.encode(it) == value)
         }
     }.orEmpty()
+    val audio = if (sources.isEmpty() && RevpTimelineAsset.AudioClips !in declared) null else {
+        RevpAudio(zip, sources, data[RevpTimelineAsset.AudioClips])
+    }
     return RevpTimelineAssets(
         cycles, text(RevpTimelineAsset.Camera)?.let(::readCamera).orEmpty(),
         text(RevpTimelineAsset.Background)?.assetInt(), text(RevpTimelineAsset.Foreground)?.assetInt(),
-        data.readStoryboard(), declared,
+        data.readStoryboard(), audio, declared, zip.readRevpMotion(motion, maxLayers),
     )
 }
 
@@ -112,7 +136,7 @@ internal fun String.assetInt(minimum: Int = 0): Int {
 // Accept decimal and scientific notation, but no NaN, hex, type suffixes or silent underflow.
 private val decimal = Regex("""-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?""")
 
-private fun component(text: String): Float {
+internal fun assetFloat(text: String): Float {
     valid(text.length <= COMPONENT_LENGTH && decimal.matches(text))
     val value = text.toFloatOrNull() ?: fail(ProjectIssue.DAMAGED)
     if (value == 0f) valid(text.takeWhile { it != 'E' && it != 'e' }.none { it in '1'..'9' })
@@ -136,7 +160,7 @@ private fun readCamera(text: String): List<CameraKey> {
         val time = fields.first().toIntOrNull() ?: fail(ProjectIssue.DAMAGED)
         valid(time.toString() == fields.first())
         keys.add(CameraKey(
-            time, component(fields[1]), component(fields[2]), component(fields[3]), component(fields[4]),
+            time, assetFloat(fields[1]), assetFloat(fields[2]), assetFloat(fields[3]), assetFloat(fields[4]),
         ))
     }
     valid(keys.isNotEmpty())

@@ -5,8 +5,11 @@ import com.reverie.paint.model.AnimationCameraModel
 import com.reverie.paint.model.AnimationCycle
 import com.reverie.paint.model.CameraKey
 import com.reverie.paint.model.AnimationCycleModel
+import com.reverie.paint.model.AnimationMotionModel
 import com.reverie.paint.model.FramesToLayersOps
 import com.reverie.paint.model.LayerComp
+import com.reverie.paint.model.LayerPose
+import com.reverie.paint.model.Point2D
 import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.model.SrtCue
 import com.reverie.paint.model.SrtStoryboard
@@ -21,6 +24,8 @@ import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.NodeAction
+import com.reverie.paint.model.AudioClip
+import com.reverie.paint.document.RasterAudioClip
 import com.reverie.paint.document.RasterKeyframe
 import com.reverie.paint.document.RasterStoryboard
 import com.reverie.paint.document.RasterTimeline
@@ -207,6 +212,7 @@ object ReverieCoreBridge {
     ): Boolean = uploadDocument(width, height, layers, pixels, active, masks, selections, selectionMasks, false)
 
     private val timelineOwner = AtomicReference<Thread?>(null)
+    private val audioBridge = TimelineAudioBridge(::readAudioManifest, ::readAudioSource)
 
     /** Use synchronously on the engine thread. The live editor and its history remain untouched. */
     fun withTimelineRenderer(
@@ -217,10 +223,16 @@ object ReverieCoreBridge {
         active: Int,
         masks: Array<IntArray?>,
         block: () -> Unit,
+    ): Boolean = withTimelineRenderer(width, height, layers, pixels, active, masks, emptyMap(), block)
+
+    fun withTimelineRenderer(
+        width: Int, height: Int, layers: List<LayerInfo>, pixels: Array<IntArray>, active: Int,
+        masks: Array<IntArray?>, motion: Map<Int, List<LayerPose>>, block: () -> Unit,
     ): Boolean = withStagedTimeline {
         if (!uploadDocument(width, height, layers, pixels, active, masks, emptyList(), emptyArray(), true)) {
             return@withStagedTimeline false
         }
+        if (!stageMotion(motion, layers.size)) return@withStagedTimeline false
         block()
         true
     }
@@ -240,11 +252,13 @@ object ReverieCoreBridge {
         if (board != null && (!board.valid() ||
                 board.layer != null && timeline.tracks.none { it.layer == board.layer })
         ) return@withStagedTimeline false
+        val audio = audioBridge.freeze(timeline.audio) ?: return@withStagedTimeline false
         val mapping = board?.packet(timeline)
         val script = board?.let { SrtStoryboard.encode(it.cues).decodeToString() }
         if (!uploadDocument(width, height, layers, pixels, active, masks, selections, selectionMasks, true)) {
             return@withStagedTimeline false
         }
+        if (!stageMotion(timeline.motion, layers.size)) return@withStagedTimeline false
         for (track in timeline.tracks) for (key in track.frames) {
             if (!stageTimelineKey(track.layer, key.time, key.tag, track.lastHold, track.onion, read(key))) {
                 return@withStagedTimeline false
@@ -254,8 +268,8 @@ object ReverieCoreBridge {
         installTimeline(
             timeline.fps, timeline.first, timeline.last, timeline.current, timeline.customRange, cycles, camera,
             timeline.backgroundLayer ?: -1, timeline.foregroundLayer ?: -1,
-            mapping, script,
-        )
+            mapping, script, audioBridge.manifest(audio), Array(audio.size) { audio[it].source.copyBytes() },
+        ).also { ok -> if (ok && audio.isNotEmpty()) audioBridge.remember(metadata()[3], audio) }
     }
 
     private fun withStagedTimeline(block: () -> Boolean): Boolean {
@@ -274,7 +288,10 @@ object ReverieCoreBridge {
     /** Read one immutable header and per-track index. No bitmap data crosses JNI during a seek. */
     fun timeline(): RasterTimeline? {
         val raw = checkNotNull(timelineData())
-        if (raw.isEmpty()) return null
+        if (raw.isEmpty()) {
+            motionCache = emptyMap()
+            return null
+        }
         // The inclusive cycle triples precede the layer and key records in the same snapshot.
         var offset = 6
         val cycles = List(raw[5]) { AnimationCycle(raw[offset++], raw[offset++], raw[offset++]) }
@@ -284,6 +301,9 @@ object ReverieCoreBridge {
                 Float.fromBits(raw[offset++]), Float.fromBits(raw[offset++]),
             )
         }
+        val motionCount = raw[offset++]
+        val motion = motionSnapshot(raw, offset, motionCount)
+        offset += motionCount * 5
         val background = raw[offset++].takeIf { it >= 0 }
         val foreground = raw[offset++].takeIf { it >= 0 }
         val count = raw[offset++]
@@ -297,6 +317,8 @@ object ReverieCoreBridge {
             check(cues.size == count)
             RasterStoryboard(cues, times, fps, layer, single)
         }
+        val stamp = (raw[offset++].toLong() shl 32) or (raw[offset++].toLong() and 0xffffffffL)
+        val audio = audioBridge.read(stamp)
         val tracks = buildList {
             while (offset < raw.size) {
                 val layer = raw[offset++]
@@ -309,9 +331,82 @@ object ReverieCoreBridge {
         }
         return RasterTimeline(
             raw[0], raw[1], raw[2], raw[3], tracks, customRange = raw[4] != 0, cycles = cycles, camera = camera,
-            backgroundLayer = background, foregroundLayer = foreground, storyboard = board,
+            backgroundLayer = background, foregroundLayer = foreground, storyboard = board, audio = audio, motion = motion,
         )
     }
+
+    /** The motion revision follows its immutable asset across strokes, reordering and undo. */
+    private var motionCache: Map<Long, Pair<Long, List<LayerPose>>> = emptyMap()
+
+    private fun motionSnapshot(raw: IntArray, start: Int, count: Int): Map<Int, List<LayerPose>> {
+        if (count == 0) {
+            motionCache = emptyMap()
+            return emptyMap()
+        }
+        val next = mutableMapOf<Long, Pair<Long, List<LayerPose>>>()
+        var offset = start
+        fun readLong() = (raw[offset++].toLong() shl 32) or (raw[offset++].toLong() and 0xffffffffL)
+        val snapshot = buildMap {
+            repeat(count) {
+                val index = raw[offset++]
+                val revision = readLong()
+                val id = readLong()
+                val entry = motionCache[id]?.takeIf { it.first == revision } ?: run {
+                    val bytes = checkNotNull(readTimelineMotion(index, id, revision))
+                    val keys = AnimationMotionModel.decode(bytes)
+                    check(keys.isNotEmpty())
+                    revision to java.util.Collections.unmodifiableList(keys)
+                }
+                next[id] = entry
+                put(index, entry.second)
+            }
+        }
+        motionCache = next
+        return snapshot
+    }
+
+    private fun stageMotion(motion: Map<Int, List<LayerPose>>, layers: Int): Boolean {
+        var remaining = AnimationMotionModel.MAX_TOTAL_KEYS
+        for ((index, keys) in motion) {
+            if (index !in 0 until layers || keys.isEmpty() || keys.size > remaining ||
+                !AnimationMotionModel.valid(keys)
+            ) return false
+            val data = AnimationMotionModel.encode(keys)
+            if (!stageTimelineMotion(index, data, java.util.UUID.randomUUID().toString())) return false
+            remaining -= keys.size
+        }
+        return true
+    }
+
+    /** An empty list explicitly removes this layer's motion. Existing persistent IDs are never replaced. */
+    fun setTimelineMotion(revision: Long, layerId: Long, keys: List<LayerPose>): Boolean {
+        if (!AnimationMotionModel.valid(keys)) return false
+        val bytes = AnimationMotionModel.encode(keys)
+        return writeTimelineMotion(revision, layerId, bytes, java.util.UUID.randomUUID().toString())
+    }
+
+    fun renderMotionPreview(
+        revision: Long, layerId: Long, pose: LayerPose?, argb: IntArray, width: Int, height: Int,
+    ): Boolean {
+        if (pose != null && !pose.valid()) return false
+        val bytes = if (pose == null) ByteArray(0) else AnimationMotionModel.encode(listOf(pose))
+        return previewTimelineMotion(revision, layerId, bytes, argb, width, height)
+    }
+
+    fun motionCenter(layerId: Long): Point2D? {
+        val bounds = motionBounds(layerId) ?: return null
+        return Point2D(bounds[0] + bounds[2] / 2f, bounds[1] + bounds[3] / 2f)
+    }
+
+    private external fun stageTimelineMotion(index: Int, data: ByteArray, uuid: String): Boolean
+    private external fun readTimelineMotion(index: Int, layerId: Long, revision: Long): ByteArray?
+    private external fun writeTimelineMotion(
+        revision: Long, layerId: Long, data: ByteArray, uuid: String,
+    ): Boolean
+    private external fun previewTimelineMotion(
+        revision: Long, layerId: Long, data: ByteArray, argb: IntArray, width: Int, height: Int,
+    ): Boolean
+    private external fun motionBounds(layerId: Long): IntArray?
 
     private fun cyclePacket(cycles: List<AnimationCycle>): IntArray? {
         if (cycles.size > AnimationCycleModel.MAX_CYCLES) return null
@@ -394,6 +489,33 @@ object ReverieCoreBridge {
     fun removeCaption(revision: Long, index: Int): Boolean = writeStoryboard(revision, 4, index, null, 0, null)
     fun clearStoryboard(revision: Long): Boolean = writeStoryboard(revision, 0, -1, null, 0, null)
 
+    fun setTimelineAudio(revision: Long, clips: List<AudioClip>): Boolean {
+        val original = timeline()?.audio ?: return false
+        val (slots, next) = audioBridge.retain(original, clips) ?: return false
+        if (original == next) return false
+        return publishAudio(revision, next, slots, emptyArray())
+    }
+
+    fun addTimelineAudio(revision: Long, clip: RasterAudioClip): Boolean {
+        val original = timeline()?.audio ?: return false
+        val next = audioBridge.freeze(original + clip) ?: return false
+        return publishAudio(revision, next, IntArray(original.size) { it }, arrayOf(clip.source.copyBytes()))
+    }
+
+    private fun publishAudio(
+        revision: Long, next: List<RasterAudioClip>, slots: IntArray, added: Array<ByteArray>,
+    ): Boolean {
+        if (!writeTimelineAudio(revision, audioBridge.manifest(next), slots, added)) return false
+        if (next.isNotEmpty()) audioBridge.remember(metadata()[3], next)
+        return true
+    }
+
+    private external fun readAudioManifest(stamp: Long): String?
+    private external fun readAudioSource(stamp: Long, index: Int): ByteArray?
+    private external fun writeTimelineAudio(
+        revision: Long, manifest: String?, retained: IntArray, added: Array<ByteArray>,
+    ): Boolean
+
     private external fun storyboardScript(revision: Long): String?
     private external fun writeStoryboard(
         revision: Long, action: Int, index: Int, script: String?, count: Int, name: String?,
@@ -405,10 +527,21 @@ object ReverieCoreBridge {
     private external fun installTimeline(
         fps: Int, first: Int, last: Int, current: Int, custom: Boolean, cycles: IntArray, camera: IntArray,
         background: Int, foreground: Int, board: IntArray?, script: String?,
+        manifest: String?, sources: Array<ByteArray>,
     ): Boolean
     private external fun writeTimelineCycles(revision: Long, data: IntArray): Boolean
     private external fun writeTimelineCamera(revision: Long, data: IntArray): Boolean
     external fun readTimelineKey(layer: Int, time: Int, argb: IntArray): Boolean
+
+    /**
+     * Exact raw raster key for the exposure sheet and Shift & Trace, with the full canvas as its bounds.
+     * Returns -1 on failure, 0 for a blank source (buffer untouched), 1 for sampled straight ARGB.
+     * The output may be smaller than the canvas. A faint mark still counts even if resampling erases it.
+     */
+    external fun renderTimelineKeyPreview(
+        revision: Long, layerId: Long, time: Int, argb: IntArray, width: Int, height: Int,
+    ): Int
+
     external fun setAutoKeyframes(enabled: Boolean): Boolean
     external fun setTimelineStatic(revision: Long, layerId: Long, foreground: Boolean, enabled: Boolean): Boolean
     external fun beginTimelineMedia(revision: Long, layerId: Long, start: Int, fps: Int): Int
@@ -430,16 +563,23 @@ object ReverieCoreBridge {
     /** Returns the number of filled regions, zero for no match and -1 for a rejected edit. */
     external fun animationPropagateColor(revision: Long, layerId: Long, fromTime: Int, toTime: Int): Int
     external fun renderTimelineAt(time: Int, argb: IntArray, width: Int, height: Int): Boolean
+
+    /** Exclude only protected paper. Ordinary drawings and pinned tracks keep their original visibility. */
+    fun renderTimelineAt(time: Int, argb: IntArray, width: Int, height: Int, hideBackground: Boolean): Boolean =
+        if (hideBackground) renderTimelineWithoutPaper(time, argb, width, height)
+        else renderTimelineAt(time, argb, width, height)
+
+    private external fun renderTimelineWithoutPaper(time: Int, argb: IntArray, width: Int, height: Int): Boolean
     external fun captureDocument(argb: IntArray, width: Int, height: Int): Boolean
 
     /** Atomically replace full paint planes and project the entire stack as straight ARGB. */
     fun renderTimelineFrame(
-        indices: IntArray, updates: Array<IntArray>, argb: IntArray, width: Int, height: Int,
+        indices: IntArray, updates: Array<IntArray>, argb: IntArray, width: Int, height: Int, time: Int = 0,
     ): Boolean = timelineOwner.get() === Thread.currentThread() &&
-        renderTimelineRows(indices, updates, argb, width, height)
+        renderTimelineRows(indices, updates, argb, width, height, time)
 
     private external fun renderTimelineRows(
-        indices: IntArray, updates: Array<IntArray>, argb: IntArray, width: Int, height: Int,
+        indices: IntArray, updates: Array<IntArray>, argb: IntArray, width: Int, height: Int, time: Int,
     ): Boolean
     private external fun releaseTimeline()
 
@@ -1203,6 +1343,12 @@ object ReverieCoreBridge {
 
     /** Encode straight ARGB pixels without reading the active document or modifying an exposure. */
     external fun encodeWebpFrame(argb: IntArray, width: Int, height: Int): ByteArray?
+
+    /** Explicit quality selects lossy VP8, preserving the complete alpha channel even at quality zero. */
+    fun encodeWebpFrame(argb: IntArray, width: Int, height: Int, quality: Int): ByteArray? =
+        encodeLossyWebpFrame(argb, width, height, quality)
+
+    private external fun encodeLossyWebpFrame(argb: IntArray, width: Int, height: Int, quality: Int): ByteArray?
 
     /**
      * Straight ARGB projection of a visible frame over one visible lower layer, or -1 for transparency.

@@ -1,0 +1,15 @@
+<resources>
+    <string name="anim_view_timeline">Timeline View</string>
+    <string name="anim_view_flipbook">Flipbook View</string>
+    <string name="anim_view_xsheet">X-sheet View</string>
+    <string name="anim_xsheet_frame_column">Frame</string>
+    <string name="anim_xsheet_empty_tracks">No animated tracks yet</string>
+    <string name="anim_settings_thumbnails">Frame Thumbnails</string>
+    <string name="timeline_add_tail_frame">Add Frame</string>
+    <string name="timeline_card">%1$s · Key %2$d · Exposure ×%3$d</string>
+    <string name="timeline_pick_track">Choose a drawing track</string>
+    <string name="timeline_copy_tail_frame">Duplicate the last drawing at the end</string>
+    <string name="timeline_tracks_previous">Previous tracks</string>
+    <string name="timeline_tracks_next">Next tracks</string>
+    <string name="timeline_blank_key">Blank drawing</string>
+</resources>

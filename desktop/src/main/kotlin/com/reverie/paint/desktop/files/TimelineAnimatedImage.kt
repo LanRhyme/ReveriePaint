@@ -141,19 +141,45 @@ private fun scanTimelineWebp(bytes: ByteArray, exposure: (Int) -> Unit): FlatIma
     return FlatImage(width, height, null)
 }
 
-private fun ByteBuffer.checkFrame(width: Int, height: Int) {
+/** A still produced by the encoder may wrap VP8 + ALPH in VP8X. Exclude this wrapper from ANMF. */
+internal fun webpFramePayload(
+    still: ByteArray, width: Int, height: Int, lossless: Boolean,
+): Pair<Int, Boolean> = try {
+    val input = ByteBuffer.wrap(still).order(LITTLE_ENDIAN)
+    valid(input.tag("RIFF") && input.getInt(4) == still.size - 8)
+    input.position(8)
+    valid(input.tag("WEBP"))
+    input.position(12)
+    val extended = input.tag("VP8X")
+    if (extended) {
+        val header = input.chunk("VP8X")
+        valid(!lossless && header.remaining() == 10 && header.int == 0x10)
+        valid(header.uint24() + 1 == width && header.uint24() + 1 == height)
+    }
+    valid(input.tag("VP8L") == lossless && input.tag("ALPH") == extended)
+    input.position() to input.checkFrame(width, height)
+} catch (e: Exception) {
+    fail(FileError.WRITE, e)
+}
+
+/** Validate the whole payload and return whether this frame signals an alpha channel. */
+private fun ByteBuffer.checkFrame(width: Int, height: Int): Boolean {
+    val alpha: Boolean
     if (tag("VP8L")) {
         val frame = chunk("VP8L")
         valid(frame.remaining() > 5 && frame.get().toInt() == 0x2f)
         val bits = frame.int
         valid(bits ushr 29 == 0 && (bits and 0x3fff) + 1 == width && ((bits ushr 14) and 0x3fff) + 1 == height)
+        alpha = bits and (1 shl 28) != 0
     } else {
-        if (tag("ALPH")) chunk("ALPH")
+        alpha = tag("ALPH")
+        if (alpha) chunk("ALPH")
         val frame = chunk("VP8 ")
         valid(frame.remaining() > 10 && frame.get(0).toInt() and 1 == 0 && frame.getInt(2) ushr 8 == 0x2a019d)
         valid(frame.getShort(6).toInt() and 0x3fff == width && frame.getShort(8).toInt() and 0x3fff == height)
     }
     valid(!hasRemaining())
+    return alpha
 }
 
 private fun ByteBuffer.uint24(): Int = (short.toInt() and 0xffff) or ((get().toInt() and 255) shl 16)

@@ -5,11 +5,15 @@ import androidx.compose.runtime.*
 import com.reverie.paint.document.RasterKeyframe
 import com.reverie.paint.document.RasterTimeline
 import com.reverie.paint.document.RasterTrack
+import com.reverie.paint.document.ShiftTraceState
 import com.reverie.paint.model.AnimationCycle
 import com.reverie.paint.model.AnimationCycleModel
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.AnimationPlaybackModel
+import com.reverie.paint.model.AudioClip
 import com.reverie.paint.model.CameraKey
+import com.reverie.paint.model.LayerPose
+import com.reverie.paint.model.TimelineViewMode
 
 /** Zero-based document times. The host resolves stable layer IDs on the engine thread. */
 sealed interface TimelineEdit {
@@ -25,8 +29,11 @@ sealed interface TimelineEdit {
     data class Settings(val fps: Int, val first: Int, val last: Int, val custom: Boolean) : TimelineEdit
     data class Cycles(val cycles: List<AnimationCycle>) : TimelineEdit
     data class Camera(val keys: List<CameraKey>) : TimelineEdit
+    data class Motion(val layerId: Long, val keys: List<LayerPose>) : TimelineEdit
     /** Confirmed removal of a layer and all of its frames, including a group’s children. */
     data class DeleteTrack(val layerId: Long) : TimelineEdit
+    /** Retained metadata in original order. Imports go through onImportAudio and the host owns all media. */
+    data class Audio(val clips: List<AudioClip>) : TimelineEdit
     data class StaticLayer(val layerId: Long, val foreground: Boolean, val enabled: Boolean) : TimelineEdit
     data class Inbetween(
         val layerId: Long, val timeA: Int, val timeB: Int, val targetTime: Int = -1,
@@ -62,16 +69,41 @@ class StudioAnimationState {
             if (snapshot !== value) pendingDeletion = null
             if (value == null) {
                 mode = AnimationPlaybackMode.LOOP
+                viewMode = TimelineViewMode.TIMELINE
+                clearShiftTrace()
                 cameraEnabled = true
+                unsupportedAudioNames = emptySet()
+                audioWaveforms = emptyMap()
                 selection.exit()
             }
             snapshot = value
         }
     var onEdit by mutableStateOf<((TimelineEdit) -> Unit)?>(null)
+    var onMotionPreview by mutableStateOf<MotionPreviewRequest?>(null)
+    internal var motionEditor by mutableStateOf<Long?>(null)
     var onImportMedia by mutableStateOf<((layerId: Long, time: Int, fps: Int) -> Unit)?>(null)
     var onImportStoryboard by mutableStateOf<((text: String?, name: String) -> Unit)?>(null)
     var onExportStoryboard by mutableStateOf<((cells: Int) -> Unit)?>(null)
+    var onImportAudio by mutableStateOf<(() -> Unit)?>(null)
+    var unsupportedAudioNames by mutableStateOf<Set<String>>(emptySet())
+    /** Whole-source peak envelopes, 0..1. UI windows sample the current trim without copying the recording. */
+    var audioWaveforms by mutableStateOf<Map<String, List<Float>>>(emptyMap())
     var mode by mutableStateOf(AnimationPlaybackMode.LOOP)
+    var viewMode by mutableStateOf(TimelineViewMode.TIMELINE)
+    var showThumbnails by mutableStateOf(true)
+    var thumbnailRevision by mutableLongStateOf(0L)
+    var onThumbnail by mutableStateOf<TimelineThumbnailRequest?>(null)
+    var onShiftFrame by mutableStateOf<ShiftFrameRequest?>(null)
+    var onShiftTrace by mutableStateOf<((active: Boolean) -> Unit)?>(null)
+    var shiftTrace by mutableStateOf(ShiftTraceState())
+        internal set
+    internal val tracing by derivedStateOf { shiftTrace.active }
+
+    /** Called on document replacement only. A layer switch retains the alignment of both light tables. */
+    fun clearShiftTrace() {
+        shiftTrace = ShiftTraceState()
+    }
+
     // Temporary preview and export override. Camera keys remain in the project when this is off.
     var cameraEnabled by mutableStateOf(true)
     var hasClipboard by mutableStateOf(false)
@@ -79,6 +111,7 @@ class StudioAnimationState {
 
     /** Layer IDs can repeat across projects. Never carry a selection into a replacement document. */
     fun clearSelection() {
+        motionEditor = null
         pendingDeletion = null
         selection.exit()
     }
@@ -104,7 +137,7 @@ class StudioAnimationState {
     }
 
     fun projection(document: StudioDocument): FrameProjection? =
-        timeline?.let { onionSettings.timelineProjection(it, document, onionSkin) }
+        if (tracing) null else timeline?.let { onionSettings.timelineProjection(it, document, onionSkin) }
 
     /** Previous/next step through exposures, including holds and time outside a custom playback range. */
     fun destination(command: Command): Int? = timeline?.let { destination(command, it) }
@@ -131,9 +164,11 @@ class StudioAnimationState {
 internal fun StudioState.timelineReady() = animation.onEdit != null && layerShortcutReady() &&
     !lasso.active && !layerOpacity.dragging && flipbook.display.solo == null
 
-internal fun RasterTimeline.automaticRange(): IntRange = AnimationPlaybackModel.computeAutoPlaybackRange(
-    tracks.associate { it.layer to it.frames.map(RasterKeyframe::time) },
-    tracks.associate { it.layer to it.lastHold }, fallbackLength = 1,
+internal fun RasterTimeline.automaticRange(): IntRange = includeMotion(
+    AnimationPlaybackModel.computeAutoPlaybackRange(
+        tracks.associate { it.layer to it.frames.map(RasterKeyframe::time) },
+        tracks.associate { it.layer to it.lastHold }, fallbackLength = 1,
+    ),
 )
 
 internal fun timelineSettings(fps: Int?, first: Int?, last: Int?, custom: Boolean): TimelineEdit.Settings? {
@@ -155,13 +190,17 @@ private fun RasterTrack.vacantAtOrAfter(time: Int): Int? {
 }
 
 /** Resolve operations against the active drawing and the key that owns the current exposure. */
-internal class TimelineTools(val document: StudioDocument, val timeline: RasterTimeline?) {
+internal class TimelineTools(
+    val document: StudioDocument,
+    val timeline: RasterTimeline?,
+    /** A context action can target a different cell without moving the playhead or replacing the snapshot. */
+    val time: Int = timeline?.current ?: 0,
+) {
     val layer = document.current
     val marker = timeline?.markerAt(document.active)
     val storyboardTrack = timeline?.protectsStoryboard(document.active) == true
     // Keep any underlying key in the snapshot for save and clear, out of reach of per-frame actions.
     val track = timeline?.tracks?.firstOrNull { it.layer == document.active }?.takeIf { marker == null }
-    private val time = timeline?.current ?: 0
     val exposure = track?.frameAt(time)
     val editable = marker == null && layer != null && layer.node.paint && layer.supportsPixelActions &&
         document.canEdit(document.active)
@@ -185,7 +224,8 @@ internal class TimelineTools(val document: StudioDocument, val timeline: RasterT
             first = minOf(first, other.frames.first().time)
             last = maxOf(last, other.frames.last().time + other.lastHold - 1)
         }
-        return last <= MAX_TIMELINE_TIME && timeline.fitsPlayback(first, last)
+        val range = timeline.includeMotion(first..last)
+        return range.last <= MAX_TIMELINE_TIME && timeline.fitsPlayback(range.first, range.last)
     }
 
     /** A pinned reference is a track property. Toggling it must not select the layer or move the playhead. */
@@ -240,6 +280,7 @@ internal class TimelineTools(val document: StudioDocument, val timeline: RasterT
         // The track confirmation owns the only destructive branch dispatch.
         if (edit is TimelineEdit.DeleteTrack) return false
         if (edit is TimelineEdit.StaticLayer && !acceptsMarker(edit)) return false
+        if (edit is TimelineEdit.Motion && !LayerMotionTools(this).accepts(edit)) return false
         val submit = state.animation.onEdit ?: return false
         submit(edit)
         return true

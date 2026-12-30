@@ -156,6 +156,10 @@ fun StudioWorkspace(
                         StudioLayerSoloPanel(state, onFrameDisplay)
                     }
                 }
+                if (state.animation.tracing && !zen && !solo && !state.quickShape.active) {
+                    val top = remember(state.style) { state.style.canvasOverlayPadding().calculateTopPadding() }
+                    ShiftTraceControls(state, Modifier.align(Alignment.TopCenter).padding(top = top))
+                }
                 SavedSelectionHud(state, onSavedSelection) { onCommand(Command.Deselect) }
                 StudioSamplingHud(state)
                 StudioHistoryHud(state)

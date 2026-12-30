@@ -1,0 +1,30 @@
+<resources>
+    <string name="anim_audio_bar_label">音訊 · %1$s</string>
+    <string name="anim_audio_clear_message">確定從此專案移除全部 %1$d 條音軌？會保留畫面和字幕。</string>
+    <string name="anim_audio_device_unavailable">無法開啟音訊輸出，請檢查播放裝置。</string>
+    <string name="anim_audio_file_open">匯入音訊</string>
+    <string name="anim_audio_hint">點選音軌可編輯。在時間軸上拖曳片段可平移，拖曳兩端可裁切，按一下可定位。</string>
+    <string name="anim_audio_import_failed">音訊匯入失敗</string>
+    <string name="anim_audio_imported">音訊已新增至時間軸</string>
+    <string name="anim_audio_invalid">起始影格須在 1 至 %1$d 之間，裁切後至少保留一格。</string>
+    <string name="anim_audio_left">裁掉開頭格數</string>
+    <string name="anim_audio_limit">已超出專案的音訊容量或軌道上限。</string>
+    <string name="anim_audio_limits">最多 %1$d 條音軌，每個檔案限 %2$d MiB，合計不超過 %3$d MiB。請儲存為 REVP 以保留音訊。</string>
+    <string name="anim_audio_locate">移至 %1$s</string>
+    <string name="anim_audio_menu">音軌</string>
+    <string name="anim_audio_mute">靜音</string>
+    <string name="anim_audio_outside">片段起點超出繪畫時間軸，移至目前影格後即可定位。</string>
+    <string name="anim_audio_playhead">從目前影格開始</string>
+    <string name="anim_audio_range">從第 %1$d 格起 · 長度 %2$d 格</string>
+    <string name="anim_audio_remove_all">移除全部音軌</string>
+    <string name="anim_audio_remove_confirm">移除音訊</string>
+    <string name="anim_audio_remove_message">從目前專案移除「%1$s」，不會刪除磁碟上的原始檔。</string>
+    <string name="anim_audio_remove_title">移除這段音訊？</string>
+    <string name="anim_audio_removed">音訊已移除</string>
+    <string name="anim_audio_restore">還原完整片段</string>
+    <string name="anim_audio_right">裁掉末尾格數</string>
+    <string name="anim_audio_source">原始長度 %1$d 格。下方裁切數值不會改變已設定的起始影格。</string>
+    <string name="anim_audio_unavailable">此音訊暫時無法播放，REVP 會保留原始音訊。</string>
+    <string name="anim_audio_unmute">取消靜音</string>
+    <string name="anim_audio_volume">音量</string>
+</resources>

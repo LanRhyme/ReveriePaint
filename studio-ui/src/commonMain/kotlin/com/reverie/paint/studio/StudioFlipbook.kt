@@ -135,7 +135,8 @@ internal class PlaybackCursor(val count: Int) {
         private set
     var playing by mutableStateOf(count > 1)
         private set
-    private var direction = 1
+    var direction = 1
+        private set
 
     fun pause() {
         playing = false

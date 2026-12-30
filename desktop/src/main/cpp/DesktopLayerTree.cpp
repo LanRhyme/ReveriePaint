@@ -254,7 +254,7 @@ namespace {
 // A clone can refer to a keyframe outside the branch about to be flattened.
 bool animatedSource(const Document &doc, const Layer &layer)
 {
-    if (layer.track) return true;
+    if (layer.track || layer.motion) return true;
     if (layer.kind != LayerKind::Clone) return false;
     const int source = doc.indexOf(layer.sourceId);
     return source >= 0 && doc.layers[source].track;
@@ -414,6 +414,7 @@ bool DesktopRaster::duplicateLayer(int index, std::u16string name, const std::ve
         copy.id = m_nextId + offset;
         copy.reference = copy.background = false;
         copy.uuid.clear();
+        copy.motion.reset(); // Android clones get a new UUID, without the original motion asset.
         if (copy.mask) {
             ++next.maskCount;
             copy.maskId = nextId++;
@@ -626,7 +627,8 @@ bool DesktopRaster::flattenGroup(int index)
     const auto &group = m_current.layers[index];
     // A pass-through branch can depend on pixels outside it. Flattening just its
     // children against transparency would bake the wrong backdrop.
-    if (group.kind != LayerKind::Group || group.passThrough || group.mask || !m_current.unlocked(index)) return false;
+    if (group.kind != LayerKind::Group || group.passThrough || group.mask || group.motion ||
+        !m_current.unlocked(index)) return false;
     const int first = m_current.firstInBranch(index);
     if (first == index) return false;
     // Refuse to leave dangling references to any source removed with the children.
@@ -784,7 +786,8 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
         break;
     }
     case NodeAction::Ungroup:
-        if (!group || selected.mask || layers.size() == 1 || !shiftDepth(next, first, index - 1, -1)) return false;
+        if (!group || selected.mask || selected.motion || layers.size() == 1 ||
+            !shiftDepth(next, first, index - 1, -1)) return false;
         layers.erase(layers.begin() + index);
         next.active = std::max(0, index - 1);
         break;

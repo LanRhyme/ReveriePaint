@@ -12,11 +12,12 @@ import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.timelineMediaExtensions
+import com.reverie.paint.desktop.files.timelineAudioExtensions
+import com.reverie.paint.desktop.files.timelineAudioExportExtensions
 import com.reverie.paint.desktop.files.storyboardExtensions
 import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.TimelineSource
 import com.reverie.paint.desktop.files.ProjectTimeline
-import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.desktop.files.animationExportExtensions
 import com.reverie.paint.desktop.files.stampExtensions
 import com.reverie.paint.desktop.files.suggestedPngName
@@ -107,6 +108,7 @@ internal data class FileLabels(
     val importFrames: String = open,
     val openStoryboard: String = open, val saveStoryboard: String = export, val storyboardName: String = untitled,
     val pageTitle: String = "", val shotTitle: String = "",
+    val openAudio: String = open,
 )
 
 private val StudioState.canSaveRevp
@@ -798,9 +800,10 @@ internal class DesktopController(
 
     // Capture metadata when the picker returns, before a confirmation dialog or queued engine work.
     private fun chooseDestination(
-        command: Command, format: String? = null, suggestedName: String? = null, selected: (FileVersion) -> Unit,
+        command: Command, format: String? = null, suggestedName: String? = null,
+        extensions: List<String> = state.pickerExtensions(command, format), selected: (FileVersion) -> Unit,
     ) {
-        showFileDialog({ selectFile(command, format, suggestedName)?.let { FileVersion.observe(it) } }) { destination ->
+        showFileDialog({ selectFile(command, format, suggestedName, extensions)?.let { FileVersion.observe(it) } }) { destination ->
             prefs.directory = destination.path.toFile().parentFile
             selected(destination)
         }
@@ -893,22 +896,36 @@ internal class DesktopController(
         session.open(version.path.toFile(), expected = version, editCopy = preview.source)
     }
 
-    fun exportProjectTimeline(preview: Modal.Playback, mode: AnimationPlaybackMode, fps: Int) {
-        val name = session.source?.nameWithoutExtension
-        chooseAnimationTarget(name) { destination ->
-            session.writeProjectTimeline(preview.source, destination, mode, fps)
+    fun exportAnimation(preview: Modal, request: AnimationExportRequest) {
+        if (modal !== preview || state.busy) return
+        val timeline = when (preview) {
+            is Modal.Playback -> preview.source.preview.timeline
+            is Modal.Timeline -> preview.source.preview.timeline
+            is Modal.Preview -> null
+            else -> return
         }
-    }
-
-    fun exportTimeline(preview: Modal.Timeline, mode: AnimationPlaybackMode, fps: Int) {
-        val name = preview.source.version.path.toFile().nameWithoutExtension
-        chooseAnimationTarget(name) { destination ->
-            session.writeTimeline(preview.source, destination, mode, fps)
+        val audible = timeline?.audio.orEmpty().any { !it.clip.muted && it.clip.volume > 0f }
+        if (request.format !in animationExportExtensions &&
+            !(audible && request.format in timelineAudioExportExtensions)
+        ) return
+        val name = (preview as? Modal.Timeline)?.source?.version?.path?.toFile()?.nameWithoutExtension
+        fun write(target: FileVersion) {
+            when (preview) {
+                is Modal.Playback -> session.writeProjectTimeline(
+                    preview.source, target, request.mode, request.fps, request.options,
+                )
+                is Modal.Timeline -> session.writeTimeline(
+                    preview.source, target, request.mode, request.fps, request.options,
+                )
+                is Modal.Preview -> session.writeFrames(target.path.toFile(), preview.book, target, request)
+            }
         }
-    }
-
-    fun exportFrames(preview: Modal.Preview) = chooseAnimationTarget { destination ->
-        session.writeFrames(destination.path.toFile(), preview.book, destination)
+        modal = null
+        chooseDestination(Command.Animation, suggestedName = name, extensions = listOf(request.format)) { destination ->
+            if (destination.exists) {
+                modal = Modal.Replace(destination.path.toFile()) { write(destination) }
+            } else write(destination)
+        }
     }
 
     private fun openTimelapse(item: HomeArtwork?) {
@@ -941,15 +958,6 @@ internal class DesktopController(
         }
     }
 
-    private fun chooseAnimationTarget(name: String? = null, write: (FileVersion) -> Unit) {
-        modal = null
-        chooseDestination(Command.Animation, suggestedName = name) { destination ->
-            if (destination.exists) {
-                modal = Modal.Replace(destination.path.toFile()) { write(destination) }
-            } else write(destination)
-        }
-    }
-
     private fun choose(command: Command, selected: (File) -> Unit) =
         chooseFile({ selectFile(command) }, selected = selected)
 
@@ -975,6 +983,23 @@ internal class DesktopController(
                 choosing = false
             }
             if (file != null) selected(file)
+        }
+    }
+
+    private fun importTimelineAudio() {
+        if (blocked || state.busy || !painting) return
+        val doc = state.document
+        val timeline = state.animation.timeline ?: return
+        showFileDialog({
+            assetChooser(owner, prefs.directory, labels.openAudio, timelineAudioExtensions, false)?.let {
+                FileVersion.observe(it)
+            }
+        }) { source ->
+            if (blocked || state.busy || doc !== state.document || timeline !== state.animation.timeline) {
+                return@showFileDialog
+            }
+            prefs.directory = source.path.toFile().parentFile
+            session.importTimelineAudio(source)
         }
     }
 
@@ -1039,6 +1064,7 @@ internal class DesktopController(
 
     init {
         state.animation.onImportMedia = ::importTimelineMedia
+        state.animation.onImportAudio = ::importTimelineAudio
         state.animation.onImportStoryboard = ::importStoryboard
         state.animation.onExportStoryboard = ::exportStoryboard
         if (session.timelapseRecorder != null) state.timelapse.onOpen = ::openTimelapse
@@ -1075,6 +1101,7 @@ internal class DesktopController(
 
     fun dispose() {
         state.animation.onImportMedia = null
+        state.animation.onImportAudio = null
         state.animation.onImportStoryboard = null
         state.animation.onExportStoryboard = null
         state.timelapse.onOpen = null

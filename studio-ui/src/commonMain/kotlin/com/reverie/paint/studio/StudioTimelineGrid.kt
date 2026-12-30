@@ -10,7 +10,6 @@ import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -36,15 +35,18 @@ import top.reverienook.revo.ui.RevoTheme
 
 /** Only lay out the visible cells. Never size a Compose row to the entire million-frame time axis. */
 @Stable
-internal class TimelineWindow(val count: Int, current: Int) {
+internal class TimelineWindow(val count: Int, current: Int, total: Int = MAX_TIMELINE_TIME + 1) {
     init {
-        require(count in 1..MAX_TIMELINE_TIME + 1)
+        require(total in 1..MAX_TIMELINE_TIME + 1 && count in 1..total)
     }
 
-    private val limit = MAX_TIMELINE_TIME - count + 1
+    private val limit = total - count
     var first by mutableIntStateOf((current - count / 2).coerceIn(0, limit))
         private set
     val last get() = first + count - 1
+    val range get() = first..last
+    val hasPrevious get() = first > 0
+    val hasNext get() = first < limit
     private var remainder = 0f
 
     fun reveal(time: Int) {
@@ -60,7 +62,9 @@ internal class TimelineWindow(val count: Int, current: Int) {
     }
 
     fun drag(delta: Float, width: Float): Float {
-        if (width <= 0f || !delta.isFinite() || (first == 0 && delta > 0f) || (first == limit && delta < 0f)) {
+        if (width <= 0f || !width.isFinite() || !delta.isFinite() ||
+            (!hasPrevious && delta > 0f) || (!hasNext && delta < 0f)
+        ) {
             return 0f
         }
         val frames = remainder - delta / width
@@ -100,10 +104,13 @@ internal fun TimelineGrid(
     tools: TimelineTools,
     onLayer: (LayerEdit) -> Unit,
     modifier: Modifier,
+    previews: TimelineThumbnailCache? = null,
 ) {
     val document = state.document
     val ready = state.timelineReady()
     val selection = state.animation.selection.forTrack(tools)
+    val audio = remember(tools) { TimelineAudioTracks(tools) }
+    var editingAudio by remember(tools) { mutableStateOf<String?>(null) }
     val tracks = remember(timeline.tracks) { timeline.tracks.associateBy { it.layer } }
     val rows = remember(document.layers) {
         document.layers.indices.reversed().filterNot { document.layers[it].isBackground }
@@ -135,7 +142,7 @@ internal fun TimelineGrid(
             Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.width(header), horizontalArrangement = Arrangement.SpaceEvenly) {
                     ActionIcon(
-                        Icons.Rounded.ChevronLeft, stringResource(Res.string.timeline_earlier), window.first > 0,
+                        Icons.Rounded.ChevronLeft, stringResource(Res.string.timeline_earlier), window.hasPrevious,
                     ) { window.page(false) }
                     if (header >= 100.dp) {
                         ActionIcon(Icons.Rounded.MyLocation, stringResource(Res.string.timeline_locate)) {
@@ -144,10 +151,10 @@ internal fun TimelineGrid(
                     }
                     ActionIcon(
                         Icons.Rounded.ChevronRight, stringResource(Res.string.timeline_later),
-                        window.last < MAX_TIMELINE_TIME,
+                        window.hasNext,
                     ) { window.page(true) }
                 }
-                for (time in window.first..window.last) {
+                for (time in window.range) {
                     val active = time == timeline.current
                     val within = time in timeline.first..timeline.last
                     val cycle = timeline.cycleAt(time)
@@ -211,7 +218,8 @@ internal fun TimelineGrid(
                         Row(
                             Modifier.width(header).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            TimelineTrackHeader(state, tools, index, track != null, Modifier.weight(1f)) {
+                            val animated = track != null || index in timeline.motion
+                            TimelineTrackHeader(state, tools, index, animated, Modifier.weight(1f)) {
                                 select(index)
                             }
                             if (pins && track != null && marker == null) {
@@ -224,10 +232,13 @@ internal fun TimelineGrid(
                             }
                         }
                         val choosing = selection?.selected?.takeIf { selected }
-                        for (time in window.first..window.last) {
+                        val motion = timeline.motion[index].orEmpty()
+                        for (time in window.range) {
+                            val keyed = motion.binarySearchBy(time) { it.frame } >= 0
                             ExposureCell(
-                                track, time, timeline.current == time, layer.name, ready, choosing, Modifier.weight(1f),
-                                marker, time == window.first,
+                                track, time, timeline.current == time, layer, ready, choosing, previews,
+                                scroll.isScrollInProgress || pan.isScrollInProgress,
+                                Modifier.weight(1f).motionMarker(keyed, time), marker, time == window.first,
                             ) {
                                 if (choosing != null) {
                                     state.animation.selection.toggle(tools, time)
@@ -240,18 +251,25 @@ internal fun TimelineGrid(
                         }
                     }
                 }
+                items(audio.clips.size, key = { audio.clips[it].name }) { index ->
+                    TimelineAudioRow(state, audio, audio.clips[index], header, window) { editingAudio = it }
+                }
             }
         }
+    }
+    editingAudio?.let { name ->
+        TimelineAudioDialog(state, audio, name) { editingAudio = null }
     }
 }
 
 @Composable
 private fun ExposureCell(
-    track: RasterTrack?, time: Int, current: Boolean, layer: String, enabled: Boolean,
-    selection: Set<Int>?, modifier: Modifier, marker: TimelineMarker?, first: Boolean, seek: () -> Unit,
+    track: RasterTrack?, time: Int, current: Boolean, layer: StudioLayer, enabled: Boolean,
+    selection: Set<Int>?, previews: TimelineThumbnailCache?, paused: Boolean,
+    modifier: Modifier, marker: TimelineMarker?, first: Boolean, seek: () -> Unit,
 ) {
     if (marker != null) {
-        TimelineMarkerCell(marker, layer, time, current, first, enabled, modifier, seek)
+        TimelineMarkerCell(marker, layer.name, time, current, first, enabled, modifier, seek)
         return
     }
     val colors = RevoTheme.colors
@@ -272,7 +290,7 @@ private fun ExposureCell(
     Box(
         modifier.fillMaxHeight().then(highlight).then(if (current) Modifier.border(1.dp, colors.accent) else Modifier)
             .semantics {
-                contentDescription = "$layer · $description"
+                contentDescription = "${layer.name} · $description"
                 if (selection != null) selected = marked
             }.clickable(enabled && (selection == null || key != null), onClick = seek),
         contentAlignment = Alignment.Center,
@@ -281,7 +299,10 @@ private fun ExposureCell(
             val beyondHold = time >= track.frames.last().time + track.lastHold
             val line = if (starts) Modifier.fillMaxWidth(.5f).align(Alignment.CenterEnd) else Modifier.fillMaxWidth()
             Box(line.height(3.dp).background(swatch.copy(if (beyondHold) .16f else .48f)))
-            if (starts) Box(Modifier.size(11.dp).background(swatch, CircleShape))
+            if (starts) {
+                val thumbnail = frameThumbnail(previews, layer.id, time, paused || !enabled)
+                TimelineDrawing(thumbnail, swatch, Modifier.size(31.dp, 24.dp))
+            }
             if (marked && starts) {
                 Icon(Icons.Rounded.Check, null, Modifier.align(Alignment.TopEnd).size(13.dp), colors.text)
             }

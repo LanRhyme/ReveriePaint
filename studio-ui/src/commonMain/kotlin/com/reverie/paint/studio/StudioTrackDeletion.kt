@@ -57,12 +57,12 @@ private fun StudioState.removesAllTracks(indices: Set<Int>): Boolean {
     val timeline = animation.timeline ?: return false
     if (indices.isEmpty() || indices.any { it !in document.layers.indices }) return false
     val branch = document.selectedBranches(indices)
-    return timeline.tracks.all { it.layer in branch }
+    return timeline.tracks.all { it.layer in branch } && timeline.motion.keys.all { it in branch }
 }
 
-/** A script remains a project asset even when its drawing has been unlinked. */
+/** A script or audio source needs a timeline even when its original drawing is unlinked. */
 internal fun StudioState.protectsLastTrack(indices: Set<Int>): Boolean =
-    animation.timeline?.storyboard != null && removesAllTracks(indices)
+    animation.timeline?.requiresAnimatedTrack == true && removesAllTracks(indices)
 
 internal fun StudioState.canDeleteBranches(indices: Set<Int>): Boolean {
     if (!document.canDeleteSelection(indices)) return false

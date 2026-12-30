@@ -15,8 +15,9 @@ data class AudioClip(
 /**
  * 音频片段的位置与裁切元数据。
  *
- * 音频字节本身仍以原始资源名存进 .revp 的 assets/, 这里只记录位置、裁切偏移、静音与音量。
- * 资源键带 `reverie.anim.` 前缀, 会被 [AnimationLayerOps.isMarkerAsset] 过滤, 不会被当成
+ * 音频原文件按资源名存进 .revp 的 assets/。
+ * 此处记录位置、裁切偏移、静音与音量。
+ * 资源键带 `reverie.anim.` 前缀, 会被 Android 的 AnimationLayerOps.isMarkerAsset 过滤, 不会被当成
  * 音频资源本身。
  */
 object AnimationAudioClips {
@@ -27,13 +28,13 @@ object AnimationAudioClips {
     const val MAX_TIMELINE_FRAMES = 24 * 60 * 60 * 240
 
     fun encode(clips: List<AudioClip>): ByteArray {
-        if (clips.isEmpty()) return "\n".toByteArray()
+        if (clips.isEmpty()) return "\n".encodeToByteArray()
         return clips.joinToString("\n") {
             val mutedFlag = if (it.muted) 1 else 0
             val safeVolume = if (it.volume.isNaN()) 1.0f else it.volume.coerceIn(0f, 1f)
             "${it.name}\t${it.startFrame}\t${it.durationFrames}\t" +
                 "${it.sourceDurationFrames}\t${it.trimOffsetFrames}\t$mutedFlag\t$safeVolume"
-        }.toByteArray()
+        }.encodeToByteArray()
     }
 
     fun decode(text: String): List<AudioClip> = text.lineSequence().mapNotNull { line ->

@@ -18,7 +18,8 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
     private val baseEntries = limits.maxLayers + 16
     // At most one additional tile per layer. Tighten this after parsing the declared layer types.
     private val maxEntries = baseEntries + limits.maxLayers + MAX_STORED_SELECTIONS
-    private val maxRevpEntries = maxEntries + MAX_REVP_KEYFRAMES + RevpTimelineAsset.entries.size
+    private val maxRevpEntries =
+        maxEntries + MAX_REVP_KEYFRAMES + RevpTimelineAsset.entries.size + MAX_AUDIO_CLIPS + limits.maxLayers
 
     fun open(file: File): ZipFile = openBoundedZip(file, maxEntries)
 
@@ -76,7 +77,12 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         }
         val keys = timeline?.tracks?.sumOf { it.frames.size } ?: 0
         for (asset in assets) valid(paths.add(asset.path))
-        if (zip.size() > baseEntries + selections.size + tileEntries + keys + assets.size) fail(ProjectIssue.LIMIT)
+        val audio = timeline?.audio.orEmpty()
+        for (item in audio) valid(paths.add("assets/" + item.clip.name))
+        val motion = timeline?.motionAssets(project.document).orEmpty()
+        for (name in motion.keys) valid(paths.add("assets/$name"))
+        val entryLimit = baseEntries + selections.size + tileEntries + keys + assets.size + audio.size + motion.size
+        if (zip.size() > entryLimit) fail(ProjectIssue.LIMIT)
         if (timeline != null) {
             if (project.editable) valid("mimetype" in files)
             // Check even hidden and out-of-range keys before the host starts a lazy preview.
@@ -135,10 +141,11 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
             supported(patternPng != null || document.layers.none { it.node.needsPatternPng })
         }
         val checked = timeline?.forRevpSave(document, useExistingPaper)
+        val identified = document.withMotionIds(checked)
         zip.writeMimeType(format.mime)
         when (format) {
             RasterFormat.REVP -> writeRevp(
-                zip, document, metadata, useExistingPaper, revpMaskDefaults, patternPng, checked,
+                zip, identified, metadata, useExistingPaper, revpMaskDefaults, patternPng, checked,
             )
             RasterFormat.ORA -> writeOra(zip, document, metadata)
         }

@@ -1,0 +1,30 @@
+<resources>
+    <string name="anim_audio_bar_label">Audio · %1$s</string>
+    <string name="anim_audio_clear_message">Remove all %1$d audio tracks from this project? Drawings and captions will stay.</string>
+    <string name="anim_audio_device_unavailable">Could not open the audio output. Check your playback device.</string>
+    <string name="anim_audio_file_open">Import audio</string>
+    <string name="anim_audio_hint">Select a track to edit. On the timeline, drag the clip to move it or drag either edge to trim it. Click to seek.</string>
+    <string name="anim_audio_import_failed">Could not import audio</string>
+    <string name="anim_audio_imported">Audio added to the timeline</string>
+    <string name="anim_audio_invalid">Choose a start from 1 to %1$d and keep at least one frame of audio.</string>
+    <string name="anim_audio_left">Trim from start</string>
+    <string name="anim_audio_limit">The audio exceeds the project limits.</string>
+    <string name="anim_audio_limits">Up to %1$d tracks, %2$d MiB per file and %3$d MiB in total. Save as REVP to keep the audio.</string>
+    <string name="anim_audio_locate">Go to %1$s</string>
+    <string name="anim_audio_menu">Audio tracks</string>
+    <string name="anim_audio_mute">Mute Audio</string>
+    <string name="anim_audio_outside">This clip starts beyond the drawing timeline. Move its start to the playhead to reach it.</string>
+    <string name="anim_audio_playhead">Start at playhead</string>
+    <string name="anim_audio_range">Start %1$d · Length %2$d frames</string>
+    <string name="anim_audio_remove_all">Remove all tracks</string>
+    <string name="anim_audio_remove_confirm">Remove audio</string>
+    <string name="anim_audio_remove_message">Remove “%1$s” from this project? The original file stays on disk.</string>
+    <string name="anim_audio_remove_title">Remove this audio clip?</string>
+    <string name="anim_audio_removed">Audio removed</string>
+    <string name="anim_audio_restore">Restore full clip</string>
+    <string name="anim_audio_right">Trim from end</string>
+    <string name="anim_audio_source">Original length in frames · %1$d. Trim counts do not change the chosen start frame.</string>
+    <string name="anim_audio_unavailable">Unavailable for playback here. REVP keeps the original audio.</string>
+    <string name="anim_audio_unmute">Unmute Audio</string>
+    <string name="anim_audio_volume">Volume</string>
+</resources>

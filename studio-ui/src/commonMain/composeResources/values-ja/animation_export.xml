@@ -1,0 +1,29 @@
+<resources>
+    <string name="export_anim_select_format">アニメーション形式を選択</string>
+    <string name="export_anim_scale_ratio">解像度スケール</string>
+    <string name="export_dimensions_pixels_format">%1$d × %2$d px</string>
+    <string name="export_anim_frame_range">書き出しフレーム範囲</string>
+    <string name="export_anim_range_all">すべてのフレーム</string>
+    <string name="export_anim_range_playback">再生範囲</string>
+    <string name="export_anim_range_custom">カスタム</string>
+    <string name="export_anim_bg_color">背景色</string>
+    <string name="export_anim_bg_default">自動</string>
+    <string name="export_anim_bg_reset">リセット</string>
+    <string name="export_anim_gif_loop">ループ回数</string>
+    <string name="export_anim_gif_loop_tip">0 で無限ループ</string>
+    <string name="export_anim_gif_dither">ディザリング</string>
+    <string name="export_anim_gif_dither_tip">誤差拡散によりグラデーションのバンディングを軽減します</string>
+    <string name="anim_out_hint">書き出し時に形式、フレーム範囲、出力サイズを選べます。</string>
+    <string name="anim_out_sound_hint">MP4 は無音です。音声付き動画には MOV、音声のみには WAV を選択してください。</string>
+    <string name="anim_out_gif">GIF は最大 30 fps です。透明ピクセルにはパレットの 1 色を使います。</string>
+    <string name="anim_out_mp4">音声なしの H.264 動画です。1 秒未満のクリップは全体を繰り返して 1 秒以上にします。</string>
+    <string name="anim_out_zip">各フレームを PNG 画像にして ZIP にまとめます。</string>
+    <string name="anim_out_webp">アニメーション WebP は非可逆圧縮と可逆圧縮のどちらでも透明度を保持します。</string>
+    <string name="anim_out_mov">音声付きの QuickTime MOV です。H.264 映像とステレオ PCM 音声を収録します。</string>
+    <string name="anim_out_wav">音声のみ。選択範囲を 44.1 kHz、16 ビットのステレオ PCM にミックスします。</string>
+    <string name="anim_out_lossless">可逆圧縮</string>
+    <string name="anim_out_seconds">長さ · %1$s 秒</string>
+    <string name="anim_out_audio_range">ミュートされていない音声クリップを含む範囲を選択してください。</string>
+    <string name="anim_out_loop_range">ループ回数は 0～99 で入力してください。</string>
+    <string name="anim_out_pixel_limit">書き出しサイズが大きすぎます。解像度を下げるか、範囲を短くしてください。</string>
+</resources>

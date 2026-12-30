@@ -1,0 +1,10 @@
+<resources>
+    <string name="anim_shift_trace">シフト＆トレース</string>
+    <string name="timeline_shift_trace_prev">前フレーム</string>
+    <string name="timeline_shift_trace_next">次へ</string>
+    <string name="timeline_shift_trace_align">ジェスチャー: 位置合わせ</string>
+    <string name="timeline_shift_trace_move_canvas">ジェスチャー: キャンバス移動</string>
+    <string name="timeline_shift_missing">隣のキーがあるトラックを選択</string>
+    <string name="timeline_shift_values">参照フレームを調整</string>
+    <string name="timeline_shift_gesture">位置合わせ中は中ボタンか手のひらツールで移動、ホイールで拡大縮小、Shift＋ホイールで回転します。数値を押すと直接入力できます。変更は参照フレームだけに反映されます。</string>
+</resources>

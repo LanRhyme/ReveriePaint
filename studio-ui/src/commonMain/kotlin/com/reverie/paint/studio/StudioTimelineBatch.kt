@@ -98,7 +98,7 @@ internal class TimelineBatchTools(
     private val timeline = source.timeline
     private val track = source.track
     private val owner = source.exposure
-    private val target = timeline?.current ?: 0
+    private val target = source.time
     private val remaining = MAX_TIMELINE_KEYS - (timeline?.tracks?.sumOf { it.frames.size } ?: 0)
     val occupied = if (track == null) target == 0 else owner?.time == target
     val duration: Int? = if (track == null || owner == null) null else {

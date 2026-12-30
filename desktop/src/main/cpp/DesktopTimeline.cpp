@@ -67,6 +67,7 @@ std::shared_ptr<const TimelineCamera> sharedCamera(TimelineCamera camera)
 bool sameExposures(const Document &doc, int time)
 {
     if (time == doc.playhead()) return true;
+    if (doc.hasMotion()) return false;
     for (const auto &layer : doc.layers) {
         if (!layer.track) continue;
         // Duplicates can share the same image, yet the next stroke must target
@@ -208,7 +209,7 @@ void Document::bindExposures()
 // the automatic range and validate the binding before touching the undo stack.
 bool Document::updateTimelineRange()
 {
-    if (!animation) return true;
+    if (!animation) return !hasMotion();
     // Structural edits can remove a marked layer. Undo restores both its ID and marker.
     for (auto *id : {&animation->backgroundId, &animation->foregroundId}) {
         if (!*id) continue;
@@ -219,8 +220,16 @@ bool Document::updateTimelineRange()
         const int index = indexOf(animation->storyboardId);
         if (index < 0 || !layers[index].track) animation->storyboardId = 0;
     }
-    int first = MaxTimelineTime, last = 0, count = 0;
+    int first = MaxTimelineTime, last = 0, count = 0, poses = 0;
     for (const auto &layer : layers) {
+        if (layer.motion) {
+            // The binary records are validated once at the JNI boundary, then shared read-only.
+            if (!layer.canMove() || layer.uuid.empty() || layer.projectedMotion) return false;
+            poses += layer.motion->count();
+            if (poses > MaxTotalMotionKeys) return false;
+            first = std::min(first, layer.motion->frame(0));
+            last = std::max(last, layer.motion->frame(layer.motion->count() - 1));
+        }
         if (!layer.track) continue;
         const auto &keys = layer.track->keys;
         if (!layer.animatable() || keys.empty() || keys.size() > size_t(MaxTimelineKeys - count)) return false;
@@ -230,14 +239,14 @@ bool Document::updateTimelineRange()
         first = std::min(first, keys.front().time);
         last = std::max(last, keys.back().time + layer.track->lastHold - 1);
     }
-    if (!count) {
-        // An explicit unlink is required before the last track can take a script with it.
-        if (animation->storyboard) return false;
+    if (!count && !poses) {
+        // Unlink attached assets explicitly before deleting the last track.
+        if (animation->storyboard || animation->audio) return false;
         animation.reset();
         return true;
     }
     if (!animation->custom) {
-        animation->first = first;
+        animation->first = count ? first : 0;
         animation->last = last;
     }
     return validSettings(*animation) && fitsCanvas(width, height);
@@ -254,6 +263,16 @@ size_t Document::timelineChangeCost(const Document &next) const
             bytes += board.script->capacity() * sizeof(char16_t);
         }
     }
+    const auto *afterAudio = next.animation ? next.animation->audio.get() : nullptr;
+    if (animation->audio && animation->audio.get() != afterAudio) {
+        const auto &audio = *animation->audio;
+        bytes += sizeof(TimelineAudio) + audio.manifest->capacity() * sizeof(char16_t) +
+                 audio.sources.capacity() * sizeof(AudioAsset);
+        for (const auto &source : audio.sources) {
+            if (!afterAudio || std::find(afterAudio->sources.begin(), afterAudio->sources.end(), source)
+                               == afterAudio->sources.end()) bytes += source->capacity();
+        }
+    }
     if (animation->cycles && (!next.animation || next.animation->cycles != animation->cycles)) {
         bytes += sizeof(TimelineCycles) + animation->cycles->capacity() * sizeof(TimelineCycle);
     }
@@ -261,8 +280,12 @@ size_t Document::timelineChangeCost(const Document &next) const
         bytes += sizeof(TimelineCamera) + animation->camera->capacity() * sizeof(TimelineCameraKey);
     }
     for (const auto &layer : layers) {
-        if (!layer.track) continue;
+        if (!layer.track && !layer.motion) continue;
         const int i = next.indexOf(layer.id);
+        if (layer.motion && (i < 0 || next.layers[i].motion != layer.motion)) {
+            bytes += sizeof(TimelineMotion) + layer.motion->bytes.capacity();
+        }
+        if (!layer.track) continue;
         const auto *after = i < 0 ? nullptr : next.layers[i].track.get();
         if (after == layer.track.get()) continue;
         const auto count = layer.track->keys.size();
@@ -447,9 +470,11 @@ bool DesktopRaster::stageTimelineKey(int index, int time, int tag, int lastHold,
 
 bool DesktopRaster::installTimeline(int fps, int first, int last, int current, bool custom, TimelineCycles cycles,
                                     TimelineCamera camera, int background, int foreground,
-                                    std::shared_ptr<TimelineStoryboard> storyboard, int storyboardRow)
+                                    std::shared_ptr<TimelineStoryboard> storyboard, int storyboardRow,
+                                    std::shared_ptr<TimelineAudio> audio)
 {
-    if (!m_timeline || !canChangeTime() || m_timeline->m_stagedTracks.empty()) return false;
+    if (!m_timeline || !canChangeTime()) return false;
+    if (m_timeline->m_stagedTracks.empty() && !m_timeline->m_current.hasMotion()) return false;
     auto next = m_timeline->m_current;
     if (next.layers.front().id != m_nextId || next.revision != m_current.revision) return false;
     next.animation = AnimationSettings{
@@ -457,7 +482,7 @@ bool DesktopRaster::installTimeline(int fps, int first, int last, int current, b
     };
     // Validate the expanded exposure budget after deriving the automatic track range.
     if (!validRange(*next.animation)) return false;
-    for (size_t i = 0; i < next.layers.size(); ++i) {
+    for (size_t i = 0; i < m_timeline->m_stagedTracks.size(); ++i) {
         const auto &track = m_timeline->m_stagedTracks[i];
         if (!track.keys.empty()) next.layers[i].track = std::make_shared<RasterTrack>(track);
     }
@@ -471,6 +496,10 @@ bool DesktopRaster::installTimeline(int fps, int first, int last, int current, b
         }
         storyboard->scriptRevision = m_nextRevision;
         next.animation->storyboard = std::move(storyboard);
+    }
+    if (audio) {
+        audio->revision = m_nextRevision;
+        next.animation->audio = std::move(audio);
     }
     if (background != -1 && background == foreground) return false;
     const auto marker = [&](int row, int64_t &id) {
@@ -493,6 +522,21 @@ bool DesktopRaster::installTimeline(int fps, int first, int last, int current, b
     return true;
 }
 
+bool DesktopRaster::setTimelineAudio(int64_t revision, std::shared_ptr<TimelineAudio> audio)
+{
+    if (revision != m_current.revision || !m_current.animation || m_timeline || m_media || !canChangeTime()) {
+        return false;
+    }
+    const auto &before = m_current.animation->audio;
+    if (!before && !audio) return true;
+    if (before && audio && *before->manifest == *audio->manifest && before->sources == audio->sources) return true;
+    auto next = m_current;
+    if (audio) audio->revision = m_nextRevision;
+    next.animation.value().audio = std::move(audio);
+    commit(std::move(next));
+    return true;
+}
+
 bool DesktopRaster::seekTimeline(int time)
 {
     if (!m_current.animation || !validTime(time) || !canChangeTime() || m_timeline) return false;
@@ -512,14 +556,22 @@ bool DesktopRaster::seekTimeline(int time)
     return true;
 }
 
-bool DesktopRaster::renderTimelineAt(int time, int width, int height, const WriteRow &write)
+bool DesktopRaster::renderTimelineAt(int time, int width, int height, const WriteRow &write, bool hideBackground)
 {
     if (!m_current.animation || !validTime(time) || !write || painting() ||
         width < 1 || width > m_current.width || height < 1 || height > m_current.height) return false;
     // Export observes committed devices only. Leave the editor's playhead, tile
     // damage, solo view and graph untouched even when the consumer aborts.
-    if (sameExposures(m_current, time)) return renderSizedRows(m_current, width, height, write);
+    // The protected paper flag is unrelated to a pinned animation background or an ordinary bottom layer.
+    const auto &layers = m_current.layers;
+    const auto paper = hideBackground ? std::find_if(layers.begin(), layers.end(), [](const Layer &layer) {
+        return layer.background && layer.visible;
+    }) : layers.end();
+    if (paper == layers.end() && sameExposures(m_current, time)) {
+        return renderSizedRows(m_current, width, height, write);
+    }
     auto frame = m_current;
+    if (paper != layers.end()) frame.layers[paper - layers.begin()].visible = false;
     frame.animation->current = time;
     frame.bindExposures();
     if (!frame.resolveNodes()) return false;

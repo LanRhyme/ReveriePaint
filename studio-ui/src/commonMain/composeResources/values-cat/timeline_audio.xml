@@ -1,0 +1,30 @@
+<resources>
+    <string name="anim_audio_bar_label">音频 · %1$s</string>
+    <string name="anim_audio_clear_message">要从工程里移除全部 %1$d 条音轨吗？画面和字幕会留着喵。</string>
+    <string name="anim_audio_device_unavailable">声音放不出来，检查一下播放设备喵。</string>
+    <string name="anim_audio_file_open">叼进来音频</string>
+    <string name="anim_audio_hint">点音轨就能编辑。时间轴上拖片段可平移，拖两端能裁切，点一下能定位喵。</string>
+    <string name="anim_audio_import_failed">音频没能导进来喵</string>
+    <string name="anim_audio_imported">音频已经放进时间轴啦喵</string>
+    <string name="anim_audio_invalid">起始帧要在 1 到 %1$d 之间，裁完至少留一帧喵。</string>
+    <string name="anim_audio_left">裁掉开头帧数</string>
+    <string name="anim_audio_limit">音频容量或轨道数量到上限了喵。</string>
+    <string name="anim_audio_limits">最多 %1$d 条音轨，每个文件不超过 %2$d MiB，合计不超过 %3$d MiB。存成 REVP 才能留住音频喵。</string>
+    <string name="anim_audio_locate">跳到 %1$s</string>
+    <string name="anim_audio_menu">音轨</string>
+    <string name="anim_audio_mute">静音</string>
+    <string name="anim_audio_outside">片段起点超出画画的时间轴，挪到当前帧就能定位喵。</string>
+    <string name="anim_audio_playhead">从当前帧开始</string>
+    <string name="anim_audio_range">第 %1$d 帧起 · 长 %2$d 帧</string>
+    <string name="anim_audio_remove_all">移除全部音轨</string>
+    <string name="anim_audio_remove_confirm">移除音频</string>
+    <string name="anim_audio_remove_message">从工程里拿掉“%1$s”，磁盘上的原文件还在喵。</string>
+    <string name="anim_audio_remove_title">要拿掉这段音频喵？</string>
+    <string name="anim_audio_removed">音频已经拿掉啦喵</string>
+    <string name="anim_audio_restore">还原整段</string>
+    <string name="anim_audio_right">裁掉末尾帧数</string>
+    <string name="anim_audio_source">原长 %1$d 帧。在下面裁切不会挪动设好的起始帧喵。</string>
+    <string name="anim_audio_unavailable">这段音频暂时放不出来，REVP 会保留原音喵。</string>
+    <string name="anim_audio_unmute">放声</string>
+    <string name="anim_audio_volume">音量</string>
+</resources>

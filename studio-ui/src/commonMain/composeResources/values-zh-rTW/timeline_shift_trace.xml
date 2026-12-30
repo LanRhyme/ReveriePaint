@@ -1,0 +1,10 @@
+<resources>
+    <string name="anim_shift_trace">透光臺對位</string>
+    <string name="timeline_shift_trace_prev">前幀</string>
+    <string name="timeline_shift_trace_next">後幀</string>
+    <string name="timeline_shift_trace_align">手勢: 對位</string>
+    <string name="timeline_shift_trace_move_canvas">手勢: 移畫布</string>
+    <string name="timeline_shift_missing">請選擇有相鄰關鍵幀的軌道</string>
+    <string name="timeline_shift_values">調整參考幀</string>
+    <string name="timeline_shift_gesture">對位時按住中鍵或用手形工具拖曳，滾輪縮放，按住 Shift 捲動旋轉。點選數值可精確輸入。調整只影響參考幀。</string>
+</resources>

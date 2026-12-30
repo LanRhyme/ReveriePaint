@@ -5,9 +5,11 @@
 #include <jni.h>
 
 #include "DesktopRaster.h"
+#include "DesktopJniAudio.h"
 #include <webp/encode.h>
 #include <algorithm>
 #include <cstring>
+#include <optional>
 
 using namespace reverie::desktop;
 
@@ -114,6 +116,17 @@ bool readCameraKeys(JNIEnv *env, jintArray data, TimelineCamera &camera)
         });
     }
     return true;
+}
+
+bool readMotion(JNIEnv *env, jbyteArray data, TimelineMotion &motion)
+{
+    if (!data) return false;
+    const auto count = env->GetArrayLength(data);
+    if (count < 0 || count > MaxMotionBytes) return false;
+    if (!count) return true; // Explicit deletion or a preview without an override.
+    motion.bytes.resize(count);
+    env->GetByteArrayRegion(data, 0, count, reinterpret_cast<jbyte *>(motion.bytes.data()));
+    return !env->ExceptionCheck();
 }
 
 int readLayerIndices(JNIEnv *env, jintArray indices, int *rows)
@@ -472,14 +485,19 @@ jint beginTiles(JNIEnv *env, jintArray out, bool forceFull, const FrameView &vie
 }
 // Own the WebP pixel buffer for the entire call. Never hold a Java array pinned while encoding.
 template<class Fill>
-jbyteArray encodeLosslessWebp(JNIEnv *env, int width, int height, Fill provide)
+jbyteArray encodeWebp(JNIEnv *env, int width, int height, std::optional<int> quality, Fill provide)
 {
+    if (quality && (*quality < 0 || *quality > 100)) return nullptr;
     if (!validDimensions(width, height, 1) || width > WEBP_MAX_DIMENSION || height > WEBP_MAX_DIMENSION)
         return nullptr;
     WebPConfig config;
     WebPPicture picture;
     if (!WebPConfigInit(&config) || !WebPPictureInit(&picture)) return nullptr;
-    config.lossless = 1;
+    config.lossless = quality ? 0 : 1;
+    if (quality) {
+        config.quality = float(*quality);
+        config.alpha_quality = 100;
+    }
     config.exact = 1;
     picture.use_argb = 1;
     picture.width = width;
@@ -502,7 +520,36 @@ jbyteArray encodeLosslessWebp(JNIEnv *env, int width, int height, Fill provide)
     return ok ? result : nullptr;
 }
 
+jbyteArray encodeWebpPixels(JNIEnv *env, jintArray pixels, int width, int height, std::optional<int> quality)
+{
+    if (!pixels || !validDimensions(width, height, 1) || env->GetArrayLength(pixels) != width * height)
+        return nullptr;
+    return encodeWebp(env, width, height, quality, [&](WebPPicture &picture) {
+        if (!WebPPictureAlloc(&picture)) return false;
+        for (int y = 0; y < height; ++y) {
+            auto *row = picture.argb + y * picture.argb_stride;
+            env->GetIntArrayRegion(pixels, y * width, width, reinterpret_cast<jint *>(row));
+            if (env->ExceptionCheck()) return false;
+        }
+        return true;
+    });
+}
+
+jboolean renderTimelinePixels(JNIEnv *env, int time, jintArray pixels, int width, int height, bool hideBackground)
+{
+    if (!validDimensions(width, height, 1) || !validBuffer(env, pixels, width * height)) return JNI_FALSE;
+    return edit([&] {
+        const auto write = [&](int y, const Pixel *row) {
+            env->SetIntArrayRegion(pixels, y * width, width, reinterpret_cast<const jint *>(row));
+            return !env->ExceptionCheck();
+        };
+        return g_core.renderTimelineAt(time, width, height, write, hideBackground);
+    });
+}
+
 } // namespace
+
+DesktopRaster &reverie::desktop::desktopEngine() { return g_core; }
 
 #define BRIDGE(name) JNICALL Java_com_reverie_paint_desktop_core_ReverieCoreBridge_##name
 
@@ -1927,7 +1974,7 @@ JNIEXPORT jboolean BRIDGE(render)(JNIEnv *env, jobject, jintArray pixels)
 JNIEXPORT jbyteArray BRIDGE(encodeWebp)(JNIEnv *env, jobject)
 {
     const auto &doc = g_core.document();
-    return encodeLosslessWebp(env, doc.width, doc.height, [&](WebPPicture &picture) {
+    return encodeWebp(env, doc.width, doc.height, std::nullopt, [&](WebPPicture &picture) {
         // x64 stores straight ARGB as BGRA. The encoder owns its copy, never a document tile.
         const auto *bgra = reinterpret_cast<const uint8_t *>(g_core.render());
         return bgra && WebPPictureImportBGRA(&picture, bgra, doc.width * 4);
@@ -1936,17 +1983,13 @@ JNIEXPORT jbyteArray BRIDGE(encodeWebp)(JNIEnv *env, jobject)
 
 JNIEXPORT jbyteArray BRIDGE(encodeWebpFrame)(JNIEnv *env, jobject, jintArray pixels, jint width, jint height)
 {
-    if (!pixels || !validDimensions(width, height, 1) || env->GetArrayLength(pixels) != width * height)
-        return nullptr;
-    return encodeLosslessWebp(env, width, height, [&](WebPPicture &picture) {
-        if (!WebPPictureAlloc(&picture)) return false;
-        for (int y = 0; y < height; ++y) {
-            auto *row = picture.argb + y * picture.argb_stride;
-            env->GetIntArrayRegion(pixels, y * width, width, reinterpret_cast<jint *>(row));
-            if (env->ExceptionCheck()) return false;
-        }
-        return true;
-    });
+    return encodeWebpPixels(env, pixels, width, height, std::nullopt);
+}
+
+JNIEXPORT jbyteArray BRIDGE(encodeLossyWebpFrame)(JNIEnv *env, jobject, jintArray pixels,
+                                                  jint width, jint height, jint quality)
+{
+    return encodeWebpPixels(env, pixels, width, height, quality);
 }
 
 // A compact immutable description. Bitmap transfers remain per key and never use a JNI object graph.
@@ -1969,6 +2012,16 @@ JNIEXPORT jintArray BRIDGE(timelineData)(JNIEnv *env, jobject)
                 key.time, cameraBits(key.tx), cameraBits(key.ty), cameraBits(key.scale), cameraBits(key.rotation)
             });
         }
+        // Only the index crosses JNI while scrubbing. The host caches payloads by live ID and revision.
+        const size_t countSlot = data.size();
+        data.push_back(0);
+        for (int i = 0; i < int(doc.layers.size()); ++i) {
+            const auto &layer = doc.layers[i];
+            if (!layer.motion) continue;
+            const auto revision = layer.motion->revision;
+            ++data[countSlot];
+            data.insert(data.end(), {i, jint(revision >> 32), jint(revision), jint(layer.id >> 32), jint(layer.id)});
+        }
         data.push_back(a.backgroundId ? doc.indexOf(a.backgroundId) : -1);
         data.push_back(a.foregroundId ? doc.indexOf(a.foregroundId) : -1);
         // Zero count means no storyboard. Keep the script off the scrubbing path.
@@ -1981,6 +2034,8 @@ JNIEXPORT jintArray BRIDGE(timelineData)(JNIEnv *env, jobject)
             });
             data.insert(data.end(), b.times.begin(), b.times.end());
         }
+        const int64_t audioStamp = a.audio ? a.audio->revision : 0;
+        data.insert(data.end(), {jint(audioStamp >> 32), jint(audioStamp)});
         for (int i = 0; i < int(doc.layers.size()); ++i) {
             const auto &track = doc.layers[i].track;
             if (!track) continue;
@@ -2017,6 +2072,20 @@ JNIEXPORT jboolean BRIDGE(readTimelineKey)(JNIEnv *env, jobject, jint index, jin
     });
 }
 
+JNIEXPORT jint BRIDGE(renderTimelineKeyPreview)(JNIEnv *env, jobject, jlong revision, jlong layerId, jint time,
+                                                jintArray pixels, jint width, jint height)
+{
+    if (!validDimensions(width, height, 1) || !validBuffer(env, pixels, width * height)) return -1;
+    try {
+        return g_core.renderTimelineKeyPreview(revision, layerId, time, width, height, [&](int y, const Pixel *row) {
+            env->SetIntArrayRegion(pixels, y * width, width, reinterpret_cast<const jint *>(row));
+            return !env->ExceptionCheck();
+        });
+    } catch (...) {
+        return -1;
+    }
+}
+
 JNIEXPORT jboolean BRIDGE(stageTimelineKey)(JNIEnv *env, jobject, jint index, jint time, jint tag,
                                             jint hold, jboolean onion, jintArray pixels)
 {
@@ -2029,18 +2098,21 @@ JNIEXPORT jboolean BRIDGE(stageTimelineKey)(JNIEnv *env, jobject, jint index, ji
 
 JNIEXPORT jboolean BRIDGE(installTimeline)(JNIEnv *env, jobject, jint fps, jint first, jint last, jint current,
                                           jboolean custom, jintArray data, jintArray keys,
-                                          jint background, jint foreground, jintArray board, jstring script)
+                                          jint background, jint foreground, jintArray board, jstring script,
+                                          jstring manifest, jobjectArray sources)
 {
     return edit([&] {
         TimelineCycles cycles;
         TimelineCamera camera;
         std::shared_ptr<TimelineStoryboard> storyboard;
         int row = -1;
-        if (!readTimelineCycles(env, data, cycles) || !readCameraKeys(env, keys, camera) ||
+        std::shared_ptr<TimelineAudio> audio;
+        if (!readAudioAssets(env, manifest, nullptr, sources, audio) ||
+            !readTimelineCycles(env, data, cycles) || !readCameraKeys(env, keys, camera) ||
             !readStoryboard(env, board, script, storyboard, row)) return false;
         return g_core.installTimeline(
             fps, first, last, current, custom == JNI_TRUE, std::move(cycles), std::move(camera), background, foreground,
-            std::move(storyboard), row
+            std::move(storyboard), row, std::move(audio)
         );
     });
 }
@@ -2153,6 +2225,70 @@ JNIEXPORT jboolean BRIDGE(setTimelineStatic)(JNIEnv *, jobject, jlong revision, 
     });
 }
 
+JNIEXPORT jboolean BRIDGE(stageTimelineMotion)(JNIEnv *env, jobject, jint index, jbyteArray data, jstring uuid)
+{
+    return edit([&] {
+        TimelineMotion motion;
+        std::u16string id;
+        return readName<36>(env, uuid, id) && readMotion(env, data, motion) &&
+            g_core.stageTimelineMotion(index, std::move(motion), std::move(id));
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(writeTimelineMotion)(JNIEnv *env, jobject, jlong revision, jlong layerId,
+                                               jbyteArray data, jstring uuid)
+{
+    return edit([&] {
+        TimelineMotion motion;
+        std::u16string id;
+        return readName<36>(env, uuid, id) && readMotion(env, data, motion) &&
+            g_core.setTimelineMotion(revision, layerId, std::move(motion), std::move(id));
+    });
+}
+
+JNIEXPORT jbyteArray BRIDGE(readTimelineMotion)(JNIEnv *env, jobject, jint index, jlong id, jlong revision)
+{
+    const auto &layers = g_core.document().layers;
+    if (index < 0 || index >= int(layers.size())) return nullptr;
+    const auto &layer = layers[index];
+    if (layer.id != id || !layer.motion || layer.motion->revision != revision) return nullptr;
+    const auto &bytes = layer.motion->bytes;
+    auto output = env->NewByteArray(jsize(bytes.size()));
+    if (!output) return nullptr;
+    env->SetByteArrayRegion(output, 0, jsize(bytes.size()), reinterpret_cast<const jbyte *>(bytes.data()));
+    return env->ExceptionCheck() ? nullptr : output;
+}
+
+JNIEXPORT jboolean BRIDGE(previewTimelineMotion)(JNIEnv *env, jobject, jlong revision, jlong layerId,
+                                                 jbyteArray data, jintArray pixels, jint width, jint height)
+{
+    if (!validDimensions(width, height, 1) || !validBuffer(env, pixels, width * height)) return JNI_FALSE;
+    return edit([&] {
+        TimelineMotion pose;
+        const auto write = [&](int y, const Pixel *row) {
+            env->SetIntArrayRegion(pixels, y * width, width, reinterpret_cast<const jint *>(row));
+            return !env->ExceptionCheck();
+        };
+        return readMotion(env, data, pose) &&
+            g_core.renderMotionPreview(revision, layerId, std::move(pose), width, height, write);
+    });
+}
+
+JNIEXPORT jintArray BRIDGE(motionBounds)(JNIEnv *env, jobject, jlong layerId)
+{
+    jintArray result = nullptr;
+    const auto ok = edit([&] {
+        const auto rect = g_core.motionBounds(layerId);
+        if (dirtyRectEmpty(rect)) return false;
+        const jint bounds[] = {rect.x, rect.y, rect.w, rect.h};
+        result = env->NewIntArray(4);
+        if (!result) return false;
+        env->SetIntArrayRegion(result, 0, 4, bounds);
+        return !env->ExceptionCheck();
+    });
+    return ok ? result : nullptr;
+}
+
 JNIEXPORT jboolean BRIDGE(writeTimelineCamera)(JNIEnv *env, jobject, jlong revision, jintArray data)
 {
     return edit([&] {
@@ -2189,14 +2325,13 @@ JNIEXPORT jint BRIDGE(animationPropagateColor)(JNIEnv *, jobject, jlong revision
 
 JNIEXPORT jboolean BRIDGE(renderTimelineAt)(JNIEnv *env, jobject, jint time, jintArray pixels, jint width, jint height)
 {
-    if (!validDimensions(width, height, 1) || !validBuffer(env, pixels, width * height)) return JNI_FALSE;
-    return edit([&] {
-        const auto write = [&](int y, const Pixel *row) {
-            env->SetIntArrayRegion(pixels, y * width, width, reinterpret_cast<const jint *>(row));
-            return !env->ExceptionCheck();
-        };
-        return g_core.renderTimelineAt(time, width, height, write);
-    });
+    return renderTimelinePixels(env, time, pixels, width, height, false);
+}
+
+JNIEXPORT jboolean BRIDGE(renderTimelineWithoutPaper)(JNIEnv *env, jobject, jint time,
+                                                     jintArray pixels, jint width, jint height)
+{
+    return renderTimelinePixels(env, time, pixels, width, height, true);
 }
 
 JNIEXPORT jboolean BRIDGE(captureDocument)(JNIEnv *env, jobject, jintArray pixels, jint width, jint height)
@@ -2216,7 +2351,7 @@ JNIEXPORT void BRIDGE(releaseTimeline)(JNIEnv *, jobject)
 }
 
 JNIEXPORT jboolean BRIDGE(renderTimelineRows)(JNIEnv *env, jobject, jintArray indices, jobjectArray updates,
-                                              jintArray pixels, jint width, jint height)
+                                              jintArray pixels, jint width, jint height, jint time)
 {
     if (!updates || !validDimensions(width, height, 1) || !validBuffer(env, pixels, width * height)) return JNI_FALSE;
     int rows[MaxLayers];
@@ -2234,7 +2369,7 @@ JNIEXPORT jboolean BRIDGE(renderTimelineRows)(JNIEnv *env, jobject, jintArray in
             env->SetIntArrayRegion(pixels, y * width, width, reinterpret_cast<const jint *>(row));
             return !env->ExceptionCheck();
         };
-        return g_core.renderTimelineFrame(rows, count, width, height, read, write);
+        return g_core.renderTimelineFrame(rows, count, width, height, read, write, time);
     });
 }
 

@@ -257,7 +257,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
     val manifest = RevpManifest(parseProjectJson(text))
     val meta = manifest.json
     checkRasterProject(meta)
-    val assets = meta.readRevpAssets(zip, allowAnimation)
+    val assets = meta.readRevpAssets(zip, allowAnimation, limits.maxLayers)
     val list = meta.getJSONArray("layers")
     // Android serializes local selections as rows. Their byte masks have a separate budget.
     val rowLimit = limits.maxLayers + 1 + MAX_STORED_SELECTIONS
@@ -293,7 +293,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
     val metadata = manifest.properties()
     val keys = meta.keys().asSequence().toSet()
     val existingPaper = desktop && meta.flag(EXISTING_PAPER)
-    val ids = meta.revpLayerIds(nodes, metadata.layerComps.items.isNotEmpty())
+    val ids = meta.revpLayerIds(nodes, metadata.layerComps.items.isNotEmpty() || assets.motion.isNotEmpty())
     val reference = meta.opt(REFERENCE_LAYER)
     val fields = buildSet {
         addAll(desktopFields)
@@ -470,6 +470,7 @@ internal fun ProjectArchiveCodec.writeRevp(
     zip: ZipOutputStream, info: RasterDocument, metadata: RasterMetadata, useExistingPaper: Boolean,
     revpMaskDefaults: Set<Int>, patternPng: ((Int) -> ByteArray)?, timeline: RasterTimeline?,
 ) {
+    val motion = timeline?.motionAssets(info).orEmpty()
     val rows = RevpRows(info, useExistingPaper, paper)
     val layers = rows.layers
     val maskDefaults = revpMaskDefaults.associate { host ->
@@ -528,7 +529,7 @@ internal fun ProjectArchiveCodec.writeRevp(
             }
         }))
     }
-    if (timeline != null) meta.putRevpTimeline(rows.indices, timeline)
+    if (timeline != null) meta.putRevpTimeline(rows.indices, timeline, motion.keys)
     zip.metadata(RevpManifest.ENTRY, meta.toString().encodeToByteArray())
     val patterns = RevpPatternWriter(patternPng)
     val tree = xml.write("layers") {
@@ -583,5 +584,5 @@ internal fun ProjectArchiveCodec.writeRevp(
         while (next < layers.size) writeRow()
     }
     zip.metadata("layers.xml", tree, MAX_MANIFEST_BYTES + patterns.encodedBytes)
-    if (timeline != null) zip.writeRevpAssets(timeline, rows.indices)
+    if (timeline != null) zip.writeRevpAssets(timeline, rows.indices, motion)
 }

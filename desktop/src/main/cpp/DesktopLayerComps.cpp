@@ -118,8 +118,14 @@ bool DesktopRaster::renderLayerComp(int64_t revision, const std::vector<LayerCom
     return renderDocumentRows(doc, write);
 }
 
-bool DesktopRaster::renderDocumentRows(const Document &doc, const WriteRow &write)
+bool DesktopRaster::renderDocumentRows(const Document &source, const WriteRow &write)
 {
+    std::optional<Document> posed;
+    if (source.hasMotion()) {
+        posed.emplace(source);
+        if (!prepareMotion(*posed, nullptr)) return false;
+    }
+    const auto &doc = posed ? *posed : source;
 #ifdef REVERIE_KRITA
     if (usesGraph(doc)) return renderGraphRows(doc, write);
 #endif

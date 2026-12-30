@@ -9,10 +9,10 @@ internal const val REFERENCE_LAYER = "reference_layer_uuid"
 internal const val BACKGROUND_INDEX = "desktopBackgroundLayer"
 
 /** Resolve before stripping a synthetic paper. Android uses the XML UUID verbatim, never a layer name or index. */
-internal fun JSONObject.revpLayerIds(nodes: List<Element>?, hasComps: Boolean): List<String?> {
+internal fun JSONObject.revpLayerIds(nodes: List<Element>?, requiresIds: Boolean): List<String?> {
     val reference = if (has(REFERENCE_LAYER)) opt(REFERENCE_LAYER) as? String ?: fail(ProjectIssue.DAMAGED) else null
     if (nodes == null) {
-        valid(reference == null && !hasComps)
+        valid(reference == null && !requiresIds)
         return emptyList()
     }
     val keys = mutableSetOf<String>()
@@ -21,9 +21,9 @@ internal fun JSONObject.revpLayerIds(nodes: List<Element>?, hasComps: Boolean): 
         val id = element.getAttributeNode("uuid")?.value ?: return@mapIndexed null
         if (index == 0 && id == PAPER_UUID) return@mapIndexed null
         val key = canonicalLayerUuid(id)
-        // Permit arbitrary unreferenced legacy paint IDs, but never create an ambiguous mask binding.
+        // Legacy paint IDs may be arbitrary only when no mask, reference, comp or motion depends on them.
         if (key == null || key == PAPER_UUID || !keys.add(key)) {
-            valid(reference == null && !hasComps && !element.isRevpMask && key !in masks)
+            valid(reference == null && !requiresIds && !element.isRevpMask && key !in masks)
             null
         } else {
             if (element.isRevpMask) masks.add(key)

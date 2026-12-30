@@ -163,8 +163,9 @@ DirtyRect translateAndClip(DirtyRect rect, int width, int height, int dx, int dy
 } // namespace
 
 bool DesktopRaster::renderTimelineFrame(const int *indices, int count, int width, int height,
-                                        const ReadTimelinePlane &read, const WriteRow &write)
+                                        const ReadTimelinePlane &read, const WriteRow &write, int time)
 {
+    if (time < 0 || time > MaxTimelineTime) return false;
     if (!m_timeline || count < 0 || count > MaxLayers || (count && (!indices || !read)) || !write) return false;
     auto &renderer = *m_timeline;
     if (!renderer.m_stagedTracks.empty()) return false;
@@ -175,6 +176,7 @@ bool DesktopRaster::renderTimelineFrame(const int *indices, int count, int width
     // together and publish only after all rows were delivered successfully.
     bool seen[MaxLayers]{};
     Document next = current;
+    if (next.hasMotion()) next.animation.emplace().current = time;
     for (int i = 0; i < count; ++i) {
         const int index = indices[i];
         if (!renderer.hasLayer(index) || seen[index]) return false;
@@ -200,10 +202,13 @@ bool DesktopRaster::captureDocument(int width, int height, const WriteRow &write
     return renderSizedRows(m_current, width, height, write);
 }
 
-bool DesktopRaster::renderSizedRows(const Document &doc, int width, int height, const WriteRow &write)
+// Read either one raw key or the finished composite in canvas coordinates.
+// Source pixels are straight ARGB. Filter the associated channels before division.
+template<class Render>
+static bool sampledRows(const Document &doc, int width, int height,
+                        const DesktopRaster::WriteRow &write, const Render &render)
 {
-    if (width == doc.width && height == doc.height) return renderDocumentRows(doc, write);
-    // Reuse the resize filter on the composite, never on individual layers.
+    if (width == doc.width && height == doc.height) return render(write);
     // A source row can contribute to two output rows on fractional scales.
     const Axis horizontal(doc.width, width), vertical(doc.height, height);
     const unsigned area = horizontal.denominator * vertical.denominator;
@@ -223,7 +228,38 @@ bool DesktopRaster::renderSizedRows(const Document &doc, int width, int height, 
         }
         return true;
     };
-    return renderDocumentRows(doc, reduce) && y == height;
+    return render(reduce) && y == height;
+}
+
+bool DesktopRaster::renderSizedRows(const Document &doc, int width, int height, const WriteRow &write)
+{
+    return sampledRows(doc, width, height, write, [&](const WriteRow &consume) {
+        return renderDocumentRows(doc, consume);
+    });
+}
+
+int DesktopRaster::renderTimelineKeyPreview(int64_t revision, int64_t layerId, int time,
+                                             int width, int height, const WriteRow &write) const
+{
+    const auto &doc = m_current;
+    if (doc.revision != revision || !doc.animation || painting() || m_timeline || !write ||
+        width < 1 || width > doc.width || height < 1 || height > doc.height) return -1;
+    const int index = doc.indexOf(layerId);
+    if (index < 0) return -1;
+    const auto &track = doc.layers[index].track;
+    const auto *key = track ? track->frameAt(time) : nullptr;
+    if (!key || key->time != time) return -1;
+    // Classify the original. A faint dab can round to zero at thumbnail scale.
+    if (dirtyRectEmpty(key->image->alphaBounds(true))) return 0;
+    const auto read = [&](const WriteRow &consume) {
+        Pixel row[MaxSide];
+        for (int y = 0; y < doc.height; ++y) {
+            key->image->readRow(y, row);
+            if (!consume(y, row)) return false;
+        }
+        return true;
+    };
+    return sampledRows(doc, width, height, write, read) ? 1 : -1;
 }
 
 void DesktopRaster::commitResize(Document next)
@@ -253,6 +289,8 @@ bool DesktopRaster::resizeImage(int width, int height, bool nearest)
     auto next = m_current;
     next.width = width;
     next.height = height;
+    if (!next.mapMotion(m_nextRevision, double(width) / m_current.width,
+                        double(height) / m_current.height, 0, 0)) return false;
     // Keep the sampled mask value exact even when the painting is resampled smoothly.
     if (!next.mapSelections([&](const SelectionRegion &mask, int x, int y) {
         return mask.coverage(nearestCenter(x, m_current.width, width), nearestCenter(y, m_current.height, height));
@@ -294,6 +332,7 @@ bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY
     auto next = m_current;
     next.width = width;
     next.height = height;
+    if (!next.mapMotion(m_nextRevision, 1, 1, offsetX, offsetY)) return false;
     if (!next.mapSelections([&](const SelectionRegion &mask, int x, int y) {
         return mask.coverage(x - offsetX, y - offsetY);
     })) return false;

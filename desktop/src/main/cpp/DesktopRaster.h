@@ -109,6 +109,23 @@ constexpr int MaxTimelineExposures = 10000;
 constexpr int MaxTimelineTime = 1000000;
 constexpr int MaxTimelineCycles = 64;
 constexpr int MaxCameraKeys = 256;
+// Match document-core AnimationMotionModel. Retain the original little-endian records across history.
+constexpr int MaxMotionKeys = 4096;
+constexpr int MaxTotalMotionKeys = 65536;
+constexpr int MaxMotionBytes = 1 + 48 * MaxMotionKeys;
+struct MotionPose {
+    double tx, ty, scale, angle, px, py;
+};
+struct TimelineMotion {
+    std::vector<uint8_t> bytes;
+    int64_t revision = 0;
+    int stride() const { return bytes[0] == 1 ? 32 : 48; }
+    int count() const { return int(bytes.size()) / stride(); }
+    int frame(int index) const;
+    bool valid() const;
+    MotionPose sample(int time) const;
+};
+struct MotionSurface;
 constexpr int MaxCyclePlays = 99;
 
 struct RasterKey {
@@ -163,6 +180,15 @@ struct TimelineStoryboard {
     bool exact(const RasterTrack &track) const;
 };
 
+// Keep the original compressed bytes in history. Only edits to the clip list
+// or source assets replace this object, never strokes or a playhead change.
+using AudioAsset = std::shared_ptr<const std::vector<uint8_t>>;
+struct TimelineAudio {
+    int64_t revision = 0;
+    std::shared_ptr<const std::u16string> manifest;
+    std::vector<AudioAsset> sources;
+};
+
 struct AnimationSettings {
     int fps = 12;
     int first = 0;
@@ -176,6 +202,7 @@ struct AnimationSettings {
     int64_t backgroundId = 0, foregroundId = 0;
     std::shared_ptr<const TimelineStoryboard> storyboard = {};
     int64_t storyboardId = 0;
+    std::shared_ptr<const TimelineAudio> audio = {};
     bool marked(int64_t id) const { return id && (id == backgroundId || id == foregroundId); }
     const TimelineCamera &cameraKeys() const {
         static const TimelineCamera empty;
@@ -256,6 +283,10 @@ struct Layer {
     // An animated paint plane aliases its currently exposed key. Masks stay static.
     std::shared_ptr<const RasterTrack> track = {};
     int exposure = -1; // Key index, or -1 before the first key and on static layers.
+    std::shared_ptr<const TimelineMotion> motion = {};
+    // Only a detached projection may own a surface. Never replace the editable image or mask.
+    std::shared_ptr<const MotionSurface> projectedMotion = {};
+    bool canMove() const { return !background && (kind == LayerKind::Paint || kind == LayerKind::Group); }
     bool animatable() const { return kind == LayerKind::Paint && !background && !textJson; }
     bool hasExposure() const { return !track || exposure >= 0; }
     void mapImages(const std::function<std::shared_ptr<const Raster>(const Raster &)> &transform);
@@ -329,6 +360,8 @@ struct Document {
     bool isolateShot(int index);
     void initializeCel(Layer &layer, bool imported) const;
     bool updateTimelineRange();
+    bool hasMotion() const;
+    bool mapMotion(int64_t revision, double sx, double sy, double dx, double dy, bool swapAxes = false);
     size_t timelineChangeCost(const Document &next) const;
     void bindExposures();
     const StoredSelection *findSelection(const std::u16string &id) const;
@@ -497,18 +530,22 @@ public:
     using WriteRow = std::function<bool(int y, const Pixel *row)>;
     using ReadTimelinePlane = std::function<std::shared_ptr<Raster>(int slot, int width, int height)>;
     bool renderTimelineFrame(const int *indices, int count, int width, int height,
-                             const ReadTimelinePlane &read, const WriteRow &write);
+                             const ReadTimelinePlane &read, const WriteRow &write, int time = 0);
     const Document *stagedTimeline() const { return m_timeline ? &m_timeline->m_current : nullptr; }
     bool stageTimelineKey(int index, int time, int tag, int lastHold, bool onion,
                           std::shared_ptr<const Raster> image);
     bool installTimeline(int fps, int first, int last, int current, bool custom, TimelineCycles cycles,
                          TimelineCamera camera, int background, int foreground,
-                         std::shared_ptr<TimelineStoryboard> storyboard, int storyboardRow);
+                         std::shared_ptr<TimelineStoryboard> storyboard, int storyboardRow,
+                         std::shared_ptr<TimelineAudio> audio);
+    bool setTimelineAudio(int64_t revision, std::shared_ptr<TimelineAudio> audio);
     void releaseTimeline() { m_timeline.reset(); }
     bool seekTimeline(int time);
     // A tool preference, independent of the document and its undo history.
     bool setAutoKeyframes(bool enabled);
-    bool renderTimelineAt(int time, int width, int height, const WriteRow &write);
+    bool renderTimelineAt(int time, int width, int height, const WriteRow &write, bool hideBackground = false);
+    int renderTimelineKeyPreview(int64_t revision, int64_t layerId, int time,
+                                 int width, int height, const WriteRow &write) const;
     bool captureDocument(int width, int height, const WriteRow &write);
     bool editTimeline(int64_t revision, int64_t layerId, TimelineAction action, int time, int value);
     bool editTimelineKeys(int64_t revision, int64_t layerId, TimelineBatch action,
@@ -517,6 +554,11 @@ public:
     bool setTimelineSettings(int64_t revision, int fps, int first, int last, bool custom);
     bool setTimelineCycles(int64_t revision, TimelineCycles cycles);
     bool setTimelineCamera(int64_t revision, TimelineCamera camera);
+    bool stageTimelineMotion(int index, TimelineMotion motion, std::u16string uuid);
+    bool setTimelineMotion(int64_t revision, int64_t layerId, TimelineMotion motion, std::u16string uuid);
+    bool renderMotionPreview(int64_t revision, int64_t layerId, TimelineMotion pose,
+                             int width, int height, const WriteRow &write);
+    DirtyRect motionBounds(int64_t layerId);
     bool setTimelineStatic(int64_t revision, int64_t layerId, bool foreground, bool enabled);
     bool deleteExposure(int64_t revision, int64_t layerId);
     bool editStoryboard(int64_t revision, StoryboardAction action, int index, StoryboardText script,
@@ -863,6 +905,9 @@ private:
     void refreshFilterTiles(const Document &preview, const FrameView &view);
     struct OnionLayer;
     struct OnionView;
+    bool prepareMotion(Document &doc, const OnionView *onions);
+    bool motionSource(const Document &doc, int index, MotionSurface &surface, const OnionView *onions);
+    static void drawMotion(const Layer &layer, int left, int right, int y, Pixel *out);
     void compositeLayer(const Layer &layer, int left, int right, int y, Pixel *out,
                         const OnionLayer *onion = nullptr);
     template<int Capacity, class Draw>
@@ -1007,7 +1052,7 @@ private:
     std::optional<Document> m_solo; // Shares the source devices across incremental stroke updates.
     LayerArea m_filterArea;
     void projectArea(const Document &doc, DirtyRect rect, LayerArea &area, bool skipPaper = false,
-                     const OnionView *onions = nullptr);
+                     const OnionView *onions = nullptr, int offset = 0);
     void projectArea(const Document &doc, DirtyRect rect, bool skipPaper = false)
     {
         projectArea(doc, rect, m_filterArea, skipPaper);

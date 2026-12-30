@@ -4,9 +4,11 @@ package com.reverie.paint.desktop.files
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.document.RasterAudioSource
 import com.reverie.paint.document.RasterFormat
 import com.reverie.paint.document.RasterProject
 import com.reverie.paint.document.RasterTimeline
+import com.reverie.paint.model.AnimationExportOptions
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.AnimationPlaybackModel
 import com.reverie.paint.studio.TimelinePreview
@@ -84,8 +86,8 @@ private class TimelineRenderer(
             updates.add(if (key == null) IntArray(size) else reader.readFrame(key.path).also { visited.add(key.path) })
             loaded[index] = next
         }
-        if (updates.isNotEmpty()) {
-            transfer(Core.renderTimelineFrame(indices.toIntArray(), updates.toTypedArray(), argb, width, height))
+        if (updates.isNotEmpty() || timeline.motion.isNotEmpty()) {
+            transfer(Core.renderTimelineFrame(indices.toIntArray(), updates.toTypedArray(), argb, width, height, time))
         }
     }
 
@@ -96,7 +98,8 @@ private class TimelineRenderer(
 }
 
 private fun withRenderer(
-    zip: ZipFile, project: RasterProject, timeline: RasterTimeline, task: TimelineTask, block: (TimelineRenderer) -> Unit,
+    zip: ZipFile, project: RasterProject, timeline: RasterTimeline, task: TimelineTask,
+    hideBackground: Boolean = false, block: (TimelineRenderer) -> Unit,
 ) {
     val data = ProjectTransfer(project.document)
     val doc = data.document
@@ -104,7 +107,10 @@ private fun withRenderer(
     val reader = LayerReader(zip, RasterFormat.REVP, project)
     reader.read(data, task::checkActive)
     task.checkActive()
-    transfer(Core.withTimelineRenderer(doc.width, doc.height, doc.layerInfo(), data.pixels, doc.active, data.masks) {
+    val layers = doc.layerInfo().map {
+        if (hideBackground && it.isBackground) it.copy(visible = false) else it
+    }
+    transfer(Core.withTimelineRenderer(doc.width, doc.height, layers, data.pixels, doc.active, data.masks, timeline.motion) {
         // The isolated compositor has copied the planes. Do not retain both snapshots while decoding keys.
         data.pixels.fill(IntArray(0))
         data.masks.fill(null)
@@ -164,38 +170,48 @@ internal fun previewProjectTimeline(
     ProjectTimeline(renderPreview(doc.width, doc.height, timeline, task, ::drawProject, cameraEnabled), doc.revision)
 }
 
-private fun RasterTimeline.order(mode: AnimationPlaybackMode): IntArray {
-    // Repeat the designated intervals before mirroring. The turnarounds each occur once.
-    val forward = playbackTimes()
-    if (mode != AnimationPlaybackMode.PING_PONG || forward.size < 3) return forward
-    val size = forward.size * 2 - 2
-    return IntArray(size) { i -> forward[if (i < forward.size) i else size - i] }
+/** The export projection changes neither the saved playback range nor the preview snapshot. */
+private fun RasterTimeline.forExport(options: AnimationExportOptions?): RasterTimeline {
+    if (options?.valid() == false) fail(FileError.LIMIT)
+    val times = options?.range ?: return this
+    return copy(first = times.first, last = times.last, customRange = true)
 }
 
 /** Project playback observes the complete layer stack without seeking the editor or growing history. */
 internal fun exportProjectTimeline(
     source: ProjectTimeline, destination: FileVersion, mode: AnimationPlaybackMode, fps: Int, task: TimelineTask,
+    decodedAudio: Map<RasterAudioSource, DecodedTimelineAudio> = emptyMap(),
+    options: AnimationExportOptions? = null,
 ) = fileIO(FileError.WRITE) {
     val doc = Core.info()
-    val timeline = source.preview.timeline
-    if (doc.revision != source.revision || Core.timeline() != timeline) fail(FileError.CHANGED)
-    val order = timeline.order(mode)
+    val snapshot = source.preview.timeline
+    if (doc.revision != source.revision || Core.timeline() != snapshot) fail(FileError.CHANGED)
+    val timeline = snapshot.forExport(options)
+    val order = timeline.playbackTimes().withReturn(mode)
     task.checkActive()
+    destination.checkCurrent()
+    val format = destination.path.toFile().extension
+    val mix = timeline.exportMix(format, mode, fps, task, decodedAudio)
+    val hide = options?.backgroundPlan(format)?.hideBackgroundLayer == true
     val changes = timeline.changeTimes()
     var lastChange = Int.MIN_VALUE
     encodeFrames(
         destination.path.toFile(), destination, doc.width, doc.height, order, fps, mode != AnimationPlaybackMode.ONCE,
         beforePublish = {
             task.checkActive()
-            if (Core.info().revision != source.revision || Core.timeline() != timeline) fail(FileError.CHANGED)
+            if (Core.info().revision != source.revision || Core.timeline() != snapshot) fail(FileError.CHANGED)
         },
         progress = task::report,
         cameraAt = if (source.preview.cameraEnabled && timeline.camera.isNotEmpty()) timeline::cameraAt else null,
+        mix = mix, options = options, checkActive = task::checkActive,
     ) { time, pixels, width, height ->
         task.checkActive()
         val index = changes.binarySearch(time)
         val change = if (index < 0) -index - 2 else index
-        if (lastChange != change) drawProject(time, pixels, width, height)
+        if (lastChange != change || timeline.motion.isNotEmpty()) {
+            if (hide) transfer(Core.renderTimelineAt(time, pixels, width, height, true))
+            else drawProject(time, pixels, width, height)
+        }
         lastChange = change
     }
 }
@@ -204,25 +220,44 @@ internal fun exportProjectTimeline(
 internal fun exportTimeline(
     source: TimelineSource, file: File, destination: FileVersion?, mode: AnimationPlaybackMode, fps: Int,
     task: TimelineTask = TimelineTask(),
+    decodedAudio: Map<RasterAudioSource, DecodedTimelineAudio> = emptyMap(),
+    options: AnimationExportOptions? = null,
 ) = fileIO(FileError.DAMAGED) {
     val version = source.version
     version.checkCurrent()
     if (file.exists() && Files.isSameFile(file.toPath(), version.path)) fail(FileError.CHANGED)
+    val target = fileIO(FileError.WRITE) { FileVersion.observe(file, destination) }
     archiveCodec.openRevp(version.path.toFile()).use { zip ->
-        val (project, timeline) = archiveCodec.readRevpProject(zip)
-        if (timeline == null || timeline != source.preview.timeline) fail(FileError.CHANGED)
+        val (project, snapshot) = archiveCodec.readRevpProject(zip)
+        if (snapshot == null || snapshot != source.preview.timeline) fail(FileError.CHANGED)
         val doc = project.document
-        val order = timeline.order(mode)
+        val timeline = snapshot.forExport(options)
+        val order = timeline.playbackTimes().withReturn(mode)
         task.checkActive()
-        withRenderer(zip, project, timeline, task) { renderer ->
+        val mix = timeline.exportMix(file.extension, mode, fps, task, decodedAudio)
+        if (file.extension.equals("wav", ignoreCase = true)) {
+            // A soundtrack needs no temporary native document or raster frame decompression.
+            task.report(0, order.size)
+            writeFrameSequence(
+                target, order, fps, mix = mix, progress = task::report,
+                beforePublish = {
+                    task.checkActive()
+                    version.checkCurrent()
+                },
+            )
+            return@use
+        }
+        val hide = options?.backgroundPlan(file.extension)?.hideBackgroundLayer == true
+        withRenderer(zip, project, timeline, task, hide) { renderer ->
             encodeFrames(
-                file, destination, doc.width, doc.height, order, fps, mode != AnimationPlaybackMode.ONCE,
+                file, target, doc.width, doc.height, order, fps, mode != AnimationPlaybackMode.ONCE,
                 beforePublish = {
                     renderer.finish()
                     version.checkCurrent()
                 },
                 progress = task::report,
                 cameraAt = if (timeline.camera.isNotEmpty()) timeline::cameraAt else null,
+                mix = mix, options = options, checkActive = task::checkActive,
                 draw = renderer::draw,
             )
         }

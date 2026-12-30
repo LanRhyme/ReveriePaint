@@ -5,6 +5,7 @@ import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.studio.StudioDocument
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.TimelineEdit
+import com.reverie.paint.studio.timelineAudioChanged
 import com.reverie.paint.studio.timelineResult
 
 /** Capture mutable lists on the UI thread. Only an accepted worker edit may publish a result. */
@@ -13,11 +14,14 @@ internal class DesktopTimelineCommand(input: TimelineEdit, private val source: S
         is TimelineEdit.Batch -> input.copy(times = input.times.toList())
         is TimelineEdit.Cycles -> input.copy(cycles = input.cycles.toList())
         is TimelineEdit.Camera -> input.copy(keys = input.keys.toList())
+        is TimelineEdit.Motion -> input.copy(keys = input.keys.toList())
+        is TimelineEdit.Audio -> input.copy(clips = input.clips.toList())
         is TimelineEdit.FramesToLayers -> input.copy(times = input.times.toList())
         else -> input
     }
     private var regions = 0
     private var activateCamera = false
+    private var removedAudio = false
 
     val exclusive get() = request !is TimelineEdit.Seek
     val selecting get() = (request as? TimelineEdit.Seek)?.layerId != null
@@ -38,6 +42,11 @@ internal class DesktopTimelineCommand(input: TimelineEdit, private val source: S
                 revision, edit.layerId, edit.action.code, edit.times.toIntArray(), edit.value,
             )
             is TimelineEdit.Cycles -> Core.setTimelineCycles(revision, edit.cycles)
+            is TimelineEdit.Motion -> Core.setTimelineMotion(revision, edit.layerId, edit.keys)
+            is TimelineEdit.Audio -> {
+                removedAudio = edit.clips.size < Core.timeline()?.audio.orEmpty().size
+                Core.setTimelineAudio(revision, edit.clips)
+            }
             is TimelineEdit.Caption -> Core.editCaption(revision, edit.index, edit.text)
             is TimelineEdit.SplitCaption -> Core.editCaption(revision, edit.index, edit.left, edit.right)
             is TimelineEdit.RemoveCaption -> Core.removeCaption(revision, edit.index)
@@ -73,6 +82,7 @@ internal class DesktopTimelineCommand(input: TimelineEdit, private val source: S
     fun applied(state: StudioState) {
         if (request is TimelineEdit.Batch) state.animation.batchApplied(request)
         if (activateCamera) state.animation.cameraEnabled = true
+        if (removedAudio) state.timelineAudioChanged(added = false)
         state.timelineResult(request, regions)
     }
 }

@@ -1,0 +1,35 @@
+<resources>
+    <string name="anim_motion">变换关键帧</string>
+    <string name="anim_motion_add">添加键 · %1$d</string>
+    <string name="anim_motion_delete">删除键 · %1$d</string>
+    <string name="anim_motion_prev">上一个变换关键帧</string>
+    <string name="anim_motion_next">下一个变换关键帧</string>
+    <string name="anim_motion_linear">线性</string>
+    <string name="anim_motion_in">缓入</string>
+    <string name="anim_motion_out">缓出</string>
+    <string name="anim_motion_smooth">缓入缓出</string>
+    <string name="anim_motion_hold">保持</string>
+    <string name="anim_motion_custom">自定义</string>
+    <string name="anim_motion_curve_title">自定义缓动曲线</string>
+    <string name="anim_motion_curve_hint">拖动控制点，调整到下一关键帧的过渡</string>
+    <string name="anim_motion_curve_start">起点</string>
+    <string name="anim_motion_curve_end">终点</string>
+    <string name="anim_motion_curve_sample">时间 %1$d%%   ·   进度 %2$d%%</string>
+    <string name="anim_motion_unavailable">请选择未锁定的绘画图层或图层组</string>
+    <string name="anim_motion_reset">重置位置</string>
+    <string name="anim_motion_error">无法保存变换关键帧</string>
+    <string name="anim_motion_canvas">拖动画面或锚点</string>
+    <string name="anim_motion_clear">清空变换键</string>
+    <string name="anim_motion_easing">缓动</string>
+    <string name="anim_motion_edit_hint">拖动画面移动图层，拖动十字调整锚点。修改会自动落键，点击数值可精确输入</string>
+    <string name="anim_motion_key">第 %1$d 帧有变换键</string>
+    <string name="anim_motion_limit">该键会超出工程或播放上限，请编辑已有键或调整播放范围</string>
+    <string name="anim_motion_preview_unavailable">实时预览不可用，十字仍会跟随锚点</string>
+    <string name="anim_motion_px">锚点 X</string>
+    <string name="anim_motion_py">锚点 Y</string>
+    <string name="anim_motion_remove_hint">要移除“%1$s”的所选变换吗？原画和曝光保持不变</string>
+    <string name="anim_motion_size">缩放</string>
+    <string name="anim_motion_start">首键会创建 12 帧/秒的时间轴，请保存为 REVP 以保留变换</string>
+    <string name="anim_motion_x">位移 X</string>
+    <string name="anim_motion_y">位移 Y</string>
+</resources>

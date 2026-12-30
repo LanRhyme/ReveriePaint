@@ -136,6 +136,7 @@ fun StudioCanvas(
         }
     }
     val camera = rememberCameraGuide(state.animation, width, height)
+    val shift = if (edit == null && state.flipbook.display.solo == null) rememberShiftTrace(state) else null
     val accent = RevoTheme.colors.accent
     val panelColor = RevoTheme.colors.panel
     val flash = rememberStudioLayerFlash(state, accent)
@@ -217,6 +218,8 @@ fun StudioCanvas(
                     canvas.restore()
                 }
             }
+            // The alignment lives above the painting, never in the tiles sampled by a picker or an export.
+            shift?.draw(this, state.animation.shiftTrace, scale)
             // Keep the same document-space overlays on the live tiles and the filter's compare frame.
             if (CanvasDecorGeometry.pixelGridDrawn(state.appearance.pixelGridEnabled, scale)) {
                 pixelGrid.draw(drawContext.canvas, viewport, width, height)
@@ -308,7 +311,7 @@ internal fun rememberChecker(): Brush {
 }
 
 private enum class Gesture {
-    None, Captured, MenuSlide, Finger, Pan, Rotate, HoldRotate, Zoom, Size, Guide, Pending, Draw,
+    None, Captured, MenuSlide, Finger, Pan, Align, Rotate, HoldRotate, Zoom, Size, Guide, Pending, Draw,
 }
 
 /** Keep only the original sample. Crossing the screen-space slop starts the stroke at that point. */
@@ -359,6 +362,7 @@ private fun Modifier.canvasInput(
         val pinch = QuickShapeViewportGesture()
         var navigatingShape = false
         var navigation: CanvasPinch? = null
+        var alignment: ShiftTraceDrag? = null
         val multiTap = state.keyboard.multiTap
         var pickOffset = Offset.Unspecified
         var longPicking = false
@@ -512,7 +516,7 @@ private fun Modifier.canvasInput(
                         }
                     }
                     if ((gesture == Gesture.Rotate || gesture == Gesture.HoldRotate ||
-                            gesture == Gesture.Pan || gesture == Gesture.Zoom ||
+                            gesture == Gesture.Pan || gesture == Gesture.Align || gesture == Gesture.Zoom ||
                             gesture == Gesture.Guide || gesture == Gesture.Size) &&
                         !state.keyboard.contact
                     ) {
@@ -545,7 +549,8 @@ private fun Modifier.canvasInput(
                         if (draft.active || event.changes.none { it.pressed }) multiTap.cancel()
                     } else if (navigation != null || !state.busy && event.changes.count { it.pressed } >= 2) {
                         if (navigation == null) {
-                            val canTap = event.changes.any { it.changedToDown() } &&
+                            val shiftPinch = state.shiftGesture()
+                            val canTap = shiftPinch == null && event.changes.any { it.changedToDown() } &&
                                 !state.typography.active && !state.gradientDraft.active && !state.lasso.active &&
                                 !longPicking && gesture != Gesture.HoldRotate && gesture != Gesture.Guide
                             cancelDraw()
@@ -556,7 +561,7 @@ private fun Modifier.canvasInput(
                             rotation = null
                             holdRotation = null
                             zoom = null
-                            navigation = CanvasPinch()
+                            navigation = CanvasPinch(shiftPinch)
                         }
                         // Capture through the last lift. A surviving finger must not restart the stroke.
                         val action = multiTap.update(event, density, state.sampling.multiFinger)
@@ -618,7 +623,12 @@ private fun Modifier.canvasInput(
                         taps.cancel()
                         val scroll = change.scrollDelta.y
                         if (gesture == Gesture.None) {
-                            viewport.scroll(scroll, state.appearance.gestures.wheelPercent, point.x, point.y)
+                            val keys = event.keyboardModifiers
+                            val modified = keys.isAltPressed || keys.isCtrlPressed || keys.isMetaPressed
+                            val target = if (modified) null else state.shiftGesture()
+                            if (target == null) {
+                                viewport.scroll(scroll, state.appearance.gestures.wheelPercent, point.x, point.y)
+                            } else target.wheel(scroll, rotate = keys.isShiftPressed)
                         }
                         change.consume()
                         continue
@@ -689,6 +699,11 @@ private fun Modifier.canvasInput(
                         }
                         state.keyboard.down(tool)
                         val finger = state.penOnlyMode && change.type == PointerType.Touch
+                        // Primary drawing, stylus events, guide drags and held keyboard tools keep priority.
+                        val rotateView = change.type == PointerType.Mouse && event.buttons.isTertiaryPressed &&
+                            keys.isShiftPressed && state.appearance.gestures.rotation
+                        val canAlign = action == DragAction.OFF && !rotateView && (tool == StudioTool.Hand || finger)
+                        alignment = if (canAlign) state.shiftGesture() else null
                         if (!tablet.active && primary && action == DragAction.OFF &&
                             (tool.usesBrushCursor || finger && tool != StudioTool.Zoom) &&
                             !outside && event.changes.size == 1 && !keys.isAltPressed && !keys.isCtrlPressed &&
@@ -731,9 +746,8 @@ private fun Modifier.canvasInput(
                             holdRotation = CanvasHoldRotation(viewport, point, change.uptimeMillis, density)
                             Gesture.HoldRotate
                         } else if (tool == StudioTool.Hand) {
-                            if (change.type == PointerType.Mouse && event.buttons.isTertiaryPressed &&
-                                event.keyboardModifiers.isShiftPressed && state.appearance.gestures.rotation
-                            ) {
+                            if (alignment != null) Gesture.Align
+                            else if (rotateView) {
                                 rotation = CanvasRotationDrag(viewport, point, density)
                                 Gesture.Rotate
                             } else Gesture.Pan
@@ -787,7 +801,7 @@ private fun Modifier.canvasInput(
                         } else if (pending == null || pending.moved(point)) {
                             state.keyboard.pendingPress = null
                             if (state.penModeSingleFingerPanEnabled && state.tool != StudioTool.Move) {
-                                viewport.panGesture(point.x - last.x, point.y - last.y)
+                                alignment?.move(last, point) ?: viewport.panGesture(point.x - last.x, point.y - last.y)
                             }
                         }
                         last = point
@@ -829,6 +843,7 @@ private fun Modifier.canvasInput(
                             guide?.move(Offset(doc[0], doc[1]))
                         }
                         if (gesture == Gesture.Pan) viewport.pan(point.x - last.x, point.y - last.y)
+                        if (gesture == Gesture.Align) alignment?.move(last, point)
                         if (gesture == Gesture.Rotate) {
                             val options = state.appearance.gestures
                             if (!options.rotation || rotation?.move(point.x - last.x, options.snapDegrees) != true) {

@@ -6,7 +6,7 @@
     <string name="timeline_delete_tracks">刪除整條軌道</string>
     <string name="timeline_delete_branches">要從所有影格中刪除下列圖層及其遮色片和子圖層嗎？可復原\n\n%1$s</string>
     <string name="timeline_delete_last">刪除最後一條動畫軌道也會移除時間軸及其設定</string>
-    <string name="timeline_keep_last_track">請保留另一條動畫軌道，或先移除分鏡參考再刪除最後一軌</string>
+    <string name="timeline_keep_last_track">請保留另一條動畫軌道，或先移除分鏡和音訊再刪除最後一軌</string>
     <string name="timeline_delete_storyboard_track">分鏡文字將保留為唯讀參考</string>
     <string name="timeline_delete_key_message">要刪除「%1$s」中第 %2$d 影格的關鍵影格嗎？會影響整段曝光，圖層保留</string>
     <string name="timeline_clear_cel_message">要清空「%1$s」在第 %2$d 影格的畫面嗎？保留圖層和原有時序</string>

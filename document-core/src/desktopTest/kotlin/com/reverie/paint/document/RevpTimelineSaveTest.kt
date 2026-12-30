@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.document
 
+import com.reverie.paint.model.AnimationAudioClips
 import com.reverie.paint.model.AnimationCameraModel
 import com.reverie.paint.model.AnimationCycle
+import com.reverie.paint.model.AnimationMotionModel
+import com.reverie.paint.model.AudioClip
 import com.reverie.paint.model.CameraKey
+import com.reverie.paint.model.LayerPose
+import com.reverie.paint.model.MotionBezier
+import com.reverie.paint.model.MotionEase
 import com.reverie.paint.model.SrtCue
 import com.reverie.paint.model.SrtStoryboard
 import java.io.ByteArrayOutputStream
@@ -20,6 +26,10 @@ class RevpTimelineSaveTest {
     private val ink = RasterLayer("Ink", true, 255)
     private val paper = RasterLayer("Paper", true, 255, locked = true, alphaLocked = true, isBackground = true)
     private val single = RasterDocument(2, 1, listOf(ink), 0)
+    private val sound = RasterAudioClip(
+        AudioClip("audio_1.wav", 6, 4, 16, 12, muted = true, volume = .35f), RasterAudioSource(silentAudio()),
+    )
+    private val soundTable = "assets/reverie.anim.audio_clips"
     private val scriptPath = "assets/reverie.anim.storyboard.srt"
     private val script = RasterStoryboard(
         listOf(SrtCue(10, 90, "A\n图"), SrtCue(100, 700, "Hidden"), SrtCue(700, 900, "")),
@@ -88,7 +98,7 @@ class RevpTimelineSaveTest {
                 RasterTrack(active + 2, listOf(RasterKeyframe(2, tag = 2), RasterKeyframe(8)), 5),
             ), customRange = true, cycles = listOf(AnimationCycle(2, 6, 2)), camera = listOf(CameraKey(30, tx = 20f)),
                 backgroundLayer = active + 1, foregroundLayer = active + 3,
-                storyboard = script.copy(layer = active, frames = listOf(0, -1, 7)),
+                storyboard = script.copy(layer = active, frames = listOf(0, -1, 7)), audio = listOf(sound),
             )
             write(doc, timeline, existing)
             codec.openRevp(file).use { zip ->
@@ -100,6 +110,7 @@ class RevpTimelineSaveTest {
                 val assets = meta.getJSONArray("assets")
                 assertEquals(
                     listOf(
+                        "audio_1.wav", "reverie.anim.audio_clips",
                         "reverie.anim.bg", "reverie.anim.camera", "reverie.anim.cycles", "reverie.anim.fg",
                         "reverie.anim.storyboard.srt", "reverie.anim.storyboard.srt.fps",
                         "reverie.anim.storyboard.srt.frames", "reverie.anim.storyboard.srt.layout",
@@ -114,6 +125,8 @@ class RevpTimelineSaveTest {
                 assertEquals("0,-1,7", zip.readEntry("$scriptPath.frames").decodeToString())
                 assertEquals("single-frame", zip.readEntry("$scriptPath.layout").decodeToString())
                 assertEquals("30", zip.readEntry("$scriptPath.fps").decodeToString())
+                assertContentEquals(sound.source.copyBytes(), zip.readEntry("assets/audio_1.wav"))
+                assertContentEquals(AnimationAudioClips.encode(listOf(sound.clip)), zip.readEntry(soundTable))
                 assertEquals(3, meta.getJSONArray("storedSelections").getJSONObject(0).getInt("desktopHost"))
                 assertEquals(1, meta.getJSONArray("storedSelections").getJSONObject(2).getInt("desktopHost"))
                 val animation = meta.getJSONObject("animation")
@@ -140,6 +153,157 @@ class RevpTimelineSaveTest {
                 assertEquals(expected, restored)
                 assertFailsWith<ProjectFormatException> { codec.readManifest(zip, RasterFormat.REVP) }
             }
+        }
+    }
+
+    private val pose = LayerPose(
+        3, -100f, 15f, 2f, -720f, 9f, 5f, MotionEase.CUSTOM, MotionBezier(0f, 1f, 0.75f, 1f),
+    )
+
+    @Test fun newReferenceGetsOneIdentityForTheTreeMotionAndReferenceMetadataAcrossSaves() {
+        val doc = single.copy(layers = listOf(ink.copy(isReference = true)))
+        val poses = mutableListOf(pose, pose.copy(frame = 18, scale = 1f))
+        val tracks = mutableMapOf(0 to poses)
+        val snapshot = clip.copy(motion = tracks, audio = listOf(sound)).forRevpSave(doc, false)
+        poses.clear()
+        tracks.clear()
+        assertEquals(3..18, snapshot.first..snapshot.last)
+        assertEquals(2, snapshot.motion.getValue(0).size)
+        write(doc, snapshot)
+        val (project, timeline) = read()
+        assertTrue(project.editable)
+        val layer = project.document.layers.single()
+        val id = assertNotNull(layer.uuid)
+        assertTrue(layer.isReference)
+        val name = AnimationMotionModel.PREFIX + id
+        val loaded = assertNotNull(timeline)
+        assertEquals(snapshot.motion, loaded.motion)
+        assertEquals(snapshot.audio, loaded.audio)
+        codec.openRevp(file).use { zip ->
+            val meta = assertNotNull(RevpManifest.read(zip)).json
+            assertEquals(id, meta.getString(REFERENCE_LAYER))
+            assertContentEquals(AnimationMotionModel.encode(snapshot.motion.getValue(0)), zip.readEntry("assets/$name"))
+            val names = meta.getJSONArray("assets")
+            val expected = listOf(name, sound.clip.name, AnimationAudioClips.ASSET).sorted()
+            assertEquals(expected, List(names.length()) { names.getString(it) })
+        }
+        write(project.document, loaded.copy(customRange = true, first = 6, last = 9))
+        val reopened = read()
+        assertEquals(project.document, reopened.project.document)
+        assertEquals(loaded.copy(customRange = true, first = 6, last = 9), reopened.timeline)
+        write(project.document, loaded.copy(motion = emptyMap()))
+        codec.openRevp(file).use { zip ->
+            assertNull(zip.getEntry("assets/$name"))
+            val saved = assertNotNull(codec.readRevpProject(zip).timeline)
+            assertEquals(7..15, saved.first..saved.last)
+            assertTrue(saved.motion.isEmpty())
+            assertEquals(snapshot.audio, saved.audio)
+        }
+    }
+
+    @Test fun motionOnlyWithGroupAndChildRetainsExactUuidsAndPhysicalMaskOrder() {
+        val groupId = "{1D25785B-3128-40F9-9089-749BC5223896}"
+        val childId = "72719b92-cabf-42a3-9afa-86ef2c24bc65"
+        val child = ink.copy(node = LayerNode(depth = 1), uuid = childId, locked = true)
+        val group = ink.copy(name = "Folder", uuid = groupId, node = LayerNode(LayerKind.Group, maskEnabled = true))
+        val childKeys = listOf(pose.copy(ease = MotionEase.LINEAR, curve = MotionBezier.Default))
+        val groupKeys = listOf(pose, pose.copy(frame = 22, angle = -180f))
+        for (existing in listOf(false, true)) {
+            val layers = listOfNotNull(paper.takeIf { existing }, child, group)
+            val host = layers.indexOf(child)
+            val doc = single.copy(layers = layers, active = host)
+            val timeline = RasterTimeline(
+                24, 0, 22, 4, emptyList(), motion = mapOf(host to childKeys, host + 1 to groupKeys),
+            )
+            write(doc, timeline, existing)
+            codec.openRevp(file).use { zip ->
+                val (project, saved) = codec.readRevpProject(zip)
+                assertTrue(project.editable)
+                assertEquals(groupId, project.document.layers[host + 1].uuid)
+                assertEquals(childId, project.document.layers[host].uuid)
+                assertEquals("layer_002.png", project.sources[host + 1].maskPath)
+                assertEquals(timeline, saved)
+                assertEquals(1, zip.readEntry("assets/reverie.anim.motion.$childId").first().toInt())
+                assertEquals(2, zip.readEntry("assets/reverie.anim.motion.$groupId").first().toInt())
+                assertTrue(zip.entries().asSequence().none { it.name.startsWith("frame_") })
+            }
+        }
+    }
+
+    @Test fun rejectMotionBeforeWritingAnyBytesIncludingHiddenKeysAndAggregateBudgets() {
+        for (keys in listOf(
+            emptyList(), listOf(pose, pose), listOf(pose.copy(frame = 9), pose), listOf(pose.copy(scale = 0f)),
+            listOf(pose.copy(tx = Float.NaN)), listOf(pose.copy(curve = MotionBezier(y2 = 1.1f))),
+        )) rejectWrite(clip.copy(motion = mapOf(0 to keys), customRange = true))
+        rejectWrite(clip.copy(motion = mapOf(1 to listOf(pose))))
+        val doc = single.copy(layers = listOf(paper, ink), active = 1)
+        rejectWrite(clip.copy(tracks = emptyList(), motion = mapOf(0 to listOf(pose))), doc, existing = true)
+        val keys = List(AnimationMotionModel.LIMIT) { pose.copy(frame = it) }
+        assertEquals(ProjectIssue.LIMIT, rejectWrite(clip.copy(motion = mapOf(0 to (keys + pose)))))
+        val many = AnimationMotionModel.MAX_TOTAL_KEYS / keys.size + 1
+        val tracks = (0 until many).associateWith { keys }
+        val oversized = single.copy(layers = List(many) { ink })
+        assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> {
+            clip.copy(motion = tracks).forRevpSave(oversized, false)
+        }.issue)
+        assertEquals(ProjectIssue.LIMIT, rejectWrite(clip.copy(motion = mapOf(0 to listOf(pose.copy(frame = 50_000))))))
+    }
+
+    @Test fun audioRoundTripPreservesExactBytesAndClipOrderAcrossEditsAndRemoval() {
+        val bytes = silentAudio(40_000)
+        val speech = RasterAudioClip(AudioClip("对白.wav", 60, 8, 8, volume = .75f), RasterAudioSource(bytes))
+        val tracks = mutableListOf(speech, sound)
+        val snapshot = clip.copy(audio = tracks).forRevpSave(single, false)
+        tracks.clear()
+        assertSame(speech.source, snapshot.audio.first().source)
+        write(timeline = snapshot)
+        val restored = codec.openRevp(file).use { zip ->
+            assertContentEquals(bytes, zip.readEntry("assets/对白.wav"))
+            val table = "对白.wav\t60\t8\t8\t0\t0\t0.75\naudio_1.wav\t6\t4\t16\t12\t1\t0.35"
+            assertEquals(table, zip.readEntry(soundTable).decodeToString())
+            val (project, timeline) = codec.readRevpProject(zip)
+            assertTrue(project.editable)
+            assertNotNull(timeline)
+        }
+        assertEquals(snapshot.audio, restored.audio)
+        assertEquals(restored, read().timeline)
+        val updated = restored.audio.first().copy(clip = speech.clip.copy(startFrame = 4, durationFrames = 3))
+        write(timeline = restored.copy(audio = listOf(updated)))
+        codec.openRevp(file).use { zip ->
+            assertNull(zip.getEntry("assets/audio_1.wav"))
+            assertContentEquals(bytes, zip.readEntry("assets/对白.wav"))
+            assertEquals(listOf(updated), codec.readRevpProject(zip).timeline?.audio)
+        }
+        write(timeline = restored.copy(audio = emptyList()))
+        codec.openRevp(file).use { zip ->
+            assertFalse(assertNotNull(RevpManifest.read(zip)).json.has("assets"))
+            assertTrue(zip.entries().asSequence().none { it.name.startsWith("assets/") })
+            assertEquals(restored.copy(audio = emptyList()), codec.readRevpProject(zip).timeline)
+        }
+    }
+
+    @Test fun rejectInvalidAudioBeforeWritingTheFirstEntryIncludingRepeatedSourceBudget() {
+        for (bad in listOf(
+            sound.copy(clip = sound.clip.copy(name = "reverie.anim.camera")),
+            sound.copy(clip = sound.clip.copy(volume = Float.NaN)),
+            sound.copy(clip = sound.clip.copy(trimOffsetFrames = 13)),
+            sound.copy(source = RasterAudioSource("not a sound".encodeToByteArray())),
+        )) rejectWrite(clip.copy(audio = listOf(bad)))
+        rejectWrite(clip.copy(audio = listOf(sound, sound)))
+        val source = RasterAudioSource(silentAudio(MAX_AUDIO_BYTES / MAX_AUDIO_CLIPS / 2))
+        val many = List(MAX_AUDIO_CLIPS) { RasterAudioClip(AudioClip("$it.wav", 0, 1), source) }
+        assertEquals(ProjectIssue.LIMIT, rejectWrite(clip.copy(audio = many)))
+    }
+
+    @Test fun aDesktopOverwriteTargetMustHaveIntactSourcesAndCurrentTrimMetadata() {
+        for ((path, data) in listOf(
+            soundTable to "audio_1.wav\t0\t4".encodeToByteArray(),
+            soundTable to "audio_1.wav\t6\t4\t16\t13\t1\t0.35".encodeToByteArray(),
+            "assets/audio_1.wav" to byteArrayOf(1, 2),
+        )) {
+            write(timeline = clip.copy(audio = listOf(sound)))
+            rewrite { name, bytes -> if (name == path) data else bytes }
+            assertFailsWith<ProjectFormatException> { read() }
         }
     }
 

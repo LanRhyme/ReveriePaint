@@ -5,6 +5,7 @@ import com.reverie.paint.model.AnimationCycle
 import com.reverie.paint.model.AnimationCycleModel.MAX_EXPOSURES
 import com.reverie.paint.model.AnimationCycleModel.MAX_TIME
 import com.reverie.paint.model.AnimationPlaybackModel
+import com.reverie.paint.model.LayerPose
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -65,12 +66,21 @@ private fun RasterTimeline.checkMarkers(document: RasterDocument) {
     checkHost(foregroundLayer)
 }
 
-private fun List<RasterTrack>.playbackRange(custom: IntRange?, cycles: List<AnimationCycle>): IntRange {
-    // The time and hold limits are checked before computing the inclusive final exposure.
-    val range = custom ?: AnimationPlaybackModel.computeAutoPlaybackRange(
-        associate { it.layer to it.frames.map(RasterKeyframe::time) },
-        associate { it.layer to it.lastHold }, fallbackLength = 1,
-    )
+private fun List<RasterTrack>.playbackRange(
+    custom: IntRange?, cycles: List<AnimationCycle>, motion: Map<Int, List<LayerPose>>,
+): IntRange {
+    // Match Android's autoRange. With motion but no raster channel the fallback begins at zero.
+    val range = custom ?: run {
+        val raster = AnimationPlaybackModel.computeAutoPlaybackRange(
+            associate { it.layer to it.frames.map(RasterKeyframe::time) },
+            associate { it.layer to it.lastHold }, fallbackLength = 1,
+        )
+        if (motion.isEmpty()) raster else {
+            val first = minOf(raster.first, motion.values.minOf { it.first().frame })
+            val last = maxOf(raster.last, motion.values.maxOf { it.last().frame })
+            first..last
+        }
+    }
     checkedPlaybackCount(range.first, range.last, cycles)
     return range
 }
@@ -79,7 +89,7 @@ private fun List<RasterTrack>.playbackRange(custom: IntRange?, cycles: List<Anim
 internal fun RasterTimeline.forRevpSave(document: RasterDocument, useExistingPaper: Boolean): RasterTimeline {
     supported(!ignoredAnnotations)
     checkedTime(current)
-    valid(tracks.isNotEmpty())
+    valid(tracks.isNotEmpty() || motion.isNotEmpty())
     val seen = mutableSetOf<Int>()
     var count = 0
     for (track in tracks) {
@@ -95,17 +105,19 @@ internal fun RasterTimeline.forRevpSave(document: RasterDocument, useExistingPap
             previous = key.time
         }
     }
-    val range = tracks.playbackRange(if (customRange) first..last else null, cycles)
+    val motion = checkedMotion(document, useExistingPaper)
+    val range = tracks.playbackRange(if (customRange) first..last else null, cycles, motion)
     checkCamera(camera)
     checkMarkers(document)
+    audio.checkAudio()
     return copy(
         first = range.first, last = range.last, cycles = cycles.toList(), camera = camera.toList(),
-        storyboard = storyboard?.forRevpSave(tracks),
+        storyboard = storyboard?.forRevpSave(tracks), audio = audio.toList(), motion = motion,
     )
 }
 
 /** Use exactly the same physical row table as the XML tree, masks, layer snapshots and selections. */
-internal fun JSONObject.putRevpTimeline(indices: IntArray, timeline: RasterTimeline) {
+internal fun JSONObject.putRevpTimeline(indices: IntArray, timeline: RasterTimeline, motionNames: Set<String>) {
     val layers = getJSONArray("layers")
     val tags = JSONArray()
     val holds = JSONObject()
@@ -119,8 +131,8 @@ internal fun JSONObject.putRevpTimeline(indices: IntArray, timeline: RasterTimel
         layers.getJSONObject(row).put("animated", true).put("keyframes", times).put("onionskin", track.onion)
         holds.put(row.toString(), track.lastHold)
     }
-    val assets = timeline.revpAssets()
-    if (assets.isNotEmpty()) put("assets", JSONArray().apply { for (asset in assets) put(asset.key) })
+    val names = timeline.revpAssets().map { it.key } + motionNames + timeline.audio.map { it.clip.name }
+    if (names.isNotEmpty()) put("assets", JSONArray(names.sorted()))
     put("animation", JSONObject().apply {
         put("framerate", timeline.fps)
         put("playbackStart", timeline.first)
@@ -202,7 +214,9 @@ internal fun JSONObject.readRevpTimeline(
     // Android writes both annotation tables verbatim, even after a channel or key is deleted.
     // A read-only preview can skip stale entries. Never infer a replacement layer by name.
     val orphaned = tags.isNotEmpty() || holds.isNotEmpty()
-    if (tracks.isEmpty()) {
+    if (assets.motion.isNotEmpty()) supported(allowAnimation && (desktop || optString("appName") == "ReveriePaint"))
+    val motion = assets.resolveMotion(document, rows, positions)
+    if (tracks.isEmpty() && motion.isEmpty()) {
         supported(!desktop && !orphaned && assets.empty)
         return null
     }
@@ -215,7 +229,7 @@ internal fun JSONObject.readRevpTimeline(
     valid(start <= end)
     // Android does not persist a custom-range flag. Its engine initially reports 0..100.
     val custom = if (desktop) animation.frameFlag(CUSTOM_RANGE) else end > start && !(start == 0 && end == 100)
-    val range = tracks.playbackRange(if (custom) start..end else null, assets.cycles)
+    val range = tracks.playbackRange(if (custom) start..end else null, assets.cycles, motion)
     if (desktop) valid(range.first == start && range.last == end)
     val current = checkedTime(animation.frameInt("currentTime", 0))
     return RasterTimeline(
@@ -223,5 +237,6 @@ internal fun JSONObject.readRevpTimeline(
         backgroundLayer = assets.backgroundRow?.let(positions::revpHostPosition),
         foregroundLayer = assets.foregroundRow?.let(positions::revpHostPosition),
         storyboard = assets.storyboard?.resolve(document, tracks, positions, fps, desktop),
+        audio = assets.audio?.read(fps, desktop).orEmpty(), motion = motion,
     ).also { it.checkMarkers(document) }
 }

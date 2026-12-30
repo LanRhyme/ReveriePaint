@@ -1,0 +1,10 @@
+<resources>
+    <string name="anim_shift_trace">透光台对位</string>
+    <string name="timeline_shift_trace_prev">前帧</string>
+    <string name="timeline_shift_trace_next">后帧</string>
+    <string name="timeline_shift_trace_align">手势: 对位</string>
+    <string name="timeline_shift_trace_move_canvas">手势: 移画布</string>
+    <string name="timeline_shift_missing">挑一条有相邻关键帧的轨道喵</string>
+    <string name="timeline_shift_values">调节参考帧喵</string>
+    <string name="timeline_shift_gesture">对位时按住中键或用小爪子拖动，滚轮缩放，按住 Shift 滚动旋转。点数值可精确输入，只改参考帧喵。</string>
+</resources>

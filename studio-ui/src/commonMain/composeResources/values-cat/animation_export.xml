@@ -1,0 +1,29 @@
+<resources>
+    <string name="export_anim_select_format">选个动画格式</string>
+    <string name="export_anim_scale_ratio">分辨率比例</string>
+    <string name="export_dimensions_pixels_format">%1$d × %2$d 像素</string>
+    <string name="export_anim_frame_range">叼哪些帧</string>
+    <string name="export_anim_range_all">全部帧</string>
+    <string name="export_anim_range_playback">播放范围</string>
+    <string name="export_anim_range_custom">自定义</string>
+    <string name="export_anim_bg_color">背景垫色</string>
+    <string name="export_anim_bg_default">默认</string>
+    <string name="export_anim_bg_reset">恢复</string>
+    <string name="export_anim_gif_loop">转圈圈次数</string>
+    <string name="export_anim_gif_loop_tip">0 就是一直转到天荒地老喵</string>
+    <string name="export_anim_gif_dither">颜色抖抖</string>
+    <string name="export_anim_gif_dither_tip">误差扩散能让渐变过渡更丝滑不分层喵</string>
+    <string name="anim_out_hint">导出时可以选格式、帧范围和尺寸喵</string>
+    <string name="anim_out_sound_hint">MP4 是静音的喵。带声音的视频选 MOV，只导出声音选 WAV 喵</string>
+    <string name="anim_out_gif">GIF 最高 30 帧/秒，透明像素共用一个色位喵</string>
+    <string name="anim_out_mp4">无声 H.264 视频，不足一秒会把整段重复到至少一秒喵</string>
+    <string name="anim_out_zip">每帧一张 PNG，打包成 ZIP 喵</string>
+    <string name="anim_out_webp">动态 WebP 有损和无损都能保留透明度喵</string>
+    <string name="anim_out_mov">带声音的 QuickTime MOV，含 H.264 视频和立体声 PCM 音频喵</string>
+    <string name="anim_out_wav">只导出声音，选中的片段会混成 44.1 kHz、16 位立体声 PCM 喵</string>
+    <string name="anim_out_lossless">无损压缩喵</string>
+    <string name="anim_out_seconds">时长 · %1$s 秒喵</string>
+    <string name="anim_out_audio_range">选一段有声音、没静音的范围喵</string>
+    <string name="anim_out_loop_range">循环次数填 0 到 99 喵</string>
+    <string name="anim_out_pixel_limit">文件太大了，调低分辨率比例或缩短范围喵</string>
+</resources>

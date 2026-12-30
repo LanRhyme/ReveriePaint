@@ -26,6 +26,8 @@ import com.reverie.paint.desktop.files.ProjectTimeline
 import com.reverie.paint.desktop.files.exportProjectTimeline
 import com.reverie.paint.desktop.files.exportStoryboardPdf
 import com.reverie.paint.desktop.files.readStoryboard
+import com.reverie.paint.desktop.files.readTimelineRecording
+import com.reverie.paint.desktop.files.TimelineAudioImport
 import com.reverie.paint.desktop.files.previewProjectTimeline
 import com.reverie.paint.desktop.files.TimelineCancelled
 import com.reverie.paint.document.RasterTimeline
@@ -41,6 +43,7 @@ import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.document.nextLayerNumber
+import com.reverie.paint.model.AnimationExportOptions
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.AuthorProfile
@@ -100,6 +103,7 @@ internal class DesktopSession(
     val references = DesktopProjectReferences(state, referenceStore, engine, ::publish) { cause ->
         error = SessionError(Res.string.reference_cache_failed, cause)
     }
+    val timelineAudio = DesktopTimelineAudio(state)
     private val display = DesktopTiles(state.flipbook.display)
     val textEditor = DesktopTextEditor(state, engine, ::publish, { fail(it, false) }, fontStore)
     var stampLabel: String = layerLabel
@@ -145,7 +149,11 @@ internal class DesktopSession(
     // Worker copies are updated only after rendering succeeds. A failed preview keeps the last good view.
     private var timelineOnion = state.animation.onionSettings
     private var timelineOnionEnabled = false
+    private var shiftTraceActive = false
     private var workerRevision = 0L
+    private val timelinePreviews = DesktopTimelinePreviews(state, engine, ::publish) {
+        it == workerRevision && !inStroke && workerDocument != null
+    }
     // UI thread. Equal outlines can hide different coverage, and a repaint need not change the mask.
     private var publishedSelectionRevision = 0L
     // Compose can retain the previous equal value. Keep the exact published worker token on the EDT.
@@ -246,6 +254,10 @@ internal class DesktopSession(
             }
         }
         state.animation.onEdit = ::editTimeline
+        state.animation.onMotionPreview = timelinePreviews::motion
+        state.animation.onThumbnail = timelinePreviews::thumbnail
+        state.animation.onShiftFrame = timelinePreviews::shift
+        state.animation.onShiftTrace = ::showShiftTrace
         state.animation.onManualKeyframes = ::setManualKeyframes
         state.animation.onOnionChange = ::showTimelineOnion
         val pixel = IntArray(1)
@@ -479,6 +491,7 @@ internal class DesktopSession(
             state.transformSelectionPending = false
             publishedDocument = null
             state.animation.timeline = null
+            timelineAudio.update(emptyList())
             state.animation.hasClipboard = false
             state.document = StudioDocument(0, 0, emptyList(), -1, false, false, false)
             state.layerComps = LayerComps()
@@ -722,6 +735,7 @@ internal class DesktopSession(
 
     private fun refresh(
         reset: Boolean = false, stroke: Boolean = false, strokeTargets: Set<Int> = emptySet(),
+        recording: TimelineAudioImport? = null,
         done: (DocumentInfo) -> Unit = {},
     ) {
         if (reset) {
@@ -761,7 +775,8 @@ internal class DesktopSession(
             display.settings.copy(mode = FrameMode.ALL, solo = null)
         } else display.settings.normalized(doc)
         val showOnion = timelineOnionEnabled && !reset && timeline != null
-        val onion = timeline?.let { timelineOnion.timelineProjection(it, doc, showOnion) }
+        if (reset || timeline == null) shiftTraceActive = false
+        val onion = if (shiftTraceActive) null else timeline?.let { timelineOnion.timelineProjection(it, doc, showOnion) }
         val tiles = display.update(doc, view, reset, onion)
         timelineOnionEnabled = showOnion
         publish {
@@ -769,6 +784,7 @@ internal class DesktopSession(
                 history.reset()
                 state.animation.cameraEnabled = true
                 state.animation.clearSelection()
+                state.animation.clearShiftTrace()
                 state.clearOverlayPanels()
                 state.lasso.clear()
                 state.measure.clear()
@@ -788,7 +804,11 @@ internal class DesktopSession(
             publishedSelectionRevision = selectionRevision
             state.selectionMaskImage = selectionImage
             publishedDocument = doc
+            state.animation.thumbnailRevision = info.revision
             state.animation.timeline = timeline
+            if (reset || oldTimeline?.audio !== timeline?.audio) {
+                timelineAudio.update(timeline?.audio.orEmpty(), recording)
+            }
             state.animation.hasClipboard = hasFrameClipboard
             state.animation.onionSkin = showOnion
             state.document = doc
@@ -1041,7 +1061,9 @@ internal class DesktopSession(
     fun showFrames(view: FrameDisplay, done: () -> Unit = {}) = submit(true) {
         val doc = checkNotNull(workerDocument)
         val next = view.normalized(doc)
-        val onion = workerTimeline?.let { timelineOnion.timelineProjection(it, doc, timelineOnionEnabled) }
+        val onion = if (shiftTraceActive) null else workerTimeline?.let {
+            timelineOnion.timelineProjection(it, doc, timelineOnionEnabled)
+        }
         val tiles = display.update(doc, next, timeline = onion)
         publish {
             if (tiles != null) frames.present(tiles)
@@ -1059,9 +1081,23 @@ internal class DesktopSession(
         }
     }
 
+    private fun showShiftTrace(active: Boolean) = submit(true) {
+        val doc = checkNotNull(workerDocument)
+        // Suppress pinned tracks as well as the active layer. Their saved flags stay unchanged.
+        val onion = if (active) null else workerTimeline?.let {
+            timelineOnion.timelineProjection(it, doc, timelineOnionEnabled)
+        }
+        val tiles = display.update(doc, display.settings, timeline = onion)
+        shiftTraceActive = active
+        publish {
+            if (tiles != null) frames.present(tiles)
+            state.busy = false
+        }
+    }
+
     private fun showTimelineOnion(enabled: Boolean, settings: OnionSettings) = submit(true) {
         val doc = checkNotNull(workerDocument)
-        val onion = settings.timelineProjection(checkNotNull(workerTimeline), doc, enabled)
+        val onion = if (shiftTraceActive) null else settings.timelineProjection(checkNotNull(workerTimeline), doc, enabled)
         val tiles = display.update(doc, display.settings, timeline = onion)
         timelineOnion = settings
         timelineOnionEnabled = enabled
@@ -1077,7 +1113,11 @@ internal class DesktopSession(
         val doc = publishedDocument ?: return
         if (drawing || state.busy || state.transformSelectionPending || state.lasso.active) return
         val command = DesktopTimelineCommand(input, doc)
-        val failure = if (input is TimelineEdit.SplitCaption) Res.string.srt_error_split else Res.string.engine_rejected
+        val failure = when (input) {
+            is TimelineEdit.SplitCaption -> Res.string.srt_error_split
+            is TimelineEdit.Motion -> Res.string.anim_motion_error
+            else -> Res.string.engine_rejected
+        }
         edit(command.exclusive, command.selecting, onAccepted = { command.applied(state) }, failure = failure) {
             command.run(workerDocument, workerRevision)
         }
@@ -1097,6 +1137,33 @@ internal class DesktopSession(
                 state.busy = false
                 if (firstTrack) state.showPanel(DockItem.TIMELINE)
                 state.timelineImported(count)
+            }
+        }
+    }
+
+    fun importTimelineAudio(file: FileVersion) {
+        val doc = publishedDocument ?: return
+        val timeline = state.animation.timeline ?: return
+        if (state.transformSelectionPending || state.lasso.active) return
+        submit(true) {
+            if (workerDocument !== doc || workerTimeline != timeline) throw FileFailure(FileError.CHANGED, null)
+            val recording = try {
+                runTimelineTask { task -> readTimelineRecording(file, timeline, task, timelineAudio.snapshot()) }
+                    ?: return@submit
+            } catch (failure: FileFailure) {
+                if (failure.issue == FileError.CHANGED) throw failure
+                val label = if (failure.issue == FileError.LIMIT) Res.string.anim_audio_limit
+                    else Res.string.anim_audio_import_failed
+                publish {
+                    state.busy = false
+                    error = SessionError(label, failure)
+                }
+                return@submit
+            }
+            if (!Core.addTimelineAudio(workerRevision, recording.asset)) throw FileFailure(FileError.CHANGED, null)
+            refresh(recording = recording) {
+                state.busy = false
+                state.timelineAudioChanged(added = true)
             }
         }
     }
@@ -1236,9 +1303,10 @@ internal class DesktopSession(
 
     fun writeTimeline(
         source: TimelineSource, destination: FileVersion, mode: AnimationPlaybackMode, fps: Int,
+        options: AnimationExportOptions? = null,
     ) = submit(true) {
         runTimelineTask { task ->
-            exportTimeline(source, destination.path.toFile(), destination, mode, fps, task)
+            exportTimeline(source, destination.path.toFile(), destination, mode, fps, task, timelineAudio.snapshot(), options)
         } ?: return@submit
         creationStats?.recordExport()
         publish { state.busy = false }
@@ -1246,22 +1314,25 @@ internal class DesktopSession(
 
     fun writeProjectTimeline(
         source: ProjectTimeline, destination: FileVersion, mode: AnimationPlaybackMode, fps: Int,
+        options: AnimationExportOptions? = null,
     ) = submit(true) {
         runTimelineTask { task ->
-            exportProjectTimeline(source, destination, mode, fps, task)
+            exportProjectTimeline(source, destination, mode, fps, task, timelineAudio.snapshot(), options)
         } ?: return@submit
         creationStats?.recordExport()
         publish { state.busy = false }
     }
 
-    fun writeFrames(file: File, preview: Flipbook, destination: FileVersion? = null) {
-        val speed = state.flipbook.fps
-        val mode = state.flipbook.mode
-        val indices = preview.sequence.playbackOrder(mode)
+    fun writeFrames(
+        file: File, preview: Flipbook, destination: FileVersion? = null, request: AnimationExportRequest? = null,
+    ) {
+        val speed = request?.fps ?: state.flipbook.fps
+        val mode = request?.mode ?: state.flipbook.mode
+        val indices = preview.sequence.layers
         val background = preview.sequence.background
         submit(true) {
             runTimelineTask { task ->
-                exportAnimation(file, indices, background, speed, mode != AnimationPlaybackMode.ONCE, destination, task)
+                exportAnimation(file, indices, background, speed, mode, destination, task, request?.options)
             } ?: return@submit
             creationStats?.recordExport()
             publish { state.busy = false }
@@ -2938,6 +3009,7 @@ internal class DesktopSession(
         state.cancelGradient()
         if (!state.busy) references.flush(source)
         textEditor.close()
+        timelineAudio.close()
         state.referenceCanvasColorAt = { _, _ -> null }
         state.shape.clear()
         state.onShapeCommit = { state.shape.clear() }
@@ -2966,6 +3038,10 @@ internal class DesktopSession(
         state.layerCompPreview = null
         state.timelapse.onSettings = null
         state.animation.onEdit = null
+        state.animation.onMotionPreview = null
+        state.animation.onThumbnail = null
+        state.animation.onShiftFrame = null
+        state.animation.onShiftTrace = null
         state.animation.onManualKeyframes = null
         state.animation.onOnionChange = null
         state.mixing.dispatch = null

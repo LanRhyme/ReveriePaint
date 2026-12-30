@@ -1,0 +1,29 @@
+<resources>
+    <string name="export_anim_select_format">選擇動畫格式</string>
+    <string name="export_anim_scale_ratio">解析度比例</string>
+    <string name="export_dimensions_pixels_format">%1$d × %2$d 畫素</string>
+    <string name="export_anim_frame_range">匯出幀範圍</string>
+    <string name="export_anim_range_all">全部幀</string>
+    <string name="export_anim_range_playback">播放範圍</string>
+    <string name="export_anim_range_custom">自定義</string>
+    <string name="export_anim_bg_color">背景顏色</string>
+    <string name="export_anim_bg_default">預設</string>
+    <string name="export_anim_bg_reset">重設</string>
+    <string name="export_anim_gif_loop">循環次數</string>
+    <string name="export_anim_gif_loop_tip">0 表示無限循環</string>
+    <string name="export_anim_gif_dither">顏色抖動</string>
+    <string name="export_anim_gif_dither_tip">誤差擴散可減少漸層色彩斷層</string>
+    <string name="anim_out_hint">匯出時可選擇檔案格式、畫格範圍和輸出尺寸。</string>
+    <string name="anim_out_sound_hint">MP4 不含聲音。含聲音的影片請選 MOV，僅匯出音訊請選 WAV。</string>
+    <string name="anim_out_gif">GIF 最高每秒 30 格，透明像素共用一個調色盤索引。</string>
+    <string name="anim_out_mp4">無聲 H.264 影片。未滿一秒的片段會完整重複至至少一秒。</string>
+    <string name="anim_out_zip">每格儲存為一張 PNG 圖片，封裝成 ZIP。</string>
+    <string name="anim_out_webp">動態 WebP 的有損和無損模式都能保留透明度。</string>
+    <string name="anim_out_mov">含聲音的 QuickTime MOV，包含 H.264 影片和立體聲 PCM 音訊。</string>
+    <string name="anim_out_wav">僅匯出音訊。將所選範圍混音為 44.1 kHz、16 位元立體聲 PCM。</string>
+    <string name="anim_out_lossless">無損壓縮</string>
+    <string name="anim_out_seconds">長度 · %1$s 秒</string>
+    <string name="anim_out_audio_range">請選擇含有未靜音音訊片段的畫格範圍。</string>
+    <string name="anim_out_loop_range">請輸入 0 到 99 的循環次數。</string>
+    <string name="anim_out_pixel_limit">匯出內容過大。請降低解析度比例或縮短畫格範圍。</string>
+</resources>

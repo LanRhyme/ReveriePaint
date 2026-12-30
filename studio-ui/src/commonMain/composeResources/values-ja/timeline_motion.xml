@@ -1,0 +1,35 @@
+<resources>
+    <string name="anim_motion">変形キーフレーム</string>
+    <string name="anim_motion_add">キーを追加 · %1$d</string>
+    <string name="anim_motion_delete">キーを削除 · %1$d</string>
+    <string name="anim_motion_prev">前の変形キーフレーム</string>
+    <string name="anim_motion_next">次の変形キーフレーム</string>
+    <string name="anim_motion_linear">線形</string>
+    <string name="anim_motion_in">イーズイン</string>
+    <string name="anim_motion_out">イーズアウト</string>
+    <string name="anim_motion_smooth">イーズイン・アウト</string>
+    <string name="anim_motion_hold">保持</string>
+    <string name="anim_motion_custom">カスタム</string>
+    <string name="anim_motion_curve_title">カスタムイージング曲線</string>
+    <string name="anim_motion_curve_hint">制御点をドラッグして次のキーフレームまでの変化を調整します</string>
+    <string name="anim_motion_curve_start">始点</string>
+    <string name="anim_motion_curve_end">終点</string>
+    <string name="anim_motion_curve_sample">時間 %1$d%%   ·   進捗 %2$d%%</string>
+    <string name="anim_motion_unavailable">ロックされていないペイントレイヤーかレイヤーグループを選択してください</string>
+    <string name="anim_motion_reset">位置をリセット</string>
+    <string name="anim_motion_error">変形キーフレームを保存できませんでした</string>
+    <string name="anim_motion_canvas">絵または基準点を移動</string>
+    <string name="anim_motion_clear">変形キーをすべて削除</string>
+    <string name="anim_motion_easing">イージング</string>
+    <string name="anim_motion_edit_hint">ドラッグでレイヤーを移動、十字のドラッグで基準点を調整できます。編集すると自動的にキーが追加されます。数値を押すと直接入力できます。</string>
+    <string name="anim_motion_key">フレーム %1$d の変形キー</string>
+    <string name="anim_motion_limit">プロジェクトまたは再生範囲の上限を超えます。既存のキーを編集するか、再生範囲を変更してください。</string>
+    <string name="anim_motion_preview_unavailable">ライブプレビューは利用できません。十字には基準点の変更が反映されます。</string>
+    <string name="anim_motion_px">基準点 X</string>
+    <string name="anim_motion_py">基準点 Y</string>
+    <string name="anim_motion_remove_hint">「%1$s」の選択した変形を削除しますか？ 原画と表示区間は維持されます。</string>
+    <string name="anim_motion_size">拡大率</string>
+    <string name="anim_motion_start">最初のキーで 12 fps のタイムラインが作成されます。動きを保持するには REVP 形式で保存してください。</string>
+    <string name="anim_motion_x">移動 X</string>
+    <string name="anim_motion_y">移動 Y</string>
+</resources>

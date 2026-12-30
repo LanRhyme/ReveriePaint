@@ -2,13 +2,14 @@
 package com.reverie.paint.studio
 
 import androidx.compose.foundation.gestures.calculateRotation
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.ui.input.pointer.*
 import com.reverie.paint.model.QuickShapeViewportGesture
 import com.reverie.paint.model.RotationSnapGesture
 import com.reverie.paint.model.rotateAround
 
 /** Shared by the painting surface and full-canvas filter preview. */
-internal class CanvasPinch {
+internal class CanvasPinch(private val alignment: ShiftTraceDrag? = null) {
     private val pinch = QuickShapeViewportGesture()
     private val snap = RotationSnapGesture()
     private var time = 0L
@@ -26,7 +27,10 @@ internal class CanvasPinch {
             }
             if (trackingPair) {
                 val delta = first.position - first.previousPosition
-                if (delta.getDistance() < 60f * density) viewport.panGesture(delta.x, delta.y)
+                if (delta.getDistance() < 60f * density) {
+                    if (alignment == null) viewport.panGesture(delta.x, delta.y)
+                    else alignment.move(first.previousPosition, first.position)
+                }
                 time = first.uptimeMillis
             }
             return
@@ -44,6 +48,10 @@ internal class CanvasPinch {
             )
         ) {
             snap.begin(view.rotation)
+            return
+        }
+        if (alignment != null) {
+            alignment.move(previous, center, event.calculateRotation(), event.calculateZoom())
             return
         }
         // As on Android, a locked two-finger gesture may pan but cannot rotate or zoom.

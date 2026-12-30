@@ -12,6 +12,8 @@ endif()
 add_library(reverie_desktop SHARED
     DesktopRaster.cpp
     DesktopTimeline.cpp
+    DesktopMotion.cpp
+    DesktopMotionProjection.cpp
     DesktopTimelineBatch.cpp
     DesktopTimelinePaint.cpp
     DesktopTimelineMedia.cpp
@@ -41,6 +43,7 @@ add_library(reverie_desktop SHARED
     DesktopComposite.cpp
     ../../../../app/src/main/cpp/ReverieCoreMixingPalette.cpp
     reverie_jni_desktop.cpp
+    reverie_jni_audio.cpp
     reverie_jni_files.cpp
     reverie_jni_mixing.cpp
     reverie_jni_tablet.cpp

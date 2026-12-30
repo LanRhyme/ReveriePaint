@@ -1,0 +1,15 @@
+<resources>
+    <string name="anim_view_timeline">多轨图</string>
+    <string name="anim_view_flipbook">翻页条</string>
+    <string name="anim_view_xsheet">摄影表视角喵</string>
+    <string name="anim_xsheet_frame_column">帧</string>
+    <string name="anim_xsheet_empty_tracks">还没铺动画轨道喵</string>
+    <string name="anim_settings_thumbnails">帧缩略图</string>
+    <string name="timeline_add_tail_frame">添一帧</string>
+    <string name="timeline_card">%1$s · 第 %2$d 帧 · 停 %3$d 帧喵</string>
+    <string name="timeline_pick_track">挑一条绘画轨喵</string>
+    <string name="timeline_copy_tail_frame">在末尾再画一张同样的喵</string>
+    <string name="timeline_tracks_previous">前一组轨道喵</string>
+    <string name="timeline_tracks_next">后一组轨道喵</string>
+    <string name="timeline_blank_key">空白帧喵</string>
+</resources>

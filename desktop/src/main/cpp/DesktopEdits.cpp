@@ -167,6 +167,7 @@ bool DesktopRaster::mergeDown(int index)
     // Non-normal blending and clipping depend on the surrounding stack.
     const auto mergeable = [](const Layer &layer) {
         return layer.kind == LayerKind::Paint && !layer.textJson && !layer.background && !layer.track &&
+            !layer.motion &&
             layer.visible && !layer.locked && !layer.alphaLocked && !layer.maskLocked && !layer.maskSelected &&
             layer.blendMode == BlendMode::Normal && layer.alpha == LayerAlpha::Normal && layer.clipEnd < 0;
     };
@@ -203,6 +204,8 @@ bool DesktopRaster::flipCanvas(bool horizontal)
     if (painting() || m_current.hasText || !m_current.fitsCanvas(width, height)) return false;
 
     auto next = m_current;
+    if (!next.mapMotion(m_nextRevision, horizontal ? -1 : 1, horizontal ? 1 : -1,
+                        horizontal ? width : 0, horizontal ? 0 : height)) return false;
     size_t bytes = 0;
     Pixel row[MaxSide];
     auto flip = [&](const Raster &plane) {
@@ -331,6 +334,8 @@ bool DesktopRaster::rotateCanvas(bool clockwise)
     if (painting() || m_current.hasText || m_current.layers.empty()) return false;
     auto next = m_current;
     std::swap(next.width, next.height);
+    if (!next.mapMotion(m_nextRevision, clockwise ? -1 : 1, clockwise ? 1 : -1,
+                        clockwise ? next.width : 0, clockwise ? 0 : next.height, true)) return false;
     if (!next.mapSelections([&](const SelectionRegion &mask, int x, int y) {
         return clockwise ? mask.coverage(y, m_current.height - 1 - x)
                          : mask.coverage(m_current.width - 1 - y, x);
@@ -364,6 +369,7 @@ bool DesktopRaster::cropCanvas(int x, int y, int width, int height)
     auto next = m_current;
     next.width = width;
     next.height = height;
+    if (!next.mapMotion(m_nextRevision, 1, 1, -x, -y)) return false;
     if (!next.mapSelections([&](const SelectionRegion &mask, int col, int row) {
         return mask.coverage(x + col, y + row);
     })) return false;

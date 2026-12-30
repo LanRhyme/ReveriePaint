@@ -1,0 +1,30 @@
+<resources>
+    <string name="anim_audio_bar_label">オーディオ · %1$s</string>
+    <string name="anim_audio_clear_message">このプロジェクトから %1$d 本の音声トラックをすべて削除しますか？絵と字幕は残ります。</string>
+    <string name="anim_audio_device_unavailable">音声を出力できません。再生デバイスを確認してください。</string>
+    <string name="anim_audio_file_open">音声を読み込む</string>
+    <string name="anim_audio_hint">トラックを選択して編集します。タイムラインでクリップをドラッグして移動、両端をドラッグしてトリミング、クリックで再生位置を移動できます。</string>
+    <string name="anim_audio_import_failed">オーディオの読み込みに失敗しました</string>
+    <string name="anim_audio_imported">タイムラインにオーディオを追加しました</string>
+    <string name="anim_audio_invalid">開始位置は 1～%1$d の範囲で指定し、音声を 1 フレーム以上残してください。</string>
+    <string name="anim_audio_left">先頭から除くフレーム数</string>
+    <string name="anim_audio_limit">プロジェクトの音声容量またはトラック数の上限を超えています。</string>
+    <string name="anim_audio_limits">最大 %1$d トラック、各ファイル %2$d MiB、合計 %3$d MiB までです。音声を残すには REVP で保存してください。</string>
+    <string name="anim_audio_locate">%1$s の先頭へ</string>
+    <string name="anim_audio_menu">オーディオトラック</string>
+    <string name="anim_audio_mute">ミュート</string>
+    <string name="anim_audio_outside">クリップの開始位置が描画範囲の外です。現在の位置に移動すると操作できます。</string>
+    <string name="anim_audio_playhead">現在の位置で開始</string>
+    <string name="anim_audio_range">開始 %1$d · 長さ %2$d フレーム</string>
+    <string name="anim_audio_remove_all">全トラックを削除</string>
+    <string name="anim_audio_remove_confirm">オーディオを削除</string>
+    <string name="anim_audio_remove_message">このプロジェクトから「%1$s」を削除します。元のファイルはディスクに残ります。</string>
+    <string name="anim_audio_remove_title">このオーディオを削除しますか？</string>
+    <string name="anim_audio_removed">オーディオを削除しました</string>
+    <string name="anim_audio_restore">元の長さに戻す</string>
+    <string name="anim_audio_right">末尾から除くフレーム数</string>
+    <string name="anim_audio_source">元の長さは %1$d フレームです。以下のトリミング設定では開始位置は変わりません。</string>
+    <string name="anim_audio_unavailable">ここでは再生できません。元の音声は REVP に保存されます。</string>
+    <string name="anim_audio_unmute">ミュート解除</string>
+    <string name="anim_audio_volume">音量</string>
+</resources>

@@ -39,7 +39,7 @@ internal fun TimelineBatchDialog(
             val source = batch.source
             val name = source.layer?.name.orEmpty()
             if (page == BatchPrompt.Frame) {
-                val time = source.timeline?.current ?: 0
+                val time = source.time
                 Text(stringResource(Res.string.timeline_frame_target, name, time + 1), color = colors.text)
                 source.exposure?.let {
                     Text(stringResource(Res.string.timeline_key, it.time + 1), color = colors.subText, fontSize = 13.sp)

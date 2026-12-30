@@ -166,6 +166,7 @@ internal fun WorkspaceMenu(
     var group by remember { mutableStateOf<StringResource?>(null) }
     var importMedia by remember(state) { mutableStateOf<TimelineMediaRequest?>(null) }
     var storyboard by remember(state) { mutableStateOf(false) }
+    var audio by remember(state) { mutableStateOf<TimelineAudioTracks?>(null) }
     fun run(command: Command) {
         open = false
         execute(command)
@@ -190,7 +191,8 @@ internal fun WorkspaceMenu(
         ) { showMenu() }
         importMedia?.let { request -> TimelineMediaDialog(state, request) { importMedia = null } }
         if (storyboard) StoryboardDialog(state) { storyboard = false }
-        if (open || importMedia != null || storyboard || (showGear && host != null)) {
+        audio?.let { tracks -> TimelineAudioDialog(state, tracks) { audio = null } }
+        if (open || importMedia != null || storyboard || audio != null || (showGear && host != null)) {
             DisposableEffect(state) {
                 state.workspaceMenuOpen = true
                 onDispose { state.workspaceMenuOpen = false }
@@ -241,6 +243,15 @@ internal fun WorkspaceMenu(
                             RevoDropdownMenuItem(
                                 text = stringResource(title), enabled = state.timelineReady(),
                                 onClick = { open = false; storyboard = true },
+                            )
+                        }
+                        val timeline = tools.timeline
+                        if (timeline != null &&
+                            (state.animation.onImportAudio != null || timeline.audio.isNotEmpty())
+                        ) {
+                            RevoDropdownMenuItem(
+                                text = stringResource(Res.string.anim_audio_menu), enabled = state.timelineReady(),
+                                onClick = { open = false; audio = TimelineAudioTracks(tools) },
                             )
                         }
                         state.animation.onImportMedia?.let { callback ->

@@ -38,9 +38,16 @@ internal fun String.frameTime() = toIntOrNull()?.takeIf { it in 1..MAX_TIMELINE_
 internal fun TimelineFrameInput(
     title: StringResource, value: String, modifier: Modifier = Modifier, change: (String) -> Unit,
 ) {
+    TimelineFrameInput(title, value, modifier, 7, change)
+}
+
+@Composable
+internal fun TimelineFrameInput(
+    title: StringResource, value: String, modifier: Modifier, digits: Int, change: (String) -> Unit,
+) {
     val label = stringResource(title)
     RevoTextInput(
-        value, { if (it.length <= 7 && it.all { digit -> digit in '0'..'9' }) change(it) }, label,
+        value, { if (it.length <= digits && it.all { digit -> digit in '0'..'9' }) change(it) }, label,
         modifier.semantics { contentDescription = label }, label = label,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
     )

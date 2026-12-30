@@ -1,0 +1,10 @@
+<resources>
+    <string name="anim_shift_trace">Shift &amp; Trace</string>
+    <string name="timeline_shift_trace_prev">Prev</string>
+    <string name="timeline_shift_trace_next">Next</string>
+    <string name="timeline_shift_trace_align">Gesture: Align</string>
+    <string name="timeline_shift_trace_move_canvas">Gesture: Canvas</string>
+    <string name="timeline_shift_missing">Select a track with a neighboring key</string>
+    <string name="timeline_shift_values">Adjust the reference frame</string>
+    <string name="timeline_shift_gesture">In Align mode, drag with the middle button or Hand tool. Scroll to scale or hold Shift and scroll to rotate. Tap a value for precise input. These adjustments only affect the reference.</string>
+</resources>

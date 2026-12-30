@@ -2,19 +2,26 @@
 package com.reverie.paint.desktop.files
 
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.model.AnimationExportOptions
 import java.awt.image.BufferedImage
 import java.awt.image.DataBufferInt
 import java.nio.ByteBuffer
 import java.nio.ByteOrder.LITTLE_ENDIAN
 
 /**
- * RIFF WebP animation with one complete lossless canvas per ANMF. Replace, never alpha-blend,
+ * RIFF WebP animation with one complete VP8 or VP8L canvas per ANMF. Replace, never alpha-blend,
  * so transparency on the current exposure can erase paint from the previous exposure.
  * Only the small RIFF header is patched after streaming the frames to the unpublished file.
  */
 internal fun writeAnimatedWebp(
     channel: FrameChannel, order: IntArray, fps: Int, loop: Boolean, render: (Int) -> BufferedImage,
+) = writeAnimatedWebp(channel, order, fps, loop, null, render)
+
+internal fun writeAnimatedWebp(
+    channel: FrameChannel, order: IntArray, fps: Int, loop: Boolean, options: AnimationExportOptions?,
+    render: (Int) -> BufferedImage,
 ) {
+    val quality = options?.takeUnless { it.webpLossless }?.webpQuality
     val first = render(order.first())
     val width = first.width
     val height = first.height
@@ -53,17 +60,20 @@ internal fun writeAnimatedWebp(
             buffer.offset == 0 && buffer.data.size == width * height
         ) buffer.data else image.getRGB(0, 0, width, height, scratch, 0, width).also { scratch = it }
 
-        val still = Core.encodeWebpFrame(argb, width, height) ?: fail(FileError.WRITE)
-        if (hasLosslessAlpha(still, width, height)) header.put(20, 0x12)
+        val still = if (quality == null) Core.encodeWebpFrame(argb, width, height)
+        else Core.encodeWebpFrame(argb, width, height, quality)
+        if (still == null) fail(FileError.WRITE)
+        val (start, alpha) = webpFramePayload(still, width, height, quality == null)
+        if (alpha) header.put(20, 0x12)
         // Round absolute milliseconds. At 60 fps delays alternate between 16 and 17 ms without drift.
         val end = (((i + 1L) * 1000 + fps / 2) / fps).toInt()
         frame.put24(20, end - elapsed)
         elapsed = end
-        // Skip the outer RIFF, size and WEBP marker. Keep the VP8L chunk header and its even padding.
-        val chunkSize = still.size - 12
+        // Nest only VP8L or [ALPH] VP8 chunks, including their even padding.
+        val chunkSize = still.size - start
         frame.putInt(4, 16 + chunkSize)
         channel.write(frame.rewind())
-        channel.write(ByteBuffer.wrap(still, 12, chunkSize))
+        channel.write(ByteBuffer.wrap(still, start, chunkSize))
     }
     val length = channel.position()
     if (length > MAX_SEQUENCE_BYTES) fail(FileError.LIMIT)
@@ -76,19 +86,4 @@ private fun ByteBuffer.put24(offset: Int, value: Int) {
     put(offset, value.toByte())
     put(offset + 1, (value ushr 8).toByte())
     put(offset + 2, (value ushr 16).toByte())
-}
-
-/** Only an exact single VP8L chunk is legal here. Never nest a still's RIFF or unrelated metadata. */
-private fun hasLosslessAlpha(still: ByteArray, width: Int, height: Int): Boolean {
-    fun marker(offset: Int, tag: String) = tag.indices.all { still[offset + it].toInt() == tag[it].code }
-    if (still.size < 26 || !marker(0, "RIFF") || !marker(8, "WEBPVP8L") || still[20].toInt() != 0x2f) {
-        fail(FileError.WRITE)
-    }
-    val data = ByteBuffer.wrap(still).order(LITTLE_ENDIAN)
-    val payload = data.getInt(16)
-    val packed = data.getInt(21)
-    if (data.getInt(4) != still.size - 8 || payload < 5 || payload + (payload and 1) != still.size - 20 ||
-        (packed and 0x3fff) + 1 != width || ((packed ushr 14) and 0x3fff) + 1 != height || packed ushr 29 != 0
-    ) fail(FileError.WRITE)
-    return packed and (1 shl 28) != 0
 }

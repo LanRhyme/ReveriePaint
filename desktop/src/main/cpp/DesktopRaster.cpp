@@ -874,6 +874,7 @@ void DesktopRaster::compositeLayer(const Layer &layer, int left, int right, int 
 {
     const int row = y * m_current.width;
     if (!layer.visible || layer.opacity == 0) return;
+    if (layer.projectedMotion) return drawMotion(layer, left, right, y, out);
     // For a group, out is its isolated projection. Only apply the mask here.
     const bool group = layer.kind == LayerKind::Group;
     const Raster *source = layer.image.get();
@@ -927,7 +928,7 @@ void DesktopRaster::compositeLayer(const Layer &layer, int left, int right, int 
 }
 
 void DesktopRaster::projectArea(const Document &doc, DirtyRect rect, LayerArea &area, bool skipPaper,
-                                const OnionView *onions)
+                                const OnionView *onions, int offset)
 {
     area.rect = rect;
     area.pixels.assign(rect.w * rect.h, 0);
@@ -936,7 +937,7 @@ void DesktopRaster::projectArea(const Document &doc, DirtyRect rect, LayerArea &
         if (skipPaper && doc.layers[index].background) return;
         for (int dy = 0; dy < rect.h; ++dy) {
             compositeLayer(doc.layers[index], rect.x, rect.x + rect.w, rect.y + dy, target + dy * rect.w,
-                           onions ? onions->layers[index] : nullptr);
+                           onions ? onions->layers[index + offset] : nullptr);
         }
     }, &area);
 }
@@ -948,7 +949,7 @@ bool DesktopRaster::usesGraph(const Document &doc)
         std::none_of(doc.layers.begin(), doc.layers.end(), [](const Layer &layer) {
             // Keep pass-through clipping and parent alpha identical to live strokes
             // and previews by using the same stack with Krita's RGB8 operations.
-            if (layer.passThrough) return true;
+            if (layer.passThrough || layer.motion) return true;
             const auto mode = layer.blendMode;
             return layer.visible && (mode == BlendMode::LuminositySai || mode == BlendMode::Hue ||
                 mode == BlendMode::Saturation || mode == BlendMode::Color || mode == BlendMode::Value);
@@ -974,12 +975,20 @@ void DesktopRaster::refresh(const Document &source, const FrameView &view)
         m_solo->layers[source.active].maskSelected != source.layers[source.active].maskSelected)) {
         m_solo = view.soloDocument(source);
     }
-    const auto &doc = m_solo ? *m_solo : source;
+    const auto &unposed = m_solo ? *m_solo : source;
     const bool stack = view.active < 0 || view.soloStack() || view.timeline();
     std::optional<OnionView> onions;
     if (view.timeline() && m_dirty.count) {
-        onions.emplace(doc, view, m_autoBlank && m_autoBlank != doc.layers[doc.active].image);
+        onions.emplace(unposed, view, m_autoBlank && m_autoBlank != unposed.layers[unposed.active].image);
     }
+    std::optional<Document> posed;
+    if (stack && m_dirty.count && unposed.hasMotion()) {
+        // A local dab can move outside the damage rectangle through any ancestor transform.
+        markFull();
+        posed.emplace(unposed);
+        if (!prepareMotion(*posed, onions ? &*onions : nullptr)) throw std::logic_error("Invalid motion tree");
+    }
+    const auto &doc = posed ? *posed : unposed;
     std::optional<Layer> maskPlane;
     if (view.background == FrameView::Mask) {
         // Treat mask pixels as a standalone plane so strokes follow the normal preview path.

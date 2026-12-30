@@ -1,0 +1,35 @@
+<resources>
+    <string name="anim_motion">Motion</string>
+    <string name="anim_motion_add">Add key · %1$d</string>
+    <string name="anim_motion_delete">Delete key · %1$d</string>
+    <string name="anim_motion_prev">Previous motion key</string>
+    <string name="anim_motion_next">Next motion key</string>
+    <string name="anim_motion_linear">Linear</string>
+    <string name="anim_motion_in">Ease in</string>
+    <string name="anim_motion_out">Ease out</string>
+    <string name="anim_motion_smooth">Ease in-out</string>
+    <string name="anim_motion_hold">Hold</string>
+    <string name="anim_motion_custom">Custom</string>
+    <string name="anim_motion_curve_title">Custom easing</string>
+    <string name="anim_motion_curve_hint">Drag the handles to shape the transition to the next key.</string>
+    <string name="anim_motion_curve_start">Start</string>
+    <string name="anim_motion_curve_end">End</string>
+    <string name="anim_motion_curve_sample">Time %1$d%%   ·   Progress %2$d%%</string>
+    <string name="anim_motion_unavailable">Select an unlocked paint layer or group</string>
+    <string name="anim_motion_reset">Reset position</string>
+    <string name="anim_motion_error">Could not save the motion key</string>
+    <string name="anim_motion_canvas">Move the drawing or its pivot</string>
+    <string name="anim_motion_clear">Clear motion keys</string>
+    <string name="anim_motion_easing">Easing</string>
+    <string name="anim_motion_edit_hint">Drag the artwork to move it, or drag the cross to move the pivot. Each edit sets a key. Tap a value for precise input.</string>
+    <string name="anim_motion_key">Motion key at frame %1$d</string>
+    <string name="anim_motion_limit">This key would exceed the project or playback limit. Edit an existing key or change the playback range.</string>
+    <string name="anim_motion_preview_unavailable">Live preview unavailable. The pivot still shows your edits.</string>
+    <string name="anim_motion_px">Pivot X</string>
+    <string name="anim_motion_py">Pivot Y</string>
+    <string name="anim_motion_remove_hint">Remove the selected motion from “%1$s”? The original drawings and exposures are preserved.</string>
+    <string name="anim_motion_size">Scale</string>
+    <string name="anim_motion_start">The first key starts a 12 fps timeline. Save as REVP to keep the motion.</string>
+    <string name="anim_motion_x">Move X</string>
+    <string name="anim_motion_y">Move Y</string>
+</resources>

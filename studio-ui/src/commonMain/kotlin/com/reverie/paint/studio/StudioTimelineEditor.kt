@@ -35,6 +35,7 @@ internal fun AnimateLayerButton(state: StudioState) {
         if (tools.timeline == null) {
             TimelineMediaButton(state, tools)
             StoryboardButton(state)
+            TimelineMotionButton(state, tools)
         }
         val hint = if (enabled) Res.string.timeline_enable_hint else Res.string.timeline_select_paint
         RevoTooltip(stringResource(hint)) {
@@ -57,10 +58,14 @@ internal fun StudioTimelineEditor(
     var prompt by remember(tools) { mutableStateOf<TimelinePrompt?>(null) }
     val ready = state.timelineReady()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val baseWidth = if (state.animation.onOnionChange == null) 712.dp else 780.dp
+        val baseWidth = if (state.animation.onOnionChange == null) 744.dp else 812.dp
         val mediaWidth = if (state.animation.onImportMedia == null) 0.dp else 32.dp
         val showImport = state.animation.onImportStoryboard != null && timeline.storyboard == null
-        val narrow = maxWidth < baseWidth + mediaWidth + (if (showImport) 32.dp else 0.dp)
+        val audio = state.animation.onImportAudio != null || timeline.audio.isNotEmpty()
+        val audioWidth = if (audio) 32.dp else 0.dp
+        val previews = if (state.animation.onThumbnail == null) 0.dp else 32.dp
+        val viewWidth = 114.dp + previews + if (state.animation.shiftAvailable) 32.dp else 0.dp
+        val narrow = maxWidth < baseWidth + mediaWidth + audioWidth + viewWidth + (if (showImport) 32.dp else 0.dp)
         // Even a collapsed dock must leave one complete track and its controls reachable.
         val captionHeight = if (timeline.storyboard == null) 0.dp else 32.dp
         val minimum = (if (narrow) 186.dp else 150.dp) + captionHeight
@@ -68,7 +73,7 @@ internal fun StudioTimelineEditor(
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Column(Modifier.fillMaxWidth().height(height).padding(horizontal = 6.dp, vertical = 3.dp)) {
                 if (timeline.storyboard != null) StoryboardReferenceBar(state, timeline)
-                TimelineGrid(state, timeline, tools, onLayer, Modifier.fillMaxWidth().weight(1f))
+                TimelineSurface(state, timeline, tools, onLayer, Modifier.fillMaxWidth().weight(1f))
                 Row(
                     Modifier.fillMaxWidth().then(
                         if (narrow) Modifier.horizontalScroll(rememberScrollState()) else Modifier,
@@ -76,17 +81,20 @@ internal fun StudioTimelineEditor(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Transport(state, timeline, execute) { prompt = TimelinePrompt.Seek }
+                    TimelineViews(state)
                     if (!narrow) {
                         KeyActions(state, tools, Modifier.weight(1f)) { prompt = it }
                         TimelineOnionActions(state, execute)
                     }
                     TimelineMediaButton(state, tools)
                     if (showImport) StoryboardButton(state)
+                    if (audio) TimelineAudioButton(state, tools)
                     ActionIcon(
                         Icons.Rounded.IosShare, stringResource(Res.string.timeline_export),
                         state.available(Command.Animation),
                     ) { execute(Command.Animation) }
                     TimelineCycleButton(state, timeline, tools)
+                    TimelineMotionButton(state, tools)
                     TimelineCameraButton(state, timeline, tools, tiles)
                     ActionIcon(Icons.Rounded.Tune, stringResource(Res.string.timeline_settings), ready) {
                         prompt = TimelinePrompt.Settings
@@ -186,10 +194,12 @@ private fun KeyActions(
 
 @Composable
 private fun TimelineOnionActions(state: StudioState, execute: (Command) -> Unit) {
+    TimelineShiftButton(state)
     if (state.animation.onOnionChange == null) return
     ActionIcon(
         Icons.Rounded.FilterNone, stringResource(Command.OnionSkin.title),
-        enabled = state.available(Command.OnionSkin), selected = state.animation.onionSkin,
+        enabled = !state.animation.tracing && state.available(Command.OnionSkin),
+        selected = !state.animation.tracing && state.animation.onionSkin,
     ) { execute(Command.OnionSkin) }
     ActionIcon(
         Icons.Rounded.Opacity, stringResource(Command.OnionSettings.title), state.available(Command.OnionSettings),
@@ -257,6 +267,13 @@ private fun TimelineStatus(state: StudioState, timeline: RasterTimeline, tools: 
             Text(
                 stringResource(Res.string.timeline_camera_key, timeline.current + 1),
                 color = if (state.animation.cameraEnabled) colors.accent else colors.subText, fontSize = 12.sp,
+            )
+        }
+        val motion = timeline.motion[state.document.active]
+        if (motion != null && motion.binarySearchBy(timeline.current) { it.frame } >= 0) {
+            Text(
+                stringResource(Res.string.anim_motion_key, timeline.current + 1),
+                color = colors.accent, fontSize = 12.sp,
             )
         }
         if (key != null && key.tag in 1..3) {

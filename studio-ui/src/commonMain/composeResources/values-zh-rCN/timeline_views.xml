@@ -1,0 +1,15 @@
+<resources>
+    <string name="anim_view_timeline">多轨视图</string>
+    <string name="anim_view_flipbook">翻书视图</string>
+    <string name="anim_view_xsheet">摄影表视图</string>
+    <string name="anim_xsheet_frame_column">帧</string>
+    <string name="anim_xsheet_empty_tracks">暂无动画轨道</string>
+    <string name="anim_settings_thumbnails">帧缩略图</string>
+    <string name="timeline_add_tail_frame">添加帧</string>
+    <string name="timeline_card">%1$s · 第 %2$d 帧 · 曝光 %3$d 帧</string>
+    <string name="timeline_pick_track">选择绘画轨道</string>
+    <string name="timeline_copy_tail_frame">在末尾复制最后一帧</string>
+    <string name="timeline_tracks_previous">上一组轨道</string>
+    <string name="timeline_tracks_next">下一组轨道</string>
+    <string name="timeline_blank_key">空白关键帧</string>
+</resources>

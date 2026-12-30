@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.document
 
+import com.reverie.paint.model.AnimationAudioClips
 import com.reverie.paint.model.AnimationCycle
+import com.reverie.paint.model.AnimationMotionModel
+import com.reverie.paint.model.AudioClip
 import com.reverie.paint.model.CameraKey
+import com.reverie.paint.model.LayerPose
+import com.reverie.paint.model.MotionEase
 import com.reverie.paint.model.SrtCue
 import com.reverie.paint.model.SrtStoryboard
 import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import kotlin.test.*
 import org.json.JSONArray
@@ -59,6 +66,7 @@ class RevpTimelineArchiveTest {
     private fun load(
         meta: JSONObject = metadata(), paths: List<String> = frames, xml: String = tree, emptyFrame: String? = null,
         cycleBytes: ByteArray? = null, cameraBytes: ByteArray? = null, markers: Map<String, String> = emptyMap(),
+        binary: Map<String, ByteArray> = emptyMap(),
     ): RevpContents {
         ZipOutputStream(file.outputStream()).use { zip ->
             zip.writeMimeType(RasterFormat.REVP.mime)
@@ -67,6 +75,7 @@ class RevpTimelineArchiveTest {
             if (cycleBytes != null) zip.metadata("assets/reverie.anim.cycles", cycleBytes)
             if (cameraBytes != null) zip.metadata("assets/reverie.anim.camera", cameraBytes)
             for ((key, text) in markers) zip.metadata("assets/reverie.anim.$key", text.encodeToByteArray())
+            for ((name, bytes) in binary) zip.metadata("assets/$name", bytes)
             // This suite checks manifests and path binding. The platform reader checks the PNG bytes.
             for (path in snapshots + paths) zip.metadata(path, if (path == emptyFrame) byteArrayOf() else byteArrayOf(1))
         }
@@ -281,6 +290,188 @@ class RevpTimelineArchiveTest {
             val error = assertFailsWith<ProjectFormatException> { readScript(scriptFiles + (key to value)) }
             assertEquals(ProjectIssue.LIMIT, error.issue)
         }
+    }
+
+    private val folderId = "{6A5AABFF-9E06-4F58-BBF2-CC9381B115C6}"
+    private val childId = "080e016d-fdf8-46a3-ac2a-c635656afdcd"
+    private val motionTree = tree.replace("<group ", "<group uuid=\"$folderId\" ")
+        .replace("filename=\"layer_003.png\"", "filename=\"layer_003.png\" uuid=\"$childId\"")
+    private val folderTrack = "reverie.anim.motion.$folderId"
+    private val childTrack = "reverie.anim.motion.$childId"
+    private val anchor = LayerPose(1, px = 15f, py = 16f, angle = 720f, ease = MotionEase.CUSTOM)
+    private val folderKeys = listOf(anchor, anchor.copy(frame = 9, tx = 7f))
+    private val childKeys = listOf(anchor.copy(frame = 3, ease = MotionEase.IN))
+
+    @Test fun androidMotionUsesExactTreeIdsAcrossGroupsMasksHiddenNamesakesAndLegacyAudio() {
+        val data = mapOf(
+            folderTrack to AnimationMotionModel.encode(folderKeys),
+            childTrack to AnimationMotionModel.encode(childKeys),
+            "audio.wav" to silentAudio(),
+            "reverie.anim.camera" to "0,0,0,1,0".encodeToByteArray(),
+        )
+        val meta = metadata().put("assets", JSONArray(data.keys.toList()))
+        val (project, loaded) = load(meta, xml = motionTree, binary = data)
+        val timeline = assertNotNull(loaded)
+        assertEquals(childId, project.document.layers[1].uuid)
+        assertEquals(folderId, project.document.layers[2].uuid)
+        assertEquals(mapOf(1 to childKeys, 2 to folderKeys), timeline.motion)
+        assertEquals(AudioClip("audio.wav", 0, 48), timeline.audio.single().clip)
+        assertEquals(listOf(CameraKey(0)), timeline.camera)
+        assertEquals(0..9, timeline.first..timeline.last)
+        assertEquals(7f, timeline.motionAt(2, 9)?.tx)
+        assertNull(timeline.motionAt(3, 3))
+        assertFailsWith<ProjectFormatException> {
+            codec.open(file).use { codec.readManifest(it, RasterFormat.REVP) }
+        }
+    }
+
+    @Test fun remainingMotionOnAStaticGroupSurvivesLossOfTheLastRasterChannel() {
+        val meta = withAssets("motion.$folderId")
+        for (index in listOf(3, 4)) {
+            for (field in listOf("animated", "keyframes", "onionskin")) meta.row(index).remove(field)
+        }
+        meta.animation.remove("keyframeTags")
+        meta.animation.remove("lastFrameHolds")
+        val data = mapOf(folderTrack to AnimationMotionModel.encode(folderKeys))
+        val timeline = assertNotNull(load(meta, paths = emptyList(), xml = motionTree, binary = data).timeline)
+        assertTrue(timeline.tracks.isEmpty())
+        assertEquals(folderKeys, timeline.motion[2])
+        assertEquals(0..9, timeline.first..timeline.last)
+        meta.animation.put("playbackStart", 4).put("playbackEnd", 7)
+        val limited = assertNotNull(load(meta, paths = emptyList(), xml = motionTree, binary = data).timeline)
+        assertEquals(4..7, limited.first..limited.last)
+        assertEquals(folderKeys, limited.motion[2])
+    }
+
+    @Test fun danglingAmbiguousAndReservedMotionIdsNeverFallBackToARowOrName() {
+        val bytes = AnimationMotionModel.encode(folderKeys)
+        fun reject(
+            xml: String = motionTree, id: String = folderId, names: List<String> = listOf("reverie.anim.motion.$id"),
+        ) {
+            val meta = metadata().put("assets", JSONArray(names))
+            val data = names.associateWith { bytes }
+            assertFailsWith<ProjectFormatException> { load(meta, xml = xml, binary = data) }
+        }
+        reject(xml = tree)
+        reject(id = folderId.lowercase())
+        reject(id = folderId.removeSurrounding("{", "}"))
+        reject(id = PAPER_UUID)
+        reject(id = "../bad")
+        reject(id = "missing.wav")
+        reject(xml = motionTree.replace(childId, folderId.lowercase()))
+        reject(xml = tree.replace("name=\"Paper\"", "name=\"Paper\" uuid=\"$folderId\""))
+        reject(xml = tree.replace("name=\"Coverage\"", "name=\"Coverage\" uuid=\"$folderId\""))
+        reject(names = listOf(folderTrack, folderTrack))
+        reject(names = listOf(folderTrack, folderTrack.lowercase()))
+        val conflict = withAssets("motion.$folderId")
+        conflict.row(1).put("uuid", childId)
+        assertFailsWith<ProjectFormatException> {
+            load(conflict, xml = motionTree, binary = mapOf(folderTrack to bytes))
+        }
+    }
+
+    @Test fun motionRecordsMustBeDeclaredCompleteBoundedAndOrdered() {
+        val bytes = AnimationMotionModel.encode(folderKeys)
+        val meta = withAssets("motion.$folderId")
+        assertFailsWith<ProjectFormatException> { load(meta, xml = motionTree) }
+        assertFailsWith<ProjectFormatException> { load(xml = motionTree, binary = mapOf(folderTrack to bytes)) }
+        for (invalid in listOf(
+            byteArrayOf(), bytes.copyOf(bytes.size - 1), bytes.copyOf().apply { this[0] = 3 },
+            AnimationMotionModel.encode(folderKeys.reversed()), AnimationMotionModel.encode(listOf(anchor, anchor)),
+            AnimationMotionModel.encode(listOf(anchor.copy(tx = Float.POSITIVE_INFINITY))),
+            ByteArray(AnimationMotionModel.MAX_BYTES + 1),
+        )) {
+            assertFailsWith<ProjectFormatException> {
+                load(meta, xml = motionTree, binary = mapOf(folderTrack to invalid))
+            }
+        }
+    }
+
+    private val soundName = "audio_1729876543210.x-wav"
+    private val rawAudio = mapOf(soundName to silentAudio())
+
+    private fun audioTimeline(
+        media: Map<String, ByteArray> = rawAudio, table: ByteArray? = null, names: List<String>? = null,
+    ): RasterTimeline {
+        val assets = if (table == null) media else media + (AnimationAudioClips.ASSET to table)
+        val meta = metadata().put("assets", JSONArray(names ?: assets.keys.toList()))
+        return assertNotNull(load(meta, binary = assets).timeline)
+    }
+
+    @Test fun androidAudioKeepsTimingMetadataAndBytesIndependentOfLayerRowsAndPlaybackLength() {
+        val original = assertNotNull(load().timeline)
+        val clips = listOf(AudioClip("歌声.BIN", 8, 12, 16, 4, true, .25f), AudioClip(soundName, 0, 10))
+        val timeline = audioTimeline(rawAudio + ("歌声.BIN" to silentAudio()), AnimationAudioClips.encode(clips))
+        assertEquals(original, timeline.copy(audio = emptyList()))
+        assertEquals(clips, timeline.audio.map { it.clip })
+        assertContentEquals(silentAudio(), timeline.audio.first().source.copyBytes())
+        assertSame(timeline.audio.first().source, timeline.audio.last().source)
+        codec.open(file).use { zip ->
+            assertFailsWith<ProjectFormatException> { codec.readManifest(zip, RasterFormat.REVP) }
+        }
+    }
+
+    @Test fun byteOnlyLegacyMediaGetsFourSecondsAndThreeColumnsGiveExactFrameLengths() {
+        val legacy = audioTimeline().audio.single()
+        assertEquals(AudioClip(soundName, 0, 48), legacy.clip)
+        val explicit = audioTimeline(table = "$soundName\t7\t91".encodeToByteArray()).audio.single()
+        assertEquals(AudioClip(soundName, 7, 91), explicit.clip)
+        assertEquals(legacy.source, explicit.source)
+        assertTrue(audioTimeline(emptyMap(), "\n".encodeToByteArray()).audio.isEmpty())
+    }
+
+    @Test fun badAudioMetadataCannotBeClampedOrSilentlySkipped() {
+        for (raw in listOf(
+            "", "\n", "other.wav\t0\t1", "$soundName\t0", "$soundName\t-1\t2", "$soundName\t0\t0",
+            "$soundName\t0\t1\t4", "$soundName\t1\t2\t3\t2\t0\t1", "$soundName\t1\t2\t3\t0\t2\t1",
+            "$soundName\t1\t2\t3\t0\t0\tNaN", "$soundName\t1\t2\t3\t0\t0\tInfinity",
+            "$soundName\t1\t2\t3\t0\t0\t-0.1", "$soundName\t1\t2\t3\t0\t0\t1.1",
+            "$soundName\t0\t1\t2\t0\t0\t1e-999", "$soundName\t2147483647\t99",
+            "$soundName\t0\t1\t2\t0\t0\t1\tignored", "$soundName\t0\t1\n$soundName\t2\t3",
+        )) {
+            assertFailsWith<ProjectFormatException>(raw) { audioTimeline(table = raw.encodeToByteArray()) }
+        }
+        assertFailsWith<ProjectFormatException> { audioTimeline(table = byteArrayOf(-61, 40)) }
+        val tooLarge = ByteArray(8192) { 32 }
+        assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> {
+            audioTimeline(table = tooLarge)
+        }.issue)
+    }
+
+    @Test fun rejectMissingDuplicateUndeclaredAndNamespaceCollidingAudioAssets() {
+        val table = "$soundName\t0\t8".encodeToByteArray()
+        assertFailsWith<ProjectFormatException> { audioTimeline(emptyMap(), table) }
+        assertFailsWith<ProjectFormatException> { audioTimeline(names = emptyList()) }
+        assertFailsWith<ProjectFormatException> { audioTimeline(names = listOf(soundName, soundName)) }
+        assertFailsWith<ProjectFormatException> { audioTimeline(names = listOf(soundName, "missing.wav")) }
+        assertFailsWith<ProjectFormatException> { audioTimeline(rawAudio + ("second.wav" to silentAudio()), table) }
+        assertFailsWith<ProjectFormatException> { audioTimeline(rawAudio + (soundName.uppercase() to silentAudio())) }
+        for (name in listOf(
+            "reverie.anim.plugin.voice.wav", "REVERIE.ANIM.camera", "patterns/wash.wav", "../voice.wav",
+            "a\\b.wav", "image.png", "a\tb.wav", "voice.mp3",
+        )) assertFailsWith<ProjectFormatException>(name) { audioTimeline(mapOf(name to silentAudio())) }
+        assertFailsWith<ProjectFormatException> { audioTimeline(mapOf("voice.wav" to byteArrayOf(1, 2, 3))) }
+        val tooMany = (0..MAX_AUDIO_CLIPS).associate { "$it.wav" to silentAudio() }
+        assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> { audioTimeline(tooMany) }.issue)
+    }
+
+    @Test fun audioBudgetsApplyBeforeInflationAndCrcIsCheckedEvenForMutedSources() {
+        val clips = List(3) { AudioClip("test$it.wav", 0, 1, muted = true) }
+        audioTimeline(clips.associate { it.name to silentAudio() }, AnimationAudioClips.encode(clips))
+        // Override only the declared audio sizes so testing a 64 MiB ceiling needs no large buffers.
+        fun reject(change: ZipEntry.() -> Unit): ProjectIssue {
+            val archive = object : ZipFile(file) {
+                override fun getEntry(name: String): ZipEntry? =
+                    super.getEntry(name)?.also { if (name.endsWith(".wav")) it.change() }
+            }
+            return archive.use {
+                assertFailsWith<ProjectFormatException> { codec.readRevpProject(it) }.issue
+            }
+        }
+        assertEquals(ProjectIssue.LIMIT, reject { size = MAX_AUDIO_SOURCE_BYTES + 1L })
+        assertEquals(ProjectIssue.LIMIT, reject { size = MAX_AUDIO_SOURCE_BYTES.toLong() })
+        assertEquals(ProjectIssue.LIMIT, reject { compressedSize = Long.MAX_VALUE })
+        assertEquals(ProjectIssue.DAMAGED, reject { crc = crc xor 1L })
     }
 
     private fun withCamera() = withAssets("camera")

@@ -1,0 +1,15 @@
+<resources>
+    <string name="anim_view_timeline">タイムライン表示</string>
+    <string name="anim_view_flipbook">パラパラ表示</string>
+    <string name="anim_view_xsheet">Xシート表示</string>
+    <string name="anim_xsheet_frame_column">フレーム</string>
+    <string name="anim_xsheet_empty_tracks">アニメトラックがありません</string>
+    <string name="anim_settings_thumbnails">フレームサムネイル</string>
+    <string name="timeline_add_tail_frame">フレームを追加</string>
+    <string name="timeline_card">%1$s · キー %2$d · %3$d コマ</string>
+    <string name="timeline_pick_track">作画トラックを選択</string>
+    <string name="timeline_copy_tail_frame">最後の絵を末尾に複製</string>
+    <string name="timeline_tracks_previous">前のトラックへ</string>
+    <string name="timeline_tracks_next">次のトラックへ</string>
+    <string name="timeline_blank_key">空のキー</string>
+</resources>

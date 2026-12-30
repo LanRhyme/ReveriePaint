@@ -107,7 +107,7 @@ private fun CameraDialog(
                         )
                     }
                     Text(stringResource(Res.string.timeline_camera_hint), fontSize = 12.sp, color = colors.subText)
-                    CameraNavigation(time, ready && draft == pose, seek)
+                    TimelineFrameNavigation(time, ready && draft == pose, seek)
                     if (tiles != null) {
                         val source = IntSize(tools.document.width, tools.document.height)
                         CameraViewfinder(source, draft, Modifier.fillMaxWidth().height(118.dp).background(colors.bg)) {
@@ -190,7 +190,7 @@ private fun CameraDialog(
 }
 
 @Composable
-private fun CameraNavigation(time: Int, enabled: Boolean, seek: (Int) -> Unit) {
+internal fun TimelineFrameNavigation(time: Int, enabled: Boolean, seek: (Int) -> Unit) {
     var frame by remember(time) { mutableStateOf((time + 1).toString()) }
     val target = frame.frameTime()?.takeUnless { it == time }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
