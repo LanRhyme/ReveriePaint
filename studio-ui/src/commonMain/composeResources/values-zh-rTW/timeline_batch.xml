@@ -22,7 +22,7 @@
     <string name="timeline_interval_hint">固定首個所選關鍵幀，依相同間隔排列其餘所選關鍵幀，末幀保持時長不變</string>
     <string name="timeline_need_two">請至少選擇兩個關鍵幀</string>
     <string name="timeline_batch_invalid">請檢查幀數，確保關鍵幀不重疊</string>
-    <string name="timeline_frame_menu">幀剪貼簿與時長</string>
+    <string name="timeline_frame_menu">幀操作</string>
     <string name="timeline_frame_target">%1$s · 目標第 %2$d 幀</string>
     <string name="timeline_cut">剪下</string>
     <string name="timeline_paste">貼上</string>

@@ -22,7 +22,7 @@
     <string name="timeline_interval_hint">固定首个选中键，按相同间隔排列其余选中键，末帧保持时长不变</string>
     <string name="timeline_need_two">请至少选择两个关键帧</string>
     <string name="timeline_batch_invalid">请检查帧数，确保关键帧不重叠</string>
-    <string name="timeline_frame_menu">帧剪贴板与时长</string>
+    <string name="timeline_frame_menu">帧操作</string>
     <string name="timeline_frame_target">%1$s · 目标第 %2$d 帧</string>
     <string name="timeline_cut">剪切</string>
     <string name="timeline_paste">粘贴</string>

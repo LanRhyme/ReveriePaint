@@ -310,6 +310,51 @@ bool DesktopRaster::moveLayer(int from, int to)
     return true;
 }
 
+bool DesktopRaster::framesToLayers(int64_t revision, int64_t layerId, std::u16string groupName,
+                                   std::vector<FrameLayer> frames)
+{
+    if (revision != m_current.revision || !canChangeTime() || m_timeline || !m_current.animation ||
+        frames.empty() || frames.size() > MaxFrameLayers || groupName.empty() || groupName.size() > MaxNameLength) {
+        return false;
+    }
+    const int index = m_current.indexOf(layerId);
+    const int count = int(frames.size());
+    if (index < 0 || !m_current.unlocked(index, true) ||
+        !m_current.fitsCanvas(m_current.width, m_current.height, count + 1)) return false;
+    const auto &source = m_current.layers[index];
+    if (!source.animatable() || !source.track || source.maskSelected || source.depth >= MaxDepth) return false;
+
+    // Never make a new group the base for existing clipped siblings. Children precede the group
+    // in bottom-first order, with the last requested key on top and ready to paint.
+    const auto &base = source.clipBase < 0 ? source : m_current.layers[source.clipBase];
+    const int first = std::max(index, base.clipEnd) + 1;
+    auto next = m_current;
+    next.layers.insert(next.layers.begin() + first, count + 1, Layer{});
+    auto &group = next.layers[first + count];
+    group.id = m_nextId;
+    group.name = std::move(groupName);
+    group.kind = LayerKind::Group;
+    group.depth = source.depth;
+    int previous = -1;
+    for (int i = 0; i < count; ++i) {
+        auto &frame = frames[i];
+        if (frame.time <= previous || frame.name.empty() || frame.name.size() > MaxNameLength) return false;
+        const auto *key = source.track->frameAt(frame.time);
+        if (!key || key->time != frame.time) return false;
+        previous = frame.time;
+        auto &layer = next.layers[first + i];
+        layer.id = m_nextId + i + 1;
+        layer.name = std::move(frame.name);
+        layer.depth = source.depth + 1;
+        // Share only the immutable unmasked paint device. Each subsequent edit replaces its own plane.
+        layer.image = key->image;
+    }
+    next.active = first + count - 1;
+    commit(std::move(next));
+    m_nextId += count + 1;
+    return true;
+}
+
 bool DesktopRaster::duplicateLayer(int index, std::u16string name, const std::vector<TextJson> &texts)
 {
     if (painting() || !hasLayer(index) || name.size() > MaxNameLength ||

@@ -16,7 +16,8 @@ import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
-internal enum class BatchPrompt { Frame, Timing, Delete }
+internal sealed interface FrameMenuPrompt
+internal enum class BatchPrompt : FrameMenuPrompt { Frame, Timing, Delete }
 
 @Composable
 internal fun TimelineBatchBar(
@@ -26,7 +27,7 @@ internal fun TimelineBatchBar(
     val selection = mode.forTrack(tools)
     val clipboard = state.animation.hasClipboard
     val batch = remember(tools, selection, clipboard) { TimelineBatchTools(tools, selection, clipboard) }
-    var prompt by remember(batch) { mutableStateOf<BatchPrompt?>(null) }
+    var prompt by remember(batch) { mutableStateOf<FrameMenuPrompt?>(null) }
     val ready = state.timelineReady()
     val editable = ready && tools.editable
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -52,6 +53,9 @@ internal fun TimelineBatchBar(
                 RevoTextButton({ prompt = BatchPrompt.Timing }, enabled = editable && count > 0) {
                     Text(stringResource(Res.string.timeline_timing))
                 }
+                ActionIcon(
+                    Icons.Rounded.Layers, stringResource(Res.string.timeline_to_layers), editable && count > 0,
+                ) { prompt = FrameTool.Layers }
                 val duplicate = batch.edit(TimelineBatch.Duplicate)
                 ActionIcon(
                     Icons.Rounded.LibraryAdd, stringResource(Res.string.timeline_batch_duplicate),
@@ -81,9 +85,14 @@ internal fun TimelineBatchBar(
             }
         }
     }
-    if (ready) prompt?.let { page ->
-        TimelineBatchDialog(batch, page, selection?.ordered?.size ?: 0, { prompt = null }) { edit ->
+    if (!ready) return
+    when (val page = prompt) {
+        is BatchPrompt -> TimelineBatchDialog(
+            batch, page, selection?.ordered?.size ?: 0, open = { prompt = it }, dismiss = { prompt = null },
+        ) { edit ->
             if (batch.dispatch(state, edit)) prompt = null
         }
+        is FrameTool -> TimelineFrameToolDialog(state, tools, selection, page) { prompt = null }
+        null -> Unit
     }
 }

@@ -1,0 +1,23 @@
+<resources>
+    <string name="timeline_inbetween">补一张中间帧喵</string>
+    <string name="timeline_inbetween_pair">用前景色在关键帧 %1$d 和 %2$d 之间补一张喵</string>
+    <string name="timeline_inbetween_inside">在这两个关键帧中间挑个空位喵</string>
+    <string name="timeline_inbetween_progress">像下一张的程度喵</string>
+    <string name="timeline_inbetween_push">挤进第 %1$d 帧，这条轨道后面的关键帧都往后挪一格喵</string>
+    <string name="timeline_inbetween_done">中间帧补好啦喵</string>
+    <string name="timeline_propagate">借邻帧的颜色喵</string>
+    <string name="timeline_color_previous">前一张喵</string>
+    <string name="timeline_color_next">后一张喵</string>
+    <string name="timeline_propagate_pair">把关键帧 %1$d 的颜色传给关键帧 %2$d 里围起来的区域喵</string>
+    <string name="timeline_propagate_hint">沿用这张画的帧都会换上新颜色喵</string>
+    <string name="timeline_propagate_done">涂好 %1$d 个区域啦喵</string>
+    <string name="timeline_propagate_none">没找到合适的封闭区域喵</string>
+    <string name="timeline_unlock_alpha">解锁透明度就能补间和传色喵</string>
+    <string name="timeline_to_layers">帧变图层喵</string>
+    <string name="timeline_to_layers_group">帧转图层 %1$d</string>
+    <string name="timeline_to_layers_name">第 %1$s 格喵</string>
+    <string name="timeline_to_layers_count">把“%1$s”的 %2$d 个关键帧放进新图层组，原轨道还在喵</string>
+    <string name="timeline_to_layers_limit">一次最多选 %1$d 个关键帧，分几次转喵</string>
+    <string name="timeline_to_layers_depth">这层套得太深，放不下新组啦喵</string>
+    <string name="timeline_to_layers_done">已把关键帧转成 %1$d 个图层喵</string>
+</resources>

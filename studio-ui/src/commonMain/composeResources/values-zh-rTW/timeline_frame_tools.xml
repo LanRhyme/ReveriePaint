@@ -1,0 +1,23 @@
+<resources>
+    <string name="timeline_inbetween">產生補間幀</string>
+    <string name="timeline_inbetween_pair">用前景色在關鍵幀 %1$d 和 %2$d 之間產生補間幀</string>
+    <string name="timeline_inbetween_inside">請選擇兩個關鍵幀之間的空位</string>
+    <string name="timeline_inbetween_progress">過渡到下一幅畫面的比例</string>
+    <string name="timeline_inbetween_push">插入第 %1$d 幀，此軌道從這裡起的關鍵幀順延一幀</string>
+    <string name="timeline_inbetween_done">已產生補間幀</string>
+    <string name="timeline_propagate">從相鄰幀傳色</string>
+    <string name="timeline_color_previous">上一個關鍵幀</string>
+    <string name="timeline_color_next">下一個關鍵幀</string>
+    <string name="timeline_propagate_pair">用關鍵幀 %1$d 的顏色填滿關鍵幀 %2$d 上的封閉區域</string>
+    <string name="timeline_propagate_hint">所有沿用目標關鍵幀的畫面都會顯示新顏色</string>
+    <string name="timeline_propagate_done">已填滿 %1$d 個區域</string>
+    <string name="timeline_propagate_none">沒有符合的封閉區域可填滿</string>
+    <string name="timeline_unlock_alpha">解鎖透明度後可產生補間幀或傳色</string>
+    <string name="timeline_to_layers">幀轉圖層</string>
+    <string name="timeline_to_layers_group">幀轉圖層 %1$d</string>
+    <string name="timeline_to_layers_name">影格 %1$s</string>
+    <string name="timeline_to_layers_count">將「%1$s」的 %2$d 個關鍵幀複製到新圖層群組，保留原軌道</string>
+    <string name="timeline_to_layers_limit">請分批轉換，每次最多選擇 %1$d 個關鍵幀</string>
+    <string name="timeline_to_layers_depth">新圖層群組將超出巢狀深度上限</string>
+    <string name="timeline_to_layers_done">已從關鍵幀建立 %1$d 個圖層</string>
+</resources>

@@ -3,6 +3,7 @@ package com.reverie.paint.desktop.core
 
 import com.reverie.paint.model.AnimationCycle
 import com.reverie.paint.model.AnimationCycleModel
+import com.reverie.paint.model.FramesToLayersOps
 import com.reverie.paint.model.LayerComp
 import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.model.TypographyConfig
@@ -300,6 +301,14 @@ object ReverieCoreBridge {
     external fun hasTimelineClipboard(): Boolean
     external fun editTimelineKeys(revision: Long, layerId: Long, action: Int, times: IntArray, value: Int): Boolean
     external fun setTimelineSettings(revision: Long, fps: Int, first: Int, last: Int, custom: Boolean): Boolean
+    /** An automatic target (-1) splits adjacent keys, or uses the midpoint of a gap. Never replaces a key. */
+    external fun generateInbetween(
+        revision: Long, layerId: Long, timeA: Int, timeB: Int, targetTime: Int = -1,
+        t: Float = .5f, strokeColor: Int = -0x1000000,
+    ): Boolean
+
+    /** Returns the number of filled regions, zero for no match and -1 for a rejected edit. */
+    external fun animationPropagateColor(revision: Long, layerId: Long, fromTime: Int, toTime: Int): Int
     external fun renderTimelineAt(time: Int, argb: IntArray, width: Int, height: Int): Boolean
 
     /** Atomically replace full paint planes and project the entire stack as straight ARGB. */
@@ -604,6 +613,30 @@ object ReverieCoreBridge {
     external fun fillLayerForeground(index: Int, color: Int, opacity: Float): Boolean
     /** Clear the entire paint plane without selecting the layer or modifying the canvas selection. */
     external fun clearLayerAt(index: Int): Boolean
+
+    /** Empty input means all keys. Explicit times are intersected with this track, never held exposures. */
+    fun framesToLayers(
+        revision: Long, layerId: Long, times: List<Int>, groupName: String, frameName: (String) -> String,
+    ): Boolean {
+        val doc = info()
+        if (doc.revision != revision || !isSelectionLabel(groupName, MAX_NAME_LENGTH)) return false
+        val index = doc.layers.indexOfFirst { it.id == layerId }
+        val layer = doc.layers.getOrNull(index) ?: return false
+        val track = timeline()?.tracks?.firstOrNull { it.layer == index } ?: return false
+        val plan = FramesToLayersOps.plan(
+            index, times, track.frames.map(RasterKeyframe::time),
+            animatable = layer.node.paint && !layer.node.hasText && !layer.isBackground && !layer.node.maskSelected,
+            locked = layer.locked,
+        ) as? FramesToLayersOps.Plan.Ready ?: return false
+        val names = Array(plan.times.size) { frameName(FramesToLayersOps.frameNumberLabel(plan.times[it])) }
+        if (names.any { !isSelectionLabel(it, MAX_NAME_LENGTH) }) return false
+        return insertFrameLayers(revision, layerId, plan.times.toIntArray(), groupName, names)
+    }
+
+    private external fun insertFrameLayers(
+        revision: Long, layerId: Long, times: IntArray, groupName: String, names: Array<String>,
+    ): Boolean
+
     private external fun duplicateLayer(index: Int, name: String, textLayers: Array<String>): Boolean
     external fun renderTextPreview(
         width: Int, height: Int, revision: Long, layerId: Long, argb: IntArray,

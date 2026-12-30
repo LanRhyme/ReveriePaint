@@ -1028,35 +1028,9 @@ internal class DesktopSession(
     fun editTimeline(input: TimelineEdit) {
         val doc = publishedDocument ?: return
         if (drawing || state.busy || state.transformSelectionPending || state.lasso.active) return
-        val target = (input as? TimelineEdit.Seek)?.layerId
-        val request = when (input) {
-            is TimelineEdit.Batch -> input.copy(times = input.times.toList())
-            is TimelineEdit.Cycles -> input.copy(cycles = input.cycles.toList())
-            else -> input
-        }
-        edit(
-            exclusive = request !is TimelineEdit.Seek,
-            selecting = target != null,
-            onAccepted = { if (request is TimelineEdit.Batch) state.animation.batchApplied(request) },
-        ) {
-            when (val change = request) {
-                is TimelineEdit.Seek -> {
-                    val index = target?.let { id -> workerDocument?.layers?.indexOfFirst { it.id == id } }
-                    (index == null || index >= 0) && Core.seekTimeline(change.time) &&
-                        (index == null || Core.selectLayer(index))
-                }
-                is TimelineEdit.Key -> doc === workerDocument && Core.editTimeline(
-                    workerRevision, change.layerId, change.action.code, change.time, change.value,
-                )
-                is TimelineEdit.Batch -> doc === workerDocument && Core.editTimelineKeys(
-                    workerRevision, change.layerId, change.action.code, change.times.toIntArray(), change.value,
-                )
-                is TimelineEdit.Cycles -> doc === workerDocument &&
-                    Core.setTimelineCycles(workerRevision, change.cycles)
-                is TimelineEdit.Settings -> doc === workerDocument && Core.setTimelineSettings(
-                    workerRevision, change.fps, change.first, change.last, change.custom,
-                )
-            }
+        val command = DesktopTimelineCommand(input, doc)
+        edit(command.exclusive, command.selecting, onAccepted = { command.applied(state) }) {
+            command.run(workerDocument, workerRevision)
         }
     }
 

@@ -464,6 +464,9 @@ public:
     bool hasTimelineClipboard() const;
     bool setTimelineSettings(int64_t revision, int fps, int first, int last, bool custom);
     bool setTimelineCycles(int64_t revision, TimelineCycles cycles);
+    bool generateInbetween(int64_t revision, int64_t layerId, int timeA, int timeB,
+                           int targetTime, float t, Pixel strokeColor);
+    int animationPropagateColor(int64_t revision, int64_t layerId, int fromTime, int toTime);
     bool renderLayerComp(int64_t revision, const std::vector<LayerCompState> &states, const WriteRow &write);
     bool setReferenceLayer(int64_t id, bool enabled, std::u16string uuid);
     bool setLayerColorLabel(int index, int label);
@@ -476,6 +479,9 @@ public:
     bool renameLayer(int index, std::u16string name);
     bool clearLayer();
     bool clearLayerAt(int index);
+    static constexpr int MaxFrameLayers = 64; // FramesToLayersOps.MAX_OUTPUT_LAYERS
+    struct FrameLayer { int time; std::u16string name; };
+    bool framesToLayers(int64_t revision, int64_t layerId, std::u16string groupName, std::vector<FrameLayer> frames);
     bool duplicateLayer(int index, std::u16string name, const std::vector<TextJson> &texts = {});
     bool mergeDown(int index);
     bool flipLayer(bool horizontal);
@@ -752,6 +758,7 @@ private:
     void clearDocument();
     void installDocument(Document next, int64_t nextId);
     bool canChangeTime() const;
+    int timelinePaintLayer(int64_t revision, int64_t layerId) const;
     bool renderDocumentRows(const Document &doc, const WriteRow &write);
     bool renderSizedRows(const Document &doc, int width, int height, const WriteRow &write);
     bool commitSelections(StoredSelections items);

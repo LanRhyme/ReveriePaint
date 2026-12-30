@@ -18,7 +18,7 @@ import top.reverienook.revo.ui.*
 
 @Composable
 internal fun TimelineBatchDialog(
-    batch: TimelineBatchTools, page: BatchPrompt, count: Int,
+    batch: TimelineBatchTools, page: BatchPrompt, count: Int, open: (FrameTool) -> Unit,
     dismiss: () -> Unit, submit: (TimelineEdit.Batch) -> Unit,
 ) {
     DismissBeforeLeaving(dismiss)
@@ -51,7 +51,7 @@ internal fun TimelineBatchDialog(
             val pending = confirm
             when {
                 pending != null -> ConfirmFrameAction(batch, pending, dismiss, submit)
-                page == BatchPrompt.Frame -> FrameMenu(batch, dismiss) { edit ->
+                page == BatchPrompt.Frame -> FrameMenu(batch, open, dismiss) { edit ->
                     when (edit.action) {
                         Cut, Clear, RippleDelete -> confirm = edit
                         Paste -> if (batch.occupied) confirm = edit else submit(edit)
@@ -89,7 +89,9 @@ private fun ConfirmFrameAction(
 }
 
 @Composable
-private fun FrameMenu(batch: TimelineBatchTools, dismiss: () -> Unit, request: (TimelineEdit.Batch) -> Unit) {
+private fun FrameMenu(
+    batch: TimelineBatchTools, open: (FrameTool) -> Unit, dismiss: () -> Unit, request: (TimelineEdit.Batch) -> Unit,
+) {
     @Composable
     fun action(label: StringResource, command: TimelineBatch) {
         val edit = batch.edit(command)
@@ -107,6 +109,7 @@ private fun FrameMenu(batch: TimelineBatchTools, dismiss: () -> Unit, request: (
         }
         action(Res.string.timeline_paste, Paste)
     }
+    if (batch.source.track != null && batch.source.editable) TimelineFrameTools(batch.source, open)
     val duration = batch.duration
     if (duration != null && batch.source.editable) {
         var length by remember(batch) { mutableStateOf(duration.toString()) }

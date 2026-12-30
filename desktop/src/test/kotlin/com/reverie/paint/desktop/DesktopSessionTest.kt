@@ -66,6 +66,9 @@ import com.reverie.paint.studio.resources.selection_toast_intersected
 import com.reverie.paint.studio.resources.toast_selection_from_layer_success
 import com.reverie.paint.studio.resources.toast_selection_layer_empty
 import com.reverie.paint.studio.resources.toast_selection_empty_pixels
+import com.reverie.paint.studio.resources.timeline_inbetween_done
+import com.reverie.paint.studio.resources.timeline_propagate_none
+import com.reverie.paint.studio.resources.timeline_to_layers_done
 import com.reverie.paint.studio.resources.toast_undo_vertex
 import com.reverie.paint.studio.resources.shortcut_clipboard_unavailable
 import com.reverie.paint.studio.resources.shortcut_unavailable
@@ -313,6 +316,47 @@ class DesktopSessionTest {
         assertEquals(1, timeline().tracks.size)
         assertFalse(state.animation.hasClipboard)
         assertEquals(ink, pixel(31, 31))
+    }
+
+    @Test
+    fun timelineDrawingCommandsApplyToTheSelectedTrackAndUndoEachStep() {
+        event { session.create(144, 98, transparent = true, animation = true) }
+        waitForIo()
+        val id = assertNotNull(state.document.current).id
+        fun draw(x: Float, color: Color) = edit {
+            state.color = color
+            down(x, 49f, 1f, StudioTool.Brush)
+            up()
+        }
+        fun timeline() = assertNotNull(state.animation.timeline)
+        fun times() = timeline().tracks.single().frames.map { it.time }
+        draw(43f, Color.Red)
+        edit { editTimeline(TimelineEdit.Seek(4)) }
+        draw(86f, Color.Blue)
+        assertEquals(listOf(0, 4), times())
+        timelineEdit(TimelineEdit.PropagateColor(id, 0, 4))
+        assertEquals(Res.string.timeline_propagate_none, state.actions.message)
+        timelineEdit(TimelineEdit.Inbetween(id, 0, 4))
+        assertEquals(Res.string.timeline_inbetween_done, state.actions.message)
+        assertEquals(2, timeline().current)
+        assertEquals(listOf(0, 2, 4), times())
+        edit { command(Command.Undo) }
+        assertEquals(listOf(0, 4), times())
+        edit { command(Command.Redo) }
+        assertEquals(listOf(0, 2, 4), times())
+        val source = timeline()
+        timelineEdit(TimelineEdit.FramesToLayers(id, listOf(0, 4), "Selected", "Frame %1\$s"))
+        assertEquals(Res.string.timeline_to_layers_done, state.actions.message)
+        assertEquals(4, state.document.layers.size)
+        val labels = state.document.layers.map { it.name }
+        assertTrue(listOf("Selected", "Frame 00", "Frame 04").all { it in labels }, labels.toString())
+        assertEquals(id, state.document.layers.first().id)
+        assertEquals(source, timeline())
+        edit { command(Command.Undo) }
+        assertEquals(id, state.document.layers.single().id)
+        assertEquals(source, timeline())
+        edit { command(Command.Redo) }
+        assertEquals(labels, state.document.layers.map { it.name })
     }
 
     @Test

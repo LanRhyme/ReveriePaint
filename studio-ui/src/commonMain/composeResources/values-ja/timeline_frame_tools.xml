@@ -1,0 +1,23 @@
+<resources>
+    <string name="timeline_inbetween">自動中割り</string>
+    <string name="timeline_inbetween_pair">描画色でキーフレーム %1$d と %2$d の間を補間します。</string>
+    <string name="timeline_inbetween_inside">2 つのキーフレームの間の空き位置を選んでください。</string>
+    <string name="timeline_inbetween_progress">次の絵への補間率</string>
+    <string name="timeline_inbetween_push">フレーム %1$d に挿入し、このトラックの以降のキーを 1 フレーム後ろにずらします。</string>
+    <string name="timeline_inbetween_done">中割りを作成しました</string>
+    <string name="timeline_propagate">隣のフレームから着色</string>
+    <string name="timeline_color_previous">前のキー</string>
+    <string name="timeline_color_next">次のキー</string>
+    <string name="timeline_propagate_pair">キーフレーム %1$d の色で、キーフレーム %2$d の閉じた領域を塗ります。</string>
+    <string name="timeline_propagate_hint">この絵を保持するすべてのフレームに新しい色が反映されます。</string>
+    <string name="timeline_propagate_done">%1$d か所を塗りました</string>
+    <string name="timeline_propagate_none">塗れる閉じた領域が見つかりませんでした</string>
+    <string name="timeline_unlock_alpha">中割りや着色には透明度のロック解除が必要です。</string>
+    <string name="timeline_to_layers">フレームをレイヤーに変換</string>
+    <string name="timeline_to_layers_group">フレームからレイヤー %1$d</string>
+    <string name="timeline_to_layers_name">フレーム %1$s</string>
+    <string name="timeline_to_layers_count">「%1$s」のキーフレーム %2$d 枚を新しいレイヤーグループにコピーします。元のトラックは残ります。</string>
+    <string name="timeline_to_layers_limit">一度に選べるキーフレームは %1$d 枚までです。分けて変換してください。</string>
+    <string name="timeline_to_layers_depth">新しいグループがレイヤーの階層上限を超えます。</string>
+    <string name="timeline_to_layers_done">キーフレームから %1$d 枚のレイヤーを作成しました</string>
+</resources>

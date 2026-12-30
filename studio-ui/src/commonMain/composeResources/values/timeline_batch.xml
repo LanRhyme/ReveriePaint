@@ -22,7 +22,7 @@
     <string name="timeline_interval_hint">Keep the first selected key in place and space the rest evenly. The final hold stays unchanged.</string>
     <string name="timeline_need_two">Select at least two keyframes.</string>
     <string name="timeline_batch_invalid">Check the frame count and avoid overlapping keys.</string>
-    <string name="timeline_frame_menu">Frame clipboard and timing</string>
+    <string name="timeline_frame_menu">Frame actions</string>
     <string name="timeline_frame_target">%1$s · Target frame %2$d</string>
     <string name="timeline_cut">Cut</string>
     <string name="timeline_paste">Paste</string>

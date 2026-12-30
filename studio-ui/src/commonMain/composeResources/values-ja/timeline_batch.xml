@@ -22,7 +22,7 @@
     <string name="timeline_interval_hint">最初の選択キーを固定し、残りを等間隔に並べます。最終キーの保持時間は変わりません。</string>
     <string name="timeline_need_two">キーを 2 個以上選択してください。</string>
     <string name="timeline_batch_invalid">フレーム数とキーの重なりを確認してください。</string>
-    <string name="timeline_frame_menu">フレームのコピーと時間調整</string>
+    <string name="timeline_frame_menu">フレーム操作</string>
     <string name="timeline_frame_target">%1$s · 対象フレーム %2$d</string>
     <string name="timeline_cut">切り取り</string>
     <string name="timeline_paste">貼り付け</string>

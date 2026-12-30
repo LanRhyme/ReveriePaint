@@ -13,6 +13,8 @@ add_library(reverie_desktop SHARED
     DesktopRaster.cpp
     DesktopTimeline.cpp
     DesktopTimelineBatch.cpp
+    DesktopTimelinePaint.cpp
+    DesktopPortableInbetween.cpp
     DesktopLayerComps.cpp
     DesktopLayerTree.cpp
     DesktopKrita.cpp

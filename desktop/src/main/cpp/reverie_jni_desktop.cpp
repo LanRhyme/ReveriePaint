@@ -891,6 +891,31 @@ JNIEXPORT jboolean BRIDGE(clearLayerAt)(JNIEnv *, jobject, jint index)
     return edit([&] { return g_core.clearLayerAt(index); });
 }
 
+JNIEXPORT jboolean BRIDGE(insertFrameLayers)(JNIEnv *env, jobject, jlong revision, jlong layerId, jintArray times,
+                                             jstring groupName, jobjectArray names)
+{
+    if (!times || !names) return JNI_FALSE;
+    const int count = env->GetArrayLength(times);
+    if (count < 1 || count > DesktopRaster::MaxFrameLayers || env->GetArrayLength(names) != count) return JNI_FALSE;
+    return edit([&] {
+        std::u16string group;
+        if (!readName(env, groupName, group)) return false;
+        jint values[DesktopRaster::MaxFrameLayers];
+        env->GetIntArrayRegion(times, 0, count, values);
+        if (env->ExceptionCheck()) return false;
+        std::vector<DesktopRaster::FrameLayer> frames(count);
+        for (int i = 0; i < count; ++i) {
+            frames[i].time = int(values[i]);
+            auto name = static_cast<jstring>(env->GetObjectArrayElement(names, i));
+            if (!name) return false;
+            const bool ok = readName(env, name, frames[i].name);
+            env->DeleteLocalRef(name);
+            if (!ok) return false;
+        }
+        return g_core.framesToLayers(revision, layerId, std::move(group), std::move(frames));
+    });
+}
+
 JNIEXPORT jboolean BRIDGE(duplicateLayer)(JNIEnv *env, jobject, jint index, jstring name, jobjectArray textLayers)
 {
     if (!textLayers) return JNI_FALSE;
@@ -1960,6 +1985,24 @@ JNIEXPORT jboolean BRIDGE(writeTimelineCycles)(JNIEnv *env, jobject, jlong revis
         TimelineCycles cycles;
         return readTimelineCycles(env, data, cycles) && g_core.setTimelineCycles(revision, std::move(cycles));
     });
+}
+
+JNIEXPORT jboolean BRIDGE(generateInbetween)(JNIEnv *, jobject, jlong revision, jlong layerId,
+                                            jint timeA, jint timeB, jint targetTime, jfloat t, jint strokeColor)
+{
+    return edit([&] {
+        return g_core.generateInbetween(revision, layerId, timeA, timeB, targetTime, t, Pixel(strokeColor));
+    });
+}
+
+JNIEXPORT jint BRIDGE(animationPropagateColor)(JNIEnv *, jobject, jlong revision, jlong layerId,
+                                              jint fromTime, jint toTime)
+{
+    int regions = -1;
+    return edit([&] {
+        regions = g_core.animationPropagateColor(revision, layerId, fromTime, toTime);
+        return true;
+    }) ? regions : -1;
 }
 
 JNIEXPORT jboolean BRIDGE(renderTimelineAt)(JNIEnv *env, jobject, jint time, jintArray pixels, jint width, jint height)

@@ -87,12 +87,12 @@ object FramesToLayersOps {
         animatable: Boolean,
         locked: Boolean,
     ): Plan {
-        val real = keyframeTimes.filter { it >= 0 }.toSortedSet()
+        val real = keyframeTimes.filterTo(mutableSetOf()) { it >= 0 }
         // 引擎一个关键帧都没有 ⇒ 这条轨道根本没东西可拆, 直接拒绝(空集也不能当"全拆")
         if (real.isEmpty()) return Plan.Refused(Reject.NO_FRAMES)
         // 空集 = 全部帧
-        val wanted = if (times.isEmpty()) real.toList() else times.filter { it >= 0 }.toSortedSet().toList()
-        val valid = wanted.filter { it in real }
+        val wanted = if (times.isEmpty()) real else times.filterTo(mutableSetOf()) { it in real }
+        val valid = wanted.sorted()
         if (valid.isEmpty()) return Plan.Refused(Reject.NO_FRAMES)
         if (valid.size > MAX_OUTPUT_LAYERS) return Plan.Refused(Reject.TOO_MANY, valid[MAX_OUTPUT_LAYERS])
         if (!animatable) return Plan.Refused(Reject.SOURCE_NOT_ANIMATABLE)
@@ -106,8 +106,7 @@ object FramesToLayersOps {
      * 补零是为了让图层面板里的名字**按字典序就是按帧序** —— 拆完一眼能对上,
      * 不用去数哪一层是第几帧。
      */
-    fun frameNumberLabel(time: Int): String =
-        if (time in 0..99) "%02d".format(time) else time.toString()
+    fun frameNumberLabel(time: Int): String = time.toString().padStart(2, '0')
 
     // ==================== 编排层的推进判据（2026-10-05 补） ====================
 

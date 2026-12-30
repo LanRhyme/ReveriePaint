@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.studio.StudioDocument
+import com.reverie.paint.studio.StudioState
+import com.reverie.paint.studio.TimelineEdit
+import com.reverie.paint.studio.timelineResult
+
+/** Capture mutable lists on the UI thread. Only an accepted worker edit may publish a result. */
+internal class DesktopTimelineCommand(input: TimelineEdit, private val source: StudioDocument) {
+    private val request = when (input) {
+        is TimelineEdit.Batch -> input.copy(times = input.times.toList())
+        is TimelineEdit.Cycles -> input.copy(cycles = input.cycles.toList())
+        is TimelineEdit.FramesToLayers -> input.copy(times = input.times.toList())
+        else -> input
+    }
+    private var regions = 0
+
+    val exclusive get() = request !is TimelineEdit.Seek
+    val selecting get() = (request as? TimelineEdit.Seek)?.layerId != null
+
+    fun run(document: StudioDocument?, revision: Long): Boolean {
+        // Successive seeks can share a queue. Destructive edits always require the captured document.
+        if (document == null || exclusive && source !== document) return false
+        return when (val edit = request) {
+            is TimelineEdit.Seek -> {
+                val index = edit.layerId?.let { id -> document.layers.indexOfFirst { it.id == id } }
+                (index == null || index >= 0) && Core.seekTimeline(edit.time) &&
+                    (index == null || Core.selectLayer(index))
+            }
+            is TimelineEdit.Key -> Core.editTimeline(
+                revision, edit.layerId, edit.action.code, edit.time, edit.value,
+            )
+            is TimelineEdit.Batch -> Core.editTimelineKeys(
+                revision, edit.layerId, edit.action.code, edit.times.toIntArray(), edit.value,
+            )
+            is TimelineEdit.Cycles -> Core.setTimelineCycles(revision, edit.cycles)
+            is TimelineEdit.Settings -> Core.setTimelineSettings(
+                revision, edit.fps, edit.first, edit.last, edit.custom,
+            )
+            is TimelineEdit.Inbetween -> Core.generateInbetween(
+                revision, edit.layerId, edit.timeA, edit.timeB, edit.targetTime, edit.t, edit.strokeColor,
+            )
+            is TimelineEdit.PropagateColor -> {
+                regions = Core.animationPropagateColor(revision, edit.layerId, edit.fromTime, edit.toTime)
+                regions >= 0
+            }
+            is TimelineEdit.FramesToLayers -> Core.framesToLayers(
+                revision, edit.layerId, edit.times, edit.groupName, edit::frameName,
+            )
+        }
+    }
+
+    fun applied(state: StudioState) {
+        if (request is TimelineEdit.Batch) state.animation.batchApplied(request)
+        state.timelineResult(request, regions)
+    }
+}

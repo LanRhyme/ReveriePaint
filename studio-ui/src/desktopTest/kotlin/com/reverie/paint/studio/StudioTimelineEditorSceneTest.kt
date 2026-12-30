@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.Key as InputKey
 import androidx.compose.ui.semantics.*
@@ -417,6 +418,97 @@ class StudioTimelineEditorSceneTest {
             panel.type("7")
             panel.activate(Res.string.common_apply)
             assertEquals(TimelineEdit.Cycles(listOf(AnimationCycle(6, 9, 2))), edits.single())
+        }
+    }
+
+    @Test fun heldDrawingOffersCustomInbetweenFramesWithTheForegroundColor() {
+        state.animation.timeline = timeline
+        state.color = Color(0xff713247)
+        editor(760, 480).use { panel ->
+            panel.activate(Res.string.timeline_frame_menu)
+            panel.activate(Res.string.timeline_inbetween)
+            panel.text(label(Res.string.timeline_inbetween_pair, 3, 9))
+            panel.text("50%")
+            panel.type("9")
+            panel.text(label(Res.string.timeline_inbetween_inside))
+            assertTrue(edits.isEmpty())
+            panel.type("4")
+            val slider = panel.control {
+                it.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.range == 1f..99f
+            }
+            assertTrue(slider.config[SemanticsActions.SetProgress].action?.invoke(25f) == true)
+            panel.settleDialog()
+            panel.text("25%")
+            val bounds = panel.text(label(Res.string.common_apply)).boundsInRoot
+            assertTrue(bounds.height > 10f && bounds.top > 0 && bounds.bottom < 480, bounds.toString())
+            panel.activate(Res.string.common_apply)
+            assertEquals(TimelineEdit.Inbetween(51, 2, 8, 3, .25f, 0xff713247.toInt()), edits.single())
+            assertSame(timeline, state.animation.timeline)
+        }
+    }
+
+    @Test fun adjacentKeysAskBeforeShiftingAndPropagateInEitherDirection() {
+        val track = RasterTrack(0, listOf(RasterKeyframe(2), RasterKeyframe(5), RasterKeyframe(6)))
+        state.animation.timeline = timeline.copy(tracks = listOf(track))
+        editor().use { panel ->
+            panel.activate(Res.string.timeline_frame_menu)
+            panel.activate(Res.string.timeline_inbetween)
+            panel.text(label(Res.string.timeline_inbetween_push, 7))
+            panel.activate(Res.string.cancel)
+            assertTrue(edits.isEmpty())
+            panel.activate(Res.string.timeline_frame_menu)
+            panel.activate(Res.string.timeline_propagate)
+            panel.text(label(Res.string.timeline_propagate_pair, 3, 6))
+            panel.activate(Res.string.common_apply)
+            assertEquals(TimelineEdit.PropagateColor(51, 2, 5), edits.single())
+            panel.activate(Res.string.timeline_frame_menu)
+            panel.activate(Res.string.timeline_propagate)
+            panel.activate(Res.string.timeline_color_next)
+            panel.text(label(Res.string.timeline_propagate_pair, 7, 6))
+            panel.activate(Res.string.common_apply)
+            assertEquals(TimelineEdit.PropagateColor(51, 6, 5), edits.last())
+        }
+    }
+
+    @Test fun conversionFromTheClipboardMenuOrMultiSelectUsesLocalizedUniqueNames() {
+        state.animation.timeline = timeline
+        val occupied = label(Res.string.timeline_to_layers_group, 1)
+        val other = state.document.layers[1].copy(name = occupied)
+        state.document = state.document.copy(layers = listOf(state.document.layers[0], other))
+        val unique = label(Res.string.timeline_to_layers_group, 2)
+        editor().use { panel ->
+            panel.activate(Res.string.timeline_frame_menu)
+            panel.activate(Res.string.timeline_to_layers)
+            panel.text(unique)
+            panel.activate(Res.string.common_apply)
+            val request = assertIs<TimelineEdit.FramesToLayers>(edits.single())
+            assertEquals(51L, request.layerId)
+            assertEquals(listOf(2, 8), request.times)
+            assertEquals(unique, request.groupName)
+            assertEquals(label(Res.string.timeline_to_layers_name, "02"), request.frameName("02"))
+            panel.activate(Res.string.timeline_multi)
+            panel.activate(Res.string.timeline_to_layers)
+            panel.text(label(Res.string.timeline_to_layers_name, "02"))
+            panel.activate(Res.string.common_apply)
+            assertEquals(request.copy(times = listOf(2)), edits.last())
+            panel.text(label(Res.string.timeline_selected, 1))
+            assertTrue(layers.isEmpty())
+        }
+    }
+
+    @Test fun anOversizedTrackCanStillConvertAnExplicitSubset() {
+        val track = RasterTrack(0, List(65) { RasterKeyframe(it) })
+        state.animation.timeline = timeline.copy(tracks = listOf(track))
+        editor().use { panel ->
+            panel.activate(Res.string.timeline_frame_menu)
+            panel.activate(Res.string.timeline_to_layers)
+            panel.text(label(Res.string.timeline_to_layers_limit, 64))
+            panel.activate(Res.string.cancel)
+            assertTrue(edits.isEmpty())
+            panel.activate(Res.string.timeline_multi)
+            panel.activate(Res.string.timeline_to_layers)
+            panel.activate(Res.string.common_apply)
+            assertEquals(listOf(5), assertIs<TimelineEdit.FramesToLayers>(edits.single()).times)
         }
     }
 }

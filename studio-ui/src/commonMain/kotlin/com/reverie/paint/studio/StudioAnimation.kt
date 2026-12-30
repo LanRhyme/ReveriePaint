@@ -18,6 +18,16 @@ sealed interface TimelineEdit {
     ) : TimelineEdit
     data class Settings(val fps: Int, val first: Int, val last: Int, val custom: Boolean) : TimelineEdit
     data class Cycles(val cycles: List<AnimationCycle>) : TimelineEdit
+    data class Inbetween(
+        val layerId: Long, val timeA: Int, val timeB: Int, val targetTime: Int = -1,
+        val t: Float = .5f, val strokeColor: Int = 0xff000000.toInt(),
+    ) : TimelineEdit
+    data class PropagateColor(val layerId: Long, val fromTime: Int, val toTime: Int) : TimelineEdit
+    data class FramesToLayers(
+        val layerId: Long, val times: List<Int>, val groupName: String, val frameTemplate: String,
+    ) : TimelineEdit {
+        fun frameName(number: String): String = frameTemplate.replace("%1\$s", number)
+    }
     data class Batch(
         val layerId: Long, val action: TimelineBatch, val times: List<Int>, val value: Int = 0,
     ) : TimelineEdit
@@ -123,7 +133,7 @@ private fun RasterTrack.vacantAtOrAfter(time: Int): Int? {
 }
 
 /** Resolve operations against the active drawing and the key that owns the current exposure. */
-internal class TimelineTools(private val document: StudioDocument, val timeline: RasterTimeline?) {
+internal class TimelineTools(val document: StudioDocument, val timeline: RasterTimeline?) {
     val layer = document.current
     val track = timeline?.tracks?.firstOrNull { it.layer == document.active }
     private val time = timeline?.current ?: 0
@@ -137,7 +147,7 @@ internal class TimelineTools(private val document: StudioDocument, val timeline:
         layer?.takeIf { editable }?.let { TimelineEdit.Key(it.id, action, time, value) }
 
     /** Predict the automatic bounds without copying the key list or mutating the snapshot. */
-    private fun fitsRange(target: Int, moving: Boolean = false, hold: Int? = null): Boolean {
+    fun fitsRange(target: Int, moving: Boolean = false, hold: Int? = null): Boolean {
         if (timeline == null || timeline.customRange) return true
         val removed = if (moving) exposure?.time else null
         val keys = track?.frames

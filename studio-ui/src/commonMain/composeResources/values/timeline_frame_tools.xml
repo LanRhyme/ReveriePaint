@@ -1,0 +1,23 @@
+<resources>
+    <string name="timeline_inbetween">Generate in-between</string>
+    <string name="timeline_inbetween_pair">Interpolate keyframes %1$d and %2$d with the foreground color.</string>
+    <string name="timeline_inbetween_inside">Choose an empty frame between these two keys.</string>
+    <string name="timeline_inbetween_progress">Progress toward the second drawing</string>
+    <string name="timeline_inbetween_push">Insert at frame %1$d and shift this track’s later keys forward one frame.</string>
+    <string name="timeline_inbetween_done">In-between created</string>
+    <string name="timeline_propagate">Propagate colors</string>
+    <string name="timeline_color_previous">Previous key</string>
+    <string name="timeline_color_next">Next key</string>
+    <string name="timeline_propagate_pair">Use colors from keyframe %1$d to fill closed regions on keyframe %2$d.</string>
+    <string name="timeline_propagate_hint">Every frame holding the target drawing will show the new colors.</string>
+    <string name="timeline_propagate_done">Filled %1$d regions</string>
+    <string name="timeline_propagate_none">No matching closed regions to fill</string>
+    <string name="timeline_unlock_alpha">Unlock transparency to interpolate or propagate colors.</string>
+    <string name="timeline_to_layers">Frames to layers</string>
+    <string name="timeline_to_layers_group">Frames to layers %1$d</string>
+    <string name="timeline_to_layers_name">Frame %1$s</string>
+    <string name="timeline_to_layers_count">Copy %2$d keyframes from “%1$s” to a new layer group. The source track stays intact.</string>
+    <string name="timeline_to_layers_limit">Select at most %1$d keyframes and convert them in batches.</string>
+    <string name="timeline_to_layers_depth">The new group would exceed the layer nesting limit.</string>
+    <string name="timeline_to_layers_done">Created %1$d layers from keyframes</string>
+</resources>

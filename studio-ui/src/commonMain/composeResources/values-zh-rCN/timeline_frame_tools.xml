@@ -1,0 +1,23 @@
+<resources>
+    <string name="timeline_inbetween">生成补间帧</string>
+    <string name="timeline_inbetween_pair">用前景色在关键帧 %1$d 和 %2$d 之间生成补间帧</string>
+    <string name="timeline_inbetween_inside">请选择两个关键帧之间的空位</string>
+    <string name="timeline_inbetween_progress">向后一幅画面过渡的比例</string>
+    <string name="timeline_inbetween_push">插入第 %1$d 帧，本轨道从这里起的关键帧顺延一帧</string>
+    <string name="timeline_inbetween_done">已生成补间帧</string>
+    <string name="timeline_propagate">从相邻帧传色</string>
+    <string name="timeline_color_previous">上一关键帧</string>
+    <string name="timeline_color_next">下一关键帧</string>
+    <string name="timeline_propagate_pair">用关键帧 %1$d 的颜色填充关键帧 %2$d 上的封闭区域</string>
+    <string name="timeline_propagate_hint">所有沿用目标关键帧的画面都会显示新颜色</string>
+    <string name="timeline_propagate_done">已填充 %1$d 个区域</string>
+    <string name="timeline_propagate_none">没有匹配的封闭区域可填充</string>
+    <string name="timeline_unlock_alpha">解锁透明度后可生成补间帧或传色</string>
+    <string name="timeline_to_layers">帧转图层</string>
+    <string name="timeline_to_layers_group">帧转图层 %1$d</string>
+    <string name="timeline_to_layers_name">帧 %1$s</string>
+    <string name="timeline_to_layers_count">把“%1$s”的 %2$d 个关键帧复制到新图层组，保留原轨道</string>
+    <string name="timeline_to_layers_limit">请分批转换，每次最多选择 %1$d 个关键帧</string>
+    <string name="timeline_to_layers_depth">新图层组将超出嵌套深度上限</string>
+    <string name="timeline_to_layers_done">已从关键帧创建 %1$d 个图层</string>
+</resources>

@@ -22,7 +22,7 @@
     <string name="timeline_interval_hint">第一个选中键不动，其余选中键排成等间隔，末帧保持不变喵</string>
     <string name="timeline_need_two">至少选两帧喵</string>
     <string name="timeline_batch_invalid">检查一下帧数，别让关键帧重叠喵</string>
-    <string name="timeline_frame_menu">帧剪贴板与时长</string>
+    <string name="timeline_frame_menu">帧操作喵</string>
     <string name="timeline_frame_target">%1$s · 目标第 %2$d 帧</string>
     <string name="timeline_cut">剪切</string>
     <string name="timeline_paste">粘贴</string>
