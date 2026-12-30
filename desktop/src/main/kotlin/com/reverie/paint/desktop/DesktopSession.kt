@@ -23,6 +23,10 @@ import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.OpenedDocument
 import com.reverie.paint.desktop.files.ProjectTimeline
+import com.reverie.paint.desktop.files.RevpPatternTransform
+import com.reverie.paint.desktop.files.checkAnimationAssets
+import com.reverie.paint.desktop.files.checkAnimationDuplicate
+import com.reverie.paint.desktop.files.checkAnimationPattern
 import com.reverie.paint.desktop.files.exportProjectTimeline
 import com.reverie.paint.desktop.files.exportStoryboardPdf
 import com.reverie.paint.desktop.files.readStoryboard
@@ -834,6 +838,16 @@ internal class DesktopSession(
     }
 
     private fun fail(cause: Throwable, exclusive: Boolean) {
+        // These preflights precede the edit. Keep the current history session and undo cursor intact.
+        if (cause is FileFailure &&
+            (cause.issue == FileError.ANIMATION_MASK || cause.issue == FileError.ANIMATION_PATTERN)
+        ) {
+            publish {
+                if (exclusive) state.busy = false
+                error = SessionError(fileMessage(cause.issue))
+            }
+            return
+        }
         val message = when (cause) {
             is SrtImportException -> SessionError(
                 when (cause.reason) {
@@ -1122,7 +1136,7 @@ internal class DesktopSession(
             else -> Res.string.engine_rejected
         }
         edit(command.exclusive, command.selecting, onAccepted = { command.applied(state) }, failure = failure) {
-            command.run(workerDocument, workerRevision)
+            command.run(workerDocument, workerRevision, workerTimeline != null)
         }
     }
 
@@ -1133,6 +1147,7 @@ internal class DesktopSession(
         submit(true) {
             if (workerDocument !== doc) throw FileFailure(FileError.CHANGED, null)
             val firstTrack = workerTimeline == null
+            if (firstTrack) checkAnimationAssets()
             val count = runTimelineTask { task ->
                 importTimelineFrames(inputs, workerRevision, layerId, time, fps, doc.width, doc.height, task)
             } ?: return@submit
@@ -1178,6 +1193,7 @@ internal class DesktopSession(
             if (workerDocument !== doc) throw FileFailure(FileError.CHANGED, null)
             val cues = readStoryboard(file, text)
             val firstTrack = workerTimeline == null
+            if (firstTrack) checkAnimationAssets()
             if (!Core.importStoryboard(workerRevision, name, cues)) {
                 publish {
                     state.busy = false
@@ -1609,6 +1625,7 @@ internal class DesktopSession(
                 val tile = change.tile
                 val pixels = IntArray(tile.width * tile.height)
                 tile.readPixels(pixels)
+                if (workerTimeline != null) checkAnimationPattern(i, tile.width, tile.height, pixels)
                 Core.setFillLayerPattern(i, tile.width, tile.height, pixels)
             }
             is LayerEdit.ColorLabel -> Core.setLayerColorLabel(i, change.label)
@@ -1860,17 +1877,28 @@ internal class DesktopSession(
         }
     }
 
-    fun crop(x: Int, y: Int, width: Int, height: Int) = edit(true) { Core.cropCanvas(x, y, width, height) }
+    fun crop(x: Int, y: Int, width: Int, height: Int) = edit(true) {
+        if (workerTimeline != null) RevpPatternTransform.Shift.check(-x, -y)
+        Core.cropCanvas(x, y, width, height)
+    }
 
     fun flipCanvas(horizontal: Boolean) = edit(exclusive = true, onAccepted = {
         state.viewport.clearMirror(horizontal)
         state.actions.canvasFlip(horizontal)
-    }) { Core.flipCanvas(horizontal) }
+    }) {
+        if (workerTimeline != null) {
+            (if (horizontal) RevpPatternTransform.FlipX else RevpPatternTransform.FlipY).check()
+        }
+        Core.flipCanvas(horizontal)
+    }
 
     fun resize(plan: Resize) = edit(true) {
         when (plan) {
             is Resize.Image -> Core.resizeImage(plan.width, plan.height, plan.nearest)
-            is Resize.Canvas -> Core.resizeCanvas(plan.width, plan.height, plan.x, plan.y)
+            is Resize.Canvas -> {
+                if (workerTimeline != null) RevpPatternTransform.Shift.check(plan.x, plan.y)
+                Core.resizeCanvas(plan.width, plan.height, plan.x, plan.y)
+            }
         }
     }
 
@@ -2107,6 +2135,7 @@ internal class DesktopSession(
 
     private fun duplicateLayer(index: Int): Boolean {
         val name = workerDocument?.layers?.getOrNull(index)?.name ?: return false
+        if (workerTimeline != null) checkAnimationDuplicate(index)
         return Core.duplicateLayer(index, "$name $copyLabel".take(Core.MAX_NAME_LENGTH))
     }
 
@@ -2127,7 +2156,13 @@ internal class DesktopSession(
             Command.Deselect -> Core.deselect()
             Command.AddLayer -> Core.addLayer(nextPaintName())
             Command.Duplicate -> duplicateLayer(Core.info().active)
-            Command.CanvasCW, Command.CanvasCCW -> Core.rotateCanvas(command == Command.CanvasCW)
+            Command.CanvasCW, Command.CanvasCCW -> {
+                val clockwise = command == Command.CanvasCW
+                if (workerTimeline != null) {
+                    (if (clockwise) RevpPatternTransform.Clockwise else RevpPatternTransform.Counterclockwise).check()
+                }
+                Core.rotateCanvas(clockwise)
+            }
             else -> false
         }
     }

@@ -7,11 +7,13 @@ import javax.imageio.stream.ImageInputStream
 internal class RevpMask(val pixels: IntArray, val defaultBlack: Boolean, val replaceable: Boolean)
 
 /** Android infers the device default from the PNG. Mark only the masks where that loses information. */
-internal fun needsRevpMaskDefault(pixels: IntArray, defaultBlack: Boolean): Boolean {
+internal fun needsRevpMaskDefault(
+    pixels: IntArray, defaultBlack: Boolean, invalid: FileError = FileError.REVP_MASK,
+): Boolean {
     var hasInk = false
     for (pixel in pixels) {
         val gray = pixel and 255
-        if (pixel != (0xff000000.toInt() or (gray * 0x010101))) fail(FileError.REVP_MASK)
+        if (pixel != (0xff000000.toInt() or (gray * 0x010101))) fail(invalid)
         if (gray != 255) hasInk = true
     }
     // A 1 × 1 PNG stands for a constant device in Android, including its padding.

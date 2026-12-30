@@ -1,0 +1,4 @@
+<resources>
+    <string name="timeline_mask_incompatible">动画要用 REVP 保存喵。请先在作品副本里把彩色或含透明像素的蒙版改成不透明的灰阶蒙版。</string>
+    <string name="timeline_pattern_limit">图案超出动画工程的 REVP 容量限制了喵。请换用更小的图案或减少图案图层。</string>
+</resources>

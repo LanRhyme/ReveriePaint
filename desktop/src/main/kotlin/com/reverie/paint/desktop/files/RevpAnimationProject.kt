@@ -34,7 +34,9 @@ private class AnimationTransfer(
     init {
         supported(project.document.layers.all { it.blendMode in Core.BLEND_MODES && it.node.revpCompatible })
         if (!project.document.canEdit(timeline)) fail(FileError.LIMIT)
-        task.report(0, total)
+        // Motion can animate static layers without a single raster key. In that case the
+        // complete layer transfer is the only progress unit. Keep the key count exact.
+        task.report(0, maxOf(1, total))
         writable = reader.read(data, task::checkActive)
         if (project.editable) for (track in timeline.tracks) {
             val key = timeline.exposureAt(track, timeline.current)
@@ -69,7 +71,7 @@ private class AnimationTransfer(
 
     fun finish() {
         valid(count == total && exposures.isEmpty())
-        task.checkActive()
+        if (total == 0) task.report(1, 1) else task.checkActive()
     }
 }
 
@@ -78,6 +80,7 @@ internal fun installAnimation(
 ): OpenedDocument {
     val upload = AnimationTransfer(zip, project, timeline, task)
     val data = upload.data
+    data.checkAnimationPatterns(task)
     val doc = data.document
     transfer(Core.replaceTimeline(
         doc.width, doc.height, doc.layerInfo(), data.pixels, doc.active, data.masks,

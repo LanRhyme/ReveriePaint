@@ -1,0 +1,4 @@
+<resources>
+    <string name="timeline_mask_incompatible">Animation requires REVP. Convert colored or translucent masks to opaque grayscale in a copy of the drawing first.</string>
+    <string name="timeline_pattern_limit">The pattern tiles exceed the REVP limit for animations. Use smaller tiles or fewer pattern layers.</string>
+</resources>

@@ -2,8 +2,11 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.desktop.files.checkAnimationAssets
 import com.reverie.paint.studio.StudioDocument
 import com.reverie.paint.studio.StudioState
+import com.reverie.paint.studio.TimelineAction
+import com.reverie.paint.studio.TimelineBatch
 import com.reverie.paint.studio.TimelineEdit
 import com.reverie.paint.studio.timelineAudioChanged
 import com.reverie.paint.studio.timelineResult
@@ -26,9 +29,17 @@ internal class DesktopTimelineCommand(input: TimelineEdit, private val source: S
     val exclusive get() = request !is TimelineEdit.Seek
     val selecting get() = (request as? TimelineEdit.Seek)?.layerId != null
 
-    fun run(document: StudioDocument?, revision: Long): Boolean {
+    private fun canStartTimeline() = when (request) {
+        is TimelineEdit.Key -> request.action == TimelineAction.Enable
+        is TimelineEdit.Batch -> request.action == TimelineBatch.Clear || request.action == TimelineBatch.Paste
+        is TimelineEdit.Motion -> request.keys.isNotEmpty()
+        else -> false
+    }
+
+    fun run(document: StudioDocument?, revision: Long, hasTimeline: Boolean): Boolean {
         // Successive seeks can share a queue. Destructive edits always require the captured document.
         if (document == null || exclusive && source !== document) return false
+        if (!hasTimeline && canStartTimeline()) checkAnimationAssets()
         return when (val edit = request) {
             is TimelineEdit.Seek -> {
                 val index = edit.layerId?.let { id -> document.layers.indexOfFirst { it.id == id } }

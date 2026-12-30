@@ -57,10 +57,24 @@ internal fun Element.readRevpPattern(): ByteArray? {
     return bytes
 }
 
-/** Only the Base64 payloads can extend the ordinary XML budget. */
-internal class RevpPatternWriter(private val patternPng: ((Int) -> ByteArray)?) {
+/** Count separately padded Base64 attributes without allocating their strings during an editor preflight. */
+class RevpPatternBudget {
     var encodedBytes = 0
         private set
+
+    fun tryAdd(pngBytes: Int): Boolean {
+        if (pngBytes !in 0..MAX_PATTERN_PNG_BYTES) return false
+        val encoded = (pngBytes + 2) / 3 * 4
+        if (encoded > MAX_ENCODED_PATTERN_BYTES - encodedBytes) return false
+        encodedBytes += encoded
+        return true
+    }
+}
+
+/** Only the Base64 payloads can extend the ordinary XML budget. */
+internal class RevpPatternWriter(private val patternPng: ((Int) -> ByteArray)?) {
+    private val budget = RevpPatternBudget()
+    val encodedBytes get() = budget.encodedBytes
 
     fun write(element: Element, node: LayerNode, index: Int) {
         node.generatorColor?.let { color ->
@@ -68,14 +82,10 @@ internal class RevpPatternWriter(private val patternPng: ((Int) -> ByteArray)?) 
             return
         }
         val bytes = patternPng?.invoke(index) ?: fail(ProjectIssue.FEATURES)
-        if (bytes.size > MAX_PATTERN_PNG_BYTES || bytes.size > (MAX_ENCODED_PATTERN_BYTES - encodedBytes) / 4 * 3) {
-            fail(ProjectIssue.LIMIT)
-        }
+        if (!budget.tryAdd(bytes.size)) fail(ProjectIssue.LIMIT)
         valid(bytes.revpPatternSize() == node.argument)
-        val encoded = Base64.encode(bytes)
-        encodedBytes += encoded.length
         element.setAttribute("color_argb", GENERATOR_WHITE)
-        element.setAttribute("pattern_png", encoded)
+        element.setAttribute("pattern_png", Base64.encode(bytes))
     }
 }
 

@@ -1,0 +1,4 @@
+<resources>
+    <string name="timeline_mask_incompatible">アニメーションの保存には REVP 形式が必要です。作品のコピーで、色や透明部分を含むマスクを不透明なグレースケールに変更してください。</string>
+    <string name="timeline_pattern_limit">パターンがアニメーション用の REVP 容量上限を超えています。パターンのサイズを小さくするか、パターンレイヤーを減らしてください。</string>
+</resources>

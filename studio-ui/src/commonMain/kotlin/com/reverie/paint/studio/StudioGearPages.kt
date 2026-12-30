@@ -92,7 +92,8 @@ internal fun StudioExportPage(
                         Text(stringResource(Res.string.flipbook_help), color = colors.text, fontSize = 13.sp)
                         Text(stringResource(Res.string.flipbook_format), color = colors.subText, fontSize = 11.sp)
                     } else {
-                        Text(stringResource(Res.string.timeline_project, timeline.tracks.size), color = colors.text)
+                        val tracks = remember(timeline) { timeline.animatedLayerCount() }
+                        Text(stringResource(Res.string.timeline_project, tracks), color = colors.text)
                         Text(
                             stringResource(Res.string.timeline_preview_export),
                             color = colors.subText, fontSize = 11.sp,

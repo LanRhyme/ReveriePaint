@@ -340,10 +340,48 @@ void DesktopRaster::markFull()
     appendOrCoalesce(m_dirty, {0, 0, m_current.width, m_current.height});
 }
 
+// REVP animations use Android's single-channel transparency masks. Store exactly the coverage
+// shown by the live projection. Leave untouched pixels, static ORA data and the undo device alone.
+static void storeAnimatedMaskCoverage(const Layer &before, Layer &after)
+{
+    if (!before.maskSelected || before.id != after.id || !before.mask || !after.mask ||
+        before.mask == after.mask) return;
+    const auto &source = *after.mask;
+    const int width = source.width(), height = source.height();
+    if (!before.mask->fits(width, height)) return;
+    std::shared_ptr<Raster> converted;
+    for (int top = 0; top < height; top += Raster::Side) {
+        for (int left = 0; left < width; left += Raster::Side) {
+            // Unchanged copy-on-write tiles share the same storage even on a large canvas.
+            if (source.span(left, top) == before.mask->span(left, top)) continue;
+            const int count = std::min(Raster::Side, width - left);
+            for (int y = top; y < std::min(height, top + Raster::Side); ++y) {
+                const auto *old = before.mask->span(left, y);
+                const auto *row = source.span(left, y);
+                for (int i = 0; i < count; ++i) {
+                    const Pixel pixel = row ? row[i] : 0;
+                    if (pixel == (old ? old[i] : 0)) continue;
+                    const Pixel gray = Layer::maskGray(pixel);
+                    if (gray == pixel) continue;
+                    if (!converted) {
+                        converted = std::make_shared<Raster>(source);
+                        row = source.span(left, y); // Copying a Krita device releases its cursor.
+                    }
+                    converted->setPixel(left + i, y, gray);
+                }
+            }
+        }
+    }
+    if (converted) after.mask = std::move(converted);
+}
+
 void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
 {
     // Refresh clone aliases and derived images before touching the old state or its history.
     if (!next.resolveNodes(true) || !next.updateTimelineRange()) throw std::logic_error("Invalid layer tree");
+    if (m_current.animation && next.animation) {
+        storeAnimatedMaskCoverage(m_current.layers[m_current.active], next.layers[next.active]);
+    }
     cost += m_current.timelineChangeCost(next);
     next.backgroundColor = solidBackground(next, m_current);
     for (const auto &layer : m_current.layers) {

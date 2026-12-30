@@ -1,0 +1,4 @@
+<resources>
+    <string name="timeline_mask_incompatible">動畫需要儲存為 REVP。請先在作品副本中將彩色或含透明像素的蒙版改為不透明的灰階蒙版。</string>
+    <string name="timeline_pattern_limit">圖案超出動畫專案的 REVP 容量限制。請使用較小的圖案或減少圖案圖層。</string>
+</resources>

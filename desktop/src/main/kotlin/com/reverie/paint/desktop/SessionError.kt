@@ -25,6 +25,8 @@ internal fun fileMessage(issue: FileError) = when (issue) {
     FileError.REVP_LIMIT -> Res.string.tree_revp_limit
     FileError.REVP_MASK -> Res.string.tree_revp_mask
     FileError.ANIMATION_REVP -> Res.string.timeline_revp_only
+    FileError.ANIMATION_MASK -> Res.string.timeline_mask_incompatible
+    FileError.ANIMATION_PATTERN -> Res.string.timeline_pattern_limit
     FileError.FEATURES -> Res.string.file_issue_features
     FileError.BRUSH_LIBRARY -> Res.string.brush_library_unavailable
     FileError.KRA_FEATURES -> Res.string.file_issue_kra_features

@@ -445,6 +445,15 @@ internal fun exportKra(
     Unit
 }
 
+internal fun DocumentInfo.revpMaskDefaults(argb: IntArray, animated: Boolean): Set<Int> = buildSet {
+    val issue = if (animated) FileError.ANIMATION_MASK else FileError.REVP_MASK
+    for ((index, layer) in layers.withIndex()) {
+        if (!layer.node.hasMask) continue
+        transfer(Core.readLayer(index, argb, mask = true))
+        if (needsRevpMaskDefault(argb, layer.node.maskDefaultBlack, issue)) add(index)
+    }
+}
+
 /** Returns whether any mask needs desktop metadata to retain its coverage outside the canvas. */
 internal fun writeProject(
     zip: ZipOutputStream, format: RasterFormat, info: DocumentInfo, metadata: RasterMetadata,
@@ -456,13 +465,7 @@ internal fun writeProject(
     val revp = format == RasterFormat.REVP
     // The manifest precedes the PNGs. Reuse the transfer buffer for the preflight and
     // read the paper last, since its verified white pixels are used by the first PNG.
-    val maskDefaults = buildSet {
-        if (revp) for ((index, layer) in info.layers.withIndex()) {
-            if (!layer.node.hasMask) continue
-            transfer(Core.readLayer(index, argb, mask = true))
-            if (needsRevpMaskDefault(argb, layer.node.maskDefaultBlack)) add(index)
-        }
-    }
+    val maskDefaults = if (revp) info.revpMaskDefaults(argb, timeline != null) else emptySet()
     val animatedBase = timeline?.tracks?.any { it.layer == 0 } == true
     val existingPaper = if (revp && !animatedBase && document.canUseRevpBackground()) {
         transfer(Core.readLayer(0, argb))
@@ -483,7 +486,7 @@ internal fun writeProject(
     } catch (cause: ProjectFormatException) {
         // REVP embeds tiles in its bounded XML. ORA streams them separately.
         if (revp && cause.issue == ProjectIssue.LIMIT && document.layers.any { it.node.kind == LayerKind.Pattern }) {
-            fail(FileError.REVP_LIMIT, cause)
+            fail(if (timeline == null) FileError.REVP_LIMIT else FileError.ANIMATION_PATTERN, cause)
         }
         throw cause
     }
@@ -531,13 +534,16 @@ private fun checkSelectionMask(mask: ByteArray, area: Int) {
     valid(mask.size == area && mask.any { it != 0.toByte() })
 }
 
-private fun patternBitmap(index: Int, info: DocumentInfo): BufferedImage {
+internal fun patternBitmap(index: Int, info: DocumentInfo): BufferedImage {
     val node = info.layers[index].node
     val tile = Core.fillLayerPattern(index) ?: fail(FileError.WRITE)
-    return BufferedImage(node.patternWidth, node.patternHeight, BufferedImage.TYPE_INT_ARGB).apply {
+    return patternBitmap(node.patternWidth, node.patternHeight, tile)
+}
+
+internal fun patternBitmap(width: Int, height: Int, tile: IntArray): BufferedImage =
+    BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB).apply {
         setRGB(0, 0, width, height, tile, 0, width)
     }
-}
 
 private fun ZipOutputStream.png(name: String, image: BufferedImage) {
     putNextEntry(ZipEntry(name))
