@@ -92,7 +92,7 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 
 | 场景 | Android 行为 | 桌面实际路径与差异 | 回归入口与建议验证 |
 |---|---|---|---|
-| 打开作品、从图像新建 | A core/PaintViewModelProjects.loadProject 识别 REVP、KRA、PSD 等，参考图随本地路径绑定 | S PaintingToolbar、D DesktopController.open、DesktopSession.open、files/DocumentFiles.load。支持 ORA、REVP、PNG、JPEG、静态 WebP、桌面版导出的 TIFF 和限定 PSD，先解码再安装。只有可安全写回的工程获得保存目标。图像或模板新建独立文稿 | files/DocumentFilesTest、DesktopSessionTest。打开损坏文件后核对原文稿，打开图片保存时检查原文件未变 |
+| 打开作品、从图像新建 | A core/PaintViewModelProjects.loadProject 识别 REVP、KRA、PSD 等，参考图随本地路径绑定 | S PaintingToolbar、D DesktopController.open、DesktopSession.open、files/DocumentFiles.load。支持 ORA、REVP、PNG、JPEG、静态 WebP、桌面版导出的 TIFF、限定分层 PSD 和静态绘画层 KRA，先解码再安装。只有可安全写回的工程获得保存目标。图像或模板新建独立文稿 | files/DocumentFilesTest、KraImportTest、DesktopSessionTest。打开损坏文件后核对原文稿，打开图片保存时检查原文件未变 |
 | 画布导入图像 | A core/ImageImportHelper 接系统图像入口 | S StudioGear、D Main 的 ImportLayerDialog、DesktopSession.importLayer。PNG、JPEG 及桌面导出的 WebP、TIFF 可按画布适配或裁切，保留当前文稿目标 | DesktopSessionTest.importLayerFitsOrClipsWithoutChangingTheSaveTarget，核对导入、撤销和保存 |
 | 保存、另存为 | A core/PaintViewModelProjects.saveProject 写 REVP，检查空间并记录失败阶段 | D DesktopController.save、DesktopSession.save、files/ProjectArchive。静态 REVP 可写扁平绘画、滤镜和填充层。普通绘画、纯色和已绘制填充层可各带一个直属透明度蒙版，要求不透明灰阶且扩边底色能还原，单像素限黑白。组、克隆层、不可保真的蒙版或图案须另存 ORA。Android 原档只读，桌面自产工程通过校验后可原位保存。导入源、恢复源及模板源受保护 | files/DocumentFilesTest、files/AuthorMetadataTest、files/RevpMaskImportTest、files/RevpMaskExportTest。核对另存、覆盖、外部修改和失败后原件字节。Android 真机交叉重开待验 |
 | 未保存就返回或退出 | A ui/painting/PaintingPage、core/PaintViewModelProjects 在离开时处理保存或放弃 | D DesktopController.guard、Main 的 SavePrompt。等待工作线程收尾，改动后提示，关闭返回提示时先保存再回主页，保存失败留在画布 | DesktopSessionTest。抬笔即退出、取消另存、模拟无权限、确认失败后仍可另存 |
@@ -1910,6 +1910,14 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 - 950 × 620 窗口打开 720 × 480 的 ORA，经文件选择器导入有损 WebP 图层，原图 260 × 180，独立透明通道，EXIF 方向 6。预览及导入结果为 180 × 260。分别在 Linux Xvfb、Wine64 中撤销、重做、保存、退出、重开。独立解包核对 Turn 层居中，46,691 个非透明像素，整块 RGBA 与源图校正方向后相同。原 Ink、Paper 层和输入文件保持不变。仅预览的早期探测停在模态窗口，完整操作复测正常退出。
 - 工作台与文件入口共用 canEditRasterSurface 判断。测试模拟 Krita 可用时的内置橡皮，验证纹理与笔尖真实入库，切换工具或预设后不回写当前工具。滤镜滑轨在点按释放或开始拖动时改值，切换参数取消旧手势。尚未加载真实 Krita 引擎。
 - Linux 桌面 333 项、共享界面 30 项通过。Wine64 用 Windows JVM 和 x64 DLL 运行同一批，362 项通过，DesktopReferenceStoreTest 有 1 项因符号链接不可用跳过。Wine64 的 JDK 字体路径有 JNI 检查警告。Android 编译、架构和翻译检查通过。记录 `/workspace/scratch/kmp7319/420570714/WebP-Brush-Filter-Checks.zip`，67 项校验通过。
+
+### Krita 静态分层导入（8cff64957、4ec17fd1b）
+
+- 对照主分支 `app/src/main/cpp/ReverieCoreIO.cpp` 的 `writeKraNodesXml` 和 `saveKra`。兼容固定的文档类型声明，禁止解析外部实体。共享读取器检查 ZIP 路径、瓦片边界、长度和默认像素，按原生 raw 或 LZF 解码 BGRA，恢复图层顺序、属性、活动层与分辨率。仅支持 v2、RGBA8、常见 sRGB 静态绘画层，ICC 仅核对描述，不进行完整色彩转换。超出画布的非默认像素、蒙版、组、矢量、动画等拒绝导入，不用预览图代替图层。
+- 文件、画廊与模板共用读取器。先验证再替换文档，损坏、缺失数据及 CRC 错误均有回归。首次保存需另存 ORA 或满足条件的 REVP，尚无 KRA 导出。
+- [Krita 上游样本版本](https://github.com/KDE/krita/tree/d2dc289dd16cae5493cdde6935c157ad784726e7) 的 7 份工程由实际编译的 document-core 读取。`jxl-multipage.kra`、`single_layer_no_channel_flags_transp_def_pixel.kra` 与 `Texture256x2568bitsrgb.kra` 共 6 层，独立 Python 解码逐像素核对 RGBA 一致。非透明全局背景、关键帧、分组矢量与旧版 1.3 工程 4 份均明确拒绝。样本路径及 blob ID 见归档，仓库不附二进制样本。
+- Linux Xvfb 和 Wine64 的 950×620 实窗直接打开三层样本，先后关闭顶部两层再恢复，Ctrl+S 另存 Flow.ora，关窗并重开。两端导出均保持 Page3、Page2、Page1 顺序、底层选中及 300 DPI，每层 RGBA 与独立解码结果相同，KRA 字节未变。Wine64 首次在 Temurin 17.0.21.1 的 C1 编译线程编译 `java.awt.EventQueue::coalesceEvent` 时出现访问异常（`jvm.dll+0x25fa86`），相同配置重跑完成。原生 Windows 稳定性仍待验证。
+- Linux 文档 372 项、桌面定向 81 项与 Android 文档主机 253 项通过。Wine64 Windows JVM 与 x64 DLL 按完整类执行 92 项，含 9 项 KRA 文档测试和桌面方法筛选之外的 2 项。Android 编译、架构与国际化检查通过。隔离归档 `4ec17fd1b/KRA-Import-Checks.zip` 共 165 项已回读核对 SHA-256。
 
 ### 仍需对齐的主分支流程
 
