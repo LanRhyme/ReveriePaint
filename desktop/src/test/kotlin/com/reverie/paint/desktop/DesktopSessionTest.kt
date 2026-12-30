@@ -83,6 +83,7 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.io.path.createTempDirectory
 import kotlin.test.*
 import top.reverienook.revo.ui.RevoStyle
@@ -128,7 +129,7 @@ class DesktopSessionTest {
                 state, "Layer", "Paper", "Copy",
                 DesktopClipboard { clipboard }, RecoveryStore(recoveryRoot), preferences.stampStore::mask,
                 creationStats = preferences.creationStats, brushAssets = preferences.brushAssets,
-                referenceStore = preferences.references,
+                referenceStore = preferences.references, autoSave = DesktopAutoSave(autoSaveTime::get),
             )
             controller = DesktopController(
                 session, preferences, WindowState(size = DpSize(1024.dp, 720.dp)),
@@ -5376,6 +5377,59 @@ class DesktopSessionTest {
         assertEquals(0, pixel(50, 400))
     }
 
+    private val autoSaveTime = AtomicLong()
+
+    private fun DesktopSession.advanceAutoSave(ms: Long = 60_000L) {
+        autoSaveTime.addAndGet(ms)
+        autoSaveTick()
+    }
+
+    @Test
+    fun autoSaveRetriesAfterPenUpWithoutWaitingForAnotherMinute() {
+        event {
+            state.autoSaveIntervalMinutes = 1
+            session.down(80f, 65f, 1f, StudioTool.Brush)
+            session.advanceAutoSave()
+            session.up()
+        }
+        edit {}
+        edit { advanceAutoSave(7_999) }
+        assertFalse(state.hasCheckpoint)
+        edit { advanceAutoSave(1) }
+        assertTrue(state.hasCheckpoint)
+        assertTrue(state.document.modified)
+        edit { advanceAutoSave() }
+        assertEquals(1, recoveryRoot.walkTopDown().count { it.extension == "ora" })
+    }
+
+    @Test
+    fun autoSaveIgnoresLayerSelectionButBacksUpLayerEditsBeforeThePeriodicInterval() {
+        edit {
+            state.autoSaveIntervalMinutes = 5
+            down(80f, 65f, 1f, StudioTool.Brush)
+            up()
+        }
+        edit { layer(LayerEdit.Select(1)) }
+        edit { advanceAutoSave() }
+        assertFalse(state.hasCheckpoint)
+        edit { layer(LayerEdit.Rename(0, "Renamed")) }
+        edit { advanceAutoSave(1_000) }
+        assertTrue(state.hasCheckpoint)
+        edit { layer(LayerEdit.Rename(0, "Next")) }
+        edit {
+            state.autoSaveEnabled = false
+            advanceAutoSave(300_000)
+        }
+        assertFalse(state.hasCheckpoint)
+        edit {
+            state.autoSaveEnabled = true
+            advanceAutoSave()
+        }
+        assertFalse(state.hasCheckpoint)
+        edit { advanceAutoSave(240_000) }
+        assertTrue(state.hasCheckpoint)
+    }
+
     @Test
     fun historyCapacityRefreshesTheCurrentListAndPersistsWithoutClosingTheCanvas() {
         event {
@@ -5388,7 +5442,7 @@ class DesktopSessionTest {
                 down(80f + index * 40f, 65f, 1f, StudioTool.Brush)
                 up()
             }
-            edit { autoSaveMinute() }
+            edit { advanceAutoSave() }
         }
         event { controller.recoveryCopies() }
         waitForIo()
@@ -5425,7 +5479,7 @@ class DesktopSessionTest {
                 down(80f + index * 40f, 65f, 1f, StudioTool.Brush)
                 up()
             }
-            edit { autoSaveMinute() }
+            edit { advanceAutoSave() }
         }
         event { controller.recoveryCopies() }
         waitForIo()
@@ -5496,7 +5550,7 @@ class DesktopSessionTest {
         event { controller.restoreHistory(dialog, dialog.snapshots.last()) }
         waitForIo()
         assertNull(session.error)
-        edit { autoSaveMinute() }
+        edit { advanceAutoSave() }
         assertTrue(state.hasCheckpoint)
         event { controller.recoveryCopies() }
         waitForIo()
@@ -5562,7 +5616,7 @@ class DesktopSessionTest {
         val expired = dialog.snapshots.last()
         for (x in listOf(160f, 200f)) {
             edit { down(x, 65f, 1f, StudioTool.Brush); up() }
-            edit { autoSaveMinute() }
+            edit { advanceAutoSave() }
         }
         assertFalse(expired.path.toFile().exists())
         val before = state.document
@@ -5698,7 +5752,7 @@ class DesktopSessionTest {
         assertEquals(ink, pixel(120, 65))
 
         // No intervening edit. The next timer tick must replace the removed checkpoint.
-        edit { autoSaveMinute() }
+        edit { advanceAutoSave() }
         assertTrue(state.hasCheckpoint)
         assertTrue(state.document.modified)
         val copy = recoveryRoot.walkTopDown().single { it.extension == "ora" }
@@ -5715,7 +5769,7 @@ class DesktopSessionTest {
             down(160f, 65f, 1f, StudioTool.Brush)
             up()
         }
-        edit { autoSaveMinute() }
+        edit { advanceAutoSave() }
         event { controller.clearRecoveryHistory(seen) }
         waitForIo()
         assertNotNull(session.error)
@@ -5771,7 +5825,7 @@ class DesktopSessionTest {
             session.down(180f, 100f, 1f, state.tool)
             session.move(400f, 100f, 1f)
             session.up()
-            session.autoSaveMinute()
+            session.advanceAutoSave()
         }
         waitForPreview { state.hasCheckpoint && pixel(32, 36) == Color.Blue.toArgb() }
         assertTrue(state.gradientDraft.active)

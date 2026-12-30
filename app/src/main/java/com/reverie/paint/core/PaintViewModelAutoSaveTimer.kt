@@ -75,26 +75,18 @@ internal fun PaintViewModel.checkAutoSave() {
     // 无感化门控: 引擎队列非空 (笔画/滤镜/撤销在途) 或刚抬笔不久时不触发,
     // 防止 saveRevp 的秒级序列化排在下一笔前面造成卡顿/撤销迟滞。
     if (pendingCoreOps.get() > 0) return
-    val sinceStrokeEnd = android.os.SystemClock.elapsedRealtime() - lastStrokeEndElapsedMs
-    if (lastStrokeEndElapsedMs != 0L && sinceStrokeEnd < 4_000L) return
-
     val now = android.os.SystemClock.elapsedRealtime()
-    val intervalMs = autoSaveIntervalMinutes * 60 * 1000L
+    val sinceStrokeEnd = now - lastStrokeEndElapsedMs
+    if (lastStrokeEndElapsedMs != 0L && sinceStrokeEnd < 4_000L) return
     if (lastAutoSaveTimeMs == 0L) {
         lastAutoSaveTimeMs = now
         return
     }
 
-    val timeElapsed = now - lastAutoSaveTimeMs >= intervalMs
-    val strokeThresholdReached = (strokesSinceLastAutoSave >= 60 || hasPendingMajorOp) && (now - lastAutoSaveTimeMs >= 60_000L)
-
-    if (timeElapsed && sinceStrokeEnd >= 8_000L) {
-        // 定期兜底自动保存 (默认 5 分钟，带轻量 Toast 提示，抬笔空闲 8 秒后静默触发)
-        autoSaveProject(isPeriodic = true)
-    } else if (strokeThresholdReached && sinceStrokeEnd >= 15_000L) {
-        // 笔画或重大操作触发的空闲静默快照 (用户完全停笔休息 15 秒后触发，避免刚想画下一笔时撞上序列化)
-        autoSaveProject(isPeriodic = false)
-    }
+    val trigger = autoSaveTrigger(
+        now - lastAutoSaveTimeMs, sinceStrokeEnd, autoSaveIntervalMinutes, strokesSinceLastAutoSave, hasPendingMajorOp,
+    ) ?: return
+    autoSaveProject(isPeriodic = trigger == AutoSaveTrigger.Periodic)
 }
 
 internal fun PaintViewModel.onAppBackgrounded() {

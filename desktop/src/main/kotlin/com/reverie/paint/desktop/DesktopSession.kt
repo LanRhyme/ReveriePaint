@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import com.reverie.paint.model.AutoSaveTrigger
 import com.reverie.paint.model.GradientHandleId
 import com.reverie.paint.model.SELECTION_FEATHER_PX
 import com.reverie.paint.model.SELECTION_STEP_PX
@@ -67,6 +68,7 @@ internal class DesktopSession(
     private val initialBrushPending: Boolean = false,
     fontStore: DesktopFontStore? = null,
     referenceStore: DesktopReferenceStore? = null,
+    private val autoSave: DesktopAutoSave = DesktopAutoSave(),
     private val rememberFile: (File) -> Unit = {},
 ) : CanvasInput, AutoCloseable {
     private val engine = ScheduledThreadPoolExecutor(1) { task ->
@@ -109,7 +111,6 @@ internal class DesktopSession(
     private var savedVersion: DesktopProjectStats.Version? = null
     private var savedFile: FileVersion? = null
     private var checkpointVersion: DesktopProjectStats.Version? = null
-    private var checkpointMinutes = 0
     private var recoveredFile: File? = null
     private var templateSource: File? = null
     private var recoveryWarning = false
@@ -238,23 +239,28 @@ internal class DesktopSession(
             previews.render(source, settings?.copy(preset = settings.preset.copy(filename = source)))
         }
         state.mixing.dispatch = DesktopMixing(engine, ::publish) { fail(it, false) }
-        engine.scheduleWithFixedDelay({ if (workerDocument != null) stats.tick() }, 1, 1, TimeUnit.SECONDS)
+        engine.scheduleWithFixedDelay({
+            if (workerDocument != null) stats.tick()
+            if (workerDocument?.modified == true && stats.version(workerRevision) != checkpointVersion) {
+                publish { autoSaveTick() }
+            }
+        }, 1, 1, TimeUnit.SECONDS)
         engine.scheduleWithFixedDelay({ creationStats?.flush() }, 30, 30, TimeUnit.SECONDS)
-        engine.scheduleWithFixedDelay(::autoSaveMinute, 60, 60, TimeUnit.SECONDS)
     }
 
-    /** Queue alongside input, never read the native document from the timer caller. */
-    internal fun autoSaveMinute() {
-        if (engine.isShutdown) return
+    /** Check UI gestures on the event thread, then queue behind any pending pen-up or document edit. */
+    internal fun autoSaveTick() {
+        if (disposed || state.busy || drawing || state.quickShape.active || state.layerOpacity.dragging) return
         engine.execute {
-            if (workerDocument == null || !state.autoSaveEnabled) {
-                checkpointMinutes = 0
-            } else if (++checkpointMinutes >= state.autoSaveIntervalMinutes) {
-                val draft = workerGradient
-                if (inStroke && draft == null) return@execute
-                checkpointMinutes = 0
-                if (draft == null) checkpoint() else draft.checkpointCommittedLayers()
+            if (!state.autoSaveEnabled) {
+                autoSave.reset()
+                return@execute
             }
+            if (workerDocument?.modified != true || stats.version(workerRevision) == checkpointVersion) return@execute
+            val draft = workerGradient
+            if (inStroke && draft == null) return@execute
+            val trigger = autoSave.due(state.autoSaveIntervalMinutes) ?: return@execute
+            if (draft == null) checkpoint(trigger) else draft.checkpointCommittedLayers(trigger)
         }
     }
 
@@ -264,15 +270,17 @@ internal class DesktopSession(
         publish { error = SessionError(Res.string.recovery_failed, cause) }
     }
 
-    private fun checkpoint() {
+    private fun checkpoint(trigger: AutoSaveTrigger) {
         try {
             val version = stats.version(Core.info().revision)
             if (checkpointVersion == version || version == savedVersion) return
             recovery.checkpoint(stats.snapshot(), state.autoSaveMaxSnapshots)
             checkpointVersion = version
             recoveryWarning = false
-            publish { state.checkpointSaved() }
+            autoSave.reset()
+            publish { state.checkpointSaved(periodic = trigger == AutoSaveTrigger.Periodic) }
         } catch (failure: Exception) {
+            autoSave.failed()
             warnRecovery(failure)
         }
     }
@@ -640,11 +648,14 @@ internal class DesktopSession(
     private fun refresh(reset: Boolean = false, stroke: Boolean = false, done: (DocumentInfo) -> Unit = {}) {
         if (reset) {
             Core.setUndoLimit(state.maxUndoSteps)
-            checkpointMinutes = 0
+            autoSave.reset()
             prepareLibrary()
         }
         val info = Core.info()
-        if (!reset) stats.changed(info.revision, stroke)
+        if (!reset && info.revision != workerRevision) {
+            stats.changed(info.revision, stroke)
+            autoSave.changed(stroke)
+        }
         val version = stats.version(info.revision)
         val doc = snapshot(info, version, reset, stroke)
         val selectionRevision = Core.selectionRevision()
@@ -954,6 +965,7 @@ internal class DesktopSession(
                 creationStats?.flush()
                 clearRecovery(includeRestored = true)
                 savedVersion = stats.version(Core.info().revision)
+                autoSave.reset()
                 refresh { info ->
                     recovered = false
                     source = file
@@ -2232,13 +2244,13 @@ internal class DesktopSession(
 
         // Drafts may stay open for hours. Archive the committed layers only, then restore the
         // preview on the same engine turn, without publishing the intermediate projection.
-        fun checkpointCommittedLayers() = guarded {
+        fun checkpointCommittedLayers(trigger: AutoSaveTrigger) = guarded {
             val preview = applied ?: return@guarded
             if (workerDocument?.modified != true) return@guarded
             Core.cancelStroke()
             applied = null
             inStroke = false
-            checkpoint()
+            checkpoint(trigger)
             apply(preview)
         }
 

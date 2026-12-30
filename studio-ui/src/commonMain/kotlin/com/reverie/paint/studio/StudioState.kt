@@ -555,9 +555,9 @@ class StudioState {
     var autoSaveToastEnabled by mutableStateOf(true)
     internal val autoSaveNotices = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
-    fun checkpointSaved() {
+    fun checkpointSaved(periodic: Boolean = true) {
         hasCheckpoint = true
-        if (autoSaveToastEnabled) autoSaveNotices.tryEmit(Unit)
+        if (periodic && autoSaveToastEnabled) autoSaveNotices.tryEmit(Unit)
     }
 
     var accent by mutableStateOf(paletteColor(DEFAULT_ACCENT_HEX))
