@@ -1,0 +1,16 @@
+<resources>
+    <string name="layer_tag_vector_prefix">Vector · </string>
+    <string name="vector_ink_draw">Draw</string>
+    <string name="vector_ink_trim">Trim</string>
+    <string name="vector_ink_join">Join</string>
+    <string name="vector_ink_widen">Thicken</string>
+    <string name="vector_ink_narrow">Thin</string>
+    <string name="vector_ink_join_hint">Drag between two endpoints of the same color and opacity</string>
+    <string name="vector_ink_miss">No line here on this layer</string>
+    <string name="vector_ink_failed">Could not edit the vector layer</string>
+    <string name="vector_ink_rasterize">Rasterize this vector layer first in layer details</string>
+    <string name="vector_ink_rasterize_all">Rasterize the vector layers first to use this operation</string>
+    <string name="vector_ink_selection">Deselect before editing vector lines</string>
+    <string name="layer_vector_rasterize">Rasterize Vector Layer</string>
+    <string name="layer_vector_rasterize_desc">Convert the lines to pixels? You can undo this change to edit the lines again.</string>
+</resources>

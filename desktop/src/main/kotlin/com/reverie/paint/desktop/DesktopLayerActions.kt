@@ -21,7 +21,7 @@ internal fun DesktopSession.runLayerRowAction(id: Long, action: LayerRowAction) 
     val wasCurrent = index == doc.active
     if (action == LayerRowAction.Solo && !doc.canSolo(index, view)) return
     if (action == LayerRowAction.Clear) {
-        // Clear the touched plane without selecting it or clipping the operation to the canvas selection.
+        // Raster rows clear the touched plane. A vector row must already be focused and respects the selection.
         if (doc.canClearFromDrawer(index)) layer(LayerEdit.Action(index, id, Command.Clear))
         return
     }

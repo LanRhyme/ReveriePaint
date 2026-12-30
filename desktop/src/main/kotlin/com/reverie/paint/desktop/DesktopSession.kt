@@ -13,6 +13,8 @@ import com.reverie.paint.model.SELECTION_FEATHER_PX
 import com.reverie.paint.model.SELECTION_STEP_PX
 import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.model.selectionSmoothingStep
+import com.reverie.paint.desktop.core.DesktopInkEdits
+import com.reverie.paint.desktop.core.DesktopInkEdits.Result as InkResult
 import com.reverie.paint.desktop.core.DesktopNativeLibrary
 import com.reverie.paint.desktop.core.DocumentInfo
 import com.reverie.paint.desktop.core.PanelNames
@@ -1529,6 +1531,22 @@ internal class DesktopSession(
         }
         val action = (change as? LayerEdit.Action)?.command
         val node = (change as? LayerEdit.Node)?.action
+        if (layer.targetsVector && change is LayerEdit.Action &&
+            (action == Command.Clear || action == Command.FlipLayerH || action == Command.FlipLayerV)
+        ) {
+            if (change.index != original.active || change.layerId != id || !state.available(change.command)) return
+            val selection = publishedSelectionRevision
+            edit(exclusive = true, onAccepted = { changed ->
+                if (changed && action == Command.Clear) state.actions.layerCleared(mask = false)
+            }) {
+                if (workerDocument != original || selection != Core.selectionRevision()) return@edit true
+                val result = if (action == Command.Clear) DesktopInkEdits.clear(id)
+                    else DesktopInkEdits.flip(id, horizontal = action == Command.FlipLayerH)
+                if (result == InkResult.Empty && original.selection != null) publish { state.actions.emptyEraseSelection() }
+                result != InkResult.Rejected
+            }
+            return
+        }
         if (layer.node.maskSelected && (change is LayerEdit.Pattern || node == NodeAction.SetFill)) return
         if (change is LayerEdit.Pattern &&
             (change.layerId != id || original.active != change.index || !layer.node.fill)
@@ -1582,7 +1600,14 @@ internal class DesktopSession(
         }
         val targetId = targetIndex?.let { snapshot.getOrNull(it)?.id ?: return }
         var selectionResult: Int? = null
-        edit(selecting = change is LayerEdit.Select, onAccepted = {
+        edit(selecting = change is LayerEdit.Select, onAccepted = { changed ->
+            if (changed && (node == NodeAction.AddVector || node == NodeAction.AddVectorAbove) &&
+                state.document.current?.targetsVector == true
+            ) {
+                state.vectorInkMode = StudioVectorInkMode.Draw
+                state.tool = StudioTool.Brush
+                if (state.brushEraseMode) state.toggleBrushEraseMode()
+            }
             selectionResult?.let { state.actions.selectedFromLayer(it, state.document.selection != null) }
         }) {
             val current = workerDocument?.layers ?: return@edit true
@@ -1773,8 +1798,13 @@ internal class DesktopSession(
                 publish { state.busy = false }
                 return@submit
             }
-            if (!Core.copySelectionToNewLayer(cut, name ?: nextPaintName())) {
-                val empty = Core.transformBounds(intArrayOf(original.active), TransformSelection.Cut.code) == null
+            val host = original.current
+            val title = name ?: nextPaintName()
+            val vectorResult = if (host?.targetsVector == true) DesktopInkEdits.selection(host.id, title, cut) else null
+            val applied = if (vectorResult == null) Core.copySelectionToNewLayer(cut, title) else vectorResult == InkResult.Applied
+            if (!applied) {
+                val empty = if (vectorResult != null) vectorResult == InkResult.Empty
+                    else Core.transformBounds(intArrayOf(original.active), TransformSelection.Cut.code) == null
                 publish {
                     state.busy = false
                     if (empty) state.actions.emptySelection() else error = SessionError(Res.string.engine_rejected)
@@ -2045,7 +2075,8 @@ internal class DesktopSession(
                 }
             }
             Command.Rasterize -> {
-                if (state.available(command)) layer(LayerEdit.Node(state.document.active, NodeAction.Rasterize))
+                if (state.document.current?.targetsVector == true) state.requestVectorRasterization()
+                else if (state.available(command)) layer(LayerEdit.Node(state.document.active, NodeAction.Rasterize))
             }
             Command.SelectAll, Command.LayerToSelection -> {
                 if (!state.available(command)) return
@@ -2108,12 +2139,17 @@ internal class DesktopSession(
             Command.EraseSelection -> {
                 if (!state.available(command)) return
                 val target = PixelTarget(state.document.current, publishedSelectionRevision)
-                edit {
+                val vector = state.document.current?.targetsVector == true
+                edit(exclusive = vector) {
                     // Never turn a stale erase-selection request into a whole-layer clear.
                     val doc = workerDocument ?: return@edit true
                     // Undoing a rasterization keeps the row ID and selection but restores a fill layer.
-                    if (!target.matches(doc) || doc.selection == null || doc.current?.supportsPaint != true) {
-                        return@edit true
+                    if (!target.matches(doc) || !doc.canEraseSelection || doc.current?.targetsVector != vector) return@edit true
+                    val host = doc.current ?: return@edit true
+                    if (host.targetsVector) {
+                        val result = DesktopInkEdits.selection(host.id, null, cut = true)
+                        if (result == InkResult.Empty) publish { state.actions.emptyEraseSelection() }
+                        return@edit result != InkResult.Rejected
                     }
                     if (Core.transformBounds(intArrayOf(doc.active), TransformSelection.Cut.code) == null) {
                         publish { state.actions.emptyEraseSelection() }
@@ -2425,8 +2461,14 @@ internal class DesktopSession(
         }
         val paint = tool == StudioTool.Brush
         val freehand = tool.freehand
-        val stamp = if (paint) state.stamps.current else null
-        val preset = if (freehand) state.presetFor(tool) else null
+        val vector = doc.current?.takeIf { it.targetsVector }?.let { layer ->
+            val erase = strokeTool == StudioTool.Eraser
+            val mode = if (erase) StudioVectorInkMode.Draw else state.vectorInkMode
+            DesktopVectorStroke(layer.id, ink, size, mode.radius(size, density, state.viewport.scale), mode, erase)
+        }
+        val needsTip = vector?.drawing != false
+        val stamp = if (paint && needsTip) state.stamps.current else null
+        val preset = if (freehand && needsTip) state.presetFor(tool) else null
         val flow = state.builtinFlowFor(tool)
         val auto = if (paint && stamp == null && state.tip == BrushTip.Krita) state.autoTip else null
         val mask = stamp?.let { tipMask(it.id) }
@@ -2448,19 +2490,25 @@ internal class DesktopSession(
         val initialX = samples.x
         val initialY = samples.y
         val guide = state.guides.resolve(doc.width, doc.height)
-        val lock = if ((freehand || tool == StudioTool.Line) &&
+        // A path has one centerline. Never bake mirrored copies into an unrelated editable line,
+        // or serialize a Krita dab stream which the portable backend cannot replay independently.
+        if (vector?.drawing == true && (preset != null || guide.symmetryTransforms(doc.width, doc.height) != null)) {
+            state.actions.vectorInkFailed()
+            return
+        }
+        val lock = if (needsTip && (freehand || tool == StudioTool.Line) &&
             AssistedDrawingGeometry.isDirectionalAssistActive(guide)
         ) LinearGuideStroke(
             guide, Point2D(initialX, initialY), doc.width, doc.height, state.viewport.scale / density,
         ) else null
-        val clock = preset?.let {
-            DesktopStrokeClock(time, it.dynamics.airbrushIntervalMs, initialX, initialY, initialPressure)
-        }
-        val next = Stroke(strokeTool, lock, clock, state.strokeSurface(tool))
+        val clock = if (vector != null || preset != null) {
+            DesktopStrokeClock(time, preset?.dynamics?.airbrushIntervalMs ?: 0, initialX, initialY, initialPressure)
+        } else null
+        val next = Stroke(strokeTool, lock, clock, state.strokeSurface(tool), vector)
         stroke = next
         if (freehand) state.panelEvasion.begin(x, y, initialPressure, density, size, preset, guide)
         val settings = state.quickShapeOptions
-        if (strokeTool == StudioTool.Brush && settings.enabled && (clock?.intervalMs ?: 0) <= 0 &&
+        if (vector == null && strokeTool == StudioTool.Brush && settings.enabled && (clock?.intervalMs ?: 0) <= 0 &&
             (stamp != null || preset != null || state.tip != BrushTip.Spray) &&
             QuickShapeAssistPolicy.isQuickShapeAllowed(guide)
         ) {
@@ -2838,6 +2886,7 @@ internal class DesktopSession(
         lock: LinearGuideStroke? = null,
         private val clock: DesktopStrokeClock? = null,
         private val surface: RasterSurface? = null,
+        private val vector: DesktopVectorStroke? = null,
     ) : Runnable {
         private val secondary = state.secondaryColor.toArgb()
         private val guided = lock?.let { LinearGuideStroke.Buffered(it, ::acceptSample) }
@@ -2875,7 +2924,8 @@ internal class DesktopSession(
 
         fun open(x: Float, y: Float, pressure: Float, start: BrushStart) = guarded {
             opener = start
-            opened(start.open(x, y, pressure))
+            if (vector != null) check(vector.start(x, y, pressure))
+            opened(vector?.drawing == false || start.open(x, y, pressure))
         }
 
         fun begin(
@@ -2982,7 +3032,7 @@ internal class DesktopSession(
                 pending = old
                 count.also { count = 0 }
             }
-            check(Core.moveStroke(working, samples, workingTimes))
+            check(vector?.move(working, samples, workingTimes) ?: Core.moveStroke(working, samples, workingTimes))
             return true
         }
 
@@ -3003,7 +3053,7 @@ internal class DesktopSession(
                         timer.cancel(false)
                     }
                 }
-                fail(failure, false)
+                if (vector != null) publish { state.actions.vectorInkFailed() } else fail(failure, false)
                 refresh(stroke = restored)
             }
         }
@@ -3031,7 +3081,8 @@ internal class DesktopSession(
                         }
                     } else if (cancel) Core.cancelStroke() else {
                         drain()
-                        check(Core.endStroke())
+                        if (vector == null) check(Core.endStroke())
+                        else if (!vector.finish()) publish { state.actions.vectorInkMiss(vector.joining) }
                     }
                     inStroke = false
                     refresh(stroke = replay != null || !cancel, strokeTargets = strokeTargets)

@@ -1,0 +1,16 @@
+<resources>
+    <string name="layer_tag_vector_prefix">矢量 · </string>
+    <string name="vector_ink_draw">画线</string>
+    <string name="vector_ink_trim">擦到交点</string>
+    <string name="vector_ink_join">连线</string>
+    <string name="vector_ink_widen">加粗</string>
+    <string name="vector_ink_narrow">变细</string>
+    <string name="vector_ink_join_hint">从一个端点拖到另一个，颜色和不透明度要一样喵</string>
+    <string name="vector_ink_miss">这层的这个位置没有能调的线条喵</string>
+    <string name="vector_ink_failed">没法编辑矢量图层喵</string>
+    <string name="vector_ink_rasterize">先在图层详情里把这个矢量图层栅格化喵</string>
+    <string name="vector_ink_rasterize_all">先把画布上的矢量图层栅格化再操作喵</string>
+    <string name="vector_ink_selection">先取消选区再改矢量线条喵</string>
+    <string name="layer_vector_rasterize">栅格化矢量图层</string>
+    <string name="layer_vector_rasterize_desc">要把矢量线条转成像素吗？撤销后就能继续编辑线条喵。</string>
+</resources>

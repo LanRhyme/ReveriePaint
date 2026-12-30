@@ -42,10 +42,17 @@ fun StudioState.canDraw(erase: Boolean = false, tool: StudioTool? = null): Boole
         actions.show(Res.string.timeline_before_first, Res.drawable.ic_clock)
         return false
     }
-    if (document.editable && !(erase && layer.targetAlphaLocked)) return true
     // Use the actual input tool. A pending shape can commit while another tool is selected.
     val liquify = tool == StudioTool.Liquify && !erase
-    if (liquify) document.forEachLiquifyTarget(markedLayerIds) { return true }
+    if (layer.targetsVector) {
+        if (document.canDrawVector) return canStartVectorInk(tool, erase)
+    } else if (liquify) {
+        if (document.includesVectorTarget(markedLayerIds)) {
+            actions.vectorInkRasterize(all = true)
+            return false
+        }
+        document.forEachLiquifyTarget(markedLayerIds) { return true }
+    } else if (document.editable && !(erase && layer.targetAlphaLocked)) return true
     val node = layer.node
     when {
         node.hasText && !node.maskSelected ->
@@ -75,7 +82,7 @@ internal fun StudioDocument.sameLayerMembership(other: StudioDocument): Boolean 
 }
 
 /** Android includes the active row even if it was unmarked. The desktop stores children before parents. */
-private inline fun StudioDocument.forEachPaintBranch(marked: Set<Long>, visit: (Int) -> Unit) {
+private inline fun StudioDocument.forEachPaintBranch(marked: Set<Long>, visit: (Int, Boolean) -> Unit) {
     if (active !in layers.indices) return
     var index = if (marked.isEmpty()) active else layers.lastIndex
     while (index >= 0) {
@@ -85,16 +92,25 @@ private inline fun StudioDocument.forEachPaintBranch(marked: Set<Long>, visit: (
             continue
         }
         // A selected group mask is one target. It never implicitly marks the group's children.
-        val first = if (layer.node.maskSelected) index else firstChildOrSelf(index)
-        for (i in index downTo first) visit(i)
+        val mask = layer.node.maskSelected
+        val first = if (mask) index else firstChildOrSelf(index)
+        for (i in index downTo first) visit(i, mask)
         if (marked.isEmpty()) return
         index = first - 1
     }
 }
 
+/** Never move only the paint in a mixed branch. A directly selected mask is an independent target. */
+internal fun StudioDocument.includesVectorTarget(marked: Set<Long>): Boolean {
+    forEachPaintBranch(marked) { index, mask ->
+        if (!mask && layers[index].node.vector) return true
+    }
+    return false
+}
+
 /** The engine preserves alpha per host. Only the active row can contribute a mask instead of its paint. */
 private inline fun StudioDocument.forEachLiquifyTarget(marked: Set<Long>, visit: (Int) -> Unit) {
-    forEachPaintBranch(marked) { index ->
+    forEachPaintBranch(marked) { index, _ ->
         val layer = layers[index]
         val allowed = if (index == active) editable else layer.supportsPixelActions && canEdit(index)
         if (allowed) visit(index)
@@ -102,6 +118,7 @@ private inline fun StudioDocument.forEachLiquifyTarget(marked: Set<Long>, visit:
 }
 
 fun StudioDocument.liquifyTargets(marked: Set<Long>): List<Int> = buildList {
+    if (includesVectorTarget(marked)) return@buildList
     forEachLiquifyTarget(marked) { add(it) }
     reverse()
 }
@@ -127,8 +144,9 @@ private fun StudioState.paintTargets(transform: Boolean): List<Int> {
     val targets = mutableListOf<Int>()
     var filterCandidates = 0
     var adjustment: Int? = null
-    doc.forEachPaintBranch(marked) { i ->
+    doc.forEachPaintBranch(marked) { i, mask ->
         val child = doc.layers[i]
+        if (!mask && child.node.vector) return emptyList()
         // Android switches to the settings editor only for a single target. A mixed selection
         // must never rewrite the effect, even if its other layers have no editable pixels here.
         if (!transform && filterCandidates < 2 && !child.node.group && !child.isBackground &&
@@ -211,7 +229,9 @@ internal fun StudioDocument.canApplyMask(index: Int, timeline: RasterTimeline? =
 /** A new sibling can read locked paint without writing to the protected layer. */
 internal fun StudioDocument.canCopySelectionToNewLayer(): Boolean {
     val layer = current ?: return false
-    if (selection == null || !layer.supportsPixelActions) return false
+    if (selection == null) return false
+    if (layer.targetsVector) return canDrawVector
+    if (!layer.supportsPixelActions) return false
     if (!layer.locked) return canEdit(active)
     if (!layer.supportsPaint || !layer.visible) return false
     val group = parent(active)
@@ -333,7 +353,7 @@ fun StudioDocument.canRasterize(index: Int, timeline: RasterTimeline? = null): B
         val layer = layers[i]
         if (animatedSource(i, timeline)) return false
         if (!layer.visible || layer.locked || layer.isBackground) i = firstChildOrSelf(i)
-        else if (layer.node.hasText || layer.node.stroke != null) return false
+        else if (layer.node.hasText || layer.node.stroke != null || layer.node.vector) return false
         i--
     }
     return true
@@ -378,7 +398,8 @@ internal fun StudioDocument.canFlatten(index: Int, timeline: RasterTimeline? = n
     return layers.indices.none { i ->
         val node = layers[i].node
         if (i in children) {
-            layers[i].locked || node.maskLocked || node.hasText || node.panelJson != null || animatedSource(i, timeline)
+            layers[i].locked || node.maskLocked || node.hasText || node.vector || node.panelJson != null ||
+                animatedSource(i, timeline)
         } else node.kind == LayerKind.Clone && node.argument in children
     }
 }

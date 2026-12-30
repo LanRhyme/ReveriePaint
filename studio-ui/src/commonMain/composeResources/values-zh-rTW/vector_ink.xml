@@ -1,0 +1,16 @@
+<resources>
+    <string name="layer_tag_vector_prefix">向量 · </string>
+    <string name="vector_ink_draw">畫線</string>
+    <string name="vector_ink_trim">擦到交點</string>
+    <string name="vector_ink_join">連線</string>
+    <string name="vector_ink_widen">加粗</string>
+    <string name="vector_ink_narrow">變細</string>
+    <string name="vector_ink_join_hint">從一個端點拖曳到另一個端點，顏色和不透明度須相同</string>
+    <string name="vector_ink_miss">目前圖層的這個位置沒有可調整的線條</string>
+    <string name="vector_ink_failed">無法編輯向量圖層</string>
+    <string name="vector_ink_rasterize">請先在圖層詳細資料中將此向量圖層柵格化</string>
+    <string name="vector_ink_rasterize_all">請先將畫布上的向量圖層柵格化再執行此操作</string>
+    <string name="vector_ink_selection">請先取消選取再編輯向量線條</string>
+    <string name="layer_vector_rasterize">柵格化向量圖層</string>
+    <string name="layer_vector_rasterize_desc">要將向量線條轉換為像素嗎？復原後可繼續編輯線條。</string>
+</resources>

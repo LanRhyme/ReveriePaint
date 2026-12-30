@@ -30,7 +30,8 @@ internal val LayerNode.revpPaintFill get() = kind == LayerKind.Fill || kind == L
 
 /** Static REVP nodes with an Android representation. V1 Android loads a clone's raster snapshot. */
 val LayerNode.revpCompatible: Boolean
-    get() = depth in 0..LayerNode.MAX_DEPTH && (paint || group || adjustment || fill || kind == LayerKind.Clone) &&
+    get() = depth in 0..LayerNode.MAX_DEPTH &&
+        (paint || group || adjustment || fill || vector || kind == LayerKind.Clone) &&
         (panelJson == null || group) && (stroke == null || paint && !hasText) &&
         (if (hasMask) supportsTransparencyMask else !maskSelected)
 
@@ -81,12 +82,21 @@ data class LayerSource(
     val revpMaskDefaultBlack: Boolean? = null,
     /** Older Android paint-device masks stored straight RGBA. Transparent pixels mean zero coverage. */
     val legacyRevpMask: Boolean = false,
+    /** The PNG in [path] is still required. Exactly one ink source accompanies a vector layer. */
+    val inkPath: String? = null,
+    /** Legacy Android projects used a Base64 attribute on the paintlayer instead of a ZIP entry. */
+    val inlineInk: ByteArray? = null,
 )
 
 fun oraMaskPath(index: Int) = "data/mask$index.png"
 
 /** The full ORA layer projection remains in layerPath. Tiles may extend beyond the canvas. */
 fun oraPatternPath(index: Int) = "data/pattern$index.png"
+
+fun oraInkPath(index: Int): String = "data/ink$index.bin"
+
+/** Android uses the physical row, counting the paper, groups and attached mask rows. */
+fun revpInkPath(row: Int): String = "ink/$row.bin"
 
 const val MAX_PATTERN_PIXELS = 16 * 1024 * 1024
 
@@ -218,7 +228,7 @@ data class RasterLimits(
             supported(!layer.alphaLocked || node.supportsPixelEdits)
             supported(!node.hasMask || node.supportsTransparencyMask)
             when (node.kind) {
-                LayerKind.Paint, LayerKind.Group -> valid(node.argument == 0)
+                LayerKind.Paint, LayerKind.Group, LayerKind.Vector -> valid(node.argument == 0)
                 LayerKind.Clone -> valid(document.layers.getOrNull(node.argument)?.node?.paint == true)
                 LayerKind.Adjustment -> {
                     val filter = LayerAdjustment.decode(node.argument) ?: fail(ProjectIssue.FEATURES)
@@ -255,6 +265,9 @@ data class RasterLimits(
             source.revpMaskDefaultBlack?.let {
                 valid(format == RasterFormat.REVP && node.hasMask && it == node.maskDefaultBlack)
             }
+            valid(node.vector == (source.inkPath != null || source.inlineInk != null))
+            source.inkPath?.let { valid(it.isNotEmpty() && paths.add(it)) }
+            source.inlineInk?.let { valid(format == RasterFormat.REVP && source.inkPath == null && it.isNotEmpty()) }
             val pattern = node.kind == LayerKind.Pattern
             valid((source.patternPng != null) == (node.needsPatternPng && format == RasterFormat.REVP))
             if (pattern && format == RasterFormat.ORA) valid(paths.add(oraPatternPath(index)))

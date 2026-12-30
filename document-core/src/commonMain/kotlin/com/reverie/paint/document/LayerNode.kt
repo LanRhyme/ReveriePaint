@@ -21,6 +21,8 @@ enum class LayerKind(val code: Int) {
     Paint(0), Group(1), Fill(2), Clone(3), Adjustment(4), Pattern(5),
     /** An Android paintlayer with a fill marker. Its saved pixels may differ from the last fill color. */
     PaintedFill(6),
+    /** A full-resolution paint projection paired with editable Android vector ink. */
+    Vector(7),
 }
 
 /** Clipping preserves one sibling's alpha. Inheritance preserves the whole lower stack's alpha. */
@@ -57,17 +59,18 @@ data class LayerNode(
     val adjustment get() = kind == LayerKind.Adjustment
     val group get() = kind == LayerKind.Group
     val paint get() = kind == LayerKind.Paint
+    val vector get() = kind == LayerKind.Vector
     val canHostKraSelection get() = paint || group
     /** Direct edits preserve the fill tag. Live generators and structural operations have separate rules. */
     val supportsPixelEdits get() = paint || kind == LayerKind.Fill || kind == LayerKind.PaintedFill
-    val supportsTransparencyMask get() = supportsPixelEdits || group
+    val supportsTransparencyMask get() = supportsPixelEdits || group || vector
     val hasClipboardTarget get() = (hasMask && maskSelected) || (!group && !adjustment)
     val fill get() = kind == LayerKind.Fill || kind == LayerKind.Pattern || kind == LayerKind.PaintedFill
     val needsPatternPng get() = kind == LayerKind.Pattern && generatorColor == null
     val patternWidth get() = if (kind == LayerKind.Pattern) argument ushr 16 else 0
     val patternHeight get() = if (kind == LayerKind.Pattern) argument and 0xffff else 0
     val hasText get() = textItems.isNotEmpty()
-    val rasterizable get() = stroke != null || hasText || adjustment || kind == LayerKind.Clone || fill
+    val rasterizable get() = stroke != null || hasText || adjustment || kind == LayerKind.Clone || fill || vector
     val hasMask get() = maskEnabled != null
     val independent get() = paint && alpha == LayerAlpha.Normal && !hasMask && !hasText && stroke == null
 
@@ -84,7 +87,7 @@ enum class NodeAction(val code: Int) {
     StampVisible(18), StampVisibleAbove(19),
     AddMask(20), SelectMask(21), EnableMask(22), InvertMask(23), ClearMask(24), ApplyMask(25), RemoveMask(26),
     SetBackground(27), LockMask(28), RenameMask(29), SetMaskOpacity(30), SetPassThrough(31),
-    AddStroke(32), AddStrokeAbove(33);
+    AddStroke(32), AddStrokeAbove(33), AddVector(34), AddVectorAbove(35);
 
     val targetsLayer get() = this == MoveInto || this == MoveAbove || this == MoveBelow
 }

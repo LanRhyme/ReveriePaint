@@ -277,6 +277,14 @@ enum class Command(
     }
 }
 
+private val canvasGeometryCommands = setOf(
+    Command.ResizeCanvas, Command.Crop, Command.ResizeImage, Command.CanvasCW, Command.CanvasCCW,
+)
+
+/** Resize and crop still rewrite only the projection. Quarter turns map the editable ink too. */
+internal fun StudioDocument.blocksVectorGeometry(command: Command): Boolean =
+    command in canvasGeometryCommands && command != Command.CanvasCW && command != Command.CanvasCCW && hasVectorLayers
+
 typealias LayerMode = com.reverie.paint.document.LayerBlend
 
 data class StudioLayer(
@@ -297,6 +305,7 @@ data class StudioLayer(
     val paintedFillColor: Int? = null,
 ) {
     val supportsPaint get() = node.paint && !isBackground
+    val targetsVector get() = node.vector && !node.maskSelected
     // A text layer may have an editable mask even when its own pixels cannot be changed directly.
     internal val supportsTransparencyMask get() = node.supportsTransparencyMask && !isBackground
     internal val supportsHostPixelActions get() = node.supportsPixelEdits && !isBackground && !node.hasText
@@ -317,12 +326,21 @@ data class StudioDocument(
 ) {
     val current get() = layers.getOrNull(active)
     val referenceLayer get() = layers.firstOrNull { it.isReference }
+    val hasVectorLayers get() = layers.any { it.node.vector }
+    val canDrawVector get() = current?.let { it.targetsVector && !it.isBackground && canEdit(active) } == true
+    /** Direct pixel edits may target a vector layer's mask, never the saved line projection. */
     val editable get() = current?.let { layer ->
         val node = layer.node
         val target = if (node.maskSelected) {
             layer.supportsTransparencyMask && node.maskEnabled == true && !node.maskLocked
         } else layer.supportsPixelActions
         target && canEdit(active)
+    } == true
+    /** Clearing and flipping preserve editable lines. Only clearing can partition them at a selection. */
+    val canClearTarget get() = current?.targetAlphaLocked == false && (editable || canDrawVector)
+    val canFlipTarget get() = canClearTarget && (selection == null || current?.targetsVector != true)
+    val canEraseSelection get() = selection != null && canClearTarget && current?.let {
+        !it.node.maskSelected && (it.supportsPaint || it.targetsVector)
     } == true
     internal val rasterPlanes get() = layers.size + layers.count { it.node.hasMask }
     val structured get() = layers.any { !it.node.paint || it.node.hasMask }
@@ -383,6 +401,7 @@ class StudioState(internal val rasterLimits: RasterLimits? = null) {
             if (markedLayerIds.isNotEmpty() && !snapshot.sameLayerMembership(value)) markedLayerIds = emptySet()
             if (snapshot !== value) {
                 animation.pendingDeletion = null
+                pendingVectorRasterization = null
                 layerHit.dismiss()
                 canvasMenu.dismissAll()
             }
@@ -397,6 +416,16 @@ class StudioState(internal val rasterLimits: RasterLimits? = null) {
     val layerFlash = StudioLayerFlash()
     val layerHit = StudioLayerHit()
     val canvasMenu = StudioCanvasMenu()
+    var vectorInkMode by mutableStateOf(StudioVectorInkMode.Draw)
+    internal var pendingVectorRasterization by mutableStateOf<VectorRasterization?>(null)
+
+    /** Also used by the rasterize shortcut when no layer panel is visible. */
+    fun requestVectorRasterization() {
+        if (pendingVectorRasterization == null && document.current?.targetsVector == true &&
+            available(Command.Rasterize)
+        ) pendingVectorRasterization = VectorRasterization(document, animation.timeline)
+    }
+
     var brushEraseMode by mutableStateOf(false)
         private set
 
@@ -1041,11 +1070,10 @@ class StudioState(internal val rasterLimits: RasterLimits? = null) {
         Command.FillLayerForeground -> layerShortcutReady() && document.canFillLayerForeground()
         Command.IncreaseLayerOpacity, Command.DecreaseLayerOpacity ->
             layerShortcutReady() && !layerSliders.dragging && document.canStepLayerOpacity()
-        Command.FlipLayerH, Command.FlipLayerV, Command.Clear ->
-            layerShortcutReady() && document.editable && document.current?.targetAlphaLocked == false
-        Command.ResizeCanvas, Command.Crop -> document.width > 0
-        Command.ResizeImage, Command.CanvasCW, Command.CanvasCCW ->
-            document.width > 0 && document.layers.none { it.node.hasText }
+        Command.FlipLayerH, Command.FlipLayerV -> layerShortcutReady() && document.canFlipTarget
+        Command.Clear -> layerShortcutReady() && document.canClearTarget
+        in canvasGeometryCommands -> document.width > 0 && !document.blocksVectorGeometry(command) &&
+            (command == Command.ResizeCanvas || command == Command.Crop || document.layers.none { it.node.hasText })
         Command.DeleteLayer -> layerShortcutReady() && when {
             animation.timeline == null || document.current?.node?.maskSelected == true ->
                 document.canDeleteCurrentTarget()
@@ -1080,13 +1108,13 @@ class StudioState(internal val rasterLimits: RasterLimits? = null) {
             document.selection != null && canAttachSelection()
         Command.InvertSelection -> document.width > 0 && !lasso.active
         Command.Deselect -> document.selection != null || transformSelectionPending
+        Command.EraseSelection -> document.canEraseSelection
         Command.CopySelectionNew -> hasLayerRoom && document.canCopySelectionToNewLayer()
-        Command.EraseSelection, Command.CutSelectionNew,
+        Command.CutSelectionNew -> hasLayerRoom && document.selection != null && document.canClearTarget &&
+            document.current?.node?.maskSelected == false
         Command.CopySelectionHere, Command.CutSelectionHere ->
             document.selection != null && document.editable && document.current?.node?.maskSelected == false &&
-                document.current?.targetAlphaLocked == false &&
-                (command != Command.CutSelectionNew || hasLayerRoom) &&
-                (command != Command.EraseSelection || document.current?.supportsPaint == true)
+                document.current?.targetAlphaLocked == false
         Command.SaveTemplate -> animation.timeline == null && document.layers.isNotEmpty()
         Command.Rasterize -> document.canRasterize(document.active, animation.timeline)
         Command.MergeDown -> document.canMergeDown(animation.timeline)

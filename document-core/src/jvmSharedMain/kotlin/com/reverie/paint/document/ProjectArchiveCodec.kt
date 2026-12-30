@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.document
 
+import com.reverie.paint.document.ink.InkCodec
 import java.io.DataInputStream
 import java.io.File
 import java.io.RandomAccessFile
@@ -16,7 +17,7 @@ const val MAX_MANIFEST_BYTES = 2 * 1024 * 1024
 /** Bounded raster archives. Pixel codecs and engine transactions are supplied by the host. */
 class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXml) {
     private val baseEntries = limits.maxLayers + 16
-    // At most one additional tile per layer. Tighten this after parsing the declared layer types.
+    // A layer may have a pattern tile or an ink entry. Tighten this after parsing the declared layer types.
     private val maxEntries = baseEntries + limits.maxLayers + MAX_STORED_SELECTIONS
     private val maxRevpEntries =
         maxEntries + MAX_REVP_KEYFRAMES + RevpTimelineAsset.entries.size + MAX_AUDIO_CLIPS + limits.maxLayers
@@ -66,12 +67,20 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         }
         val paths = project.sources.mapNotNullTo(mutableSetOf()) { it.path.takeIf(String::isNotEmpty) }
         project.sources.mapNotNullTo(paths) { it.maskPath }
-        var tileEntries = 0
+        var sidecars = 0
+        for (source in project.sources) {
+            val path = source.inkPath ?: continue
+            valid(paths.add(path))
+            val entry = zip.getEntry(path) ?: fail(ProjectIssue.DAMAGED)
+            valid(entry.size > 0)
+            if (entry.size > InkCodec.MAX_BYTES) fail(ProjectIssue.LIMIT)
+            sidecars++
+        }
         if (format == RasterFormat.ORA) {
             project.document.layers.forEachIndexed { index, layer ->
                 if (layer.node.kind == LayerKind.Pattern) {
-                    paths.add(oraPatternPath(index))
-                    tileEntries++
+                    valid(paths.add(oraPatternPath(index)))
+                    sidecars++
                 }
             }
         }
@@ -81,7 +90,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         for (item in audio) valid(paths.add("assets/" + item.clip.name))
         val motion = timeline?.motionAssets(project.document).orEmpty()
         for (name in motion.keys) valid(paths.add("assets/$name"))
-        val entryLimit = baseEntries + selections.size + tileEntries + keys + assets.size + audio.size + motion.size
+        val entryLimit = baseEntries + selections.size + sidecars + keys + assets.size + audio.size + motion.size
         if (zip.size() > entryLimit) fail(ProjectIssue.LIMIT)
         if (timeline != null) {
             if (project.editable) valid("mimetype" in files)
@@ -104,7 +113,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         return project.copy(editable = project.editable && !hasComments, metadata = metadata)
     }
 
-    /** Write MIME, metadata and tree first, then let the platform stream the PNGs. */
+    /** Write MIME, metadata and tree first, then let the host stream the PNGs and vector ink. */
     fun writeManifest(zip: ZipOutputStream, format: RasterFormat, document: RasterDocument, createdTime: Long? = null) =
         writeManifest(zip, format, document, RasterMetadata(createdTime = createdTime))
 

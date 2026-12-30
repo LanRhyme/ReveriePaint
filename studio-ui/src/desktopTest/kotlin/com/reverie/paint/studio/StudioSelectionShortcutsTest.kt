@@ -5,6 +5,8 @@ package com.reverie.paint.studio
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.*
+import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.LayerNode
 import com.reverie.paint.model.LayerSampling
 import com.reverie.paint.studio.resources.Res
 import com.reverie.paint.studio.resources.ic_grid
@@ -106,6 +108,29 @@ class StudioSelectionShortcutsTest {
         assertTrue(studioKey(state, KeyEvent(Key.F5, KeyEventType.KeyDown), false, {}, calls::add))
         assertEquals(listOf(Command.EraseSelection), calls)
         assertEquals(revision, state.actions.revision)
+    }
+
+    @Test fun vectorShortcutsDispatchOnlySupportedEditsForTheCurrentSelection() {
+        val lines = state.document.layers.single().copy(node = LayerNode(LayerKind.Vector))
+        state.document = state.document.copy(layers = listOf(lines))
+        val calls = mutableListOf<Command>()
+        fun invoke(action: Command) {
+            state.shortcuts = StudioShortcuts.Default.assign(action, 0, "F6")
+            assertTrue(studioKey(state, KeyEvent(Key.F6, KeyEventType.KeyDown), false, {}, calls::add))
+            studioKey(state, KeyEvent(Key.F6, KeyEventType.KeyUp), false, {}, calls::add)
+        }
+        val full = listOf(Command.Clear, Command.FlipLayerH, Command.FlipLayerV, Command.CanvasCW, Command.CanvasCCW)
+        full.forEach(::invoke)
+        assertEquals(full, calls)
+        calls.clear()
+        state.document = state.document.copy(selection = CanvasArea(1, 0, 16, 4))
+        val partial = listOf(Command.Clear, Command.EraseSelection, Command.CopySelectionNew, Command.CutSelectionNew)
+        partial.forEach(::invoke)
+        for (action in listOf(
+            Command.FlipLayerH, Command.FlipLayerV, Command.CopySelectionHere, Command.CutSelectionHere,
+            Command.Cut, Command.Transform, Command.ResizeCanvas, Command.ResizeImage, Command.Crop,
+        )) invoke(action)
+        assertEquals(partial, calls)
     }
 
     @Test fun copyAndCutKeysWithoutASelectionUseTheToolbarNotice() {

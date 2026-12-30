@@ -110,11 +110,14 @@ private fun withRenderer(
     val layers = doc.layerInfo().map {
         if (hideBackground && it.isBackground) it.copy(visible = false) else it
     }
-    transfer(Core.withTimelineRenderer(doc.width, doc.height, layers, data.pixels, doc.active, data.masks, timeline.motion) {
+    transfer(Core.withTimelineRenderer(
+        doc.width, doc.height, layers, data.pixels, doc.active, data.masks, timeline.motion, data.vector,
+    ) {
         // The isolated compositor has copied the planes. Do not retain both snapshots while decoding keys.
         data.pixels.fill(IntArray(0))
         data.masks.fill(null)
         data.selectionMasks.fill(ByteArray(0))
+        data.vector.release()
         block(TimelineRenderer(reader, timeline, doc.width * doc.height, task))
     })
 }

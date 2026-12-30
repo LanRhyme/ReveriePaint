@@ -139,7 +139,7 @@ bool FrameView::valid(const Document &doc) const
         if (active < 0 || active >= int(doc.layers.size()) || count || tint) return false;
         const auto &target = doc.layers[active];
         if (background == Mask) return bool(target.mask);
-        return background == Solo || target.kind == LayerKind::Paint || target.kind == LayerKind::Clone;
+        return background == Solo || target.kind == LayerKind::Paint || target.ink || target.kind == LayerKind::Clone;
     }
     if (doc.structured) return false;
     const auto visible = [&](int index) {

@@ -224,13 +224,31 @@ bool DesktopRaster::mergeDown(int index)
     return true;
 }
 
-bool DesktopRaster::flipCanvas(bool horizontal, const std::vector<PanelJson> &panels)
+// A reflection or quarter turn permutes the entire page. Require a lossless replacement for
+// every ink layer (even locked or hidden ones) before adopting its new projection and mask.
+bool Document::mapPage(const std::vector<PanelJson> &panels, const PageInk &inks)
+{
+    if (!mapPanels(panels) || inks.size() != (hasVectors ? layers.size() : 0)) return false;
+    for (size_t i = 0; i < inks.size(); ++i) {
+        auto &original = layers[i].ink;
+        if (bool(original) != bool(inks[i])) return false;
+        if (!original) continue;
+        const auto &a = original->counts;
+        const auto &b = inks[i]->counts;
+        if (a.strokes != b.strokes || a.points != b.points ||
+            a.patches != b.patches || a.patchPixels != b.patchPixels) return false;
+        if (a.strokes) original = inks[i];
+    }
+    return true;
+}
+
+bool DesktopRaster::flipCanvas(bool horizontal, const std::vector<PanelJson> &panels, const PageInk &inks)
 {
     const int width = m_current.width, height = m_current.height;
     if (painting() || m_current.hasText || !m_current.fitsCanvas(width, height)) return false;
 
     auto next = m_current;
-    if (!next.mapPanels(panels)) return false;
+    if (!next.mapPage(panels, inks)) return false;
     if (!next.mapMotion(m_nextRevision, horizontal ? -1 : 1, horizontal ? 1 : -1,
                         horizontal ? width : 0, horizontal ? 0 : height)) return false;
     size_t bytes = 0;
@@ -356,11 +374,11 @@ bool DesktopRaster::filterLayer(int filter)
 
 // Camera rotation belongs to the host. These commands transform the entire document,
 // never just unlocked layers. Neither rotation nor cropping increases the pixel count.
-bool DesktopRaster::rotateCanvas(bool clockwise, const std::vector<PanelJson> &panels)
+bool DesktopRaster::rotateCanvas(bool clockwise, const std::vector<PanelJson> &panels, const PageInk &inks)
 {
     if (painting() || m_current.hasText || m_current.layers.empty()) return false;
     auto next = m_current;
-    if (!next.mapPanels(panels)) return false;
+    if (!next.mapPage(panels, inks)) return false;
     std::swap(next.width, next.height);
     if (!next.mapMotion(m_nextRevision, clockwise ? -1 : 1, clockwise ? 1 : -1,
                         clockwise ? next.width : 0, clockwise ? 0 : next.height, true)) return false;

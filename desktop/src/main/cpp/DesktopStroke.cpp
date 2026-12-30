@@ -300,7 +300,7 @@ Pixel DesktopRaster::strokePixel(Pixel dst, int at) const
         const unsigned remaining = PixelAlpha::premultiply(dst >> 24, 255 - alpha);
         return remaining ? (remaining << 24) | (dst & 0xffffffu) : 0;
     }
-    if ((m_brush == Pigment || m_pigmentMixing) && dst >> 24) {
+    if ((m_brush == Pigment || m_pigmentMixing) && dst >> 24 && !targetsVector()) {
         const float strength = m_brush == Pigment ? .5f : 1.f;
         if (!alphaLocked()) return coatPigment(dst, ink, alpha, strength);
         const auto color = coatPigment(dst | 0xff000000u, ink, alpha, strength);
@@ -548,6 +548,7 @@ bool DesktopRaster::freehandTargetMatches() const
 
 bool DesktopRaster::stashFreehand()
 {
+    if (targetsVector()) return false;
     if (m_freehand.image || m_selectionPreview || m_brush < 0 || m_brush == Liquify ||
         m_brush == Smudge || m_brush == Eraser || m_eraseTip ||
         (m_brush == StampBrush && m_stamp->erase) || isShape(m_brush) || gradient() ||
@@ -578,7 +579,8 @@ bool DesktopRaster::restoreFreehand()
 
 bool DesktopRaster::endStroke()
 {
-    if (m_brush < 0) return false;
+    // A vector stroke must commit its path, texture and projection in one history entry.
+    if (m_brush < 0 || targetsVector()) return false;
     if (m_freehand.image &&
         (m_brush == Liquify || m_brush == Smudge || !freehandTargetMatches() || dirtyRectEmpty(m_extent))) {
         return false;

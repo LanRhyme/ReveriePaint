@@ -26,13 +26,16 @@ internal class LayerSwipe {
 
 fun StudioDocument.swipeClears(index: Int): Boolean {
     val layer = layers.getOrNull(index) ?: return false
-    if (!layer.supportsPixelActions) return false
+    if (!layer.supportsPixelActions && !layer.targetsVector) return false
     // Attached masks are part of their host. A locked paint layer still counts as a layer.
     return layers.count { !it.isBackground } == 1
 }
 
-fun StudioDocument.canClearFromDrawer(index: Int): Boolean =
-    swipeClears(index) && canEdit(index) && !layers[index].alphaLocked
+fun StudioDocument.canClearFromDrawer(index: Int): Boolean {
+    if (!swipeClears(index)) return false
+    if (layers[index].targetsVector) return index == active && canClearTarget
+    return canEdit(index) && !layers[index].alphaLocked
+}
 
 /** A hidden target and its parents are shown only in the projection. Mask inspection ignores its enabled flag. */
 fun StudioDocument.canSolo(index: Int, display: FrameDisplay): Boolean {

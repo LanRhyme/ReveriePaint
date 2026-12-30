@@ -120,7 +120,8 @@ internal fun StudioLayerPanel(
     }
     fun rasterize() {
         if (!canRasterizeCurrent()) return
-        if (current.node.adjustment || current.node.stroke != null) askRasterize = true
+        if (current.targetsVector) state.requestVectorRasterization()
+        else if (current.node.adjustment || current.node.stroke != null) askRasterize = true
         else {
             onEdit(LayerEdit.Node(active, NodeAction.Rasterize))
             if (current.node.hasText && page == LayerPage.Details) {
@@ -431,6 +432,8 @@ private fun LayerOptions(
         val strokeName = if (strokeNumber == 0) stroke
         else stringResource(Res.string.layer_default_stroke_indexed, strokeNumber)
         val addStroke = if (above) NodeAction.AddStrokeAbove else NodeAction.AddStroke
+        val vectorName = stringResource(Res.string.layer_type_vector)
+        val addVector = if (above) NodeAction.AddVectorAbove else NodeAction.AddVector
         val stamp = if (above) NodeAction.StampVisibleAbove else NodeAction.StampVisible
         val stampName = stringResource(Res.string.layer_default_stamp)
         val clone = stringResource(Res.string.layer_clone)
@@ -439,6 +442,11 @@ private fun LayerOptions(
         fun apply(change: LayerEdit) {
             open = false
             edit(change)
+        }
+        fun addLayer(action: NodeAction, label: String) {
+            if (canInsert && state.document === doc && !state.busy) {
+                edit(LayerEdit.Node(index, action, name = label))
+            }
         }
         val up = doc.moveSibling(index, true)
         val down = doc.moveSibling(index, false)
@@ -452,11 +460,8 @@ private fun LayerOptions(
             } else null,
             addFill = { edit(LayerEdit.Node(index, addFill, ink, name)) },
             addFilter = openFilters,
-            addStroke = {
-                if (canInsert && state.document === doc && !state.busy) {
-                    edit(LayerEdit.Node(index, addStroke, name = strokeName))
-                }
-            },
+            addVector = { addLayer(addVector, vectorName) },
+            addStroke = { addLayer(addStroke, strokeName) },
             addMask = if (state.hasLayerRoom && unlocked && layer.supportsTransparencyMask && !layer.node.hasMask) ({
                 edit(LayerEdit.Node(index, NodeAction.AddMask))
             }) else null,
@@ -581,10 +586,7 @@ private fun LayerOptions(
                 }
                 if (layer.node.rasterizable) {
                     RevoDropdownMenuItem(
-                        stringResource(
-                            if (layer.node.stroke != null) Res.string.layer_stroke_rasterize
-                            else Res.string.layer_op_rasterize,
-                        ),
+                        stringResource(layer.rasterizeLabel),
                         enabled = !state.busy && doc.canRasterize(index, state.animation.timeline),
                         onClick = { open = false; rasterize() },
                     )
@@ -592,6 +594,12 @@ private fun LayerOptions(
             },
         )
     }
+}
+
+private val StudioLayer.rasterizeLabel get() = when {
+    node.stroke != null -> Res.string.layer_stroke_rasterize
+    node.vector -> Res.string.layer_vector_rasterize
+    else -> Res.string.layer_op_rasterize
 }
 
 @Composable
@@ -652,6 +660,7 @@ private fun StudioLayerRow(
                         PaintingLayerTypeTag(stringResource(Res.string.layer_tag_fill_prefix))
                     LayerKind.Adjustment -> PaintingLayerTypeTag(stringResource(Res.string.layer_tag_filter_prefix))
                     LayerKind.Clone -> PaintingLayerTypeTag(stringResource(Res.string.layer_clone))
+                    LayerKind.Vector -> PaintingLayerTypeTag(stringResource(Res.string.layer_tag_vector_prefix))
                     LayerKind.Paint -> if (layer.node.stroke != null) {
                         PaintingLayerTypeTag(stringResource(Res.string.layer_tag_stroke_prefix))
                     }
@@ -967,13 +976,14 @@ private fun StudioLayerDetails(
                 rename = rename,
             )
             maskAction()
-            val canEditPixels = enabled && target.editable && !layer.targetAlphaLocked
+            // Vector edits are bound to the active line drawing. A filter detail can address a child row.
+            val showActions = layer.supportsPixelActions || (layer.targetsVector && index == doc.active)
             PaintingLayerOperations(
                 locked = layer.locked,
                 alphaLocked = layer.alphaLocked,
-                canClear = canEditPixels,
+                canClear = enabled && target.canClearTarget,
                 canDelete = canDelete,
-                canFlip = canEditPixels,
+                canFlip = enabled && target.canFlipTarget,
                 canMerge = enabled && target.canMergeDown(state.animation.timeline),
                 canLock = enabled,
                 canLockAlpha = unlocked && layer.supportsHostPixelActions,
@@ -985,7 +995,7 @@ private fun StudioLayerDetails(
                 toggleLock = toggleLock,
                 toggleAlpha = { edit(LayerEdit.AlphaLock(index, !layer.alphaLocked)) },
                 showAlpha = layer.supportsHostPixelActions,
-                showPixelActions = layer.supportsPixelActions,
+                showPixelActions = showActions,
                 deleteLabel = stringResource(state.deleteLabel(index, Res.string.layer_op_delete_layer)),
                 hierarchy = hierarchy,
                 selection = selection,
@@ -1012,7 +1022,7 @@ private fun StudioLayerDetails(
         }
         if (layer.node.rasterizable && layer.node.stroke == null) {
             PaintingLayerAction(
-                painterResource(Res.drawable.ic_rasterize), stringResource(Res.string.layer_op_rasterize),
+                painterResource(Res.drawable.ic_rasterize), stringResource(layer.rasterizeLabel),
                 enabled && doc.canRasterize(index, state.animation.timeline), rasterize,
             )
         }

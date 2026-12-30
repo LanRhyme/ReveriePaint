@@ -606,7 +606,8 @@ internal class DesktopController(
                 Command.CopySelectionHere -> openTransform(TransformSelection.Copy, fromSelection = true)
                 Command.CutSelectionHere -> openTransform(TransformSelection.Cut, fromSelection = true)
                 else -> session.selectionToLayer(command == Command.CutSelectionNew, selectionLayerName) {
-                    openTransform(fromSelection = true)
+                    // A vector copy stays directly editable. The pixel transform cannot carry its paths.
+                    if (document.current?.targetsVector != true) openTransform(fromSelection = true)
                 }
             }
         }

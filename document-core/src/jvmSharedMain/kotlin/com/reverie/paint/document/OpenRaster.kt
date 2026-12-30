@@ -21,11 +21,11 @@ private val layerAttributes = commonAttributes + setOf(
     "reverie:mapping", "reverie:reference", "reverie:background",
     "reverie:text-items", "reverie:pattern-src", "reverie:pattern-width", "reverie:pattern-height",
     "src", "reverie:alpha-locked", "reverie:fill-argb", "reverie:paint-fill-argb", "reverie:clone-of",
-    "reverie:adjustment", "reverie:stroke",
+    "reverie:adjustment", "reverie:stroke", "reverie:ink-src",
 )
 private val checkedExtensions = listOf(
     "stroke", "reference", "background", "uuid", "color-label", "mask-src", "mask-enabled", "mask-locked", "mask-name",
-    "mask-default-black", "mask-opacity", "text-items", "pattern-src", "pattern-width", "pattern-height",
+    "mask-default-black", "mask-opacity", "text-items", "pattern-src", "pattern-width", "pattern-height", "ink-src",
     "fill-argb", "paint-fill-argb", "mask-selected", "mask-uuid", "group-opacity", "group-composite-op",
 )
 
@@ -33,6 +33,7 @@ private val checkedExtensions = listOf(
 internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
     val image = xml.read(zip.readEntry("stack.xml"), "image")
     val stack = image.children("stack").singleOrNull() ?: fail(ProjectIssue.FEATURES)
+    valid(!image.hasAttributeNS(EXTENSION, "ink-src") && !stack.hasAttributeNS(EXTENSION, "ink-src"))
     valid(image.panelAttribute("panel") == null && stack.panelAttribute("panel") == null)
     valid(stack.panelAttribute("panel-defaults") == null && stack.panelAttribute("collapsed-panels") == null)
     val anchor = ORA_SELECTION_HOST.substringAfter(':')
@@ -80,7 +81,10 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
                 valid(!layer.node.maskSelected)
             }
             val mask = if (layer.node.hasMask) element.getAttributeNS(EXTENSION, "mask-src") else null
-            val source = LayerSource(element.getAttribute("src"), element.int("x", 0), element.int("y", 0), mask)
+            val source = LayerSource(
+                element.getAttribute("src"), element.int("x", 0), element.int("y", 0), mask,
+                inkPath = element.getAttributeNodeNS(EXTENSION, "ink-src")?.value,
+            )
             if (mask != null && mask != oraMaskPath(index)) editable = false
             val expected = if (group) groupAttributes else layerAttributes
             editable = editable && (group || source.path == ORA.layerPath(index)) && element.onlyAttributes(expected) &&
@@ -128,8 +132,9 @@ private fun Element.layerNode(depth: Int, group: Boolean, index: Int, clone: (St
     val linked = hasAttributeNS(EXTENSION, "clone-of")
     val adjustment = hasAttributeNS(EXTENSION, "adjustment")
     val stroke = getAttributeNodeNS(EXTENSION, "stroke")?.value
+    val ink = getAttributeNodeNS(EXTENSION, "ink-src")?.value
     valid(adjustment || !hasAttributeNS(EXTENSION, "mapping"))
-    valid(listOf(fill, paintedFill, pattern, linked, group, adjustment, stroke != null).count { it } <= 1)
+    valid(listOf(fill, paintedFill, pattern, linked, group, adjustment, stroke != null, ink != null).count { it } <= 1)
     return when {
         group -> {
             val pass = when (attr("isolation", "isolate")) {
@@ -138,6 +143,10 @@ private fun Element.layerNode(depth: Int, group: Boolean, index: Int, clone: (St
                 else -> fail(ProjectIssue.FEATURES)
             }
             LayerNode(LayerKind.Group, depth, passThrough = pass, panelJson = panel)
+        }
+        ink != null -> {
+            valid(ink == oraInkPath(index))
+            LayerNode(LayerKind.Vector, depth)
         }
         fill || paintedFill -> {
             val color = getAttributeNS(EXTENSION, if (fill) "fill-argb" else "paint-fill-argb")
@@ -257,7 +266,7 @@ internal fun ProjectArchiveCodec.writeOra(zip: ZipOutputStream, info: RasterDocu
             info.layers.any { it.isReference || it.isBackground || it.uuid != null || it.colorLabel != 0 } ||
             info.layers.any { it.alphaLocked || it.node.hasText || it.node.hasMask || it.node.alpha != LayerAlpha.Normal ||
                 it.node.stroke != null || it.node.panelJson != null || it.node.passThrough || it.node.fill ||
-                it.node.kind == LayerKind.Clone || it.node.adjustment }
+                it.node.kind == LayerKind.Clone || it.node.adjustment || it.node.vector }
         ) {
             setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:reverie", EXTENSION)
         }
@@ -346,6 +355,7 @@ private fun Element.writeStack(
                     }
                 }
                 LayerKind.Clone -> setAttributeNS(EXTENSION, "reverie:clone-of", ORA.layerPath(node.argument))
+                LayerKind.Vector -> setAttributeNS(EXTENSION, "reverie:ink-src", oraInkPath(index))
                 LayerKind.Paint -> Unit
             }
         }

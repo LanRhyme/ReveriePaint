@@ -159,6 +159,9 @@ bool Document::resolveNodes(bool editing)
     hasClips = false;
     hasAdjustments = false;
     hasText = false;
+    hasVectors = false;
+    size_t inkBytes = 0;
+    int patchPixels = 0;
     maskCount = 0;
     filterMargin = 0;
     strokeMargin = 0;
@@ -187,7 +190,18 @@ bool Document::resolveNodes(bool editing)
                    layer.maskOpacity != 255 || !layer.maskName.empty()) {
             return false;
         }
-        if (bool(layer.pattern) != (layer.kind == LayerKind::Pattern)) return false;
+        if (bool(layer.pattern) != (layer.kind == LayerKind::Pattern) ||
+            bool(layer.ink) != (layer.kind == LayerKind::Vector)) return false;
+        if (layer.ink) {
+            // Even a new, unpainted vector row is saved as a 16-byte v2 drawing.
+            const size_t savedBytes = layer.ink->blocks.empty() ? 16u : layer.ink->bytes;
+            if (layer.background || layer.track || layer.motion ||
+                savedBytes > VectorInk::MaxBytes - inkBytes ||
+                layer.ink->counts.patchPixels > VectorInk::MaxPatchPixels - patchPixels) return false;
+            inkBytes += savedBytes;
+            patchPixels += layer.ink->counts.patchPixels;
+            hasVectors = true;
+        }
         if (layer.mapping && layer.kind != LayerKind::Adjustment) return false;
         if (layer.textJson) {
             if (layer.kind != LayerKind::Paint || layer.background || layer.textJson->empty() ||
@@ -206,6 +220,7 @@ bool Document::resolveNodes(bool editing)
         }
         case LayerKind::Paint:
         case LayerKind::PaintedFill:
+        case LayerKind::Vector:
             if (!layer.image || !layer.image->fits(width, height)) return false;
             break;
         case LayerKind::Clone: {
@@ -670,7 +685,7 @@ bool DesktopRaster::flattenGroup(int index)
     for (int i = 0; i < int(m_current.layers.size()); ++i) {
         const auto &layer = m_current.layers[i];
         if (i >= first && i < index) {
-            if (layer.locked || layer.maskLocked || layer.textJson || layer.panelJson ||
+            if (layer.locked || layer.maskLocked || layer.textJson || layer.panelJson || layer.ink ||
                 animatedSource(m_current, layer)) return false;
         } else if (layer.kind == LayerKind::Clone) {
             const int source = m_current.indexOf(layer.sourceId);
@@ -759,15 +774,17 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
     const int first = m_current.firstInBranch(index);
     const bool group = selected.kind == LayerKind::Group;
     const bool stamp = action == NodeAction::StampVisible || action == NodeAction::StampVisibleAbove;
+    const bool vector = action == NodeAction::AddVector || action == NodeAction::AddVectorAbove;
     const bool stroke = action == NodeAction::AddStroke || action == NodeAction::AddStrokeAbove;
     const bool above = action == NodeAction::AddPaintAbove || action == NodeAction::AddFillAbove ||
-                       action == NodeAction::StampVisibleAbove || action == NodeAction::AddStrokeAbove;
+                       action == NodeAction::StampVisibleAbove || action == NodeAction::AddStrokeAbove ||
+                       action == NodeAction::AddVectorAbove;
     if (above && !group) return false;
-    const bool adding = above || stamp || stroke || action == NodeAction::AddFill || action == NodeAction::Clone;
+    const bool adding = above || stamp || stroke || vector || action == NodeAction::AddFill || action == NodeAction::Clone;
     if (adding && !m_current.fitsCanvas(m_current.width, m_current.height, 1)) return false;
     const int parent = m_current.parentOf(index);
     const bool sibling = above || action == NodeAction::Clone ||
-        ((stamp || stroke || action == NodeAction::AddFill) && !group);
+        ((stamp || stroke || vector || action == NodeAction::AddFill) && !group);
     if (!m_current.unlocked(sibling ? parent : index)) return false;
     auto next = m_current;
     auto &layers = next.layers;
@@ -792,6 +809,8 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
     case NodeAction::AddPaintAbove:
     case NodeAction::AddStroke:
     case NodeAction::AddStrokeAbove:
+    case NodeAction::AddVector:
+    case NodeAction::AddVectorAbove:
     case NodeAction::StampVisible:
     case NodeAction::StampVisibleAbove:
     case NodeAction::Clone: {
@@ -809,14 +828,20 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
             for (int y = 0; y < next.height; ++y) image->putRow(y, projection + y * next.width);
             node.image = std::move(image);
             inheritClipping(m_current, index, node);
-        } else if (action == NodeAction::AddPaintAbove || stroke) {
+        } else if (action == NodeAction::AddPaintAbove || stroke || vector) {
             if (!above && group && ++node.depth > MaxDepth) return false;
             if (stroke) {
                 node.stroke.emplace();
                 inheritClipping(m_current, index, node);
             }
             node.image = std::make_shared<Raster>(next.width, next.height);
-            next.initializeCel(node, false);
+            if (vector) {
+                node.kind = LayerKind::Vector;
+                node.ink = std::make_shared<VectorInk>();
+                inheritClipping(m_current, index, node);
+            } else {
+                next.initializeCel(node, false);
+            }
         } else if (action == NodeAction::AddFill || action == NodeAction::AddFillAbove) {
             node.kind = LayerKind::Fill;
             node.argument = Pixel(value);
@@ -858,6 +883,11 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
             cost = size_t(next.width) * next.height * sizeof(Pixel);
             break;
         }
+        if (selected.ink) {
+            layers[index].ink.reset();
+            layers[index].kind = LayerKind::Paint;
+            break;
+        }
         if (selected.textJson) {
             layers[index].textJson.reset();
             break;
@@ -873,6 +903,8 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
                 if (animatedSource(m_current, target)) return false;
                 if (!target.visible || target.locked || target.background) {
                     i = next.firstInBranch(i);
+                } else if (target.ink) {
+                    return false;
                 } else if ((target.kind == LayerKind::Paint || target.isFill()) &&
                            (target.stroke || !bakeAdjustment(target, selected, cost))) {
                     return false;

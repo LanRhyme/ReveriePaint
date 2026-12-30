@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop.files
 
+import com.reverie.paint.desktop.core.DesktopInkLayers
 import com.reverie.paint.desktop.core.DocumentInfo
 import com.reverie.paint.desktop.core.LayerInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
@@ -21,7 +22,10 @@ import com.reverie.paint.document.canExportKra
 import com.reverie.paint.document.canUseRevpBackground
 import com.reverie.paint.document.hasLayerPixels
 import com.reverie.paint.document.oraMaskPath
+import com.reverie.paint.document.ink.InkCodec
+import com.reverie.paint.document.oraInkPath
 import com.reverie.paint.document.oraPatternPath
+import com.reverie.paint.document.revpInkPath
 import com.reverie.paint.document.readEntry
 import com.reverie.paint.document.readKra
 import com.reverie.paint.document.readPsd
@@ -63,6 +67,7 @@ internal class ProjectTransfer(source: RasterDocument) {
     private val layers = source.layers.toMutableList()
     val document = source.copy(layers = layers)
     val pixels = Array(layers.size) { IntArray(0) }
+    val vector = DesktopInkLayers(layers.size)
     val masks = arrayOfNulls<IntArray>(layers.size)
     val selectionMasks = Array(source.selections.size) { ByteArray(0) }
 
@@ -158,7 +163,7 @@ internal fun importProject(file: File, format: RasterFormat): OpenedDocument =
 
 private fun installDecoded(decoded: Pair<ProjectTransfer, OpenedDocument>): OpenedDocument {
     val (data, result) = decoded
-    installDocument(data.document, data.pixels, data.masks, data.selectionMasks)
+    installDocument(data.document, data.pixels, data.masks, data.selectionMasks, data.vector)
     if (result.metadata.pigmentMixing == true) transfer(Core.setPigmentMixing(true))
     return result
 }
@@ -209,10 +214,11 @@ internal fun checkGalleryDocument(file: File, task: TimelineTask = TimelineTask(
 
 private fun installDocument(
     document: RasterDocument, pixels: Array<IntArray>, masks: Array<IntArray?>? = null,
-    selectionMasks: Array<ByteArray> = emptyArray(),
+    selectionMasks: Array<ByteArray> = emptyArray(), vector: DesktopInkLayers? = null,
 ) {
     transfer(Core.replaceDocument(
-        document.width, document.height, document.layerInfo(), pixels, document.active, masks, document.selections, selectionMasks,
+        document.width, document.height, document.layerInfo(), pixels, document.active, masks,
+        document.selections, selectionMasks, vector,
     ))
 }
 
@@ -260,6 +266,7 @@ internal class LayerReader(private val zip: ZipFile, private val format: RasterF
             }
         }
         val layers = project.document.layers
+        val vector = target?.vector ?: DesktopInkLayers(layers.size)
         val cloneSources = layers.mapNotNullTo(mutableSetOf()) { layer ->
             layer.node.argument.takeIf { layer.node.kind == LayerKind.Clone }
         }
@@ -271,6 +278,16 @@ internal class LayerReader(private val zip: ZipFile, private val format: RasterF
             val layer = layers[index]
             val node = layer.node
             val source = project.sources[index]
+            if (node.vector) {
+                val bytes = source.inlineInk ?: zip.readEntry(source.inkPath ?: fail(FileError.DAMAGED), vector.bytesLeft)
+                // Also validate when checking the overwrite destination. A valid projection
+                // alone cannot recover editable lines or the original Android brush data.
+                try {
+                    vector.accept(index, bytes, retain = target != null)
+                } catch (bad: IllegalArgumentException) {
+                    fail(FileError.DAMAGED, bad)
+                }
+            }
             source.maskPath?.let { path ->
                 layerInput(path).use { input ->
                     if (revp) {
@@ -311,7 +328,7 @@ internal class LayerReader(private val zip: ZipFile, private val format: RasterF
                     // Reject conflicting PNGs before installing or overwriting a project. The
                     // engine regenerates non-pixel layers exclusively from their node data.
                     when (node.kind) {
-                        LayerKind.Paint, LayerKind.PaintedFill -> {
+                        LayerKind.Paint, LayerKind.PaintedFill, LayerKind.Vector -> {
                             if (index in cloneSources) originals[index] = pixels
                             if (target != null) target.pixels[index] = pixels
                         }
@@ -503,12 +520,21 @@ internal fun writeProject(
         argb.fill(-1)
         zip.png(format.layerPath(0), image)
     }
+    var inkBytesLeft = InkCodec.MAX_BYTES
     for (index in info.layers.indices) {
         val node = info.layers[index].node
         val row = physical?.get(index) ?: index
         if (format.hasLayerPixels(node)) {
             if (index != 0 || !existingPaper) transfer(Core.readLayer(index, argb))
             zip.png(format.layerPath(row), image)
+        }
+        if (node.vector) {
+            val bytes = Core.readVectorInk(index) ?: fail(FileError.TRANSFER)
+            if (bytes.size > inkBytesLeft) fail(FileError.LIMIT)
+            inkBytesLeft -= bytes.size
+            zip.putNextEntry(ZipEntry(if (revp) revpInkPath(row) else oraInkPath(index)))
+            zip.write(bytes)
+            zip.closeEntry()
         }
         if (!revp && node.kind == LayerKind.Pattern) zip.png(oraPatternPath(index), patternBitmap(index, info))
         if (node.hasMask) {

@@ -14,13 +14,14 @@ internal const val GENERATOR_TAG = "generatorlayer"
 internal val revpPatternAttributes = setOf("pattern_png", "color_argb")
 private const val GENERATOR_WHITE = "4294967295"
 
-// Android checks each encoded attribute against 24 MiB and each decoded PNG against 16 MiB.
-// Share the encoded allowance across all generators to bound the extra memory used by the DOM.
+// Android limits a pattern to 24 MiB encoded / 16 MiB decoded, and legacy ink to 17 MiB encoded.
+// Share the existing encoded allowance across all large attributes to bound the DOM allocation.
 private const val MAX_PATTERN_PNG_BYTES = 16 * 1024 * 1024
-private const val MAX_ENCODED_PATTERN_BYTES = 24 * 1024 * 1024
-const val MAX_REVP_TREE_BYTES = MAX_MANIFEST_BYTES + MAX_ENCODED_PATTERN_BYTES
+private const val MAX_ENCODED_INK_BYTES = 17 * 1024 * 1024
+private const val MAX_ENCODED_BYTES = 24 * 1024 * 1024
+const val MAX_REVP_TREE_BYTES = MAX_MANIFEST_BYTES + MAX_ENCODED_BYTES
 
-/** Count only actual generator attributes before allowing an oversized XML tree into the DOM. */
+/** Count only the two supported binary attributes before allowing an oversized XML tree into the DOM. */
 internal fun ByteArray.checkRevpTreeSize(maxLayers: Int) {
     if (size <= MAX_MANIFEST_BYTES) return
     val factory = SAXParserFactory.newInstance().apply {
@@ -31,10 +32,14 @@ internal fun ByteArray.checkRevpTreeSize(maxLayers: Int) {
     factory.newSAXParser().parse(inputStream(), object : DefaultHandler() {
         override fun startElement(uri: String, localName: String, qName: String, attributes: Attributes) {
             if (++elements > maxLayers + 1) fail(ProjectIssue.LIMIT)
-            if (qName != GENERATOR_TAG) return
-            val value = attributes.getValue("pattern_png") ?: return
+            val value = when (qName) {
+                GENERATOR_TAG -> attributes.getValue("pattern_png")
+                "paintlayer" -> attributes.getValue("vector_ink")
+                else -> null
+            } ?: return
+            if (qName == "paintlayer" && value.length > MAX_ENCODED_INK_BYTES) fail(ProjectIssue.LIMIT)
             encoded += value.length
-            if (encoded > MAX_ENCODED_PATTERN_BYTES) fail(ProjectIssue.LIMIT)
+            if (encoded > MAX_ENCODED_BYTES) fail(ProjectIssue.LIMIT)
         }
     })
     if (size - encoded > MAX_MANIFEST_BYTES) fail(ProjectIssue.LIMIT)
@@ -44,16 +49,23 @@ internal fun Element.readRevpPattern(): ByteArray? {
     // A missing attribute denotes a solid generator. An empty or corrupt tile remains an error.
     if (!hasAttribute("pattern_png")) return null
     valid(getAttribute("color_argb") == GENERATOR_WHITE)
-    val encoded = getAttribute("pattern_png")
-    if (encoded.length > (MAX_PATTERN_PNG_BYTES + 2) / 3 * 4) fail(ProjectIssue.LIMIT)
-    valid(encoded.isNotEmpty() && encoded.length % 4 == 0)
+    val bytes = getAttribute("pattern_png").readRevpBase64((MAX_PATTERN_PNG_BYTES + 2) / 3 * 4)
+    if (bytes.size > MAX_PATTERN_PNG_BYTES) fail(ProjectIssue.LIMIT)
+    return bytes
+}
+
+internal fun Element.readInlineInk(): ByteArray? =
+    getAttributeNode("vector_ink")?.value?.readRevpBase64(MAX_ENCODED_INK_BYTES)
+
+private fun String.readRevpBase64(limit: Int): ByteArray {
+    if (length > limit) fail(ProjectIssue.LIMIT)
+    valid(isNotEmpty() && length % 4 == 0)
     val bytes = try {
-        Base64.decode(encoded)
+        Base64.decode(this)
     } catch (_: IllegalArgumentException) {
         fail(ProjectIssue.DAMAGED)
     }
-    if (bytes.size > MAX_PATTERN_PNG_BYTES) fail(ProjectIssue.LIMIT)
-    valid(Base64.encode(bytes) == encoded)
+    valid(Base64.encode(bytes) == this)
     return bytes
 }
 
@@ -65,7 +77,7 @@ class RevpPatternBudget {
     fun tryAdd(pngBytes: Int): Boolean {
         if (pngBytes !in 0..MAX_PATTERN_PNG_BYTES) return false
         val encoded = (pngBytes + 2) / 3 * 4
-        if (encoded > MAX_ENCODED_PATTERN_BYTES - encodedBytes) return false
+        if (encoded > MAX_ENCODED_BYTES - encodedBytes) return false
         encodedBytes += encoded
         return true
     }

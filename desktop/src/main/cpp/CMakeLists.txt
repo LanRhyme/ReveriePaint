@@ -27,6 +27,7 @@ add_library(reverie_desktop SHARED
     DesktopPanels.cpp
     DesktopKrita.cpp
     DesktopStroke.cpp
+    DesktopVectorInk.cpp
     DesktopSmudge.cpp
     DesktopShape.cpp
     DesktopStamp.cpp

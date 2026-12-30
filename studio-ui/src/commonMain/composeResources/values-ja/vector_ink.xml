@@ -1,0 +1,16 @@
+<resources>
+    <string name="layer_tag_vector_prefix">ベクター · </string>
+    <string name="vector_ink_draw">描画</string>
+    <string name="vector_ink_trim">交点まで消去</string>
+    <string name="vector_ink_join">線をつなぐ</string>
+    <string name="vector_ink_widen">太くする</string>
+    <string name="vector_ink_narrow">細くする</string>
+    <string name="vector_ink_join_hint">色と不透明度が同じ線の端点から、もう一方の端点までドラッグしてください</string>
+    <string name="vector_ink_miss">このレイヤーのこの位置には調整できる線がありません</string>
+    <string name="vector_ink_failed">ベクターレイヤーを編集できません</string>
+    <string name="vector_ink_rasterize">先にレイヤー詳細でこのベクターレイヤーをラスタライズしてください</string>
+    <string name="vector_ink_rasterize_all">この操作にはキャンバス上のベクターレイヤーのラスタライズが必要です</string>
+    <string name="vector_ink_selection">ベクター線を編集する前に選択を解除してください</string>
+    <string name="layer_vector_rasterize">ベクターレイヤーをラスタライズ</string>
+    <string name="layer_vector_rasterize_desc">線をピクセルに変換しますか？元に戻すと再び線を編集できます。</string>
+</resources>

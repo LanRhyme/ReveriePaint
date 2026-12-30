@@ -84,7 +84,7 @@ internal fun installAnimation(
     val doc = data.document
     transfer(Core.replaceTimeline(
         doc.width, doc.height, doc.layerInfo(), data.pixels, doc.active, data.masks,
-        doc.selections, data.selectionMasks, timeline, upload::frame,
+        doc.selections, data.selectionMasks, timeline, upload::frame, data.vector,
     ) {
         upload.finish()
         beforeInstall()

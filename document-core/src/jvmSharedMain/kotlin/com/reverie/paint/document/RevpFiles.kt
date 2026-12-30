@@ -30,6 +30,7 @@ fun RasterDocument.canUseRevpBackground(): Boolean {
 private const val GROUP = 1
 private const val FILL = 2
 private const val ADJUSTMENT = 3
+private const val VECTOR = 4
 private const val CLONE = 5
 internal const val REVP_STROKE = 6
 private const val CLONE_SOURCE = "desktopCloneSource"
@@ -54,6 +55,7 @@ private val nodeAttributes = setOf(
 )
 private val nodeAttributesWithUuid = nodeAttributes + "uuid"
 private val paintFillAttributes = setOf("is_fill", "fill_color")
+private val inkAttributes = setOf("ink_id", "vector_ink")
 private val strokeFields = setOf("strokeSize", "strokeColor", "strokePosition", "strokeOpacity")
 private val strokeAttributes = setOf("is_stroke", "stroke_size", "stroke_color", "stroke_pos", "stroke_opacity")
 private val androidPaperFields = labeledLayerFields + strokeFields
@@ -137,6 +139,15 @@ private fun readRevpLayer(
 ): RasterLayer {
     valid(layer.int("index", index) == index)
     val type = layer.int("nodeType", 0)
+    // The paint PNG is only a projection. Never fall back to it if the two manifests disagree.
+    valid(inkAttributes.none(layer::has))
+    val inkId = xml?.getAttributeNode("ink_id")?.value
+    val inlineInk = xml?.hasAttribute("vector_ink") == true
+    valid((type == VECTOR) == (inkId != null || inlineInk))
+    if (type == VECTOR) {
+        valid(index > 0 && xml?.tagName == "paintlayer")
+        valid(if (inlineInk) !desktop && inkId == null else inkId == index.toString())
+    }
     supported(!layer.has("panel") && !layer.has("panelDefaults") && !layer.has("collapsedPanels"))
     // Before native transparency, Android added an extra display level to real child selections too.
     val declaredDepth = layer.int("depth", 0)
@@ -156,7 +167,7 @@ private fun readRevpLayer(
         supported(xml.int("x", 0) == 0 && xml.int("y", 0) == 0 && !layer.flag("isReference"))
     } else {
         supported(type == 0 || type == FILL || type == ADJUSTMENT || type == GROUP ||
-            type == CLONE || type == REVP_STROKE)
+            type == VECTOR || type == CLONE || type == REVP_STROKE)
     }
     // The flat metadata lacks fill colors and filter parameters. Never infer either from the PNG.
     valid((type == ADJUSTMENT) == (xml?.tagName == ADJUSTMENT_TAG))
@@ -200,7 +211,9 @@ private fun readRevpLayer(
         checkNotNull(xml).readRevpAdjustment()
     } else {
         valid(xml == null || revpAdjustmentAttributes.none { xml.hasAttribute(it) })
-        if (type == FILL) {
+        if (type == VECTOR) {
+            LayerNode(LayerKind.Vector)
+        } else if (type == FILL) {
             valid(index > 0 && xml?.tagName == "paintlayer")
             LayerNode(LayerKind.PaintedFill, argument = checkNotNull(xml).argb("fill_color"))
         } else LayerNode()
@@ -234,7 +247,6 @@ private fun readRevpLayer(
 private fun checkRevpNode(node: Element, layer: RasterLayer, index: Int) {
     val background = index == 0
     valid(blendMode(node.attr("compositeop", "normal")) == layer.blendMode)
-    supported(!node.hasAttribute("ink_id") && !node.hasAttribute("vector_ink"))
     valid(layer.node.group || !node.hasAttribute("panel"))
     supported(node.legacyRevpMask || node.int(LEGACY_MASK_ATTRIBUTE, 0) == 0)
     supported(node.int("collab_perm", 0) == 0)
@@ -309,6 +321,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
     }
     supported(tree?.hasAttribute("raster") != true && tree?.hasAttribute(LEGACY_MASK_ATTRIBUTE) != true)
     valid(tree?.hasAttribute("panel") != true && !meta.has("panel"))
+    valid(inkAttributes.none { tree?.hasAttribute(it) == true || meta.has(it) })
     valid(!meta.has(MASK_DEFAULT_JSON) && tree?.hasAttribute(MASK_DEFAULT_XML) != true)
     val rows = tree?.let { root ->
         RevpTree(root, rowLimit) { row ->
@@ -324,14 +337,16 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
     if (list.length() - selectionRows.size > limits.maxLayers + 1) fail(ProjectIssue.LIMIT)
     if (selectionRows.isNotEmpty()) supported(meta.optString("appName") == "ReveriePaint")
     val clones = nodes?.any { it.tagName == CLONE_TAG } == true
+    val vectors = nodes?.any { inkAttributes.any(it::hasAttribute) } == true
     val desktop = meta.optString("appName") == DESKTOP_APP
     val selections = meta.readSelections(desktopRevp = desktop)
     if (selections.size + selectionRows.size > MAX_STORED_SELECTIONS) fail(ProjectIssue.LIMIT)
     val localMasks = selections.any { it.hostIndex != null }
-    val structured = localMasks || clones || masks.isNotEmpty() || nodes?.any { it.tagName == GROUP_TAG } == true
+    val rowReferences = localMasks || clones || vectors || masks.isNotEmpty()
+    val structured = rowReferences || nodes?.any { it.tagName == GROUP_TAG } == true
     val desktopTimeline = desktop && meta.has("animation")
     supported(!desktopTimeline || allowAnimation)
-    val strictDesktop = desktop && (masks.isNotEmpty() || clones || localMasks || desktopTimeline)
+    val strictDesktop = desktop && (rowReferences || desktopTimeline)
     if (structured) {
         supported(desktop || meta.optString("appName") == "ReveriePaint")
         valid(meta.int("layerCount", list.length()) == list.length())
@@ -382,6 +397,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
                 i in maskDefaults -> common + MASK_DEFAULT_XML
                 layer.node.group -> common - "filename" + "pass_through" + "panel"
                 layer.node.kind == LayerKind.Clone -> common + CLONE_PATH
+                layer.node.vector -> common + "ink_id"
                 layer.node.adjustment -> common - "filename" + revpAdjustmentAttributes
                 layer.node.revpPaintFill -> common + paintFillAttributes
                 layer.node.stroke != null -> common + strokeAttributes
@@ -496,10 +512,13 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
         hosts.map { index ->
             val path = if (REVP.hasLayerPixels(layers[index].node)) REVP.layerPath(index) else ""
             val mask = rows?.transparencyByHost?.get(index)
+            val vector = layers[index].node.vector
+            val inlineInk = if (vector) nodes?.get(index)?.readInlineInk() else null
             LayerSource(
                 path, maskPath = mask?.let(REVP::layerPath), patternPng = patterns[index],
                 revpMaskDefaultBlack = mask?.let(maskDefaults::get),
                 legacyRevpMask = mask != null && nodes?.get(mask)?.legacyRevpMask == true,
+                inkPath = if (vector && inlineInk == null) revpInkPath(index) else null, inlineInk = inlineInk,
             )
         },
         editable && (synthetic || existingPaper) && metadata.createdTime != null && meta.opt("createdTime") is Number,
@@ -584,6 +603,7 @@ internal fun ProjectArchiveCodec.writeRevp(
                     layer.node.group -> GROUP
                     layer.node.kind == LayerKind.Clone -> CLONE
                     layer.node.adjustment -> ADJUSTMENT
+                    layer.node.vector -> VECTOR
                     layer.node.fill -> FILL
                     layer.node.stroke != null -> REVP_STROKE
                     else -> 0
@@ -619,7 +639,9 @@ internal fun ProjectArchiveCodec.writeRevp(
                     layer.node.adjustment -> writeRevpAdjustment(layer.node)
                     else -> setAttribute("filename", REVP.layerPath(index))
                 }
-                if (layer.node.kind == LayerKind.Clone) {
+                if (layer.node.vector) {
+                    setAttribute("ink_id", index.toString())
+                } else if (layer.node.kind == LayerKind.Clone) {
                     setAttribute(CLONE_PATH, REVP.layerPath(rows.indices[layer.node.argument]))
                 } else if (layer.node.kind == LayerKind.Pattern) {
                     patterns.write(this, layer.node, rows.sources[index])

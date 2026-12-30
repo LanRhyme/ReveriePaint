@@ -7,6 +7,8 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.LayerNode
 import com.reverie.paint.model.DrawingGuideConfig
 import com.reverie.paint.model.GuideMode
 import com.reverie.paint.studio.home.CursorPreferences
@@ -20,10 +22,10 @@ class StudioBrushCursorRenderTest {
     }
     private val cursor = StudioBrushCursor().apply { moveTo(Offset(64.5f, 64.5f), state.viewport, down = true) }
 
-    private fun render(style: Int, density: Float = 2f): PixelMap {
+    private fun render(style: Int, density: Float = 2f, scale: Float = state.viewport.scale): PixelMap {
         val image = ImageBitmap(128, 128)
         CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, Canvas(image), Size(128f, 128f)) {
-            drawBrushCursor(state, cursor, CursorPreferences(style = style), state.viewport.scale)
+            drawBrushCursor(state, cursor, CursorPreferences(style = style), scale)
         }
         return image.toPixelMap()
     }
@@ -134,6 +136,42 @@ class StudioBrushCursorRenderTest {
             val pixels = render(style)
             assertTrue((0 until 128).all { pixels[it, 64].alpha == 0f })
         }
+    }
+
+    @Test fun vectorTrimIgnoresZoomAndPressureWhileWidthAndEraseUseTheActiveDiameter() {
+        val layer = StudioLayer(21, "Lines", true, false, 255, node = LayerNode(LayerKind.Vector))
+        state.document = state.document.copy(layers = listOf(layer), active = 0)
+        state.tip = BrushTip.Calligraphy
+        state.diameter = 64f
+        cursor.touching = true
+        cursor.pressure = .05f
+        state.vectorInkMode = StudioVectorInkMode.Trim
+        for (scale in listOf(.5f, 1f, 2f)) {
+            val trim = render(6, scale = scale)
+            assertTrue(trim[84, 64].alpha > .7f && trim[64, 44].alpha > .7f)
+            assertEquals(0f, trim[96, 64].alpha)
+        }
+        assertTrue(render(0, density = 1f)[74, 64].alpha > .5f)
+        for (style in listOf(3, 4)) assertEquals(0f, render(style)[84, 64].alpha)
+        state.toggleBrushEraseMode()
+        assertTrue(render(0)[96, 64].alpha > .7f)
+        state.tool = StudioTool.Eraser
+        state.diameter = 48f
+        assertTrue(render(0)[88, 64].alpha > .7f)
+        state.tool = StudioTool.Brush
+        state.vectorInkMode = StudioVectorInkMode.Widen
+        assertTrue(render(5, scale = .5f)[80, 64].alpha > .7f)
+    }
+
+    @Test fun vectorInkDoesNotPromiseMirrorCopiesButItsMaskStillHasThem() {
+        val vector = LayerNode(LayerKind.Vector, maskEnabled = true)
+        val layer = StudioLayer(21, "Lines", true, false, 255, node = vector)
+        state.document = state.document.copy(layers = listOf(layer), active = 0)
+        cursor.moveTo(Offset(32.5f, 64.5f), state.viewport, down = true)
+        state.guides = StudioGuides(DrawingGuideConfig(mode = GuideMode.SYMMETRY, assistedDrawing = true))
+        assertEquals(0f, render(1)[115, 64].alpha)
+        state.document = state.document.copy(layers = listOf(layer.copy(node = vector.copy(maskSelected = true))))
+        assertTrue(render(1)[115, 64].alpha > .7f)
     }
 
     @Test fun assistedSymmetryAddsAnUntickedRingEvenForTheCrosshair() {

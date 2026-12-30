@@ -39,6 +39,7 @@ fun PaintingSelectionToolbar(
     modifier: Modifier = Modifier,
     canErase: Boolean = true,
     onCopyOrCut: ((cut: Boolean, toNewLayer: Boolean) -> Unit)? = null,
+    allowSameLayerCopyCut: Boolean = true,
     onSave: (() -> Unit)? = null,
     saveOpen: Boolean = false,
     lassoMode: Int = LassoSubMode.FREEHAND,
@@ -57,11 +58,15 @@ fun PaintingSelectionToolbar(
         option(2, Res.drawable.ic_sel_mode_sub, Res.string.selection_mode_sub),
         option(3, Res.drawable.ic_sel_mode_intersect, Res.string.selection_mode_intersect),
     )
-    val clipboard = if (onCopyOrCut == null) emptyList() else listOf(
+    val clipboard = if (onCopyOrCut == null) emptyList() else listOfNotNull(
         option(SelectionAction.COPY_NEW, Res.drawable.ic_copy_new, Res.string.selection_copy_new),
-        option(SelectionAction.COPY_HERE, Res.drawable.ic_copy, Res.string.selection_copy_cur),
+        if (allowSameLayerCopyCut) {
+            option(SelectionAction.COPY_HERE, Res.drawable.ic_copy, Res.string.selection_copy_cur)
+        } else null,
         option(SelectionAction.CUT_NEW, Res.drawable.ic_cut_new, Res.string.selection_cut_new),
-        option(SelectionAction.CUT_HERE, Res.drawable.ic_cut, Res.string.selection_cut_cur),
+        if (allowSameLayerCopyCut) {
+            option(SelectionAction.CUT_HERE, Res.drawable.ic_cut, Res.string.selection_cut_cur)
+        } else null,
     )
     val invert = option(SelectionAction.INVERT, Res.drawable.ic_invert_selection, Res.string.selection_invert)
     val save = if (onSave == null) null else {

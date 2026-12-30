@@ -53,6 +53,16 @@ class StudioActions {
 
     fun brushSelected(name: String) = show(Res.string.brush_selection_notice, Res.drawable.ic_brush, name)
 
+    fun vectorInkFailed() = show(Res.string.vector_ink_failed, Res.drawable.ic_shape_bezier)
+
+    fun vectorInkMiss(join: Boolean = false) = show(
+        if (join) Res.string.vector_ink_join_hint else Res.string.vector_ink_miss, Res.drawable.ic_shape_bezier,
+    )
+
+    fun vectorInkRasterize(all: Boolean = false) = show(
+        if (all) Res.string.vector_ink_rasterize_all else Res.string.vector_ink_rasterize, Res.drawable.ic_rasterize,
+    )
+
     fun layerCleared(mask: Boolean = false) = show(
         if (mask) Res.string.layer_mask_toast_cleared else Res.string.layer_toast_cleared,
         Res.drawable.ic_clear_layer,

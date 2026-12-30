@@ -39,6 +39,10 @@ fun PaintingLayerTypeIcon(kind: LayerKind, accent: Color = RevoTheme.colors.acce
             painterResource(Res.drawable.ic_fill), stringResource(Res.string.layer_fill_layer),
             Modifier.size(12.dp), accent,
         )
+        LayerKind.Vector -> Icon(
+            painterResource(Res.drawable.ic_shape_bezier), stringResource(Res.string.layer_type_vector),
+            Modifier.size(12.dp), accent,
+        )
         LayerKind.Adjustment -> PaintingFilterIcon(thumbnail = false, accent)
         LayerKind.Clone -> Icon(
             painterResource(Res.drawable.ic_copy), stringResource(Res.string.layer_clone), Modifier.size(12.dp), accent,

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "DesktopSelection.h"
+#include "DesktopVectorInk.h"
 #include "PixelAlpha.h"
 #include <array>
 #include <cstdint>
@@ -219,7 +220,7 @@ struct AnimationSettings {
 };
 
 // Wire values are shared with LayerNode.kt. Children precede their parent in bottom-first order.
-enum class LayerKind { Paint, Group, Fill, Clone, Adjustment, Pattern, PaintedFill };
+enum class LayerKind { Paint, Group, Fill, Clone, Adjustment, Pattern, PaintedFill, Vector };
 constexpr int MaxPatternSide = 2048;
 using PatternTile = std::shared_ptr<const std::vector<Pixel>>;
 enum class LayerAlpha { Normal, Clip, Inherit };
@@ -228,7 +229,7 @@ enum class NodeAction {
     DeleteBranches, AddPaintAbove, AddFillAbove, SetAlpha,
     AddAdjustment, AddAdjustmentAbove, SetAdjustment, FlattenGroup, StampVisible, StampVisibleAbove,
     AddMask, SelectMask, EnableMask, InvertMask, ClearMask, ApplyMask, RemoveMask, SetBackground,
-    LockMask, RenameMask, SetMaskOpacity, SetPassThrough, AddStroke, AddStrokeAbove
+    LockMask, RenameMask, SetMaskOpacity, SetPassThrough, AddStroke, AddStrokeAbove, AddVector, AddVectorAbove
 };
 
 // Document history owns the immutable mapping, just like an adjustment's scalar parameters.
@@ -242,6 +243,7 @@ Pixel mixFilterOpacity(Pixel source, Pixel effect, unsigned opacity);
 // Kotlin owns the text schema and layout. History shares each immutable payload with its rendered plane.
 using TextJson = std::shared_ptr<const std::u16string>;
 using PanelJson = std::shared_ptr<const std::u16string>;
+using PageInk = std::vector<std::shared_ptr<const VectorInk>>;
 
 // Android's non-destructive paint outline. Never store this style in the raster or in typography JSON.
 struct LayerStroke {
@@ -303,6 +305,7 @@ struct Layer {
     std::u16string uuid = {};
     int colorLabel = 0;
     TextJson textJson = {};
+    std::shared_ptr<const VectorInk> ink = {};
     // Android reverie_panel belongs to this group, independent of its row, children and optional mask.
     PanelJson panelJson = {};
     // Retain the complete source even if the canvas is smaller than one repeat.
@@ -322,9 +325,11 @@ struct Layer {
     bool isFill() const {
         return kind == LayerKind::Fill || kind == LayerKind::Pattern || kind == LayerKind::PaintedFill;
     }
-    bool storesPixels() const { return kind == LayerKind::Paint || kind == LayerKind::PaintedFill; }
-    bool supportsPixelEdits() const { return storesPixels() || kind == LayerKind::Fill; }
-    bool supportsMask() const { return supportsPixelEdits() || kind == LayerKind::Group; }
+    // Vector projections are stored planes, but ordinary pixel edits would invalidate their strokes.
+    bool paintPlane() const { return kind == LayerKind::Paint || kind == LayerKind::PaintedFill; }
+    bool storesPixels() const { return paintPlane() || kind == LayerKind::Vector; }
+    bool supportsPixelEdits() const { return paintPlane() || kind == LayerKind::Fill; }
+    bool supportsMask() const { return supportsPixelEdits() || ink || kind == LayerKind::Group; }
     bool hasVisibleMask() const { return mask && maskEnabled; }
     // Masking a pass-through result in place would also erase the parent backdrop.
     bool passesThrough() const { return passThrough && clipEnd < 0 && !hasVisibleMask(); }
@@ -391,6 +396,7 @@ struct Document {
     bool updateTimelineRange();
     bool hasMotion() const;
     bool mapPanels(const std::vector<PanelJson> &panels);
+    bool mapPage(const std::vector<PanelJson> &panels, const PageInk &inks);
     bool mapMotion(int64_t revision, double sx, double sy, double dx, double dy, bool swapAxes = false);
     size_t timelineChangeCost(const Document &next) const;
     void bindExposures();
@@ -405,6 +411,7 @@ struct Document {
     bool hasClips = false;
     bool hasAdjustments = false;
     bool hasText = false;
+    bool hasVectors = false;
     int maskCount = 0;
     int planeCount() const { return int(layers.size()) + maskCount; }
     int filterMargin = 0;
@@ -622,7 +629,7 @@ public:
     bool mergeDown(int index);
     bool flipLayer(bool horizontal);
     bool flipLayerAt(int index, bool horizontal);
-    bool flipCanvas(bool horizontal, const std::vector<PanelJson> &panels);
+    bool flipCanvas(bool horizontal, const std::vector<PanelJson> &panels, const PageInk &inks);
     bool filterLayer(int filter);
     bool renderPixelFilterRow(LayerArea &area, PixelFilter &plan, int index, int width, int height,
                               int y, uint8_t *out) const;
@@ -639,7 +646,7 @@ public:
                                   DirtyRect bounds, const LayerTransform &t, int w, int h, int y, uint8_t *out) const;
     bool applyLayersTransform(const int *indices, int count, DirtyRect bounds, const LayerTransform &t,
                               bool stashSelection = false);
-    bool rotateCanvas(bool clockwise, const std::vector<PanelJson> &panels);
+    bool rotateCanvas(bool clockwise, const std::vector<PanelJson> &panels, const PageInk &inks);
     bool resizeImage(int width, int height, bool nearest, const std::vector<PanelJson> &panels);
     bool resizeCanvas(int width, int height, int offsetX, int offsetY,
                       const std::vector<TextJson> &texts, const std::vector<PanelJson> &panels);
@@ -794,6 +801,13 @@ public:
     bool stashFreehand();
     bool restoreFreehand();
     bool endStroke();
+    bool vectorStrokeBounds(DirtyRect &out) const;
+    bool readVectorPatch(DirtyRect area, Pixel *out) const;
+    bool endVectorStroke(int64_t layerId, InkBlock data, InkCounts counts);
+    bool pasteVectorSelection(int64_t revision, int64_t selection, int64_t layerId,
+                              Layer picked, const Layer &remainder);
+    bool replaceVectorInk(int64_t revision, int64_t layerId, std::shared_ptr<Raster> image,
+                          InkBlock data, InkCounts counts);
     void cancelStroke();
     bool fill(int x, int y, Pixel color);
     bool fillLayerForeground(int index, Pixel color, float opacity);
@@ -1045,6 +1059,8 @@ private:
     // uncommitted key is visible to document readers or the undo/redo stacks.
     bool m_autoKeyframes = false;
     std::shared_ptr<const Raster> m_autoBlank;
+    bool targetsVector() const;
+    bool vectorWritable() const;
     bool prepareStrokeTarget(std::shared_ptr<const Raster> &blank) const noexcept;
     void setStrokeBlank(std::shared_ptr<const Raster> blank);
     const Raster &strokeBase() const {

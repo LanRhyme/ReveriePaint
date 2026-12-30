@@ -54,6 +54,8 @@ internal fun StudioSelectionPanel(
             )
         } else {
             val colorSelects = tool.colorSelects
+            val vector = state.document.current?.targetsVector == true
+            val hasClipboard = !vector || (state.document.canDrawVector && state.hasLayerRoom)
             PaintingSelectionPanel(
                 options = if (colorSelects && state.selectionPropsOpen) state.selectionOptions else null,
                 contiguous = tool == StudioTool.MagicWand,
@@ -73,7 +75,8 @@ internal fun StudioSelectionPanel(
                     canErase = state.available(Command.EraseSelection),
                     onErase = { onCommand(Command.EraseSelection) },
                     onDeselect = { onCommand(Command.Deselect) },
-                    onCopyOrCut = { cut, newLayer ->
+                    allowSameLayerCopyCut = !vector,
+                    onCopyOrCut = if (!hasClipboard) null else { cut, newLayer ->
                         if (state.document.selection == null) saved.selectionRequired()
                         else onCommand(when {
                             cut && newLayer -> Command.CutSelectionNew

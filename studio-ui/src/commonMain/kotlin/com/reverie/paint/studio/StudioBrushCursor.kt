@@ -243,16 +243,28 @@ internal fun DrawScope.drawBrushCursor(
     val at = cursor.position
     val tool = if (cursor.eraser) StudioTool.Eraser else state.keyboard.drag.action.canvasTool ?: state.tool
     if (!at.isSpecified || !cursor.visible(options, tool) || options.style == 4) return
-    val effective = options.reflectSize && cursor.touching && tool != StudioTool.Liquify
+    val vector = tool.supportsVectorInk && state.document.current?.targetsVector == true
+    val erasing = tool == StudioTool.Eraser || state.brushEraseMode
+    val edit = vector && (erasing || state.vectorInkMode != StudioVectorInkMode.Draw)
+    val effective = !edit && options.reflectSize && cursor.touching && tool != StudioTool.Liquify
     val fraction = if (effective) cursorSizeFraction(cursor.pressure, state.presetFor(tool)) else 1f
-    val size = if (tool == StudioTool.Liquify) state.liquify.size else state.diameterFor(tool)
+    val size = when {
+        tool == StudioTool.Liquify -> state.liquify.size
+        edit -> {
+            val mode = if (erasing) StudioVectorInkMode.Draw else state.vectorInkMode
+            mode.radius(state.diameterFor(tool), density, scale) * 2f
+        }
+        else -> state.diameterFor(tool)
+    }
     val radius = BrushCursorGeometry.outlineRadius(size, scale, fraction, effective)
     val strokes = cursor.strokes(density)
+    // Edit gestures use a round hit area even with an asymmetric tip or a pressure-sensitive brush.
+    if (edit && cursor.touching && options.style in 1..2) drawRing(at, radius, strokes)
     when (options.style) {
-        6 -> drawTipOutline(state, cursor, tool, radius, strokes.outline)
+        6 -> if (edit) drawRing(at, radius, strokes) else drawTipOutline(state, cursor, tool, radius, strokes.outline)
         0 -> {
             drawRing(at, radius, strokes)
-            drawTick(at, radius, cursor.degrees(state, tool), strokes)
+            if (!edit) drawTick(at, radius, cursor.degrees(state, tool), strokes)
         }
         1 -> drawCross(at, 7f * density, cursor.degrees(state, tool))
         2 -> {
@@ -264,5 +276,5 @@ internal fun DrawScope.drawBrushCursor(
             drawCross(at, 4.5f * density, cursor.degrees(state, tool))
         }
     }
-    cursor.forEachMirror(state) { drawRing(it, radius, strokes) }
+    if (!vector) cursor.forEachMirror(state) { drawRing(it, radius, strokes) }
 }

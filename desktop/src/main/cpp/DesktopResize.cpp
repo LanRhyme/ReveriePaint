@@ -285,7 +285,7 @@ bool DesktopRaster::resizeImage(int width, int height, bool nearest, const std::
 {
     if (painting() || !m_current.fitsCanvas(width, height)) return false;
     if (m_current.width == width && m_current.height == height) return true;
-    if (m_current.hasText) return false;
+    if (m_current.hasText || m_current.hasVectors) return false;
     auto next = m_current;
     if (!next.mapPanels(panels)) return false;
     next.width = width;
@@ -325,7 +325,7 @@ bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY
                                  const std::vector<TextJson> &texts, const std::vector<PanelJson> &panels)
 {
     // Require overlap before performing any arithmetic on untrusted offsets.
-    if (painting() || !m_current.fitsCanvas(width, height) ||
+    if (painting() || m_current.hasVectors || !m_current.fitsCanvas(width, height) ||
         offsetX <= -m_current.width || offsetX >= width || offsetY <= -m_current.height || offsetY >= height) {
         return false;
     }

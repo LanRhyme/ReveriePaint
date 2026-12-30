@@ -24,6 +24,11 @@ import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.LayerStroke
 import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.ink.InkCodec
+import com.reverie.paint.document.ink.InkCounts
+import com.reverie.paint.document.ink.InkDrawing
+import com.reverie.paint.document.ink.InkStroke
+import com.reverie.paint.document.ink.InkTransforms
 import com.reverie.paint.document.MAX_MANIFEST_BYTES
 import com.reverie.paint.document.PanelMetadata
 import com.reverie.paint.document.NodeAction
@@ -218,7 +223,8 @@ object ReverieCoreBridge {
         masks: Array<IntArray?>? = null,
         selections: List<StoredSelectionInfo> = emptyList(),
         selectionMasks: Array<ByteArray> = emptyArray(),
-    ): Boolean = uploadDocument(width, height, layers, pixels, active, masks, selections, selectionMasks, false)
+        vector: DesktopInkLayers? = null,
+    ): Boolean = uploadDocument(width, height, layers, pixels, active, masks, selections, selectionMasks, false, vector)
 
     private val timelineOwner = AtomicReference<Thread?>(null)
     private val audioBridge = TimelineAudioBridge(::readAudioManifest, ::readAudioSource)
@@ -232,13 +238,14 @@ object ReverieCoreBridge {
         active: Int,
         masks: Array<IntArray?>,
         block: () -> Unit,
-    ): Boolean = withTimelineRenderer(width, height, layers, pixels, active, masks, emptyMap(), block)
+    ): Boolean = withTimelineRenderer(width, height, layers, pixels, active, masks, emptyMap(), block = block)
 
     fun withTimelineRenderer(
         width: Int, height: Int, layers: List<LayerInfo>, pixels: Array<IntArray>, active: Int,
-        masks: Array<IntArray?>, motion: Map<Int, List<LayerPose>>, block: () -> Unit,
+        masks: Array<IntArray?>, motion: Map<Int, List<LayerPose>>,
+        vector: DesktopInkLayers? = null, block: () -> Unit,
     ): Boolean = withStagedTimeline {
-        if (!uploadDocument(width, height, layers, pixels, active, masks, emptyList(), emptyArray(), true)) {
+        if (!uploadDocument(width, height, layers, pixels, active, masks, emptyList(), emptyArray(), true, vector)) {
             return@withStagedTimeline false
         }
         if (!stageMotion(motion, layers.size)) return@withStagedTimeline false
@@ -251,6 +258,15 @@ object ReverieCoreBridge {
         width: Int, height: Int, layers: List<LayerInfo>, pixels: Array<IntArray>, active: Int,
         masks: Array<IntArray?>, selections: List<StoredSelectionInfo>, selectionMasks: Array<ByteArray>,
         timeline: RasterTimeline, read: (RasterKeyframe) -> IntArray, beforeInstall: () -> Unit = {},
+    ): Boolean = replaceTimeline(
+        width, height, layers, pixels, active, masks, selections, selectionMasks, timeline, read, null, beforeInstall,
+    )
+
+    internal fun replaceTimeline(
+        width: Int, height: Int, layers: List<LayerInfo>, pixels: Array<IntArray>, active: Int,
+        masks: Array<IntArray?>, selections: List<StoredSelectionInfo>, selectionMasks: Array<ByteArray>,
+        timeline: RasterTimeline, read: (RasterKeyframe) -> IntArray,
+        vector: DesktopInkLayers?, beforeInstall: () -> Unit,
     ): Boolean = withStagedTimeline {
         if (timeline.backgroundLayer?.let { it !in layers.indices } == true ||
             timeline.foregroundLayer?.let { it !in layers.indices } == true
@@ -264,7 +280,7 @@ object ReverieCoreBridge {
         val audio = audioBridge.freeze(timeline.audio) ?: return@withStagedTimeline false
         val mapping = board?.packet(timeline)
         val script = board?.let { SrtStoryboard.encode(it.cues).decodeToString() }
-        if (!uploadDocument(width, height, layers, pixels, active, masks, selections, selectionMasks, true)) {
+        if (!uploadDocument(width, height, layers, pixels, active, masks, selections, selectionMasks, true, vector)) {
             return@withStagedTimeline false
         }
         if (!stageMotion(timeline.motion, layers.size)) return@withStagedTimeline false
@@ -602,6 +618,7 @@ object ReverieCoreBridge {
         selections: List<StoredSelectionInfo>,
         selectionMasks: Array<ByteArray>,
         timeline: Boolean,
+        vector: DesktopInkLayers?,
     ): Boolean {
         if (selections.size > MAX_STORED_SELECTIONS || selectionMasks.size != selections.size) return false
         for (item in selections) {
@@ -611,6 +628,10 @@ object ReverieCoreBridge {
             }
         }
         if (layers.size !in 1..MAX_LAYERS || layers.size != pixels.size || active !in layers.indices) return false
+        val ink = vector ?: DesktopInkLayers(layers.size)
+        if (ink.blocks.size != layers.size ||
+            layers.indices.any { layers[it].node.vector != ink.blocks[it].isNotEmpty() }
+        ) return false
         val flags = LongArray(layers.size) { index ->
             val layer = layers[index]
             val mode = blendIndex(layer.blendMode)
@@ -686,7 +707,7 @@ object ReverieCoreBridge {
             Array(layers.size) { layers[it].node.maskName }, textLayers,
             Array(layers.size) { layers[it].node.panelJson.orEmpty() },
             LongArray(layers.size) { layers[it].node.stroke?.packet() ?: 0L },
-            IntArray(selections.size) { selections[it].hostIndex ?: -1 }, timeline,
+            IntArray(selections.size) { selections[it].hostIndex ?: -1 }, ink.blocks, ink.totals, timeline,
         )
     }
 
@@ -695,7 +716,7 @@ object ReverieCoreBridge {
         arguments: IntArray, masks: Array<IntArray?>?, mappings: Array<IntArray?>?,
         selectionLabels: Array<String>, selectionMasks: Array<ByteArray>, uuids: Array<String>,
         maskNames: Array<String>, textLayers: Array<String>, groups: Array<String>, strokeStyles: LongArray,
-        selectionHosts: IntArray, timeline: Boolean,
+        selectionHosts: IntArray, inks: Array<ByteArray>, inkTotals: IntArray, timeline: Boolean,
     ): Boolean
 
     /** A drag preview needs only the mask geometry, never the layer names or adjustment curves. */
@@ -1002,10 +1023,14 @@ object ReverieCoreBridge {
         val doc = info()
         val panels = if (horizontal) doc.mapPanelGeometry(sx = -1.0, dx = doc.width)
         else doc.mapPanelGeometry(sy = -1.0, dy = doc.height)
-        return flipPage(doc.revision, horizontal, panels ?: return false)
+        if (panels == null) return false
+        val ink = doc.mapPageInk { InkTransforms.flip(it, doc.width, doc.height, horizontal) } ?: return false
+        return flipPage(doc.revision, horizontal, panels, ink.blocks, ink.totals)
     }
 
-    private external fun flipPage(revision: Long, horizontal: Boolean, groups: Array<String>): Boolean
+    private external fun flipPage(
+        revision: Long, horizontal: Boolean, groups: Array<String>, inks: Array<ByteArray>, totals: IntArray,
+    ): Boolean
     external fun filterLayer(filter: Int): Boolean
 
     /**
@@ -1135,10 +1160,34 @@ object ReverieCoreBridge {
         val doc = info()
         val panels = if (clockwise) doc.mapPanelGeometry(sx = -1.0, dx = doc.height, swapAxes = true)
         else doc.mapPanelGeometry(sy = -1.0, dy = doc.width, swapAxes = true)
-        return rotatePage(doc.revision, clockwise, panels ?: return false)
+        if (panels == null) return false
+        val ink = doc.mapPageInk { InkTransforms.rotate(it, doc.width, doc.height, clockwise) } ?: return false
+        return rotatePage(doc.revision, clockwise, panels, ink.blocks, ink.totals)
     }
 
-    private external fun rotatePage(revision: Long, clockwise: Boolean, groups: Array<String>): Boolean
+    private external fun rotatePage(
+        revision: Long, clockwise: Boolean, groups: Array<String>, inks: Array<ByteArray>, totals: IntArray,
+    ): Boolean
+
+    /** Stage all paths first. Native code moves their saved pixels and masks in the same revision. */
+    private inline fun DocumentInfo.mapPageInk(transform: (InkDrawing) -> InkDrawing): DesktopInkLayers? {
+        if (layers.any { it.node.hasText }) return null
+        if (layers.none { it.node.vector }) return DesktopInkLayers(0)
+        val result = DesktopInkLayers(layers.size)
+        return try {
+            for ((index, layer) in layers.withIndex()) {
+                if (!layer.node.vector) continue
+                val bytes = readVectorInk(index) ?: return null
+                val drawing = InkCodec.decode(bytes)
+                val mapped = if (drawing.strokes.isEmpty()) bytes else InkCodec.encode(transform(drawing))
+                result.accept(index, mapped, retain = true)
+            }
+            result
+        } catch (_: IllegalArgumentException) {
+            // An out-of-range point or larger compressed tile must not leave a partially mapped page.
+            null
+        }
+    }
 
     /** A crop is a canvas move whose result lies entirely inside the old document. */
     fun cropCanvas(x: Int, y: Int, width: Int, height: Int): Boolean {
@@ -1401,6 +1450,55 @@ object ReverieCoreBridge {
 
     /** Successful acceptance discards the stash. An empty fitted stroke fails and can still be restored. */
     external fun endStroke(): Boolean
+
+    private external fun vectorBlockCount(index: Int): Int
+    private external fun vectorBlock(index: Int, part: Int): ByteArray?
+
+    /** Fetch only on save or a path edit. Ordinary drawing appends a single immutable stroke. */
+    internal fun readVectorInk(index: Int): ByteArray? {
+        val count = vectorBlockCount(index)
+        if (count !in 0..InkCodec.MAX_STROKES + 1) return null
+        val blocks = Array(count) { vectorBlock(index, it) ?: return null }
+        return InkCodec.concatenateValidated(blocks)
+    }
+
+    /** Coverage inside the active selection rectangle in document pixels, including feathered edges. */
+    external fun vectorSelection(): ByteArray?
+    external fun vectorStrokeBounds(): IntArray?
+    external fun readVectorPatch(x: Int, y: Int, width: Int, height: Int, pixels: IntArray): Boolean
+    private external fun commitVectorStroke(layerId: Long, data: ByteArray, totals: IntArray): Boolean
+    /** Slot zero is the new layer. A cut supplies its replacement for the source in slot one. */
+    internal fun pasteVectorSelection(
+        revision: Long, selection: Long, layerId: Long, name: String, pixels: Array<IntArray>, ink: DesktopInkLayers,
+    ): Boolean = pasteVectorSelection(revision, selection, layerId, name, pixels, ink.blocks, ink.totals)
+
+    private external fun pasteVectorSelection(
+        revision: Long, selection: Long, layerId: Long, name: String, pixels: Array<IntArray>,
+        blocks: Array<ByteArray>, totals: IntArray,
+    ): Boolean
+
+    private external fun commitVectorDrawing(
+        revision: Long, layerId: Long, pixels: IntArray, data: ByteArray, totals: IntArray,
+    ): Boolean
+
+    internal fun endVectorStroke(layerId: Long, stroke: InkStroke): Boolean {
+        val encoded = InkCodec.encode(InkDrawing(listOf(stroke)))
+        val pixels = stroke.patches.sumOf { it.width * it.height }
+        val counts = InkCounts(1, stroke.points.size, stroke.patches.size, pixels)
+        return commitVectorStroke(layerId, encoded, counts.toPacket())
+    }
+
+    internal fun replaceVectorDrawing(
+        revision: Long, layerId: Long, pixels: IntArray, drawing: InkDrawing,
+    ): Boolean {
+        val encoded = InkCodec.encode(drawing)
+        val strokes = drawing.strokes
+        val counts = InkCounts(
+            strokes.size, strokes.sumOf { it.points.size }, strokes.sumOf { it.patches.size },
+            strokes.sumOf { line -> line.patches.sumOf { it.width * it.height } },
+        )
+        return commitVectorDrawing(revision, layerId, pixels, encoded, counts.toPacket())
+    }
     external fun cancelStroke()
     external fun fill(x: Int, y: Int, color: Int): Boolean
 

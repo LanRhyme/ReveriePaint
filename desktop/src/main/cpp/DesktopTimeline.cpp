@@ -312,6 +312,7 @@ bool DesktopRaster::prepareStrokeTarget(std::shared_ptr<const Raster> &blank) co
     const auto &layer = m_current.layers[m_current.active];
     const bool isolate = m_current.auxiliaryShot(layer);
     const bool automatic = m_autoKeyframes && !m_current.storyboardTrack(layer.id);
+    if (targetsVector()) return !painting() && vectorWritable();
     if (!editable(m_current.active, true, isolate || automatic)) return false;
     if (isolate) {
         if (m_freehand.image) {

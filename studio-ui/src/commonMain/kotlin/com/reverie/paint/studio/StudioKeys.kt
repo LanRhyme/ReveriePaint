@@ -150,10 +150,21 @@ internal fun StudioState.activate(action: StudioAction, execute: (Command) -> Un
                     action == Command.CutSelectionHere) && !busy && !lasso.active && document.width > 0 &&
                     document.selection == null -> savedSelections.selectionRequired()
                 action == Command.Undo || action == Command.Redo || available(action) -> execute(action)
+                !busy && document.blocksVectorGeometry(action) -> actions.vectorInkRasterize(all = true)
+                !busy && (action == Command.Transform || action.targetsFilter) &&
+                    document.includesVectorTarget(markedLayerIds) ->
+                    actions.vectorInkRasterize(all = document.current?.targetsVector != true)
+                (action == Command.CopySelectionHere || action == Command.CutSelectionHere ||
+                    action == Command.Cut) && layerShortcutReady() && document.current?.targetsVector == true ->
+                    actions.vectorInkRasterize()
                 (action == Command.FlipLayerH || action == Command.FlipLayerV ||
                     action == Command.FillLayerForeground) && layerShortcutReady() -> {
                     val layer = document.current
-                    if (layer != null && !layer.locked && layer.node.hasText && !layer.node.maskSelected) {
+                    if (layer?.targetsVector == true && action == Command.FillLayerForeground) {
+                        actions.vectorInkRasterize()
+                    } else if (document.canDrawVector && document.selection != null) {
+                        actions.show(Res.string.vector_ink_selection, Res.drawable.ic_select)
+                    } else if (layer != null && !layer.locked && layer.node.hasText && !layer.node.maskSelected) {
                         actions.show(Res.string.toast_text_layer_unsupported_op, Res.drawable.ic_text)
                     } else {
                         actions.show(Res.string.shortcut_unavailable, Res.drawable.ic_grid)

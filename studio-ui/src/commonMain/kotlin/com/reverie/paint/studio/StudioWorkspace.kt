@@ -59,6 +59,7 @@ fun StudioWorkspace(
     onGestureCommand: (Command) -> Unit = onCommand,
 ) {
     TrackDeletionDialog(state)
+    VectorRasterizationDialog(state, onLayerEdit)
     val panels = state.appearance.panels
     val base = LocalDensity.current
     val scaled = remember(base, panels.scale) { Density(base.density * panels.scale, base.fontScale) }
@@ -83,9 +84,11 @@ fun StudioWorkspace(
     val status = !zen && !adjusting && (state.style.status || state.studio && !state.workspace.visible(DockItem.TOP))
     val layout: (Workspace) -> Unit = { if (!transforming) state.workspace = it }
     val tool = state.tool
+    val vectorPanel = !zen && state.showVectorInkPanel
     val hasFloatPanel = edit != null || !state.quickShape.active && (
         tool.selects || tool.gradient || tool == StudioTool.Fill || tool == StudioTool.EncloseFill ||
-            tool == StudioTool.Picker || tool == StudioTool.Measure || tool.shapeType != null || state.typography.active
+            tool == StudioTool.Picker || tool == StudioTool.Measure || tool.shapeType != null ||
+            state.typography.active || vectorPanel
         )
     val solo = state.flipbook.display.solo != null
     val glass = if (hasFloatPanel || solo) rememberToolPanelGlass() else null
@@ -147,6 +150,7 @@ fun StudioWorkspace(
                     state.tool == StudioTool.Picker -> Unit
                     state.tool == StudioTool.Measure -> StudioMeasurePanel(state)
                     state.tool.shapeType != null -> StudioShapePanel(state)
+                    vectorPanel -> StudioVectorInkPanel(state)
                     !status && !zen -> CanvasOptions(state, onFrameDisplay)
                 }
                 if (solo && !zen && !state.quickShape.active) {
