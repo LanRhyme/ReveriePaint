@@ -13,4 +13,11 @@
     <string name="comp_style">Visibility, opacity and blend</string>
     <string name="comp_unavailable">Finish editing or playback and exit solo or collaboration mode to use layer comps.</string>
     <string name="comp_error">Could not process this layer comp</string>
+    <string name="export_success">Export Succeeded</string>
+    <string name="comp_png">Export comp as PNG</string>
+    <string name="comp_export_all">Export all (ZIP)</string>
+    <string name="comp_rendering">Rendering %1$d of %2$d…</string>
+    <string name="comp_preview">Preview</string>
+    <string name="comp_previous">Previous comp</string>
+    <string name="comp_next">Next comp</string>
 </resources>

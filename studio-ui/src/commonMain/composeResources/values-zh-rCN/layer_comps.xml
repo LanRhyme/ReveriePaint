@@ -13,4 +13,11 @@
     <string name="comp_style">显隐、不透明度、混合模式</string>
     <string name="comp_unavailable">请先结束编辑或播放，并退出独显和协同模式</string>
     <string name="comp_error">无法处理该图层复合</string>
+    <string name="export_success">导出成功</string>
+    <string name="comp_png">导出复合为 PNG</string>
+    <string name="comp_export_all">全部导出 (ZIP)</string>
+    <string name="comp_rendering">正在渲染 %1$d / %2$d…</string>
+    <string name="comp_preview">预览</string>
+    <string name="comp_previous">上一个复合</string>
+    <string name="comp_next">下一个复合</string>
 </resources>

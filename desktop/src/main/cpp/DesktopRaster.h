@@ -361,6 +361,8 @@ public:
     bool selectLayer(int index);
     bool bindLayerUuids(int64_t revision, std::vector<std::u16string> ids);
     bool layerComp(int64_t revision, const std::vector<LayerCompState> &states, Document *preview = nullptr);
+    using WriteRow = std::function<bool(int y, const Pixel *row)>;
+    bool renderLayerComp(int64_t revision, const std::vector<LayerCompState> &states, const WriteRow &write);
     bool setReferenceLayer(int64_t id, bool enabled, std::u16string uuid);
     bool setLayerColorLabel(int index, int label);
     bool selectFromLayer(int index, int mode);
@@ -748,7 +750,10 @@ private:
     std::shared_ptr<PresetLibrary> m_library;
     std::shared_ptr<KritaGraph> m_graph;
     std::shared_ptr<PresetStroke> m_preset;
-    void syncGraph(const Document &doc);
+    static bool usesGraph(const Document &doc);
+    static void syncGraph(const Document &doc, std::shared_ptr<KritaGraph> &cache);
+    void syncGraph(const Document &doc) { syncGraph(doc, m_graph); }
+    static bool renderGraphRows(const Document &doc, const WriteRow &write);
     void project(DirtyRect rect);
     void movePreset(const float *samples, int count, const int *times = nullptr);
 #endif
@@ -788,7 +793,11 @@ private:
     DirtyRectList m_damage; // recomposited pixels not yet consumed by the tile publisher
     std::optional<FrameView> m_projection;
     LayerArea m_filterArea;
-    void projectArea(const Document &doc, DirtyRect rect, bool skipPaper = false);
+    void projectArea(const Document &doc, DirtyRect rect, LayerArea &area, bool skipPaper = false);
+    void projectArea(const Document &doc, DirtyRect rect, bool skipPaper = false)
+    {
+        projectArea(doc, rect, m_filterArea, skipPaper);
+    }
     std::vector<Pixel> m_composite;
     std::vector<uint8_t> m_frame;
     std::vector<uint8_t> m_thumbnail;

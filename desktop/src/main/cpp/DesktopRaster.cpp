@@ -884,9 +884,8 @@ void DesktopRaster::compositeLayer(const Layer &layer, int left, int right, int 
     }
 }
 
-void DesktopRaster::projectArea(const Document &doc, DirtyRect rect, bool skipPaper)
+void DesktopRaster::projectArea(const Document &doc, DirtyRect rect, LayerArea &area, bool skipPaper)
 {
-    auto &area = m_filterArea;
     area.rect = rect;
     area.pixels.assign(rect.w * rect.h, 0);
     compositeStack<0>(doc, area.pixels.data(), rect.w * rect.h, rect.y, rect.x, nullptr,
@@ -897,6 +896,18 @@ void DesktopRaster::projectArea(const Document &doc, DirtyRect rect, bool skipPa
         }
     }, &area);
 }
+
+#ifdef REVERIE_KRITA
+bool DesktopRaster::usesGraph(const Document &doc)
+{
+    return !doc.hasAdjustments && !doc.maskCount &&
+        std::none_of(doc.layers.begin(), doc.layers.end(), [](const Layer &layer) {
+            const auto mode = layer.blendMode;
+            return layer.visible && (mode == BlendMode::LuminositySai || mode == BlendMode::Hue ||
+                mode == BlendMode::Saturation || mode == BlendMode::Color || mode == BlendMode::Value);
+        });
+}
+#endif
 
 void DesktopRaster::refresh(const Document &doc, const FrameView &view)
 {
@@ -914,12 +925,7 @@ void DesktopRaster::refresh(const Document &doc, const FrameView &view)
     // the same Krita ops and transparent-pixel skips as strokes, frames and previews.
     bool useGraph = false;
     if (view.active < 0 && !painting() && m_dirty.count) {
-        useGraph = !doc.hasAdjustments && !doc.maskCount &&
-            std::none_of(doc.layers.begin(), doc.layers.end(), [](const Layer &layer) {
-                const auto mode = layer.blendMode;
-                return layer.visible && (mode == BlendMode::LuminositySai || mode == BlendMode::Hue ||
-                    mode == BlendMode::Saturation || mode == BlendMode::Color || mode == BlendMode::Value);
-            });
+        useGraph = usesGraph(doc);
         if (useGraph) syncGraph(doc);
         else m_graph.reset();
     }

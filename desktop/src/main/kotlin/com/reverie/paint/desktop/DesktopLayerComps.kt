@@ -67,8 +67,21 @@ internal fun DesktopProjectStats.editComp(change: CompEdit): Boolean {
     return true
 }
 
-internal fun StudioDocument.previewComp(comp: LayerComp): ImageBitmap? {
-    val (w, h) = TransformPreviewPolicy.previewSize(width, height, maxDim = 192)
+/** Held across the file chooser and overwrite prompt. Never render a replacement document or comp. */
+internal data class CompExportRequest(
+    val document: StudioDocument,
+    val items: List<LayerComp>,
+    val archive: Boolean,
+) {
+    val extension get() = if (archive) "zip" else "png"
+
+    fun matches(current: StudioDocument?, comps: LayerComps): Boolean =
+        current === document && if (archive) items == comps.items else comps.current(items.single()) == items.single()
+}
+
+internal fun StudioDocument.previewComp(comp: LayerComp, maxSide: Int): ImageBitmap? {
+    if (maxSide !in 1..Core.MAX_CANVAS_PREVIEW_SIDE) return null
+    val (w, h) = TransformPreviewPolicy.previewSize(width, height, maxDim = maxSide)
     val bytes = Core.renderLayerCompPreview(w, h, comp) ?: return null
     return previewBitmap(w, h, bytes).asComposeImageBitmap()
 }

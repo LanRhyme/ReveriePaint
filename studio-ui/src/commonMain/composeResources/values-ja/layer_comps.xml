@@ -13,4 +13,11 @@
     <string name="comp_style">表示状態、不透明度、合成モード</string>
     <string name="comp_unavailable">先に編集や再生を終了し、単独表示と共同作業モードを解除してください</string>
     <string name="comp_error">このレイヤーカンプを処理できませんでした</string>
+    <string name="export_success">エクスポートが完了しました</string>
+    <string name="comp_png">カンプを PNG で書き出す</string>
+    <string name="comp_export_all">すべて書き出す (ZIP)</string>
+    <string name="comp_rendering">レンダリング中 %1$d / %2$d…</string>
+    <string name="comp_preview">プレビュー</string>
+    <string name="comp_previous">前のカンプ</string>
+    <string name="comp_next">次のカンプ</string>
 </resources>

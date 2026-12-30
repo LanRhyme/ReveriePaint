@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "DesktopRaster.h"
 
+#include <algorithm>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -89,6 +90,33 @@ bool DesktopRaster::layerComp(int64_t revision, const std::vector<LayerCompState
         *preview = std::move(next);
     } else if (changed) {
         commit(std::move(next));
+    }
+    return true;
+}
+
+bool DesktopRaster::renderLayerComp(int64_t revision, const std::vector<LayerCompState> &states, const WriteRow &write)
+{
+    Document doc;
+    if (!layerComp(revision, states, &doc)) return false;
+#ifdef REVERIE_KRITA
+    if (usesGraph(doc)) return renderGraphRows(doc, write);
+#endif
+    // The same straight-ARGB projection as refresh(), with its own scratch space.
+    // Spatial filters need source pixels on both sides of each band. Only emit
+    // inner rows, so a blur or a stack of adjustments has no seams at the joins.
+    LayerArea area;
+    const int margin = doc.filterMargin;
+    const int band = margin ? std::max(Raster::Side, margin) : 1;
+    for (int start = 0; start < doc.height; start += band) {
+        const int first = std::max(0, start - margin);
+        const int end = std::min(doc.height, start + band);
+        const int limit = std::min(doc.height, end + margin);
+        projectArea(doc, {0, first, doc.width, limit - first}, area);
+        for (int y = start; y < end; ++y) {
+            auto *row = area.pixels.data() + (y - first) * doc.width;
+            for (int x = 0; x < doc.width; ++x) if (!(row[x] >> 24)) row[x] = 0;
+            if (!write(y, row)) return false;
+        }
     }
     return true;
 }

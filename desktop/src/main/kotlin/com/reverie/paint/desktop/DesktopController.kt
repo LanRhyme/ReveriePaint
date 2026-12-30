@@ -13,6 +13,7 @@ import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.stampExtensions
+import com.reverie.paint.desktop.files.suggestedPngName
 import com.reverie.paint.desktop.files.canExportGradient
 import com.reverie.paint.desktop.files.readGradient
 import com.reverie.paint.desktop.files.writeGradient
@@ -25,6 +26,7 @@ import com.reverie.paint.document.isSavedSelectionName
 import com.reverie.paint.document.revpCompatible
 import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.GuideMode
+import com.reverie.paint.model.LayerComp
 import com.reverie.paint.model.workspace.DockItem
 import kotlinx.coroutines.*
 import kotlinx.coroutines.swing.Swing
@@ -823,6 +825,31 @@ internal class DesktopController(
         }
     }
 
+    private fun exportComps(single: LayerComp?) {
+        if (blocked) return
+        val request = session.compExportRequest(single) ?: return
+        state.layerCompExported = false
+        val suggested = single?.suggestedPngName() ?: "${session.source?.nameWithoutExtension ?: labels.untitled}.zip"
+        showFileDialog({
+            selectFile(Command.Export, suggestedName = suggested, extensions = listOf(request.extension))
+                ?.let { FileVersion.observe(it) }
+        }) { destination ->
+            prefs.directory = destination.path.toFile().parentFile
+            exportCompsTo(request, destination)
+        }
+    }
+
+    internal fun exportCompsTo(request: CompExportRequest, destination: FileVersion) {
+        if (blocked || !session.canExportComps(request)) return
+        val file = destination.path.toFile()
+        if (!file.extension.equals(request.extension, ignoreCase = true)) {
+            session.error = SessionError(Res.string.invalid_extension, "*.${request.extension}")
+            return
+        }
+        val write = { session.writeComps(request, destination) { galleryThumbnails.invalidate(file) } }
+        if (destination.exists) modal = Modal.Replace(file, write) else write()
+    }
+
     fun exportFrames(preview: Modal.Preview) {
         modal = null
         chooseDestination(Command.Animation) { destination ->
@@ -861,6 +888,7 @@ internal class DesktopController(
     }
 
     init {
+        state.exportLayerComps = ::exportComps
         state.gradientSwatches.actions = gradientMaps
         state.fillPresets.actions = gradientMaps.fillActions
         installBrushExchange()
@@ -892,6 +920,7 @@ internal class DesktopController(
     }
 
     fun dispose() {
+        state.exportLayerComps = null
         state.presets.captureThumbnail = null
         state.presets.importThumbnail = null
         state.presets.customThumbnail = { null }
@@ -1028,11 +1057,14 @@ internal class DesktopController(
         } else if (album.returnToPreview) modal = Modal.Reference
     }
 
-    private fun selectFile(command: Command, format: String? = null, suggestedName: String? = null): File? {
+    private fun selectFile(
+        command: Command, format: String? = null, suggestedName: String? = null,
+        extensions: List<String> = state.pickerExtensions(command, format),
+    ): File? {
         val layer = command == Command.ImportLayer
         val open = command == Command.Open || layer
         val export = command == Command.Export
-        val extensions = state.pickerExtensions(command, format).ifEmpty {
+        if (extensions.isEmpty()) {
             val issue = if (format == "kra") Res.string.tree_kra_unsupported else Res.string.tree_psd_unsupported
             session.error = SessionError(Res.string.file_error, description = issue)
             return null

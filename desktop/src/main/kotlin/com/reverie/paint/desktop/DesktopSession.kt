@@ -22,6 +22,7 @@ import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.importImageLayer
 import com.reverie.paint.desktop.files.exportAnimation
+import com.reverie.paint.desktop.files.exportLayerComps
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterMetadata
@@ -31,6 +32,7 @@ import com.reverie.paint.model.AuthorProfile
 import com.reverie.paint.model.AssistedDrawingGeometry
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.BrushGroupIds
+import com.reverie.paint.model.LayerComp
 import com.reverie.paint.model.LayerComps
 import com.reverie.paint.model.LinearGuideStroke
 import com.reverie.paint.model.Point2D
@@ -50,6 +52,7 @@ import java.io.IOException
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Matches the native transform modes. Selection-menu actions and clipboard paste consume the selection on commit. */
 internal enum class TransformSelection(val code: Int) { Keep(0), Cut(1), Copy(2), Clipboard(3) }
@@ -236,13 +239,18 @@ internal class DesktopSession(
         state.history.activity = history::activity
         state.presets.select = ::choosePreset
         state.updatePigmentMixing = ::updatePigmentMixing
-        state.layerCompPreview = preview@{ comp, deliver ->
-            val original = publishedDocument ?: return@preview
-            if (!disposed) engine.execute {
-                if (workerDocument === original && !inStroke) {
-                    val image = stats.layerComps.current(comp)?.let(original::previewComp)
-                    publish { if (publishedDocument === original) deliver(image) }
+        state.layerCompPreview = preview@{ comp, maxSide, deliver ->
+            val original = publishedDocument
+            if (disposed || original == null) return@preview deliver(null)
+            engine.execute {
+                val image = try {
+                    if (workerDocument === original && !inStroke) {
+                        stats.layerComps.current(comp)?.let { original.previewComp(it, maxSide) }
+                    } else null
+                } catch (_: Exception) {
+                    null
                 }
+                publish { deliver(image.takeIf { publishedDocument === original }) }
             }
         }
         state.presets.thumbnail = { presetThumbnail(state.presets.catalog.source(it)) }
@@ -920,6 +928,54 @@ internal class DesktopSession(
             publish {
                 state.busy = false
                 if (preview != null) done(preview)
+            }
+        }
+    }
+
+    internal fun compExportRequest(single: LayerComp?): CompExportRequest? {
+        val original = publishedDocument ?: return null
+        if (disposed || drawing || !state.canUseLayerComps()) return null
+        val comps = state.layerComps
+        val items = if (single == null) comps.items else listOf(comps.current(single) ?: return null)
+        if (items.isEmpty()) return null
+        return CompExportRequest(original, items, archive = single == null)
+    }
+
+    internal fun canExportComps(request: CompExportRequest) =
+        !disposed && !drawing && state.canUseLayerComps() && request.matches(publishedDocument, state.layerComps)
+
+    internal fun writeComps(request: CompExportRequest, destination: FileVersion, done: () -> Unit) {
+        if (!canExportComps(request)) return
+        val file = destination.path.toFile()
+        val originalFile = source
+        val credit = state.authorProfiles.active.profile.forExport()
+        val cancelled = AtomicBoolean()
+        val total = request.items.size
+        state.layerCompExported = false
+        state.layerCompProgress = 1 to total
+        state.cancelLayerCompExport = { cancelled.set(true) }
+        submit(exclusive = true) {
+            var saved = false
+            try {
+                if (file.canonicalFile == originalFile?.canonicalFile) throw FileFailure(FileError.SAVE_COPY, null)
+                if (request.matches(workerDocument, stats.layerComps)) {
+                    saved = exportLayerComps(
+                        file, destination, request.items, request.archive, stats.dpi, credit,
+                        progress = { index -> publish { state.layerCompProgress = index to total } },
+                        cancelled = cancelled::get,
+                    )
+                    if (saved) creationStats?.recordExport()
+                }
+            } finally {
+                publish {
+                    state.layerCompProgress = null
+                    state.cancelLayerCompExport = null
+                }
+            }
+            publish {
+                state.busy = false
+                state.layerCompExported = saved
+                if (saved) done()
             }
         }
     }
@@ -2586,6 +2642,9 @@ internal class DesktopSession(
         state.presets.maskTipThumbnail = { null }
         state.presets.patternThumbnail = { null }
         state.presets.stroke = { _, _ -> null }
+        state.cancelLayerCompExport?.invoke()
+        state.cancelLayerCompExport = null
+        state.layerCompProgress = null
         state.layerCompPreview = null
         state.mixing.dispatch = null
         state.history.scrubTo = null

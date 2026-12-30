@@ -80,7 +80,7 @@ class StudioLayerCompsSceneTest {
 
     @Test fun applyUsesTheLatestSnapshotAndDismissesEvenWithADelayedPreview() {
         val callbacks = mutableListOf<(ImageBitmap?) -> Unit>()
-        state.layerCompPreview = { _, ready -> callbacks.add(ready) }
+        state.layerCompPreview = { _, _, ready -> callbacks.add(ready) }
         state.layerComps = LayerComps(listOf(comp))
         panel().use { panel ->
             panel.openComps()
@@ -135,5 +135,86 @@ class StudioLayerCompsSceneTest {
         state.flipbook.display = FrameDisplay()
         state.busy = true
         assertFalse(state.canUseLayerComps())
+    }
+
+    @Test fun pagingRequestsOnlyTheVisibleLargePreviewAndIgnoresLateResults() {
+        val next = comp.copy(id = "night", name = "Night")
+        state.layerComps = LayerComps(listOf(comp, next))
+        val callbacks = mutableMapOf<Pair<String, Int>, (ImageBitmap?) -> Unit>()
+        state.layerCompPreview = { item, side, ready -> callbacks[item.id to side] = ready }
+        panel().use { panel ->
+            panel.openComps()
+            assertEquals(setOf(comp.id to 192, next.id to 192), callbacks.keys)
+            panel.click(Res.string.comp_preview)
+            panel.settleDialog()
+            panel.text(comp.name)
+            assertFalse(next.id to 1024 in callbacks)
+            panel.click(Res.string.comp_next)
+            panel.settleDialog()
+            panel.text(next.name)
+            callbacks.getValue(comp.id to 1024)(ImageBitmap(8, 4))
+            panel.settleDialog()
+            panel.click(Res.string.common_apply)
+            assertTrue(edits.isEmpty())
+            callbacks.getValue(next.id to 1024)(ImageBitmap(4, 8))
+            panel.settleDialog()
+            panel.click(Res.string.common_apply)
+            panel.settleDialog()
+            expect(CompEdit.Apply(next))
+            assertFalse(state.editingText)
+        }
+    }
+
+    @Test fun unavailablePreviewAllowsReturningToTheCompListWithoutEditing() {
+        state.layerComps = LayerComps(listOf(comp))
+        state.layerCompPreview = { _, _, ready -> ready(null) }
+        panel().use { panel ->
+            panel.openComps()
+            panel.click(Res.string.comp_preview)
+            panel.settleDialog()
+            panel.text(runBlocking { getString(Res.string.comp_error) })
+            panel.click(Res.string.common_back)
+            panel.settleDialog()
+            panel.text(comp.name)
+            assertTrue(edits.isEmpty())
+        }
+    }
+
+    @Test fun singleAndBatchExportsBlockEditingShowProgressAndCancelOnce() {
+        state.layerComps = LayerComps(listOf(comp, comp.copy(id = "night", name = "Night")))
+        val exports = mutableListOf<LayerComp?>()
+        var cancellations = 0
+        state.exportLayerComps = { target ->
+            exports.add(target)
+            state.layerCompProgress = 1 to if (target == null) state.layerComps.items.size else 1
+        }
+        state.cancelLayerCompExport = { cancellations++ }
+        panel().use { panel ->
+            panel.openComps()
+            panel.click(Res.string.comp_png)
+            panel.settleDialog()
+            assertEquals(comp, exports.single())
+            panel.text(runBlocking { getString(Res.string.comp_rendering, 1, 1) })
+            panel.click(Res.string.common_cancel)
+            panel.click(Res.string.common_cancel)
+            assertEquals(1, cancellations)
+            state.layerCompProgress = null
+            panel.settleDialog()
+            panel.click(Res.string.comp_export_all)
+            panel.settleDialog()
+            assertEquals(listOf(comp, null), exports)
+            state.layerCompProgress = 2 to 2
+            panel.settleDialog()
+            panel.text(runBlocking { getString(Res.string.comp_rendering, 2, 2) })
+            state.layerCompProgress = null
+            state.layerCompExported = true
+            panel.settleDialog()
+            panel.text(runBlocking { getString(Res.string.export_success) })
+            panel.click(Res.string.common_close)
+            panel.settleDialog()
+            assertFalse(state.layerCompExported)
+            assertFalse(state.editingText)
+            assertTrue(edits.isEmpty())
+        }
     }
 }

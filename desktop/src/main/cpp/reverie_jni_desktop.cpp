@@ -656,6 +656,20 @@ JNIEXPORT jbyteArray BRIDGE(layerCompPreview)(JNIEnv *env, jobject, jint width, 
     });
 }
 
+JNIEXPORT jboolean BRIDGE(exportLayerComp)(JNIEnv *env, jobject, jlong revision, jintArray data, jintArray pixels)
+{
+    if (!validBuffer(env, pixels, canvasSize())) return JNI_FALSE;
+    return edit([&] {
+        std::vector<LayerCompState> states;
+        if (!readLayerComp(env, data, states)) return false;
+        const int width = g_core.document().width;
+        return g_core.renderLayerComp(revision, states, [&](int y, const Pixel *row) {
+            env->SetIntArrayRegion(pixels, y * width, width, reinterpret_cast<const jint *>(row));
+            return !env->ExceptionCheck();
+        });
+    });
+}
+
 JNIEXPORT jboolean BRIDGE(markReference)(JNIEnv *env, jobject, jlong id, jboolean enabled, jstring uuid)
 {
     return edit([&] {

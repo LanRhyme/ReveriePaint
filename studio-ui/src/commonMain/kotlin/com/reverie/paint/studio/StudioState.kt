@@ -364,7 +364,11 @@ sealed interface LayerEdit {
 @Stable
 class StudioState {
     var layerComps by mutableStateOf(LayerComps())
-    var layerCompPreview: ((LayerComp, (ImageBitmap?) -> Unit) -> Unit)? = null
+    var layerCompPreview: ((LayerComp, Int, (ImageBitmap?) -> Unit) -> Unit)? = null
+    var exportLayerComps: ((LayerComp?) -> Unit)? = null
+    var layerCompProgress by mutableStateOf<Pair<Int, Int>?>(null)
+    var cancelLayerCompExport: (() -> Unit)? = null
+    var layerCompExported by mutableStateOf(false)
     var markedLayerIds by mutableStateOf(emptySet<Long>())
     private var snapshot by mutableStateOf(StudioDocument(0, 0, emptyList(), -1, false, false, false))
     var document: StudioDocument

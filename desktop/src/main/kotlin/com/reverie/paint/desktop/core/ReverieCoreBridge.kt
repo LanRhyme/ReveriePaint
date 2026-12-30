@@ -363,6 +363,7 @@ object ReverieCoreBridge {
     private external fun layerUuid(index: Int): String?
     private external fun bindLayerUuids(revision: Long, uuids: Array<String>): Boolean
     private external fun commitLayerComp(revision: Long, states: IntArray): Boolean
+    private external fun exportLayerComp(revision: Long, states: IntArray, pixels: IntArray): Boolean
     private external fun layerCompPreview(width: Int, height: Int, revision: Long, states: IntArray): ByteArray?
 
     /** Assign persistent identities only when a comp needs them, including the same rows in undo/redo. */
@@ -398,6 +399,12 @@ object ReverieCoreBridge {
     fun applyLayerComp(comp: LayerComp): Boolean {
         val data = metadata()
         return commitLayerComp(data[3], layerCompStates(comp, data) ?: return false)
+    }
+
+    /** Full-resolution straight ARGB, with the same canvas extent and channel order as [render]. */
+    fun renderLayerComp(comp: LayerComp, pixels: IntArray): Boolean {
+        val data = metadata()
+        return exportLayerComp(data[3], layerCompStates(comp, data) ?: return false, pixels)
     }
 
     /** Render from a detached document, leaving the live frame and history untouched. */

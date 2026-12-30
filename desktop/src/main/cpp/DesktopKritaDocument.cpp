@@ -132,15 +132,15 @@ size_t Raster::changeCost(const Raster &) const
 
 // The layer devices and history are Krita tile snapshots. Keep a single projection graph
 // across strokes. A changed layer shares the committed tiles without an ARGB round trip.
-void DesktopRaster::syncGraph(const Document &doc)
+void DesktopRaster::syncGraph(const Document &doc, std::shared_ptr<KritaGraph> &cache)
 {
     // Opacity projections share the original revision. Check the override in both directions,
     // including when a preset needs the committed graph before the next display refresh.
-    if (m_graph && m_graph->state.revision == doc.revision &&
-        std::equal(doc.layers.begin(), doc.layers.end(), m_graph->state.layers.begin(), m_graph->state.layers.end(),
+    if (cache && cache->state.revision == doc.revision &&
+        std::equal(doc.layers.begin(), doc.layers.end(), cache->state.layers.begin(), cache->state.layers.end(),
                    [](const Layer &a, const Layer &b) { return a.opacity == b.opacity; })) return;
-    const bool rebuild = !m_graph || doc.width != m_graph->state.width || doc.height != m_graph->state.height ||
-        !std::equal(doc.layers.begin(), doc.layers.end(), m_graph->state.layers.begin(), m_graph->state.layers.end(),
+    const bool rebuild = !cache || doc.width != cache->state.width || doc.height != cache->state.height ||
+        !std::equal(doc.layers.begin(), doc.layers.end(), cache->state.layers.begin(), cache->state.layers.end(),
                     [](const Layer &a, const Layer &b) {
                         return a.id == b.id && a.depth == b.depth && a.kind == b.kind && a.sourceId == b.sourceId;
                     });
@@ -181,10 +181,10 @@ void DesktopRaster::syncGraph(const Document &doc)
         graph->image->initialRefreshGraph();
         graph->image->waitForDone();
         graph->state = doc;
-        m_graph = std::move(graph);
+        cache = std::move(graph);
         return;
     }
-    auto &graph = *m_graph;
+    auto &graph = *cache;
     for (size_t i = 0; i < doc.layers.size(); ++i) {
         const auto &layer = doc.layers[i];
         const auto &prev = graph.state.layers[i];
@@ -202,6 +202,21 @@ void DesktopRaster::syncGraph(const Document &doc)
     }
     graph.image->waitForDone();
     graph.state = doc;
+}
+
+// Keep the live graph and its projection revision intact while exporting a comp.
+bool DesktopRaster::renderGraphRows(const Document &doc, const WriteRow &write)
+{
+    std::shared_ptr<KritaGraph> graph;
+    syncGraph(doc, graph);
+    const auto projection = graph->image->projection();
+    std::vector<Pixel> row(doc.width);
+    for (int y = 0; y < doc.height; ++y) {
+        projection->readBytes(reinterpret_cast<quint8 *>(row.data()), 0, y, doc.width, 1);
+        for (auto &pixel : row) if (!(pixel >> 24)) pixel = 0;
+        if (!write(y, row.data())) return false;
+    }
+    return true;
 }
 
 // Preview and animation samplers must use the image's RGB8 composite operations.

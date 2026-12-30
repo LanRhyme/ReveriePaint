@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -15,7 +16,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -50,7 +50,24 @@ internal fun StudioLayerComps(state: StudioState, dismiss: () -> Unit, edit: (Co
     StudioInputDialogEffect(state)
     val colors = RevoTheme.colors
     val comps = state.layerComps
+    DisposableEffect(state) { onDispose { state.layerCompExported = false } }
+    val list = rememberLazyListState()
     val enabled = state.canUseLayerComps()
+    val export = state.exportLayerComps
+    val canPreview = state.layerCompPreview != null
+    var page by remember { mutableStateOf<String?>(null) }
+    val progress = state.layerCompProgress
+    if (progress != null) {
+        CompExportProgress(progress, state.cancelLayerCompExport)
+        return
+    }
+    val index = if (page == null) -1 else comps.items.indexOfFirst { it.id == page }
+    if (index >= 0 && canPreview) {
+        CompPreviewPage(
+            state, index, back = { page = null }, show = { page = it.id }, apply = { edit(CompEdit.Apply(it)) },
+        )
+        return
+    }
     var editing by remember { mutableStateOf(false) }
     var replace by remember { mutableStateOf<LayerComp?>(null) }
     var rename by remember { mutableStateOf<LayerComp?>(null) }
@@ -66,6 +83,7 @@ internal fun StudioLayerComps(state: StudioState, dismiss: () -> Unit, edit: (Co
             }
         }
         LazyColumn(
+            state = list,
             modifier = Modifier.weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(vertical = 8.dp),
@@ -95,6 +113,27 @@ internal fun StudioLayerComps(state: StudioState, dismiss: () -> Unit, edit: (Co
             item {
                 CompToggle(Res.string.comp_auto_add, comps.includeNew, enabled) { edit(CompEdit.IncludeNew(it)) }
                 Text(stringResource(Res.string.comp_auto_add_hint), color = colors.subText, fontSize = 11.sp)
+            }
+        }
+        if (state.layerCompExported) {
+            Text(stringResource(Res.string.export_success), color = colors.accent, fontSize = 12.sp)
+        }
+        if (comps.items.isNotEmpty() && (canPreview || export != null)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (canPreview) {
+                    RevoTextButton(
+                        onClick = { page = comps.items.first().id }, modifier = Modifier.weight(1f), enabled = enabled,
+                    ) {
+                        Icon(painterResource(Res.drawable.ic_eye), null, Modifier.size(16.dp))
+                        Text(stringResource(Res.string.comp_preview), fontSize = 12.sp)
+                    }
+                }
+                if (export != null) {
+                    RevoTextButton(onClick = { export(null) }, modifier = Modifier.weight(1f), enabled = enabled) {
+                        Icon(painterResource(Res.drawable.ic_export), null, Modifier.size(16.dp))
+                        Text(stringResource(Res.string.comp_export_all), fontSize = 12.sp)
+                    }
+                }
             }
         }
     }
@@ -142,14 +181,7 @@ private fun CompRow(
 ) {
     val colors = RevoTheme.colors
     val action = stringResource(Res.string.common_apply)
-    val document = state.document
-    val request = state.layerCompPreview
-    var preview by remember(comp, document, request) { mutableStateOf<ImageBitmap?>(null) }
-    DisposableEffect(comp, document, request) {
-        var visible = true
-        request?.invoke(comp) { if (visible) preview = it }
-        onDispose { visible = false }
-    }
+    val preview = rememberCompPreview(state, comp, 192)?.image
     Row(
         Modifier.fillMaxWidth().clip(RevoSmoothCornerShape(RevoTheme.corners.card)).background(colors.panel)
             .clickable(enabled = enabled, onClickLabel = action, onClick = apply)
@@ -177,6 +209,11 @@ private fun CompRow(
             painterResource(Res.drawable.ic_refresh), stringResource(Res.string.comp_replace),
             enabled, onClick = replace,
         )
+        state.exportLayerComps?.let { export ->
+            PaintingLayerButton(
+                painterResource(Res.drawable.ic_export), stringResource(Res.string.comp_png), enabled,
+            ) { export(comp) }
+        }
         PaintingLayerButton(
             painterResource(Res.drawable.ic_trash), stringResource(Res.string.common_delete), enabled, onClick = delete,
         )

@@ -1653,6 +1653,120 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun layerCompExportUsesFullCanvasWithRedosAndSavedDocumentUntouched() {
+        edit { layer(LayerEdit.Node(0, NodeAction.AddFill, Color.Red.toArgb(), "Red")) }
+        comp(CompEdit.Capture("Red", true))
+        val index = state.document.active
+        edit { layer(LayerEdit.Show(index, false)) }
+        comp(CompEdit.Capture("Clear", false))
+        val original = directory.resolve("states.revp")
+        event { session.save(original) }
+        waitForIo()
+        edit { layer(LayerEdit.Rename(index, "Other")) }
+        edit { command(Command.Undo) }
+        val before = state.document
+        assertTrue(before.canRedo)
+        assertFalse(before.modified)
+        val snapshots = state.layerComps.items
+        val ready = CountDownLatch(1)
+        var enlarged: ImageBitmap? = null
+        event {
+            checkNotNull(state.layerCompPreview)(snapshots.first(), 1024) {
+                enlarged = it
+                ready.countDown()
+            }
+        }
+        assertTrue(ready.await(5, TimeUnit.SECONDS))
+        assertEquals(1024, assertNotNull(enlarged).width)
+        assertEquals(Color.Red.toArgb(), enlarged!!.toPixelMap()[1010, 55].toArgb())
+        for (batch in listOf(false, true)) {
+            val file = directory.resolve(if (batch) "all.zip" else "selected.png")
+            event {
+                val request = checkNotNull(session.compExportRequest(snapshots.first().takeUnless { batch }))
+                controller.exportCompsTo(request, FileVersion.observe(file))
+                assertTrue(state.busy)
+                assertEquals(1 to if (batch) 2 else 1, state.layerCompProgress)
+            }
+            waitForIo()
+            assertNull(session.error)
+            assertTrue(state.layerCompExported)
+            assertNull(state.layerCompProgress)
+            assertNull(state.cancelLayerCompExport)
+            assertEquals(before, state.document)
+            assertEquals(original, session.target)
+            assertEquals(0, pixel(30, 45))
+            val red = if (batch) {
+                java.util.zip.ZipFile(file).use { zip ->
+                    val blank = zip.getInputStream(zip.getEntry("002_Clear.png")).use { ImageIO.read(it) }
+                    assertEquals(0, blank.getRGB(1049, 579))
+                    zip.getInputStream(zip.getEntry("001_Red.png")).use { ImageIO.read(it) }
+                }
+            } else ImageIO.read(file)
+            assertEquals(1050, red.width)
+            assertEquals(580, red.height)
+            assertEquals(Color.Red.toArgb(), red.getRGB(1049, 579))
+        }
+        edit { command(Command.Redo) }
+        assertEquals("Other", state.document.current?.name)
+    }
+
+    @Test
+    fun layerCompExportRejectsStaleReplacementsAndFileChangesAcrossTheOverwriteDialog() {
+        comp(CompEdit.Capture("First", false))
+        val comp = state.layerComps.items.single()
+        val file = directory.resolve("approved.png").apply { writeText("original") }
+        fun ask(): Modal.Replace {
+            event {
+                val request = checkNotNull(session.compExportRequest(comp))
+                controller.exportCompsTo(request, FileVersion.observe(file))
+            }
+            return assertIs<Modal.Replace>(controller.modal).also { event { controller.modal = null } }
+        }
+        val conflict = ask()
+        file.writeText("another writer")
+        event { conflict.write() }
+        waitForIo()
+        assertNotNull(session.error)
+        assertNull(state.layerCompProgress)
+        assertNull(state.cancelLayerCompExport)
+        assertFalse(state.layerCompExported)
+        assertEquals("another writer", file.readText())
+        event { session.error = null }
+        val stale = ask()
+        comp(CompEdit.Capture("Replacement", true, comp))
+        event {
+            stale.write()
+            assertFalse(state.busy)
+            assertNull(session.compExportRequest(comp))
+        }
+        assertEquals("another writer", file.readText())
+        assertNull(session.error)
+    }
+
+    @Test
+    fun layerCompExportCancellationRetainsAnExistingArchiveAndClearsProgress() {
+        comp(CompEdit.Capture("Ink", false))
+        comp(CompEdit.Capture("Test", true))
+        val file = directory.resolve("untouched.zip").apply { writeText("keep") }
+        val before = state.document
+        event {
+            val request = checkNotNull(session.compExportRequest(null))
+            controller.exportCompsTo(request, FileVersion.observe(file))
+            val replace = assertIs<Modal.Replace>(controller.modal)
+            controller.modal = null
+            replace.write()
+            checkNotNull(state.cancelLayerCompExport).invoke()
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertNull(state.layerCompProgress)
+        assertNull(state.cancelLayerCompExport)
+        assertFalse(state.layerCompExported)
+        assertEquals("keep", file.readText())
+        assertEquals(before, state.document)
+    }
+
+    @Test
     fun layerCompPreviewApplyUndoAndSaveUseStableLayerIdsAcrossBothFormats() {
         event { session.create(64, 42, transparent = true) }
         waitForIo()
@@ -1685,7 +1799,7 @@ class DesktopSessionTest {
             val previewed = CountDownLatch(1)
             var image: ImageBitmap? = null
             event {
-                checkNotNull(state.layerCompPreview)(red) {
+                checkNotNull(state.layerCompPreview)(red, 192) {
                     image = it
                     previewed.countDown()
                 }

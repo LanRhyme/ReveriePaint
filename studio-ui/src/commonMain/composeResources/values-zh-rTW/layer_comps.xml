@@ -13,4 +13,11 @@
     <string name="comp_style">顯示狀態、不透明度、混合模式</string>
     <string name="comp_unavailable">請先結束編輯或播放，並離開單獨顯示及協作模式</string>
     <string name="comp_error">無法處理該圖層複合</string>
+    <string name="export_success">匯出成功</string>
+    <string name="comp_png">匯出複合為 PNG</string>
+    <string name="comp_export_all">全部匯出 (ZIP)</string>
+    <string name="comp_rendering">正在渲染 %1$d / %2$d…</string>
+    <string name="comp_preview">預覽</string>
+    <string name="comp_previous">上一個複合</string>
+    <string name="comp_next">下一個複合</string>
 </resources>
