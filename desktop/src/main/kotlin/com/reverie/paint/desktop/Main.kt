@@ -152,8 +152,8 @@ fun main(args: Array<String>) {
                 // A dialog consumes Enter/Esc before controller shortcuts. With a stationary
                 // pointer the software surface may never present the final fade-out frame.
                 LaunchedEffect(window, canvasRedraw) {
-                    snapshotFlow { state.editingText }.drop(1).collect { editing ->
-                        if (!editing) canvasRedraw.shortcutHandled()
+                    snapshotFlow { state.editingText || controller.modal != null }.drop(1).collect { dialogOpen ->
+                        if (!dialogOpen) canvasRedraw.shortcutHandled()
                     }
                 }
             }
