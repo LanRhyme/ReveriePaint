@@ -877,8 +877,6 @@
     <string name="shortcut_def_panel_quick_oklch">OKLCH Color Window</string>
     <string name="shortcut_def_panel_quick_layer">Quick Layers Window</string>
     <string name="shortcut_def_panel_reference">Reference Window</string>
-    <string name="shortcut_def_anim_play_pause">Play / Pause</string>
-    <string name="shortcut_def_anim_loop">Toggle Loop Playback</string>
     <string name="shortcut_def_anim_prev_frame">Previous Frame</string>
     <string name="shortcut_def_anim_next_frame">Next Frame</string>
     <string name="shortcut_def_anim_onion">Toggle Onion Skin</string>
@@ -4930,8 +4928,6 @@
     <string name="button_first_contact">Hold primary</string>
     <string name="button_second_contact">Hold secondary</string>
     <string name="shortcut_def_brush_fav">Toggle favorite brush</string>
-    <string name="shortcut_def_anim_first">Go to playback start</string>
-    <string name="shortcut_def_anim_last">Go to playback end</string>
     <string name="shortcut_def_anim_new">New blank keyframe</string>
     <string name="shortcut_def_anim_duplicate">Duplicate frame as keyframe</string>
     <string name="shortcut_def_anim_copy">Copy keyframe</string>

@@ -1,0 +1,6 @@
+<resources>
+    <string name="shortcut_def_anim_play_pause">Play / Pause</string>
+    <string name="shortcut_def_anim_loop">Toggle Loop Playback</string>
+    <string name="shortcut_def_anim_first">Go to playback start</string>
+    <string name="shortcut_def_anim_last">Go to playback end</string>
+</resources>

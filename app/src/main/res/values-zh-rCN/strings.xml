@@ -866,8 +866,6 @@
     <string name="shortcut_def_panel_quick_oklch">OKLCH 调色浮窗</string>
     <string name="shortcut_def_panel_quick_layer">快捷图层浮窗</string>
     <string name="shortcut_def_panel_reference">参考图浮窗</string>
-    <string name="shortcut_def_anim_play_pause">播放与暂停</string>
-    <string name="shortcut_def_anim_loop">循环播放开关</string>
     <string name="shortcut_def_anim_prev_frame">上一帧</string>
     <string name="shortcut_def_anim_next_frame">下一帧</string>
     <string name="shortcut_def_anim_onion">洋葱皮开关</string>
@@ -4848,8 +4846,6 @@
     <string name="button_first_contact">主键按住落笔</string>
     <string name="button_second_contact">副键按住落笔</string>
     <string name="shortcut_def_brush_fav">收藏或取消收藏当前笔刷</string>
-    <string name="shortcut_def_anim_first">跳到播放范围起点</string>
-    <string name="shortcut_def_anim_last">跳到播放范围终点</string>
     <string name="shortcut_def_anim_new">新建空白关键帧</string>
     <string name="shortcut_def_anim_duplicate">复制当前帧为关键帧</string>
     <string name="shortcut_def_anim_copy">复制关键帧到剪贴板</string>

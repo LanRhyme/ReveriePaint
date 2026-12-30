@@ -561,7 +561,7 @@ class StudioLayerTreeTest {
             assertEquals(mode == LayerAlpha.Normal, state.available(Command.Animation))
             assertEquals(mode == LayerAlpha.Normal, state.available(Command.MergeDown))
             assertEquals(mode == LayerAlpha.Normal, FrameSequence.from(state.document, false).playable)
-            assertEquals(mode == LayerAlpha.Normal, FrameDisplay().adjacent(state.document, false) != null)
+            assertEquals(mode == LayerAlpha.Normal, FrameDisplay().destination(state.document, Command.PreviousFrame) != null)
             state.document = state.document.copy(active = 1)
             assertEquals(mode != LayerAlpha.Clip, state.available(Command.MergeDown))
         }
@@ -700,7 +700,7 @@ class StudioLayerTreeTest {
         assertFalse(locked.canGroup(2))
         assertFalse(doc.copy(active = 4).editable)
         assertNull(FrameDisplay(FrameMode.ONION).projection(doc))
-        assertNull(FrameDisplay().adjacent(doc, true))
+        assertNull(FrameDisplay().destination(doc, Command.NextFrame))
     }
 
     @Test fun draggingIntoCollapsedGroupsAndAcrossScrolledBoundariesUsesActualSlots() {

@@ -29,10 +29,15 @@ data class FrameDisplay(
     val pin: Boolean = false,
     val onion: OnionSettings = OnionSettings(),
 ) {
-    fun adjacent(document: StudioDocument, forward: Boolean): Int? {
+    fun destination(document: StudioDocument, command: Command): Int? {
         val frames = FrameSequence.from(document, pin).layers
-        return if (forward) frames.firstOrNull { it > document.active }
-        else frames.lastOrNull { it < document.active }
+        return when (command) {
+            Command.FirstFrame -> frames.firstOrNull()
+            Command.LastFrame -> frames.lastOrNull()
+            Command.NextFrame -> frames.firstOrNull { it > document.active }
+            Command.PreviousFrame -> frames.lastOrNull { it < document.active }
+            else -> null
+        }?.takeUnless { it == document.active }
     }
 
     fun projection(document: StudioDocument): FrameProjection? {

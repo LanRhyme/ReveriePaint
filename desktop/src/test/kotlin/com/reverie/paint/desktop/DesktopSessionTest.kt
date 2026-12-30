@@ -4399,6 +4399,40 @@ class DesktopSessionTest {
     }
 
     @Test
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    fun flipbookKeysSkipPaperAndKeepPreviewIndependentOfThePaintLayer() {
+        edit { command(Command.AddLayer) }
+        edit { command(Command.AddLayer) }
+        event {
+            state.shortcuts = StudioShortcuts.decode("anim_first\tF2\nanim_last\tF3\nanim_play_pause\tF4\nanim_loop\tF5")
+            session.showFrames(FrameDisplay(FrameMode.CURRENT, pin = true))
+        }
+        waitForIo()
+        // Selecting a layer is non-exclusive. Drain the worker before reading the published frame.
+        fun seek(key: Key) = edit {
+            assertTrue(controller.key(KeyEvent(key, KeyEventType.KeyDown)))
+            controller.key(KeyEvent(key, KeyEventType.KeyUp))
+        }
+        seek(Key.F2)
+        assertEquals(1, state.document.active)
+        seek(Key.F3)
+        assertEquals(2, state.document.active)
+        val before = state.document
+        val mode = state.flipbook.mode
+        pressEditorKey(Key.F5)
+        assertEquals(mode.nextMode(), state.flipbook.mode)
+        pressEditorKey(Key.F4)
+        val preview = assertIs<Modal.Preview>(controller.modal).book
+        assertEquals(FrameSequence(listOf(1, 2), 0), preview.sequence)
+        assertEquals(2, preview.frames.size)
+        event {
+            assertFalse(controller.key(KeyEvent(Key.F2, KeyEventType.KeyDown)))
+            controller.modal = null
+        }
+        assertSame(before, state.document)
+    }
+
+    @Test
     fun flipbookSnapshotsSurviveFurtherRenderingAndExportWithoutMutatingThePainting() {
         edit {
             state.color = Color.Red

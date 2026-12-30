@@ -25,10 +25,10 @@ class StudioFlipbookTest {
     @Test fun onlyVisibleDrawingsBecomeNeighborsAndPinnedPaperCannotBeAGhost() {
         val doc = document(true, true, false, true, true).copy(active = 3)
         val display = FrameDisplay(FrameMode.ONION, pin = true)
-        assertEquals(1, display.adjacent(doc, forward = false))
-        assertEquals(4, display.adjacent(doc, forward = true))
-        assertNull(display.adjacent(doc.copy(active = 1), forward = false))
-        assertNull(display.adjacent(doc.copy(active = 4), forward = true))
+        assertEquals(1, display.destination(doc, Command.PreviousFrame))
+        assertEquals(4, display.destination(doc, Command.NextFrame))
+        assertNull(display.destination(doc.copy(active = 1), Command.PreviousFrame))
+        assertNull(display.destination(doc.copy(active = 4), Command.NextFrame))
         assertEquals(
             FrameProjection(3, 0, 30, listOf(OnionFrame(1, 160), OnionFrame(4, 160))),
             display.projection(doc),
@@ -38,6 +38,27 @@ class StudioFlipbookTest {
         assertNull(display.projection(document()))
         assertNull(FrameDisplay().projection(doc))
         assertEquals(emptyList(), display.copy(mode = FrameMode.CURRENT).projection(doc)?.ghosts)
+    }
+
+    @Test fun playbackBoundsSkipPinnedAndHiddenLayersEvenWhenTheCurrentLayerIsOutsideTheSequence() {
+        val state = StudioState()
+        state.flipbook.display = FrameDisplay(pin = true)
+        state.document = document(true, false, true, true, false)
+        val view = state.flipbook.display
+        assertEquals(2, view.destination(state.document, Command.FirstFrame))
+        assertEquals(3, view.destination(state.document, Command.LastFrame))
+        assertTrue(state.available(Command.PlayPause))
+        state.document = state.document.copy(active = 3)
+        assertFalse(state.available(Command.LastFrame))
+        assertTrue(state.available(Command.FirstFrame))
+        state.document = document(true, false, true).copy(active = 2)
+        assertFalse(state.available(Command.PlayPause))
+        assertTrue(state.available(Command.Animation))
+        assertFalse(state.available(Command.FirstFrame))
+        assertFalse(state.available(Command.LastFrame))
+        state.document = document(false, false)
+        assertFalse(state.available(Command.CyclePlayback))
+        assertFalse(state.available(Command.FirstFrame))
     }
 
     @Test fun fainterReferencesArePaintedBehindNearOnesInBothDirections() {

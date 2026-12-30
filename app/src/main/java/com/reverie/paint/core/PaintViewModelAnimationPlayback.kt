@@ -380,11 +380,7 @@ internal fun PaintViewModel.animationSetPlaybackMode(mode: AnimationPlaybackMode
 
 /** 循环切换播放模式: 循环 -> 往返 -> 单次 -> 循环 */
 internal fun PaintViewModel.animationCyclePlaybackMode() {
-    val next = when (anim.playbackMode) {
-        AnimationPlaybackMode.LOOP -> AnimationPlaybackMode.PING_PONG
-        AnimationPlaybackMode.PING_PONG -> AnimationPlaybackMode.ONCE
-        AnimationPlaybackMode.ONCE -> AnimationPlaybackMode.LOOP
-    }
+    val next = anim.playbackMode.nextMode()
     animationSetPlaybackMode(next)
     val (strRes, iconRes) = when (next) {
         AnimationPlaybackMode.LOOP -> R.string.anim_loop to R.drawable.ic_repeat_loop

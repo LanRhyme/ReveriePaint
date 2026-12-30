@@ -1612,12 +1612,12 @@ internal class DesktopSession(
     }
 
     private fun editCommand(command: Command) = edit(
-        command in expensive, selecting = command == Command.PreviousFrame || command == Command.NextFrame,
+        command in expensive, selecting = command.isFrameNavigation,
     ) {
         when (command) {
-            Command.PreviousFrame, Command.NextFrame -> {
+            Command.FirstFrame, Command.LastFrame, Command.PreviousFrame, Command.NextFrame -> {
                 val doc = checkNotNull(workerDocument)
-                val next = display.settings.adjacent(doc, command == Command.NextFrame)
+                val next = display.settings.destination(doc, command)
                 next == null || Core.selectLayer(next)
             }
             Command.SelectAllCanvas -> Core.info().run { Core.setSelection(0, 0, width, height) }

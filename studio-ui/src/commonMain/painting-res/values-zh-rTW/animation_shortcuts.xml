@@ -1,0 +1,6 @@
+<resources>
+    <string name="shortcut_def_anim_play_pause">播放與暫停</string>
+    <string name="shortcut_def_anim_loop">迴圈播放開關</string>
+    <string name="shortcut_def_anim_first">跳到播放範圍起點</string>
+    <string name="shortcut_def_anim_last">跳到播放範圍終點</string>
+</resources>

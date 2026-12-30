@@ -394,7 +394,7 @@ internal class DesktopController(
         Command.RotateRight, Command.RotateQuarterLeft, Command.RotateQuarterRight, Command.ResetRotation,
         Command.Mirror, Command.FlipVertical, Command.ResetLayout, Command.ZenMode,
         Command.LockView, Command.PixelGrid, Command.Guides, Command.GuideLines,
-        Command.SymmetryGuide, Command.PerspectiveGuide,
+        Command.SymmetryGuide, Command.PerspectiveGuide, Command.CyclePlayback,
     )
 
     fun execute(command: Command) = execute(command, fromPanel = true)
@@ -486,7 +486,8 @@ internal class DesktopController(
             Command.Recent -> modal = Modal.Recent
             Command.Properties -> session.properties { modal = Modal.Properties(it) }
             Command.ImportLayer -> choose(command) { modal = Modal.ImportLayer(it) }
-            Command.Animation -> session.previewFrames { modal = Modal.Preview(it) }
+            Command.Animation, Command.PlayPause -> session.previewFrames { modal = Modal.Preview(it) }
+            Command.CyclePlayback -> state.cyclePlaybackMode()
             Command.Reference -> if (!state.reference.loading) modal = Modal.ReferenceAlbum(state.reference)
             Command.Guides -> state.guidePanelOpen = !state.guidePanelOpen
             Command.GuideLines -> state.guides = state.guides.copy(linesVisible = !state.guides.linesVisible)

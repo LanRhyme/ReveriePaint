@@ -10,7 +10,13 @@ import kotlin.math.roundToInt
 enum class AnimationPlaybackMode {
     LOOP,
     PING_PONG,
-    ONCE,
+    ONCE;
+
+    fun nextMode() = when (this) {
+        LOOP -> PING_PONG
+        PING_PONG -> ONCE
+        ONCE -> LOOP
+    }
 }
 
 /** 时间轴视图模式: 底栏 / 翻页书 / 多轨时间轴 / X-sheet 摄影表 */

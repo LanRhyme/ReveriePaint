@@ -219,7 +219,7 @@ fun main(args: Array<String>) {
                     }
                 }
                 val metrics = if (paintingSurface) outerText else LocalTextStyle.current
-                CompositionLocalProvider(LocalTextStyle provides metrics) { DesktopDialogs(controller) }
+                CompositionLocalProvider(LocalTextStyle provides metrics) { DesktopDialogs(controller, canvasRedraw) }
             }
         }
     }
@@ -241,7 +241,7 @@ private fun DesktopStudioTheme(
 }
 
 @Composable
-internal fun DesktopDialogs(controller: DesktopController) {
+internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasRedraw? = null) {
     val session = controller.session
     val failure = session.error
     if (failure != null) {
@@ -402,6 +402,7 @@ internal fun DesktopDialogs(controller: DesktopController) {
                 }
             },
             export = { controller.exportFrames(dialog) },
+            onFrameSettled = canvasRedraw?.let { it::shortcutHandled },
             dismiss = dismiss,
         )
         is Modal.ImportLayer -> {

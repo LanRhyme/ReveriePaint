@@ -240,6 +240,10 @@ enum class Command(
     LockView("toggle_view_lock", Res.string.lock_view),
     PixelGrid("toggle_pixel_grid", Res.string.shortcut_def_pixel_grid),
     Animation("layer_animation", Res.string.flipbook_open),
+    PlayPause("anim_play_pause", Res.string.shortcut_def_anim_play_pause),
+    CyclePlayback("anim_loop", Res.string.shortcut_def_anim_loop),
+    FirstFrame("anim_first", Res.string.shortcut_def_anim_first),
+    LastFrame("anim_last", Res.string.shortcut_def_anim_last),
     PreviousFrame("anim_prev_frame", Res.string.flipbook_back, ","),
     NextFrame("anim_next_frame", Res.string.flipbook_next, "."),
     OnionSkin("anim_onion", Res.string.onion_toggle),
@@ -1020,10 +1024,11 @@ class StudioState {
         Command.Paste -> document.current != null
         Command.Duplicate -> document.current != null && document.unlocked(document.parent(document.active))
         Command.Copy -> document.current?.node?.let { !it.group && !it.adjustment } == true
-        Command.OnionSettings, Command.OnionSkin, Command.Animation ->
+        Command.OnionSettings, Command.OnionSkin, Command.Animation, Command.CyclePlayback ->
             document.independentFrames && document.layers.any { it.visible }
-        Command.PreviousFrame -> flipbook.display.adjacent(document, false) != null
-        Command.NextFrame -> flipbook.display.adjacent(document, true) != null
+        Command.PlayPause -> FrameSequence.from(document, flipbook.pin).layers.size > 1
+        Command.FirstFrame, Command.LastFrame, Command.PreviousFrame, Command.NextFrame ->
+            flipbook.display.destination(document, command) != null
         Command.SelectAll, Command.LayerToSelection -> document.current?.node?.adjustment == false
         Command.ReplaceSelection, Command.AddSelection, Command.SubtractSelection, Command.IntersectSelection,
         Command.CycleSelectionSample -> canChangeSelectionOptions

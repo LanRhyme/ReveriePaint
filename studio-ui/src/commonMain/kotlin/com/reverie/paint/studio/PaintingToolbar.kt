@@ -47,7 +47,8 @@ private val commandGroups = linkedMapOf(
         Command.ZoomIn, Command.ZoomOut, Command.ActualSize, Command.Fit, Command.RotateLeft,
         Command.RotateRight, Command.RotateQuarterLeft, Command.RotateQuarterRight, Command.ResetRotation,
         Command.Mirror, Command.FlipVertical, Command.LockView, Command.Guides, Command.Navigator,
-        Command.PreviousFrame, Command.NextFrame, Command.OnionSkin, Command.OnionSettings,
+        Command.FirstFrame, Command.PreviousFrame, Command.NextFrame, Command.LastFrame,
+        Command.PlayPause, Command.CyclePlayback, Command.OnionSkin, Command.OnionSettings,
         Command.ZenMode, Command.FullScreen, Command.Shortcuts,
     ),
 )

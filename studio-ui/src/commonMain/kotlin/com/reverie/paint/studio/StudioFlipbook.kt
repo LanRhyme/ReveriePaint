@@ -3,8 +3,24 @@ package com.reverie.paint.studio
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.key.*
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.AnimationPlaybackModel
+import com.reverie.paint.studio.resources.*
+
+val Command.isFrameNavigation get() = this == Command.FirstFrame || this == Command.LastFrame ||
+    this == Command.PreviousFrame || this == Command.NextFrame
+
+internal val AnimationPlaybackMode.title get() = when (this) {
+    AnimationPlaybackMode.LOOP -> Res.string.flipbook_loop
+    AnimationPlaybackMode.PING_PONG -> Res.string.flipbook_pingpong
+    AnimationPlaybackMode.ONCE -> Res.string.flipbook_once
+}
+
+fun StudioState.cyclePlaybackMode() {
+    flipbook.mode = flipbook.mode.nextMode()
+    actions.show(flipbook.mode.title, Res.drawable.ic_clock)
+}
 
 /** Layer indices are bottom-first. A pinned bottom layer remains beneath every frame. */
 data class FrameSequence(val layers: List<Int>, val background: Int) {
@@ -45,8 +61,33 @@ class Flipbook(val sequence: FrameSequence, val frames: List<ImageBitmap>) {
     }
 }
 
+/** Keep preview shortcuts local. Seeking a snapshot must never change the active paint layer. */
+internal class PlaybackKeys(private val state: StudioState, private val cursor: PlaybackCursor) {
+    private val keyboard = StudioKeyboard(state)
+
+    fun handle(event: KeyEvent): Boolean {
+        if (event.type == KeyEventType.KeyUp) keyboard.release(event.key)
+        val command = event.studioChord()?.let(state.shortcuts::owner) as? Command ?: return false
+        if (!command.isFrameNavigation && command != Command.PlayPause && command != Command.CyclePlayback) {
+            return false
+        }
+        if (event.type == KeyEventType.KeyDown && keyboard.accept(event.key, command)) {
+            when (command) {
+                Command.PlayPause -> cursor.toggle(state.flipbook.mode)
+                Command.CyclePlayback -> state.flipbook.mode = state.flipbook.mode.nextMode()
+                Command.FirstFrame -> cursor.jump(0)
+                Command.LastFrame -> cursor.jump(cursor.count - 1)
+                Command.PreviousFrame -> cursor.jump(cursor.position - 1)
+                Command.NextFrame -> cursor.jump(cursor.position + 1)
+                else -> return false
+            }
+        }
+        return true
+    }
+}
+
 @Stable
-internal class PlaybackCursor(private val count: Int) {
+internal class PlaybackCursor(val count: Int) {
     init {
         require(count > 0)
     }

@@ -2,6 +2,7 @@
 package com.reverie.paint.studio
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -17,6 +18,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -137,15 +141,27 @@ fun FlipbookDialog(
     book: Flipbook,
     reload: (Boolean) -> Unit,
     export: () -> Unit,
+    onFrameSettled: (() -> Unit)? = null,
     dismiss: () -> Unit,
 ) {
     val options = state.flipbook
     val cursor = remember(book) { PlaybackCursor(book.frames.size) }
     val colors = RevoTheme.colors
     val doc = state.document
+    val focus = remember { FocusRequester() }
+    val keys = remember(cursor, state) { PlaybackKeys(state, cursor) }
     PlaybackClock(cursor, options.fps, options.mode)
+    // A software surface can miss the last presentation when there is no subsequent frame.
+    if (onFrameSettled != null && !cursor.playing) {
+        LaunchedEffect(cursor, cursor.position, options.mode) { onFrameSettled() }
+    }
     RevoDialogSurface(dismiss, maxWidth = 620.dp) {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LaunchedEffect(Unit) { focus.requestFocus() }
+        Column(
+            Modifier.onPreviewKeyEvent(keys::handle).focusRequester(focus).focusable()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.flipbook), fontWeight = FontWeight.SemiBold, color = colors.text)
                 Spacer(Modifier.weight(1f))
@@ -172,8 +188,7 @@ fun FlipbookDialog(
                 )
             }
             RevoSegmentedBar(
-                listOf(Res.string.flipbook_loop, Res.string.flipbook_pingpong, Res.string.flipbook_once)
-                    .map { stringResource(it) },
+                AnimationPlaybackMode.entries.map { stringResource(it.title) },
                 options.mode.ordinal, { options.mode = AnimationPlaybackMode.entries[it] },
             )
             Text(stringResource(Res.string.flipbook_help), color = colors.subText, fontSize = 12.sp)
@@ -188,7 +203,7 @@ fun FlipbookDialog(
 
 @Composable
 private fun PlaybackClock(cursor: PlaybackCursor, fps: Int, mode: AnimationPlaybackMode) {
-    LaunchedEffect(cursor.playing, fps, mode) {
+    LaunchedEffect(cursor, cursor.playing, fps, mode) {
         if (!cursor.playing) return@LaunchedEffect
         var previous = withFrameNanos { it }
         var remainder = 0L
