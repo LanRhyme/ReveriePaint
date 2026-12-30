@@ -95,12 +95,12 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 
 | 场景 | Android 行为 | 桌面实际路径与差异 | 回归入口与建议验证 |
 |---|---|---|---|
-| 打开作品、从图像新建 | A core/PaintViewModelProjects.loadProject 识别 REVP、KRA、PSD 等，参考图随本地路径绑定 | S PaintingToolbar、D DesktopController.open、DesktopSession.open、files/DocumentFiles.load。支持 ORA、REVP、PNG、JPEG、BMP、单帧 GIF、静态 WebP、桌面版导出的 TIFF、限定分层 PSD 和静态 KRA（绘画层、单透明度蒙版、多个局部选区、隔离分组），先解码再安装。只有可安全写回的工程获得保存目标。图像或模板新建独立文稿 | files/DocumentFilesTest、KraImportTest、DesktopSessionTest。打开损坏文件后核对原文稿，打开图片保存时检查原文件未变 |
+| 打开作品、从图像新建 | A core/PaintViewModelProjects.loadProject 识别 REVP、KRA、PSD 等，参考图随本地路径绑定 | S PaintingToolbar、D DesktopController.open、DesktopSession.open、files/DocumentFiles.load。支持 ORA、REVP、PNG、JPEG、BMP、单帧 GIF、静态 WebP、桌面版导出的 TIFF、限定分层 PSD 和静态 KRA（绘画层、无偏移的克隆层、单透明度蒙版、多个局部选区、隔离分组），先解码再安装。只有可安全写回的工程获得保存目标。图像或模板新建独立文稿 | files/DocumentFilesTest、KraImportTest、DesktopSessionTest。打开损坏文件后核对原文稿，打开图片保存时检查原文件未变 |
 | 画布导入图像 | A core/ImageImportHelper 解码，PaintViewModelLayers 放置图层 | S StudioGear、ImportLayerDialog 与 D DesktopSession.importLayer。导入框与两端实际放置共用 document-core 的 imageLayerPlacement。PNG、JPEG、BMP、单帧 GIF、静态 WebP 及桌面导出的 TIFF 可按画布适配或裁切，保留当前文稿目标 | ImageLayerPlacementTest、DesktopSessionTest.importLayerFitsOrClipsWithoutChangingTheSaveTarget，核对适配与裁切的结果、撤销和保存 |
 | 保存、另存为 | A core/PaintViewModelProjects.saveProject 写 REVP，检查空间并记录失败阶段 | D DesktopController.save、DesktopSession.save、files/ProjectArchive。静态 REVP 可写隔离组及其中的绘画、滤镜、填充和克隆层。桌面版保留克隆来源，Android v1 按独立像素层读入。普通绘画、纯色和已绘制填充层可各带一个直属透明度蒙版，要求不透明灰阶且扩边底色能还原，单像素限黑白。REVP 可保留局部选区的图层归属，Android v1 将它们读作全局选区。不可保真的蒙版或图案须另存 ORA。Android 原档只读，桌面自产工程通过校验后可原位保存。导入源、恢复源及模板源受保护 | files/DocumentFilesTest、files/AuthorMetadataTest、files/RevpMaskImportTest、files/RevpMaskExportTest。核对另存、覆盖、外部修改和失败后原件字节。Android 真机交叉重开待验 |
 | 未保存就返回或退出 | A ui/painting/PaintingPage、core/PaintViewModelProjects 在离开时处理保存或放弃 | D DesktopController.guard、Main 的 SavePrompt。等待工作线程收尾，改动后提示，关闭返回提示时先保存再回主页，保存失败留在画布 | DesktopSessionTest。抬笔即退出、取消另存、模拟无权限、确认失败后仍可另存 |
 | 自动保存与恢复 | A core/PaintViewModelAutoSaveTimer 按间隔、笔画量和空闲时长触发，AutoSaveHistoryManager 管历史，ui/dialog 下有崩溃恢复与最近快照，可还原原作或副本 | 共享 AutoSaveTiming 决定定时和提前保存。D DesktopAutoSave 每秒检查有修改的画布，DesktopSession 避开绘画与快速形状编辑，files/RecoveryStore 按会话持锁写 ORA，RecoveryDialog 展示历史。启动时提示最近的非空遗留草稿。画廊历史可恢复为独立文稿或确认删除。当前画布的快照按生成次序倒排，可另存为新 ORA 加入画廊并打开。暂不支持覆盖原作或查看其他活跃会话的历史 | AutoSaveTimingTest、DesktopAutoSaveTest、StudioAutoSaveTest、files/RecoveryStoreTest、DesktopSessionTest。双会话隔离、旧副本被替换、恢复另存失败后核对副本仍在 |
-| 静态导出 | A ui/painting/ExportTabPage、core/PaintViewModelProjects.exportDocument 支持图片、工程、KRA 和系统图库。无限画布有区域导出 | S StudioGear、D files/DocumentFiles.export、PsdExport。文件选择器输出 PNG、JPEG、WebP、TIFF 及限定 PSD、KRA，导出不更新文稿目标或清除未保存标记。PSD 和 KRA 拒绝非空目标和不支持的结构。KRA 可保留局部选区，有全局选区时仍禁用。WebP 支持静态 VP8、VP8L 和 VP8X，TIFF 读回仅支持共用写入器的单页未压缩 RGBA8 布局 | files/FlatExportTest、PsdExportTest、KraExportTest、ImageDpiTest。核对透明、白底、DPI、作者和导出后退出提示 |
+| 静态导出 | A ui/painting/ExportTabPage、core/PaintViewModelProjects.exportDocument 支持图片、工程、KRA 和系统图库。无限画布有区域导出 | S StudioGear、D files/DocumentFiles.export、PsdExport。文件选择器输出 PNG、JPEG、WebP、TIFF 及限定 PSD、KRA，导出不更新文稿目标或清除未保存标记。PSD 和 KRA 拒绝非空目标和不支持的结构。KRA 可保留局部选区和克隆层的来源关联，有全局选区时仍禁用。WebP 支持静态 VP8、VP8L 和 VP8X，TIFF 读回仅支持共用写入器的单页未压缩 RGBA8 布局 | files/FlatExportTest、PsdExportTest、KraExportTest、ImageDpiTest。核对透明、白底、DPI、作者和导出后退出提示 |
 | 图层翻帧和预览 | A PaintViewModelShortcutActions、PaintViewModelExtendedShortcuts 与 PaintViewModelAnimationPlayback，按时间定位关键帧 | S StudioFlipbook、StudioFrameDisplay、StudioTimeline，D DesktopSession。共用播放模式顺序，按可见图层定位，预览独立于当前画层。未迁移多轨关键帧 | StudioFlipbookTest、StudioPlaybackKeysTest、DesktopSessionTest。检查固定背景、隐藏层、暂停定位、单次播放、关闭预览后继续绘画 |
 | 动画导出 | A core/PaintViewModelAnimationExport 支持 GIF、PNG 序列、MP4、动画 WebP 及更多参数 | D DesktopController.exportFrames、files/AnimationFiles。逐帧输出白底 GIF 或透明 PNG ZIP。GIF 长边至多 1280，序列保留原尺寸和播放次序 | files/AnimationFilesTest。对照正向、往返、底纸与透明，读回帧序及时间 |
 | 本地备份 | A core/backup/LocalBackupEngine 与画布快照分开 | D DesktopLocalBackups、DesktopSettingsBackup 的 revpbak 备份偏好、色板和快捷键等，不含作品原文件 | DesktopLocalBackupsTest、DesktopSettingsBackupTest。选择部分类别还原，独立验证作品仍可打开 |
@@ -2057,6 +2057,15 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 - 两笔测试初次跨平台对比有 51,907 像素差异。Linux 的 AWT 日志缺少第一笔的 (420, 330) 移动事件。首次拉长间隔到 450 毫秒，超过默认取色长按阈值 380 毫秒，两端均留下 3 层、0 笔的快照。改为 120 毫秒后，双方收到相同的 9 个按下、移动与抬起事件，恢复副本的顶层像素也一致。尚未验证高负载时短间隔事件的采样稳定性。
 - Linux 桌面 1,283 项、共享 UI 1,051 项、文档核心 405 项通过。Android Host 共享 UI 371 项、文档核心 267 项通过。Android 应用单测 2967 项通过，33 项跳过。Debug 打包和 APK 压缩数据校验通过。架构和多语言检查通过。按要求暂缓 lint。
 - Wine64 使用 Windows JVM、x64 DLL 和软件渲染，专项 282 项通过，目录符号链接不可用，恢复目录重定向测试跳过 1 项，该项在 Linux 通过。未在原生 Windows、GPU 或 Android 真机验证。工程、截图、脚本与报告归档在本地 `bebb72b2b/Autosave-Checks.zip`，共 1077 项。
+
+### KRA 克隆图层与源层编辑（`4bfb77cf6`）
+
+- 对照主分支 `a7c96e794` 的 `ReverieCoreIO.cpp`。Android KRA 读取器将非组节点当作绘画层或蒙版，不解析克隆来源。桌面导入在读完整棵树后按 `clonefromuuid` 查找绘画层，复用 REVP 和 ORA 的克隆引用。支持跨组、同名和源层位于克隆上方的情况。导出与源层共用同一串 UUID，克隆不附带独立的像素文件。齿轮页和系统导出共用格式判断。
+- 用 Krita 5.2.9 重存并独立解码同一份带透明度蒙版的样本。模式 1 的克隆与源层原始像素一致，模式 0 会受源层蒙版影响。省略模式时该版本重存丢失克隆节点，因此导入须显式声明。拒绝带偏移或子节点的克隆、名称匹配、无效来源、额外像素文件及带蒙版来源的模式 0。源层无蒙版时，模式 0 导入后以模式 1 导出，源层不透明度 107 保持不变，Krita 合成像素一致。
+- Linux Xvfb 与 Wine64 用 950×620 窗口打开同一份 Krita 重存的 256×256 文件。显示并编辑带蒙版的源层，撤销、重做、隐藏源层，从齿轮导出 KRA 后重开，再次绘制、隐藏与撤销。两端首笔均改变源层 8,354 个像素，其中 2,115 个位于透明度蒙版覆盖不足 255 的区域。其他两层和蒙版未变化。只显示克隆时，合成图等于编辑后的原始像素。Krita 渲染与重存复核均通过。Krita 命令行退出时仍报告瓦片内存警告。
+- 另用两个同名源层和一个组内克隆验证共享写入器。Krita 重存后克隆仍指向第 5 行而非同名的第 4 行，渲染一致。Linux 本地引擎将无蒙版样本依次转存为 REVP、ORA，再编辑源层、隐藏并导出 KRA。带白底灰阶蒙版的样本触发既有 REVP 扩边保护，拒绝后未生成文件且原画布不变，改用 ORA 重开并重复编辑。两份导出均由 Krita 渲染并逐像素核验。
+- 首次专项测试重排图层后未选中源层，前景色填充被拒绝。补上选层后回归通过。Linux 桌面 1,285 项、共享 UI 1,051 项、文档核心 407 项通过。Android Host 共享 UI 371 项、文档核心 267 项通过。Android 应用单测 2967 项通过，33 项跳过。Debug 打包和 APK 压缩数据校验通过。架构、多语言和差异检查通过，按要求暂缓 lint。
+- Wine64 使用 Windows JVM、x64 DLL 和软件渲染，专项 327 项通过，目录符号链接不可用跳过 1 项。未验证原生 Windows、GPU 或 Android 真机。样本、脚本、截图和报告归档在本地 `4bfb77cf6/Kra-Clone-Checks.zip`，共 1087 项。
 
 ### 仍需对齐的主分支流程
 
