@@ -118,6 +118,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 | 快捷键 → 滤镜 | A ShortcutCatalog、PaintViewModelShortcutActions、PaintingPage，S StudioShortcuts、StudioCanvasFilter、PaintingFilterLibrary，D DesktopSession。6 个分类、36 个单项、最近滤镜重调与重复应用、按住对比和重置可分别绑定。颜料层支持多选和递归展开组，按选区应用，整批可一次撤销。单选未锁定的滤镜层或展开组后唯一可调目标为滤镜层时，即使该层隐藏也可编辑参数，保留原焦点 | 混合多选只改可编辑的像素，不改调整节点。像素操作跳过隐藏和锁定分支。StudioLayerTreeTest、DesktopAdjustmentLayerTest、StudioFilterShortcutsTest、StudioFilterGestureSceneTest、DesktopSessionTest |
 | 图层 → 落笔提示 | A CanvasTouchViewToolGesture、PaintingPage，S StudioLayerTree、StudioHistory、PaintingActionToast，D DesktopSession。落笔时提示组、滤镜层、锁定或隐藏，提示自行消失，不阻塞下一笔 | 桌面附加蒙版与宿主共用行，禁用蒙版提示隐藏，锁定蒙版提示锁定。透明度锁下尝试擦除提示 Alpha 锁定。StudioLayerTreeTest、DesktopSessionTest |
 | 图层 → 添加或调整滤镜 | A FilterAdjustHUD、PaintingPage、CanvasTouchViewTouchDispatch，S PaintingLayerFilter、StudioCanvasFilter、StudioFilterEditor、StudioFilterGesture，D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。原画布可按住对比、横拖调参、改变视口和取消预览，保留选区轮廓、选区外斜纹、像素网格及辅助线。颜料层按羽化遮罩混合，调整层保留原合成范围，随 ORA 重开可继续修改参数 | StudioCanvasFilterSceneTest、StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
+| 图层 → 切换图层、排序和编组快捷键 | A PaintViewModelShortcutActions，S StudioLayerTree、StudioLayers、StudioKeyboard，D DesktopSession。上下切换走文档索引，排序按同级分支。支持多选编组、移出组、合并组 | StudioLayerTreeTest、StudioModifiersTest、DesktopSessionTest。检查组与子层顺序、锁定、蒙版焦点、保留选区及合并后撤销。快捷键创建空组与快捷窗口相同，忽略图层面板的折叠状态 |
 | 图层 → 显隐、锁定、独显、盖印与透明度蒙版快捷键 | A PaintViewModelShortcutActions，S StudioLayerTree、StudioShortcuts，D DesktopSession、DesktopLayerActions。默认 Ctrl+H 切换图层或当前蒙版。可绑定锁定、锁定透明度、独显、盖印及蒙版的添加、反相、删除 | StudioShortcutsTest、StudioLayerTreeTest、DesktopSessionTest。核对旧方案改键、已锁定或排队切换的目标、撤销后蒙版和选区、盖印后保存重开。独立选区蒙版节点仍未接入 |
 | 图层 → 蒙版锁定和命名 | A LayerListView、LayerRow、LayerDetailPanel，S StudioLayers、PaintingMaskOperations，D DesktopEdits、OpenRaster。双击行名修改宿主，详情和菜单可修改选中蒙版。普通绘画、纯色与已绘制填充层可添加蒙版，独立图案生成器除外。选中蒙版时只对蒙版落笔，禁用宿主换色与换图案 | 桌面运行时蒙版附在宿主上。ORA 使用扩展字段，静态 REVP 按 Android 子节点读写，限制见保存一栏。RevpMaskArchiveTest、StudioLayerMaskSceneTest、DesktopMaskAttributesTest、DesktopSessionTest、ProjectArchiveCodecTest |
 | 图层 → 背景设置 | A LayerDetailPanel、ReverieCoreLayers，S StudioLayerColor、PaintingLayerBackgroundColor，D DesktopRaster。按背景标记识别，保留改色，禁用改名、混合与不透明度编辑 | 混合像素背景无法安全改色时不显示色块。DesktopLayerPropertiesTest、PaintingPanelSceneTest.backgroundPickerUsesTheProtectedPaperColorAndConfirmsOnceFromTheQuickPanel |
@@ -1966,6 +1967,12 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 - Linux Xvfb 与 Wine64 的 Windows JVM、x64 DLL 在 950×620 窗口实测独显、透明度锁、添加和反相蒙版、锁定后尝试删除、切换蒙版显隐、解锁后删除和撤销、盖印、隐藏盖印、保存并重开 ORA。两端原图层逐像素不变，白蒙版已启用，盖印及合成图与独立计算一致。旧方案将 Ctrl+H 指定给撤销时，初版解析拒绝整份配置。修复后两端按 Ctrl+H 撤销反相、F7 重做、F9 盖印，保存重开保留黑蒙版，盖印与合成图仅含纸张像素。
 - 首次共享 UI 全量回归中，椭圆切到套索的首帧断言失败一次，独立复跑 30 次未复现。离屏测试将工具和轮廓放在同一快照提交，使用与邻近测试相同的调度器，保留首帧及镜像断言。两端实窗另测椭圆、三角套索、清除和撤销，检查轮廓内外着色与恢复结果。
 - Linux 桌面模块 1262 项、共享 UI 桌面全量 1032 项通过。补齐旧 Ctrl+H 迁移后复跑共享 UI 桌面专项 114 项、Android 主机 358 项通过。Android 应用单测 2967 项通过、33 项跳过，编译、架构及国际化检查通过。Wine64 分批通过 176、59、207 项，覆盖范围有重叠。实窗仅测试 JVM 关闭 Java2D Direct3D，仍需原生 Windows 和硬件渲染复核。隔离归档 `b249ad2eb/Layer-Shortcut-Checks.zip` 共 984 项回读核对 SHA-256。
+
+### 按键切换图层、调整层序与编组（`e2269650c`）
+
+- 对照主分支 `a7c96e794` 的 `PaintViewModelShortcutActions` 和 `ShortcutCatalog`。上一层和下一层按文档索引切换，慢速连发，包含组节点。新建组按多选行编组，未多选时与快捷窗口一样新建空组，组内插入不依赖面板折叠状态。上下移动只跨同级分支，移出组只提升一级。合并组复用详情页对子层锁定、文字和外部克隆的检查。结构操作不连发。
+- Linux Xvfb 与 Wine64 下用中文界面打开同一份两层 ORA，新建组和子层，画一笔，切回组下移并保存，移回后选择子层移出并保存。撤销后选组，合并保存，再撤销、保存和重开。两端各有 9000 个非空笔画像素，调整层序改变 6539 个合成像素。四个阶段的原图层与笔迹不变，结构和当前层符合预期，两端 20 份对应 PNG 逐字节相同。另在会话测试检查多选编组、选区保留和排队期间切换目标。
+- 第一版测试占用了全屏键 F11，改用 F4 并显式检查解码成功。第一版实窗脚本误用新建文档的截图标记，触发文档切换断言，改名后重跑。Linux 桌面模块 1263 项、共享桌面 UI 专项 202 项、Android 主机 359 项、Wine64 的 Windows JVM 和 x64 DLL 228 项通过。Android 应用单测 2967 项通过、33 项跳过，编译、架构和国际化检查通过。仍仅测试 JVM 关闭 Java2D Direct3D，原生 Windows 和硬件输入待验。隔离归档 `e2269650c/Layer-Group-Checks.zip` 共 753 项回读核对 SHA-256。
 
 ### 仍需对齐的主分支流程
 
