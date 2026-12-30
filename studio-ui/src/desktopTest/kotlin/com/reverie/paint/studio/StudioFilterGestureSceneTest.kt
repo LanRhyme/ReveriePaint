@@ -66,6 +66,14 @@ class StudioFilterGestureSceneTest {
             return assertNotNull(scene.semanticsOwners.firstNotNullOfOrNull { visit(it.rootSemanticsNode) }, label)
         }
 
+        fun track() = assertNotNull(scene.semanticsOwners.firstNotNullOfOrNull { owner ->
+            fun visit(node: SemanticsNode): SemanticsNode? {
+                if (SemanticsActions.SetProgress in node.config) return node
+                return node.children.firstNotNullOfOrNull(::visit)
+            }
+            visit(owner.rootSemanticsNode)
+        }).boundsInRoot
+
         fun dismissInput() {
             val before = scene.semanticsOwners.size
             click(Res.string.cancel)
@@ -305,6 +313,42 @@ class StudioFilterGestureSceneTest {
             ui.key(Key.F5)
             ui.key(Key.F5, release = true)
             assertEquals(PixelFilterPreview(draft.copy(mapping = gradient)), requests.last())
+        }
+    }
+
+    @Test fun twirlTrackCommitsTapsOnReleaseAndStopsDraggingWhenTheActiveParameterChanges() {
+        val state = filterKeyState()
+        val filter = LayerAdjustment.Twirl
+        val draft = PixelFilterPlan(filter.encode())
+        val requests = mutableListOf<PixelFilterPreview>()
+        val commits = mutableListOf<PixelFilterPlan>()
+        Preview {
+            StudioFilterEditor(state, draft, requests::add, commits::add, {})
+        }.use { ui ->
+            val angle = runBlocking { getString(Res.string.filter_param_twirl_angle) }
+            ui.click(ui.find("$angle · 90°"))
+            val center = ui.track().center
+            ui.pointer(Press, center)
+            assertEquals(listOf(PixelFilterPreview(draft)), requests)
+            ui.pointer(Release, center)
+            ui.find("0°")
+            assertEquals(listOf(0, 150), filter.values(requests.last().filter.value))
+
+            val track = ui.track()
+            ui.pointer(Press, track.center)
+            ui.pointer(Move, track.center - Offset(track.width / 4, 0f))
+            assertEquals(listOf(-180, 150), filter.values(requests.last().filter.value))
+            ui.pointer(Move, track.centerRight + Offset(12f, 0f))
+            val expected = PixelFilterPlan(filter.encode(listOf(360, 150)))
+            assertEquals(PixelFilterPreview(expected), requests.last())
+            ui.click(Res.string.filter_param_twirl_radius)
+            val left = ui.track().centerLeft
+            ui.pointer(Move, left)
+            ui.pointer(Release, left)
+            assertEquals(PixelFilterPreview(expected), requests.last())
+            assertTrue(commits.isEmpty())
+            ui.click(Res.string.common_apply)
+            assertEquals(listOf(expected), commits)
         }
     }
 

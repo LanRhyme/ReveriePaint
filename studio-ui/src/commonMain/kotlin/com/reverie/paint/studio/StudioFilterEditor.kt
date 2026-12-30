@@ -113,7 +113,7 @@ private fun LayerAdjustment.unit(index: Int): String = when (this) {
 }
 
 private fun LayerAdjustment.label(index: Int, value: Int): String {
-    val sign = if (ranges[index].first < 0 && value >= 0) "+" else ""
+    val sign = if (this != Twirl && ranges[index].first < 0 && value >= 0) "+" else ""
     val scale = stepsPerUnit(index)
     val text = when (scale) {
         1 -> value.toString()
