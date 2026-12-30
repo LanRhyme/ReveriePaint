@@ -28,8 +28,11 @@
 
 ## 音频
 
-音频资源存于 `.revp`, 位置信息单独写在 `reverie.anim.audio_clips`
-(`name<TAB>startFrame<TAB>durationFrames`), 前缀与动画标记一致, 不会被识别为音频。
+REVP 将媒体原始字节保存在 `assets/<name>`，时间表单独写入 `assets/reverie.anim.audio_clips`。每行以制表符分隔七个字段，依次为名称、起始帧、裁切后时长、原始时长、起始裁切量、静音标志和音量。帧号从 0 开始，时长与裁切量都以帧计。旧版 Android 三字段表只包含名称、起始帧和时长，读取时补全默认值。
+
+桌面端由 `document-core` 的 `RevpAudio` 读写时间表，原始音频随工程和撤销快照共享。播放、带声 MOV 和 WAV 使用同一混音逻辑。移动、裁切和静音不重写媒体源。桌面导入限制和操作见[导入和编辑音频](../architecture/DESKTOP.md#导入和编辑音频)。
+
+### Android 音频操作
 
 - 导入时读取时长换算成帧数, 起点为当前帧
 - 时间轴上方每条音频一行, 拖动修改起始帧, 松手写入工程

@@ -106,7 +106,12 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 | 动画素材和前后景 | A PaintViewModelAnimationMedia、AnimationLayerOps。S StudioTimelineMedia、StudioTimelineEditor。D files/TimelineMedia、files/TimelineVideoWorker | 按当前格导入静态序列、GIF、动画 WebP 与单视频流 H.264 MP4。独立解码、整体撤销，前后景标记跟随图层 | DesktopTimelineMediaTest、DesktopTimelineVideoTest。对比独立解码、导入失败、帧时序和重开 |
 | 分镜、分格和轨道删除 | A PaintViewModelStoryboard、PaintViewModelLayers。document-core 的 SrtStoryboard 和 RasterStoryboard。S StudioStoryboardControls、StudioTrackDeletion | 导入 SRT/TXT、编辑和拆分字幕、隔离镜头绘画、移除当前曝光或确认删除整轨、REVP 往返、两种 A4 PDF | DesktopTimelineStoryboardTest、DesktopTimelineCelsTest、DesktopTimelineStoryboardPdfTest、StudioStoryboardSceneTest、StudioTrackDeletionSceneTest |
 | 延时摄影 | A PaintViewModelTimelapse、TimelapseStorage、TimelapseExport。D DesktopTimelapseRecorder、DesktopTimelapseStore、DesktopTimelapseViewer。S StudioTimelapseDialog、SettingsTimelapse | 本机保存按作品版本关联的画面，回放、抽帧、清空、区间与水印导出。未实现跨设备笔触事件回放 | DesktopTimelapseStoreTest、DesktopTimelapseExportTest、StudioTimelapseSceneTest。另存、重启、查首尾帧并独立解码 |
-| 动画导出 | A core/PaintViewModelAnimationExport 支持 GIF、PNG 序列、MP4、动画 WebP 及更多参数 | D DesktopController.exportFrames、files/AnimationFiles。逐帧输出 GIF、透明 PNG ZIP、无声 H.264 MP4 或无损动画 WebP。GIF 长边至多 1280，PNG 序列保留原尺寸，摄影机和播放顺序在四种格式间共用 | files/AnimationFilesTest。对照正向、往返、底纸与透明，读回帧序及时间 |
+| 视图与对位 | S StudioTimelineViews、StudioTimelineXSheet、StudioTimelineFlipbookBar、StudioShiftTrace | 多轨、翻书和摄影表共用播放头，前后参考帧独立对位 | 检查轨道切换、缩略图、分组及拖动参考画面后原画不变 |
+| 轨道分组 | S StudioTimelineGroups、StudioTimelineXSheet | 多轨与摄影表按稳定的图层组 ID 折叠或展开，折叠与画布面板的图层树互相独立 | StudioTimelineGroupsSceneTest。核对重名、嵌套、文档替换、播放和帧转图层 |
+| 动画工程保存与恢复 | D AnimationAssets、RevpAnimationProject | 在创建动画前检查隐藏层的蒙版与生成器图案，动画编辑副本按桌面 PNG 编码复核图案容量 | AnimationTransferTest。核对只有运动轨的工程重开、覆盖、导出和恢复，超出编辑上限的源工程仍可预览 |
+| 图层运动 | S StudioMotionEditor、StudioMotionCurve，D DesktopMotionProjection，document-core 的 AnimationMotionModel | 图层与组按变换键合成，支持锚点、内置与自定义曲线、撤销和 REVP 往返 | 检查子层与组叠加、播放、保存和删除键后原稿不变 |
+| 动画音轨 | S StudioTimelineAudio，D TimelineAudioMix、DesktopAudioPlayer，document-core 的 RevpAudio | 导入、波形、定位、裁切、音量、静音、混音与工程保存 | 检查无输出设备、跨端重开、往返静音及 WAV 和 MOV 的音频一致性 |
+| 动画导出 | A core/PaintViewModelAnimationExport，S StudioAnimationExport，D DesktopController.exportFrames、files/AnimationFiles | 按范围和缩放输出 GIF、PNG ZIP、无声 H.264 MP4、动画 WebP，有音轨时还可导出 MOV 或 WAV | 检查顺序、帧时长、底色与透明、抖动、带声选区及写入失败时保留原文件 |
 | 本地备份 | A core/backup/LocalBackupEngine 与画布快照分开 | D DesktopLocalBackups、DesktopSettingsBackup 的 revpbak 备份偏好、色板和快捷键等，不含作品原文件 | DesktopLocalBackupsTest、DesktopSettingsBackupTest。选择部分类别还原，独立验证作品仍可打开 |
 
 ### 写入时的文件保护
@@ -126,6 +131,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 | 变换 → 多选图层与嵌套组 | A PaintingPage、PaintViewModel.editTargetLayers、ReverieCore::contentBounds，S StudioLayerTree、TransformFrame、StudioTransformDialog，D DesktopTransform。当前层与滑选行合并去重，按非透明像素的联合范围和选区求交，共用中心缩放、旋转、平移和镜像。确认只生成一步历史 | StudioLayerTreeTest、StudioTransformTest、MultiLayerTransformTest、DesktopSessionTest、StudioCanvasTransformSceneTest。桌面和 Android 共用浮条按钮、拖动、手柄和缩放算法。模式菜单支持标准、自由、透视、扭曲和操控变形，前两种可数值输入。StudioPerspectiveTest、DesktopPerspectiveTest 验证角点与投影。StudioMeshTest、DesktopMeshTransformTest、StudioPuppetTest、DesktopPuppetTransformTest 覆盖两类网格、图钉和撤销 |
 | 快捷键 → 滤镜 | A ShortcutCatalog、PaintViewModelShortcutActions、PaintingPage，S StudioShortcuts、StudioCanvasFilter、PaintingFilterLibrary，D DesktopSession。6 个分类、36 个单项、最近滤镜重调与重复应用、按住对比和重置可分别绑定。颜料层支持多选和递归展开组，按选区应用，整批可一次撤销。单选未锁定的滤镜层或展开组后唯一可调目标为滤镜层时，即使该层隐藏也可编辑参数，保留原焦点 | 混合多选只改可编辑的像素，不改调整节点。像素操作跳过隐藏和锁定分支。StudioLayerTreeTest、DesktopAdjustmentLayerTest、StudioFilterShortcutsTest、StudioFilterGestureSceneTest、DesktopSessionTest |
 | 图层 → 落笔提示 | A CanvasTouchViewToolGesture、PaintingPage，S StudioLayerTree、StudioHistory、PaintingActionToast，D DesktopSession。落笔时提示组、滤镜层、锁定或隐藏，提示自行消失，不阻塞下一笔 | 桌面附加蒙版与宿主共用行，禁用蒙版提示隐藏，锁定蒙版提示锁定。透明度锁下尝试擦除提示 Alpha 锁定。StudioLayerTreeTest、DesktopSessionTest |
+| 图层 → 描边图层 | A LayerListView、ReverieCoreLayerIO，S StudioLayerStroke 与 PaintingLayerMenu，D DesktopStrokePreview、DesktopLayerStroke。支持绘制、调节颜色和粗细、位置、不透明度及显式栅格化。REVP 和 ORA 保存可编辑参数。 | StudioLayerStrokeSceneTest、DesktopStrokeLayerSessionTest、LayerStrokeArchiveTest。带动画键的图层不能直接栅格化描边。多选时优先显示批量命令。 |
 | 图层 → 添加或调整滤镜 | A FilterAdjustHUD、PaintingPage、CanvasTouchViewTouchDispatch，S PaintingLayerFilter、StudioCanvasFilter、StudioFilterEditor、StudioFilterGesture，D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。原画布可按住对比、横拖调参、改变视口和取消预览，保留选区轮廓、选区外斜纹、像素网格及辅助线。颜料层按羽化遮罩混合，调整层保留原合成范围，随 ORA 重开可继续修改参数 | StudioCanvasFilterSceneTest、StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
 | 图层 → 切换图层、排序和编组快捷键 | A PaintViewModelShortcutActions，S StudioLayerTree、StudioLayers、StudioKeyboard，D DesktopSession。上下切换走文档索引，排序按同级分支。支持多选编组、移出组、合并组 | StudioLayerTreeTest、StudioModifiersTest、DesktopSessionTest。检查组与子层顺序、锁定、蒙版焦点、保留选区及合并后撤销。快捷键创建空组与快捷窗口相同，忽略图层面板的折叠状态 |
 | 图层 → 图层复合 | A LayerCompsDialog、PaintViewModelLayerComps、ReverieCoreLayerComps，S LayerComps、PaintingLayerMenu、StudioLayerComps，D DesktopLayerComps、DesktopProjectStats、LayerCompsArchive。共享捕获与新增图层逻辑，支持缩略图、替换、重命名、删除、单步应用、模板与恢复 | StudioLayerCompPreview、LayerCompExport 支持翻页、单张 PNG 和编号 ZIP 导出。可独立切换透明度蒙版，局部选区仍有限制。DesktopMaskCompTest、LayerCompMaskMigrationTest、LayerCompsArchiveTest、DesktopLayerCompTest、DesktopSessionTest、StudioLayerCompsSceneTest |
@@ -2259,6 +2265,23 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 - 主分支 `PaintViewModelLayers.removeLayer` 在动画模式下区分删除当前画面和请求删除整轨。普通绘画层、新建到组外的画层、分镜主轨、前后景、长曝光和末键都分别验证。保留 Android 的分镜字幕、帧映射、图层绑定、布局及帧率资产。字幕编解码由两端共用。
 - Linux 与 Wine64 窗口从 Android 风格的 480 × 270 双轨样例导入六条中英字幕，拆句并继续编辑，删除一镜、撤销，在第三格画星星，再导出和另存。原文件字节不变。两份副本均有七个镜头且只有第三格含星星，字幕与七格像素跨端一致。对每个平台，保存与重开、前进后退的同帧画布像素差为零。四格横版和六格竖版 A4 PDF 均有两页，独立渲染并提取了中英文字。
 - Linux 3,306 项通过，Wine64 共 1,329 项，其中两项符号链接前置条件不满足，零失败。Android 应用及共享测试 3,722 项通过，跳过 33 项。176 个桌面 JNI 接口、Android 双 ABI、架构、五语、Debug APK 完整性检查通过。两批共享修改合跑 Android Lint 通过，项目基线外 2,861 个警告、27 个提示。尚未验证原生 Windows、Android 真机和物理笔设备。
+
+### 音轨、图层运动与动画视图（`44df47d21`、`a26dbfdb9`）
+
+- Linux 与 Wine64 从同一份 Android 工程导入两段测试音频，在第 9 帧放置第二段并调低音量，保存 REVP 后重启。两端交换工程并导出同一份时间表时，WAV 逐字节相同。不同平台按同一屏幕坐标点击音量条，实际浮点值略有差异。
+- 50% 导出的 MOV 均为 240 × 128、24 帧、3 秒，FFmpeg 可完整解码。两端的 44.1 kHz 立体声 PCM 各自与同一工程的 WAV 一致。核对了多轨、翻书、摄影表选中状态。扬声器和驱动延迟仍待实体设备复测。
+
+### 画布与数位板（`346f2315b`、`4f32fe696`）
+
+- Linux 与 Windows x64 运行时在 2 GiB 最大堆参数下新建 4608 × 4096、六层作品。五次不同压力的圆笔点分别覆盖 208、408、692、1044 和 1484 个像素。笔压值由测试给引擎。撤销和重做后保存为 REVP、ORA，交换两端的文件重新打开，含背景的逐层像素摘要一致。Linux 另以 4 GiB 堆运行 65 项容量及相关编辑测试。
+- Windows 在画布设置里依次选择自动、WinTab 与 Windows Ink，正常退出再开后仍为 Windows Ink。鼠标划过原始试笔区没有留下笔迹。测试环境 Wine64 的窗口和 DPI 检查通过，缺少 `GetPointerPenInfo`。原生笔消息与触控转发使用独立合成消息测试。
+- Xorg 虚拟数位笔在 1× 和 2× 下经 JNI、AWT 和 Compose 画布实测 36 笔，包含原地按下、设备重连、同位置鼠标切换及触控，均正常抬起。仅当本次主键按下对应的 XI2 设备、绝对坐标及更新后的压力都能确认时才补读。响应晚到时沿用原有处理。单独订阅从设备的按下事件会触发隐式抓取，影响并行观察者，因此使用异步查询。
+
+### 可编辑描边与动画工程
+
+- 从同一份带时间轴的 Android 工程开始，在 Linux 新建描边图层并绘制，改为黄色、18 像素、居中、70% 不透明度。撤销后恢复为 100%，重做后完整截图与撤销前逐字节相同。
+- Windows x64 运行时在 Wine64 下打开 Linux 保存的 REVP，核对图层行、颜色、位置和不透明度。第 9 帧可见的 528 × 296 画布区域与 Linux 保存前逐像素相同。此项不检查两端系统字体或实体设备。
+- 只有运动键且没有栅格键的工程以前会在计算加载进度时除零。此类文档将图层载入作为一个进度单位，已有栅格键的工程继续按键报告进度。
 
 ### 仍需对齐的主分支流程
 
