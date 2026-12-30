@@ -100,7 +100,7 @@ internal fun TimelineViews(state: StudioState) {
             }
             val title = stringResource(label)
             RevoTooltip(title) {
-                Icon(icon, title, Modifier.size(18.dp), if (selected) colors.accent else colors.subText)
+                Icon(icon, title, Modifier.size(18.dp), if (selected) colors.onAccent else colors.subText)
             }
         }
         if (animation.onThumbnail != null) {
