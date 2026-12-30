@@ -20,6 +20,7 @@ import com.reverie.paint.model.SettledTilePolicy
 import com.reverie.paint.model.collectAttachedMaskIndices
 import com.reverie.paint.model.computeOptimisticMoveRelative
 import com.reverie.paint.model.computeOptimisticMoveToGroup
+import com.reverie.paint.model.imageLayerPlacement
 import com.reverie.paint.model.layerGroupInsertion
 
 internal fun PaintViewModel.engineBusy(): Boolean =
@@ -229,7 +230,7 @@ internal fun PaintViewModel.importImageToNewLayer(
                 if (!added) return@runCore
                 initializeNewAnimationCel()
             }
-            val placement = ImageImportHelper.calculateFitPlacement(
+            val placement = imageLayerPlacement(
                 docW = coreW,
                 docH = coreH,
                 imgW = bitmap.width,

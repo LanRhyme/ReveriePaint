@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.model.imageLayerPlacement
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
@@ -61,14 +62,18 @@ fun ImportLayerDialog(
                         if (fit) 0 else 1, { fit = it == 0 },
                     )
                 }
+                val placement = imageLayerPlacement(document.width, document.height, item.width, item.height, fit)
                 Text(
-                    stringResource(if (fit) Res.string.layer_center else Res.string.layer_clip),
+                    stringResource(
+                        if (fit) Res.string.layer_center else Res.string.layer_clip,
+                        minOf(placement.targetW, document.width), minOf(placement.targetH, document.height),
+                    ),
                     fontSize = 13.sp, color = colors.subText,
                 )
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 RevoTextButton(dismiss) { Text(stringResource(Res.string.cancel)) }
-                RevoButton({ confirm(fit) }, enabled = !loading) { Text(stringResource(Res.string.confirm)) }
+                RevoButton({ confirm(fit) }, enabled = image != null) { Text(stringResource(Res.string.confirm)) }
             }
         }
     }

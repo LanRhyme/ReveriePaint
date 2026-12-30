@@ -18,7 +18,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 object ImageImportHelper {
     const val MAX_CANVAS_DIMENSION = 8192
@@ -29,46 +28,6 @@ object ImageImportHelper {
 
     /** 解码失败(OOM)时的最大重试次数(每次把采样率再翻倍)。 */
     private const val DECODE_OOM_RETRIES = 3
-
-    data class FitPlacement(
-        val x: Int,
-        val y: Int,
-        val targetW: Int,
-        val targetH: Int,
-    )
-
-    /**
-     * Calculates proportional scaling and centered coordinates when placing an image on canvas.
-     * An exact canvas-sized image stays at its original size and aligns to the canvas origin.
-     * Otherwise, if the image exceeds [maxRatio] of canvas dimensions, scale down proportionally;
-     * otherwise keep original size.
-     */
-    fun calculateFitPlacement(
-        docW: Int,
-        docH: Int,
-        imgW: Int,
-        imgH: Int,
-        maxRatio: Float = 0.8f,
-    ): FitPlacement {
-        if (docW <= 0 || docH <= 0 || imgW <= 0 || imgH <= 0) {
-            return FitPlacement(0, 0, imgW.coerceAtLeast(1), imgH.coerceAtLeast(1))
-        }
-        if (imgW == docW && imgH == docH) {
-            return FitPlacement(0, 0, imgW, imgH)
-        }
-        val maxTargetW = docW * maxRatio
-        val maxTargetH = docH * maxRatio
-        val scale = if (imgW > maxTargetW || imgH > maxTargetH) {
-            min(maxTargetW / imgW.toFloat(), maxTargetH / imgH.toFloat())
-        } else {
-            1f
-        }
-        val targetW = (imgW * scale).roundToInt().coerceAtLeast(1)
-        val targetH = (imgH * scale).roundToInt().coerceAtLeast(1)
-        val x = (docW - targetW) / 2
-        val y = (docH - targetH) / 2
-        return FitPlacement(x, y, targetW, targetH)
-    }
 
     /**
      * Calculates the power-of-two inSampleSize to ensure effective bounds stay within [maxDimension].

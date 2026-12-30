@@ -3,6 +3,7 @@ package com.reverie.paint.desktop.files
 
 import com.reverie.paint.desktop.core.DocumentInfo
 import com.reverie.paint.model.AuthorProfile
+import com.reverie.paint.model.imageLayerPlacement
 import com.reverie.paint.desktop.core.LayerInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import java.awt.Color
@@ -18,7 +19,6 @@ import javax.imageio.ImageWriteParam
 import javax.imageio.stream.FileImageInputStream
 import javax.imageio.stream.ImageInputStream
 import javax.imageio.stream.MemoryCacheImageOutputStream
-import kotlin.math.roundToInt
 
 /** A missing physical resolution leaves the host's document DPI default in effect. */
 private fun readDocumentImage(
@@ -48,12 +48,11 @@ internal fun importImageLayer(file: File, fit: Boolean) = fileIO(FileError.DAMAG
     val info = Core.info()
     if (!archiveCodec.limits.fits(info.width, info.height, info.planeCount + 1)) fail(FileError.LIMIT)
     val source = readRaster(file)
-    val image = if (fit) source.fittedTo(info.width, info.height) else source
-    val pixels = image.getRGB(0, 0, image.width, image.height, null, 0, image.width)
-    val x = (info.width - image.width) / 2
-    val y = (info.height - image.height) / 2
+    val (x, y, w, h) = imageLayerPlacement(info.width, info.height, source.width, source.height, fit)
+    val image = if (w == source.width && h == source.height) source else source.resizedRaster(w, h)
+    val pixels = image.getRGB(0, 0, w, h, null, 0, w)
     val name = file.nameWithoutExtension.ifBlank { file.name }
-    transfer(Core.importLayer(name, pixels, image.width, image.height, x, y))
+    transfer(Core.importLayer(name, pixels, w, h, x, y))
 }
 
 /** All still-image consumers share document validation, sampling and EXIF orientation. */
@@ -183,14 +182,10 @@ private fun writeBitmap(
     }
 }
 
-internal fun BufferedImage.thumbnail(edge: Int): BufferedImage = fittedTo(edge, edge)
-
-private fun BufferedImage.fittedTo(maxWidth: Int, maxHeight: Int): BufferedImage {
-    val scale = minOf(maxWidth.toDouble() / width, maxHeight.toDouble() / height)
-    if (scale >= 1) return this
-    val w = (width * scale).roundToInt().coerceAtLeast(1)
-    val h = (height * scale).roundToInt().coerceAtLeast(1)
-    return resizedRaster(w, h)
+internal fun BufferedImage.thumbnail(edge: Int): BufferedImage {
+    if (width <= edge && height <= edge) return this
+    val placement = imageLayerPlacement(edge, edge, width, height)
+    return resizedRaster(placement.targetW, placement.targetH)
 }
 
 internal fun BufferedImage.resizedRaster(w: Int, h: Int): BufferedImage {
