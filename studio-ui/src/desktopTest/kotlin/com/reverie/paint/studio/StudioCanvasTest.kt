@@ -1625,7 +1625,8 @@ class StudioCanvasTest {
         state.tool = StudioTool.SelectEllipse
         val area = CanvasArea(432, 240, 160, 160, SelectionShape.Ellipse)
         state.selectionPreview = area
-        ImageComposeScene(900, 700, Density(1f)) {
+        // Keep recomposition on the test caller while stepping the first frame of each outline.
+        ImageComposeScene(900, 700, Density(1f), coroutineContext = Dispatchers.Unconfined) {
             StudioCanvas(state, input, { drawDisplayTiles(tiles, it) })
         }.withScene { scene ->
             scene.render(0L).close()
@@ -1639,9 +1640,11 @@ class StudioCanvasTest {
                 }
             }
             verify(16_000_000L, 450, 516)
-            state.tool = StudioTool.Lasso
             val triangle = SelectionShape.Lasso(listOf(0, 0, 160, 0, 0, 160))
-            state.selectionPreview = area.copy(shape = triangle)
+            Snapshot.withMutableSnapshot {
+                state.tool = StudioTool.Lasso
+                state.selectionPreview = area.copy(shape = triangle)
+            }
             verify(32_000_000L, 420, 490)
             state.viewport.mirror()
             verify(48_000_000L, 480, 410)
