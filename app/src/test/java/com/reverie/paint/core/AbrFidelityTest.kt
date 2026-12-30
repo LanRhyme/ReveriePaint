@@ -5,7 +5,7 @@
 package com.reverie.paint.core
 
 import com.reverie.paint.core.AbrParser.ActionDescriptorNode
-import com.reverie.paint.core.AbrParser.ActionDescriptorValue as V
+import com.reverie.paint.document.AbrDescriptorValue as V
 import com.reverie.paint.core.brushstore.BrushDiagnostics
 import java.io.File
 import org.junit.After

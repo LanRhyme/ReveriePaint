@@ -3,10 +3,11 @@ package com.reverie.paint.document
 
 import java.io.File
 import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
 
 /**
- * Shared sampled masks only. Android keeps its descriptor, pattern and preview handling, including
- * recovery of short or mislabeled PackBits rows. Standalone imports reject incomplete collections.
+ * Common sample decoding. Android can recover short or mislabeled PackBits rows. Both desktop
+ * paths require complete records. Mask-only imports never evaluate descriptors or patterns.
  */
 class AbrSampleReader private constructor(private val source: AbrSampleInput, private val strict: Boolean) {
     constructor(source: AbrSampleInput) : this(source, false)
@@ -60,7 +61,11 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
                         if (length in 1..4096 && cursor + length * 2L <= minOf(next, source.size)) {
                             val decoded = if (strict) {
                                 val bytes = ByteBuffer.wrap(source.sliceBytes(cursor, length * 2))
-                                Charsets.UTF_16BE.newDecoder().decode(bytes).toString()
+                                try {
+                                    Charsets.UTF_16BE.newDecoder().decode(bytes).toString()
+                                } catch (_: CharacterCodingException) {
+                                    fail(ProjectIssue.DAMAGED)
+                                }
                             } else source.readString(cursor, length * 2, Charsets.UTF_16BE)
                             name = decoded.trimEnd('\u0000')
                             cursor += length * 2L
@@ -80,10 +85,13 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
         if (strict) valid(cursor == source.size)
     }
 
-    fun readSection(start: Long, end: Long, subversion: Int, emit: (Sample) -> Unit) {
+    fun readSection(start: Long, end: Long, subversion: Int, emit: (Sample) -> Unit) =
+        readSection(start, end, subversion, false, emit)
+
+    private fun readSection(start: Long, end: Long, subversion: Int, presets: Boolean, emit: (Sample) -> Unit) {
         val skip = if (subversion == 1) 47 else 301
         var cursor = start
-        var index = 1
+        var index = if (presets) tipCount + 1 else 1
         while (cursor + 4 < end) {
             val length = source.u32(cursor)
             val data = cursor + 4
@@ -95,7 +103,8 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
             if (strict) valid(uuidLength < skip)
             val uuid = if (uuidLength > 0 && data + 1 + uuidLength <= end) {
                 source.readString(data + 1, uuidLength, Charsets.US_ASCII)
-            } else "tip_$index"
+            } else if (presets) "" else "tip_$index"
+            if (presets && uuidLength > 0) valid(uuid.isNotBlank() && uuid.all { it.code in 32..126 })
             if (bounds + 19 <= minOf(end, next)) {
                 val tip = sample(bounds, if (strict) entryEnd else minOf(next, end), end, uuid, index, "", 0.25)
                 if (tip != null) {
@@ -158,7 +167,9 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
         return if (data == null) null else Sample(uuid, index, w, h, depth, data, name, spacing)
     }
 
-    private fun readFile(basePackName: String, emit: (Sample) -> Unit) {
+    private fun readFile(
+        basePackName: String, emit: (Sample) -> Unit, descriptor: ((Long, Long) -> Unit)? = null,
+    ) {
         valid(source.size >= 4)
         val version = source.u16(0)
         if (version == 1 || version == 2) {
@@ -176,12 +187,13 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
                 val start = cursor + 12
                 val end = start + length
                 valid(end <= source.size)
-                if (key == "samp") readSection(start, end, subversion, emit)
-                // Never expand desc, patt or other resources in a mask-only import.
+                if (key == "samp") readSection(start, end, subversion, descriptor != null, emit)
+                if (key == "desc") descriptor?.invoke(start, end)
                 cursor = if ((length and 1L) == 1L && end < source.size) end + 1 else end
             }
         }
-        supported(tipCount > 0)
+        // A descriptor can contain a purely computed collection without a single sampled mask.
+        if (descriptor == null) supported(tipCount > 0)
     }
 
     companion object {
@@ -189,6 +201,10 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
         const val MAX_TIPS = 64
         private const val MAX_SAMPLE_PIXELS = 16L * 1024 * 1024
         private const val MAX_TOTAL_PIXELS = 128L * 1024 * 1024
+
+        internal fun scanPresets(
+            source: AbrSampleInput, basePackName: String, emit: (Sample) -> Unit, descriptor: (Long, Long) -> Unit,
+        ) = AbrSampleReader(source, strict = true).readFile(basePackName, emit, descriptor)
 
         /** Buffers one tip at a time and leaves no mapped file behind on Windows. */
         fun readFile(file: File, basePackName: String, emit: (Sample) -> Unit) {

@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.document.AbrDescriptorValue as ActionDescriptorValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -299,21 +300,21 @@ class AbrParserTest {
     @Test
     fun `szVr minimum diameter wins over the legacy top-level value only when above zero`() {
         fun presetWith(szVrMnm: Double?, topLevelMin: Double?): AbrParser.AbrPresetInfo {
-            val szItems = mutableMapOf<String, AbrParser.ActionDescriptorValue>(
-                "bVTy" to AbrParser.ActionDescriptorValue.DoubleVal(2.0), // 钢笔压力
+            val szItems = mutableMapOf<String, ActionDescriptorValue>(
+                "bVTy" to ActionDescriptorValue.DoubleVal(2.0), // 钢笔压力
             )
-            szVrMnm?.let { szItems["Mnm "] = AbrParser.ActionDescriptorValue.DoubleVal(it) }
-            val items = mutableMapOf<String, AbrParser.ActionDescriptorValue>(
-                "Nm  " to AbrParser.ActionDescriptorValue.StringVal("M"),
-                "useTipDynamics" to AbrParser.ActionDescriptorValue.BoolVal(true),
-                "szVr" to AbrParser.ActionDescriptorValue.Descriptor("", "brVr", szItems),
+            szVrMnm?.let { szItems["Mnm "] = ActionDescriptorValue.DoubleVal(it) }
+            val items = mutableMapOf<String, ActionDescriptorValue>(
+                "Nm  " to ActionDescriptorValue.StringVal("M"),
+                "useTipDynamics" to ActionDescriptorValue.BoolVal(true),
+                "szVr" to ActionDescriptorValue.Descriptor("", "brVr", szItems),
             )
-            topLevelMin?.let { items["minimumDiameter"] = AbrParser.ActionDescriptorValue.DoubleVal(it) }
+            topLevelMin?.let { items["minimumDiameter"] = ActionDescriptorValue.DoubleVal(it) }
             val root = AbrParser.ActionDescriptorNode(
                 "", "root",
                 mapOf(
-                    "Brsh" to AbrParser.ActionDescriptorValue.ValueList(
-                        listOf(AbrParser.ActionDescriptorValue.Descriptor("", "preset", items)),
+                    "Brsh" to ActionDescriptorValue.ValueList(
+                        listOf(ActionDescriptorValue.Descriptor("", "preset", items)),
                     ),
                 ),
             )
@@ -435,9 +436,9 @@ class AbrParserTest {
             name = "",
             classId = "sampledBrush",
             items = mapOf(
-                "Dmtr" to AbrParser.ActionDescriptorValue.DoubleVal(60.0),
-                "Spcn" to AbrParser.ActionDescriptorValue.DoubleVal(15.0),
-                "sampledData" to AbrParser.ActionDescriptorValue.StringVal("sample-uuid-123"),
+                "Dmtr" to ActionDescriptorValue.DoubleVal(60.0),
+                "Spcn" to ActionDescriptorValue.DoubleVal(15.0),
+                "sampledData" to ActionDescriptorValue.StringVal("sample-uuid-123"),
             ),
         )
 
@@ -445,9 +446,9 @@ class AbrParserTest {
             name = "",
             classId = "brVr",
             items = mapOf(
-                "bVTy" to AbrParser.ActionDescriptorValue.IntVal(3), // Pen Tilt
-                "jitter" to AbrParser.ActionDescriptorValue.DoubleVal(25.0),
-                "Mnm " to AbrParser.ActionDescriptorValue.DoubleVal(10.0),
+                "bVTy" to ActionDescriptorValue.IntVal(3), // Pen Tilt
+                "jitter" to ActionDescriptorValue.DoubleVal(25.0),
+                "Mnm " to ActionDescriptorValue.DoubleVal(10.0),
             ),
         )
 
@@ -455,8 +456,8 @@ class AbrParserTest {
             name = "",
             classId = "brVr",
             items = mapOf(
-                "bVTy" to AbrParser.ActionDescriptorValue.IntVal(7), // Direction
-                "jitter" to AbrParser.ActionDescriptorValue.DoubleVal(40.0),
+                "bVTy" to ActionDescriptorValue.IntVal(7), // Direction
+                "jitter" to ActionDescriptorValue.DoubleVal(40.0),
             ),
         )
 
@@ -464,9 +465,9 @@ class AbrParserTest {
             name = "",
             classId = "sampledBrush",
             items = mapOf(
-                "Dmtr" to AbrParser.ActionDescriptorValue.DoubleVal(30.0),
-                "Spcn" to AbrParser.ActionDescriptorValue.DoubleVal(20.0),
-                "sampledData" to AbrParser.ActionDescriptorValue.StringVal("dual-tip-uuid"),
+                "Dmtr" to ActionDescriptorValue.DoubleVal(30.0),
+                "Spcn" to ActionDescriptorValue.DoubleVal(20.0),
+                "sampledData" to ActionDescriptorValue.StringVal("dual-tip-uuid"),
             ),
         )
 
@@ -474,9 +475,9 @@ class AbrParserTest {
             name = "",
             classId = "dualBrush",
             items = mapOf(
-                "Brsh" to AbrParser.ActionDescriptorValue.Descriptor(dualBrshDesc.name, dualBrshDesc.classId, dualBrshDesc.items),
-                "Md  " to AbrParser.ActionDescriptorValue.StringVal("Mltp"),
-                "scatter" to AbrParser.ActionDescriptorValue.DoubleVal(15.0),
+                "Brsh" to ActionDescriptorValue.Descriptor(dualBrshDesc.name, dualBrshDesc.classId, dualBrshDesc.items),
+                "Md  " to ActionDescriptorValue.StringVal("Mltp"),
+                "scatter" to ActionDescriptorValue.DoubleVal(15.0),
             ),
         )
 
@@ -484,14 +485,14 @@ class AbrParserTest {
             name = "",
             classId = "texture",
             items = mapOf(
-                "Txtr" to AbrParser.ActionDescriptorValue.Descriptor("", "", mapOf(
-                    "Nm  " to AbrParser.ActionDescriptorValue.StringVal("Canvas Pattern"),
-                    "Idnt" to AbrParser.ActionDescriptorValue.StringVal("pat-uuid-99"),
+                "Txtr" to ActionDescriptorValue.Descriptor("", "", mapOf(
+                    "Nm  " to ActionDescriptorValue.StringVal("Canvas Pattern"),
+                    "Idnt" to ActionDescriptorValue.StringVal("pat-uuid-99"),
                 )),
-                "Scl " to AbrParser.ActionDescriptorValue.DoubleVal(150.0),
-                "textureDepth" to AbrParser.ActionDescriptorValue.DoubleVal(75.0),
-                "textureBlendMode" to AbrParser.ActionDescriptorValue.StringVal("Ovrl"),
-                "InvT" to AbrParser.ActionDescriptorValue.BoolVal(true),
+                "Scl " to ActionDescriptorValue.DoubleVal(150.0),
+                "textureDepth" to ActionDescriptorValue.DoubleVal(75.0),
+                "textureBlendMode" to ActionDescriptorValue.StringVal("Ovrl"),
+                "InvT" to ActionDescriptorValue.BoolVal(true),
             ),
         )
 
@@ -499,10 +500,10 @@ class AbrParserTest {
             name = "",
             classId = "colorDynamics",
             items = mapOf(
-                "hJtr" to AbrParser.ActionDescriptorValue.DoubleVal(10.0),
-                "sJtr" to AbrParser.ActionDescriptorValue.DoubleVal(20.0),
-                "bJtr" to AbrParser.ActionDescriptorValue.DoubleVal(30.0),
-                "jitter" to AbrParser.ActionDescriptorValue.DoubleVal(50.0),
+                "hJtr" to ActionDescriptorValue.DoubleVal(10.0),
+                "sJtr" to ActionDescriptorValue.DoubleVal(20.0),
+                "bJtr" to ActionDescriptorValue.DoubleVal(30.0),
+                "jitter" to ActionDescriptorValue.DoubleVal(50.0),
             ),
         )
 
@@ -510,19 +511,19 @@ class AbrParserTest {
             name = "",
             classId = "preset",
             items = mapOf(
-                "Nm  " to AbrParser.ActionDescriptorValue.StringVal("Rich Dynamics Preset"),
-                "Brsh" to AbrParser.ActionDescriptorValue.Descriptor(tipDesc.name, tipDesc.classId, tipDesc.items),
-                "useTipDynamics" to AbrParser.ActionDescriptorValue.BoolVal(true),
-                "szVr" to AbrParser.ActionDescriptorValue.Descriptor(szVrDesc.name, szVrDesc.classId, szVrDesc.items),
-                "angleDynamics" to AbrParser.ActionDescriptorValue.Descriptor(angVrDesc.name, angVrDesc.classId, angVrDesc.items),
-                "useDualBrush" to AbrParser.ActionDescriptorValue.BoolVal(true),
-                "dualBrush" to AbrParser.ActionDescriptorValue.Descriptor(dualDesc.name, dualDesc.classId, dualDesc.items),
-                "useTexture" to AbrParser.ActionDescriptorValue.BoolVal(true),
-                "texture" to AbrParser.ActionDescriptorValue.Descriptor(texDesc.name, texDesc.classId, texDesc.items),
-                "useColorDynamics" to AbrParser.ActionDescriptorValue.BoolVal(true),
-                "colorDynamics" to AbrParser.ActionDescriptorValue.Descriptor(cdDesc.name, cdDesc.classId, cdDesc.items),
-                "airbrush" to AbrParser.ActionDescriptorValue.BoolVal(true),
-                "mode" to AbrParser.ActionDescriptorValue.StringVal("Mltp"),
+                "Nm  " to ActionDescriptorValue.StringVal("Rich Dynamics Preset"),
+                "Brsh" to ActionDescriptorValue.Descriptor(tipDesc.name, tipDesc.classId, tipDesc.items),
+                "useTipDynamics" to ActionDescriptorValue.BoolVal(true),
+                "szVr" to ActionDescriptorValue.Descriptor(szVrDesc.name, szVrDesc.classId, szVrDesc.items),
+                "angleDynamics" to ActionDescriptorValue.Descriptor(angVrDesc.name, angVrDesc.classId, angVrDesc.items),
+                "useDualBrush" to ActionDescriptorValue.BoolVal(true),
+                "dualBrush" to ActionDescriptorValue.Descriptor(dualDesc.name, dualDesc.classId, dualDesc.items),
+                "useTexture" to ActionDescriptorValue.BoolVal(true),
+                "texture" to ActionDescriptorValue.Descriptor(texDesc.name, texDesc.classId, texDesc.items),
+                "useColorDynamics" to ActionDescriptorValue.BoolVal(true),
+                "colorDynamics" to ActionDescriptorValue.Descriptor(cdDesc.name, cdDesc.classId, cdDesc.items),
+                "airbrush" to ActionDescriptorValue.BoolVal(true),
+                "mode" to ActionDescriptorValue.StringVal("Mltp"),
             ),
         )
 
@@ -530,8 +531,8 @@ class AbrParserTest {
             name = "",
             classId = "root",
             items = mapOf(
-                "Brsh" to AbrParser.ActionDescriptorValue.ValueList(listOf(
-                    AbrParser.ActionDescriptorValue.Descriptor(presetItem.name, presetItem.classId, presetItem.items)
+                "Brsh" to ActionDescriptorValue.ValueList(listOf(
+                    ActionDescriptorValue.Descriptor(presetItem.name, presetItem.classId, presetItem.items)
                 )),
             ),
         )

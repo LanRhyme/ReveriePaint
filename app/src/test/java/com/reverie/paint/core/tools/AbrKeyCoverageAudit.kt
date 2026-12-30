@@ -5,7 +5,7 @@
 package com.reverie.paint.core.tools
 
 import com.reverie.paint.core.AbrParser
-import com.reverie.paint.core.AbrParser.ActionDescriptorValue
+import com.reverie.paint.document.AbrDescriptorValue as ActionDescriptorValue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
