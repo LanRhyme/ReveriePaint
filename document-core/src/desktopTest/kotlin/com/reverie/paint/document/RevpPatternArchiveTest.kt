@@ -75,6 +75,28 @@ class RevpPatternArchiveTest {
         assertContentEquals(tile, result.sources[1].patternPng)
     }
 
+    @Test fun nestedPatternRequestsTheDesktopTileIndexButUsesTheAndroidPngIndex() {
+        val child = pattern.copy(node = pattern.node.copy(depth = 1))
+        val group = RasterLayer("Group", true, 255, node = LayerNode(LayerKind.Group))
+        val doc = RasterDocument(2, 1, listOf(child, group), 0)
+        ZipOutputStream(file.outputStream()).use { zip ->
+            codec.writeManifest(zip, REVP, doc, RasterMetadata()) { index ->
+                assertEquals(0, index)
+                tile
+            }
+            zip.entry("layer_000.png", white)
+            zip.entry("layer_002.png", projection)
+        }
+        codec.open(file).use { zip ->
+            val result = codec.readManifest(zip, REVP)
+            assertTrue(result.editable)
+            assertEquals(doc, result.document)
+            assertContentEquals(tile, result.sources.first().patternPng)
+            assertEquals("layer_002.png", result.sources.first().path)
+            assertEquals("", result.sources.last().path)
+        }
+    }
+
     @Test fun writerRequestsDocumentIndicesWithAndWithoutSyntheticPaper() {
         for (existing in listOf(false, true)) {
             val index = if (existing) 1 else 0

@@ -5,7 +5,7 @@
     <string name="layer_op_move_out_group">グループから出す</string>
     <string name="layer_op_rasterize">通常レイヤーにラスタライズ</string>
     <string name="layer_type_fill">塗りつぶしレイヤー</string>
-    <string name="tree_ora_only">グループやクローンレイヤーを含む作品は OpenRaster (.ora) 形式で保存してください。</string>
+    <string name="tree_ora_only">クローンレイヤーやローカル選択マスクを含む作品は OpenRaster (.ora) 形式で保存してください。</string>
     <string name="tree_revp_mask">REVP ではマスクの画素またはキャンバス外のマスク範囲を保持できません。OpenRaster (.ora) 形式で別名保存してください。</string>
     <string name="kra_new_file">KRA への書き出しでは既存の作品を上書きできません。新しいファイル名を指定してください。</string>
     <string name="tree_kra_unsupported">現在のレイヤーまたは保存済みの選択範囲は KRA に書き出せません。編集を続けるには ORA で別名保存してください。</string>

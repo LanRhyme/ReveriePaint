@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.document
+
+import com.reverie.paint.model.TypographyConfig
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.test.*
+import org.json.JSONObject
+
+class RevpGroupArchiveTest {
+    private val codec = ProjectArchiveCodec(RasterLimits(64, 4096, 64, 262144, 128), JdkProjectXml)
+    private val file = Files.createTempFile("groups", ".revp").toFile()
+    private val format = RasterFormat.REVP
+    private val ink = RasterLayer("Ink", true, 255)
+    private val group = RasterLayer("Folder", true, 255, node = LayerNode(LayerKind.Group))
+
+    @AfterTest fun cleanup() {
+        file.delete()
+    }
+
+    private fun ZipOutputStream.plane(index: Int) {
+        putNextEntry(ZipEntry(format.layerPath(index)))
+        write(1) // This fixture tests the manifest. Desktop integration decodes the PNGs.
+        closeEntry()
+    }
+
+    private fun write(doc: RasterDocument, existing: Boolean, planes: List<Int>) {
+        ZipOutputStream(file.outputStream()).use { zip ->
+            codec.writeManifest(zip, format, doc, RasterMetadata(), existing)
+            planes.forEach { zip.plane(it) }
+        }
+    }
+
+    @Test fun siblingsAndNestedHostsHaveUnambiguousPhysicalIndices() {
+        val paper = RasterLayer("Paper", true, 255, locked = true, alphaLocked = true, isBackground = true)
+        val nested = ink.copy(
+            node = LayerNode(
+                depth = 2, maskEnabled = true, maskSelected = true, maskName = "Soft", maskOpacity = 81,
+                textItems = listOf(TypographyConfig(id = "title", text = "Heading")),
+            ),
+            isReference = true, uuid = "141ed92a-99bd-45b7-9267-84929ddd37cd",
+        )
+        val inner = group.copy(node = group.node.copy(depth = 1), opacity = 147, colorLabel = 5)
+        val filter = RasterLayer("Invert", true, 255, node = LayerNode(
+            LayerKind.Adjustment, depth = 1, argument = LayerAdjustment.Invert.encode(),
+        ))
+        for (existing in listOf(false, true)) {
+            val layers = listOfNotNull(paper.takeIf { existing }, ink, nested, inner, filter, group, group, ink)
+            val doc = RasterDocument(2, 1, layers, layers.indexOf(nested))
+            val expected = listOfNotNull(0.takeIf { existing }, 1, 4, 3, 6, 2, 7, 8)
+            assertEquals(expected, doc.revpLayerIndices(existing).toList())
+            write(doc, existing, listOf(0, 1, 4, 5, 8))
+            codec.open(file).use { zip ->
+                val meta = assertNotNull(RevpManifest.read(zip)).json
+                assertEquals(5, meta.getInt("selectedLayerIndex"))
+                val rows = meta.getJSONArray("layers")
+                assertEquals(listOf(0, 0, 1, 1, 0, 10, 3, 1, 0), List(9) { rows.getJSONObject(it).getInt("nodeType") })
+                assertEquals(listOf(0, 0, 0, 1, 2, 3, 1, 0, 0), List(9) { rows.getJSONObject(it).getInt("depth") })
+                assertFalse(rows.getJSONObject(2).getBoolean("passThrough"))
+                val xml = JdkProjectXml.read(zip.readEntry("layers.xml"), "layers")
+                val outer = xml.children("paintlayer", 5, "group")[2]
+                val inside = outer.children("group", 2, "adjustmentlayer")
+                assertEquals(listOf("group", "adjustmentlayer"), inside.map { it.tagName })
+                val host = inside.first().children("paintlayer").single()
+                assertEquals("layer_004.png", host.getAttribute("filename"))
+                assertEquals("layer_005.png", host.children("transparencymask").single().getAttribute("filename"))
+                val project = codec.readManifest(zip, format)
+                assertTrue(project.editable)
+                assertEquals(doc, project.document)
+                assertEquals("layer_005.png", project.sources[doc.active].maskPath)
+                assertEquals("layer_008.png", project.sources.last().path)
+            }
+        }
+    }
+
+    @Test fun deepestSupportedGroupCanStillOwnAMaskedPaintLayer() {
+        val depth = LayerNode.MAX_DEPTH
+        val layers = listOf(ink.copy(node = LayerNode(depth = depth, maskEnabled = false))) +
+            (depth - 1 downTo 0).map { group.copy(node = group.node.copy(depth = it)) }
+        val doc = RasterDocument(1, 1, layers, layers.lastIndex)
+        write(doc, false, listOf(0, depth + 1, depth + 2))
+        codec.open(file).use { assertEquals(doc, codec.readManifest(it, format).document) }
+        assertFailsWith<ProjectFormatException> { doc.copy(layers = layers.dropLast(1)).revpLayerIndices(false) }
+    }
+
+    // Android v1 fixture, independent of the desktop writer and its row mapping.
+    private val meta = """
+        {"version":1,"appName":"ReveriePaint","width":2,"height":1,"selectedLayerIndex":1,"layerCount":4,
+         "layers":[{"name":"Paper","index":0,"background":true,"locked":true,"alphaLocked":true},
+           {"name":"Folder","index":1,"isGroup":true,"nodeType":1,"depth":0,"passThrough":false},
+           {"name":"Ink","index":2,"depth":1},{"name":"Ink","index":3,"depth":0}]}
+    """.trimIndent()
+    private val xml = """
+        <layers>
+          <paintlayer name="Paper" filename="layer_000.png" background="1" alpha_locked="1" locked="1"/>
+          <group name="Folder" pass_through="0"><paintlayer name="Ink" filename="layer_002.png"/></group>
+          <paintlayer name="Ink" filename="layer_003.png"/>
+        </layers>
+    """.trimIndent()
+
+    private fun android(json: String = meta, tree: String = xml): RasterProject {
+        ZipOutputStream(file.outputStream()).use { zip ->
+            zip.metadata("meta.json", json.encodeToByteArray())
+            zip.metadata("layers.xml", tree.encodeToByteArray())
+            for (index in listOf(0, 2, 3)) zip.plane(index)
+        }
+        return codec.open(file).use { codec.readManifest(it, format) }
+    }
+
+    @Test fun androidFolderSelectionAndSiblingOrderFollowTheTree() {
+        val project = android()
+        assertFalse(project.editable)
+        assertEquals(2, project.document.active)
+        assertEquals(listOf(0, 1, 0, 0), project.document.layers.map { it.node.depth })
+        assertEquals(group, project.document.layers[2])
+        assertEquals(listOf("layer_000.png", "layer_002.png", "", "layer_003.png"), project.sources.map { it.path })
+    }
+
+    @Test fun conflictingDepthTypeAndPassThroughNeverFallBackToAFlatImage() {
+        val changes = listOf("nodeType" to 0, "depth" to 1, "isGroup" to false, "passThrough" to true, "index" to 2)
+        for ((key, value) in changes) {
+            val json = JSONObject(meta)
+            json.getJSONArray("layers").getJSONObject(1).put(key, value)
+            assertFailsWith<ProjectFormatException>(key) { android(json.toString()) }
+        }
+        for (attr in listOf("pass_through=\"1\"", "x=\"6\"", "filename=\"layer_001.png\"", "panel=\"{}\"")) {
+            assertFailsWith<ProjectFormatException>(attr) { android(tree = xml.replace("pass_through=\"0\"", attr)) }
+        }
+        val wrongParent = xml.replace("</group>", "").replace("</layers>", "</group></layers>")
+        assertFailsWith<ProjectFormatException> { android(tree = wrongParent) }
+    }
+}

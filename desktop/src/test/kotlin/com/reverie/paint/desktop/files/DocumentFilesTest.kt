@@ -968,9 +968,13 @@ class DocumentFilesTest {
         DocumentFiles.save(file)
         val revp = File(directory, "filter.revp")
         val psd = File(directory, "filter.psd")
-        assertFailsWith<IOException> { DocumentFiles.save(revp) }
+        val adjusted = Core.info().layers.map { it.copy(id = 0) }
+        DocumentFiles.save(revp)
+        assertTrue(DocumentFiles.open(revp))
+        assertEquals(adjusted, Core.info().layers.map { it.copy(id = 0) })
+        assertEquals(0xff7f7f7f.toInt(), Core.pick(0, 0))
         assertFailsWith<IOException> { DocumentFiles.export(psd) }
-        assertFalse(revp.exists() || psd.exists())
+        assertFalse(psd.exists())
         val entries = ZipFile(file).use { zip ->
             zip.entries().asSequence().associate { it.name to zip.readEntry(it.name) }
         }
@@ -985,6 +989,56 @@ class DocumentFilesTest {
             assertReject(file)
         }
         file.archive(*(entries + ("data/layer1.png" to png(2, 2, -1))).toList().toTypedArray())
+        assertReject(file)
+    }
+
+    @Test
+    fun `REVP preserves a nested group projection mask edit target filter and original physical PNGs`() {
+        val layer = LayerInfo(0, "Paint", true, 255)
+        val masked = LayerNode(
+            depth = 2, maskEnabled = true, maskSelected = true, maskName = "Edge", maskDefaultBlack = true,
+        )
+        val layers = listOf(
+            layer.copy(node = LayerNode(depth = 1)),
+            layer.copy(node = masked, isReference = true, uuid = "d902288f-e317-4dca-98ac-56cd2948a574"),
+            layer.copy(name = "Inside", node = LayerNode(LayerKind.Group, 1), opacity = 160),
+            layer.copy(node = LayerNode(LayerKind.Adjustment, 1, LayerAdjustment.Invert.encode())),
+            layer.copy(name = "Outside", node = LayerNode(LayerKind.Group), colorLabel = 4),
+            layer.copy(visible = false),
+        )
+        val blue = intArrayOf(-16776961, -16776961)
+        val red = intArrayOf(-65536, -65536)
+        val mask = intArrayOf(-1, -16777216)
+        val hidden = intArrayOf(0x33112233, 0x11556677)
+        val pixels = arrayOf(blue, red, intArrayOf(), intArrayOf(), intArrayOf(), hidden)
+        val masks = Array<IntArray?>(layers.size) { if (it == 1) mask else null }
+        assertTrue(Core.replaceDocument(2, 1, layers, pixels, 1, masks))
+        val expected = IntArray(2).also { assertTrue(Core.render(it)) }
+        assertTrue(expected[0] != expected[1])
+        val file = directory.resolve("Grouped.revp")
+        repeat(2) {
+            DocumentFiles.save(file)
+            ZipFile(file).use { zip ->
+                val planes = zip.entries().asSequence().map { it.name }.filter { it.startsWith("layer_") }.sorted()
+                assertEquals(listOf(0, 2, 4, 5, 7).map { "layer_00$it.png" }, planes.toList())
+            }
+            assertTrue(Core.newDocument(3, 3))
+            assertTrue(DocumentFiles.open(file))
+            assertEquals(layers, Core.info().layers.map { it.copy(id = 0) })
+            assertEquals(1, Core.info().active)
+            assertContentEquals(expected, IntArray(2).also { assertTrue(Core.render(it)) })
+            assertContentEquals(blue, readPixels(0))
+            assertContentEquals(red, readPixels(1))
+            assertContentEquals(mask, IntArray(2).also { assertTrue(Core.readLayer(1, it, mask = true)) })
+            assertContentEquals(hidden, readPixels(5))
+        }
+        val entries = ZipFile(file).use { zip ->
+            zip.entries().asSequence().associate { it.name to zip.readEntry(it.name) }
+        }
+        val xml = entries.getValue("layers.xml").decodeToString()
+        val changed = xml.replace("pass_through=\"0\"", "pass_through=\"1\"")
+        assertTrue(xml != changed)
+        file.archive(*(entries + ("layers.xml" to changed.toByteArray())).toList().toTypedArray())
         assertReject(file)
     }
 
@@ -1048,7 +1102,7 @@ class DocumentFilesTest {
     }
 
     @Test
-    fun `ORA supports maximum nesting and other layered formats refuse to flatten it`() {
+    fun `ORA and REVP preserve maximum nesting while PSD refuses to flatten it`() {
         assertTrue(Core.newDocument(2, 2, 0))
         repeat(LayerNode.MAX_DEPTH) { assertTrue(Core.editNode(it, NodeAction.Group, name = "组 $it")) }
         val file = File(directory, "嵌套.ora")
@@ -1057,9 +1111,13 @@ class DocumentFilesTest {
         assertEquals(LayerNode.MAX_DEPTH, Core.info().layers.first().node.depth)
         val revp = File(directory, "稿.revp")
         val psd = File(directory, "稿.psd")
-        assertEquals(FileError.FEATURES, assertFailsWith<FileFailure> { DocumentFiles.save(revp) }.issue)
+        val expected = Core.info().layers.map { it.copy(id = 0) }
+        DocumentFiles.save(revp)
+        assertTrue(Core.newDocument(1, 1))
+        assertTrue(DocumentFiles.open(revp))
+        assertEquals(expected, Core.info().layers.map { it.copy(id = 0) })
         assertEquals(FileError.PSD_FEATURES, assertFailsWith<FileFailure> { DocumentFiles.export(psd) }.issue)
-        assertFalse(revp.exists() || psd.exists())
+        assertFalse(psd.exists())
     }
 
     @Test

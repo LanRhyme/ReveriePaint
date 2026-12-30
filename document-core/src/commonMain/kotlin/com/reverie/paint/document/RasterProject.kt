@@ -30,16 +30,30 @@ internal val LayerNode.revpPaintFill get() = kind == LayerKind.Fill || kind == L
 
 /** Static REVP nodes supported by both the native Android loader and desktop engine. */
 val LayerNode.revpCompatible: Boolean
-    get() = depth == 0 && (paint || adjustment || fill) && (if (hasMask) supportsPixelEdits else !maskSelected)
+    get() = depth in 0..LayerNode.MAX_DEPTH && (paint || group || adjustment || fill) &&
+        (if (hasMask) supportsPixelEdits else !maskSelected)
 
-/** Physical JSON and PNG indices of the hosts. A mask follows its host, and even a filter occupies a row. */
+/**
+ * Android numbers a group before its children. Desktop keeps it after its children.
+ * Walk backwards so the next group always owns the following deeper rows, and assign
+ * its index after visiting them. Sibling order stays bottom-first in both formats.
+ */
 fun RasterDocument.revpLayerIndices(useExistingPaper: Boolean): IntArray {
-    var next = if (useExistingPaper) 0 else 1
-    return IntArray(layers.size) { index ->
-        val host = next++
-        if (layers[index].node.hasMask) next++
-        host
+    val indices = IntArray(layers.size)
+    var row = planeCount + if (useExistingPaper) 0 else 1
+    var source = layers.lastIndex
+    fun visit(depth: Int) {
+        while (source >= 0 && layers[source].node.depth == depth) {
+            val index = source--
+            val node = layers[index].node
+            if (node.group && depth < LayerNode.MAX_DEPTH) visit(depth + 1)
+            if (node.hasMask) row--
+            indices[index] = --row
+        }
     }
+    visit(0)
+    valid(source == -1)
+    return indices
 }
 
 /** ORA uses a transparent compatibility PNG for filters. REVP has no such entry. */

@@ -77,9 +77,14 @@ class DesktopControllerFormatTest {
             state.document = plain.copy(layers = listOf(ink, ink.copy(id = 2L, node = node)))
             assertEquals(listOf("ora", "revp"), state.pickerExtensions(Command.SaveAs))
         }
+        val group = ink.copy(id = 3L, node = LayerNode(LayerKind.Group))
+        for (child in listOf(pattern, filter.node, LayerNode(maskEnabled = true))) {
+            state.document = plain.copy(layers = listOf(ink.copy(node = child.copy(depth = 1)), group))
+            assertEquals(listOf("ora", "revp"), state.pickerExtensions(Command.SaveAs))
+        }
         val unsupported = listOf(
-            LayerNode(LayerKind.Group), LayerNode(LayerKind.Clone), pattern.copy(depth = 1),
-            pattern.copy(maskEnabled = false), filter.node.copy(maskEnabled = true), filter.node.copy(depth = 1),
+            LayerNode(LayerKind.Clone), group.node.copy(maskEnabled = false),
+            pattern.copy(maskEnabled = false), filter.node.copy(maskEnabled = true),
         )
         for (node in unsupported) {
             state.document = filtered.copy(layers = filtered.layers + ink.copy(id = 3L, node = node))
@@ -88,7 +93,7 @@ class DesktopControllerFormatTest {
         }
     }
 
-    @Test fun filterProjectSavesAnAttachedMaskInPlaceButRejectsPsdAndStaleRevpAfterGrouping() {
+    @Test fun filterProjectSavesGroupedMaskInPlaceButRejectsPsdAndClones() {
         val root = createTempDirectory("controller-format-").toFile()
         val state = StudioState()
         lateinit var session: DesktopSession
@@ -155,10 +160,21 @@ class DesktopControllerFormatTest {
             assertTrue(state.document.current!!.node.maskSelected)
             assertEquals(invert, state.document.layers.last().node.argument)
 
-            val existing = FileVersion.observe(project)
-            val bytes = project.readBytes()
             edit(LayerEdit.Select(0))
             edit(LayerEdit.Node(0, NodeAction.Group, name = "Group"))
+            val grouped = state.document.layers.map { it.node }
+            await { controller.save(done = it) }
+            assertFalse(state.document.modified)
+            await { session.open(project, done = it) }
+            assertEquals(project, session.target)
+            assertEquals(grouped, state.document.layers.map { it.node })
+            assertEquals(1, grouped.first().depth)
+            assertTrue(grouped.first().hasMask)
+            assertTrue(grouped[1].group)
+
+            val existing = FileVersion.observe(project)
+            val bytes = project.readBytes()
+            edit(LayerEdit.Node(0, NodeAction.Clone, name = "Clone"))
             EventQueue.invokeAndWait { controller.saveTo(existing, export = false) }
             assertEquals(Res.string.tree_ora_only, session.error?.description)
             assertNull(controller.modal)

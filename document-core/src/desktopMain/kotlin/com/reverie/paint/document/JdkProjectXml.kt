@@ -24,6 +24,8 @@ object JdkProjectXml : ManifestXml {
                 // DOC/IMAGE/layers, two elements per group, final layer. Allow one extra level
                 // so the reader reports a depth limit rather than malformed XML at the boundary.
                 "DOC" -> (LayerNode.MAX_DEPTH + 1) * 2 + 4
+                // REVP root, isolated groups, paint layer and an optional transparency mask.
+                "layers" -> LayerNode.MAX_DEPTH + 3
                 else -> 4
             }
             setAttribute("jdk.xml.maxElementDepth", maxDepth.toString())
