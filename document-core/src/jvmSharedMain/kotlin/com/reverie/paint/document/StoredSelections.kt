@@ -8,7 +8,12 @@ import org.w3c.dom.Element
 internal const val STORED_SELECTIONS = "storedSelections"
 internal const val ORA_SELECTIONS = "reverie:stored-selections"
 
-internal fun JSONObject.readSelections(oraSources: List<LayerSource>? = null): List<RasterSelection> {
+private const val REVP_HOST = "desktopHost"
+
+/** Desktop REVP host rows are physical indices until masks and the reserved paper have been folded. */
+internal fun JSONObject.readSelections(
+    oraSources: List<LayerSource>? = null, desktopRevp: Boolean = false,
+): List<RasterSelection> {
     if (!has(STORED_SELECTIONS)) return emptyList()
     val list = optJSONArray(STORED_SELECTIONS) ?: fail(ProjectIssue.DAMAGED)
     if (list.length() > MAX_STORED_SELECTIONS) fail(ProjectIssue.LIMIT)
@@ -24,6 +29,9 @@ internal fun JSONObject.readSelections(oraSources: List<LayerSource>? = null): L
             val path = item.opt("host") as? String ?: fail(ProjectIssue.DAMAGED)
             valid(path.isNotEmpty())
             sources.indices.singleOrNull { sources[it].path == path } ?: fail(ProjectIssue.DAMAGED)
+        } else if (item.has(REVP_HOST)) {
+            supported(desktopRevp)
+            item.opt(REVP_HOST) as? Int ?: fail(ProjectIssue.DAMAGED)
         } else null
         supported(item.length() == (if (host == null) 3 else 4) && !file.endsWith(".tiles"))
         valid(file == selectionPath(index))
@@ -45,7 +53,7 @@ internal fun RasterProject.withoutTransformStashes(limits: RasterLimits): Raster
     return copy(document = document.copy(selections = saved), editable = false, selectionSlots = slots)
 }
 
-internal fun JSONObject.putSelections(selections: List<RasterSelection>) {
+internal fun JSONObject.putSelections(selections: List<RasterSelection>, revpRows: IntArray? = null) {
     if (selections.isEmpty()) return
     put(STORED_SELECTIONS, JSONArray().apply {
         selections.forEachIndexed { index, selection ->
@@ -53,7 +61,11 @@ internal fun JSONObject.putSelections(selections: List<RasterSelection>) {
                 put("id", selection.id)
                 put("name", selection.name)
                 put("file", selectionPath(index))
-                selection.hostIndex?.let { put("host", RasterFormat.ORA.layerPath(it)) }
+                selection.hostIndex?.let { host ->
+                    // An adjustment layer has no PNG in REVP. Every layer has a physical row.
+                    if (revpRows != null) put(REVP_HOST, revpRows[host])
+                    else put("host", RasterFormat.ORA.layerPath(host))
+                }
             })
         }
     })

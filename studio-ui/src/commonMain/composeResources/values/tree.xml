@@ -9,7 +9,9 @@
     <string name="layer_clone">Clone Layer</string>
     <string name="layer_set_fill_ink">Use Foreground Color</string>
     <string name="tree_no_frames">Frame playback requires ungrouped paint layers without clipping masks or inherited alpha</string>
-    <string name="tree_ora_only">Save projects with local selection masks as OpenRaster (.ora).</string>
+    <string name="tree_ora_only">Save this layer structure as OpenRaster (.ora).</string>
+    <string name="tree_local_saved">Local selections saved. Android opens them as global selections.</string>
+    <string name="tree_links_saved">Saved. Android opens clones as paint layers and local selections as global selections.</string>
     <string name="tree_clone_imported">Clone sources missing. Opened as paint layers.</string>
     <string name="tree_clone_saved">Clones linked on desktop. Android opens them as paint layers.</string>
     <string name="tree_revp_mask">REVP cannot preserve the mask pixels or their coverage outside the canvas. Save a copy as OpenRaster (.ora).</string>

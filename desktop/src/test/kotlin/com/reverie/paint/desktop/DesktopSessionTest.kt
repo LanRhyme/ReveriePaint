@@ -102,16 +102,7 @@ class DesktopSessionTest {
 
     private fun event(block: () -> Unit) = EventQueue.invokeAndWait(block)
 
-    private fun waitForIo() {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
-        while (System.nanoTime() < deadline) {
-            var busy = true
-            event { busy = state.busy }
-            if (!busy) return
-            Thread.sleep(5)
-        }
-        fail("Timed out waiting for document I/O")
-    }
+    private fun waitForIo() = state.awaitDocumentIo()
 
     private fun edit(block: DesktopSession.() -> Unit) {
         val drained = CountDownLatch(1)
@@ -7425,7 +7416,7 @@ class DesktopSessionTest {
         assertNull(session.error)
         assertEquals(original, state.document.selection)
         edit { command(Command.AddLayer) }
-        assertEquals(listOf("ora"), state.pickerExtensions(Command.SaveAs))
+        assertEquals(listOf("ora", "revp"), state.pickerExtensions(Command.SaveAs))
         event {
             session.layer(LayerEdit.Select(0))
             controller.execute(Command.AddSelectionMask)

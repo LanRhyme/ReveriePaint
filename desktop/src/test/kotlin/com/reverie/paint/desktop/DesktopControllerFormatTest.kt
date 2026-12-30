@@ -16,6 +16,7 @@ import com.reverie.paint.document.NodeAction
 import com.reverie.paint.studio.Command
 import com.reverie.paint.studio.LayerEdit
 import com.reverie.paint.studio.PaintingSavedSelection
+import com.reverie.paint.studio.SavedSelectionEdit
 import com.reverie.paint.studio.StudioDocument
 import com.reverie.paint.studio.StudioLayer
 import com.reverie.paint.studio.StudioState
@@ -94,7 +95,7 @@ class DesktopControllerFormatTest {
         }
     }
 
-    @Test fun groupedMaskAndCloneSaveInPlaceWhileLocalSelectionsRequireOra() {
+    @Test fun groupedMaskCloneAndLocalSelectionSaveInPlace() {
         val root = createTempDirectory("controller-format-").toFile()
         val state = StudioState()
         lateinit var session: DesktopSession
@@ -183,19 +184,27 @@ class DesktopControllerFormatTest {
             assertEquals(1, clone.node.depth)
             assertFalse(state.document.modified)
 
-            val existing = FileVersion.observe(project)
-            val bytes = project.readBytes()
-            edit(LayerEdit.Rename(0, "Revised"))
-            EventQueue.invokeAndWait {
-                val host = state.document.layers.first()
-                state.savedSelections.publish(listOf(PaintingSavedSelection("1", "Outline", null, host.id)), true)
+            edit(LayerEdit.Select(0))
+            await { done ->
+                session.command(Command.SelectAllCanvas)
+                session.settled(done)
             }
-            assertEquals(listOf("ora"), state.pickerExtensions(Command.SaveAs))
-            EventQueue.invokeAndWait { controller.saveTo(existing, export = false) }
-            assertEquals(Res.string.tree_ora_only, session.error?.description)
-            assertNull(controller.modal)
-            assertTrue(state.document.modified)
-            assertContentEquals(bytes, project.readBytes())
+            EventQueue.invokeAndWait {
+                session.editSavedSelection(SavedSelectionEdit.Save("Outline", state.document.current!!.id))
+            }
+            state.awaitDocumentIo()
+            assertNull(session.error)
+            val id = state.savedSelections.items.single().id
+            assertEquals(listOf("ora", "revp"), state.pickerExtensions(Command.SaveAs))
+            await { controller.save(done = it) }
+            assertEquals(Res.string.tree_links_saved, state.actions.message)
+            await { session.open(project, done = it) }
+            assertEquals(project, session.target)
+            assertFalse(state.document.modified)
+            val item = state.savedSelections.items.single()
+            assertEquals(id, item.id)
+            assertEquals(state.document.layers.first().id, item.hostId)
+            assertEquals("Outline", item.name)
         } finally {
             EventQueue.invokeAndWait {
                 controller.dispose()

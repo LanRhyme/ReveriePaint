@@ -95,7 +95,7 @@ internal data class FileLabels(
 )
 
 private val StudioState.canSaveRevp
-    get() = document.layers.all { it.node.revpCompatible } && savedSelections.items.none { it.hostId != null }
+    get() = document.layers.all { it.node.revpCompatible }
 
 internal fun StudioState.pickerExtensions(command: Command, format: String? = null): List<String> = when (command) {
     Command.Recovery -> listOf("ora")

@@ -5,7 +5,9 @@
     <string name="layer_op_move_out_group">挪出图层组</string>
     <string name="layer_op_rasterize">栅格化为普通图层</string>
     <string name="layer_type_fill">填充图层</string>
-    <string name="tree_ora_only">有局部选区蒙版的工程请存为 OpenRaster (.ora) 喵</string>
+    <string name="tree_ora_only">这种图层结构请存为 OpenRaster (.ora) 喵</string>
+    <string name="tree_local_saved">局部选区已保存，Android 打开时会变成全局选区喵</string>
+    <string name="tree_links_saved">保存好啦，Android 打开时克隆层会变成绘画层，局部选区会变成全局选区喵</string>
     <string name="tree_clone_imported">没有克隆来源，已当作绘画层打开喵</string>
     <string name="tree_clone_saved">克隆关联已保留，Android 打开时会转为绘画层喵</string>
     <string name="tree_revp_mask">REVP 没法完整保留蒙版像素或画布外的遮罩范围，请另存为 OpenRaster (.ora) 喵</string>

@@ -968,8 +968,11 @@ internal class DesktopSession(
                     )
                     state.busy = false
                     rememberFile(file)
-                    if (file.extension.equals("revp", true) && info.layers.any { it.node.kind == LayerKind.Clone }) {
-                        state.actions.cloneLinksSaved()
+                    if (file.extension.equals("revp", true)) {
+                        state.actions.revpSaved(
+                            clones = info.layers.any { it.node.kind == LayerKind.Clone },
+                            localSelections = state.savedSelections.items.any { it.hostId != null },
+                        )
                     }
                     done()
                 }

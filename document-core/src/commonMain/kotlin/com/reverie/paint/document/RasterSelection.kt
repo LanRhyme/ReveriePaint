@@ -10,7 +10,7 @@ const val TRANSIENT_TRANSFORM_SELECTION_POST_TAG = "${TRANSIENT_TRANSFORM_SELECT
 internal fun isTransformStash(name: String): Boolean =
     name == TRANSIENT_TRANSFORM_SELECTION_PRE_TAG || name == TRANSIENT_TRANSFORM_SELECTION_POST_TAG
 
-/** A null host is document-wide. ORA local masks refer to a bottom-first layer position during transfer. */
+/** A null host is document-wide. Local masks refer to a bottom-first layer position during transfer. */
 data class RasterSelection(val id: String, val name: String, val hostIndex: Int? = null)
 
 fun selectionPath(index: Int): String = "selections/selection_" + index.toString().padStart(3, '0') + ".png"

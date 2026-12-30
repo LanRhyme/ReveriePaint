@@ -19,7 +19,7 @@ class StoredSelectionArchiveTest {
     )
 
     @Test
-    fun localMasksRequireAnExistingNonGroupHostAndAreOnlyWrittenInOra() {
+    fun localMasksRequireAnExistingNonGroupHostAndOraResolvesTheSourcePath() {
         val item = RasterSelection("local", "Edge", hostIndex = 0)
         val doc = document.copy(selections = listOf(item))
         limits.validate(doc)
@@ -42,10 +42,46 @@ class StoredSelectionArchiveTest {
         for (row in listOf(host.copy(isBackground = true), host.copy(node = LayerNode(kind = LayerKind.Group)))) {
             assertIssue(ProjectIssue.DAMAGED) { limits.validate(doc.copy(layers = listOf(row))) }
         }
-        ZipOutputStream(ByteArrayOutputStream()).use { zip ->
-            assertIssue(ProjectIssue.FEATURES) {
-                ProjectArchiveCodec(limits, JdkProjectXml).writeManifest(zip, RasterFormat.REVP, doc)
+    }
+
+    @Test
+    fun revpKeepsPhysicalHostsAcrossPaperGroupsMasksAndLayersWithoutPngs() {
+        val codec = ProjectArchiveCodec(limits.copy(maxLayers = 10), JdkProjectXml)
+        val ink = document.layers.single()
+        val paper = ink.copy(name = "Paper", isBackground = true, locked = true, alphaLocked = true)
+        val masked = ink.copy(node = LayerNode(depth = 1, maskEnabled = true))
+        val filter = ink.copy(node = LayerNode(LayerKind.Adjustment, depth = 1, argument = LayerAdjustment.Invert.encode()))
+        val group = ink.copy(node = LayerNode(LayerKind.Group))
+        val format = RasterFormat.REVP
+        val file = Files.createTempFile("selection-host", ".revp").toFile()
+        try {
+            for (existing in listOf(false, true)) {
+                val start = if (existing) 1 else 0
+                val layers = listOfNotNull(paper.takeIf { existing }, masked, filter, group, ink)
+                val selections = listOf(
+                    RasterSelection("global", "Edge"), RasterSelection("child", "Edge", start),
+                    RasterSelection("filter", "Edge", start + 1), RasterSelection("top", "Edge", start + 3),
+                )
+                val doc = document.copy(layers = layers, active = start, selections = selections)
+                ZipOutputStream(file.outputStream()).use { zip ->
+                    codec.writeManifest(zip, format, doc, RasterMetadata(), existing)
+                    for (name in listOf(0, 2, 3, 5).map(format::layerPath) + selections.indices.map(::selectionPath)) {
+                        zip.putNextEntry(ZipEntry(name))
+                        zip.write(1)
+                        zip.closeEntry()
+                    }
+                }
+                codec.open(file).use { zip ->
+                    val items = JSONObject(zip.readEntry("meta.json").decodeToString()).getJSONArray("storedSelections")
+                    assertEquals(3, items.getJSONObject(0).length())
+                    assertEquals(listOf(2, 4, 5), (1..3).map { items.getJSONObject(it).getInt("desktopHost") })
+                    val project = codec.readManifest(zip, format)
+                    assertTrue(project.editable)
+                    assertEquals(doc, project.document)
+                }
             }
+        } finally {
+            file.delete()
         }
     }
 

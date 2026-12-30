@@ -242,9 +242,11 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     val nodes = rows?.nodes
     val masks = rows?.masks.orEmpty()
     val clones = nodes?.any { it.tagName == CLONE_TAG } == true
-    val structured = clones || masks.isNotEmpty() || nodes?.any { it.tagName == GROUP_TAG } == true
     val desktop = meta.optString("appName") == DESKTOP_APP
-    val strictDesktop = desktop && (masks.isNotEmpty() || clones)
+    val selections = meta.readSelections(desktopRevp = desktop)
+    val localMasks = selections.any { it.hostIndex != null }
+    val structured = localMasks || clones || masks.isNotEmpty() || nodes?.any { it.tagName == GROUP_TAG } == true
+    val strictDesktop = desktop && (masks.isNotEmpty() || clones || localMasks)
     if (structured) {
         supported(desktop || meta.optString("appName") == "ReveriePaint")
         valid(meta.int("layerCount", list.length()) == list.length())
@@ -253,7 +255,6 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     val metadata = manifest.properties()
     val keys = meta.keys().asSequence().toSet()
     val existingPaper = desktop && meta.flag(EXISTING_PAPER)
-    val selections = meta.readSelections()
     val ids = meta.revpLayerIds(nodes)
     val reference = meta.opt(REFERENCE_LAYER)
     val fields = buildSet {
@@ -302,7 +303,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
             editable = editable && x == 0 && y == 0 && nodes[i].onlyAttributes(allowed) &&
                 (!labeled || nodes[i].hasAttribute("color_label")) && json.keys().asSequence().toSet() == expected
             if (strictDesktop) {
-                // Desktop masks and linked clones have no legacy variant with missing attributes.
+                // Desktop masks, local selections and linked clones require the full tree.
                 supported(editable && (i !in masks || !nodes[i].hasAttribute("uuid")))
                 valid(nodeAttributes.all {
                     it == "filename" && !REVP.hasLayerPixels(layer.node) || nodes[i].hasAttribute(it)
@@ -353,22 +354,30 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     // Bind text, reference UUIDs and Android paper using physical indices before folding
     // the mask rows into their hosts. Each remaining source keeps its original PNG index.
     val hosts = (rows?.hosts ?: layers.indices.toList()).drop(start)
+    // Clones, active layers and local selections refer to physical rows. Only surviving
+    // hosts have a desktop position. Never bind a reference to a mask or synthetic paper.
+    val positions = IntArray(layers.size) { -1 }
+    hosts.forEachIndexed { position, row -> positions[row] = position }
+    fun position(row: Int): Int {
+        valid(row in positions.indices && positions[row] >= 0)
+        return positions[row]
+    }
     if (desktop && clones) {
-        // A clone can precede its source, including across group boundaries. A mask, synthetic
-        // paper or non-paint node can never be a source, even if its PNG happens to match.
-        val positions = IntArray(layers.size) { -1 }
-        hosts.forEachIndexed { position, row -> positions[row] = position }
         for (row in hosts) {
             val layer = layers[row]
             if (layer.node.kind != LayerKind.Clone) continue
             val source = layer.node.argument
-            valid(source in layers.indices && positions[source] >= 0 && layers[source].node.paint)
-            layers[row] = layer.copy(node = layer.node.copy(argument = positions[source]))
+            val target = position(source)
+            valid(layers[source].node.paint)
+            layers[row] = layer.copy(node = layer.node.copy(argument = target))
         }
     }
-    val active = hosts.indexOf(if (selected in masks) selected - 1 else selected)
+    val active = position(if (selected in masks) selected - 1 else selected)
+    val saved = if (!localMasks) selections else selections.map { item ->
+        item.hostIndex?.let { item.copy(hostIndex = position(it)) } ?: item
+    }
     val document = RasterDocument(
-        meta.int("width"), meta.int("height"), hosts.map(layers::get), active, selections,
+        meta.int("width"), meta.int("height"), hosts.map(layers::get), active, saved,
     )
     if (existingPaper) {
         valid(document.canUseRevpBackground())
@@ -415,7 +424,7 @@ internal fun ProjectArchiveCodec.writeRevp(
         put("colorDepth", 8)
         put("createdTime", metadata.createdTime ?: now)
         putStats(metadata)
-        putSelections(info.selections)
+        putSelections(info.selections, rows.indices)
         putLayerText(layers)
         put("modifiedTime", now)
         if (useExistingPaper) put(EXISTING_PAPER, true)

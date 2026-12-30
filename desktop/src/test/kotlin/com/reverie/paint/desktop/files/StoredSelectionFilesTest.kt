@@ -3,6 +3,7 @@ package com.reverie.paint.desktop.files
 
 import com.reverie.paint.desktop.core.LayerInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.RasterSelection
 import com.reverie.paint.document.readEntry
@@ -55,29 +56,66 @@ class StoredSelectionFilesTest {
     }
 
     @Test
-    fun oraKeepsSoftLocalMasksSeparateFromTransparencyAndGlobalSelections() {
+    fun oraAndRevpKeepSoftLocalMasksSeparateFromTransparencyAndGlobalSelections() {
         val soft = ByteArray(15) { (it * 17).toByte() }
-        val layer = LayerInfo(0, "Masked", true, 255, node = LayerNode(maskEnabled = true))
+        val layer = LayerInfo(0, "Masked", true, 255, node = LayerNode(maskEnabled = true, maskDefaultBlack = true))
         val transparency = IntArray(15) { 0xff808080.toInt() }
         val local = first.copy(hostIndex = 0)
         assertTrue(Core.replaceDocument(5, 3, listOf(layer), arrayOf(IntArray(15) { -1 }), 0,
             arrayOf(transparency), listOf(local, second), arrayOf(soft, inverse)))
         assertTrue(Core.addLayer("Other"))
         assertTrue(Core.moveLayer(0, 1))
-        val file = File(directory, "local.ora")
-        DocumentFiles.save(file)
-        assertTrue(Core.newDocument(2, 2))
-        assertTrue(DocumentFiles.open(file))
-        assertEquals(listOf(local.copy(hostIndex = 1), second), Core.storedSelections())
-        assertContentEquals(soft, Core.storedSelectionMask(local.id))
-        assertContentEquals(inverse, Core.storedSelectionMask(second.id))
-        val mask = IntArray(15)
-        assertTrue(Core.readLayer(1, mask, mask = true))
-        assertContentEquals(transparency, mask)
+        for (extension in listOf("ora", "revp", "ora")) {
+            val file = File(directory, "local.$extension")
+            DocumentFiles.save(file)
+            assertTrue(Core.newDocument(2, 2))
+            assertTrue(DocumentFiles.open(file))
+            assertEquals(listOf(local.copy(hostIndex = 1), second), Core.storedSelections())
+            assertContentEquals(soft, Core.storedSelectionMask(local.id))
+            assertContentEquals(inverse, Core.storedSelectionMask(second.id))
+            val mask = IntArray(15)
+            assertTrue(Core.readLayer(1, mask, mask = true))
+            assertContentEquals(transparency, mask)
+        }
         val revp = File(directory, "original.revp")
         revp.writeText("keep")
         assertFailsWith<FileFailure> { DocumentFiles.save(revp) }
         assertEquals("keep", revp.readText())
+    }
+
+    @Test
+    fun invalidRevpLocalHostsCannotReplaceTheCurrentDocumentOrTheFile() {
+        val layers = listOf(
+            LayerInfo(0, "Ink", true, 255, node = LayerNode(depth = 1, maskEnabled = true)),
+            LayerInfo(0, "Group", true, 255, node = LayerNode(LayerKind.Group)),
+        )
+        assertTrue(Core.replaceDocument(
+            5, 3, layers, arrayOf(IntArray(15), IntArray(0)), 0, arrayOf(IntArray(15) { -1 }, null),
+            listOf(first.copy(hostIndex = 0)), arrayOf(rectangle),
+        ))
+        val file = File(directory, "local.revp")
+        DocumentFiles.save(file)
+        val entries = file.entries()
+        val initial = Core.info()
+        fun reject(change: (JSONObject, JSONObject) -> Unit) {
+            val meta = JSONObject(entries.getValue("meta.json").decodeToString())
+            val item = meta.getJSONArray("storedSelections").getJSONObject(0)
+            assertEquals(2, item.getInt("desktopHost"))
+            change(meta, item)
+            file.replaceEntries(entries + ("meta.json" to meta.toString().encodeToByteArray()))
+            val bytes = file.readBytes()
+            assertFailsWith<FileFailure> { DocumentFiles.open(file) }
+            assertEquals(initial, Core.info())
+            assertContentEquals(rectangle, Core.storedSelectionMask(first.id))
+            assertFailsWith<FileFailure> { DocumentFiles.save(file) }
+            assertContentEquals(bytes, file.readBytes())
+        }
+        // 0 = paper, 1 = group, 2 = host, 3 = child transparency mask.
+        for (value in listOf(-1, 0, 1, 3, 4, Int.MAX_VALUE, 2.1, "2", true, JSONObject.NULL)) {
+            reject { _, item -> item.put("desktopHost", value) }
+        }
+        reject { meta, _ -> meta.put("appName", "ReveriePaint") }
+        reject { _, item -> item.put("host", "data/layer0.png") }
     }
 
     @Test

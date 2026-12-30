@@ -83,7 +83,15 @@ class StudioActions {
 
     fun clonePixelsImported() = show(Res.string.tree_clone_imported, Res.drawable.ic_copy)
 
-    fun cloneLinksSaved() = show(Res.string.tree_clone_saved, Res.drawable.ic_save)
+    fun revpSaved(clones: Boolean, localSelections: Boolean) {
+        val message = when {
+            clones && localSelections -> Res.string.tree_links_saved
+            clones -> Res.string.tree_clone_saved
+            localSelections -> Res.string.tree_local_saved
+            else -> return
+        }
+        show(message, Res.drawable.ic_save)
+    }
 
     fun templateSaved() = show(Res.string.template_save_success, Res.drawable.ic_save)
 

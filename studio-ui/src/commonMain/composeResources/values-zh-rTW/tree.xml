@@ -5,7 +5,9 @@
     <string name="layer_op_move_out_group">移出圖層組</string>
     <string name="layer_op_rasterize">柵格化為普通圖層</string>
     <string name="layer_type_fill">填充圖層</string>
-    <string name="tree_ora_only">含局部選取範圍遮色片的專案請儲存為 OpenRaster (.ora)</string>
+    <string name="tree_ora_only">此圖層結構請儲存為 OpenRaster (.ora)</string>
+    <string name="tree_local_saved">已保留局部選取範圍，Android 開啟時會轉為全域選取範圍</string>
+    <string name="tree_links_saved">已儲存。Android 開啟時，複製圖層會轉為繪畫圖層，局部選取範圍會轉為全域選取範圍</string>
     <string name="tree_clone_imported">專案未記錄複製來源，已作為繪畫圖層開啟</string>
     <string name="tree_clone_saved">已保留複製關聯，Android 開啟時會轉為繪畫圖層</string>
     <string name="tree_revp_mask">REVP 無法完整保留遮色片像素或畫布外的遮罩範圍，請另存為 OpenRaster (.ora)</string>

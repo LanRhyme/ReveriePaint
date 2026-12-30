@@ -5,7 +5,9 @@
     <string name="layer_op_move_out_group">グループから出す</string>
     <string name="layer_op_rasterize">通常レイヤーにラスタライズ</string>
     <string name="layer_type_fill">塗りつぶしレイヤー</string>
-    <string name="tree_ora_only">ローカル選択マスクを含む作品は OpenRaster (.ora) 形式で保存してください。</string>
+    <string name="tree_ora_only">このレイヤー構成は OpenRaster (.ora) 形式で保存してください。</string>
+    <string name="tree_local_saved">ローカル選択範囲を保存しました。Android では全体の選択範囲として開きます。</string>
+    <string name="tree_links_saved">保存しました。Android ではクローンは描画レイヤーに、ローカル選択範囲は全体の選択範囲になります。</string>
     <string name="tree_clone_imported">クローン元の記録がないため、ペイントレイヤーとして開きました</string>
     <string name="tree_clone_saved">クローンのリンクを保存しました。Android ではペイントレイヤーとして開きます</string>
     <string name="tree_revp_mask">REVP ではマスクの画素またはキャンバス外のマスク範囲を保持できません。OpenRaster (.ora) 形式で別名保存してください。</string>

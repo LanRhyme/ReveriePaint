@@ -72,7 +72,6 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         if (useExistingPaper) valid(format == RasterFormat.REVP && document.canUseRevpBackground())
         if (format == RasterFormat.REVP) {
             supported(document.layers.all { it.node.revpCompatible })
-            supported(document.selections.none { it.hostIndex != null })
             valid(document.layers.indices.none { it != document.active && document.layers[it].node.maskSelected })
             supported(patternPng != null || document.layers.none { it.node.kind == LayerKind.Pattern })
         }
