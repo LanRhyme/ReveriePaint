@@ -97,7 +97,7 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 |---|---|---|---|
 | 打开作品、从图像新建 | A core/PaintViewModelProjects.loadProject 识别 REVP、KRA、PSD 等，参考图随本地路径绑定 | S PaintingToolbar、D DesktopController.open、DesktopSession.open、files/DocumentFiles.load。支持 ORA、REVP、PNG、JPEG、BMP、单帧 GIF、静态 WebP、桌面版导出的 TIFF、限定分层 PSD 和静态 KRA（绘画层、单透明度蒙版、隔离分组），先解码再安装。只有可安全写回的工程获得保存目标。图像或模板新建独立文稿 | files/DocumentFilesTest、KraImportTest、DesktopSessionTest。打开损坏文件后核对原文稿，打开图片保存时检查原文件未变 |
 | 画布导入图像 | A core/ImageImportHelper 解码，PaintViewModelLayers 放置图层 | S StudioGear、ImportLayerDialog 与 D DesktopSession.importLayer。导入框与两端实际放置共用 document-core 的 imageLayerPlacement。PNG、JPEG、BMP、单帧 GIF、静态 WebP 及桌面导出的 TIFF 可按画布适配或裁切，保留当前文稿目标 | ImageLayerPlacementTest、DesktopSessionTest.importLayerFitsOrClipsWithoutChangingTheSaveTarget，核对适配与裁切的结果、撤销和保存 |
-| 保存、另存为 | A core/PaintViewModelProjects.saveProject 写 REVP，检查空间并记录失败阶段 | D DesktopController.save、DesktopSession.save、files/ProjectArchive。静态 REVP 可写扁平绘画、滤镜和填充层。普通绘画、纯色和已绘制填充层可各带一个直属透明度蒙版，要求不透明灰阶且扩边底色能还原，单像素限黑白。组、克隆层、不可保真的蒙版或图案须另存 ORA。Android 原档只读，桌面自产工程通过校验后可原位保存。导入源、恢复源及模板源受保护 | files/DocumentFilesTest、files/AuthorMetadataTest、files/RevpMaskImportTest、files/RevpMaskExportTest。核对另存、覆盖、外部修改和失败后原件字节。Android 真机交叉重开待验 |
+| 保存、另存为 | A core/PaintViewModelProjects.saveProject 写 REVP，检查空间并记录失败阶段 | D DesktopController.save、DesktopSession.save、files/ProjectArchive。静态 REVP 可写隔离组及其中的绘画、滤镜和填充层。普通绘画、纯色和已绘制填充层可各带一个直属透明度蒙版，要求不透明灰阶且扩边底色能还原，单像素限黑白。克隆层、局部选区蒙版、不可保真的蒙版或图案须另存 ORA。Android 原档只读，桌面自产工程通过校验后可原位保存。导入源、恢复源及模板源受保护 | files/DocumentFilesTest、files/AuthorMetadataTest、files/RevpMaskImportTest、files/RevpMaskExportTest。核对另存、覆盖、外部修改和失败后原件字节。Android 真机交叉重开待验 |
 | 未保存就返回或退出 | A ui/painting/PaintingPage、core/PaintViewModelProjects 在离开时处理保存或放弃 | D DesktopController.guard、Main 的 SavePrompt。等待工作线程收尾，改动后提示，关闭返回提示时先保存再回主页，保存失败留在画布 | DesktopSessionTest。抬笔即退出、取消另存、模拟无权限、确认失败后仍可另存 |
 | 自动保存与恢复 | A core/PaintViewModelAutoSaveTimer 按间隔、笔画量和空闲时长触发，AutoSaveHistoryManager 管历史，ui/dialog 下有崩溃恢复与最近快照，可还原原作或副本 | D DesktopSession.checkpoint、files/RecoveryStore、RecoveryDialog。每分钟检查，避开进行中的笔画，按会话持锁写 ORA。启动时提示最近的非空遗留草稿。画廊历史可恢复为独立文稿或确认删除。当前画布的快照按生成次序倒排，可另存为新 ORA 加入画廊并打开。暂不支持覆盖原作或查看其他活跃会话的历史 | files/RecoveryStoreTest、DesktopSessionTest。双会话隔离、旧副本被替换、恢复另存失败后核对副本仍在 |
 | 静态导出 | A ui/painting/ExportTabPage、core/PaintViewModelProjects.exportDocument 支持图片、工程、KRA 和系统图库。无限画布有区域导出 | S StudioGear、D files/DocumentFiles.export、PsdExport。文件选择器输出 PNG、JPEG、WebP、TIFF 及限定 PSD、KRA，导出不更新文稿目标或清除未保存标记。PSD 和 KRA 拒绝非空目标和不支持的结构。WebP 支持静态 VP8、VP8L 和 VP8X，TIFF 读回仅支持共用写入器的单页未压缩 RGBA8 布局 | files/FlatExportTest、PsdExportTest、KraExportTest、ImageDpiTest。核对透明、白底、DPI、作者和导出后退出提示 |
@@ -2010,6 +2010,16 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 - 首次 Wine64 测试在暂停后按首尾键仍显示绿色。接入桌面现有的软件渲染补绘，暂停、手动定位或切换暂停时的播放模式后触发。使用相同的按键、等待间隔和取样范围复测，两端都显示正确。播放中不持续触发补绘定时器。
 - 在首帧红色上打开预览、跳到末帧蓝色、退出并画一笔。保存到 ORA 后，红色层有 8670 个像素改变，其他四层均未改变。撤销后所有层回到原样，重做并重开后笔迹一致。翻到下一帧会跳过隐藏层，回到首帧仍能看到该笔迹。两端各四阶段的五层像素全部一致。
 - Linux 桌面模块 1273 项、共享 UI 1050 项、文档 393 项，Android 主机 UI 371 项、文档 264 项通过。Android 应用单测 2967 项通过，33 项跳过。Debug 打包和 APK 压缩数据校验通过。架构和国际化检查通过。Wine64 的 Windows JVM 与 x64 DLL 专项通过 139 项。两端均为软件渲染，测试 JVM 禁用 Java2D Direct3D。原生 Windows、GPU 和 Android 真机待验。隔离归档 `ce032b2e4/Flipbook-Checks.zip` 共 1112 项回读核对 SHA-256。
+
+### REVP 隔离图层组与蒙版（`01e39ba10`）
+
+对照主分支 `a7c96e794` 的 ReverieCoreDocument、ReverieCoreIO 和 ReverieCoreLayerIO。Android 的 JSON 和 PNG 序号按组在前的树序编号。桌面图层数组按子层在前排列，直属透明度蒙版附在宿主上。读入时按 XML 记录两套顺序，先恢复文字、UUID、参考层和选中蒙版，再按桌面顺序安装。写出时图案取样使用桌面下标，PNG 使用文件序号。
+
+- 共享文档测试覆盖 16 层分组、空组、同名组和图层、隐藏层、组内文字、蒙版、图案源、参考层、滤镜及两种背景。节点类型、编号、嵌套或深度冲突，穿透组、分格组或有偏移的组会被拒绝。桌面读写测试确认失败后当前文稿和目标文件不变。含克隆层仍须另存 ORA。
+- Linux Xvfb 与 Wine64 实窗打开同一份 1440 × 960 静态 REVP，创建两层嵌套，在最深层涂画后按 Ctrl+S。图层 6 有 35208 个非透明像素，添加的蒙版为第 7 号。反转成黑色后，画布取样区有 5442 个像素变化。撤销并保存，重开后再次反转、撤销，确认当前编辑目标仍是蒙版。
+- 合并内组后，原始笔迹在第 5 号图层，画面不变。撤销合并后再存，五阶段共 38 份对应 PNG 逐字节相同，包括预览和缩略图。分组和活动行按独立脚本逐行对照 JSON、XML 与 ZIP 文件名。
+- 另按 Android v1 结构独立构造两个同名组、同名绘画层、半幅黑白蒙版和隐藏兄弟层。两端分别隐藏内组和外组并撤销。各取左右 200 × 200 区域检查，初始为红绿，内组隐藏时全绿，外组隐藏时全蓝。原件字节不变。这是桌面导入验证，Android 真机往返仍待验。
+- Linux 桌面 1274 项、共享 UI 1050 项和文档 398 项，Android 主机 UI 371 项和文档 264 项通过。Android 应用单测 2967 项通过，33 项跳过。Debug 打包和 APK 压缩数据校验通过。架构和国际化检查通过。Wine64 的 Windows JVM 与 x64 DLL 专项 184 项通过。实窗为软件渲染，仅测试 JVM 禁用 Java2D Direct3D。原生 Windows 和 GPU 待验。隔离归档 `01e39ba10/Revp-Group-Checks.zip` 共 1058 项回读校验 SHA-256。
 
 ### 仍需对齐的主分支流程
 
