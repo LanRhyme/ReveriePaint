@@ -22,20 +22,8 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
     fun open(file: File): ZipFile = openBoundedZip(file, maxEntries)
 
     fun readManifest(zip: ZipFile, format: RasterFormat): RasterProject {
-        if (zip.size() > maxEntries) fail(ProjectIssue.LIMIT)
-        val files = mutableSetOf<String>()
-        var hasComments = !zip.comment.isNullOrEmpty()
-        for (entry in zip.entries()) {
-            if (!entry.comment.isNullOrEmpty()) hasComments = true
-            if (entry.isDirectory) {
-                valid(entry.size == 0L)
-                continue
-            }
-            val name = entry.name
-            valid(name.length in 1..256 && '\\' !in name && ':' !in name)
-            valid(name.split('/').none { it == "." || it == ".." || it.isEmpty() })
-            valid(files.add(name))
-        }
+        val files = zip.checkedFileNames(maxEntries)
+        val hasComments = !zip.comment.isNullOrEmpty() || zip.entries().asSequence().any { !it.comment.isNullOrEmpty() }
         if (format == RasterFormat.ORA || "mimetype" in files) {
             valid(zip.readEntry("mimetype", 64).decodeToString() == format.mime)
         }
@@ -100,6 +88,23 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
             RasterFormat.ORA -> writeOra(zip, document, metadata)
         }
     }
+}
+
+/** Check paths and duplicates before any codec looks up an entry by name. */
+internal fun ZipFile.checkedFileNames(maxEntries: Int): Set<String> {
+    if (size() > maxEntries) fail(ProjectIssue.LIMIT)
+    val files = mutableSetOf<String>()
+    for (entry in entries()) {
+        if (entry.isDirectory) {
+            valid(entry.size == 0L)
+            continue
+        }
+        val name = entry.name
+        valid(name.length in 1..256 && '\\' !in name && ':' !in name)
+        valid(name.split('/').none { it == "." || it == ".." || it.isEmpty() })
+        valid(files.add(name))
+    }
+    return files
 }
 
 /** ZipFile loads the whole central directory before it exposes size(). Bound that allocation first. */

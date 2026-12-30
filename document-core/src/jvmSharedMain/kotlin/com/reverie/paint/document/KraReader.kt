@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.document
+
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.zip.CRC32
+import java.util.zip.CheckedInputStream
+import java.util.zip.ZipFile
+
+// A paint device has a tile stream, default pixel and optional embedded profile.
+private val ProjectArchiveCodec.kraEntryLimit get() = 3 * limits.maxLayers + 16
+
+fun ProjectArchiveCodec.openKra(file: File): ZipFile = openBoundedZip(file, kraEntryLimit)
+
+/** Metadata and previews never require decompressing any layer pixels. */
+fun ProjectArchiveCodec.readKraManifest(zip: ZipFile): RasterProject {
+    val names = zip.checkedFileNames(kraEntryLimit)
+    val mime = zip.getEntry("mimetype") ?: fail(ProjectIssue.DAMAGED)
+    // Some Krita 2 templates leave the MIME entry empty. The IMAGE type is checked in all cases.
+    if (mime.size != 0L) valid(zip.readEntry("mimetype", 64).decodeToString() == "application/x-krita")
+    val project = readKraManifest(zip.readEntry("maindoc.xml"), limits, xml)
+    limits.validate(project.document)
+    val root = project.sources.first().path.substringBefore('/')
+    val allowed = mutableSetOf(
+        "mimetype", "maindoc.xml", "documentinfo.xml", "preview.png", "mergedimage.png",
+        "$root/annotations/icc", "$root/animation/index.xml",
+    )
+    for ((path) in project.sources) {
+        valid(path in names && "$path.defaultpixel" in names)
+        allowed.add(path)
+        allowed.add("$path.defaultpixel")
+        allowed.add("$path.icc")
+    }
+    // In particular, never reduce keyframed channels or orphaned masks to the first frame.
+    supported(allowed.containsAll(names))
+    return project
+}
+
+/** Import-only. Complete every layer and close the archive before a host can install the document. */
+fun ProjectArchiveCodec.readKra(file: File, beforeTransfer: (RasterDocument) -> Unit): RasterTransfer =
+    openKra(file).use { zip ->
+        val project = readKraManifest(zip)
+        val doc = project.document
+        beforeTransfer(doc)
+        zip.checkKraProfile(project.sources.first().path.substringBefore('/') + "/annotations/icc")
+        val pixels = Array(doc.layers.size) { index ->
+            val source = project.sources[index]
+            zip.checkKraProfile(source.path + ".icc")
+            val pixel = zip.readEntry(source.path + ".defaultpixel", 4)
+            valid(pixel.size == 4)
+            val default = ByteBuffer.wrap(pixel).order(ByteOrder.LITTLE_ENDIAN).int
+            val entry = zip.getEntry(source.path)
+            val crc = CRC32()
+            // The tile reader bounds the count from canvas dimensions and reads through EOF.
+            CheckedInputStream(zip.getInputStream(entry), crc).use {
+                readKraTiles(it, doc.width, doc.height, default, source.x, source.y)
+            }.also { valid(crc.value == entry.crc) }
+        }
+        RasterTransfer(doc, pixels, project.metadata.dpi)
+    }
+
+// Krita can embed a different color space per layer. Only accept the sRGB descriptions
+// emitted by the supported writers. Do not pass untrusted profiles to a native color engine.
+private fun ZipFile.checkKraProfile(path: String) {
+    if (getEntry(path) == null) return
+    val data = readEntry(path, 256 * 1024)
+    val fields = ByteBuffer.wrap(data)
+    valid(data.size >= 132 && fields.int == data.size && data.decodeToString(36, 40) == "acsp")
+    supported(data.decodeToString(16, 20) == "RGB ")
+    val count = fields.getInt(128)
+    valid(count in 1..(data.size - 132) / 12)
+    val description = (0 until count).asSequence().map { 132 + it * 12 }.singleOrNull {
+        data.decodeToString(it, it + 4) == "desc"
+    } ?: fail(ProjectIssue.FEATURES)
+    val start = fields.getInt(description + 4)
+    val size = fields.getInt(description + 8)
+    valid(start in 132..data.size && size in 12..(data.size - start))
+    val text = when (data.decodeToString(start, start + 4)) {
+        "desc" -> {
+            val length = fields.getInt(start + 8)
+            valid(length in 1..(size - 12))
+            data.decodeToString(start + 12, start + 12 + length)
+        }
+        "mluc" -> {
+            valid(size >= 28 && fields.getInt(start + 8) > 0 && fields.getInt(start + 12) == 12)
+            val length = fields.getInt(start + 20)
+            val offset = fields.getInt(start + 24)
+            valid(offset in 28..size && length in 2..(size - offset) && length % 2 == 0)
+            String(data, start + offset, length, Charsets.UTF_16BE)
+        }
+        else -> fail(ProjectIssue.FEATURES)
+    }
+    supported(text.trimEnd('\u0000') in kraProfiles)
+}

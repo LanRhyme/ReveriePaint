@@ -10,12 +10,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import kotlin.math.abs
 
-/** One temporary bottom-first ARGB transfer. A caller must not install a partial document. */
-class PsdTransfer internal constructor(
-    val document: RasterDocument,
-    val pixels: Array<IntArray>,
-    val dpi: Int? = null,
-)
+typealias PsdTransfer = RasterTransfer
 
 /**
  * Layered PSD v1 only. Validate the complete file, including the merged preview, but never use
