@@ -2,7 +2,7 @@
     <string name="panel_reference">Reference</string>
     <string name="reference_open">Open reference image…</string>
     <string name="reference_remove">Remove reference</string>
-    <string name="reference_choose">Choose PNG or JPEG</string>
+    <string name="reference_choose">Choose reference images</string>
     <string name="reference_sample">Sample reference color</string>
     <string name="reference_hint">Drag to pan · Scroll to zoom · Alt-click to sample</string>
     <string name="reference_error">Cannot open this reference image</string>

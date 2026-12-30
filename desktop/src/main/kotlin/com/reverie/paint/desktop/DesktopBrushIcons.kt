@@ -24,13 +24,13 @@ import kotlinx.coroutines.withContext
 internal class DesktopBrushIcons(directory: File) {
     private val folder = directory.resolve("icons")
     private val guard = directory.resolve("icons.lock")
-    val extensions = listOf("png", "jpg", "jpeg")
+    val extensions = DocumentFiles.imageExtensions
 
     fun install(source: File): String = fileIO(FileError.DAMAGED) {
         checkFileSize(source)
         val format = source.extension.lowercase()
         if (format !in extensions) fail(FileError.EXTENSION)
-        val image = readRaster(source, png = format == "png")
+        val image = readRaster(source)
         val side = minOf(image.width, image.height)
         val x = (image.width - side) / 2
         val y = (image.height - side) / 2

@@ -374,7 +374,7 @@ internal fun CreateProjectPage(controller: DesktopController) {
         importImage = { pigmentMixing ->
             controller.chooseFile({
                 assetChooser(
-                    controller.owner, prefs.directory, imageTitle, DocumentFiles.documentImageExtensions, false,
+                    controller.owner, prefs.directory, imageTitle, DocumentFiles.imageExtensions, false,
                 )
             }) { image ->
                 controller.session.open(image, asTemplate = true, imagePigmentMixing = pigmentMixing) {

@@ -17,7 +17,7 @@ internal fun readReference(
     if (extension !in DocumentFiles.imageExtensions) fail(FileError.EXTENSION)
     checkFileSize(file)
     if (budget < 4 || file.length() > ProjectReferences.MAX_BYTES) fail(FileError.LIMIT)
-    val image = readRaster(file, png = extension == "png", maxEdge = 2048)
+    val image = readRaster(file, maxEdge = 2048)
     val size = image.width.toLong() * image.height * 4
     if (size <= budget) return@fileIO image.toComposeImageBitmap()
     val scale = sqrt(budget.toDouble() / size)

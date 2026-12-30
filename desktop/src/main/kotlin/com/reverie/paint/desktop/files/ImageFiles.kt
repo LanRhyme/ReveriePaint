@@ -21,12 +21,14 @@ import javax.imageio.stream.MemoryCacheImageOutputStream
 import kotlin.math.roundToInt
 
 /** A missing physical resolution leaves the host's document DPI default in effect. */
-internal fun readDocumentImage(file: File, withDpi: Boolean = false): Pair<BufferedImage, Int?> {
+private fun readDocumentImage(
+    file: File, withDpi: Boolean = false, maxEdge: Int = Core.MAX_SIDE,
+): Pair<BufferedImage, Int?> {
     val extension = file.extension.lowercase()
-    if (extension in DocumentFiles.imageExtensions) {
-        return decodeRaster(file, extension == "png", Core.MAX_SIDE, withDpi)
+    if (extension in DocumentFiles.imageIoExtensions) {
+        return decodeRaster(file, extension == "png", maxEdge, withDpi)
     }
-    val decoded = readFlatExport(file, Core.MAX_SIDE)
+    val decoded = readFlatImage(file, maxEdge)
     return checkNotNull(decoded.image) to decoded.dpi
 }
 
@@ -41,11 +43,11 @@ internal fun importImage(file: File): Int? {
 /** Inserts a flat image above the active layer in a single undoable edit. The save target never changes. */
 internal fun importImageLayer(file: File, fit: Boolean) = fileIO(FileError.DAMAGED) {
     val extension = file.extension.lowercase()
-    if (extension !in DocumentFiles.documentImageExtensions) fail(FileError.EXTENSION)
+    if (extension !in DocumentFiles.imageExtensions) fail(FileError.EXTENSION)
     checkFileSize(file)
     val info = Core.info()
     if (!archiveCodec.limits.fits(info.width, info.height, info.planeCount + 1)) fail(FileError.LIMIT)
-    val source = readDocumentImage(file).first
+    val source = readRaster(file)
     val image = if (fit) source.fittedTo(info.width, info.height) else source
     val pixels = image.getRGB(0, 0, image.width, image.height, null, 0, image.width)
     val x = (info.width - image.width) / 2
@@ -54,9 +56,9 @@ internal fun importImageLayer(file: File, fit: Boolean) = fileIO(FileError.DAMAG
     transfer(Core.importLayer(name, pixels, image.width, image.height, x, y))
 }
 
-/** Apply the same image validation and orientation rules to documents and reference previews. */
-internal fun readRaster(file: File, png: Boolean, maxEdge: Int = Core.MAX_SIDE): BufferedImage =
-    decodeRaster(file, png, maxEdge, withDpi = false).first
+/** All still-image consumers share document validation, sampling and EXIF orientation. */
+internal fun readRaster(file: File, maxEdge: Int = Core.MAX_SIDE): BufferedImage =
+    readDocumentImage(file, maxEdge = maxEdge).first
 
 private fun decodeRaster(file: File, png: Boolean, maxEdge: Int, withDpi: Boolean): Pair<BufferedImage, Int?> =
     FileImageInputStream(file).use { input ->

@@ -65,7 +65,7 @@ class TipFilesTest {
         assertContentEquals(byteArrayOf(-1, -1, -2, -128, 127, 1, 0, 0), tip.mask)
         writeTip(file, tip)
         assertContentEquals(tip.mask, readTips(file).single().mask)
-        assertEquals(FileError.FEATURES, assertFailsWith<FileFailure> { readRaster(png, png = true) }.issue)
+        assertEquals(FileError.FEATURES, assertFailsWith<FileFailure> { readRaster(png) }.issue)
     }
 
     @Test

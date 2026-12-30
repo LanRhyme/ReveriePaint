@@ -97,7 +97,7 @@ private val StudioDocument.canSaveRevp get() = layers.all { it.node.revpCompatib
 internal fun StudioState.pickerExtensions(command: Command, format: String? = null): List<String> = when (command) {
     Command.Recovery -> listOf("ora")
     Command.Animation -> listOf("gif", "zip")
-    Command.ImportLayer -> DocumentFiles.documentImageExtensions
+    Command.ImportLayer -> DocumentFiles.imageExtensions
     Command.Open -> DocumentFiles.openExtensions
     Command.Export -> {
         val layered = document.canExportPsd(savedSelections.items.isNotEmpty())

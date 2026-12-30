@@ -44,12 +44,12 @@ internal fun readRecentPreview(file: File, metadataOnly: Boolean = false): Recen
     val ext = file.extension.lowercase()
     when (ext) {
         "psd" -> psdDimensions(file)
-        in DocumentFiles.documentImageExtensions -> {
+        in DocumentFiles.imageExtensions -> {
             if (file.length() > RASTER_BYTES) return@previewOrNull null
-            if (ext in DocumentFiles.imageExtensions) {
+            if (ext in DocumentFiles.imageIoExtensions) {
                 FileImageInputStream(file).use { it.samplePreview(png = ext == "png", metadataOnly = metadataOnly) }
             } else {
-                val flat = readFlatExport(file, if (metadataOnly) null else PREVIEW_EDGE)
+                val flat = readFlatImage(file, if (metadataOnly) null else PREVIEW_EDGE)
                 RecentPreview(flat.image?.toComposeImageBitmap(), flat.width, flat.height, 1, dpi = flat.dpi)
             }
         }

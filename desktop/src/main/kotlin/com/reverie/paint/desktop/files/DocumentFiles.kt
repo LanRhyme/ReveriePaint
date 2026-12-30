@@ -22,12 +22,11 @@ import java.util.zip.ZipOutputStream
 /** Call on the engine thread. Files are decoded into temporary transfers before the sole document is swapped. */
 object DocumentFiles {
     val projectExtensions = RasterFormat.entries.map { it.extension }
-    // Reference images, wallpapers and palettes only support the basic PNG/JPEG reader.
-    val imageExtensions = listOf("png", "jpg", "jpeg")
-    val documentImageExtensions = imageExtensions + listOf("webp", "tiff", "tif")
-    val flatExportExtensions = documentImageExtensions
+    internal val imageIoExtensions = listOf("png", "jpg", "jpeg")
+    val imageExtensions = imageIoExtensions + listOf("webp", "tiff", "tif")
+    val flatExportExtensions = imageExtensions
     val exportExtensions = flatExportExtensions + "psd"
-    val openExtensions = projectExtensions + documentImageExtensions + "psd"
+    val openExtensions = projectExtensions + imageExtensions + "psd"
 
     /** True only for a project that can safely become the target of Save. Imports need Save As. */
     @Throws(IOException::class)
@@ -38,7 +37,7 @@ object DocumentFiles {
         val ext = file.extension.lowercase()
         when (ext) {
             in projectExtensions -> importProject(file, format(ext))
-            in documentImageExtensions -> OpenedDocument(false, RasterMetadata(dpi = importImage(file)))
+            in imageExtensions -> OpenedDocument(false, RasterMetadata(dpi = importImage(file)))
             "psd" -> OpenedDocument(false, RasterMetadata(dpi = importPsd(file)))
             else -> fail(FileError.EXTENSION)
         }

@@ -94,7 +94,7 @@ internal fun importPsd(file: File): Int? {
 internal fun checkGalleryDocument(file: File) {
     checkFileSize(file)
     when (val ext = file.extension.lowercase()) {
-        in DocumentFiles.documentImageExtensions -> readDocumentImage(file).first.flush()
+        in DocumentFiles.imageExtensions -> readRaster(file).flush()
         "psd" -> decodePsd(file)
         else -> {
             val format = RasterFormat.entries.firstOrNull { it.extension == ext } ?: fail(FileError.EXTENSION)

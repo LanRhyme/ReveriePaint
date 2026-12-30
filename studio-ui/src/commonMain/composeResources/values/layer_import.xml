@@ -1,6 +1,6 @@
 <resources>
     <string name="layer_import">Import image as layer…</string>
-    <string name="layer_import_error">Unable to preview this image. Choose PNG, JPEG, or a WebP or TIFF exported by the desktop app.</string>
+    <string name="layer_import_error">Unable to preview this image. Choose PNG, JPEG, static WebP, or a TIFF exported by the desktop app.</string>
     <string name="layer_import_dimensions">Image %1$d × %2$d px · Canvas %3$d × %4$d px</string>
     <string name="layer_original_size">Original size</string>
     <string name="layer_center">Center above the current layer. Only larger images are scaled down.</string>

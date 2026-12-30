@@ -2,6 +2,8 @@
 package com.reverie.paint.desktop.files
 
 import com.reverie.paint.desktop.DesktopBrushAssetStore
+import com.reverie.paint.desktop.DesktopBrushIcons
+import com.reverie.paint.desktop.DesktopWallpaper
 import java.util.Base64
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
@@ -20,12 +22,12 @@ class BrushWebpTest {
         directory.deleteRecursively()
     }
 
-    @Test fun opaqueLossyTextureUsesLuminanceAndStaysOutsideTheDocumentProfile() {
+    @Test fun opaqueLossyTextureUsesLuminanceAndHasTheSameDocumentDimensions() {
         source.writeBytes(decoder.decode("UklGRiYAAABXRUJQVlA4IBoAAAAwAQCdASoDAAIAAIAIJaQAA3AA/v+rUIAAAA=="))
         val tip = readTips(source).single()
         assertEquals(3 to 2, tip.width to tip.height)
         assertTrue(tip.mask.all { (it.toInt() and 255) >= 250 })
-        assertEquals(FileError.FEATURES, assertFailsWith<FileFailure> { readFlatExport(source, null) }.issue)
+        assertEquals(FlatImage(3, 2, null), readFlatImage(source, null))
         val library = DesktopBrushAssetStore(directory, "patterns", true) { null }
         val asset = library.install(source)
         assertTrue(asset.filename.endsWith(".png"))
@@ -40,7 +42,9 @@ class BrushWebpTest {
             val tip = readTips(source).single()
             assertEquals(2 to 3, tip.width to tip.height)
             assertContentEquals(expected, tip.mask)
-            assertEquals(FileError.FEATURES, assertFailsWith<FileFailure> { readFlatExport(source, 8) }.issue)
+            assertEquals(FlatImage(2, 3, null), readFlatImage(source, null))
+            val document = readRaster(source)
+            assertContentEquals(expected, ByteArray(6) { (document.getRGB(it % 2, it / 2) ushr 24).toByte() })
             for (kind in listOf("patterns", "brushes")) {
                 fun store() = DesktopBrushAssetStore(directory, kind, kind == "patterns") { null }
                 val asset = store().install(source)
@@ -53,6 +57,24 @@ class BrushWebpTest {
         }
     }
 
+    @Test fun orientedWebpWorksAcrossReferenceWallpaperIconAndPaletteImports() {
+        val original = decoder.decode(lossyAlpha)
+        source.writeBytes(original)
+        assertEquals(RecentPreview(null, 2, 3, 1), readRecentPreview(source, metadataOnly = true))
+        val preview = checkNotNull(readRecentPreview(source)?.image)
+        val reference = readReference(source)
+        val wallpaper = DesktopWallpaper(directory).install(source)
+        for (image in listOf(preview, reference, wallpaper)) {
+            assertEquals(2 to 3, image.width to image.height)
+            val pixels = IntArray(6)
+            image.readPixels(pixels)
+            assertContentEquals(intArrayOf(128, 0, 254, 1, 255, 127), pixels.map { it ushr 24 }.toIntArray())
+        }
+        assertTrue(DesktopBrushIcons(directory).install(source).isNotEmpty())
+        assertTrue(readPalette(source).colors.isNotEmpty())
+        assertContentEquals(original, source.readBytes())
+    }
+
     @Test fun invalidExtendedImagesCannotReplaceAStoredMask() {
         val store = DesktopBrushAssetStore(directory, "brushes", false) { null }
         val bytes = decoder.decode(lossyAlpha)
@@ -62,6 +84,7 @@ class BrushWebpTest {
             source.writeBytes(data)
             assertEquals(issue, assertFailsWith<FileFailure> { store.install(source) }.issue)
             assertEquals(issue, assertFailsWith<FileFailure> { readTips(source) }.issue)
+            assertEquals(issue, assertFailsWith<FileFailure> { readRaster(source) }.issue)
             assertEquals(mapOf(asset.filename to asset.label), store.restore())
         }
         rejected(bytes.copyOf().apply { this[20] = 0x1a }, FileError.FEATURES) // animation

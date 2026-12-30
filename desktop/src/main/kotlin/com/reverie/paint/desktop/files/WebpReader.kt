@@ -15,41 +15,35 @@ import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.ImageInfo
 
-/** A single lossless chunk. Reject VP8X (including animation and EXIF) instead of silently dropping its data. */
+/** Document, preview and brush imports accept the same bounded, single-frame WebP container. */
 internal fun FileImageInputStream.readWebp(edge: Int?): FlatImage {
-    val length = length()
-    checkWebpSize(length)
-    val header = ByteArray(25)
-    readFully(header)
-    val fields = webpHeader(header, length.toInt())
-    supported(header.decodeToString(12, 16) == "VP8L")
-    val size = fields.getInt(16)
-    valid(size > 5 && 20L + size + (size and 1) == length)
-    val (width, height) = losslessDimensions(fields.position(20))
-    checkCanvas(width, height)
-    val result = FlatImage(width, height, null)
-    if (edge == null) return result
+    val frame = readWebpFrame(metadataOnly = edge == null)
+    val (width, height) = frame.orientedSize
+    val image = edge?.let {
+        val scale = minOf(1.0, it.toDouble() / maxOf(width, height))
+        frame.decode((frame.width * scale).roundToInt(), (frame.height * scale).roundToInt())
+    }
+    return FlatImage(width, height, null, image)
+}
 
-    // Reuse the exact header we validated, even if a writer changes the file during the read.
-    val bytes = header.copyOf(length.toInt())
-    readFully(bytes, header.size, bytes.size - header.size)
-    if (size and 1 != 0) valid(bytes.last().toInt() == 0)
-    val scale = minOf(1.0, edge.toDouble() / maxOf(width, height))
-    val w = (width * scale).roundToInt().coerceAtLeast(1)
-    val h = (height * scale).roundToInt().coerceAtLeast(1)
-    return result.copy(image = decodeWebp(bytes, width, height, w, h))
+internal fun readBrushWebp(source: File): BufferedImage = FileImageInputStream(source).use { input ->
+    val frame = input.readWebpFrame(metadataOnly = false)
+    val step = brushSampleSize(frame.width, frame.height)
+    frame.decode((frame.width + step - 1) / step, (frame.height + step - 1) / step)
+}
+
+private class WebpFrame(val width: Int, val height: Int, val orientation: Int, val bytes: ByteArray?) {
+    val orientedSize get() = if (orientation >= 5) height to width else width to height
+
+    fun decode(w: Int, h: Int): BufferedImage {
+        val image = decodeWebp(checkNotNull(bytes), width, height, w.coerceAtLeast(1), h.coerceAtLeast(1))
+        return orientImage(image, orientation)
+    }
 }
 
 private fun checkWebpSize(length: Long) {
     // The encoded bytes and SkData coexist until decoding is done, including for tiny declared canvases.
     if (length > RASTER_BYTES || length > Runtime.getRuntime().maxMemory() / 4) fail(FileError.LIMIT)
-}
-
-private fun webpHeader(bytes: ByteArray, length: Int): ByteBuffer {
-    val fields = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-    valid(bytes.decodeToString(0, 4) == "RIFF" && bytes.decodeToString(8, 12) == "WEBP")
-    valid(fields.getInt(4) == length - 8)
-    return fields
 }
 
 private fun losslessDimensions(data: ByteBuffer): Pair<Int, Int> {
@@ -83,52 +77,57 @@ private fun decodeWebp(bytes: ByteArray, width: Int, height: Int, w: Int, h: Int
     }
 }
 
-/** Brush imports normalize one still frame to PNG. Never silently flatten animation or extra frames. */
-internal fun readBrushWebp(source: File): BufferedImage {
-    val bytes = FileImageInputStream(source).use { input ->
-        val length = input.length()
-        checkWebpSize(length)
-        valid(length >= 25)
-        ByteArray(length.toInt()).also { input.readFully(it) }
+private fun FileImageInputStream.readWebpFrame(metadataOnly: Boolean): WebpFrame {
+    val length = length()
+    checkWebpSize(length)
+    valid(length >= 25)
+    val end = length.toInt()
+    // Metadata scans seek over the compressed pixels. For actual decoding, parse and decode
+    // the same immutable bytes even if another process replaces the file.
+    val bytes = if (metadataOnly) null else ByteArray(end).also { readFully(it) }
+    fun fields(offset: Int, size: Int): ByteBuffer {
+        valid(size in 0..(end - offset))
+        val data = if (bytes != null) ByteBuffer.wrap(bytes, offset, size).slice() else {
+            seek(offset.toLong())
+            ByteBuffer.wrap(ByteArray(size).also { readFully(it) })
+        }
+        return data.order(ByteOrder.LITTLE_ENDIAN)
     }
-    val fields = webpHeader(bytes, bytes.size)
+    fun tag(offset: Int) = String(ByteArray(4).also { fields(offset, 4).get(it) }, Charsets.US_ASCII)
+    valid(tag(0) == "RIFF" && tag(8) == "WEBP" && fields(4, 4).int == end - 8)
     var offset = 12
-    fun chunk(tag: String): ByteBuffer {
-        valid(bytes.size - offset >= 8)
-        supported(bytes.decodeToString(offset, offset + 4) == tag)
-        val size = fields.getInt(offset + 4)
+    fun chunk(expected: String, prefix: Int = 0, metadata: Boolean = false): ByteBuffer {
+        supported(tag(offset) == expected)
+        val size = fields(offset + 4, 4).int
         offset += 8
-        valid(size in 1..(bytes.size - offset))
-        val data = fields.slice(offset, size).order(ByteOrder.LITTLE_ENDIAN)
+        valid(size in 1..(end - offset))
+        if (metadata && size > MAX_IMAGE_METADATA) fail(FileError.LIMIT)
+        val data = fields(offset, minOf(prefix, size))
         offset += size
         if (size and 1 != 0) {
-            valid(offset < bytes.size && bytes[offset].toInt() == 0)
+            valid(fields(offset, 1).get().toInt() == 0)
             offset++
         }
         return data
     }
-    fun metadata(tag: String): ByteBuffer = chunk(tag).also {
-        if (it.remaining() > MAX_IMAGE_METADATA) fail(FileError.LIMIT)
-    }
 
-    val extended = bytes.decodeToString(12, 16) == "VP8X"
-    val header = if (extended) chunk("VP8X") else null
-    if (header != null) supported(header.limit() == 10)
+    val header = if (tag(offset) == "VP8X") {
+        supported(fields(offset + 4, 4).int == 10)
+        chunk("VP8X", 10)
+    } else null
     val flags = header?.getInt(0) ?: 0
-    supported(flags and 0x3c == flags) // ICC, alpha, EXIF and XMP only
-    if (flags and 0x20 != 0) metadata("ICCP")
-    val separateAlpha = flags and 0x10 != 0 && offset <= bytes.size - 4 &&
-        bytes.decodeToString(offset, offset + 4) == "ALPH"
+    supported(flags and 0x3c == flags) // ICC, alpha, EXIF and XMP only. No animation.
+    if (flags and 0x20 != 0) chunk("ICCP", metadata = true)
+    val separateAlpha = flags and 0x10 != 0 && tag(offset) == "ALPH"
     if (separateAlpha) chunk("ALPH")
 
-    // Check the frame itself as well as the optional VP8X canvas before asking Skia to decode.
-    valid(bytes.size - offset >= 8)
-    val (width, height) = if (!separateAlpha && bytes.decodeToString(offset, offset + 4) == "VP8L") {
-        val data = chunk("VP8L")
+    // Check both the frame and its optional VP8X canvas before asking Skia to decode.
+    val (width, height) = if (!separateAlpha && tag(offset) == "VP8L") {
+        val data = chunk("VP8L", 6)
         valid(data.limit() > 5)
         losslessDimensions(data)
     } else {
-        val data = chunk("VP8 ")
+        val data = chunk("VP8 ", 11)
         valid(data.limit() > 10 && data.get(0).toInt() and 1 == 0)
         valid(data.getInt(2) ushr 8 == 0x2a019d)
         (data.getShort(6).toInt() and 0x3fff) to (data.getShort(8).toInt() and 0x3fff)
@@ -137,15 +136,13 @@ internal fun readBrushWebp(source: File): BufferedImage {
         valid(width == (header.getInt(4) and 0xffffff) + 1 && height == (header.getInt(6) ushr 8) + 1)
     }
     checkCanvas(width, height)
-    val step = brushSampleSize(width, height)
     val orientation = if (flags and 8 == 0) 1 else {
-        val exif = metadata("EXIF")
+        val exif = chunk("EXIF", MAX_IMAGE_METADATA, metadata = true)
         // Some encoders retain the JPEG "Exif" prefix and its two NUL bytes before the TIFF data.
         if (exif.limit() >= 6 && exif.getInt(0) == 0x66697845 && exif.getShort(4).toInt() == 0) exif.position(6)
         if (exif.remaining() >= 8) orientationTag(exif.slice()) else 1
     }
-    if (flags and 4 != 0) metadata("XMP ")
-    valid(offset == bytes.size)
-    val image = decodeWebp(bytes, width, height, (width + step - 1) / step, (height + step - 1) / step)
-    return orientImage(image, orientation)
+    if (flags and 4 != 0) chunk("XMP ", metadata = true)
+    valid(offset == end)
+    return WebpFrame(width, height, orientation, bytes)
 }

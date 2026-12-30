@@ -30,7 +30,7 @@ internal class DesktopWallpaper(directory: File) {
         val extension = file.extension.lowercase()
         if (extension !in DocumentFiles.imageExtensions) fail(FileError.EXTENSION)
         checkFileSize(file)
-        readRaster(file, png = extension == "png", maxEdge = 2560)
+        readRaster(file, maxEdge = 2560)
     }
 
     suspend fun load() {

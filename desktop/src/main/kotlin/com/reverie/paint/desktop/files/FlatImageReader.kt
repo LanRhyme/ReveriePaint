@@ -12,8 +12,8 @@ import kotlin.math.roundToInt
 
 internal data class FlatImage(val width: Int, val height: Int, val dpi: Int?, val image: BufferedImage? = null)
 
-/** Decode the two flat export profiles. A null edge reads only dimensions and physical resolution. */
-internal fun readFlatExport(file: File, edge: Int?): FlatImage = fileIO(FileError.DAMAGED) {
+/** Decode static WebP or the supported single-page TIFF profile. A null edge reads only dimensions and physical resolution. */
+internal fun readFlatImage(file: File, edge: Int?): FlatImage = fileIO(FileError.DAMAGED) {
     FileImageInputStream(file).use { input ->
         input.byteOrder = ByteOrder.LITTLE_ENDIAN
         when (file.extension.lowercase()) {

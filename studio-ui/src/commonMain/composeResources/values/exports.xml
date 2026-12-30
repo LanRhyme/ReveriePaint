@@ -1,4 +1,4 @@
 <resources>
     <string name="psd_new_file">Choose a new file name. Layered PSD export cannot replace an existing work.</string>
-    <string name="tip_format_error">Choose a nonempty PNG or JPEG mask, a GBR brush or an ABR with sampled brush tips.</string>
+    <string name="tip_format_error">Choose a nonempty PNG, JPEG, BMP or static WebP mask, a GBR brush or an ABR with sampled brush tips.</string>
 </resources>

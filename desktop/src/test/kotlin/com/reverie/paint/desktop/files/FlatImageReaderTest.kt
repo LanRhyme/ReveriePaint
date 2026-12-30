@@ -41,7 +41,8 @@ class FlatImageReaderTest {
             checkGalleryDocument(file)
             val metadata = assertNotNull(readRecentPreview(file, metadataOnly = true))
             assertEquals(RecentPreview(null, w, h, 1, dpi = dpi), metadata)
-            assertEquals(FileError.EXTENSION, assertFailsWith<FileFailure> { readReference(file) }.issue)
+            val reference = readReference(file)
+            assertEquals(w to h, reference.width to reference.height)
             assertEquals(before, Core.info())
             val loaded = DocumentFiles.load(file)
             assertFalse(loaded.writable)
@@ -122,7 +123,7 @@ class FlatImageReaderTest {
         rejects(file, good.changed(218, -1), FileError.DAMAGED) // first strip byte count
     }
 
-    @Test fun rejectsExtendedWebpOversizeAndTruncatedBitstreamsEvenWithConsistentChunkLengths() {
+    @Test fun rejectsBrokenExtendedWebpOversizeAndTruncatedBitstreamsEvenWithConsistentChunkLengths() {
         canvas(120, 90)
         val file = directory.resolve("proof.webp")
         DocumentFiles.export(file)
