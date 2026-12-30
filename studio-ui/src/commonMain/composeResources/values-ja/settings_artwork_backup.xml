@@ -1,0 +1,31 @@
+<resources>
+    <string name="artwork_backup_section">作品の原本</string>
+    <string name="artwork_backup_export">保存済みの作品をバックアップ</string>
+    <string name="artwork_backup_export_note">.revp ファイルを選んで新しい .revpbak にまとめます。未保存の変更は含みません</string>
+    <string name="artwork_backup_extract">バックアップから作品を取り出す</string>
+    <string name="artwork_backup_extract_note">.revpbak と空のフォルダーを選びます。その中に ReveriePaint フォルダーを作り、作品と自動保存のコピーを取り出します</string>
+    <string name="artwork_backup_limits">ローカルのみ</string>
+    <string name="artwork_backup_scope">デスクトップ版で扱える .revp が対象です。1 回につき 2,048 件、各 2 GiB、合計 8 GiB までです。設定や自動保存の履歴は変更しません</string>
+    <string name="artwork_backup_files">保存済みの .revp 作品を選択</string>
+    <string name="artwork_backup_archive">新しい .revpbak を作成</string>
+    <string name="artwork_backup_open">.revpbak バックアップを選択</string>
+    <string name="artwork_backup_folder">空のフォルダーを選択</string>
+    <string name="artwork_backup_checking">作品ファイルを確認中…</string>
+    <string name="artwork_backup_writing">バックアップを作成中…</string>
+    <string name="artwork_backup_extracting">作品を取り出し中…</string>
+    <string name="artwork_backup_cancelling">キャンセル中…</string>
+    <string name="artwork_backup_exported">バックアップを作成しました</string>
+    <string name="artwork_backup_extracted">作品を取り出しました</string>
+    <string name="artwork_backup_unpack">取り出す</string>
+    <string name="artwork_backup_count">%1$d ファイル · %2$s</string>
+    <string name="artwork_backup_drafts">うち %1$d 件は自動保存のコピーです</string>
+    <string name="artwork_backup_source">コピー元</string>
+    <string name="artwork_backup_more">ほか %1$d ファイル</string>
+    <string name="artwork_backup_destination">保存先</string>
+    <string name="artwork_backup_names">元のファイル名を保ち、同名の作品は番号付きのフォルダーに分けます。既存のファイルは上書きしません</string>
+    <string name="artwork_backup_result">取り出した作品は直接開くか、ギャラリーに読み込めます。ギャラリーと自動保存の履歴は変更していません</string>
+    <string name="artwork_backup_too_large">バックアップまたは作品がデスクトップ版の上限を超えています。数を減らすか小さな作品を選んでください</string>
+    <string name="artwork_backup_changed">ファイルが変更されたか保存先が使用中です。コピー元を選び直し、新しいファイル名か空のフォルダーを指定してください</string>
+    <string name="artwork_backup_write_error">バックアップまたは作品を書き込めませんでした。フォルダーの権限と空き容量を確認してください</string>
+    <string name="artwork_backup_invalid">対応する .revp 作品がないか、ファイルの検証に失敗しました。選んだ作品やバックアップを確認してください</string>
+</resources>

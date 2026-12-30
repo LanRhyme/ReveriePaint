@@ -107,6 +107,9 @@ internal class DesktopSession(
     val references = DesktopProjectReferences(state, referenceStore, engine, ::publish) { cause ->
         error = SessionError(Res.string.reference_cache_failed, cause)
     }
+    val artworkBackups = DesktopArtworkBackupWorker(state, engine, ::publish) {
+        !disposed && !drawing && error == null
+    }
     val timelineAudio = DesktopTimelineAudio(state)
     private val display = DesktopTiles(state.flipbook.display)
     val textEditor = DesktopTextEditor(state, engine, ::publish, { fail(it, false) }, fontStore)
@@ -3055,6 +3058,7 @@ internal class DesktopSession(
 
     override fun close() {
         if (disposed) return
+        artworkBackups.cancel()
         cancelTimeline()
         cancel()
         state.cancelGradient()

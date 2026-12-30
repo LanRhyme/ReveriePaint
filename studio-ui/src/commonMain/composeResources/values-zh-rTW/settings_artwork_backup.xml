@@ -1,0 +1,31 @@
+<resources>
+    <string name="artwork_backup_section">作品原檔</string>
+    <string name="artwork_backup_export">備份已儲存的作品</string>
+    <string name="artwork_backup_export_note">選取 .revp 原檔，打包成新的 .revpbak 檔案。未儲存的修改不會打包</string>
+    <string name="artwork_backup_extract">從備份解壓縮作品</string>
+    <string name="artwork_backup_extract_note">選取 .revpbak 檔案和一個空白資料夾。作品及自動儲存副本會解壓縮至其中新建的 ReveriePaint 資料夾</string>
+    <string name="artwork_backup_limits">僅在本機處理</string>
+    <string name="artwork_backup_scope">僅處理桌面版支援的 .revp 檔案，每次最多 2048 個，單一檔案上限 2 GiB，合計上限 8 GiB。設定與自動儲存紀錄不會變更</string>
+    <string name="artwork_backup_files">選取已儲存的 .revp 作品</string>
+    <string name="artwork_backup_archive">建立新的 .revpbak 備份檔</string>
+    <string name="artwork_backup_open">選取 .revpbak 備份檔</string>
+    <string name="artwork_backup_folder">選取空白資料夾</string>
+    <string name="artwork_backup_checking">正在檢查作品檔案…</string>
+    <string name="artwork_backup_writing">正在建立備份…</string>
+    <string name="artwork_backup_extracting">正在解壓縮作品…</string>
+    <string name="artwork_backup_cancelling">正在取消…</string>
+    <string name="artwork_backup_exported">已建立備份</string>
+    <string name="artwork_backup_extracted">作品已解壓縮</string>
+    <string name="artwork_backup_unpack">解壓縮</string>
+    <string name="artwork_backup_count">%1$d 個檔案 · %2$s</string>
+    <string name="artwork_backup_drafts">其中包含 %1$d 個自動儲存副本</string>
+    <string name="artwork_backup_source">來源</string>
+    <string name="artwork_backup_more">另有 %1$d 個檔案</string>
+    <string name="artwork_backup_destination">目的地</string>
+    <string name="artwork_backup_names">保留原始檔名，同名副本分別放入編號子資料夾。只建立新備份，不覆寫現有檔案</string>
+    <string name="artwork_backup_result">可直接開啟解壓縮後的檔案，或將它們匯入畫廊。畫廊與自動儲存紀錄未變更</string>
+    <string name="artwork_backup_too_large">備份或作品超出桌面版容量或專案限制，請減少檔案數量或選取較小的作品</string>
+    <string name="artwork_backup_changed">檔案已變更或目的地已被占用。請重新選取來源，並使用新檔名或空白資料夾</string>
+    <string name="artwork_backup_write_error">無法寫入備份或解壓縮作品，請檢查資料夾權限及剩餘空間</string>
+    <string name="artwork_backup_invalid">找不到支援的 .revp 作品，或檔案驗證失敗。請檢查選取的作品或備份</string>
+</resources>

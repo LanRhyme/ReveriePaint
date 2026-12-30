@@ -477,6 +477,7 @@ internal fun DesktopController.captureBackup() =
 
 internal fun DesktopController.backupActions() = SettingsBackupActions(
     schedule = localBackups.actions, connect = this::connectSettings,
+    artwork = DesktopArtworkBackupPicker(this).actions,
     export = { title, selected, done ->
         val data = captureBackup()
         assetFile(title, listOf("revpbak"), save = true, transfer = { file ->

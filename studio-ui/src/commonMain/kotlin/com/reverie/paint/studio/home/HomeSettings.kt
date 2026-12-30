@@ -362,6 +362,11 @@ private fun desktopSearchRows(
         }
         add(SYNC, Res.string.backup_export_title, Res.string.backup_export_summary, backup)
         add(SYNC, Res.string.backup_restore_title, Res.string.backup_portable_summary, backup)
+        if (backups?.artwork != null) {
+            val originals = Res.string.artwork_backup_section
+            add(SYNC, Res.string.artwork_backup_export, Res.string.artwork_backup_export_note, originals)
+            add(SYNC, Res.string.artwork_backup_extract, Res.string.artwork_backup_extract_note, originals)
+        }
     }
     if (STATISTICS in pages) {
         val overview = Res.string.stats_category_overview

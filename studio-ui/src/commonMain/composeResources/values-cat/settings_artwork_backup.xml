@@ -1,0 +1,31 @@
+<resources>
+    <string name="artwork_backup_section">作品原件</string>
+    <string name="artwork_backup_export">备份已存好的作品</string>
+    <string name="artwork_backup_export_note">选好 .revp 原件，打包成新的 .revpbak 文件。没存好的改动不会带上喵</string>
+    <string name="artwork_backup_extract">从备份取出作品</string>
+    <string name="artwork_backup_extract_note">选好 .revpbak 文件和空文件夹，作品和自动保存副本会放进新建的 ReveriePaint 文件夹喵</string>
+    <string name="artwork_backup_limits">只在本机处理</string>
+    <string name="artwork_backup_scope">只处理桌面端支持的 .revp 文件。最多 2048 个，每个不超 2 GiB，合计不超 8 GiB。不会动设置和自动保存历史喵</string>
+    <string name="artwork_backup_files">选好存过的 .revp 作品</string>
+    <string name="artwork_backup_archive">新建 .revpbak 备份文件</string>
+    <string name="artwork_backup_open">选个 .revpbak 备份文件</string>
+    <string name="artwork_backup_folder">选个空文件夹</string>
+    <string name="artwork_backup_checking">正在检查作品文件喵…</string>
+    <string name="artwork_backup_writing">正在打包备份喵…</string>
+    <string name="artwork_backup_extracting">正在取出作品喵…</string>
+    <string name="artwork_backup_cancelling">正在取消喵…</string>
+    <string name="artwork_backup_exported">备份打包好啦</string>
+    <string name="artwork_backup_extracted">作品取出来啦</string>
+    <string name="artwork_backup_unpack">取出来</string>
+    <string name="artwork_backup_count">%1$d 个文件 · %2$s</string>
+    <string name="artwork_backup_drafts">里面有 %1$d 个自动保存副本</string>
+    <string name="artwork_backup_source">从哪里来</string>
+    <string name="artwork_backup_more">还有 %1$d 个文件喵</string>
+    <string name="artwork_backup_destination">放到这里</string>
+    <string name="artwork_backup_names">留着原名，同名副本分开放进编号文件夹。只建新备份，不会盖掉旧文件喵</string>
+    <string name="artwork_backup_result">可以直接打开取出的作品，也能自己导入画廊。画廊和自动保存历史没动喵</string>
+    <string name="artwork_backup_too_large">备份或作品超出桌面端上限，少选几个或换小些的作品试试喵</string>
+    <string name="artwork_backup_changed">文件变了或位置被占用啦。重新选好来源，换个新文件名或空文件夹喵</string>
+    <string name="artwork_backup_write_error">没能写入备份或取出作品，检查一下文件夹权限和剩余空间喵</string>
+    <string name="artwork_backup_invalid">没找到支持的 .revp 作品，或文件校验没通过。检查一下选中的作品和备份喵</string>
+</resources>

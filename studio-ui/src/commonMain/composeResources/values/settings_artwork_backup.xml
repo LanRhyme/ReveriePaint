@@ -1,0 +1,31 @@
+<resources>
+    <string name="artwork_backup_section">Original artwork files</string>
+    <string name="artwork_backup_export">Back up saved projects</string>
+    <string name="artwork_backup_export_note">Choose .revp files to copy into a new .revpbak archive. Unsaved changes are excluded.</string>
+    <string name="artwork_backup_extract">Extract original artwork</string>
+    <string name="artwork_backup_extract_note">Extract projects and autosave copies from a .revpbak archive into a new ReveriePaint folder inside an empty folder you choose.</string>
+    <string name="artwork_backup_limits">Local copies only</string>
+    <string name="artwork_backup_scope">Up to 2,048 files, 2 GiB each and 8 GiB total. Only supported .revp files are copied. Settings and autosave history stay unchanged.</string>
+    <string name="artwork_backup_files">Choose saved .revp projects</string>
+    <string name="artwork_backup_archive">Create a new .revpbak file</string>
+    <string name="artwork_backup_open">Choose a .revpbak archive</string>
+    <string name="artwork_backup_folder">Choose an empty folder</string>
+    <string name="artwork_backup_checking">Checking project files…</string>
+    <string name="artwork_backup_writing">Creating backup…</string>
+    <string name="artwork_backup_extracting">Extracting artwork…</string>
+    <string name="artwork_backup_cancelling">Cancelling…</string>
+    <string name="artwork_backup_exported">Backup created</string>
+    <string name="artwork_backup_extracted">Artwork extracted</string>
+    <string name="artwork_backup_unpack">Extract</string>
+    <string name="artwork_backup_count">%1$d files · %2$s</string>
+    <string name="artwork_backup_drafts">Includes %1$d autosave copies</string>
+    <string name="artwork_backup_source">Source</string>
+    <string name="artwork_backup_more">And %1$d more files</string>
+    <string name="artwork_backup_destination">Destination</string>
+    <string name="artwork_backup_names">Files keep their names. Duplicates go into numbered folders. This creates a new archive and never overwrites another file.</string>
+    <string name="artwork_backup_result">Open the extracted files directly or import them into the gallery. Your gallery and autosave history are unchanged.</string>
+    <string name="artwork_backup_too_large">The backup or a project exceeds the desktop size or document limits. Try fewer or smaller files.</string>
+    <string name="artwork_backup_changed">A file changed or the destination is in use. Select the source again and choose a new archive name or an empty folder.</string>
+    <string name="artwork_backup_write_error">Could not write the backup or extracted files. Check folder permissions and free space.</string>
+    <string name="artwork_backup_invalid">No supported .revp files were found, or a file failed verification. Check the selected projects or backup.</string>
+</resources>

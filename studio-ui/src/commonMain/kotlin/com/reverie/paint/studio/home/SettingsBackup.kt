@@ -35,6 +35,7 @@ class SettingsBackupActions(
     val inspect: (String, (SettingsBackupPreview) -> Unit) -> Unit,
     val schedule: SettingsScheduleActions? = null,
     val connect: (suspend (String, String, String, String) -> SettingsCloudConnection)? = null,
+    val artwork: ArtworkBackupActions? = null,
 )
 
 class SettingsBackupPreview(
@@ -158,6 +159,7 @@ internal fun PortableBackupPreferences(actions: SettingsBackupActions, notify: (
         title = stringResource(Res.string.sync_category_local_backup),
         text = stringResource(Res.string.backup_portable_info),
     )
+    actions.artwork?.let { ArtworkBackupPreferences(it) }
     if (export) {
         val available = setOf(PALETTES, SETTINGS_LAYOUT, SHORTCUTS_STYLUS)
         val schedule = actions.schedule
