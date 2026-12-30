@@ -17,7 +17,7 @@
 | 画室首页与作品 | A ui/home/StudioHomeContent，D DesktopHome，S home/HomeDashboard | HomeDashboardLayout、EaselSpotlightCard，切换最近作品、继续绘画、卡片排序和显隐、打开作者资料 | 两端共用去重和修改时间排序，保留最近 10 件。桌面按内置卡片集排版，未接插件卡和笔迹回放 | 新建、保存、返回，切换两张作品，隐藏及恢复卡片，重启核对 |
 | 画室快捷入口 | A ui/home/StudioHomeContent，S home/HomeCardsLaunch、HomeDashboard | QuickCanvasCard，直建固定尺寸或动画、打开模板与自定义尺寸、恢复副本 | Android 可直建无限画布，另有协作、3D 画册。桌面相应快捷卡为画廊、设置、恢复 | 直建动画后看时间轴，模板入口应直接显示模板页 |
 | 画室内容卡 | A ui/home/StudioHomeContent、StudioHomeExtraCards，D DesktopNews、DesktopHome | S home/ 下的 DailyQuoteTile、StudioNews、HomeActivityCard、ColorInspirationCard、常用笔刷和里程碑。可复制、取色、存色板、打开统计 | 桌面动态卡接更新日志。Android 另接插件市场和手动检查更新。热力图无 Android 节日小游戏 | 空画廊和有作品时各试取色。进入统计和更新日志后返回 |
-| 画廊列表与导入 | A ui/home/HomePage、GalleryHeader，D DesktopGalleryImport、DesktopPreferences、DesktopGalleryThumbnails，S home/GalleryPage | GalleryGrid、GalleryEmptyState、GalleryHeader。搜索、排序、卡片密度与信息、刷新、恢复、多文件导入 | 桌面只索引用户打开、保存、导入的文件，最多 192 项。主页拖入时显示遮罩，作品加入画廊，笔刷走独立导入。忙碌或有弹窗时拦截拖入。支持批次校验与取消，不扫描所在目录 | 混入损坏和重复文件，核对结果、取消与重启。搜索后 Esc |
+| 画廊列表与导入 | A ui/home/HomePage、GalleryHeader，D DesktopGalleryImport、DesktopPreferences、DesktopGalleryThumbnails，S home/GalleryPage | GalleryGrid、GalleryEmptyState、GalleryHeader。搜索、排序、卡片密度与信息、刷新、恢复、多文件导入 | 桌面索引用户打开、保存、导入的文件，最多 2048 项。画集、封面和最近 8 件作品收在独立的版本化索引中。满载后原条目保持不变。主页拖入时显示遮罩，作品加入画廊，笔刷走独立导入。忙碌或有弹窗时拦截拖入。支持批次校验与取消，不扫描所在目录 | 混入损坏和重复文件，核对结果、取消与重启。搜索后 Esc |
 | 画廊单项与画集 | A ui/home/HomePage，S home/GalleryItemMenu、GalleryFolders、GalleryDrag、GalleryCardTilt、GalleryCardMotion，D DesktopGalleryFiles、DesktopGalleryFolders | 右键或长按、打开、改名、建立副本、移动、拖入画集、封面、详情与复制路径。S GalleryFolderTransition 共享画集转场。从卡片或菜单打开画集保留搜索，返回先退出搜索，再退出画集。切往设置再回来保留滚动位置 | 桌面画集为虚拟组织，移除只改索引。作品改名时异步检查文件名和磁盘冲突，检查中或报错时禁用确认，提交时复查。改名和副本实际写入磁盘。Android 另有长按确认删除、回放和 3D 画册 | DesktopGalleryFilesTest、GalleryFolderFeedbackSceneTest。搜索后进入画集，验证两次返回。预检后创建同名文件，再提交改名，核对原件与同名文件。画集改名后重启核对封面，移除作品后核对原文件 |
 | 画廊批量操作 | A ui/home/HomePage 的 onShare、core/PaintViewModelProjects.shareProjectFiles，S home/GalleryPage、GalleryFolderActions | GallerySelectionActions。全选、滑选、移动、建立副本、移除。Ctrl 单击增减、Shift 连选，可组合追加。选择模式下支持鼠标、手指或笔滑选 | Android 分享选中的原文件。桌面用「复制文件」把原文件列表交给系统剪贴板。混选时复制与副本仅处理显式选中的作品，不展开画集；仅选画集时禁用这两项 | 选两项跨目录复制，核对文件管理器粘贴、混选过滤、过期文件和剪贴板不可用 |
 | 新建与尺寸 | A ui/create/CreatePage，D DesktopHome.CreateProjectPage，S create/CanvasCreationPage | CanvasCreateHeader、CanvasCreationTabs、CanvasCreationBody、CanvasDimensionsCard、纸张预览、单位与 DPI、方向切换、存取预设及大图提醒。切换尺寸预设保留物理单位，显示值舍入不改变底层尺寸 | 桌面普通画布边长至多 8192，按 JVM 可用堆上限和系统内存计算面积与图层数，可存 64 个预设。窄窗下按钮可从自定义回预设，Esc 逐级关闭数字输入、预设弹窗或模板操作，再返回上一级 | 调整尺寸，依次用 Esc 关输入浮窗、回预设、退出。保存及删除预设弹窗分别取消 |
@@ -66,7 +66,7 @@ A `ui/home/SettingsPage` 与 S `home/HomeSettings` 共用 `SettingsShell`、搜�
 | 隐私与高级 | 清除已载入的参考图，开发者选项显示系统/引擎、预览诊断并复制或保存、开关性能标尺。D `DesktopDiagnostics`、`DesktopPerformanceHud` | 不删除原图。标尺默认关，显示瓦片渲染帧率、耗时及 JVM 堆，不等于屏幕刷新率或原生内存。Android 遥测、缓存和调试实验另有边界 | SettingsStorageSceneTest、DesktopTileMeterTest、DesktopSessionTest |
 | 作者档案 | 启用、创建/切换/管理预设、资料、联系方式、版权模板和清空。D `DesktopPreferences`、`DesktopSession`、`files/AuthorMetadata` | 工程、PNG 与 JPEG 按格式保留署名，JPEG 不写完整联系方式。便携设置备份排除作者联系方式 | SettingsAuthorSceneTest、AuthorMetadataTest |
 | 创作统计 | 共用 `CreationStatisticsContent`。D `DesktopCreationStats` 汇总创作时长、笔画、热图、画幅、笔刷及导出，支持重置 | 无 Android 桌面小组件 | SettingsStatisticsSceneTest、DesktopCreationStatsTest |
-| 同步与备份 | 本地选择目录、计划/立即备份、清除计划、导出、检查后选择恢复。WebDAV 连接/测试、选择分类、确认上传/恢复/双向交换。D `DesktopLocalBackups`、`DesktopSettingsBackup`、`DesktopSettingsSync` | 仅设置布局、快捷键与手写笔、色板三类。凭据限挂载会话，无全量作品、自动云备份、仅 Wi-Fi 或信任自签名选项 | DesktopLocalBackupsTest、DesktopSettingsBackupTest、SettingsCloudSceneTest、WebDavSettingsTest |
+| 同步与备份 | 本地选择目录、计划/立即备份、清除计划、导出、检查后选择恢复。WebDAV 连接/测试、选择分类、确认上传/恢复/双向交换。D `DesktopLocalBackups`、`DesktopSettingsBackup`、`DesktopSettingsSync` | 设置备份涵盖布局、快捷键与手写笔、色板三类。可在本机单独备份或提取作品原件。凭据限挂载会话，未提供全量作品云同步、自动云备份、仅 Wi-Fi 或信任自签名选项 | DesktopLocalBackupsTest、DesktopSettingsBackupTest、SettingsCloudSceneTest、WebDavSettingsTest |
 | 插件管理 | 导入/替换确认、搜索、详情、授权、单个/批量启停、卸载、复制色板、应用渐变。S `SettingsPlugins`，D `DesktopPluginActions` | 限声明式资源包。无脚本、WASM、着色器运行环境、市场或插件快捷键注册 | DesktopResourcePacksTest、SettingsStorageSceneTest |
 | 关于 | 版本、项目链接、贡献者、赞助外链、离线更新日志、许可证、免责声明、诊断。S `SettingsAbout`、`SettingsLicenses` | 未接 Android 自动检查与安装更新、赞助榜。打开外链依赖系统浏览器 | SettingsAboutSceneTest、SettingsStorageSceneTest |
 
@@ -112,7 +112,7 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 | 图层运动 | S StudioMotionEditor、StudioMotionCurve，D DesktopMotionProjection，document-core 的 AnimationMotionModel | 图层与组按变换键合成，支持锚点、内置与自定义曲线、撤销和 REVP 往返 | 检查子层与组叠加、播放、保存和删除键后原稿不变 |
 | 动画音轨 | S StudioTimelineAudio，D TimelineAudioMix、DesktopAudioPlayer，document-core 的 RevpAudio | 导入、波形、定位、裁切、音量、静音、混音与工程保存 | 检查无输出设备、跨端重开、往返静音及 WAV 和 MOV 的音频一致性 |
 | 动画导出 | A core/PaintViewModelAnimationExport，S StudioAnimationExport，D DesktopController.exportFrames、files/AnimationFiles | 按范围和缩放输出 GIF、PNG ZIP、无声 H.264 MP4、动画 WebP，有音轨时还可导出 MOV 或 WAV | 检查顺序、帧时长、底色与透明、抖动、带声选区及写入失败时保留原文件 |
-| 本地备份 | A core/backup/LocalBackupEngine 与画布快照分开 | D DesktopLocalBackups、DesktopSettingsBackup 的 revpbak 备份偏好、色板和快捷键等，不含作品原文件 | DesktopLocalBackupsTest、DesktopSettingsBackupTest。选择部分类别还原，独立验证作品仍可打开 |
+| 本地备份 | A core/backup/LocalBackupEngine 与画布快照分开 | D DesktopLocalBackups 与 DesktopSettingsBackup 备份偏好、色板和快捷键。D DesktopArtworkBackup、J ArtworkArchive 另行打包已保存的 REVP，可从含作品和自动保存副本的 v1 备份提取原件至新目录 | ArtworkArchiveTest、ArtworkBackupTest、SettingsArtworkBackupSceneTest。核对同名、损坏、取消和目标冲突 |
 
 ### 写入时的文件保护
 
@@ -2282,6 +2282,19 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 - 从同一份带时间轴的 Android 工程开始，在 Linux 新建描边图层并绘制，改为黄色、18 像素、居中、70% 不透明度。撤销后恢复为 100%，重做后完整截图与撤销前逐字节相同。
 - Windows x64 运行时在 Wine64 下打开 Linux 保存的 REVP，核对图层行、颜色、位置和不透明度。第 9 帧可见的 528 × 296 画布区域与 Linux 保存前逐像素相同。此项不检查两端系统字体或实体设备。
 - 只有运动键且没有栅格键的工程以前会在计算加载进度时除零。此类文档将图层载入作为一个进度单位，已有栅格键的工程继续按键报告进度。
+
+### Windows 数位板窗口与输入线程
+
+- AWT 的事件分派线程和 Win32 窗口线程不同。用同一虚拟数位笔在 Wine 10 上对照测试，前者打开 WinTab 时能查询到设备却收不到压力包。把驱动、上下文和读取放到后者后，控件能收到压力。窗口只持有当前读取器与待切换的读取器。切换时用注册的窗口消息唤醒窗口线程，避免 AWT 过滤 `WM_NULL`。桌面端只传递有时效的压力样本。
+- 在 Compose 1.11.1 与 Skiko 0.144.6 上，`windowHandle` 对应父窗口。选择覆盖整个内容区的唯一可见 SkiaLayer，Windows Ink 和触控监听其 `contentHandle`，WinTab 使用所属顶层窗口。不能唯一确定时沿用原句柄。三者均使用画布客户区的设备像素，Linux 不改变句柄选择。
+- 在 1× 和 2× 缩放下，自动模式和 WinTab 经虚拟笔、Wine 的 Wintab32、JNI、AWT 和 Compose 画布各收到 6 个预期样本。在同一进程中切换到缺少 Windows Ink 接口的环境会保留鼠标输入，切回自动或 WinTab 并失焦重连后，笔压正常恢复。此结果不涵盖实体驱动和 Windows Ink 硬件。
+- 快速轻点 13 ms，故意让 AWT 线程晚约 30 ms 处理。旧路径把同批的 0.405 与抬笔 0 一起清掉，画布收到鼠标满压。保留有时间顺序的区间后，1×、2× 下各跑 6 轮，能使用 WinTab 的 5 轮都收到 0.405。随后在相同位置按鼠标均识别为鼠标。原生 Windows Ink 驱动与实体笔仍需实测。
+
+### 作品原件与画廊
+
+- 从「设置 → 同步与备份 → 作品原件」选择一个已保存的 REVP，确认来源、大小和新备份路径，再选择备份并提取到空目录。Linux 和 Wine64 的两个窗口都成功，两个新文件与原来的 29,413 字节逐字节相同。
+- 桌面画廊的独立索引最多记录 2,048 个作品路径。核对旧设置迁移、画集封面、索引满后打开未登记的作品、损坏保护和退出保存。退回旧版时需从磁盘重新打开迁移后的作品，原件路径没有改变。
+- 在 Linux 覆盖原件、提取目录和索引指向符号链接的情况。Wine 可能报告链接创建成功却没有创建目录项，遇到这一情况仅跳过需要真实符号链接的用例。
 
 ### 仍需对齐的主分支流程
 
