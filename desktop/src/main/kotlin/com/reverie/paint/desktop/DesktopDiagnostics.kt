@@ -8,6 +8,7 @@ import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.home.DiagnosticsPreview
 import com.reverie.paint.studio.home.PerformanceHudSetting
 import com.reverie.paint.studio.home.SettingsEnvironment
+import com.reverie.paint.studio.home.TabletPressureStats
 import com.reverie.paint.studio.home.TabletSettings
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -36,6 +37,12 @@ internal fun desktopEnvironment(
     return SettingsEnvironment(system, engine, bundledKrita, performanceHud = hud, tablet = tablet, diagnostics = show)
 }
 
+private fun StringBuilder.pressureRange(label: String, range: TabletPressureStats.Range) {
+    append(label).append(" = ").append(range.count)
+    if (range.count > 0) append(" (").append(range.minimum).append("..").append(range.maximum).append(')')
+    appendLine()
+}
+
 internal fun diagnosticReport(state: StudioState, environment: SettingsEnvironment): String = buildString {
     val runtime = Runtime.getRuntime()
     appendLine("ReveriePaint Desktop · ${Instant.now()}")
@@ -52,6 +59,8 @@ internal fun diagnosticReport(state: StudioState, environment: SettingsEnvironme
         }
         appendLine("Last tablet readers = ${readers.joinToString().ifEmpty { "none" }}")
         appendLine("Last tablet signal = ${tablet.signal.name}")
+        pressureRange("Tablet positive packets", tablet.pressureStats.packets)
+        pressureRange("Tablet matched events", tablet.pressureStats.matched)
     }
     appendLine("Heap used (MiB) = ${(runtime.totalMemory() - runtime.freeMemory()) / 1048576}")
     appendLine("Heap limit (MiB) = ${runtime.maxMemory() / 1048576}")

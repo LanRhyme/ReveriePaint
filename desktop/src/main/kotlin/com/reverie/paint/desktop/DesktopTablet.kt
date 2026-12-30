@@ -9,6 +9,7 @@ import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.input.pointer.PointerEvent
 import com.reverie.paint.desktop.core.ReverieCoreBridge
 import com.reverie.paint.studio.TabletPressureSource
+import com.reverie.paint.studio.home.TabletPressureStats
 import com.reverie.paint.studio.home.TabletProtocol
 import com.reverie.paint.studio.home.TabletSettings
 import com.reverie.paint.studio.home.TabletSignal
@@ -147,7 +148,8 @@ internal class DesktopTablet(
         }
     }.also { window.toolkit.addAWTEventListener(it, AWTEvent.MOUSE_EVENT_MASK) }
 
-    private val queue = TabletSamples(System.currentTimeMillis())
+    private val stats = settings?.pressureStats
+    private val queue = TabletSamples(System.currentTimeMillis(), stats)
     private var closed = false
     // Bound the age of queued packets even when the pen leaves the drawing area.
     private val drain = Timer(32) {
@@ -167,12 +169,13 @@ internal class DesktopTablet(
             settings?.signal = TabletSignal.Unavailable
             return close()
         }
+        val before = stats?.packets?.count ?: 0L
         queue.accept(count, now)
-        if (settings != null && count > 0 && settings.signal == TabletSignal.Waiting) {
-            if ((0 until count).any { queue.buffer[it * TabletSamples.STRIDE + 2].let { p -> p > 0f && p <= 1f } }) {
-                settings.readers = backends()
-                settings.signal = TabletSignal.Unmatched
-            }
+        if (settings != null && stats != null && stats.packets.count != before &&
+            settings.signal == TabletSignal.Waiting
+        ) {
+            settings.readers = backends()
+            settings.signal = TabletSignal.Unmatched
         }
     }
 
@@ -198,6 +201,7 @@ internal class DesktopTablet(
             ).takeIf { it > 0f && it <= 1f }
         } else matched
         if (value != null && settings != null) {
+            stats?.matched?.record(value)
             if (settings.readers == 0) settings.readers = backends()
             settings.signal = TabletSignal.Received
         }
@@ -215,7 +219,10 @@ internal class DesktopTablet(
 }
 
 /** Match by surface coordinates before the canvas applies pan, rotation or zoom. EDT only. */
-internal class TabletSamples(private var lastPoll: Long) {
+internal class TabletSamples(
+    private var lastPoll: Long,
+    private val stats: TabletPressureStats? = null,
+) {
     companion object {
         const val STRIDE = 4 // x, y, pressure, age in ms. See reverie_jni_tablet.cpp.
         private const val CAPACITY = 64
@@ -259,6 +266,8 @@ internal class TabletSamples(private var lastPoll: Long) {
             val at = i * STRIDE
             val pressure = buffer[at + 2]
             val age = buffer[at + 3]
+            // Count positive packets before filtering by age and surface coordinates.
+            stats?.packets?.record(pressure)
             val validPressure = pressure > 0f && pressure <= 1f
             when {
                 age == -1f && elapsed <= AGE_MS && validPressure -> append(at, now, UNTIMED)

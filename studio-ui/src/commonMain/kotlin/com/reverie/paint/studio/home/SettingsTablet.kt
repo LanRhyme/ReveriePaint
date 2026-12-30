@@ -24,6 +24,28 @@ enum class TabletProtocol(val key: String) {
 
 enum class TabletSignal { Waiting, Unavailable, Unmatched, Received }
 
+/** UI-thread counters for a manually requested diagnostics report. No per-event history. */
+class TabletPressureStats internal constructor() {
+    val packets = Range()
+    val matched = Range()
+
+    class Range internal constructor() {
+        var count = 0L
+            private set
+        var minimum = 0f
+            private set
+        var maximum = 0f
+            private set
+
+        fun record(value: Float) {
+            if (!(value > 0f && value <= 1f)) return
+            if (count == 0L || value < minimum) minimum = value
+            if (value > maximum) maximum = value
+            count++
+        }
+    }
+}
+
 /** A host can observe the pen without offering a choice of input API. */
 @Stable
 class TabletSettings(val supportsProtocolChoice: Boolean) {
@@ -32,10 +54,16 @@ class TabletSettings(val supportsProtocolChoice: Boolean) {
     var signal by mutableStateOf(TabletSignal.Waiting)
     var readers by mutableIntStateOf(0)
 
+    // Keep totals across focus changes. Only a protocol switch replaces the counters.
+    // The mutable ranges themselves are never read by a composable on the drawing path.
+    var pressureStats by mutableStateOf(TabletPressureStats())
+        private set
+
     fun select(value: TabletProtocol) {
         if (!supportsProtocolChoice || protocol == value) return
         signal = TabletSignal.Waiting
         readers = 0
+        pressureStats = TabletPressureStats()
         protocol = value
     }
 }

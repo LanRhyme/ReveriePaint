@@ -64,10 +64,14 @@ class DesktopTabletTest {
             for (protocol in listOf(TabletProtocol.WindowsInk, TabletProtocol.WinTab, TabletProtocol.Auto)) {
                 user.tablet.select(protocol)
                 user.tablet.signal = TabletSignal.Received
+                user.tablet.pressureStats.packets.record(.625f)
+                user.tablet.pressureStats.matched.record(.625f)
                 user.save(state)
                 val restored = DesktopPreferences(directory, windows = true).also { it.restore(StudioState()) }
                 assertEquals(protocol, restored.tablet.protocol)
                 assertEquals(TabletSignal.Waiting, restored.tablet.signal)
+                assertEquals(0L, restored.tablet.pressureStats.packets.count)
+                assertEquals(0L, restored.tablet.pressureStats.matched.count)
                 val linux = DesktopPreferences(directory, windows = false).also { it.restore(StudioState()) }
                 assertFalse(linux.tablet.supportsProtocolChoice)
                 assertEquals(TabletProtocol.Auto, linux.tablet.protocol)
@@ -102,6 +106,68 @@ class DesktopTabletTest {
         linux.select(TabletProtocol.WinTab)
         assertEquals(TabletProtocol.Auto, linux.protocol)
         assertFalse("Tablet API" in diagnosticReport(state, desktopEnvironment(state, linux) {}))
+    }
+
+    @Test fun pressureReportSeparatesIncomingPacketsFromPressureDeliveredBeforeTheCurve() {
+        val state = StudioState()
+        val settings = TabletSettings(true)
+        val environment = desktopEnvironment(state, settings) {}
+        val stats = settings.pressureStats
+        val input = TabletSamples(1000L, stats)
+        floatArrayOf(
+            4837.25f, 921.75f, .125f, 65f, // Arrived too late for an AWT match.
+            140.0f, 50.0f, .875f, 0f,
+            781.0f, 90.0f, .5f, 0f,
+        ).copyInto(input.buffer)
+        input.accept(3, 1010L)
+        assertNull(input.match(4837.25f, 921.75f, 945L, 1010L))
+        assertContains(diagnosticReport(state, environment), "Tablet matched events = 0\n")
+        stats.matched.record(assertNotNull(input.match(140f, 50f, 1010L, 1010L)))
+        val report = diagnosticReport(state, environment)
+        assertContains(report, "Tablet positive packets = 3 (0.125..0.875)")
+        assertContains(report, "Tablet matched events = 1 (0.875..0.875)")
+        assertFalse("4837.25" in report)
+        assertFalse("921.75" in report)
+    }
+
+    @Test fun pressureReportIgnoresLiftsCancellationsAndInvalidValuesAcrossProtocolChanges() {
+        val settings = TabletSettings(true)
+        val stats = settings.pressureStats
+        val input = TabletSamples(1000L, stats)
+        floatArrayOf(
+            1f, 2f, 0f, 0f,
+            1f, 2f, 0f, -1f,
+            1f, 2f, -1f, 0f,
+            1f, 2f, Float.NaN, 0f,
+            1f, 2f, Float.POSITIVE_INFINITY, 0f,
+            1f, 2f, 1.25f, 0f,
+            1f, 2f, 1f, 0f,
+        ).copyInto(input.buffer)
+        input.accept(7, 1005L)
+        settings.select(TabletProtocol.Auto)
+        assertSame(stats, settings.pressureStats)
+        assertEquals(1L, stats.packets.count)
+        assertEquals(1f, stats.packets.minimum)
+        assertEquals(1f, stats.packets.maximum)
+        settings.select(TabletProtocol.WindowsInk)
+        input.accept(7, 1010L)
+        stats.matched.record(1f)
+        assertEquals(0L, settings.pressureStats.packets.count)
+        assertEquals(0L, settings.pressureStats.matched.count)
+    }
+
+    @Test fun linuxPressSnapshotsMayBeMatchedWithoutAPacketAndSurviveNoOpSelection() {
+        val state = StudioState()
+        val settings = TabletSettings(false)
+        val environment = desktopEnvironment(state, settings) {}
+        val stats = settings.pressureStats
+        stats.matched.record(.75f)
+        stats.matched.record(.25f)
+        settings.select(TabletProtocol.WindowsInk)
+        val report = diagnosticReport(state, environment)
+        assertContains(report, "Tablet positive packets = 0\n")
+        assertContains(report, "Tablet matched events = 2 (0.25..0.75)")
+        assertFalse("Tablet API" in report)
     }
 
     private val samples = TabletSamples(1000L)
