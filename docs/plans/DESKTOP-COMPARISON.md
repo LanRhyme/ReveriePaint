@@ -102,7 +102,7 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 | 未保存就返回或退出 | A ui/painting/PaintingPage、core/PaintViewModelProjects 在离开时处理保存或放弃 | D DesktopController.guard、Main 的 SavePrompt。等待工作线程收尾，改动后提示，关闭返回提示时先保存再回主页，保存失败留在画布 | DesktopSessionTest。抬笔即退出、取消另存、模拟无权限、确认失败后仍可另存 |
 | 自动保存与恢复 | A core/PaintViewModelAutoSaveTimer 按间隔、笔画量和空闲时长触发，AutoSaveHistoryManager 管历史，ui/dialog 下有崩溃恢复与最近快照，可还原原作或副本 | 共享 AutoSaveTiming 决定定时和提前保存。D DesktopAutoSave 每秒检查有修改的画布，DesktopSession 避开绘画与快速形状编辑，files/RecoveryStore 按会话持锁写 ORA，RecoveryDialog 展示历史。启动时提示最近的非空遗留草稿。画廊历史可恢复为独立文稿或确认删除。当前画布的快照按生成次序倒排，可另存为新 ORA 加入画廊并打开。暂不支持覆盖原作或查看其他活跃会话的历史 | AutoSaveTimingTest、DesktopAutoSaveTest、StudioAutoSaveTest、files/RecoveryStoreTest、DesktopSessionTest。双会话隔离、旧副本被替换、恢复另存失败后核对副本仍在 |
 | 静态导出 | A ui/painting/ExportTabPage、core/PaintViewModelProjects.exportDocument 支持图片、工程、KRA 和系统图库。无限画布有区域导出 | S StudioGear、D files/DocumentFiles.export、PsdExport。文件选择器输出 PNG、JPEG、WebP、TIFF 及限定 PSD、KRA，导出不更新文稿目标或清除未保存标记。PSD 和 KRA 拒绝非空目标和不支持的结构。PSD 可保留隔离组、受限的穿透组、绘画层或隔离组上的单个普通像素蒙版及七种色标。KRA 可保留隔离组的透明度蒙版、局部选区和克隆层的来源关联，有全局选区时仍禁用。WebP 支持静态 VP8、VP8L 和 VP8X，TIFF 读回仅支持共用写入器的单页未压缩 RGBA8 布局 | files/FlatExportTest、PsdExportTest、PsdTreeImportTest、KraExportTest、ImageDpiTest。核对透明、白底、DPI、作者和导出后退出提示 |
-| 图层翻帧和预览 | A PaintViewModelShortcutActions、PaintViewModelExtendedShortcuts 与 PaintViewModelAnimationPlayback，按时间定位关键帧 | S StudioFlipbook、StudioFrameDisplay、StudioTimeline，D DesktopSession。共用播放模式顺序，按可见图层定位，预览独立于当前画层。未迁移多轨关键帧 | StudioFlipbookTest、StudioPlaybackKeysTest、DesktopSessionTest。检查固定背景、隐藏层、暂停定位、单次播放、关闭预览后继续绘画 |
+| 图层翻帧和预览 | A PaintViewModelShortcutActions、PaintViewModelExtendedShortcuts 与 PaintViewModelAnimationPlayback，按时间定位关键帧 | S StudioFlipbook、StudioFrameDisplay、StudioTimeline，D DesktopSession。共用播放模式顺序，按可见图层定位，预览独立于当前画层。多轨工程可只读播放，按真实曝光导出 GIF 或原尺寸 PNG 序列 | StudioFlipbookTest、StudioPlaybackKeysTest、DesktopSessionTest。检查固定背景、隐藏层、暂停定位、单次播放、关闭预览后继续绘画 |
 | 动画导出 | A core/PaintViewModelAnimationExport 支持 GIF、PNG 序列、MP4、动画 WebP 及更多参数 | D DesktopController.exportFrames、files/AnimationFiles。逐帧输出白底 GIF 或透明 PNG ZIP。GIF 长边至多 1280，序列保留原尺寸和播放次序 | files/AnimationFilesTest。对照正向、往返、底纸与透明，读回帧序及时间 |
 | 本地备份 | A core/backup/LocalBackupEngine 与画布快照分开 | D DesktopLocalBackups、DesktopSettingsBackup 的 revpbak 备份偏好、色板和快捷键等，不含作品原文件 | DesktopLocalBackupsTest、DesktopSettingsBackupTest。选择部分类别还原，独立验证作品仍可打开 |
 
@@ -2202,7 +2202,13 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 
 - 对照主分支 `a7c96e794` 的 `ReverieCoreIO.cpp`。白底上画灰、黑底刷成全白和单像素中灰等情况，不能只靠 PNG 还原画布外底色。桌面只在需要时为对应蒙版物理行写入 `desktopMaskDefault` 和 `desktop_mask_default`。检查重复、类型、成对关系、有效值和实际像素，支持原位重存。彩色或半透明蒙版仍可另存 ORA。
 - 保存提示可与克隆和局部选区提示同时显示。旧桌面版不能打开含扩展的文档。Android v1 能显示当前画布，扩边或重存可能改变底色，请保留原件。
-- Linux 文档 1,372、共享界面 1,084、桌面 457 项通过。Wine64 下 Windows 772 项通过，1 项目录符号链接跳过。Android 宿主 3,624 项通过，跳过 33 项 ABR。覆盖保存后重开、扩边、旧版兼容、嵌套组、底纸、损坏扩展和另存保护。Debug APK 构建与 ZIP 完整性、147 组双平台 JNI、架构、多语言和 Android 符号闭包检查通过。原生 Windows、Android 真机与硬件加速路径仍待验证。
+- Linux 桌面 1,372、共享界面 1,084、文档 457 项通过。Wine64 下 Windows 772 项通过，1 项目录符号链接跳过。Android 宿主 3,624 项通过，跳过 33 项 ABR。覆盖保存后重开、扩边、旧版兼容、嵌套组、底纸、损坏扩展和另存保护。Debug APK 构建与 ZIP 完整性、147 组双平台 JNI、架构、多语言和 Android 符号闭包检查通过。原生 Windows、Android 真机与硬件加速路径仍待验证。
+
+### Android 关键帧的桌面预览与导出（`2d3acefac`）
+
+- 对照主分支 `a7c96e794` 的 `ReverieCoreIO.cpp`、`ReverieCoreAnimation.cpp` 与 `PaintViewModelAnimation.kt`。图层 PNG 是保存时间点的快照。按包含底纸、组、蒙版的物理行读取 `frame_NNN_TTTTT.png`，再映射到桌面图层，避免同名误绑。原生 Android 优先按图层名加载，同名轨道仍需要在真机复核。
+- Linux 和 Wine64 Windows x64 软件窗口以双轨 480 × 270 的 24 曝光工程复测。在 950 × 620 窗口确认停在第 9 帧、跳帧返回、播放和暂停。将高度改为 540 后点往返与导出。两个 ZIP 各有 46 张 PNG，逐帧对照轨道原图，两个平台的 PNG 字节相同，来源文件不变。修正矮窗口操作栏被裁切及测试未等待撤销队列的问题。
+- Linux 桌面 1,384、共享界面 1,091、文档 467 项通过。Wine64 Windows 807 项通过，跳过 1 项目录符号链接。Android 宿主 3,629 项通过，跳过 33 项 ABR。Debug APK 构建、ZIP 完整性、149 组双平台 JNI、Android 符号、翻译和架构检查通过。原生 Windows、Android 真机与 GPU 未验证。
 
 ### 仍需对齐的主分支流程
 
