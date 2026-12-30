@@ -230,6 +230,26 @@ class RevpGroupArchiveTest {
         assertFailsWith<ProjectFormatException> { android(tree = xml.replace("<paintlayer ", "<paintlayer pass_through='1' ")) }
     }
 
+    @Test fun androidAutoSaveUsesTheGroupXmlWhenTheJsonFlagIsAbsent() {
+        val json = JSONObject(meta).put("isAutoSave", true)
+        val folder = json.getJSONArray("layers").getJSONObject(1)
+        folder.remove("passThrough")
+        val marked = xml.replace("pass_through=\"0\"", "pass_through=\"1\"")
+        val restored = android(json.toString(), marked)
+        assertFalse(restored.editable)
+        assertEquals(group.copy(node = group.node.copy(passThrough = true)), restored.document.layers[2])
+        assertEquals(group, android(json.toString()).document.layers[2])
+        assertFailsWith<ProjectFormatException> {
+            android(json.toString(), xml.replace("pass_through=\"0\"", "pass_through=\"2\""))
+        }
+        folder.put("passThrough", false)
+        assertFailsWith<ProjectFormatException> { android(json.toString(), marked) }
+        folder.remove("passThrough")
+        for (author in listOf("ReveriePaint Desktop", "Unknown")) {
+            assertFailsWith<ProjectFormatException>(author) { android(json.put("appName", author).toString(), marked) }
+        }
+    }
+
     @Test fun conflictingDepthTypeAndPassThroughNeverFallBackToAFlatImage() {
         val changes = listOf("nodeType" to 0, "depth" to 1, "isGroup" to false, "passThrough" to true, "index" to 2)
         for ((key, value) in changes) {

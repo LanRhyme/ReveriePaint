@@ -156,7 +156,9 @@ private fun readRevpLayer(
     valid((type == CLONE) == (xml?.tagName == CLONE_TAG))
     val linked = type == CLONE && desktop
     valid(layer.has(CLONE_SOURCE) == linked && (xml?.hasAttribute(CLONE_PATH) == true) == linked)
-    val passThrough = layer.flag("passThrough")
+    // Android's async writer stores this group flag only in layers.xml. For structured archives
+    // readRevp has already restricted the writer to Android or Desktop. Explicit values must agree.
+    val passThrough = layer.flag("passThrough", !desktop && type == GROUP && xml?.getAttribute("pass_through") == "1")
     if (type != GROUP) valid(!passThrough && xml?.hasAttribute("pass_through") != true)
     if (xml?.isRevpMask == true) {
         val expected = if (xml.tagName == MASK_TAG) TRANSPARENCY_MASK else SELECTION_MASK
