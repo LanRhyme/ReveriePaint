@@ -100,8 +100,11 @@ internal fun StudioState.pickerExtensions(command: Command, format: String? = nu
     Command.ImportLayer -> DocumentFiles.imageExtensions
     Command.Open -> DocumentFiles.openExtensions
     Command.Export -> {
-        val layered = document.canExportPsd(savedSelections.items.isNotEmpty())
-        exportExtensions(if (layered) DocumentFiles.exportExtensions else DocumentFiles.flatExportExtensions, format)
+        val hasSelections = savedSelections.items.isNotEmpty()
+        val available = DocumentFiles.exportExtensions.filter {
+            it in DocumentFiles.flatExportExtensions || document.canExportLayered(it, hasSelections)
+        }
+        exportExtensions(available, format)
     }
     else -> if (document.canSaveRevp) DocumentFiles.projectExtensions else listOf("ora")
 }
@@ -766,6 +769,12 @@ internal class DesktopController(
         val file = destination.path.toFile()
         val issue = when (file.extension.lowercase()) {
             "revp" -> if (!state.document.canSaveRevp) Res.string.tree_ora_only else null
+            "kra" -> when {
+                !state.document.canExportLayered("kra", state.savedSelections.items.isNotEmpty()) ->
+                    Res.string.tree_kra_unsupported
+                destination.hasData -> Res.string.kra_new_file
+                else -> null
+            }
             "psd" -> when {
                 state.document.structured -> Res.string.tree_psd_unsupported
                 export && destination.hasData -> Res.string.psd_new_file
@@ -988,7 +997,8 @@ internal class DesktopController(
         val open = command == Command.Open || layer
         val export = command == Command.Export
         val extensions = state.pickerExtensions(command, format).ifEmpty {
-            session.error = SessionError(Res.string.file_error, description = Res.string.tree_psd_unsupported)
+            val issue = if (format == "kra") Res.string.tree_kra_unsupported else Res.string.tree_psd_unsupported
+            session.error = SessionError(Res.string.file_error, description = issue)
             return null
         }
         val chooser = JFileChooser(prefs.directory).apply {

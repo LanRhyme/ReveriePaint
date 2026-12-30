@@ -17,6 +17,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import com.reverie.paint.document.LayerAdjustment
+import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
@@ -82,16 +83,29 @@ class StudioGearSceneTest {
 
     @Test fun exportChoicesReflectCurrentLayerSupport() {
         val flat = listOf("png", "jpg", "webp", "tiff")
-        val all = listOf("png", "jpg", "webp", "psd", "tiff")
+        val all = listOf("png", "jpg", "webp", "psd", "kra", "tiff")
+        val withKra = all - "psd"
         assertEquals(all, doc.gearExportFormats().map { it.extension })
         assertEquals(flat, doc.gearExportFormats(hasSavedSelections = true).map { it.extension })
-        val filter = LayerNode(LayerKind.Adjustment, argument = LayerAdjustment.Invert.encode())
-        val extras = listOf(
+        val group = layer.copy(id = 5L, node = LayerNode(LayerKind.Group))
+        val grouped = doc.copy(layers = listOf(layer.copy(node = LayerNode(depth = 1)), group))
+        assertEquals(withKra, grouped.gearExportFormats().map { it.extension })
+        assertEquals(flat, doc.copy(layers = listOf(group)).gearExportFormats().map { it.extension })
+        for (extra in listOf(
             layer.copy(blend = LayerMode.Glow), layer.copy(node = LayerNode(maskEnabled = true)),
-            layer.copy(node = filter),
-        )
-        for (extra in extras) {
-            val unsupported = doc.copy(layers = listOf(layer, extra))
+            layer.copy(colorLabel = 3), layer.copy(node = LayerNode(maskEnabled = false)),
+        )) {
+            val document = doc.copy(layers = listOf(layer, extra.copy(id = 5L)))
+            assertEquals(withKra, document.gearExportFormats().map { it.extension })
+        }
+        val filter = LayerNode(LayerKind.Adjustment, argument = LayerAdjustment.Invert.encode())
+        for (extra in listOf(
+            layer.copy(isReference = true), layer.copy(node = filter), layer.copy(node = LayerNode(LayerKind.Fill)),
+            layer.copy(node = LayerNode(maskEnabled = true, maskDefaultBlack = true)),
+            layer.copy(node = LayerNode(maskEnabled = true, maskOpacity = 137)),
+            layer.copy(node = LayerNode(alpha = LayerAlpha.Clip)),
+        )) {
+            val unsupported = doc.copy(layers = listOf(layer, extra.copy(id = 5L)))
             assertEquals(flat, unsupported.gearExportFormats().map { it.extension })
         }
     }
@@ -338,13 +352,13 @@ class StudioGearSceneTest {
                 click(Res.string.settings_auto_save_history)
                 assertEquals(Command.Recovery, commands.single())
                 commands.clear()
-                for (format in listOf("JPEG", "WEBP", "TIFF")) {
+                for (format in listOf("JPEG", "WEBP", "KRA", "TIFF")) {
                     click(Res.string.layout_menu)
                     click(Res.string.panel_tab_export)
                     clickText(format)
                     clickText(runBlocking { getString(Res.string.export_to_file_format, format) })
                 }
-                assertEquals(listOf("jpg", "webp", "tiff"), exports)
+                assertEquals(listOf("jpg", "webp", "kra", "tiff"), exports)
                 click(Res.string.layout_menu)
                 click(Res.string.panel_tab_settings)
                 val pen = runBlocking { getString(Res.string.settings_pen_mode) }

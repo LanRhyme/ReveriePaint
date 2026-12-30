@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop.files
+
+import com.reverie.paint.desktop.core.LayerInfo
+import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.LayerNode
+import com.reverie.paint.document.RasterSelection
+import com.reverie.paint.document.readEntry
+import com.reverie.paint.model.AuthorProfile
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import javax.imageio.ImageIO
+import kotlin.io.path.createTempDirectory
+import kotlin.test.*
+
+class KraExportTest {
+    private val folder = createTempDirectory("kra-export").toFile()
+    private val file = folder.resolve("Export.KrA")
+
+    @AfterTest fun cleanup() {
+        Core.closeDocument()
+        folder.deleteRecursively()
+    }
+
+    @Test fun editableGroupAndMaskReopenWithStraightPixelsAndMatchingPreview() {
+        val node = LayerNode(depth = 1, maskEnabled = true, maskLocked = true, maskName = "Coverage & ink")
+        val layers = listOf(
+            LayerInfo(0, "Paper", true, 255, locked = true, isBackground = true),
+            LayerInfo(0, "Ink <&> 🍃", true, 187, blendMode = "multiply", alphaLocked = true, node = node,
+                uuid = "{42319f9d-14be-4c88-b0c3-8e174806abe2}", colorLabel = 7),
+            LayerInfo(0, "Studies", true, 213, node = LayerNode(LayerKind.Group)),
+            LayerInfo(0, "Hidden", false, 60),
+        )
+        val paint = arrayOf(
+            intArrayOf(-1, -1, -1), intArrayOf(0x00010203, 0x7f443322, 0xffaa4433.toInt()),
+            IntArray(0), intArrayOf(0x00fedcba, 0x12345678, -1),
+        )
+        val mask = intArrayOf(-1, 0xff808080.toInt(), 0xff000000.toInt())
+        assertTrue(Core.replaceDocument(3, 1, layers, paint, 1, arrayOf(null, mask, null, null)))
+        val before = Core.info()
+        val merged = IntArray(3).also { assertTrue(Core.render(it)) }
+        DocumentFiles.export(file, 600, AuthorProfile(name = "Amy & Kai", copyright = "<test>"))
+        assertEquals(before, Core.info())
+        ZipFile(file).use { zip ->
+            val first = zip.entries().nextElement()
+            assertEquals("mimetype", first.name)
+            assertEquals(ZipEntry.STORED, first.method)
+            assertEquals("application/x-krita", zip.readEntry(first.name).decodeToString())
+            val author = zip.readEntry("documentinfo.xml").decodeToString()
+            assertTrue("Amy &amp; Kai" in author && "&lt;test&gt;" in author)
+            assertContentEquals(byteArrayOf(-1), zip.readEntry("Artwork/layers/mask1.pixelselection.defaultpixel"))
+            assertNull(zip.getEntry("Artwork/layers/layer2"))
+            val png = ImageIO.read(zip.readEntry("mergedimage.png").inputStream())
+            assertContentEquals(merged, png.getRGB(0, 0, 3, 1, null, 0, 3))
+        }
+        assertNotNull(readRecentPreview(file)?.image)
+        Core.closeDocument()
+        val opened = DocumentFiles.load(file)
+        assertFalse(opened.writable)
+        assertEquals(600, opened.metadata.dpi)
+        val restored = Core.info()
+        assertEquals(1, restored.active)
+        assertEquals(layers, restored.layers.mapIndexed { i, layer ->
+            layer.copy(id = 0, uuid = layer.uuid.takeIf { layers[i].uuid != null })
+        })
+        for (i in listOf(0, 1, 3)) {
+            assertContentEquals(paint[i], IntArray(3).also { assertTrue(Core.readLayer(i, it)) })
+        }
+        assertContentEquals(mask, IntArray(3).also { assertTrue(Core.readLayer(1, it, mask = true)) })
+        assertContentEquals(merged, IntArray(3).also { assertTrue(Core.render(it)) })
+    }
+
+    @Test fun neverReplaceAnExistingKraOrPublishInvalidDpiOrStaleDestinations() {
+        assertTrue(Core.newDocument(4, 3))
+        val failure = assertFailsWith<FileFailure> { DocumentFiles.export(file, 1201) }
+        assertEquals(FileError.LIMIT, failure.issue)
+        assertFalse(file.exists())
+        val stale = FileVersion.observe(file)
+        assertTrue(file.createNewFile())
+        assertEquals(FileError.CHANGED, assertFailsWith<FileFailure> {
+            DocumentFiles.export(file, 300, null, stale)
+        }.issue)
+        assertEquals(0L, file.length())
+        DocumentFiles.export(file, null, AuthorProfile(enabled = false, name = "DoNotShare"))
+        val original = file.readBytes()
+        ZipFile(file).use { assertFalse("DoNotShare" in it.readEntry("documentinfo.xml").decodeToString()) }
+        assertEquals(FileError.SAVE_COPY, assertFailsWith<FileFailure> { DocumentFiles.export(file) }.issue)
+        assertContentEquals(original, file.readBytes())
+        assertEquals(listOf(file), folder.listFiles()!!.toList())
+    }
+
+    @Test fun rejectSavedSelectionsAndNonPortableMasksBeforePublishingAnyBytes() {
+        val layer = LayerInfo(0, "Ink", true, 255)
+        val paint = arrayOf(intArrayOf(-1))
+        fun reject() {
+            assertEquals(FileError.KRA_FEATURES, assertFailsWith<FileFailure> { DocumentFiles.export(file) }.issue)
+            assertTrue(folder.listFiles()!!.isEmpty())
+        }
+        assertTrue(Core.replaceDocument(
+            1, 1, listOf(layer), paint, 0, selections = listOf(RasterSelection("id", "Area")),
+            selectionMasks = arrayOf(byteArrayOf(-1)),
+        ))
+        reject()
+        for (node in listOf(
+            LayerNode(maskEnabled = true, maskOpacity = 137),
+            LayerNode(maskEnabled = true, maskDefaultBlack = true),
+        )) {
+            assertTrue(Core.replaceDocument(1, 1, listOf(layer.copy(node = node)), paint, 0, arrayOf(intArrayOf(-1))))
+            reject()
+        }
+    }
+}

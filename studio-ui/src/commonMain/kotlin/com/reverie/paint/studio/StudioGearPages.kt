@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.document.canWriteKra
 import com.reverie.paint.studio.home.SettingsSubPage
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.DrawableResource
@@ -45,6 +46,8 @@ internal enum class StudioExportFormat(
         Res.string.export_format_webp_tag),
     Psd("PSD", "psd", Res.string.export_format_psd_name, Res.string.gear_psd_layers,
         Res.string.export_format_psd_tag, true),
+    Kra("KRA", "kra", Res.string.export_format_kra_name, Res.string.export_format_kra_desc,
+        Res.string.export_format_kra_tag, true),
     Tiff("TIFF", "tiff", Res.string.export_format_tiff_name, Res.string.export_format_tiff_desc,
         Res.string.export_format_tiff_tag),
 }
@@ -54,8 +57,16 @@ fun StudioDocument.canExportPsd(hasSavedSelections: Boolean) =
         !it.isReference && it.colorLabel == 0 && it.blend.canWritePsd(it.node)
     }
 
+/** The gear and the system file picker must agree on which layered copies are safe. */
+fun StudioDocument.canExportLayered(extension: String, hasSavedSelections: Boolean): Boolean = when (extension) {
+    StudioExportFormat.Psd.extension -> canExportPsd(hasSavedSelections)
+    StudioExportFormat.Kra.extension -> !hasSavedSelections && layers.any { it.node.paint } &&
+        layers.all { !it.isReference && it.blend.canWriteKra(it.node) }
+    else -> false
+}
+
 internal fun StudioDocument.gearExportFormats(hasSavedSelections: Boolean = false) =
-    StudioExportFormat.entries.filter { !it.isLayered || canExportPsd(hasSavedSelections) }
+    StudioExportFormat.entries.filter { !it.isLayered || canExportLayered(it.extension, hasSavedSelections) }
 
 @Composable
 internal fun StudioExportPage(state: StudioState, execute: (Command) -> Unit, export: (String) -> Unit) {

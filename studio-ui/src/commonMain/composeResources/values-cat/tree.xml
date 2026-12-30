@@ -7,6 +7,8 @@
     <string name="layer_type_fill">填充图层</string>
     <string name="tree_ora_only">有图层组或克隆图层的工程请存为 OpenRaster (.ora) 喵</string>
     <string name="tree_revp_mask">REVP 没法完整保留蒙版像素或画布外的遮罩范围，请另存为 OpenRaster (.ora) 喵</string>
+    <string name="kra_new_file">KRA 导出不会覆盖已有作品，请换个新文件名喵</string>
+    <string name="tree_kra_unsupported">KRA 导出不支持当前图层或已保存的选区，另存为 ORA 就能继续编辑喵</string>
     <string name="tree_psd_unsupported">这些图层不能导出为 PSD，保存工程就能继续编辑喵</string>
     <string name="tree_revp_limit">工程超出 REVP 容量上限，请另存为 OpenRaster (.ora) 以保留原始图案喵</string>
 </resources>

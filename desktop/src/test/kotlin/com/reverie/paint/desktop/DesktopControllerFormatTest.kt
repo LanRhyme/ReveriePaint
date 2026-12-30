@@ -15,6 +15,7 @@ import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.studio.Command
 import com.reverie.paint.studio.LayerEdit
+import com.reverie.paint.studio.PaintingSavedSelection
 import com.reverie.paint.studio.StudioDocument
 import com.reverie.paint.studio.StudioLayer
 import com.reverie.paint.studio.StudioState
@@ -32,6 +33,25 @@ class DesktopControllerFormatTest {
         fun message(issue: FileError) = SessionError(Res.string.file_error, FileFailure(issue, null)).description
         assertEquals(Res.string.tree_revp_limit, message(FileError.REVP_LIMIT))
         assertEquals(Res.string.file_issue_limit, message(FileError.LIMIT))
+    }
+
+    @Test fun kraPickerAllowsMaskedOrLabeledPaintButKeepsSavedSelectionsInProjectFormats() {
+        val state = StudioState()
+        val ink = StudioLayer(1L, "Ink", true, false, 255)
+        val doc = StudioDocument(128, 80, listOf(ink), 0, false, false, false)
+        state.document = doc
+        assertEquals(DocumentFiles.exportExtensions, state.pickerExtensions(Command.Export))
+        for (row in listOf(ink.copy(node = LayerNode(maskEnabled = true)), ink.copy(colorLabel = 2))) {
+            state.document = doc.copy(layers = listOf(row))
+            assertEquals(listOf("kra"), state.pickerExtensions(Command.Export, "kra"))
+            assertTrue(state.pickerExtensions(Command.Export, "psd").isEmpty())
+            assertFalse("kra" in state.pickerExtensions(Command.SaveAs))
+        }
+        state.document = doc.copy(layers = listOf(ink.copy(isBackground = true)))
+        assertEquals(listOf("kra"), state.pickerExtensions(Command.Export, "kra"))
+        state.savedSelections.publish(listOf(PaintingSavedSelection("1", "Outline", null)), reset = true)
+        assertEquals(DocumentFiles.flatExportExtensions, state.pickerExtensions(Command.Export))
+        assertTrue(state.pickerExtensions(Command.Export, "kra").isEmpty())
     }
 
     @Test fun projectPickerKeepsOraFirstAndRejectsOnlyUnsupportedTrees() {
@@ -92,7 +112,22 @@ class DesktopControllerFormatTest {
         }
         try {
             await { session.create(128, 80, transparent = true, done = it) }
+            val kra = root.resolve("mixed.KRA")
+            val existingKra = root.resolve("existing.kra").apply { writeText("original") }
+            val occupied = FileVersion.observe(existingKra)
+            EventQueue.invokeAndWait { controller.saveTo(occupied, export = true) }
+            assertEquals(Res.string.kra_new_file, session.error?.description)
+            assertEquals("original", existingKra.readText())
+            assertNull(controller.modal)
+            EventQueue.invokeAndWait { session.error = null }
+
+            val stale = FileVersion.observe(kra)
             edit(LayerEdit.Node(0, NodeAction.AddAdjustment, invert, "Invert"))
+            EventQueue.invokeAndWait { controller.saveTo(stale, export = true) }
+            assertEquals(Res.string.tree_kra_unsupported, session.error?.description)
+            assertFalse(kra.exists())
+            assertNull(controller.modal)
+            EventQueue.invokeAndWait { session.error = null }
             val project = root.resolve("mixed.REVP")
             val empty = FileVersion.observe(project)
             await { controller.saveTo(empty, export = false, done = it) }

@@ -16,6 +16,7 @@ import com.reverie.paint.document.RasterLayer
 import com.reverie.paint.document.RasterLimits
 import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.document.RasterProject
+import com.reverie.paint.document.canExportKra
 import com.reverie.paint.document.canUseRevpBackground
 import com.reverie.paint.document.hasLayerPixels
 import com.reverie.paint.document.oraMaskPath
@@ -25,6 +26,10 @@ import com.reverie.paint.document.readKra
 import com.reverie.paint.document.readPsd
 import com.reverie.paint.document.revpLayerIndices
 import com.reverie.paint.document.selectionPath
+import com.reverie.paint.document.writeKra
+import com.reverie.paint.model.AuthorProfile
+import com.reverie.paint.model.MAX_CANVAS_DPI
+import com.reverie.paint.model.MIN_CANVAS_DPI
 import java.awt.image.BufferedImage
 import java.awt.image.DataBuffer
 import java.awt.image.DataBufferInt
@@ -266,16 +271,46 @@ private class LayerReader(private val zip: ZipFile, private val format: RasterFo
     }
 }
 
-internal fun writeProject(
-    zip: ZipOutputStream, format: RasterFormat, info: DocumentInfo, metadata: RasterMetadata,
-) {
-    val layers = info.layers.map {
+private fun DocumentInfo.rasterDocument(): RasterDocument {
+    val rows = layers.map {
         RasterLayer(
             it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked, it.node,
             it.isReference, it.isBackground, it.uuid, it.colorLabel,
         )
     }
-    val document = RasterDocument(info.width, info.height, layers, info.active, Core.storedSelections())
+    return RasterDocument(width, height, rows, active, Core.storedSelections())
+}
+
+/** Export on the engine worker. No KRA is ever installed as an in-place save target. */
+internal fun exportKra(
+    file: File, dpi: Int?, author: AuthorProfile?, destination: FileVersion?,
+) = fileIO(FileError.WRITE) {
+    checkLayeredTarget(file)
+    if (dpi != null && dpi !in MIN_CANVAS_DPI..MAX_CANVAS_DPI) fail(FileError.LIMIT)
+    val doc = Core.info().rasterDocument()
+    if (!doc.canExportKra()) fail(FileError.KRA_FEATURES)
+    checkCanvas(doc.width, doc.height, doc.planeCount)
+    val metadata = RasterMetadata(dpi, author = author?.forExport())
+    atomicWrite(file, destination) { stream ->
+        checkLayeredTarget(file)
+        ZipOutputStream(stream).use { zip ->
+            val image = BufferedImage(doc.width, doc.height, BufferedImage.TYPE_INT_ARGB)
+            val argb = (image.raster.dataBuffer as DataBufferInt).data
+            archiveCodec.writeKra(zip, doc, metadata, argb) { index, mask, pixels ->
+                transfer(Core.readLayer(index, pixels, mask))
+            }
+            transfer(Core.render(argb))
+            zip.setLevel(Deflater.NO_COMPRESSION)
+            zip.png("mergedimage.png", image)
+            zip.png("preview.png", image.thumbnail(400))
+        }
+    }
+}
+
+internal fun writeProject(
+    zip: ZipOutputStream, format: RasterFormat, info: DocumentInfo, metadata: RasterMetadata,
+) {
+    val document = info.rasterDocument()
     val image = BufferedImage(info.width, info.height, BufferedImage.TYPE_INT_ARGB)
     val argb = (image.raster.dataBuffer as DataBufferInt).data
     val revp = format == RasterFormat.REVP
@@ -290,7 +325,7 @@ internal fun writeProject(
         }
     } catch (cause: ProjectFormatException) {
         // REVP embeds tiles in its bounded XML. ORA streams them separately.
-        if (revp && cause.issue == ProjectIssue.LIMIT && layers.any { it.node.kind == LayerKind.Pattern }) {
+        if (revp && cause.issue == ProjectIssue.LIMIT && document.layers.any { it.node.kind == LayerKind.Pattern }) {
             fail(FileError.REVP_LIMIT, cause)
         }
         throw cause

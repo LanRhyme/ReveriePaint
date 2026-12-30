@@ -79,7 +79,8 @@ class KraImportTest {
         write()
         val source = file.readBytes()
         assertTrue("kra" in DocumentFiles.openExtensions)
-        assertFalse("kra" in DocumentFiles.projectExtensions || "kra" in DocumentFiles.exportExtensions)
+        assertFalse("kra" in DocumentFiles.projectExtensions)
+        assertTrue("kra" in DocumentFiles.exportExtensions)
         checkGalleryDocument(file)
         val preview = RecentPreview(null, 5, 4, 2, dpi = 360)
         assertEquals(preview, readRecentPreview(file))
@@ -189,6 +190,26 @@ class KraImportTest {
         assertContentEquals(original, file.readBytes())
     }
 
+    @Test fun kritaExplicitBlackMaskDefaultHidesMissingTilesAndSurvivesOraReopen() {
+        write {
+            this["maindoc.xml"] = maskedManifest
+            this[maskPath] = (shortHeader.replace("SIZE 4", "SIZE 1") + "0\n").encodeToByteArray()
+            this["$maskPath.defaultpixel"] = byteArrayOf(0)
+        }
+        val opened = DocumentFiles.load(file)
+        fun checkBlack() {
+            assertTrue(Core.info().layers.first().node.maskDefaultBlack)
+            assertContentEquals(IntArray(20) { 0xff000000.toInt() },
+                IntArray(20).also { assertTrue(Core.readLayer(0, it, mask = true)) })
+        }
+        checkBlack()
+        val copy = folder.resolve("black.ora")
+        DocumentFiles.saveProject(copy, null, opened.metadata)
+        Core.closeDocument()
+        DocumentFiles.load(copy)
+        checkBlack()
+    }
+
     @Test fun layerAndMaskChecksumsAreCheckedEvenWhenPixelBytesStillDecode() {
         for (path in listOf("Study/layers/layer2", maskPath)) {
             write { attachMask() }
@@ -226,6 +247,10 @@ class KraImportTest {
             assertContentEquals(bytes, file.readBytes())
         }
         reject(FileError.DAMAGED) { this["maindoc.xml"] = maskedManifest }
+        reject(FileError.KRA_FEATURES) {
+            attachMask()
+            this["$maskPath.defaultpixel"] = byteArrayOf(42)
+        }
         reject(FileError.DAMAGED) {
             attachMask()
             this[maskPath] = getValue(maskPath).dropLast(1).toByteArray()

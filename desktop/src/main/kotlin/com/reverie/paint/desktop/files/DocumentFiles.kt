@@ -14,9 +14,12 @@ import java.io.IOException
 import java.io.OutputStream
 import java.nio.channels.FileChannel
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.NoSuchFileException
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.nio.file.StandardOpenOption.WRITE
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.zip.ZipOutputStream
 
 /** Call on the engine thread. Files are decoded into temporary transfers before the sole document is swapped. */
@@ -25,7 +28,7 @@ object DocumentFiles {
     internal val imageIoExtensions = listOf("png", "jpg", "jpeg")
     val imageExtensions = imageIoExtensions + listOf("webp", "tiff", "tif")
     val flatExportExtensions = imageExtensions
-    val exportExtensions = flatExportExtensions + "psd"
+    val exportExtensions = flatExportExtensions + listOf("psd", "kra")
     val openExtensions = projectExtensions + imageExtensions + listOf("psd", "kra")
 
     /** True only for a project that can safely become the target of Save. Imports need Save As. */
@@ -81,6 +84,7 @@ object DocumentFiles {
     internal fun export(file: File, dpi: Int?, author: AuthorProfile?, destination: FileVersion?) {
         val ext = file.extension.lowercase()
         if (ext == "psd") return exportPsd(file, dpi, destination)
+        if (ext == "kra") return exportKra(file, dpi, author, destination)
         if (ext !in flatExportExtensions) fail(FileError.EXTENSION)
         val info = Core.info()
         checkCanvas(info.width, info.height, info.planeCount)
@@ -105,6 +109,16 @@ private fun format(extension: String): RasterFormat =
     RasterFormat.entries.firstOrNull { it.extension == extension } ?: fail(FileError.EXTENSION)
 
 private const val MAX_FILE_SIZE = 384L * 1024 * 1024
+
+/** An existing layered file may contain data that cannot be carried over to an exported copy. */
+internal fun checkLayeredTarget(file: File) {
+    val attributes = try {
+        Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+    } catch (_: NoSuchFileException) {
+        return
+    }
+    if (!attributes.isRegularFile || attributes.size() != 0L) fail(FileError.SAVE_COPY)
+}
 
 internal fun checkFileSize(file: File) {
     if (!file.isFile || file.length() == 0L) fail(FileError.DAMAGED)
