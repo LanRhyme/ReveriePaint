@@ -20,11 +20,19 @@ internal fun canonicalLayerUuid(value: String): String? {
 internal fun RasterDocument.validateLayerIdentities() {
     valid(layers.count { it.isReference } <= 1 && layers.count { it.isBackground } <= 1)
     val used = mutableSetOf<String>()
+    fun register(id: String): String {
+        val key = canonicalLayerUuid(id) ?: fail(ProjectIssue.DAMAGED)
+        valid(key != PAPER_UUID && used.add(key))
+        return key
+    }
+    val selectionIds = selections.mapNotNullTo(mutableSetOf()) { canonicalLayerUuid(it.id) }
     for (layer in layers) {
         valid(!layer.isReference || !layer.isBackground)
         supported(layer.node.paint || (!layer.isReference && !layer.isBackground))
-        val id = layer.uuid ?: continue
-        val key = canonicalLayerUuid(id) ?: fail(ProjectIssue.DAMAGED)
-        valid(key != PAPER_UUID && used.add(key))
+        layer.uuid?.let(::register)
+        layer.node.maskUuid?.let {
+            valid(layer.node.hasMask)
+            valid(register(it) !in selectionIds)
+        }
     }
 }

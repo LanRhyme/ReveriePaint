@@ -17,7 +17,7 @@ bool DesktopRaster::setReferenceLayer(int64_t id, bool enabled, std::u16string u
     auto next = m_current;
     if (enabled && layer.uuid.empty()) {
         if (uuid.empty() || uuid.size() > MaxNameLength) return false;
-        for (const auto &other : next.layers) if (other.uuid == uuid) return false;
+        for (const auto &other : next.layers) if (other.uuid == uuid || other.maskUuid == uuid) return false;
         next.layers[index].uuid = std::move(uuid);
     }
     for (auto &item : next.layers) item.reference = enabled && item.id == id;

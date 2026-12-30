@@ -16,15 +16,19 @@ internal fun JSONObject.revpLayerIds(nodes: List<Element>?, hasComps: Boolean): 
         return emptyList()
     }
     val keys = mutableSetOf<String>()
+    val masks = mutableSetOf<String>()
     val ids = nodes.mapIndexed { index, element ->
         val id = element.getAttributeNode("uuid")?.value ?: return@mapIndexed null
         if (index == 0 && id == PAPER_UUID) return@mapIndexed null
         val key = canonicalLayerUuid(id)
-        // Older, unreferenced Android files can contain arbitrary IDs. Keep opening those as imports.
+        // Permit arbitrary unreferenced legacy paint IDs, but never create an ambiguous mask binding.
         if (key == null || key == PAPER_UUID || !keys.add(key)) {
-            valid(reference == null && !hasComps)
+            valid(reference == null && !hasComps && element.tagName != MASK_TAG && key !in masks)
             null
-        } else id
+        } else {
+            if (element.tagName == MASK_TAG) masks.add(key)
+            id
+        }
     }
     if (reference != null) {
         valid(ids.indexOf(reference) > 0)

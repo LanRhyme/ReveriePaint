@@ -6,6 +6,7 @@ import com.reverie.paint.desktop.core.LayerInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.document.JdkProjectXml
 import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.MAX_MANIFEST_BYTES
 import com.reverie.paint.document.ProjectArchiveCodec
 import com.reverie.paint.document.ProjectFormatException
@@ -28,6 +29,8 @@ import com.reverie.paint.document.revpLayerIndices
 import com.reverie.paint.document.selectionPath
 import com.reverie.paint.document.writeKra
 import com.reverie.paint.model.AuthorProfile
+import com.reverie.paint.model.CompLayer
+import com.reverie.paint.model.CompStyle
 import com.reverie.paint.model.MAX_CANVAS_DPI
 import com.reverie.paint.model.MIN_CANVAS_DPI
 import java.awt.image.BufferedImage
@@ -36,6 +39,7 @@ import java.awt.image.DataBufferInt
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.UUID
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -67,9 +71,36 @@ private class ProjectTransfer(source: RasterDocument) {
     }
 }
 
+/**
+ * Old desktop snapshots recorded only the host. Preserve the mask as it looked on open.
+ * An identified mask omitted from a snapshot is genuinely newer and must stay omitted.
+ */
+private fun RasterProject.upgradeMaskComps(): RasterProject {
+    val book = metadata.layerComps
+    if (book.items.isEmpty() || document.layers.none { it.node.hasMask && it.node.maskUuid == null }) return this
+    val masks = mutableMapOf<String, LayerNode>()
+    val layers = document.layers.map { layer ->
+        val node = layer.node
+        if (!node.hasMask || node.maskUuid != null || layer.uuid == null) return@map layer
+        val identified = node.copy(maskUuid = UUID.randomUUID().toString())
+        masks[checkNotNull(layer.uuid)] = identified
+        layer.copy(node = identified)
+    }
+    val items = book.items.map { comp ->
+        val states = comp.layers.toMutableMap()
+        for ((host, state) in comp.layers) {
+            val mask = masks[host] ?: continue
+            val style = state.style?.let { CompStyle(mask.maskOpacity, "normal") }
+            states[checkNotNull(mask.maskUuid)] = CompLayer(checkNotNull(mask.maskEnabled), style)
+        }
+        comp.copy(layers = states)
+    }
+    return copy(document = document.copy(layers = layers), metadata = metadata.copy(layerComps = book.copy(items = items)))
+}
+
 private fun decodeProject(file: File, format: RasterFormat) =
     archiveCodec.open(file).use { zip ->
-        val project = archiveCodec.readManifest(zip, format)
+        val project = archiveCodec.readManifest(zip, format).upgradeMaskComps()
         supported(project.document.layers.all { it.blendMode in Core.BLEND_MODES })
         val data = ProjectTransfer(project.document)
         val editable = LayerReader(zip, format, project).read(data)

@@ -114,6 +114,12 @@ class ProjectArchiveCodecTest {
             return codec.open(file).use { codec.readManifest(it, RasterFormat.ORA).document.layers.single().node }
         }
         val mask = "reverie:mask-src='data/mask0.png' reverie:mask-enabled='true'"
+        val uuid = "a12c7b3f-2221-43b1-aaa1-009940995510"
+        val identity = "reverie:mask-uuid='$uuid'"
+        assertEquals(uuid, read("$mask $identity").maskUuid)
+        for (invalid in listOf(identity, "$mask reverie:mask-uuid='bad'", "$mask $identity reverie:uuid='$uuid'")) {
+            assertFailsWith<ProjectFormatException> { read(invalid) }
+        }
         assertFalse(read(mask).maskSelected)
         assertFalse(read("$mask selected='true'").maskSelected)
         assertTrue(read("$mask selected='true' reverie:mask-selected='true'").maskSelected)

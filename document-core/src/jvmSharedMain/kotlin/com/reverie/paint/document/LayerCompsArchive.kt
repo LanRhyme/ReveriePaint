@@ -44,7 +44,10 @@ private fun JSONObject.archiveComps(): LayerComps {
 /** IDs are compared verbatim in Krita. Unmatched IDs may refer to deleted layers retained for undo. */
 internal fun RasterLimits.validateComps(document: RasterDocument, comps: LayerComps) {
     if (comps.items.isEmpty()) return
-    val identities = document.layers.mapNotNull { it.uuid }.associateBy { canonicalLayerUuid(it) }.toMutableMap()
+    val masks = document.layers.mapNotNullTo(mutableSetOf()) { it.node.maskUuid }
+    val identities = (document.layers.mapNotNull { it.uuid } + masks).associateBy { canonicalLayerUuid(it) }.toMutableMap()
+    // Stored selection coverage is not a compositing node. Never interpret its state as a deleted layer.
+    val selections = document.selections.mapNotNullTo(mutableSetOf()) { canonicalLayerUuid(it.id) }
     val ids = mutableSetOf<String>()
     var minimumBytes = 0L
     for (comp in comps.items) {
@@ -56,12 +59,13 @@ internal fun RasterLimits.validateComps(document: RasterDocument, comps: LayerCo
         valid(comp.layers.isNotEmpty())
         for ((uuid, state) in comp.layers) {
             val key = canonicalLayerUuid(uuid) ?: fail(ProjectIssue.DAMAGED)
-            supported(key != PAPER_UUID)
+            supported(key != PAPER_UUID && key !in selections)
             valid(identities.getOrPut(key) { uuid } == uuid)
             valid((state.style != null) == comp.recordsStyle)
             state.style?.let {
                 valid(it.opacity in 0..255)
                 supported(blendMode(it.blend) in blendModes)
+                supported(uuid !in masks || it.blend == "normal")
             }
         }
     }

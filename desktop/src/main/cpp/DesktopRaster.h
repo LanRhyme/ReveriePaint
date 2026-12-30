@@ -142,6 +142,9 @@ struct Layer {
     std::shared_ptr<const std::array<uint8_t, 256>> adjustmentLut = {};
     // Two independently shared devices. Editing the mask must never overwrite the paint plane.
     std::shared_ptr<const Raster> mask = {};
+    // The mask can be replaced on the same host. Its identity survives pixel edits, not recreation.
+    int64_t maskId = 0;
+    std::u16string maskUuid = {};
     bool maskEnabled = true;
     bool maskSelected = false;
     bool maskLocked = false;
@@ -307,6 +310,8 @@ struct LayerCompState {
     bool visible;
     int opacity;
     BlendMode blend;
+    bool maskEnabled;
+    int maskOpacity; // -1 leaves absent and unbound masks unchanged.
 };
 
 class DesktopRaster {

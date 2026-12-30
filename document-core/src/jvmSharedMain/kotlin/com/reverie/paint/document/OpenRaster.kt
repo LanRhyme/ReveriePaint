@@ -18,12 +18,12 @@ private val layerAttributes = commonAttributes + setOf(
     "reverie:mask-default-black", "reverie:mask-opacity", "reverie:reference", "reverie:background",
     "reverie:text-items", "reverie:pattern-src", "reverie:pattern-width", "reverie:pattern-height",
     "src", "reverie:alpha-locked", "reverie:fill-argb", "reverie:paint-fill-argb", "reverie:clone-of",
-    "reverie:adjustment", "reverie:mask-selected",
+    "reverie:adjustment", "reverie:mask-selected", "reverie:mask-uuid",
 )
 private val checkedExtensions = listOf(
     "reference", "background", "uuid", "color-label", "mask-src", "mask-enabled", "mask-locked", "mask-name",
     "mask-default-black", "mask-opacity", "text-items", "pattern-src", "pattern-width", "pattern-height",
-    "fill-argb", "paint-fill-argb", "mask-selected",
+    "fill-argb", "paint-fill-argb", "mask-selected", "mask-uuid",
 )
 
 /** ORA serializes the topmost layer first. Children precede their parent in our bottom-first order. */
@@ -183,7 +183,7 @@ private fun Element.rasterLayer(node: LayerNode): RasterLayer {
             alpha = alpha, maskEnabled = maskEnabled, maskLocked = extensionFlag("mask-locked"),
             maskSelected = extensionFlag("mask-selected"),
             maskName = maskName.orEmpty(), maskDefaultBlack = extensionFlag("mask-default-black"),
-            maskOpacity = maskOpacity,
+            maskOpacity = maskOpacity, maskUuid = getAttributeNodeNS(EXTENSION, "mask-uuid")?.value,
             textItems = getAttributeNodeNS(EXTENSION, "text-items")?.let {
                 valid(it.value.isNotEmpty())
                 decodeLayerText(it.value)
@@ -236,6 +236,7 @@ private fun Element.writeStack(info: RasterDocument, start: Int, depth: Int): In
             if (layer.alphaLocked) setAttributeNS(EXTENSION, "reverie:alpha-locked", "true")
             node.maskEnabled?.let { enabled ->
                 setAttributeNS(EXTENSION, "reverie:mask-src", oraMaskPath(index))
+                node.maskUuid?.let { setAttributeNS(EXTENSION, "reverie:mask-uuid", it) }
                 setAttributeNS(EXTENSION, "reverie:mask-enabled", enabled.toString())
                 if (node.maskSelected) setAttributeNS(EXTENSION, "reverie:mask-selected", "true")
                 if (node.maskLocked) setAttributeNS(EXTENSION, "reverie:mask-locked", "true")

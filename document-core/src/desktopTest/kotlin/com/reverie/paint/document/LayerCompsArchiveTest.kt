@@ -38,11 +38,18 @@ class LayerCompsArchiveTest {
         try {
             ZipOutputStream(file.outputStream()).use { zip ->
                 codec.writeManifest(zip, format, doc, RasterMetadata(layerComps = comps, createdTime = 12345))
-                val count = doc.layers.size + if (format == RasterFormat.REVP) 1 else 0
-                repeat(count) {
-                    zip.putNextEntry(ZipEntry(format.layerPath(it)))
+                fun plane(path: String) {
+                    zip.putNextEntry(ZipEntry(path))
                     zip.write(0)
                     zip.closeEntry()
+                }
+                if (format == RasterFormat.REVP) {
+                    repeat(doc.planeCount + 1) { plane(format.layerPath(it)) }
+                } else {
+                    doc.layers.forEachIndexed { index, layer ->
+                        plane(format.layerPath(index))
+                        if (layer.node.hasMask) plane(oraMaskPath(index))
+                    }
                 }
             }
             return codec.open(file).use { codec.readManifest(it, format) }
@@ -59,6 +66,51 @@ class LayerCompsArchiveTest {
             assertEquals(book, loaded.metadata.layerComps)
             val flipped = document.copy(layers = document.layers.reversed())
             assertEquals(book, roundTrip(format, loaded.metadata.layerComps, flipped).metadata.layerComps)
+        }
+    }
+
+    @Test fun maskIdentityAndIndependentStyleSurviveBothFormatsAndLegacyMasksStayAnonymous() {
+        val mask = "{A12C7B3F-2221-43B1-AAA1-009940995510}"
+        val legacy = document.layers[0].copy(node = LayerNode(maskEnabled = false))
+        val named = document.layers[1].copy(node = LayerNode(
+            maskEnabled = true, maskOpacity = 178, maskLocked = true, maskSelected = true, maskUuid = mask,
+        ))
+        val doc = document.copy(layers = listOf(legacy, named))
+        val comp = book.capture("Masks", states + (mask to CompLayer(false, CompStyle(77, "normal"))), true)
+        for (format in RasterFormat.entries) {
+            val loaded = roundTrip(format, comp, doc)
+            assertTrue(loaded.editable)
+            assertEquals(doc, loaded.document)
+            assertEquals(comp, loaded.metadata.layerComps)
+        }
+    }
+
+    @Test fun rejectAmbiguousMaskKeysOrUnsupportedCapturedBlendButKeepDeletedEntries() {
+        val mask = "a12c7b3f-2221-43b1-aaa1-009940995510"
+        val alias = "{${mask.uppercase()}}"
+        val node = LayerNode(maskEnabled = true, maskUuid = mask)
+        val ink = document.layers.first().copy(node = node)
+        val doc = document.copy(layers = listOf(ink, document.layers.last()))
+        val collisions = listOf(
+            id, id.lowercase().removeSurrounding("{", "}"), second, PAPER_UUID, "", "Ink",
+            "00000000-0000-0000-0000-000000000000",
+        ).map { invalid ->
+            doc.copy(layers = listOf(ink.copy(node = node.copy(maskUuid = invalid)), doc.layers.last()))
+        } + listOf(
+            doc.copy(layers = listOf(ink, doc.layers.last().copy(node = node.copy(maskUuid = alias)))),
+            doc.copy(layers = listOf(ink.copy(node = node.copy(maskEnabled = null)), doc.layers.last())),
+            doc.copy(selections = listOf(RasterSelection(alias, "local", 0))),
+        )
+        for (format in RasterFormat.entries) {
+            for (invalid in collisions) {
+                assertFailsWith<ProjectFormatException> { roundTrip(format, LayerComps(), invalid) }
+            }
+            for ((key, blend) in listOf(mask to "multiply", alias to "normal")) {
+                val invalid = book.capture("View", mapOf(key to CompLayer(true, CompStyle(255, blend))), true)
+                assertFailsWith<ProjectFormatException> { roundTrip(format, invalid, doc) }
+                // The same key on a deleted ordinary layer must remain untouched.
+                assertEquals(invalid, roundTrip(format, invalid, document).metadata.layerComps)
+            }
         }
     }
 

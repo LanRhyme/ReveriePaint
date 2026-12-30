@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <stdexcept>
+#include <unordered_set>
 
 namespace reverie::desktop {
 
@@ -186,6 +187,7 @@ bool DesktopRaster::replace(Document next, const std::vector<int> &selectionHost
     if (!validDimensions(next.width, next.height, int(next.layers.size())) ||
         next.active < 0 || next.active >= int(next.layers.size())) return false;
     bool reference = false, background = false;
+    std::unordered_set<std::u16string> identities;
     for (auto &layer : next.layers) {
         if ((layer.reference || layer.background) && layer.kind != LayerKind::Paint) return false;
         if (layer.reference && (reference || layer.background)) return false;
@@ -194,12 +196,8 @@ bool DesktopRaster::replace(Document next, const std::vector<int> &selectionHost
         if (layer.background) layer.locked = true;
         reference |= layer.reference;
         background |= layer.background;
-        if (!layer.uuid.empty()) {
-            for (const auto &other : next.layers) {
-                if (&other == &layer) break;
-                if (layer.uuid == other.uuid) return false;
-            }
-        }
+        if (!layer.uuid.empty() && !identities.insert(layer.uuid).second) return false;
+        if (!layer.maskUuid.empty() && (!layer.mask || !identities.insert(layer.maskUuid).second)) return false;
         if (layer.kind == LayerKind::Clone) {
             // The transfer protocol uses array indices. IDs belong to this engine session.
             if (layer.sourceId < 0 || layer.sourceId >= int(next.layers.size())) return false;
@@ -210,6 +208,7 @@ bool DesktopRaster::replace(Document next, const std::vector<int> &selectionHost
     }
     int64_t id = m_nextId;
     for (auto &layer : next.layers) layer.id = id++;
+    for (auto &layer : next.layers) if (layer.mask) layer.maskId = id++;
     // Archive layer positions are only meaningful during this transfer, before the first reorder.
     if (!selectionHosts.empty()) {
         if (!next.selections || selectionHosts.size() != next.selections->size()) return false;
@@ -304,7 +303,8 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
     if (!next.resolveNodes(true)) throw std::logic_error("Invalid layer tree");
     next.backgroundColor = solidBackground(next, m_current);
     for (const auto &layer : m_current.layers) {
-        cost += sizeof(Layer) + (layer.name.size() + layer.uuid.size() + layer.maskName.size()) * sizeof(char16_t);
+        cost += sizeof(Layer) + sizeof(char16_t) *
+            (layer.name.size() + layer.uuid.size() + layer.maskName.size() + layer.maskUuid.size());
         if (layer.pattern) {
             const int index = next.indexOf(layer.id);
             if (index < 0 || next.layers[index].pattern != layer.pattern) cost += layer.pattern->size() * sizeof(Pixel);

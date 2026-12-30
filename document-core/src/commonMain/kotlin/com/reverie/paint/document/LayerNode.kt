@@ -33,6 +33,8 @@ data class LayerNode(
     val maskOpacity: Int = 255,
     /** A solid generator is a single repeating pixel. Keep its color separate from the packed tile size. */
     val generatorColor: Int? = null,
+    /** Attached mask's persistent identity. Older desktop projects have no mask UUID. */
+    val maskUuid: String? = null,
 ) {
     val adjustment get() = kind == LayerKind.Adjustment
     val group get() = kind == LayerKind.Group

@@ -151,9 +151,11 @@ bool Document::resolveNodes(bool editing)
         if (i != active) layer.maskSelected = false;
         if (layer.mask) {
             if (!layer.supportsPixelEdits() || !layer.mask->fits(width, height) ||
+                layer.maskId <= 0 || layer.maskUuid.size() > MaxNameLength ||
                 layer.maskOpacity < 0 || layer.maskOpacity > 255 || layer.maskName.size() > MaxNameLength) return false;
             ++maskCount;
-        } else if (layer.maskSelected || layer.maskLocked || layer.maskDefaultBlack ||
+        } else if (layer.maskId || !layer.maskUuid.empty() ||
+                   layer.maskSelected || layer.maskLocked || layer.maskDefaultBlack ||
                    layer.maskOpacity != 255 || !layer.maskName.empty()) {
             return false;
         }
@@ -305,11 +307,16 @@ bool DesktopRaster::duplicateLayer(int index, std::u16string name, const std::ve
     auto next = m_current;
     const auto start = m_current.layers.begin();
     next.layers.insert(next.layers.begin() + index + 1, start + first, start + index + 1);
+    int64_t nextId = m_nextId + count; // Keep copied host IDs contiguous for clone and selection remapping.
     for (int offset = 0; offset < count; ++offset) {
         auto &copy = next.layers[index + 1 + offset];
         copy.id = m_nextId + offset;
         copy.reference = copy.background = false;
         copy.uuid.clear();
+        if (copy.mask) {
+            copy.maskId = nextId++;
+            copy.maskUuid.clear();
+        }
         if (copy.textJson) copy.textJson = texts[first + offset];
         if (copy.kind == LayerKind::Clone) {
             const int source = m_current.indexOf(copy.sourceId);
@@ -320,7 +327,7 @@ bool DesktopRaster::duplicateLayer(int index, std::u16string name, const std::ve
     next.active = index + count;
     next.layers[next.active].name = std::move(name);
     commit(std::move(next));
-    m_nextId += count;
+    m_nextId = nextId;
     return true;
 }
 

@@ -85,6 +85,7 @@ bool DesktopRaster::changeMask(int index, NodeAction action, int value, std::u16
         if (!validDimensions(next.width, next.height, next.planeCount() + 1)) return false;
         next.active = index;
         target.maskSelected = true;
+        target.maskId = m_nextId;
         target.maskOpacity = 255;
         target.maskDefaultBlack = false;
         target.mask = std::make_shared<Raster>(next.width, next.height, 0xffffffffu);
@@ -133,6 +134,8 @@ bool DesktopRaster::changeMask(int index, NodeAction action, int value, std::u16
         [[fallthrough]];
     case NodeAction::RemoveMask:
         target.mask.reset();
+        target.maskId = 0;
+        target.maskUuid.clear();
         target.maskSelected = false;
         target.maskEnabled = true;
         target.maskLocked = false;
@@ -145,6 +148,7 @@ bool DesktopRaster::changeMask(int index, NodeAction action, int value, std::u16
         return false;
     }
     commit(std::move(next), cost);
+    if (action == NodeAction::AddMask) ++m_nextId;
     return true;
 }
 

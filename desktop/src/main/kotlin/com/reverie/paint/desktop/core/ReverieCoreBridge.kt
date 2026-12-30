@@ -116,6 +116,7 @@ object ReverieCoreBridge {
     private const val LOCKED = 1 shl 9
     private const val ALPHA_LOCKED = 1 shl 10
     private const val BLEND_SHIFT = 11
+    private const val COMP_MASK_OPACITY_SHIFT = 16 // Comp packets omit kind and depth.
     private const val KIND_SHIFT = 16
     private const val DEPTH_SHIFT = 20
     private const val ALPHA_SHIFT = 25
@@ -205,6 +206,9 @@ object ReverieCoreBridge {
                 ) return false
             }
             if (layer.uuid?.let { it.isBlank() || it.length > MAX_NAME_LENGTH } == true) return false
+            layer.node.maskUuid?.let { id ->
+                if (!layer.node.hasMask || id.isBlank() || id.length > MAX_NAME_LENGTH) return false
+            }
             if (layer.node.mapping?.let { !layer.node.adjustment || it.filter.encode() != layer.node.argument } == true) {
                 return false
             }
@@ -251,9 +255,10 @@ object ReverieCoreBridge {
                 if (i % 2 == 0) item.id else item.name
             },
             selectionMasks,
-            Array(layers.size) { index ->
-                val layer = layers[index]
-                layer.uuid ?: if (layer.isReference) java.util.UUID.randomUUID().toString() else ""
+            Array(2 * layers.size) { slot ->
+                val layer = layers[slot / 2]
+                if (slot % 2 == 1) layer.node.maskUuid.orEmpty()
+                else layer.uuid ?: if (layer.isReference) java.util.UUID.randomUUID().toString() else ""
             },
             Array(layers.size) { layers[it].node.maskName }, textLayers,
             IntArray(selections.size) { selections[it].hostIndex ?: -1 },
@@ -315,6 +320,7 @@ object ReverieCoreBridge {
                     maskDefaultBlack = attributes and MASK_DEFAULT_BLACK != 0L,
                     maskOpacity = 255 - ((attributes ushr MASK_TRANSPARENCY_SHIFT).toInt() and 255),
                     maskName = if (flags and MASK != 0) layerMaskName(index) else "",
+                    maskUuid = if (flags and MASK != 0) nodeUuid(index, true) else null,
                     generatorColor = if (kind == LayerKind.Pattern && argument == LayerNode.SINGLE_PIXEL_TILE) {
                         checkNotNull(fillLayerPattern(index)).single()
                     } else null,
@@ -322,7 +328,7 @@ object ReverieCoreBridge {
                         decodeLayerText(checkNotNull(layerTextJson(index)))
                     } else emptyList(),
                 ),
-                flags and REFERENCE != 0, flags and BACKGROUND != 0, layerUuid(index),
+                flags and REFERENCE != 0, flags and BACKGROUND != 0, nodeUuid(index, false),
                 (attributes ushr LABEL_SHIFT).toInt() and 15,
                 if (kind == LayerKind.PaintedFill) (payload ushr 32).toInt() else null,
             )
@@ -360,7 +366,7 @@ object ReverieCoreBridge {
     private external fun metadata(): LongArray
     private external fun layerName(index: Int): String
     private external fun layerMaskName(index: Int): String
-    private external fun layerUuid(index: Int): String?
+    private external fun nodeUuid(index: Int, mask: Boolean): String?
     private external fun bindLayerUuids(revision: Long, uuids: Array<String>): Boolean
     private external fun commitLayerComp(revision: Long, states: IntArray): Boolean
     private external fun exportLayerComp(revision: Long, states: IntArray, pixels: IntArray): Boolean
@@ -371,7 +377,13 @@ object ReverieCoreBridge {
         val data = metadata()
         val count = (data.size - 11) / 3
         if (count == 0) return
-        val ids = Array(count) { index -> layerUuid(index) ?: java.util.UUID.randomUUID().toString() }
+        // Same host/mask slot ordering as replaceLayersWithHosts. Keep absent masks unbound.
+        val ids = Array(2 * count) { slot ->
+            val index = slot / 2
+            val mask = slot % 2 == 1
+            if (mask && data[11 + 3 * index].toInt() and MASK == 0) ""
+            else nodeUuid(index, mask) ?: java.util.UUID.randomUUID().toString()
+        }
         check(bindLayerUuids(data[3], ids))
     }
 
@@ -380,8 +392,9 @@ object ReverieCoreBridge {
         val states = IntArray((data.size - 11) / 3)
         var matched = false
         for (index in states.indices) {
-            val flags = data[11 + 3 * index].toInt()
-            val layer = comp.layers[layerUuid(index) ?: return null]
+            val attributes = data[11 + 3 * index]
+            val flags = attributes.toInt()
+            val layer = comp.layers[nodeUuid(index, false) ?: return null]
             if (layer != null) matched = true
             val style = layer?.style
             val props = if (style == null || flags and BACKGROUND != 0) {
@@ -392,6 +405,16 @@ object ReverieCoreBridge {
                 style.opacity or (blend shl BLEND_SHIFT)
             }
             states[index] = if (layer?.visible == true) props or VISIBLE else props
+            if (flags and MASK == 0) continue
+            // An older unbound mask keeps its appearance. A bound mask added later is hidden.
+            val maskId = nodeUuid(index, true) ?: continue
+            val mask = comp.layers[maskId]
+            if (mask != null) matched = true
+            val maskStyle = mask?.style
+            if (maskStyle != null && (maskStyle.blend != "normal" || maskStyle.opacity !in 0..255)) return null
+            val opacity = maskStyle?.opacity ?: (255 - ((attributes ushr MASK_TRANSPARENCY_SHIFT).toInt() and 255))
+            states[index] = states[index] or MASK or (opacity shl COMP_MASK_OPACITY_SHIFT) or
+                (if (mask?.visible == true) MASK_ENABLED else 0)
         }
         return states.takeIf { matched }
     }

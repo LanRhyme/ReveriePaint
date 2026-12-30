@@ -88,7 +88,16 @@ class RevpMaskArchiveTest {
         assertTrue(book.includeNew)
         assertFalse(book.items.single().layers.getValue(topId).visible)
         assertFailsWith<ProjectFormatException> { android(meta, tree.replace(maskId, topId)) }
-        comp.getJSONArray("items").getJSONObject(0).getJSONObject("layers").put(maskId, true)
+        val states = comp.getJSONArray("items").getJSONObject(0).getJSONObject("layers")
+        states.put(maskId, true)
+        val independent = android(meta)
+        assertEquals(maskId, independent.document.layers[1].node.maskUuid)
+        assertTrue(independent.metadata.layerComps.items.single().layers.getValue(maskId).visible)
+        states.put(topId, JSONArray("""[true,50,"multiply"]"""))
+        states.put(maskId, JSONArray("""[false,64,"normal"]"""))
+        val style = android(meta).metadata.layerComps.items.single().layers.getValue(maskId).style
+        assertEquals(64, style?.opacity)
+        states.put(maskId, JSONArray("""[true,64,"screen"]"""))
         assertEquals(ProjectIssue.FEATURES, assertFailsWith<ProjectFormatException> { android(meta) }.issue)
     }
 
@@ -175,7 +184,7 @@ class RevpMaskArchiveTest {
         )) assertFailsWith<ProjectFormatException> { android(metadata, xml, listOf(0, 1, 2)) }
         for (modified in listOf(
             xml.replace("name=\"\"", ""),
-            xml.replace("<transparencymask ", "<transparencymask uuid=\"$maskId\" "),
+            xml.replace("<transparencymask ", "<transparencymask uuid=\"$PAPER_UUID\" "),
             xml.replace("uuid=\"$PAPER_UUID\"", ""),
         )) assertFailsWith<ProjectFormatException> { android(JSONObject(json), modified, listOf(0, 1, 2)) }
         val focus = layer.copy(node = layer.node.copy(maskSelected = true))
@@ -195,6 +204,7 @@ class RevpMaskArchiveTest {
         assertTrue(doc.layers.first().isBackground)
         val mask = LayerNode(
             maskSelected = true, maskEnabled = false, maskLocked = true, maskOpacity = 102, maskName = "边缘 & 光",
+            maskUuid = maskId,
         )
         assertEquals(RasterLayer("墨", true, 204, alphaLocked = true, node = mask, colorLabel = 3), doc.layers[1])
         assertEquals(RasterLayer("高光", true, 255, uuid = topId), doc.layers.last())
@@ -294,6 +304,10 @@ class RevpMaskArchiveTest {
             rows.put(2, JSONObject().put("name", "Local").put("index", 2).put("depth", 1).put("nodeType", 13))
         }
         assertEquals(RasterSelection(maskId, "Local", 1), android(source(), xml).document.selections.single())
+        val comp = JSONObject("""{"items":[{"name":"View","layers":{"$maskId":true}}]}""")
+        assertEquals(ProjectIssue.FEATURES, assertFailsWith<ProjectFormatException> {
+            android(source().put(REVP_COMPS, comp), xml)
+        }.issue)
         for (invalid in listOf(
             xml.replace("002.png", "001.png"), xml.replace("selectionmask", "transparencymask"),
             xml.replace("selectionmask", "selectionmask x='1'"), xml.replace("selectionmask", "selectionmask active='1'"),
@@ -306,6 +320,19 @@ class RevpMaskArchiveTest {
             xml.replace("selectionmask", "selectionmask locked='1'")) }
         assertFailsWith<ProjectFormatException> { android(source().apply { mask.put("opacity", .4) },
             xml.replace("selectionmask", "selectionmask opacity='102'")) }
+    }
+
+    @Test fun androidMaskIdsMustBeUnambiguousWithOrWithoutSnapshots() {
+        val alias = "{${maskId.uppercase()}}"
+        for (invalid in listOf(
+            tree.replace(topId, alias), tree.replace(maskId, topId),
+            tree.replace(maskId, PAPER_UUID), tree.replace(maskId, "mask"),
+            tree.replace(host, host.replaceFirst("name=", "uuid='$alias' name=")),
+        )) assertFailsWith<ProjectFormatException> { android(xml = invalid) }
+        assertFailsWith<ProjectFormatException> { android(metadata().apply { mask.put("uuid", alias) }) }
+        val anonymous = tree.replace(" uuid=\"$maskId\"", "")
+        assertNull(android(xml = anonymous).document.layers[1].node.maskUuid)
+        assertEquals(alias, android(xml = tree.replace(maskId, alias)).document.layers[1].node.maskUuid)
     }
 
     @Test fun rejectsFlatMissingDuplicatedOrMisidentifiedMaskElements() {

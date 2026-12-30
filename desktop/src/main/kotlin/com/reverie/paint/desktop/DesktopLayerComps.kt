@@ -16,29 +16,41 @@ import com.reverie.paint.model.TransformPreviewPolicy
 import com.reverie.paint.studio.CompEdit
 import com.reverie.paint.studio.StudioDocument
 
-/** Called on the serial engine queue. Runtime IDs only detect additions. Stored states use UUIDs. */
-private fun List<LayerInfo>.compStates(): Map<String, CompLayer> = associate { layer ->
-    checkNotNull(layer.uuid) to CompLayer(layer.visible, CompStyle(layer.opacity, layer.blendMode))
-}.also { check(it.size == size) }
+private fun LayerInfo.maskState() =
+    CompLayer(checkNotNull(node.maskEnabled), CompStyle(node.maskOpacity, "normal"))
+
+/** The UI folds each mask into its host. The comp book addresses both nodes independently. */
+private fun List<LayerInfo>.compStates(previous: StudioDocument? = null): Map<String, CompLayer> = buildMap {
+    val known = previous?.layers?.associate { it.id to it.node.maskUuid }.orEmpty()
+    for (layer in this@compStates) {
+        if (layer.id !in known) {
+            val state = CompLayer(layer.visible, CompStyle(layer.opacity, layer.blendMode))
+            check(put(checkNotNull(layer.uuid), state) == null)
+        }
+        if (layer.node.hasMask && layer.node.maskUuid != known[layer.id]) {
+            check(put(checkNotNull(layer.node.maskUuid), layer.maskState()) == null)
+        }
+    }
+}
 
 private fun DocumentInfo.withLayerIds(): DocumentInfo {
-    if (layers.none { it.uuid == null }) return this
+    if (layers.none { it.uuid == null || it.node.hasMask && it.node.maskUuid == null }) return this
     Core.ensureLayerUuids()
     return Core.info()
 }
 
-/** A newly created layer is hidden on apply unless auto-add was enabled when it appeared. */
+/** Adding a mask is a new node even when the host's index and runtime ID are unchanged. */
 internal fun DesktopProjectStats.syncComps(info: DocumentInfo, previous: StudioDocument?): DocumentInfo {
     if (layerComps.items.isEmpty()) return info
     val current = info.withLayerIds()
     if (previous == null || !layerComps.includeNew) return current
     val layers = current.layers
-    if (layers.size == previous.layers.size && layers.indices.all { layers[it].id == previous.layers[it].id }) {
-        return current
-    }
-    val known = previous.layers.mapTo(hashSetOf()) { it.id }
-    val added = layers.filterNot { it.id in known }
-    if (added.isNotEmpty()) layerComps = layerComps.addLayers(added.compStates())
+    if (layers.size == previous.layers.size && layers.indices.all {
+            val old = previous.layers[it]
+            layers[it].id == old.id && layers[it].node.maskUuid == old.node.maskUuid
+        }
+    ) return current
+    layerComps = layerComps.addLayers(layers.compStates(previous))
     return current
 }
 

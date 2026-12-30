@@ -1875,6 +1875,88 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun layerCompMaskPropertiesSurviveBothFormatsAndOneUndoRestoresTheSavedFrame() {
+        event { session.create(36, 24, transparent = true) }
+        waitForIo()
+        val red = Color.Red.toArgb()
+        edit { layer(LayerEdit.Node(0, NodeAction.AddFill, red, "Sky")) }
+        val index = state.document.active
+        fun mask() = assertNotNull(state.document.current).node
+        edit { layer(LayerEdit.Node(index, NodeAction.AddMask)) }
+        // A black default outside the canvas is representable in both REVP and ORA.
+        edit { layer(LayerEdit.Node(index, NodeAction.InvertMask)) }
+        edit { layer(LayerEdit.Opacity(index, 89, mask = true)) }
+        comp(CompEdit.Capture("Cut", true))
+        val id = assertNotNull(mask().maskUuid)
+        val cut = state.layerComps.items.single()
+        assertEquals(89, cut.layers.getValue(id).style?.opacity)
+        assertEquals(0, pixel(2, 2))
+        edit { layer(LayerEdit.Opacity(index, 222, mask = true)) }
+        edit { layer(LayerEdit.Node(index, NodeAction.EnableMask, 0)) }
+        comp(CompEdit.Capture("Solid", false))
+        val solid = state.layerComps.items.last()
+        assertFalse(solid.layers.getValue(id).visible)
+        assertNull(solid.layers.getValue(id).style)
+        for (extension in listOf("revp", "ora")) {
+            val file = directory.resolve("mask-states.$extension")
+            event { session.save(file) }
+            waitForIo()
+            assertNull(session.error)
+            event { session.open(file) }
+            waitForIo()
+            assertNull(session.error)
+            assertEquals(file, session.target)
+            assertEquals(id, mask().maskUuid)
+            assertTrue(mask().maskSelected)
+            assertFalse(state.document.modified)
+            assertEquals(red, pixel(2, 2))
+            comp(CompEdit.Apply(cut))
+            assertTrue(mask().maskEnabled == true)
+            assertEquals(89, mask().maskOpacity)
+            assertEquals(0, pixel(2, 2))
+            edit { command(Command.Undo) }
+            assertFalse(state.document.modified)
+            assertEquals(222, mask().maskOpacity)
+            assertEquals(red, pixel(2, 2))
+            edit { command(Command.Redo) }
+            comp(CompEdit.Apply(solid))
+            assertEquals(red, pixel(2, 2))
+            assertEquals(89, mask().maskOpacity)
+            edit { command(Command.Undo) }
+            edit { command(Command.Undo) }
+        }
+    }
+
+    @Test
+    fun layerCompAutoAddTracksMaskCreationWithoutRecapturingTheHost() {
+        comp(CompEdit.Capture("Before", true))
+        val before = state.layerComps.items.single()
+        edit { layer(LayerEdit.Opacity(0, 145)) }
+        edit { layer(LayerEdit.Node(0, NodeAction.AddMask)) }
+        fun mask() = assertNotNull(state.document.current).node
+        val excluded = assertNotNull(mask().maskUuid)
+        assertEquals(before, state.layerComps.items.single())
+        comp(CompEdit.Apply(before))
+        assertEquals(false, mask().maskEnabled)
+        edit { layer(LayerEdit.Node(0, NodeAction.RemoveMask)) }
+        edit { layer(LayerEdit.Opacity(0, 120)) }
+        comp(CompEdit.IncludeNew(true))
+        edit { layer(LayerEdit.Node(0, NodeAction.AddMask)) }
+        val added = assertNotNull(mask().maskUuid)
+        assertNotEquals(excluded, added)
+        val expanded = state.layerComps.items.single()
+        assertEquals(before.layers, expanded.layers - added)
+        assertTrue(expanded.layers.getValue(added).visible)
+        edit { command(Command.Undo) }
+        edit { command(Command.Redo) }
+        assertEquals(added, mask().maskUuid)
+        assertEquals(expanded, state.layerComps.items.single())
+        comp(CompEdit.Apply(before))
+        assertEquals(true, mask().maskEnabled)
+        assertEquals(255, state.document.current?.opacity)
+    }
+
+    @Test
     fun layerCompAutoAddOnlyCapturesNewLayersAndRestoresTheirIdsOnRedo() {
         comp(CompEdit.Capture("Visible", false))
         val base = state.layerComps.items.single()

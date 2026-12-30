@@ -107,6 +107,7 @@ private fun readRevpLayer(
     if (xml != null && (xml.tagName == MASK_TAG || xml.tagName == SELECTION_TAG)) {
         val expected = if (xml.tagName == MASK_TAG) TRANSPARENCY_MASK else SELECTION_MASK
         valid(type == expected && layer.int("index") == index)
+        valid(!layer.has("uuid") || layer.opt("uuid") == xml.getAttributeNode("uuid")?.value)
         supported(xml.onlyAttributes(nodeAttributesWithUuid + "color_label"))
         supported(xml.int("x", 0) == 0 && xml.int("y", 0) == 0 && !layer.flag("isReference"))
     } else {
@@ -269,13 +270,6 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     val keys = meta.keys().asSequence().toSet()
     val existingPaper = desktop && meta.flag(EXISTING_PAPER)
     val ids = meta.revpLayerIds(nodes, metadata.layerComps.items.isNotEmpty())
-    if (metadata.layerComps.items.isNotEmpty() && masks.isNotEmpty()) {
-        // Desktop folds mask rows into the host. A comp cannot switch them independently.
-        val maskIds = masks.mapNotNullTo(mutableSetOf()) { ids[it]?.let(::canonicalLayerUuid) }
-        supported(metadata.layerComps.items.none { comp ->
-            comp.layers.keys.any { canonicalLayerUuid(it) in maskIds }
-        })
-    }
     val reference = meta.opt(REFERENCE_LAYER)
     val fields = buildSet {
         addAll(desktopFields)
@@ -324,7 +318,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
                 (!labeled || nodes[i].hasAttribute("color_label")) && json.keys().asSequence().toSet() == expected
             if (strictDesktop) {
                 // Desktop masks, local selections and linked clones require the full tree.
-                supported(editable && (i !in masks || !nodes[i].hasAttribute("uuid")))
+                supported(editable)
                 valid(nodeAttributes.all {
                     it == "filename" && !REVP.hasLayerPixels(layer.node) || nodes[i].hasAttribute(it)
                 })
@@ -357,7 +351,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
             }
             layers[parent] = host.copy(node = host.node.copy(
                 maskEnabled = mask.visible, maskLocked = mask.locked, maskOpacity = mask.opacity,
-                maskName = mask.name, maskSelected = selected == index,
+                maskName = mask.name, maskSelected = selected == index, maskUuid = mask.uuid,
             ))
         }
     }

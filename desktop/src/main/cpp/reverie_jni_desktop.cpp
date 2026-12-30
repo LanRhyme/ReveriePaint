@@ -160,6 +160,15 @@ bool readTextJson(JNIEnv *env, jstring string, TextJson &out)
     return true;
 }
 
+bool readNodeUuid(JNIEnv *env, jobjectArray uuids, int slot, std::u16string &out)
+{
+    auto value = static_cast<jstring>(env->GetObjectArrayElement(uuids, slot));
+    if (!value) return false;
+    const bool ok = readName(env, value, out);
+    env->DeleteLocalRef(value);
+    return ok;
+}
+
 bool readLayerComp(JNIEnv *env, jintArray data, std::vector<LayerCompState> &states)
 {
     if (!data) return false;
@@ -169,9 +178,15 @@ bool readLayerComp(JNIEnv *env, jintArray data, std::vector<LayerCompState> &sta
     env->GetIntArrayRegion(data, 0, count, attrs);
     if (env->ExceptionCheck()) return false;
     states.reserve(count);
+    // Comp packets reuse the layer flags, with the unused kind/depth bits carrying mask opacity.
+    constexpr int maskOpacityShift = 16;
+    constexpr int maskProps = MaskEnabled | (255 << maskOpacityShift);
     for (int i = 0; i < count; ++i) {
-        if (attrs[i] & ~(255 | Visible | (31 << BlendShift))) return false;
-        states.push_back({bool(attrs[i] & Visible), attrs[i] & 255, BlendMode(attrs[i] >> BlendShift)});
+        const int value = attrs[i];
+        if (value & ~(255 | Visible | (31 << BlendShift) | Mask | maskProps)) return false;
+        if (!(value & Mask) && (value & maskProps)) return false;
+        states.push_back({bool(value & Visible), value & 255, BlendMode((value >> BlendShift) & 31),
+                          bool(value & MaskEnabled), (value & Mask) ? (value >> maskOpacityShift) & 255 : -1});
     }
     return true;
 }
@@ -419,7 +434,7 @@ JNIEXPORT jboolean BRIDGE(replaceLayersWithHosts)(JNIEnv *env, jobject, jint w, 
     const int count = env->GetArrayLength(names);
     if (!validDimensions(w, h, count) || active < 0 || active >= count ||
         env->GetArrayLength(textLayers) != count ||
-        env->GetArrayLength(uuids) != count || env->GetArrayLength(maskNames) != count ||
+        env->GetArrayLength(uuids) != 2 * count || env->GetArrayLength(maskNames) != count ||
         env->GetArrayLength(flags) != count || env->GetArrayLength(pixels) != count ||
         env->GetArrayLength(arguments) != count || (masks && env->GetArrayLength(masks) != count) ||
         (mappings && env->GetArrayLength(mappings) != count)) return JNI_FALSE;
@@ -482,9 +497,9 @@ JNIEXPORT jboolean BRIDGE(replaceLayersWithHosts)(JNIEnv *env, jobject, jint w, 
             layer.colorLabel = int(label);
             layer.reference = (attrs[i] & Reference) != 0;
             layer.background = (attrs[i] & Background) != 0;
-            auto uuid = static_cast<jstring>(env->GetObjectArrayElement(uuids, i));
-            if (!uuid || !readName(env, uuid, layer.uuid)) return false;
-            env->DeleteLocalRef(uuid);
+            if (!readNodeUuid(env, uuids, 2 * i, layer.uuid) ||
+                !readNodeUuid(env, uuids, 2 * i + 1, layer.maskUuid) ||
+                (!masked && !layer.maskUuid.empty())) return false;
             auto maskName = static_cast<jstring>(env->GetObjectArrayElement(maskNames, i));
             if (!maskName || !readName(env, maskName, layer.maskName)) return false;
             env->DeleteLocalRef(maskName);
@@ -606,12 +621,12 @@ JNIEXPORT jboolean BRIDGE(setTextLayer)(JNIEnv *env, jobject, jlong revision, jl
     });
 }
 
-JNIEXPORT jstring BRIDGE(layerUuid)(JNIEnv *env, jobject, jint index)
+JNIEXPORT jstring BRIDGE(nodeUuid)(JNIEnv *env, jobject, jint index, jboolean mask)
 {
     const auto &layers = g_core.document().layers;
     if (index < 0 || index >= int(layers.size())) return nullptr;
-    const auto &id = layers[index].uuid;
-    if (id.empty()) return nullptr;
+    const auto &id = mask ? layers[index].maskUuid : layers[index].uuid;
+    if (id.empty() || id.size() > MaxNameLength) return nullptr;
     jchar value[MaxNameLength];
     std::copy(id.begin(), id.end(), value);
     return env->NewString(value, jsize(id.size()));
@@ -622,15 +637,9 @@ JNIEXPORT jboolean BRIDGE(bindLayerUuids)(JNIEnv *env, jobject, jlong revision, 
     return edit([&] {
         if (!uuids) return false;
         const int count = env->GetArrayLength(uuids);
-        if (count <= 0 || count > MaxLayers) return false;
+        if (count <= 0 || count > 2 * MaxLayers || count % 2 != 0) return false;
         std::vector<std::u16string> ids(count);
-        for (int i = 0; i < count; ++i) {
-            auto value = static_cast<jstring>(env->GetObjectArrayElement(uuids, i));
-            if (!value) return false;
-            const bool ok = readName(env, value, ids[i]);
-            env->DeleteLocalRef(value);
-            if (!ok) return false;
-        }
+        for (int i = 0; i < count; ++i) if (!readNodeUuid(env, uuids, i, ids[i])) return false;
         return g_core.bindLayerUuids(revision, std::move(ids));
     });
 }

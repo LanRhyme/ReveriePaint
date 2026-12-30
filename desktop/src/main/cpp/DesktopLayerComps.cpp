@@ -12,45 +12,56 @@ namespace reverie::desktop {
 // cannot disconnect a saved comp from its original layer.
 bool DesktopRaster::bindLayerUuids(int64_t revision, std::vector<std::u16string> ids)
 {
-    if (painting() || m_current.revision != revision || ids.empty() || ids.size() != m_current.layers.size()) {
+    if (painting() || m_current.revision != revision || ids.empty() || ids.size() != 2 * m_current.layers.size()) {
         return false;
     }
-    std::unordered_map<int64_t, size_t> rows;
-    for (size_t i = 0; i < ids.size(); ++i) {
+    // Each host has a second slot reserved for its attached mask. History lookup
+    // uses independent runtime IDs even when a mask is removed and added again.
+    std::unordered_map<int64_t, size_t> uuidSlots;
+    const auto add = [&](int64_t key, const std::u16string &uuid, size_t slot) {
+        const auto &id = ids[slot];
+        if (key <= 0 || id.empty() || id.size() > MaxNameLength || (!uuid.empty() && uuid != id)) return false;
+        return uuidSlots.emplace(key, slot).second;
+    };
+    for (size_t i = 0; i < m_current.layers.size(); ++i) {
         const auto &layer = m_current.layers[i];
-        if (!layer.uuid.empty() && layer.uuid != ids[i]) return false;
-        rows.emplace(layer.id, i);
+        if (!add(layer.id, layer.uuid, 2 * i)) return false;
+        if (layer.mask) {
+            if (!add(layer.maskId, layer.maskUuid, 2 * i + 1)) return false;
+        } else if (!ids[2 * i + 1].empty()) return false;
     }
     // A reference marker which has just been undone may already have assigned
     // an ID to this layer. Prefer that ID to a newly generated one.
     for (const auto &step : m_redo) {
         for (const auto &layer : step.state.layers) {
             if (layer.uuid.empty()) continue;
-            const auto found = rows.find(layer.id);
-            if (found != rows.end() && m_current.layers[found->second].uuid.empty()) {
+            const auto found = uuidSlots.find(layer.id);
+            if (found != uuidSlots.end() && m_current.layers[found->second / 2].uuid.empty()) {
                 ids[found->second] = layer.uuid;
             }
         }
     }
     std::unordered_set<std::u16string> unique;
-    for (const auto &id : ids) {
-        if (id.empty() || id.size() > MaxNameLength || !unique.insert(id).second) return false;
-    }
+    for (const auto &id : ids) if (!id.empty() && !unique.insert(id).second) return false;
     // Allocate before changing any snapshot. No image, revision or redo state changes.
     struct Binding {
-        Layer *layer;
+        std::u16string *target;
         std::u16string id;
         History *step;
         bool undo;
     };
     std::vector<Binding> bindings;
     const auto collect = [&](Document &doc, History *step, bool undo) {
-        for (auto &layer : doc.layers) {
-            const auto found = rows.find(layer.id);
-            if (found == rows.end()) continue;
+        const auto bind = [&](int64_t key, std::u16string &target) {
+            const auto found = uuidSlots.find(key);
+            if (found == uuidSlots.end()) return true;
             const auto &id = ids[found->second];
-            if (layer.uuid.empty()) bindings.push_back({&layer, id, step, undo});
-            else if (layer.uuid != id) return false;
+            if (target.empty()) bindings.push_back({&target, id, step, undo});
+            else if (target != id) return false;
+            return true;
+        };
+        for (auto &layer : doc.layers) {
+            if (!bind(layer.id, layer.uuid) || (layer.mask && !bind(layer.maskId, layer.maskUuid))) return false;
         }
         return true;
     };
@@ -61,7 +72,7 @@ bool DesktopRaster::bindLayerUuids(int64_t revision, std::vector<std::u16string>
         const size_t bytes = binding.id.size() * sizeof(char16_t);
         if (binding.step) binding.step->bytes += bytes;
         if (binding.undo) m_undoBytes += bytes;
-        binding.layer->uuid = std::move(binding.id);
+        *binding.target = std::move(binding.id);
     }
     return true;
 }
@@ -75,7 +86,13 @@ bool DesktopRaster::layerComp(int64_t revision, const std::vector<LayerCompState
     for (size_t i = 0; i < states.size(); ++i) {
         auto &layer = next.layers[i];
         const auto &state = states[i];
-        if (layer.uuid.empty()) return false;
+        if (layer.uuid.empty() || layer.maskUuid.empty() != (state.maskOpacity < 0)) return false;
+        if (!layer.maskUuid.empty()) {
+            if (!layer.mask || state.maskOpacity > 255) return false;
+            changed |= layer.maskEnabled != state.maskEnabled || layer.maskOpacity != state.maskOpacity;
+            layer.maskEnabled = state.maskEnabled;
+            layer.maskOpacity = state.maskOpacity;
+        }
         changed |= layer.visible != state.visible;
         layer.visible = state.visible;
         if (layer.background) continue;

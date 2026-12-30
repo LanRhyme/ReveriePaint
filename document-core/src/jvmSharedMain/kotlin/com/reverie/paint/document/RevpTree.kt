@@ -71,7 +71,8 @@ internal class RevpRows(document: RasterDocument, existingPaper: Boolean, paper:
             val enabled = node.maskEnabled ?: continue
             masks.add(layers.size)
             layers.add(RasterLayer(
-                node.maskName, enabled, node.maskOpacity, node.maskLocked, node = LayerNode(depth = node.depth + 1),
+                node.maskName, enabled, node.maskOpacity, node.maskLocked,
+                node = LayerNode(depth = node.depth + 1), uuid = node.maskUuid,
             ))
         }
     }
