@@ -191,9 +191,13 @@ void DesktopRaster::compositeGhost(const Layer &layer, Pixel tint, int strength,
     const auto opacity = PixelAlpha::premultiply(tint >> 24, layer.opacity);
     if (!opacity) return;
     auto *row = m_composite.data() + y * m_current.width;
+    const auto *warp = m_brush == Liquify ? liquifyTarget(layer) : nullptr;
     for (int x = left; x < right;) {
         const int end = std::min(right, x + Raster::Side - x % Raster::Side);
-        if (const auto *span = layer.image->span(x, y)) {
+        Pixel warped[Raster::Side];
+        const auto *span = layer.image->span(x, y);
+        if (warp) span = liquifySpan(*warp, x, y, end - x, span, warped);
+        if (span) {
             for (int column = x; column < end; ++column) {
                 const Pixel src = span[column - x];
                 if (!(src >> 24)) continue;

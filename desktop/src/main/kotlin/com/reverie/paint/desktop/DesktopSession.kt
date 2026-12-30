@@ -461,8 +461,9 @@ internal class DesktopSession(
 
     private fun snapshot(
         info: DocumentInfo, version: DesktopProjectStats.Version, reset: Boolean, stroke: Boolean,
+        strokeTargets: Set<Int>,
     ) = StudioDocument(
-        info.width, info.height, layers.read(info, reset, stroke),
+        info.width, info.height, layers.read(info, reset, stroke, strokeTargets),
         info.active, info.canUndo, info.canRedo, version != savedVersion,
         info.selection?.let { CanvasArea(it.x, it.y, it.width, it.height, it.shape) },
     )
@@ -666,7 +667,10 @@ internal class DesktopSession(
         }
     }
 
-    private fun refresh(reset: Boolean = false, stroke: Boolean = false, done: (DocumentInfo) -> Unit = {}) {
+    private fun refresh(
+        reset: Boolean = false, stroke: Boolean = false, strokeTargets: Set<Int> = emptySet(),
+        done: (DocumentInfo) -> Unit = {},
+    ) {
         if (reset) {
             Core.setUndoLimit(state.maxUndoSteps)
             autoSave.reset()
@@ -678,7 +682,7 @@ internal class DesktopSession(
             autoSave.changed(stroke)
         }
         val version = stats.version(info.revision)
-        val doc = snapshot(info, version, reset, stroke)
+        val doc = snapshot(info, version, reset, stroke, strokeTargets)
         val selectionRevision = Core.selectionRevision()
         val selectionImage = selectionMasks.committed(doc, selectionRevision, reset)
         val pendingSelection = Core.hasTransformSelection()
@@ -1942,7 +1946,7 @@ internal class DesktopSession(
         val strokeTool = if (tool == StudioTool.Brush && state.tool == StudioTool.Brush && state.brushEraseMode) {
             StudioTool.Eraser
         } else tool
-        if (!state.canDraw(erase = strokeTool == StudioTool.Eraser)) return
+        if (!state.canDraw(erase = strokeTool == StudioTool.Eraser, tool = tool)) return
         // Discard before the first dab, including a stroke cancelled before it reaches history.
         resolveTransformSelection(restore = false)
         if (tool == StudioTool.Liquify) {
@@ -1950,7 +1954,22 @@ internal class DesktopSession(
             val mode = warp.modeForView(state.viewport.mirrored xor state.viewport.flippedY)
             val next = Stroke(tool)
             stroke = next
-            engine.execute { next.liquify(x, y, pressure, mode, warp) }
+            val marked = state.markedLayerIds.toSet()
+            val targets = doc.liquifyTargets(marked)
+            engine.execute {
+                val current = workerDocument ?: return@execute
+                // A previous stroke may have refreshed thumbnails. Never follow a queued change of
+                // plane, membership or row order to a new target under the same pointer.
+                if (current.active != doc.active || current.current?.id != doc.current?.id ||
+                    current.liquifyTargets(marked) != targets || targets.any { index ->
+                        val expected = doc.layers[index]
+                        val actual = current.layers[index]
+                        expected.id != actual.id || expected.node.maskSelected != actual.node.maskSelected ||
+                            expected.node.maskSelected && expected.node.maskUuid != actual.node.maskUuid
+                    }
+                ) return@execute
+                next.liquify(x, y, pressure, mode, warp, targets.toIntArray())
+            }
             next.start()
             return
         }
@@ -2411,6 +2430,7 @@ internal class DesktopSession(
         private var workingTimes = clock?.let { IntArray(Core.MAX_BATCH) }
         private var count = 0
         private var valid = false // worker only
+        private var strokeTargets = emptySet<Int>()
         private val previewSchedule = DesktopStrokePreview(state.renderScheduleMode)
         private lateinit var timer: java.util.concurrent.ScheduledFuture<*>
 
@@ -2481,8 +2501,11 @@ internal class DesktopSession(
             tool == StudioTool.Eraser, copies, surfaces.prepare(surface, secondary),
         )
 
-        fun liquify(x: Float, y: Float, pressure: Float, mode: Int, options: LiquifyOptions) = guarded {
-            opened(Core.beginLiquify(x, y, pressure, options.size, mode, options.strength, options.hardness))
+        fun liquify(
+            x: Float, y: Float, pressure: Float, mode: Int, options: LiquifyOptions, targets: IntArray,
+        ) = guarded {
+            strokeTargets = targets.toSet()
+            opened(Core.beginLiquify(x, y, pressure, options.size, mode, options.strength, options.hardness, targets))
         }
 
         private fun opened(accepted: Boolean) {
@@ -2590,7 +2613,7 @@ internal class DesktopSession(
                         check(Core.endStroke())
                     }
                     inStroke = false
-                    refresh(stroke = replay != null || !cancel)
+                    refresh(stroke = replay != null || !cancel, strokeTargets = strokeTargets)
                     if (tap != null && replay == null) {
                         // A fully clipped or transparent dab can succeed without adding a step.
                         tap.document = workerDocument

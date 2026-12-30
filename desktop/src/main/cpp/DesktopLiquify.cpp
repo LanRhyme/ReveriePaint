@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <bitset>
 #include <cmath>
+#include <unordered_map>
 
 namespace reverie::desktop {
 namespace {
@@ -79,6 +80,9 @@ Pixel sample(const Raster &image, const DirtyRect &bounds, float u, float v)
 } // namespace
 
 struct DesktopRaster::LiquifyState {
+    // Stable host ID -> original row. Independent duplicates can share the exact
+    // same Raster, while a clone must follow its source even in a detached solo view.
+    std::unordered_map<int64_t, int> targets;
     LiquifyInverseField field;
     LiquifyInverseField::SamplingCache cache;
     std::bitset<Tiles * Tiles> touched;
@@ -88,12 +92,23 @@ struct DesktopRaster::LiquifyState {
 };
 
 bool DesktopRaster::beginLiquify(float x, float y, float pressure, float size,
-                                 int mode, float strength, float hardness)
+                                 int mode, float strength, float hardness, const int *indices, int count)
 {
-    if (!editable() || !(x >= 0 && x < m_current.width && y >= 0 && y < m_current.height) ||
+    if (!indices) {
+        indices = &m_current.active;
+        count = 1;
+    }
+    if (painting() || m_selectionPreview || m_freehand.image || !m_clipboard.source.layers.empty() ||
+        count < 1 || count > MaxLayers || !(x >= 0 && x < m_current.width && y >= 0 && y < m_current.height) ||
         !(pressure >= 0 && pressure <= 1 && strength >= 0 && strength <= 1 &&
           hardness >= 0 && hardness <= 1 && size >= 8 && size <= 1024) || mode < 0 || mode > 6) return false;
     auto state = std::make_shared<LiquifyState>();
+    state->targets.reserve(count);
+    for (int i = 0; i < count; ++i) {
+        const int index = indices[i];
+        if (!editable(index)) return false;
+        state->targets.emplace(m_current.layers[index].id, index);
+    }
     state->bounds = editBounds();
     state->mode = mode;
     state->strength = strength;
@@ -108,7 +123,10 @@ bool DesktopRaster::beginLiquify(float x, float y, float pressure, float size,
     // instead of making their strength depend on the OS pointer event rate.
     if (mode >= 1 && mode <= 4 && pressure * strength > 0) {
         const float tap[] = {x, y, pressure};
-        return moveLiquify(tap, 1, true);
+        if (!moveLiquify(tap, 1, true)) {
+            cancelStroke();
+            return false;
+        }
     }
     return true;
 }
@@ -170,16 +188,27 @@ bool DesktopRaster::moveLiquify(const float *samples, int count, bool tap)
     }
 }
 
+const Layer *DesktopRaster::liquifyTarget(const Layer &layer) const
+{
+    if (!m_liquify || (layer.maskSelected && !layer.maskEnabled)) return nullptr;
+    const bool clone = layer.kind == LayerKind::Clone;
+    const auto found = m_liquify->targets.find(clone ? layer.sourceId : layer.id);
+    if (found == m_liquify->targets.end()) return nullptr;
+    const auto &target = m_current.layers[found->second];
+    // A clone reads the original paint device, never the source's transparency mask.
+    return clone && target.maskSelected ? nullptr : &target;
+}
+
 // Called only for spans within one tile. Preview and commit always sample the
 // same unmodified layer, so a long gesture never filters an earlier preview.
-const Pixel *DesktopRaster::liquifySpan(int x, int y, int count, const Pixel *source, Pixel *out)
+const Pixel *DesktopRaster::liquifySpan(const Layer &layer, int x, int y, int count, const Pixel *source, Pixel *out)
 {
     auto &state = *m_liquify;
     const auto bounds = state.bounds;
     if (!state.touched[tileIndex(x, y)] || y < bounds.y || y >= bounds.y + bounds.h ||
         x >= bounds.x + bounds.w || x + count <= bounds.x) return source;
-    const auto &image = *m_current.layers[m_current.active].target();
-    const bool keepAlpha = alphaLocked();
+    const auto &image = *layer.target();
+    const bool keepAlpha = !layer.maskSelected && layer.alphaLocked;
     Pixel originalRow[Side]{};
     if (source) std::copy_n(source, count, originalRow);
     LiquifyInverseField::Point offsets[Side];
@@ -205,22 +234,32 @@ const Pixel *DesktopRaster::liquifySpan(int x, int y, int count, const Pixel *so
 void DesktopRaster::commitLiquify()
 {
     if (dirtyRectEmpty(m_extent)) return;
-    const auto &source = *m_current.layers[m_current.active].target();
-    auto image = std::make_shared<Raster>(source);
+    // Materialize only changed tiles into detached planes. No layer becomes
+    // observable until all targets have succeeded and commit rebinds the clones.
+    auto next = m_current;
+    size_t cost = 0;
     Pixel warped[Side];
-    for (int y = m_extent.y; y < m_extent.y + m_extent.h; ++y) {
-        for (int x = m_extent.x; x < m_extent.x + m_extent.w;) {
-            const int end = std::min(m_extent.x + m_extent.w, x + Side - x % Side);
-            const auto *src = source.span(x, y);
-            if (liquifySpan(x, y, end - x, src, warped) == warped) {
-                src = source.span(x, y);
-                for (int i = 0; i < end - x; ++i) {
-                    if (warped[i] != (src ? src[i] : 0)) image->setPixel(x + i, y, warped[i]);
+    for (const auto &entry : m_liquify->targets) {
+        const int index = entry.second;
+        const auto &layer = m_current.layers[index];
+        const auto &source = *layer.target();
+        std::shared_ptr<Raster> image;
+        for (int y = m_extent.y; y < m_extent.y + m_extent.h; ++y) {
+            for (int x = m_extent.x; x < m_extent.x + m_extent.w;) {
+                const int end = std::min(m_extent.x + m_extent.w, x + Side - x % Side);
+                if (liquifySpan(layer, x, y, end - x, source.span(x, y), warped) == warped) {
+                    // Sampling moves the device cursor. Copying a Krita device also releases it.
+                    if (!image) image = std::make_shared<Raster>(source);
+                    const auto *src = source.span(x, y);
+                    for (int i = 0; i < end - x; ++i) {
+                        if (warped[i] != (src ? src[i] : 0)) image->setPixel(x + i, y, warped[i]);
+                    }
                 }
+                x = end;
             }
-            x = end;
         }
+        if (image) cost += next.layers[index].applyPixelEdit(std::move(image));
     }
-    commitLayer(std::move(image));
+    if (cost) commit(std::move(next), cost);
 }
 } // namespace reverie::desktop

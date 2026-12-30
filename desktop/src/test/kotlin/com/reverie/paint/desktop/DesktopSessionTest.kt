@@ -5760,6 +5760,68 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun liquifyFreezesMarkedRowsAtPenDownAndExpandsAnActiveGroupOnlyOnce() {
+        createFilterLayers()
+        val points = (0 until 36).toList()
+        fun row() = points.map { pixel(it, 8) }
+        fun warp(cancelled: Boolean = false) = edit {
+            state.liquify = LiquifyOptions(size = 84f)
+            down(18f, 8f, 1f, StudioTool.Liquify)
+            state.markedLayerIds = emptySet()
+            move(21f, 8f, 1f)
+            if (cancelled) cancel() else up()
+        }
+        val original = row()
+        val first = state.document.layers.first().id
+        event { state.markedLayerIds = setOf(first) }
+        val history = undoCount()
+        val previews = state.document.layers.map { it.preview }
+        warp()
+        assertNotSame(previews[0], state.document.layers[0].preview)
+        assertSame(previews[1], state.document.layers[1].preview)
+        val marked = row()
+        assertNotEquals(original.take(12), marked.take(12))
+        assertEquals(original.slice(12..23), marked.slice(12..23))
+        assertNotEquals(original.drop(24), marked.drop(24))
+        assertEquals(history + 1, undoCount())
+        edit { command(Command.Undo) }
+        assertEquals(original, row())
+        edit { layer(LayerEdit.Branches(1, listOf(0, 1), NodeAction.Group, name = "Pair")) }
+        edit { layer(LayerEdit.Select(2)) }
+        val groupHistory = undoCount()
+        warp(cancelled = true)
+        assertEquals(original, row())
+        assertEquals(groupHistory, undoCount())
+        event { state.markedLayerIds = setOf(first, state.document.layers.last().id) }
+        warp()
+        val grouped = row()
+        assertEquals(marked.take(12), grouped.take(12))
+        assertNotEquals(original.slice(12..23), grouped.slice(12..23))
+        assertEquals(marked.drop(24), grouped.drop(24))
+        assertEquals(groupHistory + 1, undoCount())
+        edit { command(Command.Undo) }
+        assertEquals(original, row())
+        edit { command(Command.Redo) }
+        assertEquals(grouped, row())
+    }
+
+    @Test
+    fun queuedLayerSwitchCannotRedirectAMarkedLiquifyStroke() {
+        createFilterLayers()
+        val history = undoCount()
+        edit {
+            state.markedLayerIds = setOf(state.document.layers.first().id)
+            layer(LayerEdit.Select(1))
+            down(18f, 8f, 1f, StudioTool.Liquify)
+            move(26f, 8f, 1f)
+            up()
+        }
+        assertEquals(1, state.document.active)
+        assertEquals(history, undoCount())
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
+    }
+
+    @Test
     fun liquifyUsesOneUndoStepAndDoesNotModifyThePreviousPublishedFrame() {
         edit {
             state.diameter = 14f

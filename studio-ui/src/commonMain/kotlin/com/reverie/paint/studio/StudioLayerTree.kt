@@ -31,14 +31,17 @@ internal fun StudioDocument.canEdit(index: Int): Boolean {
 }
 
 /** Only a drawing attempt should show a notice. Selecting, measuring and sampling remain available. */
-fun StudioState.canDraw(erase: Boolean = false): Boolean {
+fun StudioState.canDraw(erase: Boolean = false, tool: StudioTool? = null): Boolean {
     val layer = document.current ?: return false
     if (document.editable && !(erase && layer.targetAlphaLocked)) return true
+    // Use the actual input tool. A pending shape can commit while another tool is selected.
+    val liquify = tool == StudioTool.Liquify && !erase
+    if (liquify) document.forEachLiquifyTarget(markedLayerIds) { return true }
     val node = layer.node
     when {
         node.hasText && !node.maskSelected ->
             actions.show(Res.string.canvas_toast_text_not_drawable, Res.drawable.ic_text)
-        node.group && !node.maskSelected ->
+        node.group && !node.maskSelected && !liquify ->
             actions.show(Res.string.canvas_toast_group_not_drawable, Res.drawable.ic_folder)
         node.adjustment -> actions.show(Res.string.canvas_toast_filter_not_drawable, Res.drawable.ic_image_adjust)
         layer.isBackground || !document.unlocked(document.active) || (node.maskSelected && node.maskLocked) ->
@@ -62,11 +65,44 @@ internal fun StudioDocument.sameLayerMembership(other: StudioDocument): Boolean 
     }
 }
 
+/** Android includes the active row even if it was unmarked. The desktop stores children before parents. */
+private inline fun StudioDocument.forEachPaintBranch(marked: Set<Long>, visit: (Int) -> Unit) {
+    if (active !in layers.indices) return
+    var index = if (marked.isEmpty()) active else layers.lastIndex
+    while (index >= 0) {
+        val layer = layers[index]
+        if (index != active && layer.id !in marked) {
+            index--
+            continue
+        }
+        // A selected group mask is one target. It never implicitly marks the group's children.
+        val first = if (layer.node.maskSelected) index else firstChildOrSelf(index)
+        for (i in index downTo first) visit(i)
+        if (marked.isEmpty()) return
+        index = first - 1
+    }
+}
+
+/** The engine preserves alpha per host. Only the active row can contribute a mask instead of its paint. */
+private inline fun StudioDocument.forEachLiquifyTarget(marked: Set<Long>, visit: (Int) -> Unit) {
+    forEachPaintBranch(marked) { index ->
+        val layer = layers[index]
+        val allowed = if (index == active) editable else layer.supportsPixelActions && canEdit(index)
+        if (allowed) visit(index)
+    }
+}
+
+fun StudioDocument.liquifyTargets(marked: Set<Long>): List<Int> = buildList {
+    forEachLiquifyTarget(marked) { add(it) }
+    reverse()
+}
+
+fun StudioState.liquifyTargets(): List<Int> = document.liquifyTargets(markedLayerIds)
+
 fun StudioState.filterTargets(): List<Int> = paintTargets(transform = false)
 
 fun StudioState.transformTargets(): List<Int> = paintTargets(transform = true)
 
-/** Android includes the active row even if it was unmarked. The desktop stores children before parents. */
 private fun StudioState.paintTargets(transform: Boolean): List<Int> {
     val doc = document
     val current = doc.current ?: return emptyList()
@@ -82,32 +118,21 @@ private fun StudioState.paintTargets(transform: Boolean): List<Int> {
     val targets = mutableListOf<Int>()
     var filterCandidates = 0
     var adjustment: Int? = null
-    var index = doc.layers.lastIndex
-    while (index >= 0) {
-        val layer = doc.layers[index]
-        if (index != doc.active && layer.id !in marked) {
-            index--
-            continue
+    doc.forEachPaintBranch(marked) { i ->
+        val child = doc.layers[i]
+        // Android switches to the settings editor only for a single target. A mixed selection
+        // must never rewrite the effect, even if its other layers have no editable pixels here.
+        if (!transform && filterCandidates < 2 && !child.node.group && !child.isBackground &&
+            !child.node.hasText && doc.unlocked(i)
+        ) {
+            filterCandidates++
+            if (child.node.adjustment && !child.node.maskSelected) adjustment = i
         }
-        // A selected group mask is one target. It never implicitly marks the group's children.
-        val first = if (layer.node.maskSelected) index else doc.firstChildOrSelf(index)
-        for (i in index downTo first) {
-            val child = doc.layers[i]
-            // Android switches to the settings editor only for a single target. A mixed selection
-            // must never rewrite the effect, even if its other layers have no editable pixels here.
-            if (!transform && filterCandidates < 2 && !child.node.group && !child.isBackground &&
-                !child.node.hasText && doc.unlocked(i)
-            ) {
-                filterCandidates++
-                if (child.node.adjustment && !child.node.maskSelected) adjustment = i
-            }
-            if (child.supportsPixelActions && (!transform || !child.alphaLocked) && doc.canEdit(i)) {
-                targets.add(i)
-            }
+        if (child.supportsPixelActions && (!transform || !child.alphaLocked) && doc.canEdit(i)) {
+            targets.add(i)
         }
-        index = first - 1
     }
-    if (filterCandidates == 1 && adjustment != null) return listOf(adjustment)
+    if (filterCandidates == 1) adjustment?.let { return listOf(it) }
     targets.reverse()
     return targets
 }

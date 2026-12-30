@@ -532,7 +532,8 @@ public:
     bool beginGradientStroke(float x, float y, int kind, int repeat,
                              const float *positions, const Pixel *colors, int count,
                              BlendMode blendMode, float opacity, bool dither);
-    bool beginLiquify(float x, float y, float pressure, float size, int mode, float strength, float hardness);
+    bool beginLiquify(float x, float y, float pressure, float size, int mode, float strength, float hardness,
+                      const int *indices, int count);
     // A temporary brush test surface shares the preset pool, never the document or its history.
     enum class ScratchOp { Clear, Begin, Move, End, Cancel, Undo };
     static constexpr int ScratchSide = 1024;
@@ -731,7 +732,8 @@ private:
     bool moveSmudge(const float *samples, int count);
     struct LiquifyState;
     bool moveLiquify(const float *samples, int count, bool tap = false);
-    const Pixel *liquifySpan(int x, int y, int count, const Pixel *source, Pixel *out);
+    const Layer *liquifyTarget(const Layer &layer) const;
+    const Pixel *liquifySpan(const Layer &layer, int x, int y, int count, const Pixel *source, Pixel *out);
     void commitLiquify();
     int prepareCopies(const float *copies, int count);
     bool startSurfaceMask(float size);

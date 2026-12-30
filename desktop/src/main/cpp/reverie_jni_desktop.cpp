@@ -1604,10 +1604,14 @@ JNIEXPORT jboolean BRIDGE(beginGradientStroke)(JNIEnv *env, jobject, jfloat x, j
     });
 }
 
-JNIEXPORT jboolean BRIDGE(beginLiquify)(JNIEnv *, jobject, jfloat x, jfloat y, jfloat pressure,
-                                        jfloat size, jint mode, jfloat strength, jfloat hardness)
+JNIEXPORT jboolean BRIDGE(beginLiquify)(JNIEnv *env, jobject, jfloat x, jfloat y, jfloat pressure,
+                                        jfloat size, jint mode, jfloat strength, jfloat hardness, jintArray indices)
 {
-    return edit([&] { return g_core.beginLiquify(x, y, pressure, size, mode, strength, hardness); });
+    return edit([&] {
+        int rows[MaxLayers];
+        const int count = indices ? readLayerIndices(env, indices, rows) : 0;
+        return g_core.beginLiquify(x, y, pressure, size, mode, strength, hardness, indices ? rows : nullptr, count);
+    });
 }
 
 JNIEXPORT jint BRIDGE(processScratchpad)(JNIEnv *env, jobject, jint action, jint width, jint height,

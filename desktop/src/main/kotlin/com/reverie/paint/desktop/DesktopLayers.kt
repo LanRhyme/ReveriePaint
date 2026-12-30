@@ -29,11 +29,13 @@ internal class DesktopLayers {
         lastRevision = -1L
     }
 
-    fun read(info: DocumentInfo, reset: Boolean, stroke: Boolean): List<StudioLayer> {
+    fun read(
+        info: DocumentInfo, reset: Boolean, stroke: Boolean, strokeTargets: Set<Int> = emptySet(),
+    ): List<StudioLayer> {
         val changed = reset || lastRevision != info.revision
         val layers = info.layers.mapIndexed { index, layer ->
             val before = last[layer.id]?.preview
-            val invalid = changed && (!stroke || index == info.active || !layer.node.paint)
+            val invalid = changed && (!stroke || index == info.active || index in strokeTargets || !layer.node.paint)
             val preview = if (layer.node.group || layer.node.adjustment) null else if (before == null || invalid) {
                 thumbnail(index)
             } else before

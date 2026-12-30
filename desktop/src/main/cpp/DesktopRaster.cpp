@@ -850,13 +850,13 @@ void DesktopRaster::compositeLayer(const Layer &layer, int left, int right, int 
     const Raster *mask = layer.maskEnabled ? layer.mask.get() : nullptr;
     const auto &active = m_current.layers[m_current.active];
     // A raw solo view ignores the mask even during a brush, fill or warp preview on that mask.
-    bool live = painting() && (!layer.maskSelected || mask) &&
+    const auto *warp = m_brush == Liquify ? liquifyTarget(layer) : nullptr;
+    bool live = m_brush != Liquify && painting() && (!layer.maskSelected || mask) &&
         (layer.id == active.id || (!active.maskSelected && layer.sourceId == active.id));
     if (live && m_preview) {
         (layer.maskSelected ? mask : source) = m_preview.get();
         live = false;
     }
-    const bool warp = live && m_brush == Liquify;
     for (int x = left; x < right;) {
         const Pixel *src = group ? out + (x - left) : source->span(x, y);
         const int end = std::min(right, x + Raster::Side - x % Raster::Side);
@@ -864,14 +864,14 @@ void DesktopRaster::compositeLayer(const Layer &layer, int left, int right, int 
         const Pixel *coverage = mask ? mask->span(x, y) : nullptr;
         if (warp) {
             auto &target = layer.maskSelected ? coverage : src;
-            target = liquifySpan(x, y, end - x, target, warped);
+            target = liquifySpan(*warp, x, y, end - x, target, warped);
         }
-        if (src || (live && !warp)) {
+        if (src || live) {
             for (int column = x; column < end; ++column) {
                 const int at = row + column;
                 Pixel color = src ? src[column - x] : 0;
                 Pixel factor = coverage ? coverage[column - x] : 0;
-                const auto amount = live && !warp ? m_current.selection.coverage(column, y) : 0;
+                const auto amount = live ? m_current.selection.coverage(column, y) : 0;
                 if (amount) {
                     auto &target = layer.maskSelected ? factor : color;
                     const auto painted = gradient() ? gradientPixel(target, column, y) : strokePixel(target, at);
