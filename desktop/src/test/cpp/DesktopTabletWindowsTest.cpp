@@ -375,6 +375,152 @@ LRESULT CALLBACK observe(HWND window, UINT code, WPARAM wp, LPARAM lp)
     return CallWindowProcW(original, window, code, wp, lp);
 }
 
+void checkWinTabNegotiation(Checks &check)
+{
+    // A driver may advertise PK_TIME but silently omit it, reject opening, or rewrite the request.
+    static DWORD mask = 0x0584;
+    static UINT size = sizeof(mask);
+    Info query = [](UINT category, UINT index, void *out) -> UINT {
+        if (category != 103 || index != 6) return 0;
+        if (out) std::memcpy(out, &mask, sizeof(mask));
+        return size;
+    };
+    auto config = monitor();
+    config.device = 3;
+    int calls = 0;
+    const auto legacy = [&](const LogContext &request) {
+        ++calls;
+        return request.device == 3 && request.pktData == 0x0580 && request.moveMask == 0x0580;
+    };
+    size = 0;
+    check.expect(openPackets(query, config, legacy), "missing DVC_PKTDATA uses original request");
+    size = 8;
+    check.expect(openPackets(query, config, legacy), "unexpected capability record size");
+    size = sizeof(mask);
+    mask = 0x0580;
+    check.expect(openPackets(query, config, legacy) && calls == 3, "no extra opens on a legacy tablet");
+    mask = 0x0584;
+    calls = 0;
+    check.expect(openPackets(query, config, [&](LogContext &request) {
+        if (calls) return legacy(request);
+        ++calls;
+        check.expect(request.pktData == 0x0584 && request.moveMask == 0x0580, "time never triggers a move");
+        request.device = 99;
+        request.moveMask = 0;
+        return false;
+    }) && calls == 2, "a failed time negotiation retries once with the unmodified context");
+    config.pktData = 0x0584;
+    config.moveMask = 0x0580;
+    check.expect(validPacketLayout(config, true) && !validPacketLayout(config), "confirmed 16-byte record only");
+    config.pktMode = 0x0004;
+    check.expect(!validPacketLayout(config, true), "relative time field rejected");
+    config.pktMode = 0;
+    config.moveMask = config.pktData;
+    check.expect(!validPacketLayout(config, true), "reject a driver enabling time-only notifications");
+    config.moveMask = 0x0580;
+    config.pktData |= 0x0001;
+    check.expect(!validPacketLayout(config, true), "unknown fields change timed stride");
+    config.pktData = 0x0580;
+    check.expect(validPacketLayout(config, true), "silent rejection keeps the 12-byte stride");
+}
+
+void checkWinTabTime(Checks &check)
+{
+    PacketBuffer buffer;
+    const DWORD plain[] = {0, 4096, 2048, 8192, 2048, 4096};
+    std::memcpy(buffer.prepare(2, false), plain, sizeof(plain));
+    const auto second = buffer.at(1, false);
+    check.sample(mapPacket(second.point, monitor(), pen, {}, screen), {1919, 540, .5f}, "legacy packet stride");
+
+    const DWORD wire[] = {1002, 4096, 2048, 2048, 1015, 4096, 2048, 0};
+    std::memcpy(buffer.prepare(2, true), wire, sizeof(wire));
+    check.expect(buffer.complete(2, true), "complete 16-byte records");
+    DWORD times[2]{};
+    Sample tap[2]{};
+    for (int i = 0; i < 2; ++i) {
+        const auto packet = buffer.at(i, true);
+        times[i] = packet.time;
+        tap[i] = mapPacket(packet.point, monitor(), pen, {}, screen).value_or(Sample{});
+    }
+    std::memcpy(buffer.prepare(2, true), plain, sizeof(plain));
+    check.expect(!buffer.complete(2, true), "a short write cannot reuse the previous packet tail");
+
+    PacketClock clock(1000);
+    check.expect(clock.apply(tap, times, 2, 1020) == 2 && tap[0].pressure == .25f && tap[0].x == 960 &&
+                 !tap[1].pressure && tap[0].ageMs == 18 && tap[1].ageMs == 5, "13 ms tap in one WTPacketsGet");
+    WinTabPackets queue;
+    queue.publish(tap, 2, 1300);
+    check.expect(queue.read(nullptr, tap, 2, [] { return DWORD(1317); }) == 2 &&
+                 tap[0].ageMs == 35 && tap[1].ageMs == 22, "EDT delay preserves the tap interval");
+
+    const DWORD motion[] = {1020, 1024, 1028, 1032};
+    Sample samples[4]{{1, 3, .1f}, {2, 3, .3f}, {3, 3, .6f}, {4, 3, .9f}};
+    check.expect(clock.apply(samples, motion, 4, 1036) == 4 && samples[0].ageMs == 16 &&
+                 samples[1].ageMs == 12 && samples[2].ageMs == 8 && samples[3].ageMs == 4,
+                 "coalesced motion keeps the time of each pressure");
+    queue.publish(samples, 4, 2048);
+    check.expect(queue.read(nullptr, samples, 4, [] { return DWORD(2104); }) == 2 &&
+                 samples[0].x == 3 && samples[0].ageMs == 64 && samples[1].x == 4 && samples[1].ageMs == 60,
+                 "driver and mailbox share the 64 ms expiry budget");
+
+    PacketClock wrap(0xfffffff0);
+    const DWORD ticks[] = {0xfffffffe, 0, 4};
+    check.expect(wrap.apply(samples, ticks, 3, 5) == 3 && samples[0].ageMs == 7 &&
+                 samples[1].ageMs == 5 && samples[2].ageMs == 1, "driver time wraps through zero");
+    const DWORD coarse[] = {10};
+    check.expect(wrap.apply(tap, coarse, 1, 10) == 1 && wrap.apply(tap + 1, coarse, 1, 10) == 1,
+                 "separate pumps may share a coarse Windows tick");
+    queue.publish(tap, 1, 0xfffffffc);
+    queue.publish(tap + 1, 1, 9);
+    check.expect(queue.read(nullptr, tap, 2, [] { return DWORD(13); }) == 2 &&
+                 tap[0].ageMs == 17 && tap[1].ageMs == 4, "separate deliveries retain actual steady-clock spacing");
+
+    // A single GetTickCount step during two deliveries of the same raw tick must not
+    // place the up before a down already handed off to the EDT.
+    check.expect(wrap.apply(tap, coarse, 1, 10) == 1 && wrap.apply(tap + 1, coarse, 1, 26) == 1,
+                 "driver-reported tick stays still as system uptime advances");
+    queue.publish(tap, 1, 2000);
+    check.expect(queue.read(nullptr, samples, 1, [] { return DWORD(2002); }) == 1 && samples[0].ageMs == 2,
+                 "first pressure leaves the mailbox");
+    queue.publish(tap + 1, 1, 2013);
+    check.expect(queue.read(nullptr, samples, 1, [] { return DWORD(2017); }) == 1 && samples[0].ageMs == 4,
+                 "a timer step cannot reverse separate pressure and release deliveries");
+    queue.publish(tap, 1, 2050);
+    check.expect(queue.read(nullptr, samples, 1, [] { return DWORD(2050); }) == 1, "fresh press");
+    queue.publish(tap + 1, 1, 2063);
+    check.expect(queue.read(nullptr, samples, 1, [] { return DWORD(2112); }) == 0,
+                 "an expired lift cannot bypass the original age budget");
+    const DWORD tied[] = {30, 30};
+    check.expect(wrap.apply(tap, tied, 2, 32) == 2, "same-tick tap");
+    queue.publish(tap, 2, 2120);
+    check.expect(queue.read(nullptr, samples, 2, [] { return DWORD(2122); }) == 2 &&
+                 samples[0].ageMs == samples[1].ageMs, "one delivery cannot invent a missing interval");
+}
+
+void checkWinTabClockErrors(Checks &check)
+{
+    PacketClock clock(1000);
+    Sample samples[3]{{1, 3, .1f}, {2, 3, .5f}, {3, 3, .8f}};
+    const DWORD relative[] = {2, 6, 10};
+    check.expect(!clock.apply(samples, relative, 3, 1020), "do not re-date a batch with an ambiguous clock");
+    const DWORD next[] = {16, 20, 24};
+    check.expect(clock.apply(samples, next, 3, 1034) == 3 && samples[1].ageMs < 0 && samples[1].pressure == .5f,
+                 "a relative clock retains pressure through the original receipt-time path");
+    check.expect(!clock.apply(samples, next, 3, 1200), "never refresh relative packets after a stalled pump");
+    const DWORD oldBurst[] = {31, 120};
+    check.expect(!clock.apply(samples, oldBurst, 2, 1203), "relative fallback cannot revive an old burst");
+    const DWORD stale[] = {1100, 1110};
+    check.expect(!clock.apply(samples, stale, 2, 1210), "old system packets do not become new contacts");
+    const DWORD reverse[] = {1211, 1210};
+    check.expect(!clock.apply(samples, reverse, 2, 1215), "reversed time is not a contact");
+    const DWORD future[] = {1220, 1230};
+    check.expect(!clock.apply(samples, future, 2, 1225), "do not publish a partially future batch");
+    const DWORD recover[] = {1110, 1224, 1228};
+    check.expect(clock.apply(samples, recover, 3, 1230) == 2 && samples[0].x == 2 &&
+                 samples[0].ageMs == 6 && samples[1].x == 3 && samples[1].ageMs == 2,
+                 "healthy input resumes and stale prefixes cannot shift the pressure");
+}
+
 void checkWinTabQueue(Checks &check)
 {
     WinTabPackets packets;
@@ -535,6 +681,9 @@ int main(int argc, char **argv)
     checkInkPressureGaps(check);
     checkIgnored(check);
     checkCancellation(check);
+    checkWinTabNegotiation(check);
+    checkWinTabTime(check);
+    checkWinTabClockErrors(check);
     checkWinTabQueue(check);
     if (argc == 2 && !std::strcmp(argv[1], "--window")) {
         checkWindow(check);

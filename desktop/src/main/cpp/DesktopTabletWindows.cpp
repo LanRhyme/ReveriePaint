@@ -7,6 +7,7 @@
 #include <chrono>
 #include <climits>
 #include <cstddef>
+#include <cstring>
 #include <iterator>
 #include <optional>
 #include <utility>
@@ -37,18 +38,77 @@ static_assert(sizeof(Axis) == 16);
 
 constexpr UINT defaultSystemContext = 4; // WTI_DEFSYSCTX
 constexpr UINT devices = 100;           // WTI_DEVICES
+constexpr UINT packetData = 6;          // DVC_PKTDATA
 constexpr UINT normalPressure = 15;     // DVC_NPRESSURE
 constexpr UINT systemCursor = 0x0001;   // CXO_SYSTEM
 constexpr UINT messages = 0x0004;       // CXO_MESSAGES
 constexpr UINT cursorMessages = 0x0008; // CXO_CSRMESSAGES
 
 // Absolute packet fields, in increasing PK_* bit order. No pointer-sized HCTX field.
+constexpr DWORD packetTime = 0x0004; // PK_TIME
 constexpr DWORD fields = 0x0080 | 0x0100 | 0x0400; // PK_X | PK_Y | PK_NORMAL_PRESSURE
+constexpr int packetLimit = 64;
+constexpr DWORD maxPacketAge = 64;
 struct Packet {
     LONG x, y;
     UINT pressure;
 };
+struct TimedPacket {
+    DWORD time;
+    Packet point;
+};
 static_assert(sizeof(Packet) == 12);
+static_assert(sizeof(TimedPacket) == 16 && offsetof(TimedPacket, point) == 4);
+
+using Info = UINT (WINAPI *)(UINT, UINT, void *);
+
+bool supportsTime(Info info, UINT device)
+{
+    if (device >= 100) return false;
+    DWORD mask = 0;
+    return info(devices + device, packetData, nullptr) == sizeof(mask) &&
+           info(devices + device, packetData, &mask) == sizeof(mask) &&
+           (mask & (fields | packetTime)) == (fields | packetTime);
+}
+
+// WTOpen can rewrite its input. Retry the known three-field layout with a clean copy.
+template<typename Open>
+bool openPackets(Info info, LogContext config, Open open)
+{
+    config.pktData = config.moveMask = fields;
+    if (supportsTime(info, config.device)) {
+        auto timed = config;
+        timed.pktData |= packetTime; // A time change alone must not generate a message.
+        if (open(timed)) return true;
+    }
+    return open(config);
+}
+
+struct PacketBuffer {
+    alignas(TimedPacket) unsigned char bytes[packetLimit * sizeof(TimedPacket)]{};
+
+    // WTPacketsGet reports only the record count. Guard against a short write
+    // making the next X coordinate look like pressure in a timed record.
+    void *prepare(int count, bool timed)
+    {
+        if (timed) std::memset(bytes, 0xff, count * sizeof(TimedPacket));
+        return bytes;
+    }
+
+    bool complete(int count, bool timed) const
+    {
+        // A real normal-pressure axis cannot exceed a signed LONG.
+        return !timed || !count || at(count - 1, true).point.pressure <= INT_MAX;
+    }
+
+    TimedPacket at(int index, bool timed) const
+    {
+        TimedPacket p{};
+        if (timed) std::memcpy(&p, bytes + index * sizeof(TimedPacket), sizeof(p));
+        else std::memcpy(&p.point, bytes + index * sizeof(Packet), sizeof(p.point));
+        return p;
+    }
+};
 
 bool validSystemMapping(const LogContext &context, int x, int y, int width, int height)
 {
@@ -62,9 +122,11 @@ bool validSystemMapping(const LogContext &context, int x, int y, int width, int 
            fits(context.sysOrgX, context.sysExtX, x, width) && fits(context.sysOrgY, context.sysExtY, y, height);
 }
 
-bool validPacketLayout(const LogContext &context)
+bool validPacketLayout(const LogContext &context, bool requestedTime = false)
 {
-    return context.pktData == fields && !(context.pktMode & fields) && !(context.options & cursorMessages) &&
+    const bool timed = requestedTime && context.pktData == (fields | packetTime) && !(context.moveMask & packetTime);
+    return (context.pktData == fields || timed) && !(context.pktMode & context.pktData) &&
+           !(context.options & cursorMessages) &&
            !context.outOrgX && !context.outOrgY && context.outExtX > 0 && context.outExtY > 0;
 }
 
@@ -88,6 +150,47 @@ std::optional<Sample> mapPacket(const Packet &p, const LogContext &map, const Ax
     const LONG pressure = std::max(0L, LONG(p.pressure) - axis.minimum);
     return Sample{int(x), int(y), float(pressure) / float(axis.maximum - axis.minimum)};
 }
+
+// PK_TIME normally uses Windows system uptime. Assigning receipt time to an
+// unknown clock's first batch could revive a delayed press after the pen lifted.
+class PacketClock {
+public:
+    explicit PacketClock(DWORD opened = 0) : m_opened(opened), m_polled(opened) {}
+
+    int apply(Sample *samples, const DWORD *times, int count, DWORD now)
+    {
+        const DWORD interval = now - std::exchange(m_polled, now);
+        if (count <= 0 || count > packetLimit) return 0;
+        const bool wasForeign = std::exchange(m_foreign, false);
+        for (int i = 1; i < count; ++i) {
+            if (DWORD(times[i] - times[i - 1]) > INT_MAX) return 0;
+        }
+        const DWORD elapsed = now - m_opened;
+        if (DWORD(now - times[count - 1]) > elapsed) {
+            // A future stamp or an entire batch predating the context suggests a different epoch.
+            // Drop the ambiguous batch. Only subsequent, regularly drained batches may fall back
+            // to arrival time. Keep the negotiated stride and never re-open during dispatch.
+            if (DWORD(now - times[0]) <= elapsed || DWORD(times[count - 1] - times[0]) > maxPacketAge) return 0;
+            m_foreign = true;
+            return wasForeign && interval <= maxPacketAge ? count : 0;
+        }
+        int next = 0;
+        for (int i = 0; i < count; ++i) {
+            const DWORD age = now - times[i]; // unsigned subtraction also covers tick wrap
+            if (age > elapsed || age > maxPacketAge) continue;
+            if (m_last && age > DWORD(now - *m_last)) return 0;
+            samples[next] = samples[i];
+            samples[next++].ageMs = int(age);
+        }
+        if (next) m_last = times[count - 1];
+        return next;
+    }
+
+private:
+    DWORD m_opened, m_polled;
+    std::optional<DWORD> m_last;
+    bool m_foreign = false;
+};
 
 HMODULE loadDriver()
 {
@@ -115,7 +218,7 @@ public:
         if (pointer::localOwner(m_owner) != GetCurrentThreadId() || !surface(target)) return false;
         m_driver = loadDriver();
         if (!m_driver) return false;
-        const auto info = pointer::resolve<UINT (WINAPI *)(UINT, UINT, void *)>(m_driver, "WTInfoA");
+        const auto info = pointer::resolve<Info>(m_driver, "WTInfoA");
         const auto create = pointer::resolve<HANDLE (WINAPI *)(HWND, LogContext *, BOOL)>(m_driver, "WTOpenA");
         const auto get = pointer::resolve<BOOL (WINAPI *)(HANDLE, LogContext *)>(m_driver, "WTGetA");
         const auto queueSize = pointer::resolve<int (WINAPI *)(HANDLE)>(m_driver, "WTQueueSizeGet");
@@ -131,23 +234,31 @@ public:
         // Request a private absolute packet stream in the tablet's native bottom-up coordinates.
         config.options = (config.options & ~cursorMessages) | messages;
         config.msgBase = pointer::tabletPacket;
-        config.pktData = config.moveMask = fields;
         config.pktMode = 0;
         config.outOrgX = config.outOrgY = 0;
         config.outExtX = config.inExtX;
         config.outExtY = config.inExtY;
-        m_context = create(m_owner, &config, TRUE);
-        if (!m_context || !get(m_context, &m_map) || !validMapping(m_map) ||
-            !validPacketLayout(m_map)) return false;
+        return openPackets(info, config, [&](LogContext &request) {
+            if (m_context && !m_close(m_context)) return false;
+            const bool timed = (request.pktData & packetTime) != 0;
+            const DWORD opened = GetTickCount();
+            m_context = create(m_owner, &request, TRUE);
+            LogContext actual{};
+            if (!m_context || !get(m_context, &actual) || !validMapping(actual) ||
+                !validPacketLayout(actual, timed) || actual.device >= 100) return false;
 
-        // Query the actual opened device. Some drivers substitute a different default tablet.
-        if (m_map.device >= 100) return false;
-        const UINT category = devices + m_map.device;
-        if (info(category, normalPressure, nullptr) != sizeof(Axis) ||
-            info(category, normalPressure, &m_pressure) != sizeof(Axis) ||
-            !validPressureAxis(m_pressure)) return false;
-        m_queueSize = queueSize(m_context);
-        return m_queueSize > 0 && m_queueSize <= 65536;
+            // Drivers may substitute a different default tablet or silently drop PK_TIME.
+            if ((actual.pktData & packetTime) && actual.device != config.device &&
+                !supportsTime(info, actual.device)) return false;
+            const UINT category = devices + actual.device;
+            if (info(category, normalPressure, nullptr) != sizeof(Axis) ||
+                info(category, normalPressure, &m_pressure) != sizeof(Axis) ||
+                !validPressureAxis(m_pressure)) return false;
+            m_queueSize = queueSize(m_context);
+            m_map = actual;
+            m_clock = PacketClock(opened);
+            return m_queueSize > 0 && m_queueSize <= 65536;
+        });
     }
 
     int read(Sample *out, int capacity)
@@ -157,14 +268,19 @@ public:
         const bool usable = surface(target) && validMapping(m_map);
         int count = 0, next = 0;
         // A queue's worth of packets bounds work per message even while the pen is producing more.
-        Packet packets[64];
+        capacity = std::min(capacity, packetLimit);
+        const bool timed = (m_map.pktData & packetTime) != 0;
+        DWORD times[packetLimit];
+        PacketBuffer packets;
         for (int remaining = m_queueSize; remaining > 0;) {
-            const int request = std::min(remaining, int(std::size(packets)));
-            const int n = m_packets(m_context, request, packets);
-            if (n < 0 || n > request) return 0;
+            const int request = std::min(remaining, packetLimit);
+            const int n = m_packets(m_context, request, packets.prepare(request, timed));
+            if (n < 0 || n > request || !packets.complete(n, timed)) return 0;
             for (int i = 0; usable && i < n; ++i) {
-                const auto sample = mapPacket(packets[i], m_map, m_pressure, target.origin, target.client);
+                const auto packet = packets.at(i, timed);
+                const auto sample = mapPacket(packet.point, m_map, m_pressure, target.origin, target.client);
                 if (!sample) continue;
+                if (timed) times[next] = packet.time;
                 out[next] = *sample;
                 if (++next == capacity) next = 0;
                 if (count < capacity) ++count;
@@ -172,8 +288,11 @@ public:
             if (n < request) break;
             remaining -= n;
         }
-        if (count == capacity && next) std::rotate(out, out + next, out + count);
-        return count;
+        if (count == capacity && next) {
+            std::rotate(out, out + next, out + count);
+            if (timed) std::rotate(times, times + next, times + count);
+        }
+        return timed ? m_clock.apply(out, times, count, GetTickCount()) : count;
     }
 
 private:
@@ -195,6 +314,7 @@ private:
     BOOL (WINAPI *m_close)(HANDLE) = nullptr;
     int (WINAPI *m_packets)(HANDLE, int, void *) = nullptr;
     LogContext m_map{};
+    PacketClock m_clock;
     Axis m_pressure{};
     int m_queueSize = 0;
 };
@@ -211,6 +331,7 @@ public:
     {
         const std::lock_guard<std::mutex> guard(m_mutex);
         m_size = 0;
+        m_pressureLag = -1;
         if (lost) m_ready = -1;
     }
 
@@ -240,11 +361,11 @@ public:
         return m_ready > 0;
     }
 
-    int read(HWND window, Sample *out, int capacity)
+    int read(HWND window, Sample *out, int capacity, DWORD (*clock)() = clockMs)
     {
         const std::lock_guard<std::mutex> guard(m_mutex);
         if (m_ready <= 0) return m_ready;
-        const DWORD now = clockMs();
+        const DWORD now = clock();
         // Also drain motionless releases and hover packets, at the EDT timer cadence.
         if (window && DWORD(now - m_polled) >= 16 && DWORD(now - m_wake) >= 32) {
             m_wake = now;
@@ -255,15 +376,25 @@ public:
         while (m_size) {
             const auto &entry = m_ring[(m_head + limit - m_size) % limit];
             --m_size;
-            const DWORD age = now - entry.time;
-            if (age > 64) continue;
+            // Driver queue time and mailbox time share one expiry budget.
+            const DWORD elapsed = now - entry.time;
+            int lag = std::max(0, entry.sample.ageMs);
+            if (elapsed > maxPacketAge || lag > int(maxPacketAge - elapsed)) continue;
+            // A coarse GetTickCount step can place a separately delivered lift before
+            // its press. Preserve the observed spacing only then. Never re-date pressure
+            // or manufacture a duration for equal stamps in the same delivery.
+            const DWORD gap = entry.time - m_pressureTime;
+            if (!entry.sample.pressure && m_pressureLag >= 0 && gap && gap <= maxPacketAge &&
+                lag >= m_pressureLag + int(gap)) lag = m_pressureLag;
+            m_pressureLag = entry.sample.pressure ? entry.sample.ageMs : -1;
+            m_pressureTime = entry.time;
             out[count] = entry.sample;
-            out[count++].ageMs = int(age);
+            out[count++].ageMs = int(elapsed) + lag;
         }
         return count;
     }
 
-    static constexpr unsigned limit = 64;
+    static constexpr unsigned limit = packetLimit;
 
 private:
     struct Entry { Sample sample; DWORD time; };
@@ -271,7 +402,8 @@ private:
     std::array<Entry, limit> m_ring{};
     unsigned m_head = 0, m_size = 0;
     int m_ready = 0;
-    DWORD m_polled = 0, m_wake = 0;
+    int m_pressureLag = -1;
+    DWORD m_polled = 0, m_wake = 0, m_pressureTime = 0;
 };
 
 class WinTabInput final : public pointer::PeerInput {
