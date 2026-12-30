@@ -227,7 +227,7 @@ fun StudioDocument.canFillLayerForeground(): Boolean {
 
 internal fun StudioState.canAttachSelection(): Boolean {
     val layer = document.current ?: return false
-    return markedLayerIds.isEmpty() && !layer.isBackground && !layer.node.adjustment &&
+    return hasSelectionRoom && markedLayerIds.isEmpty() && !layer.isBackground && !layer.node.adjustment &&
         !layer.node.maskSelected && document.unlocked(document.active)
 }
 
@@ -266,7 +266,7 @@ fun StudioState.layerShortcutEdit(command: Command, stampName: String = "", grou
     return when (command) {
         Command.NewGroup -> {
             val marked = doc.markedIndices(markedLayerIds)
-            if (marked.size != markedLayerIds.size || !doc.canGroup(index, marked, above = false)) null
+            if (!hasLayerRoom || marked.size != markedLayerIds.size || !doc.canGroup(index, marked, above = false)) null
             else LayerEdit.Branches(index, marked.sorted(), NodeAction.Group, name = groupName)
         }
         Command.MoveLayerUp, Command.MoveLayerDown -> doc.moveSibling(index, command == Command.MoveLayerUp)
@@ -285,12 +285,13 @@ fun StudioState.layerShortcutEdit(command: Command, stampName: String = "", grou
         Command.ToggleAlphaLock -> if (layer.supportsPixelActions && doc.unlocked(index)) {
             LayerEdit.AlphaLock(index, !layer.alphaLocked)
         } else null
-        Command.StampVisible -> if (doc.canInsertAt(index)) {
+        Command.StampVisible -> if (hasLayerRoom && doc.canInsertAt(index)) {
             LayerEdit.Node(index, NodeAction.StampVisible, name = stampName)
         } else null
         Command.AddMask -> when {
             !layer.supportsTransparencyMask || node.maskSelected || !doc.unlocked(index) -> null
             node.hasMask -> LayerEdit.Node(index, NodeAction.SelectMask)
+            !hasLayerRoom -> null
             else -> LayerEdit.Node(index, NodeAction.AddMask)
         }
         // Android resolves the attached mask from the host as well as from its own row.

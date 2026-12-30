@@ -141,6 +141,7 @@ internal fun BoxScope.SavedSelectionHud(
             }
             PaintingSavedSelectionsPopup(
                 saved.forLayer(state.document),
+                saveEnabled = state.hasSelectionRoom,
                 onSave = { store(SavedSelectionEdit.Save(name)) },
                 onLoad = { id, mode -> onEdit(SavedSelectionEdit.Load(id, mode)) },
                 onRename = { id, text -> onEdit(SavedSelectionEdit.Rename(id, text)) },

@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.document.LayerAdjustment
@@ -77,7 +78,7 @@ internal fun StudioLayerPanel(
     val rows = remember(doc.layers, collapsed) { doc.visibleRows(collapsed) }
     val groupName = doc.defaultGroupName()
     val above = current.node.group && current.id in collapsed
-    val canInsert = !state.busy && doc.canInsertAt(active, above)
+    val canInsert = !state.busy && state.hasLayerRoom && doc.canInsertAt(active, above)
     val marked = state.markedLayerIds
     val batch = remember(doc.layers, marked) { doc.markedIndices(marked) }
     val timeline = state.animation.timeline
@@ -261,7 +262,7 @@ internal fun StudioLayerPanel(
     Column(if (popup) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
         PaintingLayerToolbar(
             addEnabled = canInsert,
-            groupEnabled = !state.busy && doc.canGroup(active, batch, above),
+            groupEnabled = !state.busy && state.hasLayerRoom && doc.canGroup(active, batch, above),
             batchDelete = batch.isNotEmpty(),
             onAdd = {
                 if (above) onEdit(LayerEdit.Node(active, NodeAction.AddPaintAbove))
@@ -307,6 +308,14 @@ internal fun StudioLayerPanel(
                 )
             },
         )
+        state.remainingPaintLayers?.let { remaining ->
+            val label = if (remaining == 0) stringResource(Res.string.layer_capacity_full)
+            else stringResource(Res.string.layer_capacity_remaining, remaining)
+            Text(
+                label, Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                fontSize = 11.sp, lineHeight = 15.sp, color = RevoTheme.colors.subText,
+            )
+        }
         Spacer(Modifier.height(4.dp))
         StudioLayerList(
             doc, rows, !state.busy, list, onEdit, Modifier.weight(1f, fill = !popup), batch,
@@ -444,11 +453,11 @@ private fun LayerOptions(
             addFill = { edit(LayerEdit.Node(index, addFill, ink, name)) },
             addFilter = openFilters,
             addStroke = {
-                if (!state.busy && state.document === doc && doc.canInsertAt(index, above)) {
+                if (canInsert && state.document === doc && !state.busy) {
                     edit(LayerEdit.Node(index, addStroke, name = strokeName))
                 }
             },
-            addMask = if (unlocked && layer.supportsTransparencyMask && !layer.node.hasMask) ({
+            addMask = if (state.hasLayerRoom && unlocked && layer.supportsTransparencyMask && !layer.node.hasMask) ({
                 edit(LayerEdit.Node(index, NodeAction.AddMask))
             }) else null,
             addSelectionMask = if (state.canAttachSelection()) ({
@@ -459,7 +468,7 @@ private fun LayerOptions(
             extraTypes = {
                 if (layer.node.paint && !layer.node.maskSelected) {
                     RevoDropdownMenuItem(
-                        clone, enabled = doc.unlocked(doc.parent(index)),
+                        clone, enabled = state.hasLayerRoom && doc.unlocked(doc.parent(index)),
                         onClick = { apply(LayerEdit.Node(index, NodeAction.Clone, name = clone)) },
                     )
                 }
@@ -912,7 +921,7 @@ private fun StudioLayerDetails(
         }
         val maskAction: @Composable () -> Unit = {
             if (layer.supportsTransparencyMask) {
-                PaintingMaskAction(layer.node.hasMask, unlocked) {
+                PaintingMaskAction(layer.node.hasMask, unlocked && (layer.node.hasMask || state.hasLayerRoom)) {
                     if (!state.busy && state.document === doc) {
                         val action = if (layer.node.hasMask) NodeAction.SelectMask else NodeAction.AddMask
                         edit(LayerEdit.Node(index, action))
@@ -950,7 +959,7 @@ private fun StudioLayerDetails(
                 }
             }
             PaintingLayerCopyAndRename(
-                canDuplicate = enabled && doc.unlocked(doc.parent(index)),
+                canDuplicate = enabled && state.canDuplicateLayer(index),
                 canRename = enabled,
                 duplicate = {
                     if (index == doc.active) execute(Command.Duplicate) else action(Command.Duplicate)

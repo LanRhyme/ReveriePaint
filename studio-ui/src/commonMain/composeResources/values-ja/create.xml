@@ -1,0 +1,5 @@
+<resources>
+    <string name="create_dpi_error">DPI は 72 から 1200 までの整数で入力してください</string>
+    <string name="create_size_error">各辺を 8 から 8192 ピクセルまでの整数で入力してください</string>
+    <string name="create_pixel_error">使用できるメモリに収まるよう、より小さいキャンバスを選んでください</string>
+</resources>

@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
+import com.reverie.paint.desktop.core.desktopRasterLimits
 import com.reverie.paint.desktop.files.archiveCodec
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.home.StudioTheme
@@ -41,7 +42,7 @@ fun main(args: Array<String>) {
     // Java2D reads its pipeline flags when AWT initializes, before the first dialog.
     configureDialogRendering(System.getProperties(), SkikoProperties.renderApi)
     val preferences = DesktopPreferences()
-    val state = StudioState().also { preferences.restore(it) }
+    val state = StudioState(desktopRasterLimits).also { preferences.restore(it) }
     installDesktopLanguage(state)
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
     val path = if (args.singleOrNull() == "--windows-launcher") {

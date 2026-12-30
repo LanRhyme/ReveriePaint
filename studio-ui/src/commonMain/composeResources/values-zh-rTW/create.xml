@@ -1,0 +1,5 @@
+<resources>
+    <string name="create_dpi_error">請輸入 72 至 1200 之間的整數 DPI</string>
+    <string name="create_size_error">每邊需為 8 至 8192 像素，像素值必須為整數</string>
+    <string name="create_pixel_error">目前記憶體預算不足，請選擇更小的畫布</string>
+</resources>

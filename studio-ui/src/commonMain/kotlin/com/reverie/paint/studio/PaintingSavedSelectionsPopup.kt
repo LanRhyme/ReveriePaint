@@ -56,6 +56,7 @@ fun PaintingSavedSelectionsPopup(
     onDelete: (id: String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    saveEnabled: Boolean = true,
     textInputGuard: @Composable () -> Unit = {},
 ) {
     var renameId by remember { mutableStateOf<String?>(null) }
@@ -67,7 +68,7 @@ fun PaintingSavedSelectionsPopup(
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SavedSelectionHeader(items.size, onSave, onDismiss)
+        SavedSelectionHeader(items.size, saveEnabled, onSave, onDismiss)
         if (items.isEmpty()) {
             EmptySelectionHistory()
         } else {
@@ -101,19 +102,23 @@ fun PaintingSavedSelectionsPopup(
 }
 
 @Composable
-private fun SavedSelectionHeader(count: Int, onSave: () -> Unit, dismiss: () -> Unit) {
+private fun SavedSelectionHeader(count: Int, saveEnabled: Boolean, onSave: () -> Unit, dismiss: () -> Unit) {
     val colors = RevoTheme.colors
     @Composable
     fun Button(icon: DrawableResource, label: StringResource, save: Boolean, click: () -> Unit) {
         val source = remember { MutableInteractionSource() }
         Box(
             Modifier.size(28.dp).pressScale(source).clip(CircleShape).background(colors.panelHi)
-                .clickable(source, indication = null, role = Role.Button, onClick = click),
+                .clickable(source, indication = null, enabled = !save || saveEnabled, role = Role.Button, onClick = click),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painterResource(icon), stringResource(label), Modifier.size(if (save) 15.dp else 14.dp),
-                tint = if (save) colors.accent else colors.subText,
+                tint = when {
+                    !save -> colors.subText
+                    saveEnabled -> colors.accent
+                    else -> colors.subText.copy(alpha = .45f)
+                },
             )
         }
     }

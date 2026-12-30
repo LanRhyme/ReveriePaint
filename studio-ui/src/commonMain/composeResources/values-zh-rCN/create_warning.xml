@@ -1,10 +1,12 @@
 <resources>
+    <string name="create_over_budget">画布过大</string>
+    <string name="create_layer_budget_hint">纸张、图层组和图层蒙版各占一层</string>
     <string name="create_target_folder_chip">归入画集: %1$s</string>
     <string name="create_target_folder_detach">移出画集</string>
     <string name="create_large_canvas_warning_title">超大画幅性能提示</string>
-    <string name="create_large_canvas_warning_desc">当前画布尺寸较大（单图层约 %1$d MB），大幅缩放或多图层绘制可能消耗较多运存并出现卡顿，建议根据绘制需求合理规划画幅</string>
+    <string name="create_large_canvas_warning_desc">单层铺满画布时，像素数据约占 %1$d MiB。高倍缩放或多图层绘制时可能卡顿</string>
     <string name="create_large_canvas_dialog_title">超大画布创建提醒</string>
-    <string name="create_large_canvas_dialog_desc">当前画幅尺寸为 %1$d × %2$d（单图层约 %3$d MB），在此尺寸下进行高倍缩放或绘制可能占用较多系统运存并产生卡顿，是否确认继续创建？</string>
+    <string name="create_large_canvas_dialog_desc">%1$d × %2$d 画布铺满一层的像素数据约占 %3$d MiB，缩放和绘制时可能卡顿。继续创建吗？</string>
     <string name="create_large_canvas_dialog_continue">继续创建</string>
     <string name="create_large_canvas_dialog_adjust">返回调整</string>
     <string name="create_large_canvas_dialog_dont_remind">不再提醒</string>

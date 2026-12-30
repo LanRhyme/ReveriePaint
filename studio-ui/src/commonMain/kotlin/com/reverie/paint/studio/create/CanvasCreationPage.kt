@@ -61,13 +61,19 @@ fun CanvasCreationPage(
     val width = dimensions?.width ?: 0
     val height = dimensions?.height ?: 0
     val dpi = options.dpi ?: 300
-    val layers = maxLayers(width, height)
+    val layers = if (dimensions == null) 0 else maxLayers(width, height)
+    val warning = when (options.problem) {
+        CreateProblem.Density -> stringResource(Res.string.create_dpi_error)
+        CreateProblem.Dimensions -> stringResource(Res.string.create_size_error)
+        CreateProblem.Pixels -> stringResource(Res.string.create_pixel_error)
+        null -> null
+    }
     val systemList = rememberLazyListState()
     val savedList = rememberLazyListState()
     val scroll = rememberScrollState()
     val valid = area != null && layers > 0 && !state.busy
-    val large = LargeBitmapTilingPolicy.isLargeCanvas(width, height)
-    val layerMb = LargeBitmapTilingPolicy.singleLayerMegabytes(width, height)
+    val large = area != null && LargeBitmapTilingPolicy.isLargeCanvas(width, height)
+    val layerMiB = LargeBitmapTilingPolicy.singleLayerMegabytes(width, height)
     var confirmLarge by remember { mutableStateOf(false) }
     val onCreate = {
         if (valid) {
@@ -76,7 +82,7 @@ fun CanvasCreationPage(
         }
     }
     if (confirmLarge && area != null) {
-        LargeCanvasDialog(width, height, layerMb, onDismiss = { confirmLarge = false }) { dontRemind ->
+        LargeCanvasDialog(width, height, layerMiB, onDismiss = { confirmLarge = false }) { dontRemind ->
             confirmLarge = false
             if (dontRemind) onIgnoreWarning()
             if (valid) create(area, flags, dpi)
@@ -164,15 +170,16 @@ fun CanvasCreationPage(
                     )
                 },
                 inspector = {
-                    PaperCanvasPreview(
+                    if (dimensions != null) PaperCanvasPreview(
                         width, height, layers, { if (it != (width >= height)) options.swap() }, false,
-                        canvasRatioLabel(width, height),
+                        canvasRatioLabel(width, height), lowLayerHint = Res.string.create_layer_budget_hint,
                     )
                     fun mm(px: Int) = formatUnitValue(pxToUnit(px.toDouble(), CanvasUnit.MM, dpi), CanvasUnit.MM)
-                    val convertedHint = if (options.unit == CanvasUnit.PX) {
-                        stringResource(Res.string.create_print_size_format, "${mm(width)} × ${mm(height)} mm")
-                    } else {
-                        stringResource(Res.string.create_pixel_size_format, width, height)
+                    val convertedHint = when {
+                        dimensions == null -> ""
+                        options.unit == CanvasUnit.PX ->
+                            stringResource(Res.string.create_print_size_format, "${mm(width)} × ${mm(height)} mm")
+                        else -> stringResource(Res.string.create_pixel_size_format, width, height)
                     }
                     CompositionLocalProvider(LocalPageDismiss provides overlays) {
                         CanvasDimensionsCard(
@@ -186,18 +193,12 @@ fun CanvasCreationPage(
                         enter = RevoTheme.motion.expandEnter(),
                         exit = RevoTheme.motion.collapseExit(),
                     ) {
-                        CanvasPerformanceWarningBanner(layerMb)
+                        if (area != null) CanvasPerformanceWarningBanner(layerMiB)
                     }
                     canvasOptions(false)
-                    val warning = when (options.problem) {
-                        CreateProblem.Density -> Res.string.create_dpi_error
-                        CreateProblem.Dimensions -> Res.string.create_size_error
-                        CreateProblem.Pixels -> Res.string.create_pixel_error
-                        null -> null
-                    }
-                    if (warning != null) Text(stringResource(warning), color = colors.warning)
                 },
                 actions = {
+                    if (warning != null) Text(warning, color = colors.warning)
                     CreateCanvasActions(
                         onSavePreset = { saving = true }, onCreate = onCreate,
                         enabled = valid, allowSave = presets.size < maxPresets,
@@ -208,7 +209,7 @@ fun CanvasCreationPage(
                 canvasOptions(true)
                 PresetActions(
                     width, height, dpi, layers, large, false,
-                    options::swap, { section = CreateSection.Custom }, onCreate, valid,
+                    options::swap, { section = CreateSection.Custom }, onCreate, valid, error = warning,
                 )
             }
         }

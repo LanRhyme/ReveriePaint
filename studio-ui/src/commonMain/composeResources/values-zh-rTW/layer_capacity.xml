@@ -1,0 +1,4 @@
+<resources>
+    <string name="layer_capacity_remaining">還可新增 %1$d 個繪圖圖層</string>
+    <string name="layer_capacity_full">圖層已滿，紙張、圖層群組和遮色片也會占用名額</string>
+</resources>

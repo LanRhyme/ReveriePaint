@@ -7,6 +7,7 @@ import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.LayerStroke
 import com.reverie.paint.document.NodeAction
+import com.reverie.paint.document.RasterLimits
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -322,6 +323,7 @@ data class StudioDocument(
         } else layer.supportsPixelActions
         target && canEdit(active)
     } == true
+    internal val rasterPlanes get() = layers.size + layers.count { it.node.hasMask }
     val structured get() = layers.any { !it.node.paint || it.node.hasMask }
     val independentFrames get() = layers.all { it.node.independent }
 }
@@ -365,7 +367,7 @@ sealed interface LayerEdit {
 
 /** A host replaces the whole document snapshot only after the engine has accepted an edit. */
 @Stable
-class StudioState {
+class StudioState(internal val rasterLimits: RasterLimits? = null) {
     var layerComps by mutableStateOf(LayerComps())
     var layerCompPreview: ((LayerComp, Int, (ImageBitmap?) -> Unit) -> Unit)? = null
     var exportLayerComps: ((LayerComp?) -> Unit)? = null
@@ -953,6 +955,15 @@ class StudioState {
         }
     val flipbook = FlipbookOptions()
     val animation = StudioAnimationState()
+
+    /** Additional plain paint layers. Hosts without a fixed raster budget leave this unspecified. */
+    val remainingPaintLayers: Int? by derivedStateOf {
+        rasterLimits?.let {
+            val doc = document
+            (it.planeLimit(doc.width, doc.height, animation.timeline) - doc.rasterPlanes).coerceAtLeast(0)
+        }
+    }
+    internal val hasLayerRoom get() = remainingPaintLayers != 0
     val timelapse = StudioTimelapseState()
     var reference by mutableStateOf(ReferenceState())
         private set
@@ -1041,8 +1052,9 @@ class StudioState {
         }
         Command.Cut -> document.editable && document.current?.targetAlphaLocked == false
         Command.Tone -> document.editable
-        Command.Paste -> document.current != null
-        Command.Duplicate -> document.current != null && document.unlocked(document.parent(document.active))
+        Command.AddLayer, Command.ImportLayer -> hasLayerRoom && document.canInsertAt(document.active)
+        Command.Paste -> document.current != null && (hasLayerRoom || document.canPasteInPlace)
+        Command.Duplicate -> canDuplicateLayer(document.active)
         Command.Copy -> document.current?.node?.hasClipboardTarget == true
         Command.OnionSettings, Command.OnionSkin -> if (animation.timeline != null) {
             timelineReady() && animation.onOnionChange != null
@@ -1059,17 +1071,19 @@ class StudioState {
         Command.CycleSelectionSample -> canChangeSelectionOptions
         Command.UndoLassoPoint, Command.CancelLasso -> lasso.active
         Command.FinishLasso -> lasso.count > 0 && !lasso.drawing
-        Command.ExpandSelection, Command.ContractSelection, Command.FeatherSelection, Command.SmoothSelection,
-        Command.SaveSelection -> document.selection != null && !lasso.active
+        Command.ExpandSelection, Command.ContractSelection, Command.FeatherSelection, Command.SmoothSelection ->
+            document.selection != null && !lasso.active
+        Command.SaveSelection -> document.selection != null && !lasso.active && hasSelectionRoom
         Command.AddSelectionMask -> layerShortcutReady() && !lasso.active && !layerSliders.dragging &&
             document.selection != null && canAttachSelection()
         Command.InvertSelection -> document.width > 0 && !lasso.active
         Command.Deselect -> document.selection != null || transformSelectionPending
-        Command.CopySelectionNew -> document.canCopySelectionToNewLayer()
+        Command.CopySelectionNew -> hasLayerRoom && document.canCopySelectionToNewLayer()
         Command.EraseSelection, Command.CutSelectionNew,
         Command.CopySelectionHere, Command.CutSelectionHere ->
             document.selection != null && document.editable && document.current?.node?.maskSelected == false &&
                 document.current?.targetAlphaLocked == false &&
+                (command != Command.CutSelectionNew || hasLayerRoom) &&
                 (command != Command.EraseSelection || document.current?.supportsPaint == true)
         Command.SaveTemplate -> animation.timeline == null && document.layers.isNotEmpty()
         Command.Rasterize -> document.canRasterize(document.active, animation.timeline)

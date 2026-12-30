@@ -9,6 +9,7 @@ import androidx.compose.ui.ImageComposeScene
 import com.reverie.paint.model.CanvasTemplate
 import com.reverie.paint.model.TemplateCatalog
 import com.reverie.paint.studio.create.CanvasCreationPage
+import com.reverie.paint.studio.create.CanvasPresetItem
 import com.reverie.paint.studio.create.TemplateBrowser
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextLayoutResult
@@ -31,6 +32,7 @@ class StudioCreateSceneTest {
 
     private class Editor(
         width: Int = 1320, height: Int = 900, dark: Boolean = false, density: Density = Density(1.5f),
+        presets: List<CanvasPresetItem> = emptyList(), maxLayers: (Int, Int) -> Int = { _, _ -> 20 },
     ) : AutoCloseable {
         var created: Created? = null
         var cancelled = false
@@ -46,7 +48,7 @@ class StudioCreateSceneTest {
         private val scene = ImageComposeScene(width, height, density) {
             RevoTheme(RevoStyle(dark = dark)) {
                 if (visible) CanvasCreationPage(
-                    state, 1600, 1100, emptyList(), {}, 8, { _, _ -> 20 },
+                    state, 1600, 1100, presets, {}, 8, maxLayers,
                     back = { cancelled = true; visible = false },
                     importImage = { importPigment = it },
                     registerBack = { backAction = it },
@@ -75,14 +77,22 @@ class StudioCreateSceneTest {
             }
         }
 
-        private fun find(unmerged: Boolean = false, matches: (SemanticsConfiguration) -> Boolean): SemanticsNode {
+        private fun findOrNull(unmerged: Boolean, matches: (SemanticsConfiguration) -> Boolean): SemanticsNode? {
             fun visit(node: SemanticsNode): SemanticsNode? =
                 if (matches(node.config)) node else node.children.firstNotNullOfOrNull(::visit)
-            return assertNotNull(
-                scene.semanticsOwners.toList().asReversed().firstNotNullOfOrNull {
-                    visit(if (unmerged) it.unmergedRootSemanticsNode else it.rootSemanticsNode)
-                },
-            )
+            return scene.semanticsOwners.toList().asReversed().firstNotNullOfOrNull {
+                visit(if (unmerged) it.unmergedRootSemanticsNode else it.rootSemanticsNode)
+            }
+        }
+
+        private fun find(unmerged: Boolean = false, matches: (SemanticsConfiguration) -> Boolean) =
+            assertNotNull(findOrNull(unmerged, matches))
+
+        fun shows(id: StringResource): Boolean {
+            val label = runBlocking { getString(id) }
+            return findOrNull(unmerged = true) {
+                it.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text == label
+            } != null
         }
 
         fun layout(id: StringResource, vararg args: Any): TextLayoutResult {
@@ -128,6 +138,65 @@ class StudioCreateSceneTest {
         fun inputFocused() = find { SemanticsActions.SetText in it }.config[SemanticsProperties.Focused]
 
         override fun close() = scene.close()
+    }
+
+    @Test fun onlyValidLowLayerCountsShowTheBudgetHintAndInvalidDimensionsCanBeCorrected() {
+        Editor(height = 1350, maxLayers = { w, _ ->
+            when (w) {
+                2048 -> 9
+                4096 -> 1
+                8192 -> 0
+                else -> 10
+            }
+        }).use { ui ->
+            assertFalse(ui.shows(Res.string.create_layer_budget_hint))
+            ui.click(Res.string.create_preset_square_2k)
+            assertTrue(ui.shows(Res.string.create_layer_budget_hint))
+            ui.click(Res.string.create_preset_square_4k)
+            assertTrue(ui.shows(Res.string.create_layer_budget_hint))
+            assertFalse(ui.shows(Res.string.create_layer_warning_low))
+            ui.click("mm")
+            ui.click("600")
+            assertTrue(ui.shows(Res.string.create_pixel_error))
+            assertFalse(ui.shows(Res.string.create_layer_budget_hint))
+            assertTrue(SemanticsProperties.Disabled in ui.named(Res.string.create_title).config)
+            ui.click("PX")
+            ui.click(Res.string.create_preset_square_4k)
+            ui.click("72")
+            ui.click("mm")
+            ui.click("600")
+            assertTrue(ui.shows(Res.string.create_size_error))
+            assertFalse(ui.shows(Res.string.create_pixel_error))
+            assertFalse(ui.shows(Res.string.create_layer_budget_hint))
+            ui.click("72")
+            ui.click(Res.string.create_title)
+            assertEquals(Created(CanvasArea(0, 0, 4096, 4096), false, 72), ui.created)
+        }
+    }
+
+    @Test fun aSavedPresetKeepsItsSizeAcrossBudgetsAndShowsTheSingleLayerEstimateInMebibytes() {
+        val wide = CanvasPresetItem(name = "Panorama", width = 8192, height = 2048, isCustom = true)
+        Editor(660, 1350, presets = listOf(wide), maxLayers = { w, _ -> if (w == wide.width) 0 else 20 }).use { ui ->
+            ui.click(Res.string.create_tab_my_presets)
+            ui.click(wide.name)
+            assertTrue(ui.shows(Res.string.create_over_budget))
+            assertTrue(ui.shows(Res.string.create_pixel_error))
+            assertTrue(SemanticsProperties.Disabled in ui.named(Res.string.create_title).config)
+            ui.click(Res.string.create_adjust)
+            assertTrue(ui.shows(Res.string.create_pixel_error))
+            assertNull(ui.created)
+        }
+        Editor(height = 1350, presets = listOf(wide)).use { ui ->
+            ui.click(Res.string.create_tab_my_presets)
+            ui.click(wide.name)
+            ui.render(24)
+            assertContains(ui.layout(Res.string.create_large_canvas_warning_desc, 64).layoutInput.text.text, "64 MiB")
+            ui.click(Res.string.create_title)
+            ui.render(24)
+            val dialog = ui.layout(Res.string.create_large_canvas_dialog_desc, 8192, 2048, 64)
+            assertContains(dialog.layoutInput.text.text, "64 MiB")
+            assertNull(ui.created)
+        }
     }
 
     @Test fun templateLibraryKeepsSelectionSeparateFromCreationOnNarrowAndWideScreens() {

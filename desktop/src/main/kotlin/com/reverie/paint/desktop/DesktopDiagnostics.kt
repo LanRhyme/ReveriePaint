@@ -64,7 +64,8 @@ internal fun diagnosticReport(state: StudioState, environment: SettingsEnvironme
     if (state.document.width > 0) {
         appendLine("Canvas = ${state.document.width} × ${state.document.height} px")
         appendLine("Layers = ${state.document.layers.size}")
-        appendLine("Plane limit = ${limits.planeLimit(state.document.width, state.document.height)}")
+        appendLine("Plane limit = ${limits.planeLimit(state.document.width, state.document.height, state.animation.timeline)}")
+        state.remainingPaintLayers?.let { appendLine("Additional paint layers = $it") }
     }
     append("Recovery = ${state.autoSaveEnabled}")
 }

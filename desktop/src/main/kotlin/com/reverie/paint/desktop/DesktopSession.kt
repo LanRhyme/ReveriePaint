@@ -1910,7 +1910,7 @@ internal class DesktopSession(
         val original = state.document
         submit(true) {
             val target = original.current
-            val inPlace = original.editable && target != null && !target.alphaLocked && !target.node.maskSelected
+            val inPlace = original.canPasteInPlace
             val info = Core.info()
             val image = try {
                 if (workerDocument == original) clipboard.read() else null

@@ -32,6 +32,7 @@ import com.reverie.paint.model.*
 import com.reverie.paint.studio.PaintNumberField
 import com.reverie.paint.studio.NumberInputSpec
 import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.painterResource
 import top.reverienook.revo.ui.*
@@ -116,6 +117,7 @@ fun PaperCanvasPreview(
     onOrientationChange: (Boolean) -> Unit,
     infinite: Boolean,
     ratioLabel: String,
+    lowLayerHint: StringResource = Res.string.create_layer_warning_low,
 ) {
     val colors = RevoTheme.colors
     Row(
@@ -141,14 +143,17 @@ fun PaperCanvasPreview(
                 "$widthVal × $heightVal px",
                 color = colors.text, fontWeight = FontWeight.Medium, fontSize = 13.sp,
             )
-            CreationLabel(
-                if (infinite) stringResource(Res.string.create_initial_frame)
-                else paintingPlural(Res.plurals.create_max_layers_desc, maxLayers, maxLayers),
-                color = if (!infinite && maxLayers < 10) colors.warning else colors.subText,
-                fontSize = 12.sp,
-            )
-            if (!infinite && maxLayers < 10) {
-                CreationLabel(stringResource(Res.string.create_layer_warning_low), color = colors.warning, fontSize = 11.sp)
+            val limited = !infinite && maxLayers in 1..9
+            if (infinite || maxLayers > 0) {
+                CreationLabel(
+                    if (infinite) stringResource(Res.string.create_initial_frame)
+                    else paintingPlural(Res.plurals.create_max_layers_desc, maxLayers, maxLayers),
+                    color = if (limited) colors.warning else colors.subText,
+                    fontSize = 12.sp,
+                )
+            }
+            if (limited) {
+                CreationLabel(stringResource(lowLayerHint), color = colors.warning, fontSize = 11.sp)
             }
             RevoSegmentedBar(
                 count = 2,
@@ -486,9 +491,12 @@ private fun CanvasPresetCard(
             )
             Spacer(Modifier.height(3.dp))
             CreationLabel(
-                text = if (item.isInfinite) stringResource(Res.string.create_initial_frame)
-                else paintingPlural(Res.plurals.create_preset_stat_format, maxLayers, item.defaultPpi, maxLayers),
-                color = colors.subText,
+                text = when {
+                    item.isInfinite -> stringResource(Res.string.create_initial_frame)
+                    maxLayers <= 0 -> stringResource(Res.string.create_over_budget)
+                    else -> paintingPlural(Res.plurals.create_preset_stat_format, maxLayers, item.defaultPpi, maxLayers)
+                },
+                color = if (!item.isInfinite && maxLayers <= 0) colors.warning else colors.subText,
                 fontSize = 11.sp
             )
         }

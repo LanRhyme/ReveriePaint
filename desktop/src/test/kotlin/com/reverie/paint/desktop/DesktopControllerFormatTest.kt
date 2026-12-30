@@ -4,6 +4,7 @@ package com.reverie.paint.desktop
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowState
+import com.reverie.paint.desktop.core.desktopRasterLimitsFor
 import com.reverie.paint.desktop.files.DocumentFiles
 import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.FileFailure
@@ -20,6 +21,7 @@ import com.reverie.paint.studio.SavedSelectionEdit
 import com.reverie.paint.studio.StudioDocument
 import com.reverie.paint.studio.StudioLayer
 import com.reverie.paint.studio.StudioState
+import com.reverie.paint.studio.create.CanvasCreationOptions
 import com.reverie.paint.studio.resources.*
 import java.awt.EventQueue
 import java.io.File
@@ -31,6 +33,45 @@ import kotlin.io.path.createTempDirectory
 import kotlin.test.*
 
 class DesktopControllerFormatTest {
+    @Test fun oversizedHomePresetsExplainTheLimitWithoutStartingAProject() {
+        val root = createTempDirectory("quick-create-").toFile()
+        val state = StudioState()
+        lateinit var session: DesktopSession
+        try {
+            EventQueue.invokeAndWait {
+                session = DesktopSession(
+                    state, "Layer", "Paper", "Copy", recovery = RecoveryStore(root.resolve("copies")),
+                )
+                val controller = DesktopController(
+                    session, DesktopPreferences(root), WindowState(size = DpSize(1024.dp, 720.dp)),
+                    FileLabels("Open", "Save", "Export", "Untitled", "Recovered", "Reference"),
+                ) {}
+                try {
+                    val small = desktopRasterLimitsFor(256L shl 20, null)
+                    assertTrue(small.planeLimit(2048, 2048) > 0)
+                    controller.createCanvas(2480, 3508, maxLayers = small::planeLimit)
+                    assertEquals(Res.string.create_over_budget, session.error?.title)
+                    assertEquals(Res.string.create_pixel_error, session.error?.description)
+                    session.error = null
+                    val tiny = desktopRasterLimitsFor(64L shl 20, null)
+                    controller.createCanvas(
+                        1920, 1080, CanvasCreationOptions(animation = true), maxLayers = tiny::planeLimit,
+                    )
+                    assertEquals(Res.string.create_pixel_error, session.error?.description)
+                    assertNull(session.pendingCanvas)
+                    assertFalse(state.busy)
+                    assertEquals(0, state.document.width)
+                } finally {
+                    controller.dispose()
+                    session.close()
+                }
+            }
+            assertTrue(session.awaitClosed(20, TimeUnit.SECONDS))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun movieChoicesStaySeparateFromSingleImageFormatsAndKeepDotsInTheSuggestedTitle() {
         val state = StudioState()
         val choices = state.pickerExtensions(Command.Animation)

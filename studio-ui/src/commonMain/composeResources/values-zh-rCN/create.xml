@@ -14,7 +14,7 @@
     <string name="create_dpi">分辨率 (72–1200 DPI)</string>
     <string name="create_dpi_error">请输入 72 至 1200 之间的整数 DPI</string>
     <string name="create_size_error">每边需为 8 至 8192 像素，像素值必须为整数</string>
-    <string name="create_pixel_error">当前内存预算不足，请减小画布尺寸</string>
+    <string name="create_pixel_error">当前内存预算不足，请选择更小的画布</string>
     <string name="create_preview">画布预览</string>
     <string name="create_pixels">%1$d × %2$d 像素</string>
     <string name="create_print">%1$s × %2$s 毫米，%3$d DPI</string>

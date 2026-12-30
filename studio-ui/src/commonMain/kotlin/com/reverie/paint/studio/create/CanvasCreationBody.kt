@@ -59,6 +59,7 @@ fun PresetActions(
     onCustomize: () -> Unit,
     onCreate: () -> Unit,
     enabled: Boolean = true,
+    error: String? = null,
 ) {
     val colors = RevoTheme.colors
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -70,16 +71,19 @@ fun PresetActions(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
+                    if (width > 0 && height > 0) Text(
                         if (infinite) stringResource(Res.string.infinite_canvas_name) else "$width × $height",
                         color = colors.text,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        if (infinite) "$width × $height px"
-                        else paintingPlural(Res.plurals.create_preset_stat_format, maxLayers, ppi, maxLayers),
-                        color = colors.subText,
+                        when {
+                            error != null -> error
+                            infinite -> "$width × $height px"
+                            else -> paintingPlural(Res.plurals.create_preset_stat_format, maxLayers, ppi, maxLayers)
+                        },
+                        color = if (error == null) colors.subText else colors.warning,
                         fontSize = 11.sp,
                     )
                     if (large) {

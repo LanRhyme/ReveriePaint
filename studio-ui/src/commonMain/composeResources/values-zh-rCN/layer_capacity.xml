@@ -1,0 +1,4 @@
+<resources>
+    <string name="layer_capacity_remaining">还可添加 %1$d 个绘画图层</string>
+    <string name="layer_capacity_full">图层已满，纸张、图层组和蒙版也占用名额</string>
+</resources>

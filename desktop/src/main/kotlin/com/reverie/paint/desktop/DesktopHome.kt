@@ -27,6 +27,8 @@ import com.reverie.paint.studio.home.*
 import com.reverie.paint.studio.resources.Res
 import com.reverie.paint.studio.resources.project_default_copy_name
 import com.reverie.paint.studio.resources.create_from_image
+import com.reverie.paint.studio.resources.create_over_budget
+import com.reverie.paint.studio.resources.create_pixel_error
 import com.reverie.paint.studio.resources.gallery_drop_hint
 import com.reverie.paint.studio.resources.stats_storage_unavailable
 import com.reverie.paint.studio.resources.home_palette_color_applied
@@ -216,7 +218,7 @@ internal fun DesktopHome(controller: DesktopController, returning: Boolean, cove
                     artworks, thumbnail, open, create,
                     dashboard = dashboard, registerBack = { controller.dashboardBack = it },
                     selectedHero = hero?.key, onSelectHero = { appearance.homeHeroKey = it },
-                    onQuickCreate = { width, height -> controller.session.create(width, height) },
+                    onQuickCreate = { width, height -> controller.createCanvas(width, height) },
                     onGallery = { controller.tab = 1 }, onSettings = { controller.tab = 2 },
                     statistics = activity,
                     onStatistics = {
@@ -260,9 +262,7 @@ internal fun DesktopHome(controller: DesktopController, returning: Boolean, cove
                         },
                     ),
                     onQuickAnimation = { width, height ->
-                        controller.createCanvas(
-                            width, height, CanvasCreationOptions(animation = true), 300, CanvasEntrance.QuickCreate,
-                        )
+                        controller.createCanvas(width, height, CanvasCreationOptions(animation = true))
                     },
                 )
                 else -> DesktopSettings(controller, artworks, initialPage) { controller.tab = controller.backRootTab }
@@ -342,9 +342,15 @@ private fun artworkPalette(art: HomeArtwork): List<String>? {
     return extractArtworkPalette(image.width, image.height) { x, y -> pixels[x, y].toArgb() }
 }
 
-private fun DesktopController.createCanvas(
-    width: Int, height: Int, options: CanvasCreationOptions, dpi: Int, entrance: CanvasEntrance,
+internal fun DesktopController.createCanvas(
+    width: Int, height: Int, options: CanvasCreationOptions = CanvasCreationOptions(), dpi: Int = 300,
+    entrance: CanvasEntrance = CanvasEntrance.QuickCreate, maxLayers: (Int, Int) -> Int = ::maxCanvasLayers,
 ) {
+    // Home shortcuts skip the size editor. Reject before starting the loading animation or touching the document.
+    if (maxLayers(width, height) <= 0) {
+        session.error = SessionError(Res.string.create_over_budget, description = Res.string.create_pixel_error)
+        return
+    }
     session.create(
         width, height, options.transparent, dpi, options.pigmentMixing, entrance, animation = options.animation,
     ) {

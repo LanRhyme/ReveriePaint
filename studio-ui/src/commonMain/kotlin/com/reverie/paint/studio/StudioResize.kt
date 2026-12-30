@@ -73,8 +73,7 @@ internal class ResizeOptions(
     fun plan(
         limits: RasterLimits, document: StudioDocument, selectionCount: Int, timeline: RasterTimeline?,
     ): Resize? {
-        val planes = document.layers.size + document.layers.count { it.node.hasMask }
-        return plan(limits, planes, selectionCount, timeline)
+        return plan(limits, document.rasterPlanes, selectionCount, timeline)
     }
 
     private fun plan(limits: RasterLimits, planes: Int, selectionCount: Int, timeline: RasterTimeline?): Resize? {

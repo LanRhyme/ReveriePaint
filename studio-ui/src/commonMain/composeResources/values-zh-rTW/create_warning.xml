@@ -1,8 +1,10 @@
 <resources>
+    <string name="create_over_budget">畫布過大</string>
+    <string name="create_layer_budget_hint">紙張、圖層群組和圖層遮色片各占一層</string>
     <string name="create_large_canvas_warning_title">超大畫幅效能提示</string>
-    <string name="create_large_canvas_warning_desc">當前畫布尺寸較大（單圖層約 %1$d MB），大幅縮放或多圖層繪製可能消耗較多運存並出現卡頓，建議根據繪製需求合理規劃畫幅</string>
+    <string name="create_large_canvas_warning_desc">單層鋪滿畫布時，像素資料約占 %1$d MiB。高倍率縮放或多圖層繪製時可能卡頓</string>
     <string name="create_large_canvas_dialog_title">超大畫布建立提醒</string>
-    <string name="create_large_canvas_dialog_desc">當前畫幅尺寸為 %1$d × %2$d（單圖層約 %3$d MB），在此尺寸下進行高倍縮放或繪製可能佔用較多系統運存併產生卡頓，是否確認繼續建立？</string>
+    <string name="create_large_canvas_dialog_desc">%1$d × %2$d 畫布鋪滿一層的像素資料約占 %3$d MiB，縮放和繪製時可能卡頓。要繼續建立嗎？</string>
     <string name="create_large_canvas_dialog_continue">繼續建立</string>
     <string name="create_large_canvas_dialog_adjust">返回調整</string>
     <string name="create_large_canvas_dialog_dont_remind">不再提醒</string>

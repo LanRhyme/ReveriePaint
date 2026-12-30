@@ -1,8 +1,10 @@
 <resources>
+    <string name="create_over_budget">サイズ超過</string>
+    <string name="create_layer_budget_hint">用紙、グループ、レイヤーマスクもそれぞれ 1 枚に数えます</string>
     <string name="create_large_canvas_warning_title">特大キャンバスのパフォーマンス警告</string>
-    <string name="create_large_canvas_warning_desc">現在のキャンバスサイズは大きく（1レイヤーあたり約 %1$d MB）、大幅なズームや多数のレイヤーでの描画はメモリを大量に消費し、動作が重くなる可能性があります。制作内容に合わせて適切なキャンバスサイズを設定することをお勧めします</string>
+    <string name="create_large_canvas_warning_desc">全面に描いたレイヤー 1 枚の画素データは約 %1$d MiB です。高倍率のズームや多数のレイヤーでの描画が重くなる場合があります</string>
     <string name="create_large_canvas_dialog_title">特大キャンバス作成の確認</string>
-    <string name="create_large_canvas_dialog_desc">現在のキャンバスサイズは %1$d × %2$d（1レイヤーあたり約 %3$d MB）です。このサイズでの高倍率ズームや描画はシステムメモリを大量に消費し、遅延が発生する可能性があります。作成を続行しますか？</string>
+    <string name="create_large_canvas_dialog_desc">%1$d × %2$d の全面に描いたレイヤー 1 枚の画素データは約 %3$d MiB です。ズームや描画が重くなる場合があります。作成しますか？</string>
     <string name="create_large_canvas_dialog_continue">作成を続行</string>
     <string name="create_large_canvas_dialog_adjust">調整</string>
     <string name="create_large_canvas_dialog_dont_remind">今後表示しない</string>

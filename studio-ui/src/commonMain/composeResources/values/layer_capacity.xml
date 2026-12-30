@@ -1,0 +1,4 @@
+<resources>
+    <string name="layer_capacity_remaining">Available layer slots · %1$d</string>
+    <string name="layer_capacity_full">No layer slots left. Paper, groups and masks also use slots.</string>
+</resources>

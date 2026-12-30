@@ -138,23 +138,28 @@ data class RasterLimits(
     /** Match the editor's resident planes. Each track already owns one plane, even before its first key. */
     fun fitsDocument(
         width: Int, height: Int, planes: Int, selectionCount: Int = 0, timeline: RasterTimeline? = null,
+        extraKeys: Long = 0L,
     ): Boolean {
         if (!fits(width, height, planes) || !fitsSelections(width, height, selectionCount)) return false
-        if (timeline == null) return true
-        // Other keys stay resident, but use neither layer slots nor simultaneous transfer buffers.
-        var slots = maxTotalPixels / (width.toLong() * height) - planes
-        for (track in timeline.tracks) {
-            val keys = track.frames.size
-            if (keys == 0 || keys - 1 > slots) return false
-            slots -= keys - 1
-        }
-        return true
+        return extraKeys >= 0 && extraKeys <= slotsAfterKeys(width, height, timeline).toLong() - planes
     }
 
-    fun planeLimit(width: Int, height: Int): Int {
+    // One frame per track is already included in its layer. Other keys stay resident,
+    // but use neither layer slots nor simultaneous transfer buffers.
+    private fun slotsAfterKeys(width: Int, height: Int, timeline: RasterTimeline?): Int {
+        var slots = (maxTotalPixels / (width.toLong() * height)).toInt()
+        if (timeline != null) for (track in timeline.tracks) {
+            val keys = track.frames.size
+            if (keys == 0 || keys - 1 > slots) return 0
+            slots -= keys - 1
+        }
+        return slots
+    }
+
+    fun planeLimit(width: Int, height: Int, timeline: RasterTimeline? = null): Int {
         if (width !in 1..maxSide || height !in 1..maxSide) return 0
         var lower = 0
-        var upper = maxLayers
+        var upper = minOf(maxLayers, slotsAfterKeys(width, height, timeline))
         while (lower < upper) {
             val count = upper - (upper - lower) / 2
             if (fits(width, height, count)) lower = count else upper = count - 1

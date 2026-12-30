@@ -1,0 +1,4 @@
+<resources>
+    <string name="layer_capacity_remaining">追加できる描画レイヤーはあと %1$d 枚</string>
+    <string name="layer_capacity_full">上限に達しました。用紙、グループ、マスクも数に含まれます</string>
+</resources>

@@ -1,10 +1,12 @@
 <resources>
+    <string name="create_over_budget">Canvas too large</string>
+    <string name="create_layer_budget_hint">Paper, groups and layer masks each count as one layer.</string>
     <string name="create_target_folder_chip">In Stack: %1$s</string>
     <string name="create_target_folder_detach">Detach from Stack</string>
     <string name="create_large_canvas_warning_title">Large Canvas Warning</string>
-    <string name="create_large_canvas_warning_desc">Current canvas is large (~%1$d MB per layer). Deep zooming or multiple layers may consume substantial RAM and cause stutter. Please plan dimensions according to device performance</string>
+    <string name="create_large_canvas_warning_desc">A full layer uses about %1$d MiB of pixel data. Zooming or painting on many layers may slow down.</string>
     <string name="create_large_canvas_dialog_title">Create Large Canvas</string>
-    <string name="create_large_canvas_dialog_desc">Canvas dimension is %1$d × %2$d (~%3$d MB per layer). Drawing and zooming at this size may consume heavy RAM and cause frame drops. Continue creating?</string>
+    <string name="create_large_canvas_dialog_desc">At %1$d × %2$d, each full layer holds about %3$d MiB of pixel data. Zooming and painting may slow down. Create this canvas?</string>
     <string name="create_large_canvas_dialog_continue">Continue</string>
     <string name="create_large_canvas_dialog_adjust">Adjust</string>
     <string name="create_large_canvas_dialog_dont_remind">Don\'t remind again</string>

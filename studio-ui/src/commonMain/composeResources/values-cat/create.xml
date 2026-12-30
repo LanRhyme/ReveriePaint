@@ -1,0 +1,5 @@
+<resources>
+    <string name="create_dpi_error">请输入 72 至 1200 之间的整数 DPI 喵</string>
+    <string name="create_size_error">每边要有 8 至 8192 像素，像素值要用整数喵</string>
+    <string name="create_pixel_error">内存预算不够啦，选一张小一点的画布喵</string>
+</resources>
