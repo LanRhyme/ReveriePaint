@@ -21,7 +21,7 @@
 | 画廊单项与画集 | A ui/home/HomePage，S home/GalleryItemMenu、GalleryFolders、GalleryDrag、GalleryCardTilt、GalleryCardMotion，D DesktopGalleryFiles、DesktopGalleryFolders | 右键或长按、打开、改名、建立副本、移动、拖入画集、封面、详情与复制路径。S GalleryFolderTransition 共享画集转场。从卡片或菜单打开画集保留搜索，返回先退出搜索，再退出画集。切往设置再回来保留滚动位置 | 桌面画集为虚拟组织，移除只改索引。作品改名时异步检查文件名和磁盘冲突，检查中或报错时禁用确认，提交时复查。改名和副本实际写入磁盘。Android 另有长按确认删除、回放和 3D 画册 | DesktopGalleryFilesTest、GalleryFolderFeedbackSceneTest。搜索后进入画集，验证两次返回。预检后创建同名文件，再提交改名，核对原件与同名文件。画集改名后重启核对封面，移除作品后核对原文件 |
 | 画廊批量操作 | A ui/home/HomePage 的 onShare、core/PaintViewModelProjects.shareProjectFiles，S home/GalleryPage、GalleryFolderActions | GallerySelectionActions。全选、滑选、移动、建立副本、移除。Ctrl 单击增减、Shift 连选，可组合追加。选择模式下支持鼠标、手指或笔滑选 | Android 分享选中的原文件。桌面用「复制文件」把原文件列表交给系统剪贴板。混选时复制与副本仅处理显式选中的作品，不展开画集；仅选画集时禁用这两项 | 选两项跨目录复制，核对文件管理器粘贴、混选过滤、过期文件和剪贴板不可用 |
 | 新建与尺寸 | A ui/create/CreatePage，D DesktopHome.CreateProjectPage，S create/CanvasCreationPage | CanvasCreateHeader、CanvasCreationTabs、CanvasCreationBody、CanvasDimensionsCard、纸张预览、单位与 DPI、方向切换、存取预设及大图提醒。切换尺寸预设保留物理单位，显示值舍入不改变底层尺寸 | 桌面普通画布边长至多 8192，总像素不超过 16,777,216，可存 64 个预设。窄窗下按钮可从自定义回预设，Esc 逐级关闭数字输入、预设弹窗或模板操作，再返回上一级 | 调整尺寸，依次用 Esc 关输入浮窗、回预设、退出。保存及删除预设弹窗分别取消 |
-| 新建选项与图像 | A ui/create/CreatePage，D DesktopHome.createCanvas、finishCreating，S create/CanvasOptions | 颜料混合、动画开关、按图像初始化。导入只继承真实混色选项。桌面另有透明底。新建动画直接打开时间轴 | Android 可选无限画布和协作建房。桌面支持 PNG、JPEG 和桌面版导出的 WebP、TIFF，作为无原保存目标的新文档打开 | 透明与不透明动画各建一份，看底纸固定。从图像新建后确认保存不覆盖原图 |
+| 新建选项与图像 | A ui/create/CreatePage，D DesktopHome.createCanvas、finishCreating，S create/CanvasOptions | 颜料混合、动画开关、按图像初始化。导入只继承真实混色选项。桌面另有透明底。新建动画直接打开时间轴 | Android 可选无限画布和协作建房。桌面支持 PNG、JPEG、静态 WebP 和桌面版导出的 TIFF，作为无原保存目标的新文档打开 | 透明与不透明动画各建一份，看底纸固定。从图像新建后确认保存不覆盖原图 |
 | 模板 | A ui/create/TemplateComponents，S create/TemplateBrowser，D DesktopTemplates、DesktopTemplateStore | 搜索、分类、批量选择与编辑、导入、按模板创建，导入完成后用 RevoSnackbarHost 显示实际名称或失败提示。从画布保存模板成功后显示提示 | Android 走系统分享。桌面导出到所选目录，使用自身模板库和可读取格式 | DesktopTemplateStoreTest、DesktopSessionTest。保留搜索词导入不匹配的模板，核对提示和清空搜索后的名称。取消、失败及保存成功分别检查 |
 
 ## 三种布局、面板和工具
@@ -92,12 +92,12 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 
 | 场景 | Android 行为 | 桌面实际路径与差异 | 回归入口与建议验证 |
 |---|---|---|---|
-| 打开作品、从图像新建 | A core/PaintViewModelProjects.loadProject 识别 REVP、KRA、PSD 等，参考图随本地路径绑定 | S PaintingToolbar、D DesktopController.open、DesktopSession.open、files/DocumentFiles.load。支持 ORA、REVP、PNG、JPEG、桌面版导出的 WebP、TIFF 和限定 PSD，先解码再安装。只有可安全写回的工程获得保存目标。图像或模板新建独立文稿 | files/DocumentFilesTest、DesktopSessionTest。打开损坏文件后核对原文稿，打开图片保存时检查原文件未变 |
+| 打开作品、从图像新建 | A core/PaintViewModelProjects.loadProject 识别 REVP、KRA、PSD 等，参考图随本地路径绑定 | S PaintingToolbar、D DesktopController.open、DesktopSession.open、files/DocumentFiles.load。支持 ORA、REVP、PNG、JPEG、静态 WebP、桌面版导出的 TIFF 和限定 PSD，先解码再安装。只有可安全写回的工程获得保存目标。图像或模板新建独立文稿 | files/DocumentFilesTest、DesktopSessionTest。打开损坏文件后核对原文稿，打开图片保存时检查原文件未变 |
 | 画布导入图像 | A core/ImageImportHelper 接系统图像入口 | S StudioGear、D Main 的 ImportLayerDialog、DesktopSession.importLayer。PNG、JPEG 及桌面导出的 WebP、TIFF 可按画布适配或裁切，保留当前文稿目标 | DesktopSessionTest.importLayerFitsOrClipsWithoutChangingTheSaveTarget，核对导入、撤销和保存 |
 | 保存、另存为 | A core/PaintViewModelProjects.saveProject 写 REVP，检查空间并记录失败阶段 | D DesktopController.save、DesktopSession.save、files/ProjectArchive。静态 REVP 可写扁平绘画、滤镜和填充层。普通绘画、纯色和已绘制填充层可各带一个直属透明度蒙版，要求不透明灰阶且扩边底色能还原，单像素限黑白。组、克隆层、不可保真的蒙版或图案须另存 ORA。Android 原档只读，桌面自产工程通过校验后可原位保存。导入源、恢复源及模板源受保护 | files/DocumentFilesTest、files/AuthorMetadataTest、files/RevpMaskImportTest、files/RevpMaskExportTest。核对另存、覆盖、外部修改和失败后原件字节。Android 真机交叉重开待验 |
 | 未保存就返回或退出 | A ui/painting/PaintingPage、core/PaintViewModelProjects 在离开时处理保存或放弃 | D DesktopController.guard、Main 的 SavePrompt。等待工作线程收尾，改动后提示，关闭返回提示时先保存再回主页，保存失败留在画布 | DesktopSessionTest。抬笔即退出、取消另存、模拟无权限、确认失败后仍可另存 |
 | 自动保存与恢复 | A core/PaintViewModelAutoSaveTimer 按间隔、笔画量和空闲时长触发，AutoSaveHistoryManager 管历史，ui/dialog 下有崩溃恢复与最近快照，可还原原作或副本 | D DesktopSession.checkpoint、files/RecoveryStore、RecoveryDialog。每分钟检查，避开进行中的笔画，按会话持锁写 ORA。启动时提示最近的非空遗留草稿。画廊历史可恢复为独立文稿或确认删除。当前画布的快照按生成次序倒排，可另存为新 ORA 加入画廊并打开。暂不支持覆盖原作或查看其他活跃会话的历史 | files/RecoveryStoreTest、DesktopSessionTest。双会话隔离、旧副本被替换、恢复另存失败后核对副本仍在 |
-| 静态导出 | A ui/painting/ExportTabPage、core/PaintViewModelProjects.exportDocument 支持图片、工程、KRA 和系统图库。无限画布有区域导出 | S StudioGear、D files/DocumentFiles.export、PsdExport。文件选择器输出 PNG、JPEG、WebP、TIFF 及限定 PSD，导出不更新文稿目标或清除未保存标记。PSD 拒绝非空目标和不支持的结构。WebP 读回仅支持单块 VP8L，TIFF 读回仅支持共用写入器的单页未压缩 RGBA8 布局 | files/FlatExportTest、PsdExportTest、ImageDpiTest。核对透明、白底、DPI、作者和导出后退出提示 |
+| 静态导出 | A ui/painting/ExportTabPage、core/PaintViewModelProjects.exportDocument 支持图片、工程、KRA 和系统图库。无限画布有区域导出 | S StudioGear、D files/DocumentFiles.export、PsdExport。文件选择器输出 PNG、JPEG、WebP、TIFF 及限定 PSD，导出不更新文稿目标或清除未保存标记。PSD 拒绝非空目标和不支持的结构。WebP 支持静态 VP8、VP8L 和 VP8X，TIFF 读回仅支持共用写入器的单页未压缩 RGBA8 布局 | files/FlatExportTest、PsdExportTest、ImageDpiTest。核对透明、白底、DPI、作者和导出后退出提示 |
 | 动画导出 | A core/PaintViewModelAnimationExport 支持 GIF、PNG 序列、MP4、动画 WebP 及更多参数 | D DesktopController.exportFrames、files/AnimationFiles。逐帧输出白底 GIF 或透明 PNG ZIP。GIF 长边至多 1280，序列保留原尺寸和播放次序 | files/AnimationFilesTest。对照正向、往返、底纸与透明，读回帧序及时间 |
 | 本地备份 | A core/backup/LocalBackupEngine 与画布快照分开 | D DesktopLocalBackups、DesktopSettingsBackup 的 revpbak 备份偏好、色板和快捷键等，不含作品原文件 | DesktopLocalBackupsTest、DesktopSettingsBackupTest。选择部分类别还原，独立验证作品仍可打开 |
 
@@ -1903,6 +1903,13 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 - 首轮 Linux 桌面测试遇到磁盘空间不足，41 项受影响。将测试临时目录移到内存盘。共享界面猫语复数文案测试漏传第三个参数，补了快照数、容量和占用大小的断言。重跑时重新编译 Kotlin 测试代码以处理增量编译错误。仓库构建配置未改动。
 - 使用默认版 RevoUI。Linux 桌面 1,243 项、共享界面 1,029 项、工作区 53 项、文档 363 项通过。Android 共享宿主 660 项、应用 2,975 项通过，应用另跳过 33 项。两种 Android ABI 的 JNI 和原生依赖符号检查通过。Wine64 在 c7c51f4a5 上运行桌面 1,243 项，1,238 项通过，5 项因符号链接条件跳过。此后另跑共享界面相关测试 48 项全部通过。
 - 本机离线对照页 `/workspace/scratch/kmp7319/ReveriePaint-Desktop-Review.html` 包含 14 个场景、两个运行环境共 28 组实窗对照，已检查滑动分隔线、差异图和窄屏操作。对照来自桌面各次运行，Android 侧依据主分支代码，仍需同尺寸真机画面。`/workspace/scratch/kmp7319/cae0de4d3/Desktop-Regression.zip` 内 1,026 项 SHA-256 校验通过，initial 目录保留首轮失败记录。
+
+### 静态图片导入、橡皮素材与滤镜输入（ae3c1d210、d319da7a5、420570714）
+
+- 作品、图层、画廊和模板支持单帧 VP8、VP8L、VP8X。笔刷与作品共用 WebpReader 的容器校验和方向解析。仅查画廊尺寸时跳过压缩像素。需要解码时用同一份输入字节完成校验和解码，拒绝动画、帧尺寸冲突、额外帧和截断文件。参考图、壁纸、取色板和笔刷图标复用静态图片读取入口。TIFF 仍限桌面写入器的单页格式。
+- 950 × 620 窗口打开 720 × 480 的 ORA，经文件选择器导入有损 WebP 图层，原图 260 × 180，独立透明通道，EXIF 方向 6。预览及导入结果为 180 × 260。分别在 Linux Xvfb、Wine64 中撤销、重做、保存、退出、重开。独立解包核对 Turn 层居中，46,691 个非透明像素，整块 RGBA 与源图校正方向后相同。原 Ink、Paper 层和输入文件保持不变。仅预览的早期探测停在模态窗口，完整操作复测正常退出。
+- 工作台与文件入口共用 canEditRasterSurface 判断。测试模拟 Krita 可用时的内置橡皮，验证纹理与笔尖真实入库，切换工具或预设后不回写当前工具。滤镜滑轨在点按释放或开始拖动时改值，切换参数取消旧手势。尚未加载真实 Krita 引擎。
+- Linux 桌面 333 项、共享界面 30 项通过。Wine64 用 Windows JVM 和 x64 DLL 运行同一批，362 项通过，DesktopReferenceStoreTest 有 1 项因符号链接不可用跳过。Wine64 的 JDK 字体路径有 JNI 检查警告。Android 编译、架构和翻译检查通过。记录 `/workspace/scratch/kmp7319/420570714/WebP-Brush-Filter-Checks.zip`，67 项校验通过。
 
 ### 仍需对齐的主分支流程
 
