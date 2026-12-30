@@ -12,7 +12,10 @@ internal fun writeKraTiles(
     if (device == KraDevice.Paint) {
         writeTiles(output, width, height, device, 0) { pixels[it] }
     } else {
-        writeTiles(output, width, height, device, 255) { pixels[it].maskCoverage() }
+        writeTiles(output, width, height, device, 255) {
+            val argb = pixels[it]
+            maskCoverage(argb ushr 16 and 255, argb ushr 8 and 255, argb and 255, argb ushr 24)
+        }
     }
 }
 
@@ -71,10 +74,4 @@ private inline fun writeTiles(
         output.write("$left,$top,LZF,${tile.size}\n".encodeToByteArray())
         output.write(tile)
     }
-}
-
-// Match PixelAlpha::maskValueFromQColor, including the rounding before applying alpha.
-private fun Int.maskCoverage(): Int {
-    val gray = ((this ushr 16 and 255) * 30 + (this ushr 8 and 255) * 59 + (this and 255) * 11 + 50) / 100
-    return (gray * (this ushr 24) + 127) / 255
 }

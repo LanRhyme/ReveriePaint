@@ -336,6 +336,13 @@ class DocumentFilesTest {
             val path = "layer_002.png"
             unsafe.archive(*(native - path).toList().toTypedArray())
             assertReject(unsafe)
+            // Even full-size RGBA with desktop metadata needs a copy if normalization loses samples.
+            unsafe.archive(*(native + (path to png(2, 1, red))).toList().toTypedArray())
+            assertSaveProtected(unsafe)
+            assertFalse(DocumentFiles.open(unsafe))
+            val normalized = IntArray(2).also { assertTrue(Core.readLayer(0, it, mask = true)) }
+            assertContentEquals(IntArray(2) { 0xff4d4d4d.toInt() }, normalized)
+            assertSaveProtected(unsafe)
             // An Android sentinel in an otherwise desktop-shaped archive can be imported only as a copy.
             unsafe.archive(*(native + (path to png(1, 1, 0))).toList().toTypedArray())
             assertSaveProtected(unsafe)

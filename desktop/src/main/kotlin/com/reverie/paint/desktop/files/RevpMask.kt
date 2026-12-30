@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop.files
 
+import com.reverie.paint.document.maskCoverage
 import javax.imageio.stream.ImageInputStream
 
 internal class RevpMask(val pixels: IntArray, val defaultBlack: Boolean, val replaceable: Boolean)
@@ -24,7 +25,7 @@ internal fun checkRevpMask(pixels: IntArray, defaultBlack: Boolean) {
 /** Android's LayerPixelLoader restores an A8 device. The PNG also determines coverage outside the canvas. */
 internal fun ImageInputStream.readRevpMask(width: Int, height: Int): RevpMask {
     checkCanvas(width, height)
-    val replaceable = checkPng(width, height)
+    var replaceable = checkPng(width, height)
     // Inspect the source layout before ImageIO can expand a palette or a low-bit-depth sample.
     seek(16) // PNG signature, IHDR length and tag
     val w = readInt()
@@ -35,6 +36,7 @@ internal fun ImageInputStream.readRevpMask(width: Int, height: Int): RevpMask {
     val channels = when (readUnsignedByte()) {
         0 -> 1
         2 -> 3
+        4 -> 2
         6 -> 4
         else -> fail(FileError.FEATURES)
     }
@@ -58,29 +60,45 @@ internal fun ImageInputStream.readRevpMask(width: Int, height: Int): RevpMask {
     // Read raw samples. Converting a grayscale raster through getRGB changes coverage (128 becomes 188).
     val row = IntArray(w * channels)
     val pixels = IntArray(width * height)
-    var defaultBlack = false
+    val hasAlpha = channels == 2 || channels == 4
+    var left = w
+    var right = 0
+    var top = h
+    var bottom = 0
+    var whiteCount = 0
     for (y in 0 until h) {
         raster.getPixels(0, y, w, 1, row)
         for (x in 0 until w) {
             val i = x * channels
-            val alpha = if (channels == 4) row[i + 3] else 255
-            if (constant && alpha == 0) {
-                pixels.fill(-1)
-                return RevpMask(pixels, defaultBlack = false, replaceable = false)
+            val alpha = if (hasAlpha) row[i + channels - 1] else 255
+            val red = row[i]
+            val green = if (channels >= 3) row[i + 1] else red
+            val blue = if (channels >= 3) row[i + 2] else red
+            val gray = if (alpha == 255 && red == green && green == blue) red else {
+                // A normalized copy cannot reproduce the original PNG samples.
+                replaceable = false
+                maskCoverage(red, green, blue, alpha)
             }
-            val gray = row[i]
-            supported(alpha == 255 && (channels == 1 || gray == row[i + 1] && gray == row[i + 2]))
-            val pixel = 0xff000000.toInt() or (gray * 0x010101)
             if (constant) {
-                // A one-pixel PNG sets the device default itself. Desktop can represent only black or white.
-                supported(gray == 0 || gray == 255)
-                pixels.fill(pixel)
-                return RevpMask(pixels, defaultBlack = gray == 0, replaceable = replaceable)
+                // Transparent 1x1 is Android's white sentinel. Other constants set the device default.
+                val value = if (alpha == 0) 255 else gray
+                supported(value == 0 || value == 255)
+                pixels.fill(if (value == 0) 0xff000000.toInt() else -1)
+                return RevpMask(pixels, defaultBlack = value == 0, replaceable = replaceable)
             }
-            pixels[y * w + x] = pixel
-            // The native loader clears to black and restores a white default only for an all-white image.
-            if (gray != 255) defaultBlack = true
+            pixels[y * w + x] = 0xff000000.toInt() or (gray * 0x010101)
+            if (alpha != 0) {
+                left = minOf(left, x)
+                right = maxOf(right, x + 1)
+                top = minOf(top, y)
+                bottom = y + 1
+            }
+            if (gray == 255) whiteCount++
         }
     }
-    return RevpMask(pixels, defaultBlack, replaceable)
+    // Android checks only the nontransparent bounding box. A transparent hole counts as black,
+    // but transparent margins around a solid white rectangle become white with the device default.
+    val allWhite = whiteCount > 0 && whiteCount == (right - left) * (bottom - top)
+    if (allWhite && whiteCount < pixels.size) pixels.fill(-1)
+    return RevpMask(pixels, defaultBlack = !allWhite, replaceable = replaceable)
 }

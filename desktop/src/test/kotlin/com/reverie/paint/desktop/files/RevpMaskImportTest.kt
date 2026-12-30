@@ -4,7 +4,11 @@ package com.reverie.paint.desktop.files
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.NodeAction
+import java.awt.Transparency
+import java.awt.color.ColorSpace
 import java.awt.image.BufferedImage
+import java.awt.image.ComponentColorModel
+import java.awt.image.DataBuffer
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.zip.ZipEntry
@@ -146,7 +150,10 @@ class RevpMaskImportTest {
     }
 
     @Test fun fullWhiteAndSinglePixelSentinelsRestoreTheNativePaddingDefault() {
-        for ((data, value) in listOf(png(-1, -1, -1) to -1, png(0) to -1, png(black) to black)) {
+        for ((data, value) in listOf(
+            png(-1, -1, -1) to -1, png(0) to -1, png(black) to black,
+            png(0, -1, 0) to -1, png(0, 0, 0) to black, png(0x01000000) to black,
+        )) {
             archive(data, selected = 1)
             assertFalse(DocumentFiles.open(file))
             val node = Core.info().layers[1].node
@@ -160,6 +167,47 @@ class RevpMaskImportTest {
         }
     }
 
+    @Test fun coloredAndTranslucentSamplesBecomeCoverageInEditableCopiesOnly() {
+        archive(png(black, red, 0x80808080.toInt()))
+        val original = file.readBytes()
+        val expected = intArrayOf(black, 0xff4d4d4d.toInt(), 0xff404040.toInt())
+        assertFalse(DocumentFiles.open(file))
+        assertContentEquals(expected, pixels(1, mask = true))
+        assertEquals(0x4dff0000, Core.pick(1, 0))
+        assertEquals(0x40ff0000, Core.pick(2, 0))
+        for (extension in listOf("revp", "ora")) {
+            val copy = directory.resolve("copy.$extension")
+            DocumentFiles.save(copy)
+            assertTrue(Core.newDocument(1, 1))
+            assertTrue(DocumentFiles.open(copy))
+            assertTrue(Core.info().layers[1].node.maskSelected)
+            assertContentEquals(expected, pixels(1, mask = true))
+            assertContentEquals(intArrayOf(blue, red, red), pixels(1))
+            assertEquals(FileError.SAVE_COPY, assertFailsWith<FileFailure> { DocumentFiles.save(file) }.issue)
+            assertContentEquals(original, file.readBytes())
+        }
+    }
+
+    @Test fun grayAlphaUsesRawCoverageAndTransparentHolesKeepBlackPadding() {
+        val model = ComponentColorModel(
+            ColorSpace.getInstance(ColorSpace.CS_GRAY), true, false, Transparency.TRANSLUCENT, DataBuffer.TYPE_BYTE,
+        )
+        val raster = model.createCompatibleWritableRaster(3, 1)
+        raster.setPixels(0, 0, 3, 1, intArrayOf(128, 128, 128, 255, 255, 0))
+        val image = BufferedImage(model, raster, false, null)
+        archive(ByteArrayOutputStream().apply { assertTrue(ImageIO.write(image, "png", this)) }.toByteArray())
+        assertFalse(DocumentFiles.open(file))
+        assertContentEquals(intArrayOf(0xff404040.toInt(), gray, black), pixels(1, mask = true))
+
+        archive(png(-1, 0, -1))
+        assertFalse(DocumentFiles.open(file))
+        assertTrue(Core.info().layers[1].node.maskDefaultBlack)
+        assertTrue(Core.resizeCanvas(5, 1, 1, 0))
+        val expanded = IntArray(5)
+        assertTrue(Core.readLayer(1, expanded, mask = true))
+        assertContentEquals(intArrayOf(black, -1, black, -1, black), expanded)
+    }
+
     @Test fun malformedAndUnsupportedMaskImagesLeaveTheLiveDocumentAndFileUntouched() {
         assertTrue(Core.newDocument(2, 2, 0))
         assertTrue(Core.fill(0, 0, red))
@@ -167,7 +215,7 @@ class RevpMaskImportTest {
         val image = png(black, gray, -1)
         for (bad in listOf(
             null, image.copyOf(image.size - 8), png(black, -1), png(-1, -1, -1, -1),
-            png(gray), png(0x80808080.toInt(), -1, -1), png(black, red, -1),
+            png(gray), png(0x80ffffff.toInt()), png(black, red, -1, type = BufferedImage.TYPE_BYTE_INDEXED),
         )) {
             archive(bad)
             val original = file.readBytes()
