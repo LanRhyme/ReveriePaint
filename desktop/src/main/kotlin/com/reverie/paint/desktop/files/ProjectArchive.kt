@@ -146,7 +146,7 @@ private class LayerReader(private val zip: ZipFile, private val format: RasterFo
 
     /** With no transfer target, verify that replacing an existing archive will not destroy unreadable data. */
     fun read(target: ProjectTransfer?): Boolean {
-        val selections = project.selectionSlots
+        val selections = project.selectionSources
         checkCanvas(width, height, project.document.planeCount, if (target == null) 0 else selections.size)
         var writable = project.editable
         if (project.syntheticPaper) {
@@ -225,13 +225,18 @@ private class LayerReader(private val zip: ZipFile, private val format: RasterFo
             }
         }
         // Decode even on overwrite. Corrupt or empty masks must never be replaced silently.
-        for ((index, slot) in selections.withIndex()) {
-            layerInput(selectionPath(index)).use { input ->
-                writable = input.checkPng(width, height, selectionMask = true) && writable
-                val raster = readImage(input, true, width, height).raster
-                supported(raster.numBands == 1 && raster.transferType == DataBuffer.TYPE_BYTE)
-                // Android stores coverage as raw bytes. getRGB would apply a gray-to-sRGB conversion.
-                val mask = raster.getDataElements(0, 0, width, height, null) as ByteArray
+        for ((path, slot, layerMask) in selections) {
+            layerInput(path).use { input ->
+                val mask = if (layerMask) {
+                    writable = false
+                    input.readRevpSelection(width, height)
+                } else {
+                    writable = input.checkPng(width, height, selectionMask = true) && writable
+                    val raster = readImage(input, true, width, height).raster
+                    supported(raster.numBands == 1 && raster.transferType == DataBuffer.TYPE_BYTE)
+                    // Android stores coverage as raw bytes. getRGB would apply a gray-to-sRGB conversion.
+                    raster.getDataElements(0, 0, width, height, null) as ByteArray
+                }
                 checkSelectionMask(mask, width * height)
                 if (target != null && slot != null) target.selectionMasks[slot] = mask
             }

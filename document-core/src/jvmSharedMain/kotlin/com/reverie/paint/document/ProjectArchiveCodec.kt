@@ -32,7 +32,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
             RasterFormat.ORA -> readOra(zip)
         }
         limits.validate(project, format)
-        val selections = project.selectionSlots
+        val selections = project.selectionSources
         val known = mutableSetOf("mimetype", format.preview, format.thumbnail)
         when (format) {
             RasterFormat.REVP -> known.addAll(listOf(RevpManifest.ENTRY, "layers.xml"))
@@ -51,7 +51,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         }
         if (zip.size() > baseEntries + selections.size + tileEntries) fail(ProjectIssue.LIMIT)
         if (project.syntheticPaper) paths.add(format.layerPath(0))
-        for (index in selections.indices) valid(paths.add(selectionPath(index)))
+        for (source in selections) valid(paths.add(source.path))
         valid(files.containsAll(paths) && paths.none { it in known })
         // Reject undeclared data, including unreferenced masks, tiles or selection payloads.
         supported(files.all { it in paths || it in known })

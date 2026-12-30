@@ -123,14 +123,14 @@ class StoredSelectionArchiveTest {
         )
         val empty = archive(post).withoutTransformStashes(limits)
         assertEquals(emptyList(), empty.document.selections)
-        assertEquals(listOf<Int?>(null), empty.selectionSlots)
+        assertEquals(listOf<Int?>(null), empty.selectionSources.map { it.slot })
         assertTrue(!empty.editable)
         val project = archive(pre, user, post)
         assertIssue(ProjectIssue.DAMAGED) { limits.validate(project) }
         assertIssue(ProjectIssue.LIMIT) { project.withoutTransformStashes(limits.copy(maxTotalPixels = 17)) }
         val imported = project.withoutTransformStashes(limits)
         assertEquals(listOf(user), imported.document.selections)
-        assertEquals(listOf(null, 0, null), imported.selectionSlots)
+        assertEquals(listOf(null, 0, null), imported.selectionSources.map { it.slot })
         limits.validate(imported)
     }
 

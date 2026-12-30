@@ -75,6 +75,9 @@ fun oraPatternPath(index: Int) = "data/pattern$index.png"
 
 const val MAX_PATTERN_PIXELS = 16 * 1024 * 1024
 
+/** A null slot is temporary Android history. Keep its physical PNG for validation even when skipping it. */
+data class SelectionSource(val path: String, val slot: Int?, val layerMask: Boolean = false)
+
 /** Sources and layers share the same bottom-first order, excluding Android's reserved background if synthetic. */
 data class RasterProject(
     val document: RasterDocument,
@@ -82,8 +85,9 @@ data class RasterProject(
     val editable: Boolean,
     val syntheticPaper: Boolean = false,
     val metadata: RasterMetadata = RasterMetadata(),
-    /** Physical PNG index to document index. Null slots are Android transform history, still decoded and checked. */
-    val selectionSlots: List<Int?> = document.selections.indices.toList(),
+    val selectionSources: List<SelectionSource> = document.selections.indices.map {
+        SelectionSource(selectionPath(it), it)
+    },
     /** Android REVP v1 can carry clone pixels without identifying the source. Never infer a link. */
     val importedClonePixels: Boolean = false,
 )

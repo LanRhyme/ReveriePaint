@@ -22,9 +22,10 @@ internal fun checkRevpMask(pixels: IntArray, defaultBlack: Boolean) {
     }
 }
 
-/** Android's LayerPixelLoader restores an A8 device. The PNG also determines coverage outside the canvas. */
-internal fun ImageInputStream.readRevpMask(width: Int, height: Int): RevpMask {
-    checkCanvas(width, height)
+/** Read raw ALPHA8 layer snapshots without converting grayscale through an sRGB color space. */
+private inline fun ImageInputStream.readRevpSamples(
+    width: Int, height: Int, sample: (x: Int, y: Int, alpha: Int, gray: Int, constant: Boolean) -> Unit,
+): Boolean {
     var replaceable = checkPng(width, height)
     // Inspect the source layout before ImageIO can expand a palette or a low-bit-depth sample.
     seek(16) // PNG signature, IHDR length and tag
@@ -59,13 +60,7 @@ internal fun ImageInputStream.readRevpMask(width: Int, height: Int): RevpMask {
 
     // Read raw samples. Converting a grayscale raster through getRGB changes coverage (128 becomes 188).
     val row = IntArray(w * channels)
-    val pixels = IntArray(width * height)
     val hasAlpha = channels == 2 || channels == 4
-    var left = w
-    var right = 0
-    var top = h
-    var bottom = 0
-    var whiteCount = 0
     for (y in 0 until h) {
         raster.getPixels(0, y, w, 1, row)
         for (x in 0 until w) {
@@ -79,14 +74,42 @@ internal fun ImageInputStream.readRevpMask(width: Int, height: Int): RevpMask {
                 replaceable = false
                 maskCoverage(red, green, blue, alpha)
             }
-            if (constant) {
-                // Transparent 1x1 is Android's white sentinel. Other constants set the device default.
-                val value = if (alpha == 0) 255 else gray
-                supported(value == 0 || value == 255)
-                pixels.fill(if (value == 0) 0xff000000.toInt() else -1)
-                return RevpMask(pixels, defaultBlack = value == 0, replaceable = replaceable)
-            }
-            pixels[y * w + x] = 0xff000000.toInt() or (gray * 0x010101)
+            sample(x, y, alpha, gray, constant)
+        }
+    }
+    return replaceable
+}
+
+/** A selection is bounded to the canvas. Transparent margins are unselected, even around solid white. */
+internal fun ImageInputStream.readRevpSelection(width: Int, height: Int): ByteArray {
+    checkCanvas(width, height)
+    val mask = ByteArray(width * height)
+    readRevpSamples(width, height) { x, y, alpha, gray, constant ->
+        // A uniform device is written as a single pixel, with transparent standing for default 255.
+        if (constant) mask.fill(if (alpha == 0) -1 else gray.toByte())
+        else mask[y * width + x] = gray.toByte()
+    }
+    return mask
+}
+
+/** Android's LayerPixelLoader reconstructs the transparency default beyond the canvas. */
+internal fun ImageInputStream.readRevpMask(width: Int, height: Int): RevpMask {
+    checkCanvas(width, height)
+    val pixels = IntArray(width * height)
+    var left = width
+    var right = 0
+    var top = height
+    var bottom = 0
+    var whiteCount = 0
+    var defaultValue: Int? = null
+    val replaceable = readRevpSamples(width, height) { x, y, alpha, gray, constant ->
+        if (constant) {
+            val value = if (alpha == 0) 255 else gray
+            supported(value == 0 || value == 255)
+            defaultValue = value
+            pixels.fill(if (value == 0) 0xff000000.toInt() else -1)
+        } else {
+            pixels[y * width + x] = 0xff000000.toInt() or (gray * 0x010101)
             if (alpha != 0) {
                 left = minOf(left, x)
                 right = maxOf(right, x + 1)
@@ -96,6 +119,7 @@ internal fun ImageInputStream.readRevpMask(width: Int, height: Int): RevpMask {
             if (gray == 255) whiteCount++
         }
     }
+    if (defaultValue != null) return RevpMask(pixels, defaultBlack = defaultValue == 0, replaceable = replaceable)
     // Android checks only the nontransparent bounding box. A transparent hole counts as black,
     // but transparent margins around a solid white rectangle become white with the device default.
     val allWhite = whiteCount > 0 && whiteCount == (right - left) * (bottom - top)

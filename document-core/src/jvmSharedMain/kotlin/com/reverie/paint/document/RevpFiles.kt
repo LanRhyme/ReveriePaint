@@ -34,6 +34,7 @@ private const val CLONE = 5
 private const val CLONE_SOURCE = "desktopCloneSource"
 private const val CLONE_PATH = "desktop_clone_of"
 private const val TRANSPARENCY_MASK = 10
+private const val SELECTION_MASK = 13
 
 private val desktopFields = setOf(
     "appName", "version", "width", "height", "colorDepth", "colorMode", "createdTime", "modifiedTime",
@@ -98,8 +99,9 @@ private fun readRevpLayer(
     val linked = type == CLONE && desktop
     valid(layer.has(CLONE_SOURCE) == linked && (xml?.hasAttribute(CLONE_PATH) == true) == linked)
     supported(!layer.flag("passThrough"))
-    if (xml?.tagName == MASK_TAG) {
-        valid(type == TRANSPARENCY_MASK && layer.int("index") == index)
+    if (xml != null && (xml.tagName == MASK_TAG || xml.tagName == SELECTION_TAG)) {
+        val expected = if (xml.tagName == MASK_TAG) TRANSPARENCY_MASK else SELECTION_MASK
+        valid(type == expected && layer.int("index") == index)
         supported(xml.onlyAttributes(nodeAttributesWithUuid + "color_label"))
         supported(xml.int("x", 0) == 0 && xml.int("y", 0) == 0 && !layer.flag("isReference"))
     } else {
@@ -244,10 +246,14 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     supported(tree?.hasAttribute("raster") != true)
     val rows = tree?.let { RevpTree(it, limits.maxLayers + 1) }
     val nodes = rows?.nodes
-    val masks = rows?.masks.orEmpty()
+    val maskHosts = rows?.maskHosts.orEmpty()
+    val masks = maskHosts.keys
+    val selectionRows = rows?.selectionRows.orEmpty()
+    if (selectionRows.isNotEmpty()) supported(meta.optString("appName") == "ReveriePaint")
     val clones = nodes?.any { it.tagName == CLONE_TAG } == true
     val desktop = meta.optString("appName") == DESKTOP_APP
     val selections = meta.readSelections(desktopRevp = desktop)
+    if (selections.size + selectionRows.size > MAX_STORED_SELECTIONS) fail(ProjectIssue.LIMIT)
     val localMasks = selections.any { it.hostIndex != null }
     val structured = localMasks || clones || masks.isNotEmpty() || nodes?.any { it.tagName == GROUP_TAG } == true
     val strictDesktop = desktop && (masks.isNotEmpty() || clones || localMasks)
@@ -329,13 +335,17 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
         for (key in listOf("selectedLayerIndex", "activeLayerIndex", "currentLayerIndex")) {
             valid(meta.int(key, selected) == selected)
         }
-        for (index in masks) {
+        for ((index, parent) in maskHosts) {
             val mask = layers[index]
-            val host = layers[index - 1]
+            val host = layers[parent]
             supported(host.node.supportsPixelEdits && !mask.isReference && !mask.node.hasText)
             supported(!mask.alphaLocked && mask.node.alpha == LayerAlpha.Normal && mask.blendMode == "normal")
             supported(mask.colorLabel == 0)
-            layers[index - 1] = host.copy(node = host.node.copy(
+            if (index in selectionRows) {
+                supported(!mask.locked && mask.opacity == 255 && isSavedSelectionName(mask.name, limits.maxNameLength))
+                continue
+            }
+            layers[parent] = host.copy(node = host.node.copy(
                 maskEnabled = mask.visible, maskLocked = mask.locked, maskOpacity = mask.opacity,
                 maskName = mask.name, maskSelected = selected == index,
             ))
@@ -376,10 +386,18 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
             layers[row] = layer.copy(node = layer.node.copy(argument = target))
         }
     }
-    val active = position(if (selected in masks) selected - 1 else selected)
-    val saved = if (!localMasks) selections else selections.map { item ->
+    val active = position(maskHosts[selected] ?: selected)
+    val saved = selections.map { item ->
         item.hostIndex?.let { item.copy(hostIndex = position(it)) } ?: item
+    } + selectionRows.map { row ->
+        val mask = layers[row]
+        RasterSelection(mask.uuid ?: REVP.layerPath(row), mask.name, position(maskHosts.getValue(row)))
     }
+    // Global history and layer nodes use different file names and different pixel encodings.
+    val selectionSources = selections.indices.map { SelectionSource(selectionPath(it), it) } +
+        selectionRows.mapIndexed { index, row ->
+            SelectionSource(REVP.layerPath(row), selections.size + index, layerMask = true)
+        }
     val document = RasterDocument(
         meta.int("width"), meta.int("height"), hosts.map(layers::get), active, saved,
     )
@@ -391,11 +409,12 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
         document,
         hosts.map { index ->
             val path = if (REVP.hasLayerPixels(layers[index].node)) REVP.layerPath(index) else ""
-            val maskPath = if (index + 1 in masks) REVP.layerPath(index + 1) else null
+            val maskPath = rows?.transparencyByHost?.get(index)?.let(REVP::layerPath)
             LayerSource(path, maskPath = maskPath, patternPng = patterns[index])
         },
         editable && (synthetic || existingPaper) && metadata.createdTime != null && meta.opt("createdTime") is Number,
-        syntheticPaper = synthetic, metadata = metadata, importedClonePixels = clones && !desktop,
+        syntheticPaper = synthetic, metadata = metadata, selectionSources = selectionSources,
+        importedClonePixels = clones && !desktop,
     )
     if (strictDesktop) {
         supported(project.editable && (existingPaper || nodes?.first()?.getAttribute("uuid") == PAPER_UUID))

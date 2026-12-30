@@ -249,6 +249,52 @@ class RevpMaskArchiveTest {
         assertEquals("layer_002.png", project.sources[1].maskPath)
     }
 
+    @Test fun localSelectionBeforeTransparencyKeepsThePaintHostAndPhysicalRowNumbers() {
+        val selection = """<selectionmask filename="layer_002.png" name="Local" visible="0"/>"""
+        val transparency = maskXml.replace("002.png", "003.png")
+        val xml = tree.replace(maskXml, selection + transparency).replace(top, top.replace("003.png", "004.png"))
+        for (selected in 1..4) {
+            val meta = metadata(selected).put("layerCount", 5)
+            val following = meta.rows.getJSONObject(3).put("index", 4)
+            val mask = meta.mask.put("index", 3)
+            val local = JSONObject().put("name", "Local").put("index", 2).put("depth", 1)
+                .put("nodeType", 13).put("visible", false)
+            meta.rows.put(2, local).put(3, mask).put(following)
+            val project = android(meta, xml, (0..4).toList())
+            assertFalse(project.editable)
+            assertEquals(listOf(RasterSelection("layer_002.png", "Local", 1)), project.document.selections)
+            assertEquals(listOf(SelectionSource("layer_002.png", 0, layerMask = true)), project.selectionSources)
+            assertEquals(if (selected == 4) 2 else 1, project.document.active)
+            val ink = project.document.layers[1].node
+            assertEquals(selected == 3, ink.maskSelected)
+            assertEquals("边缘 & 光", ink.maskName)
+            assertEquals("layer_003.png", project.sources[1].maskPath)
+            assertEquals("layer_004.png", project.sources[2].path)
+            assertEquals(topId, project.document.layers[2].uuid)
+        }
+    }
+
+    @Test fun localSelectionRequiresAnAndroidNodeAndAnUnambiguousPayload() {
+        val local = """<selectionmask name="Local" filename="layer_002.png" uuid="$maskId"/>"""
+        val xml = tree.replace(maskXml, local)
+        fun source() = metadata().apply {
+            rows.put(2, JSONObject().put("name", "Local").put("index", 2).put("depth", 1).put("nodeType", 13))
+        }
+        assertEquals(RasterSelection(maskId, "Local", 1), android(source(), xml).document.selections.single())
+        for (invalid in listOf(
+            xml.replace("002.png", "001.png"), xml.replace("selectionmask", "transparencymask"),
+            xml.replace("selectionmask", "selectionmask x='1'"), xml.replace("selectionmask", "selectionmask active='1'"),
+            xml.replace("$local</paintlayer>", "</paintlayer>$local"),
+        )) assertFailsWith<ProjectFormatException> { android(source(), invalid) }
+        assertFailsWith<ProjectFormatException> { android(source(), xml, listOf(0, 1, 3)) }
+        assertFailsWith<ProjectFormatException> { android(source().put("appName", "ReveriePaint Desktop"), xml) }
+        assertFailsWith<ProjectFormatException> { android(source().put("reference_layer_uuid", maskId), xml) }
+        assertFailsWith<ProjectFormatException> { android(source().apply { mask.put("locked", true) },
+            xml.replace("selectionmask", "selectionmask locked='1'")) }
+        assertFailsWith<ProjectFormatException> { android(source().apply { mask.put("opacity", .4) },
+            xml.replace("selectionmask", "selectionmask opacity='102'")) }
+    }
+
     @Test fun rejectsFlatMissingDuplicatedOrMisidentifiedMaskElements() {
         val flat = tree.replace("$maskXml</paintlayer>", "</paintlayer>$maskXml")
         assertFailsWith<ProjectFormatException> { android(metadata().put("appName", "ReveriePaint Desktop")) }

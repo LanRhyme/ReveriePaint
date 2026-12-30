@@ -379,6 +379,109 @@ class StoredSelectionFilesTest {
         }
     }
 
+    /** Mirror Android's XML child order, including an interleaved mask and temporary transform history. */
+    private fun androidSelectionNodes(): Map<String, ByteArray> {
+        val meta = """
+            {"appName":"ReveriePaint","version":1,"width":5,"height":3,"colorMode":"RGB","colorDepth":8,
+             "selectedLayerIndex":5,"activeLayerIndex":5,"layerCount":7,"layers":[
+              {"index":0,"name":"Paper","nodeType":0,"depth":0,"background":true,"visible":false},
+              {"index":1,"name":"Group","nodeType":1,"depth":0,"isGroup":true},
+              {"index":2,"name":"Ink","nodeType":0,"depth":1},
+              {"index":3,"name":"Soft","nodeType":13,"depth":2},
+              {"index":4,"name":"Edge","nodeType":10,"depth":2},
+              {"index":5,"name":"Corner","nodeType":13,"depth":2,"visible":false},
+              {"index":6,"name":"Top","nodeType":0,"depth":0}],
+             "storedSelections":[
+              {"id":"temp","name":"__transient_transform_stash_pre__","file":"selections/selection_000.png"},
+              {"id":"history","name":"Global","file":"selections/selection_001.png"}]}
+        """.trimIndent()
+        val xml = """
+            <layers>
+              <paintlayer name="Paper" filename="layer_000.png" background="1" locked="1" alpha_locked="1" visible="0"/>
+              <group name="Group">
+                <paintlayer name="Ink" filename="layer_002.png">
+                  <selectionmask name="Soft" filename="layer_003.png"/>
+                  <transparencymask name="Edge" filename="layer_004.png"/>
+                  <selectionmask name="Corner" filename="layer_005.png" visible="0"/>
+                </paintlayer>
+              </group>
+              <paintlayer name="Top" filename="layer_006.png"/>
+            </layers>
+        """.trimIndent()
+        val blank = BufferedImage(5, 3, BufferedImage.TYPE_INT_ARGB).png()
+        val soft = BufferedImage(5, 3, BufferedImage.TYPE_INT_ARGB).apply {
+            setRGB(1, 1, -1)
+            setRGB(2, 1, 0x80ffffff.toInt())
+            setRGB(3, 1, 0xff808080.toInt())
+        }
+        val corner = BufferedImage(5, 3, BufferedImage.TYPE_INT_ARGB).apply { setRGB(4, 2, -1) }
+        return mapOf(
+            "meta.json" to meta.encodeToByteArray(), "layers.xml" to xml.encodeToByteArray(),
+            "layer_000.png" to blank, "layer_002.png" to blank, "layer_006.png" to blank,
+            "layer_003.png" to soft.png(), "layer_004.png" to gray(127), "layer_005.png" to corner.png(),
+            selectionPath(0) to gray(255), selectionPath(1) to gray(65),
+        )
+    }
+
+    @Test fun androidNodesSurviveInterleavedHistoryAndGroupFoldingWithoutSelectingTransparency() {
+        val source = directory.resolve("nodes.revp")
+        source.replaceEntries(androidSelectionNodes())
+        val bytes = source.readBytes()
+        fun verify() {
+            assertEquals(listOf("Paper", "Ink", "Group", "Top"), Core.info().layers.map { it.name })
+            assertEquals(1, Core.info().active)
+            assertNull(Core.info().selection)
+            assertFalse(Core.info().layers[1].node.maskSelected)
+            val expected = listOf(RasterSelection("history", "Global"), RasterSelection("layer_003.png", "Soft", 1),
+                RasterSelection("layer_005.png", "Corner", 1))
+            assertEquals(expected, Core.storedSelections())
+            assertContentEquals(ByteArray(15).apply { this[0] = 65 }, Core.storedSelectionMask("history"))
+            assertContentEquals(ByteArray(15).apply { this[6] = -1; this[7] = -128; this[8] = -128 },
+                Core.storedSelectionMask(expected[1].id))
+            assertContentEquals(ByteArray(15).apply { this[14] = -1 }, Core.storedSelectionMask(expected[2].id))
+            val mask = IntArray(15)
+            assertTrue(Core.readLayer(1, mask, mask = true))
+            assertEquals(0xff7f7f7f.toInt(), mask[0])
+            assertTrue(Core.loadSelection(expected[2].id, 0))
+            assertEquals(1, Core.info().selection?.width)
+        }
+        assertFalse(DocumentFiles.open(source))
+        verify()
+        assertFailsWith<FileFailure> { DocumentFiles.save(source) }
+        assertContentEquals(bytes, source.readBytes())
+        for (extension in listOf("revp", "ora")) {
+            val copy = directory.resolve("nodes-copy.$extension")
+            DocumentFiles.save(copy)
+            assertTrue(Core.newDocument(2, 2))
+            assertTrue(DocumentFiles.open(copy))
+            verify()
+        }
+    }
+
+    @Test fun androidSelectionConstantsAndDamagedPayloadsAreCheckedBeforeReplacingAnything() {
+        val file = directory.resolve("constant.revp")
+        val entries = androidSelectionNodes()
+        val path = "layer_005.png"
+        fun pixel(value: Int) = BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).apply { setRGB(0, 0, value) }.png()
+        for ((argb, expected) in listOf(0 to -1, 0xff636363.toInt() to 99)) {
+            file.replaceEntries(entries + (path to pixel(argb)))
+            assertFalse(DocumentFiles.open(file))
+            assertContentEquals(ByteArray(15) { expected.toByte() }, Core.storedSelectionMask(path))
+        }
+        val prior = Core.info()
+        val coverage = Core.storedSelectionMask(path)
+        for (bad in listOf(null, pixel(0xff000000.toInt()), gray(0), gray(255, width = 4),
+            gray(1, type = BufferedImage.TYPE_BYTE_BINARY), entries.getValue(path).copyOf(42))) {
+            file.replaceEntries(if (bad == null) entries - path else entries + (path to bad))
+            val bytes = file.readBytes()
+            assertFailsWith<FileFailure> { DocumentFiles.open(file) }
+            assertEquals(prior, Core.info())
+            assertContentEquals(coverage, Core.storedSelectionMask(path))
+            assertFailsWith<FileFailure> { DocumentFiles.save(file) }
+            assertContentEquals(bytes, file.readBytes())
+        }
+    }
+
     private fun gray(value: Int, width: Int = 5, type: Int = BufferedImage.TYPE_BYTE_GRAY): ByteArray {
         val image = BufferedImage(width, 3, type)
         image.raster.setSample(0, 0, 0, value)

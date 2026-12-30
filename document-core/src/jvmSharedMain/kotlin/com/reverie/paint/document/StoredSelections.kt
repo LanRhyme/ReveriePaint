@@ -44,13 +44,14 @@ internal fun RasterProject.withoutTransformStashes(limits: RasterLimits): Raster
     if (document.selections.none { isTransformStash(it.name) }) return this
     limits.validateSelections(document, androidImport = true)
     val saved = mutableListOf<RasterSelection>()
-    val slots = document.selections.map { selection ->
-        if (isTransformStash(selection.name)) null else {
+    val sources = document.selections.mapIndexed { index, selection ->
+        val slot = if (isTransformStash(selection.name)) null else {
             saved.add(selection)
             saved.lastIndex
         }
+        selectionSources[index].copy(slot = slot)
     }
-    return copy(document = document.copy(selections = saved), editable = false, selectionSlots = slots)
+    return copy(document = document.copy(selections = saved), editable = false, selectionSources = sources)
 }
 
 internal fun JSONObject.putSelections(selections: List<RasterSelection>, revpRows: IntArray? = null) {
