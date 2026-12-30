@@ -35,6 +35,8 @@ data class LayerNode(
     val generatorColor: Int? = null,
     /** Attached mask's persistent identity. Older desktop projects have no mask UUID. */
     val maskUuid: String? = null,
+    /** Group children blend directly with the parent backdrop instead of an isolated surface. */
+    val passThrough: Boolean = false,
 ) {
     val adjustment get() = kind == LayerKind.Adjustment
     val group get() = kind == LayerKind.Group
@@ -62,7 +64,7 @@ enum class NodeAction(val code: Int) {
     AddAdjustment(14), AddAdjustmentAbove(15), SetAdjustment(16), FlattenGroup(17),
     StampVisible(18), StampVisibleAbove(19),
     AddMask(20), SelectMask(21), EnableMask(22), InvertMask(23), ClearMask(24), ApplyMask(25), RemoveMask(26),
-    SetBackground(27), LockMask(28), RenameMask(29), SetMaskOpacity(30);
+    SetBackground(27), LockMask(28), RenameMask(29), SetMaskOpacity(30), SetPassThrough(31);
 
     val targetsLayer get() = this == MoveInto || this == MoveAbove || this == MoveBelow
 }

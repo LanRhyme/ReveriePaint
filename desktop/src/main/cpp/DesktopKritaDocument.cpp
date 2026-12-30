@@ -48,16 +48,24 @@ const auto &blendOperations()
     return ops;
 }
 
+// Presets may sample the Krita image even when display uses the shared stack.
+bool passesThrough(const Layer &layer)
+{
+    return layer.passThrough && layer.clipEnd < 0;
+}
+
 void configure(KisLayerSP node, const Layer &layer)
 {
+    const bool pass = passesThrough(layer);
+    if (auto *group = dynamic_cast<KisGroupLayer *>(node.data())) group->setPassThroughMode(pass);
     node->setName(QString::fromStdU16String(layer.name));
-    node->setOpacity(layer.opacity);
+    node->setOpacity(pass ? 255 : layer.opacity);
     node->setVisible(layer.visible);
     node->enableClippingLayer(layer.alpha == LayerAlpha::Clip);
-    node->disableAlphaChannel(layer.alpha == LayerAlpha::Inherit);
+    node->disableAlphaChannel(!pass && layer.alpha == LayerAlpha::Inherit);
     if (auto *paint = dynamic_cast<KisPaintLayer *>(node.data())) paint->setAlphaLocked(layer.alphaLocked);
     node->setUserLocked(layer.locked);
-    node->setCompositeOpId(modeId(layer.blendMode));
+    node->setCompositeOpId(modeId(pass ? BlendMode::Normal : layer.blendMode));
 }
 } // namespace
 
@@ -195,7 +203,7 @@ void DesktopRaster::syncGraph(const Document &doc, std::shared_ptr<KritaGraph> &
         }
         if (layer.opacity != prev.opacity || layer.visible != prev.visible || layer.blendMode != prev.blendMode ||
             layer.locked != prev.locked || layer.alphaLocked != prev.alphaLocked ||
-            layer.alpha != prev.alpha || layer.name != prev.name) {
+            layer.alpha != prev.alpha || layer.name != prev.name || passesThrough(layer) != passesThrough(prev)) {
             configure(node, layer);
             node->setDirty(graph.image->bounds());
         }

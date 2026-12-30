@@ -117,6 +117,29 @@ class RevpGroupArchiveTest {
         assertEquals(listOf("layer_000.png", "layer_002.png", "", "layer_003.png"), project.sources.map { it.path })
     }
 
+    @Test fun androidThroughGroupsUseMatchingJsonAndXmlFlagsAndRemainEditableInCopies() {
+        val json = JSONObject(meta)
+        json.getJSONArray("layers").getJSONObject(1).put("passThrough", true)
+        val marked = xml.replace("pass_through=\"0\"", "pass_through=\"1\"")
+        val doc = android(json.toString(), marked).document
+        assertEquals(group.copy(node = group.node.copy(passThrough = true)), doc.layers[2])
+        val saved = doc.layers.toMutableList()
+        saved[2] = saved[2].copy(opacity = 84, blendMode = "multiply", node = saved[2].node.copy(alpha = LayerAlpha.Inherit))
+        val modified = doc.copy(layers = saved)
+        write(modified, true, listOf(0, 2, 3))
+        codec.open(file).use { zip ->
+            assertTrue(RevpManifest.read(zip)!!.json.getJSONArray("layers").getJSONObject(1).getBoolean("passThrough"))
+            assertTrue("pass_through=\"1\"" in zip.readEntry("layers.xml").decodeToString())
+            val result = codec.readManifest(zip, format)
+            assertTrue(result.editable)
+            assertEquals(modified, result.document)
+        }
+        val plain = JSONObject(meta)
+        plain.getJSONArray("layers").getJSONObject(2).put("passThrough", true)
+        assertFailsWith<ProjectFormatException> { android(plain.toString()) }
+        assertFailsWith<ProjectFormatException> { android(tree = xml.replace("<paintlayer ", "<paintlayer pass_through='1' ")) }
+    }
+
     @Test fun conflictingDepthTypeAndPassThroughNeverFallBackToAFlatImage() {
         val changes = listOf("nodeType" to 0, "depth" to 1, "isGroup" to false, "passThrough" to true, "index" to 2)
         for ((key, value) in changes) {

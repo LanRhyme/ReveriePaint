@@ -1205,7 +1205,7 @@ internal class DesktopSession(
             ) return@edit true
             if (change is LayerEdit.Node && current[change.index] != snapshot[change.index]) {
                 val action = change.action
-                if (action in NodeAction.AddMask..NodeAction.RenameMask) {
+                if (action == NodeAction.SetPassThrough || action in NodeAction.AddMask..NodeAction.RenameMask) {
                     return@edit true
                 }
             }

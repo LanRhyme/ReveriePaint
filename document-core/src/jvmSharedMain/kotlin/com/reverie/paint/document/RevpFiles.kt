@@ -103,7 +103,8 @@ private fun readRevpLayer(
     valid((type == CLONE) == (xml?.tagName == CLONE_TAG))
     val linked = type == CLONE && desktop
     valid(layer.has(CLONE_SOURCE) == linked && (xml?.hasAttribute(CLONE_PATH) == true) == linked)
-    supported(!layer.flag("passThrough"))
+    val passThrough = layer.flag("passThrough")
+    if (type != GROUP) valid(!passThrough && xml?.hasAttribute("pass_through") != true)
     if (xml != null && (xml.tagName == MASK_TAG || xml.tagName == SELECTION_TAG)) {
         val expected = if (xml.tagName == MASK_TAG) TRANSPARENCY_MASK else SELECTION_MASK
         valid(type == expected && layer.int("index") == index)
@@ -142,9 +143,10 @@ private fun readRevpLayer(
     } else if (type == GROUP) {
         valid(index > 0 && xml != null && !xml.hasAttribute("filename"))
         val group = checkNotNull(xml)
-        supported(group.attr("pass_through", "0") == "0")
+        // Android restores the XML flag. A conflicting metadata row must never silently change the blend.
+        valid(group.attr("pass_through", "0") == passThrough.bit().toString())
         supported(group.onlyAttributes(nodeAttributesWithUuid - "filename" + setOf("pass_through", "color_label")))
-        LayerNode(LayerKind.Group)
+        LayerNode(LayerKind.Group, passThrough = passThrough)
     } else if (xml?.tagName == GENERATOR_TAG) {
         if (patternPng != null) LayerNode(LayerKind.Pattern, argument = patternPng.revpPatternSize())
         else LayerNode(LayerKind.Pattern, argument = LayerNode.SINGLE_PIXEL_TILE, generatorColor = xml.argb("color_argb"))
@@ -473,7 +475,7 @@ internal fun ProjectArchiveCodec.writeRevp(
                 put("clipped", layer.node.alpha == LayerAlpha.Clip)
                 put("alphaInherited", layer.node.alpha == LayerAlpha.Inherit)
                 put("isGroup", layer.node.group)
-                if (layer.node.group) put("passThrough", false)
+                if (layer.node.group) put("passThrough", layer.node.passThrough)
                 if (layer.node.kind == LayerKind.Clone) put(CLONE_SOURCE, rows.indices[layer.node.argument])
                 put("depth", layer.node.depth)
                 put("background", index == 0)
@@ -508,7 +510,7 @@ internal fun ProjectArchiveCodec.writeRevp(
                 setLayerName(layer.name)
                 if (layer.colorLabel != 0) setAttribute("color_label", layer.colorLabel.toString())
                 when {
-                    layer.node.group -> setAttribute("pass_through", "0")
+                    layer.node.group -> setAttribute("pass_through", layer.node.passThrough.bit().toString())
                     layer.node.adjustment -> writeRevpAdjustment(layer.node)
                     else -> setAttribute("filename", REVP.layerPath(index))
                 }

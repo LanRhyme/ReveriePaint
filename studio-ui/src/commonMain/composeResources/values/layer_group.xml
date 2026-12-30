@@ -4,4 +4,6 @@
     <string name="layer_op_delete_group">Delete Group</string>
     <string name="layer_op_merge_group">Merge Group</string>
     <string name="layer_op_lock_group">Lock Group</string>
+    <string name="layer_op_pass_through">Pass-Through</string>
+    <string name="layer_pass_through_hint">Blend with layers below. Turn off Pass-Through to merge the group.</string>
 </resources>

@@ -146,6 +146,7 @@ bool Document::resolveNodes(bool editing)
         auto &layer = layers[i];
         if (layer.depth < 0 || layer.depth > maxDepth || layer.depth > MaxDepth ||
             (!layer.supportsPixelEdits() && layer.alphaLocked)) return false;
+        if (layer.passThrough && layer.kind != LayerKind::Group) return false;
         maxDepth = layer.depth + int(layer.kind == LayerKind::Group);
         layer.clipBase = layer.clipEnd = -1;
         if (i != active) layer.maskSelected = false;
@@ -231,6 +232,19 @@ bool Document::resolveNodes(bool editing)
             base[depth] = i;
         }
         structured |= layer.kind != LayerKind::Paint || layer.alpha != LayerAlpha::Normal;
+    }
+    // Resolve the destination once, before projecting any rows. A pass-through group
+    // inside a clip chain draws into that chain. As the base it still needs its own
+    // isolated content so the chain can merge using the base's attributes (Android).
+    std::array<int, MaxDepth + 1> parents{};
+    parents[0] = -1;
+    for (int i = int(layers.size()) - 1; i >= 0; --i) {
+        auto &layer = layers[i];
+        const int parent = layer.projectionParent = parents[layer.depth];
+        if (layer.kind != LayerKind::Group || layer.depth == MaxDepth) continue;
+        const bool hidden = parent >= 0 && !layers[parent].visible;
+        const bool pass = layer.visible && layer.passThrough && layer.clipBase < 0 && layer.clipEnd < 0;
+        parents[layer.depth + 1] = hidden || pass ? parent : i;
     }
     return true;
 }
@@ -519,7 +533,9 @@ int DesktopRaster::renderGroupRows(int index, const std::function<void(int, cons
 bool DesktopRaster::flattenGroup(int index)
 {
     const auto &group = m_current.layers[index];
-    if (group.kind != LayerKind::Group || !m_current.unlocked(index)) return false;
+    // A pass-through branch can depend on pixels outside it. Flattening just its
+    // children against transparency would bake the wrong backdrop.
+    if (group.kind != LayerKind::Group || group.passThrough || !m_current.unlocked(index)) return false;
     const int first = m_current.firstInBranch(index);
     if (first == index) return false;
     // Refuse to leave dangling references to any source removed with the children.
@@ -627,6 +643,11 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
     next.active = index;
     size_t cost = 0;
     switch (action) {
+    case NodeAction::SetPassThrough:
+        if (!group || (value != 0 && value != 1)) return false;
+        if (selected.passThrough == bool(value)) return true;
+        layers[index].passThrough = bool(value);
+        break;
     case NodeAction::SetAlpha:
         if (value < int(LayerAlpha::Normal) || value > int(LayerAlpha::Inherit)) return false;
         if (value == int(LayerAlpha::Clip) &&

@@ -1619,7 +1619,27 @@ class DocumentFilesTest {
     }
 
     @Test
-    fun `OpenRaster rejects XML entities groups unsupported blends and oversized embedded layers`() {
+    fun `OpenRaster groups without an isolation marker open as isolated copies`() {
+        val file = File(directory, "legacy.ora")
+        val xml = """<image w="2" h="2"><stack>
+            <stack name="Mix"><layer src="ink.png" composite-op="svg:multiply"/></stack>
+            <layer src="paper.png"/>
+            </stack></image>"""
+        val red = 0xffff0000.toInt()
+        file.archive(
+            "mimetype" to "image/openraster".toByteArray(), "stack.xml" to xml.toByteArray(),
+            "ink.png" to png(2, 2, red), "paper.png" to png(2, 2, 0xff0000ff.toInt()),
+        )
+        assertFalse(DocumentFiles.open(file))
+        val group = Core.info().layers.last().node
+        assertTrue(group.group)
+        assertFalse(group.passThrough)
+        assertEquals(red, Core.pick(0, 0))
+        assertSaveProtected(file)
+    }
+
+    @Test
+    fun `OpenRaster rejects XML entities unknown isolation unsupported blends and oversized embedded layers`() {
         assertTrue(Core.newDocument(2, 2))
         val file = File(directory, "unsafe.ora")
         val layer = """<layer src="ink.png" name="test"/>"""
@@ -1628,7 +1648,7 @@ class DocumentFilesTest {
         val mime = "mimetype" to "image/openraster".toByteArray()
         for (xml in listOf(
             doctype + stack.replace("test", "&external;"),
-            stack.replace(layer, "<stack>$layer</stack>"),
+            stack.replace(layer, """<stack isolation="unknown">$layer</stack>"""),
             stack.replace("<stack>", """<stack edit-locked="true">"""),
             stack.replace("test", "x".repeat(Core.MAX_NAME_LENGTH + 1)),
             stack.replace("/>", """ composite-op="svg:luminosity"/>"""),

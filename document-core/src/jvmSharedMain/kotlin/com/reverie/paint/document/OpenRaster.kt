@@ -12,7 +12,9 @@ private val commonAttributes = setOf(
     "name", "x", "y", "opacity", "visibility", "composite-op", "edit-locked", "selected",
     "reverie:clipped", "reverie:inherit-alpha", "reverie:uuid", "reverie:color-label",
 )
-private val groupAttributes = commonAttributes + "isolation"
+private val groupAttributes = commonAttributes + setOf(
+    "isolation", "reverie:group-opacity", "reverie:group-composite-op",
+)
 private val layerAttributes = commonAttributes + setOf(
     "reverie:mask-src", "reverie:mask-enabled", "reverie:mask-locked", "reverie:mask-name", "reverie:mapping",
     "reverie:mask-default-black", "reverie:mask-opacity", "reverie:reference", "reverie:background",
@@ -23,7 +25,7 @@ private val layerAttributes = commonAttributes + setOf(
 private val checkedExtensions = listOf(
     "reference", "background", "uuid", "color-label", "mask-src", "mask-enabled", "mask-locked", "mask-name",
     "mask-default-black", "mask-opacity", "text-items", "pattern-src", "pattern-width", "pattern-height",
-    "fill-argb", "paint-fill-argb", "mask-selected", "mask-uuid",
+    "fill-argb", "paint-fill-argb", "mask-selected", "mask-uuid", "group-opacity", "group-composite-op",
 )
 
 /** ORA serializes the topmost layer first. Children precede their parent in our bottom-first order. */
@@ -49,8 +51,9 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
             if (++count > limits.maxLayers || depth > LayerNode.MAX_DEPTH) fail(ProjectIssue.LIMIT)
             val group = element.tagName == "stack"
             if (group) {
-                // Pass-through blending depends on sibling layers outside the group.
-                supported(element.getAttribute("isolation") == "isolate" && !element.hasAttribute("src"))
+                supported(!element.hasAttribute("src"))
+                // Legacy stacks lack an explicit isolation marker. Import them as isolated copies.
+                if (!element.hasAttribute("isolation")) editable = false
                 readStack(element, depth + 1)
             } else {
                 element.children()
@@ -70,7 +73,8 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
             if (mask != null && mask != oraMaskPath(index)) editable = false
             val expected = if (group) groupAttributes else layerAttributes
             editable = editable && (group || source.path == ORA.layerPath(index)) && element.onlyAttributes(expected) &&
-                source.x == 0 && source.y == 0 && element.attr("opacity", "1").toDouble() == layer.opacity / 255.0
+                source.x == 0 && source.y == 0 &&
+                (node.passThrough || element.attr("opacity", "1").toDouble() == layer.opacity / 255.0)
             sources.add(source)
             layers.add(layer)
         }
@@ -89,6 +93,7 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
 }
 
 private fun Element.layerNode(depth: Int, group: Boolean, index: Int, clone: (String) -> Unit): LayerNode {
+    valid(group || !hasAttribute("isolation"))
     val fill = hasAttributeNS(EXTENSION, "fill-argb")
     val paintedFill = hasAttributeNS(EXTENSION, "paint-fill-argb")
     val pattern = hasAttributeNS(EXTENSION, "pattern-src")
@@ -99,7 +104,14 @@ private fun Element.layerNode(depth: Int, group: Boolean, index: Int, clone: (St
     valid(adjustment || !hasAttributeNS(EXTENSION, "mapping"))
     valid(listOf(fill, paintedFill, pattern, linked, group, adjustment).count { it } <= 1)
     return when {
-        group -> LayerNode(LayerKind.Group, depth)
+        group -> {
+            val pass = when (attr("isolation", "isolate")) {
+                "isolate" -> false
+                "auto" -> true
+                else -> fail(ProjectIssue.FEATURES)
+            }
+            LayerNode(LayerKind.Group, depth, passThrough = pass)
+        }
         fill || paintedFill -> {
             val color = getAttributeNS(EXTENSION, if (fill) "fill-argb" else "paint-fill-argb")
             valid(color.length == 8 && color.all { it in "0123456789abcdefABCDEF" })
@@ -142,7 +154,7 @@ private fun Element.flag(name: String): Boolean =
     attr(name, "false").toBooleanStrictOrNull() ?: fail(ProjectIssue.DAMAGED)
 
 private fun Element.rasterLayer(node: LayerNode): RasterLayer {
-    val mode = blendModes[attr("composite-op", "svg:src-over")] ?: fail(ProjectIssue.FEATURES)
+    val mode = attr("composite-op", "svg:src-over")
     val visible = when (attr("visibility", "visible")) {
         "visible" -> true
         "hidden" -> false
@@ -177,8 +189,20 @@ private fun Element.rasterLayer(node: LayerNode): RasterLayer {
     }
     val opacity = attr("opacity", "1").toDoubleOrNull() ?: fail(ProjectIssue.DAMAGED)
     valid(opacity in 0.0..1.0)
+    // ORA auto only passes through at full opacity with normal blending. Keep the values used
+    // after switching back to isolation separate from the standard, visible ORA attributes.
+    if (node.passThrough) supported(mode == "svg:src-over" && opacity == 1.0)
+    val savedMode = getAttributeNodeNS(EXTENSION, "group-composite-op")?.value
+    val savedOpacity = getAttributeNodeNS(EXTENSION, "group-opacity")?.value
+    valid((savedMode == null) == (savedOpacity == null))
+    valid(node.passThrough || savedMode == null)
+    val blend = blendModes[savedMode ?: mode] ?: fail(ProjectIssue.FEATURES)
+    val value = savedOpacity?.let {
+        valid(it.length in 1..3 && it.all { digit -> digit in '0'..'9' })
+        it.toInt()
+    } ?: (opacity * 255).roundToInt()
     return RasterLayer(
-        getAttribute("name"), visible, (opacity * 255).roundToInt(), flag("edit-locked"), mode, alphaLocked,
+        getAttribute("name"), visible, value, flag("edit-locked"), blend, alphaLocked,
         node.copy(
             alpha = alpha, maskEnabled = maskEnabled, maskLocked = extensionFlag("mask-locked"),
             maskSelected = extensionFlag("mask-selected"),
@@ -204,7 +228,7 @@ internal fun ProjectArchiveCodec.writeOra(zip: ZipOutputStream, info: RasterDocu
             metadata.strokeCount != null || metadata.elapsedSeconds != null || info.selections.isNotEmpty() ||
             info.layers.any { it.isReference || it.isBackground || it.uuid != null || it.colorLabel != 0 } ||
             info.layers.any { it.alphaLocked || it.node.hasText || it.node.hasMask || it.node.alpha != LayerAlpha.Normal ||
-                it.node.fill || it.node.kind == LayerKind.Clone || it.node.adjustment }
+                it.node.passThrough || it.node.fill || it.node.kind == LayerKind.Clone || it.node.adjustment }
         ) {
             setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:reverie", EXTENSION)
         }
@@ -225,7 +249,7 @@ private fun Element.writeStack(info: RasterDocument, start: Int, depth: Int): In
             setLayerName(layer.name)
             setAttribute("x", "0")
             setAttribute("y", "0")
-            setAttribute("opacity", (layer.opacity / 255.0).toString())
+            setAttribute("opacity", if (node.passThrough) "1" else (layer.opacity / 255.0).toString())
             setAttribute("visibility", if (layer.visible) "visible" else "hidden")
             setAttribute("edit-locked", layer.locked.toString())
             if (layer.colorLabel != 0) setAttributeNS(EXTENSION, "reverie:color-label", layer.colorLabel.toString())
@@ -251,13 +275,18 @@ private fun Element.writeStack(info: RasterDocument, start: Int, depth: Int): In
                 LayerAlpha.Inherit -> setAttributeNS(EXTENSION, "reverie:inherit-alpha", "true")
                 LayerAlpha.Normal -> Unit
             }
-            setAttribute("composite-op", compositeOps[layer.blendMode] ?: fail(ProjectIssue.FEATURES))
+            val mode = compositeOps[layer.blendMode] ?: fail(ProjectIssue.FEATURES)
+            setAttribute("composite-op", if (node.passThrough) "svg:src-over" else mode)
             if (index == info.active) setAttribute("selected", "true")
             if (!node.group) setAttribute("src", ORA.layerPath(index))
             // Preserve raw layers. Readers without Reverie alpha extensions can use mergedimage.png.
             when (node.kind) {
                 LayerKind.Group -> {
-                    setAttribute("isolation", "isolate")
+                    setAttribute("isolation", if (node.passThrough) "auto" else "isolate")
+                    if (node.passThrough && (layer.opacity != 255 || layer.blendMode != "normal")) {
+                        setAttributeNS(EXTENSION, "reverie:group-opacity", layer.opacity.toString())
+                        setAttributeNS(EXTENSION, "reverie:group-composite-op", mode)
+                    }
                     next = writeStack(info, next, depth + 1)
                 }
                 LayerKind.Fill, LayerKind.PaintedFill -> {

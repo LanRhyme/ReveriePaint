@@ -37,6 +37,7 @@ constexpr jlong MaskDefaultBlack = jlong(1) << 38;
 // Store 255 - opacity so a legacy zero field decodes as a fully opaque mask node.
 constexpr int MaskTransparencyShift = 39;
 constexpr jlong MaskTransparency = jlong(255) << MaskTransparencyShift;
+constexpr jlong PassThrough = jlong(1) << 47;
 constexpr jlong MaskAttributes = MaskLocked | MaskDefaultBlack | MaskTransparency;
 static_assert(int(BlendMode::Count) <= (1 << (KindShift - BlendShift)));
 static_assert(MaxDepth < (1 << (AlphaShift - DepthShift)));
@@ -457,7 +458,7 @@ JNIEXPORT jboolean BRIDGE(replaceLayersWithHosts)(JNIEnv *env, jobject, jint w, 
         }
         for (int i = 0; i < count; ++i) {
             // Leave read-only and unknown high bits in the value so the label check rejects them.
-            const auto label = uint64_t(attrs[i] & ~MaskAttributes) >> LabelShift;
+            const auto label = uint64_t(attrs[i] & ~(MaskAttributes | PassThrough)) >> LabelShift;
             if (label > 8) return false;
             const auto kind = LayerKind((attrs[i] >> KindShift) & 15);
             const auto blend = BlendMode((attrs[i] >> BlendShift) & 31);
@@ -493,6 +494,7 @@ JNIEXPORT jboolean BRIDGE(replaceLayersWithHosts)(JNIEnv *env, jobject, jint w, 
                                    kind, depth, kind == LayerKind::Clone ? 0 : Pixel(args[i]),
                                    kind == LayerKind::Clone ? args[i] : 0, LayerAlpha(alpha)});
             auto &layer = next.layers.back();
+            layer.passThrough = (attrs[i] & PassThrough) != 0;
             layer.pattern = std::move(pattern);
             layer.colorLabel = int(label);
             layer.reference = (attrs[i] & Reference) != 0;
@@ -554,6 +556,7 @@ JNIEXPORT jlongArray BRIDGE(metadata)(JNIEnv *env, jobject)
                           (layer.maskSelected ? MaskSelected : 0) | (layer.reference ? Reference : 0) |
                           (layer.background ? Background : 0) | (jlong(layer.colorLabel) << LabelShift) |
                           (layer.maskLocked ? MaskLocked : 0) | (layer.textJson ? HasText : 0) |
+                          (layer.passThrough ? PassThrough : 0) |
                           (layer.maskDefaultBlack ? MaskDefaultBlack : 0) |
                           (jlong(255 - layer.maskOpacity) << MaskTransparencyShift);
         // A paint node has no argument. Its paper color is a read-only hint, never a project property.

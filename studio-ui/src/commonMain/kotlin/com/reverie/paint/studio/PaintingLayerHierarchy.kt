@@ -99,6 +99,21 @@ fun <T> PaintingMoveToGroupDialog(
     }
 }
 
+@Composable
+internal fun PaintingGroupPassThrough(checked: Boolean, enabled: Boolean, toggle: () -> Unit) {
+    PaintingLayerToggle(
+        painterResource(Res.drawable.ic_sliders), stringResource(Res.string.layer_op_pass_through),
+        checked, enabled, toggle,
+    )
+    if (checked) {
+        Text(
+            stringResource(Res.string.layer_pass_through_hint),
+            modifier = Modifier.padding(start = 44.dp, end = 14.dp, bottom = 8.dp),
+            color = RevoTheme.colors.subText, fontSize = 12.sp,
+        )
+    }
+}
+
 /** A group is merged in isolation. Its children are never merged down into the next sibling. */
 @Composable
 fun PaintingGroupOperations(

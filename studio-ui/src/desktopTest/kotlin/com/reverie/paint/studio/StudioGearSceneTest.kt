@@ -94,6 +94,14 @@ class StudioGearSceneTest {
         val group = layer.copy(id = 5L, node = LayerNode(LayerKind.Group))
         val grouped = doc.copy(layers = listOf(layer.copy(node = LayerNode(depth = 1)), group))
         assertEquals(all, grouped.gearExportFormats().map { it.extension })
+        val pass = group.copy(node = group.node.copy(passThrough = true))
+        fun formats(folder: StudioLayer) =
+            grouped.copy(layers = listOf(grouped.layers.first(), folder)).gearExportFormats().map { it.extension }
+        // PSD uses its group blend key to store pass-through. Keep inactive style settings in KRA.
+        assertEquals(all, formats(pass))
+        assertEquals(withKra, formats(pass.copy(opacity = 254)))
+        assertEquals(withKra, formats(pass.copy(blend = LayerMode.Multiply)))
+        assertEquals(all, formats(group.copy(opacity = 154, blend = LayerMode.Multiply)))
         assertEquals(flat, doc.copy(layers = listOf(group)).gearExportFormats().map { it.extension })
         for (extra in listOf(
             layer.copy(node = LayerNode(LayerKind.Clone, argument = 0)),

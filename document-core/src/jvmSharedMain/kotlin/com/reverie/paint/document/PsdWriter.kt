@@ -29,7 +29,7 @@ fun writePsd(
     supported(document.selections.isEmpty() && document.layers.any { it.node.paint })
     supported(document.layers.all {
         !it.isReference && (!it.node.hasMask || readMask != null) &&
-            LayerBlend.fromId(it.blendMode)?.canWritePsd(it.node, it.colorLabel) == true
+            LayerBlend.fromId(it.blendMode)?.canWritePsd(it.node, it.colorLabel, it.opacity) == true
     })
     if (dpi != null && dpi !in MIN_CANVAS_DPI..MAX_CANVAS_DPI) fail(ProjectIssue.LIMIT)
     val count = document.layers.size + document.layers.count { it.node.group }
@@ -205,7 +205,8 @@ private class PsdLayerHeader(val layer: RasterLayer, val index: Int, val divider
             writeInt(divider)
             if (divider != 3) {
                 writeBytes("8BIM")
-                writeBytes(blend)
+                // Photoshop uses the folder divider's key for pass-through, leaving the record normal.
+                writeBytes(if (layer.node.passThrough) "pass" else blend)
             }
         }
         if (label != 0) {

@@ -4,8 +4,8 @@
 #include <algorithm>
 
 namespace reverie::desktop {
-// Children are emitted before their group in bottom-first order. Isolate each group's
-// projection and each clipping chain so a hidden base cannot leak the layers above it.
+// Children precede their group in bottom-first order. Only isolated groups need
+// scratch rows. Pass-through children blend and filter the actual parent backdrop.
 template<int Capacity, class Draw>
 void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, int y, int left,
                                    const int *cols, Draw draw, LayerArea *area) const
@@ -38,11 +38,24 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
             if (source[x] >> 24) target[x] = layerPixel(target[x], source[x], layer);
         }
     };
-    int depth = 0;
+    Pixel *open[MaxDepth]{};
     for (int i = 0; i < int(layers.size()); ++i) {
         const auto &layer = layers[i];
-        while (depth < layer.depth) std::fill_n(groupRow(depth++), count, 0u);
-        Pixel *stack = layer.depth ? groupRow(layer.depth - 1) : dst;
+        Pixel *stack = dst;
+        if (layer.projectionParent >= 0) {
+            const auto &parent = layers[layer.projectionParent];
+            if (!parent.visible) continue;
+            if (parent.passThrough && parent.clipBase >= 0) {
+                stack = clipRow(parent.depth);
+            } else {
+                auto &row = open[parent.depth];
+                if (!row) {
+                    row = groupRow(parent.depth);
+                    std::fill_n(row, count, 0u);
+                }
+                stack = row;
+            }
+        }
         // As in Android's compositeLayersRange, a chain starts on transparent pixels.
         // Only its final merge uses the base's blend mode and layer opacity.
         const bool base = layer.clipEnd >= 0;
@@ -89,8 +102,9 @@ void DesktopRaster::compositeStack(const Document &doc, Pixel *dst, int count, i
             }
         } else if (layer.kind != LayerKind::Group) {
             draw(i, target);
-        } else if (depth > layer.depth) {
-            const Pixel *source = groupRow(--depth);
+        } else if (layer.depth < MaxDepth && open[layer.depth]) {
+            const Pixel *source = open[layer.depth];
+            open[layer.depth] = nullptr;
             if (base) std::copy_n(source, count, target);
             else apply(layer, target, source);
         }

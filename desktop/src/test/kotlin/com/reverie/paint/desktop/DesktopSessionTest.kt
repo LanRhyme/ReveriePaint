@@ -1648,6 +1648,43 @@ class DesktopSessionTest {
         assertEquals(Color.Blue.toArgb(), pixel(100, 200))
     }
 
+    @Test
+    fun passThroughGroupReopensWithTheSameBackdropAndUndoRestoresTheSavedFrame() {
+        edit {
+            state.color = Color.Blue
+            down(2f, 2f, 1f, StudioTool.Fill)
+            up()
+        }
+        edit { layer(LayerEdit.Node(0, NodeAction.AddFill, Color.Red.toArgb(), "Ink")) }
+        edit { layer(LayerEdit.Blend(1, LayerMode.Multiply)) }
+        edit { layer(LayerEdit.Node(1, NodeAction.Group, name = "Mix")) }
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        edit { layer(LayerEdit.Node(2, NodeAction.SetPassThrough, 1)) }
+        assertEquals(Color.Black.toArgb(), pixel(2, 2))
+        comp(CompEdit.Capture("Pass", true))
+        val file = directory.resolve("mix.revp")
+        event { session.save(file) }
+        waitForIo()
+        assertNull(session.error)
+        event { session.open(file) }
+        waitForIo()
+        assertNull(session.error)
+        assertTrue(state.document.current!!.node.passThrough)
+        assertFalse(state.document.modified)
+        assertEquals(Color.Black.toArgb(), pixel(2, 2))
+        edit { layer(LayerEdit.Node(2, NodeAction.SetPassThrough, 0)) }
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        assertTrue(state.document.modified)
+        edit { command(Command.Undo) }
+        assertFalse(state.document.modified)
+        assertEquals(Color.Black.toArgb(), pixel(2, 2))
+        edit { command(Command.Redo) }
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        comp(CompEdit.Apply(state.layerComps.items.single()))
+        assertFalse(state.document.current!!.node.passThrough)
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+    }
+
     private fun comp(change: CompEdit) = edit {
         layer(LayerEdit.Composition(state.document.active, change))
     }

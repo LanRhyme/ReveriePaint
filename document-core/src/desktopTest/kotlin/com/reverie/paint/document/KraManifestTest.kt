@@ -124,7 +124,12 @@ class KraManifestTest {
     }
 
     @Test fun groupBoundariesCannotBypassStructureOrResourceChecks() {
-        for (attr in listOf("passthrough=\"1\"", "x=\"2\"", "filename=\"layer2\"", "lockalpha=\"1\"")) {
+        val through = parse(wrap(base, """passthrough="1" opacity="92" compositeop="multiply" """))
+        val group = through.document.layers.last()
+        assertTrue(group.node.passThrough)
+        assertEquals(92, group.opacity)
+        assertEquals("multiply", group.blendMode)
+        for (attr in listOf("passthrough=\"2\"", "x=\"2\"", "filename=\"layer2\"", "lockalpha=\"1\"")) {
             assertFailsWith<ProjectFormatException>(attr) { parse(wrap(base, attr)) }
         }
         assertFailsWith<ProjectFormatException> { parse(wrap(base).replace("</layer>", "<masks/></layer>")) }

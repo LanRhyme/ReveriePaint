@@ -18,7 +18,7 @@ internal fun exportPsd(
     checkLayeredTarget(file)
     val info = Core.info()
     if (Core.storedSelections().isNotEmpty() || info.layers.none { it.node.paint } ||
-        info.layers.any { it.isReference || LayerBlend.fromId(it.blendMode)?.canWritePsd(it.node, it.colorLabel) != true }
+        info.layers.any { it.isReference || LayerBlend.fromId(it.blendMode)?.canWritePsd(it.node, it.colorLabel, it.opacity) != true }
     ) {
         fail(FileError.PSD_FEATURES)
     }

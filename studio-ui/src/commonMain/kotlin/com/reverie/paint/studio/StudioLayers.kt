@@ -920,6 +920,13 @@ private fun StudioLayerDetails(
             toggleClip = { edit(doc.toggleAlpha(index, LayerAlpha.Clip)) },
             toggleInherit = { edit(doc.toggleAlpha(index, LayerAlpha.Inherit)) },
         )
+        if (layer.node.group) {
+            PaintingGroupPassThrough(layer.node.passThrough, unlocked) {
+                if (!state.busy && state.document === doc) {
+                    edit(LayerEdit.Node(index, NodeAction.SetPassThrough, if (layer.node.passThrough) 0 else 1))
+                }
+            }
+        }
         layer.node.textItems.firstOrNull()?.let { item ->
             PaintingLayerAction(
                 painterResource(Res.drawable.ic_text), stringResource(Res.string.typography_edit_text), canEditText,

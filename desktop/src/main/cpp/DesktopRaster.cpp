@@ -902,6 +902,9 @@ bool DesktopRaster::usesGraph(const Document &doc)
 {
     return !doc.hasAdjustments && !doc.maskCount &&
         std::none_of(doc.layers.begin(), doc.layers.end(), [](const Layer &layer) {
+            // Keep pass-through clipping and parent alpha identical to live strokes
+            // and previews by using the same stack with Krita's RGB8 operations.
+            if (layer.passThrough) return true;
             const auto mode = layer.blendMode;
             return layer.visible && (mode == BlendMode::LuminositySai || mode == BlendMode::Hue ||
                 mode == BlendMode::Saturation || mode == BlendMode::Color || mode == BlendMode::Value);

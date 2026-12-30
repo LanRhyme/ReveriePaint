@@ -107,7 +107,7 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
                 clones[layers.size] = KraClone(id, projection = type == "0")
                 sources.add(LayerSource(""))
             } else if (group) {
-                supported(!entry.kraFlag("passthrough") && x == 0 && y == 0)
+                supported(x == 0 && y == 0)
                 val children = entry.children("layers").singleOrNull() ?: fail(ProjectIssue.FEATURES)
                 readStack(children, depth + 1)
                 sources.add(LayerSource(""))
@@ -257,7 +257,7 @@ private fun Element.kraLayer(depth: Int, kind: LayerKind, mask: Element?): Raste
         locked = kraFlag("locked"), blendMode = blendMode(attr("compositeop", "normal")),
         alphaLocked = kraAlphaOff("channellockflags", "lockalpha"),
         node = LayerNode(
-            kind, depth, alpha = alpha,
+            kind, depth, alpha = alpha, passThrough = kraFlag("passthrough"),
             maskEnabled = mask?.kraFlag("visible", true), maskLocked = mask?.kraFlag("locked") ?: false,
             maskName = mask?.getAttribute("name").orEmpty(), maskOpacity = mask?.int("opacity", 255) ?: 255,
             maskSelected = mask?.kraFlag("selected") ?: false,

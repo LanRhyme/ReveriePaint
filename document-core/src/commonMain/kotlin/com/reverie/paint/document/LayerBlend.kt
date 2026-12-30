@@ -39,8 +39,10 @@ enum class LayerBlend(val id: String, internal val ora: String, val psd: String?
     val menuId get() = if (this == Difference) "difference" else id
 
     /** PSD user masks store coverage, a default and a disabled flag, but no separate name or lock. */
-    fun canWritePsd(node: LayerNode, colorLabel: Int = 0) =
-        psd != null && psdColorLabel(colorLabel) != null && (node.paint || node.group) &&
+    fun canWritePsd(node: LayerNode, colorLabel: Int = 0, opacity: Int = 255) =
+        // Photoshop can attenuate a pass-through group. Android ignores its stored opacity and mode.
+        (!node.passThrough || node.group && this == Normal && opacity == 255) &&
+            psd != null && psdColorLabel(colorLabel) != null && (node.paint || node.group) &&
             node.alpha == LayerAlpha.Normal && !node.hasText &&
             (!node.hasMask || node.paint && !node.maskLocked && node.maskName.isEmpty() && node.maskOpacity == 255)
 

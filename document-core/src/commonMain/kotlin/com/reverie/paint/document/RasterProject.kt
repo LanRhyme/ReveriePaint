@@ -130,6 +130,7 @@ data class RasterLimits(
             valid(!node.maskSelected || (node.hasMask && index == document.active))
             if (node.depth > LayerNode.MAX_DEPTH) fail(ProjectIssue.LIMIT)
             valid(node.depth >= 0)
+            valid(!node.passThrough || node.group)
             valid(node.alpha != LayerAlpha.Clip || siblings[node.depth])
             if (node.group && node.depth < LayerNode.MAX_DEPTH) siblings[node.depth + 1] = false
             siblings[node.depth] = true

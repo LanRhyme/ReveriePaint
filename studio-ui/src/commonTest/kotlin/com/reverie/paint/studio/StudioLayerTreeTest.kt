@@ -657,6 +657,20 @@ class StudioLayerTreeTest {
         assertFalse(doc.copy(layers = listOf(item(1, 0, LayerKind.Group))).canFlatten(0))
     }
 
+    @Test fun passThroughBlocksMergingOnlyTheDependentBranchAndPreservesItsStyleControls() {
+        val stack = doc.layers.dropLast(1).mapIndexed { index, layer ->
+            if (index == 3) layer.copy(node = layer.node.copy(passThrough = true)) else layer
+        }
+        val state = StudioState()
+        state.document = doc.copy(layers = stack, active = 3)
+        assertFalse(state.document.canFlatten(3))
+        assertFalse(state.available(Command.FlattenGroup))
+        assertNull(state.layerShortcutEdit(Command.FlattenGroup))
+        assertTrue(state.available(Command.DecreaseLayerOpacity))
+        state.document = state.document.copy(active = 4)
+        assertEquals(LayerEdit.Node(4, NodeAction.FlattenGroup), state.layerShortcutEdit(Command.FlattenGroup))
+    }
+
     @Test fun foldingSkipsWholeBranchesAndRetainsTheDocumentIndex() {
         assertEquals(listOf(5, 4, 0), doc.visibleRows(setOf(14L)).map { it.index })
         assertEquals(listOf(5, 4, 3, 1, 0), doc.visibleRows(setOf(13L)).map { it.index })

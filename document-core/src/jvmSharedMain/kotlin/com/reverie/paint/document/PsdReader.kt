@@ -224,7 +224,9 @@ private fun RandomAccessFile.readRecord(end: Long, width: Int, height: Int, maxN
     val shifts = channels.map { it.shift }.toSet()
     valid(shifts.size == count && shifts.containsAll(listOf(0, 8, 16)))
     valid(key() == "8BIM")
-    var blend = psdBlends[key()] ?: fail(ProjectIssue.FEATURES)
+    val recordKey = key()
+    supported(recordKey == "pass" || recordKey in psdBlends)
+    var blendKey = recordKey
     val opacity = readUnsignedByte()
     supported(readUnsignedByte() == 0) // No clipping.
     val flags = readUnsignedByte()
@@ -284,8 +286,8 @@ private fun RandomAccessFile.readRecord(end: Long, width: Int, height: Int, maxN
                 supported(divider in 0..3)
                 if (size >= 12L) {
                     valid(key() == "8BIM")
-                    val mode = psdBlends[key()] ?: fail(ProjectIssue.FEATURES) // No pass-through.
-                    if (divider == 1 || divider == 2) blend = mode else supported(mode == blend)
+                    val mode = key()
+                    if (divider == 1 || divider == 2) blendKey = mode else supported(mode == blendKey)
                 }
                 if (size == 16L) supported(readInt() == 0) // No scene groups.
             }
@@ -310,8 +312,16 @@ private fun RandomAccessFile.readRecord(end: Long, width: Int, height: Int, maxN
         supported(bounds.width == 0 && mask == null && !alphaLocked)
         if (divider == 3) supported(label == 0 && protection == 0)
     }
+    // Accept the folder key in either location, never on paint or bounding records. A non-default
+    // opacity can change the rendered PSD even though the Android pass-through model ignores it.
+    val passThrough = blendKey == "pass"
+    if (recordKey == "pass") supported(passThrough)
+    val blend = if (passThrough) {
+        supported(divider in 1..2 && opacity == 255 && (recordKey == "norm" || recordKey == "pass"))
+        "normal"
+    } else psdBlends[blendKey] ?: fail(ProjectIssue.FEATURES)
     val node = LayerNode(
-        kind = if (divider == 0) LayerKind.Paint else LayerKind.Group,
+        kind = if (divider == 0) LayerKind.Paint else LayerKind.Group, passThrough = passThrough,
         maskEnabled = mask?.enabled, maskDefaultBlack = mask?.black == true,
     )
     val layer = RasterLayer(name, flags and 2 == 0, opacity, protection < 0, blend, alphaLocked, node, colorLabel = label)

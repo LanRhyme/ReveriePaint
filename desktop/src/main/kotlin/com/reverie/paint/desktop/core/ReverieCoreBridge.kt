@@ -129,6 +129,7 @@ object ReverieCoreBridge {
     private const val MASK_LOCKED = 1L shl 36
     private const val HAS_TEXT = 1L shl 37
     private const val MASK_DEFAULT_BLACK = 1L shl 38
+    private const val PASS_THROUGH = 1L shl 47
     private const val MASK_TRANSPARENCY_SHIFT = 39 // Zero in older snapshots means opacity 255.
 
     private fun blendIndex(mode: String) = LayerBlend.fromId(mode)?.ordinal ?: -1
@@ -213,6 +214,7 @@ object ReverieCoreBridge {
                 return false
             }
             if (layer.node.depth !in 0..LayerNode.MAX_DEPTH || layer.opacity !in 0..255 || mode < 0) return false
+            if (layer.node.passThrough && !layer.node.group) return false
             if (layer.colorLabel !in 0..8 || layer.node.maskOpacity !in 0..255) return false
             if (!layer.node.hasMask &&
                 (layer.node.maskLocked || layer.node.maskDefaultBlack || layer.node.maskOpacity != 255 ||
@@ -229,6 +231,7 @@ object ReverieCoreBridge {
                 (if (layer.isReference) REFERENCE else 0) or (if (layer.isBackground) BACKGROUND else 0)
             (attributes.toLong() and 0xffff_ffffL) or (layer.colorLabel.toLong() shl LABEL_SHIFT) or
                 (if (layer.node.maskLocked) MASK_LOCKED else 0L) or
+                (if (layer.node.passThrough) PASS_THROUGH else 0L) or
                 (if (layer.node.maskDefaultBlack) MASK_DEFAULT_BLACK else 0L) or
                 ((255L - layer.node.maskOpacity) shl MASK_TRANSPARENCY_SHIFT)
         }
@@ -317,6 +320,7 @@ object ReverieCoreBridge {
                     maskEnabled = if (flags and MASK != 0) flags and MASK_ENABLED != 0 else null,
                     maskSelected = flags and MASK_SELECTED != 0, mapping = mapping,
                     maskLocked = attributes and MASK_LOCKED != 0L,
+                    passThrough = attributes and PASS_THROUGH != 0L,
                     maskDefaultBlack = attributes and MASK_DEFAULT_BLACK != 0L,
                     maskOpacity = 255 - ((attributes ushr MASK_TRANSPARENCY_SHIFT).toInt() and 255),
                     maskName = if (flags and MASK != 0) layerMaskName(index) else "",

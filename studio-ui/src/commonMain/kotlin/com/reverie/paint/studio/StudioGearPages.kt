@@ -54,7 +54,7 @@ internal enum class StudioExportFormat(
 
 fun StudioDocument.canExportPsd(hasSavedSelections: Boolean) =
     !hasSavedSelections && layers.any { it.node.paint } && layers.all {
-        !it.isReference && it.blend.canWritePsd(it.node, it.colorLabel)
+        !it.isReference && it.blend.canWritePsd(it.node, it.colorLabel, it.opacity)
     }
 
 /** The gear and the system file picker must agree on which layered copies are safe. */

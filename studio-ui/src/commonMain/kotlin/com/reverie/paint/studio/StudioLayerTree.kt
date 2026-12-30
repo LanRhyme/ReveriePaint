@@ -304,7 +304,9 @@ internal fun StudioDocument.canDeleteSelection(indices: Set<Int>): Boolean {
 }
 
 internal fun StudioDocument.canFlatten(index: Int): Boolean {
-    if (index !in layers.indices || !layers[index].node.group || !unlocked(index)) return false
+    val target = layers.getOrNull(index)?.node ?: return false
+    // Pass-through children can depend on pixels below their parent. Only isolated branches can be baked alone.
+    if (!target.group || target.passThrough || !unlocked(index)) return false
     val children = firstChildOrSelf(index) until index
     if (children.isEmpty()) return false
     return layers.indices.none { i ->

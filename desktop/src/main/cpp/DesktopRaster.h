@@ -107,7 +107,7 @@ enum class NodeAction {
     DeleteBranches, AddPaintAbove, AddFillAbove, SetAlpha,
     AddAdjustment, AddAdjustmentAbove, SetAdjustment, FlattenGroup, StampVisible, StampVisibleAbove,
     AddMask, SelectMask, EnableMask, InvertMask, ClearMask, ApplyMask, RemoveMask, SetBackground,
-    LockMask, RenameMask, SetMaskOpacity
+    LockMask, RenameMask, SetMaskOpacity, SetPassThrough
 };
 
 // Document history owns the immutable mapping, just like an adjustment's scalar parameters.
@@ -138,6 +138,7 @@ struct Layer {
     // Derived at commit. Clipped siblings reference their base, which records the end of the chain.
     int clipBase = -1;
     int clipEnd = -1;
+    int projectionParent = -1; // Destination group after resolving pass-through ancestry, or the canvas.
     // Shared by the preview, committed layer and history snapshots for unchanged gamma controls.
     std::shared_ptr<const std::array<uint8_t, 256>> adjustmentLut = {};
     // Two independently shared devices. Editing the mask must never overwrite the paint plane.
@@ -161,6 +162,7 @@ struct Layer {
     TextJson textJson = {};
     // Retain the complete source even if the canvas is smaller than one repeat.
     PatternTile pattern = {};
+    bool passThrough = false; // Only groups. Keep the isolated mode and opacity for switching back.
     bool isFill() const {
         return kind == LayerKind::Fill || kind == LayerKind::Pattern || kind == LayerKind::PaintedFill;
     }

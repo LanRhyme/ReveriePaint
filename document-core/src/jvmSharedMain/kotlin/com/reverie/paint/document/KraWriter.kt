@@ -121,7 +121,7 @@ private fun Element.writeKraLayers(document: RasterDocument) {
                 setAttribute("clonefrom", document.layers[node.argument].name)
                 setAttribute("clonetype", "1") // Original paint device, independent of the source mask.
             } else if (node.group) {
-                flag("passthrough", false)
+                flag("passthrough", node.passThrough)
                 child("layers") { parents.add(this) }
             } else {
                 flag("lockalpha", layer.alphaLocked)

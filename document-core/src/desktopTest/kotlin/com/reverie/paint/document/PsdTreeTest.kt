@@ -48,7 +48,37 @@ class PsdTreeTest {
         }
     }
 
-    @Test fun unmatchedDividersInvalidActiveRecordAndPassThroughAreRejected() {
+    @Test fun passThroughUsesTheFolderDividerAndKeepsPaintRecordsNormal() {
+        val pass = folder.copy(opacity = 255, node = folder.node.copy(passThrough = true))
+        val doc = RasterDocument(2, 2, listOf(paint, paint.copy(node = LayerNode(depth = 1)), pass), 2)
+        val bytes = ByteArrayOutputStream().apply {
+            writePsd(this, limits, doc, { i, pixels -> pixels.fill(i) }, { it.fill(-1) })
+        }.toByteArray()
+        val keys = bytes.toString(Charsets.ISO_8859_1)
+        val tag = keys.lastIndexOf("8BIMlsct")
+        assertEquals("8BIMpass", keys.substring(tag + 16, tag + 24))
+        file.writeBytes(bytes)
+        assertEquals(doc, readPsd(file, limits) {}.document)
+        val primary = keys.lastIndexOf("8BIMnorm", tag) + 4
+        fun mutate(offset: Int, mode: String) {
+            file.writeBytes(bytes.copyOf().also { mode.encodeToByteArray().copyInto(it, offset) })
+        }
+        mutate(primary, "pass")
+        assertEquals(doc, readPsd(file, limits) {}.document)
+        for (offset in listOf(primary, keys.indexOf("8BIMnorm") + 4)) {
+            mutate(offset, if (offset == primary) "mul " else "pass")
+            assertFailsWith<ProjectFormatException> { readPsd(file, limits) {} }
+        }
+        for (unsafe in listOf(pass.copy(opacity = 127), pass.copy(blendMode = "multiply"))) {
+            val out = ByteArrayOutputStream()
+            assertFailsWith<ProjectFormatException> {
+                writePsd(out, limits, doc.copy(layers = doc.layers.dropLast(1) + unsafe), { _, _ -> error("read") }, {})
+            }
+            assertEquals(0, out.size())
+        }
+    }
+
+    @Test fun unmatchedDividersInvalidActiveRecordAndPartiallyOpaquePassThroughAreRejected() {
         val data = encode(2)
         val keys = data.toString(Charsets.ISO_8859_1)
         val divider = keys.indexOf("8BIMlsct") + 12
