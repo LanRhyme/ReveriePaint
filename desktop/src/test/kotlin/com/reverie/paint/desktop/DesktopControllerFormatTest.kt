@@ -71,7 +71,8 @@ class DesktopControllerFormatTest {
 
         val pattern = LayerNode(LayerKind.Pattern, argument = 65537)
         for (node in listOf(
-            LayerNode(LayerKind.Fill), LayerNode(LayerKind.PaintedFill), pattern, LayerNode(maskEnabled = false),
+            LayerNode(LayerKind.Clone), LayerNode(LayerKind.Fill), LayerNode(LayerKind.PaintedFill),
+            pattern, LayerNode(maskEnabled = false),
             LayerNode(LayerKind.PaintedFill, maskEnabled = true),
         )) {
             state.document = plain.copy(layers = listOf(ink, ink.copy(id = 2L, node = node)))
@@ -83,7 +84,7 @@ class DesktopControllerFormatTest {
             assertEquals(listOf("ora", "revp"), state.pickerExtensions(Command.SaveAs))
         }
         val unsupported = listOf(
-            LayerNode(LayerKind.Clone), group.node.copy(maskEnabled = false),
+            LayerNode(LayerKind.Clone, maskEnabled = true), group.node.copy(maskEnabled = false),
             pattern.copy(maskEnabled = false), filter.node.copy(maskEnabled = true),
         )
         for (node in unsupported) {
@@ -93,7 +94,7 @@ class DesktopControllerFormatTest {
         }
     }
 
-    @Test fun filterProjectSavesGroupedMaskInPlaceButRejectsPsdAndClones() {
+    @Test fun groupedMaskAndCloneSaveInPlaceWhileLocalSelectionsRequireOra() {
         val root = createTempDirectory("controller-format-").toFile()
         val state = StudioState()
         lateinit var session: DesktopSession
@@ -172,9 +173,24 @@ class DesktopControllerFormatTest {
             assertTrue(grouped.first().hasMask)
             assertTrue(grouped[1].group)
 
+            edit(LayerEdit.Node(0, NodeAction.Clone, name = "Clone"))
+            await { controller.save(done = it) }
+            assertEquals(Res.string.tree_clone_saved, state.actions.message)
+            await { session.open(project, done = it) }
+            assertEquals(project, session.target)
+            val clone = state.document.layers.single { it.node.kind == LayerKind.Clone }
+            assertEquals(0, clone.node.argument)
+            assertEquals(1, clone.node.depth)
+            assertFalse(state.document.modified)
+
             val existing = FileVersion.observe(project)
             val bytes = project.readBytes()
-            edit(LayerEdit.Node(0, NodeAction.Clone, name = "Clone"))
+            edit(LayerEdit.Rename(0, "Revised"))
+            EventQueue.invokeAndWait {
+                val host = state.document.layers.first()
+                state.savedSelections.publish(listOf(PaintingSavedSelection("1", "Outline", null, host.id)), true)
+            }
+            assertEquals(listOf("ora"), state.pickerExtensions(Command.SaveAs))
             EventQueue.invokeAndWait { controller.saveTo(existing, export = false) }
             assertEquals(Res.string.tree_ora_only, session.error?.description)
             assertNull(controller.modal)

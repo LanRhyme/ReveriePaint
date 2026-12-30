@@ -81,6 +81,10 @@ class StudioActions {
         show(label, Res.drawable.ic_copy)
     }
 
+    fun clonePixelsImported() = show(Res.string.tree_clone_imported, Res.drawable.ic_copy)
+
+    fun cloneLinksSaved() = show(Res.string.tree_clone_saved, Res.drawable.ic_save)
+
     fun templateSaved() = show(Res.string.template_save_success, Res.drawable.ic_save)
 
     fun noRecentFilter() = show(Res.string.shortcut_no_recent, Res.drawable.ic_image_adjust)

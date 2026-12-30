@@ -19,6 +19,7 @@ import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.importImageLayer
 import com.reverie.paint.desktop.files.exportAnimation
+import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.document.nextLayerNumber
@@ -834,7 +835,7 @@ internal class DesktopSession(
         if (restore) {
             if (expected == null) recovery.requireOffered(file) else recovery.requireOffered(expected)
         }
-        val (writable, metadata) = DocumentFiles.load(file)
+        val (writable, metadata, importedClonePixels) = DocumentFiles.load(file)
         val independent = restore || asTemplate
         val reference = references.read(file.takeUnless { independent })
         savedFile = beforeOpen.takeIf { writable && !independent }
@@ -861,6 +862,7 @@ internal class DesktopSession(
             target = file.takeIf { writable && !independent }
             state.busy = false
             if (!independent) rememberFile(file)
+            if (importedClonePixels) state.actions.clonePixelsImported()
             done()
         }
     }
@@ -966,6 +968,9 @@ internal class DesktopSession(
                     )
                     state.busy = false
                     rememberFile(file)
+                    if (file.extension.equals("revp", true) && info.layers.any { it.node.kind == LayerKind.Clone }) {
+                        state.actions.cloneLinksSaved()
+                    }
                     done()
                 }
             }

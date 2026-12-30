@@ -1392,6 +1392,85 @@ class DocumentFilesTest {
     }
 
     @Test
+    fun `REVP restores a grouped clone before its hidden source and validates both PNGs before replacement`() {
+        val layers = listOf(
+            LayerInfo(0, "Ink", true, 255, node = LayerNode(LayerKind.Clone, 1, 2)),
+            LayerInfo(0, "Group", true, 255, node = LayerNode(LayerKind.Group)),
+            LayerInfo(0, "Ink", false, 255),
+        )
+        val ink = intArrayOf(0xffab3278.toInt(), 0x72112233)
+        assertTrue(Core.replaceDocument(2, 1, layers, arrayOf(IntArray(0), IntArray(0), ink), 0))
+        val file = File(directory, "跨组克隆.revp")
+        DocumentFiles.save(file)
+        assertTrue(Core.newDocument(1, 1))
+        assertTrue(DocumentFiles.open(file))
+        assertEquals(layers, Core.info().layers.map { it.copy(id = 0) })
+        assertEquals(0, Core.info().active)
+        assertContentEquals(ink, readPixels(0))
+        assertContentEquals(ink, IntArray(2).also { assertTrue(Core.render(it)) })
+
+        assertTrue(Core.selectLayer(2))
+        assertTrue(Core.setLayerVisible(2, true))
+        assertTrue(Core.renameLayer(2, "Source"))
+        assertTrue(Core.clearLayerAt(2))
+        assertContentEquals(IntArray(2), readPixels(0))
+        assertTrue(Core.undo())
+        assertContentEquals(ink, readPixels(0))
+        assertTrue(Core.redo())
+        assertContentEquals(IntArray(2), readPixels(0))
+        DocumentFiles.save(file)
+        assertTrue(DocumentFiles.open(file))
+        assertEquals("Source", Core.info().layers[2].name)
+        assertEquals(layers[0].node, Core.info().layers[0].node)
+        assertTrue(Core.fill(0, 0, -1))
+        assertContentEquals(intArrayOf(-1, -1), readPixels(0))
+        val entries = ZipFile(file).use { zip ->
+            zip.entries().asSequence().associate { it.name to zip.readEntry(it.name) }
+        }
+        for (path in listOf("layer_002.png", "layer_003.png")) {
+            file.archive(*(entries + (path to png(2, 1, -1))).toList().toTypedArray())
+            assertReject(file)
+            assertContentEquals(intArrayOf(-1, -1), readPixels(0))
+        }
+    }
+
+    @Test
+    fun `Android v1 clone snapshots import independently without inferring a source from name or pixels`() {
+        val file = File(directory, "安卓克隆.revp")
+        val metadata = """
+            {"appName":"ReveriePaint","version":1,"width":2,"height":1,"layerCount":3,
+             "selectedLayerIndex":2,"layers":[
+               {"index":0,"name":"Paper","locked":true,"alphaLocked":true,"background":true},
+               {"index":1,"name":"Ink","visible":true},
+               {"index":2,"name":"Ink","nodeType":5,"depth":0}
+             ]}
+        """.trimIndent()
+        val tree = """
+            <layers>
+              <paintlayer name="Paper" filename="layer_000.png" background="1" locked="1" alpha_locked="1"/>
+              <paintlayer name="Ink" filename="layer_001.png"/>
+              <clonelayer name="Ink" filename="layer_002.png"/>
+            </layers>
+        """.trimIndent()
+        val entries = arrayOf(
+            "meta.json" to metadata.toByteArray(), "layers.xml" to tree.toByteArray(),
+            "layer_000.png" to png(2, 1, -1), "layer_001.png" to png(2, 1, -2),
+        )
+        file.archive(*entries, "layer_002.png" to png(2, 1, -2))
+        val opened = DocumentFiles.load(file)
+        assertFalse(opened.writable)
+        assertTrue(opened.importedClonePixels)
+        assertEquals(2, Core.info().active)
+        assertEquals(LayerNode(), Core.info().layers[2].node)
+        assertTrue(Core.selectLayer(1))
+        assertTrue(Core.clearLayerAt(1))
+        assertContentEquals(intArrayOf(-2, -2), readPixels(2))
+        assertSaveProtected(file)
+        file.archive(*entries)
+        assertReject(file)
+    }
+
+    @Test
     fun `Android snapshots already use canvas coordinates for moved paint layers`() {
         val file = File(directory, "移动过图层的安卓工程.revp")
         val metadata = """

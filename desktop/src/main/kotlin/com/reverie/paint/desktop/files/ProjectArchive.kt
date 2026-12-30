@@ -49,7 +49,9 @@ internal val archiveCodec = ProjectArchiveCodec(
     JdkProjectXml,
 )
 
-internal data class OpenedDocument(val writable: Boolean, val metadata: RasterMetadata)
+internal data class OpenedDocument(
+    val writable: Boolean, val metadata: RasterMetadata, val importedClonePixels: Boolean = false,
+)
 
 private class ProjectTransfer(source: RasterDocument) {
     private val layers = source.layers.toMutableList()
@@ -71,7 +73,7 @@ private fun decodeProject(file: File, format: RasterFormat) =
         supported(project.document.layers.all { it.blendMode in Core.BLEND_MODES })
         val data = ProjectTransfer(project.document)
         val editable = LayerReader(zip, format, project).read(data)
-        data to OpenedDocument(editable, project.metadata)
+        data to OpenedDocument(editable, project.metadata, project.importedClonePixels)
     }
 
 /** Close the source before replacing the document, so any I/O failure leaves the engine untouched. */

@@ -30,6 +30,9 @@ fun RasterDocument.canUseRevpBackground(): Boolean {
 private const val GROUP = 1
 private const val FILL = 2
 private const val ADJUSTMENT = 3
+private const val CLONE = 5
+private const val CLONE_SOURCE = "desktopCloneSource"
+private const val CLONE_PATH = "desktop_clone_of"
 private const val TRANSPARENCY_MASK = 10
 
 private val desktopFields = setOf(
@@ -85,19 +88,22 @@ private fun checkStaticProject(meta: JSONObject) {
 }
 
 private fun readRevpLayer(
-    layer: JSONObject, index: Int, xml: Element?, depth: Int, patternPng: ByteArray?,
+    layer: JSONObject, index: Int, xml: Element?, depth: Int, patternPng: ByteArray?, desktop: Boolean,
 ): RasterLayer {
     valid(layer.int("index", index) == index)
     val type = layer.int("nodeType", 0)
     valid(layer.int("depth", 0) == depth)
     valid((type == GROUP) == (xml?.tagName == GROUP_TAG) && layer.flag("isGroup") == (type == GROUP))
+    valid((type == CLONE) == (xml?.tagName == CLONE_TAG))
+    val linked = type == CLONE && desktop
+    valid(layer.has(CLONE_SOURCE) == linked && (xml?.hasAttribute(CLONE_PATH) == true) == linked)
     supported(!layer.flag("passThrough"))
     if (xml?.tagName == MASK_TAG) {
         valid(type == TRANSPARENCY_MASK && layer.int("index") == index)
         supported(xml.onlyAttributes(nodeAttributesWithUuid + "color_label"))
         supported(xml.int("x", 0) == 0 && xml.int("y", 0) == 0 && !layer.flag("isReference"))
     } else {
-        supported(type == 0 || type == FILL || type == ADJUSTMENT || type == GROUP)
+        supported(type == 0 || type == FILL || type == ADJUSTMENT || type == GROUP || type == CLONE)
     }
     // The flat metadata lacks fill colors and filter parameters. Never infer either from the PNG.
     valid((type == ADJUSTMENT) == (xml?.tagName == ADJUSTMENT_TAG))
@@ -112,7 +118,20 @@ private fun readRevpLayer(
         valid(xml.attr("is_fill", "0") == (type == FILL).bit().toString())
         valid(xml.hasAttribute("fill_color") == (type == FILL))
     }
-    val node = if (type == GROUP) {
+    val node = if (type == CLONE) {
+        valid(index > 0)
+        val clone = checkNotNull(xml)
+        supported(clone.onlyAttributes(nodeAttributesWithUuid + setOf("color_label", CLONE_PATH)))
+        if (linked) {
+            val source = layer.int(CLONE_SOURCE)
+            valid(source >= 0 && source != index && clone.getAttribute(CLONE_PATH) == REVP.layerPath(source))
+            // Keep the physical row until the complete tree and synthetic paper are known.
+            LayerNode(LayerKind.Clone, argument = source)
+        } else {
+            // ReverieCoreLayerIO v1 restores a clonelayer as a paint layer from its own PNG.
+            LayerNode()
+        }
+    } else if (type == GROUP) {
         valid(index > 0 && xml != null && !xml.hasAttribute("filename"))
         val group = checkNotNull(xml)
         supported(group.attr("pass_through", "0") == "0")
@@ -222,10 +241,11 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     val rows = tree?.let { RevpTree(it, limits.maxLayers + 1) }
     val nodes = rows?.nodes
     val masks = rows?.masks.orEmpty()
-    val grouped = nodes?.any { it.tagName == GROUP_TAG } == true
+    val clones = nodes?.any { it.tagName == CLONE_TAG } == true
+    val structured = clones || masks.isNotEmpty() || nodes?.any { it.tagName == GROUP_TAG } == true
     val desktop = meta.optString("appName") == DESKTOP_APP
-    val desktopMasks = desktop && masks.isNotEmpty()
-    if (grouped || masks.isNotEmpty()) {
+    val strictDesktop = desktop && (masks.isNotEmpty() || clones)
+    if (structured) {
         supported(desktop || meta.optString("appName") == "ReveriePaint")
         valid(meta.int("layerCount", list.length()) == list.length())
     }
@@ -252,7 +272,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
         val id = ids.getOrNull(i)
         val element = nodes?.get(i)
         if (element?.tagName == GENERATOR_TAG) patterns[i] = element.readRevpPattern()
-        val layer = readRevpLayer(json, i, element, rows?.depths?.get(i) ?: 0, patterns[i]).copy(
+        val layer = readRevpLayer(json, i, element, rows?.depths?.get(i) ?: 0, patterns[i], desktop).copy(
             isReference = id != null && id == reference, uuid = id,
         )
         if (nodes != null) {
@@ -267,17 +287,22 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
             val common = if (labeled) keys + "color_label" else keys
             val allowed = when {
                 layer.node.group -> common - "filename" + "pass_through"
+                layer.node.kind == LayerKind.Clone -> common + CLONE_PATH
                 layer.node.adjustment -> common - "filename" + revpAdjustmentAttributes
                 layer.node.revpPaintFill -> common + paintFillAttributes
                 layer.node.kind == LayerKind.Pattern -> common + revpPatternAttributes
                 else -> common
             }
             val fields = if (labeled) labeledLayerFields else layerFields
-            val expected = if (layer.node.group) fields + "passThrough" else fields
+            val expected = when {
+                layer.node.group -> fields + "passThrough"
+                layer.node.kind == LayerKind.Clone -> fields + CLONE_SOURCE
+                else -> fields
+            }
             editable = editable && x == 0 && y == 0 && nodes[i].onlyAttributes(allowed) &&
                 (!labeled || nodes[i].hasAttribute("color_label")) && json.keys().asSequence().toSet() == expected
-            if (desktopMasks) {
-                // There are no legacy desktop mask archives. Never upgrade omissions or discard a mask UUID.
+            if (strictDesktop) {
+                // Desktop masks and linked clones have no legacy variant with missing attributes.
                 supported(editable && (i !in masks || !nodes[i].hasAttribute("uuid")))
                 valid(nodeAttributes.all {
                     it == "filename" && !REVP.hasLayerPixels(layer.node) || nodes[i].hasAttribute(it)
@@ -294,7 +319,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     // Older projects without selection metadata open on the first paint layer in ReverieCore.
     val requested = manifest.selectedLayerIndex(default = 1)
     val selected = if (desktop) requested else requested.coerceIn(layers.indices)
-    if (grouped || masks.isNotEmpty()) {
+    if (structured) {
         valid(requested in layers.indices)
         for (key in listOf("selectedLayerIndex", "activeLayerIndex", "currentLayerIndex")) {
             valid(meta.int(key, selected) == selected)
@@ -328,6 +353,19 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     // Bind text, reference UUIDs and Android paper using physical indices before folding
     // the mask rows into their hosts. Each remaining source keeps its original PNG index.
     val hosts = (rows?.hosts ?: layers.indices.toList()).drop(start)
+    if (desktop && clones) {
+        // A clone can precede its source, including across group boundaries. A mask, synthetic
+        // paper or non-paint node can never be a source, even if its PNG happens to match.
+        val positions = IntArray(layers.size) { -1 }
+        hosts.forEachIndexed { position, row -> positions[row] = position }
+        for (row in hosts) {
+            val layer = layers[row]
+            if (layer.node.kind != LayerKind.Clone) continue
+            val source = layer.node.argument
+            valid(source in layers.indices && positions[source] >= 0 && layers[source].node.paint)
+            layers[row] = layer.copy(node = layer.node.copy(argument = positions[source]))
+        }
+    }
     val active = hosts.indexOf(if (selected in masks) selected - 1 else selected)
     val document = RasterDocument(
         meta.int("width"), meta.int("height"), hosts.map(layers::get), active, selections,
@@ -344,9 +382,9 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
             LayerSource(path, maskPath = maskPath, patternPng = patterns[index])
         },
         editable && (synthetic || existingPaper) && metadata.createdTime != null && meta.opt("createdTime") is Number,
-        syntheticPaper = synthetic, metadata = metadata,
+        syntheticPaper = synthetic, metadata = metadata, importedClonePixels = clones && !desktop,
     )
-    if (desktopMasks) {
+    if (strictDesktop) {
         supported(project.editable && (existingPaper || nodes?.first()?.getAttribute("uuid") == PAPER_UUID))
         val modified = meta.opt("modifiedTime") as? Number
         valid(modified != null && (modified.toString().toLongOrNull() ?: 0L) > 0L)
@@ -400,12 +438,14 @@ internal fun ProjectArchiveCodec.writeRevp(
                 put("alphaInherited", layer.node.alpha == LayerAlpha.Inherit)
                 put("isGroup", layer.node.group)
                 if (layer.node.group) put("passThrough", false)
+                if (layer.node.kind == LayerKind.Clone) put(CLONE_SOURCE, rows.indices[layer.node.argument])
                 put("depth", layer.node.depth)
                 put("background", index == 0)
                 put("isStrokeLayer", false)
                 put("nodeType", when {
                     index in rows.masks -> TRANSPARENCY_MASK
                     layer.node.group -> GROUP
+                    layer.node.kind == LayerKind.Clone -> CLONE
                     layer.node.adjustment -> ADJUSTMENT
                     layer.node.fill -> FILL
                     else -> 0
@@ -423,6 +463,7 @@ internal fun ProjectArchiveCodec.writeRevp(
             val tag = when {
                 index in rows.masks -> MASK_TAG
                 layer.node.group -> GROUP_TAG
+                layer.node.kind == LayerKind.Clone -> CLONE_TAG
                 layer.node.adjustment -> ADJUSTMENT_TAG
                 layer.node.kind == LayerKind.Pattern -> GENERATOR_TAG
                 else -> "paintlayer"
@@ -435,7 +476,9 @@ internal fun ProjectArchiveCodec.writeRevp(
                     layer.node.adjustment -> writeRevpAdjustment(layer.node)
                     else -> setAttribute("filename", REVP.layerPath(index))
                 }
-                if (layer.node.kind == LayerKind.Pattern) {
+                if (layer.node.kind == LayerKind.Clone) {
+                    setAttribute(CLONE_PATH, REVP.layerPath(rows.indices[layer.node.argument]))
+                } else if (layer.node.kind == LayerKind.Pattern) {
                     patterns.write(this, layer.node, rows.sources[index])
                 } else if (layer.node.revpPaintFill) {
                     setAttribute("is_fill", "1")

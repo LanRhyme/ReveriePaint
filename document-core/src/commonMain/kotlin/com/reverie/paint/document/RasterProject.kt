@@ -28,9 +28,9 @@ data class RasterDocument(
 /** Android's marked paintlayer cannot encode the separate source tile of a repeating pattern. */
 internal val LayerNode.revpPaintFill get() = kind == LayerKind.Fill || kind == LayerKind.PaintedFill
 
-/** Static REVP nodes supported by both the native Android loader and desktop engine. */
+/** Static REVP nodes with an Android representation. V1 Android loads a clone's raster snapshot. */
 val LayerNode.revpCompatible: Boolean
-    get() = depth in 0..LayerNode.MAX_DEPTH && (paint || group || adjustment || fill) &&
+    get() = depth in 0..LayerNode.MAX_DEPTH && (paint || group || adjustment || fill || kind == LayerKind.Clone) &&
         (if (hasMask) supportsPixelEdits else !maskSelected)
 
 /**
@@ -84,6 +84,8 @@ data class RasterProject(
     val metadata: RasterMetadata = RasterMetadata(),
     /** Physical PNG index to document index. Null slots are Android transform history, still decoded and checked. */
     val selectionSlots: List<Int?> = document.selections.indices.toList(),
+    /** Android REVP v1 can carry clone pixels without identifying the source. Never infer a link. */
+    val importedClonePixels: Boolean = false,
 )
 
 enum class RasterFormat(val extension: String, val mime: String, val preview: String, val thumbnail: String) {

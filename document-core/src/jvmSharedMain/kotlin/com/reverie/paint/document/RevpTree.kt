@@ -3,6 +3,7 @@ package com.reverie.paint.document
 
 import org.w3c.dom.Element
 
+internal const val CLONE_TAG = "clonelayer"
 internal const val GROUP_TAG = "group"
 internal const val MASK_TAG = "transparencymask"
 internal const val ADJUSTMENT_TAG = "adjustmentlayer"
@@ -23,7 +24,7 @@ internal class RevpTree(root: Element, limit: Int) {
         }
 
         fun visit(parent: Element, depth: Int) {
-            for (node in parent.children("paintlayer", limit, ADJUSTMENT_TAG, GENERATOR_TAG, GROUP_TAG)) {
+            for (node in parent.children("paintlayer", limit, ADJUSTMENT_TAG, GENERATOR_TAG, GROUP_TAG, CLONE_TAG)) {
                 if (depth > LayerNode.MAX_DEPTH) fail(ProjectIssue.LIMIT)
                 val index = append(node, depth)
                 when (node.tagName) {
