@@ -137,6 +137,30 @@ class DesktopTabletTest {
         assertEquals(.7f, samples.match(30f, 25f, 1019L, 1044L))
     }
 
+    @Test fun aConsumedPressStillFencesOffTheNextContactAtTheSamePixel() {
+        packet(30f, .2f, age = 1f)
+        samples.accept(1, 1001L)
+        assertEquals(.2f, samples.match(30f, 25f, 1000L, 1001L))
+
+        packet(30f, 0f, age = 4f)
+        packet(30f, .8f, 1, age = 0f)
+        samples.accept(2, 1014L)
+        // A delayed drag from before the lift must not steal the next press through the 8 ms driver allowance.
+        assertNull(samples.match(30f, 25f, 1009L, 1014L))
+        assertEquals(.8f, samples.match(30f, 25f, 1014L, 1014L))
+    }
+
+    @Test fun hoverAfterAConsumedPressDoesNotBlockAnEarlyMousePromotion() {
+        packet(30f, .2f, age = 0f)
+        samples.accept(1, 1000L)
+        assertEquals(.2f, samples.match(30f, 25f, 1000L, 1000L))
+        packet(30f, 0f, age = 8f)
+        packet(30f, 0f, 1, age = 1f)
+        packet(30f, .7f, 2, age = 0f)
+        samples.accept(3, 1018L)
+        assertEquals(.7f, samples.match(30f, 25f, 1016L, 1018L))
+    }
+
     @Test fun aStallCanOnlyRecoverFreshTimedInputAndNeverRefreshesItsExpiry() {
         packet(30f, .25f, age = 14f)
         samples.accept(1, 1100L)

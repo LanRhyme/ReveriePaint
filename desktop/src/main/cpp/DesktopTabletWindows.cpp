@@ -308,9 +308,9 @@ public:
     void cancel(DWORD tick) override
     {
         m_tracking = false;
-        if (!m_contact && !m_size) return;
+        if (m_pressure == Pressure::None && !m_size) return;
         m_size = 0;
-        release(tick);
+        invalidate(tick);
     }
 
     bool handle(const pointer::Message &message) override
@@ -339,7 +339,8 @@ public:
         }
         if (up) {
             m_tracking = false;
-            if (m_contact) release(p.dwTime, true);
+            stopPressure(p.dwTime);
+            m_pressure = Pressure::None;
             return false;
         }
         if (!(flags & POINTER_FLAG_INCONTACT)) {
@@ -356,11 +357,18 @@ public:
         m_tracking = true;
         m_id = message.id;
         m_time = p.dwTime;
-        if (!inside || !message.hasPressure || !message.pressure || message.pressure > 1024) {
-            if (m_contact) release(message.tick);
+        if (!inside || (message.hasPressure && message.pressure > 1024)) {
+            if (m_pressure != Pressure::None) invalidate(message.tick);
             return false;
         }
-        m_contact = true;
+        // A missing optional field on a validated in-contact update supplies no new sample.
+        // Preserve the previous measurements until the next measured update or the real up.
+        if (!message.hasPressure) return false;
+        if (!message.pressure) {
+            stopPressure(p.dwTime);
+            return false;
+        }
+        m_pressure = Pressure::Active;
         push({int(x), int(y), float(message.pressure) / 1024.f}, p.dwTime);
         return false;
     }
@@ -391,11 +399,21 @@ public:
     }
 
 private:
-    void release(DWORD tick, bool normalUp = false)
+    // A measured zero can precede the real up. Until then, loss of capture must
+    // still invalidate earlier samples already handed to the AWT queue.
+    enum class Pressure { None, Active, Paused };
+
+    void stopPressure(DWORD tick)
     {
-        m_contact = false;
-        // Capture loss, bad pressure and cancellation must invalidate even a queued press.
-        push({0, 0, 0.f}, tick, normalUp);
+        if (m_pressure != Pressure::Active) return;
+        m_pressure = Pressure::Paused;
+        push({0, 0, 0.f}, tick);
+    }
+
+    void invalidate(DWORD tick)
+    {
+        m_pressure = Pressure::None;
+        push({0, 0, 0.f}, tick, false);
     }
 
     void push(Sample sample, DWORD tick, bool timed = true)
@@ -414,7 +432,8 @@ private:
     unsigned m_size = 0, m_next = 0;
     UINT32 m_id = 0;
     DWORD m_time = 0, m_last = 0;
-    bool m_tracking = false, m_contact = false, m_recent = false;
+    Pressure m_pressure = Pressure::None;
+    bool m_tracking = false, m_recent = false;
 };
 
 int requestedBackends(Protocol protocol)

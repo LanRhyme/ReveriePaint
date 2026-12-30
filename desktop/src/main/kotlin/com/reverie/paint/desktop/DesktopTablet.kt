@@ -231,20 +231,26 @@ internal class TabletSamples(private var lastPoll: Long) {
     private val firstEvent = LongArray(CAPACITY)
     private val lifted = LongArray(CAPACITY)
     private var lastLift = Long.MIN_VALUE
+    private var awaitingLift = false
     private var head = 0
     private var size = 0
+
+    private fun clear() {
+        size = 0
+        awaitingLift = false
+    }
 
     fun accept(count: Int, now: Long) {
         val elapsed = now - lastPoll
         lastPoll = now
         if (elapsed < 0 || count !in 0..CAPACITY) {
-            size = 0
+            clear()
             lastLift = Long.MIN_VALUE
             return
         }
         // Linux reports no packet age. Only a timestamped packet can survive a stalled EDT.
         if (elapsed > AGE_MS) {
-            size = 0
+            clear()
             lastLift = Long.MIN_VALUE
         }
         for (i in 0 until count) {
@@ -254,15 +260,16 @@ internal class TabletSamples(private var lastPoll: Long) {
             val validPressure = pressure > 0f && pressure <= 1f
             when {
                 age == -1f && elapsed <= AGE_MS && validPressure -> append(at, now, Long.MIN_VALUE)
-                !(age >= 0f && age <= AGE_MS.toFloat()) -> size = 0
+                !(age >= 0f && age <= AGE_MS.toFloat()) -> clear()
                 pressure == 0f -> lift(now - age.toLong())
                 validPressure -> {
                     // Mouse promotion can slightly precede driver delivery. Never cross a
                     // previous lift, even when two taps at the same pixel arrive together.
                     val time = now - age.toLong()
+                    awaitingLift = true
                     append(at, time, maxOf(lastLift, time - DRIVER_DELAY_MS))
                 }
-                else -> size = 0
+                else -> clear()
             }
         }
     }
@@ -270,11 +277,15 @@ internal class TabletSamples(private var lastPoll: Long) {
     // A Windows tap can start and end between two EDT polls. Keep its packets for
     // pre-lift events, never for a later mouse click at the same pixel.
     private fun lift(end: Long) {
+        // AWT may already have consumed all the points. Record the first lift even then,
+        // without letting subsequent zero-pressure hover packets move this boundary.
+        if (!awaitingLift) return
+        awaitingLift = false
+        lastLift = end
         for (i in 1..size) {
             val index = (head - i + CAPACITY) % CAPACITY
             if (lifted[index] != Long.MAX_VALUE) break
             lifted[index] = end
-            lastLift = end
         }
     }
 

@@ -243,6 +243,53 @@ void checkInk(Checks &check)
     check.expect(!queue.read(samples, 4, 195, 0), "stale packets dropped after stalled EDT");
 }
 
+void checkInkPressureGaps(Checks &check)
+{
+    Pen queue;
+    Sample batch[4]{{11, 43, .8f}};
+    queue.handle(stylus(WM_POINTERDOWN, 100, 256));
+    auto missing = stylus(WM_POINTERUPDATE, 106);
+    missing.hasPressure = false;
+    queue.handle(missing);
+    check.expect(queue.read(batch, 4, 109, 1) == 1 && batch[0].pressure == .25f && batch[0].ageMs == 9,
+                 "a missing pressure field preserves an earlier press without duplicating WinTab");
+    queue.handle(stylus(WM_POINTERUPDATE, 112, 768));
+    missing.info.dwTime = missing.tick = 116;
+    queue.handle(missing);
+    queue.handle(stylus(WM_POINTERUP, 121));
+    check.expect(queue.read(batch, 4, 125, 0) == 2 && batch[0].pressure == .75f && batch[0].ageMs == 13 &&
+                 !batch[1].pressure && batch[1].ageMs == 4, "an up still bounds the contact after a gap");
+
+    queue.handle(stylus(WM_POINTERDOWN, 200, 128));
+    auto zero = stylus(WM_POINTERUPDATE, 206, 0);
+    zero.tick = 214;
+    queue.handle(zero);
+    queue.handle(stylus(WM_POINTERUPDATE, 215, 640));
+    queue.handle(stylus(WM_POINTERUP, 218));
+    check.expect(queue.read(batch, 4, 220, 1) == 4 && batch[0].pressure == .125f && batch[0].ageMs == 20 &&
+                 !batch[1].pressure && batch[1].ageMs == 14 && batch[2].pressure == .625f &&
+                 !batch[3].pressure && batch[3].ageMs == 2, "zero uses the event time, then pressure may return");
+
+    queue.handle(stylus(WM_POINTERDOWN, 250));
+    queue.handle(stylus(WM_POINTERUPDATE, 252, 0));
+    check.expect(queue.read(batch, 4, 253, 0) == 2 && batch[1].ageMs == 1,
+                 "a measured zero reaches the EDT before cancellation");
+    queue.handle(stylus(WM_POINTERCAPTURECHANGED, 254));
+    check.expect(queue.read(batch, 4, 255, 0) == 1 && !batch[0].pressure && batch[0].ageMs < 0,
+                 "capture loss after a measured zero invalidates even packets already on the EDT");
+
+    queue.handle(stylus(WM_POINTERDOWN, 300));
+    missing.info.dwTime = missing.tick = 304;
+    queue.handle(missing);
+    queue.cancel(305);
+    check.expect(queue.read(batch, 4, 306, 1) == 1 && !batch[0].pressure && batch[0].ageMs < 0,
+                 "focus loss during a pressure gap discards the press");
+    queue.handle(stylus(WM_POINTERDOWN, 400));
+    queue.handle(stylus(WM_POINTERUPDATE, 404, 1025));
+    check.expect(queue.read(batch, 4, 405, 1) == 2 && !batch[1].pressure && batch[1].ageMs < 0,
+                 "out-of-range pressure still invalidates queued samples");
+}
+
 void checkIgnored(Checks &check)
 {
     const auto ignored = [&](Message message, const char *description) {
@@ -485,6 +532,7 @@ int main(int argc, char **argv)
     checkInvalidInputs(check);
     checkLookup(check);
     checkInk(check);
+    checkInkPressureGaps(check);
     checkIgnored(check);
     checkCancellation(check);
     checkWinTabQueue(check);
