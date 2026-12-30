@@ -10,7 +10,7 @@ on:
 jobs:
   mirrorchyan:
     runs-on: ubuntu-latest
-    if: ${{ github.repository_owner == 'LanRhyme' }}
+    if: ${{ github.repository_owner == 'LanRhyme' && !contains(inputs.tag, '-Preview') }}
     strategy:
       fail-fast: false
       matrix:

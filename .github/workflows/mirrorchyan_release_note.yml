@@ -12,7 +12,7 @@ on:
 jobs:
   mirrorchyan:
     runs-on: ubuntu-latest
-    if: ${{ github.repository_owner == 'LanRhyme' }}
+    if: ${{ github.repository_owner == 'LanRhyme' && !github.event.release.prerelease && !contains(inputs.tag, '-Preview') }}
 
     steps:
       - id: uploading
