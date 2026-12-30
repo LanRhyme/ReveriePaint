@@ -35,6 +35,7 @@ internal data class DesktopBrushSnapshot(
     val active: StudioPreset?,
     val tip: BrushTip?,
     val stampId: String?,
+    val stampEdits: DesktopStampEdits,
     val diameter: Float,
     val opacity: Float,
     val autoTip: KritaTip,
@@ -96,7 +97,7 @@ internal fun DesktopPreferences.captureBrush(state: StudioState): DesktopBrushSn
     return DesktopBrushSnapshot(
         state.snapshotPresetEdits(), state.snapshotPresetParameters(), state.presets.catalog,
         brush, state.tip.takeUnless { pending },
-        state.stamps.selectedId, diameter, state.brushOpacity,
+        state.stamps.selectedId, stampStore.capture(state.stamps), diameter, state.brushOpacity,
         state.autoTip, state.rasterSurface, state.portableBrushFlow,
         state.smudgePresetId, state.smudgeDiameter, state.smudgeOpacity, state.smudgeFlow,
         with(state.eraser) {

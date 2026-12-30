@@ -71,12 +71,36 @@ internal class StampImport private constructor(
     }
 }
 
+/** Only editable values cross from the workbench to the writer. Masks and previews stay with their owners. */
+internal data class DesktopTipSettings(
+    val name: String,
+    val spacing: Float,
+    val angle: Float,
+    val scatter: Float,
+    val scatterBothAxes: Boolean,
+    val preset: StampPreset?,
+)
+
+internal data class DesktopStampEdits(val generation: Long, val settings: Map<String, DesktopTipSettings>)
+
 /** Masks are immutable brush resources, never a copy of the document or stroke coverage. */
 internal class DesktopStampStore(directory: File) {
     private val file = directory.resolve("tips.dat")
     private val lock = directory.resolve("tips.lock")
     private var loaded = emptyList<StoredTip>()
     private var masks = emptyMap<String, ByteArray>()
+    // An import commits on the worker before the new library is visible on the UI thread.
+    private var committedGeneration = 0L
+    private var publishedGeneration = 0L
+
+    fun capture(state: StudioStamps) = DesktopStampEdits(
+        publishedGeneration,
+        state.items.associate { tip ->
+            tip.id to DesktopTipSettings(
+                tip.name, tip.spacing, tip.angle, tip.scatter, tip.scatterBothAxes, tip.preset,
+            )
+        },
+    )
 
     fun mask(id: String): ByteArray? = masks[id]
 
@@ -125,6 +149,40 @@ internal class DesktopStampStore(directory: File) {
         persist(state.items, state.selectedId, masks)(state)
     }
 
+    /**
+     * Save edits without replacing live UI state. Imports and final saves own additions, removals
+     * and conflict copies. A queued snapshot from before an import cannot undo that import.
+     */
+    @Synchronized
+    fun saveEdits(snapshot: DesktopStampEdits): Boolean {
+        if (snapshot.generation != committedGeneration) return false
+        val current = loaded.map { tip ->
+            val edit = snapshot.settings[tip.id]
+            if (edit == null || edit == tip.settings) tip else tip.copy(
+                name = edit.name, spacing = edit.spacing, angle = edit.angle, scatter = edit.scatter,
+                scatterBothAxes = edit.scatterBothAxes, preset = edit.preset,
+            )
+        }
+        if (current == loaded) return true
+        withLibraryLock(lock) {
+            val disk = read()
+            val merged = merge(disk, current, null).items
+            // A conflict with a deletion or another edit would add an entry and possibly
+            // change the active ID. Leave it for the normal merge that can publish both.
+            if (merged.size != disk.size) throw IOException("Brush tip changed in a different window")
+            if (merged != disk) write(merged)
+            // Only advance what this window has seen. Keep unrelated remote edits on disk.
+            loaded = current
+        }
+        return true
+    }
+
+    private fun merge(disk: List<StoredTip>, current: List<StoredTip>, selected: String?) = mergeLibrary(
+        loaded, disk, current, selected, StudioStamps.MAX_STAMPS,
+        StoredTip::id, { entry, id -> entry.copy(id = id) },
+    )
+
+    @Synchronized
     private fun persist(
         entries: List<StudioStamp>, selection: String?, coverage: Map<String, ByteArray>,
     ): (StudioStamps) -> Unit {
@@ -140,17 +198,16 @@ internal class DesktopStampStore(directory: File) {
         lateinit var publish: (StudioStamps) -> Unit
         withLibraryLock(lock) {
             val disk = read()
-            val result = mergeLibrary(
-                loaded, disk, current, selection, StudioStamps.MAX_STAMPS,
-                StoredTip::id, { entry, id -> entry.copy(id = id) },
-            )
+            val result = merge(disk, current, selection)
             val items = if (current == result.items) entries else result.items.map { it.preview() }
             if (!accepted(items)) throw IOException("Invalid brush library")
             val nextMasks = result.items.associate { it.id to it.mask.bytes }
             if (result.items != disk) write(result.items)
+            val generation = ++committedGeneration
             publish = { state ->
                 loaded = result.items
                 masks = nextMasks
+                publishedGeneration = generation
                 state.restore(items, result.selectedId)
             }
         }
@@ -298,6 +355,8 @@ private data class StoredTip(
             preset?.valid == false || id.isBlank() || id.length > StudioStamps.MAX_ID_LENGTH || id.any { it.isISOControl() }
         ) throw IOException("Invalid brush tip")
     }
+
+    val settings = DesktopTipSettings(name, spacing, angle, scatter, scatterBothAxes, preset)
 
     fun preview() = StudioStamp(
         id, name, thumbnail(), width, height, spacing, angle,

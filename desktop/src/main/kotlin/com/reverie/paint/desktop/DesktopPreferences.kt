@@ -593,7 +593,7 @@ internal class DesktopPreferences(
         return values
     }
 
-    /** Called by the serial writer with a UI snapshot. Never save palettes, stamps or workspace here. */
+    /** The serial writer checkpoints brush settings and edits to existing tips only. */
     @Throws(IOException::class)
     internal fun saveBrush(snapshot: DesktopBrushSnapshot) {
         try {
@@ -641,6 +641,7 @@ internal class DesktopPreferences(
                 output.writer(Charsets.UTF_8).use { values.writeSettings(it) }
                 if (output.size() > MAX_SETTINGS_BYTES) throw IOException("Desktop settings exceed the size limit")
             }
+            if (full == null && !stampStore.saveEdits(snapshot.stampEdits)) return@withBrushLock
             brushStore.saveLocked(snapshot.edits, snapshot.catalog, snapshot.parameters, snapshot.importedDefaults)
             publishGallery?.invoke()
             if (bytes != null) atomicWrite(file) { bytes.writeTo(it) }
