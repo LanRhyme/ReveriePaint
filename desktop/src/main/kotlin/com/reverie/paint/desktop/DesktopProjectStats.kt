@@ -2,26 +2,29 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.document.RasterMetadata
+import com.reverie.paint.model.LayerComps
 import com.reverie.paint.model.PaintingActivityClock
 
 /** Accessed only by the engine queue. Statistics describe work performed, including work later undone. */
 internal class DesktopProjectStats(private val creation: DesktopCreationStats? = null) {
-    // Mixing affects future strokes and file metadata, independently of the pixel undo history.
-    data class Version(val revision: Long, val pigmentMixing: Boolean)
+    // Metadata edits are independent of the pixel undo history.
+    data class Version(val revision: Long, val pigmentMixing: Boolean, val layerComps: LayerComps)
 
     private val clock = PaintingActivityClock()
     private var created = 0L
     private var seconds = 0L
     private var strokes = 0
     private var lastRevision = 0L
+    var layerComps = LayerComps()
     var pigmentMixing: Boolean? = null
     var dpi = 300
         private set
 
-    fun version(revision: Long) = Version(revision, pigmentMixing == true)
+    fun version(revision: Long) = Version(revision, pigmentMixing == true, layerComps)
 
     fun load(input: RasterMetadata, revision: Long, now: Long = System.currentTimeMillis()) {
         clock.reset()
+        layerComps = input.layerComps
         pigmentMixing = input.pigmentMixing
         dpi = input.dpi ?: 300
         created = input.createdTime ?: now
@@ -46,5 +49,7 @@ internal class DesktopProjectStats(private val creation: DesktopCreationStats? =
         if (delta > 0) creation?.recordSession(now, seconds = delta)
     }
 
-    fun snapshot() = RasterMetadata(dpi, created, strokes, seconds, pigmentMixing = pigmentMixing)
+    fun snapshot() = RasterMetadata(
+        dpi, created, strokes, seconds, pigmentMixing = pigmentMixing, layerComps = layerComps,
+    )
 }

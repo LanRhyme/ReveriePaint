@@ -2,6 +2,7 @@
 package com.reverie.paint.document
 
 import com.reverie.paint.model.AuthorProfile
+import com.reverie.paint.model.LayerComps
 import com.reverie.paint.model.MAX_CANVAS_DPI
 import com.reverie.paint.model.MIN_CANVAS_DPI
 
@@ -13,6 +14,7 @@ data class RasterMetadata(
     val elapsedSeconds: Long? = null,
     val author: AuthorProfile? = null,
     val pigmentMixing: Boolean? = null,
+    val layerComps: LayerComps = LayerComps(),
 ) {
     init {
         require(author == null || author.forExport() != null)

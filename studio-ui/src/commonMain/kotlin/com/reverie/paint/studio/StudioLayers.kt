@@ -344,6 +344,16 @@ private fun LayerOptions(
 ) {
     val doc = state.document
     var open by remember(doc.layers, index, batch) { mutableStateOf(false) }
+    val targetId = doc.layers[index].id
+    var showComps by remember(targetId) { mutableStateOf(false) }
+    if (showComps) {
+        StudioLayerComps(state, dismiss = { showComps = false }) { change ->
+            if (state.document.current?.id == targetId && state.canUseLayerComps()) {
+                edit(LayerEdit.Composition(index, change))
+                if (change is CompEdit.Apply) showComps = false
+            }
+        }
+    }
     var pickGroup by remember(doc.layers, batch) { mutableStateOf(false) }
     val groups = remember(doc.layers, batch) { doc.groupMoves(batch) }
     fun move(target: Int, action: NodeAction) {
@@ -392,6 +402,7 @@ private fun LayerOptions(
             dismiss = { open = false },
             canInsert = canInsert,
             canImport = state.available(Command.ImportLayer),
+            compositions = if (batch.isEmpty() && !layer.node.maskSelected) ({ showComps = true }) else null,
             addFill = { edit(LayerEdit.Node(index, addFill, ink, name)) },
             addFilter = openFilters,
             addMask = if (unlocked && layer.supportsTransparencyMask && !layer.node.hasMask) ({

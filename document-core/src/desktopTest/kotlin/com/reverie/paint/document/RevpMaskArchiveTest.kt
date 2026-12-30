@@ -79,6 +79,19 @@ class RevpMaskArchiveTest {
         return codec.open(file).use { codec.readManifest(it, RasterFormat.REVP) }
     }
 
+    @Test fun androidLayerCompsBindByUuidAndNeverDiscardIndependentMaskStates() {
+        val comp = JSONObject("""{"items":[{"name":"View","layers":{"$topId":false}}],"include_new":true}""")
+        val meta = metadata().put(REVP_COMPS, comp)
+        val loaded = android(meta)
+        assertFalse(loaded.editable)
+        val book = loaded.metadata.layerComps
+        assertTrue(book.includeNew)
+        assertFalse(book.items.single().layers.getValue(topId).visible)
+        assertFailsWith<ProjectFormatException> { android(meta, tree.replace(maskId, topId)) }
+        comp.getJSONArray("items").getJSONObject(0).getJSONObject("layers").put(maskId, true)
+        assertEquals(ProjectIssue.FEATURES, assertFailsWith<ProjectFormatException> { android(meta) }.issue)
+    }
+
     private fun desktop(
         document: RasterDocument, existingPaper: Boolean = false, tile: ((Int) -> ByteArray)? = null,
     ) {

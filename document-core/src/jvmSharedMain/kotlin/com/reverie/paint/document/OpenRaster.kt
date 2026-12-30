@@ -200,7 +200,7 @@ internal fun ProjectArchiveCodec.writeOra(zip: ZipOutputStream, info: RasterDocu
         setAttribute("version", "0.0.3")
         setAttribute("w", info.width.toString())
         setAttribute("h", info.height.toString())
-        if (metadata.pigmentMixing != null || metadata.author != null || metadata.createdTime != null ||
+        if (metadata.hasLayerComps || metadata.pigmentMixing != null || metadata.author != null || metadata.createdTime != null ||
             metadata.strokeCount != null || metadata.elapsedSeconds != null || info.selections.isNotEmpty() ||
             info.layers.any { it.isReference || it.isBackground || it.uuid != null || it.colorLabel != 0 } ||
             info.layers.any { it.alphaLocked || it.node.hasText || it.node.hasMask || it.node.alpha != LayerAlpha.Normal ||

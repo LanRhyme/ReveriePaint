@@ -160,6 +160,22 @@ bool readTextJson(JNIEnv *env, jstring string, TextJson &out)
     return true;
 }
 
+bool readLayerComp(JNIEnv *env, jintArray data, std::vector<LayerCompState> &states)
+{
+    if (!data) return false;
+    const int count = env->GetArrayLength(data);
+    if (count <= 0 || count > MaxLayers) return false;
+    jint attrs[MaxLayers];
+    env->GetIntArrayRegion(data, 0, count, attrs);
+    if (env->ExceptionCheck()) return false;
+    states.reserve(count);
+    for (int i = 0; i < count; ++i) {
+        if (attrs[i] & ~(255 | Visible | (31 << BlendShift))) return false;
+        states.push_back({bool(attrs[i] & Visible), attrs[i] & 255, BlendMode(attrs[i] >> BlendShift)});
+    }
+    return true;
+}
+
 bool readLayerText(JNIEnv *env, jobjectArray strings, int index, TextJson &out)
 {
     auto value = static_cast<jstring>(env->GetObjectArrayElement(strings, index));
@@ -599,6 +615,45 @@ JNIEXPORT jstring BRIDGE(layerUuid)(JNIEnv *env, jobject, jint index)
     jchar value[MaxNameLength];
     std::copy(id.begin(), id.end(), value);
     return env->NewString(value, jsize(id.size()));
+}
+
+JNIEXPORT jboolean BRIDGE(bindLayerUuids)(JNIEnv *env, jobject, jlong revision, jobjectArray uuids)
+{
+    return edit([&] {
+        if (!uuids) return false;
+        const int count = env->GetArrayLength(uuids);
+        if (count <= 0 || count > MaxLayers) return false;
+        std::vector<std::u16string> ids(count);
+        for (int i = 0; i < count; ++i) {
+            auto value = static_cast<jstring>(env->GetObjectArrayElement(uuids, i));
+            if (!value) return false;
+            const bool ok = readName(env, value, ids[i]);
+            env->DeleteLocalRef(value);
+            if (!ok) return false;
+        }
+        return g_core.bindLayerUuids(revision, std::move(ids));
+    });
+}
+
+JNIEXPORT jboolean BRIDGE(commitLayerComp)(JNIEnv *env, jobject, jlong revision, jintArray data)
+{
+    return edit([&] {
+        std::vector<LayerCompState> states;
+        return readLayerComp(env, data, states) && g_core.layerComp(revision, states);
+    });
+}
+
+JNIEXPORT jbyteArray BRIDGE(layerCompPreview)(JNIEnv *env, jobject, jint width, jint height,
+                                              jlong revision, jintArray data)
+{
+    Document preview;
+    if (!edit([&] {
+        std::vector<LayerCompState> states;
+        return readLayerComp(env, data, states) && g_core.layerComp(revision, states, &preview);
+    })) return nullptr;
+    return renderPreview<MaxCanvasPreviewSide>(env, width, height, [&](LayerArea &area, int y, uint8_t *row) {
+        return g_core.renderDetachedRow(area, preview, width, height, y, row);
+    });
 }
 
 JNIEXPORT jboolean BRIDGE(markReference)(JNIEnv *env, jobject, jlong id, jboolean enabled, jstring uuid)

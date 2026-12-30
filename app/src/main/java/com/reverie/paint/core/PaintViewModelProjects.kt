@@ -31,6 +31,8 @@ import com.reverie.paint.model.checkProjectRenameError
 import com.reverie.paint.model.hasArtworkNameConflictInDir
 import com.reverie.paint.model.renameProjectFileSafely
 import com.reverie.paint.model.validateProjectName
+import com.reverie.paint.model.fromJson
+import com.reverie.paint.model.toJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay

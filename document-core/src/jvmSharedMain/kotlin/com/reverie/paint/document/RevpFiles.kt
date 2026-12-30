@@ -80,7 +80,6 @@ private fun checkStaticProject(meta: JSONObject) {
     for (name in listOf("active3DLayers", "assets")) {
         supported(meta.emptyList(name))
     }
-    if (meta.has("layer_comps")) supported(meta.getJSONObject("layer_comps").emptyList("items"))
     if (meta.has("animation")) {
         val animation = meta.getJSONObject("animation")
         supported(animation.emptyList("keyframeTags"))
@@ -269,7 +268,14 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     val metadata = manifest.properties()
     val keys = meta.keys().asSequence().toSet()
     val existingPaper = desktop && meta.flag(EXISTING_PAPER)
-    val ids = meta.revpLayerIds(nodes)
+    val ids = meta.revpLayerIds(nodes, metadata.layerComps.items.isNotEmpty())
+    if (metadata.layerComps.items.isNotEmpty() && masks.isNotEmpty()) {
+        // Desktop folds mask rows into the host. A comp cannot switch them independently.
+        val maskIds = masks.mapNotNullTo(mutableSetOf()) { ids[it]?.let(::canonicalLayerUuid) }
+        supported(metadata.layerComps.items.none { comp ->
+            comp.layers.keys.any { canonicalLayerUuid(it) in maskIds }
+        })
+    }
     val reference = meta.opt(REFERENCE_LAYER)
     val fields = buildSet {
         addAll(desktopFields)

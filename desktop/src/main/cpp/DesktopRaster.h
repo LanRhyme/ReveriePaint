@@ -303,6 +303,12 @@ struct PixelFilter {
     std::array<int, MaxLayers> sources{};
 };
 
+struct LayerCompState {
+    bool visible;
+    int opacity;
+    BlendMode blend;
+};
+
 class DesktopRaster {
     struct Transform;
     struct Puppet;
@@ -353,6 +359,8 @@ public:
     bool changeNode(int index, NodeAction action, int value, std::u16string name, const Mapping &mapping = {});
     int findLayersAtPoint(int x, int y, int radius, std::array<int, MaxLayers> &indices);
     bool selectLayer(int index);
+    bool bindLayerUuids(int64_t revision, std::vector<std::u16string> ids);
+    bool layerComp(int64_t revision, const std::vector<LayerCompState> &states, Document *preview = nullptr);
     bool setReferenceLayer(int64_t id, bool enabled, std::u16string uuid);
     bool setLayerColorLabel(int index, int label);
     bool selectFromLayer(int index, int mode);

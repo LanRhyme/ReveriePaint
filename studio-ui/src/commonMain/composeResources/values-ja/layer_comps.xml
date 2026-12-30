@@ -1,0 +1,16 @@
+<resources>
+    <string name="comp_new">カンプを作成</string>
+    <string name="comp_default_name">カンプ %1$d</string>
+    <string name="comp_name">カンプ名</string>
+    <string name="comp_replace">カンプを置き換え</string>
+    <string name="comp_replace_hint">「%1$s」を現在のレイヤーの状態で置き換えます</string>
+    <string name="comp_delete">「%1$s」を削除しますか？キャンバス上のレイヤーは残ります</string>
+    <string name="comp_record_style">不透明度と合成モードも記録</string>
+    <string name="comp_auto_add">新規レイヤーをすべてのカンプに追加</string>
+    <string name="comp_auto_add_hint">オフにすると、以降に作成したレイヤーは既存のカンプで非表示になります</string>
+    <string name="comp_hint">レイヤーの表示状態を作品に保存します。カンプをタップすると切り替わります</string>
+    <string name="comp_visibility">表示状態のみ</string>
+    <string name="comp_style">表示状態、不透明度、合成モード</string>
+    <string name="comp_unavailable">先に編集や再生を終了し、単独表示と共同作業モードを解除してください</string>
+    <string name="comp_error">このレイヤーカンプを処理できませんでした</string>
+</resources>

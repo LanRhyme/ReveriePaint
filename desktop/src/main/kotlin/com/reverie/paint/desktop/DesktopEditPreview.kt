@@ -91,14 +91,7 @@ internal class DesktopEditPreview<T : Any>(
     private fun render(plan: T): Bitmap {
         val (width, height) = TransformPreviewPolicy.previewSize(original.width, original.height, maxDim = maxSide)
         val pixels = checkNotNull(renderPixels(width, height, plan))
-        check(pixels.size == width * height * 4)
-        val info = ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
-        val bitmap = Bitmap()
-        if (!bitmap.installPixels(info, pixels, width * 4)) {
-            bitmap.close()
-            error("Edit preview failed")
-        }
-        return bitmap.setImmutable()
+        return previewBitmap(width, height, pixels)
     }
 
     override fun close() {
@@ -109,4 +102,15 @@ internal class DesktopEditPreview<T : Any>(
         queued = null
         image = null
     }
+}
+
+internal fun previewBitmap(width: Int, height: Int, pixels: ByteArray): Bitmap {
+    check(pixels.size == width * height * 4)
+    val info = ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
+    val bitmap = Bitmap()
+    if (!bitmap.installPixels(info, pixels, width * 4)) {
+        bitmap.close()
+        error("Edit preview failed")
+    }
+    return bitmap.setImmutable()
 }

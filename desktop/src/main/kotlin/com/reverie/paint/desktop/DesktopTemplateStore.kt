@@ -5,6 +5,7 @@ import com.reverie.paint.desktop.files.*
 import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.document.readKra
 import com.reverie.paint.model.CanvasTemplate
+import com.reverie.paint.model.LayerComps
 import com.reverie.paint.model.TemplateCatalog
 import com.reverie.paint.model.TemplateCategories
 import com.reverie.paint.model.TemplateEdit
@@ -157,9 +158,13 @@ internal class DesktopTemplateStore(directory: File) {
     }
 
     /** Only called on the serial engine queue. No save target, statistics or undo history is changed. */
-    fun capture(details: TemplateDetails, dpi: Int, structured: Boolean, pigment: Boolean? = null) {
+    fun capture(
+        details: TemplateDetails, dpi: Int, structured: Boolean, pigment: Boolean? = null,
+        layerComps: LayerComps = LayerComps(),
+    ) {
         insert(details, if (structured) "ora" else "revp", dpi) { stored ->
-            DocumentFiles.saveProject(stored, null, RasterMetadata(dpi = dpi, pigmentMixing = pigment))
+            val metadata = RasterMetadata(dpi = dpi, pigmentMixing = pigment, layerComps = layerComps)
+            DocumentFiles.saveProject(stored, null, metadata)
         }
     }
 

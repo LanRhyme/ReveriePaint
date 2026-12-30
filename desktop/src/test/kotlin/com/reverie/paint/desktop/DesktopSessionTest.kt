@@ -1648,6 +1648,140 @@ class DesktopSessionTest {
         assertEquals(Color.Blue.toArgb(), pixel(100, 200))
     }
 
+    private fun comp(change: CompEdit) = edit {
+        layer(LayerEdit.Composition(state.document.active, change))
+    }
+
+    @Test
+    fun layerCompPreviewApplyUndoAndSaveUseStableLayerIdsAcrossBothFormats() {
+        event { session.create(64, 42, transparent = true) }
+        waitForIo()
+        edit { layer(LayerEdit.Node(0, NodeAction.AddFill, Color.Red.toArgb(), "Color")) }
+        val index = state.document.active
+        edit { layer(LayerEdit.Opacity(index, 120)) }
+        edit { layer(LayerEdit.Blend(index, LayerMode.Multiply)) }
+        comp(CompEdit.Capture("Red", true))
+        val red = state.layerComps.items.single()
+        val original = pixel(10, 10)
+        edit { layer(LayerEdit.Rename(index, "Renamed")) }
+        edit { layer(LayerEdit.Blend(index, LayerMode.Normal)) }
+        edit { layer(LayerEdit.Opacity(index, 255)) }
+        edit { layer(LayerEdit.Show(index, false)) }
+        comp(CompEdit.Capture("Hidden", false))
+        val saved = state.layerComps
+        for (ext in listOf("revp", "ora")) {
+            val file = directory.resolve("states.$ext")
+            event { session.save(file) }
+            waitForIo()
+            assertNull(session.error)
+            event { session.open(file) }
+            waitForIo()
+            assertNull(session.error)
+            assertEquals(file, session.target)
+            assertEquals(saved, state.layerComps)
+            val before = state.document
+            assertFalse(before.modified)
+            assertEquals(0, pixel(10, 10))
+            val previewed = CountDownLatch(1)
+            var image: ImageBitmap? = null
+            event {
+                checkNotNull(state.layerCompPreview)(red) {
+                    image = it
+                    previewed.countDown()
+                }
+            }
+            assertTrue(previewed.await(5, TimeUnit.SECONDS))
+            assertEquals(original, assertNotNull(image).toPixelMap()[10, 10].toArgb())
+            assertEquals(before, state.document)
+            assertEquals(0, pixel(10, 10))
+            comp(CompEdit.Apply(red))
+            with(checkNotNull(state.document.current)) {
+                assertEquals("Renamed", name)
+                assertTrue(visible)
+                assertEquals(120, opacity)
+                assertEquals(LayerMode.Multiply, blend)
+            }
+            assertEquals(original, pixel(10, 10))
+            assertTrue(state.document.modified)
+            edit { command(Command.Undo) }
+            assertFalse(state.document.modified)
+            assertFalse(state.document.canUndo)
+            assertEquals(0, pixel(10, 10))
+            edit { command(Command.Redo) }
+            comp(CompEdit.Apply(saved.items.last()))
+            assertEquals(0, pixel(10, 10))
+            assertEquals(120, state.document.current?.opacity)
+            edit { command(Command.Undo) }
+            edit { command(Command.Undo) }
+        }
+    }
+
+    @Test
+    fun layerCompEditsParticipateInAutosaveTemplatesAndDirtyChecksWithoutPixelHistory() {
+        comp(CompEdit.Capture("A", false))
+        assertTrue(state.document.modified)
+        assertFalse(state.document.canUndo)
+        val initial = state.layerComps.items.single()
+        comp(CompEdit.Rename(initial, "  B  "))
+        assertEquals("B", state.layerComps.items.single().name)
+        comp(CompEdit.Capture("New", true, initial))
+        val replacement = state.layerComps.items.single()
+        assertNotEquals(initial.id, replacement.id)
+        comp(CompEdit.Delete(initial))
+        assertEquals(replacement, state.layerComps.items.single())
+        comp(CompEdit.IncludeNew(true))
+        val saved = state.layerComps
+        edit { advanceAutoSave() }
+        assertTrue(state.hasCheckpoint)
+        val draft = recoveryRoot.walkTopDown().single { it.extension == "ora" }
+        val copy = directory.resolve("snapshot.ora")
+        draft.copyTo(copy)
+        val store = preferences.templateStore
+        event { session.saveTemplate(store, TemplateDetails("Comps", "A", "")) {} }
+        waitForIo()
+        assertNull(session.error)
+        comp(CompEdit.Delete(replacement))
+        assertTrue(state.layerComps.items.isEmpty())
+        assertFalse(state.hasCheckpoint)
+        event { session.open(copy) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(saved, state.layerComps)
+        assertFalse(state.document.modified)
+        event { session.create(12, 12) }
+        waitForIo()
+        assertTrue(state.layerComps.items.isEmpty())
+        assertFalse(state.layerComps.includeNew)
+        event { session.open(File(store.load().templates.single().filePath), asTemplate = true) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(saved, state.layerComps)
+        assertTrue(state.document.modified)
+        assertFalse(state.document.canUndo)
+    }
+
+    @Test
+    fun layerCompAutoAddOnlyCapturesNewLayersAndRestoresTheirIdsOnRedo() {
+        comp(CompEdit.Capture("Visible", false))
+        val base = state.layerComps.items.single()
+        edit { layer(LayerEdit.Node(0, NodeAction.AddFill, -1, "Excluded")) }
+        val excluded = state.document.active
+        comp(CompEdit.IncludeNew(true))
+        edit { layer(LayerEdit.Node(excluded, NodeAction.AddFill, Color.Blue.toArgb(), "Added")) }
+        val included = state.document.active
+        val expanded = state.layerComps.items.single()
+        assertEquals(base.layers.size + 1, expanded.layers.size)
+        edit { command(Command.Undo) }
+        edit { command(Command.Redo) }
+        assertEquals(expanded, state.layerComps.items.single())
+        comp(CompEdit.Apply(base))
+        assertFalse(state.document.layers[excluded].visible)
+        assertTrue(state.document.layers[included].visible)
+        assertEquals(Color.Blue.toArgb(), pixel(4, 4))
+        edit { command(Command.Undo) }
+        assertTrue(state.document.layers[excluded].visible)
+    }
+
     @Test
     fun generatorColorEditsKeepTheSourceLiveAcrossUndoAndCanvasExpansion() {
         val file = directory.resolve("generator.revp")

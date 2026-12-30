@@ -10,6 +10,7 @@ import com.reverie.paint.model.CompStyle
 import com.reverie.paint.model.LayerComp
 import com.reverie.paint.model.LayerComps
 import com.reverie.paint.model.Project
+import com.reverie.paint.model.statesJson
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream

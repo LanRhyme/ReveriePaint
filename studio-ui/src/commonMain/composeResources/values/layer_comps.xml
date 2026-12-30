@@ -1,0 +1,16 @@
+<resources>
+    <string name="comp_new">New comp</string>
+    <string name="comp_default_name">Comp %1$d</string>
+    <string name="comp_name">Comp name</string>
+    <string name="comp_replace">Replace comp</string>
+    <string name="comp_replace_hint">Replace “%1$s” with the current layer settings.</string>
+    <string name="comp_delete">Delete “%1$s”? The layers will stay on the canvas.</string>
+    <string name="comp_record_style">Also record opacity and blend mode</string>
+    <string name="comp_auto_add">Add new layers to all comps</string>
+    <string name="comp_auto_add_hint">When off, layers added later are hidden in existing comps.</string>
+    <string name="comp_hint">Save layer visibility with this project. Tap a comp to apply it.</string>
+    <string name="comp_visibility">Visibility only</string>
+    <string name="comp_style">Visibility, opacity and blend</string>
+    <string name="comp_unavailable">Finish editing or playback and exit solo or collaboration mode to use layer comps.</string>
+    <string name="comp_error">Could not process this layer comp</string>
+</resources>

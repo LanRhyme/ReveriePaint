@@ -32,6 +32,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
             RasterFormat.ORA -> readOra(zip)
         }
         limits.validate(project, format)
+        limits.validateComps(project.document, project.metadata.layerComps)
         val selections = project.selectionSources
         val known = mutableSetOf("mimetype", format.preview, format.thumbnail)
         when (format) {
@@ -69,6 +70,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         useExistingPaper: Boolean = false, patternPng: ((Int) -> ByteArray)? = null,
     ) {
         limits.validate(document)
+        limits.validateComps(document, metadata.layerComps)
         if (useExistingPaper) valid(format == RasterFormat.REVP && document.canUseRevpBackground())
         if (format == RasterFormat.REVP) {
             supported(document.layers.all { it.node.revpCompatible })

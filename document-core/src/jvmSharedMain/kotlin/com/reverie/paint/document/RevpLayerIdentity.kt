@@ -9,10 +9,10 @@ internal const val REFERENCE_LAYER = "reference_layer_uuid"
 internal const val BACKGROUND_INDEX = "desktopBackgroundLayer"
 
 /** Resolve before stripping a synthetic paper. Android uses the XML UUID verbatim, never a layer name or index. */
-internal fun JSONObject.revpLayerIds(nodes: List<Element>?): List<String?> {
+internal fun JSONObject.revpLayerIds(nodes: List<Element>?, hasComps: Boolean): List<String?> {
     val reference = if (has(REFERENCE_LAYER)) opt(REFERENCE_LAYER) as? String ?: fail(ProjectIssue.DAMAGED) else null
     if (nodes == null) {
-        valid(reference == null)
+        valid(reference == null && !hasComps)
         return emptyList()
     }
     val keys = mutableSetOf<String>()
@@ -22,7 +22,7 @@ internal fun JSONObject.revpLayerIds(nodes: List<Element>?): List<String?> {
         val key = canonicalLayerUuid(id)
         // Older, unreferenced Android files can contain arbitrary IDs. Keep opening those as imports.
         if (key == null || key == PAPER_UUID || !keys.add(key)) {
-            valid(reference == null)
+            valid(reference == null && !hasComps)
             null
         } else id
     }

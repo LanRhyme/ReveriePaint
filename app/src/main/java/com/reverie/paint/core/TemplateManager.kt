@@ -14,6 +14,7 @@ import com.reverie.paint.model.TemplateCatalog
 import com.reverie.paint.model.TemplateCategories
 import com.reverie.paint.model.TemplateEdit
 import com.reverie.paint.model.Project
+import com.reverie.paint.model.toJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray

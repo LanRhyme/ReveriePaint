@@ -31,6 +31,7 @@ import com.reverie.paint.model.AuthorProfile
 import com.reverie.paint.model.AssistedDrawingGeometry
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.BrushGroupIds
+import com.reverie.paint.model.LayerComps
 import com.reverie.paint.model.LinearGuideStroke
 import com.reverie.paint.model.Point2D
 import com.reverie.paint.model.PuppetWarpGeometry
@@ -235,6 +236,15 @@ internal class DesktopSession(
         state.history.activity = history::activity
         state.presets.select = ::choosePreset
         state.updatePigmentMixing = ::updatePigmentMixing
+        state.layerCompPreview = preview@{ comp, deliver ->
+            val original = publishedDocument ?: return@preview
+            if (!disposed) engine.execute {
+                if (workerDocument === original && !inStroke) {
+                    val image = stats.layerComps.current(comp)?.let(original::previewComp)
+                    publish { if (publishedDocument === original) deliver(image) }
+                }
+            }
+        }
         state.presets.thumbnail = { presetThumbnail(state.presets.catalog.source(it)) }
         state.presets.stroke = { id, settings ->
             val source = state.presets.catalog.source(id)
@@ -410,6 +420,7 @@ internal class DesktopSession(
             state.transformSelectionPending = false
             publishedDocument = null
             state.document = StudioDocument(0, 0, emptyList(), -1, false, false, false)
+            state.layerComps = LayerComps()
             state.pigmentMixing = false
             state.clearOverlayPanels()
             state.resetReferenceWindow()
@@ -653,7 +664,7 @@ internal class DesktopSession(
             autoSave.reset()
             prepareLibrary()
         }
-        val info = Core.info()
+        val info = stats.syncComps(Core.info(), workerDocument.takeUnless { reset })
         if (!reset && info.revision != workerRevision) {
             stats.changed(info.revision, stroke)
             autoSave.changed(stroke)
@@ -694,6 +705,7 @@ internal class DesktopSession(
             publishedDocument = doc
             state.document = doc
             state.pigmentMixing = version.pigmentMixing
+            state.layerComps = version.layerComps
             if (reset) {
                 canvasIdentity = Any()
                 canvasCard = null
@@ -860,7 +872,7 @@ internal class DesktopSession(
         val initial = if (asTemplate) {
             val pigment = metadata.pigmentMixing ?: imagePigmentMixing.takeIf { it }
             if (pigment == true && metadata.pigmentMixing != true) check(Core.setPigmentMixing(true))
-            RasterMetadata(dpi = metadata.dpi, pigmentMixing = pigment)
+            RasterMetadata(dpi = metadata.dpi, pigmentMixing = pigment, layerComps = metadata.layerComps)
         } else metadata
         stats.load(initial, revision)
         if (asTemplate) creationStats?.recordCanvas()
@@ -881,7 +893,7 @@ internal class DesktopSession(
     }
 
     fun saveTemplate(store: DesktopTemplateStore, details: TemplateDetails, done: () -> Unit) = captureDocument {
-        store.capture(details, stats.dpi, checkNotNull(workerDocument).structured, stats.snapshot().pigmentMixing)
+        store.capture(details, stats.dpi, checkNotNull(workerDocument).structured, stats.pigmentMixing, stats.layerComps)
         publish {
             state.busy = false
             done()
@@ -1047,6 +1059,18 @@ internal class DesktopSession(
         val snapshot = original.layers
         val layer = snapshot.getOrNull(change.index) ?: return
         val id = layer.id
+        if (change is LayerEdit.Composition) {
+            if (!state.canUseLayerComps() || change.index != original.active) return
+            val source = publishedDocument ?: return
+            edit {
+                if (workerDocument !== source) return@edit true
+                val before = stats.layerComps
+                val accepted = stats.editComp(change.change)
+                if (before != stats.layerComps) autoSave.changed(stroke = false)
+                accepted
+            }
+            return
+        }
         if (layer.isBackground &&
             (change is LayerEdit.Rename || change is LayerEdit.Opacity || change is LayerEdit.Blend)
         ) return
@@ -1138,6 +1162,7 @@ internal class DesktopSession(
     private fun applyLayerEdit(change: LayerEdit): Boolean {
         val i = change.index
         return when (change) {
+            is LayerEdit.Composition -> error("Composition edits require the document snapshot")
             is LayerEdit.Branches ->
                 Core.editBranches(i, change.indices.toIntArray(), change.action, change.aboveGroup, change.name)
             is LayerEdit.Node -> {
@@ -2561,6 +2586,7 @@ internal class DesktopSession(
         state.presets.maskTipThumbnail = { null }
         state.presets.patternThumbnail = { null }
         state.presets.stroke = { _, _ -> null }
+        state.layerCompPreview = null
         state.mixing.dispatch = null
         state.history.scrubTo = null
         state.history.activity = {}

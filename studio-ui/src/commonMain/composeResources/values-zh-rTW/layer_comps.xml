@@ -1,0 +1,16 @@
+<resources>
+    <string name="comp_new">新增複合</string>
+    <string name="comp_default_name">複合 %1$d</string>
+    <string name="comp_name">複合名稱</string>
+    <string name="comp_replace">替換複合</string>
+    <string name="comp_replace_hint">以目前的圖層狀態取代「%1$s」</string>
+    <string name="comp_delete">刪除「%1$s」？畫布中的圖層會保留</string>
+    <string name="comp_record_style">同時記錄不透明度和混合模式</string>
+    <string name="comp_auto_add">新增圖層預設加入所有複合</string>
+    <string name="comp_auto_add_hint">關閉後，往後新增的圖層會在現有的複合中隱藏</string>
+    <string name="comp_hint">隨專案儲存圖層的顯示狀態，點選複合即可切換</string>
+    <string name="comp_visibility">僅顯示狀態</string>
+    <string name="comp_style">顯示狀態、不透明度、混合模式</string>
+    <string name="comp_unavailable">請先結束編輯或播放，並離開單獨顯示及協作模式</string>
+    <string name="comp_error">無法處理該圖層複合</string>
+</resources>

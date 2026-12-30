@@ -1,0 +1,16 @@
+<resources>
+    <string name="comp_new">新建复合</string>
+    <string name="comp_default_name">复合 %1$d</string>
+    <string name="comp_name">复合名称</string>
+    <string name="comp_replace">替换复合</string>
+    <string name="comp_replace_hint">用现在的图层状态替换「%1$s」喵</string>
+    <string name="comp_delete">要删除「%1$s」吗？画布里的图层都会留着喵</string>
+    <string name="comp_record_style">同时记录不透明度和混合模式</string>
+    <string name="comp_auto_add">新建图层默认加入所有复合</string>
+    <string name="comp_auto_add_hint">关掉后，新图层会在已有复合里先藏起来喵</string>
+    <string name="comp_hint">图层显隐随工程保存，点一下复合就能切换喵</string>
+    <string name="comp_visibility">仅显隐</string>
+    <string name="comp_style">显隐、不透明度、混合模式</string>
+    <string name="comp_unavailable">先结束编辑或播放，再退出独显和协同模式喵</string>
+    <string name="comp_error">没能处理这个图层复合喵</string>
+</resources>

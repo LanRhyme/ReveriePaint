@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop.core
 
+import com.reverie.paint.model.LayerComp
 import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.model.TypographyConfig
 import com.reverie.paint.document.textItemKey
@@ -360,6 +361,51 @@ object ReverieCoreBridge {
     private external fun layerName(index: Int): String
     private external fun layerMaskName(index: Int): String
     private external fun layerUuid(index: Int): String?
+    private external fun bindLayerUuids(revision: Long, uuids: Array<String>): Boolean
+    private external fun commitLayerComp(revision: Long, states: IntArray): Boolean
+    private external fun layerCompPreview(width: Int, height: Int, revision: Long, states: IntArray): ByteArray?
+
+    /** Assign persistent identities only when a comp needs them, including the same rows in undo/redo. */
+    fun ensureLayerUuids() {
+        val data = metadata()
+        val count = (data.size - 11) / 3
+        if (count == 0) return
+        val ids = Array(count) { index -> layerUuid(index) ?: java.util.UUID.randomUUID().toString() }
+        check(bindLayerUuids(data[3], ids))
+    }
+
+    /** Match Android's UUID lookup. A later addition is hidden, a wholly unrelated snapshot is rejected. */
+    private fun layerCompStates(comp: LayerComp, data: LongArray): IntArray? {
+        val states = IntArray((data.size - 11) / 3)
+        var matched = false
+        for (index in states.indices) {
+            val flags = data[11 + 3 * index].toInt()
+            val layer = comp.layers[layerUuid(index) ?: return null]
+            if (layer != null) matched = true
+            val style = layer?.style
+            val props = if (style == null || flags and BACKGROUND != 0) {
+                flags and (255 or (31 shl BLEND_SHIFT))
+            } else {
+                val blend = blendIndex(style.blend)
+                if (blend < 0 || style.opacity !in 0..255) return null
+                style.opacity or (blend shl BLEND_SHIFT)
+            }
+            states[index] = if (layer?.visible == true) props or VISIBLE else props
+        }
+        return states.takeIf { matched }
+    }
+
+    fun applyLayerComp(comp: LayerComp): Boolean {
+        val data = metadata()
+        return commitLayerComp(data[3], layerCompStates(comp, data) ?: return false)
+    }
+
+    /** Render from a detached document, leaving the live frame and history untouched. */
+    fun renderLayerCompPreview(width: Int, height: Int, comp: LayerComp): ByteArray? {
+        val data = metadata()
+        return layerCompPreview(width, height, data[3], layerCompStates(comp, data) ?: return null)
+    }
+
     private external fun markReference(id: Long, enabled: Boolean, uuid: String): Boolean
 
     /** Only the first marking needs a new archive identity. Imported UUIDs are kept by the engine. */

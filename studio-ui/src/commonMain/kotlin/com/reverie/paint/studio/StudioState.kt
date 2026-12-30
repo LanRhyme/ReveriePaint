@@ -331,6 +331,7 @@ sealed interface LayerEdit {
         override val index: Int, val action: NodeAction, val value: Int = 0, val name: String = "",
         val mapping: LayerMapping? = null,
     ) : LayerEdit
+    data class Composition(override val index: Int, val change: CompEdit) : LayerEdit
     data class Pattern(override val index: Int, val layerId: Long, val tile: ImageBitmap) : LayerEdit
     data class Branches(
         override val index: Int, val indices: List<Int>, val action: NodeAction,
@@ -362,6 +363,8 @@ sealed interface LayerEdit {
 /** A host replaces the whole document snapshot only after the engine has accepted an edit. */
 @Stable
 class StudioState {
+    var layerComps by mutableStateOf(LayerComps())
+    var layerCompPreview: ((LayerComp, (ImageBitmap?) -> Unit) -> Unit)? = null
     var markedLayerIds by mutableStateOf(emptySet<Long>())
     private var snapshot by mutableStateOf(StudioDocument(0, 0, emptyList(), -1, false, false, false))
     var document: StudioDocument
