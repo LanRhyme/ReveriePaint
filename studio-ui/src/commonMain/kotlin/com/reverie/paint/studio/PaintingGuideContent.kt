@@ -104,24 +104,7 @@ fun PaintingGuideContent(
             SegmentedModeSelector(
                 currentMode = guide.mode,
                 onSelectMode = { targetMode ->
-                    if (targetMode == guide.mode) return@SegmentedModeSelector
-                    if (targetMode == GuideMode.OFF) {
-                        onGuide(guide.copy(mode = GuideMode.OFF, assistedDrawing = false))
-                    } else {
-                        val pts = if (guide.perspectiveVanishingPoints.isEmpty()) {
-                            listOf(Point2D(width * 0.5f, height * 0.35f))
-                        } else guide.perspectiveVanishingPoints
-                        val keepAssist = if (targetMode == GuideMode.PERSPECTIVE && guide.perspective3d) {
-                            false
-                        } else {
-                            guide.assistedDrawing
-                        }
-                        onGuide(guide.copy(
-                            mode = targetMode,
-                            assistedDrawing = keepAssist,
-                            perspectiveVanishingPoints = pts,
-                        ))
-                    }
+                    if (targetMode != guide.mode) onGuide(guide.withMode(targetMode, width, height))
                 },
             )
 

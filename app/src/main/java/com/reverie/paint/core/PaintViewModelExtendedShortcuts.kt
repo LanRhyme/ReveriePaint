@@ -4,7 +4,6 @@ package com.reverie.paint.core
 import com.reverie.paint.R
 import com.reverie.paint.model.GuideMode
 import com.reverie.paint.model.LayerNodeType
-import com.reverie.paint.model.Point2D
 
 internal fun PaintViewModel.executeExtendedShortcut(id: String) {
     when (id) {
@@ -23,14 +22,7 @@ internal fun PaintViewModel.executeExtendedShortcut(id: String) {
         "guide_show" -> toggleDrawingGuideLines()
         "guide_symmetry", "guide_perspective" -> {
             val mode = if (id == "guide_symmetry") GuideMode.SYMMETRY else GuideMode.PERSPECTIVE
-            val guide = drawingGuide
-            updateDrawingGuide(guide.copy(
-                mode = mode,
-                assistedDrawing = guide.assistedDrawing && !(mode == GuideMode.PERSPECTIVE && guide.perspective3d),
-                perspectiveVanishingPoints = guide.perspectiveVanishingPoints.ifEmpty {
-                    listOf(Point2D(docWidth * .5f, docHeight * .35f))
-                },
-            ))
+            updateDrawingGuide(drawingGuide.withMode(mode, docWidth, docHeight))
             if (!drawingGuideLinesVisible) toggleDrawingGuideLines()
             requestUiCommand("open_guide")
         }

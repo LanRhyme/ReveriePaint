@@ -66,4 +66,8 @@
     <string name="anim_guide_safe_frame">安全框</string>
     <string name="anim_guide_horizon">地平線</string>
     <string name="anim_guide_horizon_position">地平線位置</string>
+    <string name="shortcut_def_pixel_grid">畫素網格</string>
+    <string name="shortcut_def_guide_show">顯示或隱藏輔助線</string>
+    <string name="shortcut_def_guide_symmetry">開啟對稱繪畫</string>
+    <string name="shortcut_def_guide_perspective">開啟透視輔助</string>
 </resources>

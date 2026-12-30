@@ -2814,7 +2814,6 @@
     <string name="shortcut_def_zoom_100">100% 表示</string>
     <string name="shortcut_def_fit_canvas">キャンバス全体を表示</string>
     <string name="shortcut_def_view_lock">ズームと回転を固定</string>
-    <string name="shortcut_def_pixel_grid">ピクセルグリッド</string>
     <string name="shortcut_def_cut">切り取り</string>
     <string name="shortcut_def_copy">コピー</string>
     <string name="shortcut_def_paste">貼り付け</string>
@@ -4786,9 +4785,6 @@
     <string name="button_first_contact">メインボタンを押しながら描く</string>
     <string name="button_second_contact">サブボタンを押しながら描く</string>
     <string name="shortcut_def_brush_fav">現在のブラシのお気に入り登録を切り替え</string>
-    <string name="shortcut_def_guide_show">ガイドの表示を切り替え</string>
-    <string name="shortcut_def_guide_symmetry">対称描画を開く</string>
-    <string name="shortcut_def_guide_perspective">パース補助を開く</string>
     <string name="shortcut_def_anim_first">再生範囲の先頭へ移動</string>
     <string name="shortcut_def_anim_last">再生範囲の末尾へ移動</string>
     <string name="shortcut_def_anim_new">空のキーフレームを作成</string>

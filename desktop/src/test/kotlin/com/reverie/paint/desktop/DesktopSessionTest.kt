@@ -4483,6 +4483,73 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun canvasKeysChooseResizeSemanticsAndViewKeysPreserveUncommittedShapes() {
+        event {
+            state.shortcuts = StudioShortcuts.decode(
+                "canvas_adjust\tF2\ncanvas_resize\tF3\ntoggle_pixel_grid\tF4\ntoggle_view_lock\tF5\nguide_show\tF6",
+            )
+        }
+        pressEditorKey(Key.F2)
+        assertTrue(assertIs<Modal.Size>(controller.modal).canvas)
+        event { controller.modal = null }
+        pressEditorKey(Key.F3)
+        assertFalse(assertIs<Modal.Size>(controller.modal).canvas)
+        event {
+            controller.modal = null
+            session.rectangleDraft()
+        }
+        val grid = state.appearance.pixelGridEnabled
+        val locked = state.viewport.locked
+        val lines = state.guides.linesVisible
+        pressEditorKey(Key.F4)
+        pressEditorKey(Key.F5)
+        pressEditorKey(Key.F6)
+        assertEquals(!grid, state.appearance.pixelGridEnabled)
+        assertEquals(!locked, state.viewport.locked)
+        assertEquals(!lines, state.guides.linesVisible)
+        assertTrue(state.shape.active)
+        assertFalse(state.document.modified)
+        event { state.cancelShape() }
+    }
+
+    @Test
+    fun guideKeysKeepMirroredDrawingWhenLinesAreHiddenAndUndoBothSides() {
+        event {
+            state.shortcuts = StudioShortcuts.decode(
+                "guide_symmetry\tF3\nguide_show\tF4\nguide_perspective\tF5\npanel_drawing_guide\tF6",
+            )
+            state.guides = StudioGuides(
+                DrawingGuideConfig(mode = GuideMode.GRID_2D, assistedDrawing = true, perspective3d = true),
+                linesVisible = false,
+            )
+        }
+        pressEditorKey(Key.F3)
+        assertTrue(state.guidePanelOpen)
+        assertTrue(state.guides.linesVisible)
+        assertEquals(GuideMode.SYMMETRY, state.guides.config.mode)
+        pressEditorKey(Key.F4)
+        assertFalse(state.guides.linesVisible)
+        assertTrue(state.guides.config.assistedDrawing)
+        pressEditorKey(Key.F6)
+        assertFalse(state.guidePanelOpen)
+        edit {
+            down(100f, 80f, 1f, StudioTool.Brush)
+            up()
+        }
+        assertEquals(state.ink, pixel(100, 80))
+        assertEquals(state.ink, pixel(949, 80))
+        edit { command(Command.Undo) }
+        assertEquals(0, pixel(100, 80))
+        assertEquals(0, pixel(949, 80))
+        pressEditorKey(Key.F5)
+        assertTrue(state.guidePanelOpen)
+        assertTrue(state.guides.linesVisible)
+        assertEquals(GuideMode.PERSPECTIVE, state.guides.config.mode)
+        assertFalse(state.guides.config.assistedDrawing)
+        assertFalse(state.document.modified)
+    }
+
+    @Test
     fun resizeWaitsForQueuedEditsAndRefreshesTilesAcrossUndo() {
         edit {
             down(42f, 12f, 1f, StudioTool.Brush)

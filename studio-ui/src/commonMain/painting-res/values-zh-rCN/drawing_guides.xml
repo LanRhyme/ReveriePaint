@@ -66,4 +66,8 @@
     <string name="guide_pill_assisted_on">辅助吸附</string>
     <string name="guide_pill_assisted_off">未吸附</string>
     <string name="guide_inactive_hint">参考线已停用，轻触上方模式启用</string>
+    <string name="shortcut_def_pixel_grid">像素网格</string>
+    <string name="shortcut_def_guide_show">显示或隐藏辅助线</string>
+    <string name="shortcut_def_guide_symmetry">打开对称绘画</string>
+    <string name="shortcut_def_guide_perspective">打开透视辅助</string>
 </resources>

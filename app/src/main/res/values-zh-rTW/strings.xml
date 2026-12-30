@@ -2809,7 +2809,6 @@
     <string name="shortcut_def_zoom_100">縮放至 100%</string>
     <string name="shortcut_def_fit_canvas">適應畫布</string>
     <string name="shortcut_def_view_lock">固定檢視縮放與旋轉</string>
-    <string name="shortcut_def_pixel_grid">畫素網格</string>
     <string name="shortcut_def_cut">剪下</string>
     <string name="shortcut_def_copy">複製</string>
     <string name="shortcut_def_paste">貼上</string>
@@ -4783,9 +4782,6 @@
     <string name="button_first_contact">按住主鍵下筆</string>
     <string name="button_second_contact">按住副鍵下筆</string>
     <string name="shortcut_def_brush_fav">將目前筆刷加入或移出收藏</string>
-    <string name="shortcut_def_guide_show">顯示或隱藏輔助線</string>
-    <string name="shortcut_def_guide_symmetry">開啟對稱繪畫</string>
-    <string name="shortcut_def_guide_perspective">開啟透視輔助</string>
     <string name="shortcut_def_anim_first">跳到播放範圍起點</string>
     <string name="shortcut_def_anim_last">跳到播放範圍終點</string>
     <string name="shortcut_def_anim_new">新增空白關鍵幀</string>

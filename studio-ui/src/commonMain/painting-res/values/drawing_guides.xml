@@ -67,4 +67,8 @@
     <string name="guide_pill_assisted_on">Assisted Drawing</string>
     <string name="guide_pill_assisted_off">No Snapping</string>
     <string name="guide_inactive_hint">Guides are off. Tap a mode to enable</string>
+    <string name="shortcut_def_pixel_grid">Pixel Grid</string>
+    <string name="shortcut_def_guide_show">Toggle guide visibility</string>
+    <string name="shortcut_def_guide_symmetry">Open symmetry guides</string>
+    <string name="shortcut_def_guide_perspective">Open perspective guides</string>
 </resources>

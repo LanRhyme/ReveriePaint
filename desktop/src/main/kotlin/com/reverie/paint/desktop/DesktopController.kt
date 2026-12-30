@@ -25,6 +25,7 @@ import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.document.isSavedSelectionName
 import com.reverie.paint.document.revpCompatible
 import com.reverie.paint.model.GradientColorStop
+import com.reverie.paint.model.GuideMode
 import com.reverie.paint.model.workspace.DockItem
 import kotlinx.coroutines.*
 import kotlinx.coroutines.swing.Swing
@@ -392,6 +393,8 @@ internal class DesktopController(
         Command.Fit, Command.ActualSize, Command.ZoomIn, Command.ZoomOut, Command.RotateLeft,
         Command.RotateRight, Command.RotateQuarterLeft, Command.RotateQuarterRight, Command.ResetRotation,
         Command.Mirror, Command.FlipVertical, Command.ResetLayout, Command.ZenMode,
+        Command.LockView, Command.PixelGrid, Command.Guides, Command.GuideLines,
+        Command.SymmetryGuide, Command.PerspectiveGuide,
     )
 
     fun execute(command: Command) = execute(command, fromPanel = true)
@@ -486,6 +489,10 @@ internal class DesktopController(
             Command.Animation -> session.previewFrames { modal = Modal.Preview(it) }
             Command.Reference -> if (!state.reference.loading) modal = Modal.ReferenceAlbum(state.reference)
             Command.Guides -> state.guidePanelOpen = !state.guidePanelOpen
+            Command.GuideLines -> state.guides = state.guides.copy(linesVisible = !state.guides.linesVisible)
+            Command.SymmetryGuide -> state.openGuideMode(GuideMode.SYMMETRY)
+            Command.PerspectiveGuide -> state.openGuideMode(GuideMode.PERSPECTIVE)
+            Command.PixelGrid -> state.appearance.pixelGridEnabled = !state.appearance.pixelGridEnabled
             Command.OnionSettings -> modal = Modal.Onion
             Command.OnionSkin -> {
                 val view = state.flipbook.display

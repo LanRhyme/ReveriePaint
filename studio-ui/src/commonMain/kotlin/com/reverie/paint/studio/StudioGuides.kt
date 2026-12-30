@@ -37,6 +37,16 @@ data class StudioGuides(
     }
 }
 
+/** Opening a mode from the keyboard also returns an already open panel to the guide controls. */
+fun StudioState.openGuideMode(mode: GuideMode) {
+    val width = document.width
+    val height = document.height
+    val next = guides.resolve(width, height).withMode(mode, width, height)
+    guides = guides.changed(next, width, height).copy(linesVisible = true)
+    guidePanelRequest++
+    guidePanelOpen = true
+}
+
 internal fun guidePanelPlacement(style: StudioLayoutStyle): Pair<Alignment, Modifier> {
     if (style.mode == WorkspaceMode.FLOATING) {
         val host = style.floating.toolRailPosition
@@ -60,7 +70,9 @@ fun StudioGuideOverlay(state: StudioState) {
                 fadeOut(motion.exitTween(150)) + scaleOut(motion.exitTween(150), targetScale = .92f),
             modifier = Modifier.align(anchor).then(insets),
         ) {
-            StudioGuidePanel(state) { state.guidePanelOpen = false }
+            key(state.guidePanelRequest) {
+                StudioGuidePanel(state) { state.guidePanelOpen = false }
+            }
         }
     }
 }

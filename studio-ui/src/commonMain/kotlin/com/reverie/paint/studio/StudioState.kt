@@ -222,8 +222,8 @@ enum class Command(
     CanvasCW("image_rotate_cw", Res.string.canvas_cw),
     CanvasCCW("image_rotate_ccw", Res.string.canvas_ccw),
     Crop("tool_crop", Res.string.canvas_crop),
-    ResizeImage("resize_image", Res.string.resize_image),
-    ResizeCanvas("resize_canvas", Res.string.resize_canvas),
+    ResizeImage("canvas_resize", Res.string.resize_image),
+    ResizeCanvas("canvas_adjust", Res.string.resize_canvas),
     ZoomIn("zoom_in", Res.string.zoom_in, "Ctrl+="),
     ZoomOut("zoom_out", Res.string.zoom_out, "Ctrl+-"),
     Fit("fit_canvas", Res.string.fit_canvas, "Ctrl+0"),
@@ -237,13 +237,17 @@ enum class Command(
     ResetRotation("rotate_reset", Res.string.shortcut_def_rotate_reset),
     Mirror("flip_canvas", Res.string.shortcut_def_flip_canvas),
     FlipVertical("flip_canvas_vertical", Res.string.shortcut_def_flip_canvas_vertical),
-    LockView("lock_view", Res.string.lock_view),
+    LockView("toggle_view_lock", Res.string.lock_view),
+    PixelGrid("toggle_pixel_grid", Res.string.shortcut_def_pixel_grid),
     Animation("layer_animation", Res.string.flipbook_open),
     PreviousFrame("anim_prev_frame", Res.string.flipbook_back, ","),
     NextFrame("anim_next_frame", Res.string.flipbook_next, "."),
     OnionSkin("anim_onion", Res.string.onion_toggle),
     OnionSettings("onion_settings", Res.string.onion_settings),
-    Guides("drawing_guides", Res.string.guide_title),
+    Guides("panel_drawing_guide", Res.string.guide_title),
+    GuideLines("guide_show", Res.string.shortcut_def_guide_show),
+    SymmetryGuide("guide_symmetry", Res.string.shortcut_def_guide_symmetry),
+    PerspectiveGuide("guide_perspective", Res.string.shortcut_def_guide_perspective),
     Navigator("navigator", Res.string.panel_navigator),
     ZenMode("toggle_zen_mode", Res.string.shortcut_def_zen_mode, "Tab"),
     FullScreen("fullscreen", Res.string.full_screen, "F11"),
@@ -900,6 +904,7 @@ class StudioState {
     val viewport = StudioViewport()
     var quickShapeOptions by mutableStateOf(QuickShapeOptions())
     var guidePanelOpen by mutableStateOf(false)
+    internal var guidePanelRequest by mutableIntStateOf(0)
     var guides by mutableStateOf(StudioGuides())
     val palettes = StudioPalettes()
     val stamps = StudioStamps()

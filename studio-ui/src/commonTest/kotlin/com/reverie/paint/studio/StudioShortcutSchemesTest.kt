@@ -90,6 +90,32 @@ class StudioShortcutSchemesTest {
         assertTrue(StudioShortcuts.preset(ShortcutPreset.PHOTOSHOP).keys(Command.Mirror).isEmpty())
     }
 
+    @Test fun canvasOperationsRoundTripWithAndroidIdsAndReadExistingDesktopKeys() {
+        val legacy = StudioShortcuts.decode("resize_canvas\tF2\nresize_image\tF3\nlock_view\tF4\ndrawing_guides\tF5")
+        val wire = legacy.encode()
+        assertTrue("canvas_adjust\tF2" in wire)
+        assertTrue("canvas_resize\tF3" in wire)
+        assertTrue("toggle_view_lock\tF4" in wire)
+        assertTrue("panel_drawing_guide\tF5" in wire)
+        val restored = StudioShortcuts.decode(wire)
+        assertEquals(Command.ResizeCanvas, restored.owner("F2"))
+        assertEquals(Command.ResizeImage, restored.owner("F3"))
+        assertEquals(Command.LockView, restored.owner("F4"))
+        assertEquals(Command.Guides, restored.owner("F5"))
+        assertEquals("", assertNotNull(restored.merge("canvas_adjust\ncanvas_resize\ntoggle_view_lock\ntool_drawing_guide")).encode())
+    }
+
+    @Test fun bothGuideEntriesPreserveSupportedKeysAndRejectAmbiguousImports() {
+        val defaults = StudioShortcuts.Default
+        val both = "panel_drawing_guide\tF5\ntool_drawing_guide\tF6"
+        val shortcuts = assertNotNull(defaults.merge(both))
+        assertEquals(listOf("F5", "F6"), StudioShortcuts.decode(shortcuts.encode()).keys(Command.Guides))
+        assertEquals(listOf("F5"), assertNotNull(defaults.merge("drawing_guides\tF5\ntool_drawing_guide\tF5")).keys(Command.Guides))
+        assertNull(defaults.merge("$both\ndrawing_guides\tF7"))
+        assertNull(defaults.merge("$both\nguide_show\tF5"))
+        assertEquals(Command.Guides, assertNotNull(defaults.merge("tool_drawing_guide\tF6\npanel_drawing_guide")).owner("F6"))
+    }
+
     @Test fun brushPresetsReplaceFrameKeysOnlyWhenTheChosenSchemeRequestsThem() {
         val defaults = StudioShortcuts.Default
         val photoshop = StudioShortcuts.preset(ShortcutPreset.PHOTOSHOP)

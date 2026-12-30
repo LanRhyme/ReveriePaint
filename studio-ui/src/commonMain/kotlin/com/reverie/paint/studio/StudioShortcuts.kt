@@ -114,6 +114,10 @@ internal fun desktopToolKeys(id: String) = toolShortcutDefaults(id).map(::deskto
 private fun canonicalAction(id: String) = when (id) {
     "tool_linear_gradient" -> "tool_gradient"
     "canvas_crop" -> "tool_crop"
+    "resize_image" -> "canvas_resize"
+    "resize_canvas" -> "canvas_adjust"
+    "lock_view" -> "toggle_view_lock"
+    "drawing_guides", "tool_drawing_guide" -> "panel_drawing_guide"
     "flip_canvas_v" -> "flip_canvas_vertical"
     else -> id
 }
@@ -195,18 +199,21 @@ class StudioShortcuts private constructor(private val overrides: Map<String, Lis
         internal fun preset(preset: ShortcutPreset) = presets.getValue(preset)
 
         private fun readBindings(text: String): Map<String, List<String>>? {
-            val raw = decodeShortcutScheme(text) { canonicalAction(it) in catalog }.mapKeys { canonicalAction(it.key) }
+            val raw = decodeShortcutScheme(text) { canonicalAction(it) in catalog }
             val bindings = supported(raw)
+            if (bindings.values.any { it.size > MAX_SHORTCUT_KEYS_PER_ACTION }) return null
             // Dropping an unsupported delete binding would reactivate Delete and Backspace.
             if (Command.DeleteLayer.bindingId in raw && Command.DeleteLayer.bindingId !in bindings) return null
             return bindings.takeIf { it.isNotEmpty() }
         }
 
-        private fun supported(raw: Map<String, List<String>>) = buildMap {
+        private fun supported(raw: Map<String, List<String>>): Map<String, List<String>> = buildMap {
             for ((id, keys) in raw) {
-                if (id !in catalog) continue
-                val valid = keys.mapNotNull { supportedChords[normalizeShortcut(it)] }.distinct()
-                if (keys.isEmpty() || valid.isNotEmpty()) put(id, valid)
+                val target = canonicalAction(id)
+                if (target !in catalog) continue
+                val valid = keys.mapNotNull { supportedChords[normalizeShortcut(it)] }
+                // Android lists the same guide panel as a tool and a panel. Keep both keys.
+                if (keys.isEmpty() || valid.isNotEmpty()) put(target, (get(target).orEmpty() + valid).distinct())
             }
         }
 
