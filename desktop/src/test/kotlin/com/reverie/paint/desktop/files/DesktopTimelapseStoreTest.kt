@@ -6,7 +6,6 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.file.Files
-import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardOpenOption.WRITE
 import java.util.UUID
 import java.util.zip.CRC32
@@ -17,7 +16,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import org.junit.Assume.assumeTrue
 
 class DesktopTimelapseStoreTest {
     private val directory = Files.createTempDirectory("timeline-🌸").toRealPath().toFile()
@@ -501,17 +499,7 @@ class DesktopTimelapseStoreTest {
         root.parentFile.mkdirs()
         val destination = directory.resolve("elsewhere").apply { mkdir() }
         try {
-            try {
-                Files.createSymbolicLink(root.toPath(), destination.toPath())
-            } catch (error: java.io.IOException) {
-                if (File.separatorChar != '\\') throw error
-                assumeTrue("Directory symlink unavailable", false)
-            }
-            // Wine may report success without creating a filesystem entry.
-            if (File.separatorChar == '\\') {
-                assumeTrue("Directory symlink unavailable", !Files.notExists(root.toPath(), NOFOLLOW_LINKS))
-            }
-            assertTrue(Files.isSymbolicLink(root.toPath()))
+            createTestSymbolicLink(root, destination)
             store().use { active ->
                 rejected { active.begin(drawing.version()) }
                 active.begin()

@@ -39,11 +39,19 @@ internal class GalleryImport(private val files: List<File>, prefs: DesktopPrefer
 
     fun finish(prefs: DesktopPreferences, result: GalleryImportResult): GalleryImportResult? {
         if (cancelled) return null
+        val before = prefs.gallery
         val added = prefs.addGalleryFiles(result.files, folder)
         if (added.size == result.files.size) return result
+        // Reconcile a destination that changed after validation without misreporting valid files as damaged.
+        val skipped = result.files - added.toSet()
+        if (folder.isNotEmpty() && folder !in prefs.galleryFolders.folders) {
+            return result.copy(files = added, invalid = result.invalid + skipped.map { it.name })
+        }
+        val indexed = before.toSet()
+        val duplicates = skipped.count { it in indexed }
         return result.copy(
-            files = added,
-            invalid = result.invalid + (result.files - added.toSet()).map { it.name },
+            files = added, duplicates = result.duplicates + duplicates,
+            overflow = result.overflow + skipped.size - duplicates,
         )
     }
 

@@ -12,6 +12,7 @@ import com.reverie.paint.studio.home.HomeArtwork
 import com.reverie.paint.studio.resources.Res
 import com.reverie.paint.studio.resources.gallery_copy_files_failed
 import com.reverie.paint.studio.resources.gallery_duplicate_failed
+import com.reverie.paint.studio.resources.gallery_duplicate_full
 import com.reverie.paint.studio.resources.gallery_files_copied
 import com.reverie.paint.studio.resources.gallery_timelapse_warning
 import com.reverie.paint.studio.resources.gallery_toast_path_copied
@@ -37,14 +38,17 @@ internal fun DesktopController.galleryFileActions(
     onNotice: (StringResource) -> Unit,
 ) = GalleryFileActions(
     validateRename = { artwork, name ->
-        withContext(Dispatchers.IO) { checkGalleryRename(artwork, name).error }
+        val reserved = (prefs.gallery + prefs.recent).toSet()
+        withContext(Dispatchers.IO) { checkGalleryRename(artwork, name, reserved).error }
     },
     rename = { artwork, name, complete ->
         if (state.busy || File(artwork.key) !in prefs.gallery) complete(GalleryFolderError.Failed)
         else {
             val recordings = GalleryRecordings(prefs.recordingDirectory)
+            val reserved = (prefs.gallery + prefs.recent).toSet()
             transferAsset(
-                { renameGalleryFile(artwork, name, recordings) }, failureMessage = Res.string.home_rename_error_failed,
+                { renameGalleryFile(artwork, name, recordings, reserved) },
+                failureMessage = Res.string.home_rename_error_failed,
             ) { result ->
                 result.file?.let { target ->
                     val old = File(artwork.key)
@@ -56,23 +60,31 @@ internal fun DesktopController.galleryFileActions(
             }
         }
     },
-    duplicate = { artworks ->
+    duplicate = duplicate@{ artworks ->
         if (!state.busy && artworks.isNotEmpty()) {
-            val selected = artworks.filter { File(it.key) in prefs.gallery }.distinctBy { it.key }
+            val indexed = prefs.gallery.toSet()
+            val selected = artworks.filter { File(it.key) in indexed }.distinctBy { it.key }
+            // Refuse the whole batch before creating a temporary file or moving any recordings.
+            if (selected.size > prefs.gallerySpace) {
+                onNotice(Res.string.gallery_duplicate_full)
+                return@duplicate
+            }
+            val reserved = indexed + prefs.recent
             val folder = prefs.galleryFolders.current
             val recordings = GalleryRecordings(prefs.recordingDirectory)
             transferAsset({
                 selected.mapNotNull { item ->
                     try {
-                        duplicateGalleryFile(item, suffix, recordings)
+                        duplicateGalleryFile(item, suffix, recordings, reserved)
                     } catch (_: Exception) {
                         null
                     }
                 }
             }) { copies ->
                 // Preserve the original virtual collection even if the user has since changed tabs.
-                for (copy in copies.asReversed()) prefs.rememberProject(copy, folder)
-                if (copies.size != artworks.size) session.error = SessionError(Res.string.gallery_duplicate_failed)
+                if (prefs.rememberCopies(copies, folder).size != artworks.size) {
+                    session.error = SessionError(Res.string.gallery_duplicate_failed)
+                }
                 if (recordings.failed) onNotice(Res.string.gallery_timelapse_warning)
             }
         }
@@ -130,7 +142,9 @@ private fun HomeArtwork.source(): File {
 private val reservedName = Regex("(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])")
 
 /** Read-only preflight for the editor. The destination can exist even when it isn't in the gallery index. */
-internal fun checkGalleryRename(artwork: HomeArtwork, name: String): GalleryRenameResult {
+internal fun checkGalleryRename(
+    artwork: HomeArtwork, name: String, reserved: Set<File> = emptySet(),
+): GalleryRenameResult {
     if (name.isBlank() || name.trim() != name || name.startsWith('.') || name.endsWith('.') ||
         name.any { it.isISOControl() || it in "/\\:*?\"<>|" } ||
         reservedName.matches(name.substringBefore('.').trimEnd())
@@ -140,7 +154,7 @@ internal fun checkGalleryRename(artwork: HomeArtwork, name: String): GalleryRena
         val target = source.resolveSibling("$name.${source.extension}")
         if (target.name.toByteArray().size > 255) return GalleryRenameResult(error = GalleryFolderError.Invalid)
         // Also guard against a different directory entry pointing to the same inode.
-        if (source.path != target.path && Files.exists(target.toPath(), NOFOLLOW_LINKS)) {
+        if (source.path != target.path && (target in reserved || Files.exists(target.toPath(), NOFOLLOW_LINKS))) {
             return GalleryRenameResult(error = GalleryFolderError.Exists)
         }
         GalleryRenameResult(file = target)
@@ -174,10 +188,10 @@ private fun HomeArtwork.version(file: File) = FileVersion.observe(file).also {
 private val File.canHaveRecording get() = extension.lowercase() in DocumentFiles.projectExtensions
 
 internal fun renameGalleryFile(
-    artwork: HomeArtwork, name: String, recordings: GalleryRecordings? = null,
+    artwork: HomeArtwork, name: String, recordings: GalleryRecordings? = null, reserved: Set<File> = emptySet(),
 ): GalleryRenameResult {
     // Never trust a result from the editor. Either path may have changed since that check.
-    val checked = checkGalleryRename(artwork, name)
+    val checked = checkGalleryRename(artwork, name, reserved)
     val target = checked.file ?: return checked
     val source = File(artwork.key)
     if (source.path == target.path) return checked
@@ -195,7 +209,7 @@ internal fun renameGalleryFile(
 }
 
 internal fun duplicateGalleryFile(
-    artwork: HomeArtwork, suffix: String, recordings: GalleryRecordings? = null,
+    artwork: HomeArtwork, suffix: String, recordings: GalleryRecordings? = null, reserved: Set<File> = emptySet(),
 ): File {
     require(suffix.isNotBlank() && suffix.none { it == '/' || it == '\\' })
     val source = artwork.source()
@@ -211,6 +225,8 @@ internal fun duplicateGalleryFile(
         for (number in 1..999) {
             val index = if (number == 1) "" else " $number"
             val target = source.resolveSibling("${source.nameWithoutExtension}$suffix$index.${source.extension}")
+            // Keep a missing or temporarily offline artwork's path and cover reserved.
+            if (target in reserved) continue
             // Bind a recording to this exact copy, even if another writer replaces it with identical data.
             val expected = if (attach != null) FileVersion.absent(target.toPath()).replacement(tmp) else null
             try {

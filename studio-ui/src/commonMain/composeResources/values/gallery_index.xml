@@ -1,0 +1,5 @@
+<resources>
+    <string name="gallery_recent_only">The gallery is full. This file appears only in Recent.</string>
+    <string name="gallery_duplicate_full">Not enough room in the gallery. No copies were created.</string>
+    <string name="gallery_index_unavailable">Index unreadable. Gallery and Recent changes won’t be saved.</string>
+</resources>

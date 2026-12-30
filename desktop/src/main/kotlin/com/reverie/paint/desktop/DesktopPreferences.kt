@@ -3,6 +3,8 @@ package com.reverie.paint.desktop
 
 import com.reverie.paint.model.BackKeyAction
 import com.reverie.paint.studio.resources.Res
+import com.reverie.paint.studio.resources.gallery_index_unavailable
+import com.reverie.paint.studio.resources.gallery_recent_only
 import com.reverie.paint.studio.resources.gradient_map_swatch_import_failed
 import com.reverie.paint.studio.resources.gradient_preset_read_error
 import com.reverie.paint.studio.home.GalleryFolders
@@ -78,9 +80,8 @@ import java.nio.file.InvalidPathException
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.NoSuchFileException
 import java.util.Properties
+import org.jetbrains.compose.resources.StringResource
 
-private const val MAX_RECENT = 8
-private const val MAX_GALLERY = 192
 private const val MAX_SETTINGS_BYTES = 128 * 1024
 private const val ONBOARDING_COMPLETED = "onboarding_completed_v1"
 private const val QUICK_SLIDER_MODE = "quick_slider"
@@ -167,6 +168,13 @@ internal class DesktopPreferences(
 
     var workspaceSetupCompleted by mutableStateOf(false)
     var ignoreLargeCanvasWarning by mutableStateOf(false)
+    private val galleryStore = DesktopGalleryStore(configDirectory)
+    var galleryNotice by mutableStateOf<StringResource?>(null)
+        private set
+    fun dismissGalleryNotice() {
+        galleryNotice = null
+    }
+
     val galleryFolders = GalleryFolders()
     var gallery by mutableStateOf<List<File>>(emptyList())
         private set
@@ -179,11 +187,19 @@ internal class DesktopPreferences(
     fun rememberProject(file: File) = rememberProject(file, galleryFolders.current)
 
     fun rememberProject(file: File, folder: String) {
-        val entry = file.absoluteFile.normalize()
-        if (entry !in gallery) galleryFolders.add(entry.path, folder)
+        val path = file.absoluteFile.normalize()
+        // On Windows another casing can designate the same file. Keep the key used by its covers.
+        val existing = gallery.firstOrNull { it == path }
+        val entry = existing ?: path
+        when {
+            existing != null -> if (gallery.first() != entry) gallery = listOf(entry) + (gallery - entry)
+            gallerySpace > 0 -> {
+                galleryFolders.add(entry.path, folder)
+                gallery = listOf(entry) + gallery
+            }
+            entry !in recent && !galleryStore.unavailable -> galleryNotice = Res.string.gallery_recent_only
+        }
         recent = listOf(entry) + recent
-        gallery = (listOf(entry) + gallery).distinct().take(MAX_GALLERY)
-        galleryFolders.retain(gallery.mapTo(mutableSetOf()) { it.path })
         directory = entry.parentFile
     }
 
@@ -192,15 +208,24 @@ internal class DesktopPreferences(
     /** A gallery import indexes paths, without opening them or evicting older work and stack covers. */
     fun addGalleryFiles(files: List<File>, folder: String): List<File> {
         if (folder.isNotEmpty() && folder !in galleryFolders.folders) return emptyList()
-        val added = files.distinct().filterNot { it in gallery }.take(gallerySpace)
+        val seen = gallery.toHashSet()
+        val added = files.asSequence().map { it.absoluteFile.normalize() }.filter(seen::add).take(gallerySpace).toList()
         if (added.isEmpty()) return emptyList()
-        added.forEach { galleryFolders.add(it.path, folder) }
+        galleryFolders.addAll(added.map { it.path }, folder)
         gallery = added + gallery
         directory = added.first().parentFile
         return added
     }
 
+    /** Copies, unlike imports, also become recent. Keep both lists in the original selection order. */
+    fun rememberCopies(files: List<File>, folder: String): List<File> {
+        val added = addGalleryFiles(files, folder)
+        if (added.isNotEmpty()) recent = added + recent
+        return added
+    }
+
     fun renamedGalleryFile(old: File, new: File) {
+        if (old !in gallery || (old != new && new in gallery)) return
         galleryFolders.replaceArtwork(old.path, new.path)
         gallery = gallery.map { if (it == old) new else it }.distinct()
         recent = recent.map { if (it == old) new else it }
@@ -262,6 +287,11 @@ internal class DesktopPreferences(
         } catch (_: SecurityException) {
             null
         }
+        val catalog = galleryStore.restore(values)
+        gallery = catalog.files
+        recent = catalog.recent
+        catalog.restore(galleryFolders)
+        galleryNotice = Res.string.gallery_index_unavailable.takeIf { galleryStore.unavailable }
         if (values == null) {
             if (brushStore.legacyParameters) state.migratePresetParameters()
             restoredBrush = captureBrush(state)
@@ -535,10 +565,6 @@ internal class DesktopPreferences(
             ?: legacyHomeLayout(read("home_cards"))
         homePaletteMode = read("home_palette_mode")?.toIntOrNull()?.coerceIn(0, 1) ?: 0
         directory = path("directory")
-        recent = (0 until MAX_RECENT).mapNotNull { path("recent_$it") ?: path("recent.$it") }
-        val indexedGallery = List(MAX_GALLERY) { path("gallery_$it") }
-        gallery = (indexedGallery.filterNotNull() + recent).distinct().take(MAX_GALLERY)
-        values.restoreGalleryFolders(galleryFolders, gallery, indexedGallery)
         restoredBrush = captureBrush(state)
     }
 
@@ -598,13 +624,17 @@ internal class DesktopPreferences(
                 val selected = if (keepRemote) disk?.getProperty(key) else value
                 if (selected == null) values.remove(key) else values.setProperty(key, selected)
             }
-            // Check the size and conflicts before replacing either file. The library itself
+            val publishGallery = full?.let {
+                galleryStore.stageLocked(disk, it, GalleryIndex(gallery, recent, galleryFolders))
+            }
+            // Check the size and conflicts before replacing any file. The library itself
             // merges independent per-preset edits against the last version this window wrote.
             val bytes = if (values == disk) null else ByteArrayOutputStream().also { output ->
                 output.writer(Charsets.UTF_8).use { values.writeSettings(it) }
                 if (output.size() > MAX_SETTINGS_BYTES) throw IOException("Desktop settings exceed the size limit")
             }
             brushStore.saveLocked(snapshot.edits, snapshot.catalog, snapshot.parameters)
+            publishGallery?.invoke()
             if (bytes != null) atomicWrite(file) { bytes.writeTo(it) }
             if (!keepRemote) {
                 loadedSettings = values
@@ -627,7 +657,6 @@ internal class DesktopPreferences(
             setProperty("app_language", state.appLanguage)
             setProperty("author_profile_presets_json", AuthorProfilePreset.listToJson(state.authorProfiles.presets))
             setProperty("active_author_profile_id", state.authorProfiles.activeId)
-            storeGalleryFolders(galleryFolders, gallery)
             storeGuides(state.guides)
             setProperty("quick_shape_options", state.quickShapeOptions.encodePreferences())
             storeGradient(state.gradient)
@@ -682,7 +711,6 @@ internal class DesktopPreferences(
             setProperty("home_card_layout", homeLayout.toJson())
             setProperty("home_palette_mode", homePaletteMode.toString())
             setProperty("accent", state.accent.toArgb().toString())
-            gallery.forEachIndexed { i, entry -> setProperty("gallery_$i", entry.path) }
             setProperty("tool", state.tool.name)
             setProperty("sel_mode", state.selectionMode.toString())
             with(state.selectionOptions) {
@@ -780,7 +808,6 @@ internal class DesktopPreferences(
             setProperty("height", windowHeight.toString())
             setProperty("maximized", maximized.toString())
             directory?.let { setProperty("directory", it.absolutePath) }
-            recent.forEachIndexed { i, entry -> setProperty("recent_$i", entry.path) }
         }
         try {
             Files.createDirectories(file.toPath().parent)

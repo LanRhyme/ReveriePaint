@@ -90,7 +90,11 @@ class DesktopGalleryImportTest {
         val partial = cancelled.checkFiles { cancelled.cancelled = true }
         assertNull(cancelled.finish(prefs, partial))
         assertTrue(prefs.gallery.isEmpty())
-        repeat(prefs.gallerySpace - 1) { prefs.rememberProject(root.resolve("old-$it.ora")) }
+        val old = List(prefs.gallerySpace - 1) { root.resolve("old-$it.ora") }
+        prefs.addGalleryFiles(old, "")
+        prefs.galleryFolders.restore(
+            listOf("Book", "Book/Final"), mapOf(old.last().path to "Book/Final"), mapOf("Book" to old.last().path),
+        )
         val before = prefs.gallery
         val batch = GalleryImport(files, prefs)
         val result = batch.checkFiles()
@@ -98,5 +102,27 @@ class DesktopGalleryImportTest {
         batch.finish(prefs, result)
         assertEquals(listOf(files.first()) + before, prefs.gallery)
         assertEquals(0, prefs.gallerySpace)
+        assertEquals(old.last().path, prefs.galleryFolders.covers["Book"])
+        val full = GalleryImport(files, prefs).checkFiles()
+        assertEquals(1, full.duplicates)
+        assertEquals(1, full.overflow)
+        assertTrue(full.files.isEmpty())
+        assertTrue(prefs.recent.isEmpty())
+    }
+
+    @Test fun aCapacityOrMembershipChangeDuringValidationIsNotReportedAsFileCorruption() {
+        val one = image("one.png")
+        val two = image("two.png")
+        val batch = GalleryImport(listOf(one, two), prefs)
+        val checked = batch.checkFiles()
+        assertEquals(listOf(one, two), checked.files)
+        val other = List(MAX_GALLERY - 1) { root.resolve("other-$it.ora") }
+        prefs.addGalleryFiles(other + one, "")
+        val result = assertNotNull(batch.finish(prefs, checked))
+        assertTrue(result.invalid.isEmpty())
+        assertEquals(1, result.duplicates)
+        assertEquals(1, result.overflow)
+        assertTrue(result.files.isEmpty())
+        assertEquals(other + one, prefs.gallery)
     }
 }

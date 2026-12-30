@@ -270,6 +270,12 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
         )
         return
     }
+    if (canEdit) controller.prefs.galleryNotice?.let { warning ->
+        StudioMessage(stringResource(Res.string.gallery_title), stringResource(warning)) {
+            controller.prefs.dismissGalleryNotice()
+        }
+        return
+    }
     if (canEdit && session.state.stamps.managing) {
         val read = stringResource(Res.string.stamps_import)
         val write = stringResource(Res.string.stamps_export)

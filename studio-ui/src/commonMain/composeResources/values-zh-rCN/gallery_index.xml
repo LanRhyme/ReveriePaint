@@ -1,0 +1,5 @@
+<resources>
+    <string name="gallery_recent_only">画廊已满，这份作品仅加入最近文件。可从画廊移除其他作品后再添加</string>
+    <string name="gallery_duplicate_full">画廊剩余名额不足，未创建副本。请减少选择或先移除其他作品</string>
+    <string name="gallery_index_unavailable">无法读取画廊索引。本次画廊和最近文件的更改仅在当前会话有效，原索引会保留</string>
+</resources>

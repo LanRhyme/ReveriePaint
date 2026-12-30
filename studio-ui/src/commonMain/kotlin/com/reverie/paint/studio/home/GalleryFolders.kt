@@ -31,6 +31,14 @@ class GalleryFolders {
         if (folder in folders && key !in membership) membership = membership + (key to folder)
     }
 
+    /** Import a batch in one snapshot without moving existing members or rewriting their covers. */
+    fun addAll(keys: List<String>, folder: String = current) {
+        if (keys.isEmpty() || folder !in folders) return
+        val next = membership.toMutableMap()
+        for (key in keys) if (key !in next) next[key] = folder
+        membership = next
+    }
+
     internal fun hasName(name: String) = join(current, name) in folders
 
     fun create(input: String, moveSelection: Set<String> = emptySet()): GalleryFolderError? {

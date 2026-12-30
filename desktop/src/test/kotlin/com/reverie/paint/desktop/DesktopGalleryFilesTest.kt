@@ -11,6 +11,8 @@ import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.home.GalleryFolderError
 import com.reverie.paint.studio.home.HomeArtwork
 import com.reverie.paint.studio.resources.Res
+import com.reverie.paint.studio.resources.gallery_duplicate_full
+import com.reverie.paint.studio.resources.gallery_recent_only
 import com.reverie.paint.studio.resources.gallery_timelapse_warning
 import org.jetbrains.compose.resources.StringResource
 import java.awt.EventQueue
@@ -124,6 +126,19 @@ class DesktopGalleryFilesTest {
         assertFails { galleryFileTransfer(listOf(item(link)), setOf(link)) }
         assertEquals(GalleryFolderError.Failed, renameGalleryFile(item(link), "renamed").error)
         assertEquals("original", file.readText())
+    }
+
+    @Test fun missingIndexedPathsRemainReservedDuringCopyAndRename() {
+        val reserved = directory.resolve("imagine Copy.ora")
+        assertFalse(reserved.exists())
+        val indexed = setOf(file, reserved)
+        assertEquals(GalleryFolderError.Exists, checkGalleryRename(item(), "imagine Copy", indexed).error)
+        assertEquals(GalleryFolderError.Exists, renameGalleryFile(item(), "imagine Copy", reserved = indexed).error)
+        val copy = duplicateGalleryFile(item(), " Copy", reserved = indexed)
+        assertEquals("imagine Copy 2.ora", copy.name)
+        assertFalse(reserved.exists())
+        assertEquals("original", file.readText())
+        assertEquals("original", copy.readText())
     }
 
     private val recordingRoot = directory.resolve("timelapse")
@@ -249,6 +264,56 @@ class DesktopGalleryFilesTest {
         assertEquals(listOf(28), widths(file))
     }
 
+    @Test fun fullGalleryStillAllowsRealProjectSavesReopensAndSaveAsWithoutLosingTheLastCover() {
+        val project = directory.resolve("painting.revp")
+        val copy = directory.resolve("painting 2.revp")
+        val prefs = DesktopPreferences(directory)
+        val state = StudioState()
+        lateinit var session: DesktopSession
+        EventQueue.invokeAndWait {
+            prefs.addGalleryFiles(List(MAX_GALLERY - 1) { directory.resolve("work-$it.revp") }, "")
+            session = DesktopSession(
+                state, "Layer", "Paper", "Copy", recovery = RecoveryStore(directory.resolve("copies")),
+                rememberFile = prefs::rememberProject,
+            )
+        }
+        fun edit(action: DesktopSession.() -> Unit) {
+            EventQueue.invokeAndWait { session.action() }
+            state.awaitDocumentIo()
+            assertNull(session.error)
+        }
+        try {
+            edit { create(24, 16, transparent = true) }
+            edit { save(project) }
+            assertEquals(0, prefs.gallerySpace)
+            val last = prefs.gallery.last()
+            EventQueue.invokeAndWait {
+                prefs.galleryFolders.restore(
+                    listOf("Book", "Book/Art"), mapOf(last.path to "Book/Art"), mapOf("Book" to last.path),
+                )
+            }
+            edit { save(copy) }
+            assertEquals(Res.string.gallery_recent_only, prefs.galleryNotice)
+            assertTrue(project.length() > 0 && copy.length() > 0)
+            EventQueue.invokeAndWait { prefs.dismissGalleryNotice() }
+            edit { open(project) }
+            edit { save(project) }
+            edit { open(copy) }
+            assertNull(prefs.galleryNotice)
+            assertEquals(copy, session.source)
+            assertEquals(listOf(copy, project), prefs.recent)
+            assertFalse(copy in prefs.gallery)
+            prefs.save(state)
+            val restored = DesktopPreferences(directory).also { it.restore(StudioState()) }
+            assertEquals(prefs.gallery, restored.gallery)
+            assertEquals(prefs.recent, restored.recent)
+            assertEquals(last.path, restored.galleryFolders.covers["Book"])
+        } finally {
+            EventQueue.invokeAndWait { session.close() }
+            assertTrue(session.awaitClosed(20, TimeUnit.SECONDS))
+        }
+    }
+
     @Test fun transfersReturnToTheUiAndReportOneWarningForAnEntireBatch() {
         val other = directory.resolve("Glow.revp").apply { writeText("night") }
         val original = item()
@@ -305,6 +370,25 @@ class DesktopGalleryFilesTest {
             val names = listOf("Sky Copy.ora", "Glow Copy.revp", "Sky.ora", "Glow.revp")
             assertEquals(names, prefs.gallery.map { it.name })
             assertEquals(listOf("original", "night"), prefs.gallery.take(2).map { it.readText() })
+            assertEquals(prefs.gallery, prefs.recent)
+
+            // One slot cannot hold two copies. Reject the entire batch before creating anything on disk.
+            val before = directory.listFiles().orEmpty().toSet()
+            val filler = List(prefs.gallerySpace - 1) { directory.resolve("old-$it.ora") }
+            EventQueue.invokeAndWait {
+                notices.clear()
+                prefs.addGalleryFiles(filler, "")
+                prefs.galleryFolders.restore(
+                    listOf("Book", "Book/Child"), mapOf(other.path to "Book/Child"), mapOf("Book" to other.path),
+                )
+                actions.duplicate(batch)
+                assertFalse(state.busy)
+            }
+            assertEquals(listOf(Res.string.gallery_duplicate_full), notices)
+            assertEquals(before, directory.listFiles().orEmpty().toSet())
+            assertEquals(1, prefs.gallerySpace)
+            assertEquals(other.path, prefs.galleryFolders.covers["Book"])
+            assertEquals(other, prefs.gallery.last())
         } finally {
             EventQueue.invokeAndWait {
                 controller.dispose()

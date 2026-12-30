@@ -1,0 +1,5 @@
+<resources>
+    <string name="gallery_recent_only">ギャラリーが一杯のため、最近使ったファイルにのみ追加しました。ほかの作品をギャラリーから外すと追加できます。</string>
+    <string name="gallery_duplicate_full">ギャラリーの空きが足りないため、コピーを作成しませんでした。選択を減らすか、ほかの作品を外してください。</string>
+    <string name="gallery_index_unavailable">ギャラリーの索引を読み込めませんでした。ギャラリーと最近使ったファイルの変更はこのセッションのみ有効です。元の索引は保持されます。</string>
+</resources>
