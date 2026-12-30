@@ -22,7 +22,10 @@ class DesktopGearTest {
         assertTrue(exportExtensions(flat, "kra").isEmpty())
         assertTrue(DocumentFiles.openExtensions.containsAll(flat))
         assertTrue(DocumentFiles.imageExtensions.containsAll(flat))
-        assertEquals(listOf("png", "jpg", "jpeg", "webp", "tiff", "tif"), DocumentFiles.imageExtensions)
+        assertEquals(listOf("png", "jpg", "jpeg", "webp", "tiff", "tif"), flat)
+        assertEquals(flat + listOf("bmp", "gif"), DocumentFiles.imageExtensions)
+        assertTrue(exportExtensions(formats, "gif").isEmpty())
+        assertTrue(exportExtensions(formats, "bmp").isEmpty())
         assertTrue(exportExtensions(formats, "unknown").isEmpty())
     }
 }

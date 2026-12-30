@@ -12,17 +12,30 @@ import kotlin.math.roundToInt
 
 internal data class FlatImage(val width: Int, val height: Int, val dpi: Int?, val image: BufferedImage? = null)
 
-/** Decode static WebP or the supported single-page TIFF profile. A null edge reads only dimensions and physical resolution. */
+/** A null edge requests metadata without allocating a raster. Documents never use brush downsampling. */
 internal fun readFlatImage(file: File, edge: Int?): FlatImage = fileIO(FileError.DAMAGED) {
     FileImageInputStream(file).use { input ->
         input.byteOrder = ByteOrder.LITTLE_ENDIAN
         when (file.extension.lowercase()) {
+            "bmp" -> input.readBitmap { w, h -> documentSample(w, h, edge) }.fit(edge)
+            "gif" -> input.readStaticGif { w, h -> documentSample(w, h, edge) }.fit(edge)
             "webp" -> input.readWebp(edge)
             "tiff", "tif" -> input.readTiff(edge)
             else -> fail(FileError.EXTENSION)
         }
     }
 }
+
+private fun FlatImage.fit(edge: Int?): FlatImage =
+    if (edge == null) this else copy(image = checkNotNull(image).thumbnail(edge))
+
+private fun documentSample(width: Int, height: Int, edge: Int?): Int? {
+    checkCanvas(width, height)
+    return edge?.let { previewSample(width, height, it) }
+}
+
+// Sample to at most twice the preview edge, then use the normal high-quality resize.
+private fun previewSample(width: Int, height: Int, edge: Int) = 1 + (maxOf(width, height) - 1) / edge / 2
 
 /**
  * Classic little-endian TIFF as written by document-core writeTiff. Bound the directory, strip tables and
@@ -74,7 +87,7 @@ private fun FileImageInputStream.readTiff(edge: Int?): FlatImage {
 
     val result = FlatImage(width, height, dpi)
     if (edge == null) return result
-    val step = (maxOf(width, height) + edge * 2 - 1) / (edge * 2)
+    val step = previewSample(width, height, edge)
     val w = (width + step - 1) / step
     val h = (height + step - 1) / step
     val image = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)

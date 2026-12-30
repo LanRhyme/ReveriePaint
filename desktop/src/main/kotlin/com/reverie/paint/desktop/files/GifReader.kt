@@ -10,20 +10,22 @@ import javax.imageio.ImageIO
 import javax.imageio.stream.FileImageInputStream
 import javax.imageio.stream.MemoryCacheImageInputStream
 
-/** Only a static brush source can be normalized to PNG. Never install just the first frame of an animation. */
-internal fun readBrushGif(source: File): BufferedImage {
-    val bytes = FileImageInputStream(source).use { input ->
-        val size = input.length()
-        if (size > RASTER_BYTES || size > Runtime.getRuntime().maxMemory() / 4) fail(FileError.LIMIT)
-        valid(size >= 13)
-        ByteArray(size.toInt()).also { input.readFully(it) }
-    }
+internal fun readBrushGif(source: File): BufferedImage = FileImageInputStream(source).use {
+    checkNotNull(it.readStaticGif(::brushSampleSize).image)
+}
+
+/** Validate the complete logical screen before decoding. Never drop later frames of an animation. */
+internal fun FileImageInputStream.readStaticGif(sample: (Int, Int) -> Int?): FlatImage {
+    val size = length()
+    if (size > RASTER_BYTES || size > Runtime.getRuntime().maxMemory() / 4) fail(FileError.LIMIT)
+    valid(size >= 13)
+    val bytes = ByteArray(size.toInt()).also { readFully(it) }
     valid(bytes.decodeToString(0, 6) in listOf("GIF87a", "GIF89a"))
     val input = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).position(6)
     val width = input.word()
     val height = input.word()
     valid(width > 0 && height > 0)
-    val step = brushSampleSize(width, height)
+    val step = sample(width, height)
     val flags = input.byte()
     val background = input.byte()
     input.byte() // Pixel aspect ratio does not change the raster dimensions.
@@ -90,7 +92,8 @@ internal fun readBrushGif(source: File): BufferedImage {
             }
             0x3b -> {
                 valid(transparent == null && !input.hasRemaining())
-                return (frame ?: fail(FileError.DAMAGED)).decode(bytes, width, height, step)
+                val single = frame ?: fail(FileError.DAMAGED)
+                return FlatImage(width, height, null, step?.let { single.decode(bytes, width, height, it) })
             }
             else -> fail(FileError.DAMAGED)
         }

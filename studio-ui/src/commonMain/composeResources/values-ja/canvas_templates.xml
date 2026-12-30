@@ -50,6 +50,6 @@
     <string name="template_category_comics">漫画</string>
     <string name="template_category_paper">紙の質感</string>
     <string name="template_category_illustration">イラスト</string>
-    <string name="template_desktop_empty">.revp、.ora、.psd、.kra、PNG、JPEG、静止画の WebP、またはデスクトップ版で書き出した TIFF を読み込むか、描画中にファイルメニューからキャンバスをテンプレートとして保存できます</string>
+    <string name="template_desktop_empty">.revp、.ora、.psd、.kra、PNG、JPEG、BMP、静止画の GIF と WebP、またはデスクトップ版で書き出した TIFF を読み込むか、描画中にファイルメニューからキャンバスをテンプレートとして保存できます</string>
     <string name="template_export_folder">フォルダーに書き出す</string>
 </resources>

@@ -36,6 +36,10 @@ internal fun ImageInputStream.physicalDpi(png: Boolean): Int? {
     }
 }
 
+/** Both PNG and BMP store pixels per meter. PNG uses an unsigned 32-bit field. */
+internal fun pixelsPerMeterToDpi(value: Long): Int? =
+    ((value * 254 + 5000) / 10000).toInt().takeIf { it in supportedDpi }
+
 private fun ImageInputStream.pngDpi(limit: Long): Int? {
     seek(8) // checkPng has already verified the signature, chunk lengths and CRCs.
     var dpi: Int? = null
@@ -50,8 +54,7 @@ private fun ImageInputStream.pngDpi(limit: Long): Int? {
             val x = readUnsignedInt()
             val y = readUnsignedInt()
             if (x != y || readUnsignedByte() != 1) return null
-            // One inch = 254 / 10000 meters. Keep unsigned PNG fields in Long.
-            dpi = ((x * 254 + 5000) / 10000).toInt()
+            dpi = pixelsPerMeterToDpi(x) ?: return null
         }
         seek(next)
     }

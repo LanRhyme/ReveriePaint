@@ -118,8 +118,9 @@ internal class DesktopTemplateStore(directory: File) {
             write(stored)
             // Verify layer streams before publishing a KRA template, even if its preview looks intact.
             if (extension == "kra") archiveCodec.readKra(stored) { checkCanvas(it.width, it.height, it.planeCount) }
-            // A plausible WebP header alone cannot validate the compressed image being added to the library.
-            val preview = readRecentPreview(stored, metadataOnly = extension != "webp") ?: fail(FileError.DAMAGED)
+            // Validate compressed frames and indexed BMP rows before adding source files to the library.
+            val decode = extension in listOf("webp", "bmp", "gif")
+            val preview = readRecentPreview(stored, metadataOnly = !decode) ?: fail(FileError.DAMAGED)
             checkCanvas(preview.width, preview.height, preview.layers ?: 1)
             val template = CanvasTemplate(
                 id, details.name, details.category, stored.path, width = preview.width, height = preview.height,

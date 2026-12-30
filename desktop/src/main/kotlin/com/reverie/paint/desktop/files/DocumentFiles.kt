@@ -26,8 +26,8 @@ import java.util.zip.ZipOutputStream
 object DocumentFiles {
     val projectExtensions = RasterFormat.entries.map { it.extension }
     internal val imageIoExtensions = listOf("png", "jpg", "jpeg")
-    val imageExtensions = imageIoExtensions + listOf("webp", "tiff", "tif")
-    val flatExportExtensions = imageExtensions
+    val flatExportExtensions = imageIoExtensions + listOf("webp", "tiff", "tif")
+    val imageExtensions = flatExportExtensions + listOf("bmp", "gif")
     val exportExtensions = flatExportExtensions + listOf("psd", "kra")
     val openExtensions = projectExtensions + imageExtensions + listOf("psd", "kra")
 
