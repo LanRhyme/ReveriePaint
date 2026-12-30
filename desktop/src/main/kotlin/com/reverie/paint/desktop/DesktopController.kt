@@ -788,7 +788,8 @@ internal class DesktopController(
                 else -> null
             }
             "psd" -> when {
-                state.document.structured -> Res.string.tree_psd_unsupported
+                !state.document.canExportLayered("psd", state.savedSelections.items) ->
+                    Res.string.tree_psd_unsupported
                 export && destination.hasData -> Res.string.psd_new_file
                 else -> null
             }

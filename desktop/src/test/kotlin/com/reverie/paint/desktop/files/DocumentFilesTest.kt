@@ -395,11 +395,17 @@ class DocumentFilesTest {
             assertEquals(if (enabled) 0 else -1, Core.pick(0, 0))
         }
         val revp = File(directory, "unsafe.revp")
-        val psd = File(directory, "unsafe.psd")
+        val psd = File(directory, "paired.psd")
         // Android would reload the non-white mask with black padding instead of the ORA white default.
         assertEquals(FileError.REVP_MASK, assertFailsWith<FileFailure> { DocumentFiles.save(revp) }.issue)
-        assertFailsWith<IOException> { DocumentFiles.export(psd) }
-        assertFalse(revp.exists() || psd.exists())
+        assertFalse(revp.exists())
+        DocumentFiles.export(psd)
+        assertFalse(DocumentFiles.open(psd))
+        val restored = Core.info().layers.single().node
+        assertFalse(restored.maskDefaultBlack)
+        assertEquals(false, restored.maskEnabled)
+        assertContentEquals(mask, IntArray(2).also { assertTrue(Core.readLayer(0, it, mask = true)) })
+        assertTrue(Core.editNode(0, NodeAction.SelectMask))
         val entries = ZipFile(file).use { zip ->
             zip.entries().asSequence().associate { it.name to zip.readEntry(it.name) }
         }
@@ -1112,7 +1118,7 @@ class DocumentFilesTest {
     }
 
     @Test
-    fun `ORA and REVP preserve maximum nesting while PSD refuses to flatten it`() {
+    fun `ORA REVP and PSD preserve maximum nesting without flattening`() {
         assertTrue(Core.newDocument(2, 2, 0))
         repeat(LayerNode.MAX_DEPTH) { assertTrue(Core.editNode(it, NodeAction.Group, name = "组 $it")) }
         val file = File(directory, "嵌套.ora")
@@ -1126,8 +1132,10 @@ class DocumentFilesTest {
         assertTrue(Core.newDocument(1, 1))
         assertTrue(DocumentFiles.open(revp))
         assertEquals(expected, Core.info().layers.map { it.copy(id = 0) })
-        assertEquals(FileError.PSD_FEATURES, assertFailsWith<FileFailure> { DocumentFiles.export(psd) }.issue)
-        assertFalse(psd.exists())
+        DocumentFiles.export(psd)
+        assertTrue(Core.newDocument(1, 1))
+        assertFalse(DocumentFiles.open(psd))
+        assertEquals(expected, Core.info().layers.map { it.copy(id = 0) })
     }
 
     @Test

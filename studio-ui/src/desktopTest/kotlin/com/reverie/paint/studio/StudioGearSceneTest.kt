@@ -93,20 +93,26 @@ class StudioGearSceneTest {
         assertEquals(flat, doc.gearExportFormats(listOf(local, global)).map { it.extension })
         val group = layer.copy(id = 5L, node = LayerNode(LayerKind.Group))
         val grouped = doc.copy(layers = listOf(layer.copy(node = LayerNode(depth = 1)), group))
-        assertEquals(withKra, grouped.gearExportFormats().map { it.extension })
+        assertEquals(all, grouped.gearExportFormats().map { it.extension })
         assertEquals(flat, doc.copy(layers = listOf(group)).gearExportFormats().map { it.extension })
         for (extra in listOf(
             layer.copy(node = LayerNode(LayerKind.Clone, argument = 0)),
-            layer.copy(blend = LayerMode.Glow), layer.copy(node = LayerNode(maskEnabled = true)),
-            layer.copy(colorLabel = 3), layer.copy(node = LayerNode(maskEnabled = false)),
+            layer.copy(blend = LayerMode.Glow), layer.copy(colorLabel = 7),
+            layer.copy(node = LayerNode(maskEnabled = true, maskLocked = true)),
+            layer.copy(node = LayerNode(maskEnabled = true, maskName = "Edge")),
         )) {
             val document = doc.copy(layers = listOf(layer, extra.copy(id = 5L)))
             assertEquals(withKra, document.gearExportFormats().map { it.extension })
         }
+        for (enabled in listOf(false, true)) {
+            val masked = layer.copy(node = LayerNode(maskEnabled = enabled), colorLabel = 3)
+            assertEquals(all, doc.copy(layers = listOf(masked)).gearExportFormats().map { it.extension })
+            val black = masked.copy(node = masked.node.copy(maskDefaultBlack = true))
+            assertEquals(all - "kra", doc.copy(layers = listOf(black)).gearExportFormats().map { it.extension })
+        }
         val filter = LayerNode(LayerKind.Adjustment, argument = LayerAdjustment.Invert.encode())
         for (extra in listOf(
             layer.copy(isReference = true), layer.copy(node = filter), layer.copy(node = LayerNode(LayerKind.Fill)),
-            layer.copy(node = LayerNode(maskEnabled = true, maskDefaultBlack = true)),
             layer.copy(node = LayerNode(maskEnabled = true, maskOpacity = 137)),
             layer.copy(node = LayerNode(alpha = LayerAlpha.Clip)),
         )) {

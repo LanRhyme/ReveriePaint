@@ -4,7 +4,7 @@
     <string name="file_issue_limit">文件、画布或图层数量超出桌面端上限</string>
     <string name="file_issue_features">文件含有桌面端不支持的功能，请使用支持的混合模式和 RGB8 静态像素图层</string>
     <string name="file_issue_kra_features">此 KRA 含有不支持的功能，请使用仅含 sRGB 8 位静态绘画层的副本，每个绘画层最多保留一个透明度蒙版，移除组蒙版和穿透模式的分组，并将笔迹保留在画布内</string>
-    <string name="file_issue_psd_features">PSD 含有不支持的功能，请使用无色彩配置文件的 PSD v1 普通 RGB8 像素图层和 Raw 或 PackBits 压缩</string>
+    <string name="file_issue_psd_features">PSD 含有不支持的功能。请使用无色彩配置文件的 RGB8 PSD v1，采用 Raw 或 PackBits 压缩，仅使用隔离组和普通像素蒙版</string>
     <string name="file_issue_save_copy">工程含有额外数据，请另存为新副本</string>
     <string name="file_issue_transfer">无法与绘画引擎交换文档数据</string>
     <string name="file_issue_write">无法编码图像或安全替换原文件</string>

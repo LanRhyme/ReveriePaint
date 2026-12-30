@@ -11,7 +11,6 @@ import org.xml.sax.SAXException
 
 internal const val KRA_NAMESPACE = "http://www.calligra.org/DTD/krita"
 internal const val KRA_DTD = "<!DOCTYPE DOC PUBLIC '-//KDE//DTD krita 2.0//EN' '$KRA_NAMESPACE-2.0.dtd'>"
-internal val kraProfiles = setOf("sRGB built-in", "sRGB built-in - (lcms internal)", "sRGB-elle-V2-srgbtrc.icc")
 private val kraFile = Regex("layer[0-9]+")
 private val kraImageKeys = setOf(
     "name", "width", "height", "mime", "colorspacename", "profile", "description", "x-res", "y-res",
@@ -43,7 +42,7 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
     val image = doc.children("IMAGE").singleOrNull() ?: fail(ProjectIssue.DAMAGED)
     supported(image.onlyAttributes(kraImageKeys) && image.getAttribute("mime") == "application/x-kra")
     supported(image.getAttribute("colorspacename") == "RGBA")
-    supported(!image.hasAttribute("profile") || image.getAttribute("profile") in kraProfiles)
+    supported(!image.hasAttribute("profile") || image.getAttribute("profile") in supportedSrgbProfiles)
     val directory = image.getAttribute("name")
     valid(directory.isNotBlank() && directory != "." && directory != "..")
     valid(directory.none { it == '/' || it == '\\' || it == ':' || it.isISOControl() })

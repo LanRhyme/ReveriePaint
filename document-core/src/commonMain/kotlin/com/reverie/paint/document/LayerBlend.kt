@@ -38,7 +38,11 @@ enum class LayerBlend(val id: String, internal val ora: String, val psd: String?
 
     val menuId get() = if (this == Difference) "difference" else id
 
-    fun canWritePsd(node: LayerNode) = node.independent && psd != null
+    /** PSD user masks store coverage, a default and a disabled flag, but no separate name or lock. */
+    fun canWritePsd(node: LayerNode, colorLabel: Int = 0) =
+        psd != null && psdColorLabel(colorLabel) != null && (node.paint || node.group) &&
+            node.alpha == LayerAlpha.Normal && !node.hasText &&
+            (!node.hasMask || node.paint && !node.maskLocked && node.maskName.isEmpty() && node.maskOpacity == 255)
 
     companion object {
         val portable: List<LayerBlend> = entries
@@ -56,6 +60,13 @@ fun LayerBlend.canWriteKra(node: LayerNode): Boolean =
 internal val compositeOps = LayerBlend.entries.associate { it.id to it.ora }
 internal val blendModes = LayerBlend.entries.associate { it.ora to it.id } +
     ("svg:exclusion" to LayerBlend.Exclusion.id) // Older desktop projects.
+/** PSD has gray at 7. ReveriePaint has brown at 7 and gray at 8. */
+internal fun psdColorLabel(label: Int): Int? = when (label) {
+    in 0..6 -> label
+    8 -> 7
+    else -> null
+}
+
 internal val psdBlends = LayerBlend.entries.mapNotNull { blend -> blend.psd?.let { it to blend.id } }.toMap()
 
 internal fun blendMode(id: String): String = if (id == "difference") "diff" else id

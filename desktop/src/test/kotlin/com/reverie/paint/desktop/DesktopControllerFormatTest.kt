@@ -45,7 +45,7 @@ class DesktopControllerFormatTest {
         for (row in listOf(ink.copy(node = LayerNode(maskEnabled = true)), ink.copy(colorLabel = 2))) {
             state.document = doc.copy(layers = listOf(row))
             assertEquals(listOf("kra"), state.pickerExtensions(Command.Export, "kra"))
-            assertTrue(state.pickerExtensions(Command.Export, "psd").isEmpty())
+            assertEquals(listOf("psd"), state.pickerExtensions(Command.Export, "psd"))
             assertFalse("kra" in state.pickerExtensions(Command.SaveAs))
         }
         state.document = doc.copy(layers = listOf(ink.copy(isBackground = true)))

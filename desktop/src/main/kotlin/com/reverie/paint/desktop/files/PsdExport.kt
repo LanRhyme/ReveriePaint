@@ -17,14 +17,14 @@ internal fun exportPsd(
     if (!file.extension.equals("psd", ignoreCase = true)) fail(FileError.EXTENSION)
     checkLayeredTarget(file)
     val info = Core.info()
-    if (Core.storedSelections().isNotEmpty() || info.layers.any { it.isReference || it.colorLabel != 0 } ||
-        info.layers.any { LayerBlend.fromId(it.blendMode)?.canWritePsd(it.node) != true }
+    if (Core.storedSelections().isNotEmpty() || info.layers.none { it.node.paint } ||
+        info.layers.any { it.isReference || LayerBlend.fromId(it.blendMode)?.canWritePsd(it.node, it.colorLabel) != true }
     ) {
         fail(FileError.PSD_FEATURES)
     }
-    checkCanvas(info.width, info.height, info.layers.size)
+    checkCanvas(info.width, info.height, info.planeCount)
     val layers = info.layers.map {
-        RasterLayer(it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked, it.node)
+        RasterLayer(it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked, it.node, colorLabel = it.colorLabel)
     }
     val document = RasterDocument(info.width, info.height, layers, info.active)
     atomicWrite(file, destination) { out ->
@@ -34,6 +34,7 @@ internal fun exportPsd(
             out, archiveCodec.limits, document,
             readLayer = { index, pixels -> transfer(Core.readLayer(index, pixels)) },
             render = { pixels -> transfer(Core.render(pixels)) },
+            readMask = { index, pixels -> transfer(Core.readLayer(index, pixels, mask = true)) },
             dpi = dpi,
         )
     }

@@ -4,7 +4,7 @@
     <string name="file_issue_limit">File, canvas or layer count exceeds desktop limits.</string>
     <string name="file_issue_features">Unsupported project or image feature. Use static RGB8 paint layers with supported blend modes.</string>
     <string name="file_issue_kra_features">This KRA uses unsupported features. Try a copy with static sRGB 8-bit paint layers, at most one transparency mask per paint layer, no group masks or pass-through groups, and all paint inside the canvas.</string>
-    <string name="file_issue_psd_features">Unsupported PSD feature. Use PSD v1 with plain RGB8 layers, no profile, and Raw or PackBits compression.</string>
+    <string name="file_issue_psd_features">Unsupported PSD feature. Use RGB8 PSD v1 without a profile, with Raw or PackBits compression, isolated groups and simple pixel masks.</string>
     <string name="file_issue_save_copy">This project contains extra data. Save a new copy.</string>
     <string name="file_issue_transfer">Could not transfer the document to or from the engine.</string>
     <string name="file_issue_write">Could not encode the image or replace the file safely.</string>

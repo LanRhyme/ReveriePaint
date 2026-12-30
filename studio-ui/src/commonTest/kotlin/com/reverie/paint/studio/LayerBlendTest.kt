@@ -27,7 +27,11 @@ class LayerBlendTest {
         val plain = LayerNode()
         val unsupported = LayerMode.entries.filterNot { it.canWritePsd(plain) }.map { it.id }
         assertEquals(listOf("erase", "add", "luminosity_sai", "glow", "value"), unsupported)
-        assertTrue(LayerMode.entries.none { it.canWritePsd(plain.copy(maskEnabled = true)) })
+        assertTrue(LayerMode.Normal.canWritePsd(plain.copy(maskEnabled = true, maskDefaultBlack = true)))
+        assertTrue(LayerMode.Normal.canWritePsd(plain.copy(maskEnabled = false), 8))
+        assertTrue(LayerMode.entries.none { it.canWritePsd(plain.copy(maskEnabled = true, maskLocked = true)) })
+        assertTrue(LayerMode.entries.none { it.canWritePsd(plain.copy(maskEnabled = true, maskName = "Edge")) })
+        assertTrue(LayerMode.entries.none { it.canWritePsd(plain, 7) })
         assertTrue(LayerMode.entries.none { it.canWritePsd(plain.copy(alpha = LayerAlpha.Inherit)) })
     }
 

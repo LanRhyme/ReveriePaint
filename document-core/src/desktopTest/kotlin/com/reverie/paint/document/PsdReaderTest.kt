@@ -112,6 +112,50 @@ class PsdReaderTest {
         assertTrue(!allocated)
     }
 
+    @Test fun independentMaskBoundsDecodeRawAndPackBitsWithoutChangingOpaqueRgb() {
+        for (rle in listOf(false, true)) for (background in listOf(0, 255)) {
+            file.writeBytes(samplePsd(rle, maskDefault = background, maskFlags = 2))
+            val result = readPsd(file, limits) {}
+            val node = result.document.layers.first().node
+            assertEquals(false, node.maskEnabled)
+            assertEquals(background == 0, node.maskDefaultBlack)
+            assertEquals(3, result.document.planeCount)
+            val base = if (background == 0) 0xff000000.toInt() else -1
+            val expected = IntArray(8) { base }
+            expected[5] = 0xff444444.toInt()
+            expected[6] = 0xffaaaaaa.toInt()
+            assertContentEquals(expected, result.masks!![0])
+            assertEquals(null, result.masks[1])
+            assertContentEquals(IntArray(8) { 0xff1090ee.toInt() }, result.pixels[0])
+            val failure = assertFailsWith<ProjectFormatException> {
+                readPsd(file, limits.copy(maxTotalPixels = 16)) { error("transfer before limits") }
+            }
+            assertEquals(ProjectIssue.LIMIT, failure.issue)
+        }
+    }
+
+    @Test fun rejectUnsupportedMaskParametersAndInvalidChannelGeometry() {
+        reject(samplePsd(false, maskDefault = 127))
+        for (flag in listOf(4, 8, 16, 32, 128)) reject(samplePsd(true, maskDefault = 0, maskFlags = flag))
+        val good = samplePsd(true, maskDefault = 255)
+        val mask = good.indexOfKey("norm") + 16
+        reject(good.copyOf().apply { ByteBuffer.wrap(this).putInt(mask + 12, 5) })
+        reject(good.copyOf().apply { ByteBuffer.wrap(this).putInt(mask + 12, 2) })
+        reject(good.copyOf().apply { ByteBuffer.wrap(this).putInt(mask - 4, 0) })
+        reject(good.copyOf().apply { ByteBuffer.wrap(this).putShort(mask - 26, -3) })
+    }
+
+    @Test fun knownSrgbAndEmptyKritaPatternListAreSafeButOtherProfilesAndPayloadsAreNot() {
+        val profile = checkNotNull(javaClass.getResourceAsStream("srgb-built-in.icc")).use { it.readBytes() }
+        val original = samplePsd(true, profile = profile, patternList = true, maskDefault = 0)
+        file.writeBytes(original)
+        assertEquals(2, readPsd(file, limits) {}.document.layers.size)
+        reject(original.copyOf().apply { this[indexOfKey("acsp")] = 0 })
+        reject(original.copyOf().apply { this[indexOfKey("Patt") + 7] = 1 })
+        reject(original.copyOf().apply { this[indexOfKey("Patt")] = 0 })
+        reject(samplePsd(false, profile = ByteArray(32)))
+    }
+
     private fun reject(bytes: ByteArray) {
         file.writeBytes(bytes)
         assertFailsWith<ProjectFormatException> { readPsd(file, limits) {} }
@@ -130,6 +174,10 @@ internal fun samplePsd(
     flags: Int = 0,
     opacity: Int = 255,
     protection: Int = 0,
+    maskDefault: Int? = null,
+    maskFlags: Int = 0,
+    profile: ByteArray? = null,
+    patternList: Boolean = false,
 ): ByteArray = bytes {
     writeBytes("8BPS")
     writeShort(1)
@@ -150,6 +198,14 @@ internal fun samplePsd(
             writeShort(1)
             writeShort(1)
         }
+        if (profile != null) {
+            writeBytes("8BIM")
+            writeShort(1039)
+            writeShort(0)
+            writeInt(profile.size)
+            write(profile)
+            if (profile.size % 2 == 1) writeByte(0)
+        }
         writeBytes("8BIM")
         writeShort(1024)
         writeShort(0)
@@ -157,6 +213,7 @@ internal fun samplePsd(
         writeShort(0)
     }
     val blue = listOf(16, 144, 238).map { color -> encodeRows(rle, List(2) { List(4) { color } }) }
+    val mask = if (maskDefault != null) encodeRows(rle, listOf(listOf(68, 170))) else null
     val strip = listOf(listOf(0, 128, 255), List(3) { 0 }, List(3) { 255 }, List(3) { 128 })
         .map { encodeRows(rle, listOf(it)) }
     section {
@@ -169,10 +226,14 @@ internal fun samplePsd(
                 writeInt(2)
                 writeInt(4)
                 val ids = if (base) listOf(0, 1, 2) else listOf(-1, 2, 0, 1)
-                writeShort(ids.size)
+                writeShort(ids.size + if (base && mask != null) 1 else 0)
                 ids.forEachIndexed { i, id ->
                     writeShort(id)
                     writeInt(if (base) blue[i].size else strip[i].size)
+                }
+                if (base && mask != null) {
+                    writeShort(-2)
+                    writeInt(mask.size)
                 }
                 writeBytes("8BIM")
                 writeBytes(if (base) "norm" else blend)
@@ -181,7 +242,16 @@ internal fun samplePsd(
                 writeByte(if (base) 0 else flags)
                 writeByte(0)
                 section {
-                    writeInt(0)
+                    if (base && maskDefault != null) {
+                        writeInt(20)
+                        writeInt(1)
+                        writeInt(1)
+                        writeInt(2)
+                        writeInt(3)
+                        writeByte(maskDefault)
+                        writeByte(maskFlags)
+                        writeShort(0)
+                    } else writeInt(0)
                     writeInt(0)
                     if (base) {
                         writeByte(4)
@@ -201,11 +271,15 @@ internal fun samplePsd(
                     }
                 }
             }
-            val data = blue + strip
+            val data = blue + listOfNotNull(mask) + strip
             data.forEach { write(it) }
             if (data.sumOf { it.size } % 2 != 0) writeByte(0)
         }
         writeInt(0)
+        if (patternList) {
+            writeBytes("8BIMPatt")
+            writeInt(0)
+        }
     }
     val merged = listOf(
         List(4) { 16 }, listOf(16, 16, 136, 255),

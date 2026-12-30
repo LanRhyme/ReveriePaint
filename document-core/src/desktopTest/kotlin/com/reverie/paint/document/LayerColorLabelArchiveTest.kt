@@ -2,6 +2,7 @@
 package com.reverie.paint.document
 
 import java.io.ByteArrayOutputStream
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -25,11 +26,22 @@ class LayerColorLabelArchiveTest {
             limits.validate(tagged)
             assertFalse(tagged.canUseRevpBackground())
             val bytes = ByteArrayOutputStream()
-            val failure = assertFailsWith<ProjectFormatException> {
-                writePsd(bytes, limits, tagged, { _, _ -> }, {})
+            if (label == 7) {
+                val failure = assertFailsWith<ProjectFormatException> {
+                    writePsd(bytes, limits, tagged, { _, _ -> error("read") }, { error("render") })
+                }
+                assertEquals(ProjectIssue.FEATURES, failure.issue)
+                assertEquals(0, bytes.size())
+            } else {
+                writePsd(bytes, limits, tagged, { _, pixels -> pixels.fill(0) }, { it.fill(0) })
+                val file = Files.createTempFile("color-label", ".psd").toFile()
+                try {
+                    file.writeBytes(bytes.toByteArray())
+                    assertEquals(tagged, readPsd(file, limits) {}.document)
+                } finally {
+                    file.delete()
+                }
             }
-            assertEquals(ProjectIssue.FEATURES, failure.issue)
-            assertEquals(0, bytes.size())
         }
         for (label in listOf(-1, 9, Int.MAX_VALUE)) {
             assertFailsWith<ProjectFormatException> { limits.validate(document(label, false)) }

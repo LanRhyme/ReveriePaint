@@ -108,36 +108,6 @@ private fun ZipFile.readDevice(
     }.also { valid(crc.value == entry.crc) }
 }
 
-// Krita can embed a different color space per layer. Only accept the sRGB descriptions
-// emitted by the supported writers. Do not pass untrusted profiles to a native color engine.
 private fun ZipFile.checkKraProfile(path: String) {
-    if (getEntry(path) == null) return
-    val data = readEntry(path, 256 * 1024)
-    val fields = ByteBuffer.wrap(data)
-    valid(data.size >= 132 && fields.int == data.size && data.decodeToString(36, 40) == "acsp")
-    supported(data.decodeToString(16, 20) == "RGB ")
-    val count = fields.getInt(128)
-    valid(count in 1..(data.size - 132) / 12)
-    val description = (0 until count).asSequence().map { 132 + it * 12 }.singleOrNull {
-        data.decodeToString(it, it + 4) == "desc"
-    } ?: fail(ProjectIssue.FEATURES)
-    val start = fields.getInt(description + 4)
-    val size = fields.getInt(description + 8)
-    valid(start in 132..data.size && size in 12..(data.size - start))
-    val text = when (data.decodeToString(start, start + 4)) {
-        "desc" -> {
-            val length = fields.getInt(start + 8)
-            valid(length in 1..(size - 12))
-            data.decodeToString(start + 12, start + 12 + length)
-        }
-        "mluc" -> {
-            valid(size >= 28 && fields.getInt(start + 8) > 0 && fields.getInt(start + 12) == 12)
-            val length = fields.getInt(start + 20)
-            val offset = fields.getInt(start + 24)
-            valid(offset in 28..size && length in 2..(size - offset) && length % 2 == 0)
-            String(data, start + offset, length, Charsets.UTF_16BE)
-        }
-        else -> fail(ProjectIssue.FEATURES)
-    }
-    supported(text.trimEnd('\u0000') in kraProfiles)
+    if (getEntry(path) != null) checkSrgbProfile(readEntry(path, MAX_SRGB_PROFILE_BYTES))
 }

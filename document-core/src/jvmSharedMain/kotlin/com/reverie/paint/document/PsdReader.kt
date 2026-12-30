@@ -24,14 +24,17 @@ fun readPsd(file: File, limits: RasterLimits, beforeTransfer: (RasterDocument) -
     fail(ProjectIssue.DAMAGED)
 }
 
+private const val MASK_CHANNEL = -2
+
 private data class Channel(val shift: Int, val length: Int)
+private data class Bounds(val x: Int, val y: Int, val width: Int, val height: Int)
+private data class UserMask(val bounds: Bounds, val black: Boolean, val enabled: Boolean)
 
 private data class Record(
     val layer: RasterLayer,
-    val x: Int,
-    val y: Int,
-    val width: Int,
-    val height: Int,
+    val bounds: Bounds,
+    val mask: UserMask?,
+    val divider: Int,
     val channels: List<Channel>,
 )
 
@@ -59,29 +62,47 @@ private fun RandomAccessFile.readDocument(
     val count = abs(signedCount)
     // A negative count identifies the fourth merged channel as transparency, not user channel data.
     supported(count > 0 && (signedCount < 0) == (channels == 4))
-    if (!limits.fits(width, height, count)) fail(ProjectIssue.LIMIT)
-    if (width.toLong() * height * count * 4 > Runtime.getRuntime().maxMemory() / 2) fail(ProjectIssue.LIMIT)
+    // Each group has a second, empty marker. Only real layers and user masks allocate planes.
+    if (count > 2L * limits.maxLayers) fail(ProjectIssue.LIMIT)
     val records = List(count) { readRecord(infoEnd, width, height, limits.maxNameLength) }
     val dataBytes = records.sumOf { layer -> layer.channels.sumOf { it.length.toLong() } }
     valid(infoEnd - filePointer - dataBytes in 0L..3L)
-    val document = RasterDocument(width, height, records.map { it.layer }, resources.active ?: records.lastIndex)
+    val document = layerTree(width, height, records, resources.active ?: records.lastIndex)
     limits.validate(document)
+    if (width.toLong() * height * document.planeCount * 4 > Runtime.getRuntime().maxMemory() / 2) {
+        fail(ProjectIssue.LIMIT)
+    }
     beforeTransfer(document)
-
-    val pixels = Array(count) { i -> readLayer(records[i], width, height) }
+    val pixels = Array(document.layers.size) { IntArray(0) }
+    val masks = if (records.any { it.mask != null }) arrayOfNulls<IntArray>(pixels.size) else null
+    var index = 0
+    for (record in records) {
+        if (record.divider != 0) {
+            // Group records must never discard pixel payloads.
+            for (channel in record.channels) readRows(filePointer + channel.length, 0, 0, null)
+            if (record.divider != 3) index++
+        } else {
+            pixels[index] = readLayer(record, width, height, masks, index)
+            index++
+        }
+    }
     zeroes((infoEnd - filePointer).toInt())
     valid(filePointer + 4 <= maskEnd)
     supported(readInt() == 0) // No global layer mask.
-    supported(maskEnd - filePointer in 0L..3L) // No additional global layer information.
+    // Krita appends an empty pattern list even for a document containing only paint layers.
+    if (maskEnd - filePointer >= 12) {
+        supported(key() == "8BIM" && key() == "Patt" && readInt() == 0)
+    }
+    supported(maskEnd - filePointer in 0L..3L)
     zeroes((maskEnd - filePointer).toInt())
     readRows(end, width, height * channels, null)
     valid(filePointer == end && length() == end)
-    return PsdTransfer(document, pixels, resources.dpi)
+    return PsdTransfer(document, pixels, resources.dpi, masks)
 }
 
 private class PsdResources(val active: Int?, val dpi: Int?)
 
-/** Resource IDs carrying profiles, extra channels, selections or unknown features are intentionally excluded. */
+/** Resource IDs carrying extra channels, selections or unknown features are intentionally excluded. */
 private fun RandomAccessFile.readResources(end: Long): PsdResources {
     val resourceEnd = sectionEnd(end)
     if (resourceEnd - filePointer > MAX_MANIFEST_BYTES) fail(ProjectIssue.LIMIT)
@@ -105,6 +126,10 @@ private fun RandomAccessFile.readResources(end: Long): PsdResources {
                 active = readUnsignedShort()
             }
             1033, 1036 -> valid(size >= 28L) // Thumbnail.
+            1039 -> {
+                if (size > MAX_SRGB_PROFILE_BYTES) fail(ProjectIssue.LIMIT)
+                checkSrgbProfile(ByteArray(size.toInt()).also { readFully(it) })
+            }
             1044 -> valid(size == 4L) // Layer ID seed.
             else -> fail(ProjectIssue.FEATURES)
         }
@@ -135,7 +160,29 @@ private fun RandomAccessFile.readResolutionInfo(): Int? {
     return dpi.takeIf { it in MIN_CANVAS_DPI..MAX_CANVAS_DPI }
 }
 
-private fun RandomAccessFile.readRecord(end: Long, width: Int, height: Int, maxName: Int): Record {
+/** PSD stores the end marker below a group's children and its folder above them. */
+private fun layerTree(width: Int, height: Int, records: List<Record>, activeRecord: Int): RasterDocument {
+    val layers = mutableListOf<RasterLayer>()
+    var active = -1
+    var depth = 0
+    for ((index, record) in records.withIndex()) {
+        when (record.divider) {
+            3 -> {
+                if (++depth > LayerNode.MAX_DEPTH) fail(ProjectIssue.LIMIT)
+                continue
+            }
+            1, 2 -> valid(--depth >= 0)
+        }
+        if (index == activeRecord) active = layers.size
+        val layer = record.layer
+        layers += layer.copy(node = layer.node.copy(depth = depth))
+    }
+    valid(depth == 0 && active >= 0)
+    supported(layers.any { it.node.paint })
+    return RasterDocument(width, height, layers, active)
+}
+
+private fun RandomAccessFile.bounds(width: Int, height: Int): Bounds {
     val top = readInt()
     val left = readInt()
     val bottom = readInt()
@@ -143,35 +190,58 @@ private fun RandomAccessFile.readRecord(end: Long, width: Int, height: Int, maxN
     valid(bottom >= top && right >= left)
     supported(left >= 0 && top >= 0 && right <= width && bottom <= height)
     valid((right == left) == (bottom == top))
+    return Bounds(left, top, right - left, bottom - top)
+}
+
+private fun RandomAccessFile.readUserMask(end: Long, width: Int, height: Int): UserMask? {
+    val maskEnd = sectionEnd(end)
+    if (maskEnd == filePointer) return null
+    supported(maskEnd - filePointer == 20L)
+    val bounds = bounds(width, height)
+    val background = readUnsignedByte()
+    supported(background == 0 || background == 255)
+    val flags = readUnsignedByte()
+    supported(flags and 0xfc == 0) // No inversion, density, feather or vector mask.
+    zeroes(2)
+    return UserMask(bounds, background == 0, flags and 2 == 0)
+}
+
+private fun RandomAccessFile.readRecord(end: Long, width: Int, height: Int, maxName: Int): Record {
+    val bounds = bounds(width, height)
     val count = readUnsignedShort()
-    supported(count in 3..4)
+    supported(count in 3..5)
     val channels = List(count) {
         val shift = when (readShort().toInt()) {
+            MASK_CHANNEL -> MASK_CHANNEL
             -1 -> 24
             0 -> 16
             1 -> 8
             2 -> 0
-            else -> fail(ProjectIssue.FEATURES) // Masks and additional channels.
+            else -> fail(ProjectIssue.FEATURES) // Real user masks and additional channels.
         }
         Channel(shift, readInt().also { valid(it >= 2) })
     }
-    valid(channels.map { it.shift }.toSet() == if (count == 3) setOf(0, 8, 16) else setOf(0, 8, 16, 24))
+    val shifts = channels.map { it.shift }.toSet()
+    valid(shifts.size == count && shifts.containsAll(listOf(0, 8, 16)))
     valid(key() == "8BIM")
-    val blend = psdBlends[key()] ?: fail(ProjectIssue.FEATURES)
+    var blend = psdBlends[key()] ?: fail(ProjectIssue.FEATURES)
     val opacity = readUnsignedByte()
     supported(readUnsignedByte() == 0) // No clipping.
     val flags = readUnsignedByte()
-    supported(flags and 0xf4 == 0) // Only transparency lock, visibility and bit-4 validity.
+    supported(flags and 0xe4 == 0)
     zeroes(1)
     val extraEnd = sectionEnd(end)
     if (extraEnd - filePointer > 64 * 1024) fail(ProjectIssue.LIMIT)
-    supported(readInt() == 0) // No layer mask.
+    val mask = readUserMask(extraEnd, width, height)
+    valid((MASK_CHANNEL in shifts) == (mask != null))
     val rangesEnd = sectionEnd(extraEnd)
     supported(rangesEnd - filePointer <= 40 && (rangesEnd - filePointer) % 8 == 0L)
     while (filePointer < rangesEnd) supported(readInt() == 0x0000ffff) // Default blend-if ranges only.
     val legacyName = pascal(4)
     var unicode: String? = null
     var protection = 0
+    var label = 0
+    var divider = 0
     val tags = mutableSetOf<String>()
     while (filePointer < extraEnd) {
         valid(key() == "8BIM")
@@ -201,15 +271,30 @@ private fun RandomAccessFile.readRecord(end: Long, width: Int, height: Int, maxN
             }
             "lclr" -> {
                 valid(size == 8L)
-                supported(readUnsignedShort() == 0)
+                label = when (val value = readUnsignedShort()) {
+                    in 0..6 -> value
+                    7 -> 8 // Gray.
+                    else -> fail(ProjectIssue.FEATURES)
+                }
                 zeroes(6)
+            }
+            "lsct" -> {
+                supported(size == 4L || size == 12L || size == 16L)
+                divider = readInt()
+                supported(divider in 0..3)
+                if (size >= 12L) {
+                    valid(key() == "8BIM")
+                    val mode = psdBlends[key()] ?: fail(ProjectIssue.FEATURES) // No pass-through.
+                    if (divider == 1 || divider == 2) blend = mode else supported(mode == blend)
+                }
+                if (size == 16L) supported(readInt() == 0) // No scene groups.
             }
             "iOpa" -> {
                 valid(size == 4L)
                 supported(readUnsignedByte() == 255)
                 zeroes(3)
             }
-            else -> fail(ProjectIssue.FEATURES) // Includes groups, text, smart objects, effects and adjustment layers.
+            else -> fail(ProjectIssue.FEATURES) // Includes text, smart objects, effects and adjustment layers.
         }
         valid(filePointer == blockEnd)
         if (size % 2L != 0L) zeroes(1)
@@ -218,24 +303,51 @@ private fun RandomAccessFile.readRecord(end: Long, width: Int, height: Int, maxN
     // A legacy non-ASCII Pascal string alone does not identify its character encoding.
     val name = unicode ?: legacyName.also { supported(it.all { byte -> byte >= 0 }) }.decodeToString()
     supported(name.none { it.code >= 0xfffe || it.code < 32 && it != '\t' && it != '\r' && it != '\n' })
-    val layer = RasterLayer(name, flags and 2 == 0, opacity, protection < 0, blend, (flags or protection) and 1 != 0)
-    return Record(layer, left, top, right - left, bottom - top, channels)
+    val alphaLocked = (flags or protection) and 1 != 0
+    if (divider == 0) {
+        supported(flags and 16 == 0)
+    } else {
+        supported(bounds.width == 0 && mask == null && !alphaLocked)
+        if (divider == 3) supported(label == 0 && protection == 0)
+    }
+    val node = LayerNode(
+        kind = if (divider == 0) LayerKind.Paint else LayerKind.Group,
+        maskEnabled = mask?.enabled, maskDefaultBlack = mask?.black == true,
+    )
+    val layer = RasterLayer(name, flags and 2 == 0, opacity, protection < 0, blend, alphaLocked, node, colorLabel = label)
+    return Record(layer, bounds, mask, divider, channels)
 }
 
-private fun RandomAccessFile.readLayer(record: Record, width: Int, height: Int): IntArray {
+private fun RandomAccessFile.readLayer(
+    record: Record, width: Int, height: Int, masks: Array<IntArray?>?, index: Int,
+): IntArray {
     val pixels = IntArray(width * height)
-    if (record.channels.size == 3) {
-        for (y in record.y until record.y + record.height) {
-            val start = y * width + record.x
-            pixels.fill(0xff000000.toInt(), start, start + record.width)
+    val bounds = record.bounds
+    if (record.channels.none { it.shift == 24 }) {
+        for (y in bounds.y until bounds.y + bounds.height) {
+            val start = y * width + bounds.x
+            pixels.fill(0xff000000.toInt(), start, start + bounds.width)
         }
     }
     for (channel in record.channels) {
-        readRows(filePointer + channel.length, record.width, record.height) { row, bytes ->
-            var offset = (record.y + row) * width + record.x
-            for (b in bytes) {
-                pixels[offset] = pixels[offset] or ((b.toInt() and 255) shl channel.shift)
-                offset++
+        val end = filePointer + channel.length
+        if (channel.shift == MASK_CHANNEL) {
+            val mask = checkNotNull(record.mask)
+            val area = mask.bounds
+            val coverage = IntArray(width * height)
+            coverage.fill(if (mask.black) 0xff000000.toInt() else -1)
+            readRows(end, area.width, area.height) { row, bytes ->
+                var offset = (area.y + row) * width + area.x
+                for (b in bytes) coverage[offset++] = 0xff000000.toInt() or ((b.toInt() and 255) * 0x010101)
+            }
+            checkNotNull(masks)[index] = coverage
+        } else {
+            readRows(end, bounds.width, bounds.height) { row, bytes ->
+                var offset = (bounds.y + row) * width + bounds.x
+                for (b in bytes) {
+                    pixels[offset] = pixels[offset] or ((b.toInt() and 255) shl channel.shift)
+                    offset++
+                }
             }
         }
     }

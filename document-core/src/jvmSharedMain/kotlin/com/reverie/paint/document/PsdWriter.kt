@@ -13,7 +13,7 @@ private const val MAX_PSD_BYTES = 384L * 1024 * 1024
 
 /**
  * Write a bottom-first PSD v1 RGB8 stack with raw channel data. The caller owns the stream and
- * supplies straight ARGB for one full canvas at a time. Both callbacks must fill the same reusable
+ * supplies straight ARGB for one full canvas at a time. Pixel callbacks must fill the same reusable
  * buffer completely or throw. A partial output must never become an editable document.
  */
 fun writePsd(
@@ -23,18 +23,21 @@ fun writePsd(
     readLayer: (index: Int, pixels: IntArray) -> Unit,
     render: (pixels: IntArray) -> Unit,
     dpi: Int? = null,
+    readMask: ((index: Int, pixels: IntArray) -> Unit)? = null,
 ) {
     limits.validate(document)
-    supported(document.selections.isEmpty() && document.layers.all {
-        it.node.independent && !it.isReference && it.colorLabel == 0
+    supported(document.selections.isEmpty() && document.layers.any { it.node.paint })
+    supported(document.layers.all {
+        !it.isReference && (!it.node.hasMask || readMask != null) &&
+            LayerBlend.fromId(it.blendMode)?.canWritePsd(it.node, it.colorLabel) == true
     })
     if (dpi != null && dpi !in MIN_CANVAS_DPI..MAX_CANVAS_DPI) fail(ProjectIssue.LIMIT)
-    val count = document.layers.size
+    val count = document.layers.size + document.layers.count { it.node.group }
     if (maxOf(document.width, document.height) > 30000 || count > Short.MAX_VALUE) fail(ProjectIssue.LIMIT)
     val area = document.width * document.height
     val planeBytes = area + 2L // Each layer plane starts with its own compression word.
-    val headers = document.layers.map(::PsdLayerHeader)
-    val infoBytes = 2L + headers.sumOf { 58L + it.extraBytes } + count * 4L * planeBytes
+    val headers = document.psdHeaders()
+    val infoBytes = 2L + headers.sumOf { it.byteSize(planeBytes) }
     val padding = ((4L - infoBytes % 4) % 4).toInt()
     val maskBytes = 4 + infoBytes + padding + 4 // Layer info with length, then empty global mask.
     val resourceBytes = ACTIVE_RESOURCE_BYTES + if (dpi == null) 0L else RESOLUTION_RESOURCE_BYTES
@@ -68,7 +71,7 @@ fun writePsd(
     out.writeShort(1024)
     out.writeShort(0)
     out.writeInt(2)
-    out.writeShort(document.active)
+    out.writeShort(headers.indexOfFirst { it.index == document.active })
     out.writeInt(maskBytes.toInt())
     out.writeInt((infoBytes + padding).toInt())
     out.writeShort(-count) // Fourth merged channel is transparency.
@@ -76,11 +79,20 @@ fun writePsd(
 
     val pixels = IntArray(area)
     val buffer = ByteArray(minOf(area, 64 * 1024))
-    for (index in headers.indices) {
-        readLayer(index, pixels)
+    for (header in headers) {
+        if (header.divider != 0) {
+            repeat(4) { out.writeShort(0) } // Four empty Raw channels on group markers.
+            continue
+        }
+        readLayer(header.index, pixels)
         for (shift in 24 downTo 0 step 8) {
             out.writeShort(0)
             out.writePlane(pixels, buffer, shift, matte = false)
+        }
+        if (header.layer.node.hasMask) {
+            checkNotNull(readMask)(header.index, pixels)
+            out.writeShort(0)
+            out.writePlane(pixels, buffer, 0, matte = false, coverage = true)
         }
     }
     repeat(padding) { out.writeByte(0) }
@@ -91,12 +103,37 @@ fun writePsd(
     out.writePlane(pixels, buffer, 24, matte = false)
 }
 
-private class PsdLayerHeader(private val layer: RasterLayer) {
+/** Bottom-first records wrap each group's children in a bounding divider and the folder itself. */
+private fun RasterDocument.psdHeaders(): List<PsdLayerHeader> {
+    val reversed = mutableListOf<PsdLayerHeader>()
+    var index = layers.lastIndex
+    fun collect(depth: Int) {
+        while (index >= 0 && layers[index].node.depth == depth) {
+            val layer = layers[index]
+            reversed += PsdLayerHeader(layer, index--, if (layer.node.group) 1 else 0)
+            if (layer.node.group) {
+                collect(depth + 1)
+                reversed += PsdLayerHeader(RasterLayer("</Layer group>", true, 255), -1, 3)
+            }
+        }
+    }
+    collect(0)
+    valid(index == -1)
+    return reversed.asReversed()
+}
+
+private class PsdLayerHeader(val layer: RasterLayer, val index: Int, val divider: Int) {
     private val blend = LayerBlend.fromId(layer.blendMode)?.psd ?: fail(ProjectIssue.FEATURES)
     private val legacyName: ByteArray
     private val legacyBytes: Int
     private val unicodeBytes: Int
-    val extraBytes: Int
+    private val extraBytes: Int
+    private val label = psdColorLabel(layer.colorLabel) ?: fail(ProjectIssue.FEATURES)
+
+    fun byteSize(planeBytes: Long): Long {
+        val channels = if (layer.node.hasMask) 5 else 4
+        return 34L + extraBytes + channels * (6L + if (divider == 0) planeBytes else 2L)
+    }
 
     init {
         val name = layer.name
@@ -113,18 +150,24 @@ private class PsdLayerHeader(private val layer: RasterLayer) {
         legacyName = utf8.copyOf(n)
         legacyBytes = (n + 1 + 3) and -4
         unicodeBytes = (4 + name.length * 2 + 3) and -4
-        extraBytes = 8 + legacyBytes + 12 + unicodeBytes + 16
+        extraBytes = 8 + legacyBytes + 12 + unicodeBytes + 16 +
+            (if (layer.node.hasMask) 20 else 0) + (if (label != 0) 20 else 0) +
+            (if (divider == 0) 0 else if (divider == 3) 16 else 24)
         if (extraBytes > 64 * 1024) fail(ProjectIssue.LIMIT)
     }
 
     fun write(out: DataOutputStream, width: Int, height: Int, planeBytes: Int) = with(out) {
         writeInt(0)
         writeInt(0)
-        writeInt(height)
-        writeInt(width)
-        writeShort(4)
+        writeInt(if (divider == 0) height else 0)
+        writeInt(if (divider == 0) width else 0)
+        writeShort(if (layer.node.hasMask) 5 else 4)
         for (id in -1..2) {
             writeShort(id)
+            writeInt(if (divider == 0) planeBytes else 2)
+        }
+        if (layer.node.hasMask) {
+            writeShort(-2)
             writeInt(planeBytes)
         }
         writeBytes("8BIM")
@@ -135,7 +178,16 @@ private class PsdLayerHeader(private val layer: RasterLayer) {
         writeByte(alphaLock or if (layer.visible) 0 else 2)
         writeByte(0)
         writeInt(extraBytes)
-        writeInt(0) // No masks.
+        if (layer.node.hasMask) {
+            writeInt(20)
+            writeInt(0)
+            writeInt(0)
+            writeInt(height)
+            writeInt(width)
+            writeByte(if (layer.node.maskDefaultBlack) 0 else 255)
+            writeByte(if (layer.node.maskEnabled == true) 0 else 2)
+            writeShort(0)
+        } else writeInt(0)
         writeInt(0) // Default blending ranges.
         writeByte(legacyName.size)
         write(legacyName)
@@ -147,13 +199,28 @@ private class PsdLayerHeader(private val layer: RasterLayer) {
         writeChars(layer.name)
         repeat(unicodeBytes - 4 - layer.name.length * 2) { writeByte(0) }
 
+        if (divider != 0) {
+            writeBytes("8BIMlsct")
+            writeInt(if (divider == 3) 4 else 12)
+            writeInt(divider)
+            if (divider != 3) {
+                writeBytes("8BIM")
+                writeBytes(blend)
+            }
+        }
+        if (label != 0) {
+            writeBytes("8BIMlclr")
+            writeInt(8)
+            writeShort(label)
+            write(ByteArray(6))
+        }
         writeBytes("8BIMlspf")
         writeInt(4)
         writeInt(alphaLock or if (layer.locked) Int.MIN_VALUE else 0)
     }
 }
 
-private fun DataOutputStream.writePlane(pixels: IntArray, buffer: ByteArray, shift: Int, matte: Boolean) {
+private fun DataOutputStream.writePlane(pixels: IntArray, buffer: ByteArray, shift: Int, matte: Boolean, coverage: Boolean = false) {
     var offset = 0
     while (offset < pixels.size) {
         val length = minOf(buffer.size, pixels.size - offset)
@@ -161,6 +228,7 @@ private fun DataOutputStream.writePlane(pixels: IntArray, buffer: ByteArray, shi
             val pixel = pixels[offset + i]
             val channel = (pixel ushr shift) and 255
             // Photoshop stores the merged RGB over white even when a separate alpha plane is present.
+            if (coverage) supported(pixel == (0xff000000.toInt() or (channel * 0x010101)))
             buffer[i] = if (matte) {
                 val alpha = pixel ushr 24
                 (255 - alpha + (channel * alpha + 127) / 255).toByte()
