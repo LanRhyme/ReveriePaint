@@ -5,8 +5,8 @@ import java.io.DataInputStream
 import java.io.EOFException
 import java.io.InputStream
 
-private const val TILE_SIDE = 64
-private const val TILE_PIXELS = TILE_SIDE * TILE_SIDE
+internal const val TILE_SIDE = 64
+internal const val TILE_PIXELS = TILE_SIDE * TILE_SIDE
 internal enum class KraDevice(val bytesPerPixel: Int) { Paint(4), TransparencyMask(1) }
 
 /**

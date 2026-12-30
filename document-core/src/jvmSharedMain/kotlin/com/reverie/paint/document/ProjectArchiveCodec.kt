@@ -75,19 +75,24 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
             valid(document.layers.indices.none { it != document.active && document.layers[it].node.maskSelected })
             supported(patternPng != null || document.layers.none { it.node.kind == LayerKind.Pattern })
         }
-        val mime = format.mime.encodeToByteArray()
-        zip.putNextEntry(ZipEntry("mimetype").apply {
-            method = ZipEntry.STORED
-            size = mime.size.toLong()
-            crc = CRC32().apply { update(mime) }.value
-        })
-        zip.write(mime)
-        zip.closeEntry()
+        zip.writeMimeType(format.mime)
         when (format) {
             RasterFormat.REVP -> writeRevp(zip, document, metadata, useExistingPaper, patternPng)
             RasterFormat.ORA -> writeOra(zip, document, metadata)
         }
     }
+}
+
+/** OpenRaster, REVP and KRA put a stored, uncompressed MIME entry first. */
+internal fun ZipOutputStream.writeMimeType(type: String) {
+    val mime = type.encodeToByteArray()
+    putNextEntry(ZipEntry("mimetype").apply {
+        method = ZipEntry.STORED
+        size = mime.size.toLong()
+        crc = CRC32().apply { update(mime) }.value
+    })
+    write(mime)
+    closeEntry()
 }
 
 /** Check paths and duplicates before any codec looks up an entry by name. */

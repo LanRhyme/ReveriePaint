@@ -14,7 +14,7 @@ internal fun Element.child(tag: String, build: Element.() -> Unit) {
     appendChild(ownerDocument.createElement(tag).apply(build))
 }
 
-internal fun Element.setLayerName(name: String) {
+internal fun checkXmlText(name: String) {
     // Do not let an XML-incompatible layer name produce a project that cannot be reopened.
     var offset = 0
     while (offset < name.length) {
@@ -22,6 +22,10 @@ internal fun Element.setLayerName(name: String) {
         valid(c == 9 || c == 10 || c == 13 || c in 32..0xd7ff || c in 0xe000..0xfffd || c in 0x10000..0x10ffff)
         offset += Character.charCount(c)
     }
+}
+
+internal fun Element.setLayerName(name: String) {
+    checkXmlText(name)
     setAttribute("name", name)
 }
 

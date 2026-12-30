@@ -29,7 +29,8 @@ fun ProjectArchiveCodec.readKraManifest(zip: ZipFile): RasterProject {
         "mimetype", "maindoc.xml", "documentinfo.xml", "preview.png", "mergedimage.png",
         "$root/annotations/icc", "$root/animation/index.xml",
     )
-    for (source in project.sources) {
+    val layers = project.document.layers.toMutableList()
+    for ((index, source) in project.sources.withIndex()) {
         val path = source.path
         if (path.isEmpty()) continue
         valid(path in names && "$path.defaultpixel" in names)
@@ -39,11 +40,21 @@ fun ProjectArchiveCodec.readKraManifest(zip: ZipFile): RasterProject {
         source.maskPath?.let { mask ->
             valid(mask in names)
             allowed.add(mask)
+            // Android omits the sidecar and initializes its mask white. Krita saves an explicit
+            // byte. Other defaults would alter the coverage of an expanded canvas.
+            val sidecar = "$mask.defaultpixel"
+            if (sidecar in names) {
+                allowed.add(sidecar)
+                val value = zip.readEntry(sidecar, 1).single().toInt() and 255
+                supported(value == 0 || value == 255)
+                val layer = layers[index]
+                layers[index] = layer.copy(node = layer.node.copy(maskDefaultBlack = value == 0))
+            }
         }
     }
     // In particular, never reduce keyframed channels or orphaned masks to the first frame.
     supported(allowed.containsAll(names))
-    return project
+    return project.copy(document = project.document.copy(layers = layers))
 }
 
 /** Import-only. Complete every layer and close the archive before a host can install the document. */
@@ -62,8 +73,8 @@ fun ProjectArchiveCodec.readKra(file: File, beforeTransfer: (RasterDocument) -> 
             valid(pixel.size == 4)
             val default = ByteBuffer.wrap(pixel).order(ByteOrder.LITTLE_ENDIAN).int
             source.maskPath?.let { path ->
-                // KisTransparencyMask starts fully revealing. The ALPHA8 stream has no defaultpixel.
-                masks[index] = zip.readDevice(doc, path, source.maskX, source.maskY, -1, KraDevice.TransparencyMask)
+                val background = if (doc.layers[index].node.maskDefaultBlack) 0xff000000.toInt() else -1
+                masks[index] = zip.readDevice(doc, path, source.maskX, source.maskY, background, KraDevice.TransparencyMask)
             }
             zip.readDevice(doc, source.path, source.x, source.y, default, KraDevice.Paint)
         }

@@ -9,8 +9,8 @@ import kotlin.math.roundToInt
 import org.w3c.dom.Element
 import org.xml.sax.SAXException
 
-private const val KRA_NAMESPACE = "http://www.calligra.org/DTD/krita"
-private const val KRA_DTD = "<!DOCTYPE DOC PUBLIC '-//KDE//DTD krita 2.0//EN' '$KRA_NAMESPACE-2.0.dtd'>"
+internal const val KRA_NAMESPACE = "http://www.calligra.org/DTD/krita"
+internal const val KRA_DTD = "<!DOCTYPE DOC PUBLIC '-//KDE//DTD krita 2.0//EN' '$KRA_NAMESPACE-2.0.dtd'>"
 internal val kraProfiles = setOf("sRGB built-in", "sRGB built-in - (lcms internal)", "sRGB-elle-V2-srgbtrc.icc")
 private val kraFile = Regex("layer[0-9]+")
 private val kraImageKeys = setOf(
@@ -19,7 +19,7 @@ private val kraImageKeys = setOf(
 private val kraLayerKeys = setOf(
     "name", "filename", "nodetype", "colorspacename", "opacity", "compositeop", "visible", "locked",
     "lockalpha", "clipping", "inherit-alpha", "channelflags", "channellockflags", "selected", "uuid",
-    "colorlabel", "color_label", "x", "y", "collapsed", "intimeline", "onionskin",
+    "colorlabel", "color_label", "x", "y", "collapsed", "intimeline", "onionskin", "reverie-background",
 )
 
 private val kraGroupKeys = kraLayerKeys + "passthrough"
@@ -195,6 +195,7 @@ private fun Element.kraLayer(depth: Int, group: Boolean, mask: Element?): Raster
             maskName = mask?.getAttribute("name").orEmpty(), maskOpacity = mask?.int("opacity", 255) ?: 255,
             maskSelected = mask?.kraFlag("selected") ?: false,
         ),
+        isBackground = kraFlag("reverie-background"),
         uuid = getAttributeNode("uuid")?.value, colorLabel = layerColorLabel(),
     )
 }

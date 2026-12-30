@@ -47,6 +47,12 @@ enum class LayerBlend(val id: String, internal val ora: String, val psd: String?
     }
 }
 
+/** All portable blend IDs are native to Krita. Single-sibling clipping is app-specific.
+ * Android assumes white outside a mask and Krita 5.2 ignores the mask opacity attribute. */
+fun LayerBlend.canWriteKra(node: LayerNode): Boolean =
+    (node.paint || node.group) && !node.hasText && node.alpha != LayerAlpha.Clip &&
+        !node.maskDefaultBlack && node.maskOpacity == 255 && (!node.group || !node.hasMask)
+
 internal val compositeOps = LayerBlend.entries.associate { it.id to it.ora }
 internal val blendModes = LayerBlend.entries.associate { it.ora to it.id } +
     ("svg:exclusion" to LayerBlend.Exclusion.id) // Older desktop projects.
