@@ -123,7 +123,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 | 图层 → 落笔提示 | A CanvasTouchViewToolGesture、PaintingPage，S StudioLayerTree、StudioHistory、PaintingActionToast，D DesktopSession。落笔时提示组、滤镜层、锁定或隐藏，提示自行消失，不阻塞下一笔 | 桌面附加蒙版与宿主共用行，禁用蒙版提示隐藏，锁定蒙版提示锁定。透明度锁下尝试擦除提示 Alpha 锁定。StudioLayerTreeTest、DesktopSessionTest |
 | 图层 → 添加或调整滤镜 | A FilterAdjustHUD、PaintingPage、CanvasTouchViewTouchDispatch，S PaintingLayerFilter、StudioCanvasFilter、StudioFilterEditor、StudioFilterGesture，D DesktopController。36 种内置滤镜共享参数，添加图层和调整参数分两次提交。原画布可按住对比、横拖调参、改变视口和取消预览，保留选区轮廓、选区外斜纹、像素网格及辅助线。颜料层按羽化遮罩混合，调整层保留原合成范围，随 ORA 重开可继续修改参数 | StudioCanvasFilterSceneTest、StudioFilterGestureSceneTest、DesktopPixelFilterTest、DesktopSpatialFiltersTest。额外用 Android C++ 内核在 Linux 对照新增的 18 个滤镜。测试适配了 Qt 类型和通道顺序，未覆盖 Android 的显示链路 |
 | 图层 → 切换图层、排序和编组快捷键 | A PaintViewModelShortcutActions，S StudioLayerTree、StudioLayers、StudioKeyboard，D DesktopSession。上下切换走文档索引，排序按同级分支。支持多选编组、移出组、合并组 | StudioLayerTreeTest、StudioModifiersTest、DesktopSessionTest。检查组与子层顺序、锁定、蒙版焦点、保留选区及合并后撤销。快捷键创建空组与快捷窗口相同，忽略图层面板的折叠状态 |
-| 图层 → 图层复合 | A LayerCompsDialog、PaintViewModelLayerComps、ReverieCoreLayerComps，S LayerComps、PaintingLayerMenu、StudioLayerComps，D DesktopLayerComps、DesktopProjectStats、LayerCompsArchive。共享捕获与新增图层逻辑，支持缩略图、替换、重命名、删除、单步应用、模板与恢复 | 独立蒙版状态和直接批量导出尚未迁移。LayerCompsArchiveTest、DesktopLayerCompTest、DesktopSessionTest、StudioLayerCompsSceneTest |
+| 图层 → 图层复合 | A LayerCompsDialog、PaintViewModelLayerComps、ReverieCoreLayerComps，S LayerComps、PaintingLayerMenu、StudioLayerComps，D DesktopLayerComps、DesktopProjectStats、LayerCompsArchive。共享捕获与新增图层逻辑，支持缩略图、替换、重命名、删除、单步应用、模板与恢复 | StudioLayerCompPreview、LayerCompExport 支持翻页、单张 PNG 和编号 ZIP 导出。独立蒙版状态尚未迁移。LayerCompsArchiveTest、DesktopLayerCompTest、DesktopSessionTest、StudioLayerCompsSceneTest |
 | 图层 → 局部选区蒙版 | A LayerListView、ReverieCoreLayerOps，S PaintingLayerMenu、StudioSavedSelections、PaintingSavedSelectionsPopup，D DesktopStoredSelection、DesktopSavedSelections。图层菜单或快捷键保存选区，按当前宿主筛选、载入、覆盖、改名和删除 | 复用选区历史显示，REVP 用物理行号关联图层，ORA 和恢复副本用图层源路径。KRA 可读写绘画层下的像素 selectionmask。Android REVP 中相应的独立节点可导入，桌面另存后按选区历史和图层编号保存。RevpMaskArchiveTest、DesktopStoredSelectionTest、StoredSelectionFilesTest、StoredSelectionArchiveTest、DesktopSessionTest |
 | 图层 → 显隐、锁定、独显、盖印与透明度蒙版快捷键 | A PaintViewModelShortcutActions，S StudioLayerTree、StudioShortcuts，D DesktopSession、DesktopLayerActions。默认 Ctrl+H 切换图层或当前蒙版。可绑定锁定、锁定透明度、独显、盖印及蒙版的添加、反相、删除 | StudioShortcutsTest、StudioLayerTreeTest、DesktopSessionTest。核对旧方案改键、已锁定或排队切换的目标、撤销后蒙版和选区、盖印后保存重开。局部选区见上行 |
 | 图层 → 蒙版锁定和命名 | A LayerListView、LayerRow、LayerDetailPanel，S StudioLayers、PaintingMaskOperations，D DesktopEdits、OpenRaster。双击行名修改宿主，详情和菜单可修改选中蒙版。普通绘画、纯色与已绘制填充层可添加蒙版，独立图案生成器除外。选中蒙版时只对蒙版落笔，禁用宿主换色与换图案 | 桌面运行时蒙版附在宿主上。ORA 和恢复副本用扩展字段保留正在编辑的蒙版，静态 REVP 按 Android 子节点读写，限制见保存一栏。RevpMaskArchiveTest、StudioLayerMaskSceneTest、DesktopMaskAttributesTest、DesktopSessionTest、ProjectArchiveCodecTest |
@@ -2138,6 +2138,15 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 - 对按 Android v1 构造的双层工程，Linux 和 Wine64（Windows JVM 与交叉编译的 x64 DLL）均在独立窗口预览白色与半透明蓝色复合，记录原色并开启自动加入，切换后撤销重做。另存后重新启动，再应用原色并保存。每端核对 11 个画布区域、6 个缩略图区域、两份副本中的标识、状态及整层 PNG 和未改动的原文件。软件渲染，未覆盖原生 Windows、GPU 或 Android 真机。
 - Linux 单独对 10 个同名图层执行 512 轮重排与切换，覆盖 27 种混合模式。每轮比较预览像素与实际应用结果，并还原和重做。74 项针对性回归通过。Wine64 通过 329 项，目录符号链接不可用跳过 1 项。
 - Linux 桌面 1,307 项、共享界面桌面 1,055 项与 Android 宿主 371 项、共享文档桌面 425 项与 Android 宿主 268 项最终全部通过。首次共享界面全量运行中快速形状工具栏有一次未找到按钮，交替执行 20 次快速形状和 5 轮图层复合场景均通过，未调整该断言。Android 应用单测 2967 项通过，33 项跳过。Debug 打包和 APK 压缩数据校验通过。Linux 与 Windows 原生库构建、Android 双 ABI 符号、架构、国际化和空白检查通过。本地验证归档为 `scratch/kmp7319/2b901624e/Layer-Comps-Checks.zip`。
+
+### 图层复合的全尺寸导出与分页预览（`10438aad5`）
+
+对照主分支的 `PaintViewModelLayerComps` 和 `ReverieCoreLayerComps`。桌面复用同一份复合状态生成缩略图、分页预览和全尺寸文件。独立投影不修改当前画稿和撤销栈，空间滤镜按带输出时保留边界外的采样范围。
+
+- Linux 和 Wine64 各运行两次应用窗口。在第一轮里用键盘向前和向后翻页，导出单张、取消文件选择并导出全部。重新打开原工程，选择覆盖已有 PNG 后按 Esc 取消。工程与原图均保持不变，未留下临时文件。Wine 下截图曾与导出文件仅大小写不同，另有预览尚在加载的截图。改用独立文件名并按画面就绪取样后重测通过。
+- 核对 1,500 × 1,000、600 DPI 及每个像素的透明度。两个平台的单张 PNG 和 ZIP 中的第二张图逐字节相同，编号和 CRC 校验通过。随机重排 512 轮，覆盖 27 种混合模式，将原始像素对照实际应用和撤销、重做后的画面。
+- Linux 桌面 1,318 项、共享界面桌面 1,058 项与 Android 宿主 371 项、共享文档桌面 425 项与 Android 宿主 268 项均通过。Android 应用单测 2967 项通过，33 项跳过。Debug 打包和 APK 压缩数据校验通过。 Windows x64 JVM 与 DLL 在 Wine64 下通过 337 项，跳过目录符号链接场景 1 项。兼容层未覆盖原生 Windows、GPU、Android 真机或可选 Krita 后端。
+- 验证记录保存在本地 `scratch/kmp7319/10438aad5/Layer-Comp-Export-Checks.zip`。
 
 ### 仍需对齐的主分支流程
 
