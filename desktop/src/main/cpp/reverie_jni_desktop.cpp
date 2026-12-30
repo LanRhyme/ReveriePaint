@@ -289,6 +289,16 @@ bool readLayerText(JNIEnv *env, jobjectArray strings, int index, TextJson &out)
     return ok;
 }
 
+bool readTextLayers(JNIEnv *env, jobjectArray strings, std::vector<TextJson> &out)
+{
+    if (!strings) return false;
+    const int length = env->GetArrayLength(strings);
+    if (length && length != int(g_core.document().layers.size())) return false;
+    out.resize(length);
+    for (int i = 0; i < length; ++i) if (!readLayerText(env, strings, i, out[i])) return false;
+    return true;
+}
+
 bool importSelections(JNIEnv *env, jobjectArray labels, jobjectArray masks, Document &next)
 {
     if (!labels || !masks) return false;
@@ -1073,14 +1083,10 @@ JNIEXPORT jboolean BRIDGE(insertFrameLayers)(JNIEnv *env, jobject, jlong revisio
 
 JNIEXPORT jboolean BRIDGE(duplicateLayer)(JNIEnv *env, jobject, jint index, jstring name, jobjectArray textLayers)
 {
-    if (!textLayers) return JNI_FALSE;
-    const int length = env->GetArrayLength(textLayers);
-    if (length && length != int(g_core.document().layers.size())) return JNI_FALSE;
     return edit([&] {
         std::u16string value;
-        if (!readName(env, name, value)) return false;
-        std::vector<TextJson> texts(length);
-        for (int i = 0; i < length; ++i) if (!readLayerText(env, textLayers, i, texts[i])) return false;
+        std::vector<TextJson> texts;
+        if (!readName(env, name, value) || !readTextLayers(env, textLayers, texts)) return false;
         return g_core.duplicateLayer(index, std::move(value), texts);
     });
 }
@@ -1286,19 +1292,19 @@ JNIEXPORT jboolean BRIDGE(rotateCanvas)(JNIEnv *, jobject, jboolean clockwise)
     return edit([&] { return g_core.rotateCanvas(clockwise); });
 }
 
-JNIEXPORT jboolean BRIDGE(cropCanvas)(JNIEnv *, jobject, jint x, jint y, jint width, jint height)
-{
-    return edit([&] { return g_core.cropCanvas(x, y, width, height); });
-}
-
 JNIEXPORT jboolean BRIDGE(resizeImage)(JNIEnv *, jobject, jint width, jint height, jboolean nearest)
 {
     return edit([&] { return g_core.resizeImage(width, height, nearest); });
 }
 
-JNIEXPORT jboolean BRIDGE(resizeCanvas)(JNIEnv *, jobject, jint width, jint height, jint offsetX, jint offsetY)
+JNIEXPORT jboolean BRIDGE(moveCanvas)(JNIEnv *env, jobject, jlong revision, jint width, jint height,
+                                     jint offsetX, jint offsetY, jobjectArray textLayers)
 {
-    return edit([&] { return g_core.resizeCanvas(width, height, offsetX, offsetY); });
+    return edit([&] {
+        std::vector<TextJson> texts;
+        if (g_core.document().revision != revision || !readTextLayers(env, textLayers, texts)) return false;
+        return g_core.resizeCanvas(width, height, offsetX, offsetY, texts);
+    });
 }
 
 JNIEXPORT jboolean BRIDGE(setSelection)(JNIEnv *, jobject, jint x, jint y, jint width, jint height, jint mode)

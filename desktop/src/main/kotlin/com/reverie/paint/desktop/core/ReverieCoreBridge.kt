@@ -24,6 +24,7 @@ import com.reverie.paint.document.LayerMapping
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.LayerStroke
 import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.MAX_MANIFEST_BYTES
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.AudioClip
 import com.reverie.paint.document.RasterAudioClip
@@ -1102,13 +1103,50 @@ object ReverieCoreBridge {
     ): Boolean
 
     external fun rotateCanvas(clockwise: Boolean): Boolean
-    external fun cropCanvas(x: Int, y: Int, width: Int, height: Int): Boolean
+
+    /** A crop is a canvas move whose result lies entirely inside the old document. */
+    fun cropCanvas(x: Int, y: Int, width: Int, height: Int): Boolean {
+        if (x < 0 || y < 0 || width < 1 || height < 1) return false
+        val doc = info()
+        if (x > doc.width - width || y > doc.height - height) return false
+        return doc.moveCanvas(width, height, -x, -y)
+    }
 
     /** Scale every layer and the selection. Smooth scaling averages associated color on each shrinking axis. */
     external fun resizeImage(width: Int, height: Int, nearest: Boolean): Boolean
 
     /** Move the old origin to (offsetX, offsetY), clipping all layers and padding exposed pixels with transparency. */
-    external fun resizeCanvas(width: Int, height: Int, offsetX: Int, offsetY: Int): Boolean
+    fun resizeCanvas(width: Int, height: Int, offsetX: Int, offsetY: Int): Boolean =
+        info().moveCanvas(width, height, offsetX, offsetY)
+
+    /** Move stored glyph pixels without font substitution. Keep the editable boxes, even off canvas,
+     * in the same coordinate system as their host layer. Validate every item before entering native undo. */
+    private fun DocumentInfo.moveCanvas(width: Int, height: Int, dx: Int, dy: Int): Boolean {
+        if (dx == 0 && dy == 0 || layers.none { it.node.hasText }) {
+            return moveCanvas(revision, width, height, dx, dy, emptyArray())
+        }
+        val texts = Array(layers.size) { "" }
+        var remaining = MAX_MANIFEST_BYTES
+        try {
+            for ((index, layer) in layers.withIndex()) {
+                if (!layer.node.hasText) continue
+                val json = encodeLayerText(layer.node.textItems.map {
+                    it.copy(posX = it.posX + dx, posY = it.posY + dy)
+                })
+                // The complete REVP or ORA manifest also includes non-text fields.
+                remaining -= json.encodeToByteArray().size
+                if (remaining < 0) return false
+                texts[index] = json
+            }
+        } catch (_: IllegalArgumentException) {
+            return false
+        }
+        return moveCanvas(revision, width, height, dx, dy, texts)
+    }
+
+    private external fun moveCanvas(
+        revision: Long, width: Int, height: Int, dx: Int, dy: Int, texts: Array<String>,
+    ): Boolean
 
     /** Android modes: 0 replaces, 1 adds, 2 subtracts, 3 intersects the previous mask. */
     external fun setSelection(x: Int, y: Int, width: Int, height: Int, mode: Int = 0): Boolean

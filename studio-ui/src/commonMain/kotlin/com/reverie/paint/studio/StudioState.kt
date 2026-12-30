@@ -1031,7 +1031,8 @@ class StudioState {
             layerShortcutReady() && !layerSliders.dragging && document.canStepLayerOpacity()
         Command.FlipLayerH, Command.FlipLayerV, Command.Clear ->
             layerShortcutReady() && document.editable && document.current?.targetAlphaLocked == false
-        Command.ResizeImage, Command.ResizeCanvas, Command.CanvasCW, Command.CanvasCCW, Command.Crop ->
+        Command.ResizeCanvas, Command.Crop -> document.width > 0
+        Command.ResizeImage, Command.CanvasCW, Command.CanvasCCW ->
             document.width > 0 && document.layers.none { it.node.hasText }
         Command.DeleteLayer -> layerShortcutReady() && when {
             animation.timeline == null || document.current?.node?.maskSelected == true ->

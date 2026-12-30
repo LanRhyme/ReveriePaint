@@ -633,9 +633,8 @@ public:
     bool applyLayersTransform(const int *indices, int count, DirtyRect bounds, const LayerTransform &t,
                               bool stashSelection = false);
     bool rotateCanvas(bool clockwise);
-    bool cropCanvas(int x, int y, int width, int height);
     bool resizeImage(int width, int height, bool nearest);
-    bool resizeCanvas(int width, int height, int offsetX, int offsetY);
+    bool resizeCanvas(int width, int height, int offsetX, int offsetY, const std::vector<TextJson> &texts);
     DirtyRect editBounds() const;
     bool hasCopyablePixels() const;
     bool setSelection(int x, int y, int width, int height, int mode = 0);

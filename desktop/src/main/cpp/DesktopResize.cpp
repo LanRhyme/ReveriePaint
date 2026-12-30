@@ -320,7 +320,7 @@ bool DesktopRaster::resizeImage(int width, int height, bool nearest)
     return true;
 }
 
-bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY)
+bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY, const std::vector<TextJson> &texts)
 {
     // Require overlap before performing any arithmetic on untrusted offsets.
     if (painting() || !m_current.fitsCanvas(width, height) ||
@@ -328,8 +328,15 @@ bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY
         return false;
     }
     if (m_current.width == width && m_current.height == height && !offsetX && !offsetY) return true;
-    if (m_current.hasText) return false;
+    const bool moveText = m_current.hasText && (offsetX || offsetY);
+    if (texts.size() != (moveText ? m_current.layers.size() : 0)) return false;
     auto next = m_current;
+    for (size_t i = 0; i < texts.size(); ++i) {
+        // Do not let a missing or misplaced payload silently drop a text layer, including a hidden one.
+        auto &text = next.layers[i].textJson;
+        if (bool(text) != bool(texts[i])) return false;
+        text = texts[i];
+    }
     next.width = width;
     next.height = height;
     if (!next.mapMotion(m_nextRevision, 1, 1, offsetX, offsetY)) return false;

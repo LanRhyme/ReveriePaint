@@ -6,10 +6,27 @@ import com.reverie.paint.document.RasterKeyframe
 import com.reverie.paint.document.RasterLimits
 import com.reverie.paint.document.RasterTimeline
 import com.reverie.paint.document.RasterTrack
+import com.reverie.paint.model.TypographyConfig
 import kotlin.test.*
 
 class StudioResizeTest {
     private val limits = RasterLimits(8192, 16_777_216, 128, 67_108_864, 1024)
+
+    @Test fun editableTextAllowsCanvasTranslationsButStillProtectsAgainstResampling() {
+        val text = LayerNode(textItems = listOf(TypographyConfig(text = "Caption")))
+        val layer = StudioLayer(1L, "Hidden", false, true, 255, node = text)
+        val state = StudioState().apply {
+            document = StudioDocument(64, 32, listOf(layer), 0, false, false, false)
+        }
+        assertTrue(state.available(Command.Crop))
+        assertTrue(state.available(Command.ResizeCanvas))
+        assertFalse(state.available(Command.ResizeImage))
+        assertFalse(state.available(Command.CanvasCW))
+        assertFalse(state.available(Command.CanvasCCW))
+        state.busy = true
+        assertFalse(state.available(Command.Crop))
+        assertFalse(state.available(Command.ResizeCanvas))
+    }
 
     @Test fun proportionUsesOriginalAspectFromEitherAxisWithoutRoundingDrift() {
         val options = ResizeOptions(1920, 1080, false)

@@ -386,28 +386,4 @@ bool DesktopRaster::rotateCanvas(bool clockwise)
     return true;
 }
 
-bool DesktopRaster::cropCanvas(int x, int y, int width, int height)
-{
-    if (painting() || x < 0 || y < 0 || width < 1 || height < 1 ||
-        x > m_current.width - width || y > m_current.height - height) return false;
-    if (width == m_current.width && height == m_current.height) return true;
-    if (m_current.hasText) return false;
-    auto next = m_current;
-    next.width = width;
-    next.height = height;
-    if (!next.mapMotion(m_nextRevision, 1, 1, -x, -y)) return false;
-    if (!next.mapSelections([&](const SelectionRegion &mask, int col, int row) {
-        return mask.coverage(x + col, y + row);
-    })) return false;
-    for (auto &layer : next.layers) {
-        if (layer.kind == LayerKind::Pattern) translatePattern(layer, -x, -y);
-        const auto crop = [&](const Raster &plane) {
-            return makeRaster(width, height, [&](int col, int row) { return plane.pixel(x + col, y + row); });
-        };
-        layer.mapImages(crop);
-        if (layer.mask) layer.mask = crop(*layer.mask);
-    }
-    commit(std::move(next), documentBytes(m_current), true);
-    return true;
-}
 } // namespace reverie::desktop
