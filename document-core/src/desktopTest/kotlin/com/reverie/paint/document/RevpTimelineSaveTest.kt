@@ -45,13 +45,13 @@ class RevpTimelineSaveTest {
 
     private fun write(
         doc: RasterDocument = single, timeline: RasterTimeline = clip, existing: Boolean = false,
-        comment: String? = null,
+        comment: String? = null, writer: ProjectArchiveCodec = codec,
     ) {
         val rows = doc.revpLayerIndices(existing)
         val masks = doc.layers.indices.filterTo(mutableSetOf()) { doc.layers[it].node.hasMask }
         ZipOutputStream(file.outputStream()).use { zip ->
             if (comment != null) zip.setComment(comment)
-            codec.writeRevpTimelineManifest(zip, doc, metadata, timeline, existing, masks)
+            writer.writeRevpTimelineManifest(zip, doc, metadata, timeline, existing, masks)
             fun plane(row: Int) = zip.metadata(RasterFormat.REVP.layerPath(row), byteArrayOf(row.toByte()))
             if (!existing) plane(0)
             doc.layers.forEachIndexed { index, layer ->
@@ -67,6 +67,33 @@ class RevpTimelineSaveTest {
     }
 
     private fun read() = codec.openRevp(file).use { codec.readRevpProject(it) }
+
+    @Test fun largeEditorsCanSaveAndReadAllAcceptedFramePlanesWithoutRaisingTheDefault() {
+        // Only write metadata and tiny stand-ins for the planes. Five 8K keys require 320 Mi pixels.
+        val doc = single.copy(width = 8192, height = 8192)
+        val keys = listOf(7, 8, 10, 11, 13).map { RasterKeyframe(it) }
+        val timeline = clip.copy(tracks = listOf(clip.tracks.single().copy(frames = keys)))
+        fun editor(total: Int) = ProjectArchiveCodec(
+            codec.limits.copy(maxPixels = 64 shl 20, maxTotalPixels = total), JdkProjectXml,
+        )
+        val large = editor(320 shl 20)
+        write(doc, timeline, writer = large)
+        large.openRevp(file).use { zip ->
+            val restored = assertNotNull(large.readRevpProject(zip).timeline)
+            assertEquals(keys.map { it.time }, restored.tracks.single().frames.map { it.time })
+        }
+        for (smaller in listOf(editor((320 shl 20) - 1), editor(128 shl 20))) {
+            smaller.openRevp(file).use { zip ->
+                assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> {
+                    smaller.readRevpProject(zip)
+                }.issue)
+            }
+        }
+        assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> {
+            write(doc, timeline, writer = editor((320 shl 20) - 1))
+        }.issue)
+        assertEquals(256L shl 20, codec.limits.revpFramePixels)
+    }
 
     @Test fun writeAndReopenBothPaperLayoutsWithNestedMasksAndLocalSelections() {
         val child = ink.copy(

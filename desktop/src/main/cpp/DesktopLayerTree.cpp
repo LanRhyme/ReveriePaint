@@ -128,7 +128,7 @@ static bool validPatternBudget(const Document &doc)
     for (const auto &layer : doc.layers) {
         if (layer.pattern) pixels += layer.pattern->size();
     }
-    return pixels <= MaxPixels;
+    return pixels <= MaxPatternPixels;
 }
 
 bool Document::resolveNodes(bool editing)

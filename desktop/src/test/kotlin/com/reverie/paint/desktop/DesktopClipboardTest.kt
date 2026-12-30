@@ -284,6 +284,8 @@ class DesktopClipboardTest {
         assertNull(clipboard.read())
         external { throw IOException("Unavailable") }
         assertNull(clipboard.read())
+        external { throw OutOfMemoryError("Clipboard transfer failed") }
+        assertNull(clipboard.read())
         external { BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).apply { setRGB(0, 0, 0x00123456) } }
         assertNull(clipboard.read())
         external { BufferedImage(Core.MAX_SIDE + 1, 1, BufferedImage.TYPE_INT_RGB) }

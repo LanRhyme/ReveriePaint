@@ -394,12 +394,17 @@ class DesktopStoredSelectionTest {
         assertFalse(Core.saveSelection(other.id, other.name))
         assertTrue(Core.deselect())
         val full = Core.info()
-        assertFalse(Core.resizeImage(1025, 1024, true))
+        val width = 2048
+        val count = Core.MAX_STORED_SELECTIONS
+        val height = desktopRasterLimits.pixelsForPlanes(count) / width + 1
+        assertTrue(desktopRasterLimits.fitsSelections(width, height, count - 1))
+        assertFalse(desktopRasterLimits.fitsSelections(width, height, count))
+        assertFalse(Core.resizeImage(width, height, true))
         assertEquals(full, Core.info())
-        assertEquals(Core.MAX_STORED_SELECTIONS, Core.storedSelections().size)
-        assertTrue(Core.newDocument(1025, 1024, 0))
+        assertEquals(count, Core.storedSelections().size)
+        assertTrue(Core.newDocument(width, height, 0))
         assertTrue(Core.setSelection(0, 0, 1, 1))
-        repeat(63) { assertTrue(Core.saveSelection("s$it", "S")) }
+        repeat(count - 1) { assertTrue(Core.saveSelection("s$it", "S")) }
         assertFalse(Core.saveSelection("last", "S"))
         Core.closeDocument()
         assertTrue(Core.storedSelections().isEmpty())

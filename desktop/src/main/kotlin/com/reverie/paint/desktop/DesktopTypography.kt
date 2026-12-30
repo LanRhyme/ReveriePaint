@@ -3,6 +3,7 @@ package com.reverie.paint.desktop
 
 import androidx.compose.ui.unit.IntSize
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.desktop.core.desktopRasterLimits
 import com.reverie.paint.document.MAX_LAYER_TEXT_ITEMS
 import com.reverie.paint.document.MAX_TEXT_ITEM_LENGTH
 import com.reverie.paint.model.TypographyConfig
@@ -83,12 +84,12 @@ internal object DesktopTypography {
     fun rasterize(
         items: List<TypographyConfig>, width: Int, height: Int, opacity: Double, imported: (String) -> Font?,
     ): BufferedImage {
-        require(width in 1..Core.MAX_SIDE && height in 1..Core.MAX_SIDE && width * height <= Core.MAX_PIXELS)
+        require(desktopRasterLimits.fits(width, height, 1))
         require(items.size <= MAX_LAYER_TEXT_ITEMS && opacity.isFinite())
         // Android overrides the text color's alpha with the brush opacity, truncating to an eight-bit value.
         val alpha = (opacity.coerceIn(0.0, 1.0) * 255).toInt()
         val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
-        var remaining = Core.MAX_PIXELS
+        var remaining = Core.MAX_TEXT_PIXELS
         for (item in items) {
             require(item.text.length <= MAX_TEXT_ITEM_LENGTH)
             if (item.text.isBlank()) continue
@@ -136,7 +137,7 @@ internal object DesktopTypography {
         val font = Typesetter(config, family(config.fontFamilyName, imported))
         val box = if (config.isVertical) font.vertical() else font.horizontal()
         val (w, h) = box.size
-        require(w in 1..Core.MAX_SIDE && h in 1..Core.MAX_SIDE && w * h <= Core.MAX_PIXELS)
+        require(w in 1..Core.MAX_SIDE && h in 1..Core.MAX_SIDE && w * h <= Core.MAX_TEXT_PIXELS)
         return box
     }
 

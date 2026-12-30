@@ -669,7 +669,7 @@ class DesktopPreferencesTest {
         assertEquals(240, next.canvasPresets.single().defaultPpi)
         assertTrue(next.ignoreLargeCanvasWarning)
         assertEquals(0, maxCanvasLayers(Int.MAX_VALUE, Int.MAX_VALUE))
-        assertEquals(4, maxCanvasLayers(4096, 4096))
+        assertEquals(128, maxCanvasLayers(64, 64))
     }
 
     @Test fun editorSettingsSurviveRestartAndInvalidShapesNeverEnableAnUnsupportedColorModel() {

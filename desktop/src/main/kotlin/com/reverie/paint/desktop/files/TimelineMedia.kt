@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop.files
 
-import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.model.AnimationCycleModel
 import java.awt.image.BufferedImage
 import java.awt.image.DataBufferInt
@@ -27,7 +26,7 @@ internal fun decodeTimelineMedia(
     task.checkActive()
     valid(sources.isNotEmpty())
     checkCanvas(width, height)
-    val budget = minOf(maxFrames, Core.MAX_TOTAL_PIXELS / (width * height), AnimationCycleModel.MAX_EXPOSURES)
+    val budget = minOf(maxFrames, archiveCodec.limits.maxTotalPixels / (width * height), AnimationCycleModel.MAX_EXPOSURES)
     if (fps !in 1..240 || sources.size > budget) fail(FileError.LIMIT)
     val inputs = sources.toList()
     var bytes = 0L

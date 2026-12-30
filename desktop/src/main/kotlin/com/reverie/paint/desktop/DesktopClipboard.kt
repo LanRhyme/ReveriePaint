@@ -3,8 +3,8 @@ package com.reverie.paint.desktop
 
 import com.reverie.paint.desktop.core.DocumentInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.desktop.core.desktopRasterLimits
 import com.reverie.paint.model.CanvasEditAction.Clipboard as ClipboardAction
-import com.reverie.paint.studio.CanvasArea
 import java.awt.AlphaComposite
 import java.awt.Image
 import java.awt.Toolkit
@@ -75,6 +75,9 @@ internal class DesktopClipboard(
             if (!contents.isDataFlavorSupported(DataFlavor.imageFlavor)) return null
             val source = contents.getTransferData(DataFlavor.imageFlavor) as? Image ?: return null
             info.readExternal(source)
+        } catch (_: OutOfMemoryError) {
+            // The platform transfer may decode a full image before exposing its dimensions.
+            null
         } catch (_: Exception) {
             // A transfer may disappear during the request or provide an invalid image.
             null
@@ -146,10 +149,13 @@ private fun DocumentInfo.placeImage(
 }
 
 private fun DocumentInfo.readExternal(source: Image): DesktopClipboardImage? {
+    val widthHint = source.getWidth(null)
+    val heightHint = source.getHeight(null)
+    if (widthHint > 0 && heightHint > 0 && !desktopRasterLimits.fits(widthHint, heightHint, 1)) return null
     val loaded = if (source is BufferedImage) source else ImageIcon(source).image
     val w = loaded.getWidth(null)
     val h = loaded.getHeight(null)
-    if (!CanvasArea(0, 0, w, h).valid()) return null
+    if (!desktopRasterLimits.fits(w, h, 1)) return null
     val argb = if (loaded is BufferedImage) {
         // Preserve low-alpha channels, nonstandard strides and subimage offsets.
         loaded.getRGB(0, 0, w, h, null, 0, w)

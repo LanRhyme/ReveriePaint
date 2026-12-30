@@ -138,8 +138,9 @@ internal class RecoveryStore(private val directory: File = recoveryDirectory()) 
 
         fun copy(lease: Lease): FileVersion {
             lease.checkVersion(snapshot)
+            val length = checkProjectSize(snapshot.path.toFile())
             return writeNewCopy(destination) { stream ->
-                Files.newInputStream(snapshot.path, NOFOLLOW_LINKS).use { it.copyTo(stream) }
+                Files.newInputStream(snapshot.path, NOFOLLOW_LINKS).use { it.copyDocumentTo(stream, length) }
                 lease.checkVersion(snapshot)
             }
         }

@@ -196,8 +196,12 @@ class DesktopFramesToLayersTest {
         assertFalse(convert(listOf(0)))
         assertEquals(full, Core.info())
 
-        // The original 32 shared devices and 32 output layers fit. One extra group exceeds 64 Mi-pixels.
-        assertTrue(Core.newDocument(1024, 1024, 0))
+        // 32 shared devices and 32 output planes fit. One extra group exceeds this host's budget.
+        val width = 2048
+        val height = desktopRasterLimits.maxTotalPixels / (64 * width)
+        assertEquals(64, desktopRasterLimits.maxTotalPixels / (width * height))
+        assertTrue(desktopRasterLimits.fits(width, height, 34))
+        assertTrue(Core.newDocument(width, height, 0))
         val id = Core.info().layers.single().id
         assertTrue(Core.editTimeline(Core.info().revision, id, TimelineAction.Enable.code, 0, 0))
         for (time in 1..31) {

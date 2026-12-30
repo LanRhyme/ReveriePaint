@@ -81,9 +81,8 @@ data class DocumentInfo(
  */
 object ReverieCoreBridge {
     const val MAX_SIDE = 8192
-    const val MAX_PIXELS = 16_777_216
+    const val MAX_TEXT_PIXELS = 16_777_216
     const val MAX_LAYERS = 128
-    const val MAX_TOTAL_PIXELS = 67_108_864
     const val MAX_STORED_SELECTIONS = com.reverie.paint.document.MAX_STORED_SELECTIONS
     const val MAX_NAME_LENGTH = 1024
     const val MAX_BATCH = 256
@@ -151,8 +150,11 @@ object ReverieCoreBridge {
 
     private fun blendIndex(mode: String) = LayerBlend.fromId(mode)?.ordinal ?: -1
 
+    private external fun configurePixelLimits(limits: IntArray): Boolean
+
     init {
         DesktopNativeLibrary.load(javaClass)
+        check(configurePixelLimits(desktopRasterLimits.nativePixelLimits()))
     }
 
     /** Volume and file index of an entry on Windows, without following reparse points. */

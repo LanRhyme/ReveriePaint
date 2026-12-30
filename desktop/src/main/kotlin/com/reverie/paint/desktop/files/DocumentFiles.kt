@@ -5,12 +5,15 @@ import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.document.ProjectFormatException
 import com.reverie.paint.document.ProjectIssue
 import com.reverie.paint.document.RasterFormat
+import com.reverie.paint.document.RasterLimits
 import com.reverie.paint.document.RasterMetadata
+import com.reverie.paint.document.openKra
 import com.reverie.paint.document.revpCompatible
 import com.reverie.paint.document.writeTiff
 import com.reverie.paint.model.AuthorProfile
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.nio.channels.FileChannel
 import java.nio.file.Files
@@ -21,6 +24,7 @@ import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.nio.file.StandardOpenOption.WRITE
 import java.nio.file.attribute.BasicFileAttributes
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 /** Call on the engine thread. Files are decoded into temporary transfers before the sole document is swapped. */
@@ -37,7 +41,7 @@ object DocumentFiles {
     fun open(file: File): Boolean = load(file).writable
 
     internal fun load(file: File): OpenedDocument = reading {
-        checkFileSize(file)
+        checkDocumentSize(file)
         val ext = file.extension.lowercase()
         when (ext) {
             in projectExtensions -> importProject(file, format(ext))
@@ -74,7 +78,7 @@ object DocumentFiles {
         // Save As can point back at an imported project. Never strip its extra data by accident.
         val existing = if (expected.hasData) {
             reading {
-                checkFileSize(file)
+                checkProjectSize(file)
                 val sameTarget = previous != null && previous.path.normalize() == expected.path.normalize()
                 checkTarget(file, format, allowTimeline = timeline != null && sameTarget)
             }
@@ -84,8 +88,8 @@ object DocumentFiles {
         // Save As must never silently remove or replace an existing file's attribution.
         if (existing?.author != null && existing.author != properties.author) fail(FileError.SAVE_COPY)
         var maskDefaults = false
-        val version = replace(expected) { stream ->
-            maskDefaults = ZipOutputStream(stream).use { zip -> writeProject(zip, format, info, properties, timeline) }
+        val version = publishProjectArchive(expected, format) { zip ->
+            maskDefaults = writeProject(zip, format, info, properties, timeline)
         }
         SavedProject(version, maskDefaults)
     }
@@ -103,7 +107,11 @@ object DocumentFiles {
         checkCanvas(info.width, info.height, info.planeCount)
         atomicWrite(file, destination) { stream ->
             when (ext) {
-                "webp" -> stream.write(Core.encodeWebp() ?: fail(FileError.WRITE))
+                "webp" -> {
+                    val bytes = Core.encodeWebp() ?: fail(FileError.WRITE)
+                    checkWebpSize(bytes.size.toLong())
+                    stream.write(bytes)
+                }
                 "png" -> writePng(stream, renderTransfer(info), dpi, author)
                 "jpg", "jpeg" -> writeJpeg(stream, renderTransfer(info), dpi, author)
                 "tiff", "tif" -> {
@@ -133,16 +141,37 @@ internal fun checkLayeredTarget(file: File) {
     if (!attributes.isRegularFile || attributes.size() != 0L) fail(FileError.SAVE_COPY)
 }
 
-internal fun checkFileSize(file: File) {
-    if (!file.isFile || file.length() == 0L) fail(FileError.DAMAGED)
-    if (file.length() > MAX_FILE_SIZE) fail(FileError.LIMIT)
+/**
+ * Per-plane PNG allowance for the document and its animation keys. REVP can duplicate the
+ * current key of each track in the static snapshot. Byte selections have their own pixel
+ * allowance. Include a merged preview and room for manifests, thumbnails, tiles and audio.
+ * Keep ordinary imports at their old limit and never require a ZIP64 central offset.
+ */
+internal fun RasterLimits.projectArchiveBytes(): Long {
+    val pixelBytes = maxTotalPixels * (2 * 5L + 1) + maxPixels * 5L
+    return (pixelBytes + (128L shl 20)).coerceIn(MAX_FILE_SIZE, 0xffff_ffffL)
 }
 
+private fun checkedSize(file: File, limit: Long): Long {
+    val size = file.length()
+    if (!file.isFile || size <= 0L) fail(FileError.DAMAGED)
+    if (size > limit) fail(FileError.LIMIT)
+    return size
+}
+
+internal fun checkFileSize(file: File) {
+    checkedSize(file, MAX_FILE_SIZE)
+}
+
+/** Apply the project allowance only at document entry points. Assets retain the generic cap. */
+internal fun checkDocumentSize(file: File): Long =
+    if (file.extension.lowercase() in DocumentFiles.projectExtensions) checkProjectSize(file)
+    else checkedSize(file, MAX_FILE_SIZE)
+
+internal fun checkProjectSize(file: File): Long = checkedSize(file, archiveCodec.limits.projectArchiveBytes())
+
 internal fun checkCanvas(width: Int, height: Int, count: Int = 1, selectionCount: Int = 0) {
-    val pixels = width.toLong() * height
-    if (!archiveCodec.limits.fits(width, height, count)) fail(FileError.LIMIT)
-    // Reserve space for decoded layers and byte masks, PNG bytes, the decoder and a transient ARGB frame.
-    if (pixels * (count * 4L + selectionCount + 20) > Runtime.getRuntime().maxMemory() * 3 / 4) fail(FileError.LIMIT)
+    if (!archiveCodec.limits.fitsDocument(width, height, count, selectionCount)) fail(FileError.LIMIT)
 }
 
 internal fun transfer(ok: Boolean) {
@@ -191,6 +220,41 @@ internal fun atomicWrite(
     file: File, destination: FileVersion?, write: (OutputStream) -> Unit,
 ): Unit = fileIO(FileError.WRITE) {
     replace(FileVersion.observe(file, destination), write)
+}
+
+/** Copy only the approved byte count, including when a source grows while being read. */
+internal fun InputStream.copyDocumentTo(output: OutputStream, size: Long) {
+    val buffer = ByteArray(64 * 1024)
+    var remaining = size
+    while (remaining > 0L) {
+        val count = read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
+        if (count <= 0) fail(FileError.CHANGED)
+        output.write(buffer, 0, count)
+        remaining -= count
+    }
+    if (read() != -1) fail(FileError.CHANGED)
+}
+
+internal fun publishProjectArchive(
+    target: FileVersion, format: RasterFormat, maxBytes: Long = Long.MAX_VALUE, write: (ZipOutputStream) -> Unit,
+): FileVersion = publishCheckedZip(
+    target, minOf(maxBytes, archiveCodec.limits.projectArchiveBytes()),
+    if (format == RasterFormat.REVP) archiveCodec::openRevp else archiveCodec::open, write,
+)
+
+internal fun publishKra(
+    target: FileVersion, maxBytes: Long = MAX_FILE_SIZE, write: (ZipOutputStream) -> Unit,
+): FileVersion = publishCheckedZip(target, minOf(maxBytes, MAX_FILE_SIZE), archiveCodec::openKra, write)
+
+/** Check the complete file, including the final directory, before replacing any prior checkpoint. */
+private fun publishCheckedZip(
+    target: FileVersion, limit: Long, open: (File) -> ZipFile, write: (ZipOutputStream) -> Unit,
+): FileVersion = publishTemporary(target, replaceExisting = true) { temp ->
+    Files.newOutputStream(temp).buffered().use { stream -> ZipOutputStream(stream).use(write) }
+    val file = temp.toFile()
+    checkedSize(file, limit)
+    // Reuse the reader's bounded directory and entry-count preflight. No pixels are decoded.
+    open(file).close()
 }
 
 /** Publish a new copy without granting permission to replace a late-arriving destination. */

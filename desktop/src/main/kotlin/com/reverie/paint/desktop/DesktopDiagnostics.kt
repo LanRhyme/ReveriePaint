@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop
 
 import androidx.compose.runtime.*
+import com.reverie.paint.desktop.core.desktopRasterLimits
 import com.reverie.paint.desktop.files.atomicWrite
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.home.DiagnosticsPreview
@@ -41,12 +42,16 @@ internal fun diagnosticReport(state: StudioState, environment: SettingsEnvironme
     appendLine("Processors = ${runtime.availableProcessors()}")
     appendLine("Heap used (MiB) = ${(runtime.totalMemory() - runtime.freeMemory()) / 1048576}")
     appendLine("Heap limit (MiB) = ${runtime.maxMemory() / 1048576}")
+    val limits = desktopRasterLimits
+    appendLine("Canvas pixel limit = ${limits.maxPixels}")
+    appendLine("Total layer pixel limit = ${limits.maxTotalPixels}")
     appendLine("Layout = ${state.style.mode}")
     appendLine("UI scale = ${state.appearance.uiScale}")
     appendLine("Font scale = ${state.appearance.fontScale}")
     if (state.document.width > 0) {
         appendLine("Canvas = ${state.document.width} × ${state.document.height} px")
         appendLine("Layers = ${state.document.layers.size}")
+        appendLine("Plane limit = ${limits.planeLimit(state.document.width, state.document.height)}")
     }
     append("Recovery = ${state.autoSaveEnabled}")
 }

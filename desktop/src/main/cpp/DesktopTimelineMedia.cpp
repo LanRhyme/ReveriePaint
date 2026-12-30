@@ -23,7 +23,7 @@ int DesktopRaster::beginTimelineMedia(int64_t revision, int64_t layerId, int sta
         if (row.track) keys += int(row.track->keys.size());
     }
     int planes = doc.storedPlaneCount();
-    const int planeLimit = MaxTotalPixels / (doc.width * doc.height);
+    const int planeLimit = totalPixelLimit() / (doc.width * doc.height);
     constexpr int maxImportFrames = 300;
     int limit = 0;
     auto slot = track->slot(start);

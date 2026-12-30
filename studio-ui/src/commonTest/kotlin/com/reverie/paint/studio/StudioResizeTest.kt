@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import com.reverie.paint.document.LayerNode
+import com.reverie.paint.document.RasterKeyframe
 import com.reverie.paint.document.RasterLimits
+import com.reverie.paint.document.RasterTimeline
+import com.reverie.paint.document.RasterTrack
 import kotlin.test.*
 
 class StudioResizeTest {
@@ -60,5 +64,27 @@ class StudioResizeTest {
         options.changeWidth("8192")
         options.changeHeight("2049")
         assertNull(options.plan(limits, 1))
+    }
+
+    @Test fun bothResizeModesAccountForHiddenMasksSavedSelectionsAndUnexposedKeys() {
+        val ink = StudioLayer(1L, "Ink", true, false, 255)
+        val hidden = StudioLayer(2L, "Hidden", false, true, 255, node = LayerNode(maskEnabled = false))
+        val document = StudioDocument(1024, 1024, listOf(ink, hidden), 0, false, false, false)
+        val masked = document.copy(layers = document.layers + hidden.copy(id = 3L, node = LayerNode(maskEnabled = true)))
+        fun animation(count: Int) = RasterTimeline(
+            24, 0, 30, 0, listOf(RasterTrack(0, List(count) { RasterKeyframe(it + 1) })),
+        )
+        for (canvas in listOf(false, true)) {
+            val options = ResizeOptions(document.width, document.height, canvas)
+            options.changeWidth("4096")
+            options.changeHeight("4096")
+            // Four planes fit: two hosts, one disabled mask, one additional drawing.
+            assertNotNull(options.plan(limits, document, 4, animation(2)))
+            assertNull(options.plan(limits, document, 5, null))
+            assertNull(options.plan(limits, document, 0, animation(3)))
+            assertNull(options.plan(limits, masked, 0, null))
+            options.changeWidth("2048")
+            assertNotNull(options.plan(limits, masked, 5, animation(3)))
+        }
     }
 }

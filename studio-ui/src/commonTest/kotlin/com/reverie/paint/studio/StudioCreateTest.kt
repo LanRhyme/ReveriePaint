@@ -21,12 +21,30 @@ private enum class CreatePreset(
 }
 
 class StudioCreateTest {
+    private fun restrictedOptions() = CreateOptions { width, height ->
+        if (width.toLong() * height <= 16_777_216L) 4 else 0
+    }
+
+    @Test fun desktopHostsDecideWhetherTheSameDimensionsFit() {
+        val options = CreateOptions { w, h -> if (w.toLong() * h <= 36_000_000L) 6 else 0 }
+        options.editWidth("6000")
+        options.editHeight("6000")
+        assertEquals(CanvasArea(0, 0, 6000, 6000), options.area)
+        assertNull(options.problem)
+        options.editHeight("6001")
+        assertNull(options.area)
+        assertEquals(CreateProblem.Pixels, options.problem)
+        options.editWidth("8193")
+        assertNull(options.area)
+        assertEquals(CreateProblem.Dimensions, options.problem)
+    }
+
     private fun CreateOptions.choose(next: CreatePreset) = choose(next.width, next.height, next.unit, next.dpi)
 
     private fun area(w: Int, h: Int) = CanvasArea(0, 0, w, h)
 
     @Test fun defaultAndCommonPresetsAreValidAndLeaveTheBackgroundAlone() {
-        val options = CreateOptions()
+        val options = restrictedOptions()
         assertEquals(area(1600, 1100), options.area)
         assertEquals(300, options.dpi)
         assertFalse(options.flags.transparent)
@@ -53,7 +71,7 @@ class StudioCreateTest {
         for ((unit, w, h) in listOf(
             Triple(MM, "210", "297"), Triple(CM, "21", "29.70"), Triple(INCH, "8.27", "11.69"),
         )) {
-            val options = CreateOptions()
+            val options = restrictedOptions()
             options.editDpi("72")
             options.selectUnit(unit)
             options.choose(CanvasPresetItem(name = "A4", width = 2480, height = 3508))
@@ -83,7 +101,7 @@ class StudioCreateTest {
     }
 
     @Test fun changingTheDisplayUnitNeverConvertsFromRoundedText() {
-        val options = CreateOptions()
+        val options = restrictedOptions()
         options.editDpi("1200")
         options.editWidth("8")
         options.editHeight("8191")
@@ -99,7 +117,7 @@ class StudioCreateTest {
     }
 
     @Test fun editingOneAxisAfterSwitchingUnitsDoesNotQuantizeTheOther() {
-        val options = CreateOptions()
+        val options = restrictedOptions()
         options.selectUnit(INCH)
         options.editWidth("5.123456789")
         options.selectUnit(PX)
@@ -114,7 +132,7 @@ class StudioCreateTest {
     }
 
     @Test fun changingDpiKeepsPixelsInPixelModeAndLengthsInPrintMode() {
-        val options = CreateOptions()
+        val options = restrictedOptions()
         options.editDpi("600")
         assertEquals(area(1600, 1100), options.area)
         options.selectUnit(MM)
@@ -138,7 +156,7 @@ class StudioCreateTest {
     }
 
     @Test fun malformedOrOverlongEntriesNeverBecomeValidPrefixes() {
-        val options = CreateOptions()
+        val options = restrictedOptions()
         for (raw in listOf("", "12.5", "-10", "1234a", "1e3", "12 45", "1".repeat(1000), "10240")) {
             options.editWidth(raw)
             assertEquals(raw, options.width)
@@ -161,7 +179,7 @@ class StudioCreateTest {
     }
 
     @Test fun invalidDpiBlocksCreationAndUnitChangesUntilRepaired() {
-        val options = CreateOptions()
+        val options = restrictedOptions()
         for (raw in listOf("", "-90", "71", "1201", "3000", "300dpi", "96.5", "300".repeat(20))) {
             options.editDpi(raw)
             assertEquals(raw, options.dpiText)
@@ -179,7 +197,7 @@ class StudioCreateTest {
     }
 
     @Test fun sizeBoundariesAndTotalPixelsAreCheckedSeparately() {
-        val options = CreateOptions()
+        val options = restrictedOptions()
         options.editWidth("7")
         assertEquals(CreateProblem.Dimensions, options.problem)
         options.editWidth("8")

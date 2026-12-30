@@ -69,7 +69,7 @@ bool splitShot(Document &doc, TimelineStoryboard &board, RasterTrack &track, int
     const auto next = key + 1;
     const int time = next == keys.end() ? key->time + track.lastHold : next->time;
     if (time > MaxTimelineTime || keys.back().time == MaxTimelineTime ||
-        doc.width * doc.height > MaxTotalPixels / (doc.storedPlaneCount() + 1)) return false;
+        doc.width * doc.height > totalPixelLimit() / (doc.storedPlaneCount() + 1)) return false;
     for (auto it = next; it != keys.end(); ++it) ++it->time;
     keys.insert(next, {time, 0, std::make_shared<Raster>(doc.width, doc.height)});
     for (auto &mapped : board.times) if (mapped >= time) ++mapped;
@@ -95,7 +95,7 @@ bool importShots(Document &doc, TimelineStoryboard &board, int64_t id, std::u16s
 {
     if (name.empty() || name.size() > MaxNameLength || board.count < 1 || board.count > MaxStoryboardCues ||
         !doc.fitsCanvas(doc.width, doc.height, 1) ||
-        doc.width * doc.height > MaxTotalPixels / (doc.storedPlaneCount() + board.count)) return false;
+        doc.width * doc.height > totalPixelLimit() / (doc.storedPlaneCount() + board.count)) return false;
     board.single = true;
     board.fps = doc.animation->fps;
     board.times.resize(board.count);

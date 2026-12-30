@@ -113,11 +113,53 @@ data class RasterLimits(
     val maxTotalPixels: Int,
     val maxNameLength: Int,
     val blendModes: Set<String> = compositeOps.keys,
+    val maxTransferBytes: Long = Long.MAX_VALUE,
 ) {
-    fun fits(width: Int, height: Int, count: Int): Boolean {
-        val pixels = width.toLong() * height
-        return width in 1..maxSide && height in 1..maxSide && count in 1..maxLayers &&
-            pixels <= maxPixels && pixels * count <= maxTotalPixels
+    /**
+     * Allow space for PNG decoding and scratch images (20 bytes per pixel), plus each
+     * ARGB plane (4 bytes) and an independent saved selection mask (1 byte). Applying
+     * the same bound to both counts means any accepted pair can be read together.
+     */
+    fun pixelsForPlanes(count: Int): Int {
+        if (count < 1) return 0
+        val transfer = maxTransferBytes / (20L + 5L * count)
+        return minOf(maxPixels.toLong(), maxTotalPixels.toLong() / count, transfer).coerceAtLeast(0L).toInt()
+    }
+
+    fun fits(width: Int, height: Int, count: Int): Boolean =
+        count in 1..maxLayers && width in 1..maxSide && height in 1..maxSide &&
+            width.toLong() * height <= pixelsForPlanes(count)
+
+    /** Saved masks have their own slots. A project with one paint layer may contain many selections. */
+    fun fitsSelections(width: Int, height: Int, count: Int): Boolean =
+        count in 0..MAX_STORED_SELECTIONS && width in 1..maxSide && height in 1..maxSide &&
+            (count == 0 || width.toLong() * height <= pixelsForPlanes(count))
+
+    /** Match the editor's resident planes. Each track already owns one plane, even before its first key. */
+    fun fitsDocument(
+        width: Int, height: Int, planes: Int, selectionCount: Int = 0, timeline: RasterTimeline? = null,
+    ): Boolean {
+        if (!fits(width, height, planes) || !fitsSelections(width, height, selectionCount)) return false
+        if (timeline == null) return true
+        // Other keys stay resident, but use neither layer slots nor simultaneous transfer buffers.
+        var slots = maxTotalPixels / (width.toLong() * height) - planes
+        for (track in timeline.tracks) {
+            val keys = track.frames.size
+            if (keys == 0 || keys - 1 > slots) return false
+            slots -= keys - 1
+        }
+        return true
+    }
+
+    fun planeLimit(width: Int, height: Int): Int {
+        if (width !in 1..maxSide || height !in 1..maxSide) return 0
+        var lower = 0
+        var upper = maxLayers
+        while (lower < upper) {
+            val count = upper - (upper - lower) / 2
+            if (fits(width, height, count)) lower = count else upper = count - 1
+        }
+        return lower
     }
 
     fun validate(document: RasterDocument) {

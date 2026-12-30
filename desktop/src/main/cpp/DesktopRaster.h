@@ -18,10 +18,12 @@
 namespace reverie::desktop {
 using Pixel = uint32_t; // straight ARGB
 constexpr int MaxSide = 8192;
-constexpr int MaxPixels = 16 * 1024 * 1024;
+constexpr int MaxPatternPixels = 16 * 1024 * 1024;
 constexpr int MaxLayers = 128;
 constexpr int MaxDepth = 16;
-constexpr int MaxTotalPixels = 64 * 1024 * 1024;
+using PixelLimits = std::array<int, MaxLayers + 1>;
+bool configurePixelLimits(const PixelLimits &limits);
+int totalPixelLimit();
 constexpr int MaxNameLength = 1024;
 constexpr int MaxTextLength = 512 * 1024; // UTF-16 code units, shared with the layer text codec.
 constexpr int MaxBatch = 256;

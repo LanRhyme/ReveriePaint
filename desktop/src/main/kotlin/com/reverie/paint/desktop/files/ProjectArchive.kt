@@ -4,6 +4,7 @@ package com.reverie.paint.desktop.files
 import com.reverie.paint.desktop.core.DocumentInfo
 import com.reverie.paint.desktop.core.LayerInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.desktop.core.desktopRasterLimits
 import com.reverie.paint.document.JdkProjectXml
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
@@ -14,7 +15,6 @@ import com.reverie.paint.document.ProjectIssue
 import com.reverie.paint.document.RasterDocument
 import com.reverie.paint.document.RasterFormat
 import com.reverie.paint.document.RasterLayer
-import com.reverie.paint.document.RasterLimits
 import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.document.RasterProject
 import com.reverie.paint.document.canExportKra
@@ -49,11 +49,8 @@ import java.util.zip.ZipOutputStream
 import javax.imageio.stream.ImageInputStream
 import javax.imageio.stream.MemoryCacheImageInputStream
 
-// Only compile-time constants here. Checking image bounds must not initialize the painting engine.
-internal val archiveCodec = ProjectArchiveCodec(
-    RasterLimits(Core.MAX_SIDE, Core.MAX_PIXELS, Core.MAX_LAYERS, Core.MAX_TOTAL_PIXELS, Core.MAX_NAME_LENGTH),
-    JdkProjectXml,
-)
+// Checking bounds for previews must not initialize the painting engine.
+internal val archiveCodec = ProjectArchiveCodec(desktopRasterLimits, JdkProjectXml)
 
 internal sealed interface OpenResult
 
@@ -120,9 +117,9 @@ internal fun openForDisplay(
 ): OpenResult = fileIO(FileError.DAMAGED) {
     val file = version.path.toFile()
     if (!file.extension.equals("revp", true)) return@fileIO DocumentFiles.load(file)
-    checkFileSize(file)
     // A symlink's own modification time does not change when a writer replaces its target.
     val realFile = file.toPath().toRealPath().toFile()
+    checkProjectSize(realFile)
     val source = if (realFile == file) version else FileVersion.observe(realFile)
     if (editCopy != null) {
         if (!editCopy.canEditCopy || source.path != editCopy.version.path) fail(FileError.CHANGED)
@@ -187,7 +184,7 @@ internal fun importLayeredImage(file: File): Int? {
 /** On the engine worker for backend capabilities. Decode one file without installing its layers. */
 internal fun checkGalleryDocument(file: File, task: TimelineTask = TimelineTask()): Unit = fileIO(FileError.DAMAGED) {
     task.checkActive()
-    checkFileSize(file)
+    checkDocumentSize(file)
     when (val ext = file.extension.lowercase()) {
         in DocumentFiles.imageExtensions -> readRaster(file).flush()
         "psd", "kra" -> decodeLayeredImage(file)
@@ -431,22 +428,21 @@ internal fun exportKra(
     if (!doc.canExportKra()) fail(FileError.KRA_FEATURES)
     checkCanvas(doc.width, doc.height, doc.planeCount)
     val metadata = RasterMetadata(dpi, author = author?.forExport())
-    atomicWrite(file, destination) { stream ->
+    publishKra(FileVersion.observe(file, destination)) { zip ->
         checkLayeredTarget(file)
-        ZipOutputStream(stream).use { zip ->
-            val image = BufferedImage(doc.width, doc.height, BufferedImage.TYPE_INT_ARGB)
-            val argb = (image.raster.dataBuffer as DataBufferInt).data
-            archiveCodec.writeKra(zip, doc, metadata, argb, readSelection = { id ->
-                Core.storedSelectionMask(id) ?: fail(FileError.TRANSFER)
-            }) { index, mask, pixels ->
-                transfer(Core.readLayer(index, pixels, mask))
-            }
-            transfer(Core.render(argb))
-            zip.setLevel(Deflater.NO_COMPRESSION)
-            zip.png("mergedimage.png", image)
-            zip.png("preview.png", image.thumbnail(400))
+        val image = BufferedImage(doc.width, doc.height, BufferedImage.TYPE_INT_ARGB)
+        val argb = (image.raster.dataBuffer as DataBufferInt).data
+        archiveCodec.writeKra(zip, doc, metadata, argb, readSelection = { id ->
+            Core.storedSelectionMask(id) ?: fail(FileError.TRANSFER)
+        }) { index, mask, pixels ->
+            transfer(Core.readLayer(index, pixels, mask))
         }
+        transfer(Core.render(argb))
+        zip.setLevel(Deflater.NO_COMPRESSION)
+        zip.png("mergedimage.png", image)
+        zip.png("preview.png", image.thumbnail(400))
     }
+    Unit
 }
 
 /** Returns whether any mask needs desktop metadata to retain its coverage outside the canvas. */

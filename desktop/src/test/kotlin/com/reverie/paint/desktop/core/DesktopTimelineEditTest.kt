@@ -443,9 +443,12 @@ class DesktopTimelineEditTest {
             animation, read = { intArrayOf(red) },
         ))
         val initial = Core.info()
-        // 129 planes would exceed the 64 Mi-pixel cap. Reject the edit before expanding a single key.
-        assertFalse(Core.resizeImage(1024, 512, true))
-        assertFalse(Core.resizeCanvas(1024, 512, 0, 0))
+        // One exposed layer fits but its 128 other keys do not. Reject before expanding any key.
+        val width = 1024
+        val height = desktopRasterLimits.maxTotalPixels / (width * many.frames.size) + 1
+        assertTrue(desktopRasterLimits.fits(width, height, 1))
+        assertFalse(Core.resizeImage(width, height, true))
+        assertFalse(Core.resizeCanvas(width, height, 0, 0))
         assertEquals(initial, Core.info())
         repeat(30) { assertTrue(Core.duplicateLayer(0, "Copy $it")) }
         val full = Core.info()

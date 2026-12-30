@@ -182,7 +182,7 @@ bool Document::fitsCanvas(int w, int h, int addedPlanes) const
     if (!validDimensions(w, h, planeCount() + addedPlanes)) return false;
     // A key does not occupy a layer slot. The exposed plane is already counted
     // once per track, even when the playhead currently precedes the first key.
-    return !animation || w * h <= MaxTotalPixels / (storedPlaneCount() + addedPlanes);
+    return !animation || w * h <= totalPixelLimit() / (storedPlaneCount() + addedPlanes);
 }
 
 const RasterKey *Document::exposureAt(const Layer &layer, int time) const
@@ -353,7 +353,7 @@ bool DesktopRaster::prepareStrokeTarget(std::shared_ptr<const Raster> &blank) co
         if (row.track) keys += int(row.track->keys.size());
     }
     const int planes = m_current.storedPlaneCount() + 1;
-    if (keys >= MaxTimelineKeys || m_current.width * m_current.height > MaxTotalPixels / planes) return false;
+    if (keys >= MaxTimelineKeys || m_current.width * m_current.height > totalPixelLimit() / planes) return false;
     auto settings = *m_current.animation;
     if (!settings.custom) {
         settings.first = std::min(settings.first, time);
@@ -454,7 +454,7 @@ bool DesktopRaster::stageTimelineKey(int index, int time, int tag, int lastHold,
         keys += int(other.keys.size());
         planes += int(other.keys.size()) - 1;
     }
-    if (keys > MaxTimelineKeys || doc.width * doc.height > MaxTotalPixels / planes) return false;
+    if (keys > MaxTimelineKeys || doc.width * doc.height > totalPixelLimit() / planes) return false;
     track.keys.push_back({time, tag, std::move(image)});
     if (first) {
         track.lastHold = lastHold;

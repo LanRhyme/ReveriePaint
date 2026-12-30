@@ -136,22 +136,11 @@ internal class DesktopTemplateStore(directory: File) {
 
     fun importFile(source: File, category: String): TemplateCatalog {
         val version = FileVersion.observe(source)
-        checkFileSize(source)
+        val length = checkDocumentSize(source)
         val details = TemplateDetails(source.nameWithoutExtension, category, "")
-        val length = source.length()
         return insert(details, source.extension.lowercase()) { stored ->
             source.inputStream().buffered().use { input ->
-                stored.outputStream().buffered().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var remaining = length
-                    while (remaining > 0L) {
-                        val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                        if (read <= 0) fail(FileError.CHANGED)
-                        output.write(buffer, 0, read)
-                        remaining -= read
-                    }
-                    if (input.read() != -1) fail(FileError.CHANGED)
-                }
+                stored.outputStream().buffered().use { output -> input.copyDocumentTo(output, length) }
             }
             version.checkCurrent()
         }
@@ -175,12 +164,16 @@ internal class DesktopTemplateStore(directory: File) {
         valid(directory.toRealPath() != root.toRealPath())
         for (item in selected) {
             val source = File(item.filePath)
-            checkFileSize(source)
+            val version = FileVersion.observe(source)
+            val length = checkDocumentSize(source)
             val safe = item.name.filter { it.isLetterOrDigit() || it in " _-" }.trim().take(72)
             val stem = safe.ifBlank { item.id }
             val temp = Files.createTempFile(directory, ".reverie-", ".tmp")
             try {
-                source.inputStream().use { input -> Files.newOutputStream(temp).use { input.copyTo(it) } }
+                source.inputStream().use { input ->
+                    Files.newOutputStream(temp).use { input.copyDocumentTo(it, length) }
+                }
+                version.checkCurrent()
                 var suffix = ""
                 var number = 1
                 while (true) {

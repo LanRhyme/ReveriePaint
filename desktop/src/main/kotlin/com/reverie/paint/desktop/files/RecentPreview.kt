@@ -46,7 +46,7 @@ internal fun readRecoveryPreview(version: FileVersion): RecentPreview? = preview
 
 /** Read on an I/O worker. Dimensions are those of the oriented document, never those of the thumbnail. */
 internal fun readRecentPreview(file: File, metadataOnly: Boolean = false): RecentPreview? = previewOrNull {
-    checkFileSize(file)
+    checkDocumentSize(file)
     val ext = file.extension.lowercase()
     when (ext) {
         "psd" -> psdDimensions(file)

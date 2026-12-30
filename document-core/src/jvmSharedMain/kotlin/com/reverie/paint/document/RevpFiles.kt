@@ -458,7 +458,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
         val modified = meta.opt("modifiedTime") as? Number
         valid(modified != null && (modified.toString().toLongOrNull() ?: 0L) > 0L)
     }
-    val timeline = meta.readRevpTimeline(document, positions, allowAnimation, limits.maxLayers, desktopTimeline, assets)
+    val timeline = meta.readRevpTimeline(document, positions, allowAnimation, limits, desktopTimeline, assets)
     val result = if (meta.optString("appName") == "ReveriePaint") project.withoutTransformStashes(limits) else project
     return RevpArchive(result, timeline, assets.declared)
 }

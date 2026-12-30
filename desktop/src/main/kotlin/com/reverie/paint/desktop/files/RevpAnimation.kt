@@ -227,7 +227,9 @@ internal fun exportTimeline(
     version.checkCurrent()
     if (file.exists() && Files.isSameFile(file.toPath(), version.path)) fail(FileError.CHANGED)
     val target = fileIO(FileError.WRITE) { FileVersion.observe(file, destination) }
-    archiveCodec.openRevp(version.path.toFile()).use { zip ->
+    val original = version.path.toFile()
+    checkProjectSize(original)
+    archiveCodec.openRevp(original).use { zip ->
         val (project, snapshot) = archiveCodec.readRevpProject(zip)
         if (snapshot == null || snapshot != source.preview.timeline) fail(FileError.CHANGED)
         val doc = project.document

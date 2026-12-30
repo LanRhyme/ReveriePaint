@@ -140,7 +140,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
             supported(document.layers.all { it.node.revpCompatible })
             supported(patternPng != null || document.layers.none { it.node.needsPatternPng })
         }
-        val checked = timeline?.forRevpSave(document, useExistingPaper)
+        val checked = timeline?.forRevpSave(document, useExistingPaper, limits.revpFramePixels)
         val identified = document.withMotionIds(checked)
         zip.writeMimeType(format.mime)
         when (format) {

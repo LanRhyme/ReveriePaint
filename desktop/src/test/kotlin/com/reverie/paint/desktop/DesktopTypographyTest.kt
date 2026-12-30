@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import com.reverie.paint.desktop.core.desktopRasterLimits
 import com.reverie.paint.document.MAX_LAYER_TEXT_ITEMS
 import com.reverie.paint.document.MAX_TEXT_ITEM_LENGTH
 import com.reverie.paint.model.TypographyConfig
@@ -178,13 +179,26 @@ class DesktopTypographyTest {
     }
 
     @Test
+    fun textItemBudgetDoesNotLimitTheDocumentToSixteenMegapixels() {
+        val w = 4097
+        val h = 4096
+        if (desktopRasterLimits.fits(w, h, 1)) {
+            val pixels = DesktopTypography.render(listOf(sample), w, h, 1.0)
+            assertEquals(w * h, pixels.size)
+            assertTrue(pixels.any { it != 0 })
+        } else {
+            assertFailsWith<IllegalArgumentException> { DesktopTypography.render(listOf(sample), w, h, 1.0) }
+        }
+    }
+
+    @Test
     fun rejectsInvalidDimensionsAndExcessiveMeasuredBoxesBeforePublishingAnImage() {
         for (bad in listOf(
             sample.copy(fontSize = Float.NaN), sample.copy(boxWidth = Float.POSITIVE_INFINITY),
             sample.copy(rotationDeg = 900f), sample.copy(text = "x".repeat(MAX_TEXT_ITEM_LENGTH + 1)),
             sample.copy(text = "\n".repeat(500)), sample.copy(text = "甲".repeat(300), isVertical = true),
         )) assertFailsWith<IllegalArgumentException> { DesktopTypography.measure(bad) }
-        for (size in listOf(IntSize(0, 100), IntSize(8192, 8192), IntSize(Int.MAX_VALUE, 2))) {
+        for (size in listOf(IntSize(0, 100), IntSize(8193, 8192), IntSize(Int.MAX_VALUE, 2))) {
             assertFailsWith<IllegalArgumentException> {
                 DesktopTypography.render(emptyList(), size.width, size.height, 1.0)
             }

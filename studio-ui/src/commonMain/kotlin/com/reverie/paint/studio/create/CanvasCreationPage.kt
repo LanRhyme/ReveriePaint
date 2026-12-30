@@ -46,7 +46,9 @@ fun CanvasCreationPage(
     val system = systemCanvasPresets(screenWidth, screenHeight).filter {
         !it.isInfinite && maxLayers(it.width, it.height) > 0
     }
-    val options = remember { CreateOptions().apply { system.firstOrNull()?.let(::choose) } }
+    val options = remember {
+        CreateOptions(maxLayers).apply { system.firstOrNull()?.let(::choose) }
+    }
     var section by remember {
         mutableStateOf(if (openTemplates && templates != null) CreateSection.Templates else CreateSection.System)
     }

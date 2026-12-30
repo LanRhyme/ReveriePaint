@@ -10,7 +10,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal const val MAX_REVP_KEYFRAMES = 4096
-private const val MAX_FRAME_PIXELS = 256L * 1024 * 1024
+private const val DEFAULT_FRAME_PIXELS = 256L * 1024 * 1024
+
+// Retain the existing import allowance on smaller hosts. A larger editor must be able to
+// reopen every frame plane it accepts, including the exposed frame of each track.
+internal val RasterLimits.revpFramePixels: Long
+    get() = maxOf(DEFAULT_FRAME_PIXELS, maxTotalPixels.toLong())
 
 internal val desktopKeyframeFields = setOf("animated", "keyframes", "onionskin")
 private const val CUSTOM_RANGE = "desktopCustomRange"
@@ -41,11 +46,11 @@ private fun checkedHold(value: Int): Int {
     return value
 }
 
-private fun RasterDocument.addFrames(count: Int, size: Int): Int {
+private fun RasterDocument.addFrames(count: Int, size: Int, maxFramePixels: Long): Int {
     valid(size > 0)
     if (size > MAX_REVP_KEYFRAMES - count) fail(ProjectIssue.LIMIT)
     val total = count + size
-    if (width.toLong() * height > MAX_FRAME_PIXELS / total) fail(ProjectIssue.LIMIT)
+    if (width.toLong() * height > maxFramePixels / total) fail(ProjectIssue.LIMIT)
     return total
 }
 
@@ -86,7 +91,9 @@ private fun List<RasterTrack>.playbackRange(
 }
 
 /** Recheck editor-owned lists and limits before opening any ZIP entry. No source paths are trusted. */
-internal fun RasterTimeline.forRevpSave(document: RasterDocument, useExistingPaper: Boolean): RasterTimeline {
+internal fun RasterTimeline.forRevpSave(
+    document: RasterDocument, useExistingPaper: Boolean, maxFramePixels: Long = DEFAULT_FRAME_PIXELS,
+): RasterTimeline {
     supported(!ignoredAnnotations)
     checkedTime(current)
     valid(tracks.isNotEmpty() || motion.isNotEmpty())
@@ -97,7 +104,7 @@ internal fun RasterTimeline.forRevpSave(document: RasterDocument, useExistingPap
         document.checkChannel(track.layer)
         supported(!useExistingPaper || track.layer != 0)
         checkedHold(track.lastHold)
-        count = document.addFrames(count, track.frames.size)
+        count = document.addFrames(count, track.frames.size, maxFramePixels)
         var previous = -1
         for (key in track.frames) {
             valid(checkedTime(key.time) > previous)
@@ -175,14 +182,14 @@ private fun JSONObject.holds(layerCount: Int): MutableMap<Int, Int> {
 
 /** Bind paths, holds and tags by physical row before flattening groups and attached mask nodes. */
 internal fun JSONObject.readRevpTimeline(
-    document: RasterDocument, positions: IntArray, allowAnimation: Boolean, maxLayers: Int, desktop: Boolean,
+    document: RasterDocument, positions: IntArray, allowAnimation: Boolean, limits: RasterLimits, desktop: Boolean,
     assets: RevpTimelineAssets,
 ): RasterTimeline? {
     val animation = if (has("animation")) optJSONObject("animation") ?: fail(ProjectIssue.DAMAGED) else null
     val rows = getJSONArray("layers")
     if (desktop) supported(animation != null && animation.keys().asSequence().toSet() == desktopAnimationFields)
     // The synthetic paper can make the last physical row equal to the logical layer budget.
-    val rowLimit = if (desktop) positions.size else maxOf(maxLayers, positions.size)
+    val rowLimit = if (desktop) positions.size else maxOf(limits.maxLayers, positions.size)
     val tags = animation?.tags(rowLimit, desktop) ?: mutableMapOf()
     val holds = animation?.holds(rowLimit) ?: mutableMapOf()
     val tracks = mutableListOf<RasterTrack>()
@@ -200,7 +207,7 @@ internal fun JSONObject.readRevpTimeline(
         // An imported Android clone can look like a paint snapshot. It is never a paint channel.
         supported(row > 0 && layer.frameInt("nodeType", 0) == 0)
         document.checkChannel(position)
-        count = document.addFrames(count, keys.length())
+        count = document.addFrames(count, keys.length(), limits.revpFramePixels)
         var previous = -1
         val frames = List(keys.length()) { index ->
             val time = checkedTime(keys.opt(index) as? Int ?: fail(ProjectIssue.DAMAGED))

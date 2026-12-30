@@ -41,7 +41,7 @@ private class WebpFrame(val width: Int, val height: Int, val orientation: Int, v
     }
 }
 
-private fun checkWebpSize(length: Long) {
+internal fun checkWebpSize(length: Long) {
     // The encoded bytes and SkData coexist until decoding is done, including for tiny declared canvases.
     if (length > RASTER_BYTES || length > Runtime.getRuntime().maxMemory() / 4) fail(FileError.LIMIT)
 }

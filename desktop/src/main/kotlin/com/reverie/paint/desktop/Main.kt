@@ -369,7 +369,7 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
         }
         Modal.New -> Unit // Rendered as a page alongside home and painting.
         is Modal.SaveTemplate -> DesktopSaveTemplate(controller, dialog.dpi, dismiss)
-        is Modal.Size -> ResizeDialog(session.state.document, dialog.canvas, archiveCodec.limits, dismiss) {
+        is Modal.Size -> ResizeDialog(session.state, dialog.canvas, archiveCodec.limits, dismiss) {
             dismiss()
             session.resize(it)
         }

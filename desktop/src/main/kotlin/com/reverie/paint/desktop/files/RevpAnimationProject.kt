@@ -12,12 +12,9 @@ import com.reverie.paint.document.revpCompatible
 import java.io.File
 import java.util.zip.ZipFile
 
-/** Active devices alias one key per track. Editing keeps every other key resident as well. */
-internal fun RasterDocument.canEdit(timeline: RasterTimeline): Boolean {
-    val planes = planeCount + timeline.tracks.sumOf { it.frames.size - 1 }
-    return width.toLong() * height * planes <= Core.MAX_TOTAL_PIXELS &&
+internal fun RasterDocument.canEdit(timeline: RasterTimeline): Boolean =
+    archiveCodec.limits.fitsDocument(width, height, planeCount, selections.size, timeline) &&
         layers.all { it.node.revpCompatible && it.blendMode in Core.BLEND_MODES }
-}
 
 /**
  * Desktop snapshots must be the exact exposure at the saved playhead. An Android input can use

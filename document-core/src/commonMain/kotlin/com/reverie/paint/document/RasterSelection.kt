@@ -35,9 +35,7 @@ fun isSelectionLabel(value: String, maxLength: Int): Boolean {
 /** Byte masks have a separate pixel budget from ARGB layers. Validate before decoding any image. */
 internal fun RasterLimits.validateSelections(document: RasterDocument, androidImport: Boolean = false) {
     val selections = document.selections
-    if (selections.size > MAX_STORED_SELECTIONS ||
-        document.width.toLong() * document.height * selections.size > maxTotalPixels
-    ) fail(ProjectIssue.LIMIT)
+    if (!fitsSelections(document.width, document.height, selections.size)) fail(ProjectIssue.LIMIT)
     val ids = mutableSetOf<String>()
     for ((id, name, hostIndex) in selections) {
         if (hostIndex != null) {

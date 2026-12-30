@@ -113,7 +113,9 @@ class FlatImageReaderTest {
         val good = file.readBytes()
         rejects(file, good.copyOf(good.size - 1), FileError.DAMAGED)
         rejects(file, good.changed(18, Core.MAX_SIDE + 1), FileError.LIMIT)
-        rejects(file, good.changed(18, 8192).changed(30, 8192), FileError.LIMIT)
+        if (!archiveCodec.limits.fits(8192, 8192, 1)) {
+            rejects(file, good.changed(18, 8192).changed(30, 8192), FileError.LIMIT)
+        }
         rejects(file, good.changed(54, 5), FileError.FEATURES) // LZW
         rejects(file, good.changed(74, Int.MAX_VALUE), FileError.DAMAGED) // strip count
         rejects(file, good.changed(174, 1), FileError.FEATURES) // associated alpha
@@ -132,7 +134,9 @@ class FlatImageReaderTest {
         rejects(file, good.copyOf().also { it[15] = 'X'.code.toByte() }, FileError.FEATURES)
         rejects(file, good.changed(16, Int.MAX_VALUE), FileError.DAMAGED)
         rejects(file, good.changed(21, Core.MAX_SIDE), FileError.LIMIT)
-        rejects(file, good.changed(21, (8191 shl 14) or 8191), FileError.LIMIT)
+        if (!archiveCodec.limits.fits(8192, 8192, 1)) {
+            rejects(file, good.changed(21, (8191 shl 14) or 8191), FileError.LIMIT)
+        }
         rejects(file, good.changed(21, -1), FileError.DAMAGED)
         val partial = good.copyOf(128).changed(4, 120).changed(16, 108)
         rejects(file, partial, FileError.DAMAGED)

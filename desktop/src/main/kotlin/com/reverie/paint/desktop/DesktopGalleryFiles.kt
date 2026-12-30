@@ -4,7 +4,8 @@ package com.reverie.paint.desktop
 import com.reverie.paint.desktop.files.DesktopTimelapseStore
 import com.reverie.paint.desktop.files.DocumentFiles
 import com.reverie.paint.desktop.files.FileVersion
-import com.reverie.paint.desktop.files.checkFileSize
+import com.reverie.paint.desktop.files.checkDocumentSize
+import com.reverie.paint.desktop.files.copyDocumentTo
 import com.reverie.paint.studio.home.GalleryFileActions
 import com.reverie.paint.studio.home.GalleryFolderError
 import com.reverie.paint.studio.home.HomeArtwork
@@ -122,7 +123,7 @@ private fun HomeArtwork.source(): File {
     require(file.isAbsolute && file.extension.lowercase() in DocumentFiles.openExtensions)
     val info = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, NOFOLLOW_LINKS)
     require(info.isRegularFile && info.size() == fileSize && info.lastModifiedTime().toMillis() == modified)
-    checkFileSize(file)
+    checkDocumentSize(file)
     return file
 }
 
@@ -204,17 +205,7 @@ internal fun duplicateGalleryFile(
     var moved = false
     try {
         Files.newInputStream(source.toPath(), NOFOLLOW_LINKS).use { input ->
-            Files.newOutputStream(tmp).use { out ->
-                val buffer = ByteArray(64 * 1024)
-                var remaining = artwork.fileSize
-                while (remaining > 0L) {
-                    val count = input.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
-                    check(count > 0)
-                    out.write(buffer, 0, count)
-                    remaining -= count
-                }
-                check(input.read() == -1)
-            }
+            Files.newOutputStream(tmp).use { out -> input.copyDocumentTo(out, artwork.fileSize) }
         }
         version.checkCurrent()
         for (number in 1..999) {

@@ -12,6 +12,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.document.RasterLimits
+import com.reverie.paint.document.RasterTimeline
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
@@ -67,10 +68,19 @@ internal class ResizeOptions(
     val clips get() = canvas && ((width.toIntOrNull() ?: 0) < originalWidth ||
         (height.toIntOrNull() ?: 0) < originalHeight)
 
-    fun plan(limits: RasterLimits, layers: Int): Resize? {
+    fun plan(limits: RasterLimits, layers: Int): Resize? = plan(limits, layers, 0, null)
+
+    fun plan(
+        limits: RasterLimits, document: StudioDocument, selectionCount: Int, timeline: RasterTimeline?,
+    ): Resize? {
+        val planes = document.layers.size + document.layers.count { it.node.hasMask }
+        return plan(limits, planes, selectionCount, timeline)
+    }
+
+    private fun plan(limits: RasterLimits, planes: Int, selectionCount: Int, timeline: RasterTimeline?): Resize? {
         val w = width.toIntOrNull() ?: return null
         val h = height.toIntOrNull() ?: return null
-        if (!limits.fits(w, h, layers)) return null
+        if (!limits.fitsDocument(w, h, planes, selectionCount, timeline)) return null
         if (!canvas) return Resize.Image(w, h, nearest)
         return Resize.Canvas(w, h, (w - originalWidth) * horizontal / 2, (h - originalHeight) * vertical / 2)
     }
@@ -83,11 +93,24 @@ fun ResizeDialog(
     limits: RasterLimits,
     dismiss: () -> Unit,
     confirm: (Resize) -> Unit,
+) = ResizeDialogContent(document, canvas, limits, 0, null, dismiss, confirm)
+
+@Composable
+fun ResizeDialog(
+    state: StudioState, canvas: Boolean, limits: RasterLimits, dismiss: () -> Unit, confirm: (Resize) -> Unit,
+) = ResizeDialogContent(
+    state.document, canvas, limits, state.savedSelections.items.size, state.animation.timeline, dismiss, confirm,
+)
+
+@Composable
+private fun ResizeDialogContent(
+    document: StudioDocument, canvas: Boolean, limits: RasterLimits,
+    selectionCount: Int, timeline: RasterTimeline?, dismiss: () -> Unit, confirm: (Resize) -> Unit,
 ) {
     val options = remember(document.width, document.height, canvas) {
         ResizeOptions(document.width, document.height, canvas)
     }
-    val plan = options.plan(limits, document.layers.size)
+    val plan = options.plan(limits, document, selectionCount, timeline)
     val colors = RevoTheme.colors
     RevoDialogSurface(dismiss, maxWidth = 460.dp) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {

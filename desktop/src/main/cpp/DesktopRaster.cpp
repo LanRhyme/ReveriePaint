@@ -11,11 +11,33 @@
 
 namespace reverie::desktop {
 
+namespace {
+// Set once during JVM class initialization, before any engine or preview can run.
+PixelLimits pixelLimits{};
+}
+
+bool configurePixelLimits(const PixelLimits &limits)
+{
+    if (limits[0] <= 0 || limits[0] > 512 * 1024 * 1024) return false;
+    for (int count = 1; count <= MaxLayers; ++count) {
+        const int pixels = limits[count];
+        if (pixels < 0 || pixels > MaxSide * MaxSide || pixels > limits[count - 1] ||
+            pixels > limits[0] / count) return false;
+    }
+    if (pixelLimits[0]) return pixelLimits == limits;
+    pixelLimits = limits;
+    return true;
+}
+
+int totalPixelLimit()
+{
+    return pixelLimits[0];
+}
+
 bool validDimensions(int width, int height, int count)
 {
     return width > 0 && width <= MaxSide && height > 0 && height <= MaxSide &&
-           count > 0 && count <= MaxLayers && width * height <= MaxPixels &&
-           width * height <= MaxTotalPixels / count;
+           count > 0 && count <= MaxLayers && width * height <= pixelLimits[count];
 }
 
 #ifndef REVERIE_KRITA

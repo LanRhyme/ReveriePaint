@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.desktop.core.desktopRasterLimits
 import com.reverie.paint.desktop.files.DocumentFiles
 import com.reverie.paint.desktop.files.readRecentPreview
 import com.reverie.paint.studio.Command
@@ -385,8 +386,4 @@ internal fun CreateProjectPage(controller: DesktopController) {
     )
 }
 
-internal fun maxCanvasLayers(width: Int, height: Int): Int {
-    val pixels = width.toLong() * height
-    if (width !in 1..8192 || height !in 1..8192 || pixels > 16_777_216) return 0
-    return minOf(128, (67_108_864 / pixels).toInt())
-}
+internal fun maxCanvasLayers(width: Int, height: Int): Int = desktopRasterLimits.planeLimit(width, height)

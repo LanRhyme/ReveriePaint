@@ -32,7 +32,7 @@ private class CreateAxis(val text: String, val unit: CanvasUnit, val dpi: Int) {
 }
 
 @Stable
-internal class CreateOptions {
+internal class CreateOptions(private val maxLayers: (Int, Int) -> Int) {
     var unit by mutableStateOf(CanvasUnit.PX)
         private set
     private var density by mutableIntStateOf(300)
@@ -58,10 +58,12 @@ internal class CreateOptions {
     val problem: CreateProblem? get() {
         if (dpi == null) return CreateProblem.Density
         val dimensions = dimensions ?: return CreateProblem.Dimensions
-        return if (dimensions.valid()) null else CreateProblem.Pixels
+        return if (fits(dimensions)) null else CreateProblem.Pixels
     }
 
-    val area get() = dimensions?.takeIf { it.valid() }
+    private fun fits(area: CanvasArea) = area.valid() && maxLayers(area.width, area.height) > 0
+
+    val area get() = dimensions?.takeIf(::fits)
 
     fun editWidth(text: String) {
         if (text == width) return

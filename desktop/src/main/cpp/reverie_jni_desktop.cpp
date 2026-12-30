@@ -555,6 +555,17 @@ DesktopRaster &reverie::desktop::desktopEngine() { return g_core; }
 
 extern "C" {
 
+JNIEXPORT jboolean BRIDGE(configurePixelLimits)(JNIEnv *env, jobject, jintArray values)
+{
+    PixelLimits limits;
+    if (!values || env->GetArrayLength(values) != static_cast<jsize>(limits.size())) return JNI_FALSE;
+    jint entries[MaxLayers + 1];
+    env->GetIntArrayRegion(values, 0, MaxLayers + 1, entries);
+    if (env->ExceptionCheck()) return JNI_FALSE;
+    std::copy_n(entries, limits.size(), limits.begin());
+    return configurePixelLimits(limits);
+}
+
 JNIEXPORT jboolean BRIDGE(create)(JNIEnv *env, jobject, jint w, jint h, jint color, jstring layer, jstring base)
 {
     return edit([&] {
@@ -635,7 +646,7 @@ JNIEXPORT jboolean BRIDGE(uploadLayersWithHosts)(JNIEnv *env, jobject, jint w, j
             PatternTile pattern;
             if (kind == LayerKind::Pattern) {
                 pattern = importPattern(env, plane, int(Pixel(args[i]) >> 16), args[i] & 0xffff);
-                if (!pattern || (patternPixels += int(pattern->size())) > MaxPixels) return false;
+                if (!pattern || (patternPixels += int(pattern->size())) > MaxPatternPixels) return false;
             } else if (kind == LayerKind::Paint || kind == LayerKind::PaintedFill) {
                 image = importArgb(env, plane, w, h);
                 if (!image) return false;
