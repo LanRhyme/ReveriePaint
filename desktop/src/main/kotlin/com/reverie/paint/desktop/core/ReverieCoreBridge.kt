@@ -903,6 +903,9 @@ object ReverieCoreBridge {
     /** Sample the active drawing over its optional paper, excluding onion skins. */
     external fun pickFrame(x: Int, y: Int, background: Int): Int
 
+    /** Sample the stable solo target, which need not be the current edit target. */
+    external fun pickSolo(x: Int, y: Int, index: Int, mode: Int): Int
+
     /** File transfers use straight ARGB, one entry per document pixel. */
     external fun readLayer(index: Int, argb: IntArray, mask: Boolean = false): Boolean
     external fun render(argb: IntArray): Boolean
@@ -932,7 +935,8 @@ object ReverieCoreBridge {
     /**
      * Same transfer contract as beginRenderTiles. Draw paper (-1 or 0), then up to 20 ghosts
      * (layer index, ARGB tint with decay opacity), then the active layer including a live stroke.
-     * Tint strength is a percentage. Switching projections invalidates the whole display.
+     * For solo views, active identifies the target, background is a FrameProjection.SOLO_*
+     * mode, tint is zero and ghosts are empty. Switching projections invalidates the display.
      */
     external fun beginFrameTiles(
         outRects: IntArray, forceFull: Boolean, active: Int, background: Int, tint: Int, ghosts: IntArray,

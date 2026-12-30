@@ -9,4 +9,8 @@
     <string name="layer_solo">独显中</string>
     <string name="layer_tag_fill_prefix">填充 · </string>
     <string name="layer_thumbnail">图层缩略图</string>
+    <string name="category_general">常规</string>
+    <string name="action_cancel_all_effects">全都不要了</string>
+    <string name="layer_solo_mask">独显蒙版</string>
+    <string name="layer_solo_exit">退出独显</string>
 </resources>

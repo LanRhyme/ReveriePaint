@@ -181,6 +181,7 @@ struct Layer {
     static unsigned coverage(Pixel p) {
         return PixelAlpha::maskValueFromQColor((p >> 16) & 255, (p >> 8) & 255, p & 255, p >> 24);
     }
+    static Pixel maskGray(Pixel p) { return 0xff000000u | (coverage(p) * 0x010101u); }
     static Pixel masked(Pixel paint, Pixel p) {
         const unsigned alpha = ((paint >> 24) * coverage(p) + 127) / 255;
         return alpha ? (paint & 0xffffffu) | (alpha << 24) : 0;
@@ -245,6 +246,8 @@ struct Document {
 // A cache key for a display projection, never part of Document or History.
 struct FrameView {
     static constexpr int MaxGhosts = 20;
+    // Background values below -1 select a display-only solo view, never an animation frame.
+    static constexpr int Solo = -2, Raw = -3, Mask = -4;
     int active = -1;
     int background = -1;
     int tint = 0;
@@ -263,7 +266,9 @@ struct FrameView {
         draw(active, nullptr);
     }
 
+    bool soloStack() const { return background == Solo || background == Raw; }
     bool valid(const Document &doc) const;
+    Document soloDocument(const Document &doc) const;
     bool operator==(const FrameView &other) const;
 };
 
@@ -297,6 +302,7 @@ using TransformSources = std::array<const Raster *, MaxLayers>;
 struct LayerArea {
     DirtyRect rect;
     double scale = 1;
+    std::optional<Document> solo; // One set of descriptors per sampled preview, shared across rows.
     std::vector<Pixel> pixels, scratch;
     std::array<std::vector<Pixel>, MaxDepth> groups;
     std::array<std::vector<Pixel>, MaxDepth + 1> clips;
@@ -555,6 +561,7 @@ public:
     bool commitFillPreview();
     bool cancelFillPreview();
     Pixel pickFrame(int x, int y, int background) const;
+    Pixel pickSolo(int x, int y, int index, int mode);
     const Pixel *render();
     bool renderAnimationRow(int index, int background, int width, int height, int y, Pixel *out) const;
     const uint8_t *renderFrame();
@@ -803,6 +810,7 @@ private:
     DirtyRectList m_dirty; // pending recomposition
     DirtyRectList m_damage; // recomposited pixels not yet consumed by the tile publisher
     std::optional<FrameView> m_projection;
+    std::optional<Document> m_solo; // Shares the source devices across incremental stroke updates.
     LayerArea m_filterArea;
     void projectArea(const Document &doc, DirtyRect rect, LayerArea &area, bool skipPaper = false);
     void projectArea(const Document &doc, DirtyRect rect, bool skipPaper = false)

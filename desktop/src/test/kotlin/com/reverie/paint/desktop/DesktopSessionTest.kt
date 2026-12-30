@@ -2985,6 +2985,78 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun soloKeepsItsGroupWhileEditingOtherRowsAndExportStillUsesAllLayers() {
+        createFilterLayers()
+        edit { layer(LayerEdit.Branches(1, listOf(0, 1), NodeAction.Group, name = "Pair")) }
+        val group = state.document.layers[2]
+        val history = undoCount()
+        event { session.runLayerRowAction(group.id, LayerRowAction.Solo) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(group.id, state.flipbook.display.solo?.id)
+        assertFilterDots(Color.Red, Color.Green, Color.Transparent)
+        edit { layer(LayerEdit.Select(3)) }
+        assertEquals(3, state.document.active)
+        assertFalse(state.canUseLayerComps())
+        assertFilterDots(Color.Red, Color.Green, Color.Transparent)
+        val png = directory.resolve("solo.png")
+        event { session.save(png, export = true) }
+        waitForIo()
+        assertNull(session.error)
+        val image = ImageIO.read(png)
+        assertEquals(Color.Blue.toArgb(), image.getRGB(30, 8))
+        assertFilterDots(Color.Red, Color.Green, Color.Transparent)
+        event { session.command(Command.SoloLayer) }
+        waitForIo()
+        assertFilterDots(Color.Transparent, Color.Transparent, Color.Blue)
+        assertEquals(history, undoCount())
+        event { session.command(Command.SoloLayer) }
+        waitForIo()
+        assertEquals(FrameMode.ALL, state.flipbook.display.mode)
+        assertNull(state.flipbook.display.solo)
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
+    }
+
+    @Test
+    fun soloDistinguishesMaskFromItsHostAndExitsWhenThePlaneDisappears() {
+        createFilterLayers()
+        edit { layer(LayerEdit.Node(2, NodeAction.AddMask)) }
+        event { session.command(Command.SoloLayer) }
+        waitForIo()
+        assertNull(session.error)
+        assertTrue(assertNotNull(state.flipbook.display.solo).mask)
+        assertFilterDots(Color.White, Color.White, Color.White)
+        edit {
+            state.color = Color.Black
+            down(30f, 8f, 1f, StudioTool.Brush)
+            up()
+        }
+        assertFilterDots(Color.White, Color.White, Color.Black)
+        edit { layer(LayerEdit.Select(2)) }
+        assertFilterDots(Color.White, Color.White, Color.Black)
+        event { session.command(Command.SoloLayer) }
+        waitForIo()
+        val view = state.flipbook.display
+        val host = assertNotNull(view.solo)
+        assertFalse(host.mask)
+        assertFilterDots(Color.Transparent, Color.Transparent, Color.Transparent)
+        event { session.showFrames(view.copy(solo = host.copy(raw = true))) }
+        waitForIo()
+        assertFilterDots(Color.Transparent, Color.Transparent, Color.Blue)
+        edit { layer(LayerEdit.Node(2, NodeAction.SelectMask)) }
+        event { session.command(Command.SoloLayer) }
+        waitForIo()
+        assertFilterDots(Color.White, Color.White, Color.Black)
+        edit { layer(LayerEdit.Node(2, NodeAction.RemoveMask)) }
+        assertNull(state.flipbook.display.solo)
+        assertEquals(FrameMode.ALL, state.flipbook.display.mode)
+        assertFilterDots(Color.Red, Color.Green, Color.Blue)
+        edit { command(Command.Undo) }
+        assertNull(state.flipbook.display.solo)
+        assertFilterDots(Color.Red, Color.Green, Color.Transparent)
+    }
+
+    @Test
     fun layerRowActionsTargetTheTouchedLayerAndSoloDoesNotChangeLayerVisibility() {
         fun action(id: Long, action: LayerRowAction) {
             event { session.runLayerRowAction(id, action) }

@@ -72,6 +72,8 @@ internal fun StudioLayerPanel(
     val current = doc.current ?: return
     val list = rememberLazyListState()
     var collapsed by remember { mutableStateOf(emptySet<Long>()) }
+    val solo = state.flipbook.display.solo
+    val retained = remember(doc.layers, solo) { solo?.let(doc::soloRows) }
     val rows = remember(doc.layers, collapsed) { doc.visibleRows(collapsed) }
     val groupName = doc.defaultGroupName()
     val above = current.node.group && current.id in collapsed
@@ -272,6 +274,12 @@ internal fun StudioLayerPanel(
                     useInherit = state.layerHeaderInheritAlpha,
                     canDeleteBatch = !state.busy && doc.canDeleteSelection(batch),
                     merge = { execute(Command.MergeDown) },
+                    maskAction = if (host) null else ({
+                        PaintingLayerButton(
+                            painterResource(Res.drawable.ic_solo), stringResource(Res.string.layer_solo_mask),
+                            state.available(Command.SoloLayer), solo?.id == current.id && solo.mask,
+                        ) { execute(Command.SoloLayer) }
+                    }),
                     toggleLock = { onEdit(current.toggleTargetLock(active)) },
                     toggleLockAlpha = { onEdit(LayerEdit.AlphaLock(active, !current.alphaLocked)) },
                     toggleClip = { onEdit(doc.toggleAlpha(active, LayerAlpha.Clip)) },
@@ -312,7 +320,8 @@ internal fun StudioLayerPanel(
                                 else onEdit(LayerEdit.Node(index, NodeAction.SelectMask))
                             },
                             rowHeight = state.appearance.layerHeight,
-                            solo = doc.soloed(index, state.flipbook.display),
+                            solo = solo?.id == id,
+                            dimmed = retained != null && index !in retained,
                             dragging = drag?.contains(index) == true,
                             marked = index in batch,
                             onClick = {
@@ -402,7 +411,9 @@ private fun LayerOptions(
             dismiss = { open = false },
             canInsert = canInsert,
             canImport = state.available(Command.ImportLayer),
-            compositions = if (batch.isEmpty() && !layer.node.maskSelected) ({ showComps = true }) else null,
+            compositions = if (batch.isEmpty() && !layer.node.maskSelected && state.canUseLayerComps()) {
+                { showComps = true }
+            } else null,
             addFill = { edit(LayerEdit.Node(index, addFill, ink, name)) },
             addFilter = openFilters,
             addMask = if (unlocked && layer.supportsTransparencyMask && !layer.node.hasMask) ({
@@ -540,7 +551,7 @@ private fun StudioLayerRow(
     row: LayerTreeRow, collapsed: Boolean, onCollapse: () -> Unit,
     visible: Boolean, dragging: Boolean, target: LayerDragTarget?, onRename: () -> Unit, solo: Boolean,
     marked: Boolean, onClick: () -> Unit, onBlend: () -> Unit, onMask: () -> Unit,
-    rowHeight: Int,
+    rowHeight: Int, dimmed: Boolean,
 ) {
     val colors = RevoTheme.colors
     val inside = target?.placement == LayerDropPlacement.INSIDE && target.anchorIndex == index
@@ -551,7 +562,7 @@ private fun StudioLayerRow(
     )
     val border = if (layer.colorLabel in 1..8) layerLabelColor(layer.colorLabel) else colors.accent
     Box(
-        Modifier.fillMaxWidth().height(rowHeight.dp).alpha(if (dragging) .35f else 1f)
+        Modifier.fillMaxWidth().height(rowHeight.dp).alpha(if (dragging || dimmed) .35f else 1f)
             .then(if (inside) Modifier.border(2.dp, border) else Modifier)
             .clickable(enabled = enabled, onClick = onClick),
     ) {
@@ -781,6 +792,11 @@ private fun StudioLayerDetails(
         if (layer.node.maskSelected) {
             val visible = layer.node.maskEnabled == true
             val editable = enabled && doc.canModifySelectedMask(index)
+            val solo = state.flipbook.display.solo
+            PaintingLayerToggle(
+                painterResource(Res.drawable.ic_solo), stringResource(Res.string.layer_solo_mask),
+                solo?.id == layer.id && solo.mask, index == doc.active && state.available(Command.SoloLayer),
+            ) { execute(Command.SoloLayer) }
             LayerOpacityDetails(state, layer, index, edit, enabled && doc.canEditMaskOpacity(index))
             PaintingMaskOperations(
                 visible = visible,

@@ -687,7 +687,8 @@ internal class DesktopSession(
         workerRevision = info.revision
         if (!doc.modified && checkpointVersion != null) clearRecovery()
         val checkpointIsCurrent = version == checkpointVersion
-        val view = if (reset) display.settings.copy(mode = FrameMode.ALL) else display.settings
+        val view = if (reset) display.settings.copy(mode = FrameMode.ALL, solo = null)
+            else display.settings.normalized(doc)
         val tiles = display.update(doc, view, reset)
         publish {
             if (reset) {
@@ -697,8 +698,8 @@ internal class DesktopSession(
                 state.measure.clear()
                 state.viewport.reset()
                 state.resetReferenceWindow()
-                state.flipbook.display = view
             }
+            state.flipbook.display = view
             if (tiles != null) frames.present(tiles)
             state.layerOpacity.cancel()
             opacity.clear()
@@ -911,10 +912,12 @@ internal class DesktopSession(
 
     // Apply display-only changes without touching the revision, undo stack or drawing clock.
     fun showFrames(view: FrameDisplay, done: () -> Unit = {}) = submit(true) {
-        val tiles = display.update(checkNotNull(workerDocument), view)
+        val doc = checkNotNull(workerDocument)
+        val next = view.normalized(doc)
+        val tiles = display.update(doc, next)
         publish {
             if (tiles != null) frames.present(tiles)
-            state.flipbook.display = view
+            state.flipbook.display = next
             state.busy = false
             done()
         }

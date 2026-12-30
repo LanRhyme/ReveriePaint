@@ -65,7 +65,7 @@ class StudioLayerTreeTest {
         assertTrue(paper.canSolo(1, FrameDisplay()))
         assertFalse(paper.canSolo(1, FrameDisplay(pin = true)))
         assertFalse(single.canSolo(0, FrameDisplay(mode = FrameMode.ONION)))
-        assertFalse(doc.canSolo(1, FrameDisplay()))
+        assertTrue(doc.canSolo(1, FrameDisplay()))
         assertFalse(single.canSolo(99, FrameDisplay()))
     }
 

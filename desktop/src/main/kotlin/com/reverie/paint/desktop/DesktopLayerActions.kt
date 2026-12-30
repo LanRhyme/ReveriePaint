@@ -2,7 +2,6 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.studio.Command
-import com.reverie.paint.studio.FrameMode
 import com.reverie.paint.studio.LayerEdit
 import com.reverie.paint.studio.LayerRowAction
 import com.reverie.paint.studio.canClearFromDrawer
@@ -41,8 +40,7 @@ internal fun DesktopSession.runLayerRowAction(id: Long, action: LayerRowAction) 
         when {
             action == LayerRowAction.Duplicate && state.available(Command.Duplicate) -> command(Command.Duplicate)
             action == LayerRowAction.Solo && state.flipbook.display == view && current.canSolo(index, view) -> {
-                val mode = if (wasCurrent && view.mode == FrameMode.CURRENT) FrameMode.ALL else FrameMode.CURRENT
-                if (mode != view.mode) showFrames(view.copy(mode = mode))
+                showFrames(view.toggleSolo(current, index))
             }
         }
     }

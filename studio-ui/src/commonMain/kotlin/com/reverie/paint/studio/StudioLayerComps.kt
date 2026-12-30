@@ -40,8 +40,12 @@ sealed interface CompEdit {
     data class Apply(val comp: LayerComp) : CompEdit
 }
 
-fun StudioState.canUseLayerComps(): Boolean =
-    available(Command.PickLayer) && !layerOpacity.dragging && !document.soloed(document.active, flipbook.display)
+fun StudioState.canUseLayerComps(): Boolean {
+    val display = flipbook.display
+    if (!available(Command.PickLayer) || layerOpacity.dragging || display.solo != null) return false
+    // Preserve the existing rule for an unpinned single-frame preview.
+    return display.mode != FrameMode.CURRENT || display.pin || display.projection(document) == null
+}
 
 private const val COMP_NAME_LENGTH = 60
 

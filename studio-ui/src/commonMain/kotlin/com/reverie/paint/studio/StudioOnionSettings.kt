@@ -21,7 +21,7 @@ internal fun FrameModePicker(display: FrameDisplay, onDisplay: (FrameDisplay) ->
     val labels = listOf(Res.string.frame_all, Res.string.frame_current, Res.string.onion)
     RevoSegmentedBar(
         labels.map { stringResource(it) }, display.mode.ordinal,
-        { onDisplay(display.copy(mode = FrameMode.entries[it])) }, Modifier.width(288.dp),
+        { onDisplay(display.copy(mode = FrameMode.entries[it], solo = null)) }, Modifier.width(288.dp),
     )
 }
 

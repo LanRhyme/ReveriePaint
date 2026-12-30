@@ -83,10 +83,11 @@ internal fun StudioTimeline(
             ActionIcon(Icons.Rounded.Tune, stringResource(Command.OnionSettings.title), !state.busy) {
                 execute(Command.OnionSettings)
             }
-            if (canPin(doc)) PinBackground(options.pin) { onDisplay(options.display.copy(pin = it)) }
+            if (canPin(doc)) PinBackground(options.pin) { onDisplay(options.display.copy(pin = it, solo = null)) }
             Text(stringResource(Res.string.flipbook_fps, options.fps), color = colors.text, fontSize = 13.sp)
         }
         val hint = when {
+            options.display.solo != null -> Res.string.layer_solo
             !sequence.playable -> Res.string.flipbook_empty
             options.display.mode == FrameMode.ALL -> Res.string.flipbook_help
             doc.active !in sequence.layers -> Res.string.frame_suspended
@@ -105,7 +106,9 @@ internal fun StudioTimeline(
                 Column(
                     Modifier.width(96.dp).clip(RevoTheme.current.cardShape)
                         .background(if (selected) colors.accent.copy(.18f) else colors.panelHi)
-                        .clickable(enabled = !state.busy) { onLayer(LayerEdit.Select(index)) }.padding(4.dp),
+                        .clickable(enabled = !state.busy && options.display.solo == null) {
+                            onLayer(LayerEdit.Select(index))
+                        }.padding(4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(Modifier.size(52.dp).background(rememberChecker())) {

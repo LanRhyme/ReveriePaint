@@ -48,5 +48,9 @@ internal class DesktopFrameProjection(private val plan: FrameProjection) {
     fun previewOpacity(rects: IntArray, change: LayerEdit.Opacity) =
         Core.beginOpacityTiles(rects, change.index, change.value, plan.active, plan.background, plan.tint, packed)
 
-    fun pick(x: Int, y: Int) = Core.pickFrame(x, y, plan.background)
+    fun pick(x: Int, y: Int) = when (plan.background) {
+        FrameProjection.SOLO_LAYER, FrameProjection.SOLO_RAW, FrameProjection.SOLO_MASK ->
+            Core.pickSolo(x, y, plan.active, plan.background)
+        else -> Core.pickFrame(x, y, plan.background)
+    }
 }

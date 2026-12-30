@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,6 +38,8 @@ fun StudioQuickLayers(state: StudioState, onCommand: (Command) -> Unit, onLayerE
         StudioLayerPanel(state, onCommand, onLayerEdit, closeQuickDetails = if (details) ({ details = false }) else null)
         return
     }
+    val solo = state.flipbook.display.solo
+    val retained = remember(document.layers, solo) { solo?.let(document::soloRows) }
     val list = rememberLazyListState()
     val colors = RevoTheme.colors
     LaunchedEffect(document.active, document.layers.size) {
@@ -99,7 +102,9 @@ fun StudioQuickLayers(state: StudioState, onCommand: (Command) -> Unit, onLayerE
                     val tint = if (labeled) {
                         Modifier.background(layerRowBackground(layer.colorLabel, colors.accent, selected))
                     } else Modifier
-                    Row(Modifier.fillMaxWidth().then(tint), verticalAlignment = Alignment.CenterVertically) {
+                    val alpha = if (retained != null && i !in retained) .35f else 1f
+                    val row = Modifier.fillMaxWidth().alpha(alpha).then(tint)
+                    Row(row, verticalAlignment = Alignment.CenterVertically) {
                         ActionIcon(
                             if (layer.visible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                             stringResource(if (layer.visible) Res.string.layer_hidden else Res.string.layer_visible),

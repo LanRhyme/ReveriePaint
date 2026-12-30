@@ -21,12 +21,18 @@ bool DesktopRaster::renderPreviewRow(LayerArea &area, int width, int height, int
 
 // Sample before compositing. This path never calls refresh() or consumes pending canvas damage.
 template<int MaxSide, class Select, class Adjust>
-bool DesktopRaster::renderLayerPreviewRow(LayerArea &area, const Document &doc, int width, int height, int y,
+bool DesktopRaster::renderLayerPreviewRow(LayerArea &area, const Document &sourceDoc, int width, int height, int y,
                                           uint8_t *out, bool wholeLayers, Select select, Adjust adjust,
                                           const FrameView *frame) const
 {
     if (!out || width < 1 || width > MaxSide ||
         height < 1 || height > MaxSide || y < 0 || y >= height) return false;
+    if (frame && frame->soloStack()) {
+        if (!y) area.solo = frame->soloDocument(sourceDoc);
+        if (!area.solo) return false;
+        frame = nullptr; // Project the filtered stack with all its retained groups and effects.
+    }
+    const auto &doc = area.solo ? *area.solo : sourceDoc;
     const auto sourceRow = [&](int line) { return (2 * line + 1) * doc.height / (2 * height); };
     int cols[MaxSide];
     Pixel pixels[MaxSide]{};
@@ -71,7 +77,15 @@ bool DesktopRaster::renderLayerPreviewRow(LayerArea &area, const Document &doc, 
         }
     };
     const Pixel *line = pixels;
-    if (frame && !wholeLayers) {
+    if (frame && frame->background == FrameView::Mask) {
+        const auto &host = doc.layers[frame->active];
+        const bool active = host.maskSelected && select(frame->active);
+        const int row = sourceRow(y);
+        for (int x = 0; x < width; ++x) {
+            const Pixel p = host.mask->pixel(cols[x], row);
+            pixels[x] = Layer::maskGray(active ? adjust(p, cols[x], row) : p);
+        }
+    } else if (frame && !wholeLayers) {
         frame->visit([&](int index, const Pixel *tint) { draw(index, pixels, sourceRow(y), tint); });
     } else if (doc.filterMargin || wholeLayers) {
         // Compute the sampled projection once per request, not once per row. Tone and transform

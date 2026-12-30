@@ -1762,6 +1762,15 @@ JNIEXPORT jint BRIDGE(pickFrame)(JNIEnv *, jobject, jint x, jint y, jint backgro
     return jint(g_core.pickFrame(x, y, background));
 }
 
+JNIEXPORT jint BRIDGE(pickSolo)(JNIEnv *, jobject, jint x, jint y, jint index, jint mode)
+{
+    try {
+        return jint(g_core.pickSolo(x, y, index, mode));
+    } catch (...) {
+        return 0;
+    }
+}
+
 JNIEXPORT jboolean BRIDGE(readLayer)(JNIEnv *env, jobject, jint index, jintArray pixels, jboolean mask)
 {
     const auto &doc = g_core.document();

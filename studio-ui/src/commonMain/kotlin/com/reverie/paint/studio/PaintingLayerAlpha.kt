@@ -35,8 +35,9 @@ fun PaintingLayerPropertyButtons(
     accent: Color = RevoTheme.colors.accent,
     icon: Color = RevoTheme.colors.icon,
     subText: Color = RevoTheme.colors.subText,
+    maskAction: (@Composable () -> Unit)? = null,
 ) {
-    PaintingLayerButton(
+    if (maskAction != null) maskAction() else PaintingLayerButton(
         painterResource(Res.drawable.ic_merge_down), stringResource(Res.string.layer_op_merge_down),
         canMerge, false, accent, icon, subText, merge,
     )

@@ -28,8 +28,27 @@ data class FrameDisplay(
     val mode: FrameMode = FrameMode.ALL,
     val pin: Boolean = false,
     val onion: OnionSettings = OnionSettings(),
+    val solo: LayerSolo? = null,
 ) {
+    fun normalized(document: StudioDocument): FrameDisplay {
+        val target = solo ?: return this
+        if (mode != FrameMode.CURRENT || pin) return copy(solo = null)
+        return if (document.soloIndex(target) != null) this else copy(mode = FrameMode.ALL, solo = null)
+    }
+
+    fun toggleSolo(document: StudioDocument, index: Int): FrameDisplay {
+        if (!document.canSolo(index, this)) return normalized(document)
+        val layer = document.layers[index]
+        val target = LayerSolo(layer.id, mask = layer.node.maskSelected)
+        return if (mode == FrameMode.CURRENT && solo?.copy(raw = false) == target) {
+            copy(mode = FrameMode.ALL, solo = null)
+        } else {
+            copy(mode = FrameMode.CURRENT, solo = target)
+        }
+    }
+
     fun destination(document: StudioDocument, command: Command): Int? {
+        if (solo != null) return null
         val frames = FrameSequence.from(document, pin).layers
         return when (command) {
             Command.FirstFrame -> frames.firstOrNull()
@@ -42,6 +61,15 @@ data class FrameDisplay(
 
     fun projection(document: StudioDocument): FrameProjection? {
         if (mode == FrameMode.ALL) return null
+        if (solo != null && mode == FrameMode.CURRENT && !pin) {
+            val index = document.soloIndex(solo) ?: return null
+            val background = when {
+                solo.mask -> FrameProjection.SOLO_MASK
+                solo.raw -> FrameProjection.SOLO_RAW
+                else -> FrameProjection.SOLO_LAYER
+            }
+            return FrameProjection(index, background, 0, emptyList())
+        }
         val sequence = FrameSequence.from(document, pin)
         val active = document.active
         if (active !in sequence.layers) return null
@@ -60,5 +88,13 @@ data class FrameDisplay(
     }
 }
 
-data class FrameProjection(val active: Int, val background: Int, val tint: Int, val ghosts: List<OnionFrame>)
+data class FrameProjection(val active: Int, val background: Int, val tint: Int, val ghosts: List<OnionFrame>) {
+    // Desktop uses these background codes to distinguish tree projection from a flipbook frame.
+    companion object {
+        const val SOLO_LAYER = -2
+        const val SOLO_RAW = -3
+        const val SOLO_MASK = -4
+    }
+}
+
 data class OnionFrame(val layer: Int, val opacity: Int)

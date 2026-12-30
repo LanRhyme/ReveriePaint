@@ -8,4 +8,8 @@
     <string name="layer_solo">Solo</string>
     <string name="layer_tag_fill_prefix">Fill · </string>
     <string name="layer_thumbnail">Layer Thumbnail</string>
+    <string name="category_general">General</string>
+    <string name="action_cancel_all_effects">Cancel All Effects</string>
+    <string name="layer_solo_mask">Solo Mask</string>
+    <string name="layer_solo_exit">Exit Solo</string>
 </resources>

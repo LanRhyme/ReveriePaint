@@ -355,7 +355,7 @@ private fun DesktopController.finishCreating(options: CanvasCreationOptions) {
     if (!options.animation) return
     // Only an opaque new document has a separate paper layer. Never pin the first drawing.
     val pin = !options.transparent && state.document.layers.size > 1
-    session.showFrames(state.flipbook.display.copy(mode = FrameMode.CURRENT, pin = pin)) {
+    session.showFrames(state.flipbook.display.copy(mode = FrameMode.CURRENT, pin = pin, solo = null)) {
         state.showPanel(DockItem.TIMELINE)
     }
 }

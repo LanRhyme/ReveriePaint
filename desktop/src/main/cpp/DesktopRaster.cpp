@@ -271,6 +271,7 @@ void DesktopRaster::clearDocument()
     m_brushFlow = 1;
     m_current = {};
     m_projection = {};
+    m_solo.reset();
     resetUndoHistory();
     m_dirty = {};
     m_damage = {};
@@ -848,7 +849,9 @@ void DesktopRaster::compositeLayer(const Layer &layer, int left, int right, int 
     const Raster *source = layer.image.get();
     const Raster *mask = layer.maskEnabled ? layer.mask.get() : nullptr;
     const auto &active = m_current.layers[m_current.active];
-    bool live = painting() && (layer.id == active.id || (!active.maskSelected && layer.sourceId == active.id));
+    // A raw solo view ignores the mask even during a brush, fill or warp preview on that mask.
+    bool live = painting() && (!layer.maskSelected || mask) &&
+        (layer.id == active.id || (!active.maskSelected && layer.sourceId == active.id));
     if (live && m_preview) {
         (layer.maskSelected ? mask : source) = m_preview.get();
         live = false;
@@ -915,13 +918,31 @@ bool DesktopRaster::usesGraph(const Document &doc)
 }
 #endif
 
-void DesktopRaster::refresh(const Document &doc, const FrameView &view)
+void DesktopRaster::refresh(const Document &source, const FrameView &view)
 {
     // A view change (including a full-document export) invalidates the previous projection.
     // Within one view the ordinary damage list still limits live strokes to the touched pixels.
     if (!m_projection || !(view == *m_projection)) {
         markFull();
+        m_solo.reset();
         m_projection = view;
+    }
+    // Selecting another device does not change the revision. A subsequent live stroke
+    // must still go to the new target, independently of which layer is soloed.
+    if (view.soloStack() && (!m_solo || m_solo->revision != source.revision || m_solo->active != source.active ||
+        m_solo->layers[source.active].maskSelected != source.layers[source.active].maskSelected)) {
+        m_solo = view.soloDocument(source);
+    }
+    const auto &doc = m_solo ? *m_solo : source;
+    const bool stack = view.active < 0 || view.soloStack();
+    std::optional<Layer> maskPlane;
+    if (view.background == FrameView::Mask) {
+        // Treat mask pixels as a standalone plane so strokes follow the normal preview path.
+        // Only a stroke on this mask is allowed to affect its isolated display.
+        const auto &host = doc.layers[view.active];
+        maskPlane.emplace();
+        maskPlane->image = host.mask;
+        if (host.maskSelected) maskPlane->id = host.id;
     }
     // Frame isolation, onion skins and uncommitted strokes use the same devices
     // but have their own transient projection, independent of the image graph.
@@ -940,7 +961,7 @@ void DesktopRaster::refresh(const Document &doc, const FrameView &view)
 #endif
     // A stroke changes output on both sides of the touched rectangle. Expand once more to
     // supply every kernel with the source halo it needs. Publish only the inner rectangle.
-    const int margin = view.active < 0 ? doc.filterMargin : 0;
+    const int margin = stack ? doc.filterMargin : 0;
     if (!margin && !m_filterArea.pixels.empty()) m_filterArea = {};
     const auto expand = [&](DirtyRect r) {
         const int x = std::max(0, r.x - margin), y = std::max(0, r.y - margin);
@@ -965,7 +986,10 @@ void DesktopRaster::refresh(const Document &doc, const FrameView &view)
                 const auto &area = m_filterArea.rect;
                 const int src = (y - area.y) * area.w + rect.x - area.x;
                 std::copy_n(m_filterArea.pixels.data() + src, rect.w, out);
-            } else if (!useGraph && view.active < 0) {
+            } else if (maskPlane) {
+                compositeLayer(*maskPlane, rect.x, right, y, out);
+                std::transform(out, out + rect.w, out, Layer::maskGray);
+            } else if (!useGraph && stack) {
                 const int stride = (doc.hasGroups || doc.hasClips || doc.hasAdjustments)
                     ? Raster::Side : rect.w;
                 for (int x = rect.x; x < right; x += stride) {
@@ -1031,6 +1055,7 @@ void DesktopRaster::refreshFilterTiles(const Document &preview, const FrameView 
     m_projection.reset();
     refreshPreview(preview, view);
     m_projection.reset();
+    m_solo.reset();
     m_damage.count = 0;
 }
 
@@ -1071,6 +1096,14 @@ DirtyRectList DesktopRaster::beginRenderTiles(bool forceFull, const FrameView &v
 Pixel DesktopRaster::pick(int x, int y)
 {
     return inside(x, y) ? render()[y * m_current.width + x] : 0;
+}
+
+Pixel DesktopRaster::pickSolo(int x, int y, int index, int mode)
+{
+    const FrameView view{index, mode};
+    if (!inside(x, y) || mode >= -1 || !view.valid(m_current)) return 0;
+    refresh(m_current, view);
+    return m_composite[y * m_current.width + x];
 }
 
 } // namespace reverie::desktop

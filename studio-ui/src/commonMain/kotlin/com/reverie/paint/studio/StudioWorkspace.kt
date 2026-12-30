@@ -55,7 +55,7 @@ fun StudioWorkspace(
     onSelectionModifiers: ((SelectionOptions) -> Unit)? = null,
     canvasOverlay: (@Composable (Modifier) -> Unit)? = null,
     edit: StudioCanvasEdit? = null,
-    onFrameDisplay: (FrameDisplay) -> Unit = { state.flipbook.display = it },
+    onFrameDisplay: (FrameDisplay) -> Unit = { state.flipbook.display = it.normalized(state.document) },
     onGestureCommand: (Command) -> Unit = onCommand,
 ) {
     val panels = state.appearance.panels
@@ -86,7 +86,8 @@ fun StudioWorkspace(
         tool.selects || tool.gradient || tool == StudioTool.Fill || tool == StudioTool.EncloseFill ||
             tool == StudioTool.Picker || tool == StudioTool.Measure || tool.shapeType != null || state.typography.active
         )
-    val glass = if (hasFloatPanel) rememberToolPanelGlass() else null
+    val solo = state.flipbook.display.solo != null
+    val glass = if (hasFloatPanel || solo) rememberToolPanelGlass() else null
     val panel: @Composable (DockItem, RailFlow) -> Unit = { item, flow ->
         when (item) {
             DockItem.TOP -> PaintingToolbar(state, flow.vertical, title, logo, onCommand, onLayerEdit)
@@ -146,6 +147,13 @@ fun StudioWorkspace(
                     state.tool == StudioTool.Measure -> StudioMeasurePanel(state)
                     state.tool.shapeType != null -> StudioShapePanel(state)
                     !status && !zen -> CanvasOptions(state, onFrameDisplay)
+                }
+                if (solo && !zen && !state.quickShape.active) {
+                    // Reserve the bottom tool row when a second floating panel is already present.
+                    val aboveTool = hasFloatPanel || !status && state.tool == StudioTool.Liquify
+                    Box(Modifier.fillMaxSize().padding(bottom = if (aboveTool) 72.dp else 0.dp)) {
+                        StudioLayerSoloPanel(state, onFrameDisplay)
+                    }
                 }
                 SavedSelectionHud(state, onSavedSelection) { onCommand(Command.Deselect) }
                 StudioSamplingHud(state)
@@ -298,7 +306,7 @@ private fun StudioStatus(
         label(description, Modifier.weight(1f))
         if (state.hasCheckpoint) label(stringResource(Res.string.recovery_saved))
         if (state.flipbook.display.mode == FrameMode.ALL) label(stringResource(Res.string.draft_mode))
-        else FrameIndicator(state, onFrameDisplay)
+        else if (state.flipbook.display.solo == null) FrameIndicator(state, onFrameDisplay)
         ActionIcon(Icons.Rounded.Remove, stringResource(Res.string.zoom_out)) { execute(Command.ZoomOut) }
         label("${(view.scale * 100).roundToInt()}%")
         ActionIcon(Icons.Rounded.Add, stringResource(Res.string.zoom_in)) { execute(Command.ZoomIn) }
@@ -320,7 +328,8 @@ private fun StudioStatus(
 // Do not resize or refit the canvas when a tool, layer lock or frame preview changes.
 @Composable
 private fun BoxScope.CanvasOptions(state: StudioState, onFrameDisplay: (FrameDisplay) -> Unit) {
-    val frame = state.flipbook.display.mode != FrameMode.ALL
+    val display = state.flipbook.display
+    val frame = display.mode != FrameMode.ALL && display.solo == null
     if (!frame && state.tool != StudioTool.Liquify) return
     Row(
         Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)

@@ -34,11 +34,12 @@ fun StudioDocument.swipeClears(index: Int): Boolean {
 fun StudioDocument.canClearFromDrawer(index: Int): Boolean =
     swipeClears(index) && canEdit(index) && !layers[index].alphaLocked
 
-fun StudioDocument.canSolo(index: Int, display: FrameDisplay): Boolean =
-    layers.getOrNull(index)?.visible == true && independentFrames && !display.pin && display.mode != FrameMode.ONION
-
-internal fun StudioDocument.soloed(index: Int, display: FrameDisplay): Boolean =
-    display.mode == FrameMode.CURRENT && active == index && canSolo(index, display)
+/** A hidden target and its parents are shown only in the projection. Mask inspection ignores its enabled flag. */
+fun StudioDocument.canSolo(index: Int, display: FrameDisplay): Boolean {
+    if (display.pin || display.mode == FrameMode.ONION) return false
+    val layer = layers.getOrNull(index) ?: return false
+    return if (layer.node.maskSelected) layer.node.hasMask else !layer.node.adjustment
+}
 
 @Composable
 internal fun StudioLayerSwipeRow(

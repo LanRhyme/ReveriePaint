@@ -3,6 +3,7 @@
 #include "PixelAlpha.h"
 
 #include <algorithm>
+#include <stdexcept>
 
 namespace reverie::desktop {
 namespace {
@@ -116,6 +117,12 @@ Pixel DesktopRaster::paintOver(Pixel dst, Pixel src, unsigned alpha) const
 
 bool FrameView::valid(const Document &doc) const
 {
+    if (soloStack() || background == Mask) {
+        if (active < 0 || active >= int(doc.layers.size()) || count || tint) return false;
+        const auto &target = doc.layers[active];
+        if (background == Mask) return bool(target.mask);
+        return background == Solo || target.kind == LayerKind::Paint || target.kind == LayerKind::Clone;
+    }
     if (doc.structured) return false;
     const auto visible = [&](int index) {
         return index >= 0 && index < int(doc.layers.size()) && doc.layers[index].visible;
@@ -129,6 +136,36 @@ bool FrameView::valid(const Document &doc) const
         seen[index] = true;
     }
     return true;
+}
+
+Document FrameView::soloDocument(const Document &doc) const
+{
+    // Match computeSoloKeep in bottom-first order. Keep the index space intact:
+    // transforms, filter plans and clones still refer to the original layer positions.
+    auto result = doc;
+    const int first = doc.firstInBranch(active);
+    int ancestor = active;
+    for (int i = 0; i < int(result.layers.size()); ++i) {
+        auto &layer = result.layers[i];
+        if (i >= first && i < active) continue; // Preserve the group's internal clipping and visibility.
+        if (i == ancestor) {
+            layer.visible = true;
+            ancestor = doc.parentOf(i);
+        } else {
+            layer.visible = i == 0 && layer.background && layer.visible;
+        }
+        // Detach both ends of external clipping chains before resolving the new stack.
+        if (layer.alpha == LayerAlpha::Clip) layer.alpha = LayerAlpha::Normal;
+    }
+    if (background == Raw) {
+        auto &target = result.layers[active];
+        target.opacity = 255;
+        target.blendMode = BlendMode::Normal;
+        target.alpha = LayerAlpha::Normal;
+        target.maskEnabled = false;
+    }
+    if (!result.resolveNodes()) throw std::logic_error("Invalid solo projection");
+    return result;
 }
 
 bool FrameView::operator==(const FrameView &other) const
@@ -177,7 +214,8 @@ Pixel DesktopRaster::framePixel(const Layer &layer, const Layer *paper, Pixel sr
 
 Pixel DesktopRaster::pickFrame(int x, int y, int background) const
 {
-    if (!inside(x, y) || painting() || !FrameView{m_current.active, background}.valid(m_current)) return 0;
+    if (!inside(x, y) || painting() || background < -1 ||
+        !FrameView{m_current.active, background}.valid(m_current)) return 0;
     const auto &layer = m_current.layers[m_current.active];
     const auto *paper = background >= 0 ? &m_current.layers[background] : nullptr;
     return framePixel(layer, paper, layer.image->pixel(x, y), paper ? paper->image->pixel(x, y) : 0);
@@ -229,7 +267,7 @@ const uint8_t *DesktopRaster::renderLayerThumbnail(int index, int width, int hei
     const int top = (height - h) / 2;
     m_thumbnail.assign(width * height * 4, 0);
     const auto raw = [mask](Pixel pixel, Pixel) {
-        return mask ? 0xff000000u | (Layer::coverage(pixel) * 0x010101u) : pixel;
+        return mask ? Layer::maskGray(pixel) : pixel;
     };
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
