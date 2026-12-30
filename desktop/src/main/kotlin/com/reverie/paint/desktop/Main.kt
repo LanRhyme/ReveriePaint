@@ -378,6 +378,11 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
             dismiss()
             session.crop(area.x, area.y, area.width, area.height)
         }
+        is Modal.SaveOra -> RevoConfirmDialog(
+            stringResource(Res.string.file_error), stringResource(dialog.reason),
+            stringResource(Res.string.file_save_as), stringResource(Res.string.cancel),
+            onConfirm = { controller.saveAsOra(dialog) }, onDismissRequest = dismiss,
+        )
         is Modal.Unsaved -> SavePrompt(
             controller.name, dismiss,
             discard = {

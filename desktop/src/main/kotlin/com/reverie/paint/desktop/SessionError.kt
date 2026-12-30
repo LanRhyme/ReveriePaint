@@ -18,7 +18,7 @@ internal data class SessionError(
     )
 }
 
-private fun fileMessage(issue: FileError) = when (issue) {
+internal fun fileMessage(issue: FileError) = when (issue) {
     FileError.EXTENSION -> Res.string.file_issue_extension
     FileError.DAMAGED -> Res.string.file_issue_damaged
     FileError.LIMIT -> Res.string.file_issue_limit

@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.WindowState
+import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.desktop.core.importPatternGenerator
+import com.reverie.paint.desktop.files.DocumentFiles
+import com.reverie.paint.desktop.files.FileVersion
+import com.reverie.paint.desktop.files.RecoveryStore
+import com.reverie.paint.document.NodeAction
+import com.reverie.paint.studio.*
+import com.reverie.paint.studio.resources.*
+import java.awt.EventQueue
+import java.awt.image.BufferedImage
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.io.path.createTempDirectory
+import kotlin.random.Random
+import kotlin.test.*
+
+class DesktopSaveOraTest {
+    private val directory = createTempDirectory("save-ora").toFile()
+    private val state = StudioState()
+    private lateinit var session: DesktopSession
+    private lateinit var controller: DesktopController
+    private val exited = CountDownLatch(1)
+
+    @BeforeTest fun start() {
+        EventQueue.invokeAndWait {
+            val recovery = RecoveryStore(directory.resolve("work"))
+            session = DesktopSession(state, "Layer", "Paper", "Copy", recovery = recovery)
+            controller = DesktopController(
+                session, DesktopPreferences(directory), WindowState(size = DpSize(1024.dp, 720.dp)),
+                FileLabels("Open", "Save", "Export", "Untitled", "Recovered", "Reference"),
+            ) { exited.countDown() }
+        }
+    }
+
+    @AfterTest fun stop() {
+        EventQueue.invokeAndWait {
+            controller.dispose()
+            session.close()
+        }
+        assertTrue(session.awaitClosed(20, TimeUnit.SECONDS))
+        directory.deleteRecursively()
+    }
+
+    private fun runOnUi(action: () -> Unit) {
+        EventQueue.invokeAndWait(action)
+        state.awaitDocumentIo()
+        assertNull(session.error)
+    }
+
+    private fun edit(action: DesktopSession.() -> Unit) = runOnUi {
+        session.action()
+        session.settled {}
+    }
+
+    @Test fun failedInPlaceSaveKeepsTheOriginalAndOnlyContinuesCloseAfterSavingOra() {
+        runOnUi { session.create(64, 40, transparent = true) }
+        val original = directory.resolve("Sketch.v2.REVP")
+        runOnUi { session.save(original) }
+        val bytes = original.readBytes()
+        edit { layer(LayerEdit.Node(0, NodeAction.AddMask)) }
+        edit {
+            state.color = Color.Black
+            down(16f, 14f, 1f, StudioTool.Brush)
+            up()
+        }
+        val edited = state.document
+        assertTrue(edited.modified)
+        runOnUi { controller.execute(Command.Close) }
+        val close = assertIs<Modal.Unsaved>(controller.modal)
+        runOnUi {
+            controller.modal = null
+            controller.save(done = close.proceed)
+        }
+        val prompt = assertIs<Modal.SaveOra>(controller.modal)
+        assertEquals(Res.string.tree_revp_mask, prompt.reason)
+        assertEquals("Sketch.v2.ora", prompt.suggestedName)
+        assertEquals(listOf("ora"), state.pickerExtensions(Command.SaveAs, "ora"))
+        assertEquals(listOf("ora", "revp"), state.pickerExtensions(Command.SaveAs))
+        assertEquals(edited, state.document)
+        assertEquals(original, session.target)
+        assertContentEquals(bytes, original.readBytes())
+        assertEquals(1L, exited.count)
+
+        // Cancel, retry and deliver a stale confirmation from the old prompt.
+        runOnUi { controller.modal = null }
+        runOnUi { controller.save(done = close.proceed) }
+        val retry = assertIs<Modal.SaveOra>(controller.modal)
+        runOnUi { controller.saveAsOra(prompt) }
+        assertSame(retry, controller.modal)
+        assertFalse(controller.choosing)
+        val copy = directory.resolve(retry.suggestedName)
+        val destination = FileVersion.observe(copy)
+        EventQueue.invokeAndWait {
+            controller.modal = null
+            controller.saveTo(destination, export = false, done = retry.done)
+        }
+        assertTrue(exited.await(20, TimeUnit.SECONDS))
+        assertNull(session.error)
+        assertEquals(copy, session.target)
+        assertTrue(copy.length() > 0)
+        assertFalse(state.document.modified)
+        assertContentEquals(bytes, original.readBytes())
+    }
+
+    @Test fun saveAsOversizedPatternOffersOraWithoutPublishingAPartialFile() {
+        val random = Random(42)
+        val image = BufferedImage(800, 800, BufferedImage.TYPE_INT_ARGB).apply {
+            setRGB(0, 0, width, height, IntArray(width * height) { random.nextInt() or 0xff000000.toInt() }, 0, width)
+        }.toComposeImageBitmap()
+        // Only imported generators retain the full tile. A painted fill would clip it to the canvas.
+        val source = directory.resolve("Generator.ora")
+        try {
+            importPatternGenerator(64, 40)
+            DocumentFiles.save(source)
+        } finally {
+            Core.closeDocument()
+        }
+        runOnUi { session.open(source) }
+        val id = assertNotNull(state.document.current).id
+        runOnUi { session.layer(LayerEdit.Pattern(state.document.active, id, image)) }
+        val target = directory.resolve("Large.revp")
+        val destination = FileVersion.observe(target)
+        var completed = false
+        runOnUi { controller.saveTo(destination, export = false) { completed = true } }
+        val prompt = assertIs<Modal.SaveOra>(controller.modal)
+        assertEquals(Res.string.tree_revp_limit, prompt.reason)
+        assertEquals("Large.ora", prompt.suggestedName)
+        assertTrue(state.document.modified)
+        assertEquals(source, session.target)
+        assertFalse(target.exists())
+        assertFalse(completed)
+        val copy = directory.resolve(prompt.suggestedName)
+        val ora = FileVersion.observe(copy)
+        runOnUi {
+            controller.modal = null
+            controller.saveTo(ora, export = false, done = prompt.done)
+        }
+        assertTrue(completed)
+        assertEquals(copy, session.target)
+        assertFalse(target.exists())
+        assertFalse(state.document.modified)
+    }
+}

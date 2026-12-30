@@ -16,6 +16,8 @@ import com.reverie.paint.desktop.core.DesktopNativeLibrary
 import com.reverie.paint.desktop.core.DocumentInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.desktop.files.DocumentFiles
+import com.reverie.paint.desktop.files.FileError
+import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.importImageLayer
@@ -928,7 +930,8 @@ internal class DesktopSession(
     }
 
     fun save(
-        file: File, export: Boolean = false, destination: FileVersion? = null, done: () -> Unit = {},
+        file: File, export: Boolean = false, destination: FileVersion? = null,
+        onOraRequired: ((FileError) -> Unit)? = null, done: () -> Unit = {},
     ) {
         val previous = source
         val reference = if (export) null else references.capture()
@@ -955,7 +958,19 @@ internal class DesktopSession(
                 val sameTarget = savedFile?.path?.normalize() == file.toPath().toAbsolutePath().normalize()
                 val credit = sourceAuthor?.takeIf { sameTarget } ?: activeCredit
                 val metadata = stats.snapshot().copy(author = credit)
-                val version = DocumentFiles.saveProject(file, savedFile, metadata, destination)
+                val version = try {
+                    DocumentFiles.saveProject(file, savedFile, metadata, destination)
+                } catch (failure: FileFailure) {
+                    // The REVP encoder can only discover these limits while reading the actual layer data.
+                    if (onOraRequired == null ||
+                        (failure.issue != FileError.REVP_MASK && failure.issue != FileError.REVP_LIMIT)
+                    ) throw failure
+                    publish {
+                        state.busy = false
+                        onOraRequired(failure.issue)
+                    }
+                    return@captureDocument
+                }
                 if (reference != null) {
                     if (previous != null && previous != file) references.write(previous, reference)
                     references.write(file, reference)

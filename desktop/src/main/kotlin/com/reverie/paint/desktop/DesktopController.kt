@@ -86,6 +86,7 @@ internal sealed interface Modal {
     data class SnapshotSaved(val file: File) : Modal
     data class DiscardRecovery(val version: FileVersion, val previous: Recovery) : Modal
     data class Unsaved(val proceed: () -> Unit) : Modal
+    class SaveOra(val suggestedName: String, val reason: StringResource, val done: () -> Unit) : Modal
     data class Replace(val file: File, val write: () -> Unit) : Modal
 }
 
@@ -108,7 +109,7 @@ internal fun StudioState.pickerExtensions(command: Command, format: String? = nu
         }
         exportExtensions(available, format)
     }
-    else -> if (canSaveRevp) DocumentFiles.projectExtensions else listOf("ora")
+    else -> if (canSaveRevp && format != "ora") DocumentFiles.projectExtensions else listOf("ora")
 }
 
 /** Keep completed imports in the library, but only update the tool that opened the picker. */
@@ -757,10 +758,7 @@ internal class DesktopController(
         val current = session.target
         val needsOra = current?.extension.equals("revp", true) && !state.canSaveRevp
         if (current != null && !needsOra && !forceNew && !export) {
-            session.save(current) {
-                galleryThumbnails.invalidate(current)
-                done()
-            }
+            writeFile(current, export = false, destination = null, done)
             return
         }
         // The native chooser takes window focus and cancels any live slider contact.
@@ -800,13 +798,29 @@ internal class DesktopController(
             session.error = SessionError(Res.string.file_error, description = issue)
             return
         }
-        val write = {
-            session.save(file, export, destination) {
-                galleryThumbnails.invalidate(file)
-                done()
+        val write = { writeFile(file, export, destination, done) }
+        if (destination.exists) modal = Modal.Replace(file, write) else write()
+    }
+
+    private fun writeFile(file: File, export: Boolean, destination: FileVersion?, done: () -> Unit) {
+        session.save(file, export, destination, onOraRequired = { issue ->
+            modal = Modal.SaveOra("${file.nameWithoutExtension}.ora", fileMessage(issue), done)
+        }) {
+            galleryThumbnails.invalidate(file)
+            done()
+        }
+    }
+
+    fun saveAsOra(prompt: Modal.SaveOra) {
+        if (modal !== prompt || state.busy || choosing || session.error != null) return
+        modal = null
+        // Keep the pending close/open action until the new destination has actually been saved.
+        val canvas = session.canvasIdentity
+        chooseDestination(Command.SaveAs, "ora", prompt.suggestedName) { destination ->
+            if (session.canvasIdentity === canvas && !blocked && !state.busy) {
+                saveTo(destination, export = false, done = prompt.done)
             }
         }
-        if (destination.exists) modal = Modal.Replace(file, write) else write()
     }
 
     fun exportFrames(preview: Modal.Preview) {
