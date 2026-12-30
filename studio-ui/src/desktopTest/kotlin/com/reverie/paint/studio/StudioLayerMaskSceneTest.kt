@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.SemanticsActions
@@ -192,7 +193,11 @@ class StudioLayerMaskSceneTest {
     private fun group(node: LayerNode) {
         val ink = host.copy(node = LayerNode(depth = 1))
         val folder = StudioLayer(2, "Group", true, false, 255, node = node)
-        state.document = state.document.copy(layers = listOf(ink, folder), active = 1)
+        // Deliver this transition before rendering. AWT can otherwise consume a global write
+        // notification concurrently with the test scene advancing its own frame clock.
+        Snapshot.withMutableSnapshot {
+            state.document = state.document.copy(layers = listOf(ink, folder), active = 1)
+        }
     }
 
     @Test fun groupDetailsOfferMaskEditingAndExplainWhenPassThroughIsPaused() {

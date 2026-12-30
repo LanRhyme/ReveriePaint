@@ -14,9 +14,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.asCoroutineDispatcher
 import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoStyle
 import top.reverienook.revo.ui.RevoTheme
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executor
 import kotlin.test.*
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -31,7 +34,10 @@ class GalleryCardTiltSceneTest {
         var folderHover by mutableStateOf(false)
         var artworkHover by mutableStateOf(false)
         private var time = 0L
-        private val scene = ImageComposeScene(200, 140) {
+        // Keep interaction collectors and spring updates on the scene clock, including after release.
+        private val pending = ConcurrentLinkedQueue<Runnable>()
+        private val dispatcher = Executor { pending.add(it) }.asCoroutineDispatcher()
+        private val scene = ImageComposeScene(200, 140, coroutineContext = dispatcher) {
             RevoTheme(RevoStyle(motion = motion)) {
                 val interaction = remember { MutableInteractionSource() }
                 card = rememberGalleryCardMotion(
@@ -45,13 +51,22 @@ class GalleryCardTiltSceneTest {
         }
         init { render() }
 
-        override fun close() = scene.close()
+        private fun drain() {
+            while (true) (pending.poll() ?: return).run()
+        }
+
+        override fun close() {
+            scene.close()
+            drain()
+        }
 
         fun render() {
             repeat(40) {
                 Snapshot.sendApplyNotifications()
+                drain()
                 time += 16_000_000
                 scene.render(time).close()
+                drain()
             }
         }
 
