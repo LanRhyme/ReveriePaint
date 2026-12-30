@@ -21,8 +21,9 @@ object JdkProjectXml : ManifestXml {
             // image, root stack, optional isolated groups, layer (or an empty group).
             val maxDepth = when (root) {
                 "image" -> LayerNode.MAX_DEPTH + 3
-                // Recognize nested Krita groups/masks as unsupported, before trying to load pixels.
-                "DOC" -> 8
+                // DOC/IMAGE/layers, two elements per group, final layer. Allow one extra level
+                // so the reader reports a depth limit rather than malformed XML at the boundary.
+                "DOC" -> (LayerNode.MAX_DEPTH + 1) * 2 + 4
                 else -> 4
             }
             setAttribute("jdk.xml.maxElementDepth", maxDepth.toString())

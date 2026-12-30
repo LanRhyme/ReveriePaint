@@ -11,6 +11,9 @@ import java.util.zip.ZipFile
 // A paint device has a tile stream, default pixel and optional embedded profile.
 private val ProjectArchiveCodec.kraEntryLimit get() = 3 * limits.maxLayers + 16
 
+// Structural rows have no path. The manifest requires at least one paint device.
+private val RasterProject.kraRoot get() = sources.first { it.path.isNotEmpty() }.path.substringBefore('/')
+
 fun ProjectArchiveCodec.openKra(file: File): ZipFile = openBoundedZip(file, kraEntryLimit)
 
 /** Metadata and previews never require decompressing any layer pixels. */
@@ -21,12 +24,13 @@ fun ProjectArchiveCodec.readKraManifest(zip: ZipFile): RasterProject {
     if (mime.size != 0L) valid(zip.readEntry("mimetype", 64).decodeToString() == "application/x-krita")
     val project = readKraManifest(zip.readEntry("maindoc.xml"), limits, xml)
     limits.validate(project.document)
-    val root = project.sources.first().path.substringBefore('/')
+    val root = project.kraRoot
     val allowed = mutableSetOf(
         "mimetype", "maindoc.xml", "documentinfo.xml", "preview.png", "mergedimage.png",
         "$root/annotations/icc", "$root/animation/index.xml",
     )
     for ((path) in project.sources) {
+        if (path.isEmpty()) continue
         valid(path in names && "$path.defaultpixel" in names)
         allowed.add(path)
         allowed.add("$path.defaultpixel")
@@ -43,8 +47,9 @@ fun ProjectArchiveCodec.readKra(file: File, beforeTransfer: (RasterDocument) -> 
         val project = readKraManifest(zip)
         val doc = project.document
         beforeTransfer(doc)
-        zip.checkKraProfile(project.sources.first().path.substringBefore('/') + "/annotations/icc")
+        zip.checkKraProfile(project.kraRoot + "/annotations/icc")
         val pixels = Array(doc.layers.size) { index ->
+            if (doc.layers[index].node.group) return@Array IntArray(0)
             val source = project.sources[index]
             zip.checkKraProfile(source.path + ".icc")
             val pixel = zip.readEntry(source.path + ".defaultpixel", 4)

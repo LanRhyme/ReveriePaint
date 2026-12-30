@@ -22,7 +22,9 @@ private val kraLayerKeys = setOf(
     "colorlabel", "color_label", "x", "y", "collapsed", "intimeline", "onionskin",
 )
 
-/** Static RGBA8 paint layers only. Loading always creates an independent document, never a KRA save target. */
+private val kraGroupKeys = kraLayerKeys + "passthrough"
+
+/** Import static RGBA8 paint layers and isolated groups as an independent document. */
 internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: ManifestXml): RasterProject {
     val doc = xml.kraRoot(bytes)
     supported(doc.attr("xmlns", KRA_NAMESPACE) == KRA_NAMESPACE)
@@ -38,25 +40,51 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
     if (directory.length > 256) fail(ProjectIssue.LIMIT)
     val width = image.int("width")
     val height = image.int("height")
-    val entries = image.kraLayers().children("layer", limits.maxLayers)
-    valid(entries.isNotEmpty())
-    if (!limits.fits(width, height, entries.size)) fail(ProjectIssue.LIMIT)
-
     val layers = mutableListOf<RasterLayer>()
     val sources = mutableListOf<LayerSource>()
     val filenames = mutableSetOf<String>()
     var selected: Int? = null
-    for (entry in entries.asReversed()) {
-        if (entry.kraFlag("selected")) {
-            valid(selected == null)
-            selected = layers.size
+    var count = 0
+
+    // Like OpenRaster, KRA lists the top layer first. Emit children before their parent.
+    fun readStack(stack: Element, depth: Int) {
+        for (entry in stack.children("layer", limits.maxLayers).asReversed()) {
+            count++
+            if (depth > LayerNode.MAX_DEPTH || !limits.fits(width, height, count)) fail(ProjectIssue.LIMIT)
+            val group = when (entry.getAttribute("nodetype")) {
+                "grouplayer" -> true
+                "paintlayer" -> false
+                else -> fail(ProjectIssue.FEATURES)
+            }
+            val layer = entry.kraLayer(depth, group)
+            val file = entry.getAttribute("filename")
+            // Krita numbers groups too. Android omits their filename. Neither stores group pixels.
+            if (!group || entry.hasAttribute("filename")) {
+                if (file.length > 256) fail(ProjectIssue.LIMIT)
+                valid(kraFile.matches(file) && filenames.add(file))
+            }
+            val x = entry.int("x", 0)
+            val y = entry.int("y", 0)
+            if (group) {
+                supported(!entry.kraFlag("passthrough") && x == 0 && y == 0)
+                val children = entry.children("layers").singleOrNull() ?: fail(ProjectIssue.FEATURES)
+                readStack(children, depth + 1)
+                sources.add(LayerSource(""))
+            } else {
+                entry.children()
+                sources.add(LayerSource("$directory/layers/$file", x, y))
+            }
+            if (entry.kraFlag("selected")) {
+                valid(selected == null)
+                selected = layers.size
+            }
+            layers.add(layer)
         }
-        layers.add(entry.kraPaintLayer())
-        val file = entry.getAttribute("filename")
-        if (file.length > 256) fail(ProjectIssue.LIMIT)
-        valid(kraFile.matches(file) && filenames.add(file))
-        sources.add(LayerSource("$directory/layers/$file", entry.int("x", 0), entry.int("y", 0)))
     }
+
+    readStack(image.kraLayers(), 0)
+    valid(layers.isNotEmpty())
+    supported(layers.any { it.node.paint })
     val document = RasterDocument(width, height, layers, selected ?: layers.lastIndex)
     return RasterProject(document, sources, editable = false, metadata = RasterMetadata(dpi = image.kraDpi()))
 }
@@ -113,10 +141,9 @@ private fun Element.kraLayers(): Element {
     return sections.singleOrNull { it.tagName == "layers" } ?: fail(ProjectIssue.DAMAGED)
 }
 
-private fun Element.kraPaintLayer(): RasterLayer {
-    supported(onlyAttributes(kraLayerKeys) && getAttribute("nodetype") == "paintlayer")
+private fun Element.kraLayer(depth: Int, group: Boolean): RasterLayer {
+    supported(onlyAttributes(if (group) kraGroupKeys else kraLayerKeys))
     supported(attr("colorspacename", "RGBA") == "RGBA" && !kraFlag("onionskin"))
-    children()
     val inherit = kraAlphaOff("channelflags", "inherit-alpha")
     val alpha = when {
         kraFlag("clipping") -> LayerAlpha.Clip
@@ -126,7 +153,8 @@ private fun Element.kraPaintLayer(): RasterLayer {
     return RasterLayer(
         name = getAttribute("name"), visible = kraFlag("visible", true), opacity = int("opacity", 255),
         locked = kraFlag("locked"), blendMode = blendMode(attr("compositeop", "normal")),
-        alphaLocked = kraAlphaOff("channellockflags", "lockalpha"), node = LayerNode(alpha = alpha),
+        alphaLocked = kraAlphaOff("channellockflags", "lockalpha"),
+        node = LayerNode(if (group) LayerKind.Group else LayerKind.Paint, depth, alpha = alpha),
         uuid = getAttributeNode("uuid")?.value, colorLabel = layerColorLabel(),
     )
 }

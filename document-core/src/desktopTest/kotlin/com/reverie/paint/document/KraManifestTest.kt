@@ -67,6 +67,41 @@ class KraManifestTest {
         assertNull(parse(android.replace("x-res=\"72.0000000000058\"", "x-res=\"100\"")).metadata.dpi)
     }
 
+    private fun group(content: String, attributes: String = "") =
+        """<layer name="Group" nodetype="grouplayer" $attributes><layers>$content</layers></layer>"""
+
+    private fun wrap(text: String, attributes: String = ""): String {
+        val layers = text.substringAfter("<layers>").substringBeforeLast("</layers>")
+        return text.replace(layers, group(layers, attributes))
+    }
+
+    @Test fun nestedGroupsRetainChildOrderSelectionAndParentAttributes() {
+        val attrs = """filename="layer1" passthrough="0" locked="1" opacity="92" visible="0" """
+        val grouped = wrap(wrap(base), attrs)
+        val project = parse(grouped)
+        val doc = project.document
+        assertEquals(listOf(2, 2, 1, 0), doc.layers.map { it.node.depth })
+        assertEquals(0, doc.active)
+        assertEquals(listOf("Paper", "Ink & Wash", "Group", "Group"), doc.layers.map { it.name })
+        assertEquals(listOf("Sketch/layers/layer3", "Sketch/layers/layer2", "", ""), project.sources.map { it.path })
+        assertEquals(RasterLayer("Group", false, 92, locked = true, node = LayerNode(LayerKind.Group)), doc.layers.last())
+        assertEquals(2, parse(wrap(base.replace("selected=\"true\"", ""), "selected=\"1\"")).document.active)
+    }
+
+    @Test fun groupBoundariesCannotBypassStructureOrResourceChecks() {
+        for (attr in listOf("passthrough=\"1\"", "x=\"2\"", "filename=\"layer2\"", "lockalpha=\"1\"")) {
+            assertFailsWith<ProjectFormatException>(attr) { parse(wrap(base, attr)) }
+        }
+        assertFailsWith<ProjectFormatException> { parse(wrap(base).replace("</layer>", "<masks/></layer>")) }
+        val nested = generateSequence(base) { wrap(it) }.drop(LayerNode.MAX_DEPTH).first()
+        val bounds = limits.copy(maxLayers = 32)
+        assertEquals(LayerNode.MAX_DEPTH, parse(nested, bounds).document.layers.first().node.depth)
+        assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> { parse(wrap(nested), bounds) }.issue)
+        assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> {
+            parse(wrap(base), limits.copy(maxLayers = 2))
+        }.issue)
+    }
+
     @Test fun arbitraryDtdAndEntitySubsetsNeverReachTheXmlParser() {
         val parser = object : ManifestXml by JdkProjectXml {
             override fun read(bytes: ByteArray, root: String): org.w3c.dom.Element {

@@ -100,6 +100,41 @@ class KraImportTest {
         assertContentEquals(source, file.readBytes())
     }
 
+    @Test fun selectedIsolatedGroupAndEmptySiblingSurviveInstallationAndOraReopen() {
+        val grouped = manifest.replace(" selected=\"true\"", "").replace("<layers>", """
+            <layers>
+             <layer name="Study" nodetype="grouplayer" filename="layer3" selected="true" opacity="128">
+              <layers>
+        """).replace("</layers>", """
+              </layers>
+             </layer>
+             <layer name="Empty" nodetype="grouplayer"><layers/></layer>
+            </layers>
+        """)
+        write { this["maindoc.xml"] = grouped.encodeToByteArray() }
+        val source = file.readBytes()
+        fun checkTree() {
+            val info = Core.info()
+            assertEquals(listOf("Empty", "Base", "Ink", "Study"), info.layers.map { it.name })
+            assertEquals(listOf(0, 1, 1, 0), info.layers.map { it.node.depth })
+            assertEquals(3, info.active)
+            assertTrue(info.layers[3].node.group)
+            assertEquals(128, info.layers[3].opacity)
+            val pixels = IntArray(20)
+            assertTrue(Core.readLayer(2, pixels))
+            assertContentEquals(IntArray(20).apply { this[11] = 0x01112233 }, pixels)
+        }
+        checkGalleryDocument(file)
+        val opened = DocumentFiles.load(file)
+        checkTree()
+        val copy = folder.resolve("grouped.ora")
+        DocumentFiles.saveProject(copy, null, opened.metadata)
+        Core.closeDocument()
+        DocumentFiles.load(copy)
+        checkTree()
+        assertContentEquals(source, file.readBytes())
+    }
+
     @Test fun layerChecksumIsCheckedEvenWhenPixelBytesStillDecode() {
         write()
         val original = file.readBytes()
