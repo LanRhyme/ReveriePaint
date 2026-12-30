@@ -124,6 +124,18 @@ class DesktopTabletTest {
         assertNull(samples.match(30f, 25f, 1008L, 1041L))
     }
 
+    @Test fun cancellingATimerDrainedPressKeepsAFollowingInkContact() {
+        packet(20f, .625f, y = 30f, age = 3f)
+        samples.accept(1, 1003L)
+        // WinTab cancellation and a fresh Ink press can arrive in the same JNI read.
+        packet(0f, 0f, y = 0f, age = -1f)
+        packet(260f, .75f, 1, y = 135f, age = 8f)
+        samples.accept(2, 1017L)
+        assertNull(samples.match(20f, 30f, 1011L, 1017L))
+        assertNull(samples.match(20f, 30f, 1000L, 1017L))
+        assertEquals(.75f, samples.match(260f, 135f, 1009L, 1017L))
+    }
+
     @Test fun fastRepeatedTapsAndSubsequentHoverDoNotExchangeOrExtendPressure() {
         packet(30f, .2f, age = 38f)
         packet(30f, 0f, 1, age = 25f)

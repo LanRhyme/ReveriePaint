@@ -332,6 +332,7 @@ public:
         const std::lock_guard<std::mutex> guard(m_mutex);
         m_size = 0;
         m_pressureLag = -1;
+        if (m_contact == Contact::Delivered) m_contact = Contact::Cancelled;
         if (lost) m_ready = -1;
     }
 
@@ -365,6 +366,7 @@ public:
     {
         const std::lock_guard<std::mutex> guard(m_mutex);
         if (m_ready <= 0) return m_ready;
+        if (!out || capacity <= 0) return 0;
         const DWORD now = clock();
         // Also drain motionless releases and hover packets, at the EDT timer cadence.
         if (window && DWORD(now - m_polled) >= 16 && DWORD(now - m_wake) >= 32) {
@@ -372,7 +374,15 @@ public:
             pointer::api().postMessageW(window, pointer::api().wake, 0, 0);
         }
         int count = 0;
-        m_size = std::min(m_size, unsigned(capacity));
+        // A timer may already have moved an unmatched press into TabletSamples.
+        // A cancellation invalidates it even if the window stays focused. Deliver
+        // the hard reset before any new contact, never as an ordinary timed lift.
+        if (m_contact == Contact::Cancelled) {
+            out[count++] = {};
+            m_contact = Contact::Idle;
+            if (count == capacity) return count;
+        }
+        m_size = std::min(m_size, unsigned(capacity - count));
         while (m_size) {
             const auto &entry = m_ring[(m_head + limit - m_size) % limit];
             --m_size;
@@ -386,6 +396,7 @@ public:
             const DWORD gap = entry.time - m_pressureTime;
             if (!entry.sample.pressure && m_pressureLag >= 0 && gap && gap <= maxPacketAge &&
                 lag >= m_pressureLag + int(gap)) lag = m_pressureLag;
+            m_contact = entry.sample.pressure ? Contact::Delivered : Contact::Idle;
             m_pressureLag = entry.sample.pressure ? entry.sample.ageMs : -1;
             m_pressureTime = entry.time;
             out[count] = entry.sample;
@@ -397,9 +408,11 @@ public:
     static constexpr unsigned limit = packetLimit;
 
 private:
+    enum class Contact { Idle, Delivered, Cancelled };
     struct Entry { Sample sample; DWORD time; };
     mutable std::mutex m_mutex;
     std::array<Entry, limit> m_ring{};
+    Contact m_contact = Contact::Idle;
     unsigned m_head = 0, m_size = 0;
     int m_ready = 0;
     int m_pressureLag = -1;
@@ -515,9 +528,17 @@ public:
             m_recent = false;
             m_size = 0;
         }
-        if (!m_recent) return winTabCount;
-        int n = 0;
-        m_size = std::min(m_size, unsigned(capacity));
+        if (!m_recent) {
+            if (winTabCount > 0) m_forwardedWinTab = out[winTabCount - 1].pressure > 0;
+            return winTabCount;
+        }
+        // Keep a reset for pressure previously forwarded to AWT even when Ink takes over.
+        // A discarded WinTab duplicate must never invalidate an ongoing Ink contact.
+        const bool reset = m_forwardedWinTab && winTabCount > 0 && !out[0].pressure && out[0].ageMs < 0;
+        m_forwardedWinTab = false;
+        int n = reset ? 1 : 0;
+        if (n == capacity) return n;
+        m_size = std::min(m_size, unsigned(capacity - n));
         while (m_size) {
             const auto &entry = m_entries[(m_next + limit - m_size) % limit];
             --m_size;
@@ -565,7 +586,7 @@ private:
     UINT32 m_id = 0;
     DWORD m_time = 0, m_last = 0;
     Pressure m_pressure = Pressure::None;
-    bool m_tracking = false, m_recent = false;
+    bool m_tracking = false, m_recent = false, m_forwardedWinTab = false;
 };
 
 int requestedBackends(Protocol protocol)

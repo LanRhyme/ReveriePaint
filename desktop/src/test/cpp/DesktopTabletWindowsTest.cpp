@@ -538,11 +538,78 @@ void checkWinTabQueue(Checks &check)
     check.expect(!packets.read(nullptr, batch, 3), "no duplicate on second read");
     packets.publish(&sample, 1);
     packets.cancel(GetTickCount());
-    check.expect(!packets.read(nullptr, batch, 3), "cancel clears pending data");
+    check.expect(packets.read(nullptr, batch, 3) == 1 && !batch[0].pressure && batch[0].ageMs < 0,
+                 "cancel clears pending data and invalidates the burst already handed to AWT");
+    check.expect(!packets.read(nullptr, batch, 3), "the cancellation is delivered only once");
     packets.publish(nullptr, 0);
     check.expect(!packets.available() && packets.read(nullptr, batch, 3) < 0, "bad driver is unavailable");
     packets.publish(&sample, 1);
     check.expect(!packets.available(), "late event cannot revive a failed context");
+}
+
+void checkWinTabCancellation(Checks &check)
+{
+    WinTabPackets packets;
+    Sample batch[4]{};
+    const Sample down{20, 30, .625f, 0};
+    const Sample fresh{20, 30, .875f, 0};
+    const Sample up{20, 30, 0, 0};
+    packets.publish(&down, 1, 990);
+    packets.cancel(991);
+    check.expect(!packets.read(nullptr, batch, 4, [] { return DWORD(992); }),
+                 "cancellation before delivery only drops pending pressure");
+    packets.publish(&down, 1, 1000);
+    check.expect(packets.read(nullptr, batch, 4, [] { return DWORD(1003); }) == 1 &&
+                 batch[0].pressure == .625f, "timer drains a press before AWT dispatch");
+    packets.cancel(1005);
+    packets.cancel(1006);
+    packets.publish(&fresh, 1, 1008);
+    packets.publish(&up, 1, 1021);
+    const int fallback = packets.read(nullptr, batch, 4, [] { return DWORD(1024); });
+    Pen ink;
+    check.expect(fallback == 3 && ink.read(batch, 4, 1024, fallback) == 3 &&
+                 !batch[0].pressure && batch[0].ageMs < 0 &&
+                 batch[1].pressure == .875f && batch[1].ageMs == 16 && !batch[2].pressure && batch[2].ageMs == 3,
+                 "automatic fallback clears the cancelled press before a fresh 13 ms tap");
+    packets.cancel(1025);
+    check.expect(!packets.read(nullptr, batch, 4, [] { return DWORD(1026); }),
+                 "an ordinary delivered lift preserves the delayed tap");
+
+    packets.publish(&down, 1, 1100);
+    const int pressure = packets.read(nullptr, batch, 4, [] { return DWORD(1101); });
+    check.expect(ink.read(batch, 4, 1101, pressure) == 1 && batch[0].pressure == .625f,
+                 "WinTab press delivered in automatic mode");
+    packets.cancel(1102);
+    ink.handle(stylus(WM_POINTERDOWN, 1103, 768));
+    const int reset = packets.read(nullptr, batch, 4, [] { return DWORD(1104); });
+    check.expect(reset == 1 && ink.read(batch, 4, 1104, reset) == 2 &&
+                 !batch[0].pressure && batch[0].ageMs < 0 &&
+                 batch[1].pressure == .75f && batch[1].ageMs == 1,
+                 "Ink takes over after clearing the cancelled WinTab contact");
+    packets.publish(&fresh, 1, 1105);
+    const int duplicate = packets.read(nullptr, batch, 4, [] { return DWORD(1106); });
+    check.expect(duplicate == 1 && !ink.read(batch, 4, 1106, duplicate), "active Ink suppresses WinTab");
+    packets.cancel(1107);
+    ink.handle(stylus(WM_POINTERUP, 1116));
+    const int ignored = packets.read(nullptr, batch, 4, [] { return DWORD(1117); });
+    check.expect(ignored == 1 && ink.read(batch, 4, 1117, ignored) == 1 &&
+                 !batch[0].pressure && batch[0].ageMs == 1,
+                 "cancelling a suppressed WinTab duplicate preserves the pending Ink tap");
+
+    packets.publish(&down, 1, 1200);
+    const int first = packets.read(nullptr, batch, 1, [] { return DWORD(1201); });
+    check.expect(ink.read(batch, 1, 1201, first) == 1 && batch[0].pressure == .625f,
+                 "WinTab resumes after Ink expires");
+    packets.cancel(1202);
+    packets.publish(&fresh, 1, 1203);
+    ink.handle(stylus(WM_POINTERDOWN, 1203, 256));
+    const int single = packets.read(nullptr, batch, 1, [] { return DWORD(1204); });
+    check.expect(single == 1 && ink.read(batch, 1, 1204, single) == 1 &&
+                 !batch[0].pressure && batch[0].ageMs < 0, "one slot carries the reset first");
+    const int next = packets.read(nullptr, batch, 1, [] { return DWORD(1205); });
+    check.expect(next == 1 && batch[0].pressure == .875f &&
+                 ink.read(batch, 1, 1205, next) == 1 && batch[0].pressure == .25f && batch[0].ageMs == 2,
+                 "both new pressures remain available for the next read");
 }
 
 struct Calls {
@@ -685,6 +752,7 @@ int main(int argc, char **argv)
     checkWinTabTime(check);
     checkWinTabClockErrors(check);
     checkWinTabQueue(check);
+    checkWinTabCancellation(check);
     if (argc == 2 && !std::strcmp(argv[1], "--window")) {
         checkWindow(check);
         checkPeer(check);
