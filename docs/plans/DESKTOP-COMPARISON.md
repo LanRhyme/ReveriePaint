@@ -47,6 +47,8 @@
 | 拖动调笔径 | A CanvasShortcutTouch 与 S StudioKeyboard 共用 document-core 的 shortcutBrushSize。三种布局共用 StudioCanvas 输入和 StudioToolPreview 的画布中心预览 | 默认 Ctrl+Alt，可按工具覆盖。Esc 可撤回本次调径。桌面笔径上限仍为 512 px | StudioSizeDragTest、StudioCanvasTest、StudioToolPreviewTest |
 | 视图 → 旋转与导航器 | A ShortcutCatalog、ReferenceWindow，S StudioViewport、StudioNavigator，D DesktopController。区分 90° 整转、15° 微调和回正。框内拖视图，框外拖预览 | 保留桌面滚轮缩放与 4、6 微调。双指缩放和旋转只改变预览。参考图和导航器分别按作品恢复缩放、平移和旋转，允许旋转和显示视口框是全局偏好。专业布局保留停靠状态 | StudioShortcutRotationTest、DesktopShortcutBehaviorTest、StudioNavigatorSceneTest、DesktopReferenceStoreTest。重启核对两页视图。双指输入仍需实体触屏复核 |
 | 笔刷 → 切换预设、旋转和固定不透明度 | A PaintViewModelShortcutActions、PaintViewModelExtendedShortcuts，S StudioBrushShortcuts、StudioShortcuts、StudioKeyboard，D DesktopSession。普通版循环内置笔刷与图章，有 KPP 库时按完整目录切换 | StudioBrushShortcutsTest、StudioShortcutSchemesTest、StudioBrushCursorRenderTest。验证改键、逐帧键冲突、按住连发、蒙版笔尖与图章角度、工具参数隔离、实窗绘制后重开 |
+| 画布大小、图像大小与网格快捷键 | A PaintViewModelShortcutActions，S StudioShortcuts、StudioResize、StudioPixelGrid，D DesktopController。Android 的 `canvas_adjust` 保持像素大小并按锚点扩裁，`canvas_resize` 对图像重采样。读取旧桌面 ID，导出用 Android ID | StudioShortcutSchemesTest、DesktopSessionTest。验证两个对话框、锁定视图、网格显隐及未提交草稿 |
+| 绘图辅助 → 对称、透视与显隐 | A PaintViewModelExtendedShortcuts 与 S PaintingGuideContent、StudioGuides 共用 DrawingGuideConfig.withMode。开关辅助线不改变辅助吸附，打开模式时返回空间参考线页 | DrawingGuideModeTest、StudioQuickShapeSettingsTest、DesktopSessionTest。核对原有灭点、3D 透视、隐藏参考线后的镜像笔画与一步撤销 |
 | 快捷缩放与视图复位 | A CanvasTouchView、PaintViewModelShortcutActions，W ShortcutZoom，S StudioCanvas、StudioKeyboard、StudioViewport，D DesktopController。指针锚点、连按、离开和失焦回退、视图锁定在三种布局一致，导航器和工具栏按钮仍居中缩放 | A 普通画布 zoom_100 使用相对适配倍率，桌面 Ctrl+1 维持像素 1∶1。桌面适配即时完成 | StudioShortcutZoomTest、StudioViewCommandsTest、StudioCanvasTest、StudioNavigatorSceneTest，三种布局实窗复测见文末 |
 | 工具参数与画布输入 | A ui/painting/panels/、canvas/，S StudioSelectionPanel、StudioSamplingPanels、StudioShapes、StudioCanvas、StudioKeys，D DesktopController、DesktopSession。选区、取色、桶填、圈涂、形状与笔刷均接实际操作 | 桌面 Esc 优先处理拖动、笔画、套索、弹层或全屏，再退回画笔。手势页可选无行为、弹出菜单或返回。桌面以 Esc 对应返回，未接系统返回手势。笔接管与多指操作依赖宿主提供可识别的输入 | PaintingPanelSceneTest、StudioKeySceneTest、DesktopSessionTest。工具属性改动后落笔，取消并核对撤销和原选区 |
 
@@ -1991,6 +1993,14 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 - 另用方形蒙版测试双重画笔。左转画笔、右转橡皮，设置分别保存为 315° 和 45°。原笔迹和旋转后的笔迹分别覆盖 1369 和 1352 个像素，橡皮分别覆盖 625 和 630 个像素，四个阶段的 16 份对应 PNG 一致。
 - 首轮 Wine64 临时测试包漏装当前 DLL，加载旧资源后缺少 `replaceLayersWithHosts`。窗口脚本完成时仍在启动错误页，结果作废。补入与上一轮验证一致的 DLL，核对 SHA-256，在脚本中检查工程窗口标题并独立读取归档像素。Windows JVM 和 x64 DLL 专项 200 项通过，实窗使用软件渲染，仅测试 JVM 禁用 Java2D Direct3D。原生 Windows、硬件渲染及 Android 真机待验。
 - Linux 桌面模块 1270 项、共享桌面 UI 1045 项、Android 共享 UI 主机 368 项通过，Android 应用单测 2967 项通过、33 项跳过。架构和国际化检查通过。首次并发打包时临时目录缺少 `R.jar`。单测结束后改用独立的项目缓存和各模块构建目录，离线执行全部 87 个构建任务，Android Debug 打包及 APK 压缩数据校验通过。隔离归档 `f2dc37191/Brush-Shortcut-Checks.zip` 共 949 项回读核对 SHA-256。
+
+### 画布尺寸、视图与绘图辅助快捷键（`f1d6ab4e2`）
+
+- Android 快捷键、共用面板与桌面快捷键使用 `DrawingGuideConfig.withMode` 保留灭点、关闭 3D 透视吸附。打开对称或透视时从「速创形状」返回「空间参考线」。视图锁、像素网格、绘图辅助和参考线切换不再提前提交形状等草稿。读入旧桌面尺寸键时区分扩裁与重采样。Android 的工具和面板入口可保留两组按键。
+- Linux Xvfb 与 Wine64 实窗打开同一份 720 × 480 双层 ORA，键盘调出「画布大小」，用右上锚点扩至 800 × 600。逐像素检查两层内容右移 80 像素、新增区域透明。打开「图像大小」，用最近邻等比缩至 400 × 300，按目标像素中心核对两层与合成图。撤销两次、保存并重开，画布取样恢复原状，四阶段共 16 份对应 PNG 逐字节相同。
+- 启用对称并隐藏辅助线后落笔，每侧改变 2695 个像素。左右覆盖范围完全镜像，通道值最大相差 1。一次撤销恢复两侧，重做还原笔迹。切至透视并重开，灭点和辅助线保留，隐藏后恢复原画面。三阶段 12 份对应 PNG 逐字节一致。
+- 首次网格测试放大到白色区域，与主分支相同的白色线条无法区分。改用中心有色的工程，在更大的视口范围确认缩放，在中心纯色区域核对网格间距。两端锁定后缩放均未改变视口。解锁并放大后开关网格，取样区均有 31880 个像素变化，重新打开后与关闭前一致。测试前后工程文件字节不变。
+- Linux 桌面模块 1272 项、共享 UI 1047 项、文档 393 项、Android 主机 UI 370 项和文档 264 项通过。Android 应用单测 2967 项通过，33 项跳过。Debug 打包与 APK 压缩数据校验通过。架构、国际化检查通过。Wine64 运行 Windows JVM 和 x64 DLL 专项 261 项通过。实窗为软件渲染，仅测试 JVM 禁用 Java2D Direct3D。原生 Windows、GPU 和 Android 真机待验。隔离归档 `f1d6ab4e2/Canvas-Guide-Checks.zip` 共 1095 项回读核对 SHA-256。
 
 ### 仍需对齐的主分支流程
 
