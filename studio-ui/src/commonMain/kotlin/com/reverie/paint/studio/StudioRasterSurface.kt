@@ -64,7 +64,8 @@ data class RasterSurface(
     }
 }
 
-internal val StudioState.canEditRasterSurface
+/** The workbench and its host must agree on which tools can use assets without a preset. */
+val StudioState.canEditRasterSurface
     get() = !smudgeActive && (eraserActive || !kritaAvailable) && activePreset == null
 
 @Composable

@@ -106,6 +106,25 @@ internal fun StudioState.pickerExtensions(command: Command, format: String? = nu
     else -> if (document.canSaveRevp) DocumentFiles.projectExtensions else listOf("ora")
 }
 
+/** Keep completed imports in the library, but only update the tool that opened the picker. */
+internal fun StudioState.brushAssetReceiver(
+    pattern: Boolean, selected: (String?) -> Unit,
+): ((ImportedBrushAsset?) -> Unit)? {
+    val preset = activePreset?.filename
+    if (preset == null && !canEditRasterSurface) return null
+    val originalTool = tool
+    return { asset ->
+        if (asset != null) {
+            val entry = asset.filename to asset.label
+            if (pattern) presets.customPatterns = presets.customPatterns + entry
+            else presets.customMaskTips = presets.customMaskTips + entry
+        }
+        if (tool == originalTool && activePreset?.filename == preset && (preset != null || canEditRasterSurface)) {
+            selected(asset?.filename)
+        }
+    }
+}
+
 internal class DesktopController(
     val session: DesktopSession,
     val prefs: DesktopPreferences,
@@ -824,9 +843,7 @@ internal class DesktopController(
     }
 
     private fun importBrushAsset(title: String, store: DesktopBrushAssetStore, selected: (String?) -> Unit) {
-        val library = state.presets
-        val preset = state.activePreset?.filename
-        if (preset == null && state.kritaAvailable) return
+        val receive = state.brushAssetReceiver(store === prefs.brushAssets.patterns, selected) ?: return
         assetFile(title, store.extensions, false, { file ->
             // The still-open picker owns import feedback. Do not stack a file-error dialog over it.
             try {
@@ -834,13 +851,7 @@ internal class DesktopController(
             } catch (_: IOException) {
                 null
             }
-        }) { asset ->
-            if (asset == null) return@assetFile selected(null)
-            val entry = asset.filename to asset.label
-            if (store === prefs.brushAssets.patterns) library.customPatterns = library.customPatterns + entry
-            else library.customMaskTips = library.customMaskTips + entry
-            if (state.activePreset?.filename == preset) selected(asset.filename)
-        }
+        }, complete = receive)
     }
 
     fun dispose() {

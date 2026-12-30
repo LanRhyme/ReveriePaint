@@ -193,6 +193,52 @@ class DesktopBrushSessionTest {
         assertTrue(ImageIO.write(pixels, "png", it))
     }
 
+    @Test fun builtInEraserAcceptsBothAssetKindsEvenWhenKritaIsAvailable() {
+        val assets = DesktopBrushAssets(root)
+        val pattern = assets.patterns.install(image("Canvas", 2))
+        val mask = assets.tips.install(image("Ring", 5))
+        val state = StudioState().apply {
+            kritaAvailable = true
+            tool = StudioTool.Eraser
+            eraserUseBuiltin()
+        }
+        assertNull(state.activePreset)
+        val results = mutableListOf<String?>()
+        val texture = assertNotNull(state.brushAssetReceiver(pattern = true) { results += it })
+        texture(pattern)
+        val tip = assertNotNull(state.brushAssetReceiver(pattern = false) { results += it })
+        tip(mask)
+        assertNotNull(state.brushAssetReceiver(pattern = false) { results += it })(null)
+        assertEquals(listOf(pattern.filename, mask.filename, null), results)
+        assertEquals(mapOf(pattern.filename to "Canvas"), state.presets.customPatterns)
+        assertEquals(mapOf(mask.filename to "Ring"), state.presets.customMaskTips)
+
+        state.tool = StudioTool.Brush
+        assertNull(state.brushAssetReceiver(pattern = true) {})
+        state.kritaAvailable = false
+        assertNotNull(state.brushAssetReceiver(pattern = true) {})
+        state.tool = StudioTool.Smudge
+        assertNull(state.brushAssetReceiver(pattern = false) {})
+    }
+
+    @Test fun switchingToolsOrPresetsDuringImportOnlyUpdatesTheLibrary() {
+        val state = StudioState().apply {
+            tool = StudioTool.Eraser
+            eraserUseBuiltin()
+        }
+        val tip = assertNotNull(state.brushAssetReceiver(pattern = false) { fail("Changed the brush") })
+        state.tool = StudioTool.Brush
+        tip(ImportedBrushAsset("ink.png", "Ink"))
+        assertEquals("Ink", state.presets.customMaskTips["ink.png"])
+
+        state.kritaAvailable = true
+        state.presets.active = StudioPreset("Chalk.kpp", 1f, 0f, .1f)
+        val texture = assertNotNull(state.brushAssetReceiver(pattern = true) { fail("Changed the new preset") })
+        state.presets.active = StudioPreset("Pencil.kpp", 1f, 0f, .1f)
+        texture(ImportedBrushAsset("paper.png", "Paper"))
+        assertEquals("Paper", state.presets.customPatterns["paper.png"])
+    }
+
     @Test fun returningHomeAndRestartingPreserveSeparateBrushAndEraserTexturesAndMaskTips() {
         val assets = DesktopBrushAssets(root)
         fun surface(name: String, x: Int) = RasterSurface(
