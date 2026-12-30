@@ -303,19 +303,18 @@ class DocumentFilesTest {
             assertTrue(Core.replaceDocument(2, 1, listOf(layer), arrayOf(payload), 0, arrayOf(mask)))
             val projection = IntArray(2).also { assertTrue(Core.render(it)) }
             val file = directory.resolve("$kind.ora")
-            repeat(2) {
-                assertTrue(Core.editNode(0, NodeAction.SelectMask))
+            for (selectMask in listOf(false, true)) {
+                if (selectMask) assertTrue(Core.editNode(0, NodeAction.SelectMask))
                 DocumentFiles.save(file)
                 assertTrue(Core.newDocument(1, 1))
                 assertTrue(DocumentFiles.open(file))
                 val reopened = Core.info().layers.single()
-                assertEquals(node, reopened.node)
+                assertEquals(node.copy(maskSelected = selectMask), reopened.node)
                 assertEquals(layer.colorLabel, reopened.colorLabel)
                 assertContentEquals(raw, readPixels(0))
                 assertContentEquals(mask, IntArray(2).also { assertTrue(Core.readLayer(0, it, mask = true)) })
                 assertContentEquals(projection, IntArray(2).also { assertTrue(Core.render(it)) })
             }
-            assertTrue(Core.editNode(0, NodeAction.SelectMask))
             DocumentFiles.save(revp)
             assertTrue(Core.newDocument(1, 1))
             assertTrue(DocumentFiles.open(revp))
@@ -371,15 +370,15 @@ class DocumentFilesTest {
         assertEquals(0, Core.pick(0, 0))
         assertEquals(0x80224466.toInt(), Core.pick(1, 0))
         val file = File(directory, "paired.ora")
+        assertTrue(Core.editNode(0, NodeAction.SelectMask))
         for (enabled in listOf(true, false)) {
             assertTrue(Core.editNode(0, NodeAction.EnableMask, if (enabled) 1 else 0))
-            assertTrue(Core.editNode(0, NodeAction.SelectMask))
             DocumentFiles.save(file)
             assertTrue(Core.newDocument(1, 1))
             assertTrue(DocumentFiles.open(file))
             val node = Core.info().layers.single().node
             assertEquals(enabled, node.maskEnabled)
-            assertFalse(node.maskSelected)
+            assertTrue(node.maskSelected)
             assertContentEquals(paper, readPixels(0))
             assertContentEquals(mask, IntArray(2).also { assertTrue(Core.readLayer(0, it, mask = true)) })
             assertEquals(if (enabled) 0 else -1, Core.pick(0, 0))

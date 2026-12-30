@@ -4,6 +4,7 @@ package com.reverie.paint.desktop
 import com.reverie.paint.desktop.core.LayerInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.desktop.files.DocumentFiles
+import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction.*
 import kotlin.io.path.createTempDirectory
@@ -213,9 +214,8 @@ class DesktopMaskAttributesTest {
             assertTrue(layer().node.maskDefaultBlack)
             assertEquals(73, layer().node.maskOpacity)
             assertEquals(182, layer().opacity)
-            assertFalse(layer().node.maskSelected)
+            assertTrue(layer().node.maskSelected)
             assertEquals(8, layer().colorLabel)
-            assertTrue(Core.editNode(0, SelectMask))
             assertTrue(Core.flipLayerAt(0, horizontal = true))
             assertTrue(Core.resizeCanvas(7, 1, 1, 0))
             val result = IntArray(7)
@@ -230,7 +230,30 @@ class DesktopMaskAttributesTest {
         }
     }
 
-    @Test fun oraRestoresTheMaskLockNameAndLayerColorLabelsButNotTheTransientEditTarget() {
+    @Test fun firstEditAfterOpeningARecoveryCheckpointStillTargetsTheMask() {
+        create()
+        assertTrue(Core.editNode(0, SelectMask))
+        val directory = createTempDirectory("reverie-mask-recovery-").toFile()
+        try {
+            RecoveryStore(directory).use { recovery ->
+                recovery.checkpoint()
+                val checkpoint = recovery.snapshots().single()
+                assertTrue(Core.newDocument(1, 1))
+                DocumentFiles.open(checkpoint.path.toFile())
+                assertEquals(0, Core.info().active)
+                assertTrue(layer().node.maskSelected)
+                assertTrue(Core.fill(0, 0, -1))
+                assertContentEquals(intArrayOf(red, red), pixels(mask = false))
+                assertContentEquals(intArrayOf(-1, -1), pixels(mask = true))
+                assertTrue(Core.undo())
+                assertContentEquals(intArrayOf(gray, gray), pixels(mask = true))
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun oraRestoresTheMaskEditTargetAlongWithItsLockNameAndLayerColorLabels() {
         create()
         assertTrue(Core.editNode(0, SelectMask))
         assertTrue(Core.editNode(0, RenameMask, name = name))
@@ -245,13 +268,13 @@ class DesktopMaskAttributesTest {
             assertEquals(0, reopened.active)
             assertEquals(listOf("Ink", "Wash"), reopened.layers.map { it.name })
             assertEquals(listOf(8, 3), reopened.layers.map { it.colorLabel })
-            assertEquals(LayerNode(maskEnabled = true, maskLocked = true, maskName = name), layer().node)
+            val expected = LayerNode(maskEnabled = true, maskSelected = true, maskLocked = true, maskName = name)
+            assertEquals(expected, layer().node)
             assertFalse(layer().locked)
             assertEquals(LayerNode(), reopened.layers.last().node)
             assertContentEquals(intArrayOf(red, red), pixels(mask = false))
             assertContentEquals(intArrayOf(gray, gray), pixels(mask = true))
             assertEquals(0x80ff0000.toInt(), Core.pick(0, 0))
-            assertTrue(Core.editNode(0, SelectMask))
             assertFalse(Core.fill(0, 0, -1))
         } finally {
             directory.deleteRecursively()

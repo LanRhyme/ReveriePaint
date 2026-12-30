@@ -62,7 +62,7 @@ class ProjectArchiveCodecTest {
     }
 
     @Test
-    fun `ORA keeps independent mask attributes optional and mask selection transient`() {
+    fun `ORA remembers an active mask without selecting other masks or changing legacy defaults`() {
         val format = RasterFormat.ORA
         val legacy = RasterLayer("Shared", true, 255, locked = true, node = LayerNode(maskEnabled = true))
         val mask = LayerNode(
@@ -83,14 +83,17 @@ class ProjectArchiveCodecTest {
         }
         codec.open(file).use { zip ->
             val xml = zip.readEntry("stack.xml").decodeToString()
-            for (attribute in listOf("mask-name", "mask-locked", "mask-default-black", "mask-opacity")) {
+            val attributes = listOf("mask-name", "mask-locked", "mask-default-black", "mask-opacity", "mask-selected")
+            for (attribute in attributes) {
                 assertEquals(1, Regex("reverie:$attribute=").findAll(xml).count())
             }
             val result = codec.readManifest(zip, format)
             assertTrue(result.editable)
-            val reopened = named.copy(node = mask.copy(maskSelected = false))
-            assertEquals(document.copy(layers = listOf(legacy, reopened)), result.document)
+            assertEquals(document, result.document)
         }
+        assertEquals(ProjectIssue.DAMAGED, assertFailsWith<ProjectFormatException> {
+            ZipOutputStream(file.outputStream()).use { codec.writeManifest(it, format, document.copy(active = 0)) }
+        }.issue)
     }
 
     @Test
@@ -111,6 +114,9 @@ class ProjectArchiveCodecTest {
             return codec.open(file).use { codec.readManifest(it, RasterFormat.ORA).document.layers.single().node }
         }
         val mask = "reverie:mask-src='data/mask0.png' reverie:mask-enabled='true'"
+        assertFalse(read(mask).maskSelected)
+        assertFalse(read("$mask selected='true'").maskSelected)
+        assertTrue(read("$mask selected='true' reverie:mask-selected='true'").maskSelected)
         assertFalse(read(mask).maskDefaultBlack)
         assertEquals(255, read(mask).maskOpacity)
         for (value in listOf(0, 1, 128, 254, 255)) {
@@ -125,6 +131,9 @@ class ProjectArchiveCodecTest {
         assertFalse(read("$mask reverie:mask-default-black='false'").maskDefaultBlack)
         assertTrue(read("$mask reverie:mask-default-black='true'").maskDefaultBlack)
         for (attrs in listOf(
+            "reverie:mask-selected='false'", "selected='true' reverie:mask-selected='true'",
+            "$mask reverie:mask-selected='true'", "$mask selected='false' reverie:mask-selected='true'",
+            "$mask selected='true' reverie:mask-selected='1'",
             "reverie:mask-opacity='255'", "reverie:mask-opacity='0'",
             "reverie:mask-name='Orphan'", "reverie:mask-locked='false'",
             "reverie:mask-default-black='true'", "reverie:mask-default-black='false'",
@@ -136,6 +145,9 @@ class ProjectArchiveCodecTest {
         }
         assertEquals(ProjectIssue.FEATURES, assertFailsWith<ProjectFormatException> {
             read("$mask reverie:mask-locked='true'", "urn:unexpected")
+        }.issue)
+        assertEquals(ProjectIssue.FEATURES, assertFailsWith<ProjectFormatException> {
+            read("reverie:mask-selected='true'", "urn:unexpected")
         }.issue)
         assertEquals(ProjectIssue.FEATURES, assertFailsWith<ProjectFormatException> {
             read("reverie:mask-opacity='128'", "urn:unexpected")

@@ -2752,10 +2752,9 @@ class DesktopSessionTest {
         waitForIo()
         assertNull(session.error)
         assertEquals(LayerKind.Fill, current().node.kind)
-        assertFalse(current().node.maskSelected)
+        assertTrue(current().node.maskSelected)
         assertEquals(229, current().node.maskOpacity)
         assertEquals(0, pixel(20, 20))
-        edit { layer(LayerEdit.Node(index, NodeAction.SelectMask)) }
         assertTrue(state.available(Command.ApplyMask))
         edit { controller.execute(Command.ApplyMask) }
         assertFalse(current().node.hasMask)

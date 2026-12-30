@@ -33,7 +33,6 @@ fun ProjectArchiveCodec.writeKra(
     supported(document.canExportKra() && (document.selections.isEmpty() || readSelection != null))
     limits.validate(document)
     valid(buffer.size == document.width * document.height)
-    valid(document.layers.indices.none { it != document.active && document.layers[it].node.maskSelected })
     val manifest = xml.kraDocument(document, metadata.dpi ?: 300)
     zip.writeMimeType("application/x-krita")
     zip.metadata("maindoc.xml", manifest)

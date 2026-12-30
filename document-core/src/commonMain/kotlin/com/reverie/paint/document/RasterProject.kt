@@ -121,8 +121,9 @@ data class RasterLimits(
         document.validateTextLayers()
         valid(document.active in document.layers.indices)
         val siblings = BooleanArray(LayerNode.MAX_DEPTH + 1)
-        for (layer in document.layers) {
+        for ((index, layer) in document.layers.withIndex()) {
             val node = layer.node
+            valid(!node.maskSelected || (node.hasMask && index == document.active))
             if (node.depth > LayerNode.MAX_DEPTH) fail(ProjectIssue.LIMIT)
             valid(node.depth >= 0)
             valid(node.alpha != LayerAlpha.Clip || siblings[node.depth])

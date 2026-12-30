@@ -18,12 +18,12 @@ private val layerAttributes = commonAttributes + setOf(
     "reverie:mask-default-black", "reverie:mask-opacity", "reverie:reference", "reverie:background",
     "reverie:text-items", "reverie:pattern-src", "reverie:pattern-width", "reverie:pattern-height",
     "src", "reverie:alpha-locked", "reverie:fill-argb", "reverie:paint-fill-argb", "reverie:clone-of",
-    "reverie:adjustment",
+    "reverie:adjustment", "reverie:mask-selected",
 )
 private val checkedExtensions = listOf(
     "reference", "background", "uuid", "color-label", "mask-src", "mask-enabled", "mask-locked", "mask-name",
     "mask-default-black", "mask-opacity", "text-items", "pattern-src", "pattern-width", "pattern-height",
-    "fill-argb", "paint-fill-argb",
+    "fill-argb", "paint-fill-argb", "mask-selected",
 )
 
 /** ORA serializes the topmost layer first. Children precede their parent in our bottom-first order. */
@@ -61,6 +61,9 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
             if (element.flag("selected")) {
                 valid(selected == -1)
                 selected = index
+            } else {
+                // A missing host selection must not redirect the first stroke to the top layer's mask.
+                valid(!layer.node.maskSelected)
             }
             val mask = if (layer.node.hasMask) element.getAttributeNS(EXTENSION, "mask-src") else null
             val source = LayerSource(element.getAttribute("src"), element.int("x", 0), element.int("y", 0), mask)
@@ -156,6 +159,7 @@ private fun Element.rasterLayer(node: LayerNode): RasterLayer {
     val maskName = getAttributeNodeNS(EXTENSION, "mask-name")?.value
     valid(hasMask || (maskName == null && !hasAttributeNS(EXTENSION, "mask-locked")))
     valid(hasMask || !hasAttributeNS(EXTENSION, "mask-default-black"))
+    valid(hasMask || !hasAttributeNS(EXTENSION, "mask-selected"))
     valid(maskName == null || maskName.isNotEmpty())
     val maskOpacity = getAttributeNodeNS(EXTENSION, "mask-opacity")?.value?.let { value ->
         valid(hasMask && value.length in 1..3 && value.all { it in '0'..'9' })
@@ -177,6 +181,7 @@ private fun Element.rasterLayer(node: LayerNode): RasterLayer {
         getAttribute("name"), visible, (opacity * 255).roundToInt(), flag("edit-locked"), mode, alphaLocked,
         node.copy(
             alpha = alpha, maskEnabled = maskEnabled, maskLocked = extensionFlag("mask-locked"),
+            maskSelected = extensionFlag("mask-selected"),
             maskName = maskName.orEmpty(), maskDefaultBlack = extensionFlag("mask-default-black"),
             maskOpacity = maskOpacity,
             textItems = getAttributeNodeNS(EXTENSION, "text-items")?.let {
@@ -232,6 +237,7 @@ private fun Element.writeStack(info: RasterDocument, start: Int, depth: Int): In
             node.maskEnabled?.let { enabled ->
                 setAttributeNS(EXTENSION, "reverie:mask-src", oraMaskPath(index))
                 setAttributeNS(EXTENSION, "reverie:mask-enabled", enabled.toString())
+                if (node.maskSelected) setAttributeNS(EXTENSION, "reverie:mask-selected", "true")
                 if (node.maskLocked) setAttributeNS(EXTENSION, "reverie:mask-locked", "true")
                 if (node.maskDefaultBlack) setAttributeNS(EXTENSION, "reverie:mask-default-black", "true")
                 if (node.maskOpacity != 255) {
