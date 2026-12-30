@@ -186,13 +186,26 @@ class LenovoStylusAdapter : StylusBrandAdapter {
 
     override fun detect(context: Context, vm: PaintViewModel): StylusDeviceDetected? {
         val hapticClient = client ?: return null
+        val penStatus = readPenStatus(context)
         val ready = hapticClient.isHapticReady()
         return StylusDeviceDetected(
             brand = StylusBrand.LENOVO,
             isCurrentDeviceSupported = true,
-            isConnected = ready || hasConnectedStylus(context),
+            isConnected = resolveLenovoStylusConnected(
+                penStatus = penStatus,
+                hapticReady = ready,
+                hasExternalStylus = hasConnectedStylus(context),
+            ),
             deviceName = buildDeviceName(context),
         )
+    }
+
+    private fun readPenStatus(context: Context): Int {
+        return try {
+            Settings.Global.getInt(context.contentResolver, KEY_PEN_STATUS, PEN_STATUS_UNKNOWN)
+        } catch (_: Throwable) {
+            PEN_STATUS_UNKNOWN
+        }
     }
 
     private fun hasConnectedStylus(context: Context): Boolean {
@@ -200,7 +213,8 @@ class LenovoStylusAdapter : StylusBrandAdapter {
             val inputManager = context.getSystemService(Context.INPUT_SERVICE) as? InputManager ?: return false
             for (id in inputManager.inputDeviceIds) {
                 val device = inputManager.getInputDevice(id) ?: continue
-                if (isConnectedLenovoStylus(device.sources, device.name)) return true
+                val isExternal = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || device.isExternal
+                if (isConnectedLenovoStylus(device.sources, device.name, isExternal)) return true
             }
             false
         } catch (_: Throwable) {
@@ -258,6 +272,8 @@ class LenovoStylusAdapter : StylusBrandAdapter {
     companion object {
         private const val TAG = "ReverieLenovoStylus"
         const val KEY_PEN_HAPTIC_LEVEL = "pen_haptic_level"
+        const val KEY_PEN_STATUS = "lenovo_pen_status"
+        private const val PEN_STATUS_UNKNOWN = -1
     }
 }
 
@@ -282,10 +298,35 @@ internal fun resolveLenovoPenHapticType(
 }
 
 /**
- * InputDevice.sources 完整掩码匹配, 避免 SOURCE_STYLUS 与鼠标/触摸屏共享的
- * SOURCE_CLASS_POINTER 位导致按位与非零误判。
+ * ZUI global `lenovo_pen_status`: 0=disconnected, 1..4=connected pen families
+ * (Picasso/Parker/Sheaffer/OMAS, matching the system ZuiPenService mapping).
  */
-internal fun isConnectedLenovoStylus(sources: Int, deviceName: String): Boolean {
+internal fun isLenovoPenStatusConnected(status: Int): Boolean = status in 1..4
+
+/**
+ * Prefer the ZUI system pen status once present because it reflects the actual Bluetooth pen
+ * connection. Fall back to haptic readiness / external stylus devices only when the setting is
+ * unavailable.
+ */
+internal fun resolveLenovoStylusConnected(
+    penStatus: Int,
+    hapticReady: Boolean,
+    hasExternalStylus: Boolean,
+): Boolean {
+    if (penStatus >= 0) return isLenovoPenStatusConnected(penStatus)
+    return hapticReady || hasExternalStylus
+}
+
+/**
+ * InputDevice.sources 完整掩码匹配, 并排除内置触摸屏笔控制器 (例如常驻的
+ * NVTCapacitivePen), 避免 SOURCE_CLASS_POINTER 共享位或设备名含 pen 造成误判。
+ */
+internal fun isConnectedLenovoStylus(
+    sources: Int,
+    deviceName: String,
+    isExternal: Boolean,
+): Boolean {
+    if (!isExternal) return false
     val hasStylusSource = (sources and InputDevice.SOURCE_STYLUS) == InputDevice.SOURCE_STYLUS ||
         (sources and InputDevice.SOURCE_BLUETOOTH_STYLUS) == InputDevice.SOURCE_BLUETOOTH_STYLUS
     if (!hasStylusSource) return false
