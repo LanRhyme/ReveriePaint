@@ -26,6 +26,7 @@ import com.reverie.paint.model.ReleaseInfo
 import com.reverie.paint.model.ReleaseNotesAggregator
 import com.reverie.paint.model.ReleaseNotesLocalizer
 import com.reverie.paint.model.UpdateCheckResult
+import com.reverie.paint.model.StableRelease
 import com.reverie.paint.model.VersionComparator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -212,8 +213,9 @@ object UpdateManager {
     }
 
     private fun parseReleaseObject(json: JSONObject): ReleaseInfo? {
-        val tagName = json.optString("tag_name", "")
-        if (tagName.isBlank()) return null
+        val tagName = StableRelease.tag(
+            json.optString("tag_name", ""), json.optBoolean("draft", false), json.optBoolean("prerelease", false),
+        ) ?: return null
         val name = json.optString("name", tagName)
         val body = json.optString("body", "")
         val htmlUrl = json.optString("html_url", "https://github.com/LanRhyme/ReveriePaint/releases")
@@ -272,7 +274,6 @@ object UpdateManager {
 
             for (i in 0 until array.length()) {
                 val obj = array.optJSONObject(i) ?: continue
-                if (obj.optBoolean("draft", false) || obj.optBoolean("prerelease", false)) continue
                 val parsed = parseReleaseObject(obj) ?: continue
                 if (latestRelease == null) {
                     latestRelease = parsed
@@ -372,8 +373,8 @@ object UpdateManager {
                     XmlPullParser.END_TAG -> {
                         if (name == "entry" && inEntry) {
                             inEntry = false
-                            val tag = title.trim()
-                            if (tag.isNotBlank()) {
+                            val tag = StableRelease.atomTag(title, htmlUrl)
+                            if (tag != null) {
                                 val convertedBody = MarkdownParser.htmlToMarkdown(contentHtml)
                                 val finalBody = if (convertedBody.isNotBlank()) {
                                     convertedBody
@@ -425,8 +426,7 @@ object UpdateManager {
             if (json.optInt("code", -1) != 0) return null
 
             val data = json.optJSONObject("data") ?: return null
-            val versionName = data.optString("version_name", "")
-            if (versionName.isBlank()) return null
+            val versionName = StableRelease.tag(data.optString("version_name", "")) ?: return null
             val releaseNote = ReleaseNotesLocalizer.selectLanguageSection(
                 data.optString("release_note", ""),
                 preferChinese,

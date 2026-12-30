@@ -12,6 +12,34 @@ import org.junit.Test
 class UpdateVersionTest {
 
     @Test
+    fun `stable updates exclude preview and draft metadata before comparing versions`() {
+        assertEquals("v1.17.2", StableRelease.tag("v1.17.2"))
+        assertEquals("2.0.0", StableRelease.tag("2.0.0"))
+        assertEquals(null, StableRelease.tag("v2.0.0", draft = true))
+        assertEquals(null, StableRelease.tag("v2.0.0", prerelease = true))
+        for (value in listOf("v2.0.0-Preview1", "2.0.0-rc.1", "v2.0.0-beta", "v2.0.0-test", "")) {
+            assertEquals(null, StableRelease.tag(value))
+        }
+    }
+
+    @Test
+    fun `atom skips newer previews and resolves a stable tag even with a named title`() {
+        val base = "https://github.com/LanRhyme/ReveriePaint/releases/tag/"
+        val titles = listOf(
+            "v2.0.0" to "v2.0.0-Preview1",
+            "v2.0.0-Preview1" to "",
+            "New stable version" to "v1.17.2",
+            "v1.17.1" to "",
+        )
+        val tags = titles.mapNotNull { (title, tag) ->
+            StableRelease.atomTag(title, if (tag.isEmpty()) "" else "$base$tag")
+        }
+        assertEquals(listOf("v1.17.2", "v1.17.1"), tags)
+        // Old Android versions compare the Atom title directly.
+        assertFalse(VersionComparator.isNewerVersion("ReveriePaint Preview · v2.0.0-Preview1", "1.17.2"))
+    }
+
+    @Test
     fun `same versions are not newer`() {
         assertFalse(VersionComparator.isNewerVersion("1.0.0-Preview6", "1.0.0-Preview6"))
         assertFalse(VersionComparator.isNewerVersion("v1.0.0-Preview6", "1.0.0-Preview6"))
