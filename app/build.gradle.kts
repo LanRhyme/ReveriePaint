@@ -189,9 +189,9 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.reverie.paint"
+        applicationId = "top.reverienook.paint"
         // 测试分发包名: ./gradlew assembleRelease -PappIdSuffix=.beta
-        // 指定后生成独立包名 (com.reverie.paint.beta) 的测试包, 与正式版同装互不影响;
+        // 指定后生成独立包名 (top.reverienook.paint.beta) 的测试包, 与正式版同装互不影响;
         // 不指定时为 null, 默认构建行为完全不变
         applicationIdSuffix = project.findProperty("appIdSuffix") as? String
         if (project.hasProperty("appIdSuffix")) {
@@ -199,8 +199,8 @@ android {
         }
         minSdk = 23
         targetSdk = 33
-        versionCode = 91
-        versionName = "1.17.2"
+        versionCode = 1
+        versionName = "2.0.0-Preview1"
 
         buildConfigField("String", "AIFADIAN_API_TOKEN", "\"$aifadianApiToken\"")
         buildConfigField("String", "AIFADIAN_USER_ID", "\"$aifadianUserId\"")

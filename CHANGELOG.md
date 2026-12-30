@@ -2,6 +2,33 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v2.0.0-Preview1] - 2026-12-30
+
+**Android installation** — This preview uses a separate package, `top.reverienook.paint`, so it can run alongside 1.x without automatically copying projects or settings
+
+**Before you try the preview** — Back up your artwork separately and use copies when moving projects between Android and desktop, as some layer effects and brush settings may change
+
+**Desktop limits** — The desktop preview supports only part of the Krita brush and painting features available on Android, so keep using Android for infinite canvases, collaborative drawing and keyframe animation
+
+**Platform testing** — We tested the Windows build under Wine64 on Linux, and native Windows and physical pen tablets still need testing
+
+### Features
+- **Desktop preview** — Paint on Windows x64 and Linux x64 with a choice of three layouts, including a studio workspace with dockable panels and custom shortcuts
+- **Brush materials** — Import multiple textures and brush tips at once on desktop and use compatible ABR samples as secondary tips for dual brushes
+- **Layer editing** — Combine groups, transparency masks, saved selections and editable filter layers on desktop
+- **Layer comps** — Save variations in layer visibility, opacity and blending on desktop, preview them and export one as a PNG or all as a numbered ZIP archive
+- **Layer animation** — Draw one frame per layer on desktop with onion skins and export an animated GIF or a PNG sequence
+
+### Bug Fixes
+- **Android dual brushes** — Fixed the secondary tip disappearing when texture and dual brush were enabled together
+- **Android text layers** — Fixed editable text returning to the wrong layer when several layers shared a name
+- **Android filter layers** — Fixed the canvas freezing when undoing or redoing changes to filter settings
+
+### Improvements
+- **Project exchange** — Open compatible static REVP and OpenRaster projects on desktop and exchange supported layers with Krita and Photoshop through KRA and PSD copies
+- **Drawing recovery** — Desktop saves recovery copies during pauses in drawing and waits for you to finish a stroke or layer opacity adjustment
+- **Settings transfer** — Bring compatible shortcuts, pressure settings and color palettes from Android to desktop using a local settings backup
+
 ## [v1.17.2] - 2026-12-29
 
 **v1.17.2 Hotfix** — This update fixes a crash on scrollable screens
