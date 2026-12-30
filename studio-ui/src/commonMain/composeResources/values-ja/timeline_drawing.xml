@@ -1,0 +1,26 @@
+<resources>
+    <string name="timeline_manual">手動でキーを作成</string>
+    <string name="timeline_auto_hint">キーのない位置に描くと、先に空白キーフレームを追加します。</string>
+    <string name="timeline_manual_hint">描くと保持中の絵全体が変わります。次の絵には空白キーを追加してください。</string>
+    <string name="timeline_pin">「%1$s」のオニオンスキンを固定</string>
+    <string name="timeline_unpin">「%1$s」のオニオンスキンの固定を解除</string>
+    <string name="timeline_onion_time">フレーム単位</string>
+    <string name="timeline_onion_keys">キーフレームのみ</string>
+    <string name="timeline_onion_keys_hint">各トラックで保持フレームを飛ばし、別の絵だけを数えます。</string>
+    <string name="timeline_onion_time_hint">保持フレームも含めて、タイムライン上の位置で数えます。</string>
+    <string name="timeline_onion_pins">スイッチは選択中のトラックに適用されます。固定したトラックはオフでも表示されます。</string>
+    <string name="onion">オニオンスキン</string>
+    <string name="onion_toggle">オニオンスキンを切り替え</string>
+    <string name="onion_settings">オニオンスキン設定</string>
+    <string name="onion_previous">前のフレーム数</string>
+    <string name="onion_next">後のフレーム数</string>
+    <string name="opacity">不透明度</string>
+    <string name="onion_tint">着色の強さ</string>
+    <string name="onion_decay">不透明度の減衰</string>
+    <string name="onion_linear">線形</string>
+    <string name="onion_smooth">滑らか</string>
+    <string name="onion_constant">一定</string>
+    <string name="onion_hint">前のフレームは赤、後のフレームは緑。スポイトは参照フレームの色を拾いません。</string>
+    <string name="onion_reset">リセット</string>
+    <string name="onion_apply">適用して有効化</string>
+</resources>

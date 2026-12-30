@@ -119,7 +119,7 @@ struct DesktopRaster::SmudgeState {
             return {};
         }
         const auto &doc = core.m_current;
-        const auto &source = *doc.layers[doc.active].target();
+        const auto &source = core.strokeBase();
         const auto &selection = doc.selection;
         const auto bounds = core.editBounds();
         const auto region = dirtyRectEmpty(selection) ? SelectionRegion(bounds) : selection;
@@ -190,7 +190,7 @@ bool DesktopRaster::beginSmudge()
         state->previous = m_last;
         // At most 33x33 samples per arm, independent of brush diameter and canvas size.
         state->cells = 2 * std::clamp(int(std::ceil(m_radius * .5f)), 1, 16);
-        const auto &source = *m_current.layers[m_current.active].target();
+        const auto &source = strokeBase();
         if ((m_color >> 24) < 255 || (m_current.selection.shape && !m_current.selection.shape->alpha.empty())) {
             state->unmasked = std::make_shared<Raster>(source);
         }

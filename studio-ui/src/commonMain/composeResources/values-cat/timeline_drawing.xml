@@ -1,0 +1,26 @@
+<resources>
+    <string name="timeline_manual">手动建帧</string>
+    <string name="timeline_auto_hint">没关键帧的地方一落笔，就先加个空白帧喵</string>
+    <string name="timeline_manual_hint">落笔会改整段画面，画下一张先加空白帧喵</string>
+    <string name="timeline_pin">固定显示「%1$s」的洋葱皮喵</string>
+    <string name="timeline_unpin">取消固定「%1$s」的洋葱皮喵</string>
+    <string name="timeline_onion_time">按曝光帧</string>
+    <string name="timeline_onion_keys">只看关键帧</string>
+    <string name="timeline_onion_keys_hint">每条轨道只数不同的关键帧，跳过重复曝光喵</string>
+    <string name="timeline_onion_time_hint">按时间轴上的格子数，保持帧也算一格喵</string>
+    <string name="timeline_onion_pins">开关跟着当前轨道走，固定的轨道关掉开关也能透光喵</string>
+    <string name="onion">洋葱皮</string>
+    <string name="onion_toggle">切换洋葱皮</string>
+    <string name="onion_settings">洋葱皮设置</string>
+    <string name="onion_previous">前帧数</string>
+    <string name="onion_next">后帧数</string>
+    <string name="opacity">不透明度</string>
+    <string name="onion_tint">着色强度</string>
+    <string name="onion_decay">不透明度衰减</string>
+    <string name="onion_linear">线性</string>
+    <string name="onion_smooth">平滑</string>
+    <string name="onion_constant">恒定</string>
+    <string name="onion_hint">前帧偏红，后帧偏绿，取色不会碰到参考帧喵</string>
+    <string name="onion_reset">重置</string>
+    <string name="onion_apply">应用并开启喵</string>
+</resources>

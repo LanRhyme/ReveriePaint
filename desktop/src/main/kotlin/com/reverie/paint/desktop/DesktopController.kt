@@ -511,9 +511,11 @@ internal class DesktopController(
             Command.PixelGrid -> state.appearance.pixelGridEnabled = !state.appearance.pixelGridEnabled
             Command.OnionSettings -> modal = Modal.Onion
             Command.OnionSkin -> {
-                val view = state.flipbook.display
-                val mode = if (view.mode == FrameMode.ONION) FrameMode.ALL else FrameMode.ONION
-                session.showFrames(view.copy(mode = mode))
+                if (state.animation.timeline != null) state.animation.toggleOnion() else {
+                    val view = state.flipbook.display
+                    val mode = if (view.mode == FrameMode.ONION) FrameMode.ALL else FrameMode.ONION
+                    session.showFrames(view.copy(mode = mode))
+                }
             }
             Command.Navigator -> showOverview(navigate = true)
             Command.Recovery -> recoveryCopies()

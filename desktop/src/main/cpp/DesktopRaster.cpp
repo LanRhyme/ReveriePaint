@@ -2,6 +2,7 @@
 #include "DesktopSelectionBlend.h"
 #include "DesktopRaster.h"
 #include "DesktopLayerRows.h"
+#include "DesktopTimelineOnion.h"
 #include "PixelAlpha.h"
 
 #include <algorithm>
@@ -278,6 +279,7 @@ void DesktopRaster::clearDocument()
     m_scratch.reset();
     m_filterArea = {};
     m_fill.reset();
+    m_autoBlank.reset();
     m_preview.reset();
 #ifdef REVERIE_KRITA
     m_preset.reset();
@@ -577,13 +579,13 @@ bool DesktopRaster::redo()
     return true;
 }
 
-bool DesktopRaster::editable(int index, bool requireVisible) const
+bool DesktopRaster::editable(int index, bool requireVisible, bool allowMissingExposure) const
 {
     if (!hasLayer(index) || painting()) return false;
     const auto &layer = m_current.layers[index];
     if (layer.background || !m_current.unlocked(index, requireVisible)) return false;
     if (layer.maskSelected) return layer.mask && !layer.maskLocked && (!requireVisible || layer.maskEnabled);
-    return layer.supportsPixelEdits() && layer.hasExposure() && !layer.textJson;
+    return layer.supportsPixelEdits() && (layer.hasExposure() || allowMissingExposure) && !layer.textJson;
 }
 
 bool DesktopRaster::canEditWholeLayer(int index) const
@@ -864,7 +866,8 @@ Pixel DesktopRaster::over(Pixel dst, Pixel src, unsigned alpha)
     return (((sum + 127) / 255) << 24) | channel(16) | channel(8) | channel(0);
 }
 
-void DesktopRaster::compositeLayer(const Layer &layer, int left, int right, int y, Pixel *out)
+void DesktopRaster::compositeLayer(const Layer &layer, int left, int right, int y, Pixel *out,
+                                   const OnionLayer *onion)
 {
     const int row = y * m_current.width;
     if (!layer.visible || layer.opacity == 0) return;
@@ -877,20 +880,23 @@ void DesktopRaster::compositeLayer(const Layer &layer, int left, int right, int 
     const auto *warp = m_brush == Liquify ? liquifyTarget(layer) : nullptr;
     bool live = m_brush != Liquify && painting() && (!layer.maskSelected || mask) &&
         (layer.id == active.id || (!active.maskSelected && layer.sourceId == active.id));
+    if (live && m_autoBlank) source = m_autoBlank.get();
     if (live && m_preview) {
         (layer.maskSelected ? mask : source) = m_preview.get();
         live = false;
     }
     for (int x = left; x < right;) {
-        const Pixel *src = group ? out + (x - left) : source->span(x, y);
         const int end = std::min(right, x + Raster::Side - x % Raster::Side);
+        Pixel behind[Raster::Side];
+        const bool ghosts = onion && onion->draw(x, y, end - x, behind);
+        const Pixel *src = group ? out + (x - left) : source->span(x, y);
         Pixel warped[Raster::Side];
         const Pixel *coverage = mask ? mask->span(x, y) : nullptr;
         if (warp) {
             auto &target = layer.maskSelected ? coverage : src;
             target = liquifySpan(*warp, x, y, end - x, target, warped);
         }
-        if (src || live) {
+        if (src || live || ghosts) {
             for (int column = x; column < end; ++column) {
                 const int at = row + column;
                 Pixel color = src ? src[column - x] : 0;
@@ -901,6 +907,9 @@ void DesktopRaster::compositeLayer(const Layer &layer, int left, int right, int 
                     const auto painted = gradient() ? gradientPixel(target, column, y) : strokePixel(target, at);
                     target = selectionBlend(target, painted, amount);
                 }
+                // The drawing, including a live erasure, covers the references. Apply mask,
+                // layer opacity and blend mode only once to the resulting paint plane.
+                if (ghosts && (color >> 24) != 255) color = over(behind[column - x], color, color >> 24);
                 if (mask) color = Layer::masked(color, factor);
                 if (group) {
                     out[column - left] = color;
@@ -914,7 +923,8 @@ void DesktopRaster::compositeLayer(const Layer &layer, int left, int right, int 
     }
 }
 
-void DesktopRaster::projectArea(const Document &doc, DirtyRect rect, LayerArea &area, bool skipPaper)
+void DesktopRaster::projectArea(const Document &doc, DirtyRect rect, LayerArea &area, bool skipPaper,
+                                const OnionView *onions)
 {
     area.rect = rect;
     area.pixels.assign(rect.w * rect.h, 0);
@@ -922,7 +932,8 @@ void DesktopRaster::projectArea(const Document &doc, DirtyRect rect, LayerArea &
                       [&](int index, Pixel *target) {
         if (skipPaper && doc.layers[index].background) return;
         for (int dy = 0; dy < rect.h; ++dy) {
-            compositeLayer(doc.layers[index], rect.x, rect.x + rect.w, rect.y + dy, target + dy * rect.w);
+            compositeLayer(doc.layers[index], rect.x, rect.x + rect.w, rect.y + dy, target + dy * rect.w,
+                           onions ? onions->layers[index] : nullptr);
         }
     }, &area);
 }
@@ -946,10 +957,12 @@ void DesktopRaster::refresh(const Document &source, const FrameView &view)
 {
     // A view change (including a full-document export) invalidates the previous projection.
     // Within one view the ordinary damage list still limits live strokes to the touched pixels.
-    if (!m_projection || !(view == *m_projection)) {
+    if (!m_projection || !(view == *m_projection) ||
+        (view.background == FrameView::TimelineExposures && m_projectionTime != source.playhead())) {
         markFull();
         m_solo.reset();
         m_projection = view;
+        m_projectionTime = source.playhead();
     }
     // Selecting another device does not change the revision. A subsequent live stroke
     // must still go to the new target, independently of which layer is soloed.
@@ -959,7 +972,9 @@ void DesktopRaster::refresh(const Document &source, const FrameView &view)
         m_solo = view.soloDocument(source);
     }
     const auto &doc = m_solo ? *m_solo : source;
-    const bool stack = view.active < 0 || view.soloStack();
+    const bool stack = view.active < 0 || view.soloStack() || view.timeline();
+    std::optional<OnionView> onions;
+    if (view.timeline() && m_dirty.count) onions.emplace(doc, view, bool(m_autoBlank));
     std::optional<Layer> maskPlane;
     if (view.background == FrameView::Mask) {
         // Treat mask pixels as a standalone plane so strokes follow the normal preview path.
@@ -976,7 +991,7 @@ void DesktopRaster::refresh(const Document &source, const FrameView &view)
     // backdrop through RGB8 even under fully transparent component layers. Use
     // the same Krita ops and transparent-pixel skips as strokes, frames and previews.
     bool useGraph = false;
-    if (view.active < 0 && !painting() && m_dirty.count) {
+    if (view.active < 0 && !onions && !painting() && m_dirty.count) {
         useGraph = usesGraph(doc);
         if (useGraph) syncGraph(doc);
         else m_graph.reset();
@@ -997,7 +1012,7 @@ void DesktopRaster::refresh(const Document &source, const FrameView &view)
     for (int i = 0; i < m_dirty.count; ++i) appendOrCoalesce(pending, expand(m_dirty.rects[i]));
     for (int i = 0; i < pending.count; ++i) {
         const auto &rect = pending.rects[i];
-        if (margin) projectArea(doc, expand(rect));
+        if (margin) projectArea(doc, expand(rect), m_filterArea, false, onions ? &*onions : nullptr);
         appendOrCoalesce(m_damage, rect);
 #ifdef REVERIE_KRITA
         if (useGraph) project(rect);
@@ -1021,7 +1036,8 @@ void DesktopRaster::refresh(const Document &source, const FrameView &view)
                     const int end = std::min(x + stride, right);
                     compositeStack<Raster::Side>(doc, out + (x - rect.x), end - x, y, x, nullptr,
                                                 [&](int index, Pixel *target) {
-                        compositeLayer(doc.layers[index], x, end, y, target);
+                        compositeLayer(doc.layers[index], x, end, y, target,
+                                       onions ? onions->layers[index] : nullptr);
                     });
                 }
             } else if (!useGraph) {

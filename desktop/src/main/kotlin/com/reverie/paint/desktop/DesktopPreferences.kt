@@ -337,6 +337,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             pin = read("frames_background")?.toBooleanStrictOrNull() ?: false,
             onion = values.restoreOnion(),
         )
+        state.animation.manualKeyframes = read("manual_keyframes")?.toBooleanStrictOrNull() ?: false
+        state.animation.onionSettings = values.restoreOnion("timeline_")
         state.flipbook.setSpeed(read("frames_fps")?.toIntOrNull() ?: 12)
         state.flipbook.mode = com.reverie.paint.model.AnimationPlaybackMode.entries
             .firstOrNull { it.name == read("frames_mode") } ?: state.flipbook.mode
@@ -719,6 +721,8 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("gradient_fade", state.fadeToTransparent.toString())
             setProperty("frames_background", state.flipbook.pin.toString())
             storeOnion(state.flipbook.display.onion)
+            setProperty("manual_keyframes", state.animation.manualKeyframes.toString())
+            storeOnion(state.animation.onionSettings, "timeline_")
             setProperty("frames_fps", state.flipbook.fps.toString())
             setProperty("frames_mode", state.flipbook.mode.name)
             setProperty("mixing_pigment", state.mixing.pigment.toString())
@@ -770,25 +774,27 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
 }
 
 // Keep the tuning across launches, but always open a new document showing all layers.
-private fun Properties.restoreOnion(): OnionSettings {
+private fun Properties.restoreOnion(prefix: String = ""): OnionSettings {
     val defaults = OnionSettings()
     fun value(key: String, max: Int, fallback: Int) =
         getProperty(key)?.toIntOrNull()?.takeIf { it in 0..max } ?: fallback
     return OnionSettings(
-        previous = value("onion_previous", OnionSettings.MAX_NEIGHBORS, defaults.previous),
-        next = value("onion_next", OnionSettings.MAX_NEIGHBORS, defaults.next),
-        opacity = value("onion_opacity", 255, defaults.opacity),
-        tint = value("onion_tint", 100, defaults.tint),
-        decay = OnionDecayMode.entries.firstOrNull { it.name == getProperty("onion_decay") } ?: defaults.decay,
+        previous = value("${prefix}onion_previous", OnionSettings.MAX_NEIGHBORS, defaults.previous),
+        next = value("${prefix}onion_next", OnionSettings.MAX_NEIGHBORS, defaults.next),
+        opacity = value("${prefix}onion_opacity", 255, defaults.opacity),
+        tint = value("${prefix}onion_tint", 100, defaults.tint),
+        decay = OnionDecayMode.entries.firstOrNull { it.name == getProperty("${prefix}onion_decay") } ?: defaults.decay,
+        keyframesOnly = getProperty("${prefix}onion_keyframes")?.toBooleanStrictOrNull() ?: defaults.keyframesOnly,
     )
 }
 
-private fun Properties.storeOnion(settings: OnionSettings) {
-    setProperty("onion_previous", settings.previous.toString())
-    setProperty("onion_next", settings.next.toString())
-    setProperty("onion_opacity", settings.opacity.toString())
-    setProperty("onion_tint", settings.tint.toString())
-    setProperty("onion_decay", settings.decay.name)
+private fun Properties.storeOnion(settings: OnionSettings, prefix: String = "") {
+    setProperty("${prefix}onion_previous", settings.previous.toString())
+    setProperty("${prefix}onion_next", settings.next.toString())
+    setProperty("${prefix}onion_opacity", settings.opacity.toString())
+    setProperty("${prefix}onion_tint", settings.tint.toString())
+    setProperty("${prefix}onion_decay", settings.decay.name)
+    setProperty("${prefix}onion_keyframes", settings.keyframesOnly.toString())
 }
 
 // Early desktop builds stored only the visible built-ins, in order.

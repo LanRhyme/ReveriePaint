@@ -33,7 +33,7 @@ internal fun StudioDocument.canEdit(index: Int): Boolean {
 /** Only a drawing attempt should show a notice. Selecting, measuring and sampling remain available. */
 fun StudioState.canDraw(erase: Boolean = false, tool: StudioTool? = null): Boolean {
     val layer = document.current ?: return false
-    if (!layer.node.maskSelected && animation.beforeFirstKey(document)) {
+    if (animation.manualKeyframes && !layer.node.maskSelected && animation.beforeFirstKey(document)) {
         actions.show(Res.string.timeline_before_first, Res.drawable.ic_clock)
         return false
     }

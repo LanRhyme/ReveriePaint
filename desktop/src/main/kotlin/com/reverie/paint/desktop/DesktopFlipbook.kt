@@ -32,9 +32,12 @@ internal fun prepareFlipbook(sequence: FrameSequence): Flipbook {
 
 /** Pack the JNI inputs when the frame changes. All in-progress stroke batches reuse this plan. */
 internal class DesktopFrameProjection(private val plan: FrameProjection) {
+    private val timeline = plan.background == FrameProjection.TIMELINE_KEYS ||
+        plan.background == FrameProjection.TIMELINE_EXPOSURES
     private val packed = IntArray(plan.ghosts.size * 2).also { pairs ->
         plan.ghosts.forEachIndexed { i, frame ->
-            val tint = if (frame.layer < plan.active) ONION_PAST_RGB else ONION_FUTURE_RGB
+            val past = if (timeline) frame.layer < 0 else frame.layer < plan.active
+            val tint = if (past) ONION_PAST_RGB else ONION_FUTURE_RGB
             pairs[i * 2] = frame.layer
             pairs[i * 2 + 1] = (frame.opacity shl 24) or tint
         }
@@ -51,6 +54,7 @@ internal class DesktopFrameProjection(private val plan: FrameProjection) {
     fun pick(x: Int, y: Int) = when (plan.background) {
         FrameProjection.SOLO_LAYER, FrameProjection.SOLO_RAW, FrameProjection.SOLO_MASK ->
             Core.pickSolo(x, y, plan.active, plan.background)
+        FrameProjection.TIMELINE_KEYS, FrameProjection.TIMELINE_EXPOSURES -> Core.pick(x, y)
         else -> Core.pickFrame(x, y, plan.background)
     }
 }

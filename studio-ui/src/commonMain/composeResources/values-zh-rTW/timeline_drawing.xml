@@ -1,0 +1,26 @@
+<resources>
+    <string name="timeline_manual">手動建幀</string>
+    <string name="timeline_auto_hint">在沒有關鍵幀的位置落筆，會先自動新增空白幀</string>
+    <string name="timeline_manual_hint">落筆會修改整段曝光，畫下一張請先新增空白幀</string>
+    <string name="timeline_pin">固定顯示「%1$s」的洋蔥皮</string>
+    <string name="timeline_unpin">取消固定「%1$s」的洋蔥皮</string>
+    <string name="timeline_onion_time">依曝光幀</string>
+    <string name="timeline_onion_keys">僅關鍵幀</string>
+    <string name="timeline_onion_keys_hint">依各軌道上的不同關鍵幀計數，略過重複曝光</string>
+    <string name="timeline_onion_time_hint">依時間軸位置計數，保持幀也佔一格</string>
+    <string name="timeline_onion_pins">開關控制目前軌道的洋蔥皮。固定的軌道在關閉開關後仍會透光</string>
+    <string name="onion">洋蔥皮</string>
+    <string name="onion_toggle">切換洋蔥皮</string>
+    <string name="onion_settings">洋蔥皮設定</string>
+    <string name="onion_previous">前幀數</string>
+    <string name="onion_next">後幀數</string>
+    <string name="opacity">不透明度</string>
+    <string name="onion_tint">著色強度</string>
+    <string name="onion_decay">不透明度衰減</string>
+    <string name="onion_linear">線性</string>
+    <string name="onion_smooth">平滑</string>
+    <string name="onion_constant">固定</string>
+    <string name="onion_hint">前幀偏紅，後幀偏綠，取色時會略過參考幀</string>
+    <string name="onion_reset">重設</string>
+    <string name="onion_apply">套用並開啟</string>
+</resources>

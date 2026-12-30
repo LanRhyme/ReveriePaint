@@ -200,6 +200,108 @@ size_t Document::timelineChangeCost(const Document &next) const
     return bytes;
 }
 
+bool DesktopRaster::setAutoKeyframes(bool enabled)
+{
+    if (m_autoKeyframes == enabled) return true;
+    if (painting() || m_freehand.image) return false;
+    m_autoKeyframes = enabled;
+    return true;
+}
+
+bool DesktopRaster::prepareStrokeTarget(std::shared_ptr<const Raster> &blank) const noexcept
+{
+    if (!editable(m_current.active, true, m_autoKeyframes)) return false;
+    if (!m_autoKeyframes) return true;
+    const auto &layer = m_current.layers[m_current.active];
+    if (!layer.track || layer.maskSelected) return true;
+    const int time = m_current.playhead();
+    if (layer.exposure >= 0 && layer.track->keys[layer.exposure].time == time) return true;
+
+    // Fitted paths replay the original pen-down. They must sample the same blank
+    // as the freehand fallback, including when the first key is still ahead.
+    if (m_freehand.image) {
+        if (!freehandTargetMatches() || !m_freehand.blank) return false;
+        blank = m_freehand.blank;
+        return true;
+    }
+    if (m_timeline || !canChangeTime()) return false;
+
+    // Reject an impossible split before the first dab. Falling back to the held
+    // image would silently overwrite the previous key. Keys don't use layer slots.
+    int keys = 0;
+    for (const auto &row : m_current.layers) {
+        if (row.track) keys += int(row.track->keys.size());
+    }
+    const int planes = m_current.storedPlaneCount() + 1;
+    if (keys >= MaxKeys || m_current.width * m_current.height > MaxTotalPixels / planes) return false;
+    auto settings = *m_current.animation;
+    if (!settings.custom) {
+        settings.first = std::min(settings.first, time);
+        settings.last = std::max(settings.last, time + layer.track->lastHold - 1);
+        if (!validSettings(settings)) return false;
+    }
+    // Some pen-down entry points are intentionally allocation-free and do not
+    // have a throwing JNI boundary. Keep the optional device allocation local.
+    try {
+        blank = std::make_shared<Raster>(m_current.width, m_current.height);
+    } catch (...) {
+        return false;
+    }
+    return true;
+}
+
+void DesktopRaster::setStrokeBlank(std::shared_ptr<const Raster> blank)
+{
+    if (!m_autoBlank && !blank) return;
+    m_autoBlank = std::move(blank);
+    // The old exposure, clone aliases and onion references can change far beyond the dab.
+    markFull();
+}
+
+size_t DesktopRaster::strokeChangeCost(const Raster &image, const Raster *blank, DirtyRect bounds) const
+{
+    const auto bytes = image.changeCost(blank ? *blank : *m_current.layers[m_current.active].target());
+    if (!blank || !bytes) return bytes;
+    // A Krita preset may touch fully transparent tiles even when every dab was
+    // clipped or erased. Test the affected area, never the whole held image.
+    for (int y = bounds.y; y < bounds.y + bounds.h; ++y) {
+        for (int x = bounds.x; x < bounds.x + bounds.w;) {
+            const auto *pixels = image.span(x, y);
+            const int end = std::min(bounds.x + bounds.w, x + Raster::Side - x % Raster::Side);
+            if (pixels && std::any_of(pixels, pixels + (end - x), [](Pixel p) { return p >> 24; })) return bytes;
+            x = end;
+        }
+    }
+    return 0;
+}
+
+bool DesktopRaster::commitStrokeImage(std::shared_ptr<Raster> image, const Raster *blank, DirtyRect bounds)
+{
+    // An empty fitted path must leave the saved freehand stroke available.
+    if (!blank) {
+        if (m_freehand.image && !strokeChangeCost(*image, nullptr, bounds)) return false;
+        commitLayer(std::move(image));
+        return true;
+    }
+    const auto cost = strokeChangeCost(*image, blank, bounds);
+    if (!cost) return !m_freehand.image;
+    auto next = m_current;
+    auto &layer = next.layers[next.active];
+    if (!layer.track || layer.maskSelected) return false;
+    const int time = next.playhead();
+    auto track = std::make_shared<RasterTrack>(*layer.track);
+    const auto it = slot(*track, time);
+    if (it != track->keys.end() && it->time == time) return false;
+    layer.exposure = int(it - track->keys.begin());
+    track->keys.insert(it, RasterKey{time, 0, image});
+    layer.track = std::move(track);
+    layer.image = std::move(image);
+    // No intermediate empty key. The single commit updates range, clones and
+    // revision, and retains the pre-stroke exposure and playhead for undo.
+    commit(std::move(next), cost);
+    return true;
+}
+
 bool DesktopRaster::canChangeTime() const
 {
     return !painting() && !m_freehand.image && !m_selectionPreview && m_clipboard.source.layers.empty() &&

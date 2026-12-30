@@ -152,7 +152,7 @@ bool DesktopRaster::preparePixelFilter(PixelFilter &plan, const int *indices, in
 {
     if (painting() || !indices || count < 1 || count > int(m_current.layers.size())) return false;
     const Adjustment filter(plan.config.argument);
-    if (!filter.valid(plan.config.mapping) || (plan.frame && !plan.frame->valid(m_current))) return false;
+    if (!filter.valid(plan.config.mapping) || (plan.frame && !plan.frame->validPreview(m_current))) return false;
     plan.sources.fill(-1);
     for (int k = 0; k < count; ++k) {
         const int i = indices[k];

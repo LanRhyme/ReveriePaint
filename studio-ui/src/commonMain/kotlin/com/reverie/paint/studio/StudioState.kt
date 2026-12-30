@@ -1032,8 +1032,9 @@ class StudioState {
         Command.Paste -> document.current != null
         Command.Duplicate -> document.current != null && document.unlocked(document.parent(document.active))
         Command.Copy -> document.current?.node?.hasClipboardTarget == true
-        Command.OnionSettings, Command.OnionSkin ->
-            animation.timeline == null && document.independentFrames && document.layers.any { it.visible }
+        Command.OnionSettings, Command.OnionSkin -> if (animation.timeline != null) {
+            timelineReady() && animation.onOnionChange != null
+        } else document.independentFrames && document.layers.any { it.visible }
         Command.Animation, Command.CyclePlayback -> if (animation.timeline != null) timelineReady()
             else document.independentFrames && document.layers.any { it.visible }
         Command.PlayPause -> animation.timeline?.let { timelineReady() && it.first < it.last }

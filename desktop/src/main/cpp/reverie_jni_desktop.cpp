@@ -1886,6 +1886,11 @@ JNIEXPORT jboolean BRIDGE(installTimeline)(JNIEnv *, jobject, jint fps, jint fir
     return edit([&] { return g_core.installTimeline(fps, first, last, current, custom == JNI_TRUE); });
 }
 
+JNIEXPORT jboolean BRIDGE(setAutoKeyframes)(JNIEnv *, jobject, jboolean enabled)
+{
+    return edit([&] { return g_core.setAutoKeyframes(enabled == JNI_TRUE); });
+}
+
 JNIEXPORT jboolean BRIDGE(seekTimeline)(JNIEnv *, jobject, jint time)
 {
     return edit([&] { return g_core.seekTimeline(time); });

@@ -246,6 +246,7 @@ struct DesktopRaster::PresetStroke {
         }
     };
     bool airbrush = false;
+    std::shared_ptr<KritaGraph> keyGraph;
     KisFakeRunnableStrokeJobsExecutor executor;
     KisPaintLayerSP maskNode;
     KisPaintDeviceSP temporary;
@@ -304,7 +305,8 @@ struct DesktopRaster::PresetStroke {
 bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel color, float size, float flow,
                                        float angle, float spacing, bool erase, const float *copies, int count)
 {
-    if (!editable() || !m_library || !m_library->active ||
+    std::shared_ptr<const Raster> blank;
+    if (!prepareStrokeTarget(blank) || !m_library || !m_library->active ||
         !(x >= 0 && y >= 0 && x < m_current.width && y < m_current.height &&
           pressure >= 0 && pressure <= 1 && size >= .5f && size <= 1024 && flow >= 0 && flow <= 1 &&
           std::abs(angle) <= 360 && spacing >= 0 && spacing <= 10)) return false;
@@ -340,19 +342,29 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
             else bs->setSpacing(spacing);
         }
     }
-    syncGraph(m_current);
     auto stroke = std::make_shared<PresetStroke>();
     const auto &layer = m_current.layers[m_current.active];
-    KisPaintLayerSP node = dynamic_cast<KisPaintLayer *>(m_graph->layers[m_current.active].data());
+    auto &graph = blank ? stroke->keyGraph : m_graph;
+    if (blank) {
+        // Some paintops sample the node or the projection as well as the target.
+        // Keep their blank and its clones isolated from the editor's cached graph.
+        auto frame = m_current;
+        frame.layers[frame.active].image = blank;
+        if (!frame.resolveNodes()) return false;
+        syncGraph(frame, graph);
+    } else {
+        syncGraph(m_current);
+    }
+    KisPaintLayerSP node = dynamic_cast<KisPaintLayer *>(graph->layers[m_current.active].data());
     if (!node && layer.maskSelected) {
         // A group has no paint device. Give paintops a detached mask snapshot
         // for the lifetime of the stroke, without adding a node to the graph.
         KisPaintDeviceSP pixels = new KisPaintDevice(*layer.mask->device().pixels);
-        stroke->maskNode = new KisPaintLayer(m_graph->image, {}, 255, pixels);
+        stroke->maskNode = new KisPaintLayer(graph->image, {}, 255, pixels);
         node = stroke->maskNode;
     }
     if (!node) return false;
-    auto preview = std::make_shared<Raster>(*layer.target());
+    auto preview = std::make_shared<Raster>(blank ? *blank : *layer.target());
     auto target = preview->device().pixels;
     const auto bounds = editBounds();
     KisSelectionSP selection = new KisSelection();
@@ -453,7 +465,7 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
         if (!secondary && base) p.setGradient(base);
         if (!secondary && pattern) p.setPattern(pattern);
         p.setOpacityToUnit();
-        p.setPaintOpPreset(secondary ? mask : preset, node, m_graph->image);
+        p.setPaintOpPreset(secondary ? mask : preset, node, graph->image);
         if (!p.paintOp()) return false;
         p.paintAt(branch.last, &branch.distance);
         return true;
@@ -472,6 +484,7 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
         }
         stroke->branches.push_back(std::move(branch));
     }
+    setStrokeBlank(std::move(blank));
     m_preview = std::move(preview);
     stroke->airbrush = airbrush;
     m_preset = std::move(stroke);
@@ -510,7 +523,7 @@ void DesktopRaster::movePreset(const float *samples, int count, const int *times
             const auto r = dirty.intersected(clip);
             if (r.isEmpty()) continue;
             if (m_preset->temporary) {
-                const auto &base = m_current.layers[m_current.active].target()->device();
+                const auto &base = strokeBase().device();
                 m_preset->updateProjection(r, base.pixels, m_preview->device().pixels);
             }
             const DirtyRect rect{r.x(), r.y(), r.width(), r.height()};

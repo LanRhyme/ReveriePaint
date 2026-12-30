@@ -1,0 +1,12 @@
+<resources>
+    <string name="timeline_manual">手动建帧</string>
+    <string name="timeline_auto_hint">在没有关键帧的位置落笔，会先自动新建空白帧</string>
+    <string name="timeline_manual_hint">落笔会修改整段曝光，画下一张请先新建空白帧</string>
+    <string name="timeline_pin">固定显示「%1$s」的洋葱皮</string>
+    <string name="timeline_unpin">取消固定「%1$s」的洋葱皮</string>
+    <string name="timeline_onion_time">按曝光帧</string>
+    <string name="timeline_onion_keys">仅关键帧</string>
+    <string name="timeline_onion_keys_hint">按每条轨道上不同的关键帧计数，跳过重复曝光</string>
+    <string name="timeline_onion_time_hint">按时间轴位置计数，保持帧也占一格</string>
+    <string name="timeline_onion_pins">开关控制当前轨道的洋葱皮。固定的轨道在关闭开关后仍会透光</string>
+</resources>

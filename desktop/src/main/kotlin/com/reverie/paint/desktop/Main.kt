@@ -314,7 +314,9 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
         )
         Modal.Onion -> OnionSettingsDialog(session.state, dismiss) { settings ->
             dismiss()
-            session.showFrames(session.state.flipbook.display.copy(mode = FrameMode.ONION, onion = settings))
+            val state = session.state
+            if (state.animation.timeline != null) state.animation.applyOnion(settings)
+            else session.showFrames(state.flipbook.display.copy(mode = FrameMode.ONION, onion = settings))
         }
         Modal.Shortcuts -> ShortcutsDialog(session.state, dismiss)
         is Modal.ReferenceAlbum -> DesktopReferencePicker(controller, dialog)

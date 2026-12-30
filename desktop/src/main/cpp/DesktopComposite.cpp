@@ -117,6 +117,19 @@ Pixel DesktopRaster::paintOver(Pixel dst, Pixel src, unsigned alpha) const
 
 bool FrameView::valid(const Document &doc) const
 {
+    if (timeline()) {
+        // -1 only shows explicitly pinned tracks. The editor can also include the active track.
+        if (!doc.animation || (active != -1 && active != doc.active) ||
+            tint < 0 || tint > 100 || count < 1 || count > MaxGhosts) return false;
+        constexpr int limit = MaxGhosts / 2;
+        bool seen[MaxGhosts + 1]{};
+        for (int i = 0; i < count; ++i) {
+            const int offset = ghosts[i].first;
+            if (!offset || offset < -limit || offset > limit || seen[offset + limit]) return false;
+            seen[offset + limit] = true;
+        }
+        return true;
+    }
     if (soloStack() || background == Mask) {
         if (active < 0 || active >= int(doc.layers.size()) || count || tint) return false;
         const auto &target = doc.layers[active];

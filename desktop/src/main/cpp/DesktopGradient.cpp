@@ -123,7 +123,8 @@ bool DesktopRaster::beginGradientStroke(float x, float y, int kind, int repeat,
                                         BlendMode blendMode, float opacity, bool dither)
 {
     // Repositioning the axis can move its anchor past the canvas edge. Match captured pointer bounds.
-    if (!editable() || !(std::abs(x) <= 1048576 && std::abs(y) <= 1048576) ||
+    std::shared_ptr<const Raster> blank;
+    if (!prepareStrokeTarget(blank) || !(std::abs(x) <= 1048576 && std::abs(y) <= 1048576) ||
         kind < Gradient::Linear || kind > Gradient::Diamond || repeat < Gradient::Pad || repeat > Gradient::Mirror ||
         !(opacity >= 0 && opacity <= 1) || !gradientBlendMode(blendMode) ||
         !positions || !colors || count < 2 || count > MaxGradientStops) return false;
@@ -131,6 +132,7 @@ bool DesktopRaster::beginGradientStroke(float x, float y, int kind, int repeat,
         const auto p = positions[i];
         if (!(p >= 0 && p <= 1) || (i && p <= positions[i - 1])) return false;
     }
+    setStrokeBlank(std::move(blank));
     m_brush = kind == Gradient::Radial ? RadialGradient : LinearGradient;
     m_last = {x, y, 1};
     m_copyCount = 0;

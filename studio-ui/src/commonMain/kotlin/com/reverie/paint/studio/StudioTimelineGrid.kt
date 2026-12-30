@@ -113,7 +113,12 @@ internal fun TimelineGrid(
     }
     val colors = RevoTheme.colors
     BoxWithConstraints(modifier) {
-        val header = if (maxWidth >= 390.dp) 116.dp else minOf(84.dp, maxWidth * .42f)
+        val pins = state.animation.onOnionChange != null
+        val header = when {
+            !pins -> if (maxWidth >= 390.dp) 116.dp else minOf(84.dp, maxWidth * .42f)
+            maxWidth >= 420.dp -> 148.dp
+            else -> minOf(114.dp, maxWidth * .46f)
+        }
         val count = ((maxWidth - header) / 46.dp).toInt().coerceIn(1, 64)
         val cellWidth = with(LocalDensity.current) { (maxWidth - header).toPx() / count }
         val window = remember(count) { TimelineWindow(count, timeline.current) }
@@ -166,21 +171,16 @@ internal fun TimelineGrid(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(
-                            Modifier.width(header).fillMaxHeight().clickable(enabled = ready && !selected) {
-                                select(index)
-                            }.padding(horizontal = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            Modifier.width(header).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                layer.name, Modifier.weight(1f), color = if (selected) colors.accent else colors.text,
-                                fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                            when {
-                                layer.locked -> Icon(Icons.Rounded.Lock, null, Modifier.size(14.dp), colors.subText)
-                                !layer.visible -> Icon(
-                                    Icons.Rounded.VisibilityOff, null, Modifier.size(14.dp), colors.subText,
-                                )
-                                track == null -> Icon(Icons.Rounded.Image, null, Modifier.size(14.dp), colors.subText)
+                            TrackName(layer, selected, ready, track != null, Modifier.weight(1f)) { select(index) }
+                            if (pins && track != null) {
+                                val edit = tools.toggleOnion(index)
+                                val label = if (track.onion) Res.string.timeline_unpin else Res.string.timeline_pin
+                                ActionIcon(
+                                    Icons.Rounded.PushPin, stringResource(label, layer.name),
+                                    enabled = ready && edit != null, selected = track.onion,
+                                ) { tools.dispatch(state, edit) }
                             }
                         }
                         for (time in window.first..window.last) {
@@ -197,6 +197,27 @@ internal fun TimelineGrid(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TrackName(
+    layer: StudioLayer, selected: Boolean, enabled: Boolean, animated: Boolean, modifier: Modifier, select: () -> Unit,
+) {
+    val colors = RevoTheme.colors
+    Row(
+        modifier.fillMaxHeight().clickable(enabled = enabled && !selected, onClick = select).padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            layer.name, Modifier.weight(1f), color = if (selected) colors.accent else colors.text,
+            fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        when {
+            layer.locked -> Icon(Icons.Rounded.Lock, null, Modifier.size(14.dp), colors.subText)
+            !layer.visible -> Icon(Icons.Rounded.VisibilityOff, null, Modifier.size(14.dp), colors.subText)
+            !animated -> Icon(Icons.Rounded.Image, null, Modifier.size(14.dp), colors.subText)
         }
     }
 }

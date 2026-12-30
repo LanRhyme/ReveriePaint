@@ -279,13 +279,15 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
                                      const uint8_t *mask, float spacing, float angle, bool erase,
                                      const float *copies, int count, float scatter, bool scatterBothAxes)
 {
-    if (!editable() || (erase && alphaLocked()) || !mask || width < 1 || width > MaxStampSide ||
+    std::shared_ptr<const Raster> blank;
+    if (!prepareStrokeTarget(blank) || (erase && alphaLocked()) || !mask || width < 1 || width > MaxStampSide ||
         height < 1 || height > MaxStampSide || !(x >= 0 && x < m_current.width && y >= 0 && y < m_current.height) ||
         !(pressure >= 0 && pressure <= 1 && size >= .5f && size <= 1024.f &&
           spacing >= .05f && spacing <= 2.f && angle >= -180 && angle <= 180 &&
           scatter >= 0 && scatter <= 1)) return false;
     const int used = prepareCopies(copies, count);
     if (used < 0) return false;
+    setStrokeBlank(std::move(blank));
     m_copyCount = used;
     m_brush = StampBrush;
     m_color = color;

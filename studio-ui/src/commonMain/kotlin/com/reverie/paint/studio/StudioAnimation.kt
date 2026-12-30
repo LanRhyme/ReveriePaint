@@ -19,7 +19,7 @@ sealed interface TimelineEdit {
 
 /** Explicit wire codes keep the host contract independent of toolbar order. */
 enum class TimelineAction(val code: Int) {
-    Enable(0), Blank(1), Duplicate(2), Remove(3), Move(4), Tag(5), Hold(6), Copy(8),
+    Enable(0), Blank(1), Duplicate(2), Remove(3), Move(4), Tag(5), Hold(6), Onion(7), Copy(8),
 }
 
 internal const val MAX_TIMELINE_TIME = 1_000_000
@@ -37,6 +37,24 @@ class StudioAnimationState {
         }
     var onEdit by mutableStateOf<((TimelineEdit) -> Unit)?>(null)
     var mode by mutableStateOf(AnimationPlaybackMode.LOOP)
+
+    // The drawing preference survives changing projects. The host applies it before the first brush dab.
+    var manualKeyframes by mutableStateOf(false)
+    var onManualKeyframes by mutableStateOf<((Boolean) -> Unit)?>(null)
+    var onionSkin by mutableStateOf(false)
+    var onionSettings by mutableStateOf(OnionSettings())
+    var onOnionChange by mutableStateOf<((Boolean, OnionSettings) -> Unit)?>(null)
+
+    fun toggleOnion() {
+        if (timeline != null) onOnionChange?.invoke(!onionSkin, onionSettings)
+    }
+
+    fun applyOnion(settings: OnionSettings) {
+        if (timeline != null) onOnionChange?.invoke(true, settings)
+    }
+
+    fun projection(document: StudioDocument): FrameProjection? =
+        timeline?.let { onionSettings.timelineProjection(it, document, onionSkin) }
 
     /** Previous/next step through exposures, including holds and time outside a custom playback range. */
     fun destination(command: Command): Int? = timeline?.let { destination(command, it) }
@@ -113,6 +131,14 @@ internal class TimelineTools(private val document: StudioDocument, val timeline:
             last = maxOf(last, other.frames.last().time + other.lastHold - 1)
         }
         return last <= MAX_TIMELINE_TIME && last - first < MAX_TIMELINE_EXPOSURES
+    }
+
+    /** A pinned reference is a track property. Toggling it must not select the layer or move the playhead. */
+    fun toggleOnion(index: Int): TimelineEdit.Key? {
+        val target = document.layers.getOrNull(index) ?: return null
+        val channel = timeline?.tracks?.firstOrNull { it.layer == index } ?: return null
+        if (!target.supportsPaint || target.node.hasText || !document.unlocked(index)) return null
+        return TimelineEdit.Key(target.id, TimelineAction.Onion, time, if (channel.onion) 0 else 1)
     }
 
     fun enable() = if (track == null && room && fitsRange(0)) key(TimelineAction.Enable, 0) else null

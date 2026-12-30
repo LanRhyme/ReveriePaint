@@ -269,6 +269,7 @@ object ReverieCoreBridge {
     ): Boolean
     private external fun installTimeline(fps: Int, first: Int, last: Int, current: Int, custom: Boolean): Boolean
     external fun readTimelineKey(layer: Int, time: Int, argb: IntArray): Boolean
+    external fun setAutoKeyframes(enabled: Boolean): Boolean
     external fun seekTimeline(time: Int): Boolean
     external fun editTimeline(revision: Long, layerId: Long, action: Int, time: Int, value: Int): Boolean
     external fun setTimelineSettings(revision: Long, fps: Int, first: Int, last: Int, custom: Boolean): Boolean

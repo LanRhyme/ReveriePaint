@@ -1,0 +1,12 @@
+<resources>
+    <string name="timeline_manual">Manual keyframes</string>
+    <string name="timeline_auto_hint">Drawing where there is no key creates a blank keyframe first.</string>
+    <string name="timeline_manual_hint">Drawing changes the entire held exposure. Add a blank keyframe to start a new drawing.</string>
+    <string name="timeline_pin">Pin onion skin for %1$s</string>
+    <string name="timeline_unpin">Unpin onion skin for %1$s</string>
+    <string name="timeline_onion_time">By frame</string>
+    <string name="timeline_onion_keys">Distinct keyframes</string>
+    <string name="timeline_onion_keys_hint">Count different drawings on each track, skipping held frames.</string>
+    <string name="timeline_onion_time_hint">Count positions on the timeline, including held frames.</string>
+    <string name="timeline_onion_pins">The switch follows the active track. Pinned tracks stay visible when the switch is off.</string>
+</resources>

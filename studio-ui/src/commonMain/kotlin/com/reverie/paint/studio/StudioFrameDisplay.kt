@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import com.reverie.paint.document.RasterTimeline
 import com.reverie.paint.model.OnionDecayMode
+import com.reverie.paint.model.calcDecayOpacity
 import com.reverie.paint.model.forEachOnionFrame
 
 enum class FrameMode { ALL, CURRENT, ONION }
@@ -12,6 +14,7 @@ data class OnionSettings(
     val opacity: Int = 160,
     val tint: Int = 30,
     val decay: OnionDecayMode = OnionDecayMode.LINEAR,
+    val keyframesOnly: Boolean = false,
 ) {
     init {
         require(previous in 0..MAX_NEIGHBORS && next in 0..MAX_NEIGHBORS)
@@ -94,7 +97,38 @@ data class FrameProjection(val active: Int, val background: Int, val tint: Int, 
         const val SOLO_LAYER = -2
         const val SOLO_RAW = -3
         const val SOLO_MASK = -4
+        const val TIMELINE_KEYS = -5
+        const val TIMELINE_EXPOSURES = -6
     }
 }
 
+/** A logical layer for flipbooks, or a signed distance for timeline projections. */
 data class OnionFrame(val layer: Int, val opacity: Int)
+
+/**
+ * Offsets are relative to each track's own playhead. A single list works across drawings with different
+ * hold lengths. The renderer resolves the offsets and skips repeated references to the same exposure.
+ */
+fun OnionSettings.timelineProjection(
+    timeline: RasterTimeline, document: StudioDocument, enabled: Boolean,
+): FrameProjection? {
+    if (opacity == 0 || (previous == 0 && next == 0)) return null
+    val active = if (enabled && document.current != null) document.active else -1
+    // A visible clone can reference a hidden source. Leave tree visibility, opacity and masks to the renderer.
+    val applicable = timeline.tracks.any { track ->
+        val layer = document.layers.getOrNull(track.layer)
+        (track.onion || track.layer == active) && layer != null && layer.supportsPaint && !layer.node.hasText
+    }
+    if (!applicable) return null
+    val ghosts = buildList {
+        for (distance in maxOf(previous, next) downTo 1) {
+            val past = calcDecayOpacity(distance, previous, opacity, decay)
+            val future = calcDecayOpacity(distance, next, opacity, decay)
+            if (past > 0) add(OnionFrame(-distance, past))
+            if (future > 0) add(OnionFrame(distance, future))
+        }
+    }
+    if (ghosts.isEmpty()) return null
+    val kind = if (keyframesOnly) FrameProjection.TIMELINE_KEYS else FrameProjection.TIMELINE_EXPOSURES
+    return FrameProjection(active, kind, tint, ghosts)
+}

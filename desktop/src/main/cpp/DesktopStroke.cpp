@@ -313,9 +313,11 @@ bool DesktopRaster::beginStroke(float x, float y, float pressure, Pixel color, f
     const bool erase = (brush & EraseTip) != 0;
     brush &= ~EraseTip;
     if (erase && !isPaintTip(brush)) return false;
-    if (!editable() || !validPoint(x, y, pressure) || !inside(int(std::floor(x)), int(std::floor(y))) ||
+    std::shared_ptr<const Raster> blank;
+    if (!prepareStrokeTarget(blank) || !validPoint(x, y, pressure) || !inside(int(std::floor(x)), int(std::floor(y))) ||
         !(size >= .5f && size <= 1024.f) || brush < Round || (brush > RadialGradient && brush != Smudge) ||
         (brush == Smudge && m_surface) || ((erase || brush == Eraser) && alphaLocked())) return false;
+    setStrokeBlank(std::move(blank));
     m_eraseTip = erase;
     m_brush = brush;
     m_copyCount = 0;
@@ -325,6 +327,7 @@ bool DesktopRaster::beginStroke(float x, float y, float pressure, Pixel color, f
     m_last = {x, y, isShape(brush) ? 1.f : pressure};
     if (brush == Smudge) {
         if (!beginSmudge()) {
+            setStrokeBlank({});
             m_brush = -1;
             return false;
         }
@@ -516,7 +519,7 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
 
 std::shared_ptr<Raster> DesktopRaster::paintedStroke() const
 {
-    auto image = std::make_shared<Raster>(*m_current.layers[m_current.active].target());
+    auto image = std::make_shared<Raster>(strokeBase());
     for (int y = m_extent.y; y < m_extent.y + m_extent.h; ++y) {
         for (int x = m_extent.x; x < m_extent.x + m_extent.w; ++x) {
             const int at = y * m_current.width + x;
@@ -551,8 +554,9 @@ bool DesktopRaster::stashFreehand()
     // A Krita preset has already composited into its preview, including pressure and random dynamics.
     auto image = m_brush == PresetBrush ? m_preview : paintedStroke();
     const auto &layer = m_current.layers[m_current.active];
-    if (!image || !image->changeCost(*layer.target())) return false;
-    m_freehand = {std::move(image), m_current.selection, m_current.revision, m_current.active, layer.maskSelected};
+    if (!image || !strokeChangeCost(*image, m_autoBlank.get(), m_extent)) return false;
+    m_freehand = {std::move(image), m_current.selection, m_current.revision, m_current.active,
+                  layer.maskSelected, m_autoBlank, m_extent};
     cancelStroke();
     return true;
 }
@@ -567,8 +571,7 @@ bool DesktopRaster::restoreFreehand()
     // Cancel before committing so both the old preview and the original bounds are repainted.
     // Commit consumes the stash only after the history slot is available.
     cancelStroke();
-    commitLayer(m_freehand.image);
-    return true;
+    return commitStrokeImage(m_freehand.image, m_freehand.blank.get(), m_freehand.bounds);
 }
 
 bool DesktopRaster::endStroke()
@@ -581,27 +584,25 @@ bool DesktopRaster::endStroke()
 #ifdef REVERIE_KRITA
     if (m_preset) {
         m_preset.reset();
-        if (m_freehand.image && !m_preview->changeCost(*m_current.layers[m_current.active].target())) return false;
-        if (!dirtyRectEmpty(m_extent)) commitLayer(m_preview);
+        if (!dirtyRectEmpty(m_extent) && !commitStrokeImage(m_preview, m_autoBlank.get(), m_extent)) return false;
         m_preview.reset();
         appendOrCoalesce(m_dirty, m_extent);
         m_extent = {};
         m_brush = -1;
+        setStrokeBlank({});
         return true;
     }
 #endif
     if (m_brush == Smudge) {
-        if (!dirtyRectEmpty(m_extent)) commitLayer(m_preview);
+        if (!dirtyRectEmpty(m_extent) && !commitStrokeImage(m_preview, m_autoBlank.get(), m_extent)) return false;
     } else if (m_brush == Liquify) {
         commitLiquify();
     } else {
-        auto image = paintedStroke();
-        // A fitted path outside the selection must not silently replace a visible stroke with nothing.
-        if (m_freehand.image && !image->changeCost(*m_current.layers[m_current.active].target())) return false;
-        commitLayer(std::move(image));
+        if (!commitStrokeImage(paintedStroke(), m_autoBlank.get(), m_extent)) return false;
     }
     clearMask();
     m_brush = -1;
+    setStrokeBlank({});
     return true;
 }
 
@@ -615,6 +616,7 @@ void DesktopRaster::cancelStroke()
 #endif
     clearMask();
     m_brush = -1;
+    setStrokeBlank({});
 }
 
 bool DesktopRaster::fill(int x, int y, Pixel color)

@@ -192,6 +192,74 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun timelineAutomaticBrushAndOnionShareNeitherSourcePixelsNorUndoHistory() {
+        event { session.create(210, 90, transparent = true, animation = true) }
+        waitForIo()
+        fun times() = assertNotNull(state.animation.timeline).tracks.single().frames.map { it.time }
+        fun brush(x: Float, color: Color) = edit {
+            state.color = color
+            down(x, 45f, 1f, StudioTool.Brush)
+            up()
+        }
+        fun seek(time: Int) = edit { editTimeline(TimelineEdit.Seek(time)) }
+        assertFalse(state.animation.manualKeyframes)
+        brush(32f, Color.Red)
+        val ink = pixel(32, 45)
+        assertNotEquals(0, ink)
+        seek(3)
+        assertEquals(ink, pixel(32, 45))
+        edit {
+            down(171f, 45f, 1f, StudioTool.Brush)
+            cancel()
+        }
+        assertEquals(listOf(0), times())
+        assertEquals(ink, pixel(32, 45))
+        brush(171f, Color.Blue)
+        assertEquals(listOf(0, 3), times())
+        assertEquals(0, pixel(32, 45))
+        val blue = pixel(171, 45)
+        assertNotEquals(0, blue)
+        val doc = state.document
+        val settings = OnionSettings(previous = 1, next = 0, opacity = 255, tint = 0, keyframesOnly = true)
+        event { state.animation.applyOnion(settings) }
+        waitForIo()
+        assertSame(doc, state.document)
+        assertTrue(state.animation.onionSkin)
+        assertEquals(ink, pixel(32, 45))
+        assertEquals(blue, pixel(171, 45))
+        edit {
+            state.color = Color.Green
+            down(32f, 45f, 1f, StudioTool.Picker)
+            up()
+        }
+        assertEquals(Color.Green, state.color, "the picker ignores ghosts over transparent pixels")
+        seek(5)
+        assertEquals(ink, pixel(32, 45))
+        event { state.animation.applyOnion(settings.copy(keyframesOnly = false)) }
+        waitForIo()
+        assertEquals(0, pixel(32, 45))
+        seek(3)
+        assertEquals(ink, pixel(32, 45))
+        event { state.animation.toggleOnion() }
+        waitForIo()
+        assertFalse(state.animation.onionSkin)
+        assertEquals(0, pixel(32, 45))
+        edit { command(Command.Undo) }
+        assertEquals(listOf(0), times())
+        assertEquals(ink, pixel(32, 45))
+        edit { command(Command.Redo) }
+        assertEquals(listOf(0, 3), times())
+        assertEquals(blue, pixel(171, 45))
+        event { state.animation.applyOnion(settings) }
+        waitForIo()
+        event { session.create(128, 80, transparent = true, animation = true) }
+        waitForIo()
+        assertEquals(settings, state.animation.onionSettings)
+        assertFalse(state.animation.onionSkin)
+        assertEquals(0, pixel(32, 45))
+    }
+
+    @Test
     fun newAnimationStartsOnOneCleanKeyAndNeverUsesPaperAsItsTrack() {
         for (transparent in listOf(false, true)) {
             event { session.create(60, 36, transparent = transparent, animation = true) }
@@ -265,6 +333,9 @@ class DesktopSessionTest {
         assertEquals(blue, pixel(42, 28))
         assertFalse(state.document.modified)
         go(5)
+        event { assertNotNull(state.animation.onManualKeyframes).invoke(true) }
+        waitForIo()
+        assertTrue(state.animation.manualKeyframes)
         brush(Color.Green)
         val green = pixel(42, 28)
         assertNotEquals(blue, green)

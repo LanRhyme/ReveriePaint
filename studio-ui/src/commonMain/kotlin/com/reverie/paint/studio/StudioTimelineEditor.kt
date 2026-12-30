@@ -12,6 +12,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,9 +49,9 @@ internal fun StudioTimelineEditor(
     var prompt by remember(tools) { mutableStateOf<TimelinePrompt?>(null) }
     val ready = state.timelineReady()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val narrow = maxWidth < 640.dp
+        val narrow = maxWidth < (if (state.animation.onOnionChange == null) 640.dp else 708.dp)
         // Even a collapsed dock must leave one complete track and its controls reachable.
-        val minimum = if (narrow) 178.dp else 140.dp
+        val minimum = if (narrow) 186.dp else 150.dp
         val height = if (maxHeight == Dp.Infinity) 220.dp else maxOf(minimum, maxHeight)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Column(Modifier.fillMaxWidth().height(height).padding(horizontal = 6.dp, vertical = 3.dp)) {
@@ -63,6 +65,7 @@ internal fun StudioTimelineEditor(
                     Transport(state, timeline, execute) { prompt = TimelinePrompt.Seek }
                     if (!narrow) {
                         KeyActions(state, tools, Modifier.weight(1f)) { prompt = it }
+                        TimelineOnionActions(state, execute)
                     }
                     ActionIcon(
                         Icons.Rounded.IosShare, stringResource(Res.string.timeline_export),
@@ -72,8 +75,13 @@ internal fun StudioTimelineEditor(
                         prompt = TimelinePrompt.Settings
                     }
                 }
-                if (narrow) KeyActions(state, tools, Modifier.fillMaxWidth()) { prompt = it }
-                TimelineStatus(timeline, tools)
+                if (narrow) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        KeyActions(state, tools, Modifier.weight(1f)) { prompt = it }
+                        TimelineOnionActions(state, execute)
+                    }
+                }
+                TimelineStatus(state, timeline, tools)
             }
         }
     }
@@ -157,7 +165,35 @@ private fun KeyActions(
 }
 
 @Composable
-private fun TimelineStatus(timeline: RasterTimeline, tools: TimelineTools) {
+private fun TimelineOnionActions(state: StudioState, execute: (Command) -> Unit) {
+    if (state.animation.onOnionChange == null) return
+    ActionIcon(
+        Icons.Rounded.FilterNone, stringResource(Command.OnionSkin.title),
+        enabled = state.available(Command.OnionSkin), selected = state.animation.onionSkin,
+    ) { execute(Command.OnionSkin) }
+    ActionIcon(
+        Icons.Rounded.Opacity, stringResource(Command.OnionSettings.title), state.available(Command.OnionSettings),
+    ) { execute(Command.OnionSettings) }
+}
+
+@Composable
+private fun KeyframePreference(state: StudioState) {
+    val change = state.animation.onManualKeyframes ?: return
+    val manual = state.animation.manualKeyframes
+    val label = stringResource(Res.string.timeline_manual)
+    val help = if (manual) Res.string.timeline_manual_hint else Res.string.timeline_auto_hint
+    RevoTooltip(stringResource(help)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(label, color = RevoTheme.colors.text, fontSize = 12.sp)
+            RevoSwitch(
+                manual, change, Modifier.semantics { contentDescription = label }, enabled = state.timelineReady(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TimelineStatus(state: StudioState, timeline: RasterTimeline, tools: TimelineTools) {
     val colors = RevoTheme.colors
     val key = tools.exposure
     val hint = when {
@@ -165,14 +201,19 @@ private fun TimelineStatus(timeline: RasterTimeline, tools: TimelineTools) {
         tools.track == null -> stringResource(
             if (tools.enable() == null) Res.string.timeline_limit else Res.string.timeline_enable_hint,
         )
+        !state.animation.manualKeyframes -> when {
+            key?.time == timeline.current -> stringResource(Res.string.timeline_key, timeline.current + 1)
+            tools.blank() == null -> stringResource(Res.string.timeline_limit)
+            else -> stringResource(Res.string.timeline_auto_hint)
+        }
         key == null -> stringResource(Res.string.timeline_before_first)
-        tools.blank() == null -> stringResource(Res.string.timeline_limit)
         else -> stringResource(Res.string.timeline_exposure, key.time + 1)
     }
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        KeyframePreference(state)
         Text(stringResource(Res.string.flipbook_fps, timeline.fps), color = colors.accent, fontSize = 12.sp)
         Text(
             stringResource(Res.string.timeline_range, timeline.first + 1, timeline.last + 1),

@@ -136,6 +136,9 @@ internal class DesktopSession(
     private val previews = DesktopBrushPreviews(engine) { inStroke }
     private var workerDocument: StudioDocument? = null
     private var workerTimeline: RasterTimeline? = null
+    // Worker copies are updated only after rendering succeeds. A failed preview keeps the last good view.
+    private var timelineOnion = state.animation.onionSettings
+    private var timelineOnionEnabled = false
     private var workerRevision = 0L
     // UI thread. Equal outlines can hide different coverage, and a repaint need not change the mask.
     private var publishedSelectionRevision = 0L
@@ -218,6 +221,8 @@ internal class DesktopSession(
     init {
         Runtime.getRuntime().addShutdownHook(shutdownHook)
         state.animation.onEdit = ::editTimeline
+        state.animation.onManualKeyframes = ::setManualKeyframes
+        state.animation.onOnionChange = ::showTimelineOnion
         val pixel = IntArray(1)
         state.referenceCanvasColorAt = { x, y ->
             val found = opacity.frames.sample(x, y, pixel) || frames.sample(x, y, pixel)
@@ -695,6 +700,7 @@ internal class DesktopSession(
     ) {
         if (reset) {
             Core.setUndoLimit(state.maxUndoSteps)
+            check(Core.setAutoKeyframes(!state.animation.manualKeyframes))
             autoSave.reset()
             prepareLibrary()
         }
@@ -720,12 +726,13 @@ internal class DesktopSession(
         workerRevision = info.revision
         if (!doc.modified && checkpointVersion != null) clearRecovery()
         val checkpointIsCurrent = version == checkpointVersion
-        val view = when {
-            timeline != null && (reset || oldTimeline == null) -> FrameDisplay()
-            reset -> display.settings.copy(mode = FrameMode.ALL, solo = null)
-            else -> display.settings.normalized(doc)
-        }
-        val tiles = display.update(doc, view, reset)
+        val view = if (reset || timeline != null && oldTimeline == null) {
+            display.settings.copy(mode = FrameMode.ALL, solo = null)
+        } else display.settings.normalized(doc)
+        val showOnion = timelineOnionEnabled && !reset && timeline != null
+        val onion = timeline?.let { timelineOnion.timelineProjection(it, doc, showOnion) }
+        val tiles = display.update(doc, view, reset, onion)
+        timelineOnionEnabled = showOnion
         publish {
             if (reset) {
                 history.reset()
@@ -749,6 +756,7 @@ internal class DesktopSession(
             state.selectionMaskImage = selectionImage
             publishedDocument = doc
             state.animation.timeline = timeline
+            state.animation.onionSkin = showOnion
             state.document = doc
             if (reset && timeline != null) state.showPanel(DockItem.TIMELINE)
             state.pigmentMixing = version.pigmentMixing
@@ -980,12 +988,35 @@ internal class DesktopSession(
     fun showFrames(view: FrameDisplay, done: () -> Unit = {}) = submit(true) {
         val doc = checkNotNull(workerDocument)
         val next = view.normalized(doc)
-        val tiles = display.update(doc, next)
+        val onion = workerTimeline?.let { timelineOnion.timelineProjection(it, doc, timelineOnionEnabled) }
+        val tiles = display.update(doc, next, timeline = onion)
         publish {
             if (tiles != null) frames.present(tiles)
             state.flipbook.display = next
             state.busy = false
             done()
+        }
+    }
+
+    private fun setManualKeyframes(manual: Boolean) = submit(true) {
+        check(Core.setAutoKeyframes(!manual))
+        publish {
+            state.animation.manualKeyframes = manual
+            state.busy = false
+        }
+    }
+
+    private fun showTimelineOnion(enabled: Boolean, settings: OnionSettings) = submit(true) {
+        val doc = checkNotNull(workerDocument)
+        val onion = settings.timelineProjection(checkNotNull(workerTimeline), doc, enabled)
+        val tiles = display.update(doc, display.settings, timeline = onion)
+        timelineOnion = settings
+        timelineOnionEnabled = enabled
+        publish {
+            if (tiles != null) frames.present(tiles)
+            state.animation.onionSettings = settings
+            state.animation.onionSkin = enabled
+            state.busy = false
         }
     }
 
@@ -2771,6 +2802,7 @@ internal class DesktopSession(
     private fun closeDocument() {
         if (workerDocument == null) return
         Core.closeDocument()
+        Core.setAutoKeyframes(false)
         workerDocument = null
         workerTimeline = null
         display.clear()
@@ -2819,6 +2851,8 @@ internal class DesktopSession(
         state.layerCompProgress = null
         state.layerCompPreview = null
         state.animation.onEdit = null
+        state.animation.onManualKeyframes = null
+        state.animation.onOnionChange = null
         state.mixing.dispatch = null
         state.history.scrubTo = null
         state.history.activity = {}

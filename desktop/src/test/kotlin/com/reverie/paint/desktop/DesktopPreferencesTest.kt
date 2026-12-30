@@ -800,6 +800,27 @@ class DesktopPreferencesTest {
         assertEquals(FrameDisplay(), load())
     }
 
+    @Test fun timelineAndFlipbookTuningStayIndependentAcrossLaunches() {
+        val prefs = DesktopPreferences(root)
+        val tuned = OnionSettings(2, 4, 80, 45, OnionDecayMode.SMOOTH, keyframesOnly = true)
+        val flipbook = OnionSettings(0, 2, 240, 30, OnionDecayMode.SMOOTH)
+        prefs.save(StudioState().apply {
+            animation.manualKeyframes = true
+            animation.onionSkin = true
+            animation.onionSettings = tuned
+            this.flipbook.display = FrameDisplay(onion = flipbook)
+        })
+        val state = StudioState().also(prefs::restore)
+        assertEquals(tuned, state.animation.onionSettings)
+        assertEquals(flipbook, state.flipbook.display.onion)
+        assertTrue(state.animation.manualKeyframes)
+        assertFalse(state.animation.onionSkin)
+        file.writeText("version=1\nmanual_keyframes=other\ntimeline_onion_tint=101\ntimeline_onion_keyframes=yes\n")
+        val defaults = StudioState().also(prefs::restore)
+        assertFalse(defaults.animation.manualKeyframes)
+        assertEquals(OnionSettings(), defaults.animation.onionSettings)
+    }
+
     @Test fun dragOverridesKeepExplicitOffAndResumeGlobalInheritanceWhenRemoved() {
         val prefs = DesktopPreferences(root)
         val state = StudioState()

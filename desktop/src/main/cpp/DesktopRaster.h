@@ -283,13 +283,15 @@ struct Document {
 // A cache key for a display projection, never part of Document or History.
 struct FrameView {
     static constexpr int MaxGhosts = 20;
-    // Background values below -1 select a display-only solo view, never an animation frame.
+    // Negative modes below -1 are display-only. Timeline ghosts address each track independently.
     static constexpr int Solo = -2, Raw = -3, Mask = -4;
+    static constexpr int Timeline = -5, TimelineExposures = -6;
     int active = -1;
     int background = -1;
     int tint = 0;
     int count = 0;
-    std::array<std::pair<int, Pixel>, MaxGhosts> ghosts{}; // layer, tint RGB with opacity in alpha
+    // Layer index (flipbook) or signed key/time offset (timeline), tint RGB with opacity in alpha.
+    std::array<std::pair<int, Pixel>, MaxGhosts> ghosts{};
 
     int opacityIndex = -1; // Display-only override, including for isolated frames and ghosts.
     int opacity = 255;
@@ -304,7 +306,10 @@ struct FrameView {
     }
 
     bool soloStack() const { return background == Solo || background == Raw; }
+    bool timeline() const { return background == Timeline || background == TimelineExposures; }
     bool valid(const Document &doc) const;
+    // Sampled transform and filter previews operate on actual frames, never neighboring keys.
+    bool validPreview(const Document &doc) const { return !timeline() && valid(doc); }
     Document soloDocument(const Document &doc) const;
     bool operator==(const FrameView &other) const;
 };
@@ -425,6 +430,8 @@ public:
     bool installTimeline(int fps, int first, int last, int current, bool custom);
     void releaseTimeline() { m_timeline.reset(); }
     bool seekTimeline(int time);
+    // A tool preference, independent of the document and its undo history.
+    bool setAutoKeyframes(bool enabled);
     bool renderTimelineAt(int time, int width, int height, const WriteRow &write);
     bool editTimeline(int64_t revision, int64_t layerId, TimelineAction action, int time, int value);
     bool setTimelineSettings(int64_t revision, int fps, int first, int last, bool custom);
@@ -726,7 +733,7 @@ private:
     bool renderFill(FillPreview &fill, int tolerance);
     bool previewValid() const;
     void resetSelectionModifiers();
-    bool editable(int index, bool requireVisible = true) const;
+    bool editable(int index, bool requireVisible = true, bool allowMissingExposure = false) const;
     bool editable() const { return editable(m_current.active); }
     bool canEditWholeLayer(int index) const;
     bool flipLayerRect(int index, DirtyRect rect, bool horizontal);
@@ -756,7 +763,10 @@ private:
     void refresh(const Document &doc, const FrameView &view = {});
     void refreshPreview(const Document &preview, const FrameView &view);
     void refreshFilterTiles(const Document &preview, const FrameView &view);
-    void compositeLayer(const Layer &layer, int left, int right, int y, Pixel *out);
+    struct OnionLayer;
+    struct OnionView;
+    void compositeLayer(const Layer &layer, int left, int right, int y, Pixel *out,
+                        const OnionLayer *onion = nullptr);
     template<int Capacity, class Draw>
     void compositeStack(const Document &doc, Pixel *dst, int count, int y, int left, const int *cols,
                         Draw draw, LayerArea *area = nullptr) const;
@@ -833,6 +843,17 @@ private:
     void project(DirtyRect rect);
     void movePreset(const float *samples, int count, const int *times = nullptr);
 #endif
+    // A prospective blank device exists only for a stroke splitting a hold. No
+    // uncommitted key is visible to document readers or the undo/redo stacks.
+    bool m_autoKeyframes = false;
+    std::shared_ptr<const Raster> m_autoBlank;
+    bool prepareStrokeTarget(std::shared_ptr<const Raster> &blank) const noexcept;
+    void setStrokeBlank(std::shared_ptr<const Raster> blank);
+    const Raster &strokeBase() const {
+        return m_autoBlank ? *m_autoBlank : *m_current.layers[m_current.active].target();
+    }
+    size_t strokeChangeCost(const Raster &image, const Raster *blank, DirtyRect bounds) const;
+    bool commitStrokeImage(std::shared_ptr<Raster> image, const Raster *blank, DirtyRect bounds);
     std::shared_ptr<Raster> paintedStroke() const;
     bool freehandTargetMatches() const;
     // Only the touched tiles are detached from the committed paint device.
@@ -842,6 +863,8 @@ private:
         int64_t revision = 0;
         int layer = -1;
         bool mask = false;
+        std::shared_ptr<const Raster> blank;
+        DirtyRect bounds;
     } m_freehand;
     std::shared_ptr<Raster> m_preview;
     std::unique_ptr<FillPreview> m_fill;
@@ -871,9 +894,11 @@ private:
     DirtyRectList m_dirty; // pending recomposition
     DirtyRectList m_damage; // recomposited pixels not yet consumed by the tile publisher
     std::optional<FrameView> m_projection;
+    int m_projectionTime = -1; // Time-relative references may change within one held exposure.
     std::optional<Document> m_solo; // Shares the source devices across incremental stroke updates.
     LayerArea m_filterArea;
-    void projectArea(const Document &doc, DirtyRect rect, LayerArea &area, bool skipPaper = false);
+    void projectArea(const Document &doc, DirtyRect rect, LayerArea &area, bool skipPaper = false,
+                     const OnionView *onions = nullptr);
     void projectArea(const Document &doc, DirtyRect rect, bool skipPaper = false)
     {
         projectArea(doc, rect, m_filterArea, skipPaper);

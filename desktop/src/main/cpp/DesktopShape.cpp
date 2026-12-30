@@ -10,15 +10,24 @@ namespace reverie::desktop {
 // Fetch strips synchronously so a large rotated shape does not need a full-page transfer buffer.
 bool DesktopRaster::stampShape(int x, int y, int width, int height, const ReadPixels &read)
 {
-    if (!editable() || !read || !validDimensions(width, height, 1) || x < 0 || y < 0 ||
+    std::shared_ptr<const Raster> blank;
+    if (!prepareStrokeTarget(blank) || !read || !validDimensions(width, height, 1) || x < 0 || y < 0 ||
         x > m_current.width - width || y > m_current.height - height) return false;
     const int rows = std::min(height, (1 << 20) / width);
     std::vector<Pixel> buffer(rows * width);
-    auto out = std::make_shared<Raster>(*m_current.layers[m_current.active].target());
+    const int active = m_current.active, time = m_current.playhead();
+    const auto revision = m_current.revision, maskRevision = m_selectionRevision;
+    const bool mask = m_current.layers[active].maskSelected;
+    auto out = std::make_shared<Raster>(blank ? *blank : *m_current.layers[active].target());
     const auto &selection = m_current.selection;
     for (int first = 0; first < height; first += rows) {
         const int count = std::min(rows, height - first);
         if (!read(first * width, count * width, buffer.data())) return false;
+        // The synchronous host callback can re-enter the engine. Never attach
+        // this plane to a newly selected layer, mask or exposure.
+        if (painting() || m_current.revision != revision || m_selectionRevision != maskRevision ||
+            m_current.active != active || m_current.playhead() != time ||
+            m_current.layers[active].maskSelected != mask) return false;
         for (int row = 0; row < count; ++row) {
             const int py = y + first + row;
             const auto *src = buffer.data() + row * width;
@@ -34,8 +43,7 @@ bool DesktopRaster::stampShape(int x, int y, int width, int height, const ReadPi
             }
         }
     }
-    commitLayer(std::move(out));
-    return true;
+    return commitStrokeImage(std::move(out), blank.get(), {x, y, width, height});
 }
 
 bool DesktopRaster::beginShapeStroke(float x, float y, Pixel color, float size, int brush,
@@ -43,7 +51,8 @@ bool DesktopRaster::beginShapeStroke(float x, float y, Pixel color, float size, 
                                      const float *vertices, int vertexCount, const float *copies, int count)
 {
     const bool box = brush == Rectangle || brush == Ellipse;
-    if (!editable() || !(x >= 0 && x < m_current.width && y >= 0 && y < m_current.height) ||
+    std::shared_ptr<const Raster> blank;
+    if (!prepareStrokeTarget(blank) || !(x >= 0 && x < m_current.width && y >= 0 && y < m_current.height) ||
         !(size >= 1 && size <= 100) || !(cornerRadius >= 0 && cornerRadius <= 120) ||
         (!box && brush != Line && brush != Polygon) || (square && !box) ||
         (brush == Line && fill) || (brush != Rectangle && cornerRadius != 0)) return false;
@@ -56,6 +65,7 @@ bool DesktopRaster::beginShapeStroke(float x, float y, Pixel color, float size, 
 
     const int used = prepareCopies(copies, count);
     if (used < 0) return false;
+    setStrokeBlank(std::move(blank));
     m_brush = brush;
     m_color = color;
     m_radius = fill ? 0 : size * .5f;

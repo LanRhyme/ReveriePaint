@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.IntOffset
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.studio.DisplayTile
 import com.reverie.paint.studio.FrameDisplay
+import com.reverie.paint.studio.FrameProjection
 import com.reverie.paint.studio.LayerEdit
 import com.reverie.paint.studio.StudioDocument
 import org.jetbrains.skia.Bitmap
@@ -42,8 +43,11 @@ internal class DesktopTiles(initial: FrameDisplay) {
 
     fun pick(x: Int, y: Int) = projection?.pick(x, y) ?: Core.pick(x, y)
 
-    fun update(document: StudioDocument, view: FrameDisplay, full: Boolean = false): List<DisplayTile>? {
-        val next = view.projection(document)?.let(::DesktopFrameProjection)
+    fun update(
+        document: StudioDocument, view: FrameDisplay, full: Boolean = false, timeline: FrameProjection? = null,
+    ): List<DisplayTile>? {
+        // Solo views take priority. A normal composite may include timeline onion skins.
+        val next = (view.projection(document) ?: timeline)?.let(::DesktopFrameProjection)
         val tiles = render(document.width, document.height, full || (projection != null && next == null), next)
         settings = view
         projection = next

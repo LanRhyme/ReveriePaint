@@ -119,6 +119,8 @@ class StudioAnimationTest {
         assertFalse(tools.dispatch(state, tools.blank()))
         state.busy = false
         state.animation.timeline = timeline.copy(current = 0)
+        assertTrue(state.canDraw())
+        state.animation.manualKeyframes = true
         assertFalse(state.canDraw())
         assertFalse(state.available(Command.PreviousFrame))
         assertFalse(tools.dispatch(state, tools.blank()))

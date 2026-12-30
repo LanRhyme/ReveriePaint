@@ -815,7 +815,7 @@ bool DesktopRaster::renderLayersTransformRow(LayerArea &area, TransformPreview &
     auto &sources = preview.sources;
     const bool paste = t.selectionMode == SelectionTransform::Clipboard;
     if (!y) {
-        if (preview.frame && !preview.frame->valid(m_current)) return false;
+        if (preview.frame && !preview.frame->validPreview(m_current)) return false;
         const auto rect = paste ? m_clipboard.bounds : editBounds();
         if (paste && (bounds.w != rect.w || bounds.h != rect.h)) return false;
         // The caller obtained these bounds at tool entry. Don't scan all the pixels on every drag.
