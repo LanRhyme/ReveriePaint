@@ -19,6 +19,7 @@ import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import javax.swing.SwingUtilities
 import javax.swing.Timer
+import kotlin.math.abs
 
 @Composable
 internal fun rememberDesktopTablet(
@@ -221,6 +222,7 @@ internal class TabletSamples(private var lastPoll: Long) {
         private const val AGE_MS = 64L
         private const val RADIUS_PX = 4f
         private const val DRIVER_DELAY_MS = 8L
+        private const val UNTIMED = Long.MIN_VALUE
     }
 
     fun timely(eventTime: Long, now: Long) = now - eventTime in 0..AGE_MS
@@ -259,7 +261,7 @@ internal class TabletSamples(private var lastPoll: Long) {
             val age = buffer[at + 3]
             val validPressure = pressure > 0f && pressure <= 1f
             when {
-                age == -1f && elapsed <= AGE_MS && validPressure -> append(at, now, Long.MIN_VALUE)
+                age == -1f && elapsed <= AGE_MS && validPressure -> append(at, now, UNTIMED)
                 !(age >= 0f && age <= AGE_MS.toFloat()) -> clear()
                 pressure == 0f -> lift(now - age.toLong())
                 validPressure -> {
@@ -302,6 +304,7 @@ internal class TabletSamples(private var lastPoll: Long) {
         if (!timely(eventTime, now) || !x.isFinite() || !y.isFinite()) return null
         var best = -1
         var distance = RADIUS_PX * RADIUS_PX
+        var timeDelta = 0L
         for (i in 1..size) {
             val index = (head - i + CAPACITY) % CAPACITY
             if (!timely(received[index], now) || eventTime < firstEvent[index] ||
@@ -310,10 +313,14 @@ internal class TabletSamples(private var lastPoll: Long) {
             val dx = points[index * 3] - x
             val dy = points[index * 3 + 1] - y
             val squared = dx * dx + dy * dy
-            if (squared < distance) {
+            // A fast reversal can visit the same pixel twice before AWT dispatches the first move.
+            // Only break spatial ties by capture time. Untimed packets retain newest-first order.
+            val delta = if (firstEvent[index] == UNTIMED) 0L else abs(received[index] - eventTime)
+            if (squared < distance || (best >= 0 && squared == distance && delta < timeDelta)) {
                 distance = squared
+                timeDelta = delta
                 best = i
-                if (squared == 0f) break
+                if (squared == 0f && delta == 0L) break
             }
         }
         if (best < 0) return null

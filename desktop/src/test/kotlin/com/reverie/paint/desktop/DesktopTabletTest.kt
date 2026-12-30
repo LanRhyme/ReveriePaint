@@ -198,6 +198,49 @@ class DesktopTabletTest {
         assertNull(samples.match(33f, 26f, 1010L, 1018L))
     }
 
+    private fun timedReversal() {
+        packet(30f, .2f, age = 9f)
+        packet(35f, .5f, 1, age = 5f)
+        packet(30f, .8f, 2, age = 1f)
+        samples.accept(3, 1009L)
+    }
+
+    @Test fun aFastReversalKeepsBothVisitsToTheSamePixel() {
+        timedReversal()
+        assertEquals(.2f, samples.match(30f, 25f, 1000L, 1009L))
+        assertEquals(.5f, samples.match(35f, 25f, 1004L, 1009L))
+        assertEquals(.8f, samples.match(30f, 25f, 1008L, 1009L))
+    }
+
+    @Test fun aCoalescedReversalStillConsumesAllEarlierPackets() {
+        timedReversal()
+        assertNull(samples.match(26f, 25f, 1000L, 1009L)) // Exactly four pixels away.
+        assertEquals(.8f, samples.match(30f, 25f, 1008L, 1009L))
+        assertNull(samples.match(30f, 25f, 1000L, 1009L))
+        assertNull(samples.match(35f, 25f, 1004L, 1009L))
+    }
+
+    @Test fun equallyClosePacketsWithEqualPressureStillRepresentSeparateMoves() {
+        packet(31f, .4f, age = 8f)
+        packet(32f, .4f, 1, age = 2f)
+        samples.accept(2, 1010L)
+        assertEquals(.4f, samples.match(31.5f, 25f, 1002L, 1010L))
+        assertEquals(.4f, samples.match(31.5f, 25f, 1008L, 1010L))
+    }
+
+    @Test fun equalOrMissingCaptureTimesKeepNewestFirstOrder() {
+        packet(30f, .2f)
+        samples.accept(1, 1002L)
+        packet(30f, .8f)
+        samples.accept(1, 1008L)
+        assertEquals(.8f, samples.match(30f, 25f, 1002L, 1008L))
+
+        packet(30f, .3f, age = 1f)
+        packet(30f, .9f, 1, age = 1f)
+        samples.accept(2, 1010L)
+        assertEquals(.9f, samples.match(30f, 25f, 1009L, 1010L))
+    }
+
     @Test fun penLiftHoverAndInvalidPressureInvalidateAllEarlierPackets() {
         for (value in listOf(0f, -1f, Float.NaN, Float.POSITIVE_INFINITY, 1.01f)) {
             packet(30f, .6f)
