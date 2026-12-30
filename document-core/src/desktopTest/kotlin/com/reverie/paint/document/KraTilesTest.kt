@@ -67,6 +67,26 @@ class KraTilesTest {
         rejects(device(block(compressed.copyOf().apply { this[lastIndex - 1] = 127 })))
     }
 
+    @Test fun alpha8MaskUsesOpaqueGraysAndRevealsMissingTiles() {
+        fun mask(payload: ByteArray): IntArray {
+            val stream = device(block(payload))
+            stream[header.indexOf("SIZE 4") + 5] = '1'.code.toByte()
+            return readKraTiles(stream.inputStream(), 65, 64, -1, 1, 0, KraDevice.TransparencyMask)
+        }
+        val expected = IntArray(65 * 64) { if (it % 65 == 0) -1 else 0xff818181.toInt() }
+        val raw = ByteArray(4097) { 0x81.toByte() }.apply { this[0] = 0 }
+        assertContentEquals(expected, mask(raw))
+        val lzf = ByteArrayOutputStream().apply {
+            write(byteArrayOf(1, 0, 0x81.toByte()))
+            repeat(15) { write(byteArrayOf(0xe0.toByte(), -1, 0)) }
+            write(byteArrayOf(0xe0.toByte(), 126, 0))
+        }.toByteArray()
+        assertContentEquals(expected, mask(lzf))
+        assertFailsWith<ProjectFormatException> { mask(lzf.copyOf(lzf.size - 1)) }
+        assertFailsWith<ProjectFormatException> { mask(raw + 0.toByte()) }
+        assertFailsWith<ProjectFormatException> { mask(raw.copyOf(4096)) }
+    }
+
     @Test fun rejectsInvalidReferencesIncompleteOrExtraBytesAndUnknownEncodings() {
         rejects(device(block(byteArrayOf(1, 32, 0)))) // before any output
         rejects(device(block(byteArrayOf(1, 1, 8)))) // missing second literal

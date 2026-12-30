@@ -7,15 +7,16 @@ import java.io.InputStream
 
 private const val TILE_SIDE = 64
 private const val TILE_PIXELS = TILE_SIDE * TILE_SIDE
-private const val TILE_BYTES = TILE_PIXELS * 4
+internal enum class KraDevice(val bytesPerPixel: Int) { Paint(4), TransparencyMask(1) }
 
 /**
- * One KisTiledDataManager v2 RGBA8 paint device, after the caller has checked document limits.
+ * One KisTiledDataManager v2 paint or mask device, after the caller has checked document limits.
  * Tiles live in device coordinates. Missing tiles are filled with the layer's default pixel.
  * The desktop raster cannot retain paint beyond the canvas, so never crop it silently.
  */
 internal fun readKraTiles(
     input: InputStream, width: Int, height: Int, defaultPixel: Int, x: Int, y: Int,
+    device: KraDevice = KraDevice.Paint,
 ): IntArray = try {
     val size = width.toLong() * height
     if (width <= 0 || height <= 0 || size > Int.MAX_VALUE || size * 4 > Runtime.getRuntime().maxMemory() / 2) {
@@ -27,7 +28,8 @@ internal fun readKraTiles(
     supported(version.toIntOrNull() == null)
     supported(version.field("VERSION") == 2)
     supported(stream.field("TILEWIDTH") == TILE_SIDE && stream.field("TILEHEIGHT") == TILE_SIDE)
-    supported(stream.field("PIXELSIZE") == 4)
+    supported(stream.field("PIXELSIZE") == device.bytesPerPixel)
+    val tileBytes = TILE_PIXELS * device.bytesPerPixel
     val count = stream.field("DATA")
     // A layer can be offset by a partial tile in both directions. Bound work even for sparse files.
     val maxTiles = (width / TILE_SIDE + 2L) * (height / TILE_SIDE + 2L)
@@ -35,8 +37,8 @@ internal fun readKraTiles(
     val pixels = IntArray(size.toInt())
     if (defaultPixel != 0) pixels.fill(defaultPixel)
     val seen = HashSet<Pair<Int, Int>>()
-    val encoded = ByteArray(TILE_BYTES)
-    val tile = ByteArray(TILE_BYTES)
+    val encoded = ByteArray(tileBytes)
+    val tile = ByteArray(tileBytes)
     repeat(count) {
         val header = stream.header().split(',')
         valid(header.size == 4)
@@ -45,11 +47,11 @@ internal fun readKraTiles(
         valid(left % TILE_SIDE == 0 && top % TILE_SIDE == 0 && seen.add(left to top))
         supported(header[2] == "LZF")
         val length = header[3].number()
-        valid(length in 2..TILE_BYTES + 1)
+        valid(length in 2..tileBytes + 1)
         // KisTileCompressor2 stores raw BGRA interleaved; only compressed data uses channel planes.
         val planar = when (stream.readUnsignedByte()) {
             0 -> {
-                valid(length == TILE_BYTES + 1)
+                valid(length == tileBytes + 1)
                 stream.readFully(tile)
                 false
             }
@@ -63,8 +65,11 @@ internal fun readKraTiles(
         val stride = if (planar) TILE_PIXELS else 1
         for (i in 0 until TILE_PIXELS) {
             val base = if (planar) i else i * 4
-            val color = tile.u8(base) or (tile.u8(base + stride) shl 8) or
-                (tile.u8(base + 2 * stride) shl 16) or (tile.u8(base + 3 * stride) shl 24)
+            val color = when (device) {
+                KraDevice.TransparencyMask -> 0xff000000.toInt() or (tile.u8(i) * 0x010101)
+                KraDevice.Paint -> tile.u8(base) or (tile.u8(base + stride) shl 8) or
+                    (tile.u8(base + 2 * stride) shl 16) or (tile.u8(base + 3 * stride) shl 24)
+            }
             val px = left.toLong() + x + i % TILE_SIDE
             val py = top.toLong() + y + i / TILE_SIDE
             if (px in 0L until width.toLong() && py in 0L until height.toLong()) {

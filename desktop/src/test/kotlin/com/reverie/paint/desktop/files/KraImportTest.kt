@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop.files
 
 import com.reverie.paint.desktop.DesktopTemplateStore
+import com.reverie.paint.document.NodeAction
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -135,20 +136,79 @@ class KraImportTest {
         assertContentEquals(source, file.readBytes())
     }
 
-    @Test fun layerChecksumIsCheckedEvenWhenPixelBytesStillDecode() {
-        write()
+    private val maskPath = "Study/layers/mask0.pixelselection"
+    private val maskedManifest = manifest.replace(
+        """locked="1" selected="true"/>""",
+        """
+           ><masks><mask filename="mask0" nodetype="transparencymask" name="Soft edge"
+              x="1" y="1" visible="1" locked="0" opacity="255" selected="true"/></masks></layer>
+        """,
+    ).encodeToByteArray()
+
+    private fun MutableMap<String, ByteArray>.attachMask() {
+        this["maindoc.xml"] = maskedManifest
+        val header = shortHeader.replace("SIZE 4", "SIZE 1") + "1\n0,0,LZF,4097\n"
+        this[maskPath] = header.encodeToByteArray() + byteArrayOf(0, 0, -128) + ByteArray(4094) { -1 }
+    }
+
+    @Test fun selectedMaskRemainsEditableWithoutChangingPaintOnImportUndoAndOraReopen() {
+        write { attachMask() }
+        val original = file.readBytes()
+        checkGalleryDocument(file)
+        val opened = DocumentFiles.load(file)
+        assertEquals(0, Core.info().active)
+        assertTrue(Core.info().layers.first().node.maskSelected)
+        val mask = IntArray(20) { -1 }.apply {
+            this[6] = 0xff000000.toInt()
+            this[7] = 0xff808080.toInt()
+        }
+        fun checkCoverage(enabled: Boolean) {
+            val node = Core.info().layers.first().node
+            assertEquals("Soft edge", node.maskName)
+            assertEquals(enabled, node.maskEnabled)
+            assertContentEquals(mask, IntArray(20).also { assertTrue(Core.readLayer(0, it, mask = true)) })
+            val paint = IntArray(20).also { assertTrue(Core.readLayer(0, it)) }
+            assertTrue(paint.all { it == 0xff010203.toInt() })
+            val rendered = IntArray(20).also { assertTrue(Core.render(it)) }
+            assertEquals(if (enabled) 0 else 255, rendered[6] ushr 24)
+            assertEquals(if (enabled) 128 else 255, rendered[7] ushr 24)
+        }
+        checkCoverage(true)
+        assertTrue(Core.editNode(0, NodeAction.EnableMask, 0))
+        checkCoverage(false)
+        assertTrue(Core.undo())
+        checkCoverage(true)
+        assertTrue(Core.redo())
+        val copy = folder.resolve("mask.ora")
+        DocumentFiles.saveProject(copy, null, opened.metadata)
+        Core.closeDocument()
+        DocumentFiles.load(copy)
+        checkCoverage(false)
+        assertTrue(Core.editNode(0, NodeAction.EnableMask, 1))
+        checkCoverage(true)
+        assertContentEquals(original, file.readBytes())
+    }
+
+    @Test fun layerAndMaskChecksumsAreCheckedEvenWhenPixelBytesStillDecode() {
+        for (path in listOf("Study/layers/layer2", maskPath)) {
+            write { attachMask() }
+            corruptChecksum(path)
+            assertNotNull(readRecentPreview(file, metadataOnly = true))
+            assertEquals(FileError.DAMAGED, assertFailsWith<FileFailure> { DocumentFiles.open(file) }.issue)
+            assertFailsWith<FileFailure> { DesktopTemplateStore(folder).importFile(file, "Corrupt") }
+        }
+    }
+
+    private fun corruptChecksum(path: String) {
         val original = file.readBytes()
         val bytes = ByteBuffer.wrap(original).order(ByteOrder.LITTLE_ENDIAN)
-        val name = "Study/layers/layer2".encodeToByteArray()
+        val name = path.encodeToByteArray()
         val central = (0..original.size - 46 - name.size).single { offset ->
             bytes.getInt(offset) == 0x02014b50 && bytes.getShort(offset + 28).toInt() == name.size &&
                 original.copyOfRange(offset + 46, offset + 46 + name.size).contentEquals(name)
         }
         bytes.putInt(central + 16, bytes.getInt(central + 16) xor 1)
         file.writeBytes(original)
-        assertNotNull(readRecentPreview(file, metadataOnly = true))
-        assertEquals(FileError.DAMAGED, assertFailsWith<FileFailure> { DocumentFiles.open(file) }.issue)
-        assertFailsWith<FileFailure> { DesktopTemplateStore(folder).importFile(file, "Corrupt") }
     }
 
     @Test fun missingOrDamagedTopLayerAndExtraChannelsDoNotReplaceOpenDocumentOrPublishTemplate() {
@@ -164,6 +224,15 @@ class KraImportTest {
             assertTrue(store.load().templates.isEmpty())
             checkLayers()
             assertContentEquals(bytes, file.readBytes())
+        }
+        reject(FileError.DAMAGED) { this["maindoc.xml"] = maskedManifest }
+        reject(FileError.DAMAGED) {
+            attachMask()
+            this[maskPath] = getValue(maskPath).dropLast(1).toByteArray()
+        }
+        reject(FileError.KRA_FEATURES) {
+            attachMask()
+            this[maskPath] = empty
         }
         reject(FileError.DAMAGED) { remove("Study/layers/layer2") }
         reject(FileError.DAMAGED) { this["Study/layers/layer2"] = empty + 1.toByte() }

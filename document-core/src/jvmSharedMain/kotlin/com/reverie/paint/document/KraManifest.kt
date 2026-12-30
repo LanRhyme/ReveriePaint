@@ -23,6 +23,11 @@ private val kraLayerKeys = setOf(
 )
 
 private val kraGroupKeys = kraLayerKeys + "passthrough"
+private val kraMaskFile = Regex("(?:mask|layer)[0-9]+")
+private val kraMaskKeys = setOf(
+    "name", "filename", "nodetype", "opacity", "visible", "locked", "selected", "uuid", "colorlabel",
+    "color_label", "x", "y", "collapsed", "intimeline", "compositeop", "channelflags",
+)
 
 /** Import static RGBA8 paint layers and isolated groups as an independent document. */
 internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: ManifestXml): RasterProject {
@@ -56,7 +61,12 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
                 "paintlayer" -> false
                 else -> fail(ProjectIssue.FEATURES)
             }
-            val layer = entry.kraLayer(depth, group)
+            val mask = if (group) null else entry.kraMask()
+            if (mask != null) {
+                count++
+                if (!limits.fits(width, height, count)) fail(ProjectIssue.LIMIT)
+            }
+            val layer = entry.kraLayer(depth, group, mask)
             val file = entry.getAttribute("filename")
             // Krita numbers groups too. Android omits their filename. Neither stores group pixels.
             if (!group || entry.hasAttribute("filename")) {
@@ -71,11 +81,20 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
                 readStack(children, depth + 1)
                 sources.add(LayerSource(""))
             } else {
-                entry.children()
-                sources.add(LayerSource("$directory/layers/$file", x, y))
+                val maskPath = mask?.let {
+                    val name = it.getAttribute("filename")
+                    if (name.length > 256) fail(ProjectIssue.LIMIT)
+                    valid(kraMaskFile.matches(name) && filenames.add(name))
+                    "$directory/layers/$name.pixelselection"
+                }
+                sources.add(LayerSource(
+                    "$directory/layers/$file", x, y, maskPath,
+                    maskX = mask?.int("x", 0) ?: 0, maskY = mask?.int("y", 0) ?: 0,
+                ))
             }
-            if (entry.kraFlag("selected")) {
-                valid(selected == null)
+            val hostSelected = entry.kraFlag("selected")
+            if (hostSelected || layer.node.maskSelected) {
+                valid(selected == null && !(hostSelected && layer.node.maskSelected))
                 selected = layers.size
             }
             layers.add(layer)
@@ -141,7 +160,23 @@ private fun Element.kraLayers(): Element {
     return sections.singleOrNull { it.tagName == "layers" } ?: fail(ProjectIssue.DAMAGED)
 }
 
-private fun Element.kraLayer(depth: Int, group: Boolean): RasterLayer {
+/** Android and modern Krita wrap masks in <masks>. Older documents may attach a mask directly. */
+private fun Element.kraMask(): Element? {
+    val children = children("masks", 2, "mask")
+    if (children.isEmpty()) return null
+    val child = children.singleOrNull() ?: fail(ProjectIssue.FEATURES)
+    val mask = if (child.tagName == "mask") child else {
+        val masks = child.children("mask", 2)
+        valid(masks.isNotEmpty())
+        masks.singleOrNull() ?: fail(ProjectIssue.FEATURES)
+    }
+    supported(mask.onlyAttributes(kraMaskKeys) && mask.getAttribute("nodetype") == "transparencymask")
+    supported(mask.attr("compositeop", "normal") == "normal" && mask.getAttribute("channelflags").isEmpty())
+    mask.children()
+    return mask
+}
+
+private fun Element.kraLayer(depth: Int, group: Boolean, mask: Element?): RasterLayer {
     supported(onlyAttributes(if (group) kraGroupKeys else kraLayerKeys))
     supported(attr("colorspacename", "RGBA") == "RGBA" && !kraFlag("onionskin"))
     val inherit = kraAlphaOff("channelflags", "inherit-alpha")
@@ -154,7 +189,12 @@ private fun Element.kraLayer(depth: Int, group: Boolean): RasterLayer {
         name = getAttribute("name"), visible = kraFlag("visible", true), opacity = int("opacity", 255),
         locked = kraFlag("locked"), blendMode = blendMode(attr("compositeop", "normal")),
         alphaLocked = kraAlphaOff("channellockflags", "lockalpha"),
-        node = LayerNode(if (group) LayerKind.Group else LayerKind.Paint, depth, alpha = alpha),
+        node = LayerNode(
+            if (group) LayerKind.Group else LayerKind.Paint, depth, alpha = alpha,
+            maskEnabled = mask?.kraFlag("visible", true), maskLocked = mask?.kraFlag("locked") ?: false,
+            maskName = mask?.getAttribute("name").orEmpty(), maskOpacity = mask?.int("opacity", 255) ?: 255,
+            maskSelected = mask?.kraFlag("selected") ?: false,
+        ),
         uuid = getAttributeNode("uuid")?.value, colorLabel = layerColorLabel(),
     )
 }

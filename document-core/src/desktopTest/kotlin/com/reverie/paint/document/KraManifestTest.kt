@@ -102,6 +102,34 @@ class KraManifestTest {
         }.issue)
     }
 
+    @Test fun attachedMaskHasItsOwnDeviceAndCountsAgainstTheTransferBudget() {
+        val mask = """<mask nodetype="transparencymask" filename="mask0" name="Wash" visible="0"
+            locked="1" opacity="137" x="2" y="-1" selected="true"/>"""
+        fun withMask(child: String) = base.replace("selected=\"true\"", "")
+            .replace("onionskin=\"0\"/>", "onionskin=\"0\">$child</layer>")
+        val project = parse(withMask("<masks>$mask</masks>"))
+        assertEquals(project, parse(withMask(mask)))
+        assertEquals(3, project.document.planeCount)
+        assertEquals(1, project.document.active)
+        assertEquals(
+            LayerNode(alpha = LayerAlpha.Inherit, maskEnabled = false, maskSelected = true, maskName = "Wash",
+                maskOpacity = 137, maskLocked = true),
+            project.document.layers.last().node,
+        )
+        assertEquals(
+            LayerSource("Sketch/layers/layer2", -3, 2, "Sketch/layers/mask0.pixelselection", maskX = 2, maskY = -1),
+            project.sources.last(),
+        )
+        assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> {
+            parse(withMask(mask), limits.copy(maxLayers = 2))
+        }.issue)
+        for (bad in listOf(
+            "<masks>$mask$mask</masks>", "$mask$mask", "<masks/>", mask.replace("mask0", "../mask0"),
+            mask.replace("mask0", "layer3"), mask.replace("transparencymask", "filtermask"),
+            mask.replace("137", "300"), mask.replace("/>", " keyframes=\"animation\"/>"),
+        )) assertFailsWith<ProjectFormatException>(bad) { parse(withMask(bad)) }
+    }
+
     @Test fun arbitraryDtdAndEntitySubsetsNeverReachTheXmlParser() {
         val parser = object : ManifestXml by JdkProjectXml {
             override fun read(bytes: ByteArray, root: String): org.w3c.dom.Element {

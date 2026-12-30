@@ -50,6 +50,8 @@ data class LayerSource(
     val path: String, val x: Int = 0, val y: Int = 0, val maskPath: String? = null,
     /** REVP embeds the source tile in layers.xml. The separate layer PNG is its full canvas projection. */
     val patternPng: ByteArray? = null,
+    /** A mask device can be offset independently of its host layer. */
+    val maskX: Int = 0, val maskY: Int = 0,
 )
 
 fun oraMaskPath(index: Int) = "data/mask$index.png"

@@ -92,7 +92,7 @@ private fun decodeLayeredImage(file: File) = try {
 
 internal fun importLayeredImage(file: File): Int? {
     val raster = decodeLayeredImage(file)
-    installDocument(raster.document, raster.pixels)
+    installDocument(raster.document, raster.pixels, raster.masks)
     return raster.dpi
 }
 

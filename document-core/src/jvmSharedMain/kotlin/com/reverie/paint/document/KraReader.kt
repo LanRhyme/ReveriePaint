@@ -29,12 +29,17 @@ fun ProjectArchiveCodec.readKraManifest(zip: ZipFile): RasterProject {
         "mimetype", "maindoc.xml", "documentinfo.xml", "preview.png", "mergedimage.png",
         "$root/annotations/icc", "$root/animation/index.xml",
     )
-    for ((path) in project.sources) {
+    for (source in project.sources) {
+        val path = source.path
         if (path.isEmpty()) continue
         valid(path in names && "$path.defaultpixel" in names)
         allowed.add(path)
         allowed.add("$path.defaultpixel")
         allowed.add("$path.icc")
+        source.maskPath?.let { mask ->
+            valid(mask in names)
+            allowed.add(mask)
+        }
     }
     // In particular, never reduce keyframed channels or orphaned masks to the first frame.
     supported(allowed.containsAll(names))
@@ -48,6 +53,7 @@ fun ProjectArchiveCodec.readKra(file: File, beforeTransfer: (RasterDocument) -> 
         val doc = project.document
         beforeTransfer(doc)
         zip.checkKraProfile(project.kraRoot + "/annotations/icc")
+        val masks = arrayOfNulls<IntArray>(doc.layers.size)
         val pixels = Array(doc.layers.size) { index ->
             if (doc.layers[index].node.group) return@Array IntArray(0)
             val source = project.sources[index]
@@ -55,15 +61,25 @@ fun ProjectArchiveCodec.readKra(file: File, beforeTransfer: (RasterDocument) -> 
             val pixel = zip.readEntry(source.path + ".defaultpixel", 4)
             valid(pixel.size == 4)
             val default = ByteBuffer.wrap(pixel).order(ByteOrder.LITTLE_ENDIAN).int
-            val entry = zip.getEntry(source.path)
-            val crc = CRC32()
-            // The tile reader bounds the count from canvas dimensions and reads through EOF.
-            CheckedInputStream(zip.getInputStream(entry), crc).use {
-                readKraTiles(it, doc.width, doc.height, default, source.x, source.y)
-            }.also { valid(crc.value == entry.crc) }
+            source.maskPath?.let { path ->
+                // KisTransparencyMask starts fully revealing. The ALPHA8 stream has no defaultpixel.
+                masks[index] = zip.readDevice(doc, path, source.maskX, source.maskY, -1, KraDevice.TransparencyMask)
+            }
+            zip.readDevice(doc, source.path, source.x, source.y, default, KraDevice.Paint)
         }
-        RasterTransfer(doc, pixels, project.metadata.dpi)
+        RasterTransfer(doc, pixels, project.metadata.dpi, masks)
     }
+
+private fun ZipFile.readDevice(
+    doc: RasterDocument, path: String, x: Int, y: Int, default: Int, device: KraDevice,
+): IntArray {
+    val entry = getEntry(path)
+    val crc = CRC32()
+    // The tile reader bounds the count from canvas dimensions and reads through EOF.
+    return CheckedInputStream(getInputStream(entry), crc).use {
+        readKraTiles(it, doc.width, doc.height, default, x, y, device)
+    }.also { valid(crc.value == entry.crc) }
+}
 
 // Krita can embed a different color space per layer. Only accept the sRGB descriptions
 // emitted by the supported writers. Do not pass untrusted profiles to a native color engine.
