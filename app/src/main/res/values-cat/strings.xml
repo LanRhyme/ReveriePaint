@@ -563,7 +563,6 @@
     <string name="shortcut_def_layer_new">新建图层</string>
     <string name="shortcut_def_layer_duplicate">变个分身图层</string>
     <string name="shortcut_def_layer_merge_down">向下合并</string>
-    <string name="shortcut_def_layer_toggle_vis">显隐当前图层</string>
 
     <!-- Layers -->
     <string name="layer_title">图层</string>
@@ -2860,19 +2859,13 @@
     <string name="shortcut_def_layer_new_group">揉个新图层组</string>
     <string name="shortcut_def_layer_flatten">合并图层组</string>
     <string name="shortcut_def_layer_clear">一爪擦光这层</string>
-    <string name="shortcut_def_layer_alpha_lock">锁住透明度</string>
-    <string name="shortcut_def_layer_lock">给图层上把锁</string>
-    <string name="shortcut_def_layer_solo">只显示这一个图层</string>
     <string name="shortcut_def_layer_prev">跳到上一层</string>
     <string name="shortcut_def_layer_next">跳到下一层</string>
     <string name="shortcut_def_layer_move_up">图层往上挪</string>
     <string name="shortcut_def_layer_move_down">图层往下挪</string>
     <string name="shortcut_def_layer_move_out">移出图层组</string>
     <string name="shortcut_def_layer_stamp">盖印所有看得见的层</string>
-    <string name="shortcut_def_layer_add_mask">贴个透明蒙版</string>
     <string name="shortcut_def_layer_add_selection_mask">贴个选区蒙版</string>
-    <string name="shortcut_def_layer_invert_mask">反转蒙版</string>
-    <string name="shortcut_def_layer_remove_mask">一爪拍飞蒙版</string>
     <string name="shortcut_def_panel_brush">画笔面板</string>
     <string name="shortcut_def_panel_layers">图层面板</string>
     <string name="shortcut_def_panel_color">颜色面板</string>

@@ -71,6 +71,7 @@ fun main(args: Array<String>) {
         val selectionLayerName = key(state.appLanguage) {
             stringResource(Res.string.layer_default_selection, insertionIndex)
         }
+        val stamp = key(state.appLanguage) { stringResource(Res.string.layer_default_stamp) }
         val copy = key(state.appLanguage) { stringResource(Res.string.copy_layer) }
         val labels = key(state.appLanguage) {
             FileLabels(
@@ -100,6 +101,7 @@ fun main(args: Array<String>) {
             session.textEditor.label = textLabel
             session.layerLabel = layer
             session.backgroundLabel = background
+            session.stampLabel = stamp
             session.copyLabel = copy
             controller.labels = labels
             controller.nextSelectionName = nextSelectionName

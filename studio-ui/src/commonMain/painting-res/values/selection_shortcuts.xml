@@ -19,6 +19,13 @@
     <string name="shortcut_def_selection_sample">Toggle selection sampling</string>
     <string name="shortcut_def_layer_clip">Toggle clipping</string>
     <string name="shortcut_def_layer_inherit">Toggle inherit alpha</string>
+    <string name="shortcut_def_layer_toggle_vis">Toggle Layer Visibility</string>
+    <string name="shortcut_def_layer_lock">Toggle Layer Lock</string>
+    <string name="shortcut_def_layer_alpha_lock">Toggle Alpha Lock</string>
+    <string name="shortcut_def_layer_solo">Solo Layer</string>
+    <string name="shortcut_def_layer_add_mask">Add Transparency Mask</string>
+    <string name="shortcut_def_layer_invert_mask">Invert Mask</string>
+    <string name="shortcut_def_layer_remove_mask">Remove Mask</string>
     <string name="shortcut_def_layer_mask_apply">Apply mask</string>
     <string name="shortcut_def_layer_opacity_inc">Increase layer opacity by 10%</string>
     <string name="shortcut_def_layer_opacity_dec">Decrease layer opacity by 10%</string>

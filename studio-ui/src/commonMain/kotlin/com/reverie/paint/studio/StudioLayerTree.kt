@@ -138,10 +138,18 @@ internal fun StudioDocument.canToggleAlpha(index: Int, mode: LayerAlpha): Boolea
 }
 
 /** A disabled mask can still be managed. Its lock is independent of the host's alpha lock. */
-internal fun StudioDocument.canModifySelectedMask(index: Int): Boolean {
+private fun StudioDocument.canModifyMask(index: Int): Boolean {
     val layer = layers.getOrNull(index) ?: return false
-    val node = layer.node
-    return layer.supportsTransparencyMask && node.hasMask && node.maskSelected && !node.maskLocked && unlocked(index)
+    return layer.supportsTransparencyMask && layer.node.hasMask && !layer.node.maskLocked && unlocked(index)
+}
+
+internal fun StudioDocument.canModifySelectedMask(index: Int): Boolean =
+    canModifyMask(index) && layers[index].node.maskSelected
+
+internal fun StudioDocument.canInsertAt(index: Int, aboveGroup: Boolean = false): Boolean {
+    val layer = layers.getOrNull(index) ?: return false
+    val parent = if (layer.node.group && !aboveGroup) index else parent(index)
+    return unlocked(parent) && (parent < 0 || layers[parent].node.depth < LayerNode.MAX_DEPTH)
 }
 
 internal fun StudioDocument.canApplyMask(index: Int): Boolean {
@@ -167,11 +175,38 @@ fun StudioDocument.canFillLayerForeground(): Boolean {
     return layer.supportsPixelActions && unlocked(active)
 }
 
-fun StudioState.layerPropertyEdit(command: Command): LayerEdit.Node? {
-    if (!layerShortcutReady()) return null
+val layerPropertyCommands = setOf(
+    Command.ClipLayer, Command.InheritAlpha, Command.ToggleLayerVisibility, Command.ToggleLayerLock,
+    Command.ToggleAlphaLock, Command.StampVisible, Command.AddMask, Command.InvertMask, Command.RemoveMask,
+    Command.ApplyMask,
+)
+
+fun StudioState.layerPropertyEdit(command: Command, stampName: String = ""): LayerEdit? {
+    if (!layerShortcutReady() || layerOpacity.dragging) return null
     val doc = document
     val index = doc.active
+    val layer = doc.current ?: return null
+    val node = layer.node
     return when (command) {
+        Command.ToggleLayerVisibility -> if (node.maskSelected) {
+            LayerEdit.Node(index, NodeAction.EnableMask, if (node.maskEnabled == true) 0 else 1)
+        } else LayerEdit.Show(index, !layer.visible)
+        Command.ToggleLayerLock -> if (layer.isBackground) null else layer.toggleTargetLock(index)
+        Command.ToggleAlphaLock -> if (layer.supportsPixelActions && doc.unlocked(index)) {
+            LayerEdit.AlphaLock(index, !layer.alphaLocked)
+        } else null
+        Command.StampVisible -> if (doc.canInsertAt(index)) {
+            LayerEdit.Node(index, NodeAction.StampVisible, name = stampName)
+        } else null
+        Command.AddMask -> when {
+            !layer.supportsTransparencyMask || node.maskSelected || !doc.unlocked(index) -> null
+            node.hasMask -> LayerEdit.Node(index, NodeAction.SelectMask)
+            else -> LayerEdit.Node(index, NodeAction.AddMask)
+        }
+        // Android resolves the attached mask from the host as well as from its own row.
+        Command.InvertMask, Command.RemoveMask -> if (doc.canModifyMask(index)) {
+            LayerEdit.Node(index, if (command == Command.InvertMask) NodeAction.InvertMask else NodeAction.RemoveMask)
+        } else null
         Command.ClipLayer, Command.InheritAlpha -> {
             val mode = if (command == Command.ClipLayer) LayerAlpha.Clip else LayerAlpha.Inherit
             if (doc.canToggleAlpha(index, mode)) doc.toggleAlpha(index, mode) else null

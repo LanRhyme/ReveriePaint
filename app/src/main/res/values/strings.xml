@@ -825,7 +825,6 @@
     <string name="shortcut_def_layer_new">New Layer</string>
     <string name="shortcut_def_layer_duplicate">Duplicate Layer</string>
     <string name="shortcut_def_layer_merge_down">Merge Down</string>
-    <string name="shortcut_def_layer_toggle_vis">Toggle Layer Visibility</string>
 
     <!-- Shortcut Categories (expanded) -->
     <string name="shortcut_cat_view">View</string>
@@ -871,19 +870,13 @@
     <string name="shortcut_def_layer_new_group">New Layer Group</string>
     <string name="shortcut_def_layer_flatten">Merge Group</string>
     <string name="shortcut_def_layer_clear">Clear Layer Content</string>
-    <string name="shortcut_def_layer_alpha_lock">Toggle Alpha Lock</string>
-    <string name="shortcut_def_layer_lock">Toggle Layer Lock</string>
-    <string name="shortcut_def_layer_solo">Solo Layer</string>
     <string name="shortcut_def_layer_prev">Previous Layer</string>
     <string name="shortcut_def_layer_next">Next Layer</string>
     <string name="shortcut_def_layer_move_up">Move Layer Up</string>
     <string name="shortcut_def_layer_move_down">Move Layer Down</string>
     <string name="shortcut_def_layer_move_out">Move Out of Group</string>
     <string name="shortcut_def_layer_stamp">Stamp Visible Layers</string>
-    <string name="shortcut_def_layer_add_mask">Add Transparency Mask</string>
     <string name="shortcut_def_layer_add_selection_mask">Add Selection Mask</string>
-    <string name="shortcut_def_layer_invert_mask">Invert Mask</string>
-    <string name="shortcut_def_layer_remove_mask">Remove Mask</string>
     <string name="shortcut_def_panel_brush">Brush Panel</string>
     <string name="shortcut_def_panel_layers">Layers Panel</string>
     <string name="shortcut_def_panel_color">Color Panel</string>

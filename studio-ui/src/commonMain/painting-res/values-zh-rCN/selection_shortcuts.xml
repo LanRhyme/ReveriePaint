@@ -19,6 +19,13 @@
     <string name="shortcut_def_selection_sample">切换选区取样范围</string>
     <string name="shortcut_def_layer_clip">切换剪贴到下层</string>
     <string name="shortcut_def_layer_inherit">切换继承透明度</string>
+    <string name="shortcut_def_layer_toggle_vis">显隐当前图层</string>
+    <string name="shortcut_def_layer_lock">锁定图层</string>
+    <string name="shortcut_def_layer_alpha_lock">锁定透明度</string>
+    <string name="shortcut_def_layer_solo">独显图层</string>
+    <string name="shortcut_def_layer_add_mask">添加透明蒙版</string>
+    <string name="shortcut_def_layer_invert_mask">反相蒙版</string>
+    <string name="shortcut_def_layer_remove_mask">删除蒙版</string>
     <string name="shortcut_def_layer_mask_apply">应用蒙版</string>
     <string name="shortcut_def_layer_opacity_inc">图层不透明度增加 10%</string>
     <string name="shortcut_def_layer_opacity_dec">图层不透明度降低 10%</string>

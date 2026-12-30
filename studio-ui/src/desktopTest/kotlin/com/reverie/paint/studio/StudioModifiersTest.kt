@@ -268,6 +268,34 @@ class StudioModifiersTest {
         assertFalse(send(Key.F5))
     }
 
+    @Test fun visibilityUsesAndroidDefaultAndOtherLayerActionsAreAssignableOncePerPress() {
+        val row = StudioLayer(1, "Ink", true, false, 255)
+        state.document = StudioDocument(32, 24, listOf(row), 0, false, false, false)
+        val calls = mutableListOf<Command>()
+        fun press(key: Key, ctrl: Boolean = false) {
+            repeat(2) {
+                val event = KeyEvent(key, KeyEventType.KeyDown, isCtrlPressed = ctrl)
+                assertTrue(studioKey(state, event, false, {}, calls::add))
+            }
+            send(key, release = true, ctrl = ctrl)
+        }
+        press(Key.H, ctrl = true)
+        assertEquals(listOf(Command.ToggleLayerVisibility), calls)
+        state.editingText = true
+        assertFalse(send(Key.H, ctrl = true))
+        state.editingText = false
+        val bindings = StudioShortcuts.decode(
+            "layer_lock\tF5\nlayer_alpha_lock\tF6\nlayer_solo\tF7\nlayer_stamp\tF8\nlayer_add_mask\tF9",
+        )
+        state.shortcuts = StudioShortcuts.decode(bindings.encode())
+        listOf(Key.F5, Key.F6, Key.F7, Key.F8, Key.F9).forEach { press(it) }
+        assertEquals(
+            listOf(Command.ToggleLayerVisibility, Command.ToggleLayerLock, Command.ToggleAlphaLock,
+                Command.SoloLayer, Command.StampVisible, Command.AddMask),
+            calls,
+        )
+    }
+
     @Test fun layerPropertyBindingsFollowTheFocusedPlaneAndNeverRepeatOnHold() {
         val paper = StudioLayer(1, "Paper", true, true, 255, isBackground = true)
         val ink = StudioLayer(2, "Ink", true, false, 255, node = LayerNode(maskEnabled = true))

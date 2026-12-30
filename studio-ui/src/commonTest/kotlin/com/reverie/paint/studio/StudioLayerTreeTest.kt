@@ -177,6 +177,46 @@ class StudioLayerTreeTest {
         }
     }
 
+    @Test fun propertyShortcutsDistinguishMaskAndHostAndRespectParentLocks() {
+        val state = StudioState()
+        val host = StudioLayer(1, "Ink", true, false, 255, node = LayerNode(maskEnabled = true))
+        val mask = host.copy(node = host.node.copy(maskSelected = true))
+        fun focus(row: StudioLayer) {
+            state.document = StudioDocument(32, 24, listOf(row), 0, false, false, false)
+        }
+        focus(host)
+        assertEquals(LayerEdit.Node(0, NodeAction.SelectMask), state.layerPropertyEdit(Command.AddMask))
+        assertEquals(LayerEdit.Show(0, false), state.layerPropertyEdit(Command.ToggleLayerVisibility))
+        assertEquals(LayerEdit.AlphaLock(0, true), state.layerPropertyEdit(Command.ToggleAlphaLock))
+        assertEquals(LayerEdit.Lock(0, true), state.layerPropertyEdit(Command.ToggleLayerLock))
+        for (row in listOf(host, mask)) {
+            focus(row)
+            assertEquals(LayerEdit.Node(0, NodeAction.InvertMask), state.layerPropertyEdit(Command.InvertMask))
+            assertEquals(LayerEdit.Node(0, NodeAction.RemoveMask), state.layerPropertyEdit(Command.RemoveMask))
+            focus(row.copy(node = row.node.copy(maskLocked = true)))
+            assertFalse(state.available(Command.InvertMask))
+            assertFalse(state.available(Command.RemoveMask))
+        }
+        focus(mask)
+        assertFalse(state.available(Command.AddMask))
+        assertFalse(state.available(Command.ToggleAlphaLock))
+        assertEquals(LayerEdit.Node(0, NodeAction.LockMask, 1), state.layerPropertyEdit(Command.ToggleLayerLock))
+        assertEquals(LayerEdit.Node(0, NodeAction.EnableMask, 0), state.layerPropertyEdit(Command.ToggleLayerVisibility))
+        state.document = state.document.copy(layers = listOf(
+            host.copy(node = host.node.copy(depth = 1)),
+            StudioLayer(2, "Group", true, true, 255, node = LayerNode(kind = LayerKind.Group)),
+        ))
+        for (action in listOf(Command.AddMask, Command.ToggleAlphaLock, Command.InvertMask,
+            Command.RemoveMask, Command.StampVisible)) assertFalse(state.available(action))
+        focus(host.copy(isBackground = true, node = LayerNode()))
+        assertFalse(state.available(Command.AddMask))
+        assertFalse(state.available(Command.ToggleLayerLock))
+        assertFalse(state.available(Command.ToggleAlphaLock))
+        assertTrue(state.available(Command.StampVisible))
+        state.editingText = true
+        for (action in layerPropertyCommands) assertFalse(state.available(action))
+    }
+
     @Test fun alphaLockedFillsCanStillDrawButRejectErasuresAndMoves() {
         val state = StudioState()
         for (kind in listOf(LayerKind.Fill, LayerKind.PaintedFill)) {

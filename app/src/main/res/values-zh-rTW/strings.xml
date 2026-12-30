@@ -526,7 +526,6 @@
     <string name="shortcut_def_layer_new">新建圖層</string>
     <string name="shortcut_def_layer_duplicate">複製圖層</string>
     <string name="shortcut_def_layer_merge_down">向下合併</string>
-    <string name="shortcut_def_layer_toggle_vis">顯隱當前圖層</string>
 
     <!-- Layers -->
     <string name="layer_title">圖層</string>
@@ -2823,19 +2822,13 @@
     <string name="shortcut_def_layer_new_group">新建圖層組</string>
     <string name="shortcut_def_layer_flatten">合併圖層組</string>
     <string name="shortcut_def_layer_clear">清空圖層內容</string>
-    <string name="shortcut_def_layer_alpha_lock">鎖定透明度</string>
-    <string name="shortcut_def_layer_lock">鎖定圖層</string>
-    <string name="shortcut_def_layer_solo">獨顯圖層</string>
     <string name="shortcut_def_layer_prev">上一圖層</string>
     <string name="shortcut_def_layer_next">下一圖層</string>
     <string name="shortcut_def_layer_move_up">圖層上移</string>
     <string name="shortcut_def_layer_move_down">圖層下移</string>
     <string name="shortcut_def_layer_move_out">移出圖層組</string>
     <string name="shortcut_def_layer_stamp">拼合可見圖層</string>
-    <string name="shortcut_def_layer_add_mask">新增透明蒙版</string>
     <string name="shortcut_def_layer_add_selection_mask">新增選區蒙版</string>
-    <string name="shortcut_def_layer_invert_mask">反相蒙版</string>
-    <string name="shortcut_def_layer_remove_mask">刪除蒙版</string>
     <string name="shortcut_def_panel_brush">畫筆面板</string>
     <string name="shortcut_def_panel_layers">圖層面板</string>
     <string name="shortcut_def_panel_color">顏色面板</string>

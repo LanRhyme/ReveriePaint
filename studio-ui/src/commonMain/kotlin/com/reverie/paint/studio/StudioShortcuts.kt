@@ -242,7 +242,7 @@ class StudioShortcuts private constructor(private val overrides: Map<String, Lis
             for (action in listOf(
                 InkAction.DecreaseOpacity, InkAction.IncreaseOpacity, InkAction.ToggleEraser, InkAction.ResetColors,
                 Command.PreviousFrame, Command.NextFrame, Command.Mirror, Command.RotateQuarterLeft,
-                Command.Transform, Command.Crop, Command.DeleteLayer,
+                Command.Transform, Command.Crop, Command.DeleteLayer, Command.ToggleLayerVisibility,
                 StudioTool.Select, StudioTool.MagicWand, StudioTool.Lasso, StudioTool.Fill, StudioTool.LinearGradient,
                 StudioTool.Zoom, StudioTool.Smudge, StudioTool.Text, Command.FilterHsv,
             )) {

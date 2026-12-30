@@ -22,7 +22,6 @@ import com.reverie.paint.document.LayerDragTarget
 import com.reverie.paint.document.LayerDropPlacement
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerMapping
-import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.DefaultLayerName
 import com.reverie.paint.document.isSelectionLabel
@@ -76,9 +75,7 @@ internal fun StudioLayerPanel(
     val rows = remember(doc.layers, collapsed) { doc.visibleRows(collapsed) }
     val groupName = doc.defaultGroupName()
     val above = current.node.group && current.id in collapsed
-    val insertionParent = if (current.node.group && !above) active else doc.parent(active)
-    val canInsert = !state.busy && doc.unlocked(insertionParent) &&
-        (insertionParent < 0 || doc.layers[insertionParent].node.depth < LayerNode.MAX_DEPTH)
+    val canInsert = !state.busy && doc.canInsertAt(active, above)
     val marked = state.markedLayerIds
     val batch: Set<Int> = remember(doc.layers, marked) {
         if (marked.isEmpty()) emptySet() else doc.layers.indices.filterTo(mutableSetOf()) {

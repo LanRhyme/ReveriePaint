@@ -150,6 +150,14 @@ enum class Command(
     Transform("tool_transform", Res.string.transform_title),
     ClipLayer("layer_clip", Res.string.shortcut_def_layer_clip),
     InheritAlpha("layer_inherit", Res.string.shortcut_def_layer_inherit),
+    ToggleLayerVisibility("layer_toggle_vis", Res.string.shortcut_def_layer_toggle_vis, "Ctrl+H"),
+    ToggleLayerLock("layer_lock", Res.string.shortcut_def_layer_lock),
+    ToggleAlphaLock("layer_alpha_lock", Res.string.shortcut_def_layer_alpha_lock),
+    SoloLayer("layer_solo", Res.string.shortcut_def_layer_solo),
+    StampVisible("layer_stamp", Res.string.layer_stamp_visible),
+    AddMask("layer_add_mask", Res.string.shortcut_def_layer_add_mask),
+    InvertMask("layer_invert_mask", Res.string.shortcut_def_layer_invert_mask),
+    RemoveMask("layer_remove_mask", Res.string.shortcut_def_layer_remove_mask),
     ApplyMask("layer_mask_apply", Res.string.shortcut_def_layer_mask_apply),
     IncreaseLayerOpacity("layer_opacity_inc", Res.string.shortcut_def_layer_opacity_inc),
     DecreaseLayerOpacity("layer_opacity_dec", Res.string.shortcut_def_layer_opacity_dec),
@@ -982,7 +990,8 @@ class StudioState {
         Command.PickLayer, Command.QuickMenu -> document.layers.isNotEmpty() && !typography.active && !gradientDraft.active &&
             !quickShape.active && !shape.active && !lasso.active
         Command.Transform -> transformTargets().isNotEmpty()
-        Command.ClipLayer, Command.InheritAlpha, Command.ApplyMask -> layerPropertyEdit(command) != null
+        in layerPropertyCommands -> layerPropertyEdit(command) != null
+        Command.SoloLayer -> layerShortcutReady() && document.canSolo(document.active, flipbook.display)
         Command.FillLayerForeground -> layerShortcutReady() && document.canFillLayerForeground()
         Command.IncreaseLayerOpacity, Command.DecreaseLayerOpacity ->
             layerShortcutReady() && !layerOpacity.dragging && document.canStepLayerOpacity()

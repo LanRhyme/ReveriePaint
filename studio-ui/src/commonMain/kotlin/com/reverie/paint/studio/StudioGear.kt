@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.studio.home.SettingsSubPage
@@ -184,9 +183,7 @@ private fun StudioCanvasPage(
             action(Res.drawable.ic_save_as, Res.string.canvas_action_save_as, Command.SaveAs)
             action(Res.drawable.ic_image, Res.string.canvas_action_import_image, Command.ImportLayer)
             val stamp = stringResource(Res.string.layer_default_stamp)
-            val parent = doc.current?.let { if (it.node.group) doc.active else doc.parent(doc.active) } ?: -1
-            val canStamp = !state.busy && doc.current != null && doc.unlocked(parent) &&
-                (parent < 0 || doc.layers[parent].node.depth < LayerNode.MAX_DEPTH)
+            val canStamp = !state.busy && doc.canInsertAt(doc.active)
             CanvasActionTile(
                 painterResource(Res.drawable.ic_stamp), stringResource(Res.string.canvas_action_stamp),
                 { edit(LayerEdit.Node(doc.active, NodeAction.StampVisible, name = stamp)) },

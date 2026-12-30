@@ -15,6 +15,20 @@ class StudioShortcutsTest {
         }
     }
 
+    @Test fun olderCtrlHBindingWinsWithoutLosingOtherKeysOrHidingExplicitConflicts() {
+        val legacy = "undo\tCtrl+H\nredo\tF7"
+        val restored = assertNotNull(StudioShortcuts.decodeOrNull(legacy))
+        assertTrue(restored.keys(Command.ToggleLayerVisibility).isEmpty())
+        val saved = assertNotNull(StudioShortcuts.decodeOrNull(restored.encode()))
+        assertEquals(Command.Undo, saved.owner("Ctrl+H"))
+        assertEquals(Command.Redo, saved.owner("F7"))
+        assertTrue(saved.keys(Command.ToggleLayerVisibility).isEmpty())
+        assertNull(StudioShortcuts.decodeOrNull("$legacy\nlayer_toggle_vis\tCtrl+H"))
+        val moved = assertNotNull(StudioShortcuts.decodeOrNull("$legacy\nlayer_toggle_vis\tF6"))
+        assertEquals(Command.ToggleLayerVisibility, moved.owner("F6"))
+        assertEquals(Command.Undo, moved.owner("Ctrl+H"))
+    }
+
     @Test fun drawingAndSelectionCommandsFollowTheSharedAndroidDefaults() {
         val defaults = StudioShortcuts.Default
         assertEquals(StudioTool.Fill, defaults.owner("G"))

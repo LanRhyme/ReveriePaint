@@ -526,7 +526,6 @@
     <string name="shortcut_def_layer_new">新しいレイヤー</string>
     <string name="shortcut_def_layer_duplicate">レイヤーをコピー</string>
     <string name="shortcut_def_layer_merge_down">結合</string>
-    <string name="shortcut_def_layer_toggle_vis">レイヤー表示を切り替えます</string>
 
     <!-- Layers -->
     <string name="layer_title">レイヤー</string>
@@ -2828,19 +2827,13 @@
     <string name="shortcut_def_layer_new_group">新規レイヤーグループ</string>
     <string name="shortcut_def_layer_flatten">グループを結合</string>
     <string name="shortcut_def_layer_clear">レイヤー内容を消去</string>
-    <string name="shortcut_def_layer_alpha_lock">透明度をロック</string>
-    <string name="shortcut_def_layer_lock">レイヤーをロック</string>
-    <string name="shortcut_def_layer_solo">レイヤーを単独表示</string>
     <string name="shortcut_def_layer_prev">前のレイヤー</string>
     <string name="shortcut_def_layer_next">次のレイヤー</string>
     <string name="shortcut_def_layer_move_up">レイヤーを上へ移動</string>
     <string name="shortcut_def_layer_move_down">レイヤーを下へ移動</string>
     <string name="shortcut_def_layer_move_out">グループ外へ移動</string>
     <string name="shortcut_def_layer_stamp">表示レイヤーを結合</string>
-    <string name="shortcut_def_layer_add_mask">透明度マスクを追加</string>
     <string name="shortcut_def_layer_add_selection_mask">選択範囲マスクを追加</string>
-    <string name="shortcut_def_layer_invert_mask">マスクを反転</string>
-    <string name="shortcut_def_layer_remove_mask">マスクを削除</string>
     <string name="shortcut_def_panel_brush">ブラシパネル</string>
     <string name="shortcut_def_panel_layers">レイヤーパネル</string>
     <string name="shortcut_def_panel_color">カラーパネル</string>

@@ -7301,6 +7301,96 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun layerPropertyMaskKeysKeepTheHostAndSelectionThroughRemovalAndUndo() {
+        prepareSelectionErase()
+        val selection = state.document.selection
+        val host = state.document.current!!.id
+        event {
+            state.shortcuts = StudioShortcuts.decode(
+                "layer_add_mask\tF5\nlayer_invert_mask\tF6\nlayer_lock\tF7\nlayer_toggle_vis\tF8\nlayer_remove_mask\tF9",
+            )
+        }
+        fun press(key: Key) {
+            pressEditorKey(key)
+            edit {}
+        }
+        press(Key.F5)
+        assertTrue(state.document.current!!.node.maskSelected)
+        press(Key.F6)
+        assertEquals(0, pixel(2, 2))
+        assertEquals(0, pixel(10, 10))
+        press(Key.F7)
+        assertTrue(state.document.current!!.node.maskLocked)
+        assertFalse(state.document.current!!.locked)
+        val lockedHistory = undoCount()
+        press(Key.F9)
+        assertEquals(lockedHistory, undoCount())
+        press(Key.F8)
+        assertEquals(false, state.document.current!!.node.maskEnabled)
+        assertTrue(state.document.current!!.visible)
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        press(Key.F8)
+        press(Key.F7)
+        edit { layer(LayerEdit.Select(0)) }
+        val history = undoCount()
+        press(Key.F5)
+        assertTrue(state.document.current!!.node.maskSelected)
+        assertEquals(history, undoCount())
+        assertEquals(0, pixel(10, 10))
+        press(Key.F9)
+        assertFalse(state.document.current!!.node.hasMask)
+        assertEquals(host, state.document.current!!.id)
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        edit { command(Command.Undo) }
+        assertTrue(state.document.current!!.node.maskSelected)
+        assertEquals(0, pixel(10, 10))
+        assertEquals(selection, state.document.selection)
+    }
+
+    @Test
+    fun layerPropertyStampAndSoloShortcutsKeepSourceRowsAndNeverFollowAQueuedSwitch() {
+        prepareSelectionErase()
+        edit {
+            state.shortcuts = StudioShortcuts.decode("layer_stamp\tF6\nlayer_solo\tF7\nlayer_alpha_lock\tF8")
+            stampLabel = "Projected"
+            command(Command.AddLayer)
+        }
+        val sources = state.document.layers
+        pressEditorKey(Key.F7)
+        edit {}
+        assertEquals(FrameMode.CURRENT, state.flipbook.display.mode)
+        assertEquals(0, pixel(2, 2))
+        pressEditorKey(Key.F7)
+        edit {}
+        assertEquals(FrameMode.ALL, state.flipbook.display.mode)
+        assertEquals(sources, state.document.layers)
+        pressEditorKey(Key.F6)
+        edit {}
+        // The projection edit regenerates thumbnails, even for unchanged source layers.
+        assertEquals(sources.map { it.copy(preview = null) },
+            state.document.layers.dropLast(1).map { it.copy(preview = null) })
+        assertEquals("Projected", state.document.current!!.name)
+        edit { layer(LayerEdit.Show(0, false)) }
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        pressEditorKey(Key.F8)
+        edit {}
+        assertTrue(state.document.current!!.alphaLocked)
+        val history = undoCount()
+        edit {
+            layer(LayerEdit.Select(1))
+            controller.execute(Command.ToggleLayerLock)
+            controller.execute(Command.ToggleLayerVisibility)
+            controller.execute(Command.StampVisible)
+        }
+        assertEquals(1, state.document.active)
+        assertEquals(history, undoCount())
+        assertEquals(3, state.document.layers.size)
+        assertTrue(state.document.layers.all { !it.locked })
+        assertTrue(state.document.layers.last().visible)
+    }
+
+    @Test
     fun layerPropertyApplyMaskKeyBakesOnlyTheFocusedMaskAndUndoRestoresIt() {
         prepareSelectionErase()
         val area = state.document.selection
