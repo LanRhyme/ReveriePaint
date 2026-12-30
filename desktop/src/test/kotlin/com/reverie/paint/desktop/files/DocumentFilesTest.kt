@@ -439,11 +439,14 @@ class DocumentFilesTest {
             assertContentEquals(mask, IntArray(2).also { assertTrue(Core.readLayer(0, it, mask = true)) })
             assertEquals(if (enabled) 0 else -1, Core.pick(0, 0))
         }
-        val revp = File(directory, "unsafe.revp")
+        val revp = File(directory, "paired.revp")
         val psd = File(directory, "paired.psd")
-        // Android would reload the non-white mask with black padding instead of the ORA white default.
-        assertEquals(FileError.REVP_MASK, assertFailsWith<FileFailure> { DocumentFiles.save(revp) }.issue)
-        assertFalse(revp.exists())
+        // The white default is independent from the non-white PNG samples in the original ORA.
+        assertTrue(DocumentFiles.saveProjectWithReport(revp, null).maskDefaults)
+        assertTrue(Core.newDocument(1, 1))
+        assertTrue(DocumentFiles.open(revp))
+        assertFalse(Core.info().layers.single().node.maskDefaultBlack)
+        assertContentEquals(mask, IntArray(2).also { assertTrue(Core.readLayer(0, it, mask = true)) })
         DocumentFiles.export(psd)
         assertFalse(DocumentFiles.open(psd))
         val restored = Core.info().layers.single().node

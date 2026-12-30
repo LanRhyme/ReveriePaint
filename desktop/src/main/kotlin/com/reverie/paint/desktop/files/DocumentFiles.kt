@@ -53,7 +53,13 @@ object DocumentFiles {
 
     internal fun saveProject(
         file: File, previous: FileVersion?, metadata: RasterMetadata? = null, destination: FileVersion? = null,
-    ): FileVersion = fileIO(FileError.WRITE) {
+    ): FileVersion = saveProjectWithReport(file, previous, metadata, destination).version
+
+    internal class SavedProject(val version: FileVersion, val maskDefaults: Boolean)
+
+    internal fun saveProjectWithReport(
+        file: File, previous: FileVersion?, metadata: RasterMetadata? = null, destination: FileVersion? = null,
+    ): SavedProject = fileIO(FileError.WRITE) {
         val format = format(file.extension.lowercase())
         val info = Core.info()
         supported(format == RasterFormat.ORA || info.layers.all { it.node.revpCompatible })
@@ -73,9 +79,11 @@ object DocumentFiles {
         val properties = metadata ?: existing ?: RasterMetadata()
         // Save As must never silently remove or replace an existing file's attribution.
         if (existing?.author != null && existing.author != properties.author) fail(FileError.SAVE_COPY)
-        replace(expected) { stream ->
-            ZipOutputStream(stream).use { zip -> writeProject(zip, format, info, properties) }
+        var maskDefaults = false
+        val version = replace(expected) { stream ->
+            maskDefaults = ZipOutputStream(stream).use { zip -> writeProject(zip, format, info, properties) }
         }
+        SavedProject(version, maskDefaults)
     }
 
     @Throws(IOException::class)

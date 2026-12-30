@@ -6,25 +6,22 @@ import javax.imageio.stream.ImageInputStream
 
 internal class RevpMask(val pixels: IntArray, val defaultBlack: Boolean, val replaceable: Boolean)
 
-/**
- * Android reconstructs a mask's coverage beyond the canvas from the PNG. Never save a mask
- * that would look correct now but reveal a different area after resizing or moving the layer.
- */
-internal fun checkRevpMask(pixels: IntArray, defaultBlack: Boolean) {
+/** Android infers the device default from the PNG. Mark only the masks where that loses information. */
+internal fun needsRevpMaskDefault(pixels: IntArray, defaultBlack: Boolean): Boolean {
     var hasInk = false
     for (pixel in pixels) {
         val gray = pixel and 255
         if (pixel != (0xff000000.toInt() or (gray * 0x010101))) fail(FileError.REVP_MASK)
         if (gray != 255) hasInk = true
     }
-    if (hasInk != defaultBlack || pixels.size == 1 && hasInk && pixels[0] != 0xff000000.toInt()) {
-        fail(FileError.REVP_MASK)
-    }
+    // A 1 × 1 PNG stands for a constant device in Android, including its padding.
+    return hasInk != defaultBlack || pixels.size == 1 && hasInk && pixels[0] != 0xff000000.toInt()
 }
 
 /** Read raw ALPHA8 layer snapshots without converting grayscale through an sRGB color space. */
 private inline fun ImageInputStream.readRevpSamples(
-    width: Int, height: Int, sample: (x: Int, y: Int, alpha: Int, gray: Int, constant: Boolean) -> Unit,
+    width: Int, height: Int, explicitDefault: Boolean = false,
+    sample: (x: Int, y: Int, alpha: Int, gray: Int, constant: Boolean) -> Unit,
 ): Boolean {
     var replaceable = checkPng(width, height)
     // Inspect the source layout before ImageIO can expand a palette or a low-bit-depth sample.
@@ -32,7 +29,7 @@ private inline fun ImageInputStream.readRevpSamples(
     val w = readInt()
     val h = readInt()
     val constant = w == 1 && h == 1
-    valid(constant || w == width && h == height)
+    valid(w == width && h == height || constant && !explicitDefault)
     supported(readUnsignedByte() == 8)
     val channels = when (readUnsignedByte()) {
         0 -> 1
@@ -70,6 +67,8 @@ private inline fun ImageInputStream.readRevpSamples(
             val green = if (channels >= 3) row[i + 1] else red
             val blue = if (channels >= 3) row[i + 2] else red
             val gray = if (alpha == 255 && red == green && green == blue) red else {
+                // An explicit default is only defined for a full, opaque grayscale device.
+                supported(!explicitDefault)
                 // A normalized copy cannot reproduce the original PNG samples.
                 replaceable = false
                 maskCoverage(red, green, blue, alpha)
@@ -93,7 +92,7 @@ internal fun ImageInputStream.readRevpSelection(width: Int, height: Int): ByteAr
 }
 
 /** Android's LayerPixelLoader reconstructs the transparency default beyond the canvas. */
-internal fun ImageInputStream.readRevpMask(width: Int, height: Int): RevpMask {
+internal fun ImageInputStream.readRevpMask(width: Int, height: Int, explicitBlack: Boolean?): RevpMask {
     checkCanvas(width, height)
     val pixels = IntArray(width * height)
     var left = width
@@ -102,8 +101,8 @@ internal fun ImageInputStream.readRevpMask(width: Int, height: Int): RevpMask {
     var bottom = 0
     var whiteCount = 0
     var defaultValue: Int? = null
-    val replaceable = readRevpSamples(width, height) { x, y, alpha, gray, constant ->
-        if (constant) {
+    val replaceable = readRevpSamples(width, height, explicitBlack != null) { x, y, alpha, gray, constant ->
+        if (constant && explicitBlack == null) {
             val value = if (alpha == 0) 255 else gray
             supported(value == 0 || value == 255)
             defaultValue = value
@@ -119,6 +118,7 @@ internal fun ImageInputStream.readRevpMask(width: Int, height: Int): RevpMask {
             if (gray == 255) whiteCount++
         }
     }
+    if (explicitBlack != null) return RevpMask(pixels, explicitBlack, replaceable)
     if (defaultValue != null) return RevpMask(pixels, defaultBlack = defaultValue == 0, replaceable = replaceable)
     // Android checks only the nontransparent bounding box. A transparent hole counts as black,
     // but transparent margins around a solid white rectangle become white with the device default.

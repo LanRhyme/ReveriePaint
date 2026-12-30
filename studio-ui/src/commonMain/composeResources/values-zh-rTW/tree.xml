@@ -10,7 +10,8 @@
     <string name="tree_links_saved">已儲存。Android 開啟時，複製圖層會轉為繪畫圖層，局部選取範圍會轉為全域選取範圍</string>
     <string name="tree_clone_imported">專案未記錄複製來源，已作為繪畫圖層開啟</string>
     <string name="tree_clone_saved">已保留複製關聯，Android 開啟時會轉為繪畫圖層</string>
-    <string name="tree_revp_mask">REVP 無法完整保留遮色片像素或畫布外的遮罩範圍，請另存為 OpenRaster (.ora)</string>
+    <string name="tree_mask_defaults_saved">舊版桌面端無法開啟，Android 可能改變蒙版在畫布外的底色</string>
+    <string name="tree_revp_mask">REVP 無法完整保留這些蒙版像素，請另存為 OpenRaster (.ora)</string>
     <string name="kra_new_file">匯出 KRA 不會覆蓋現有作品，請使用新檔名</string>
     <string name="tree_kra_unsupported">匯出 KRA 不支援目前的圖層或全域選取範圍，請另存為 ORA 以繼續編輯</string>
     <string name="tree_psd_unsupported">PSD 匯出不支援目前的圖層，請儲存專案以保留可編輯的圖層</string>

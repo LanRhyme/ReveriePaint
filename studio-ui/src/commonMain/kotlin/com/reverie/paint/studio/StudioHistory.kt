@@ -83,14 +83,17 @@ class StudioActions {
 
     fun clonePixelsImported() = show(Res.string.tree_clone_imported, Res.drawable.ic_copy)
 
-    fun revpSaved(clones: Boolean, localSelections: Boolean) {
-        val message = when {
+    fun revpSaved(clones: Boolean, localSelections: Boolean, maskDefaults: Boolean = false) {
+        val links = when {
             clones && localSelections -> Res.string.tree_links_saved
             clones -> Res.string.tree_clone_saved
             localSelections -> Res.string.tree_local_saved
-            else -> return
+            else -> null
         }
-        show(message, Res.drawable.ic_save)
+        when {
+            maskDefaults -> show(Res.string.tree_mask_defaults_saved, Res.drawable.ic_save, links)
+            links != null -> show(links, Res.drawable.ic_save)
+        }
     }
 
     fun templateSaved() = show(Res.string.template_save_success, Res.drawable.ic_save)
@@ -180,8 +183,11 @@ internal fun BoxScope.StudioActionToast(state: StudioState) {
     val actions = state.actions
     val historyIcon = actions.icon == Res.drawable.ic_undo || actions.icon == Res.drawable.ic_redo
     val message = actions.message?.let {
-        val argument = actions.argument
-        if (argument == null) stringResource(it) else stringResource(it, argument).replace("%%", "%")
+        when (val argument = actions.argument) {
+            null -> stringResource(it)
+            is StringResource -> stringResource(it) + "\n" + stringResource(argument)
+            else -> stringResource(it, argument).replace("%%", "%")
+        }
     }
     PaintingActionToast(
         message, actions.icon, actions.revision,

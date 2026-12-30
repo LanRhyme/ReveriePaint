@@ -107,7 +107,7 @@ class RevpMaskArchiveTest {
         val format = RasterFormat.REVP
         val hosts = document.revpLayerIndices(existingPaper)
         ZipOutputStream(file.outputStream()).use { zip ->
-            codec.writeManifest(zip, format, document, RasterMetadata(), existingPaper, tile)
+            codec.writeManifest(zip, format, document, RasterMetadata(), existingPaper, patternPng = tile)
             fun plane(row: Int) {
                 zip.putNextEntry(ZipEntry(format.layerPath(row)))
                 zip.write(png)

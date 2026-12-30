@@ -64,13 +64,17 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
     fun writeManifest(zip: ZipOutputStream, format: RasterFormat, document: RasterDocument, createdTime: Long? = null) =
         writeManifest(zip, format, document, RasterMetadata(createdTime = createdTime))
 
-    /** REVP requests tiles by the original document index, before inserting any synthetic paper. */
+    /** REVP mask defaults and tile requests use document indices, before inserting any synthetic paper. */
     fun writeManifest(
         zip: ZipOutputStream, format: RasterFormat, document: RasterDocument, metadata: RasterMetadata,
-        useExistingPaper: Boolean = false, patternPng: ((Int) -> ByteArray)? = null,
+        useExistingPaper: Boolean = false, revpMaskDefaults: Set<Int> = emptySet(),
+        patternPng: ((Int) -> ByteArray)? = null,
     ) {
         limits.validate(document)
         limits.validateComps(document, metadata.layerComps)
+        valid(revpMaskDefaults.all {
+            format == RasterFormat.REVP && document.layers.getOrNull(it)?.node?.hasMask == true
+        })
         if (useExistingPaper) valid(format == RasterFormat.REVP && document.canUseRevpBackground())
         if (format == RasterFormat.REVP) {
             supported(document.layers.all { it.node.revpCompatible })
@@ -78,7 +82,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         }
         zip.writeMimeType(format.mime)
         when (format) {
-            RasterFormat.REVP -> writeRevp(zip, document, metadata, useExistingPaper, patternPng)
+            RasterFormat.REVP -> writeRevp(zip, document, metadata, useExistingPaper, revpMaskDefaults, patternPng)
             RasterFormat.ORA -> writeOra(zip, document, metadata)
         }
     }

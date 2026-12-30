@@ -1033,8 +1033,8 @@ internal class DesktopSession(
                 val sameTarget = savedFile?.path?.normalize() == file.toPath().toAbsolutePath().normalize()
                 val credit = sourceAuthor?.takeIf { sameTarget } ?: activeCredit
                 val metadata = stats.snapshot().copy(author = credit)
-                val version = try {
-                    DocumentFiles.saveProject(file, savedFile, metadata, destination)
+                val report = try {
+                    DocumentFiles.saveProjectWithReport(file, savedFile, metadata, destination)
                 } catch (failure: FileFailure) {
                     // The REVP encoder can only discover these limits while reading the actual layer data.
                     if (onOraRequired == null ||
@@ -1050,6 +1050,7 @@ internal class DesktopSession(
                     if (previous != null && previous != file) references.write(previous, reference)
                     references.write(file, reference)
                 }
+                val version = report.version
                 savedFile = version
                 sourceAuthor = credit
                 creationStats?.flush()
@@ -1074,6 +1075,7 @@ internal class DesktopSession(
                         state.actions.revpSaved(
                             clones = info.layers.any { it.node.kind == LayerKind.Clone },
                             localSelections = state.savedSelections.items.any { it.hostId != null },
+                            maskDefaults = report.maskDefaults,
                         )
                     }
                     done()

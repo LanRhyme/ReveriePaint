@@ -35,6 +35,8 @@ private const val CLONE_SOURCE = "desktopCloneSource"
 private const val CLONE_PATH = "desktop_clone_of"
 private const val TRANSPARENCY_MASK = 10
 private const val SELECTION_MASK = 13
+private const val MASK_DEFAULT_JSON = "desktopMaskDefault"
+private const val MASK_DEFAULT_XML = "desktop_mask_default"
 
 private val desktopFields = setOf(
     "appName", "version", "width", "height", "colorDepth", "colorMode", "createdTime", "modifiedTime",
@@ -70,6 +72,16 @@ private fun JSONObject.flag(key: String, default: Boolean = false): Boolean =
     if (has(key)) opt(key) as? Boolean ?: fail(ProjectIssue.DAMAGED) else default
 
 private fun JSONObject.emptyList(key: String) = !has(key) || getJSONArray(key).length() == 0
+
+/** Legacy masks infer their padding from PNG pixels. Never accept a partial or misdirected override. */
+private fun JSONObject.maskDefaultBlack(xml: Element?, desktop: Boolean): Boolean? {
+    val raw = xml?.getAttributeNode(MASK_DEFAULT_XML)?.value
+    if (!has(MASK_DEFAULT_JSON) && raw == null) return null
+    valid(desktop && xml?.tagName == MASK_TAG)
+    val value = opt(MASK_DEFAULT_JSON) as? Int ?: fail(ProjectIssue.DAMAGED)
+    valid((value == 0 || value == 255) && raw == value.toString())
+    return value == 0
+}
 
 private fun checkStaticProject(meta: JSONObject) {
     supported(meta.int("version") == 1 && !meta.flag("infiniteCanvas"))
@@ -109,7 +121,7 @@ private fun readRevpLayer(
         val expected = if (xml.tagName == MASK_TAG) TRANSPARENCY_MASK else SELECTION_MASK
         valid(type == expected && layer.int("index") == index)
         valid(!layer.has("uuid") || layer.opt("uuid") == xml.getAttributeNode("uuid")?.value)
-        supported(xml.onlyAttributes(nodeAttributesWithUuid + "color_label"))
+        supported(xml.onlyAttributes(nodeAttributesWithUuid + setOf("color_label", MASK_DEFAULT_XML)))
         supported(xml.int("x", 0) == 0 && xml.int("y", 0) == 0 && !layer.flag("isReference"))
     } else {
         supported(type == 0 || type == FILL || type == ADJUSTMENT || type == GROUP || type == CLONE)
@@ -252,6 +264,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
         xml.read(bytes, "layers")
     }
     supported(tree?.hasAttribute("raster") != true)
+    valid(!meta.has(MASK_DEFAULT_JSON) && tree?.hasAttribute(MASK_DEFAULT_XML) != true)
     val rows = tree?.let { RevpTree(it, rowLimit) }
     val nodes = rows?.nodes
     val maskHosts = rows?.maskHosts.orEmpty()
@@ -287,10 +300,12 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     var editable = desktop && keys - revpStatsFields == fields && metadata.completeFor(meta) &&
         tree != null && !tree.hasAttributes()
     val patterns = arrayOfNulls<ByteArray>(list.length())
+    val maskDefaults = mutableMapOf<Int, Boolean>()
     val layers = MutableList(list.length()) { i ->
         val json = list.getJSONObject(i)
         val id = ids.getOrNull(i)
         val element = nodes?.get(i)
+        json.maskDefaultBlack(element, desktop)?.let { maskDefaults[i] = it }
         if (element?.tagName == GENERATOR_TAG) patterns[i] = element.readRevpPattern()
         val layer = readRevpLayer(json, i, element, rows?.depths?.get(i) ?: 0, patterns[i], desktop).copy(
             isReference = id != null && id == reference, uuid = id,
@@ -306,6 +321,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
             val labeled = layer.colorLabel != 0
             val common = if (labeled) keys + "color_label" else keys
             val allowed = when {
+                i in maskDefaults -> common + MASK_DEFAULT_XML
                 layer.node.group -> common - "filename" + "pass_through"
                 layer.node.kind == LayerKind.Clone -> common + CLONE_PATH
                 layer.node.adjustment -> common - "filename" + revpAdjustmentAttributes
@@ -315,6 +331,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
             }
             val fields = if (labeled) labeledLayerFields else layerFields
             val expected = when {
+                i in maskDefaults -> fields + MASK_DEFAULT_JSON
                 layer.node.group -> fields + "passThrough"
                 layer.node.kind == LayerKind.Clone -> fields + CLONE_SOURCE
                 else -> fields
@@ -358,6 +375,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
             layers[parent] = host.copy(node = host.node.copy(
                 maskEnabled = mask.visible, maskLocked = mask.locked, maskOpacity = mask.opacity,
                 maskName = mask.name, maskSelected = selected == index, maskUuid = mask.uuid,
+                maskDefaultBlack = maskDefaults[index] ?: false,
             ))
         }
     }
@@ -419,8 +437,11 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
         document,
         hosts.map { index ->
             val path = if (REVP.hasLayerPixels(layers[index].node)) REVP.layerPath(index) else ""
-            val maskPath = rows?.transparencyByHost?.get(index)?.let(REVP::layerPath)
-            LayerSource(path, maskPath = maskPath, patternPng = patterns[index])
+            val mask = rows?.transparencyByHost?.get(index)
+            LayerSource(
+                path, maskPath = mask?.let(REVP::layerPath), patternPng = patterns[index],
+                revpMaskDefaultBlack = mask?.let(maskDefaults::get),
+            )
         },
         editable && (synthetic || existingPaper) && metadata.createdTime != null && meta.opt("createdTime") is Number,
         syntheticPaper = synthetic, metadata = metadata, selectionSources = selectionSources,
@@ -439,10 +460,13 @@ private fun Boolean.bit() = if (this) 1 else 0
 /** Keep both Android's flat compatibility metadata and its current tree in lockstep. */
 internal fun ProjectArchiveCodec.writeRevp(
     zip: ZipOutputStream, info: RasterDocument, metadata: RasterMetadata, useExistingPaper: Boolean,
-    patternPng: ((Int) -> ByteArray)?,
+    revpMaskDefaults: Set<Int>, patternPng: ((Int) -> ByteArray)?,
 ) {
     val rows = RevpRows(info, useExistingPaper, paper)
     val layers = rows.layers
+    val maskDefaults = revpMaskDefaults.associate { host ->
+        (rows.indices[host] + 1) to if (info.layers[host].node.maskDefaultBlack) 0 else 255
+    }
     val selected = rows.indices[info.active] + info.layers[info.active].node.maskSelected.bit()
     val reference = layers.singleOrNull { it.isReference }
     val referenceId = reference?.let { it.uuid ?: UUID.randomUUID().toString() }
@@ -469,6 +493,7 @@ internal fun ProjectArchiveCodec.writeRevp(
         put("layers", JSONArray(layers.mapIndexed { index, layer ->
             JSONObject().apply {
                 put("index", index)
+                maskDefaults[index]?.let { put(MASK_DEFAULT_JSON, it) }
                 put("name", layer.name)
                 if (layer.colorLabel != 0) put("colorLabel", layer.colorLabel)
                 put("visible", layer.visible)
@@ -512,6 +537,7 @@ internal fun ProjectArchiveCodec.writeRevp(
             }
             child(tag) {
                 setLayerName(layer.name)
+                maskDefaults[index]?.let { setAttribute(MASK_DEFAULT_XML, it.toString()) }
                 if (layer.colorLabel != 0) setAttribute("color_label", layer.colorLabel.toString())
                 when {
                     layer.node.group -> setAttribute("pass_through", layer.node.passThrough.bit().toString())

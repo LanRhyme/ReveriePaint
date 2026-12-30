@@ -10,7 +10,8 @@
     <string name="tree_links_saved">保存しました。Android ではクローンは描画レイヤーに、ローカル選択範囲は全体の選択範囲になります。</string>
     <string name="tree_clone_imported">クローン元の記録がないため、ペイントレイヤーとして開きました</string>
     <string name="tree_clone_saved">クローンのリンクを保存しました。Android ではペイントレイヤーとして開きます</string>
-    <string name="tree_revp_mask">REVP ではマスクの画素またはキャンバス外のマスク範囲を保持できません。OpenRaster (.ora) 形式で別名保存してください。</string>
+    <string name="tree_mask_defaults_saved">旧デスクトップ版では開けません。Android ではキャンバス外のマスクが変わる場合があります。</string>
+    <string name="tree_revp_mask">REVP ではこのマスクの画素を保持できません。OpenRaster (.ora) 形式で別名保存してください。</string>
     <string name="kra_new_file">KRA への書き出しでは既存の作品を上書きできません。新しいファイル名を指定してください。</string>
     <string name="tree_kra_unsupported">現在のレイヤーまたは全体の選択範囲は KRA に書き出せません。編集を続けるには ORA で別名保存してください。</string>
     <string name="tree_psd_unsupported">これらのレイヤーは PSD に書き出せません。編集できる状態を保つには、プロジェクトを保存してください。</string>

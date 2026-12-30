@@ -202,7 +202,7 @@ private class LayerReader(private val zip: ZipFile, private val format: RasterFo
                     if (revp) {
                         // Android projects are read-only at the manifest level. Even a desktop
                         // manifest cannot authorize replacing a sentinel or a foreign PNG layout.
-                        val mask = input.readRevpMask(width, height)
+                        val mask = input.readRevpMask(width, height, source.revpMaskDefaultBlack)
                         writable = writable && mask.replaceable
                         target?.setRevpMask(index, mask)
                     } else {
@@ -352,19 +352,31 @@ internal fun exportKra(
     }
 }
 
+/** Returns whether any mask needs desktop metadata to retain its coverage outside the canvas. */
 internal fun writeProject(
     zip: ZipOutputStream, format: RasterFormat, info: DocumentInfo, metadata: RasterMetadata,
-) {
+): Boolean {
     val document = info.rasterDocument()
     val image = BufferedImage(info.width, info.height, BufferedImage.TYPE_INT_ARGB)
     val argb = (image.raster.dataBuffer as DataBufferInt).data
     val revp = format == RasterFormat.REVP
+    // The manifest precedes the PNGs. Reuse the transfer buffer for the preflight and
+    // read the paper last, since its verified white pixels are used by the first PNG.
+    val maskDefaults = buildSet {
+        if (revp) for ((index, layer) in info.layers.withIndex()) {
+            if (!layer.node.hasMask) continue
+            transfer(Core.readLayer(index, argb, mask = true))
+            if (needsRevpMaskDefault(argb, layer.node.maskDefaultBlack)) add(index)
+        }
+    }
     val existingPaper = if (revp && document.canUseRevpBackground()) {
         transfer(Core.readLayer(0, argb))
         argb.all { it == -1 }
     } else false
     try {
-        archiveCodec.writeManifest(zip, format, document, metadata, useExistingPaper = existingPaper) { index ->
+        archiveCodec.writeManifest(
+            zip, format, document, metadata, useExistingPaper = existingPaper, revpMaskDefaults = maskDefaults,
+        ) { index ->
             val bitmap = patternBitmap(index, info)
             ByteArrayOutputStream().apply { writePng(this, bitmap) }.toByteArray()
         }
@@ -393,7 +405,6 @@ internal fun writeProject(
         if (!revp && node.kind == LayerKind.Pattern) zip.png(oraPatternPath(index), patternBitmap(index, info))
         if (node.hasMask) {
             transfer(Core.readLayer(index, argb, mask = true))
-            if (revp) checkRevpMask(argb, node.maskDefaultBlack)
             zip.png(if (revp) format.layerPath(row + 1) else oraMaskPath(index), image)
         }
     }
@@ -409,6 +420,7 @@ internal fun writeProject(
             zip.png(selectionPath(index), gray)
         }
     }
+    return maskDefaults.isNotEmpty()
 }
 
 private fun checkSelectionMask(mask: ByteArray, area: Int) {

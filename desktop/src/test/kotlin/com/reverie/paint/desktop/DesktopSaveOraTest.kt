@@ -3,14 +3,17 @@ package com.reverie.paint.desktop
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowState
+import com.reverie.paint.desktop.core.LayerInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.desktop.core.importPatternGenerator
 import com.reverie.paint.desktop.files.DocumentFiles
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.RecoveryStore
+import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.resources.*
@@ -60,17 +63,56 @@ class DesktopSaveOraTest {
         session.settled {}
     }
 
+    @Test fun whiteMaskPaintedGraySavesInPlaceAndKeepsItsPaddingAfterReopen() {
+        val file = directory.resolve("Ink.revp")
+        runOnUi { session.create(64, 64, transparent = true) }
+        edit { layer(LayerEdit.Node(0, NodeAction.AddMask)) }
+        runOnUi { session.save(file) }
+        assertNotEquals(Res.string.tree_mask_defaults_saved, state.actions.message)
+        edit {
+            state.color = Color.Gray
+            state.diameter = 12f
+            down(32f, 32f, 1f, StudioTool.Brush)
+            up()
+        }
+        fun maskPreview() = assertNotNull(state.document.current?.maskPreview).toPixelMap()
+        val painted = maskPreview()[32, 32]
+        assertTrue(painted.red in 0.1f..0.9f)
+        assertEquals(Color.White, maskPreview()[1, 1])
+        var completed = false
+        runOnUi { controller.save { completed = true } }
+        assertTrue(completed)
+        assertNull(controller.modal)
+        assertFalse(state.document.modified)
+        assertEquals(Res.string.tree_mask_defaults_saved, state.actions.message)
+        runOnUi { session.open(file) }
+        assertEquals(file, session.target)
+        val node = assertNotNull(state.document.current).node
+        assertTrue(node.maskSelected)
+        assertFalse(node.maskDefaultBlack)
+        assertEquals(painted, maskPreview()[32, 32])
+        assertEquals(Color.White, maskPreview()[1, 1])
+    }
+
     @Test fun failedInPlaceSaveKeepsTheOriginalAndOnlyContinuesCloseAfterSavingOra() {
-        runOnUi { session.create(64, 40, transparent = true) }
+        // Start with an ORA mask whose original color channels cannot be represented by a REVP mask.
+        val source = directory.resolve("Colored.ora")
+        val masked = LayerInfo(0, "Ink", true, 255, node = LayerNode(maskEnabled = true))
+        try {
+            assertTrue(Core.replaceDocument(
+                2, 1, listOf(masked), arrayOf(intArrayOf(-1, -1)), 0, arrayOf(intArrayOf(-1, 0xffff0000.toInt())),
+            ))
+            DocumentFiles.save(source)
+        } finally {
+            Core.closeDocument()
+        }
+        runOnUi { session.open(source) }
+        edit { layer(LayerEdit.Node(0, NodeAction.RemoveMask)) }
         val original = directory.resolve("Sketch.v2.REVP")
         runOnUi { session.save(original) }
         val bytes = original.readBytes()
-        edit { layer(LayerEdit.Node(0, NodeAction.AddMask)) }
-        edit {
-            state.color = Color.Black
-            down(16f, 14f, 1f, StudioTool.Brush)
-            up()
-        }
+        edit { command(Command.Undo) }
+        assertTrue(state.document.current!!.node.hasMask)
         val edited = state.document
         assertTrue(edited.modified)
         runOnUi { controller.execute(Command.Close) }

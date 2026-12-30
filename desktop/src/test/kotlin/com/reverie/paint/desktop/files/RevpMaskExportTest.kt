@@ -8,7 +8,11 @@ import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.readEntry
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import javax.imageio.ImageIO
 import kotlin.io.path.createTempDirectory
 import kotlin.test.*
@@ -105,15 +109,78 @@ class RevpMaskExportTest {
         assertTrue(Core.replaceDocument(mask.size, 1, layers, arrayOf(IntArray(mask.size) { red }), 0, arrayOf(mask)))
     }
 
-    @Test fun onePixelCanvasRoundTripsOnlyRepresentableDefaultsAndExpandsWithTheSameCoverage() {
+    @Test fun onePixelCanvasWithMatchingBlackOrWhiteDefaultNeedsNoExtension() {
         for (value in listOf(-1, black)) {
             install(intArrayOf(value), defaultBlack = value == black)
-            DocumentFiles.save(file)
+            assertFalse(DocumentFiles.saveProjectWithReport(file, null).maskDefaults)
             assertTrue(Core.newDocument(2, 2))
             assertTrue(DocumentFiles.open(file))
             assertEquals(value == black, Core.info().layers.single().node.maskDefaultBlack)
             assertTrue(Core.resizeCanvas(3, 1, 1, 0))
             assertContentEquals(IntArray(3) { value }, pixels(0, mask = true))
+        }
+    }
+
+    @Test fun editedMasksPreserveTheirDefaultAcrossOverwriteAndCanvasExpansion() {
+        for (mask in listOf(
+            intArrayOf(black, gray, -1), intArrayOf(-1, -1), intArrayOf(black), intArrayOf(-1), intArrayOf(gray),
+        )) for (defaultBlack in listOf(false, true)) {
+            install(mask, defaultBlack)
+            val padding = if (defaultBlack) black else -1
+            val explicit = if (mask.size == 1) mask.single() != padding else mask.any { it != -1 } != defaultBlack
+            val saved = DocumentFiles.saveProjectWithReport(file, null)
+            assertEquals(explicit, saved.maskDefaults)
+            assertTrue(Core.newDocument(2, 2))
+            assertTrue(DocumentFiles.open(file))
+            assertEquals(defaultBlack, Core.info().layers.single().node.maskDefaultBlack)
+            assertContentEquals(mask, pixels(0, true))
+            // Replacing a verified project keeps the override. Another document can remove it.
+            assertEquals(explicit, DocumentFiles.saveProjectWithReport(file, saved.version).maskDefaults)
+            assertTrue(Core.resizeCanvas(mask.size + 2, 1, 1, 0))
+            assertContentEquals(intArrayOf(padding) + mask + padding, pixels(0, true))
+        }
+    }
+
+    @Test fun maskedGroupAndChildUseSeparateDefaultsWithoutOverwritingVerifiedPaperPixels() {
+        val ink = LayerNode(depth = 1, maskEnabled = true)
+        val group = LayerNode(LayerKind.Group, maskEnabled = false, maskDefaultBlack = true)
+        val paper = LayerInfo(0, "Paper", true, 255, locked = true, alphaLocked = true, isBackground = true)
+        val layers = listOf(paper, LayerInfo(0, "Ink", true, 255, node = ink), LayerInfo(0, "Group", true, 255, node = group))
+        val white = intArrayOf(-1, -1)
+        assertTrue(Core.replaceDocument(2, 1, layers, arrayOf(white, intArrayOf(red, red), IntArray(0)), 1,
+            arrayOf(null, intArrayOf(black, gray), white)))
+        assertTrue(DocumentFiles.saveProjectWithReport(file, null).maskDefaults)
+        assertTrue(Core.newDocument(2, 1))
+        assertTrue(DocumentFiles.open(file))
+        assertContentEquals(white, pixels(0))
+        assertTrue(Core.info().layers.first().isBackground)
+        assertTrue(Core.resizeCanvas(4, 1, 1, 0))
+        assertContentEquals(intArrayOf(-1, black, gray, -1), pixels(1, true))
+        assertContentEquals(intArrayOf(black, -1, -1, black), pixels(2, true))
+    }
+
+    @Test fun explicitDefaultsNeverAuthorizeReplacingTruncatedOrColoredMaskDevices() {
+        install(intArrayOf(gray, -1), defaultBlack = false)
+        DocumentFiles.save(file)
+        val entries = ZipFile(file).use { zip -> zip.entries().asSequence().associate { it.name to zip.readEntry(it.name) } }
+        assertTrue(Core.newDocument(4, 4))
+        val before = Core.info()
+        for (mask in listOf(intArrayOf(black), intArrayOf(red, gray), intArrayOf(0, gray))) {
+            val image = BufferedImage(mask.size, 1, BufferedImage.TYPE_INT_ARGB)
+            image.setRGB(0, 0, mask.size, 1, mask, 0, mask.size)
+            val encoded = ByteArrayOutputStream().apply { assertTrue(ImageIO.write(image, "png", this)) }
+            ZipOutputStream(file.outputStream()).use { zip ->
+                for ((name, data) in entries) {
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(if (name == "layer_002.png") encoded.toByteArray() else data)
+                    zip.closeEntry()
+                }
+            }
+            val bad = file.readBytes()
+            assertFailsWith<FileFailure> { DocumentFiles.open(file) }
+            assertEquals(before, Core.info())
+            assertFailsWith<FileFailure> { DocumentFiles.save(file) }
+            assertContentEquals(bad, file.readBytes())
         }
     }
 
@@ -123,8 +190,7 @@ class RevpMaskExportTest {
         val original = file.readBytes()
         val absent = directory.resolve("absent.revp")
         for ((mask, defaultBlack) in listOf(
-            intArrayOf(black, -1) to false, intArrayOf(-1, -1) to true,
-            intArrayOf(gray) to true, intArrayOf(black, red) to true,
+            intArrayOf(black, red) to true,
             intArrayOf(black, 0x80808080.toInt()) to true, intArrayOf(0, -1) to true,
         )) {
             install(mask, defaultBlack)

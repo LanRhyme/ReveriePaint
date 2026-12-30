@@ -14,7 +14,8 @@
     <string name="tree_links_saved">已保存。Android 打开时，克隆层会转为绘画层，局部选区会转为全局选区</string>
     <string name="tree_clone_imported">工程未记录克隆来源，已按绘画层打开</string>
     <string name="tree_clone_saved">已保留克隆关联，Android 打开时会转为绘画层</string>
-    <string name="tree_revp_mask">REVP 无法完整保留蒙版像素或画布外的遮罩范围，请另存为 OpenRaster (.ora)</string>
+    <string name="tree_mask_defaults_saved">旧版桌面端无法打开，Android 可能改变蒙版扩边底色</string>
+    <string name="tree_revp_mask">REVP 无法完整保留这些蒙版像素，请另存为 OpenRaster (.ora)</string>
     <string name="kra_new_file">KRA 导出不覆盖已有作品，请使用新文件名</string>
     <string name="tree_kra_unsupported">KRA 导出不支持当前图层或全局选区，请另存为 ORA 以继续编辑</string>
     <string name="tree_psd_unsupported">PSD 导出不支持当前图层，请保存工程以保留可编辑图层</string>
