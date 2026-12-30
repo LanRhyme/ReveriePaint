@@ -92,8 +92,8 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 
 | 场景 | Android 行为 | 桌面实际路径与差异 | 回归入口与建议验证 |
 |---|---|---|---|
-| 打开作品、从图像新建 | A core/PaintViewModelProjects.loadProject 识别 REVP、KRA、PSD 等，参考图随本地路径绑定 | S PaintingToolbar、D DesktopController.open、DesktopSession.open、files/DocumentFiles.load。支持 ORA、REVP、PNG、JPEG、静态 WebP、桌面版导出的 TIFF、限定分层 PSD 和静态 KRA（绘画层、单透明度蒙版、隔离分组），先解码再安装。只有可安全写回的工程获得保存目标。图像或模板新建独立文稿 | files/DocumentFilesTest、KraImportTest、DesktopSessionTest。打开损坏文件后核对原文稿，打开图片保存时检查原文件未变 |
-| 画布导入图像 | A core/ImageImportHelper 接系统图像入口 | S StudioGear、D Main 的 ImportLayerDialog、DesktopSession.importLayer。PNG、JPEG 及桌面导出的 WebP、TIFF 可按画布适配或裁切，保留当前文稿目标 | DesktopSessionTest.importLayerFitsOrClipsWithoutChangingTheSaveTarget，核对导入、撤销和保存 |
+| 打开作品、从图像新建 | A core/PaintViewModelProjects.loadProject 识别 REVP、KRA、PSD 等，参考图随本地路径绑定 | S PaintingToolbar、D DesktopController.open、DesktopSession.open、files/DocumentFiles.load。支持 ORA、REVP、PNG、JPEG、BMP、单帧 GIF、静态 WebP、桌面版导出的 TIFF、限定分层 PSD 和静态 KRA（绘画层、单透明度蒙版、隔离分组），先解码再安装。只有可安全写回的工程获得保存目标。图像或模板新建独立文稿 | files/DocumentFilesTest、KraImportTest、DesktopSessionTest。打开损坏文件后核对原文稿，打开图片保存时检查原文件未变 |
+| 画布导入图像 | A core/ImageImportHelper 接系统图像入口 | S StudioGear、D Main 的 ImportLayerDialog、DesktopSession.importLayer。PNG、JPEG、BMP、单帧 GIF、静态 WebP 及桌面导出的 TIFF 可按画布适配或裁切，保留当前文稿目标 | DesktopSessionTest.importLayerFitsOrClipsWithoutChangingTheSaveTarget，核对导入、撤销和保存 |
 | 保存、另存为 | A core/PaintViewModelProjects.saveProject 写 REVP，检查空间并记录失败阶段 | D DesktopController.save、DesktopSession.save、files/ProjectArchive。静态 REVP 可写扁平绘画、滤镜和填充层。普通绘画、纯色和已绘制填充层可各带一个直属透明度蒙版，要求不透明灰阶且扩边底色能还原，单像素限黑白。组、克隆层、不可保真的蒙版或图案须另存 ORA。Android 原档只读，桌面自产工程通过校验后可原位保存。导入源、恢复源及模板源受保护 | files/DocumentFilesTest、files/AuthorMetadataTest、files/RevpMaskImportTest、files/RevpMaskExportTest。核对另存、覆盖、外部修改和失败后原件字节。Android 真机交叉重开待验 |
 | 未保存就返回或退出 | A ui/painting/PaintingPage、core/PaintViewModelProjects 在离开时处理保存或放弃 | D DesktopController.guard、Main 的 SavePrompt。等待工作线程收尾，改动后提示，关闭返回提示时先保存再回主页，保存失败留在画布 | DesktopSessionTest。抬笔即退出、取消另存、模拟无权限、确认失败后仍可另存 |
 | 自动保存与恢复 | A core/PaintViewModelAutoSaveTimer 按间隔、笔画量和空闲时长触发，AutoSaveHistoryManager 管历史，ui/dialog 下有崩溃恢复与最近快照，可还原原作或副本 | D DesktopSession.checkpoint、files/RecoveryStore、RecoveryDialog。每分钟检查，避开进行中的笔画，按会话持锁写 ORA。启动时提示最近的非空遗留草稿。画廊历史可恢复为独立文稿或确认删除。当前画布的快照按生成次序倒排，可另存为新 ORA 加入画廊并打开。暂不支持覆盖原作或查看其他活跃会话的历史 | files/RecoveryStoreTest、DesktopSessionTest。双会话隔离、旧副本被替换、恢复另存失败后核对副本仍在 |
@@ -1939,6 +1939,12 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 - 以 Krita 上游三层样本及前两节生成的分组、蒙版夹具作为输入。共享写入器生成不附预览的 KRA，Krita 分别转出 PNG、ORA 和 KRA。原始三层及分组样本的 ORA 逐层 RGBA 一致，分组保留 Pages → Inner。蒙版样本的 ORA 会应用蒙版，合成图与独立覆盖计算逐像素相同。Krita 另存的 KRA 保持独立蒙版。退出时的瓦片泄漏警告在未改动的上游样本上也出现，未确定原因。
 - Linux Xvfb 与 Wine64 的 950×620 实窗均打开带蒙版的 KRA，在蒙版上画一笔，经齿轮导出独立 KRA，再重开。首次脚本点击 TIFF，修正当前面板坐标后两端完成。源文件字节不变，导出后原文档仍带未保存标记，重开画面与编辑后相同。两份副本分别由 Krita 重新渲染，与各自合成图逐像素一致。上面共五份文件经 Krita 另存 KRA 再由共享读取器读回，绘画层像素、蒙版覆盖、层级、名称和 300 DPI 一致。
 - Linux 文档 381 项、共享界面 4 项、桌面 90 项、Android 文档主机 253 项与 Wine64 112 项通过。Android 编译、架构及国际化检查通过。隔离归档 `1410f0086/KRA-Export-Checks.zip` 共 199 项回读核对 SHA-256。未验证原生 Windows、Android 真机、可选 Krita 笔刷后端和所有混合模式的跨应用显示。
+
+### BMP 与单帧 GIF 导入（`c8ab9d363`）
+
+- 对照 Android 的 `ImageImportHelper` 和 `PaintViewModelLayers`。桌面复用笔刷素材的 BMP、单帧 GIF 读取器。打开和插入图层按文稿尺寸上限校验，保留原图分辨率，笔刷和预览单独采样。桌面仍可选择适配整张画布或按原尺寸裁切，Android 对非等尺寸图片默认限制在画布的 80%。
+- `StaticImageImportTest` 覆盖 4097 像素长边、帧偏移和透明色、600 DPI 模板与 ORA 重开，以及超限、损坏和动画文件失败时保护原稿。Linux 桌面 122 项、Wine64 的 Windows JVM 和 x64 DLL 121 项通过。Linux 多跑一项会话层适配与裁切用例。Android 编译、架构及国际化检查通过。
+- 在 Linux Xvfb 和 Wine64 的 950×620 窗口向 720×480 ORA 依次插入 327×219 BMP 和 221×151 透明交错 GIF。首次脚本按 BMP 预览高度点击，错过 GIF 确认按钮，文件仍是原稿。修正后两端保存的四层工程中，原两层不变，新增两层与独立解码后居中的源图逐像素相等。撤销与仅插入 BMP 后、重做与插入 GIF 后、重开与保存后的画布取样区域分别一致。隔离归档 `c8ab9d363/Static-Image-Checks.zip` 共 66 项回读核对 SHA-256。未验证原生 Windows。
 
 ### 仍需对齐的主分支流程
 
