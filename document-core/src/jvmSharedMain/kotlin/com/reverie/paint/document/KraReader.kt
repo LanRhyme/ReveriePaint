@@ -9,7 +9,7 @@ import java.util.zip.CheckedInputStream
 import java.util.zip.ZipFile
 
 // A paint device has a tile stream, default pixel and optional embedded profile.
-private val ProjectArchiveCodec.kraEntryLimit get() = 3 * limits.maxLayers + 16
+private val ProjectArchiveCodec.kraEntryLimit get() = 3 * limits.maxLayers + 2 * MAX_STORED_SELECTIONS + 16
 
 // Structural rows have no path. The manifest requires at least one paint device.
 private val RasterProject.kraRoot get() = sources.first { it.path.isNotEmpty() }.path.substringBefore('/')
@@ -17,12 +17,14 @@ private val RasterProject.kraRoot get() = sources.first { it.path.isNotEmpty() }
 fun ProjectArchiveCodec.openKra(file: File): ZipFile = openBoundedZip(file, kraEntryLimit)
 
 /** Metadata and previews never require decompressing any layer pixels. */
-fun ProjectArchiveCodec.readKraManifest(zip: ZipFile): RasterProject {
+fun ProjectArchiveCodec.readKraManifest(zip: ZipFile): RasterProject = inspectKra(zip).project
+
+private fun ProjectArchiveCodec.inspectKra(zip: ZipFile): KraManifest {
     val names = zip.checkedFileNames(kraEntryLimit)
     val mime = zip.getEntry("mimetype") ?: fail(ProjectIssue.DAMAGED)
     // Some Krita 2 templates leave the MIME entry empty. The IMAGE type is checked in all cases.
     if (mime.size != 0L) valid(zip.readEntry("mimetype", 64).decodeToString() == "application/x-krita")
-    val project = readKraManifest(zip.readEntry("maindoc.xml"), limits, xml)
+    val (project, selectionSources) = readKraManifest(zip.readEntry("maindoc.xml"), limits, xml)
     limits.validate(project.document)
     val root = project.kraRoot
     val allowed = mutableSetOf(
@@ -52,15 +54,20 @@ fun ProjectArchiveCodec.readKraManifest(zip: ZipFile): RasterProject {
             }
         }
     }
+    for (source in selectionSources) {
+        valid(source.path in names && "${source.path}.defaultpixel" in names)
+        allowed.add(source.path)
+        allowed.add("${source.path}.defaultpixel")
+    }
     // In particular, never reduce keyframed channels or orphaned masks to the first frame.
     supported(allowed.containsAll(names))
-    return project.copy(document = project.document.copy(layers = layers))
+    return KraManifest(project.copy(document = project.document.copy(layers = layers)), selectionSources)
 }
 
 /** Import-only. Complete every layer and close the archive before a host can install the document. */
 fun ProjectArchiveCodec.readKra(file: File, beforeTransfer: (RasterDocument) -> Unit): RasterTransfer =
     openKra(file).use { zip ->
-        val project = readKraManifest(zip)
+        val (project, selectionSources) = inspectKra(zip)
         val doc = project.document
         beforeTransfer(doc)
         zip.checkKraProfile(project.kraRoot + "/annotations/icc")
@@ -74,11 +81,20 @@ fun ProjectArchiveCodec.readKra(file: File, beforeTransfer: (RasterDocument) -> 
             val default = ByteBuffer.wrap(pixel).order(ByteOrder.LITTLE_ENDIAN).int
             source.maskPath?.let { path ->
                 val background = if (doc.layers[index].node.maskDefaultBlack) 0xff000000.toInt() else -1
-                masks[index] = zip.readDevice(doc, path, source.maskX, source.maskY, background, KraDevice.TransparencyMask)
+                masks[index] = zip.readDevice(doc, path, source.maskX, source.maskY, background, KraDevice.Alpha8)
             }
             zip.readDevice(doc, source.path, source.x, source.y, default, KraDevice.Paint)
         }
-        RasterTransfer(doc, pixels, project.metadata.dpi, masks)
+        val selections = Array(selectionSources.size) { index ->
+            val source = selectionSources[index]
+            val default = zip.readEntry("${source.path}.defaultpixel", 1)
+            valid(default.size == 1)
+            val background = 0xff000000.toInt() or ((default[0].toInt() and 255) * 0x010101)
+            val values = zip.readDevice(doc, source.path, source.x, source.y, background, KraDevice.Alpha8)
+            supported(values.any { it.toByte() != 0.toByte() })
+            ByteArray(values.size) { values[it].toByte() }
+        }
+        RasterTransfer(doc, pixels, project.metadata.dpi, masks, selections)
     }
 
 private fun ZipFile.readDevice(

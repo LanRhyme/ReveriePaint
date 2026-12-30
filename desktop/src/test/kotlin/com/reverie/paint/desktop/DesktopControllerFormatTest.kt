@@ -36,7 +36,7 @@ class DesktopControllerFormatTest {
         assertEquals(Res.string.file_issue_limit, message(FileError.LIMIT))
     }
 
-    @Test fun kraPickerAllowsMaskedOrLabeledPaintButKeepsSavedSelectionsInProjectFormats() {
+    @Test fun kraPickerAcceptsLocalSelectionsButNotGlobalOrOrphanedSelections() {
         val state = StudioState()
         val ink = StudioLayer(1L, "Ink", true, false, 255)
         val doc = StudioDocument(128, 80, listOf(ink), 0, false, false, false)
@@ -50,7 +50,13 @@ class DesktopControllerFormatTest {
         }
         state.document = doc.copy(layers = listOf(ink.copy(isBackground = true)))
         assertEquals(listOf("kra"), state.pickerExtensions(Command.Export, "kra"))
-        state.savedSelections.publish(listOf(PaintingSavedSelection("1", "Outline", null)), reset = true)
+        val local = PaintingSavedSelection("1", "Outline", null, ink.id)
+        state.savedSelections.publish(listOf(local), reset = true)
+        assertTrue(state.pickerExtensions(Command.Export, "kra").isEmpty())
+        state.document = doc
+        assertEquals(listOf("kra"), state.pickerExtensions(Command.Export, "kra"))
+        assertTrue(state.pickerExtensions(Command.Export, "psd").isEmpty())
+        state.savedSelections.publish(listOf(local.copy(hostId = null)), reset = true)
         assertEquals(DocumentFiles.flatExportExtensions, state.pickerExtensions(Command.Export))
         assertTrue(state.pickerExtensions(Command.Export, "kra").isEmpty())
     }

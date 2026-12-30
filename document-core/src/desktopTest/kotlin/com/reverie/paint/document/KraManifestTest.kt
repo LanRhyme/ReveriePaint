@@ -31,7 +31,7 @@ class KraManifestTest {
     """.trimIndent()
 
     private fun parse(text: String, bounds: RasterLimits = limits): RasterProject =
-        readKraManifest(text.encodeToByteArray(), bounds, JdkProjectXml).also { bounds.validate(it.document) }
+        readKraManifest(text.encodeToByteArray(), bounds, JdkProjectXml).project.also { bounds.validate(it.document) }
 
     @Test fun staticKritaLayerOrderAndAlphaFlagsSurviveDefaultPlaybackPreferences() {
         val project = parse(base)
@@ -128,6 +128,19 @@ class KraManifestTest {
             mask.replace("mask0", "layer3"), mask.replace("transparencymask", "filtermask"),
             mask.replace("137", "300"), mask.replace("/>", " keyframes=\"animation\"/>"),
         )) assertFailsWith<ProjectFormatException>(bad) { parse(withMask(bad)) }
+    }
+
+    @Test fun localSelectionMasksRejectAmbiguousTargetsAndUnsupportedProperties() {
+        val local = """<mask nodetype="selectionmask" filename="mask8" name="Wash" active="0"/>"""
+        fun read(child: String) = parse(base.replace("onionskin=\"0\"/>", """onionskin="0"><masks>$child</masks></layer>"""))
+        val doc = read(local).document
+        assertEquals(1, doc.selections.single().hostIndex)
+        assertFalse(doc.layers.last().node.hasMask)
+        for (bad in listOf(
+            local + local, local.replace("mask8", "layer3"), local.replace("mask8", "../mask8"),
+            local.replace("active=", "unknown="), local.replace("0", "2"), local.replace("/>", """ locked="1"/>"""),
+            local.replace("/>", """ opacity="112"/>"""), local.replace("/>", """ selected="1"/>"""),
+        )) assertFailsWith<ProjectFormatException>(bad) { read(bad) }
     }
 
     @Test fun arbitraryDtdAndEntitySubsetsNeverReachTheXmlParser() {

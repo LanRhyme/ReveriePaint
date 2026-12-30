@@ -17,7 +17,7 @@ private val srgb by lazy {
 }
 
 fun RasterDocument.canExportKra(): Boolean =
-    selections.isEmpty() && layers.any { it.node.paint } && layers.all {
+    selections.all { it.hostIndex != null } && layers.any { it.node.paint } && layers.all {
         !it.isReference && LayerBlend.fromId(it.blendMode)?.canWriteKra(it.node) == true
     }
 
@@ -27,9 +27,10 @@ fun RasterDocument.canExportKra(): Boolean =
  */
 fun ProjectArchiveCodec.writeKra(
     zip: ZipOutputStream, document: RasterDocument, metadata: RasterMetadata, buffer: IntArray,
+    readSelection: ((id: String) -> ByteArray)? = null,
     readLayer: (index: Int, mask: Boolean, destination: IntArray) -> Unit,
 ) {
-    supported(document.canExportKra())
+    supported(document.canExportKra() && (document.selections.isEmpty() || readSelection != null))
     limits.validate(document)
     valid(buffer.size == document.width * document.height)
     valid(document.layers.indices.none { it != document.active && document.layers[it].node.maskSelected })
@@ -50,13 +51,24 @@ fun ProjectArchiveCodec.writeKra(
             readLayer(index, true, buffer)
             val mask = "$ARTWORK/layers/mask$index.pixelselection"
             zip.putNextEntry(ZipEntry(mask))
-            writeKraTiles(zip, document.width, document.height, buffer, KraDevice.TransparencyMask)
+            writeKraTiles(zip, document.width, document.height, buffer, KraDevice.Alpha8)
             zip.closeEntry()
             // Krita 5.2 defaults missing mask tiles to black when this file is absent.
             zip.metadata("$mask.defaultpixel", byteArrayOf(-1))
         }
     }
+    document.selections.forEachIndexed { index, selection ->
+        val path = "$ARTWORK/layers/${document.selectionFile(index)}.pixelselection"
+        val coverage = checkNotNull(readSelection)(selection.id)
+        zip.putNextEntry(ZipEntry(path))
+        writeKraSelectionTiles(zip, document.width, document.height, coverage)
+        zip.closeEntry()
+        zip.metadata("$path.defaultpixel", byteArrayOf(0))
+    }
 }
+
+// Lower mask numbers are reserved for the host layers' transparency masks.
+private fun RasterDocument.selectionFile(index: Int) = "mask${layers.size + index}"
 
 private fun ManifestXml.kraDocument(document: RasterDocument, dpi: Int): ByteArray {
     val bytes = write("DOC") {
@@ -105,8 +117,9 @@ private fun Element.writeKraLayers(document: RasterDocument) {
             } else {
                 flag("lockalpha", layer.alphaLocked)
                 setAttribute("channellockflags", if (layer.alphaLocked) "1110" else "1111")
-                node.maskEnabled?.let { enabled ->
-                    child("masks") {
+                val local = document.selections.indices.filter { document.selections[it].hostIndex == index }
+                if (node.hasMask || local.isNotEmpty()) child("masks") {
+                    node.maskEnabled?.let { enabled ->
                         child("mask") {
                             setLayerName(node.maskName)
                             setAttribute("nodetype", "transparencymask")
@@ -114,6 +127,14 @@ private fun Element.writeKraLayers(document: RasterDocument) {
                             setAttribute("uuid", newUuid())
                             properties(enabled, node.maskLocked, node.maskOpacity, node.maskSelected)
                         }
+                    }
+                    for (slot in local) child("mask") {
+                        setLayerName(document.selections[slot].name)
+                        setAttribute("nodetype", "selectionmask")
+                        setAttribute("filename", document.selectionFile(slot))
+                        setAttribute("uuid", newUuid())
+                        flag("active", false)
+                        properties(visible = true, locked = false, opacity = 255, selected = false)
                     }
                 }
             }

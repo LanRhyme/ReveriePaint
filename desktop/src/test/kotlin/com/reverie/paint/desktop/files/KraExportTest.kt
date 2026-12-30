@@ -23,6 +23,54 @@ class KraExportTest {
         folder.deleteRecursively()
     }
 
+    @Test fun independentLocalSelectionsAndTransparencyCoexistAcrossGroupAndTileBoundaries() {
+        val width = 65
+        val height = 66
+        val area = width * height
+        val layers = listOf(
+            LayerInfo(0, "Ink", true, 255, node = LayerNode(depth = 1, maskEnabled = true, maskName = "Wash")),
+            LayerInfo(0, "Group", true, 255, node = LayerNode(LayerKind.Group)),
+            LayerInfo(0, "Ink", true, 255),
+        )
+        val selections = listOf(
+            RasterSelection("local-1", "Area & <ink>", 0),
+            RasterSelection("local-2", "Area & <ink>", 0),
+            RasterSelection("local-3", "Outside", 2),
+        )
+        val coverage = arrayOf(
+            ByteArray(area) { it.toByte() }, ByteArray(area) { if (it == area - 1) -1 else 0 },
+            ByteArray(area) { if (it == 0) 88 else 0 },
+        )
+        val pixels = arrayOf(IntArray(area) { -1 }, IntArray(0), IntArray(area))
+        val alpha = IntArray(area) { if (it == 0) 0xff707070.toInt() else -1 }
+        assertTrue(Core.replaceDocument(
+            width, height, layers, pixels, 2, arrayOf(alpha, null, null), selections, coverage,
+        ))
+        val before = Core.info()
+        DocumentFiles.export(file)
+        assertEquals(before, Core.info())
+        ZipFile(file).use { zip ->
+            val xml = zip.readEntry("maindoc.xml").decodeToString()
+            assertEquals(3, "nodetype=\"selectionmask\"".toRegex().findAll(xml).count())
+            assertContentEquals(byteArrayOf(-1), zip.readEntry("Artwork/layers/mask0.pixelselection.defaultpixel"))
+            for (i in 3..5) assertContentEquals(
+                byteArrayOf(0), zip.readEntry("Artwork/layers/mask$i.pixelselection.defaultpixel"),
+            )
+        }
+        assertTrue(Core.newDocument(1, 1))
+        assertFalse(DocumentFiles.open(file))
+        assertEquals(2, Core.info().active)
+        val saved = Core.storedSelections()
+        assertEquals(3, saved.map { it.id }.distinct().size)
+        assertEquals(selections.map { it.name to it.hostIndex }, saved.map { it.name to it.hostIndex })
+        saved.forEachIndexed { index, item ->
+            assertContentEquals(coverage[index], Core.storedSelectionMask(item.id))
+        }
+        val restored = IntArray(area)
+        assertTrue(Core.readLayer(0, restored, mask = true))
+        assertContentEquals(alpha, restored)
+    }
+
     @Test fun editableGroupAndMaskReopenWithStraightPixelsAndMatchingPreview() {
         val node = LayerNode(depth = 1, maskEnabled = true, maskLocked = true, maskName = "Coverage & ink")
         val layers = listOf(

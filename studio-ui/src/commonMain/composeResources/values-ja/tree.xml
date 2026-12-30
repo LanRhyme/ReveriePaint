@@ -12,7 +12,7 @@
     <string name="tree_clone_saved">クローンのリンクを保存しました。Android ではペイントレイヤーとして開きます</string>
     <string name="tree_revp_mask">REVP ではマスクの画素またはキャンバス外のマスク範囲を保持できません。OpenRaster (.ora) 形式で別名保存してください。</string>
     <string name="kra_new_file">KRA への書き出しでは既存の作品を上書きできません。新しいファイル名を指定してください。</string>
-    <string name="tree_kra_unsupported">現在のレイヤーまたは保存済みの選択範囲は KRA に書き出せません。編集を続けるには ORA で別名保存してください。</string>
+    <string name="tree_kra_unsupported">現在のレイヤーまたは全体の選択範囲は KRA に書き出せません。編集を続けるには ORA で別名保存してください。</string>
     <string name="tree_psd_unsupported">これらのレイヤーは PSD に書き出せません。編集できる状態を保つには、プロジェクトを保存してください。</string>
     <string name="tree_revp_limit">REVP の容量上限を超えています。元のパターンを保持するには、OpenRaster (.ora) 形式で別名保存してください。</string>
 </resources>

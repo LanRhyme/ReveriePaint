@@ -15,7 +15,7 @@ class KraTileWriterTest {
 
     @Test fun allDefaultDevicesContainOnlyAHeader() {
         assertEquals(header + "PIXELSIZE 4\nDATA 0\n", encode(1, 1, intArrayOf(0)).decodeToString())
-        val mask = encode(65, 3, IntArray(65 * 3) { -1 }, KraDevice.TransparencyMask)
+        val mask = encode(65, 3, IntArray(65 * 3) { -1 }, KraDevice.Alpha8)
         assertEquals(header + "PIXELSIZE 1\nDATA 0\n", mask.decodeToString())
     }
 
@@ -32,7 +32,7 @@ class KraTileWriterTest {
         val pixels = intArrayOf(0x80ff0000.toInt(), 0xff00ff00.toInt(), 0xff0000ff.toInt(), 0x00ffffff, -1)
         val expected = (header + "PIXELSIZE 1\nDATA 1\n0,0,LZF,4097\n").encodeToByteArray() +
             byteArrayOf(0, 39, -106, 28, 0, -1) + ByteArray(4096 - 5) { -1 }
-        assertContentEquals(expected, encode(5, 1, pixels, KraDevice.TransparencyMask))
+        assertContentEquals(expected, encode(5, 1, pixels, KraDevice.Alpha8))
     }
 
     @Test fun sparsePaintAndMasksRoundTripAcrossFullAndPartialTiles() {

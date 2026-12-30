@@ -8,4 +8,6 @@ class RasterTransfer internal constructor(
     val dpi: Int? = null,
     /** Opaque grayscale coverage in the same bottom-first slots as the paint pixels. */
     val masks: Array<IntArray?>? = null,
+    /** One byte of coverage per pixel, in document.selections order. */
+    val selectionMasks: Array<ByteArray> = emptyArray(),
 )

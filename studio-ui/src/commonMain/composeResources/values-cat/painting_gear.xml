@@ -19,7 +19,7 @@
     <string name="export_format_jpeg_desc">高品质压缩合并图，适合网络快速分享</string>
     <string name="export_format_jpeg_name">JPEG 图像</string>
     <string name="export_format_jpeg_tag">轻量分享</string>
-    <string name="export_format_kra_desc">保留绘画层、分组和透明度蒙版喵</string>
+    <string name="export_format_kra_desc">保留绘画层、分组、透明度蒙版和局部选区喵</string>
     <string name="export_format_kra_name">Krita 原生工程</string>
     <string name="export_format_kra_tag">Krita 原生</string>
     <string name="export_format_png_desc">无损透明合层，最常用的位图格式</string>

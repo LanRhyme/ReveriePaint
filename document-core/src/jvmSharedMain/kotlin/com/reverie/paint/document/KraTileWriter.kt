@@ -9,8 +9,24 @@ internal fun writeKraTiles(
     output: OutputStream, width: Int, height: Int, pixels: IntArray, device: KraDevice,
 ) {
     valid(width > 0 && height > 0 && width.toLong() * height == pixels.size.toLong())
-    val mask = device == KraDevice.TransparencyMask
-    val defaultPixel = if (mask) -1 else 0
+    if (device == KraDevice.Paint) {
+        writeTiles(output, width, height, device, 0) { pixels[it] }
+    } else {
+        writeTiles(output, width, height, device, 255) { pixels[it].maskCoverage() }
+    }
+}
+
+/** Saved selections already carry coverage bytes. The default outside the canvas is unselected. */
+internal fun writeKraSelectionTiles(output: OutputStream, width: Int, height: Int, coverage: ByteArray) {
+    valid(width > 0 && height > 0 && width.toLong() * height == coverage.size.toLong())
+    valid(coverage.any { it != 0.toByte() })
+    writeTiles(output, width, height, KraDevice.Alpha8, 0) { coverage[it].toInt() and 255 }
+}
+
+private inline fun writeTiles(
+    output: OutputStream, width: Int, height: Int, device: KraDevice, defaultPixel: Int, sample: (Int) -> Int,
+) {
+    val mask = device == KraDevice.Alpha8
     val columns = (width - 1) / TILE_SIDE + 1
     val rows = (height - 1) / TILE_SIDE + 1
     // DATA precedes the tiles. Count them without buffering a second copy of the canvas.
@@ -18,9 +34,8 @@ internal fun writeKraTiles(
     for (y in 0 until height) {
         val row = y / TILE_SIDE * columns
         for (x in 0 until width) {
-            val pixel = pixels[y * width + x]
-            // Transparent RGB is still editable paint. An omitted mask tile reveals the whole layer.
-            if (pixel != defaultPixel && (!mask || pixel.maskCoverage() != 255)) {
+            // Keep transparent RGB on paint layers and omit only tiles equal to the device default.
+            if (sample(y * width + x) != defaultPixel) {
                 occupied.set(row + x / TILE_SIDE)
             }
         }
@@ -42,9 +57,9 @@ internal fun writeKraTiles(
             var dest = 1 + y * TILE_SIDE * device.bytesPerPixel
             val start = (top + y) * width + left
             for (x in 0 until w) {
-                val pixel = pixels[start + x]
+                val pixel = sample(start + x)
                 if (mask) {
-                    tile[dest++] = pixel.maskCoverage().toByte()
+                    tile[dest++] = pixel.toByte()
                 } else {
                     tile[dest++] = pixel.toByte()
                     tile[dest++] = (pixel ushr 8).toByte()

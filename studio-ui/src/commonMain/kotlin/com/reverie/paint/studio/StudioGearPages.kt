@@ -58,22 +58,24 @@ fun StudioDocument.canExportPsd(hasSavedSelections: Boolean) =
     }
 
 /** The gear and the system file picker must agree on which layered copies are safe. */
-fun StudioDocument.canExportLayered(extension: String, hasSavedSelections: Boolean): Boolean = when (extension) {
-    StudioExportFormat.Psd.extension -> canExportPsd(hasSavedSelections)
-    StudioExportFormat.Kra.extension -> !hasSavedSelections && layers.any { it.node.paint } &&
+fun StudioDocument.canExportLayered(extension: String, selections: List<PaintingSavedSelection>): Boolean = when (extension) {
+    StudioExportFormat.Psd.extension -> canExportPsd(selections.isNotEmpty())
+    StudioExportFormat.Kra.extension -> selections.all { item ->
+        item.hostId != null && layers.any { it.id == item.hostId && it.node.paint && !it.isBackground }
+    } && layers.any { it.node.paint } &&
         layers.all { !it.isReference && it.blend.canWriteKra(it.node) }
     else -> false
 }
 
-internal fun StudioDocument.gearExportFormats(hasSavedSelections: Boolean = false) =
-    StudioExportFormat.entries.filter { !it.isLayered || canExportLayered(it.extension, hasSavedSelections) }
+internal fun StudioDocument.gearExportFormats(selections: List<PaintingSavedSelection> = emptyList()) =
+    StudioExportFormat.entries.filter { !it.isLayered || canExportLayered(it.extension, selections) }
 
 @Composable
 internal fun StudioExportPage(state: StudioState, execute: (Command) -> Unit, export: (String) -> Unit) {
     val colors = RevoTheme.colors
     val doc = state.document
-    val hasSelections = state.savedSelections.items.isNotEmpty()
-    val formats = remember(doc.layers, hasSelections) { doc.gearExportFormats(hasSelections) }
+    val selections = state.savedSelections.items
+    val formats = remember(doc.layers, selections) { doc.gearExportFormats(selections) }
     var choice by remember(formats) { mutableStateOf(formats.first()) }
     var animation by remember { mutableStateOf(false) }
     PaintingExportPage(animation, state.available(Command.Animation), { animation = it }) { frames ->

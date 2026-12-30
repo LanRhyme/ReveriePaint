@@ -7,7 +7,7 @@ import java.io.InputStream
 
 internal const val TILE_SIDE = 64
 internal const val TILE_PIXELS = TILE_SIDE * TILE_SIDE
-internal enum class KraDevice(val bytesPerPixel: Int) { Paint(4), TransparencyMask(1) }
+internal enum class KraDevice(val bytesPerPixel: Int) { Paint(4), Alpha8(1) }
 
 /**
  * One KisTiledDataManager v2 paint or mask device, after the caller has checked document limits.
@@ -66,7 +66,7 @@ internal fun readKraTiles(
         for (i in 0 until TILE_PIXELS) {
             val base = if (planar) i else i * 4
             val color = when (device) {
-                KraDevice.TransparencyMask -> 0xff000000.toInt() or (tile.u8(i) * 0x010101)
+                KraDevice.Alpha8 -> 0xff000000.toInt() or (tile.u8(i) * 0x010101)
                 KraDevice.Paint -> tile.u8(base) or (tile.u8(base + stride) shl 8) or
                     (tile.u8(base + 2 * stride) shl 16) or (tile.u8(base + 3 * stride) shl 24)
             }

@@ -152,6 +152,59 @@ class KraImportTest {
         this[maskPath] = header.encodeToByteArray() + byteArrayOf(0, 0, -128) + ByteArray(4094) { -1 }
     }
 
+    @Test fun localSelectionKeepsItsOwnOffsetDefaultAndHostWithoutChangingTransparency() {
+        fun MutableMap<String, ByteArray>.attachSelection() {
+            attachMask()
+            val xml = maskedManifest.decodeToString().replace("transparencymask", "selectionmask")
+            this["maindoc.xml"] = xml.replace("selected=", """active="1" selected=""").encodeToByteArray()
+            this["$maskPath.defaultpixel"] = byteArrayOf(-1)
+        }
+        write { attachSelection() }
+        val original = file.readBytes()
+        checkGalleryDocument(file)
+        assertFalse(DocumentFiles.open(file))
+        val info = Core.info()
+        assertEquals(0, info.active)
+        assertNull(info.selection)
+        assertFalse(info.layers.first().node.hasMask)
+        val selection = Core.storedSelections().single()
+        assertEquals(0, selection.hostIndex)
+        assertEquals("Soft edge", selection.name)
+        val coverage = ByteArray(20) { -1 }.apply {
+            this[6] = 0
+            this[7] = -128
+        }
+        assertContentEquals(coverage, Core.storedSelectionMask(selection.id))
+        assertTrue(Core.loadSelection(selection.id, 0))
+        assertNotNull(Core.info().selection)
+        val revp = folder.resolve("Local.revp")
+        DocumentFiles.save(revp)
+        assertTrue(DocumentFiles.open(revp))
+        assertEquals(listOf(selection), Core.storedSelections())
+        assertContentEquals(coverage, Core.storedSelectionMask(selection.id))
+        assertContentEquals(original, file.readBytes())
+
+        val stable = Core.info()
+        fun reject() {
+            assertFailsWith<FileFailure> { DocumentFiles.open(file) }
+            assertFailsWith<FileFailure> { checkGalleryDocument(file) }
+            assertEquals(stable, Core.info())
+            assertContentEquals(coverage, Core.storedSelectionMask(selection.id))
+        }
+        corruptChecksum(maskPath)
+        reject()
+        write { attachSelection(); remove("$maskPath.defaultpixel") }
+        reject()
+        write { attachSelection(); remove(maskPath) }
+        reject()
+        write {
+            attachSelection()
+            this[maskPath] = (shortHeader.replace("SIZE 4", "SIZE 1") + "0\n").encodeToByteArray()
+            this["$maskPath.defaultpixel"] = byteArrayOf(0)
+        }
+        reject()
+    }
+
     @Test fun selectedMaskRemainsEditableWithoutChangingPaintOnImportUndoAndOraReopen() {
         write { attachMask() }
         val original = file.readBytes()

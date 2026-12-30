@@ -99,7 +99,7 @@ private fun decodeLayeredImage(file: File) = try {
 
 internal fun importLayeredImage(file: File): Int? {
     val raster = decodeLayeredImage(file)
-    installDocument(raster.document, raster.pixels, raster.masks)
+    installDocument(raster.document, raster.pixels, raster.masks, raster.selectionMasks)
     return raster.dpi
 }
 
@@ -298,7 +298,9 @@ internal fun exportKra(
         ZipOutputStream(stream).use { zip ->
             val image = BufferedImage(doc.width, doc.height, BufferedImage.TYPE_INT_ARGB)
             val argb = (image.raster.dataBuffer as DataBufferInt).data
-            archiveCodec.writeKra(zip, doc, metadata, argb) { index, mask, pixels ->
+            archiveCodec.writeKra(zip, doc, metadata, argb, readSelection = { id ->
+                Core.storedSelectionMask(id) ?: fail(FileError.TRANSFER)
+            }) { index, mask, pixels ->
                 transfer(Core.readLayer(index, pixels, mask))
             }
             transfer(Core.render(argb))

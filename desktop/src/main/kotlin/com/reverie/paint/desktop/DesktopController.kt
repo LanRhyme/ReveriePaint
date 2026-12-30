@@ -103,9 +103,8 @@ internal fun StudioState.pickerExtensions(command: Command, format: String? = nu
     Command.ImportLayer -> DocumentFiles.imageExtensions
     Command.Open -> DocumentFiles.openExtensions
     Command.Export -> {
-        val hasSelections = savedSelections.items.isNotEmpty()
         val available = DocumentFiles.exportExtensions.filter {
-            it in DocumentFiles.flatExportExtensions || document.canExportLayered(it, hasSelections)
+            it in DocumentFiles.flatExportExtensions || document.canExportLayered(it, savedSelections.items)
         }
         exportExtensions(available, format)
     }
@@ -785,7 +784,7 @@ internal class DesktopController(
         val issue = when (file.extension.lowercase()) {
             "revp" -> if (!state.canSaveRevp) Res.string.tree_ora_only else null
             "kra" -> when {
-                !state.document.canExportLayered("kra", state.savedSelections.items.isNotEmpty()) ->
+                !state.document.canExportLayered("kra", state.savedSelections.items) ->
                     Res.string.tree_kra_unsupported
                 destination.hasData -> Res.string.kra_new_file
                 else -> null

@@ -71,7 +71,7 @@ class KraTilesTest {
         fun mask(payload: ByteArray): IntArray {
             val stream = device(block(payload))
             stream[header.indexOf("SIZE 4") + 5] = '1'.code.toByte()
-            return readKraTiles(stream.inputStream(), 65, 64, -1, 1, 0, KraDevice.TransparencyMask)
+            return readKraTiles(stream.inputStream(), 65, 64, -1, 1, 0, KraDevice.Alpha8)
         }
         val expected = IntArray(65 * 64) { if (it % 65 == 0) -1 else 0xff818181.toInt() }
         val raw = ByteArray(4097) { 0x81.toByte() }.apply { this[0] = 0 }

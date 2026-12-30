@@ -29,8 +29,11 @@ private val kraMaskKeys = setOf(
     "color_label", "x", "y", "collapsed", "intimeline", "compositeop", "channelflags",
 )
 
+/** Local selection devices follow the document selection order, independent of transparency masks. */
+internal data class KraManifest(val project: RasterProject, val selectionSources: List<LayerSource>)
+
 /** Import static RGBA8 paint layers and isolated groups as an independent document. */
-internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: ManifestXml): RasterProject {
+internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: ManifestXml): KraManifest {
     val doc = xml.kraRoot(bytes)
     supported(doc.attr("xmlns", KRA_NAMESPACE) == KRA_NAMESPACE)
     supported(doc.getAttribute("syntaxVersion") in setOf("2", "2.0"))
@@ -48,6 +51,16 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
     val layers = mutableListOf<RasterLayer>()
     val sources = mutableListOf<LayerSource>()
     val filenames = mutableSetOf<String>()
+    val selections = mutableListOf<RasterSelection>()
+    val selectionSources = mutableListOf<LayerSource>()
+
+    fun maskPath(mask: Element): String {
+        val name = mask.getAttribute("filename")
+        if (name.length > 256) fail(ProjectIssue.LIMIT)
+        valid(kraMaskFile.matches(name) && filenames.add(name))
+        return "$directory/layers/$name.pixelselection"
+    }
+
     var selected: Int? = null
     var count = 0
 
@@ -61,7 +74,10 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
                 "paintlayer" -> false
                 else -> fail(ProjectIssue.FEATURES)
             }
-            val mask = if (group) null else entry.kraMask()
+            val masks = if (group) emptyList() else entry.kraMasks()
+            val transparency = masks.filter { it.getAttribute("nodetype") == "transparencymask" }
+            supported(transparency.size <= 1)
+            val mask = transparency.singleOrNull()
             if (mask != null) {
                 count++
                 if (!limits.fits(width, height, count)) fail(ProjectIssue.LIMIT)
@@ -81,20 +97,25 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
                 readStack(children, depth + 1)
                 sources.add(LayerSource(""))
             } else {
-                val maskPath = mask?.let {
-                    val name = it.getAttribute("filename")
-                    if (name.length > 256) fail(ProjectIssue.LIMIT)
-                    valid(kraMaskFile.matches(name) && filenames.add(name))
-                    "$directory/layers/$name.pixelselection"
+                for (selection in masks) {
+                    if (selection === mask) continue
+                    if (selections.size >= MAX_STORED_SELECTIONS) fail(ProjectIssue.LIMIT)
+                    val path = maskPath(selection)
+                    val id = selection.getAttributeNode("uuid")?.let {
+                        canonicalLayerUuid(it.value) ?: fail(ProjectIssue.DAMAGED)
+                    } ?: selection.getAttribute("filename")
+                    selections.add(RasterSelection(id, selection.getAttribute("name"), layers.size))
+                    selectionSources.add(LayerSource(path, selection.int("x", 0), selection.int("y", 0)))
                 }
                 sources.add(LayerSource(
-                    "$directory/layers/$file", x, y, maskPath,
+                    "$directory/layers/$file", x, y, mask?.let(::maskPath),
                     maskX = mask?.int("x", 0) ?: 0, maskY = mask?.int("y", 0) ?: 0,
                 ))
             }
             val hostSelected = entry.kraFlag("selected")
-            if (hostSelected || layer.node.maskSelected) {
-                valid(selected == null && !(hostSelected && layer.node.maskSelected))
+            val selectedMasks = masks.count { it.kraFlag("selected") }
+            if (hostSelected || selectedMasks > 0) {
+                valid(selected == null && selectedMasks <= 1 && !(hostSelected && selectedMasks > 0))
                 selected = layers.size
             }
             layers.add(layer)
@@ -104,8 +125,9 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
     readStack(image.kraLayers(), 0)
     valid(layers.isNotEmpty())
     supported(layers.any { it.node.paint })
-    val document = RasterDocument(width, height, layers, selected ?: layers.lastIndex)
-    return RasterProject(document, sources, editable = false, metadata = RasterMetadata(dpi = image.kraDpi()))
+    val document = RasterDocument(width, height, layers, selected ?: layers.lastIndex, selections)
+    val project = RasterProject(document, sources, editable = false, metadata = RasterMetadata(dpi = image.kraDpi()))
+    return KraManifest(project, selectionSources)
 }
 
 /** Remove only the known prolog. The shared XML parser continues to forbid DTDs and external resources. */
@@ -161,19 +183,28 @@ private fun Element.kraLayers(): Element {
 }
 
 /** Android and modern Krita wrap masks in <masks>. Older documents may attach a mask directly. */
-private fun Element.kraMask(): Element? {
+private fun Element.kraMasks(): List<Element> {
     val children = children("masks", 2, "mask")
-    if (children.isEmpty()) return null
+    if (children.isEmpty()) return emptyList()
     val child = children.singleOrNull() ?: fail(ProjectIssue.FEATURES)
-    val mask = if (child.tagName == "mask") child else {
-        val masks = child.children("mask", 2)
-        valid(masks.isNotEmpty())
-        masks.singleOrNull() ?: fail(ProjectIssue.FEATURES)
+    val masks = if (child.tagName == "mask") listOf(child) else child.children("mask", MAX_STORED_SELECTIONS + 1)
+    valid(masks.isNotEmpty())
+    for (mask in masks) {
+        val keys = when (mask.getAttribute("nodetype")) {
+            "transparencymask" -> kraMaskKeys
+            "selectionmask" -> {
+                // Import the saved coverage. Never turn a saved mask into a live editing constraint.
+                mask.kraFlag("active")
+                supported(!mask.kraFlag("locked") && mask.int("opacity", 255) == 255)
+                kraMaskKeys + "active"
+            }
+            else -> fail(ProjectIssue.FEATURES)
+        }
+        supported(mask.onlyAttributes(keys) && mask.attr("compositeop", "normal") == "normal")
+        supported(mask.getAttribute("channelflags").isEmpty())
+        mask.children()
     }
-    supported(mask.onlyAttributes(kraMaskKeys) && mask.getAttribute("nodetype") == "transparencymask")
-    supported(mask.attr("compositeop", "normal") == "normal" && mask.getAttribute("channelflags").isEmpty())
-    mask.children()
-    return mask
+    return masks
 }
 
 private fun Element.kraLayer(depth: Int, group: Boolean, mask: Element?): RasterLayer {

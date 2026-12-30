@@ -86,7 +86,11 @@ class StudioGearSceneTest {
         val all = listOf("png", "jpg", "webp", "psd", "kra", "tiff")
         val withKra = all - "psd"
         assertEquals(all, doc.gearExportFormats().map { it.extension })
-        assertEquals(flat, doc.gearExportFormats(hasSavedSelections = true).map { it.extension })
+        val global = PaintingSavedSelection("saved", "Edge", null)
+        val local = global.copy(id = "mask", hostId = layer.id)
+        assertEquals(flat, doc.gearExportFormats(listOf(global)).map { it.extension })
+        assertEquals(withKra, doc.gearExportFormats(listOf(local)).map { it.extension })
+        assertEquals(flat, doc.gearExportFormats(listOf(local, global)).map { it.extension })
         val group = layer.copy(id = 5L, node = LayerNode(LayerKind.Group))
         val grouped = doc.copy(layers = listOf(layer.copy(node = LayerNode(depth = 1)), group))
         assertEquals(withKra, grouped.gearExportFormats().map { it.extension })
