@@ -16,6 +16,121 @@ class StudioBrushTransferTest {
     private val settings = StudioPresetSettings(StudioPreset(source, .65f, 0f, .11f), 39f, .5f)
     private val record = PortableBrush(item, settings, "Drawing")
 
+    private val native = "mask=0\n@Tip=auto\n@StrokeAuto=0\n@MaskTip=auto\nSize|1|pressure|1|0,0;1,1;"
+    private val mapped = PresetDynamics.restore(
+        "mask=1\n@Tip=ink.png\n@StrokeAuto=1\n@MaskTip=grain.png\nSize|1|distance|0.7|0.0,0.0;1.0,1.0;",
+    )
+    private val baseline = settings.copy(preset = settings.preset.copy(angle = 13f, dynamics = mapped))
+    private val abr = record.copy(settings = baseline, importedDefaults = baseline)
+
+    @Test fun importedDefaultsAreIndependentOfLiveToolsAndAreNotInheritedByAnOrdinaryDuplicate() {
+        library.names = listOf(source)
+        assertTrue(manager.receive(BrushTransfer(listOf(abr, abr), approximate = 2, skipped = 1)))
+        val (id, other) = library.catalog.copies.keys.toList()
+        assertEquals(baseline.forCopy(id), library.importedDefaults[id])
+        assertEquals(baseline.forCopy(other), library.importedDefaults[other])
+        assertTrue(library.edits.isEmpty())
+        val original = baseline.forCopy(id)
+        val defaults = original.copy(preset = original.preset.copy(dynamics = PresetDynamics.load(native, mapped)))
+        state.brushUsePreset(defaults.preset, defaults)
+        state.eraserUsePreset(defaults.preset, defaults)
+        state.smudgeUsePreset(id, defaults.preset, defaults)
+        assertFalse(state.presetModified(id))
+        for ((index, tool) in listOf(StudioTool.Brush, StudioTool.Eraser, StudioTool.Smudge).withIndex()) {
+            state.tool = tool
+            state.diameter = 47f + index
+            state.opacity = .29f
+            state.activePreset = defaults.preset.copy(angle = -25f, dynamics = PresetDynamics.load(native))
+            state.brushFlow = .19f
+        }
+        state.rememberPresetEdits()
+        assertEquals(3, library.parameters.size)
+        assertTrue(state.presetModified(id))
+        val workbench = BrushWorkbenchSnapshot(state)
+        manager.export(listOf(id), "Edited")
+        val frozen = assertIs<BrushPrompt.Export>(manager.prompt).transfer
+        assertEquals(original, frozen.brushes.single().importedDefaults)
+        assertEquals(-25f, frozen.brushes.single().settings?.preset?.angle)
+        assertEquals(0, frozen.approximate)
+        assertEquals(0, frozen.skipped)
+        manager.reset(id)
+        state.rememberPresetEdits()
+        assertTrue(library.parameters.isEmpty())
+        assertTrue(library.edits.isEmpty())
+        assertEquals(defaults, state.smudgeSettings)
+        assertEquals(defaults, state.eraser.settings)
+        state.tool = StudioTool.Brush
+        assertEquals(defaults, state.currentSettings())
+        assertFalse(state.presetModified(id))
+        // The workbench shares preset edits, while only the active tool reverts its sliders.
+        state.tool = StudioTool.Smudge
+        workbench.revert(state)
+        assertEquals(-25f, state.activePreset?.angle)
+        assertEquals(-25f, state.eraser.preset?.angle)
+        assertEquals(defaults.parameters(), state.eraser.settings?.parameters())
+        assertEquals(.19f, state.smudgeSettings?.preset?.flow)
+        manager.reset(id)
+        manager.export(listOf(id), "Reset")
+        val reset = assertIs<BrushPrompt.Export>(manager.prompt).transfer.brushes.single()
+        assertEquals(original, reset.settings)
+        assertEquals(original, reset.importedDefaults)
+        assertTrue(manager.create("Regular", id))
+        val copy = (library.catalog.copies.keys - id - other).single()
+        assertEquals(baseline.forCopy(copy), library.edits[copy])
+        assertFalse(copy in library.importedDefaults)
+        manager.delete(setOf(id))
+        assertEquals(setOf(other), library.importedDefaults.keys.toSet())
+        assertNull(library.edits[id])
+        assertTrue(library.parameters.keys.none { it.filename == id })
+        assertTrue(manager.receive(frozen))
+        val restored = (library.catalog.copies.keys - copy - other).single()
+        assertEquals(baseline.forCopy(restored), library.importedDefaults[restored])
+        assertEquals(-25f, library.edits[restored]?.preset?.angle)
+        manager.reset(restored)
+        assertNull(library.edits[restored])
+        assertEquals(baseline.forCopy(restored), library.importedDefaults[restored])
+    }
+
+    @Test fun tabResetRestoresOnlyTheImportedTipCurveMaskOrStrokeAndKeepsTheFactoryRelativeEncoding() {
+        val imported = PresetDynamics.load(native, mapped)
+        var current = PresetDynamics.load(native)
+        val tip = current.resetImportedTab(StudioTab.TIP, imported)
+        assertEquals("ink.png", tip[PresetField.Tip])
+        assertEquals("auto", tip[PresetField.MaskTip])
+        assertEquals(current.options, tip.options)
+        current = tip.resetImportedTab(StudioTab.DYNAMICS, imported)
+        assertEquals("distance", current.options.getValue("Size").sensorId)
+        assertEquals(false, current.masking)
+        current = current.resetImportedTab(StudioTab.MASKING, imported)
+        assertEquals(true, current.masking)
+        assertEquals("grain.png", current[PresetField.MaskTip])
+        assertEquals("0", current[PresetField.StrokeAuto])
+        current = current.resetImportedTab(StudioTab.STROKE, imported)
+        assertEquals(imported, current)
+        assertEquals(imported, PresetDynamics.load(native, PresetDynamics.restore(current.encoded)))
+    }
+
+    @Test fun rejectingAStagedImportLeavesNoTipsCopiesEditsOrResetTargets() {
+        library.names = listOf(source)
+        val before = library.catalog
+        library.select = { fail("Selected a rejected brush") }
+        library.acceptsImportedBrushes = { catalog, edits, defaults ->
+            assertEquals(2, catalog.copies.size)
+            assertEquals(1, edits.size)
+            assertEquals(2, defaults.size)
+            false
+        }
+        val brushes = listOf(abr.copy(settings = null), abr.copy(settings = settings))
+        val data = BrushTransfer(brushes, mapOf("ink" to "Ink"))
+        assertFalse(manager.receive(data))
+        assertEquals(before, library.catalog)
+        assertTrue(library.edits.isEmpty())
+        assertTrue(library.importedDefaults.isEmpty())
+        assertTrue(library.customMaskTips.isEmpty())
+        library.select = {}
+        assertTrue(manager.receive(BrushTransfer(listOf(record))))
+    }
+
     @Test fun importReservesUniqueIdsAndExistingFolderAndBatchExportFreezesMembership() {
         library.names = listOf(source)
         assertTrue(manager.folder("Drawing"))

@@ -746,9 +746,21 @@ public:
     bool beginKritaStroke(float x, float y, float pressure, Pixel color, float size,
                           int kind, float ratio, float hardness, float spacing, float angle,
                           bool erase, const float *copies, int count);
+    struct StampPressure {
+        float sizeMinimum, opacityMinimum, flowMinimum;
+        bool active() const { return sizeMinimum >= 0; }
+        bool valid() const
+        {
+            return (sizeMinimum == -1 && opacityMinimum == -1 && flowMinimum == -1) ||
+                   (sizeMinimum >= 0 && sizeMinimum <= 1 && opacityMinimum >= 0 && opacityMinimum <= 1 &&
+                    flowMinimum >= 0 && flowMinimum <= 1);
+        }
+    };
+    static constexpr StampPressure DefaultStampPressure{-1, -1, -1};
     bool beginStampStroke(float x, float y, float pressure, Pixel color, float size, int width, int height,
                           const uint8_t *mask, float spacing, float angle, bool erase, const float *copies, int count,
-                          float scatter = 0, bool scatterBothAxes = true);
+                          float scatter = 0, bool scatterBothAxes = true,
+                          StampPressure response = DefaultStampPressure);
     bool beginGradientStroke(float x, float y, int kind, int repeat,
                              const float *positions, const Pixel *colors, int count,
                              BlendMode blendMode, float opacity, bool dither);
@@ -764,6 +776,7 @@ public:
         const uint8_t *mask;
         float scatter;
         bool scatterBothAxes;
+        StampPressure response;
     };
     int scratch(ScratchOp action, int width, int height, const float *points, int count,
                 int brush, Pixel ink, float size, float flow, float angle, float spacing,
@@ -834,6 +847,7 @@ private:
         uint64_t seed = 0, dabIndex = 0;
         float scatterRadius = 0, normalX = 0, normalY = 1;
         bool scatterBothAxes = true;
+        StampPressure response = DefaultStampPressure;
         Branch branches[MaxStrokeCopies + 1];
         Branch mirrored[MaxStrokeCopies + 1];
         uint8_t mask[MaxStampSide * MaxStampSide];
@@ -974,7 +988,17 @@ private:
     void commitLiquify();
     int prepareCopies(const float *copies, int count);
     bool startSurfaceMask(float size);
-    uint8_t pressureTextureAlpha(uint8_t alpha, int x, int y, float pressure);
+    // The color's alpha caps the whole stroke. A sampled preset may additionally cap
+    // each dab's contribution according to pressure, independently of its flow.
+    struct DabFlow {
+        float amount;
+        int limit = 255;
+        uint8_t accumulate(uint8_t prior, uint8_t dab) const
+        {
+            return uint8_t(prior + (limit - prior) * dab * (amount / 255.f) + .5f);
+        }
+    };
+    uint8_t pressureTextureAlpha(uint8_t alpha, int x, int y, float pressure, DabFlow flow);
     unsigned surfaceInk(unsigned coverage, int at, Pixel &ink) const;
     void startStamp(Stamp &tip, std::vector<uint8_t> &field, float angle, float scatter, bool scatterBothAxes);
     void moveDabs(Stamp *tip, std::vector<uint8_t> &field, Point point);
@@ -982,11 +1006,6 @@ private:
     double flowSpacing() const { return m_radius > 2.5f ? .2 * m_radius : .5; }
     DirtyRect flowDab(int branch, double x, double y, float pressure);
     uint8_t tipAlpha(int x, int y, float distance, float pressure, const StrokeCopy *copy);
-    uint8_t accumulateFlow(uint8_t prior, uint8_t dab) const
-    {
-        // The stroke opacity is applied once in strokePixel, after the individual dabs build up.
-        return uint8_t(prior + (255 - prior) * dab * (m_brushFlow / 255.f) + .5f);
-    }
     DirtyRect stampDab(const Stamp &tip, std::vector<uint8_t> &field, int branch, uint64_t index,
                        float x, float y, float pressure);
     void trace(Point a, Point b, const StrokeCopy *copy = nullptr);

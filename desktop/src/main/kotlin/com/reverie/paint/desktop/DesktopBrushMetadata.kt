@@ -49,7 +49,7 @@ internal fun readBrushInput(data: JSONObject): BrushCopyInput {
 internal fun PortableBrush.effectiveInput(): BrushCopyInput {
     val original = copy.input ?: BrushCopyInput(0f, 0f, null)
     val base = slotOverride?.let { original.copy(useLocalSlots = it.local, slots = it.banks) } ?: original
-    val preset = settings?.preset ?: return base
+    val preset = (settings ?: importedDefaults)?.preset ?: return base
     return base.copy(
         streamline = preset.streamline, taper = preset.taper, smoothing = preset.smoothing,
         pressureEnabled = preset.pressure?.enabled ?: base.pressureEnabled,

@@ -53,6 +53,7 @@ import kotlin.math.roundToInt
 
 internal sealed interface Modal {
     data object SettingsFailure : Modal
+    data class BrushReport(val count: Int, val approximate: Int, val skipped: Int, val portable: Boolean) : Modal
     data object New : Modal
     data class SaveTemplate(val dpi: Int) : Modal
     data class Properties(val metadata: RasterMetadata) : Modal
@@ -293,7 +294,7 @@ internal class DesktopController(
         ) { batch ->
             if (state.importHomeBrushes(batch.transfer, batch.factory)) {
                 brushAutosave.saveImport()
-                success()
+                if (!reportBrushImport(batch.transfer)) success()
             } else {
                 session.error = SessionError(Res.string.file_error, description = Res.string.brush_archive_unsupported)
             }
@@ -1163,13 +1164,43 @@ internal class DesktopController(
             assetFile(title, listOf("gbr"), true, { file -> writeTip(file, tip) }) {}
             return
         }
-        val available = StudioStamps.MAX_STAMPS - state.stamps.items.size
-        importAssets(title, stampExtensions, { StampImport.read(it, available) }, Res.string.tip_format_error) { batch ->
-            if (batch != null && prefs.stampStore.install(state.stamps, batch)) {
-                state.leavePreset()
-                state.tool = StudioTool.Brush
-            } else session.error = SessionError(Res.string.tip_count_exceeded)
+        importStamps(title, presets = false)
+    }
+
+    fun importAbrStamps(title: String, dropped: List<File>? = null) = importStamps(title, true, dropped)
+
+    private fun importStamps(title: String, presets: Boolean, dropped: List<File>? = null) {
+        if (state.busy || choosing || modal != null) return
+        val existing = state.stamps.items
+        val formats = if (presets) listOf("abr") else stampExtensions
+        val unsupported = if (presets) Res.string.abr_unavailable else Res.string.tip_format_error
+        fun read(files: List<File>): (() -> Unit)? {
+            val abr = if (presets) readAbrStamps(files, existing.map { it.name }) else null
+            val batch = abr?.batch ?: StampImport.read(files, StudioStamps.MAX_STAMPS - existing.size) ?: return null
+            val publish = prefs.stampStore.commitImport(existing, batch) ?: return null
+            return {
+                publish(state.stamps)
+                state.chooseStamp(state.stamps.selectedId)
+                if (abr != null) {
+                    val size = batch.entries.size
+                    modal = Modal.BrushReport(size, size, abr.skipped, portable = true)
+                }
+            }
         }
+        fun complete(publish: (() -> Unit)?) {
+            if (publish != null) publish() else session.error = SessionError(Res.string.tip_count_exceeded)
+        }
+        if (dropped == null) {
+            importAssets(title, formats, ::read, unsupported, ::complete)
+        } else if (canImportGallery) {
+            transferAsset({ read(dropped) }, unsupported, complete = ::complete)
+        }
+    }
+
+    fun reportBrushImport(transfer: BrushTransfer): Boolean {
+        if (transfer.approximate == 0 && transfer.skipped == 0) return false
+        modal = Modal.BrushReport(transfer.brushes.size, transfer.approximate, transfer.skipped, portable = false)
+        return true
     }
 
     private fun <T> importAssets(

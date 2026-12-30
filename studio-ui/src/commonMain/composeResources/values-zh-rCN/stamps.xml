@@ -3,7 +3,7 @@
     <string name="stamps_empty">还没有自定义笔尖</string>
     <string name="stamps_builtin">内置笔尖</string>
     <string name="stamps_import">导入笔尖…</string>
-    <string name="stamps_formats">支持 PNG、JPEG、BMP、静态 WebP、GBR 和 ABR 采样笔尖，仅导入形状，不含纹理和动态预设</string>
+    <string name="stamps_formats">“导入笔尖”可读取 PNG、JPEG、BMP、静态 WebP、GBR 和 ABR 的形状。需要保留画笔参数时，请选择“导入 ABR 画笔”。</string>
     <string name="stamps_export">导出 GBR…</string>
     <string name="stamps_grayscale">GBR 保存灰阶笔尖和间距，不含颜色、旋转角度和散布设置</string>
     <string name="stamps_limit">已达到 64 个笔尖的上限，请先删除一个笔尖</string>
@@ -17,4 +17,9 @@
     <string name="stamps_sample">笔尖预览</string>
     <string name="stamps_stroke">笔迹预览</string>
     <string name="stamps_done">完成</string>
+    <string name="abr_import_brushes">导入 ABR 画笔…</string>
+    <string name="abr_confirm_stamps">将 %1$d 份 ABR 文件中的画笔导入自定义笔尖？笔尖库最多可存 64 个笔尖。</string>
+    <string name="abr_stamp_result">已将 %1$d 支画笔加入自定义笔尖，跳过 %2$d 支。笔径、不透明度、流量及对应压感为近似效果。纹理、双笔尖和倾斜动态未导入。</string>
+    <string name="abr_brush_result">已导入 %1$d 支画笔，其中 %2$d 支为近似效果，跳过 %3$d 支。纹理、双笔尖和部分动态效果可能有差异。</string>
+    <string name="abr_unavailable">请选择包含采样笔尖或圆形笔刷的完整 ABR 文件，暂不支持涂抹和混合器画笔。</string>
 </resources>

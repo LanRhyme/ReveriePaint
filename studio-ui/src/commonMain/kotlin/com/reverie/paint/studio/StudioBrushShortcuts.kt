@@ -4,10 +4,15 @@ package com.reverie.paint.studio
 import com.reverie.paint.studio.resources.*
 import kotlin.math.roundToInt
 
-internal fun StudioState.chooseStamp(id: String?) {
+fun StudioState.chooseStamp(id: String?) {
     if (!stamps.select(id)) return
     leavePreset()
     tool = StudioTool.Brush
+    stamps.current?.preset?.let {
+        restoreBrushDiameter(it.diameter)
+        brushOpacity = it.opacity
+        portableBrushFlow = it.flow
+    }
 }
 
 /** Match Android's full library order. The host publishes a preset only after the engine loads it. */

@@ -28,7 +28,7 @@ internal fun splitHomeDrop(files: List<File>) =
 
 internal fun recommendedBrushGroup(files: List<File>): String {
     val file = files.singleOrNull() ?: return BrushGroupIds.IMPORTED
-    if (file.extension.lowercase() !in setOf("bundle", "zip", ReverieBrushManifest.EXT)) {
+    if (file.extension.lowercase() !in setOf("bundle", "zip", "abr", ReverieBrushManifest.EXT)) {
         return BrushGroupIds.IMPORTED
     }
     val name = file.nameWithoutExtension.removeSuffix(".bundle").removeSuffix(".zip").trim()
@@ -52,6 +52,8 @@ internal fun readDroppedBrushes(
     val entries = mutableListOf<PortableBrush>()
     val tips = mutableMapOf<String, String>()
     val patterns = mutableMapOf<String, String>()
+    var approximate = 0
+    var skipped = 0
     for (file in files) {
         if (!Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS)) fail(FileError.DAMAGED)
         val version = FileVersion.observe(file)
@@ -60,8 +62,10 @@ internal fun readDroppedBrushes(
         pack.brushes.mapTo(entries) { it.copy(group = group) }
         tips.putAll(pack.tips)
         patterns.putAll(pack.patterns)
+        approximate += pack.approximate
+        skipped += pack.skipped
     }
-    return DroppedBrushBatch(BrushTransfer(entries, tips, patterns), factory)
+    return DroppedBrushBatch(BrushTransfer(entries, tips, patterns, approximate, skipped), factory)
 }
 
 @Composable

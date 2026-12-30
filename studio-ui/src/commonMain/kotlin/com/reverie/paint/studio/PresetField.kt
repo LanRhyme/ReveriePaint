@@ -5,7 +5,7 @@ import com.reverie.paint.model.PaintOpIds
 import com.reverie.paint.model.isBrushTipAsset
 
 /** Typed limits for the scalar rows in the desktop preset protocol. Keep keys stable in saved overrides. */
-internal enum class PresetField(
+enum class PresetField(
     private val low: Float = 0f, private val high: Float = 1f, private val integral: Boolean = false,
 ) {
     Engine, PaintingMode(1f, 2f, true), Composite, Eraser(integral = true),
@@ -27,7 +27,7 @@ internal enum class PresetField(
     MaskTip, MaskShape(integral = true), MaskFade, MaskSoftness, MaskAxisX(integral = true),
     MaskFlipX(integral = true), MaskFlipY(integral = true);
 
-    val tab: StudioTab
+    internal val tab: StudioTab
         get() = when (this) {
             PaintingMode, Composite, Eraser -> StudioTab.GENERAL
             Texture, Pattern, TextureMode, TextureScale, TextureStrength, TextureMinimum,
@@ -45,7 +45,7 @@ internal enum class PresetField(
             MaskTip, MaskShape, MaskFade, MaskSoftness, MaskAxisX, MaskFlipX, MaskFlipY -> StudioTab.MASKING
         }
 
-    fun accepts(value: String): Boolean = when (this) {
+    internal fun accepts(value: String): Boolean = when (this) {
         Composite -> findBrushBlendEntry(value)?.let { !it.isBrushUnsupported && it.id == value } == true
         Engine -> value in presetEngines
         ColorSource -> brushColorSources.any { it.first == value }

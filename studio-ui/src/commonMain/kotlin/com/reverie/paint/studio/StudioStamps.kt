@@ -4,6 +4,19 @@ package com.reverie.paint.studio
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
 
+/** Defaults from an imported brush. A minimum of one means the channel is independent of pressure. */
+data class StampPreset(
+    val diameter: Float,
+    val opacity: Float,
+    val flow: Float,
+    val sizeMinimum: Float,
+    val opacityMinimum: Float,
+    val flowMinimum: Float,
+) {
+    val valid: Boolean get() = diameter in 1f..512f && opacity in 0f..1f && flow in 0f..1f &&
+        sizeMinimum in 0f..1f && opacityMinimum in 0f..1f && flowMinimum in 0f..1f
+}
+
 /** The host owns the full mask. The small preview is an unrotated coverage map in the alpha channel. */
 data class StudioStamp(
     val id: String,
@@ -17,6 +30,7 @@ data class StudioStamp(
     val outline: Lazy<List<FloatArray>>? = null,
     val scatter: Float = 0f,
     val scatterBothAxes: Boolean = true,
+    val preset: StampPreset? = null,
 )
 
 @Stable
@@ -50,6 +64,7 @@ class StudioStamps {
                 if (id.isBlank() || id.length > MAX_ID_LENGTH || id.any { it.isISOControl() } || id in seen) continue
                 if (stamp.width < 1 || stamp.height < 1 || stamp.preview.width < 1 || stamp.preview.height < 1) continue
                 if (stamp.spacing !in SPACING || stamp.angle !in ANGLE || stamp.scatter !in SCATTER) continue
+                if (stamp.preset?.valid == false) continue
                 val name = stamp.name.trim()
                 if (!validName(name)) continue
                 seen += id

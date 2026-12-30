@@ -37,15 +37,18 @@ internal fun readTips(file: File): List<ImportedTip> = fileIO(FileError.DAMAGED)
         in tipImageExtensions -> listOf(readImageTip(readBrushRaster(file), stem))
         "gbr" -> listOf(readGbr(file, stem))
         "abr" -> buildList {
-            val base = stem.take(MAX_TIP_NAME - 6).dropLastWhile { it.isHighSurrogate() }
-            AbrSampleReader.readFile(file, base) { sample ->
-                val name = tipName(sample.name.ifBlank { "$base ${size + 1}" })
-                add(resizeTip(name, sample.width, sample.height, sample.data, sample.spacing.toFloat()))
-            }
+            val base = file.abrBaseName()
+            AbrSampleReader.readFile(file, base) { sample -> add(sample.asTip("$base ${size + 1}")) }
         }
         else -> fail(FileError.EXTENSION)
     }
 }
+
+internal fun File.abrBaseName() =
+    tipName(nameWithoutExtension.ifBlank { "Brush" }).take(MAX_TIP_NAME - 6).dropLastWhile { it.isHighSurrogate() }
+
+internal fun AbrSampleReader.Sample.asTip(fallback: String, requireInk: Boolean = true) =
+    resizeTip(tipName(name.ifBlank { fallback }), width, height, data, spacing.toFloat(), requireInk)
 
 private fun tipName(name: String): String {
     val value = name.trim().take(MAX_TIP_NAME).dropLastWhile { it.isHighSurrogate() }.trimEnd()
@@ -143,11 +146,20 @@ private fun readGbr(file: File, fallback: String): ImportedTip = DataInputStream
 }
 
 /** Area-average coverage so thin marks survive reduction without creating a second full-size raster. */
-private fun resizeTip(name: String, w: Int, h: Int, data: ByteArray, spacing: Float): ImportedTip {
+private fun resizeTip(
+    name: String, w: Int, h: Int, data: ByteArray, spacing: Float, requireInk: Boolean = true,
+): ImportedTip {
     val scale = minOf(1.0, MAX_TIP_SIDE.toDouble() / maxOf(w, h))
     val width = (w * scale).roundToInt().coerceAtLeast(1)
     val height = (h * scale).roundToInt().coerceAtLeast(1)
-    val mask = if (scale == 1.0) data else {
+    val mask = resizeMask(data, w, h, width, height)
+    if (requireInk) supported(mask.any { it != 0.toByte() })
+    return ImportedTip(name, width, height, mask, spacing.coerceIn(.05f, 2f))
+}
+
+/** Coverage averaging also preserves narrow lines when an imported tip changes roundness. */
+internal fun resizeMask(data: ByteArray, w: Int, h: Int, width: Int, height: Int): ByteArray =
+    if (width == w && height == h) data else {
         val area = w * h
         ByteArray(width * height) { index ->
             val left = (index % width) * w
@@ -163,9 +175,6 @@ private fun resizeTip(name: String, w: Int, h: Int, data: ByteArray, spacing: Fl
             ((total + area / 2) / area).toByte()
         }
     }
-    supported(mask.any { it != 0.toByte() })
-    return ImportedTip(name, width, height, mask, spacing.coerceIn(.05f, 2f))
-}
 
 /** GBR v2 stores a mask and integer spacing in percent. It has no rotation field. */
 @Throws(IOException::class)

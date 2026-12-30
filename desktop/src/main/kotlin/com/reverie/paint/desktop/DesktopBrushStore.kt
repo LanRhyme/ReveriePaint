@@ -44,7 +44,10 @@ private val parameterPrefixes = mapOf(
     StudioTool.Smudge to "@smudge/",
 )
 
+private const val IMPORTED_DEFAULTS = "@imported/"
+
 private fun brushFileVersion(keys: Set<String>) = when {
+    keys.any { it.startsWith(IMPORTED_DEFAULTS) } -> "4"
     keys.any { '/' in it } -> "3"
     BRUSH_CATALOG in keys -> "2"
     else -> "1"
@@ -72,7 +75,7 @@ internal class DesktopBrushStore(directory: File) {
     private val guard = directory.resolve("brushes.lock")
     private var loaded = emptyMap<String, String>()
     internal val legacyParameters: Boolean
-        get() = loaded.isNotEmpty() && brushFileVersion(loaded.keys) != "3"
+        get() = loaded.isNotEmpty() && loaded.keys.none { '/' in it }
 
     fun restore(library: StudioPresets) {
         try {
@@ -80,8 +83,12 @@ internal class DesktopBrushStore(directory: File) {
             library.catalog = loaded[BRUSH_CATALOG]?.let(::readBrushCatalog) ?: BrushCatalog()
             library.edits.clear()
             library.parameters.clear()
+            library.importedDefaults.clear()
             loaded.forEach { (name, record) ->
-                if ('/' in name) {
+                if (name.startsWith(IMPORTED_DEFAULTS)) {
+                    val id = name.removePrefix(IMPORTED_DEFAULTS)
+                    library.importedDefaults[id] = checkNotNull(DesktopBrushRecord.decode(id, record))
+                } else if ('/' in name) {
                     val (key, parameters) = checkNotNull(decodeParameters(name, record))
                     library.parameters[key] = parameters
                 } else if (name != BRUSH_CATALOG) {
@@ -99,17 +106,26 @@ internal class DesktopBrushStore(directory: File) {
     fun withBrushLock(update: () -> Unit) = withLibraryLock(guard, update)
 
     fun save(library: StudioPresets) = withBrushLock {
-        saveLocked(library.edits, library.catalog, library.parameters)
+        saveLocked(library.edits, library.catalog, library.parameters, library.importedDefaults)
     }
 
-    fun saveLocked(
+    private fun records(
         edits: Map<String, StudioPresetSettings>,
         catalog: BrushCatalog,
         parameters: Map<StudioPresetKey, StudioPresetParameters>,
-    ) {
+        importedDefaults: Map<String, StudioPresetSettings>,
+    ): Map<String, String> {
         val current = edits.mapValuesTo(mutableMapOf()) { (name, settings) ->
             if (!validPresetFilename(name)) throw IOException("Invalid brush filename")
             DesktopBrushRecord.encode(settings)
+        }
+        for ((id, defaults) in importedDefaults) {
+            val record = DesktopBrushRecord.encode(defaults)
+            if (id !in catalog.copies || defaults.filename != id || DesktopBrushRecord.decode(id, record) == null) {
+                throw IOException("Invalid imported brush defaults")
+            }
+            current[IMPORTED_DEFAULTS + id] = record
+            if (current[id] == record) current.remove(id)
         }
         for ((key, value) in parameters) {
             val prefix = parameterPrefixes[key.tool] ?: throw IOException("Invalid brush tool")
@@ -121,6 +137,32 @@ internal class DesktopBrushStore(directory: File) {
             if (readBrushCatalog(metadata) != catalog) throw IOException("Invalid brush catalog")
             current[BRUSH_CATALOG] = metadata
         }
+        return current
+    }
+
+    /** No disk read: the final locked merge below still rechecks the actual size and conflicts. */
+    fun canStore(
+        edits: Map<String, StudioPresetSettings>,
+        catalog: BrushCatalog,
+        parameters: Map<StudioPresetKey, StudioPresetParameters>,
+        importedDefaults: Map<String, StudioPresetSettings>,
+    ): Boolean = try {
+        val current = records(edits, catalog, parameters, importedDefaults)
+        // One UTF-16 code unit needs at most six bytes after escaping. Omit serialization for small libraries.
+        val length = current.entries.sumOf { (key, value) -> key.length + value.length + 2L } + 16
+        if (length * 6 > SIZE_LIMIT) encodeFile(current)
+        true
+    } catch (_: IOException) {
+        false
+    }
+
+    fun saveLocked(
+        edits: Map<String, StudioPresetSettings>,
+        catalog: BrushCatalog,
+        parameters: Map<StudioPresetKey, StudioPresetParameters>,
+        importedDefaults: Map<String, StudioPresetSettings> = emptyMap(),
+    ) {
+        val current = records(edits, catalog, parameters, importedDefaults)
         val changed = (current.keys + loaded.keys).filter { current[it] != loaded[it] }
         if (changed.isEmpty()) return
         val merged = read().toMutableMap()
@@ -131,15 +173,32 @@ internal class DesktopBrushStore(directory: File) {
             }
             if (value == null) merged.remove(name) else merged[name] = value
         }
+        // Deleting a copy must conflict with a concurrent first edit or slider change. Such a record
+        // was absent from the deleting window's snapshot and would otherwise outlive the copy.
+        for (name in loaded.keys) {
+            if (!name.startsWith(IMPORTED_DEFAULTS) || name in merged) continue
+            val id = name.removePrefix(IMPORTED_DEFAULTS)
+            if (id in merged || parameterPrefixes.values.any { it + id in merged }) {
+                throw IOException("Brush changed in a different window")
+            }
+        }
+        val bytes = encodeFile(merged)
+        atomicWrite(file) { it.write(bytes) }
+        loaded = current
+    }
+
+    private fun encodeFile(records: Map<String, String>): ByteArray {
+        if (records.values.sumOf { it.length.toLong() } > SIZE_LIMIT) {
+            throw IOException("Brush settings exceed the size limit")
+        }
         val data = Properties().apply {
-            putAll(merged)
-            setProperty("version", brushFileVersion(merged.keys))
+            putAll(records)
+            setProperty("version", brushFileVersion(records.keys))
         }
         val text = java.io.StringWriter().also { data.writeSettings(it) }.toString()
         val bytes = text.encodeToByteArray()
         if (bytes.size > SIZE_LIMIT) throw IOException("Brush settings exceed the size limit")
-        atomicWrite(file) { it.write(bytes) }
-        loaded = current
+        return bytes
     }
 
     private fun read(): Map<String, String> {
@@ -155,10 +214,16 @@ internal class DesktopBrushStore(directory: File) {
             val version = values.remove("version")
             val keys = values.stringPropertyNames()
             require(version == brushFileVersion(keys))
+            val catalog = values.getProperty(BRUSH_CATALOG)?.let { requireNotNull(readBrushCatalog(it)) }
             return keys.associateWith { name ->
                 values.getProperty(name).also {
                     when {
-                        name == BRUSH_CATALOG -> require(readBrushCatalog(it) != null)
+                        name == BRUSH_CATALOG -> Unit
+                        name.startsWith(IMPORTED_DEFAULTS) -> {
+                            val id = name.removePrefix(IMPORTED_DEFAULTS)
+                            require(catalog?.copies?.containsKey(id) == true)
+                            require(DesktopBrushRecord.decode(id, it) != null)
+                        }
                         '/' in name -> require(decodeParameters(name, it) != null)
                         else -> require(DesktopBrushRecord.decode(name, it) != null)
                     }

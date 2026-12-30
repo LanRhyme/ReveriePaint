@@ -8,6 +8,7 @@ import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.model.colorJitterAmount
 import com.reverie.paint.model.withColorJitter
 
+private const val MAX_DYNAMICS_CHARS = 32768
 internal const val TIP_LIGHTNESS_OPTION = "LightnessStrength"
 
 internal val presetSensors = listOf(
@@ -137,10 +138,38 @@ data class PresetDynamics private constructor(
 
     fun reset() = copy(options = original, masking = originalMask, fields = defaults)
 
+    /** Collect a detached set of edits before a factory preset is available on the engine thread. */
+    class Overrides internal constructor() {
+        private val fields = mutableMapOf<PresetField, String>()
+        private val options = mutableMapOf<String, DynamicOptionConfig>()
+
+        operator fun set(field: PresetField, value: Boolean) = set(field, if (value) "1" else "0")
+        operator fun set(field: PresetField, value: Float) = set(field, value.toString())
+
+        operator fun set(field: PresetField, value: String) {
+            require(value.none { it.isISOControl() } && field.accepts(value))
+            fields[field] = value
+        }
+
+        fun option(config: DynamicOptionConfig) {
+            val snapshot = config.copy(points = buildList { addAll(config.points) })
+            require(snapshot.isSupported())
+            options[snapshot.optionKey] = snapshot
+        }
+
+        internal fun build() = PresetDynamics(
+            options = buildMap { putAll(options) }, masking = null,
+            original = emptyMap(), originalMask = null, fields = buildMap { putAll(fields) },
+        ).also { require(it.encoded.length <= MAX_DYNAMICS_CHARS) }
+    }
+
     companion object {
+        /** Unlike editor changes, imports have no live fields yet. [load] still gates them by factory support. */
+        fun overrides(block: Overrides.() -> Unit): PresetDynamics = Overrides().apply(block).build()
+
         /** Read the saved edits before the engine has loaded the matching preset. */
         fun restore(encoded: String?): PresetDynamics {
-            if (encoded.isNullOrEmpty() || encoded.length > 32768) return PresetDynamics()
+            if (encoded.isNullOrEmpty() || encoded.length > MAX_DYNAMICS_CHARS) return PresetDynamics()
             val lines = encoded.lineSequence().iterator()
             val mask = when (lines.next()) {
                 "mask=1" -> true

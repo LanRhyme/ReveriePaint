@@ -124,6 +124,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 
 | 入口 | 普通桌面版与 Android 共用的部分 | 验证与边界 |
 |---|---|---|
+| 主页拖入 ABR、笔尖外形 → 自定义笔尖 → 导入 ABR 画笔 | A AbrParser 和桌面端复用 document-core 的 ABR 描述符与参数映射。普通版 D DesktopAbrImport、DesktopStampStore、DesktopStamp 与试画板保留形状和分通道压力控制。可选 Krita 版 D DesktopAbrSettings、DesktopBrushExchange 保存副本默认值及调整 | AbrPresetReaderTest、DesktopAbrImportTest、DesktopAbrExchangeTest、DesktopStampPressureTest、DesktopStampStoreTest、StudioStampSceneTest。普通版不转换涂抹、混合器、双笔尖或纹理动态 |
 | 笔刷工作台 → 素材导入和筛选 | A PaintViewModelBrushIO、ImageImportHelper、BrushStudioTabs、BrushStudioTips，S PaintingPatternGrid，D BrushImage、WebpReader、DesktopBrushAssets、TipFiles。素材导入后保留分类，支持 16 位 PNG 和 JPEG，按方向信息校正。自定义笔尖、双重画笔副笔尖及纹理支持多选导入，共用静态 WebP、静态 GIF 和未压缩 BMP 读取逻辑，拒绝动画或损坏输入并保留原素材。两种笔尖共用灰阶 SVG 和 ABR 采样笔尖解码。纹理与副笔尖同名时按内容区分。纹理与笔尖分别复用已解码的预览 | BrushAssetPreviewsTest、BrushTextureSceneTest、BrushWebpTest、DesktopBrushBatchTest、AbrTipFilesTest、DesktopBrushGifTest、DesktopBrushAssetLabelsTest、DesktopBrushBitmapTest、DesktopHighDepthBrushPngTest、DesktopBrushAssetsTest、TipFilesTest、PaintingPanelSceneTest.textureAndBothTipPickersKeepTheirCategoryWhenImportChangesTheSelection |
 | 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、BMP、静态 WebP、静态 GIF、PAT。支持 16 种纹理混合模式、软纹理、「深度随压感变化」及最小深度。设置与画布、试画板相连 | DesktopTextureBlendTest、DesktopTextureColorTest、DesktopTexturePressureTest、DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
 | 笔刷工作台 → 自定义主笔尖散布 | A BrushStudioTabs，S StudioStamps、PaintingBrushScatter，D DesktopStamp、DesktopStampStore、DesktopScratchpad | 强度与轴向逐笔尖保存，画布、试画板、撤回和重置分开验证。副笔尖独立设置 | StudioStampsTest、StudioStampSceneTest、DesktopMaskScatterTest、DesktopStampStoreTest |
@@ -2295,6 +2296,13 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 - 从「设置 → 同步与备份 → 作品原件」选择一个已保存的 REVP，确认来源、大小和新备份路径，再选择备份并提取到空目录。Linux 和 Wine64 的两个窗口都成功，两个新文件与原来的 29,413 字节逐字节相同。
 - 桌面画廊的独立索引最多记录 2,048 个作品路径。核对旧设置迁移、画集封面、索引满后打开未登记的作品、损坏保护和退出保存。退回旧版时需从磁盘重新打开迁移后的作品，原件路径没有改变。
 - 在 Linux 覆盖原件、提取目录和索引指向符号链接的情况。Wine 可能报告链接创建成功却没有创建目录项，遇到这一情况仅跳过需要真实符号链接的用例。
+
+### ABR 预设与便携版笔尖
+
+- 对照 Android 的 `AbrParser`、`AbrPresetConverter`、`AbrSnapshotBuilder`。共享解码器读取描述符与采样数据，Android 保留自己的资源库和快照，桌面普通版将能表示的参数保存到笔尖库。Linux 可选 Krita 后端仍需单独验证。
+- 合成样本来自 `DesktopAbrFixture.guiProof()`，包括一个斜椭圆和两个引用同一张图的预设。后两支设置为 0°、间距 12% 和 90°、间距 150%。分别在 Linux 与 Wine64 中解压便携包，使用包内 JRE 和库打开窗口。首页拖入、确认、新建 2048 × 2048 画布，每支点一次、拖一次。撤销最后一笔再重做，另存 REVP，正常关闭后重开工程和笔尖库。
+- 两端均得到六笔，重开保留末支的选择、36 px 直径和笔尖参数。首次并行操作时 Linux 的 AWT 事件缺少第三条线的一个移动点。给拖动采样间增加 75 ms 间隔后，对照窗口收到的坐标，验证两端绘画层的 RGBA 完全一致，重做、保存与重开后的画布区域也相同。鼠标测试不能代替真实数位板或外部 ABR 套装的测试。
+- Linux 桌面及 Android 宿主共 7,469 项通过，缺外部样本和可选引擎跳过 35 项。Wine64 运行 2,406 项通过，符号链接和可选引擎跳过 6 项。默认 RevoUI 依赖通过 Android 编译、Lint、Debug 打包及压缩数据检查，桌面两种原生库均核对 190 个 JNI 接口。
 
 ### 仍需对齐的主分支流程
 

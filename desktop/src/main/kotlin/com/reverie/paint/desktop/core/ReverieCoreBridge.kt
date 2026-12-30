@@ -1313,12 +1313,15 @@ object ReverieCoreBridge {
     /**
      * Row-major 8-bit opacity mask up to 512 × 512. Size is the longest side in document pixels,
      * spacing is a fixed multiple (0.05..2) of size, and angle is clockwise in degrees (-180..180).
-     * Pressure scales each impression and its coverage. Pass an empty array for no symmetry.
+     * Pressure minima must all be -1 for legacy stamps or all in 0..1 for linear responses.
+     * A minimum of 1 disables that pressure channel. Zero pressure never deposits ink.
+     * Pass an empty array for no symmetry.
      */
     external fun beginStampStroke(
         x: Float, y: Float, pressure: Float, color: Int, size: Float, width: Int, height: Int,
         mask: ByteArray, spacing: Float, angle: Float, erase: Boolean, copies: FloatArray, surface: Long = 0,
         scatter: Float = 0f, scatterBothAxes: Boolean = true,
+        sizeMinimum: Float = -1f, opacityMinimum: Float = -1f, flowMinimum: Float = -1f,
     ): Boolean
 
     /**
@@ -1478,6 +1481,7 @@ object ReverieCoreBridge {
         shape: Int, ratio: Float, hardness: Float, output: ByteArray, elapsedMs: IntArray? = null,
         stampWidth: Int = 0, stampHeight: Int = 0, stampMask: ByteArray? = null, surface: Long = 0,
         scatter: Float = 0f, scatterBothAxes: Boolean = true,
+        sizeMinimum: Float = -1f, opacityMinimum: Float = -1f, flowMinimum: Float = -1f,
     ): Int
 
     /**

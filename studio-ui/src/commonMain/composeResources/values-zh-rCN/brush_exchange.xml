@@ -13,7 +13,7 @@
     <string name="brush_bundle_description">笔刷包说明（选填）</string>
     <string name="brush_bundle_exporting">正在打包笔刷…</string>
     <string name="brush_native_desktop_hint">保存为 .revquill 笔刷包，桌面端可还原全部编辑与导入的图片。安卓端可读取原笔刷以及防抖、流线和收尖设置</string>
-    <string name="brush_archive_unsupported">仅支持本地内置笔刷及兼容的 .revquill 笔刷包，暂不支持外部自制或修改过的 KPP 文件</string>
+    <string name="brush_archive_unsupported">支持内置笔刷、兼容的 .revquill 笔刷包及 ABR 采样笔和圆笔，暂不支持外部自制或修改过的 KPP 文件。</string>
     <string name="brush_group_empty_export">当前笔刷组内没有可导出的笔刷</string>
     <string name="brush_library_unavailable">当前版本未包含 Krita 笔刷库。导入笔刷预设需要使用支持 Krita 的版本。</string>
 </resources>

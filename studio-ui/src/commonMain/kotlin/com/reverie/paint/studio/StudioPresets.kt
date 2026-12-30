@@ -53,6 +53,10 @@ class StudioPresets {
     internal var detailPreset by mutableStateOf<Pair<StudioTool, String>?>(null)
     var catalog by mutableStateOf(BrushCatalog())
     var importBrushes: ((String, (BrushTransfer) -> Boolean) -> Unit)? = null
+    /** Check a staged import before publishing resources, new keys or selection. No file access on this path. */
+    var acceptsImportedBrushes: ((
+        BrushCatalog, Map<String, StudioPresetSettings>, Map<String, StudioPresetSettings>,
+    ) -> Boolean)? = null
     var exportBrushes: ((String, BrushBundleDetails, BrushTransfer) -> Unit)? = null
     var names by mutableStateOf<List<String>>(emptyList())
     var translations by mutableStateOf<Map<String, String>>(emptyMap())
@@ -62,6 +66,7 @@ class StudioPresets {
     var category by mutableStateOf(BrushGroupIds.ALL)
     var mode by mutableStateOf(BrushPanelViewMode.STROKE_ICON_NAME)
     var defaults by mutableStateOf<StudioPresetSettings?>(null)
+    val importedDefaults = mutableStateMapOf<String, StudioPresetSettings>()
     val edits = mutableStateMapOf<String, StudioPresetSettings>()
     val parameters = mutableStateMapOf<StudioPresetKey, StudioPresetParameters>()
     var stroke: suspend (String, StudioPresetSettings?) -> ImageBitmap? = { _, _ -> null }
@@ -346,7 +351,8 @@ private fun BrushLibraryEntry(
     val modified = edited != null || filename in library.catalog.sizeLimits
     val thumbnail: @Composable () -> ImageBitmap? = { library.rememberThumbnail(filename) }
     val stroke = if (mode.showsStrokePreview) {
-        produceState<ImageBitmap?>(null, filename, edited) { value = library.stroke(filename, edited) }.value
+        val settings = edited ?: library.importedDefaults[filename]
+        produceState<ImageBitmap?>(null, filename, settings) { value = library.stroke(filename, settings) }.value
     } else null
     val choose: () -> Unit = {
         when {

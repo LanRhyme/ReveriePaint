@@ -279,11 +279,13 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
     }
     if (canEdit && session.state.stamps.managing) {
         val read = stringResource(Res.string.stamps_import)
+        val abr = stringResource(Res.string.abr_import_brushes)
         val write = stringResource(Res.string.stamps_export)
         StudioStampDialog(
             session.state,
             dismiss = { session.state.stamps.managing = false },
             importFile = { controller.stampFile(read) },
+            importPresets = { controller.importAbrStamps(abr) },
             exportFile = { controller.stampFile(write, it) },
         )
         return
@@ -314,6 +316,12 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
     val dismiss = { controller.modal = null }
     when (val dialog = controller.modal) {
         null -> Unit
+        is Modal.BrushReport -> StudioMessage(
+            stringResource(Res.string.abr_import_brushes),
+            if (dialog.portable) stringResource(Res.string.abr_stamp_result, dialog.count, dialog.skipped)
+            else stringResource(Res.string.abr_brush_result, dialog.count, dialog.approximate, dialog.skipped),
+            dismiss,
+        )
         Modal.SettingsFailure -> RevoConfirmDialog(
             stringResource(Res.string.workspace_error), stringResource(Res.string.settings_issue),
             stringResource(Res.string.settings_close), stringResource(Res.string.cancel),

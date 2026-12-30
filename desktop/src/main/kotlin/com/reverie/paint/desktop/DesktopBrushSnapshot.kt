@@ -47,6 +47,7 @@ internal data class DesktopBrushSnapshot(
     val eraser: DesktopEraserSnapshot,
     val workspaceSetupCompleted: Boolean,
     val onboardingCompleted: Boolean,
+    val importedDefaults: Map<String, StudioPresetSettings> = emptyMap(),
 ) {
     /** Null removes an optional key, e.g. returning to the portable brush or clearing smoothing. */
     fun settings(): Map<String, String?> = buildMap {
@@ -101,7 +102,7 @@ internal fun DesktopPreferences.captureBrush(state: StudioState): DesktopBrushSn
         with(state.eraser) {
             DesktopEraserSnapshot(presetId, category, this.diameter, opacity, flow, surface)
         },
-        workspaceSetupCompleted, state.onboarding.completed,
+        workspaceSetupCompleted, state.onboarding.completed, state.presets.importedDefaults.toMap(),
     )
 }
 

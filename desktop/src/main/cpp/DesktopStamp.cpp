@@ -93,7 +93,8 @@ void DesktopRaster::Stamp::prepare(int w, int h, const uint8_t *pixels, float si
     const auto limits = std::minmax_element(mask, mask + w * h);
     maximum = *limits.second;
     solid = *limits.first == maximum;
-    if (!solid && .15f * scale < 1) buildIntegral(w, h, mask, integral);
+    const float minimum = response.active() ? response.sizeMinimum : .15f;
+    if (!solid && minimum * scale < 1) buildIntegral(w, h, mask, integral);
 }
 
 DesktopRaster::Stamp::Sampler DesktopRaster::Stamp::sampler(const BrushSurface *surface, uint64_t index,
@@ -196,18 +197,28 @@ const DesktopRaster::Stamp::Branch &DesktopRaster::Stamp::axis(int branch, uint6
 DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field, int branch, uint64_t index,
                                   float x, float y, float pressure)
 {
-    const float opacity = std::sqrt(pressure);
-    // The secondary stamp is a mask applied to completed coverage. Never apply brush flow twice.
-    const bool buildUp = &field == &m_coverage && m_brushFlow < 1;
-    const bool pressureTexture = &field == &m_coverage && m_surface && m_surface->pressureTexture();
     if (!m_brushFlow || !pressure) return {};
-    // Dodge and height operators can raise coverage above the raw tip maximum.
+    const auto linear = [pressure](float minimum) { return minimum + (1.f - minimum) * pressure; };
+    const auto &response = tip.response;
+    const bool preset = response.active();
+    const float sizeFactor = preset ? linear(response.sizeMinimum) : .15f + .85f * pressure;
+    const float zoom = tip.scale * sizeFactor;
+    // Below this, even a fully opaque tip covers less than half an alpha unit.
+    // Reject subnormal sizes before computing the inverse sampling transform.
+    if (zoom < 1.f / (32 * MaxStampSide)) return {};
+    const float opacity = preset ? linear(response.opacityMinimum) : std::sqrt(pressure);
+    const DabFlow flow{preset ? m_brushFlow * linear(response.flowMinimum) : m_brushFlow,
+                       preset ? int(255 * opacity + .5f) : 255};
+    // The secondary stamp is a mask applied to completed coverage. Never apply brush flow twice.
+    const bool buildUp = &field == &m_coverage && flow.amount < 1;
+    const bool pressureTexture = &field == &m_coverage && m_surface && m_surface->pressureTexture();
+    // During buildup, flow approaches the preset's opacity limit. Applying the
+    // pressure curve to the tip as well would attenuate the same dab twice.
+    const float strength = preset && buildUp ? 1.f : opacity;
     const auto sampler = tip.sampler(m_surface.get(), index, pressure);
-    const auto cap = buildUp || pressureTexture ? 255 : uint8_t(sampler.maximum * opacity + .5f);
+    const auto cap = buildUp ? flow.limit : pressureTexture ? 255 : int(sampler.maximum * opacity + .5f);
     if (!cap) return {};
     const auto &axis = tip.axis(branch, index);
-    const float sizeFactor = .15f + .85f * pressure;
-    const float zoom = tip.scale * sizeFactor;
     if (tip.scatterRadius) {
         // Three separate 21-bit samples: the fuzzy strength and two signed offsets.
         // Scatter in the original stroke frame, then reflect/rotate the displacement.
@@ -263,9 +274,9 @@ DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field,
                 if (coverage[col] >= uint8_t(limit * opacity + .5f)) continue;
             }
             const float amount = sampler.sample(u, v, zoom, inverse);
-            auto alpha = uint8_t(amount * opacity + .5f);
-            if (alpha && pressureTexture) alpha = pressureTextureAlpha(alpha, col, row, pressure);
-            const auto value = buildUp ? accumulateFlow(coverage[col], alpha) : alpha;
+            auto alpha = uint8_t(amount * strength + .5f);
+            if (alpha && pressureTexture) alpha = pressureTextureAlpha(alpha, col, row, pressure, flow);
+            const auto value = buildUp ? flow.accumulate(coverage[col], alpha) : alpha;
             if (value > coverage[col]) {
                 coverage[col] = value;
                 changed = true;
@@ -277,8 +288,10 @@ DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field,
 
 bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel color, float size, int width, int height,
                                      const uint8_t *mask, float spacing, float angle, bool erase,
-                                     const float *copies, int count, float scatter, bool scatterBothAxes)
+                                     const float *copies, int count, float scatter, bool scatterBothAxes,
+                                     StampPressure response)
 {
+    if (!response.valid()) return false;
     std::shared_ptr<const Raster> blank;
     if (!prepareStrokeTarget(blank) || (erase && alphaLocked()) || !mask || width < 1 || width > MaxStampSide ||
         height < 1 || height > MaxStampSide || !(x >= 0 && x < m_current.width && y >= 0 && y < m_current.height) ||
@@ -293,6 +306,7 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
     m_color = color;
     m_last = {x, y, pressure};
     auto &tip = *m_stamp;
+    tip.response = response;
     tip.prepare(width, height, mask, size, spacing, erase);
     // Advance the primary tip once per scattered stroke, independently of the
     // secondary mask, mirror count, input batches and off-canvas clipping.

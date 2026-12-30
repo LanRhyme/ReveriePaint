@@ -402,6 +402,8 @@ bool writeField(Settings &s, const Scalar &field, const QString &text)
         } else if (!automatic) {
             // Bitmaps use the Ratio option. Keep generated shape parameters dormant until switched back.
             if (name == "TipRatio") {
+                // Turning on a constant ratio must not revive an unused factory pressure curve.
+                if (!s.getBool("PressureRatio")) s.setProperty("RatioUseCurve", false);
                 s.setProperty("RatioValue", value);
                 s.setProperty("PressureRatio", true);
             }

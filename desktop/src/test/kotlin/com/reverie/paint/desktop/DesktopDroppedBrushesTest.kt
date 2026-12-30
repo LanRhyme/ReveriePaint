@@ -23,10 +23,10 @@ class DesktopDroppedBrushesTest {
     }
 
     @Test fun classifyOnlyDesktopBrushFormatsAndSuggestBundleName() {
-        val brushes = listOf("Ink.BUNDLE", "Ink.bundle.zip", "Ink.revquill", "Ink.KPP", "Ink.myb").map(::File)
+        val brushes = listOf("Ink.BUNDLE", "Ink.bundle.zip", "Ink.revquill", "Ink.ABR", "Ink.KPP", "Ink.myb").map(::File)
         val docs = listOf(File("Lake.revp"), File("Ink.jpg"))
         assertEquals(brushes to docs, splitHomeDrop(brushes + docs))
-        for (file in brushes.take(3)) assertEquals("Ink", recommendedBrushGroup(listOf(file)))
+        for (file in brushes.take(4)) assertEquals("Ink", recommendedBrushGroup(listOf(file)))
         assertEquals(BrushGroupIds.IMPORTED, recommendedBrushGroup(brushes))
         assertEquals(BrushGroupIds.IMPORTED, recommendedBrushGroup(listOf(brushes.last())))
     }

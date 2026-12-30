@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import com.reverie.paint.desktop.files.*
+import com.reverie.paint.document.AbrPresetInfo
+import com.reverie.paint.document.AbrPresetReader
+import com.reverie.paint.model.BrushCatalog
+import com.reverie.paint.model.BrushCopy
+import com.reverie.paint.model.BrushGroupIds
+import com.reverie.paint.studio.BrushTransfer
+import com.reverie.paint.studio.PortableBrush
+import com.reverie.paint.studio.StampPreset
+import com.reverie.paint.studio.StudioStamps
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+private data class AbrPack(
+    val presets: List<AbrPresetInfo>,
+    val samples: Map<String, ImportedTip>,
+    val scaled: Set<String>,
+    val skipped: Int,
+)
+
+/** Hold only reduced coverage maps while parsing. An ABR descriptor can follow the sample section. */
+private fun readAbr(file: File, capacity: Int): AbrPack {
+    if (!file.extension.equals("abr", true)) fail(FileError.EXTENSION)
+    if (capacity <= 0) fail(FileError.LIMIT)
+    valid(Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS))
+    val original = FileVersion.observe(file)
+    checkFileSize(file)
+    val base = file.abrBaseName()
+    val samples = mutableMapOf<String, ImportedTip>()
+    val scaled = mutableSetOf<String>()
+    val result = AbrPresetReader.readFile(file, base, capacity) { sample ->
+        val tip = sample.asTip("$base ${sample.index}", requireInk = false)
+        if (tip.width != sample.width || tip.height != sample.height) scaled.add(sample.uuid)
+        samples[sample.uuid] = tip
+    }
+    original.checkCurrent()
+    val presets = result.presets.filter { it.supportedAbrBrush() }
+    supported(presets.isNotEmpty())
+    val referenced = presets.mapNotNullTo(mutableSetOf()) { it.tipUuid }
+    valid(samples.keys.containsAll(referenced))
+    supported(referenced.all { id -> samples.getValue(id).mask.any { it != 0.toByte() } })
+    return AbrPack(
+        presets, samples.filterKeys { it in referenced }, scaled,
+        result.skipped + result.presets.size - presets.size,
+    )
+}
+
+private class AbrNames(existing: List<String> = emptyList()) {
+    private val taken = existing.mapTo(mutableSetOf()) { it.lowercase() }
+
+    fun claim(value: String): String {
+        val clean = value.filterNot { it.isISOControl() }.trim().ifBlank { "Brush" }
+        var index = 1
+        while (true) {
+            val suffix = if (index == 1) "" else " ($index)"
+            val name = clean.take(BrushCatalog.MAX_NAME - suffix.length)
+                .dropLastWhile { it.isHighSurrogate() }.trimEnd() + suffix
+            valid(BrushCatalog.validName(name))
+            if (taken.add(name.lowercase())) return name
+            index++
+        }
+    }
+}
+
+/** The full engine starts with a known pixel preset. Validate all changes before publishing any PNG. */
+internal fun readAbrBrushes(file: File, capacity: Int, store: DesktopBrushAssetStore): BrushTransfer =
+    fileIO(FileError.DAMAGED) {
+        val pack = readAbr(file, capacity)
+        val names = AbrNames()
+        store.installPresetTips(pack.samples) { files ->
+            var approximate = 0
+            val brushes = pack.presets.map { info ->
+                val tip = info.tipUuid?.let(files::getValue)
+                val mapped = abrSettings(info, tip) ?: fail(FileError.FEATURES)
+                if (mapped.approximate || info.tipUuid in pack.scaled) approximate++
+                val settings = mapped.settings
+                val encoded = DesktopBrushRecord.encode(settings)
+                valid(DesktopBrushRecord.decode(ABR_FACTORY_PRESET, encoded) != null)
+                PortableBrush(
+                    BrushCopy(names.claim(info.name), ABR_FACTORY_PRESET), settings, BrushGroupIds.IMPORTED,
+                    importedDefaults = settings,
+                )
+            }
+            BrushTransfer(brushes, approximate = approximate, skipped = pack.skipped)
+        }
+    }
+
+internal data class AbrStamps(val batch: StampImport, val skipped: Int)
+
+/** The portable renderer has no KPP catalog. Stage the entire selection before touching the stamp library. */
+internal fun readAbrStamps(files: List<File>, existing: List<String>): AbrStamps = fileIO(FileError.DAMAGED) {
+    val capacity = StudioStamps.MAX_STAMPS - existing.size
+    if (files.size !in 1..capacity) fail(FileError.LIMIT)
+    val names = AbrNames(existing)
+    val brushes = mutableListOf<StampSource>()
+    var skipped = 0
+    for (file in files) {
+        val pack = readAbr(file, capacity - brushes.size)
+        skipped += pack.skipped
+        for (info in pack.presets) {
+            val name = names.claim(info.name)
+            val sample = info.tipUuid?.let(pack.samples::getValue)
+            brushes += info.stampSource(name, sample)
+        }
+    }
+    AbrStamps(StampImport.prepareBrushes(brushes), skipped)
+}
+
+private fun AbrPresetInfo.stampSource(name: String, sample: ImportedTip?): StampSource {
+    valid(isComputed == (sample == null))
+    val width = sample?.width ?: 512
+    val height = ((sample?.height ?: width) * brushRatio).roundToInt().coerceAtLeast(1)
+    val mask = if (sample == null) {
+        roundMask(width, height, hardness)
+    } else {
+        val scaled = resizeMask(sample.mask, width, sample.height, width, height)
+        if (!flipX && !flipY) scaled else ByteArray(scaled.size) { index ->
+            val x = if (flipX) width - 1 - index % width else index % width
+            val y = if (flipY) height - 1 - index / width else index / width
+            scaled[y * width + x]
+        }
+    }
+    supported(mask.any { it != 0.toByte() })
+    val tip = ImportedTip(name, width, height, mask, compatibleSpacing().toFloat().coerceIn(StudioStamps.SPACING), brushAngle)
+    val preset = StampPreset(
+        brushDiameter.toFloat(), toolOpacity.toFloat(), toolFlow.toFloat(),
+        if (pressureSize) minDiameterRatio.toFloat() else 1f,
+        if (pressureOpacity) opacityMin.toFloat() else 1f,
+        if (pressureFlow) flowMin.toFloat() else 1f,
+    )
+    return StampSource(tip, preset, scatter.toFloat().coerceIn(StudioStamps.SCATTER), scatterBothAxes)
+}
+
+/** Approximate the computed brush with a solid centre and a smooth falloff to a one-pixel edge. */
+private fun roundMask(width: Int, height: Int, hardness: Double): ByteArray {
+    val fade = maxOf(1.0 - hardness, 2.0 / minOf(width, height))
+    return ByteArray(width * height) { index ->
+        val x = (index % width + .5) * 2.0 / width - 1.0
+        val y = (index / width + .5) * 2.0 / height - 1.0
+        val distance = sqrt(x * x + y * y)
+        val coverage = ((1.0 - distance) / fade).coerceIn(0.0, 1.0)
+        (255 * coverage * coverage * (3.0 - 2.0 * coverage)).roundToInt().toByte()
+    }
+}

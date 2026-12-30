@@ -185,9 +185,8 @@ internal class StudioBrushLibrary(val state: StudioState) {
             order = order,
         ).assign(listOf(id), group)
         if (duplicate != null) {
-            state.presetEdits(duplicate)?.let { settings ->
-                library.edits[id] = settings.copy(preset = settings.preset.copy(filename = id))
-            }
+            val effective = state.presetEdits(duplicate) ?: library.importedDefaults[duplicate]
+            if (effective != null) library.edits[id] = effective.forCopy(id)
         }
         locate(id)
         library.select(id)
@@ -206,6 +205,7 @@ internal class StudioBrushLibrary(val state: StudioState) {
         // Leaving each tool snapshots its live values. Clear deleted records only after all tools have left.
         targets.forEach { id ->
             library.edits.remove(id)
+            library.importedDefaults.remove(id)
             library.clearPresetParameters(id)
         }
         library.favorites = library.favorites - targets

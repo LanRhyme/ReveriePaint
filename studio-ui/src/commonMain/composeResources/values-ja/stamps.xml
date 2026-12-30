@@ -3,7 +3,7 @@
     <string name="stamps_empty">カスタムブラシ先端はまだありません</string>
     <string name="stamps_builtin">標準のブラシ先端</string>
     <string name="stamps_import">ブラシ先端を読み込む…</string>
-    <string name="stamps_formats">PNG、JPEG、BMP、静止 WebP、GBR、ABR のサンプルに対応。先端の形状のみを読み込み、テクスチャと動的設定は除外します。</string>
+    <string name="stamps_formats">先端のみの場合は PNG、JPEG、BMP、静止 WebP、GBR、ABR から読み込めます。設定を残すには「ABR ブラシを読み込む」を選択してください。</string>
     <string name="stamps_export">GBR で書き出す…</string>
     <string name="stamps_grayscale">GBR にはグレースケールの先端と間隔を保存します。色、回転角度、散布設定は含まれません。</string>
     <string name="stamps_limit">上限の 64 個に達しました。先端を削除してから読み込んでください。</string>
@@ -17,4 +17,9 @@
     <string name="stamps_sample">先端のプレビュー</string>
     <string name="stamps_stroke">ストロークのプレビュー</string>
     <string name="stamps_done">完了</string>
+    <string name="abr_import_brushes">ABR ブラシを読み込む…</string>
+    <string name="abr_confirm_stamps">%1$d 個の ABR ファイルからカスタムブラシ先端に追加しますか？ 先端は最大 64 個まで保存できます。</string>
+    <string name="abr_stamp_result">カスタムブラシ先端に %1$d 本追加し、%2$d 本スキップしました。サイズ、不透明度、流量とその筆圧設定は近似値です。テクスチャ、デュアルブラシ、傾きは反映されません。</string>
+    <string name="abr_brush_result">%1$d 本を読み込み、うち %2$d 本を近似設定で再現しました。%3$d 本スキップしました。テクスチャ、デュアルブラシ、一部の動的設定が異なる場合があります。</string>
+    <string name="abr_unavailable">サンプルまたは円形のブラシを含む破損していない ABR ファイルを選択してください。指先や混合ブラシには未対応です。</string>
 </resources>

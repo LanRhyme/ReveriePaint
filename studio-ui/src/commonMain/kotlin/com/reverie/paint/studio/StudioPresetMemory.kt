@@ -16,6 +16,8 @@ data class StudioPresetParameters(val size: Float, val opacity: Float, val flow:
 
 internal fun StudioPresetSettings.parameters() = StudioPresetParameters(size, opacity, preset.flow)
 
+internal fun StudioPresetSettings.forCopy(id: String) = copy(preset = preset.copy(filename = id))
+
 internal fun StudioPresets.clearPresetParameters(id: String) {
     parameters.remove(StudioPresetKey(StudioTool.Brush, id))
     parameters.remove(StudioPresetKey(StudioTool.Eraser, id))
@@ -25,7 +27,7 @@ internal fun StudioPresets.clearPresetParameters(id: String) {
 // A portable copy can carry a different set of base values from its bundled source.
 private fun StudioPresets.baseParameters(defaults: StudioPresetSettings): StudioPresetParameters {
     val id = defaults.filename
-    val imported = if (id in catalog.copies) edits[id] else null
+    val imported = if (id in catalog.copies) edits[id] ?: importedDefaults[id] else null
     return (imported ?: defaults).parameters()
 }
 

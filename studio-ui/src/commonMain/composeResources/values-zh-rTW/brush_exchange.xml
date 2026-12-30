@@ -8,7 +8,7 @@
     <string name="brush_bundle_description">筆刷包說明（選填）</string>
     <string name="brush_bundle_exporting">正在打包筆刷…</string>
     <string name="brush_native_desktop_hint">儲存為 .revquill 筆刷包，桌面端可還原全部編輯與匯入的圖片。安卓端可讀取原筆刷以及防手震、流線和收尖設定</string>
-    <string name="brush_archive_unsupported">僅支援本機內建筆刷及相容的 .revquill 筆刷包，暫不支援外部自製或修改過的 KPP 檔案</string>
+    <string name="brush_archive_unsupported">支援內建筆刷、相容的 .revquill 筆刷包和 ABR 取樣筆及圓筆，暫不支援外部自製或修改過的 KPP 檔案。</string>
     <string name="brush_group_empty_export">當前筆刷組內沒有可匯出的筆刷</string>
     <string name="brush_export_single">匯出 %1$s</string>
     <string name="brush_native_hint">儲存為 .revquill 可保留防手震、快捷滑桿預設和其他 ReveriePaint 設定</string>

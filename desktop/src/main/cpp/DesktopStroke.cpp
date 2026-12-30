@@ -113,7 +113,8 @@ uint8_t DesktopRaster::tipAlpha(int x, int y, float distance, float pressure, co
         if (grain(grainX, grainY, unsigned(m_current.revision)) >= density) return 0;
     }
     const auto alpha = uint8_t(amount * std::sqrt(pressure) * 255.f + .5f);
-    return alpha && m_surface && m_surface->pressureTexture() ? pressureTextureAlpha(alpha, x, y, pressure) : alpha;
+    return alpha && m_surface && m_surface->pressureTexture()
+        ? pressureTextureAlpha(alpha, x, y, pressure, {m_brushFlow}) : alpha;
 }
 
 void DesktopRaster::cover(int x, int y, float distance, float pressure, const StrokeCopy *copy)
@@ -149,7 +150,7 @@ DirtyRect DesktopRaster::flowDab(int branch, double x, double y, float pressure)
             const float normal = dx * nx + dy * ny;
             const float distance = std::sqrt(dx * dx + dy * dy + skew * normal * normal);
             const auto dab = tipAlpha(col, row, distance, pressure, copy);
-            if (dab) coverage[col] = accumulateFlow(coverage[col], dab);
+            if (dab) coverage[col] = DabFlow{m_brushFlow}.accumulate(coverage[col], dab);
         }
     }
     return {left, top, right - left, bottom - top};
@@ -436,6 +437,7 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
                            const SampledTip &stamp, int64_t surfaceKey)
 {
     pixels = nullptr;
+    if (!stamp.response.valid()) return -1;
     if (action == ScratchOp::Clear) {
         m_scratch.reset();
         return 0;
@@ -469,7 +471,7 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
                 if (brush == ScratchStamp) {
                     return pad.beginStampStroke(x, y, pressure, ink, size, stamp.width, stamp.height,
                                                 stamp.mask, spacing, angle, false, nullptr, 0,
-                                                stamp.scatter, stamp.scatterBothAxes);
+                                                stamp.scatter, stamp.scatterBothAxes, stamp.response);
                 }
                 if (brush == -2) {
                     return pad.beginKritaStroke(x, y, pressure, ink, size, shape, ratio, hardness,

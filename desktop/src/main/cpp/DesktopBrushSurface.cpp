@@ -158,7 +158,7 @@ bool DesktopRaster::startSurfaceMask(float size)
     return true;
 }
 
-uint8_t DesktopRaster::pressureTextureAlpha(uint8_t alpha, int x, int y, float pressure)
+uint8_t DesktopRaster::pressureTextureAlpha(uint8_t alpha, int x, int y, float pressure, DabFlow flow)
 {
     const auto &s = *m_surface;
     const float factor = s.textureMinimum + (1.f - s.textureMinimum) * pressure;
@@ -170,10 +170,10 @@ uint8_t DesktopRaster::pressureTextureAlpha(uint8_t alpha, int x, int y, float p
     const int at = y * m_current.width + x;
     const int prior = m_coverage[at];
     const int depth = int(strength * 255 + .5f);
-    if (m_brushFlow == 1) {
+    if (flow.amount == 1) {
         if (alpha > prior) m_textureDepth[at] = uint8_t(depth);
     } else {
-        const int next = accumulateFlow(prior, alpha);
+        const int next = flow.accumulate(prior, alpha);
         if (next > prior) {
             m_textureDepth[at] = uint8_t((prior * m_textureDepth[at] + (next - prior) * depth + next / 2) / next);
         }

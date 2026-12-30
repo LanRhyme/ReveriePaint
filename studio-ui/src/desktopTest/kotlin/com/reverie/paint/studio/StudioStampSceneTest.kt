@@ -23,7 +23,7 @@ import top.reverienook.revo.ui.RevoTheme
 import kotlin.test.*
 
 class StudioStampSceneTest {
-    private class Library(width: Int = 1020, height: Int = 1150, count: Int = 2) : AutoCloseable {
+    private class Library(width: Int = 1020, height: Int = 1150, count: Int = 2, abr: Boolean = false) : AutoCloseable {
         val state = StudioState().apply {
             tip = BrushTip.Calligraphy
             diameter = 72f
@@ -37,11 +37,15 @@ class StudioStampSceneTest {
         }
         val library = state.stamps
         var imported = false
+        var brushes = false
         var exported: StudioStamp? = null
         private var time = 0L
         private val scene = ImageComposeScene(width, height, Density(1.5f)) {
             if (library.managing) {
-                StudioStampDialog(state, { library.managing = false }, { imported = true }, { exported = it })
+                StudioStampDialog(
+                    state, { library.managing = false }, { imported = true }, { exported = it },
+                    importPresets = if (abr) ({ brushes = true }) else null,
+                )
             } else StudioStampButton(state)
         }
 
@@ -242,6 +246,32 @@ class StudioStampSceneTest {
             panel.settleDialog()
             assertEquals(stamp, state.stamps.current)
             assertEquals(mask, state.rasterSurface)
+        }
+    }
+
+    @Test fun importingBrushSettingsIsDistinctFromImportingOnlyTheTipAndHonorsTheLimit() {
+        for (count in listOf(0, 3, StudioStamps.MAX_STAMPS)) {
+            Library(count = count, abr = true).use { ui ->
+                val preset = ui.control(Res.string.abr_import_brushes)
+                assertTrue(preset.boundsInRoot.height > 0)
+                if (count == StudioStamps.MAX_STAMPS) {
+                    assertTrue(SemanticsProperties.Disabled in preset.config)
+                    assertTrue(SemanticsProperties.Disabled in ui.control(Res.string.stamps_import).config)
+                } else {
+                    ui.click(preset)
+                    assertTrue(ui.brushes)
+                    assertFalse(ui.imported)
+                    ui.click(Res.string.stamps_import)
+                    assertTrue(ui.imported)
+                }
+            }
+        }
+        Library(480, 405, count = 0, abr = true).use { ui ->
+            ui.scrollToEnd()
+            val button = ui.control(Res.string.abr_import_brushes)
+            assertTrue(button.boundsInRoot.height > 0)
+            ui.click(button)
+            assertTrue(ui.brushes)
         }
     }
 

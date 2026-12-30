@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.reverie.paint.desktop.core.DesktopNativeLibrary
 import com.reverie.paint.desktop.files.*
+import com.reverie.paint.studio.BrushTransfer
 import com.reverie.paint.document.AbrSampleReader
 import com.reverie.paint.model.BrushPipe
 import com.reverie.paint.model.IMPORT_PATTERN_EDGE
@@ -103,16 +104,7 @@ internal class DesktopBrushAssetStore(
             val extension = source.extension.lowercase()
             if (extension !in extensions) fail(FileError.EXTENSION)
             when (extension) {
-                "abr" -> for (tip in readTips(source)) {
-                    // Store black with straight alpha so a fully opaque sample also produces full coverage.
-                    val image = BufferedImage(tip.width, tip.height, BufferedImage.TYPE_INT_ARGB)
-                    val row = IntArray(tip.width)
-                    for (y in 0 until tip.height) {
-                        for (x in row.indices) row[x] = tip.mask[y * tip.width + x].toInt() shl 24
-                        image.setRGB(0, y, tip.width, 1, row, 0, tip.width)
-                    }
-                    add(tip.name, "png", normalize(image))
-                }
+                "abr" -> for (tip in readTips(source)) add(tip.name, "png", normalizedTip(tip))
                 "gih" -> {
                     checkFileSize(source)
                     if (source.length() > MAX_BRUSH_PIPE_BYTES) fail(FileError.LIMIT)
@@ -231,6 +223,34 @@ internal class DesktopBrushAssetStore(
         val stream = DesktopNativeLibrary::class.java.getResourceAsStream("/krita/brushes/$name")
             ?: fail(FileError.DAMAGED)
         return checkedPipe(stream.use { it.readNBytes(MAX_BRUSH_PIPE_BYTES + 1) })
+    }
+
+    /** Map by ABR UUID before deduplication. Two samples may share one content-addressed resource. */
+    fun installPresetTips(tips: Map<String, ImportedTip>, build: (Map<String, String>) -> BrushTransfer): BrushTransfer {
+        check(!pattern)
+        if (tips.isEmpty()) return build(emptyMap())
+        if (tips.size > AbrSampleReader.MAX_TIPS) fail(FileError.LIMIT)
+        var retained = 0L
+        val pending = tips.mapValues { (_, tip) ->
+            val bytes = normalizedTip(tip)
+            retained += bytes.size
+            if (retained > MAX_BATCH_BYTES) fail(FileError.LIMIT)
+            PendingImage(tip.name, "png", bytes)
+        }
+        val transfer = build(pending.mapValues { (_, image) -> prefix + hash(image.bytes) + ".png" })
+        val installed = publish(pending.values.toList())
+        return transfer.copy(tips = installed.associate { it.filename to it.label })
+    }
+
+    private fun normalizedTip(tip: ImportedTip): ByteArray {
+        // Black with straight alpha keeps fully opaque samples at full coverage.
+        val image = BufferedImage(tip.width, tip.height, BufferedImage.TYPE_INT_ARGB)
+        val row = IntArray(tip.width)
+        for (y in 0 until tip.height) {
+            for (x in row.indices) row[x] = tip.mask[y * tip.width + x].toInt() shl 24
+            image.setRGB(0, y, tip.width, 1, row, 0, tip.width)
+        }
+        return normalize(image)
     }
 
     private fun normalize(image: BufferedImage): ByteArray {

@@ -3,7 +3,7 @@
     <string name="stamps_empty">No custom tips yet</string>
     <string name="stamps_builtin">Built-in tip</string>
     <string name="stamps_import">Import tips…</string>
-    <string name="stamps_formats">Import PNG, JPEG, BMP, static WebP, GBR or ABR samples. Textures and brush dynamics are omitted.</string>
+    <string name="stamps_formats">Use Import tip for PNG, JPEG, BMP, static WebP, GBR and ABR shapes. Use Import ABR brushes to keep brush settings.</string>
     <string name="stamps_export">Export GBR…</string>
     <string name="stamps_grayscale">GBR saves the grayscale tip and spacing. Color, rotation and scatter are omitted.</string>
     <string name="stamps_limit">All 64 slots are in use. Delete a tip to import another.</string>
@@ -17,4 +17,9 @@
     <string name="stamps_sample">Tip preview</string>
     <string name="stamps_stroke">Stroke preview</string>
     <string name="stamps_done">Done</string>
+    <string name="abr_import_brushes">Import ABR brushes…</string>
+    <string name="abr_confirm_stamps">Import brushes from %1$d ABR files into Custom tips? This library can hold up to 64 tips.</string>
+    <string name="abr_stamp_result">Added %1$d brushes to Custom tips. Skipped %2$d. Size, opacity, flow and their pressure controls are approximations. Textures, dual tips and tilt are omitted.</string>
+    <string name="abr_brush_result">Imported %1$d brushes, including %2$d approximations. Skipped %3$d. Textures, dual tips and some dynamics may differ.</string>
+    <string name="abr_unavailable">Choose an undamaged ABR file with sampled or round brushes. Smudge and mixer brushes are unsupported.</string>
 </resources>

@@ -15,6 +15,7 @@ import com.reverie.paint.model.inferBrushGroup
 import com.reverie.paint.studio.BrushBundleDetails
 import com.reverie.paint.studio.BrushTransfer
 import com.reverie.paint.studio.PortableBrush
+import com.reverie.paint.studio.StudioPresetSettings
 import com.reverie.paint.studio.brushResources
 import java.io.File
 import java.io.InputStream
@@ -24,12 +25,19 @@ import java.util.zip.ZipInputStream
 import org.json.JSONObject
 
 /** Never extract arbitrary ZIP entries. External preset bytes are used solely to match a bundled asset. */
-internal class DesktopBrushExchange(private val assets: DesktopBrushAssets) {
-    private val factory get() = DesktopNativeLibrary.presets
+internal class DesktopBrushExchange(
+    private val assets: DesktopBrushAssets,
+    // The native catalog can be populated after creation of the home screen.
+    private val presetNames: () -> List<String> = { DesktopNativeLibrary.presets },
+    private val openPreset: (String) -> InputStream? = { name ->
+        DesktopNativeLibrary::class.java.getResourceAsStream("/krita/paintoppresets/$name")
+    },
+) {
+    private val factory get() = presetNames()
 
     private fun bundled(filename: String): ByteArray {
         supported(filename in factory)
-        val stream = javaClass.getResourceAsStream("/krita/paintoppresets/$filename") ?: fail(FileError.FEATURES)
+        val stream = openPreset(filename) ?: fail(FileError.FEATURES)
         return stream.use { it.bounded(MAX_PRESET_BYTES) }
     }
 
@@ -63,7 +71,7 @@ internal class DesktopBrushExchange(private val assets: DesktopBrushAssets) {
             val path = "paintoppresets/$name"
             if (suffix == "myb") {
                 val icon = source.removeSuffix(".myb") + "_prev.png"
-                javaClass.getResourceAsStream("/krita/paintoppresets/$icon")?.use {
+                openPreset(icon)?.use {
                     val preview = it.bounded(MAX_PRESET_BYTES)
                     total += preview.size
                     if (total > MAX_CONTENT) fail(FileError.LIMIT)
@@ -88,10 +96,10 @@ internal class DesktopBrushExchange(private val assets: DesktopBrushAssets) {
                 }
             }
             val labels = JSONObject()
-            brush.settings?.let { edits ->
+            fun storeSettings(key: String, edits: StudioPresetSettings) {
                 val record = DesktopBrushRecord.encode(edits)
                 valid(DesktopBrushRecord.decode(source, record) != null)
-                local.put("settings", record)
+                local.put(key, record)
                 for (ref in edits.preset.dynamics.brushResources()) {
                     if (ref.isBundled()) continue
                     val filename = ref.substringAfter('/')
@@ -105,6 +113,12 @@ internal class DesktopBrushExchange(private val assets: DesktopBrushAssets) {
                         data
                     }
                 }
+            }
+            // Keep the effective settings readable in earlier builds. Only changed copies need a second record.
+            val current = brush.settings ?: brush.importedDefaults
+            current?.let { storeSettings("settings", it) }
+            brush.importedDefaults?.let {
+                if (it == current) local.put("reset_to_settings", true) else storeSettings("imported_defaults", it)
             }
             local.put("labels", labels)
             settings.put(path, entry.toBrushJson().put("desktop", local))
@@ -132,8 +146,13 @@ internal class DesktopBrushExchange(private val assets: DesktopBrushAssets) {
 
     fun read(file: File, capacity: Int): BrushTransfer = fileIO(FileError.DAMAGED) {
         checkFileSize(file)
-        if (file.length() > MAX_FILE || capacity <= 0) fail(FileError.LIMIT)
+        if (capacity <= 0) fail(FileError.LIMIT)
         val extension = file.extension.lowercase()
+        if (extension == "abr") {
+            supported(ABR_FACTORY_PRESET in factory)
+            return@fileIO readAbrBrushes(file, capacity, assets.tips)
+        }
+        if (file.length() > MAX_FILE) fail(FileError.LIMIT)
         val content = when (extension) {
             "kpp", "myb" -> mapOf(
                 "paintoppresets/${file.name}" to file.inputStream().use { it.bounded(MAX_PRESET_BYTES) },
@@ -166,25 +185,31 @@ internal class DesktopBrushExchange(private val assets: DesktopBrushAssets) {
             val base = if (local == null) controls else {
                 local.optJSONObject("base")?.let(::readBrushInput)
             }
-            val metadata = credits?.optJSONObject(path)?.let(::readBrushCredits)
-                ?: BrushCredits("Krita", "1.0", "", true)
-            val overrides = if (local != null && local.has("settings")) {
-                val edits = DesktopBrushRecord.decode(source, local.getString("settings")) ?: fail(FileError.DAMAGED)
+            fun readSettings(key: String): StudioPresetSettings? {
+                if (local == null || !local.has(key)) return null
+                val edits = DesktopBrushRecord.decode(source, local.getString(key)) ?: fail(FileError.DAMAGED)
                 for (ref in edits.preset.dynamics.brushResources()) {
                     if (ref.isBundled()) continue
                     val label = local.getJSONObject("labels").getString(ref)
                     valid(label.length in 1..48 && label.none { it.isISOControl() || it == '/' || it == '\\' })
                     labels[ref] = label
                 }
-                edits
-            } else null
+                return edits
+            }
+            val overrides = readSettings("settings")
+            val imported = if (local?.has("reset_to_settings") == true) {
+                valid(local.get("reset_to_settings") == true && !local.has("imported_defaults"))
+                overrides ?: fail(FileError.DAMAGED)
+            } else readSettings("imported_defaults")
+            val metadata = credits?.optJSONObject(path)?.let(::readBrushCredits)
+                ?: if (imported == null) BrushCredits("Krita", "1.0", "", true) else null
             val icon = if (local?.has("icon") == true) local.getString("icon") else null
             valid(icon == null || BrushCatalog.validIcon(icon))
             val limits = if (local?.has("size_limits") == true) {
                 local.getJSONArray("size_limits").brushSizeLimits().also { valid(it == controls?.limits) }
             } else null
             val slots = controls?.slotOverride(base)
-            PortableBrush(BrushCopy(name, source, base, metadata), overrides, group, icon, limits, slots)
+            PortableBrush(BrushCopy(name, source, base, metadata), overrides, group, icon, limits, slots, imported)
         }
         // Decode and verify every referenced image and pipe before installing any brush or resource.
         val icons = brushes.mapNotNull { it.icon }.distinct().map { id ->

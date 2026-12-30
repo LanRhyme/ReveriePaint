@@ -550,13 +550,12 @@ internal class DesktopSession(
         state.rememberPresetEdits()
         val erasing = state.eraserActive
         val smudge = state.smudgeActive
-        val saved = state.presets.edits[filename]
-        val catalog = state.presets.catalog
+        val presets = DesktopPresetSnapshot(state.presets)
+        val catalog = presets.catalog
+        val patterns = state.presets.customPatterns.keys
+        val tips = state.presets.customMaskTips.keys
         submit(true) {
-            val result = loadDesktopPreset(
-                filename, saved?.preset, state.presets.customPatterns.keys, state.presets.customMaskTips.keys,
-                source = catalog.source(filename), base = catalog.copies[filename]?.input,
-            )
+            val result = presets.load(filename, patterns, tips)
             loadedPreset = result?.preset?.filename
             if (result != null) {
                 appliedDynamics = null
@@ -610,37 +609,25 @@ internal class DesktopSession(
         tipMask(id).also { if (it == null) error = SessionError(Res.string.tip_missing) }
     }) { fail(it, false) }
 
-    private fun prepareLibrary() {
+    private fun prepareLibrary(presets: DesktopPresetSnapshot) {
         if (libraryReady) return
         val krita = Core.hasKritaBrushes()
         val layerModes = Core.BLEND_MODES.map { checkNotNull(LayerMode.fromId(it)) }
         val names = Core.presetNames
-        val saved = state.presets.active
+        val saved = presets.active
         val patterns = brushAssets?.fillPatterns?.restore().orEmpty()
         val tips = brushAssets?.tips?.restore().orEmpty()
         val first = if (initialBrushPending && krita && saved == null && state.stamps.selectedId == null) {
             loadInitialBrush(names)
         } else null
-        val restored = saved?.let {
-            loadDesktopPreset(
-                it.filename, it, patterns.keys, tips.keys, source = state.presets.catalog.source(it.filename),
-                base = state.presets.catalog.copies[it.filename]?.input,
-            )
-        }
+        val restored = saved?.let { presets.load(it.filename, patterns.keys, tips.keys, it) }
         // A pen tail can start erasing without selecting the toolbar eraser first.
-        val eraser = if (krita) state.preferredEraserPreset(names)?.let { id ->
-            loadDesktopPreset(
-                id, state.presets.edits[id]?.preset, patterns.keys, tips.keys,
-                source = state.presets.catalog.source(id), base = state.presets.catalog.copies[id]?.input,
-            )
+        val eraser = if (krita) {
+            state.preferredEraserPreset(names)?.let { presets.load(it, patterns.keys, tips.keys) }
         } else null
         val smudge = if (krita && state.smudgeActive) {
-            state.preferredSmudgePreset(names)?.let { id ->
-                loadDesktopPreset(
-                    id, state.presets.edits[id]?.preset, patterns.keys, tips.keys,
-                    source = state.presets.catalog.source(id), base = state.presets.catalog.copies[id]?.input,
-                )?.takeIf { it.preset.dynamics.smudgeActive }
-            }
+            state.preferredSmudgePreset(names)?.let { presets.load(it, patterns.keys, tips.keys) }
+                ?.takeIf { it.preset.dynamics.smudgeActive }
         } else null
         loadedPreset = if (state.smudgeActive) smudge?.preset?.filename else eraser?.preset?.filename
         appliedDynamics = null
@@ -746,15 +733,16 @@ internal class DesktopSession(
     }
 
     private fun refresh(
-        reset: Boolean = false, stroke: Boolean = false, strokeTargets: Set<Int> = emptySet(),
+        opening: DesktopPresetSnapshot? = null, stroke: Boolean = false, strokeTargets: Set<Int> = emptySet(),
         recording: TimelineAudioImport? = null,
         done: (DocumentInfo) -> Unit = {},
     ) {
-        if (reset) {
+        val reset = opening != null
+        if (opening != null) {
             Core.setUndoLimit(state.maxUndoSteps)
             check(Core.setAutoKeyframes(!state.animation.manualKeyframes))
             autoSave.reset()
-            prepareLibrary()
+            prepareLibrary(opening)
         }
         val info = stats.syncComps(Core.info(), workerDocument.takeUnless { reset })
         if (!reset && info.revision != workerRevision) {
@@ -949,11 +937,16 @@ internal class DesktopSession(
         }
     }
 
+    private fun submitCanvas(loading: PendingCanvas, block: (DesktopPresetSnapshot) -> Unit) {
+        val presets = DesktopPresetSnapshot(state.presets)
+        submit(true, leave = true, loading = loading) { block(presets) }
+    }
+
     fun create(
         width: Int, height: Int, transparent: Boolean = false, dpi: Int = 300,
         pigmentMixing: Boolean = false, entrance: CanvasEntrance = CanvasEntrance.QuickCreate,
         animation: Boolean = false, done: () -> Unit = {},
-    ) = submit(true, leave = true, loading = PendingCanvas(entrance)) {
+    ) = submitCanvas(PendingCanvas(entrance)) { presets ->
         val metadata = RasterMetadata(dpi = dpi, pigmentMixing = pigmentMixing.takeIf { it })
         check(Core.newDocument(width, height, if (transparent) 0 else -1, "$layerLabel 1", backgroundLabel))
         if (pigmentMixing) check(Core.setPigmentMixing(true))
@@ -974,7 +967,7 @@ internal class DesktopSession(
         stats.load(metadata, revision)
         savedVersion = stats.version(revision)
         creationStats?.recordCanvas()
-        refresh(reset = true) {
+        refresh(opening = presets) {
             pendingCanvas = null
             canvasEntrance = entrance
             recovered = false
@@ -987,18 +980,18 @@ internal class DesktopSession(
 
     /** Reload this artwork in place. The original on disk is only changed by an explicit save. */
     fun restoreSnapshot(snapshot: FileVersion, done: () -> Unit) =
-        submit(true, leave = true, loading = PendingCanvas(CanvasEntrance.DirectOpen)) {
+        submitCanvas(PendingCanvas(CanvasEntrance.DirectOpen)) { presets ->
             recovery.requireSnapshot(snapshot)
             val loaded = runTimelineTask { task ->
                 openForDisplay(snapshot, task, recovery = true)
-            } ?: return@submit
+            } ?: return@submitCanvas
             val metadata = (loaded as? OpenedDocument)?.metadata ?: throw FileFailure(FileError.RECOVERY, null)
             val revision = Core.info().revision
             stats.load(metadata, revision)
             savedVersion = null
             // When rolling back, the next autosave should make this version the startup candidate.
             checkpointVersion = stats.version(revision).takeIf { recovery.snapshots().firstOrNull() === snapshot }
-            refresh(reset = true) {
+            refresh(opening = presets) {
                 canvasEntrance = CanvasEntrance.DirectOpen
                 pendingCanvas = null
                 state.busy = false
@@ -1011,11 +1004,11 @@ internal class DesktopSession(
         imagePigmentMixing: Boolean = false, gallery: CanvasCard? = null,
         expected: FileVersion? = null, onTimeline: ((TimelineSource) -> Unit)? = null,
         editCopy: TimelineSource? = null, done: () -> Unit = {},
-    ) = submit(true, leave = true, loading = when {
+    ) = submitCanvas(when {
         asTemplate -> PendingCanvas(CanvasEntrance.Import)
         restore || gallery == null -> PendingCanvas(CanvasEntrance.DirectOpen)
         else -> PendingCanvas(CanvasEntrance.Document, gallery.openedAt, gallery.focus)
-    }) {
+    }) { presets ->
         require(!restore || !asTemplate)
         val beforeOpen = FileVersion.observe(file, expected)
         if (restore) {
@@ -1023,7 +1016,7 @@ internal class DesktopSession(
         }
         val independent = restore || asTemplate
         val opened = if (!asTemplate && file.extension.equals("revp", true)) {
-            runTimelineTask { task -> openForDisplay(beforeOpen, task, editCopy, restore) } ?: return@submit
+            runTimelineTask { task -> openForDisplay(beforeOpen, task, editCopy, restore) } ?: return@submitCanvas
         } else DocumentFiles.load(file)
         val (writable, metadata, importedClonePixels) = when (opened) {
             is TimelineSource -> {
@@ -1034,7 +1027,7 @@ internal class DesktopSession(
                     rememberFile(file)
                     onTimeline(opened)
                 }
-                return@submit
+                return@submitCanvas
             }
             is OpenedDocument -> opened
         }
@@ -1053,7 +1046,7 @@ internal class DesktopSession(
         stats.load(initial, revision)
         if (asTemplate) creationStats?.recordCanvas()
         savedVersion = if (independent) null else stats.version(revision)
-        refresh(reset = true) {
+        refresh(opening = presets) {
             canvasEntrance = checkNotNull(pendingCanvas).entrance
             pendingCanvas = null
             if (!independent) canvasCard = gallery
@@ -2912,6 +2905,7 @@ internal class DesktopSession(
             x, y, pressure, ink, size, tip.width, tip.height, mask, tip.spacing, tip.angle,
             tool == StudioTool.Eraser, copies, surfaces.prepare(surface, secondary),
             tip.scatter, tip.scatterBothAxes,
+            tip.preset?.sizeMinimum ?: -1f, tip.preset?.opacityMinimum ?: -1f, tip.preset?.flowMinimum ?: -1f,
         )
 
         fun liquify(

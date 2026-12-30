@@ -5,6 +5,8 @@ import androidx.compose.ui.graphics.toPixelMap
 import com.reverie.paint.desktop.files.ImportedTip
 import com.reverie.paint.desktop.files.readTips
 import com.reverie.paint.desktop.files.writeTip
+import com.reverie.paint.studio.StampPreset
+import com.reverie.paint.studio.chooseStamp
 import com.reverie.paint.studio.StudioStamps
 import com.reverie.paint.studio.StudioState
 import java.awt.image.BufferedImage
@@ -146,6 +148,133 @@ class DesktopStampStoreTest {
             it.writeInt(CRC32().apply { update(bytes.toByteArray()) }.value.toInt())
         }
         return bytes.toByteArray()
+    }
+
+    @Test fun finishedImportSurvivesAnInterruptedSessionBeforeTheNextPreferencesSave() {
+        val file = home.resolve("Ink.abr").apply { writeBytes(DesktopAbrFixture.guiProof()) }
+        val incoming = readAbrStamps(listOf(file), emptyList())
+        val nested = home.resolve("new-profile")
+        val store = DesktopStampStore(nested)
+        val library = StudioStamps()
+        val publish = assertNotNull(store.commitImport(library.items, incoming.batch))
+        assertTrue(library.items.isEmpty())
+        val beforePublish = DesktopStampStore(nested)
+        val fresh = StudioStamps().also { beforePublish.restore(it) }
+        assertEquals(3, fresh.items.size)
+        publish(library)
+        assertEquals("Slanted Ink", library.current?.name)
+        assertEquals(library.items.map { it.id }, fresh.items.map { it.id })
+        for (brush in library.items) {
+            val saved = fresh.items.single { it.id == brush.id }
+            assertEquals(brush.preset, saved.preset)
+            assertContentEquals(store.mask(brush.id), beforePublish.mask(brush.id))
+        }
+    }
+
+    @Test fun aRejectedOrLockedBatchCannotUpdateTheOpenLibraryOrReplaceTheSavedOne() {
+        val store = DesktopStampStore(home)
+        val library = StudioStamps()
+        val batch = StampImport.prepare(listOf(tip))
+        assertNotNull(store.commitImport(library.items, batch)).invoke(library)
+        val item = library.current
+        val disk = file.readBytes()
+        val next = StampImport.prepare(listOf(tip.copy(name = "Extra")))
+        withLibraryLock(home.resolve("tips.lock")) {
+            assertFailsWith<IOException> { store.commitImport(library.items, next) }
+        }
+        assertNull(store.commitImport(library.items, batch)) // duplicate IDs
+        assertEquals(item, library.current)
+        assertNull(store.mask(next.entries.single().id))
+        assertContentEquals(disk, file.readBytes())
+        file.writeBytes(byteArrayOf(1, 2, 3))
+        assertFailsWith<IOException> { store.commitImport(library.items, next) }
+        assertContentEquals(byteArrayOf(1, 2, 3), file.readBytes())
+        assertEquals(item, library.current)
+    }
+
+    @Test fun importKeepsConcurrentAdditionsAndUnpublishedLocalEdits() {
+        val left = DesktopStampStore(home)
+        val right = DesktopStampStore(home)
+        val a = StudioStamps()
+        val b = StudioStamps()
+        fun insert(store: DesktopStampStore, state: StudioStamps, name: String) {
+            val batch = StampImport.prepare(listOf(tip.copy(name = name)))
+            assertNotNull(store.commitImport(state.items, batch)).invoke(state)
+            assertEquals(name, state.current?.name)
+        }
+        insert(left, a, "First")
+        right.restore(b)
+        a.restore(a.items.map { it.copy(angle = 87f) }, a.selectedId)
+        insert(right, b, "Second")
+        insert(left, a, "Third")
+        assertEquals(listOf("First", "Second", "Third"), a.items.map { it.name })
+        assertEquals(87f, a.items.first().angle)
+        assertTrue(a.items.all { left.mask(it.id)?.contentEquals(mask) == true })
+        val fresh = StudioStamps().also { DesktopStampStore(home).restore(it) }
+        assertEquals(a.items.map { it.angle }, fresh.items.map { it.angle })
+    }
+
+    @Test fun importedDefaultsSurviveRestartWithoutOverwritingLiveEditsUntilExplicitSelection() {
+        val preset = StampPreset(61f, .8f, .5f, .1f, .2f, 1f)
+        val prefs = DesktopPreferences(home)
+        val state = StudioState()
+        val entries = StampImport.prepareBrushes(
+            listOf(StampSource(tip, preset, .6f, false), StampSource(tip.copy(name = "Plain"))),
+        )
+        assertTrue(prefs.stampStore.install(state.stamps, entries))
+        val id = assertNotNull(state.stamps.selectedId)
+        state.chooseStamp(id)
+        assertEquals(61f, state.requestedBrushDiameter)
+        assertEquals(.8f, state.brushOpacity)
+        assertEquals(.5f, state.portableBrushFlow)
+        state.restoreBrushDiameter(115f)
+        state.brushOpacity = .35f
+        state.portableBrushFlow = .2f
+        prefs.save(state)
+        assertEquals(3, file.readBytes()[3].toInt())
+        val restored = DesktopPreferences(home)
+        val next = StudioState().also { restored.restore(it) }
+        val selected = assertNotNull(next.stamps.current)
+        assertEquals(preset, selected.preset)
+        assertEquals(.6f, selected.scatter)
+        assertFalse(selected.scatterBothAxes)
+        assertContentEquals(mask, restored.stampStore.mask(id))
+        assertNull(next.stamps.items.last().preset)
+        assertEquals(115f, next.requestedBrushDiameter)
+        assertEquals(.35f, next.brushOpacity)
+        assertEquals(.2f, next.portableBrushFlow)
+        next.chooseStamp(next.stamps.items.last().id)
+        assertEquals(115f, next.requestedBrushDiameter)
+        next.chooseStamp(id)
+        assertEquals(61f, next.requestedBrushDiameter)
+        assertEquals(.8f, next.brushOpacity)
+        assertEquals(.5f, next.portableBrushFlow)
+        next.stamps.restore(listOf(next.stamps.items.last()), null)
+        restored.save(next)
+        assertEquals(1, file.readBytes()[3].toInt())
+    }
+
+    @Test fun badFlagsAndInvalidPressureNeverReplaceAnExistingLibraryEvenWithAValidChecksum() {
+        fun recordV3(flag: Int, floor: Float) = ByteArrayOutputStream().also { output ->
+            val original = record(.15f).dropLast(mask.size + 4).toByteArray()
+            original[3] = 3
+            DataOutputStream(output).use { stream ->
+                stream.write(original)
+                stream.writeByte(flag)
+                listOf(20f, .3f, 1f, .2f, .5f, floor).forEach(stream::writeFloat)
+                stream.write(mask)
+                stream.writeInt(CRC32().apply { update(output.toByteArray()) }.value.toInt())
+            }
+        }.toByteArray()
+        for (broken in listOf(recordV3(2, 1f), recordV3(1, Float.NaN), recordV3(1, -1f), recordV3(1, 1.1f))) {
+            file.writeBytes(broken)
+            val store = DesktopStampStore(home)
+            val library = StudioStamps().also { store.restore(it) }
+            assertTrue(library.items.isEmpty())
+            assertTrue(store.install(library, StampImport.prepare(listOf(tip))))
+            assertFailsWith<IOException> { store.save(library) }
+            assertContentEquals(broken, file.readBytes())
+        }
     }
 
     @Test fun legacyDefaultsStayReadableAndAnAxisOnlyChangeSurvivesRestart() {

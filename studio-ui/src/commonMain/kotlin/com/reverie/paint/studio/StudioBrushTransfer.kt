@@ -17,12 +17,16 @@ data class PortableBrush(
     val icon: String? = null,
     val limits: BrushSizeLimits? = null,
     val slotOverride: BrushSliderSlots? = null,
+    /** Imported ABR presets have a reset target distinct from the bundled paintop. */
+    val importedDefaults: StudioPresetSettings? = null,
 )
 
 data class BrushTransfer(
     val brushes: List<PortableBrush>,
     val tips: Map<String, String> = emptyMap(),
     val patterns: Map<String, String> = emptyMap(),
+    val approximate: Int = 0,
+    val skipped: Int = 0,
 )
 
 data class BrushBundleDetails(
@@ -54,9 +58,10 @@ internal fun StudioBrushLibrary.export(ids: Collection<String>, title: String, s
             catalog.displayName(id), id, credits = factoryBrushCredits,
         )
         val group = catalog.group(id)
+        val defaults = library.importedDefaults[id]
         PortableBrush(
-            item, state.presetEdits(id), catalog.folders[group] ?: group, catalog.icons[id], catalog.sizeLimits[id],
-            catalog.slotOverrides[id],
+            item, state.presetEdits(id) ?: defaults, catalog.folders[group] ?: group, catalog.icons[id],
+            catalog.sizeLimits[id], catalog.slotOverrides[id], defaults,
         )
     }
     val transfer = BrushTransfer(records, library.customMaskTips, library.customPatterns)
@@ -85,10 +90,11 @@ private fun StudioBrushLibrary.receive(
     val copies = linkedMapOf<String, BrushCopy>()
     val assignments = mutableMapOf<String, String>()
     val edits = mutableMapOf<String, StudioPresetSettings>()
+    val imported = mutableMapOf<String, StudioPresetSettings>()
     val icons = mutableMapOf<String, String>()
     val limits = mutableMapOf<String, BrushSizeLimits>()
     val overrides = mutableMapOf<String, BrushSliderSlots>()
-    for ((item, settings, group, icon, bounds, slots) in transfer.brushes) {
+    for ((item, settings, group, icon, bounds, slots, defaults) in transfer.brushes) {
         if (item.source !in factoryNames || !BrushCatalog.validName(item.name) || !BrushCatalog.validName(group)) {
             return false
         }
@@ -117,16 +123,20 @@ private fun StudioBrushLibrary.receive(
         if (slots != null) overrides[id] = slots
         copies[id] = item.copy(name = name)
         assignments[id] = destination
-        if (settings != null) edits[id] = settings.copy(preset = settings.preset.copy(filename = id))
+        if (defaults != null) imported[id] = defaults.forCopy(id)
+        settings?.forCopy(id)?.takeUnless { it == imported[id] }?.let { edits[id] = it }
     }
-    library.customMaskTips = library.customMaskTips + transfer.tips
-    library.customPatterns = library.customPatterns + transfer.patterns
-    library.edits.putAll(edits)
-    library.catalog = catalog.copy(
+    val next = catalog.copy(
         copies = catalog.copies + copies, folders = folders, assignments = catalog.assignments + assignments,
         order = entries + copies.keys, icons = catalog.icons + icons, sizeLimits = catalog.sizeLimits + limits,
         slotOverrides = catalog.slotOverrides + overrides,
     )
+    if (imported.isNotEmpty() && library.acceptsImportedBrushes?.invoke(next, edits, imported) == false) return false
+    library.customMaskTips = library.customMaskTips + transfer.tips
+    library.customPatterns = library.customPatterns + transfer.patterns
+    library.importedDefaults.putAll(imported)
+    library.edits.putAll(edits)
+    library.catalog = next
     if (activate) {
         val first = copies.keys.first()
         locate(first)

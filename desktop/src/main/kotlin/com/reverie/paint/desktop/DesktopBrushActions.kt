@@ -7,7 +7,7 @@ import com.reverie.paint.model.ReverieBrushManifest
 import com.reverie.paint.studio.resources.*
 import java.awt.EventQueue
 
-internal val brushImportFormats = listOf(ReverieBrushManifest.EXT, "bundle", "zip", "kpp", "myb")
+internal val brushImportFormats = listOf(ReverieBrushManifest.EXT, "bundle", "zip", "kpp", "myb", "abr")
 
 internal fun DesktopController.installBrushExchange() {
     val exchange = DesktopBrushExchange(prefs.brushAssets)
@@ -28,7 +28,10 @@ internal fun DesktopController.installBrushExchange() {
         ) { batch ->
             // A successful import selects its first preset, after the transfer has released the busy flag.
             EventQueue.invokeLater {
-                if (library.importBrushes != null && !receive(batch)) {
+                if (library.importBrushes == null) return@invokeLater
+                if (receive(batch)) {
+                    reportBrushImport(batch)
+                } else {
                     session.error = SessionError(
                         Res.string.file_error, description = Res.string.brush_archive_unsupported,
                     )

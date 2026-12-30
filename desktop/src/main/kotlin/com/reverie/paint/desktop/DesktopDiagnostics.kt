@@ -16,7 +16,7 @@ import java.awt.datatransfer.StringSelection
 import java.time.Instant
 
 // The home page can show credits before the first document has opened the native library.
-private val bundledKrita by lazy {
+internal val bundledKrita by lazy {
     DesktopController::class.java.getResource("/krita/krita-libraries.txt") != null
 }
 

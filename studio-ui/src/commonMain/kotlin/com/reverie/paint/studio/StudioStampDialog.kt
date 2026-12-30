@@ -66,6 +66,7 @@ fun StudioStampDialog(
     dismiss: () -> Unit,
     importFile: () -> Unit,
     exportFile: (StudioStamp) -> Unit,
+    importPresets: (() -> Unit)? = null,
 ) {
     val library = state.stamps
     val stamp = library.current
@@ -118,7 +119,7 @@ fun StudioStampDialog(
             Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(scroll).padding(top = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            StampLibrary(state, grid, importFile)
+            StampLibrary(state, grid, importFile, importPresets)
             if (stamp != null) {
                 RevoDivider()
                 StampSettings(library, stamp, { page = it }) { exportFile(stamp) }
@@ -130,20 +131,32 @@ fun StudioStampDialog(
 private fun Float.display(): String = ((this * 100).roundToInt() / 100f).toString().removeSuffix(".0")
 
 @Composable
-private fun StampLibrary(state: StudioState, grid: LazyGridState, importFile: () -> Unit) {
+private fun StampLibrary(
+    state: StudioState, grid: LazyGridState, importFile: () -> Unit, importPresets: (() -> Unit)?,
+) {
     val library = state.stamps
     val full = library.items.size >= StudioStamps.MAX_STAMPS
     val hint = stringResource(Res.string.stamps_formats)
     @Composable
     fun Import() {
-        RevoTextButton(importFile, primary = library.items.isEmpty(), enabled = !full && !state.busy) {
+        RevoTextButton(importFile, primary = library.items.isEmpty() && importPresets == null, enabled = !full && !state.busy) {
             Text(stringResource(Res.string.stamps_import), fontSize = 13.sp)
+        }
+        if (importPresets != null) {
+            RevoTextButton(importPresets, primary = library.items.isEmpty(), enabled = !full && !state.busy) {
+                Text(stringResource(Res.string.abr_import_brushes), fontSize = 13.sp)
+            }
         }
     }
     if (library.items.isEmpty()) {
         RevoEmptyState(
             stringResource(Res.string.stamps_empty), description = hint,
-            icon = { Icon(Icons.Rounded.Brush, null) }, action = { Import() },
+            icon = { Icon(Icons.Rounded.Brush, null) },
+            action = {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    Import()
+                }
+            },
         )
         return
     }

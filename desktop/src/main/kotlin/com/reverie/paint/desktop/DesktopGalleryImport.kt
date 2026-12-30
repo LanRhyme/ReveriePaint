@@ -20,6 +20,7 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
 import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
@@ -145,12 +146,27 @@ internal fun galleryImporter(
     // Mixed drops validate the documents first. Never stack the brush prompt on an import report.
     if (brushes.isNotEmpty() && pending == null && report == null && controller.canImportGallery) {
         val request = brushes
-        DroppedBrushDialog(
-            request, controller.state.presets.catalog, dismiss = { brushes = emptyList() },
-        ) { group, message ->
-            if (request === brushes && controller.canImportGallery) {
-                brushes = emptyList()
-                controller.importDroppedBrushes(request, group) { notify(message) }
+        if (!bundledKrita && request.all { it.extension.equals("abr", true) }) {
+            val importTitle = stringResource(Res.string.abr_import_brushes)
+            RevoConfirmDialog(
+                importTitle, stringResource(Res.string.abr_confirm_stamps, request.size),
+                stringResource(Res.string.confirm), stringResource(Res.string.cancel),
+                onConfirm = {
+                    if (request === brushes && controller.canImportGallery) {
+                        brushes = emptyList()
+                        controller.importAbrStamps(importTitle, request)
+                    }
+                },
+                onDismissRequest = { brushes = emptyList() },
+            )
+        } else {
+            DroppedBrushDialog(
+                request, controller.state.presets.catalog, dismiss = { brushes = emptyList() },
+            ) { group, message ->
+                if (request === brushes && controller.canImportGallery) {
+                    brushes = emptyList()
+                    controller.importDroppedBrushes(request, group) { notify(message) }
+                }
             }
         }
     }

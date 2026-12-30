@@ -13,7 +13,7 @@
     <string name="brush_bundle_description">Bundle description (optional)</string>
     <string name="brush_bundle_exporting">Packing brushes…</string>
     <string name="brush_native_desktop_hint">Saves a .revquill bundle. Desktop restores all edits and imported images. Android reads the original brush with smoothing, streamline and taper.</string>
-    <string name="brush_archive_unsupported">Only local factory brushes and compatible .revquill bundles can be imported. Custom KPP files and modified factory files are unsupported.</string>
+    <string name="brush_archive_unsupported">Import built-in brushes, compatible .revquill bundles or sampled and round ABR brushes. Custom and modified KPP files are unsupported.</string>
     <string name="brush_group_empty_export">No brushes found in the current group to export</string>
     <string name="brush_library_unavailable">This build does not include the Krita brush library. Importing brush presets requires a build with Krita support.</string>
 </resources>

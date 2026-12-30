@@ -8,7 +8,7 @@
     <string name="brush_bundle_description">パックの説明（任意）</string>
     <string name="brush_bundle_exporting">ブラシをまとめています…</string>
     <string name="brush_native_desktop_hint">.revquill 形式で保存します。デスクトップではすべての編集と画像を復元できます。Android では元のブラシと手ぶれ補正、ストリームライン、先細りを復元します。</string>
-    <string name="brush_archive_unsupported">内蔵ブラシまたは互換性のある .revquill ファイルのみ読み込めます。独自または変更済みの KPP は未対応です。</string>
+    <string name="brush_archive_unsupported">内蔵ブラシ、互換性のある .revquill ファイル、ABR のサンプルと円形のブラシに対応しています。独自または変更済みの KPP は未対応です。</string>
     <string name="brush_group_empty_export">現在のグループ内にエクスポート可能なブラシがありません</string>
     <string name="brush_export_single">%1$s を書き出す</string>
     <string name="brush_native_hint">.revquill で保存すると手ぶれ補正、クイックスライダーのプリセット、その他の ReveriePaint 設定が保持されます。</string>

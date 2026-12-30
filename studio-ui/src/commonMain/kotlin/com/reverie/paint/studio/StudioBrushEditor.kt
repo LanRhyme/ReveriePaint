@@ -282,11 +282,17 @@ private fun PresetDynamicsEditor(state: StudioState, preset: StudioPreset, tab: 
     val defaults = state.activeDefaults?.preset?.takeIf { it.filename == preset.filename }
     val spacing = defaults?.spacing?.takeIf { tab == StudioTab.STROKE && it > 0f && it != preset.spacing }
     val resetPressure = tab == StudioTab.DYNAMICS && preset.pressure != defaults?.pressure
-    if (config.hasEdits(tab) || spacing != null || resetPressure) {
+    val imported = defaults?.dynamics?.takeIf { preset.filename in state.presets.importedDefaults }
+    val changed = if (imported == null) config.hasEdits(tab) else remember(config, tab, imported) {
+        config.resetImportedTab(tab, imported) != config
+    }
+    if (changed || spacing != null || resetPressure) {
         RevoTextButton({
+            if (state.brushEditorTool != tool) return@RevoTextButton
             val current = state.activePreset?.takeIf { it.filename == preset.filename } ?: return@RevoTextButton
             state.activePreset = current.copy(
-                dynamics = current.dynamics.resetTab(tab),
+                dynamics = if (imported == null) current.dynamics.resetTab(tab)
+                else current.dynamics.resetImportedTab(tab, imported),
                 spacing = spacing ?: current.spacing,
                 pressure = if (resetPressure) defaults?.pressure else current.pressure,
             )
@@ -294,6 +300,23 @@ private fun PresetDynamicsEditor(state: StudioState, preset: StudioPreset, tab: 
             Text(stringResource(Res.string.common_reset))
         }
     }
+}
+
+/** Keep the factory-relative encoding. Let resetTab classify fields, curves and masking for both versions. */
+internal fun PresetDynamics.resetImportedTab(tab: StudioTab, imported: PresetDynamics): PresetDynamics {
+    if (this == imported) return this
+    var result = resetTab(tab)
+    val withoutTab = imported.resetTab(tab)
+    if (withoutTab == imported) return result
+    for (field in PresetField.entries) {
+        val value = imported[field] ?: continue
+        if (value != withoutTab[field]) result = result.withField(field, value)
+    }
+    for ((key, option) in imported.options) {
+        if (option != withoutTab.options[key]) result = result.withOption(option)
+    }
+    imported.masking?.let { if (it != withoutTab.masking) result = result.withMask(it) }
+    return result
 }
 
 @Composable

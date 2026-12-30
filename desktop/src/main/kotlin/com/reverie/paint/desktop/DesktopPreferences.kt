@@ -70,6 +70,8 @@ import com.reverie.paint.studio.EncloseFillOptions
 import com.reverie.paint.studio.FillOptions
 import com.reverie.paint.studio.SelectionOptions
 import com.reverie.paint.studio.StudioState
+import com.reverie.paint.studio.snapshotPresetEdits
+import com.reverie.paint.studio.snapshotPresetParameters
 import com.reverie.paint.studio.TimelapseSettings
 import com.reverie.paint.studio.StudioTool
 import java.io.ByteArrayOutputStream
@@ -278,6 +280,12 @@ internal class DesktopPreferences(
             resourcePackLoadError = true
         }
         brushStore.restore(state.presets)
+        state.presets.acceptsImportedBrushes = { catalog, edits, imported ->
+            brushStore.canStore(
+                state.snapshotPresetEdits() + edits, catalog, state.snapshotPresetParameters(),
+                state.presets.importedDefaults + imported,
+            )
+        }
         stampStore.restore(state.stamps)
         loadedSettings = Properties()
         val values = try {
@@ -520,7 +528,7 @@ internal class DesktopPreferences(
                 streamline = number("preset_streamline", 0f..1f, 0f),
                 taper = number("preset_taper", 0f..1f, 0f),
                 smoothing = decodeBrushSmoothing(read("preset_smoothing")),
-                pressure = state.presets.edits[it]?.preset?.pressure,
+                pressure = (state.presets.edits[it] ?: state.presets.importedDefaults[it])?.preset?.pressure,
             )
         }
         state.autoTip = KritaTip(
@@ -633,7 +641,7 @@ internal class DesktopPreferences(
                 output.writer(Charsets.UTF_8).use { values.writeSettings(it) }
                 if (output.size() > MAX_SETTINGS_BYTES) throw IOException("Desktop settings exceed the size limit")
             }
-            brushStore.saveLocked(snapshot.edits, snapshot.catalog, snapshot.parameters)
+            brushStore.saveLocked(snapshot.edits, snapshot.catalog, snapshot.parameters, snapshot.importedDefaults)
             publishGallery?.invoke()
             if (bytes != null) atomicWrite(file) { bytes.writeTo(it) }
             if (!keepRemote) {
