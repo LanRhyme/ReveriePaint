@@ -1513,12 +1513,19 @@ JNIEXPORT jboolean BRIDGE(scalePage)(JNIEnv *env, jobject, jlong revision, jint 
 }
 
 JNIEXPORT jboolean BRIDGE(movePage)(JNIEnv *env, jobject, jlong revision, jint width, jint height,
-                                   jint offsetX, jint offsetY, jobjectArray textLayers, jobjectArray groups)
+                                   jint offsetX, jint offsetY, jobjectArray textLayers, jobjectArray groups,
+                                   jobjectArray blocks, jintArray totals, jobjectArray margins)
 {
     return mapPage(env, revision, groups, [&](const auto &panels) {
         std::vector<TextJson> texts;
-        if (!readTextLayers(env, textLayers, texts)) return false;
-        return g_core.resizeCanvas(width, height, offsetX, offsetY, texts, panels);
+        PageInk inks;
+        if (!readTextLayers(env, textLayers, texts) ||
+            !readPageInk(env, blocks, totals, g_core.document(), inks, !offsetX && !offsetY) ||
+            !margins || env->GetArrayLength(margins) != int(inks.size())) return false;
+        const auto restore = [&](int slot, Raster &plane, reverie::DirtyRect overlap) {
+            return readInkMargin(env, margins, slot, plane, overlap);
+        };
+        return g_core.resizeCanvas(width, height, offsetX, offsetY, texts, panels, inks, restore);
     });
 }
 

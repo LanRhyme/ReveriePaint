@@ -306,13 +306,13 @@ bool DesktopRaster::setAutoKeyframes(bool enabled)
     return true;
 }
 
-bool DesktopRaster::prepareStrokeTarget(std::shared_ptr<const Raster> &blank) const noexcept
+bool DesktopRaster::prepareStrokeTarget(std::shared_ptr<const Raster> &blank, bool vectorBrush) const noexcept
 {
     if (!hasLayer(m_current.active)) return false;
     const auto &layer = m_current.layers[m_current.active];
     const bool isolate = m_current.auxiliaryShot(layer);
     const bool automatic = m_autoKeyframes && !m_current.storyboardTrack(layer.id);
-    if (targetsVector()) return !painting() && vectorWritable();
+    if (targetsVector()) return vectorBrush && !painting() && vectorWritable();
     if (!editable(m_current.active, true, isolate || automatic)) return false;
     if (isolate) {
         if (m_freehand.image) {
@@ -398,6 +398,8 @@ size_t DesktopRaster::strokeChangeCost(const Raster &image, const Raster *blank,
 
 bool DesktopRaster::commitStrokeImage(std::shared_ptr<Raster> image, const Raster *blank, DirtyRect bounds)
 {
+    // Only endVectorStroke can install a projection together with its editable path.
+    if (targetsVector()) return false;
     // An empty fitted path must leave the saved freehand stroke available.
     if (!blank) {
         if (m_freehand.image && !strokeChangeCost(*image, nullptr, bounds)) return false;

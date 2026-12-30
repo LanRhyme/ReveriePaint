@@ -124,11 +124,14 @@ class StudioSelectionShortcutsTest {
         assertEquals(full, calls)
         calls.clear()
         state.document = state.document.copy(selection = CanvasArea(1, 0, 16, 4))
-        val partial = listOf(Command.Clear, Command.EraseSelection, Command.CopySelectionNew, Command.CutSelectionNew)
+        val partial = listOf(
+            Command.Clear, Command.EraseSelection, Command.CopySelectionNew, Command.CutSelectionNew,
+            Command.ResizeCanvas, Command.Crop,
+        )
         partial.forEach(::invoke)
         for (action in listOf(
             Command.FlipLayerH, Command.FlipLayerV, Command.CopySelectionHere, Command.CutSelectionHere,
-            Command.Cut, Command.Transform, Command.ResizeCanvas, Command.ResizeImage, Command.Crop,
+            Command.Cut, Command.Transform, Command.ResizeImage,
         )) invoke(action)
         assertEquals(partial, calls)
     }

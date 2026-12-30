@@ -81,6 +81,28 @@ class DesktopVectorSessionTest {
         assertEquals(0, pixel(37))
     }
 
+    @Test fun transientConnectorAndWidthTrailAreClearedOnReleaseOrCancellation() {
+        val before = pixel(37)
+        for (mode in listOf(StudioVectorInkMode.Widen, StudioVectorInkMode.Narrow, StudioVectorInkMode.Join)) {
+            edit {
+                state.vectorInkMode = mode
+                down(18f, 26f, 1f, StudioTool.Brush)
+                move(43f, 26f, 1f)
+                assertTrue(state.vectorGesture.active)
+                cancel()
+                assertFalse(state.vectorGesture.active)
+            }
+            assertEquals(before, pixel(37))
+        }
+        edit {
+            state.vectorInkMode = StudioVectorInkMode.Widen
+            down(18f, 26f, 1f, StudioTool.Brush)
+            assertTrue(state.vectorGesture.active)
+            up()
+            assertFalse(state.vectorGesture.active)
+        }
+    }
+
     @Test fun queuedDeselectCannotTurnDrawerClearIntoAWholeLayerErase() {
         selectMiddle()
         val before = pixel(22)

@@ -244,6 +244,9 @@ fun StudioCanvas(
             }
             selectionOverlay?.draw(this, state, enclosure?.outline(), accent)
             guides.draw(this, scale, accent, state.guidePanelOpen)
+            if (edit == null && state.vectorGesture.active) {
+                state.vectorGesture.draw(this, state.document.current, scale, accent)
+            }
         }
         camera?.draw(this, viewport, accent)
         if (edit != null) return@Canvas

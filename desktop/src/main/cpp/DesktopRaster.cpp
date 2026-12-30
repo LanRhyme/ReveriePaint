@@ -677,9 +677,12 @@ static void insertPaintPlane(Document &next, int64_t id, std::u16string name,
 {
     const auto &selected = next.layers[next.active];
     const bool child = selected.kind == LayerKind::Group;
-    if (!child) ++next.active;
     Layer layer{id, std::move(name), true, false, 255, std::move(image)};
     layer.depth = selected.depth + int(child);
+    if (!child) {
+        next.inheritClipping(next.active, layer);
+        ++next.active;
+    }
     layer.textJson = std::move(textJson);
     next.layers.insert(next.layers.begin() + next.active, std::move(layer));
 }
@@ -975,8 +978,7 @@ void DesktopRaster::compositeLayer(const Layer &layer, int left, int right, int 
                 const auto amount = live ? m_current.selection.coverage(column, y) : 0;
                 if (amount) {
                     auto &target = layer.maskSelected ? factor : color;
-                    const auto painted = gradient() ? gradientPixel(target, column, y) : strokePixel(target, at);
-                    target = selectionBlend(target, painted, amount);
+                    target = selectedStrokePixel(target, column, y, at, amount);
                 }
                 // The drawing, including a live erasure, covers the references. Apply mask,
                 // layer opacity and blend mode only once to the resulting paint plane.

@@ -119,7 +119,117 @@ class DesktopVectorStrokeTest {
         assertContentEquals(orig, blob())
         assertTrue(Core.deselect())
         assertFalse(runStroke(0, 1, erase = true, diameter = 2f))
+        // The pointer reached x=264, but the editable path ends at the selection edge, x=215.
+        assertFalse(runStroke(245, 22, mode = StudioVectorInkMode.Trim))
         assertContentEquals(orig, blob())
+    }
+
+    @Test fun oneSelectedGestureAppendsTwoIndependentStrokesInOneUndoStep() {
+        create()
+        assertTrue(runStroke(12, 50, 250, 50, color = blue))
+        val base = blob()
+        assertTrue(Core.setSelection(20, 12, 20, 20))
+        assertTrue(Core.setSelection(150, 12, 20, 20, 1))
+        val undo = Core.info().undoCount
+        assertTrue(runStroke(4, 22, 264, 22))
+        val both = blob()
+        val projected = pixels()
+        assertEquals(undo + 1, Core.info().undoCount)
+        val paths = lines()
+        assertEquals(3, paths.strokes.size)
+        assertContentEquals(projected, DesktopInkRenderer(width, height).render(paths))
+        for ((i, x) in listOf(20, 150).withIndex()) {
+            val line = paths.strokes[i + 1]
+            assertEquals(x.toFloat(), line.points.first().x, .01f)
+            assertEquals(x + 20f, line.points.last().x, .01f)
+            assertNotEquals(0, projected[22 * width + x + 10])
+        }
+        assertTrue(Core.undo())
+        assertContentEquals(base, blob())
+        assertTrue(Core.redo())
+        assertContentEquals(both, blob())
+        assertTrue(Core.deselect())
+        assertFalse(runStroke(93, 22, mode = StudioVectorInkMode.Trim))
+        assertTrue(runStroke(30, 22, diameter = 28f, erase = true))
+        val erased = pixels()
+        assertEquals(2, lines().strokes.size)
+        assertEquals(0, erased[22 * width + 30])
+        assertEquals(projected[22 * width + 160], erased[22 * width + 160])
+        assertTrue(Core.undo())
+        assertTrue(runStroke(160, 22, mode = StudioVectorInkMode.Trim))
+        assertEquals(2, lines().strokes.size)
+        assertEquals(0, pixels()[22 * width + 160])
+        assertEquals(projected[22 * width + 30], pixels()[22 * width + 30])
+    }
+
+    @Test fun theLastStrokeSlotCannotPartiallyAcceptTwoIslandsOrChangeTheLegacyBase() {
+        val count = InkCodec.MAX_STROKES - 1
+        val bytes = ByteBuffer.allocate(8 + 20 * count).apply {
+            putInt(1).putInt(count)
+            repeat(count) { putInt(0).putInt(1).putFloat(1f).putFloat(2f).putFloat(1f) }
+        }.array()
+        val layer = LayerInfo(0, "v1", true, 255, node = LayerNode(LayerKind.Vector))
+        val original = IntArray(width * height)
+        val inputs = DesktopInkLayers(1).apply { accept(0, bytes, true) }
+        assertTrue(Core.replaceDocument(width, height, listOf(layer), arrayOf(original), 0, vector = inputs))
+        assertTrue(Core.setSelection(20, 12, 20, 20))
+        assertTrue(Core.setSelection(150, 12, 20, 20, 1))
+        val before = Core.info()
+        assertFailsWith<IllegalStateException> { runStroke(4, 22, 264, 22) }
+        assertEquals(before, Core.info())
+        assertContentEquals(original, pixels())
+        assertContentEquals(bytes, blob())
+        assertTrue(Core.setSelection(20, 12, 20, 20))
+        assertTrue(runStroke(4, 22, 264, 22))
+        assertEquals(InkCodec.MAX_STROKES, InkCodec.inspect(blob()).strokes)
+        assertTrue(Core.undo())
+        assertContentEquals(bytes, blob())
+    }
+
+    @Test fun faintAndOffsetIslandsStayIndependentWithNoInkBetweenThem() {
+        assertTrue(Core.newDocument(width, height))
+        val mask = current
+        assertTrue(Core.stampShape(20, 11, 80, 6) { first, rows ->
+            IntArray(rows * 80) { i ->
+                val y = first + i / 80
+                when {
+                    i % 80 < 15 && y < 2 -> -1
+                    i % 80 >= 65 && y >= 4 -> 0x08000000
+                    else -> 0x01000000
+                }
+            }
+        })
+        assertTrue(Core.editNode(mask, NodeAction.AddVector, name = "Islands"))
+        assertTrue(Core.selectFromLayer(mask))
+        assertTrue(runStroke(2, 12, 115, 12, color = 0x40ff0000, diameter = 12f))
+        val projected = pixels()
+        assertEquals(2, lines().strokes.size)
+        assertContentEquals(projected, DesktopInkRenderer(width, height).render(lines()))
+        assertEquals(0, projected[12 * width + 60])
+        assertTrue(projected[16 * width + 90] ushr 24 in 1..2)
+        assertTrue(Core.deselect())
+        assertFalse(runStroke(60, 12, mode = StudioVectorInkMode.Trim))
+        assertTrue(runStroke(26, 12, mode = StudioVectorInkMode.Trim))
+        assertEquals(1, lines().strokes.size)
+        assertEquals(projected[16 * width + 90], pixels()[16 * width + 90])
+    }
+
+    @Test fun onlyTheBrushRimTouchesTheSelectionAndEmptyDabsLeaveNoEditableAxis() {
+        create()
+        assertTrue(Core.setSelection(52, 16, 32, 2))
+        val undo = Core.info().undoCount
+        assertTrue(runStroke(4, 37, 265, 37))
+        assertEquals(undo, Core.info().undoCount)
+        assertTrue(lines().strokes.isEmpty())
+        assertTrue(runStroke(4, 22, 265, 22, diameter = 18f))
+        val stroke = lines().strokes.single()
+        assertTrue(stroke.points.all { it.x in 52f..84f && it.y in 16f..18f })
+        assertNotEquals(0, pixels()[17 * width + 65])
+        assertTrue(Core.deselect())
+        assertFalse(runStroke(143, 22, mode = StudioVectorInkMode.Trim))
+        assertTrue(runStroke(65, 17, mode = StudioVectorInkMode.Trim))
+        assertTrue(lines().strokes.isEmpty())
+        assertTrue(pixels().all { it == 0 })
     }
 
     @Test fun staleAndRasterOnlyActionsCannotChangeAPathAndRasterizationIsReversible() {
@@ -131,6 +241,11 @@ class DesktopVectorStrokeTest {
         val index = info.active
         val id = info.layers[index].id
         assertFalse(Core.fill(20, 10, blue))
+        assertFalse(Core.stampShape(16, 24, 1, 1) { _, _ -> fail("Should reject before reading shape pixels") })
+        assertFalse(Core.beginStroke(11f, 18f, 1f, blue, 10f, Core.RECT))
+        assertFalse(Core.beginStroke(11f, 18f, 1f, blue, 10f, Core.SMUDGE))
+        assertEquals(info, Core.info())
+        assertContentEquals(image, pixels())
         assertTrue(Core.beginStroke(11f, 18f, 1f, blue, 10f, Core.ROUND))
         assertFalse(Core.endStroke())
         Core.cancelStroke()

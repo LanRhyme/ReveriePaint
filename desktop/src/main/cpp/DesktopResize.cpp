@@ -322,10 +322,11 @@ bool DesktopRaster::resizeImage(int width, int height, bool nearest, const std::
 }
 
 bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY,
-                                 const std::vector<TextJson> &texts, const std::vector<PanelJson> &panels)
+                                 const std::vector<TextJson> &texts, const std::vector<PanelJson> &panels,
+                                 const PageInk &inks, const RestoreInkMargin &restoreInk)
 {
     // Require overlap before performing any arithmetic on untrusted offsets.
-    if (painting() || m_current.hasVectors || !m_current.fitsCanvas(width, height) ||
+    if (painting() || !m_current.fitsCanvas(width, height) ||
         offsetX <= -m_current.width || offsetX >= width || offsetY <= -m_current.height || offsetY >= height) {
         return false;
     }
@@ -333,7 +334,7 @@ bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY
     const bool moveText = m_current.hasText && (offsetX || offsetY);
     if (texts.size() != (moveText ? m_current.layers.size() : 0)) return false;
     auto next = m_current;
-    if (!next.mapPanels(panels)) return false;
+    if (!next.mapPage(panels, inks)) return false;
     for (size_t i = 0; i < texts.size(); ++i) {
         // Do not let a missing or misplaced payload silently drop a text layer, including a hidden one.
         auto &text = next.layers[i].textJson;
@@ -365,14 +366,22 @@ bool DesktopRaster::resizeCanvas(int width, int height, int offsetX, int offsetY
         }
         return image;
     };
-    for (auto &layer : next.layers) {
+    for (size_t i = 0; i < next.layers.size(); ++i) {
+        auto &layer = next.layers[i];
         if (layer.kind == LayerKind::Pattern) translatePattern(layer, offsetX, offsetY);
         // A newly created solid covers only the old document. Exposed margins must
         // match a marked paint layer reopened from REVP, including a pure translation.
         if (layer.kind == LayerKind::Fill && (overlap.w < width || overlap.h < height)) {
             layer.kind = LayerKind::PaintedFill;
         }
-        layer.mapImages([&](const Raster &plane) { return move(plane, 0); });
+        if (layer.ink) {
+            // Preserve every old pixel in the overlap. Only the newly visible margins need rendering.
+            auto image = move(*layer.image, 0);
+            if (!restoreInk(int(i), *image, overlap)) return false;
+            layer.image = std::move(image);
+        } else {
+            layer.mapImages([&](const Raster &plane) { return move(plane, 0); });
+        }
         if (layer.mask) layer.mask = move(*layer.mask, layer.maskDefaultBlack ? 0xff000000u : 0xffffffffu);
     }
     commitResize(std::move(next));

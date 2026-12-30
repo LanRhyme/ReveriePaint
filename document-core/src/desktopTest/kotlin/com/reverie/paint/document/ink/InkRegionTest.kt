@@ -82,6 +82,75 @@ class InkRegionTest {
     }
 
     @Test
+    fun capturedGestureSplitsOnlyItsAxisAndRetainsFeatheredPixelsExactlyOnce() {
+        val start = point(0, 8).copy(pressure = .5f)
+        val end = point(64, 8).copy(elapsedMs = 64f)
+        val mask = ByteArray(48) { if (it / 16 == 1) 0 else (128 + it).toByte() }
+        val selected = IntArray(48) { i ->
+            val alpha = ((paint ushr 24) * (mask[i].toInt() and 255) + 127) / 255
+            if (alpha == 0) 0 else (alpha shl 24) or (paint and 0xffffff)
+        }
+        val impression = InkPatch.fromArgb(8, 8, 48, 1, selected)
+        val line = InkStroke(paint, listOf(start, end), listOf(impression))
+        val parts = InkRegion.clipCaptured(line, 8, 8, 48, 1, mask)
+        assertEquals(2, parts.size)
+        val points = parts.flatMap { it.points }
+        assertEquals(4, points.size)
+        for ((i, p) in points.withIndex()) {
+            val x = 8f + 16 * i
+            assertEquals(x, p.x, .01f)
+            assertEquals(x, p.elapsedMs, .01f)
+            assertEquals(.5f + x / 128f, p.pressure, .001f)
+        }
+        val fragment = InkDrawing(parts).reopened()
+        assertContentEquals(selected, fragment.pixels(8, 8, 48, 1))
+    }
+
+    @Test
+    fun aFaintIslandAndAnOffsetRimEachKeepTheirOwnAxisAcrossAnInvisibleGap() {
+        val line = listOf(point(2, 12).copy(width = 12f), point(115, 12).copy(width = 12f))
+        for ((left, right, row) in listOf(Triple(8, 8, 0), Triple(255, 8, 4), Triple(8, 255, 4))) {
+            // A 1/255 feather between islands rounds to zero at the brush's 64/255 opacity.
+            val coverage = ByteArray(80 * 6) { i ->
+                when {
+                    i % 80 < 15 && i / 80 < 2 -> left
+                    i % 80 >= 65 && i / 80 in row..row + 1 -> right
+                    else -> 1
+                }.toByte()
+            }
+            val argb = IntArray(coverage.size) { i ->
+                val alpha = ((coverage[i].toInt() and 255) * 64 + 127) / 255
+                if (alpha == 0) 0 else (alpha shl 24) or 0x225577
+            }
+            val patch = InkPatch.fromArgb(20, 11, 80, 6, argb)
+            val stroke = InkStroke(0x40225577, line, listOf(patch))
+            val parts = InkRegion.clipCaptured(stroke, 20, 11, 80, 6, coverage)
+            assertEquals(2, parts.size)
+            assertTrue(parts.first().points.all { it.x in 19.99f..35.01f && it.y in 11f..13f })
+            assertTrue(parts.last().points.all { it.x in 84.99f..100.01f && it.y in (11f + row)..(13f + row) })
+            val captured = InkDrawing(parts).reopened()
+            assertContentEquals(argb, captured.pixels(20, 11, 80, 6))
+            assertNull(InkEditor.edit(captured, InkEdit.Trim, listOf(point(60, 12)), 2f))
+        }
+    }
+
+    @Test
+    fun capturedRimAndVeryLightMasksKeepAnEditableAxisOverTheActualInk() {
+        val patch = InkPatch.fromArgb(51, 31, 4, 2, IntArray(8) { 0x06225577 })
+        val dot = InkStroke(paint, listOf(point(50, 40)), listOf(patch))
+        val rim = InkRegion.clipCaptured(dot, 51, 31, 4, 2, null).single()
+        assertSame(patch, rim.patches.single())
+        assertTrue(rim.points.single().x in 51f..55f && rim.points.single().y in 31f..33f)
+        val line = dot.copy(points = listOf(point(5, 32), point(300, 32)))
+        val light = InkRegion.clipCaptured(line, 51, 31, 4, 2, ByteArray(8) { 10 }).single()
+        assertSame(patch, light.patches.single())
+        assertTrue(light.points.all { it.x in 51f..55f })
+        assertTrue(InkRegion.clipCaptured(dot.copy(patches = emptyList()), 51, 31, 4, 2, null).isEmpty())
+        assertFailsWith<IllegalArgumentException> { InkRegion.clipCaptured(dot, 51, 31, 4, 2, ByteArray(7)) }
+        assertFailsWith<IllegalArgumentException> { InkRegion.clipCaptured(dot, Int.MAX_VALUE, 31, 4, 2, null) }
+    }
+
+    @Test
     fun untouchedOrderedStrokesAndUnmodifiedInkBlocksAreShared() {
         val source = textured()
         val line = source.strokes.single()

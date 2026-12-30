@@ -1023,8 +1023,10 @@ object ReverieCoreBridge {
         val doc = info()
         val panels = if (horizontal) doc.mapPanelGeometry(sx = -1.0, dx = doc.width)
         else doc.mapPanelGeometry(sy = -1.0, dy = doc.height)
-        if (panels == null) return false
-        val ink = doc.mapPageInk { InkTransforms.flip(it, doc.width, doc.height, horizontal) } ?: return false
+        if (panels == null || doc.layers.any { it.node.hasText }) return false
+        val ink = doc.mapPageInk { _, drawing ->
+            InkTransforms.flip(drawing, doc.width, doc.height, horizontal)
+        } ?: return false
         return flipPage(doc.revision, horizontal, panels, ink.blocks, ink.totals)
     }
 
@@ -1160,8 +1162,10 @@ object ReverieCoreBridge {
         val doc = info()
         val panels = if (clockwise) doc.mapPanelGeometry(sx = -1.0, dx = doc.height, swapAxes = true)
         else doc.mapPanelGeometry(sy = -1.0, dy = doc.width, swapAxes = true)
-        if (panels == null) return false
-        val ink = doc.mapPageInk { InkTransforms.rotate(it, doc.width, doc.height, clockwise) } ?: return false
+        if (panels == null || doc.layers.any { it.node.hasText }) return false
+        val ink = doc.mapPageInk { _, drawing ->
+            InkTransforms.rotate(drawing, doc.width, doc.height, clockwise)
+        } ?: return false
         return rotatePage(doc.revision, clockwise, panels, ink.blocks, ink.totals)
     }
 
@@ -1170,17 +1174,21 @@ object ReverieCoreBridge {
     ): Boolean
 
     /** Stage all paths first. Native code moves their saved pixels and masks in the same revision. */
-    private inline fun DocumentInfo.mapPageInk(transform: (InkDrawing) -> InkDrawing): DesktopInkLayers? {
-        if (layers.any { it.node.hasText }) return null
+    private inline fun DocumentInfo.mapPageInk(
+        replace: Boolean = true, transform: (index: Int, drawing: InkDrawing) -> InkDrawing,
+    ): DesktopInkLayers? {
         if (layers.none { it.node.vector }) return DesktopInkLayers(0)
-        val result = DesktopInkLayers(layers.size)
+        val result = DesktopInkLayers(if (replace) layers.size else 0)
         return try {
             for ((index, layer) in layers.withIndex()) {
                 if (!layer.node.vector) continue
                 val bytes = readVectorInk(index) ?: return null
                 val drawing = InkCodec.decode(bytes)
-                val mapped = if (drawing.strokes.isEmpty()) bytes else InkCodec.encode(transform(drawing))
-                result.accept(index, mapped, retain = true)
+                val mapped = if (drawing.strokes.isEmpty()) drawing else transform(index, drawing)
+                if (replace) {
+                    val data = if (mapped === drawing) bytes else InkCodec.encode(mapped)
+                    result.accept(index, data, retain = true)
+                }
             }
             result
         } catch (_: IllegalArgumentException) {
@@ -1213,13 +1221,34 @@ object ReverieCoreBridge {
     fun resizeCanvas(width: Int, height: Int, offsetX: Int, offsetY: Int): Boolean =
         info().moveCanvas(width, height, offsetX, offsetY)
 
+    private fun DocumentInfo.moveCanvas(width: Int, height: Int, dx: Int, dy: Int): Boolean {
+        if (!desktopRasterLimits.fits(width, height, planeCount) ||
+            dx <= -this.width || dx >= width || dy <= -this.height || dy >= height
+        ) return false
+        val panels = mapPanelGeometry(dx = dx, dy = dy) ?: return false
+        val texts = moveText(dx, dy) ?: return false
+        val slots = if (layers.any { it.node.vector }) layers.size else 0
+        val margins = Array(slots) { emptyArray<IntArray>() }
+        val moving = dx != 0 || dy != 0
+        val exposing = dx > 0 || dy > 0 || dx + this.width < width || dy + this.height < height
+        // A crop anchored at the existing origin needs neither path decoding nor a redraw.
+        val ink = if (slots == 0 || !moving && !exposing) DesktopInkLayers(0) else {
+            val renderer = if (exposing) DesktopInkRenderer(width, height) else null
+            mapPageInk(replace = moving) { index, drawing ->
+                val shifted = if (moving) InkTransforms.translate(drawing, dx, dy) else drawing
+                if (renderer != null) {
+                    margins[index] = renderer.renderExposed(shifted, dx, dy, this.width, this.height)
+                }
+                shifted
+            } ?: return false
+        }
+        return movePage(revision, width, height, dx, dy, texts, panels, ink.blocks, ink.totals, margins)
+    }
+
     /** Move stored glyph pixels without font substitution. Keep the editable boxes, even off canvas,
      * in the same coordinate system as their host layer. Validate every item before entering native undo. */
-    private fun DocumentInfo.moveCanvas(width: Int, height: Int, dx: Int, dy: Int): Boolean {
-        val panels = mapPanelGeometry(dx = dx, dy = dy) ?: return false
-        if (dx == 0 && dy == 0 || layers.none { it.node.hasText }) {
-            return movePage(revision, width, height, dx, dy, emptyArray(), panels)
-        }
+    private fun DocumentInfo.moveText(dx: Int, dy: Int): Array<String>? {
+        if (dx == 0 && dy == 0 || layers.none { it.node.hasText }) return emptyArray()
         val texts = Array(layers.size) { "" }
         var remaining = MAX_MANIFEST_BYTES
         try {
@@ -1230,17 +1259,18 @@ object ReverieCoreBridge {
                 })
                 // The complete REVP or ORA manifest also includes non-text fields.
                 remaining -= json.encodeToByteArray().size
-                if (remaining < 0) return false
+                if (remaining < 0) return null
                 texts[index] = json
             }
         } catch (_: IllegalArgumentException) {
-            return false
+            return null
         }
-        return movePage(revision, width, height, dx, dy, texts, panels)
+        return texts
     }
 
     private external fun movePage(
         revision: Long, width: Int, height: Int, dx: Int, dy: Int, texts: Array<String>, groups: Array<String>,
+        inks: Array<ByteArray>, totals: IntArray, margins: Array<Array<IntArray>>,
     ): Boolean
 
     /** Android modes: 0 replaces, 1 adds, 2 subtracts, 3 intersects the previous mask. */
@@ -1454,7 +1484,7 @@ object ReverieCoreBridge {
     private external fun vectorBlockCount(index: Int): Int
     private external fun vectorBlock(index: Int, part: Int): ByteArray?
 
-    /** Fetch only on save or a path edit. Ordinary drawing appends a single immutable stroke. */
+    /** Fetch only on save or a path edit. Append one immutable block per gesture. */
     internal fun readVectorInk(index: Int): ByteArray? {
         val count = vectorBlockCount(index)
         if (count !in 0..InkCodec.MAX_STROKES + 1) return null
@@ -1481,24 +1511,26 @@ object ReverieCoreBridge {
         revision: Long, layerId: Long, pixels: IntArray, data: ByteArray, totals: IntArray,
     ): Boolean
 
-    internal fun endVectorStroke(layerId: Long, stroke: InkStroke): Boolean {
-        val encoded = InkCodec.encode(InkDrawing(listOf(stroke)))
-        val pixels = stroke.patches.sumOf { it.width * it.height }
-        val counts = InkCounts(1, stroke.points.size, stroke.patches.size, pixels)
-        return commitVectorStroke(layerId, encoded, counts.toPacket())
+    internal fun endVectorStroke(layerId: Long, stroke: InkStroke): Boolean =
+        endVectorStroke(layerId, listOf(stroke))
+
+    /** Several selected islands are still one immutable append and one undo step. */
+    internal fun endVectorStroke(layerId: Long, strokes: List<InkStroke>): Boolean {
+        if (strokes.isEmpty() || strokes.any { it.patches.isEmpty() }) return false
+        val drawing = InkDrawing(strokes)
+        return commitVectorStroke(layerId, InkCodec.encode(drawing), drawing.inkCounts())
     }
 
     internal fun replaceVectorDrawing(
         revision: Long, layerId: Long, pixels: IntArray, drawing: InkDrawing,
-    ): Boolean {
-        val encoded = InkCodec.encode(drawing)
-        val strokes = drawing.strokes
-        val counts = InkCounts(
-            strokes.size, strokes.sumOf { it.points.size }, strokes.sumOf { it.patches.size },
-            strokes.sumOf { line -> line.patches.sumOf { it.width * it.height } },
-        )
-        return commitVectorDrawing(revision, layerId, pixels, encoded, counts.toPacket())
-    }
+    ): Boolean = commitVectorDrawing(revision, layerId, pixels, InkCodec.encode(drawing), drawing.inkCounts())
+
+    /** Called after encode has validated both the per-stroke and total counts. */
+    private fun InkDrawing.inkCounts() = InkCounts(
+        strokes.size, strokes.sumOf { it.points.size }, strokes.sumOf { it.patches.size },
+        strokes.sumOf { line -> line.patches.sumOf { it.width * it.height } },
+    ).toPacket()
+
     external fun cancelStroke()
     external fun fill(x: Int, y: Int, color: Int): Boolean
 

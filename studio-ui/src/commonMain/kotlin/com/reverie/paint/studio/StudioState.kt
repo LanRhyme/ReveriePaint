@@ -281,9 +281,9 @@ private val canvasGeometryCommands = setOf(
     Command.ResizeCanvas, Command.Crop, Command.ResizeImage, Command.CanvasCW, Command.CanvasCCW,
 )
 
-/** Resize and crop still rewrite only the projection. Quarter turns map the editable ink too. */
+/** A nonuniform image resample would distort the retained brush tips and pressure widths. */
 internal fun StudioDocument.blocksVectorGeometry(command: Command): Boolean =
-    command in canvasGeometryCommands && command != Command.CanvasCW && command != Command.CanvasCCW && hasVectorLayers
+    command == Command.ResizeImage && hasVectorLayers
 
 typealias LayerMode = com.reverie.paint.document.LayerBlend
 
@@ -416,6 +416,7 @@ class StudioState(internal val rasterLimits: RasterLimits? = null) {
     val layerFlash = StudioLayerFlash()
     val layerHit = StudioLayerHit()
     val canvasMenu = StudioCanvasMenu()
+    val vectorGesture = StudioVectorGesture()
     var vectorInkMode by mutableStateOf(StudioVectorInkMode.Draw)
     internal var pendingVectorRasterization by mutableStateOf<VectorRasterization?>(null)
 

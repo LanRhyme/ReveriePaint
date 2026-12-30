@@ -58,6 +58,7 @@ types = {
     "Array<ByteArray>": ("jobjectArray", "[[B"), "Array<FloatArray?>?": ("jobjectArray", "[[F"),
     "Array<String>": ("jobjectArray", "[Ljava/lang/String;"), "Array<IntArray>": ("jobjectArray", "[[I"),
     "Array<IntArray?>?": ("jobjectArray", "[[I"), "IntArray?": ("jintArray", "[I"),
+    "Array<Array<IntArray>>": ("jobjectArray", "[[[I"),
     "FloatArray?": ("jfloatArray", "[F"), "ByteArray?": ("jbyteArray", "[B"),
 }
 def source(path):

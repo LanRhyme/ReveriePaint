@@ -186,12 +186,11 @@ class StudioVectorInkTest {
 
     @Test fun pageGeometryProtectsHiddenInkEvenWhenAnotherLayerIsActive() {
         state.document = doc.copy(layers = listOf(paint, lines.copy(visible = false)), active = 0)
-        for (command in listOf(Command.ResizeCanvas, Command.Crop, Command.ResizeImage)) {
-            assertFalse(state.available(command))
-            state.activate(command) { fail("Unexpected page edit") }
-            assertEquals(Res.string.vector_ink_rasterize_all, state.actions.message)
-        }
+        assertFalse(state.available(Command.ResizeImage))
+        state.activate(Command.ResizeImage) { fail("Unexpected image resample") }
+        assertEquals(Res.string.vector_ink_rasterize_all, state.actions.message)
         for (command in listOf(
+            Command.ResizeCanvas, Command.Crop,
             Command.CanvasCW, Command.CanvasCCW, Command.RotateQuarterLeft, Command.Mirror, Command.FlipVertical,
         )) assertTrue(state.available(command), command.name)
         assertTrue(state.canDraw())

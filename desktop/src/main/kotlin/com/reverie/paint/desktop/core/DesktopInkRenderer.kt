@@ -71,11 +71,27 @@ internal class DesktopInkRenderer(val width: Int, val height: Int) {
      * Coordinates are in the destination canvas and the right / bottom edges are exclusive.
      */
     fun renderExposed(drawing: InkDrawing, argb: IntArray, x: Int, y: Int, oldWidth: Int, oldHeight: Int) {
-        require(argb.size == width * height && oldWidth > 0 && oldHeight > 0)
+        require(argb.size == width * height)
+        paintExposed(drawing, x, y, oldWidth, oldHeight) { tile, pixels -> tile.copyTo(argb, width, pixels) }
+    }
+
+    /** Only send occupied parts of the margins to native. Tiles are disjoint and never cover the old projection. */
+    fun renderExposed(drawing: InkDrawing, x: Int, y: Int, oldWidth: Int, oldHeight: Int): Array<IntArray> {
+        val packets = ArrayList<IntArray>()
+        paintExposed(drawing, x, y, oldWidth, oldHeight) { tile, pixels ->
+            tile.packet(pixels)?.let(packets::add)
+        }
+        return packets.toTypedArray()
+    }
+
+    private fun paintExposed(
+        drawing: InkDrawing, x: Int, y: Int, oldWidth: Int, oldHeight: Int, emit: (Tile, IntArray) -> Unit,
+    ) {
+        require(oldWidth > 0 && oldHeight > 0)
         fun strip(left: Int, top: Int, right: Int, bottom: Int) {
             if (left >= right || top >= bottom) return
             val area = Rectangle(left, top, right - left, bottom - top)
-            Projection(drawing.strokes, extent = area).paint { tile, pixels -> tile.copyTo(argb, width, pixels) }
+            Projection(drawing.strokes, extent = area).paint(emit)
         }
         val left = x.coerceIn(0, width)
         val top = y.coerceIn(0, height)
@@ -284,9 +300,25 @@ private class Tile(val x: Int, val y: Int) {
         return ++runLength
     }
 
-    fun copyTo(argb: IntArray, stride: Int, pixels: IntArray) {
+    fun copyTo(argb: IntArray, stride: Int, pixels: IntArray, start: Int = (top + y) * stride + x + left) {
+        var dest = start
         for (row in top until bottom) {
-            pixels.copyInto(argb, (row + y) * stride + x + left, row * SIDE + left, row * SIDE + right)
+            pixels.copyInto(argb, dest, row * SIDE + left, row * SIDE + right)
+            dest += stride
+        }
+    }
+
+    /** DesktopJniInk expects x, y, width, height and straight ARGB. The painter reuses its pixel buffer. */
+    fun packet(pixels: IntArray): IntArray? {
+        if ((top until bottom).none { row -> (left until right).any { pixels[row * SIDE + it] != 0 } }) return null
+        val width = right - left
+        val height = bottom - top
+        return IntArray(4 + width * height).also {
+            it[0] = x + left
+            it[1] = y + top
+            it[2] = width
+            it[3] = height
+            copyTo(it, width, pixels, 4)
         }
     }
 

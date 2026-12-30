@@ -423,6 +423,7 @@ struct Document {
     int parentOf(int index) const;
     bool unlocked(int index, bool requireVisible = false) const;
     bool resolveNodes(bool editing = false);
+    void inheritClipping(int index, Layer &node) const;
 };
 
 // A cache key for a display projection, never part of Document or History.
@@ -648,8 +649,10 @@ public:
                               bool stashSelection = false);
     bool rotateCanvas(bool clockwise, const std::vector<PanelJson> &panels, const PageInk &inks);
     bool resizeImage(int width, int height, bool nearest, const std::vector<PanelJson> &panels);
+    using RestoreInkMargin = std::function<bool(int slot, Raster &plane, DirtyRect overlap)>;
     bool resizeCanvas(int width, int height, int offsetX, int offsetY,
-                      const std::vector<TextJson> &texts, const std::vector<PanelJson> &panels);
+                      const std::vector<TextJson> &texts, const std::vector<PanelJson> &panels,
+                      const PageInk &inks, const RestoreInkMargin &restoreInk);
     DirtyRect editBounds() const;
     bool hasCopyablePixels() const;
     bool setSelection(int x, int y, int width, int height, int mode = 0);
@@ -996,6 +999,7 @@ private:
                          bool stashSelection = false);
     Pixel paintOver(Pixel dst, Pixel src, unsigned alpha) const;
     Pixel strokePixel(Pixel dst, int at) const;
+    Pixel selectedStrokePixel(Pixel dst, int x, int y, int at, unsigned amount) const;
     bool gradient() const { return m_brush == LinearGradient || m_brush == RadialGradient; }
     void beginGradient(Pixel endColor);
     void moveGradient(float x, float y);
@@ -1061,7 +1065,7 @@ private:
     std::shared_ptr<const Raster> m_autoBlank;
     bool targetsVector() const;
     bool vectorWritable() const;
-    bool prepareStrokeTarget(std::shared_ptr<const Raster> &blank) const noexcept;
+    bool prepareStrokeTarget(std::shared_ptr<const Raster> &blank, bool vectorBrush = false) const noexcept;
     void setStrokeBlank(std::shared_ptr<const Raster> blank);
     const Raster &strokeBase() const {
         return m_autoBlank ? *m_autoBlank : *m_current.layers[m_current.active].target();

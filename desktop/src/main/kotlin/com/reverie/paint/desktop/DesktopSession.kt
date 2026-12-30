@@ -877,6 +877,7 @@ internal class DesktopSession(
             state.layerSliders.cancel()
             layerPreview.clear()
             state.panelEvasion.cancel()
+            state.vectorGesture.clear()
             error = message
         }
     }
@@ -2506,6 +2507,13 @@ internal class DesktopSession(
         } else null
         val next = Stroke(strokeTool, lock, clock, state.strokeSurface(tool), vector)
         stroke = next
+        if (vector != null && strokeTool != StudioTool.Eraser && !vector.drawing) {
+            val mode = state.vectorInkMode
+            state.vectorGesture.begin(
+                checkNotNull(doc.current).id, mode, Offset(initialX, initialY),
+                mode.radius(size, density, state.viewport.scale),
+            )
+        }
         if (freehand) state.panelEvasion.begin(x, y, initialPressure, density, size, preset, guide)
         val settings = state.quickShapeOptions
         if (vector == null && strokeTool == StudioTool.Brush && settings.enabled && (clock?.intervalMs ?: 0) <= 0 &&
@@ -2579,6 +2587,7 @@ internal class DesktopSession(
             current.append(x, y, pressure)
         } else {
             current.sample(x, y, pressure, time, isStylus)
+            if (state.vectorGesture.active) state.vectorGesture.move(samples.x, samples.y)
             tracker.move(x, y)
             state.panelEvasion.move(x, y, samples.p, samples.x, samples.y)
         }
@@ -2738,6 +2747,7 @@ internal class DesktopSession(
         }
         val last = stroke ?: return
         stroke = null
+        state.vectorGesture.clear()
         if (!cancel) state.panelEvasion.up()
         if (!cancel && !last.direct) {
             last.flushGuide()
@@ -3047,6 +3057,7 @@ internal class DesktopSession(
                 publish {
                     if (stroke === this@Stroke) {
                         stroke = null
+                        state.vectorGesture.clear()
                         tracker.cancel()
                         state.quickShape.reset()
                         resume = null

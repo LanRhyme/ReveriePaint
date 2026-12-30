@@ -120,7 +120,7 @@ object InkCodec {
         return brushes
     }
 
-    private enum class Mode { VERIFY, DECODE, COPY_BASE, COPY_STROKE }
+    private enum class Mode { VERIFY, DECODE, COPY_BASE, COPY_APPEND }
 
     private fun read(bytes: ByteArray, budget: Budget, mode: Mode): InkDrawing? = try {
         require(bytes.size in 8..MAX_BYTES)
@@ -133,7 +133,7 @@ object InkCodec {
         budget.strokeCount(count)
         val brushes = if (modern) input.palette() else 0
         val tableEnd = input.position()
-        if (mode == Mode.COPY_STROKE) require(modern && count == 1 && tableEnd == EMPTY_HEADER)
+        if (mode == Mode.COPY_APPEND) require(modern && count > 0 && tableEnd == EMPTY_HEADER)
         val stride = if (modern) POINT_BYTES else 12
         require(count <= input.remaining() / (if (modern) 12 + stride else 8 + stride))
         val strokes = if (keep) ArrayList<InkStroke>(count) else null
@@ -203,7 +203,8 @@ object InkCodec {
 
     /**
      * Join immutable blocks produced by [encode] or already verified by [inspect]. Only the base may define
-     * brushes. Recheck the structure and combined limits, but never re-inflate unchanged tiles during a save.
+     * brushes. Each append is one gesture, possibly split into several strokes by a selection.
+     * Recheck the structure and combined limits, but never re-inflate unchanged tiles during a save.
      * A single block is returned by reference and must remain immutable.
      */
     fun concatenateValidated(parts: Array<ByteArray>): ByteArray {
@@ -220,7 +221,7 @@ object InkCodec {
         for (i in 1 until parts.size) {
             size += parts[i].size - EMPTY_HEADER
             require(size <= MAX_BYTES)
-            read(parts[i], budget, Mode.COPY_STROKE)
+            read(parts[i], budget, Mode.COPY_APPEND)
         }
         val out = ByteBuffer.allocate(size.toInt()).order(ByteOrder.BIG_ENDIAN)
         if (legacy) out.upgradeLegacy(base) else out.put(base)

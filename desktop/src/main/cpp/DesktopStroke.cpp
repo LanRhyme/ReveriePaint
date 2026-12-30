@@ -309,13 +309,26 @@ Pixel DesktopRaster::strokePixel(Pixel dst, int at) const
     return paintOver(dst, ink, alpha);
 }
 
+Pixel DesktopRaster::selectedStrokePixel(Pixel dst, int x, int y, int at, unsigned amount) const
+{
+    // Capture the selected impression before compositing. Rounding after mixing with the whole layer
+    // would accumulate different alpha in preview, saved projection and later vector edits.
+    if (amount < 255 && targetsVector() && m_brush != Eraser) {
+        const Pixel dab = selectionBlend(0, strokePixel(0, at), amount);
+        return over(dst, dab, dab >> 24);
+    }
+    const Pixel painted = gradient() ? gradientPixel(dst, x, y) : strokePixel(dst, at);
+    return selectionBlend(dst, painted, amount);
+}
+
 bool DesktopRaster::beginStroke(float x, float y, float pressure, Pixel color, float size, int brush, Pixel endColor)
 {
     const bool erase = (brush & EraseTip) != 0;
     brush &= ~EraseTip;
     if (erase && !isPaintTip(brush)) return false;
     std::shared_ptr<const Raster> blank;
-    if (!prepareStrokeTarget(blank) || !validPoint(x, y, pressure) || !inside(int(std::floor(x)), int(std::floor(y))) ||
+    if (!prepareStrokeTarget(blank, !erase && (isPaintTip(brush) || brush == Eraser)) ||
+        !validPoint(x, y, pressure) || !inside(int(std::floor(x)), int(std::floor(y))) ||
         !(size >= .5f && size <= 1024.f) || brush < Round || (brush > RadialGradient && brush != Smudge) ||
         (brush == Smudge && m_surface) || ((erase || brush == Eraser) && alphaLocked())) return false;
     setStrokeBlank(std::move(blank));
@@ -370,7 +383,7 @@ bool DesktopRaster::beginSymmetricStroke(float x, float y, float pressure, Pixel
                                          const float *copies, int count)
 {
     const int tip = brush & ~EraseTip;
-    if (count < 1 || tip < Round || (tip > Pigment && tip != Smudge)) return false;
+    if (targetsVector() || count < 1 || tip < Round || (tip > Pigment && tip != Smudge)) return false;
     const int used = prepareCopies(copies, count);
     if (used < 0) return false;
     if (!beginStroke(x, y, pressure, color, size, brush)) return false;
@@ -529,8 +542,7 @@ std::shared_ptr<Raster> DesktopRaster::paintedStroke() const
             const auto amount = m_current.selection.coverage(x, y);
             if (!amount) continue;
             const Pixel prev = image->pixel(x, y);
-            const Pixel painted = gradient() ? gradientPixel(prev, x, y) : strokePixel(prev, at);
-            const Pixel next = selectionBlend(prev, painted, amount);
+            const Pixel next = selectedStrokePixel(prev, x, y, at, amount);
             if (prev != next) image->setPixel(x, y, next);
         }
     }

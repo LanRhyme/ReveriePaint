@@ -65,6 +65,28 @@ class DesktopLayerTreeTest {
     }
 
     @Test
+    fun `paint and selection layers inserted under shading keep the existing clip base`() {
+        assertTrue(Core.newDocument(4, 3))
+        val row = Core.info().active
+        assertTrue(Core.fill(0, 0, red))
+        assertTrue(Core.addLayer("Shading"))
+        assertTrue(Core.fill(0, 0, blue))
+        assertTrue(Core.editNode(row + 1, NodeAction.SetAlpha, LayerAlpha.Clip.code))
+        assertTrue(Core.selectLayer(row))
+        assertTrue(Core.addLayer("Empty"))
+        assertEquals(LayerAlpha.Clip, Core.info().layers[row + 1].node.alpha)
+        assertEquals(blue, Core.pick(3, 1))
+        assertTrue(Core.undo())
+        assertTrue(Core.setSelection(0, 0, 1, 2))
+        assertTrue(Core.copySelectionToNewLayer(false, "Piece"))
+        assertEquals(LayerAlpha.Clip, Core.info().layers[row + 1].node.alpha)
+        assertEquals(blue, Core.pick(3, 1))
+        assertTrue(Core.selectLayer(row + 2))
+        assertTrue(Core.addLayer("Above"))
+        assertEquals(LayerAlpha.Normal, Core.info().layers[row + 3].node.alpha)
+    }
+
+    @Test
     fun `flatten keeps isolated adjustment and clipping effects and applies group opacity once`() {
         assertTrue(Core.newDocument(129, 1, 0))
         assertTrue(Core.fill(0, 0, blue))

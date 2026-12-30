@@ -9,8 +9,10 @@ import com.reverie.paint.document.ink.InkEdit
 import com.reverie.paint.document.ink.InkEditor
 import com.reverie.paint.document.ink.InkPatch
 import com.reverie.paint.document.ink.InkPoint
+import com.reverie.paint.document.ink.InkRegion
 import com.reverie.paint.document.ink.InkStroke
 import com.reverie.paint.document.ink.cropInkPatch
+import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.studio.StudioVectorInkMode
 
 /** Owned by the stroke worker. Record exactly the samples consumed after pressure, smoothing and guides. */
@@ -34,9 +36,12 @@ internal class DesktopVectorStroke(
     private val erasing get() = action == InkEdit.Erase
     private var buffer = FloatArray(4 * Core.MAX_BATCH)
     private var size = 0
+    private var selection: SelectionRect? = null
 
     private fun append(x: Float, y: Float, p: Float, ms: Int) {
         if (size > 0 && x == buffer[size - 4] && y == buffer[size - 3]) return
+        // A connector only needs its endpoints, independently of how long the pointer was held.
+        if (joining && size >= 8) size = 4
         require(size < InkEditor.MAX_SAMPLES * 4)
         if (size == buffer.size) buffer = buffer.copyOf(size * 2)
         buffer[size++] = x
@@ -50,6 +55,7 @@ internal class DesktopVectorStroke(
         val target = doc.layers.getOrNull(doc.active) ?: return false
         if (target.id != layerId || !target.node.vector || target.node.maskSelected) return false
         if (!drawing && !erasing && doc.selection != null) return false
+        selection = doc.selection
         append(x, y, p, 0)
         // The ordinary eraser is a transient preview only. Commit edits paths and patches together.
         return !erasing || Core.setBrushFlow(1f) && Core.beginStroke(x, y, 1f, -1, diameter, Core.ERASER)
@@ -74,7 +80,15 @@ internal class DesktopVectorStroke(
         if (action == null) {
             try {
                 val patches = capturePatches()
-                if (patches.isNotEmpty()) check(Core.endVectorStroke(layerId, InkStroke(color, path, patches)))
+                if (patches.isEmpty()) return true
+                val line = InkStroke(color, path, patches)
+                val box = selection
+                if (box == null) {
+                    check(Core.endVectorStroke(layerId, line))
+                } else {
+                    val parts = InkRegion.clipCaptured(line, box.x, box.y, box.width, box.height, box.mask())
+                    check(Core.endVectorStroke(layerId, parts))
+                }
                 return true
             } finally {
                 // The native commit closes an accepted stroke. A clipped or rejected dab still needs cancel.
@@ -96,11 +110,17 @@ internal class DesktopVectorStroke(
         return true
     }
 
+    // Only a native selection without a shape is a solid rectangle. Soft masks have a compound outline.
+    private fun SelectionRect.mask(): ByteArray? {
+        if (shape == SelectionShape.Rectangle) return null
+        return checkNotNull(Core.vectorSelection()).also { check(it.size == width * height) }
+    }
+
     private fun selectionCoverage(box: SelectionRect): (Int, Int) -> Int {
-        val alpha = checkNotNull(Core.vectorSelection())
-        check(alpha.size == box.width * box.height)
+        val alpha = box.mask()
         return { x, y ->
             if (x < box.x || x >= box.x + box.width || y < box.y || y >= box.y + box.height) 0
+            else if (alpha == null) 255
             else alpha[(y - box.y) * box.width + x - box.x].toInt() and 255
         }
     }

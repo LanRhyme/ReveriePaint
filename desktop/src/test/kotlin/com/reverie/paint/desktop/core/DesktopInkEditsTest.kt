@@ -4,6 +4,7 @@ package com.reverie.paint.desktop.core
 import com.reverie.paint.desktop.DesktopVectorStroke
 import com.reverie.paint.desktop.core.DesktopInkEdits.Result
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.ink.InkCodec
 import com.reverie.paint.document.ink.InkDrawing
@@ -146,6 +147,57 @@ class DesktopInkEditsTest {
             assertContentEquals(renderer.render(InkCodec.decode(ink())), after)
             assertTrue(Core.undo())
             assertContentEquals(plane, pixels())
+        }
+    }
+
+    @Test fun lowCoverageStrokesMatchPreviewAndDoNotDarkenOutsideALaterSelection() {
+        assertTrue(Core.newDocument(w, h))
+        val lower = current
+        assertTrue(Core.fill(0, 0, 0x06000000))
+        assertTrue(Core.editNode(lower, NodeAction.AddVector, name = "Pale"))
+        assertTrue(Core.selectFromLayer(lower))
+        val color = 0x40ff0000
+        val preview = IntArray(w * h)
+        val committed = IntArray(w * h)
+        repeat(24) {
+            val line = DesktopVectorStroke(id, color, 10f, 5f, StudioVectorInkMode.Draw, false)
+            assertTrue(line.start(5f, 12f, 1f))
+            assertTrue(Core.beginStroke(5f, 12f, 1f, color, 10f, Core.ROUND))
+            assertTrue(line.move(floatArrayOf(58f, 12f, 1f), 1, intArrayOf(10)))
+            assertTrue(Core.render(preview))
+            assertTrue(line.finish())
+            assertTrue(Core.render(committed))
+            assertContentEquals(preview, committed)
+        }
+        val stored = pixels()
+        assertContentEquals(stored, DesktopInkRenderer(w, h).render(InkCodec.decode(ink())))
+        assertTrue(Core.deselect())
+        assertTrue(Core.setSelection(10, 6, 7, 12))
+        assertEquals(Result.Applied, DesktopInkEdits.clear(id))
+        val after = pixels()
+        assertEquals(0, after[12 * w + 13])
+        assertNotEquals(0, stored[12 * w + 47])
+        for (y in 0 until h) for (x in 0 until w) {
+            if (x !in 10..16 || y !in 6..17) assertEquals(stored[y * w + x], after[y * w + x])
+        }
+    }
+
+    @Test fun insertingSelectedInkIntoAClipChainNeverRebindsTheUpperPaintToThePiece() {
+        val row = current
+        val host = id
+        val color = 0xff334466.toInt()
+        assertTrue(Core.addLayer("Shading"))
+        assertTrue(Core.fill(0, 0, color))
+        assertTrue(Core.editNode(current, NodeAction.SetAlpha, LayerAlpha.Clip.code))
+        assertTrue(Core.selectLayer(row))
+        for (cut in listOf(false, true)) {
+            assertTrue(Core.setSelection(20, 4, 10, 18))
+            assertEquals(color, Core.pick(50, 14))
+            assertEquals(Result.Applied, DesktopInkEdits.selection(host, "Extract", cut))
+            assertEquals(LayerAlpha.Clip, Core.info().layers[current].node.alpha)
+            assertEquals(color, Core.pick(50, 14))
+            assertTrue(Core.undo())
+            assertEquals(color, Core.pick(50, 14))
         }
     }
 

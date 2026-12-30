@@ -291,6 +291,15 @@ bool Document::resolveNodes(bool editing)
     return true;
 }
 
+// A new sibling inside an existing clipping chain must not become its new base.
+void Document::inheritClipping(int index, Layer &node) const
+{
+    const auto &selected = layers[index];
+    if (node.depth != selected.depth) return;
+    const int base = selected.clipBase >= 0 ? selected.clipBase : index;
+    if (layers[base].clipEnd > index) node.alpha = LayerAlpha::Clip;
+}
+
 namespace {
 // A clone can refer to a keyframe outside the branch about to be flattened.
 bool animatedSource(const Document &doc, const Layer &layer)
@@ -299,15 +308,6 @@ bool animatedSource(const Document &doc, const Layer &layer)
     if (layer.kind != LayerKind::Clone) return false;
     const int source = doc.indexOf(layer.sourceId);
     return source >= 0 && doc.layers[source].track;
-}
-
-// A new sibling inside an existing clipping chain must not become its new base.
-void inheritClipping(const Document &doc, int index, Layer &node)
-{
-    const auto &selected = doc.layers[index];
-    if (node.depth != selected.depth) return;
-    const int base = selected.clipBase >= 0 ? selected.clipBase : index;
-    if (doc.layers[base].clipEnd > index) node.alpha = LayerAlpha::Clip;
 }
 
 bool shiftDepth(Document &doc, int first, int last, int delta)
@@ -608,7 +608,7 @@ bool DesktopRaster::prepareAdjustment(Document &next, int index, NodeAction acti
         layer.id = m_nextId;
         layer.kind = LayerKind::Adjustment;
         layer.depth = selected.depth + int(child);
-        inheritClipping(m_current, index, layer);
+        m_current.inheritClipping(index, layer);
         next.layers.insert(next.layers.begin() + next.active, std::move(layer));
     }
     // A shortcut may edit a child of the active group. Only creation changes the current target.
@@ -827,18 +827,18 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
             auto image = std::make_shared<Raster>(next.width, next.height);
             for (int y = 0; y < next.height; ++y) image->putRow(y, projection + y * next.width);
             node.image = std::move(image);
-            inheritClipping(m_current, index, node);
+            m_current.inheritClipping(index, node);
         } else if (action == NodeAction::AddPaintAbove || stroke || vector) {
             if (!above && group && ++node.depth > MaxDepth) return false;
             if (stroke) {
                 node.stroke.emplace();
-                inheritClipping(m_current, index, node);
+                m_current.inheritClipping(index, node);
             }
             node.image = std::make_shared<Raster>(next.width, next.height);
             if (vector) {
                 node.kind = LayerKind::Vector;
                 node.ink = std::make_shared<VectorInk>();
-                inheritClipping(m_current, index, node);
+                m_current.inheritClipping(index, node);
             } else {
                 next.initializeCel(node, false);
             }

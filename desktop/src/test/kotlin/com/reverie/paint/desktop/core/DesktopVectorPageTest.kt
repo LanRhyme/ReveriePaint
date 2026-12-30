@@ -191,7 +191,7 @@ class DesktopVectorPageTest {
             assertFalse(Core.rotateCanvas(true))
             assertFalse(Core.flipCanvas(true))
             assertFalse(Core.resizeImage(10, 8, true))
-            assertFalse(Core.cropCanvas(1, 0, 4, 4))
+            if (other.node.vector) assertFalse(Core.cropCanvas(1, 0, 4, 4))
             assertEquals(before, Core.info())
             assertContentEquals(ink, bytes(0))
             if (other.node.vector) assertContentEquals(outside, bytes(1))

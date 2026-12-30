@@ -18,7 +18,7 @@ std::shared_ptr<const VectorInk> VectorInk::extend(const VectorInk *previous, In
         count.points < count.strokes || count.points > 1000000 - prior.points ||
         count.patches < 0 || count.patches > 262144 - prior.patches ||
         count.patchPixels < count.patches || count.patchPixels > MaxPatchPixels - prior.patchPixels ||
-        (previous && count.strokes != 1)) return {};
+        (previous && count.strokes == 0)) return {};
     auto ink = std::make_shared<VectorInk>();
     ink->counts = {prior.strokes + count.strokes, prior.points + count.points,
                    prior.patches + count.patches, prior.patchPixels + count.patchPixels};
@@ -76,7 +76,7 @@ bool DesktopRaster::readVectorPatch(DirtyRect rect, Pixel *out) const
         for (int x = rect.x; x < rect.x + rect.w; ++x) {
             const int i = y * m_current.width + x;
             const unsigned amount = m_current.selection.coverage(x, y);
-            *out++ = m_coverage[i] && amount ? selectionBlend(0, strokePixel(0, i), amount) : 0;
+            *out++ = m_coverage[i] && amount ? selectedStrokePixel(0, x, y, i, amount) : 0;
         }
     }
     return true;
@@ -85,7 +85,7 @@ bool DesktopRaster::readVectorPatch(DirtyRect rect, Pixel *out) const
 bool DesktopRaster::endVectorStroke(int64_t layerId, InkBlock data, InkCounts counts)
 {
     DirtyRect bounds;
-    if (!vectorStrokeBounds(bounds) || dirtyRectEmpty(bounds) || counts.patches <= 0 ||
+    if (!vectorStrokeBounds(bounds) || dirtyRectEmpty(bounds) || counts.patches < counts.strokes ||
         m_current.layers[m_current.active].id != layerId) return false;
     auto next = m_current;
     auto &layer = next.layers[next.active];
@@ -135,6 +135,7 @@ bool DesktopRaster::pasteVectorSelection(int64_t revision, int64_t selection, in
     }
     picked.id = m_nextId;
     picked.depth = source.depth;
+    next.inheritClipping(next.active, picked);
     next.layers.insert(next.layers.begin() + next.active + 1, std::move(picked));
     ++next.active;
     next.selection = {};

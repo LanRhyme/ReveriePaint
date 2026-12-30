@@ -87,6 +87,8 @@ class InkCodecTest {
             assertSame(start, InkCodec.concatenateValidated(arrayOf(start)))
             val result = InkCodec.concatenateValidated(arrayOf(start, addition, last))
             val drawing = InkCodec.decode(start)
+            val two = InkCodec.encode(InkDrawing(listOf(stroke, plain)))
+            assertContentEquals(result, InkCodec.concatenateValidated(arrayOf(start, two)))
             assertContentEquals(InkCodec.encode(drawing.withStrokes(drawing.strokes + stroke + plain)), result)
             val patches = if (start === old) 1 else 2
             assertEquals(InkCounts(3, 4, patches, 4 * patches), InkCodec.inspect(result))
@@ -96,14 +98,14 @@ class InkCodecTest {
     @Test
     fun rejectInvalidAppendedHeadersAndCombinedLimits() {
         val single = InkCodec.encode(InkDrawing(listOf(plain)))
+        val two = InkCodec.encode(InkDrawing(listOf(plain, plain)))
         for (extra in listOf(
-            old, archive(), InkCodec.encode(InkDrawing()), single.copyOf(12),
-            InkCodec.encode(InkDrawing(listOf(plain, plain))),
+            old, archive(), InkCodec.encode(InkDrawing()), single.copyOf(12), two.copyOf(two.size - 1),
         )) {
             assertFailsWith<IllegalArgumentException> { InkCodec.concatenateValidated(arrayOf(single, extra)) }
         }
         assertFailsWith<IllegalArgumentException> {
-            InkCodec.concatenateValidated(Array(InkCodec.MAX_STROKES + 1) { single })
+            InkCodec.concatenateValidated(Array(InkCodec.MAX_STROKES / 2 + 1) { if (it == 0) single else two })
         }
         val tile = InkPatch.fromArgb(0, 0, 128, 128, IntArray(128 * 128))
         val textured = InkCodec.encode(InkDrawing(listOf(plain.copy(patches = listOf(tile)))))
