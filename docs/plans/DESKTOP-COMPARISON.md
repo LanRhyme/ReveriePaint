@@ -103,6 +103,8 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 | 自动保存与恢复 | A core/PaintViewModelAutoSaveTimer 按间隔、笔画量和空闲时长触发，AutoSaveHistoryManager 管历史，ui/dialog 下有崩溃恢复与最近快照，可还原原作或副本 | 共享 AutoSaveTiming 决定定时和提前保存。D DesktopAutoSave 每秒检查有修改的画布，DesktopSession 避开绘画与快速形状编辑，files/RecoveryStore 按会话持锁写 ORA，RecoveryDialog 展示历史。启动时提示最近的非空遗留草稿。画廊历史可恢复为独立文稿或确认删除。当前画布的快照按生成次序倒排，可另存为新 ORA 或动画 REVP 加入画廊并打开。暂不支持覆盖原作或查看其他活跃会话的历史 | AutoSaveTimingTest、DesktopAutoSaveTest、StudioAutoSaveTest、files/RecoveryStoreTest、DesktopSessionTest。双会话隔离、旧副本被替换、恢复另存失败后核对副本仍在 |
 | 静态导出 | A ui/painting/ExportTabPage、core/PaintViewModelProjects.exportDocument 支持图片、工程、KRA 和系统图库。无限画布有区域导出 | S StudioGear、D files/DocumentFiles.export、PsdExport。文件选择器输出 PNG、JPEG、WebP、TIFF 及限定 PSD、KRA，导出不更新文稿目标或清除未保存标记。PSD 和 KRA 拒绝非空目标和不支持的结构。PSD 可保留隔离组、受限的穿透组、绘画层或隔离组上的单个普通像素蒙版及七种色标。KRA 可保留隔离组的透明度蒙版、局部选区和克隆层的来源关联，有全局选区时仍禁用。WebP 支持静态 VP8、VP8L 和 VP8X，TIFF 读回仅支持共用写入器的单页未压缩 RGBA8 布局 | files/FlatExportTest、PsdExportTest、PsdTreeImportTest、KraExportTest、ImageDpiTest。核对透明、白底、DPI、作者和导出后退出提示 |
 | 图层翻帧和预览 | A PaintViewModelShortcutActions、PaintViewModelExtendedShortcuts 与 PaintViewModelAnimationPlayback，按时间定位关键帧 | S StudioFlipbook、StudioFrameDisplay、StudioTimeline，D DesktopSession。共用播放模式顺序，按可见图层定位，预览独立于当前画层。多轨工程可编辑关键帧、撤销并保存 REVP，编辑摄影机关键帧，按真实曝光和取景导出动画 | StudioFlipbookTest、StudioPlaybackKeysTest、DesktopSessionTest。检查固定背景、隐藏层、暂停定位、单次播放、关闭预览后继续绘画 |
+| 动画素材和前后景 | A PaintViewModelAnimationMedia、AnimationLayerOps。S StudioTimelineMedia、StudioTimelineEditor。D files/TimelineMedia、files/TimelineVideoWorker | 按当前格导入静态序列、GIF、动画 WebP 与单视频流 H.264 MP4。独立解码、整体撤销，前后景标记跟随图层 | DesktopTimelineMediaTest、DesktopTimelineVideoTest。对比独立解码、导入失败、帧时序和重开 |
+| 分镜、分格和轨道删除 | A PaintViewModelStoryboard、PaintViewModelLayers。document-core 的 SrtStoryboard 和 RasterStoryboard。S StudioStoryboardControls、StudioTrackDeletion | 导入 SRT/TXT、编辑和拆分字幕、隔离镜头绘画、移除当前曝光或确认删除整轨、REVP 往返、两种 A4 PDF | DesktopTimelineStoryboardTest、DesktopTimelineCelsTest、DesktopTimelineStoryboardPdfTest、StudioStoryboardSceneTest、StudioTrackDeletionSceneTest |
 | 延时摄影 | A PaintViewModelTimelapse、TimelapseStorage、TimelapseExport。D DesktopTimelapseRecorder、DesktopTimelapseStore、DesktopTimelapseViewer。S StudioTimelapseDialog、SettingsTimelapse | 本机保存按作品版本关联的画面，回放、抽帧、清空、区间与水印导出。未实现跨设备笔触事件回放 | DesktopTimelapseStoreTest、DesktopTimelapseExportTest、StudioTimelapseSceneTest。另存、重启、查首尾帧并独立解码 |
 | 动画导出 | A core/PaintViewModelAnimationExport 支持 GIF、PNG 序列、MP4、动画 WebP 及更多参数 | D DesktopController.exportFrames、files/AnimationFiles。逐帧输出 GIF、透明 PNG ZIP、无声 H.264 MP4 或无损动画 WebP。GIF 长边至多 1280，PNG 序列保留原尺寸，摄影机和播放顺序在四种格式间共用 | files/AnimationFilesTest。对照正向、往返、底纸与透明，读回帧序及时间 |
 | 本地备份 | A core/backup/LocalBackupEngine 与画布快照分开 | D DesktopLocalBackups、DesktopSettingsBackup 的 revpbak 备份偏好、色板和快捷键等，不含作品原文件 | DesktopLocalBackupsTest、DesktopSettingsBackupTest。选择部分类别还原，独立验证作品仍可打开 |
@@ -2246,6 +2248,17 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 - 对照 Android 的 AnimationCameraModel 与 AnimationExportModel。增加取景框、平移、缩放、旋转、增加、更新与删除关键帧。工程副本读写 `reverie.anim.camera`，与循环区间共存。镜头只作用于播放与导出。
 - Linux 和 Wine64 打开 480 × 270 的 Android 双轨工程，24 个时间点加上区间重复和往返共 52 帧。两端的无损动画 WebP 每帧与原尺寸 PNG 序列的 RGBA 字节相同，帧长 125 毫秒。FFmpeg 解码两份 H.264 视频的像素摘要相同，480 × 256，8 帧/秒，6.5 秒。原工程字节未变。编辑副本插入第 5 个镜头并再次旋转，撤销、重做、保存和重开后，界面第 10 帧缩放 1.65，旋转 6.7 度。
 - Linux 3,187 项通过。Wine64 1,208 项通过、2 项目录链接条件不满足。Android 3,681 项通过、33 项跳过，Debug 包完整性、五语、架构、Android 双 ABI 与 168 项桌面 JNI 检查通过。视频暂时无声，原生 Windows 与 Android 真机待核对。
+
+### 前后景与时间轴素材（`01d2dfe02`）
+
+- 从带两条绘画轨的 Android 工程编辑副本，在 Linux 和 Wine64 的 950 × 620 窗口分别导入 52 帧 H.264 MP4 和 52 帧动画 WebP，检查撤销、重做、前后景、色标、额外绘画和重开。两端的 104 个导入帧逐帧一致。WebP 与原图像素相同。480 × 256 视频在 480 × 270 画布垂直居中，对照 FFmpeg 解码，逐帧平均通道绝对误差约为 0.77–1.11。原工程字节未变。
+- Linux 3,237 项、Wine64 1,258 项、Android 3,694 项通过。Wine64 两项依赖符号链接，Android 跳过 33 项。173 项桌面 JNI 接口及双 ABI、架构、五语和 Debug APK 检查通过。只接收非分片单视频流 MP4，最多 300 帧。
+
+### 分镜、辅助层与分轨删除（`76ad4b16d`）
+
+- 主分支 `PaintViewModelLayers.removeLayer` 在动画模式下区分删除当前画面和请求删除整轨。普通绘画层、新建到组外的画层、分镜主轨、前后景、长曝光和末键都分别验证。保留 Android 的分镜字幕、帧映射、图层绑定、布局及帧率资产。字幕编解码由两端共用。
+- Linux 与 Wine64 窗口从 Android 风格的 480 × 270 双轨样例导入六条中英字幕，拆句并继续编辑，删除一镜、撤销，在第三格画星星，再导出和另存。原文件字节不变。两份副本均有七个镜头且只有第三格含星星，字幕与七格像素跨端一致。对每个平台，保存与重开、前进后退的同帧画布像素差为零。四格横版和六格竖版 A4 PDF 均有两页，独立渲染并提取了中英文字。
+- Linux 3,306 项通过，Wine64 共 1,329 项，其中两项符号链接前置条件不满足，零失败。Android 应用及共享测试 3,722 项通过，跳过 33 项。176 个桌面 JNI 接口、Android 双 ABI、架构、五语、Debug APK 完整性检查通过。两批共享修改合跑 Android Lint 通过，项目基线外 2,861 个警告、27 个提示。尚未验证原生 Windows、Android 真机和物理笔设备。
 
 ### 仍需对齐的主分支流程
 
