@@ -50,6 +50,6 @@
     <string name="template_category_comics">漫画</string>
     <string name="template_category_paper">纸纹</string>
     <string name="template_category_illustration">插画</string>
-    <string name="template_desktop_empty">可以导入 .revp、.ora、.psd、PNG、JPEG、静态 WebP 以及桌面版导出的 TIFF 文件，也可以在文件菜单把画布存为模板喵</string>
+    <string name="template_desktop_empty">可以导入 .revp、.ora、.psd、.kra、PNG、JPEG、静态 WebP 以及桌面版导出的 TIFF 文件，也可以在文件菜单把画布存为模板喵</string>
     <string name="template_export_folder">导出到文件夹</string>
 </resources>

@@ -26,6 +26,7 @@ private fun fileMessage(issue: FileError) = when (issue) {
     FileError.REVP_MASK -> Res.string.tree_revp_mask
     FileError.FEATURES -> Res.string.file_issue_features
     FileError.BRUSH_LIBRARY -> Res.string.brush_library_unavailable
+    FileError.KRA_FEATURES -> Res.string.file_issue_kra_features
     FileError.PSD_FEATURES -> Res.string.file_issue_psd_features
     FileError.SAVE_COPY -> Res.string.file_issue_save_copy
     FileError.TRANSFER -> Res.string.file_issue_transfer

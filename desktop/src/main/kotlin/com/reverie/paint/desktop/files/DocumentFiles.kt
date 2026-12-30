@@ -26,7 +26,7 @@ object DocumentFiles {
     val imageExtensions = imageIoExtensions + listOf("webp", "tiff", "tif")
     val flatExportExtensions = imageExtensions
     val exportExtensions = flatExportExtensions + "psd"
-    val openExtensions = projectExtensions + imageExtensions + "psd"
+    val openExtensions = projectExtensions + imageExtensions + listOf("psd", "kra")
 
     /** True only for a project that can safely become the target of Save. Imports need Save As. */
     @Throws(IOException::class)
@@ -38,7 +38,7 @@ object DocumentFiles {
         when (ext) {
             in projectExtensions -> importProject(file, format(ext))
             in imageExtensions -> OpenedDocument(false, RasterMetadata(dpi = importImage(file)))
-            "psd" -> OpenedDocument(false, RasterMetadata(dpi = importPsd(file)))
+            "psd", "kra" -> OpenedDocument(false, RasterMetadata(dpi = importLayeredImage(file)))
             else -> fail(FileError.EXTENSION)
         }
     }
@@ -131,7 +131,7 @@ internal fun supported(condition: Boolean) {
 }
 
 internal enum class FileError {
-    EXTENSION, DAMAGED, LIMIT, REVP_LIMIT, REVP_MASK, FEATURES, BRUSH_LIBRARY, PSD_FEATURES,
+    EXTENSION, DAMAGED, LIMIT, REVP_LIMIT, REVP_MASK, FEATURES, BRUSH_LIBRARY, PSD_FEATURES, KRA_FEATURES,
     SAVE_COPY, TRANSFER, WRITE, CHANGED, RECOVERY,
 }
 

@@ -5,7 +5,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.reverie.paint.document.RasterFormat
 import com.reverie.paint.document.RevpManifest
+import com.reverie.paint.document.openKra
 import com.reverie.paint.document.readEntry
+import com.reverie.paint.document.readKraManifest
 import java.io.DataInputStream
 import java.io.File
 import java.nio.file.Files
@@ -44,6 +46,12 @@ internal fun readRecentPreview(file: File, metadataOnly: Boolean = false): Recen
     val ext = file.extension.lowercase()
     when (ext) {
         "psd" -> psdDimensions(file)
+        "kra" -> archiveCodec.openKra(file).use { zip ->
+            val project = archiveCodec.readKraManifest(zip)
+            val doc = project.document
+            val image = if (metadataOnly) null else zip.preview("preview.png") ?: zip.preview("mergedimage.png")
+            RecentPreview(image, doc.width, doc.height, doc.layers.size, dpi = project.metadata.dpi)
+        }
         in DocumentFiles.imageExtensions -> {
             if (file.length() > RASTER_BYTES) return@previewOrNull null
             if (ext in DocumentFiles.imageIoExtensions) {

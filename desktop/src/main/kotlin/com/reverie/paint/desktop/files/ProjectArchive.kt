@@ -21,6 +21,7 @@ import com.reverie.paint.document.hasLayerPixels
 import com.reverie.paint.document.oraMaskPath
 import com.reverie.paint.document.oraPatternPath
 import com.reverie.paint.document.readEntry
+import com.reverie.paint.document.readKra
 import com.reverie.paint.document.readPsd
 import com.reverie.paint.document.revpLayerIndices
 import com.reverie.paint.document.selectionPath
@@ -76,26 +77,31 @@ internal fun importProject(file: File, format: RasterFormat): OpenedDocument {
     return result
 }
 
-private fun decodePsd(file: File) = try {
+private fun decodeLayeredImage(file: File) = try {
     val limits = archiveCodec.limits.copy(blendModes = Core.BLEND_MODES.toSet())
-    readPsd(file, limits) { checkCanvas(it.width, it.height, it.layers.size) }
+    val checkTransfer: (RasterDocument) -> Unit = { checkCanvas(it.width, it.height, it.planeCount) }
+    when (file.extension.lowercase()) {
+        "psd" -> readPsd(file, limits, checkTransfer)
+        "kra" -> ProjectArchiveCodec(limits, JdkProjectXml).readKra(file, checkTransfer)
+        else -> fail(FileError.EXTENSION)
+    }
 } catch (cause: ProjectFormatException) {
-    if (cause.issue == ProjectIssue.FEATURES) fail(FileError.PSD_FEATURES, cause)
-    throw cause
+    if (cause.issue != ProjectIssue.FEATURES) throw cause
+    fail(if (file.extension.equals("kra", ignoreCase = true)) FileError.KRA_FEATURES else FileError.PSD_FEATURES, cause)
 }
 
-internal fun importPsd(file: File): Int? {
-    val raster = decodePsd(file)
+internal fun importLayeredImage(file: File): Int? {
+    val raster = decodeLayeredImage(file)
     installDocument(raster.document, raster.pixels)
     return raster.dpi
 }
 
 /** On the engine worker for backend capabilities. Decode one file without installing its layers. */
-internal fun checkGalleryDocument(file: File) {
+internal fun checkGalleryDocument(file: File): Unit = fileIO(FileError.DAMAGED) {
     checkFileSize(file)
     when (val ext = file.extension.lowercase()) {
         in DocumentFiles.imageExtensions -> readRaster(file).flush()
-        "psd" -> decodePsd(file)
+        "psd", "kra" -> decodeLayeredImage(file)
         else -> {
             val format = RasterFormat.entries.firstOrNull { it.extension == ext } ?: fail(FileError.EXTENSION)
             decodeProject(file, format)

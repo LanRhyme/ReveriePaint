@@ -3,6 +3,7 @@ package com.reverie.paint.desktop
 
 import com.reverie.paint.desktop.files.*
 import com.reverie.paint.document.RasterMetadata
+import com.reverie.paint.document.readKra
 import com.reverie.paint.model.CanvasTemplate
 import com.reverie.paint.model.TemplateCatalog
 import com.reverie.paint.model.TemplateCategories
@@ -115,7 +116,9 @@ internal class DesktopTemplateStore(directory: File) {
         Files.createFile(stored.toPath())
         try {
             write(stored)
-            // A plausible VP8L header alone cannot validate the compressed image being added to the library.
+            // Verify layer streams before publishing a KRA template, even if its preview looks intact.
+            if (extension == "kra") archiveCodec.readKra(stored) { checkCanvas(it.width, it.height, it.planeCount) }
+            // A plausible WebP header alone cannot validate the compressed image being added to the library.
             val preview = readRecentPreview(stored, metadataOnly = extension != "webp") ?: fail(FileError.DAMAGED)
             checkCanvas(preview.width, preview.height, preview.layers ?: 1)
             val template = CanvasTemplate(
