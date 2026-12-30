@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="tablet_protocol">繪圖板通訊協定</string>
+    <string name="tablet_protocol_auto">自動</string>
+    <string name="tablet_protocol_summary">自動模式優先使用 Windows Ink，未收到感壓資料時使用 WinTab。</string>
+    <string name="tablet_test_waiting">用筆在上方試畫，檢查感壓。</string>
+    <string name="tablet_test_unavailable">所選通訊協定無法使用，請檢查驅動程式或切換通訊協定。</string>
+    <string name="tablet_test_unmatched">已收到感壓資料，請在試畫區內落筆檢查座標。</string>
+    <string name="tablet_test_received">已偵測到筆壓。</string>
+</resources>

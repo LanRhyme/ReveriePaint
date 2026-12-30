@@ -14,6 +14,7 @@ import androidx.compose.ui.window.*
 import com.reverie.paint.desktop.files.archiveCodec
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.home.StudioTheme
+import com.reverie.paint.studio.home.TabletSettings
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.flow.drop
 import org.jetbrains.compose.resources.stringResource
@@ -166,7 +167,7 @@ fun main(args: Array<String>) {
                 }
             }
             DesktopTouchInput(window)
-            DesktopStudioTheme(window, state) {
+            DesktopStudioTheme(window, state, preferences.tablet) {
                 DesktopCanvasStage(controller, background = { returning, covered, grid ->
                     // Keep the create page mounted while RevoUI captures the outgoing frame.
                     var creating by remember { mutableStateOf(controller.modal == Modal.New) }
@@ -238,9 +239,9 @@ private fun DesktopGroupLabel(state: StudioState, session: DesktopSession) {
 
 @Composable
 private fun DesktopStudioTheme(
-    window: androidx.compose.ui.awt.ComposeWindow, state: StudioState, content: @Composable () -> Unit,
+    window: androidx.compose.ui.awt.ComposeWindow, state: StudioState, tablet: TabletSettings, content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(LocalTabletPressureSource provides rememberDesktopTablet(window)) {
+    CompositionLocalProvider(LocalTabletPressureSource provides rememberDesktopTablet(window, settings = tablet)) {
         StudioTheme(state, content = content)
     }
 }

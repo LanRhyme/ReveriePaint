@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "DesktopPointerWindows.h"
 #include "DesktopTablet.h"
 
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-
 #include <algorithm>
+#include <array>
+#include <climits>
 #include <cstddef>
 #include <iterator>
 #include <optional>
+#include <utility>
 
 namespace desktop::tablet {
 namespace {
@@ -87,12 +87,6 @@ std::optional<Sample> mapPacket(const Packet &p, const LogContext &map, const Ax
     return Sample{int(x), int(y), float(pressure) / float(axis.maximum - axis.minimum)};
 }
 
-template<class T>
-T symbol(HMODULE library, const char *name)
-{
-    return reinterpret_cast<T>(GetProcAddress(library, name));
-}
-
 HMODULE loadDriver()
 {
     wchar_t path[MAX_PATH];
@@ -103,52 +97,11 @@ HMODULE loadDriver()
     return LoadLibraryExW(path, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
 }
 
-// Use the AWT process's existing User32 module. Never change the process or EDT DPI mode.
-struct WindowApi {
-    explicit WindowApi(HMODULE lib)
-        : owner(symbol<decltype(owner)>(lib, "GetWindowThreadProcessId"))
-        , ancestor(symbol<decltype(ancestor)>(lib, "GetAncestor"))
-        , foreground(symbol<decltype(foreground)>(lib, "GetForegroundWindow"))
-        , toScreen(symbol<decltype(toScreen)>(lib, "ClientToScreen"))
-        , clientRect(symbol<decltype(clientRect)>(lib, "GetClientRect"))
-        , metrics(symbol<decltype(metrics)>(lib, "GetSystemMetrics"))
-        , threadDpi(symbol<decltype(threadDpi)>(lib, "GetThreadDpiAwarenessContext"))
-        , windowDpi(symbol<decltype(windowDpi)>(lib, "GetWindowDpiAwarenessContext"))
-        , awareness(symbol<decltype(awareness)>(lib, "GetAwarenessFromDpiAwarenessContext"))
-    {}
-
-    bool valid(HWND window) const
-    {
-        DWORD pid = 0;
-        return owner && ancestor && foreground && toScreen && clientRect && metrics &&
-               threadDpi && windowDpi && awareness && owner(window, &pid) && pid == GetCurrentProcessId() &&
-               ancestor(window, GA_ROOT) == foreground() &&
-               awareness(threadDpi()) == DPI_AWARENESS_PER_MONITOR_AWARE &&
-               awareness(windowDpi(window)) == DPI_AWARENESS_PER_MONITOR_AWARE;
-    }
-
-    bool validMapping(const LogContext &context) const
-    {
-        return validSystemMapping(context, metrics(SM_XVIRTUALSCREEN), metrics(SM_YVIRTUALSCREEN),
-                                  metrics(SM_CXVIRTUALSCREEN), metrics(SM_CYVIRTUALSCREEN));
-    }
-
-    decltype(&GetWindowThreadProcessId) owner;
-    decltype(&GetAncestor) ancestor;
-    decltype(&GetForegroundWindow) foreground;
-    decltype(&ClientToScreen) toScreen;
-    decltype(&GetClientRect) clientRect;
-    decltype(&GetSystemMetrics) metrics;
-    DPI_AWARENESS_CONTEXT (WINAPI *threadDpi)();
-    DPI_AWARENESS_CONTEXT (WINAPI *windowDpi)(HWND);
-    DPI_AWARENESS (WINAPI *awareness)(DPI_AWARENESS_CONTEXT);
-};
-
-class WinTab final : public Source {
+class WinTabDriver {
 public:
-    WinTab(HWND window, HMODULE user32) : m_window(window), m_api(user32) {}
+    explicit WinTabDriver(HWND window) : m_window(window) {}
 
-    ~WinTab() override
+    ~WinTabDriver()
     {
         if (m_context) m_close(m_context);
         if (m_driver) FreeLibrary(m_driver);
@@ -156,22 +109,21 @@ public:
 
     bool initialize()
     {
-        POINT origin{};
-        RECT rect{};
-        if (!surface(origin, rect)) return false;
+        pointer::Surface target;
+        if (!surface(target)) return false;
         m_driver = loadDriver();
         if (!m_driver) return false;
-        const auto info = symbol<UINT (WINAPI *)(UINT, UINT, void *)>(m_driver, "WTInfoA");
-        const auto create = symbol<HANDLE (WINAPI *)(HWND, LogContext *, BOOL)>(m_driver, "WTOpenA");
-        const auto get = symbol<BOOL (WINAPI *)(HANDLE, LogContext *)>(m_driver, "WTGetA");
-        const auto queueSize = symbol<int (WINAPI *)(HANDLE)>(m_driver, "WTQueueSizeGet");
-        m_packets = symbol<decltype(m_packets)>(m_driver, "WTPacketsGet");
-        m_close = symbol<decltype(m_close)>(m_driver, "WTClose");
+        const auto info = pointer::resolve<UINT (WINAPI *)(UINT, UINT, void *)>(m_driver, "WTInfoA");
+        const auto create = pointer::resolve<HANDLE (WINAPI *)(HWND, LogContext *, BOOL)>(m_driver, "WTOpenA");
+        const auto get = pointer::resolve<BOOL (WINAPI *)(HANDLE, LogContext *)>(m_driver, "WTGetA");
+        const auto queueSize = pointer::resolve<int (WINAPI *)(HANDLE)>(m_driver, "WTQueueSizeGet");
+        m_packets = pointer::resolve<decltype(m_packets)>(m_driver, "WTPacketsGet");
+        m_close = pointer::resolve<decltype(m_close)>(m_driver, "WTClose");
         if (!info || !create || !get || !queueSize || !m_packets || !m_close) return false;
 
         LogContext config{};
         if (info(defaultSystemContext, 0, nullptr) != sizeof(config) ||
-            info(defaultSystemContext, 0, &config) != sizeof(config) || !m_api.validMapping(config)) return false;
+            info(defaultSystemContext, 0, &config) != sizeof(config) || !validMapping(config)) return false;
 
         // Leave the system cursor, tablet input area, acceleration and button mappings alone.
         // Request a private absolute packet stream in the tablet's native bottom-up coordinates.
@@ -182,7 +134,7 @@ public:
         config.outExtX = config.inExtX;
         config.outExtY = config.inExtY;
         m_context = create(m_window, &config, TRUE);
-        if (!m_context || !get(m_context, &m_map) || !m_api.validMapping(m_map) ||
+        if (!m_context || !get(m_context, &m_map) || !validMapping(m_map) ||
             !validPacketLayout(m_map)) return false;
 
         // Query the actual opened device. Some drivers substitute a different default tablet.
@@ -195,12 +147,11 @@ public:
         return m_queueSize > 0 && m_queueSize <= 65536;
     }
 
-    int read(Sample *out, int capacity) override
+    int read(Sample *out, int capacity)
     {
         if (!out || capacity <= 0) return 0;
-        POINT origin{};
-        RECT rect{};
-        const bool usable = surface(origin, rect) && m_api.validMapping(m_map);
+        pointer::Surface target;
+        const bool usable = surface(target) && validMapping(m_map);
         int count = 0, next = 0;
         // A queue's worth of packets bounds EDT work even while the pen is producing more.
         Packet packets[64];
@@ -209,7 +160,7 @@ public:
             const int n = m_packets(m_context, request, packets);
             if (n < 0 || n > request) return 0;
             for (int i = 0; usable && i < n; ++i) {
-                const auto sample = mapPacket(packets[i], m_map, m_pressure, origin, rect);
+                const auto sample = mapPacket(packets[i], m_map, m_pressure, target.origin, target.client);
                 if (!sample) continue;
                 out[next] = *sample;
                 if (++next == capacity) next = 0;
@@ -223,14 +174,19 @@ public:
     }
 
 private:
-    bool surface(POINT &origin, RECT &rect) const
+    bool surface(pointer::Surface &target) const
     {
-        return m_api.valid(m_window) && m_api.toScreen(m_window, &origin) && m_api.clientRect(m_window, &rect) &&
-               rect.right > 0 && rect.bottom > 0;
+        return pointer::localOwner(m_window) && pointer::api().surface(m_window, target);
+    }
+
+    static bool validMapping(const LogContext &context)
+    {
+        const auto metrics = pointer::api().getSystemMetrics;
+        return validSystemMapping(context, metrics(SM_XVIRTUALSCREEN), metrics(SM_YVIRTUALSCREEN),
+                                  metrics(SM_CXVIRTUALSCREEN), metrics(SM_CYVIRTUALSCREEN));
     }
 
     HWND m_window;
-    WindowApi m_api;
     HMODULE m_driver = nullptr;
     HANDLE m_context = nullptr;
     BOOL (WINAPI *m_close)(HANDLE) = nullptr;
@@ -239,14 +195,174 @@ private:
     Axis m_pressure{};
     int m_queueSize = 0;
 };
+
+// WM_POINTER and WinTab may describe the very same contact. While receiving real pressure
+// from the primary pen, drain WinTab but never enqueue a duplicate of the promoted mouse event.
+class Pen final : public pointer::Listener {
+public:
+    void cancel(DWORD tick) override
+    {
+        m_tracking = false;
+        if (!m_contact && !m_size) return;
+        m_size = 0;
+        release(tick);
+    }
+
+    bool handle(const pointer::Message &message) override
+    {
+        const auto &p = message.info;
+        const bool known = m_tracking && message.id == m_id;
+        if (known && (message.code == WM_POINTERLEAVE || message.code == WM_POINTERCAPTURECHANGED)) {
+            cancel(message.tick);
+            return false;
+        }
+        const bool down = message.code == WM_POINTERDOWN;
+        const bool up = message.code == WM_POINTERUP;
+        if (!down && (!known || (!up && message.code != WM_POINTERUPDATE))) return false;
+        const auto flags = p.pointerFlags;
+        if (message.type != PT_PEN || !(flags & POINTER_FLAG_PRIMARY)) {
+            if (known) cancel(message.tick);
+            return false;
+        }
+        if (down && m_tracking) cancel(message.tick);
+        const auto required = down ? POINTER_FLAG_DOWN : up ? POINTER_FLAG_UP : POINTER_FLAG_UPDATE;
+        if (!message.valid || p.pointerType != PT_PEN || p.pointerId != message.id ||
+            !(flags & required) || (flags & (POINTER_FLAG_CANCELED | POINTER_FLAG_CAPTURECHANGED)) ||
+            DWORD(message.tick - p.dwTime) > maxAge || (!down && DWORD(p.dwTime - m_time) > INT_MAX)) {
+            cancel(message.tick);
+            return false;
+        }
+        if (up) {
+            m_tracking = false;
+            if (m_contact) release(message.tick);
+            return false;
+        }
+        if (!(flags & POINTER_FLAG_INCONTACT)) {
+            cancel(message.tick);
+            return false;
+        }
+        const auto &surface = message.surface;
+        const auto x = std::int64_t(p.ptPixelLocation.x) - surface.origin.x;
+        const auto y = std::int64_t(p.ptPixelLocation.y) - surface.origin.y;
+        const bool inside = x >= 0 && y >= 0 && x < surface.client.right && y < surface.client.bottom;
+        if (down && !inside) return false;
+        // A zero-pressure down can precede the first measurable move. Keep its identity,
+        // never manufacture a default pressure for that down or for a mask-less device.
+        m_tracking = true;
+        m_id = message.id;
+        m_time = p.dwTime;
+        if (!inside || !message.hasPressure || !message.pressure || message.pressure > 1024) {
+            if (m_contact) release(message.tick);
+            return false;
+        }
+        m_contact = true;
+        push({int(x), int(y), float(message.pressure) / 1024.f}, p.dwTime);
+        return false;
+    }
+
+    // The caller has already drained at most one driver queue into out. Ink replaces that
+    // batch only if present, including a short guard after up against lagging WinTab packets.
+    int read(Sample *out, int capacity, DWORD now, int winTabCount)
+    {
+        if (lost) return -1;
+        if (!out || capacity <= 0) return 0;
+        if (m_recent && DWORD(now - m_last) > maxAge) {
+            m_recent = false;
+            m_size = 0;
+        }
+        if (!m_recent) return winTabCount;
+        int n = 0;
+        m_size = std::min(m_size, unsigned(capacity));
+        while (m_size) {
+            const auto &entry = m_entries[(m_next + limit - m_size) % limit];
+            --m_size;
+            if (DWORD(now - entry.time) <= maxAge) out[n++] = entry.sample;
+        }
+        return n;
+    }
+
+private:
+    void release(DWORD tick)
+    {
+        m_contact = false;
+        push({0, 0, 0.f}, tick);
+    }
+
+    void push(Sample sample, DWORD tick)
+    {
+        m_entries[m_next] = {sample, tick};
+        if (++m_next == limit) m_next = 0;
+        if (m_size < limit) ++m_size;
+        m_recent = true;
+        m_last = tick;
+    }
+
+    static constexpr DWORD maxAge = 64; // Same bound as TabletSamples, including a stalled EDT.
+    static constexpr unsigned limit = 64;
+    struct Entry { Sample sample; DWORD time; };
+    std::array<Entry, limit> m_entries{};
+    unsigned m_size = 0, m_next = 0;
+    UINT32 m_id = 0;
+    DWORD m_time = 0, m_last = 0;
+    bool m_tracking = false, m_contact = false, m_recent = false;
+};
+
+int requestedBackends(Protocol protocol)
+{
+    switch (protocol) {
+    case Protocol::Auto: return WinTab | WindowsInk;
+    case Protocol::WinTab: return WinTab;
+    case Protocol::WindowsInk: return WindowsInk;
+    }
+    return 0;
+}
+
+class WindowsTablet final : public Source {
+public:
+    explicit WindowsTablet(HWND window) : m_window(window), m_subscription(window, pointer::Channel::Pen, m_pen) {}
+
+    bool initialize(Protocol protocol)
+    {
+        const auto requested = requestedBackends(protocol);
+        const auto &user = pointer::api();
+        pointer::Surface target;
+        if (!requested || !pointer::localOwner(m_window) || !user.surface(m_window, target)) return false;
+        if (requested & WinTab) {
+            auto driver = std::make_unique<WinTabDriver>(m_window);
+            if (driver->initialize()) m_driver = std::move(driver);
+        }
+        // SM_DIGITIZER cannot prove a third-party driver will send WM_POINTER pressure.
+        // Advertise an installed listener, not a connected pressure-capable pen.
+        if ((requested & WindowsInk) && user.info && user.pen) m_ink = m_subscription.attach();
+        return backends() != 0;
+    }
+
+    int backends() const override { return (m_driver ? WinTab : 0) | (m_ink ? WindowsInk : 0); }
+
+    int read(Sample *out, int capacity) override
+    {
+        if (!out || capacity <= 0) return 0;
+        const int fallback = m_driver ? m_driver->read(out, capacity) : 0;
+        if (!m_ink) return fallback;
+        const std::lock_guard<std::mutex> guard(pointer::windows().mutex);
+        return m_pen.read(out, capacity, GetTickCount(), fallback);
+    }
+
+private:
+    HWND m_window;
+    std::unique_ptr<WinTabDriver> m_driver;
+    Pen m_pen;
+    pointer::Subscription m_subscription;
+    bool m_ink = false;
+};
 } // namespace
 
-std::unique_ptr<Source> open(std::uint64_t window)
+std::unique_ptr<Source> open(std::uint64_t window, Protocol protocol)
 {
-    const HMODULE user32 = GetModuleHandleW(L"user32.dll");
-    if (!user32 || !window) return nullptr;
-    auto source = std::make_unique<WinTab>(reinterpret_cast<HWND>(window), user32);
-    if (!source->initialize()) return nullptr;
+    if (!window) return nullptr;
+    const auto hwnd = reinterpret_cast<HWND>(window);
+    auto source = std::make_unique<WindowsTablet>(hwnd);
+    if (!source->initialize(protocol)) return nullptr;
     return source;
 }
 } // namespace desktop::tablet

@@ -6,6 +6,9 @@
 
 namespace desktop::tablet {
 
+enum Backend : int { WinTab = 1, WindowsInk = 2, XInput2 = 4 };
+enum class Protocol : int { Auto = 0, WinTab = 1, WindowsInk = 2 };
+
 // Position relative to the Skiko surface in physical pixels. Zero pressure ends contact.
 struct Sample {
     int x, y;
@@ -16,8 +19,12 @@ struct Sample {
 struct Source {
     virtual ~Source() = default;
     virtual int read(Sample* out, int capacity) = 0;
+    // Active readers, not proof of a connected pen or pressure packets. EDT only.
+    virtual int backends() const { return 0; }
+    // Optional asynchronous pressure at the original AWT press. Zero if unavailable or late.
+    virtual float press(bool, int, int) { return 0; }
 };
 
-std::unique_ptr<Source> open(std::uint64_t window);
+std::unique_ptr<Source> open(std::uint64_t window, Protocol protocol = Protocol::Auto);
 
 } // namespace desktop::tablet

@@ -92,7 +92,7 @@ fun HomeSettings(
             searchRows = {
                 desktopSearchRows(
                     state, onRecovery != null, pages, backups, wallpaper != null, about != null,
-                    environment?.performanceHud,
+                    environment?.performanceHud, environment?.tablet?.supportsProtocolChoice == true,
                 )
             },
             pages = pages,
@@ -128,7 +128,7 @@ fun HomeSettings(
                         editFloating = true
                     }
                     STYLUS -> CompositionLocalProvider(LocalPageDismiss provides overlays) {
-                        InputPreferences(state)
+                        InputPreferences(state, environment?.tablet)
                     }
                     PLUGINS -> if (plugins != null) {
                         ResourcePackSettings(state, plugins) { scope.launch { messages.showSnackbar(it) } }
@@ -197,7 +197,7 @@ private fun desktopPage(page: SettingsSubPage): Pair<StringResource, StringResou
 @Composable
 private fun desktopSearchRows(
     state: StudioState, recovery: Boolean, pages: Set<SettingsSubPage>, backups: SettingsBackupActions?,
-    wallpaper: Boolean, about: Boolean, performanceHud: PerformanceHudSetting?,
+    wallpaper: Boolean, about: Boolean, performanceHud: PerformanceHudSetting?, tablet: Boolean,
 ): List<SettingsSearchRow> {
     val rows = mutableListOf<SettingsSearchRow>()
 
@@ -301,6 +301,7 @@ private fun desktopSearchRows(
         add(LAYOUT, Res.string.theme_left_hand_mode_title, Res.string.theme_left_hand_mode_desc, workspace)
     }
     val touch = Res.string.settings_group_touch_stylus
+    if (tablet) add(STYLUS, Res.string.tablet_protocol, Res.string.tablet_protocol_summary, touch)
     add(STYLUS, Res.string.settings_pen_mode, Res.string.stylus_pen_mode_desc, touch)
     add(
         STYLUS, Res.string.settings_pen_mode_single_finger_pan_title,
@@ -556,8 +557,9 @@ private fun LayoutPreferences(
 }
 
 @Composable
-private fun InputPreferences(state: StudioState) {
+private fun InputPreferences(state: StudioState, tablet: TabletSettings?) {
     SettingsSection(stringResource(Res.string.settings_group_touch_stylus))
+    if (tablet != null) TabletProtocolSettings(tablet)
     StylusTouchSettings(
         penMode = state.penOnlyMode, onPenMode = { state.penOnlyMode = it },
         singleFingerPan = state.penModeSingleFingerPanEnabled,

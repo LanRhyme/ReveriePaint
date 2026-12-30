@@ -3,6 +3,7 @@
 
 package com.reverie.paint.studio.home
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
@@ -145,6 +146,56 @@ class SettingsTabletPressureSceneTest {
         expectPressure(.25f)
         pointer(PointerEventType.Release, null, type = PointerType.Stylus)
         assertEquals(listOf(PointerEventType.Press), reads)
+    }
+
+    @Test fun windowsInputPadAcceptsRealPressureOnlyAndChangingApiClearsTheOldStroke() {
+        val settings = TabletSettings(true)
+        scene = ImageComposeScene(410, 440) {
+            CompositionLocalProvider(LocalTabletPressureSource provides source) {
+                StudioTheme(state) { Column { TabletProtocolSettings(settings) } }
+            }
+        }
+        try {
+            render()
+            find(Res.string.tablet_protocol)
+            find(Res.string.tablet_test_waiting)
+            center = find(Res.string.stylus_curve_scratchpad_title).boundsInWindow.center
+            pointer(PointerEventType.Press, null)
+            pointer(PointerEventType.Release, null)
+            find(Res.string.stylus_curve_scratchpad_title)
+            pointer(PointerEventType.Press, null)
+            pointer(PointerEventType.Move, .25f, 15f)
+            pointer(PointerEventType.Release, null, 15f)
+            find(Res.string.stylus_curve_input_output, 25, 25)
+            settings.signal = TabletSignal.Received
+            render()
+            find(Res.string.tablet_test_received)
+            settings.select(TabletProtocol.WindowsInk)
+            render()
+            find(Res.string.stylus_curve_scratchpad_title)
+            find(Res.string.tablet_test_waiting)
+            settings.signal = TabletSignal.Unavailable
+            render()
+            find(Res.string.tablet_test_unavailable)
+            assertEquals(2, acquired)
+        } finally {
+            scene.close()
+        }
+        assertEquals(acquired, released)
+    }
+
+    @Test fun linuxNeverAcquiresAPressureReaderForTheWindowsOnlyControl() {
+        scene = ImageComposeScene(400, 500) {
+            CompositionLocalProvider(LocalTabletPressureSource provides source) {
+                StudioTheme(state) { TabletProtocolSettings(TabletSettings(false)) }
+            }
+        }
+        try {
+            render()
+            assertEquals(0, acquired)
+        } finally {
+            scene.close()
+        }
     }
 
     @Test fun withoutDesktopControlsThePadKeepsUsingNativePointerPressure() = withPad(desktop = false) {

@@ -17,13 +17,15 @@ jlong generation = 0;
 }
 
 // A stale disposal must never close a replacement surface. Do not expose native addresses.
-extern "C" JNIEXPORT jlong BRIDGE(openTablet)(JNIEnv*, jobject, jlong window) {
+extern "C" JNIEXPORT jlong BRIDGE(openTablet)(JNIEnv*, jobject, jlong window, jint protocol) {
+    using desktop::tablet::Protocol;
+    if (protocol < int(Protocol::Auto) || protocol > int(Protocol::WindowsInk)) return 0;
     if (!window) return 0;
 #if defined(_WIN32) || defined(__linux__)
     try {
         std::lock_guard<std::mutex> guard(lock);
         if (tablet) return 0;
-        tablet = desktop::tablet::open(static_cast<std::uint64_t>(window));
+        tablet = desktop::tablet::open(static_cast<std::uint64_t>(window), static_cast<Protocol>(protocol));
         if (tablet) {
             generation = generation == INT64_MAX ? 1 : generation + 1;
             return generation;
@@ -33,6 +35,17 @@ extern "C" JNIEXPORT jlong BRIDGE(openTablet)(JNIEnv*, jobject, jlong window) {
     }
 #endif
     return 0;
+}
+
+extern "C" JNIEXPORT jint BRIDGE(tabletBackends)(JNIEnv*, jobject, jlong token) {
+    const std::lock_guard<std::mutex> guard(lock);
+    return tablet && token == generation ? tablet->backends() : 0;
+}
+
+extern "C" JNIEXPORT jfloat BRIDGE(tabletPress)(JNIEnv*, jobject, jlong token, jboolean request, jint x, jint y) {
+    const std::unique_lock<std::mutex> guard(lock, std::try_to_lock);
+    if (!guard || !tablet || token != generation) return 0;
+    return tablet->press(request, x, y);
 }
 
 extern "C" JNIEXPORT jint BRIDGE(readTablet)(JNIEnv* env, jobject, jlong token, jfloatArray samples) {

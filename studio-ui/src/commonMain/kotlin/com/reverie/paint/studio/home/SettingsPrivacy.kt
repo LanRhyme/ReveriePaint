@@ -23,6 +23,7 @@ class SettingsEnvironment(
     val engine: String,
     val bundledKrita: Boolean = false,
     val performanceHud: PerformanceHudSetting? = null,
+    val tablet: TabletSettings? = null,
     val diagnostics: () -> Unit,
 )
 

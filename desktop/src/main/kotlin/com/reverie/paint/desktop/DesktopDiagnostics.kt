@@ -8,6 +8,7 @@ import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.home.DiagnosticsPreview
 import com.reverie.paint.studio.home.PerformanceHudSetting
 import com.reverie.paint.studio.home.SettingsEnvironment
+import com.reverie.paint.studio.home.TabletSettings
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import java.awt.Toolkit
@@ -20,7 +21,9 @@ private val bundledKrita by lazy {
 }
 
 /** Report a fixed set of runtime metrics. Never enumerate environment variables, system properties or recent files. */
-internal fun desktopEnvironment(state: StudioState, show: () -> Unit): SettingsEnvironment {
+internal fun desktopEnvironment(
+    state: StudioState, tablet: TabletSettings? = null, show: () -> Unit,
+): SettingsEnvironment {
     val system = listOf("os.name", "os.version", "os.arch").joinToString(" ") { System.getProperty(it).orEmpty() }
     val engine = when {
         state.kritaAvailable -> "Krita · KisImage / KisPainter"
@@ -30,7 +33,7 @@ internal fun desktopEnvironment(state: StudioState, show: () -> Unit): SettingsE
     val hud = PerformanceHudSetting(
         Res.string.desktop_performance_hud, Res.string.desktop_performance_hud_sub, state.performanceHudEnabled,
     ) { state.performanceHudEnabled = it }
-    return SettingsEnvironment(system, engine, bundledKrita, performanceHud = hud, diagnostics = show)
+    return SettingsEnvironment(system, engine, bundledKrita, performanceHud = hud, tablet = tablet, diagnostics = show)
 }
 
 internal fun diagnosticReport(state: StudioState, environment: SettingsEnvironment): String = buildString {
@@ -40,6 +43,16 @@ internal fun diagnosticReport(state: StudioState, environment: SettingsEnvironme
     appendLine("Engine = ${environment.engine}")
     appendLine("JVM = ${System.getProperty("java.vm.name")} ${Runtime.version()}")
     appendLine("Processors = ${runtime.availableProcessors()}")
+    environment.tablet?.let { tablet ->
+        if (tablet.supportsProtocolChoice) appendLine("Tablet API = ${tablet.protocol.key}")
+        val readers = buildList {
+            if (tablet.readers and 1 != 0) add("WinTab")
+            if (tablet.readers and 2 != 0) add("Windows Ink")
+            if (tablet.readers and 4 != 0) add("XInput2")
+        }
+        appendLine("Last tablet readers = ${readers.joinToString().ifEmpty { "none" }}")
+        appendLine("Last tablet signal = ${tablet.signal.name}")
+    }
     appendLine("Heap used (MiB) = ${(runtime.totalMemory() - runtime.freeMemory()) / 1048576}")
     appendLine("Heap limit (MiB) = ${runtime.maxMemory() / 1048576}")
     val limits = desktopRasterLimits

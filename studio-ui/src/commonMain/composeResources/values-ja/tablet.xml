@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="tablet_protocol">ペンタブレットの入力方式</string>
+    <string name="tablet_protocol_auto">自動</string>
+    <string name="tablet_protocol_summary">自動では Windows Ink を優先し、筆圧が届かない場合は WinTab を使います。</string>
+    <string name="tablet_test_waiting">上の試し描き欄で筆圧を確認できます。</string>
+    <string name="tablet_test_unavailable">この入力方式は使用できません。ドライバーを確認するか、別の方式を選んでください。</string>
+    <string name="tablet_test_unmatched">筆圧データを受信しました。試し描き欄でペンの位置を確認してください。</string>
+    <string name="tablet_test_received">筆圧を検出しました。</string>
+</resources>

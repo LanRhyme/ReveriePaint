@@ -66,7 +66,7 @@ internal fun DesktopSettings(
     // Register before any dialogs so their own back handlers take priority over leaving the page.
     BackHandler(enabled = controller.settingsActive) { controller.settingsBack?.invoke() }
     var showDiagnostics by remember { mutableStateOf(false) }
-    val environment = desktopEnvironment(controller.state) { showDiagnostics = true }
+    val environment = desktopEnvironment(controller.state, controller.prefs.tablet) { showDiagnostics = true }
     if (showDiagnostics) DesktopDiagnostics(controller, environment) { showDiagnostics = false }
     val backdrop = if (controller.settingsOverCanvas) Modifier.background(homePalette().bg) else Modifier
     Box(Modifier.fillMaxSize().then(backdrop)) {

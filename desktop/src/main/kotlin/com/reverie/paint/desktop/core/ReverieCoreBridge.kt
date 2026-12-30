@@ -99,7 +99,9 @@ object ReverieCoreBridge {
     private external fun blendModeMask(): Int
 
     // Independent of the document engine. Only accessed from the AWT event thread.
-    external fun openTablet(window: Long): Long
+    external fun openTablet(window: Long, protocol: Int = 0): Long
+    external fun tabletBackends(token: Long): Int
+    external fun tabletPress(token: Long, request: Boolean, rootX: Int, rootY: Int): Float
     external fun readTablet(token: Long, samples: FloatArray): Int
     external fun closeTablet(token: Long)
 

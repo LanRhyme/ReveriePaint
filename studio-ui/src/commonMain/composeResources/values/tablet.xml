@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="tablet_protocol">Tablet input API</string>
+    <string name="tablet_protocol_auto">Automatic</string>
+    <string name="tablet_protocol_summary">Prefer Windows Ink. Use WinTab if Ink sends no pressure.</string>
+    <string name="tablet_test_waiting">Draw above with a pen to check pressure.</string>
+    <string name="tablet_test_unavailable">This input API is unavailable. Check the driver or try another option.</string>
+    <string name="tablet_test_unmatched">Pressure detected. Draw inside the pad to check alignment.</string>
+    <string name="tablet_test_received">Pen pressure received.</string>
+</resources>

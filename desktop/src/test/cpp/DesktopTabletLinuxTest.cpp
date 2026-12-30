@@ -89,7 +89,7 @@ void deviceFiltering() {
     const auto valid = stylus();
     auto rejected = [](const DeviceInfo& bytes, size_t size = 64) {
         std::vector<Pen> pens;
-        return !parseDevices(bytes.data(), size, 1, 31, pens) && pens.empty();
+        return !parseDevices(bytes.data(), size, 1, Devices{31}, pens) || pens.empty();
     };
     for (size_t n = 0; n < 64; ++n) assert(rejected(valid, n));
     for (int offset : {2, 4, 10, 22, 24, 28, 60}) {
@@ -113,8 +113,125 @@ void deviceFiltering() {
     std::memcpy(devices.data(), touch.data(), 72);
     std::memcpy(devices.data() + 72, valid.data(), 64);
     std::vector<Pen> pens;
-    assert(parseDevices(devices.data(), devices.size(), 2, 31, pens));
+    assert(parseDevices(devices.data(), devices.size(), 2, Devices{31}, pens));
     assert(pens.size() == 1 && pens[0].id == 11 && pens[0].axis == 2 && pens[0].range == 2048);
+}
+
+// The Xorg inputtest PointerAbsoluteProximity fixture advertises pressure on axis 4,
+// an optional button class with zero buttons and a TABLET type independent of its name.
+std::vector<uint8_t> probe(std::string_view name = "Pressure Probe") {
+    const auto original = stylus();
+    size_t offset = 12 + ((name.size() + 3u) & ~3u);
+    std::vector<uint8_t> bytes(offset + 3 * 44 + 8);
+    std::memcpy(bytes.data(), original.data(), 12);
+    bytes[6] = 4;
+    bytes[8] = static_cast<uint8_t>(name.size());
+    std::memcpy(bytes.data() + 12, name.data(), name.size());
+    for (int axis : {0, 1, 4}) {
+        std::memcpy(bytes.data() + offset, original.data() + 20, 44);
+        bytes[offset + 6] = axis;
+        bytes[offset + 8] = axis == 4 ? 31 : 32 + axis;
+        put(bytes.data(), offset + 20, int32_t(axis == 4 ? 1000 : 65535));
+        offset += 44;
+    }
+    bytes[offset] = 1; // button class
+    bytes[offset + 2] = 2;
+    bytes[offset + 4] = 11;
+    return bytes;
+}
+
+std::vector<Pen> detect(const std::vector<uint8_t>& device, Tool type = Tool::Pen) {
+    Devices labels{31, 32, 33, 800, 600};
+    labels.type[11] = type;
+    std::vector<Pen> pens;
+    assert(parseDevices(device.data(), device.size(), 1, labels, pens));
+    return pens;
+}
+
+void toolHints() {
+    const auto device = probe();
+    const auto pens = detect(device);
+    assert(pens.size() == 1 && pens[0].axis == 4 && pens[0].buttonless);
+    assert(detect(device, Tool::Unknown).empty());
+    assert(detect(probe("XP-Pen stylus"), Tool::Unknown).size() == 1);
+    assert(detect(probe("Wacom Pen and Touch stylus")).size() == 1);
+    assert(detect(probe("Tablet"), Tool::NonPen).empty());
+    for (auto name : {"Touchscreen", "Pen Touch Pad", "Tablet Trackpad", "Pen Finger", "Open Mouse"}) {
+        assert(detect(probe(name)).empty());
+    }
+    auto touch = device;
+    touch[touch.size() - 8] = 8;
+    assert(detect(touch).empty());
+    for (auto offset : {0, 4}) {
+        auto invalid = device;
+        invalid[offset] = offset ? 11 : 1;
+        assert(detect(invalid).empty());
+    }
+    // Relative, reversed or zero-range pressure; the labels alone do not make an axis usable.
+    auto invalid = device;
+    const size_t pressure = invalid.size() - 8 - 44;
+    invalid[pressure + 40] = 0;
+    assert(detect(invalid).empty());
+    invalid[pressure + 40] = 1;
+    put(invalid.data(), pressure + 12, int32_t(1500));
+    assert(detect(invalid).empty());
+}
+
+// A current master pointer, plus the slave that supplied its classes. QueryDevice
+// includes the pressed button mask and the most recently reported axis values.
+void currentTip() {
+    auto device = probe();
+    auto pens = detect(device);
+    pens[0].buttonless = false;
+    pens[0].previous = 214;
+    auto buttons = [](uint8_t* bytes) {
+        bytes[0] = 1;  // button class, 4 words
+        bytes[2] = 4;
+        bytes[4] = 11; // source
+        bytes[6] = 1;
+        bytes[8] = 2;  // tip pressed
+    };
+    std::vector<uint8_t> bytes(28);
+    bytes[0] = 2; bytes[2] = 1; bytes[6] = 1; bytes[10] = 1;
+    buttons(bytes.data() + 12);
+    device.resize(device.size() + 8);
+    buttons(device.data() + device.size() - 16);
+    bytes.insert(bytes.end(), device.begin(), device.end());
+    const auto tip = bytes.size() - 16;
+    constexpr size_t x = 28 + 28, y = x + 44, pressure = y + 44;
+    put(bytes.data(), x + 28, int32_t(20100));
+    put(bytes.data(), y + 28, int32_t(15500));
+    put(bytes.data(), pressure + 28, int32_t(390));
+    auto read = [&](const auto& data, int px = 245, int py = 141, int count = 2) {
+        return pressedPen(data.data(), data.size(), count, pens, px, py);
+    };
+    assert(read(bytes) == .39f && read(bytes, 244, 140) == .39f);
+    assert(read(bytes, 249) == 0 && read(bytes, 245, 137) == 0);
+    for (size_t i = 0; i < bytes.size(); ++i) assert(!pressedPen(bytes.data(), i, 2, pens, 245, 141));
+    // Wrong master, another pointer, unpressed/disabled device, changed axes or touch.
+    for (size_t i : std::array<size_t, 11>{0, 16, 20, 28, 32, 38, tip + 4, tip + 8, x + 40, y + 4, pressure + 40}) {
+        auto invalid = bytes;
+        invalid[i] = 0;
+        assert(read(invalid) == 0);
+    }
+    for (int value : {-1, 0, 214, 1001}) {
+        auto invalid = bytes; // 214 is unchanged from hover, not evidence of pressure on down
+        put(invalid.data(), pressure + 28, int32_t(value));
+        assert(read(invalid) == 0);
+    }
+    auto mouse = bytes;
+    mouse[16] = 7;
+    assert(read(mouse) == 0);
+    auto simultaneous = bytes;
+    device[0] = 7;
+    device[device.size() - 12] = 7;
+    simultaneous.insert(simultaneous.end(), device.begin(), device.end());
+    assert(read(simultaneous, 245, 141, 3) == 0);
+    auto touch = bytes;
+    touch[pressure] = 8;
+    assert(read(touch) == 0);
+    pens[0].buttonless = true;
+    assert(read(bytes) == 0);
 }
 
 void packetFiltering() {
@@ -134,6 +251,9 @@ void packetFiltering() {
     }
     auto malformed = valid;
     malformed[54] = 255;
+    assert(!queue.parse(malformed.data(), result));
+    malformed = valid;
+    malformed[88] = 15; // fourth value missing, even though pressure is present
     assert(!queue.parse(malformed.data(), result));
     assert(queue.parse(valid.data(), result));
     assert(result.x == 123 && result.y == -3 && result.pressure == 0.5f);
@@ -175,6 +295,75 @@ void pressureAndContact() {
     assert(pressure(release) == 0 && pressure(sparse) == 0);
 }
 
+void coordinatesAndButtonlessPressure() {
+    PacketQueue queue{789, 131, detect(probe())};
+    Sample sample{};
+    auto check = [&](const Frame& frame, int x, int y, float pressure) {
+        assert(queue.parse(frame.data(), sample));
+        assert(sample.x == x && sample.y == y && sample.pressure == pressure);
+    };
+    auto frame = motion(192, 141, 498);
+    frame[84] = 0;
+    frame[88] = 19; // pressure on axis 4
+    auto position = [&](int x, int y, int rootX, int rootY) {
+        put(frame.data(), 92, int32_t(x));
+        put(frame.data(), 100, int32_t(y));
+        put(frame.data(), 36, int32_t(rootX * 65536));
+        put(frame.data(), 40, int32_t(rootY * 65536));
+    };
+    position(20100, 15500, 192, 141); // slave event position one packet behind
+    check(frame, 245, 141, .498f);
+    position(27200, 15500, 259, 170); // window moved to (67, 29)
+    check(frame, 265, 112, .498f);
+    position(41813, 24732, 192, 141); // CTM already applied by Xorg
+    put(frame.data(), 104, uint32_t(0x33333333));
+    check(frame, 510, 226, .498f);
+    position(65535, 0, 192, 141);
+    check(frame, 799, 0, .498f);
+    position(65536, 0, 192, 141);
+    check(frame, 192, 0, .498f); // out-of-range X falls back independently
+    auto sparse = frame;
+    sparse[4] = 16;
+    sparse[88] = 2; // Y only: no tip button and no pressure
+    put(sparse.data(), 92, int32_t(15500));
+    check(sparse, 192, 141, 0);
+    sparse[88] = 1;
+    put(sparse.data(), 92, int32_t(20100));
+    check(sparse, 245, 141, 0);
+    frame[84] = 4; // side button alone
+    check(frame, 192, 0, 0);
+    frame[52] = 0; // no button mask
+    frame[4] = 19;
+    std::memmove(frame.data() + 84, frame.data() + 88, 28);
+    check(frame, 192, 0, .498f);
+    auto device = probe();
+    device[28 + 40] = 0; // relative X
+    put(device.data(), 28 + 44 + 20, int32_t(0)); // zero-range Y
+    queue.pens = detect(device);
+    check(sparse, 192, 141, 0);
+    check(frame, 192, 141, .498f);
+}
+
+void topologyChange() {
+    for (int type : {1, 11}) { // DeviceChanged and HierarchyChanged
+        PacketQueue queue{789, 131, {{11, 2, 0, 2048}}};
+        Frame changed{};
+        changed[0] = 35;
+        changed[1] = 131;
+        changed[8] = type;
+        const Frame packets[]{motion(4, 5, 1024), changed, motion(8, 9, 2048)};
+        size_t index = 0;
+        auto poll = [&] { return index < std::size(packets) ? packets[index++].data() : nullptr; };
+        Sample out[3]{};
+        assert(queue.read(out, 3, poll) == 2 && index == 2 && queue.changed);
+        assert(out[0].pressure == .5f && out[1].pressure == 0);
+        queue.pens.clear(); // the same ID can now belong to a non-pen device
+        queue.changed = false;
+        assert(queue.read(out, 3, poll) == 0 && index == 3);
+        assert(!queue.parse(changed.data(), out[0]) && queue.changed);
+    }
+}
+
 void keepNewestInOrder() {
     PacketQueue queue{789, 131, {{11, 2, 0, 2048}}};
     Sample out[3]{};
@@ -194,8 +383,12 @@ void keepNewestInOrder() {
 int main() {
     runtimeLayout();
     deviceFiltering();
+    toolHints();
+    currentTip();
     packetFiltering();
     pressureAndContact();
+    coordinatesAndButtonlessPressure();
+    topologyChange();
     keepNewestInOrder();
-    std::puts("DesktopTabletLinux: device filtering, XI2 packets, contact and queue passed");
+    std::puts("DesktopTabletLinux: tool types, XI2 pressure, coordinates, hotplug and queue passed");
 }

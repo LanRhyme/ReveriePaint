@@ -2,6 +2,12 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.desktop.core.ReverieCoreBridge
+import com.reverie.paint.studio.StudioState
+import com.reverie.paint.studio.home.TabletProtocol
+import com.reverie.paint.studio.home.TabletSettings
+import com.reverie.paint.studio.home.TabletSignal
+import java.nio.file.Files
+import java.util.Properties
 import kotlin.test.*
 
 class DesktopTabletTest {
@@ -26,6 +32,76 @@ class DesktopTabletTest {
         source.release()
         assertEquals(3, attempts)
         assertFailsWith<IllegalStateException> { source.release() }
+    }
+
+    @Test fun selectingAnApiReopensJustOneContextAndRespectsFocusAndActiveClients() {
+        val attempts = mutableListOf<TabletProtocol>()
+        val source = DesktopTabletSource { attempts.add(it); null }
+        source.select(TabletProtocol.WinTab)
+        source.acquire()
+        source.acquire()
+        source.focus(true)
+        source.select(TabletProtocol.WinTab)
+        source.select(TabletProtocol.WindowsInk)
+        source.focus(false)
+        source.select(TabletProtocol.Auto)
+        source.focus(true)
+        source.release()
+        source.release()
+        source.select(TabletProtocol.WindowsInk)
+        assertEquals(listOf(TabletProtocol.WinTab, TabletProtocol.WindowsInk, TabletProtocol.Auto), attempts)
+        assertEquals(listOf(0, 1, 2), TabletProtocol.entries.map { it.nativeCode })
+    }
+
+    @Test fun aSavedWindowsChoiceSurvivesRestartWithoutPersistingPressureOrAffectingLinux() {
+        val directory = Files.createTempDirectory("tablet-configuration").toFile()
+        try {
+            val file = directory.resolve("settings.properties")
+            val state = StudioState()
+            val user = DesktopPreferences(directory, windows = true)
+            user.restore(state)
+            assertEquals(TabletProtocol.Auto, user.tablet.protocol)
+            for (protocol in listOf(TabletProtocol.WindowsInk, TabletProtocol.WinTab, TabletProtocol.Auto)) {
+                user.tablet.select(protocol)
+                user.tablet.signal = TabletSignal.Received
+                user.save(state)
+                val restored = DesktopPreferences(directory, windows = true).also { it.restore(StudioState()) }
+                assertEquals(protocol, restored.tablet.protocol)
+                assertEquals(TabletSignal.Waiting, restored.tablet.signal)
+                val linux = DesktopPreferences(directory, windows = false).also { it.restore(StudioState()) }
+                assertFalse(linux.tablet.supportsProtocolChoice)
+                assertEquals(TabletProtocol.Auto, linux.tablet.protocol)
+            }
+            val values = Properties()
+            file.inputStream().use(values::load)
+            values.setProperty("tablet_protocol", "future")
+            file.outputStream().use { values.store(it, null) }
+            val future = DesktopPreferences(directory, windows = true).also { it.restore(StudioState()) }
+            assertEquals(TabletProtocol.Auto, future.tablet.protocol)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun diagnosticsSeparateAnInstalledReaderFromActualPressureAndResetAfterSwitching() {
+        val state = StudioState()
+        val settings = TabletSettings(true)
+        settings.select(TabletProtocol.WindowsInk)
+        val environment = desktopEnvironment(state, settings) {}
+        settings.readers = 2
+        settings.signal = TabletSignal.Unmatched
+        val report = diagnosticReport(state, environment)
+        assertContains(report, "Tablet API = windows_ink")
+        assertContains(report, "Last tablet readers = Windows Ink")
+        assertContains(report, "Last tablet signal = Unmatched")
+        settings.signal = TabletSignal.Received
+        settings.select(TabletProtocol.WinTab)
+        assertEquals(TabletSignal.Waiting, settings.signal)
+        assertEquals(0, settings.readers)
+        val linux = TabletSettings(false)
+        linux.select(TabletProtocol.WinTab)
+        assertEquals(TabletProtocol.Auto, linux.protocol)
+        assertFalse("Tablet API" in diagnosticReport(state, desktopEnvironment(state, linux) {}))
     }
 
     private val samples = TabletSamples(1000L)
@@ -81,6 +157,12 @@ class DesktopTabletTest {
 
     @Test fun missingWindowAndStaleTokensCannotReadOrCloseAnotherSurface() {
         assertEquals(0L, ReverieCoreBridge.openTablet(0L))
+        assertEquals(0L, ReverieCoreBridge.openTablet(1L, -1))
+        assertEquals(0L, ReverieCoreBridge.openTablet(1L, 3))
+        assertEquals(0, ReverieCoreBridge.tabletBackends(0L))
+        assertEquals(0, ReverieCoreBridge.tabletBackends(-1L))
+        assertEquals(0f, ReverieCoreBridge.tabletPress(0L, true, 12, 45))
+        assertEquals(0f, ReverieCoreBridge.tabletPress(-1L, false, 12, 45))
         assertEquals(-1, ReverieCoreBridge.readTablet(0L, samples.buffer))
         assertEquals(-1, ReverieCoreBridge.readTablet(-1L, samples.buffer))
         assertEquals(-1, ReverieCoreBridge.readTablet(1L, FloatArray(1)))

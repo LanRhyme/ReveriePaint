@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Standalone Windows test. Exercise the real converter without opening a window or loading a tablet driver.
+// Standalone Windows test. No system input or tablet driver is needed.
+// x86_64-w64-mingw32-clang++ -std=c++17 -static DesktopTabletWindowsTest.cpp -luser32 -o tablet-test.exe
+// Optional --window exercises the real Windows forwarding procedure on a private hidden peer.
 #include "../../main/cpp/DesktopTabletWindows.cpp"
 
 #include <cstdio>
+#include <cstring>
 #include <limits>
 
 namespace {
@@ -119,14 +122,261 @@ void checkInvalidInputs(Checks &check)
     map.outOrgY = 1;
     check.expect(!validPacketLayout(map), "driver rejected zero origin");
 }
+
+using desktop::pointer::Message;
+
+Message stylus(UINT code, DWORD time, UINT32 pressure = 512, UINT32 id = 5)
+{
+    Message message{code, id, time};
+    auto &p = message.info;
+    message.type = p.pointerType = PT_PEN;
+    p.pointerId = id;
+    p.dwTime = time;
+    p.pointerFlags = POINTER_FLAG_PRIMARY;
+    p.pointerFlags |= code == WM_POINTERDOWN ? POINTER_FLAG_DOWN | POINTER_FLAG_INCONTACT :
+                      code == WM_POINTERUP ? POINTER_FLAG_UP : POINTER_FLAG_UPDATE | POINTER_FLAG_INCONTACT;
+    p.ptPixelLocation = {-1280, -240};
+    message.surface = {{-1540, -375}, {0, 0, 740, 500}};
+    message.hasPressure = true;
+    message.pressure = pressure;
+    message.valid = true;
+    return message;
+}
+
+// Inject only the SDK entry points used by currentMessage. No device or real cursor is involved.
+void checkLookup(Checks &check)
+{
+    using namespace desktop::pointer;
+    static const HWND target = reinterpret_cast<HWND>(std::uintptr_t(32));
+    static POINTER_INFO point;
+    static POINTER_PEN_INFO penData;
+    static int penQueries;
+    point = stylus(WM_POINTERDOWN, GetTickCount()).info;
+    point.hwndTarget = target;
+    point.frameId = 100;
+    penData.pointerInfo = point;
+    penData.penMask = PEN_MASK_PRESSURE;
+    penData.pressure = 768;
+    auto user = api();
+    user.info = [](UINT32 id, POINTER_INFO *result) -> BOOL {
+        *result = point;
+        return id == result->pointerId;
+    };
+    user.pen = [](UINT32 id, POINTER_PEN_INFO *result) -> BOOL {
+        ++penQueries;
+        *result = penData;
+        return id == result->pointerInfo.pointerId;
+    };
+    user.legacy = true;
+    user.getAncestor = [](HWND w, UINT) { return w; };
+    user.getForegroundWindow = [] { return target; };
+    user.isWindowEnabled = user.isWindowVisible = [](HWND) -> BOOL { return TRUE; };
+    user.isIconic = [](HWND) -> BOOL { return FALSE; };
+    user.getClientRect = [](HWND, RECT *out) -> BOOL { *out = {0, 0, 740, 500}; return TRUE; };
+    user.clientToScreen = [](HWND, POINT *out) -> BOOL { *out = {-1540, -375}; return TRUE; };
+    const auto query = [&](bool enabled = true) {
+        return currentMessage(user, target, WM_POINTERDOWN, point.pointerId, enabled);
+    };
+    check.expect(!query(false).hasPressure && !penQueries, "touch listener alone never queries pen data");
+    auto down = query();
+    check.expect(down.valid && down.hasPressure && down.pressure == 768 && penQueries == 1, "SDK pen pressure");
+    const auto canceled = currentMessage(user, target, WM_POINTERDOWN,
+                                         MAKEWPARAM(point.pointerId, POINTER_MESSAGE_FLAG_CANCELED), true);
+    check.expect(canceled.info.pointerFlags & POINTER_FLAG_CANCELED, "WPARAM cancellation carried to contact");
+    penData.penMask = PEN_MASK_TILT_X;
+    check.expect(!query().hasPressure, "pressure field is not valid without a pressure mask");
+    penData.penMask = PEN_MASK_PRESSURE;
+    penData.pointerInfo.frameId++;
+    check.expect(!query().hasPressure, "do not cross message frames");
+    penData.pointerInfo = point;
+    penData.pointerInfo.hwndTarget = nullptr;
+    check.expect(!query().hasPressure, "do not accept another surface's pen data");
+    penData.pointerInfo = point;
+    penData.pointerInfo.pointerId++;
+    check.expect(!query().hasPressure, "failed pen query ignored");
+    user.pen = nullptr;
+    check.expect(!query().hasPressure, "missing GetPointerPenInfo does not break touch");
+    point.pointerType = PT_TOUCH;
+    down = query();
+    check.expect(down.valid && down.type == PT_TOUCH && !down.hasPressure, "touch remains independent");
+}
+
+void checkInk(Checks &check)
+{
+    check.expect(requestedBackends(Protocol::WinTab) == WinTab, "WinTab mode never attaches Ink");
+    check.expect(requestedBackends(Protocol::WindowsInk) == WindowsInk, "Ink mode never opens WinTab");
+    check.expect(requestedBackends(Protocol::Auto) == (WinTab | WindowsInk), "automatic mode considers both");
+    check.expect(!requestedBackends(static_cast<Protocol>(99)), "unknown protocol rejected");
+    check.expect(!open(0, Protocol::WindowsInk), "invalid surface rejected");
+    Pen queue;
+    Sample samples[4]{};
+    auto down = stylus(WM_POINTERDOWN, 0xfffffffe, 1);
+    check.expect(!queue.handle(down) && !queue.handle(stylus(WM_POINTERUPDATE, 0xffffffff, 600)) &&
+                 !queue.handle(stylus(WM_POINTERUPDATE, 0, 1024)), "primary messages never consumed");
+    check.expect(queue.read(nullptr, 4, 1, 0) == 0 && queue.read(samples, 0, 1, 0) == 0, "invalid read does not drain");
+    check.expect(queue.read(samples, 4, 1, 1) == 3, "ordered pen batch replaces WinTab at DWORD wrap");
+    check.sample(samples[0], {260, 135, 1.f / 1024}, "negative monitor coordinates and minimum pressure");
+    check.sample(samples[1], {260, 135, 600.f / 1024}, "normalized intermediate pen pressure");
+    check.sample(samples[2], {260, 135, 1.f}, "maximum pen pressure");
+    check.expect(!queue.read(samples, 4, 2, 1), "no duplicate WinTab samples");
+    check.expect(!queue.handle(stylus(WM_POINTERUP, 3)), "up passes through");
+    check.expect(queue.read(samples, 4, 4, 1) == 1 && !samples[0].pressure, "lift resets pressure");
+    check.expect(!queue.read(samples, 4, 5, 1), "late WinTab copy suppressed");
+    samples[0] = {41, 45, .25f};
+    check.expect(queue.read(samples, 4, 68, 1) == 1 && samples[0].x == 41, "WinTab fallback after lift");
+    queue.handle(stylus(WM_POINTERDOWN, 70, 0));
+    check.expect(queue.read(samples, 4, 71, 1) == 1 && samples[0].x == 41, "no fabricated half-pressure on zero down");
+    queue.handle(stylus(WM_POINTERUPDATE, 72, 256));
+    queue.handle(stylus(WM_POINTERUP, 73));
+    check.expect(queue.read(samples, 4, 74, 0) == 2 && samples[0].pressure == .25f && !samples[1].pressure,
+                 "a measured move and its immediate up stay in order");
+    queue.handle(stylus(WM_POINTERDOWN, 100));
+    for (int i = 0; i < 130; ++i) queue.handle(stylus(WM_POINTERUPDATE, 101, 700 + i));
+    check.expect(queue.read(samples, 3, 102, 0) == 3 && samples[0].pressure == 827.f / 1024 &&
+                 samples[2].pressure == 829.f / 1024, "bounded ring keeps the newest samples in order");
+    queue.handle(stylus(WM_POINTERUPDATE, 130, 768));
+    check.expect(!queue.read(samples, 4, 195, 0), "stale packets dropped after stalled EDT");
+}
+
+void checkIgnored(Checks &check)
+{
+    const auto ignored = [&](Message message, const char *description) {
+        Pen queue;
+        Sample sample{11, 10, .75f};
+        check.expect(!queue.handle(message) && queue.read(&sample, 1, message.tick, 1) == 1 &&
+                     sample.x == 11 && sample.pressure == .75f, description);
+    };
+    const auto down = stylus(WM_POINTERDOWN, 100);
+    for (const auto type : {PT_MOUSE, PT_TOUCH, PT_TOUCHPAD}) {
+        auto other = down;
+        other.type = other.info.pointerType = type;
+        ignored(other, "other pointer kinds ignored");
+    }
+    auto invalid = down;
+    invalid.hasPressure = false;
+    ignored(invalid, "PEN_MASK_PRESSURE absent");
+    ignored(stylus(WM_POINTERDOWN, 100, 1025), "pressure out of range");
+    ignored(stylus(WM_POINTERUPDATE, 100), "existing contact when switching backends");
+    invalid = down;
+    invalid.info.pointerFlags &= ~POINTER_FLAG_PRIMARY;
+    ignored(invalid, "secondary pen ignored");
+    invalid = down;
+    invalid.info.pointerFlags &= ~POINTER_FLAG_INCONTACT;
+    ignored(invalid, "hover ignored");
+    invalid = down;
+    invalid.info.ptPixelLocation.x = -800;
+    ignored(invalid, "client right edge excluded");
+    invalid.info.ptPixelLocation.x = INT_MAX;
+    ignored(invalid, "64-bit client subtraction cannot wrap");
+    invalid = down;
+    invalid.valid = false;
+    ignored(invalid, "invalid target or DPI");
+    invalid = down;
+    invalid.info.pointerId++;
+    ignored(invalid, "crossed pointer ids");
+    invalid = down;
+    invalid.info.dwTime = 35;
+    ignored(invalid, "old queued Windows message");
+}
+
+void checkCancellation(Checks &check)
+{
+    auto interrupted = [&](Message event, const char *description) {
+        Pen queue;
+        Sample batch[2]{};
+        queue.handle(stylus(WM_POINTERDOWN, 100));
+        check.expect(!queue.handle(event) && queue.read(batch, 2, 102, 1) == 1 && !batch[0].pressure, description);
+        queue.handle(stylus(WM_POINTERUPDATE, 103));
+        check.expect(!queue.read(batch, 2, 104, 1), "abandoned contact cannot resume");
+        queue.handle(stylus(WM_POINTERDOWN, 105));
+        check.expect(queue.read(batch, 2, 106, 0) == 1 && batch[0].pressure == .5f, "fresh down restores input");
+    };
+    interrupted(stylus(WM_POINTERCAPTURECHANGED, 101), "capture changed");
+    interrupted(stylus(WM_POINTERLEAVE, 101), "pointer left");
+    auto cancel = stylus(WM_POINTERUPDATE, 101);
+    cancel.info.pointerFlags |= POINTER_FLAG_CANCELED;
+    interrupted(cancel, "canceled pen");
+    auto invalid = stylus(WM_POINTERUPDATE, 101);
+    invalid.info.dwTime = 99;
+    interrupted(invalid, "timestamp reversal");
+    invalid = stylus(WM_POINTERUPDATE, 101);
+    invalid.type = {};
+    interrupted(invalid, "GetPointerInfo unavailable during contact");
+    Pen queue;
+    Sample batch[2]{};
+    queue.handle(stylus(WM_POINTERDOWN, 100));
+    queue.handle(stylus(WM_POINTERLEAVE, 101, 0, 6));
+    check.expect(queue.read(batch, 2, 102, 0) == 1 && batch[0].pressure == .5f, "other pen cannot end contact");
+    queue.cancel(103);
+    check.expect(queue.read(batch, 2, 104, 0) == 1 && !batch[0].pressure, "focus loss after delivery");
+    queue.lost = true;
+    check.expect(queue.read(batch, 2, 105, 1) == -1, "destroyed source cannot use WinTab fallback");
+}
+
+WNDPROC original = nullptr;
+LRESULT CALLBACK observe(HWND window, UINT code, WPARAM wp, LPARAM lp)
+{
+    if (code == WM_POINTERDOWN || code == WM_POINTERUPDATE || code == WM_POINTERUP || code == WM_MOUSEMOVE) {
+        return 42;
+    }
+    return CallWindowProcW(original, window, code, wp, lp);
+}
+
+void checkWindow(Checks &check)
+{
+    using namespace desktop::pointer;
+    const HWND hwnd = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 100, 100,
+                                      nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    if (!hwnd) return check.expect(false, "private test peer");
+    original = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(observe)));
+    check.expect(original != nullptr, "install peer observer");
+    if (original) {
+        Pen first, second;
+        Recipients pending;
+        {
+            Subscription ink(hwnd, Channel::Pen, first);
+            Subscription duplicate(hwnd, Channel::Pen, second);
+            check.expect(ink.attach() && !duplicate.attach(), "one listener per surface and channel");
+            pending = recipients(hwnd);
+            check.expect(pending.contains(first), "listener receives its own queued messages");
+            for (UINT code : {WM_POINTERDOWN, WM_POINTERUPDATE, WM_POINTERUP, WM_MOUSEMOVE}) {
+                check.expect(SendMessageW(hwnd, code, 0, 0) == 42, "pen and native mouse forwarding");
+            }
+            const auto tick = GetTickCount();
+            first.handle(stylus(WM_POINTERDOWN, tick));
+            SendMessageW(hwnd, WM_CANCELMODE, 0, 0);
+            Sample sample{};
+            check.expect(first.read(&sample, 1, GetTickCount(), 0) == 1 && !sample.pressure, "window cancellation");
+        }
+        {
+            Subscription next(hwnd, Channel::Pen, second);
+            check.expect(next.attach(), "reopen before pending detach message");
+            SendMessageW(hwnd, WM_NULL, 0, 0);
+            check.expect(onTop(hwnd), "stale detach cannot close replacement");
+            check.expect(!pending.contains(second), "an in-flight packet cannot enter a replacement stream");
+            Sample sample{};
+            check.expect(second.read(&sample, 1, GetTickCount(), 0) == 0, "no cross-protocol pressure");
+        }
+        SendMessageW(hwnd, WM_NULL, 0, 0);
+        check.expect(GetWindowLongPtrW(hwnd, GWLP_WNDPROC) == reinterpret_cast<LONG_PTR>(observe), "restore peer");
+        SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(original));
+    }
+    DestroyWindow(hwnd);
+}
+
 } // namespace
 
-int main()
+int main(int argc, char **argv)
 {
     Checks check;
     checkMapping(check);
     checkPressure(check);
     checkInvalidInputs(check);
-    std::printf("WinTab synthetic mapping: %d checks, %d failed\n", check.total, check.failed);
+    checkLookup(check);
+    checkInk(check);
+    checkIgnored(check);
+    checkCancellation(check);
+    if (argc == 2 && !std::strcmp(argv[1], "--window")) checkWindow(check);
+    std::printf("DesktopTabletWindows: %d checks, %d failed\n", check.total, check.failed);
     return check.failed ? 1 : 0;
 }

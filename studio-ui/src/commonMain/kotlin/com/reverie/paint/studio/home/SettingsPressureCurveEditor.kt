@@ -440,10 +440,11 @@ internal fun PressureCurveDetailDialog(
 }
 
 @Composable
-private fun StylusTestStrokeCanvas(
+internal fun StylusTestStrokeCanvas(
     curvePoints: List<Offset>,
     test: PressureTestSettings?,
     modifier: Modifier = Modifier,
+    tabletOnly: Boolean = false,
 ) {
     val colors = RevoTheme.colors
     val desktop = test != null
@@ -461,12 +462,13 @@ private fun StylusTestStrokeCanvas(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(ink, source, test?.source) {
+                .pointerInput(ink, source, test?.source, tabletOnly) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val stroke = if (desktop) TabletStroke(source) else null
                         var event = currentEvent
                         var change = down
+                        var firstPoint = true
                         while (change.pressed) {
                             change.consume()
                             val start = change === down
@@ -475,10 +477,11 @@ private fun StylusTestStrokeCanvas(
                                 // Keep raw samples so the preview can replay speed and curve changes once.
                                 val pressure = stroke?.pressure(change, event)
                                     ?: if (raw.isFinite() && raw > 0f) raw.coerceAtMost(1f) else .5f
-                                ink.add(
-                                    change.position, pressure, start, change.uptimeMillis,
-                                    stroke?.isStylus(change) == true, test?.source,
-                                )
+                                val pen = stroke?.isStylus(change) == true
+                                if (!tabletOnly || pen) {
+                                    ink.add(change.position, pressure, firstPoint, change.uptimeMillis, pen, test?.source)
+                                    firstPoint = false
+                                }
                             }
                             event = awaitPointerEvent()
                             change = event.changes.firstOrNull { it.id == down.id } ?: break

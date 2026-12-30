@@ -3,37 +3,73 @@ package com.reverie.paint.desktop
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.input.pointer.PointerEvent
-import androidx.compose.ui.platform.LocalWindowInfo
 import com.reverie.paint.desktop.core.ReverieCoreBridge
 import com.reverie.paint.studio.TabletPressureSource
+import com.reverie.paint.studio.home.TabletProtocol
+import com.reverie.paint.studio.home.TabletSettings
+import com.reverie.paint.studio.home.TabletSignal
+import java.awt.AWTEvent
+import java.awt.event.AWTEventListener
 import java.awt.event.MouseEvent
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
 import javax.swing.SwingUtilities
 import javax.swing.Timer
 
 @Composable
 internal fun rememberDesktopTablet(
     window: ComposeWindow,
-    open: (ComposeWindow) -> DesktopTablet? = { DesktopTablet.attach(it) },
+    open: ((ComposeWindow) -> DesktopTablet?)? = null,
+    settings: TabletSettings? = null,
 ): TabletPressureSource {
-    val source = remember(window) { DesktopTabletSource { open(window) } }
-    if (LocalWindowInfo.current.isWindowFocused) {
-        DisposableEffect(source) {
-            source.focus(true)
-            onDispose { source.focus(false) }
+    val protocol = settings?.protocol ?: TabletProtocol.Auto
+    val source = remember(window, open, settings) {
+        DesktopTabletSource(protocol) { selected ->
+            if (open != null) open(window) else DesktopTablet.attach(window, selected, settings)
+        }
+    }
+    SideEffect { source.select(protocol) }
+    // Losing focus and returning within a Compose frame must not leave a closed context.
+    DisposableEffect(window, source) {
+        val focus = object : WindowAdapter() {
+            override fun windowGainedFocus(event: WindowEvent) = source.focus(true)
+            override fun windowLostFocus(event: WindowEvent) = source.focus(false)
+        }
+        window.addWindowFocusListener(focus)
+        source.focus(window.isFocused)
+        onDispose {
+            window.removeWindowFocusListener(focus)
+            source.focus(false)
         }
     }
     return source
 }
 
+internal val TabletProtocol.nativeCode: Int get() = when (this) {
+    TabletProtocol.Auto -> 0
+    TabletProtocol.WinTab -> 1
+    TabletProtocol.WindowsInk -> 2
+}
+
 /** Only one native context is allowed. A preview may overlap the painting while a dialog fades. */
-internal class DesktopTabletSource(private val open: () -> DesktopTablet?) : TabletPressureSource {
+internal class DesktopTabletSource(
+    initial: TabletProtocol = TabletProtocol.Auto,
+    private val open: (TabletProtocol) -> DesktopTablet?,
+) : TabletPressureSource {
+    private var protocol = initial
     private var focused = false
     private var users = 0
     private var tablet: DesktopTablet? = null
+
+    fun select(value: TabletProtocol) {
+        if (protocol == value) return
+        protocol = value
+        refresh()
+    }
 
     fun focus(value: Boolean) {
         if (focused == value) return
@@ -52,7 +88,7 @@ internal class DesktopTabletSource(private val open: () -> DesktopTablet?) : Tab
 
     private fun refresh() {
         tablet?.close()
-        tablet = if (focused && users > 0) open() else null
+        tablet = if (focused && users > 0) open(protocol) else null
     }
 
     override fun pressure(event: PointerEvent) = tablet?.pressure(event)
@@ -62,9 +98,14 @@ internal class DesktopTablet(
     private val window: ComposeWindow,
     private val read: (FloatArray) -> Int,
     private val release: () -> Unit,
+    private val settings: TabletSettings? = null,
+    private val backends: () -> Int = { 0 },
+    private val pressToken: Long = 0L,
 ) : AutoCloseable {
     companion object {
-        fun attach(window: ComposeWindow): DesktopTablet? {
+        fun attach(
+            window: ComposeWindow, protocol: TabletProtocol = TabletProtocol.Auto, settings: TabletSettings? = null,
+        ): DesktopTablet? {
             if (!window.isShowing || !window.isFocused) return null
             // A surface can be detached while the focus change is still being delivered.
             val handle = try {
@@ -73,13 +114,37 @@ internal class DesktopTablet(
                 return null
             }
             if (handle == 0L) return null
-            val token = ReverieCoreBridge.openTablet(handle)
-            if (token == 0L) return null
+            val token = ReverieCoreBridge.openTablet(handle, protocol.nativeCode)
+            if (token == 0L) {
+                settings?.readers = 0
+                settings?.signal = TabletSignal.Unavailable
+                return null
+            }
+            settings?.readers = ReverieCoreBridge.tabletBackends(token)
+            settings?.signal = TabletSignal.Waiting
             return DesktopTablet(
                 window, { ReverieCoreBridge.readTablet(token, it) }, { ReverieCoreBridge.closeTablet(token) },
+                settings, { ReverieCoreBridge.tabletBackends(token) },
+                if (System.getProperty("os.name") == "Linux") token else 0L,
             )
         }
     }
+
+    // X11 can suppress a drag when pressure is the only axis that changed. Request
+    // a non-blocking pen snapshot before Compose dispatches this same primary press.
+    private var pressed: MouseEvent? = null
+    private val observe = if (pressToken == 0L) null else AWTEventListener { event ->
+        if (event is MouseEvent && event.button == MouseEvent.BUTTON1) {
+            if (event.id == MouseEvent.MOUSE_RELEASED) pressed = null
+            val component = event.component ?: return@AWTEventListener
+            if (event.id == MouseEvent.MOUSE_PRESSED && window.isFocused && window.isShowing &&
+                (component === window || SwingUtilities.getWindowAncestor(component) === window)
+            ) {
+                pressed = event
+                ReverieCoreBridge.tabletPress(pressToken, true, 0, 0)
+            }
+        }
+    }.also { window.toolkit.addAWTEventListener(it, AWTEvent.MOUSE_EVENT_MASK) }
 
     private val queue = TabletSamples(System.currentTimeMillis())
     private var closed = false
@@ -90,26 +155,53 @@ internal class DesktopTablet(
         if (closed) return
         if (!window.isFocused || !window.isShowing) return close()
         val count = read(queue.buffer)
-        if (count < 0) return close()
+        if (count < 0) {
+            settings?.readers = 0
+            settings?.signal = TabletSignal.Unavailable
+            return close()
+        }
         queue.accept(count, now)
+        if (settings != null && count > 0 && settings.signal == TabletSignal.Waiting) {
+            if ((0 until count).any { queue.buffer[it * 3 + 2].let { p -> p > 0f && p <= 1f } }) {
+                settings.readers = backends()
+                settings.signal = TabletSignal.Unmatched
+            }
+        }
     }
 
     fun pressure(event: PointerEvent): Float? {
         val mouse = event.nativeEvent as? MouseEvent ?: return null
         val component = mouse.component ?: return null
-        if (closed || SwingUtilities.getWindowAncestor(component) !== window) return null
-        val transform = component.graphicsConfiguration?.defaultTransform ?: return null
+        if (closed || component !== window && SwingUtilities.getWindowAncestor(component) !== window) return null
+        // AWT may deliver a window or a nested component as the source. Native coordinates
+        // always start at the client surface, not at the title bar or the event receiver.
+        val point = SwingUtilities.convertPoint(component, mouse.point, window.contentPane)
+        val transform = window.graphicsConfiguration?.defaultTransform ?: return null
         val now = System.currentTimeMillis()
         poll(now)
         if (closed) return null
-        return queue.match(
-            (mouse.x * transform.scaleX).toFloat(), (mouse.y * transform.scaleY).toFloat(), mouse.`when`, now,
+        val matched = queue.match(
+            (point.x * transform.scaleX).toFloat(), (point.y * transform.scaleY).toFloat(), mouse.`when`, now,
         )
+        val value = if (matched == null && mouse === pressed && queue.timely(mouse.`when`, now)) {
+            pressed = null
+            ReverieCoreBridge.tabletPress(
+                pressToken, false,
+                (mouse.xOnScreen * transform.scaleX).toInt(), (mouse.yOnScreen * transform.scaleY).toInt(),
+            ).takeIf { it > 0f && it <= 1f }
+        } else matched
+        if (value != null && settings != null) {
+            if (settings.readers == 0) settings.readers = backends()
+            settings.signal = TabletSignal.Received
+        }
+        return value
     }
 
     override fun close() {
         if (closed) return
         closed = true
+        observe?.let { window.toolkit.removeAWTEventListener(it) }
+        pressed = null
         drain.stop()
         release()
     }
@@ -122,6 +214,8 @@ internal class TabletSamples(private var lastPoll: Long) {
         const val AGE_MS = 64L
         const val RADIUS_PX = 4f
     }
+
+    fun timely(eventTime: Long, now: Long) = now - eventTime in 0..AGE_MS
 
     val buffer = FloatArray(CAPACITY * 3)
     private val points = FloatArray(buffer.size)
@@ -152,7 +246,7 @@ internal class TabletSamples(private var lastPoll: Long) {
     }
 
     fun match(x: Float, y: Float, eventTime: Long, now: Long): Float? {
-        if (now - eventTime !in 0..AGE_MS || !x.isFinite() || !y.isFinite()) return null
+        if (!timely(eventTime, now) || !x.isFinite() || !y.isFinite()) return null
         var best = -1
         var distance = RADIUS_PX * RADIUS_PX
         for (i in 1..size) {

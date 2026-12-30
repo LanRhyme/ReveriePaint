@@ -6,6 +6,8 @@ import com.reverie.paint.studio.resources.Res
 import com.reverie.paint.studio.resources.gradient_map_swatch_import_failed
 import com.reverie.paint.studio.resources.gradient_preset_read_error
 import com.reverie.paint.studio.home.GalleryFolders
+import com.reverie.paint.studio.home.TabletProtocol
+import com.reverie.paint.studio.home.TabletSettings
 import com.reverie.paint.studio.home.GalleryPreferences
 import com.reverie.paint.studio.create.CanvasPresetItem
 import com.reverie.paint.studio.KritaTip
@@ -128,7 +130,10 @@ private fun configHome(): File {
 }
 
 /** Persistent editor and window preferences. Document state and active gestures are never saved. */
-internal class DesktopPreferences(configDirectory: File = configHome()) {
+internal class DesktopPreferences(
+    configDirectory: File = configHome(), windows: Boolean = System.getProperty("os.name").startsWith("Windows"),
+) {
+    val tablet = TabletSettings(supportsProtocolChoice = windows)
     private val file = configDirectory.resolve("settings.properties")
     private var loadedSettings: Properties? = null
     private var restoredBrush: DesktopBrushSnapshot? = null
@@ -273,6 +278,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
         workspaceSetupCompleted = read("workspace_setup_completed_v2")?.toBooleanStrictOrNull() ?: true
         state.onboarding.completed = read(ONBOARDING_COMPLETED)?.toBooleanStrictOrNull() ?: workspaceSetupCompleted
         ignoreLargeCanvasWarning = read("ignore_large_canvas_warning")?.toBooleanStrictOrNull() ?: false
+        tablet.select(TabletProtocol.fromKey(read("tablet_protocol")))
         state.promptSaveOnExit = read("prompt_save_on_exit")?.toBooleanStrictOrNull() ?: true
         state.appLanguage = read("app_language").orEmpty()
         state.authorProfiles = AuthorProfiles.restore(
@@ -616,6 +622,7 @@ internal class DesktopPreferences(configDirectory: File = configHome()) {
             setProperty("workspace_setup_completed_v2", workspaceSetupCompleted.toString())
             setProperty(ONBOARDING_COMPLETED, state.onboarding.completed.toString())
             setProperty("ignore_large_canvas_warning", ignoreLargeCanvasWarning.toString())
+            if (tablet.supportsProtocolChoice) setProperty("tablet_protocol", tablet.protocol.key)
             setProperty("prompt_save_on_exit", state.promptSaveOnExit.toString())
             setProperty("app_language", state.appLanguage)
             setProperty("author_profile_presets_json", AuthorProfilePreset.listToJson(state.authorProfiles.presets))

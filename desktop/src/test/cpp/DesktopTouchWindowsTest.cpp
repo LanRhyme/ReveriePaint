@@ -10,6 +10,7 @@
 
 namespace {
 using namespace desktop::touch;
+using desktop::pointer::onTop;
 
 struct Checks {
     int total = 0;
@@ -213,8 +214,28 @@ void windowLifetime(Checks &check)
         SendMessageW(child, WM_NULL, 0, 0);
         check.expect(GetWindowLongPtrW(child, GWLP_WNDPROC) == saved, "detached when top again");
 
+        // Releasing one source on the EDT must leave the other on the same forwarding chain.
+        using desktop::pointer::Channel;
+        using desktop::pointer::Subscription;
+        Contacts observer;
+        std::unique_ptr<Subscription> pen;
+        const auto attachPen = [&] {
+            pen = std::make_unique<Subscription>(child, Channel::Pen, observer);
+            check.expect(pen->attach(), "attach passive pen alongside touch");
+        };
+        fromEdt(attachPen);
+        const auto shared = GetWindowLongPtrW(child, GWLP_WNDPROC);
+        fromEdt(attach);
+        check.expect(onTop(child) && GetWindowLongPtrW(child, GWLP_WNDPROC) == shared, "one window procedure");
+        fromEdt([&] { pen.reset(); });
+        check.expect(onTop(child) && SendMessageW(child, probe, 1, 0) == 13, "pen removed before touch");
+        fromEdt(attachPen);
+        fromEdt([&] { source.reset(); });
+        check.expect(onTop(child) && SendMessageW(child, probe, 1, 0) == 13, "touch removed before pen");
         fromEdt(attach);
         DestroyWindow(child);
+        check.expect(observer.lost, "pen notified on shared window destruction");
+        fromEdt([&] { pen.reset(); });
         Sample event{};
         check.expect(source->read(&event, 1) < 0, "destroyed source cannot deliver packets");
         fromEdt([&] { source.reset(); });

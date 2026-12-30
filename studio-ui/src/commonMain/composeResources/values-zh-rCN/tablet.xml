@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="tablet_protocol">数位板协议</string>
+    <string name="tablet_protocol_auto">自动</string>
+    <string name="tablet_protocol_summary">自动模式优先使用 Windows Ink，未收到压感时使用 WinTab。</string>
+    <string name="tablet_test_waiting">用笔在上方试画，检测压感。</string>
+    <string name="tablet_test_unavailable">所选协议不可用，请检查驱动或切换协议。</string>
+    <string name="tablet_test_unmatched">已收到压力数据，请在试画区内落笔检查坐标。</string>
+    <string name="tablet_test_received">已检测到笔压。</string>
+</resources>
