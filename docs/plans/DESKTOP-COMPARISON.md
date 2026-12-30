@@ -46,6 +46,7 @@
 | 快捷颜色窗口 | A QuickColorWindow 与 S StudioQuickColor 共用 PaintingQuickColorPage、PaintingColorTabs、PaintingColorFieldPicker、PaintingSwatchGrid 和模型色转换。色卡数据来自各自的色板库 | 桌面按 Q 随指针弹出，支持落笔自动收起。贴边和自由悬浮布局共用 RevoPanelTransition，常驻窗开关、折叠与横竖位置可重启恢复和备份。关闭跟随后优先沿用常驻位置，专业工作区居中。桌面限制整窗可见。两端都可交换独立主副色 | RailQuickColorSceneTest、QuickColorWindowSceneTest、QuickColorPlacementTest、StudioQuickColorPageTest、StudioQuickPanelsSceneTest、StudioPaletteSceneTest、StudioCanvasTest、DesktopSettingsBackupTest |
 | 拖动调笔径 | A CanvasShortcutTouch 与 S StudioKeyboard 共用 document-core 的 shortcutBrushSize。三种布局共用 StudioCanvas 输入和 StudioToolPreview 的画布中心预览 | 默认 Ctrl+Alt，可按工具覆盖。Esc 可撤回本次调径。桌面笔径上限仍为 512 px | StudioSizeDragTest、StudioCanvasTest、StudioToolPreviewTest |
 | 视图 → 旋转与导航器 | A ShortcutCatalog、ReferenceWindow，S StudioViewport、StudioNavigator，D DesktopController。区分 90° 整转、15° 微调和回正。框内拖视图，框外拖预览 | 保留桌面滚轮缩放与 4、6 微调。双指缩放和旋转只改变预览。参考图和导航器分别按作品恢复缩放、平移和旋转，允许旋转和显示视口框是全局偏好。专业布局保留停靠状态 | StudioShortcutRotationTest、DesktopShortcutBehaviorTest、StudioNavigatorSceneTest、DesktopReferenceStoreTest。重启核对两页视图。双指输入仍需实体触屏复核 |
+| 笔刷 → 切换预设、旋转和固定不透明度 | A PaintViewModelShortcutActions、PaintViewModelExtendedShortcuts，S StudioBrushShortcuts、StudioShortcuts、StudioKeyboard，D DesktopSession。普通版循环内置笔刷与图章，有 KPP 库时按完整目录切换 | StudioBrushShortcutsTest、StudioShortcutSchemesTest、StudioBrushCursorRenderTest。验证改键、逐帧键冲突、按住连发、蒙版笔尖与图章角度、工具参数隔离、实窗绘制后重开 |
 | 快捷缩放与视图复位 | A CanvasTouchView、PaintViewModelShortcutActions，W ShortcutZoom，S StudioCanvas、StudioKeyboard、StudioViewport，D DesktopController。指针锚点、连按、离开和失焦回退、视图锁定在三种布局一致，导航器和工具栏按钮仍居中缩放 | A 普通画布 zoom_100 使用相对适配倍率，桌面 Ctrl+1 维持像素 1∶1。桌面适配即时完成 | StudioShortcutZoomTest、StudioViewCommandsTest、StudioCanvasTest、StudioNavigatorSceneTest，三种布局实窗复测见文末 |
 | 工具参数与画布输入 | A ui/painting/panels/、canvas/，S StudioSelectionPanel、StudioSamplingPanels、StudioShapes、StudioCanvas、StudioKeys，D DesktopController、DesktopSession。选区、取色、桶填、圈涂、形状与笔刷均接实际操作 | 桌面 Esc 优先处理拖动、笔画、套索、弹层或全屏，再退回画笔。手势页可选无行为、弹出菜单或返回。桌面以 Esc 对应返回，未接系统返回手势。笔接管与多指操作依赖宿主提供可识别的输入 | PaintingPanelSceneTest、StudioKeySceneTest、DesktopSessionTest。工具属性改动后落笔，取消并核对撤销和原选区 |
 
@@ -1981,6 +1982,15 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 - Linux Xvfb 和 Wine64 实窗用可配置快捷键保存羽化椭圆，切换图层、重新载入、复制、调整层序、删除、撤销并重开。四份 ORA 的 24 份对应 PNG 逐字节一致，每张蒙版含 12,516 个部分选中像素，覆盖全部 256 级灰度。修正多选菜单后，两端再用图层菜单保存和载入，填色修改 36,349 个像素，逐点符合蒙版权重，选区外无变化。撤销后两层、合成图和选区 PNG 恢复原值。
 - 首次会话测试在独占操作中等待普通编辑回调，改为等待 I/O 完成并检查错误。首次共享桌面 UI 全测发现多选菜单被单层入口挤占，移出组操作无法点击。旧版连续 3 次通过，改动版 3 次失败。多选时不再提供单层入口，停靠和悬浮面板保留真实移动操作和图层 ID 断言，带局部蒙版连续 10 轮通过。
 - Linux 桌面模块 1270 项、共享桌面 UI 1036 项、文档模块 392 项通过。Android 主机 UI 360 项、文档 263 项、应用单测 2967 项通过，应用另跳过 33 项。隔离目录内离线构建 Android Debug 包并校验 APK 压缩数据通过。架构、国际化、Android 双 ABI JNI 与原生依赖检查通过。Linux 与 Windows 各 142 个桌面 JNI 方法匹配。Wine64 运行 Windows JVM 和 x64 DLL 专项 225 项通过。实窗用软件渲染，仅测试 JVM 禁用 Java2D Direct3D。原生 Windows、GPU、Android 真机待验。隔离归档 `377ef7372/Local-Selection-Checks.zip` 共 1135 项回读核对 SHA-256。
+
+### 笔刷预设、角度与不透明度快捷键（`f2dc37191`）
+
+- 按 Android 的 `PaintViewModelShortcutActions`、`PaintViewModelExtendedShortcuts` 和 `ShortcutCatalog` 接入 7 个操作。复用工具不透明度、面板图章选择和预设加载流程。普通版无 KPP 目录，循环内置笔刷和已导入的图章。KPP 目录顺序、用户副本和等待引擎确认的逻辑有单测，本轮未运行 Linux Krita 引擎。
+- 首次自动测试发现 Photoshop 方案中的逗号和句号与默认逐帧键冲突，导致内置方案无法初始化。明确选择内置方案时只让出冲突的默认按键。手动合并方案仍校验冲突。测试涵盖默认方案、Photoshop 和 CLIP STUDIO 的逐帧及预设切换、保存重载、落笔中拦截、长按、工具隔离和光标方向。
+- Linux Xvfb 和 Wine64 实窗通过自定义按键切换内置笔刷与测试图章，绘制半透明横向印迹、不透明纵向印迹和 45° 斜向印迹。横向印迹峰值为 128，斜向印迹重启前后均覆盖 130 个像素。角度归零后绘制并撤销，五个阶段各层与合成图等 20 份对应 PNG 逐字节一致。
+- 另用方形蒙版测试双重画笔。左转画笔、右转橡皮，设置分别保存为 315° 和 45°。原笔迹和旋转后的笔迹分别覆盖 1369 和 1352 个像素，橡皮分别覆盖 625 和 630 个像素，四个阶段的 16 份对应 PNG 一致。
+- 首轮 Wine64 临时测试包漏装当前 DLL，加载旧资源后缺少 `replaceLayersWithHosts`。窗口脚本完成时仍在启动错误页，结果作废。补入与上一轮验证一致的 DLL，核对 SHA-256，在脚本中检查工程窗口标题并独立读取归档像素。Windows JVM 和 x64 DLL 专项 200 项通过，实窗使用软件渲染，仅测试 JVM 禁用 Java2D Direct3D。原生 Windows、硬件渲染及 Android 真机待验。
+- Linux 桌面模块 1270 项、共享桌面 UI 1045 项、Android 共享 UI 主机 368 项通过，Android 应用单测 2967 项通过、33 项跳过。架构和国际化检查通过。首次并发打包时临时目录缺少 `R.jar`。单测结束后改用独立的项目缓存和各模块构建目录，离线执行全部 87 个构建任务，Android Debug 打包及 APK 压缩数据校验通过。隔离归档 `f2dc37191/Brush-Shortcut-Checks.zip` 共 949 项回读核对 SHA-256。
 
 ### 仍需对齐的主分支流程
 
