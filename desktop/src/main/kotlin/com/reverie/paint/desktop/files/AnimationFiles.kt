@@ -25,20 +25,38 @@ import javax.imageio.stream.MemoryCacheImageOutputStream
 internal fun exportAnimation(
     file: File, indices: List<Int>, background: Int, fps: Int, loop: Boolean, destination: FileVersion? = null,
 ) {
-    val gif = when (file.extension.lowercase()) {
-        "gif" -> true
-        "zip" -> false
-        else -> fail(FileError.EXTENSION)
-    }
     val info = Core.info()
     val layers = info.layers
     if (fps !in 1..30 || indices.size !in 1..2 * Core.MAX_LAYERS) fail(FileError.LIMIT)
     val order = indices.toIntArray()
     if (background != -1 && layers.getOrNull(background)?.visible != true) fail(FileError.TRANSFER)
     if (order.any { it <= background || layers.getOrNull(it)?.visible != true }) fail(FileError.TRANSFER)
+    encodeFrames(file, destination, info.width, info.height, order, fps, loop) { index, argb, width, height ->
+        transfer(Core.renderAnimationFrame(index, background, argb, width, height))
+    }
+}
+
+/** Both the layer flipbook and time-based playback use the same encoder and atomic publication. */
+internal fun encodeFrames(
+    file: File, destination: FileVersion?, sourceWidth: Int, sourceHeight: Int,
+    exposures: IntArray, fps: Int, loop: Boolean, beforePublish: () -> Unit = {},
+    progress: (Int, Int) -> Unit = { _, _ -> },
+    draw: (Int, IntArray, Int, Int) -> Unit,
+) {
+    val gif = when (file.extension.lowercase()) {
+        "gif" -> true
+        "zip" -> false
+        else -> fail(FileError.EXTENSION)
+    }
+    if (fps !in 1..240 || exposures.isEmpty()) fail(FileError.LIMIT)
+    val order = if (gif && fps > 30) {
+        // Limit encoded frame count while keeping the source duration, including held exposures.
+        val count = ((exposures.size.toLong() * 30 + fps / 2) / fps).toInt().coerceAtLeast(1)
+        IntArray(count) { i -> exposures[(i.toLong() * exposures.size / count).toInt()] }
+    } else exposures
     val (width, height) = if (gif) {
-        AnimationPlaybackModel.proxySize(info.width, info.height, 1280)
-    } else info.width to info.height
+        AnimationPlaybackModel.proxySize(sourceWidth, sourceHeight, 1280)
+    } else sourceWidth to sourceHeight
     checkCanvas(width, height)
     // One forward and one reverse traversal of the largest supported document.
     if (width.toLong() * height * order.size > 2L * Core.MAX_TOTAL_PIXELS) fail(FileError.LIMIT)
@@ -47,30 +65,35 @@ internal fun exportAnimation(
         val type = if (gif) BufferedImage.TYPE_INT_RGB else BufferedImage.TYPE_INT_ARGB
         val image = BufferedImage(width, height, type)
         val argb = (image.raster.dataBuffer as DataBufferInt).data
+        var rendered = 0
         fun render(index: Int): BufferedImage {
-            transfer(Core.renderAnimationFrame(index, background, argb, width, height))
+            draw(index, argb, width, height)
+            progress(++rendered, order.size)
             if (gif) for (i in argb.indices) argb[i] = AnimationExportModel.compositeOverBackground(argb[i], -1)
             return image
         }
 
         if (gif) {
-            writeGif(output, order, fps, loop, ::render)
+            writeGif(output, order, exposures.size, fps, loop, ::render)
         } else {
             ZipOutputStream(output).use { zip ->
                 zip.setLevel(Deflater.NO_COMPRESSION)
+                val digits = maxOf(4, order.size.toString().length)
                 order.forEachIndexed { position, index ->
-                    zip.putNextEntry(ZipEntry((position + 1).toString().padStart(4, '0') + ".png"))
+                    zip.putNextEntry(ZipEntry((position + 1).toString().padStart(digits, '0') + ".png"))
                     writePng(zip, render(index))
                     zip.closeEntry()
                 }
             }
         }
+        beforePublish()
     }
 }
 
 private fun writeGif(
     output: OutputStream,
     order: IntArray,
+    exposures: Int,
     fps: Int,
     loop: Boolean,
     render: (Int) -> BufferedImage,
@@ -91,7 +114,9 @@ private fun writeGif(
                 val type = ImageTypeSpecifier.createFromRenderedImage(image)
                 val metadata = writer.getDefaultImageMetadata(type, params)
                 // Round absolute centiseconds, so e.g. 30 fps produces 3, 4, 3 instead of losing time every frame.
-                val end = ((position + 1) * 100 + fps / 2) / fps
+                val denominator = order.size.toLong() * fps
+                val time = (position + 1L) * exposures * 100
+                val end = ((time + denominator / 2) / denominator).toInt().coerceAtLeast(elapsed + 1)
                 metadata.setFrameTiming(end - elapsed, if (position == 0) repeat else -1)
                 writer.writeToSequence(IIOImage(image, null, metadata), params)
                 stream.flushBefore(stream.streamPosition)

@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.document
+
+import java.nio.file.Files
+import java.util.zip.ZipOutputStream
+import kotlin.test.*
+import org.json.JSONArray
+import org.json.JSONObject
+
+class RevpTimelineArchiveTest {
+    private val codec = ProjectArchiveCodec(RasterLimits(8192, 16_777_216, 8, 67_108_864, 128), JdkProjectXml)
+    private val file = Files.createTempFile("timeline", ".revp").toFile()
+
+    @AfterTest fun cleanup() {
+        file.delete()
+    }
+
+    // Physical rows include paper, group and mask, while desktop places the group above its child.
+    private fun metadata() = JSONObject(
+        """
+        {
+          "version":1,"appName":"ReveriePaint","width":2,"height":1,"colorDepth":8,"colorMode":"RGB",
+          "selectedLayerIndex":3,"activeLayerIndex":3,"layerCount":5,
+          "layers":[
+            {"index":0,"name":"Paper","nodeType":0,"depth":0,"background":true},
+            {"index":1,"name":"Folder","nodeType":1,"depth":0,"isGroup":true},
+            {"index":2,"name":"Coverage","nodeType":10,"depth":1},
+            {"index":3,"name":"Ink","nodeType":0,"depth":1,"animated":true,"keyframes":[0,4],"onionskin":true},
+            {"index":4,"name":"Ink","nodeType":0,"depth":0,"visible":false,"animated":true,"keyframes":[2,6]}
+          ],
+          "animation":{
+            "framerate":12,"playbackStart":0,"playbackEnd":100,"currentTime":3,
+            "keyframeTags":[{"layer":3,"time":4,"tag":2}],"lastFrameHolds":{"4":3}
+          }
+        }
+        """,
+    )
+
+    private val tree = """
+        <layers>
+          <paintlayer name="Paper" filename="layer_000.png" background="1" locked="1" alpha_locked="1"/>
+          <group name="Folder">
+            <transparencymask name="Coverage" filename="layer_002.png"/>
+            <paintlayer name="Ink" filename="layer_003.png"/>
+          </group>
+          <paintlayer name="Ink" filename="layer_004.png" visible="0"/>
+        </layers>
+    """
+    private val snapshots = listOf("layer_000.png", "layer_002.png", "layer_003.png", "layer_004.png")
+    private val frames = listOf("frame_003_00000.png", "frame_003_00004.png", "frame_004_00002.png", "frame_004_00006.png")
+    private fun JSONObject.row(index: Int) = getJSONArray("layers").getJSONObject(index)
+    private val JSONObject.animation get() = getJSONObject("animation")
+    private val JSONObject.tags get() = animation.getJSONArray("keyframeTags")
+
+    private fun load(
+        meta: JSONObject = metadata(), paths: List<String> = frames, xml: String = tree, emptyFrame: String? = null,
+    ): RevpContents {
+        ZipOutputStream(file.outputStream()).use { zip ->
+            zip.writeMimeType(RasterFormat.REVP.mime)
+            zip.metadata("meta.json", meta.toString().encodeToByteArray())
+            zip.metadata("layers.xml", xml.encodeToByteArray())
+            // This suite checks manifests and path binding. The platform reader checks the PNG bytes.
+            for (path in snapshots + paths) zip.metadata(path, if (path == emptyFrame) byteArrayOf() else byteArrayOf(1))
+        }
+        return codec.openRevp(file).use { codec.readRevpProject(it) }
+    }
+
+    @Test fun androidTracksBindByPhysicalRowIncludingHiddenNamesakesAndGroupMasks() {
+        val (project, timeline) = load()
+        assertFalse(project.editable)
+        assertEquals(listOf("Paper", "Ink", "Folder", "Ink"), project.document.layers.map { it.name })
+        assertEquals(1, project.document.active)
+        assertEquals("layer_002.png", project.sources[2].maskPath)
+        assertFalse(project.document.layers[3].visible)
+        val clip = assertNotNull(timeline)
+        assertEquals(12, clip.fps)
+        assertEquals(0..8, clip.first..clip.last)
+        assertEquals(3, clip.current)
+        assertEquals(listOf(0, 2, 4, 6), clip.changeTimes())
+        val (ink, hidden) = clip.tracks
+        assertEquals(RasterTrack(1, listOf(RasterKeyframe(0, frames[0]), RasterKeyframe(4, frames[1], 2)), 1, true), ink)
+        assertEquals(RasterTrack(3, listOf(RasterKeyframe(2, frames[2]), RasterKeyframe(6, frames[3])), 3), hidden)
+        codec.open(file).use { zip ->
+            val error = assertFailsWith<ProjectFormatException> { codec.readManifest(zip, RasterFormat.REVP) }
+            assertEquals(ProjectIssue.FEATURES, error.issue)
+        }
+    }
+
+    @Test fun customRangeDoesNotDiscardHoldSourcesOrTheStoredPlayhead() {
+        val meta = metadata()
+        meta.animation.put("playbackStart", 3).put("playbackEnd", 5).put("currentTime", 8)
+        val timeline = assertNotNull(load(meta).timeline)
+        assertEquals(3..5, timeline.first..timeline.last)
+        assertEquals(8, timeline.current)
+        assertEquals(listOf(3, 4), timeline.changeTimes())
+        assertEquals(frames.first(), timeline.tracks.first().frameAt(3)?.path)
+        assertFailsWith<ProjectFormatException> { load(meta, frames.dropLast(1)) }
+        assertFailsWith<ProjectFormatException> { load(meta, emptyFrame = frames.last()) }
+        meta.animation.remove("playbackStart")
+        meta.animation.remove("playbackEnd")
+        assertEquals(8, load(meta).timeline?.last)
+    }
+
+    @Test fun staticReaderAndAnimationReaderAgreeOnStaticProjects() {
+        val meta = metadata()
+        for (row in 3..4) meta.row(row).put("animated", false).put("keyframes", JSONArray())
+        meta.animation.put("keyframeTags", JSONArray()).put("lastFrameHolds", JSONObject())
+        val contents = load(meta, emptyList())
+        assertNull(contents.timeline)
+        codec.open(file).use { assertEquals(contents.project, codec.readManifest(it, RasterFormat.REVP)) }
+        assertFailsWith<ProjectFormatException> { load(meta) }
+
+        val document = RasterDocument(2, 1, listOf(RasterLayer("Ink", true, 255)), 0)
+        ZipOutputStream(file.outputStream()).use { zip ->
+            codec.writeManifest(zip, RasterFormat.REVP, document, createdTime = 1L)
+            zip.metadata("layer_000.png", byteArrayOf(1))
+            zip.metadata("layer_001.png", byteArrayOf(1))
+        }
+        val desktop = codec.openRevp(file).use { codec.readRevpProject(it) }
+        assertNull(desktop.timeline)
+        assertTrue(desktop.project.editable)
+        assertEquals(document, desktop.project.document)
+    }
+
+    private fun reject(change: JSONObject.() -> Unit): ProjectIssue =
+        assertFailsWith<ProjectFormatException> { load(metadata().apply(change)) }.issue
+
+    @Test fun rejectBadChannelTargetsAndUnsupportedProjectsBeforeReadingSnapshots() {
+        for (i in 0..2) {
+            val issue = reject { row(i).put("animated", true).put("keyframes", JSONArray("[0]")) }
+            assertEquals(ProjectIssue.FEATURES, issue)
+        }
+        reject { put("assets", JSONArray("[{}]")) }
+        reject { put("infiniteCanvas", true) }
+        reject { put("isCollab", true) }
+        reject { row(3).put("isStrokeLayer", true) }
+        reject { put("appName", "Other") }
+        reject { remove("animation") }
+        reject { row(3).put("animated", false) }
+        reject { row(3).remove("keyframes") }
+        reject { row(3).put("keyframes", JSONArray()) }
+        reject { row(3).put("onionskin", 1) }
+        assertFailsWith<ProjectFormatException> {
+            load(xml = tree.replace("filename=\"layer_003.png\"", "filename=\"layer_003.png\" vector_ink=\"1\""))
+        }
+    }
+
+    @Test fun rejectUnsortedTimesCoercedTypesOrBrokenTagAndHoldReferences() {
+        for (times in listOf("[4,0]", "[0,4,4]", "[-1,4]", "[0.5,4]", """["0",4]""", "[true,4]", "[null,4]")) {
+            reject { row(3).put("keyframes", JSONArray(times)) }
+        }
+        for (fps in listOf(0, 241, "24", 23.5)) reject { animation.put("framerate", fps) }
+        reject { animation.put("playbackStart", 101) }
+        reject { animation.put("currentTime", -1) }
+        reject { tags.put(tags.getJSONObject(0)) }
+        reject { tags.getJSONObject(0).put("layer", -1) }
+        reject { tags.getJSONObject(0).put("layer", 8) }
+        reject { tags.getJSONObject(0).put("tag", 4) }
+        reject { animation.put("keyframeTags", JSONObject()) }
+        reject { animation.put("lastFrameHolds", JSONArray()) }
+        for (key in listOf("-1", "04", "+4", "8")) reject { animation.put("lastFrameHolds", JSONObject().put(key, 2)) }
+        for (hold in listOf(0, -3, 1.5, "3")) reject { animation.put("lastFrameHolds", JSONObject().put("4", hold)) }
+    }
+
+    @Test fun onlyReadOnlyPreviewCanIgnoreOrphanAnnotationsFromDeletedKeys() {
+        val meta = metadata()
+        meta.tags.getJSONObject(0).put("time", 3)
+        meta.animation.getJSONObject("lastFrameHolds").put("5", 4)
+        val timeline = assertNotNull(load(meta).timeline)
+        assertTrue(timeline.ignoredAnnotations)
+        assertEquals(8, timeline.last)
+        assertTrue(timeline.tracks.flatMap { it.frames }.all { it.tag == 0 })
+        codec.open(file).use { zip ->
+            assertFailsWith<ProjectFormatException> { codec.readManifest(zip, RasterFormat.REVP) }
+        }
+    }
+
+    @Test fun rejectMissingWrongOrUndeclaredFrames() {
+        assertFailsWith<ProjectFormatException> { load(paths = frames.drop(1)) }
+        assertFailsWith<ProjectFormatException> { load(paths = frames.drop(1) + "frame_001_00000.png") }
+        for (extra in listOf("frame_003_00001.png", "../frame_003_00000.png", "frame_004_00006.tiles")) {
+            assertFailsWith<ProjectFormatException> { load(paths = frames + extra) }
+        }
+    }
+
+    @Test fun expandedEntryBudgetIsRestrictedToRealKeysAndHonorsPixelAndTimeLimits() {
+        fun times(count: Int) = JSONArray().apply { repeat(count) { put(it) } }
+        val meta = metadata()
+        meta.row(3).put("keyframes", times(120))
+        val many = List(120) { "frame_003_" + it.toString().padStart(5, '0') + ".png" }
+        assertEquals(119, load(meta, many + frames.takeLast(2)).timeline?.last)
+        assertFailsWith<ProjectFormatException> { codec.open(file).close() }
+        assertEquals(ProjectIssue.LIMIT, reject { row(3).put("keyframes", times(4095)) })
+        assertEquals(ProjectIssue.LIMIT, reject {
+            put("width", 2048).put("height", 2048)
+            row(3).put("keyframes", times(100))
+        })
+        assertEquals(ProjectIssue.LIMIT, reject { row(3).put("keyframes", JSONArray("[0,4,2147483647]")) })
+        assertEquals(ProjectIssue.LIMIT, reject { animation.put("playbackEnd", 10000) })
+        assertEquals(ProjectIssue.LIMIT, reject { animation.getJSONObject("lastFrameHolds").put("4", 9999) })
+    }
+}

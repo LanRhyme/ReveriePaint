@@ -182,8 +182,9 @@ static Pixel solidBackground(const Document &doc, const Document &previous)
     return 0;
 }
 
-bool DesktopRaster::replace(Document next, const std::vector<int> &selectionHosts)
+bool DesktopRaster::replace(Document next, const std::vector<int> &selectionHosts, bool timeline)
 {
+    if (timeline && m_timeline) return false;
     if (!validDimensions(next.width, next.height, int(next.layers.size())) ||
         next.active < 0 || next.active >= int(next.layers.size())) return false;
     bool reference = false, background = false;
@@ -221,6 +222,14 @@ bool DesktopRaster::replace(Document next, const std::vector<int> &selectionHost
         next.selections = std::move(items);
     }
     if (!next.validSelections() || !next.resolveNodes()) return false;
+    if (timeline) {
+        // Isolate projection from live strokes, solo and onion skin. No history,
+        // display buffers or stamp storage are needed for a read-only timeline.
+        auto renderer = std::make_unique<DesktopRaster>();
+        renderer->m_current = std::move(next);
+        m_timeline = std::move(renderer);
+        return true;
+    }
     next.backgroundColor = solidBackground(next, m_current);
     // Prepare everything before replacing any state, so a failed import is non-destructive.
     const int count = next.width * next.height;

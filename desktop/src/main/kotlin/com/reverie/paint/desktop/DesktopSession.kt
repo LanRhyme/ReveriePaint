@@ -20,6 +20,12 @@ import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.RecoveryStore
+import com.reverie.paint.desktop.files.OpenedDocument
+import com.reverie.paint.desktop.files.TimelineCancelled
+import com.reverie.paint.desktop.files.TimelineSource
+import com.reverie.paint.desktop.files.TimelineTask
+import com.reverie.paint.desktop.files.exportTimeline
+import com.reverie.paint.desktop.files.openForDisplay
 import com.reverie.paint.desktop.files.importImageLayer
 import com.reverie.paint.desktop.files.exportAnimation
 import com.reverie.paint.desktop.files.exportLayerComps
@@ -161,6 +167,14 @@ internal class DesktopSession(
         private set
     var canvasEntrance by mutableStateOf(CanvasEntrance.Document)
         private set
+    var timelineProgress by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+    private var timelineTask: TimelineTask? = null
+
+    fun cancelTimeline() {
+        timelineTask?.cancel()
+    }
+
     var pendingCanvas by mutableStateOf<PendingCanvas?>(null)
         private set
 
@@ -862,7 +876,7 @@ internal class DesktopSession(
     fun open(
         file: File, restore: Boolean = false, asTemplate: Boolean = false,
         imagePigmentMixing: Boolean = false, gallery: CanvasCard? = null,
-        expected: FileVersion? = null, done: () -> Unit = {},
+        expected: FileVersion? = null, onTimeline: ((TimelineSource) -> Unit)? = null, done: () -> Unit = {},
     ) = submit(true, leave = true, loading = when {
         asTemplate -> PendingCanvas(CanvasEntrance.Import)
         restore || gallery == null -> PendingCanvas(CanvasEntrance.DirectOpen)
@@ -873,8 +887,22 @@ internal class DesktopSession(
         if (restore) {
             if (expected == null) recovery.requireOffered(file) else recovery.requireOffered(expected)
         }
-        val (writable, metadata, importedClonePixels) = DocumentFiles.load(file)
         val independent = restore || asTemplate
+        val opened = if (!independent && onTimeline != null && file.extension.equals("revp", true)) {
+            runTimelineTask { task -> openForDisplay(beforeOpen, task) } ?: return@submit
+        } else DocumentFiles.load(file)
+        val (writable, metadata, importedClonePixels) = when (opened) {
+            is TimelineSource -> {
+                publish {
+                    pendingCanvas = null
+                    state.busy = false
+                    rememberFile(file)
+                    checkNotNull(onTimeline)(opened)
+                }
+                return@submit
+            }
+            is OpenedDocument -> opened
+        }
         val reference = references.read(file.takeUnless { independent })
         savedFile = beforeOpen.takeIf { writable && !independent }
         clearRecovery(includeRestored = recoveredFile != file)
@@ -985,6 +1013,42 @@ internal class DesktopSession(
                 if (saved) done()
             }
         }
+    }
+
+    // Engine worker. Only the timeline path publishes progress, so an ordinary open keeps its entrance.
+    private fun <T : Any> runTimelineTask(block: (TimelineTask) -> T): T? {
+        lateinit var task: TimelineTask
+        task = TimelineTask { done, total ->
+            publish {
+                timelineTask = task
+                timelineProgress = done to total
+            }
+        }
+        try {
+            return block(task)
+        } catch (failure: FileFailure) {
+            if (failure.cause !is TimelineCancelled) throw failure
+            publish {
+                pendingCanvas = null
+                state.busy = false
+            }
+            return null
+        } finally {
+            publish {
+                timelineProgress = null
+                timelineTask = null
+            }
+        }
+    }
+
+    fun writeTimeline(
+        source: TimelineSource, destination: FileVersion, mode: AnimationPlaybackMode, fps: Int,
+    ) = submit(true) {
+        runTimelineTask { task ->
+            exportTimeline(source, destination.path.toFile(), destination, mode, fps, task)
+        } ?: return@submit
+        creationStats?.recordExport()
+        publish { state.busy = false }
     }
 
     fun writeFrames(file: File, preview: Flipbook, destination: FileVersion? = null) {
@@ -2645,6 +2709,7 @@ internal class DesktopSession(
 
     override fun close() {
         if (disposed) return
+        cancelTimeline()
         cancel()
         state.cancelGradient()
         if (!state.busy) references.flush(source)

@@ -32,7 +32,7 @@ constexpr int Reference = 1 << 30;
 constexpr jlong Background = jlong(1) << 31;
 constexpr int LabelShift = 32;
 constexpr jlong MaskLocked = jlong(1) << 36; // Four bits for color labels 0..8.
-constexpr jlong HasText = jlong(1) << 37; // Output only. replaceLayersWithHosts derives it from each JSON string.
+constexpr jlong HasText = jlong(1) << 37; // Output only. uploadLayersWithHosts derives it from each JSON string.
 constexpr jlong MaskDefaultBlack = jlong(1) << 38;
 // Store 255 - opacity so a legacy zero field decodes as a fully opaque mask node.
 constexpr int MaskTransparencyShift = 39;
@@ -425,11 +425,11 @@ JNIEXPORT void BRIDGE(closeDocument)(JNIEnv *, jobject)
     g_core.close();
 }
 
-JNIEXPORT jboolean BRIDGE(replaceLayersWithHosts)(JNIEnv *env, jobject, jint w, jint h, jobjectArray names,
+JNIEXPORT jboolean BRIDGE(uploadLayersWithHosts)(JNIEnv *env, jobject, jint w, jint h, jobjectArray names,
                                          jlongArray flags, jobjectArray pixels, jint active, jintArray arguments,
                                          jobjectArray masks, jobjectArray mappings, jobjectArray selectionLabels,
                                          jobjectArray selectionMasks, jobjectArray uuids, jobjectArray maskNames,
-                                         jobjectArray textLayers, jintArray selectionHosts)
+                                         jobjectArray textLayers, jintArray selectionHosts, jboolean timeline)
 {
     if (!names || !flags || !pixels || !arguments || !uuids || !maskNames || !textLayers) return JNI_FALSE;
     const int count = env->GetArrayLength(names);
@@ -533,7 +533,7 @@ JNIEXPORT jboolean BRIDGE(replaceLayersWithHosts)(JNIEnv *env, jobject, jint w, 
             env->GetIntArrayRegion(selectionHosts, 0, saved, hosts.data());
             if (env->ExceptionCheck()) return false;
         }
-        return g_core.replace(std::move(next), hosts);
+        return g_core.replace(std::move(next), hosts, timeline == JNI_TRUE);
     });
 }
 
@@ -1822,6 +1822,34 @@ JNIEXPORT jbyteArray BRIDGE(encodeWebp)(JNIEnv *env, jobject)
     WebPPictureFree(&picture);
     WebPMemoryWriterClear(&writer);
     return ok ? result : nullptr;
+}
+
+JNIEXPORT void BRIDGE(releaseTimeline)(JNIEnv *, jobject)
+{
+    g_core.releaseTimeline();
+}
+
+JNIEXPORT jboolean BRIDGE(renderTimelineRows)(JNIEnv *env, jobject, jintArray indices, jobjectArray updates,
+                                              jintArray pixels, jint width, jint height)
+{
+    if (!updates || !validDimensions(width, height, 1) || !validBuffer(env, pixels, width * height)) return JNI_FALSE;
+    int rows[MaxLayers];
+    const int count = readLayerIndices(env, indices, rows);
+    if (count < 0 || env->GetArrayLength(updates) != count) return JNI_FALSE;
+    return edit([&] {
+        const auto read = [&](int slot, int w, int h) -> std::shared_ptr<Raster> {
+            auto array = static_cast<jintArray>(env->GetObjectArrayElement(updates, slot));
+            if (!array) return {};
+            auto plane = importArgb(env, array, w, h);
+            env->DeleteLocalRef(array);
+            return plane;
+        };
+        const auto write = [&](int y, const Pixel *row) {
+            env->SetIntArrayRegion(pixels, y * width, width, reinterpret_cast<const jint *>(row));
+            return !env->ExceptionCheck();
+        };
+        return g_core.renderTimelineFrame(rows, count, width, height, read, write);
+    });
 }
 
 JNIEXPORT jboolean BRIDGE(renderAnimationFrame)(JNIEnv *env, jobject, jint index, jint background,

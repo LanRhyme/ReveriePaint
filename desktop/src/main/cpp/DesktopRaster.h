@@ -338,7 +338,7 @@ public:
     };
 
     bool create(int width, int height, Pixel background, std::u16string layerName, std::u16string backgroundName);
-    bool replace(Document next, const std::vector<int> &selectionHosts = {});
+    bool replace(Document next, const std::vector<int> &selectionHosts = {}, bool timeline = false);
     void close();
     const Document &document() const { return m_current; }
     bool painting() const { return m_brush >= 0 || m_fill != nullptr; }
@@ -379,6 +379,10 @@ public:
     bool bindLayerUuids(int64_t revision, std::vector<std::u16string> ids);
     bool layerComp(int64_t revision, const std::vector<LayerCompState> &states, Document *preview = nullptr);
     using WriteRow = std::function<bool(int y, const Pixel *row)>;
+    using ReadTimelinePlane = std::function<std::shared_ptr<Raster>(int slot, int width, int height)>;
+    bool renderTimelineFrame(const int *indices, int count, int width, int height,
+                             const ReadTimelinePlane &read, const WriteRow &write);
+    void releaseTimeline() { m_timeline.reset(); }
     bool renderLayerComp(int64_t revision, const std::vector<LayerCompState> &states, const WriteRow &write);
     bool setReferenceLayer(int64_t id, bool enabled, std::u16string uuid);
     bool setLayerColorLabel(int index, int label);
@@ -665,6 +669,7 @@ private:
     bool hasLayer(int index) const { return index >= 0 && index < int(m_current.layers.size()); }
     bool inside(int x, int y) const { return x >= 0 && y >= 0 && x < m_current.width && y < m_current.height; }
     void clearDocument();
+    bool renderDocumentRows(const Document &doc, const WriteRow &write);
     bool commitSelections(StoredSelections items);
     bool applySelection(const SelectionRegion &incoming, int mode);
     const Raster *sampleLayer(int sampling) const;
@@ -793,6 +798,7 @@ private:
     std::shared_ptr<Raster> m_preview;
     std::unique_ptr<FillPreview> m_fill;
     std::unique_ptr<DesktopRaster> m_scratch;
+    std::unique_ptr<DesktopRaster> m_timeline;
     Document m_current;
     mutable std::shared_ptr<Puppet> m_puppet;
     // A detached source for a single paste. Its sole plane carries the destination ID for stale-target checks.

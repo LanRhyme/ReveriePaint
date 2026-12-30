@@ -13,7 +13,7 @@ import java.util.zip.ZipOutputStream
 
 const val MAX_MANIFEST_BYTES = 2 * 1024 * 1024
 
-/** Bounded, static raster subset. Pixel codecs and engine transactions are supplied by the host. */
+/** Bounded raster archives. Pixel codecs and engine transactions are supplied by the host. */
 class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXml) {
     private val baseEntries = limits.maxLayers + 16
     // At most one additional tile per layer. Tighten this after parsing the declared layer types.
@@ -21,16 +21,38 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
 
     fun open(file: File): ZipFile = openBoundedZip(file, maxEntries)
 
+    /** Animation is opt-in. Existing static imports and overwrite checks retain their original limits. */
+    fun openRevp(file: File): ZipFile = openBoundedZip(file, maxEntries + MAX_REVP_KEYFRAMES)
+
+    fun readRevpProject(zip: ZipFile): RevpContents {
+        val format = RasterFormat.REVP
+        val files = zip.manifestFiles(format, maxEntries + MAX_REVP_KEYFRAMES)
+        val contents = readRevp(zip, allowAnimation = true)
+        val project = validateManifest(zip, format, files, contents.project, contents.timeline)
+        return contents.copy(project = project)
+    }
+
     fun readManifest(zip: ZipFile, format: RasterFormat): RasterProject {
-        val files = zip.checkedFileNames(maxEntries)
-        val hasComments = !zip.comment.isNullOrEmpty() || zip.entries().asSequence().any { !it.comment.isNullOrEmpty() }
-        if (format == RasterFormat.ORA || "mimetype" in files) {
-            valid(zip.readEntry("mimetype", 64).decodeToString() == format.mime)
-        }
+        val files = zip.manifestFiles(format, maxEntries)
         val project = when (format) {
-            RasterFormat.REVP -> readRevp(zip)
+            RasterFormat.REVP -> readRevp(zip, allowAnimation = false).project
             RasterFormat.ORA -> readOra(zip)
         }
+        return validateManifest(zip, format, files, project)
+    }
+
+    private fun ZipFile.manifestFiles(format: RasterFormat, limit: Int): Set<String> {
+        val files = checkedFileNames(limit)
+        if (format == RasterFormat.ORA || "mimetype" in files) {
+            valid(readEntry("mimetype", 64).decodeToString() == format.mime)
+        }
+        return files
+    }
+
+    private fun validateManifest(
+        zip: ZipFile, format: RasterFormat, files: Set<String>, project: RasterProject, timeline: RasterTimeline? = null,
+    ): RasterProject {
+        val hasComments = !zip.comment.isNullOrEmpty() || zip.entries().asSequence().any { !it.comment.isNullOrEmpty() }
         limits.validate(project, format)
         limits.validateComps(project.document, project.metadata.layerComps)
         val selections = project.selectionSources
@@ -50,14 +72,24 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
                 }
             }
         }
-        if (zip.size() > baseEntries + selections.size + tileEntries) fail(ProjectIssue.LIMIT)
+        val keys = timeline?.tracks?.sumOf { it.frames.size } ?: 0
+        if (zip.size() > baseEntries + selections.size + tileEntries + keys) fail(ProjectIssue.LIMIT)
+        if (timeline != null) {
+            // Check even hidden and out-of-range keys before the host starts a lazy preview.
+            val maxBytes = project.document.width.toLong() * project.document.height * 5 + MAX_MANIFEST_BYTES
+            for (track in timeline.tracks) for (frame in track.frames) {
+                valid(paths.add(frame.path))
+                val entry = zip.getEntry(frame.path) ?: fail(ProjectIssue.DAMAGED)
+                if (entry.size !in 1L..maxBytes) fail(ProjectIssue.LIMIT)
+            }
+        }
         if (project.syntheticPaper) paths.add(format.layerPath(0))
         for (source in selections) valid(paths.add(source.path))
         valid(files.containsAll(paths) && paths.none { it in known })
         // Reject undeclared data, including unreferenced masks, tiles or selection payloads.
         supported(files.all { it in paths || it in known })
         // Our writer does not reproduce ZIP comments, which can contain author or license details.
-        return if (hasComments) project.copy(editable = false) else project
+        return if (hasComments || timeline != null) project.copy(editable = false) else project
     }
 
     /** Write MIME, metadata and tree first, then let the platform stream the PNGs. */

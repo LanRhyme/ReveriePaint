@@ -1,0 +1,16 @@
+<resources>
+    <string name="timeline_preview">REVP アニメーションのプレビュー</string>
+    <string name="timeline_preview_position">フレーム %1$d · 再生範囲 %2$d–%3$d</string>
+    <string name="timeline_preview_info">読み取り専用 · トラック数 %1$d</string>
+    <string name="timeline_preview_stale">対応するキーフレームがない色ラベルや保持時間をスキップしました。</string>
+    <string name="timeline_preview_export">GIF は再生時間を維持して最大 30 fps で出力します。ZIP は全フレームを原寸の透過 PNG で保存します。</string>
+    <string name="flipbook_fps">%1$d fps</string>
+    <string name="flipbook_play">再生</string>
+    <string name="flipbook_pause">一時停止</string>
+    <string name="flipbook_back">前のフレーム</string>
+    <string name="flipbook_next">次のフレーム</string>
+    <string name="flipbook_once">1 回</string>
+    <string name="flipbook_loop">ループ</string>
+    <string name="flipbook_pingpong">往復</string>
+    <string name="flipbook_export">アニメーションを書き出す…</string>
+</resources>

@@ -4,6 +4,7 @@ package com.reverie.paint.studio
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.*
+import com.reverie.paint.document.RasterTimeline
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.AnimationPlaybackModel
 import com.reverie.paint.studio.resources.*
@@ -42,15 +43,17 @@ data class FrameSequence(val layers: List<Int>, val background: Int) {
 }
 
 @Stable
-class FlipbookOptions {
+class FlipbookOptions internal constructor(internal val maxFps: Int, initialFps: Int) {
+    constructor() : this(30, 12)
+
     var display by mutableStateOf(FrameDisplay())
     val pin get() = display.pin
     var mode by mutableStateOf(AnimationPlaybackMode.LOOP)
-    var fps by mutableIntStateOf(12)
+    var fps by mutableIntStateOf(initialFps.coerceIn(1, maxFps))
         private set
 
     fun setSpeed(value: Int) {
-        fps = value.coerceIn(1, 30)
+        fps = value.coerceIn(1, maxFps)
     }
 }
 
@@ -61,8 +64,31 @@ class Flipbook(val sequence: FrameSequence, val frames: List<ImageBitmap>) {
     }
 }
 
+private val RasterTimeline.exposures get() = last.toLong() - first + 1
+
+/** One reference per exposure. Held frames share the bitmap prepared on the engine thread. */
+class TimelinePreview(val timeline: RasterTimeline, val frames: List<ImageBitmap>) {
+    init {
+        require(frames.size.toLong() == timeline.exposures)
+        require(frames.all { it.width > 0 && it.height > 0 })
+    }
+}
+
+/** Scoped to one dialog. Never bind an imported timeline to the open drawing's flipbook settings. */
+internal class TimelinePlayback(timeline: RasterTimeline) {
+    val options = FlipbookOptions(240, timeline.fps)
+    val cursor = PlaybackCursor(timeline.exposures.toInt()).apply {
+        // Open paused on the saved pose, clamped to the custom playback range.
+        jump(timeline.current.coerceIn(timeline.first, timeline.last) - timeline.first)
+    }
+}
+
 /** Keep preview shortcuts local. Seeking a snapshot must never change the active paint layer. */
-internal class PlaybackKeys(private val state: StudioState, private val cursor: PlaybackCursor) {
+internal class PlaybackKeys(
+    private val state: StudioState,
+    private val cursor: PlaybackCursor,
+    private val options: FlipbookOptions = state.flipbook,
+) {
     private val keyboard = StudioKeyboard(state)
 
     fun handle(event: KeyEvent): Boolean {
@@ -73,8 +99,8 @@ internal class PlaybackKeys(private val state: StudioState, private val cursor: 
         }
         if (event.type == KeyEventType.KeyDown && keyboard.accept(event.key, command)) {
             when (command) {
-                Command.PlayPause -> cursor.toggle(state.flipbook.mode)
-                Command.CyclePlayback -> state.flipbook.mode = state.flipbook.mode.nextMode()
+                Command.PlayPause -> cursor.toggle(options.mode)
+                Command.CyclePlayback -> options.mode = options.mode.nextMode()
                 Command.FirstFrame -> cursor.jump(0)
                 Command.LastFrame -> cursor.jump(cursor.count - 1)
                 Command.PreviousFrame -> cursor.jump(cursor.position - 1)

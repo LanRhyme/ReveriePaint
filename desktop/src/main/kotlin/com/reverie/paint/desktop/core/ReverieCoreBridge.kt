@@ -16,6 +16,7 @@ import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.isSavedSelectionName
 import com.reverie.paint.document.isSelectionLabel
+import java.util.concurrent.atomic.AtomicReference
 
 typealias StoredSelectionInfo = com.reverie.paint.document.RasterSelection
 
@@ -189,6 +190,57 @@ object ReverieCoreBridge {
         masks: Array<IntArray?>? = null,
         selections: List<StoredSelectionInfo> = emptyList(),
         selectionMasks: Array<ByteArray> = emptyArray(),
+    ): Boolean = uploadDocument(width, height, layers, pixels, active, masks, selections, selectionMasks, false)
+
+    private val timelineOwner = AtomicReference<Thread?>(null)
+
+    /** Use synchronously on the engine thread. The live editor and its history remain untouched. */
+    fun withTimelineRenderer(
+        width: Int,
+        height: Int,
+        layers: List<LayerInfo>,
+        pixels: Array<IntArray>,
+        active: Int,
+        masks: Array<IntArray?>,
+        block: () -> Unit,
+    ): Boolean {
+        if (!timelineOwner.compareAndSet(null, Thread.currentThread())) return false
+        try {
+            if (!uploadDocument(width, height, layers, pixels, active, masks, emptyList(), emptyArray(), true)) {
+                return false
+            }
+            try {
+                block()
+                return true
+            } finally {
+                releaseTimeline()
+            }
+        } finally {
+            timelineOwner.set(null)
+        }
+    }
+
+    /** Atomically replace full paint planes and project the entire stack as straight ARGB. */
+    fun renderTimelineFrame(
+        indices: IntArray, updates: Array<IntArray>, argb: IntArray, width: Int, height: Int,
+    ): Boolean = timelineOwner.get() === Thread.currentThread() &&
+        renderTimelineRows(indices, updates, argb, width, height)
+
+    private external fun renderTimelineRows(
+        indices: IntArray, updates: Array<IntArray>, argb: IntArray, width: Int, height: Int,
+    ): Boolean
+    private external fun releaseTimeline()
+
+    private fun uploadDocument(
+        width: Int,
+        height: Int,
+        layers: List<LayerInfo>,
+        pixels: Array<IntArray>,
+        active: Int,
+        masks: Array<IntArray?>?,
+        selections: List<StoredSelectionInfo>,
+        selectionMasks: Array<ByteArray>,
+        timeline: Boolean,
     ): Boolean {
         if (selections.size > MAX_STORED_SELECTIONS || selectionMasks.size != selections.size) return false
         for (item in selections) {
@@ -248,7 +300,7 @@ object ReverieCoreBridge {
         } catch (_: IllegalArgumentException) {
             return false
         }
-        return replaceLayersWithHosts(
+        return uploadLayersWithHosts(
             width, height, Array(layers.size) { layers[it].name }, flags, pixels, active,
             IntArray(layers.size) { layers[it].node.argument }, masks,
             if (layers.none { it.node.mapping != null }) null else Array(layers.size) {
@@ -265,15 +317,15 @@ object ReverieCoreBridge {
                 else layer.uuid ?: if (layer.isReference) java.util.UUID.randomUUID().toString() else ""
             },
             Array(layers.size) { layers[it].node.maskName }, textLayers,
-            IntArray(selections.size) { selections[it].hostIndex ?: -1 },
+            IntArray(selections.size) { selections[it].hostIndex ?: -1 }, timeline,
         )
     }
 
-    private external fun replaceLayersWithHosts(
+    private external fun uploadLayersWithHosts(
         width: Int, height: Int, names: Array<String>, flags: LongArray, pixels: Array<IntArray>, active: Int,
         arguments: IntArray, masks: Array<IntArray?>?, mappings: Array<IntArray?>?,
         selectionLabels: Array<String>, selectionMasks: Array<ByteArray>, uuids: Array<String>,
-        maskNames: Array<String>, textLayers: Array<String>, selectionHosts: IntArray,
+        maskNames: Array<String>, textLayers: Array<String>, selectionHosts: IntArray, timeline: Boolean,
     ): Boolean
 
     /** A drag preview needs only the mask geometry, never the layer names or adjustment curves. */
@@ -382,7 +434,7 @@ object ReverieCoreBridge {
         val data = metadata()
         val count = (data.size - 11) / 3
         if (count == 0) return
-        // Same host/mask slot ordering as replaceLayersWithHosts. Keep absent masks unbound.
+        // Same host/mask slot ordering as uploadLayersWithHosts. Keep absent masks unbound.
         val ids = Array(2 * count) { slot ->
             val index = slot / 2
             val mask = slot % 2 == 1

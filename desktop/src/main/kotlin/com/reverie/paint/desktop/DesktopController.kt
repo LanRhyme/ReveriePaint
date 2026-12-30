@@ -12,6 +12,8 @@ import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.RecoveryStore
+import com.reverie.paint.desktop.files.TimelineSource
+import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.desktop.files.stampExtensions
 import com.reverie.paint.desktop.files.suggestedPngName
 import com.reverie.paint.desktop.files.canExportGradient
@@ -80,6 +82,7 @@ internal sealed interface Modal {
         override val editor: StudioCanvasTransform,
     ) : CanvasEdit
     data class Preview(val book: Flipbook) : Modal
+    data class Timeline(val source: TimelineSource) : Modal
     data class ImportLayer(val file: File) : Modal
     data object Layouts : Modal
     data class StartupRecovery(val draft: RecoveryStore.Draft) : Modal
@@ -737,7 +740,7 @@ internal class DesktopController(
 
     private fun openFile(file: File, gallery: CanvasCard?) {
         if (blocked || state.busy || settingsOverCanvas || brushStudio) return
-        guard { session.open(file.absoluteFile, gallery = gallery) }
+        guard { session.open(file.absoluteFile, gallery = gallery, onTimeline = ::previewTimeline) }
     }
 
     private fun guard(autoSave: Boolean = false, proceed: () -> Unit) {
@@ -850,12 +853,27 @@ internal class DesktopController(
         if (destination.exists) modal = Modal.Replace(file, write) else write()
     }
 
-    fun exportFrames(preview: Modal.Preview) {
+    fun previewTimeline(source: TimelineSource) {
+        modal = Modal.Timeline(source)
+    }
+
+    fun exportTimeline(preview: Modal.Timeline, mode: AnimationPlaybackMode, fps: Int) {
+        val name = preview.source.version.path.toFile().nameWithoutExtension + ".gif"
+        chooseAnimationTarget(name) { destination ->
+            session.writeTimeline(preview.source, destination, mode, fps)
+        }
+    }
+
+    fun exportFrames(preview: Modal.Preview) = chooseAnimationTarget { destination ->
+        session.writeFrames(destination.path.toFile(), preview.book, destination)
+    }
+
+    private fun chooseAnimationTarget(name: String? = null, write: (FileVersion) -> Unit) {
         modal = null
-        chooseDestination(Command.Animation) { destination ->
-            val file = destination.path.toFile()
-            val write = { session.writeFrames(file, preview.book, destination) }
-            if (destination.exists) modal = Modal.Replace(file, write) else write()
+        chooseDestination(Command.Animation, suggestedName = name) { destination ->
+            if (destination.exists) {
+                modal = Modal.Replace(destination.path.toFile()) { write(destination) }
+            } else write(destination)
         }
     }
 

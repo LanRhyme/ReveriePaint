@@ -62,7 +62,7 @@ internal fun StudioLayerComps(state: StudioState, dismiss: () -> Unit, edit: (Co
     var page by remember { mutableStateOf<String?>(null) }
     val progress = state.layerCompProgress
     if (progress != null) {
-        CompExportProgress(progress, state.cancelLayerCompExport)
+        StudioRenderProgress(progress, state.cancelLayerCompExport)
         return
     }
     val index = if (page == null) -1 else comps.items.indexOfFirst { it.id == page }

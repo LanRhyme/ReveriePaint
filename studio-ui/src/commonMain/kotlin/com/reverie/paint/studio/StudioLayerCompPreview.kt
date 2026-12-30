@@ -118,7 +118,7 @@ internal fun CompPreviewPage(
 }
 
 @Composable
-internal fun CompExportProgress(progress: Pair<Int, Int>, cancel: (() -> Unit)?) {
+fun StudioRenderProgress(progress: Pair<Int, Int>, cancel: (() -> Unit)?) {
     var stopping by remember { mutableStateOf(false) }
     fun stop() {
         if (!stopping && cancel != null) {

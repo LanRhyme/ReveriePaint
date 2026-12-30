@@ -64,14 +64,15 @@ internal fun readRecentPreview(file: File, metadataOnly: Boolean = false): Recen
         }
         else -> {
             val format = RasterFormat.entries.firstOrNull { it.extension == ext } ?: return@previewOrNull null
-            archiveCodec.open(file).use { zip ->
+            val revp = format == RasterFormat.REVP
+            (if (revp) archiveCodec.openRevp(file) else archiveCodec.open(file)).use { zip ->
                 // Only visit the manifests and standard preview paths, never decode layer pixels.
                 for (name in listOf("mimetype", "stack.xml", RevpManifest.ENTRY, "layers.xml")) {
                     val entry = zip.getEntry(name) ?: continue
                     val limit = if (name == "layers.xml") MAX_REVP_TREE_BYTES else EMBEDDED_BYTES
                     valid(entry.compressedSize in 1L..limit.toLong())
                 }
-                val project = archiveCodec.readManifest(zip, format)
+                val project = if (revp) archiveCodec.readRevpProject(zip).project else archiveCodec.readManifest(zip, format)
                 val document = project.document
                 val image = if (metadataOnly) null else zip.preview(format.thumbnail) ?: zip.preview(format.preview)
                 RecentPreview(

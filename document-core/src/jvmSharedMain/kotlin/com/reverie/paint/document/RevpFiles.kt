@@ -83,7 +83,7 @@ private fun JSONObject.maskDefaultBlack(xml: Element?, desktop: Boolean): Boolea
     return value == 0
 }
 
-private fun checkStaticProject(meta: JSONObject) {
+private fun checkRasterProject(meta: JSONObject) {
     supported(meta.int("version") == 1 && !meta.flag("infiniteCanvas"))
     supported(meta.int("colorDepth", 8) == 8 && meta.optString("colorMode", "RGB") in setOf(
         "RGB", "RGB 8-bit", "RGB 8-bit (sRGB)",
@@ -91,11 +91,6 @@ private fun checkStaticProject(meta: JSONObject) {
     supported(!meta.flag("isCollab"))
     for (name in listOf("active3DLayers", "assets")) {
         supported(meta.emptyList(name))
-    }
-    if (meta.has("animation")) {
-        val animation = meta.getJSONObject("animation")
-        supported(animation.emptyList("keyframeTags"))
-        supported(!animation.has("lastFrameHolds") || animation.getJSONObject("lastFrameHolds").length() == 0)
     }
 }
 
@@ -174,7 +169,6 @@ private fun readRevpLayer(
     }
     val mode = blendMode(layer.optString("blendMode", "normal"))
     supported(!layer.flag("isStrokeLayer"))
-    supported(!layer.flag("animated") && layer.emptyList("keyframes"))
     val clipped = layer.flag("clipped")
     val inherited = layer.flag("alphaInherited")
     valid(!clipped || !inherited)
@@ -249,11 +243,11 @@ private fun reservedPaper(
         listOf("selectedLayerIndex", "activeLayerIndex", "currentLayerIndex").all { meta.int(it, selected) == selected }
 }
 
-internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
+internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean): RevpContents {
     val text = zip.readEntry(RevpManifest.ENTRY).decodeToString(throwOnInvalidSequence = true)
     val manifest = RevpManifest(parseProjectJson(text))
     val meta = manifest.json
-    checkStaticProject(meta)
+    checkRasterProject(meta)
     val list = meta.getJSONArray("layers")
     // Android serializes local selections as rows. Their byte masks have a separate budget.
     val rowLimit = limits.maxLayers + 1 + MAX_STORED_SELECTIONS
@@ -452,7 +446,9 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
         val modified = meta.opt("modifiedTime") as? Number
         valid(modified != null && (modified.toString().toLongOrNull() ?: 0L) > 0L)
     }
-    return if (meta.optString("appName") == "ReveriePaint") project.withoutTransformStashes(limits) else project
+    val timeline = meta.readRevpTimeline(document, positions, allowAnimation, limits.maxLayers)
+    val result = if (meta.optString("appName") == "ReveriePaint") project.withoutTransformStashes(limits) else project
+    return RevpContents(result, timeline)
 }
 
 private fun Boolean.bit() = if (this) 1 else 0

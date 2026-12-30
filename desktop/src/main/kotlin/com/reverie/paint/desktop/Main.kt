@@ -110,7 +110,7 @@ fun main(args: Array<String>) {
             controller.pastedLayerName = pastedLayerName
         }
         DisposableEffect(session) {
-            if (initial != null) session.open(initial)
+            if (initial != null) session.open(initial, onTimeline = controller::previewTimeline)
             else session.checkStartupDraft { controller.modal = Modal.StartupRecovery(it) }
             onDispose {
                 controller.dispose()
@@ -247,6 +247,10 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
     if (failure != null) {
         val message = failure.description?.let { stringResource(it) } ?: failure.detail
         StudioMessage(stringResource(failure.title), message) { session.error = null }
+        return
+    }
+    session.timelineProgress?.let {
+        StudioRenderProgress(it, session::cancelTimeline)
         return
     }
     val canEdit = controller.modal == null && !session.state.busy && !controller.choosing
@@ -398,6 +402,11 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
             dismiss()
             if (confirmed) dialog.write()
         }
+        is Modal.Timeline -> TimelinePreviewDialog(
+            session.state, dialog.source.preview, onDismiss = dismiss,
+            onFrameSettled = canvasRedraw?.let { it::shortcutHandled },
+            onExport = { mode, fps -> controller.exportTimeline(dialog, mode, fps) },
+        )
         is Modal.Preview -> FlipbookDialog(
             session.state, dialog.book,
             reload = { pin ->

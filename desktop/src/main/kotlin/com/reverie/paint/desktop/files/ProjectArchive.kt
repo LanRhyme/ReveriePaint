@@ -53,11 +53,13 @@ internal val archiveCodec = ProjectArchiveCodec(
     JdkProjectXml,
 )
 
+internal sealed interface OpenResult
+
 internal data class OpenedDocument(
     val writable: Boolean, val metadata: RasterMetadata, val importedClonePixels: Boolean = false,
-)
+) : OpenResult
 
-private class ProjectTransfer(source: RasterDocument) {
+internal class ProjectTransfer(source: RasterDocument) {
     private val layers = source.layers.toMutableList()
     val document = source.copy(layers = layers)
     val pixels = Array(layers.size) { IntArray(0) }
@@ -99,17 +101,47 @@ private fun RasterProject.upgradeMaskComps(): RasterProject {
 }
 
 private fun decodeProject(file: File, format: RasterFormat) =
-    archiveCodec.open(file).use { zip ->
-        val project = archiveCodec.readManifest(zip, format).upgradeMaskComps()
-        supported(project.document.layers.all { it.blendMode in Core.BLEND_MODES })
-        val data = ProjectTransfer(project.document)
-        val editable = LayerReader(zip, format, project).read(data)
-        data to OpenedDocument(editable, project.metadata, project.importedClonePixels)
+    archiveCodec.open(file).use { zip -> decodeProject(zip, format, archiveCodec.readManifest(zip, format)) }
+
+private fun decodeProject(zip: ZipFile, format: RasterFormat, source: RasterProject): Pair<ProjectTransfer, OpenedDocument> {
+    val project = source.upgradeMaskComps()
+    supported(project.document.layers.all { it.blendMode in Core.BLEND_MODES })
+    val data = ProjectTransfer(project.document)
+    val editable = LayerReader(zip, format, project).read(data)
+    return data to OpenedDocument(editable, project.metadata, project.importedClonePixels)
+}
+
+/** Only interactive opens can display a timeline. Imports, recovery and overwrite checks remain static. */
+internal fun openForDisplay(
+    version: FileVersion, task: TimelineTask = TimelineTask(),
+): OpenResult = fileIO(FileError.DAMAGED) {
+    val file = version.path.toFile()
+    if (!file.extension.equals("revp", true)) return@fileIO DocumentFiles.load(file)
+    checkFileSize(file)
+    // A symlink's own modification time does not change when a writer replaces its target.
+    val realFile = file.toPath().toRealPath().toFile()
+    val source = if (realFile == file) version else FileVersion.observe(realFile)
+    val decoded = archiveCodec.openRevp(realFile).use { zip ->
+        val (project, timeline) = archiveCodec.readRevpProject(zip)
+        if (timeline != null) {
+            val preview = prepareTimeline(zip, project, timeline, task)
+            version.checkCurrent()
+            source.checkCurrent()
+            return@fileIO TimelineSource(source, preview)
+        }
+        decodeProject(zip, RasterFormat.REVP, project)
     }
+    version.checkCurrent()
+    source.checkCurrent()
+    installDecoded(decoded)
+}
 
 /** Close the source before replacing the document, so any I/O failure leaves the engine untouched. */
-internal fun importProject(file: File, format: RasterFormat): OpenedDocument {
-    val (data, result) = decodeProject(file, format)
+internal fun importProject(file: File, format: RasterFormat): OpenedDocument =
+    installDecoded(decodeProject(file, format))
+
+private fun installDecoded(decoded: Pair<ProjectTransfer, OpenedDocument>): OpenedDocument {
+    val (data, result) = decoded
     installDocument(data.document, data.pixels, data.masks, data.selectionMasks)
     if (result.metadata.pigmentMixing == true) transfer(Core.setPigmentMixing(true))
     return result
@@ -140,6 +172,11 @@ internal fun checkGalleryDocument(file: File): Unit = fileIO(FileError.DAMAGED) 
     when (val ext = file.extension.lowercase()) {
         in DocumentFiles.imageExtensions -> readRaster(file).flush()
         "psd", "kra" -> decodeLayeredImage(file)
+        "revp" -> archiveCodec.openRevp(file).use { zip ->
+            val (project, timeline) = archiveCodec.readRevpProject(zip)
+            decodeProject(zip, RasterFormat.REVP, project)
+            if (timeline != null) LayerReader(zip, RasterFormat.REVP, project).checkFrames(timeline)
+        }
         else -> {
             val format = RasterFormat.entries.firstOrNull { it.extension == ext } ?: fail(FileError.EXTENSION)
             decodeProject(file, format)
@@ -151,15 +188,16 @@ private fun installDocument(
     document: RasterDocument, pixels: Array<IntArray>, masks: Array<IntArray?>? = null,
     selectionMasks: Array<ByteArray> = emptyArray(),
 ) {
-    val layers = document.layers.map {
-        LayerInfo(
-            0, it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked, it.node,
-            it.isReference, it.isBackground, it.uuid, it.colorLabel,
-        )
-    }
     transfer(Core.replaceDocument(
-        document.width, document.height, layers, pixels, document.active, masks, document.selections, selectionMasks,
+        document.width, document.height, document.layerInfo(), pixels, document.active, masks, document.selections, selectionMasks,
     ))
+}
+
+internal fun RasterDocument.layerInfo() = layers.map {
+    LayerInfo(
+        0, it.name, it.visible, it.opacity, it.locked, it.blendMode, it.alphaLocked, it.node,
+        it.isReference, it.isBackground, it.uuid, it.colorLabel,
+    )
 }
 
 internal fun checkTarget(file: File, format: RasterFormat): RasterMetadata = archiveCodec.open(file).use { zip ->
@@ -170,13 +208,13 @@ internal fun checkTarget(file: File, format: RasterFormat): RasterMetadata = arc
     project.metadata
 }
 
-private class LayerReader(private val zip: ZipFile, private val format: RasterFormat, private val project: RasterProject) {
+internal class LayerReader(private val zip: ZipFile, private val format: RasterFormat, private val project: RasterProject) {
     private val width = project.document.width
     private val height = project.document.height
     private val revp = format == RasterFormat.REVP
 
     /** With no transfer target, verify that replacing an existing archive will not destroy unreadable data. */
-    fun read(target: ProjectTransfer?): Boolean {
+    fun read(target: ProjectTransfer?, checkActive: () -> Unit = {}): Boolean {
         val selections = project.selectionSources
         checkCanvas(width, height, project.document.planeCount, if (target == null) 0 else selections.size)
         var writable = project.editable
@@ -194,6 +232,7 @@ private class LayerReader(private val zip: ZipFile, private val format: RasterFo
         // to the transfer pixels, including when validating an existing save destination.
         val originals = mutableMapOf<Int, IntArray>()
         for (index in cloneSources + layers.indices) {
+            checkActive()
             val layer = layers[index]
             val node = layer.node
             val source = project.sources[index]
@@ -262,6 +301,7 @@ private class LayerReader(private val zip: ZipFile, private val format: RasterFo
         }
         // Decode even on overwrite. Corrupt or empty masks must never be replaced silently.
         for ((path, slot, layerMask) in selections) {
+            checkActive()
             layerInput(path).use { input ->
                 val mask = if (layerMask) {
                     writable = false
@@ -297,6 +337,12 @@ private class LayerReader(private val zip: ZipFile, private val format: RasterFo
             for (x in 0 until width) valid(projection[y * width + x] == tile[row + x % w])
         }
         return tile
+    }
+
+    /** Frame devices use the same Android empty-layer sentinel and full-canvas coordinates. */
+    fun readFrame(path: String): IntArray = layerInput(path).use { input ->
+        input.checkPng(width, height)
+        decodeLayer(input, 0, 0)
     }
 
     private fun layerInput(name: String): ImageInputStream {

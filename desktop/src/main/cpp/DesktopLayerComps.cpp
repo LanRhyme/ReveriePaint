@@ -115,6 +115,11 @@ bool DesktopRaster::renderLayerComp(int64_t revision, const std::vector<LayerCom
 {
     Document doc;
     if (!layerComp(revision, states, &doc)) return false;
+    return renderDocumentRows(doc, write);
+}
+
+bool DesktopRaster::renderDocumentRows(const Document &doc, const WriteRow &write)
+{
 #ifdef REVERIE_KRITA
     if (usesGraph(doc)) return renderGraphRows(doc, write);
 #endif

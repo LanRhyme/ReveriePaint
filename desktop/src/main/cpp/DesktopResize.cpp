@@ -162,6 +162,57 @@ DirtyRect translateAndClip(DirtyRect rect, int width, int height, int dx, int dy
 }
 } // namespace
 
+bool DesktopRaster::renderTimelineFrame(const int *indices, int count, int width, int height,
+                                        const ReadTimelinePlane &read, const WriteRow &write)
+{
+    if (!m_timeline || count < 0 || count > MaxLayers || (count && (!indices || !read)) || !write) return false;
+    auto &renderer = *m_timeline;
+    auto &current = renderer.m_current;
+    if (width < 1 || width > current.width || height < 1 || height > current.height) return false;
+
+    // Stage the changed planes, sharing unchanged tiles. Resolve clone sources
+    // together and publish only after all rows were delivered successfully.
+    bool seen[MaxLayers]{};
+    Document next = current;
+    for (int i = 0; i < count; ++i) {
+        const int index = indices[i];
+        if (!renderer.hasLayer(index) || seen[index]) return false;
+        auto &layer = next.layers[index];
+        if (layer.kind != LayerKind::Paint || layer.background || layer.textJson) return false;
+        seen[index] = true;
+        layer.image = read(i, next.width, next.height);
+        if (!layer.image) return false;
+    }
+    if (count && !next.resolveNodes()) return false;
+    if (width == next.width && height == next.height) {
+        if (!renderer.renderDocumentRows(next, write)) return false;
+    } else {
+        // Reuse the resize filter on the composite, never on individual layers.
+        // A source row can contribute to two output rows on fractional scales.
+        const Axis horizontal(next.width, width), vertical(next.height, height);
+        const unsigned area = horizontal.denominator * vertical.denominator;
+        std::vector<Weighted> row(next.width);
+        std::vector<Pixel> out(width);
+        int y = 0;
+        const auto reduce = [&](int sourceY, const Pixel *pixels) {
+            while (y < height && vertical.pixels[y].first <= sourceY) {
+                const auto &span = vertical.pixels[y];
+                const auto weight = span.weight(sourceY);
+                for (int x = 0; x < next.width; ++x) row[x].add(pixels[x], weight);
+                if (sourceY != span.last) break;
+                for (int x = 0; x < width; ++x) out[x] = horizontal.pixels[x].sample(row.data()).straight(area);
+                if (!write(y, out.data())) return false;
+                ++y;
+                std::fill(row.begin(), row.end(), Weighted{});
+            }
+            return true;
+        };
+        if (!renderer.renderDocumentRows(next, reduce) || y != height) return false;
+    }
+    current = std::move(next);
+    return true;
+}
+
 void DesktopRaster::commitResize(Document next)
 {
     const size_t count = next.width * next.height;

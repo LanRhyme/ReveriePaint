@@ -20,12 +20,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.document.RasterTimeline
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -147,59 +151,109 @@ fun FlipbookDialog(
     onFrameSettled: (() -> Unit)? = null,
     dismiss: () -> Unit,
 ) {
-    val options = state.flipbook
     val cursor = remember(book) { PlaybackCursor(book.frames.size) }
+    PlaybackDialog(
+        state, book.frames, cursor, state.flipbook, onFrameSettled, dismiss, export, reload = reload,
+    )
+}
+
+@Composable
+fun TimelinePreviewDialog(
+    state: StudioState,
+    preview: TimelinePreview,
+    onDismiss: () -> Unit,
+    onFrameSettled: (() -> Unit)? = null,
+    onExport: (mode: AnimationPlaybackMode, fps: Int) -> Unit,
+) {
+    val playback = remember(preview) { TimelinePlayback(preview.timeline) }
+    PlaybackDialog(
+        state, preview.frames, playback.cursor, playback.options, onFrameSettled, onDismiss,
+        export = {
+            playback.cursor.pause()
+            onExport(playback.options.mode, playback.options.fps)
+        },
+        timeline = preview.timeline,
+    )
+}
+
+@Composable
+private fun PlaybackDialog(
+    state: StudioState,
+    frames: List<ImageBitmap>,
+    cursor: PlaybackCursor,
+    options: FlipbookOptions,
+    onFrameSettled: (() -> Unit)?,
+    dismiss: () -> Unit,
+    export: () -> Unit,
+    reload: ((Boolean) -> Unit)? = null,
+    timeline: RasterTimeline? = null,
+) {
     val colors = RevoTheme.colors
-    val doc = state.document
     val focus = remember { FocusRequester() }
-    val keys = remember(cursor, state) { PlaybackKeys(state, cursor) }
+    val keys = remember(cursor, state, options) { PlaybackKeys(state, cursor, options) }
     PlaybackClock(cursor, options.fps, options.mode)
     // A software surface can miss the last presentation when there is no subsequent frame.
     if (onFrameSettled != null && !cursor.playing) {
         LaunchedEffect(cursor, cursor.position, options.mode) { onFrameSettled() }
     }
+    val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val frameHeight = (windowHeight - 456.dp).coerceIn(128.dp, 224.dp)
     RevoDialogSurface(dismiss, maxWidth = 620.dp) {
         LaunchedEffect(Unit) { focus.requestFocus() }
         Column(
-            Modifier.onPreviewKeyEvent(keys::handle).focusRequester(focus).focusable()
+            Modifier.weight(1f, fill = false).onPreviewKeyEvent(keys::handle).focusRequester(focus).focusable()
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(Res.string.flipbook), fontWeight = FontWeight.SemiBold, color = colors.text)
+                val title = if (timeline == null) Res.string.flipbook else Res.string.timeline_preview
+                Text(stringResource(title), fontWeight = FontWeight.SemiBold, color = colors.text)
                 Spacer(Modifier.weight(1f))
-                if (canPin(doc)) PinBackground(options.pin, reload)
+                if (reload != null && canPin(state.document)) PinBackground(options.pin, reload)
             }
             Box(
-                Modifier.fillMaxWidth().height(224.dp).background(colors.bg),
+                Modifier.fillMaxWidth().height(frameHeight).background(colors.bg),
                 contentAlignment = Alignment.Center,
             ) {
-                val frame = book.frames[cursor.position]
+                val frame = frames[cursor.position]
                 Image(
                     frame, null, Modifier.aspectRatio(frame.width.toFloat() / frame.height)
                         .background(rememberChecker()),
                     contentScale = ContentScale.Fit,
                 )
             }
-            PlaybackControls(cursor, book, options.mode)
+            PlaybackControls(cursor, options.mode, timeline)
             Row(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(stringResource(Res.string.flipbook_fps, options.fps), fontSize = 13.sp, color = colors.text)
                 RevoSlider(
-                    options.fps.toFloat(), { options.setSpeed(it.roundToInt()) }, Modifier.weight(1f), 1f..30f,
+                    options.fps.toFloat(), { options.setSpeed(it.roundToInt()) }, Modifier.weight(1f),
+                    1f..options.maxFps.toFloat(),
                 )
             }
             RevoSegmentedBar(
                 AnimationPlaybackMode.entries.map { stringResource(it.title) },
                 options.mode.ordinal, { options.mode = AnimationPlaybackMode.entries[it] },
             )
-            Text(stringResource(Res.string.flipbook_help), color = colors.subText, fontSize = 12.sp)
-            Text(stringResource(Res.string.flipbook_format), color = colors.subText, fontSize = 12.sp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                RevoTextButton(dismiss) { Text(stringResource(Res.string.confirm)) }
-                RevoButton(export) { Text(stringResource(Res.string.flipbook_export)) }
+            if (timeline == null) {
+                Text(stringResource(Res.string.flipbook_help), color = colors.subText, fontSize = 12.sp)
+                Text(stringResource(Res.string.flipbook_format), color = colors.subText, fontSize = 12.sp)
+            } else {
+                Text(
+                    stringResource(Res.string.timeline_preview_info, timeline.tracks.size),
+                    color = colors.subText, fontSize = 12.sp,
+                )
+                if (timeline.ignoredAnnotations) {
+                    Text(stringResource(Res.string.timeline_preview_stale), color = colors.subText, fontSize = 12.sp)
+                }
+                Text(stringResource(Res.string.timeline_preview_export), color = colors.subText, fontSize = 12.sp)
             }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            RevoTextButton(dismiss) { Text(stringResource(Res.string.confirm)) }
+            RevoButton(export) { Text(stringResource(Res.string.flipbook_export)) }
         }
     }
 }
@@ -224,8 +278,8 @@ private fun PlaybackClock(cursor: PlaybackCursor, fps: Int, mode: AnimationPlayb
 }
 
 @Composable
-private fun PlaybackControls(cursor: PlaybackCursor, book: Flipbook, mode: AnimationPlaybackMode) {
-    val count = book.frames.size
+private fun PlaybackControls(cursor: PlaybackCursor, mode: AnimationPlaybackMode, timeline: RasterTimeline?) {
+    val count = cursor.count
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
@@ -241,10 +295,14 @@ private fun PlaybackControls(cursor: PlaybackCursor, book: Flipbook, mode: Anima
             cursor.jump(cursor.position + 1)
         }
         Spacer(Modifier.width(8.dp))
-        Text(
-            stringResource(Res.string.flipbook_position, cursor.position + 1, count),
-            fontSize = 13.sp, color = RevoTheme.colors.text,
-        )
+        val position = if (timeline == null) {
+            stringResource(Res.string.flipbook_position, cursor.position + 1, count)
+        } else {
+            // The Android timeline displays one-based absolute frame numbers, even for a cropped range.
+            val start = timeline.first.toLong() + 1
+            stringResource(Res.string.timeline_preview_position, start + cursor.position, start, timeline.last + 1L)
+        }
+        Text(position, fontSize = 13.sp, color = RevoTheme.colors.text)
     }
     if (count > 1) {
         RevoSlider(

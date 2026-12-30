@@ -1,0 +1,16 @@
+<resources>
+    <string name="timeline_preview">REVP 动画预览喵</string>
+    <string name="timeline_preview_position">第 %1$d 帧 · 播放范围 %2$d–%3$d</string>
+    <string name="timeline_preview_info">只读预览 · 有 %1$d 条轨道喵</string>
+    <string name="timeline_preview_stale">有些色标或停留时间找不到对应的关键帧，预览时跳过了喵</string>
+    <string name="timeline_preview_export">GIF 最高 30 帧/秒，时长不变。ZIP 收好每一帧的原尺寸透明 PNG 喵</string>
+    <string name="flipbook_fps">%1$d 帧/秒</string>
+    <string name="flipbook_play">播放喵</string>
+    <string name="flipbook_pause">暂停喵</string>
+    <string name="flipbook_back">上一帧</string>
+    <string name="flipbook_next">下一帧</string>
+    <string name="flipbook_once">单次</string>
+    <string name="flipbook_loop">循环</string>
+    <string name="flipbook_pingpong">往返</string>
+    <string name="flipbook_export">导出动画喵…</string>
+</resources>

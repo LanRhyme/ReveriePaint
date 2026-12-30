@@ -1,0 +1,7 @@
+<resources>
+    <string name="timeline_preview">REVP animation preview</string>
+    <string name="timeline_preview_position">Frame %1$d · Range %2$d–%3$d</string>
+    <string name="timeline_preview_info">Read-only preview · Tracks (%1$d)</string>
+    <string name="timeline_preview_stale">Skipped tags or holds that no longer have a matching keyframe.</string>
+    <string name="timeline_preview_export">GIF up to 30 fps at original speed. ZIP saves all full-size PNGs with alpha.</string>
+</resources>

@@ -69,6 +69,8 @@ import com.reverie.paint.studio.resources.toast_undo_vertex
 import com.reverie.paint.studio.resources.shortcut_clipboard_unavailable
 import com.reverie.paint.studio.resources.shortcut_unavailable
 import com.reverie.paint.desktop.files.FileVersion
+import com.reverie.paint.desktop.files.writeAndroidTimeline
+import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.desktop.files.readNamedGradient
 import com.reverie.paint.desktop.files.writeGradient
 import com.reverie.paint.desktop.files.ImportedTip
@@ -141,6 +143,52 @@ class DesktopSessionTest {
         }
         waitForIo()
         assertNull(session.error)
+    }
+
+    @Test
+    fun androidTimelineOpenAndExportLeaveTheDrawingAndItsUndoIntact() {
+        val source = File(directory, "preview.revp")
+        val archive = File(directory, "sequence.zip")
+        writeAndroidTimeline(source)
+        event {
+            session.down(34f, 72f, 1f, StudioTool.Brush)
+            session.up()
+            controller.open(source)
+        }
+        waitForIo()
+        val prompt = assertIs<Modal.Unsaved>(controller.modal)
+        val previous = state.document
+        val ink = pixel(34, 72)
+        assertTrue(previous.modified)
+        event {
+            controller.modal = null
+            prompt.proceed()
+        }
+        waitForIo()
+        assertNull(session.error)
+        val dialog = assertIs<Modal.Timeline>(controller.modal)
+        assertEquals(6, dialog.source.preview.frames.size)
+        assertNull(session.pendingCanvas)
+        assertNull(session.timelineProgress)
+        assertNull(session.source)
+        assertNull(session.target)
+        assertSame(previous, state.document)
+        event {
+            controller.modal = null
+            session.writeTimeline(dialog.source, FileVersion.observe(archive), AnimationPlaybackMode.ONCE, 24)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertNull(session.timelineProgress)
+        java.util.zip.ZipFile(archive).use { assertEquals(6, it.size()) }
+        assertSame(previous, state.document)
+        assertNotEquals(0, ink)
+        assertEquals(ink, pixel(34, 72))
+        // Undo/redo run on the engine queue without the exclusive file I/O busy flag.
+        edit { command(Command.Undo) }
+        assertEquals(0, pixel(34, 72))
+        edit { command(Command.Redo) }
+        assertEquals(ink, pixel(34, 72))
     }
 
     @Test
