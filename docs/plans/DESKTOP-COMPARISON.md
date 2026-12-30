@@ -21,7 +21,7 @@
 | 画廊单项与画集 | A ui/home/HomePage，S home/GalleryItemMenu、GalleryFolders、GalleryDrag、GalleryCardTilt、GalleryCardMotion，D DesktopGalleryFiles、DesktopGalleryFolders | 右键或长按、打开、改名、建立副本、移动、拖入画集、封面、详情与复制路径。S GalleryFolderTransition 共享画集转场。从卡片或菜单打开画集保留搜索，返回先退出搜索，再退出画集。切往设置再回来保留滚动位置 | 桌面画集为虚拟组织，移除只改索引。作品改名时异步检查文件名和磁盘冲突，检查中或报错时禁用确认，提交时复查。改名和副本实际写入磁盘。Android 另有长按确认删除、回放和 3D 画册 | DesktopGalleryFilesTest、GalleryFolderFeedbackSceneTest。搜索后进入画集，验证两次返回。预检后创建同名文件，再提交改名，核对原件与同名文件。画集改名后重启核对封面，移除作品后核对原文件 |
 | 画廊批量操作 | A ui/home/HomePage 的 onShare、core/PaintViewModelProjects.shareProjectFiles，S home/GalleryPage、GalleryFolderActions | GallerySelectionActions。全选、滑选、移动、建立副本、移除。Ctrl 单击增减、Shift 连选，可组合追加。选择模式下支持鼠标、手指或笔滑选 | Android 分享选中的原文件。桌面用「复制文件」把原文件列表交给系统剪贴板。混选时复制与副本仅处理显式选中的作品，不展开画集；仅选画集时禁用这两项 | 选两项跨目录复制，核对文件管理器粘贴、混选过滤、过期文件和剪贴板不可用 |
 | 新建与尺寸 | A ui/create/CreatePage，D DesktopHome.CreateProjectPage，S create/CanvasCreationPage | CanvasCreateHeader、CanvasCreationTabs、CanvasCreationBody、CanvasDimensionsCard、纸张预览、单位与 DPI、方向切换、存取预设及大图提醒。切换尺寸预设保留物理单位，显示值舍入不改变底层尺寸 | 桌面普通画布边长至多 8192，总像素不超过 16,777,216，可存 64 个预设。窄窗下按钮可从自定义回预设，Esc 逐级关闭数字输入、预设弹窗或模板操作，再返回上一级 | 调整尺寸，依次用 Esc 关输入浮窗、回预设、退出。保存及删除预设弹窗分别取消 |
-| 新建选项与图像 | A ui/create/CreatePage，D DesktopHome.createCanvas、finishCreating，S create/CanvasOptions | 颜料混合、动画开关、按图像初始化。导入只继承真实混色选项。桌面另有透明底。新建动画直接打开时间轴 | Android 可选无限画布和协作建房。桌面支持 PNG、JPEG、静态 WebP 和桌面版导出的 TIFF，作为无原保存目标的新文档打开 | 透明与不透明动画各建一份，看底纸固定。从图像新建后确认保存不覆盖原图 |
+| 新建选项与图像 | A ui/create/CreatePage，D DesktopHome.createCanvas、finishCreating，S create/CanvasOptions | 颜料混合、动画开关、按图像初始化。导入只继承真实混色选项。桌面另有透明底。新建动画直接打开时间轴，绘画层从第一个关键帧开始 | Android 可选无限画布和协作建房。桌面支持 PNG、JPEG、静态 WebP 和桌面版导出的 TIFF，作为无原保存目标的新文档打开 | 透明与不透明动画各建一份，看底纸固定。从图像新建后确认保存不覆盖原图 |
 | 模板 | A ui/create/TemplateComponents，S create/TemplateBrowser，D DesktopTemplates、DesktopTemplateStore | 搜索、分类、批量选择与编辑、导入、按模板创建，导入完成后用 RevoSnackbarHost 显示实际名称或失败提示。从画布保存模板成功后显示提示 | Android 走系统分享。桌面导出到所选目录，使用自身模板库和可读取格式 | DesktopTemplateStoreTest、DesktopSessionTest。保留搜索词导入不匹配的模板，核对提示和清空搜索后的名称。取消、失败及保存成功分别检查 |
 
 ## 三种布局、面板和工具
@@ -102,7 +102,7 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 | 未保存就返回或退出 | A ui/painting/PaintingPage、core/PaintViewModelProjects 在离开时处理保存或放弃 | D DesktopController.guard、Main 的 SavePrompt。等待工作线程收尾，改动后提示，关闭返回提示时先保存再回主页，保存失败留在画布 | DesktopSessionTest。抬笔即退出、取消另存、模拟无权限、确认失败后仍可另存 |
 | 自动保存与恢复 | A core/PaintViewModelAutoSaveTimer 按间隔、笔画量和空闲时长触发，AutoSaveHistoryManager 管历史，ui/dialog 下有崩溃恢复与最近快照，可还原原作或副本 | 共享 AutoSaveTiming 决定定时和提前保存。D DesktopAutoSave 每秒检查有修改的画布，DesktopSession 避开绘画与快速形状编辑，files/RecoveryStore 按会话持锁写 ORA，RecoveryDialog 展示历史。启动时提示最近的非空遗留草稿。画廊历史可恢复为独立文稿或确认删除。当前画布的快照按生成次序倒排，可另存为新 ORA 加入画廊并打开。暂不支持覆盖原作或查看其他活跃会话的历史 | AutoSaveTimingTest、DesktopAutoSaveTest、StudioAutoSaveTest、files/RecoveryStoreTest、DesktopSessionTest。双会话隔离、旧副本被替换、恢复另存失败后核对副本仍在 |
 | 静态导出 | A ui/painting/ExportTabPage、core/PaintViewModelProjects.exportDocument 支持图片、工程、KRA 和系统图库。无限画布有区域导出 | S StudioGear、D files/DocumentFiles.export、PsdExport。文件选择器输出 PNG、JPEG、WebP、TIFF 及限定 PSD、KRA，导出不更新文稿目标或清除未保存标记。PSD 和 KRA 拒绝非空目标和不支持的结构。PSD 可保留隔离组、受限的穿透组、绘画层或隔离组上的单个普通像素蒙版及七种色标。KRA 可保留隔离组的透明度蒙版、局部选区和克隆层的来源关联，有全局选区时仍禁用。WebP 支持静态 VP8、VP8L 和 VP8X，TIFF 读回仅支持共用写入器的单页未压缩 RGBA8 布局 | files/FlatExportTest、PsdExportTest、PsdTreeImportTest、KraExportTest、ImageDpiTest。核对透明、白底、DPI、作者和导出后退出提示 |
-| 图层翻帧和预览 | A PaintViewModelShortcutActions、PaintViewModelExtendedShortcuts 与 PaintViewModelAnimationPlayback，按时间定位关键帧 | S StudioFlipbook、StudioFrameDisplay、StudioTimeline，D DesktopSession。共用播放模式顺序，按可见图层定位，预览独立于当前画层。多轨工程可只读播放，按真实曝光导出 GIF 或原尺寸 PNG 序列 | StudioFlipbookTest、StudioPlaybackKeysTest、DesktopSessionTest。检查固定背景、隐藏层、暂停定位、单次播放、关闭预览后继续绘画 |
+| 图层翻帧和预览 | A PaintViewModelShortcutActions、PaintViewModelExtendedShortcuts 与 PaintViewModelAnimationPlayback，按时间定位关键帧 | S StudioFlipbook、StudioFrameDisplay、StudioTimeline，D DesktopSession。共用播放模式顺序，按可见图层定位，预览独立于当前画层。多轨工程可编辑关键帧、撤销并保存 REVP，按真实曝光导出 GIF 或原尺寸 PNG 序列 | StudioFlipbookTest、StudioPlaybackKeysTest、DesktopSessionTest。检查固定背景、隐藏层、暂停定位、单次播放、关闭预览后继续绘画 |
 | 动画导出 | A core/PaintViewModelAnimationExport 支持 GIF、PNG 序列、MP4、动画 WebP 及更多参数 | D DesktopController.exportFrames、files/AnimationFiles。逐帧输出白底 GIF 或透明 PNG ZIP。GIF 长边至多 1280，序列保留原尺寸和播放次序 | files/AnimationFilesTest。对照正向、往返、底纸与透明，读回帧序及时间 |
 | 本地备份 | A core/backup/LocalBackupEngine 与画布快照分开 | D DesktopLocalBackups、DesktopSettingsBackup 的 revpbak 备份偏好、色板和快捷键等，不含作品原文件 | DesktopLocalBackupsTest、DesktopSettingsBackupTest。选择部分类别还原，独立验证作品仍可打开 |
 
@@ -2209,6 +2209,15 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 - 对照主分支 `a7c96e794` 的 `ReverieCoreIO.cpp`、`ReverieCoreAnimation.cpp` 与 `PaintViewModelAnimation.kt`。图层 PNG 是保存时间点的快照。按包含底纸、组、蒙版的物理行读取 `frame_NNN_TTTTT.png`，再映射到桌面图层，避免同名误绑。原生 Android 优先按图层名加载，同名轨道仍需要在真机复核。
 - Linux 和 Wine64 Windows x64 软件窗口以双轨 480 × 270 的 24 曝光工程复测。在 950 × 620 窗口确认停在第 9 帧、跳帧返回、播放和暂停。将高度改为 540 后点往返与导出。两个 ZIP 各有 46 张 PNG，逐帧对照轨道原图，两个平台的 PNG 字节相同，来源文件不变。修正矮窗口操作栏被裁切及测试未等待撤销队列的问题。
 - Linux 桌面 1,384、共享界面 1,091、文档 467 项通过。Wine64 Windows 807 项通过，跳过 1 项目录符号链接。Android 宿主 3,629 项通过，跳过 33 项 ABR。Debug APK 构建、ZIP 完整性、149 组双平台 JNI、Android 符号、翻译和架构检查通过。原生 Windows、Android 真机与 GPU 未验证。
+
+### 多轨关键帧绘画、另存和恢复
+
+对照 Android 主分支 `a7c96e794` 的 `PaintViewModelAnimation.kt`、`PaintViewModelAnimationCels.kt`、`ReverieCoreAnimation.cpp` 与时间轴面板。桌面实现见 `64a166edb`。
+
+- 主页与新建页均可直接进入一条绘画轨道，撤销不会回到初始化前。静态文档可以逐层翻页，也可启用图层动画。支持按轨定位、插入、复制、移动、删除、色标、末帧时长、自动与自定区间、帧率和项目播放。跨帧编辑记录可撤销和重做，整张画布变换覆盖所有关键帧。
+- Android REVP 先预览，符合可编辑条件的作品可以编辑副本。桌面动画重开时校验播放头所在帧与图层快照，项目保存与自动恢复走 REVP。静态格式不接收多轨工程保存。图像导出使用当前时间点，GIF 和 PNG 序列遵循实际曝光。预算、文件保护、未支持节点见[桌面文档](../architecture/DESKTOP.md#多轨动画与工程副本)。
+- Linux 与 Wine64 Windows x64 的 950 × 620 软件窗口打开 480 × 270 双轨样例。第 10 帧插入空白帧、落笔、撤销、重做、前进后退、另存后重开。每端 11 组画布比较通过，来源文件字节未变，原有 18 个关键帧像素未变，新增一个关键帧，两个副本内 25 张 PNG 的像素一致。
+- Linux 桌面 1,405、共享界面 1,102、文档 474 项通过。Wine64 846 项通过，跳过 1 项目录符号链接。Android 宿主 3,636 项通过，跳过 33 项 ABR。Debug APK 构建及完整性、157 组双平台 JNI、Android 符号、架构与国际化检查通过。原生 Windows、真机及 GPU 待验。
 
 ### 仍需对齐的主分支流程
 
