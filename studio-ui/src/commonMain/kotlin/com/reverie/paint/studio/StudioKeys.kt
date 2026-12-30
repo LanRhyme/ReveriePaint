@@ -144,7 +144,8 @@ internal fun StudioState.activate(action: StudioAction, execute: (Command) -> Un
             when {
                 action == Command.FilterCompare || action == Command.FilterReset ->
                     actions.show(Res.string.shortcut_no_filter, Res.drawable.ic_image_adjust)
-                (action == Command.SaveSelection || action == Command.CopySelectionNew ||
+                (action == Command.SaveSelection || action == Command.AddSelectionMask ||
+                    action == Command.CopySelectionNew ||
                     action == Command.CutSelectionNew || action == Command.CopySelectionHere ||
                     action == Command.CutSelectionHere) && !busy && !lasso.active && document.width > 0 &&
                     document.selection == null -> savedSelections.selectionRequired()
@@ -158,7 +159,8 @@ internal fun StudioState.activate(action: StudioAction, execute: (Command) -> Un
                         actions.show(Res.string.shortcut_unavailable, Res.drawable.ic_grid)
                     }
                 }
-                (action == Command.EraseSelection || action == Command.SoloLayer || action in layerEditCommands) &&
+                (action == Command.EraseSelection || action == Command.AddSelectionMask ||
+                    action == Command.SoloLayer || action in layerEditCommands) &&
                     layerShortcutReady() -> actions.show(Res.string.shortcut_unavailable, Res.drawable.ic_grid)
                 (action == Command.IncreaseLayerOpacity || action == Command.DecreaseLayerOpacity) &&
                     layerShortcutReady() && !layerOpacity.dragging ->

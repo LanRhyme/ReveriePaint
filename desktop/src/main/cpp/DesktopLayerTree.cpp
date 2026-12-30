@@ -316,7 +316,7 @@ bool DesktopRaster::duplicateLayer(int index, std::u16string name, const std::ve
             if (source >= first && source <= index) copy.sourceId = m_nextId + source - first;
         }
     }
-    if (!validPatternBudget(next)) return false;
+    if (!validPatternBudget(next) || !next.duplicateSelections(first, index)) return false;
     next.active = index + count;
     next.layers[next.active].name = std::move(name);
     commit(std::move(next));

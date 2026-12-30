@@ -181,7 +181,7 @@ static Pixel solidBackground(const Document &doc, const Document &previous)
     return 0;
 }
 
-bool DesktopRaster::replace(Document next)
+bool DesktopRaster::replace(Document next, const std::vector<int> &selectionHosts)
 {
     if (!validDimensions(next.width, next.height, int(next.layers.size())) ||
         next.active < 0 || next.active >= int(next.layers.size())) return false;
@@ -210,6 +210,17 @@ bool DesktopRaster::replace(Document next)
     }
     int64_t id = m_nextId;
     for (auto &layer : next.layers) layer.id = id++;
+    // Archive layer positions are only meaningful during this transfer, before the first reorder.
+    if (!selectionHosts.empty()) {
+        if (!next.selections || selectionHosts.size() != next.selections->size()) return false;
+        auto items = std::make_shared<StoredSelections>(*next.selections);
+        for (size_t i = 0; i < items->size(); ++i) {
+            const int host = selectionHosts[i];
+            if (host < -1 || host >= int(next.layers.size())) return false;
+            if (host >= 0) (*items)[i].hostId = next.layers[host].id;
+        }
+        next.selections = std::move(items);
+    }
     if (!next.validSelections() || !next.resolveNodes()) return false;
     next.backgroundColor = solidBackground(next, m_current);
     // Prepare everything before replacing any state, so a failed import is non-destructive.
@@ -306,6 +317,7 @@ void DesktopRaster::commit(Document next, size_t cost, bool restoreSelection)
             }
         }
     }
+    if (next.layers.size() < m_current.layers.size()) next.removeOrphanedSelections();
     cost += m_current.selectionChangeCost(next);
     if (restoreSelection && m_current.selection.shape) {
         const auto &shape = *m_current.selection.shape;

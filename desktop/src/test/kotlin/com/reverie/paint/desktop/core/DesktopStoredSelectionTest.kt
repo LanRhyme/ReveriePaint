@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop.core
 
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.SelectionShape
 import kotlin.test.*
 
@@ -16,6 +17,81 @@ class DesktopStoredSelectionTest {
         ByteArray(w * h) { if (selected(it % w, it / w)) -1 else 0 }
 
     private fun stored(id: String = item.id) = assertNotNull(Core.storedSelectionMask(id))
+
+    @Test fun localMasksFollowHostIdsThroughMovingDuplicatingDeletingAndUndo() {
+        assertTrue(Core.newDocument(8, 8, 0))
+        val host = Core.info().layers.single().id
+        assertFalse(Core.saveSelection(item.id, item.name, host))
+        assertTrue(Core.setSelection(2, 2, 4, 4))
+        val region = mask(8, 8) { x, y -> x in 2..5 && y in 2..5 }
+        assertTrue(Core.saveSelection(item.id, item.name, host))
+        assertTrue(Core.saveSelection(other.id, other.name))
+        assertTrue(Core.addLayer("Other"))
+        assertFalse(Core.loadSelection(item.id, 0))
+        assertFalse(Core.saveSelection("wrong", item.name, host))
+        assertFalse(Core.renameSelection(item.id, "Wrong"))
+        assertFalse(Core.deleteSelection(item.id))
+        assertTrue(Core.moveLayer(0, 1))
+        assertEquals(listOf(item.copy(hostIndex = 1), other), Core.storedSelections())
+        assertTrue(Core.selectLayer(1))
+        assertTrue(Core.setLayerLocked(1, true))
+        assertTrue(Core.deselect())
+        assertTrue(Core.loadSelection(item.id, 0))
+        assertFalse(Core.deleteSelection(item.id))
+        assertFalse(Core.updateSelection(item.id))
+        assertTrue(Core.setLayerLocked(1, false))
+        assertTrue(Core.duplicateLayer(1, "Copy"))
+        val copy = Core.storedSelections().last()
+        assertEquals(2, copy.hostIndex)
+        assertNotEquals(item.id, copy.id)
+        assertContentEquals(region, stored(copy.id))
+        assertTrue(Core.invertSelection())
+        assertTrue(Core.updateSelection(copy.id))
+        assertContentEquals(region, stored())
+        assertFalse(stored(copy.id).contentEquals(region))
+        assertTrue(Core.removeLayer(1))
+        assertEquals(listOf(other, copy.copy(hostIndex = 1)), Core.storedSelections())
+        assertTrue(Core.undo())
+        assertEquals(listOf(item.copy(hostIndex = 1), other, copy), Core.storedSelections())
+        assertContentEquals(region, stored())
+        assertTrue(Core.redo())
+        assertNull(Core.storedSelectionMask(item.id))
+    }
+
+    @Test fun duplicatingAGroupCopiesEachLocalMaskAndFlattenOnlyRemovesItsOwnChildren() {
+        assertTrue(Core.newDocument(5, 3, 0))
+        assertTrue(Core.setSelection(0, 1, 2, 2))
+        assertTrue(Core.saveSelection("one", "First", Core.info().layers.single().id))
+        assertTrue(Core.addLayer("Top"))
+        assertTrue(Core.setSelection(2, 0, 3, 1))
+        assertTrue(Core.saveSelection("two", "Second", Core.info().layers[1].id))
+        assertTrue(Core.editBranches(1, intArrayOf(0, 1), NodeAction.Group, name = "Folder"))
+        assertTrue(Core.duplicateLayer(2, "Copy"))
+        val both = Core.storedSelections()
+        assertEquals(listOf(0, 1, 3, 4), both.map { it.hostIndex })
+        assertEquals(4, both.map { it.id }.distinct().size)
+        assertContentEquals(stored("one"), stored(both[2].id))
+        assertContentEquals(stored("two"), stored(both[3].id))
+        assertTrue(Core.editNode(5, NodeAction.FlattenGroup))
+        assertEquals(both.take(2), Core.storedSelections())
+        assertTrue(Core.undo())
+        assertEquals(both, Core.storedSelections())
+        assertTrue(Core.removeLayer(2))
+        assertEquals(both.drop(2).mapIndexed { i, row -> row.copy(hostIndex = i) }, Core.storedSelections())
+        assertTrue(Core.undo())
+        assertEquals(both, Core.storedSelections())
+    }
+
+    @Test fun localMaskCloningRejectsOverflowWithoutCreatingAPartialLayer() {
+        assertTrue(Core.newDocument(2, 2, 0))
+        assertTrue(Core.setSelection(0, 0, 1, 1))
+        val host = Core.info().layers.single().id
+        repeat(Core.MAX_STORED_SELECTIONS) { assertTrue(Core.saveSelection("m$it", "Part", host)) }
+        val before = Core.info()
+        assertFalse(Core.duplicateLayer(0, "Overflow"))
+        assertEquals(before, Core.info())
+        assertEquals(Core.MAX_STORED_SELECTIONS, Core.storedSelections().size)
+    }
 
     @Test fun savedMaskKeepsHolesAndIndependentBuffersAndUsesAndroidThumbnailSampling() {
         assertTrue(Core.newDocument(8, 8, 0))

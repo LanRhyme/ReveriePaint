@@ -175,6 +175,12 @@ fun StudioDocument.canFillLayerForeground(): Boolean {
     return layer.supportsPixelActions && unlocked(active)
 }
 
+internal fun StudioState.canAttachSelection(): Boolean {
+    val layer = document.current ?: return false
+    return markedLayerIds.isEmpty() && !layer.isBackground && !layer.node.group &&
+        !layer.node.maskSelected && document.unlocked(document.active)
+}
+
 internal fun StudioDocument.markedIndices(ids: Set<Long>): Set<Int> =
     if (ids.isEmpty()) emptySet() else layers.indices.filterTo(mutableSetOf()) { layers[it].id in ids }
 

@@ -1639,6 +1639,8 @@ internal class DesktopSession(
         val draft = state.document.takeIf { state.lasso.active }
         val source = publishedDocument
         val revision = publishedSelectionRevision
+        val host = state.savedSelections.hostOf(action)
+        if (host != null && (host <= 0 || host != state.document.current?.id)) return
         val usesSelection = when (action) {
             is SavedSelectionEdit.Save, is SavedSelectionEdit.Update -> true
             is SavedSelectionEdit.Load -> action.mode != 0
@@ -1647,7 +1649,8 @@ internal class DesktopSession(
         submit(exclusive = true) {
             // The draft belongs to this publication only, even for two identical-looking documents.
             val staleDraft = draft != null && (workerDocument !== source || source != draft)
-            if (staleDraft || (usesSelection || draft != null) && Core.selectionRevision() != revision) {
+            val staleHost = host != null && (workerDocument !== source || source?.current?.id != host)
+            if (staleDraft || staleHost || (usesSelection || draft != null) && Core.selectionRevision() != revision) {
                 publish { state.busy = false }
                 return@submit
             }

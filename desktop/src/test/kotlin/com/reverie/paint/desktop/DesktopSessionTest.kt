@@ -7301,6 +7301,49 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun localSelectionMaskShortcutKeepsItsSourceThroughSwitchesUndoAndReload() {
+        prepareSelectionErase()
+        val host = state.document.current!!.id
+        val original = state.document.selection
+        val library = state.savedSelections
+        event { state.shortcuts = checkNotNull(StudioShortcuts.decodeOrNull("layer_add_selection_mask\tF5")) }
+        assertTrue(state.available(Command.AddSelectionMask))
+        pressEditorKey(Key.F5)
+        edit {}
+        val item = library.items.single()
+        assertEquals(host, item.hostId)
+        assertTrue(library.open)
+        assertFalse(state.document.current!!.node.hasMask)
+        assertEquals(original, state.document.selection)
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        event { library.open = false }
+        edit { command(Command.Deselect) }
+        assertFalse(state.available(Command.AddSelectionMask))
+        event { session.editSavedSelection(SavedSelectionEdit.Load(item.id, 0)) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(original, state.document.selection)
+        edit { command(Command.AddLayer) }
+        assertEquals(listOf("ora"), state.pickerExtensions(Command.SaveAs))
+        event {
+            session.layer(LayerEdit.Select(0))
+            controller.execute(Command.AddSelectionMask)
+        }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(host, state.document.current!!.id)
+        assertEquals(listOf(item), library.items)
+        event { session.editSavedSelection(SavedSelectionEdit.Delete(item.id)) }
+        waitForIo()
+        assertNull(session.error)
+        assertTrue(library.items.isEmpty())
+        assertTrue("revp" in state.pickerExtensions(Command.SaveAs))
+        edit { command(Command.Undo) }
+        assertEquals(host, library.items.single().hostId)
+        assertEquals(original, state.document.selection)
+    }
+
+    @Test
     fun layerStackKeysKeepPixelsAndSelectionWhenGroupingMovingAndFlattening() {
         prepareSelectionErase()
         val selection = state.document.selection

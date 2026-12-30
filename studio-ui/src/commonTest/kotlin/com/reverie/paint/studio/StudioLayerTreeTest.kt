@@ -177,6 +177,30 @@ class StudioLayerTreeTest {
         }
     }
 
+    @Test fun localSelectionMasksAreScopedToTheCurrentLayerAndHonorGroupLocks() {
+        val state = StudioState()
+        val child = StudioLayer(1, "Ink", true, false, 255, node = LayerNode(depth = 1))
+        val folder = StudioLayer(2, "Folder", true, false, 255, node = LayerNode(kind = LayerKind.Group))
+        val global = PaintingSavedSelection("a", "Any", null)
+        val local = PaintingSavedSelection("b", "Edge", null, child.id)
+        state.savedSelections.publish(listOf(global, local), true)
+        val doc = StudioDocument(16, 16, listOf(child, folder), 0, false, false, false, CanvasArea(1, 2, 4, 5))
+        state.document = doc
+        assertTrue(state.available(Command.AddSelectionMask))
+        assertEquals(listOf(global, local), state.savedSelections.forLayer(doc))
+        state.markedLayerIds = setOf(child.id, folder.id)
+        assertFalse(state.available(Command.AddSelectionMask))
+        state.markedLayerIds = emptySet()
+        state.document = doc.copy(active = 1)
+        assertFalse(state.available(Command.AddSelectionMask))
+        assertEquals(listOf(global), state.savedSelections.forLayer(state.document))
+        state.document = doc.copy(layers = listOf(child, folder.copy(locked = true)))
+        assertFalse(state.available(Command.AddSelectionMask))
+        assertEquals(listOf(global, local.copy(readOnly = true)), state.savedSelections.forLayer(state.document))
+        state.document = doc.copy(selection = null)
+        assertFalse(state.available(Command.AddSelectionMask))
+    }
+
     @Test fun layerStackKeysMoveWholeSiblingsAndKeepEditingWithinTheParent() {
         val state = StudioState()
         val base = StudioLayer(1, "Base", true, false, 255)

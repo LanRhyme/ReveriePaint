@@ -81,7 +81,7 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
         layers[index] = layer.copy(node = layer.node.copy(argument = source))
     }
     val active = if (selected == -1) layers.lastIndex else selected
-    val document = RasterDocument(image.int("w"), image.int("h"), layers, active, image.readSelections())
+    val document = RasterDocument(image.int("w"), image.int("h"), layers, active, image.readSelections(sources))
     return RasterProject(document, sources, editable, metadata = metadata)
 }
 

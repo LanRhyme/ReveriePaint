@@ -869,7 +869,6 @@
     <string name="shortcut_def_canvas_resize">Resize Image</string>
     <string name="shortcut_def_layer_clear">Clear Layer Content</string>
     <string name="shortcut_def_layer_stamp">Stamp Visible Layers</string>
-    <string name="shortcut_def_layer_add_selection_mask">Add Selection Mask</string>
     <string name="shortcut_def_panel_brush">Brush Panel</string>
     <string name="shortcut_def_panel_layers">Layers Panel</string>
     <string name="shortcut_def_panel_color">Color Panel</string>
@@ -1601,7 +1600,6 @@
     <string name="layer_mask_toast_applied">Mask applied</string>
     <string name="layer_mask_toast_removed">Mask deleted</string>
     <string name="layer_mask_toast_no_selection">Create a selection before adding local selection mask</string>
-    <string name="layer_tag_selection_mask_prefix">Selection · </string>
     <string name="layer_tag_filter_mask_prefix">Filter · </string>
     <string name="layer_tag_transform_mask_prefix">Transform · </string>
     <string name="layer_stroke_properties">Stroke Properties</string>

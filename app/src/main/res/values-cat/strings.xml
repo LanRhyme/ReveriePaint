@@ -1072,7 +1072,6 @@
     <string name="layer_mask_toast_applied">蒙版用上啦喵</string>
     <string name="layer_mask_toast_removed">蒙版已经拍飞啦喵</string>
     <string name="layer_mask_toast_no_selection">先圈一个选区，再加局部选区蒙版喵</string>
-    <string name="layer_tag_selection_mask_prefix">选区 · </string>
     <string name="layer_tag_filter_mask_prefix">滤镜 · </string>
     <string name="layer_tag_transform_mask_prefix">变换 · </string>
     <string name="layer_stroke_properties">描边属性</string>
@@ -2858,7 +2857,6 @@
     <string name="shortcut_def_canvas_resize">缩放整幅画卷</string>
     <string name="shortcut_def_layer_clear">一爪擦光这层</string>
     <string name="shortcut_def_layer_stamp">盖印所有看得见的层</string>
-    <string name="shortcut_def_layer_add_selection_mask">贴个选区蒙版</string>
     <string name="shortcut_def_panel_brush">画笔面板</string>
     <string name="shortcut_def_panel_layers">图层面板</string>
     <string name="shortcut_def_panel_color">颜色面板</string>

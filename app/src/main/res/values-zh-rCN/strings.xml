@@ -858,7 +858,6 @@
     <string name="shortcut_def_canvas_resize">缩放图像</string>
     <string name="shortcut_def_layer_clear">清空图层内容</string>
     <string name="shortcut_def_layer_stamp">拼合可见图层</string>
-    <string name="shortcut_def_layer_add_selection_mask">添加选区蒙版</string>
     <string name="shortcut_def_panel_brush">画笔面板</string>
     <string name="shortcut_def_panel_layers">图层面板</string>
     <string name="shortcut_def_panel_color">颜色面板</string>
@@ -1576,7 +1575,6 @@
     <string name="layer_mask_toast_applied">已应用蒙版</string>
     <string name="layer_mask_toast_removed">已删除蒙版</string>
     <string name="layer_mask_toast_no_selection">请先创建选区后再添加局部选区蒙版</string>
-    <string name="layer_tag_selection_mask_prefix">选区 · </string>
     <string name="layer_tag_filter_mask_prefix">滤镜 · </string>
     <string name="layer_tag_transform_mask_prefix">变换 · </string>
     <string name="layer_stroke_properties">描边属性</string>

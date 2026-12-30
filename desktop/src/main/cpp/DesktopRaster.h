@@ -212,6 +212,9 @@ struct Document {
     int64_t storedSelectionRevision = 0;
     const StoredSelection *findSelection(const std::u16string &id) const;
     bool validSelections() const;
+    bool canEditSelectionHost(int64_t hostId) const;
+    void removeOrphanedSelections();
+    bool duplicateSelections(int first, int last);
     size_t selectionChangeCost(const Document &next) const;
     bool mapSelections(const std::function<uint8_t(const SelectionRegion &, int, int)> &selected);
     bool hasGroups = false;
@@ -312,7 +315,7 @@ public:
     };
 
     bool create(int width, int height, Pixel background, std::u16string layerName, std::u16string backgroundName);
-    bool replace(Document next);
+    bool replace(Document next, const std::vector<int> &selectionHosts = {});
     void close();
     const Document &document() const { return m_current; }
     bool painting() const { return m_brush >= 0 || m_fill != nullptr; }
@@ -404,7 +407,7 @@ public:
     int64_t selectionRevision() const { return m_selectionRevision; }
     bool hasTransformSelection() const { return !dirtyRectEmpty(m_transformSelection); }
     bool resolveTransformSelection(bool restore);
-    bool saveSelection(std::u16string id, std::u16string name);
+    bool saveSelection(std::u16string id, std::u16string name, int64_t hostId = 0);
     bool renameSelection(const std::u16string &id, std::u16string name);
     bool updateSelection(const std::u16string &id);
     bool deleteSelection(const std::u16string &id);

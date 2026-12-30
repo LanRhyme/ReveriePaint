@@ -10,8 +10,8 @@ const val TRANSIENT_TRANSFORM_SELECTION_POST_TAG = "${TRANSIENT_TRANSFORM_SELECT
 internal fun isTransformStash(name: String): Boolean =
     name == TRANSIENT_TRANSFORM_SELECTION_PRE_TAG || name == TRANSIENT_TRANSFORM_SELECTION_POST_TAG
 
-/** Selection masks follow the Android static canvas convention in both archives. */
-data class RasterSelection(val id: String, val name: String)
+/** A null host is document-wide. ORA local masks refer to a bottom-first layer position during transfer. */
+data class RasterSelection(val id: String, val name: String, val hostIndex: Int? = null)
 
 fun selectionPath(index: Int): String = "selections/selection_" + index.toString().padStart(3, '0') + ".png"
 
@@ -39,7 +39,11 @@ internal fun RasterLimits.validateSelections(document: RasterDocument, androidIm
         document.width.toLong() * document.height * selections.size > maxTotalPixels
     ) fail(ProjectIssue.LIMIT)
     val ids = mutableSetOf<String>()
-    for ((id, name) in selections) {
+    for ((id, name, hostIndex) in selections) {
+        if (hostIndex != null) {
+            val host = document.layers.getOrNull(hostIndex) ?: fail(ProjectIssue.DAMAGED)
+            valid(!host.isBackground && !host.node.group)
+        }
         if (id.length > maxNameLength || name.length > maxNameLength) fail(ProjectIssue.LIMIT)
         val allowed = isSavedSelectionName(name, maxNameLength) || androidImport && isTransformStash(name)
         valid(isSelectionLabel(id, maxNameLength) && allowed && ids.add(id))

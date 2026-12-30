@@ -40,7 +40,10 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
-data class PaintingSavedSelection(val id: String, val name: String, val thumbnail: ImageBitmap?)
+data class PaintingSavedSelection(
+    val id: String, val name: String, val thumbnail: ImageBitmap?,
+    val hostId: Long? = null, val readOnly: Boolean = false,
+)
 
 /** Place above the selection toolbar. The host owns visibility and placement relative to its canvas. */
 @Composable
@@ -82,7 +85,7 @@ fun PaintingSavedSelectionsPopup(
     }
     val id = renameId ?: return
     val target = items.firstOrNull { it.id == id }
-    if (target == null) {
+    if (target == null || target.readOnly) {
         LaunchedEffect(id) { renameId = null }
     } else {
         TrackToolPopup()
@@ -190,7 +193,9 @@ private fun SavedSelectionRow(
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                item.name, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                if (item.hostId == null) item.name
+                else stringResource(Res.string.layer_tag_selection_mask_prefix) + item.name,
+                color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(stringResource(Res.string.selection_op_replace), color = colors.subText, fontSize = 10.sp)
@@ -222,9 +227,11 @@ private fun SavedSelectionRow(
                 Action(Res.string.selection_op_add) { onLoad(item.id, 1) }
                 Action(Res.string.selection_op_subtract) { onLoad(item.id, 2) }
                 Action(Res.string.selection_op_intersect) { onLoad(item.id, 3) }
-                Action(Res.string.selection_op_overwrite) { onUpdate(item.id) }
-                Action(Res.string.selection_op_rename, click = rename)
-                Action(Res.string.common_delete, danger = true) { onDelete(item.id) }
+                if (!item.readOnly) {
+                    Action(Res.string.selection_op_overwrite) { onUpdate(item.id) }
+                    Action(Res.string.selection_op_rename, click = rename)
+                    Action(Res.string.common_delete, danger = true) { onDelete(item.id) }
+                }
             }
         }
     }

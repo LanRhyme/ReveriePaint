@@ -22,6 +22,7 @@ import com.reverie.paint.desktop.files.readTips
 import com.reverie.paint.desktop.files.writeTip
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterMetadata
+import com.reverie.paint.document.isSavedSelectionName
 import com.reverie.paint.document.revpCompatible
 import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.workspace.DockItem
@@ -92,7 +93,8 @@ internal data class FileLabels(
     val reference: String, val importLayer: String = open, val animation: String = export,
 )
 
-private val StudioDocument.canSaveRevp get() = layers.all { it.node.revpCompatible }
+private val StudioState.canSaveRevp
+    get() = document.layers.all { it.node.revpCompatible } && savedSelections.items.none { it.hostId != null }
 
 internal fun StudioState.pickerExtensions(command: Command, format: String? = null): List<String> = when (command) {
     Command.Recovery -> listOf("ora")
@@ -106,7 +108,7 @@ internal fun StudioState.pickerExtensions(command: Command, format: String? = nu
         }
         exportExtensions(available, format)
     }
-    else -> if (document.canSaveRevp) DocumentFiles.projectExtensions else listOf("ora")
+    else -> if (canSaveRevp) DocumentFiles.projectExtensions else listOf("ora")
 }
 
 /** Keep completed imports in the library, but only update the tool that opened the picker. */
@@ -472,6 +474,11 @@ internal class DesktopController(
                 modal = Modal.New
             }
             Command.SaveSelection -> nextSelectionName?.let { session.editSavedSelection(SavedSelectionEdit.Save(it)) }
+            Command.AddSelectionMask -> {
+                val layer = state.document.current ?: return
+                val name = layer.name.trim().takeIf { isSavedSelectionName(it) } ?: nextSelectionName ?: return
+                session.editSavedSelection(SavedSelectionEdit.Save(name, layer.id))
+            }
             Command.Open -> choose(command) { open(it) }
             Command.Recent -> modal = Modal.Recent
             Command.Properties -> session.properties { modal = Modal.Properties(it) }
@@ -741,7 +748,7 @@ internal class DesktopController(
 
     fun save(forceNew: Boolean = false, export: Boolean = false, format: String? = null, done: () -> Unit = {}) {
         val current = session.target
-        val needsOra = current?.extension.equals("revp", true) && !state.document.canSaveRevp
+        val needsOra = current?.extension.equals("revp", true) && !state.canSaveRevp
         if (current != null && !needsOra && !forceNew && !export) {
             session.save(current) {
                 galleryThumbnails.invalidate(current)
@@ -768,7 +775,7 @@ internal class DesktopController(
     internal fun saveTo(destination: FileVersion, export: Boolean, done: () -> Unit = {}) {
         val file = destination.path.toFile()
         val issue = when (file.extension.lowercase()) {
-            "revp" -> if (!state.document.canSaveRevp) Res.string.tree_ora_only else null
+            "revp" -> if (!state.canSaveRevp) Res.string.tree_ora_only else null
             "kra" -> when {
                 !state.document.canExportLayered("kra", state.savedSelections.items.isNotEmpty()) ->
                     Res.string.tree_kra_unsupported

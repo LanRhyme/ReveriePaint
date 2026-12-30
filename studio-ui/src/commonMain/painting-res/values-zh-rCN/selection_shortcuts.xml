@@ -40,4 +40,6 @@
     <string name="shortcut_def_layer_move_up">图层上移</string>
     <string name="shortcut_def_layer_move_down">图层下移</string>
     <string name="shortcut_def_layer_move_out">移出图层组</string>
+    <string name="shortcut_def_layer_add_selection_mask">添加选区蒙版</string>
+    <string name="layer_tag_selection_mask_prefix">选区 · </string>
 </resources>

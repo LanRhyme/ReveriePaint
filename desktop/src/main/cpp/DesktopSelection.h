@@ -96,6 +96,7 @@ struct StoredSelection {
     std::u16string id;
     std::u16string name;
     SelectionRegion region;
+    int64_t hostId = 0; // Zero belongs to the document. Local masks follow a stable layer ID.
 
     bool importMask(int width, int height, const uint8_t *pixels);
     void maskRow(int width, int y, uint8_t *out) const;

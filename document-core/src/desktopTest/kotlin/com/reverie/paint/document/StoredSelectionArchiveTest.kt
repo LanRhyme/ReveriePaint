@@ -19,6 +19,37 @@ class StoredSelectionArchiveTest {
     )
 
     @Test
+    fun localMasksRequireAnExistingNonGroupHostAndAreOnlyWrittenInOra() {
+        val item = RasterSelection("local", "Edge", hostIndex = 0)
+        val doc = document.copy(selections = listOf(item))
+        limits.validate(doc)
+        val meta = JSONObject().apply { putSelections(doc.selections) }
+        val sources = listOf(LayerSource(RasterFormat.ORA.layerPath(0)))
+        assertEquals(doc.selections, meta.readSelections(sources))
+        assertEquals(1, meta.readSelections(listOf(LayerSource("other.png")) + sources).single().hostIndex)
+        assertIssue(ProjectIssue.DAMAGED) { meta.readSelections(sources + sources) }
+        assertIssue(ProjectIssue.FEATURES) { meta.readSelections() }
+        for (invalid in listOf("", "0", 0, 1.5, false, JSONObject.NULL)) {
+            meta.getJSONArray("storedSelections").getJSONObject(0).put("host", invalid)
+            assertIssue(ProjectIssue.DAMAGED) { meta.readSelections(sources) }
+        }
+        for (index in listOf(-1, 1)) {
+            assertIssue(ProjectIssue.DAMAGED) {
+                limits.validate(doc.copy(selections = listOf(item.copy(hostIndex = index))))
+            }
+        }
+        val host = doc.layers.single()
+        for (row in listOf(host.copy(isBackground = true), host.copy(node = LayerNode(kind = LayerKind.Group)))) {
+            assertIssue(ProjectIssue.DAMAGED) { limits.validate(doc.copy(layers = listOf(row))) }
+        }
+        ZipOutputStream(ByteArrayOutputStream()).use { zip ->
+            assertIssue(ProjectIssue.FEATURES) {
+                ProjectArchiveCodec(limits, JdkProjectXml).writeManifest(zip, RasterFormat.REVP, doc)
+            }
+        }
+    }
+
+    @Test
     fun fullSelectionListUsesAndroidOrderAndDoesNotConsumeLayerSlots() {
         val codec = ProjectArchiveCodec(limits, JdkProjectXml)
         val file = Files.createTempFile("stored-selections", ".zip").toFile()

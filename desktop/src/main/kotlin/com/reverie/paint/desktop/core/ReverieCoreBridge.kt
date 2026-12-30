@@ -189,6 +189,7 @@ object ReverieCoreBridge {
     ): Boolean {
         if (selections.size > MAX_STORED_SELECTIONS || selectionMasks.size != selections.size) return false
         for (item in selections) {
+            if (item.hostIndex?.let { it !in layers.indices } == true) return false
             if (!isSelectionLabel(item.id, MAX_NAME_LENGTH) || !isSavedSelectionName(item.name, MAX_NAME_LENGTH)) {
                 return false
             }
@@ -233,7 +234,7 @@ object ReverieCoreBridge {
         } catch (_: IllegalArgumentException) {
             return false
         }
-        return replaceLayers(
+        return replaceLayersWithHosts(
             width, height, Array(layers.size) { layers[it].name }, flags, pixels, active,
             IntArray(layers.size) { layers[it].node.argument }, masks,
             if (layers.none { it.node.mapping != null }) null else Array(layers.size) {
@@ -249,14 +250,15 @@ object ReverieCoreBridge {
                 layer.uuid ?: if (layer.isReference) java.util.UUID.randomUUID().toString() else ""
             },
             Array(layers.size) { layers[it].node.maskName }, textLayers,
+            IntArray(selections.size) { selections[it].hostIndex ?: -1 },
         )
     }
 
-    private external fun replaceLayers(
+    private external fun replaceLayersWithHosts(
         width: Int, height: Int, names: Array<String>, flags: LongArray, pixels: Array<IntArray>, active: Int,
         arguments: IntArray, masks: Array<IntArray?>?, mappings: Array<IntArray?>?,
         selectionLabels: Array<String>, selectionMasks: Array<ByteArray>, uuids: Array<String>,
-        maskNames: Array<String>, textLayers: Array<String>,
+        maskNames: Array<String>, textLayers: Array<String>, selectionHosts: IntArray,
     ): Boolean
 
     /** A drag preview needs only the mask geometry, never the layer names or adjustment curves. */
@@ -614,11 +616,14 @@ object ReverieCoreBridge {
 
     /** IDs, not indices, identify items across queued document edits and list refreshes. */
     fun storedSelections(): List<StoredSelectionInfo> {
-        val fields = storedSelectionFields()
-        return List(fields.size / 2) { StoredSelectionInfo(fields[it * 2], fields[it * 2 + 1]) }
+        val hosts = IntArray(MAX_STORED_SELECTIONS)
+        val fields = storedSelectionFieldsWithHosts(hosts)
+        return List(fields.size / 2) {
+            StoredSelectionInfo(fields[it * 2], fields[it * 2 + 1], hosts[it].takeIf { index -> index >= 0 })
+        }
     }
 
-    private external fun storedSelectionFields(): Array<String>
+    private external fun storedSelectionFieldsWithHosts(hostIndices: IntArray): Array<String>
 
     /** Row-major, full-canvas 8-bit mask, unsigned 0..255. The caller owns the transfer buffer. */
     external fun storedSelectionMask(id: String): ByteArray?
@@ -626,14 +631,14 @@ object ReverieCoreBridge {
     /** 64 x 64 straight ARGB using the same sampling and checkerboard as Android. */
     external fun storedSelectionThumbnail(id: String): IntArray?
 
-    fun saveSelection(id: String, name: String): Boolean =
+    fun saveSelection(id: String, name: String, hostId: Long = 0): Boolean =
         isSelectionLabel(id, MAX_NAME_LENGTH) && isSavedSelectionName(name, MAX_NAME_LENGTH) &&
-            writeSelection(id, name, true)
+            writeSelectionForHost(id, name, true, hostId)
 
     fun renameSelection(id: String, name: String): Boolean =
-        isSavedSelectionName(name, MAX_NAME_LENGTH) && writeSelection(id, name, false)
+        isSavedSelectionName(name, MAX_NAME_LENGTH) && writeSelectionForHost(id, name, false, 0)
 
-    private external fun writeSelection(id: String, name: String, create: Boolean): Boolean
+    private external fun writeSelectionForHost(id: String, name: String, create: Boolean, host: Long): Boolean
     external fun updateSelection(id: String): Boolean
     external fun deleteSelection(id: String): Boolean
     external fun loadSelection(id: String, mode: Int): Boolean

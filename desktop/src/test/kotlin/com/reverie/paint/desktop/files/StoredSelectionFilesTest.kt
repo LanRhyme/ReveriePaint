@@ -55,6 +55,80 @@ class StoredSelectionFilesTest {
     }
 
     @Test
+    fun oraKeepsSoftLocalMasksSeparateFromTransparencyAndGlobalSelections() {
+        val soft = ByteArray(15) { (it * 17).toByte() }
+        val layer = LayerInfo(0, "Masked", true, 255, node = LayerNode(maskEnabled = true))
+        val transparency = IntArray(15) { 0xff808080.toInt() }
+        val local = first.copy(hostIndex = 0)
+        assertTrue(Core.replaceDocument(5, 3, listOf(layer), arrayOf(IntArray(15) { -1 }), 0,
+            arrayOf(transparency), listOf(local, second), arrayOf(soft, inverse)))
+        assertTrue(Core.addLayer("Other"))
+        assertTrue(Core.moveLayer(0, 1))
+        val file = File(directory, "local.ora")
+        DocumentFiles.save(file)
+        assertTrue(Core.newDocument(2, 2))
+        assertTrue(DocumentFiles.open(file))
+        assertEquals(listOf(local.copy(hostIndex = 1), second), Core.storedSelections())
+        assertContentEquals(soft, Core.storedSelectionMask(local.id))
+        assertContentEquals(inverse, Core.storedSelectionMask(second.id))
+        val mask = IntArray(15)
+        assertTrue(Core.readLayer(1, mask, mask = true))
+        assertContentEquals(transparency, mask)
+        val revp = File(directory, "original.revp")
+        revp.writeText("keep")
+        assertFailsWith<FileFailure> { DocumentFiles.save(revp) }
+        assertEquals("keep", revp.readText())
+    }
+
+    @Test
+    fun recoveryPreservesLocalMaskOwnershipAlongsideDocumentSelections() {
+        assertTrue(Core.newDocument(5, 3, 0))
+        assertTrue(Core.setSelection(1, 0, 3, 2))
+        assertTrue(Core.saveSelection(first.id, first.name, Core.info().layers.single().id))
+        assertTrue(Core.addLayer("Other"))
+        assertTrue(Core.invertSelection())
+        assertTrue(Core.saveSelection(second.id, second.name))
+        RecoveryStore(directory).use { it.checkpoint() }
+        assertTrue(Core.newDocument(1, 1))
+        RecoveryStore(directory).use { store ->
+            assertTrue(DocumentFiles.open(store.abandoned().single()))
+            assertEquals(listOf(first.copy(hostIndex = 0), second), Core.storedSelections())
+            assertFalse(Core.loadSelection(first.id, 0))
+            assertTrue(Core.loadSelection(second.id, 0))
+            assertTrue(Core.selectLayer(0))
+            assertTrue(Core.loadSelection(first.id, 0))
+            assertContentEquals(rectangle, Core.storedSelectionMask(first.id))
+        }
+    }
+
+    @Test
+    fun reorderedOraResolvesMaskByLayerSourceAndRejectsADanglingHost() {
+        assertTrue(Core.newDocument(5, 3, 0))
+        assertTrue(Core.setSelection(1, 0, 3, 2))
+        assertTrue(Core.saveSelection(first.id, first.name, Core.info().layers.single().id))
+        assertTrue(Core.addLayer("Other"))
+        val file = File(directory, "reorder.ora")
+        DocumentFiles.save(file)
+        val entries = file.entries()
+        val xml = entries.getValue("stack.xml").decodeToString()
+        val rows = Regex("<layer [^>]+/>").findAll(xml).map { it.value }.toList()
+        assertEquals(2, rows.size)
+        val moved = xml.replace(rows.joinToString(""), rows.reversed().joinToString(""))
+        assertTrue(moved != xml)
+        file.replaceEntries(entries + ("stack.xml" to moved.encodeToByteArray()))
+        assertFalse(DocumentFiles.open(file))
+        assertEquals(listOf(first.copy(hostIndex = 1)), Core.storedSelections())
+        assertTrue(Core.selectLayer(1))
+        assertTrue(Core.loadSelection(first.id, 0))
+        assertContentEquals(rectangle, Core.storedSelectionMask(first.id))
+        val stable = Core.info()
+        val dangling = moved.replace(rows[1], "")
+        file.replaceEntries(entries + ("stack.xml" to dangling.encodeToByteArray()))
+        assertFailsWith<FileFailure> { DocumentFiles.open(file) }
+        assertEquals(stable, Core.info())
+    }
+
+    @Test
     fun editableProjectsKeepGraySamplesAndOrderBetweenFormats() {
         assertTrue(Core.newDocument(5, 3))
         saveSelections()

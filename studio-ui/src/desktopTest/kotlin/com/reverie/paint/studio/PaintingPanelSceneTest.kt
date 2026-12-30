@@ -848,6 +848,8 @@ class PaintingPanelSceneTest {
                 applyStyle(style.selectMode(mode))
                 showPanel(DockItem.LAYERS)
                 document = before
+                // Single-host actions must not displace the move commands in the batch menu.
+                savedSelections.publish(listOf(PaintingSavedSelection("id", "Local", null, 6L)), reset = true)
             }
             val edits = mutableListOf<LayerEdit>()
             Panel(380, 840) {

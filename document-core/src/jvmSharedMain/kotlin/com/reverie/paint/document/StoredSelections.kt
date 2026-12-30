@@ -8,7 +8,7 @@ import org.w3c.dom.Element
 internal const val STORED_SELECTIONS = "storedSelections"
 internal const val ORA_SELECTIONS = "reverie:stored-selections"
 
-internal fun JSONObject.readSelections(): List<RasterSelection> {
+internal fun JSONObject.readSelections(oraSources: List<LayerSource>? = null): List<RasterSelection> {
     if (!has(STORED_SELECTIONS)) return emptyList()
     val list = optJSONArray(STORED_SELECTIONS) ?: fail(ProjectIssue.DAMAGED)
     if (list.length() > MAX_STORED_SELECTIONS) fail(ProjectIssue.LIMIT)
@@ -17,9 +17,17 @@ internal fun JSONObject.readSelections(): List<RasterSelection> {
         val id = item.opt("id") as? String ?: fail(ProjectIssue.DAMAGED)
         val name = item.opt("name") as? String ?: fail(ProjectIssue.DAMAGED)
         val file = item.opt("file") as? String ?: fail(ProjectIssue.DAMAGED)
-        supported(item.length() == 3 && !file.endsWith(".tiles"))
+        val host = if (item.has("host")) {
+            // Like clone-of, the reference follows the paint device even if a different ORA
+            // editor has reordered the stack. Never attach to the old row number by accident.
+            val sources = oraSources ?: fail(ProjectIssue.FEATURES)
+            val path = item.opt("host") as? String ?: fail(ProjectIssue.DAMAGED)
+            valid(path.isNotEmpty())
+            sources.indices.singleOrNull { sources[it].path == path } ?: fail(ProjectIssue.DAMAGED)
+        } else null
+        supported(item.length() == (if (host == null) 3 else 4) && !file.endsWith(".tiles"))
         valid(file == selectionPath(index))
-        RasterSelection(id, name)
+        RasterSelection(id, name, host)
     }
 }
 
@@ -45,13 +53,14 @@ internal fun JSONObject.putSelections(selections: List<RasterSelection>) {
                 put("id", selection.id)
                 put("name", selection.name)
                 put("file", selectionPath(index))
+                selection.hostIndex?.let { put("host", RasterFormat.ORA.layerPath(it)) }
             })
         }
     })
 }
 
 /** Like reverie:author, the ORA extension stores the same JSON as REVP, outside the layer tree. */
-internal fun Element.readSelections(): List<RasterSelection> {
+internal fun Element.readSelections(sources: List<LayerSource>): List<RasterSelection> {
     val local = ORA_SELECTIONS.substringAfter(':')
     if (!hasAttributeNS(EXTENSION, local)) {
         supported(!hasAttribute(ORA_SELECTIONS))
@@ -59,7 +68,7 @@ internal fun Element.readSelections(): List<RasterSelection> {
     }
     val json = parseProjectJson(getAttributeNS(EXTENSION, local))
     supported(json.length() == 1 && json.has(STORED_SELECTIONS))
-    return json.readSelections()
+    return json.readSelections(sources)
 }
 
 internal fun Element.putSelections(selections: List<RasterSelection>) {

@@ -43,12 +43,59 @@ bool Document::validSelections() const
         return false;
     }
     for (const auto &item : *selections) {
+        if (item.hostId) {
+            const int host = indexOf(item.hostId);
+            if (host < 0 || layers[host].background || layers[host].kind == LayerKind::Group) return false;
+        }
         const auto &r = item.region;
         if (item.id.empty() || item.name.empty() || item.id.size() > MaxNameLength ||
             item.name.size() > MaxNameLength || findSelection(item.id) != &item ||
             dirtyRectEmpty(r) || r.x < 0 || r.y < 0 || r.x > width - r.w || r.y > height - r.h) return false;
     }
     return true;
+}
+
+bool Document::canEditSelectionHost(int64_t hostId) const
+{
+    if (!hostId) return true;
+    return active >= 0 && active < int(layers.size()) && layers[active].id == hostId &&
+        !layers[active].maskSelected && !layers[active].background &&
+        layers[active].kind != LayerKind::Group && unlocked(active);
+}
+
+void Document::removeOrphanedSelections()
+{
+    if (!selections) return;
+    const auto removed = [&](const StoredSelection &item) { return item.hostId && indexOf(item.hostId) < 0; };
+    if (std::none_of(selections->begin(), selections->end(), removed)) return;
+    auto items = std::make_shared<StoredSelections>(*selections);
+    items->erase(std::remove_if(items->begin(), items->end(), removed), items->end());
+    selections = items->empty() ? nullptr : std::move(items);
+}
+
+// The copied branch is contiguous immediately above its source. Share immutable coverage but
+// allocate distinct selection IDs so that subsequent renames, updates and undo remain independent.
+bool Document::duplicateSelections(int first, int last)
+{
+    if (!selections) return true;
+    std::shared_ptr<StoredSelections> items;
+    int suffix = 0;
+    for (const auto &item : *selections) {
+        if (!item.hostId) continue;
+        const int host = indexOf(item.hostId);
+        if (host < first || host > last) continue;
+        if (!items) items = std::make_shared<StoredSelections>(*selections);
+        if (items->size() >= MaxStoredSelections) return false;
+        auto copy = item;
+        copy.hostId = layers[last + 1 + host - first].id;
+        do {
+            const auto digits = std::to_string(copy.hostId) + "-" + std::to_string(++suffix);
+            copy.id = u"local-" + std::u16string(digits.begin(), digits.end());
+        } while (findSelection(copy.id));
+        items->push_back(std::move(copy));
+    }
+    if (items) selections = std::move(items);
+    return validSelections();
 }
 
 size_t Document::selectionChangeCost(const Document &next) const
@@ -80,18 +127,18 @@ void StoredSelection::thumbnail(int width, int height, uint32_t *out) const
     }
 }
 
-bool DesktopRaster::saveSelection(std::u16string id, std::u16string name)
+bool DesktopRaster::saveSelection(std::u16string id, std::u16string name, int64_t hostId)
 {
-    if (painting() || dirtyRectEmpty(m_current.selection)) return false;
+    if (painting() || dirtyRectEmpty(m_current.selection) || !m_current.canEditSelectionHost(hostId)) return false;
     auto items = m_current.selections ? *m_current.selections : StoredSelections{};
-    items.push_back({std::move(id), std::move(name), m_current.selection});
+    items.push_back({std::move(id), std::move(name), m_current.selection, hostId});
     return commitSelections(std::move(items));
 }
 
 bool DesktopRaster::renameSelection(const std::u16string &id, std::u16string name)
 {
     const auto *item = m_current.findSelection(id);
-    if (painting() || !item) return false;
+    if (painting() || !item || !m_current.canEditSelectionHost(item->hostId)) return false;
     if (name == item->name) return true;
     auto items = *m_current.selections;
     items[item - m_current.selections->data()].name = std::move(name);
@@ -101,7 +148,8 @@ bool DesktopRaster::renameSelection(const std::u16string &id, std::u16string nam
 bool DesktopRaster::updateSelection(const std::u16string &id)
 {
     const auto *item = m_current.findSelection(id);
-    if (painting() || !item || dirtyRectEmpty(m_current.selection)) return false;
+    if (painting() || !item || dirtyRectEmpty(m_current.selection) ||
+        !m_current.canEditSelectionHost(item->hostId)) return false;
     if (sameCoverage(item->region, m_current.selection)) return true;
     auto items = *m_current.selections;
     items[item - m_current.selections->data()].region = m_current.selection;
@@ -111,7 +159,7 @@ bool DesktopRaster::updateSelection(const std::u16string &id)
 bool DesktopRaster::deleteSelection(const std::u16string &id)
 {
     const auto *item = m_current.findSelection(id);
-    if (painting() || !item) return false;
+    if (painting() || !item || !m_current.canEditSelectionHost(item->hostId)) return false;
     auto items = *m_current.selections;
     items.erase(items.begin() + (item - m_current.selections->data()));
     return commitSelections(std::move(items));

@@ -397,6 +397,9 @@ private fun LayerOptions(
             addMask = if (unlocked && layer.supportsTransparencyMask && !layer.node.hasMask) ({
                 edit(LayerEdit.Node(index, NodeAction.AddMask))
             }) else null,
+            addSelectionMask = if (state.canAttachSelection()) ({
+                state.activate(Command.AddSelectionMask, execute)
+            }) else null,
             stampVisible = { edit(LayerEdit.Node(index, stamp, name = stampName)) },
             importImage = { execute(Command.ImportLayer) },
             extraTypes = {
@@ -431,6 +434,13 @@ private fun LayerOptions(
                         onClick = { open = false; askBatch() },
                     )
                     return@PaintingLayerMenu
+                }
+                if (state.savedSelections.items.any { it.hostId == layer.id }) {
+                    RevoDropdownMenuItem(
+                        stringResource(Res.string.selection_history_title), enabled = !state.busy,
+                        leadingIcon = { Icon(painterResource(Res.drawable.ic_select), null, Modifier.size(18.dp)) },
+                        onClick = { open = false; state.savedSelections.open = true },
+                    )
                 }
                 if (layer.node.maskSelected) {
                     RevoDropdownMenuItem(

@@ -1034,7 +1034,6 @@
     <string name="layer_mask_toast_applied">マスクを適用しました</string>
     <string name="layer_mask_toast_removed">マスクを削除しました</string>
     <string name="layer_mask_toast_no_selection">選択範囲を作成してから選択範囲マスクを追加してください</string>
-    <string name="layer_tag_selection_mask_prefix">選択範囲 · </string>
     <string name="layer_tag_filter_mask_prefix">フィルタ · </string>
     <string name="layer_tag_transform_mask_prefix">変形 · </string>
     <string name="layer_stroke_properties">境界線のプロパティ</string>
@@ -2826,7 +2825,6 @@
     <string name="shortcut_def_canvas_resize">画像の解像度を変更</string>
     <string name="shortcut_def_layer_clear">レイヤー内容を消去</string>
     <string name="shortcut_def_layer_stamp">表示レイヤーを結合</string>
-    <string name="shortcut_def_layer_add_selection_mask">選択範囲マスクを追加</string>
     <string name="shortcut_def_panel_brush">ブラシパネル</string>
     <string name="shortcut_def_panel_layers">レイヤーパネル</string>
     <string name="shortcut_def_panel_color">カラーパネル</string>

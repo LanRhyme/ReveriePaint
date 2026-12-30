@@ -270,7 +270,8 @@ bool DesktopRaster::commitSelections(StoredSelections items)
 bool DesktopRaster::loadSelection(const std::u16string &id, int mode)
 {
     const auto *item = m_current.findSelection(id);
-    return item && applySelection(item->region, mode);
+    if (!item || (item->hostId && m_current.indexOf(item->hostId) != m_current.active)) return false;
+    return applySelection(item->region, mode);
 }
 
 DirtyRect DesktopRaster::editBounds() const

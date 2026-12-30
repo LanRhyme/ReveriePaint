@@ -28,7 +28,8 @@ internal class DesktopSavedSelections {
                 thumbnail.setRGB(0, 0, 64, 64, pixels, 0, 64)
                 thumbnail.toComposeImageBitmap()
             }
-            PaintingSavedSelection(item.id, item.name, image)
+            val host = item.hostIndex?.let { info.layers[it].id }
+            PaintingSavedSelection(item.id, item.name, image, host)
         }
         revision = info.storedSelectionRevision
         items = rows
@@ -36,7 +37,8 @@ internal class DesktopSavedSelections {
     }
 
     fun apply(action: SavedSelectionEdit): Boolean = when (action) {
-        is SavedSelectionEdit.Save -> Core.saveSelection(UUID.randomUUID().toString(), action.name.trim())
+        is SavedSelectionEdit.Save ->
+            Core.saveSelection(UUID.randomUUID().toString(), action.name.trim(), action.hostId ?: 0)
         is SavedSelectionEdit.Load -> Core.loadSelection(action.id, action.mode)
         is SavedSelectionEdit.Rename -> Core.renameSelection(action.id, action.name.trim())
         is SavedSelectionEdit.Update -> Core.updateSelection(action.id)

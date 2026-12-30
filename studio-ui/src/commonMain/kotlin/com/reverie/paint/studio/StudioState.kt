@@ -126,6 +126,7 @@ enum class Command(
     FeatherSelection("selection_feather", Res.string.shortcut_def_selection_feather),
     SmoothSelection("selection_smooth", Res.string.shortcut_def_selection_smooth),
     SaveSelection("selection_save", Res.string.shortcut_def_selection_save),
+    AddSelectionMask("layer_add_selection_mask", Res.string.shortcut_def_layer_add_selection_mask),
     UndoLassoPoint("selection_lasso_undo", Res.string.shortcut_def_selection_lasso_undo),
     FinishLasso("selection_lasso_finish", Res.string.shortcut_def_selection_lasso_finish),
     CancelLasso("selection_lasso_cancel", Res.string.shortcut_def_selection_lasso_cancel),
@@ -1025,6 +1026,8 @@ class StudioState {
         Command.FinishLasso -> lasso.count > 0 && !lasso.drawing
         Command.ExpandSelection, Command.ContractSelection, Command.FeatherSelection, Command.SmoothSelection,
         Command.SaveSelection -> document.selection != null && !lasso.active
+        Command.AddSelectionMask -> layerShortcutReady() && !lasso.active && !layerOpacity.dragging &&
+            document.selection != null && canAttachSelection()
         Command.InvertSelection -> document.width > 0 && !lasso.active
         Command.Deselect -> document.selection != null || transformSelectionPending
         Command.CopySelectionNew -> document.canCopySelectionToNewLayer()

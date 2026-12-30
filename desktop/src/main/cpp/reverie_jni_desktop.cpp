@@ -32,7 +32,7 @@ constexpr int Reference = 1 << 30;
 constexpr jlong Background = jlong(1) << 31;
 constexpr int LabelShift = 32;
 constexpr jlong MaskLocked = jlong(1) << 36; // Four bits for color labels 0..8.
-constexpr jlong HasText = jlong(1) << 37; // Output only. replaceLayers derives it from each JSON string.
+constexpr jlong HasText = jlong(1) << 37; // Output only. replaceLayersWithHosts derives it from each JSON string.
 constexpr jlong MaskDefaultBlack = jlong(1) << 38;
 // Store 255 - opacity so a legacy zero field decodes as a fully opaque mask node.
 constexpr int MaskTransparencyShift = 39;
@@ -393,11 +393,11 @@ JNIEXPORT void BRIDGE(closeDocument)(JNIEnv *, jobject)
     g_core.close();
 }
 
-JNIEXPORT jboolean BRIDGE(replaceLayers)(JNIEnv *env, jobject, jint w, jint h, jobjectArray names,
+JNIEXPORT jboolean BRIDGE(replaceLayersWithHosts)(JNIEnv *env, jobject, jint w, jint h, jobjectArray names,
                                          jlongArray flags, jobjectArray pixels, jint active, jintArray arguments,
                                          jobjectArray masks, jobjectArray mappings, jobjectArray selectionLabels,
                                          jobjectArray selectionMasks, jobjectArray uuids, jobjectArray maskNames,
-                                         jobjectArray textLayers)
+                                         jobjectArray textLayers, jintArray selectionHosts)
 {
     if (!names || !flags || !pixels || !arguments || !uuids || !maskNames || !textLayers) return JNI_FALSE;
     const int count = env->GetArrayLength(names);
@@ -493,7 +493,14 @@ JNIEXPORT jboolean BRIDGE(replaceLayers)(JNIEnv *env, jobject, jint w, jint h, j
                 layer.maskOpacity = 255 - int((attrs[i] & MaskTransparency) >> MaskTransparencyShift);
             }
         }
-        return g_core.replace(std::move(next));
+        const int saved = next.selections ? int(next.selections->size()) : 0;
+        if (!selectionHosts || env->GetArrayLength(selectionHosts) != saved) return false;
+        std::vector<int> hosts(saved);
+        if (saved) {
+            env->GetIntArrayRegion(selectionHosts, 0, saved, hosts.data());
+            if (env->ExceptionCheck()) return false;
+        }
+        return g_core.replace(std::move(next), hosts);
     });
 }
 
@@ -1116,16 +1123,20 @@ JNIEXPORT jboolean BRIDGE(cancelSelectionPreview)(JNIEnv *, jobject)
     return g_core.cancelSelectionPreview();
 }
 
-JNIEXPORT jobjectArray BRIDGE(storedSelectionFields)(JNIEnv *env, jobject)
+JNIEXPORT jobjectArray BRIDGE(storedSelectionFieldsWithHosts)(JNIEnv *env, jobject, jintArray hostIndices)
 {
-    const auto &items = g_core.document().selections;
+    const auto &doc = g_core.document();
+    const auto &items = doc.selections;
+    if (!hostIndices || (items && env->GetArrayLength(hostIndices) < int(items->size()))) return nullptr;
     auto type = env->FindClass("java/lang/String");
     if (!type) return nullptr;
     auto fields = env->NewObjectArray(items ? jsize(items->size() * 2) : 0, type, nullptr);
     if (!fields || !items) return fields;
     int index = 0;
     jchar buffer[MaxNameLength];
+    jint hosts[MaxStoredSelections];
     for (const auto &item : *items) {
+        hosts[index / 2] = item.hostId ? doc.indexOf(item.hostId) : -1;
         for (const auto *text : {&item.id, &item.name}) {
             std::copy(text->begin(), text->end(), buffer);
             auto value = env->NewString(buffer, jsize(text->size()));
@@ -1135,7 +1146,8 @@ JNIEXPORT jobjectArray BRIDGE(storedSelectionFields)(JNIEnv *env, jobject)
             if (env->ExceptionCheck()) return nullptr;
         }
     }
-    return fields;
+    env->SetIntArrayRegion(hostIndices, 0, jsize(items->size()), hosts);
+    return env->ExceptionCheck() ? nullptr : fields;
 }
 
 JNIEXPORT jbyteArray BRIDGE(storedSelectionMask)(JNIEnv *env, jobject, jstring id)
@@ -1180,12 +1192,13 @@ JNIEXPORT jintArray BRIDGE(storedSelectionThumbnail)(JNIEnv *env, jobject, jstri
     return ok ? result : nullptr;
 }
 
-JNIEXPORT jboolean BRIDGE(writeSelection)(JNIEnv *env, jobject, jstring id, jstring name, jboolean create)
+JNIEXPORT jboolean BRIDGE(writeSelectionForHost)(JNIEnv *env, jobject, jstring id, jstring name,
+                                               jboolean create, jlong host)
 {
     return edit([&] {
         std::u16string key, text;
         if (!readName(env, id, key) || !readName(env, name, text)) return false;
-        return create ? g_core.saveSelection(std::move(key), std::move(text))
+        return create ? g_core.saveSelection(std::move(key), std::move(text), host)
                       : g_core.renameSelection(key, std::move(text));
     });
 }
