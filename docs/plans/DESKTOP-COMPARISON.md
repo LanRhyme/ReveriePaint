@@ -101,6 +101,7 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 | 未保存就返回或退出 | A ui/painting/PaintingPage、core/PaintViewModelProjects 在离开时处理保存或放弃 | D DesktopController.guard、Main 的 SavePrompt。等待工作线程收尾，改动后提示，关闭返回提示时先保存再回主页，保存失败留在画布 | DesktopSessionTest。抬笔即退出、取消另存、模拟无权限、确认失败后仍可另存 |
 | 自动保存与恢复 | A core/PaintViewModelAutoSaveTimer 按间隔、笔画量和空闲时长触发，AutoSaveHistoryManager 管历史，ui/dialog 下有崩溃恢复与最近快照，可还原原作或副本 | D DesktopSession.checkpoint、files/RecoveryStore、RecoveryDialog。每分钟检查，避开进行中的笔画，按会话持锁写 ORA。启动时提示最近的非空遗留草稿。画廊历史可恢复为独立文稿或确认删除。当前画布的快照按生成次序倒排，可另存为新 ORA 加入画廊并打开。暂不支持覆盖原作或查看其他活跃会话的历史 | files/RecoveryStoreTest、DesktopSessionTest。双会话隔离、旧副本被替换、恢复另存失败后核对副本仍在 |
 | 静态导出 | A ui/painting/ExportTabPage、core/PaintViewModelProjects.exportDocument 支持图片、工程、KRA 和系统图库。无限画布有区域导出 | S StudioGear、D files/DocumentFiles.export、PsdExport。文件选择器输出 PNG、JPEG、WebP、TIFF 及限定 PSD、KRA，导出不更新文稿目标或清除未保存标记。PSD 和 KRA 拒绝非空目标和不支持的结构。WebP 支持静态 VP8、VP8L 和 VP8X，TIFF 读回仅支持共用写入器的单页未压缩 RGBA8 布局 | files/FlatExportTest、PsdExportTest、KraExportTest、ImageDpiTest。核对透明、白底、DPI、作者和导出后退出提示 |
+| 图层翻帧和预览 | A PaintViewModelShortcutActions、PaintViewModelExtendedShortcuts 与 PaintViewModelAnimationPlayback，按时间定位关键帧 | S StudioFlipbook、StudioFrameDisplay、StudioTimeline，D DesktopSession。共用播放模式顺序，按可见图层定位，预览独立于当前画层。未迁移多轨关键帧 | StudioFlipbookTest、StudioPlaybackKeysTest、DesktopSessionTest。检查固定背景、隐藏层、暂停定位、单次播放、关闭预览后继续绘画 |
 | 动画导出 | A core/PaintViewModelAnimationExport 支持 GIF、PNG 序列、MP4、动画 WebP 及更多参数 | D DesktopController.exportFrames、files/AnimationFiles。逐帧输出白底 GIF 或透明 PNG ZIP。GIF 长边至多 1280，序列保留原尺寸和播放次序 | files/AnimationFilesTest。对照正向、往返、底纸与透明，读回帧序及时间 |
 | 本地备份 | A core/backup/LocalBackupEngine 与画布快照分开 | D DesktopLocalBackups、DesktopSettingsBackup 的 revpbak 备份偏好、色板和快捷键等，不含作品原文件 | DesktopLocalBackupsTest、DesktopSettingsBackupTest。选择部分类别还原，独立验证作品仍可打开 |
 
@@ -2001,6 +2002,14 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 - 启用对称并隐藏辅助线后落笔，每侧改变 2695 个像素。左右覆盖范围完全镜像，通道值最大相差 1。一次撤销恢复两侧，重做还原笔迹。切至透视并重开，灭点和辅助线保留，隐藏后恢复原画面。三阶段 12 份对应 PNG 逐字节一致。
 - 首次网格测试放大到白色区域，与主分支相同的白色线条无法区分。改用中心有色的工程，在更大的视口范围确认缩放，在中心纯色区域核对网格间距。两端锁定后缩放均未改变视口。解锁并放大后开关网格，取样区均有 31880 个像素变化，重新打开后与关闭前一致。测试前后工程文件字节不变。
 - Linux 桌面模块 1272 项、共享 UI 1047 项、文档 393 项、Android 主机 UI 370 项和文档 264 项通过。Android 应用单测 2967 项通过，33 项跳过。Debug 打包与 APK 压缩数据校验通过。架构、国际化检查通过。Wine64 运行 Windows JVM 和 x64 DLL 专项 261 项通过。实窗为软件渲染，仅测试 JVM 禁用 Java2D Direct3D。原生 Windows、GPU 和 Android 真机待验。隔离归档 `f1d6ab4e2/Canvas-Guide-Checks.zip` 共 1095 项回读核对 SHA-256。
+
+### 图层动画的键盘预览与返回绘画（`ce032b2e4`）
+
+- Android 和桌面共用 `AnimationPlaybackMode.nextMode()` 的循环、往返、单次切换顺序。画布上的首尾定位走工作线程，跳过固定底图和隐藏层。在预览中，首尾和前后帧只移动预览游标。模式切换和暂停沿用工作区的按键重复策略。
+- Linux Xvfb 和 Wine64 实窗均使用五层 ORA。底层固定为白色，黑色层隐藏，红、绿、蓝为三帧。打开洋葱皮后从绿色定位到首帧红色和末帧蓝色，播放后暂停。逐次检查预览色块和切换模式的选中位置。暂停两次取样画面一致，单次播放停止在蓝色，关闭预览后工程文件不变。
+- 首次 Wine64 测试在暂停后按首尾键仍显示绿色。接入桌面现有的软件渲染补绘，暂停、手动定位或切换暂停时的播放模式后触发。使用相同的按键、等待间隔和取样范围复测，两端都显示正确。播放中不持续触发补绘定时器。
+- 在首帧红色上打开预览、跳到末帧蓝色、退出并画一笔。保存到 ORA 后，红色层有 8670 个像素改变，其他四层均未改变。撤销后所有层回到原样，重做并重开后笔迹一致。翻到下一帧会跳过隐藏层，回到首帧仍能看到该笔迹。两端各四阶段的五层像素全部一致。
+- Linux 桌面模块 1273 项、共享 UI 1050 项、文档 393 项，Android 主机 UI 371 项、文档 264 项通过。Android 应用单测 2967 项通过，33 项跳过。Debug 打包和 APK 压缩数据校验通过。架构和国际化检查通过。Wine64 的 Windows JVM 与 x64 DLL 专项通过 139 项。两端均为软件渲染，测试 JVM 禁用 Java2D Direct3D。原生 Windows、GPU 和 Android 真机待验。隔离归档 `ce032b2e4/Flipbook-Checks.zip` 共 1112 项回读核对 SHA-256。
 
 ### 仍需对齐的主分支流程
 
