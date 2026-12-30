@@ -5,6 +5,7 @@ import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.brushImageExtensions
 import com.reverie.paint.desktop.files.readImageTip
+import com.reverie.paint.desktop.files.readTips
 import java.awt.image.BufferedImage
 import javax.imageio.ImageIO
 import kotlin.io.path.createTempDirectory
@@ -36,7 +37,7 @@ class DesktopBrushGifTest {
     )
 
     @Test fun globalBackgroundAndLocalTransparencySurviveReplacementAndRestart() {
-        assertFalse("gif" in brushImageExtensions) // Standalone stamp import has a separate format contract.
+        assertContains(brushImageExtensions, "gif")
         for (pattern in listOf(true, false)) {
             val library = store(pattern)
             assertContains(library.extensions, "gif")
@@ -46,6 +47,7 @@ class DesktopBrushGifTest {
             assertContentEquals(intArrayOf(-1, -0x1000000, -1), original.getRGB(0, 0, 3, 1, null, 0, 3))
 
             source.writeBytes(transparent)
+            assertContentEquals(ByteArray(12).also { it[5] = -1 }, readTips(source).single().mask)
             val replacement = library.install(source)
             assertNotEquals(first.filename, replacement.filename)
             assertTrue(replacement.filename.endsWith(".png"))
@@ -106,6 +108,7 @@ class DesktopBrushGifTest {
             fun rejected(bytes: ByteArray, expected: FileError = FileError.DAMAGED) {
                 source.writeBytes(bytes)
                 assertEquals(expected, assertFailsWith<FileFailure> { library.install(source) }.issue)
+                assertEquals(expected, assertFailsWith<FileFailure> { readTips(source) }.issue)
             }
             rejected(opaque.copyOf(opaque.lastIndex) + opaque.copyOfRange(19, opaque.size), FileError.FEATURES)
             rejected(opaque.copyOf().apply { this[7] = 33 }, FileError.LIMIT)

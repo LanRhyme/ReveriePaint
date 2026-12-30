@@ -4,6 +4,7 @@ package com.reverie.paint.desktop
 import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.readImageTip
+import com.reverie.paint.desktop.files.readTips
 import com.reverie.paint.model.IMPORT_PATTERN_EDGE
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
@@ -46,6 +47,7 @@ class DesktopSvgTipTest {
         source.writeText(xml)
         assertTrue("svg" in tips.extensions)
         val tip = tips.install(source)
+        assertContentEquals(readImageTip(tips.image(tip.filename), tip.label).mask, readTips(source).single().mask)
         assertEquals("石墨", tip.label)
         assertTrue(tip.filename.startsWith("rp_b_") && tip.filename.endsWith(".png"))
         assertEquals(tip, tips.install(source))

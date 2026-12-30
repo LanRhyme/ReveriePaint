@@ -13,6 +13,18 @@ import javax.swing.filechooser.FileNameExtensionFilter
 
 internal data class ExportPalette(val name: String, val colors: List<String>)
 
+private fun assetPicker(directory: File?, title: String, extensions: List<String>) = JFileChooser(directory).apply {
+    dialogTitle = title
+    isAcceptAllFileFilterUsed = false
+    fileFilter = FileNameExtensionFilter(extensions.joinToString { "*.$it" }, *extensions.toTypedArray())
+}
+
+internal fun chooseBrushAssets(owner: Window?, directory: File?, title: String, extensions: List<String>): List<File>? {
+    val chooser = assetPicker(directory, title, extensions).apply { isMultiSelectionEnabled = true }
+    if (chooser.showOpenDialog(owner) != JFileChooser.APPROVE_OPTION) return null
+    return chooser.selectedFiles.toList().ifEmpty { listOfNotNull(chooser.selectedFile) }.ifEmpty { null }
+}
+
 internal fun assetChooser(
     owner: Window?,
     directory: File?,
@@ -21,10 +33,7 @@ internal fun assetChooser(
     save: Boolean,
     suggestedName: String? = null,
 ): File? {
-    val chooser = JFileChooser(directory).apply {
-        dialogTitle = title
-        isAcceptAllFileFilterUsed = false
-        fileFilter = FileNameExtensionFilter(extensions.joinToString { "*.$it" }, *extensions.toTypedArray())
+    val chooser = assetPicker(directory, title, extensions).apply {
         if (save) selectedFile = File(currentDirectory, suggestedName ?: "ReveriePaint.${extensions.first()}")
     }
     val result = if (save) chooser.showSaveDialog(owner) else chooser.showOpenDialog(owner)

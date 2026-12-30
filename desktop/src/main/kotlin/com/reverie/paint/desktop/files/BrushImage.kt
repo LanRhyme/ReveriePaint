@@ -2,13 +2,15 @@
 package com.reverie.paint.desktop.files
 
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.desktop.readSvgTip
 import com.reverie.paint.model.IMPORT_PATTERN_EDGE
 import java.awt.color.ColorSpace
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.stream.FileImageInputStream
 
-internal val brushImageExtensions = listOf("png", "jpg", "jpeg", "webp", "bmp")
+internal val brushImageExtensions = listOf("png", "jpg", "jpeg", "webp", "bmp", "gif")
+internal val tipImageExtensions = brushImageExtensions + "svg"
 
 /** Match the power-of-two sampling of Android brush imports. ImageIO rounds partial rows up. */
 internal fun brushSampleSize(width: Int, height: Int): Int {
@@ -21,6 +23,8 @@ internal fun brushSampleSize(width: Int, height: Int): Int {
 
 /** Only source assets may be quantized. Documents, archive entries and stored masks stay strict. */
 internal fun readBrushRaster(file: File): BufferedImage = when (file.extension.lowercase()) {
+    "gif" -> readBrushGif(file)
+    "svg" -> readSvgTip(file)
     "webp" -> readBrushWebp(file)
     "bmp" -> FileImageInputStream(file).use { checkNotNull(it.readBitmap(::brushSampleSize).image) }
     else -> readPngOrJpeg(file)

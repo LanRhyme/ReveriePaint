@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop.files
 
+import com.reverie.paint.desktop.DesktopBrushAssetStore
+import com.reverie.paint.desktop.StampImport
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -13,6 +15,34 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class AbrTipFilesTest {
+    @Test
+    fun sampledMasksRetainOrderAndCoverageAcrossBothLibraries() {
+        val samples = record() + record(depth = 16, pixels = byteArrayOf(0, 0, -128, -128, -1, -1)) +
+            record(pixels = byteArrayOf(-1, -1, -1))
+        file.writeBytes(modern(blocks = section("samp", samples)))
+        val named = directory.resolve("Named.ABR").apply { writeBytes(legacy(2)) }
+        val sources = listOf(file, named)
+        val decoded = sources.flatMap(::readTips)
+        assertEquals(4, decoded.size)
+        assertEquals(null, StampImport.read(sources, 3))
+        val stamps = checkNotNull(StampImport.read(sources, 4))
+        assertEquals(decoded.map { it.name }, stamps.entries.map { it.name })
+        assertEquals(.42f, stamps.entries.last().spacing)
+        fun tips() = DesktopBrushAssetStore(directory, "brushes", false) { null }
+        val installed = tips().installBatch(sources + file)
+        assertEquals(decoded.map { it.name }, installed.map { it.label })
+        assertEquals(installed, tips().installBatch(sources))
+        val patterns = DesktopBrushAssetStore(directory, "patterns", true) { null }
+        assertEquals(FileError.EXTENSION, assertFailsWith<FileFailure> { patterns.installBatch(sources) }.issue)
+        for (source in sources) assertTrue(source.delete())
+        val reopened = tips()
+        assertEquals(installed.associate { it.filename to it.label }, reopened.restore())
+        for ((asset, sample) in installed.zip(decoded)) {
+            val image = reopened.image(asset.filename)
+            assertContentEquals(sample.mask, readImageTip(image, asset.label).mask)
+        }
+    }
+
     private val directory = Files.createTempDirectory("采样🪶").toFile()
     private val file = File(directory, "炭笔.abr")
 

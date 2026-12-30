@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.reverie.paint.desktop.core.DesktopNativeLibrary
 import com.reverie.paint.desktop.files.*
+import com.reverie.paint.document.AbrSampleReader
 import com.reverie.paint.model.BrushPipe
 import com.reverie.paint.model.IMPORT_PATTERN_EDGE
 import com.reverie.paint.model.MAX_BRUSH_PIPE_BYTES
@@ -21,7 +22,6 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
-import java.nio.file.StandardOpenOption.CREATE_NEW
 import java.security.MessageDigest
 import java.util.HexFormat
 import javax.imageio.stream.MemoryCacheImageInputStream
@@ -50,8 +50,7 @@ internal class DesktopBrushAssetStore(
 ) {
     private val folder = directory.resolve(kind)
     private val guard = directory.resolve("$kind.lock")
-    val extensions = brushImageExtensions + "gif" +
-        if (pattern) listOf("pat") else listOf("gbr", "gih", "svg")
+    val extensions = if (pattern) brushImageExtensions + "pat" else stampExtensions + "gih"
 
     fun restore(): Map<String, String> {
         val target = runtime()
@@ -86,16 +85,45 @@ internal class DesktopBrushAssetStore(
         return result
     }
 
-    fun install(source: File): ImportedBrushAsset {
-        if (pattern || !source.extension.equals("gih", true)) {
-            return installAsset(source.nameWithoutExtension, "png", normalizedPng(source))
+    fun install(source: File): ImportedBrushAsset = installBatch(listOf(source)).first()
+
+    /** Decode every source first. ABR samples become separate masks in their original order. */
+    fun installBatch(sources: List<File>): List<ImportedBrushAsset> = fileIO(FileError.DAMAGED) {
+        valid(sources.isNotEmpty())
+        if (sources.size > AbrSampleReader.MAX_TIPS) fail(FileError.LIMIT)
+        val images = mutableListOf<PendingImage>()
+        var retained = 0L
+        fun add(name: String, extension: String, bytes: ByteArray) {
+            retained += bytes.size
+            if (images.size >= AbrSampleReader.MAX_TIPS || retained > MAX_BATCH_BYTES) fail(FileError.LIMIT)
+            images += PendingImage(name, extension, bytes)
         }
-        val bytes = fileIO(FileError.DAMAGED) {
-            checkFileSize(source)
-            if (source.length() > MAX_BRUSH_PIPE_BYTES) fail(FileError.LIMIT)
-            source.inputStream().use { it.readNBytes(MAX_BRUSH_PIPE_BYTES + 1) }.also { checkedPipe(it) }
+        for (source in sources) {
+            val name = source.nameWithoutExtension
+            val extension = source.extension.lowercase()
+            if (extension !in extensions) fail(FileError.EXTENSION)
+            when (extension) {
+                "abr" -> for (tip in readTips(source)) {
+                    // Store black with straight alpha so a fully opaque sample also produces full coverage.
+                    val image = BufferedImage(tip.width, tip.height, BufferedImage.TYPE_INT_ARGB)
+                    val row = IntArray(tip.width)
+                    for (y in 0 until tip.height) {
+                        for (x in row.indices) row[x] = tip.mask[y * tip.width + x].toInt() shl 24
+                        image.setRGB(0, y, tip.width, 1, row, 0, tip.width)
+                    }
+                    add(tip.name, "png", normalize(image))
+                }
+                "gih" -> {
+                    checkFileSize(source)
+                    if (source.length() > MAX_BRUSH_PIPE_BYTES) fail(FileError.LIMIT)
+                    val data = source.inputStream().use { it.readNBytes(MAX_BRUSH_PIPE_BYTES + 1) }
+                    checkedPipe(data)
+                    add(name, extension, data)
+                }
+                else -> add(name, "png", normalizedPng(source))
+            }
         }
-        return installAsset(source.nameWithoutExtension, "gih", bytes)
+        publish(images)
     }
 
     fun normalizedPng(source: File): ByteArray =
@@ -112,9 +140,7 @@ internal class DesktopBrushAssetStore(
                     }
                 }
                 "gbr" -> readGbrImage(source)
-                "svg" -> readSvgTip(source)
-                "gif" -> readBrushGif(source)
-                in brushImageExtensions -> readBrushRaster(source)
+                in tipImageExtensions -> readBrushRaster(source)
                 else -> fail(FileError.EXTENSION)
             }
             normalize(image)
@@ -187,7 +213,7 @@ internal class DesktopBrushAssetStore(
     }
 
     inner class PreparedImage internal constructor(private val extension: String, private val bytes: ByteArray) {
-        fun install(label: String) = installAsset(label, extension, bytes)
+        fun install(label: String) = publish(listOf(PendingImage(label, extension, bytes))).single()
     }
 
     private val prefix get() = if (pattern) "rp_p_" else "rp_b_"
@@ -212,28 +238,53 @@ internal class DesktopBrushAssetStore(
         return ByteArrayOutputStream().also { writePng(it, argb) }.toByteArray()
     }
 
-    private fun installAsset(requestedLabel: String, extension: String, bytes: ByteArray): ImportedBrushAsset {
+    private data class PendingImage(val label: String, val extension: String, val bytes: ByteArray)
+
+    private fun publish(images: List<PendingImage>): List<ImportedBrushAsset> {
         val target = runtime()
-        // Reject an empty mask before it can become the selected secondary tip.
-        if (!pattern && extension == "png" && target == null) readImageTip(decode(bytes), requestedLabel)
-        val digest = hash(bytes)
-        val label = requestedLabel.filterNot { it.isISOControl() || it == '\\' || it == '/' }
-            .trim().take(48).removeSuffixIfSurrogate().ifBlank { "image" }
+        val unique = linkedMapOf<String, PendingImage>()
+        for (image in images) {
+            if (!pattern && image.extension == "png" && target == null) readImageTip(decode(image.bytes), image.label)
+            val digest = hash(image.bytes)
+            unique.putIfAbsent(digest, image)
+        }
         return fileIO(FileError.WRITE) {
             Files.createDirectories(folder.toPath())
             if (!Files.isDirectory(folder.toPath(), NOFOLLOW_LINKS)) fail(FileError.WRITE)
-            var selected: ImportedBrushAsset? = null
+            val selected = mutableListOf<ImportedBrushAsset>()
             withLibraryLock(guard) {
                 val files = folder.listFiles() ?: fail(FileError.WRITE)
-                val old = findStored(files, digest, extension)
-                if (old != null && !readCopy(old.toPath()).contentEquals(bytes)) fail(FileError.CHANGED)
                 val labels = StoredLabels(files)
-                val chosen = if (old == null) labels.claim(label, digest, extension) else labels.entries.getValue(old)
-                val name = stage(target, digest, extension, bytes)
-                if (old == null) atomicWrite(folder.resolve(storedName(digest, chosen, extension))) { it.write(bytes) }
-                selected = ImportedBrushAsset(name, chosen)
+                val created = mutableListOf<FileVersion>()
+                try {
+                    for ((digest, image) in unique) {
+                        val (requested, extension, bytes) = image
+                        val old = findStored(files, digest, extension)
+                        if (old != null && !readCopy(old.toPath()).contentEquals(bytes)) fail(FileError.CHANGED)
+                        val label = requested.filterNot { it.isISOControl() || it == '\\' || it == '/' }
+                            .trim().take(48).removeSuffixIfSurrogate().ifBlank { "image" }
+                        val chosen = if (old == null) labels.claim(label, digest, extension) else labels.entries.getValue(old)
+                        val name = stage(target, digest, extension, bytes, created)
+                        if (old == null) {
+                            val path = folder.resolve(storedName(digest, chosen, extension)).toPath()
+                            created += writeNewCopy(FileVersion.absent(path)) { it.write(bytes) }
+                        }
+                        selected += ImportedBrushAsset(name, chosen)
+                    }
+                } catch (failure: Exception) {
+                    // Only undo our own new files. Never delete an existing asset or a later replacement.
+                    for (version in created.asReversed()) {
+                        try {
+                            version.checkCurrent()
+                            Files.deleteIfExists(version.path)
+                        } catch (cleanup: Exception) {
+                            failure.addSuppressed(cleanup)
+                        }
+                    }
+                    throw failure
+                }
             }
-            checkNotNull(selected)
+            selected
         }
     }
 
@@ -302,7 +353,10 @@ internal class DesktopBrushAssetStore(
         }
     }
 
-    private fun stage(target: Path?, digest: String, extension: String, bytes: ByteArray): String {
+    private fun stage(
+        target: Path?, digest: String, extension: String, bytes: ByteArray,
+        created: MutableList<FileVersion>? = null,
+    ): String {
         val name = prefix + digest + "." + extension
         // The ordinary renderer decodes the verified persistent copy directly.
         if (target == null) return name
@@ -311,10 +365,9 @@ internal class DesktopBrushAssetStore(
             if (!readCopy(file).contentEquals(bytes)) fail(FileError.CHANGED)
         } else {
             // The native pool also probes late additions in its private extraction directory.
-            Files.newOutputStream(file, CREATE_NEW).use { stream ->
-                file.toFile().deleteOnExit()
-                stream.write(bytes)
-            }
+            val version = writeNewCopy(FileVersion.absent(file)) { it.write(bytes) }
+            created?.add(version)
+            file.toFile().deleteOnExit()
         }
         return name
     }
@@ -334,6 +387,7 @@ internal class DesktopBrushAssetStore(
     private fun String.removeSuffixIfSurrogate() = if (lastOrNull()?.isHighSurrogate() == true) dropLast(1) else this
 
     companion object {
+        private const val MAX_BATCH_BYTES = 64L * 1024 * 1024
         private const val MAX_PAT_BYTES = 4096 * 4096 * 4 + 65536
         private const val MAX_PNG_BYTES = IMPORT_PATTERN_EDGE * IMPORT_PATTERN_EDGE * 5
         private const val DIGEST_LENGTH = 64

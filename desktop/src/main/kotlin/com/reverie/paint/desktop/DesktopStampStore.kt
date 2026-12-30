@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import com.reverie.paint.desktop.files.ImportedTip
 import com.reverie.paint.desktop.files.atomicWrite
+import com.reverie.paint.desktop.files.readTips
 import com.reverie.paint.model.BrushTipOutline
 import com.reverie.paint.studio.StudioStamp
 import com.reverie.paint.studio.StudioStamps
@@ -30,6 +31,18 @@ internal class StampImport private constructor(
     val masks: Map<String, ByteArray>,
 ) {
     companion object {
+        /** Stop before making previews if the complete selection cannot fit in the stamp library. */
+        fun read(files: List<File>, available: Int): StampImport? {
+            if (files.isEmpty() || files.size > available) return null
+            val tips = mutableListOf<ImportedTip>()
+            for (file in files) {
+                val decoded = readTips(file)
+                if (tips.size + decoded.size > available) return null
+                tips += decoded
+            }
+            return prepare(tips)
+        }
+
         /** Build previews on the I/O worker. No changes to the library until every entry is ready. */
         fun prepare(tips: List<ImportedTip>): StampImport {
             val masks = mutableMapOf<String, ByteArray>()

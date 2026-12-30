@@ -205,13 +205,14 @@ class DesktopBrushSessionTest {
         assertNull(state.activePreset)
         val results = mutableListOf<String?>()
         val texture = assertNotNull(state.brushAssetReceiver(pattern = true) { results += it })
-        texture(pattern)
+        texture(listOf(pattern))
         val tip = assertNotNull(state.brushAssetReceiver(pattern = false) { results += it })
-        tip(mask)
-        assertNotNull(state.brushAssetReceiver(pattern = false) { results += it })(null)
+        val other = ImportedBrushAsset("other.png", "Other")
+        tip(listOf(mask, other))
+        assertNotNull(state.brushAssetReceiver(pattern = false) { results += it })(emptyList())
         assertEquals(listOf(pattern.filename, mask.filename, null), results)
         assertEquals(mapOf(pattern.filename to "Canvas"), state.presets.customPatterns)
-        assertEquals(mapOf(mask.filename to "Ring"), state.presets.customMaskTips)
+        assertEquals(mapOf(mask.filename to "Ring", other.filename to other.label), state.presets.customMaskTips)
 
         state.tool = StudioTool.Brush
         assertNull(state.brushAssetReceiver(pattern = true) {})
@@ -228,14 +229,14 @@ class DesktopBrushSessionTest {
         }
         val tip = assertNotNull(state.brushAssetReceiver(pattern = false) { fail("Changed the brush") })
         state.tool = StudioTool.Brush
-        tip(ImportedBrushAsset("ink.png", "Ink"))
+        tip(listOf(ImportedBrushAsset("ink.png", "Ink")))
         assertEquals("Ink", state.presets.customMaskTips["ink.png"])
 
         state.kritaAvailable = true
         state.presets.active = StudioPreset("Chalk.kpp", 1f, 0f, .1f)
         val texture = assertNotNull(state.brushAssetReceiver(pattern = true) { fail("Changed the new preset") })
         state.presets.active = StudioPreset("Pencil.kpp", 1f, 0f, .1f)
-        texture(ImportedBrushAsset("paper.png", "Paper"))
+        texture(listOf(ImportedBrushAsset("paper.png", "Paper")))
         assertEquals("Paper", state.presets.customPatterns["paper.png"])
     }
 

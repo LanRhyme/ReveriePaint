@@ -20,6 +20,8 @@ internal data class ImportedTip(
     val angle: Float = 0f,
 )
 
+internal val stampExtensions = listOf("gbr", "abr") + tipImageExtensions
+
 private const val MAX_TIP_SIDE = 512
 private const val MAX_TIP_NAME = 80
 private const val GBR_MAGIC = 0x47494d50 // GIMP
@@ -32,7 +34,7 @@ internal fun readTips(file: File): List<ImportedTip> = fileIO(FileError.DAMAGED)
     checkFileSize(file)
     val stem = tipName(file.nameWithoutExtension.ifBlank { "Brush" })
     when (file.extension.lowercase()) {
-        in brushImageExtensions -> listOf(readImageTip(readBrushRaster(file), stem))
+        in tipImageExtensions -> listOf(readImageTip(readBrushRaster(file), stem))
         "gbr" -> listOf(readGbr(file, stem))
         "abr" -> buildList {
             val base = stem.take(MAX_TIP_NAME - 6).dropLastWhile { it.isHighSurrogate() }

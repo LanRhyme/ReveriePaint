@@ -12,13 +12,12 @@ import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.RecoveryStore
-import com.reverie.paint.desktop.files.brushImageExtensions
+import com.reverie.paint.desktop.files.stampExtensions
 import com.reverie.paint.desktop.files.canExportGradient
 import com.reverie.paint.desktop.files.readGradient
 import com.reverie.paint.desktop.files.writeGradient
 import com.reverie.paint.desktop.files.readRecentPreview
 import com.reverie.paint.desktop.files.readRecoveryPreview
-import com.reverie.paint.desktop.files.readTips
 import com.reverie.paint.desktop.files.writeTip
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterMetadata
@@ -115,18 +114,18 @@ internal fun StudioState.pickerExtensions(command: Command, format: String? = nu
 /** Keep completed imports in the library, but only update the tool that opened the picker. */
 internal fun StudioState.brushAssetReceiver(
     pattern: Boolean, selected: (String?) -> Unit,
-): ((ImportedBrushAsset?) -> Unit)? {
+): ((List<ImportedBrushAsset>) -> Unit)? {
     val preset = activePreset?.filename
     if (preset == null && !canEditRasterSurface) return null
     val originalTool = tool
-    return { asset ->
-        if (asset != null) {
-            val entry = asset.filename to asset.label
-            if (pattern) presets.customPatterns = presets.customPatterns + entry
-            else presets.customMaskTips = presets.customMaskTips + entry
+    return { assets ->
+        if (assets.isNotEmpty()) {
+            val entries = assets.associate { it.filename to it.label }
+            if (pattern) presets.customPatterns = presets.customPatterns + entries
+            else presets.customMaskTips = presets.customMaskTips + entries
         }
         if (tool == originalTool && activePreset?.filename == preset && (preset != null || canEditRasterSurface)) {
-            selected(asset?.filename)
+            selected(assets.firstOrNull()?.filename)
         }
     }
 }
@@ -882,12 +881,12 @@ internal class DesktopController(
 
     private fun importBrushAsset(title: String, store: DesktopBrushAssetStore, selected: (String?) -> Unit) {
         val receive = state.brushAssetReceiver(store === prefs.brushAssets.patterns, selected) ?: return
-        assetFile(title, store.extensions, false, { file ->
+        importAssets(title, store.extensions, { files ->
             // The still-open picker owns import feedback. Do not stack a file-error dialog over it.
             try {
-                store.install(file)
+                store.installBatch(files)
             } catch (_: IOException) {
-                null
+                emptyList()
             }
         }, complete = receive)
     }
@@ -946,19 +945,27 @@ internal class DesktopController(
             session.error = SessionError(Res.string.tip_missing)
             return
         }
-        val extensions = if (tip == null) listOf("gbr") + brushImageExtensions + "abr" else listOf("gbr")
-        assetFile(title, extensions, tip != null, { file ->
-            if (tip == null) StampImport.prepare(readTips(file)) else {
-                writeTip(file, tip)
-                null
-            }
-        }, unsupported = Res.string.tip_format_error) { batch ->
-            if (batch != null) {
-                if (prefs.stampStore.install(state.stamps, batch)) {
-                    state.leavePreset()
-                    state.tool = StudioTool.Brush
-                } else session.error = SessionError(Res.string.tip_count_exceeded)
-            }
+        if (tip != null) {
+            assetFile(title, listOf("gbr"), true, { file -> writeTip(file, tip) }) {}
+            return
+        }
+        val available = StudioStamps.MAX_STAMPS - state.stamps.items.size
+        importAssets(title, stampExtensions, { StampImport.read(it, available) }, Res.string.tip_format_error) { batch ->
+            if (batch != null && prefs.stampStore.install(state.stamps, batch)) {
+                state.leavePreset()
+                state.tool = StudioTool.Brush
+            } else session.error = SessionError(Res.string.tip_count_exceeded)
+        }
+    }
+
+    private fun <T> importAssets(
+        title: String, formats: List<String>, transfer: (List<File>) -> T,
+        unsupported: StringResource? = null, complete: (T) -> Unit,
+    ) {
+        if (state.busy || choosing || modal != null) return
+        showFileDialog({ chooseBrushAssets(owner, prefs.directory, title, formats) }) { files ->
+            prefs.directory = files.first().parentFile
+            transferAsset({ transfer(files) }, unsupported, complete = complete)
         }
     }
 
