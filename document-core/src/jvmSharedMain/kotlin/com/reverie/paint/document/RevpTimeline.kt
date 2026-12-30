@@ -98,7 +98,10 @@ internal fun RasterTimeline.forRevpSave(document: RasterDocument, useExistingPap
     val range = tracks.playbackRange(if (customRange) first..last else null, cycles)
     checkCamera(camera)
     checkMarkers(document)
-    return copy(first = range.first, last = range.last, cycles = cycles.toList(), camera = camera.toList())
+    return copy(
+        first = range.first, last = range.last, cycles = cycles.toList(), camera = camera.toList(),
+        storyboard = storyboard?.forRevpSave(tracks),
+    )
 }
 
 /** Use exactly the same physical row table as the XML tree, masks, layer snapshots and selections. */
@@ -219,5 +222,6 @@ internal fun JSONObject.readRevpTimeline(
         fps, range.first, range.last, current, tracks, orphaned, custom, assets.cycles, assets.camera,
         backgroundLayer = assets.backgroundRow?.let(positions::revpHostPosition),
         foregroundLayer = assets.foregroundRow?.let(positions::revpHostPosition),
+        storyboard = assets.storyboard?.resolve(document, tracks, positions, fps, desktop),
     ).also { it.checkMarkers(document) }
 }

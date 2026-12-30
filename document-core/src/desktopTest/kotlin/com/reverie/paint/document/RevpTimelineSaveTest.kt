@@ -4,6 +4,8 @@ package com.reverie.paint.document
 import com.reverie.paint.model.AnimationCameraModel
 import com.reverie.paint.model.AnimationCycle
 import com.reverie.paint.model.CameraKey
+import com.reverie.paint.model.SrtCue
+import com.reverie.paint.model.SrtStoryboard
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.util.zip.ZipOutputStream
@@ -18,6 +20,11 @@ class RevpTimelineSaveTest {
     private val ink = RasterLayer("Ink", true, 255)
     private val paper = RasterLayer("Paper", true, 255, locked = true, alphaLocked = true, isBackground = true)
     private val single = RasterDocument(2, 1, listOf(ink), 0)
+    private val scriptPath = "assets/reverie.anim.storyboard.srt"
+    private val script = RasterStoryboard(
+        listOf(SrtCue(10, 90, "A\n图"), SrtCue(100, 700, "Hidden"), SrtCue(700, 900, "")),
+        listOf(7, -1, 13), 30, 0, true,
+    )
     private val clip = RasterTimeline(12, 7, 15, 4, listOf(
         RasterTrack(0, listOf(RasterKeyframe(7, tag = 1), RasterKeyframe(13)), lastHold = 3),
     ))
@@ -81,6 +88,7 @@ class RevpTimelineSaveTest {
                 RasterTrack(active + 2, listOf(RasterKeyframe(2, tag = 2), RasterKeyframe(8)), 5),
             ), customRange = true, cycles = listOf(AnimationCycle(2, 6, 2)), camera = listOf(CameraKey(30, tx = 20f)),
                 backgroundLayer = active + 1, foregroundLayer = active + 3,
+                storyboard = script.copy(layer = active, frames = listOf(0, -1, 7)),
             )
             write(doc, timeline, existing)
             codec.openRevp(file).use { zip ->
@@ -91,11 +99,21 @@ class RevpTimelineSaveTest {
                 val meta = manifest.json
                 val assets = meta.getJSONArray("assets")
                 assertEquals(
-                    listOf("reverie.anim.bg", "reverie.anim.camera", "reverie.anim.cycles", "reverie.anim.fg"),
+                    listOf(
+                        "reverie.anim.bg", "reverie.anim.camera", "reverie.anim.cycles", "reverie.anim.fg",
+                        "reverie.anim.storyboard.srt", "reverie.anim.storyboard.srt.fps",
+                        "reverie.anim.storyboard.srt.frames", "reverie.anim.storyboard.srt.layout",
+                        "reverie.anim.storyboard.srt.track",
+                    ),
                     List(assets.length()) { assets.getString(it) },
                 )
                 assertEquals("1", zip.readEntry("assets/reverie.anim.bg").decodeToString())
                 assertEquals("6", zip.readEntry("assets/reverie.anim.fg").decodeToString())
+                assertContentEquals(SrtStoryboard.encode(script.cues), zip.readEntry(scriptPath))
+                assertEquals("3", zip.readEntry("$scriptPath.track").decodeToString())
+                assertEquals("0,-1,7", zip.readEntry("$scriptPath.frames").decodeToString())
+                assertEquals("single-frame", zip.readEntry("$scriptPath.layout").decodeToString())
+                assertEquals("30", zip.readEntry("$scriptPath.fps").decodeToString())
                 assertEquals(3, meta.getJSONArray("storedSelections").getJSONObject(0).getInt("desktopHost"))
                 assertEquals(1, meta.getJSONArray("storedSelections").getJSONObject(2).getInt("desktopHost"))
                 val animation = meta.getJSONObject("animation")
@@ -123,6 +141,81 @@ class RevpTimelineSaveTest {
                 assertFailsWith<ProjectFormatException> { codec.readManifest(zip, RasterFormat.REVP) }
             }
         }
+    }
+
+    @Test fun scriptBindingFollowsPaperChangesAndRemovingTheReferenceKeepsAllDrawings() {
+        val doc = single.copy(layers = listOf(paper, ink), active = 1)
+        val board = script.copy(layer = 1)
+        var timeline = clip.copy(tracks = listOf(clip.tracks.single().copy(layer = 1)), storyboard = board)
+        for (existing in listOf(true, false, true)) {
+            write(doc, timeline, existing)
+            timeline = codec.openRevp(file).use { zip ->
+                val row = if (existing) "1" else "2"
+                assertEquals(row, zip.readEntry("$scriptPath.track").decodeToString())
+                assertNotNull(codec.readRevpProject(zip).timeline)
+            }
+            assertEquals(board, timeline.storyboard)
+            assertEquals(listOf(7, 13), board.shots(timeline).map { it.start })
+        }
+        write(doc, timeline.copy(storyboard = null), existing = true)
+        codec.openRevp(file).use { zip ->
+            assertFalse(assertNotNull(RevpManifest.read(zip)).json.has("assets"))
+            assertTrue(zip.entries().asSequence().none { it.name.startsWith(scriptPath) })
+            assertEquals(timeline.copy(storyboard = null), codec.readRevpProject(zip).timeline)
+        }
+    }
+
+    @Test fun allDeletedDraftsAndUnboundReferencesSurviveEvenBesideADefaultNamedTrack() {
+        val doc = single.copy(layers = listOf(ink.copy(name = "SRT storyboard")))
+        for (board in listOf(
+            script.copy(frames = listOf(-1, -1, -1)),
+            script.copy(layer = null),
+            script.copy(frames = emptyList(), layer = null),
+            script.copy(frames = emptyList(), layer = null, singleFrame = false),
+        )) {
+            write(doc, clip.copy(storyboard = board))
+            codec.openRevp(file).use { zip ->
+                val row = if (board.layer == null) "-1" else "1"
+                assertEquals(row, zip.readEntry("$scriptPath.track").decodeToString())
+                assertEquals(board.singleFrame, zip.getEntry("$scriptPath.layout") != null)
+                assertEquals(board.frames.isNotEmpty(), zip.getEntry("$scriptPath.frames") != null)
+                assertEquals(board, codec.readRevpProject(zip).timeline?.storyboard)
+            }
+        }
+    }
+
+    @Test fun snapshotCopiesScriptTablesAndReconcilesResizedKeysWithoutRevivingDeletedShots() {
+        val cues = script.cues.toMutableList()
+        val frames = mutableListOf(0, -1, 1)
+        val snapshot = clip.copy(storyboard = script.copy(cues = cues, frames = frames)).forRevpSave(single, false)
+        cues.clear()
+        frames.clear()
+        assertEquals(script, snapshot.storyboard)
+        write(timeline = snapshot)
+        assertEquals(script, read().timeline?.storyboard)
+    }
+
+    @Test fun malformedDesktopScriptCannotBeRepairedOnOverwrite() {
+        for ((suffix, replacement) in listOf(
+            ".track" to "0".encodeToByteArray(), ".track" to "9".encodeToByteArray(),
+            ".frames" to "0,-1,1".encodeToByteArray(), ".frames" to "7,13".encodeToByteArray(),
+            "" to byteArrayOf(-1, 34), "" to (SrtStoryboard.encode(script.cues) + byteArrayOf(32)),
+        )) {
+            write(timeline = clip.copy(storyboard = script))
+            rewrite { name, bytes -> if (name == scriptPath + suffix) replacement else bytes }
+            assertFailsWith<ProjectFormatException> { read() }
+        }
+    }
+
+    @Test fun invalidScriptsFailBeforeTheFirstArchiveEntry() {
+        val doc = single.copy(layers = listOf(ink, ink))
+        for (bad in listOf(
+            script.copy(layer = 1), script.copy(layer = 99), script.copy(layer = -1), script.copy(fps = 241),
+            script.copy(frames = listOf(7, 13)), script.copy(frames = listOf(7, -1, 7)),
+            script.copy(cues = script.cues.reversed()),
+        )) rejectWrite(clip.copy(storyboard = bad), doc)
+        val tooLong = script.copy(cues = script.cues.map { it.copy(text = "字".repeat(120_000)) })
+        assertEquals(ProjectIssue.LIMIT, rejectWrite(clip.copy(storyboard = tooLong)))
     }
 
     @Test fun markerRowsAreRecomputedAfterChangingPaperLayoutAndRemovedWhenCleared() {

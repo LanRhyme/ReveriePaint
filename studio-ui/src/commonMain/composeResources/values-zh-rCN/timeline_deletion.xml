@@ -1,0 +1,14 @@
+<resources>
+    <string name="timeline_track_menu">轨道选项</string>
+    <string name="anim_delete_track_title">要删除整条图层轨道吗？</string>
+    <string name="anim_delete_track_message">将从所有帧中删除“%1$s”，包括其蒙版和子图层，可撤销</string>
+    <string name="anim_delete_track_confirm">删除整条轨道</string>
+    <string name="timeline_delete_tracks">整轨删除</string>
+    <string name="timeline_delete_branches">要从所有帧中删除以下图层及其蒙版和子图层吗？可撤销\n\n%1$s</string>
+    <string name="timeline_delete_last">删除最后一条动画轨道也会移除时间轴及其设置</string>
+    <string name="timeline_keep_last_track">请保留另一条动画轨道，或先移除分镜参考再删除最后一轨</string>
+    <string name="timeline_delete_storyboard_track">分镜文字将保留为只读参考</string>
+    <string name="timeline_delete_key_message">要删除“%1$s”中第 %2$d 帧的关键帧吗？会影响整段曝光，图层保留</string>
+    <string name="timeline_clear_cel_message">要清空“%1$s”在第 %2$d 帧的画面吗？保留图层和原有时序</string>
+    <string name="timeline_storyboard_auxiliary">落笔会保留现有画面并隔离当前镜头，手动建帧时也生效</string>
+</resources>

@@ -33,7 +33,11 @@ internal fun StudioDocument.canEdit(index: Int): Boolean {
 /** Only a drawing attempt should show a notice. Selecting, measuring and sampling remain available. */
 fun StudioState.canDraw(erase: Boolean = false, tool: StudioTool? = null): Boolean {
     val layer = document.current ?: return false
-    if (animation.manualKeyframes && !layer.node.maskSelected && animation.beforeFirstKey(document)) {
+    // Storyboard support layers isolate the shot on the first dab, even with manual keyframes.
+    val timeline = animation.timeline
+    val manual = timeline?.hasStoryboardBinding(document.active) == true ||
+        (animation.manualKeyframes && timeline?.usesStoryboardCel(document.active) != true)
+    if (manual && !layer.node.maskSelected && animation.beforeFirstKey(document)) {
         actions.show(Res.string.timeline_before_first, Res.drawable.ic_clock)
         return false
     }

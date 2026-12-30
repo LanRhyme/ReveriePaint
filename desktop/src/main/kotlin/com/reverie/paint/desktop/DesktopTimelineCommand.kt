@@ -38,6 +38,14 @@ internal class DesktopTimelineCommand(input: TimelineEdit, private val source: S
                 revision, edit.layerId, edit.action.code, edit.times.toIntArray(), edit.value,
             )
             is TimelineEdit.Cycles -> Core.setTimelineCycles(revision, edit.cycles)
+            is TimelineEdit.Caption -> Core.editCaption(revision, edit.index, edit.text)
+            is TimelineEdit.SplitCaption -> Core.editCaption(revision, edit.index, edit.left, edit.right)
+            is TimelineEdit.RemoveCaption -> Core.removeCaption(revision, edit.index)
+            TimelineEdit.ClearStoryboard -> Core.clearStoryboard(revision)
+            is TimelineEdit.DeleteTrack -> {
+                val index = document.layers.indexOfFirst { it.id == edit.layerId }
+                index >= 0 && Core.info().revision == revision && Core.removeLayer(index)
+            }
             is TimelineEdit.StaticLayer -> Core.setTimelineStatic(
                 revision, edit.layerId, edit.foreground, edit.enabled,
             )

@@ -32,7 +32,10 @@ internal fun AnimateLayerButton(state: StudioState) {
     }
     val enabled = state.timelineReady() && tools.enable() != null
     Row(verticalAlignment = Alignment.CenterVertically) {
-        if (tools.timeline == null) TimelineMediaButton(state, tools)
+        if (tools.timeline == null) {
+            TimelineMediaButton(state, tools)
+            StoryboardButton(state)
+        }
         val hint = if (enabled) Res.string.timeline_enable_hint else Res.string.timeline_select_paint
         RevoTooltip(stringResource(hint)) {
             RevoTextButton({ tools.dispatch(state, tools.enable()) }, primary = true, enabled = enabled) {
@@ -56,12 +59,15 @@ internal fun StudioTimelineEditor(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val baseWidth = if (state.animation.onOnionChange == null) 712.dp else 780.dp
         val mediaWidth = if (state.animation.onImportMedia == null) 0.dp else 32.dp
-        val narrow = maxWidth < baseWidth + mediaWidth
+        val showImport = state.animation.onImportStoryboard != null && timeline.storyboard == null
+        val narrow = maxWidth < baseWidth + mediaWidth + (if (showImport) 32.dp else 0.dp)
         // Even a collapsed dock must leave one complete track and its controls reachable.
-        val minimum = if (narrow) 186.dp else 150.dp
+        val captionHeight = if (timeline.storyboard == null) 0.dp else 32.dp
+        val minimum = (if (narrow) 186.dp else 150.dp) + captionHeight
         val height = if (maxHeight == Dp.Infinity) 220.dp else maxOf(minimum, maxHeight)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Column(Modifier.fillMaxWidth().height(height).padding(horizontal = 6.dp, vertical = 3.dp)) {
+                if (timeline.storyboard != null) StoryboardReferenceBar(state, timeline)
                 TimelineGrid(state, timeline, tools, onLayer, Modifier.fillMaxWidth().weight(1f))
                 Row(
                     Modifier.fillMaxWidth().then(
@@ -75,6 +81,7 @@ internal fun StudioTimelineEditor(
                         TimelineOnionActions(state, execute)
                     }
                     TimelineMediaButton(state, tools)
+                    if (showImport) StoryboardButton(state)
                     ActionIcon(
                         Icons.Rounded.IosShare, stringResource(Res.string.timeline_export),
                         state.available(Command.Animation),
@@ -209,14 +216,17 @@ private fun KeyframePreference(state: StudioState) {
 private fun TimelineStatus(state: StudioState, timeline: RasterTimeline, tools: TimelineTools) {
     val colors = RevoTheme.colors
     val key = tools.exposure
+    val auxiliary = timeline.usesStoryboardCel(state.document.active)
     val hint = when {
         tools.marker != null -> stringResource(Res.string.timeline_static_clear_hint)
         state.animation.selection.forTrack(tools) != null -> stringResource(Res.string.timeline_batch_hint)
         !tools.editable -> stringResource(Res.string.timeline_select_paint)
+        auxiliary -> stringResource(Res.string.timeline_storyboard_auxiliary)
         tools.track == null -> stringResource(
             if (tools.enable() == null) Res.string.timeline_limit else Res.string.timeline_enable_hint,
         )
-        !state.animation.manualKeyframes -> when {
+        tools.storyboardTrack -> stringResource(Res.string.storyboard_protected)
+        !state.animation.manualKeyframes && !timeline.hasStoryboardBinding(state.document.active) -> when {
             key?.time == timeline.current -> stringResource(Res.string.timeline_key, timeline.current + 1)
             tools.blank() == null -> stringResource(Res.string.timeline_limit)
             else -> stringResource(Res.string.timeline_auto_hint)
@@ -228,7 +238,9 @@ private fun TimelineStatus(state: StudioState, timeline: RasterTimeline, tools: 
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (tools.marker == null) KeyframePreference(state)
+        if (tools.marker == null && !auxiliary && !timeline.hasStoryboardBinding(state.document.active)) {
+            KeyframePreference(state)
+        }
         TimelineMarkerChips(state, tools)
         Text(stringResource(Res.string.flipbook_fps, timeline.fps), color = colors.accent, fontSize = 12.sp)
         Text(

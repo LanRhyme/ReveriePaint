@@ -80,7 +80,8 @@ internal fun StudioLayerPanel(
     val canInsert = !state.busy && doc.canInsertAt(active, above)
     val marked = state.markedLayerIds
     val batch = remember(doc.layers, marked) { doc.markedIndices(marked) }
-    var askBatch by remember(doc.layers) { mutableStateOf(false) }
+    val timeline = state.animation.timeline
+    var askBatch by remember(doc, timeline, batch) { mutableStateOf(false) }
     val batchTitle = stringResource(Res.string.layer_batch_delete)
     var page by remember(current.id) {
         mutableStateOf(if (closeQuickDetails == null) LayerPage.List else LayerPage.Details)
@@ -102,7 +103,14 @@ internal fun StudioLayerPanel(
     }
     var blendLayerId by remember(current.id) { mutableStateOf<Long?>(null) }
     var renameTarget by remember(doc.layers, active) { mutableStateOf<RenameTarget?>(null) }
-    var removeId by remember(doc.layers) { mutableStateOf<Long?>(null) }
+    var removeId by remember(doc, timeline) { mutableStateOf<Long?>(null) }
+    fun requestRemoval(index: Int) {
+        if (state.busy || doc !== state.document || timeline !== state.animation.timeline ||
+            !state.canRemoveLayer(index)
+        ) return
+        if (timeline != null && !state.deletesExposure(index)) state.confirmTrackDeletion(index)
+        else removeId = doc.layers[index].id
+    }
     var askRasterize by remember(doc.layers, active) { mutableStateOf(false) }
     fun canRasterizeCurrent(): Boolean {
         val latest = state.document
@@ -136,7 +144,6 @@ internal fun StudioLayerPanel(
             onDismissRequest = { askRasterize = false },
         )
     }
-    val deleteTitle = stringResource(Res.string.delete_layer)
     val renameTitle = stringResource(Res.string.rename_layer)
     renameTarget?.let { (renameIndex, mask) ->
         val target = doc.layers[renameIndex]
@@ -156,11 +163,14 @@ internal fun StudioLayerPanel(
     }
     if (askBatch && batch.isNotEmpty()) {
         RevoConfirmDialog(
-            batchTitle, batch.sortedDescending().joinToString("\n") { doc.layers[it].name },
-            deleteTitle, stringResource(Res.string.cancel),
+            batchTitle, state.trackDeletionMessage(batch),
+            stringResource(if (timeline == null) Res.string.delete_layer else Res.string.timeline_delete_tracks),
+            stringResource(Res.string.cancel),
             onConfirm = {
                 askBatch = false
-                if (!state.busy && state.document.layers == doc.layers && doc.canDeleteSelection(batch)) {
+                if (!state.busy && state.document === doc && timeline === state.animation.timeline &&
+                    state.markedLayerIds == marked && state.canDeleteBranches(batch)
+                ) {
                     onEdit(LayerEdit.Branches(active, batch.sorted(), NodeAction.DeleteBranches))
                 }
             }, onDismissRequest = { askBatch = false }, isDestructive = true,
@@ -168,11 +178,14 @@ internal fun StudioLayerPanel(
     }
     val removeIndex = removeId?.let { id -> doc.layers.indexOfFirst { it.id == id } } ?: -1
     if (removeIndex in doc.layers.indices) {
+        val label = stringResource(state.deleteLabel(removeIndex, Res.string.delete_layer))
         RevoConfirmDialog(
-            deleteTitle, doc.layers[removeIndex].name, deleteTitle, stringResource(Res.string.cancel),
+            label, state.layerDeletionMessage(removeIndex), label, stringResource(Res.string.cancel),
             onConfirm = {
                 removeId = null
-                if (!state.busy && doc.canDelete(removeIndex)) onEdit(LayerEdit.Remove(removeIndex))
+                if (!state.busy && state.document === doc && timeline === state.animation.timeline &&
+                    state.canRemoveLayer(removeIndex) && (timeline == null || state.deletesExposure(removeIndex))
+                ) onEdit(LayerEdit.Remove(removeIndex))
             }, onDismissRequest = { removeId = null }, isDestructive = true,
         )
     }
@@ -226,7 +239,7 @@ internal fun StudioLayerPanel(
                 page = LayerPage.List
             },
             { blendLayerId = null; page = LayerPage.Blend },
-            { renameTarget = RenameTarget(detailIndex, detail.node.maskSelected) }, { removeId = detail.id },
+            { renameTarget = RenameTarget(detailIndex, detail.node.maskSelected) }, { requestRemoval(detailIndex) },
             rasterize = { if (detailIndex == active) rasterize() },
         )
         return
@@ -252,7 +265,7 @@ internal fun StudioLayerPanel(
             more = {
                 LayerOptions(
                     state, active, above, canInsert,
-                    { renameTarget = RenameTarget(active, current.node.maskSelected) }, { removeId = current.id },
+                    { renameTarget = RenameTarget(active, current.node.maskSelected) }, { requestRemoval(active) },
                     onEdit, execute, batch, askBatch = { askBatch = true }, rasterize = ::rasterize,
                     openFilters = if (filter == null) null else ({ page = LayerPage.Filters }),
                 )
@@ -272,7 +285,7 @@ internal fun StudioLayerPanel(
                         active, if (state.layerHeaderInheritAlpha) LayerAlpha.Inherit else LayerAlpha.Clip,
                     ),
                     useInherit = state.layerHeaderInheritAlpha,
-                    canDeleteBatch = !state.busy && doc.canDeleteSelection(batch),
+                    canDeleteBatch = !state.busy && state.canDeleteBranches(batch),
                     merge = { execute(Command.MergeDown) },
                     maskAction = if (host) null else ({
                         PaintingLayerButton(
@@ -305,7 +318,8 @@ internal fun StudioLayerPanel(
                     StudioLayerSwipeRow(
                         state, index, swipe, batch, onEdit,
                         remove = {
-                            if (index in batch && batch.size > 1) askBatch = true else removeId = id
+                            if (index in batch && (batch.size > 1 || timeline != null)) askBatch = true
+                            else requestRemoval(index)
                         },
                     ) {
                         StudioLayerRow(
@@ -451,10 +465,11 @@ private fun LayerOptions(
                     }
                     RevoDropdownMenuItem(
                         stringResource(Res.string.layer_batch_delete),
-                        enabled = !state.busy && doc.canDeleteSelection(batch),
+                        enabled = !state.busy && state.canDeleteBranches(batch),
                         leadingIcon = { Icon(painterResource(Res.drawable.ic_trash), null, Modifier.size(18.dp)) },
                         onClick = { open = false; askBatch() },
                     )
+                    if (state.protectsLastTrack(batch)) LastTrackHint()
                     return@PaintingLayerMenu
                 }
                 if (state.savedSelections.items.any { it.hostId == layer.id }) {
@@ -491,10 +506,12 @@ private fun LayerOptions(
                     RevoDropdownMenuItem(stringResource(Res.string.rename_layer), onClick = { open = false; rename() })
                 }
                 RevoDropdownMenuItem(
-                    stringResource(Res.string.delete_layer), enabled = !state.busy && doc.canDelete(index),
+                    stringResource(state.deleteLabel(index, Res.string.delete_layer)),
+                    enabled = !state.busy && state.canRemoveLayer(index),
                     leadingIcon = { Icon(painterResource(Res.drawable.ic_trash), null, Modifier.size(18.dp)) },
                     onClick = { open = false; remove() },
                 )
+                if (!state.deletesExposure(index) && state.protectsLastTrack(setOf(index))) LastTrackHint()
                 RevoDropdownMenuItem(
                     stringResource(Res.string.layer_up), enabled = up != null,
                     onClick = { up?.let(::apply) },
@@ -879,7 +896,7 @@ private fun StudioLayerDetails(
             }
         }
         val toggleLock = { edit(LayerEdit.Lock(index, !layer.locked)) }
-        val canDelete = enabled && doc.canDelete(index)
+        val canDelete = enabled && state.canRemoveLayer(index)
         if (layer.node.group) {
             PaintingGroupOperations(
                 locked = layer.locked,
@@ -933,6 +950,7 @@ private fun StudioLayerDetails(
                 toggleAlpha = { edit(LayerEdit.AlphaLock(index, !layer.alphaLocked)) },
                 showAlpha = layer.supportsHostPixelActions,
                 showPixelActions = layer.supportsPixelActions,
+                deleteLabel = stringResource(state.deleteLabel(index, Res.string.layer_op_delete_layer)),
                 hierarchy = hierarchy,
                 selection = selection,
             )

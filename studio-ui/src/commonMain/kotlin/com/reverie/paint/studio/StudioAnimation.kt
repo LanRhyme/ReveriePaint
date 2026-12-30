@@ -14,12 +14,19 @@ import com.reverie.paint.model.CameraKey
 /** Zero-based document times. The host resolves stable layer IDs on the engine thread. */
 sealed interface TimelineEdit {
     data class Seek(val time: Int, val layerId: Long? = null) : TimelineEdit
+    /** Indices always address all stored cues, including hidden shots. */
+    data class Caption(val index: Int, val text: String) : TimelineEdit
+    data class SplitCaption(val index: Int, val left: String, val right: String) : TimelineEdit
+    data class RemoveCaption(val index: Int) : TimelineEdit
+    data object ClearStoryboard : TimelineEdit
     data class Key(
         val layerId: Long, val action: TimelineAction, val time: Int, val value: Int = 0,
     ) : TimelineEdit
     data class Settings(val fps: Int, val first: Int, val last: Int, val custom: Boolean) : TimelineEdit
     data class Cycles(val cycles: List<AnimationCycle>) : TimelineEdit
     data class Camera(val keys: List<CameraKey>) : TimelineEdit
+    /** Confirmed removal of a layer and all of its frames, including a group’s children. */
+    data class DeleteTrack(val layerId: Long) : TimelineEdit
     data class StaticLayer(val layerId: Long, val foreground: Boolean, val enabled: Boolean) : TimelineEdit
     data class Inbetween(
         val layerId: Long, val timeA: Int, val timeB: Int, val targetTime: Int = -1,
@@ -47,10 +54,12 @@ internal const val MAX_TIMELINE_KEYS = 4096
 
 @Stable
 class StudioAnimationState {
+    internal var pendingDeletion by mutableStateOf<TrackDeletion?>(null)
     private var snapshot by mutableStateOf<RasterTimeline?>(null)
     var timeline: RasterTimeline?
         get() = snapshot
         set(value) {
+            if (snapshot !== value) pendingDeletion = null
             if (value == null) {
                 mode = AnimationPlaybackMode.LOOP
                 cameraEnabled = true
@@ -60,6 +69,8 @@ class StudioAnimationState {
         }
     var onEdit by mutableStateOf<((TimelineEdit) -> Unit)?>(null)
     var onImportMedia by mutableStateOf<((layerId: Long, time: Int, fps: Int) -> Unit)?>(null)
+    var onImportStoryboard by mutableStateOf<((text: String?, name: String) -> Unit)?>(null)
+    var onExportStoryboard by mutableStateOf<((cells: Int) -> Unit)?>(null)
     var mode by mutableStateOf(AnimationPlaybackMode.LOOP)
     // Temporary preview and export override. Camera keys remain in the project when this is off.
     var cameraEnabled by mutableStateOf(true)
@@ -67,7 +78,10 @@ class StudioAnimationState {
     internal val selection = TimelineSelectionState()
 
     /** Layer IDs can repeat across projects. Never carry a selection into a replacement document. */
-    fun clearSelection() = selection.exit()
+    fun clearSelection() {
+        pendingDeletion = null
+        selection.exit()
+    }
 
     /** Called by the host only after the edited track has been published. */
     fun batchApplied(edit: TimelineEdit.Batch) {
@@ -144,13 +158,14 @@ private fun RasterTrack.vacantAtOrAfter(time: Int): Int? {
 internal class TimelineTools(val document: StudioDocument, val timeline: RasterTimeline?) {
     val layer = document.current
     val marker = timeline?.markerAt(document.active)
+    val storyboardTrack = timeline?.protectsStoryboard(document.active) == true
     // Keep any underlying key in the snapshot for save and clear, out of reach of per-frame actions.
     val track = timeline?.tracks?.firstOrNull { it.layer == document.active }?.takeIf { marker == null }
     private val time = timeline?.current ?: 0
     val exposure = track?.frameAt(time)
     val editable = marker == null && layer != null && layer.node.paint && layer.supportsPixelActions &&
         document.canEdit(document.active)
-    private val room = (timeline?.tracks?.sumOf { it.frames.size } ?: 0) < MAX_TIMELINE_KEYS
+    private val room = !storyboardTrack && (timeline?.tracks?.sumOf { it.frames.size } ?: 0) < MAX_TIMELINE_KEYS
     val insertion = track?.vacantAtOrAfter(time)
     val canCopy get() = editable && room && exposure != null
 
@@ -193,12 +208,14 @@ internal class TimelineTools(val document: StudioDocument, val timeline: RasterT
         else key(TimelineAction.Copy, exposure.time, insertion)
     }
 
-    fun remove() = exposure?.takeIf { (track?.frames?.size ?: 0) > 1 }?.let { key(TimelineAction.Remove, it.time) }
+    fun remove() = exposure?.takeIf { !storyboardTrack && (track?.frames?.size ?: 0) > 1 }
+        ?.let { key(TimelineAction.Remove, it.time) }
 
     fun transfer(time: Int?, copy: Boolean): TimelineEdit.Key? {
         if (time == null || time !in 0..MAX_TIMELINE_TIME || exposure == null || track == null ||
             track.frameAt(time)?.time == time || (copy && !room) || !fitsRange(time, moving = !copy)
         ) return null
+        if (storyboardTrack && !track.keepsShotOrder(exposure.time, time)) return null
         return key(if (copy) TimelineAction.Copy else TimelineAction.Move, exposure.time, time)
     }
 
@@ -220,6 +237,8 @@ internal class TimelineTools(val document: StudioDocument, val timeline: RasterT
         if (edit == null || document !== state.document || timeline !== state.animation.timeline ||
             !state.timelineReady()
         ) return false
+        // The track confirmation owns the only destructive branch dispatch.
+        if (edit is TimelineEdit.DeleteTrack) return false
         if (edit is TimelineEdit.StaticLayer && !acceptsMarker(edit)) return false
         val submit = state.animation.onEdit ?: return false
         submit(edit)

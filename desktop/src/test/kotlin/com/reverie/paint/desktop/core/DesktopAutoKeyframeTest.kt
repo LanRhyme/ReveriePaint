@@ -302,12 +302,21 @@ class DesktopAutoKeyframeTest {
         val mask = IntArray(count).also { assertTrue(Core.readLayer(0, it, mask = true)) }
         assertEquals(0xff000000.toInt(), mask[8 * width + 6])
         assertEquals(-1, mask.last())
+        assertEquals(source, timeline())
         assertTrue(Core.addLayer("Static"))
+        val layerId = Core.info().layers[1].id
+        assertTrue(Core.setTimelineStatic(Core.info().revision, layerId, foreground = true, enabled = true))
+        val marked = source.copy(
+            tracks = listOf(track, RasterTrack(1, listOf(RasterKeyframe(5)))), foregroundLayer = 1,
+        )
+        assertEquals(marked, timeline())
+        assertTrue(Core.seekTimeline(8))
         assertTrue(dab())
         assertTrue(Core.endStroke())
-        assertEquals(source, timeline())
+        assertEquals(marked.copy(current = 8), timeline())
         assertContentEquals(held, key(2))
-        assertTrue(Core.seekTimeline(8))
+        assertContentEquals(later, key(8))
+        assertTrue(Core.seekTimeline(5))
         assertEquals(blue, Core.pick(6, 8))
     }
 

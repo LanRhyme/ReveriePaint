@@ -3,6 +3,8 @@ package com.reverie.paint.document
 
 import com.reverie.paint.model.AnimationCycle
 import com.reverie.paint.model.CameraKey
+import com.reverie.paint.model.SrtCue
+import com.reverie.paint.model.SrtStoryboard
 import java.nio.file.Files
 import java.util.zip.ZipOutputStream
 import kotlin.test.*
@@ -174,6 +176,111 @@ class RevpTimelineArchiveTest {
         assertFailsWith<ProjectFormatException> { load(meta, emptyList(), markers = marker) }
         meta.remove("animation")
         assertFailsWith<ProjectFormatException> { load(meta, emptyList(), markers = marker) }
+    }
+
+    private val script = "storyboard.srt"
+    private val captions = listOf(SrtCue(1000, 1500, "Before\ncut"), SrtCue(3000, 3250, "After"))
+    private val scriptFiles = mapOf(
+        "$script.track" to "3", "$script.frames" to "0,4", "$script.layout" to "single-frame",
+        "$script.fps" to "24", script to SrtStoryboard.encode(captions).decodeToString(),
+    )
+
+    private fun readScript(files: Map<String, String>, namedTracks: Int = 0): RasterTimeline {
+        val meta = withAssets(*files.keys.toTypedArray())
+        var xml = tree
+        repeat(namedTracks) { index ->
+            val name = if (index == 0) "SRT storyboard 1" else "SRT 分镜"
+            meta.row(index + 3).put("name", name)
+            xml = xml.replaceFirst("name=\"Ink\"", "name=\"$name\"")
+        }
+        return assertNotNull(load(meta, xml = xml, markers = files).timeline)
+    }
+
+    @Test fun scriptUsesPhysicalTrackEvenWithNestedMasksAndHiddenNamesakes() {
+        val original = assertNotNull(load().timeline)
+        val timeline = readScript(scriptFiles)
+        val board = RasterStoryboard(captions, listOf(0, 4), 24, 1, true)
+        assertEquals(original.copy(storyboard = board), timeline)
+        assertEquals(listOf(4, 5), board.shots(timeline).map { it.endExclusive })
+        val hidden = readScript(scriptFiles + ("$script.track" to "4"))
+        val moved = assertNotNull(hidden.storyboard)
+        assertEquals(board.copy(layer = 3, frames = listOf(2, 6)), moved)
+        assertEquals(listOf(6, 9), moved.shots(hidden).map { it.endExclusive })
+        codec.open(file).use { zip ->
+            assertFailsWith<ProjectFormatException> { codec.readManifest(zip, RasterFormat.REVP) }
+        }
+    }
+
+    @Test fun legacyScriptCanOmitBindingsButNeverGuessesBetweenMatchingTracks() {
+        val files = scriptFiles - "$script.track" - "$script.frames" - "$script.fps"
+        for (count in 0..2) {
+            val timeline = readScript(files, count)
+            val board = assertNotNull(timeline.storyboard)
+            assertEquals(12, board.fps)
+            assertEquals(captions, board.cues)
+            if (count == 1) {
+                assertEquals(1, board.layer)
+                assertEquals(listOf(0, 4), board.frames)
+            } else {
+                assertNull(board.layer)
+                assertTrue(board.frames.isEmpty() && board.shots(timeline).isEmpty())
+            }
+        }
+        val old = readScript(files - "$script.layout")
+        val timed = assertNotNull(old.storyboard)
+        assertFalse(timed.singleFrame)
+        assertNull(timed.layer)
+        assertEquals(listOf(12, 36), timed.shots(old).map { it.start })
+    }
+
+    @Test fun staleTrackDoesNotBindAnotherLayerOrLoseHiddenCaptionText() {
+        for (row in listOf("-1", "0", "1", "2", "99")) {
+            val files = scriptFiles + mapOf("$script.track" to row, "$script.frames" to "0,-1")
+            val timeline = readScript(files, namedTracks = 1)
+            val board = assertNotNull(timeline.storyboard)
+            assertNull(board.layer)
+            assertEquals(captions, board.cues)
+            assertEquals(listOf(0, -1), board.frames)
+            assertEquals(listOf(0), board.visibleIndices)
+            assertTrue(board.shots(timeline).isEmpty())
+        }
+    }
+
+    @Test fun rejectOrphanDuplicatedMissingAndUndeclaredScriptResources() {
+        for (suffix in listOf("fps", "frames", "layout", "track")) {
+            val key = "$script.$suffix"
+            assertFailsWith<ProjectFormatException> { readScript(mapOf(key to scriptFiles.getValue(key))) }
+            assertFailsWith<ProjectFormatException> {
+                load(withAssets(*scriptFiles.keys.toTypedArray()), markers = scriptFiles - key)
+            }
+            assertFailsWith<ProjectFormatException> {
+                load(withAssets(script), markers = scriptFiles.filterKeys { it == script || it == key })
+            }
+        }
+        assertFailsWith<ProjectFormatException> { load(withAssets(script, script), markers = scriptFiles) }
+        assertFailsWith<ProjectFormatException> { readScript(scriptFiles + ("$script.future" to "data")) }
+        assertFailsWith<ProjectFormatException> { readScript(scriptFiles - "$script.layout") }
+    }
+
+    @Test fun rejectMalformedScriptRowsBeforeAnyCaptionCanBeReassigned() {
+        for (value in listOf("0,,4", "0,4,", "0", "4,0", "0,0", "0,-2", "0,04", "0,+4", "0,1000001")) {
+            assertFailsWith<ProjectFormatException>(value) { readScript(scriptFiles + ("$script.frames" to value)) }
+        }
+        for ((key, value) in listOf(
+            script to "plain text", script to SrtStoryboard.encode(captions.reversed()).decodeToString(),
+            "$script.layout" to "other", "$script.track" to "-2", "$script.track" to "03",
+            "$script.fps" to "0", "$script.fps" to "241", "$script.fps" to "12\n",
+        )) {
+            assertFailsWith<ProjectFormatException>(value) { readScript(scriptFiles + (key to value)) }
+        }
+        val count = SrtStoryboard.MAX_CUES + 1
+        for ((key, value) in listOf(
+            script to "x".repeat(SrtStoryboard.MAX_BYTES + 1),
+            "$script.frames" to List(count) { "-1" }.joinToString(","),
+        )) {
+            val error = assertFailsWith<ProjectFormatException> { readScript(scriptFiles + (key to value)) }
+            assertEquals(ProjectIssue.LIMIT, error.issue)
+        }
     }
 
     private fun withCamera() = withAssets("camera")

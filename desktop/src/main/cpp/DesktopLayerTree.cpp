@@ -317,6 +317,7 @@ bool DesktopRaster::setTimelineStatic(int64_t revision, int64_t layerId, bool fo
     if (index < 0) return false;
     auto next = m_current;
     auto &settings = *next.animation;
+    if (enabled && m_current.storyboardShots(layerId)) return false;
     auto &marker = foreground ? settings.foregroundId : settings.backgroundId;
     auto &other = foreground ? settings.backgroundId : settings.foregroundId;
     if (enabled) {
@@ -768,6 +769,7 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
             inheritClipping(m_current, index, node);
         } else if (action == NodeAction::AddPaintAbove) {
             node.image = std::make_shared<Raster>(next.width, next.height);
+            next.initializeCel(node, false);
         } else if (action == NodeAction::AddFill || action == NodeAction::AddFillAbove) {
             node.kind = LayerKind::Fill;
             node.argument = Pixel(value);

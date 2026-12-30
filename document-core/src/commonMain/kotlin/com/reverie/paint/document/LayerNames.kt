@@ -34,3 +34,8 @@ fun nextLayerNumber(
 
 /** Pre-index Android text records used these two prefixes as a last resort. */
 fun isLegacyTextLayerName(name: String): Boolean = name.startsWith("文本") || name.startsWith("Text")
+
+/** Android's generated names before REVP recorded a storyboard track binding. */
+fun isLegacyStoryboardLayerName(name: String): Boolean =
+    name == "SRT 分镜" || name.startsWith("SRT 分镜 ") ||
+        name == "SRT storyboard" || name.startsWith("SRT storyboard ")

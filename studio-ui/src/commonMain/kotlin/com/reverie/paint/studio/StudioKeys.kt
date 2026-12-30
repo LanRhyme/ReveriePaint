@@ -169,6 +169,8 @@ internal fun StudioState.activate(action: StudioAction, execute: (Command) -> Un
                     val layer = document.current ?: return
                     val reason = when {
                         layer.isBackground -> Res.string.toast_layer_delete_background
+                        !layer.node.maskSelected && !deletesExposure(document.active) &&
+                            protectsLastTrack(setOf(document.active)) -> Res.string.timeline_keep_last_track
                         !document.unlocked(document.active) || layer.node.maskLocked -> Res.string.toast_layer_delete_locked
                         else -> Res.string.shortcut_unavailable
                     }

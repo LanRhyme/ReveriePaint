@@ -99,7 +99,7 @@ bool DesktopRaster::generateInbetween(int64_t revision, int64_t layerId, int tim
                                       int targetTime, float t, Pixel strokeColor)
 {
     const int index = timelinePaintLayer(revision, layerId);
-    if (index < 0 || timeA >= timeB || !std::isfinite(t) || t <= 0 || t >= 1) return false;
+    if (index < 0 || m_current.storyboardShots(layerId) || timeA >= timeB || !std::isfinite(t) || t <= 0 || t >= 1) return false;
     const auto &original = *m_current.layers[index].track;
     const auto *a = exactKey(original, timeA), *b = exactKey(original, timeB);
     if (!a || !b) return false;

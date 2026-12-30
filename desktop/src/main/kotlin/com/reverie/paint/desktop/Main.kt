@@ -80,6 +80,9 @@ fun main(args: Array<String>) {
                 stringResource(Res.string.recovery_label), stringResource(Res.string.reference_open),
                 stringResource(Res.string.layer_import), stringResource(Res.string.flipbook_export),
                 stringResource(Res.string.timeline_media_title),
+                stringResource(Res.string.storyboard_file_open), stringResource(Res.string.storyboard_file_save),
+                stringResource(Res.string.storyboard_file_name),
+                stringResource(Res.string.srt_pdf_page_title), stringResource(Res.string.srt_shot_header),
             )
         }
         DesktopBrushTranslations(state)

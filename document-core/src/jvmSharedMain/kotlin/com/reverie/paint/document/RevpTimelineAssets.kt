@@ -5,6 +5,7 @@ import com.reverie.paint.model.AnimationCameraModel
 import com.reverie.paint.model.AnimationCycle
 import com.reverie.paint.model.AnimationCycleModel
 import com.reverie.paint.model.CameraKey
+import com.reverie.paint.model.SrtStoryboard
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import org.json.JSONObject
@@ -20,7 +21,12 @@ internal enum class RevpTimelineAsset(val key: String, val maxBytes: Int) {
     Camera(AnimationCameraModel.ASSET_NAME, CAMERA_RECORD_BYTES * AnimationCameraModel.MAX_KEYS),
     // Two seven-digit endpoints and two-digit plays, including delimiters: 1000000,1000000,99;
     Cycles(AnimationCycleModel.ASSET_NAME, 19 * AnimationCycleModel.MAX_CYCLES),
-    Foreground("reverie.anim.fg", 10);
+    Foreground("reverie.anim.fg", 10),
+    Script(SrtStoryboard.ASSET, SrtStoryboard.MAX_BYTES),
+    ScriptFps(SrtStoryboard.ASSET + ".fps", 3),
+    ScriptFrames(SrtStoryboard.ASSET + ".frames", 8 * SrtStoryboard.MAX_CUES),
+    ScriptLayout(SrtStoryboard.ASSET + ".layout", SINGLE_FRAME.length),
+    ScriptTrack(SrtStoryboard.ASSET + ".track", 10);
 
     val path = "assets/$key"
 }
@@ -28,29 +34,46 @@ internal enum class RevpTimelineAsset(val key: String, val maxBytes: Int) {
 internal class RevpTimelineAssets(
     val cycles: List<AnimationCycle> = emptyList(), val camera: List<CameraKey> = emptyList(),
     val backgroundRow: Int? = null, val foregroundRow: Int? = null,
+    val storyboard: RevpStoryboard? = null, val declared: Set<RevpTimelineAsset> = emptySet(),
 ) {
-    val empty get() = cycles.isEmpty() && camera.isEmpty() && backgroundRow == null && foregroundRow == null
+    val empty get() = declared.isEmpty()
 }
 
-/** Use one declaration for meta.json, the ZIP entries and the archive's path ownership check. */
+/** Use one declaration for meta.json and its ZIP entries, in Android's sorted resource order. */
 internal fun RasterTimeline.revpAssets() = buildList {
     if (backgroundLayer != null) add(RevpTimelineAsset.Background)
     if (camera.isNotEmpty()) add(RevpTimelineAsset.Camera)
     if (cycles.isNotEmpty()) add(RevpTimelineAsset.Cycles)
     if (foregroundLayer != null) add(RevpTimelineAsset.Foreground)
+    storyboard?.let { script ->
+        add(RevpTimelineAsset.Script)
+        add(RevpTimelineAsset.ScriptFps)
+        if (script.frames.isNotEmpty()) add(RevpTimelineAsset.ScriptFrames)
+        if (script.singleFrame) add(RevpTimelineAsset.ScriptLayout)
+        add(RevpTimelineAsset.ScriptTrack)
+    }
 }
 
 internal fun ZipOutputStream.writeRevpAssets(timeline: RasterTimeline, indices: IntArray) {
     for (asset in timeline.revpAssets()) {
-        val text = when (asset) {
-            RevpTimelineAsset.Background -> indices[checkNotNull(timeline.backgroundLayer)].toString()
-            RevpTimelineAsset.Camera -> AnimationCameraModel.encode(timeline.camera)
-            RevpTimelineAsset.Cycles -> AnimationCycleModel.encode(timeline.cycles)
-            RevpTimelineAsset.Foreground -> indices[checkNotNull(timeline.foregroundLayer)].toString()
+        val script = timeline.storyboard
+        val bytes = when (asset) {
+            RevpTimelineAsset.Background -> indices[checkNotNull(timeline.backgroundLayer)].decimalBytes()
+            RevpTimelineAsset.Camera -> AnimationCameraModel.encode(timeline.camera).encodeToByteArray()
+            RevpTimelineAsset.Cycles -> AnimationCycleModel.encode(timeline.cycles).encodeToByteArray()
+            RevpTimelineAsset.Foreground -> indices[checkNotNull(timeline.foregroundLayer)].decimalBytes()
+            RevpTimelineAsset.Script -> SrtStoryboard.encode(checkNotNull(script).cues)
+            RevpTimelineAsset.ScriptFps -> checkNotNull(script).fps.decimalBytes()
+            RevpTimelineAsset.ScriptFrames -> SrtStoryboard.encodeFrameTimes(checkNotNull(script).frames)
+            RevpTimelineAsset.ScriptLayout -> SINGLE_FRAME.encodeToByteArray()
+            // A missing track key invites Android to guess by name. -1 explicitly leaves it unbound.
+            RevpTimelineAsset.ScriptTrack -> (checkNotNull(script).layer?.let { indices[it] } ?: -1).decimalBytes()
         }
-        metadata(asset.path, text.encodeToByteArray(), asset.maxBytes)
+        metadata(asset.path, bytes, asset.maxBytes)
     }
 }
+
+private fun Int.decimalBytes() = toString().encodeToByteArray()
 
 internal fun JSONObject.readRevpAssets(zip: ZipFile, allowAnimation: Boolean): RevpTimelineAssets {
     if (!has("assets")) return RevpTimelineAssets()
@@ -63,31 +86,26 @@ internal fun JSONObject.readRevpAssets(zip: ZipFile, allowAnimation: Boolean): R
         val asset = RevpTimelineAsset.entries.firstOrNull { it.key == name } ?: fail(ProjectIssue.FEATURES)
         valid(declared.add(asset))
     }
-    var cycles = emptyList<AnimationCycle>()
-    var camera = emptyList<CameraKey>()
-    var backgroundRow: Int? = null
-    var foregroundRow: Int? = null
-    for (asset in declared) {
-        // The grammars are ASCII. A replacement character from malformed UTF-8 fails validation.
-        val text = zip.readEntry(asset.path, asset.maxBytes).decodeToString()
-        when (asset) {
-            RevpTimelineAsset.Background -> backgroundRow = markerRow(text)
-            RevpTimelineAsset.Foreground -> foregroundRow = markerRow(text)
-            RevpTimelineAsset.Camera -> camera = readCamera(text)
-            RevpTimelineAsset.Cycles -> {
-                if (text.count { it == ';' } >= AnimationCycleModel.MAX_CYCLES) fail(ProjectIssue.LIMIT)
-                cycles = AnimationCycleModel.decode(text)
-                valid(cycles.isNotEmpty() && AnimationCycleModel.encode(cycles) == text)
-            }
+    val data = declared.associateWith { zip.readEntry(it.path, it.maxBytes) }
+    // Numeric assets are ASCII. A replacement character from malformed UTF-8 fails validation.
+    fun text(asset: RevpTimelineAsset) = data[asset]?.decodeToString()
+    val cycles = text(RevpTimelineAsset.Cycles)?.let { value ->
+        if (value.count { it == ';' } >= AnimationCycleModel.MAX_CYCLES) fail(ProjectIssue.LIMIT)
+        AnimationCycleModel.decode(value).also {
+            valid(it.isNotEmpty() && AnimationCycleModel.encode(it) == value)
         }
-    }
-    return RevpTimelineAssets(cycles, camera, backgroundRow, foregroundRow)
+    }.orEmpty()
+    return RevpTimelineAssets(
+        cycles, text(RevpTimelineAsset.Camera)?.let(::readCamera).orEmpty(),
+        text(RevpTimelineAsset.Background)?.assetInt(), text(RevpTimelineAsset.Foreground)?.assetInt(),
+        data.readStoryboard(), declared,
+    )
 }
 
-private fun markerRow(text: String): Int {
-    val row = text.toIntOrNull() ?: fail(ProjectIssue.DAMAGED)
-    valid(row >= 0 && row.toString() == text)
-    return row
+internal fun String.assetInt(minimum: Int = 0): Int {
+    val value = toIntOrNull() ?: fail(ProjectIssue.DAMAGED)
+    valid(value >= minimum && value.toString() == this)
+    return value
 }
 
 // Android and the desktop JVM can choose different shortest representations for the same Float.

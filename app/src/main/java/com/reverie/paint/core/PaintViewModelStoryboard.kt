@@ -18,6 +18,7 @@ import com.reverie.paint.R
 import com.reverie.paint.model.AnimationAudioClips
 import com.reverie.paint.model.AnimationLayerOps
 import com.reverie.paint.model.StoryboardFrame
+import com.reverie.paint.document.isLegacyStoryboardLayerName
 import com.reverie.paint.model.SrtCue
 import com.reverie.paint.model.SrtImportException
 import com.reverie.paint.model.SrtStoryboard
@@ -338,9 +339,7 @@ internal fun PaintViewModel.syncStoryboardFromNative() {
             -1
         } else {
             savedIndex ?: (1 until layerCount).lastOrNull {
-                val name = ReverieCoreBridge.layerName(it)
-                name == "SRT 分镜" || name.startsWith("SRT 分镜 ") ||
-                    name == "SRT storyboard" || name.startsWith("SRT storyboard ")
+                isLegacyStoryboardLayerName(ReverieCoreBridge.layerName(it))
             } ?: -1
         }
         // 存盘的是索引而不是稳定 ID, 换文档后可能落到别的图层上。只有同时满足范围、

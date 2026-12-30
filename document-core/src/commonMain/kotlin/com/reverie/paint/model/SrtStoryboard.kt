@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
-import java.nio.ByteBuffer
-import java.nio.charset.CodingErrorAction
+internal expect fun decodeSrtText(bytes: ByteArray): String
+internal expect fun srtTimestamp(ms: Long): String
 
 /** Original timestamps are kept independently of the document's integer frame grid. */
 data class SrtCue(val startMs: Long, val endMs: Long, val text: String)
@@ -25,16 +25,7 @@ object SrtStoryboard {
 
     fun decode(bytes: ByteArray): String {
         if (bytes.size > MAX_BYTES) fail(SrtImportException.Reason.TOO_LARGE)
-        val utf16 = bytes.size >= 2 &&
-            ((bytes[0] == 0xff.toByte() && bytes[1] == 0xfe.toByte()) ||
-                (bytes[0] == 0xfe.toByte() && bytes[1] == 0xff.toByte()))
-        return try {
-            val charset = if (utf16) Charsets.UTF_16 else Charsets.UTF_8
-            charset.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
-        } catch (_: java.nio.charset.CharacterCodingException) {
-            fail(SrtImportException.Reason.INVALID)
-        }
+        return decodeSrtText(bytes)
     }
 
     fun parse(text: String): List<SrtCue> = parseInternal(text, allowEmptyCaptions = false)
@@ -42,14 +33,38 @@ object SrtStoryboard {
     /** Project-owned storyboard assets may contain a blank cue while the user is splitting text. */
     fun parseStored(text: String): List<SrtCue> = parseInternal(text, allowEmptyCaptions = true)
 
-    private fun parseInternal(text: String, allowEmptyCaptions: Boolean): List<SrtCue> {
-        if (text.toByteArray(Charsets.UTF_8).size > MAX_BYTES) fail(SrtImportException.Reason.TOO_LARGE)
+    private fun checkLength(text: String) {
+        if (text.length > MAX_BYTES || text.encodeToByteArray().size > MAX_BYTES) {
+            fail(SrtImportException.Reason.TOO_LARGE)
+        }
+    }
+
+    /** Sorting captions alone would invalidate a separate index-to-frame table in the archive. */
+    internal fun parseMapped(text: String): List<SrtCue> =
+        parseInternal(text, allowEmptyCaptions = true, sort = false)
+
+    private fun parseInternal(text: String, allowEmptyCaptions: Boolean, sort: Boolean = true): List<SrtCue> {
+        checkLength(text)
         val normalized = text.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n').trim()
         if (normalized.isEmpty()) fail(SrtImportException.Reason.INVALID)
-        val blocks = normalized.split(Regex("\n(?:[ \\t]*\n)+"))
-        if (blocks.size > MAX_CUES) fail(SrtImportException.Reason.TOO_LARGE)
-        val cues = blocks.map { block ->
-            val lines = block.trim().lines()
+        // A long run of blank lines can overflow the JVM regexp stack with nested quantifiers.
+        val blocks = ArrayList<String>()
+        val block = StringBuilder()
+        fun finishBlock() {
+            if (block.isEmpty()) return
+            if (blocks.size == MAX_CUES) fail(SrtImportException.Reason.TOO_LARGE)
+            blocks += block.toString()
+            block.clear()
+        }
+        for (line in normalized.lineSequence()) {
+            if (line.all { it == ' ' || it == '\t' }) finishBlock() else {
+                if (block.isNotEmpty()) block.append('\n')
+                block.append(line)
+            }
+        }
+        finishBlock()
+        val cues = blocks.map { value ->
+            val lines = value.trim().split('\n', limit = 3)
             val timeIndex = if (lines.first().trim().all { it.isDigit() }) 1 else 0
             val match = lines.getOrNull(timeIndex)?.trim()?.let(timing::matchEntire)
                 ?: fail(SrtImportException.Reason.INVALID)
@@ -67,7 +82,7 @@ object SrtStoryboard {
                 fail(SrtImportException.Reason.INVALID)
             }
             SrtCue(start, end, caption)
-        }.sortedBy { it.startMs }
+        }.let { parsed -> if (sort) parsed.sortedBy { it.startMs } else parsed }
         if (cues.zipWithNext().any { (a, b) -> a.endMs > b.startMs }) {
             fail(SrtImportException.Reason.OVERLAP)
         }
@@ -76,19 +91,21 @@ object SrtStoryboard {
 
     /** SRT is recognized by its timing delimiter; otherwise each non-empty text line is one shot. */
     fun parseImport(text: String): List<SrtCue> {
+        if (text.length > MAX_BYTES) fail(SrtImportException.Reason.TOO_LARGE)
         val normalized = text.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n')
         return if (normalized.contains("-->")) parse(normalized) else parsePlainText(normalized)
     }
 
     /** Plain text import: each non-empty line becomes one one-frame caption. */
     fun parsePlainText(text: String): List<SrtCue> {
-        if (text.toByteArray(Charsets.UTF_8).size > MAX_BYTES) fail(SrtImportException.Reason.TOO_LARGE)
+        checkLength(text)
         val lines = text.removePrefix("\uFEFF")
             .replace("\r\n", "\n")
             .replace('\r', '\n')
             .lineSequence()
             .map(String::trim)
             .filter(String::isNotEmpty)
+            .take(MAX_CUES + 1)
             .toList()
         if (lines.isEmpty()) fail(SrtImportException.Reason.INVALID)
         if (lines.size > MAX_CUES) fail(SrtImportException.Reason.TOO_LARGE)
@@ -264,18 +281,15 @@ object SrtStoryboard {
         }
     }
 
-    fun timestamp(ms: Long): String = java.lang.String.format(
-        java.util.Locale.ROOT, "%02d:%02d:%02d,%03d",
-        ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000,
-    )
+    fun timestamp(ms: Long): String = srtTimestamp(ms)
 
     fun encode(cues: List<SrtCue>): ByteArray = cues.mapIndexed { index, cue ->
         "${index + 1}\n${timestamp(cue.startMs)} --> ${timestamp(cue.endMs)}\n${cue.text}"
-    }.joinToString("\n\n").toByteArray(Charsets.UTF_8)
+    }.joinToString("\n\n").encodeToByteArray()
 
     /** Stable cue -> keyframe-time mapping for single-frame storyboard mode. */
     fun encodeFrameTimes(times: List<Int>): ByteArray =
-        times.joinToString(",").toByteArray(Charsets.UTF_8)
+        times.joinToString(",").encodeToByteArray()
 
     fun decodeFrameTimes(bytes: ByteArray?): List<Int> {
         if (bytes == null || bytes.isEmpty()) return emptyList()

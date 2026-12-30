@@ -254,6 +254,9 @@ private fun PlaybackDialog(
                 Modifier.fillMaxWidth().height(frameHeight).background(colors.bg),
                 contentAlignment = Alignment.Center, content = frame,
             )
+            if (playback != null && playback.timeline.storyboard != null) {
+                StoryboardSubtitle(playback.timeline, playback.time)
+            }
             PlaybackControls(cursor, options.mode, playback)
             Row(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),

@@ -12,7 +12,8 @@ int DesktopRaster::beginTimelineMedia(int64_t revision, int64_t layerId, int sta
         start != (doc.animation ? doc.playhead() : 0) || fps != (doc.animation ? doc.animation->fps : 12)) return -1;
     const auto &layer = doc.layers[doc.active];
     if (layer.id != layerId || !layer.animatable() || layer.maskSelected || layer.alphaLocked ||
-        !doc.unlocked(doc.active, true) || doc.timelineStatic(layerId)) return -1;
+        !doc.unlocked(doc.active, true) || doc.timelineStatic(layerId) ||
+        doc.storyboardShots(layerId)) return -1;
 
     auto track = layer.track ? std::make_shared<RasterTrack>(*layer.track) : std::make_shared<RasterTrack>();
     // Importing to a static layer later than frame 0 must retain its drawing before the first imported image.

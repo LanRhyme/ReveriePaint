@@ -640,7 +640,7 @@ bool DesktopRaster::prepareTextPreview(Document &next, int64_t revision, int64_t
 }
 
 void DesktopRaster::insertLayer(std::u16string name, std::shared_ptr<Raster> image, bool clearSelection,
-                                std::shared_ptr<Raster> afterCut, TextJson textJson)
+                                std::shared_ptr<Raster> afterCut, TextJson textJson, NewCel cel)
 {
     auto next = m_current;
     size_t cost = 0;
@@ -649,6 +649,7 @@ void DesktopRaster::insertLayer(std::u16string name, std::shared_ptr<Raster> ima
     }
     if (clearSelection) next.selection = {};
     insertPaintPlane(next, m_nextId, std::move(name), std::move(image), std::move(textJson));
+    if (cel != NewCel::None) next.initializeCel(next.layers[next.active], cel == NewCel::Imported);
     commit(std::move(next), cost, clearSelection);
     ++m_nextId;
 }
@@ -656,7 +657,7 @@ void DesktopRaster::insertLayer(std::u16string name, std::shared_ptr<Raster> ima
 bool DesktopRaster::addLayer(std::u16string name)
 {
     if (!canInsertLayer() || name.size() > MaxNameLength) return false;
-    insertLayer(std::move(name), std::make_shared<Raster>(m_current.width, m_current.height), false);
+    insertLayer(std::move(name), std::make_shared<Raster>(m_current.width, m_current.height), false, {}, {}, NewCel::Blank);
     return true;
 }
 
@@ -717,7 +718,7 @@ bool DesktopRaster::importLayer(std::u16string name, int width, int height, int 
     if (!canInsertLayer() || name.size() > MaxNameLength) return false;
     auto image = positionedImage(width, height, x, y, read);
     if (!image) return false;
-    insertLayer(std::move(name), std::move(image), true);
+    insertLayer(std::move(name), std::move(image), true, {}, {}, NewCel::Imported);
     return true;
 }
 
@@ -976,7 +977,9 @@ void DesktopRaster::refresh(const Document &source, const FrameView &view)
     const auto &doc = m_solo ? *m_solo : source;
     const bool stack = view.active < 0 || view.soloStack() || view.timeline();
     std::optional<OnionView> onions;
-    if (view.timeline() && m_dirty.count) onions.emplace(doc, view, bool(m_autoBlank));
+    if (view.timeline() && m_dirty.count) {
+        onions.emplace(doc, view, m_autoBlank && m_autoBlank != doc.layers[doc.active].image);
+    }
     std::optional<Layer> maskPlane;
     if (view.background == FrameView::Mask) {
         // Treat mask pixels as a standalone plane so strokes follow the normal preview path.

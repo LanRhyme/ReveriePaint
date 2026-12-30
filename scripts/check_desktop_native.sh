@@ -52,6 +52,7 @@ def compare(label, expected, actual):
 types = {
     "Unit": ("void", "V"), "Boolean": ("jboolean", "Z"), "Int": ("jint", "I"),
     "Long": ("jlong", "J"), "Float": ("jfloat", "F"), "String": ("jstring", "Ljava/lang/String;"),
+    "String?": ("jstring", "Ljava/lang/String;"),
     "IntArray": ("jintArray", "[I"), "LongArray": ("jlongArray", "[J"),
     "FloatArray": ("jfloatArray", "[F"), "ByteArray": ("jbyteArray", "[B"),
     "Array<ByteArray>": ("jobjectArray", "[[B"), "Array<FloatArray?>?": ("jobjectArray", "[[F"),

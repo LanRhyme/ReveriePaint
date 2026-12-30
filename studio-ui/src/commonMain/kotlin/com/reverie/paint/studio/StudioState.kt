@@ -376,6 +376,7 @@ class StudioState {
         set(value) {
             if (markedLayerIds.isNotEmpty() && !snapshot.sameLayerMembership(value)) markedLayerIds = emptySet()
             if (snapshot !== value) {
+                animation.pendingDeletion = null
                 layerHit.dismiss()
                 canvasMenu.dismissAll()
             }
@@ -1028,7 +1029,11 @@ class StudioState {
             layerShortcutReady() && document.editable && document.current?.targetAlphaLocked == false
         Command.ResizeImage, Command.ResizeCanvas, Command.CanvasCW, Command.CanvasCCW, Command.Crop ->
             document.width > 0 && document.layers.none { it.node.hasText }
-        Command.DeleteLayer -> layerShortcutReady() && document.canDeleteCurrentTarget()
+        Command.DeleteLayer -> layerShortcutReady() && when {
+            animation.timeline == null || document.current?.node?.maskSelected == true ->
+                document.canDeleteCurrentTarget()
+            else -> canRemoveLayer(document.active)
+        }
         Command.Cut -> document.editable && document.current?.targetAlphaLocked == false
         Command.Tone -> document.editable
         Command.Paste -> document.current != null

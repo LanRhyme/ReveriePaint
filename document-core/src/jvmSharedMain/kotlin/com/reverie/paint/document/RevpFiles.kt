@@ -247,7 +247,12 @@ internal fun IntArray.revpHostPosition(row: Int): Int {
     return this[row]
 }
 
-internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean): RevpContents {
+/** Keep the actual declarations until path validation. A legacy script can lack optional sidecars. */
+internal class RevpArchive(
+    val project: RasterProject, val timeline: RasterTimeline?, val assets: Set<RevpTimelineAsset>,
+)
+
+internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean): RevpArchive {
     val text = zip.readEntry(RevpManifest.ENTRY).decodeToString(throwOnInvalidSequence = true)
     val manifest = RevpManifest(parseProjectJson(text))
     val meta = manifest.json
@@ -455,7 +460,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
     }
     val timeline = meta.readRevpTimeline(document, positions, allowAnimation, limits.maxLayers, desktopTimeline, assets)
     val result = if (meta.optString("appName") == "ReveriePaint") project.withoutTransformStashes(limits) else project
-    return RevpContents(result, timeline)
+    return RevpArchive(result, timeline, assets.declared)
 }
 
 private fun Boolean.bit() = if (this) 1 else 0

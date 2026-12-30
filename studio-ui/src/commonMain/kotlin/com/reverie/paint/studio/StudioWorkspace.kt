@@ -58,6 +58,7 @@ fun StudioWorkspace(
     onFrameDisplay: (FrameDisplay) -> Unit = { state.flipbook.display = it.normalized(state.document) },
     onGestureCommand: (Command) -> Unit = onCommand,
 ) {
+    TrackDeletionDialog(state)
     val panels = state.appearance.panels
     val base = LocalDensity.current
     val scaled = remember(base, panels.scale) { Density(base.density * panels.scale, base.fontScale) }

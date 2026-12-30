@@ -144,6 +144,25 @@ struct TimelineCameraKey {
 };
 using TimelineCamera = std::vector<TimelineCameraKey>;
 
+// The script shares storage across frame retiming, painting and history. The Kotlin
+// codec owns SRT syntax. Native code owns the layer binding and exposure mapping.
+constexpr int MaxStoryboardCues = 1000;
+constexpr int MaxStoryboardText = 1024 * 1024;
+enum class StoryboardAction { Clear, Import, Caption, Split, Remove };
+using StoryboardText = std::shared_ptr<const std::u16string>;
+struct TimelineStoryboard {
+    StoryboardText script;
+    int64_t scriptRevision = 0;
+    int count = 0;
+    int fps = 0;
+    bool single = false;
+    std::vector<int> times;
+    // Older millisecond SRT projects use a fixed frame grid, independent of the drawing keys.
+    std::vector<int> legacyRanges;
+    bool valid() const;
+    bool exact(const RasterTrack &track) const;
+};
+
 struct AnimationSettings {
     int fps = 12;
     int first = 0;
@@ -155,6 +174,8 @@ struct AnimationSettings {
     std::shared_ptr<const TimelineCamera> camera = {};
     // Markers follow the live node through moves, history and insertions, never its row number.
     int64_t backgroundId = 0, foregroundId = 0;
+    std::shared_ptr<const TimelineStoryboard> storyboard = {};
+    int64_t storyboardId = 0;
     bool marked(int64_t id) const { return id && (id == backgroundId || id == foregroundId); }
     const TimelineCamera &cameraKeys() const {
         static const TimelineCamera empty;
@@ -301,6 +322,12 @@ struct Document {
     const RasterKey *exposureAt(const Layer &layer, int time) const;
     int storedPlaneCount() const;
     bool fitsCanvas(int w, int h, int addedPlanes = 0) const;
+    bool storyboardTrack(int64_t id) const { return id && animation && animation->storyboardId == id; }
+    bool storyboardShots(int64_t id) const { return storyboardTrack(id) && animation->storyboard->single; }
+    bool retimeStoryboard(const Layer &before, const RasterTrack &after);
+    bool auxiliaryShot(const Layer &layer) const;
+    bool isolateShot(int index);
+    void initializeCel(Layer &layer, bool imported) const;
     bool updateTimelineRange();
     size_t timelineChangeCost(const Document &next) const;
     void bindExposures();
@@ -475,7 +502,8 @@ public:
     bool stageTimelineKey(int index, int time, int tag, int lastHold, bool onion,
                           std::shared_ptr<const Raster> image);
     bool installTimeline(int fps, int first, int last, int current, bool custom, TimelineCycles cycles,
-                         TimelineCamera camera, int background, int foreground);
+                         TimelineCamera camera, int background, int foreground,
+                         std::shared_ptr<TimelineStoryboard> storyboard, int storyboardRow);
     void releaseTimeline() { m_timeline.reset(); }
     bool seekTimeline(int time);
     // A tool preference, independent of the document and its undo history.
@@ -490,6 +518,9 @@ public:
     bool setTimelineCycles(int64_t revision, TimelineCycles cycles);
     bool setTimelineCamera(int64_t revision, TimelineCamera camera);
     bool setTimelineStatic(int64_t revision, int64_t layerId, bool foreground, bool enabled);
+    bool deleteExposure(int64_t revision, int64_t layerId);
+    bool editStoryboard(int64_t revision, StoryboardAction action, int index, StoryboardText script,
+                        int count, std::u16string name);
     int beginTimelineMedia(int64_t revision, int64_t layerId, int start, int fps);
     bool stageTimelineMedia(std::shared_ptr<const Raster> image);
     bool commitTimelineMedia(int count);
@@ -810,8 +841,9 @@ private:
     // Return the number of child planes, or -1 if the subtree could not be rendered.
     int renderGroupRows(int index, const std::function<void(int, const Pixel *)> &consume);
     bool flattenGroup(int index);
+    enum class NewCel { None, Blank, Imported };
     void insertLayer(std::u16string name, std::shared_ptr<Raster> image, bool clearSelection,
-                     std::shared_ptr<Raster> afterCut = {}, TextJson textJson = {});
+                     std::shared_ptr<Raster> afterCut = {}, TextJson textJson = {}, NewCel cel = NewCel::None);
     bool alphaLocked() const {
         const auto &layer = m_current.layers[m_current.active];
         return !layer.maskSelected && layer.alphaLocked;

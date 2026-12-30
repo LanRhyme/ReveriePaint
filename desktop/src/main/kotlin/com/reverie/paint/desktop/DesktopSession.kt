@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.reverie.paint.model.AutoSaveTrigger
+import com.reverie.paint.model.SrtImportException
 import com.reverie.paint.model.GradientHandleId
 import com.reverie.paint.model.SELECTION_FEATHER_PX
 import com.reverie.paint.model.SELECTION_STEP_PX
@@ -23,6 +24,8 @@ import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.OpenedDocument
 import com.reverie.paint.desktop.files.ProjectTimeline
 import com.reverie.paint.desktop.files.exportProjectTimeline
+import com.reverie.paint.desktop.files.exportStoryboardPdf
+import com.reverie.paint.desktop.files.readStoryboard
 import com.reverie.paint.desktop.files.previewProjectTimeline
 import com.reverie.paint.desktop.files.TimelineCancelled
 import com.reverie.paint.document.RasterTimeline
@@ -809,6 +812,14 @@ internal class DesktopSession(
 
     private fun fail(cause: Throwable, exclusive: Boolean) {
         val message = when (cause) {
+            is SrtImportException -> SessionError(
+                when (cause.reason) {
+                    SrtImportException.Reason.INVALID -> Res.string.srt_error_invalid
+                    SrtImportException.Reason.TOO_LARGE -> Res.string.srt_error_large
+                    SrtImportException.Reason.OVERLAP -> Res.string.srt_error_overlap
+                    SrtImportException.Reason.FRAME_COLLISION -> Res.string.srt_error_frames
+                },
+            )
             is LinkageError -> SessionError(Res.string.engine_failure, cause.cause ?: cause)
             is IOException -> SessionError(Res.string.file_error, cause)
             else -> SessionError(Res.string.engine_rejected, cause)
@@ -1066,7 +1077,8 @@ internal class DesktopSession(
         val doc = publishedDocument ?: return
         if (drawing || state.busy || state.transformSelectionPending || state.lasso.active) return
         val command = DesktopTimelineCommand(input, doc)
-        edit(command.exclusive, command.selecting, onAccepted = { command.applied(state) }) {
+        val failure = if (input is TimelineEdit.SplitCaption) Res.string.srt_error_split else Res.string.engine_rejected
+        edit(command.exclusive, command.selecting, onAccepted = { command.applied(state) }, failure = failure) {
             command.run(workerDocument, workerRevision)
         }
     }
@@ -1086,6 +1098,42 @@ internal class DesktopSession(
                 if (firstTrack) state.showPanel(DockItem.TIMELINE)
                 state.timelineImported(count)
             }
+        }
+    }
+
+    fun importStoryboard(name: String, file: FileVersion?, text: String?) {
+        val doc = publishedDocument ?: return
+        if (state.transformSelectionPending || state.lasso.active) return
+        submit(true) {
+            if (workerDocument !== doc) throw FileFailure(FileError.CHANGED, null)
+            val cues = readStoryboard(file, text)
+            val firstTrack = workerTimeline == null
+            if (!Core.importStoryboard(workerRevision, name, cues)) {
+                publish {
+                    state.busy = false
+                    error = SessionError(Res.string.srt_error_import)
+                }
+                return@submit
+            }
+            refresh {
+                state.busy = false
+                if (firstTrack) state.showPanel(DockItem.TIMELINE)
+                state.timelineImported(cues.size)
+            }
+        }
+    }
+
+    fun writeStoryboard(
+        destination: FileVersion, timeline: RasterTimeline, cells: Int, pageTitle: String, shotTitle: String,
+    ) {
+        val doc = publishedDocument ?: return
+        submit(true) {
+            if (workerDocument !== doc || workerTimeline != timeline) throw FileFailure(FileError.CHANGED, null)
+            runTimelineTask { task ->
+                exportStoryboardPdf(destination, timeline, workerRevision, cells, task, pageTitle, shotTitle)
+            } ?: return@submit
+            creationStats?.recordExport()
+            publish { state.busy = false }
         }
     }
 
@@ -1311,6 +1359,7 @@ internal class DesktopSession(
         exclusive: Boolean = false,
         selecting: Boolean = false,
         onAccepted: (changed: Boolean) -> Unit = {},
+        failure: org.jetbrains.compose.resources.StringResource = Res.string.engine_rejected,
         operation: () -> Boolean,
     ) {
         val request = state.layerFlash.begin(selecting, state.appearance.speed)
@@ -1320,7 +1369,7 @@ internal class DesktopSession(
             val accepted = operation()
             refresh { info ->
                 if (exclusive) state.busy = false
-                if (accepted) onAccepted(info.revision != before) else error = SessionError(Res.string.engine_rejected)
+                if (accepted) onAccepted(info.revision != before) else error = SessionError(failure)
             }
             // Queue the normal selection first. A late hint cannot change or delay the selected layer.
             if (accepted && request != null && !request.cancelled) {
@@ -1379,13 +1428,17 @@ internal class DesktopSession(
             node == NodeAction.ClearMask || node == NodeAction.RemoveMask
         ) {
             if (change is LayerEdit.Action && change.layerId != id) return
-            edit(exclusive = change is LayerEdit.Pattern || action in expensive, onAccepted = { changed ->
+            val removing = change is LayerEdit.Remove
+            val timeline = state.animation.timeline
+            edit(exclusive = change is LayerEdit.Pattern || action in expensive || removing && timeline != null,
+                onAccepted = { changed ->
                 if (changed && (action == Command.Clear || node == NodeAction.ClearMask)) {
                     state.actions.layerCleared(mask = node == NodeAction.ClearMask)
                 }
             }) {
                 // A queued switch can select a mask on the same row or change the children of a group.
-                if (workerDocument != original) return@edit true
+                // Never reinterpret an exposure delete after a seek or the removal of the last track.
+                if (workerDocument != original || removing && timeline != workerTimeline) return@edit true
                 applyLayerEdit(change)
             }
             return
@@ -1490,7 +1543,10 @@ internal class DesktopSession(
                 else Core.setLayerOpacity(i, change.value)
             is LayerEdit.Rename -> Core.renameLayer(i, change.name)
             is LayerEdit.Move -> Core.moveLayer(i, change.to)
-            is LayerEdit.Remove -> Core.removeLayer(i)
+            is LayerEdit.Remove -> {
+                if (workerTimeline == null) Core.removeLayer(i)
+                else Core.deleteExposure(workerRevision, workerDocument?.layers?.getOrNull(i)?.id ?: return false)
+            }
         }
     }
 
@@ -1906,6 +1962,8 @@ internal class DesktopSession(
                     target.node.maskSelected -> layer(LayerEdit.Node(
                         index, if (remove) NodeAction.RemoveMask else NodeAction.ClearMask,
                     ))
+                    remove && state.animation.timeline != null && !state.deletesExposure(index) ->
+                        state.confirmTrackDeletion(index)
                     remove -> layer(LayerEdit.Remove(index))
                     else -> layer(LayerEdit.Action(index, target.id, command))
                 }

@@ -263,6 +263,7 @@ fun PaintingLayerOperations(
     toggleAlpha: () -> Unit,
     showPixelActions: Boolean = true,
     showAlpha: Boolean = true,
+    deleteLabel: String = stringResource(Res.string.layer_op_delete_layer),
     hierarchy: @Composable () -> Unit = {},
     selection: @Composable () -> Unit = {},
 ) {
@@ -270,8 +271,7 @@ fun PaintingLayerOperations(
         PaintingLayerAction(painterResource(Res.drawable.ic_clear_layer), stringResource(Res.string.layer_clear),
             canClear, clear)
     }
-    PaintingLayerAction(painterResource(Res.drawable.ic_trash), stringResource(Res.string.layer_op_delete_layer),
-        canDelete, delete)
+    PaintingLayerAction(painterResource(Res.drawable.ic_trash), deleteLabel, canDelete, delete)
     hierarchy()
     if (showPixelActions) {
         PaintingLayerAction(painterResource(Res.drawable.ic_flip_h), stringResource(Res.string.layer_op_flip_h),

@@ -12,6 +12,7 @@ import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.timelineMediaExtensions
+import com.reverie.paint.desktop.files.storyboardExtensions
 import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.TimelineSource
 import com.reverie.paint.desktop.files.ProjectTimeline
@@ -104,6 +105,8 @@ internal data class FileLabels(
     val open: String, val save: String, val export: String, val untitled: String, val recovered: String,
     val reference: String, val importLayer: String = open, val animation: String = export,
     val importFrames: String = open,
+    val openStoryboard: String = open, val saveStoryboard: String = export, val storyboardName: String = untitled,
+    val pageTitle: String = "", val shotTitle: String = "",
 )
 
 private val StudioState.canSaveRevp
@@ -975,6 +978,47 @@ internal class DesktopController(
         }
     }
 
+    private fun importStoryboard(text: String?, name: String) {
+        if (blocked || state.busy || !painting) return
+        if (text != null) return session.importStoryboard(name, null, text)
+        val doc = state.document
+        val timeline = state.animation.timeline
+        showFileDialog({
+            assetChooser(owner, prefs.directory, labels.openStoryboard, storyboardExtensions, false)?.let {
+                FileVersion.observe(it)
+            }
+        }) { source ->
+            if (blocked || state.busy || doc !== state.document || timeline !== state.animation.timeline) {
+                return@showFileDialog
+            }
+            prefs.directory = source.path.toFile().parentFile
+            session.importStoryboard(name, source, null)
+        }
+    }
+
+    private fun exportStoryboard(cells: Int) {
+        val timeline = state.animation.timeline ?: return
+        if (blocked || state.busy || !painting || timeline.storyboard == null) return
+        val doc = state.document
+        showFileDialog({
+            val filename = (session.source?.nameWithoutExtension ?: labels.storyboardName) + ".pdf"
+            assetChooser(owner, prefs.directory, labels.saveStoryboard, listOf("pdf"), true, filename)?.let {
+                FileVersion.observe(it)
+            }
+        }) { destination ->
+            val target = destination.path.toFile()
+            prefs.directory = target.parentFile
+            fun write() {
+                if (doc !== state.document || timeline !== state.animation.timeline) {
+                    session.error = SessionError(Res.string.file_error, FileFailure(FileError.CHANGED, null))
+                    return
+                }
+                session.writeStoryboard(destination, timeline, cells, labels.pageTitle, labels.shotTitle)
+            }
+            if (destination.exists) modal = Modal.Replace(target, ::write) else write()
+        }
+    }
+
     private fun importTimelineMedia(layerId: Long, time: Int, fps: Int) {
         if (blocked || state.busy || !painting) return
         val document = state.document
@@ -995,6 +1039,8 @@ internal class DesktopController(
 
     init {
         state.animation.onImportMedia = ::importTimelineMedia
+        state.animation.onImportStoryboard = ::importStoryboard
+        state.animation.onExportStoryboard = ::exportStoryboard
         if (session.timelapseRecorder != null) state.timelapse.onOpen = ::openTimelapse
         state.exportLayerComps = ::exportComps
         state.gradientSwatches.actions = gradientMaps
@@ -1029,6 +1075,8 @@ internal class DesktopController(
 
     fun dispose() {
         state.animation.onImportMedia = null
+        state.animation.onImportStoryboard = null
+        state.animation.onExportStoryboard = null
         state.timelapse.onOpen = null
         state.exportLayerComps = null
         state.presets.captureThumbnail = null

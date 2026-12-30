@@ -30,6 +30,7 @@ internal fun RasterTimeline.markerAt(index: Int): TimelineMarker? = when {
 internal fun TimelineTools.markerRestriction(index: Int): StringResource? {
     val layer = document.layers.getOrNull(index) ?: return Res.string.timeline_static_top
     return when {
+        timeline?.protectsStoryboard(index) == true -> Res.string.storyboard_protected
         layer.isBackground -> Res.string.timeline_static_paper
         layer.node.group || layer.node.depth != 0 -> Res.string.timeline_static_top
         layer.node.maskSelected -> Res.string.timeline_static_mask

@@ -8,6 +8,8 @@ import com.reverie.paint.model.AnimationCycleModel
 import com.reverie.paint.model.FramesToLayersOps
 import com.reverie.paint.model.LayerComp
 import com.reverie.paint.model.SelectionShape
+import com.reverie.paint.model.SrtCue
+import com.reverie.paint.model.SrtStoryboard
 import com.reverie.paint.model.TypographyConfig
 import com.reverie.paint.document.textItemKey
 import com.reverie.paint.document.decodeLayerText
@@ -20,6 +22,7 @@ import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterKeyframe
+import com.reverie.paint.document.RasterStoryboard
 import com.reverie.paint.document.RasterTimeline
 import com.reverie.paint.document.RasterTrack
 import com.reverie.paint.document.isSavedSelectionName
@@ -233,6 +236,12 @@ object ReverieCoreBridge {
         ) return@withStagedTimeline false
         val cycles = cyclePacket(timeline.cycles) ?: return@withStagedTimeline false
         val camera = cameraPacket(timeline.camera) ?: return@withStagedTimeline false
+        val board = timeline.storyboard
+        if (board != null && (!board.valid() ||
+                board.layer != null && timeline.tracks.none { it.layer == board.layer })
+        ) return@withStagedTimeline false
+        val mapping = board?.packet(timeline)
+        val script = board?.let { SrtStoryboard.encode(it.cues).decodeToString() }
         if (!uploadDocument(width, height, layers, pixels, active, masks, selections, selectionMasks, true)) {
             return@withStagedTimeline false
         }
@@ -245,6 +254,7 @@ object ReverieCoreBridge {
         installTimeline(
             timeline.fps, timeline.first, timeline.last, timeline.current, timeline.customRange, cycles, camera,
             timeline.backgroundLayer ?: -1, timeline.foregroundLayer ?: -1,
+            mapping, script,
         )
     }
 
@@ -276,6 +286,17 @@ object ReverieCoreBridge {
         }
         val background = raw[offset++].takeIf { it >= 0 }
         val foreground = raw[offset++].takeIf { it >= 0 }
+        val count = raw[offset++]
+        val board = if (count == 0) null else {
+            val revision = (raw[offset++].toLong() shl 32) or (raw[offset++].toLong() and 0xffffffffL)
+            val layer = raw[offset++].takeIf { it >= 0 }
+            val fps = raw[offset++]
+            val single = raw[offset++] == 1
+            val times = List(raw[offset++]) { raw[offset++] }
+            val cues = storyboardCues(revision)
+            check(cues.size == count)
+            RasterStoryboard(cues, times, fps, layer, single)
+        }
         val tracks = buildList {
             while (offset < raw.size) {
                 val layer = raw[offset++]
@@ -288,7 +309,7 @@ object ReverieCoreBridge {
         }
         return RasterTimeline(
             raw[0], raw[1], raw[2], raw[3], tracks, customRange = raw[4] != 0, cycles = cycles, camera = camera,
-            backgroundLayer = background, foregroundLayer = foreground,
+            backgroundLayer = background, foregroundLayer = foreground, storyboard = board,
         )
     }
 
@@ -328,13 +349,62 @@ object ReverieCoreBridge {
         return writeTimelineCamera(revision, data)
     }
 
+    private fun RasterStoryboard.packet(timeline: RasterTimeline): IntArray {
+        // Single-frame times follow their live drawing keys. Timed SRT uses the original frame grid.
+        val times = if (singleFrame) frames else shots(timeline).flatMap { listOf(it.start, it.endExclusive) }
+        return IntArray(4 + times.size).also { data ->
+            data[0] = layer ?: -1
+            data[1] = fps
+            data[2] = if (singleFrame) 1 else 0
+            data[3] = cues.size
+            times.forEachIndexed { index, time -> data[index + 4] = time }
+        }
+    }
+
+    // Engine thread only. The script revision follows history, independent of the playhead and drawing edits.
+    private var scriptCache: Pair<Long, List<SrtCue>>? = null
+
+    private fun storyboardCues(revision: Long): List<SrtCue> {
+        scriptCache?.takeIf { it.first == revision }?.let { return it.second }
+        val text = checkNotNull(storyboardScript(revision))
+        val cues = java.util.Collections.unmodifiableList(SrtStoryboard.parseStored(text))
+        scriptCache = revision to cues
+        return cues
+    }
+
+    fun importStoryboard(revision: Long, name: String, cues: List<SrtCue>): Boolean {
+        val fps = timeline()?.fps ?: 12
+        if (name.isBlank() || !RasterStoryboard(cues, emptyList(), fps, null, true).valid()) return false
+        return writeStoryboard(revision, 1, -1, SrtStoryboard.encode(cues).decodeToString(), cues.size, name)
+    }
+
+    fun editCaption(revision: Long, index: Int, text: String, splitRight: String? = null): Boolean {
+        val board = timeline()?.storyboard ?: return false
+        if (board.layer == null || index !in board.visibleIndices) return false
+        val cues = if (splitRight == null) {
+            SrtStoryboard.replaceCue(board.cues, index, text)
+        } else {
+            SrtStoryboard.splitCue(board.cues, index, text, splitRight)
+        } ?: return false
+        if (!board.copy(cues = cues, frames = emptyList()).valid()) return false
+        val script = SrtStoryboard.encode(cues).decodeToString()
+        return writeStoryboard(revision, if (splitRight == null) 2 else 3, index, script, cues.size, null)
+    }
+
+    fun removeCaption(revision: Long, index: Int): Boolean = writeStoryboard(revision, 4, index, null, 0, null)
+    fun clearStoryboard(revision: Long): Boolean = writeStoryboard(revision, 0, -1, null, 0, null)
+
+    private external fun storyboardScript(revision: Long): String?
+    private external fun writeStoryboard(
+        revision: Long, action: Int, index: Int, script: String?, count: Int, name: String?,
+    ): Boolean
     private external fun timelineData(): IntArray?
     private external fun stageTimelineKey(
         layer: Int, time: Int, tag: Int, hold: Int, onion: Boolean, argb: IntArray,
     ): Boolean
     private external fun installTimeline(
         fps: Int, first: Int, last: Int, current: Int, custom: Boolean, cycles: IntArray, camera: IntArray,
-        background: Int, foreground: Int,
+        background: Int, foreground: Int, board: IntArray?, script: String?,
     ): Boolean
     private external fun writeTimelineCycles(revision: Long, data: IntArray): Boolean
     private external fun writeTimelineCamera(revision: Long, data: IntArray): Boolean
@@ -346,6 +416,7 @@ object ReverieCoreBridge {
     external fun commitTimelineMedia(count: Int): Boolean
     external fun discardTimelineMedia()
     external fun seekTimeline(time: Int): Boolean
+    external fun deleteExposure(revision: Long, layerId: Long): Boolean
     external fun editTimeline(revision: Long, layerId: Long, action: Int, time: Int, value: Int): Boolean
     external fun hasTimelineClipboard(): Boolean
     external fun editTimelineKeys(revision: Long, layerId: Long, action: Int, times: IntArray, value: Int): Boolean

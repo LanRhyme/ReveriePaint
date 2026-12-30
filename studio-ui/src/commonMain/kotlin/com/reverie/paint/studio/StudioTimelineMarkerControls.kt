@@ -58,7 +58,7 @@ internal fun TimelineTrackHeader(
     val ready = state.timelineReady()
     val colors = RevoTheme.colors
     var open by remember(tools, index, ready) { mutableStateOf(false) }
-    val label = stringResource(Res.string.timeline_static_menu)
+    val label = stringResource(Res.string.timeline_track_menu)
     Box(modifier.fillMaxHeight()) {
         Row(
             Modifier.fillMaxSize().pointerInput(tools, index, ready) {
@@ -85,6 +85,7 @@ internal fun TimelineTrackHeader(
             when {
                 layer.locked -> Icon(Icons.Rounded.Lock, null, Modifier.size(14.dp), colors.subText)
                 !layer.visible -> Icon(Icons.Rounded.VisibilityOff, null, Modifier.size(14.dp), colors.subText)
+                layer.node.group -> Icon(Icons.Rounded.Folder, null, Modifier.size(14.dp), colors.subText)
                 !animated -> Icon(Icons.Rounded.Image, null, Modifier.size(14.dp), colors.subText)
             }
         }
@@ -113,9 +114,28 @@ internal fun TimelineTrackHeader(
                         selected = clear, enabled = change != null,
                     )
                 }
+                RevoDropdownMenuItem(
+                    stringResource(Res.string.anim_delete_track_confirm),
+                    enabled = state.canDeleteTrack(index),
+                    onClick = {
+                        dismiss()
+                        if (tools.document === state.document && tools.timeline === state.animation.timeline) {
+                            state.confirmTrackDeletion(index)
+                        }
+                    },
+                )
+                if (state.protectsLastTrack(setOf(index))) LastTrackHint()
             }
         }
     }
+}
+
+@Composable
+internal fun LastTrackHint() {
+    Text(
+        stringResource(Res.string.timeline_keep_last_track),
+        Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = RevoTheme.colors.subText, fontSize = 12.sp,
+    )
 }
 
 /** One continuous band across all exposures. Each time column remains a playhead target. */

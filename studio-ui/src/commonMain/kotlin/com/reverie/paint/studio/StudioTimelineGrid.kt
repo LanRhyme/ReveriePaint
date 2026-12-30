@@ -105,11 +105,8 @@ internal fun TimelineGrid(
     val ready = state.timelineReady()
     val selection = state.animation.selection.forTrack(tools)
     val tracks = remember(timeline.tracks) { timeline.tracks.associateBy { it.layer } }
-    val rows = remember(document.layers, tracks, timeline.backgroundLayer, timeline.foregroundLayer) {
-        document.layers.indices.reversed().filter { index ->
-            val layer = document.layers[index]
-            index in tracks || timeline.markerAt(index) != null || (!layer.node.group && !layer.isBackground)
-        }
+    val rows = remember(document.layers) {
+        document.layers.indices.reversed().filterNot { document.layers[it].isBackground }
     }
     val scroll = rememberLazyListState()
     LaunchedEffect(document.active, rows) {

@@ -161,7 +161,7 @@ bool adjustSpans(RasterTrack &track, const Times &times, int value, bool relativ
     return true;
 }
 
-bool setDuration(RasterTrack &track, const Times &times, int duration)
+bool setDuration(RasterTrack &track, const Times &times, int duration, bool keepOrder)
 {
     const auto end = times.front() + int64_t(times.size() - 1) * duration;
     if (end > MaxTimelineTime) return false;
@@ -177,7 +177,11 @@ bool setDuration(RasterTrack &track, const Times &times, int duration)
             key.time += tailShift;
         }
     }
-    std::sort(track.keys.begin(), track.keys.end(), [](const auto &a, const auto &b) { return a.time < b.time; });
+    // Bound captions must never trade drawings. Let the caller's strict order check
+    // reject crossings before the private track is published.
+    if (!keepOrder) {
+        std::sort(track.keys.begin(), track.keys.end(), [](const auto &a, const auto &b) { return a.time < b.time; });
+    }
     return true;
 }
 } // namespace
@@ -209,6 +213,9 @@ bool DesktopRaster::editTimelineKeys(int64_t revision, int64_t layerId, Timeline
         m_timelineClipboard = *layer.track->frameAt(time);
         return true;
     }
+    const bool bound = m_current.storyboardShots(layerId);
+    if (bound && action != Action::Shift && action != Action::AdjustExposure &&
+        action != Action::SetDuration && action != Action::RippleDuration) return false;
     if (!m_current.unlocked(index, true) || (action == Action::Paste && !hasTimelineClipboard())) return false;
 
     auto next = m_current;
@@ -245,7 +252,7 @@ bool DesktopRaster::editTimelineKeys(int64_t revision, int64_t layerId, Timeline
         if (!adjustSpans(*track, times, value, action == Action::AdjustExposure)) return false;
         break;
     case Action::SetDuration:
-        if (!setDuration(*track, times, value)) return false;
+        if (!setDuration(*track, times, value, bound)) return false;
         break;
     default:
         return false;
@@ -258,6 +265,7 @@ bool DesktopRaster::editTimelineKeys(int64_t revision, int64_t layerId, Timeline
         previous = key.time;
     }
     if (!layer.track || !sameKeys(*layer.track, *track)) {
+        if (bound && !next.retimeStoryboard(layer, *track)) return false;
         next.layers[index].track = std::move(track);
         next.bindExposures();
         if (!next.updateTimelineRange()) return false;

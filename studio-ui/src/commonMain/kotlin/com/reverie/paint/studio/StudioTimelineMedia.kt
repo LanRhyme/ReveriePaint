@@ -21,6 +21,7 @@ internal class TimelineMediaRequest(
     val newTrack = source.track == null
     val limit = capacity()
     val blocked = when {
+        source.storyboardTrack -> Res.string.storyboard_protected
         source.marker != null -> Res.string.timeline_media_static
         !source.editable -> Res.string.timeline_select_paint
         source.layer?.alphaLocked == true -> Res.string.timeline_media_alpha

@@ -109,6 +109,7 @@ internal class TimelineBatchTools(
 
     fun edit(action: TimelineBatch, value: Int = 0): TimelineEdit.Batch? {
         val layer = source.layer ?: return null
+        if (source.storyboardTrack && !action.preservesShotCount()) return null
         if (timeline == null || target !in 0..MAX_TIMELINE_TIME || !layer.supportsPaint ||
             layer.node.hasText || layer.node.maskSelected || (action != TimelineBatch.Copy && !source.editable)
         ) return null
@@ -170,6 +171,7 @@ internal class TimelineBatchTools(
         if (end > MAX_TIMELINE_TIME) return false
         val delta = maxOf(0, end.toInt() - times.last())
         val targets = mutableSetOf<Int>()
+        var previous = -1
         var index = 0
         for (key in selection.track.frames) {
             val time = when {
@@ -177,7 +179,8 @@ internal class TimelineBatchTools(
                 key.time in times.first()..times.last() -> key.time + delta
                 else -> key.time
             }
-            if (!targets.add(time)) return false
+            if (!targets.add(time) || (source.storyboardTrack && time <= previous)) return false
+            previous = time
         }
         return true
     }

@@ -29,8 +29,8 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         val format = RasterFormat.REVP
         val files = zip.manifestFiles(format, maxRevpEntries)
         val contents = readRevp(zip, allowAnimation = true)
-        val project = validateManifest(zip, format, files, contents.project, contents.timeline)
-        return contents.copy(project = project)
+        val project = validateManifest(zip, format, files, contents.project, contents.timeline, contents.assets)
+        return RevpContents(project, contents.timeline)
     }
 
     fun readManifest(zip: ZipFile, format: RasterFormat): RasterProject {
@@ -52,6 +52,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
 
     private fun validateManifest(
         zip: ZipFile, format: RasterFormat, files: Set<String>, project: RasterProject, timeline: RasterTimeline? = null,
+        assets: Set<RevpTimelineAsset> = emptySet(),
     ): RasterProject {
         val hasComments = !zip.comment.isNullOrEmpty() || zip.entries().asSequence().any { !it.comment.isNullOrEmpty() }
         limits.validate(project, format)
@@ -74,7 +75,6 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
             }
         }
         val keys = timeline?.tracks?.sumOf { it.frames.size } ?: 0
-        val assets = timeline?.revpAssets().orEmpty()
         for (asset in assets) valid(paths.add(asset.path))
         if (zip.size() > baseEntries + selections.size + tileEntries + keys + assets.size) fail(ProjectIssue.LIMIT)
         if (timeline != null) {

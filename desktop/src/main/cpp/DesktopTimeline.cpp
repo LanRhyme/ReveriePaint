@@ -215,6 +215,10 @@ bool Document::updateTimelineRange()
         const int index = indexOf(*id);
         if (index < 0 || (layers[index].track && layers[index].track->keys.size() > 1)) *id = 0;
     }
+    if (animation->storyboardId) {
+        const int index = indexOf(animation->storyboardId);
+        if (index < 0 || !layers[index].track) animation->storyboardId = 0;
+    }
     int first = MaxTimelineTime, last = 0, count = 0;
     for (const auto &layer : layers) {
         if (!layer.track) continue;
@@ -227,6 +231,8 @@ bool Document::updateTimelineRange()
         last = std::max(last, keys.back().time + layer.track->lastHold - 1);
     }
     if (!count) {
+        // An explicit unlink is required before the last track can take a script with it.
+        if (animation->storyboard) return false;
         animation.reset();
         return true;
     }
@@ -241,6 +247,13 @@ size_t Document::timelineChangeCost(const Document &next) const
 {
     if (!animation) return 0;
     size_t bytes = 0;
+    if (animation->storyboard && (!next.animation || animation->storyboard != next.animation->storyboard)) {
+        const auto &board = *animation->storyboard;
+        bytes += sizeof(TimelineStoryboard) + (board.times.capacity() + board.legacyRanges.capacity()) * sizeof(int);
+        if (!next.animation || !next.animation->storyboard || next.animation->storyboard->script != board.script) {
+            bytes += board.script->capacity() * sizeof(char16_t);
+        }
+    }
     if (animation->cycles && (!next.animation || next.animation->cycles != animation->cycles)) {
         bytes += sizeof(TimelineCycles) + animation->cycles->capacity() * sizeof(TimelineCycle);
     }
@@ -272,10 +285,32 @@ bool DesktopRaster::setAutoKeyframes(bool enabled)
 
 bool DesktopRaster::prepareStrokeTarget(std::shared_ptr<const Raster> &blank) const noexcept
 {
-    if (!editable(m_current.active, true, m_autoKeyframes)) return false;
-    if (!m_autoKeyframes) return true;
+    if (!hasLayer(m_current.active)) return false;
     const auto &layer = m_current.layers[m_current.active];
-    if (!layer.track || layer.maskSelected || m_current.timelineStatic(layer.id)) return true;
+    const bool isolate = m_current.auxiliaryShot(layer);
+    const bool automatic = m_autoKeyframes && !m_current.storyboardTrack(layer.id);
+    if (!editable(m_current.active, true, isolate || automatic)) return false;
+    if (isolate) {
+        if (m_freehand.image) {
+            if (!freehandTargetMatches()) return false;
+            blank = m_freehand.blank;
+            return true;
+        }
+        if (m_timeline || !canChangeTime()) return false;
+        // Check capacity before accepting a stroke. Stage only the current shot on pen-up,
+        // so cancel, a fitted fallback and the undo stack never see a half-created cel.
+        try {
+            auto candidate = m_current;
+            if (!candidate.isolateShot(candidate.active)) return false;
+            if (candidate.layers[candidate.active].track != layer.track) blank = layer.image;
+        } catch (...) {
+            return false;
+        }
+        return true;
+    }
+    if (!automatic) return true;
+    if (!layer.track || layer.maskSelected || m_current.timelineStatic(layer.id) ||
+        m_current.storyboardTrack(layer.id)) return true;
     const int time = m_current.playhead();
     if (layer.exposure >= 0 && layer.track->keys[layer.exposure].time == time) return true;
 
@@ -323,7 +358,7 @@ void DesktopRaster::setStrokeBlank(std::shared_ptr<const Raster> blank)
 size_t DesktopRaster::strokeChangeCost(const Raster &image, const Raster *blank, DirtyRect bounds) const
 {
     const auto bytes = image.changeCost(blank ? *blank : *m_current.layers[m_current.active].target());
-    if (!blank || !bytes) return bytes;
+    if (!blank || !bytes || blank == m_current.layers[m_current.active].image.get()) return bytes;
     // A Krita preset may touch fully transparent tiles even when every dab was
     // clipped or erased. Test the affected area, never the whole held image.
     for (int y = bounds.y; y < bounds.y + bounds.h; ++y) {
@@ -349,6 +384,12 @@ bool DesktopRaster::commitStrokeImage(std::shared_ptr<Raster> image, const Raste
     if (!cost) return !m_freehand.image;
     auto next = m_current;
     auto &layer = next.layers[next.active];
+    if (blank == layer.image.get() && next.auxiliaryShot(layer)) {
+        if (!next.isolateShot(next.active)) return false;
+        if (!layer.applyPixelEdit(std::move(image))) return !m_freehand.image;
+        commit(std::move(next), cost);
+        return true;
+    }
     if (!layer.track || layer.maskSelected) return false;
     const int time = next.playhead();
     auto track = std::make_shared<RasterTrack>(*layer.track);
@@ -405,7 +446,8 @@ bool DesktopRaster::stageTimelineKey(int index, int time, int tag, int lastHold,
 }
 
 bool DesktopRaster::installTimeline(int fps, int first, int last, int current, bool custom, TimelineCycles cycles,
-                                    TimelineCamera camera, int background, int foreground)
+                                    TimelineCamera camera, int background, int foreground,
+                                    std::shared_ptr<TimelineStoryboard> storyboard, int storyboardRow)
 {
     if (!m_timeline || !canChangeTime() || m_timeline->m_stagedTracks.empty()) return false;
     auto next = m_timeline->m_current;
@@ -418,6 +460,17 @@ bool DesktopRaster::installTimeline(int fps, int first, int last, int current, b
     for (size_t i = 0; i < next.layers.size(); ++i) {
         const auto &track = m_timeline->m_stagedTracks[i];
         if (!track.keys.empty()) next.layers[i].track = std::make_shared<RasterTrack>(track);
+    }
+    if (storyboard) {
+        if (!storyboard->valid()) return false;
+        if (storyboardRow != -1) {
+            if (storyboardRow < 0 || storyboardRow >= int(next.layers.size()) || !next.layers[storyboardRow].track) {
+                return false;
+            }
+            next.animation->storyboardId = next.layers[storyboardRow].id;
+        }
+        storyboard->scriptRevision = m_nextRevision;
+        next.animation->storyboard = std::move(storyboard);
     }
     if (background != -1 && background == foreground) return false;
     const auto marker = [&](int row, int64_t &id) {
@@ -481,6 +534,23 @@ bool DesktopRaster::editTimeline(int64_t revision, int64_t layerId, TimelineActi
     const auto &layer = m_current.layers[index];
     if (!layer.animatable() || layer.maskSelected || m_current.timelineStatic(layer.id)) return false;
     auto next = m_current;
+    if (m_current.storyboardShots(layerId)) {
+        switch (action) {
+        case TimelineAction::Enable:
+        case TimelineAction::Tag:
+        case TimelineAction::Onion:
+        case TimelineAction::Hold:
+            break;
+        case TimelineAction::Move: {
+            const auto *key = layer.track->frameAt(time);
+            const auto *at = layer.track->frameAt(value);
+            if (!key || (at != key && at != (key == layer.track->keys.data() ? nullptr : key - 1))) return false;
+            break;
+        }
+        default:
+            return false;
+        }
+    }
     if (action == TimelineAction::Enable) {
         if (layer.track) return true;
         auto track = std::make_shared<RasterTrack>();
@@ -497,6 +567,7 @@ bool DesktopRaster::editTimeline(int64_t revision, int64_t layerId, TimelineActi
         }
         auto track = std::make_shared<RasterTrack>(*layer.track);
         if (!editKeys(*track, action, time, value, next)) return false;
+        if (action == TimelineAction::Move && !next.retimeStoryboard(layer, *track)) return false;
         next.layers[index].track = std::move(track);
     }
     next.bindExposures();

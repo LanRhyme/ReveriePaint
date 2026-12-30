@@ -165,6 +165,7 @@ internal fun WorkspaceMenu(
     var open by remember { mutableStateOf(false) }
     var group by remember { mutableStateOf<StringResource?>(null) }
     var importMedia by remember(state) { mutableStateOf<TimelineMediaRequest?>(null) }
+    var storyboard by remember(state) { mutableStateOf(false) }
     fun run(command: Command) {
         open = false
         execute(command)
@@ -188,7 +189,8 @@ internal fun WorkspaceMenu(
             enabled = !state.busy, placement = RevoTooltipPlacement.Below,
         ) { showMenu() }
         importMedia?.let { request -> TimelineMediaDialog(state, request) { importMedia = null } }
-        if (open || importMedia != null || (showGear && host != null)) {
+        if (storyboard) StoryboardDialog(state) { storyboard = false }
+        if (open || importMedia != null || storyboard || (showGear && host != null)) {
             DisposableEffect(state) {
                 state.workspaceMenuOpen = true
                 onDispose { state.workspaceMenuOpen = false }
@@ -231,6 +233,14 @@ internal fun WorkspaceMenu(
                                     open = false
                                     if (tools.dispatch(state, tools.enable())) state.showPanel(DockItem.TIMELINE)
                                 },
+                            )
+                        }
+                        if (state.animation.onImportStoryboard != null || tools.timeline?.storyboard != null) {
+                            val title = if (tools.timeline?.storyboard == null) Res.string.srt_import_title
+                                else Res.string.storyboard_title
+                            RevoDropdownMenuItem(
+                                text = stringResource(title), enabled = state.timelineReady(),
+                                onClick = { open = false; storyboard = true },
                             )
                         }
                         state.animation.onImportMedia?.let { callback ->

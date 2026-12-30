@@ -102,17 +102,18 @@ internal fun StudioLayerSwipeRow(
                 )
                 return@Box
             }
-            val multiple = index in batch && batch.size > 1
-            val clear = !multiple && doc.swipeClears(index)
+            val multiple = index in batch && (batch.size > 1 || state.animation.timeline != null)
+            // Animation removal already isolates the current cel, even on the only paint layer.
+            val clear = !multiple && state.animation.timeline == null && doc.swipeClears(index)
             PaintingLayerDrawer(
                 modifier = placement,
                 clear = clear,
                 copyEnabled = enabled && action != null && doc.unlocked(doc.parent(index)),
                 soloEnabled = enabled && action != null && doc.canSolo(index, state.flipbook.display),
                 removeEnabled = enabled && when {
-                    multiple -> doc.canDeleteSelection(batch)
+                    multiple -> state.canDeleteBranches(batch)
                     clear -> action != null && doc.canClearFromDrawer(index)
-                    else -> doc.canDelete(index)
+                    else -> state.canRemoveLayer(index)
                 },
                 copyOrInvert = { run(LayerRowAction.Duplicate) },
                 soloOrApply = { run(LayerRowAction.Solo) },

@@ -197,11 +197,11 @@ bool readName(JNIEnv *env, jstring name, std::u16string &out)
 }
 
 // Text payloads can be much larger than names. Never reserve their maximum on the JVM thread stack.
-bool readTextJson(JNIEnv *env, jstring string, TextJson &out)
+bool readLongText(JNIEnv *env, jstring string, std::shared_ptr<const std::u16string> &out, int limit)
 {
     if (!string) return false;
     const int length = env->GetStringLength(string);
-    if (length > MaxTextLength) return false;
+    if (length > limit) return false;
     if (!length) {
         out.reset();
         return true;
@@ -211,6 +211,29 @@ bool readTextJson(JNIEnv *env, jstring string, TextJson &out)
     if (env->ExceptionCheck()) return false;
     out = std::make_shared<const std::u16string>(data.begin(), data.end());
     return true;
+}
+
+bool readTextJson(JNIEnv *env, jstring string, TextJson &out)
+{
+    return readLongText(env, string, out, MaxTextLength);
+}
+
+bool readStoryboard(JNIEnv *env, jintArray data, jstring text, std::shared_ptr<TimelineStoryboard> &out, int &row)
+{
+    if (!data) return !text;
+    const int length = env->GetArrayLength(data);
+    if (length < 4 || length > MaxStoryboardCues * 2 + 4) return false;
+    std::vector<jint> values(length);
+    env->GetIntArrayRegion(data, 0, length, values.data());
+    if (env->ExceptionCheck() || (values[2] != 0 && values[2] != 1)) return false;
+    out = std::make_shared<TimelineStoryboard>();
+    row = values[0];
+    out->fps = values[1];
+    out->single = values[2] == 1;
+    out->count = values[3];
+    auto &times = out->single ? out->times : out->legacyRanges;
+    times.assign(values.begin() + 4, values.end());
+    return readLongText(env, text, out->script, MaxStoryboardText) && out->valid();
 }
 
 bool readNodeUuid(JNIEnv *env, jobjectArray uuids, int slot, std::u16string &out)
@@ -1948,6 +1971,16 @@ JNIEXPORT jintArray BRIDGE(timelineData)(JNIEnv *env, jobject)
         }
         data.push_back(a.backgroundId ? doc.indexOf(a.backgroundId) : -1);
         data.push_back(a.foregroundId ? doc.indexOf(a.foregroundId) : -1);
+        // Zero count means no storyboard. Keep the script off the scrubbing path.
+        data.push_back(a.storyboard ? a.storyboard->count : 0);
+        if (a.storyboard) {
+            const auto &b = *a.storyboard;
+            data.insert(data.end(), {
+                jint(b.scriptRevision >> 32), jint(b.scriptRevision), a.storyboardId ? doc.indexOf(a.storyboardId) : -1,
+                b.fps, int(b.single), int(b.times.size())
+            });
+            data.insert(data.end(), b.times.begin(), b.times.end());
+        }
         for (int i = 0; i < int(doc.layers.size()); ++i) {
             const auto &track = doc.layers[i].track;
             if (!track) continue;
@@ -1996,14 +2029,41 @@ JNIEXPORT jboolean BRIDGE(stageTimelineKey)(JNIEnv *env, jobject, jint index, ji
 
 JNIEXPORT jboolean BRIDGE(installTimeline)(JNIEnv *env, jobject, jint fps, jint first, jint last, jint current,
                                           jboolean custom, jintArray data, jintArray keys,
-                                          jint background, jint foreground)
+                                          jint background, jint foreground, jintArray board, jstring script)
 {
     return edit([&] {
         TimelineCycles cycles;
         TimelineCamera camera;
-        if (!readTimelineCycles(env, data, cycles) || !readCameraKeys(env, keys, camera)) return false;
+        std::shared_ptr<TimelineStoryboard> storyboard;
+        int row = -1;
+        if (!readTimelineCycles(env, data, cycles) || !readCameraKeys(env, keys, camera) ||
+            !readStoryboard(env, board, script, storyboard, row)) return false;
         return g_core.installTimeline(
-            fps, first, last, current, custom == JNI_TRUE, std::move(cycles), std::move(camera), background, foreground
+            fps, first, last, current, custom == JNI_TRUE, std::move(cycles), std::move(camera), background, foreground,
+            std::move(storyboard), row
+        );
+    });
+}
+
+JNIEXPORT jstring BRIDGE(storyboardScript)(JNIEnv *env, jobject, jlong revision)
+{
+    const auto &a = g_core.document().animation;
+    if (!a || !a->storyboard || a->storyboard->scriptRevision != revision) return nullptr;
+    const auto &text = *a->storyboard->script;
+    return env->NewString(reinterpret_cast<const jchar *>(text.data()), jsize(text.size()));
+}
+
+JNIEXPORT jboolean BRIDGE(writeStoryboard)(JNIEnv *env, jobject, jlong revision, jint action, jint index,
+                                           jstring text, jint count, jstring name)
+{
+    if (action < int(StoryboardAction::Clear) || action > int(StoryboardAction::Remove)) return JNI_FALSE;
+    return edit([&] {
+        std::u16string label;
+        StoryboardText script;
+        if (name && !readName(env, name, label)) return false;
+        if (text && !readLongText(env, text, script, MaxStoryboardText)) return false;
+        return g_core.editStoryboard(
+            revision, StoryboardAction(action), index, std::move(script), count, std::move(label)
         );
     });
 }
@@ -2044,6 +2104,11 @@ JNIEXPORT jboolean BRIDGE(setAutoKeyframes)(JNIEnv *, jobject, jboolean enabled)
 JNIEXPORT jboolean BRIDGE(seekTimeline)(JNIEnv *, jobject, jint time)
 {
     return edit([&] { return g_core.seekTimeline(time); });
+}
+
+JNIEXPORT jboolean BRIDGE(deleteExposure)(JNIEnv *, jobject, jlong revision, jlong layerId)
+{
+    return edit([&] { return g_core.deleteExposure(revision, layerId); });
 }
 
 JNIEXPORT jboolean BRIDGE(editTimeline)(JNIEnv *, jobject, jlong revision, jlong layerId, jint action,

@@ -29,7 +29,7 @@ import kotlin.math.ceil
 /** Temporary straight-ARGB transfer plane for both off-screen draft projection and atomic layer replacement. */
 internal object DesktopTypography {
     private val context = FontRenderContext(null, true, true)
-    private val bundled by lazy {
+    internal val bundled by lazy {
         val stream = checkNotNull(javaClass.getResourceAsStream("/fonts/LXGWWenKaiLite-Regular.ttf"))
         stream.use { Font.createFont(Font.TRUETYPE_FONT, it) }
     }
@@ -47,7 +47,7 @@ internal object DesktopTypography {
     }
 
     private val system by lazy { logical(Font.DIALOG, "Segoe UI", "Arial", "DejaVu Sans", "Liberation Sans") }
-    private val sans by lazy { logical(Font.SANS_SERIF, "Arial", "DejaVu Sans", "Liberation Sans") }
+    internal val sans by lazy { logical(Font.SANS_SERIF, "Arial", "DejaVu Sans", "Liberation Sans") }
     private val serif by lazy { logical(Font.SERIF, "Times New Roman", "DejaVu Serif", "Liberation Serif") }
     internal val monospace by lazy {
         logical(Font.MONOSPACED, "Consolas", "Courier New", "DejaVu Sans Mono", "Liberation Mono")

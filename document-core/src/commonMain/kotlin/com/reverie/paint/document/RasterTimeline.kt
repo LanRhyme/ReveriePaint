@@ -39,6 +39,8 @@ data class RasterTimeline(
     /** Logical layer positions like [RasterTrack.layer], never engine IDs or physical archive rows. */
     val backgroundLayer: Int? = null,
     val foregroundLayer: Int? = null,
+    /** Script text and its exposure references are metadata, never pixels in rendered frames. */
+    val storyboard: RasterStoryboard? = null,
 ) {
     init {
         require(fps in 1..240 && first >= 0 && last >= first && current >= 0 && tracks.isNotEmpty())

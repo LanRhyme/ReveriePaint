@@ -1,0 +1,14 @@
+<resources>
+    <string name="timeline_track_menu">トラックの操作</string>
+    <string name="anim_delete_track_title">レイヤートラック全体を削除しますか？</string>
+    <string name="anim_delete_track_message">すべてのフレームから「%1$s」とそのマスクや子レイヤーを削除します。この操作は取り消せます。</string>
+    <string name="anim_delete_track_confirm">トラック全体を削除</string>
+    <string name="timeline_delete_tracks">トラックをまとめて削除</string>
+    <string name="timeline_delete_branches">すべてのフレームから次のレイヤーとそのマスクや子レイヤーを削除しますか？ この操作は取り消せます。\n\n%1$s</string>
+    <string name="timeline_delete_last">最後のアニメーショントラックを削除すると、タイムラインとその設定も削除されます。</string>
+    <string name="timeline_keep_last_track">最後のトラックを削除するには別のアニメーショントラックを残すか、先に絵コンテの参照を解除してください。</string>
+    <string name="timeline_delete_storyboard_track">絵コンテのテキストは読み取り専用の参照として残ります。</string>
+    <string name="timeline_delete_key_message">「%1$s」のフレーム %2$d のキーフレームを削除しますか？ 表示区間全体に影響しますが、レイヤーは残ります。</string>
+    <string name="timeline_clear_cel_message">「%1$s」のフレーム %2$d の絵を消去しますか？ レイヤーとタイミングは維持されます。</string>
+    <string name="timeline_storyboard_auxiliary">手動モードでも、描き始めると現在の絵を保持したままこのカットを独立させます。</string>
+</resources>
