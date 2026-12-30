@@ -163,10 +163,44 @@ class KraManifestTest {
         }.issue)
         for (bad in listOf(
             withMask(mask + mask), withMask(mask.replace("mask6", "layer2")),
-            withMask(mask.replace("transparencymask", "selectionmask")),
+            withMask(mask.replace("transparencymask", "selectionmask")), // Missing a saved selection name.
             withMask(mask).replace("grouplayer\"", "grouplayer\" passthrough=\"1\""),
             withMask(mask).replace("grouplayer\"", "grouplayer\" selected=\"true\""),
         )) assertFailsWith<ProjectFormatException> { parse(bad) }
+    }
+
+    @Test fun groupSelectionsFollowTheirParentEvenWhenInterleavedWithLayerRows() {
+        val first = """<mask nodetype="selectionmask" filename="mask1" name="First" x="2" y="-1" selected="1"/>"""
+        val second = """<mask nodetype="selectionmask" filename="mask2" name="Second"/>"""
+        val group = wrap(base.replace("selected=\"true\"", ""), """passthrough="1"""")
+        val interleaved = group.replace("><layers>", "><layers>$first")
+            .replace("</layers></layer>", "$second</layers></layer>")
+        val siblings = group.replace("</layer>", "<masks>$first$second</masks></layer>")
+        val manifest = readKraManifest(interleaved.encodeToByteArray(), limits, JdkProjectXml)
+        val project = manifest.project
+        assertEquals(parse(siblings), project)
+        assertEquals(2, project.document.active)
+        assertTrue(project.document.layers.last().node.passThrough)
+        assertFalse(project.document.layers.last().node.hasMask)
+        assertEquals(listOf(RasterSelection("mask1", "First", 2), RasterSelection("mask2", "Second", 2)),
+            project.document.selections)
+        assertEquals(LayerSource("Sketch/layers/mask1.pixelselection", 2, -1), manifest.selectionSources.first())
+        for (bad in listOf(
+            interleaved.replace("mask2", "mask1"),
+            interleaved.replace("mask2", "layer3"),
+            interleaved.replace(second, "").replace("</layer>", "<masks>$second</masks></layer>"),
+            interleaved.replace(second, second.replace("/>", """ selected="1"/>""")),
+            interleaved.replace(second, second.replace("selectionmask", "transparencymask")),
+        )) assertFailsWith<ProjectFormatException> { parse(bad) }
+    }
+
+    @Test fun groupSelectionBudgetIsIndependentOfTheLayerLimitButSharedAcrossGroups() {
+        fun local(i: Int) = """<mask nodetype="selectionmask" filename="mask$i" name="Saved"/>"""
+        val masks = (1..MAX_STORED_SELECTIONS).joinToString("") { local(it) }
+        val bounds = limits.copy(maxLayers = 4, maxTotalPixels = 256 * 128 * MAX_STORED_SELECTIONS)
+        fun grouped(extra: String) = parse(base.replace("<layers>", "<layers>" + group(masks) + extra), bounds)
+        assertEquals(MAX_STORED_SELECTIONS, grouped("").document.selections.size)
+        assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> { grouped(group(local(0))) }.issue)
     }
 
     @Test fun attachedMaskHasItsOwnDeviceAndCountsAgainstTheTransferBudget() {

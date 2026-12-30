@@ -23,10 +23,10 @@ internal fun JSONObject.revpLayerIds(nodes: List<Element>?, hasComps: Boolean): 
         val key = canonicalLayerUuid(id)
         // Permit arbitrary unreferenced legacy paint IDs, but never create an ambiguous mask binding.
         if (key == null || key == PAPER_UUID || !keys.add(key)) {
-            valid(reference == null && !hasComps && element.tagName != MASK_TAG && key !in masks)
+            valid(reference == null && !hasComps && !element.isRevpMask && key !in masks)
             null
         } else {
-            if (element.tagName == MASK_TAG) masks.add(key)
+            if (element.isRevpMask) masks.add(key)
             id
         }
     }

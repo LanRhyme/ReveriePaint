@@ -41,6 +41,7 @@ data class LayerNode(
     val adjustment get() = kind == LayerKind.Adjustment
     val group get() = kind == LayerKind.Group
     val paint get() = kind == LayerKind.Paint
+    val canHostKraSelection get() = paint || group
     /** Direct edits preserve the fill tag. Live generators and structural operations have separate rules. */
     val supportsPixelEdits get() = paint || kind == LayerKind.Fill || kind == LayerKind.PaintedFill
     val supportsTransparencyMask get() = supportsPixelEdits || group

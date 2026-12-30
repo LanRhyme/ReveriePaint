@@ -105,7 +105,7 @@ private fun readRevpLayer(
     valid(layer.has(CLONE_SOURCE) == linked && (xml?.hasAttribute(CLONE_PATH) == true) == linked)
     val passThrough = layer.flag("passThrough")
     if (type != GROUP) valid(!passThrough && xml?.hasAttribute("pass_through") != true)
-    if (xml != null && (xml.tagName == MASK_TAG || xml.tagName == SELECTION_TAG)) {
+    if (xml?.isRevpMask == true) {
         val expected = if (xml.tagName == MASK_TAG) TRANSPARENCY_MASK else SELECTION_MASK
         valid(type == expected && layer.int("index") == index)
         valid(!layer.has("uuid") || layer.opt("uuid") == xml.getAttributeNode("uuid")?.value)
@@ -243,18 +243,21 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
     val meta = manifest.json
     checkStaticProject(meta)
     val list = meta.getJSONArray("layers")
-    if (list.length() !in 1..limits.maxLayers + 1) fail(ProjectIssue.LIMIT)
+    // Android serializes local selections as rows. Their byte masks have a separate budget.
+    val rowLimit = limits.maxLayers + 1 + MAX_STORED_SELECTIONS
+    if (list.length() !in 1..rowLimit) fail(ProjectIssue.LIMIT)
     val tree = zip.getEntry("layers.xml")?.let {
         val bytes = zip.readEntry(it.name, MAX_REVP_TREE_BYTES)
         bytes.checkRevpTreeSize(list.length())
         xml.read(bytes, "layers")
     }
     supported(tree?.hasAttribute("raster") != true)
-    val rows = tree?.let { RevpTree(it, limits.maxLayers + 1) }
+    val rows = tree?.let { RevpTree(it, rowLimit) }
     val nodes = rows?.nodes
     val maskHosts = rows?.maskHosts.orEmpty()
     val masks = maskHosts.keys
     val selectionRows = rows?.selectionRows.orEmpty()
+    if (list.length() - selectionRows.size > limits.maxLayers + 1) fail(ProjectIssue.LIMIT)
     if (selectionRows.isNotEmpty()) supported(meta.optString("appName") == "ReveriePaint")
     val clones = nodes?.any { it.tagName == CLONE_TAG } == true
     val desktop = meta.optString("appName") == DESKTOP_APP
@@ -344,13 +347,14 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile): RasterProject {
         for ((index, parent) in maskHosts) {
             val mask = layers[index]
             val host = layers[parent]
-            supported(host.node.supportsTransparencyMask && !mask.isReference && !mask.node.hasText)
+            supported(!mask.isReference && !mask.node.hasText)
             supported(!mask.alphaLocked && mask.node.alpha == LayerAlpha.Normal && mask.blendMode == "normal")
             supported(mask.colorLabel == 0)
             if (index in selectionRows) {
                 supported(!mask.locked && mask.opacity == 255 && isSavedSelectionName(mask.name, limits.maxNameLength))
                 continue
             }
+            supported(host.node.supportsTransparencyMask)
             layers[parent] = host.copy(node = host.node.copy(
                 maskEnabled = mask.visible, maskLocked = mask.locked, maskOpacity = mask.opacity,
                 maskName = mask.name, maskSelected = selected == index, maskUuid = mask.uuid,

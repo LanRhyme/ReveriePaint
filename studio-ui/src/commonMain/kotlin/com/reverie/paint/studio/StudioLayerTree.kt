@@ -204,7 +204,7 @@ fun StudioDocument.canFillLayerForeground(): Boolean {
 
 internal fun StudioState.canAttachSelection(): Boolean {
     val layer = document.current ?: return false
-    return markedLayerIds.isEmpty() && !layer.isBackground && !layer.node.group &&
+    return markedLayerIds.isEmpty() && !layer.isBackground && !layer.node.adjustment &&
         !layer.node.maskSelected && document.unlocked(document.active)
 }
 

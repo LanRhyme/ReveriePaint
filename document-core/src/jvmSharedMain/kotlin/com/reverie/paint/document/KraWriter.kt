@@ -17,7 +17,10 @@ private val srgb by lazy {
 }
 
 fun RasterDocument.canExportKra(): Boolean =
-    selections.all { it.hostIndex != null } && layers.any { it.node.paint } && layers.all {
+    selections.all { selection ->
+        val host = selection.hostIndex?.let(layers::getOrNull)
+        host != null && !host.isBackground && host.node.canHostKraSelection
+    } && layers.any { it.node.paint } && layers.all {
         !it.isReference && LayerBlend.fromId(it.blendMode)?.canWriteKra(it.node) == true
     }
 
@@ -150,8 +153,9 @@ private fun Element.writeKraLayers(document: RasterDocument) {
             }
             // Krita 5.2 ignores a sibling <masks> block on a group. Its own writer
             // puts the mask inside the group's <layers>, before the child layers.
-            if (node.group && node.hasMask) parents.last().writeMasks()
-            else if (node.hasMask || local.isNotEmpty()) child("masks", writeMasks)
+            if (node.hasMask || local.isNotEmpty()) {
+                if (node.group) parents.last().writeMasks() else child("masks", writeMasks)
+            }
         }
     }
 }

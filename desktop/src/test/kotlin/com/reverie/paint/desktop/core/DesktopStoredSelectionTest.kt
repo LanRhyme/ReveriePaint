@@ -2,6 +2,9 @@
 package com.reverie.paint.desktop.core
 
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.document.LayerAdjustment
+import com.reverie.paint.document.LayerKind
+import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.model.SelectionShape
 import kotlin.test.*
@@ -80,6 +83,58 @@ class DesktopStoredSelectionTest {
         assertEquals(both.drop(2).mapIndexed { i, row -> row.copy(hostIndex = i) }, Core.storedSelections())
         assertTrue(Core.undo())
         assertEquals(both, Core.storedSelections())
+    }
+
+    @Test fun duplicatingFlatteningAndUngroupingKeepLocalMasksOnTheSurvivingIds() {
+        assertTrue(Core.newDocument(5, 3, 0))
+        assertTrue(Core.setSelection(0, 1, 2, 2))
+        assertTrue(Core.saveSelection("child", "Child", Core.info().layers.single().id))
+        assertTrue(Core.editNode(0, NodeAction.Group, name = "Folder"))
+        val host = Core.info().layers[1].id
+        assertTrue(Core.invertSelection())
+        assertTrue(Core.saveSelection("folder", "Folder", host))
+        val region = stored("folder")
+        assertTrue(Core.duplicateLayer(1, "Copy"))
+        val both = Core.storedSelections()
+        assertEquals(listOf(0, 1, 2, 3), both.map { it.hostIndex })
+        assertEquals(4, both.map { it.id }.distinct().size)
+        assertContentEquals(region, stored(both.last().id))
+        assertTrue(Core.editNode(3, NodeAction.FlattenGroup))
+        assertEquals(both.take(2) + both.last().copy(hostIndex = 2), Core.storedSelections())
+        assertTrue(Core.deleteSelection(both.last().id))
+        assertContentEquals(region, stored("folder"))
+        assertTrue(Core.undo())
+        assertTrue(Core.undo())
+        assertEquals(both, Core.storedSelections())
+        assertTrue(Core.editNode(3, NodeAction.Ungroup))
+        assertEquals(both.take(3), Core.storedSelections())
+        assertTrue(Core.undo())
+        assertEquals(both, Core.storedSelections())
+    }
+
+    @Test fun groupSelectionEditsCheckAncestorsAndMaskTargetAndKeepLegacyAdjustments() {
+        val inner = layer.copy(node = LayerNode(LayerKind.Group, depth = 1, passThrough = true))
+        val outer = layer.copy(node = LayerNode(LayerKind.Group))
+        val ink = layer.copy(node = LayerNode(depth = 2))
+        assertTrue(Core.replaceDocument(2, 2, listOf(ink, inner, outer),
+            arrayOf(IntArray(4), IntArray(0), IntArray(0)), 1))
+        val host = Core.info().layers[1].id
+        assertTrue(Core.setSelection(0, 0, 1, 1))
+        assertTrue(Core.setLayerLocked(2, true))
+        assertFalse(Core.saveSelection("blocked", "Locked", host))
+        assertTrue(Core.setLayerLocked(2, false))
+        assertTrue(Core.saveSelection("local", "Edge", host))
+        assertTrue(Core.editNode(1, NodeAction.AddMask))
+        assertFalse(Core.saveSelection("blocked", "Mask", host))
+        assertFalse(Core.deleteSelection("local"))
+        assertTrue(Core.loadSelection("local", 0))
+        val adjustment = layer.copy(node = LayerNode(LayerKind.Adjustment, argument = LayerAdjustment.Invert.encode()))
+        assertTrue(Core.replaceDocument(2, 2, listOf(layer, adjustment), arrayOf(IntArray(4), IntArray(0)), 1,
+            selections = listOf(item.copy(hostIndex = 1)), selectionMasks = arrayOf(byteArrayOf(-1, 0, 0, 0))))
+        assertTrue(Core.loadSelection(item.id, 0))
+        assertFalse(Core.saveSelection("blocked", "Adjustment", Core.info().layers[1].id))
+        assertTrue(Core.renameSelection(item.id, "Legacy"))
+        assertTrue(Core.deleteSelection(item.id))
     }
 
     @Test fun localMaskCloningRejectsOverflowWithoutCreatingAPartialLayer() {

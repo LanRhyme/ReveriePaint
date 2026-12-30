@@ -42,7 +42,7 @@ internal fun RasterLimits.validateSelections(document: RasterDocument, androidIm
     for ((id, name, hostIndex) in selections) {
         if (hostIndex != null) {
             val host = document.layers.getOrNull(hostIndex) ?: fail(ProjectIssue.DAMAGED)
-            valid(!host.isBackground && !host.node.group)
+            valid(!host.isBackground)
         }
         if (id.length > maxNameLength || name.length > maxNameLength) fail(ProjectIssue.LIMIT)
         val allowed = isSavedSelectionName(name, maxNameLength) || androidImport && isTransformStash(name)

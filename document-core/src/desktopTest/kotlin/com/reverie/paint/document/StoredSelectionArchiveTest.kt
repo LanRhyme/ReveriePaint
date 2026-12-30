@@ -19,7 +19,7 @@ class StoredSelectionArchiveTest {
     )
 
     @Test
-    fun localMasksRequireAnExistingNonGroupHostAndOraResolvesTheSourcePath() {
+    fun localMasksRequireAnExistingNonPaperHostAndOraResolvesTheSourcePath() {
         val item = RasterSelection("local", "Edge", hostIndex = 0)
         val doc = document.copy(selections = listOf(item))
         limits.validate(doc)
@@ -39,9 +39,10 @@ class StoredSelectionArchiveTest {
             }
         }
         val host = doc.layers.single()
-        for (row in listOf(host.copy(isBackground = true), host.copy(node = LayerNode(kind = LayerKind.Group)))) {
-            assertIssue(ProjectIssue.DAMAGED) { limits.validate(doc.copy(layers = listOf(row))) }
+        assertIssue(ProjectIssue.DAMAGED) {
+            limits.validate(doc.copy(layers = listOf(host.copy(isBackground = true))))
         }
+        limits.validateSelections(doc.copy(layers = listOf(host.copy(node = LayerNode(kind = LayerKind.Group)))))
     }
 
     @Test
@@ -61,6 +62,7 @@ class StoredSelectionArchiveTest {
                 val selections = listOf(
                     RasterSelection("global", "Edge"), RasterSelection("child", "Edge", start),
                     RasterSelection("filter", "Edge", start + 1), RasterSelection("top", "Edge", start + 3),
+                    RasterSelection("folder", "Edge", start + 2),
                 )
                 val doc = document.copy(layers = layers, active = start, selections = selections)
                 ZipOutputStream(file.outputStream()).use { zip ->
@@ -74,7 +76,7 @@ class StoredSelectionArchiveTest {
                 codec.open(file).use { zip ->
                     val items = JSONObject(zip.readEntry("meta.json").decodeToString()).getJSONArray("storedSelections")
                     assertEquals(3, items.getJSONObject(0).length())
-                    assertEquals(listOf(2, 4, 5), (1..3).map { items.getJSONObject(it).getInt("desktopHost") })
+                    assertEquals(listOf(2, 4, 5, 1), (1..4).map { items.getJSONObject(it).getInt("desktopHost") })
                     val project = codec.readManifest(zip, format)
                     assertTrue(project.editable)
                     assertEquals(doc, project.document)

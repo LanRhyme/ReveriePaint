@@ -84,6 +84,66 @@ class StoredSelectionFilesTest {
     }
 
     @Test
+    fun groupSelectionsSurviveRecoveryRevpAndKraBesideAnIndependentTransparencyMask() {
+        // REVP infers a black default from non-white ink. KRA export requires a white default.
+        for (extension in listOf("revp", "kra")) verifyGroupSelectionFiles(extension)
+    }
+
+    private fun verifyGroupSelectionFiles(format: String) {
+        val layers = listOf(
+            LayerInfo(0, "Ink", true, 255, node = LayerNode(depth = 2)),
+            LayerInfo(0, "Folder", true, 255, node = LayerNode(
+                LayerKind.Group, depth = 1, maskEnabled = true, maskDefaultBlack = format == "revp",
+            )),
+            LayerInfo(0, "Folder", true, 255, node = LayerNode(LayerKind.Group, passThrough = true)),
+        )
+        val local = listOf(
+            first.copy(name = "Soft", hostIndex = 1),
+            second.copy(name = "Inverse", hostIndex = 1),
+            RasterSelection("third", "Parent", 2),
+        )
+        val soft = ByteArray(15) { (it * 17).toByte() }
+        val alpha = IntArray(15) { if (it % 3 == 1) -1 else 0xff606060.toInt() }
+        assertTrue(Core.replaceDocument(
+            5, 3, layers, arrayOf(IntArray(15) { -1 }, IntArray(0), IntArray(0)), 1,
+            arrayOf(null, alpha, null), local, arrayOf(soft, inverse, rectangle),
+        ))
+        fun verify() {
+            val stored = Core.storedSelections().associateBy { it.name }
+            assertEquals(3, stored.size)
+            for ((i, bytes) in listOf(soft, inverse, rectangle).withIndex()) {
+                val item = stored.getValue(local[i].name)
+                assertEquals(local[i].hostIndex, item.hostIndex)
+                assertContentEquals(bytes, Core.storedSelectionMask(item.id))
+            }
+            val mask = IntArray(15)
+            assertTrue(Core.readLayer(1, mask, mask = true))
+            assertContentEquals(alpha, mask)
+            assertEquals(format == "revp", Core.info().layers[1].node.maskDefaultBlack)
+            assertTrue(Core.info().layers[2].node.passThrough)
+            assertTrue(Core.selectLayer(1))
+            assertFalse(Core.loadSelection(stored.getValue("Parent").id, 0))
+            assertTrue(Core.loadSelection(stored.getValue("Soft").id, 0))
+            assertTrue(Core.selectLayer(2))
+            assertTrue(Core.loadSelection(stored.getValue("Parent").id, 0))
+        }
+        val recovery = File(directory, "recovery-$format")
+        RecoveryStore(recovery).use { it.checkpoint() }
+        assertTrue(Core.newDocument(1, 1))
+        RecoveryStore(recovery).use { store ->
+            assertTrue(DocumentFiles.open(store.abandoned().single()))
+            verify()
+        }
+        for (extension in listOf("ora", format)) {
+            val file = File(directory, if (extension == "ora") "groups-$format.ora" else "groups.$extension")
+            if (extension == "kra") DocumentFiles.export(file) else DocumentFiles.save(file)
+            assertTrue(Core.newDocument(1, 1))
+            assertEquals(extension != "kra", DocumentFiles.open(file))
+            verify()
+        }
+    }
+
+    @Test
     fun invalidRevpLocalHostsCannotReplaceTheCurrentDocumentOrTheFile() {
         val layers = listOf(
             LayerInfo(0, "Ink", true, 255, node = LayerNode(depth = 1, maskEnabled = true)),
@@ -111,7 +171,7 @@ class StoredSelectionFilesTest {
             assertContentEquals(bytes, file.readBytes())
         }
         // 0 = paper, 1 = group, 2 = host, 3 = child transparency mask.
-        for (value in listOf(-1, 0, 1, 3, 4, Int.MAX_VALUE, 2.1, "2", true, JSONObject.NULL)) {
+        for (value in listOf(-1, 0, 3, 4, Int.MAX_VALUE, 2.1, "2", true, JSONObject.NULL)) {
             reject { _, item -> item.put("desktopHost", value) }
         }
         reject { meta, _ -> meta.put("appName", "ReveriePaint") }

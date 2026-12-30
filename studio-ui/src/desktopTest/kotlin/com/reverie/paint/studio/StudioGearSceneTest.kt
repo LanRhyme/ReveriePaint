@@ -94,6 +94,11 @@ class StudioGearSceneTest {
         val group = layer.copy(id = 5L, node = LayerNode(LayerKind.Group))
         val grouped = doc.copy(layers = listOf(layer.copy(node = LayerNode(depth = 1)), group))
         assertEquals(all, grouped.gearExportFormats().map { it.extension })
+        val onFolder = local.copy(id = "folder", hostId = group.id)
+        assertEquals(withKra, grouped.gearExportFormats(listOf(local, onFolder)).map { it.extension })
+        val clone = group.copy(node = LayerNode(LayerKind.Clone, argument = 0))
+        val cloned = doc.copy(layers = listOf(layer, clone))
+        assertEquals(flat, cloned.gearExportFormats(listOf(onFolder)).map { it.extension })
         val pass = group.copy(node = group.node.copy(passThrough = true))
         fun formats(folder: StudioLayer) =
             grouped.copy(layers = listOf(grouped.layers.first(), folder)).gearExportFormats().map { it.extension }

@@ -297,6 +297,73 @@ class RevpMaskArchiveTest {
         }
     }
 
+    @Test fun androidGroupSelectionsInterleaveWithClonesGeneratorsAndTransparencyWithoutTakingLayerSlots() {
+        // Ten physical rows but only six planes after folding four local selections.
+        fun metadataFor(selected: Int) = metadata(selected).put("layerCount", 10).apply {
+            val following = rows.getJSONObject(3).put("index", 9)
+            fun row(index: Int, kind: Int, depth: Int, name: String) = JSONObject()
+                .put("index", index).put("nodeType", kind).put("depth", depth).put("name", name)
+            rows.put(1, row(1, 1, 0, "Group").put("isGroup", true).put("passThrough", true))
+            rows.put(2, row(2, 13, 1, "First"))
+            rows.put(3, row(3, 5, 1, "Copy"))
+            rows.put(4, row(4, 13, 2, "Local"))
+            rows.put(5, row(5, 10, 1, "Edge"))
+            rows.put(6, row(6, 2, 1, "Fill"))
+            rows.put(7, row(7, 13, 2, "Local"))
+            rows.put(8, row(8, 13, 1, "Last"))
+            rows.put(following)
+        }
+        val xml = """
+            <layers>$paper
+              <group name="Group" pass_through="1">
+                <selectionmask name="First" filename="layer_002.png" uuid="$maskId"/>
+                <clonelayer name="Copy" filename="layer_003.png">
+                  <selectionmask name="Local" filename="layer_004.png"/>
+                </clonelayer>
+                <transparencymask name="Edge" filename="layer_005.png"/>
+                <generatorlayer name="Fill" filename="layer_006.png" color_argb="4294967295">
+                  <selectionmask name="Local" filename="layer_007.png"/>
+                </generatorlayer>
+                <selectionmask name="Last" filename="layer_008.png"/>
+              </group>
+              ${top.replace("003.png", "009.png")}
+            </layers>
+        """.trimIndent()
+        val files = listOf(0) + (2..9)
+        for ((selected, host) in listOf(2 to 3, 4 to 1, 5 to 3, 7 to 2, 8 to 3, 9 to 4)) {
+            val project = android(metadataFor(selected), xml, files)
+            assertFalse(project.editable)
+            assertTrue(project.importedClonePixels)
+            val doc = project.document
+            assertEquals(host, doc.active)
+            assertEquals(6, doc.planeCount)
+            assertEquals(listOf("纸", "Copy", "Fill", "Group", "高光"), doc.layers.map { it.name })
+            assertTrue(doc.layers[1].node.paint)
+            assertEquals(LayerKind.Pattern, doc.layers[2].node.kind)
+            val folder = LayerNode(
+                LayerKind.Group, passThrough = true, maskName = "Edge", maskEnabled = true,
+                maskSelected = selected == 5,
+            )
+            assertEquals(folder, doc.layers[3].node)
+            assertEquals(LayerSource("", maskPath = "layer_005.png"), project.sources[3])
+            assertEquals(listOf(
+                RasterSelection(maskId, "First", 3), RasterSelection("layer_004.png", "Local", 1),
+                RasterSelection("layer_007.png", "Local", 2), RasterSelection("layer_008.png", "Last", 3),
+            ), doc.selections)
+            assertEquals(listOf(2, 4, 7, 8).mapIndexed { slot, index ->
+                SelectionSource(RasterFormat.REVP.layerPath(index), slot, layerMask = true)
+            }, project.selectionSources)
+        }
+        for (invalid in listOf(
+            xml.replace("008.png", "007.png"), xml.replace("<group ", "<group uuid='$maskId' "),
+            xml.replace(topId, maskId), xml.replace(maskId, PAPER_UUID),
+            xml.replaceFirst("selectionmask", "transparencymask"),
+        )) assertFailsWith<ProjectFormatException> { android(metadataFor(2), invalid, files) }
+        val wrongDepth = metadataFor(2).apply { rows.getJSONObject(7).put("depth", 1) }
+        assertFailsWith<ProjectFormatException> { android(wrongDepth, xml, files) }
+        assertFailsWith<ProjectFormatException> { android(metadataFor(2), xml, files - 8) }
+    }
+
     @Test fun localSelectionRequiresAnAndroidNodeAndAnUnambiguousPayload() {
         val local = """<selectionmask name="Local" filename="layer_002.png" uuid="$maskId"/>"""
         val xml = tree.replace(maskXml, local)

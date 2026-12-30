@@ -29,6 +29,7 @@ class RevpGroupArchiveTest {
         ZipOutputStream(file.outputStream()).use { zip ->
             codec.writeManifest(zip, format, doc, RasterMetadata(), existing)
             planes.forEach { zip.plane(it) }
+            doc.selections.indices.forEach { zip.metadata(selectionPath(it), byteArrayOf(1)) }
         }
     }
 
@@ -96,6 +97,35 @@ class RevpGroupArchiveTest {
                 assertEquals(doc, restored.document)
                 assertEquals(LayerSource("", maskPath = "layer_002.png"), restored.sources[doc.active])
                 assertEquals(LayerSource("layer_003.png", maskPath = "layer_004.png"), restored.sources[doc.active - 1])
+            }
+        }
+    }
+
+    @Test fun desktopSelectionsBindToPhysicalGroupRowsAcrossMasksAndSyntheticPaper() {
+        val paper = RasterLayer("Paper", true, 255, locked = true, alphaLocked = true, isBackground = true)
+        val outer = group.copy(node = group.node.copy(passThrough = true, maskEnabled = true, maskSelected = true))
+        val inner = group.copy(node = group.node.copy(depth = 1, maskEnabled = false))
+        val child = ink.copy(node = LayerNode(depth = 2))
+        for (existing in listOf(false, true)) {
+            val stack = listOfNotNull(paper.takeIf { existing }, child, inner, outer)
+            val selections = listOf(
+                RasterSelection("outer", "Local", stack.indexOf(outer)),
+                RasterSelection("global", "Global"),
+                RasterSelection("child", "Local", stack.indexOf(child)),
+                RasterSelection("inner", "Local", stack.indexOf(inner)),
+            )
+            val doc = RasterDocument(2, 1, stack, stack.indexOf(outer), selections)
+            write(doc, existing, listOf(0, 2, 4, 5))
+            codec.open(file).use { zip ->
+                val meta = assertNotNull(RevpManifest.read(zip)).json
+                val items = meta.getJSONArray(STORED_SELECTIONS)
+                val hosts = List(items.length()) { items.getJSONObject(it).optInt("desktopHost", -1) }
+                assertEquals(listOf(1, -1, 5, 3), hosts)
+                assertEquals(2, meta.getInt("selectedLayerIndex"))
+                val restored = codec.readManifest(zip, format)
+                assertEquals(!existing, restored.syntheticPaper)
+                assertTrue(restored.editable)
+                assertEquals(doc, restored.document)
             }
         }
     }

@@ -94,19 +94,17 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
             }
             val children = if (group) {
                 val stack = parts.singleOrNull { it.tagName == "layers" } ?: fail(ProjectIssue.FEATURES)
-                stack.children("layer", limits.maxLayers, "mask")
+                // Local selection devices have a separate budget from layers and transparency masks.
+                stack.children("layer", limits.maxLayers + MAX_STORED_SELECTIONS, "mask")
             } else emptyList()
-            val maskEntries = parts.filterNot { it.tagName == "layers" } + children.filter { it.tagName == "mask" }
-            val masks = maskEntries.kraMasks()
+            val attachments = parts.filterNot { it.tagName == "layers" }
+            val masks = attachments.kraMasks(children.filter { it.tagName == "mask" })
             val transparency = masks.filter { it.getAttribute("nodetype") == "transparencymask" }
             supported(transparency.size <= 1)
-            // Group selections have no desktop host. A mask can also suppress pass-through
-            // differently across renderers, so only import isolated masked groups from KRA.
-            if (group && masks.isNotEmpty()) {
-                supported(masks.size == transparency.size && !entry.kraFlag("passthrough"))
-            }
             val mask = transparency.singleOrNull()
             if (mask != null) {
+                // Only a transparency mask can suppress pass-through in other renderers.
+                if (group) supported(!entry.kraFlag("passthrough"))
                 count++
                 if (!limits.fits(width, height, count)) fail(ProjectIssue.LIMIT)
             }
@@ -130,17 +128,17 @@ internal fun readKraManifest(bytes: ByteArray, limits: RasterLimits, xml: Manife
             } else if (group) {
                 supported(x == 0 && y == 0)
                 readStack(children.filter { it.tagName == "layer" }, depth + 1)
-            } else {
-                for (selection in masks) {
-                    if (selection === mask) continue
-                    if (selections.size >= MAX_STORED_SELECTIONS) fail(ProjectIssue.LIMIT)
-                    val path = maskPath(selection)
-                    val id = selection.getAttributeNode("uuid")?.let {
-                        canonicalLayerUuid(it.value) ?: fail(ProjectIssue.DAMAGED)
-                    } ?: selection.getAttribute("filename")
-                    selections.add(RasterSelection(id, selection.getAttribute("name"), layers.size))
-                    selectionSources.add(LayerSource(path, selection.int("x", 0), selection.int("y", 0)))
-                }
+            }
+            // Group indices are final only once all their descendants have been emitted.
+            for (selection in masks) {
+                if (selection === mask) continue
+                if (selections.size >= MAX_STORED_SELECTIONS) fail(ProjectIssue.LIMIT)
+                val path = maskPath(selection)
+                val id = selection.getAttributeNode("uuid")?.let {
+                    canonicalLayerUuid(it.value) ?: fail(ProjectIssue.DAMAGED)
+                } ?: selection.getAttribute("filename")
+                selections.add(RasterSelection(id, selection.getAttribute("name"), layers.size))
+                selectionSources.add(LayerSource(path, selection.int("x", 0), selection.int("y", 0)))
             }
             val path = if (kind == LayerKind.Paint) "$directory/layers/$file" else ""
             sources.add(LayerSource(
@@ -241,11 +239,17 @@ private fun Element.kraSections(): List<Element> {
     return sections
 }
 
-/** Android and modern Krita wrap masks in <masks>. Older documents may attach a mask directly. */
-private fun List<Element>.kraMasks(): List<Element> {
-    if (isEmpty()) return emptyList()
-    val child = singleOrNull() ?: fail(ProjectIssue.FEATURES)
-    val masks = if (child.tagName == "mask") listOf(child) else child.children("mask", MAX_STORED_SELECTIONS + 1)
+/** Accept a single storage layout per host, even when a group has several local selections. */
+private fun List<Element>.kraMasks(groupMasks: List<Element>): List<Element> {
+    val masks = if (groupMasks.isNotEmpty()) {
+        supported(isEmpty())
+        if (groupMasks.size > MAX_STORED_SELECTIONS + 1) fail(ProjectIssue.LIMIT)
+        groupMasks
+    } else {
+        if (isEmpty()) return emptyList()
+        val child = singleOrNull() ?: fail(ProjectIssue.FEATURES)
+        if (child.tagName == "mask") listOf(child) else child.children("mask", MAX_STORED_SELECTIONS + 1)
+    }
     valid(masks.isNotEmpty())
     for (mask in masks) {
         val keys = when (mask.getAttribute("nodetype")) {

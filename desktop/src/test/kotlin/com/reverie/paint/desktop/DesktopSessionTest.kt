@@ -8155,6 +8155,34 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun groupSelectionShortcutKeepsTheHostAcrossFlattenAndUndo() {
+        prepareSelectionErase()
+        val original = state.document.selection
+        edit { layer(LayerEdit.Node(0, NodeAction.Group, name = "Group")) }
+        val group = state.document.current!!
+        assertTrue(group.node.group)
+        event { state.shortcuts = checkNotNull(StudioShortcuts.decodeOrNull("layer_add_selection_mask\tF5")) }
+        pressEditorKey(Key.F5)
+        edit {}
+        val item = state.savedSelections.items.single()
+        assertEquals(group.id, item.hostId)
+        assertEquals(group.name, item.name)
+        assertEquals(original, state.document.selection)
+        event { state.savedSelections.open = false }
+        edit { command(Command.Deselect) }
+        edit { command(Command.FlattenGroup) }
+        assertTrue(state.document.current!!.node.paint)
+        assertEquals(item.hostId, state.document.current!!.id)
+        edit { command(Command.Undo) }
+        assertTrue(state.document.current!!.node.group)
+        event { session.editSavedSelection(SavedSelectionEdit.Load(item.id, 0)) }
+        waitForIo()
+        assertNull(session.error)
+        assertEquals(original, state.document.selection)
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+    }
+
+    @Test
     fun layerStackKeysKeepPixelsAndSelectionWhenGroupingMovingAndFlattening() {
         prepareSelectionErase()
         val selection = state.document.selection

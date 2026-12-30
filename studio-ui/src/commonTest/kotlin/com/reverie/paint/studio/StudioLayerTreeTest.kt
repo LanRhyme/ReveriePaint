@@ -192,8 +192,24 @@ class StudioLayerTreeTest {
         assertFalse(state.available(Command.AddSelectionMask))
         state.markedLayerIds = emptySet()
         state.document = doc.copy(active = 1)
-        assertFalse(state.available(Command.AddSelectionMask))
+        assertTrue(state.available(Command.AddSelectionMask))
         assertEquals(listOf(global), state.savedSelections.forLayer(state.document))
+        val groupMask = local.copy(id = "c", hostId = folder.id)
+        state.savedSelections.publish(listOf(global, local, groupMask), false)
+        assertEquals(listOf(global, groupMask), state.savedSelections.forLayer(state.document))
+        for (row in listOf(
+            folder.copy(locked = true),
+            folder.copy(node = folder.node.copy(maskEnabled = true, maskSelected = true)),
+        )) {
+            state.document = doc.copy(layers = listOf(child, row), active = 1)
+            assertFalse(state.available(Command.AddSelectionMask))
+            assertEquals(listOf(global, groupMask.copy(readOnly = true)), state.savedSelections.forLayer(state.document))
+        }
+        for (kind in LayerKind.entries) {
+            val target = child.copy(node = LayerNode(kind, depth = 1))
+            state.document = doc.copy(layers = listOf(target, folder))
+            assertEquals(kind != LayerKind.Adjustment, state.available(Command.AddSelectionMask), kind.name)
+        }
         state.document = doc.copy(layers = listOf(child, folder.copy(locked = true)))
         assertFalse(state.available(Command.AddSelectionMask))
         assertEquals(listOf(global, local.copy(readOnly = true)), state.savedSelections.forLayer(state.document))

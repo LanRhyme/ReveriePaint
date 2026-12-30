@@ -9,6 +9,8 @@ internal const val MASK_TAG = "transparencymask"
 internal const val SELECTION_TAG = "selectionmask"
 internal const val ADJUSTMENT_TAG = "adjustmentlayer"
 
+internal val Element.isRevpMask get() = tagName == MASK_TAG || tagName == SELECTION_TAG
+
 /** XML preorder is the physical JSON/PNG order. Keep the desktop order separately until IDs are bound. */
 internal class RevpTree(root: Element, limit: Int) {
     val nodes = mutableListOf<Element>()
@@ -28,7 +30,7 @@ internal class RevpTree(root: Element, limit: Int) {
         }
 
         fun attach(mask: Element, host: Int, depth: Int) {
-            // The reserved paper cannot own masks. Only paint layers can host local selections.
+            // The reserved paper cannot own masks.
             supported(host > 0)
             mask.children()
             val row = append(mask, depth)
@@ -41,11 +43,13 @@ internal class RevpTree(root: Element, limit: Int) {
         }
 
         fun visit(parent: Element, depth: Int, group: Int? = null) {
-            val children = parent.children("paintlayer", limit, ADJUSTMENT_TAG, GENERATOR_TAG, GROUP_TAG, CLONE_TAG, MASK_TAG)
+            val children = parent.children(
+                "paintlayer", limit, ADJUSTMENT_TAG, GENERATOR_TAG, GROUP_TAG, CLONE_TAG, MASK_TAG, SELECTION_TAG,
+            )
             for (node in children) {
-                // Android may interleave the group's mask with its layers. It consumes a physical
-                // row, but not a level of the desktop layer tree, even at maximum group depth.
-                if (node.tagName == MASK_TAG) {
+                // Android can interleave local selections and transparency with the group's layers.
+                // They consume physical rows but no level in the desktop tree, even at maximum depth.
+                if (node.isRevpMask) {
                     attach(node, group ?: fail(ProjectIssue.FEATURES), depth)
                     continue
                 }
@@ -54,6 +58,9 @@ internal class RevpTree(root: Element, limit: Int) {
                 when (node.tagName) {
                     GROUP_TAG -> visit(node, depth + 1, index)
                     "paintlayer" -> for (mask in node.children(MASK_TAG, MAX_STORED_SELECTIONS + 1, SELECTION_TAG)) {
+                        attach(mask, index, depth + 1)
+                    }
+                    CLONE_TAG, GENERATOR_TAG -> for (mask in node.children(SELECTION_TAG, MAX_STORED_SELECTIONS)) {
                         attach(mask, index, depth + 1)
                     }
                     else -> node.children()

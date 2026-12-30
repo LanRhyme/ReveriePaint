@@ -45,7 +45,7 @@ bool Document::validSelections() const
     for (const auto &item : *selections) {
         if (item.hostId) {
             const int host = indexOf(item.hostId);
-            if (host < 0 || layers[host].background || layers[host].kind == LayerKind::Group) return false;
+            if (host < 0 || layers[host].background) return false;
         }
         const auto &r = item.region;
         if (item.id.empty() || item.name.empty() || item.id.size() > MaxNameLength ||
@@ -59,8 +59,7 @@ bool Document::canEditSelectionHost(int64_t hostId) const
 {
     if (!hostId) return true;
     return active >= 0 && active < int(layers.size()) && layers[active].id == hostId &&
-        !layers[active].maskSelected && !layers[active].background &&
-        layers[active].kind != LayerKind::Group && unlocked(active);
+        !layers[active].maskSelected && !layers[active].background && unlocked(active);
 }
 
 void Document::removeOrphanedSelections()
@@ -130,6 +129,8 @@ void StoredSelection::thumbnail(int width, int height, uint32_t *out) const
 bool DesktopRaster::saveSelection(std::u16string id, std::u16string name, int64_t hostId)
 {
     if (painting() || dirtyRectEmpty(m_current.selection) || !m_current.canEditSelectionHost(hostId)) return false;
+    // Keep existing adjustment masks editable, but follow Android when creating new ones.
+    if (hostId && m_current.layers[m_current.active].kind == LayerKind::Adjustment) return false;
     auto items = m_current.selections ? *m_current.selections : StoredSelections{};
     items.push_back({std::move(id), std::move(name), m_current.selection, hostId});
     return commitSelections(std::move(items));

@@ -15,7 +15,7 @@ private val commonAttributes = setOf(
     "reverie:mask-default-black", "reverie:mask-opacity", "reverie:mask-selected", "reverie:mask-uuid",
 )
 private val groupAttributes = commonAttributes + setOf(
-    "isolation", "reverie:group-opacity", "reverie:group-composite-op",
+    "isolation", "reverie:group-opacity", "reverie:group-composite-op", ORA_SELECTION_HOST,
 )
 private val layerAttributes = commonAttributes + setOf(
     "reverie:mapping", "reverie:reference", "reverie:background",
@@ -33,6 +33,8 @@ private val checkedExtensions = listOf(
 internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
     val image = xml.read(zip.readEntry("stack.xml"), "image")
     val stack = image.children("stack").singleOrNull() ?: fail(ProjectIssue.FEATURES)
+    val anchor = ORA_SELECTION_HOST.substringAfter(':')
+    valid(!image.hasAttributeNS(EXTENSION, anchor) && !stack.hasAttributeNS(EXTENSION, anchor))
     supported(stack.attr("composite-op", "svg:src-over") == "svg:src-over")
     supported(stack.attr("opacity", "1").toDoubleOrNull() == 1.0 && stack.attr("visibility", "visible") == "visible")
     supported(stack.attr("edit-locked", "false") == "false")
@@ -46,6 +48,7 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
     val sources = mutableListOf<LayerSource>()
     val layers = mutableListOf<RasterLayer>()
     val clones = mutableMapOf<Int, String>()
+    val selectionGroups = mutableMapOf<Int, String>()
 
     fun readStack(parent: Element, depth: Int) {
         for (element in parent.children("layer", limits.maxLayers, "stack").asReversed()) {
@@ -60,6 +63,11 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
                 element.children()
             }
             val index = layers.size
+            element.getAttributeNode(ORA_SELECTION_HOST)?.let { supported(it.namespaceURI == EXTENSION) }
+            element.getAttributeNodeNS(EXTENSION, anchor)?.let {
+                valid(group)
+                selectionGroups[index] = it.value
+            }
             val node = element.layerNode(depth, group, index) { clones[index] = it }
             val layer = element.rasterLayer(node)
             if (element.flag("selected")) {
@@ -89,7 +97,8 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
         layers[index] = layer.copy(node = layer.node.copy(argument = source))
     }
     val active = if (selected == -1) layers.lastIndex else selected
-    val document = RasterDocument(image.int("w"), image.int("h"), layers, active, image.readSelections(sources))
+    val selections = image.readSelections(sources, selectionGroups)
+    val document = RasterDocument(image.int("w"), image.int("h"), layers, active, selections)
     return RasterProject(document, sources, editable, metadata = metadata)
 }
 
@@ -234,13 +243,16 @@ internal fun ProjectArchiveCodec.writeOra(zip: ZipOutputStream, info: RasterDocu
             setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:reverie", EXTENSION)
         }
         putStats(metadata)
-        putSelections(info.selections)
-        child("stack") { writeStack(info, info.layers.lastIndex, 0) }
+        val selectionGroups = info.selections.oraGroupSelections { info.layers[it].node.group }
+        putSelections(info.selections, selectionGroups)
+        child("stack") { writeStack(info, info.layers.lastIndex, 0, selectionGroups) }
     })
 }
 
 /** Returns the first unconsumed index, i.e. the next sibling of the owning group. */
-private fun Element.writeStack(info: RasterDocument, start: Int, depth: Int): Int {
+private fun Element.writeStack(
+    info: RasterDocument, start: Int, depth: Int, selectionGroups: Map<Int, String>,
+): Int {
     var next = start
     while (next >= 0 && info.layers[next].node.depth == depth) {
         val index = next--
@@ -288,7 +300,8 @@ private fun Element.writeStack(info: RasterDocument, start: Int, depth: Int): In
                         setAttributeNS(EXTENSION, "reverie:group-opacity", layer.opacity.toString())
                         setAttributeNS(EXTENSION, "reverie:group-composite-op", mode)
                     }
-                    next = writeStack(info, next, depth + 1)
+                    selectionGroups[index]?.let { setAttributeNS(EXTENSION, ORA_SELECTION_HOST, it) }
+                    next = writeStack(info, next, depth + 1, selectionGroups)
                 }
                 LayerKind.Fill, LayerKind.PaintedFill -> {
                     val color = node.argument.toUInt().toString(16).padStart(8, '0')

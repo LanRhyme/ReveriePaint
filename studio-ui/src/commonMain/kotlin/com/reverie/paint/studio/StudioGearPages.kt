@@ -61,7 +61,7 @@ fun StudioDocument.canExportPsd(hasSavedSelections: Boolean) =
 fun StudioDocument.canExportLayered(extension: String, selections: List<PaintingSavedSelection>): Boolean = when (extension) {
     StudioExportFormat.Psd.extension -> canExportPsd(selections.isNotEmpty())
     StudioExportFormat.Kra.extension -> selections.all { item ->
-        item.hostId != null && layers.any { it.id == item.hostId && it.node.paint && !it.isBackground }
+        item.hostId != null && layers.any { it.id == item.hostId && it.node.canHostKraSelection && !it.isBackground }
     } && layers.any { it.node.paint } &&
         layers.all { !it.isReference && it.blend.canWriteKra(it.node) }
     else -> false

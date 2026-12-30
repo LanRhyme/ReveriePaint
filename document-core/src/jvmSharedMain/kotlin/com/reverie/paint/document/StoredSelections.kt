@@ -7,12 +7,14 @@ import org.w3c.dom.Element
 
 internal const val STORED_SELECTIONS = "storedSelections"
 internal const val ORA_SELECTIONS = "reverie:stored-selections"
-
+internal const val ORA_SELECTION_HOST = "reverie:selection-host"
+private const val ORA_GROUP_HOST = "groupHost"
 private const val REVP_HOST = "desktopHost"
 
 /** Desktop REVP host rows are physical indices until masks and the reserved paper have been folded. */
 internal fun JSONObject.readSelections(
     oraSources: List<LayerSource>? = null, desktopRevp: Boolean = false,
+    oraGroupHosts: Map<String, Int> = emptyMap(),
 ): List<RasterSelection> {
     if (!has(STORED_SELECTIONS)) return emptyList()
     val list = optJSONArray(STORED_SELECTIONS) ?: fail(ProjectIssue.DAMAGED)
@@ -29,6 +31,10 @@ internal fun JSONObject.readSelections(
             val path = item.opt("host") as? String ?: fail(ProjectIssue.DAMAGED)
             valid(path.isNotEmpty())
             sources.indices.singleOrNull { sources[it].path == path } ?: fail(ProjectIssue.DAMAGED)
+        } else if (item.has(ORA_GROUP_HOST)) {
+            supported(oraSources != null)
+            val key = item.opt(ORA_GROUP_HOST) as? String ?: fail(ProjectIssue.DAMAGED)
+            oraGroupHosts[key] ?: fail(ProjectIssue.DAMAGED)
         } else if (item.has(REVP_HOST)) {
             supported(desktopRevp)
             item.opt(REVP_HOST) as? Int ?: fail(ProjectIssue.DAMAGED)
@@ -54,7 +60,9 @@ internal fun RasterProject.withoutTransformStashes(limits: RasterLimits): Raster
     return copy(document = document.copy(selections = saved), editable = false, selectionSources = sources)
 }
 
-internal fun JSONObject.putSelections(selections: List<RasterSelection>, revpRows: IntArray? = null) {
+internal fun JSONObject.putSelections(
+    selections: List<RasterSelection>, revpRows: IntArray? = null, oraGroups: Map<Int, String> = emptyMap(),
+) {
     if (selections.isEmpty()) return
     put(STORED_SELECTIONS, JSONArray().apply {
         selections.forEachIndexed { index, selection ->
@@ -64,28 +72,50 @@ internal fun JSONObject.putSelections(selections: List<RasterSelection>, revpRow
                 put("file", selectionPath(index))
                 selection.hostIndex?.let { host ->
                     // An adjustment layer has no PNG in REVP. Every layer has a physical row.
-                    if (revpRows != null) put(REVP_HOST, revpRows[host])
-                    else put("host", RasterFormat.ORA.layerPath(host))
+                    when {
+                        revpRows != null -> put(REVP_HOST, revpRows[host])
+                        host in oraGroups -> put(ORA_GROUP_HOST, oraGroups.getValue(host).substringBefore(' '))
+                        else -> put("host", RasterFormat.ORA.layerPath(host))
+                    }
                 }
             })
         }
     })
 }
 
+/**
+ * A stack has no PNG of its own. Its first selection path identifies the stack across moves.
+ * Keep all paths on the stack to detect a lost or misdirected second attachment as well.
+ */
+internal fun List<RasterSelection>.oraGroupSelections(isGroup: (Int) -> Boolean): Map<Int, String> {
+    val paths = mutableMapOf<Int, MutableList<String>>()
+    forEachIndexed { index, item ->
+        val host = item.hostIndex ?: return@forEachIndexed
+        if (isGroup(host)) paths.getOrPut(host) { mutableListOf() }.add(selectionPath(index))
+    }
+    return paths.mapValues { it.value.joinToString(" ") }
+}
+
 /** Like reverie:author, the ORA extension stores the same JSON as REVP, outside the layer tree. */
-internal fun Element.readSelections(sources: List<LayerSource>): List<RasterSelection> {
+internal fun Element.readSelections(sources: List<LayerSource>, groups: Map<Int, String>): List<RasterSelection> {
     val local = ORA_SELECTIONS.substringAfter(':')
     if (!hasAttributeNS(EXTENSION, local)) {
         supported(!hasAttribute(ORA_SELECTIONS))
+        valid(groups.isEmpty())
         return emptyList()
     }
     val json = parseProjectJson(getAttributeNS(EXTENSION, local))
     supported(json.length() == 1 && json.has(STORED_SELECTIONS))
-    return json.readSelections(sources)
+    if (groups.size > MAX_STORED_SELECTIONS) fail(ProjectIssue.LIMIT)
+    val hosts = groups.entries.associate { (index, paths) -> paths.substringBefore(' ') to index }
+    valid(hosts.size == groups.size)
+    val items = json.readSelections(sources, oraGroupHosts = hosts)
+    valid(items.oraGroupSelections { it in groups } == groups)
+    return items
 }
 
-internal fun Element.putSelections(selections: List<RasterSelection>) {
+internal fun Element.putSelections(selections: List<RasterSelection>, groups: Map<Int, String>) {
     if (selections.isEmpty()) return
-    val value = JSONObject().apply { putSelections(selections) }
+    val value = JSONObject().apply { putSelections(selections, oraGroups = groups) }
     setAttributeNS(EXTENSION, ORA_SELECTIONS, value.toString())
 }
