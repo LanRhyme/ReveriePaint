@@ -95,6 +95,14 @@ internal fun ImageInputStream.readRevpSelection(width: Int, height: Int, legacy:
     return mask
 }
 
+private fun nativeMaskSpan(first: Int, last: Int, size: Int): Int {
+    val start = (first / 64) * 64
+    // ReverieCoreIO.cpp nonTransparentBounds rounds the inclusive last pixel up to a tile
+    // origin, then adds 63 to include that entire tile. Even pixel 63 reaches 127 before clipping.
+    val end = minOf(size - 1, ((last + 63) / 64) * 64 + 63)
+    return end - start + 1
+}
+
 /** Android's LayerPixelLoader reconstructs the transparency default beyond the canvas. */
 internal fun ImageInputStream.readRevpMask(
     width: Int, height: Int, explicitBlack: Boolean?, legacy: Boolean = false,
@@ -116,9 +124,9 @@ internal fun ImageInputStream.readRevpMask(
         return RevpMask(pixels, defaultBlack = true, replaceable = false)
     }
     var left = width
-    var right = 0
+    var right = -1
     var top = height
-    var bottom = 0
+    var bottom = -1
     var whiteCount = 0
     var defaultValue: Int? = null
     val replaceable = readRevpSamples(width, height, explicitBlack != null) { x, y, alpha, gray, constant ->
@@ -131,18 +139,18 @@ internal fun ImageInputStream.readRevpMask(
             pixels[y * width + x] = 0xff000000.toInt() or (gray * 0x010101)
             if (alpha != 0) {
                 left = minOf(left, x)
-                right = maxOf(right, x + 1)
+                right = maxOf(right, x)
                 top = minOf(top, y)
-                bottom = y + 1
+                bottom = y
             }
             if (gray == 255) whiteCount++
         }
     }
     if (explicitBlack != null) return RevpMask(pixels, explicitBlack, replaceable)
     if (defaultValue != null) return RevpMask(pixels, defaultBlack = defaultValue == 0, replaceable = replaceable)
-    // Android checks only the nontransparent bounding box. A transparent hole counts as black,
-    // but transparent margins around a solid white rectangle become white with the device default.
-    val allWhite = whiteCount > 0 && whiteCount == (right - left) * (bottom - top)
+    // Transparent pixels inside Android's tile-aligned bounds count as black, including margins.
+    val allWhite = whiteCount > 0 &&
+        whiteCount == nativeMaskSpan(left, right, width) * nativeMaskSpan(top, bottom, height)
     if (allWhite && whiteCount < pixels.size) pixels.fill(-1)
     return RevpMask(pixels, defaultBlack = !allWhite, replaceable = replaceable)
 }

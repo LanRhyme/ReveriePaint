@@ -32,15 +32,23 @@ class RevpMaskImportTest {
         directory.deleteRecursively()
     }
 
-    private fun png(vararg colors: Int, type: Int = BufferedImage.TYPE_INT_ARGB): ByteArray {
-        val image = BufferedImage(colors.size, 1, type)
+    private fun png(
+        vararg colors: Int, type: Int = BufferedImage.TYPE_INT_ARGB, width: Int = colors.size,
+    ): ByteArray {
+        val image = BufferedImage(width, colors.size / width, type)
         if (type == BufferedImage.TYPE_BYTE_GRAY) {
             // Gray8 stores coverage directly. setRGB and getRGB would apply a transfer curve.
-            colors.forEachIndexed { x, sample -> image.raster.setSample(x, 0, 0, sample and 255) }
+            colors.forEachIndexed { i, sample -> image.raster.setSample(i % width, i / width, 0, sample and 255) }
         } else {
-            image.setRGB(0, 0, colors.size, 1, colors, 0, colors.size)
+            image.setRGB(0, 0, width, image.height, colors, 0, width)
         }
         return ByteArrayOutputStream().apply { assertTrue(ImageIO.write(image, "png", this)) }.toByteArray()
+    }
+
+    private fun decodeMask(
+        colors: IntArray, width: Int = colors.size, explicitBlack: Boolean? = null, legacy: Boolean = false,
+    ): RevpMask = MemoryCacheImageInputStream(ByteArrayInputStream(png(*colors, width = width))).use {
+        it.readRevpMask(width, colors.size / width, explicitBlack, legacy)
     }
 
     // The PNG and flat row stay at index 2 in both the old sibling and native child representations.
@@ -220,7 +228,7 @@ class RevpMaskImportTest {
     @Test fun fullWhiteAndSinglePixelSentinelsRestoreTheNativePaddingDefault() {
         for ((data, value) in listOf(
             png(-1, -1, -1) to -1, png(0) to -1, png(black) to black,
-            png(0, -1, 0) to -1, png(0, 0, 0) to black, png(0x01000000) to black,
+            png(0, 0, 0) to black, png(0x01000000) to black,
         )) {
             archive(data, selected = 1)
             assertFalse(DocumentFiles.open(file))
@@ -233,6 +241,55 @@ class RevpMaskImportTest {
             assertTrue(Core.readLayer(1, expanded, mask = true))
             assertContentEquals(IntArray(5) { value }, expanded)
         }
+    }
+
+    @Test fun transparentMarginsAroundWhiteStayMaskedInEditableCopies() {
+        archive(png(0, -1, 0))
+        fun checkCoverage() {
+            assertTrue(Core.info().layers[1].node.maskDefaultBlack)
+            assertContentEquals(intArrayOf(black, -1, black), pixels(1, mask = true))
+            assertContentEquals(intArrayOf(0, red, 0), IntArray(3) { Core.pick(it, 0) })
+        }
+        for (extension in listOf("revp", "ora")) {
+            assertFalse(DocumentFiles.open(file))
+            checkCoverage()
+            val copy = directory.resolve("masked.$extension")
+            DocumentFiles.save(copy)
+            assertTrue(Core.newDocument(1, 1))
+            assertTrue(DocumentFiles.open(copy))
+            checkCoverage()
+            assertTrue(Core.resizeCanvas(5, 1, 1, 0))
+            val expanded = IntArray(5)
+            assertTrue(Core.readLayer(1, expanded, mask = true))
+            assertContentEquals(intArrayOf(black, black, -1, black, black), expanded)
+        }
+    }
+
+    @Test fun nativeBoundsExtendPastTheFirstWhiteTileButClipAtTheFarCanvasEdge() {
+        val firstTile = IntArray(128) { if (it < 64) -1 else 0 }
+        val lastTile = firstTile.reversedArray()
+        for (width in listOf(128, 1)) {
+            val first = decodeMask(firstTile, width)
+            assertTrue(first.defaultBlack)
+            assertContentEquals(IntArray(128) { if (it < 64) -1 else black }, first.pixels)
+            val last = decodeMask(lastTile, width)
+            assertFalse(last.defaultBlack)
+            assertContentEquals(IntArray(128) { -1 }, last.pixels)
+        }
+    }
+
+    @Test fun explicitPaddingAndLegacyMasksBypassNativeTileInference() {
+        val white = IntArray(3) { -1 }
+        val explicit = decodeMask(white, explicitBlack = true)
+        assertTrue(explicit.defaultBlack)
+        assertContentEquals(white, explicit.pixels)
+        val dark = IntArray(3) { black }
+        val lightPadding = decodeMask(dark, explicitBlack = false)
+        assertFalse(lightPadding.defaultBlack)
+        assertContentEquals(dark, lightPadding.pixels)
+        val legacy = decodeMask(IntArray(128) { if (it < 64) 0 else -1 }, legacy = true)
+        assertTrue(legacy.defaultBlack)
+        assertContentEquals(IntArray(128) { if (it < 64) black else -1 }, legacy.pixels)
     }
 
     @Test fun coloredAndTranslucentSamplesBecomeCoverageInEditableCopiesOnly() {
