@@ -9,7 +9,11 @@ import java.nio.charset.CharacterCodingException
  * Common sample decoding. Android can recover short or mislabeled PackBits rows. Both desktop
  * paths require complete records. Mask-only imports never evaluate descriptors or patterns.
  */
-class AbrSampleReader private constructor(private val source: AbrSampleInput, private val strict: Boolean) {
+class AbrSampleReader private constructor(
+    private val source: AbrSampleInput,
+    private val strict: Boolean,
+    private val maxTips: Int = MAX_TIPS,
+) {
     constructor(source: AbrSampleInput) : this(source, false)
 
     class Sample(
@@ -26,7 +30,10 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
     private var tipCount = 0
     private var totalPixels = 0L
 
-    fun readLegacy(version: Int, basePackName: String, emit: (Sample) -> Unit) {
+    fun readLegacy(version: Int, basePackName: String, emit: (Sample) -> Unit) =
+        scanLegacy(version, basePackName) { it.decode(emit) }
+
+    private fun scanLegacy(version: Int, basePackName: String, accept: (Record) -> Boolean) {
         val count = source.u16(2L)
         var cursor = 4L
         for (index in 1..count) {
@@ -78,7 +85,7 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
                 val uuid = "v${version}_tip_$index"
                 if (strict) valid(start + 19 <= next)
                 if (start + 19 <= end) {
-                    sample(start, end, uuid, index, name.ifBlank { fallback }, spacing)?.let(emit)
+                    sample(start, end, uuid, index, name.ifBlank { fallback }, spacing, accept)
                 }
             }
             cursor = next
@@ -87,9 +94,12 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
     }
 
     fun readSection(start: Long, end: Long, subversion: Int, emit: (Sample) -> Unit) =
-        readSection(start, end, subversion, false, emit)
+        scanSection(start, end, subversion, null) { it.decode(emit) }
 
-    private fun readSection(start: Long, end: Long, subversion: Int, presets: Boolean, emit: (Sample) -> Unit) {
+    private fun scanSection(
+        start: Long, end: Long, subversion: Int, packName: String?, accept: (Record) -> Boolean,
+    ) {
+        val presets = packName != null
         val skip = if (subversion == 1) 47 else 301
         var cursor = start
         // Whole-preset importers bind streamed samples by ID and index across all samp sections.
@@ -111,11 +121,8 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
             if (presets && uuidLength > 0) valid(uuid.isNotBlank() && uuid.all { it.code in 32..126 })
             // The decoder may recover damaged rows, but padding and following records are never pixels.
             if (bounds + 19 <= limit) {
-                val tip = sample(bounds, limit, uuid, index, "", 0.25)
-                if (tip != null) {
-                    emit(tip)
-                    index++
-                }
+                val name = if (presets && uuid.isEmpty()) "$packName $index" else ""
+                if (sample(bounds, limit, uuid, index, name, 0.25, accept)) index++
             }
             // The last record of a section need not include its alignment padding.
             cursor = minOf(next, end)
@@ -130,7 +137,8 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
         index: Int,
         name: String,
         spacing: Double,
-    ): Sample? {
+        accept: (Record) -> Boolean,
+    ): Boolean {
         val top = source.i32(bounds)
         val left = source.i32(bounds + 4)
         val bottom = source.i32(bounds + 8)
@@ -143,46 +151,70 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
             valid(right > left && bottom > top)
             supported(depth == 8 || depth == 16)
             supported(compression == 0 || compression == 1)
-            if (tipCount >= MAX_TIPS || !plausibleTipDimensions(w, h)) fail(ProjectIssue.LIMIT)
-            val pixels = w.toLong() * h
-            totalPixels += pixels
-            if (pixels > MAX_SAMPLE_PIXELS || totalPixels > MAX_TOTAL_PIXELS) fail(ProjectIssue.LIMIT)
-        }
-        if (!plausibleTipDimensions(w, h)) return null
-        val offset = bounds + 19
-        val data = if (compression == 1) {
-            val rowBytes = if (depth == 16) w * 2 else w
-            val packed = decodePackBitsRaw(source, offset, limit, h, rowBytes, depth == 16 || strict, strict)
-            when {
-                depth != 16 -> packed
-                packed != null -> be16DensityTo8(packed)
-                strict -> null
-                else -> decodePackBitsRaw(source, offset, limit, h, w)
+            if (tipCount >= maxTips || !plausibleTipDimensions(w, h) || w.toLong() * h > MAX_SAMPLE_PIXELS) {
+                fail(ProjectIssue.LIMIT)
             }
-        } else {
-            val size = w.toLong() * h * (depth / 8).coerceAtLeast(1)
-            if (size <= Int.MAX_VALUE && size <= limit - offset) {
-                val raw = source.sliceBytes(offset, size.toInt())
-                if (depth == 16) be16DensityTo8(raw) else raw
-            } else null
+            // Bound the raw plane or the PackBits row table inside this record. Individual
+            // runs are checked by the decoder only when this particular sample is requested.
+            val bytes = if (compression == 1) h * 2L else w.toLong() * h * (depth / 8)
+            valid(bytes <= limit - bounds - 19)
         }
-        if (strict) valid(data != null)
-        if (data == null) return null
+        if (!plausibleTipDimensions(w, h)) return false
+        if (!accept(Record(uuid, index, w, h, depth, name, spacing, compression, bounds + 19, limit))) return false
         tipCount++
-        return Sample(uuid, index, w, h, depth, data, name, spacing)
+        return true
     }
 
-    private fun readFile(
-        basePackName: String, emit: (Sample) -> Unit, descriptor: ((Long, Long) -> Unit)? = null,
+    /** An offset into this open source. Only decoded records consume the batch's pixel budget. */
+    internal inner class Record(
+        val uuid: String, val index: Int, val width: Int, val height: Int, val depth: Int,
+        val name: String, val spacing: Double, private val compression: Int,
+        private val offset: Long, private val limit: Long,
+    ) {
+        val id = uuid.ifEmpty { "tip_$index" }
+        val pixels = width.toLong() * height
+
+        /** Android can skip a damaged sample without consuming its section index. */
+        fun decode(emit: (Sample) -> Unit): Boolean {
+            if (strict) {
+                totalPixels += pixels
+                if (totalPixels > MAX_TOTAL_PIXELS) fail(ProjectIssue.LIMIT)
+            }
+            val data = if (compression == 1) {
+                val rowBytes = if (depth == 16) width * 2 else width
+                val packed = decodePackBitsRaw(source, offset, limit, height, rowBytes, depth == 16 || strict, strict)
+                when {
+                    depth != 16 -> packed
+                    packed != null -> be16DensityTo8(packed)
+                    strict -> null
+                    else -> decodePackBitsRaw(source, offset, limit, height, width)
+                }
+            } else {
+                val size = pixels * (depth / 8).coerceAtLeast(1)
+                if (size <= Int.MAX_VALUE && size <= limit - offset) {
+                    val raw = source.sliceBytes(offset, size.toInt())
+                    if (depth == 16) be16DensityTo8(raw) else raw
+                } else null
+            }
+            if (strict) valid(data != null)
+            if (data == null) return false
+            emit(Sample(id, index, width, height, depth, data, name, spacing))
+            return true
+        }
+    }
+
+    private fun scanFile(
+        basePackName: String, accept: (Record) -> Boolean, descriptor: ((Long, Long) -> Unit)? = null,
         patternSections: MutableList<LongRange>? = null,
     ) {
         valid(source.size >= 4)
         val version = source.u16(0)
         if (version == 1 || version == 2) {
-            readLegacy(version, basePackName, emit)
+            scanLegacy(version, basePackName, accept)
         } else {
             val subversion = source.u16(2)
             supported(version in 6..MAX_SUPPORTED_VERSION && subversion in 1..2)
+            val packName = basePackName.takeIf { descriptor != null }
             var cursor = 4L
             var sections = 0
             while (cursor < source.size) {
@@ -193,7 +225,7 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
                 val start = cursor + 12
                 val end = start + length
                 valid(end <= source.size)
-                if (key == "samp") readSection(start, end, subversion, descriptor != null, emit)
+                if (key == "samp") scanSection(start, end, subversion, packName, accept)
                 if (key == "desc") descriptor?.invoke(start, end)
                 if (patternSections != null && AbrPatternReader.isSection(key)) patternSections.add(start until end)
                 cursor = if ((length and 1L) == 1L && end < source.size) end + 1 else end
@@ -207,18 +239,24 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
         const val MAX_SUPPORTED_VERSION = 10
         const val MAX_TIPS = 64
         private const val MAX_SAMPLE_PIXELS = 16L * 1024 * 1024
-        private const val MAX_TOTAL_PIXELS = 128L * 1024 * 1024
+        internal const val MAX_TOTAL_PIXELS = 128L * 1024 * 1024
 
         internal fun scanPresets(
-            source: AbrSampleInput, basePackName: String, emit: (Sample) -> Unit, descriptor: (Long, Long) -> Unit,
+            source: AbrSampleInput, basePackName: String, maxTips: Int, visit: (Record) -> Unit,
+            descriptor: (Long, Long) -> Unit,
             patternSections: MutableList<LongRange>? = null,
-        ) = AbrSampleReader(source, strict = true).readFile(basePackName, emit, descriptor, patternSections)
+        ) = AbrSampleReader(source, strict = true, maxTips = maxTips).scanFile(
+            basePackName, {
+                visit(it)
+                true
+            }, descriptor, patternSections,
+        )
 
         /** Buffers one tip at a time and leaves no mapped file behind on Windows. */
         fun readFile(file: File, basePackName: String, emit: (Sample) -> Unit) {
             file.inputStream().channel.use { channel ->
                 val source = AbrSampleInput.paged(channel, channel.size())
-                AbrSampleReader(source, strict = true).readFile(basePackName, emit)
+                AbrSampleReader(source, strict = true).scanFile(basePackName, { it.decode(emit) })
             }
         }
 

@@ -35,6 +35,14 @@ class AbrPresetReaderTest {
         assertEquals(issue, assertFailsWith<ProjectFormatException> { read(content) }.issue)
     }
 
+    private fun inspect() = AbrPresetReader.inspect(file, "纸")
+
+    private fun selected(
+        positions: Set<Int>, capacity: Int = 64,
+        pattern: ((AbrPatternReader.Pattern) -> Unit)? = null,
+        emit: (AbrSampleReader.Sample) -> Unit = {},
+    ) = AbrPresetReader.readSelected(file, "纸", positions, capacity, pattern, emit)
+
     @Test fun legacyNamesSpacingAndBoundSamplesSurvivePassingOverComputedRecords() {
         for (version in 1..2) {
             val masks = mutableMapOf<String, ByteArray>()
@@ -69,6 +77,142 @@ class AbrPresetReaderTest {
             assertFalse(result.hasDescriptor)
             assertEquals(0, result.skipped)
         }
+    }
+
+    @Test fun selectingLegacyPresetsKeepsOriginalNumbersNamesAndSkippedCount() {
+        for (version in 1..2) {
+            file.writeBytes(legacy(version, samples = 66))
+            val all = inspect()
+            assertEquals(66, all.presets.size)
+            assertEquals(1, all.skipped)
+            val seen = mutableListOf<AbrSampleReader.Sample>()
+            val result = selected(linkedSetOf(65, 0), capacity = 2) { seen.add(it) }
+            assertEquals(all.copy(presets = listOf(all.presets.first(), all.presets.last())), result)
+            assertEquals(listOf(2, 67), seen.map { it.index })
+            assertEquals(listOf("v${version}_tip_2", "v${version}_tip_67"), seen.map { it.uuid })
+            val names = if (version == 1) listOf("纸 2", "纸 67") else List(2) { "签字笔🎨" }
+            assertEquals(names, seen.map { it.name })
+            assertTrue(seen.all { it.spacing == .42 })
+        }
+    }
+
+    @Test fun largeSampleOnlyPacksHaveBoundedDirectoriesAndKeepAnonymousIdsAcrossSections() {
+        val record = sample("")
+        fun records(count: Int) = bytes { repeat(count) { write(record) } }
+        val data = modern(sections("samp" to records(64), "samp" to records(960)))
+        rejected(data, ProjectIssue.LIMIT)
+        val all = inspect()
+        assertEquals(1024, all.presets.size)
+        val seen = mutableListOf<AbrSampleReader.Sample>()
+        val result = selected(linkedSetOf(1023, 64, 63), 3) { seen.add(it) }
+        assertEquals(listOf("tip_64", "tip_65", "tip_1024"), seen.map { it.uuid })
+        assertEquals(listOf("纸 64", "纸 65", "纸 1024"), seen.map { it.name })
+        assertEquals(seen.map { it.uuid }, result.presets.map { it.tipUuid })
+        assertEquals(0, result.skipped)
+        assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> {
+            AbrSampleReader.readFile(file, "mask") {}
+        }.issue)
+        for (overflow in listOf(data + section("samp", record), legacy(1, samples = 1024))) {
+            file.writeBytes(overflow)
+            assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> { inspect() }.issue)
+        }
+    }
+
+    @Test fun selectedDescriptorEntriesKeepSourceOrderAndOnlyStageTheirOwnDependencies() {
+        val desc = collection(
+            brush("skip", obj("computedBrush"), "toolOptions" to obj("MixB")),
+            sampled("unused", "unselected"),
+            dual("main", "aux", "pair", "useTexture" to bool(true), "Txtr" to obj("pattern", "Idnt" to text("ink"))),
+            brush("circle", obj("computedBrush")), sampled("main", "alias"), textured("paper"),
+        )
+        val data = modern(sections(
+            "samp" to sample("aux", highDepth = true) + sample("unused"),
+            "Pat3" to pattern("paper") + pattern("ink"), "desc" to desc, "samp" to sample("main"),
+        ))
+        val all = read(data)
+        assertEquals(all, inspect())
+        val tips = mutableListOf<AbrSampleReader.Sample>()
+        val patterns = mutableListOf<String>()
+        val result = selected(linkedSetOf(3, 2, 1), 3, { patterns.add(it.uuid) }) { tips.add(it) }
+        assertEquals(all.copy(presets = all.presets.subList(1, 4)), result)
+        assertEquals(1, result.skipped)
+        assertEquals(listOf("pair", "circle", "alias"), result.presets.map { it.name })
+        assertEquals(3, result.presets.first().tipIndex)
+        assertEquals("aux", result.presets.first().dualBrush?.tipUuid)
+        assertEquals(listOf("aux", "main"), tips.map { it.uuid })
+        assertContentEquals(byteArrayOf(0, -128, -1), tips.first().data)
+        assertEquals(listOf("ink"), patterns)
+        assertTrue(selected(setOf(2), 1, { error("No texture") }) { error("No tip") }.presets.single().isComputed)
+    }
+
+    @Test fun sixtyFourSelectedPresetsCanEachHaveAnIndependentSecondaryTip() {
+        val samples = bytes {
+            repeat(65) { write(sample("m$it")) }
+            repeat(65) { write(sample("d$it")) }
+        }
+        val desc = collection(*Array(65) { dual("m$it", "d$it", "brush $it") })
+        file.writeBytes(modern(sections("desc" to desc, "samp" to samples)))
+        val all = inspect()
+        val seen = mutableListOf<String>()
+        val result = selected((1..64).toSet()) { seen += it.uuid }
+        assertEquals(all.copy(presets = all.presets.drop(1)), result)
+        assertEquals((1..64).map { "m$it" } + (1..64).map { "d$it" }, seen)
+        for ((positions, limit) in listOf(
+            emptySet<Int>() to 1, setOf(0) to 0, setOf(0, 1) to 1, (0..64).toSet() to 1024,
+        )) {
+            assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> {
+                selected(positions, limit) { error("Invalid selection") }
+            }.issue)
+        }
+        file.writeBytes(modern(section("samp", sample("new"))))
+        for (position in listOf(-1, 64)) {
+            assertEquals(ProjectIssue.DAMAGED, assertFailsWith<ProjectFormatException> {
+                selected(setOf(position)) { error("Stale index") }
+            }.issue)
+        }
+        assertEquals("new", selected(setOf(0)).presets.single().tipUuid)
+    }
+
+    @Test fun damagedCompressedTipsAreDecodedOnlyWhenReferencedAndNeverBorrowFollowingPixels() {
+        val desc = collection(sampled("good", "good"), sampled("bad", "bad"), dual("good", "bad", "pair"))
+        for (body in listOf(byteArrayOf(0, 2, -5, 8), byteArrayOf(0, 6, -2, 8))) {
+            val records = sample("bad", plane = packedPlane(3, 1, body)) + sample("good")
+            val data = modern(sections("samp" to records, "desc" to desc))
+            rejected(data)
+            assertEquals(3, inspect().presets.size)
+            val seen = mutableListOf<String>()
+            selected(setOf(0)) { seen += it.uuid }
+            assertEquals(listOf("good"), seen)
+            for (position in 1..2) {
+                assertEquals(ProjectIssue.DAMAGED, assertFailsWith<ProjectFormatException> {
+                    selected(setOf(position))
+                }.issue)
+            }
+        }
+        val truncated = sample("bad").dropLast(4).toByteArray()
+        file.writeBytes(modern(sections("samp" to truncated, "samp" to sample("outside"))))
+        assertEquals(ProjectIssue.DAMAGED, assertFailsWith<ProjectFormatException> { inspect() }.issue)
+    }
+
+    @Test fun onlySelectedUniqueTipsSpendTheCumulativePixelBudget() {
+        val packed = bytes {
+            repeat(2048) { writeShort(128) }
+            repeat(2048 * 64) { writeByte(-127); writeByte(63) }
+        }
+        val plane = packedPlane(8192, 2048, packed)
+        val samples = bytes {
+            repeat(9) { write(sample("large$it", plane = plane)) }
+            write(sample("tiny"))
+        }
+        file.writeBytes(modern(section("samp", samples)))
+        assertEquals(10, inspect().presets.size)
+        selected(setOf(9)) { assertEquals("tiny", it.uuid) }
+        assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> {
+            selected((0..8).toSet()) { error("Budget must be checked before the first allocation") }
+        }.issue)
+        val oversized = sample("large", plane = packedPlane(8192, 2049, packed))
+        file.writeBytes(modern(section("samp", oversized)))
+        assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> { inspect() }.issue)
     }
 
     @Test fun computedOnlyAndMixedCollectionsBindExactIdentifiersWithoutUsingPositions() {
@@ -170,6 +314,8 @@ class AbrPresetReaderTest {
         fun check(expected: TipIssue, vararg sections: Pair<String, ByteArray>) {
             val data = modern(sections(*sections))
             assertEquals(expected, assertFailsWith<TipException> { read(data) }.issue)
+            assertEquals(expected, assertFailsWith<TipException> { inspect() }.issue)
+            assertEquals(expected, assertFailsWith<TipException> { selected(setOf(0)) }.issue)
         }
         val one = "samp" to sample("id")
         check(TipIssue.DUPLICATE, one, one)
@@ -216,6 +362,7 @@ class AbrPresetReaderTest {
         rejected(modern(section("desc", collection(hugeString))), ProjectIssue.LIMIT)
         val many = collection(*Array(1025) { brush("x", obj("computedBrush")) })
         rejected(modern(section("desc", many)), ProjectIssue.LIMIT)
+        assertEquals(ProjectIssue.LIMIT, assertFailsWith<ProjectFormatException> { inspect() }.issue)
         val two = collection(brush("one", obj("computedBrush")), brush("two", obj("computedBrush")))
         val data = modern(section("desc", two))
         for (capacity in 0..1) {
@@ -231,6 +378,7 @@ class AbrPresetReaderTest {
         val data = modern(section("samp", sample("test")))
         val error = IllegalStateException("cancelled")
         assertTrue(error === assertFailsWith<IllegalStateException> { read(data) { throw error } })
+        assertTrue(error === assertFailsWith<IllegalStateException> { selected(setOf(0)) { throw error } })
         assertTrue(file.delete())
         var staged = 0
         assertFailsWith<ProjectFormatException> { read(data + byteArrayOf(0)) { staged++ } }
@@ -433,9 +581,9 @@ class AbrPresetReaderTest {
         }
     }
 
-    private fun legacy(version: Int) = bytes {
+    private fun legacy(version: Int, samples: Int = 1) = bytes {
         writeShort(version)
-        writeShort(2)
+        writeShort(samples + 1)
         writeShort(1)
         writeInt(4)
         writeInt(0)
@@ -446,9 +594,11 @@ class AbrPresetReaderTest {
             write(ByteArray(9))
             mask()
         }
-        writeShort(2)
-        writeInt(sampled.size)
-        write(sampled)
+        repeat(samples) {
+            writeShort(2)
+            writeInt(sampled.size)
+            write(sampled)
+        }
     }
 
     private fun modern(blocks: ByteArray, version: Int = 10, subversion: Int = 2) = bytes {
@@ -468,12 +618,24 @@ class AbrPresetReaderTest {
         if (body.size % 2 == 1) writeByte(0)
     }
 
-    private fun sample(uuid: String, subversion: Int = 2, highDepth: Boolean = false) = bytes {
+    private fun packedPlane(width: Int, height: Int, data: ByteArray) = bytes {
+        writeInt(0)
+        writeInt(0)
+        writeInt(height)
+        writeInt(width)
+        writeShort(8)
+        writeByte(1)
+        write(data)
+    }
+
+    private fun sample(
+        uuid: String, subversion: Int = 2, highDepth: Boolean = false, plane: ByteArray? = null,
+    ) = bytes {
         val record = bytes {
             writeByte(uuid.length)
             writeBytes(uuid)
             write(ByteArray((if (subversion == 1) 46 else 300) - uuid.length))
-            mask(highDepth)
+            if (plane == null) mask(highDepth) else write(plane)
         }
         writeInt(record.size)
         write(record)
@@ -520,6 +682,13 @@ class AbrPresetReaderTest {
 
     private fun sampled(id: String, name: String) =
         brush(name, obj("sampledBrush", "sampledData" to text(id), "Dmtr" to unit(64.0)))
+
+    private fun dual(primary: String, secondary: String, name: String, vararg fields: Pair<String, ByteArray>) =
+        brush(
+            name, obj("sampledBrush", "sampledData" to text(primary)), "useDualBrush" to bool(true),
+            "dualBrush" to obj("dual", "Brsh" to obj("sampledBrush", "sampledData" to text(secondary))),
+            *fields,
+        )
 
     private fun collection(vararg presets: ByteArray) = bytes {
         writeInt(16)
