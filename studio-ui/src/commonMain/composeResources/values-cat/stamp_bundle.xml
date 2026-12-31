@@ -1,0 +1,15 @@
+<resources>
+    <string name="stamp_bundle_title">自定义笔尖喵</string>
+    <string name="stamp_bundle_import">叼进 .revquill…</string>
+    <string name="stamp_bundle_export">叼出 .revquill…</string>
+    <string name="stamp_bundle_unsupported">只能读当前桌面版自定义笔尖导出的 .revquill 文件喵</string>
+    <string name="stamp_bundle_result">叼进了 %1$d 个自定义笔尖喵</string>
+    <string name="stamp_bundle_missing">找不到主笔尖、关联的纸纹或副笔尖，没能导出喵</string>
+    <string name="stamp_bundle_menu">叼进或叼出 .revquill 文件</string>
+    <string name="stamp_bundle_selection">打包笔尖（%1$d/%2$d）</string>
+    <string name="stamp_bundle_current">只挑当前</string>
+    <string name="stamp_bundle_hint">笔尖自己的设置、纸纹和副笔尖一起打包，共用的工具设置留在这里喵</string>
+    <string name="stamp_bundle_plain">只有笔尖参数</string>
+    <string name="stamp_bundle_preset">带预设</string>
+    <string name="stamp_bundle_drop">要把 %1$d 份 .revquill 文件里的笔尖和关联素材放进笔尖库喵？</string>
+</resources>

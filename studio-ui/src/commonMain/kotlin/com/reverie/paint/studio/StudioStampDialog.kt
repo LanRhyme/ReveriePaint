@@ -58,7 +58,7 @@ fun StudioStampButton(state: StudioState) {
     }
 }
 
-private enum class StampPage { Library, Rename, Delete, Spacing, Angle }
+private enum class StampPage { Library, Rename, Delete, Spacing, Angle, Bundle }
 
 @Composable
 fun StudioStampDialog(
@@ -67,6 +67,8 @@ fun StudioStampDialog(
     importFile: () -> Unit,
     exportFile: (StudioStamp) -> Unit,
     importPresets: (() -> Unit)? = null,
+    importBundle: (() -> Unit)? = null,
+    exportBundle: ((List<StudioStamp>) -> Unit)? = null,
 ) {
     val library = state.stamps
     val stamp = library.current
@@ -74,7 +76,7 @@ fun StudioStampDialog(
     val scroll = rememberScrollState()
     val grid = rememberLazyGridState(library.items.indexOfFirst { it.id == library.selectedId }.coerceAtLeast(0))
     fun back() { page = StampPage.Library }
-    if (stamp != null && page != StampPage.Library && page != StampPage.Delete) {
+    if (stamp != null && (page == StampPage.Rename || page == StampPage.Spacing || page == StampPage.Angle)) {
         if (page == StampPage.Rename) {
             NameDialog(
                 state, stringResource(Res.string.stamps_rename), stamp.name, ::back,
@@ -98,6 +100,13 @@ fun StudioStampDialog(
         state.editingText = true
         onDispose { state.editingText = false }
     }
+    if (page == StampPage.Bundle && exportBundle != null && library.items.isNotEmpty()) {
+        StudioStampBundle(state, ::back) { selected ->
+            back()
+            exportBundle(selected)
+        }
+        return
+    }
     if (stamp != null && page == StampPage.Delete) {
         val delete = stringResource(Res.string.stamps_delete)
         RevoConfirmDialog(
@@ -113,6 +122,7 @@ fun StudioStampDialog(
                 stringResource(Res.string.stamps_title), Modifier.weight(1f), color = RevoTheme.colors.text,
                 fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
+            StampBundleMenu(state, importBundle, exportBundle?.let { { page = StampPage.Bundle } })
             RevoTextButton(dismiss, primary = true) { Text(stringResource(Res.string.stamps_done)) }
         }
         Column(
@@ -255,7 +265,7 @@ private fun StampSettings(
 
 /** The sample uses the thumbnail only. Neither document pixels nor a second painting engine are involved. */
 @Composable
-private fun StampPreview(stamp: StudioStamp, modifier: Modifier, stroke: Boolean = false) {
+internal fun StampPreview(stamp: StudioStamp, modifier: Modifier, stroke: Boolean = false) {
     val tint = LocalContentColor.current
     val filter = remember(tint) { ColorFilter.tint(tint) }
     Canvas(modifier) {

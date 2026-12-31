@@ -1,0 +1,15 @@
+<resources>
+    <string name="stamp_bundle_title">自定义笔尖</string>
+    <string name="stamp_bundle_import">导入 .revquill…</string>
+    <string name="stamp_bundle_export">导出 .revquill…</string>
+    <string name="stamp_bundle_unsupported">仅支持当前桌面版自定义笔尖导出的 .revquill 文件</string>
+    <string name="stamp_bundle_result">已导入 %1$d 个自定义笔尖</string>
+    <string name="stamp_bundle_missing">缺少主笔尖、关联的纸纹或副笔尖，导出未完成</string>
+    <string name="stamp_bundle_menu">导入或导出 .revquill 文件</string>
+    <string name="stamp_bundle_selection">导出笔尖（%1$d/%2$d）</string>
+    <string name="stamp_bundle_current">仅选当前</string>
+    <string name="stamp_bundle_hint">保留笔尖单独保存的设置、纸纹和副笔尖，不含共用的工具设置</string>
+    <string name="stamp_bundle_plain">仅笔尖参数</string>
+    <string name="stamp_bundle_preset">含预设</string>
+    <string name="stamp_bundle_drop">要从 %1$d 份 .revquill 文件导入自定义笔尖和关联素材吗？导入后会加入现有笔尖库。</string>
+</resources>

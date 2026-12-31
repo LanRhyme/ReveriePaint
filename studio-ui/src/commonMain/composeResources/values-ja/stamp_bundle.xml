@@ -1,0 +1,15 @@
+<resources>
+    <string name="stamp_bundle_title">ブラシ先端</string>
+    <string name="stamp_bundle_import">.revquill を読み込む…</string>
+    <string name="stamp_bundle_export">.revquill を書き出す…</string>
+    <string name="stamp_bundle_unsupported">このデスクトップ版のカスタムブラシ先端から書き出した .revquill ファイルのみ対応しています。</string>
+    <string name="stamp_bundle_result">カスタムブラシ先端を %1$d 個読み込みました。</string>
+    <string name="stamp_bundle_missing">ブラシ先端、紙のテクスチャ、または副ブラシ先端が見つからないため、書き出せませんでした。</string>
+    <string name="stamp_bundle_menu">.revquill の読み込みと書き出し</string>
+    <string name="stamp_bundle_selection">ブラシ先端の書き出し（%1$d/%2$d）</string>
+    <string name="stamp_bundle_current">現在の先端のみ</string>
+    <string name="stamp_bundle_hint">先端ごとの設定、紙のテクスチャ、副ブラシ先端を保存します。共通のツール設定は含まれません。</string>
+    <string name="stamp_bundle_plain">先端設定のみ</string>
+    <string name="stamp_bundle_preset">プリセット付き</string>
+    <string name="stamp_bundle_drop">%1$d 個の .revquill ファイルからカスタムブラシ先端と関連素材を現在のライブラリに追加しますか？</string>
+</resources>

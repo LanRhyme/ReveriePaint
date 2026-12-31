@@ -53,6 +53,7 @@ import kotlin.math.roundToInt
 
 internal sealed interface Modal {
     data object SettingsFailure : Modal
+    class StampBundleReport(val count: Int) : Modal
     class AbrPicker(val catalog: DesktopAbrCatalog, val existing: List<StudioStamp>) : Modal
     data class BrushReport(val count: Int, val approximate: Int, val skipped: Int, val portable: Boolean) : Modal
     data object New : Modal
@@ -1212,7 +1213,7 @@ internal class DesktopController(
         return true
     }
 
-    private fun <T> importAssets(
+    internal fun <T> importAssets(
         title: String, formats: List<String>, transfer: (List<File>) -> T,
         unsupported: StringResource? = null, complete: (T) -> Unit,
     ) {

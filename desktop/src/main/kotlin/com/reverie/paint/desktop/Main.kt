@@ -282,12 +282,17 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
         val read = stringResource(Res.string.stamps_import)
         val abr = stringResource(Res.string.abr_import_brushes)
         val write = stringResource(Res.string.stamps_export)
+        val importBundle = stringResource(Res.string.stamp_bundle_import)
+        val exportBundle = stringResource(Res.string.stamp_bundle_export)
+        val bundleTitle = stringResource(Res.string.stamp_bundle_title)
         StudioStampDialog(
             session.state,
             dismiss = { session.state.stamps.managing = false },
             importFile = { controller.stampFile(read) },
             importPresets = { controller.importAbrStamps(abr) },
             exportFile = { controller.stampFile(write, it) },
+            importBundle = { controller.importStampBundles(importBundle) },
+            exportBundle = { controller.exportStampBundle(exportBundle, bundleTitle, it) },
         )
         return
     }
@@ -317,6 +322,10 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
     val dismiss = { controller.modal = null }
     when (val dialog = controller.modal) {
         null -> Unit
+        is Modal.StampBundleReport -> StudioMessage(
+            stringResource(Res.string.stamp_bundle_title), stringResource(Res.string.stamp_bundle_result, dialog.count),
+            dismiss,
+        )
         is Modal.AbrPicker -> StudioAbrPicker(
             dialog.catalog.choices, dialog.catalog.capacity,
             onImport = { controller.finishAbrImport(dialog, it) },
