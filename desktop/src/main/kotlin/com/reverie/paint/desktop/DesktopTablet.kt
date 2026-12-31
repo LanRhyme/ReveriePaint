@@ -66,6 +66,7 @@ internal class TabletReaderStatus(private val settings: TabletSettings, private 
     private val current get() = !closed && settings.pressureStats === stats
     private val usesWinTab = settings.supportsProtocolChoice && settings.protocol != TabletProtocol.WindowsInk
     private var drainsUntilCheck = if (usesWinTab) 1 else 0
+    val winTabOnly get() = usesWinTab && current && settings.readers == WIN_TAB_READER
 
     private fun refresh() {
         settings.readers = backends()
@@ -227,9 +228,7 @@ internal class DesktopTablet(
         val now = System.currentTimeMillis()
         poll(now)
         if (closed) return null
-        val matched = queue.match(
-            (point.x * transform.scaleX).toFloat(), (point.y * transform.scaleY).toFloat(), mouse.`when`, now,
-        )
+        val matched = queue.matchAwt(point.x, point.y, transform.scaleX, transform.scaleY, mouse.`when`, now, status)
         val value = if (matched == null && mouse === pressed && queue.timely(mouse.`when`, now)) {
             pressed = null
             ReverieCoreBridge.tabletPress(
@@ -347,6 +346,44 @@ internal class TabletSamples(
         if (size < CAPACITY) size++
     }
 
+    fun matchAwt(
+        x: Int, y: Int, scaleX: Double, scaleY: Double, eventTime: Long, now: Long, status: TabletReaderStatus?,
+    ): Float? {
+        val primary = match((x * scaleX).toFloat(), (y * scaleY).toFloat(), eventTime, now)
+        // At 400% a rounded AWT point and a WinTab point can differ by (+3, +3) pixels.
+        // Only try to recover a unique, closely timed sample on a known WinTab-only surface.
+        if (primary != null || size == 0 || scaleX != scaleY || scaleX !in 4.0..5.0 ||
+            x < 0 || y < 0 || !timely(eventTime, now) || status?.winTabOnly != true
+        ) return primary
+        val scale = scaleX.toFloat()
+        var candidate = -1
+        for (i in 1..size) {
+            val index = (head - i + CAPACITY) % CAPACITY
+            if (!eligible(index, eventTime, now) ||
+                !inWinTabCell(points[index * 3], x, scale) || !inWinTabCell(points[index * 3 + 1], y, scale)
+            ) continue
+            if (candidate >= 0 || firstEvent[index] == UNTIMED ||
+                abs(received[index] - eventTime) > DRIVER_DELAY_MS
+            ) return null
+            candidate = i
+        }
+        return consume(candidate)
+    }
+
+    private fun inWinTabCell(pixel: Float, logical: Int, scale: Float): Boolean {
+        // JDK 17 AwtWin32GraphicsDevice::ClipRound computes ceil(physical / scale - 0.5).
+        // WinTab maps the tablet endpoints independently, up to one pixel from the system cursor.
+        // Test whether any of those integer pixels lies in the half-open AWT interval.
+        if (pixel < 0f || pixel % 1f != 0f) return false
+        return (pixel - 1f) / scale <= logical + .5 && (pixel + 1f) / scale > logical - .5
+    }
+
+    private fun eligible(index: Int, eventTime: Long, now: Long): Boolean {
+        val earliest = if (firstEvent[index] == UNTIMED) lastLift else firstEvent[index]
+        return timely(received[index], now) && eventTime >= earliest &&
+            eventTime < lifted[index] && received[index] < lifted[index]
+    }
+
     fun match(x: Float, y: Float, eventTime: Long, now: Long): Float? {
         if (!timely(eventTime, now) || !x.isFinite() || !y.isFinite()) return null
         var best = -1
@@ -354,11 +391,8 @@ internal class TabletSamples(
         var timeDelta = 0L
         for (i in 1..size) {
             val index = (head - i + CAPACITY) % CAPACITY
+            if (!eligible(index, eventTime, now)) continue
             val untimed = firstEvent[index] == UNTIMED
-            val earliest = if (untimed) lastLift else firstEvent[index]
-            if (!timely(received[index], now) || eventTime < earliest ||
-                eventTime >= lifted[index] || received[index] >= lifted[index]
-            ) continue
             val dx = points[index * 3] - x
             val dy = points[index * 3 + 1] - y
             val squared = dx * dx + dy * dy
@@ -372,6 +406,10 @@ internal class TabletSamples(
                 if (squared == 0f && delta == 0L) break
             }
         }
+        return consume(best)
+    }
+
+    private fun consume(best: Int): Float? {
         if (best < 0) return null
         // A coalesced AWT move also retires every older point.
         size = best - 1

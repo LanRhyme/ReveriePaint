@@ -250,6 +250,94 @@ class DesktopTabletTest {
         samples.buffer[at + 3] = age
     }
 
+    private fun reader(settings: TabletSettings = TabletSettings(true).apply { readers = 1 }) =
+        TabletReaderStatus(settings) { error("Matching must not query native readers") }
+
+    @Test fun aFourTimesWinTabDragCanLandJustOutsideTheNormalRadius() {
+        // The virtual 800 x 600 tablet at (20226, 16917) maps to (247, 155).
+        // Windows promotes (246, 154), which JDK 17 rounds down to (61, 38).
+        for (protocol in listOf(TabletProtocol.Auto, TabletProtocol.WinTab)) {
+            val status = reader(TabletSettings(true).apply { select(protocol); readers = 1 })
+            packet(247f, .498f, y = 155f, age = 1f)
+            samples.accept(1, 1010L)
+            assertNull(samples.match(244f, 152f, 1009L, 1010L))
+            assertEquals(.498f, samples.matchAwt(61, 38, 4.0, 4.0, 1009L, 1010L, status))
+            assertNull(samples.matchAwt(61, 38, 4.0, 4.0, 1009L, 1010L, status))
+        }
+    }
+
+    @Test fun highDpiRecoveryNeedsAnUnambiguousLiveWinTabReader() {
+        packet(247f, .498f, y = 155f, age = 1f)
+        samples.accept(1, 1010L)
+        fun recover(status: TabletReaderStatus?) = samples.matchAwt(61, 38, 4.0, 4.0, 1009L, 1010L, status)
+        assertNull(recover(null))
+        for (mask in listOf(0, 2, 3, 4, 5)) {
+            assertNull(recover(reader(TabletSettings(true).apply { readers = mask })))
+        }
+        assertNull(recover(reader(TabletSettings(false).apply { readers = 1 })))
+        assertNull(recover(reader(TabletSettings(true).apply { select(TabletProtocol.WindowsInk); readers = 1 })))
+        assertNull(recover(reader().apply { close() }))
+        val changed = TabletSettings(true)
+        val previous = reader(changed)
+        changed.select(TabletProtocol.WinTab)
+        changed.readers = 1
+        assertNull(recover(previous))
+        assertEquals(.498f, recover(reader(changed)))
+    }
+
+    @Test fun highDpiRecoveryChecksBothJdkRoundingBoundariesWithoutExpandingTheRadius() {
+        val status = reader()
+        for ((x, y) in listOf(
+            241f to 155f, 247f to 149f, // Opposite half-pixel ties round to the previous logical point.
+            248f to 152f, 244f to 156f, 246.75f to 155f, 247f to Float.NaN,
+        )) {
+            packet(0f, 0f)
+            packet(x, .7f, 1, y, 0f)
+            samples.accept(2, 1010L)
+            assertNull(samples.matchAwt(61, 38, 4.0, 4.0, 1010L, 1010L, status))
+        }
+        packet(3f, .7f, y = 3f, age = 0f)
+        samples.accept(1, 1010L)
+        for (scale in listOf(1.0, 2.5, 3.0, 3.75, 6.0)) {
+            assertNull(samples.matchAwt(0, 0, scale, scale, 1010L, 1010L, status))
+        }
+        assertNull(samples.matchAwt(0, 0, 4.0, 4.5, 1010L, 1010L, status))
+        assertEquals(.7f, samples.matchAwt(0, 0, 4.5, 4.5, 1010L, 1010L, status))
+    }
+
+    @Test fun ordinaryMatchesTakePriorityAndAmbiguousWinTabPacketsAreNotConsumed() {
+        val status = reader()
+        packet(246f, .3f, y = 154f, age = 5f)
+        packet(247f, .7f, 1, 155f, 1f)
+        samples.accept(2, 1010L)
+        assertEquals(.3f, samples.matchAwt(61, 38, 4.0, 4.0, 1009L, 1010L, status))
+        assertEquals(.7f, samples.matchAwt(61, 38, 4.0, 4.0, 1009L, 1010L, status))
+        packet(247f, .4f, y = 152f, age = 2f)
+        packet(253f, .9f, 1, 158f, 1f)
+        samples.accept(2, 1010L)
+        assertNull(samples.matchAwt(50, 31, 5.0, 5.0, 1009L, 1010L, status))
+        assertEquals(.4f, samples.match(247f, 152f, 1008L, 1010L))
+        assertEquals(.9f, samples.match(253f, 158f, 1009L, 1010L))
+    }
+
+    @Test fun highDpiRecoveryRejectsUncertainTimesAndCannotCrossAnUp() {
+        val status = reader()
+        fun recover(time: Long) = samples.matchAwt(61, 38, 4.0, 4.0, time, 1020L, status)
+        for (age in listOf(-1f, 9f, 65f)) {
+            packet(0f, 0f)
+            packet(247f, .7f, 1, 155f, age)
+            samples.accept(2, 1020L)
+            assertNull(recover(1020L))
+        }
+        packet(247f, .7f, y = 155f, age = 10f)
+        packet(247f, 0f, 1, 155f, 5f)
+        samples.accept(2, 1020L)
+        assertNull(recover(1001L))
+        assertNull(recover(1015L))
+        assertNull(recover(1019L))
+        assertEquals(.7f, recover(1010L))
+    }
+
     @Test fun aWholeTapBetweenTwoPollsBelongsOnlyToTheEarlierAwtEvent() {
         packet(30f, .405f, age = 31f)
         packet(30f, 0f, 1, age = 18f)
