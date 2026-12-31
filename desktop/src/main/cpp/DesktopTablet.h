@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 namespace desktop::tablet {
 
@@ -15,6 +16,9 @@ struct Sample {
     float pressure;
     // Monotonic age at readout. A negative value means untimed input or a hard reset.
     int ageMs = -1;
+    // Only a validated OS timestamp can disambiguate two taps at the same pixel
+    // across input protocols. Receipt time is sufficient for ordinary AWT matching.
+    std::optional<std::uint32_t> deviceTick = std::nullopt;
 };
 
 // Owned and polled on the AWT event thread. This supplemental stream never draws on its own.

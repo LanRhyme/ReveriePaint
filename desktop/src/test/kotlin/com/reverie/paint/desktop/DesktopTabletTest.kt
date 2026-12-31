@@ -108,6 +108,76 @@ class DesktopTabletTest {
         assertFalse("Tablet API" in diagnosticReport(state, desktopEnvironment(state, linux) {}))
     }
 
+    @Test fun autoDiscoversWinTabEvenAfterInkHasAlreadyDeliveredPressure() {
+        val settings = TabletSettings(true).apply { readers = 2 }
+        var available = 2
+        var calls = 0
+        val status = TabletReaderStatus(settings) { calls++; available }
+        val stats = settings.pressureStats
+        stats.packets.record(.5f)
+        status.onPackets()
+        assertEquals(TabletSignal.Unmatched, settings.signal)
+        status.onMatch(.5f)
+        status.onDrain()
+        assertEquals(2, settings.readers)
+        assertEquals(1, calls)
+        available = 3
+        repeat(64) { status.onDrain() }
+        assertEquals(3, settings.readers)
+        assertEquals(2, calls)
+        assertEquals(TabletSignal.Received, settings.signal)
+        assertSame(stats, settings.pressureStats)
+        assertEquals(1L, stats.matched.count)
+    }
+
+    @Test fun onlyPendingWinTabReadersArePolledAndRetriesAreThrottled() {
+        val ink = TabletSettings(true).apply { select(TabletProtocol.WindowsInk) }
+        val ready = TabletSettings(true).apply { readers = 3 }
+        for (settings in listOf(ink, ready, TabletSettings(false))) {
+            val status = TabletReaderStatus(settings) { error("Reader cannot change asynchronously") }
+            repeat(64) { status.onDrain() }
+        }
+        val settings = TabletSettings(true).apply { select(TabletProtocol.WinTab) }
+        var calls = 0
+        var available = 0
+        val status = TabletReaderStatus(settings) { calls++; available }
+        repeat(32) { status.onDrain() }
+        assertEquals(2, calls)
+        available = 1
+        repeat(32) { status.onDrain() }
+        assertEquals(1, settings.readers)
+        assertEquals(3, calls)
+        assertEquals(TabletSignal.Waiting, settings.signal)
+        status.unavailable()
+        status.close()
+        assertEquals(0, settings.readers)
+        assertEquals(TabletSignal.Unavailable, settings.signal)
+    }
+
+    @Test fun closingOrReplacingTheProtocolRetiresPendingReaderChecks() {
+        val settings = TabletSettings(true).apply { readers = 2 }
+        val first = TabletReaderStatus(settings) { error("Closed reader") }
+        first.close()
+        repeat(32) { first.onDrain() }
+        val reconnected = TabletReaderStatus(settings) { 3 }
+        settings.signal = TabletSignal.Unmatched
+        reconnected.onDrain()
+        first.onMatch(.6f)
+        first.unavailable()
+        assertEquals(3, settings.readers)
+        assertEquals(TabletSignal.Unmatched, settings.signal)
+        assertEquals(0L, settings.pressureStats.matched.count)
+        val previous = TabletReaderStatus(settings) { error("Previous protocol") }
+        settings.select(TabletProtocol.WinTab)
+        previous.onDrain()
+        previous.onPackets()
+        previous.onMatch(.75f)
+        previous.unavailable()
+        assertEquals(0, settings.readers)
+        assertEquals(TabletSignal.Waiting, settings.signal)
+        assertEquals(0L, settings.pressureStats.matched.count)
+    }
+
     @Test fun pressureReportSeparatesIncomingPacketsFromPressureDeliveredBeforeTheCurve() {
         val state = StudioState()
         val settings = TabletSettings(true)

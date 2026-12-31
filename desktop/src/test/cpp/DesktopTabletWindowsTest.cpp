@@ -69,6 +69,14 @@ void checkMapping(Checks &check)
     check.expect(!mapPacket({0, 4096, 4096}, left, pen, origin, client), "outside client window");
     check.expect(!mapPacket({4096, 2048, 4096}, left, pen, origin, {0, 0, 150, 450}), "exclusive right");
     check.expect(!mapPacket({4096, 2048, 4096}, left, pen, origin, {0, 0, 600, 225}), "exclusive bottom");
+    const RECT edge{0, 0, 150, 225};
+    check.expect(!mapPacket({4096, 2048, 0}, left, pen, origin, edge), "outside hover is ignored");
+    check.sample(mapPacket({4096, 2048, 0}, left, pen, origin, edge, true), {0, 0, 0.f},
+                 "a lift one pixel beyond the canvas bounds the preceding contact");
+    check.expect(!mapPacket({4096, 2048, 1}, left, pen, origin, edge, true), "no outside drag forwarded");
+    check.expect(!mapPacket({-1, 2048, 0}, left, pen, origin, edge, true), "invalid coordinates cannot lift");
+    check.sample(mapPacket({4096, 2048, 30}, left, {32, 1056, 0, 0}, origin, edge, true), {0, 0, 0.f},
+                 "release outside respects the pressure floor");
 
     auto large = map;
     large.outExtX = large.outExtY = 2000000000;
@@ -290,6 +298,76 @@ void checkInkPressureGaps(Checks &check)
                  "out-of-range pressure still invalidates queued samples");
 }
 
+void checkRapidPenSwitch(Checks &check)
+{
+    auto contact = [](Pen &queue, DWORD tick, bool mask = false, int x = 510) {
+        queue.handle(stylus(WM_POINTERDOWN, tick - 30, 512));
+        queue.handle(stylus(WM_POINTERUP, tick - 20));
+        auto next = stylus(WM_POINTERDOWN, tick, 0, 7);
+        next.info.ptPixelLocation.x = next.surface.origin.x + x;
+        next.hasPressure = mask;
+        queue.handle(next);
+    };
+    for (bool mask : {false, true}) {
+        Pen queue;
+        contact(queue, 1030, mask);
+        Sample samples[6]{{260, 135, .5f, 31, 1000}, {510, 135, .875f, 2, 1030}};
+        check.expect(queue.read(samples, 6, 1032, 2) == 3 &&
+                     samples[0].pressure == .5f && samples[0].ageMs == 32 &&
+                     !samples[1].pressure && samples[1].ageMs == 22 &&
+                     samples[2].pressure == .875f && samples[2].ageMs == 2 && samples[2].x == 510,
+                     "previous tap stays ordered when a rapid unmeasured Ink down falls back to WinTab");
+        samples[0] = {531, 144, .75f, 1};
+        check.expect(queue.read(samples, 6, 1035, 1) == 1 && samples[0].pressure == .75f,
+                     "WinTab continues the second contact");
+        queue.handle(stylus(WM_POINTERUPDATE, 1037, 256, 7));
+        check.expect(queue.read(samples, 6, 1038, 1) == 1 && samples[0].pressure == .25f,
+                     "a later real Ink measurement resumes priority without duplicates");
+    }
+    Pen same;
+    contact(same, 1030, false, 260);
+    Sample samples[4]{{260, 135, .5f, 0}, {260, 135, .625f, 0, 1029}, {264, 135, .75f, 0, 1031}};
+    check.expect(same.read(samples, 4, 1032, 3) == 2 && !samples[1].pressure,
+                 "ambiguous receipt, stale driver time and off-pixel packets stay suppressed");
+    samples[0] = {260, 135, .375f, 2, 1032};
+    samples[1] = {260, 135, 0.f, 1, 1033};
+    same.handle(stylus(WM_POINTERUP, 1033, 0, 7));
+    check.expect(same.read(samples, 4, 1034, 2) == 2 && samples[0].pressure == .375f && !samples[1].pressure,
+                 "same-pixel WinTab tap with a fresh device time and a lift");
+    Pen ended;
+    contact(ended, 1030);
+    check.expect(ended.read(samples, 4, 1031, 0) == 2, "earlier tap drained before driver delivery");
+    ended.handle(stylus(WM_POINTERUP, 1033, 0, 7));
+    samples[0] = {510, 135, .625f, 3};
+    samples[1] = {510, 135, .5f, 2, 1033};
+    samples[2] = {510, 135, .875f, 1, 1034};
+    check.expect(!ended.read(samples, 4, 1035, 3), "no untimed or post-lift pressure after Ink up");
+    samples[0] = {510, 135, .375f, 1, 1032};
+    check.expect(ended.read(samples, 4, 1036, 1) == 2 && samples[0].pressure == .375f && samples[0].ageMs == 4 &&
+                 !samples[1].pressure && samples[1].ageMs == 3, "bound an isolated in-contact sample by the real up");
+    Pen active;
+    contact(active, 1030);
+    samples[0] = {510, 135, .625f, 0, 1031};
+    check.expect(active.read(samples, 4, 1031, 1) == 3 && samples[2].pressure == .625f,
+                 "unmeasured down forwarded before the up");
+    active.handle(stylus(WM_POINTERUPDATE, 1032, 0, 7));
+    check.expect(!active.read(samples, 4, 1032, 0), "zero Ink updates do not interrupt valid driver pressure");
+    active.handle(stylus(WM_POINTERUP, 1033, 0, 7));
+    check.expect(active.read(samples, 4, 1036, 0) == 1 && !samples[0].pressure && samples[0].ageMs == 3,
+                 "a real Ink up also ends an earlier WinTab handoff");
+    Pen legacy;
+    contact(legacy, 3);
+    samples[0] = {511, 136, .25f, 1};
+    check.expect(legacy.read(samples, 4, 4, 1) == 3 && samples[2].pressure == .25f,
+                 "distinct legacy contact across DWORD wrap");
+    Pen cancelled;
+    contact(cancelled, 1130);
+    cancelled.cancel(1131);
+    samples[0] = {510, 135, .875f, 1, 1130};
+    check.expect(cancelled.read(samples, 4, 1132, 1) == 1 && !samples[0].pressure && samples[0].ageMs < 0,
+                 "cancel cannot revive driver input waiting at a fresh down");
+}
+
 void checkIgnored(Checks &check)
 {
     const auto ignored = [&](Message message, const char *description) {
@@ -364,6 +442,23 @@ void checkCancellation(Checks &check)
                  "focus loss after delivery is a hard reset");
     queue.lost = true;
     check.expect(queue.read(batch, 2, 105, 1) == -1, "destroyed source cannot use WinTab fallback");
+
+    for (bool driverFirst : {false, true}) {
+        Pen fallback;
+        auto down = stylus(WM_POINTERDOWN, 200);
+        down.hasPressure = false;
+        if (!driverFirst) fallback.handle(down);
+        batch[0] = {260, 135, .875f, 0, 200};
+        check.expect(fallback.read(batch, 2, 201, 1) == 1 && batch[0].pressure == .875f,
+                     "Ink without a pressure field uses the driver");
+        if (driverFirst) fallback.handle(down);
+        fallback.handle(stylus(WM_POINTERCAPTURECHANGED, 202, 0, 6));
+        fallback.handle(stylus(WM_POINTERCAPTURECHANGED, 203));
+        batch[0] = {};
+        check.expect(fallback.read(batch, 2, 205, driverFirst ? 0 : 1) == 1 &&
+                     !batch[0].pressure && batch[0].ageMs < 0,
+                     "capture loss on the child resets the forwarded WinTab press without an owner cancel");
+    }
 }
 
 WNDPROC original = nullptr;
@@ -448,6 +543,7 @@ void checkWinTabTime(Checks &check)
     PacketClock clock(1000);
     check.expect(clock.apply(tap, times, 2, 1020) == 2 && tap[0].pressure == .25f && tap[0].x == 960 &&
                  !tap[1].pressure && tap[0].ageMs == 18 && tap[1].ageMs == 5, "13 ms tap in one WTPacketsGet");
+    check.expect(tap[0].deviceTick == 1002 && tap[1].deviceTick == 1015, "preserve validated packet stamps");
     WinTabPackets queue;
     queue.publish(tap, 2, 1300);
     check.expect(queue.read(nullptr, tap, 2, [] { return DWORD(1317); }) == 2 &&
@@ -746,6 +842,7 @@ int main(int argc, char **argv)
     checkLookup(check);
     checkInk(check);
     checkInkPressureGaps(check);
+    checkRapidPenSwitch(check);
     checkIgnored(check);
     checkCancellation(check);
     checkWinTabNegotiation(check);

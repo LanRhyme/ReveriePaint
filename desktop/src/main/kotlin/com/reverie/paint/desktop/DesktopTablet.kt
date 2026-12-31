@@ -57,6 +57,52 @@ internal val TabletProtocol.nativeCode: Int get() = when (this) {
     TabletProtocol.WindowsInk -> 2
 }
 
+private const val WIN_TAB_READER = 1 // Backend::WinTab in DesktopTablet.h
+
+/** One connection can update its diagnostics until it closes or a new protocol replaces the counters. */
+internal class TabletReaderStatus(private val settings: TabletSettings, private val backends: () -> Int) {
+    val stats = settings.pressureStats
+    private var closed = false
+    private val current get() = !closed && settings.pressureStats === stats
+    private val usesWinTab = settings.supportsProtocolChoice && settings.protocol != TabletProtocol.WindowsInk
+    private var drainsUntilCheck = if (usesWinTab) 1 else 0
+
+    private fun refresh() {
+        settings.readers = backends()
+        // About half a second at the existing 32 ms drain cadence. Stop when WinTab is ready.
+        drainsUntilCheck = if (usesWinTab && settings.readers and WIN_TAB_READER == 0) 16 else 0
+    }
+
+    fun onDrain() {
+        // In Auto, Ink can deliver pressure before WinTab finishes opening on the peer thread.
+        if (drainsUntilCheck == 0 || --drainsUntilCheck > 0) return
+        if (current && settings.readers and WIN_TAB_READER == 0) refresh()
+    }
+
+    fun onPackets() {
+        if (!current || settings.signal != TabletSignal.Waiting) return
+        refresh()
+        settings.signal = TabletSignal.Unmatched
+    }
+
+    fun onMatch(value: Float) {
+        if (!current) return
+        stats.matched.record(value)
+        if (settings.readers == 0) refresh()
+        settings.signal = TabletSignal.Received
+    }
+
+    fun unavailable() {
+        if (!current) return
+        settings.readers = 0
+        settings.signal = TabletSignal.Unavailable
+    }
+
+    fun close() {
+        closed = true
+    }
+}
+
 /** Only one native context is allowed. A preview may overlap the painting while a dialog fades. */
 internal class DesktopTabletSource(
     initial: TabletProtocol = TabletProtocol.Auto,
@@ -100,8 +146,8 @@ internal class DesktopTablet(
     private val window: ComposeWindow,
     private val read: (FloatArray) -> Int,
     private val release: () -> Unit,
-    private val settings: TabletSettings? = null,
-    private val backends: () -> Int = { 0 },
+    settings: TabletSettings? = null,
+    backends: () -> Int = { 0 },
     private val pressToken: Long = 0L,
 ) : AutoCloseable {
     companion object {
@@ -148,16 +194,13 @@ internal class DesktopTablet(
         }
     }.also { window.toolkit.addAWTEventListener(it, AWTEvent.MOUSE_EVENT_MASK) }
 
-    private val stats = settings?.pressureStats
-    private val queue = TabletSamples(System.currentTimeMillis(), stats)
+    private val status = settings?.let { TabletReaderStatus(it, backends) }
+    private val queue = TabletSamples(System.currentTimeMillis(), status?.stats)
     private var closed = false
     // Bound the age of queued packets even when the pen leaves the drawing area.
     private val drain = Timer(32) {
         poll(System.currentTimeMillis())
-        // WinTab is opened asynchronously on the Win32 window thread.
-        if (!closed && settings?.supportsProtocolChoice == true && settings.signal == TabletSignal.Waiting) {
-            settings.readers = backends()
-        }
+        status?.onDrain()
     }.apply { start() }
 
     private fun poll(now: Long) {
@@ -165,18 +208,12 @@ internal class DesktopTablet(
         if (!window.isFocused || !window.isShowing) return close()
         val count = read(queue.buffer)
         if (count < 0) {
-            settings?.readers = 0
-            settings?.signal = TabletSignal.Unavailable
+            status?.unavailable()
             return close()
         }
-        val before = stats?.packets?.count ?: 0L
+        val before = status?.stats?.packets?.count ?: 0L
         queue.accept(count, now)
-        if (settings != null && stats != null && stats.packets.count != before &&
-            settings.signal == TabletSignal.Waiting
-        ) {
-            settings.readers = backends()
-            settings.signal = TabletSignal.Unmatched
-        }
+        if (status != null && status.stats.packets.count != before) status.onPackets()
     }
 
     fun pressure(event: PointerEvent): Float? {
@@ -200,17 +237,14 @@ internal class DesktopTablet(
                 (mouse.xOnScreen * transform.scaleX).toInt(), (mouse.yOnScreen * transform.scaleY).toInt(),
             ).takeIf { it > 0f && it <= 1f }
         } else matched
-        if (value != null && settings != null) {
-            stats?.matched?.record(value)
-            if (settings.readers == 0) settings.readers = backends()
-            settings.signal = TabletSignal.Received
-        }
+        if (value != null) status?.onMatch(value)
         return value
     }
 
     override fun close() {
         if (closed) return
         closed = true
+        status?.close()
         observe?.let { window.toolkit.removeAWTEventListener(it) }
         pressed = null
         drain.stop()

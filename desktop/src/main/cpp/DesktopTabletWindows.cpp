@@ -137,7 +137,8 @@ bool validPressureAxis(const Axis &axis)
 
 // Context and pressure axis were validated on open. Coordinates are inclusive at the
 // tablet endpoints and exclusive at the right and bottom edges of the client rectangle.
-std::optional<Sample> mapPacket(const Packet &p, const LogContext &map, const Axis &axis, POINT origin, RECT rect)
+std::optional<Sample> mapPacket(const Packet &p, const LogContext &map, const Axis &axis, POINT origin, RECT rect,
+                                bool contact = false)
 {
     if (p.x < 0 || p.x > map.outExtX || p.y < 0 || p.y > map.outExtY ||
         p.pressure > UINT(axis.maximum)) return std::nullopt;
@@ -146,8 +147,13 @@ std::optional<Sample> mapPacket(const Packet &p, const LogContext &map, const Ax
     };
     const auto x = pixel(p.x, map.outExtX, map.sysExtX) + map.sysOrgX - origin.x;
     const auto y = pixel(map.outExtY - p.y, map.outExtY, map.sysExtY) + map.sysOrgY - origin.y;
-    if (x < 0 || x >= rect.right || y < 0 || y >= rect.bottom) return std::nullopt;
     const LONG pressure = std::max(0L, LONG(p.pressure) - axis.minimum);
+    if (x < 0 || x >= rect.right || y < 0 || y >= rect.bottom) {
+        // A press at the edge may lift one pixel outside. End that contact, but
+        // never forward off-window coordinates, hover streams or other presses.
+        if (contact && !pressure) return Sample{};
+        return std::nullopt;
+    }
     return Sample{int(x), int(y), float(pressure) / float(axis.maximum - axis.minimum)};
 }
 
@@ -180,6 +186,7 @@ public:
             if (age > elapsed || age > maxPacketAge) continue;
             if (m_last && age > DWORD(now - *m_last)) return 0;
             samples[next] = samples[i];
+            samples[next].deviceTick = times[i];
             samples[next++].ageMs = int(age);
         }
         if (next) m_last = times[count - 1];
@@ -278,8 +285,9 @@ public:
             if (n < 0 || n > request || !packets.complete(n, timed)) return 0;
             for (int i = 0; usable && i < n; ++i) {
                 const auto packet = packets.at(i, timed);
-                const auto sample = mapPacket(packet.point, m_map, m_pressure, target.origin, target.client);
+                const auto sample = mapPacket(packet.point, m_map, m_pressure, target.origin, target.client, m_contact);
                 if (!sample) continue;
+                m_contact = sample->pressure > 0;
                 if (timed) times[next] = packet.time;
                 out[next] = *sample;
                 if (++next == capacity) next = 0;
@@ -317,6 +325,7 @@ private:
     PacketClock m_clock;
     Axis m_pressure{};
     int m_queueSize = 0;
+    bool m_contact = false;
 };
 
 // Only this bounded mailbox crosses the peer/EDT boundary. In particular the last
@@ -452,9 +461,13 @@ class Pen final : public pointer::Listener {
 public:
     void cancel(DWORD tick) override
     {
+        const bool cancelDriver = m_tracking && m_forwardedWinTab;
         m_tracking = false;
-        if (m_pressure == Pressure::None && !m_size) return;
+        m_lift.reset();
+        m_gap.reset();
+        if (m_pressure == Pressure::None && !m_size && !cancelDriver) return;
         m_size = 0;
+        m_forwardedWinTab = false; // The shared hard reset covers both input streams.
         invalidate(tick);
     }
 
@@ -484,7 +497,10 @@ public:
         }
         if (up) {
             m_tracking = false;
-            stopPressure(p.dwTime);
+            if (m_gap) m_gap->up = p.dwTime;
+            if (m_pressure != Pressure::None) m_lift = p.dwTime;
+            if (m_pressure == Pressure::Driver && m_forwardedWinTab) push({}, p.dwTime);
+            else stopPressure(p.dwTime);
             m_pressure = Pressure::None;
             return false;
         }
@@ -496,15 +512,30 @@ public:
         const auto x = std::int64_t(p.ptPixelLocation.x) - surface.origin.x;
         const auto y = std::int64_t(p.ptPixelLocation.y) - surface.origin.y;
         const bool inside = x >= 0 && y >= 0 && x < surface.client.right && y < surface.client.bottom;
-        if (down && !inside) return false;
+        if (down && !inside) {
+            m_lift.reset();
+            m_gap.reset();
+            return false;
+        }
         // A zero-pressure down can precede the first measurable move. Keep its identity,
         // never manufacture a default pressure for that down or for a mask-less device.
         m_tracking = true;
         m_id = message.id;
         m_time = p.dwTime;
         if (!inside || (message.hasPressure && message.pressure > 1024)) {
+            m_gap.reset();
             if (m_pressure != Pressure::None) invalidate(message.tick);
             return false;
+        }
+        if (down) {
+            m_gap.reset();
+            // Only a fresh primary down after a real up may cut short the
+            // duplicate guard. A missing update during a stroke cannot do so.
+            if (m_recent && m_lift && DWORD(p.dwTime - *m_lift) <= maxAge &&
+                (!message.hasPressure || !message.pressure)) {
+                m_gap = Gap{*m_lift, p.dwTime, int(x), int(y)};
+            }
+            m_lift.reset();
         }
         // A missing optional field on a validated in-contact update supplies no new sample.
         // Preserve the previous measurements until the next measured update or the real up.
@@ -514,7 +545,9 @@ public:
             return false;
         }
         m_pressure = Pressure::Active;
-        push({int(x), int(y), float(message.pressure) / 1024.f}, p.dwTime);
+        m_gap.reset();
+        m_lastInk = {int(x), int(y), float(message.pressure) / 1024.f};
+        push(m_lastInk, p.dwTime);
         return false;
     }
 
@@ -529,7 +562,9 @@ public:
             m_size = 0;
         }
         if (!m_recent) {
+            m_gap.reset();
             if (winTabCount > 0) m_forwardedWinTab = out[winTabCount - 1].pressure > 0;
+            if (m_tracking && m_forwardedWinTab && m_pressure == Pressure::None) m_pressure = Pressure::Driver;
             return winTabCount;
         }
         // Keep a reset for pressure previously forwarded to AWT even when Ink takes over.
@@ -538,6 +573,7 @@ public:
         m_forwardedWinTab = false;
         int n = reset ? 1 : 0;
         if (n == capacity) return n;
+        if (m_gap && winTabCount > 0) resumeDriver(out, winTabCount, now);
         m_size = std::min(m_size, unsigned(capacity - n));
         while (m_size) {
             const auto &entry = m_entries[(m_next + limit - m_size) % limit];
@@ -554,7 +590,60 @@ public:
 private:
     // A measured zero can precede the real up. Until then, loss of capture must
     // still invalidate earlier samples already handed to the AWT queue.
-    enum class Pressure { None, Active, Paused };
+    enum class Pressure { None, Active, Paused, Driver };
+
+    struct Gap {
+        DWORD lift, down;
+        int x, y;
+        std::optional<DWORD> up = std::nullopt;
+
+        bool matchesPosition(const Sample &sample) const
+        {
+            const auto dx = std::int64_t(sample.x) - x, dy = std::int64_t(sample.y) - y;
+            // Same physical radius as TabletSamples.match. Reject large deltas before squaring.
+            return dx > -4 && dx < 4 && dy > -4 && dy < 4 && dx * dx + dy * dy < 16;
+        }
+    };
+
+    void resumeDriver(const Sample *samples, int count, DWORD now)
+    {
+        const auto &gap = *m_gap;
+        const DWORD sinceDown = now - gap.down;
+        if (sinceDown > maxAge) return;
+        for (int i = 0; i < count; ++i) {
+            const Sample &start = samples[i];
+            if (!start.pressure || start.ageMs < 0 || !gap.matchesPosition(start)) continue;
+            const DWORD age = start.deviceTick ? now - *start.deviceTick : DWORD(start.ageMs);
+            if (age > sinceDown || age >= DWORD(now - gap.lift)) continue;
+            if (!start.deviceTick && (gap.up || gap.matchesPosition(m_lastInk))) continue;
+            if (gap.up && age <= DWORD(now - *gap.up)) continue;
+            // Preserve the previous Ink tap and its lift if both contacts were
+            // queued between polls. A stale driver prefix must never cross that lift.
+            for (; i < count; ++i) {
+                const Sample &sample = samples[i];
+                if (sample.ageMs < 0 || DWORD(sample.ageMs) > maxAge) continue;
+                if (gap.up) {
+                    // Use the common system clock when Ink has already ended the
+                    // contact. Receipt time alone cannot establish this ordering.
+                    if (!sample.deviceTick || DWORD(now - *sample.deviceTick) <= DWORD(now - *gap.up)) break;
+                    if (DWORD(now - *sample.deviceTick) > sinceDown) continue;
+                }
+                enqueue(sample, gap.up ? *sample.deviceTick : now - DWORD(sample.ageMs), true);
+                m_forwardedWinTab = sample.pressure > 0;
+            }
+            if (gap.up) {
+                // Even a lone driver press needs an end before a later mouse click.
+                m_lift = gap.up;
+                push({}, *gap.up);
+                m_forwardedWinTab = false;
+            } else {
+                m_pressure = Pressure::Driver;
+                m_recent = false;
+            }
+            m_gap.reset();
+            return;
+        }
+    }
 
     void stopPressure(DWORD tick)
     {
@@ -571,11 +660,16 @@ private:
 
     void push(Sample sample, DWORD tick, bool timed = true)
     {
+        enqueue(sample, tick, timed);
+        m_recent = true;
+        m_last = tick;
+    }
+
+    void enqueue(Sample sample, DWORD tick, bool timed)
+    {
         m_entries[m_next] = {sample, tick, timed};
         if (++m_next == limit) m_next = 0;
         if (m_size < limit) ++m_size;
-        m_recent = true;
-        m_last = tick;
     }
 
     static constexpr DWORD maxAge = 64; // Same bound as TabletSamples, including a stalled EDT.
@@ -585,6 +679,9 @@ private:
     unsigned m_size = 0, m_next = 0;
     UINT32 m_id = 0;
     DWORD m_time = 0, m_last = 0;
+    std::optional<DWORD> m_lift;
+    std::optional<Gap> m_gap;
+    Sample m_lastInk{};
     Pressure m_pressure = Pressure::None;
     bool m_tracking = false, m_recent = false, m_forwardedWinTab = false;
 };
