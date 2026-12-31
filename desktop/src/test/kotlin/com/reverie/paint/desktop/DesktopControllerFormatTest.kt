@@ -154,20 +154,21 @@ class DesktopControllerFormatTest {
         val pattern = LayerNode(LayerKind.Pattern, argument = 65537)
         for (node in listOf(
             LayerNode(LayerKind.Clone), LayerNode(LayerKind.Fill), LayerNode(LayerKind.PaintedFill),
-            pattern, LayerNode(maskEnabled = false), LayerNode(LayerKind.Group, maskEnabled = false),
+            pattern, pattern.copy(maskEnabled = false), pattern.copy(maskEnabled = true, maskSelected = true),
+            LayerNode(maskEnabled = false), LayerNode(LayerKind.Group, maskEnabled = false),
             LayerNode(LayerKind.PaintedFill, maskEnabled = true),
         )) {
             state.document = plain.copy(layers = listOf(ink, ink.copy(id = 2L, node = node)))
             assertEquals(listOf("ora", "revp"), state.pickerExtensions(Command.SaveAs))
         }
         val group = ink.copy(id = 3L, node = LayerNode(LayerKind.Group))
-        for (child in listOf(pattern, filter.node, LayerNode(maskEnabled = true))) {
+        for (child in listOf(pattern, pattern.copy(maskEnabled = true), filter.node, LayerNode(maskEnabled = true))) {
             state.document = plain.copy(layers = listOf(ink.copy(node = child.copy(depth = 1)), group))
             assertEquals(listOf("ora", "revp"), state.pickerExtensions(Command.SaveAs))
         }
         val unsupported = listOf(
             LayerNode(LayerKind.Clone, maskEnabled = true),
-            pattern.copy(maskEnabled = false), filter.node.copy(maskEnabled = true),
+            filter.node.copy(maskEnabled = true),
         )
         for (node in unsupported) {
             state.document = filtered.copy(layers = filtered.layers + ink.copy(id = 3L, node = node))

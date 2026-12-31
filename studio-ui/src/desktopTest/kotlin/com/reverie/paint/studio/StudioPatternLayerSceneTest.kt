@@ -136,8 +136,10 @@ class StudioPatternLayerSceneTest {
                 state.document = state.document.copy(layers = listOf(paint, layer))
                 ui.settleDialog()
                 ui.absent(Res.string.layer_op_reference)
+                edits.clear()
+                ui.click(Res.string.layer_op_add_mask)
+                assertEquals(LayerEdit.Node(1, NodeAction.AddMask), edits.single())
                 if (layer == patterned) {
-                    ui.absent(Res.string.layer_op_add_mask)
                     ui.absent(Res.string.layer_op_alpha_lock)
                     ui.absent(Res.string.layer_filters_and_color)
                     ui.absent(Res.string.layer_clear)
@@ -157,9 +159,6 @@ class StudioPatternLayerSceneTest {
                 edits.clear()
                 ui.click(Res.string.layer_op_alpha_lock)
                 assertEquals(LayerEdit.AlphaLock(1, true), edits.single())
-                edits.clear()
-                ui.click(Res.string.layer_op_add_mask)
-                assertEquals(LayerEdit.Node(1, NodeAction.AddMask), edits.single())
             }
         }
     }
@@ -176,7 +175,7 @@ class StudioPatternLayerSceneTest {
                 edits.clear()
             }
             val painted = fill.copy(node = fill.node.copy(kind = LayerKind.PaintedFill))
-            for (layer in listOf(fill, painted)) {
+            for (layer in listOf(fill, painted, patterned)) {
                 show(layer)
                 ui.click(Res.string.layer_more_types)
                 ui.settleDialog()
