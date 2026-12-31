@@ -87,50 +87,47 @@ class LenovoStylusAdapterTest {
     @Test
     fun `system pen status is authoritative when present`() {
         assertFalse(
-            resolveLenovoStylusConnected(
-                penStatus = 0,
-                hapticReady = true,
-                hasExternalStylus = true,
-            ),
+            resolveLenovoStylusConnected(penStatus = 0) { true },
         )
         assertTrue(
-            resolveLenovoStylusConnected(
-                penStatus = 1,
-                hapticReady = false,
-                hasExternalStylus = false,
-            ),
+            resolveLenovoStylusConnected(penStatus = 1) { false },
         )
         assertTrue(
-            resolveLenovoStylusConnected(
-                penStatus = 4,
-                hapticReady = false,
-                hasExternalStylus = false,
-            ),
+            resolveLenovoStylusConnected(penStatus = 4) { false },
         )
+    }
+
+    @Test
+    fun `known system pen status does not evaluate fallback`() {
+        var fallbackEvaluations = 0
+        val fallback = {
+            fallbackEvaluations++
+            true
+        }
+
+        assertFalse(resolveLenovoStylusConnected(penStatus = 0, fallback))
+        assertTrue(resolveLenovoStylusConnected(penStatus = 1, fallback))
+        assertTrue(resolveLenovoStylusConnected(penStatus = 4, fallback))
+        assertTrue(fallbackEvaluations == 0)
     }
 
     @Test
     fun `missing system pen status falls back to readiness or external stylus`() {
         assertTrue(
-            resolveLenovoStylusConnected(
-                penStatus = -1,
-                hapticReady = true,
-                hasExternalStylus = false,
-            ),
-        )
-        assertTrue(
-            resolveLenovoStylusConnected(
-                penStatus = -1,
-                hapticReady = false,
-                hasExternalStylus = true,
-            ),
+            resolveLenovoStylusConnected(penStatus = -1) { true },
         )
         assertFalse(
-            resolveLenovoStylusConnected(
-                penStatus = -1,
-                hapticReady = false,
-                hasExternalStylus = false,
-            ),
+            resolveLenovoStylusConnected(penStatus = -1) { false },
+        )
+    }
+
+    @Test
+    fun `unknown future system pen status falls back to external stylus`() {
+        assertTrue(
+            resolveLenovoStylusConnected(penStatus = 5) { true },
+        )
+        assertFalse(
+            resolveLenovoStylusConnected(penStatus = 5) { false },
         )
     }
 }

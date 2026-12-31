@@ -187,15 +187,12 @@ class LenovoStylusAdapter : StylusBrandAdapter {
     override fun detect(context: Context, vm: PaintViewModel): StylusDeviceDetected? {
         val hapticClient = client ?: return null
         val penStatus = readPenStatus(context)
-        val ready = hapticClient.isHapticReady()
         return StylusDeviceDetected(
             brand = StylusBrand.LENOVO,
             isCurrentDeviceSupported = true,
-            isConnected = resolveLenovoStylusConnected(
-                penStatus = penStatus,
-                hapticReady = ready,
-                hasExternalStylus = hasConnectedStylus(context),
-            ),
+            isConnected = resolveLenovoStylusConnected(penStatus) {
+                hapticClient.isHapticReady() || hasConnectedStylus(context)
+            },
             deviceName = buildDeviceName(context),
         )
     }
@@ -310,11 +307,11 @@ internal fun isLenovoPenStatusConnected(status: Int): Boolean = status in 1..4
  */
 internal fun resolveLenovoStylusConnected(
     penStatus: Int,
-    hapticReady: Boolean,
-    hasExternalStylus: Boolean,
-): Boolean {
-    if (penStatus >= 0) return isLenovoPenStatusConnected(penStatus)
-    return hapticReady || hasExternalStylus
+    fallback: () -> Boolean,
+): Boolean = when {
+    penStatus == 0 -> false
+    isLenovoPenStatusConnected(penStatus) -> true
+    else -> fallback()
 }
 
 /**
