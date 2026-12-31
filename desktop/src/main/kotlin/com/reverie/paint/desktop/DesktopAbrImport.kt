@@ -16,9 +16,7 @@ import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampVariation
-import com.reverie.paint.studio.StudioStamp
 import com.reverie.paint.studio.StudioStamps
-import com.reverie.paint.studio.StudioState
 import java.io.File
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -124,30 +122,11 @@ internal fun readAbrBrushes(file: File, capacity: Int, assets: DesktopBrushAsset
         transfer
     }
 
-internal class AbrStamps(
-    val batch: StampImport, val skipped: Int, private val images: DesktopBrushAssetStore.PresetImages,
-) {
-    fun commit(
-        assets: DesktopBrushAssets, store: DesktopStampStore, existing: List<StudioStamp>,
-    ): (StudioState) -> Unit {
-        lateinit var publish: (StudioState) -> Unit
-        images.install(assets) { tips, patterns ->
-            val install = store.commitImport(existing, batch) ?: fail(FileError.LIMIT)
-            publish = { state ->
-                state.presets.customMaskTips = state.presets.customMaskTips + tips
-                state.presets.customPatterns = state.presets.customPatterns + patterns
-                install(state.stamps)
-            }
-        }
-        return publish
-    }
-}
-
 /** The portable renderer has no KPP catalog. Stage the entire selection before touching the stamp library. */
-internal fun readAbrStamps(files: List<File>, existing: List<String>): AbrStamps =
+internal fun readAbrStamps(files: List<File>, existing: List<String>): PreparedStamps =
     DesktopAbrCatalog.inspect(files, existing).prepare()
 
-internal fun prepareAbrStamps(sources: List<AbrSelection>, existing: List<String>, skipped: Int): AbrStamps {
+internal fun prepareAbrStamps(sources: List<AbrSelection>, existing: List<String>, skipped: Int): PreparedStamps {
     val capacity = StudioStamps.MAX_STAMPS - existing.size
     val names = AbrNames(existing)
     val brushes = mutableListOf<StampSource>()
@@ -160,7 +139,7 @@ internal fun prepareAbrStamps(sources: List<AbrSelection>, existing: List<String
             brushes += info.stampSource(name, sample, info.abrSurface(pack.tips, pack.patterns))
         }
     }
-    return AbrStamps(StampImport.prepareBrushes(brushes), skipped, images)
+    return PreparedStamps(StampImport.prepareBrushes(brushes), skipped, images)
 }
 
 private fun AbrPresetInfo.stampSource(name: String, sample: ImportedTip?, surface: RasterSurface?): StampSource {

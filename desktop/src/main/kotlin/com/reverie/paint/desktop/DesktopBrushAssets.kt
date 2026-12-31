@@ -142,6 +142,13 @@ internal class DesktopBrushAssetStore(
         return archive(name)
     }
 
+    /** Preserve entire animated tips. Only known built-in static assets are converted to PNG. */
+    fun bundleResource(name: String): ByteArray {
+        if (runtimeName.matches(name)) return archive(name)
+        if (!name.endsWith(".gih")) return normalize(image(name))
+        return bundledPipe(name)
+    }
+
     /** Never resolve an archive path directly against a local directory. */
     fun archive(name: String): ByteArray {
         valid(name.startsWith(prefix) && runtimeName.matches(name))
@@ -218,10 +225,16 @@ internal class DesktopBrushAssetStore(
     fun pipe(name: String): BrushPipe {
         valid(!pattern && name.endsWith(".gih"))
         if (runtimeName.matches(name)) return checkedPipe(archive(name))
-        valid(name in DesktopNativeLibrary.maskTips)
+        return checkedPipe(bundledPipe(name))
+    }
+
+    private fun bundledPipe(name: String): ByteArray {
+        valid(!pattern && name in DesktopNativeLibrary.maskTips)
         val stream = DesktopNativeLibrary::class.java.getResourceAsStream("/krita/brushes/$name")
             ?: fail(FileError.DAMAGED)
-        return checkedPipe(stream.use { it.readNBytes(MAX_BRUSH_PIPE_BYTES + 1) })
+        return stream.use { it.readNBytes(MAX_BRUSH_PIPE_BYTES + 1) }.also {
+            if (it.size > MAX_BRUSH_PIPE_BYTES) fail(FileError.LIMIT)
+        }
     }
 
     /** Compute the final names before publishing. A UUID belongs only to the ABR currently being
@@ -236,15 +249,26 @@ internal class DesktopBrushAssetStore(
 
         fun pattern(label: String, image: BufferedImage) = add(true, label, normalize(image))
 
-        private fun add(pattern: Boolean, label: String, bytes: ByteArray): String {
+        /** Validate the source digest before PNG normalization, then bind the local digest. */
+        fun resource(store: DesktopBrushAssetStore, name: String, bytes: ByteArray, label: String): String {
+            if (name.endsWith(".gih")) {
+                valid(!store.pattern && name == resourceKey(false, bytes, "gih"))
+                store.checkedPipe(bytes)
+                return add(false, label, bytes, "gih")
+            }
+            valid(name == resourceKey(store.pattern, bytes))
+            return add(store.pattern, label, normalize(store.decode(bytes)))
+        }
+
+        private fun add(pattern: Boolean, label: String, bytes: ByteArray, extension: String = "png"): String {
             val images = if (pattern) patterns else tips
             val digest = hash(bytes)
             if (digest !in images) {
                 retained += bytes.size
                 if (images.size >= AbrSampleReader.MAX_TIPS || retained > MAX_BATCH_BYTES) fail(FileError.LIMIT)
-                images[digest] = PendingImage(label, "png", bytes)
+                images[digest] = PendingImage(label, extension, bytes)
             }
-            return prefix(pattern) + digest + ".png"
+            return prefix(pattern) + digest + "." + extension
         }
 
         /** Commit in the order tips, textures, library. A late conflict rolls back just this batch. */
@@ -290,8 +314,7 @@ internal class DesktopBrushAssetStore(
                         val (requested, extension, bytes) = image
                         val old = findStored(files, digest, extension)
                         if (old != null && !readCopy(old.toPath()).contentEquals(bytes)) fail(FileError.CHANGED)
-                        val label = requested.filterNot { it.isISOControl() || it == '\\' || it == '/' }
-                            .trim().take(48).removeSuffixIfSurrogate().ifBlank { "image" }
+                        val label = cleanLabel(requested)
                         val chosen = if (old == null) labels.claim(label, digest, extension) else labels.entries.getValue(old)
                         val name = stage(target, digest, extension, bytes, created)
                         if (old == null) {
@@ -412,15 +435,23 @@ internal class DesktopBrushAssetStore(
         }
     }
 
-    private fun String.removeSuffixIfSurrogate() = if (lastOrNull()?.isHighSurrogate() == true) dropLast(1) else this
-
     companion object {
+        private fun String.removeSuffixIfSurrogate() =
+            if (lastOrNull()?.isHighSurrogate() == true) dropLast(1) else this
+
+        fun cleanLabel(requested: String) =
+            requested.filterNot { it.isISOControl() || it == '\\' || it == '/' }
+                .trim().take(48).removeSuffixIfSurrogate().ifBlank { "image" }
+
         private fun prefix(pattern: Boolean) = if (pattern) "rp_p_" else "rp_b_"
 
-        private fun hash(bytes: ByteArray) =
+        internal fun hash(bytes: ByteArray) =
             HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
 
-        private fun normalizedTip(tip: ImportedTip): ByteArray {
+        fun resourceKey(pattern: Boolean, bytes: ByteArray, extension: String = "png") =
+            prefix(pattern) + hash(bytes) + "." + extension
+
+        internal fun normalizedTip(tip: ImportedTip): ByteArray {
             // Black with straight alpha keeps fully opaque samples at full coverage.
             val image = BufferedImage(tip.width, tip.height, BufferedImage.TYPE_INT_ARGB)
             val row = IntArray(tip.width)

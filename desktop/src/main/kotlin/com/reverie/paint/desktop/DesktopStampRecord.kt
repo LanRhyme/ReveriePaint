@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import com.reverie.paint.studio.RasterSurface
+import com.reverie.paint.studio.StampColor
+import com.reverie.paint.studio.StampPreset
+import com.reverie.paint.studio.StampVariation
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.IOException
+import java.util.Properties
+
+/** Persist the same tip settings in the local library and in the optional desktop record in a brush bundle. */
+internal object DesktopStampRecord {
+    const val RPT1 = 0x52505401
+    const val RPT2 = 0x52505402 // Scatter amount and axis flag precede each mask.
+    const val RPT3 = 0x52505403 // Optional preset defaults and pressure minima.
+    const val RPT4 = 0x52505404 // Per-dab shape, transfer and scatter variation.
+    const val RPT5 = 0x52505405 // Optional per-preset texture and secondary tip settings.
+    const val RPT6 = 0x52505406 // Color dynamics. The actual secondary color is captured at stroke start.
+
+    fun read(stream: DataInputStream, version: Int, name: String): DesktopTipSettings {
+        val spacing = stream.readFloat()
+        val angle = stream.readFloat()
+        val scatter = if (version >= RPT2) stream.readFloat() else 0f
+        val bothAxes = version == RPT1 || stream.flag()
+        val preset = if (version >= RPT3 && stream.flag()) StampPreset(
+            stream.readFloat(), stream.readFloat(), stream.readFloat(),
+            stream.readFloat(), stream.readFloat(), stream.readFloat(),
+            if (version >= RPT4) stream.variation(version) else StampVariation.None,
+            if (version >= RPT5 && stream.flag()) stream.surface() else null,
+        ) else null
+        return DesktopTipSettings(name, spacing, angle, scatter, bothAxes, preset)
+    }
+
+    fun write(data: DataOutputStream, version: Int, tip: DesktopTipSettings) {
+        data.writeFloat(tip.spacing)
+        data.writeFloat(tip.angle)
+        if (version >= RPT2) {
+            data.writeFloat(tip.scatter)
+            data.writeBoolean(tip.scatterBothAxes)
+        }
+        if (version >= RPT3) {
+            data.writeBoolean(tip.preset != null)
+            tip.preset?.let {
+                data.writeFloat(it.diameter)
+                data.writeFloat(it.opacity)
+                data.writeFloat(it.flow)
+                data.writeFloat(it.sizeMinimum)
+                data.writeFloat(it.opacityMinimum)
+                data.writeFloat(it.flowMinimum)
+                if (version >= RPT4) data.variation(it.variation, version)
+                if (version >= RPT5) data.surface(it.surface)
+            }
+        }
+    }
+
+    private fun DataInputStream.flag() = when (readUnsignedByte()) {
+        0 -> false
+        1 -> true
+        else -> throw IOException("Invalid tip flag")
+    }
+
+    // RPT4 uses fixed-width values inside the optional preset record. Plain tips have no extra payload.
+    private fun DataInputStream.variation(version: Int) = StampVariation(
+        readFloat(), readFloat(), readFloat(), readFloat(), readFloat(), readFloat(),
+        readUnsignedByte(), flag(), flag(), flag(), flag(),
+        if (version >= RPT6) {
+            StampColor(readFloat(), readFloat(), readFloat(), readFloat(), flag())
+        } else StampColor.None,
+    )
+
+    private fun DataOutputStream.variation(value: StampVariation, version: Int) {
+        writeFloat(value.roundnessMinimum)
+        writeFloat(value.sizeJitter)
+        writeFloat(value.angleJitter)
+        writeFloat(value.roundnessJitter)
+        writeFloat(value.opacityJitter)
+        writeFloat(value.flowJitter)
+        writeByte(value.scatterCount)
+        writeBoolean(value.scatterPressure)
+        writeBoolean(value.followDirection)
+        writeBoolean(value.flipXJitter)
+        writeBoolean(value.flipYJitter)
+        if (version >= RPT6) with(value.color) {
+            writeFloat(hueJitter)
+            writeFloat(satJitter)
+            writeFloat(valJitter)
+            writeFloat(secondaryMix)
+            writeBoolean(pressureMix)
+        }
+    }
+
+    // Reuse the portable surface keys and ranges, but reject unknown or damaged values in the
+    // binary library. Preferences can fall back silently. A library must survive a failed read intact.
+    private fun RasterSurface.properties() = Properties().apply { storeRasterSurface(this@properties, "") }
+
+    private fun DataInputStream.surface(): RasterSurface {
+        val fields = Properties()
+        val count = readUnsignedByte()
+        if (count !in 1..32) throw IOException("Invalid surface field count")
+        repeat(count) {
+            val key = readUTF()
+            val value = readUTF()
+            if (key.length > 32 || value.length > 255 || fields.setProperty(key, value) != null) {
+                throw IOException("Invalid surface field")
+            }
+        }
+        val surface = fields.readRasterSurface("")
+        if (surface.properties() != fields) throw IOException("Invalid brush surface")
+        return surface
+    }
+
+    private fun DataOutputStream.surface(value: RasterSurface?) {
+        writeBoolean(value != null)
+        if (value == null) return
+        val fields = value.properties()
+        writeByte(fields.size)
+        for (key in fields.stringPropertyNames().sorted()) {
+            writeUTF(key)
+            writeUTF(fields.getProperty(key))
+        }
+    }
+}

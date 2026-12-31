@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.desktop.DesktopBrushArchive.MAX_CONTENT
+import com.reverie.paint.desktop.DesktopBrushArchive.MAX_FILE
+import com.reverie.paint.desktop.DesktopBrushArchive.MAX_PRESET_BYTES
 import com.reverie.paint.desktop.core.DesktopNativeLibrary
 import com.reverie.paint.desktop.files.*
 import com.reverie.paint.model.BrushBundleArchive
@@ -8,8 +11,6 @@ import com.reverie.paint.model.BrushBundleItem
 import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.BrushCopy
 import com.reverie.paint.model.BrushCredits
-import com.reverie.paint.model.IMPORT_PATTERN_EDGE
-import com.reverie.paint.model.MAX_BRUSH_PIPE_BYTES
 import com.reverie.paint.model.ReverieBrushManifest
 import com.reverie.paint.model.inferBrushGroup
 import com.reverie.paint.studio.BrushBundleDetails
@@ -19,9 +20,6 @@ import com.reverie.paint.studio.StudioPresetSettings
 import com.reverie.paint.studio.brushResources
 import java.io.File
 import java.io.InputStream
-import java.security.MessageDigest
-import java.util.HexFormat
-import java.util.zip.ZipInputStream
 import org.json.JSONObject
 
 /** Never extract arbitrary ZIP entries. External preset bytes are used solely to match a bundled asset. */
@@ -41,7 +39,7 @@ internal class DesktopBrushExchange(
         return stream.use { it.bounded(MAX_PRESET_BYTES) }
     }
 
-    private fun digest(bytes: ByteArray) = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
+    private fun digest(bytes: ByteArray) = DesktopBrushAssetStore.hash(bytes)
 
     private val known by lazy {
         factory.associateBy { digest(bundled(it)) }
@@ -157,7 +155,7 @@ internal class DesktopBrushExchange(
             "kpp", "myb" -> mapOf(
                 "paintoppresets/${file.name}" to file.inputStream().use { it.bounded(MAX_PRESET_BYTES) },
             )
-            "revquill", "bundle", "zip" -> archive(file)
+            "revquill", "bundle", "zip" -> DesktopBrushArchive.read(file)
             else -> fail(FileError.EXTENSION)
         }
         val settings = content[ReverieBrushManifest.PATH]?.let(ReverieBrushManifest::decode)
@@ -236,44 +234,9 @@ internal class DesktopBrushExchange(
         return substringAfter('/') in files
     }
 
-    private fun archive(file: File): Map<String, ByteArray> {
-        val content = linkedMapOf<String, ByteArray>()
-        val seen = mutableSetOf<String>()
-        var total = 0
-        ZipInputStream(file.inputStream().buffered()).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                val path = entry.name
-                if (path.length > 512 || seen.size >= MAX_FILES) fail(FileError.LIMIT)
-                valid(seen.add(path.lowercase()) && path.none { it == '\\' || it.isISOControl() || it == ':' })
-                valid(path.removeSuffix("/").split('/').none { it.isBlank() || it == "." || it == ".." })
-                val limit = when {
-                    entry.isDirectory -> 0
-                    path.endsWith(".kpp", true) || path.endsWith(".myb", true) -> MAX_PRESET_BYTES
-                    path.startsWith("${BrushBundleArchive.ICON_FOLDER}/") -> DesktopBrushIcons.MAX_BYTES
-                    path.startsWith("brushes/") && path.endsWith(".gih", true) -> MAX_BRUSH_PIPE_BYTES
-                    path.startsWith("brushes/") || path.startsWith("patterns/") -> MAX_ASSET_BYTES
-                    else -> ReverieBrushManifest.MAX_BYTES
-                }
-                val data = zip.bounded(minOf(MAX_FILE - total, limit))
-                total += data.size
-                if (!entry.isDirectory) content[path] = data
-            }
-        }
-        return content
-    }
-
     private fun InputStream.bounded(limit: Int): ByteArray {
         val data = readNBytes(limit + 1)
         if (data.size > limit) fail(FileError.LIMIT)
         return data
-    }
-
-    companion object {
-        private const val MAX_CONTENT = 64 * 1024 * 1024
-        private const val MAX_FILE = MAX_CONTENT + 16 * 1024 * 1024
-        private const val MAX_PRESET_BYTES = 4 * 1024 * 1024
-        private const val MAX_FILES = 4096
-        private const val MAX_ASSET_BYTES = IMPORT_PATTERN_EDGE * IMPORT_PATTERN_EDGE * 5
     }
 }

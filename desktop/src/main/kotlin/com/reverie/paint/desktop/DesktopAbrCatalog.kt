@@ -48,7 +48,7 @@ internal class DesktopAbrCatalog private constructor(
     val needsPicker get() = choices.size > capacity
 
     /** Selection indices refer to [choices]. The picker cannot reorder brushes or rename source entries. */
-    fun prepare(selected: Set<Int>? = null): AbrStamps = fileIO(FileError.DAMAGED) {
+    fun prepare(selected: Set<Int>? = null): PreparedStamps = fileIO(FileError.DAMAGED) {
         if ((selected?.size ?: choices.size) !in 1..capacity) fail(FileError.LIMIT)
         if (selected != null) valid(selected.all { it in choices.indices })
         var offset = 0

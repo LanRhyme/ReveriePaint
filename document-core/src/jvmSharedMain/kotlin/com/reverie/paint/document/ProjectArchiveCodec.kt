@@ -199,7 +199,7 @@ internal fun ZipFile.checkedFileNames(maxEntries: Int, kra: Boolean = false): Se
 }
 
 /** ZipFile loads the whole central directory before it exposes size(). Bound that allocation first. */
-internal fun openBoundedZip(file: File, maxEntries: Int): ZipFile {
+fun openBoundedZip(file: File, maxEntries: Int): ZipFile {
     val endSize = 22 // End of central directory, excluding its variable-length comment.
     val tail = ByteArray(minOf(file.length(), endSize + 65535L).toInt())
     RandomAccessFile(file, "r").use {
