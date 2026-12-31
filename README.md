@@ -68,7 +68,11 @@ The optional `ReveriePaint-linux-x64-krita.zip` includes Krita libraries, paint 
 ./gradlew -PdesktopKritaBuild=../krita-source/build-desktop :desktop:test :desktop:distZip
 ```
 
-Open PNG, JPEG or a supported layered RGB8 PSD, draw on layers, and save as OpenRaster or a compatible static `.revp` project. Use `Ctrl+T` to move, scale, mirror or rotate a layer or selection, and `Ctrl+M` for curves, levels, gradient mapping and other color adjustments. Export a layered PSD under a new name. Resize the canvas, navigate with a live thumbnail, or animate visible layers with onion skins and export a GIF or PNG sequence. Use `,` and `.` to step between frames. Draw with symmetry and perspective guides, mix pigments, liquify layers, import GIMP palettes or sample colors from a photo. Edit multi-stop gradients, import or export GIMP gradient files, and customize keyboard shortcuts. Import brush tips from PNG, JPEG, static lossless WebP, GBR or sampled ABR files, adjust spacing and rotation, and export grayscale GBR tips. The desktop treats stylus events as mouse input at full pressure by default. The brush panel offers optional speed-based pressure simulation. Use OpenRaster to keep layer groups, fill layers and live clones editable. The Linux Krita build also supports masking brushes and sensor curve editing. Hardware pressure, keyframe animation projects, infinite canvases and ReveriePaint plugins still require Android. See the [desktop guide](docs/architecture/DESKTOP.md) for supported files, portable packages with a JRE, optional Linux application menu integration, and cross-compilation.
+- **Painting and pen input.** Use layers, selections, transforms (`Ctrl+T`), color adjustments (`Ctrl+M`), guides and liquify. Windows supports Windows Ink and WinTab. Select a protocol or test the pen in stylus settings. Linux uses XInput 2 on X11. The new canvas dialog calculates the layer limit from the canvas size and available memory budget.
+- **Brushes.** The portable app imports sampled and round ABR presets, including supported textures, secondary tips and color dynamics. Search a pack, import selected brushes or remove multiple installed tips at once. Export a selection as `.revquill` to move it to another portable installation or import the supplied pixel brush presets on Android.
+- **Projects.** Save editable layers, groups, masks and pattern fills in compatible `.revp` or OpenRaster files. Use `.revp` for animation tracks and keyframes. Export layered RGB8 PSD copies, GIFs, PNG sequences or MP4 video. Keep the original when moving between editors because format extensions and brush engines differ.
+
+See the [desktop guide](docs/architecture/DESKTOP.md) for format limits, portable packages with a JRE, Linux application menu integration and cross-compilation. Infinite canvases still require Android.
 
 ### Building with RevoUI
 
@@ -131,13 +135,16 @@ Japanese, Traditional Chinese, Spanish, Brazilian Portuguese, Russian and other 
 ## Installation & Requirements
 
 ### System Requirements
-- Operating System: Android 7.0 and above (API 23+)
-- Architecture: 64-bit ARM only (`arm64-v8a`)
-- Recommended: Android tablets with active pressure-sensitive stylus support
+
+| Platform | What to download and run |
+| --- | --- |
+| Android 6.0 or later (API 23+) | Install the APK for your device. Choose `arm64-v8a` for 64-bit ARM or `armeabi-v7a` for 32-bit ARM when available. An active pressure-sensitive stylus is recommended. |
+| Windows x64 | Extract the entire `windows-x64-portable.zip` package and run `ReveriePaint.exe`. |
+| Linux x64 | Extract the entire `linux-x64-portable.zip` package and run `./ReveriePaint` from the extracted directory. Use X11 or XWayland. |
 
 ### Download Channels
-- **Official Releases**: Download the latest APK from [GitHub Releases](https://github.com/LanRhyme/ReveriePaint/releases)
-- **Mirror Source**: Fast download via [MirrorChyan](https://mirrorchyan.com/zh/projects?rid=ReveriePaint&os=android)
+- [GitHub Releases](https://github.com/LanRhyme/ReveriePaint/releases) lists Android APKs and desktop preview builds. Both portable ZIPs include a Java runtime.
+- [MirrorChyan](https://mirrorchyan.com/zh/projects?rid=ReveriePaint&os=android) mirrors stable Android releases.
 
 ### Crash Reporting & Privacy
 Official builds enable automatic crash reporting by default to help diagnose crashes, uploading only the crash stack trace, device model, OS version, and current page/tool tag

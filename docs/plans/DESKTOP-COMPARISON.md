@@ -82,7 +82,7 @@ Android 入口为 A `ui/painting/panels/SettingsPanel`、`SettingsTabPage`、`Sh
 | 齿轮 → 导出 | PNG、JPEG、无损 WebP、TIFF、满足图层条件时 PSD、KRA，保存模板。可独立成帧时进入动画预览并导出 GIF、PNG 序列 ZIP、MP4、动画 WebP。D `files/DocumentFiles`、`AnimationFiles` | ORA/REVP 走工程保存。延时摄影可回放和导出 MP4、GIF、PNG 序列。无系统相册分享和无限画布选区导出 | DesktopGearTest、StudioGearSceneTest、DesktopSessionTest |
 | 齿轮 → 设置 | 笔模式、模拟压感与强度精确输入、全局笔画平滑与解除预设覆盖，颜料混合切换（D `DesktopSession` 更新文档元数据和引擎状态），进入视图、颜色与手势子页，跳转手写笔、主题、快捷键、插件、更多设置 | 高级设置可重播七步引导，键鼠提示与 Android 触摸手势分开 | StudioGearSceneTest、StudioOnboardingTest、HomeSettingsSceneTest |
 | 新手功能引导 | A `PaintingPage`、`OnboardingSpotlight` 与 S `PaintingOnboardingSpotlight`、`PaintingOnboardingCards`。共用遮罩、弹簧动画、卡片避让、滑块编辑和五套文案。专业工作区在引导期间临时显示贴边工具栏，退出后还原 | D `DesktopPreferences` 分开保存首次布局选择和引导完成状态。旧配置已选布局但缺少引导记录时，默认不强制重播。方向键前后翻页，Enter 前进或完成，Esc 跳过 | PaintingOnboardingSpotlightTest、StudioOnboardingTest、DesktopPreferencesTest |
-| 设置 → 视图与显示 | S `StudioGearView` 使用共用返回栏和开关，直达全局布局，切换快捷滑块的不透明度与流量，修改滑块样式、图层标题、撤销提示和滑动撤销条。S `StudioCanvas` 读取放大插值和像素网格，沿用 Android `CanvasDecorGeometry` 的缩小采样及旋转裁剪。放大插值默认关，像素网格默认开，4 倍起渐显至 8 倍，与背景格独立 | 不修改作品或导出像素。已接旋转开关与吸附，贴边和自由悬浮可直接设置面板固定，与布局设置同步。S PaintingLayerFlash 共用切层提示，桌面预览长边上限 512，Android 为 2048。运笔靠近固定面板会淡至半透明，专业停靠布局保持原样。默认笔径上限取画布长边的一半并受桌面 512 px 限制，和视图缩放无关。ABR 目前读取采样笔尖，未解析双笔刷预设的混合策略 | StudioGearSceneTest、StudioCanvasTest、CanvasDecorGeometryTest、DesktopSettingsBackupTest |
+| 设置 → 视图与显示 | S `StudioGearView` 使用共用返回栏和开关，直达全局布局，切换快捷滑块的不透明度与流量，修改滑块样式、图层标题、撤销提示和滑动撤销条。S `StudioCanvas` 读取放大插值和像素网格，沿用 Android `CanvasDecorGeometry` 的缩小采样及旋转裁剪。放大插值默认关，像素网格默认开，4 倍起渐显至 8 倍，与背景格独立 | 不修改作品或导出像素。已接旋转开关与吸附，贴边和自由悬浮可直接设置面板固定，与布局设置同步。S PaintingLayerFlash 共用切层提示，桌面预览长边上限 512，Android 为 2048。运笔靠近固定面板会淡至半透明，专业停靠布局保持原样。默认笔径上限取画布长边的一半并受桌面 512 px 限制，和视图缩放无关。自定义笔尖的独立笔径、纸纹和双重画笔参数见下表 | StudioGearSceneTest、StudioCanvasTest、CanvasDecorGeometryTest、DesktopSettingsBackupTest |
 | 设置 → 颜色设置 | S `PaintingLongPressEyedropper` 控制长按取色与五档灵敏度，`PaintingLoupeSettings` 设置取色镜、偏移。色轮内圈与色方共用 `PaintingColorFieldPicker`，按下时保存原色，双半圆同时显示原色和实时色，外圈不触发。默认开启，开关随本地偏好和设置备份保存 | 鼠标和单指可长按取色。主画布始终检查手写笔长按开关，参考图与导航器仅在笔模式下检查。没有匹配压感包时无法区分笔与鼠标。桌面显示五档实际延迟，Android 标签与实际延迟不同 | StudioGearSceneTest、StudioLongPressSettingsSceneTest、StudioNavigatorSceneTest、StudioColorComparisonSceneTest、ColorCompareBubbleGeometryTest、DesktopAppearanceTest |
 | 设置 → 手势 | 滚轮/触控板缩放灵敏度 25–200%，画布与导航器均响应小数滚动和多格合并事件，默认单格 1.2 倍。中键平移，Shift + 中键横拖绕按下点旋转。与视图页共用旋转开关和 0–30° 直角吸附，默认 1°，复用 Android `RotationSnapGesture`。共用 11 行手势和动作选择器，保存 9 项多指映射。可设笔模式单指平移、返回键行为及恢复默认值 | Linux XInput 2.2 直接触屏和 Windows WM_POINTER 接入多指输入，设备或场景入口不可用时沿用 AWT。触控板依赖系统滚动量。未接系统返回手势，桌面使用 Esc。按钮微调旋转为 15° | StudioGearSceneTest、StudioMultiTapSceneTest、StudioPenOnlySceneTest、RotationSnapGestureTest、DesktopTouchWindowProbe。实窗多指使用注入触点，仍需验证实体设备、焦点切换和鼠标重复输入 |
 | 工具 → 多层液化 | A PaintViewModelTools、ReverieCoreMiscTools，S StudioLayerTree，D DesktopSession、DesktopLiquify | 活动层与多选层按分支展开。灰度蒙版和画层共用位移场，逐层保护透明度，取消和撤销作用于整笔 | StudioLiquifyTargetsTest、DesktopMultiLiquifyTest、DesktopSessionTest |
@@ -126,7 +126,8 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 
 | 入口 | 普通桌面版与 Android 共用的部分 | 验证与边界 |
 |---|---|---|
-| 主页拖入 ABR、笔尖外形 → 自定义笔尖 → 导入 ABR 画笔 | A AbrParser 和桌面端复用 document-core 的 ABR 描述符与参数映射。普通版 D DesktopAbrImport、DesktopStampStore、DesktopStamp 与试画板保留形状和分通道压力控制。可选 Krita 版 D DesktopAbrSettings、DesktopBrushExchange 保存副本默认值及调整 | AbrPresetReaderTest、DesktopAbrImportTest、DesktopAbrExchangeTest、DesktopStampPressureTest、DesktopStampStoreTest、StudioStampSceneTest。普通版不转换涂抹、混合器、双笔尖或纹理动态 |
+| 主页拖入 ABR、笔尖外形 → 自定义笔尖 → 导入 ABR 画笔 | A AbrParser 和 D DesktopAbrImport 复用 document-core 的 ABR 样本、描述符、图案与双笔尖映射。D DesktopStampStore 和 S StudioStamps 按笔尖保存初始笔径、散布、压力、颜色动态、纹理和副笔尖。S StudioBrushPackPicker 支持工作台多选与首页超额选择。可选 Krita 版保存副本默认值及调整 | AbrPresetReaderTest、DesktopAbrCatalogTest、DesktopAbrSurfaceTest、DesktopStampPressureTest、StudioBrushPackPickerSceneTest。倾斜、涂抹和混合器仍有差异 |
+| 自定义笔尖 → 交换笔刷包 | S StudioStampBatch 支持按 ID 选择当前、部分或全部，批量删除需二次确认。D DesktopStampStore 检查多窗口冲突并在写入后更新界面。D DesktopBundleCatalog 按包和原序号定位，按需读取。D DesktopStampKpp 和 Android 共用 PNG 文本与 KPP 参数处理。自动关联主副笔尖和纹理 | DesktopStampAutosaveTest、DesktopStampBundleTest、DesktopStampKppTest、PngTextLimitsTest、StudioStampBundleSceneTest。普通版只接收带桌面笔尖记录的 `.revquill`，Android 可读包内像素 KPP |
 | 笔刷工作台 → 素材导入和筛选 | A PaintViewModelBrushIO、ImageImportHelper、BrushStudioTabs、BrushStudioTips，S PaintingPatternGrid，D BrushImage、WebpReader、DesktopBrushAssets、TipFiles。素材导入后保留分类，支持 16 位 PNG 和 JPEG，按方向信息校正。自定义笔尖、双重画笔副笔尖及纹理支持多选导入，共用静态 WebP、静态 GIF 和未压缩 BMP 读取逻辑，拒绝动画或损坏输入并保留原素材。两种笔尖共用灰阶 SVG 和 ABR 采样笔尖解码。纹理与副笔尖同名时按内容区分。纹理与笔尖分别复用已解码的预览 | BrushAssetPreviewsTest、BrushTextureSceneTest、BrushWebpTest、DesktopBrushBatchTest、AbrTipFilesTest、DesktopBrushGifTest、DesktopBrushAssetLabelsTest、DesktopBrushBitmapTest、DesktopHighDepthBrushPngTest、DesktopBrushAssetsTest、TipFilesTest、PaintingPanelSceneTest.textureAndBothTipPickersKeepTheirCategoryWhenImportChangesTheSelection |
 | 笔刷工作台 → 纹理 | S PaintingBrushSurface、StudioRasterSurface，D DesktopPatterns、DesktopRasterSurface。用同一批纹理资源，另可导入 PNG、JPEG、BMP、静态 WebP、静态 GIF、PAT。支持 16 种纹理混合模式、软纹理、「深度随压感变化」及最小深度。设置与画布、试画板相连 | DesktopTextureBlendTest、DesktopTextureColorTest、DesktopTexturePressureTest、DesktopBrushSurfaceTest、DesktopPatternsTest、DesktopRasterSurfaceTest。导入条纹后放大试画，退出重进核对缩略图和实际纹理。PaintingPanelSceneTest 覆盖纹理和副笔尖选择器的成功、重复、失败与取消反馈 |
 | 笔刷工作台 → 自定义主笔尖散布 | A BrushStudioTabs，S StudioStamps、PaintingBrushScatter，D DesktopStamp、DesktopStampStore、DesktopScratchpad | 强度与轴向逐笔尖保存，画布、试画板、撤回和重置分开验证。副笔尖独立设置 | StudioStampsTest、StudioStampSceneTest、DesktopMaskScatterTest、DesktopStampStoreTest |
@@ -140,7 +141,7 @@ D DesktopController 在文件选择器返回时记录目标是否存在、目录
 | 图层 → 图层复合 | A LayerCompsDialog、PaintViewModelLayerComps、ReverieCoreLayerComps，S LayerComps、PaintingLayerMenu、StudioLayerComps，D DesktopLayerComps、DesktopProjectStats、LayerCompsArchive。共享捕获与新增图层逻辑，支持缩略图、替换、重命名、删除、单步应用、模板与恢复 | StudioLayerCompPreview、LayerCompExport 支持翻页、单张 PNG 和编号 ZIP 导出。可独立切换透明度蒙版，局部选区仍有限制。DesktopMaskCompTest、LayerCompMaskMigrationTest、LayerCompsArchiveTest、DesktopLayerCompTest、DesktopSessionTest、StudioLayerCompsSceneTest |
 | 图层 → 局部选区蒙版 | A LayerListView、ReverieCoreLayerOps，S PaintingLayerMenu、StudioSavedSelections、PaintingSavedSelectionsPopup，D DesktopStoredSelection、DesktopSavedSelections。图层菜单或快捷键保存选区，按当前宿主筛选、载入、覆盖、改名和删除 | 复用选区历史显示，REVP 用物理行号关联图层，ORA 和恢复副本用图层源路径或组上记录的附属选区路径。KRA 可读写绘画层、隔离组和穿透组下的像素 selectionmask。Android REVP 中相应的独立节点可导入，桌面另存后按选区历史和图层编号保存。RevpMaskArchiveTest、DesktopStoredSelectionTest、StoredSelectionFilesTest、StoredSelectionArchiveTest、DesktopSessionTest |
 | 图层 → 显隐、锁定、独显、盖印与透明度蒙版快捷键 | A PaintViewModelShortcutActions，S StudioLayerTree、StudioShortcuts，D DesktopSession、DesktopLayerActions。默认 Ctrl+H 切换图层或当前蒙版。可绑定锁定、锁定透明度、独显、盖印及蒙版的添加、反相、删除 | StudioShortcutsTest、StudioLayerTreeTest、DesktopSessionTest、DesktopSoloProjectionTest、StudioLayerSoloSceneTest。独显按稳定 ID 保留目标、祖先和子树，可检查原像素或灰度蒙版。核对旧方案改键、已锁定或排队切换的目标、撤销后蒙版和选区、盖印后保存重开。局部选区见上行 |
-| 图层 → 蒙版锁定和命名 | A LayerListView、LayerRow、LayerDetailPanel，S StudioLayers、PaintingMaskOperations，D DesktopEdits、OpenRaster。双击行名修改宿主，详情和菜单可修改选中蒙版。普通绘画、纯色与已绘制填充层可添加蒙版，独立图案生成器除外。选中蒙版时只对蒙版落笔，禁用宿主换色与换图案 | 桌面运行时蒙版附在宿主上。ORA 和恢复副本用扩展字段保留正在编辑的蒙版，静态 REVP 按 Android 子节点读写，限制见保存一栏。RevpMaskArchiveTest、StudioLayerMaskSceneTest、DesktopMaskAttributesTest、DesktopSessionTest、ProjectArchiveCodecTest |
+| 图层 → 蒙版锁定和命名 | A LayerListView、LayerRow、LayerDetailPanel，S StudioLayers、PaintingMaskOperations，D DesktopEdits、OpenRaster。双击行名修改宿主，详情和菜单可修改选中蒙版。普通绘画层、纯色和已绘制填充层、独立图案生成器均可添加蒙版。选中蒙版时只对蒙版落笔，禁用宿主换色与换图案 | 桌面运行时蒙版附在宿主上。ORA 和恢复副本用扩展字段保留正在编辑的蒙版，静态 REVP 按 Android 子节点读写，限制见保存一栏。RevpMaskImportTest、StudioPatternLayerSceneTest、RevpMaskArchiveTest、StudioLayerMaskSceneTest、DesktopMaskAttributesTest、DesktopSessionTest、ProjectArchiveCodecTest |
 | 图层 → 背景设置 | A LayerDetailPanel、ReverieCoreLayers，S StudioLayerColor、PaintingLayerBackgroundColor，D DesktopRaster。按背景标记识别，保留改色，禁用改名、混合与不透明度编辑 | 混合像素背景无法安全改色时不显示色块。DesktopLayerPropertiesTest、PaintingPanelSceneTest.backgroundPickerUsesTheProtectedPaperColorAndConfirmsOnceFromTheQuickPanel |
 | 图层 → 多选下的蒙版菜单 | A LayerRow、S StudioLayerSwipe、PaintingLayerDrawer。左滑时优先识别当前行选中的蒙版。未选中蒙版时仍按宿主行处理 | 桌面蒙版与宿主共用一行，名称和锁定状态分别保存。PaintingPanelSceneTest.multiSelectionKeepsMaskDrawerActionsSeparateFromDeletingTheSelectedLayers |
 | 图层 → 不透明度 | A LayerRow、LayerDetailPanel、PaintViewModelLayers，S LayerOpacityChip、StudioLayerOpacity、PaintingLayerOpacity，D DesktopOpacityPreview、DesktopTiles、DesktopRaster。行内横拖每 40 ms 最多预览一次，滤镜行只更新数字。详情滑杆每 50 ms 最多预览一次。背景层不允许拖动。选中蒙版后单独调整其不透明度，不改宿主数值或蒙版灰度 | 点按弹出滑杆，Esc 取消。保留原始 8 位数值。蒙版节点不透明度不额外乘入宿主，仍待 Android 真机和 Krita 后端核对。StudioLayerOpacityTest、StudioLayerOpacitySceneTest、DesktopSessionTest、DesktopOpacityProjectionTest |
@@ -2353,6 +2354,38 @@ Android 主分支 `a7c96e794` 的 `DistortionWaveHost.kt` 在新建时等待首�
 - 本次 Wine 环境默认运行 `javaw.exe` 时没有出现窗口。用同目录的控制台 Java 复查，在初始化工作区前遇到 `GetAdaptersAddresses` 错误 13。仅为隔离测试进程设置 `-Djava.net.preferIPv4Stack=true` 后，正常打开和关闭。Windows 发行包没有修改全局网络偏好。
 - 合并回归中，Android 宿主和 Linux 共 7,845 项通过，35 项按条件跳过。Windows 的 388 个测试类在 Wine64 上首轮运行到 470 秒上限，期间摄影表展开后的一次断言未找到 `Wash`。保留出错类之前已完成的 2,570 项，从该类起重跑余下 158 项。按用例名去重后共 2,722 项通过，6 项因可选引擎或符号链接条件跳过。单独重复摄影表和时间轴分组测试 12 轮，48 次都通过，未稳定复现首轮问题。
 - Android 完成 Debug 编译、压缩包与签名校验，Lint 按现有基线通过。两种桌面原生库各核对 199 个 JNI 签名、运行依赖和打包内容。本轮没有覆盖 Android 真机安装和桌面端硬件加速。
+
+### 便携版笔刷、蒙版与跨端回归（2026-12-31，至 `6714dc320`）
+
+**笔刷迁移**
+
+- 便携版按需解码 ABR 选中的预设，主笔尖、副笔尖和图案资源一起解析。工作台可搜索、勾选导入或批量删除，按剩余名额限制选择。桌面之间用带笔尖记录的 `.revquill` 还原参数，Android 可读取包内的像素 KPP。两种绘画引擎对部分动态参数的解释仍有差异。
+- 分别在 Linux、Windows 便携包和 Linux 回程中导出同一组 7 支测试笔刷。用 Android 宿主导入器逐包读取，在 4 个素材名已被其他图片占用的目录中连续导入 3 次。重置、重启后复核 21 支笔刷、36 处素材引用和 4 张原图。共享 KPP 解析器对 268 个内置预设读出的预设文本和版本与迁移前一致。
+
+**绘画与工程**
+
+- 两端实际启动器分别打开中文文件名的 512 × 280、360 DPI 工程。在独立虚拟显示器内用鼠标画第 8 笔，按 Ctrl+Z、Ctrl+Shift+Z 和 Ctrl+S 后退出。撤销时画布区域恢复原像素，重做、保存后保留新笔迹。两端再分别重开两份文件，4 次读回的预览、图层、蒙版、图案图块和局部选区均通过检查。Windows 验证使用 Wine64、内置 JRE 和测试进程专用的 IPv4 参数。
+- 映射盘能读取文件却无法列出父目录时，原先会把 REVP 报为损坏。在 Wine 的 C 盘和映射盘各检查中文、英文路径。新增的 Linux 测试还覆盖符号链接和等长同时间替换，原件身份变化时拒绝继续。
+- 7 笔样本在两端往返，3 份 PNG 哈希相同。REVP、ORA 重开后栅格化图案、应用蒙版、撤销两步并重做，逐次渲染无像素差异。忽略 ORA 扩展属性的阅读器会丢失蒙版效果。单独在副本中栅格化并应用蒙版后，按标准图层顺序合成可还原样本成图。
+
+**容量与输入**
+
+两端分别用内置运行时设置 1、2、4 GiB 的 JVM 最大堆，比较新建页和原生后端允许的图层数。表内的 0 指这组预算下拒绝创建。测试覆盖最后一个可分配图层、越界拒绝、蒙版占用、缩小画布、撤销和重做。4096 × 4096 的单个 RGBA 平面占用 64 MiB，整张作品的上限随预算和尺寸变化。
+
+| 画布 | 1 GiB | 2 GiB | 4 GiB |
+| --- | ---: | ---: | ---: |
+| 4096 × 4096 | 5 | 15 | 32 |
+| 4608 × 4096 | 4 | 13 | 28 |
+| 4961 × 7016 | 0 | 5 | 14 |
+| 8192 × 8192 | 0 | 0 | 5 |
+
+- WinTab 虚拟笔回放覆盖 100%、125%、150%、200%、250%、300% 和 400% 缩放、切换协议、重新聚焦、轻点、快速拖动与抬笔后的鼠标输入。最终包的 610 个回调中，100% 缩放时有一次约 13 毫秒的快速轻点未获得压力，回退为鼠标满压。相同缩放独立复测 3 轮，264 个回调均匹配。Windows 原生输入模块在 Wine64 下另有 210 项检查，含合成的 Windows Ink 事件。仍需原生 Windows 真机与不同厂商驱动验证。
+- Linux 的 XInput 2 通过虚拟笔在 100% 和 200% 缩放下验证。一次并行负载中，延迟 22 毫秒的快速拖动点沿用了 0.54，预期为 0.66，后续压力和抬笔正常。6 轮复测的 512 个回调、4 轮笔画中途人为停顿 29 毫秒的 351 个回调均未复现，仍保留为待跟踪项。
+
+**构建与检查**
+
+- 按每个 Gradle 测试任务最后一次执行计数，Linux 桌面与 Android 宿主合计 7,988 项通过，35 项按条件跳过。Windows 便携包在 Wine64 下执行 620 个测试类，4,057 项通过，11 项因可选 Krita 库和符号链接条件跳过。两组有重叠，不能相加作为独立用例数。
+- Android Debug 编译、打包、签名和压缩包完整性检查通过。Lint 沿用现有基线，仍有已有告警。架构、多语言、Android 两个 ABI 的原生符号和 JNI 对账通过。桌面两端的 199 个 JNI 签名、描述符和导出均通过检查。未覆盖 Android 真机、实体数位板和硬件 GPU。
 
 ### 仍需对齐的主分支流程
 

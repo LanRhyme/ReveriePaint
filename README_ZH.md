@@ -68,7 +68,11 @@ x64 桌面应用使用 Kotlin Multiplatform、Compose Multiplatform 和 RevoUI�
 ./gradlew -PdesktopKritaBuild=../krita-source/build-desktop :desktop:test :desktop:distZip
 ```
 
-支持打开 PNG、JPEG 和部分分层 RGB8 PSD，分层绘画后可保存 OpenRaster 与兼容的静态 `.revp` 工程，或用新文件名导出分层 PSD。按 `Ctrl+T` 可平移、缩放、镜像或旋转选区和图层，按 `Ctrl+M` 可调整曲线、色阶、渐变映射等。可调整画布大小、使用导航器定位、把可见图层作为动画帧，用洋葱皮辅助绘制，按 `,` 和 `.` 翻帧，并导出 GIF 或 PNG 序列。可使用对称与透视辅助线、多色渐变、液化、混色盘和自定义快捷键，也可导入导出 GIMP 色板与渐变文件，或从图片提取配色。支持导入 PNG、JPEG、静态无损 WebP、GBR 和 ABR 采样笔尖，调整间距和旋转角度，并导出灰阶 GBR。桌面端默认将触笔输入视为满压鼠标，可在笔刷面板启用速度模拟压感。保留分组、填充层和克隆层时请保存为 OpenRaster。Linux 的 Krita 版还支持蒙版笔刷和传感器曲线编辑。硬件压感、关键帧动画工程、无限画布和应用插件仍需使用 Android 版。详见[桌面端使用与构建](docs/architecture/DESKTOP.md)，包括格式限制、内置 JRE 的便携包、可选的 Linux 应用菜单入口与交叉编译方法。
+- **绘画和压感**　支持分层绘画、选区、变换（`Ctrl+T`）、颜色调整（`Ctrl+M`）、辅助线和液化。Windows 可在「手写笔与按键」设置中切换 Windows Ink、WinTab 并试笔。Linux 在 X11 下通过 XInput 2 接收压力。新建画布时会按尺寸和本机内存预算计算图层上限。
+- **笔刷**　便携版可导入 ABR 采样笔与计算圆笔，转换能识别的纸纹、副笔尖和颜色动态。可搜索笔刷包、选择导入，也可批量移除已安装的笔尖。把选中的笔刷导出为 `.revquill`，可以迁移到另一台便携版桌面，也可以在 Android 上导入包中的像素笔刷。
+- **工程**　兼容的 `.revp` 和 OpenRaster 文件可保留可编辑图层、组、蒙版与图案填充。动画轨道和关键帧请保存为 `.revp`。可导出分层 RGB8 PSD 副本、GIF、PNG 序列或 MP4 视频。不同编辑器对扩展字段和笔刷引擎的支持有差异，跨端编辑时建议保留原件。
+
+详见[桌面端使用与构建](docs/architecture/DESKTOP.md)，包括格式限制、内置 JRE 的便携包、Linux 应用菜单入口与交叉编译方法。无限画布仍需使用 Android 版。
 
 ### 使用 RevoUI 构建
 
@@ -121,13 +125,16 @@ ReveriePaint 使用 [Weblate](https://hosted.weblate.org/projects/reveriepaint/)
 ## 下载与使用
 
 ### 运行环境
-- 操作系统: Android 7.0 及以上 (API 23+)
-- 架构支持: 仅支持 64 位 ARM (`arm64-v8a`)
-- 推荐配置: 支持主动式压感手写笔的 Android 平板设备
+
+| 平台 | 选择安装包与启动 |
+| --- | --- |
+| Android 6.0 及以上（API 23+） | 根据设备选择 APK。64 位 ARM 使用 `arm64-v8a`，32 位 ARM 使用提供 `armeabi-v7a` 包的版本。推荐使用支持主动压感笔的平板。 |
+| Windows x64 | 完整解压文件名以 `windows-x64-portable.zip` 结尾的便携包，运行 `ReveriePaint.exe`。 |
+| Linux x64 | 完整解压文件名以 `linux-x64-portable.zip` 结尾的便携包，在解压目录运行 `./ReveriePaint`。需要 X11 或 XWayland。 |
 
 ### 安装渠道
-- **官方 Release**: 前往 [GitHub Releases](https://github.com/LanRhyme/ReveriePaint/releases) 下载最新 APK 安装包
-- **国内镜像**: 通过 [Mirror酱](https://mirrorchyan.com/zh/projects?rid=ReveriePaint&os=android) 获取高速下载
+- [GitHub Releases](https://github.com/LanRhyme/ReveriePaint/releases) 提供 Android APK 和桌面预览版。两种桌面便携包都内置 Java 运行时。
+- [Mirror酱](https://mirrorchyan.com/zh/projects?rid=ReveriePaint&os=android) 提供 Android 正式版镜像。
 
 ### 崩溃报告与隐私
 官方构建默认开启崩溃报告自动上报，用于定位闪退，上报内容只有崩溃堆栈、设备型号、系统版本与当前页面/工具标签，
