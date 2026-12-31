@@ -124,8 +124,7 @@ internal fun openForDisplay(
 ): OpenResult = fileIO(FileError.DAMAGED) {
     val file = version.path.toFile()
     if (!file.extension.equals("revp", true)) return@fileIO DocumentFiles.load(file)
-    // A symlink's own modification time does not change when a writer replaces its target.
-    val realFile = file.toPath().toRealPath().toFile()
+    val realFile = version.projectReadPath().toFile()
     checkProjectSize(realFile)
     val source = if (realFile == file) version else FileVersion.observe(realFile)
     if (editCopy != null) {

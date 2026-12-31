@@ -21,7 +21,9 @@ import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.file.FileSystemException
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.Base64
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
@@ -47,6 +49,51 @@ class DocumentFilesTest {
     fun close() {
         Core.closeDocument()
         directory.deleteRecursively()
+    }
+
+    @Test
+    fun `a mapped drive can read a known project without enumerating parent directories`() {
+        val file = directory.resolve("drawing.revp").apply { writeText("first") }
+        val version = FileVersion.observe(file)
+        val failure = FileSystemException(file.path, null, "No more files")
+        assertEquals(file.toPath(), version.projectReadPath { throw failure })
+        file.writeText("modified")
+        assertEquals(FileError.CHANGED, assertFailsWith<FileFailure> {
+            version.projectReadPath { throw failure }
+        }.issue)
+        for (target in listOf(directory, directory.resolve("missing.revp"))) {
+            val candidate = FileVersion.observe(target)
+            assertEquals(failure, assertFailsWith<FileSystemException> {
+                candidate.projectReadPath { throw failure }
+            })
+        }
+    }
+
+    @Test
+    fun `a replacement with the same timestamp and size cannot use the mapped drive fallback`() {
+        val file = directory.resolve("drawing.revp").apply { writeText("first") }
+        val version = FileVersion.observe(file)
+        val replacement = directory.resolve("incoming.revp").apply { writeText("other") }
+        Files.setLastModifiedTime(replacement.toPath(), checkNotNull(version.modifiedTime))
+        Files.move(replacement.toPath(), file.toPath(), REPLACE_EXISTING)
+        val current = FileVersion.observe(file)
+        assertEquals(version.modifiedTime, current.modifiedTime)
+        assertEquals(version.sizeBytes, current.sizeBytes)
+        assertEquals(FileError.CHANGED, assertFailsWith<FileFailure> {
+            version.projectReadPath { throw FileSystemException(it.toString()) }
+        }.issue)
+    }
+
+    @Test
+    fun `a project link must always resolve its target before decoding`() {
+        val file = directory.resolve("source.revp").apply { writeText("first") }
+        val link = directory.resolve("link.revp")
+        createTestSymbolicLink(link, file)
+        val version = FileVersion.observe(link)
+        assertEquals(file.toPath().toRealPath(), version.projectReadPath())
+        assertFailsWith<FileSystemException> {
+            version.projectReadPath { throw FileSystemException(it.toString()) }
+        }
     }
 
     @Test

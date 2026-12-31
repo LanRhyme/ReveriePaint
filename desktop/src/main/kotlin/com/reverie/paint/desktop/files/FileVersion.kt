@@ -3,6 +3,7 @@ package com.reverie.paint.desktop.files
 
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import java.io.File
+import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.NoSuchFileException
@@ -45,6 +46,20 @@ internal class FileVersion private constructor(
 
     fun checkCurrent() {
         if (stamp != read(path)) fail(FileError.CHANGED)
+    }
+
+    /**
+     * Prefer the resolved target so a link and its target can be checked independently.
+     * Some mapped drives permit opening a known file but not enumerating its parents, which
+     * WindowsPath.toRealPath requires. Only reuse a directly observed, identifiable regular
+     * file in that case. The caller must still checkCurrent() after decoding.
+     */
+    fun projectReadPath(resolve: (Path) -> Path = { it.toRealPath() }): Path = try {
+        resolve(path)
+    } catch (failure: FileSystemException) {
+        if (stamp?.key == null || !stamp.regular) throw failure
+        checkCurrent()
+        path
     }
 
     /** Capture the new version before rename. A failed stat must never turn a completed save into a failure. */
