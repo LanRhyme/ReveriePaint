@@ -53,6 +53,7 @@ import kotlin.math.roundToInt
 
 internal sealed interface Modal {
     data object SettingsFailure : Modal
+    class AbrPicker(val catalog: DesktopAbrCatalog, val existing: List<StudioStamp>) : Modal
     data class BrushReport(val count: Int, val approximate: Int, val skipped: Int, val portable: Boolean) : Modal
     data object New : Modal
     data class SaveTemplate(val dpi: Int) : Modal
@@ -1176,20 +1177,17 @@ internal class DesktopController(
     fun importAbrStamps(title: String, dropped: List<File>? = null) = importStamps(title, true, dropped)
 
     private fun importStamps(title: String, presets: Boolean, dropped: List<File>? = null) {
-        if (state.busy || choosing || modal != null) return
+        if (state.busy || choosing || modal != null || (dropped != null && !canImportGallery)) return
         val existing = state.stamps.items
+        if (existing.size >= StudioStamps.MAX_STAMPS) {
+            session.error = SessionError(Res.string.stamps_limit)
+            return
+        }
         val formats = if (presets) listOf("abr") else stampExtensions
         val unsupported = if (presets) Res.string.abr_unavailable else Res.string.tip_format_error
         fun read(files: List<File>): (() -> Unit)? {
-            if (presets) {
-                val abr = readAbrStamps(files, existing.map { it.name })
-                val publish = abr.commit(prefs.brushAssets, prefs.stampStore, existing)
-                val count = abr.batch.entries.size
-                return {
-                    publish(state)
-                    state.chooseStamp(state.stamps.selectedId)
-                    modal = Modal.BrushReport(count, count, abr.skipped, portable = true)
-                }
+            if (presets) return stageAbrImport(existing) {
+                DesktopAbrCatalog.inspect(files, existing.map { it.name })
             }
             val batch = StampImport.read(files, StudioStamps.MAX_STAMPS - existing.size) ?: return null
             val publish = prefs.stampStore.commitImport(existing, batch) ?: return null
@@ -1203,7 +1201,7 @@ internal class DesktopController(
         }
         if (dropped == null) {
             importAssets(title, formats, ::read, unsupported, ::complete)
-        } else if (canImportGallery) {
+        } else {
             transferAsset({ read(dropped) }, unsupported, complete = ::complete)
         }
     }

@@ -317,6 +317,11 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
     val dismiss = { controller.modal = null }
     when (val dialog = controller.modal) {
         null -> Unit
+        is Modal.AbrPicker -> StudioAbrPicker(
+            dialog.catalog.choices, dialog.catalog.capacity,
+            onImport = { controller.finishAbrImport(dialog, it) },
+            onDismiss = { controller.finishAbrImport(dialog, null) },
+        )
         is Modal.BrushReport -> StudioMessage(
             stringResource(Res.string.abr_import_brushes),
             if (dialog.portable) stringResource(Res.string.abr_stamp_result, dialog.count, dialog.skipped)

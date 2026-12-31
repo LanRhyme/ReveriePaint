@@ -2,8 +2,10 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.desktop.files.*
+import com.reverie.paint.document.AbrPatternReader
 import com.reverie.paint.document.AbrPresetInfo
 import com.reverie.paint.document.AbrPresetReader
+import com.reverie.paint.document.AbrSampleReader
 import com.reverie.paint.document.abrPresetName
 import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.BrushCopy
@@ -18,8 +20,6 @@ import com.reverie.paint.studio.StudioStamp
 import com.reverie.paint.studio.StudioStamps
 import com.reverie.paint.studio.StudioState
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -34,34 +34,40 @@ private data class AbrPack(
 
 /** Hold only reduced coverage maps while parsing. An ABR descriptor can follow the sample section. */
 private fun readAbr(
-    file: File, capacity: Int, images: DesktopBrushAssetStore.PresetImages, portable: Boolean,
+    file: File, capacity: Int, images: DesktopBrushAssetStore.PresetImages,
+    mainTipAsAsset: Boolean, selection: AbrSelection? = null,
 ): AbrPack {
-    if (!file.extension.equals("abr", true)) fail(FileError.EXTENSION)
     if (capacity <= 0) fail(FileError.LIMIT)
-    valid(Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS))
-    val original = FileVersion.observe(file)
-    checkFileSize(file)
+    val original = file.abrVersion(selection?.version)
     val base = file.abrBaseName()
     val samples = mutableMapOf<String, ImportedTip>()
     val scaled = mutableSetOf<String>()
     val patterns = mutableMapOf<String, AbrPattern>()
-    val result = AbrPresetReader.readWithPatterns(file, base, capacity, onPattern = { pattern ->
+    fun pattern(pattern: AbrPatternReader.Pattern) {
         patterns[pattern.uuid] = pattern.stage(images, base)
-    }) { sample ->
+    }
+    fun sample(sample: AbrSampleReader.Sample) {
         val tip = sample.asTip("$base ${sample.index}", requireInk = false)
         if (tip.width != sample.width || tip.height != sample.height) scaled.add(sample.uuid)
         samples[sample.uuid] = tip
     }
+    val result = if (selection == null) {
+        AbrPresetReader.readWithPatterns(file, base, capacity, ::pattern, ::sample)
+    } else {
+        val indices = selection.entries.mapTo(mutableSetOf()) { it.index }
+        AbrPresetReader.readSelected(file, base, indices, capacity, ::pattern, ::sample)
+    }
     original.checkCurrent()
+    if (selection != null && result.presets != selection.entries.map { it.value }) fail(FileError.CHANGED)
     val presets = result.presets.mapIndexedNotNull { index, info ->
         if (!info.supportedAbrBrush()) return@mapIndexedNotNull null
-        info.copy(name = abrPresetName(info.name, base, index))
+        info.copy(name = abrPresetName(info.name, base, selection?.entries?.get(index)?.index ?: index))
     }
     supported(presets.isNotEmpty())
     val referenced = presets.mapNotNullTo(mutableSetOf()) { it.tipUuid }
     valid(samples.keys.containsAll(referenced))
     val needed = presets.mapNotNullTo(mutableSetOf()) { it.dualBrush?.tipUuid }
-    if (!portable) needed.addAll(referenced)
+    if (mainTipAsAsset) needed.addAll(referenced)
     val tips = mutableMapOf<String, String>()
     for ((id, tip) in samples) {
         if (id !in needed && id !in referenced) continue
@@ -96,7 +102,7 @@ private class AbrNames(existing: List<String> = emptyList()) {
 internal fun readAbrBrushes(file: File, capacity: Int, assets: DesktopBrushAssets): BrushTransfer =
     fileIO(FileError.DAMAGED) {
         val images = DesktopBrushAssetStore.PresetImages()
-        val pack = readAbr(file, capacity, images, portable = false)
+        val pack = readAbr(file, capacity, images, mainTipAsAsset = true)
         val names = AbrNames()
         var approximate = 0
         val brushes = pack.presets.map { info ->
@@ -138,23 +144,23 @@ internal class AbrStamps(
 }
 
 /** The portable renderer has no KPP catalog. Stage the entire selection before touching the stamp library. */
-internal fun readAbrStamps(files: List<File>, existing: List<String>): AbrStamps = fileIO(FileError.DAMAGED) {
+internal fun readAbrStamps(files: List<File>, existing: List<String>): AbrStamps =
+    DesktopAbrCatalog.inspect(files, existing).prepare()
+
+internal fun prepareAbrStamps(sources: List<AbrSelection>, existing: List<String>, skipped: Int): AbrStamps {
     val capacity = StudioStamps.MAX_STAMPS - existing.size
-    if (files.size !in 1..capacity) fail(FileError.LIMIT)
     val names = AbrNames(existing)
     val brushes = mutableListOf<StampSource>()
     val images = DesktopBrushAssetStore.PresetImages()
-    var skipped = 0
-    for (file in files) {
-        val pack = readAbr(file, capacity - brushes.size, images, portable = true)
-        skipped += pack.skipped
+    for (source in sources) {
+        val pack = readAbr(source.file, capacity - brushes.size, images, mainTipAsAsset = false, selection = source)
         for (info in pack.presets) {
             val name = names.claim(info.name)
             val sample = info.tipUuid?.let(pack.samples::getValue)
             brushes += info.stampSource(name, sample, info.abrSurface(pack.tips, pack.patterns))
         }
     }
-    AbrStamps(StampImport.prepareBrushes(brushes), skipped, images)
+    return AbrStamps(StampImport.prepareBrushes(brushes), skipped, images)
 }
 
 private fun AbrPresetInfo.stampSource(name: String, sample: ImportedTip?, surface: RasterSurface?): StampSource {

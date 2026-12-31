@@ -1,0 +1,15 @@
+<resources>
+    <string name="abr_picker_title">ABR ブラシを選択</string>
+    <string name="abr_picker_status">選択中 %1$d · 残り %2$d · 全 %3$d 本</string>
+    <string name="abr_picker_search">ブラシ名またはパック名で検索</string>
+    <string name="abr_picker_empty">一致するブラシはありません</string>
+    <string name="abr_picker_first">先頭 %1$d 本を選択</string>
+    <string name="abr_picker_more">さらに %1$d 本を選択</string>
+    <string name="abr_picker_matches">検索結果を選択</string>
+    <string name="abr_picker_clear">選択を解除</string>
+    <string name="abr_picker_sampled">サンプル</string>
+    <string name="abr_picker_round">円形</string>
+    <string name="abr_picker_tip">%1$d px · %2$s</string>
+    <string name="abr_picker_ordinal">#%1$d</string>
+    <string name="abr_picker_changed">ブラシパックまたはブラシ先端ライブラリが変更されました。もう一度インポートしてください。</string>
+</resources>

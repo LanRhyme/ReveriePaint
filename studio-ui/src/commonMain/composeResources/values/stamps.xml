@@ -27,7 +27,7 @@
     <string name="stamps_stroke">Stroke preview</string>
     <string name="stamps_done">Done</string>
     <string name="abr_import_brushes">Import ABR brushes…</string>
-    <string name="abr_confirm_stamps">Import brushes from %1$d ABR files into Custom tips? This library can hold up to 64 tips.</string>
+    <string name="abr_confirm_stamps">Import brushes from %1$d ABR files into Custom tips? The library holds 64 tips. If there’s not enough room, you can choose which brushes to import.</string>
     <string name="abr_stamp_result">Added %1$d brushes to Custom tips. Skipped %2$d. Available textures and secondary tips were imported. Pressure and blending may differ. Tilt is unsupported.</string>
     <string name="abr_brush_result">Imported %1$d brushes, including %2$d approximations. Skipped %3$d. Textures, dual tips and some dynamics may differ.</string>
     <string name="abr_unavailable">Choose an undamaged ABR file with sampled or round brushes. Smudge and mixer brushes are unsupported.</string>

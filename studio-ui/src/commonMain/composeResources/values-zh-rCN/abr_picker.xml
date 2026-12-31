@@ -1,0 +1,15 @@
+<resources>
+    <string name="abr_picker_title">选择要导入的 ABR 笔刷</string>
+    <string name="abr_picker_status">已选 %1$d · 还可选 %2$d · 共 %3$d 支</string>
+    <string name="abr_picker_search">搜索笔刷名或笔刷包名</string>
+    <string name="abr_picker_empty">没有匹配的笔刷</string>
+    <string name="abr_picker_first">选取前 %1$d 支</string>
+    <string name="abr_picker_more">再选 %1$d 支</string>
+    <string name="abr_picker_matches">选中搜索结果</string>
+    <string name="abr_picker_clear">清空选择</string>
+    <string name="abr_picker_sampled">采样</string>
+    <string name="abr_picker_round">圆形</string>
+    <string name="abr_picker_tip">%1$d px · %2$s</string>
+    <string name="abr_picker_ordinal">#%1$d</string>
+    <string name="abr_picker_changed">笔刷包或笔尖库已更改，请重新导入</string>
+</resources>
