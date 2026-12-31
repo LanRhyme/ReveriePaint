@@ -5,7 +5,12 @@
     <string name="stamp_bundle_unsupported">このデスクトップ版のカスタムブラシ先端から書き出した .revquill ファイルのみ対応しています。</string>
     <string name="stamp_bundle_result">カスタムブラシ先端を %1$d 個読み込みました。</string>
     <string name="stamp_bundle_missing">ブラシ先端、紙のテクスチャ、または副ブラシ先端が見つからないため、書き出せませんでした。</string>
-    <string name="stamp_bundle_menu">.revquill の読み込みと書き出し</string>
+    <string name="stamp_bundle_menu">ブラシ先端の読み込み、書き出し、管理</string>
+    <string name="stamp_remove_menu">ブラシ先端を一括削除…</string>
+    <string name="stamp_remove_selection">ブラシ先端の削除（%1$d/%2$d）</string>
+    <string name="stamp_remove_hint">選んだ先端とその設定だけを削除します。素材のテクスチャと副ブラシ先端は残ります。</string>
+    <string name="stamp_remove_question">選んだ %1$d 個のブラシ先端をライブラリから削除しますか？ この操作は取り消せません。</string>
+    <string name="stamp_remove_failed">削除できませんでした。別のウィンドウでライブラリを変更していないか、読み取り専用になっていないか確認してください。</string>
     <string name="stamp_bundle_selection">ブラシ先端の書き出し（%1$d/%2$d）</string>
     <string name="stamp_bundle_current">現在の先端のみ</string>
     <string name="stamp_bundle_hint">先端ごとの設定、紙のテクスチャ、副ブラシ先端を保存します。共通のツール設定は含まれません。</string>

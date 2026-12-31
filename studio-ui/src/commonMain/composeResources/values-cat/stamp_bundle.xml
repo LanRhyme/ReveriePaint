@@ -5,7 +5,12 @@
     <string name="stamp_bundle_unsupported">只能读当前桌面版自定义笔尖导出的 .revquill 文件喵</string>
     <string name="stamp_bundle_result">叼进了 %1$d 个自定义笔尖喵</string>
     <string name="stamp_bundle_missing">找不到主笔尖、关联的纸纹或副笔尖，没能导出喵</string>
-    <string name="stamp_bundle_menu">叼进或叼出 .revquill 文件</string>
+    <string name="stamp_bundle_menu">叼进、叼出和整理笔尖喵</string>
+    <string name="stamp_remove_menu">批量删除笔尖…</string>
+    <string name="stamp_remove_selection">删除笔尖（%1$d/%2$d）</string>
+    <string name="stamp_remove_hint">只删除选中的笔尖和设置，素材库里的纸纹和副笔尖会留下喵</string>
+    <string name="stamp_remove_question">从笔尖库删除选中的 %1$d 个笔尖吗？删掉就不能撤销了喵。</string>
+    <string name="stamp_remove_failed">删不了笔尖喵，请检查其他窗口有没有改动笔尖库，或笔尖库是不是只读的。</string>
     <string name="stamp_bundle_selection">打包笔尖（%1$d/%2$d）</string>
     <string name="stamp_bundle_current">只挑当前</string>
     <string name="stamp_bundle_hint">笔尖自己的设置、纸纹和副笔尖一起打包，共用的工具设置留在这里喵</string>

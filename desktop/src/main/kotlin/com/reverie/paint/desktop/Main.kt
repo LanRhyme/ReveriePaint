@@ -293,6 +293,7 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
             exportFile = { controller.stampFile(write, it) },
             importBundle = { controller.importStampBundles(importBundle) },
             exportBundle = { controller.exportStampBundle(exportBundle, bundleTitle, it) },
+            removeStamps = controller::removeStamps,
         )
         return
     }

@@ -173,13 +173,22 @@ internal class DesktopStampStore(directory: File) {
         return persist(items, batch.entries.first().id, masks + batch.masks)
     }
 
+    /** Save a confirmed removal as one change. Shared textures and secondary tips have their own libraries. */
+    fun commitRemoval(
+        original: List<StudioStamp>, removed: Set<String>, active: String?,
+    ): (StudioStamps) -> Unit {
+        val keep = original.filterNot { it.id in removed }
+        if (removed.isEmpty() || keep.size + removed.size != original.size) fail(FileError.CHANGED)
+        return persist(keep, active?.takeUnless { it in removed }, masks, removed)
+    }
+
     fun save(state: StudioStamps) {
         persist(state.items, state.selectedId, masks)(state)
     }
 
     /**
-     * Save edits without replacing live UI state. Imports and final saves own additions, removals
-     * and conflict copies. A queued snapshot from before an import cannot undo that import.
+     * Save edits without replacing live UI state. Only explicit library changes and final saves
+     * can change membership. A snapshot queued before a commit cannot undo it.
      */
     @Synchronized
     fun saveEdits(snapshot: DesktopStampEdits): Boolean {
@@ -213,6 +222,7 @@ internal class DesktopStampStore(directory: File) {
     @Synchronized
     private fun persist(
         entries: List<StudioStamp>, selection: String?, coverage: Map<String, ByteArray>,
+        removed: Set<String> = emptySet(),
     ): (StudioStamps) -> Unit {
         val current = entries.map { item ->
             val mask = coverage[item.id] ?: throw IOException("Missing brush mask")
@@ -221,11 +231,18 @@ internal class DesktopStampStore(directory: File) {
                 item.scatter, item.scatterBothAxes, item.preset,
             )
         }
-        if (current == loaded) return {}
+        if (current == loaded && removed.isEmpty()) return {}
         Files.createDirectories(file.toPath().parent)
         lateinit var publish: (StudioStamps) -> Unit
         withLibraryLock(lock) {
             val disk = read()
+            if (removed.isNotEmpty()) {
+                // Do not partially apply a batch if another window edited or removed a confirmed tip.
+                val expected = loaded.filter { it.id in removed }
+                if (expected.size != removed.size || disk.filter { it.id in removed } != expected) {
+                    fail(FileError.CHANGED)
+                }
+            }
             val result = merge(disk, current, selection)
             val items = if (current == result.items) entries else result.items.map { it.preview() }
             if (!accepted(items)) throw IOException("Invalid brush library")

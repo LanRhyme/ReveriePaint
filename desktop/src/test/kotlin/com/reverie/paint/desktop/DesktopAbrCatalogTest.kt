@@ -172,6 +172,21 @@ class DesktopAbrCatalogTest {
             drop()
             assertEquals(Modal.BrushReport(1, 1, 0, true), controller.modal)
             assertEquals("Slanted Ink", state.stamps.items.single { it.id == state.stamps.selectedId }.name)
+            EventQueue.invokeAndWait { controller.modal = null }
+            val before = state.stamps.items
+            source.writeBytes(modern(sampled("Fine", nib.id), sampled("Broad", nib.id), tips = listOf(nib)))
+            val show = controller.stageStampImport(before, offerSubset = true) {
+                DesktopAbrCatalog.inspect(listOf(source), before.map { it.name })
+            }
+            EventQueue.invokeAndWait { show() }
+            val small = assertIs<Modal.StampPicker>(controller.modal)
+            assertFalse(small.catalog.needsPicker)
+            assertEquals(before, state.stamps.items)
+            EventQueue.invokeAndWait { controller.finishStampImport(small, setOf(1)) }
+            state.awaitDocumentIo()
+            assertEquals(Modal.BrushReport(1, 1, 0, true), controller.modal)
+            assertEquals(before.size + 1, state.stamps.items.size)
+            assertEquals("Broad", state.stamps.current?.name)
         } finally {
             EventQueue.invokeAndWait {
                 controller.dispose()

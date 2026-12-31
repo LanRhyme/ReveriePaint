@@ -5,7 +5,12 @@
     <string name="stamp_bundle_unsupported">Use a .revquill exported by this desktop version of Custom tips.</string>
     <string name="stamp_bundle_result">Added %1$d to Custom brush tips.</string>
     <string name="stamp_bundle_missing">Export failed. A brush tip, paper texture or secondary tip is missing.</string>
-    <string name="stamp_bundle_menu">Import or export .revquill files</string>
+    <string name="stamp_bundle_menu">Import, export or manage tips</string>
+    <string name="stamp_remove_menu">Delete multiple tips…</string>
+    <string name="stamp_remove_selection">Delete tips (%1$d/%2$d)</string>
+    <string name="stamp_remove_hint">Deletes only the selected tips and their settings. Shared textures and secondary tips are kept.</string>
+    <string name="stamp_remove_question">Delete the selected tips (%1$d) from this library? This cannot be undone.</string>
+    <string name="stamp_remove_failed">Could not delete the tips. Check whether the library was changed in another window or is read-only.</string>
     <string name="stamp_bundle_selection">Export tips (%1$d/%2$d)</string>
     <string name="stamp_bundle_current">Current only</string>
     <string name="stamp_bundle_hint">Saves tip settings, textures and secondary tips. Omits shared settings.</string>

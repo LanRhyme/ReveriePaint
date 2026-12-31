@@ -55,6 +55,19 @@ class StudioBrushPackPickerSceneTest {
     private fun Panel.enabled(value: String) =
         generateSequence(text(value)) { it.parent }.none { SemanticsProperties.Disabled in it.config }
 
+    @Test fun aSmallPackOffersAllOrAnExplicitSubsetBeforeAnyImport() {
+        val choices = brushes.take(3)
+        bundle(choices, 20).use { panel ->
+            panel.settleDialog()
+            assertFalse(panel.enabled(label(Res.string.common_import)))
+            panel.click(Res.string.brush_batch_select_all)
+            panel.text(label(Res.string.abr_picker_status, 3, 17, 3))
+            panel.tap("Brush 1")
+            panel.click(Res.string.common_import)
+        }
+        assertEquals(listOf(0, 2), imports.single().toList())
+    }
+
     @Test fun lazyResultsKeepHiddenSelectionsAndAllowDeselectingAtCapacity() {
         Panel(620, 620) { Picker(brushes) }.use { panel ->
             panel.settleDialog()

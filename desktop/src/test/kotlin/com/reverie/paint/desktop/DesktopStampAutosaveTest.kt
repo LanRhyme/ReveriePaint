@@ -2,6 +2,8 @@
 package com.reverie.paint.desktop
 
 import androidx.compose.runtime.snapshots.Snapshot
+import com.reverie.paint.desktop.files.FileError
+import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.ImportedTip
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampVariation
@@ -137,6 +139,89 @@ class DesktopStampAutosaveTest {
         val restored = open().stamps
         assertEquals("A", restored.items.single().name)
         assertEquals(.57f, restored.current?.scatter)
+    }
+
+    @Test fun confirmedRemovalCommitsBeforePublicationAndStaleAutosavesCannotResurrectTips() {
+        val tips = state.stamps
+        val store = prefs.stampStore
+        val selected = assertNotNull(tips.selectedId)
+        val removed = tips.items.last()
+        state.edit(0) { it.copy(scatter = .28f) }
+        val snapshot = prefs.captureBrush(state)
+        val publish = store.commitRemoval(tips.items, setOf(removed.id), selected)
+        assertEquals(2, tips.items.size)
+        assertContentEquals(mask, store.mask(removed.id))
+        prefs.saveBrush(snapshot)
+        assertEquals(selected, open().stamps.items.single().id)
+        publish(tips)
+        assertNull(store.mask(removed.id))
+        assertContentEquals(mask, store.mask(selected))
+        assertEquals(.28f, tips.current?.scatter)
+        assertEquals(selected, tips.selectedId)
+        prefs.saveBrush(snapshot)
+        assertEquals(.28f, open().stamps.items.single().scatter)
+    }
+
+    @Test fun removingTheActiveTipAndItsNamesakeKeepsConcurrentAdditionsAndReleasesSlots() {
+        val store = prefs.stampStore
+        val tips = state.stamps
+        val remove = tips.items.mapTo(mutableSetOf()) { it.id }
+        state.edit(1) { it.copy(name = "A") }
+        val other = DesktopPreferences(home)
+        val remote = open(other).stamps
+        val extra = batch("A")
+        assertNotNull(other.stampStore.commitImport(remote.items, extra)).invoke(remote)
+        store.commitRemoval(tips.items, remove, tips.selectedId).invoke(tips)
+        assertNull(tips.current)
+        assertEquals(extra.entries.single().id, tips.items.single().id)
+        for (id in remove) assertNull(store.mask(id))
+        assertEquals(tips.items.single().id, open().stamps.items.single().id)
+        val replacement = batch("Replacement")
+        assertNotNull(store.commitImport(tips.items, replacement)).invoke(tips)
+        assertEquals("Replacement", tips.current?.name)
+    }
+
+    @Test fun aChangedTipOrAnUnavailableLockCannotPartiallyDeleteTheRest() {
+        val store = prefs.stampStore
+        val tips = state.stamps
+        val all = tips.items.mapTo(mutableSetOf()) { it.id }
+        fun remove() = store.commitRemoval(tips.items, all, tips.selectedId)
+        val initial = file.readBytes()
+        withLibraryLock(home.resolve("tips.lock")) {
+            assertFailsWith<IOException> { remove() }
+        }
+        assertContentEquals(initial, file.readBytes())
+        val other = DesktopPreferences(home)
+        val right = open(other)
+        right.edit(1) { it.copy(angle = 78f) }
+        other.saveBrush(other.captureBrush(right))
+        val disk = file.readBytes()
+        assertEquals(FileError.CHANGED, assertFailsWith<FileFailure> { remove() }.issue)
+        assertContentEquals(disk, file.readBytes())
+        assertEquals(2, tips.items.size)
+        assertEquals(78f, open().stamps.items.last().angle)
+        for (id in all) assertContentEquals(mask, store.mask(id))
+    }
+
+    @Test fun removingAllLeavesAReadableEmptyLibraryAndNeverAcceptsUnknownIds() {
+        val tips = state.stamps
+        val store = prefs.stampStore
+        val all = tips.items.mapTo(mutableSetOf()) { it.id }
+        val disk = file.readBytes()
+        for (invalid in listOf(emptySet(), all + "other")) {
+            assertEquals(FileError.CHANGED, assertFailsWith<FileFailure> {
+                store.commitRemoval(tips.items, invalid, tips.selectedId)
+            }.issue)
+            assertContentEquals(disk, file.readBytes())
+        }
+        store.commitRemoval(tips.items, all, tips.selectedId).invoke(tips)
+        assertNull(tips.current)
+        assertTrue(tips.items.isEmpty())
+        assertTrue(open().stamps.items.isEmpty())
+        val next = DesktopPreferences(home)
+        val restored = open(next).stamps
+        assertNotNull(next.stampStore.commitImport(restored.items, batch("Again"))).invoke(restored)
+        assertEquals("Again", open().stamps.items.single().name)
     }
 
     @Test fun damagedLibraryCannotBeReplacedByAQueuedEdit() {

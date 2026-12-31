@@ -58,7 +58,7 @@ fun StudioStampButton(state: StudioState) {
     }
 }
 
-private enum class StampPage { Library, Rename, Delete, Spacing, Angle, Bundle }
+private enum class StampPage { Library, Rename, Delete, Spacing, Angle, Bundle, Remove }
 
 @Composable
 fun StudioStampDialog(
@@ -69,6 +69,7 @@ fun StudioStampDialog(
     importPresets: (() -> Unit)? = null,
     importBundle: (() -> Unit)? = null,
     exportBundle: ((List<StudioStamp>) -> Unit)? = null,
+    removeStamps: ((List<StudioStamp>) -> Unit)? = null,
 ) {
     val library = state.stamps
     val stamp = library.current
@@ -100,10 +101,15 @@ fun StudioStampDialog(
         state.editingText = true
         onDispose { state.editingText = false }
     }
-    if (page == StampPage.Bundle && exportBundle != null && library.items.isNotEmpty()) {
-        StudioStampBundle(state, ::back) { selected ->
+    val batch = when (page) {
+        StampPage.Bundle -> exportBundle
+        StampPage.Remove -> removeStamps
+        else -> null
+    }
+    if (batch != null && library.items.isNotEmpty()) {
+        StudioStampBatch(state, ::back, removing = page == StampPage.Remove) { selected ->
             back()
-            exportBundle(selected)
+            batch(selected)
         }
         return
     }
@@ -111,7 +117,12 @@ fun StudioStampDialog(
         val delete = stringResource(Res.string.stamps_delete)
         RevoConfirmDialog(
             delete, stringResource(Res.string.stamps_delete_question, stamp.name),
-            delete, stringResource(Res.string.cancel), onConfirm = { library.delete(); back() },
+            delete, stringResource(Res.string.cancel), onConfirm = {
+                if (!state.busy && library.current === stamp) {
+                    if (removeStamps != null) removeStamps(listOf(stamp)) else library.delete()
+                }
+                back()
+            },
             onDismissRequest = ::back, isDestructive = true,
         )
         return
@@ -122,7 +133,10 @@ fun StudioStampDialog(
                 stringResource(Res.string.stamps_title), Modifier.weight(1f), color = RevoTheme.colors.text,
                 fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            StampBundleMenu(state, importBundle, exportBundle?.let { { page = StampPage.Bundle } })
+            StampBundleMenu(
+                state, importBundle, exportBundle?.let { { page = StampPage.Bundle } },
+                removeStamps?.let { { page = StampPage.Remove } },
+            )
             RevoTextButton(dismiss, primary = true) { Text(stringResource(Res.string.stamps_done)) }
         }
         Column(

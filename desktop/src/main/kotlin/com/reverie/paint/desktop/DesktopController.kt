@@ -1187,7 +1187,7 @@ internal class DesktopController(
         val formats = if (presets) listOf("abr") else stampExtensions
         val unsupported = if (presets) Res.string.abr_unavailable else Res.string.tip_format_error
         fun read(files: List<File>): (() -> Unit)? {
-            if (presets) return stageStampImport(existing) {
+            if (presets) return stageStampImport(existing, offerSubset = dropped == null) {
                 DesktopAbrCatalog.inspect(files, existing.map { it.name })
             }
             val batch = StampImport.read(files, StudioStamps.MAX_STAMPS - existing.size) ?: return null

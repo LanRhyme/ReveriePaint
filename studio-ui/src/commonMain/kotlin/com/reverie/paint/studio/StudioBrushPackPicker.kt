@@ -72,7 +72,7 @@ internal class StudioBrushPackSelection(private val choices: List<StudioBrushPac
     fun result(): Set<Int> = selected.sorted().toSet()
 }
 
-/** For packages exceeding the available capacity. [onImport] receives zero-based indices in [choices]. */
+/** Select part of a pack within the available capacity. [onImport] receives zero-based indices in [choices]. */
 @Composable
 fun StudioBrushPackPicker(
     choices: List<StudioBrushPackChoice>,
@@ -155,6 +155,8 @@ private fun BrushPackSelectionActions(picker: StudioBrushPackSelection, focusSea
         val count = picker.next.size
         RevoTextButton({ picker.selectMatches(); focusSearch() }, enabled = count > 0) {
             val action = when {
+                count > 0 && count == picker.matches.size && picker.query.isBlank() ->
+                    stringResource(Res.string.brush_batch_select_all)
                 count == 0 || count == picker.matches.size -> stringResource(Res.string.abr_picker_matches)
                 picker.selected.isEmpty() -> stringResource(Res.string.abr_picker_first, count)
                 else -> stringResource(Res.string.abr_picker_more, count)

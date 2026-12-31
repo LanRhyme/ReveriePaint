@@ -42,15 +42,17 @@ class StudioStampBundleSceneTest {
     private var tips = 0
     private var brushes = 0
     private val exports = mutableListOf<List<StudioStamp>>()
+    private val removals = mutableListOf<List<StudioStamp>>()
 
     @Composable
-    private fun Library(read: Boolean = true, write: Boolean = true) {
+    private fun Library(read: Boolean = true, write: Boolean = true, remove: Boolean = false) {
         RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
             StudioStampDialog(
                 state, { state.stamps.managing = false }, { tips++ }, { fail("Unexpected GBR export") },
                 importPresets = { brushes++ },
                 importBundle = if (read) ({ imports++ }) else null,
                 exportBundle = if (write) ({ exports += it }) else null,
+                removeStamps = if (remove) ({ removals += it }) else null,
             )
         }
     }
@@ -189,6 +191,78 @@ class StudioStampBundleSceneTest {
             state.busy = true
             panel.settleDialog()
             assertTrue(SemanticsProperties.Disabled in panel.button(Res.string.stamp_bundle_menu).config)
+        }
+    }
+
+    @Test fun removingNamesakesStartsEmptyAndConfirmationCanReturnToTheSameDraft() {
+        Panel(590, 620) { Library(remove = true) }.use { panel ->
+            panel.settleDialog()
+            panel.menu()
+            panel.click(Res.string.stamp_remove_menu)
+            panel.settleDialog()
+            panel.text(label(Res.string.stamp_remove_selection, 0, 3))
+            panel.text(label(Res.string.stamp_remove_hint))
+            assertTrue(SemanticsProperties.Disabled in panel.button(Res.string.common_delete).config)
+            panel.click(Res.string.brush_batch_select_all)
+            panel.tap(preset.name)
+            panel.text(label(Res.string.stamp_remove_selection, 2, 3))
+            panel.click(Res.string.common_delete)
+            panel.settleDialog()
+            panel.text(label(Res.string.stamp_remove_question, 2))
+            panel.click(Res.string.common_cancel)
+            panel.settleDialog()
+            panel.text(label(Res.string.stamp_remove_selection, 2, 3))
+            assertTrue(removals.isEmpty())
+            panel.click(Res.string.common_delete)
+            panel.settleDialog()
+            panel.click(Res.string.common_delete)
+            panel.settleDialog()
+            assertEquals(listOf(plain, duplicate), removals.single())
+            assertTrue(exports.isEmpty())
+            // Only the host can publish a successfully committed removal.
+            assertEquals(entries, state.stamps.items)
+            assertSame(preset, state.stamps.current)
+        }
+    }
+
+    @Test fun theConfirmationCannotDeleteAReplacementLibraryWithTheSameActiveTip() {
+        Panel(460, 430) { Library(read = false, write = false, remove = true) }.use { panel ->
+            panel.settleDialog()
+            panel.menu()
+            panel.click(Res.string.stamp_remove_menu)
+            panel.settleDialog()
+            panel.click(Res.string.stamp_bundle_current)
+            panel.click(Res.string.common_delete)
+            panel.settleDialog()
+            panel.text(label(Res.string.stamp_remove_question, 1))
+            state.stamps.restore(listOf(preset, duplicate), preset.id)
+            panel.settleDialog()
+            assertNull(panel.find(label(Res.string.stamp_remove_question, 1)))
+            panel.text(label(Res.string.stamp_remove_selection, 0, 2))
+            assertTrue(SemanticsProperties.Disabled in panel.button(Res.string.common_delete).config)
+            assertTrue(removals.isEmpty())
+            assertSame(preset, state.stamps.current)
+        }
+    }
+
+    @Test fun fullLibraryCanBeClearedInANarrowWindowWithNoCurrentTip() {
+        val full = List(StudioStamps.MAX_STAMPS) { plain.copy(id = "stamp$it") }
+        state.stamps.restore(full, null)
+        Panel(320, 280) { Library(remove = true) }.use { panel ->
+            panel.settleDialog()
+            panel.menu()
+            panel.click(Res.string.stamp_remove_menu)
+            panel.settleDialog()
+            panel.click(Res.string.brush_batch_select_all)
+            panel.click(Res.string.common_delete)
+            panel.settleDialog()
+            panel.text(label(Res.string.stamp_remove_question, full.size))
+            val confirm = panel.button(Res.string.common_delete).boundsInRoot
+            assertTrue(confirm.height > 8 && confirm.bottom <= 280, confirm.toString())
+            panel.click(Res.string.common_delete)
+            panel.settleDialog()
+            assertEquals(full, removals.single())
+            assertTrue(exports.isEmpty())
         }
     }
 

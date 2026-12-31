@@ -26,7 +26,7 @@ import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
-/** Export choices are local to the dialog. Several tips can have the same display name. */
+/** Batch choices are local to the dialog. Several tips can have the same display name. */
 internal class StampBundleSelection(ids: List<String>, currentId: String?) {
     private val all = ids.toSet()
     val current = currentId?.takeIf { it in all }
@@ -49,17 +49,21 @@ internal class StampBundleSelection(ids: List<String>, currentId: String?) {
 }
 
 @Composable
-internal fun StampBundleMenu(state: StudioState, importBundle: (() -> Unit)?, chooseExport: (() -> Unit)?) {
-    if (importBundle == null && chooseExport == null) return
+internal fun StampBundleMenu(
+    state: StudioState, importBundle: (() -> Unit)?, chooseExport: (() -> Unit)?, chooseRemoval: (() -> Unit)?,
+) {
+    if (importBundle == null && chooseExport == null && chooseRemoval == null) return
     val count = state.stamps.items.size
     val canImport = importBundle != null && !state.busy && count < StudioStamps.MAX_STAMPS
     val canExport = chooseExport != null && !state.busy && count > 0
-    var open by remember(canImport, canExport) { mutableStateOf(false) }
+    val canRemove = chooseRemoval != null && !state.busy && count > 0
+    val enabled = canImport || canExport || canRemove
+    var open by remember(canImport, canExport, canRemove) { mutableStateOf(false) }
     Box {
         ActionIcon(
             Icons.Rounded.FolderZip, stringResource(Res.string.stamp_bundle_menu),
-            enabled = canImport || canExport, placement = RevoTooltipPlacement.Below,
-        ) { open = canImport || canExport }
+            enabled = enabled, placement = RevoTooltipPlacement.Below,
+        ) { open = enabled }
         RevoDropdownMenu(open, { open = false }, minWidth = 200.dp) {
             val focus = remember { FocusRequester() }
             if (open) LaunchedEffect(canImport) { focus.requestFocus() }
@@ -76,23 +80,49 @@ internal fun StampBundleMenu(state: StudioState, importBundle: (() -> Unit)?, ch
                     enabled = canExport,
                 )
             }
+            if (chooseRemoval != null) {
+                RevoDropdownMenuItem(
+                    stringResource(Res.string.stamp_remove_menu), { open = false; chooseRemoval() },
+                    modifier = if (!canImport && !canExport && canRemove) Modifier.focusRequester(focus) else Modifier,
+                    enabled = canRemove,
+                )
+            }
         }
     }
     Spacer(Modifier.width(6.dp))
 }
 
 @Composable
-internal fun StudioStampBundle(state: StudioState, dismiss: () -> Unit, export: (List<StudioStamp>) -> Unit) {
+internal fun StudioStampBatch(
+    state: StudioState, dismiss: () -> Unit, removing: Boolean, complete: (List<StudioStamp>) -> Unit,
+) {
     val library = state.stamps
     val entries = library.items
-    val selection = remember(entries, library.selectedId) {
-        StampBundleSelection(entries.map { it.id }, library.selectedId)
+    val selection = remember(entries, library.selectedId, removing) {
+        StampBundleSelection(entries.map { it.id }, library.selectedId).apply {
+            if (removing) selectAll(false)
+        }
+    }
+    var confirming by remember(selection) { mutableStateOf(false) }
+    if (confirming) {
+        val count = selection.selected.size
+        RevoConfirmDialog(
+            stringResource(Res.string.stamps_delete), stringResource(Res.string.stamp_remove_question, count),
+            stringResource(Res.string.common_delete), stringResource(Res.string.common_cancel),
+            onConfirm = {
+                if (!state.busy && entries === library.items && count > 0) {
+                    complete(entries.filter { it.id in selection.selected })
+                }
+            },
+            onDismissRequest = { confirming = false }, isDestructive = true,
+        )
+        return
     }
     val focus = remember { FocusRequester() }
     fun submit() {
         if (state.busy || selection.selected.isEmpty() || entries !== library.items) return
         // Preserve the library order and pass the per-tip settings through unchanged.
-        export(entries.filter { it.id in selection.selected })
+        if (removing) confirming = true else complete(entries.filter { it.id in selection.selected })
     }
     val shortcuts = Modifier.onPreviewKeyEvent { event ->
         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -107,8 +137,9 @@ internal fun StudioStampBundle(state: StudioState, dismiss: () -> Unit, export: 
     }
     RevoDialogSurface(dismiss, shortcuts.heightIn(max = 560.dp), maxWidth = 492.dp) {
         LaunchedEffect(state.busy) { if (!state.busy) focus.requestFocus() }
+        val title = if (removing) Res.string.stamp_remove_selection else Res.string.stamp_bundle_selection
         Text(
-            stringResource(Res.string.stamp_bundle_selection, selection.selected.size, entries.size),
+            stringResource(title, selection.selected.size, entries.size),
             color = RevoTheme.colors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
         )
         Row(
@@ -138,7 +169,8 @@ internal fun StudioStampBundle(state: StudioState, dismiss: () -> Unit, export: 
             LazyColumn(Modifier.fillMaxWidth(), state = list, contentPadding = PaddingValues(end = 16.dp)) {
                 item {
                     Text(
-                        stringResource(Res.string.stamp_bundle_hint), Modifier.padding(vertical = 8.dp),
+                        stringResource(if (removing) Res.string.stamp_remove_hint else Res.string.stamp_bundle_hint),
+                        Modifier.padding(vertical = 8.dp),
                         color = RevoTheme.colors.subText, fontSize = 12.sp,
                     )
                 }
@@ -156,7 +188,7 @@ internal fun StudioStampBundle(state: StudioState, dismiss: () -> Unit, export: 
         ) {
             RevoTextButton(dismiss) { Text(stringResource(Res.string.common_cancel)) }
             RevoTextButton(::submit, primary = true, enabled = selection.selected.isNotEmpty() && !state.busy) {
-                Text(stringResource(Res.string.common_export))
+                Text(stringResource(if (removing) Res.string.common_delete else Res.string.common_export))
             }
         }
     }

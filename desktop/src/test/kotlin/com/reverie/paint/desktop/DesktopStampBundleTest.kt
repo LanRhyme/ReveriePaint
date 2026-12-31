@@ -89,6 +89,16 @@ class DesktopStampBundleTest {
         try {
             val (presets, documents) = splitHomeDrop(listOf(file))
             assertTrue(documents.isEmpty())
+            val offer = controller.stageStampImport(emptyList(), offerSubset = true) {
+                remote.bundle.inspect(presets, StudioStamps.MAX_STAMPS)
+            }
+            EventQueue.invokeAndWait { offer() }
+            val manual = assertIs<Modal.StampPicker>(controller.modal)
+            assertEquals(2, manual.catalog.choices.size)
+            EventQueue.invokeAndWait { controller.finishStampImport(manual, null) }
+            assertTrue(state.stamps.items.isEmpty())
+            assertTrue(state.presets.customMaskTips.isEmpty())
+            assertTrue(state.presets.customPatterns.isEmpty())
             EventQueue.invokeAndWait {
                 state.tool = StudioTool.Eraser
                 controller.importStampBundles("Import", presets)
@@ -120,6 +130,21 @@ class DesktopStampBundleTest {
             assertEquals(StudioStamps.MAX_STAMPS, remote.items.size)
             assertEquals("Weave", state.stamps.current?.name)
             assertTrue(file.delete())
+            val delete = listOf(remote.items.first(), remote.items.last())
+            val tips = state.presets.customMaskTips
+            val patterns = state.presets.customPatterns
+            EventQueue.invokeAndWait {
+                controller.modal = null
+                controller.removeStamps(delete)
+            }
+            state.awaitDocumentIo()
+            assertNull(session.error)
+            assertNull(state.stamps.current)
+            assertEquals(StudioStamps.MAX_STAMPS - 2, remote.items.size)
+            assertEquals("Weave", remote.items.first().name)
+            assertEquals(tips, state.presets.customMaskTips)
+            assertEquals(patterns, state.presets.customPatterns)
+            for (tip in delete) assertNull(controller.prefs.stampStore.mask(tip.id))
         } finally {
             EventQueue.invokeAndWait {
                 controller.dispose()
