@@ -8,6 +8,7 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.zip.CRC32
+import java.util.zip.DataFormatException
 import java.util.zip.Deflater
 import java.util.zip.Inflater
 
@@ -21,6 +22,11 @@ import java.util.zip.Inflater
  */
 object PngChunks {
     private val SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+    // memileo Impasto 的 10.5 MB KPP 含多帧 GIH 和贴图，解压后的 preset 约 27 MB。
+    // 必须容纳完整的内嵌资源，KppHelper 才能按调用方要求剥离或保留它们。
+    private const val MAX_PRESET_BYTES = 32 * 1024 * 1024
+    private const val MAX_VERSION_BYTES = 1024
+    private const val MAX_TEXT_BYTES = 1024 * 1024
 
     /** 一个块在字节数组里的位置：[start,end) 含长度、类型、数据、CRC；数据区 [dataStart,dataEnd)。 */
     class Chunk(val type: String, val start: Int, val dataStart: Int, val dataEnd: Int, val end: Int)
@@ -37,7 +43,7 @@ object PngChunks {
      */
     fun chunks(png: ByteArray): Sequence<Chunk> = sequence {
         var idx = 8
-        while (idx + 12 <= png.size) {
+        while (idx <= png.size - 12) {
             val length = ByteBuffer.wrap(png, idx, 4).order(ByteOrder.BIG_ENDIAN).int
             val dataStart = idx + 8
             val dataEnd = dataStart.toLong() + length.toLong()
@@ -54,42 +60,57 @@ object PngChunks {
     /** 文本块的关键字（0x00 结尾）；不是文本块或没有结尾返回 null。 */
     private fun keyword(png: ByteArray, c: Chunk): String? {
         if (!isText(c)) return null
-        val z = nul(png, c.dataStart, c.dataEnd)
-        return if (z >= c.dataEnd) null else String(png, c.dataStart, z - c.dataStart, Charsets.ISO_8859_1)
+        // PNG 关键字为 1..79 字节的 Latin-1，畸形块不能迫使调用方把整块转成 String。
+        val end = c.dataStart + minOf(80, c.dataEnd - c.dataStart)
+        val z = nul(png, c.dataStart, end)
+        if (z == c.dataStart || z == end) return null
+        return String(png, c.dataStart, z - c.dataStart, Charsets.ISO_8859_1)
     }
 
     /**
-     * 第一个关键字为 [keyword] 且能解出内容的 tEXt/zTXt/iTXt 块的内容字节（已解压）。
-     * 不做字符集转换：调用方按需要用 UTF-8 / Latin-1 解码。读不出来的块跳过，继续往后找。
+     * 读取首个同名 tEXt/zTXt/iTXt 块的内容字节，调用方按原编码解读 UTF-8 / Latin-1。
+     * 截断、损坏或超限时返回 null，不接受部分内容，也不对后续同名块反复解压。
      */
-    fun readText(png: ByteArray, keyword: String): ByteArray? {
+    fun readText(png: ByteArray, keyword: String): ByteArray? = readText(png, keyword, Int.MAX_VALUE)
+
+    internal fun readText(png: ByteArray, keyword: String, maxBytes: Int): ByteArray? {
+        require(maxBytes >= 0)
         if (!isPng(png)) return null
+        val limit = minOf(maxBytes, when (keyword) {
+            "preset" -> MAX_PRESET_BYTES
+            "version" -> MAX_VERSION_BYTES
+            else -> MAX_TEXT_BYTES
+        })
         for (c in chunks(png)) {
             if (keyword(png, c) != keyword) continue
-            val z = nul(png, c.dataStart, c.dataEnd)
-            val v: ByteArray? = when (c.type) {
-                "tEXt" -> png.copyOfRange(z + 1, c.dataEnd)
-                "zTXt" ->
-                    if (z + 2 <= c.dataEnd && png[z + 1].toInt() == 0) inflate(png, z + 2, c.dataEnd) else null
-                else -> itxtValue(png, z, c.dataEnd)
+            var start = c.dataStart + keyword.length + 1
+            val end = c.dataEnd
+            val compressed = when (c.type) {
+                "tEXt" -> false
+                "zTXt" -> {
+                    if (start == end || png[start++].toInt() != 0) return null
+                    true
+                }
+                else -> {
+                    if (end - start < 4) return null
+                    val flag = png[start++].toInt()
+                    if (flag !in 0..1 || png[start++].toInt() != 0) return null
+                    repeat(2) { // language tag, translated keyword
+                        val separator = nul(png, start, end)
+                        if (separator == end) return null
+                        start = separator + 1
+                    }
+                    flag == 1
+                }
             }
-            if (v != null) return v
+            if (!compressed) return if (end - start <= limit) png.copyOfRange(start, end) else null
+            return try {
+                inflate(png, start, end, limit)
+            } catch (_: DataFormatException) {
+                null
+            }
         }
         return null
-    }
-
-    private fun itxtValue(png: ByteArray, z: Int, end: Int): ByteArray? {
-        if (z + 2 >= end) return null
-        val compFlag = png[z + 1].toInt()
-        val compMethod = png[z + 2].toInt()
-        var p = nul(png, z + 3, end) + 1 // language tag
-        p = nul(png, p, end) + 1 // translated keyword
-        if (p > end) return null
-        return when {
-            compFlag == 1 && compMethod == 0 -> inflate(png, p, end)
-            compFlag == 0 -> png.copyOfRange(p, end)
-            else -> null
-        }
     }
 
     private fun nul(b: ByteArray, from: Int, to: Int): Int {
@@ -98,17 +119,27 @@ object PngChunks {
         return p
     }
 
-    fun inflate(src: ByteArray, from: Int, to: Int): ByteArray {
+    fun inflate(src: ByteArray, from: Int, to: Int): ByteArray = inflate(src, from, to, MAX_PRESET_BYTES)
+
+    private fun inflate(src: ByteArray, from: Int, to: Int, limit: Int): ByteArray {
         val inflater = Inflater(false)
-        inflater.setInput(src, from, to - from)
-        val bos = ByteArrayOutputStream()
-        val buf = ByteArray(8192)
-        while (!inflater.finished() && !inflater.needsInput()) {
-            val n = inflater.inflate(buf)
-            if (n > 0) bos.write(buf, 0, n) else break
+        try {
+            inflater.setInput(src, from, to - from)
+            val out = ByteArrayOutputStream(minOf(limit, 8192))
+            val buf = ByteArray(minOf(limit + 1, 8192))
+            while (!inflater.finished()) {
+                val remaining = limit - out.size()
+                // 读满时仍要让 zlib 校验结尾，多出的一个字节只用于区分恰好读满和超限。
+                val n = inflater.inflate(buf, 0, minOf(buf.size, remaining + 1))
+                if (n > remaining) throw DataFormatException("Inflated PNG data exceeds limit")
+                if (n == 0 && !inflater.finished()) throw DataFormatException("Incomplete PNG zlib stream")
+                out.write(buf, 0, n)
+            }
+            if (inflater.remaining != 0) throw DataFormatException("Trailing PNG zlib data")
+            return out.toByteArray()
+        } finally {
+            inflater.end()
         }
-        inflater.end()
-        return bos.toByteArray()
     }
 
     private fun deflate(data: ByteArray, level: Int = Deflater.DEFAULT_COMPRESSION): ByteArray {
