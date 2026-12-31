@@ -3,18 +3,18 @@ package com.reverie.paint.studio
 
 import kotlin.test.*
 
-class StudioAbrSelectionTest {
-    private val fern = StudioAbrChoice("Fern", "Forest", 1, 100, true)
+class StudioBrushPackSelectionTest {
+    private val fern = StudioBrushPackChoice("Fern", "Forest", 1, 100, StudioBrushPackKind.Sampled)
     private val choices = listOf(
         fern,
-        StudioAbrChoice("Line", "Ink", 1, 2, false),
+        StudioBrushPackChoice("Line", "Ink", 1, 2, StudioBrushPackKind.Round),
         fern.copy(ordinal = 3),
         fern,
-        StudioAbrChoice("Ink Wash", "Water", 2, 44, true),
+        StudioBrushPackChoice("Ink Wash", "Water", 2, 44, StudioBrushPackKind.Sampled),
     )
 
     @Test fun searchCombinesPackAndNameAndPreservesSourceIndicesForDuplicates() {
-        val picker = StudioAbrSelection(choices, 3)
+        val picker = StudioBrushPackSelection(choices, 3)
         assertTrue(picker.selected.isEmpty())
         assertEquals(3, picker.remaining)
         picker.query = "  iNK "
@@ -31,7 +31,7 @@ class StudioAbrSelectionTest {
     }
 
     @Test fun selectMatchesSkipsAlreadyChosenBrushesAndStopsAtTheRemainingQuota() {
-        val picker = StudioAbrSelection(choices, 3)
+        val picker = StudioBrushPackSelection(choices, 3)
         picker.toggle(1)
         picker.toggle(0)
         picker.query = "fern"
@@ -52,8 +52,40 @@ class StudioAbrSelectionTest {
         assertEquals(listOf(0, 2, 3), picker.next)
     }
 
+    @Test fun portablePacksWithRepeatedOrdinalsAndNamesCanShareTheLastTwoSlots() {
+        val tip = StudioBrushPackChoice("Ink", "Spring.revquill", 1, null, StudioBrushPackKind.Tip)
+        val preset = tip.copy(kind = StudioBrushPackKind.Preset, ordinal = 2, diameter = 46)
+        val entries = listOf(tip, preset, tip.copy(pack = "Autumn.revquill"), preset.copy(pack = "Autumn.revquill"))
+        val picker = StudioBrushPackSelection(entries, 2)
+        picker.query = " autumn "
+        assertEquals(listOf(2, 3), picker.matches)
+        picker.toggle(3)
+        picker.query = "SPRING"
+        assertEquals(listOf(0), picker.next)
+        picker.selectMatches()
+        assertEquals(listOf(0, 3), picker.result().toList())
+        assertEquals(0, picker.remaining)
+        picker.toggle(1)
+        assertFalse(1 in picker.selected)
+    }
+
+    @Test fun emptyTipLibraryStillLimitsAnOversizedBundleToItsAvailableSlots() {
+        val capacity = StudioStamps.MAX_STAMPS
+        val entries = List(capacity + 1) {
+            StudioBrushPackChoice("Ink $it", "Brushes.revquill", it + 1, null, StudioBrushPackKind.Tip)
+        }
+        val picker = StudioBrushPackSelection(entries, capacity)
+        assertTrue(picker.selected.isEmpty())
+        picker.selectMatches()
+        assertEquals((0 until capacity).toList(), picker.result().toList())
+        assertEquals(0, picker.remaining)
+        picker.toggle(0)
+        picker.toggle(capacity)
+        assertEquals((1..capacity).toList(), picker.result().toList())
+    }
+
     @Test fun emptySearchResultsAndOutOfRangeIndicesCannotChangeTheSelection() {
-        val picker = StudioAbrSelection(choices, 2)
+        val picker = StudioBrushPackSelection(choices, 2)
         picker.toggle(-1)
         picker.toggle(choices.size)
         assertTrue(picker.selected.isEmpty())
@@ -69,13 +101,13 @@ class StudioAbrSelectionTest {
 
     @Test fun exhaustedOrEmptyLibrariesHaveNoCandidates() {
         for (capacity in listOf(-1, 0)) {
-            val picker = StudioAbrSelection(choices, capacity)
+            val picker = StudioBrushPackSelection(choices, capacity)
             picker.toggle(0)
             picker.selectMatches()
             assertEquals(0, picker.remaining)
             assertTrue(picker.result().isEmpty())
         }
-        val empty = StudioAbrSelection(emptyList(), 3)
+        val empty = StudioBrushPackSelection(emptyList(), 3)
         empty.selectMatches()
         assertTrue(empty.next.isEmpty())
         assertTrue(empty.result().isEmpty())

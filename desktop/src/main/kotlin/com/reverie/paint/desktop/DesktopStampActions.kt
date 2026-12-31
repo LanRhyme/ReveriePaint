@@ -20,21 +20,56 @@ internal fun DesktopController.importStampBundles(title: String, dropped: List<F
         return
     }
     val library = DesktopStampBundle(prefs.brushAssets, prefs.stampStore)
-    fun read(files: List<File>): () -> Unit {
-        val staged = library.read(files, capacity)
-        val publish = staged.commit(prefs.brushAssets, prefs.stampStore, existing)
-        return {
-            publish(state)
-            state.chooseStamp(state.stamps.selectedId)
-            modal = Modal.StampBundleReport(staged.batch.entries.size)
-        }
-    }
+    fun read(files: List<File>) = stageStampImport(existing) { library.inspect(files, capacity) }
     val unsupported = Res.string.stamp_bundle_unsupported
     if (dropped == null) {
         importAssets(title, listOf(ReverieBrushManifest.EXT), ::read, unsupported) { it() }
     } else {
         transferAsset({ read(dropped) }, unsupported) { it() }
     }
+}
+
+private fun DesktopController.stampsChanged() {
+    session.error = SessionError(Res.string.file_error, description = Res.string.abr_picker_changed)
+}
+
+/** Runs on the asset worker. Only the returned action can touch the composition. */
+internal fun DesktopController.stageStampImport(
+    existing: List<StudioStamp>, selected: Set<Int>? = null, inspect: () -> DesktopStampCatalog,
+): () -> Unit {
+    try {
+        val catalog = inspect()
+        if (selected == null && catalog.needsPicker) return { modal = Modal.StampPicker(catalog, existing) }
+        val prepared = catalog.prepare(selected)
+        val publish = prepared.commit(prefs.brushAssets, prefs.stampStore, existing)
+        val count = prepared.batch.entries.size
+        return {
+            publish(state)
+            state.chooseStamp(state.stamps.selectedId)
+            modal = when (catalog) {
+                is DesktopAbrCatalog -> Modal.BrushReport(count, count, prepared.skipped, portable = true)
+                is DesktopBundleCatalog -> Modal.StampBundleReport(count)
+            }
+        }
+    } catch (failure: FileFailure) {
+        if (failure.issue != FileError.CHANGED) throw failure
+        return { stampsChanged() }
+    }
+}
+
+internal fun DesktopController.finishStampImport(dialog: Modal.StampPicker, selected: Set<Int>?) {
+    if (modal !== dialog || choosing || state.busy) return
+    modal = null
+    if (selected == null) return
+    if (dialog.existing != state.stamps.items) return stampsChanged()
+    val snapshot = selected.toSet()
+    transferAsset(
+        { stageStampImport(dialog.existing, snapshot) { dialog.catalog } },
+        unsupported = when (dialog.catalog) {
+            is DesktopAbrCatalog -> Res.string.abr_unavailable
+            is DesktopBundleCatalog -> Res.string.stamp_bundle_unsupported
+        },
+    ) { publish -> publish() }
 }
 
 internal fun DesktopController.exportStampBundle(title: String, fallback: String, selected: List<StudioStamp>) {

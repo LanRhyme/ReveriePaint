@@ -326,10 +326,14 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
             stringResource(Res.string.stamp_bundle_title), stringResource(Res.string.stamp_bundle_result, dialog.count),
             dismiss,
         )
-        is Modal.AbrPicker -> StudioAbrPicker(
+        is Modal.StampPicker -> StudioBrushPackPicker(
             dialog.catalog.choices, dialog.catalog.capacity,
-            onImport = { controller.finishAbrImport(dialog, it) },
-            onDismiss = { controller.finishAbrImport(dialog, null) },
+            onImport = { controller.finishStampImport(dialog, it) },
+            onDismiss = { controller.finishStampImport(dialog, null) },
+            title = when (dialog.catalog) {
+                is DesktopAbrCatalog -> Res.string.abr_picker_title
+                is DesktopBundleCatalog -> Res.string.stamp_picker_title
+            },
         )
         is Modal.BrushReport -> StudioMessage(
             stringResource(Res.string.abr_import_brushes),

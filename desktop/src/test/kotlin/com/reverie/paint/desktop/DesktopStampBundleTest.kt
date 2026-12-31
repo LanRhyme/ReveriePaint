@@ -17,7 +17,9 @@ import com.reverie.paint.studio.*
 import java.awt.EventQueue
 import java.io.DataOutputStream
 import java.io.File
+import java.nio.file.Files
 import java.util.concurrent.TimeUnit
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.io.path.createTempDirectory
@@ -30,6 +32,8 @@ class DesktopStampBundleTest {
     private val remote = Library(root.resolve("remote"))
     private val file = root.resolve("Cloud.REVQUILL")
 
+    private fun DesktopStampBundle.read(files: List<File>, capacity: Int) = inspect(files, capacity).prepare()
+
     private class Library(val directory: File) {
         val assets = DesktopBrushAssets(directory.also { it.mkdirs() })
         val store = DesktopStampStore(directory)
@@ -37,7 +41,7 @@ class DesktopStampBundleTest {
         val state = StudioState()
         val items get() = state.stamps.items
         fun install(batch: PreparedStamps) = batch.commit(assets, store, items)(state)
-        fun import(file: File) = install(bundle.read(listOf(file), StudioStamps.MAX_STAMPS - items.size))
+        fun import(file: File) = install(bundle.inspect(listOf(file), StudioStamps.MAX_STAMPS - items.size).prepare())
         fun export(file: File, selection: List<StudioStamp> = items) = bundle.write(
             file, "Travel", selection, state.presets.customMaskTips, state.presets.customPatterns,
         )
@@ -98,6 +102,23 @@ class DesktopStampBundleTest {
             assertEquals(local.items.first().preset?.opacity, state.brushOpacity)
             assertEquals(1, state.presets.customMaskTips.size)
             assertEquals(1, state.presets.customPatterns.size)
+            EventQueue.invokeAndWait {
+                controller.modal = null
+                val many = List(StudioStamps.MAX_STAMPS - 3) {
+                    ImportedTip("Old $it", 1, 1, byteArrayOf(-1), .5f, 0f)
+                }
+                assertTrue(controller.prefs.stampStore.install(state.stamps, StampImport.prepare(many)))
+                controller.importStampBundles("Import", presets)
+            }
+            state.awaitDocumentIo()
+            val picker = assertIs<Modal.StampPicker>(controller.modal)
+            assertEquals(1, picker.catalog.capacity)
+            assertEquals(StudioStamps.MAX_STAMPS - 1, remote.items.size)
+            EventQueue.invokeAndWait { controller.finishStampImport(picker, setOf(1)) }
+            state.awaitDocumentIo()
+            assertEquals(1, assertIs<Modal.StampBundleReport>(controller.modal).count)
+            assertEquals(StudioStamps.MAX_STAMPS, remote.items.size)
+            assertEquals("Weave", state.stamps.current?.name)
             assertTrue(file.delete())
         } finally {
             EventQueue.invokeAndWait {
@@ -179,6 +200,65 @@ class DesktopStampBundleTest {
         assertEquals(listOf(preset, preset), remote.items.map { it.preset })
         assertContentEquals(source.readBytes(), remote.assets.tips.archive(piped.filename))
         assertEquals(local.state.presets.customMaskTips, remote.assets.tips.restore())
+    }
+
+    @Test fun partialImportDoesNotOpenUnselectedPackagesOrInstallUnrelatedImages() {
+        woven()
+        local.plain("Nib")
+        val other = root.resolve("Extras.revquill")
+        local.export(other, local.items.take(1))
+        local.export(file)
+        val catalog = remote.bundle.inspect(listOf(other, file), 2)
+        assertTrue(catalog.needsPicker)
+        assertEquals(listOf(1, 1, 2, 3, 4, 5), catalog.choices.map { it.ordinal })
+        assertEquals(listOf("Extras.revquill", "Cloud.REVQUILL"), catalog.choices.take(2).map { it.pack })
+        assertEquals(StudioBrushPackKind.Preset, catalog.choices.first().kind)
+        assertEquals(StudioBrushPackKind.Tip, catalog.choices.last().kind)
+        assertNull(catalog.choices.last().diameter)
+        error(FileError.LIMIT) { catalog.prepare() }
+        error(FileError.LIMIT) { catalog.prepare(emptySet()) }
+        error(FileError.DAMAGED) { catalog.prepare(setOf(-1)) }
+        assertTrue(other.delete())
+        error(FileError.CHANGED) { catalog.prepare(setOf(0)) }
+        remote.install(catalog.prepare(linkedSetOf(5, 3)))
+        assertEquals(listOf("Breeze", "Nib"), remote.items.map { it.name })
+        assertEquals("Breeze", remote.state.stamps.current?.name)
+        assertTrue(remote.assets.tips.restore().isEmpty())
+        assertTrue(remote.assets.patterns.restore().isEmpty())
+    }
+
+    @Test fun sameSizeAndTimestampCannotSubstituteADifferentChoice() {
+        local.plain("Ink")
+        local.plain("Sky")
+        local.export(file)
+        val entries = DesktopBrushArchive.read(file).toMutableMap()
+        val path = entries.keys.first { it.endsWith(".kpp") }
+        val key = ReverieBrushManifest.PATH
+        val manifest = ReverieBrushManifest.decode(entries.getValue(key))
+        fun replace(name: String) {
+            manifest.getJSONObject(path).getJSONObject("stamp").put("name", name)
+            entries[key] = ReverieBrushManifest.encode(manifest)
+            ZipOutputStream(file.outputStream()).use { zip ->
+                for ((entry, bytes) in entries) {
+                    zip.putNextEntry(ZipEntry(entry).apply {
+                        method = ZipEntry.STORED
+                        size = bytes.size.toLong()
+                        crc = CRC32().apply { update(bytes) }.value
+                    })
+                    zip.write(bytes)
+                    zip.closeEntry()
+                }
+            }
+        }
+        replace("Ink")
+        val catalog = remote.bundle.inspect(listOf(file), 1)
+        val size = file.length()
+        val modified = Files.getLastModifiedTime(file.toPath())
+        replace("Red")
+        Files.setLastModifiedTime(file.toPath(), modified)
+        assertEquals(size, file.length())
+        error(FileError.CHANGED) { catalog.prepare(setOf(0)) }
+        assertTrue(remote.items.isEmpty())
     }
 
     @Test fun twoBundlesShareOneCommitAndFailureAfterImageStagingLeavesTheOriginalLibrary() {

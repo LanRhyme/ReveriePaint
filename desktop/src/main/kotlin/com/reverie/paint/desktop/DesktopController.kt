@@ -54,7 +54,7 @@ import kotlin.math.roundToInt
 internal sealed interface Modal {
     data object SettingsFailure : Modal
     class StampBundleReport(val count: Int) : Modal
-    class AbrPicker(val catalog: DesktopAbrCatalog, val existing: List<StudioStamp>) : Modal
+    class StampPicker(val catalog: DesktopStampCatalog, val existing: List<StudioStamp>) : Modal
     data class BrushReport(val count: Int, val approximate: Int, val skipped: Int, val portable: Boolean) : Modal
     data object New : Modal
     data class SaveTemplate(val dpi: Int) : Modal
@@ -1187,7 +1187,7 @@ internal class DesktopController(
         val formats = if (presets) listOf("abr") else stampExtensions
         val unsupported = if (presets) Res.string.abr_unavailable else Res.string.tip_format_error
         fun read(files: List<File>): (() -> Unit)? {
-            if (presets) return stageAbrImport(existing) {
+            if (presets) return stageStampImport(existing) {
                 DesktopAbrCatalog.inspect(files, existing.map { it.name })
             }
             val batch = StampImport.read(files, StudioStamps.MAX_STAMPS - existing.size) ?: return null

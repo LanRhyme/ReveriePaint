@@ -1,8 +1,9 @@
 <resources>
     <string name="abr_picker_title">Choose ABR brushes</string>
+    <string name="stamp_picker_title">Choose .revquill tips</string>
     <string name="abr_picker_status">%1$d selected · room for %2$d · %3$d total</string>
-    <string name="abr_picker_search">Search by brush or pack</string>
-    <string name="abr_picker_empty">No matching brushes</string>
+    <string name="abr_picker_search">Search by name or pack</string>
+    <string name="abr_picker_empty">No matches</string>
     <string name="abr_picker_first">Select first %1$d</string>
     <string name="abr_picker_more">Select %1$d more</string>
     <string name="abr_picker_matches">Select matches</string>

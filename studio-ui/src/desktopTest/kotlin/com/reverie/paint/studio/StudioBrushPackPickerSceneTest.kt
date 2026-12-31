@@ -21,18 +21,26 @@ import top.reverienook.revo.ui.RevoStyle
 import top.reverienook.revo.ui.RevoTheme
 import kotlin.test.*
 
-class StudioAbrPickerSceneTest {
+class StudioBrushPackPickerSceneTest {
     private val imports = mutableListOf<Set<Int>>()
     private var dismissals = 0
     private val brushes = List(300) { index ->
-        if (index == 284) StudioAbrChoice("Clouds", "Skies", 1, 512, true)
-        else StudioAbrChoice("Brush $index", "Basic", index + 1, 12, false)
+        if (index == 284) StudioBrushPackChoice("Clouds", "Skies", 1, 512, StudioBrushPackKind.Sampled)
+        else StudioBrushPackChoice("Brush $index", "Basic", index + 1, 12, StudioBrushPackKind.Round)
     }
 
     @Composable
-    private fun Picker(choices: List<StudioAbrChoice>, capacity: Int = 2) {
+    private fun Picker(choices: List<StudioBrushPackChoice>, capacity: Int = 2) {
         RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
-            StudioAbrPicker(choices, capacity, { imports += it }, { dismissals++ })
+            StudioBrushPackPicker(choices, capacity, { imports += it }, { dismissals++ })
+        }
+    }
+
+    private fun bundle(choices: List<StudioBrushPackChoice>, capacity: Int) = Panel(320, 480) {
+        RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+            StudioBrushPackPicker(
+                choices, capacity, { imports += it }, { dismissals++ }, title = Res.string.stamp_picker_title,
+            )
         }
     }
 
@@ -50,6 +58,7 @@ class StudioAbrPickerSceneTest {
     @Test fun lazyResultsKeepHiddenSelectionsAndAllowDeselectingAtCapacity() {
         Panel(620, 620) { Picker(brushes) }.use { panel ->
             panel.settleDialog()
+            panel.text(label(Res.string.abr_picker_title))
             panel.text(label(Res.string.abr_picker_status, 0, 2, 300))
             panel.text(label(Res.string.abr_picker_first, 2))
             assertFalse(panel.enabled(label(Res.string.common_import)))
@@ -77,12 +86,57 @@ class StudioAbrPickerSceneTest {
         }
     }
 
+    @Test fun narrowBundlePickerKeepsSourceOrderAndOnlyShowsKnownDiameters() {
+        val choices = listOf(
+            StudioBrushPackChoice("Ink", "Sun.revquill", 1, null, StudioBrushPackKind.Tip),
+            StudioBrushPackChoice("Mist", "Sun.revquill", 2, 73, StudioBrushPackKind.Preset),
+            StudioBrushPackChoice("Ink", "Moon.revquill", 1, null, StudioBrushPackKind.Preset),
+        )
+        bundle(choices, 2).use { panel ->
+            panel.settleDialog()
+            panel.text(label(Res.string.stamp_picker_title))
+            assertFalse(panel.enabled(label(Res.string.common_import)))
+            panel.type("MOON")
+            val preset = label(Res.string.stamp_bundle_preset)
+            panel.text(preset)
+            panel.tap("Ink")
+            panel.type("sun")
+            panel.text(label(Res.string.abr_picker_tip, 73, preset))
+            val plain = label(Res.string.stamp_bundle_plain)
+            val bounds = panel.text(plain).boundsInRoot
+            assertTrue(bounds.width > 4 && bounds.right <= 320, bounds.toString())
+            panel.tap(plain)
+            panel.text(label(Res.string.abr_picker_status, 2, 0, 3))
+            assertFalse(panel.enabled("Mist"))
+            panel.click(Res.string.common_import)
+            assertEquals(listOf(0, 2), imports.single().toList())
+            assertEquals(0, dismissals)
+        }
+    }
+
+    @Test fun emptyBundleAndFullLibraryBothKeepCancelAvailable() {
+        val tip = StudioBrushPackChoice("Ink", "Brushes.revquill", 1, null, StudioBrushPackKind.Tip)
+        val empty = emptyList<StudioBrushPackChoice>() to StudioStamps.MAX_STAMPS
+        for ((choices, capacity) in listOf(empty, listOf(tip) to 0)) {
+            bundle(choices, capacity).use { panel ->
+                panel.settleDialog()
+                if (choices.isEmpty()) panel.text(label(Res.string.abr_picker_empty))
+                else assertFalse(panel.enabled(tip.name))
+                assertFalse(panel.enabled(label(Res.string.abr_picker_matches)))
+                assertFalse(panel.enabled(label(Res.string.common_import)))
+                panel.click(Res.string.common_cancel)
+            }
+        }
+        assertTrue(imports.isEmpty())
+        assertEquals(2, dismissals)
+    }
+
     @Test fun narrowWindowKeepsLongNamesAndActionsSeparateAndClearDoesNotCancel() {
         val name = "Long brush name ".repeat(16)
         val pack = "Collection ".repeat(20)
         val choices = listOf(
-            StudioAbrChoice(name, pack, 121, 73, false),
-            StudioAbrChoice("Fine", pack, 122, 10, true),
+            StudioBrushPackChoice(name, pack, 121, 73, StudioBrushPackKind.Round),
+            StudioBrushPackChoice("Fine", pack, 122, 10, StudioBrushPackKind.Sampled),
             brushes.first(),
         )
         Panel(320, 460) { Picker(choices) }.use { panel ->

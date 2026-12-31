@@ -1,10 +1,11 @@
 <resources>
     <string name="abr_picker_title">選擇要匯入的 ABR 筆刷</string>
-    <string name="abr_picker_status">已選 %1$d · 還可選 %2$d · 共 %3$d 支</string>
-    <string name="abr_picker_search">搜尋筆刷或筆刷包名稱</string>
-    <string name="abr_picker_empty">沒有符合的筆刷</string>
-    <string name="abr_picker_first">選取前 %1$d 支</string>
-    <string name="abr_picker_more">再選 %1$d 支</string>
+    <string name="stamp_picker_title">選擇要匯入的 .revquill 筆尖</string>
+    <string name="abr_picker_status">已選 %1$d · 還可選 %2$d · 共 %3$d 項</string>
+    <string name="abr_picker_search">依名稱或筆刷包搜尋</string>
+    <string name="abr_picker_empty">沒有符合的項目</string>
+    <string name="abr_picker_first">選取前 %1$d 項</string>
+    <string name="abr_picker_more">再選 %1$d 項</string>
     <string name="abr_picker_matches">選取搜尋結果</string>
     <string name="abr_picker_clear">清除選取</string>
     <string name="abr_picker_sampled">取樣</string>

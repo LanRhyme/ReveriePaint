@@ -5,7 +5,8 @@ import com.reverie.paint.desktop.files.*
 import com.reverie.paint.document.AbrPresetInfo
 import com.reverie.paint.document.AbrPresetReader
 import com.reverie.paint.document.abrPresetName
-import com.reverie.paint.studio.StudioAbrChoice
+import com.reverie.paint.studio.StudioBrushPackChoice
+import com.reverie.paint.studio.StudioBrushPackKind
 import com.reverie.paint.studio.StudioStamps
 import java.io.File
 import java.nio.file.Files
@@ -33,24 +34,23 @@ internal class DesktopAbrCatalog private constructor(
     private val sources: List<AbrSelection>,
     private val existing: List<String>,
     private val skipped: Int,
-) {
-    val capacity = StudioStamps.MAX_STAMPS - existing.size
-    val choices = sources.flatMap { source ->
+) : DesktopStampCatalog {
+    override val capacity = StudioStamps.MAX_STAMPS - existing.size
+    override val choices = sources.flatMap { source ->
         val file = source.file
         val base = file.abrBaseName()
         source.entries.map { (index, info) ->
-            StudioAbrChoice(
+            StudioBrushPackChoice(
                 abrPresetName(info.name, base, index), file.name, index + 1,
-                info.brushDiameter.roundToInt(), sampled = !info.isComputed,
+                info.brushDiameter.roundToInt(),
+                if (info.isComputed) StudioBrushPackKind.Round else StudioBrushPackKind.Sampled,
             )
         }
     }
-    val needsPicker get() = choices.size > capacity
 
     /** Selection indices refer to [choices]. The picker cannot reorder brushes or rename source entries. */
-    fun prepare(selected: Set<Int>? = null): PreparedStamps = fileIO(FileError.DAMAGED) {
-        if ((selected?.size ?: choices.size) !in 1..capacity) fail(FileError.LIMIT)
-        if (selected != null) valid(selected.all { it in choices.indices })
+    override fun prepare(selected: Set<Int>?): PreparedStamps = fileIO(FileError.DAMAGED) {
+        checkSelection(selected)
         var offset = 0
         val included = if (selected == null) sources else sources.mapNotNull { source ->
             val subset = source.entries.filterIndexed { index, _ -> offset + index in selected }

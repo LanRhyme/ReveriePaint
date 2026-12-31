@@ -16,10 +16,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.util.Base64
-import javax.imageio.stream.MemoryCacheImageInputStream
 import kotlin.math.roundToInt
 import org.json.JSONObject
 
@@ -98,66 +95,10 @@ internal class DesktopStampBundle(private val assets: DesktopBrushAssets, privat
         Unit
     }
 
-    fun read(files: List<File>, capacity: Int): PreparedStamps = fileIO(FileError.DAMAGED) {
-        if (capacity !in 1..StudioStamps.MAX_STAMPS || files.size !in 1..capacity) fail(FileError.LIMIT)
-        val images = DesktopBrushAssetStore.PresetImages()
-        val brushes = mutableListOf<StampSource>()
-        var total = 0L
-        val versions = files.map { file ->
-            if (!file.extension.equals(ReverieBrushManifest.EXT, true)) fail(FileError.EXTENSION)
-            val version = FileVersion.observe(file)
-            valid(Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS))
-            val content = DesktopBrushArchive.read(file)
-            total += content.values.sumOf { it.size.toLong() }
-            if (total > DesktopBrushArchive.MAX_FILE) fail(FileError.LIMIT)
-            val settings = ReverieBrushManifest.decode(content.getValue(ReverieBrushManifest.PATH))
-            val entries = content.filterKeys { it.startsWith("paintoppresets/") }
-            valid(entries.isNotEmpty() && entries.size == settings.length())
-            if (brushes.size + entries.size > capacity) fail(FileError.LIMIT)
-            val bindings = mutableMapOf<String, String>()
-            val tips = mutableMapOf<String, ImportedTip>()
-            for ((path, kpp) in entries) {
-                supported(path.endsWith(".kpp", true) && path.count { it == '/' } == 1)
-                val entry = settings.getJSONObject(path)
-                val record = entry.optJSONObject("stamp") ?: fail(FileError.FEATURES)
-                supported(record.opt("version") == VERSION)
-                valid(entry.optJSONObject("controls") != null && hash(kpp) == record.getString("kpp_sha256"))
-                val name = record.getString("name")
-                val fields = decodeSettings(name, record.getString("settings"))
-                val key = record.getString("tip")
-                val tip = tips.getOrPut(key) {
-                    val bytes = content.getValue("brushes/$key")
-                    valid(key == resourceKey(false, bytes))
-                    MemoryCacheImageInputStream(bytes.inputStream()).use { input ->
-                        input.checkPng()
-                        readImageTip(readImage(input, true, 512, 512), name)
-                    }
-                }
-                val labels = record.getJSONObject("labels")
-                val preset = fields.preset?.let { preset ->
-                    preset.copy(surface = preset.surface?.bindAssets { pattern, filename ->
-                        val ref = if (pattern) "patterns/$filename" else "brushes/$filename"
-                        val label = labels.getString(ref)
-                        valid(label.length <= 48 && label == cleanLabel(label))
-                        bindings.getOrPut(ref) {
-                            val library = if (pattern) assets.patterns else assets.tips
-                            images.resource(library, filename, content.getValue(ref), label)
-                        }
-                    })
-                }
-                brushes += StampSource(
-                    tip.copy(name = name, spacing = fields.spacing, angle = fields.angle),
-                    preset, fields.scatter, fields.scatterBothAxes,
-                )
-            }
-            version
-        }
-        val batch = StampImport.prepareBrushes(brushes)
-        versions.forEach { it.checkCurrent() }
-        PreparedStamps(batch, 0, images)
-    }
+    fun inspect(files: List<File>, capacity: Int): DesktopBundleCatalog =
+        DesktopBundleCatalog.inspect(files, capacity, assets)
 
-    private companion object {
+    companion object {
         const val VERSION = 1
     }
 }
@@ -168,7 +109,7 @@ private fun StudioStamp.bindAssets(bind: (Boolean, String) -> String): StudioSta
     return copy(preset = current.copy(surface = current.surface?.bindAssets(bind)))
 }
 
-private fun RasterSurface.bindAssets(bind: (Boolean, String) -> String) = copy(
+internal fun RasterSurface.bindAssets(bind: (Boolean, String) -> String) = copy(
     maskTip = if (maskTip.isEmpty()) "" else bind(false, maskTip),
     pattern = if (pattern.isEmpty()) "" else bind(true, pattern),
 )
@@ -188,13 +129,15 @@ private fun StudioStamp.encodeSettings(): String {
     return Base64.getEncoder().encodeToString(bytes.toByteArray())
 }
 
-private fun decodeSettings(name: String, encoded: String): DesktopTipSettings {
+internal fun decodeStampSettings(name: String, encoded: String): DesktopTipSettings {
     valid(name == name.trim() && name.isNotEmpty() && name.length <= StudioStamps.MAX_NAME_LENGTH)
     valid(name.none { it.isISOControl() })
     valid(encoded.length in 1..MAX_SETTING_CHARS)
     return DataInputStream(Base64.getDecoder().decode(encoded).inputStream()).use { input ->
         val fields = DesktopStampRecord.read(input, DesktopStampRecord.RPT6, name)
         valid(input.read() == -1)
+        valid(fields.spacing in StudioStamps.SPACING && fields.angle in StudioStamps.ANGLE)
+        valid(fields.scatter in StudioStamps.SCATTER && fields.preset?.valid != false)
         fields
     }
 }

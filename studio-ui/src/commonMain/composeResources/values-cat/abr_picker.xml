@@ -1,10 +1,11 @@
 <resources>
     <string name="abr_picker_title">挑几支 ABR 笔刷喵</string>
-    <string name="abr_picker_status">已选 %1$d · 还能选 %2$d · 共 %3$d 支喵</string>
-    <string name="abr_picker_search">嗅嗅笔刷名或笔刷包名</string>
-    <string name="abr_picker_empty">没嗅到匹配的笔刷喵</string>
-    <string name="abr_picker_first">挑前 %1$d 支</string>
-    <string name="abr_picker_more">再挑 %1$d 支</string>
+    <string name="stamp_picker_title">挑几支 .revquill 笔尖喵</string>
+    <string name="abr_picker_status">已选 %1$d · 还能选 %2$d · 共 %3$d 项喵</string>
+    <string name="abr_picker_search">嗅嗅名称或笔刷包</string>
+    <string name="abr_picker_empty">没嗅到匹配的条目喵</string>
+    <string name="abr_picker_first">挑前 %1$d 项</string>
+    <string name="abr_picker_more">再挑 %1$d 项</string>
     <string name="abr_picker_matches">挑中搜索结果</string>
     <string name="abr_picker_clear">清空选择</string>
     <string name="abr_picker_sampled">采样</string>

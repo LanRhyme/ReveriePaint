@@ -9,6 +9,7 @@ import com.reverie.paint.model.IMPORT_PATTERN_EDGE
 import com.reverie.paint.model.MAX_BRUSH_PIPE_BYTES
 import com.reverie.paint.model.ReverieBrushManifest
 import java.io.File
+import java.util.zip.ZipFile
 
 /** Shared limits for the factory and portable readers. Never extract a path from a brush archive. */
 internal object DesktopBrushArchive {
@@ -18,13 +19,29 @@ internal object DesktopBrushArchive {
     private const val MAX_FILES = 4096
     private const val MAX_ASSET_BYTES = IMPORT_PATTERN_EDGE * IMPORT_PATTERN_EDGE * 5
 
-    fun read(file: File): Map<String, ByteArray> {
+    /** Valid only within [open]. Check the whole directory before inflating the requested entries. */
+    class Source internal constructor(
+        private val zip: ZipFile, val paths: Set<String>,
+    ) {
+        fun bytes(path: String, available: Int = MAX_FILE): ByteArray {
+            valid(path in paths)
+            val entry = zip.getEntry(path) ?: fail(FileError.DAMAGED)
+            if (entry.size > available) fail(FileError.LIMIT)
+            if (entry.size != 0L) return zip.readEntry(path, entry.size.toInt())
+            valid(entry.crc == 0L && zip.getInputStream(entry).use { it.read() == -1 })
+            return byteArrayOf()
+        }
+    }
+
+    fun read(file: File) = open(file) { source -> source.paths.associateWith { source.bytes(it) } }
+
+    fun <T> open(file: File, block: (Source) -> T): T {
         checkFileSize(file)
         if (file.length() > MAX_FILE) fail(FileError.LIMIT)
-        val content = linkedMapOf<String, ByteArray>()
+        val paths = linkedSetOf<String>()
         val seen = mutableSetOf<String>()
         var total = 0
-        openBoundedZip(file, MAX_FILES).use { zip ->
+        return openBoundedZip(file, MAX_FILES).use { zip ->
             for (entry in zip.entries()) {
                 val path = entry.name
                 if (path.length > 512 || seen.size >= MAX_FILES) fail(FileError.LIMIT)
@@ -41,15 +58,11 @@ internal object DesktopBrushArchive {
                     path.startsWith("brushes/") || path.startsWith("patterns/") -> MAX_ASSET_BYTES
                     else -> ReverieBrushManifest.MAX_BYTES
                 }
-                // The central directory and each entry (including CRC) must be intact.
-                val data = if (entry.size == 0L) {
-                    valid(entry.crc == 0L && zip.getInputStream(entry).use { it.read() == -1 })
-                    byteArrayOf()
-                } else zip.readEntry(path, minOf(MAX_FILE - total, limit))
-                total += data.size
-                content[path] = data
+                if (entry.size !in 0L..minOf(MAX_FILE - total, limit).toLong()) fail(FileError.LIMIT)
+                total += entry.size.toInt()
+                paths += path
             }
+            block(Source(zip, paths))
         }
-        return content
     }
 }

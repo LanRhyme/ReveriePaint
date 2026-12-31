@@ -15,6 +15,7 @@ import com.reverie.paint.desktop.DesktopAbrFixture.unsupported
 import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.RecoveryStore
+import com.reverie.paint.studio.StudioBrushPackKind
 import com.reverie.paint.studio.StudioStamps
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.resources.*
@@ -53,7 +54,9 @@ class DesktopAbrCatalogTest {
         assertEquals(2, catalog.capacity)
         assertEquals(listOf("Slanted Ink", "Ink", "Blank", "Woven", "Ink"), catalog.choices.map { it.name })
         assertEquals(listOf(1, 2, 3, 1, 2), catalog.choices.map { it.ordinal })
-        assertEquals(listOf(false, true, true, false, true), catalog.choices.map { it.sampled })
+        val round = StudioBrushPackKind.Round
+        val sampled = StudioBrushPackKind.Sampled
+        assertEquals(listOf(round, sampled, sampled, round, sampled), catalog.choices.map { it.kind })
         assertEquals(512, catalog.choices[1].diameter)
         assertEquals("Fall.abr", catalog.choices.last().pack)
         rejected(FileError.LIMIT) { catalog.prepare() }
@@ -141,17 +144,17 @@ class DesktopAbrCatalogTest {
         }
         try {
             drop()
-            val old = assertIs<Modal.AbrPicker>(controller.modal)
-            EventQueue.invokeAndWait { controller.finishAbrImport(old, null) }
+            val old = assertIs<Modal.StampPicker>(controller.modal)
+            EventQueue.invokeAndWait { controller.finishStampImport(old, null) }
             assertNull(controller.modal)
             assertTrue(state.stamps.items.isEmpty())
             drop()
-            val retry = assertIs<Modal.AbrPicker>(controller.modal)
+            val retry = assertIs<Modal.StampPicker>(controller.modal)
             source.appendBytes(byteArrayOf(1))
             EventQueue.invokeAndWait {
-                controller.finishAbrImport(old, setOf(0))
+                controller.finishStampImport(old, setOf(0))
                 assertSame(retry, controller.modal)
-                controller.finishAbrImport(retry, setOf(1))
+                controller.finishStampImport(retry, setOf(1))
             }
             state.awaitDocumentIo()
             assertEquals(Res.string.abr_picker_changed, session.error?.description)
@@ -159,8 +162,8 @@ class DesktopAbrCatalogTest {
             EventQueue.invokeAndWait { session.error = null }
             source.writeBytes(modern(*Array(limit + 1) { sampled("Pen $it", nib.id) }, tips = listOf(nib)))
             drop()
-            val third = assertIs<Modal.AbrPicker>(controller.modal)
-            EventQueue.invokeAndWait { controller.finishAbrImport(third, linkedSetOf(limit, 1)) }
+            val third = assertIs<Modal.StampPicker>(controller.modal)
+            EventQueue.invokeAndWait { controller.finishStampImport(third, linkedSetOf(limit, 1)) }
             state.awaitDocumentIo()
             assertEquals(Modal.BrushReport(2, 2, 0, true), controller.modal)
             assertEquals(listOf("Pen 1", "Pen $limit"), state.stamps.items.map { it.name })

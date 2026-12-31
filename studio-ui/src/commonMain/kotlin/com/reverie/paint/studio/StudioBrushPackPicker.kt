@@ -21,21 +21,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.studio.resources.*
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
+enum class StudioBrushPackKind { Sampled, Round, Tip, Preset }
+
 /** [ordinal] is the one-based position in this pack and can repeat across packs. */
 @Immutable
-data class StudioAbrChoice(
+data class StudioBrushPackChoice(
     val name: String,
     val pack: String,
     val ordinal: Int,
-    val diameter: Int,
-    val sampled: Boolean,
+    /** Plain image tips have no preset diameter. Their mask width is a different measurement. */
+    val diameter: Int?,
+    val kind: StudioBrushPackKind,
 )
 
 /** Keep original indices even if two selected files contain identical brush descriptions. */
-internal class StudioAbrSelection(private val choices: List<StudioAbrChoice>, capacity: Int) {
+internal class StudioBrushPackSelection(private val choices: List<StudioBrushPackChoice>, capacity: Int) {
     private val limit = capacity.coerceAtLeast(0)
     var query by mutableStateOf("")
     var selected by mutableStateOf<Set<Int>>(emptySet())
@@ -70,13 +74,14 @@ internal class StudioAbrSelection(private val choices: List<StudioAbrChoice>, ca
 
 /** For packages exceeding the available capacity. [onImport] receives zero-based indices in [choices]. */
 @Composable
-fun StudioAbrPicker(
-    choices: List<StudioAbrChoice>,
+fun StudioBrushPackPicker(
+    choices: List<StudioBrushPackChoice>,
     capacity: Int,
     onImport: (Set<Int>) -> Unit,
     onDismiss: () -> Unit,
+    title: StringResource = Res.string.abr_picker_title,
 ) {
-    val picker = remember(choices, capacity) { StudioAbrSelection(choices, capacity) }
+    val picker = remember(choices, capacity, title) { StudioBrushPackSelection(choices, capacity) }
     val search = remember { FocusRequester() }
     fun submit() {
         if (picker.selected.isNotEmpty()) onImport(picker.result())
@@ -87,7 +92,7 @@ fun StudioAbrPicker(
         when {
             event.key == Key.Escape -> if (picker.query.isEmpty()) onDismiss() else picker.query = ""
             ctrl && event.key == Key.F -> search.requestFocus()
-            ctrl && event.key == Key.Enter -> submit()
+            ctrl && (event.key == Key.Enter || event.key == Key.NumPadEnter) -> submit()
             else -> return@onPreviewKeyEvent false
         }
         true
@@ -95,7 +100,7 @@ fun StudioAbrPicker(
     RevoDialogSurface(onDismiss, shortcuts.heightIn(max = 600.dp), maxWidth = 528.dp) {
         LaunchedEffect(picker) { search.requestFocus() }
         Text(
-            stringResource(Res.string.abr_picker_title), color = RevoTheme.colors.text,
+            stringResource(title), color = RevoTheme.colors.text,
             fontWeight = FontWeight.SemiBold, fontSize = 17.sp,
         )
         Text(
@@ -109,7 +114,7 @@ fun StudioAbrPicker(
             modifier = Modifier.focusRequester(search),
         )
         // Both actions disable themselves. Keep shortcuts and Tab navigation active when their focus target goes away.
-        AbrSelectionActions(picker) { search.requestFocus() }
+        BrushPackSelectionActions(picker) { search.requestFocus() }
         RevoDivider()
         val scroll = rememberLazyListState()
         LaunchedEffect(picker, picker.query) { scroll.scrollToItem(0) }
@@ -124,7 +129,7 @@ fun StudioAbrPicker(
             }
             items(picker.matches, key = { it }) { index ->
                 val checked = index in picker.selected
-                AbrChoiceRow(choices[index], checked, checked || picker.remaining > 0) { picker.toggle(index) }
+                BrushPackChoiceRow(choices[index], checked, checked || picker.remaining > 0) { picker.toggle(index) }
             }
         }
         RevoDivider()
@@ -142,7 +147,7 @@ fun StudioAbrPicker(
 }
 
 @Composable
-private fun AbrSelectionActions(picker: StudioAbrSelection, focusSearch: () -> Unit) {
+private fun BrushPackSelectionActions(picker: StudioBrushPackSelection, focusSearch: () -> Unit) {
     FlowRow(
         Modifier.fillMaxWidth().padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -163,7 +168,7 @@ private fun AbrSelectionActions(picker: StudioAbrSelection, focusSearch: () -> U
 }
 
 @Composable
-private fun AbrChoiceRow(choice: StudioAbrChoice, checked: Boolean, enabled: Boolean, toggle: () -> Unit) {
+private fun BrushPackChoiceRow(choice: StudioBrushPackChoice, checked: Boolean, enabled: Boolean, toggle: () -> Unit) {
     val colors = RevoTheme.colors
     val shape = RevoSmoothCornerShape(RevoTheme.corners.card)
     Row(
@@ -190,12 +195,20 @@ private fun AbrChoiceRow(choice: StudioAbrChoice, checked: Boolean, enabled: Boo
                     choice.pack, Modifier.weight(1f), color = colors.subText, fontSize = 12.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                val kind = if (choice.sampled) Res.string.abr_picker_sampled else Res.string.abr_picker_round
-                Text(
-                    stringResource(Res.string.abr_picker_tip, choice.diameter, stringResource(kind)),
-                    color = colors.subText, fontSize = 12.sp,
-                )
+                Text(choice.tipDescription(), color = colors.subText, fontSize = 12.sp)
             }
         }
     }
+}
+
+@Composable
+private fun StudioBrushPackChoice.tipDescription(): String {
+    val label = when (kind) {
+        StudioBrushPackKind.Sampled -> Res.string.abr_picker_sampled
+        StudioBrushPackKind.Round -> Res.string.abr_picker_round
+        StudioBrushPackKind.Tip -> Res.string.stamp_bundle_plain
+        StudioBrushPackKind.Preset -> Res.string.stamp_bundle_preset
+    }
+    val text = stringResource(label)
+    return if (diameter == null) text else stringResource(Res.string.abr_picker_tip, diameter, text)
 }
