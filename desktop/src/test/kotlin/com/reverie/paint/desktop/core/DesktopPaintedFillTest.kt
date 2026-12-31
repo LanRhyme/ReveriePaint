@@ -249,7 +249,6 @@ class DesktopPaintedFillTest {
         }
         fun pixelEditsStayDisabled() {
             val before = Core.info()
-            assertFalse(Core.editNode(1, AddMask))
             assertFalse(Core.beginStroke(2.5f, .5f, 1f, blue, 3f, Core.ROUND))
             assertFalse(Core.fill(2, 0, blue))
             assertFalse(Core.copySelectionToNewLayer(true, "Cut"))
@@ -265,12 +264,15 @@ class DesktopPaintedFillTest {
         assertTrue(Core.editNode(1, Group, name = "Locked"))
         assertTrue(Core.selectLayer(1))
         assertTrue(Core.setLayerLocked(2, true))
+        assertFalse(Core.editNode(1, AddMask))
         pixelEditsStayDisabled()
         assertTrue(Core.setLayerLocked(2, false))
         importPatternGenerator(5, 1)
         assertFalse(Core.setLayerAlphaLocked(1, true))
         assertTrue(Core.setFillLayerPattern(1, 2, 1, intArrayOf(red, blue)))
         pixelEditsStayDisabled()
+        assertTrue(Core.editNode(1, AddMask))
+        assertTrue(Core.info().layers[1].node.maskSelected)
         assertContentEquals(intArrayOf(red, blue, red, blue, red), pixels())
     }
 }

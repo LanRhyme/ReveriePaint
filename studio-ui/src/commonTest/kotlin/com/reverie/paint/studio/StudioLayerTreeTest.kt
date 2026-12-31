@@ -393,9 +393,36 @@ class StudioLayerTreeTest {
         }
     }
 
-    @Test fun generatorAndPaperNeverAcquireMaskOperations() {
+    @Test fun liveGeneratorOnlyExposesPixelsOnTheMask() {
         val state = StudioState()
-        val rows = listOf(item(1, 0, LayerKind.Pattern, (2 shl 16) or 3), item(2, 0).copy(isBackground = true))
+        val generator = item(1, 0, LayerKind.Pattern, (2 shl 16) or 3)
+        fun select(node: LayerNode) {
+            state.document = doc.copy(layers = listOf(generator.copy(node = node)), active = 0)
+        }
+        select(generator.node)
+        assertTrue(generator.supportsTransparencyMask)
+        assertEquals(LayerEdit.Node(0, NodeAction.AddMask), state.layerShortcutEdit(Command.AddMask))
+        assertFalse(state.document.editable)
+        assertFalse(state.available(Command.ToggleAlphaLock))
+        val mask = generator.node.copy(maskSelected = true, maskEnabled = true)
+        select(mask)
+        assertTrue(state.canDraw(erase = true))
+        assertTrue(state.document.canStepLayerOpacity())
+        assertTrue(state.available(Command.Transform))
+        assertTrue(state.available(Command.InvertMask))
+        assertFalse(state.available(Command.ApplyMask))
+        assertFalse(state.available(Command.Rasterize))
+        select(mask.copy(maskLocked = true))
+        assertFalse(state.canDraw())
+        assertFalse(state.available(Command.InvertMask))
+        select(mask.copy(maskSelected = false))
+        assertFalse(state.document.editable)
+        assertEquals(LayerEdit.Node(0, NodeAction.SelectMask), state.layerShortcutEdit(Command.AddMask))
+    }
+
+    @Test fun cloneAndPaperNeverAcquireMaskOperations() {
+        val state = StudioState()
+        val rows = listOf(item(1, 0, LayerKind.Clone), item(2, 0).copy(isBackground = true))
         for (row in rows) {
             val selected = row.copy(node = row.node.copy(maskSelected = true, maskEnabled = true))
             state.document = doc.copy(layers = listOf(selected), active = 0)

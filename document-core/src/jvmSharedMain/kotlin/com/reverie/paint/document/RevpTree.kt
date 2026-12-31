@@ -76,10 +76,12 @@ internal class RevpTree(
                 val index = append(node, depth)
                 when (node.tagName) {
                     GROUP_TAG -> visit(node, depth + 1, index)
-                    "paintlayer" -> for (mask in node.children(MASK_TAG, MAX_STORED_SELECTIONS + 1, SELECTION_TAG)) {
-                        attach(mask, index, depth + 1)
+                    "paintlayer", GENERATOR_TAG -> {
+                        for (mask in node.children(MASK_TAG, MAX_STORED_SELECTIONS + 1, SELECTION_TAG)) {
+                            attach(mask, index, depth + 1)
+                        }
                     }
-                    CLONE_TAG, GENERATOR_TAG -> for (mask in node.children(SELECTION_TAG, MAX_STORED_SELECTIONS)) {
+                    CLONE_TAG -> for (mask in node.children(SELECTION_TAG, MAX_STORED_SELECTIONS)) {
                         attach(mask, index, depth + 1)
                     }
                     else -> node.children()

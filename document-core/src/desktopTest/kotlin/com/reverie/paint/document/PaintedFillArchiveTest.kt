@@ -86,7 +86,7 @@ class PaintedFillArchiveTest {
         }
     }
 
-    @Test fun oraAndRevpKeepMasksOnSolidAndPaintedFillsButGeneratorsRejectThem() {
+    @Test fun oraAndRevpKeepMasksOnSolidAndPaintedFillsAndAllowMaskedGenerators() {
         val masked = document.copy(layers = listOf(
             solid.copy(node = solid.node.copy(maskEnabled = true, maskOpacity = 128)),
             painted.copy(node = painted.node.copy(maskEnabled = false, maskLocked = true, maskName = "Detail")),
@@ -110,9 +110,12 @@ class PaintedFillArchiveTest {
         for (layer in masked.layers) {
             assertTrue(layer.node.revpCompatible)
             val generator = layer.node.copy(kind = LayerKind.Pattern, argument = (1 shl 16) or 1)
-            assertFalse(generator.revpCompatible)
+            assertTrue(generator.revpCompatible)
+            codec.limits.validate(document.copy(layers = listOf(solid, layer.copy(node = generator))))
+            val clone = generator.copy(kind = LayerKind.Clone, argument = 0)
+            assertFalse(clone.revpCompatible)
             assertEquals(ProjectIssue.FEATURES, assertFailsWith<ProjectFormatException> {
-                codec.limits.validate(document.copy(layers = listOf(solid, layer.copy(node = generator))))
+                codec.limits.validate(document.copy(layers = listOf(solid, layer.copy(node = clone))))
             }.issue)
         }
     }

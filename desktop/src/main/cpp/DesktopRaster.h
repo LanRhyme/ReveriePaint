@@ -331,7 +331,7 @@ struct Layer {
     bool paintPlane() const { return kind == LayerKind::Paint || kind == LayerKind::PaintedFill; }
     bool storesPixels() const { return paintPlane() || kind == LayerKind::Vector; }
     bool supportsPixelEdits() const { return paintPlane() || kind == LayerKind::Fill; }
-    bool supportsMask() const { return supportsPixelEdits() || ink || kind == LayerKind::Group; }
+    bool supportsMask() const { return isFill() || kind == LayerKind::Paint || ink || kind == LayerKind::Group; }
     bool hasVisibleMask() const { return mask && maskEnabled; }
     // Masking a pass-through result in place would also erase the parent backdrop.
     bool passesThrough() const { return passThrough && clipEnd < 0 && !hasVisibleMask(); }

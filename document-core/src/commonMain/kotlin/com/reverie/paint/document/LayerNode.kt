@@ -63,7 +63,8 @@ data class LayerNode(
     val canHostKraSelection get() = paint || group
     /** Direct edits preserve the fill tag. Live generators and structural operations have separate rules. */
     val supportsPixelEdits get() = paint || kind == LayerKind.Fill || kind == LayerKind.PaintedFill
-    val supportsTransparencyMask get() = supportsPixelEdits || group || vector
+    /** A live generator can own an editable mask without exposing its repeated pixels to paint. */
+    val supportsTransparencyMask get() = paint || fill || group || vector
     val hasClipboardTarget get() = (hasMask && maskSelected) || (!group && !adjustment)
     val fill get() = kind == LayerKind.Fill || kind == LayerKind.Pattern || kind == LayerKind.PaintedFill
     val needsPatternPng get() = kind == LayerKind.Pattern && generatorColor == null

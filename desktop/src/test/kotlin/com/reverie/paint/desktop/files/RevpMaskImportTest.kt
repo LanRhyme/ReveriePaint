@@ -12,6 +12,7 @@ import java.awt.image.DataBuffer
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.util.Base64
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import javax.imageio.ImageIO
@@ -54,26 +55,33 @@ class RevpMaskImportTest {
     // The PNG and flat row stay at index 2 in both the old sibling and native child representations.
     private fun archive(
         mask: ByteArray?, fill: Boolean = false, selected: Int = 2, visible: Boolean = true, legacy: Boolean = false,
+        generator: ByteArray? = null,
     ) {
         val meta = """
             {"appName":"ReveriePaint","version":1,"width":3,"height":1,"colorDepth":8,"colorMode":"RGB",
              "layerCount":4,"selectedLayerIndex":$selected,"activeLayerIndex":$selected,"layers":[
               {"index":0,"name":"Paper","nodeType":0,"depth":0,"background":true,
                "locked":true,"alphaLocked":true,"visible":false},
-              {"index":1,"name":"Ink","nodeType":${if (fill) 2 else 0},"depth":0},
+              {"index":1,"name":"Ink","nodeType":${if (fill || generator != null) 2 else 0},"depth":0},
               {"index":2,"name":"Edge & 光","nodeType":10,"depth":1,"visible":$visible,
                "locked":true,"opacity":${73 / 255.0},"blendMode":"normal","colorLabel":0,"background":false,
                "alphaLocked":false,"clipped":false,"alphaInherited":false,"isGroup":false,"isStrokeLayer":false},
               {"index":3,"name":"Top","nodeType":0,"depth":0,"visible":false}]}
         """.trimIndent()
-        val attributes = if (fill) "is_fill='1' fill_color='${red.toUInt()}'" else ""
+        val tag = if (generator != null) "generatorlayer" else "paintlayer"
+        val attributes = when {
+            generator != null ->
+                "color_argb='4294967295' pattern_png='${Base64.getEncoder().encodeToString(generator)}'"
+            fill -> "is_fill='1' fill_color='${red.toUInt()}'"
+            else -> ""
+        }
         val marker = if (legacy) "is_transparency_mask='1'" else ""
         val open = if (legacy) "/>" else ">"
-        val close = if (legacy) "" else "</paintlayer>"
+        val close = if (legacy) "" else "</$tag>"
         val xml = """
             <layers>
               <paintlayer name="Paper" filename="layer_000.png" background="1" locked="1" alpha_locked="1" visible="0"/>
-              <paintlayer name="Ink" filename="layer_001.png" $attributes$open
+              <$tag name="Ink" filename="layer_001.png" $attributes$open
                 <transparencymask name="Edge &amp; 光" filename="layer_002.png" opacity="73" locked="1" $marker
                     visible="${if (visible) 1 else 0}" color_label="0" x="0" y="0"
                     alpha_locked="0" clipped="0" inherit_alpha="0" background="0"/>
@@ -98,6 +106,52 @@ class RevpMaskImportTest {
 
     private fun pixels(index: Int, mask: Boolean = false) =
         IntArray(3).also { assertTrue(Core.readLayer(index, it, mask)) }
+
+    @Test fun maskedGeneratorKeepsOffCanvasTileAndSavedSelectionsWhenCopied() {
+        val tile = intArrayOf(blue, red, red, gray)
+        val mask = intArrayOf(black, gray, -1)
+        archive(png(*mask), generator = png(*tile))
+        val original = file.readBytes()
+        fun checkHost() {
+            val doc = Core.info()
+            assertEquals(1, doc.active)
+            val node = doc.layers[1].node
+            assertEquals(LayerKind.Pattern, node.kind)
+            assertTrue(node.maskSelected && node.maskLocked)
+            assertEquals("Edge & 光", node.maskName)
+            assertEquals(73, node.maskOpacity)
+            assertContentEquals(tile, Core.fillLayerPattern(1))
+            assertContentEquals(mask, pixels(1, mask = true))
+            assertContentEquals(intArrayOf(blue, red, red), pixels(1))
+            assertContentEquals(intArrayOf(0, 0x80ff0000.toInt(), red), IntArray(3) { Core.pick(it, 0) })
+        }
+        for (extension in listOf("revp", "ora")) {
+            assertFalse(DocumentFiles.open(file))
+            checkHost()
+            assertTrue(Core.selectLayer(1))
+            assertTrue(Core.setSelection(1, 0, 2, 1))
+            assertTrue(Core.saveSelection("right", "Right", Core.info().layers[1].id))
+            assertTrue(Core.deselect())
+            assertTrue(Core.editNode(1, NodeAction.SelectMask))
+            val copy = directory.resolve("generator.$extension")
+            DocumentFiles.save(copy)
+            assertTrue(Core.newDocument(1, 1))
+            assertTrue(DocumentFiles.open(copy))
+            checkHost()
+            val local = Core.storedSelections().single()
+            assertEquals(1, local.hostIndex)
+            assertEquals("Right", local.name)
+            assertContentEquals(byteArrayOf(0, -1, -1), Core.storedSelectionMask(local.id))
+            assertTrue(Core.resizeCanvas(5, 1, 0, 0))
+            assertContentEquals(intArrayOf(blue, red, red, gray, blue), IntArray(5).also {
+                assertTrue(Core.readLayer(1, it))
+            })
+            assertEquals(0, Core.pick(3, 0))
+            assertTrue(Core.editNode(1, NodeAction.EnableMask, 0))
+            assertEquals(gray, Core.pick(3, 0))
+            assertContentEquals(original, file.readBytes())
+        }
+    }
 
     @Test fun nestedMaskKeepsItsOwnTargetAttributesAndRawCoverageAcrossPngFormats() {
         for (type in listOf(BufferedImage.TYPE_INT_ARGB, BufferedImage.TYPE_INT_RGB, BufferedImage.TYPE_BYTE_GRAY)) {

@@ -163,7 +163,7 @@ class DesktopFillMaskTest {
         }
     }
 
-    @Test fun documentReplacementAcceptsMaskedSolidAndPaintedFillsButRejectsPatternGenerators() {
+    @Test fun replacementChecksBothTheGeneratorTileAndTheIndependentMask() {
         val mask = intArrayOf(gray, black, -1)
         val base = LayerInfo(0, "Base", true, 255)
         fun replace(kind: LayerKind, argument: Int, plane: IntArray): Boolean {
@@ -171,17 +171,70 @@ class DesktopFillMaskTest {
             val fill = LayerInfo(1, "Fill", true, 255, node = node)
             return Core.replaceDocument(3, 1, listOf(base, fill), arrayOf(IntArray(3), plane), 1, arrayOf(null, mask))
         }
-        for (kind in listOf(LayerKind.Fill, LayerKind.PaintedFill)) {
+        for (kind in listOf(LayerKind.Fill, LayerKind.PaintedFill, LayerKind.Pattern)) {
             val solid = kind == LayerKind.Fill
             val ink = if (solid) IntArray(3) { red } else intArrayOf(blue, red, blue)
-            assertTrue(replace(kind, red, if (solid) intArrayOf() else ink))
+            if (kind == LayerKind.Pattern) {
+                assertTrue(replace(kind, (2 shl 16) or 1, intArrayOf(blue, red)))
+                assertContentEquals(intArrayOf(blue, red), Core.fillLayerPattern(1))
+            } else {
+                assertTrue(replace(kind, red, if (solid) intArrayOf() else ink))
+            }
             val before = Core.info()
             assertEquals(kind, before.layers[1].node.kind)
             assertEquals(93, before.layers[1].node.maskOpacity)
-            assertFalse(replace(LayerKind.Pattern, (1 shl 16) or 1, intArrayOf(red)))
+            assertFalse(replace(LayerKind.Pattern, (2 shl 16) or 1, intArrayOf(red)))
             assertEquals(before, Core.info())
             assertContentEquals(ink, pixels())
             assertContentEquals(mask, pixels(mask = true))
         }
+    }
+
+    @Test fun generatorMaskChangesCoverageWithoutPaintingOrReplacingTheRepeatedTile() {
+        importPatternGenerator(5, 1)
+        val tile = intArrayOf(red, blue)
+        val raw = intArrayOf(red, blue, red, blue, red)
+        val mask = intArrayOf(-1, black, black, -1, -1)
+        val visible = intArrayOf(red, 0, 0, blue, red)
+        fun projection() = IntArray(5).also { assertTrue(Core.render(it)) }
+        assertTrue(Core.setFillLayerPattern(1, 2, 1, tile))
+        assertFalse(Core.fillLayerForeground(1, black, 1f))
+        assertTrue(Core.editNode(1, AddMask))
+        assertTrue(Core.setSelection(1, 0, 2, 1))
+        assertTrue(Core.fillLayerForeground(1, black, 1f))
+        assertTrue(Core.deselect())
+        assertContentEquals(visible, projection())
+        assertContentEquals(mask, pixels(mask = true))
+        assertContentEquals(raw, pixels())
+        assertContentEquals(tile, Core.fillLayerPattern(1))
+        val before = Core.info()
+        assertFalse(Core.editNode(1, SetFill, gray))
+        assertFalse(Core.setFillLayerPattern(1, 1, 1, intArrayOf(gray)))
+        assertFalse(Core.editNode(1, ApplyMask))
+        assertFalse(Core.editNode(1, Rasterize))
+        assertEquals(before, Core.info())
+        assertTrue(Core.editNode(1, LockMask, 1))
+        assertFalse(Core.fillLayerForeground(1, gray, 1f))
+        assertFalse(Core.editNode(1, InvertMask))
+        assertTrue(Core.editNode(1, EnableMask, 0))
+        assertContentEquals(raw, projection())
+        assertTrue(Core.undo())
+        assertContentEquals(visible, projection())
+        assertTrue(Core.undo())
+        assertTrue(Core.flipCanvas(true))
+        assertContentEquals(visible.reversedArray(), projection())
+        assertContentEquals(mask.reversedArray(), pixels(mask = true))
+        assertTrue(Core.undo())
+        assertContentEquals(visible, projection())
+        assertTrue(Core.selectLayer(1))
+        assertTrue(Core.editNode(1, Rasterize))
+        assertEquals(LayerKind.Paint, Core.info().layers[1].node.kind)
+        assertContentEquals(mask, pixels(mask = true))
+        assertTrue(Core.editNode(1, ApplyMask))
+        assertContentEquals(visible, pixels())
+        assertTrue(Core.undo())
+        assertTrue(Core.undo())
+        assertContentEquals(tile, Core.fillLayerPattern(1))
+        assertContentEquals(mask, pixels(mask = true))
     }
 }
