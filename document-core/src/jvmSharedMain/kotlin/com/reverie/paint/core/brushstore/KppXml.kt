@@ -87,7 +87,7 @@ object KppXml {
     private const val PATTERN_MD5 = "Texture/Pattern/PatternMD5"
     private const val EMPTY_PATTERN_MD5 = """<param type="string" name="$PATTERN_MD5"></param>"""
 
-    internal fun fixEmptyPatternMd5(xml: String): String {
+    fun fixEmptyPatternMd5(xml: String): String {
         if (PATTERN_MD5 !in xml) return xml
         val empty = hits(xml, PATTERN_MD5).filter { xml.startsWith("<![CDATA[]]></param>", it.bodyStart) }
         if (empty.isEmpty()) return xml

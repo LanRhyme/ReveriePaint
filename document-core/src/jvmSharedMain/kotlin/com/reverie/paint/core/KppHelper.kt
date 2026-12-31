@@ -138,13 +138,13 @@ object KppHelper {
         return mainTipFilename(xml)
     }
 
-    internal fun mainTipFilename(xml: String): String? {
+    fun mainTipFilename(xml: String): String? {
         val regex = Regex("""filename="([^"]+)"""")
         val scope = KppXml.mainBrushDef(xml) ?: xml
         return regex.find(scope)?.groupValues?.getOrNull(1)
     }
 
-    internal fun dedupeParamsXml(xml: String): String {
+    fun dedupeParamsXml(xml: String): String {
         val paramRegex = Regex("""<param\b[^>]*\bname="([^"]+)"[^>]*>.*?</param>""", RegexOption.DOT_MATCHES_ALL)
         val seen = HashSet<String>()
         var changed = false
@@ -185,7 +185,7 @@ object KppHelper {
      * ahead of the first IDAT, rather than replacing in place: the latter would perpetuate a
      * wrong position when the original chunk already sat after IDAT.
      */
-    internal fun replacePresetXml(kppBytes: ByteArray, newXml: String): ByteArray {
+    fun replacePresetXml(kppBytes: ByteArray, newXml: String): ByteArray {
         // Reuse the version already present in the base image (tEXt / zTXt / iTXt); only fall
         // back to the default when the base is a generated PNG that has no text chunk at all.
         val version = PngChunks.readText(kppBytes, "version")?.toString(Charsets.UTF_8)?.takeIf { it.isNotBlank() }

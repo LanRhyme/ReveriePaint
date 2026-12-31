@@ -51,6 +51,12 @@ object KppSensors {
 
     fun hasPressure(ids: Collection<String>): Boolean = "pressure" in ids || "pressurein" in ids
 
+    /** Size and Rotation store jitter alongside their primary curve. Size also supports a speed modifier. */
+    fun isAuxSensor(option: String, id: String): Boolean =
+        id == "fuzzy" && (option == "Size" || option == "Rotation") || option == "Size" && id == "speed"
+
+    fun primarySensor(option: String, ids: List<String>): String? = ids.firstOrNull { !isAuxSensor(option, it) }
+
     /**
      * 对于复合传感器 (sensorslist)，优先选择真实压感 ("pressure" / "pressurein") 作为主传感器，
      * 避免因 speed 等附属子传感器排在第一项而误将其反相曲线张冠李戴给压感。
@@ -61,7 +67,7 @@ object KppSensors {
         if (ids.isEmpty()) return null
         if ("pressure" in ids) return "pressure"
         if ("pressurein" in ids) return "pressurein"
-        return PresetPropertyMap.primarySensor(optionKey, ids) ?: ids.firstOrNull()
+        return primarySensor(optionKey, ids) ?: ids.firstOrNull()
     }
 
     fun firstCurve(sensor: String?): String? = sensor?.let { curveTag.find(it)?.groupValues?.get(1)?.trim() }

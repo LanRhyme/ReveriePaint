@@ -247,20 +247,16 @@ object PresetPropertyMap {
         return CurveValue(enabled, id, CurveValue.normalizeCurve(curve), strength)
     }
 
-    /** 抖动以 fuzzy 子传感器叠加在这些选项上（见 [mergedJitterSpec]），fuzzy 不算曲线控件的传感器 */
-    private val MERGED_JITTER_OPTIONS = setOf("Size", "Rotation")
-
     /** 曲线控件代表的传感器：第一个子传感器（跳过 [isAuxSensor] 列出的附属子传感器） */
     fun primarySensor(option: String, ids: List<String>): String? =
-        ids.firstOrNull { !isAuxSensor(option, it) }
+        KppSensors.primarySensor(option, ids)
 
     /**
      * SizeSensor 下的附属子传感器，不代表"尺寸曲线"本身：fuzzy 归 JITTER_SIZE（大小抖动），
      * speed 归 SPEED_SIZE（速度压低）。它们借 Size 选项生效（勾选 + UseCurve 共享），读侧不认领为
      * 曲线主传感器，写侧关闭曲线时也要保它们活（见 writeCurve 的 5C-2 分支）。
      */
-    private fun isAuxSensor(option: String, id: String): Boolean =
-        id == "fuzzy" && option in MERGED_JITTER_OPTIONS || option == "Size" && id == "speed"
+    private fun isAuxSensor(option: String, id: String): Boolean = KppSensors.isAuxSensor(option, id)
 
     fun defaultSensorFor(option: String): String = when (option) {
         "Rotation" -> "drawingangle"
@@ -293,7 +289,7 @@ object PresetPropertyMap {
         val old = KppSensors.sensorXml(x, option)
         val ids = KppSensors.sensorIds(old)
         val primary0 = primarySensor(option, ids)
-        val jitterOpt = option in MERGED_JITTER_OPTIONS && "fuzzy" in ids
+        val jitterOpt = isAuxSensor(option, "fuzzy") && "fuzzy" in ids
         val activeBefore = curveActive(xml, option)
         // 5C-2：Size 关闭时若 speed/fuzzy 子传感器仍活跃（关闭前勾选 + UseCurve），不能写 UseCurve=false
         // 连坐杀死它们——引擎 KisCurveOption::computeValue 的 m_useCurve 控制整个传感器列表。

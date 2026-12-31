@@ -19,8 +19,8 @@ import java.util.zip.Inflater
  * 写：文本块写 iTXt/UTF-8（[itxt]）——Krita 经 Qt 读 preset，Qt 把 tEXt/zTXt 当 Latin-1、
  * 只把 iTXt 当 UTF-8，中文文件名写进 zTXt 会读成乱码（见 KppHelper.replacePresetXml 的说明）。
  */
-internal object PngChunks {
-    val SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+object PngChunks {
+    private val SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
 
     /** 一个块在字节数组里的位置：[start,end) 含长度、类型、数据、CRC；数据区 [dataStart,dataEnd)。 */
     class Chunk(val type: String, val start: Int, val dataStart: Int, val dataEnd: Int, val end: Int)
@@ -52,7 +52,7 @@ internal object PngChunks {
     fun isText(c: Chunk) = c.type == "tEXt" || c.type == "zTXt" || c.type == "iTXt"
 
     /** 文本块的关键字（0x00 结尾）；不是文本块或没有结尾返回 null。 */
-    fun keyword(png: ByteArray, c: Chunk): String? {
+    private fun keyword(png: ByteArray, c: Chunk): String? {
         if (!isText(c)) return null
         val z = nul(png, c.dataStart, c.dataEnd)
         return if (z >= c.dataEnd) null else String(png, c.dataStart, z - c.dataStart, Charsets.ISO_8859_1)
@@ -111,7 +111,7 @@ internal object PngChunks {
         return bos.toByteArray()
     }
 
-    fun deflate(data: ByteArray, level: Int = Deflater.DEFAULT_COMPRESSION): ByteArray {
+    private fun deflate(data: ByteArray, level: Int = Deflater.DEFAULT_COMPRESSION): ByteArray {
         val d = Deflater(level)
         d.setInput(data)
         d.finish()
@@ -126,7 +126,7 @@ internal object PngChunks {
     }
 
     /** 完整一个块：长度 + 类型 + 数据 + CRC32(类型 + 数据)。 */
-    fun write(out: ByteArrayOutputStream, type: String, data: ByteArray) {
+    private fun write(out: ByteArrayOutputStream, type: String, data: ByteArray) {
         out.write(ByteBuffer.allocate(4).order(ByteOrder.BIG_ENDIAN).putInt(data.size).array())
         val t = type.toByteArray(Charsets.ISO_8859_1)
         out.write(t)
@@ -139,7 +139,7 @@ internal object PngChunks {
     class NewChunk(val type: String, val data: ByteArray)
 
     /** tEXt 块：关键字 + 0x00 + 内容（Latin-1 文本，如 version）。 */
-    fun text(keyword: String, value: ByteArray) =
+    internal fun text(keyword: String, value: ByteArray) =
         NewChunk("tEXt", keyword.toByteArray(Charsets.ISO_8859_1) + byteArrayOf(0) + value)
 
     /** iTXt 块：关键字、压缩标志 1、方法 0、空语言、空译名，然后是压缩后的 UTF-8 文本。 */
@@ -151,7 +151,7 @@ internal object PngChunks {
      * 其余块原样保留。位置是硬约束：Krita 在 reader.read() 之前就调 text("preset")，
      * 此时 Qt 的 QPngHandler 只暴露 IDAT 之前的文本块；写在 IDAT 之后等于没写。
      */
-    fun replaceTexts(png: ByteArray, drop: Set<String>, add: List<NewChunk>): ByteArray {
+    internal fun replaceTexts(png: ByteArray, drop: Set<String>, add: List<NewChunk>): ByteArray {
         val out = ByteArrayOutputStream()
         out.write(SIGNATURE)
         var added = false
