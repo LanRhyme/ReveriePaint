@@ -5,6 +5,10 @@
 package com.reverie.paint.core.brushstore
 
 import com.reverie.paint.core.KppHelper
+import com.reverie.paint.model.BrushBundleArchive
+import com.reverie.paint.model.BrushBundleItem
+import com.reverie.paint.model.ReverieBrushManifest
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -184,6 +188,68 @@ class ImportCollisionRenameTest {
         assertTrue(KppXml.get(xml0, "Texture/Pattern/PatternFileName")!!.endsWith("/$pat"))
         if (KppXml.get(xml0, "Texture/Pattern/PatternMD5") != null) assertEquals("", KppXml.get(x, "Texture/Pattern/PatternMD5"))
         if (KppXml.get(xml0, "Texture/Pattern/PatternMD5Sum") != null) assertEquals("", KppXml.get(x, "Texture/Pattern/PatternMD5Sum"))
+    }
+
+    @Test
+    fun `portable tip mask and paper keep independent aliases after repeated import reset and restart`() {
+        boot(emptyList())
+        fun png(stem: String) = File(assetsRoot, "brushes/$stem.png").readBytes()
+        val reserved = png("rake_dotted")
+        val main = png("3_brush")
+        val mask = png("3_dotted-flat")
+        val paper = png("3_splat")
+        val occupied = listOf(
+            brushDir.resolve("pen.png"), brushDir.resolve("mask.png"), patternDir.resolve("paper.png"),
+        )
+        occupied.forEach { it.writeBytes(reserved) }
+
+        // Match the portable pixel fallback. The private stamp record is opaque to Android.
+        fun tip(file: String) = """<Brush type="png_brush" filename="$file" BrushVersion="2" spacing="0.25"/>"""
+        var xml = """<Preset name="Ink" paintopid="paintbrush"></Preset>"""
+        xml = KppXml.set(xml, "paintop", "paintbrush")
+        xml = KppXml.set(xml, KppXml.BRUSH_DEF, tip("pen.png"))
+        xml = KppXml.set(xml, "MaskingBrush/Enabled", "true")
+        xml = KppXml.set(xml, KppXml.MASK_BRUSH_DEF, tip("mask.png"))
+        xml = KppXml.set(xml, "Texture/Pattern/Enabled", "true")
+        xml = KppXml.set(xml, "Texture/Pattern/Name", "paper.png")
+        xml = KppXml.set(xml, "Texture/Pattern/PatternFileName", "paper.png")
+        val kpp = KppHelper.replacePresetXml(main, xml)
+        val entry = JSONObject().put("controls", JSONObject().put("pressureEnabled", true))
+            .put("stamp", JSONObject().put("version", 1).put("tip", "pen.png"))
+        val settings = ReverieBrushManifest.encode(JSONObject().put("paintoppresets/Ink.kpp", entry))
+        fun item(name: String, bytes: ByteArray) = BrushBundleItem(name) { bytes.inputStream() }
+        val archive = ByteArrayOutputStream().also { output ->
+            BrushBundleArchive.write(
+                output, "Travel", "Travel", listOf(item("Ink.kpp", kpp)),
+                listOf(item("pen.png", main), item("mask.png", mask)),
+                listOf(item("paper.png", paper)), settings = settings,
+            )
+        }.toByteArray()
+
+        val copies = List(2) {
+            BrushImportPipeline.importArchive(
+                "Travel.revquill", archive, presetDir, brushDir, patternDir,
+            ).imported.single()
+        }
+        assertNotEquals(copies[0].name, copies[1].name)
+        fun verify() {
+            occupied.forEach { assertArrayEquals(reserved, it.readBytes()) }
+            for (copy in copies) {
+                assertArrayEquals(kpp, PresetSnapshotStore.read(checkNotNull(copy.id)))
+                val p = PresetPropertyMap.readParams(effXml(copy.name))
+                assertTrue(p.maskingEnabled && p.textureEnabled)
+                assertArrayEquals(main, brushDir.resolve(p.tipAsset).readBytes())
+                assertArrayEquals(mask, brushDir.resolve(p.maskingTipAsset).readBytes())
+                assertArrayEquals(paper, patternDir.resolve(p.texturePattern).readBytes())
+            }
+        }
+        verify()
+        copies.forEach { BrushEditSession.reset(checkNotNull(it.id), presetDir) }
+        verify()
+        AtomicFiles.flushPending()
+        BrushEditSession.resetForTest()
+        boot(emptyList())
+        verify()
     }
 
     @Test
