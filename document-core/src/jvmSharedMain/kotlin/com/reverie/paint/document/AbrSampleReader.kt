@@ -174,6 +174,7 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
 
     private fun readFile(
         basePackName: String, emit: (Sample) -> Unit, descriptor: ((Long, Long) -> Unit)? = null,
+        patternSections: MutableList<LongRange>? = null,
     ) {
         valid(source.size >= 4)
         val version = source.u16(0)
@@ -194,6 +195,7 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
                 valid(end <= source.size)
                 if (key == "samp") readSection(start, end, subversion, descriptor != null, emit)
                 if (key == "desc") descriptor?.invoke(start, end)
+                if (patternSections != null && AbrPatternReader.isSection(key)) patternSections.add(start until end)
                 cursor = if ((length and 1L) == 1L && end < source.size) end + 1 else end
             }
         }
@@ -209,7 +211,8 @@ class AbrSampleReader private constructor(private val source: AbrSampleInput, pr
 
         internal fun scanPresets(
             source: AbrSampleInput, basePackName: String, emit: (Sample) -> Unit, descriptor: (Long, Long) -> Unit,
-        ) = AbrSampleReader(source, strict = true).readFile(basePackName, emit, descriptor)
+            patternSections: MutableList<LongRange>? = null,
+        ) = AbrSampleReader(source, strict = true).readFile(basePackName, emit, descriptor, patternSections)
 
         /** Buffers one tip at a time and leaves no mapped file behind on Windows. */
         fun readFile(file: File, basePackName: String, emit: (Sample) -> Unit) {

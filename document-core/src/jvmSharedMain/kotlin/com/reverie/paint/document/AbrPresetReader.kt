@@ -26,6 +26,19 @@ object AbrPresetReader {
         basePackName: String,
         maxPresets: Int = MAX_PRESETS,
         emit: (AbrSampleReader.Sample) -> Unit,
+    ): Result = readWithPatterns(file, basePackName, maxPresets, null, emit)
+
+    /**
+     * Like [readFile], with a staging callback for optional textures. Only decode patterns
+     * requested by supported presets after validating the descriptor and the collection size.
+     * Missing, ambiguous or malformed patterns are omitted. Callback failures propagate.
+     */
+    fun readWithPatterns(
+        file: File,
+        basePackName: String,
+        maxPresets: Int = MAX_PRESETS,
+        onPattern: ((AbrPatternReader.Pattern) -> Unit)?,
+        emit: (AbrSampleReader.Sample) -> Unit,
     ): Result {
         if (maxPresets <= 0 || basePackName.length > 1024) fail(ProjectIssue.LIMIT)
         valid(file.isFile)
@@ -41,6 +54,7 @@ object AbrPresetReader {
             val declared = mutableMapOf<String, Int>()
             val identifiers = mutableSetOf<String>()
             var descriptor: LongRange? = null
+            val patternSections = if (onPattern != null) mutableListOf<LongRange>() else null
 
             AbrSampleReader.scanPresets(source, basePackName, emit = { sample ->
                 val id = sample.uuid.ifEmpty { "tip_${sample.index}" }
@@ -62,7 +76,7 @@ object AbrPresetReader {
                 valid(descriptor == null && end > start)
                 if (end - start > AbrDescriptorCursor.MAX_RAW_BYTES) fail(ProjectIssue.LIMIT)
                 descriptor = start until end
-            })
+            }, patternSections = patternSections)
 
             val section = descriptor
             if (section == null) {
@@ -77,6 +91,12 @@ object AbrPresetReader {
             if (count > MAX_PRESETS) fail(ProjectIssue.LIMIT)
             val presets = AbrPresetMapping(strict = true).extract(root, declared, basePackName)
             if (presets.size > maxPresets) fail(ProjectIssue.LIMIT)
+            if (onPattern != null && !patternSections.isNullOrEmpty()) {
+                val needed = presets.mapNotNullTo(mutableSetOf()) {
+                    it.texture?.patternUuid?.takeIf(String::isNotBlank)
+                }
+                AbrPatternReader(source).readReferenced(patternSections, needed, onPattern)
+            }
             return Result(presets, count - presets.size, true)
         }
     }

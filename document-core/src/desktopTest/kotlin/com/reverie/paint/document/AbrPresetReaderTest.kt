@@ -238,6 +238,168 @@ class AbrPresetReaderTest {
         assertTrue(file.delete())
     }
 
+    @Test fun patternSectionsOnEitherSideOfTheDescriptorBindOnceByIdIncludingWordAlignedBlocks() {
+        val descriptor = section("desc", collection(
+            textured("paper"), textured("paper"), textured("missing"), textured("unused", "SmTl"),
+        ))
+        for (key in listOf("patt", "Patt", "Pat ", "Pat2", "Pat3")) {
+            val patternBlock = section(key, pattern("PAPER") + pattern("paper") + pattern("unused"))
+            for (blocks in listOf(patternBlock + descriptor, descriptor + patternBlock)) {
+                val content = modern(section("misc", byteArrayOf(1)) + blocks)
+                val expected = read(content)
+                val seen = mutableListOf<AbrPatternReader.Pattern>()
+                val result = AbrPresetReader.readWithPatterns(file, "纸", onPattern = { seen.add(it) }) {}
+                assertEquals(expected, result)
+                assertEquals(3, result.presets.size)
+                assertEquals(1, result.skipped)
+                val p = seen.single()
+                assertEquals("paper", p.uuid)
+                assertEquals("纹纸🎨", p.name)
+                assertEquals(1, p.width)
+                assertEquals(1, p.height)
+                assertContentEquals(byteArrayOf(91), p.data)
+            }
+        }
+    }
+
+    @Test fun patternsReuseGrayAndPackBitsConversionAtBothDepths() {
+        val gray = byteArrayOf(0, -128, -1)
+        val shortGray = byteArrayOf(0, 0, 64, 0, -128, 0)
+        val desc = collection(textured("8"), textured("16"), textured("8r"), textured("16r"))
+        val rows = byteArrayOf(0, 4, 0, 2, 2) + gray + byteArrayOf(-2, 56)
+        val input = sections(
+            "patt" to pattern("8", gray, width = 3),
+            "Pat2" to pattern("16", shortGray, width = 3, depth = 16),
+            "desc" to desc,
+            "Pat3" to pattern("8r", rows, width = 3, height = 2, rle = true),
+            "Patt" to pattern("16r", byteArrayOf(0, 7, 5) + shortGray, width = 3, depth = 16, rle = true),
+        )
+        val seen = patterns(input).associateBy { it.uuid }
+        assertEquals(setOf("8", "16", "8r", "16r"), seen.keys)
+        for (id in listOf("8", "16", "16r")) {
+            val entry = seen.getValue(id)
+            assertEquals(3, entry.width)
+            assertEquals(1, entry.height)
+            assertContentEquals(gray, entry.data)
+        }
+        val repeated = seen.getValue("8r")
+        assertEquals(2, repeated.height)
+        assertContentEquals(gray + byteArrayOf(56, 56, 56), repeated.data)
+    }
+
+    @Test fun ambiguousAndDamagedTexturesLeaveOtherPatternsAndPrimaryBrushesUsable() {
+        val ids = listOf("duplicate", "short", "run", "literal", "over", "bounds", "unbound", "valid")
+        val descriptor = collection(*ids.map { textured(it) }.toTypedArray())
+        val damaged = pattern("short", depth = 16) +
+            pattern("run", byteArrayOf(0, 2, -1, 11), rle = true) +
+            pattern("literal", byteArrayOf(0, 2, 0, 12), width = 2, rle = true) +
+            pattern("over", extraLength = 4) +
+            pattern("bounds", left = Int.MAX_VALUE)
+        val body = sections(
+            "patt" to pattern("duplicate"),
+            "desc" to descriptor,
+            "Pat2" to damaged + pattern("duplicate") + pattern("valid"),
+            "Pat3" to pattern("duplicate"),
+        )
+        assertEquals(listOf("valid"), patterns(body).map { it.uuid })
+        assertEquals(ids, read(modern(body)).presets.map { it.texture?.patternUuid })
+    }
+
+    @Test fun optionalPatternLimitsPreventExpansionAndIncompleteDuplicateIndexes() {
+        // 64 run pairs per row describe 8192 pixels. The last row crosses the 16 Mi-pixel limit.
+        val h = 2049
+        val packed = bytes {
+            repeat(h) { writeShort(128) }
+            repeat(h * 64) { writeByte(-127); writeByte(8) }
+        }
+        val desc = section("desc", collection(textured("large"), textured("tiny")))
+        val large = pattern("large", packed, width = 8192, height = h, rle = true)
+        val tiny = pattern("tiny")
+        assertEquals(listOf("tiny"), patterns(desc + section("patt", large + tiny)).map { it.uuid })
+        val unneeded = pattern("other")
+        val tooMany = bytes {
+            write(tiny)
+            repeat(4095) { write(unneeded) }
+            write(tiny)
+        }
+        assertTrue(patterns(desc + section("patt", tooMany)).isEmpty())
+        val brokenIndex = tiny + bytes { writeInt(Int.MAX_VALUE) } + tiny
+        assertTrue(patterns(desc + section("patt", brokenIndex)).isEmpty())
+    }
+
+    @Test fun noTextureEmissionBeforeValidationOrForMaskImportsAndCallerFailuresPropagate() {
+        val record = section("patt", pattern("id"))
+        val sample = section("samp", sample("ok"))
+        assertTrue(patterns(record + sample).isEmpty())
+        val desc = section("desc", collection(textured("id"), sampled("ok", "ink")))
+        val body = modern(record + sample + desc)
+        file.writeBytes(body)
+        var calls = 0
+        assertFailsWith<ProjectFormatException> {
+            AbrPresetReader.readWithPatterns(file, "pack", 1, { calls++ }) {}
+        }
+        assertEquals(0, calls)
+        val error = IllegalStateException("cancelled")
+        assertTrue(error === assertFailsWith<IllegalStateException> {
+            AbrPresetReader.readWithPatterns(file, "pack", onPattern = { throw error }) {}
+        })
+        val masks = mutableListOf<String>()
+        AbrSampleReader.readFile(file, "mask") { masks.add(it.uuid) }
+        assertEquals(listOf("ok"), masks)
+        assertTrue(file.delete())
+    }
+
+    private fun patterns(blocks: ByteArray): List<AbrPatternReader.Pattern> {
+        file.writeBytes(modern(blocks))
+        val seen = mutableListOf<AbrPatternReader.Pattern>()
+        AbrPresetReader.readWithPatterns(file, "pack", onPattern = { seen.add(it) }) {}
+        return seen
+    }
+
+    private fun textured(id: String, tool: String = "PbTl") = brush(
+        "paper", obj("computedBrush"), "toolOptions" to obj(tool), "useTexture" to bool(true),
+        "Txtr" to obj("pattern", "Nm  " to text("纹纸🎨"), "Idnt" to text(id)),
+    )
+
+    private fun pattern(
+        id: String, payload: ByteArray = byteArrayOf(91), width: Int = 1, height: Int = 1,
+        depth: Int = 8, rle: Boolean = false, extraLength: Int = 0, left: Int = 0,
+    ) = bytes {
+        val channels = bytes {
+            writeInt(0)
+            writeInt(0)
+            writeInt(height)
+            writeInt(width)
+            writeInt(2)
+            writeInt(0) // Absent first channel.
+            writeInt(1)
+            writeInt(23 + payload.size + extraLength)
+            writeInt(depth)
+            writeInt(0)
+            writeInt(left)
+            writeInt(height)
+            writeInt(left + width)
+            writeShort(depth)
+            writeBoolean(rle)
+            write(payload)
+        }
+        val body = bytes {
+            writeInt(1)
+            writeInt(if (depth == 16) 2 else 1)
+            writeShort(height)
+            writeShort(width)
+            string("纹纸🎨")
+            writeByte(id.length)
+            writeBytes(id)
+            writeInt(3)
+            writeInt(channels.size)
+            write(channels)
+        }
+        writeInt(body.size)
+        write(body)
+        repeat((4 - body.size % 4) % 4) { writeByte(0) }
+    }
+
     private fun bytes(block: DataOutputStream.() -> Unit): ByteArray {
         val buffer = ByteArrayOutputStream()
         DataOutputStream(buffer).use(block)

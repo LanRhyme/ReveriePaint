@@ -263,7 +263,12 @@ class AbrPresetMapping(
                         count = (extractDouble(dualDesc.items["Cnt "]) ?: 1.0).toInt().coerceIn(1, MAX_SCATTER_COUNT),
                         angle = extractDouble(dTipItems["Angl"]) ?: 0.0,
                         roundness = ((extractDouble(dTipItems["Rndn"]) ?: 100.0) / 100.0).coerceIn(0.01, 1.0),
-                    )
+                    ).takeIf {
+                        // An absent optional sample must never select an unrelated numbered tip or
+                        // enable the automatic circle. Only an explicit computed brush needs no UUID.
+                        !strict || if (dTipUuid == null) dualTipDesc?.classId == "computedBrush"
+                        else dTipUuid.isNotBlank() && dTipUuid in tipIndices
+                    }
                 } else null
             } else null
 

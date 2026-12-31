@@ -299,6 +299,36 @@ class AbrImportMappingTest {
         assertTrue(result.patterns.isEmpty())
     }
 
+    @Test
+    fun streamedPatternAliasesPreservePngBytesAndSkipOnlyTheUnreadableRecord() {
+        val expected = ByteArrayInputStream(abrWithPatt("patt")).use { AbrParser.parse(it) }.patterns.single()
+        val damaged = onePixelPatt().apply {
+            ByteBuffer.wrap(this).putInt(16, Int.MAX_VALUE)
+        }
+        val padded = damaged + ByteArray((4 - damaged.size % 4) % 4)
+        for (key in listOf("Pat ", "Pat2", "Pat3")) {
+            val abr = be16(6) + be16(1) + section(key, padded + onePixelPatt())
+            val streamed = mutableListOf<AbrParser.AbrPatternResource>()
+            val result = AbrSource.fromBytes(abr).use { source ->
+                AbrParser.parse(source, onPatternDecoded = { streamed.add(it) })
+            }
+            assertTrue(result.patterns.isEmpty())
+            assertEquals(expected, streamed.single())
+            assertEquals(64, grayPixel(streamed.single().pngBytes))
+        }
+    }
+
+    @Test
+    fun legacyPatternReaderAcceptsPaddingMeasuredFromTheFileOrigin() {
+        val prefix = be16(6) + be16(1) + section("misc", byteArrayOf(0, 0))
+        val light = onePixelPatt().apply { this[lastIndex] = 0xc0.toByte() }
+        // The section payload starts at 30. The first 86-byte pattern ends exactly on a
+        // four-byte file boundary, so the old writer placed the next record at 116.
+        val input = prefix + section("patt", onePixelPatt() + light)
+        val result = ByteArrayInputStream(input).use { AbrParser.parse(it) }
+        assertEquals(listOf(64, 192), result.patterns.map { grayPixel(it.pngBytes) })
+    }
+
     // ---------------------------------------------------------------------------------------------
     // R3: patt 16-bit 灰度图案（imageMode 2）——按 16-bit 解包转 8-bit 出 PNG
     // ---------------------------------------------------------------------------------------------

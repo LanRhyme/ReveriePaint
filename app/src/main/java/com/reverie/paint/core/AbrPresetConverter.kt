@@ -12,6 +12,8 @@ import com.reverie.paint.core.brushstore.KppSensors
 import com.reverie.paint.core.brushstore.KppXml
 import com.reverie.paint.core.brushstore.PresetPropertyMap
 import com.reverie.paint.core.brushstore.ResourceStore
+import com.reverie.paint.document.AbrSurfaceSettings
+import com.reverie.paint.document.surfaceSettings
 import java.util.Locale
 import org.json.JSONObject
 
@@ -30,7 +32,7 @@ internal object AbrPresetConverter {
     // v15: 保留散布的复合传感器，修正散布、圆度和纹理独立启用压感时的基线
     const val CONVERTER_VERSION = 15
     internal const val SAMPLED_MIN_SAFE_SPACING = 0.04
-    internal const val DUAL_MIN_SAFE_SPACING = 0.05
+    internal const val DUAL_MIN_SAFE_SPACING = AbrSurfaceSettings.MIN_MASK_SPACING
 
     internal fun metadata(packBaseName: String) = BrushMetadata(
         author = "外部创作者 (ABR)",
@@ -156,9 +158,7 @@ internal object AbrPresetConverter {
         val dual = preset.dualBrush
         val hasDual = dual != null
         val dualTipFileName = dual?.tipUuid?.let { tipUuidToFileName[it] } ?: ""
-        val maskingSizeRatio = if (hasDual && preset.diameter > 0) {
-            (dual!!.diameter / preset.diameter).coerceIn(0.05, 5.0)
-        } else 1.0
+        val surface = preset.surfaceSettings(policy)
 
         // 映射纹理贴图 (Texture)：只认内容寻址 Ref（无 Ref 即无纹理，不回落显示名）
         val tex = preset.texture
@@ -214,43 +214,6 @@ internal object AbrPresetConverter {
             dynamicOptions["SmudgeRate"] = sensorParams("pressure", flowCurve, forceEnabled = true)
         }
 
-        // COMPAT_SAFE 下双重画笔 linear_burn 回退至 burn，避免蒙版下溢吃光墨水；纹理减去在 100% 深度时保留 0.85 留底
-        val dualCompositeOp = if (dual != null) {
-            if (policy == AbrBlendModes.Policy.COMPAT_SAFE && (dual.compositeOp == "linear_burn" || dual.compositeOp == "burn" || dual.rawMode.equals("linearBurn", ignoreCase = true) || dual.rawMode.equals("CBrn", ignoreCase = true))) {
-                "multiply"
-            } else {
-                dual.compositeOp
-            }
-        } else "multiply"
-
-        val effectiveTexMode = if (tex != null) {
-            if (policy == AbrBlendModes.Policy.COMPAT_SAFE && (tex.mode == "linear_burn" || tex.rawMode.equals("linearBurn", ignoreCase = true))) {
-                "color_burn"
-            } else {
-                tex.mode
-            }
-        } else "multiply"
-
-        // 减法纹理防吞噬：当预设同时具备双重画笔与减法纹理时，主笔尖 Alpha 经双重正片叠底后已降至 0.05~0.15，
-        // Krita 减法公式 max(0, dst - src * depth) 在 depth > 0.10 时会扣光残留 Alpha 造成完全不出墨。
-        // 在 COMPAT_SAFE 下，将有双重画笔时的减法纹理深度锁定在 0.08，既保留纹理雕刻感又确保炭墨丰盈。
-        val isSubtractTex = effectiveTexMode == "subtract" || tex?.rawMode.equals("Sbtr", ignoreCase = true)
-        val effectiveTexDepth = if (tex != null) {
-            if (policy == AbrBlendModes.Policy.COMPAT_SAFE && isSubtractTex && (tex.depth >= 0.99 || hasDual)) {
-                if (hasDual) 0.08 else 0.30
-            } else {
-                tex.depth
-            }
-        } else 0.5
-
-        val effectiveTexDepthMin = if (tex?.depthPressure == true) {
-            if (policy == AbrBlendModes.Policy.COMPAT_SAFE && hasDual && isSubtractTex) {
-                minOf(tex.depthMin, 0.08)
-            } else {
-                tex.depthMin
-            }
-        } else -1.0
-
         // 物理间距防饱和校准：
         // - 计算圆笔刷在 1% 极小间距且无散布时（如 19号画笔），Krita 逐印章 Over 叠加导致瞬间饱和与高负荷 -> 0.06
         // - 采样笔尖在极小间距 (<0.04) 且无散布时（如部分原子笔/铅笔 ABR），避免高频密铺拖垮移动 CPU -> 0.04
@@ -277,18 +240,13 @@ internal object AbrPresetConverter {
             }
         } else safeSpacing
 
-        val effectiveMaskingSpacing = when {
-            dual == null -> 0.1
-            policy == AbrBlendModes.Policy.COMPAT_SAFE && dual.spacing < DUAL_MIN_SAFE_SPACING && dual.scatter <= 0.001 -> {
-                BrushDiagnostics.log(
-                    "abr_dual_spacing_floor",
-                    "preset" to preset.name,
-                    "from" to dual.spacing,
-                    "to" to DUAL_MIN_SAFE_SPACING,
-                )
-                DUAL_MIN_SAFE_SPACING
-            }
-            else -> dual.spacing
+        if (dual != null && dual.spacing < surface.maskSpacing) {
+            BrushDiagnostics.log(
+                "abr_dual_spacing_floor",
+                "preset" to preset.name,
+                "from" to dual.spacing,
+                "to" to surface.maskSpacing,
+            )
         }
 
         val credits = metadata(packBaseName)
@@ -332,9 +290,9 @@ internal object AbrPresetConverter {
             // 引擎 sizeLikeValue = constant × scaling（KisCurveOption.cpp），把幅度写进 SizeValue 会变成 [0, j] 而不是 [1−j, 1]
             dynamicOptions = dynamicOptions,
             maskingEnabled = hasDual,
-            maskingCompositeOp = dualCompositeOp,
-            maskingSizeRatio = maskingSizeRatio,
-            maskingSpacing = effectiveMaskingSpacing,
+            maskingCompositeOp = surface.maskBlend,
+            maskingSizeRatio = surface.maskRatio,
+            maskingSpacing = surface.maskSpacing,
             maskingTipAsset = dualTipFileName,
             maskingScatter = if (hasDual) dual!!.scatter else 0.0,
             maskingScatterBothAxes = dual?.scatterBothAxes ?: true,
@@ -343,9 +301,9 @@ internal object AbrPresetConverter {
             maskingFlipY = dual?.flipY == true,
             textureEnabled = textureApplied,
             textureScale = tex?.scale ?: 1.0,
-            textureStrength = effectiveTexDepth,
-            textureStrengthPressureMin = effectiveTexDepthMin,
-            textureMode = effectiveTexMode,
+            textureStrength = surface.textureDepth,
+            textureStrengthPressureMin = surface.textureMinimum,
+            textureMode = surface.textureMode,
             texturePattern = if (textureApplied) resolvedRef!!.file else "",
             textureInvert = tex?.invert == true,
             // Krita 的 SUBTRACT 非软模式是 dst-(src+inv(strength))，深度一低就几乎不剩纹理；
@@ -353,8 +311,8 @@ internal object AbrPresetConverter {
             textureSoft = textureApplied,
             // Krita 在 mask 上做 (v-brightness)、再以 0.5 为中心乘 contrast（KisTextureMaskInfo.cpp:192-194）；
             // PS 亮度 +=更亮 对应 Krita 负号，除以 255 取 8 位灰度偏移；对比度 -50..100 对应倍率 0.5..2。【推测：PS 精确曲线未验证】
-            textureBrightness = if (textureApplied) -(tex!!.brightness / 255.0) else 0.0,
-            textureContrast = if (textureApplied) (1.0 + tex!!.contrast / 100.0).coerceIn(0.0, 2.0) else 1.0,
+            textureBrightness = if (textureApplied) surface.brightness else 0.0,
+            textureContrast = if (textureApplied) surface.contrast else 1.0,
             hueJitter = cd?.hueJitter ?: 0.0,
             satJitter = cd?.satJitter ?: 0.0,
             valJitter = cd?.valJitter ?: 0.0,

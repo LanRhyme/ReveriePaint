@@ -4,9 +4,9 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.document.AbrPatternReader
 import com.reverie.paint.document.AbrPresetMapping
 import com.reverie.paint.document.AbrSampleReader
-import com.reverie.paint.document.AbrSampleReader.Companion.be16DensityTo8
 import com.reverie.paint.document.AbrSampleReader.Companion.decodePackBitsRaw
 import com.reverie.paint.document.AbrSampleReader.Companion.plausibleTipDimensions
 import java.io.File
@@ -349,6 +349,7 @@ object AbrParser {
 
         val tips = mutableListOf<AbrDecodedTip>()
         val samples = AbrSampleReader(source)
+        val patternReader = AbrPatternReader(source)
         val patterns = mutableListOf<AbrPatternResource>()
         var descriptorRoot: ActionDescriptorNode? = null
 
@@ -395,10 +396,15 @@ object AbrParser {
                 } catch (e: Exception) {
                     runCatching { android.util.Log.w("AbrParser", "Failed to parse desc ActionDescriptor", e) }
                 }
-            } else if (isPattSectionKey(key)) {
-                val decoded = parsePattSection(source, sectionStart, sectionEnd, onPatternDecoded)
-                if (onPatternDecoded == null) {
-                    patterns.addAll(decoded)
+            } else if (AbrPatternReader.isSection(key)) {
+                patternReader.readSection(sectionStart, sectionEnd) { pattern ->
+                    try {
+                        val png = encodeGrayPng(pattern.width, pattern.height, pattern.data)
+                        val resource = AbrPatternResource(pattern.uuid, pattern.name, png)
+                        if (onPatternDecoded != null) onPatternDecoded(resource) else patterns.add(resource)
+                    } catch (_: Exception) {
+                        // Keep importing other brushes if an optional pattern cannot be registered.
+                    }
                 }
             }
 
@@ -444,167 +450,6 @@ object AbrParser {
         onTipDecoded(tip)
         val (thumb, width, height) = generateThumbnail(tip)
         return tip.copy(data = ByteArray(0), thumbnail = thumb, thumbWidth = width, thumbHeight = height)
-    }
-
-    private fun isPattSectionKey(key: String): Boolean =
-        key.equals("patt", ignoreCase = true) || key == "Pat " || key == "Pat2" || key == "Pat3"
-
-    /**
-     * Photoshop patt: each pattern starts with an Int32 length. imageMode at p+8 is Int32,
-     * not a short — a short read shifts every later field by 2 bytes.
-     * One bad pattern is skipped; the next starts at p+4+patternLength, 4-byte aligned.
-     */
-    private fun parsePattSection(
-        source: AbrSource,
-        sectionStart: Long,
-        sectionEnd: Long,
-        onPatternDecoded: ((AbrPatternResource) -> Unit)? = null,
-    ): List<AbrPatternResource> {
-        val out = if (onPatternDecoded == null) mutableListOf<AbrPatternResource>() else null
-        var p = sectionStart
-        while (p + 4L <= sectionEnd) {
-            val patternLength = try {
-                source.i32(p)
-            } catch (_: Exception) {
-                break
-            }
-            val endLong = p + 4L + patternLength.toLong()
-            if (patternLength <= 0 || endLong > sectionEnd) break
-            val patternEnd = endLong
-            try {
-                parseOnePattern(source, p, patternEnd)?.let { pat ->
-                    if (onPatternDecoded != null) {
-                        onPatternDecoded.invoke(pat)
-                    } else {
-                        out?.add(pat)
-                    }
-                }
-            } catch (_: Exception) {
-                // 单个图案抛错只跳过该图案
-            }
-            var next = patternEnd
-            val mis = (next and 3L).toInt()
-            if (mis != 0) next += (4 - mis).toLong()
-            if (next <= p) break
-            p = next
-        }
-        return out ?: emptyList()
-    }
-
-    private fun parseOnePattern(source: AbrSource, p: Long, patternEnd: Long): AbrPatternResource? {
-        if (p + 16L > patternEnd) return null
-        if (source.i32(p + 4L) != 1) return null
-        val imageMode = source.i32(p + 8L)
-        // imageMode 2 = 16-bit 灰度（此前整颗跳过）；每像素 2 字节大端，解包后统一转 8-bit 出 PNG
-        val bytesPerPixel = if (imageMode == 2) 2 else 1
-        val height = source.u16(p + 12L)
-        val width = source.u16(p + 14L)
-        if (!plausibleTipDimensions(width, height)) return null
-
-        var cursor = p + 16L
-        val nameChars = source.i32(cursor)
-        cursor += 4L
-        if (nameChars < 0 || nameChars > 4096) return null
-        val nameBytes = nameChars * 2
-        if (cursor + nameBytes.toLong() > patternEnd) return null
-        val name = if (nameChars == 0) {
-            ""
-        } else {
-            source.readString(cursor, nameBytes, Charsets.UTF_16BE).trimEnd('\u0000')
-        }
-        cursor += nameBytes.toLong()
-        if (cursor >= patternEnd) return null
-        val uuidLen = source.u8(cursor)
-        cursor += 1L
-        if (cursor + uuidLen > patternEnd) return null
-        val uuid = if (uuidLen == 0) "" else source.readString(cursor, uuidLen, Charsets.US_ASCII)
-        cursor += uuidLen.toLong()
-
-        if (cursor + 28L > patternEnd) return null
-        val vmalVersion = source.i32(cursor)
-        cursor += 4L
-        source.i32(cursor) // vmalLength，必须读掉；通道头是定长的，不用它跳转
-        cursor += 4L
-        if (vmalVersion != 3) return null
-        cursor += 16L // top, left, bottom, right
-        val maxChannels = source.i32(cursor)
-        cursor += 4L
-        if (maxChannels <= 0 || maxChannels > 24) return null
-
-        for (channel in 0 until maxChannels) {
-            if (cursor + 4L > patternEnd) return null
-            val isWritten = source.i32(cursor)
-            cursor += 4L
-            if (isWritten == 0) continue
-            if (cursor + 4L > patternEnd) return null
-            val channelLength = source.i32(cursor)
-            cursor += 4L
-            if (channelLength == 0) continue
-            val channelEndLong = cursor + channelLength.toLong()
-            if (channelLength < 0 || channelEndLong > patternEnd || channelEndLong > source.size) {
-                return null
-            }
-            val channelEnd = channelEndLong
-            val headerBytes = 4 + 16 + 2 + 1
-            if (cursor + headerBytes > channelEnd) {
-                cursor = channelEnd
-                continue
-            }
-            val pixelDepth = source.i32(cursor)
-            cursor += 4L
-            val cTop = source.i32(cursor)
-            cursor += 4L
-            val cLeft = source.i32(cursor)
-            cursor += 4L
-            val cBottom = source.i32(cursor)
-            cursor += 4L
-            val cRight = source.i32(cursor)
-            cursor += 4L
-            val channelDepth = source.u16(cursor)
-            cursor += 2L
-            val compression = source.u8(cursor)
-            cursor += 1L
-            if (pixelDepth < 0 || channelDepth < 0) {
-                cursor = channelEnd
-                continue
-            }
-            val dataStart = cursor
-
-            var cw = cRight - cLeft
-            var chh = cBottom - cTop
-            if (!plausibleTipDimensions(cw, chh)) {
-                cw = width
-                chh = height
-            }
-            if (!plausibleTipDimensions(cw, chh)) {
-                cursor = channelEnd
-                continue
-            }
-            val pixels = when (compression) {
-                0 -> {
-                    val need = cw.toLong() * chh.toLong() * bytesPerPixel
-                    if (dataStart + need > channelEnd) null
-                    else {
-                        val raw = source.sliceBytes(dataStart, need.toInt())
-                        if (bytesPerPixel == 2) be16DensityTo8(raw) else raw
-                    }
-                }
-                1 -> if (bytesPerPixel == 2) {
-                    // 16-bit：每行解压应为 cw*2 字节；行数/长度校验失败保持 null（整颗图案跳过）
-                    decodePackBitsRaw(source, dataStart, channelEnd, chh, cw * 2, requireFullLines = true)
-                        ?.takeIf { it.size >= cw * chh * 2 }
-                        ?.let(::be16DensityTo8)
-                } else {
-                    decodePackBitsScanlines(source, dataStart, channelEnd, chh, cw)?.takeIf { it.size >= cw * chh }
-                }
-                else -> null
-            }
-            if (pixels != null) {
-                return AbrPatternResource(uuid, name, encodeGrayPng(cw, chh, pixels))
-            }
-            cursor = channelEnd
-        }
-        return null
     }
 
     // ---------------------------------------------------------------------------------------------
