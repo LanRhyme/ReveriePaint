@@ -60,6 +60,11 @@ void xcb_disconnect(xcb_connection_t*);
 const xcb_query_extension_reply_t* xcb_get_extension_data(xcb_connection_t*, xcb_extension_t*);
 Cookie xcb_get_geometry(xcb_connection_t*, uint32_t);
 xcb_get_geometry_reply_t* xcb_get_geometry_reply(xcb_connection_t*, Cookie, xcb_generic_error_t**);
+uint32_t xcb_generate_id(xcb_connection_t*);
+Cookie xcb_create_window(xcb_connection_t*, uint8_t, uint32_t, uint32_t, int16_t, int16_t, uint16_t, uint16_t,
+                         uint16_t, uint16_t, uint32_t, uint32_t, const void*);
+Cookie xcb_change_property(xcb_connection_t*, uint8_t, uint32_t, uint32_t, uint32_t, uint8_t, uint32_t, const void*);
+Cookie xcb_destroy_window(xcb_connection_t*, uint32_t);
 Cookie xcb_intern_atom(xcb_connection_t*, uint8_t, uint16_t, const char*);
 xcb_intern_atom_reply_t* xcb_intern_atom_reply(xcb_connection_t*, Cookie, xcb_generic_error_t**);
 Cookie xcb_input_xi_query_version(xcb_connection_t*, uint16_t, uint16_t);

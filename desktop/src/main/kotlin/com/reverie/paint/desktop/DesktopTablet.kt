@@ -244,9 +244,9 @@ internal class TabletSamples(
     private var head = 0
     private var size = 0
 
-    private fun clear() {
+    private fun clear(expectLift: Boolean = false) {
         size = 0
-        awaitingLift = false
+        awaitingLift = expectLift
     }
 
     fun accept(count: Int, now: Long) {
@@ -257,9 +257,10 @@ internal class TabletSamples(
             lastLift = Long.MIN_VALUE
             return
         }
-        // Linux reports no packet age. Only a timestamped packet can survive a stalled EDT.
+        // A stall expires the old pressure, not an ongoing contact. A fresh lift may
+        // still separate a delayed drag from a second tap within the driver allowance.
         if (elapsed > AGE_MS) {
-            clear()
+            size = 0
             lastLift = Long.MIN_VALUE
         }
         for (i in 0 until count) {
@@ -271,13 +272,13 @@ internal class TabletSamples(
             val validPressure = pressure > 0f && pressure <= 1f
             when {
                 age == -1f && elapsed <= AGE_MS && validPressure -> append(at, now, UNTIMED)
-                !(age >= 0f && age <= AGE_MS.toFloat()) -> clear()
+                age.isFinite() && (age == -1f || age > AGE_MS.toFloat()) -> clear(expectLift = validPressure)
+                !age.isFinite() || age < 0f -> clear()
                 pressure == 0f -> lift(now - age.toLong())
                 validPressure -> {
                     // Mouse promotion can slightly precede driver delivery. Never cross a
                     // previous lift, even when two taps at the same pixel arrive together.
                     val time = now - age.toLong()
-                    awaitingLift = true
                     append(at, time, maxOf(lastLift, time - DRIVER_DELAY_MS))
                 }
                 else -> clear()
@@ -285,7 +286,7 @@ internal class TabletSamples(
         }
     }
 
-    // A Windows tap can start and end between two EDT polls. Keep its packets for
+    // A tap can start and end between two EDT polls. Keep its timestamped packets for
     // pre-lift events, never for a later mouse click at the same pixel.
     private fun lift(end: Long) {
         // AWT may already have consumed all the points. Record the first lift even then,
@@ -296,11 +297,14 @@ internal class TabletSamples(
         for (i in 1..size) {
             val index = (head - i + CAPACITY) % CAPACITY
             if (lifted[index] != Long.MAX_VALUE) break
-            lifted[index] = end
+            // A driver can start providing timestamps mid-contact. A prior untimed packet
+            // has no provable capture order relative to this lift, so retire it entirely.
+            lifted[index] = if (firstEvent[index] == UNTIMED) Long.MIN_VALUE else end
         }
     }
 
     private fun append(at: Int, time: Long, earliest: Long) {
+        awaitingLift = true
         buffer.copyInto(points, head * 3, at, at + 3)
         received[head] = time
         firstEvent[head] = earliest
@@ -316,7 +320,9 @@ internal class TabletSamples(
         var timeDelta = 0L
         for (i in 1..size) {
             val index = (head - i + CAPACITY) % CAPACITY
-            if (!timely(received[index], now) || eventTime < firstEvent[index] ||
+            val untimed = firstEvent[index] == UNTIMED
+            val earliest = if (untimed) lastLift else firstEvent[index]
+            if (!timely(received[index], now) || eventTime < earliest ||
                 eventTime >= lifted[index] || received[index] >= lifted[index]
             ) continue
             val dx = points[index * 3] - x
@@ -324,7 +330,7 @@ internal class TabletSamples(
             val squared = dx * dx + dy * dy
             // A fast reversal can visit the same pixel twice before AWT dispatches the first move.
             // Only break spatial ties by capture time. Untimed packets retain newest-first order.
-            val delta = if (firstEvent[index] == UNTIMED) 0L else abs(received[index] - eventTime)
+            val delta = if (untimed) 0L else abs(received[index] - eventTime)
             if (squared < distance || (best >= 0 && squared == distance && delta < timeDelta)) {
                 distance = squared
                 timeDelta = delta

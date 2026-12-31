@@ -378,6 +378,167 @@ void keepNewestInOrder() {
     assert(queue.read(out, 3, poll) == 0);
 }
 
+Frame timedMotion(int x, int y, int pressure, uint32_t tick) {
+    auto frame = motion(x, y, pressure);
+    put(frame.data(), 12, tick);
+    return frame;
+}
+
+void delayedRead() {
+    PacketQueue queue{789, 131, {{11, 2, 0, 1000}}};
+    queue.local = true;
+    queue.lastPoll = 984;
+    Sample out[4]{};
+    assert(queue.parse(timedMotion(128, 349, 180, 1000).data(), out[0], 1000));
+    assert(out[0].ageMs == 0);
+    queue.lastPoll = 1000;
+    // One EDT stall, with the middle AWT drag coalesced. These are server times, not delivery times.
+    const Frame frames[] = {
+        timedMotion(153, 355, 240, 1022), timedMotion(179, 362, 300, 1044), timedMotion(204, 369, 360, 1063),
+    };
+    size_t next = 0;
+    auto poll = [&] { return next < std::size(frames) ? frames[next++].data() : nullptr; };
+    assert(queue.read(out, 4, poll, [] { return 1076u; }) == 3);
+    assert(queue.lastPoll == 1076);
+    assert(out[0].ageMs == 54 && out[0].pressure == .24f);
+    assert(out[1].ageMs == 32 && out[1].pressure == .3f);
+    assert(out[2].ageMs == 13 && out[2].pressure == .36f);
+
+    auto old = timedMotion(459, 437, 960, 1085);
+    assert(queue.parse(old.data(), out[0], 1174));
+    assert(out[0].ageMs == 89); // Still too old. Never restart an expired packet's lifetime.
+    auto release = timedMotion(459, 437, 0, 1170);
+    release[8] = 5;
+    release[16] = 1;
+    assert(queue.parse(release.data(), out[1], 1174));
+    assert(out[1].ageMs == 4 && out[1].pressure == 0);
+
+    Frame changed{};
+    changed[0] = 35;
+    changed[1] = 131;
+    changed[8] = 11;
+    assert(queue.parse(changed.data(), out[2], 1174));
+    assert(queue.changed && !out[2].pressure && out[2].ageMs < 0); // Reset even after a timed release.
+}
+
+void serverClock() {
+    ClockProbe probe{417, UINT32_MAX - 2};
+    std::array<uint8_t, 32> frame{};
+    frame[0] = 28;
+    put(frame.data(), 4, uint32_t(417));
+    put(frame.data(), 8, uint32_t(39));
+    put(frame.data(), 12, uint32_t(1));
+    assert(probe.matches(frame.data(), 3));
+    assert(!probe.matches(nullptr, 3));
+    assert(!probe.matches(frame.data(), 0)); // Future stamp.
+    assert(!probe.matches(frame.data(), 77)); // Slow round trip.
+    frame[0] |= 128; // Synthetic notification.
+    assert(!probe.matches(frame.data(), 3));
+    frame[0] = 28;
+    assert(!ClockProbe{}.matches(frame.data(), 3));
+    probe.window++;
+    assert(!probe.matches(frame.data(), 3));
+    probe.window--;
+    put(frame.data(), 12, uint32_t(UINT32_MAX - 4));
+    assert(!probe.matches(frame.data(), 3));
+
+    // No warm-up or previous pressure event. Even a late first poll retains the exact ages.
+    PacketQueue queue{789, 131, {{11, 2, 0, 1000}}};
+    Sample sample{};
+    queue.local = queue.verified = true;
+    queue.lastPoll = 1110;
+    assert(queue.parse(timedMotion(128, 349, 180, 1112).data(), sample, 1135));
+    assert(sample.ageMs == 23);
+    assert(queue.parse(timedMotion(204, 369, 360, 1200).data(), sample, 1216));
+    assert(sample.ageMs == 16 && sample.pressure == .36f);
+    queue.pens = {{11, 2, 0, 1000}};
+    assert(queue.parse(timedMotion(128, 349, 180, 1300).data(), sample, 1389));
+    assert(sample.ageMs == 89); // Verification never revives a stale packet.
+}
+
+void delayedCalibration() {
+    // Captured on a busy local Xorg. The first pressure motion preceded this poll by 2 ms.
+    for (uint32_t delay : {2u, 3u, 4u}) {
+        PacketQueue queue{789, 131, {{11, 2, 0, 1000}}};
+        queue.local = true;
+        queue.lastPoll = 1797787;
+        Sample out[3]{};
+        assert(queue.parse(timedMotion(128, 349, 180, 1797813).data(), out[0], 1797813 + delay));
+        assert(out[0].ageMs == int(delay));
+        queue.lastPoll = 1797813 + delay;
+        Frame frames[] = {
+            timedMotion(153, 355, 240, 1797836), timedMotion(179, 362, 300, 1797859),
+            timedMotion(204, 369, 360, 1797881),
+        };
+        size_t next = 0;
+        auto poll = [&] { return next < std::size(frames) ? frames[next++].data() : nullptr; };
+        assert(queue.read(out, 3, poll, [] { return 1797894u; }) == 3);
+        assert(out[0].ageMs == 58 && out[1].ageMs == 35 && out[2].ageMs == 13);
+        assert(out[2].pressure == .36f);
+    }
+}
+
+void clockDomains() {
+    PacketQueue queue{789, 131, {{11, 2, 0, 1000}, {12, 2, 0, 1000}}};
+    auto read = [&](uint32_t time, uint32_t now, int id = 11) {
+        auto frame = timedMotion(120, 90, 470, time);
+        frame[10] = frame[56] = id;
+        Sample sample{};
+        assert(queue.parse(frame.data(), sample, now));
+        queue.lastPoll = now;
+        return sample;
+    };
+    queue.lastPoll = 997;
+    assert(read(1000, 1000).ageMs < 0); // Non-local X11, even if a timestamp happens to coincide.
+    queue.local = true;
+    assert(read(3050, 1010).ageMs < 0);
+    assert(read(3060, 1020).pressure == .47f);
+    assert(read(1025, 1030).ageMs < 0); // No near-synchronous observation yet.
+    assert(read(1029, 1031).ageMs < 0); // Close to now, but before the previous poll.
+    assert(read(1120, 1120).ageMs < 0); // Never establish the time base from a stalled poll.
+    assert(read(1129, 1130).ageMs == 1);
+    assert(read(1140, 1168, 12).ageMs < 0); // A second pen has its own clock.
+    assert(read(1140, 1168).ageMs == 28);
+    const auto reversed = read(1139, 1170);
+    assert(reversed.ageMs < 0 && reversed.pressure == 0);
+    assert(read(1171, 1176).ageMs < 0);
+    assert(read(1180, 1180).ageMs == 0);
+    const auto future = read(1200, 1190);
+    assert(future.ageMs < 0 && future.pressure == 0);
+
+    queue.lastPoll = UINT32_MAX - 9;
+    assert(read(UINT32_MAX - 6, UINT32_MAX - 6).ageMs == 0);
+    assert(read(UINT32_MAX - 1, 6).ageMs == 8);
+    assert(read(0, 6).ageMs == 6);
+    assert(read(1, 6).ageMs == 5);
+    queue.pens = {{11, 2, 0, 1000}}; // Newly attached device reusing the old numeric identifier.
+    assert(read(8, 24).ageMs < 0);
+}
+
+void singleTimeBasePerRead() {
+    PacketQueue queue{789, 131, {{11, 2, 0, 1000}}};
+    queue.local = true;
+    queue.lastPoll = 995;
+    Frame frames[] = {
+        timedMotion(110, 90, 200, 1000), timedMotion(120, 90, 350, 1001),
+        timedMotion(125, 90, 450, 1002), timedMotion(125, 90, 0, 1003),
+    };
+    frames[3][8] = 5;
+    frames[3][16] = 1;
+    size_t next = 0;
+    uint32_t clock = 1000;
+    auto poll = [&] {
+        if (next == std::size(frames)) return static_cast<uint8_t*>(nullptr);
+        clock = 1000 + next * 2; // Deliberately cross a millisecond boundary between each pair of reads.
+        return frames[next++].data();
+    };
+    Sample out[3]{};
+    assert(queue.read(out, 3, poll, [&] { return clock; }) == 3);
+    assert(out[0].pressure == .35f && out[0].ageMs == 5);
+    assert(out[1].pressure == .45f && out[1].ageMs == 4);
+    assert(out[2].pressure == 0 && out[2].ageMs == 3);
+}
+
 } // namespace
 
 int main() {
@@ -390,5 +551,10 @@ int main() {
     coordinatesAndButtonlessPressure();
     topologyChange();
     keepNewestInOrder();
-    std::puts("DesktopTabletLinux: tool types, XI2 pressure, coordinates, hotplug and queue passed");
+    delayedRead();
+    serverClock();
+    delayedCalibration();
+    clockDomains();
+    singleTimeBasePerRead();
+    std::puts("DesktopTabletLinux: tool types, XI2 pressure, coordinates, hotplug, queue and clock passed");
 }

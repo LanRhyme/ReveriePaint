@@ -252,6 +252,81 @@ class DesktopTabletTest {
         assertNull(samples.match(30f, 25f, 1100L, 1100L))
     }
 
+    @Test fun stalledLinuxDragsRetainFreshPacketsAndRetireCoalescedMovesAtDoubleScale() {
+        // XI2 and AWT in the 200% scale replay. The 76 ms poll gap exceeds the age of each packet.
+        packet(153f, .24f, y = 355f, age = 54f)
+        packet(179f, .30f, 1, y = 362f, age = 32f)
+        packet(204f, .36f, 2, y = 369f, age = 13f)
+        samples.accept(3, 1076L)
+        assertEquals(.24f, samples.match(152f, 354f, 1022L, 1076L))
+        assertEquals(.36f, samples.match(204f, 368f, 1063L, 1076L))
+        assertNull(samples.match(178f, 362f, 1044L, 1076L))
+        packet(459f, .96f, y = 437f, age = 89f)
+        samples.accept(1, 1174L)
+        assertNull(samples.match(458f, 436f, 1085L, 1174L))
+        assertNull(samples.match(458f, 436f, 1174L, 1174L))
+    }
+
+    @Test fun theFirstTimedLiftCannotLeaveAnUntimedPenSampleForAMouseClick() {
+        packet(40f, .6f)
+        samples.accept(1, 1002L)
+        packet(40f, 0f, age = 2f)
+        samples.accept(1, 1012L)
+        assertNull(samples.match(40f, 25f, 1011L, 1012L))
+        assertNull(samples.match(40f, 25f, 1001L, 1012L))
+    }
+
+    @Test fun switchingToTimedReportsRetainsOnlyTheOrderedPartOfTheStroke() {
+        packet(40f, .2f)
+        samples.accept(1, 1002L)
+        packet(60f, .8f, age = 9f)
+        packet(60f, 0f, 1, age = 4f)
+        samples.accept(2, 1020L)
+        assertNull(samples.match(40f, 25f, 1003L, 1020L))
+        assertNull(samples.match(60f, 25f, 1016L, 1020L))
+        assertEquals(.8f, samples.match(60f, 25f, 1011L, 1020L))
+    }
+
+    @Test fun aConsumedUntimedPressStillRequiresAFenceForTheNextTimedContact() {
+        packet(40f, .2f)
+        samples.accept(1, 1002L)
+        assertEquals(.2f, samples.match(40f, 25f, 1002L, 1002L))
+        packet(40f, 0f, age = 3f)
+        packet(40f, .8f, 1, age = 0f)
+        samples.accept(2, 1012L)
+        assertNull(samples.match(40f, 25f, 1008L, 1012L))
+        assertEquals(.8f, samples.match(40f, 25f, 1012L, 1012L))
+    }
+
+    @Test fun expiringSamplesDuringAStallDoesNotLoseTheNextLiftBoundary() {
+        packet(40f, .2f, age = 0f)
+        samples.accept(1, 1000L)
+        assertEquals(.2f, samples.match(40f, 25f, 1000L, 1000L))
+        packet(40f, 0f, age = 4f)
+        packet(40f, .8f, 1, age = 0f)
+        samples.accept(2, 1080L)
+        assertNull(samples.match(40f, 25f, 1073L, 1080L))
+        assertEquals(.8f, samples.match(40f, 25f, 1080L, 1080L))
+    }
+
+    @Test fun aStalePacketBeforeAFreshLiftCannotMakeTheNextPressAvailableEarlier() {
+        packet(40f, .2f, age = 80f)
+        packet(40f, 0f, 1, age = 4f)
+        packet(40f, .8f, 2, age = 0f)
+        samples.accept(3, 1080L)
+        assertNull(samples.match(40f, 25f, 1073L, 1080L))
+        assertEquals(.8f, samples.match(40f, 25f, 1080L, 1080L))
+    }
+
+    @Test fun untimedPacketsFromASecondDeviceCannotStealAnEarlierTimedTap() {
+        packet(40f, .2f, age = 9f)
+        packet(40f, 0f, 1, age = 5f)
+        packet(40f, .8f, 2)
+        samples.accept(3, 1010L)
+        assertEquals(.2f, samples.match(40f, 25f, 1001L, 1010L))
+        assertEquals(.8f, samples.match(40f, 25f, 1010L, 1010L))
+    }
+
     @Test fun onlyAnOrderedNormalUpCanRetainAQuickTap() {
         for (age in listOf(-1f, 10f, 14f, 65f, Float.NaN, Float.POSITIVE_INFINITY)) {
             packet(30f, .5f, age = 10f)

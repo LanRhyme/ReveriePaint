@@ -4,8 +4,10 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <iterator>
+#include <sys/socket.h>
 #include <utility>
 
 namespace desktop::tablet {
@@ -18,6 +20,57 @@ constexpr uint16_t Changed = 1, Release = 5, Motion = 6, Hierarchy = 11;
 constexpr uint16_t ButtonClass = 1, ValuatorClass = 2;
 constexpr uint8_t Absolute = 1;
 constexpr uint32_t EmulatedPointer = 1u << 16;
+constexpr int packetLimit = 64; // One readTablet JNI batch.
+
+uint32_t monotonicMs() {
+    using namespace std::chrono;
+    return static_cast<uint32_t>(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
+}
+
+// A remote server's event clock need not share the local monotonic epoch.
+bool localServer(Xcb& xcb) {
+    using Descriptor = int (*)(xcb_connection_t*);
+    auto descriptor = reinterpret_cast<Descriptor>(dlsym(xcb.library, "xcb_get_file_descriptor"));
+    sockaddr_storage peer{};
+    socklen_t size = sizeof(peer);
+    return descriptor && !getpeername(descriptor(xcb.connection), reinterpret_cast<sockaddr*>(&peer), &size) &&
+        peer.ss_family == AF_UNIX;
+}
+
+// Verify the server clock before the first stroke, which may itself arrive in a delayed batch.
+// PropertyNotify carries the same server time as XI2. The window is private, never mapped,
+// and destroyed in the same request batch. AWT's window, properties and event queue are untouched.
+struct ClockProbe {
+    uint32_t window = 0, started = 0;
+    static constexpr uint32_t Name = 39, String = 31; // Predefined WM_NAME and STRING atoms.
+
+    void send(Xcb& xcb, uint32_t parent) {
+        auto generate = reinterpret_cast<decltype(&xcb_generate_id)>(dlsym(xcb.library, "xcb_generate_id"));
+        auto create = reinterpret_cast<decltype(&xcb_create_window)>(dlsym(xcb.library, "xcb_create_window"));
+        auto change = reinterpret_cast<decltype(&xcb_change_property)>(dlsym(xcb.library, "xcb_change_property"));
+        auto destroy = reinterpret_cast<decltype(&xcb_destroy_window)>(dlsym(xcb.library, "xcb_destroy_window"));
+        if (!generate || !create || !change || !destroy) return;
+        auto* c = xcb.connection;
+        const auto id = generate(c);
+        if (!id || id == UINT32_MAX) return;
+        window = id;
+        constexpr uint32_t eventMask = 1u << 11, propertyChange = 1u << 22;
+        constexpr uint16_t inputOnly = 2;
+        started = monotonicMs();
+        create(c, 0, id, parent, 0, 0, 1, 1, 0, inputOnly, 0, eventMask, &propertyChange);
+        change(c, 0, id, Name, String, 8, 0, nullptr);
+        destroy(c, id);
+    }
+
+    // Called after the existing geometry round trip, before subscribing to any input.
+    bool matches(const uint8_t* event, uint32_t now) const {
+        constexpr uint8_t propertyNotify = 28;
+        if (!window || !event || *event != propertyNotify || unpack<uint32_t>(event + 4) != window ||
+            unpack<uint32_t>(event + 8) != Name) return false;
+        const uint32_t elapsed = now - started;
+        return elapsed <= 64 && now - unpack<uint32_t>(event + 12) <= elapsed;
+    }
+};
 
 struct Coordinate {
     uint16_t axis = 0;
@@ -37,6 +90,29 @@ struct Pen {
     Coordinate x{}, y{};
     bool buttonless = false;
     double previous = 0;
+    bool aligned = false;
+    uint32_t lastTick = 0;
+
+    void timestamp(Sample& sample, uint32_t tick, uint32_t now, uint32_t interval, bool verified) {
+        const uint32_t age = now - tick; // XI2 time wraps through zero every 2^32 ms.
+        if (!aligned && !verified) {
+            // A regular poll can still establish the epoch if the optional probe failed.
+            // Never estimate an offset from a delayed batch: it would refresh expired pressure.
+            // Local XI2 frequently takes 2–4 ms to reach an AWT poll under load. Keep that
+            // latency in the reported age, including for the observation that aligns us.
+            if (interval > 64 || age > interval || age > 4) return;
+        }
+        if (age > INT32_MAX || (aligned && age > now - lastTick)) {
+            // A future or backwards stamp invalidates the pending contact, not just this point.
+            aligned = false;
+            pressure = 0;
+            sample = {};
+            return;
+        }
+        aligned = true;
+        lastTick = tick;
+        sample.ageMs = static_cast<int>(age); // TabletSamples applies the same expiry as on Windows.
+    }
 };
 
 enum class Tool : uint8_t { Unknown, Pen, NonPen };
@@ -223,15 +299,19 @@ struct PacketQueue {
     uint8_t opcode;
     std::vector<Pen> pens;
     bool changed = false;
+    bool local = false;
+    uint32_t lastPoll = 0;
+    bool verified = false;
 
-    bool parse(const uint8_t* bytes, Sample& sample) {
+    bool parse(const uint8_t* bytes, Sample& sample, uint32_t now = 0) {
         if (bytes[0] != GenericEvent || bytes[1] != opcode) return false;
         const auto type = unpack<uint16_t>(bytes + 8);
         if (type == Hierarchy || type == Changed) {
             changed = true;
-            // Retire samples from a removed pen before its numeric ID can be reused.
+            // A timed lift can leave pre-lift points in the AWT queue even when pressure is zero.
+            // Retire them before a removed pen's numeric ID can be reused.
             sample = {};
-            return std::any_of(pens.begin(), pens.end(), [](const Pen& p) { return p.pressure > 0; });
+            return !pens.empty();
         }
         // XCB inserts full_sequence after the first 32 bytes of each XGE event.
         const size_t length = 36 + size_t(unpack<uint32_t>(bytes + 4)) * 4;
@@ -241,26 +321,41 @@ struct PacketQueue {
             (type != Motion && type != Release)) return false;
         for (auto& pen : pens) {
             if (event.sourceid == pen.id && event.deviceid == pen.id) {
-                return decode(pen, event, bytes + sizeof(event), length - sizeof(event), sample);
+                if (!decode(pen, event, bytes + sizeof(event), length - sizeof(event), sample)) return false;
+                if (local) pen.timestamp(sample, event.time, now, now - lastPoll, verified);
+                return true;
             }
         }
         return false;
     }
 
     // The supplied event stays valid until the next poll.
-    template<class Poll>
-    int read(Sample* out, int capacity, Poll poll) {
+    template<class Poll, class Clock = uint32_t (*)()>
+    int read(Sample* out, int capacity, Poll poll, Clock clock = monotonicMs) {
         if (!out || capacity <= 0) return 0;
+        capacity = std::min(capacity, packetLimit);
+        uint32_t captured[packetLimit];
         int count = 0, next = 0;
         // Bound a single poll on the EDT even if the server never stops sending motion.
         for (int i = 0; i < 1024 && !changed; ++i) {
             const auto* event = poll();
             if (!event) break;
             Sample sample{};
-            if (!parse(event, sample)) continue;
+            const uint32_t now = local ? clock() : 0;
+            if (!parse(event, sample, now)) continue;
+            if (sample.ageMs >= 0) captured[next] = now - sample.ageMs;
             out[next] = sample;
             if (++next == capacity) next = 0;
             if (count < capacity) ++count;
+        }
+        if (local) {
+            // Kotlin subtracts every age from one poll time. Use one reference here too:
+            // a slow read must not reverse the order of closely spaced pressure and lift.
+            lastPoll = clock();
+            for (int i = 0; i < count; ++i) {
+                if (out[i].ageMs < 0) continue;
+                out[i].ageMs = static_cast<int>(std::min<uint32_t>(lastPoll - captured[i], INT32_MAX));
+            }
         }
         if (count == capacity && next) std::rotate(out, out + next, out + count);
         return count;
@@ -365,9 +460,17 @@ public:
     bool start() {
         if (!xcb.initialize(packets.window, 0, packets.opcode)) return false;
         auto* c = xcb.connection;
+        ClockProbe clock;
+        packets.local = localServer(xcb);
+        if (packets.local) clock.send(xcb, packets.window);
         auto geometry = owned(xcb.get_geometry_reply(c, xcb.get_geometry(c, packets.window), nullptr));
+        if (clock.window) {
+            auto event = owned(xcb.poll_for_event(c));
+            packets.verified = clock.matches(reinterpret_cast<const uint8_t*>(event.get()), monotonicMs());
+        }
         if (!geometry || !xcb.select(packets.window, {{{0, 1}, 1u << Hierarchy}})) return false;
         root = geometry->root;
+        packets.lastPoll = monotonicMs();
         return refresh();
     }
 
