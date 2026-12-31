@@ -233,9 +233,15 @@ public:
         m_close = pointer::resolve<decltype(m_close)>(m_driver, "WTClose");
         if (!info || !create || !get || !queueSize || !m_packets || !m_close) return false;
 
-        LogContext config{};
-        if (info(defaultSystemContext, 0, nullptr) != sizeof(config) ||
-            info(defaultSystemContext, 0, &config) != sizeof(config) || !validMapping(config)) return false;
+        // Some tablet drivers (ex. VEIKK) write even when the output is null. Never ask for the size first.
+        struct {
+            LogContext data;
+            char spare[340];
+        } contextAnswer {};
+
+        if (info(defaultSystemContext, 0, &contextAnswer) != sizeof(LogContext)) return false;
+        LogContext config = contextAnswer.data;
+        if (!validMapping(config)) return false;
 
         // Leave the system cursor, tablet input area, acceleration and button mappings alone.
         // Request a private absolute packet stream in the tablet's native bottom-up coordinates.
@@ -258,9 +264,13 @@ public:
             if ((actual.pktData & packetTime) && actual.device != config.device &&
                 !supportsTime(info, actual.device)) return false;
             const UINT category = devices + actual.device;
-            if (info(category, normalPressure, nullptr) != sizeof(Axis) ||
-                info(category, normalPressure, &m_pressure) != sizeof(Axis) ||
-                !validPressureAxis(m_pressure)) return false;
+            struct {
+                Axis data;
+                char spare[496];
+            } axisAnswer {};
+            if (info(category, normalPressure, &axisAnswer) != sizeof(Axis)) return false;
+            m_pressure = axisAnswer.data;
+            if (!validPressureAxis(m_pressure)) return false;
             m_queueSize = queueSize(m_context);
             m_map = actual;
             m_clock = PacketClock(opened);
