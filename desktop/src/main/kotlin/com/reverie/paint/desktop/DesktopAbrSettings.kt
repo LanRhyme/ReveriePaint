@@ -9,6 +9,7 @@ import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.model.isBrushTipAsset
 import com.reverie.paint.studio.PresetDynamics
 import com.reverie.paint.studio.PresetField
+import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.StudioPresetSettings
 import com.reverie.paint.studio.findBrushBlendEntry
@@ -25,7 +26,9 @@ internal data class DesktopAbrSettings(val settings: StudioPresetSettings, val a
 /** The caller resolves sampledData by UUID and passes only the registered runtime basename.
  * No live preset is loaded here. Keep these settings as the reset point for the imported copy.
  */
-internal fun abrSettings(info: AbrPresetInfo, tip: String? = null): DesktopAbrSettings? {
+internal fun abrSettings(
+    info: AbrPresetInfo, tip: String? = null, surface: RasterSurface? = null,
+): DesktopAbrSettings? {
     if (!info.supportedAbrBrush()) return null
     if (info.isComputed && tip != null || !info.isComputed && (tip == null || !isBrushTipAsset(tip))) return null
     val id = BrushCompositeIds.canonical(info.compositeOp)
@@ -52,9 +55,10 @@ internal fun abrSettings(info: AbrPresetInfo, tip: String? = null): DesktopAbrSe
         this[PresetField.Composite] = composite
         this[PresetField.TipRatio] = ratio.toFloat()
         if (info.isComputed) {
-            val solid = info.texture != null && info.dualBrush == null
+            val solid = info.texture != null && surface?.texture != true && surface?.masking != true
             this[PresetField.TipFade] = if (solid) 1f else info.hardness.toFloat()
         }
+        if (surface != null) applyAbrSurface(surface)
         option(response("Size", info.pressureSize, info.minDiameterRatio.coerceAtMost(.95)))
         option(response("Opacity", opacityPressure, opacityMinimum, info.opacityJitter))
         option(response("Flow", info.pressureFlow, info.flowMin, info.flowJitter))

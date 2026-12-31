@@ -689,12 +689,22 @@ class StudioState(internal val rasterLimits: RasterLimits? = null) {
     var kritaAvailable by mutableStateOf(false)
     var autoTip by mutableStateOf(KritaTip())
     var rasterSurface by mutableStateOf(RasterSurface())
+    /** Resolve on use so a temporarily missing PNG survives a library save and can be restored. */
+    val brushRasterSurface get() = stamps.current?.preset?.surface?.withAvailableAssets(
+        presets.patterns, presets.maskTips, presets.customPatterns.keys, presets.customMaskTips.keys,
+    ) ?: rasterSurface
     val eraser = StudioEraser()
     val eraserActive get() = tool == StudioTool.Eraser
     var activeRasterSurface: RasterSurface
-        get() = if (eraserActive) eraser.surface else rasterSurface
+        get() = if (eraserActive) eraser.surface else brushRasterSurface
         set(value) {
-            if (eraserActive) eraser.surface = value else rasterSurface = value
+            if (eraserActive) {
+                eraser.surface = value
+                return
+            }
+            val stamp = stamps.current
+            if (stamp?.preset == null) rasterSurface = value
+            else stamps.editPreset(stamp.id) { it.copy(surface = value) }
         }
     val brushTips get() = if (kritaAvailable) BrushTip.entries else portableBrushes
     var liquify by mutableStateOf(LiquifyOptions())

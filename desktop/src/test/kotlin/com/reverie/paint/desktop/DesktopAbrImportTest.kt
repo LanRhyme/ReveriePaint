@@ -21,7 +21,8 @@ import kotlin.test.*
 
 class DesktopAbrImportTest {
     private val root = Files.createTempDirectory("abr-import-").toFile()
-    private val store = DesktopBrushAssetStore(root, "brushes", false) { null }
+    private val assets = DesktopBrushAssets(root)
+    private val store = assets.tips
     private val nib = Tip("a", 3, byteArrayOf(0, 127, -1))
 
     @AfterTest fun close() {
@@ -99,7 +100,7 @@ class DesktopAbrImportTest {
             sampled("First", "b"), computed(), sampled("Second", "a"), sampled("Alias", "c"), unsupported(),
             tips = listOf(nib, ignored, nib.copy(id = "c"), vertical),
         ))
-        val transfer = readAbrBrushes(file, 4, store)
+        val transfer = readAbrBrushes(file, 4, assets)
         assertEquals(1, transfer.skipped)
         assertEquals(listOf("First", "Slanted Ink", "Second", "Alias"), transfer.brushes.map { it.copy.name })
         val settings = transfer.brushes.map {
@@ -137,7 +138,7 @@ class DesktopAbrImportTest {
         val stamps = readAbrStamps(listOf(file), existing)
         assertEquals(1, stamps.skipped)
         assertEquals("Slanted Ink", stamps.batch.entries.single().name)
-        val transfer = readAbrBrushes(file, 1, store)
+        val transfer = readAbrBrushes(file, 1, assets)
         assertEquals(1, transfer.skipped)
         assertTrue(transfer.tips.isEmpty())
         assertTrue(assertNotNull(transfer.brushes.single().settings).preset.dynamics.brushResources().isEmpty())
@@ -155,7 +156,7 @@ class DesktopAbrImportTest {
         val first = readAbrStamps(listOf(pens, ink), emptyList()).batch
         assertEquals(names, first.entries.map { it.name })
         assertEquals(names, listOf(pens, ink).flatMap { file ->
-            readAbrBrushes(file, 2, store).brushes.map { it.copy.name }
+            readAbrBrushes(file, 2, assets).brushes.map { it.copy.name }
         })
 
         val writer = DesktopStampStore(root)
@@ -178,7 +179,7 @@ class DesktopAbrImportTest {
         val file = pack(modern(sampled("", "a"), sampled("2", "a"), tips = listOf(nib)), "2026.abr")
         val names = listOf("2026 1", "2026_2")
         assertEquals(names, readAbrStamps(listOf(file), emptyList()).batch.entries.map { it.name })
-        assertEquals(names, readAbrBrushes(file, 2, store).brushes.map { it.copy.name })
+        assertEquals(names, readAbrBrushes(file, 2, assets).brushes.map { it.copy.name })
     }
 
     @Test fun legacyNamesAndSpacingSurviveBothImportPaths() {
@@ -191,7 +192,7 @@ class DesktopAbrImportTest {
             assertEquals(.42f, stamp.spacing)
             assertEquals(3f, assertNotNull(stamp.preset).diameter)
             assertContentEquals(nib.pixels, stamps.masks.getValue(stamp.id))
-            val brush = readAbrBrushes(file, 1, store).brushes.single()
+            val brush = readAbrBrushes(file, 1, assets).brushes.single()
             assertEquals(name, brush.copy.name)
             val settings = assertNotNull(brush.settings)
             assertEquals(.42f, settings.preset.spacing)
@@ -210,7 +211,7 @@ class DesktopAbrImportTest {
         assertEquals(count, full.masks.size)
         rejected(FileError.LIMIT) { readAbrStamps(listOf(file), listOf("Existing")) }
         rejected(FileError.LIMIT) { readAbrStamps(listOf(extra, file), emptyList()) }
-        rejected(FileError.LIMIT) { readAbrBrushes(file, count - 1, store) }
+        rejected(FileError.LIMIT) { readAbrBrushes(file, count - 1, assets) }
         assertEquals(setOf(file, extra), root.listFiles()?.toSet())
     }
 
@@ -218,12 +219,12 @@ class DesktopAbrImportTest {
         val empty = Tip("empty", 2, ByteArray(4))
         val file = pack(modern(computed(), tips = listOf(empty)))
         assertEquals("Slanted Ink", readAbrStamps(listOf(file), emptyList()).batch.entries.single().name)
-        assertTrue(readAbrBrushes(file, 1, store).tips.isEmpty())
+        assertTrue(readAbrBrushes(file, 1, assets).tips.isEmpty())
         val broken = pack(modern(
             sampled("First", "a"), sampled("Blank", "empty"), tips = listOf(nib, empty),
         ))
         rejected(FileError.FEATURES) { readAbrStamps(listOf(broken), emptyList()) }
-        rejected(FileError.FEATURES) { readAbrBrushes(broken, 2, store) }
+        rejected(FileError.FEATURES) { readAbrBrushes(broken, 2, assets) }
         assertEquals(listOf(broken), root.listFiles()?.toList())
     }
 
@@ -241,7 +242,7 @@ class DesktopAbrImportTest {
         assertEquals(listOf(.05f, 2f), stamps.map { it.spacing })
         assertEquals(listOf(-90f, 135f), stamps.map { it.angle })
         assertEquals(512f, assertNotNull(stamps.first().preset).diameter)
-        val transfer = readAbrBrushes(file, 2, store)
+        val transfer = readAbrBrushes(file, 2, assets)
         assertEquals(expected, transfer.brushes.map { it.copy.name })
         assertEquals(2, transfer.approximate)
         val settings = transfer.brushes.map { assertNotNull(it.settings) }
@@ -260,11 +261,11 @@ class DesktopAbrImportTest {
         )) {
             val broken = pack(bad)
             rejected(FileError.DAMAGED) { readAbrStamps(listOf(good, broken), emptyList()) }
-            rejected(FileError.DAMAGED) { readAbrBrushes(broken, 8, store) }
+            rejected(FileError.DAMAGED) { readAbrBrushes(broken, 8, assets) }
         }
         val unusable = pack(modern(unsupported(), tips = listOf(nib)))
         rejected(FileError.FEATURES) { readAbrStamps(listOf(unusable), emptyList()) }
-        rejected(FileError.FEATURES) { readAbrBrushes(unusable, 1, store) }
+        rejected(FileError.FEATURES) { readAbrBrushes(unusable, 1, assets) }
         assertEquals(setOf(good, unusable), root.listFiles()?.toSet())
     }
 }

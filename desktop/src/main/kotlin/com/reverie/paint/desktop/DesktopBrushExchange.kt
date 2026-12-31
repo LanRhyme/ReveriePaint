@@ -150,7 +150,7 @@ internal class DesktopBrushExchange(
         val extension = file.extension.lowercase()
         if (extension == "abr") {
             supported(ABR_FACTORY_PRESET in factory)
-            return@fileIO readAbrBrushes(file, capacity, assets.tips)
+            return@fileIO readAbrBrushes(file, capacity, assets)
         }
         if (file.length() > MAX_FILE) fail(FileError.LIMIT)
         val content = when (extension) {

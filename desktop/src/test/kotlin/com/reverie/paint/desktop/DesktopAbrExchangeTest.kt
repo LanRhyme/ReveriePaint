@@ -30,6 +30,27 @@ class DesktopAbrExchangeTest {
         root.deleteRecursively()
     }
 
+    @Test fun materialAssetsRemainEditableWhenTheReceivingLibraryHasNoOriginalAbr() {
+        abr.writeBytes(DesktopAbrFixture.woven())
+        val sender = exchange(local)
+        val source = sender.read(abr, 3)
+        val tip = source.tips.keys.single()
+        val paper = source.patterns.keys.single()
+        val preset = assertNotNull(source.brushes.last().settings).preset.dynamics
+        assertEquals(true, preset.masking)
+        assertEquals(listOf("brushes/$tip", "patterns/$paper"), preset.brushResources())
+        for (field in listOf("MaskSpacing=0.03", "MaskAngle=315.0", "TextureMinimum=0.08", "TextureSoft=1")) {
+            assertContains(preset.encoded, "@$field")
+        }
+        sender.write(file, BrushBundleDetails("Paper"), source)
+        val restored = exchange(remote).read(file, 3)
+        assertEquals(source.tips, restored.tips)
+        assertEquals(source.patterns, restored.patterns)
+        assertEquals(source.brushes.map { it.settings }, restored.brushes.map { it.importedDefaults })
+        assertContentEquals(local.patterns.archive(paper), remote.patterns.archive(paper))
+        assertContentEquals(local.tips.archive(tip), remote.tips.archive(tip))
+    }
+
     @Test fun changingTipAndDiameterKeepsTheOriginalTipAvailableForResetAfterRoundTrip() {
         val sender = exchange(local)
         val pack = sender.read(abr, 3)

@@ -142,13 +142,16 @@ internal fun StudioState.brushAssetReceiver(
     val preset = activePreset?.filename
     if (preset == null && !canEditRasterSurface) return null
     val originalTool = tool
+    val originalStamp = stamps.selectedId
     return { assets ->
         if (assets.isNotEmpty()) {
             val entries = assets.associate { it.filename to it.label }
             if (pattern) presets.customPatterns = presets.customPatterns + entries
             else presets.customMaskTips = presets.customMaskTips + entries
         }
-        if (tool == originalTool && activePreset?.filename == preset && (preset != null || canEditRasterSurface)) {
+        if (tool == originalTool && activePreset?.filename == preset && stamps.selectedId == originalStamp &&
+            (preset != null || canEditRasterSurface)
+        ) {
             selected(assets.firstOrNull()?.filename)
         }
     }
@@ -1178,16 +1181,21 @@ internal class DesktopController(
         val formats = if (presets) listOf("abr") else stampExtensions
         val unsupported = if (presets) Res.string.abr_unavailable else Res.string.tip_format_error
         fun read(files: List<File>): (() -> Unit)? {
-            val abr = if (presets) readAbrStamps(files, existing.map { it.name }) else null
-            val batch = abr?.batch ?: StampImport.read(files, StudioStamps.MAX_STAMPS - existing.size) ?: return null
+            if (presets) {
+                val abr = readAbrStamps(files, existing.map { it.name })
+                val publish = abr.commit(prefs.brushAssets, prefs.stampStore, existing)
+                val count = abr.batch.entries.size
+                return {
+                    publish(state)
+                    state.chooseStamp(state.stamps.selectedId)
+                    modal = Modal.BrushReport(count, count, abr.skipped, portable = true)
+                }
+            }
+            val batch = StampImport.read(files, StudioStamps.MAX_STAMPS - existing.size) ?: return null
             val publish = prefs.stampStore.commitImport(existing, batch) ?: return null
             return {
                 publish(state.stamps)
                 state.chooseStamp(state.stamps.selectedId)
-                if (abr != null) {
-                    val size = batch.entries.size
-                    modal = Modal.BrushReport(size, size, abr.skipped, portable = true)
-                }
             }
         }
         fun complete(publish: (() -> Unit)?) {

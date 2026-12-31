@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.reverie.paint.model.brushTextureModes
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoTextButton
@@ -37,10 +38,22 @@ data class RasterSurface(
 ) {
     val blendCode: Int get() = maskBlendIds.indexOf(blend).coerceAtLeast(0)
 
+    internal val valid: Boolean get() =
+        (if (pattern.isEmpty()) !texture else PresetField.Pattern.accepts(pattern)) &&
+            (maskTip.isEmpty() || maskTip != "auto" && PresetField.MaskTip.accepts(maskTip)) &&
+            scale in .2f..4f && strength in 0f..1f && brightness in -1f..1f && contrast in 0f..2f &&
+            shape in 0..1 && ratio in .1f..3f && spacing in .02f..1.5f && angle in 0f..360f &&
+            blend in maskBlendIds && scatter in 0f..1f && fade in 0f..1f &&
+            (textureMinimum == -1f || textureMinimum in 0f..1f) && textureMode in brushTextureModes.indices
+
     /** A missing bitmap must not silently become an enabled, generated mask. */
-    fun withAvailableAssets(patterns: Set<String>, tips: Set<String>): RasterSurface {
-        val validPattern = pattern.isNotBlank() && pattern in patterns
-        val validTip = maskTip.isEmpty() || maskTip in tips
+    fun withAvailableAssets(
+        patterns: Collection<String>, tips: Collection<String>,
+        customPatterns: Set<String> = emptySet(), customTips: Set<String> = emptySet(),
+    ): RasterSurface {
+        val validPattern = pattern.isNotBlank() && (pattern in customPatterns || pattern in patterns)
+        val validTip = maskTip.isEmpty() || maskTip in customTips || maskTip in tips
+        if (validTip && (validPattern || pattern.isEmpty() && !texture)) return this
         return copy(
             texture = texture && validPattern, pattern = if (validPattern) pattern else "",
             masking = masking && validTip, maskTip = if (validTip) maskTip else "",
@@ -59,8 +72,10 @@ data class RasterSurface(
         textureMinimum = from.textureMinimum, textureMode = from.textureMode, textureSoft = from.textureSoft,
     )
 
-    private companion object {
-        val defaults = RasterSurface()
+    companion object {
+        private val defaults = RasterSurface()
+
+        fun maskBlendOrDefault(name: String) = name.takeIf { it in maskBlendIds } ?: defaults.blend
     }
 }
 
@@ -72,9 +87,10 @@ val StudioState.canEditRasterSurface
 internal fun StudioRasterSurface(state: StudioState, tab: StudioTab) {
     val surface = state.activeRasterSurface
     val tool = state.brushEditorTool
+    val stamp = state.stamps.selectedId
     // File selection and numeric input can complete after other controls have changed.
     fun edit(change: RasterSurface.() -> RasterSurface) {
-        if (state.brushEditorTool == tool && state.canEditRasterSurface) {
+        if (state.brushEditorTool == tool && state.canEditRasterSurface && state.stamps.selectedId == stamp) {
             state.activeRasterSurface = state.activeRasterSurface.change()
         }
     }

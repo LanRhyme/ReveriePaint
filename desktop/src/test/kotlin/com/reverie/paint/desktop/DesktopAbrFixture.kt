@@ -73,7 +73,47 @@ internal object DesktopAbrFixture {
 
     fun unsupported() = obj("brushPreset", "Brsh" to obj("computedBrush"), "toolOptions" to obj("MixB"))
 
-    fun modern(vararg brushes: ByteArray, tips: List<Tip> = emptyList()) = bytes {
+    fun material(
+        secondary: String? = "weft", texture: String = "paper", controls: Boolean = false,
+        name: String = "Woven", diameter: Int = 32,
+    ): ByteArray {
+        val tip = mutableListOf("Dmtr" to number(diameter / 2), "Spcn" to number(3))
+        if (secondary != null) tip += "sampledData" to text(secondary)
+        if (controls) tip += listOf("flipX" to on, "Angl" to number(-45))
+        val shape = if (secondary == null) "computedBrush" else "sampledBrush"
+        val dual = mutableListOf("useDualBrush" to on, "Brsh" to obj(shape, *tip.toTypedArray()))
+        val grain = mutableListOf(
+            "useTexture" to on, "Txtr" to obj("Ptrn", "Nm  " to text("Paper"), "Idnt" to text(texture)),
+            "textureDepth" to number(100),
+        )
+        if (controls) {
+            dual += listOf(
+                "BlnM" to text("CBrn"), "useScatter" to on, "scatterDynamics" to dynamic(0, 0, 38),
+            )
+            grain += listOf(
+                "InvT" to on, "textureBlendMode" to text("Sbtr"), "textureScale" to number(125),
+                "textureBrightness" to number(51), "textureContrast" to number(-50),
+                "textureDepthDynamics" to dynamic(2, 0, 0), "minimumDepth" to number(45),
+            )
+        }
+        return obj(
+            "brushPreset", "Nm  " to text(name),
+            "Brsh" to obj("computedBrush", "Dmtr" to number(diameter), "Hrdn" to number(100)),
+            "dualBrush" to obj("dual", *dual.toTypedArray()), "texture" to obj("texture", *grain.toTypedArray()),
+        )
+    }
+
+    val split = Tip("weft", 16, ByteArray(256) { if (it % 16 < 8) -1 else 0 })
+    val paper = Tip("paper", 8, ByteArray(64) { byteArrayOf(0, 127, -1, -1)[it / 8 % 4] })
+
+    fun woven() = modern(
+        material(), material(secondary = null, name = "Round fabric"), material(controls = true, name = "Grain"),
+        tips = listOf(split), patterns = listOf(paper),
+    )
+
+    fun modern(
+        vararg brushes: ByteArray, tips: List<Tip> = emptyList(), patterns: List<Tip> = emptyList(),
+    ) = bytes {
         writeShort(10)
         writeShort(2)
         val entries = bytes {
@@ -92,6 +132,34 @@ internal object DesktopAbrFixture {
                     writeBytes(tip.id)
                     write(ByteArray(300 - tip.id.length))
                     mask(tip)
+                }
+                writeInt(record.size)
+                write(record)
+                repeat((4 - record.size % 4) % 4) { writeByte(0) }
+            }
+        })
+        if (patterns.isNotEmpty()) section("patt", bytes {
+            for (pattern in patterns) {
+                val record = bytes {
+                    val height = pattern.pixels.size / pattern.width
+                    writeInt(1)
+                    writeInt(1)
+                    writeShort(height)
+                    writeShort(pattern.width)
+                    unicode("Paper")
+                    writeByte(pattern.id.length)
+                    writeBytes(pattern.id)
+                    val channel = bytes { writeInt(8); mask(pattern) }
+                    writeInt(3)
+                    writeInt(28 + channel.size)
+                    writeInt(0)
+                    writeInt(0)
+                    writeInt(height)
+                    writeInt(pattern.width)
+                    writeInt(1)
+                    writeInt(1)
+                    writeInt(channel.size)
+                    write(channel)
                 }
                 writeInt(record.size)
                 write(record)

@@ -5,7 +5,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.reverie.paint.desktop.core.DesktopNativeLibrary
 import com.reverie.paint.desktop.files.*
-import com.reverie.paint.studio.BrushTransfer
 import com.reverie.paint.document.AbrSampleReader
 import com.reverie.paint.model.BrushPipe
 import com.reverie.paint.model.IMPORT_PATTERN_EDGE
@@ -208,7 +207,7 @@ internal class DesktopBrushAssetStore(
         fun install(label: String) = publish(listOf(PendingImage(label, extension, bytes))).single()
     }
 
-    private val prefix get() = if (pattern) "rp_p_" else "rp_b_"
+    private val prefix get() = prefix(pattern)
 
     private fun checkedPipe(bytes: ByteArray): BrushPipe {
         if (bytes.size > MAX_BRUSH_PIPE_BYTES) fail(FileError.LIMIT)
@@ -225,42 +224,52 @@ internal class DesktopBrushAssetStore(
         return checkedPipe(stream.use { it.readNBytes(MAX_BRUSH_PIPE_BYTES + 1) })
     }
 
-    /** Map by ABR UUID before deduplication. Two samples may share one content-addressed resource. */
-    fun installPresetTips(tips: Map<String, ImportedTip>, build: (Map<String, String>) -> BrushTransfer): BrushTransfer {
-        check(!pattern)
-        if (tips.isEmpty()) return build(emptyMap())
-        if (tips.size > AbrSampleReader.MAX_TIPS) fail(FileError.LIMIT)
-        var retained = 0L
-        val pending = tips.mapValues { (_, tip) ->
-            val bytes = normalizedTip(tip)
-            retained += bytes.size
-            if (retained > MAX_BATCH_BYTES) fail(FileError.LIMIT)
-            PendingImage(tip.name, "png", bytes)
-        }
-        val transfer = build(pending.mapValues { (_, image) -> prefix + hash(image.bytes) + ".png" })
-        val installed = publish(pending.values.toList())
-        return transfer.copy(tips = installed.associate { it.filename to it.label })
-    }
+    /** Compute the final names before publishing. A UUID belongs only to the ABR currently being
+     * read, whereas two packs can safely share a PNG with identical content.
+     */
+    class PresetImages {
+        private val tips = linkedMapOf<String, PendingImage>()
+        private val patterns = linkedMapOf<String, PendingImage>()
+        private var retained = 0L
 
-    private fun normalizedTip(tip: ImportedTip): ByteArray {
-        // Black with straight alpha keeps fully opaque samples at full coverage.
-        val image = BufferedImage(tip.width, tip.height, BufferedImage.TYPE_INT_ARGB)
-        val row = IntArray(tip.width)
-        for (y in 0 until tip.height) {
-            for (x in row.indices) row[x] = tip.mask[y * tip.width + x].toInt() shl 24
-            image.setRGB(0, y, tip.width, 1, row, 0, tip.width)
-        }
-        return normalize(image)
-    }
+        fun tip(tip: ImportedTip) = add(false, tip.name, normalizedTip(tip))
 
-    private fun normalize(image: BufferedImage): ByteArray {
-        val argb = image.brushArgb()
-        return ByteArrayOutputStream().also { writePng(it, argb) }.toByteArray()
+        fun pattern(label: String, image: BufferedImage) = add(true, label, normalize(image))
+
+        private fun add(pattern: Boolean, label: String, bytes: ByteArray): String {
+            val images = if (pattern) patterns else tips
+            val digest = hash(bytes)
+            if (digest !in images) {
+                retained += bytes.size
+                if (images.size >= AbrSampleReader.MAX_TIPS || retained > MAX_BATCH_BYTES) fail(FileError.LIMIT)
+                images[digest] = PendingImage(label, "png", bytes)
+            }
+            return prefix(pattern) + digest + ".png"
+        }
+
+        /** Commit in the order tips, textures, library. A late conflict rolls back just this batch. */
+        fun install(
+            assets: DesktopBrushAssets,
+            commit: (tips: Map<String, String>, patterns: Map<String, String>) -> Unit,
+        ) {
+            assets.tips.publish(tips.values.toList()) { installedTips ->
+                assets.patterns.publish(patterns.values.toList()) { installedPatterns ->
+                    commit(
+                        installedTips.associate { it.filename to it.label },
+                        installedPatterns.associate { it.filename to it.label },
+                    )
+                }
+            }
+        }
     }
 
     private data class PendingImage(val label: String, val extension: String, val bytes: ByteArray)
 
-    private fun publish(images: List<PendingImage>): List<ImportedBrushAsset> {
+    private fun publish(
+        images: List<PendingImage>,
+        commit: (List<ImportedBrushAsset>) -> Unit = {},
+    ): List<ImportedBrushAsset> {
+        if (images.isEmpty()) return emptyList<ImportedBrushAsset>().also(commit)
         val target = runtime()
         val unique = linkedMapOf<String, PendingImage>()
         for (image in images) {
@@ -291,6 +300,7 @@ internal class DesktopBrushAssetStore(
                         }
                         selected += ImportedBrushAsset(name, chosen)
                     }
+                    commit(selected)
                 } catch (failure: Exception) {
                     // Only undo our own new files. Never delete an existing asset or a later replacement.
                     for (version in created.asReversed()) {
@@ -402,11 +412,30 @@ internal class DesktopBrushAssetStore(
         }
     }
 
-    private fun hash(bytes: ByteArray) = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
-
     private fun String.removeSuffixIfSurrogate() = if (lastOrNull()?.isHighSurrogate() == true) dropLast(1) else this
 
     companion object {
+        private fun prefix(pattern: Boolean) = if (pattern) "rp_p_" else "rp_b_"
+
+        private fun hash(bytes: ByteArray) =
+            HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
+
+        private fun normalizedTip(tip: ImportedTip): ByteArray {
+            // Black with straight alpha keeps fully opaque samples at full coverage.
+            val image = BufferedImage(tip.width, tip.height, BufferedImage.TYPE_INT_ARGB)
+            val row = IntArray(tip.width)
+            for (y in 0 until tip.height) {
+                for (x in row.indices) row[x] = tip.mask[y * tip.width + x].toInt() shl 24
+                image.setRGB(0, y, tip.width, 1, row, 0, tip.width)
+            }
+            return normalize(image)
+        }
+
+        private fun normalize(image: BufferedImage): ByteArray {
+            val argb = image.brushArgb()
+            return ByteArrayOutputStream().also { writePng(it, argb) }.toByteArray()
+        }
+
         private const val MAX_BATCH_BYTES = 64L * 1024 * 1024
         private const val MAX_PAT_BYTES = 4096 * 4096 * 4 + 65536
         private const val MAX_PNG_BYTES = IMPORT_PATTERN_EDGE * IMPORT_PATTERN_EDGE * 5

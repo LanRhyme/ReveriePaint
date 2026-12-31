@@ -35,9 +35,12 @@ data class StampPreset(
     val opacityMinimum: Float,
     val flowMinimum: Float,
     val variation: StampVariation = StampVariation.None,
+    /** Existing libraries inherit the shared surface until a per-brush surface is imported or edited. */
+    val surface: RasterSurface? = null,
 ) {
     val valid: Boolean get() = diameter in 1f..512f && opacity in 0f..1f && flow in 0f..1f &&
-        sizeMinimum in 0f..1f && opacityMinimum in 0f..1f && flowMinimum in 0f..1f && variation.valid
+        sizeMinimum in 0f..1f && opacityMinimum in 0f..1f && flowMinimum in 0f..1f && variation.valid &&
+        surface?.valid != false
 }
 
 /** The host owns the full mask. The small preview is an unrotated coverage map in the alpha channel. */

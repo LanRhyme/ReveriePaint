@@ -134,6 +134,50 @@ class StudioStampsTest {
         assertEquals(listOf(tip, second), stamps.items)
     }
 
+    @Test fun stampSurfacesFollowThePresetWhileOlderStampsAndTheEraserKeepIndependentDefaults() {
+        val state = StudioState()
+        val old = StampPreset(24f, .5f, .75f, .13f, .35f, .1f)
+        val texture = RasterSurface(
+            masking = true, maskTip = "fabric.png", texture = true, pattern = "paper.png", ratio = 1.5f,
+        )
+        val shared = RasterSurface(masking = true, fade = .42f)
+        val fabric = first.copy(preset = old.copy(surface = texture))
+        val pencil = second.copy(preset = old)
+        state.presets.patterns = listOf("paper.png")
+        state.presets.maskTips = listOf("fabric.png")
+        state.rasterSurface = shared
+        state.stamps.restore(listOf(fabric, pencil), first.id)
+        val before = BrushWorkbenchSnapshot(state)
+        assertEquals(texture, state.activeRasterSurface)
+        state.activeRasterSurface = texture.copy(scatter = .34f)
+        assertTrue(before.changed(state))
+        state.chooseStamp(second.id)
+        assertEquals(shared, state.activeRasterSurface)
+        val local = shared.copy(fade = .24f)
+        state.activeRasterSurface = local
+        before.revert(state)
+        assertEquals(local, state.activeRasterSurface)
+        state.chooseStamp(first.id)
+        assertEquals(.34f, state.activeRasterSurface.scatter)
+        before.revert(state)
+        assertEquals(texture, state.activeRasterSurface)
+        state.activeRasterSurface = texture.copy(maskTip = "../bad.png")
+        state.activeRasterSurface = texture.copy(ratio = Float.NaN)
+        assertEquals(texture, state.activeRasterSurface)
+        state.presets.maskTips = emptyList()
+        assertEquals(texture.copy(maskTip = "", masking = false), state.activeRasterSurface)
+        assertEquals(texture, state.stamps.current?.preset?.surface)
+        state.presets.customMaskTips = mapOf("fabric.png" to "Fabric")
+        assertEquals(texture, state.activeRasterSurface)
+        state.tool = StudioTool.Eraser
+        state.activeRasterSurface = RasterSurface(masking = true, shape = 1)
+        state.chooseStamp(second.id)
+        assertEquals(local, state.activeRasterSurface)
+        assertEquals(1, state.eraser.surface.shape)
+        state.chooseStamp(null)
+        assertEquals(shared, state.activeRasterSurface)
+    }
+
     @Test fun scatterResetOnlyClearsScatterAndWorkbenchRevertRestoresAllDynamics() {
         val original = StampPreset(24f, .5f, .75f, .13f, .35f, .1f)
         val tip = first.copy(preset = original)

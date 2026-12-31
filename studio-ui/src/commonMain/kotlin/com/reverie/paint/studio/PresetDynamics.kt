@@ -142,6 +142,7 @@ data class PresetDynamics private constructor(
     class Overrides internal constructor() {
         private val fields = mutableMapOf<PresetField, String>()
         private val options = mutableMapOf<String, DynamicOptionConfig>()
+        var masking: Boolean? = null
 
         operator fun set(field: PresetField, value: Boolean) = set(field, if (value) "1" else "0")
         operator fun set(field: PresetField, value: Float) = set(field, value.toString())
@@ -158,7 +159,7 @@ data class PresetDynamics private constructor(
         }
 
         internal fun build() = PresetDynamics(
-            options = buildMap { putAll(options) }, masking = null,
+            options = buildMap { putAll(options) }, masking = masking,
             original = emptyMap(), originalMask = null, fields = buildMap { putAll(fields) },
         ).also { require(it.encoded.length <= MAX_DYNAMICS_CHARS) }
     }

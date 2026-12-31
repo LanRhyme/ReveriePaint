@@ -16,7 +16,7 @@ import kotlin.math.roundToInt
 internal fun StudioState.strokeSurface(input: StudioTool = tool): RasterSurface? {
     val surface = when (input) {
         StudioTool.Eraser -> eraser.surface.takeIf { eraser.preset == null }
-        StudioTool.Brush -> rasterSurface.takeIf { !kritaAvailable && presetFor(input) == null }
+        StudioTool.Brush -> brushRasterSurface.takeIf { !kritaAvailable && presetFor(input) == null }
         else -> null
     }
     return surface?.takeIf { it.texture || it.masking }
@@ -184,13 +184,13 @@ internal fun Properties.readRasterSurface(prefix: String = "surface_"): RasterSu
         masking = read("masking").toBoolean(), maskTip = read("mask_tip").orEmpty(),
         shape = if (read("shape") == "1") 1 else 0, ratio = number("ratio", .1f..3f, defaults.ratio),
         spacing = number("spacing", .02f..1.5f, defaults.spacing), angle = number("angle", 0f..360f, defaults.angle),
-        blend = read("blend") ?: defaults.blend,
+        blend = RasterSurface.maskBlendOrDefault(read("blend").orEmpty()),
         flipX = read("flip_x").toBoolean(), flipY = read("flip_y").toBoolean(),
         fade = number("fade", 0f..1f, defaults.fade),
         scatter = number("scatter", 0f..1f, defaults.scatter),
         scatterBothAxes = read("scatter_both_axes")?.toBooleanStrictOrNull() ?: defaults.scatterBothAxes,
     )
-    return if (value.blendCode == 0) value.copy(blend = defaults.blend) else value
+    return value
 }
 
 internal fun Properties.storeRasterSurface(value: RasterSurface, prefix: String = "surface_") {
