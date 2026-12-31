@@ -514,6 +514,7 @@ bool DesktopRaster::clearUndoHistory(int expectedUndo, int expectedRedo)
     const size_t count = size_t(m_current.width) * m_current.height;
     if (m_maskCoverage.capacity() > count) std::vector<uint8_t>().swap(m_maskCoverage);
     if (m_textureDepth.capacity() > count) std::vector<uint8_t>().swap(m_textureDepth);
+    if (m_stamp) m_stamp->colors.release();
     const auto compact = [](auto &buffer, size_t size) {
         if (buffer.capacity() <= size) return;
         buffer.resize(size);

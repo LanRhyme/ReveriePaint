@@ -8,6 +8,7 @@ import com.reverie.paint.desktop.files.atomicWrite
 import com.reverie.paint.desktop.files.readTips
 import com.reverie.paint.model.BrushTipOutline
 import com.reverie.paint.studio.RasterSurface
+import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamp
@@ -231,7 +232,7 @@ internal class DesktopStampStore(directory: File) {
         val checksum = CRC32()
         return DataInputStream(CheckedInputStream(input.buffered(), checksum)).use { stream ->
             val version = stream.readInt()
-            if (version !in RPT1..RPT5) throw IOException("Unknown brush library")
+            if (version !in RPT1..RPT6) throw IOException("Unknown brush library")
             val count = stream.readInt()
             if (count !in 0..StudioStamps.MAX_STAMPS) throw IOException("Invalid tip count")
             val entries = List(count) {
@@ -246,7 +247,7 @@ internal class DesktopStampStore(directory: File) {
                 val preset = if (version >= RPT3 && stream.flag()) StampPreset(
                     stream.readFloat(), stream.readFloat(), stream.readFloat(),
                     stream.readFloat(), stream.readFloat(), stream.readFloat(),
-                    if (version >= RPT4) stream.variation() else StampVariation.None,
+                    if (version >= RPT4) stream.variation(version) else StampVariation.None,
                     if (version >= RPT5 && stream.flag()) stream.surface() else null,
                 ) else null
                 if (width !in 1..512 || height !in 1..512) throw IOException("Invalid tip size")
@@ -269,12 +270,15 @@ internal class DesktopStampStore(directory: File) {
     }
 
     // RPT4 uses fixed-width values inside the optional preset record. Plain tips have no extra payload.
-    private fun DataInputStream.variation() = StampVariation(
+    private fun DataInputStream.variation(version: Int) = StampVariation(
         readFloat(), readFloat(), readFloat(), readFloat(), readFloat(), readFloat(),
         readUnsignedByte(), flag(), flag(), flag(), flag(),
+        if (version >= RPT6) {
+            StampColor(readFloat(), readFloat(), readFloat(), readFloat(), flag())
+        } else StampColor.None,
     )
 
-    private fun DataOutputStream.variation(value: StampVariation) {
+    private fun DataOutputStream.variation(value: StampVariation, version: Int) {
         writeFloat(value.roundnessMinimum)
         writeFloat(value.sizeJitter)
         writeFloat(value.angleJitter)
@@ -286,6 +290,13 @@ internal class DesktopStampStore(directory: File) {
         writeBoolean(value.followDirection)
         writeBoolean(value.flipXJitter)
         writeBoolean(value.flipYJitter)
+        if (version >= RPT6) with(value.color) {
+            writeFloat(hueJitter)
+            writeFloat(satJitter)
+            writeFloat(valJitter)
+            writeFloat(secondaryMix)
+            writeBoolean(pressureMix)
+        }
     }
 
     // Reuse the portable surface keys and ranges, but reject unknown or damaged values in the
@@ -325,6 +336,7 @@ internal class DesktopStampStore(directory: File) {
             val data = DataOutputStream(CheckedOutputStream(output, checksum))
             // Keep libraries using only the original defaults readable by older desktop builds.
             val version = when {
+                entries.any { it.preset != null && it.preset.variation.color != StampColor.None } -> RPT6
                 entries.any { it.preset?.surface != null } -> RPT5
                 entries.any { it.preset != null && it.preset.variation != StampVariation.None } -> RPT4
                 entries.any { it.preset != null } -> RPT3
@@ -353,7 +365,7 @@ internal class DesktopStampStore(directory: File) {
                         data.writeFloat(it.sizeMinimum)
                         data.writeFloat(it.opacityMinimum)
                         data.writeFloat(it.flowMinimum)
-                        if (version >= RPT4) data.variation(it.variation)
+                        if (version >= RPT4) data.variation(it.variation, version)
                         if (version >= RPT5) data.surface(it.surface)
                     }
                 }
@@ -370,6 +382,7 @@ internal class DesktopStampStore(directory: File) {
         const val RPT3 = 0x52505403 // Optional preset defaults and pressure minima.
         const val RPT4 = 0x52505404 // Per-dab shape, transfer and scatter variation.
         const val RPT5 = 0x52505405 // Optional per-preset texture and secondary tip settings.
+        const val RPT6 = 0x52505406 // Color dynamics. The actual secondary color is captured at stroke start.
     }
 }
 

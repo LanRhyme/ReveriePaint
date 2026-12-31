@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.getOrNull
 import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoStyle
@@ -17,6 +18,8 @@ class StudioStampDynamicsSceneTest {
     private val preset = StampPreset(32f, .85f, .7f, .23f, .6f, .15f)
     private val stamp = StudioStamp("a", "Pen", ImageBitmap(16, 16), 16, 16, preset = preset)
     private val plain = stamp.copy(id = "b", name = "Mask", preset = null)
+    private val colorVariation = StampVariation(sizeJitter = .15f, color = StampColor(.11f, .22f, .33f, .44f))
+    private val colorful = stamp.copy(id = "c", name = "Chalk", preset = preset.copy(variation = colorVariation))
     private val state = StudioState().apply { stamps.restore(listOf(stamp, plain), stamp.id) }
 
     private fun open(width: Int) = Panel(width, 1080) {
@@ -32,12 +35,71 @@ class StudioStampDynamicsSceneTest {
         settleDialog()
     }
 
-    private fun Panel.hasDynamics(): Boolean {
-        val label = runBlocking { getString(Res.string.brush_studio_tab_dynamics) }
+    private fun Panel.hasDynamics() = hasLabel(Res.string.brush_studio_tab_dynamics)
+
+    private fun Panel.hasLabel(resource: StringResource): Boolean {
+        val label = runBlocking { getString(resource) }
         return findControl {
             it.getOrNull(SemanticsProperties.Text)?.any { item -> item.text == label } == true ||
                 it.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
         } != null
+    }
+
+    @Test fun portableColorControlsResetOnlyColorAndWorkbenchRevertRestoresTheImportedMix() {
+        state.stamps.restore(listOf(colorful, plain), colorful.id)
+        open(860).use { panel ->
+            panel.click(Res.string.brush_studio_tab_color)
+            panel.settleBrushTab()
+            assertFalse(panel.hasLabel(Res.string.brush_studio_color_source))
+            assertFalse(panel.hasLabel(Res.string.brush_studio_color_darken))
+            assertTrue(panel.hasLabel(Res.string.stamp_mix_random_hint))
+            panel.input("44%", "54")
+            panel.click(Res.string.brush_studio_color_pressure_mix)
+            panel.settleBrushTab()
+            assertTrue(panel.hasLabel(Res.string.stamp_mix_pressure_hint))
+            panel.input("11%", "17")
+            panel.input("22%", "28")
+            panel.input("33%", "39")
+            val color = StampColor(.17f, .28f, .39f, .54f, pressureMix = true)
+            assertEquals(colorVariation.copy(color = color), state.stamps.current?.preset?.variation)
+
+            panel.click(Res.string.common_reset)
+            panel.settleBrushTab()
+            assertEquals(colorVariation.copy(color = StampColor.None), state.stamps.current?.preset?.variation)
+            panel.click(Res.string.brush_studio_revert_changes)
+            panel.settleDialog()
+            panel.click(Res.string.common_confirm)
+            panel.settleDialog()
+            assertEquals(colorful, state.stamps.current)
+        }
+    }
+
+    @Test fun switchingBetweenPresetsClosesColorInputAndPlainTipsAndErasersHaveNoColorPage() {
+        state.stamps.restore(listOf(colorful, stamp, plain), colorful.id)
+        open(860).use { panel ->
+            panel.click(Res.string.brush_studio_tab_color)
+            panel.settleBrushTab()
+            val field = panel.text("11%").boundsInRoot.center
+            panel.click(field.x, field.y)
+            panel.settleDialog()
+            panel.type("85")
+            assertTrue(state.editingText)
+            state.chooseStamp(stamp.id)
+            panel.settleBrushTab()
+            assertFalse(state.editingText)
+            assertTrue(panel.hasLabel(Res.string.brush_studio_color_hue_jitter))
+            assertEquals(stamp, state.stamps.current)
+            state.chooseStamp(plain.id)
+            panel.settleBrushTab()
+            assertFalse(panel.hasLabel(Res.string.brush_studio_tab_color))
+            state.chooseStamp(colorful.id)
+            panel.settleBrushTab()
+            assertTrue(panel.hasLabel(Res.string.brush_studio_tab_color))
+            assertEquals(colorful, state.stamps.current)
+            state.tool = StudioTool.Eraser
+            panel.settleBrushTab()
+            assertFalse(panel.hasLabel(Res.string.brush_studio_tab_color))
+        }
     }
 
     @Test fun workbenchAppliesAndRevertsImportedPressureJitterAndScatterTogether() {

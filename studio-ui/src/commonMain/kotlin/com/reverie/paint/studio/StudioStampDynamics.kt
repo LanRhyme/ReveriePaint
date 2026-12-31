@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 
 /** Edit the local ABR response while keeping the diameter, opacity and flow loaded on selection. */
@@ -62,5 +65,53 @@ internal fun StampDynamics(state: StudioState, stamp: StudioStamp) {
             vary { it.copy(opacityJitter = value) }
         }
         amount(Res.string.stamps_flow_jitter, variation.flowJitter) { value -> vary { it.copy(flowJitter = value) } }
+    }
+}
+
+/** A pending number editor must still target the same brush, even if an eraser shortcut kept its tip selected. */
+internal fun StudioState.editStampColor(id: String, change: StampColor.() -> StampColor): Boolean {
+    if (brushEditorTool != StudioTool.Brush || activePreset != null) return false
+    return stamps.editPreset(id) { preset ->
+        val variation = preset.variation
+        preset.copy(variation = variation.copy(color = variation.color.change()))
+    }
+}
+
+@Composable
+internal fun StampColorDynamics(state: StudioState, stamp: StudioStamp) {
+    val color = stamp.preset?.variation?.color ?: return
+    fun edit(change: StampColor.() -> StampColor) {
+        state.editStampColor(stamp.id, change)
+    }
+    fun number(value: Float, change: StampColor.(Float) -> StampColor) =
+        BrushValue(value.toDouble()) { edit { change(it.toFloat()) } }
+
+    val slider = state.surfaceSlider()
+    PaintingColorDynamics(
+        supported = { it == "h" || it == "s" || it == "v" },
+        header = {
+            PaintingBrushColorMix(
+                state.color, state.secondaryColor,
+                number(color.secondaryMix) { copy(secondaryMix = it) },
+                BrushValue(color.pressureMix) { edit { copy(pressureMix = it) } },
+                slider,
+            )
+            val hint = if (color.pressureMix) Res.string.stamp_mix_pressure_hint else Res.string.stamp_mix_random_hint
+            Text(stringResource(hint), color = RevoTheme.colors.subText, fontSize = 12.sp)
+            StudioInnerDivider()
+        },
+    ) { key, _ ->
+        val value = when (key) {
+            "h" -> number(color.hueJitter) { copy(hueJitter = it) }
+            "s" -> number(color.satJitter) { copy(satJitter = it) }
+            "v" -> number(color.valJitter) { copy(valJitter = it) }
+            else -> return@PaintingColorDynamics
+        }
+        PaintingBrushColorStrength(key, value, slider)
+    }
+    if (color != StampColor.None) {
+        RevoTextButton({ edit { StampColor.None } }, Modifier.fillMaxWidth()) {
+            Text(stringResource(Res.string.common_reset))
+        }
     }
 }

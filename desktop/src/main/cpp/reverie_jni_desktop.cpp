@@ -418,9 +418,11 @@ bool validBuffer(JNIEnv *env, jarray array, int length)
 bool readStampVariation(JNIEnv *env, jfloatArray values, DesktopRaster::StampPressure &out)
 {
     if (!values) return true;
-    if (!out.active() || env->GetArrayLength(values) != 11) return false;
-    jfloat v[11];
-    env->GetFloatArrayRegion(values, 0, 11, v);
+    constexpr jsize base = 11, withColor = 17;
+    const auto size = env->GetArrayLength(values);
+    if (!out.active() || (size != base && size != withColor)) return false;
+    jfloat v[withColor];
+    env->GetFloatArrayRegion(values, 0, size, v);
     if (env->ExceptionCheck()) return false;
     if (!(v[6] >= 1.f && v[6] <= 16.f) || int(v[6]) != v[6]) return false;
     for (int i = 7; i <= 10; ++i) if (v[i] != 0.f && v[i] != 1.f) return false;
@@ -435,6 +437,11 @@ bool readStampVariation(JNIEnv *env, jfloatArray values, DesktopRaster::StampPre
     out.followDirection = v[8] != 0;
     out.flipXJitter = v[9] != 0;
     out.flipYJitter = v[10] != 0;
+    if (size == withColor) {
+        if ((v[15] != 0 && v[15] != 1) || !(v[16] >= 0 && v[16] <= 0xffffff) ||
+            uint32_t(v[16]) != v[16]) return false;
+        out.color = {v[11], v[12], v[13], v[14], v[15] != 0, uint32_t(v[16])};
+    }
     return out.valid();
 }
 

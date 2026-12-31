@@ -1439,7 +1439,8 @@ object ReverieCoreBridge {
      * spacing is a fixed multiple (0.05..2) of size, and angle is clockwise in degrees (-180..180).
      * Pressure minima must all be -1 for legacy stamps or all in 0..1 for linear responses.
      * A minimum of 1 disables that pressure channel. Zero pressure never deposits ink.
-     * The optional eleven values follow stampVariationPacket() and readStampVariation().
+     * Variation carries eleven values plus six optional color fields. See stampVariationPacket()
+     * and readStampVariation().
      * Pass an empty array for no symmetry.
      */
     external fun beginStampStroke(

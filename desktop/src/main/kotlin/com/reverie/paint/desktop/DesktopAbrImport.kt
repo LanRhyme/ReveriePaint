@@ -11,6 +11,7 @@ import com.reverie.paint.model.BrushGroupIds
 import com.reverie.paint.studio.BrushTransfer
 import com.reverie.paint.studio.PortableBrush
 import com.reverie.paint.studio.RasterSurface
+import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamp
@@ -191,6 +192,18 @@ private fun AbrPresetInfo.stampSource(name: String, sample: ImportedTip?, surfac
             followDirection = followDirection,
             flipXJitter = flipXJitter,
             flipYJitter = flipYJitter,
+            color = colorDynamics?.let { dynamics ->
+                // Portable dabs support real random mixing. A pressure or unsupported driver
+                // must never be baked into the RGB of the imported brush.
+                val mix = when (dynamics.fgBgControl) {
+                    0, 2 -> dynamics.secondaryMix.toFloat()
+                    else -> 0f
+                }
+                StampColor(
+                    dynamics.hueJitter.toFloat(), dynamics.satJitter.toFloat(), dynamics.valJitter.toFloat(),
+                    mix, pressureMix = dynamics.fgBgControl == 2,
+                )
+            } ?: StampColor.None,
         ),
         surface,
     )

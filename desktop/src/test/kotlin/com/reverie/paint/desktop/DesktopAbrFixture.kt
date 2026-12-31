@@ -73,6 +73,14 @@ internal object DesktopAbrFixture {
 
     fun unsupported() = obj("brushPreset", "Brsh" to obj("computedBrush"), "toolOptions" to obj("MixB"))
 
+    fun colorful(control: Int, enabled: Boolean = true) = obj(
+        "brushPreset", "Nm  " to text("Chromatic $control"),
+        "Brsh" to obj("computedBrush", "Dmtr" to number(12), "Hrdn" to number(100)),
+        "useColorDynamics" to if (enabled) on else bytes { writeBytes("bool"); writeByte(0) },
+        "H   " to number(40), "Strt" to number(25), "Brgh" to number(15),
+        "clVr" to dynamic(control, 0, 75),
+    )
+
     fun material(
         secondary: String? = "weft", texture: String = "paper", controls: Boolean = false,
         name: String = "Woven", diameter: Int = 32,

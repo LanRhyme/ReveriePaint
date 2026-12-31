@@ -134,6 +134,71 @@ class StudioStampsTest {
         assertEquals(listOf(tip, second), stamps.items)
     }
 
+    @Test fun stampColorDefaultsAreNeutralAndEveryAmountMustBeFiniteAndNormalized() {
+        val base = StampPreset(24f, .5f, .75f, .13f, .35f, .1f)
+        assertEquals(StampColor.None, base.variation.color)
+        assertTrue(StampColor.None.valid)
+        assertTrue(StampColor(1f, 1f, 1f, 1f, pressureMix = true).valid)
+        val state = StudioState()
+        val tip = first.copy(preset = base)
+        for (bad in listOf(Float.NaN, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY, -.01f, 1.001f)) {
+            for (color in listOf(
+                StampColor(hueJitter = bad), StampColor(satJitter = bad),
+                StampColor(valJitter = bad), StampColor(secondaryMix = bad),
+            )) {
+                val damaged = base.copy(variation = StampVariation(color = color))
+                assertFalse(color.valid)
+                assertFalse(damaged.valid)
+                state.stamps.restore(listOf(first.copy(preset = damaged), tip), tip.id)
+                assertEquals(listOf(tip), state.stamps.items)
+                assertFalse(state.editStampColor(tip.id) { color })
+                assertEquals(tip, state.stamps.current)
+            }
+        }
+    }
+
+    @Test fun colorEditsRespectTheSelectedTipAndCanBeResetWithoutAffectingOtherDynamics() {
+        val color = StampColor(.11f, .22f, .33f, .44f, pressureMix = true)
+        val variation = StampVariation(sizeJitter = .18f, scatterCount = 5, followDirection = true, color = color)
+        val preset = StampPreset(24f, .5f, .75f, .13f, .35f, .1f, variation, RasterSurface(fade = .6f))
+        val original = first.copy(preset = preset)
+        val alternate = second.copy(preset = preset.copy(variation = StampVariation.None))
+        val mask = first.copy(id = "mask")
+        val state = StudioState()
+        state.stamps.restore(listOf(original, alternate, mask), original.id)
+        state.chooseStamp(original.id)
+        val initial = BrushWorkbenchSnapshot(state)
+        assertTrue(state.editStampColor(original.id) { copy(secondaryMix = .67f) })
+        assertTrue(initial.changed(state))
+        assertTrue(state.editStampColor(original.id) { StampColor.None })
+        assertEquals(preset.copy(variation = variation.copy(color = StampColor.None)), state.stamps.current?.preset)
+        state.chooseStamp(alternate.id)
+        assertFalse(state.editStampColor(original.id) { color })
+        initial.revert(state)
+        assertEquals(alternate, state.stamps.current)
+        state.tool = StudioTool.Eraser
+        assertFalse(state.editStampColor(alternate.id) { color })
+        state.chooseStamp(mask.id)
+        assertFalse(state.editStampColor(mask.id) { color })
+        state.chooseStamp(original.id)
+        initial.revert(state)
+        assertFalse(initial.changed(state))
+        assertEquals(listOf(original, alternate, mask), state.stamps.items)
+        assertTrue(state.stamps.resetScatter())
+        assertEquals(color, state.stamps.current?.preset?.variation?.color)
+    }
+
+    @Test fun onlyAnImportedPresetAddsPortableDynamicsAndColorTabs() {
+        val builtin: StudioPreset? = null
+        val basic = listOf(StudioTab.GENERAL, StudioTab.TIP, StudioTab.STROKE)
+        assertEquals(basic, builtin.editorTabs())
+        assertEquals(basic, builtin.editorTabs(first.preset))
+        val stamp = StampPreset(24f, .5f, .75f, .13f, .35f, .1f)
+        assertEquals(basic + listOf(StudioTab.DYNAMICS, StudioTab.COLOR), builtin.editorTabs(stamp))
+        val native = StudioPreset("native.kpp", 1f, 0f, .25f)
+        assertEquals(native.editorTabs(), native.editorTabs(stamp))
+    }
+
     @Test fun stampSurfacesFollowThePresetWhileOlderStampsAndTheEraserKeepIndependentDefaults() {
         val state = StudioState()
         val old = StampPreset(24f, .5f, .75f, .13f, .35f, .1f)

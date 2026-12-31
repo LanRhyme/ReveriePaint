@@ -4,6 +4,23 @@ package com.reverie.paint.studio
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
 
+/** Per-dab HSV variation and the maximum contribution of the current secondary color. */
+@Immutable
+data class StampColor(
+    val hueJitter: Float = 0f,
+    val satJitter: Float = 0f,
+    val valJitter: Float = 0f,
+    val secondaryMix: Float = 0f,
+    /** Use maximum mix at zero pressure and foreground at full pressure. When off, randomize the mix per dab. */
+    val pressureMix: Boolean = false,
+) {
+    val valid get() = hueJitter in 0f..1f && satJitter in 0f..1f && valJitter in 0f..1f && secondaryMix in 0f..1f
+
+    companion object {
+        val None = StampColor()
+    }
+}
+
 /** Extra variation applied independently at each step of a sampled or computed brush. */
 data class StampVariation(
     val roundnessMinimum: Float = 1f,
@@ -17,9 +34,11 @@ data class StampVariation(
     val followDirection: Boolean = false,
     val flipXJitter: Boolean = false,
     val flipYJitter: Boolean = false,
+    val color: StampColor = StampColor.None,
 ) {
     val valid get() = roundnessMinimum in 0f..1f && sizeJitter in 0f..1f && angleJitter in 0f..1f &&
-        roundnessJitter in 0f..1f && opacityJitter in 0f..1f && flowJitter in 0f..1f && scatterCount in 1..16
+        roundnessJitter in 0f..1f && opacityJitter in 0f..1f && flowJitter in 0f..1f && scatterCount in 1..16 &&
+        color.valid
 
     companion object {
         val None = StampVariation()

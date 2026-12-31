@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="stamp_mix_random_hint">每次蓋印隨機混入次要顏色，比例不超過設定值</string>
+    <string name="stamp_mix_pressure_hint">滿壓時使用前景色，筆壓越輕，次要顏色越多，零壓時達到設定比例</string>
+</resources>

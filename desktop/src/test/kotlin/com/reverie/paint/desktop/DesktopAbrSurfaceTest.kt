@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.desktop.DesktopAbrFixture.Tip
+import com.reverie.paint.desktop.DesktopAbrFixture.colorful
 import com.reverie.paint.desktop.DesktopAbrFixture.material
 import com.reverie.paint.desktop.DesktopAbrFixture.modern
 import com.reverie.paint.desktop.DesktopAbrFixture.paper
@@ -174,6 +175,35 @@ class DesktopAbrSurfaceTest {
         assertTrue(fresh.install(library, readAbrStamps(listOf(file(woven())), emptyList()).batch))
         assertFailsWith<IOException> { fresh.save(library) }
         assertContentEquals(bytes, path.readBytes())
+    }
+
+    @Test fun colorDynamicsKeepTheControlTypeAfterAnImportAndRestartWithMixedPresetVersions() {
+        install()
+        val first = state.stamps.items.first()
+        val files = listOf(file(modern(colorful(0), colorful(2), colorful(3), colorful(2, false)), "Color"))
+        val batch = readAbrStamps(files, state.stamps.items.map { it.name })
+        batch.commit(assets, store, state.stamps.items)(state)
+        val library = StudioStamps()
+        val fresh = DesktopStampStore(root)
+        fresh.restore(library)
+        assertEquals(6, root.resolve("tips.dat").readBytes()[3].toInt())
+        val random = StampColor(.4f, .25f, .15f, .75f)
+        val pressure = random.copy(pressureMix = true)
+        assertEquals(first.preset, library.items.first().preset)
+        assertEquals(
+            listOf(random, pressure, random.copy(secondaryMix = 0f), StampColor.None),
+            library.items.takeLast(4).map { it.preset?.variation?.color },
+        )
+        val brush = library.items[library.items.size - 3]
+        val dynamic = assertNotNull(brush.preset).variation
+        val dark = assertNotNull(dynamic.stampVariationPacket(0x22012345))
+        val light = assertNotNull(dynamic.stampVariationPacket(0x30ffffff))
+        assertEquals(17, light.size)
+        assertEquals(0x012345, dark.last().toInt())
+        assertEquals(0xffffff, light.last().toInt())
+        assertEquals(dark.dropLast(1), light.dropLast(1))
+        assertEquals(pressure, dynamic.color)
+        assertContentEquals(store.mask(brush.id), fresh.mask(brush.id))
     }
 
     @Test fun switchingStampsWhileTheFilePickerIsOpenUpdatesOnlyTheImageLibrary() {

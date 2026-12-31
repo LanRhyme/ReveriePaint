@@ -2,6 +2,7 @@
 #pragma once
 
 #include "DesktopSelection.h"
+#include "DesktopStampColor.h"
 #include "DesktopVectorInk.h"
 #include "PixelAlpha.h"
 #include <algorithm>
@@ -774,6 +775,7 @@ public:
         float opacityJitter = 0, flowJitter = 0;
         int scatterCount = 1;
         bool scatterPressure = false, followDirection = false, flipXJitter = false, flipYJitter = false;
+        StampColor color{};
         bool active() const { return sizeMinimum >= 0; }
         bool jittered() const
         {
@@ -787,14 +789,16 @@ public:
         }
         bool valid() const
         {
-            if (!active()) return sizeMinimum == -1 && opacityMinimum == -1 && flowMinimum == -1 && !varied();
+            if (!color.valid()) return false;
+            if (!active()) return sizeMinimum == -1 && opacityMinimum == -1 && flowMinimum == -1 &&
+                                  !varied() && !color.active();
             const auto unit = [](float v) { return v >= 0 && v <= 1; };
             return unit(sizeMinimum) && unit(opacityMinimum) && unit(flowMinimum) && unit(roundnessMinimum) &&
                    unit(sizeJitter) && unit(angleJitter) && unit(roundnessJitter) && unit(opacityJitter) &&
                    unit(flowJitter) && scatterCount >= 1 && scatterCount <= 16;
         }
     };
-    static constexpr StampPressure DefaultStampPressure{-1, -1, -1, 1, 0, 0, 0, 0, 0, 1, false, false, false, false};
+    static constexpr StampPressure DefaultStampPressure{-1, -1, -1, 1, 0, 0, 0, 0, 0, 1, false, false, false, false, {}};
     bool beginStampStroke(float x, float y, float pressure, Pixel color, float size, int width, int height,
                           const uint8_t *mask, float spacing, float angle, bool erase, const float *copies, int count,
                           float scatter = 0, bool scatterBothAxes = true,
@@ -913,6 +917,7 @@ private:
         float scatterRadius = 0, normalX = 0, normalY = 1;
         bool scatterBothAxes = true;
         StampPressure response = DefaultStampPressure;
+        StampColorField colors;
         Branch branches[MaxStrokeCopies + 1];
         Branch mirrored[MaxStrokeCopies + 1];
         uint8_t mask[MaxStampSide * MaxStampSide];

@@ -331,6 +331,7 @@ void DesktopRaster::ellipse(Point a, Point b, const StrokeCopy *copy)
 Pixel DesktopRaster::strokePixel(Pixel dst, int at) const
 {
     Pixel ink = m_color;
+    if (m_brush == StampBrush && m_stamp->colors.active() && m_coverage[at]) ink = m_stamp->colors.ink(at);
     const unsigned coverage = m_surface ? surfaceInk(m_coverage[at], at, ink) : m_coverage[at];
     const unsigned alpha = PixelAlpha::premultiply(ink >> 24, coverage);
     if (!alpha) return dst;

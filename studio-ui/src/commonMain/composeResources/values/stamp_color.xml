@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="stamp_mix_random_hint">Each dab uses a random mix between zero and the selected amount.</string>
+    <string name="stamp_mix_pressure_hint">Full pressure uses the foreground. Zero uses the selected mix.</string>
+</resources>

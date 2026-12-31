@@ -301,6 +301,13 @@ DirtyRect DesktopRaster::stampImpression(const Stamp &tip, std::vector<uint8_t> 
     // The secondary stamp is a mask applied to completed coverage. Never apply brush flow twice.
     const bool buildUp = &field == &m_coverage && flow.amount < 1;
     const bool pressureTexture = &field == &m_coverage && m_surface && m_surface->pressureTexture();
+    // Secondary tips affect coverage only. All symmetry branches use the same color for a dab.
+    auto* colors = &field == &m_coverage && tip.colors.active() ? &m_stamp->colors : nullptr;
+    StampColorField::Sample color{};
+    if (colors) {
+        const auto bits = mixBits((tip.seed ^ 0xa4093822299f31d0ULL) + index);
+        color = colors->sample(uint8_t(bits >> 56), pressure);
+    }
     // During buildup, flow approaches the preset's opacity limit. Applying the
     // pressure curve to the tip as well would attenuate the same dab twice.
     const float strength = preset && buildUp ? 1.f : opacity;
@@ -370,6 +377,7 @@ DirtyRect DesktopRaster::stampImpression(const Stamp &tip, std::vector<uint8_t> 
             const auto value = buildUp ? flow.accumulate(coverage[col], alpha) : alpha;
             if (value > coverage[col]) {
                 coverage[col] = value;
+                if (colors) colors->put(row * m_current.width + col, color);
                 changed = true;
             }
         }
@@ -392,18 +400,20 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
           scatter >= 0 && scatter <= 1)) return false;
     const int used = prepareCopies(copies, count);
     if (used < 0) return false;
+    auto &tip = *m_stamp;
+    if (erase) response.color = {};
+    // Advance once per randomized stroke. Quick-shape drags reuse the captured pattern.
+    const bool advance = (scatter || response.jittered() || response.color.jitter()) && !m_freehand.image;
+    const auto seed = advance ? mixBits(tip.seed + 0x9e3779b97f4a7c15ULL) : tip.seed;
+    if (!tip.colors.prepare(response.color, size_t(m_current.width) * m_current.height, color, seed)) return false;
     setStrokeBlank(std::move(blank));
     m_copyCount = used;
     m_brush = StampBrush;
     m_color = color;
     m_last = {x, y, pressure};
-    auto &tip = *m_stamp;
     tip.response = response;
     tip.prepare(width, height, mask, size, spacing, erase);
-    // Advance once per randomized stroke. Quick-shape drags reuse the captured pattern.
-    if ((scatter || response.jittered()) && !m_freehand.image) {
-        tip.seed = mixBits(tip.seed + 0x9e3779b97f4a7c15ULL);
-    }
+    tip.seed = seed;
     startStamp(tip, m_coverage, angle, scatter, scatterBothAxes);
     return true;
 }

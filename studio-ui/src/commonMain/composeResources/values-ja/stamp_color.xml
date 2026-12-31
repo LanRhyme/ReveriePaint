@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="stamp_mix_random_hint">スタンプごとに、設定した割合を上限としてサブカラーをランダムに混ぜます。</string>
+    <string name="stamp_mix_pressure_hint">筆圧が最大のときは前景色を使い、筆圧がゼロのときは設定した割合でサブカラーを混ぜます。</string>
+</resources>

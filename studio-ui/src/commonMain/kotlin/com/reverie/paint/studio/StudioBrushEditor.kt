@@ -20,12 +20,17 @@ import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.RevoTextButton
 import kotlin.math.roundToInt
 
-internal fun StudioPreset?.editorTabs() = buildList {
+internal fun StudioPreset?.editorTabs(stamp: StampPreset? = null) = buildList {
     add(StudioTab.GENERAL)
     add(StudioTab.TIP)
     add(StudioTab.STROKE)
-    val config = this@editorTabs?.dynamics ?: return@buildList
+    val config = this@editorTabs?.dynamics
+    if (config == null && stamp == null) return@buildList
     add(StudioTab.DYNAMICS) // Input pressure is filtered even when the paintop exposes no editable curves.
+    if (config == null) {
+        add(StudioTab.COLOR)
+        return@buildList
+    }
     val hasColor = config.smudgeActive || config[PresetField.ColorSource] != null
     if (hasColor || colorDynamicsKeys.any { it in config.options }) {
         add(StudioTab.COLOR)
@@ -145,7 +150,7 @@ private fun StudioBrushEditor(
         preset?.filename, preset?.dynamics?.options?.keys, preset?.dynamics?.engine, raster, builtinSmudge, stamp != null,
     ) {
         if (builtinSmudge) return@remember listOf(StudioTab.GENERAL, StudioTab.STROKE)
-        val tabs = if (stamp == null) preset.editorTabs() else preset.editorTabs() + StudioTab.DYNAMICS
+        val tabs = preset.editorTabs(stamp?.preset)
         if (raster) tabs + listOf(StudioTab.TEXTURE, StudioTab.MASKING) else tabs
     }
     // Duplicating a preset selects its copy while keeping the current workbench tab.
@@ -206,6 +211,7 @@ private fun StudioBrushEditor(
                     else -> when {
                         preset != null -> PresetDynamicsEditor(state, preset, tab)
                         tab == StudioTab.DYNAMICS && stamp != null -> key(stamp.id) { StampDynamics(state, stamp) }
+                        tab == StudioTab.COLOR && stamp != null -> key(stamp.id) { StampColorDynamics(state, stamp) }
                         raster -> StudioRasterSurface(state, tab)
                     }
                 }

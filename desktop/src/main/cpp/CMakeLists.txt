@@ -31,6 +31,7 @@ add_library(reverie_desktop SHARED
     DesktopSmudge.cpp
     DesktopShape.cpp
     DesktopStamp.cpp
+    DesktopStampColor.cpp
     DesktopBrushSurface.cpp
     DesktopGradient.cpp
     DesktopLiquify.cpp

@@ -50,29 +50,7 @@ fun PaintingBrushColorSource(
     StudioInnerDivider()
 
     if (showMix) {
-        val label = stringResource(Res.string.brush_studio_color_secondary_mix)
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(label, color = textMain, fontSize = 13.sp)
-            Row(
-                modifier = Modifier
-                    .clip(RevoSmoothCornerShape(RevoTheme.corners.md))
-                    .background(RevoTheme.colors.panelHi)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy((-6).dp),
-            ) {
-                Box(Modifier.size(18.dp).clip(CircleShape).background(primary))
-                Box(Modifier.size(18.dp).clip(CircleShape).background(secondary))
-            }
-        }
-        slider(label, mix, 0.0, 1.0, "%")
-        StudioSwitchItem(
-            stringResource(Res.string.brush_studio_color_pressure_mix), pressure.value, textMain,
-        ) { pressure.change(it) }
+        PaintingBrushColorMix(primary, secondary, mix, pressure, slider, textMain)
         StudioInnerDivider()
     }
 
@@ -88,6 +66,41 @@ fun PaintingBrushColorSource(
             onDismiss = { open = false },
         )
     }
+}
+
+/** Portable presets share these controls with the full editor but have no color source picker. */
+@Composable
+internal fun PaintingBrushColorMix(
+    primary: Color,
+    secondary: Color,
+    mix: BrushValue<Double>,
+    pressure: BrushValue<Boolean>,
+    slider: BrushValueSlider,
+    textMain: Color = RevoTheme.colors.text,
+) {
+    val label = stringResource(Res.string.brush_studio_color_secondary_mix)
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, Modifier.weight(1f, fill = false), color = textMain, fontSize = 13.sp)
+        Row(
+            modifier = Modifier
+                .clip(RevoSmoothCornerShape(RevoTheme.corners.md))
+                .background(RevoTheme.colors.panelHi)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy((-6).dp),
+        ) {
+            Box(Modifier.size(18.dp).clip(CircleShape).background(primary))
+            Box(Modifier.size(18.dp).clip(CircleShape).background(secondary))
+        }
+    }
+    slider(label, mix, 0.0, 1.0, "%")
+    StudioSwitchItem(
+        stringResource(Res.string.brush_studio_color_pressure_mix), pressure.value, textMain,
+    ) { pressure.change(it) }
 }
 
 @Composable
