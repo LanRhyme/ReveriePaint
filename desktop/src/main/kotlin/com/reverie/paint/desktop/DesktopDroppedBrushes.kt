@@ -26,6 +26,21 @@ import top.reverienook.revo.ui.RevoTheme
 internal fun splitHomeDrop(files: List<File>) =
     files.partition { it.extension.lowercase() in brushImportFormats }
 
+internal enum class BrushDropFormat { Abr, StampBundle, Library }
+
+internal class BrushDropGroup(val format: BrushDropFormat, val files: List<File>)
+
+/** One confirmation per compatible reader, in first-seen order. Krita accepts a mixed preset batch. */
+internal fun groupDroppedBrushes(files: List<File>, krita: Boolean): List<BrushDropGroup> =
+    files.groupBy { file ->
+        when {
+            krita -> BrushDropFormat.Library
+            file.extension.equals("abr", true) -> BrushDropFormat.Abr
+            file.extension.equals(ReverieBrushManifest.EXT, true) -> BrushDropFormat.StampBundle
+            else -> BrushDropFormat.Library
+        }
+    }.map { (format, batch) -> BrushDropGroup(format, batch) }
+
 internal fun recommendedBrushGroup(files: List<File>): String {
     val file = files.singleOrNull() ?: return BrushGroupIds.IMPORTED
     if (file.extension.lowercase() !in setOf("bundle", "zip", "abr", ReverieBrushManifest.EXT)) {

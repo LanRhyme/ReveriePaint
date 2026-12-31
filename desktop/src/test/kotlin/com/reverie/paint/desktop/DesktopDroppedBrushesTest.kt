@@ -31,6 +31,22 @@ class DesktopDroppedBrushesTest {
         assertEquals(BrushGroupIds.IMPORTED, recommendedBrushGroup(listOf(brushes.last())))
     }
 
+    @Test fun mixedDropKeepsEachPortableFormatImportableAndPreservesKritaBatchOrder() {
+        val files = listOf("a.REVQUILL", "w.abr", "z.kpp", "n.revquill", "b.ABR", "y.myb").map(::File)
+        val portable = groupDroppedBrushes(files, krita = false)
+        assertEquals(
+            listOf(BrushDropFormat.StampBundle, BrushDropFormat.Abr, BrushDropFormat.Library),
+            portable.map { it.format },
+        )
+        assertEquals(listOf(files[0], files[3]), portable[0].files)
+        assertEquals(listOf(files[1], files[4]), portable[1].files)
+        assertEquals(listOf(files[2], files[5]), portable[2].files)
+        val factory = groupDroppedBrushes(files, krita = true).single()
+        assertEquals(BrushDropFormat.Library, factory.format)
+        assertEquals(files, factory.files)
+        assertTrue(groupDroppedBrushes(emptyList(), krita = false).isEmpty())
+    }
+
     @Test fun importingBeforeFirstCanvasAppendsAndPersistsCopiesWithoutActivatingTheBrushEngine() {
         val state = StudioState()
         state.presets.select = { fail("Home has no canvas") }

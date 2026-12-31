@@ -12,7 +12,6 @@ import com.reverie.paint.desktop.files.DocumentFiles
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.TimelineTask
 import com.reverie.paint.desktop.files.checkGalleryDocument
-import com.reverie.paint.model.ReverieBrushManifest
 import com.reverie.paint.studio.StudioMessage
 import com.reverie.paint.studio.resources.*
 import java.io.File
@@ -109,7 +108,7 @@ internal fun galleryImporter(
     val title = stringResource(Res.string.gallery_import_title)
     var pending by remember(controller) { mutableStateOf<GalleryImport?>(null) }
     var report by remember(controller) { mutableStateOf<GalleryImportResult?>(null) }
-    var brushes by remember(controller) { mutableStateOf(emptyList<File>()) }
+    var brushes by remember(controller) { mutableStateOf(emptyList<BrushDropGroup>()) }
     val start: (List<File>) -> Unit = { files ->
         if (active && files.isNotEmpty() && controller.canImportGallery && pending == null && report == null) {
             val batch = GalleryImport(files, prefs)
@@ -135,7 +134,7 @@ internal fun galleryImporter(
                 controller.canImportGallery && pending == null && report == null && brushes.isEmpty()
             ) {
                 val (presets, documents) = splitHomeDrop(files)
-                brushes = presets
+                brushes = groupDroppedBrushes(presets, bundledKrita)
                 if (documents.isNotEmpty()) currentStart(documents)
             }
         }
@@ -146,32 +145,42 @@ internal fun galleryImporter(
     }
     // Mixed drops validate the documents first. Never stack the brush prompt on an import report.
     if (brushes.isNotEmpty() && pending == null && report == null && controller.canImportGallery) {
-        val request = brushes
-        val bundle = request.all { it.extension.equals(ReverieBrushManifest.EXT, true) }
-        if (!bundledKrita && (bundle || request.all { it.extension.equals("abr", true) })) {
-            val titleRes = if (bundle) Res.string.stamp_bundle_import else Res.string.abr_import_brushes
-            val importTitle = stringResource(titleRes)
-            val question = if (bundle) Res.string.stamp_bundle_drop else Res.string.abr_confirm_stamps
-            RevoConfirmDialog(
-                importTitle, stringResource(question, request.size),
-                stringResource(Res.string.confirm), stringResource(Res.string.cancel),
-                onConfirm = {
-                    if (request === brushes && controller.canImportGallery) {
-                        brushes = emptyList()
-                        if (bundle) controller.importStampBundles(importTitle, request)
-                        else controller.importAbrStamps(importTitle, request)
+        val group = brushes.first()
+        val request = group.files
+        fun dismiss() {
+            if (brushes.firstOrNull() === group) brushes = brushes.drop(1)
+        }
+        key(group) {
+            if (group.format != BrushDropFormat.Library) {
+                val bundle = group.format == BrushDropFormat.StampBundle
+                val titleRes = if (bundle) Res.string.stamp_bundle_import else Res.string.abr_import_brushes
+                val importTitle = stringResource(titleRes)
+                val question = if (bundle) Res.string.stamp_bundle_drop else Res.string.abr_confirm_stamps
+                RevoConfirmDialog(
+                    importTitle, stringResource(question, request.size),
+                    stringResource(Res.string.confirm), stringResource(Res.string.cancel),
+                    onConfirm = {
+                        if (brushes.firstOrNull() === group && controller.canImportGallery) {
+                            dismiss()
+                            if (bundle) controller.importStampBundles(importTitle, request)
+                            else controller.importAbrStamps(importTitle, request)
+                        }
+                    },
+                    onDismissRequest = ::dismiss,
+                )
+            } else if (bundledKrita) {
+                DroppedBrushDialog(request, controller.state.presets.catalog, dismiss = ::dismiss) { name, message ->
+                    if (brushes.firstOrNull() === group && controller.canImportGallery) {
+                        dismiss()
+                        controller.importDroppedBrushes(request, name) { notify(message) }
                     }
-                },
-                onDismissRequest = { brushes = emptyList() },
-            )
-        } else {
-            DroppedBrushDialog(
-                request, controller.state.presets.catalog, dismiss = { brushes = emptyList() },
-            ) { group, message ->
-                if (request === brushes && controller.canImportGallery) {
-                    brushes = emptyList()
-                    controller.importDroppedBrushes(request, group) { notify(message) }
                 }
+            } else {
+                StudioMessage(
+                    stringResource(Res.string.file_error),
+                    stringResource(Res.string.brush_library_unavailable),
+                    ::dismiss,
+                )
             }
         }
     }
