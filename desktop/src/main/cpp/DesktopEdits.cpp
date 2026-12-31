@@ -31,11 +31,6 @@ bool isSolid(const Raster &image, Pixel color)
     return true;
 }
 
-size_t documentBytes(const Document &doc)
-{
-    return size_t(doc.storedPlaneCount()) * doc.width * doc.height * sizeof(Pixel);
-}
-
 void detachMask(Layer &layer)
 {
     layer.mask.reset();
@@ -402,7 +397,7 @@ bool DesktopRaster::rotateCanvas(bool clockwise, const std::vector<PanelJson> &p
         layer.mapImages(rotate);
         if (layer.mask) layer.mask = rotate(*layer.mask);
     }
-    commit(std::move(next), documentBytes(m_current), true);
+    commitResize(std::move(next));
     return true;
 }
 

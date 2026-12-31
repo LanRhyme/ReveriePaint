@@ -6,6 +6,7 @@
 #include "PixelAlpha.h"
 
 #include <algorithm>
+#include <new>
 #include <stdexcept>
 #include <unordered_set>
 
@@ -508,6 +509,23 @@ bool DesktopRaster::clearUndoHistory(int expectedUndo, int expectedRedo)
         undoCount() != expectedUndo || redoCount() != expectedRedo) return false;
     // History owns whole document snapshots, including layer metadata, masks and saved selections.
     resetUndoHistory();
+    // Neither stack can restore a larger canvas now. Brush scratch is lazily prepared
+    // on the next stroke. Preserve the current projection and any pending dirty regions.
+    const size_t count = size_t(m_current.width) * m_current.height;
+    if (m_maskCoverage.capacity() > count) std::vector<uint8_t>().swap(m_maskCoverage);
+    if (m_textureDepth.capacity() > count) std::vector<uint8_t>().swap(m_textureDepth);
+    const auto compact = [](auto &buffer, size_t size) {
+        if (buffer.capacity() <= size) return;
+        buffer.resize(size);
+        try {
+            buffer.shrink_to_fit();
+        } catch (const std::bad_alloc &) {
+            // The buffer is still usable. A later cleanup can retry the allocation.
+        }
+    };
+    compact(m_coverage, count);
+    compact(m_composite, count);
+    compact(m_frame, count * 4);
     return true;
 }
 

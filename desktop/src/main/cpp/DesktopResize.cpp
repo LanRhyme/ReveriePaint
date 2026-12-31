@@ -3,6 +3,7 @@
 #include "DesktopPattern.h"
 
 #include <algorithm>
+#include <unordered_set>
 
 namespace reverie::desktop {
 namespace {
@@ -262,17 +263,47 @@ int DesktopRaster::renderTimelineKeyPreview(int64_t revision, int64_t layerId, i
     return sampledRows(doc, width, height, write, read) ? 1 : -1;
 }
 
+// A page transform keeps the old devices alive. Count actual storage once, even when
+// a clone, a duplicate or the current animation exposure points at the same image.
+size_t Raster::snapshotCost(const Document &doc)
+{
+#ifdef REVERIE_KRITA
+    // Krita owns its tiles. Keep the conservative logical size for that backend.
+    return size_t(doc.storedPlaneCount()) * doc.width * doc.height * sizeof(Pixel);
+#else
+    std::unordered_set<const Raster *> images;
+    std::unordered_set<const Tile *> sharedTiles;
+    size_t bytes = 0;
+    const auto add = [&](const std::shared_ptr<const Raster> &image) {
+        if (!image || !images.insert(image.get()).second) return;
+        bytes += sizeof(Raster) + image->m_tiles.capacity() * sizeof(image->m_tiles[0]);
+        for (const auto &tile : image->m_tiles) {
+            // Empty tiles have no pixels. A solid plane may reference just one tile,
+            // and edited copies can still share every tile outside the changed area.
+            if (!tile || (tile.use_count() > 1 && !sharedTiles.insert(tile.get()).second)) continue;
+            bytes += sizeof(Tile) + tile->capacity() * sizeof(Pixel);
+        }
+    };
+    for (const auto &layer : doc.layers) {
+        add(layer.image);
+        add(layer.mask);
+        if (layer.track) for (const auto &key : layer.track->keys) add(key.image);
+    }
+    return bytes;
+#endif
+}
+
 void DesktopRaster::commitResize(Document next)
 {
+    // The undo stack receives the old layers. Charging the new size as well
+    // would count a large image twice when it is enlarged and then reduced.
+    const size_t stored = Raster::snapshotCost(m_current);
     const size_t count = next.width * next.height;
     // Prepare all growing buffers before changing the document or history.
-    // Keeping the largest size until close also makes every undo/redo fit.
+    // Keep the largest size while undo or redo could restore those dimensions.
     const size_t growth = count > m_composite.size() ? count : 0;
     std::vector<Pixel> composite(growth);
     std::vector<uint8_t> frame(growth * 4), coverage(growth);
-    // The undo stack receives the old layers. Charging the new size as well
-    // would count a large image twice when it is enlarged and then reduced.
-    const size_t stored = size_t(m_current.storedPlaneCount()) * m_current.width * m_current.height * sizeof(Pixel);
     commit(std::move(next), stored, true);
     if (growth) {
         m_composite.swap(composite);

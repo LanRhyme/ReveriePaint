@@ -59,6 +59,7 @@ enum Brush {
 };
 
 bool validDimensions(int width, int height, int count);
+struct Document;
 
 // Committed layers and history share tiles. A mutable copy detaches touched tiles only.
 class Raster {
@@ -88,6 +89,7 @@ public:
     int width() const { return m_width; }
     int height() const { return m_height; }
     size_t changeCost(const Raster &other) const;
+    static size_t snapshotCost(const Document &doc);
 private:
 #ifdef REVERIE_KRITA
     std::shared_ptr<Device> m_device;
