@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.core
 
+import com.reverie.paint.document.kpp.PngChunks.NewChunk
 import com.reverie.paint.model.AuthorProfile
 import com.reverie.paint.model.InfiniteExportArea
 import java.io.OutputStream
@@ -16,7 +17,7 @@ internal object InfinitePngWriter {
         readArgb: (top: Int, rows: Int, pixels: IntArray) -> Unit,
     ) {
         require(area.valid)
-        val metadata = mutableListOf<PngChunks.NewChunk>()
+        val metadata = mutableListOf<NewChunk>()
         if (author != null && author.enabled && author.isNotEmpty()) {
             val name = author.name.trim().ifEmpty { author.nickname.trim() }
             val contact = listOf(author.website.trim(), author.email.trim()).filter { it.isNotEmpty() }

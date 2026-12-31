@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
-import com.reverie.paint.core.KppHelper
-import com.reverie.paint.core.PngChunks
-import com.reverie.paint.core.brushstore.KppSensors
-import com.reverie.paint.core.brushstore.KppXml
 import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.fail
 import com.reverie.paint.desktop.files.valid
+import com.reverie.paint.document.kpp.KppHelper
+import com.reverie.paint.document.kpp.KppSensors
+import com.reverie.paint.document.kpp.KppXml
+import com.reverie.paint.document.kpp.PngChunks
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamp

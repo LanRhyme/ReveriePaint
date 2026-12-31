@@ -2,11 +2,11 @@
 package com.reverie.paint.desktop
 
 import androidx.compose.ui.graphics.ImageBitmap
-import com.reverie.paint.core.KppHelper
-import com.reverie.paint.core.PngChunks
-import com.reverie.paint.core.brushstore.KppSensors
-import com.reverie.paint.core.brushstore.KppXml
 import com.reverie.paint.desktop.files.FileFailure
+import com.reverie.paint.document.kpp.KppHelper
+import com.reverie.paint.document.kpp.KppSensors
+import com.reverie.paint.document.kpp.KppXml
+import com.reverie.paint.document.kpp.PngChunks
 import com.reverie.paint.model.decodeBrushPipe
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StampColor

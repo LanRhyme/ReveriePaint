@@ -4,7 +4,6 @@ package com.reverie.paint.desktop
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowState
-import com.reverie.paint.core.KppHelper
 import com.reverie.paint.desktop.DesktopAbrFixture.colorful
 import com.reverie.paint.desktop.DesktopAbrFixture.material
 import com.reverie.paint.desktop.DesktopAbrFixture.modern
@@ -12,6 +11,7 @@ import com.reverie.paint.desktop.DesktopAbrFixture.paper
 import com.reverie.paint.desktop.DesktopAbrFixture.split
 import com.reverie.paint.desktop.DesktopAbrFixture.variation
 import com.reverie.paint.desktop.files.*
+import com.reverie.paint.document.kpp.KppHelper
 import com.reverie.paint.model.ReverieBrushManifest
 import com.reverie.paint.studio.*
 import java.awt.EventQueue

@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package com.reverie.paint.core.brushstore
+package com.reverie.paint.document.kpp
 
 /**
  * Krita 曲线选项（KisCurveOption）读写规则（W-03）。

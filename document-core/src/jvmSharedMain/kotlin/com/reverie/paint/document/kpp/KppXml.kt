@@ -1,4 +1,5 @@
-package com.reverie.paint.core.brushstore
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.document.kpp
 
 /**
  * Krita 预设 XML 的最小读写层（W-03）。

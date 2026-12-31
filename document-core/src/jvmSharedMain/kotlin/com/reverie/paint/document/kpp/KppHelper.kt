@@ -2,9 +2,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package com.reverie.paint.core
+package com.reverie.paint.document.kpp
 
-import com.reverie.paint.core.brushstore.KppXml
 import java.io.ByteArrayOutputStream
 
 object KppHelper {

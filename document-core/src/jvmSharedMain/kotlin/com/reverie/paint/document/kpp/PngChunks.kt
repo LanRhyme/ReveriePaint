@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package com.reverie.paint.core
+package com.reverie.paint.document.kpp
 
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
