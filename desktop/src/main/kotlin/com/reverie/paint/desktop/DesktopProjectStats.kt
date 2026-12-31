@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.document.RasterMetadata
+import com.reverie.paint.document.RasterView
 import com.reverie.paint.model.LayerComps
 import com.reverie.paint.model.PaintingActivityClock
 import com.reverie.paint.model.PanelDefaults
@@ -21,6 +22,8 @@ internal class DesktopProjectStats(private val creation: DesktopCreationStats? =
     var panelDefaults: PanelDefaults? = null
         private set
     private var collapsedPanels: List<Long>? = null
+    var openingView = RasterView()
+        private set
     var pigmentMixing: Boolean? = null
     var dpi = 300
         private set
@@ -32,6 +35,7 @@ internal class DesktopProjectStats(private val creation: DesktopCreationStats? =
         layerComps = input.layerComps
         panelDefaults = input.panelDefaults
         collapsedPanels = input.collapsedPanels?.toList()
+        openingView = input.view
         pigmentMixing = input.pigmentMixing
         dpi = input.dpi ?: 300
         created = input.createdTime ?: now
@@ -56,8 +60,8 @@ internal class DesktopProjectStats(private val creation: DesktopCreationStats? =
         if (delta > 0) creation?.recordSession(now, seconds = delta)
     }
 
-    fun snapshot() = RasterMetadata(
+    fun snapshot(view: RasterView = openingView) = RasterMetadata(
         dpi, created, strokes, seconds, pigmentMixing = pigmentMixing, layerComps = layerComps,
-        panelDefaults = panelDefaults, collapsedPanels = collapsedPanels,
+        panelDefaults = panelDefaults, collapsedPanels = collapsedPanels, view = view,
     )
 }

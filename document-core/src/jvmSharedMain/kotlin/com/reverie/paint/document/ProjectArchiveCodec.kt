@@ -143,6 +143,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
     ) {
         limits.validate(document)
         limits.validateComps(document, metadata.layerComps)
+        valid(metadata.view.collapsedGroups.all { document.layers.getOrNull(it)?.node?.group == true })
         valid(revpMaskDefaults.all {
             format == RasterFormat.REVP && document.layers.getOrNull(it)?.node?.hasMask == true
         })

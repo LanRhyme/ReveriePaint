@@ -2,6 +2,7 @@
 package com.reverie.paint.document
 
 import com.reverie.paint.document.RasterFormat.REVP
+import com.reverie.paint.model.CanvasOrientation
 import java.util.UUID
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -355,6 +356,9 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
     }
     valid(nodes == null || nodes.size == list.length())
     val metadata = manifest.properties()
+    val groupKeys = meta.revpGroupKeys(limits)
+    var knownView = groupKeys != null &&
+        (metadata.view.canvasOrientation != null || !meta.has(CanvasOrientation.META_KEY))
     val keys = meta.keys().asSequence().toSet()
     val existingPaper = desktop && meta.flag(EXISTING_PAPER)
     val ids = meta.revpLayerIds(nodes, metadata.layerComps.items.isNotEmpty() || assets.motion.isNotEmpty())
@@ -479,6 +483,11 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
     // hosts have a desktop position. Never bind a reference to a mask or synthetic paper.
     val positions = IntArray(layers.size) { -1 }
     hosts.forEachIndexed { position, row -> positions[row] = position }
+    val properties = if (groupKeys.isNullOrEmpty()) metadata else {
+        val groups = RevpGroupNames(layers, positions)
+        knownView = knownView && groups.recognizes(groupKeys)
+        metadata.copy(view = metadata.view.copy(collapsedGroups = groups.decode(groupKeys)))
+    }
     if (desktop && clones) {
         for (row in hosts) {
             val layer = layers[row]
@@ -524,7 +533,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
             )
         },
         editable && (synthetic || existingPaper) && metadata.createdTime != null && meta.opt("createdTime") is Number,
-        syntheticPaper = synthetic, metadata = metadata, selectionSources = selectionSources,
+        syntheticPaper = synthetic, metadata = properties, selectionSources = selectionSources,
         importedClonePixels = clones && !desktop,
     )
     if (strictDesktop) {
@@ -533,7 +542,12 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
         valid(modified != null && (modified.toString().toLongOrNull() ?: 0L) > 0L)
     }
     val timeline = meta.readRevpTimeline(document, positions, allowAnimation, limits, desktopTimeline, assets)
-    val result = if (meta.optString("appName") == "ReveriePaint") project.withoutTransformStashes(limits) else project
+    // Unknown view hints must not change synthetic paper detection or invalidate a complete layer tree.
+    val result = when {
+        meta.optString("appName") == "ReveriePaint" -> project.withoutTransformStashes(limits)
+        project.editable && !knownView -> project.copy(editable = false)
+        else -> project
+    }
     return RevpArchive(result, timeline, assets.declared)
 }
 
@@ -566,6 +580,10 @@ internal fun ProjectArchiveCodec.writeRevp(
         put("colorDepth", 8)
         put("createdTime", metadata.createdTime ?: now)
         putStats(metadata)
+        if (metadata.view.collapsedGroups.isNotEmpty()) {
+            val keys = RevpGroupNames(layers, rows.sources).encode(metadata.view.collapsedGroups)
+            put(REVP_COLLAPSED_GROUPS, JSONArray(keys))
+        }
         putSelections(info.selections, rows.indices)
         putLayerText(layers)
         put("modifiedTime", now)

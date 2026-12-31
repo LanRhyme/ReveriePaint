@@ -16,6 +16,7 @@ private val commonAttributes = setOf(
 )
 private val groupAttributes = commonAttributes + setOf(
     "isolation", "reverie:group-opacity", "reverie:group-composite-op", "reverie:panel", ORA_SELECTION_HOST,
+    "reverie:collapsed",
 )
 private val layerAttributes = commonAttributes + setOf(
     "reverie:mapping", "reverie:reference", "reverie:background",
@@ -26,7 +27,7 @@ private val layerAttributes = commonAttributes + setOf(
 private val checkedExtensions = listOf(
     "stroke", "reference", "background", "uuid", "color-label", "mask-src", "mask-enabled", "mask-locked", "mask-name",
     "mask-default-black", "mask-opacity", "text-items", "pattern-src", "pattern-width", "pattern-height", "ink-src",
-    "fill-argb", "paint-fill-argb", "mask-selected", "mask-uuid", "group-opacity", "group-composite-op",
+    "fill-argb", "paint-fill-argb", "mask-selected", "mask-uuid", "group-opacity", "group-composite-op", "collapsed",
 )
 
 /** ORA serializes the topmost layer first. Children precede their parent in our bottom-first order. */
@@ -52,6 +53,7 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
     val layers = mutableListOf<RasterLayer>()
     val clones = mutableMapOf<Int, String>()
     val selectionGroups = mutableMapOf<Int, String>()
+    val collapsedGroups = mutableSetOf<Int>()
 
     fun readStack(parent: Element, depth: Int) {
         for (element in parent.children("layer", limits.maxLayers, "stack").asReversed()) {
@@ -66,6 +68,13 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
                 element.children()
             }
             val index = layers.size
+            if (group) {
+                when (element.getAttributeNodeNS(EXTENSION, "collapsed")?.value) {
+                    "true" -> collapsedGroups.add(index)
+                    "false", null -> Unit
+                    else -> editable = false
+                }
+            }
             element.getAttributeNode(ORA_SELECTION_HOST)?.let { supported(it.namespaceURI == EXTENSION) }
             element.getAttributeNodeNS(EXTENSION, anchor)?.let {
                 valid(group)
@@ -105,7 +114,8 @@ internal fun ProjectArchiveCodec.readOra(zip: ZipFile): RasterProject {
     val active = if (selected == -1) layers.lastIndex else selected
     val selections = image.readSelections(sources, selectionGroups)
     val document = RasterDocument(image.int("w"), image.int("h"), layers, active, selections)
-    return RasterProject(document, sources, editable, metadata = metadata)
+    val view = metadata.view.copy(collapsedGroups = collapsedGroups)
+    return RasterProject(document, sources, editable, metadata = metadata.copy(view = view))
 }
 
 private fun String.readOraStroke(): LayerStroke {
@@ -261,6 +271,7 @@ internal fun ProjectArchiveCodec.writeOra(zip: ZipOutputStream, info: RasterDocu
         setAttribute("w", info.width.toString())
         setAttribute("h", info.height.toString())
         if (metadata.hasLayerComps || metadata.pigmentMixing != null || metadata.author != null ||
+            metadata.view.canvasOrientation != null || metadata.view.collapsedGroups.isNotEmpty() ||
             metadata.panelDefaults != null || metadata.collapsedPanels != null || metadata.createdTime != null ||
             metadata.strokeCount != null || metadata.elapsedSeconds != null || info.selections.isNotEmpty() ||
             info.layers.any { it.isReference || it.isBackground || it.uuid != null || it.colorLabel != 0 } ||
@@ -273,13 +284,13 @@ internal fun ProjectArchiveCodec.writeOra(zip: ZipOutputStream, info: RasterDocu
         putStats(metadata)
         val selectionGroups = info.selections.oraGroupSelections { info.layers[it].node.group }
         putSelections(info.selections, selectionGroups)
-        child("stack") { writeStack(info, info.layers.lastIndex, 0, selectionGroups) }
+        child("stack") { writeStack(info, info.layers.lastIndex, 0, selectionGroups, metadata.view.collapsedGroups) }
     })
 }
 
 /** Returns the first unconsumed index, i.e. the next sibling of the owning group. */
 private fun Element.writeStack(
-    info: RasterDocument, start: Int, depth: Int, selectionGroups: Map<Int, String>,
+    info: RasterDocument, start: Int, depth: Int, selectionGroups: Map<Int, String>, collapsedGroups: Set<Int>,
 ): Int {
     var next = start
     while (next >= 0 && info.layers[next].node.depth == depth) {
@@ -328,13 +339,14 @@ private fun Element.writeStack(
             when (node.kind) {
                 LayerKind.Group -> {
                     setAttribute("isolation", if (node.passThrough) "auto" else "isolate")
+                    if (index in collapsedGroups) setAttributeNS(EXTENSION, "reverie:collapsed", "true")
                     node.panelJson?.let { setAttributeNS(EXTENSION, "reverie:panel", it) }
                     if (node.passThrough && (layer.opacity != 255 || layer.blendMode != "normal")) {
                         setAttributeNS(EXTENSION, "reverie:group-opacity", layer.opacity.toString())
                         setAttributeNS(EXTENSION, "reverie:group-composite-op", mode)
                     }
                     selectionGroups[index]?.let { setAttributeNS(EXTENSION, ORA_SELECTION_HOST, it) }
-                    next = writeStack(info, next, depth + 1, selectionGroups)
+                    next = writeStack(info, next, depth + 1, selectionGroups, collapsedGroups)
                 }
                 LayerKind.Fill, LayerKind.PaintedFill -> {
                     val color = node.argument.toUInt().toString(16).padStart(8, '0')

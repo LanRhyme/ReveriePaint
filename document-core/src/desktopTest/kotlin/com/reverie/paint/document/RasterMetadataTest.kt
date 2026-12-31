@@ -2,10 +2,12 @@
 package com.reverie.paint.document
 
 import com.reverie.paint.model.AuthorProfile
+import com.reverie.paint.model.CanvasOrientation
 import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.test.*
+import org.json.JSONArray
 import org.json.JSONObject
 
 class RasterMetadataTest {
@@ -46,6 +48,51 @@ class RasterMetadataTest {
             }
         }
         return read(format)
+    }
+
+    @Test
+    fun optionalCanvasViewsRoundTripWithoutChangingDocumentGeometry() {
+        for (format in RasterFormat.entries) {
+            write(format, RasterMetadata())
+            assertEquals(RasterView(), read(format).metadata.view)
+            for (orientation in CanvasOrientation.entries) {
+                val view = RasterView(orientation)
+                write(format, RasterMetadata(view = view))
+                val project = read(format)
+                assertTrue(project.editable)
+                assertEquals(view, project.metadata.view)
+                assertEquals(base, project.document)
+            }
+            for (index in listOf(-1, 0, 1)) {
+                assertFailsWith<ProjectFormatException> {
+                    write(format, data.copy(view = RasterView(collapsedGroups = setOf(index))))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun unsupportedViewHintsAreIgnoredWithoutAllowingAnOverwrite() {
+        for ((field, hint) in listOf(
+            "canvasOrientation" to 90, "canvasOrientation" to "clockwise",
+            "collapsedGroups" to false, "collapsedGroups" to JSONArray().put(2),
+            "collapsedGroups" to JSONArray().put("Missing"),
+            "collapsedGroups" to JSONArray().put("x".repeat(100)),
+            "collapsedGroups" to JSONArray(List(11) { "Old" }),
+        )) {
+            val project = replace(RasterFormat.REVP, "meta.json") {
+                JSONObject(it).put(field, hint).toString()
+            }
+            assertFalse(project.editable)
+            assertEquals(RasterView(), project.metadata.view)
+            assertEquals(base, project.document)
+        }
+        val project = replace(RasterFormat.ORA, "stack.xml") {
+            it.replace("<image ", "<image reverie:canvas-orientation='clockwise' ")
+        }
+        assertFalse(project.editable)
+        assertEquals(RasterView(), project.metadata.view)
+        assertEquals(base, project.document)
     }
 
     @Test

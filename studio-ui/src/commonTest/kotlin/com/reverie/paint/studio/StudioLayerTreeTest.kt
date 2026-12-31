@@ -8,6 +8,8 @@ import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
+import com.reverie.paint.document.RasterView
+import com.reverie.paint.model.CanvasOrientation
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
@@ -94,6 +96,40 @@ class StudioLayerTreeTest {
             item(14, 0, LayerKind.Group), item(15, 0, LayerKind.Clone, 2),
         ), 2, false, false, false,
     )
+
+    @Test fun aFoldedSelectionStaysHiddenUntilTheUserSelectsAnotherChild() {
+        val state = StudioState()
+        state.document = doc
+        state.restoreProjectView(RasterView(CanvasOrientation.PORTRAIT, setOf(0, 3, 4, 99)))
+        assertEquals(setOf(13L, 14L), state.collapsedGroupIds)
+        assertEquals(listOf(5, 4, 0), doc.visibleRows(state.collapsedGroupIds).map { it.index })
+        state.document = doc.copy(layers = doc.layers.take(1), active = 0, canUndo = true)
+        state.document = doc.copy(canRedo = true)
+        assertEquals(setOf(13L, 14L), state.collapsedGroupIds)
+        state.document = doc.copy(canUndo = true)
+        assertEquals(setOf(13L, 14L), state.collapsedGroupIds)
+        state.document = doc.copy(active = 1)
+        assertEquals(setOf(13L), state.collapsedGroupIds)
+        state.document = doc
+        assertTrue(state.collapsedGroupIds.isEmpty())
+        state.toggleGroupCollapsed(11)
+        assertTrue(state.collapsedGroupIds.isEmpty())
+    }
+
+    @Test fun queuedSavesBindFoldedIdsToTheFinalRowsAndSkipDeletedGroups() {
+        val state = StudioState()
+        state.document = doc
+        state.toggleGroupCollapsed(13)
+        state.viewport.rotateQuarter(false)
+        val pending = StudioProjectView(state)
+        state.toggleGroupCollapsed(13)
+        state.viewport.resetRotation()
+        val afterInsert = doc.copy(layers = listOf(item(9, 0)) + doc.layers.take(5), active = 3)
+        assertEquals(RasterView(CanvasOrientation.PORTRAIT, setOf(4)), pending.forDocument(afterInsert))
+        val afterRemoval = doc.copy(layers = doc.layers.take(1), active = 0)
+        assertEquals(RasterView(CanvasOrientation.PORTRAIT), pending.forDocument(afterRemoval))
+        assertEquals(RasterView(CanvasOrientation.LANDSCAPE), StudioProjectView(state).forDocument(doc))
+    }
 
     @Test fun copyingLockedPaintToANewLayerRequiresAVisibleSourceAndEditableParent() {
         val state = StudioState()

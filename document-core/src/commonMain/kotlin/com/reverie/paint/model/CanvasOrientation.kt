@@ -20,7 +20,7 @@ enum class CanvasOrientation(
     PORTRAIT("portrait", 90f);
 
     companion object {
-        /** .revp meta.json 顶层字段名；经 saveRevp 的 extraJson 合并口子写入，无需改 C++。 */
+        /** Android 和桌面端共用的 .revp meta.json 顶层字段名。 */
         const val META_KEY = "canvasOrientation"
 
         /**

@@ -2,6 +2,7 @@
 package com.reverie.paint.document
 
 import com.reverie.paint.model.AuthorProfile
+import com.reverie.paint.model.CanvasOrientation
 import com.reverie.paint.model.authorProfile
 import com.reverie.paint.model.jsonObject
 import com.reverie.paint.model.toJson
@@ -14,15 +15,17 @@ import org.json.JSONTokener
 import org.w3c.dom.Element
 
 internal const val EXTENSION = "urn:reveriepaint:openraster:1"
+internal const val REVP_COLLAPSED_GROUPS = "collapsedGroups"
+private const val ORA_CANVAS_ORIENTATION = "reverie:canvas-orientation"
 
 internal val revpStatsFields = setOf(
     "dpi", "strokeCount", "elapsedSeconds", "author", "pigment_mixing", "pigment_version", REVP_COMPS,
-    "panelDefaults", "collapsedPanels",
+    "panelDefaults", "collapsedPanels", CanvasOrientation.META_KEY, REVP_COLLAPSED_GROUPS,
 )
 internal val oraImageAttributes = setOf(
     "version", "w", "h", "xmlns:reverie", "xres", "yres",
     "reverie:pigment-mixing", ORA_SELECTIONS, ORA_COMPS,
-    "reverie:panel-defaults", "reverie:collapsed-panels",
+    "reverie:panel-defaults", "reverie:collapsed-panels", ORA_CANVAS_ORIENTATION,
     "reverie:created-time", "reverie:stroke-count", "reverie:elapsed-seconds", "reverie:author",
 )
 
@@ -77,6 +80,7 @@ private fun Element.projectAuthor(): AuthorProfile? {
 
 /** Optional stats may be absent. Layer comps and panel settings must survive a round trip. */
 internal fun RevpManifest.properties(): RasterMetadata = RasterMetadata(
+    view = RasterView(CanvasOrientation.fromJsonValue(json.opt(CanvasOrientation.META_KEY) as? String)),
     dpi = json.numberText("dpi")?.dpi(),
     createdTime = createdTime.takeIf { it > 0 },
     strokeCount = json.numberText("strokeCount")?.count(),
@@ -101,6 +105,21 @@ internal fun RevpManifest.properties(): RasterMetadata = RasterMetadata(
 
 private fun JSONObject.numberText(key: String) = (opt(key) as? Number)?.toString()
 
+/** A malformed optional hint can be ignored for viewing, but must not authorize an in-place rewrite. */
+internal fun JSONObject.revpGroupKeys(limits: RasterLimits): Set<String>? {
+    if (!has(REVP_COLLAPSED_GROUPS)) return emptySet()
+    val values = optJSONArray(REVP_COLLAPSED_GROUPS) ?: return null
+    if (values.length() > limits.maxLayers) return null
+    val keys = mutableSetOf<String>()
+    val limit = limits.maxNameLength.toLong() + 1 + limits.maxLayers.toString().length
+    for (i in 0 until values.length()) {
+        val key = values.opt(i) as? String ?: return null
+        if (key.length > limit) return null
+        keys.add(key)
+    }
+    return keys
+}
+
 internal fun RasterMetadata.completeFor(json: JSONObject) =
     (pigmentMixing != null || !json.has("pigment_mixing") && !json.has("pigment_version")) &&
         (author != null || !json.has("author")) &&
@@ -108,6 +127,7 @@ internal fun RasterMetadata.completeFor(json: JSONObject) =
         (elapsedSeconds != null || !json.has("elapsedSeconds"))
 
 internal fun JSONObject.putStats(properties: RasterMetadata) {
+    properties.view.canvasOrientation?.let { put(CanvasOrientation.META_KEY, it.jsonValue) }
     if (properties.hasLayerComps) put(REVP_COMPS, properties.layerComps.toJson())
     properties.panelDefaults?.let { put("panelDefaults", JSONObject(PanelMetadata.encodeDefaults(it))) }
     properties.collapsedPanels?.let { put("collapsedPanels", JSONArray(PanelMetadata.encodeCollapsed(it))) }
@@ -129,6 +149,7 @@ internal fun Element.panelAttribute(name: String): String? {
 internal fun Element.properties(): RasterMetadata {
     val horizontal = getAttribute("xres").dpi()
     return RasterMetadata(
+        view = RasterView(CanvasOrientation.fromJsonValue(getAttributeNS(EXTENSION, "canvas-orientation"))),
         dpi = horizontal?.takeIf { it == getAttribute("yres").dpi() },
         createdTime = getAttributeNS(EXTENSION, "created-time").toLongOrNull()?.takeIf { it > 0L },
         strokeCount = getAttributeNS(EXTENSION, "stroke-count").count(),
@@ -142,7 +163,8 @@ internal fun Element.properties(): RasterMetadata {
 }
 
 internal fun RasterMetadata.completeFor(image: Element) =
-    (pigmentMixing != null || !image.hasAttribute("reverie:pigment-mixing")) &&
+    (view.canvasOrientation != null || !image.hasAttribute(ORA_CANVAS_ORIENTATION)) &&
+        (pigmentMixing != null || !image.hasAttribute("reverie:pigment-mixing")) &&
         (author != null || !image.hasAttribute("reverie:author")) &&
         (dpi != null || !image.hasAttribute("xres") && !image.hasAttribute("yres")) &&
         (createdTime != null || !image.hasAttribute("reverie:created-time")) &&
@@ -150,6 +172,7 @@ internal fun RasterMetadata.completeFor(image: Element) =
         (elapsedSeconds != null || !image.hasAttribute("reverie:elapsed-seconds"))
 
 internal fun Element.putStats(properties: RasterMetadata) {
+    properties.view.canvasOrientation?.let { setAttributeNS(EXTENSION, ORA_CANVAS_ORIENTATION, it.jsonValue) }
     if (properties.hasLayerComps) setAttributeNS(EXTENSION, ORA_COMPS, properties.layerComps.toJson().toString())
     properties.panelDefaults?.let {
         setAttributeNS(EXTENSION, "reverie:panel-defaults", PanelMetadata.encodeDefaults(it))

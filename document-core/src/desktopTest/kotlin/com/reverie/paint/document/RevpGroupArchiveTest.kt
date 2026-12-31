@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.document
 
+import com.reverie.paint.model.CanvasOrientation
 import com.reverie.paint.model.TypographyConfig
 import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.test.*
+import org.json.JSONArray
 import org.json.JSONObject
 
 class RevpGroupArchiveTest {
@@ -25,12 +27,51 @@ class RevpGroupArchiveTest {
         closeEntry()
     }
 
-    private fun write(doc: RasterDocument, existing: Boolean, planes: List<Int>) {
+    private fun write(doc: RasterDocument, existing: Boolean, planes: List<Int>, view: RasterView = RasterView()) {
         ZipOutputStream(file.outputStream()).use { zip ->
-            codec.writeManifest(zip, format, doc, RasterMetadata(), existing)
+            codec.writeManifest(zip, format, doc, RasterMetadata(view = view), existing)
             planes.forEach { zip.plane(it) }
             doc.selections.indices.forEach { zip.metadata(selectionPath(it), byteArrayOf(1)) }
         }
+    }
+
+    @Test fun collapsedGroupsUseAndroidPreorderAcrossNestedNamesMasksAndSyntheticPaper() {
+        val child = ink.copy(node = LayerNode(depth = 2))
+        val nested = group.copy(node = group.node.copy(depth = 1))
+        val outer = group.copy(node = group.node.copy(maskEnabled = true, maskName = "Soft"))
+        val doc = RasterDocument(9, 5, listOf(child, nested, outer, group), 0)
+        // Physical rows are paper, outer, mask, nested, child, sibling.
+        for ((indices, keys) in listOf(
+            setOf(2) to listOf("Folder@0"),
+            setOf(1) to listOf("Folder@1"),
+            setOf(1, 2, 3) to listOf("Folder@0", "Folder@1", "Folder@2"),
+        )) {
+            val view = RasterView(CanvasOrientation.PORTRAIT, indices)
+            write(doc, false, listOf(0, 2, 4), view)
+            codec.open(file).use { zip ->
+                val json = assertNotNull(RevpManifest.read(zip)).json
+                assertEquals("portrait", json.getString("canvasOrientation"))
+                val saved = json.getJSONArray("collapsedGroups")
+                assertEquals(keys, List(saved.length()) { saved.getString(it) })
+                val restored = codec.readManifest(zip, format)
+                assertTrue(restored.editable)
+                assertEquals(doc, restored.document)
+                assertEquals(view, restored.metadata.view)
+            }
+        }
+    }
+
+    @Test fun literalNumberSuffixesNeverFoldAnUnrelatedGroup() {
+        val groups = RevpGroupNames(listOf(group, group, group.copy(name = "Folder@1")), intArrayOf(2, 1, 3))
+        assertEquals(setOf(2, 1), groups.decode(setOf("Folder")))
+        assertEquals(setOf(2), groups.decode(setOf("Folder@0")))
+        // Android checks literal and numbered forms, so this key matches both groups.
+        assertEquals(setOf(1, 3), groups.decode(setOf("Folder@1")))
+        assertEquals(listOf("Folder@1@0"), groups.encode(setOf(3)))
+        assertEquals(setOf(3), groups.decode(groups.encode(setOf(3)).toSet()))
+        assertEquals(setOf(2, 1), groups.decode(groups.encode(setOf(1, 2)).toSet()))
+        // "Folder" would fold the first group and "Folder@1" would fold the literal one.
+        assertTrue(groups.encode(setOf(1)).isEmpty())
     }
 
     @Test fun siblingsAndNestedHostsHaveUnambiguousPhysicalIndices() {
@@ -184,6 +225,21 @@ class RevpGroupArchiveTest {
         assertEquals(listOf(0, 1, 0, 0), project.document.layers.map { it.node.depth })
         assertEquals(group, project.document.layers[2])
         assertEquals(listOf("layer_000.png", "layer_002.png", "", "layer_003.png"), project.sources.map { it.path })
+    }
+
+    @Test fun androidViewHintsUseTheGroupHostAndOldFilesRemainExpanded() {
+        assertEquals(RasterView(), android().metadata.view)
+        for (alias in listOf("Folder", "Folder@0")) {
+            val json = JSONObject(meta).put("canvasOrientation", "portrait")
+                .put("collapsedGroups", JSONArray().put(alias).put("Removed"))
+            val project = android(json.toString())
+            assertFalse(project.editable)
+            assertEquals(RasterView(CanvasOrientation.PORTRAIT, setOf(2)), project.metadata.view)
+            assertEquals(group, project.document.layers[2])
+        }
+        val damaged = JSONObject(meta).put("canvasOrientation", "rotated")
+            .put("collapsedGroups", JSONArray().put("Folder").put(false))
+        assertEquals(RasterView(), android(damaged.toString()).metadata.view)
     }
 
     @Test fun androidMaskAfterPaintSiblingsBelongsToTheGroupAndRequiresItsOwnPng() {

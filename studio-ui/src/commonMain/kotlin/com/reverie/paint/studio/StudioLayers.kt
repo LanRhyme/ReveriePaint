@@ -72,7 +72,7 @@ internal fun StudioLayerPanel(
     val active = doc.active
     val current = doc.current ?: return
     val list = rememberLazyListState()
-    var collapsed by remember { mutableStateOf(emptySet<Long>()) }
+    val collapsed = state.collapsedGroupIds
     val solo = state.flipbook.display.solo
     val retained = remember(doc.layers, solo) { solo?.let(doc::soloRows) }
     val rows = remember(doc.layers, collapsed) { doc.visibleRows(collapsed) }
@@ -254,9 +254,10 @@ internal fun StudioLayerPanel(
     }
     val parents = remember(doc.layers, active) { doc.ancestors(active).map { doc.layers[it].id }.toSet() }
     LaunchedEffect(current.id, active, parents) {
-        val expanded = collapsed - parents
-        val at = doc.visibleRows(expanded).indexOfFirst { it.index == active }
-        collapsed = expanded
+        val at = rows.indexOfFirst { row ->
+            val id = doc.layers[row.index].id
+            row.index == active || id in parents && id in collapsed
+        }
         if (at >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == at }) list.requestScrollToItem(at)
     }
     val popup = !state.studio && state.panelVisible(DockItem.LAYERS)
@@ -340,9 +341,7 @@ internal fun StudioLayerPanel(
                     ) {
                         StudioLayerRow(
                             state, doc.layers[index], index, index == active, !state.busy, onEdit,
-                            row, id in collapsed, onCollapse = {
-                                collapsed = if (id in collapsed) collapsed - id else collapsed + id
-                            },
+                            row, id in collapsed, onCollapse = { state.toggleGroupCollapsed(id) },
                             visible = doc.ancestors(index).all { doc.layers[it].visible },
                             onMask = {
                                 state.markedLayerIds = emptySet()

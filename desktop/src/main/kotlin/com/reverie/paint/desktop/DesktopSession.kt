@@ -350,6 +350,7 @@ internal class DesktopSession(
     /** Check UI gestures on the event thread, then queue behind any pending pen-up or document edit. */
     internal fun autoSaveTick() {
         if (disposed || state.busy || drawing || state.quickShape.active || state.layerSliders.dragging) return
+        val view = StudioProjectView(state)
         engine.execute {
             if (!state.autoSaveEnabled) {
                 autoSave.reset()
@@ -359,7 +360,7 @@ internal class DesktopSession(
             val draft = workerGradient
             if (inStroke && draft == null) return@execute
             val trigger = autoSave.due(state.autoSaveIntervalMinutes) ?: return@execute
-            if (draft == null) checkpoint(trigger) else draft.checkpointCommittedLayers(trigger)
+            if (draft == null) checkpoint(trigger, view) else draft.checkpointCommittedLayers(trigger, view)
         }
     }
 
@@ -369,11 +370,14 @@ internal class DesktopSession(
         publish { error = SessionError(Res.string.recovery_failed, cause) }
     }
 
-    private fun checkpoint(trigger: AutoSaveTrigger) {
+    private fun projectMetadata(view: StudioProjectView) =
+        stats.snapshot(view.forDocument(checkNotNull(workerDocument)))
+
+    private fun checkpoint(trigger: AutoSaveTrigger, view: StudioProjectView) {
         try {
             val version = stats.version(Core.info().revision)
             if (checkpointVersion == version || version == savedVersion) return
-            recovery.checkpoint(stats.snapshot(), state.autoSaveMaxSnapshots)
+            recovery.checkpoint(projectMetadata(view), state.autoSaveMaxSnapshots)
             checkpointVersion = version
             recoveryWarning = false
             autoSave.reset()
@@ -409,11 +413,14 @@ internal class DesktopSession(
         Core.applyPanels(plan)
     }
 
-    fun properties(done: (RasterMetadata) -> Unit) = captureDocument {
-        val metadata = stats.snapshot().copy(author = sourceAuthor)
-        publish {
-            state.busy = false
-            done(metadata)
+    fun properties(done: (RasterMetadata) -> Unit) {
+        val view = StudioProjectView(state)
+        captureDocument {
+            val metadata = projectMetadata(view).copy(author = sourceAuthor)
+            publish {
+                state.busy = false
+                done(metadata)
+            }
         }
     }
 
@@ -796,6 +803,7 @@ internal class DesktopSession(
         val onion = if (shiftTraceActive) null else timeline?.let { timelineOnion.timelineProjection(it, doc, showOnion) }
         val tiles = display.update(doc, view, reset, onion)
         timelineOnionEnabled = showOnion
+        val openingView = if (reset) stats.openingView else null
         publish {
             if (reset) {
                 history.reset()
@@ -803,7 +811,6 @@ internal class DesktopSession(
                 state.clearOverlayPanels()
                 state.lasso.clear()
                 state.measure.clear()
-                state.viewport.reset()
                 state.resetReferenceWindow()
             }
             state.flipbook.display = view
@@ -827,6 +834,7 @@ internal class DesktopSession(
             state.animation.hasClipboard = hasFrameClipboard
             state.animation.onionSkin = showOnion
             state.document = doc
+            if (openingView != null) state.restoreProjectView(openingView)
             if (reset && timeline != null) state.showPanel(DockItem.TIMELINE)
             state.pigmentMixing = version.pigmentMixing
             state.layerComps = version.layerComps
@@ -1385,6 +1393,7 @@ internal class DesktopSession(
         val reference = if (export) null else references.capture()
         val imported = previous?.takeIf { target == null }
         val activeCredit = state.authorProfiles.active.profile.forExport()
+        val view = StudioProjectView(state)
         captureDocument {
             // A recovery file must not become a normal save destination or be replaced by an export.
             val protected = imported ?: recoveredFile ?: templateSource
@@ -1406,7 +1415,7 @@ internal class DesktopSession(
                 val saved = savedTarget
                 val sameTarget = saved?.version?.path?.normalize() == file.toPath().toAbsolutePath().normalize()
                 val credit = sourceAuthor?.takeIf { sameTarget || workerTimeline != null } ?: activeCredit
-                val metadata = stats.snapshot().copy(author = credit)
+                val metadata = projectMetadata(view).copy(author = credit)
                 timelapseRecorder?.flush()
                 val report = try {
                     DocumentFiles.saveProjectWithReport(
@@ -2848,13 +2857,13 @@ internal class DesktopSession(
 
         // Drafts may stay open for hours. Archive the committed layers only, then restore the
         // preview on the same engine turn, without publishing the intermediate projection.
-        fun checkpointCommittedLayers(trigger: AutoSaveTrigger) = guarded {
+        fun checkpointCommittedLayers(trigger: AutoSaveTrigger, view: StudioProjectView) = guarded {
             val preview = applied ?: return@guarded
             if (workerDocument?.modified != true) return@guarded
             Core.cancelStroke()
             applied = null
             inStroke = false
-            checkpoint(trigger)
+            checkpoint(trigger, view)
             apply(preview)
         }
 

@@ -394,6 +394,9 @@ class StudioState(internal val rasterLimits: RasterLimits? = null) {
     var cancelLayerCompExport: (() -> Unit)? = null
     var layerCompExported by mutableStateOf(false)
     var markedLayerIds by mutableStateOf(emptySet<Long>())
+    // Retain absent IDs until the next document so undoing a group deletion restores its fold.
+    var collapsedGroupIds by mutableStateOf(emptySet<Long>())
+        internal set
     private var snapshot by mutableStateOf(StudioDocument(0, 0, emptyList(), -1, false, false, false))
     var document: StudioDocument
         get() = snapshot
@@ -405,8 +408,14 @@ class StudioState(internal val rasterLimits: RasterLimits? = null) {
                 layerHit.dismiss()
                 canvasMenu.dismissAll()
             }
-            if (snapshot.current?.id != value.current?.id) animation.clearSelection()
-            if (value.width <= 0) zenMode = false
+            if (snapshot.current?.id != value.current?.id) {
+                animation.clearSelection()
+                revealSelectedLayer(value)
+            }
+            if (value.width <= 0) {
+                zenMode = false
+                collapsedGroupIds = emptySet()
+            }
             snapshot = value
             typography.syncLayer()
         }
@@ -1242,9 +1251,9 @@ class StudioViewport {
 
     fun actualSize() = applyGesture(view.copy(zoom = 1f / fit))
 
-    fun reset(actual: Boolean = false) {
+    fun reset(actual: Boolean = false, orientation: CanvasOrientation? = null) {
         shortcutZoom.reset()
-        view = CanvasViewportTransform(if (actual) 1f / fit else 1f, 0f, 0f, 0f)
+        view = CanvasViewportTransform(if (actual) 1f / fit else 1f, orientation?.rotationDegrees ?: 0f, 0f, 0f)
         mirrored = false
         flippedY = false
         refresh()

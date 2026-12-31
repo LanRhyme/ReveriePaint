@@ -1,9 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import com.reverie.paint.model.CanvasOrientation
 import kotlin.test.*
 
 class StudioViewportTest {
+    @Test fun documentOrientationIsAbsoluteAndResetsPreviousMirrorsEvenWhenNavigationIsLocked() {
+        val view = StudioViewport()
+        view.resize(400, 300, 200, 150, fitToEdges = true)
+        view.rotateQuarter(false)
+        view.pan(27f, -8f)
+        view.mirror()
+        view.mirror(vertical = true)
+        view.locked = true
+        repeat(2) { view.reset(orientation = CanvasOrientation.PORTRAIT) }
+        assertTrue(view.locked)
+        assertFalse(view.mirrored || view.flippedY)
+        assertEquals(90f, view.view.rotation)
+        val point = FloatArray(2)
+        view.docToScreen(120f, 75f, point)
+        assertEquals(200f, point[0], .001f)
+        assertEquals(190f, point[1], .001f)
+        view.screenToDoc(200f, 190f, point)
+        assertEquals(120f, point[0], .001f)
+        assertEquals(75f, point[1], .001f)
+        view.reset()
+        assertEquals(0f, view.view.rotation)
+    }
+
     @Test fun flipsUpdateBothTheDisplayedViewAndPointerCoordinates() {
         val view = StudioViewport()
         view.resize(400, 300, 200, 150, fitToEdges = true)
