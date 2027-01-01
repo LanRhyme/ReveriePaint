@@ -64,6 +64,11 @@ enum class Tool(
         fun fromId(id: String): Tool = entries.find { it.id == id } ?: BRUSH
         fun fromIdOrNull(id: String): Tool? = entries.find { it.id == id }
 
+        /** Built-in toolbar entries, including unpinned tools. Guides share one entry, plugins have their own. */
+        internal val toolbarEntries: List<Tool> by lazy {
+            entries.filter { it != SYMMETRY && it != PERSPECTIVE && it != PLUGIN }
+        }
+
         /** Built-in tools that can be switched directly via toolId (excludes view toggles & guide popups). */
         val switchableBuiltIn: List<Tool> by lazy {
             entries.filter { tool ->

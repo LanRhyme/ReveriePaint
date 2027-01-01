@@ -5,10 +5,19 @@ package com.reverie.paint.studio
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalDensity
@@ -16,6 +25,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.model.BrushGroupIds
+import com.reverie.paint.model.CustomToolIcon
+import com.reverie.paint.model.ToolIconPack
 import com.reverie.paint.model.TypographyConfig
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.workspace.RailFlow
@@ -29,9 +40,57 @@ import org.jetbrains.compose.resources.getString
 import kotlin.test.*
 
 class StudioAllToolsSceneTest {
-    private class Rail(mode: WorkspaceMode) : AutoCloseable {
+    private class IconHost : StudioToolIcons {
+        override var icons by mutableStateOf(StudioToolIconSet())
+        val image = ImageBitmap(128, 128).also { bitmap ->
+            Canvas(bitmap).drawRect(0f, 0f, 128f, 128f, Paint().apply { color = Color.Red })
+        }
+        var writes = 0
+        var refuse = false
+        var cancel = false
+        var corrupt = false
+        override fun normalize(text: String, clusters: Int) = text.trim().take(clusters)
+
+        override fun chooseImage(title: String, state: PaintingIconImport<ImageBitmap>) {
+            if (!cancel) state.read { image }
+        }
+
+        override fun choosePack(
+            title: String, pack: ToolIconPack, state: PaintingIconImport<ToolIconPack.Preview<ImageBitmap>>,
+        ) {
+            if (cancel) return
+            state.read {
+                if (corrupt) throw ToolIconPack.TooLarge()
+                ToolIconPack.Preview(
+                    listOf(ToolIconPack.Match("brush", "sample/brush.png", image)),
+                    listOf(ToolIconPack.Skipped("old.png", ToolIconPack.Reason.UNKNOWN)),
+                )
+            }
+        }
+
+        override suspend fun set(id: String, icon: CustomToolIcon?) {
+            writes++
+            icons = StudioToolIconSet(if (icon == null) emptyMap() else mapOf(id to icon))
+        }
+
+        override suspend fun setImages(images: Map<String, ImageBitmap>, tint: Boolean) {
+            check(!refuse)
+            writes++
+            icons = StudioToolIconSet(
+                images.keys.associateWith { CustomToolIcon.Image(ToolIconPack.filename(it), tint) },
+                images.mapKeys { ToolIconPack.filename(it.key) },
+            )
+        }
+
+        override fun reset() {
+            icons = StudioToolIconSet()
+        }
+    }
+
+    private class Rail(mode: WorkspaceMode, host: StudioToolIcons? = null) : AutoCloseable {
         val state = StudioState().apply {
             appearance.speed = UiAnimationSpeed.OFF
+            toolIcons = host
             document = StudioDocument(32, 16, listOf(StudioLayer(1, "Ink", true, false, 255)), 0, false, false, false)
             applyStyle(StudioLayoutStyle(mode, leftHand = mode == WorkspaceMode.ATTACHED))
         }
@@ -53,8 +112,14 @@ class StudioAllToolsSceneTest {
             }
         }
 
-        fun find(id: StringResource, unmerged: Boolean = false, toolCell: Boolean = false): SemanticsNode? {
-            val label = runBlocking { getString(id) }
+        fun brushPixel() = scene.render(time++ * 32_000_000L).use {
+            it.toComposeImageBitmap().toPixelMap()[18, 18]
+        }
+
+        fun find(id: StringResource, unmerged: Boolean = false, toolCell: Boolean = false) =
+            find(runBlocking { getString(id) }, unmerged, toolCell)
+
+        fun find(label: String, unmerged: Boolean = false, toolCell: Boolean = false): SemanticsNode? {
             fun visit(node: SemanticsNode): SemanticsNode? {
                 val config = node.config
                 val matches = config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true ||
@@ -66,6 +131,31 @@ class StudioAllToolsSceneTest {
             return scene.semanticsOwners.toList().asReversed().firstNotNullOfOrNull {
                 visit(if (unmerged) it.unmergedRootSemanticsNode else it.rootSemanticsNode)
             }
+        }
+
+        fun toggleTint() {
+            val label = runBlocking { getString(Res.string.tool_icon_image_tint) }
+            fun toggle(node: SemanticsNode): SemanticsNode? {
+                val config = node.config
+                if (config.getOrNull(SemanticsProperties.Role) == Role.Switch &&
+                    config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
+                ) return node
+                return node.children.firstNotNullOfOrNull(::toggle)
+            }
+            val control = scene.semanticsOwners.toList().asReversed().firstNotNullOfOrNull {
+                toggle(it.rootSemanticsNode)
+            }
+            tap(assertNotNull(control).boundsInRoot.center)
+        }
+
+        fun editIcon() {
+            val label = runBlocking { getString(Res.string.tool_customize_edit_icon) }
+            fun edit(node: SemanticsNode): Boolean {
+                val click = node.config.getOrNull(SemanticsActions.OnClick)
+                return click?.label == label && click.action?.invoke() == true || node.children.any(::edit)
+            }
+            assertTrue(scene.semanticsOwners.toList().asReversed().any { edit(it.rootSemanticsNode) })
+            render()
         }
 
         fun click(id: StringResource) {
@@ -124,6 +214,115 @@ class StudioAllToolsSceneTest {
         }
 
         override fun close() = scene.close()
+    }
+
+    @Test fun builtinCatalogueAndSharedToolbarIdsRemainUnique() {
+        assertTrue(paintingBuiltinIcons.keys.containsAll(listOf("ic_brush", "ic_guide_lines", "ic_heart")))
+        assertTrue(studioToolbarIconIds.containsAll(listOf("brush", "shapes", "radial_gradient", "zoom_in")))
+        assertFalse(studioToolbarIconIds.contains("plugin"))
+        assertEquals(studioToolbar.size, studioToolbar.map { it.id }.distinct().size)
+    }
+
+    @Test fun iconPackPreviewCancelRetryTintAndResetKeepTheOpenToolbarDraft() {
+        val host = IconHost()
+        Rail(WorkspaceMode.ATTACHED, host).use { rail ->
+            val initial = rail.state.style.pinnedTools
+            rail.click(Res.string.style_tools)
+            rail.click(Res.string.tool_customize_bar)
+            assertTrue(rail.state.editingText)
+            rail.click(Res.string.tool_customize_disable_all)
+            rail.click(Res.string.tool_icon_pack_import)
+            assertNotNull(rail.find("brush.png"))
+            host.corrupt = true
+            rail.click(Res.string.tool_icon_pack_choose)
+            assertNotNull(rail.find(Res.string.tool_icon_pack_limit))
+            host.corrupt = false
+            rail.click(Res.string.tool_icon_pack_choose)
+            assertNotNull(rail.find("sample/brush.png"))
+            assertNotNull(rail.find(Res.string.tool_icon_pack_unknown))
+            rail.click(Res.string.common_cancel)
+            assertEquals(0, host.writes)
+            rail.click(Res.string.tool_icon_pack_import)
+            rail.click(Res.string.tool_icon_pack_choose)
+            host.cancel = true
+            rail.click(Res.string.tool_icon_pack_change)
+            assertNotNull(rail.find("sample/brush.png"))
+            rail.toggleTint()
+            host.refuse = true
+            rail.click(Res.string.common_apply)
+            assertNotNull(rail.find(Res.string.tool_icon_pack_write_failed))
+            assertTrue(host.icons.values.isEmpty())
+            host.refuse = false
+            rail.click(Res.string.common_apply)
+            assertEquals(CustomToolIcon.Image("brush.png", true), host.icons.values["brush"])
+            assertEquals(1, host.writes)
+            assertEquals(initial, rail.state.style.pinnedTools)
+            assertEquals(1, rail.state.actions.argument)
+            rail.click(Res.string.tool_customize_reset_icons)
+            assertTrue(host.icons.values.isEmpty())
+            rail.click(Res.string.common_done)
+            assertTrue(rail.state.style.pinnedTools.isEmpty())
+            assertFalse(rail.state.editingText)
+        }
+    }
+
+    @Test fun editingAndRestoringOneIconDoesNotChangeTheToolOrSwallowItsSecondPress() {
+        val host = IconHost()
+        Rail(WorkspaceMode.STUDIO, host).use { rail ->
+            rail.click(Res.string.style_tools)
+            rail.click(Res.string.tool_customize_bar)
+            rail.editIcon()
+            assertNotNull(rail.find(Res.string.tool_icon_editor_title))
+            rail.click(Res.string.tool_icon_apply)
+            assertIs<CustomToolIcon.Text>(host.icons.values["brush"])
+            rail.editIcon()
+            rail.click(Res.string.tool_icon_tab_builtin)
+            rail.click(Res.string.tool_icon_apply)
+            assertEquals(CustomToolIcon.Builtin("ic_brush"), host.icons.values["brush"])
+            rail.editIcon()
+            rail.click(Res.string.tool_icon_tab_image)
+            rail.click(Res.string.tool_icon_pick_image)
+            rail.toggleTint()
+            rail.click(Res.string.common_cancel)
+            assertEquals(2, host.writes)
+            rail.editIcon()
+            rail.click(Res.string.tool_icon_tab_image)
+            rail.click(Res.string.tool_icon_pick_image)
+            rail.click(Res.string.tool_icon_apply)
+            assertEquals(CustomToolIcon.Image("brush.png", false), host.icons.values["brush"])
+            rail.click(Res.string.common_done)
+            rail.outside()
+            assertFalse(rail.state.editingText)
+            assertEquals(Color.Red, rail.brushPixel())
+            rail.tap(Offset(18f, 18f))
+            assertTrue(rail.state.panelVisible(com.reverie.paint.model.workspace.DockItem.BRUSH))
+            rail.click(Res.string.style_tools)
+            rail.click(Res.string.tool_customize_bar)
+            rail.editIcon()
+            rail.click(Res.string.tool_icon_restore_default)
+            assertTrue(host.icons.values.isEmpty())
+            assertEquals(StudioTool.Brush, rail.state.tool)
+        }
+    }
+
+    @Test fun imageTintAndResetRepaintThePinnedToolInPlaceAcrossLayouts() {
+        for (mode in WorkspaceMode.entries) {
+            val host = IconHost()
+            Rail(mode, host).use { rail ->
+                val original = rail.brushPixel()
+                val images = mapOf("brush" to host.image)
+                runBlocking { host.setImages(images, false) }
+                rail.render()
+                assertEquals(Color.Red, rail.brushPixel(), mode.name)
+                runBlocking { host.setImages(images, true) }
+                rail.render()
+                assertNotEquals(Color.Red, rail.brushPixel(), mode.name)
+                host.reset()
+                rail.render()
+                assertEquals(original, rail.brushPixel(), mode.name)
+                assertEquals(StudioTool.Brush, rail.state.tool)
+            }
+        }
     }
 
     @Test fun smudgeOccupiesTheThirdRailSlotAndOpensTheBrushPanelInAllLayouts() {

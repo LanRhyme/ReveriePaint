@@ -1,0 +1,16 @@
+<resources>
+    <string name="transform_values_hint">X、Y 为参考点的画布坐标，宽高按斜切和旋转前的尺寸计算</string>
+    <string name="transform_reference">移动参考点</string>
+    <string name="transform_recenter">参考点归中</string>
+    <string name="transform_position_x">X 位置</string>
+    <string name="transform_position_y">Y 位置</string>
+    <string name="transform_lock_ratio">锁定宽高比</string>
+    <string name="transform_uniform">等比例缩放</string>
+    <string name="transform_rotate_step">旋转 · 15° 步进</string>
+    <string name="transform_shear">斜切</string>
+    <string name="transform_shear_x">水平斜切</string>
+    <string name="transform_shear_y">垂直斜切</string>
+    <string name="transform_centered">以参考点为中心%1$s</string>
+    <string name="transform_copy_restricted">同层复制时不支持扭曲和透视</string>
+    <string name="transform_scale">缩放</string>
+</resources>

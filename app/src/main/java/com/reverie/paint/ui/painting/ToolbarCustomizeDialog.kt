@@ -42,9 +42,7 @@ private data class CustomizePluginEntry(
 
 @Composable
 fun ToolbarCustomizeDialog(vm: PaintViewModel, onClose: () -> Unit) {
-    val catalog = remember {
-        Tool.entries.filter { it != Tool.SYMMETRY && it != Tool.PERSPECTIVE && it != Tool.PLUGIN }
-    }
+    var importPack by remember { mutableStateOf(false) }
     val plugins = remember(vm.pluginTools, vm.pluginPanels, vm.pluginToolIcons, vm.pluginPanelIcons) {
         vm.pluginTools.map {
             CustomizePluginEntry(it.key, it.name, isPanel = false, icon = vm.pluginToolIcons[it.key])
@@ -55,7 +53,8 @@ fun ToolbarCustomizeDialog(vm: PaintViewModel, onClose: () -> Unit) {
     var enabledPlugins by remember(vm.pinnedPluginEntries) { mutableStateOf(vm.pinnedPluginEntries.toSet()) }
     var editing by remember { mutableStateOf<Tool?>(null) }
     PaintingToolbarCustomizer(
-        catalog = catalog, pinned = vm.pinnedTools, defaults = PaintViewModel.DEFAULT_PINNED_TOOLS,
+        catalog = Tool.toolbarEntries,
+        pinned = vm.pinnedTools, defaults = PaintViewModel.DEFAULT_PINNED_TOOLS,
         key = { it.id }, label = { it.displayName },
         icon = { tool, tint ->
             ToolIconGlyph(
@@ -74,6 +73,7 @@ fun ToolbarCustomizeDialog(vm: PaintViewModel, onClose: () -> Unit) {
         modifier = Modifier.systemHoverIcon(LocalContext.current),
         custom = { vm.customToolIcons[it.id] != null },
         onEditIcon = { editing = it },
+        onImportIcons = { importPack = true },
         onResetIcons = if (vm.customToolIcons.isEmpty()) null else ({ vm.clearAllCustomToolIcons() }),
         extrasCount = plugins.size, enabledExtras = plugins.count { it.key in enabledPlugins },
         selectExtras = { all -> enabledPlugins = if (all) plugins.map { it.key }.toSet() else emptySet() },
@@ -94,6 +94,7 @@ fun ToolbarCustomizeDialog(vm: PaintViewModel, onClose: () -> Unit) {
             }
         },
     )
+    if (importPack) ToolIconPackDialog(vm) { importPack = false }
     editing?.let { ToolIconEditorDialog(tool = it, vm = vm, onDismiss = { editing = null }) }
 }
 

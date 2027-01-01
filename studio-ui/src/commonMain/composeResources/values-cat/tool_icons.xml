@@ -1,0 +1,33 @@
+<resources>
+    <string name="tool_icon_editor_title">自定义图标</string>
+    <string name="tool_icon_tab_text">文字 / 表情包</string>
+    <string name="tool_icon_tab_builtin">内置图标</string>
+    <string name="tool_icon_tab_image">相册图片</string>
+    <string name="tool_icon_text_hint">写 1~2 个字符、符号或表情喵</string>
+    <string name="tool_icon_quick_symbols">常用符号与表情</string>
+    <string name="tool_icon_pick_image">挑一张图喵</string>
+    <string name="tool_icon_replace_image">换一张图</string>
+    <string name="tool_icon_image_hint">会自动居中裁成圆角方块喵</string>
+    <string name="tool_icon_image_tint">跟着主题换单色</string>
+    <string name="tool_icon_image_tint_sub">很适合透明底单色线稿 PNG 图标喵</string>
+    <string name="tool_icon_image_failed">没能把图片叼进来喵</string>
+    <string name="tool_icon_restore_default">变回原样</string>
+    <string name="tool_icon_apply">用上喵</string>
+    <string name="tool_icon_pack_import">批量导入图标</string>
+    <string name="tool_icon_pack_guide">照着下表给 PNG 起名，打包成 ZIP 喵。只放要换的图标就好，图片会居中裁剪为 128 × 128 像素。</string>
+    <string name="tool_icon_pack_names">工具与文件名对照表</string>
+    <string name="tool_icon_pack_choose">选择 ZIP</string>
+    <string name="tool_icon_pack_change">换个 ZIP</string>
+    <string name="tool_icon_pack_matches">要换 %1$d 个图标 · 跳过 %2$d 个文件</string>
+    <string name="tool_icon_pack_unchanged">其他图标和工具栏布局都会保留喵</string>
+    <string name="tool_icon_pack_empty">没找到匹配的 PNG，检查文件名后再选一次 ZIP 喵</string>
+    <string name="tool_icon_pack_skipped">跳过了 %1$d 个文件</string>
+    <string name="tool_icon_pack_unknown">认不出文件名</string>
+    <string name="tool_icon_pack_duplicate">同一工具有多个图标</string>
+    <string name="tool_icon_pack_invalid">PNG 无效或单边超过 4096 像素</string>
+    <string name="tool_icon_pack_large_image">文件超过 4 MB</string>
+    <string name="tool_icon_pack_limit">ZIP 最多包含 256 项，压缩包和解压后的图标总大小都不能超过 32 MB 喵</string>
+    <string name="tool_icon_pack_read_failed">读不了图标包，请选择有效的 ZIP 文件喵</string>
+    <string name="tool_icon_pack_write_failed">图标没能保存，原来的图标都还在喵</string>
+    <string name="tool_icon_pack_applied">已更新 %1$d 个图标喵</string>
+</resources>

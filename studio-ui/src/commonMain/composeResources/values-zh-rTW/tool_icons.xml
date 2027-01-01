@@ -1,0 +1,33 @@
+<resources>
+    <string name="tool_icon_editor_title">自訂圖示</string>
+    <string name="tool_icon_tab_text">文字 / 表情</string>
+    <string name="tool_icon_tab_builtin">內建圖示</string>
+    <string name="tool_icon_tab_image">相簿圖片</string>
+    <string name="tool_icon_text_hint">輸入 1~2 個字元、符號或表情</string>
+    <string name="tool_icon_quick_symbols">常用符號與表情</string>
+    <string name="tool_icon_pick_image">選擇圖片</string>
+    <string name="tool_icon_replace_image">更換圖片</string>
+    <string name="tool_icon_image_hint">將自動置中裁切為圓角方形圖示</string>
+    <string name="tool_icon_image_tint">跟隨主題單色</string>
+    <string name="tool_icon_image_tint_sub">適合透明背景的單色線稿 PNG 圖示</string>
+    <string name="tool_icon_image_failed">匯入圖片失敗</string>
+    <string name="tool_icon_restore_default">恢復預設</string>
+    <string name="tool_icon_apply">套用</string>
+    <string name="tool_icon_pack_import">批次匯入圖示</string>
+    <string name="tool_icon_pack_guide">依下表為 PNG 命名，打包成 ZIP。只需放入想替換的圖示，圖片會從中央裁切為 128 × 128 像素。</string>
+    <string name="tool_icon_pack_names">工具與檔名對照表</string>
+    <string name="tool_icon_pack_choose">選擇 ZIP</string>
+    <string name="tool_icon_pack_change">更換 ZIP</string>
+    <string name="tool_icon_pack_matches">將替換 %1$d 個圖示 · 略過 %2$d 個檔案</string>
+    <string name="tool_icon_pack_unchanged">其餘圖示和工具列配置保持不變</string>
+    <string name="tool_icon_pack_empty">沒有相符的 PNG，請核對檔名後重新選擇 ZIP。</string>
+    <string name="tool_icon_pack_skipped">已略過 %1$d 個檔案</string>
+    <string name="tool_icon_pack_unknown">無法辨識檔名</string>
+    <string name="tool_icon_pack_duplicate">同一工具有多個圖示</string>
+    <string name="tool_icon_pack_invalid">PNG 無效或單邊超過 4096 像素</string>
+    <string name="tool_icon_pack_large_image">檔案超過 4 MB</string>
+    <string name="tool_icon_pack_limit">ZIP 最多包含 256 個項目，壓縮檔和解壓縮後的圖示總大小皆不得超過 32 MB。</string>
+    <string name="tool_icon_pack_read_failed">無法讀取圖示包，請選擇有效的 ZIP 檔案。</string>
+    <string name="tool_icon_pack_write_failed">圖示儲存失敗，已保留原有圖示。</string>
+    <string name="tool_icon_pack_applied">已更新 %1$d 個圖示</string>
+</resources>

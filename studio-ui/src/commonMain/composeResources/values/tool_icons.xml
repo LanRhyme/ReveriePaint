@@ -1,0 +1,33 @@
+<resources>
+    <string name="tool_icon_editor_title">Customize Icon</string>
+    <string name="tool_icon_tab_text">Text / Emoji</string>
+    <string name="tool_icon_tab_builtin">Built-in</string>
+    <string name="tool_icon_tab_image">Image</string>
+    <string name="tool_icon_text_hint">Enter 1-2 characters or an emoji</string>
+    <string name="tool_icon_quick_symbols">Quick Symbols</string>
+    <string name="tool_icon_pick_image">Choose Image</string>
+    <string name="tool_icon_replace_image">Replace Image</string>
+    <string name="tool_icon_image_hint">Auto center-cropped to a square icon</string>
+    <string name="tool_icon_image_tint">Tint with theme color</string>
+    <string name="tool_icon_image_tint_sub">Ideal for transparent monochrome PNG icons</string>
+    <string name="tool_icon_image_failed">Failed to import image</string>
+    <string name="tool_icon_restore_default">Restore Default</string>
+    <string name="tool_icon_apply">Apply</string>
+    <string name="tool_icon_pack_import">Import icons</string>
+    <string name="tool_icon_pack_guide">Name PNGs as shown below and put them in a ZIP. Include only the icons you want to replace. Images are center-cropped to 128 × 128 px.</string>
+    <string name="tool_icon_pack_names">Tool filenames</string>
+    <string name="tool_icon_pack_choose">Choose ZIP</string>
+    <string name="tool_icon_pack_change">Change ZIP</string>
+    <string name="tool_icon_pack_matches">Replacing %1$d · Skipping %2$d</string>
+    <string name="tool_icon_pack_unchanged">All other icons and your toolbar layout will stay the same.</string>
+    <string name="tool_icon_pack_empty">No matching PNGs. Check the filenames and choose another ZIP.</string>
+    <string name="tool_icon_pack_skipped">Skipped files (%1$d)</string>
+    <string name="tool_icon_pack_unknown">Unrecognized filename</string>
+    <string name="tool_icon_pack_duplicate">Multiple files match this tool</string>
+    <string name="tool_icon_pack_invalid">Invalid PNG or larger than 4096 px per side</string>
+    <string name="tool_icon_pack_large_image">Larger than 4 MB</string>
+    <string name="tool_icon_pack_limit">Use a ZIP with up to 256 entries and 32 MB each for the archive and extracted icons.</string>
+    <string name="tool_icon_pack_read_failed">Could not read the icon pack. Choose a valid ZIP file.</string>
+    <string name="tool_icon_pack_write_failed">Could not save the icons. Your previous icons are unchanged.</string>
+    <string name="tool_icon_pack_applied">Icons updated (%1$d)</string>
+</resources>

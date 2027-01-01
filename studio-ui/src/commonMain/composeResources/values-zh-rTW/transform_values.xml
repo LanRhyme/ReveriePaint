@@ -1,0 +1,16 @@
+<resources>
+    <string name="transform_values_hint">X、Y 為參考點的畫布座標，寬高按傾斜和旋轉前的尺寸計算</string>
+    <string name="transform_reference">移動參考點</string>
+    <string name="transform_recenter">參考點置中</string>
+    <string name="transform_position_x">X 位置</string>
+    <string name="transform_position_y">Y 位置</string>
+    <string name="transform_lock_ratio">鎖定長寬比</string>
+    <string name="transform_uniform">等比例縮放</string>
+    <string name="transform_rotate_step">每次旋轉 15°</string>
+    <string name="transform_shear">傾斜</string>
+    <string name="transform_shear_x">水平傾斜</string>
+    <string name="transform_shear_y">垂直傾斜</string>
+    <string name="transform_centered">以參考點為中心%1$s</string>
+    <string name="transform_copy_restricted">在同一圖層複製時無法使用扭曲和透視</string>
+    <string name="transform_scale">縮放</string>
+</resources>

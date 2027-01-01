@@ -6,7 +6,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -141,6 +140,7 @@ private val filters = StudioToolbarEntry.Action(
 // Preserve individual pins saved by earlier desktop versions, including their exact shape and order.
 private val shapePins = StudioTool.entries.filter { it.shapeType != null }.map { StudioToolbarEntry.Tool(it) }
 private val byId = (studioToolbar + shapePins).associateBy { it.id }
+val studioToolbarIconIds: Set<String> get() = byId.keys
 internal val defaultToolPins = compactTools.map { it.bindingId.removePrefix("tool_") }
 internal val StudioLayoutStyle.tools get() = pinnedTools.mapNotNull(byId::get).distinct()
 
@@ -163,10 +163,19 @@ internal fun StudioTools(state: StudioState, flow: RailFlow, execute: (Command) 
         val hotkey = entry.keyHint(state)
         val title = if (hotkey.isEmpty()) label else "$label  ($hotkey)"
         val selected = entry.selected(state)
+        @Composable
+        fun icon(enabled: Boolean, click: () -> Unit) {
+            RevoTooltip(title, placement = placement) {
+                RevoIconButton(
+                    description = title, onClick = click, size = 32.dp, iconSize = 20.dp,
+                    enabled = enabled, selected = selected,
+                ) { tint, size -> entry.Glyph(state.toolIcons, tint, size) }
+            }
+        }
         if (entry.group == ToolGroup.BRUSH && selected) {
-            QuickEditor(state, DockItem.BRUSH, entry.icon, title, selected = true) { StudioBrushPanel(state) }
+            QuickEditor(state, DockItem.BRUSH, title, trigger = { icon(!state.busy, it) }) { StudioBrushPanel(state) }
         } else {
-            ActionIcon(entry.icon, title, entry.enabled(state), selected, placement) { entry.activate(state, execute) }
+            icon(entry.enabled(state)) { entry.activate(state, execute) }
         }
     }
 
@@ -213,16 +222,10 @@ internal fun StudioTools(state: StudioState, flow: RailFlow, execute: (Command) 
 
     if (more) CompositionLocalProvider(LocalDensity provides density) {
         if (customize) {
-            PaintingToolbarCustomizer(
-                catalog = studioToolbar + pinned.filter { it in shapePins },
-                pinned = pinned, defaults = StudioLayoutStyle().tools,
-                key = { it.id }, label = { stringResource(it.label) },
-                icon = { entry, tint -> Icon(entry.icon, null, Modifier.size(20.dp), tint) },
-                onSave = { entries ->
-                    state.applyStyle(state.style.copy(pinnedTools = entries.map { it.id }))
-                    customize = false
-                },
-            )
+            StudioToolCustomizer(state, studioToolbar + pinned.filter { it in shapePins }, pinned) { entries ->
+                state.applyStyle(state.style.copy(pinnedTools = entries.map { it.id }))
+                customize = false
+            }
         } else {
             StudioRailPopup({ more = false }) { modifier ->
                 StudioAllTools(state, pinned, execute, { more = false }, { customize = true }, modifier)
@@ -264,7 +267,7 @@ internal fun StudioAllTools(
                             entry.activate(state, execute)
                         }
                     }, Modifier.fillMaxWidth(), enabled = enabled || explainTextLayer, dimmed = !enabled,
-                ) { Icon(entry.icon, label, Modifier.size(17.dp), it) }
+                ) { entry.Glyph(state.toolIcons, it, 17.dp, label) }
             }
         }
     }

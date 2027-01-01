@@ -47,7 +47,7 @@ fun AllToolsPanel(
     // A null cell is the optional filter library, always last in Other.
     val groups = remember(vm.pinnedTools, onOpenFilters != null) {
         val tools = buildList<Tool?> {
-            Tool.entries.filterTo(this) { it != Tool.SYMMETRY && it != Tool.PERSPECTIVE && it != Tool.PLUGIN }
+            addAll(Tool.toolbarEntries)
             if (onOpenFilters != null) add(null)
         }
         paintingToolGroups(tools, vm.pinnedTools) { it?.group ?: ToolGroup.OTHER }

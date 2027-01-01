@@ -1080,6 +1080,7 @@ internal class DesktopController(
         state.exportLayerComps = ::exportComps
         state.gradientSwatches.actions = gradientMaps
         state.fillPresets.actions = gradientMaps.fillActions
+        state.toolIcons = DesktopToolIcons(this, tasks)
         installBrushExchange()
         state.sampling.patterns = prefs.brushAssets.fillPatterns.library(state.presets) {
             val title = org.jetbrains.compose.resources.getString(Res.string.pattern_import)
@@ -1109,6 +1110,7 @@ internal class DesktopController(
     }
 
     fun dispose() {
+        state.toolIcons = null
         state.animation.onImportMedia = null
         state.animation.onImportAudio = null
         state.animation.onImportStoryboard = null

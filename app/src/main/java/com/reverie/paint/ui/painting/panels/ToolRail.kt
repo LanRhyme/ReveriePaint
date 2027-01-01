@@ -206,9 +206,7 @@ fun ToolButtonsContent(
     lanes: Int = 1,
 ) {
     val mainTools = vm.pinnedTools
-    val moreTools = Tool.entries.filter {
-        it !in mainTools && it != Tool.SYMMETRY && it != Tool.PERSPECTIVE && it != Tool.PLUGIN
-    }
+    val moreTools = Tool.toolbarEntries.filterNot { it in mainTools }
     val pinnedPluginKeys = vm.pinnedPluginEntries
     val isPluginActiveInMore = tool == Tool.PLUGIN &&
         vm.activePluginToolKey != null &&

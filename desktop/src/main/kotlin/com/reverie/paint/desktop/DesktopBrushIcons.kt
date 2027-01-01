@@ -31,28 +31,11 @@ internal class DesktopBrushIcons(directory: File) {
         val format = source.extension.lowercase()
         if (format !in extensions) fail(FileError.EXTENSION)
         val image = readRaster(source)
-        val side = minOf(image.width, image.height)
-        val x = (image.width - side) / 2
-        val y = (image.height - side) / 2
-        val icon = BufferedImage(EDGE, EDGE, BufferedImage.TYPE_INT_ARGB)
-        val graphics = icon.createGraphics()
-        try {
-            graphics.composite = AlphaComposite.Src
-            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
-            graphics.drawImage(image, 0, 0, EDGE, EDGE, x, y, x + side, y + side, null)
-        } finally {
-            graphics.dispose()
-        }
-        save(icon)
+        save(image.centeredIcon(EDGE))
     }
 
     fun install(source: ImageBitmap): String = fileIO(FileError.WRITE) {
-        valid(source.width == EDGE && source.height == EDGE)
-        val pixels = IntArray(EDGE * EDGE)
-        source.readPixels(pixels)
-        val icon = BufferedImage(EDGE, EDGE, BufferedImage.TYPE_INT_ARGB)
-        icon.setRGB(0, 0, EDGE, EDGE, pixels, 0, EDGE)
-        save(icon)
+        save(source.iconRaster(EDGE))
     }
 
     private fun save(icon: BufferedImage): String {
@@ -110,4 +93,30 @@ internal class DesktopBrushIcons(directory: File) {
     companion object {
         const val MAX_BYTES = EDGE * EDGE * 5
     }
+}
+
+/** Brush thumbnails and toolbar icons have different sizes but share the same transparent crop. */
+internal fun BufferedImage.centeredIcon(edge: Int): BufferedImage {
+    val side = minOf(width, height)
+    val x = (width - side) / 2
+    val y = (height - side) / 2
+    val icon = BufferedImage(edge, edge, BufferedImage.TYPE_INT_ARGB)
+    val graphics = icon.createGraphics()
+    try {
+        graphics.composite = AlphaComposite.Src
+        graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+        graphics.drawImage(this, 0, 0, edge, edge, x, y, x + side, y + side, null)
+    } finally {
+        graphics.dispose()
+    }
+    return icon
+}
+
+internal fun ImageBitmap.iconRaster(edge: Int): BufferedImage {
+    valid(width == edge && height == edge)
+    val pixels = IntArray(edge * edge)
+    readPixels(pixels)
+    val icon = BufferedImage(edge, edge, BufferedImage.TYPE_INT_ARGB)
+    icon.setRGB(0, 0, edge, edge, pixels, 0, edge)
+    return icon
 }

@@ -31,6 +31,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -105,6 +107,7 @@ fun <T : Any> PaintingToolbarCustomizer(
     modifier: Modifier = Modifier,
     custom: (T) -> Boolean = { false },
     onEditIcon: ((T) -> Unit)? = null,
+    onImportIcons: (() -> Unit)? = null,
     onResetIcons: (() -> Unit)? = null,
     extrasCount: Int = 0,
     enabledExtras: Int = 0,
@@ -156,6 +159,9 @@ fun <T : Any> PaintingToolbarCustomizer(
                             draft.reset(defaults)
                             selectExtras(false)
                         }
+                        if (onImportIcons != null) {
+                            ToolbarPill(stringResource(Res.string.tool_icon_pack_import), onImportIcons)
+                        }
                         if (onResetIcons != null) {
                             ToolbarPill(stringResource(Res.string.tool_customize_reset_icons), onResetIcons)
                         }
@@ -177,6 +183,7 @@ fun <T : Any> PaintingToolbarCustomizer(
                         tool, dragHandle, row ->
                     val enabled = draft.checked(tool)
                     val customIcon = custom(tool)
+                    val title = label(tool)
                     Row(
                         row.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -195,7 +202,11 @@ fun <T : Any> PaintingToolbarCustomizer(
                             else colors.panelHi.copy(alpha = .7f)
                         val border = if (customIcon) colors.accent.copy(alpha = .6f)
                             else colors.subText.copy(alpha = .2f)
-                        val edit = if (onEditIcon == null) Modifier else Modifier.clickable { onEditIcon(tool) }
+                        val edit = if (onEditIcon == null) Modifier else Modifier
+                            .pointerHoverIcon(PointerIcon.Hand).semantics { contentDescription = title }
+                            .clickable(onClickLabel = stringResource(Res.string.tool_customize_edit_icon)) {
+                                onEditIcon(tool)
+                            }
                         Box(
                             Modifier.size(34.dp).clip(small).background(badge)
                                 .border(if (customIcon) 1.dp else .5.dp, border, small).then(edit),
@@ -206,7 +217,7 @@ fun <T : Any> PaintingToolbarCustomizer(
                             Alignment.CenterStart,
                         ) {
                             Text(
-                                label(tool), color = if (enabled) colors.text else colors.subText, fontSize = 14.sp,
+                                title, color = if (enabled) colors.text else colors.subText, fontSize = 14.sp,
                                 fontWeight = if (enabled) FontWeight.Medium else FontWeight.Normal,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )

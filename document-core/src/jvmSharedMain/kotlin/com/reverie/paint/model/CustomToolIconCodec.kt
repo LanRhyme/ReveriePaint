@@ -8,18 +8,6 @@ import org.json.JSONObject
 import java.text.BreakIterator
 import java.util.Locale
 
-/**
- * 自定义工具栏图标配置模型：支持字符/Emoji、内置矢量图标与本地相册图片。
- */
-sealed class CustomToolIcon {
-    data class Text(val glyph: String) : CustomToolIcon()
-    data class Builtin(val iconKey: String) : CustomToolIcon()
-    data class Image(val fileName: String, val tintWithTheme: Boolean = false) : CustomToolIcon()
-}
-
-/**
- * 纯 Kotlin 的字形规范化与 JSON 编解码器（支持 JVM 单元测试与无丢帧 Emoji 截断）。
- */
 object CustomToolIconCodec {
     private const val KEY_TYPE = "t"
     private const val KEY_VALUE = "v"

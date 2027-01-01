@@ -623,6 +623,7 @@ class StudioState(internal val rasterLimits: RasterLimits? = null) {
     var shortcutBehavior by mutableStateOf(com.reverie.paint.model.ShortcutBehavior())
     var shortcutDrags by mutableStateOf<Map<String, DragAction>>(emptyMap())
     internal val keyboard = StudioKeyboard(this)
+    var toolIcons: StudioToolIcons? = null
     val awaitingPick get() = keyboard.pendingPress != null
     internal val toolPreview = StudioToolPreview()
     var resourcePacks by mutableStateOf<List<ResourcePack>>(emptyList())

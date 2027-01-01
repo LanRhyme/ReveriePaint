@@ -1,0 +1,33 @@
+<resources>
+    <string name="tool_icon_editor_title">自定义图标</string>
+    <string name="tool_icon_tab_text">字符 / 表情</string>
+    <string name="tool_icon_tab_builtin">内置图标</string>
+    <string name="tool_icon_tab_image">相册图片</string>
+    <string name="tool_icon_text_hint">输入 1~2 个字符、符号或表情</string>
+    <string name="tool_icon_quick_symbols">常用符号与表情</string>
+    <string name="tool_icon_pick_image">选择图片</string>
+    <string name="tool_icon_replace_image">更换图片</string>
+    <string name="tool_icon_image_hint">将自动居中裁剪为圆角方形图标</string>
+    <string name="tool_icon_image_tint">跟随主题单色</string>
+    <string name="tool_icon_image_tint_sub">适合透明底单色线稿 PNG 图标</string>
+    <string name="tool_icon_image_failed">导入图片失败</string>
+    <string name="tool_icon_restore_default">恢复默认</string>
+    <string name="tool_icon_apply">应用</string>
+    <string name="tool_icon_pack_import">批量导入图标</string>
+    <string name="tool_icon_pack_guide">按下表给 PNG 命名，打包成 ZIP 即可。只需放入想替换的图标，图片会居中裁剪为 128 × 128 像素</string>
+    <string name="tool_icon_pack_names">工具与文件名对照表</string>
+    <string name="tool_icon_pack_choose">选择 ZIP</string>
+    <string name="tool_icon_pack_change">更换 ZIP</string>
+    <string name="tool_icon_pack_matches">将替换 %1$d 个图标 · 跳过 %2$d 个文件</string>
+    <string name="tool_icon_pack_unchanged">其余图标和工具栏布局保持不变</string>
+    <string name="tool_icon_pack_empty">没有匹配的 PNG，请核对文件名后重新选择 ZIP</string>
+    <string name="tool_icon_pack_skipped">已跳过 %1$d 个文件</string>
+    <string name="tool_icon_pack_unknown">无法识别文件名</string>
+    <string name="tool_icon_pack_duplicate">同一工具有多个图标</string>
+    <string name="tool_icon_pack_invalid">PNG 无效或单边超过 4096 像素</string>
+    <string name="tool_icon_pack_large_image">文件超过 4 MB</string>
+    <string name="tool_icon_pack_limit">ZIP 最多包含 256 项，压缩包和解压后的图标总大小均不能超过 32 MB</string>
+    <string name="tool_icon_pack_read_failed">无法读取图标包，请选择有效的 ZIP 文件</string>
+    <string name="tool_icon_pack_write_failed">图标保存失败，已保留原有图标</string>
+    <string name="tool_icon_pack_applied">已更新 %1$d 个图标</string>
+</resources>

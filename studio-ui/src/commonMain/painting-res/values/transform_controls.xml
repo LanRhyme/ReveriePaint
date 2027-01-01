@@ -27,18 +27,4 @@
     <string name="transform_rotate">Rotate</string>
     <string name="transform_snap_label">Snap</string>
     <string name="transform_values">Values</string>
-    <string name="transform_values_hint">X and Y position the reference point. Size is measured before skew and rotation.</string>
-    <string name="transform_reference">Move reference point</string>
-    <string name="transform_recenter">Center reference point</string>
-    <string name="transform_position_x">X position</string>
-    <string name="transform_position_y">Y position</string>
-    <string name="transform_lock_ratio">Lock aspect ratio</string>
-    <string name="transform_uniform">Proportional scale</string>
-    <string name="transform_rotate_step">Rotate in 15° steps</string>
-    <string name="transform_shear">Skew</string>
-    <string name="transform_shear_x">Horizontal skew</string>
-    <string name="transform_shear_y">Vertical skew</string>
-    <string name="transform_centered">%1$s around reference point</string>
-    <string name="transform_copy_restricted">Distort and perspective are unavailable when copying on the same layer</string>
-    <string name="transform_scale">Scale</string>
 </resources>
