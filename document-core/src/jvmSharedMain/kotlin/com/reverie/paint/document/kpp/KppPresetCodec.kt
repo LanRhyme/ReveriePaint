@@ -2,9 +2,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package com.reverie.paint.core.brushstore
+package com.reverie.paint.document.kpp
 
-import com.reverie.paint.core.BrushParams
+import com.reverie.paint.model.BrushCompositeIds
+import com.reverie.paint.model.PaintOpIds
+import com.reverie.paint.model.brushTextureModeCode
+import com.reverie.paint.model.brushTextureModeName
+import com.reverie.paint.model.brushTextureModes
 import kotlin.math.abs
 
 /** 控件生效方式（执行文档 W-03 / W-04） */
@@ -193,11 +197,17 @@ class ControlSpec(
  *   数值另有滑块，取消勾选会让数值滑块一起失效。曲线本身照写，重新启用时还在。
  * - masking 组沿用旧写入器第 17 节（键名待 KisMaskingBrushOption 证据，NEEDS_EVIDENCE）。
  */
-object PresetPropertyMap {
-    const val TOL = 1e-6
+open class KppPresetCodec(
+    private val tipDimensions: (String) -> Pair<Int, Int>? = { null },
+    private val textureCode: (String?) -> Int = { brushTextureModeCode(it) },
+) {
+    companion object {
+        const val TOL = 1e-6
+        const val TEXTURE_STRENGTH_OPTION = "Texture/Strength/"
 
-    /** 位图笔尖 Ratio 选项的勾选下限：≤ 此值视为 0（引擎中性方形），见 RATIO spec 的 write/normalize */
-    private const val RATIO_ENABLE_MIN = 0.005
+        /** 位图笔尖 Ratio 选项的勾选下限，见 RATIO spec 的 write/normalize。 */
+        private const val RATIO_ENABLE_MIN = 0.005
+    }
 
     private fun d(v: Any): Double = (v as Number).toDouble()
     private fun i(v: Any): Int = (v as Number).toDouble().let { Math.round(it).toInt() }
@@ -273,7 +283,7 @@ object PresetPropertyMap {
      * - 调制类（其余）：y' = s*y
      * 解析失败原样返回。
      */
-    internal fun bakeCurve(curve: String, attenuating: Boolean, strength: Double): String {
+    fun bakeCurve(curve: String, attenuating: Boolean, strength: Double): String {
         val pts = CurveValue.points(curve)
         if (pts.isEmpty()) return curve
         return pts.joinToString(separator = "") { (x, y) ->
@@ -658,14 +668,7 @@ object PresetPropertyMap {
     fun readPaintOpSize(xml: String): Double? =
         KppXml.get(xml, "paintopSize")?.toDoubleOrNull() ?: KppXml.maskGenAttr(xml, "diameter")?.toDoubleOrNull()
 
-    /** 笔尖文件字节解析钩子（App 侧由 BrushStoreBootstrap 注入 ResourceStore 查找；纯 JVM 测试环境为 null）。拿不到字节时不写 width/height，保持旧行为 */
-    @Volatile
-    var tipBytesResolver: ((String) -> ByteArray?)? = null
-
-    /**
-     * 尺寸回读优先级：paintopSize > 文件笔尖 width/height×scale（writeTipAsset 写入的自包含尺寸）>
-     * 参数化笔尖 MaskGenerator diameter×scale。
-     */
+    /** 读取自包含的笔尖尺寸，缺失时回退到旧版 paintopSize。 */
     fun readSize(xml: String): Double? {
         // 笔尖自身尺寸优先: Krita 落盘时不写 paintopSize (804 个内置资产零命中), 真值是
         // 文件笔尖 width×height×scale / auto 笔尖 MaskGenerator diameter×scale;
@@ -728,7 +731,7 @@ object PresetPropertyMap {
         }
         // 自包含尺寸：解析笔尖文件头得到 (w,h)，scale 按 eff.size 换算（kpp 报告尺寸 = max(w,h)×scale）；
         // 拿不到文件字节（纯 JVM 测试 / 钩子未注入）时退回旧 scale 行为且不写 width/height
-        val dims = tipBytesResolver?.invoke(file)?.let { TipHeaderReader.readDimensions(it) }
+        val dims = tipDimensions(file)
         val scale = if (dims != null) {
             f((eff.size / maxOf(dims.first, dims.second).toDouble()).coerceIn(0.01, 8.0))
         } else {
@@ -1290,10 +1293,13 @@ object PresetPropertyMap {
         )
         add(
             ControlSpec(
-                ControlId.TEXTURE_MODE, { TextureModes.toInt(it.textureMode) }, { p, v -> p.copy(textureMode = TextureModes.nameOf(i(v))) },
+                ControlId.TEXTURE_MODE, { textureCode(it.textureMode) },
+                { p, v -> p.copy(textureMode = brushTextureModeName(i(v))) },
                 read = { KppXml.getInt(it, "Texture/Pattern/TexturingMode") ?: 0 },
-                write = { x, v, _ -> KppXml.set(x, "Texture/Pattern/TexturingMode", i(v).coerceIn(0, TextureModes.NAMES.size - 1).toString()) },
-                normalize = { v -> if (v is String) TextureModes.toInt(v) else i(v) },
+                write = { x, v, _ ->
+                    KppXml.set(x, "Texture/Pattern/TexturingMode", i(v).coerceIn(brushTextureModes.indices).toString())
+                },
+                normalize = { v -> if (v is String) textureCode(v) else i(v) },
             ),
         )
         add(
@@ -1328,7 +1334,7 @@ object PresetPropertyMap {
             ControlSpec(
                 ControlId.TEXTURE_PATTERN, { it.texturePattern }, { p, v -> p.copy(texturePattern = s(v)) },
                 read = { x -> KppXml.get(x, "Texture/Pattern/PatternFileName")?.ifBlank { null } ?: KppXml.get(x, "Texture/Pattern/Name") ?: "" },
-                write = { x, v, _ -> writeTexturePattern(x, ResourceStore.Ref(md5 = "", file = s(v), kind = ResourceStore.Kind.PATTERN)) },
+                write = { x, v, _ -> writeTexturePattern(x, s(v), "") },
             ),
         )
         add(
@@ -1571,12 +1577,10 @@ object PresetPropertyMap {
     private val byId: Map<ControlId, ControlSpec> = specs.associateBy { it.id }
 
     init {
-        check(byId.size == ControlId.entries.size) { "PresetPropertyMap missing controls: ${ControlId.entries - byId.keys}" }
+        check(byId.size == ControlId.entries.size) { "Missing KPP controls: ${ControlId.entries - byId.keys}" }
     }
 
     fun spec(id: ControlId): ControlSpec = byId.getValue(id)
-
-    const val TEXTURE_STRENGTH_OPTION = "Texture/Strength/"
 
     fun readTextureStrength(xml: String): Double? {
         if (KppXml.has(xml, "${TEXTURE_STRENGTH_OPTION}Value") || KppXml.has(xml, KppSensors.pressureKey(TEXTURE_STRENGTH_OPTION))) {
@@ -1585,20 +1589,20 @@ object PresetPropertyMap {
         return KppXml.getDouble(xml, "Texture/Pattern/Strength") ?: KppXml.getDouble(xml, "Texture/StrengthValue")
     }
 
-    fun patternRefKeys(ref: ResourceStore.Ref): Map<String, String> = linkedMapOf(
-        "Texture/Pattern/PatternFileName" to ref.file,
-        "Texture/Pattern/Name" to ref.file,
-        "Texture/Pattern/PatternMD5Sum" to ref.md5,
+    fun patternRefKeys(file: String, md5: String): Map<String, String> = linkedMapOf(
+        "Texture/Pattern/PatternFileName" to file,
+        "Texture/Pattern/Name" to file,
+        "Texture/Pattern/PatternMD5Sum" to md5,
         "Texture/Pattern/PatternMD5" to "",
     )
 
     /** 换纹理：先删 md5 与内嵌图（Krita 按 md5 优先匹配，KisEmbeddedTextureData.cpp:32-44），再写文件名 */
-    fun writeTexturePattern(xml: String, ref: ResourceStore.Ref): String {
-        if (ref.file.isBlank()) return xml
+    fun writeTexturePattern(xml: String, file: String, md5: String): String {
+        if (file.isBlank()) return xml
         val cur = KppXml.get(xml, "Texture/Pattern/PatternFileName")
-        if (cur == ref.file && KppXml.get(xml, "Texture/Pattern/Name") == ref.file) return xml
+        if (cur == file && KppXml.get(xml, "Texture/Pattern/Name") == file) return xml
         var x = KppXml.remove(xml, "Texture/Pattern/Pattern")
-        for ((k, v) in patternRefKeys(ref)) {
+        for ((k, v) in patternRefKeys(file, md5)) {
             x = KppXml.set(x, k, v)
         }
         return x
