@@ -1070,6 +1070,99 @@ class DesktopSessionTest {
     }
 
     @Test
+    fun droppedInkUsesTheFillOptionsAsOneUndoStepAndKeepsTheSelectedTool() {
+        edit {
+            state.tool = StudioTool.Eraser
+            state.color = Color.Red
+            state.sampling.fill = state.sampling.fill.copy(opacity = .5)
+            dropColor(34, 72)
+        }
+        val ink = pixel(34, 72)
+        assertEquals(0xff0000, ink and 0xffffff)
+        assertTrue((ink ushr 24) in 127..128)
+        assertEquals(ink, pixel(1, 1))
+        assertEquals(StudioTool.Eraser, state.tool)
+        assertFalse(session.drawing)
+        edit { command(Command.Undo) }
+        assertEquals(0, pixel(34, 72))
+        assertFalse(state.document.canUndo)
+        edit { command(Command.Redo) }
+        assertEquals(ink, pixel(34, 72))
+    }
+
+    @Test
+    fun droppedPatternIsCapturedOnReleaseAndStaysInsideTheSelection() {
+        prepareSelectionErase()
+        val tile = BufferedImage(2, 1, BufferedImage.TYPE_INT_ARGB).apply {
+            setRGB(0, 0, Color.Blue.toArgb())
+            setRGB(1, 0, Color.Green.toArgb())
+        }.toComposeImageBitmap()
+        val before = undoCount()
+        edit {
+            state.sampling.pattern = tile
+            dropColor(10, 10)
+            state.sampling.pattern = null
+        }
+        assertEquals(before + 1, undoCount())
+        assertEquals(Color.Blue.toArgb(), pixel(10, 10))
+        assertEquals(Color.Green.toArgb(), pixel(11, 10))
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        edit { command(Command.Undo) }
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+    }
+
+    @Test
+    fun queuedSelectionAndMaskChangesCannotRetargetTheDroppedInk() {
+        prepareSelectionErase()
+        edit {
+            state.color = Color.Black
+            command(Command.Deselect)
+            dropColor(10, 10)
+        }
+        assertNull(state.document.selection)
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        assertEquals(Color.Red.toArgb(), pixel(2, 2))
+        edit {
+            layer(LayerEdit.Node(0, NodeAction.AddMask))
+            dropColor(10, 10)
+        }
+        assertTrue(state.document.current!!.node.maskSelected)
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+        edit { dropColor(10, 10) }
+        assertEquals(0, pixel(10, 10))
+        edit { command(Command.Undo) }
+        assertEquals(Color.Red.toArgb(), pixel(10, 10))
+    }
+
+    @Test
+    fun lockedLayerRefusesDropsWithoutChangingHistory() {
+        edit { layer(LayerEdit.Lock(0, true)) }
+        val before = undoCount()
+        edit {
+            state.color = Color.Blue
+            dropColor(4, 4)
+        }
+        assertEquals(before, undoCount())
+        assertEquals(0, pixel(4, 4))
+    }
+
+    @Test
+    fun dropOutsideTheDocumentOrDuringAPenStrokeDoesNotWriteOrReleaseThePen() {
+        edit {
+            state.color = Color.Red
+            dropColor(-1, 1)
+            dropColor(0, state.document.height)
+            dropColor(state.document.width, 0)
+            down(34f, 72f, 1f, StudioTool.Brush)
+            dropColor(1, 1)
+            assertTrue(drawing)
+            cancel()
+        }
+        assertEquals(0, pixel(1, 1))
+        assertFalse(state.document.canUndo)
+    }
+
+    @Test
     fun layerFlashUsesOnlyTheConfirmedLayerAndNeverChangesTheProjection() {
         edit {
             state.color = Color.Red

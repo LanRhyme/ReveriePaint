@@ -73,7 +73,8 @@ private fun ColorPanelContent(
             val swap = stringResource(Res.string.palette_swap)
             PaintingColorHeader(
                 stringResource(state.colorTab.title), state.color, state.secondaryColor,
-                Modifier.semantics { contentDescription = swap }.clickable(onClickLabel = swap, onClick = onSwap),
+                Modifier.colorDropSource(state).semantics { contentDescription = swap }
+                    .clickable(onClickLabel = swap, onClick = onSwap),
             )
         },
         tabs = {

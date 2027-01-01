@@ -68,6 +68,8 @@ interface CanvasInput {
         density: Float = 1f, isStylus: Boolean = false, tilt: PenTilt = PenTilt.Upright,
     )
     fun longPressPick(x: Float, y: Float) = down(x, y, 1f, StudioTool.Picker)
+    /** A drop is one fill transaction, independent of the currently selected tool and any held stroke. */
+    fun dropColor(x: Int, y: Int) {}
     fun selectLayerAtPoint(anchor: Offset, x: Float, y: Float) {}
     fun canvasEditCapabilities(result: (available: Boolean, capabilities: Int) -> Unit) = result(false, 0)
     fun move(

@@ -172,10 +172,12 @@ fun StudioWorkspace(
             else -> Unit
         }
     }
+    val drop = remember(state, input) { StudioColorDrop(state, input) }
     // Scale the workspace in dp. The canvas retains its original input density and document coordinates.
     CompositionLocalProvider(
         LocalDensity provides scaled, LocalToolGlass provides glass,
         LocalToolPopupCount provides state.toolPopupCount,
+        LocalColorDrop provides drop.takeIf { edit == null && !zen },
     ) {
         Box(modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
             Column(Modifier.fillMaxSize()) {
@@ -210,6 +212,7 @@ fun StudioWorkspace(
                 }
             }
             if (edit == null) {
+                ColorDropPreview()
                 StudioOnboardingOverlay(state)
                 // A filter opened above the studio dock returns to a popup, even if the dock is locked.
                 if (state.studio && fromFilter != null) CompositionLocalProvider(LocalDensity provides base) {

@@ -187,9 +187,11 @@ internal fun PaintingRails(
 }
 
 // Keep the panel in hit testing. Ignore a second contact there only while the canvas owns a stroke.
+@Composable
 internal fun Modifier.blockPainting() = blockPainting(null)
 
-internal fun Modifier.blockPainting(tracker: StudioPanelEvasion?) = pointerInput(tracker) {
+@Composable
+internal fun Modifier.blockPainting(tracker: StudioPanelEvasion?) = colorDropBarrier().pointerInput(tracker) {
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)

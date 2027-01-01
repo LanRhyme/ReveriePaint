@@ -2052,6 +2052,7 @@ internal class DesktopSession(
         fun matches(doc: StudioDocument?): Boolean {
             val current = doc?.current ?: return false
             return layer != null && current.id == layer.id && current.node.maskSelected == layer.node.maskSelected &&
+                (!layer.node.maskSelected || current.node.maskUuid == layer.node.maskUuid) &&
                 Core.selectionRevision() == selectionRevision
         }
     }
@@ -2366,6 +2367,32 @@ internal class DesktopSession(
         gesture.move(x, y)
     }
 
+    private fun fillGesture(x: Int, y: Int) = DesktopFill(
+        engine, x, y, state.color.toArgb(), state.sampling.fill, state.sampling.pattern,
+    ) {
+        display.preview()?.let { tiles -> publish { frames.present(tiles) } }
+    }
+
+    override fun dropColor(x: Int, y: Int) {
+        if (disposed || state.busy || drawing || error != null || state.layerSliders.dragging ||
+            state.quickShape.active || state.typography.active || state.shape.active || state.gradientDraft.active
+        ) return
+        val doc = state.document
+        if (x !in 0 until doc.width || y !in 0 until doc.height || !state.canDraw(tool = StudioTool.Fill)) return
+        val target = PixelTarget(doc.current, publishedSelectionRevision)
+        val apply = fillGesture(x, y).finish(cancel = false, finalTolerance = state.sampling.fill.tolerance)
+        val ink = state.color
+        resolveTransformSelection(restore = false)
+        edit(failure = Res.string.pattern_fill_failed, onAccepted = { if (it) state.palettes.addRecent(ink) }) {
+            // A layer switch or deselection may still be queued when the pointer leaves the palette.
+            val current = workerDocument ?: return@edit true
+            if (!target.matches(current) || !current.editable || current.width != doc.width ||
+                current.height != doc.height
+            ) return@edit true
+            apply()
+        }
+    }
+
     override fun down(
         x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
         density: Float, isStylus: Boolean, tilt: PenTilt,
@@ -2505,12 +2532,7 @@ internal class DesktopSession(
         val size = if (shape == null) state.diameterFor(tool) else options.strokeWidth
         val brush = when (strokeTool) {
             StudioTool.Fill -> {
-                val gesture = DesktopFill(
-                    engine, x.toInt(), y.toInt(), state.color.toArgb(), state.sampling.fill, state.sampling.pattern,
-                ) {
-                    display.preview()?.let { tiles -> publish { frames.present(tiles) } }
-                }
-                fill = gesture
+                fill = fillGesture(x.toInt(), y.toInt())
                 engine.execute { inStroke = true }
                 return
             }

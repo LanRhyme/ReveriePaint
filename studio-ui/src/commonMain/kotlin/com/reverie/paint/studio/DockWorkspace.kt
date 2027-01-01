@@ -82,7 +82,7 @@ fun DockWorkspace(
                 val bounds = anchor.bounds(geometry.viewport.tabBody, geometry.floatingArea, scale)
                 val shape = RevoSmoothCornerShape(RevoTheme.corners.panel)
                 Box(
-                    Modifier.dockAt(bounds, 25f).shadow(5.dp, shape, clip = true)
+                    Modifier.dockAt(bounds, 25f).colorDropBarrier().shadow(5.dp, shape, clip = true)
                         .background(RevoTheme.colors.panel).run { with(input) { panel(null) } },
                 ) {
                     content(DockItem.QUICK_COLOR, panelFlow)
@@ -144,7 +144,7 @@ private fun DockSurface(
     val level = if (raiseCanvas) 1900f else geometry.level(viewport.window)
     Box(
         Modifier.dockAt(bounds, level, canvasVisible)
-            .clipToBounds().panel(viewport.window),
+            .clipToBounds().colorDropCanvas(geometry, canvasOnly, canvasVisible).panel(viewport.window),
     ) {
         content(DockItem.CANVAS, panelFlow)
     }

@@ -92,7 +92,9 @@ internal fun QuickEditor(
     QuickEditor(state, item, title, trigger = { open ->
         if (swatch == null) ActionIcon(icon, title, enabled = !state.busy, selected = selected, onClick = open)
         else if (railSwatch) {
-            PaintingRailSwatch(swatch, Modifier.size(32.dp).clickable(onClickLabel = title, onClick = open))
+            PaintingRailSwatch(
+                swatch, Modifier.size(32.dp).colorDropSource(state).clickable(onClickLabel = title, onClick = open),
+            )
         } else RevoColorDot(swatch, title, open, size = 32.dp)
     }, body = body)
 }
