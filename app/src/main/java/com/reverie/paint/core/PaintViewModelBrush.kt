@@ -1394,14 +1394,8 @@ import kotlinx.coroutines.withContext
                 val store = BrushStoreBootstrap.resourceStore(appContext.filesDir)
                 val batch = AbrBrushImport(filename, chosenGroup, store)
                 val targetGroupName = batch.group
-                val parsed = withZeroCopyAbrSource(uri, expectedSize = fileSize) { source ->
-                    AbrParser.parse(
-                        source,
-                        basePackName = targetGroupName,
-                        onPatternDecoded = batch::registerPattern,
-                        onTipDecoded = batch::registerTip,
-                    )
-                } ?: return BrushImportResult(success = false)
+                val parsed = withZeroCopyAbrSource(uri, expectedSize = fileSize) { batch.parse(it) }
+                    ?: return BrushImportResult(success = false)
                 if (parsed.tooLarge) {
                     withContext(Dispatchers.Main) { showActionToast(R.string.brush_abr_descriptor_limit) }
                     return BrushImportResult(success = false)

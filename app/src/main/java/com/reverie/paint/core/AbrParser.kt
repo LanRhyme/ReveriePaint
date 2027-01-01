@@ -240,13 +240,29 @@ object AbrParser {
         onPatternDecoded: ((AbrPatternResource) -> Unit)?,
         onTipDecoded: ((AbrDecodedTip) -> Unit)?,
     ): AbrParseResult {
+        val patterns = mutableListOf<AbrPatternResource>()
+        val result = readBrushes(source, basePackName, onTipDecoded) { pattern ->
+            val png = PngChunks.encodeImage(pattern.width, pattern.height, 0, pattern.data)
+            val resource = AbrPatternResource(pattern.uuid, pattern.name, png)
+            if (onPatternDecoded != null) onPatternDecoded(resource) else patterns.add(resource)
+        }
+        return if (patterns.isEmpty() || result.tooLarge) result else result.copy(patterns = patterns)
+    }
+
+    /** Importers can stream gray rows straight to storage without retaining a second, compressed image. */
+    internal fun readBrushes(
+        source: AbrSource,
+        basePackName: String,
+        onTipDecoded: ((AbrDecodedTip) -> Unit)?,
+        onPattern: (AbrPatternReader.Pattern) -> Unit,
+    ): AbrParseResult {
         if (source.size < 4L) {
             return AbrParseResult(0, 0, emptyList(), emptyList())
         }
         val version = source.u16(0L)
         return when (version) {
             1, 2 -> parseVersion12(source, version, basePackName, onTipDecoded)
-            in 6..MAX_SUPPORTED_VERSION -> parseVersion6(source, basePackName, onPatternDecoded, onTipDecoded)
+            in 6..MAX_SUPPORTED_VERSION -> parseVersion6(source, basePackName, onPattern, onTipDecoded)
             else -> AbrParseResult(version, 0, emptyList(), emptyList())
         }
     }
@@ -342,8 +358,8 @@ object AbrParser {
     private fun parseVersion6(
         source: AbrSource,
         basePackName: String,
-        onPatternDecoded: ((AbrPatternResource) -> Unit)? = null,
-        onTipDecoded: ((AbrDecodedTip) -> Unit)? = null,
+        onPattern: (AbrPatternReader.Pattern) -> Unit,
+        onTipDecoded: ((AbrDecodedTip) -> Unit)?,
     ): AbrParseResult {
         var cursor = 0L
         val version = source.u16(cursor)
@@ -354,7 +370,6 @@ object AbrParser {
         val tips = mutableListOf<AbrDecodedTip>()
         val samples = AbrSampleReader(source)
         val patternReader = AbrPatternReader(source)
-        val patterns = mutableListOf<AbrPatternResource>()
         var descriptorRoot: ActionDescriptorNode? = null
 
         val fileSize = source.size
@@ -406,9 +421,9 @@ object AbrParser {
             } else if (AbrPatternReader.isSection(key)) {
                 patternReader.readSection(sectionStart, sectionEnd) { pattern ->
                     try {
-                        val png = encodeGrayPng(pattern.width, pattern.height, pattern.data)
-                        val resource = AbrPatternResource(pattern.uuid, pattern.name, png)
-                        if (onPatternDecoded != null) onPatternDecoded(resource) else patterns.add(resource)
+                        onPattern(pattern)
+                    } catch (e: java.util.concurrent.CancellationException) {
+                        throw e
                     } catch (_: Exception) {
                         // Keep importing other brushes if an optional pattern cannot be registered.
                     }
@@ -440,7 +455,7 @@ object AbrParser {
             }
         }
 
-        return AbrParseResult(version, subversion, tips, presets, patterns)
+        return AbrParseResult(version, subversion, tips, presets)
     }
 
     private fun keepTip(sample: AbrSampleReader.Sample, onTipDecoded: ((AbrDecodedTip) -> Unit)?): AbrDecodedTip {
@@ -637,10 +652,6 @@ object AbrParser {
 
         return encodeRgbaPng(width, height, rgbaBytes)
     }
-
-    /** 8-bit grayscale PNG (color type 0). First successful patt channel. */
-    private fun encodeGrayPng(width: Int, height: Int, gray: ByteArray): ByteArray =
-        PngChunks.encodeImage(width, height, 0, gray)
 
     private fun encodeRgbaPng(width: Int, height: Int, rgbaBytes: ByteArray): ByteArray =
         PngChunks.encodeImage(width, height, 6, rgbaBytes)

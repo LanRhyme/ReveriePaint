@@ -9,6 +9,7 @@ import com.reverie.paint.core.brushstore.KppXml
 import com.reverie.paint.core.brushstore.PresetSnapshotStore
 import com.reverie.paint.core.brushstore.ResourceDirs
 import com.reverie.paint.core.brushstore.ResourceStore
+import com.reverie.paint.document.AbrPatternReader
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -142,6 +143,22 @@ class AbrBrushImportTest {
         val result = batch.install(AbrParser.AbrParseResult(6, 2, tips, presets), dir, policy)
         assertEquals(listOf("Good"), result.map { it.name })
         assertTrue(tipFile(result.single()).orEmpty().isNotEmpty())
+    }
+
+    @Test
+    fun `the same pattern id may repeat but conflicting densities cannot replace an earlier texture`() {
+        val resources = AbrPatternResources(store, "Pack")
+        val a = AbrPatternReader.Pattern("p", "Paper", 1, 1, byteArrayOf(15))
+        resources.register(a)
+        val ref = resources.refs.getValue("p")
+        resources.register(AbrParser.AbrPatternResource("p", "Same", store.fileFor(ref).readBytes()))
+        assertEquals(mapOf("p" to ref), resources.refs)
+        resources.register(AbrPatternReader.Pattern("p", "Paper", 1, 1, byteArrayOf(16)))
+        resources.register(a)
+        resources.register(AbrPatternReader.Pattern("", "No id", 1, 1, byteArrayOf(17)))
+        assertTrue(resources.refs.isEmpty())
+        resources.register(AbrPatternReader.Pattern("second", "Paper", 1, 1, byteArrayOf(15)))
+        assertEquals(mapOf("second" to ref), resources.refs)
     }
 
     @Test

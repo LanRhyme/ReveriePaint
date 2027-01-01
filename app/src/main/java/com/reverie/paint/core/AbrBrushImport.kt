@@ -6,6 +6,7 @@ import com.reverie.paint.core.brushstore.BrushIdentity
 import com.reverie.paint.core.brushstore.BrushImportPipeline
 import com.reverie.paint.core.brushstore.PresetReadback
 import com.reverie.paint.core.brushstore.ResourceStore
+import com.reverie.paint.core.brushstore.takeBrushBytes
 import com.reverie.paint.document.abrPresetName
 import java.io.File
 import java.io.IOException
@@ -24,7 +25,7 @@ internal class AbrBrushImport(
     private val prefix = pack.replace(Regex("""[^\w\u4e00-\u9fa5]"""), "_").take(32)
     private val tips = mutableMapOf<String, String>()
     private val ambiguousTips = mutableSetOf<String>()
-    private val patterns = mutableMapOf<String, ResourceStore.Ref>()
+    private val patterns = AbrPatternResources(store, prefix)
 
     // The digest covers density samples only. The same byte stream can describe different shapes.
     private data class Shape(val width: Int, val height: Int, val digest: String)
@@ -50,11 +51,7 @@ internal class AbrBrushImport(
         }
     }
 
-    fun registerPattern(pattern: AbrParser.AbrPatternResource) {
-        if (pattern.uuid.isNotEmpty()) {
-            patterns.putAll(AbrPresetConverter.registerPatterns(listOf(pattern), store, prefix))
-        }
-    }
+    fun parse(source: AbrSource) = AbrParser.readBrushes(source, group, ::registerTip, patterns::register)
 
     /** Skip unresolved sampled brushes instead of silently turning them into unrelated or round brushes. */
     suspend fun install(
@@ -63,7 +60,7 @@ internal class AbrBrushImport(
         policy: AbrBlendModes.Policy,
         progress: suspend (Int) -> Unit = {},
     ): List<BrushIdentity.Entry> {
-        parsed.patterns.filterNot { it.uuid in patterns }.forEach(::registerPattern)
+        parsed.patterns.forEach(patterns::register)
         val byUuid = parsed.tips.associateBy { it.uuid }
         val byIndex = parsed.tips.associateBy { it.index }
         val names = BrushIdentity.DisplayNames(BrushImportPipeline.takenNames(presetDir))
@@ -81,7 +78,8 @@ internal class AbrBrushImport(
                 val name = names.reserve(base, suffix)
                 try {
                     val converted = AbrPresetConverter.convert(
-                        preset, name, tip, tips[uuid].orEmpty(), tips, pack, patternRefs = patterns, policy = policy,
+                        preset, name, tip, tips[uuid].orEmpty(), tips, pack,
+                        patternRefs = patterns.refs, policy = policy,
                     )
                     val id = BrushImportPipeline.importAbr(
                         name, converted.kppBytes, AbrPresetConverter.abrParamsJson(preset),
@@ -101,11 +99,7 @@ internal class AbrBrushImport(
 
     private fun String.fileLabel(limit: Int): String {
         val label = replace(UNSAFE, "_").trimStart { it == '.' || it.isWhitespace() }.trimEnd().ifBlank { "ABR" }
-        val bytes = label.toByteArray()
-        if (bytes.size <= limit) return label
-        var end = limit
-        while (bytes[end].toInt() and 0xc0 == 0x80) end--
-        return String(bytes, 0, end, Charsets.UTF_8).trimEnd()
+        return label.takeBrushBytes(limit).trimEnd()
     }
 
     private companion object {

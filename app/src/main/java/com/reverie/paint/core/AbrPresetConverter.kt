@@ -357,25 +357,15 @@ internal object AbrPresetConverter {
         return Converted(bp, kppBytes, tipScale)
     }
 
-    /** 图案按内容寻址注册；key 只用 uuid（空 uuid 跳过），单个失败跳过并记日志。preferredName 与 VM 旧实现一致。 */
+    /** Retained parses use the same identifiers and filenames as the streaming importer. */
     fun registerPatterns(
         patterns: List<AbrParser.AbrPatternResource>,
         store: ResourceStore,
         groupPrefix: String,
     ): Map<String, ResourceStore.Ref> {
-        val refs = LinkedHashMap<String, ResourceStore.Ref>()
-        patterns.forEachIndexed { index, pattern ->
-            try {
-                val token = pattern.uuid.ifBlank { index.toString() }
-                    .replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), "_")
-                    .ifBlank { index.toString() }
-                val ref = store.register(pattern.pngBytes, ResourceStore.Kind.PATTERN, "abr_pat_${groupPrefix}_$token.png")
-                if (pattern.uuid.isNotEmpty()) refs[pattern.uuid] = ref
-            } catch (t: Throwable) {
-                BrushDiagnostics.log("abr_pattern_register_failed", "uuid" to pattern.uuid, "err" to t.javaClass.simpleName)
-            }
-        }
-        return refs
+        val resources = AbrPatternResources(store, groupPrefix)
+        patterns.forEach(resources::register)
+        return resources.refs
     }
 
     /** 不透明度/流量抖动是在满值 1.0 上向下波动，不把笔刷本身写成抖动数字。 */

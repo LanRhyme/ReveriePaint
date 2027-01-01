@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.core.brushstore.AtomicFiles
 import com.reverie.paint.core.brushstore.KppXml
 import com.reverie.paint.core.brushstore.PresetReadback
 import com.reverie.paint.core.brushstore.ResourceStore
@@ -14,6 +15,7 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.file.Files
 
 /**
  * ABR → BrushParams 映射，以及 patt 段夹具。不读外部 ABR 文件。
@@ -297,6 +299,28 @@ class AbrImportMappingTest {
         val abr = be16(6) + be16(1) + section("samp", ByteArray(0))
         val result = ByteArrayInputStream(abr).use { AbrParser.parse(it, basePackName = "pack") }
         assertTrue(result.patterns.isEmpty())
+    }
+
+    @Test
+    fun streamingImportWritesTheSamePatternAsTheRetainedReader() {
+        val root = Files.createTempDirectory("abr-pattern").toFile()
+        try {
+            val store = ResourceStore(root.resolve("store"))
+            val batch = AbrBrushImport("Surface.abr", null, store)
+            val bytes = abrWithPatt("Pat2")
+            val expected = AbrParser.parse(bytes.inputStream()).patterns.single()
+            val parsed = AbrSource.fromBytes(bytes).use(batch::parse)
+            assertTrue(parsed.patterns.isEmpty())
+            val ref = store.all().single()
+            assertEquals(ResourceStore.Kind.PATTERN, ref.kind)
+            assertEquals("abr_pat_Surface_abc.png", ref.file)
+            assertTrue(expected.pngBytes.contentEquals(store.fileFor(ref).readBytes()))
+            assertEquals(ref, AbrPresetConverter.registerPatterns(listOf(expected), store, "Pack")["abc"])
+            assertEquals(1, store.all().size)
+        } finally {
+            AtomicFiles.flushPending()
+            root.deleteRecursively()
+        }
     }
 
     @Test
