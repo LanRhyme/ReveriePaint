@@ -5,6 +5,8 @@ package com.reverie.paint.model
 import com.reverie.paint.model.GenericButtonKind.PRIMARY
 import com.reverie.paint.model.GenericButtonKind.SECONDARY
 import com.reverie.paint.model.GenericButtonKind.TERTIARY
+import com.reverie.paint.model.GenericStylusProtocol.ACTION_BUTTON_PRESS
+import com.reverie.paint.model.GenericStylusProtocol.ACTION_BUTTON_RELEASE
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -19,6 +21,11 @@ class WacomPenButtonsTest {
         assertTrue(WacomPenButtons.matches("Wacom HID 422 Pen", "DTH"))
         assertTrue(WacomPenButtons.matches("Wacom Pro Pen 3", ""))
         assertTrue(WacomPenButtons.matches("Virtual", "MovinkPad Pro 14"))
+        assertTrue(WacomPenButtons.matches("Virtual", "DTHA140"))
+        assertTrue(WacomPenButtons.matches(null, "DTHA140"))
+        assertTrue(WacomPenButtons.matches("Virtual", "tablet", "Wacom HID 422 Pen"))
+        assertFalse(WacomPenButtons.matches("Virtual", "tablet", "Wacom EMR"))
+        assertFalse(WacomPenButtons.matches("Other pen", "DTHA140", "Wacom HID 422 Pen"))
         assertFalse(WacomPenButtons.matches("Bluetooth mouse", "MovinkPad Pro 14"))
         assertFalse(WacomPenButtons.matches("Wacom EMR", "Galaxy"))
         assertFalse(WacomPenButtons.matches("Other pen", ""))
@@ -58,10 +65,71 @@ class WacomPenButtonsTest {
         assertEquals(0, WacomPenButtons.motionBits(1, 0, 0))
         assertEquals(64, WacomPenButtons.motionBits(64 or 4, 7, 0))
         assertEquals(96, WacomPenButtons.motionBits(6, 7, 0))
-        pen.onMotion(WacomPenButtons.motionBits(32, 11, 64))
+        pen.onMotion(32, ACTION_BUTTON_PRESS, 64)
         assertEquals(TERTIARY, pen.active)
-        pen.onMotion(WacomPenButtons.motionBits(96, 12, 32))
+        pen.onMotion(96, ACTION_BUTTON_RELEASE, 32)
         assertEquals(TERTIARY, pen.active)
+        pen.onMotion(0)
+        assertNull(pen.active)
+    }
+
+    @Test
+    fun `separate press edges without full state form one chord until the last release`() {
+        for ((a, b) in listOf(32 to 64, 64 to 32, 2 to 4, 4 to 2)) {
+            for (edgeOnly in listOf(true, false)) for (firstUp in listOf(a, b)) {
+                val lastUp = if (firstUp == a) b else a
+                pen.onMotion(if (edgeOnly) 0 else a, ACTION_BUTTON_PRESS, a)
+                assertEquals(if (a == 32 || a == 2) PRIMARY else SECONDARY, pen.active)
+                pen.onMotion(if (edgeOnly) 0 else b, ACTION_BUTTON_PRESS, b)
+                assertEquals(TERTIARY, pen.active)
+                pen.onMotion(if (edgeOnly) 0 else lastUp, ACTION_BUTTON_RELEASE, firstUp)
+                assertEquals(TERTIARY, pen.active)
+                pen.onMotion(0, ACTION_BUTTON_RELEASE, lastUp)
+                assertNull(pen.active)
+            }
+        }
+    }
+
+    @Test
+    fun `split hover samples latch until neutral and preview leaves the next click untouched`() {
+        pen.onMotion(32)
+        assertEquals(TERTIARY, pen.preview(64))
+        assertEquals(PRIMARY, pen.active)
+        pen.onMotion(64)
+        assertEquals(TERTIARY, pen.active)
+        pen.onMotion(64)
+        assertEquals(TERTIARY, pen.active)
+        pen.onMotion(0)
+        assertNull(pen.active)
+        pen.onMotion(64)
+        assertEquals(SECONDARY, pen.active)
+        pen.onMotion(0)
+        pen.onMotion(32)
+        assertEquals(PRIMARY, pen.active)
+    }
+
+    @Test
+    fun `release can reveal a missed chord edge but mirrored mouse bits do not`() {
+        pen.onMotion(64, ACTION_BUTTON_RELEASE, 32)
+        assertEquals(TERTIARY, pen.active)
+        pen.onMotion(0, ACTION_BUTTON_RELEASE, 64)
+        assertNull(pen.active)
+        pen.onMotion(64 or 4, ACTION_BUTTON_PRESS, 4)
+        assertEquals(SECONDARY, pen.active)
+        pen.onMotion(0, ACTION_BUTTON_RELEASE, 4)
+        assertNull(pen.active)
+    }
+
+    @Test
+    fun `reset and neutral reports clear incomplete explicit button presses`() {
+        pen.onMotion(0, ACTION_BUTTON_PRESS, 32)
+        pen.reset()
+        pen.onMotion(0, ACTION_BUTTON_PRESS, 64)
+        assertEquals(SECONDARY, pen.active)
+        pen.onMotion(0, ACTION_BUTTON_RELEASE, 0)
+        assertNull(pen.active)
+        pen.onMotion(0, ACTION_BUTTON_PRESS, 32)
+        assertEquals(PRIMARY, pen.active)
         pen.onMotion(0)
         assertNull(pen.active)
     }
