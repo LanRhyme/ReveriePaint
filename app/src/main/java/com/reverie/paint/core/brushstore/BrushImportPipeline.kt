@@ -7,6 +7,7 @@ package com.reverie.paint.core.brushstore
 import com.reverie.paint.core.BrushParams
 import com.reverie.paint.core.KppHelper
 import com.reverie.paint.core.PngChunks
+import com.reverie.paint.model.PortableStampRecord
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -769,6 +770,7 @@ object BrushImportPipeline {
                                         if (settings != null) {
                                             put("appBaseline", ReverieBrushArchive.baseline(settings))
                                             put("reverieBrush", true)
+                                            if (xml != null) rememberStamp(settings, cleanBytes, xml)
                                         }
                                     },
                             )
@@ -954,9 +956,17 @@ object BrushImportPipeline {
         return null
     }
 
+    private fun JSONObject.rememberStamp(settings: JSONObject, bytes: ByteArray, xml: String) {
+        if (bytes.size > PortableStampRecord.MAX_PRESET_BYTES) return
+        val stamp = PortableStampRecord.decode(settings.optJSONObject("stamp")) ?: return
+        if (KppHelper.mainTipFilename(xml) != stamp.tip || PortableStampRecord.hash(bytes) != stamp.presetDigest) return
+        put("stamp", stamp.toJson())
+    }
+
     private fun JSONObject.inheritAppBaseline(id: String) {
         val source = PresetSnapshotStore.source(id) ?: return
         source.optJSONObject("appBaseline")?.let { put("appBaseline", it) }
+        source.optJSONObject("stamp")?.let { put("stamp", it) }
         // A native brush can deliberately disable pressure even if its KPP contains pressure sensors.
         if (source.optBoolean("reverieBrush")) put("reverieBrush", true)
     }

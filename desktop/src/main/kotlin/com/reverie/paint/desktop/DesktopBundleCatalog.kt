@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
-import com.reverie.paint.desktop.DesktopBrushAssetStore.Companion.cleanLabel
 import com.reverie.paint.desktop.DesktopBrushAssetStore.Companion.hash
 import com.reverie.paint.desktop.DesktopBrushAssetStore.Companion.resourceKey
 import com.reverie.paint.desktop.files.*
+import com.reverie.paint.model.PortableStampRecord
 import com.reverie.paint.model.ReverieBrushManifest
 import com.reverie.paint.studio.StudioBrushPackChoice
 import com.reverie.paint.studio.StudioBrushPackKind
@@ -50,7 +50,7 @@ internal class DesktopBundleCatalog private constructor(
                 val decoder = BundleDecoder(assets, images, ::read)
                 for (entry in subset) {
                     val record = stamp(settings, entry.path)
-                    valid(hash(read(entry.path)) == record.getString("kpp_sha256"))
+                    valid(hash(read(entry.path)) == record.presetDigest)
                     brushes += decoder.decode(record)
                 }
             }
@@ -62,12 +62,12 @@ internal class DesktopBundleCatalog private constructor(
     }
 
     companion object {
-        private fun stamp(settings: JSONObject, path: String): JSONObject {
+        private fun stamp(settings: JSONObject, path: String): PortableStampRecord {
             val entry = settings.getJSONObject(path)
             val record = entry.optJSONObject("stamp") ?: fail(FileError.FEATURES)
-            supported(record.opt("version") == DesktopStampBundle.VERSION)
+            supported(record.opt("version") == PortableStampRecord.VERSION)
             valid(entry.optJSONObject("controls") != null)
-            return record
+            return PortableStampRecord.decode(record) ?: fail(FileError.DAMAGED)
         }
 
         /** No KPP, tip, or image data is needed to show the picker. Retain no open ZIP handles. */
@@ -105,7 +105,7 @@ internal class DesktopBundleCatalog private constructor(
     }
 }
 
-private fun JSONObject.tipSettings() = decodeStampSettings(getString("name"), getString("settings"))
+private fun PortableStampRecord.tipSettings() = decodeStampSettings(name, settings)
 
 /** Decode each referenced image once per package, and stage it for a single library commit. */
 private class BundleDecoder(
@@ -116,9 +116,9 @@ private class BundleDecoder(
     private val bindings = mutableMapOf<String, String>()
     private val tips = mutableMapOf<String, ImportedTip>()
 
-    fun decode(record: JSONObject): StampSource {
+    fun decode(record: PortableStampRecord): StampSource {
         val fields = record.tipSettings()
-        val key = record.getString("tip")
+        val key = record.tip
         val tip = tips.getOrPut(key) {
             val bytes = read("brushes/$key")
             valid(key == resourceKey(false, bytes))
@@ -127,12 +127,10 @@ private class BundleDecoder(
                 readImageTip(readImage(input, true, 512, 512), fields.name)
             }
         }
-        val labels = record.getJSONObject("labels")
         val preset = fields.preset?.let { preset ->
             preset.copy(surface = preset.surface?.bindAssets { pattern, filename ->
                 val ref = if (pattern) "patterns/$filename" else "brushes/$filename"
-                val label = labels.getString(ref)
-                valid(label.length <= 48 && label == cleanLabel(label))
+                val label = record.labels[ref] ?: fail(FileError.DAMAGED)
                 bindings.getOrPut(ref) {
                     val library = if (pattern) assets.patterns else assets.tips
                     images.resource(library, filename, read(ref), label)

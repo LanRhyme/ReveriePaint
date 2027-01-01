@@ -52,3 +52,8 @@ ReveriePaint 另用 `META-INF/reverie-brushes.json` 保存逐支资料。版本 
 `META-INF/reverie-brush.json` 保存格式版本 `version`（当前为 1）和按包内路径索引的 `presets`。
 每项的 `controls` 保存应用专属参数，可选的 `input` 保存防抖、滑块作用范围及已编辑的槽位。
 导入会为每支笔刷分配新 ID，不写入原设备的本地 ID。版本不支持或这份清单超过 4 MiB 时会拒绝导入。
+
+桌面「自定义笔尖」还会写入可选的 `stamp` 记录。Android 读取像素 KPP，保留能匹配该预设的桌面记录。
+重新导出时，Android 会核对 KPP 和每个笔尖、纹理的内容。若只是为避免重名换了素材名，导出时会恢复原名，
+手机里的副本不变。修改过的 KPP 和素材按当前状态导出，避免恢复旧参数。若清单超过 4 MiB，
+会先去掉可选的桌面记录再尝试打包。

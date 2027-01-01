@@ -8,6 +8,7 @@ import com.reverie.paint.desktop.DesktopBrushAssetStore.Companion.resourceKey
 import com.reverie.paint.desktop.files.*
 import com.reverie.paint.model.BrushBundleArchive
 import com.reverie.paint.model.BrushBundleItem
+import com.reverie.paint.model.PortableStampRecord
 import com.reverie.paint.model.ReverieBrushManifest
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StudioStamp
@@ -51,7 +52,7 @@ internal class DesktopStampBundle(private val assets: DesktopBrushAssets, privat
             val pixels = normalizedTip(primary)
             val key = resourceKey(false, pixels)
             add("brushes/$key", pixels)
-            val labels = JSONObject()
+            val labels = linkedMapOf<String, String>()
             val stamp = original.bindAssets { pattern, source ->
                 val folder = if (pattern) "patterns" else "brushes"
                 val name = aliases.getOrPut("$folder/$source") {
@@ -66,7 +67,7 @@ internal class DesktopStampBundle(private val assets: DesktopBrushAssets, privat
                     resourceKey(pattern, bytes, ext).also { add("$folder/$it", bytes) }
                 }
                 val label = (if (pattern) patternLabels else tipLabels)[source] ?: source.substringBeforeLast('.')
-                labels.put("$folder/$name", cleanLabel(label))
+                labels["$folder/$name"] = cleanLabel(label)
                 name
             }
             val kpp = stampKpp(stamp, key, primary.preview(pixels), resources)
@@ -77,9 +78,7 @@ internal class DesktopStampBundle(private val assets: DesktopBrushAssets, privat
             var i = 2
             while (!names.add(entry.lowercase())) entry = "$base (${i++}).kpp"
             items += BrushBundleItem(entry) { kpp.inputStream() }
-            val record = JSONObject().put("version", VERSION).put("name", stamp.name)
-                .put("tip", key).put("labels", labels).put("kpp_sha256", hash(kpp))
-                .put("settings", stamp.encodeSettings())
+            val record = PortableStampRecord(stamp.name, key, labels, hash(kpp), stamp.encodeSettings()).toJson()
             val controls = JSONObject().put("pressureEnabled", true)
             manifest.put("paintoppresets/$entry", JSONObject().put("controls", controls).put("stamp", record))
         }
@@ -97,10 +96,6 @@ internal class DesktopStampBundle(private val assets: DesktopBrushAssets, privat
 
     fun inspect(files: List<File>, capacity: Int): DesktopBundleCatalog =
         DesktopBundleCatalog.inspect(files, capacity, assets)
-
-    companion object {
-        const val VERSION = 1
-    }
 }
 
 /** Preserve inherited surfaces, automatic secondary shapes and assigned but currently disabled assets. */
@@ -132,7 +127,7 @@ private fun StudioStamp.encodeSettings(): String {
 internal fun decodeStampSettings(name: String, encoded: String): DesktopTipSettings {
     valid(name == name.trim() && name.isNotEmpty() && name.length <= StudioStamps.MAX_NAME_LENGTH)
     valid(name.none { it.isISOControl() })
-    valid(encoded.length in 1..MAX_SETTING_CHARS)
+    valid(encoded.length in 1..PortableStampRecord.MAX_SETTING_CHARS)
     return DataInputStream(Base64.getDecoder().decode(encoded).inputStream()).use { input ->
         val fields = DesktopStampRecord.read(input, DesktopStampRecord.RPT6, name)
         valid(input.read() == -1)
@@ -141,5 +136,3 @@ internal fun decodeStampSettings(name: String, encoded: String): DesktopTipSetti
         fields
     }
 }
-
-private const val MAX_SETTING_CHARS = 16 * 1024

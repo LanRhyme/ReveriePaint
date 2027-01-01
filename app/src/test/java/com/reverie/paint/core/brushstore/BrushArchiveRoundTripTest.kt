@@ -14,6 +14,11 @@ import com.reverie.paint.core.BrushStoreVm
 import com.reverie.paint.core.KppHelper
 import com.reverie.paint.core.importedBrushGroups
 import com.reverie.paint.core.packBrushes
+import com.reverie.paint.model.BrushBundleArchive
+import com.reverie.paint.model.BrushBundleItem
+import com.reverie.paint.model.PortableStampRecord
+import com.reverie.paint.model.ReverieBrushManifest
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -23,8 +28,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.util.zip.ZipFile
+import kotlin.io.encoding.Base64
 
 class BrushArchiveRoundTripTest {
     private val root = Files.createTempDirectory("brush_roundtrip").toFile()
@@ -67,6 +74,113 @@ class BrushArchiveRoundTripTest {
 
     private fun read(bundle: File) =
         BrushImportPipeline.importArchive(bundle, bundle.name, dir, tips, patterns).imported
+
+    private val key = PortableStampRecord.resourceKey(false, PortableStampRecord.hash(png), "png")
+    private val presetPath = "paintoppresets/Leaf.kpp"
+
+    private fun desktopBrush(edit: JSONObject.() -> Unit = {}): BrushPresetInfo {
+        val overrides = BrushOverrideStore.Overrides(controls = mapOf("tipAsset" to key))
+        val kpp = EffectivePresetBuilder.build(KppFixtures.bytes("Basic_circle"), "kpp", overrides)
+        val settings = ByteBuffer.allocate(14).putFloat(.2f).putFloat(0f).putFloat(0f).put(1).put(0)
+        val record = PortableStampRecord(
+            "Leaf", key, emptyMap(), PortableStampRecord.hash(kpp), Base64.encode(settings.array()),
+        )
+        val entry = JSONObject().put("stamp", record.toJson().apply(edit)).put("controls", JSONObject())
+        val file = File(root, "Desktop.revquill")
+        BrushBundleArchive.write(
+            file.outputStream(), "Desktop", "Desktop",
+            listOf(BrushBundleItem("Leaf.kpp") { kpp.inputStream() }),
+            listOf(BrushBundleItem(key) { png.inputStream() }),
+            settings = ReverieBrushManifest.encode(JSONObject().put(presetPath, entry)),
+        )
+        val item = read(file).single()
+        return BrushPresetInfo(0, checkNotNull(item.id), item.name, group = "Desktop")
+    }
+
+    private fun native(vararg brushes: BrushPresetInfo, check: ZipFile.(JSONObject) -> Unit) {
+        val file = packBrushes(
+            BrushExportSelection("Return", brushes.toList()), BrushExportOptions("Return", native = true),
+            root, File(root, "out"),
+        ) { null }
+        ZipFile(file).use { zip ->
+            val bytes = zip.getInputStream(zip.getEntry(ReverieBrushManifest.PATH)).use { it.readBytes() }
+            zip.check(ReverieBrushManifest.decode(bytes))
+        }
+    }
+
+    @Test
+    fun `restore the desktop stamp after a resource collision without changing local files or other brushes`() {
+        val reserved = File(tips, key).apply { writeText("keep") }
+        val brush = desktopBrush { put("local_id", "untrusted") }
+        val alias = checkNotNull(KppHelper.extractTipAssetFilename(File(dir, "Leaf.kpp").readBytes()))
+        assertFalse(key == alias)
+        val original = checkNotNull(PresetSnapshotStore.read(brush.id))
+        assertNotNull(BrushEditSession.reset(brush.id, dir))
+        native(brush) { entries ->
+            val stamp = entries.getJSONObject(presetPath).getJSONObject("stamp")
+            assertEquals(key, stamp.getString("tip"))
+            assertFalse(stamp.has("local_id"))
+            assertArrayEquals(original, getInputStream(getEntry(presetPath)).readBytes())
+            assertArrayEquals(png, getInputStream(getEntry("brushes/$key")).readBytes())
+            assertEquals(null, getEntry("brushes/$alias"))
+        }
+        val other = add("Other.kpp", "Other")
+        fun useTip(name: String) {
+            BrushOverrideStore.replace(other.id, BrushOverrideStore.Overrides(controls = mapOf("tipAsset" to name)))
+        }
+        useTip(alias)
+        native(brush, other) { entries ->
+            assertTrue(entries.getJSONObject(presetPath).has("stamp"))
+            assertNotNull(getEntry("brushes/$key"))
+            assertNotNull(getEntry("brushes/$alias"))
+        }
+        useTip(key)
+        native(brush, other) { entries ->
+            assertFalse(entries.getJSONObject(presetPath).has("stamp"))
+            assertEquals("keep", getInputStream(getEntry("brushes/$key")).reader().readText())
+            assertNotNull(getEntry("brushes/$alias"))
+        }
+        assertEquals("keep", reserved.readText())
+        assertArrayEquals(png, File(tips, alias).readBytes())
+        assertEquals(alias, KppHelper.extractTipAssetFilename(File(dir, "Leaf.kpp").readBytes()))
+    }
+
+    @Test
+    fun `a renamed desktop brush and its copy have separate display names with the same resources`() {
+        val brush = desktopBrush()
+        val copy = checkNotNull(BrushImportPipeline.duplicate(brush.id, "Leaf 2", dir))
+        assertTrue(BrushImportPipeline.rename(brush.id, "叶片", dir))
+        native(
+            BrushPresetInfo(0, brush.id, "叶片", group = "Desktop"),
+            BrushPresetInfo(1, copy, "Leaf 2", group = "Desktop"),
+        ) { entries ->
+            for (name in listOf("叶片", "Leaf 2")) {
+                val record = entries.getJSONObject("paintoppresets/$name.kpp").getJSONObject("stamp")
+                assertEquals(name, record.getString("name"))
+                assertEquals(key, record.getString("tip"))
+            }
+            assertEquals(1, entries().asSequence().count { it.name.startsWith("brushes/") })
+        }
+    }
+
+    @Test
+    fun `edited preset and replaced assets never carry stale desktop settings`() {
+        val brush = desktopBrush()
+        native(brush) { assertTrue(it.getJSONObject(presetPath).has("stamp")) }
+        val saved = BrushOverrideStore.get(brush.id)
+        BrushOverrideStore.replace(brush.id, saved.copy(controls = mapOf("spacing" to 0.55)))
+        native(brush) { assertFalse(it.getJSONObject(presetPath).has("stamp")) }
+        BrushOverrideStore.replace(brush.id, saved)
+        File(tips, key).writeText("changed")
+        native(brush) { assertFalse(it.getJSONObject(presetPath).has("stamp")) }
+    }
+
+    @Test
+    fun `invalid optional desktop digest cannot block Android import or leak into the next bundle`() {
+        val brush = desktopBrush { put("kpp_sha256", "0".repeat(64)) }
+        assertFalse(checkNotNull(PresetSnapshotStore.source(brush.id)).has("stamp"))
+        native(brush) { assertFalse(it.getJSONObject(presetPath).has("stamp")) }
+    }
 
     @Test
     fun `external masking tip survives a single share and a clean import without the original tip`() {

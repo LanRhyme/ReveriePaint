@@ -4,8 +4,6 @@
 
 package com.reverie.paint.core
 
-import com.reverie.paint.core.brushstore.ReverieBrushArchive
-import com.reverie.paint.model.BrushInputProfile
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
@@ -13,8 +11,11 @@ import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
 import com.reverie.paint.core.brushstore.BrushMetadata
 import com.reverie.paint.core.brushstore.BrushOverrideStore
+import com.reverie.paint.core.brushstore.PortableStampExport
 import com.reverie.paint.core.brushstore.PresetReadback
 import com.reverie.paint.core.brushstore.ResourceDirs
+import com.reverie.paint.core.brushstore.ReverieBrushArchive
+import com.reverie.paint.model.BrushInputProfile
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -134,6 +135,7 @@ internal fun packBrushes(
     val staging = File(outputDir, "staging")
     val tips = linkedMapOf<String, File>()
     val patterns = linkedMapOf<String, File>()
+    val portable = if (options.native) PortableStampExport(staging, tips, patterns) else null
     val previews = linkedMapOf<String, File>()
     val presetDir = ResourceDirs.presets(filesDir)
     val metadata = linkedMapOf<String, BrushMetadata>()
@@ -147,14 +149,16 @@ internal fun packBrushes(
                 val preview = File(presetDir, "${name}_prev.png")
                 if (preview.isFile) previews[name] = preview
             }
-            for (tip in exp.tipNames) {
+            val tipNames = exp.tipNames
+            for (tip in tipNames) {
                 if (tip in tips) continue
                 BrushExportSource.tipFile(tip, staging, ResourceDirs.tips(filesDir), assets)?.let { tips[tip] = it }
             }
-            BrushExportSource.patternFiles(exp, staging, ResourceDirs.patterns(filesDir), assets).forEach {
-                patterns[it.name] = it
-            }
-            name to BrushExportSource.stage(name, exp, staging)
+            val textures = BrushExportSource.patternFiles(exp, staging, ResourceDirs.patterns(filesDir), assets)
+            for (texture in textures) patterns[texture.name] = texture
+            val file = BrushExportSource.stage(name, exp, staging)
+            portable?.track(preset.id, file, tipNames, textures)
+            name to file
         }
         // Raw KPP/MYB has no place for the app's per-preset fields.
         val single = presets.singleOrNull()?.takeIf { options.singleFile }
@@ -169,11 +173,11 @@ internal fun packBrushes(
         }
         return KritaBundleManager.exportBundle(
             bundleName = options.title,
-            reverieManifest = if (options.native) {
+            reverieManifest = if (portable != null) {
                 val ids = files.zip(presets).associate { (file, preset) ->
                     "paintoppresets/${file.second.name}" to preset.id
                 }
-                ReverieBrushArchive.encode(ids, options.profiles)
+                ReverieBrushArchive.encode(ids, options.profiles, portable.restore())
             } else null,
             groupName = selection.group,
             presets = files,

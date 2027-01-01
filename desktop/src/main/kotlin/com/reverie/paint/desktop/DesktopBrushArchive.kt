@@ -7,6 +7,7 @@ import com.reverie.paint.document.readEntry
 import com.reverie.paint.model.BrushBundleArchive
 import com.reverie.paint.model.IMPORT_PATTERN_EDGE
 import com.reverie.paint.model.MAX_BRUSH_PIPE_BYTES
+import com.reverie.paint.model.PortableStampRecord
 import com.reverie.paint.model.ReverieBrushManifest
 import java.io.File
 import java.util.zip.ZipFile
@@ -15,7 +16,7 @@ import java.util.zip.ZipFile
 internal object DesktopBrushArchive {
     const val MAX_CONTENT = 64 * 1024 * 1024
     const val MAX_FILE = MAX_CONTENT + 16 * 1024 * 1024
-    const val MAX_PRESET_BYTES = 4 * 1024 * 1024
+    const val MAX_PRESET_BYTES = PortableStampRecord.MAX_PRESET_BYTES
     private const val MAX_FILES = 4096
     private const val MAX_ASSET_BYTES = IMPORT_PATTERN_EDGE * IMPORT_PATTERN_EDGE * 5
 

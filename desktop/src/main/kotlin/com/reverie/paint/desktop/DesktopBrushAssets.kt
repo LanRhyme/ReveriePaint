@@ -9,6 +9,7 @@ import com.reverie.paint.document.AbrSampleReader
 import com.reverie.paint.model.BrushPipe
 import com.reverie.paint.model.IMPORT_PATTERN_EDGE
 import com.reverie.paint.model.MAX_BRUSH_PIPE_BYTES
+import com.reverie.paint.model.PortableStampRecord
 import com.reverie.paint.model.decodeBrushPattern
 import com.reverie.paint.model.decodeBrushPipe
 import com.reverie.paint.model.decodeBrushTip
@@ -22,8 +23,6 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
-import java.security.MessageDigest
-import java.util.HexFormat
 import javax.imageio.stream.MemoryCacheImageInputStream
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -445,11 +444,10 @@ internal class DesktopBrushAssetStore(
 
         private fun prefix(pattern: Boolean) = if (pattern) "rp_p_" else "rp_b_"
 
-        internal fun hash(bytes: ByteArray) =
-            HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
+        internal fun hash(bytes: ByteArray) = PortableStampRecord.hash(bytes)
 
         fun resourceKey(pattern: Boolean, bytes: ByteArray, extension: String = "png") =
-            prefix(pattern) + hash(bytes) + "." + extension
+            PortableStampRecord.resourceKey(pattern, hash(bytes), extension)
 
         internal fun normalizedTip(tip: ImportedTip): ByteArray {
             // Black with straight alpha keeps fully opaque samples at full coverage.
