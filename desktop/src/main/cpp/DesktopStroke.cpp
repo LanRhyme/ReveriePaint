@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "DesktopSelectionBlend.h"
+#include "DesktopBrushPreview.h"
 #include "DesktopRaster.h"
 #include "PigmentMix.h"
 #include "PixelAlpha.h"
@@ -479,6 +480,39 @@ bool DesktopRaster::moveStroke(const float *samples, int count, const int *times
         if (m_surface && !m_surface->mask.empty()) moveDabs(m_maskTip.get(), m_maskCoverage, next);
         m_last = next;
     }
+    return true;
+}
+
+// A library row can be scrolled into view with the scratchpad open. Keep its pixels, history,
+// scatter seed and pressure curve local, sharing only the immutable texture and secondary tip.
+bool DesktopRaster::renderStampPreview(const SampledTip &stamp, const PresetSettings &settings,
+                                        int64_t surfaceKey, std::vector<uint8_t> &frame) const
+{
+    const auto [diameter, opacity, flow, angle, spacing] = settings;
+    if (painting() || m_current.layers.empty() || !(diameter >= 1 && diameter <= 512 &&
+        opacity >= 0 && opacity <= 1) || !stamp.response.valid()) return false;
+    const BrushPreview path(diameter, opacity);
+    const auto *p = path.points;
+    DesktopRaster strip;
+    if (!strip.create(BrushPreview::Width, BrushPreview::Height, 0, {}, {})) return false;
+    auto draw = [&](float strength) {
+        auto begin = [&] {
+            return strip.beginStampStroke(p[0], p[1], p[2], path.ink, path.size, stamp.width, stamp.height,
+                                          stamp.mask, spacing, angle, false, nullptr, 0,
+                                          stamp.scatter, stamp.scatterBothAxes, stamp.response);
+        };
+        if (!strip.setBrushFlow(strength) || !strip.withSurface(path.size, surfaceKey, *this, begin) ||
+            !strip.moveStroke(p + 3, path.count - 1, path.times + 1) || !strip.endStroke()) return false;
+        strip.renderFrame();
+        return true;
+    };
+    if (!draw(flow)) return false;
+    // A dry mask may remove all dabs at preview scale. Keep the actual brush settings intact.
+    auto visible = [](Pixel pixel) { return (pixel >> 24) >= 12; };
+    if (surfaceKey && flow > 0 && flow < 1 &&
+        std::count_if(strip.m_composite.begin(), strip.m_composite.end(), visible) < 16 &&
+        !draw(1.f)) return false;
+    frame = std::move(strip.m_frame);
     return true;
 }
 

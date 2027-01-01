@@ -198,6 +198,13 @@ object ReverieCoreBridge {
     /** Isolated 360 × 56 BGRA strip. Edits are empty or in the same order as loadKritaPreset. */
     external fun renderPresetPreview(filename: String, edits: FloatArray, dynamics: String): ByteArray?
 
+    /** Isolated pressure stroke with the same size, opacity, flow, angle, spacing order as renderPresetPreview. */
+    external fun renderStampPreview(
+        config: FloatArray, width: Int, height: Int, mask: ByteArray, surface: Long,
+        scatter: Float, scatterBothAxes: Boolean,
+        sizeMinimum: Float, opacityMinimum: Float, flowMinimum: Float, variation: FloatArray?,
+    ): ByteArray?
+
     /** Original preset values and the edited options use Krita sensor IDs and normalized control points. */
     external fun presetDynamics(): String?
     external fun setPresetDynamics(config: String): Boolean

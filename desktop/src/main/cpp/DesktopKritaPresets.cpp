@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "DesktopKritaInternal.h"
+#include "DesktopBrushPreview.h"
 #include "DesktopKritaDynamics.h"
 #include "DesktopKritaOptions.h"
 #include "ReverieBrushResourcePool.h"
@@ -114,7 +115,7 @@ bool DesktopRaster::renderPresetPreview(const std::u16string &filename, const Pr
                                         const std::u16string &dynamics, std::vector<uint8_t> &frame)
 {
     if (painting() || (m_scratch && m_scratch->painting()) || m_current.layers.empty()) return false;
-    constexpr int w = 360, h = 56;
+    constexpr int w = BrushPreview::Width, h = BrushPreview::Height;
     DesktopRaster strip;
     if (!strip.create(w, h, 0, {}, {})) return false;
     if (!m_library) m_library = std::make_shared<PresetLibrary>();
@@ -158,26 +159,12 @@ bool DesktopRaster::renderPresetPreview(const std::u16string &filename, const Pr
         strip.m_current.layers.front().image = std::move(base);
     };
     if (eraser) seedLayer();
-    const float size = std::clamp(1.f + 2.7f * std::log2(1.f + (config[0] > 0 ? config[0] : 20.f)), 2.8f, 15.f);
-    const float opacity = std::clamp(config[1], eraser ? .55f : .25f, 1.f);
-    const Pixel ink = (Pixel(std::lround(opacity * 255.f)) << 24) | 0xffffff;
-    const int count = myPaint ? 180 : 48;
-    float points[180 * 3];
-    int times[180];
-    for (int i = 0; i < count; ++i) {
-        times[i] = i * 8;
-        const float t = float(i) / (count - 1);
-        const float peak = myPaint ? .98f : .95f, end = myPaint ? .90f : .85f;
-        points[i * 3] = w * (.08f + .84f * t);
-        points[i * 3 + 1] = h * (.5f - .20f * std::sin(t * 6.28318530718f));
-        points[i * 3 + 2] = t < .16f ? .15f + (peak - .15f) * t / .16f :
-                            t <= .76f ? peak - (peak - end) * (t - .16f) / .60f :
-                            end * (1.f - (t - .76f) / .24f) + .06f;
-    }
+    const BrushPreview path(config[0], config[1], eraser, myPaint);
+    const auto *p = path.points;
     auto draw = [&](float flow) {
-        if (!strip.beginPresetStroke(points[0], points[1], points[2], ink, size, flow, config[3],
+        if (!strip.beginPresetStroke(p[0], p[1], p[2], path.ink, path.size, flow, config[3],
                                      config[4], eraser, nullptr, 0) ||
-            !strip.moveStroke(points + 3, count - 1, times + 1) || !strip.endStroke()) return false;
+            !strip.moveStroke(p + 3, path.count - 1, path.times + 1) || !strip.endStroke()) return false;
         strip.renderFrame();
         return true;
     };

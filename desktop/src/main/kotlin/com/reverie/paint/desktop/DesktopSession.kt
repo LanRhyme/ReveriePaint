@@ -335,7 +335,11 @@ internal class DesktopSession(
         state.presets.thumbnail = { presetThumbnail(state.presets.catalog.source(it)) }
         state.presets.stroke = { id, settings ->
             val source = state.presets.catalog.source(id)
-            previews.render(source, settings?.copy(preset = settings.preset.copy(filename = source)))
+            if (state.presets.raster.available) {
+                previews.renderRaster(source, state.presets.raster.edits[id], surfaces)
+            } else {
+                previews.render(source, settings?.copy(preset = settings.preset.copy(filename = source)))
+            }
         }
         state.mixing.dispatch = DesktopMixing(engine, ::publish) { fail(it, false) }
         engine.scheduleWithFixedDelay({

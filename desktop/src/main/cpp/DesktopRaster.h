@@ -756,8 +756,8 @@ public:
     bool beginShapeStroke(float x, float y, Pixel color, float size, int brush,
                           bool fill, bool center, bool square, float cornerRadius,
                           const float *vertices, int vertexCount, const float *copies, int count);
-#ifdef REVERIE_KRITA
     using PresetSettings = std::array<float, 5>; // size, opacity, flow, angle, spacing (0 if unavailable)
+#ifdef REVERIE_KRITA
     bool loadPreset(const std::u16string &filename, PresetSettings &out);
     bool renderPresetPreview(const std::u16string &filename, const PresetSettings *edited,
                              const std::u16string &dynamics, std::vector<uint8_t> &frame);
@@ -820,6 +820,8 @@ public:
         bool scatterBothAxes;
         StampPressure response;
     };
+    bool renderStampPreview(const SampledTip &stamp, const PresetSettings &settings, int64_t surfaceKey,
+                            std::vector<uint8_t> &frame) const;
     int scratch(ScratchOp action, int width, int height, const float *points, int count,
                 int brush, Pixel ink, float size, float flow, float angle, float spacing,
                 int shape, float ratio, float hardness, const uint8_t *&pixels, const int *times,

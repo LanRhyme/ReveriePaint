@@ -24,9 +24,9 @@ class KritaBrushPreviewTest {
         if (!Core.hasKritaBrushes()) return
         assertTrue(Core.newDocument(64, 32, 0))
         assertTrue(Core.fill(0, 0, 0xffaa22bb.toInt()))
+        assertTrue(Core.setSelection(6, 5, 15, 19))
         assertTrue(Core.addLayer("Temporary"))
         assertTrue(Core.undo())
-        assertTrue(Core.setSelection(6, 5, 15, 19))
         assertNotNull(Core.loadKritaPreset("b)_Basic-5_Size_Opacity.kpp"))
         val before = Core.info()
         val settings = Core.presetDynamics()

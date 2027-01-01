@@ -8,6 +8,7 @@ import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.StudioTool
 import java.awt.image.BufferedImage
+import java.io.IOException
 import java.util.Properties
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -65,7 +66,7 @@ internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
             if (surface.textureMode in 2..3) tile?.alpha else null, background,
             maskFrames = stamp?.frames ?: 1, maskMode = stamp?.mode ?: 0,
         )
-        check(next != 0L)
+        if (next == 0L) throw IOException("Brush materials could not be prepared")
         applied = surface
         appliedBackground = background
         key = next

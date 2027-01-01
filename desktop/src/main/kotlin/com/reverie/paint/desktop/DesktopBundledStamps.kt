@@ -30,12 +30,16 @@ internal object DesktopBundledStamps {
 
     /** Called on the worker. A failed load must leave the previous pen and slider settings intact. */
     fun load(catalog: BrushCatalog, id: String): LoadedRasterStamp? {
-        val base = catalog.source(id)
+        val source = read(catalog.source(id), catalog.displayName(id)) ?: return null
+        return LoadedRasterStamp(source.preview(id), source.tip.mask)
+    }
+
+    /** Browser strips need the primary mask, but never a second copy of the UI thumbnail or cursor. */
+    fun read(base: String, label: String = DesktopKppPreset.displayName(base)): StampSource? {
         if (base !in names) return null
         return try {
             val file = javaClass.getResourceAsStream("/krita/stamps/$base.rpt") ?: return null
-            val source = file.use { decode(it, catalog.displayName(id)) }
-            LoadedRasterStamp(source.preview(id), source.tip.mask)
+            file.use { decode(it, label) }
         } catch (_: IOException) {
             null
         } catch (_: IllegalArgumentException) {

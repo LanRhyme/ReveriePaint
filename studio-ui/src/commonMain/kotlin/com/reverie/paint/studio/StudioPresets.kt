@@ -364,7 +364,10 @@ private fun BrushLibraryEntry(
     val thumbnail: @Composable () -> ImageBitmap? = { library.rememberThumbnail(filename) }
     val stroke = if (mode.showsStrokePreview) {
         val settings = edited ?: library.importedDefaults[filename]
-        produceState<ImageBitmap?>(null, filename, settings) { value = library.stroke(filename, settings) }.value
+        val raster = library.raster.edits[filename]
+        produceState<ImageBitmap?>(null, filename, settings, raster) {
+            value = library.stroke(filename, settings)
+        }.value
     } else null
     val choose: () -> Unit = {
         when {

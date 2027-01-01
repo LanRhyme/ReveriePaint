@@ -473,6 +473,16 @@ bool readTone(JNIEnv *env, jintArray table, jboolean luminance, jint opacity, To
     return !env->ExceptionCheck();
 }
 
+template<class Render>
+jbyteArray renderBrushPreview(JNIEnv *env, Render render)
+{
+    std::vector<uint8_t> frame;
+    if (!edit([&] { return render(frame); })) return nullptr;
+    auto result = env->NewByteArray(jsize(frame.size()));
+    if (result) env->SetByteArrayRegion(result, 0, jsize(frame.size()), reinterpret_cast<const jbyte *>(frame.data()));
+    return env->ExceptionCheck() ? nullptr : result;
+}
+
 template<int MaxSide = MaxThumbnailSide, class Render>
 jbyteArray renderPreview(JNIEnv *env, int width, int height, Render render)
 {
@@ -1942,12 +1952,29 @@ JNIEXPORT jfloatArray BRIDGE(loadKritaPreset)(JNIEnv *env, jobject, jstring file
 #endif
 }
 
+JNIEXPORT jbyteArray BRIDGE(renderStampPreview)(JNIEnv *env, jobject, jfloatArray config, jint width, jint height,
+                                               jbyteArray mask, jlong surface, jfloat scatter, jboolean scatterBothAxes,
+                                               jfloat sizeMinimum, jfloat opacityMinimum, jfloat flowMinimum,
+                                               jfloatArray variation)
+{
+    return renderBrushPreview(env, [&](std::vector<uint8_t> &frame) {
+        DesktopRaster::PresetSettings settings;
+        if (!config || env->GetArrayLength(config) != jsize(settings.size())) return false;
+        env->GetFloatArrayRegion(config, 0, jsize(settings.size()), settings.data());
+        if (env->ExceptionCheck()) return false;
+        DesktopRaster::SampledTip stamp{width, height, nullptr, scatter, scatterBothAxes != JNI_FALSE,
+                                        {sizeMinimum, opacityMinimum, flowMinimum}};
+        if (!readStampVariation(env, variation, stamp.response)) return false;
+        stamp.mask = readStampMask(env, width, height, mask);
+        return stamp.mask && g_core.renderStampPreview(stamp, settings, surface, frame);
+    });
+}
+
 JNIEXPORT jbyteArray BRIDGE(renderPresetPreview)(JNIEnv *env, jobject, jstring filename,
                                                 jfloatArray edits, jstring dynamics)
 {
 #ifdef REVERIE_KRITA
-    std::vector<uint8_t> frame;
-    if (!edit([&] {
+    return renderBrushPreview(env, [&](std::vector<uint8_t> &frame) {
         std::u16string name, overrides;
         if (!edits || !readName(env, filename, name) || !readName<32768>(env, dynamics, overrides)) return false;
         DesktopRaster::PresetSettings settings;
@@ -1956,10 +1983,7 @@ JNIEXPORT jbyteArray BRIDGE(renderPresetPreview)(JNIEnv *env, jobject, jstring f
         if (count) env->GetFloatArrayRegion(edits, 0, count, settings.data());
         return !env->ExceptionCheck() &&
                g_core.renderPresetPreview(name, count ? &settings : nullptr, overrides, frame);
-    })) return nullptr;
-    auto result = env->NewByteArray(jsize(frame.size()));
-    if (result) env->SetByteArrayRegion(result, 0, jsize(frame.size()), reinterpret_cast<const jbyte *>(frame.data()));
-    return env->ExceptionCheck() ? nullptr : result;
+    });
 #else
     (void)env; (void)filename; (void)edits; (void)dynamics;
     return nullptr;

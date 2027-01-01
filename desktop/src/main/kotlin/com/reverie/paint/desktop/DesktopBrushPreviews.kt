@@ -4,6 +4,7 @@ package com.reverie.paint.desktop
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.studio.RasterBrushSettings
 import com.reverie.paint.studio.StudioPresetSettings
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -14,6 +15,7 @@ import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.ImageInfo
+import java.io.IOException
 import java.util.concurrent.ScheduledExecutorService
 
 /** Lazy rows cancel when scrolled off screen. Only one preview can queue ahead of a drawing command.
@@ -22,7 +24,9 @@ internal class DesktopBrushPreviews(engine: ScheduledExecutorService, private va
     private val dispatcher = engine.asCoroutineDispatcher()
     private val lock = Mutex()
     private val format = ImageInfo(360, 56, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
-    private data class Key(val name: String, val settings: StudioPresetSettings?)
+    private data class Key(
+        val name: String, val settings: StudioPresetSettings? = null, val raster: RasterBrushSettings? = null,
+    )
     private val cache = LinkedHashMap<Key, ImageBitmap>(128, .75f, true)
 
     // Engine thread only. A visible row can still own its bitmap after eviction.
@@ -30,17 +34,33 @@ internal class DesktopBrushPreviews(engine: ScheduledExecutorService, private va
 
     suspend fun render(name: String, settings: StudioPresetSettings?): ImageBitmap? {
         if (name !in Core.presetNames || settings != null && settings.filename != name) return null
-        val key = Key(name, settings)
+        return preview(Key(name, settings)) {
+            val edits = settings?.run { floatArrayOf(size, opacity, preset.flow, preset.angle, preset.spacing) }
+            Core.renderPresetPreview(name, edits ?: floatArrayOf(), settings?.preset?.dynamics?.encoded.orEmpty())
+        }
+    }
+
+    suspend fun renderRaster(
+        name: String, settings: RasterBrushSettings?, surfaces: DesktopRasterSurface,
+    ): ImageBitmap? = preview(Key(name, raster = settings)) {
+        try {
+            surfaces.renderStampPreview(name, settings)
+        } catch (_: IOException) {
+            // A custom texture can disappear between restoring a library and scrolling to this row.
+            null
+        } catch (_: SecurityException) {
+            null
+        }
+    }
+
+    private suspend fun preview(key: Key, draw: () -> ByteArray?): ImageBitmap? {
         // Wait for fast scrolls and continuous slider drags to settle before loading a paintop.
-        delay(if (settings == null) 60L else 170L)
+        delay(if (key.settings == null && key.raster == null) 60L else 170L)
         return lock.withLock {
             while (withContext(dispatcher) { painting() }) delay(40L)
             withContext(dispatcher) {
                 cache[key]?.let { return@withContext it }
-                val edits = settings?.run { floatArrayOf(size, opacity, preset.flow, preset.angle, preset.spacing) }
-                val pixels = Core.renderPresetPreview(
-                    name, edits ?: floatArrayOf(), settings?.preset?.dynamics?.encoded.orEmpty(),
-                ) ?: return@withContext null
+                val pixels = draw() ?: return@withContext null
                 val bitmap = Bitmap()
                 if (pixels.size != format.width * format.height * 4 ||
                     !bitmap.installPixels(format, pixels, format.width * 4)
@@ -55,4 +75,20 @@ internal class DesktopBrushPreviews(engine: ScheduledExecutorService, private va
             }
         }
     }
+}
+
+/** Called on the session worker with the same material cache as a document or scratchpad stroke. */
+internal fun DesktopRasterSurface.renderStampPreview(name: String, settings: RasterBrushSettings?): ByteArray? {
+    if (settings?.valid == false) return null
+    val source = DesktopBundledStamps.read(name) ?: return null
+    val tip = source.tip
+    val preset = settings?.preset ?: source.preset ?: return null
+    val config = floatArrayOf(
+        preset.diameter, preset.opacity, preset.flow, settings?.angle ?: tip.angle, settings?.spacing ?: tip.spacing,
+    )
+    return Core.renderStampPreview(
+        config, tip.width, tip.height, tip.mask, prepare(preset.surface),
+        settings?.scatter ?: source.scatter, settings?.scatterBothAxes ?: source.bothAxes,
+        preset.sizeMinimum, preset.opacityMinimum, preset.flowMinimum, preset.variation.stampVariationPacket(),
+    )
 }
