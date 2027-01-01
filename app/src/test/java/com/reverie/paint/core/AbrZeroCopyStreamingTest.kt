@@ -4,9 +4,12 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.document.ProjectFormatException
+import com.reverie.paint.document.ProjectIssue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -234,6 +237,64 @@ class AbrZeroCopyStreamingTest {
         val midCutScanlines = be16(10) + be16(10) + byteArrayOf(0x01, 10, 20)
         val midCutResult = AbrParser.decodePackBitsScanlines(midCutScanlines, 0, height = 2, width = 4)
         assertNotNull(midCutResult)
+    }
+
+    private fun descriptor(body: ByteArray, count: Int = 1) =
+        be32(0) + be32(0) + "test".toByteArray() + be32(count) + be32(0) + "item".toByteArray() + body
+
+    private fun parseDescriptor(data: ByteArray) = AbrSource.fromBytes(data).use {
+        AbrParser.SourceCursor(it, 0L).readDescriptor()
+    }
+
+    @Test
+    fun `lenient descriptors cap lists and objects without losing a complete last value`() {
+        var nested = "bool".toByteArray() + byteArrayOf(1)
+        repeat(31) {
+            nested = if (it % 2 == 0) "VlLs".toByteArray() + be32(1) + nested
+            else "Objc".toByteArray() + descriptor(nested)
+        }
+        val partial = descriptor(nested, count = 2)
+        assertEquals(setOf("item"), parseDescriptor(partial).items.keys)
+        val deep = descriptor("GlbO".toByteArray() + descriptor(nested))
+        assertEquals(ProjectIssue.LIMIT, assertThrows(ProjectFormatException::class.java) {
+            parseDescriptor(deep)
+        }.issue)
+    }
+
+    @Test
+    fun `lenient descriptors charge the whole tree and never wrap unsigned counts`() {
+        fun list(size: Int) = "VlLs".toByteArray() + be32(size)
+        assertNotNull(parseDescriptor(descriptor(list(65_535))))
+        for (body in listOf(list(65_536), list(1) + list(65_535), list(-1), "obj ".toByteArray() + be32(4097))) {
+            assertEquals(ProjectIssue.LIMIT, assertThrows(ProjectFormatException::class.java) {
+                parseDescriptor(descriptor(body))
+            }.issue)
+        }
+    }
+
+    @Test
+    fun `the descriptor byte budget includes headers and is checked before allocating payloads`() {
+        val budget = 16 * 1024 * 1024
+        val data = descriptor("tdta".toByteArray() + be32(budget))
+        AbrSource.fromBytes(data).use { source ->
+            val large = object : AbrSource by source {
+                override val size = data.size + budget.toLong()
+            }
+            assertEquals(ProjectIssue.LIMIT, assertThrows(ProjectFormatException::class.java) {
+                AbrParser.SourceCursor(large, 0L).readDescriptor()
+            }.issue)
+        }
+    }
+
+    @Test
+    fun `an oversized descriptor cannot be reported as a successful pack of plain tips`() {
+        val tip = sampRecord("11111111-1111-1111-1111-111111111111", 1, 1, byteArrayOf(12))
+        val bytes = buildAbr(6, 2, listOf(tip)) +
+            section("desc", be32(16) + descriptor("VlLs".toByteArray() + be32(65_536)))
+        assertEquals(1, AbrParser.parse(buildAbr(6, 2, listOf(tip)).inputStream()).tips.size)
+        val parsed = AbrParser.parse(bytes.inputStream())
+        assertTrue(parsed.tooLarge)
+        assertTrue(parsed.presets.isEmpty())
     }
 
     @Test

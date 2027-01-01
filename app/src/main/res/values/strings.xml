@@ -1917,6 +1917,7 @@
     <string name="brush_importing_title">Importing Brushes</string>
     <string name="brush_importing_progress">Unpacking presets (%1$d/%2$d)</string>
     <string name="brush_import_too_large">Brush pack too large (over 64MB), split it on desktop first</string>
+    <string name="brush_abr_descriptor_limit">These ABR brush settings are too complex to import. Split the pack and try again.</string>
     <string name="brush_import_abr_success">Successfully imported %1$d brush presets into "%2$s"</string>
     <string name="brush_studio_toast_import_failed">Import failed, check file format</string>
     <string name="brush_studio_toast_tip_imported">Custom tip imported successfully</string>

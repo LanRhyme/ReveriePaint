@@ -9,6 +9,8 @@ import com.reverie.paint.document.AbrPresetMapping
 import com.reverie.paint.document.AbrSampleReader
 import com.reverie.paint.document.AbrSampleReader.Companion.decodePackBitsRaw
 import com.reverie.paint.document.AbrSampleReader.Companion.plausibleTipDimensions
+import com.reverie.paint.document.ProjectFormatException
+import com.reverie.paint.document.ProjectIssue
 import java.io.File
 import java.io.InputStream
 import java.nio.channels.FileChannel
@@ -90,7 +92,7 @@ object AbrParser {
         val tips: List<AbrDecodedTip>,
         val presets: List<AbrPresetInfo>,
         val patterns: List<AbrPatternResource> = emptyList(),
-        /** 输入超过 [MAX_IMPORT_BYTES], 没有解析 (调用方应给用户明确提示) */
+        /** 笔刷描述符超出解析预算，不能把缺失参数的笔尖当成完整预设。 */
         val tooLarge: Boolean = false,
     )
 
@@ -394,6 +396,9 @@ object AbrParser {
                     descDis.readInt32() // descriptor version, usually 16
                     descriptorRoot = readActionDescriptor(descDis)
                 } catch (e: Exception) {
+                    if (e is ProjectFormatException && e.issue == ProjectIssue.LIMIT) {
+                        return AbrParseResult(version, subversion, emptyList(), emptyList(), tooLarge = true)
+                    }
                     runCatching { android.util.Log.w("AbrParser", "Failed to parse desc ActionDescriptor", e) }
                 }
             } else if (AbrPatternReader.isSection(key)) {

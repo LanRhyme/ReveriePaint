@@ -2927,6 +2927,7 @@
     <string name="toast_transform_blocks_undo">变换还没结束，先确认或取消再撤销喵</string>
     <string name="toast_transform_cancelled">收爪啦，变换取消了喵</string>
     <string name="brush_import_too_large">画笔包太胖啦 (超过 64MB)，先去电脑上拆瘦一点再叼进来喵</string>
+    <string name="brush_abr_descriptor_limit">ABR 画笔设置太复杂啦，拆成小包再试试喵</string>
     <string name="brush_sensor_perspective">透视网格 (Perspective)</string>
     <string name="guide_symmetry_radial_count">放射花瓣数</string>
     <string name="guide_symmetry_radial_count_value">%1$d 瓣</string>

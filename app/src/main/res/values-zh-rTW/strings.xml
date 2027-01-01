@@ -2894,6 +2894,7 @@
     <string name="brush_locate_current_preset">定位當前筆刷所在分組</string>
     <string name="brush_located_toast">已定位至分組: %s</string>
     <string name="brush_import_too_large">畫筆包太大 (超過 64MB), 請先在電腦上拆分後再匯入</string>
+    <string name="brush_abr_descriptor_limit">ABR 筆刷設定過於複雜，請拆分筆刷包後再試一次</string>
     <string name="brush_sensor_perspective">透視網格 (Perspective)</string>
     <string name="guide_symmetry_mode">對稱模式</string>
     <string name="guide_symmetry_mode_rotational">旋轉對稱</string>

@@ -1403,7 +1403,7 @@ import kotlinx.coroutines.withContext
                     )
                 } ?: return BrushImportResult(success = false)
                 if (parsed.tooLarge) {
-                    notifyImportTooLarge()
+                    withContext(Dispatchers.Main) { showActionToast(R.string.brush_abr_descriptor_limit) }
                     return BrushImportResult(success = false)
                 }
                 if (parsed.presets.isEmpty()) return BrushImportResult(success = false)

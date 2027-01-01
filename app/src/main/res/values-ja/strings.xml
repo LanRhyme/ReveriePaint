@@ -2899,6 +2899,7 @@
     <string name="brush_locate_current_preset">現在のブラシが属するグループを表示</string>
     <string name="brush_located_toast">グループ「%s」を表示しました</string>
     <string name="brush_import_too_large">ブラシパックのサイズが大きすぎます (64MB超)、PC等で分割してからインポートしてください</string>
+    <string name="brush_abr_descriptor_limit">ABR ブラシの設定が複雑すぎます。ブラシパックを分割してから再試行してください。</string>
     <string name="brush_sensor_perspective">パースグリッド (Perspective)</string>
     <string name="guide_symmetry_mode">対称モード</string>
     <string name="guide_symmetry_mode_rotational">点対称 (回転)</string>

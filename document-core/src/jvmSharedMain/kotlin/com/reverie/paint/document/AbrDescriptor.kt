@@ -26,7 +26,8 @@ data class AbrDescriptorNode(
 
 /**
  * Android accepts a partial tree when a descriptor ends between two entries. A full preset
- * import must instead finish each declared record, stay within one section and reject ambiguity.
+ * import must finish each declared record and reject ambiguity. Both modes bound allocation
+ * and recursion, including the declared children of nested lists and references.
  */
 class AbrDescriptorCursor(
     val source: AbrSampleInput,
@@ -34,12 +35,14 @@ class AbrDescriptorCursor(
     val limit: Long = source.size,
     private val strict: Boolean = false,
 ) {
-    private var remainingNodes = 65_536
+    private val start = pos
+    private var remainingNodes = MAX_NODES
 
     private fun checkLength(length: Long) {
         if (length < 0 || pos < 0 || length > limit - pos) {
             throw EOFException("ABR descriptor past limit: pos=$pos length=$length limit=$limit")
         }
+        if (pos - start > MAX_RAW_BYTES - length) fail(ProjectIssue.LIMIT)
     }
 
     fun readInt32(): Int {
@@ -114,13 +117,11 @@ class AbrDescriptorCursor(
         return type
     }
 
-    private fun readCount(max: Int = Int.MAX_VALUE): Int {
+    private fun readCount(max: Int = MAX_NODES): Int {
         val count = readUInt32()
-        if (strict) {
-            if (count > max || count > remainingNodes) fail(ProjectIssue.LIMIT)
-            remainingNodes -= count.toInt()
-        }
-        return count.toInt().coerceAtMost(max)
+        if (count > max || count > remainingNodes) fail(ProjectIssue.LIMIT)
+        remainingNodes -= count.toInt()
+        return count.toInt()
     }
 
     private fun readReference() {
@@ -174,7 +175,7 @@ class AbrDescriptorCursor(
     }
 
     private fun readValue(depth: Int): AbrDescriptorValue {
-        if (strict && depth > 32) fail(ProjectIssue.LIMIT)
+        if (depth > MAX_DEPTH) fail(ProjectIssue.LIMIT)
         return when (readTypeTag()) {
             "Objc", "GlbO" -> {
                 val sub = readDescriptor(depth)
@@ -215,6 +216,8 @@ class AbrDescriptorCursor(
     }
 
     internal companion object {
+        private const val MAX_DEPTH = 32
+        private const val MAX_NODES = 65_536
         const val MAX_RAW_BYTES = 16 * 1024 * 1024
     }
 }
