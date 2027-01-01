@@ -90,7 +90,7 @@ class GalleryTabSceneTest {
 
         fun switchTo(destination: Int): List<Positions> {
             tab = destination
-            // Sample the initial spring and the 70 ms fast exit on a deterministic clock.
+            // Sample both header and cards on the same frames, including the fast exit.
             val samples = List(6) { render(10); positions() }.filterNotNull()
             settle()
             return samples
@@ -98,19 +98,21 @@ class GalleryTabSceneTest {
     }
 
     @Test
-    fun galleryHeaderSlidesFromTheLeftAndBackWhileTheGridFollowsTabOrder() {
+    fun galleryHeaderAndArtworkTravelTogetherInBothTabDirections() {
         for (motion in listOf(RevoMotion.Smooth, RevoMotion.Fast, RevoMotion.Off)) {
             Gallery(if (motion == RevoMotion.Fast) 420 else 920, motion).use { gallery ->
                 gallery.settle()
                 val fromHome = gallery.switchTo(1)
                 val end = assertNotNull(gallery.positions())
-                fun verify(samples: List<Positions>, gridDirection: Int) {
+                fun verify(samples: List<Positions>, direction: Int) {
                     if (motion == RevoMotion.Off) {
                         assertTrue(samples.all { it == end })
                     } else {
-                        assertTrue(samples.any {
-                            it.header < end.header && (it.artwork - end.artwork) * gridDirection > 0f
-                        }, "$motion, direction $gridDirection, settled $end, samples $samples")
+                        val detail = "$motion, direction $direction, settled $end, samples $samples"
+                        assertTrue(samples.any { (it.artwork - end.artwork) * direction > 0f }, detail)
+                        for (frame in samples) {
+                            assertEquals(frame.artwork - end.artwork, frame.header - end.header, 1f, detail)
+                        }
                     }
                 }
                 verify(fromHome, 1)

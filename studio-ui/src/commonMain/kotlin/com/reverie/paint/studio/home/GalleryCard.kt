@@ -59,6 +59,7 @@ fun GalleryArtworkFrame(
     modifier: Modifier = Modifier,
     thumbnailScale: ContentScale = ContentScale.Fit,
     thumbnailFraction: Float = 1f,
+    cover: GalleryCover? = null,
     rim: (Shape, Brush) -> Modifier = { shape, brush -> Modifier.border(0.75.dp, brush, shape) },
     badges: @Composable BoxScope.() -> Unit = {},
 ) {
@@ -103,7 +104,7 @@ fun GalleryArtworkFrame(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier
+            modifier = cover.whenLoaded(thumb != null)
                 .fillMaxSize(0.92f)
                 .graphicsLayer {
                     val pendingScale = if (isMergePending) 1f + 0.035f * mergeProgress.value else 1f

@@ -1,13 +1,32 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio.home
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.test.*
+import top.reverienook.revo.ui.RevoMotion
 
 class GalleryTest {
+    @Test fun galleryTravelTracksTheTabDirectionAndRespectsDisabledMotion() {
+        assertEquals(52, homeTabTravel(0, 1, LayoutDirection.Ltr, 52))
+        assertEquals(-52, homeTabTravel(2, 1, LayoutDirection.Ltr, 52))
+        for (from in 0..2) for (to in 0..2) {
+            val travel = homeTabTravel(from, to, LayoutDirection.Ltr, 52)
+            assertEquals(-travel, homeTabTravel(to, from, LayoutDirection.Ltr, 52))
+            assertEquals(-travel, homeTabTravel(from, to, LayoutDirection.Rtl, 52))
+            if (from == to) assertEquals(0, travel)
+            assertEquals(0, homeTabTravel(from, to, LayoutDirection.Ltr, 0))
+        }
+        assertEquals(EnterTransition.None, RevoMotion.Off.homeTabEnter(60))
+        assertEquals(ExitTransition.None, RevoMotion.Off.homeTabExit(-60))
+    }
+
     private val latest = HomeArtwork("a", "山", 3000, folder = "/Pictures")
     private val detailed = HomeArtwork("b", "bird", 2000, folder = "/Nature", strokes = 42)
     private val first = HomeArtwork("c", "Art", 1000, folder = "/Nature", strokes = 7)
@@ -21,6 +40,7 @@ class GalleryTest {
         assertEquals(TransformOrigin(.08f, .92f), galleryFolderOrigin(card, 400f, 100f, Offset(200f, 0f)))
         assertTrue(openingFolder(null, "Series"))
         assertTrue(openingFolder("", "Series"))
+        assertFalse(openingFolder("Series", "Series"))
         assertTrue(openingFolder("Series", "Series/Sketches"))
         assertTrue(openingFolder("Series2", "Series"))
         assertFalse(openingFolder("Series/Sketches", "Series"))

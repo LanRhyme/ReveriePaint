@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio.home
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
@@ -11,15 +14,106 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.semantics.*
+import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.test.*
+import top.reverienook.revo.ui.RevoFlightHost
 import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoStyle
 import top.reverienook.revo.ui.RevoTheme
 
 @OptIn(ExperimentalComposeUiApi::class)
 class GallerySceneTest {
+    @Test
+    fun aStackOnlyMatchesItsVisibleFrontWorkAndDropsTheLinkWhenThePreviewIsMissing() {
+        val folder = GalleryListing(null, listOf("stack"), LazyGridState())
+        val page = GalleryListing("stack", listOf("front", "back"), LazyGridState(), coverKey = "front")
+        assertNull(folder.flightKey("stack", true, null))
+        assertNull(folder.flightKey("stack", true, " "))
+        assertEquals("front", folder.flightKey("stack", true, "front"))
+        assertNull(page.flightKey("back", false, null))
+        assertEquals("front", page.flightKey("front", false, null))
+        var loaded by mutableStateOf(false)
+        var motion by mutableStateOf(RevoMotion.Smooth)
+        Panel(180, 180) {
+            RevoTheme(RevoStyle(motion = motion)) {
+                RevoFlightHost(Modifier.fillMaxSize()) {
+                    val stack = galleryCover(folder, folder, "stack", true, "front")
+                    Box(stack.whenLoaded(loaded).fillMaxSize())
+                }
+            }
+        }.use { panel ->
+            assertTrue(folder.covers.isEmpty())
+            loaded = true
+            panel.hover(Offset.Zero)
+            assertEquals("stack", folder.covers["front"])
+            motion = RevoMotion.Off
+            panel.hover(Offset.Zero)
+            assertTrue(folder.covers.isEmpty())
+            motion = RevoMotion.Fast
+            panel.hover(Offset.Zero)
+            assertEquals("stack", folder.covers["front"])
+            loaded = false
+            panel.hover(Offset.Zero)
+            assertTrue(folder.covers.isEmpty())
+        }
+        assertTrue(folder.covers.isEmpty())
+    }
+
+    @Test
+    fun loadingAnAlbumBlocksThePreviousListingAndReturningBeforeTheScanFinishesRestoresIt() {
+        for (motion in RevoMotion.entries) {
+            val root = GalleryListing(null, listOf("album"), LazyGridState(7))
+            val child = GalleryListing("album", listOf("sketch"), LazyGridState())
+            var listing by mutableStateOf(root)
+            var requested by mutableStateOf<String?>(null)
+            val hits = mutableListOf<String>()
+            val mounted = mutableSetOf<GalleryListing<String>>()
+            Panel(300, 240) {
+                RevoTheme(RevoStyle(motion = motion)) {
+                    GalleryPages(
+                        listing, TransformOrigin.Center, { it.folderPath }, enabled = listing.folderPath == requested,
+                    ) { frame, _ ->
+                        DisposableEffect(frame) {
+                            mounted += frame
+                            onDispose { mounted -= frame }
+                        }
+                        Box(Modifier.fillMaxSize().clickable { hits += frame.entries.single() })
+                    }
+                }
+            }.use { panel ->
+                fun click() {
+                    panel.hover(Offset.Zero)
+                    panel.click(150f, 120f)
+                }
+                click()
+                requested = "album"
+                click()
+                assertEquals(listOf("album"), hits)
+                assertEquals(setOf(root), mounted)
+                requested = null
+                click()
+                assertEquals(listOf("album", "album"), hits)
+                requested = "album"
+                listing = child
+                panel.hover(Offset.Zero)
+                assertTrue(child in mounted)
+                assertEquals(motion != RevoMotion.Off, root in mounted)
+                click()
+                assertEquals(listOf("album", "album", "sketch"), hits)
+                requested = null
+                listing = root
+                panel.settleBrushTab()
+                assertEquals(setOf(root), mounted)
+                assertEquals(7, root.grid.firstVisibleItemIndex)
+                assertEquals(0, child.grid.firstVisibleItemIndex)
+                click()
+                assertEquals("album", hits.last())
+            }
+        }
+    }
+
     @Test
     fun bottomBarFinishesOnTheActiveModeEvenWhenTheSelectionIsImmediatelyCancelled() {
         for (motion in listOf(RevoMotion.Smooth, RevoMotion.Fast, RevoMotion.Off)) {

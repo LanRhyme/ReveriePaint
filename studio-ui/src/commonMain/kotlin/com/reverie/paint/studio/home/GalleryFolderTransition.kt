@@ -28,7 +28,7 @@ fun galleryFolderOrigin(
 }
 
 internal fun openingFolder(from: String?, to: String?): Boolean =
-    !to.isNullOrEmpty() && from?.startsWith("$to/") != true
+    !to.isNullOrEmpty() && from != to && from?.startsWith("$to/") != true
 
 /** The root and the folder retain separate grids while opening or closing from the clicked tile. */
 @Composable
@@ -38,37 +38,58 @@ fun <T> GalleryFolderTransition(
     path: (T) -> String?,
     modifier: Modifier = Modifier,
     content: @Composable (T) -> Unit,
+) = GalleryPages(page, origin, path, modifier) { frame, _ -> content(frame) }
+
+/** Suspend input while the requested directory and the published listing disagree. */
+@Composable
+fun <T> GalleryPages(
+    page: T,
+    origin: TransformOrigin,
+    path: (T) -> String?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RevoFlightScope.(T, changing: Boolean) -> Unit,
 ) {
     val motion = RevoTheme.motion
-    AnimatedContent(
-        targetState = page,
-        contentKey = path,
-        transitionSpec = {
-            if (motion == RevoMotion.Off) {
-                EnterTransition.None togetherWith ExitTransition.None
-            } else if (openingFolder(path(initialState), path(targetState))) {
-                (
-                    fadeIn(motion.exitTween(240)) +
-                        scaleIn(motion.springSpec(dampingRatio = .78f, stiffness = 360f), .56f, origin)
-                ).togetherWith(
-                    fadeOut(motion.exitTween(160)) + scaleOut(motion.exitTween(200), 1.10f),
-                )
-            } else {
-                (fadeIn(motion.exitTween(240)) + scaleIn(motion.exitTween(220), 1.08f)).togetherWith(
-                    fadeOut(motion.exitTween(160)) +
-                        scaleOut(motion.springSpec(dampingRatio = .84f, stiffness = 420f), .56f, origin),
-                )
+    RevoFlightHost(modifier.fillMaxSize()) {
+        val flights = this
+        AnimatedContent(
+            targetState = page,
+            contentKey = path,
+            transitionSpec = {
+                if (motion == RevoMotion.Off) {
+                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                } else {
+                    val opening = openingFolder(path(initialState), path(targetState))
+                    val enter = fadeIn(motion.effects(170)) + if (opening) {
+                        scaleIn(motion.spatial(315), initialScale = .82f, transformOrigin = origin)
+                    } else {
+                        scaleIn(motion.spatial(270), initialScale = 1.04f)
+                    }
+                    val exit = fadeOut(motion.effects(140)) + if (opening) {
+                        scaleOut(motion.spatial(225), targetScale = 1.04f)
+                    } else {
+                        scaleOut(motion.spatial(265), targetScale = .82f, transformOrigin = origin)
+                    }
+                    (enter togetherWith exit).using(null)
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+            label = "FolderTransition",
+        ) { frame ->
+            val current = path(frame) == path(page)
+            if (current || motion != RevoMotion.Off) {
+                val changing = transition.currentState != transition.targetState
+                Box(Modifier.fillMaxSize().galleryInput(enabled && current)) {
+                    flights.content(frame, changing)
+                }
             }
-        },
-        modifier = modifier.fillMaxSize(),
-        label = "FolderTransition",
-    ) { frame ->
-        Box(Modifier.fillMaxSize().galleryInput(path(frame) == path(page))) { content(frame) }
+        }
     }
 }
 
 // A shrinking page or an outgoing action bar can still extend past its replacement.
-private fun Modifier.galleryInput(active: Boolean) = if (active) this else clearAndSetSemantics {}.pointerInput(Unit) {
+fun Modifier.galleryInput(active: Boolean) = if (active) this else clearAndSetSemantics {}.pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
     }

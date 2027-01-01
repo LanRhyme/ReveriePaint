@@ -43,6 +43,7 @@ fun GalleryFolderFrame(
     isSelectMode: Boolean,
     colors: HomePalette,
     modifier: Modifier = Modifier,
+    cover: GalleryCover? = null,
     rim: (Shape, Brush) -> Modifier = { shape, brush -> Modifier.border(0.75.dp, brush, shape) },
 ) {
     val motion = RevoTheme.motion
@@ -166,7 +167,7 @@ fun GalleryFolderFrame(
             label = "FolderCoverHoverLift",
         )
         Box(
-            modifier = Modifier
+            modifier = cover.whenLoaded(thumb0 != null)
                 .fillMaxSize(0.87f)
                 .aspectRatio(ratio0, matchHeightConstraintsFirst = ratio0 < 1.0f)
                 .graphicsLayer {

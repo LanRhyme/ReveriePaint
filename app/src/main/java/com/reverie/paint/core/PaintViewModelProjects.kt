@@ -1602,6 +1602,8 @@ internal class ProjectMetaCacheEntry(
 internal class ProjectLibraryState {
     val metadata = java.util.concurrent.ConcurrentHashMap<String, ProjectMetaCacheEntry>()
     var refreshJob: Job? = null
+    // The requested folder may change several times while the old listing is still visible.
+    var listedFolder by mutableStateOf<com.reverie.paint.model.Project?>(null)
 }
 
 /**
@@ -1626,6 +1628,7 @@ internal fun PaintViewModel.refreshProjects() {
             val list = withContext(Dispatchers.IO) { buildProjectList(target) }
             if (currentFolder?.filePath != target?.filePath) return@launch
             projects = list
+            projectLibrary.listedFolder = target
             try {
                 appContext.appServices?.refreshRecentProjectWidget()
             } catch (_: Throwable) {}

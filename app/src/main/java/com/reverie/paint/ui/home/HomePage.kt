@@ -50,7 +50,6 @@ import com.reverie.paint.core.*
 import com.reverie.paint.model.Project
 import com.reverie.paint.model.ProjectRenameError
 import com.reverie.paint.model.ProjectRenameResult
-import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.studio.home.*
 import com.reverie.paint.ui.components.TelemetryNoticeBar
 import com.reverie.paint.ui.dialog.RecentAutoSavesDialog
@@ -141,8 +140,11 @@ fun HomePage(vm: PaintViewModel) {
 
     // Filter and sort projects
     val currentFolder = vm.currentFolder
+    val listedFolder = vm.projectLibrary.listedFolder
+    val listedFolderPath = listedFolder?.filePath
+    val listingReady = listedFolderPath == currentFolder?.filePath
     val displayProjects =
-        remember(vm.projects, vm.searchQuery, currentFolder, vm.gallerySortMode) {
+        remember(vm.projects, vm.searchQuery, vm.gallerySortMode) {
             val q = vm.searchQuery.trim().lowercase()
             val filtered = if (q.isEmpty()) {
                 vm.projects
@@ -186,17 +188,31 @@ fun HomePage(vm: PaintViewModel) {
 
     // 转场期间父子画集同时显示，各自使用独立的网格状态。
     val rootGridState = rememberLazyGridState()
-    val folderGridState = remember(currentFolder?.filePath) { LazyGridState() }
+    val activeGridState = if (listedFolderPath == null) {
+        rootGridState
+    } else {
+        remember(listedFolderPath) { LazyGridState() }
+    }
+    val coverPath = remember(listedFolder, vm.projects) {
+        if (listedFolder == null) null else {
+            vm.projects.firstOrNull { it.isFolderCover }?.filePath
+                ?: listedFolder.items.firstOrNull()?.filePath
+                ?: vm.projects.firstOrNull { !it.isFolder && it.previewPath.isNotBlank() }?.filePath
+        }
+    }
+    val galleryPage = remember(listedFolderPath, displayProjects, activeGridState, coverPath) {
+        GalleryListing(listedFolderPath, displayProjects, activeGridState, coverPath)
+    }
 
     // 搜索条件变化时回到顶部, 避免停在过滤后越界的旧索引上
-    LaunchedEffect(vm.searchQuery) {
+    LaunchedEffect(vm.searchQuery, activeGridState) {
         if (vm.searchQuery.isNotEmpty()) {
-            if (currentFolder == null) rootGridState.scrollToItem(0) else folderGridState.scrollToItem(0)
+            activeGridState.scrollToItem(0)
         }
     }
 
     // 拖拽命中表跟随数据清理, 避免已删除的画集留下"幽灵"投放区
-    LaunchedEffect(currentFolder?.filePath, displayProjects) {
+    LaunchedEffect(listedFolderPath, displayProjects) {
         val aliveFolders = HashSet<String>(displayProjects.size)
         val aliveArtworks = HashSet<String>(displayProjects.size)
         displayProjects.forEach {
@@ -499,7 +515,6 @@ fun HomePage(vm: PaintViewModel) {
 
     val homeBgBitmap = rememberHomeWallpaper(vm)
     val hasCustomBg = homeBgBitmap != null && vm.homeCustomBgEnabled
-    val activeGridState = if (currentFolder == null) rootGridState else folderGridState
     val isGalleryScrolled by rememberGalleryScrolled(activeGridState)
 
     val shaderAutoDisabledMsg = stringResource(R.string.theme_home_shader_auto_disabled_toast)
@@ -510,6 +525,7 @@ fun HomePage(vm: PaintViewModel) {
         }
     }
 
+    val homeTabs = rememberHomeTabMotion(selectedTab)
     val useAnimatedShader = !hasCustomBg && vm.homeShaderEnabled
 
     Box(
@@ -542,7 +558,7 @@ fun HomePage(vm: PaintViewModel) {
                 }
             }
 
-            com.reverie.paint.studio.home.HomeTabs(selectedTab) { tabIndex ->
+            HomeTabs(homeTabs) { tabIndex ->
             if (tabIndex == 0 && studioHomeVisible) {
                 StudioHomeContent(
                     vm = vm,
@@ -586,10 +602,15 @@ fun HomePage(vm: PaintViewModel) {
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
-                    GalleryFolderTransition(currentFolder?.filePath, folderOrigin, { it }) { folderKey ->
+                    GalleryPages(
+                        galleryPage, folderOrigin, { it.folderPath }, enabled = listingReady,
+                    ) { page, changingFolder ->
+                        val flights = this
+                        val folderKey = page.folderPath
+                        val interactive = listingReady && folderKey == listedFolderPath
                         // 入场级联记录器: 每个画集视图各自持有一份, 重新进入时重新播一次入场
                         val entranceTracker = remember(folderKey) { GalleryEntranceTracker() }
-                        if (displayProjects.isEmpty()) {
+                        if (page.entries.isEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -613,11 +634,8 @@ fun HomePage(vm: PaintViewModel) {
                                 )
                             }
                         } else {
-                            val activeGridState = remember(folderKey) {
-                                if (folderKey == null) rootGridState else folderGridState
-                            }
                             Box(modifier = Modifier.fillMaxSize()) {
-                                GalleryGrid(galleryLayout, activeGridState, topContentInset, bottomContentInset) {
+                                GalleryGrid(galleryLayout, page.grid, topContentInset, bottomContentInset) {
                                 if (showCollabBanner) {
                                     item(
                                         key = "__collab_recovery_banner__",
@@ -630,12 +648,15 @@ fun HomePage(vm: PaintViewModel) {
                                     }
                                 }
                                 itemsIndexed(
-                                        items = displayProjects,
+                                        items = page.entries,
                                         key = { _, it -> it.filePath },
                                         // 画集卡片与单图卡片是两套布局, 分开复用可减少滑动时的重组
                                         contentType = { _, it -> if (it.isFolder) "stack" else "artwork" },
                                     ) { index, p ->
                                         val isSelected = selectedProjects.contains(p)
+                                        val cover = flights.galleryCover(
+                                            page, galleryPage, p.filePath, p.isFolder, p.items.firstOrNull()?.filePath,
+                                        )
 
                                         // 入场级联: 只在该卡片首次出现时播一次, 滚回来不再重播; 从画布扭曲波返回时直接就位
                                         val enterProgress =
@@ -643,7 +664,7 @@ fun HomePage(vm: PaintViewModel) {
                                                 tracker = entranceTracker,
                                                 key = p.filePath,
                                                 index = index,
-                                                skipAnimation = vm.suppressGalleryEntranceOnce,
+                                                skipAnimation = vm.suppressGalleryEntranceOnce || changingFolder,
                                             )
                                         val interactionSource = remember { MutableInteractionSource() }
                                         val haptic = LocalHapticFeedback.current
@@ -672,6 +693,7 @@ fun HomePage(vm: PaintViewModel) {
                                                     )
                                                     .galleryCardLayer(p.filePath, enterProgress, card)
                                                     .onGloballyPositioned { coords ->
+                                                    if (!interactive) return@onGloballyPositioned
                                                         itemCoordinates = coords
                                                         val bounds = coords.boundsInRoot()
                                                         allItemBoundsMap[p.filePath] = bounds
@@ -694,9 +716,11 @@ fun HomePage(vm: PaintViewModel) {
                                             // 手势里读的是最新值: pointerInput 只按路径重建, 不能捕获旧闭包
                                             val currentProject by rememberUpdatedState(p)
                                             val currentSelectMode by rememberUpdatedState(isSelectMode)
-                                            val currentProjects by rememberUpdatedState(displayProjects)
+                                            val currentProjects by rememberUpdatedState(page.entries)
 
-                                            val cardModifier = if (!p.isFolder) {
+                                            val cardModifier = if (!interactive) {
+                                                Modifier
+                                            } else if (!p.isFolder) {
                                                 Modifier
                                                     .fillMaxWidth()
                                                     // 只按项目路径重建: 选中态变化不该重置正在进行的按压/长按
@@ -908,6 +932,7 @@ fun HomePage(vm: PaintViewModel) {
                                                     if (p.isFolder) {
                                                         FolderThumbnailBox(
                                                             project = p,
+                                                        cover = cover,
                                                             fanPress = card.fan,
                                                             borderStrokeWidth = card.selectionRing,
                                                             isFolderHovered = isFolderHovered,
@@ -918,11 +943,12 @@ fun HomePage(vm: PaintViewModel) {
                                                     } else {
                                                         ArtworkThumbnailBox(
                                                             project = p,
+                                                        cover = cover,
                                                             cardRingWidth = card.artworkRing,
                                                             selectTint = card.tint,
                                                             isSelected = isSelected,
                                                             isSelectMode = isSelectMode,
-                                                            isFolderCover = currentFolder != null && p.isFolderCover,
+                                                    isFolderCover = folderKey != null && p.isFolderCover,
                                                             isMergePending = artworkHover && !dropTargets.ready,
                                                             isMergeTarget = artworkHover && dropTargets.ready,
                                                             colors = colors,
@@ -937,7 +963,8 @@ fun HomePage(vm: PaintViewModel) {
                                                     colors = colors,
                                                     showDetails = vm.galleryShowCardMeta,
                                                     dense = isDenseCard,
-                                                    onRenameClick = {
+                                                    onRenameClick = rename@{
+                                                        if (!interactive) return@rename
                                                         if (isSelectMode) {
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                             if (isSelected) selectedProjects.remove(p) else selectedProjects.add(p)
@@ -948,7 +975,7 @@ fun HomePage(vm: PaintViewModel) {
                                                         }
                                                     },
                                                     onLongClick = {
-                                                        if (!isSelectMode) {
+                                                        if (interactive && !isSelectMode) {
                                                             longPressedProject = p
                                                         }
                                                     },
@@ -956,7 +983,7 @@ fun HomePage(vm: PaintViewModel) {
                                             }
 
                                             GalleryItemMenu(
-                                                expanded = longPressedProject == p,
+                                                expanded = interactive && longPressedProject == p,
                                                 colors = colors.homePalette(),
                                                 isFolder = p.isFolder,
                                                 isCover = p.isFolderCover,
@@ -1020,7 +1047,7 @@ fun HomePage(vm: PaintViewModel) {
                                 }
                                 PaintRevoTheme {
                                     RevoTopRightScrollIndicator(
-                                        gridState = activeGridState,
+                                        gridState = page.grid,
                                         topPadding = topContentInset + 6.dp,
                                         endPadding = 6.dp,
                                     )
@@ -1067,27 +1094,14 @@ fun HomePage(vm: PaintViewModel) {
         val effectiveBarHaze = if (vm.blurBackground && (!useAnimatedShader || selectedTab == 1)) hazeState else null
 
         // 悬浮毛玻璃顶栏 (与底栏同处 hazeSource 兄弟层级以正确采样实时模糊, 切页相位对齐 HomeTabTransition)
-        AnimatedVisibility(
-            visible = selectedTab == 1,
-            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                EnterTransition.None
-            } else {
-                slideInHorizontally(Motion.enterSpring()) { -(it / 16) } + fadeIn(Motion.exitTween(240))
-            },
-            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                ExitTransition.None
-            } else {
-                slideOutHorizontally(Motion.exitTween(180)) { -(it / 20) } + fadeOut(Motion.exitTween(160))
-            },
-            modifier = Modifier.align(Alignment.TopCenter),
-        ) {
+        homeTabs.GalleryHeaderVisibility(Modifier.align(Alignment.TopCenter).galleryInput(listingReady)) {
             val allSelected = displayProjects.isNotEmpty() && selectedProjects.size == displayProjects.size
             GalleryFloatingHeader(
                 vm = vm,
                 holiday = galleryHoliday,
                 colors = colors,
                 hazeState = effectiveBarHaze,
-                currentFolder = currentFolder,
+                currentFolder = listedFolder,
                 itemCount = displayProjects.size,
                 isSelectMode = isSelectMode,
                 selectedCount = selectedProjects.size,

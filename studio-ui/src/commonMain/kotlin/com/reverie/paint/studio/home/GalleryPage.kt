@@ -88,8 +88,7 @@ fun rememberGalleryGridState(current: String): LazyGridState {
 
 // Content keys use only the path. Sorting, searching and thumbnail batches update the same grid in place.
 private data class GalleryFrame(
-    val entries: List<GalleryEntry>,
-    val grid: LazyGridState,
+    val listing: GalleryListing<GalleryEntry>,
     val drag: GalleryDrag,
     val filtered: Boolean,
 )
@@ -160,6 +159,11 @@ fun HomeGallery(
         artworks, query, preferences.sort, current, folders.folders, folders.membership, folders.covers,
     ) {
         folders.entries(artworks, query, preferences.sort)
+    }
+    val listing = remember(entries, grid, current, folders.covers) {
+        val cover = if (current.isEmpty()) null else folders.covers[current]
+            ?: entries.asSequence().filter { it.folder == null }.maxByOrNull { it.artwork.modified }?.artwork?.key
+        GalleryListing(current, entries, grid, cover)
     }
     val keys = remember(entries) { entries.mapTo(mutableSetOf()) { it.artwork.key } }
     // Animated tabs retain the outgoing gallery. Cancel its pending menu action on navigation,
@@ -258,13 +262,14 @@ fun HomeGallery(
         val layout = remember(preferences.cardSize, maxWidth) { GalleryLayout(preferences.cardSize, maxWidth) }
         val width = constraints.maxWidth.toFloat()
         val height = constraints.maxHeight.toFloat()
-        val page = GalleryFrame(entries, grid, drag, query.isNotEmpty())
-        val renderGrid: @Composable (GalleryFrame) -> Unit = { frame ->
+        val page = GalleryFrame(listing, drag, query.isNotEmpty())
+        val renderGrid: @Composable RevoFlightScope.(GalleryFrame, Boolean) -> Unit = { frame, changing ->
+            val flights = this
             val entrance = remember { GalleryEntranceTracker() }
             val active = frame.drag === drag
-            GalleryGrid(layout, frame.grid) {
+            GalleryGrid(layout, frame.listing.grid) {
                 itemsIndexed(
-                    frame.entries,
+                    frame.listing.entries,
                     key = { _, entry -> entry.artwork.key },
                     contentType = { _, entry -> if (entry.folder == null) "artwork" else "stack" },
                 ) { index, entry ->
@@ -326,7 +331,13 @@ fun HomeGallery(
                         GalleryTile(
                             entry, colors, thumbnail, preferences.showMeta, layout.denseCard, selecting,
                             item.key in selection,
-                            rememberGalleryEntrance(entrance, item.key, index, skipAnimation = skipEntrance),
+                            rememberGalleryEntrance(
+                                entrance, item.key, index, skipAnimation = skipEntrance || changing,
+                            ),
+                            cover = flights.galleryCover(
+                                frame.listing, listing, item.key, entry.folder != null,
+                                entry.children.firstOrNull()?.key,
+                            ),
                             onClick = { if (selecting) select() else openCard() },
                             onTitleClick = {
                                 when {
@@ -366,18 +377,20 @@ fun HomeGallery(
                     }
                 }
             }
-            RevoTopRightScrollIndicator(gridState = frame.grid, topPadding = GALLERY_TOP + 6.dp, endPadding = 6.dp)
+            RevoTopRightScrollIndicator(
+                gridState = frame.listing.grid, topPadding = GALLERY_TOP + 6.dp, endPadding = 6.dp,
+            )
         }
-        GalleryFolderTransition(
+        GalleryPages(
             page, folderOrigin, { it.drag.parent }, gridMotion.then(headerGlass.gridSource).gallerySingleTouch(selecting),
-        ) { frame ->
-            if (frame.entries.isEmpty()) {
+        ) { frame, changing ->
+            if (frame.listing.entries.isEmpty()) {
                 GalleryEmptyState(
                     colors, frame.filtered, frame.drag.parent.isNotEmpty(), onNew, onImport, { query = "" },
                     Modifier.padding(top = GALLERY_TOP, bottom = GALLERY_BOTTOM),
                 )
             } else {
-                renderGrid(frame)
+                renderGrid(frame, changing)
             }
         }
 
@@ -515,6 +528,7 @@ private fun GalleryTile(
     entrance: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
     onClick: () -> Unit, onTitleClick: () -> Unit, onLongClick: (() -> Unit)?, isCover: Boolean,
     drag: GalleryDrag, press: GalleryCardPress,
+    cover: GalleryCover?,
 ) {
     val item = entry.artwork
     val interaction = press.interaction
@@ -542,6 +556,7 @@ private fun GalleryTile(
                 entry.cover(0, thumbnail), entry.cover(1, thumbnail), entry.cover(2, thumbnail),
                 card.fan, card.selectionRing, folderHover, selected, selecting, colors,
                 modifier = Modifier.galleryTiltInput(item.key, card.tilt),
+                cover = cover,
             )
             GalleryMetadata(
                 item.name, colors, null, paintingPlural(Res.plurals.gallery_stack_artworks_count, count, count),
@@ -560,6 +575,7 @@ private fun GalleryTile(
             thumb, aspect, card.artworkRing, card.tint, selected, selecting,
             isMergePending = artworkHover && !drag.targets.ready,
             isMergeTarget = artworkHover && drag.targets.ready, colors = colors, thumbnailScale = ContentScale.Crop,
+            cover = cover,
             modifier = Modifier.galleryTiltInput(item.key, card.tilt).onGloballyPositioned { press.thumbnail = it },
         ) {
             if (item.animation != null) AnimationBadge(dense)

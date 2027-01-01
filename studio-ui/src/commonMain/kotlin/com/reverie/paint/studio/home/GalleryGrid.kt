@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import top.reverienook.revo.ui.*
 
 val GALLERY_TOP = 72.dp
@@ -160,8 +159,8 @@ fun rememberGalleryEntrance(
             RevoMotion.Smooth -> (index * ENTRANCE_STAGGER_MS).coerceAtMost(ENTRANCE_MAX_STAGGER_MS)
             RevoMotion.Off -> 0
         }
-        if (delayMs > 0) delay(delayMs.toLong())
-        progress.animateTo(1f, speed.enterSpring())
+        if (delayMs > 0) progress.animateTo(progress.value, snap(delayMillis = delayMs))
+        progress.animateTo(1f, speed.spatial(275))
     }
     return progress
 }
@@ -169,9 +168,9 @@ fun rememberGalleryEntrance(
 /** 首屏参与入场级联的最大索引 */
 private const val ENTRANCE_CASCADE_LIMIT = 14
 /** 相邻卡片入场的时间差 (毫秒) */
-private const val ENTRANCE_STAGGER_MS = 26
+private const val ENTRANCE_STAGGER_MS = 20
 /** 整批入场的最大错峰时长 (毫秒) */
-private const val ENTRANCE_MAX_STAGGER_MS = 210
+private const val ENTRANCE_MAX_STAGGER_MS = 145
 /** 极速模式下相邻卡片入场时间差 (毫秒) */
 private const val ENTRANCE_STAGGER_FAST_MS = 10
 /** 极速模式下最大错峰时长 (毫秒) */

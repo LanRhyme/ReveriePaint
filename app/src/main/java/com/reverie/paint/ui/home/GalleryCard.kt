@@ -127,6 +127,7 @@ internal fun ArtworkThumbnailBox(
     colors: AppColors,
     dense: Boolean = false,
     modifier: Modifier = Modifier,
+    cover: GalleryCover? = null,
 ) {
     val thumb = rememberThumbnail(project.previewPath, project.lastModified)
     GalleryArtworkFrame(
@@ -141,6 +142,7 @@ internal fun ArtworkThumbnailBox(
         colors = colors.homePalette(),
         modifier = modifier,
         thumbnailScale = project.thumbnailScale,
+        cover = cover,
         thumbnailFraction = project.thumbnailFraction,
         rim = { shape, brush -> Modifier.surfaceRim(shape, brush) },
     ) {
@@ -226,6 +228,7 @@ internal fun FolderThumbnailBox(
     isSelectMode: Boolean = false,
     colors: AppColors,
     modifier: Modifier = Modifier,
+    cover: GalleryCover? = null,
 ) {
     val item0 = project.items.getOrNull(0)
     val item1 = project.items.getOrNull(1)
@@ -243,6 +246,7 @@ internal fun FolderThumbnailBox(
         FolderPreview(thumb2?.asImageBitmap(), item2?.previewAspect(thumb2?.width, thumb2?.height),
             item2.thumbnailScale, item2.thumbnailFraction),
         fanPress, borderStrokeWidth, isFolderHovered, isSelected, isSelectMode, colors.homePalette(), modifier,
+        cover = cover,
         rim = { shape, brush -> Modifier.surfaceRim(shape, brush) },
     )
 }
