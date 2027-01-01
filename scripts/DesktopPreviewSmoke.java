@@ -30,7 +30,7 @@ public final class DesktopPreviewSmoke {
         try {
             check(core.newDocument(W, H, -1, "Ink", "Paper"), "New document");
             check(core.beginStroke(4.5f, 12.5f, 1, INK, 6, ReverieCoreBridge.ROUND, 0, 0), "Pen down");
-            check(core.moveStroke(new float[]{26.5f, 12.5f, 1}, 1, null) && core.endStroke(), "Stroke");
+            check(core.moveStroke(new float[]{26.5f, 12.5f, 1}, 1, null, null) && core.endStroke(), "Stroke");
             var expected = new int[W * H];
             check(core.render(expected) && expected[12 * W + 16] == INK && expected[0] == -1, "Paint");
             check(core.undo() && core.pick(16, 12) == -1, "Undo");

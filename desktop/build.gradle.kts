@@ -251,6 +251,10 @@ tasks.register<Zip>("portableZip") {
     }
 }
 
+// Compile the same Java client used on both release runners. Kotlin defaults cannot hide ABI changes here.
+tasks.named<JavaCompile>("compileTestJava") {
+    source(rootProject.file("scripts/DesktopPreviewSmoke.java"))
+}
 
 tasks.test {
     systemProperty("reverie.test.krita", (kritaBuild != null).toString())
