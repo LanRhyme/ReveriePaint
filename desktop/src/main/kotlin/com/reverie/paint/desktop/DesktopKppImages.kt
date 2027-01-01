@@ -18,11 +18,32 @@ private fun String.basename() = substringAfterLast('/').substringAfterLast('\\')
 
 private fun key(folder: String, name: String) = "$folder/${name.basename()}".lowercase()
 
+/** An entry can be embedded in a KPP (no path) or already have a canonical name in a pack. */
+internal class KppAsset(val path: String?, val bytes: ByteArray)
+
+internal interface KppMaterials {
+    fun mask(file: KppAsset, name: String): String
+    fun pattern(file: KppAsset, label: String, image: BufferedImage): String
+}
+
+private class ImportedMaterials(private val images: DesktopBrushAssetStore.PresetImages) : KppMaterials {
+    override fun mask(file: KppAsset, name: String): String {
+        val label = cleanLabel(name.basename().substringBeforeLast('.'))
+        return if (name.endsWith(".gih", true)) images.pipe(label, file.bytes)
+        else images.tip(readKppTip(file.bytes, name, label))
+    }
+
+    override fun pattern(file: KppAsset, label: String, image: BufferedImage) = images.pattern(label, image)
+}
+
 /** A cache lasts for one selected archive, whose entire expanded size has already been bounded. */
 internal class DesktopKppImages(
     paths: Set<String>, private val read: (String) -> ByteArray,
-    private val images: DesktopBrushAssetStore.PresetImages,
+    private val materials: KppMaterials,
 ) {
+    constructor(paths: Set<String>, read: (String) -> ByteArray, images: DesktopBrushAssetStore.PresetImages) :
+        this(paths, read, ImportedMaterials(images))
+
     private val pathsByKey = paths.filter { it.startsWith("brushes/") || it.startsWith("patterns/") }
         .groupBy { key(it.substringBefore('/'), it) }
     private val files = mutableMapOf<String, ByteArray>()
@@ -40,15 +61,15 @@ internal class DesktopKppImages(
             val previous = embedded.put(id, item.bytes)
             valid(previous == null || previous.contentEquals(item.bytes))
         }
-        fun find(folder: String, file: String): ByteArray? {
+        fun find(folder: String, file: String): KppAsset? {
             val base = file.basename()
             if (base.isBlank() || base == "." || base == "..") return null
             val id = key(folder, file)
-            embedded[id]?.let { return it }
+            embedded[id]?.let { return KppAsset(null, it) }
             val candidates = pathsByKey[id] ?: return null
             val path = candidates.singleOrNull() ?: candidates.firstOrNull { it == "$folder/$file" }
                 ?: return null
-            return files.getOrPut(path) { read(path) }
+            return KppAsset(path, files.getOrPut(path) { read(path) })
         }
 
         val main = if (preset.automatic) null else find("brushes", p.tipAsset) ?: fail(FileError.FEATURES)
@@ -58,25 +79,21 @@ internal class DesktopKppImages(
             supported(KppXml.tagAttr(definition, "Brush", "type") == "auto_brush")
         }
         val texture = find("patterns", p.texturePattern) ?: find("patterns", patternName)
-            ?: preset.inlinePattern?.let(::legacyPattern)
+            ?: preset.inlinePattern?.let(::legacyPattern)?.let { KppAsset(null, it) }
         supported(!p.textureEnabled || texture != null)
 
-        val primary = if (main == null) preset.computedTip(name) else readKppTip(main, p.tipAsset, name)
-        val edge = main?.let(::sourceEdge) ?: maxOf(primary.width, primary.height)
-        val paper = texture?.let(::readKppPattern)
+        val primary = if (main == null) preset.computedTip(name) else readKppTip(main.bytes, p.tipAsset, name)
+        val edge = main?.bytes?.let(::sourceEdge) ?: maxOf(primary.width, primary.height)
+        val paper = texture?.bytes?.let(::readKppPattern)
         val reduction = if (paper == null) 1.0 else {
-            val original = sourceEdge(texture) ?: 0
+            val original = sourceEdge(texture.bytes) ?: 0
             maxOf(1.0, original.toDouble() / maxOf(paper.width, paper.height))
         }
         // Finish decoding dependencies before adding any of them to the import batch.
-        val mask = if (secondary == null) "" else {
-            val label = cleanLabel(p.maskingTipAsset.basename().substringBeforeLast('.'))
-            if (p.maskingTipAsset.endsWith(".gih", true)) images.pipe(label, secondary)
-            else images.tip(readKppTip(secondary, p.maskingTipAsset, label))
-        }
+        val mask = secondary?.let { materials.mask(it, p.maskingTipAsset) }.orEmpty()
         val pattern = if (paper == null) "" else {
             val label = patternName.ifBlank { p.texturePattern }.basename().substringBeforeLast('.')
-            images.pattern(cleanLabel(label), paper)
+            materials.pattern(texture, cleanLabel(label), paper)
         }
         val tip = if (main == null) primary else primary.withRatio(p.ratio)
         return preset.stamp(tip, edge, pattern, mask, reduction)

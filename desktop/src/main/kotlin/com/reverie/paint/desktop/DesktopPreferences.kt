@@ -283,7 +283,7 @@ internal class DesktopPreferences(
         state.presets.acceptsImportedBrushes = { catalog, edits, imported ->
             brushStore.canStore(
                 state.snapshotPresetEdits() + edits, catalog, state.snapshotPresetParameters(),
-                state.presets.importedDefaults + imported,
+                state.presets.importedDefaults + imported, state.presets.raster.edits,
             )
         }
         stampStore.restore(state.stamps)
@@ -505,6 +505,9 @@ internal class DesktopPreferences(
         state.smudgePresetId = read("smudge_preset")
         read("smudge_category")?.let { state.smudgeCategory = it }
         fun isPreset(name: String) = name.endsWith(".kpp") || name.endsWith(".myb")
+        if (state.stamps.customId == null) {
+            state.presets.raster.pendingId = read(PORTABLE_PRESET)?.takeIf(::isPreset)
+        }
         with(state.eraser) {
             diameter = number("eraser_diameter", 1f..512f, diameter)
             opacity = number("eraser_opacity", 0f..1f, opacity)
@@ -642,7 +645,9 @@ internal class DesktopPreferences(
                 if (output.size() > MAX_SETTINGS_BYTES) throw IOException("Desktop settings exceed the size limit")
             }
             if (full == null && !stampStore.saveEdits(snapshot.stampEdits)) return@withBrushLock
-            brushStore.saveLocked(snapshot.edits, snapshot.catalog, snapshot.parameters, snapshot.importedDefaults)
+            brushStore.saveLocked(
+                snapshot.edits, snapshot.catalog, snapshot.parameters, snapshot.importedDefaults, snapshot.rasterEdits,
+            )
             publishGallery?.invoke()
             if (bytes != null) atomicWrite(file) { bytes.writeTo(it) }
             if (!keepRemote) {

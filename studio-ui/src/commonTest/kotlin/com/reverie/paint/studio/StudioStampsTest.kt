@@ -4,6 +4,7 @@ package com.reverie.paint.studio
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageBitmapConfig
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import com.reverie.paint.model.BrushSizeLimits
 import kotlin.test.*
 
 class StudioStampsTest {
@@ -23,6 +24,127 @@ class StudioStampsTest {
     private val first = StudioStamp("one", "Fern", Preview, 120, 80)
     private val second = first.copy(id = "two", angle = -180f, spacing = 2f)
     private val stamps = StudioStamps()
+
+    private val libraryStamp = first.copy(
+        id = "Fern.kpp", preset = StampPreset(38f, .85f, .6f, .25f, .5f, 1f, surface = RasterSurface()),
+    )
+
+    private fun studio() = StudioState().apply {
+        presets.raster.available = true
+        presets.names = listOf(libraryStamp.id, "Ink.kpp")
+    }
+
+    @Test fun penTailKeepsItsOwnSizeWhileTheLimitedFactoryBrushRemainsSelected() {
+        val state = studio()
+        assertTrue(state.activateRasterPreset(libraryStamp))
+        val limits = mapOf(libraryStamp.id to BrushSizeLimits(30.0, 50.0))
+        state.presets.catalog = state.presets.catalog.copy(sizeLimits = limits)
+        state.eraser.diameter = 152f
+        state.restoreBrushDiameter(96f)
+        assertEquals(50f, state.diameter)
+        assertEquals(152f, state.diameterFor(StudioTool.Eraser))
+        state.tool = StudioTool.Eraser
+        assertEquals(50f, state.diameterFor(StudioTool.Brush))
+        assertEquals(152f, state.diameter)
+    }
+
+    @Test fun fullCustomLibraryAndFactoryShareTheEditorWithoutSharingOwnership() {
+        val state = studio()
+        val all = List(StudioStamps.MAX_STAMPS) { first.copy(id = "item-$it") }
+        state.stamps.restore(all, all.first().id)
+        assertTrue(state.activateRasterPreset(libraryStamp))
+        assertNull(state.activePreset)
+        assertNull(state.stamps.custom)
+        assertSame(libraryStamp, state.stamps.current)
+        assertEquals(libraryStamp.id, state.sliderBrushId)
+        assertEquals(38f, state.diameter)
+        assertFalse(state.stamps.rename("Changed"))
+        assertFalse(state.stamps.delete())
+        assertTrue(state.stamps.setSpacing(.48f))
+        state.rotateBrushTip(45f)
+        state.diameter = 80f
+        state.opacity = .75f
+        state.brushFlow = .35f
+        val surface = RasterSurface(masking = true, shape = 1)
+        state.activeRasterSurface = surface
+        val current = assertNotNull(state.stamps.current)
+        assertEquals(45f, current.angle)
+        assertSame(Preview, current.preview)
+        assertEquals(.48f, current.spacing)
+        assertEquals(surface, current.preset?.surface)
+        assertFalse(state.activateRasterPreset(libraryStamp.copy(id = "Missing.kpp")))
+        assertFalse(state.activateRasterPreset(libraryStamp.copy(width = 0)))
+        assertFalse(state.activateRasterPreset(libraryStamp.copy(height = 513)))
+        assertFalse(state.activateRasterPreset(libraryStamp.copy(name = "")))
+        assertSame(current, state.stamps.current)
+        state.chooseStamp(all.last().id)
+        assertSame(all.last(), state.stamps.current)
+        assertNull(state.libraryBrushId)
+        assertEquals(all, state.stamps.items)
+        state.diameter = 10f
+        assertTrue(state.activateRasterPreset(libraryStamp))
+        assertEquals(current, state.stamps.current)
+        assertEquals(80f, state.diameter)
+        assertEquals(.75f, state.opacity)
+        assertEquals(.35f, state.brushFlow)
+        state.chooseQuickBrush(BrushTip.Pencil)
+        assertNull(state.stamps.current)
+        assertNull(state.libraryBrushId)
+        assertNull(state.sliderBrushId)
+        assertEquals(all, state.stamps.items)
+    }
+
+    @Test fun duplicateRenameResetAndDeleteAffectOnlyTheChosenLibraryEntry() {
+        val state = studio()
+        val manager = StudioBrushLibrary(state)
+        val library = state.presets
+        val source = libraryStamp.id
+        library.select = { id ->
+            assertTrue(state.activateRasterPreset(libraryStamp.copy(id = id, name = library.catalog.displayName(id))))
+        }
+        library.select(source)
+        assertTrue(state.stamps.setScatter(.25f))
+        state.brushFlow = .23f
+        assertTrue(manager.duplicateCurrent(source, " copy", "Painter"))
+        val duplicate = assertNotNull(state.libraryBrushId)
+        assertNotEquals(source, duplicate)
+        assertEquals("Fern copy", state.stamps.current?.name)
+        assertEquals(.25f, state.stamps.current?.scatter)
+        assertTrue(manager.rename(duplicate, "Another fern"))
+        assertTrue(state.stamps.setScatter(.5f))
+        assertTrue(state.presetModified(duplicate))
+        state.brushFlow = .4f
+        manager.reset(duplicate)
+        assertEquals("Another fern", state.stamps.current?.name)
+        assertEquals(0f, state.stamps.current?.scatter)
+        assertEquals(.6f, state.brushFlow)
+        assertFalse(state.presetModified(duplicate))
+        assertTrue(state.presetModified(source))
+        manager.delete(setOf(duplicate))
+        assertEquals(source, state.libraryBrushId)
+        assertEquals(.25f, state.stamps.current?.scatter)
+        assertEquals(.23f, state.brushFlow)
+        assertFalse(duplicate in library.catalog.copies)
+        assertFalse(duplicate in library.raster.edits)
+        assertTrue(state.stamps.items.isEmpty())
+    }
+
+    @Test fun presetShortcutsCycleFromCustomTipsIntoFactoryBrushesAndBack() {
+        val state = studio()
+        state.stamps.restore(listOf(first), first.id)
+        val order = mutableListOf<String>()
+        state.presets.select = { id ->
+            order += id
+            assertTrue(state.activateRasterPreset(libraryStamp.copy(id = id)))
+        }
+        repeat(3) { state.stepBrushPreset(1) }
+        assertEquals(state.presets.names, order)
+        assertNull(state.stamps.current)
+        assertEquals(state.brushTips.first(), state.tip)
+        repeat(3) { state.stepBrushPreset(-1) }
+        assertEquals(state.presets.names + state.presets.names.reversed(), order)
+        assertSame(first, state.stamps.current)
+    }
 
     @Test fun restoreKeepsAValidIdentityAndIgnoresMalformedOrDuplicateItems() {
         val items = mutableListOf(

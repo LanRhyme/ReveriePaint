@@ -49,9 +49,10 @@ internal val StudioState.brushEditorTool: StudioTool
 
 @Composable
 fun StudioBrushPanel(state: StudioState) {
-    val hasLibrary = state.presets.names.isNotEmpty()
     val launch = LocalBrushWorkbench.current
     val tool = state.brushEditorTool
+    val raster = state.presets.raster.available
+    val hasLibrary = state.presets.names.isNotEmpty() && (!raster || tool == StudioTool.Brush)
     var editing by remember(hasLibrary, tool) { mutableStateOf(false) }
     val preset = state.activePreset
     val details = preset?.let { tool to it.filename }
@@ -69,7 +70,9 @@ fun StudioBrushPanel(state: StudioState) {
         preset != null && state.presets.detailPreset == details -> {
             StudioBrushProperties(state, preset, { state.presets.detailPreset = null }, openStudio)
         }
-        else -> StudioPresetBrowser(state, openStudio) { state.presets.detailPreset = details }
+        else -> StudioPresetBrowser(state, openStudio) {
+            if (raster) openStudio() else state.presets.detailPreset = details
+        }
     }
 }
 
@@ -146,18 +149,21 @@ private fun StudioBrushEditor(
     val builtinSmudge = state.smudgeActive && preset == null
     val tool = state.brushEditorTool
     val stamp = state.stamps.current?.takeIf { tool == StudioTool.Brush && preset == null && it.preset != null }
+    val fromLibrary = stamp != null && state.presets.raster.current != null
     val tabs = remember(
         preset?.filename, preset?.dynamics?.options?.keys, preset?.dynamics?.engine, raster, builtinSmudge, stamp != null,
+        fromLibrary,
     ) {
         if (builtinSmudge) return@remember listOf(StudioTab.GENERAL, StudioTab.STROKE)
         val tabs = preset.editorTabs(stamp?.preset)
-        if (raster) tabs + listOf(StudioTab.TEXTURE, StudioTab.MASKING) else tabs
+        if (!raster) return@remember tabs
+        tabs + listOfNotNull(StudioTab.TEXTURE, StudioTab.MASKING, StudioTab.PRESET.takeIf { fromLibrary })
     }
     // Duplicating a preset selects its copy while keeping the current workbench tab.
     var selected by remember(tool) { mutableStateOf(StudioTab.GENERAL) }
     val current = selected.takeIf { it in tabs } ?: StudioTab.GENERAL
     BoxWithConstraints(Modifier.fillMaxSize().background(RevoTheme.colors.bg)) {
-        key(tool, preset?.filename) {
+        key(tool, preset?.filename, stamp?.id) {
             PaintingBrushEditorLayout(
                 tabs, current, { selected = it }, maxWidth >= 600.dp, Modifier.fillMaxSize(),
                 scratchpad = scratchpad,
@@ -212,6 +218,7 @@ private fun StudioBrushEditor(
                         preset != null -> PresetDynamicsEditor(state, preset, tab)
                         tab == StudioTab.DYNAMICS && stamp != null -> key(stamp.id) { StampDynamics(state, stamp) }
                         tab == StudioTab.COLOR && stamp != null -> key(stamp.id) { StampColorDynamics(state, stamp) }
+                        tab == StudioTab.PRESET && fromLibrary -> StudioBrushPresetPage(state) {}
                         raster -> StudioRasterSurface(state, tab)
                     }
                 }

@@ -843,7 +843,7 @@ class StudioState(internal val rasterLimits: RasterLimits? = null) {
     }
 
     /** Stylus eraser and drag overrides do not change the selected toolbar tool. */
-    fun diameterFor(input: StudioTool): Float = limitedDiameter(requestedSize(input), presetFor(input))
+    fun diameterFor(input: StudioTool): Float = limitedDiameter(requestedSize(input), input)
 
     var diameter: Float
         get() = diameterFor(tool)
@@ -976,8 +976,8 @@ class StudioState(internal val rasterLimits: RasterLimits? = null) {
     internal var guidePanelRequest by mutableIntStateOf(0)
     var guides by mutableStateOf(StudioGuides())
     val palettes = StudioPalettes()
-    val stamps = StudioStamps()
     val presets = StudioPresets()
+    val stamps = StudioStamps(presets.raster)
     var globalSliderSlots by mutableStateOf<Map<PresetSlider, List<Double?>>>(emptyMap())
     fun presetFor(input: StudioTool): StudioPreset? = when {
         input == StudioTool.Eraser -> eraser.preset

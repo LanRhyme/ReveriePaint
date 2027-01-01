@@ -5,6 +5,7 @@ import com.reverie.paint.studio.resources.*
 import kotlin.math.roundToInt
 
 fun StudioState.chooseStamp(id: String?) {
+    if (presets.raster.current != null) rememberPresetEdits()
     if (!stamps.select(id)) return
     leavePreset()
     tool = StudioTool.Brush
@@ -19,21 +20,28 @@ fun StudioState.chooseStamp(id: String?) {
 internal fun StudioState.stepBrushPreset(delta: Int) {
     if (busy || keyboard.contact) return
     fun next(index: Int, count: Int) = if (index < 0) 0 else (index + delta + count) % count
-    if (presets.names.isNotEmpty()) {
+    if (presets.names.isNotEmpty() && !presets.raster.available) {
         val entries = presets.catalog.entries(presets.names)
         presets.select(entries[next(entries.indexOf(activePreset?.filename), entries.size)])
         return
     }
 
-    // Portable builds have no KPP library. Cycle the same built-in choices and imported stamps
-    // as the brush panel, leaving the independent eraser and blender settings intact.
+    // Keep the quick tips and imported stamps in the cycle alongside bundled raster presets.
     val tips = brushTips
     val stamp = stamps.current
-    val index = if (stamp == null) tips.indexOf(tip) else tips.size + stamps.items.indexOf(stamp)
-    val target = next(index, tips.size + stamps.items.size)
+    val entries = if (presets.raster.available) presets.catalog.entries(presets.names) else emptyList()
+    val start = tips.size + stamps.items.size
+    val index = when {
+        stamp == null -> tips.indexOf(tip)
+        presets.raster.current != null -> start + entries.indexOf(stamp.id)
+        else -> tips.size + stamps.items.indexOf(stamp)
+    }
+    val target = next(index, start + entries.size)
     if (target < tips.size) {
         chooseQuickBrush(tips[target])
         actions.show(tip.title, Res.drawable.ic_brush)
+    } else if (target >= start) {
+        presets.select(entries[target - start])
     } else {
         val item = stamps.items[target - tips.size]
         chooseStamp(item.id)

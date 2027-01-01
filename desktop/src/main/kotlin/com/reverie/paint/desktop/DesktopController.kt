@@ -1193,6 +1193,7 @@ internal class DesktopController(
             val batch = StampImport.read(files, StudioStamps.MAX_STAMPS - existing.size) ?: return null
             val publish = prefs.stampStore.commitImport(existing, batch) ?: return null
             return {
+                state.rememberPresetEdits()
                 publish(state.stamps)
                 state.chooseStamp(state.stamps.selectedId)
             }

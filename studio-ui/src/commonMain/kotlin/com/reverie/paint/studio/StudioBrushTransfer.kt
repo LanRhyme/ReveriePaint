@@ -19,6 +19,8 @@ data class PortableBrush(
     val slotOverride: BrushSliderSlots? = null,
     /** Imported ABR presets have a reset target distinct from the bundled paintop. */
     val importedDefaults: StudioPresetSettings? = null,
+    /** The portable sampler exports its own materialized coverage and editor parameters. */
+    val raster: RasterBrushSettings? = null,
 )
 
 data class BrushTransfer(
@@ -62,6 +64,7 @@ internal fun StudioBrushLibrary.export(ids: Collection<String>, title: String, s
         PortableBrush(
             item, state.presetEdits(id) ?: defaults, catalog.folders[group] ?: group, catalog.icons[id],
             catalog.sizeLimits[id], catalog.slotOverrides[id], defaults,
+            raster = library.raster.edits[id].takeIf { library.raster.available },
         )
     }
     val transfer = BrushTransfer(records, library.customMaskTips, library.customPatterns)

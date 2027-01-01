@@ -5,6 +5,7 @@ import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.toProfileJson
 import com.reverie.paint.studio.BrushTip
 import com.reverie.paint.studio.KritaTip
+import com.reverie.paint.studio.RasterBrushSettings
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.StudioPresetKey
@@ -17,6 +18,7 @@ import com.reverie.paint.studio.snapshotPresetParameters
 import java.util.Properties
 
 internal const val PORTABLE_BRUSH_FLOW = "portable_brush_flow"
+internal const val PORTABLE_PRESET = "portable_preset"
 
 internal data class DesktopEraserSnapshot(
     val presetId: String?,
@@ -49,11 +51,14 @@ internal data class DesktopBrushSnapshot(
     val workspaceSetupCompleted: Boolean,
     val onboardingCompleted: Boolean,
     val importedDefaults: Map<String, StudioPresetSettings> = emptyMap(),
+    val rasterId: String? = null,
+    val rasterEdits: Map<String, RasterBrushSettings> = emptyMap(),
 ) {
     /** Null removes an optional key, e.g. returning to the portable brush or clearing smoothing. */
     fun settings(): Map<String, String?> = buildMap {
         put("tip", tip?.name)
         put("stamp_id", stampId)
+        put(PORTABLE_PRESET, rasterId)
         put("diameter", tip?.let { diameter.toString() })
         put("opacity", opacity.toString())
         put("preset_name", active?.filename)
@@ -97,13 +102,14 @@ internal fun DesktopPreferences.captureBrush(state: StudioState): DesktopBrushSn
     return DesktopBrushSnapshot(
         state.snapshotPresetEdits(), state.snapshotPresetParameters(), state.presets.catalog,
         brush, state.tip.takeUnless { pending },
-        state.stamps.selectedId, stampStore.capture(state.stamps), diameter, state.brushOpacity,
+        state.stamps.customId, stampStore.capture(state.stamps), diameter, state.brushOpacity,
         state.autoTip, state.rasterSurface, state.portableBrushFlow,
         state.smudgePresetId, state.smudgeDiameter, state.smudgeOpacity, state.smudgeFlow,
         with(state.eraser) {
             DesktopEraserSnapshot(presetId, category, this.diameter, opacity, flow, surface)
         },
         workspaceSetupCompleted, state.onboarding.completed, state.presets.importedDefaults.toMap(),
+        state.presets.raster.selectedId, state.presets.raster.edits.toMap(),
     )
 }
 

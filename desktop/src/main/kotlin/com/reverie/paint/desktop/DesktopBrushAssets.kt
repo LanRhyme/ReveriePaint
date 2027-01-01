@@ -464,7 +464,7 @@ internal class DesktopBrushAssetStore(
             return normalize(image)
         }
 
-        private fun normalize(image: BufferedImage): ByteArray {
+        internal fun normalize(image: BufferedImage): ByteArray {
             val argb = image.brushArgb()
             return ByteArrayOutputStream().also { writePng(it, argb) }.toByteArray()
         }

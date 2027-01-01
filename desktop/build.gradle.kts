@@ -119,19 +119,17 @@ val kritaResources = rootProject.fileTree(kritaAssets) {
     include("paintoppresets/*.kpp", "paintoppresets/*.myb", "paintoppresets/*_prev.png", "brushes/*", "patterns/*")
 }
 
-// The portable sampler reads one-dimensional image pipes directly from their original GBR frames.
-val portableImages = rootProject.fileTree(kritaAssets) {
-    include("brushes/*.png", "brushes/*.gbr", "brushes/*.gih", "brushes/*.svg", "patterns/*.pat", "patterns/*.png")
-    // Its header declares four frames but the file contains only one.
-    exclude("brushes/fairy-dust.gih")
-}
-val portableBrushIndex = tasks.register("portableBrushIndex") {
-    inputs.files(portableImages).withPathSensitivity(PathSensitivity.RELATIVE)
-    outputs.file(layout.buildDirectory.file("generated/brushes/portable-images.txt"))
-    doLast {
-        val names = inputs.files.map { "${it.parentFile.name}/${it.name}" }.sorted()
-        outputs.files.singleFile.writeText(names.joinToString("\n"))
-    }
+// Convert once at build time, with the same KPP reader used for imports. No JNI or target OS code.
+val portableBrushPack = layout.buildDirectory.file("generated/brushes/portable.zip")
+val portableBrushIndex = tasks.register<JavaExec>("portableBrushIndex") {
+    classpath(sourceSets.main.get().output.classesDirs, configurations.runtimeClasspath)
+    mainClass.set("com.reverie.paint.desktop.DesktopBundledStampCompiler")
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(17)) })
+    jvmArgs("-Djava.awt.headless=true", "-Dfile.encoding=UTF-8")
+    maxHeapSize = "384m"
+    inputs.files(kritaResources).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(portableBrushPack)
+    args(kritaAssets.absolutePath, portableBrushPack.get().asFile.absolutePath)
 }
 
 val stageKritaRuntime = kritaBuild?.let { build ->
@@ -170,8 +168,8 @@ tasks.processResources {
         from(stageKritaRuntime) { into("krita") }
         from(kritaResources) { into("krita") }
     } else {
-        from(portableBrushIndex) { into("krita") }
-        from(portableImages) { into("krita") }
+        dependsOn(portableBrushIndex)
+        from(zipTree(portableBrushPack)) { into("krita") }
     }
     dependsOn(buildDesktopNative)
     from(nativeOut.file(libraryName))

@@ -31,6 +31,51 @@ class DesktopBrushCatalogTest {
         root.deleteRecursively()
     }
 
+    private val options = RasterBrushSettings(.29f, 5f, .21f, false, StampPreset(32f, .6f, .8f, .33f, .43f, .47f))
+
+    @Test fun factoryOverridesMergeAcrossWindowsAndRejectSimultaneousChangesToTheSameBrush() {
+        val first = DesktopBrushStore(root)
+        val second = DesktopBrushStore(root)
+        val left = StudioPresets().also(first::restore)
+        val right = StudioPresets().also(second::restore)
+        left.raster.edits[factory] = options
+        first.save(left)
+        val charcoal = "h)_Charcoal_pencil_large.kpp"
+        right.raster.edits[charcoal] = options.copy(angle = 90f)
+        second.save(right)
+        right.raster.edits[factory] = options.copy(angle = 45f)
+        assertFailsWith<IOException> { second.save(right) }
+        val restored = StudioPresets().also(DesktopBrushStore(root)::restore)
+        assertEquals(mapOf(factory to options, charcoal to options.copy(angle = 90f)), restored.raster.edits.toMap())
+    }
+
+    @Test fun deletingACopyConflictsWithItsFirstDabOrSliderEditInEitherSaveOrder() {
+        for (deleteFirst in listOf(true, false)) for (slider in listOf(true, false)) {
+            val dir = root.resolve("case-$deleteFirst-$slider").also { it.mkdir() }
+            DesktopBrushStore(dir).save(StudioPresets().also { it.catalog = catalog })
+            val first = DesktopBrushStore(dir)
+            val second = DesktopBrushStore(dir)
+            val deleting = StudioPresets().also(first::restore)
+            val editing = StudioPresets().also(second::restore)
+            deleting.catalog = BrushCatalog()
+            val key = StudioPresetKey(StudioTool.Brush, copy)
+            if (slider) editing.parameters[key] = StudioPresetParameters(44f, .8f, .57f)
+            else editing.raster.edits[copy] = options
+            if (deleteFirst) {
+                first.save(deleting)
+                assertFailsWith<IOException> { second.save(editing) }
+            } else {
+                second.save(editing)
+                assertFailsWith<IOException> { first.save(deleting) }
+            }
+            val restored = StudioPresets().also(DesktopBrushStore(dir)::restore)
+            val kept = if (deleteFirst) deleting else editing
+            assertEquals(kept.catalog, restored.catalog)
+            assertEquals(kept.parameters.toMap(), restored.parameters.toMap())
+            assertEquals(kept.raster.edits.toMap(), restored.raster.edits.toMap())
+        }
+    }
+
     @Test fun globalAndLocalSliderSlotsSurviveRelaunchWithoutChangingFactoryDefaults() {
         val prefs = DesktopPreferences(root)
         val state = StudioState()

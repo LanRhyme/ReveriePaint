@@ -49,6 +49,7 @@ data class StudioPreset(
 
 /** The host owns the KPP engine. Only present a new selection after it has loaded successfully. */
 class StudioPresets {
+    val raster = StudioRasterPresets()
     internal val positions = StudioBrushPositions()
     internal var detailPreset by mutableStateOf<Pair<StudioTool, String>?>(null)
     var catalog by mutableStateOf(BrushCatalog())
@@ -109,7 +110,7 @@ internal fun StudioPresetBrowser(
     state: StudioState, openStudio: (() -> Unit)? = null, edit: () -> Unit,
 ) {
     val library = state.presets
-    val active = state.activePreset?.filename
+    val active = state.libraryBrushId
     val manager = remember(state, state.brushEditorTool) { StudioBrushLibrary(state) }
     val catalog = library.catalog
     val all = remember(catalog, library.names) { catalog.entries(library.names) }
@@ -154,6 +155,17 @@ internal fun StudioPresetBrowser(
     }
     manager.Dialogs(state, all, entries, labels)
     Column(Modifier.fillMaxSize()) {
+        if (library.raster.available && !searching && !manager.batch) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { StudioStampButton(state) }
+                RevoTextButton(openStudio ?: edit, Modifier.weight(1f), enabled = !state.busy) {
+                    androidx.compose.material3.Text(
+                        stringResource(Res.string.brush_studio_workbench), maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth().weight(1f)) {
             Box(Modifier.width(88.dp).fillMaxHeight()) {
                 val reorder = rememberBrushReorder(
@@ -345,10 +357,10 @@ private fun BrushLibraryEntry(
     val library = state.presets
     val mode = library.mode
     val name = library.catalog.displayName(filename)
-    val selected = state.activePreset?.filename == filename
+    val selected = state.libraryBrushId == filename
     val star = filename in library.favorites
     val edited = state.presetEdits(filename)
-    val modified = edited != null || filename in library.catalog.sizeLimits
+    val modified = edited != null || filename in library.catalog.sizeLimits || filename in library.raster.edits
     val thumbnail: @Composable () -> ImageBitmap? = { library.rememberThumbnail(filename) }
     val stroke = if (mode.showsStrokePreview) {
         val settings = edited ?: library.importedDefaults[filename]

@@ -142,7 +142,8 @@ fun PaintingBrushWorkbenchActions(
 internal fun StudioBrushWorkbenchActions(state: StudioState) {
     val library = state.presets
     if (library.names.isEmpty()) return
-    val id = state.activePreset?.filename
+    if (library.raster.available && state.brushEditorTool != StudioTool.Brush) return
+    val id = state.libraryBrushId
     val manager = rememberBrushManager(state, id)
     val editable = id?.takeIf { it in library.catalog.copies }
     val importTitle = stringResource(Res.string.brush_studio_import_brush)
@@ -163,7 +164,7 @@ internal fun StudioBrushWorkbenchActions(state: StudioState) {
         reset = id?.let { { manager.prompt = BrushPrompt.Reset(it) } },
         delete = editable?.let { { manager.prompt = BrushPrompt.Delete(setOf(it)) } },
         canCreate = !state.busy && library.catalog.copies.size < BrushCatalog.MAX_COPIES,
-        canReset = !state.busy && id != null && state.activeDefaults?.filename == id && state.presetModified(id),
+        canReset = !state.busy && id != null && state.hasBrushDefaults(id) && state.presetModified(id),
     )
 }
 

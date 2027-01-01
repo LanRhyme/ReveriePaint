@@ -38,7 +38,7 @@ import kotlin.random.Random
 
 @Composable
 fun StudioStampButton(state: StudioState) {
-    val stamp = state.stamps.current.takeUnless { state.eraserActive }
+    val stamp = state.stamps.custom.takeUnless { state.eraserActive }
     val title = stringResource(Res.string.stamps_title)
     RevoTextButton(
         { state.stamps.managing = true }, Modifier.fillMaxWidth().semantics { contentDescription = title },
@@ -72,7 +72,7 @@ fun StudioStampDialog(
     removeStamps: ((List<StudioStamp>) -> Unit)? = null,
 ) {
     val library = state.stamps
-    val stamp = library.current
+    val stamp = library.custom
     var page by remember(library.selectedId) { mutableStateOf(StampPage.Library) }
     val scroll = rememberScrollState()
     val grid = rememberLazyGridState(library.items.indexOfFirst { it.id == library.selectedId }.coerceAtLeast(0))
@@ -198,7 +198,7 @@ private fun StampLibrary(
             verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             items(library.items, key = { it.id }) { item ->
-                val active = library.selectedId == item.id
+                val active = library.customId == item.id
                 RevoTooltip(item.name) {
                     RevoTextButton(
                         { state.chooseStamp(item.id) }, Modifier.fillMaxWidth().semantics { selected = active },

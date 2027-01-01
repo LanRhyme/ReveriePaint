@@ -79,7 +79,7 @@ data class StudioStamp(
 )
 
 @Stable
-class StudioStamps {
+class StudioStamps(private val raster: StudioRasterPresets = StudioRasterPresets()) {
     companion object {
         const val MAX_STAMPS = 64
         const val MAX_NAME_LENGTH = 80
@@ -94,9 +94,11 @@ class StudioStamps {
 
     var items by mutableStateOf<List<StudioStamp>>(emptyList())
         private set
-    var selectedId by mutableStateOf<String?>(null)
+    var customId by mutableStateOf<String?>(null)
         private set
-    val current: StudioStamp? get() = items.firstOrNull { it.id == selectedId }
+    val selectedId: String? get() = raster.current?.id ?: customId
+    val custom: StudioStamp? get() = items.firstOrNull { it.id == customId }
+    val current: StudioStamp? get() = raster.current ?: custom
     var managing by mutableStateOf(false)
 
     /** Invalid or unavailable selections fall back to the user's built-in brush. */
@@ -116,18 +118,20 @@ class StudioStamps {
                 add(if (name == stamp.name) stamp else stamp.copy(name = name))
             }
         }
-        this.selectedId = selectedId?.takeIf { it in seen }
+        customId = selectedId?.takeIf { it in seen }
+        if (customId != null) raster.deselect()
     }
 
     fun select(id: String?): Boolean {
         if (id != null && items.none { it.id == id }) return false
-        selectedId = id
+        raster.deselect()
+        customId = id
         return true
     }
 
     internal fun rename(name: String): Boolean {
         val title = name.trim()
-        return validName(title) && update { it.copy(name = title) }
+        return customId != null && validName(title) && update { it.copy(name = title) }
     }
 
     internal fun setSpacing(value: Float) = value in SPACING && update { it.copy(spacing = value) }
@@ -162,15 +166,16 @@ class StudioStamps {
     }
 
     private inline fun update(change: (StudioStamp) -> StudioStamp): Boolean {
-        val id = selectedId ?: return false
+        raster.current?.let { return raster.change(change(it)) }
+        val id = customId ?: return false
         items = items.map { if (it.id == id) change(it) else it }
         return true
     }
 
     internal fun delete(): Boolean {
-        val id = selectedId ?: return false
+        val id = customId ?: return false
         items = items.filterNot { it.id == id }
-        selectedId = null
+        customId = null
         return true
     }
 }

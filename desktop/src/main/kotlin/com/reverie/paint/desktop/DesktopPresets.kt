@@ -21,6 +21,7 @@ internal data class LoadedPreset(val preset: StudioPreset, val defaults: StudioP
 /** Keep the same catalog, edit and reset target when a selection crosses from the UI to the engine. */
 internal class DesktopPresetSnapshot(library: StudioPresets) {
     val active = library.active
+    val rasterId = library.raster.selectedId
     val catalog = library.catalog
     private val edits = library.edits.toMap()
     private val imported = library.importedDefaults.toMap()
@@ -91,7 +92,7 @@ internal fun resolveDesktopPreset(
 }
 
 internal suspend fun presetThumbnail(filename: String): ImageBitmap? = withContext(Dispatchers.IO) {
-    if (filename !in Core.presetNames) return@withContext null
+    if (filename !in Core.presetNames && filename !in DesktopBundledStamps.names) return@withContext null
     val image = if (filename.endsWith(".myb")) filename.removeSuffix(".myb") + "_prev.png" else filename
     val bytes = Core.javaClass.getResourceAsStream("/krita/paintoppresets/$image")?.use { it.readBytes() }
         ?: return@withContext null

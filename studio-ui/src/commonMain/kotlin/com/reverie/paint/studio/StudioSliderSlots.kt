@@ -6,11 +6,11 @@ import com.reverie.paint.model.BrushSliderSlots
 import com.reverie.paint.model.PresetSlider
 import com.reverie.paint.model.editPresetSlots
 
-/** Stamps and non-brush tools always use global slots, even if a preset was active previously. */
+/** Loose stamps and non-brush tools use global slots. Library presets share the local slot model. */
 internal val StudioState.sliderBrushId: String?
     get() {
         if (!tool.freehand) return null
-        val id = activePreset?.filename ?: return null
+        val id = libraryBrushId ?: return null
         return id.takeIf { presets.catalog.source(it) in presets.names }
     }
 

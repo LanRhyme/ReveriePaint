@@ -12,10 +12,13 @@ private val defaultLimits = BrushSizeLimits(1.0, MAX_PRESET_DIAMETER)
 internal val BrushSizeLimits.effectiveMaximum get() = maximum.coerceAtMost(MAX_PRESET_DIAMETER)
 internal fun BrushCatalog.baseLimits(id: String) = copies[id]?.input?.limits ?: defaultLimits
 
-internal val StudioState.brushLimits: BrushSizeLimits get() = limitsFor(activePreset)
+internal val StudioState.brushLimits: BrushSizeLimits get() = limitsFor(tool)
 
-private fun StudioState.limitsFor(preset: StudioPreset?): BrushSizeLimits {
-    val id = preset?.filename ?: return defaultLimits
+private fun StudioState.limitsFor(input: StudioTool): BrushSizeLimits {
+    val id = presetFor(input)?.filename ?: when (input) {
+        StudioTool.Smudge, StudioTool.Eraser -> null
+        else -> presets.raster.current?.id
+    } ?: return defaultLimits
     return presets.catalog.sizeLimits[id] ?: presets.catalog.baseLimits(id)
 }
 
@@ -36,8 +39,8 @@ internal fun brushPixelNumber(value: Float, low: Float, high: Float): String {
     return if (edge && value != whole.toFloat()) value.toString() else whole.toString()
 }
 
-internal fun StudioState.limitedDiameter(value: Float, preset: StudioPreset? = activePreset): Float {
-    val limits = limitsFor(preset)
+internal fun StudioState.limitedDiameter(value: Float, input: StudioTool = tool): Float {
+    val limits = limitsFor(input)
     return value.coerceIn(limits.minimum.toFloat(), brushMaximum(limits).toFloat())
 }
 
@@ -55,7 +58,7 @@ data class StudioPresetSettings(val preset: StudioPreset, val size: Float, val o
 internal fun StudioState.currentSettings() = activePreset?.let { StudioPresetSettings(it, requestedDiameter, opacity) }
 
 internal fun StudioState.presetModified(filename: String) =
-    filename in presets.catalog.sizeLimits || presetEdits(filename) != null
+    filename in presets.catalog.sizeLimits || filename in presets.raster.edits || presetEdits(filename) != null
 
 internal fun StudioState.presetEdits(filename: String): StudioPresetSettings? {
     if (activePreset?.filename == filename) return currentSettings()?.let { presets.sharedEdit(it, activeDefaults) }
@@ -117,8 +120,9 @@ fun StudioState.leavePreset() {
 /** Revert only edits made since entering the workbench. Factory reset is a separate operation. */
 internal class BrushWorkbenchSnapshot(state: StudioState) {
     private val preset = state.activePreset
-    private val credits = state.presets.catalog.copies[preset?.filename]?.credits
-    private val limits = state.presets.catalog.sizeLimits[preset?.filename]
+    private val brushId = state.libraryBrushId
+    private val credits = state.presets.catalog.copies[brushId]?.credits
+    private val limits = state.presets.catalog.sizeLimits[brushId]
     private val diameter = state.requestedDiameter
     private val opacity = state.opacity
     private val smudge = state.smudgeActive
@@ -141,8 +145,8 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
         preset != state.activePreset || diameter != state.requestedDiameter || opacity != state.opacity ||
             flow != state.brushFlow || smoothing != state.smoothing || (painting && tip != state.autoTip) ||
             (surface != null && surface != state.activeRasterSurface) ||
-            credits != state.presets.catalog.copies[preset?.filename]?.credits ||
-            limits != state.presets.catalog.sizeLimits[preset?.filename] ||
+            credits != state.presets.catalog.copies[brushId]?.credits ||
+            limits != state.presets.catalog.sizeLimits[brushId] ||
             pressureSmoothing != state.pressureSmoothing || speedPressure != state.speedPressure ||
             speedPressureInfluence != state.speedPressureInfluence ||
             (painting && stampChanged(state.stamps.current))
@@ -153,7 +157,7 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
         if (painting && stamp?.id != state.stamps.selectedId) return
         state.activePreset = preset
         val catalog = state.presets.catalog
-        val id = preset?.filename
+        val id = brushId
         val copy = catalog.copies[id]
         if (id != null) {
             state.presets.catalog = catalog.copy(

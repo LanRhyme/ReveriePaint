@@ -8,8 +8,12 @@ import com.reverie.paint.desktop.DesktopBrushAssetStore.Companion.resourceKey
 import com.reverie.paint.desktop.files.*
 import com.reverie.paint.model.BrushBundleArchive
 import com.reverie.paint.model.BrushBundleItem
+import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.PortableStampRecord
 import com.reverie.paint.model.ReverieBrushManifest
+import com.reverie.paint.studio.BrushBundleDetails
+import com.reverie.paint.studio.BrushTransfer
+import com.reverie.paint.studio.PortableBrush
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StudioStamp
 import com.reverie.paint.studio.StudioStamps
@@ -30,15 +34,46 @@ internal class DesktopStampBundle(private val assets: DesktopBrushAssets, privat
         file: File, title: String, stamps: List<StudioStamp>,
         tipLabels: Map<String, String> = emptyMap(), patternLabels: Map<String, String> = emptyMap(),
     ) = fileIO(FileError.WRITE) {
-        if (!file.extension.equals(ReverieBrushManifest.EXT, true)) fail(FileError.EXTENSION)
         if (stamps.size !in 1..StudioStamps.MAX_STAMPS) fail(FileError.LIMIT)
-        valid(title.isNotBlank() && stamps.distinctBy { it.id }.size == stamps.size)
+        valid(stamps.distinctBy { it.id }.size == stamps.size)
+        writeRecords(file, BrushBundleDetails(title), stamps.size, tipLabels, patternLabels) { index ->
+            val stamp = stamps[index]
+            Export(stamp, store.export(stamp) ?: fail(FileError.FEATURES))
+        }
+    }
+
+    fun writePresets(file: File, details: BrushBundleDetails, transfer: BrushTransfer) = fileIO(FileError.WRITE) {
+        val brushes = transfer.brushes
+        if (brushes.size !in 1..(DesktopBundledStamps.names.size + BrushCatalog.MAX_COPIES)) fail(FileError.LIMIT)
+        val catalog = BrushCatalog()
+        writeRecords(file, details, brushes.size, transfer.tips, transfer.patterns) { index ->
+            val brush = brushes[index]
+            val loaded = DesktopBundledStamps.load(catalog, brush.copy.source) ?: fail(FileError.FEATURES)
+            val original = loaded.stamp.copy(name = brush.copy.name)
+            val stamp = brush.raster?.applyTo(original) ?: original
+            val primary = ImportedTip(stamp.name, stamp.width, stamp.height, loaded.mask, stamp.spacing, stamp.angle)
+            Export(stamp, primary, brush)
+        }
+    }
+
+    private class Export(val stamp: StudioStamp, val primary: ImportedTip, val brush: PortableBrush? = null)
+
+    /** Materialize one source at a time, even when exporting all the built-in groups together. */
+    private fun writeRecords(
+        file: File, details: BrushBundleDetails, count: Int, tipLabels: Map<String, String>,
+        patternLabels: Map<String, String>, load: (Int) -> Export,
+    ) {
+        if (!file.extension.equals(ReverieBrushManifest.EXT, true)) fail(FileError.EXTENSION)
+        valid(details.title.isNotBlank())
         val target = FileVersion.observe(file)
         val items = mutableListOf<BrushBundleItem>()
         val resources = linkedMapOf<String, ByteArray>()
         val aliases = mutableMapOf<String, String>()
         val names = mutableSetOf<String>()
         val manifest = JSONObject()
+        val groups = mutableMapOf<String, String>()
+        val credits = JSONObject()
+        val authors = linkedSetOf<String>()
         var total = 0
         fun account(bytes: ByteArray) {
             total += bytes.size
@@ -47,8 +82,10 @@ internal class DesktopStampBundle(private val assets: DesktopBrushAssets, privat
         fun add(path: String, bytes: ByteArray) {
             if (resources.putIfAbsent(path, bytes) == null) account(bytes)
         }
-        for (original in stamps) {
-            val primary = store.export(original) ?: fail(FileError.FEATURES)
+        for (index in 0 until count) {
+            val record = load(index)
+            val original = record.stamp
+            val primary = record.primary
             val pixels = normalizedTip(primary)
             val key = resourceKey(false, pixels)
             add("brushes/$key", pixels)
@@ -78,20 +115,35 @@ internal class DesktopStampBundle(private val assets: DesktopBrushAssets, privat
             var i = 2
             while (!names.add(entry.lowercase())) entry = "$base (${i++}).kpp"
             items += BrushBundleItem(entry) { kpp.inputStream() }
-            val record = PortableStampRecord(stamp.name, key, labels, hash(kpp), stamp.encodeSettings()).toJson()
-            val controls = JSONObject().put("pressureEnabled", true)
-            manifest.put("paintoppresets/$entry", JSONObject().put("controls", controls).put("stamp", record))
+            val settings = stamp.tipSettings().encodeSettings()
+            val info = PortableStampRecord(stamp.name, key, labels, hash(kpp), settings).toJson()
+            val path = "paintoppresets/$entry"
+            val entrySettings = record.brush?.let { brush ->
+                groups[entry] = brush.group
+                brush.copy.credits?.let { author ->
+                    credits.put(path, author.toBrushJson())
+                    if (author.author.isNotBlank()) authors += author.author
+                }
+                val baseInput = brush.effectiveInput()
+                val input = brush.limits?.let { baseInput.copy(minSizeLimit = it.minimum, maxSizeLimit = it.maximum) }
+                (input ?: baseInput).toBrushJson()
+            } ?: JSONObject().put("controls", JSONObject().put("pressureEnabled", true))
+            manifest.put(path, entrySettings.put("stamp", info))
         }
         fun folder(name: String) = resources.filterKeys { it.startsWith("$name/") }.map { (key, bytes) ->
             BrushBundleItem(key.substringAfter('/')) { bytes.inputStream() }
         }
         val settings = ReverieBrushManifest.encode(manifest)
+        val attribution = if (credits.length() == 0) null else {
+            JSONObject().put("schema", 1).put("presets", credits).toString().encodeToByteArray()
+        }
         atomicWrite(file, target) { stream ->
             BrushBundleArchive.write(
-                stream, title, title, items, folder("brushes"), folder("patterns"), settings = settings,
+                stream, details.title, details.title, items, folder("brushes"), folder("patterns"),
+                author = details.author.ifBlank { authors.joinToString(", ") }, description = details.description,
+                groups = groups, credits = attribution, settings = settings,
             )
         }
-        Unit
     }
 
     fun inspect(files: List<File>, capacity: Int): DesktopBundleCatalog =
@@ -118,9 +170,9 @@ private fun ImportedTip.preview(original: ByteArray): ByteArray {
 }
 
 /** Version 1 embeds the RPT6 parameter block only. Local IDs and stored paths never leave this device. */
-private fun StudioStamp.encodeSettings(): String {
+internal fun DesktopTipSettings.encodeSettings(): String {
     val bytes = ByteArrayOutputStream()
-    DataOutputStream(bytes).use { DesktopStampRecord.write(it, DesktopStampRecord.RPT6, tipSettings()) }
+    DataOutputStream(bytes).use { DesktopStampRecord.write(it, DesktopStampRecord.RPT6, this) }
     return Base64.getEncoder().encodeToString(bytes.toByteArray())
 }
 

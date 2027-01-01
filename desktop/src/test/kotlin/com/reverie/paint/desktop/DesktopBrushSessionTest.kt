@@ -2,6 +2,8 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.desktop.files.RecoveryStore
+import com.reverie.paint.model.InitialBrush
+import com.reverie.paint.studio.Command
 import com.reverie.paint.studio.PresetDynamics
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StudioPreset
@@ -11,6 +13,7 @@ import com.reverie.paint.studio.StudioPresetSettings
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.StudioTool
 import com.reverie.paint.studio.brushUsePreset
+import com.reverie.paint.studio.chooseStamp
 import com.reverie.paint.studio.eraserUseBuiltin
 import com.reverie.paint.studio.eraserUsePreset
 import java.awt.EventQueue
@@ -29,17 +32,8 @@ class DesktopBrushSessionTest {
 
     private fun DesktopSession.runAndWait(action: DesktopSession.() -> Unit) {
         EventQueue.invokeAndWait { action() }
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
-        while (System.nanoTime() < deadline) {
-            var busy = true
-            EventQueue.invokeAndWait { busy = state.busy }
-            if (!busy) {
-                assertNull(error)
-                return
-            }
-            Thread.sleep(5)
-        }
-        fail("Timed out waiting for brush or canvas")
+        state.awaitDocumentIo()
+        assertNull(error)
     }
 
     private fun session(block: DesktopSession.(DesktopPreferences) -> Unit) {
@@ -76,6 +70,80 @@ class DesktopBrushSessionTest {
             }
             runAndWait { returnHome() }
             assertEquals(edited, state.presets.edits[id]?.preset)
+        }
+    }
+
+    @Test fun portableFactorySelectionLoadsOnTheWorkerAndKeepsItsOwnSurfaceAcrossRestart() {
+        if (bundledKrita) return
+        val initial = InitialBrush.PRIMARY + ".kpp"
+        val charcoal = "h)_Charcoal_pencil_large.kpp"
+        val shared = RasterSurface(masking = true, angle = 19f)
+        lateinit var changed: RasterSurface
+        fun DesktopSession.assertSelection() {
+            assertNull(state.activePreset)
+            assertNull(state.stamps.customId)
+            assertEquals(charcoal, state.stamps.selectedId)
+            assertEquals(52f, state.diameter)
+            assertEquals(.75f, state.opacity)
+            assertEquals(.34f, state.brushFlow)
+            assertEquals(.44f, state.stamps.current?.scatter)
+            assertEquals(changed, state.brushRasterSurface)
+            assertEquals(shared, state.rasterSurface)
+            assertTrue(state.stamps.items.isEmpty())
+        }
+        session { prefs ->
+            assertTrue(state.presets.raster.available)
+            assertEquals(initial, state.stamps.selectedId)
+            assertContains(state.presets.names, charcoal)
+            runAndWait {
+                state.rasterSurface = shared
+                state.presets.select(charcoal)
+            }
+            val original = state.brushRasterSurface
+            assertTrue(original.masking && original.texture)
+            changed = original.copy(scale = 2.5f, textureMinimum = .1f)
+            runAndWait {
+                state.diameter = 52f
+                state.opacity = .75f
+                state.brushFlow = .34f
+                state.activeRasterSurface = changed
+                assertTrue(state.stamps.setScatter(.44f))
+                state.presets.select(initial)
+            }
+            assertEquals(initial, state.stamps.selectedId)
+            assertNotEquals(changed, state.activeRasterSurface)
+            runAndWait { state.presets.select(charcoal) }
+            assertSelection()
+            runAndWait {
+                down(24f, 44f, .35f, StudioTool.Brush, isStylus = true)
+                move(106f, 44f, 1f, isStylus = true)
+                up()
+                settled {}
+            }
+            assertTrue(state.document.canUndo)
+            runAndWait {
+                command(Command.Undo)
+                settled {}
+            }
+            assertTrue(state.document.canRedo)
+            runAndWait {
+                command(Command.Redo)
+                settled {}
+            }
+            assertTrue(state.document.canUndo)
+            runAndWait { returnHome() }
+            EventQueue.invokeAndWait { prefs.save(state) }
+        }
+        val atHome = DesktopPreferences(root)
+        val gallery = StudioState().also(atHome::restore)
+        assertEquals(charcoal, gallery.presets.raster.pendingId)
+        assertNull(gallery.stamps.current)
+        atHome.save(gallery)
+        session {
+            assertSelection()
+            runAndWait { state.presets.select(initial) }
+            runAndWait { state.presets.select(charcoal) }
+            assertSelection()
         }
     }
 
@@ -260,6 +328,8 @@ class DesktopBrushSessionTest {
         session { prefs ->
             runAndWait {
                 state.tool = StudioTool.Brush
+                // Test the loose brush surface independently of the default pixel library preset.
+                state.chooseStamp(null)
                 state.activeRasterSurface = brush
                 state.tool = StudioTool.Eraser
                 state.eraserUseBuiltin()

@@ -51,7 +51,7 @@ class BrushIconActions internal constructor(val capture: (() -> Unit)?, val impo
 
 @Composable
 fun scratchpadIconActions(state: StudioState, image: () -> ImageBitmap?): BrushIconActions {
-    val id = state.activePreset?.filename ?: return BrushIconActions(null, null)
+    val id = state.libraryBrushId ?: return BrushIconActions(null, null)
     val manager = remember(state, id) { StudioBrushLibrary(state) }
     val save = state.presets.captureThumbnail
     val capture: (() -> Unit)? = if (save == null) null else {
@@ -68,7 +68,7 @@ fun scratchpadIconActions(state: StudioState, image: () -> ImageBitmap?): BrushI
 
 @Composable
 internal fun StudioBrushPresetPage(state: StudioState, engine: @Composable () -> Unit) {
-    val id = state.activePreset?.filename ?: return
+    val id = state.libraryBrushId ?: return
     val manager = rememberBrushManager(state, id)
     val library = state.presets
     val catalog = library.catalog
@@ -105,7 +105,7 @@ internal fun StudioBrushPresetPage(state: StudioState, engine: @Composable () ->
         onReset = { manager.prompt = BrushPrompt.Reset(id) },
         onDelete = { manager.prompt = BrushPrompt.Delete(setOf(id)) },
         canDuplicate = !state.busy && catalog.copies.size < BrushCatalog.MAX_COPIES,
-        canReset = !state.busy && state.activeDefaults?.filename == id,
+        canReset = !state.busy && state.hasBrushDefaults(id),
     )
     val credits = if (builtIn) factoryBrushCredits else {
         catalog.copies[id]?.credits ?: BrushCredits(stringResource(Res.string.brush_author_original), "1.0", "", false)

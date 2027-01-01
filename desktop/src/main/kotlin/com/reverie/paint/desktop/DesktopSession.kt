@@ -571,6 +571,10 @@ internal class DesktopSession(
     )
 
     private fun choosePreset(filename: String) {
+        if (state.presets.raster.available) {
+            chooseRasterPreset(filename)
+            return
+        }
         state.rememberPresetEdits()
         val erasing = state.eraserActive
         val smudge = state.smudgeActive
@@ -596,7 +600,6 @@ internal class DesktopSession(
                         state.smudgeUsePreset(filename, result.preset, result.defaults)
                     } else {
                         state.tool = StudioTool.Brush
-                        state.stamps.select(null)
                         state.brushUsePreset(result.preset, result.defaults)
                     }
                     state.actions.brushSelected(catalog.displayName(filename))
@@ -609,6 +612,29 @@ internal class DesktopSession(
     private var libraryReady = false
     private var loadedPreset: String? = null
     private var appliedDynamics: String? = null
+    private var loadedRaster: LoadedRasterStamp? = null
+
+    private fun chooseRasterPreset(filename: String) {
+        val catalog = state.presets.catalog
+        submit(true) {
+            val next = DesktopBundledStamps.load(catalog, filename)
+            if (next != null) creationStats?.recordBrush(next.stamp.name)
+            publish {
+                if (next == null || !state.activateRasterPreset(next.stamp)) {
+                    error = SessionError(Res.string.preset_failed)
+                } else {
+                    loadedRaster = next
+                    state.presets.recent = (listOf(filename) + state.presets.recent).distinct().take(20)
+                    state.actions.brushSelected(next.stamp.name)
+                }
+                state.busy = false
+            }
+        }
+    }
+
+    private fun stampMask(id: String): ByteArray? = if (state.presets.raster.current != null) {
+        loadedRaster?.takeIf { it.stamp.id == id }?.mask
+    } else tipMask(id)
 
     // Called on the engine thread by both the document stroke and the isolated preview.
     private fun applyDynamics(preset: StudioPreset, secondary: Int): Boolean {
@@ -630,19 +656,26 @@ internal class DesktopSession(
     private val surfaces = DesktopRasterSurface(brushAssets)
 
     fun brushPreview() = DesktopScratchpad(state, engine, ::publish, ::applyDynamics, surfaces, { id ->
-        tipMask(id).also { if (it == null) error = SessionError(Res.string.tip_missing) }
+        stampMask(id).also { if (it == null) error = SessionError(Res.string.tip_missing) }
     }) { fail(it, false) }
 
     private fun prepareLibrary(presets: DesktopPresetSnapshot) {
         if (libraryReady) return
         val krita = Core.hasKritaBrushes()
         val layerModes = Core.BLEND_MODES.map { checkNotNull(LayerMode.fromId(it)) }
-        val names = Core.presetNames
+        val portable = !krita && brushAssets != null
+        val names = if (portable) DesktopBundledStamps.names else Core.presetNames
         val saved = presets.active
         val patterns = brushAssets?.fillPatterns?.restore().orEmpty()
         val tips = brushAssets?.tips?.restore().orEmpty()
         val first = if (initialBrushPending && krita && saved == null && state.stamps.selectedId == null) {
             loadInitialBrush(names)
+        } else null
+        val raster = if (portable && state.stamps.customId == null) {
+            val id = presets.rasterId ?: if (initialBrushPending && saved == null) {
+                DesktopBundledStamps.initial
+            } else null
+            id?.let { DesktopBundledStamps.load(presets.catalog, it) }
         } else null
         val restored = saved?.let { presets.load(it.filename, patterns.keys, tips.keys, it) }
         // A pen tail can start erasing without selecting the toolbar eraser first.
@@ -662,6 +695,7 @@ internal class DesktopSession(
             val composite = if (fill.composite == "difference") "diff" else fill.composite
             if (layerModes.none { it.id == composite }) state.sampling.fill = fill.copy(composite = "normal")
             state.kritaAvailable = krita
+            state.presets.raster.available = portable && names.isNotEmpty()
             state.presets.names = names
             state.presets.maskTips = DesktopNativeLibrary.maskTips
             state.presets.customMaskTips = tips
@@ -683,6 +717,12 @@ internal class DesktopSession(
                 state.presets.active = restored?.preset
             }
             if (!krita && state.tip == BrushTip.Krita) state.tip = BrushTip.Round
+            if (raster != null && state.activateRasterPreset(raster.stamp, restore = presets.rasterId != null)) {
+                loadedRaster = raster
+                if (presets.rasterId == null) state.presets.category = BrushGroupIds.BASIC
+            } else {
+                state.presets.raster.pendingId = null
+            }
             if (eraser != null) state.eraserUsePreset(eraser.preset, eraser.defaults)
             if (smudge != null) state.smudgeUsePreset(smudge.preset.filename, smudge.preset, smudge.defaults)
         }
@@ -2485,7 +2525,7 @@ internal class DesktopSession(
         val preset = if (freehand && needsTip) state.presetFor(tool) else null
         val flow = state.builtinFlowFor(tool)
         val auto = if (paint && stamp == null && state.tip == BrushTip.Krita) state.autoTip else null
-        val mask = stamp?.let { tipMask(it.id) }
+        val mask = stamp?.let { stampMask(it.id) }
         if (stamp != null && mask == null) {
             error = SessionError(Res.string.tip_missing)
             return

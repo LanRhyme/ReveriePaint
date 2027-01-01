@@ -101,12 +101,13 @@ internal class StudioBrushLibrary(val state: StudioState) {
         val brush = catalog.copies[id] ?: return false
         if (!validBrushName(name, id)) return false
         catalog = catalog.copy(copies = catalog.copies + (id to brush.copy(name = name)))
+        library.raster.rename(id, name)
         return true
     }
 
     fun saveCredits(id: String, credits: BrushCredits): Boolean {
         val brush = catalog.copies[id] ?: return false
-        if (state.busy || state.activePreset?.filename != id) return false
+        if (state.busy || state.libraryBrushId != id) return false
         val prior = brush.credits
         if (credits.locked != (prior?.locked == true)) return false
         if (credits.locked && credits.author != prior?.author) return false
@@ -120,7 +121,7 @@ internal class StudioBrushLibrary(val state: StudioState) {
     }
 
     fun setSizeLimits(id: String, minimum: Double? = null, maximum: Double? = null) {
-        if (state.busy || state.activePreset?.filename != id) return
+        if (state.busy || state.libraryBrushId != id) return
         if (minimum != null && minimum !in 1.0..50.0) return
         if (maximum != null && (state.brushSizeScalesWithCanvas || maximum !in 50.0..MAX_PRESET_DIAMETER)) return
         val old = state.brushLimits
@@ -133,7 +134,7 @@ internal class StudioBrushLibrary(val state: StudioState) {
     }
 
     fun setIcon(id: String, digest: String) {
-        if (state.activePreset?.filename != id || !BrushCatalog.validIcon(digest)) return
+        if (state.libraryBrushId != id || !BrushCatalog.validIcon(digest)) return
         catalog = catalog.copy(icons = catalog.icons + (id to digest))
     }
 
@@ -142,7 +143,7 @@ internal class StudioBrushLibrary(val state: StudioState) {
 
     /** The workbench duplicates immediately. The library keeps its explicit naming dialog. */
     fun duplicateCurrent(id: String, copySuffix: String, creator: String): Boolean {
-        if (state.busy || state.activePreset?.filename != id || catalog.copies.size >= BrushCatalog.MAX_COPIES) {
+        if (state.busy || state.libraryBrushId != id || catalog.copies.size >= BrushCatalog.MAX_COPIES) {
             return false
         }
         val source = catalog.displayName(id)
@@ -185,6 +186,7 @@ internal class StudioBrushLibrary(val state: StudioState) {
             order = order,
         ).assign(listOf(id), group)
         if (duplicate != null) {
+            library.raster.edits[duplicate]?.let { library.raster.edits[id] = it }
             val effective = state.presetEdits(duplicate) ?: library.importedDefaults[duplicate]
             if (effective != null) library.edits[id] = effective.forCopy(id)
         }
@@ -197,14 +199,16 @@ internal class StudioBrushLibrary(val state: StudioState) {
         if (state.busy) return
         val targets = ids.intersect(catalog.copies.keys)
         if (targets.isEmpty()) return
-        val active = state.activePreset?.filename?.takeIf { it in targets }
+        val active = state.libraryBrushId?.takeIf { it in targets }
         val replacement = active?.let(catalog::source)
         if (library.active?.filename in targets) state.leavePreset()
+        if (library.raster.selectedId in targets) library.raster.deselect()
         if (state.smudgePresetId in targets) state.smudgeUseBuiltin()
         if (state.eraser.presetId in targets) state.eraserUseBuiltin()
         // Leaving each tool snapshots its live values. Clear deleted records only after all tools have left.
         targets.forEach { id ->
             library.edits.remove(id)
+            library.raster.edits.remove(id)
             library.importedDefaults.remove(id)
             library.clearPresetParameters(id)
         }
@@ -232,6 +236,7 @@ internal class StudioBrushLibrary(val state: StudioState) {
         if (id in catalog.sizeLimits) catalog = catalog.copy(sizeLimits = catalog.sizeLimits - id)
         library.edits.remove(id)
         library.clearPresetParameters(id)
+        library.raster.reset(id)?.let(state::applyRasterParameters)
         defaults?.applyTo(state)
         if (state.smudgePreset?.filename == id) state.resetSmudgePreset()
         if (state.eraser.preset?.filename == id) state.resetEraserPreset()

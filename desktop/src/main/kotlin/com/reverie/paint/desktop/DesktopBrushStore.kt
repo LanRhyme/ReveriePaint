@@ -8,6 +8,7 @@ import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.fromProfileJson
 import com.reverie.paint.model.toProfileJson
 import com.reverie.paint.studio.PresetDynamics
+import com.reverie.paint.studio.RasterBrushSettings
 import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.StudioPresetKey
 import com.reverie.paint.studio.StudioPresetParameters
@@ -45,8 +46,10 @@ private val parameterPrefixes = mapOf(
 )
 
 private const val IMPORTED_DEFAULTS = "@imported/"
+private const val RASTER = "@raster/"
 
 private fun brushFileVersion(keys: Set<String>) = when {
+    keys.any { it.startsWith(RASTER) } -> "5"
     keys.any { it.startsWith(IMPORTED_DEFAULTS) } -> "4"
     keys.any { '/' in it } -> "3"
     BRUSH_CATALOG in keys -> "2"
@@ -54,6 +57,15 @@ private fun brushFileVersion(keys: Set<String>) = when {
 }
 
 private fun StudioPresetParameters.inRange() = size in 1f..512f && opacity in 0f..1f && flow in 0f..1f
+
+/** RPT6 stores the editor parameters only. Names and immutable images remain with the catalog. */
+private fun decodeRasterEdit(id: String, record: String): RasterBrushSettings {
+    require(validPresetFilename(id) && id.endsWith(".kpp"))
+    val edit = decodeStampSettings(DesktopKppPreset.displayName(id), record)
+    return RasterBrushSettings(
+        edit.spacing, edit.angle, edit.scatter, edit.scatterBothAxes, requireNotNull(edit.preset),
+    )
+}
 
 private fun decodeParameters(name: String, record: String): Pair<StudioPresetKey, StudioPresetParameters>? {
     if (record.length > 64) return null
@@ -84,8 +96,12 @@ internal class DesktopBrushStore(directory: File) {
             library.edits.clear()
             library.parameters.clear()
             library.importedDefaults.clear()
+            library.raster.edits.clear()
             loaded.forEach { (name, record) ->
-                if (name.startsWith(IMPORTED_DEFAULTS)) {
+                if (name.startsWith(RASTER)) {
+                    val id = name.removePrefix(RASTER)
+                    library.raster.edits[id] = decodeRasterEdit(id, record)
+                } else if (name.startsWith(IMPORTED_DEFAULTS)) {
                     val id = name.removePrefix(IMPORTED_DEFAULTS)
                     library.importedDefaults[id] = checkNotNull(DesktopBrushRecord.decode(id, record))
                 } else if ('/' in name) {
@@ -106,7 +122,7 @@ internal class DesktopBrushStore(directory: File) {
     fun withBrushLock(update: () -> Unit) = withLibraryLock(guard, update)
 
     fun save(library: StudioPresets) = withBrushLock {
-        saveLocked(library.edits, library.catalog, library.parameters, library.importedDefaults)
+        saveLocked(library.edits, library.catalog, library.parameters, library.importedDefaults, library.raster.edits)
     }
 
     private fun records(
@@ -114,6 +130,7 @@ internal class DesktopBrushStore(directory: File) {
         catalog: BrushCatalog,
         parameters: Map<StudioPresetKey, StudioPresetParameters>,
         importedDefaults: Map<String, StudioPresetSettings>,
+        rasterEdits: Map<String, RasterBrushSettings>,
     ): Map<String, String> {
         val current = edits.mapValuesTo(mutableMapOf()) { (name, settings) ->
             if (!validPresetFilename(name)) throw IOException("Invalid brush filename")
@@ -126,6 +143,17 @@ internal class DesktopBrushStore(directory: File) {
             }
             current[IMPORTED_DEFAULTS + id] = record
             if (current[id] == record) current.remove(id)
+        }
+        for ((id, edit) in rasterEdits) {
+            if (!validPresetFilename(id) || !id.endsWith(".kpp") || !edit.valid) {
+                throw IOException("Invalid raster brush edit")
+            }
+            val name = DesktopKppPreset.displayName(id)
+            val record = DesktopTipSettings(
+                name, edit.spacing, edit.angle, edit.scatter, edit.scatterBothAxes, edit.preset,
+            ).encodeSettings()
+            if (decodeRasterEdit(id, record) != edit) throw IOException("Invalid raster brush settings")
+            current[RASTER + id] = record
         }
         for ((key, value) in parameters) {
             val prefix = parameterPrefixes[key.tool] ?: throw IOException("Invalid brush tool")
@@ -146,8 +174,9 @@ internal class DesktopBrushStore(directory: File) {
         catalog: BrushCatalog,
         parameters: Map<StudioPresetKey, StudioPresetParameters>,
         importedDefaults: Map<String, StudioPresetSettings>,
+        rasterEdits: Map<String, RasterBrushSettings> = emptyMap(),
     ): Boolean = try {
-        val current = records(edits, catalog, parameters, importedDefaults)
+        val current = records(edits, catalog, parameters, importedDefaults, rasterEdits)
         // One UTF-16 code unit needs at most six bytes after escaping. Omit serialization for small libraries.
         val length = current.entries.sumOf { (key, value) -> key.length + value.length + 2L } + 16
         if (length * 6 > SIZE_LIMIT) encodeFile(current)
@@ -161,8 +190,9 @@ internal class DesktopBrushStore(directory: File) {
         catalog: BrushCatalog,
         parameters: Map<StudioPresetKey, StudioPresetParameters>,
         importedDefaults: Map<String, StudioPresetSettings> = emptyMap(),
+        rasterEdits: Map<String, RasterBrushSettings> = emptyMap(),
     ) {
-        val current = records(edits, catalog, parameters, importedDefaults)
+        val current = records(edits, catalog, parameters, importedDefaults, rasterEdits)
         val changed = (current.keys + loaded.keys).filter { current[it] != loaded[it] }
         if (changed.isEmpty()) return
         val merged = read().toMutableMap()
@@ -175,11 +205,15 @@ internal class DesktopBrushStore(directory: File) {
         }
         // Deleting a copy must conflict with a concurrent first edit or slider change. Such a record
         // was absent from the deleting window's snapshot and would otherwise outlive the copy.
-        for (name in loaded.keys) {
-            if (!name.startsWith(IMPORTED_DEFAULTS) || name in merged) continue
-            val id = name.removePrefix(IMPORTED_DEFAULTS)
-            if (id in merged || parameterPrefixes.values.any { it + id in merged }) {
-                throw IOException("Brush changed in a different window")
+        val previous = loaded[BRUSH_CATALOG]
+        if (previous != null && previous != merged[BRUSH_CATALOG]) {
+            val before = checkNotNull(readBrushCatalog(previous))
+            val after = merged[BRUSH_CATALOG]?.let(::readBrushCatalog)
+            for (id in before.copies.keys) {
+                if (after?.copies?.containsKey(id) == true) continue
+                if (id in merged || RASTER + id in merged || IMPORTED_DEFAULTS + id in merged ||
+                    parameterPrefixes.values.any { it + id in merged }
+                ) throw IOException("Brush changed in a different window")
             }
         }
         val bytes = encodeFile(merged)
@@ -219,6 +253,7 @@ internal class DesktopBrushStore(directory: File) {
                 values.getProperty(name).also {
                     when {
                         name == BRUSH_CATALOG -> Unit
+                        name.startsWith(RASTER) -> decodeRasterEdit(name.removePrefix(RASTER), it)
                         name.startsWith(IMPORTED_DEFAULTS) -> {
                             val id = name.removePrefix(IMPORTED_DEFAULTS)
                             require(catalog?.copies?.containsKey(id) == true)

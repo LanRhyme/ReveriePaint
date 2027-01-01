@@ -43,7 +43,12 @@ internal data class StampSource(
     val preset: StampPreset? = null,
     val scatter: Float = 0f,
     val bothAxes: Boolean = true,
-)
+) {
+    fun preview(id: String) = StoredTip(
+        id, tip.name, tip.width, tip.height, tip.spacing, tip.angle, Mask(tip.mask),
+        scatter, bothAxes, preset,
+    ).preview()
+}
 
 /** Commit linked masks, textures and the library together. Only publish after every write succeeded. */
 internal class PreparedStamps(
@@ -88,14 +93,10 @@ internal class StampImport private constructor(
 
         fun prepareBrushes(brushes: List<StampSource>): StampImport {
             val masks = mutableMapOf<String, ByteArray>()
-            val items = brushes.map { (tip, preset, scatter, bothAxes) ->
+            val items = brushes.map { brush ->
                 val id = UUID.randomUUID().toString()
-                val record = StoredTip(
-                    id, tip.name, tip.width, tip.height, tip.spacing, tip.angle, Mask(tip.mask),
-                    scatter, bothAxes, preset,
-                )
-                masks[id] = tip.mask
-                record.preview()
+                masks[id] = brush.tip.mask
+                brush.preview(id)
             }
             return StampImport(items, masks)
         }
@@ -184,7 +185,7 @@ internal class DesktopStampStore(directory: File) {
     }
 
     fun save(state: StudioStamps) {
-        persist(state.items, state.selectedId, masks)(state)
+        persist(state.items, state.customId, masks)(state)
     }
 
     /**

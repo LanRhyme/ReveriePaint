@@ -41,6 +41,7 @@ internal fun StudioPresets.settingsFor(
 fun StudioState.brushUsePreset(preset: StudioPreset, defaults: StudioPresetSettings) {
     if (preset.filename != defaults.filename) return
     rememberPresetEdits()
+    stamps.select(null)
     presets.defaults = defaults
     presets.settingsFor(StudioTool.Brush, preset, defaults).applyTo(this)
 }
@@ -52,6 +53,7 @@ internal fun StudioPresets.sharedEdit(settings: StudioPresetSettings, defaults: 
 }
 
 internal fun StudioState.pendingPresetParameters(emit: (StudioPresetKey, StudioPresetParameters?) -> Unit) {
+    pendingRasterParameters(emit)
     fun capture(tool: StudioTool, settings: StudioPresetSettings?, defaults: StudioPresetSettings?) {
         if (settings == null || defaults?.filename != settings.filename) return
         val values = settings.parameters()

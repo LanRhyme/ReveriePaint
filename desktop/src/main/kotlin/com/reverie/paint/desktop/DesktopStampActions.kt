@@ -8,10 +8,13 @@ import com.reverie.paint.model.ReverieBrushManifest
 import com.reverie.paint.studio.StudioStamp
 import com.reverie.paint.studio.StudioStamps
 import com.reverie.paint.studio.chooseStamp
+import com.reverie.paint.studio.rememberPresetEdits
 import com.reverie.paint.studio.resources.*
 import java.io.File
 
-internal fun DesktopController.importStampBundles(title: String, dropped: List<File>? = null) {
+internal fun DesktopController.importStampBundles(
+    title: String, dropped: List<File>? = null, libraryPicker: Boolean = false,
+) {
     if (state.busy || choosing || modal != null || (dropped != null && !canImportGallery)) return
     val existing = state.stamps.items
     val capacity = StudioStamps.MAX_STAMPS - existing.size
@@ -21,10 +24,17 @@ internal fun DesktopController.importStampBundles(title: String, dropped: List<F
     }
     val library = DesktopStampBundle(prefs.brushAssets, prefs.stampStore)
     fun read(files: List<File>) = stageStampImport(existing, offerSubset = dropped == null) {
-        library.inspect(files, capacity)
+        if (libraryPicker && files.single().extension.equals("abr", true)) {
+            DesktopAbrCatalog.inspect(files, existing.map { it.name })
+        } else library.inspect(files, capacity)
     }
     val unsupported = Res.string.stamp_bundle_unsupported
-    if (dropped == null) {
+    if (libraryPicker) {
+        assetFile(
+            title, portableBrushFormats + "abr", save = false, transfer = { read(listOf(it)) },
+            unsupported = Res.string.brush_archive_unsupported,
+        ) { it() }
+    } else if (dropped == null) {
         importAssets(title, portableBrushFormats, ::read, unsupported) { it() }
     } else {
         transferAsset({ read(dropped) }, unsupported) { it() }
@@ -50,6 +60,7 @@ internal fun DesktopController.stageStampImport(
         val publish = prepared.commit(prefs.brushAssets, prefs.stampStore, existing)
         val count = prepared.batch.entries.size
         return {
+            state.rememberPresetEdits()
             publish(state)
             state.chooseStamp(state.stamps.selectedId)
             modal = when (catalog) {
@@ -82,7 +93,7 @@ internal fun DesktopController.removeStamps(selected: List<StudioStamp>) {
     if (state.busy || choosing || modal != null || selected.isEmpty()) return
     val library = state.stamps
     val existing = library.items
-    val active = library.selectedId
+    val active = library.customId
     val ids = selected.mapTo(mutableSetOf()) { it.id }
     if (selected.size != ids.size || !existing.containsAll(selected)) {
         session.error = SessionError(Res.string.file_error, description = Res.string.stamp_remove_failed)

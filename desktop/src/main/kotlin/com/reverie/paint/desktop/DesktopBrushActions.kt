@@ -20,6 +20,18 @@ internal fun DesktopController.installBrushExchange() {
     library.importThumbnail = { title, receive ->
         assetFile(title, icons.extensions, false, icons::install, complete = receive)
     }
+    if (!bundledKrita) {
+        library.importBrushes = { title, _ -> importStampBundles(title, libraryPicker = true) }
+        library.exportBrushes = { title, details, brushes ->
+            val bundle = DesktopStampBundle(prefs.brushAssets, prefs.stampStore)
+            assetFile(
+                title, listOf(ReverieBrushManifest.EXT), save = true,
+                transfer = { bundle.writePresets(it, details, brushes) },
+                suggestedName = BrushBundleArchive.fileName(details.title, native = true),
+            ) { }
+        }
+        return
+    }
     library.importBrushes = { title, receive ->
         val capacity = BrushCatalog.MAX_COPIES - library.catalog.copies.size
         assetFile(
