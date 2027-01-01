@@ -8,6 +8,7 @@ import com.reverie.paint.desktop.core.ReverieCoreBridge
 import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.FileVersion
 import com.reverie.paint.desktop.files.fail
+import com.reverie.paint.desktop.files.fileIO
 import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.BrushGroupIds
 import com.reverie.paint.model.ReverieBrushManifest
@@ -30,16 +31,30 @@ internal enum class BrushDropFormat { Abr, StampBundle, Library }
 
 internal class BrushDropGroup(val format: BrushDropFormat, val files: List<File>)
 
-/** One confirmation per compatible reader, in first-seen order. Krita accepts a mixed preset batch. */
+/** Run off the UI thread. Krita and portable stamps both use .revquill, with different preset records. */
 internal fun groupDroppedBrushes(files: List<File>, krita: Boolean): List<BrushDropGroup> =
     files.groupBy { file ->
         when {
-            krita -> BrushDropFormat.Library
-            file.extension.equals("abr", true) -> BrushDropFormat.Abr
-            file.extension.equals(ReverieBrushManifest.EXT, true) -> BrushDropFormat.StampBundle
+            !krita && file.extension.equals("abr", true) -> BrushDropFormat.Abr
+            file.extension.equals(ReverieBrushManifest.EXT, true) && (!krita || file.hasStampRecords()) ->
+                BrushDropFormat.StampBundle
             else -> BrushDropFormat.Library
         }
     }.map { (format, batch) -> BrushDropGroup(format, batch) }
+
+/** Read only the bounded manifest to choose a prompt. Import still reopens and validates the entire package. */
+private fun File.hasStampRecords(): Boolean = try {
+    fileIO(FileError.DAMAGED) {
+        if (!Files.isRegularFile(toPath(), NOFOLLOW_LINKS)) return@fileIO false
+        DesktopBrushArchive.open(this) { source ->
+            val settings = ReverieBrushManifest.decode(source.bytes(ReverieBrushManifest.PATH))
+            settings.keys().asSequence().any { settings.optJSONObject(it)?.has("stamp") == true }
+        }
+    }
+} catch (_: IOException) {
+    // Leave unreadable files with the regular reader so it can report the original error on confirmation.
+    false
+}
 
 internal fun recommendedBrushGroup(files: List<File>): String {
     val file = files.singleOrNull() ?: return BrushGroupIds.IMPORTED

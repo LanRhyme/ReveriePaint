@@ -87,6 +87,9 @@ class DesktopDroppedBrushesTest {
             it.readBytes()
         })
         val files = listOf(bundle, preset)
+        val grouped = groupDroppedBrushes(files, krita = true).single()
+        assertEquals(BrushDropFormat.Library, grouped.format)
+        assertEquals(files, grouped.files)
         assertFailsWith<FileFailure> { readDroppedBrushes(files, "Target", assets, 1) }
         val batch = readDroppedBrushes(files, "Target", assets, 2)
         assertTrue(source in batch.factory)

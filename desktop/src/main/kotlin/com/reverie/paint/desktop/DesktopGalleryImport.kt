@@ -19,6 +19,8 @@ import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoDialogSurface
@@ -108,7 +110,15 @@ internal fun galleryImporter(
     val title = stringResource(Res.string.gallery_import_title)
     var pending by remember(controller) { mutableStateOf<GalleryImport?>(null) }
     var report by remember(controller) { mutableStateOf<GalleryImportResult?>(null) }
+    var dropped by remember(controller) { mutableStateOf(emptyList<File>()) }
     var brushes by remember(controller) { mutableStateOf(emptyList<BrushDropGroup>()) }
+    LaunchedEffect(controller, dropped) {
+        val files = dropped
+        if (files.isNotEmpty()) {
+            brushes = withContext(Dispatchers.IO) { groupDroppedBrushes(files, bundledKrita) }
+            dropped = emptyList()
+        }
+    }
     val start: (List<File>) -> Unit = { files ->
         if (active && files.isNotEmpty() && controller.canImportGallery && pending == null && report == null) {
             val batch = GalleryImport(files, prefs)
@@ -123,7 +133,8 @@ internal fun galleryImporter(
     LaunchedEffect(controller.session.error) {
         if (controller.session.error != null) pending = null
     }
-    val displaying = pending != null || report != null || brushes.isNotEmpty()
+    fun hasRequests() = pending != null || report != null || dropped.isNotEmpty() || brushes.isNotEmpty()
+    val displaying = hasRequests()
     val acceptsDrop = active && controller.canImportGallery && !displaying
     val tab = controller.homeTab
     val folder = prefs.galleryFolders.current
@@ -131,10 +142,10 @@ internal fun galleryImporter(
         controller.homeImportDialog = displaying
         if (acceptsDrop) controller.fileDrops.gallery = { files ->
             if (controller.homeTab == tab && prefs.galleryFolders.current == folder &&
-                controller.canImportGallery && pending == null && report == null && brushes.isEmpty()
+                controller.canImportGallery && !hasRequests()
             ) {
                 val (presets, documents) = splitHomeDrop(files)
-                brushes = groupDroppedBrushes(presets, bundledKrita)
+                dropped = presets
                 if (documents.isNotEmpty()) currentStart(documents)
             }
         }

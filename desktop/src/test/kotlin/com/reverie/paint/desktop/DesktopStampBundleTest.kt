@@ -70,6 +70,33 @@ class DesktopStampBundleTest {
         assertEquals(issue, assertFailsWith<FileFailure>(block = action).issue)
     }
 
+    @Test fun kritaDropsSeparatePortableStampsAndKeepFactoryPresetsInOrder() {
+        local.plain("细线")
+        local.export(file)
+        val other = file.copyTo(root.resolve("Second.revquill"))
+        val manifest = ReverieBrushManifest.PATH
+        val original = DesktopBrushArchive.read(file)
+        val settings = ReverieBrushManifest.decode(original.getValue(manifest))
+        val key = settings.keys().next()
+        settings.getJSONObject(key).remove("stamp")
+        val library = root.resolve("Standard.revquill")
+        ZipOutputStream(library.outputStream()).use { out ->
+            out.putNextEntry(ZipEntry(manifest))
+            out.write(ReverieBrushManifest.encode(settings))
+            out.closeEntry()
+        }
+        val preset = root.resolve("Native.kpp")
+        val broken = root.resolve("Incomplete.revquill").apply { writeText("bad zip") }
+        val groups = groupDroppedBrushes(listOf(file, library, preset, other, broken), krita = true)
+        assertEquals(listOf(BrushDropFormat.StampBundle, BrushDropFormat.Library), groups.map { it.format })
+        assertEquals(listOf(file, other), groups.first().files)
+        assertEquals(listOf(library, preset, broken), groups.last().files)
+        assertTrue(remote.directory.listFiles().orEmpty().isEmpty())
+        assertTrue(other.delete()) // No open ZIP handles, including on Windows.
+        remote.import(file)
+        assertEquals("细线", remote.items.single().name)
+    }
+
     @Test fun galleryDropInstallsTheFirstPresetAndReopensItWithoutTheSource() {
         woven()
         local.export(file, local.items.take(2))
@@ -89,6 +116,9 @@ class DesktopStampBundleTest {
         try {
             val (presets, documents) = splitHomeDrop(listOf(file))
             assertTrue(documents.isEmpty())
+            for (krita in listOf(false, true)) {
+                assertEquals(BrushDropFormat.StampBundle, groupDroppedBrushes(presets, krita).single().format)
+            }
             val offer = controller.stageStampImport(emptyList(), offerSubset = true) {
                 remote.bundle.inspect(presets, StudioStamps.MAX_STAMPS)
             }
