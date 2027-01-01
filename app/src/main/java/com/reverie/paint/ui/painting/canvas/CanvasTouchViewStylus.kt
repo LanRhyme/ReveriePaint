@@ -45,6 +45,7 @@ internal fun CanvasTouchView.clearTouchCursor(
     val hadCursor = hasLocalCursorPos || localIsTouching || (clearHover && localIsHovering)
     localIsTouching = false
     if (clearHover) {
+        hoverPrediction.reset()
         localIsHovering = false
     }
     clearLocalCursorPos()

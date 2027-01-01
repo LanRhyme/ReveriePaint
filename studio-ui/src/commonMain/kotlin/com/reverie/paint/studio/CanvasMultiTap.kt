@@ -36,6 +36,7 @@ internal class CanvasMultiTap(private val slide: CanvasBrushSlide? = null) {
     private var moved = false
     private var lastSpacing = 0f
     val holdingCount get() = if (ended || releasing || moved) 0 else fingers.size
+    val awaitingPairMotion get() = !ended && fingers.size == 2 && !moved
     var anchor = Offset.Zero
         private set
     var releaseTrigger: GestureTrigger? = null
@@ -74,8 +75,14 @@ internal class CanvasMultiTap(private val slide: CanvasBrushSlide? = null) {
             } else {
                 val finger = fingers[index]
                 if (!finger.down || finger.seen || !change.previousPressed) return reject()
-                // Android's one-finger compensation after a pinch treats a >2 px step as a pan.
-                if (releasing && previousCount == 2 && (point - finger.current).getDistance() > 2f) return reject()
+                if (releasing && previousCount == 2) {
+                    // Once pinching, a separate pan must still cancel the quick-pinch action.
+                    if (moved && (point - finger.current).getDistance() > 2f) return reject()
+                    if (!moved && !TwoFingerGesturePolicy.deferViewport(
+                            previousCount, false, false, density, (point - finger.start).getDistance(),
+                        )
+                    ) moved = true
+                }
                 finger.current = point
                 finger.down = change.pressed
                 finger.seen = true
@@ -100,9 +107,11 @@ internal class CanvasMultiTap(private val slide: CanvasBrushSlide? = null) {
             lastSpacing = spacing
             anchor = centroid
         } else if (previousCount == 2) {
-            if (!wasReleasing) lastSpacing = (fingers[1].current - fingers[0].current).getDistance()
-            if (!lastSpacing.isFinite()) return reject()
-            if (pairMoved(density)) moved = true
+            if (!wasReleasing) {
+                lastSpacing = (fingers[1].current - fingers[0].current).getDistance()
+                if (!lastSpacing.isFinite()) return reject()
+                if (pairMoved(density)) moved = true
+            }
             if (moved && fingers.size > 2) return reject()
         }
         if (previousCount < 3 && fingers.size == 3) {
@@ -176,7 +185,7 @@ internal class CanvasMultiTap(private val slide: CanvasBrushSlide? = null) {
             centroidMovedPx = ((a + b) * .5f - centroid).getDistance(),
             spreadMovedPx = abs(distance - spacing) * .5f,
             rotationArcPx = TwoFingerGesturePolicy.rotationArcPx(degrees, radius),
-            moveTolerancePx = 6f * density,
+            moveTolerancePx = TwoFingerGesturePolicy.PAN_TOLERANCE_DP * density,
             spreadTolerancePx = 3f * density,
             arcTolerancePx = 3f * density,
         )

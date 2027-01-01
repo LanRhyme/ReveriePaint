@@ -695,6 +695,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val hoverLocation = IntArray(2)
     private var lastGenericMotionButtonState: Int = 0
     private var postureAdapter: XiaomiStylusAdapter? = null
     private var penPostureHandler: PenPostureHandler? = null
@@ -707,6 +708,10 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val vm = currentViewModel
+        // Some digitizers stop delivering stylus hover without HOVER_EXIT, even for taps over a panel.
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN && ev.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {
+            vm?.activeTouchView?.interruptPenHover()
+        }
         val tabletMgr = vm?.tabletManager
         val isSynthetic = tabletMgr?.isDispatchingSynthetic == true
         if (!isSynthetic && penPostureHandler?.invoke(ev) == true) {
@@ -772,7 +777,7 @@ class MainActivity : ComponentActivity() {
                             targetEv.pointerCount > 0 &&
                             targetEv.getToolType(0) == android.view.MotionEvent.TOOL_TYPE_FINGER
                         if (!isFingerHover) {
-                            val loc = IntArray(2)
+                            val loc = hoverLocation
                             val localX: Float
                             val localY: Float
                             if (isSynthetic || remapped != null) {
@@ -787,7 +792,10 @@ class MainActivity : ComponentActivity() {
                             // 鼠标是绝对定位设备, 不存在数字化仪偏差, 落点校准只作用于笔/手指
                             val isMouseHover = targetEv.pointerCount > 0 &&
                                 targetEv.getToolType(0) == android.view.MotionEvent.TOOL_TYPE_MOUSE
-                            touchView.onDirectHover(localX, localY, action, correctTipOffset = !isMouseHover)
+                            touchView.onDirectHover(
+                                localX, localY, action,
+                                correctTipOffset = !isMouseHover, eventTimeMs = targetEv.eventTime,
+                            )
                         }
 
                         // 核心防护：当手指正在双指缩放/旋转或触控作画时，在 Activity 顶层直接消费掉悬停事件，

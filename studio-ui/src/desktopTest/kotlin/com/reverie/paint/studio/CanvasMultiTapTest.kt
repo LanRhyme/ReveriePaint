@@ -145,7 +145,8 @@ class CanvasMultiTapTest {
             frame(30, *points)
         }
         assertEquals(2, tail(a.up.copy(x = 2f)))
-        assertEquals(0, tail(a.up.copy(x = 2.1f)))
+        assertEquals(2, tail(a.up.copy(x = 6f)))
+        assertEquals(0, tail(a.up.copy(x = 6.1f)))
         val tap = Stream(a)
         assertEquals(0, tap.frame(10, a, b))
         assertEquals(0, tap.frame(20, a, b.up))

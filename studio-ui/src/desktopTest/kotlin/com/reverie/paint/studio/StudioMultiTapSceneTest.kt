@@ -46,6 +46,26 @@ class StudioMultiTapSceneTest {
         state.sampling.multiFinger = state.sampling.multiFinger.withTriggerMapping(trigger, action)
     }
 
+    @Test fun smallJitterAndAnUnevenLiftUndoWithoutAnyViewportWrites() = scene {
+        val before = state.viewport.view
+        fun finger(id: Long, x: Float, y: Float, down: Boolean = true) =
+            ComposeScenePointer(PointerId(id), Offset(x, y), down, PointerType.Touch)
+        val a = finger(1, 310f, 280f)
+        val b = finger(2, 510f, 280f)
+        sendPointerEvent(PointerEventType.Press, listOf(a), timeMillis = 0)
+        sendPointerEvent(PointerEventType.Press, listOf(a, b), timeMillis = 10)
+        val c = finger(1, 312f, 281f)
+        val d = finger(2, 514f, 284f)
+        sendPointerEvent(PointerEventType.Move, listOf(c, d), timeMillis = 24)
+        assertEquals(before, state.viewport.view)
+        sendPointerEvent(PointerEventType.Release, listOf(c, finger(2, 514f, 284f, false)), timeMillis = 40)
+        sendPointerEvent(PointerEventType.Move, listOf(finger(1, 315f, 281f)), timeMillis = 50)
+        assertEquals(before, state.viewport.view)
+        sendPointerEvent(PointerEventType.Release, listOf(finger(1, 315f, 280f, false)), timeMillis = 72)
+        assertEquals(listOf(Command.Undo), commands)
+        assertEquals(before, state.viewport.view)
+    }
+
     private fun ImageComposeScene.tap(count: Int, end: Long, beforeRelease: () -> Unit = {}) {
         fun finger(id: Int, down: Boolean) = ComposeScenePointer(
             PointerId(id.toLong()), Offset(240f + 40f * id, 260f), down, PointerType.Touch,

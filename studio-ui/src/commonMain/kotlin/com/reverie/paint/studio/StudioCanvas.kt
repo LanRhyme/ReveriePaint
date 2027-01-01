@@ -585,7 +585,9 @@ private fun Modifier.canvasInput(
                         if (event.changes.none { it.pressed } || event.changes.any { it.isConsumed || !it.position.isFinite }) {
                             navigation = null
                         } else if (!multiTap.captured) {
-                            navigation?.move(event, viewport, state.appearance.gestures, density)
+                            navigation?.move(
+                                event, viewport, state.appearance.gestures, density, multiTap.awaitingPairMotion,
+                            )
                         }
                         event.changes.forEach { it.consume() }
                         if (action != null) state.dispatchCanvasTap(action, input, execute.value)

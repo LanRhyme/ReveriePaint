@@ -17,6 +17,7 @@ internal class CanvasTapSequence(private val state: StudioState) {
     var captured = false
         private set
     private var contact: CanvasMultiTap? = null
+    val awaitingPairMotion get() = contact?.awaitingPairMotion == true
     private var bindings: GestureConfig? = null
     private var previous = 0
     private var previousUp = 0L

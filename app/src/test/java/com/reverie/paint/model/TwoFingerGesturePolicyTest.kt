@@ -288,4 +288,19 @@ class TwoFingerGesturePolicyTest {
             ),
         )
     }
+
+    @Test
+    fun `viewport stays still through tap jitter including staggered lift`() {
+        val limit = 6f * density
+        assertTrue(TwoFingerGesturePolicy.deferViewport(2, false, false, density))
+        assertTrue(TwoFingerGesturePolicy.deferViewport(2, false, false, density, limit))
+        assertFalse(TwoFingerGesturePolicy.deferViewport(2, false, false, density, limit + 0.1f))
+    }
+
+    @Test
+    fun `confirmed navigation remains continuous and three fingers keep their own policy`() {
+        assertFalse(TwoFingerGesturePolicy.deferViewport(2, true, false, density))
+        assertFalse(TwoFingerGesturePolicy.deferViewport(2, false, true, density))
+        assertFalse(TwoFingerGesturePolicy.deferViewport(3, false, false, density))
+    }
 }

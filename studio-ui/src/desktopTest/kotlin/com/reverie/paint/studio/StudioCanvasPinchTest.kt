@@ -60,6 +60,32 @@ class StudioCanvasPinchTest {
         contacts(PointerEventType.Press, 20, first, finger(2, 400, 240))
     }
 
+    @Test fun firstRealPinchUsesTheOriginalPairIncludingRotationBeforeTheThreshold() = scene {
+        start()
+        val before = view.view
+        contacts(PointerEventType.Move, 31, finger(1, 202, 239), finger(2, 404, 241))
+        assertEquals(before, view.view)
+        contacts(PointerEventType.Move, 42, finger(1, 200, 230), finger(2, 440, 270))
+        assertEquals(1.21655f, view.view.zoom, .001f)
+        assertEquals(9.462f, view.view.rotation, .001f)
+        contacts(PointerEventType.Move, 50, finger(1, 201, 230), finger(2, 441, 270))
+        assertEquals(9.462f, view.view.rotation, .001f)
+    }
+
+    @Test fun survivingFingerAccumulatesMovementBeforeContinuingAsAPan() = scene {
+        start()
+        val before = view.view
+        contacts(PointerEventType.Release, 30, finger(1, 200, 240, false), finger(2, 400, 240))
+        for (dx in 1..6) {
+            contacts(PointerEventType.Move, 30L + dx * 6, finger(2, 400 + dx, 240))
+            assertEquals(before, view.view)
+        }
+        contacts(PointerEventType.Move, 76, finger(2, 407, 240))
+        assertEquals(before.panX + 7f, view.view.panX, .001f)
+        contacts(PointerEventType.Move, 84, finger(2, 408, 240))
+        assertEquals(before.panX + 8f, view.view.panX, .001f)
+    }
+
     @Test fun secondTouchCancelsInkAndKeepsMirroredDocumentPointBetweenTheFingers() = scene {
         view.rotateQuarter(true)
         view.mirror()
