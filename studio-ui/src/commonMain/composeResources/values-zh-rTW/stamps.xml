@@ -62,4 +62,21 @@
     <string name="stamps_sketch_distance_opacity">淡化遠處連線</string>
     <string name="stamps_sketch_random_color">每條線隨機調整 RGB</string>
     <string name="stamps_sketch_random_opacity">每條線隨機調整不透明度</string>
+    <string name="stamps_hatch_angle">排線角度</string>
+    <string name="stamps_hatch_style">排線方式</string>
+    <string name="stamps_hatch_parallel">平行線</string>
+    <string name="stamps_hatch_perpendicular">垂直交叉</string>
+    <string name="stamps_hatch_minus">先 −45° 後 +45°</string>
+    <string name="stamps_hatch_plus">先 +45° 後 −45°</string>
+    <string name="stamps_hatch_moire">摩爾紋</string>
+    <string name="stamps_hatch_pitch">排線間距</string>
+    <string name="stamps_hatch_thickness">排線粗細</string>
+    <string name="stamps_hatch_origin_x">水平原點</string>
+    <string name="stamps_hatch_origin_y">垂直原點</string>
+    <string name="stamps_hatch_intervals">間距感壓級數</string>
+    <string name="stamps_hatch_cross">交叉排線</string>
+    <string name="stamps_hatch_subpixel">次像素精度</string>
+    <string name="stamps_hatch_random">隨機變化交叉排線</string>
+    <string name="stamps_hatch_background">使用副色填滿線條間隙</string>
+    <string name="stamps_hatch_hint">排線間距不隨筆徑變化。關閉粗細控制時，實際線寬為設定值的一半。</string>
 </resources>

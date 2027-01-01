@@ -40,7 +40,7 @@ internal fun StampTangentSettings(state: StudioState, id: String, normal: StampT
                 },
             )
         }
-        NormalSelector(stringResource(Res.string.stamps_normal_source), sources, normal.source.ordinal) { index ->
+        StampChoice(stringResource(Res.string.stamps_normal_source), sources, normal.source.ordinal) { index ->
             edit { copy(source = Source.entries[index]) }
         }
         if (normal.source == Source.Rotation) {
@@ -59,23 +59,8 @@ internal fun StampTangentSettings(state: StudioState, id: String, normal: StampT
         }
         StudioInnerDivider()
         val axes = remember { listOf("+X", "−X", "+Y", "−Y", "+Z", "−Z") }
-        NormalSelector(stringResource(Res.string.curves_ch_red), axes, normal.red) { edit { copy(red = it) } }
-        NormalSelector(stringResource(Res.string.curves_ch_green), axes, normal.green) { edit { copy(green = it) } }
-        NormalSelector(stringResource(Res.string.curves_ch_blue), axes, normal.blue) { edit { copy(blue = it) } }
-    }
-}
-
-@Composable
-private fun NormalSelector(label: String, options: List<String>, selected: Int, change: (Int) -> Unit) {
-    var choosing by remember { mutableStateOf(false) }
-    StudioSelectorRow(label, options[selected]) { choosing = true }
-    if (choosing) {
-        StudioOptionPickerDialog(
-            title = label,
-            options = options.mapIndexed { index, name -> StudioPickerOption(index.toString(), name) },
-            selectedId = selected.toString(),
-            onSelect = { change(it.toInt()) },
-            onDismiss = { choosing = false },
-        )
+        StampChoice(stringResource(Res.string.curves_ch_red), axes, normal.red) { edit { copy(red = it) } }
+        StampChoice(stringResource(Res.string.curves_ch_green), axes, normal.green) { edit { copy(green = it) } }
+        StampChoice(stringResource(Res.string.curves_ch_blue), axes, normal.blue) { edit { copy(blue = it) } }
     }
 }

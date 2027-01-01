@@ -65,6 +65,32 @@ class DesktopBundledStampsTest {
         assertFalse(root.resolve("tips.dat").exists())
     }
 
+    @Test fun bundledHatchingUsesAllEightFactoryPatternsAndTheirActiveControls() {
+        if (bundledKrita) return
+        val pitches = mapOf(
+            "Hatch_crispy" to 16.8f, "Hatch_cross_regular" to 12f, "Hatch_cross_small" to 6f,
+            "Hatch_diag_S" to 6f, "Hatch_diag_fat" to 18f, "Hatch_moire" to 6.1f,
+            "Hatch_noisy" to 4.9f, "y)_Screentone_Moire" to 18f,
+        )
+        for ((name, pitch) in pitches) {
+            val preset = assertNotNull(DesktopBundledStamps.read("$name.kpp")?.preset, name)
+            val hatch = assertNotNull(preset.hatching, name)
+            assertEquals(pitch, hatch.separation, name)
+            val style = when {
+                name.startsWith("Hatch_cross") -> HatchStyle.Perpendicular
+                name.startsWith("Hatch_diag") -> HatchStyle.Parallel
+                else -> HatchStyle.Moire
+            }
+            assertEquals(style, hatch.style, name)
+            assertEquals(style == HatchStyle.Moire, hatch.randomCross, name)
+            val width = name == "Hatch_crispy" || name == "Hatch_cross_regular"
+            assertEquals(width, preset.curves[StampChannel.Thickness]?.enabled == true, name)
+            assertEquals(name == "Hatch_crispy", preset.curves[StampChannel.Crosshatching]?.enabled == true, name)
+            assertNull(preset.tangent)
+            assertNull(preset.sketch)
+        }
+    }
+
     @Test fun bundledSketchBrushesKeepTheirWidthsConnectionsAndPressureInputs() {
         if (bundledKrita) return
         val widths = mapOf(

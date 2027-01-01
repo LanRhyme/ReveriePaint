@@ -100,7 +100,7 @@ class DesktopKppImportTest {
     @Test fun allPressureCurvesTravelInKppAsWellAsExactSettingsAndCanBeDisabledGlobally() {
         val variation = StampVariation(sizeJitter = .25f, scatterCount = 1)
         var params = StampPreset(32f, 1f, 1f, 1f, 1f, 1f, variation, RasterSurface())
-        for (channel in StampChannel.entries.filterNot { it.sketchOnly || it.smudgeOnly }) {
+        for (channel in StampChannel.entries.filter { it.family == StampChannel.Family.Common }) {
             val points = listOf(
                 CurvePoint(.01f, 1f), CurvePoint(.243523f, .5f), CurvePoint(.8f, channel.ordinal * .125f),
             )
@@ -140,6 +140,59 @@ class DesktopKppImportTest {
         assertEquals(selected.preset, stored.copy(input = DefaultStampInput).forStroke())
     }
 
+    @Test fun hatchingSurvivesDiskThePortableRecordAndAStandardKppWithoutItsManifest() {
+        var xml = preset(auto, "hatching")
+        for ((key, value) in mapOf(
+            "angle" to "38", "separation" to "7.2", "thickness" to "4.5", "separationintervals" to "7",
+            "origin_x" to "-191", "origin_y" to "38", "bool_nocrosshatching" to "false",
+            "bool_plusthenminus" to "true", "bool_opaquebackground" to "true", "bool_subpixelprecision" to "true",
+        )) xml = KppXml.set(xml, "Hatching/$key", value)
+        val channels = StampChannel.entries.filter { it.family == StampChannel.Family.Hatching }
+        for ((i, channel) in channels.withIndex()) {
+            val key = channel.kppKey
+            xml = KppSensors.writeStrength(xml, key, .25 * (i + 1), true)
+            xml = KppXml.set(xml, "${key}UseCurve", "true")
+            var sensor = KppSensors.single("pressure", "0,1;0.4,0.25;1,0;")
+            if (channel == StampChannel.Crosshatching) sensor = KppSensors.addSensor(sensor, "fuzzy")
+            xml = KppSensors.writeSensor(xml, key, sensor)
+        }
+        val state = StudioState()
+        val file = archive("Hatch.zip", mapOf(mainPath to kpp(xml)))
+        read(file).prepare().commit(assets, store, emptyList())(state)
+        val tip = state.stamps.items.single()
+        val hatch = StampHatching(
+            38f, 7.2f, 4.5f, -191f, 38f, HatchStyle.PlusFirst, 7, false, true, true, true, .25f, .5f, .75f, 1f,
+        )
+        assertEquals(hatch, tip.preset?.hatching)
+        val curves = channels.associateWith { tip.preset?.curves?.get(it) }
+        for (curve in curves.values) assertEquals(CurvePoint(.4f, .25f), assertNotNull(curve).points[1])
+        val reopened = StudioStamps()
+        val disk = DesktopStampStore(home).also { it.restore(reopened) }
+        assertEquals(tip.tipSettings(), reopened.items.single().tipSettings())
+        val exact = root.resolve("Hatch.revquill")
+        DesktopStampBundle(DesktopBrushAssets(home), disk).write(exact, "Hatch", reopened.items)
+        assertEquals(tip.tipSettings(), read(exact).prepare().batch.entries.single().tipSettings())
+        val contents = DesktopBrushArchive.read(exact).toMutableMap()
+        val manifest = ReverieBrushManifest.decode(contents.remove(ReverieBrushManifest.PATH)!!)
+        val record = manifest.getJSONObject(mainPath).getJSONObject("stamp")
+        assertEquals(10, record.getInt("version"))
+        assertTrue(record.getString("settings").startsWith(PortableStampRecord.HATCH_PREFIX))
+        val fallback = read(archive("Hatch.bundle", contents)).prepare().batch.entries.single()
+        assertEquals(hatch, fallback.preset?.hatching)
+        assertEquals(curves, channels.associateWith { fallback.preset?.curves?.get(it) })
+    }
+
+    @Test fun hatchingRejectsDamagedPitchOriginsAndConflictingStylesBeforeInstalling() {
+        val xml = preset(auto, "hatchingbrush")
+        assertEquals(StampHatching(), readKppHatching(xml))
+        for ((key, value) in listOf(
+            "angle" to "91", "separation" to "0", "thickness" to "NaN", "origin_x" to "-301", "origin_y" to "301",
+            "separationintervals" to "2.7", "bool_antialias" to "yes", "bool_perpendicular" to "-1",
+        )) error(FileError.DAMAGED) { readKppHatching(KppXml.set(xml, "Hatching/$key", value)) }
+        val conflict = KppXml.set(xml, "Hatching/bool_nocrosshatching", "true")
+        error(FileError.DAMAGED) { readKppHatching(KppXml.set(conflict, "Hatching/bool_moirepattern", "true")) }
+    }
+
     @Test fun sketchCurvesAndGeometrySurviveRestartExactRecordsAndKppOnlyExport() {
         var xml = preset(auto, "sketch")
         xml = KppSensors.writeStrength(xml, "Scatter", .85, true)
@@ -150,7 +203,7 @@ class DesktopKppImportTest {
             "simpleMode" to "1", "randomRGB" to "true", "randomOpacity" to "true", "antiAliasing" to "true",
             "distanceDensity" to "false", "distanceOpacity" to "true", "makeConnection" to "false",
         )) xml = KppXml.set(xml, "Sketch/$key", value)
-        val channels = StampChannel.entries.filter { it.sketchOnly }
+        val channels = StampChannel.entries.filter { it.family == StampChannel.Family.Sketch }
         for (channel in channels) {
             val key = channel.kppKey
             xml = KppSensors.writeStrength(xml, key, .75, true)
@@ -246,7 +299,7 @@ class DesktopKppImportTest {
             "MergedPaint" to "true", "SmudgeRateValue" to "0", "ColorRateValue" to "0.42",
             "SmudgeRadiusValue" to "80",
         )) xml = KppXml.set(xml, key, value)
-        val channels = StampChannel.entries.filter { it.smudgeOnly }
+        val channels = StampChannel.entries.filter { it.family == StampChannel.Family.Smudge }
         for (channel in channels) {
             xml = KppXml.set(xml, "Pressure${channel.name}", "true")
             xml = KppSensors.writeSensor(xml, channel.name, KppSensors.single("pressure", "0,1;0.43,0.25;1,0;"))

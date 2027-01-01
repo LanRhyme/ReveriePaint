@@ -4,8 +4,10 @@ package com.reverie.paint.desktop
 import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.model.PortableStampRecord
+import com.reverie.paint.studio.HatchStyle
 import com.reverie.paint.studio.StampAxisChannel
 import com.reverie.paint.studio.StampChannel
+import com.reverie.paint.studio.StampHatching
 import com.reverie.paint.studio.StampMotionCurve
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampSketch
@@ -50,7 +52,7 @@ class DesktopStampCurveRecordTest {
             val option = DynamicOptionConfig(channel.name, enabled = channel.ordinal % 2 == 0, points = knots)
             preset = preset.withPressureCurve(channel, option)
         }
-        assertEquals(StampChannel.entries.filterNot { it.sketchOnly }.toSet(), preset.curves.keys)
+        assertEquals(StampChannel.entries.filter { it.appliesTo(preset) }.toSet(), preset.curves.keys)
         val settings = record.copy(preset = preset)
         val bytes = settings.encodeSettings()
         assertTrue(bytes.length < PortableStampRecord.MAX_SETTING_CHARS)
@@ -127,6 +129,41 @@ class DesktopStampCurveRecordTest {
         assertFailsWith<IllegalStateException> {
             DataOutputStream(ByteArrayOutputStream()).use {
                 DesktopStampRecord.write(it, DesktopStampRecord.RPT12, settings)
+            }
+        }
+    }
+
+    @Test fun hatchingRequiresItsOwnVersionAndRejectsDamagedOriginsSwitchesAndStyles() {
+        val hatch = StampHatching(
+            style = HatchStyle.Moire, originX = -300f, thickness = 30f, separation = 1f,
+            subpixel = true, antialias = true, randomCross = true, crossScale = .8f,
+        )
+        val tip = flat.copy(hatching = hatch).withPressureCurve(
+            StampChannel.Crosshatching, DynamicOptionConfig(StampChannel.Crosshatching.name, true),
+        )
+        assertFalse(tip.copy(hatching = null).valid)
+        assertFalse(tip.copy(sketch = StampSketch()).valid)
+        assertFalse(tip.copy(smudge = StampSmudge()).valid)
+        assertFalse(tip.copy(tangent = StampTangent()).valid)
+        val settings = record.copy(preset = tip)
+        val encoded = settings.encodeSettings()
+        assertTrue(encoded.startsWith(PortableStampRecord.HATCH_PREFIX))
+        assertEquals(settings, decodeStampSettings("Ink", encoded))
+        val body = Base64.decode(encoded.substringAfter('.'))
+        fun reject(bytes: ByteArray) = assertFails {
+            decodeStampSettings("Ink", PortableStampRecord.HATCH_PREFIX + Base64.encode(bytes))
+        }
+        for (i in 17..20) reject(body.copyOf().also { it[it.size - i] = 2 })
+        reject(body.copyOf().also { it[it.size - 42] = 5 })
+        reject(body.copyOf().also { it[it.size - 29] = 0x7f })
+        reject(body.copyOf().also { it[it.size - 21] = 8 })
+        reject(body.copyOf().also { it[it.size - 4] = 0x7f })
+        reject(body.copyOf(body.size - 1))
+        reject(body.copyOf(body.size + 1))
+        assertFails { decodeStampSettings("Ink", PortableStampRecord.SKETCH_PREFIX + encoded.substringAfter('.')) }
+        assertFailsWith<IllegalStateException> {
+            DataOutputStream(ByteArrayOutputStream()).use {
+                DesktopStampRecord.write(it, DesktopStampRecord.RPT15, settings)
             }
         }
     }

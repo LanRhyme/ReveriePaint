@@ -17,6 +17,21 @@ import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 
+@Composable
+internal fun StampChoice(label: String, options: List<String>, selected: Int, change: (Int) -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
+    StudioSelectorRow(label, options[selected]) { choosing = true }
+    if (choosing) {
+        StudioOptionPickerDialog(
+            title = label,
+            options = options.mapIndexed { index, name -> StudioPickerOption(index.toString(), name) },
+            selectedId = selected.toString(),
+            onSelect = { change(it.toInt()) },
+            onDismiss = { choosing = false },
+        )
+    }
+}
+
 internal fun StudioState.changeStampComposite(id: String, operation: String) {
     val mode = LayerMode.fromId(operation) ?: return
     if (brushEditorTool != StudioTool.Brush || mode == LayerMode.Erase || mode !in layerBlendModes) return
@@ -179,6 +194,13 @@ private fun StampPressureSettings(state: StudioState, stamp: StudioStamp, preset
             channel(StampChannel.LineWidth, Res.string.stamps_sketch_width)
             channel(StampChannel.Density, Res.string.stamps_sketch_probability)
             channel(StampChannel.OffsetScale, Res.string.stamps_sketch_offset)
+        } else if (preset.hatching != null) {
+            channel(StampChannel.Thickness, Res.string.stamps_hatch_thickness)
+            channel(StampChannel.Separation, Res.string.stamps_hatch_pitch)
+            channel(StampChannel.HatchAngle, Res.string.stamps_hatch_angle)
+            if (preset.hatching.style != HatchStyle.Parallel) {
+                channel(StampChannel.Crosshatching, Res.string.stamps_hatch_cross)
+            }
         } else if (curves) channel(StampChannel.Scatter, Res.string.brush_param_scatter)
     }
 }
@@ -187,7 +209,7 @@ private fun StampPressureSettings(state: StudioState, stamp: StudioStamp, preset
 internal fun StudioState.editStampColor(id: String, change: StampColor.() -> StampColor): Boolean {
     val current = stamps.current?.preset ?: return false
     if (brushEditorTool != StudioTool.Brush || activePreset != null ||
-        current.tangent != null || current.sketch != null
+        current.tangent != null || current.sketch != null || current.hatching != null
     ) {
         return false
     }
@@ -200,6 +222,10 @@ internal fun StudioState.editStampColor(id: String, change: StampColor.() -> Sta
 @Composable
 internal fun StampColorDynamics(state: StudioState, stamp: StudioStamp) {
     val preset = stamp.preset ?: return
+    if (preset.hatching != null) {
+        StampHatchColor(state, stamp.id, preset.hatching)
+        return
+    }
     if (preset.sketch != null) {
         StampSketchSettings(state, stamp, StudioTab.COLOR)
         return

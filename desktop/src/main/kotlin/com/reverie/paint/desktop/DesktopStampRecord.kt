@@ -13,6 +13,8 @@ import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampMotionCurve
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
+import com.reverie.paint.studio.HatchStyle
+import com.reverie.paint.studio.StampHatching
 import com.reverie.paint.studio.StampSketch
 import com.reverie.paint.studio.StampSmudge
 import com.reverie.paint.studio.StampTangent
@@ -26,6 +28,7 @@ import org.json.JSONObject
 /** Select the oldest standalone settings format that can reproduce this preset. */
 internal val StampPreset?.settingsVersion: Int get() = when {
     this == null -> DesktopStampRecord.RPT6
+    hatching != null -> DesktopStampRecord.RPT16
     sketch != null -> DesktopStampRecord.RPT15
     tangent != null -> DesktopStampRecord.RPT14
     motion.isNotEmpty() -> DesktopStampRecord.RPT13
@@ -54,7 +57,8 @@ internal object DesktopStampRecord {
     const val RPT13 = 0x5250540d // Per-property speed, fade, distance, time and per-stroke random curves.
     const val RPT14 = 0x5250540e // Tangent normal source, channel mapping and tilt response.
     const val RPT15 = 0x5250540f // Sketch neighborhood, connections and line controls.
-    const val LATEST = RPT15
+    const val RPT16 = 0x52505410 // Document-aligned hatching, pitch and pressure response.
+    const val LATEST = RPT16
 
     fun readPipe(stream: DataInputStream, version: Int): String? {
         if (version < RPT7) return null
@@ -93,6 +97,7 @@ internal object DesktopStampRecord {
             if (version >= RPT13) stream.motion() else emptyList(),
             if (version >= RPT14 && stream.flag()) stream.tangent() else null,
             if (version >= RPT15 && stream.flag()) stream.sketch() else null,
+            if (version >= RPT16 && stream.flag()) stream.hatching() else null,
         ) else null
         return DesktopTipSettings(name, spacing, angle, scatter, bothAxes, preset)
     }
@@ -128,8 +133,40 @@ internal object DesktopStampRecord {
                 if (version >= RPT13) data.motion(it.motion) else check(it.motion.isEmpty())
                 if (version >= RPT14) data.tangent(it.tangent) else check(it.tangent == null)
                 if (version >= RPT15) data.sketch(it.sketch) else check(it.sketch == null)
+                if (version >= RPT16) data.hatching(it.hatching) else check(it.hatching == null)
             }
         }
+    }
+
+    private fun DataInputStream.hatching(): StampHatching {
+        val code = readUnsignedByte()
+        val style = HatchStyle.entries.firstOrNull { it.wire == code }
+            ?: throw IOException("Invalid hatching style")
+        return StampHatching(
+            readFloat(), readFloat(), readFloat(), readFloat(), readFloat(), style, readUnsignedByte(),
+            flag(), flag(), flag(), flag(), readFloat(), readFloat(), readFloat(), readFloat(),
+        ).also { if (!it.valid) throw IOException("Invalid hatching settings") }
+    }
+
+    private fun DataOutputStream.hatching(value: StampHatching?) {
+        writeBoolean(value != null)
+        if (value == null) return
+        check(value.valid)
+        writeByte(value.style.wire)
+        writeFloat(value.angle)
+        writeFloat(value.separation)
+        writeFloat(value.thickness)
+        writeFloat(value.originX)
+        writeFloat(value.originY)
+        writeByte(value.intervals)
+        writeBoolean(value.antialias)
+        writeBoolean(value.subpixel)
+        writeBoolean(value.background)
+        writeBoolean(value.randomCross)
+        writeFloat(value.angleScale)
+        writeFloat(value.separationScale)
+        writeFloat(value.thicknessScale)
+        writeFloat(value.crossScale)
     }
 
     private fun DataInputStream.sketch() = StampSketch(

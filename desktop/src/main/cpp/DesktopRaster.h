@@ -6,6 +6,7 @@
 #include "DesktopStampColor.h"
 #include "DesktopStampMotion.h"
 #include "DesktopStampSketch.h"
+#include "DesktopStampHatching.h"
 #include "DesktopStampTangent.h"
 #include "DesktopVectorInk.h"
 #include "PixelAlpha.h"
@@ -788,7 +789,8 @@ public:
         enum Channel {
             Size, Opacity, Flow, Ratio, Scatter, SmudgeRate, ColorRate, SmudgeRadius, SmudgeSettings,
             TiltSize, TiltOpacity, TiltFlow, TiltRatio, TiltRotation, MotionSettings, TangentSettings,
-            SketchSettings, LineWidth, Density, OffsetScale, Count,
+            SketchSettings, LineWidth, Density, OffsetScale,
+            HatchingSettings, HatchAngle, Separation, Thickness, Crosshatching, Count,
         };
         enum Axis { Elevation, Horizontal, Vertical, Direction, Barrel };
         static constexpr int Steps = 1024;
@@ -830,6 +832,7 @@ public:
         StampSmudge smudge{};
         StampTangent tangent{};
         StampSketch sketch{};
+        StampHatching hatching{};
         bool hasCurve(StampCurves::Channel channel) const
         {
             return curves && !curves->tables[channel].empty();
@@ -854,18 +857,17 @@ public:
         bool usesMotion() const { return curves && !curves->motion.empty(); }
         bool varied() const
         {
-            return tangent.active() || sketch.enabled || smudge.enabled || curves || roundnessMinimum != 1 ||
-                   scatterCount != 1 ||
+            return tangent.active() || sketch.enabled || hatching.enabled || smudge.enabled || curves ||
+                   roundnessMinimum != 1 || scatterCount != 1 ||
                    scatterPressure || followDirection || jittered();
         }
         bool valid() const
         {
             if (!smudge.valid() || !color.valid() ||
                 (composite != BlendMode::Normal && !supportsBlendMode(composite))) return false;
-            if (!tangent.valid() || (tangent.active() && (smudge.enabled || color.active()))) return false;
-            if (!sketch.valid() || (sketch.enabled && (smudge.enabled || tangent.active() || color.active()))) {
-                return false;
-            }
+            if (!tangent.valid() || !sketch.valid() || !hatching.valid()) return false;
+            const int direct = int(tangent.active()) + int(sketch.enabled) + int(hatching.enabled);
+            if (direct > 1 || (direct && (smudge.enabled || color.active()))) return false;
             if (!active()) return sizeMinimum == -1 && opacityMinimum == -1 && flowMinimum == -1 &&
                                   !varied() && !color.active() && composite == BlendMode::Normal;
             const auto unit = [](float v) { return v >= 0 && v <= 1; };

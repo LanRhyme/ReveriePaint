@@ -321,6 +321,26 @@ class StudioStampsTest {
         }
     }
 
+    @Test fun hatchingEditsRejectStaleDialogResultsAndInvalidOptions() {
+        val base = StampPreset(24f, .5f, .75f, .13f, .35f, .1f)
+        val firstGrid = first.copy(preset = base.copy(hatching = StampHatching()))
+        val nextGrid = second.copy(preset = base.copy(hatching = StampHatching(angle = 45f)))
+        val state = StudioState()
+        state.stamps.restore(listOf(firstGrid, nextGrid), firstGrid.id)
+        state.chooseStamp(firstGrid.id)
+        assertFalse(state.editStampColor(firstGrid.id) { error("Hatching supplies its own colors") })
+        for (bad in listOf(
+            StampHatching(angle = -91f), StampHatching(thickness = Float.NaN), StampHatching(originY = 301f),
+            StampHatching(separation = 0f), StampHatching(intervals = 8), StampHatching(thicknessScale = -.5f),
+        )) assertFalse(state.editStampHatching(firstGrid.id) { bad })
+        assertEquals(firstGrid, state.stamps.current)
+        state.chooseStamp(nextGrid.id)
+        assertFalse(state.editStampHatching(firstGrid.id) { error("Stale callback") })
+        assertEquals(nextGrid, state.stamps.current)
+        state.tool = StudioTool.Eraser
+        assertFalse(state.editStampHatching(nextGrid.id) { error("Eraser active") })
+    }
+
     @Test fun resettingSketchGeometryDoesNotReplaceColorConnectionOrImportedSensorStrengths() {
         val base = StampSketch(widthScale = .3f, densityScale = .85f, offsetScale = .6f)
         val changed = base.copy(

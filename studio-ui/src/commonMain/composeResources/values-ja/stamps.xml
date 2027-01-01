@@ -62,4 +62,21 @@
     <string name="stamps_sketch_distance_opacity">遠い点への線を薄くする</string>
     <string name="stamps_sketch_random_color">線ごとに RGB をランダムに変える</string>
     <string name="stamps_sketch_random_opacity">線ごとに不透明度をランダムに変える</string>
+    <string name="stamps_hatch_angle">線の角度</string>
+    <string name="stamps_hatch_style">ハッチングの種類</string>
+    <string name="stamps_hatch_parallel">平行線</string>
+    <string name="stamps_hatch_perpendicular">直交</string>
+    <string name="stamps_hatch_minus">−45°、次に +45°</string>
+    <string name="stamps_hatch_plus">+45°、次に −45°</string>
+    <string name="stamps_hatch_moire">モアレ</string>
+    <string name="stamps_hatch_pitch">線の間隔</string>
+    <string name="stamps_hatch_thickness">線の太さ</string>
+    <string name="stamps_hatch_origin_x">原点の X 座標</string>
+    <string name="stamps_hatch_origin_y">原点の Y 座標</string>
+    <string name="stamps_hatch_intervals">筆圧による間隔の段階数</string>
+    <string name="stamps_hatch_cross">クロスハッチング</string>
+    <string name="stamps_hatch_subpixel">サブピクセル精度</string>
+    <string name="stamps_hatch_random">交差する線をランダムに変化</string>
+    <string name="stamps_hatch_background">線の隙間を背景色で塗りつぶす</string>
+    <string name="stamps_hatch_hint">ブラシサイズを変えても線の間隔は変わりません。太さの制御が無効のとき、線幅は設定値の半分になります。</string>
 </resources>

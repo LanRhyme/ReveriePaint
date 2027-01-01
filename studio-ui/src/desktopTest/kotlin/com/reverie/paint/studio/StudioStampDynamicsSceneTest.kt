@@ -48,6 +48,43 @@ class StudioStampDynamicsSceneTest {
         } != null
     }
 
+    @Test fun hatchGeometryEditsPreserveFractionalPitchAndRevertWithoutResettingTheBackground() {
+        val hatch = StampHatching(separation = 6.1f, originX = -12f)
+        val original = stamp.copy(preset = preset.copy(hatching = hatch))
+        state.stamps.restore(listOf(original, colorful), original.id)
+        fun live() = assertNotNull(state.stamps.current?.preset?.hatching)
+        open(860).use { panel ->
+            panel.click(Res.string.brush_studio_tab_stroke)
+            panel.settleBrushTab()
+            assertTrue(panel.hasLabel(Res.string.stamps_hatch_pitch))
+            assertFalse(panel.hasLabel(Res.string.stamps_scatter_pressure))
+            assertFalse(panel.hasLabel(Res.string.stamps_hatch_random))
+            panel.input("6.10 px", "13.75")
+            assertEquals(hatch.copy(separation = 13.75f), live())
+            panel.click(Res.string.stamps_hatch_style)
+            panel.settleDialog()
+            panel.click(Res.string.stamps_hatch_moire)
+            panel.settleDialog()
+            assertEquals(HatchStyle.Moire, live().style)
+            panel.click(Res.string.stamps_hatch_random)
+            assertTrue(live().randomCross)
+            panel.click(Res.string.brush_studio_tab_color)
+            panel.settleBrushTab()
+            assertFalse(panel.hasLabel(Res.string.brush_studio_color_hue_jitter))
+            panel.click(Res.string.stamps_hatch_background)
+            assertTrue(live().background)
+            panel.click(Res.string.brush_studio_tab_stroke)
+            panel.settleBrushTab()
+            panel.click(Res.string.common_reset)
+            assertEquals(StampHatching(background = true), live())
+            panel.click(Res.string.brush_studio_revert_changes)
+            panel.settleDialog()
+            panel.click(Res.string.common_confirm)
+            panel.settleDialog()
+            assertEquals(original, state.stamps.current)
+        }
+    }
+
     @Test fun sketchPagesReplaceDabSpacingAndEditOnlyTheSelectedSection() {
         val sketch = StampSketch(lineWidth = 3, offset = .42f)
         val original = stamp.copy(preset = preset.copy(sketch = sketch))

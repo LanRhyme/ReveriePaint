@@ -62,4 +62,21 @@
     <string name="stamps_sketch_distance_opacity">Fade distant connections</string>
     <string name="stamps_sketch_random_color">Vary RGB for each line</string>
     <string name="stamps_sketch_random_opacity">Vary opacity for each line</string>
+    <string name="stamps_hatch_angle">Line angle</string>
+    <string name="stamps_hatch_style">Hatch pattern</string>
+    <string name="stamps_hatch_parallel">Parallel</string>
+    <string name="stamps_hatch_perpendicular">Perpendicular</string>
+    <string name="stamps_hatch_minus">−45° then +45°</string>
+    <string name="stamps_hatch_plus">+45° then −45°</string>
+    <string name="stamps_hatch_moire">Moiré</string>
+    <string name="stamps_hatch_pitch">Line spacing</string>
+    <string name="stamps_hatch_thickness">Line thickness</string>
+    <string name="stamps_hatch_origin_x">Horizontal origin</string>
+    <string name="stamps_hatch_origin_y">Vertical origin</string>
+    <string name="stamps_hatch_intervals">Spacing levels</string>
+    <string name="stamps_hatch_cross">Crosshatching</string>
+    <string name="stamps_hatch_subpixel">Subpixel precision</string>
+    <string name="stamps_hatch_random">Vary crosshatching at random</string>
+    <string name="stamps_hatch_background">Fill gaps with the secondary color</string>
+    <string name="stamps_hatch_hint">Line spacing stays fixed as brush size changes. With thickness control off, lines use half the set thickness.</string>
 </resources>

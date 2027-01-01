@@ -10,6 +10,7 @@ import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampMotionCurve
 import com.reverie.paint.studio.StampPreset
+import com.reverie.paint.studio.StampHatching
 import com.reverie.paint.studio.StampSketch
 import com.reverie.paint.studio.StampSmudge
 import com.reverie.paint.studio.StampTangent
@@ -20,6 +21,10 @@ private const val CURVE_HEADER = 19
 private const val SMUDGE_HEADER = CURVE_HEADER + 7
 private const val TANGENT_HEADER = CURVE_HEADER + 6
 private const val SKETCH_HEADER = CURVE_HEADER + 14
+private const val HATCH_HEADER = CURVE_HEADER + 1 + 15
+private const val MASK_PAGE = 20
+private const val WIDE_FLAG = 1 shl MASK_PAGE
+private const val HATCH_FLAG = 1 shl 20
 private const val SMUDGE_FLAG = 256
 private const val MOTION_FLAG = 1 shl 14
 private const val TANGENT_FLAG = 1 shl 15
@@ -42,7 +47,8 @@ internal object ImageTipPressure {
     fun matches(preset: StampPreset) = with(preset) {
         sizeMinimum == MIN_SIZE && opacityMinimum == 0f && flowMinimum == 1f &&
             variation == StampVariation.None && !usesComposite && smudge == null && curves == defaultCurves &&
-            tangent == null && sketch == null && tilt.values.none { it.enabled } && motion.none { it.option.enabled }
+            tangent == null && sketch == null && hatching == null &&
+            tilt.values.none { it.enabled } && motion.none { it.option.enabled }
     }
 }
 
@@ -51,7 +57,7 @@ internal fun StampPreset.nativeResponse() = takeUnless(ImageTipPressure::matches
 
 internal fun StampPreset.stampPacket(secondary: Int = -1, erase: Boolean = eraser) =
     variation.stampVariationPacket(
-        secondary, if (erase) LayerBlend.Erase else composite, curves, smudge, tilt, motion, tangent, sketch,
+        secondary, if (erase) LayerBlend.Erase else composite, curves, smudge, tilt, motion, tangent, sketch, hatching,
     )
 
 /** A single packet per stroke. Keep the order synchronized with readStampVariation in the desktop bridge. */
@@ -63,6 +69,7 @@ internal fun StampVariation.stampVariationPacket(
     motion: List<StampMotionCurve> = emptyList(),
     tangent: StampTangent? = null,
     sketch: StampSketch? = null,
+    hatching: StampHatching? = null,
 ): FloatArray? {
     fun flag(value: Boolean) = if (value) 1f else 0f
     val wet = smudge?.takeUnless { composite == LayerBlend.Erase }
@@ -71,11 +78,17 @@ internal fun StampVariation.stampVariationPacket(
         wet != null -> SMUDGE_HEADER
         normal != null -> TANGENT_HEADER
         sketch != null -> SKETCH_HEADER
+        hatching != null -> HATCH_HEADER
         else -> CURVE_HEADER
     }
-    val active = curves.count { (channel, curve) ->
-        curve.enabled && (wet != null || !channel.smudgeOnly) && (sketch != null || !channel.sketchOnly)
+    val family = when {
+        wet != null -> StampChannel.Family.Smudge
+        sketch != null -> StampChannel.Family.Sketch
+        hatching != null -> StampChannel.Family.Hatching
+        else -> StampChannel.Family.Common
     }
+    fun applies(channel: StampChannel) = channel.family == StampChannel.Family.Common || channel.family == family
+    val active = curves.count { (channel, curve) -> curve.enabled && applies(channel) }
     val tilted = tilt.values.count { it.enabled }
     val moving = motion.count { it.option.enabled }
     val hasCurves = header > CURVE_HEADER || active > 0 || tilted > 0 || moving > 0
@@ -139,6 +152,24 @@ internal fun StampVariation.stampVariationPacket(
         packet[30] = sketch.widthScale
         packet[31] = sketch.densityScale
         packet[32] = sketch.offsetScale
+    } else if (hatching != null) {
+        // packet[19] holds the second curve mask word.
+        packet[20] = hatching.angle
+        packet[21] = hatching.separation
+        packet[22] = hatching.thickness
+        packet[23] = hatching.originX
+        packet[24] = hatching.originY
+        packet[25] = hatching.style.wire.toFloat()
+        packet[26] = hatching.intervals.toFloat()
+        packet[27] = flag(hatching.antialias)
+        packet[28] = flag(hatching.subpixel)
+        packet[29] = flag(hatching.background)
+        packet[30] = flag(hatching.randomCross)
+        fun scale(channel: StampChannel) = hatching.scale(channel, curves[channel]?.enabled == true)
+        packet[31] = scale(StampChannel.HatchAngle)
+        packet[32] = scale(StampChannel.Separation)
+        packet[33] = scale(StampChannel.Thickness)
+        packet[34] = scale(StampChannel.Crosshatching)
     }
     if (hasCurves) {
         // Sample the editor spline once at stroke start. Native dabs interpolate adjacent levels.
@@ -146,18 +177,24 @@ internal fun StampVariation.stampVariationPacket(
             wet != null -> SMUDGE_FLAG
             normal != null -> TANGENT_FLAG
             sketch != null -> SKETCH_FLAG
+            hatching != null -> HATCH_FLAG
             else -> 0
         }
         var offset = header
         fun sample(curve: DynamicOptionConfig) {
             for (level in 0..CURVE_STEPS) packet[offset++] = curve.evaluate(level.toFloat() / CURVE_STEPS)
         }
-        for (channel in StampChannel.entries) {
-            val curve = curves[channel] ?: continue
-            if (!curve.enabled || channel.sketchOnly || channel.smudgeOnly && wet == null) continue
-            mask = mask or channel.bit
-            sample(curve)
+        // The native reader visits active channels in ascending bit order, including the pen axes.
+        fun pressure(afterAxes: Boolean) {
+            for (channel in StampChannel.entries) {
+                if ((channel.bit > MOTION_FLAG) != afterAxes || !applies(channel)) continue
+                val curve = curves[channel] ?: continue
+                if (!curve.enabled) continue
+                mask = mask or channel.bit
+                sample(curve)
+            }
         }
+        pressure(afterAxes = false)
         for (channel in StampAxisChannel.entries) {
             val curve = tilt[channel] ?: continue
             if (!curve.enabled) continue
@@ -173,13 +210,7 @@ internal fun StampVariation.stampVariationPacket(
             packet[offset++] = curve.strength
             sample(curve)
         }
-        // Curve tables always follow bit order. Sketch pressure channels come after the pen axes.
-        if (sketch != null) for (channel in StampChannel.entries) {
-            val curve = curves[channel] ?: continue
-            if (!curve.enabled || !channel.sketchOnly) continue
-            mask = mask or channel.bit
-            sample(curve)
-        }
+        pressure(afterAxes = true)
         for (curve in motion) {
             if (!curve.option.enabled) continue
             mask = mask or MOTION_FLAG
@@ -191,7 +222,13 @@ internal fun StampVariation.stampVariationPacket(
             sample(curve.option)
         }
         check(offset == length)
-        packet[18] = mask.toFloat()
+        if (mask < WIDE_FLAG) {
+            packet[18] = mask.toFloat()
+        } else {
+            // Each word fits in the 24-bit significand, even with all channels active.
+            packet[18] = ((mask and (WIDE_FLAG - 1)) or WIDE_FLAG).toFloat()
+            packet[19] = (mask ushr MASK_PAGE).toFloat()
+        }
     }
     return packet
 }

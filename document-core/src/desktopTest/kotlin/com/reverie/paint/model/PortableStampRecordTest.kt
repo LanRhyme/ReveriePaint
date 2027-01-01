@@ -128,6 +128,17 @@ class PortableStampRecordTest {
         assertNull(PortableStampRecord.decode(normal.toJson().put("settings", "RPT13.$body")))
     }
 
+    @Test fun hatchingSettingsHaveTheirOwnVersionAndCannotExceedTheLargerRecordBudget() {
+        val source = assertNotNull(PortableStampRecord.decode(entry()))
+        val body = Base64.encode(ByteArray(19_000).also { it[13] = 1 })
+        val tip = source.copy(settings = PortableStampRecord.HATCH_PREFIX + body)
+        assertEquals(10, tip.toJson().getInt("version"))
+        assertEquals(tip, PortableStampRecord.decode(tip.toJson()))
+        for (v in 1..9) assertNull(PortableStampRecord.decode(tip.toJson().put("version", v)))
+        assertNull(PortableStampRecord.decode(tip.copy(settings = tip.settings + body).toJson()))
+        assertNull(PortableStampRecord.decode(tip.toJson().put("settings", "RPT15.$body")))
+    }
+
     @Test fun sketchHeaderCannotBeConfusedWithANormalOrDryBrush() {
         val source = assertNotNull(PortableStampRecord.decode(entry()))
         val body = Base64.encode(ByteArray(19_000).also { it[13] = 1 })

@@ -378,7 +378,7 @@ DirtyRect DesktopRaster::stampImpression(const Stamp &tip, std::vector<uint8_t> 
             dx = x;
         }
         color = StampColorField::Sample::rgb(response.tangent.rgb(tilt, dx, dy));
-    } else if (colors) {
+    } else if (colors && !response.hatching.enabled) {
         const auto bits = mixBits((tip.seed ^ 0xa4093822299f31d0ULL) + index);
         color = colors->sample(uint8_t(bits >> 56), pressure);
     }
@@ -416,6 +416,18 @@ DirtyRect DesktopRaster::stampImpression(const Stamp &tip, std::vector<uint8_t> 
         return wetImpression(tip, axis, sampler, variation, branch, index, x, y, pressure,
                              colors ? colors->ink(color) : m_color);
     }
+    std::optional<HatchPattern> hatching;
+    if (response.hatching.enabled) {
+        const auto &h = response.hatching;
+        const auto control = [&](StampCurves::Channel channel, float strength) {
+            return strength < 0 ? -1.f : strength * response.value(channel, pressure, 1.f);
+        };
+        float cross = control(StampCurves::Crosshatching, h.crossScale);
+        if (h.randomCross) cross *= unit(mixBits((tip.seed ^ 0xcb5710df9a35f0b5ULL) + index), 0);
+        hatching.emplace(h, control(StampCurves::HatchAngle, h.angleScale),
+                         control(StampCurves::Separation, h.separationScale),
+                         control(StampCurves::Thickness, h.thicknessScale), cross);
+    }
     const float inverse = 1.f / zoom, inverseY = 1.f / zoomY;
     const float padX = axis.halfWidth * zoom + 1, padY = axis.halfHeight * zoom + 1;
     const auto rect = editBounds();
@@ -452,7 +464,20 @@ DirtyRect DesktopRaster::stampImpression(const Stamp &tip, std::vector<uint8_t> 
                 const auto limit = tip.maxima[ty / Stamp::Block][tx / Stamp::Block];
                 if (coverage[col] >= uint8_t(limit * opacity + .5f)) continue;
             }
-            const float amount = sampler.sample(u, v, zoom, zoomY, inverse, inverseY);
+            float amount = sampler.sample(u, v, zoom, zoomY, inverse, inverseY);
+            if (hatching && amount > 0) {
+                float px = float(col), py = float(row);
+                if (branch) {
+                    // Evaluate in the unreflected coordinate system, as if the entire dab was mirrored.
+                    const auto &copy = m_copies[branch - 1];
+                    copy.local(px + .5f - copy.tx, py + .5f - copy.ty, px, py);
+                    px -= .5f;
+                    py -= .5f;
+                }
+                const float lines = hatching->coverage(px, py);
+                if (colors) color = StampColorField::Sample::interpolate(m_color, response.color.secondary, lines);
+                else if (!response.hatching.background) amount *= lines;
+            }
             auto alpha = uint8_t(amount * strength + .5f);
             if (alpha && pressureTexture) alpha = pressureTextureAlpha(alpha, col, row, pressure, flow);
             const auto value = buildUp ? flow.accumulate(coverage[col], alpha) : alpha;
@@ -501,11 +526,12 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
     const bool randomPipe = pipe && pipe->mode == TipPipe::Random;
     const bool perStroke = response.curves && response.curves->randomStroke;
     const bool advance = (scatter || response.jittered() || response.color.jitter() || randomPipe || perStroke ||
-                          response.sketch.enabled) &&
+                          response.sketch.enabled || response.hatching.randomCross) &&
                          !m_freehand.image;
     const auto seed = advance ? mixBits(tip.seed + 0x9e3779b97f4a7c15ULL) : tip.seed;
     const size_t pixels = wet ? 0 : size_t(m_current.width) * m_current.height;
-    const bool directColor = response.tangent.active() || (response.sketch.enabled && response.sketch.randomRgb);
+    const bool directColor = response.tangent.active() || (response.sketch.enabled && response.sketch.randomRgb) ||
+                             (response.hatching.enabled && response.hatching.background && !erase);
     if (!tip.colors.prepare(response.color, pixels, color, seed, directColor)) return false;
     if (wet && !beginWetStamp(response.smudge, blank ? *blank : strokeBase(), color >> 24)) return false;
     setStrokeBlank(std::move(blank));

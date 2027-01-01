@@ -23,9 +23,9 @@ struct StampColor {
 
 // The impression that increases coverage supplies its color. A one-byte index refers to a
 // stroke-local palette. Combining jitter with pressure needs one additional byte per pixel.
-// Normal maps use straight RGB for each covered pixel to avoid quantizing the direction twice.
+// Engines that compute RGB directly must not quantize it through the variation palette.
 class StampColorField {
-    enum class Mode { Plain, Random, Pressure, Both, Normal };
+    enum class Mode { Plain, Random, Pressure, Both, Direct };
     Mode mode = Mode::Plain;
     std::array<uint32_t, 256> palette{};
     std::vector<uint8_t> samples;
@@ -35,10 +35,11 @@ class StampColorField {
 public:
     struct Sample {
         uint8_t index, amount, blue = 0;
+        static Sample interpolate(uint32_t foreground, uint32_t background, float amount);
         static Sample rgb(uint32_t value) { return {uint8_t(value >> 16), uint8_t(value >> 8), uint8_t(value)}; }
     };
 
-    bool prepare(const StampColor& options, size_t pixels, uint32_t ink, uint64_t seed, bool normal = false) noexcept;
+    bool prepare(const StampColor& options, size_t pixels, uint32_t ink, uint64_t seed, bool direct = false) noexcept;
     void release() noexcept;
     bool active() const { return mode != Mode::Plain; }
     Sample sample(uint8_t random, float pressure) const {
@@ -51,7 +52,7 @@ public:
         if (mode == Mode::Both) {
             samples[2 * at] = dab.index;
             samples[2 * at + 1] = dab.amount;
-        } else if (mode == Mode::Normal) {
+        } else if (mode == Mode::Direct) {
             samples[3 * at] = dab.index;
             samples[3 * at + 1] = dab.amount;
             samples[3 * at + 2] = dab.blue;

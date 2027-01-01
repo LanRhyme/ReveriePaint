@@ -487,24 +487,43 @@ bool readStampCurves(JNIEnv *env, jfloatArray values, jsize length, DesktopRaste
     constexpr jsize base = 19, wetFields = 7, normalFields = 6, sketchFields = 14, count = Curves::Steps + 1;
     constexpr jsize axisFields = 2;
     constexpr jsize motionSize = count + MotionFields;
-    constexpr jsize maxLength = base + sketchFields + (Curves::Count - 4) * (count + axisFields) +
+    constexpr jsize hatchFields = 15;
+    constexpr jsize maxLength = base + 1 + hatchFields + (Curves::Count - 5) * (count + axisFields) +
                                 MotionLimit * motionSize;
     if (length < base || length > maxLength) return false;
     jfloat mask;
     env->GetFloatArrayRegion(values, base - 1, 1, &mask);
-    if (env->ExceptionCheck() || !(mask >= 1 && mask < (1 << Curves::Count)) || int(mask) != mask) return false;
-    std::bitset<Curves::Count> active{static_cast<unsigned>(mask)};
+    // A float cannot represent every 25-bit mask. Keep the original single word for older
+    // packets. Bit 20 announces a second word containing the remaining high bits.
+    constexpr int page = 20;
+    constexpr int wide = 1 << page;
+    static_assert(Curves::HatchingSettings == page && Curves::Count <= 32);
+    if (env->ExceptionCheck() || !(mask >= 1 && mask < 2 * wide) || int(mask) != mask) return false;
+    unsigned bits = unsigned(mask);
+    if (bits >= wide) {
+        if (length <= base) return false;
+        jfloat high;
+        env->GetFloatArrayRegion(values, base, 1, &high);
+        constexpr int limit = 1 << (Curves::Count - page);
+        if (env->ExceptionCheck() || !(high >= 1 && high < limit) || int(high) != high) return false;
+        bits = (bits - wide) | (unsigned(high) << page);
+    }
+    std::bitset<Curves::Count> active{bits};
     const bool wet = active[Curves::SmudgeSettings];
     const bool moving = active[Curves::MotionSettings];
     const bool normal = active[Curves::TangentSettings];
     const bool sketch = active[Curves::SketchSettings];
-    if (int(normal) + int(wet) + int(sketch) > 1) return false;
-    if (!sketch && (active >> Curves::LineWidth).any()) return false;
+    const bool hatch = active[Curves::HatchingSettings];
+    if (int(normal) + int(wet) + int(sketch) + int(hatch) > 1) return false;
+    if (!sketch && (active[Curves::LineWidth] || active[Curves::Density] || active[Curves::OffsetScale])) return false;
+    if (!hatch && (active >> Curves::HatchAngle).any()) return false;
     active.reset(Curves::SmudgeSettings);
     active.reset(Curves::MotionSettings);
     active.reset(Curves::TangentSettings);
     active.reset(Curves::SketchSettings);
-    const jsize header = base + (wet ? wetFields : normal ? normalFields : sketch ? sketchFields : 0);
+    active.reset(Curves::HatchingSettings);
+    const jsize header = base + (wet ? wetFields : normal ? normalFields : sketch ? sketchFields :
+                                 hatch ? 1 + hatchFields : 0);
     const auto axes = (active >> Curves::TiltSize).count() - (active >> Curves::MotionSettings).count();
     const jsize tail = length - header - count * jsize(active.count()) - axisFields * jsize(axes);
     if (tail < 0 || tail % motionSize || (tail != 0) != moving || tail > MotionLimit * motionSize ||
@@ -538,6 +557,18 @@ bool readStampCurves(JNIEnv *env, jfloatArray values, jsize length, DesktopRaste
         out.sketch = {true, int(v[0]), v[1], v[2], v[3] != 0, v[4] != 0, v[5] != 0, v[6] != 0, v[7] != 0,
                       v[8] != 0, v[9] != 0, v[10] != 0, v[11], v[12], v[13]};
         if (!out.sketch.valid()) return false;
+    }
+    if (hatch) {
+        if (out.color.active()) return false;
+        jfloat v[hatchFields];
+        env->GetFloatArrayRegion(values, base + 1, hatchFields, v);
+        if (env->ExceptionCheck() || !(v[5] >= 0 && v[5] <= StampHatching::Moire) || int(v[5]) != v[5] ||
+            !(v[6] >= 2 && v[6] <= 7) || int(v[6]) != v[6]) return false;
+        for (int i = 7; i <= 10; ++i) if (v[i] != 0 && v[i] != 1) return false;
+        for (int i = 0; i < 4; ++i) if (active[Curves::HatchAngle + i] && v[11 + i] < 0) return false;
+        out.hatching = {true, v[0], v[1], v[2], v[3], v[4], StampHatching::Style(int(v[5])), int(v[6]),
+                        v[7] != 0, v[8] != 0, v[9] != 0, v[10] != 0, v[11], v[12], v[13], v[14]};
+        if (!out.hatching.valid()) return false;
     }
     if (!active.any() && !moving) return true;
     return edit([&] {

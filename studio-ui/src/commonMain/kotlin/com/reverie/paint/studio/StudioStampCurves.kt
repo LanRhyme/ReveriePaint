@@ -6,17 +6,26 @@ import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.DynamicOptionConfig
 
 /** Names match Krita option keys. The bit positions are shared only with the desktop stroke bridge. */
-enum class StampChannel(val bit: Int, val smudgeOnly: Boolean = false, private val sketchKey: String? = null) {
+enum class StampChannel(val bit: Int, val family: Family = Family.Common, private val key: String? = null) {
     Size(1), Opacity(2), Flow(4), Ratio(8), Scatter(16),
-    SmudgeRate(32, true), ColorRate(64, true), SmudgeRadius(128, true),
-    LineWidth(1 shl 17, sketchKey = "Line width"),
-    Density(1 shl 18, sketchKey = "Density"),
-    OffsetScale(1 shl 19, sketchKey = "Offset scale");
+    SmudgeRate(32, Family.Smudge), ColorRate(64, Family.Smudge), SmudgeRadius(128, Family.Smudge),
+    LineWidth(1 shl 17, Family.Sketch, "Line width"),
+    Density(1 shl 18, Family.Sketch),
+    OffsetScale(1 shl 19, Family.Sketch, "Offset scale"),
+    HatchAngle(1 shl 21, Family.Hatching, "Angle"),
+    Separation(1 shl 22, Family.Hatching),
+    Thickness(1 shl 23, Family.Hatching),
+    Crosshatching(1 shl 24, Family.Hatching);
 
-    val sketchOnly get() = sketchKey != null
-    val kppKey get() = sketchKey ?: name
-    internal fun appliesTo(preset: StampPreset) =
-        (!smudgeOnly || preset.smudge != null) && (!sketchOnly || preset.sketch != null)
+    enum class Family { Common, Smudge, Sketch, Hatching }
+
+    val kppKey get() = key ?: name
+    fun appliesTo(preset: StampPreset) = when (family) {
+        Family.Common -> this != Scatter || preset.sketch == null && preset.hatching == null
+        Family.Smudge -> preset.smudge != null
+        Family.Sketch -> preset.sketch != null
+        Family.Hatching -> preset.hatching != null
+    }
 
     companion object {
         const val MAX_POINTS = 64
@@ -29,6 +38,7 @@ internal fun StampPreset.pressureMinimum(channel: StampChannel) = when (channel)
     StampChannel.Flow -> flowMinimum
     StampChannel.Ratio -> variation.roundnessMinimum
     StampChannel.Scatter -> if (variation.scatterPressure) 0f else 1f
+    StampChannel.HatchAngle, StampChannel.Separation, StampChannel.Thickness, StampChannel.Crosshatching,
     StampChannel.LineWidth, StampChannel.Density, StampChannel.OffsetScale,
     StampChannel.SmudgeRate, StampChannel.ColorRate, StampChannel.SmudgeRadius ->
         curves[channel]?.takeIf { it.enabled }?.points?.first()?.y ?: 1f
@@ -40,6 +50,7 @@ private fun StampPreset.withFloor(channel: StampChannel, value: Float) = when (c
     StampChannel.Flow -> copy(flowMinimum = value)
     StampChannel.Ratio -> copy(variation = variation.copy(roundnessMinimum = value))
     StampChannel.Scatter -> copy(variation = variation.copy(scatterPressure = value < 1f))
+    StampChannel.HatchAngle, StampChannel.Separation, StampChannel.Thickness, StampChannel.Crosshatching,
     StampChannel.LineWidth, StampChannel.Density, StampChannel.OffsetScale,
     StampChannel.SmudgeRate, StampChannel.ColorRate, StampChannel.SmudgeRadius -> this
 }
@@ -82,8 +93,10 @@ fun StampPreset.withPressureCurve(channel: StampChannel, option: DynamicOptionCo
 /** Keep the middle and right handles when adjusting the light-pressure slider. */
 internal fun StampPreset.withPressureMinimum(channel: StampChannel, value: Float): StampPreset {
     if (channel == StampChannel.Scatter || value !in 0f..1f) return this
-    val option = curves[channel]
-        ?: if (channel.smudgeOnly || channel.sketchOnly) pressureOption(channel) else return withFloor(channel, value)
+    val option = curves[channel] ?: run {
+        if (channel.family == StampChannel.Family.Common) return withFloor(channel, value)
+        pressureOption(channel)
+    }
     val points = if (value == 1f) option.points else {
         option.points.toMutableList().apply { this[0] = first().copy(y = value) }
     }

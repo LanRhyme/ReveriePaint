@@ -4,16 +4,10 @@ package com.reverie.paint.desktop
 import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.fail
 import com.reverie.paint.desktop.files.valid
-import com.reverie.paint.document.kpp.KppXml
 import com.reverie.paint.studio.StampTangent
 
 /** Older presets can omit sensitivity and mix. Explicit malformed values must never select another axis. */
-internal fun readKppTangent(xml: String): StampTangent {
-    fun number(key: String, default: Double): Double {
-        val text = KppXml.get(xml, "Tangent/$key") ?: return default
-        return text.trim().toDoubleOrNull()?.takeIf { it.isFinite() } ?: fail(FileError.DAMAGED)
-    }
-
+internal fun readKppTangent(xml: String) = with(KppControls(xml, "Tangent")) {
     fun index(key: String, default: Int): Int {
         val value = number(key, default.toDouble())
         valid(value in 0.0..5.0 && value % 1.0 == 0.0)
@@ -27,7 +21,7 @@ internal fun readKppTangent(xml: String): StampTangent {
     }
 
     val wire = index("directionType", 0)
-    return StampTangent(
+    StampTangent(
         source = StampTangent.Source.entries.firstOrNull { it.wire == wire } ?: fail(FileError.DAMAGED),
         red = index("swizzleRed", 0), green = index("swizzleGreen", 2), blue = index("swizzleBlue", 4),
         sensitivity = percent("elevationSensitivity", 100.0), mix = percent("mixValue", 50.0),

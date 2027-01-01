@@ -72,6 +72,7 @@ private class StampKppXml(private val stamp: StudioStamp) {
     private val name = stamp.name
     private val engine = when {
         stamp.preset?.sketch != null -> PaintOpIds.SKETCH
+        stamp.preset?.hatching != null -> PaintOpIds.HATCHING
         stamp.preset?.tangent != null -> PaintOpIds.TANGENT_NORMAL
         stamp.preset?.smudge != null -> PaintOpIds.COLOR_SMUDGE
         else -> PaintOpIds.PAINTBRUSH
@@ -96,6 +97,18 @@ private class StampKppXml(private val stamp: StudioStamp) {
         val spacing = (stamp.spacing / count).coerceAtLeast(.01f)
         set("paintop", engine)
         preset?.tangent?.writeKpp(::set)
+        preset?.hatching?.let { hatch ->
+            hatch.writeKpp(::set)
+            for (channel in StampChannel.entries) {
+                if (channel.family != StampChannel.Family.Hatching) continue
+                var sensor = pressureCurve(channel)?.let { KppSensors.single("pressure", it) }
+                if (channel == StampChannel.Crosshatching && hatch.randomCross) {
+                    sensor = KppSensors.addSensor(sensor, "fuzzy")
+                }
+                val scale = hatch.scale(channel, sensor != null)
+                option(channel.kppKey, if (scale < 0f) 1f else scale, sensor, scale >= 0f)
+            }
+        }
         preset?.sketch?.let { sketch ->
             sketch.writeKpp(::set)
             fun strength(channel: StampChannel, value: Float) {

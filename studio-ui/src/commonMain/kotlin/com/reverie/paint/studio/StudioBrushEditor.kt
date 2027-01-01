@@ -211,8 +211,13 @@ private fun StudioBrushEditor(
                         if (preset != null && preset.spacing > 0f && preset.dynamics[PresetField.StrokeAuto] != null) {
                             PresetDynamicsEditor(state, preset, tab)
                         } else {
-                            if (stamp?.preset?.sketch != null) StampSketchSettings(state, stamp, tab)
-                            else if (tool == StudioTool.Brush && preset == null) StampScatter(state)
+                            when {
+                                stamp?.preset?.sketch != null -> StampSketchSettings(state, stamp, tab)
+                                stamp?.preset?.hatching != null -> key(stamp.id) {
+                                    StampHatchSettings(state, stamp.id, stamp.preset.hatching)
+                                }
+                                tool == StudioTool.Brush && preset == null -> StampScatter(state)
+                            }
                             StudioGroupCard(stringResource(Res.string.brush_studio_tab_stroke)) {
                                 StudioSmoothing(state)
                             }
@@ -346,12 +351,12 @@ internal fun BrushParameter(
     var input by remember { mutableStateOf(false) }
     val scale = if (suffix == "%") 100f else 1f
     fun format(amount: Float) = when {
-        decimal -> amount.toString()
+        decimal -> (amount * scale).toString()
         suffix == " px" -> brushPixelNumber(amount, range.start, if (enabled) range.endInclusive else amount)
         else -> (amount * scale).roundToInt().toString()
     }
     val number = format(value)
-    val display = if (decimal) brushParameterValue(value.toDouble(), "") else number + suffix
+    val display = if (decimal) brushParameterValue(value.toDouble() * scale, "") + suffix else number + suffix
     PaintingBrushParameter(
         title, value.toDouble(), range.start.toDouble(), range.endInclusive.toDouble(), display,
         { input = true }, { change(it.toFloat()) }, enabled = enabled,

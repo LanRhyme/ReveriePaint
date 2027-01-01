@@ -11,9 +11,31 @@ class StudioStampCurvesTest {
     private val points = listOf(CurvePoint(.1f, 1f), CurvePoint(.4f, .2f), CurvePoint(.8f, .75f))
     private val size = DynamicOptionConfig("Size", enabled = true, points = points)
 
+    @Test fun hatchPressureAndRandomCrossAreIndependentAndDoNotLeakIntoOtherEngines() {
+        val settings = StampHatching(style = HatchStyle.Moire, randomCross = true, crossScale = .65f)
+        val hatch = base.copy(hatching = settings)
+        val sketch = base.copy(sketch = StampSketch())
+        for (channel in StampChannel.entries.filter { it.family == StampChannel.Family.Hatching }) {
+            val option = DynamicOptionConfig(channel.name, true, points = points)
+            assertEquals(sketch, sketch.withPressureCurve(channel, option))
+            assertEquals(base, base.withPressureCurve(channel, option))
+            val edited = hatch.withPressureCurve(channel, option)
+            assertEquals(option, edited.curves[channel])
+            assertTrue(edited.valid)
+            assertFalse(edited.copy(hatching = null).valid)
+            val noInput = edited.copy(input = edited.input.copy(pressureEnabled = false))
+            assertTrue(noInput.forStroke().curves.isEmpty())
+            assertEquals(settings, noInput.forStroke().hatching)
+            assertEquals(option, noInput.curves[channel])
+        }
+        val scatter = DynamicOptionConfig(StampChannel.Scatter.name, true, points = points)
+        assertEquals(hatch, hatch.withPressureCurve(StampChannel.Scatter, scatter))
+        assertEquals(sketch, sketch.withPressureCurve(StampChannel.Scatter, scatter))
+    }
+
     @Test fun wetChannelsKeepTheirWholeRampAndRequireAColorSmudgeBrush() {
         val wet = base.copy(smudge = StampSmudge())
-        for (channel in StampChannel.entries.filter { it.smudgeOnly }) {
+        for (channel in StampChannel.entries.filter { it.family == StampChannel.Family.Smudge }) {
             val active = wet.pressureOption(channel).copy(enabled = true)
             assertEquals(base, base.withPressureCurve(channel, active))
             val next = wet.withPressureCurve(channel, active)
@@ -32,7 +54,7 @@ class StudioStampCurvesTest {
 
     @Test fun sketchCurvesChangeOnlyTheirOwnPropertiesAndFollowThePressureSwitch() {
         val brush = base.copy(sketch = StampSketch())
-        for (channel in StampChannel.entries.filter { it.sketchOnly }) {
+        for (channel in StampChannel.entries.filter { it.family == StampChannel.Family.Sketch }) {
             val edited = brush.withPressureMinimum(channel, .35f)
             assertEquals(.35f, edited.pressureMinimum(channel))
             assertEquals(.35f, edited.pressureOption(channel).points.first().y)

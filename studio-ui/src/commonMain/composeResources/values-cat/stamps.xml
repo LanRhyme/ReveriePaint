@@ -62,4 +62,21 @@
     <string name="stamps_sketch_distance_opacity">让远处的连线淡一些喵</string>
     <string name="stamps_sketch_random_color">每条线随机调整 RGB 喵</string>
     <string name="stamps_sketch_random_opacity">每条线随机调整不透明度喵</string>
+    <string name="stamps_hatch_angle">Angle de les línies</string>
+    <string name="stamps_hatch_style">Tipus de tramat</string>
+    <string name="stamps_hatch_parallel">Paral·lel</string>
+    <string name="stamps_hatch_perpendicular">Perpendicular</string>
+    <string name="stamps_hatch_minus">Primer −45°, després +45°</string>
+    <string name="stamps_hatch_plus">Primer +45°, després −45°</string>
+    <string name="stamps_hatch_moire">Moiré</string>
+    <string name="stamps_hatch_pitch">Separació de les línies</string>
+    <string name="stamps_hatch_thickness">Gruix de les línies</string>
+    <string name="stamps_hatch_origin_x">Origen horitzontal</string>
+    <string name="stamps_hatch_origin_y">Origen vertical</string>
+    <string name="stamps_hatch_intervals">Nivells de separació</string>
+    <string name="stamps_hatch_cross">Tramat creuat</string>
+    <string name="stamps_hatch_subpixel">Precisió subpíxel</string>
+    <string name="stamps_hatch_random">Varia el tramat creuat a l’atzar</string>
+    <string name="stamps_hatch_background">Omple els espais amb el color secundari</string>
+    <string name="stamps_hatch_hint">La mida del pinzell no canvia la separació de les línies. Si el control del gruix està desactivat, es fa servir la meitat del gruix indicat.</string>
 </resources>
