@@ -260,6 +260,23 @@ class DesktopTabletTest {
         samples.buffer[offset + 1] = y
     }
 
+    @Test fun aPressSnapshotIncludesBothAxesWithoutConsumingALaterMotion() {
+        packet(40f, .65f, age = 2f)
+        axes(27f, -8f)
+        samples.accept(1, 1010L)
+        assertNull(samples.match(20f, 25f, 1000L, 1010L))
+        samples.pressAxes[0] = -33.5f
+        samples.pressAxes[1] = 47f
+        assertEquals(.39f, samples.matchPress(.39f))
+        assertEquals(PenTilt.of(-33.5f, 47f), samples.matchedTilt)
+        assertEquals(.65f, samples.match(40f, 25f, 1008L, 1011L))
+        assertEquals(PenTilt.of(27f, -8f), samples.matchedTilt)
+        for (pressure in listOf(0f, Float.NaN, -1f, 2f)) {
+            assertNull(samples.matchPress(pressure))
+            assertEquals(PenTilt.Upright, samples.matchedTilt)
+        }
+    }
+
     @Test fun tiltAndPressureAreMatchedAsOnePacketAcrossPollingTheSamePixelTwice() {
         packet(40f, .2f, age = 8f)
         axes(-32f, 74f)

@@ -234,10 +234,12 @@ internal class DesktopTablet(
         val matched = queue.matchAwt(point.x, point.y, transform.scaleX, transform.scaleY, mouse.`when`, now, status)
         val value = if (matched == null && mouse === pressed && queue.timely(mouse.`when`, now)) {
             pressed = null
-            ReverieCoreBridge.tabletPress(
+            val pressure = ReverieCoreBridge.tabletPress(
                 pressToken, false,
                 (mouse.xOnScreen * transform.scaleX).toInt(), (mouse.yOnScreen * transform.scaleY).toInt(),
-            ).takeIf { it > 0f && it <= 1f }
+                queue.pressAxes,
+            )
+            queue.matchPress(pressure)
         } else matched
         if (value != null) status?.onMatch(value)
         return value
@@ -272,6 +274,7 @@ internal class TabletSamples(
     fun timely(eventTime: Long, now: Long) = now - eventTime in 0..AGE_MS
 
     val buffer = FloatArray(TILT_OFFSET + CAPACITY * 2)
+    val pressAxes = FloatArray(2)
     var matchedTilt = PenTilt.Upright
         private set
     private val points = FloatArray(CAPACITY * 3)
@@ -418,6 +421,13 @@ internal class TabletSamples(
             }
         }
         return consume(best)
+    }
+
+    /** XIQueryDevice has already confirmed the position and source. Leave queued moves intact. */
+    fun matchPress(pressure: Float): Float? {
+        val valid = pressure > 0f && pressure <= 1f
+        matchedTilt = if (valid) PenTilt.of(pressAxes[0], pressAxes[1]) else PenTilt.Upright
+        return if (valid) pressure else null
     }
 
     private fun consume(best: Int): Float? {

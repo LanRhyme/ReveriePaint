@@ -44,10 +44,17 @@ extern "C" JNIEXPORT jint BRIDGE(tabletBackends)(JNIEnv*, jobject, jlong token) 
     return tablet && token == generation ? tablet->backends() : 0;
 }
 
-extern "C" JNIEXPORT jfloat BRIDGE(tabletPress)(JNIEnv*, jobject, jlong token, jboolean request, jint x, jint y) {
+extern "C" JNIEXPORT jfloat BRIDGE(tabletPress)(JNIEnv* env, jobject, jlong token, jboolean request,
+                                               jint x, jint y, jfloatArray axes) {
     const std::unique_lock<std::mutex> guard(lock, std::try_to_lock);
     if (!guard || !tablet || token != generation) return 0;
-    return tablet->press(request, x, y);
+    if (axes && env->GetArrayLength(axes) < 2) return 0;
+    const auto sample = tablet->press(request, x, y);
+    if (axes && sample.pressure > 0) {
+        const jfloat pair[] = {sample.tiltX, sample.tiltY};
+        env->SetFloatArrayRegion(axes, 0, 2, pair);
+    }
+    return sample.pressure;
 }
 
 extern "C" JNIEXPORT jint BRIDGE(readTablet)(JNIEnv* env, jobject, jlong token, jfloatArray samples) {

@@ -24,14 +24,19 @@ struct Sample {
     float tiltX = 0, tiltY = 0;
 };
 
+// A position-checked snapshot for an AWT press with no matching motion event.
+struct PressSample {
+    float pressure = 0, tiltX = 0, tiltY = 0;
+};
+
 // Owned and polled on the AWT event thread. This supplemental stream never draws on its own.
 struct Source {
     virtual ~Source() = default;
     virtual int read(Sample* out, int capacity) = 0;
     // Active readers, not proof of a connected pen or pressure packets. EDT only.
     virtual int backends() const { return 0; }
-    // Optional asynchronous pressure at the original AWT press. Zero if unavailable or late.
-    virtual float press(bool, int, int) { return 0; }
+    // Optional asynchronous readings at the original AWT press. Zero if unavailable or late.
+    virtual PressSample press(bool, int, int) { return {}; }
 };
 
 std::unique_ptr<Source> open(std::uint64_t window, Protocol protocol = Protocol::Auto);

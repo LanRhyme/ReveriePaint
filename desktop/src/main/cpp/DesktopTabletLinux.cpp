@@ -86,6 +86,8 @@ struct Coordinate {
 struct TiltAxis {
     int number = -1;
     float degrees = 0;
+
+    static float checked(double raw) { return raw >= -90 && raw <= 90 ? float(raw) : 0; }
 };
 
 struct Pen {
@@ -283,7 +285,7 @@ struct Values {
         double raw = 0;
         if (!contact) axis.degrees = 0;
         else if (axis.number >= 0 && get(uint16_t(axis.number), raw)) {
-            axis.degrees = raw >= -90 && raw <= 90 ? float(raw) : 0;
+            axis.degrees = TiltAxis::checked(raw);
         }
         return axis.degrees;
     }
@@ -391,35 +393,39 @@ struct PacketQueue {
 // A slave XI2 ButtonPress subscription would implicitly grab this pen on Xorg.
 // Instead inspect one read-only snapshot. Master and slave must both identify
 // this pen as the only pressed pointer; a hovering pen cannot tag a mouse click.
-float pressedPen(const uint8_t* bytes, size_t length, uint16_t count,
-                 const std::vector<Pen>& pens, int rootX, int rootY) {
+PressSample pressedPen(const uint8_t* bytes, size_t length, uint16_t count,
+                       std::vector<Pen>& pens, int rootX, int rootY) {
     constexpr uint16_t MasterPointer = 1;
     DeviceList devices{bytes, length};
     uint16_t master = 0, source = 0, slave = 0, attached = 0;
-    float pressure = 0;
+    PressSample result{};
+    Pen* selected = nullptr;
     for (unsigned i = 0; i < count; ++i) {
         Device device;
-        if (!devices.next(device)) return 0;
+        if (!devices.next(device)) return {};
         const auto pen = std::find_if(pens.begin(), pens.end(), [&](const Pen& p) { return p.id == device.deviceid; });
         int buttonSource = 0;
         double x = -1, y = -1, raw = 0;
+        float tiltX = 0, tiltY = 0;
         bool measured = false;
         for (unsigned j = 0; j < device.num_classes; ++j) {
             size_t size;
             const auto* item = devices.nextClass(size);
-            if (!item) return 0;
+            if (!item) return {};
             const auto kind = unpack<uint16_t>(item);
             if (kind == ButtonClass && unpack<uint16_t>(item + 6)) {
-                if (size < 12) return 0;
+                if (size < 12) return {};
                 if (item[8] & 2u) buttonSource = unpack<uint16_t>(item + 4);
             }
             if (pen == pens.end()) continue;
-            if (kind == TouchClass) return 0;
+            if (kind == TouchClass) return {};
             if (kind != ValuatorClass || size < sizeof(Axis)) continue;
             const auto axis = unpack<Axis>(item);
             if (axis.sourceid != pen->id || axis.mode != Absolute) continue;
             if (axis.number == pen->x.axis) x = pen->x.pixel(fixed(axis.value));
             if (axis.number == pen->y.axis) y = pen->y.pixel(fixed(axis.value));
+            if (axis.number == pen->tiltX.number) tiltX = TiltAxis::checked(fixed(axis.value));
+            if (axis.number == pen->tiltY.number) tiltY = TiltAxis::checked(fixed(axis.value));
             if (axis.number == pen->axis) {
                 measured = true;
                 raw = fixed(axis.value);
@@ -427,20 +433,26 @@ float pressedPen(const uint8_t* bytes, size_t length, uint16_t count,
         }
         if (!device.enabled || !buttonSource) continue;
         if (device.type == MasterPointer) {
-            if (master) return 0;
+            if (master) return {};
             master = device.deviceid;
             source = buttonSource;
         } else if (device.type == SlavePointer) {
-            if (slave || pen == pens.end() || buttonSource != pen->id || pen->buttonless) return 0;
+            if (slave || pen == pens.end() || buttonSource != pen->id || pen->buttonless) return {};
             // QueryDevice retains stale valuators absent from the latest packet.
-            if (!measured || raw == pen->previous || raw <= pen->min || raw > pen->min + pen->range) return 0;
-            if (x < 0 || y < 0 || std::abs(x - rootX) >= 3 || std::abs(y - rootY) >= 3) return 0;
+            if (!measured || raw == pen->previous || raw <= pen->min || raw > pen->min + pen->range) return {};
+            if (x < 0 || y < 0 || std::abs(x - rootX) >= 3 || std::abs(y - rootY) >= 3) return {};
             slave = pen->id;
             attached = device.attachment;
-            pressure = static_cast<float>((raw - pen->min) / pen->range);
+            result = {static_cast<float>((raw - pen->min) / pen->range), tiltX, tiltY};
+            selected = &*pen;
         }
     }
-    return slave && slave == source && attached == master ? pressure : 0;
+    if (!selected || slave != source || attached != master) return {};
+    // Later XI2 motion can omit unchanged axes. Seed them only after every device has been checked.
+    selected->pressure = result.pressure;
+    selected->tiltX.degrees = result.tiltX;
+    selected->tiltY.degrees = result.tiltY;
+    return result;
 }
 
 class LinuxTablet final : public Source {
@@ -502,25 +514,25 @@ public:
 
     int backends() const override { return packets.pens.empty() ? 0 : XInput2; }
 
-    float press(bool request, int x, int y) override {
+    PressSample press(bool request, int x, int y) override {
         auto* c = xcb.connection;
-        if (packets.pens.empty() || !flush || !poll || !discard) return 0;
+        if (packets.pens.empty() || !flush || !poll || !discard) return {};
         const unsigned prior = std::exchange(pending, 0);
         if (request) {
             if (prior) discard(c, prior);
             pending = xcb.input_xi_query_device(c, 0).sequence;
             flush(c);
-            return 0;
+            return {};
         }
-        if (!prior) return 0;
+        if (!prior) return {};
         void* raw = nullptr;
         if (!poll(c, prior, &raw, nullptr)) {
             discard(c, prior);
-            return 0;
+            return {};
         }
         auto reply = owned(static_cast<xcb_input_xi_query_device_reply_t*>(raw));
         return reply ? pressedPen(reinterpret_cast<const uint8_t*>(reply.get() + 1), size_t(reply->length) * 4,
-                                  reply->num_infos, packets.pens, x, y) : 0;
+                                  reply->num_infos, packets.pens, x, y) : PressSample{};
     }
 
     int read(Sample* out, int capacity) override {

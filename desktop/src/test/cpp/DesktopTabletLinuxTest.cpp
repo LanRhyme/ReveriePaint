@@ -203,11 +203,11 @@ void currentTip() {
     put(bytes.data(), y + 28, int32_t(15500));
     put(bytes.data(), pressure + 28, int32_t(390));
     auto read = [&](const auto& data, int px = 245, int py = 141, int count = 2) {
-        return pressedPen(data.data(), data.size(), count, pens, px, py);
+        return pressedPen(data.data(), data.size(), count, pens, px, py).pressure;
     };
     assert(read(bytes) == .39f && read(bytes, 244, 140) == .39f);
     assert(read(bytes, 249) == 0 && read(bytes, 245, 137) == 0);
-    for (size_t i = 0; i < bytes.size(); ++i) assert(!pressedPen(bytes.data(), i, 2, pens, 245, 141));
+    for (size_t i = 0; i < bytes.size(); ++i) assert(!pressedPen(bytes.data(), i, 2, pens, 245, 141).pressure);
     // Wrong master, another pointer, unpressed/disabled device, changed axes or touch.
     for (size_t i : std::array<size_t, 11>{0, 16, 20, 28, 32, 38, tip + 4, tip + 8, x + 40, y + 4, pressure + 40}) {
         auto invalid = bytes;
@@ -230,6 +230,39 @@ void currentTip() {
     auto touch = bytes;
     touch[pressure] = 8;
     assert(read(touch) == 0);
+
+    // XI2 can omit the first movement entirely. The async QueryDevice reply must carry
+    // pressure and inclination together and seed any unchanged axes for subsequent motion.
+    auto tilted = bytes;
+    tilted[28 + 6] = 6;
+    auto append = [&](int number, int degrees) {
+        const auto offset = tilted.size();
+        tilted.resize(offset + 44);
+        std::memcpy(tilted.data() + offset, bytes.data() + pressure, 44);
+        tilted[offset + 6] = number;
+        put(tilted.data(), offset + 28, int32_t(degrees));
+    };
+    pens[0].tiltX.number = 5;
+    pens[0].tiltY.number = 6;
+    append(5, -34);
+    append(6, 47);
+    const auto axes = bytes.size();
+    put(tilted.data(), axes + 32, uint32_t(0x80000000));
+    auto snapshot = [&] { return pressedPen(tilted.data(), tilted.size(), 2, pens, 245, 141); };
+    auto value = snapshot();
+    assert(value.pressure == .39f && value.tiltX == -33.5f && value.tiltY == 47);
+    assert(pens[0].tiltX.degrees == value.tiltX && pens[0].tiltY.degrees == value.tiltY);
+    put(tilted.data(), axes + 44 + 28, int32_t(200));
+    tilted[16] = 7; // Pressure came from a different pointing device. Do not replace either axis.
+    value = snapshot();
+    assert(!value.pressure && !value.tiltX && !value.tiltY && pens[0].tiltY.degrees == 47);
+    tilted[16] = 11;
+    value = snapshot();
+    assert(value.pressure == .39f && value.tiltX == -33.5f && value.tiltY == 0);
+    tilted[axes + 4] = 7; // Ignore a tilted axis from the wrong source without dropping valid pressure.
+    value = snapshot();
+    assert(value.pressure == .39f && value.tiltX == 0 && value.tiltY == 0);
+
     pens[0].buttonless = true;
     assert(read(bytes) == 0);
 }

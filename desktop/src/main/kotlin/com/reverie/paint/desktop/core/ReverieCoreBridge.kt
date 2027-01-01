@@ -109,7 +109,8 @@ object ReverieCoreBridge {
     // Independent of the document engine. Only accessed from the AWT event thread.
     external fun openTablet(window: Long, protocol: Int = 0): Long
     external fun tabletBackends(token: Long): Int
-    external fun tabletPress(token: Long, request: Boolean, rootX: Int, rootY: Int): Float
+    /** A positive reply also writes the two screen-axis angles into [axes], when supplied. */
+    external fun tabletPress(token: Long, request: Boolean, rootX: Int, rootY: Int, axes: FloatArray? = null): Float
     // Up to 64 entries (client x, client y, pressure, age in ms), then optional (tiltX, tiltY) pairs at 256.
     // A negative age is untimed. Screen-plane tilt is measured in degrees.
     external fun readTablet(token: Long, samples: FloatArray): Int
