@@ -34,6 +34,20 @@ class KppPresetCodecTest {
         assertEquals(ControlId.entries.toSet(), standalone.specs.map { it.id }.toSet())
     }
 
+    @Test fun uncheckedSmudgeLengthDragsAtFullStrengthWhileAnExplicitZeroStaysOff() {
+        val codec = KppPresetCodec()
+        val wet = xml.replace("paintbrush", "colorsmudge")
+        val original = KppXml.set(wet, "SmudgeRateValue", "0.3")
+        val unchecked = KppXml.set(original, "PressureSmudgeRate", "false")
+        val enabled = KppXml.set(original, "PressureSmudgeRate", "true")
+        assertEquals(1.0, codec.readParams(unchecked).smudgeLength)
+        assertEquals(.3, codec.readParams(enabled).smudgeLength)
+        val zero = codec.applyToXml(unchecked, mapOf(ControlId.SMUDGE_LENGTH to 0.0), codec.readParams(unchecked))
+        assertTrue(KppSensors.isChecked(zero, "SmudgeRate"))
+        assertEquals(0.0, codec.readParams(zero).smudgeLength)
+        assertEquals(BrushParams().smudgeLength, codec.readParams(xml).smudgeLength)
+    }
+
     @Test fun roundMarkersReadTheirOwnGeometryWithoutGivingOtherEnginesABrushDefinition() {
         val codec = KppPresetCodec()
         for (marker in listOf(

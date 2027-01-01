@@ -1379,10 +1379,15 @@ open class KppPresetCodec(
             ),
         )
         add(strengthSpec(ControlId.COLOR_RATE, "ColorRate", 0.0, { it.colorRate }, { p, v -> p.copy(colorRate = v, smudgeRate = v) }, { it > TOL }, smudgeOnly))
-        // 涂抹长度: 勾选语义与其它强度项相反 —— KisColorSmudgeOp::paintLine 里
+        // 涂抹长度: 勾选语义与其它强度项相反 —— KisColorSmudgeOp::paintAt 里
         // `smudgeRate = isChecked() ? computeSizeLikeValue(info) : 1.0`，未勾选等于满拖动。
         // 因此恒保持勾选，0 才能表达"不涂抹"（UseCurve=false 时常量强度即生效值）
-        add(strengthSpec(ControlId.SMUDGE_LENGTH, "SmudgeRate", 0.0, { it.smudgeLength }, { p, v -> p.copy(smudgeLength = v) }, { true }, smudgeOnly))
+        add(
+            strengthSpec(
+                ControlId.SMUDGE_LENGTH, "SmudgeRate", 1.0,
+                { it.smudgeLength }, { p, v -> p.copy(smudgeLength = v) }, { true }, smudgeOnly,
+            ),
+        )
         add(
             ControlSpec(
                 ControlId.SMUDGE_MODE, { it.smudgeMode }, { p, v -> p.copy(smudgeMode = i(v)) },
