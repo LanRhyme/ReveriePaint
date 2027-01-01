@@ -14,6 +14,7 @@ import com.reverie.paint.studio.StampMotionCurve
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampSmudge
+import com.reverie.paint.studio.StampTangent
 import com.reverie.paint.studio.StampVariation
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -24,6 +25,7 @@ import org.json.JSONObject
 /** Select the oldest standalone settings format that can reproduce this preset. */
 internal val StampPreset?.settingsVersion: Int get() = when {
     this == null -> DesktopStampRecord.RPT6
+    tangent != null -> DesktopStampRecord.RPT14
     motion.isNotEmpty() -> DesktopStampRecord.RPT13
     tilt.isNotEmpty() -> DesktopStampRecord.RPT12
     smudge != null -> DesktopStampRecord.RPT11
@@ -48,7 +50,8 @@ internal object DesktopStampRecord {
     const val RPT11 = 0x5250540b // Color-smudge settings. Dry tips in the same library have no extra payload.
     const val RPT12 = 0x5250540c // Tilt sensor IDs, strength and knots, independently of pressure.
     const val RPT13 = 0x5250540d // Per-property speed, fade, distance, time and per-stroke random curves.
-    const val LATEST = RPT13
+    const val RPT14 = 0x5250540e // Tangent normal source, channel mapping and tilt response.
+    const val LATEST = RPT14
 
     fun readPipe(stream: DataInputStream, version: Int): String? {
         if (version < RPT7) return null
@@ -85,6 +88,7 @@ internal object DesktopStampRecord {
             if (version >= RPT11 && stream.flag()) stream.smudge() else null,
             if (version >= RPT12) stream.curves(StampAxisChannel.entries) else emptyMap(),
             if (version >= RPT13) stream.motion() else emptyList(),
+            if (version >= RPT14 && stream.flag()) stream.tangent() else null,
         ) else null
         return DesktopTipSettings(name, spacing, angle, scatter, bothAxes, preset)
     }
@@ -118,8 +122,30 @@ internal object DesktopStampRecord {
                 if (version >= RPT11) data.smudge(it.smudge) else check(it.smudge == null)
                 if (version >= RPT12) data.curves(StampAxisChannel.entries, it.tilt) else check(it.tilt.isEmpty())
                 if (version >= RPT13) data.motion(it.motion) else check(it.motion.isEmpty())
+                if (version >= RPT14) data.tangent(it.tangent) else check(it.tangent == null)
             }
         }
+    }
+
+    private fun DataInputStream.tangent(): StampTangent {
+        val wire = readUnsignedByte()
+        val source = StampTangent.Source.entries.firstOrNull { it.wire == wire }
+            ?: throw IOException("Invalid tangent source")
+        return StampTangent(
+            source, readUnsignedByte(), readUnsignedByte(), readUnsignedByte(), readFloat(), readFloat(),
+        ).also { if (!it.valid) throw IOException("Invalid tangent settings") }
+    }
+
+    private fun DataOutputStream.tangent(value: StampTangent?) {
+        writeBoolean(value != null)
+        if (value == null) return
+        check(value.valid)
+        writeByte(value.source.wire)
+        writeByte(value.red)
+        writeByte(value.green)
+        writeByte(value.blue)
+        writeFloat(value.sensitivity)
+        writeFloat(value.mix)
     }
 
     private fun DataInputStream.smudge() = StampSmudge(

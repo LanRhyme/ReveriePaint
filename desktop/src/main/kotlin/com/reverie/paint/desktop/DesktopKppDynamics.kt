@@ -12,6 +12,7 @@ import com.reverie.paint.document.kpp.KppSensors
 import com.reverie.paint.model.BrushCompositeIds
 import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.DynamicOptionConfig
+import com.reverie.paint.model.PaintOpIds
 import com.reverie.paint.model.brushTextureModeCode
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StampAxisChannel
@@ -126,6 +127,7 @@ internal fun DesktopKppPreset.stamp(
     val scatter = KppResponse(xml, "Scatter")
     val mix = KppResponse(xml, "Mix")
     val p = params
+    val tangent = if (p.paintOpId == PaintOpIds.TANGENT_NORMAL) readKppTangent(xml) else null
     // The codec keeps constant Mix separate. In the curve, y is foreground weight.
     val secondary = if (mix.pressure) 1f - mix.pressureFloor() else maxOf(mix.jitter(), p.secondaryMix.unit())
     // Krita's auto step is coeff * sqrt(diameter) pixels. Portable stamps store a fraction of diameter.
@@ -140,7 +142,8 @@ internal fun DesktopKppPreset.stamp(
         followDirection = p.followDirection,
         flipXJitter = p.randomFlipX,
         flipYJitter = p.randomFlipY,
-        color = StampColor(
+        // The normal vector supplies RGB even if the file retains jitter settings from a pixel brush.
+        color = if (tangent != null) StampColor.None else StampColor(
             p.hueJitter.unit(), p.satJitter.unit(), p.valJitter.unit(),
             secondary, pressureMix = mix.pressure,
         ),
@@ -151,7 +154,8 @@ internal fun DesktopKppPreset.stamp(
         variation, p.surface(pattern, maskTip, patternReduction),
         composite = stampComposite(p.compositeOp),
         eraser = p.eraserMode || p.compositeOp == "erase",
-        smudge = if (p.paintOpId == "colorsmudge") StampSmudge(
+        tangent = tangent,
+        smudge = if (p.paintOpId == PaintOpIds.COLOR_SMUDGE) StampSmudge(
             mode = p.smudgeMode, length = p.smudgeLength.unit(), colorRate = p.colorRate.unit(),
             radius = p.smudgeRadius.value(0.0, 3.0), smearAlpha = p.smudgeSmearAlpha,
             overlayMode = p.smudgeOverlayMode, useNewEngine = p.smudgeUseNewEngine,

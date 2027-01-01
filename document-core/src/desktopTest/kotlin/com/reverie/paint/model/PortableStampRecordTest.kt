@@ -117,6 +117,17 @@ class PortableStampRecordTest {
         }
     }
 
+    @Test fun normalSettingsCanCarryAMotionTableButCannotBeMisreadAsAnEarlierRecord() {
+        val source = assertNotNull(PortableStampRecord.decode(entry()))
+        val body = Base64.encode(ByteArray(19_000).also { it[13] = 1 })
+        val normal = source.copy(settings = PortableStampRecord.TANGENT_PREFIX + body)
+        assertEquals(8, normal.toJson().getInt("version"))
+        assertEquals(normal, PortableStampRecord.decode(normal.toJson()))
+        for (version in 1..7) assertNull(PortableStampRecord.decode(normal.toJson().put("version", version)))
+        assertNull(PortableStampRecord.decode(normal.copy(settings = normal.settings + body).toJson()))
+        assertNull(PortableStampRecord.decode(normal.toJson().put("settings", "RPT13.$body")))
+    }
+
     @Test fun rejectUnsafeLabelsAndUnknownShapes() {
         for ((key, value) in listOf(
             "version" to 2, "version" to "1", "tip" to "../$main", "name" to "", "name" to "x".repeat(81),

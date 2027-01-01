@@ -10,6 +10,7 @@ import com.reverie.paint.document.kpp.KppPresetCodec
 import com.reverie.paint.document.kpp.KppXml
 import com.reverie.paint.document.kpp.PngChunks
 import com.reverie.paint.model.BrushSizeLimits
+import com.reverie.paint.model.PaintOpIds
 import com.reverie.paint.studio.StudioStamps
 import java.nio.ByteBuffer
 import java.util.zip.CRC32
@@ -74,13 +75,18 @@ internal class DesktopKppPreset private constructor(
             val xml = if (pattern != null) KppXml.remove(full, LEGACY_PATTERN) else full
             if (xml.length > MAX_XML_CHARS) fail(FileError.LIMIT)
             valid(xml.contains("<Preset") && xml.contains("</Preset>"))
-            val engine = KppXml.effectivePaintOpId(xml) ?: fail(FileError.DAMAGED)
-            if (engine == "roundmarker") {
+            val raw = KppXml.effectivePaintOpId(xml) ?: fail(FileError.DAMAGED)
+            if (raw.isBlank()) return null
+            val engine = PaintOpIds.canonical(raw)
+            if (engine == PaintOpIds.ROUND_MARKER) {
                 val diameter = codec.readSize(xml) ?: return null
                 valid(diameter.isFinite() && diameter > 0)
                 return DesktopKppPreset(payload, xml, null, automatic = true)
             }
-            if (engine != "paintbrush" && engine != "colorsmudge") return null
+            when (engine) {
+                PaintOpIds.PAINTBRUSH, PaintOpIds.COLOR_SMUDGE, PaintOpIds.TANGENT_NORMAL -> Unit
+                else -> return null
+            }
             val type = KppXml.brushAttr(xml, "type")
             val auto = when (type) {
                 "auto_brush" -> true

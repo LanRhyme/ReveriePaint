@@ -9,6 +9,7 @@ import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampMotionCurve
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampSmudge
+import com.reverie.paint.studio.StampTangent
 import com.reverie.paint.studio.withMotionCurve
 import com.reverie.paint.studio.withPressureCurve
 import com.reverie.paint.studio.withTiltCurve
@@ -125,6 +126,29 @@ class DesktopStampCurveRecordTest {
         assertFailsWith<IllegalStateException> {
             DataOutputStream(ByteArrayOutputStream()).use {
                 DesktopStampRecord.write(it, DesktopStampRecord.RPT12, settings)
+            }
+        }
+    }
+
+    @Test fun normalsKeepMotionAndRejectInvalidChannelsTruncationAndDowngrades() {
+        val motion = StampMotionCurve(StampAxisChannel.Size, DynamicOptionConfig("Size", true, "speed"))
+        val normal = StampTangent(StampTangent.Source.Mix, 1, 3, 5, .4f, .7f)
+        val settings = record.copy(preset = flat.withMotionCurve(motion).copy(tangent = normal))
+        val bytes = settings.encodeSettings()
+        assertTrue(bytes.startsWith(PortableStampRecord.TANGENT_PREFIX))
+        assertEquals(settings, decodeStampSettings("Ink", bytes))
+        val body = Base64.decode(bytes.substringAfter('.'))
+        fun reject(binary: ByteArray) {
+            val encoded = PortableStampRecord.TANGENT_PREFIX + Base64.encode(binary)
+            assertFails { decodeStampSettings("Ink", encoded) }
+        }
+        for (i in 9..13) reject(body.copyOf().also { it[it.size - i] = -1 })
+        reject(body.copyOf(body.size - 1))
+        reject(body.copyOf().also { it[it.size - 4] = 0x7f })
+        assertFails { decodeStampSettings("Ink", PortableStampRecord.MOTION_PREFIX + bytes.substringAfter('.')) }
+        assertFailsWith<IllegalStateException> {
+            DataOutputStream(ByteArrayOutputStream()).use {
+                DesktopStampRecord.write(it, DesktopStampRecord.RPT13, settings)
             }
         }
     }

@@ -65,6 +65,25 @@ class DesktopBundledStampsTest {
         assertFalse(root.resolve("tips.dat").exists())
     }
 
+    @Test fun bundledTangentBrushesKeepTheirNormalSourceAndChannelMapping() {
+        if (bundledKrita) return
+        val names = listOf(
+            "Tangent_normal_basic", "Tangent_normal_drawing_angle", "Tangent_normal_hairy",
+            "Tangent_normal_pixel", "Tangent_normal_y_inverted", "w)_Texture_Normal_Map",
+        )
+        for (name in names) {
+            val preset = assertNotNull(DesktopBundledStamps.read("$name.kpp")?.preset, name)
+            val expected = when (name) {
+                "Tangent_normal_drawing_angle" -> StampTangent(StampTangent.Source.Drawing)
+                "Tangent_normal_y_inverted" -> StampTangent(green = 3)
+                else -> StampTangent()
+            }
+            assertEquals(expected, preset.tangent, name)
+            assertNull(preset.smudge)
+            assertEquals(StampColor.None, preset.variation.color)
+        }
+    }
+
     @Test fun bundledInkAndWatercolorMotionPreservesPeriodsAndOtherInputs() {
         if (bundledKrita) return
         fun read(name: String) = assertNotNull(DesktopBundledStamps.read("$name.kpp")?.preset)

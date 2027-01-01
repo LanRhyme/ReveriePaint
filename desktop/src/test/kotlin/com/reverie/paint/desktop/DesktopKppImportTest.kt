@@ -140,6 +140,51 @@ class DesktopKppImportTest {
         assertEquals(selected.preset, stored.copy(input = DefaultStampInput).forStroke())
     }
 
+    @Test fun tangentChannelsSurviveRestartAndTheKppRemainsUsableWithoutDesktopMetadata() {
+        var xml = preset(auto, "tangent")
+        for ((key, value) in mapOf(
+            "directionType" to "3.0", "swizzleRed" to "5", "swizzleGreen" to "1", "swizzleBlue" to "2",
+            "elevationSensitivity" to "68.75", "mixValue" to "33.3",
+        )) xml = KppXml.set(xml, "Tangent/$key", value)
+        xml = KppSensors.writeJitter(xml, "h", .5, true)
+        val input = archive("Normal.zip", mapOf(mainPath to kpp(xml)))
+        val state = StudioState()
+        read(input).prepare().commit(assets, store, emptyList())(state)
+        val tip = state.stamps.items.single()
+        val normal = StampTangent(StampTangent.Source.Mix, 5, 1, 2, .6875f, .333f)
+        assertEquals(normal, tip.preset?.tangent)
+        assertEquals(StampColor.None, tip.preset?.variation?.color)
+        val reopened = StudioStamps()
+        val disk = DesktopStampStore(home).also { it.restore(reopened) }
+        assertEquals(tip.tipSettings(), reopened.items.single().tipSettings())
+        val exact = root.resolve("Normal.revquill")
+        DesktopStampBundle(DesktopBrushAssets(home), disk).write(exact, "Normal", reopened.items)
+        assertEquals(tip.tipSettings(), read(exact).prepare().batch.entries.single().tipSettings())
+        val contents = DesktopBrushArchive.read(exact).toMutableMap()
+        val manifest = ReverieBrushManifest.decode(contents.remove(ReverieBrushManifest.PATH)!!)
+        val record = manifest.getJSONObject(mainPath).getJSONObject("stamp")
+        assertEquals(8, record.getInt("version"))
+        assertTrue(record.getString("settings").startsWith(PortableStampRecord.TANGENT_PREFIX))
+        val fallback = read(archive("Converted.bundle", contents)).prepare().batch.entries.single()
+        assertEquals(normal, fallback.preset?.tangent)
+    }
+
+    @Test fun tangentDefaultsAreDistinctFromDamagedSettingsAndStalePixelBrushOptions() {
+        val xml = preset(auto, "tangentnormal")
+        val file = root.resolve("Normal.kpp")
+        file.writeBytes(kpp(xml))
+        assertEquals(StampTangent(), read(file).prepare().batch.entries.single().preset?.tangent)
+        for ((key, value) in listOf(
+            "directionType" to "4", "swizzleRed" to "1.2", "swizzleGreen" to "-1", "swizzleBlue" to "6",
+            "elevationSensitivity" to "NaN", "mixValue" to "101", "mixValue" to "invalid",
+        )) {
+            file.writeBytes(kpp(KppXml.set(xml, "Tangent/$key", value)))
+            error(FileError.DAMAGED) { read(file).prepare() }
+        }
+        file.writeBytes(kpp(KppXml.set(preset(auto), "Tangent/directionType", "1")))
+        assertNull(read(file).prepare().batch.entries.single().preset?.tangent)
+    }
+
     @Test fun legacyWetOptionsAndPressureSurviveReopenAndBothFormsOfKppExport() {
         var xml = preset(auto, "colorsmudge")
         for ((key, value) in mapOf(

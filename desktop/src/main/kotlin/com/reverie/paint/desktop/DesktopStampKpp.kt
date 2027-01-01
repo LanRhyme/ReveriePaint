@@ -9,6 +9,7 @@ import com.reverie.paint.document.kpp.KppSensors
 import com.reverie.paint.document.kpp.KppXml
 import com.reverie.paint.document.kpp.PngChunks
 import com.reverie.paint.model.DynamicOptionConfig
+import com.reverie.paint.model.PaintOpIds
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StampAxisChannel
 import com.reverie.paint.studio.StampChannel
@@ -69,7 +70,11 @@ internal fun stampKpp(
 
 private class StampKppXml(private val stamp: StudioStamp) {
     private val name = stamp.name
-    private val engine = if (stamp.preset?.smudge != null) "colorsmudge" else "paintbrush"
+    private val engine = when {
+        stamp.preset?.tangent != null -> PaintOpIds.TANGENT_NORMAL
+        stamp.preset?.smudge != null -> PaintOpIds.COLOR_SMUDGE
+        else -> PaintOpIds.PAINTBRUSH
+    }
     private val title = name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
     var xml = """<?xml version="1.0" encoding="UTF-8"?>
 <Preset name="$title" paintopid="$engine">
@@ -89,6 +94,7 @@ private class StampKppXml(private val stamp: StudioStamp) {
         val count = if (stamp.scatter > 0f) variation.scatterCount else 1
         val spacing = (stamp.spacing / count).coerceAtLeast(.01f)
         set("paintop", engine)
+        preset?.tangent?.writeKpp(::set)
         preset?.smudge?.let(::smudge)
         if (preset?.usesComposite == true) {
             set("CompositeOp", preset.composite.id)
