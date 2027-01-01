@@ -147,92 +147,11 @@ data class DynamicOptionConfig(
         return sb.toString()
     }
 
-    /**
-     * 对齐 Krita KisCubicCurve / KisCubicSpline 的自然三次样条插值评估
-     * 当只有 2 个控制点时，严格为纯线性插值 (直线)；当 >=3 个点时通过 Thomas 算法求解连续三次样条
-     */
-    fun evaluate(x: Float): Float {
-        val clampedX = x.coerceIn(0f, 1f)
-        if (points.isEmpty()) return clampedX
-        val sorted = points.sortedBy { it.x }
-        if (clampedX <= sorted.first().x) return sorted.first().y
-        if (clampedX >= sorted.last().x) return sorted.last().y
+    // A curve belongs to an immutable option. Reuse its coefficients for every editor or pen sample.
+    private val spline by lazy(LazyThreadSafetyMode.PUBLICATION) { BrushCurveSpline(points) }
 
-        val n = sorted.size - 1
-        // 2 个点时，严格按纯直线段线性计算，绝不加入人造平滑 / S 弯曲
-        if (n == 1) {
-            val p0 = sorted[0]
-            val p1 = sorted[1]
-            val dx = p1.x - p0.x
-            if (dx <= 0.0001f) return p0.y
-            val t = (clampedX - p0.x) / dx
-            return (p0.y + (p1.y - p0.y) * t).coerceIn(0f, 1f)
-        }
-
-        // >= 3 个点: 求解 Krita 自然三次样条 (自然边界条件 c[0]=0, c[n]=0)
-        val h = FloatArray(n)
-        val a = FloatArray(n + 1)
-        for (i in 0 until n) {
-            h[i] = maxOf(1e-5f, sorted[i + 1].x - sorted[i].x)
-            a[i] = sorted[i].y
-        }
-        a[n] = sorted[n].y
-
-        val triB = FloatArray(n - 1)
-        val triF = FloatArray(n - 1)
-        val triA = FloatArray(n - 1)
-
-        for (i in 0 until n - 1) {
-            triB[i] = 2f * (h[i] + h[i + 1])
-            triF[i] = 6f * ((a[i + 2] - a[i + 1]) / h[i + 1] - (a[i + 1] - a[i]) / h[i])
-        }
-        for (i in 1 until n - 1) {
-            triA[i] = h[i]
-        }
-
-        val size = n - 1
-        val cInner = FloatArray(size)
-        if (size == 1) {
-            cInner[0] = triF[0] / triB[0]
-        } else {
-            val alpha = FloatArray(size)
-            val beta = FloatArray(size)
-            alpha[1] = -triA[0] / triB[0]
-            beta[1] = triF[0] / triB[0]
-            for (i in 1 until size - 1) {
-                val denom = triA[i - 1] * alpha[i] + triB[i]
-                alpha[i + 1] = -triA[i] / denom
-                beta[i + 1] = (triF[i] - triA[i - 1] * beta[i]) / denom
-            }
-            val lastDenom = triB[size - 1] + triA[size - 1] * alpha[size - 1]
-            cInner[size - 1] = (triF[size - 1] - triA[size - 1] * beta[size - 1]) / lastDenom
-            for (i in size - 2 downTo 0) {
-                cInner[i] = alpha[i + 1] * cInner[i + 1] + beta[i + 1]
-            }
-        }
-
-        val c = FloatArray(n + 1)
-        for (i in 0 until size) {
-            c[i + 1] = cInner[i]
-        }
-
-        val d = FloatArray(n)
-        val b = FloatArray(n)
-        for (i in 0 until n) {
-            d[i] = (c[i + 1] - c[i]) / h[i]
-            b[i] = (a[i + 1] - a[i]) / h[i] - 0.5f * c[i] * h[i] - (1f / 6f) * d[i] * h[i] * h[i]
-        }
-
-        var seg = 0
-        while (seg < n - 1 && sorted[seg + 1].x < clampedX) {
-            seg++
-        }
-
-        val dx = clampedX - sorted[seg].x
-        val y = a[seg] + b[seg] * dx + 0.5f * c[seg] * dx * dx + (1f / 6f) * d[seg] * dx * dx * dx
-        return y.coerceIn(0f, 1f)
-    }
-
+    /** Natural cubic interpolation between points, constant beyond the endpoints. */
+    fun evaluate(x: Float): Float = spline.evaluate(x)
     companion object {
         fun defaultFor(optionKey: String): DynamicOptionConfig {
             val defSensor = when (optionKey.lowercase()) {
