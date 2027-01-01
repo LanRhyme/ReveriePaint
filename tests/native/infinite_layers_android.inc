@@ -32,10 +32,40 @@ static void checkGroupInsertion(ReverieCore *engine)
     std::puts("PASS expanded and collapsed group insertion, undo and stale group identity");
 }
 
+// A stamp is a snapshot of the document. Its position must not depend on selection or group depth.
+static void checkStampPlacement(ReverieCore *engine)
+{
+    for (bool infinite : {false, true}) {
+        assert(engine->newDocument(320, 240, infinite));
+        engine->setCurrentLayer(1);
+        assert(engine->addGroupLayer("outer") == 2);
+        assert(engine->addGroupLayer("inner") == 3);
+        assert(engine->addLayer("paint") == 4);
+        const quint64 paint = engine->layerId(4);
+        const quint64 outer = engine->layerId(2);
+        for (int selected : {2, 3, 4, 1}) {
+            engine->setCurrentLayer(selected);
+            const int stamp = engine->stampVisibleLayers();
+            assert(stamp == 5 && engine->currentLayerIndex() == stamp);
+            assert(engine->layerDepth(stamp) == 0 && !engine->layerIsGroup(stamp));
+            assert(engine->layerId(2) == outer && engine->layerId(4) == paint);
+            assert(engine->layerDepth(4) == 2);
+            const quint64 id = engine->layerId(stamp);
+            engine->undo();
+            assert(engine->layerCount() == 5 && engine->layerId(4) == paint);
+            engine->redo();
+            assert(engine->layerCount() == 6 && engine->layerId(5) == id && engine->layerDepth(5) == 0);
+            engine->undo();
+        }
+    }
+    std::puts("PASS top-level stamp above nested groups, children and lower layers, undo and redo");
+}
+
 // Sample the source islands rather than the document's original rectangle.
 static void checkInfiniteLayers(ReverieCore *engine)
 {
     checkGroupInsertion(engine);
+    checkStampPlacement(engine);
     constexpr int left = -4200, right = 4711;
     constexpr QRgb red = qRgb(255, 0, 0), blue = qRgb(0, 0, 255), white = qRgb(255, 255, 255);
     const auto reset = [&] {

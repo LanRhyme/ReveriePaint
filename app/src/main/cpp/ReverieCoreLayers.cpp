@@ -709,7 +709,7 @@ int ReverieCore::stampVisibleLayers()
 {
     CollabLayerEdit edit(*this);
     KisImageSP image = m_document;
-    if (!image) {
+    if (!image || !image->rootLayer()) {
         return -1;
     }
     KisPaintLayerSP nl = new KisPaintLayer(image, QStringLiteral("盖印可见图层"), 255, image->colorSpace());
@@ -733,17 +733,9 @@ int ReverieCore::stampVisibleLayers()
         nl->original()->setDirty(bounds);
     }
 
-    KisNodeSP above;
-    KisNodeSP parent;
-    currentInsertPosition(m_layers, m_currentLayer, above, parent, image);
-    if (!parent) {
-        parent = KisNodeSP(image->rootLayer());
-    }
-    if (m_collabActive && !m_collabSuppressEmit) {
-        collabAdjustProtectedInsertPosition(image, parent, above);
-    }
-    applyAutoClipIfBetweenClipped(nl, above);
-    pushUndoCommand(new KisImageLayerAddCommand(image, nl, parent, above));
+    // A document-wide stamp must stay above the whole tree, outside the selected group or clipping chain.
+    KisNodeSP root(image->rootLayer());
+    pushUndoCommand(new KisImageLayerAddCommand(image, nl, root, root->lastChild()));
     recompositeProjection();
     syncLayersFromImage();
     const int idx = indexOfNode(nl.data());
