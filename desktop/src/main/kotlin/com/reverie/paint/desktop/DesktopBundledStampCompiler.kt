@@ -43,7 +43,7 @@ internal object DesktopBundledStampCompiler {
                 zip.entry("paintoppresets/${file.name}", bytes)
                 zip.entry("stamps/${file.name}.rpt", stamp.record())
             } catch (failure: Exception) {
-                throw IllegalStateException("Cannot prepare pixel preset ${file.name}", failure)
+                throw IllegalStateException("Cannot prepare portable preset ${file.name}", failure)
             }
         }
         check(names.isNotEmpty())
@@ -57,7 +57,7 @@ internal object DesktopBundledStampCompiler {
         }
         zip.entry("portable-images.txt", paths.joinToString("\n").encodeToByteArray())
         zip.entry("portable-presets.txt", names.joinToString("\n").encodeToByteArray())
-        println("Prepared ${names.size} portable pixel presets with ${paths.size} shared brush assets")
+        println("Prepared ${names.size} portable presets with ${paths.size} shared brush assets")
     }
 
     private fun ZipOutputStream.entry(path: String, bytes: ByteArray) {

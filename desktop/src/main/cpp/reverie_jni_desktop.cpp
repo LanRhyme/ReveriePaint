@@ -417,16 +417,29 @@ bool validBuffer(JNIEnv *env, jarray array, int length)
 bool readStampCurves(JNIEnv *env, jfloatArray values, jsize length, DesktopRaster::StampPressure &out)
 {
     using Curves = DesktopRaster::StampCurves;
-    constexpr int maskLimit = 1 << Curves::Count;
-    constexpr jsize header = 19, count = Curves::Steps + 1;
-    if (length < header + count || length > header + Curves::Count * count || (length - header) % count)
-        return false;
+    constexpr int smudgeFlag = 1 << Curves::Count;
+    constexpr jsize base = 19, extra = 7, count = Curves::Steps + 1;
+    if (length < base || length > base + extra + Curves::Count * count) return false;
     jfloat mask;
-    env->GetFloatArrayRegion(values, header - 1, 1, &mask);
-    if (env->ExceptionCheck() || !(mask >= 1 && mask < maskLimit) || int(mask) != mask) return false;
+    env->GetFloatArrayRegion(values, base - 1, 1, &mask);
+    if (env->ExceptionCheck() || !(mask >= 1 && mask < 2 * smudgeFlag) || int(mask) != mask) return false;
+    const bool wet = mask >= smudgeFlag;
+    const jsize header = wet ? base + extra : base;
+    if (length < header || (length - header) % count) return false;
+    if (wet) {
+        if (out.composite == BlendMode::Erase) return false;
+        jfloat v[extra];
+        env->GetFloatArrayRegion(values, base, extra, v);
+        if (env->ExceptionCheck()) return false;
+        for (int i : {0, 4, 5, 6}) if (v[i] != 0 && v[i] != 1) return false;
+        out.smudge = {true, v[0] != 0, v[1], v[2], v[3], v[4] != 0, v[5] != 0, v[6] != 0};
+        if (!out.smudge.valid()) return false;
+        mask -= smudgeFlag;
+    } else if (mask >= (1 << Curves::SmudgeRate)) return false;
     const std::bitset<Curves::Count> active{static_cast<unsigned>(mask)};
     if (active.count() != size_t((length - header) / count) ||
         (active[Curves::Scatter] && !out.scatterPressure)) return false;
+    if (!active.any()) return true;
     return edit([&] {
         auto curves = std::make_shared<Curves>();
         jsize offset = header;

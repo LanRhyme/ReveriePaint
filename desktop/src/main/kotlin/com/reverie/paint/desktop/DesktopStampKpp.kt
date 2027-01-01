@@ -10,6 +10,7 @@ import com.reverie.paint.document.kpp.KppXml
 import com.reverie.paint.document.kpp.PngChunks
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StampChannel
+import com.reverie.paint.studio.StampSmudge
 import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamp
 import com.reverie.paint.studio.StudioStamps
@@ -17,7 +18,7 @@ import java.security.MessageDigest
 import java.util.HexFormat
 
 /**
- * The stamp manifest preserves the exact desktop brush. Android and Krita read this pixel preset
+ * The stamp manifest preserves the exact desktop brush. Android and Krita read this KPP preset
  * instead. Shape, aspect ratio and static flips are already baked into the main alpha mask.
  */
 internal fun stampKpp(
@@ -66,9 +67,10 @@ internal fun stampKpp(
 
 private class StampKppXml(private val stamp: StudioStamp) {
     private val name = stamp.name
+    private val engine = if (stamp.preset?.smudge != null) "colorsmudge" else "paintbrush"
     private val title = name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
     var xml = """<?xml version="1.0" encoding="UTF-8"?>
-<Preset name="$title" paintopid="paintbrush">
+<Preset name="$title" paintopid="$engine">
 </Preset>"""
         private set
 
@@ -84,7 +86,8 @@ private class StampKppXml(private val stamp: StudioStamp) {
         // Krita has no independent scatter count. Follow the Android ABR importer's density approximation.
         val count = if (stamp.scatter > 0f) variation.scatterCount else 1
         val spacing = (stamp.spacing / count).coerceAtLeast(.01f)
-        set("paintop", "paintbrush")
+        set("paintop", engine)
+        preset?.smudge?.let(::smudge)
         if (preset?.usesComposite == true) {
             set("CompositeOp", preset.composite.id)
             set("EraserMode", preset.eraser)
@@ -130,14 +133,31 @@ private class StampKppXml(private val stamp: StudioStamp) {
 
     private fun ramp(minimum: Float) = if (minimum == 0f) KppSensors.LINEAR else "0,$minimum;1,1;"
 
-    private fun option(id: String, value: Float, sensor: String?) {
-        xml = KppSensors.writeStrength(xml, id, value.toDouble(), sensor != null)
+    private fun option(id: String, value: Float, sensor: String?, checked: Boolean = sensor != null) {
+        xml = KppSensors.writeStrength(xml, id, value.toDouble(), checked)
         set("${id}UseCurve", sensor != null)
         if (sensor == null) return
         xml = KppSensors.writeSensor(xml, id, sensor)
         // Pressure and jitter are independent multipliers, each with its own curve.
         set("${id}UseSameCurve", false)
         set("${id}curveMode", 0)
+    }
+
+    private fun smudge(settings: StampSmudge) {
+        set("SmudgeRateMode", settings.mode)
+        set("SmudgeRateSmearAlpha", settings.smearAlpha)
+        set("SmudgeRateUseNewEngine", settings.useNewEngine)
+        set("MergedPaint", settings.overlayMode)
+        set("SmudgeRadiusVersion", 2)
+        fun strength(channel: StampChannel, value: Float) {
+            val sensor = pressureCurve(channel)?.let { KppSensors.single("pressure", it) }
+            // An unchecked SmudgeRate means full transport. Keep a checked zero explicit.
+            val checked = channel == StampChannel.SmudgeRate || value > 0f || sensor != null
+            option(channel.name, value, sensor, checked)
+        }
+        strength(StampChannel.SmudgeRate, settings.length)
+        strength(StampChannel.ColorRate, settings.colorRate)
+        strength(StampChannel.SmudgeRadius, settings.radius)
     }
 
     private fun pressureCurve(channel: StampChannel): String? {

@@ -316,7 +316,7 @@ DirtyRect DesktopRaster::stampImpression(const Stamp &tip, std::vector<uint8_t> 
     const auto *pipe = tip.animated ? (&field == &m_coverage ? &m_surface->primary : &m_surface->mask) : nullptr;
     const auto sampler = tip.sampler(pipe, index, pressure);
     const auto cap = buildUp ? flow.limit : pressureTexture ? 255 : int(sampler.maximum * opacity + .5f);
-    if (!cap) return {};
+    if (!cap && !m_wetStamp) return {};
     const auto axis = tip.axis(branch, index, variation);
     // Preserve the two original float roundings for existing brushes and the secondary tip.
     if (!response.varied()) { x = float(x); y = float(y); }
@@ -339,6 +339,10 @@ DirtyRect DesktopRaster::stampImpression(const Stamp &tip, std::vector<uint8_t> 
             y += dy;
         }
         if (!response.varied()) { x = float(x); y = float(y); }
+    }
+    if (m_wetStamp) {
+        return wetImpression(tip, axis, sampler, variation, branch, index, x, y, pressure,
+                             colors ? colors->ink(color) : m_color);
     }
     const float inverse = 1.f / zoom, inverseY = 1.f / zoomY;
     const float padX = axis.halfWidth * zoom + 1, padY = axis.halfHeight * zoom + 1;
@@ -397,10 +401,12 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
 {
     if (!response.valid()) return false;
     erase |= response.composite == BlendMode::Erase;
+    const bool wet = response.smudge.enabled && !erase;
+    if (wet && (m_freehand.image || (m_surface && !m_surface->mask.empty()))) return false;
     const auto *pipe = m_surface && !m_surface->primary.empty() ? &m_surface->primary : nullptr;
     if (pipe && (pipe->width != width || pipe->height != height)) return false;
     std::shared_ptr<const Raster> blank;
-    if (!prepareStrokeTarget(blank, !erase && count == 0) || (erase && alphaLocked()) ||
+    if (!prepareStrokeTarget(blank, !wet && !erase && count == 0) || (erase && alphaLocked()) ||
         !mask || width < 1 || width > MaxStampSide ||
         height < 1 || height > MaxStampSide || !(x >= 0 && x < m_current.width && y >= 0 && y < m_current.height) ||
         !(pressure >= 0 && pressure <= 1 && size >= .5f && size <= 1024.f &&
@@ -414,7 +420,9 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
     const bool randomPipe = pipe && pipe->mode == TipPipe::Random;
     const bool advance = (scatter || response.jittered() || response.color.jitter() || randomPipe) && !m_freehand.image;
     const auto seed = advance ? mixBits(tip.seed + 0x9e3779b97f4a7c15ULL) : tip.seed;
-    if (!tip.colors.prepare(response.color, size_t(m_current.width) * m_current.height, color, seed)) return false;
+    const size_t pixels = wet ? 0 : size_t(m_current.width) * m_current.height;
+    if (!tip.colors.prepare(response.color, pixels, color, seed)) return false;
+    if (wet && !beginWetStamp(response.smudge, blank ? *blank : strokeBase(), color >> 24)) return false;
     setStrokeBlank(std::move(blank));
     m_copyCount = used;
     m_brush = StampBrush;
@@ -439,7 +447,7 @@ void DesktopRaster::startStamp(Stamp &tip, std::vector<uint8_t> &field, float an
     const auto area = editBounds();
     // Identical full-flow marks combine by maximum. Repeating them can cost 16 full scans
     // without changing a pixel. Low flow and any per-impression randomness still need every mark.
-    const bool identical = !tip.animated && !scatter && !tip.response.jittered() &&
+    const bool identical = !m_wetStamp && !tip.animated && !scatter && !tip.response.jittered() &&
                            m_brushFlow == 1 && tip.response.flowMinimum == 1 && !tip.response.hasCurve(StampCurves::Flow);
     tip.impressions = identical ? 1 : tip.response.scatterCount;
     if (tip.response.varied() && m_brushFlow) {

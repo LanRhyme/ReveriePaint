@@ -49,6 +49,24 @@ data class StampVariation(
     }
 }
 
+/** The two Krita color-smudge modes sample the previous footprint or a single averaged color. */
+data class StampSmudge(
+    val mode: Int = SMEARING,
+    val length: Float = 1f,
+    val colorRate: Float = 0f,
+    val radius: Float = 0f,
+    val smearAlpha: Boolean = true,
+    val overlayMode: Boolean = false,
+    val useNewEngine: Boolean = false,
+) {
+    val valid get() = mode in SMEARING..DULLING && length in 0f..1f && colorRate in 0f..1f && radius in 0f..3f
+
+    companion object {
+        const val SMEARING = 0
+        const val DULLING = 1
+    }
+}
+
 /** Defaults from an imported brush. Without a curve, a minimum of one disables pressure on that channel. */
 data class StampPreset(
     val diameter: Float,
@@ -67,12 +85,14 @@ data class StampPreset(
     val curves: Map<StampChannel, DynamicOptionConfig> = emptyMap(),
     /** Standard .revquill controls live outside the KPP, even for exact desktop records. */
     val input: BrushCopyInput = DefaultStampInput,
+    val smudge: StampSmudge? = null,
 ) {
     val usesComposite get() = eraser || composite != LayerBlend.Normal
 
     val valid: Boolean get() = diameter in BrushSizeLimits.DIAMETERS && opacity in 0f..1f && flow in 0f..1f &&
         sizeMinimum in 0f..1f && opacityMinimum in 0f..1f && flowMinimum in 0f..1f && variation.valid &&
-        surface?.valid != false && composite != LayerBlend.Erase && validPressureCurves() && input.validStampInput()
+        surface?.valid != false && composite != LayerBlend.Erase && validPressureCurves() && input.validStampInput() &&
+        (smudge == null || smudge.valid && surface?.masking != true)
 }
 
 /** The host owns the full mask. The small preview is an unrotated coverage map in the alpha channel. */

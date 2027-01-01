@@ -11,6 +11,25 @@ class StudioStampCurvesTest {
     private val points = listOf(CurvePoint(.1f, 1f), CurvePoint(.4f, .2f), CurvePoint(.8f, .75f))
     private val size = DynamicOptionConfig("Size", enabled = true, points = points)
 
+    @Test fun wetChannelsKeepTheirWholeRampAndRequireAColorSmudgeBrush() {
+        val wet = base.copy(smudge = StampSmudge())
+        for (channel in StampChannel.entries.filter { it.smudgeOnly }) {
+            val active = wet.pressureOption(channel).copy(enabled = true)
+            assertEquals(base, base.withPressureCurve(channel, active))
+            val next = wet.withPressureCurve(channel, active)
+            assertTrue(next.valid)
+            assertEquals(active, next.curves[channel])
+            assertEquals(wet, next.withPressureCurve(channel, active.copy(enabled = false)))
+            assertEquals(.25f, next.withPressureMinimum(channel, .25f).pressureMinimum(channel))
+            assertFalse(next.copy(smudge = null).valid)
+            assertFalse(next.copy(surface = RasterSurface(masking = true)).valid)
+        }
+        for (bad in listOf(
+            StampSmudge(mode = 2), StampSmudge(length = Float.NaN), StampSmudge(radius = 3.01f),
+            StampSmudge(colorRate = -.1f),
+        )) assertFalse(wet.copy(smudge = bad).valid)
+    }
+
     @Test fun straightSlopesNeedNoExtraSettingsAndRemainEditable() {
         for (channel in StampChannel.entries) {
             val simple = base.pressureOption(channel)

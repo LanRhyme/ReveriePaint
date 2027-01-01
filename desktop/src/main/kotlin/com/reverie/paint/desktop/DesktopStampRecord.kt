@@ -10,6 +10,7 @@ import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
+import com.reverie.paint.studio.StampSmudge
 import com.reverie.paint.studio.StampVariation
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -20,6 +21,7 @@ import org.json.JSONObject
 /** Select the oldest standalone settings format that can reproduce this preset. */
 internal val StampPreset?.settingsVersion: Int get() = when {
     this == null -> DesktopStampRecord.RPT6
+    smudge != null -> DesktopStampRecord.RPT11
     input != DefaultStampInput -> DesktopStampRecord.RPT10
     curves.isNotEmpty() -> DesktopStampRecord.RPT9
     usesComposite || diameter > 512f -> DesktopStampRecord.RPT8
@@ -38,6 +40,7 @@ internal object DesktopStampRecord {
     const val RPT8 = 0x52505408 // Brush composite ID and default eraser state in the editable settings.
     const val RPT9 = 0x52505409 // Named pressure curves with original control points.
     const val RPT10 = 0x5250540a // Local input controls. Brush packages use the shared manifest instead.
+    const val RPT11 = 0x5250540b // Color-smudge settings. Dry tips in the same library have no extra payload.
 
     fun readPipe(stream: DataInputStream, version: Int): String? {
         if (version < RPT7) return null
@@ -71,6 +74,7 @@ internal object DesktopStampRecord {
             version >= RPT8 && stream.flag(),
             if (version >= RPT9) stream.curves() else emptyMap(),
             if (version >= RPT10) stream.inputProfile() else DefaultStampInput,
+            if (version >= RPT11 && stream.flag()) stream.smudge() else null,
         ) else null
         return DesktopTipSettings(name, spacing, angle, scatter, bothAxes, preset)
     }
@@ -101,8 +105,25 @@ internal object DesktopStampRecord {
                 if (version >= RPT10) {
                     data.writeUTF(if (it.input == DefaultStampInput) "" else it.input.toBrushJson().toString())
                 } else check(it.input == DefaultStampInput)
+                if (version >= RPT11) data.smudge(it.smudge) else check(it.smudge == null)
             }
         }
+    }
+
+    private fun DataInputStream.smudge() = StampSmudge(
+        readUnsignedByte(), readFloat(), readFloat(), readFloat(), flag(), flag(), flag(),
+    ).also { if (!it.valid) throw IOException("Invalid color smudge settings") }
+
+    private fun DataOutputStream.smudge(wet: StampSmudge?) {
+        writeBoolean(wet != null)
+        if (wet == null) return
+        writeByte(wet.mode)
+        writeFloat(wet.length)
+        writeFloat(wet.colorRate)
+        writeFloat(wet.radius)
+        writeBoolean(wet.smearAlpha)
+        writeBoolean(wet.overlayMode)
+        writeBoolean(wet.useNewEngine)
     }
 
     private fun DataInputStream.inputProfile(): BrushCopyInput {

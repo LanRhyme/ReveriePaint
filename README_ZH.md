@@ -69,7 +69,7 @@ x64 桌面应用使用 Kotlin Multiplatform、Compose Multiplatform 和 RevoUI�
 ```
 
 - **绘画和压感**　支持分层绘画、选区、变换（`Ctrl+T`）、颜色调整（`Ctrl+M`）、辅助线和液化。Windows 可在「手写笔与按键」设置中切换 Windows Ink、WinTab 并试笔。Linux 在 X11 下通过 XInput 2 接收压力。新建画布时会按尺寸和本机内存预算计算图层上限。
-- **笔刷**　便携版自带 Android 的像素笔刷，可为每支笔刷设置压感曲线、防抖和快捷滑块，支持搜索、收藏、复制和整组导出，不占用 64 个自定义笔尖名额。可导入 ABR 采样笔与计算圆笔，也可从 Android 的 `.revquill`、Krita 笔刷包或自带素材的 KPP 转换像素笔刷。支持搜索、勾选导入与批量移除。导出 `.revquill` 会保留桌面参数并附带 Android 可用的像素预设。其他笔刷引擎与复杂动态的[支持范围见桌面说明](docs/architecture/DESKTOP.md#在便携版与-android-之间交换笔刷)。
+- **笔刷**　便携版自带 Android 的像素笔刷、马克笔和颜色涂抹笔刷，可为每支笔刷设置压感曲线、防抖和快捷滑块，支持搜索、收藏、复制和整组导出，不占用 64 个自定义笔尖名额。可导入 ABR 采样笔与计算圆笔，也可从 Android 的 `.revquill`、Krita 笔刷包或自带素材的 KPP 转换支持的笔刷。支持搜索、勾选导入与批量移除。导出 `.revquill` 会保留桌面参数并附带 Android 可用的预设。其他笔刷引擎与复杂动态的[支持范围见桌面说明](docs/architecture/DESKTOP.md#在便携版与-android-之间交换笔刷)。
 - **工程**　兼容的 `.revp` 和 OpenRaster 文件可保留可编辑图层、组、蒙版与图案填充。动画轨道和关键帧请保存为 `.revp`。可导出分层 RGB8 PSD 副本、GIF、PNG 序列或 MP4 视频。不同编辑器对扩展字段和笔刷引擎的支持有差异，跨端编辑时建议保留原件。
 
 详见[桌面端使用与构建](docs/architecture/DESKTOP.md)，包括格式限制、内置 JRE 的便携包、Linux 应用菜单入口与交叉编译方法。无限画布仍需使用 Android 版。

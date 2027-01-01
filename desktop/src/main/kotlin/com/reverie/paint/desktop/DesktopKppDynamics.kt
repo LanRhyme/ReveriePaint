@@ -15,6 +15,7 @@ import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
+import com.reverie.paint.studio.StampSmudge
 import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamps
 import com.reverie.paint.studio.withPressureCurve
@@ -48,7 +49,12 @@ private class KppResponse(xml: String, channel: String) {
         valid(curve.length <= 8192)
         val raw = CurveValue.points(curve)
         valid(raw.size in 2..StampChannel.MAX_POINTS)
-        val points = raw.map { (x, y) -> CurvePoint(x.unit(), y.unit()) }.sortedBy { it.x }
+        val points = raw.map { (x, y) ->
+            // Smudge_block_tilt reaches full opacity at 3.69583e-276. Preserve the step at zero
+            // even on targets that flush subnormal floats. Actual duplicate knots still fail.
+            val position = x.unit()
+            CurvePoint(if (x > 0.0) position.coerceAtLeast(java.lang.Float.MIN_NORMAL) else position, y.unit())
+        }.sortedBy { it.x }
         valid((1 until points.size).all { points[it - 1].x < points[it].x })
         val option = DynamicOptionConfig(channel.name, enabled = true, points = points)
         return preset.withPressureCurve(channel, option)
@@ -112,12 +118,22 @@ internal fun DesktopKppPreset.stamp(
         variation, p.surface(pattern, maskTip, patternReduction),
         composite = stampComposite(p.compositeOp),
         eraser = p.eraserMode || p.compositeOp == "erase",
+        smudge = if (p.paintOpId == "colorsmudge") StampSmudge(
+            mode = p.smudgeMode, length = p.smudgeLength.unit(), colorRate = p.colorRate.unit(),
+            radius = p.smudgeRadius.value(0.0, 3.0), smearAlpha = p.smudgeSmearAlpha,
+            overlayMode = p.smudgeOverlayMode, useNewEngine = p.smudgeUseNewEngine,
+        ) else null,
     )
     preset = size.applyTo(preset, StampChannel.Size)
     preset = opacity.applyTo(preset, StampChannel.Opacity)
     preset = flow.applyTo(preset, StampChannel.Flow)
     preset = ratio.applyTo(preset, StampChannel.Ratio)
     preset = scatter.applyTo(preset, StampChannel.Scatter)
+    if (preset.smudge != null) {
+        for (channel in StampChannel.entries) {
+            if (channel.smudgeOnly) preset = KppResponse(xml, channel.name).applyTo(preset, channel)
+        }
+    }
     valid(preset.valid && step.isFinite())
     return StampSource(
         tip.copy(
@@ -141,7 +157,8 @@ private fun BrushParams.surface(
     textureMinimum = if (textureStrengthPressureMin >= 0) textureStrengthPressureMin.unit() else -1f,
     textureMode = brushTextureModeCode(textureMode),
     textureSoft = textureSoft,
-    masking = maskingEnabled,
+    // Krita's color-smudge engine ignores Dual Brush even if a previous engine left the option on.
+    masking = maskingEnabled && paintOpId != "colorsmudge",
     maskTip = mask,
     shape = maskingTipShape.coerceIn(0, 1),
     ratio = maskingSizeRatio.value(.1, 3.0),

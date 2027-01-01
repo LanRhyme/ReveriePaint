@@ -26,7 +26,7 @@ internal class KppReadBudget {
     }
 }
 
-/** Read only the settings of a pixel paintop. Never open referenced paths or load foreign paint engines. */
+/** Read supported brush parameters without opening referenced paths or loading foreign paint engines. */
 internal class DesktopKppPreset private constructor(
     private val payload: KppPayload,
     val xml: String,
@@ -80,7 +80,7 @@ internal class DesktopKppPreset private constructor(
                 valid(diameter.isFinite() && diameter > 0)
                 return DesktopKppPreset(payload, xml, null, automatic = true)
             }
-            if (engine != "paintbrush") return null
+            if (engine != "paintbrush" && engine != "colorsmudge") return null
             val type = KppXml.brushAttr(xml, "type")
             val auto = when (type) {
                 "auto_brush" -> true

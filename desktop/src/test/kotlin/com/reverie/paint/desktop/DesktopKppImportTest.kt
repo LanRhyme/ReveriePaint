@@ -140,6 +140,45 @@ class DesktopKppImportTest {
         assertEquals(selected.preset, stored.copy(input = DefaultStampInput).forStroke())
     }
 
+    @Test fun legacyWetOptionsAndPressureSurviveReopenAndBothFormsOfKppExport() {
+        var xml = preset(auto, "colorsmudge")
+        for ((key, value) in mapOf(
+            "SmudgeRateMode" to "1", "SmudgeRateSmearAlpha" to "false", "SmudgeRateUseNewEngine" to "true",
+            "MergedPaint" to "true", "SmudgeRateValue" to "0", "ColorRateValue" to "0.42",
+            "SmudgeRadiusValue" to "80",
+        )) xml = KppXml.set(xml, key, value)
+        val channels = StampChannel.entries.filter { it.smudgeOnly }
+        for (channel in channels) {
+            xml = KppXml.set(xml, "Pressure${channel.name}", "true")
+            xml = KppSensors.writeSensor(xml, channel.name, KppSensors.single("pressure", "0,1;0.43,0.25;1,0;"))
+        }
+        val file = archive("Wet.zip", mapOf(mainPath to kpp(xml)))
+        val state = StudioState()
+        read(file).prepare().commit(assets, store, emptyList())(state)
+        val tip = state.stamps.items.single()
+        val parsed = assertNotNull(tip.preset)
+        val expected = StampSmudge(StampSmudge.DULLING, 0f, .42f, .8f, false, true, true)
+        assertEquals(expected, parsed.smudge)
+        assertEquals(channels.toSet(), parsed.curves.keys)
+        for (channel in channels) assertEquals(.25f, parsed.curves.getValue(channel).points[1].y)
+
+        val reopened = StudioStamps()
+        val disk = DesktopStampStore(home).also { it.restore(reopened) }
+        assertEquals(tip.tipSettings(), reopened.items.single().tipSettings())
+        val exact = root.resolve("Wet.revquill")
+        DesktopStampBundle(DesktopBrushAssets(home), disk).write(exact, "Wet", reopened.items)
+        assertEquals(tip.tipSettings(), read(exact).prepare().batch.entries.single().tipSettings())
+        val contents = DesktopBrushArchive.read(exact).toMutableMap()
+        val manifest = ReverieBrushManifest.decode(contents.remove(ReverieBrushManifest.PATH)!!)
+        val record = manifest.getJSONObject(mainPath).getJSONObject("stamp")
+        assertEquals(5, record.getInt("version"))
+        assertTrue(record.getString("settings").startsWith(PortableStampRecord.SMUDGE_PREFIX))
+        val returned = archive("Converted.bundle", contents)
+        val fallback = assertNotNull(read(returned).prepare().batch.entries.single().preset)
+        assertEquals(expected, fallback.smudge)
+        assertEquals(parsed.curves, fallback.curves)
+    }
+
     @Test fun commonCurveReplacesSensorCurveAndMalformedOrExcessiveKnotsAbortImport() {
         val sensor = KppSensors.single("pressurein", "0,0.25;1,1;")
         val active = KppXml.set(KppSensors.writeSensor(preset(auto), "Size", sensor), "PressureSize", "true")
@@ -150,6 +189,9 @@ class DesktopKppImportTest {
         }
         val selected = load("1,0;0,1;0.25,0.875;")
         assertEquals(.875f, selected.curves.getValue(StampChannel.Size).evaluate(.25f))
+        val step = load("0,0;3.69583e-276,1;").curves.getValue(StampChannel.Size)
+        assertEquals(0f, step.evaluate(0f))
+        assertEquals(1f, step.evaluate(.00001f))
         val points = List(65) { "${it / 64f},0.5;" }
         val maximum = load(points.take(64).joinToString(""))
         assertEquals(64, maximum.curves.getValue(StampChannel.Size).points.size)
@@ -286,7 +328,7 @@ class DesktopKppImportTest {
         val bytes = kpp(preset(auto))
         val paths = List(70) { "paintoppresets/Leaf ($it).kpp" }
         val file = archive("Mixed.zip", buildMap {
-            put(mainPath, kpp(preset(auto, "colorsmudge")))
+            put(mainPath, kpp(preset(auto, "hairybrush")))
             put("Manual.myb", "{}".encodeToByteArray())
             for (path in paths) put(path, bytes)
             put("paintoppresets/Manual_prev.png", preview)

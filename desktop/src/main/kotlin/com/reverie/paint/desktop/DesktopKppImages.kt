@@ -72,8 +72,9 @@ internal class DesktopKppImages(
         }
 
         val main = if (preset.automatic) null else find("brushes", p.tipAsset) ?: fail(FileError.FEATURES)
-        val secondary = find("brushes", p.maskingTipAsset)
-        if (p.maskingEnabled && secondary == null) {
+        val allowsMask = p.paintOpId != "colorsmudge"
+        val secondary = if (allowsMask) find("brushes", p.maskingTipAsset) else null
+        if (allowsMask && p.maskingEnabled && secondary == null) {
             val definition = KppXml.get(preset.xml, KppXml.MASK_BRUSH_DEF) ?: fail(FileError.FEATURES)
             supported(KppXml.tagAttr(definition, "Brush", "type") == "auto_brush")
         }

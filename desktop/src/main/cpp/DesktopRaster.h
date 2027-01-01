@@ -778,7 +778,7 @@ public:
     // One immutable set per curved stroke. Linear presets continue to use the scalar minima alone.
     // The order and resolution form part of stampVariationPacket's private wire format.
     struct StampCurves {
-        enum Channel { Size, Opacity, Flow, Ratio, Scatter, Count };
+        enum Channel { Size, Opacity, Flow, Ratio, Scatter, SmudgeRate, ColorRate, SmudgeRadius, Count };
         static constexpr int Steps = 1024;
         std::array<std::vector<float>, Count> tables;
 
@@ -790,6 +790,15 @@ public:
             return values[low] + (values[low + 1] - values[low]) * (pos - low);
         }
     };
+    struct StampSmudge {
+        bool enabled = false, dulling = false;
+        float length = 1, colorRate = 0, radius = 0;
+        bool smearAlpha = true, overlay = false, modern = false;
+        bool valid() const
+        {
+            return length >= 0 && length <= 1 && colorRate >= 0 && colorRate <= 1 && radius >= 0 && radius <= 3;
+        }
+    };
     struct StampPressure {
         float sizeMinimum, opacityMinimum, flowMinimum;
         float roundnessMinimum = 1, sizeJitter = 0, angleJitter = 0, roundnessJitter = 0;
@@ -799,6 +808,7 @@ public:
         StampColor color{};
         BlendMode composite = BlendMode::Normal;
         std::shared_ptr<const StampCurves> curves{};
+        StampSmudge smudge{};
         bool hasCurve(StampCurves::Channel channel) const
         {
             return curves && !curves->tables[channel].empty();
@@ -817,12 +827,13 @@ public:
         bool rotates() const { return followDirection || angleJitter; }
         bool varied() const
         {
-            return curves || roundnessMinimum != 1 || scatterCount != 1 || scatterPressure ||
+            return smudge.enabled || curves || roundnessMinimum != 1 || scatterCount != 1 || scatterPressure ||
                    followDirection || jittered();
         }
         bool valid() const
         {
-            if (!color.valid() || (composite != BlendMode::Normal && !supportsBlendMode(composite))) return false;
+            if (!smudge.valid() || !color.valid() ||
+                (composite != BlendMode::Normal && !supportsBlendMode(composite))) return false;
             if (!active()) return sizeMinimum == -1 && opacityMinimum == -1 && flowMinimum == -1 &&
                                   !varied() && !color.active() && composite == BlendMode::Normal;
             const auto unit = [](float v) { return v >= 0 && v <= 1; };
@@ -1092,6 +1103,12 @@ private:
     struct SmudgeState;
     bool beginSmudge();
     bool moveSmudge(const float *samples, int count);
+    struct WetStamp;
+    bool beginWetStamp(const StampSmudge &smudge, const Raster &source, unsigned opacity);
+    void preserveWetProjection(DirtyRect rect);
+    DirtyRect wetImpression(const Stamp &tip, const Stamp::Branch &axis, const Stamp::Sampler &sampler,
+                            const Stamp::Variation &variation, int branch, uint64_t index,
+                            double x, double y, float pressure, Pixel ink);
     struct LiquifyState;
     bool moveLiquify(const float *samples, int count, bool tap = false);
     const Layer *liquifyTarget(const Layer &layer) const;
@@ -1296,6 +1313,7 @@ private:
     std::vector<uint8_t> m_textureDepth; // Only for pressure-dependent lightness / gradient strokes.
     std::shared_ptr<LiquifyState> m_liquify;
     std::shared_ptr<SmudgeState> m_smudge;
+    std::shared_ptr<WetStamp> m_wetStamp;
     bool m_pigmentMixing = false;
     bool m_eraseTip = false;
     float m_brushFlow = 1;

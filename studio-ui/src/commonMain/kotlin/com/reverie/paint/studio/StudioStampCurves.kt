@@ -6,8 +6,9 @@ import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.DynamicOptionConfig
 
 /** Names match Krita option keys. The bit positions are shared only with the desktop stroke bridge. */
-enum class StampChannel(val bit: Int) {
-    Size(1), Opacity(2), Flow(4), Ratio(8), Scatter(16);
+enum class StampChannel(val bit: Int, val smudgeOnly: Boolean = false) {
+    Size(1), Opacity(2), Flow(4), Ratio(8), Scatter(16),
+    SmudgeRate(32, true), ColorRate(64, true), SmudgeRadius(128, true);
 
     companion object {
         const val MAX_POINTS = 64
@@ -20,6 +21,8 @@ internal fun StampPreset.pressureMinimum(channel: StampChannel) = when (channel)
     StampChannel.Flow -> flowMinimum
     StampChannel.Ratio -> variation.roundnessMinimum
     StampChannel.Scatter -> if (variation.scatterPressure) 0f else 1f
+    StampChannel.SmudgeRate, StampChannel.ColorRate, StampChannel.SmudgeRadius ->
+        curves[channel]?.takeIf { it.enabled }?.points?.first()?.y ?: 1f
 }
 
 private fun StampPreset.withFloor(channel: StampChannel, value: Float) = when (channel) {
@@ -28,6 +31,7 @@ private fun StampPreset.withFloor(channel: StampChannel, value: Float) = when (c
     StampChannel.Flow -> copy(flowMinimum = value)
     StampChannel.Ratio -> copy(variation = variation.copy(roundnessMinimum = value))
     StampChannel.Scatter -> copy(variation = variation.copy(scatterPressure = value < 1f))
+    StampChannel.SmudgeRate, StampChannel.ColorRate, StampChannel.SmudgeRadius -> this
 }
 
 private fun DynamicOptionConfig.supported(channel: StampChannel) =
@@ -41,7 +45,8 @@ private fun DynamicOptionConfig.floor(channel: StampChannel) = when {
 }
 
 internal fun StampPreset.validPressureCurves() = curves.all { (channel, option) ->
-    option.supported(channel) && option.floor(channel) == pressureMinimum(channel)
+    (!channel.smudgeOnly || smudge != null) && option.supported(channel) &&
+        option.floor(channel) == pressureMinimum(channel)
 }
 
 /** Legacy stamps use straight ramps. A disabled option starts with a useful linear curve when enabled. */
@@ -57,7 +62,7 @@ internal fun StampPreset.pressureOption(channel: StampChannel): DynamicOptionCon
 
 /** Use the old representation whenever it reproduces the whole option, including its disabled state. */
 fun StampPreset.withPressureCurve(channel: StampChannel, option: DynamicOptionConfig): StampPreset {
-    if (!option.supported(channel)) return this
+    if (!option.supported(channel) || channel.smudgeOnly && smudge == null) return this
     val edited = withFloor(channel, option.floor(channel))
     val simple = edited.copy(curves = curves - channel)
     if (simple.pressureOption(channel) == option) return simple
@@ -67,7 +72,8 @@ fun StampPreset.withPressureCurve(channel: StampChannel, option: DynamicOptionCo
 /** Keep the middle and right handles when adjusting the light-pressure slider. */
 internal fun StampPreset.withPressureMinimum(channel: StampChannel, value: Float): StampPreset {
     if (channel == StampChannel.Scatter || value !in 0f..1f) return this
-    val option = curves[channel] ?: return withFloor(channel, value)
+    val option = curves[channel]
+        ?: if (channel.smudgeOnly) pressureOption(channel) else return withFloor(channel, value)
     val points = if (value == 1f) option.points else {
         option.points.toMutableList().apply { this[0] = first().copy(y = value) }
     }

@@ -4,6 +4,7 @@ package com.reverie.paint.desktop
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.studio.RasterBrushSettings
 import com.reverie.paint.studio.StampPreset
+import com.reverie.paint.studio.StampSmudge
 import java.util.concurrent.Executors
 import kotlin.io.path.createTempDirectory
 import kotlin.test.*
@@ -42,6 +43,17 @@ class DesktopStampPreviewTest {
         assertTrue(Core.undo())
         assertNotNull(solid())
         assertTrue(Core.redo())
+    }
+
+    @Test fun aWetStripShowsTheActualDraggedPixelsInAdditionToTheTestStripes() {
+        assertTrue(Core.newDocument(48, 48, 0))
+        val base = StampPreset(20f, 1f, 1f, .3f, .1f, 1f)
+        fun sample(wet: StampSmudge) = assertNotNull(solid(packet = base.copy(smudge = wet).stampPacket()))
+        val unchanged = sample(StampSmudge(length = 0f))
+        val moved = sample(StampSmudge())
+        assertFalse(unchanged.contentEquals(moved))
+        assertContentEquals(moved, sample(StampSmudge(overlayMode = true)))
+        assertFalse(Core.info().canUndo)
     }
 
     @Test fun everyLibraryStripRendersWithoutMutatingTheScratchpadSelectionPixelsOrRedo() {

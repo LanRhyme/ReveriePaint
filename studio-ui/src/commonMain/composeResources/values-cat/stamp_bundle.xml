@@ -2,7 +2,7 @@
     <string name="stamp_bundle_title">自定义笔尖喵</string>
     <string name="stamp_bundle_import">叼进笔刷预设…</string>
     <string name="stamp_bundle_export">叼出 .revquill…</string>
-    <string name="stamp_bundle_unsupported">没找到能用的笔尖喵。试试桌面导出的 .revquill，或带齐笔尖和纹理的 KPP 像素预设吧</string>
+    <string name="stamp_bundle_unsupported">没找到能用的笔尖喵。试试桌面导出的 .revquill，或带齐笔尖和纹理的 KPP 预设吧</string>
     <string name="stamp_bundle_result">叼进了 %1$d 个自定义笔尖喵</string>
     <string name="stamp_bundle_missing">找不到主笔尖、关联的纸纹或副笔尖，没能导出喵</string>
     <string name="stamp_bundle_menu">叼进、叼出和整理笔尖喵</string>
@@ -16,7 +16,7 @@
     <string name="stamp_bundle_hint">笔尖自己的设置、纸纹和副笔尖一起打包，共用的工具设置留在这里喵</string>
     <string name="stamp_bundle_plain">只有笔尖参数</string>
     <string name="stamp_bundle_preset">带预设</string>
-    <string name="stamp_bundle_drop">要把 %1$d 份文件里的笔尖和素材叼进笔尖库喵？像素预设会近似转换哦</string>
+    <string name="stamp_bundle_drop">要把 %1$d 份文件里的笔尖和素材叼进笔尖库喵？KPP 预设会近似转换哦</string>
     <string name="stamp_bundle_pixel">KPP 近似转换</string>
-    <string name="stamp_bundle_conversion">叼进了 %1$d 个笔尖，其中 %2$d 个由像素预设近似转换，跳过了 %3$d 个喵。动态效果、纹理和多帧笔尖可能有差异哦</string>
+    <string name="stamp_bundle_conversion">叼进了 %1$d 个笔尖，其中 %2$d 个由 KPP 预设近似转换，跳过了 %3$d 个喵。动态效果、纹理和多帧笔尖可能有差异哦</string>
 </resources>

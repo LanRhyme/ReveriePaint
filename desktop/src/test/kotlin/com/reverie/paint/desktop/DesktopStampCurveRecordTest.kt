@@ -6,6 +6,7 @@ import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.model.PortableStampRecord
 import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampPreset
+import com.reverie.paint.studio.StampSmudge
 import com.reverie.paint.studio.withPressureCurve
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
@@ -33,6 +34,28 @@ class DesktopStampCurveRecordTest {
         assertEquals(bytes, result.encodeSettings())
         assertFailsWith<IOException> {
             decodeStampSettings("Ink", bytes.replaceFirst(PortableStampRecord.CURVE_PREFIX, "RPT8."))
+        }
+    }
+
+    @Test fun wetChannelsAreVersionedAndShareARecordWithLocalInput() {
+        val knots = List(64) { CurvePoint(it / 63f, it % 3 / 2f) }
+        var preset = flat.copy(smudge = StampSmudge(), input = flat.input.copy(streamline = .37f))
+        for (channel in StampChannel.entries.reversed()) {
+            val option = DynamicOptionConfig(channel.name, enabled = channel.ordinal % 2 == 0, points = knots)
+            preset = preset.withPressureCurve(channel, option)
+        }
+        assertEquals(StampChannel.entries.size, preset.curves.size)
+        val settings = record.copy(preset = preset)
+        val bytes = settings.encodeSettings()
+        assertTrue(bytes.length < PortableStampRecord.MAX_SETTING_CHARS)
+        assertTrue(bytes.startsWith(PortableStampRecord.SMUDGE_PREFIX))
+        assertEquals(settings, decodeStampSettings("Ink", bytes))
+        val body = Base64.decode(bytes.substringAfter('.'))
+        for (position in listOf(body.lastIndex, body.lastIndex - 2, body.lastIndex - 15)) {
+            val damaged = body.copyOf().apply { this[position] = 7 }
+            assertFailsWith<IOException> {
+                decodeStampSettings("Ink", PortableStampRecord.SMUDGE_PREFIX + Base64.encode(damaged))
+            }
         }
     }
 
@@ -65,6 +88,7 @@ class DesktopStampCurveRecordTest {
         reject(6) {}
         reject(2) { repeat(2) { channel("Size") } }
         reject(1) { channel("Unknown") }
+        reject(1) { channel("SmudgeRate") }
         reject(1) { channel("Size", first = .5f) }
         reject(1) { channel("Size", first = Float.NaN) }
         reject(1) { channel("Size", lastX = 0f) }

@@ -2,7 +2,7 @@
 #include "DesktopSelectionBlend.h"
 #include "DesktopBrushPreview.h"
 #include "DesktopRaster.h"
-#include "PigmentMix.h"
+#include "DesktopPigment.h"
 #include "PixelAlpha.h"
 
 #include <algorithm>
@@ -59,16 +59,8 @@ Pixel coatPigment(Pixel dst, Pixel src, unsigned alpha, float strength)
     const float base = float(dst >> 24) / 255.f;
     const float flow = coverage * strength;
     const float ratio = flow / (flow + base * (1.f - flow));
-    const auto unpack = [](Pixel color) {
-        return pigment::RgbVec{float((color >> 16) & 255), float((color >> 8) & 255),
-                               float(color & 255)} * (1.f / 255.f);
-    };
-    const auto x = unpack(dst);
-    const auto y = unpack(src);
-    const auto rgb = pigment::mix(x, y, ratio, pigment::bend(pigment::encode(x), pigment::encode(y)));
     const unsigned opacity = pigment::channel(base + coverage * (1.f - base));
-    return (opacity << 24) | (pigment::channel(rgb[0]) << 16) |
-           (pigment::channel(rgb[1]) << 8) | pigment::channel(rgb[2]);
+    return (opacity << 24) | pigmentRgb(dst, src, ratio);
 }
 } // namespace
 
@@ -88,8 +80,10 @@ void DesktopRaster::invalidateMask()
 void DesktopRaster::clearMask()
 {
     m_eraseTip = false;
-    if (m_brush == Smudge) {
+    if (m_brush == Smudge || m_wetStamp) {
         m_smudge.reset();
+        m_wetStamp.reset();
+        m_surface.reset();
         m_preview.reset();
         m_extent = {};
         return;
@@ -501,10 +495,15 @@ bool DesktopRaster::renderStampPreview(const SampledTip &stamp, const PresetSett
     const auto *p = path.points;
     DesktopRaster strip;
     if (!strip.create(BrushPreview::Width, BrushPreview::Height, 0, {}, {})) return false;
-    if (eraser) {
+    if (eraser || stamp.response.smudge.enabled) {
         constexpr int w = BrushPreview::Width, h = BrushPreview::Height;
         auto base = std::make_shared<Raster>(w, h);
-        for (int y = h / 4; y < 3 * h / 4; ++y) base->fillSpan(w / 20, w * 19 / 20, y, 0xaaffffffu);
+        for (int y = h / 4; y < 3 * h / 4; ++y) {
+            if (eraser) base->fillSpan(w / 20, w * 19 / 20, y, 0xaaffffffu);
+            else for (int x = w / 14; x < w * 9 / 10; x += w / 6) {
+                base->fillSpan(x, x + w / 16, y, 0xbfffffff);
+            }
+        }
         strip.m_current.layers.front().image = std::move(base);
     }
     auto draw = [&](float strength) {
@@ -656,7 +655,7 @@ bool DesktopRaster::stashFreehand()
 {
     if (targetsVector()) return false;
     if (m_freehand.image || m_selectionPreview || m_brush < 0 || m_brush == Liquify ||
-        m_brush == Smudge || m_brush == Eraser || m_eraseTip ||
+        m_brush == Smudge || m_wetStamp || m_brush == Eraser || m_eraseTip ||
         (m_brush == StampBrush && m_stamp->erase) || isShape(m_brush) || gradient() ||
         dirtyRectEmpty(m_extent)) return false;
     // Materialize before releasing the stroke. Allocation failure leaves it open for normal pen-up.
@@ -688,7 +687,8 @@ bool DesktopRaster::endStroke()
     // A vector stroke must commit its path, texture and projection in one history entry.
     if (m_brush < 0 || targetsVector()) return false;
     if (m_freehand.image &&
-        (m_brush == Liquify || m_brush == Smudge || !freehandTargetMatches() || dirtyRectEmpty(m_extent))) {
+        (m_brush == Liquify || m_brush == Smudge || m_wetStamp ||
+         !freehandTargetMatches() || dirtyRectEmpty(m_extent))) {
         return false;
     }
 #ifdef REVERIE_KRITA
@@ -703,7 +703,7 @@ bool DesktopRaster::endStroke()
         return true;
     }
 #endif
-    if (m_brush == Smudge) {
+    if (m_brush == Smudge || m_wetStamp) {
         if (!dirtyRectEmpty(m_extent) && !commitStrokeImage(m_preview, m_autoBlank.get(), m_extent)) return false;
     } else if (m_brush == Liquify) {
         commitLiquify();

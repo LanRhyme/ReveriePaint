@@ -46,6 +46,31 @@ class StudioStampDynamicsSceneTest {
         } != null
     }
 
+    @Test fun colorSmudgeSharesTheMainEngineControlsAndRevertingRestoresTheWetSettings() {
+        val wet = StampSmudge(length = .67f, colorRate = .52f, radius = .2f)
+        val mixer = stamp.copy(preset = preset.copy(smudge = wet))
+        state.stamps.restore(listOf(mixer, plain), mixer.id)
+        open(860).use { panel ->
+            panel.click(Res.string.brush_studio_tab_color)
+            panel.settleBrushTab()
+            assertTrue(panel.hasLabel(Res.string.brush_studio_smudge_mode))
+            assertFalse(panel.hasLabel(Res.string.brush_studio_paint_thickness))
+            panel.click(Res.string.brush_studio_smudge_mode_dulling)
+            panel.click(Res.string.brush_studio_smudge_overlay_mode)
+            panel.settleBrushTab()
+            panel.input("67%", "76")
+            assertEquals(wet.copy(mode = 1, overlayMode = true, length = .76f), state.stamps.current?.preset?.smudge)
+            panel.click(Res.string.brush_studio_tab_masking)
+            panel.settleBrushTab()
+            assertTrue(panel.hasLabel(Res.string.brush_studio_masking_smudge_hint))
+            panel.click(Res.string.brush_studio_revert_changes)
+            panel.settleDialog()
+            panel.click(Res.string.common_confirm)
+            panel.settleBrushTab()
+            assertEquals(mixer, state.stamps.current)
+        }
+    }
+
     @Test fun portableColorControlsResetOnlyColorAndWorkbenchRevertRestoresTheImportedMix() {
         state.stamps.restore(listOf(colorful, plain), colorful.id)
         open(860).use { panel ->

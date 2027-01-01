@@ -29,7 +29,7 @@ import org.json.JSONObject
 
 /**
  * Android can load the KPP and its referenced assets. The portable renderer prefers the lossless
- * stamp record and can approximate pixel presets without loading another brush engine.
+ * stamp record and can approximate supported KPP presets without loading another brush engine.
  */
 internal class DesktopStampBundle(private val assets: DesktopBrushAssets, private val store: DesktopStampStore) {
     fun write(
@@ -198,6 +198,7 @@ internal fun DesktopTipSettings.encodeSettings(): String {
     val version = preset.settingsVersion
     DataOutputStream(bytes).use { DesktopStampRecord.write(it, version, this) }
     val header = when (version) {
+        DesktopStampRecord.RPT11 -> PortableStampRecord.SMUDGE_PREFIX
         DesktopStampRecord.RPT10 -> LOCAL_INPUT_PREFIX
         DesktopStampRecord.RPT9 -> PortableStampRecord.CURVE_PREFIX
         DesktopStampRecord.RPT8 -> PortableStampRecord.EXTENDED_PREFIX
@@ -211,6 +212,7 @@ internal fun decodeStampSettings(name: String, encoded: String): DesktopTipSetti
     valid(name.none { it.isISOControl() })
     valid(encoded.length in 1..PortableStampRecord.MAX_SETTING_CHARS)
     val version = when {
+        encoded.startsWith(PortableStampRecord.SMUDGE_PREFIX) -> DesktopStampRecord.RPT11
         encoded.startsWith(LOCAL_INPUT_PREFIX) -> DesktopStampRecord.RPT10
         encoded.startsWith(PortableStampRecord.CURVE_PREFIX) -> DesktopStampRecord.RPT9
         encoded.startsWith(PortableStampRecord.EXTENDED_PREFIX) -> DesktopStampRecord.RPT8

@@ -93,6 +93,11 @@ uint32_t StampColorField::ink(size_t at) const
     return mixed(palette[samples[2 * at]], secondary, samples[2 * at + 1]);
 }
 
+uint32_t StampColorField::ink(Sample dab) const
+{
+    return mode == Mode::Both ? mixed(palette[dab.index], secondary, dab.amount) : palette[dab.index];
+}
+
 void StampColorField::release() noexcept
 {
     mode = Mode::Plain;

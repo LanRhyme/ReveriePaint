@@ -52,6 +52,7 @@ public:
         }
     }
     uint32_t ink(size_t at) const;
+    uint32_t ink(Sample dab) const;
 };
 
 } // namespace reverie::desktop

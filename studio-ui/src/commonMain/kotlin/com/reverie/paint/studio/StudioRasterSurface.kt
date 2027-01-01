@@ -114,6 +114,10 @@ internal fun StudioRasterSurface(state: StudioState, tab: StudioTab) {
             slider = slider, requirePattern = true,
         )
         StudioTab.MASKING -> {
+            if (tool == StudioTool.Brush && state.stamps.current?.preset?.smudge != null) {
+                PaintingMaskSmudgeHint()
+                return
+            }
             PaintingMaskSwitch(surface.masking, { edit { copy(masking = it) } })
             if (surface.masking) {
                 StudioMaskTip(

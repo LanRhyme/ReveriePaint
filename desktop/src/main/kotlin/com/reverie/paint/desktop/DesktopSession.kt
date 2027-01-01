@@ -2553,7 +2553,10 @@ internal class DesktopSession(
         val guide = state.guides.resolve(doc.width, doc.height)
         // A path has one centerline. Never bake mirrored copies into an unrelated editable line,
         // or serialize a Krita dab stream which the portable backend cannot replay independently.
-        if (vector?.drawing == true && (preset != null || guide.symmetryTransforms(doc.width, doc.height) != null)) {
+        val wet = stamp?.preset?.smudge != null && strokeTool != StudioTool.Eraser
+        if (vector?.drawing == true &&
+            (wet || preset != null || guide.symmetryTransforms(doc.width, doc.height) != null)
+        ) {
             state.actions.vectorInkFailed()
             return
         }
@@ -2576,7 +2579,8 @@ internal class DesktopSession(
         }
         if (freehand) state.panelEvasion.begin(x, y, initialPressure, density, size, preset, guide)
         val settings = state.quickShapeOptions
-        if (vector == null && strokeTool == StudioTool.Brush && settings.enabled && (clock?.intervalMs ?: 0) <= 0 &&
+        if (vector == null && !wet && strokeTool == StudioTool.Brush && settings.enabled &&
+            (clock?.intervalMs ?: 0) <= 0 &&
             (stamp != null || preset != null || state.tip != BrushTip.Spray) &&
             QuickShapeAssistPolicy.isQuickShapeAllowed(guide)
         ) {

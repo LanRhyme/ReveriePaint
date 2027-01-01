@@ -324,6 +324,7 @@ void DesktopRaster::clearDocument()
     m_eraseTip = false;
     m_liquify.reset();
     m_smudge.reset();
+    m_wetStamp.reset();
     m_stamp.reset();
     m_surface.reset();
     m_maskTip.reset();
@@ -1126,6 +1127,7 @@ void DesktopRaster::refresh(const Document &source, const FrameView &view)
         !(pending.count == 1 && pending.rects[0].w == doc.width && pending.rects[0].h == doc.height);
     if (!sparse && !m_traceDamage.empty()) appendOrCoalesce(pending, expand(m_traceDamage.bounds, margin));
     const auto refreshRect = [&](const DirtyRect &rect) {
+        if (m_wetStamp) preserveWetProjection(rect);
         int bandEnd = rect.y;
         appendOrCoalesce(m_damage, rect);
 #ifdef REVERIE_KRITA

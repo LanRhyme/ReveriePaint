@@ -34,8 +34,8 @@ fun PaintingSmudgeControls(
     smudgeLength: BrushValue<Double>,
     colorRate: BrushValue<Double>,
     smudgeRadius: BrushValue<Double>,
-    paintThickness: BrushValue<Double>,
-    paintThicknessMode: BrushValue<Int>,
+    paintThickness: BrushValue<Double>? = null,
+    paintThicknessMode: BrushValue<Int>? = null,
     slider: BrushValueSlider,
     curve: @Composable (String, String) -> Unit,
 ) {
@@ -86,6 +86,8 @@ fun PaintingSmudgeControls(
         slider(stringResource(Res.string.brush_studio_smudge_radius), smudgeRadius, 0.0, radiusMax, "%")
         curve("SmudgeRadius", stringResource(Res.string.brush_studio_dyn_smudge_radius))
 
+        // Lightness-map tips expose thickness. A portable alpha mask has no height channel.
+        if (paintThickness == null || paintThicknessMode == null) return@Column
         StudioInnerDivider()
 
         slider(stringResource(Res.string.brush_studio_paint_thickness), paintThickness, 0.0, 1.0, "%")

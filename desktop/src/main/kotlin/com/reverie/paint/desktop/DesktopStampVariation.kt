@@ -6,23 +6,29 @@ import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
+import com.reverie.paint.studio.StampSmudge
 import com.reverie.paint.studio.StampVariation
 
 private const val CURVE_STEPS = 1024
 private const val CURVE_HEADER = 19
+private const val SMUDGE_HEADER = CURVE_HEADER + 7
+private const val SMUDGE_FLAG = 256
 
 internal fun StampPreset.stampPacket(secondary: Int = -1, erase: Boolean = eraser) =
-    variation.stampVariationPacket(secondary, if (erase) LayerBlend.Erase else composite, curves)
+    variation.stampVariationPacket(secondary, if (erase) LayerBlend.Erase else composite, curves, smudge)
 
 /** A single packet per stroke. Keep the order synchronized with readStampVariation in the desktop bridge. */
 internal fun StampVariation.stampVariationPacket(
     secondary: Int = -1, composite: LayerBlend = LayerBlend.Normal,
     curves: Map<StampChannel, DynamicOptionConfig> = emptyMap(),
+    smudge: StampSmudge? = null,
 ): FloatArray? {
     fun flag(value: Boolean) = if (value) 1f else 0f
-    val active = curves.count { it.value.enabled }
+    val wet = smudge?.takeUnless { composite == LayerBlend.Erase }
+    val header = if (wet != null) SMUDGE_HEADER else CURVE_HEADER
+    val active = curves.count { it.value.enabled && (wet != null || !it.key.smudgeOnly) }
     val length = when {
-        active > 0 -> CURVE_HEADER + active * (CURVE_STEPS + 1)
+        wet != null || active > 0 -> header + active * (CURVE_STEPS + 1)
         composite != LayerBlend.Normal -> 18
         color != StampColor.None -> 17
         this != StampVariation.None -> 11
@@ -50,13 +56,22 @@ internal fun StampVariation.stampVariationPacket(
         packet[16] = (secondary and 0xffffff).toFloat()
     }
     if (packet.size >= 18) packet[17] = composite.ordinal.toFloat()
-    if (active > 0) {
+    if (wet != null) {
+        packet[19] = wet.mode.toFloat()
+        packet[20] = wet.length
+        packet[21] = wet.colorRate
+        packet[22] = wet.radius
+        packet[23] = flag(wet.smearAlpha)
+        packet[24] = flag(wet.overlayMode)
+        packet[25] = flag(wet.useNewEngine)
+    }
+    if (wet != null || active > 0) {
         // Sample the editor spline once at stroke start. Native dabs interpolate adjacent levels.
-        var mask = 0
-        var offset = CURVE_HEADER
+        var mask = if (wet != null) SMUDGE_FLAG else 0
+        var offset = header
         for (channel in StampChannel.entries) {
             val curve = curves[channel] ?: continue
-            if (!curve.enabled) continue
+            if (!curve.enabled || channel.smudgeOnly && wet == null) continue
             mask = mask or channel.bit
             for (level in 0..CURVE_STEPS) packet[offset++] = curve.evaluate(level.toFloat() / CURVE_STEPS)
         }
