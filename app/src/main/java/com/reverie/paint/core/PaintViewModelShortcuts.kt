@@ -625,6 +625,10 @@ internal fun panHoldSources(): Int = ViewHoldBits.pan
 
 /** 视图卸载 / 切后台 / 离开绘画页: 所有来源的保持态一并复位 (B2) */
 internal fun PaintViewModel.resetViewHolds() {
+    transformSession.frameState?.let { frame ->
+        frame.modifierKeys.clear()
+        if (frame.freeDrag != null) frame.cancelDrag()
+    }
     shortcutInput.drag.reset()
     syncShortcutDrag()
     volumeKeys.reset()
@@ -643,6 +647,16 @@ internal fun PaintViewModel.handleKeyEvent(event: KeyEvent): Boolean {
     // A modal mode may have opened after key-down. Always release existing captures.
     val native = event.nativeKeyEvent
     val code = native.keyCode
+    if (!isCanvasAdjustActive && currentToolId == Tool.TRANSFORM.id &&
+        !isTextInputActive && !isShortcutRecordingActive &&
+        (event.type == KeyEventType.KeyDown || event.type == KeyEventType.KeyUp) &&
+        transformSession.handleTransformKey(
+            code, event.type == KeyEventType.KeyDown, native.metaState, native.repeatCount > 0,
+        )
+    ) {
+        if (event.type == KeyEventType.KeyUp) releaseShortcutInput(native)
+        return true
+    }
     if (event.type == KeyEventType.KeyUp) {
         if (releaseShortcutInput(native)) return true
         shortcutInput.pluginKeys.remove(code)?.let { return endPluginHoldShortcut(it) }

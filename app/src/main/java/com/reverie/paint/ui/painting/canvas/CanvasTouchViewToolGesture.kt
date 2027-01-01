@@ -25,9 +25,7 @@ import com.reverie.paint.model.plugin.PluginManifest
 import com.reverie.paint.studio.PaintingTransformFrame
 import com.reverie.paint.studio.draggedTolerance
 import com.reverie.paint.studio.startsToleranceDrag
-import com.reverie.paint.studio.transformScaleFactors
 import com.reverie.paint.ui.theme.parseColor
-import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
 
@@ -349,9 +347,6 @@ internal fun CanvasTouchView.abortPluginStrokeIfNeeded() {
     val v = vm ?: return
     pluginStrokeAbort(v)
 }
-
-private fun clampTransformScale(v: Float): Float =
-    if (abs(v) < 0.02f) (if (v < 0f) -0.02f else 0.02f) else v
 
 private fun applySnappedTranslation(
     state: TransformState,
@@ -760,15 +755,7 @@ internal fun CanvasTouchView.handleToolDown(
                     v.startTransformPreview()
                 }
                 state.dragStart = docPos
-                state.startScaleX = state.scaleX
-                state.startScaleY = state.scaleY
-                state.startRotation = state.rotation
-                state.startTx = state.tx
-                state.startTy = state.ty
-                state.startQuadCorners = state.quadCorners.toList()
-                state.startMeshPoints = state.meshPoints.toList()
-                state.startPuppetPins = state.puppetPins.toList()
-                state.startSelectedPuppetPin = state.selectedPuppetPin
+                state.captureGestureStart()
 
                 val handles = tfHandles(state)
                 val currentScale = canvasZoom * canvasFitScale
@@ -850,9 +837,21 @@ internal fun CanvasTouchView.handleToolDown(
                     }
                     state.handle = if (best in 0..15) best else 99
                 } else {
-                    state.handle = PaintingTransformFrame(
+                    val frame = PaintingTransformFrame(
                         handles.map { docToScreen(it) }, density, viewW.toFloat(), viewH.toFloat(),
-                    ).hit(screenPos)
+                        reference = docToScreen(state.pose.reference),
+                    )
+                    state.handle = frame.hit(screenPos)
+                    state.freeDrag = FreeTransformDrag(
+                        state,
+                        outside = state.handle == PaintingTransformFrame.MOVE && !frame.contains(screenPos),
+                        copyOnly = v.transformSession.copyOnly,
+                        docWidth = v.docWidth,
+                        docHeight = v.docHeight,
+                        threshold = 10f * density / maxOf(0.01f, currentScale),
+                        grid = v.drawingGuide.takeIf { it.mode == GuideMode.GRID_2D },
+                    )
+                    state.freeDrag?.update()
                 }
             }
         }
@@ -1748,44 +1747,7 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                             state.quadCorners = state.startQuadCorners.map { it + finalDelta }
                         }
                     }
-                    state.handle in PaintingTransformFrame.rotationHandles -> {
-                        val a1 = atan2(state.dragStart.y - c.y - state.startTy, state.dragStart.x - c.x - state.startTx)
-                        val a2 = atan2(imagePos.y - c.y - state.startTy, imagePos.x - c.x - state.startTx)
-                        val d = Math.toDegrees((a2 - a1).toDouble()).toFloat()
-                        val rawRot = state.startRotation + d
-                        state.rotation = if (snapActive) TransformSnap.snapRotationDeg(rawRot) else rawRot
-                    }
-                    state.handle in 0..7 -> {
-                        val center = c + Offset(state.startTx, state.startTy)
-                        val factors = transformScaleFactors(
-                            state.dragStart - center, imagePos - center, state.startRotation,
-                            state.handle, state.mode == TransformMode.STANDARD,
-                        )
-                        state.scaleX = clampTransformScale(state.startScaleX * factors.x)
-                        state.scaleY = clampTransformScale(state.startScaleY * factors.y)
-                    }
-                    state.handle == PaintingTransformFrame.MOVE -> {
-                        val rawDx = imagePos.x - state.dragStart.x
-                        val rawDy = imagePos.y - state.dragStart.y
-                        if (snapActive) {
-                            val res = applySnappedTranslation(
-                                state = state,
-                                originCenter = c,
-                                startTx = state.startTx,
-                                startTy = state.startTy,
-                                rawDx = rawDx,
-                                rawDy = rawDy,
-                                v = v,
-                                snapThresholdDoc = snapThresholdDoc,
-                                activeGridGuide = activeGridGuide,
-                            )
-                            state.tx = res.tx
-                            state.ty = res.ty
-                        } else {
-                            state.tx = state.startTx + rawDx
-                            state.ty = state.startTy + rawDy
-                        }
-                    }
+                    else -> state.freeDrag?.update(imagePos)
                 }
             }
         }
@@ -2245,8 +2207,7 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
                 }
             } else {
                 tfState?.pushGestureUndo()
-                tfState?.handle = -1
-                tfState?.puppetDragSubMode = 0
+                tfState?.finishDrag()
             }
         }
         Tool.PANEL -> {

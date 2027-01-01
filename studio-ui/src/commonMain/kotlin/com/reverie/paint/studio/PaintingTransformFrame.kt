@@ -9,10 +9,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
 
 /** Standard/free transform. All positions and hit distances are local screen pixels, including on mirrored canvases. */
 class PaintingTransformFrame(
@@ -22,23 +18,37 @@ class PaintingTransformFrame(
     viewportHeight: Float,
     activeHandle: Int = -1,
     private val knobDistance: Float = 38f * density,
+    val reference: Offset? = null,
 ) {
     companion object {
-        const val MOVE = 8
-        private const val ROTATE = 9
+        const val MOVE = TransformHandle.MOVE
+        private const val ROTATE = TransformHandle.ROTATE
         // Slots 0..3 sit outside their edge. Slots 4..7 face inward for frames filling the viewport.
-        val rotationHandles = ROTATE..(ROTATE + 7)
+        val rotationHandles = TransformHandle.rotationHandles
         private val slotPreference = intArrayOf(0, 2, 1, 3, 4, 6, 5, 7)
     }
 
-    val center = (corners[0] + corners[2]) * 0.5f
+    val center = (corners[0] + corners[1] + corners[2] + corners[3]) * 0.25f
     private val width = (corners[1] - corners[0]).getDistance()
     private val height = (corners[3] - corners[0]).getDistance()
     private val shortSide = minOf(width, height)
     val cornerRadius = minOf(8f * density, shortSide * 0.22f)
     private val cornerHit = minOf(16f * density, shortSide * 0.3f)
 
-    private fun midpoint(edge: Int) = (corners[edge] + corners[(edge + 1) % 4]) * 0.5f
+    fun midpoint(edge: Int) = (corners[edge] + corners[(edge + 1) % 4]) * 0.5f
+
+    fun contains(point: Offset): Boolean {
+        var positive = false
+        var negative = false
+        for (i in 0..3) {
+            val edge = corners[(i + 1) % 4] - corners[i]
+            val r = point - corners[i]
+            val cross = edge.x * r.y - edge.y * r.x
+            if (cross > 0f) positive = true
+            if (cross < 0f) negative = true
+        }
+        return !(positive && negative)
+    }
 
     private fun knob(slot: Int): Offset {
         val anchor = midpoint(slot % 4)
@@ -72,6 +82,9 @@ class PaintingTransformFrame(
         for (i in 0..3) {
             if ((point - corners[i]).getDistance() <= cornerHit) return i
         }
+        if (reference != null && shortSide >= 24f * density &&
+            (point - reference).getDistance() <= minOf(11f * density, shortSide * .13f)
+        ) return TransformHandle.PIVOT
         // Limit each edge by the distance to its opposite, leaving the middle of thin selections movable.
         var best = MOVE
         var nearest = Float.POSITIVE_INFINITY
@@ -100,34 +113,6 @@ private fun distanceToSegment(p: Offset, a: Offset, b: Offset): Float {
     return kotlin.math.hypot(p.x - projX, p.y - projY)
 }
 
-/** Ratio along each local axis. Corners follow the larger relative change in standard mode.
- * Edges stretch only their own axis, even when the frame is mirrored or rotated.
- * Coordinates are in document pixels relative to the translated pivot. */
-fun transformScaleFactors(
-    start: Offset,
-    current: Offset,
-    rotation: Float,
-    handle: Int,
-    lockCorners: Boolean,
-): Offset {
-    val radians = rotation.toDouble() * (PI / 180.0)
-    val cosR = cos(radians).toFloat()
-    val sinR = sin(radians).toFloat()
-    val x = start.x * cosR + start.y * sinR
-    val y = start.y * cosR - start.x * sinR
-    val kx = if (abs(x) > 1f) (current.x * cosR + current.y * sinR) / x else 1f
-    val ky = if (abs(y) > 1f) (current.y * cosR - current.x * sinR) / y else 1f
-    return when (handle) {
-        4, 6 -> Offset(1f, ky)
-        5, 7 -> Offset(kx, 1f)
-        in 0..3 -> if (lockCorners) {
-            val k = if (abs(kx - 1f) > abs(ky - 1f)) kx else ky
-            Offset(k, k)
-        } else Offset(kx, ky)
-        else -> Offset(1f, 1f)
-    }
-}
-
 /** Screen-space controls keep the same size and hit position at every zoom level. */
 fun DrawScope.drawPaintingTransformControls(
     frame: PaintingTransformFrame,
@@ -140,11 +125,17 @@ fun DrawScope.drawPaintingTransformControls(
     val thick = 2.dp.toPx()
     val corners = frame.corners
 
+    val reference = frame.reference ?: frame.center
     val pivot = minOf(4.5.dp.toPx(), frame.cornerRadius)
+    if (frame.reference != null) {
+        drawCircle(shadow, pivot, reference, style = Stroke(thick))
+        val color = if (active == TransformHandle.PIVOT) accent else light
+        drawCircle(color, pivot, reference, style = Stroke(thin))
+    }
     for (i in 0..1) {
         val axis = if (i == 0) Offset(pivot, 0f) else Offset(0f, pivot)
-        drawLine(shadow, frame.center - axis, frame.center + axis, thick)
-        drawLine(accent, frame.center - axis, frame.center + axis, thin)
+        drawLine(shadow, reference - axis, reference + axis, thick)
+        drawLine(accent, reference - axis, reference + axis, thin)
     }
 
     val radius = frame.cornerRadius

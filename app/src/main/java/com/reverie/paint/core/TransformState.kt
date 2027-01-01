@@ -16,6 +16,9 @@ import com.reverie.paint.model.PuppetWarpGeometry
 import com.reverie.paint.model.TransformGestureSnapshot
 import com.reverie.paint.model.TransformHistory
 import com.reverie.paint.model.TransformMode
+import com.reverie.paint.model.TransformModifiers
+import com.reverie.paint.model.TransformShape
+import com.reverie.paint.studio.TransformOperation
 
 /**
  * Observable state of the transform tool's rubber band (document coords)
@@ -31,6 +34,14 @@ class TransformState {
     var rotation by mutableStateOf(0f)
     var tx by mutableStateOf(0f)
     var ty by mutableStateOf(0f)
+    internal var shape by mutableStateOf(TransformShape<Offset>())
+    private var startShape = shape
+    internal val modifierKeys = TransformModifiers()
+    internal var freeDrag: FreeTransformDrag? = null
+    internal var operation by mutableStateOf<TransformOperation?>(null)
+    internal var centered by mutableStateOf(false)
+    internal val hasFrame get() = mode == TransformMode.STANDARD || mode == TransformMode.FREE
+    internal val usesQuad get() = mode == TransformMode.PERSPECTIVE || (hasFrame && shape.corners != null)
 
     // 4 corners for Perspective mode: [0: TL, 1: TR, 2: BR, 3: BL]
     var quadCorners by mutableStateOf(listOf(Offset.Zero, Offset.Zero, Offset.Zero, Offset.Zero))
@@ -88,6 +99,11 @@ class TransformState {
     fun beginNudgeGesture() {
         if (nudgeGestureActive) return
         nudgeGestureActive = true
+        captureGestureStart()
+    }
+
+    internal fun captureGestureStart() {
+        startShape = shape
         startScaleX = scaleX
         startScaleY = scaleY
         startRotation = rotation
@@ -141,6 +157,7 @@ class TransformState {
                 meshPoints = meshPoints,
                 puppetPins = prevPins,
                 selectedPuppetPin = prevSelected,
+                shape = shape,
             ),
         )
     }
@@ -154,6 +171,24 @@ class TransformState {
         rotation = 0f
         tx = 0f
         ty = 0f
+        shape = TransformShape()
+        startShape = shape
+        resetModeControls()
+    }
+
+    internal fun switchMode(next: TransformMode) {
+        if (mode == next) return
+        cancelDrag()
+        val wasFrame = hasFrame
+        mode = next
+        // Standard and Free only differ in their aspect lock. Keep the same frame and undo history.
+        if (!wasFrame || !hasFrame) resetModeControls()
+    }
+
+    private fun resetModeControls() {
+        modifierKeys.clear()
+        finishDrag()
+        val b = bounds
         quadCorners = listOf(b.topLeft, b.topRight, b.bottomRight, b.bottomLeft)
         val mList = List(16) { idx ->
             val r = idx / 4
@@ -171,11 +206,8 @@ class TransformState {
         puppetPins = emptyList()
         selectedPuppetPin = -1
         puppetBuilding = false
-        puppetDragSubMode = 0
         puppetMeshVersion++
-        handle = -1
         nudgeGestureActive = false
-        clearSnapGuides()
         clearGestureUndo()
     }
 
@@ -190,6 +222,7 @@ class TransformState {
             rotation == startRotation &&
             tx == startTx &&
             ty == startTy &&
+            shape == startShape &&
             quadCorners == startQuadCorners &&
             meshPoints == startMeshPoints &&
             puppetPins == startPuppetPins
@@ -207,6 +240,7 @@ class TransformState {
                 meshPoints = startMeshPoints,
                 puppetPins = startPuppetPins,
                 selectedPuppetPin = startSelectedPuppetPin,
+                shape = startShape,
             ),
         )
         return true
@@ -222,6 +256,7 @@ class TransformState {
         rotation = snap.rotation
         tx = snap.tx
         ty = snap.ty
+        shape = snap.shape
         quadCorners = snap.quadCorners.toList()
         meshPoints = snap.meshPoints.toList()
         puppetPins = snap.puppetPins.toList()
@@ -244,6 +279,7 @@ class TransformState {
         rotation = startRotation
         tx = startTx
         ty = startTy
+        shape = startShape
         if (startQuadCorners.size == 4) {
             quadCorners = startQuadCorners.toList()
         }
@@ -254,33 +290,23 @@ class TransformState {
             puppetPins = startPuppetPins.toList()
             selectedPuppetPin = startSelectedPuppetPin
         }
+        finishDrag()
+        return true
+    }
+
+    internal fun finishDrag() {
+        freeDrag = null
+        operation = null
+        centered = false
         puppetDragSubMode = 0
         handle = -1
         clearSnapGuides()
-        return true
     }
 }
 
 // ---- Transform geometry helpers (relocated from the removed legacy
 // CanvasGestures.kt; used by CanvasOverlay handle drawing and
 // CanvasTouchView handle hit-testing) ----
-
-internal fun tfTransform(
-    tfState: TransformState,
-    p: Offset,
-): Offset {
-    val c = tfState.bounds.center
-    val dx = p.x - c.x
-    val dy = p.y - c.y
-    val sx = dx * tfState.scaleX
-    val sy = dy * tfState.scaleY
-    val rad = Math.toRadians(tfState.rotation.toDouble())
-    val cos = kotlin.math.cos(rad).toFloat()
-    val sin = kotlin.math.sin(rad).toFloat()
-    val rx = sx * cos - sy * sin
-    val ry = sx * sin + sy * cos
-    return Offset(rx + c.x + tfState.tx, ry + c.y + tfState.ty)
-}
 
 internal fun tfHandles(tfState: TransformState): List<Offset> {
     if (tfState.mode == TransformMode.PERSPECTIVE) {
@@ -292,7 +318,6 @@ internal fun tfHandles(tfState: TransformState): List<Offset> {
     if (tfState.mode == TransformMode.PUPPET) {
         return tfState.puppetPins.map { Offset(it.curX, it.curY) }
     }
-    val r = tfState.bounds
-    val corners = listOf(r.topLeft, r.topRight, r.bottomRight, r.bottomLeft)
-    return corners.map { tfTransform(tfState, it) }
+    val pose = tfState.pose
+    return pose.corners.map { pose.map(it) }
 }

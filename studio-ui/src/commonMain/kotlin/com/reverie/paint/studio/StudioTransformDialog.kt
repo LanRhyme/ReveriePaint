@@ -279,9 +279,9 @@ internal fun TransformPreview(
 internal fun Modifier.transformGestures(
     draft: TransformDraft, grid: DrawingGuideConfig?, enabled: Boolean, source: CanvasArea,
     width: Int, height: Int, viewport: StudioViewport? = null, wheelPercent: Int = 100,
-    puppetPreview: () -> StudioPuppetPreview? = { null },
+    puppetPreview: () -> StudioPuppetPreview? = { null }, input: StudioTransformInput? = null,
     onHandle: (Int) -> Unit,
-): Modifier = pointerInput(draft, grid, enabled, source, viewport, width, height, wheelPercent) {
+): Modifier = pointerInput(draft, grid, enabled, source, viewport, width, height, wheelPercent, input) {
     if (!enabled) return@pointerInput
     awaitPointerEventScope {
         while (true) {
@@ -331,25 +331,34 @@ internal fun Modifier.transformGestures(
             onHandle(pin?.index ?: frame.activeIndex(handle))
             var last = draft.value
             var released = false
+            val drag = input?.let { frame.beginFrameDrag(handle, start, grid, it.copyOnly) }
             try {
+                if (input != null && drag != null) input.begin(frame, drag, event.keyboardModifiers)
                 while (true) {
                     val next = awaitPointerEvent()
                     if (pin != null && next.changes.any { it.id != down.id && it.pressed }) break
                     val p = next.changes.firstOrNull { it.id == down.id } ?: break
-                    if (p.isConsumed || !p.position.isFinite || area != size || last != draft.value) break
+                    val expected = input?.published ?: last
+                    if (p.isConsumed || !p.position.isFinite || area != size || expected != draft.value) break
                     p.consume()
                     val snap = draft.snap || next.keyboardModifiers.isShiftPressed
-                    last = if (pin == null) frame.drag(handle, start, p.position, uniform, snap, grid)
-                    else initial.copy(puppet = pin.drag(frame.toDocument(p.position)))
-                    draft.update(last)
+                    if (input != null && drag != null) {
+                        input.move(p.position, next.keyboardModifiers)
+                    } else {
+                        last = if (pin == null) frame.drag(handle, start, p.position, uniform, snap, grid)
+                        else initial.copy(puppet = pin.drag(frame.toDocument(p.position)))
+                        draft.update(last)
+                    }
                     if (!p.pressed) {
                         released = true
                         break
                     }
                 }
             } finally {
+                val expected = input?.published ?: last
+                input?.finish()
                 onHandle(-1)
-                draft.endGesture(cancelled = !released && last == draft.value)
+                draft.endGesture(cancelled = !released && expected == draft.value)
             }
         }
     }

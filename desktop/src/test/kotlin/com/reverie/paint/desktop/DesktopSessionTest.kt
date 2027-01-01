@@ -40,6 +40,7 @@ import com.reverie.paint.model.PickerAfterAction
 import com.reverie.paint.model.ReferenceViewState
 import com.reverie.paint.model.RenderScheduleMode
 import com.reverie.paint.model.SelectionShape
+import com.reverie.paint.model.TransformShape
 import com.reverie.paint.model.PuppetPin
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.workspace.WorkspaceMode
@@ -3041,6 +3042,58 @@ class DesktopSessionTest {
     @Test fun perspectivePreviewUsesAbsoluteCornersAndAppliesOnlyOnce() = advancedPreviewUsesAbsolutePoints(false)
 
     @Test fun meshPreviewUsesAbsolutePointsAndAppliesOnlyOnce() = advancedPreviewUsesAbsolutePoints(true)
+
+    @Test fun referenceAndSkewReachTheSamePixelsInPreviewCommitAndHistory() {
+        event { session.create(42, 26, transparent = true) }
+        waitForIo()
+        edit {
+            state.diameter = 8f
+            state.color = Color(0xff3488e4)
+            down(9f, 9f, 1f, StudioTool.Brush)
+            up()
+        }
+        edit {
+            state.tool = StudioTool.Select
+            down(3f, 3f, 1f, StudioTool.Select)
+            move(15f, 15f, 1f)
+            up()
+        }
+        fun pixels() = IntArray(42 * 26) { i -> pixel(i % 42, i / 42) }
+        val original = pixels()
+        val selection = assertNotNull(state.document.selection)
+        val color = pixel(8, 8)
+        assertEquals(0xff3488e4.toInt(), color)
+        for (copy in listOf(false, true)) {
+            event { state.tool = StudioTool.Select }
+            val count = undoCount()
+            val editor = openTransform(listOf(0), if (copy) Command.CopySelectionHere else Command.Transform)
+            val shape = TransformShape(
+                pivot = Offset(1f, -2f), shearX = .25f, shearY = -.125f,
+                corners = if (copy) null else listOf(
+                    Offset(-3f, -4f), Offset(4f, -5f), Offset(5f, 4f), Offset(-4f, 3f),
+                ),
+            )
+            val plan = StudioTransform(tx = 20f, ty = 4f, rotation = 19f, scaleX = -1.25f, shape = shape)
+            assertTrue(assertNotNull(plan.destination(editor.bounds)).valid)
+            event { editor.editor.requestPreview(plan) }
+            waitForEditPreview(editor.preview)
+            val preview = assertNotNull(editor.preview.image).toPixelMap()
+            val projected = IntArray(original.size) { i -> preview[i % 42, i / 42].toArgb() }
+            assertEquals(if (copy) color else 0, projected[8 * 42 + 8])
+            assertEquals(color, projected[13 * 42 + 29])
+            assertContentEquals(original, pixels())
+            confirmTransform(editor, plan)
+            assertContentEquals(projected, pixels())
+            assertEquals(count + 1, undoCount())
+            assertNull(state.document.selection)
+            edit { command(Command.Undo) }
+            assertContentEquals(original, pixels())
+            assertEquals(selection, state.document.selection)
+            edit { command(Command.Redo) }
+            assertContentEquals(projected, pixels())
+            edit { command(Command.Undo) }
+        }
+    }
 
     private fun advancedPreviewUsesAbsolutePoints(mesh: Boolean) {
         event { session.create(36, 24, transparent = true) }

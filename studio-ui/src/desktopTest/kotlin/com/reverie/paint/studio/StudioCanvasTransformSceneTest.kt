@@ -46,8 +46,9 @@ class StudioCanvasTransformSceneTest {
         }
     }
 
-    private class Editor(allowAdvanced: Boolean = true, clipboard: Boolean = false) : AutoCloseable {
-        private val size = IntSize(1000, 700)
+    private class Editor(
+        allowAdvanced: Boolean = true, clipboard: Boolean = false, private val size: IntSize = IntSize(1000, 700),
+    ) : AutoCloseable {
         val state = StudioState().apply {
             val layer = StudioLayer(3L, "Test", true, false, 255)
             document = StudioDocument(400, 300, listOf(layer), 0, false, false, false)
@@ -163,11 +164,19 @@ class StudioCanvasTransformSceneTest {
 
         fun dragCorner(xFactor: Float, yFactor: Float) {
             val start = frame.corners.first()
-            val delta = start - frame.center
-            val end = frame.center + Offset(delta.x * xFactor, delta.y * yFactor)
+            val anchor = frame.corners[2]
+            val delta = start - anchor
+            val end = anchor + Offset(delta.x * xFactor, delta.y * yFactor)
             pointer(Press, start)
             pointer(Move, (start + end) / 2f)
             pointer(Release, end)
+        }
+
+        @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+        fun key(key: Key, down: Boolean = true) {
+            val type = if (down) KeyEventType.KeyDown else KeyEventType.KeyUp
+            assertTrue(editor.key(state, KeyEvent(key, type)))
+            render()
         }
 
         @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
@@ -186,7 +195,7 @@ class StudioCanvasTransformSceneTest {
     }
 
     @Test fun dragStaysLiveAsTheEnginePublishesAndOnlyDoneAppliesIt() = Editor().use { ui ->
-        val center = ui.frame.center
+        val center = ui.frame.center + Offset(26f, 0f)
         val scale = ui.state.viewport.scale
         ui.pointer(Press, center)
         ui.pointer(Move, center + Offset(12f, 8f) * scale)
@@ -233,15 +242,16 @@ class StudioCanvasTransformSceneTest {
         assertTrue(ui.commits.isEmpty())
         assertFalse(ui.cancelled)
 
-        val center = ui.frame.center
-        val scaled = center + (corner - center) * .75f
+        val anchor = ui.frame.corners.first()
+        val scaled = anchor + (corner - anchor) * .75f
         ui.pointer(Press, corner)
         ui.pointer(Move, scaled)
         ui.pointer(Release, scaled)
         val plan = ui.draft.value
         assertEquals(.75f, plan.scaleX, .001f)
         assertEquals(.75f, plan.scaleY, .001f)
-        assertEquals(original, plan.copy(scaleX = 1f, scaleY = 1f))
+        assertEquals(original.rotation, plan.rotation)
+        assertTrue((ui.frame.corners.first() - anchor).getDistance() < .01f)
         val button = ui.done.center
         ui.pointer(Press, button)
         ui.pointer(Release, button)
@@ -410,7 +420,8 @@ class StudioCanvasTransformSceneTest {
 
     @Test fun stretchingAnEdgeInStandardModeKeepsTheNextCornerProportional() = Editor().use { ui ->
         val right = (ui.frame.corners[1] + ui.frame.corners[2]) / 2f
-        val end = ui.frame.center + (right - ui.frame.center) * .75f + Offset(0f, 16f)
+        val left = (ui.frame.corners[0] + ui.frame.corners[3]) / 2f
+        val end = left + (right - left) * .75f + Offset(0f, 16f)
         ui.pointer(Press, right)
         ui.pointer(Move, end)
         ui.pointer(Release, end)
@@ -443,22 +454,120 @@ class StudioCanvasTransformSceneTest {
         val frame = ui.frame
         val corner = frame.corners.first()
         ui.pointer(Press, corner)
-        ui.pointer(Release, frame.center + (corner - frame.center) * .5f)
+        ui.pointer(Release, frame.center)
         val scaled = ui.draft.value
         assertEquals(.5f, scaled.scaleX, .001f)
         assertEquals(.5f, scaled.scaleY, .001f)
-        ui.pointer(Press, frame.center)
-        ui.pointer(Move, frame.center + Offset(35f, 15f))
+        val start = ui.frame.center + Offset(22f, 0f)
+        ui.pointer(Press, start)
+        ui.pointer(Move, start + Offset(35f, 15f))
         assertNotEquals(scaled, ui.draft.value)
         ui.focused = false
         ui.render()
-        ui.pointer(Release, frame.center + Offset(40f, 20f))
+        ui.pointer(Release, start + Offset(40f, 20f))
         assertEquals(scaled, ui.draft.value)
         assertTrue(ui.draft.canUndo)
         ui.draft.undo()
         assertEquals(StudioTransform(), ui.draft.value)
         assertFalse(ui.draft.canUndo)
         assertTrue(ui.commits.isEmpty())
+    }
+
+    @Test fun modifierChangesAtRestRedrawTheSameDragAndCreateOneHistoryEntry() = Editor().use { ui ->
+        val original = ui.frame.corners
+        val to = original.first() + Offset(31f, 9f)
+        ui.pointer(Press, original.first())
+        ui.pointer(Move, to)
+        val proportional = ui.draft.value
+        assertEquals(proportional.scaleX, proportional.scaleY)
+        ui.key(Key.ShiftLeft)
+        assertNotEquals(ui.draft.value.scaleX, ui.draft.value.scaleY)
+        ui.key(Key.CtrlRight)
+        assertEquals(TransformOperation.DISTORT, ui.editor.input.operation)
+        val distorted = ui.draft.value
+        for (i in 1..3) assertTrue((ui.frame.corners[i] - original[i]).getDistance() < .001f)
+        ui.key(Key.AltLeft)
+        assertEquals(TransformOperation.PERSPECTIVE, ui.editor.input.operation)
+        assertNotEquals(distorted, ui.requests.last())
+        ui.publish()
+        ui.key(Key.AltLeft, false)
+        assertEquals(distorted, ui.requests.last())
+        ui.key(Key.CtrlLeft)
+        ui.key(Key.CtrlRight, false)
+        assertEquals(distorted, ui.draft.value)
+        ui.key(Key.ShiftLeft, false)
+        ui.key(Key.CtrlLeft, false)
+        assertEquals(proportional, ui.draft.value)
+        ui.key(Key.CtrlRight)
+        ui.pointer(Release, to)
+        ui.key(Key.CtrlRight, false)
+        assertEquals(distorted, ui.draft.value)
+        assertNull(ui.editor.input.operation)
+        ui.undoGesture()
+        assertEquals(StudioTransform(), ui.draft.value)
+        assertFalse(ui.draft.canUndo)
+    }
+
+    @Test fun referenceRemainsInPlaceWhenAltScalesAndValuesCanRecenterOrCancel() = Editor().use { ui ->
+        val center = ui.frame.center
+        val reference = center + Offset(33f, -27f)
+        val before = ui.frame.corners
+        val renders = ui.requests.size
+        ui.pointer(Press, center)
+        ui.pointer(Release, reference)
+        assertEquals(before, ui.frame.corners)
+        assertEquals(renders, ui.requests.size)
+        ui.key(Key.AltRight)
+        ui.dragCorner(.91f, .95f)
+        ui.key(Key.AltRight, false)
+        val scaled = ui.draft.value
+        assertNotEquals(1f, scaled.scaleX)
+        assertTrue((assertNotNull(ui.frame.controls.reference) - reference).getDistance() < .01f)
+        ui.click(Res.string.transform_values)
+        ui.click(Res.string.transform_recenter)
+        ui.click(Res.string.common_cancel)
+        assertEquals(scaled, ui.draft.value)
+        ui.click(Res.string.transform_values)
+        ui.click(Res.string.transform_recenter)
+        ui.click(Res.string.common_apply)
+        assertNull(ui.draft.value.shape.pivot)
+        assertEquals(ui.frame.center, ui.frame.controls.reference)
+        ui.undoGesture()
+        assertEquals(scaled, ui.draft.value)
+        assertTrue(ui.commits.isEmpty())
+    }
+
+    @Test fun copyRestrictsCtrlCornersButKeepsTheSourceOfAnAffineSkew() = Editor(false).use { ui ->
+        val original = ui.frame.corners
+        ui.key(Key.CtrlLeft)
+        ui.pointer(Press, original.first())
+        ui.pointer(Move, original.first() + Offset(28f, 4f))
+        assertEquals(TransformOperation.COPY_RESTRICTED, ui.editor.input.operation)
+        ui.pointer(Release, original.first() + Offset(28f, 4f))
+        assertEquals(StudioTransform(), ui.draft.value)
+        val edge = (original[0] + original[1]) / 2f
+        ui.pointer(Press, edge)
+        ui.pointer(Release, edge + Offset(18f, 0f))
+        ui.key(Key.CtrlLeft, false)
+        assertTrue(ui.draft.value.sheared)
+        assertNotNull(ui.draft.value.destination(ui.editor.source))
+        ui.click(Res.string.common_done)
+        assertEquals(ui.requests.last(), ui.commits.single())
+    }
+
+    @Test fun narrowWindowsKeepBothExitsReachableWithoutScrollingPastTheOptions() {
+        val size = IntSize(318, 400)
+        for (apply in listOf(true, false)) Editor(size = size).use { ui ->
+            val cancel = assertNotNull(ui.find(Res.string.common_cancel)).boundsInRoot
+            val done = ui.done
+            assertTrue(cancel.left >= 0f && cancel.right <= done.left && done.right <= size.width)
+            assertTrue(done.width > 16f && cancel.width > 16f && done.bottom <= size.height)
+            ui.key(Key.DirectionRight)
+            ui.pointer(Press, if (apply) done.center else cancel.center)
+            ui.pointer(Release, if (apply) done.center else cancel.center)
+            assertEquals(!apply, ui.cancelled)
+            if (apply) assertEquals(StudioTransform(tx = 1f), ui.commits.single()) else assertTrue(ui.commits.isEmpty())
+        }
     }
 
     @Test fun wheelZoomAnchorsTheHandleAndNudgeStillMovesOneDocumentPixel() = Editor().use { ui ->

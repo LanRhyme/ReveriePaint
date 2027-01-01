@@ -3,6 +3,8 @@ package com.reverie.paint.studio
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,9 +23,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toIntSize
 import com.reverie.paint.model.GuideMode
+import com.reverie.paint.model.TransformMode
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoTheme
 
 /** One draft per settled operation. A preview update must never replace the active gesture. */
@@ -38,7 +42,9 @@ class StudioCanvasTransform(
     val puppetPreview: () -> StudioPuppetPreview? = { null },
 ) : StudioCanvasEdit(preview) {
     internal val draft = TransformDraft()
+    internal val input = StudioTransformInput(draft, copyOnly = !allowAdvanced)
     internal var details by mutableStateOf(false)
+    internal var values by mutableStateOf(false)
     internal var activeHandle by mutableIntStateOf(-1)
 
     internal fun canApply(state: StudioState): Boolean {
@@ -52,7 +58,8 @@ class StudioCanvasTransform(
     }
 
     fun key(state: StudioState, event: KeyEvent): Boolean {
-        if (details || state.toolPopupOpen) return false
+        if (details || values || state.toolPopupOpen) return false
+        if (input.key(event)) return true
         if (event.type != KeyEventType.KeyDown) return true
         if (event.key == Key.Escape) {
             dismiss()
@@ -83,18 +90,41 @@ internal fun CanvasTransformOverlay(
     val document = state.document
     val grid = state.guides.config.takeIf { it.mode == GuideMode.GRID_2D }
     val focused = LocalWindowInfo.current.isWindowFocused
-    val enabled = focused && !editor.details && !state.busy
+    val enabled = focused && !editor.details && !editor.values && !state.busy
+    DisposableEffect(editor, enabled) {
+        onDispose { editor.input.clearKeys() }
+    }
     val label = stringResource(Res.string.transform_preview)
     val accent = RevoTheme.colors.accent
     val viewport = state.viewport
     val style = state.style
     val bottom = remember(style) { style.floating.toolPanelBottomDp(style.mode == WorkspaceMode.FLOATING) }
+    if (editor.values) {
+        val close = { editor.values = false }
+        RevoDialogSurface(onDismissRequest = close, maxWidth = 360.dp) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                PaintingTransformValues(
+                    draft.value.pose(editor.source), draft.mode == TransformMode.STANDARD, 32768f, close,
+                    canApply = { next ->
+                        val plan = draft.value.placed(next)
+                        plan.valid && plan.destination(editor.source)?.valid != false
+                    },
+                ) { next, locked ->
+                    draft.applyPose(next, locked)
+                    close()
+                }
+            }
+        }
+    }
     if (editor.details) {
         TransformDetailsDialog(
             state, editor.preview(), editor.requestPreview, editor.apply, { editor.details = false }, editor.source, draft,
         )
     } else {
-        LaunchedEffect(editor, draft.value) { editor.requestPreview(draft.value) }
+        // A reference-only gesture changes the handles, never the pixels sent to the worker.
+        val value = draft.value
+        val plan = if (value.shape.pivot == null) value else value.copy(shape = value.shape.copy(pivot = null))
+        LaunchedEffect(editor, plan) { editor.requestPreview(plan) }
     }
     val solution = if (draft.value.puppet != null) editor.puppetPreview() else null
     if (solution != null && solution.plan == draft.value.puppet && !solution.hasMesh) {
@@ -113,7 +143,7 @@ internal fun CanvasTransformOverlay(
                 .pointerHoverIcon(PointerIcon.Hand)
                 .transformGestures(
                     draft, grid, enabled, editor.source, document.width, document.height,
-                    viewport, state.appearance.gestures.wheelPercent, editor.puppetPreview,
+                    viewport, state.appearance.gestures.wheelPercent, editor.puppetPreview, editor.input,
                 ) { editor.activeHandle = it },
         ) {
             if (size.minDimension <= 0f || viewport.width <= 0 || viewport.height <= 0) return@Canvas
@@ -132,7 +162,7 @@ internal fun CanvasTransformOverlay(
         }
         StudioTransformPanel(
             draft, editor.source, editor.allowAdvanced, editor.canApply(state),
-            { editor.details = true }, editor.dismiss,
+            { editor.details = true }, { editor.values = true }, editor.input, editor.dismiss,
             { if (editor.canApply(state)) editor.apply(draft.value) },
             Modifier.padding(horizontal = 8.dp).padding(bottom = bottom.dp),
             opacity = state.appearance.panels.floatingOpacity,

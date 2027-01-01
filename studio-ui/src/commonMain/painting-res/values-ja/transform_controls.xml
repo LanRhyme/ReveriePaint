@@ -26,4 +26,19 @@
     <string name="transform_rotate_ccw">反時計回りに 90°</string>
     <string name="transform_rotate">回転</string>
     <string name="transform_snap_label">スナップ</string>
+    <string name="transform_values">数値</string>
+    <string name="transform_values_hint">X と Y は基準点のキャンバス座標です。幅と高さは傾斜や回転を適用する前の値です</string>
+    <string name="transform_reference">基準点を移動</string>
+    <string name="transform_recenter">基準点を中央に戻す</string>
+    <string name="transform_position_x">X 座標</string>
+    <string name="transform_position_y">Y 座標</string>
+    <string name="transform_lock_ratio">縦横比を固定</string>
+    <string name="transform_uniform">縦横比を維持して拡大・縮小</string>
+    <string name="transform_rotate_step">15° 刻みで回転</string>
+    <string name="transform_shear">傾斜</string>
+    <string name="transform_shear_x">水平方向の傾斜</string>
+    <string name="transform_shear_y">垂直方向の傾斜</string>
+    <string name="transform_centered">基準点を中心に%1$s</string>
+    <string name="transform_copy_restricted">同じレイヤーにコピーするときは、ゆがみと遠近法を使用できません</string>
+    <string name="transform_scale">拡大・縮小</string>
 </resources>

@@ -5,11 +5,8 @@
 package com.reverie.paint.ui.painting.panels
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,7 +22,13 @@ import com.reverie.paint.core.*
 import com.reverie.paint.model.LayerNodeType
 import com.reverie.paint.model.TransformMode
 import com.reverie.paint.studio.PaintingPuppetTools
-import com.reverie.paint.studio.PaintingTransformFinishActions
+import com.reverie.paint.model.InfiniteTileWindow
+import com.reverie.paint.studio.PaintingTransformActionRow
+import com.reverie.paint.studio.PaintingTransformHint
+import com.reverie.paint.studio.PaintingTransformValues
+import com.reverie.paint.studio.TransformValue
+import com.reverie.paint.studio.normalizeTransformAngle
+import com.reverie.paint.ui.components.PaintInputDialog
 import com.reverie.paint.studio.PaintingTransformNudge
 import com.reverie.paint.studio.PaintingTransformTools
 import dev.chrisbanes.haze.HazeState
@@ -45,11 +48,25 @@ fun TransformPanel(
     hazeState: HazeState? = null,
 ) {
     var showDpad by remember { mutableStateOf(false) }
+    var showValues by remember { mutableStateOf(false) }
+    if (showValues && tfState.active && tfState.hasFrame) {
+        val close = { showValues = false }
+        PaintInputDialog(close, maxWidth = 360.dp, scrollable = true) {
+            PaintingTransformValues(
+                tfState.pose, tfState.mode == TransformMode.STANDARD, InfiniteTileWindow.LIMIT.toFloat(), close,
+            ) { draft, locked ->
+                tfState.editPose { draft }
+                tfState.switchMode(if (locked) TransformMode.STANDARD else TransformMode.FREE)
+                close()
+            }
+        }
+    }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        PaintingTransformHint(tfState.operation, tfState.centered)
         AnimatedVisibility(visible = showDpad) {
             PaintingTransformNudge(
                 onPressStart = tfState::beginNudgeGesture,
@@ -63,11 +80,13 @@ fun TransformPanel(
 
         // Main Bottom Floating Panel
         ToolFloatPanel(modifier = Modifier, vm = vm, hazeState = hazeState) {
-            // Functional Action Buttons Row
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            PaintingTransformActionRow(
+                onReset = {
+                    tfState.reset(tfState.bounds)
+                    onReset()
+                },
+                onCancel = onCancel,
+                onApply = onCommit,
             ) {
                 // 1. 变换模式下拉
                 val hasVectorTarget = remember(vm.layers, vm.currentLayerIndex, vm.selectedLayerIndices) {
@@ -95,24 +114,8 @@ fun TransformPanel(
                     onSelect = { modeVal ->
                         if (tfState.mode != modeVal) {
                             val wasPuppet = tfState.mode == TransformMode.PUPPET
-                            tfState.mode = modeVal
-                            val b = tfState.bounds
-                            val mList = List(16) { idx ->
-                                val r = idx / 4
-                                val c = idx % 4
-                                Offset(
-                                    b.left + b.width * (c / 3f),
-                                    b.top + b.height * (r / 3f),
-                                )
-                            }
-                            tfState.meshPoints = mList
-                            tfState.origMeshPoints = mList
-                            tfState.quadCorners = listOf(b.topLeft, b.topRight, b.bottomRight, b.bottomLeft)
-                            tfState.puppetPins = emptyList()
-                            tfState.selectedPuppetPin = -1
-                            tfState.puppetMesh = null
-                            tfState.puppetDeformedVerts = FloatArray(0)
-                            tfState.puppetTriOrder = IntArray(0)
+                            tfState.switchMode(modeVal)
+                            if (tfState.hasFrame) vm.prepareTransformShortcuts()
                             if (modeVal == TransformMode.PUPPET) {
                                 if (vm.transformSession.previewBitmap != null) {
                                     vm.buildPuppetWarpMesh(tfState)
@@ -125,6 +128,13 @@ fun TransformPanel(
                     active = true,
                 )
 
+                if (tfState.hasFrame) {
+                    ToolActionButton(
+                        iconRes = R.drawable.ic_sliders,
+                        label = stringResource(R.string.transform_values),
+                        onClick = { showValues = true },
+                    )
+                }
                 if (tfState.mode == TransformMode.PUPPET) {
                     val selIdx = tfState.selectedPuppetPin
                     PaintingPuppetTools(
@@ -161,7 +171,9 @@ fun TransformPanel(
                         showNudge = showDpad,
                         snap = tfState.snapEnabled,
                         onFlip = { horizontal ->
-                            if (horizontal) {
+                            if (tfState.hasFrame) {
+                                tfState.editPose { it.flipped(horizontal) }
+                            } else if (horizontal) {
                                 tfState.scaleX *= -1f
                                 val c = tfState.bounds.center + Offset(tfState.tx, tfState.ty)
                                 tfState.quadCorners = tfState.quadCorners.map {
@@ -182,24 +194,16 @@ fun TransformPanel(
                             }
                         },
                         onRotate = { delta ->
-                            var r = (tfState.rotation + delta) % 360f
-                            if (r > 180f) r -= 360f
-                            else if (r < -180f) r += 360f
-                            tfState.rotation = r
+                            if (tfState.hasFrame) {
+                                tfState.setValue(TransformValue.ROTATION, tfState.rotation + delta)
+                            } else {
+                                tfState.rotation = normalizeTransformAngle(tfState.rotation + delta)
+                            }
                         },
                         onToggleNudge = { showDpad = !showDpad },
                         onToggleSnap = { tfState.snapEnabled = !tfState.snapEnabled },
                     )
                 }
-
-                PaintingTransformFinishActions(
-                    onReset = {
-                        tfState.reset(tfState.bounds)
-                        onReset()
-                    },
-                    onCancel = onCancel,
-                    onApply = onCommit,
-                )
             }
         }
     }

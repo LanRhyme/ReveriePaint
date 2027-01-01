@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numeric>
 #include <stdexcept>
 
@@ -102,6 +103,21 @@ struct Quad {
 
     explicit Quad(const std::array<float, 8> &q)
         : a{q[0], q[1]}, b{q[2], q[3]}, c{q[4], q[5]}, d{q[6], q[7]} {}
+
+    // The desktop bridge sends a sheared rectangle as four independently rounded corners.
+    // Same-layer copy supports affine placement only. Reconstruct the parallelogram so
+    // even a small rounding error cannot introduce perspective in the selection margins.
+    Corner opposite() const { return {b.x + d.x - a.x, b.y + d.y - a.y}; }
+
+    bool affine() const
+    {
+        const Corner expected = opposite();
+        const auto matches = [](double first, double second, double third, double value, double target) {
+            const double scale = std::max({1., std::abs(first), std::abs(second), std::abs(third), std::abs(value)});
+            return std::abs(value - target) <= 4 * std::numeric_limits<float>::epsilon() * scale;
+        };
+        return matches(a.x, b.x, d.x, c.x, expected.x) && matches(a.y, b.y, d.y, c.y, expected.y);
+    }
 
     std::array<double, 4> turns() const
     {
@@ -533,7 +549,13 @@ bool LayerTransform::valid() const
     if (mesh) return !quad && selectionMode != SelectionTransform::Copy && validMesh(*mesh);
     if (quad) {
         for (auto value : *quad) if (!(std::abs(value) <= 1048576)) return false;
-        if (selectionMode == SelectionTransform::Copy || !Quad(*quad).convex()) return false;
+        Quad q(*quad);
+        if (!q.convex()) return false;
+        if (selectionMode == SelectionTransform::Copy) {
+            if (!q.affine()) return false;
+            q.c = q.opposite();
+            if (!q.convex()) return false;
+        }
     }
     return std::abs(tx) <= 32768 && std::abs(ty) <= 32768 && std::abs(rotation) <= 180 &&
            std::abs(scaleX) >= .01f && std::abs(scaleX) <= 16 && std::abs(scaleY) >= .01f && std::abs(scaleY) <= 16;
@@ -604,7 +626,8 @@ struct DesktopRaster::Transform {
             t.tx = float(delta.x);
             t.ty = float(delta.y);
         } else if (t.quad) {
-            const Quad q(*t.quad);
+            Quad q(*t.quad);
+            if (copy) q.c = q.opposite();
             if (!q.translation(bounds)) {
                 perspective.emplace(q, bounds, rect);
                 target = perspective->target(width, height);

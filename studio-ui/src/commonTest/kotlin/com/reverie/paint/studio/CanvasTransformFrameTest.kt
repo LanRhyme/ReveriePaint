@@ -34,7 +34,8 @@ class CanvasTransformFrameTest {
         val frame = CanvasTransformFrame(view, source, plan, size, 1f)
         assertEquals(2.5f, frame.fit)
         assertPoint(view.docToScreen(Offset(212f, 142f)), frame.center)
-        assertEquals(Handle.Move, frame.hit(frame.center))
+        assertEquals(Handle.Pivot, frame.hit(frame.center))
+        assertEquals(Handle.Move, frame.hit(frame.center + Offset(22f, 0f)))
         val corners = listOf(Offset(272f, 217f), Offset(272f, 67f), Offset(152f, 67f), Offset(152f, 217f))
         for (i in corners.indices) {
             val corner = view.docToScreen(corners[i])

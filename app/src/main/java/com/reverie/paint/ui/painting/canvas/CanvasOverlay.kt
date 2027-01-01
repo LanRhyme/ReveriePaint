@@ -335,14 +335,16 @@ internal fun CanvasOverlay(
         if (isTransform && tfState.active &&
             (tfState.mode == TransformMode.STANDARD || tfState.mode == TransformMode.FREE)
         ) {
-            val corners = tfHandles(tfState).map { point ->
+            fun screenPoint(point: Offset) =
                 imageToWidget(
                     point, size.width.toInt(), size.height.toInt(), panX.value, panY.value,
                     zoom.value, fitScale, rotationDeg, bmpW, bmpH, vm.docWidth, vm.docHeight, flipX, flipY,
                 )
-            }
-            val frame = PaintingTransformFrame(corners, this.density, size.width, size.height, tfState.handle)
-            frameContrast?.drawQuad(this, corners, tfState.handle)
+            val frame = PaintingTransformFrame(
+                tfHandles(tfState).map(::screenPoint), this.density, size.width, size.height,
+                tfState.handle, reference = screenPoint(tfState.pose.reference),
+            )
+            frameContrast?.drawQuad(this, frame.corners, tfState.handle)
             drawPaintingTransformControls(frame, tfState.handle, Morandi.accent)
         }
 

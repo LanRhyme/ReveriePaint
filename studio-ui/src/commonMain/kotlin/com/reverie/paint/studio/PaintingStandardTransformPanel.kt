@@ -55,24 +55,35 @@ fun PaintingTransformTools(
 }
 
 @Composable
-fun PaintingTransformFinishActions(
+fun PaintingTransformActionRow(
     onReset: () -> Unit,
     onCancel: () -> Unit,
     onApply: () -> Unit,
     canApply: Boolean = true,
+    options: @Composable () -> Unit,
 ) {
-    PaintingToolActionButton(
-        painterResource(Res.drawable.ic_refresh), stringResource(Res.string.settings_shortcut_reset),
-        onClick = onReset,
-    )
-    PaintingToolActionButton(
-        painterResource(Res.drawable.ic_x), stringResource(Res.string.common_cancel),
-        danger = true, onClick = onCancel,
-    )
-    PaintingToolActionButton(
-        painterResource(Res.drawable.ic_check), stringResource(Res.string.common_done),
-        primary = true, enabled = canApply, onClick = onApply,
-    )
+    val spacing = Arrangement.spacedBy(4.dp)
+    Row(horizontalArrangement = spacing, verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = spacing,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            options()
+            PaintingToolActionButton(
+                painterResource(Res.drawable.ic_refresh), stringResource(Res.string.settings_shortcut_reset),
+                onClick = onReset,
+            )
+        }
+        PaintingToolActionButton(
+            painterResource(Res.drawable.ic_x), stringResource(Res.string.common_cancel),
+            danger = true, onClick = onCancel,
+        )
+        PaintingToolActionButton(
+            painterResource(Res.drawable.ic_check), stringResource(Res.string.common_done),
+            primary = true, enabled = canApply, onClick = onApply,
+        )
+    }
 }
 
 @Composable
@@ -82,6 +93,8 @@ internal fun StudioTransformPanel(
     allowAdvanced: Boolean,
     canApply: Boolean,
     onDetails: () -> Unit,
+    onValues: () -> Unit,
+    input: StudioTransformInput,
     onCancel: () -> Unit,
     onApply: () -> Unit,
     modifier: Modifier = Modifier,
@@ -94,6 +107,7 @@ internal fun StudioTransformPanel(
         modifier, horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        PaintingTransformHint(input.operation, input.centered)
         // Measure the action row first, so it stays reachable in a short dock.
         AnimatedVisibility(
             visible = showNudge, modifier = Modifier.weight(1f, fill = false),
@@ -109,11 +123,7 @@ internal fun StudioTransformPanel(
             modifier = panelModifier, opacity = opacity, hover = Modifier.blockPainting(),
             background = toolPanelGlass(LocalToolGlass.current, opacity),
         ) {
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            PaintingTransformActionRow(draft::reset, onCancel, onApply, canApply) {
                 PaintingToolBubbleDropdown<TransformMode?, DrawableResource>(
                     iconPainter = { painterResource(it) },
                     items = listOfNotNull(
@@ -144,6 +154,12 @@ internal fun StudioTransformPanel(
                     onSelect = { if (it == null) onDetails() else draft.selectMode(it, source) },
                     active = true,
                 )
+                if (draft.value.hasFrame) {
+                    PaintingToolActionButton(
+                        painterResource(Res.drawable.ic_sliders), stringResource(Res.string.transform_values),
+                        enabled = input.published == null, onClick = onValues,
+                    )
+                }
                 val puppet = draft.value.puppet
                 if (puppet != null) {
                     PaintingPuppetTools(
@@ -161,7 +177,6 @@ internal fun StudioTransformPanel(
                     onToggleNudge = { showNudge = !showNudge },
                     onToggleSnap = { draft.snap = !draft.snap },
                 )
-                PaintingTransformFinishActions(draft::reset, onCancel, onApply, canApply)
             }
         }
     }

@@ -33,6 +33,50 @@ class DesktopPerspectiveTest {
     private fun commit(quad: FloatArray, nearest: Boolean = true, targets: IntArray = single, mode: Int = 0) =
         Core.applyLayersTransform(targets, box, 2f, 1f, .5f, 2f, 30f, nearest, mode, quad)
 
+    @Test fun sameLayerShearCopiesTheInkAndNeverLeavesTheOriginalSelectionCutOut() {
+        open()
+        assertTrue(Core.setSelection(0, 1, 4, 4))
+        val original = Core.info()
+        for (shift in listOf(-.5f, 0f)) for (mirrored in listOf(false, true)) {
+            val left = shift + if (mirrored) 10f else 6f
+            val right = shift + if (mirrored) 6f else 10f
+            val q = floatArrayOf(left, 1f, right, 1f, right + 4f, 5f, left + 4f, 5f)
+            val projected = assertNotNull(preview(q, mode = 2))
+            assertContentEquals(source, pixels())
+            assertTrue(commit(q, mode = 2))
+            assertContentEquals(projected, frame())
+            assertNull(Core.info().selection)
+            val expected = source.copyOf()
+            for (row in 0..3) for (x in 4 until width) {
+                val start = (row + 1) * width
+                // Invert this unit shear analytically. Exact texel boundaries sample their positive side.
+                val local = (x + .5f) - (left + row + .5f)
+                val column = kotlin.math.floor(if (mirrored) -local else local).toInt()
+                if (column in 0..3) expected[start + x] = source[start + column]
+            }
+            assertContentEquals(expected, pixels())
+            assertTrue(Core.undo())
+            assertContentEquals(source, pixels())
+            assertEquals(original.selection, Core.info().selection)
+            assertTrue(Core.redo())
+            assertContentEquals(expected, pixels())
+            assertTrue(Core.undo())
+        }
+    }
+
+    @Test fun copyAcceptsRoundingOnTheFarCornerButRejectsActualPerspective() {
+        open()
+        assertTrue(Core.setSelection(0, 1, 4, 4))
+        val q = floatArrayOf(5f, 1f, 9f, 1f, 11f, 5f, 7f, 5f)
+        val exact = assertNotNull(preview(q, mode = 2))
+        q[4] += .000001f
+        assertContentEquals(exact, preview(q, mode = 2))
+        q[4] += .1f
+        assertNull(preview(q, mode = 2))
+        assertFalse(commit(q, mode = 2))
+        assertContentEquals(source, pixels())
+    }
+
     // With the width doubling from 4 to 8, the source's halfway row projects to y = 8/3.
     // A fifth column represents selection coverage beyond the content bounds.
     private fun sourceIndex(i: Int, columns: Int = 4, flip: Boolean = false): Int? {

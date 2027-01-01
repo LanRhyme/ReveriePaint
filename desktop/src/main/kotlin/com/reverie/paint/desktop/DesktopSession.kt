@@ -1925,7 +1925,7 @@ internal class DesktopSession(
                         val geometry = puppet?.let { arrayOfNulls<FloatArray>(1) }
                         val pixels = Core.renderLayersTransform(
                             w, h, indices, rect, tx, ty, scaleX, scaleY, rotation, nearest, selection.code,
-                            quad = quad?.toFloatArray(),
+                            quad = destination(bounds)?.toFloatArray(),
                             mesh = mesh?.toFloatArray(),
                             puppet = puppet?.pack(), puppetResult = geometry, frame = frame,
                         )
@@ -1964,14 +1964,14 @@ internal class DesktopSession(
         selection: TransformSelection = TransformSelection.Keep, stashSelection: Boolean = false,
     ) = edit(true, onAccepted = {
         if (selection == TransformSelection.Copy && plan.tx == 0f && plan.ty == 0f &&
-            (plan.scaleX != 1f || plan.scaleY != 1f || plan.rotation != 0f)
+            (plan.scaleX != 1f || plan.scaleY != 1f || plan.rotation != 0f || plan.sheared)
         ) state.actions.copyOverlaps()
     }) {
         workerDocument === original && plan.intersects(original, bounds) && with(plan) {
             val rect = intArrayOf(bounds.x, bounds.y, bounds.width, bounds.height)
             Core.applyLayersTransform(
                 targets.toIntArray(), rect, tx, ty, scaleX, scaleY, rotation, nearest, selection.code,
-                quad = quad?.toFloatArray(),
+                quad = destination(bounds)?.toFloatArray(),
                 mesh = mesh?.toFloatArray(),
                 puppet = puppet?.pack(), stashSelection = stashSelection && original.selection != null,
             )

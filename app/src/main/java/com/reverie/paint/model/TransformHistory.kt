@@ -20,6 +20,7 @@ internal class TransformGestureSnapshot<P>(
     meshPoints: List<P>,
     puppetPins: List<PuppetPin> = emptyList(),
     val selectedPuppetPin: Int = -1,
+    val shape: TransformShape<P> = TransformShape(),
 ) {
     val quadCorners = quadCorners.toList()
     val meshPoints = meshPoints.toList()
