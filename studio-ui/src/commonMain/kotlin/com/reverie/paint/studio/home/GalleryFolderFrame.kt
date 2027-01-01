@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.studio.CardSelectionBadge
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -236,10 +237,8 @@ fun GalleryFolderFrame(
             }
 
             // 多选模式勾选角标 (贴合顶层主封面右下角)
-            GallerySelectionBadge(
-                isSelectMode = isSelectMode,
-                isSelected = isSelected,
-                colors = colors,
+            CardSelectionBadge(
+                isSelectMode, isSelected, colors.accent, colors.onAccent,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(6.dp),

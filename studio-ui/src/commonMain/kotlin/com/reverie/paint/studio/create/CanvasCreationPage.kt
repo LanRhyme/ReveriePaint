@@ -53,6 +53,7 @@ fun CanvasCreationPage(
         mutableStateOf(if (openTemplates && templates != null) CreateSection.Templates else CreateSection.System)
     }
     var lastPresetSection by remember { mutableStateOf(CreateSection.System) }
+    var preferredPaper by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<CanvasPresetItem?>(null) }
     val flags = options.flags
@@ -104,6 +105,7 @@ fun CanvasCreationPage(
             width, height, dpi, infinite = false, onDismiss = { saving = false }, maxNameLength = 80,
         ) { item ->
             savePresets(listOf(item) + presets)
+            preferredPaper = item.id
             saving = false
             lastPresetSection = CreateSection.Saved
             section = CreateSection.Saved
@@ -113,14 +115,15 @@ fun CanvasCreationPage(
     deleting?.let { item ->
         DeleteCanvasPresetDialog(item, onDismiss = { deleting = null }) {
             savePresets(presets.filterNot { it.id == item.id })
+            if (preferredPaper == item.id) preferredPaper = null
             deleting = null
         }
     }
     CreationLayout {
         val wide = maxWidth >= 640.dp
         val current = if (wide && section == CreateSection.Custom) lastPresetSection else section
-        val inspect = wide || current == CreateSection.Custom
-        val saved = current == CreateSection.Saved
+        val collection = if (lastPresetSection == CreateSection.Saved) presets else system
+        val paper = collection.paperForPreview(preferredPaper, width, height, options.dpi ?: 0, false)
         val labels = maxWidth >= 1020.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
         Column(
             Modifier.fillMaxSize().padding(horizontal = if (wide) 22.dp else 16.dp).padding(bottom = 12.dp),
@@ -154,25 +157,30 @@ fun CanvasCreationPage(
                 CanvasImageAction(labels, { importImage(flags.pigmentMixing) }, enabled = !state.busy)
             }
             if (targetFolder.isNotBlank()) CanvasTargetFolder(targetFolder, onDetach)
-            if (current == CreateSection.Templates && templates != null) {
-                CompositionLocalProvider(LocalPageDismiss provides overlays) {
-                    templates(Modifier.weight(1f), wide)
-                }
-                return@Column
-            }
             CanvasCreationBody(
-                wide, inspect, scroll,
-                presets = { listModifier ->
+                wide, current, lastPresetSection, scroll, hasSelectedPaper = paper != null,
+                templates = { modifier ->
+                    CompositionLocalProvider(LocalPageDismiss provides overlays) {
+                        templates?.invoke(modifier, wide)
+                    }
+                },
+                presets = { tab, paperModifier ->
+                    val saved = tab == CreateSection.Saved
                     CanvasPresetList(
                         if (saved) presets else system, maxLayers, LargeBitmapTilingPolicy::isLargeCanvas,
-                        if (saved) savedList else systemList, width, height, dpi, false, options::choose,
-                        { deleting = it }, listModifier,
+                        if (saved) savedList else systemList, width, height, paper, paperModifier,
+                        onSelect = {
+                            preferredPaper = it.id
+                            options.choose(it)
+                        },
+                        onDelete = { deleting = it }, modifier = Modifier.fillMaxSize(),
                     )
                 },
-                inspector = {
+                inspector = { paperModifier ->
                     if (dimensions != null) PaperCanvasPreview(
                         width, height, layers, { if (it != (width >= height)) options.swap() }, false,
                         canvasRatioLabel(width, height), lowLayerHint = Res.string.create_layer_budget_hint,
+                        paperModifier = paperModifier,
                     )
                     fun mm(px: Int) = formatUnitValue(pxToUnit(px.toDouble(), CanvasUnit.MM, dpi), CanvasUnit.MM)
                     val convertedHint = when {
@@ -204,14 +212,14 @@ fun CanvasCreationPage(
                         enabled = valid, allowSave = presets.size < maxPresets,
                     )
                 },
+                compactActions = {
+                    canvasOptions(true)
+                    PresetActions(
+                        width, height, dpi, layers, large, false,
+                        options::swap, { section = CreateSection.Custom }, onCreate, valid, error = warning,
+                    )
+                },
             )
-            if (!inspect) {
-                canvasOptions(true)
-                PresetActions(
-                    width, height, dpi, layers, large, false,
-                    options::swap, { section = CreateSection.Custom }, onCreate, valid, error = warning,
-                )
-            }
         }
     }
 }

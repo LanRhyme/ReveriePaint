@@ -26,6 +26,23 @@ data class CanvasPresetItem(
     }
 }
 
+/** Same-size cards can coexist. Only the last chosen match owns the visible preview. */
+fun List<CanvasPresetItem>.paperForPreview(
+    preferredId: String?,
+    width: Int,
+    height: Int,
+    ppi: Int,
+    infinite: Boolean,
+): CanvasPresetItem? {
+    var first: CanvasPresetItem? = null
+    for (item in this) {
+        if (!item.matches(width, height, ppi, infinite)) continue
+        if (item.id == preferredId) return item
+        if (first == null) first = item
+    }
+    return first
+}
+
 @Composable
 fun systemCanvasPresets(screenW: Int, screenH: Int): List<CanvasPresetItem> {
     return listOf(

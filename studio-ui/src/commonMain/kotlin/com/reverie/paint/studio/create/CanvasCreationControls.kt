@@ -2,7 +2,7 @@
 package com.reverie.paint.studio.create
 
 import com.reverie.paint.studio.paintingPlural
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -72,8 +72,8 @@ fun CanvasPresetList(
     state: LazyListState,
     width: Int,
     height: Int,
-    ppi: Int,
-    infinite: Boolean,
+    selectedPaper: CanvasPresetItem?,
+    paperModifier: Modifier,
     onSelect: (CanvasPresetItem) -> Unit,
     onDelete: (CanvasPresetItem) -> Unit,
     modifier: Modifier = Modifier,
@@ -90,11 +90,12 @@ fun CanvasPresetList(
             contentPadding = PaddingValues(bottom = 8.dp),
         ) {
             items(presets, key = { it.id }) { item ->
-                val selected = item.matches(width, height, ppi, infinite)
+                val selected = item == selectedPaper
                 CanvasPresetCard(
                     item = item,
                     large = large,
                     isSelected = selected,
+                    paperModifier = if (selected) paperModifier else Modifier,
                     frameWidth = if (selected) width else item.width,
                     frameHeight = if (selected) height else item.height,
                     maxLayers = remember(item.width, item.height) {
@@ -118,6 +119,7 @@ fun PaperCanvasPreview(
     infinite: Boolean,
     ratioLabel: String,
     lowLayerHint: StringResource = Res.string.create_layer_warning_low,
+    paperModifier: Modifier = Modifier,
 ) {
     val colors = RevoTheme.colors
     Row(
@@ -132,6 +134,8 @@ fun PaperCanvasPreview(
                 .background(colors.panelHi, RevoSmoothCornerShape(RevoTheme.corners.md)).padding(14.dp),
             highlighted = true,
             infinite = infinite,
+            paperModifier = paperModifier,
+            preview = true,
         )
         Column(Modifier.weight(0.62f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             CreationLabel(
@@ -181,28 +185,39 @@ fun PaperCanvasPreview(
 }
 
 @Composable
-private fun PaperThumbnail(width: Int, height: Int, modifier: Modifier, highlighted: Boolean, infinite: Boolean) {
+private fun PaperThumbnail(
+    width: Int,
+    height: Int,
+    modifier: Modifier,
+    highlighted: Boolean,
+    infinite: Boolean,
+    paperModifier: Modifier,
+    preview: Boolean = false,
+) {
     val colors = RevoTheme.colors
-    val ink = if (highlighted) colors.accent else colors.subText
-    if (infinite) {
-        Box(modifier, contentAlignment = Alignment.Center) {
-            Icon(painterResource(Res.drawable.ic_infinity), null, Modifier.fillMaxSize(), tint = ink)
-        }
-        return
-    }
+    val ink by animateColorAsState(
+        if (highlighted) colors.accent else colors.subText, RevoTheme.motion.effects(), label = "presetInk",
+    )
     val ratio = width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1)
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val paperWidth by animateDpAsState(
-            minOf(maxWidth, maxHeight * ratio), RevoTheme.motion.enterSpring(), label = "paperWidth",
-        )
-        val paperHeight by animateDpAsState(
-            minOf(maxHeight, maxWidth / ratio), RevoTheme.motion.enterSpring(), label = "paperHeight",
-        )
-        val shape = RevoSmoothCornerShape(RevoTheme.corners.xs)
+        if (infinite) {
+            Icon(
+                painterResource(Res.drawable.ic_infinity), null,
+                paperModifier.size(minOf(maxWidth, maxHeight)), tint = ink,
+            )
+            return@BoxWithConstraints
+        }
+        val shape = RevoSmoothCornerShape(if (preview) RevoTheme.corners.md else RevoTheme.corners.xs)
+        val stroke = if (preview) 1.5.dp else .5.dp
         Box(
-            Modifier.size(paperWidth.coerceAtLeast(2.dp), paperHeight.coerceAtLeast(2.dp))
+            paperModifier
                 .background(ink.copy(alpha = if (highlighted) 0.18f else 0.08f), shape)
-                .border(1.dp, ink.copy(alpha = if (highlighted) 0.9f else 0.5f), shape),
+                .border(stroke, ink.copy(alpha = if (highlighted) 0.9f else 0.5f), shape)
+                .revoResize(Alignment.Center, durationMillis = 255, enabled = preview)
+                .size(
+                    minOf(maxWidth, maxHeight * ratio).coerceAtLeast(2.dp),
+                    minOf(maxHeight, maxWidth / ratio).coerceAtLeast(2.dp),
+                ),
         )
     }
 }
@@ -400,6 +415,7 @@ private fun CanvasPresetCard(
     item: CanvasPresetItem,
     large: (Int, Int) -> Boolean,
     isSelected: Boolean,
+    paperModifier: Modifier,
     frameWidth: Int,
     frameHeight: Int,
     maxLayers: Int,
@@ -427,6 +443,7 @@ private fun CanvasPresetCard(
                 .background(colors.panelHi, RevoSmoothCornerShape(RevoTheme.corners.md)).padding(8.dp),
             highlighted = isSelected,
             infinite = item.isInfinite,
+            paperModifier = paperModifier,
         )
         Spacer(Modifier.width(12.dp))
 

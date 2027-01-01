@@ -14,6 +14,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
 import com.reverie.paint.studio.home.ArtworkAnimation
+import com.reverie.paint.model.CanvasTemplate
 import com.reverie.paint.studio.home.HomeArtwork
 import java.awt.EventQueue
 import java.io.File
@@ -40,28 +41,30 @@ class DesktopGalleryThumbnailTest {
         }
 
         private var item by mutableStateOf<HomeArtwork?>(null)
+        private var template by mutableStateOf<CanvasTemplate?>(null)
         private var time = 0L
         private val cache = ui { DesktopGalleryThumbnails(maxEntries, read) }
         private val scene = ui {
             ImageComposeScene(2, 2) {
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
-                    val thumbnail = item?.let { cache.thumbnail(it) }
+                    val thumbnail = item?.let { cache.thumbnail(it) } ?: template?.let { cache.thumbnail(it) }
                     if (thumbnail != null) Image(thumbnail, null)
                 }
             }
         }
 
-        fun frame(next: HomeArtwork?): Color = ui {
+        fun frame(next: HomeArtwork?, fromLibrary: CanvasTemplate? = null): Color = ui {
             item = next
+            template = fromLibrary
             Snapshot.sendApplyNotifications()
             time += 16_000_000L
             scene.render(time).use { it.toComposeImageBitmap().toPixelMap()[0, 0] }
         }
 
-        fun await(item: HomeArtwork, color: Color) {
+        fun await(item: HomeArtwork?, color: Color, fromLibrary: CanvasTemplate? = null) {
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            while (frame(item) != color) {
-                if (System.nanoTime() >= deadline) fail("Thumbnail did not reach $color for $item")
+            while (frame(item, fromLibrary) != color) {
+                if (System.nanoTime() >= deadline) fail("Thumbnail did not reach $color for ${item ?: fromLibrary}")
                 Thread.sleep(5)
             }
         }
@@ -70,6 +73,23 @@ class DesktopGalleryThumbnailTest {
         fun clear() = ui { cache.clear() }
         fun releaseUnused() = ui { cache.releaseUnused() }
         override fun close() = ui { scene.close() }
+    }
+
+    @Test fun templateRenamesReuseThePreviewAndShareTheGalleryEvictionBudget() {
+        val template = CanvasTemplate("A", "Paper", filePath = file.path + ".template", createdAt = 17)
+        val reads = AtomicInteger()
+        val versions = listOf(Color.Blue, Color.Red, Color.Green, Color.Yellow).map(::image)
+        Card(maxEntries = 1) { versions.getOrNull(reads.getAndIncrement()) }.use { card ->
+            card.await(null, Color.Blue, template)
+            assertEquals(Color.Black, card.frame(null))
+            assertEquals(Color.Blue, card.frame(null, template.copy(name = "Rename", category = "Study")))
+            assertEquals(1, reads.get())
+            val changed = template.copy(createdAt = 18)
+            card.await(null, Color.Red, changed)
+            card.await(work, Color.Green)
+            card.await(null, Color.Yellow, changed)
+            assertEquals(4, reads.get())
+        }
     }
 
     @Test fun remountDrawsTheCachedVersionOnTheFirstFrameAndRefreshesSameNameReplacements() {

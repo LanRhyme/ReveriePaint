@@ -9,9 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.reverie.paint.studio.pageInput
 import top.reverienook.revo.ui.*
 
 fun galleryFolderOrigin(
@@ -80,18 +78,11 @@ fun <T> GalleryPages(
             val current = path(frame) == path(page)
             if (current || motion != RevoMotion.Off) {
                 val changing = transition.currentState != transition.targetState
-                Box(Modifier.fillMaxSize().galleryInput(enabled && current)) {
+                Box(Modifier.fillMaxSize().pageInput(enabled && current)) {
                     flights.content(frame, changing)
                 }
             }
         }
-    }
-}
-
-// A shrinking page or an outgoing action bar can still extend past its replacement.
-fun Modifier.galleryInput(active: Boolean) = if (active) this else clearAndSetSemantics {}.pointerInput(Unit) {
-    awaitPointerEventScope {
-        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
     }
 }
 
@@ -111,6 +102,6 @@ fun galleryBarExit(motion: RevoMotion): ExitTransition =
 fun GalleryBarVisibility(visible: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
     val motion = RevoTheme.motion
     AnimatedVisibility(visible, modifier, enter = galleryBarEnter(motion), exit = galleryBarExit(motion)) {
-        Box(Modifier.galleryInput(visible)) { content() }
+        Box(Modifier.pageInput(visible)) { content() }
     }
 }

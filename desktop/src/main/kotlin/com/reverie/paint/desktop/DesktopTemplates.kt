@@ -8,9 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
 import com.reverie.paint.desktop.files.DocumentFiles
-import com.reverie.paint.desktop.files.readRecentPreview
 import com.reverie.paint.model.TemplateCatalog
 import com.reverie.paint.studio.create.SaveTemplateDialog
 import com.reverie.paint.studio.create.TemplateBrowser
@@ -43,7 +41,6 @@ private fun TemplateLibrary(controller: DesktopController, wide: Boolean, feedba
     val session = controller.session
     val scope = rememberCoroutineScope()
     val writes = remember { Mutex() }
-    val previewIo = remember { Dispatchers.IO.limitedParallelism(2) }
     var catalog by remember { mutableStateOf(TemplateCatalog()) }
     val importTitle = stringResource(Res.string.template_import)
     val exportTitle = stringResource(Res.string.template_export_folder)
@@ -63,11 +60,7 @@ private fun TemplateLibrary(controller: DesktopController, wide: Boolean, feedba
     LaunchedEffect(store) { refresh { store.load() } }
     TemplateBrowser(
         catalog, Modifier.fillMaxSize(), wide,
-        thumbnail = { item ->
-            produceState<ImageBitmap?>(null, item.id) {
-                value = withContext(previewIo) { readRecentPreview(File(item.filePath))?.image }
-            }.value
-        },
+        thumbnail = { controller.galleryThumbnails.thumbnail(it) },
         onImport = { category ->
             controller.chooseFile({
                 assetChooser(

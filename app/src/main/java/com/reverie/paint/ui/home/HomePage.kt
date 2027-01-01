@@ -5,6 +5,7 @@
 package com.reverie.paint.ui.home
 
 import com.reverie.paint.studio.home.HomeWallpaper
+import com.reverie.paint.studio.pageInput
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -1094,7 +1095,7 @@ fun HomePage(vm: PaintViewModel) {
         val effectiveBarHaze = if (vm.blurBackground && (!useAnimatedShader || selectedTab == 1)) hazeState else null
 
         // 悬浮毛玻璃顶栏 (与底栏同处 hazeSource 兄弟层级以正确采样实时模糊, 切页相位对齐 HomeTabTransition)
-        homeTabs.GalleryHeaderVisibility(Modifier.align(Alignment.TopCenter).galleryInput(listingReady)) {
+        homeTabs.GalleryHeaderVisibility(Modifier.align(Alignment.TopCenter).pageInput(listingReady)) {
             val allSelected = displayProjects.isNotEmpty() && selectedProjects.size == displayProjects.size
             GalleryFloatingHeader(
                 vm = vm,

@@ -80,6 +80,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
         mutableStateOf(initial)
     }
     var lastPresetSection by rememberSaveable { mutableStateOf(CreateSection.System) }
+    var preferredPaper by rememberSaveable { mutableStateOf<String?>(null) }
     val current = if (wide && section == CreateSection.Custom) lastPresetSection else section
     val useInfiniteCanvas = current != CreateSection.Templates && canvasMode == CreateCanvasMode.Infinite
 
@@ -159,6 +160,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
     }
 
     val applyPreset: (CanvasPresetItem) -> Unit = { item ->
+        preferredPaper = item.id
         canvasMode = canvasMode.select(item)
         customPpi = item.defaultPpi.toString()
         if (selectedUnit == CanvasUnit.PX) {
@@ -250,6 +252,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
             widthVal, heightVal, ppiVal, useInfiniteCanvas, onDismiss = { showSavePresetDialog = false },
         ) { item ->
             customPresets.add(0, item)
+            preferredPaper = item.id
             CustomPresetManager.savePresets(context, customPresets)
             showSavePresetDialog = false
             lastPresetSection = CreateSection.Saved
@@ -261,6 +264,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
     presetToDelete?.let { item ->
         DeleteCanvasPresetDialog(item, onDismiss = { presetToDelete = null }) {
             customPresets.removeAll { it.id == item.id }
+            if (preferredPaper == item.id) preferredPaper = null
             CustomPresetManager.savePresets(context, customPresets)
             presetToDelete = null
         }
@@ -431,65 +435,63 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
             }
         }
 
-        if (current == CreateSection.Templates) {
-            TemplateStudioSection(vm, modifier = Modifier.weight(1f), isWide = wide)
-        } else {
-            val showInspector = wide || current == CreateSection.Custom
-            CanvasCreationBody(
-                wide, showInspector, inspectorScroll,
-                presets = { listModifier ->
-                    val saved = current == CreateSection.Saved
-                    CanvasPresetList(
-                        maxLayersFor = { w, h -> calculateRealMaxLayers(context, w, h) },
-                        large = LargeBitmapTilingPolicy::isLargeCanvas,
-                        presets = if (saved) customPresets else systemPresets,
-                        state = if (saved) savedScroll else systemScroll,
-                        width = widthVal,
-                        height = heightVal,
-                        ppi = ppiVal,
-                        infinite = useInfiniteCanvas,
-                        onSelect = applyPreset,
-                        onDelete = { presetToDelete = it },
-                        modifier = listModifier,
-                    )
-                },
-                inspector = {
-                    PaperCanvasPreview(
-                        widthVal, heightVal, maxLayers, onOrientationChange, useInfiniteCanvas,
-                        canvasRatioLabel(widthVal, heightVal),
-                    )
-                    CanvasDimensionsCard(
-                        unit = selectedUnit.unit,
-                        onUnitChange = { onUnitChange(CanvasUnit.entries[it.ordinal]) },
-                        width = customW,
-                        onWidthChange = { customW = it },
-                        height = customH,
-                        onHeightChange = { customH = it },
-                        ppi = customPpi,
-                        onPpiChange = { customPpi = it },
-                        convertedHint = convertedHint,
-                        onSwap = onSwapDimensions,
-                    )
-                    AnimatedVisibility(
-                        visible = isLargeCanvas,
-                        enter = RevoTheme.motion.expandEnter(),
-                        exit = RevoTheme.motion.collapseExit(),
-                    ) {
-                        CanvasPerformanceWarningBanner(singleLayerMb)
-                    }
-                    CanvasOptions(
-                        pigmentMixing, { pigmentMixing = it },
-                        animationCanvas, onAnimationChange,
-                    )
-                },
-                actions = {
-                    CreateCanvasActions(
-                        onSavePreset = { showSavePresetDialog = true },
-                        onCreate = onStartPainting,
-                    )
-                },
-            )
-            if (!showInspector) {
+        val collection = if (lastPresetSection == CreateSection.Saved) customPresets else systemPresets
+        val paper = collection.paperForPreview(preferredPaper, widthVal, heightVal, ppiVal, useInfiniteCanvas)
+        CanvasCreationBody(
+            wide, current, lastPresetSection, inspectorScroll, hasSelectedPaper = paper != null,
+            templates = { TemplateStudioSection(vm, modifier = it, isWide = wide) },
+            presets = { tab, paperModifier ->
+                val saved = tab == CreateSection.Saved
+                CanvasPresetList(
+                    maxLayersFor = { w, h -> calculateRealMaxLayers(context, w, h) },
+                    large = LargeBitmapTilingPolicy::isLargeCanvas,
+                    presets = if (saved) customPresets else systemPresets,
+                    state = if (saved) savedScroll else systemScroll,
+                    width = widthVal,
+                    height = heightVal,
+                    selectedPaper = paper,
+                    paperModifier = paperModifier,
+                    onSelect = applyPreset,
+                    onDelete = { presetToDelete = it },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            },
+            inspector = { paperModifier ->
+                PaperCanvasPreview(
+                    widthVal, heightVal, maxLayers, onOrientationChange, useInfiniteCanvas,
+                    canvasRatioLabel(widthVal, heightVal), paperModifier = paperModifier,
+                )
+                CanvasDimensionsCard(
+                    unit = selectedUnit.unit,
+                    onUnitChange = { onUnitChange(CanvasUnit.entries[it.ordinal]) },
+                    width = customW,
+                    onWidthChange = { customW = it },
+                    height = customH,
+                    onHeightChange = { customH = it },
+                    ppi = customPpi,
+                    onPpiChange = { customPpi = it },
+                    convertedHint = convertedHint,
+                    onSwap = onSwapDimensions,
+                )
+                AnimatedVisibility(
+                    visible = isLargeCanvas,
+                    enter = RevoTheme.motion.expandEnter(),
+                    exit = RevoTheme.motion.collapseExit(),
+                ) {
+                    CanvasPerformanceWarningBanner(singleLayerMb)
+                }
+                CanvasOptions(
+                    pigmentMixing, { pigmentMixing = it },
+                    animationCanvas, onAnimationChange,
+                )
+            },
+            actions = {
+                CreateCanvasActions(
+                    onSavePreset = { showSavePresetDialog = true },
+                    onCreate = onStartPainting,
+                )
+            },
+            compactActions = {
                 CanvasOptions(
                     pigmentMixing, { pigmentMixing = it },
                     animationCanvas, onAnimationChange,
@@ -501,7 +503,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
                     onCustomize = { section = CreateSection.Custom },
                     onCreate = onStartPainting,
                 )
-            }
-        }
+            },
+        )
     }
 }

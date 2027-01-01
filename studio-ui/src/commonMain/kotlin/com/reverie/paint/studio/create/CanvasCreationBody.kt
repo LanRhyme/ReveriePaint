@@ -10,38 +10,112 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.studio.PanelContent
+import com.reverie.paint.studio.pageInput
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
-/** Keep the actions outside the scrollable inspector on short displays. */
+internal enum class CreatePane {
+    Presets, Inspector, Templates;
+
+    // Saving a custom size can create its first matching card while the inspector is exiting.
+    fun linksPaper(wide: Boolean, hasSelectedPaper: Boolean): Boolean = !wide && when (this) {
+        Presets -> hasSelectedPaper
+        Inspector -> true
+        Templates -> false
+    }
+}
+
+// Keep the same flight even when saving the preview generates a new card ID.
+private object PreviewPaper
+
+@Composable
+private fun Modifier.paperAt(
+    flights: RevoFlightScope,
+    enabled: Boolean,
+    slot: CreatePane,
+    target: CreatePane,
+): Modifier {
+    if (!enabled) return this
+    if (slot != target) return drawWithContent { }
+    return with(flights) {
+        this@paperAt.flightItem(PreviewPaper, slot, durationMillis = 325, arcHeight = 9.dp)
+    }
+}
+
+/** Keep the wide inspector mounted across tab changes and the actions outside its scrollable area. */
 @Composable
 fun ColumnScope.CanvasCreationBody(
-    wide: Boolean, showInspector: Boolean, inspectorScroll: ScrollState,
-    presets: @Composable (Modifier) -> Unit,
-    inspector: @Composable ColumnScope.() -> Unit,
+    wide: Boolean,
+    current: CreateSection,
+    presetSection: CreateSection,
+    inspectorScroll: ScrollState,
+    hasSelectedPaper: Boolean,
+    templates: @Composable (Modifier) -> Unit,
+    presets: @Composable (CreateSection, Modifier) -> Unit,
+    inspector: @Composable ColumnScope.(Modifier) -> Unit,
     actions: @Composable () -> Unit,
-) {
-    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-        if (wide || !showInspector) presets(Modifier.weight(.92f))
-        if (showInspector) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    Column(
-                        Modifier.fillMaxSize().verticalScroll(inspectorScroll),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        content = inspector,
-                    )
-                    RevoTopRightScrollIndicator(scrollState = inspectorScroll)
+    compactActions: @Composable ColumnScope.() -> Unit,
+) = key(wide) {
+    val target = when (current) {
+        CreateSection.Templates -> CreatePane.Templates
+        CreateSection.Custom -> CreatePane.Inspector
+        else -> CreatePane.Presets
+    }
+    val transfer = RevoTheme.motion != RevoMotion.Off && target.linksPaper(wide, hasSelectedPaper)
+    RevoFlightHost(Modifier.fillMaxWidth().weight(1f)) {
+        val flights = this
+        PanelContent(target, "createPage", Modifier.fillMaxSize(), depth = { it.ordinal }, resize = false) { page ->
+            Column(
+                Modifier.fillMaxSize().pageInput(page == target),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (page == CreatePane.Templates) {
+                    templates(Modifier.fillMaxSize())
+                    return@Column
                 }
-                actions()
+                val editing = wide || page == CreatePane.Inspector
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    if (page == CreatePane.Presets) {
+                        PanelContent(
+                            targetState = presetSection,
+                            label = "createPresets",
+                            modifier = Modifier.weight(.92f),
+                            depth = { it.ordinal },
+                            resize = false,
+                        ) { tab ->
+                            Box(Modifier.fillMaxSize().pageInput(tab == presetSection)) {
+                                val link = transfer && tab == presetSection
+                                presets(tab, Modifier.paperAt(flights, link, CreatePane.Presets, target))
+                            }
+                        }
+                    }
+                    if (editing) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(Modifier.fillMaxWidth().weight(1f)) {
+                                Column(
+                                    Modifier.fillMaxSize().verticalScroll(inspectorScroll),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    inspector(Modifier.paperAt(flights, transfer, CreatePane.Inspector, target))
+                                }
+                                RevoTopRightScrollIndicator(scrollState = inspectorScroll)
+                            }
+                            actions()
+                        }
+                    }
+                }
+                if (!editing) compactActions()
             }
         }
     }

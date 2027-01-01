@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import com.reverie.paint.desktop.files.readRecentPreview
+import com.reverie.paint.model.CanvasTemplate
 import com.reverie.paint.studio.home.ArtworkAnimation
 import com.reverie.paint.studio.home.HomeArtwork
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +26,7 @@ internal class DesktopGalleryThumbnails(
     private val read: (File) -> ImageBitmap? = { readRecentPreview(it)?.image },
 ) {
     private data class Entry(
-        val modified: Long, val size: Long, val animation: ArtworkAnimation?, val image: ImageBitmap,
+        val modified: Long, val size: Long?, val animation: ArtworkAnimation?, val image: ImageBitmap,
     )
 
     private val entries = LinkedHashMap<File, Entry>(maxEntries, .75f, true)
@@ -51,20 +52,30 @@ internal class DesktopGalleryThumbnails(
     }
 
     @Composable
-    fun thumbnail(item: HomeArtwork): ImageBitmap? {
+    fun thumbnail(item: HomeArtwork): ImageBitmap? =
+        thumbnail(item.key, item.modified, item.fileSize, item.animation)
+
+    // Each template import owns a new UUID file. Renaming and moving categories only edit the index.
+    @Composable
+    fun thumbnail(item: CanvasTemplate): ImageBitmap? =
+        thumbnail(item.filePath, item.createdAt, size = null, animation = null)
+
+    @Composable
+    private fun thumbnail(path: String, modified: Long, size: Long?, animation: ArtworkAnimation?): ImageBitmap? {
+        if (path.isBlank()) return null
         val request = generation
-        return key(this, item.key, item.modified, item.fileSize, item.animation, request) {
-            val file = remember { File(item.key).absoluteFile.normalize() }
+        return key(this, path, modified, size, animation, request) {
+            val file = remember { File(path).absoluteFile.normalize() }
             val hit = remember {
                 entries[file]?.takeIf {
-                    it.modified == item.modified && it.size == item.fileSize && it.animation == item.animation
+                    it.modified == modified && it.size == size && it.animation == animation
                 }
             }
             hit?.image ?: produceState<ImageBitmap?>(null) {
                 val image = withContext(previewIo) { read(file) } ?: return@produceState
                 // A refresh or successful overwrite can precede disposal of this card's coroutine.
                 if (request != generation) return@produceState
-                entries[file] = Entry(item.modified, item.fileSize, item.animation, image)
+                entries[file] = Entry(modified, size, animation, image)
                 if (entries.size > maxEntries) entries.remove(entries.keys.first())
                 value = image
             }.value

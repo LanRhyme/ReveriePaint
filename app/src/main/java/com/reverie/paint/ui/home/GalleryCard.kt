@@ -27,14 +27,19 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// In-Memory LRU Cache for high-performance thumbnail rendering without disk jank
-internal object ThumbnailCache {
-    /**
-     * 缩略图解码长边上限: 网格单元约 160dp, 4x 屏约 640px, 取 768px 覆盖到平板的大单元格;
-     * 不解码原尺寸可省下数倍位图内存, 滑动时少一次 GC 抖动。
-     */
-    private const val MAX_DECODE_EDGE = 768
+/** Templates keep their 512 px limit. Gallery cards keep at least 768 px when the source allows it. */
+internal fun thumbnailSampleSize(longEdge: Int, template: Boolean): Int {
+    if (longEdge <= 0) return 1
+    var sample = 1
+    if (template) {
+        while ((longEdge - 1) / sample >= 512) sample *= 2
+    } else {
+        while (longEdge / (sample * 2) >= 768) sample *= 2
+    }
+    return sample
+}
 
+internal object ThumbnailCache {
     private val maxMemory = (Runtime.getRuntime().maxMemory() / 1024).toInt()
     private val cacheSize = (maxMemory / 8).coerceAtLeast(1024 * 16)
     private val lruCache =
@@ -42,7 +47,7 @@ internal object ThumbnailCache {
             override fun sizeOf(
                 key: String,
                 bitmap: Bitmap,
-            ): Int = bitmap.byteCount / 1024
+            ): Int = (bitmap.byteCount / 1024).coerceAtLeast(1)
         }
 
     fun peek(key: String): Bitmap? {
@@ -50,30 +55,20 @@ internal object ThumbnailCache {
         return if (cached != null && !cached.isRecycled) cached else null
     }
 
-    private fun sampleSizeFor(path: String): Int {
+    private fun sampleSizeFor(path: String, template: Boolean): Int {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return 1
-        val longEdge = maxOf(bounds.outWidth, bounds.outHeight)
-        var sample = 1
-        while (longEdge / (sample * 2) >= MAX_DECODE_EDGE) {
-            sample *= 2
-        }
-        return sample
+        return thumbnailSampleSize(maxOf(bounds.outWidth, bounds.outHeight), template)
     }
 
-    fun get(
-        path: String,
-        lastModified: Long,
-    ): Bitmap? {
-        if (path.isEmpty()) return null
-        val key = "$path:$lastModified"
+    fun get(path: String, key: String, template: Boolean): Bitmap? {
         val cached = peek(key)
         if (cached != null) return cached
         val file = File(path)
         if (file.exists()) {
             return try {
-                val options = BitmapFactory.Options().apply { inSampleSize = sampleSizeFor(path) }
+                val options = BitmapFactory.Options().apply { inSampleSize = sampleSizeFor(path, template) }
                 val bmp = BitmapFactory.decodeFile(path, options)
                 if (bmp != null) {
                     lruCache.put(key, bmp)
@@ -88,16 +83,16 @@ internal object ThumbnailCache {
 }
 
 @Composable
-internal fun rememberThumbnail(path: String?, lastModified: Long): Bitmap? {
+internal fun rememberThumbnail(path: String?, lastModified: Long, template: Boolean = false): Bitmap? {
     if (path.isNullOrEmpty()) return null
-    val key = "$path:$lastModified"
+    val key = "$path:$lastModified:$template"
     val immediate = remember(key) { ThumbnailCache.peek(key) }
     if (immediate != null) return immediate
 
     var bmp by remember(key) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(key) {
         val loaded = withContext(Dispatchers.IO) {
-            ThumbnailCache.get(path, lastModified)
+            ThumbnailCache.get(path, key, template)
         }
         bmp = loaded
     }

@@ -24,6 +24,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -34,7 +37,9 @@ import com.reverie.paint.model.CanvasTemplate
 import com.reverie.paint.model.TemplateCatalog
 import com.reverie.paint.model.TemplateCategories
 import com.reverie.paint.model.TemplateEdit
+import com.reverie.paint.studio.CardSelectionBadge
 import com.reverie.paint.studio.DismissBeforeLeaving
+import com.reverie.paint.studio.pageInput
 import com.reverie.paint.studio.LocalPageDismiss
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.painterResource
@@ -221,8 +226,14 @@ fun TemplateBrowser(
                     ) {
                         items(filteredTemplates, key = { it.id }) { template ->
                             val isSelected = selectedIds.contains(template.id)
+                            val motion = RevoTheme.motion
                             TemplateCardItem(
                                 template = template,
+                                modifier = if (motion == RevoMotion.Off) Modifier else Modifier.animateItem(
+                                    fadeInSpec = motion.effects(125),
+                                    placementSpec = motion.spatial(235),
+                                    fadeOutSpec = motion.effects(105),
+                                ),
                                 thumbBitmap = thumbnail(template),
                                 exportLabel = exportLabel,
                                 isBatchMode = isBatchMode,
@@ -249,6 +260,7 @@ fun TemplateBrowser(
             // 操作栏独立占位，避免覆盖最后一行模板
             androidx.compose.animation.AnimatedVisibility(
                 visible = isBatchMode,
+                modifier = Modifier.pageInput(isBatchMode),
                 enter = RevoTheme.motion.expandEnter(),
                 exit = RevoTheme.motion.collapseExit(),
             ) {
@@ -416,7 +428,7 @@ private fun CategoryTagItem(
                 isSelected -> RevoTheme.colors.accent.copy(alpha = 0.18f)
                 else -> Color.Transparent
             },
-            animationSpec = RevoTheme.motion.exitTween(160),
+            animationSpec = RevoTheme.motion.effects(145),
             label = "TemplateCatBg",
         )
         Row(
@@ -498,6 +510,7 @@ private fun CategoryTagItem(
 @Composable
 private fun TemplateCardItem(
     template: CanvasTemplate,
+    modifier: Modifier,
     thumbBitmap: ImageBitmap?,
     exportLabel: String,
     isBatchMode: Boolean,
@@ -508,19 +521,17 @@ private fun TemplateCardItem(
     onExport: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    var showMenu by remember { mutableStateOf(false) }
+    var showMenu by remember(isBatchMode) { mutableStateOf(false) }
 
     val cardShape = RevoSmoothCornerShape(RevoTheme.corners.md)
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .semantics { if (isBatchMode) selected = isSelected }
             .clip(cardShape)
             .background(RevoTheme.colors.panelHi)
-            .border(
-                width = if (isSelected) 1.5.dp else 0.8.dp,
-                color = if (isSelected) RevoTheme.colors.accent else RevoTheme.colors.hairline,
-                shape = cardShape
-            )
+            .border(.8.dp, RevoTheme.colors.hairline, cardShape)
+            .revoTraceBorder(visible = isSelected, shape = cardShape)
             .clickable(onClick = onClick)
             .padding(10.dp),
     ) {
@@ -553,28 +564,10 @@ private fun TemplateCardItem(
                     )
                 }
 
-                // 批量选择勾选框
-                if (isBatchMode) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp)
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(if (isSelected) RevoTheme.colors.accent else RevoTheme.colors.panel)
-                            .border(1.dp, Color.White, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (isSelected) {
-                            Icon(
-                                painter = painterResource(Res.drawable.ic_check),
-                                contentDescription = null,
-                                tint = RevoTheme.colors.onAccent,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
-                    }
-                }
+                CardSelectionBadge(
+                    isBatchMode, isSelected, RevoTheme.colors.accent, RevoTheme.colors.onAccent,
+                    Modifier.align(Alignment.TopEnd).padding(6.dp), size = 22.dp,
+                )
             }
 
             // 标题与分类标签
@@ -629,16 +622,21 @@ private fun TemplateCardItem(
                     modifier = Modifier.weight(1f),
                 )
 
-                if (!isBatchMode) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !isBatchMode,
+                    modifier = Modifier.pageInput(!isBatchMode),
+                    enter = RevoTheme.motion.popupEnterTransition(TransformOrigin.Center),
+                    exit = RevoTheme.motion.popupExitTransition(TransformOrigin.Center),
+                ) {
                     val menuInteraction = remember { MutableInteractionSource() }
                     val menuBg by animateColorAsState(
                         targetValue = if (showMenu) RevoTheme.colors.accent.copy(alpha = 0.14f) else Color.Transparent,
-                        animationSpec = RevoTheme.motion.exitTween(160),
+                        animationSpec = RevoTheme.motion.effects(145),
                         label = "TemplateMenuBg",
                     )
                     val menuTint by animateColorAsState(
                         targetValue = if (showMenu) RevoTheme.colors.accent else RevoTheme.colors.subText,
-                        animationSpec = RevoTheme.motion.exitTween(160),
+                        animationSpec = RevoTheme.motion.effects(145),
                         label = "TemplateMenuTint",
                     )
                     Box {
@@ -650,6 +648,7 @@ private fun TemplateCardItem(
                                 .background(menuBg)
                                 .clickable(
                                     interactionSource = menuInteraction,
+                                    enabled = !isBatchMode,
                                     indication = LocalIndication.current,
                                 ) { showMenu = true },
                             contentAlignment = Alignment.Center,

@@ -14,7 +14,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -26,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.studio.CardSelectionBadge
 import com.reverie.paint.studio.resources.*
 import kotlin.time.Clock
 import org.jetbrains.compose.resources.painterResource
@@ -176,10 +176,8 @@ fun GalleryArtworkFrame(
             Box(modifier = Modifier.fillMaxSize().background(selectTint))
             badges()
             // 多选模式勾选角标 (贴合画框右下角)
-            GallerySelectionBadge(
-                isSelectMode = isSelectMode,
-                isSelected = isSelected,
-                colors = colors,
+            CardSelectionBadge(
+                isSelectMode, isSelected, colors.accent, colors.onAccent,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(7.dp),
@@ -271,75 +269,6 @@ fun GalleryArtworkFrame(
                     color = colors.text,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun GallerySelectionBadge(
-    isSelectMode: Boolean,
-    isSelected: Boolean,
-    colors: HomePalette,
-    modifier: Modifier = Modifier,
-) {
-    val motion = RevoTheme.motion
-    AnimatedVisibility(
-        visible = isSelectMode,
-        enter = if (motion == RevoMotion.Off) {
-            EnterTransition.None
-        } else {
-            scaleIn(motion.springSpec(dampingRatio = 0.7f, stiffness = 400f)) + fadeIn(motion.exitTween(160))
-        },
-        exit = if (motion == RevoMotion.Off) {
-            ExitTransition.None
-        } else {
-            scaleOut(motion.exitTween(120)) + fadeOut(motion.exitTween(120))
-        },
-        modifier = modifier,
-    ) {
-        val bgColor by animateColorAsState(
-            targetValue = if (isSelected) colors.accent else Color(0xFF141418).copy(alpha = 0.48f),
-            animationSpec = motion.exitTween(180),
-            label = "BadgeBgColor",
-        )
-        val badgeScale by animateFloatAsState(
-            targetValue = if (isSelected) 1.08f else 1.0f,
-            animationSpec = motion.springSpec(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-            ),
-            label = "BadgeScale",
-        )
-        Box(
-            modifier = Modifier
-                .scale(badgeScale)
-                .size(24.dp)
-                .shadow(4.dp, CircleShape)
-                .clip(CircleShape)
-                .background(bgColor)
-                .border(1.5.dp, Color.White.copy(alpha = 0.92f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            AnimatedVisibility(
-                visible = isSelected,
-                enter = if (motion == RevoMotion.Off) {
-                    EnterTransition.None
-                } else {
-                    scaleIn(motion.springSpec(dampingRatio = 0.65f, stiffness = 500f)) + fadeIn(motion.exitTween(120))
-                },
-                exit = if (motion == RevoMotion.Off) {
-                    ExitTransition.None
-                } else {
-                    scaleOut(motion.exitTween(100)) + fadeOut(motion.exitTween(100))
-                },
-            ) {
-                Icon(
-                    painter = painterResource(Res.drawable.ic_check),
-                    contentDescription = null,
-                    tint = colors.onAccent,
-                    modifier = Modifier.size(15.dp),
                 )
             }
         }

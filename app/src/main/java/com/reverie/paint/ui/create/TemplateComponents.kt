@@ -3,8 +3,6 @@ package com.reverie.paint.ui.create
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -19,9 +17,9 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.TemplateManager
 import com.reverie.paint.core.loadProject
-import com.reverie.paint.model.CanvasTemplate
 import com.reverie.paint.model.TemplateCatalog
 import com.reverie.paint.studio.create.TemplateBrowser
+import com.reverie.paint.ui.home.rememberThumbnail
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -60,7 +58,7 @@ fun TemplateStudioSection(vm: PaintViewModel, modifier: Modifier = Modifier, isW
 
     TemplateBrowser(
         catalog, modifier, isWide,
-        thumbnail = { rememberTemplateThumbnail(it)?.asImageBitmap() },
+        thumbnail = { rememberThumbnail(it.previewPath, it.createdAt, template = true)?.asImageBitmap() },
         onImport = { category ->
             importCategory = category
             picker.launch(
@@ -148,22 +146,4 @@ private fun shareTemplateFilesBatch(context: Context, files: List<File>) {
             Toast.LENGTH_SHORT,
         ).show()
     }
-}
-
-/** TemplateManager resolves embedded previews once. Decode only visible cards and bound the bitmap size. */
-@Composable
-private fun rememberTemplateThumbnail(template: CanvasTemplate): Bitmap? {
-    val path = template.previewPath
-    if (path.isBlank()) return null
-    return produceState<Bitmap?>(null, template.id, path) {
-        value = withContext(Dispatchers.IO) {
-            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true; inSampleSize = 1 }
-            BitmapFactory.decodeFile(path, options)
-            val edge = maxOf(options.outWidth, options.outHeight)
-            if (edge <= 0) return@withContext null
-            while (edge / options.inSampleSize > 512) options.inSampleSize *= 2
-            options.inJustDecodeBounds = false
-            BitmapFactory.decodeFile(path, options)
-        }
-    }.value
 }

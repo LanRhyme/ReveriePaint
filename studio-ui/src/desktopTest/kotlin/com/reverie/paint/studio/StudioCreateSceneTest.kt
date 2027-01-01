@@ -20,6 +20,7 @@ import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
+import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoStyle
 import top.reverienook.revo.ui.RevoTheme
 import kotlin.test.*
@@ -33,6 +34,7 @@ class StudioCreateSceneTest {
     private class Editor(
         width: Int = 1320, height: Int = 900, dark: Boolean = false, density: Density = Density(1.5f),
         presets: List<CanvasPresetItem> = emptyList(), maxLayers: (Int, Int) -> Int = { _, _ -> 20 },
+        motion: RevoMotion = RevoMotion.Smooth,
     ) : AutoCloseable {
         var created: Created? = null
         var cancelled = false
@@ -46,7 +48,7 @@ class StudioCreateSceneTest {
         private val paper = CanvasTemplate("paper", "Paper 12", "Boards", "template.ora")
         private var catalog by mutableStateOf(TemplateCatalog().adding(paper))
         private val scene = ImageComposeScene(width, height, density) {
-            RevoTheme(RevoStyle(dark = dark)) {
+            RevoTheme(RevoStyle(dark = dark, motion = motion)) {
                 if (visible) CanvasCreationPage(
                     state, 1600, 1100, presets, {}, 8, maxLayers,
                     back = { cancelled = true; visible = false },
@@ -122,6 +124,17 @@ class StudioCreateSceneTest {
 
         fun click(id: StringResource) = activate(named(id))
         fun click(label: String) = activate(named(label))
+        fun selected(label: String) = named(label).config[SemanticsProperties.Selected]
+        fun hasSelection(label: String) = SemanticsProperties.Selected in named(label).config
+
+        fun canActivate(id: StringResource): Boolean {
+            val label = runBlocking { getString(id) }
+            return findOrNull(unmerged = false) {
+                SemanticsActions.OnClick in it && SemanticsProperties.Disabled !in it &&
+                    (it.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true ||
+                        it.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == label } == true)
+            } != null
+        }
 
         fun escape() {
             assertNotNull(backAction).invoke()
@@ -206,9 +219,17 @@ class StudioCreateSceneTest {
                 ui.click(Res.string.template_import)
                 assertEquals(com.reverie.paint.model.TemplateCategories.UNCATEGORIZED, ui.importCategory)
                 ui.click(Res.string.template_batch_mode)
+                assertTrue(ui.canActivate(Res.string.template_batch_select_all))
+                assertFalse(ui.selected("Paper 12"))
                 ui.click("Paper 12")
+                assertTrue(ui.selected("Paper 12"))
                 assertNull(ui.opened)
                 ui.click(Res.string.template_batch_done)
+                assertFalse(ui.hasSelection("Paper 12"))
+                assertFalse(ui.canActivate(Res.string.template_batch_select_all))
+                assertFalse(ui.canActivate(Res.string.template_batch_deselect_all))
+                ui.render(32)
+                assertFalse(ui.shows(Res.string.template_batch_select_all))
                 ui.click("Paper 12")
                 assertEquals("paper", ui.opened)
                 assertNull(ui.created)
@@ -367,6 +388,28 @@ class StudioCreateSceneTest {
             ui.click(Res.string.common_back)
             assertTrue(ui.cancelled)
             assertNull(ui.created)
+        }
+    }
+
+    @Test fun sameSizePresetsKeepTheLastChosenCardAfterVisitingTheInspector() {
+        val first = CanvasPresetItem("a", "First", 850, 550, isCustom = true)
+        val second = first.copy(id = "b", name = "Second")
+        for (motion in RevoMotion.entries) {
+            Editor(660, 1100, presets = listOf(first, second), motion = motion).use { ui ->
+                ui.click(Res.string.create_tab_my_presets)
+                ui.click(second.name)
+                assertFalse(ui.selected(first.name))
+                assertTrue(ui.selected(second.name))
+                ui.click(Res.string.create_adjust)
+                ui.click(Res.string.common_back)
+                ui.render(40)
+                assertFalse(ui.selected(first.name))
+                assertTrue(ui.selected(second.name))
+                ui.click(first.name)
+                assertTrue(ui.selected(first.name))
+                assertFalse(ui.selected(second.name))
+                assertNull(ui.created)
+            }
         }
     }
 
