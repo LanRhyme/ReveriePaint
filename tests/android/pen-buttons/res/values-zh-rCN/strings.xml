@@ -1,0 +1,5 @@
+<resources>
+    <string name="title">笔侧键检测</string>
+    <string name="instructions">笔尖悬停在下方空白处，依次单击第一、第二、第三侧键，每次间隔一秒。松开第三键后截图。记录仅在本页显示</string>
+    <string name="clear">清空</string>
+</resources>

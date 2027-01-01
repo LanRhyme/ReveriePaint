@@ -1,0 +1,5 @@
+<resources>
+    <string name="title">Pen button test</string>
+    <string name="instructions">Hover over the empty area. Click buttons 1, 2 and 3 separately, one second apart. Take a screenshot after releasing button 3. Events stay on this screen only.</string>
+    <string name="clear">Clear</string>
+</resources>
