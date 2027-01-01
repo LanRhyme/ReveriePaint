@@ -2571,7 +2571,7 @@ internal class DesktopSession(
         ) LinearGuideStroke(
             guide, Point2D(initialX, initialY), doc.width, doc.height, state.viewport.scale / density,
         ) else null
-        val clock = if (vector != null || preset != null) {
+        val clock = if (vector != null || preset != null || stamp?.preset?.needsClock == true) {
             DesktopStrokeClock(time, preset?.dynamics?.airbrushIntervalMs ?: 0, initialX, initialY, initialPressure)
         } else null
         val next = Stroke(strokeTool, lock, clock, state.strokeSurface(tool), vector, tilt)

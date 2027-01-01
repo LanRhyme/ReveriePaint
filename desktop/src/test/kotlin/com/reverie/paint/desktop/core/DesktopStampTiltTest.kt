@@ -7,7 +7,7 @@ import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampPreset
-import com.reverie.paint.studio.StampTiltChannel as Tilt
+import com.reverie.paint.studio.StampAxisChannel as Tilt
 import com.reverie.paint.studio.withPressureCurve
 import com.reverie.paint.studio.withTiltCurve
 import kotlin.test.*
@@ -18,7 +18,7 @@ class DesktopStampTiltTest {
     private val mask = ByteArray(8) { -1 }
     private val flat = StampPreset(16f, 1f, 1f, 1f, 1f, 1f)
 
-    private fun StampPreset.use(channel: Tilt, sensor: BrushSensor = channel.sensors.first()) =
+    private fun StampPreset.use(channel: Tilt, sensor: BrushSensor = channel.tiltSensors.first()) =
         withTiltCurve(channel, DynamicOptionConfig(channel.name, true, sensor.id))
 
     private fun press(
@@ -134,7 +134,7 @@ class DesktopStampTiltTest {
             add(packet.copyOf(packet.size + 1))
             for (code in listOf(Float.NaN, -1f, 1.5f, 3f, 4f)) add(packet.copyOf().apply { this[19] = code })
             for (strength in listOf(Float.NaN, .2f, 2f)) add(packet.copyOf().apply { this[20] = strength })
-            add(packet.copyOf().apply { this[18] = Tilt.Rotation.bit.toFloat() })
+            add(packet.copyOf().apply { this[18] = Tilt.Rotation.tiltBit.toFloat() })
             add(packet.copyOf().apply { this[lastIndex] = Float.NaN })
         }
         invalid.forEach { assertFalse(press(tip, 10f, 10f, it)) }

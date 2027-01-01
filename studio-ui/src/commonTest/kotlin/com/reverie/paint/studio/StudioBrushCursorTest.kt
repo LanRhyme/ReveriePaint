@@ -15,8 +15,8 @@ class StudioBrushCursorTest {
             24f, 1f, 1f, 0f, 1f, 1f,
             variation = StampVariation(roundnessMinimum = .5f),
             tilt = mapOf(
-                StampTiltChannel.Size to DynamicOptionConfig("Size", true, BrushSensor.TILT_ELEVATION.id),
-                StampTiltChannel.Ratio to DynamicOptionConfig("Ratio", true, BrushSensor.TILT_X.id),
+                StampAxisChannel.Size to DynamicOptionConfig("Size", true, BrushSensor.TILT_ELEVATION.id),
+                StampAxisChannel.Ratio to DynamicOptionConfig("Ratio", true, BrushSensor.TILT_X.id),
             ),
         )
         val tilt = PenTilt.of(-30f, 0f)

@@ -423,21 +423,74 @@ bool readTilts(JNIEnv *env, jfloatArray input, int count, float *out)
     return !env->ExceptionCheck();
 }
 
+bool readStampTable(JNIEnv *env, jfloatArray values, jsize &offset, std::vector<float> &table)
+{
+    constexpr jsize count = DesktopRaster::StampCurves::Steps + 1;
+    table.resize(count);
+    env->GetFloatArrayRegion(values, offset, count, table.data());
+    if (env->ExceptionCheck()) return false;
+    for (float y : table) if (!(y >= 0 && y <= 1)) return false;
+    offset += count;
+    return true;
+}
+
+constexpr jsize MotionFields = 5;
+constexpr jsize MotionLimit = int(StampMotionCurve::Targets) * int(StampMotionCurve::Sensors);
+
+bool readStampMotion(JNIEnv *env, jfloatArray values, jsize offset, jsize size, DesktopRaster::StampCurves &curves)
+{
+    using Curve = StampMotionCurve;
+    std::bitset<MotionLimit> seen;
+    curves.motion.reserve(size);
+    const auto integer = [](float v, int lo, int hi) { return v >= lo && v <= hi && int(v) == v; };
+    for (jsize i = 0; i < size; ++i) {
+        jfloat v[MotionFields];
+        env->GetFloatArrayRegion(values, offset, MotionFields, v);
+        if (env->ExceptionCheck() || !integer(v[0], 0, Curve::Targets - 1) ||
+            !integer(v[1], 0, Curve::Sensors - 1) || !integer(v[2], 1, Curve::MaxSpan) ||
+            !integer(v[3], 0, 1) || !(v[4] >= 0 && v[4] <= 1)) return false;
+        offset += MotionFields;
+        const int key = int(v[0]) * Curve::Sensors + int(v[1]);
+        if (seen[key]) return false;
+        seen.set(key);
+        Curve curve{static_cast<Curve::Target>(int(v[0])), static_cast<Curve::Sensor>(int(v[1])),
+                    int(v[2]), v[3] != 0, v[4], {}};
+        if ((curve.sensor == Curve::Speed || curve.sensor == Curve::PerStroke) &&
+            (curve.span != 1 || curve.repeat)) return false;
+        if (curve.target == Curve::Rotation) {
+            if ((curves.motionRotation || !curves.tables[DesktopRaster::StampCurves::TiltRotation].empty()) &&
+                curves.rotationStrength != curve.strength) return false;
+            curves.rotationStrength = curve.strength;
+            curves.motionRotation = true;
+        } else if (curve.strength != 1) return false;
+        curves.motionFlow |= curve.target == Curve::Flow;
+        curves.randomStroke |= curve.sensor == Curve::PerStroke;
+        if (!readStampTable(env, values, offset, curve.table)) return false;
+        curves.motion.push_back(std::move(curve));
+    }
+    return true;
+}
+
 bool readStampCurves(JNIEnv *env, jfloatArray values, jsize length, DesktopRaster::StampPressure &out)
 {
     using Curves = DesktopRaster::StampCurves;
     constexpr jsize base = 19, extra = 7, count = Curves::Steps + 1;
     constexpr jsize axisFields = 2;
-    if (length < base || length > base + extra + (Curves::Count - 1) * (count + axisFields)) return false;
+    constexpr jsize motionSize = count + MotionFields;
+    constexpr jsize maxLength = base + extra + (Curves::Count - 2) * (count + axisFields) + MotionLimit * motionSize;
+    if (length < base || length > maxLength) return false;
     jfloat mask;
     env->GetFloatArrayRegion(values, base - 1, 1, &mask);
     if (env->ExceptionCheck() || !(mask >= 1 && mask < (1 << Curves::Count)) || int(mask) != mask) return false;
     std::bitset<Curves::Count> active{static_cast<unsigned>(mask)};
     const bool wet = active[Curves::SmudgeSettings];
+    const bool moving = active[Curves::MotionSettings];
     active.reset(Curves::SmudgeSettings);
+    active.reset(Curves::MotionSettings);
     const jsize header = wet ? base + extra : base;
     const auto axes = (active >> Curves::TiltSize).count();
-    if (size_t(length) != header + count * active.count() + axisFields * axes ||
+    const jsize tail = length - header - count * jsize(active.count()) - axisFields * jsize(axes);
+    if (tail < 0 || tail % motionSize || (tail != 0) != moving || tail > MotionLimit * motionSize ||
         (active[Curves::Scatter] && !out.scatterPressure)) return false;
     if (wet) {
         if (out.composite == BlendMode::Erase) return false;
@@ -450,7 +503,7 @@ bool readStampCurves(JNIEnv *env, jfloatArray values, jsize length, DesktopRaste
     } else if (active[Curves::SmudgeRate] || active[Curves::ColorRate] || active[Curves::SmudgeRadius]) {
         return false;
     }
-    if (!active.any()) return true;
+    if (!active.any() && !moving) return true;
     return edit([&] {
         auto curves = std::make_shared<Curves>();
         curves->hasTilt = axes > 0;
@@ -469,13 +522,9 @@ bool readStampCurves(JNIEnv *env, jfloatArray values, jsize length, DesktopRaste
                 else if (axis[1] != 1) return false;
                 offset += axisFields;
             }
-            auto &table = curves->tables[i];
-            table.resize(count);
-            env->GetFloatArrayRegion(values, offset, count, table.data());
-            if (env->ExceptionCheck()) return false;
-            for (const float y : table) if (!(y >= 0.f && y <= 1.f)) return false;
-            offset += count;
+            if (!readStampTable(env, values, offset, curves->tables[i])) return false;
         }
+        if (moving && !readStampMotion(env, values, offset, tail / motionSize, *curves)) return false;
         out.curves = std::move(curves);
         return true;
     });

@@ -112,13 +112,13 @@ private fun StampTiltSettings(state: StudioState, stamp: StudioStamp, preset: St
     ) {
         if (!expanded) return@StudioGroupCard
         Text(stringResource(Res.string.stamps_pen_tilt_hint), color = RevoTheme.colors.subText, fontSize = 12.sp)
-        for (channel in StampTiltChannel.entries) {
+        for (channel in StampAxisChannel.entries) {
             val label = when (channel) {
-                StampTiltChannel.Size -> Res.string.brush_param_size
-                StampTiltChannel.Opacity -> Res.string.brush_param_opacity
-                StampTiltChannel.Flow -> Res.string.brush_param_flow
-                StampTiltChannel.Ratio -> Res.string.stamps_roundness
-                StampTiltChannel.Rotation -> Res.string.brush_param_rotation
+                StampAxisChannel.Size -> Res.string.brush_param_size
+                StampAxisChannel.Opacity -> Res.string.brush_param_opacity
+                StampAxisChannel.Flow -> Res.string.brush_param_flow
+                StampAxisChannel.Ratio -> Res.string.stamps_roundness
+                StampAxisChannel.Rotation -> Res.string.brush_param_rotation
             }
             PaintingDynamicCurveEditor(
                 config = preset.tiltOption(channel),
@@ -126,8 +126,8 @@ private fun StampTiltSettings(state: StudioState, stamp: StudioStamp, preset: St
                     state.stamps.editPreset(stamp.id) { it.withTiltCurve(channel, option) }
                 },
                 title = stringResource(label),
-                sensors = channel.sensors,
-                showStrength = channel == StampTiltChannel.Rotation,
+                sensors = channel.tiltSensors,
+                showStrength = channel == StampAxisChannel.Rotation,
             )
         }
     }

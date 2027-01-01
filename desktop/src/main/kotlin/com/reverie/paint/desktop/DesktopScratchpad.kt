@@ -256,9 +256,11 @@ internal class DesktopScratchpad(
             else -> state.tip.nativeBrush()
         }
         start.add(samples.x, samples.y, samples.p, samples.tilt)
-        clock = preset?.let {
-            DesktopStrokeClock(point.uptimeMillis, it.dynamics.airbrushIntervalMs, samples.x, samples.y, samples.p)
-        }
+        clock = if (preset != null || stamp?.preset?.needsClock == true) {
+            DesktopStrokeClock(
+                point.uptimeMillis, preset?.dynamics?.airbrushIntervalMs ?: 0, samples.x, samples.y, samples.p,
+            )
+        } else null
         drawing = true
         flush()
         return true

@@ -13,8 +13,8 @@ import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.readImageTip
 import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.BrushSensor
+import com.reverie.paint.studio.StampAxisChannel
 import com.reverie.paint.studio.StampPreset
-import com.reverie.paint.studio.StampTiltChannel
 import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamps
 import com.reverie.paint.studio.brushResources
@@ -44,8 +44,8 @@ class DesktopAbrImportTest {
         val (inclined, pressure) = result.batch.entries
         val preset = assertNotNull(inclined.preset)
         val floor = mapOf(
-            StampTiltChannel.Size to .2f, StampTiltChannel.Opacity to .34f,
-            StampTiltChannel.Flow to .5f, StampTiltChannel.Ratio to .45f,
+            StampAxisChannel.Size to .2f, StampAxisChannel.Opacity to .34f,
+            StampAxisChannel.Flow to .5f, StampAxisChannel.Ratio to .45f,
         )
         assertEquals(5, preset.tilt.size)
         for ((key, value) in floor) {
@@ -54,7 +54,7 @@ class DesktopAbrImportTest {
             assertEquals(value, curve.evaluate(0f))
             assertEquals(1f, curve.evaluate(1f))
         }
-        assertEquals(BrushSensor.TILT_DIRECTION.id, preset.tilt.getValue(StampTiltChannel.Rotation).sensorId)
+        assertEquals(BrushSensor.TILT_DIRECTION.id, preset.tilt.getValue(StampAxisChannel.Rotation).sensorId)
         assertEquals(.1f, preset.variation.sizeJitter)
         assertEquals(1f, preset.sizeMinimum)
         assertEquals(1f, preset.opacityMinimum)

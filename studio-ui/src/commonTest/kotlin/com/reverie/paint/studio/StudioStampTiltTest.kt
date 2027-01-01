@@ -14,14 +14,14 @@ class StudioStampTiltTest {
             StampChannel.Size,
             DynamicOptionConfig("Size", true, points = listOf(CurvePoint(0f, 1f), CurvePoint(1f, 0f))),
         )
-        for (channel in StampTiltChannel.entries) {
+        for (channel in StampAxisChannel.entries) {
             val initial = preset.tiltOption(channel)
             assertFalse(initial.enabled)
-            val angular = channel == StampTiltChannel.Rotation
+            val angular = channel == StampAxisChannel.Rotation
             val sensor = if (angular) BrushSensor.TILT_DIRECTION else BrushSensor.TILT_ELEVATION
             assertEquals(sensor.id, initial.sensorId)
             val points = listOf(CurvePoint(.1f, .75f), CurvePoint(.95f, .4f))
-            val edited = initial.copy(enabled = true, points = points, sensorId = channel.sensors.last().id)
+            val edited = initial.copy(enabled = true, points = points, sensorId = channel.tiltSensors.last().id)
             preset = preset.withTiltCurve(channel, edited)
             assertTrue(preset.valid)
             val disabled = preset.withTiltCurve(channel, edited.copy(enabled = false))
@@ -29,7 +29,7 @@ class StudioStampTiltTest {
             assertFalse(disabled.tiltOption(channel).enabled)
             assertFalse(channel in disabled.withTiltCurve(channel, initial).tilt)
         }
-        assertEquals(StampTiltChannel.entries.size, preset.tilt.size)
+        assertEquals(StampAxisChannel.entries.size, preset.tilt.size)
         val unpressured = preset.copy(input = preset.input.copy(pressureEnabled = false)).forStroke()
         assertTrue(unpressured.curves.isEmpty())
         assertEquals(preset.tilt, unpressured.tilt)
@@ -37,7 +37,7 @@ class StudioStampTiltTest {
     }
 
     @Test fun unsupportedOrMalformedSensorsCannotReplaceAnExistingTiltCurve() {
-        val channel = StampTiltChannel.Flow
+        val channel = StampAxisChannel.Flow
         val option = tip.tiltOption(channel).copy(enabled = true)
         val preset = tip.withTiltCurve(channel, option)
         for (invalid in listOf(
@@ -51,7 +51,7 @@ class StudioStampTiltTest {
             assertFalse(tip.copy(tilt = mapOf(channel to invalid)).valid)
             assertSame(preset, preset.withTiltCurve(channel, invalid))
         }
-        val turn = StampTiltChannel.Rotation
+        val turn = StampAxisChannel.Rotation
         val rotated = tip.tiltOption(turn).copy(enabled = true, strength = .5f)
         assertEquals(rotated, tip.withTiltCurve(turn, rotated).tiltOption(turn))
         assertFalse(tip.copy(tilt = mapOf(turn to rotated.copy(strength = Float.NaN))).valid)

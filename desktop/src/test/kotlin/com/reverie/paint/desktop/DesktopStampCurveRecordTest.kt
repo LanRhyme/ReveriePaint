@@ -4,10 +4,10 @@ package com.reverie.paint.desktop
 import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.model.PortableStampRecord
+import com.reverie.paint.studio.StampAxisChannel
 import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampSmudge
-import com.reverie.paint.studio.StampTiltChannel
 import com.reverie.paint.studio.withPressureCurve
 import com.reverie.paint.studio.withTiltCurve
 import java.io.ByteArrayOutputStream
@@ -67,14 +67,14 @@ class DesktopStampCurveRecordTest {
         for (channel in StampChannel.entries.reversed()) {
             preset = preset.withPressureCurve(channel, DynamicOptionConfig(channel.name, true, points = knots))
         }
-        for (channel in StampTiltChannel.entries.reversed()) {
+        for (channel in StampAxisChannel.entries.reversed()) {
             val option = DynamicOptionConfig(
-                channel.name, channel != StampTiltChannel.Opacity, channel.sensors.last().id, knots,
-                if (channel == StampTiltChannel.Rotation) .6f else 1f,
+                channel.name, channel != StampAxisChannel.Opacity, channel.tiltSensors.last().id, knots,
+                if (channel == StampAxisChannel.Rotation) .6f else 1f,
             )
             preset = preset.withTiltCurve(channel, option)
         }
-        assertEquals(StampTiltChannel.entries.size, preset.tilt.size)
+        assertEquals(StampAxisChannel.entries.size, preset.tilt.size)
         assertTrue(preset.valid)
         val settings = record.copy(preset = preset)
         val bytes = settings.encodeSettings()

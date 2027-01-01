@@ -4,6 +4,7 @@
 #include "DesktopPenTilt.h"
 #include "DesktopSelection.h"
 #include "DesktopStampColor.h"
+#include "DesktopStampMotion.h"
 #include "DesktopVectorInk.h"
 #include "PixelAlpha.h"
 #include <algorithm>
@@ -781,25 +782,27 @@ public:
     // One immutable set per curved stroke. Linear presets continue to use the scalar minima alone.
     // The order and resolution form part of stampVariationPacket's private wire format.
     struct StampCurves {
-        // Wire bits mirror StampChannel, the smudge header flag, and StampTiltChannel.
+        // Wire bits mirror StampChannel, the smudge header, tilt curves and optional motion tables.
         enum Channel {
             Size, Opacity, Flow, Ratio, Scatter, SmudgeRate, ColorRate, SmudgeRadius, SmudgeSettings,
-            TiltSize, TiltOpacity, TiltFlow, TiltRatio, TiltRotation, Count,
+            TiltSize, TiltOpacity, TiltFlow, TiltRatio, TiltRotation, MotionSettings, Count,
         };
         enum Axis { Elevation, Horizontal, Vertical, Direction };
         static constexpr int Steps = 1024;
         std::array<std::vector<float>, Count> tables;
-        std::array<Axis, Count - TiltSize> axes{};
+        std::array<Axis, MotionSettings - TiltSize> axes{};
+        std::vector<StampMotionCurve> motion;
+        bool randomStroke = false, motionRotation = false, motionFlow = false;
         float rotationStrength = 1;
         bool hasTilt = false;
 
-        float sample(Channel channel, float pressure) const
+        static float sampleTable(const std::vector<float> &values, float input)
         {
-            const auto &values = tables[channel];
-            const float pos = std::clamp(pressure, 0.f, 1.f) * Steps;
+            const float pos = std::clamp(input, 0.f, 1.f) * Steps;
             const int low = std::min(int(pos), Steps - 1);
             return values[low] + (values[low + 1] - values[low]) * (pos - low);
         }
+        float sample(Channel channel, float input) const { return sampleTable(tables[channel], input); }
     };
     struct StampSmudge {
         bool enabled = false, dulling = false;
@@ -835,8 +838,13 @@ public:
             return sizeJitter || angleJitter || roundnessJitter || opacityJitter || flowJitter ||
                    flipXJitter || flipYJitter;
         }
-        bool rotates() const { return followDirection || angleJitter || hasCurve(StampCurves::TiltRotation); }
+        bool rotates() const
+        {
+            return followDirection || angleJitter || hasCurve(StampCurves::TiltRotation) ||
+                   (curves && curves->motionRotation);
+        }
         bool tilted() const { return curves && curves->hasTilt; }
+        bool usesMotion() const { return curves && !curves->motion.empty(); }
         bool varied() const
         {
             return smudge.enabled || curves || roundnessMinimum != 1 || scatterCount != 1 || scatterPressure ||
@@ -948,6 +956,7 @@ private:
             float size, roundness, opacity, flow;
             float cosine = 1, sine = 0;
             bool flipX = false, flipY = false;
+            void rotate(double angle);
         };
         struct Branch {
             float xx, xy, yx, yy; // inverse of local rotation followed by the symmetry transform
@@ -977,6 +986,8 @@ private:
         float scatterRadius = 0, normalX = 0, normalY = 1;
         bool scatterBothAxes = true;
         StampPressure response = defaultStampPressure();
+        StampMotion motion;
+        std::array<float, StampMotionCurve::Targets> strokeRandom{};
         StampColorField colors;
         Branch branches[MaxStrokeCopies + 1];
         Branch mirrored[MaxStrokeCopies + 1];
@@ -988,7 +999,8 @@ private:
         void prepare(int w, int h, const uint8_t *pixels, float size, float step, bool erasing,
                      uint8_t pipeMaximum = 0);
         void applyTilt(Variation &v, PenTilt tilt) const;
-        Variation vary(uint64_t index, float pressure, PenTilt tilt) const;
+        void applyMotion(Variation &v, uint64_t dab, double t, PenTilt tilt) const;
+        Variation vary(uint64_t index, float pressure, PenTilt tilt, double t) const;
         Branch axis(int branch, uint64_t index, const Variation &variation) const;
         void prepareMaxima();
         struct Sampler {
@@ -1152,9 +1164,9 @@ private:
     DirtyRect flowDab(int branch, double x, double y, float pressure);
     uint8_t tipAlpha(int x, int y, float distance, float pressure, const StrokeCopy *copy);
     DirtyRect stampDab(const Stamp &tip, std::vector<uint8_t> &field, int branch, uint64_t index,
-                       double x, double y, float pressure, PenTilt tilt);
+                       double x, double y, float pressure, PenTilt tilt, double t = 1.);
     DirtyRect stampImpression(const Stamp &tip, std::vector<uint8_t> &field, int branch, uint64_t index,
-                              double x, double y, float pressure, PenTilt tilt);
+                              double x, double y, float pressure, PenTilt tilt, double t);
     void trace(Point a, Point b, const StrokeCopy *copy = nullptr);
     void traceAll(Point a, Point b);
     void ellipse(Point a, Point b, const StrokeCopy *copy = nullptr);

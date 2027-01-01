@@ -154,7 +154,7 @@ class StudioStampDynamicsSceneTest {
             panel.click(Res.string.common_confirm)
             panel.settleDialog()
             val edited = assertNotNull(state.stamps.current?.preset)
-            val size = edited.tilt.getValue(StampTiltChannel.Size)
+            val size = edited.tilt.getValue(StampAxisChannel.Size)
             assertEquals(BrushSensor.TILT_X.id, size.sensorId)
             assertEquals(CurvePreset.SOFT.createPoints(), size.points)
             assertEquals(off, edited.copy(tilt = emptyMap()))

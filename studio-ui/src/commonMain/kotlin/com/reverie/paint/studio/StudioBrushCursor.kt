@@ -105,7 +105,7 @@ internal class StudioBrushCursor {
             else -> 0f
         }
         val stamp = if (preset == null && tool == StudioTool.Brush) state.stamps.current?.preset else null
-        val sensor = dynamics?.options?.get("Rotation") ?: stamp?.tilt?.get(StampTiltChannel.Rotation)
+        val sensor = dynamics?.options?.get("Rotation") ?: stamp?.tilt?.get(StampAxisChannel.Rotation)
         val follows = stamp?.variation?.followDirection == true ||
             sensor?.enabled == true && sensor.sensorId == BrushSensor.DRAWING_ANGLE.id
         return StylusCursorRotation.degrees(
@@ -159,7 +159,7 @@ internal fun cursorSizeFraction(
     // Matches the desktop round and stamp rasterizers in DesktopStroke and DesktopStamp.
     if (preset == null) {
         if (stamp == null) return .15f + .85f * p
-        return stamp.sizeResponse(p) * (stamp.tilt[StampTiltChannel.Size]?.tiltScale(tilt) ?: 1f)
+        return stamp.sizeResponse(p) * (stamp.tilt[StampAxisChannel.Size]?.tiltScale(tilt) ?: 1f)
     }
     val size = preset.dynamics.options["Size"] ?: return 1f
     if (!size.enabled) return 1f
@@ -174,7 +174,7 @@ internal fun StampPreset.cursorRatio(pressure: Float, tilt: PenTilt): Float {
         curve?.enabled == true -> curve.evaluate(pressure)
         else -> floor + (1f - floor) * pressure.coerceIn(0f, 1f)
     }
-    return ratio * (this.tilt[StampTiltChannel.Ratio]?.tiltScale(tilt) ?: 1f)
+    return ratio * (this.tilt[StampAxisChannel.Ratio]?.tiltScale(tilt) ?: 1f)
 }
 
 private fun DynamicOptionConfig.tiltScale(tilt: PenTilt): Float {

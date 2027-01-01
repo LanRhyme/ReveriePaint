@@ -11,7 +11,7 @@ import com.reverie.paint.model.isBrushTipAsset
 import com.reverie.paint.studio.PresetDynamics
 import com.reverie.paint.studio.PresetField
 import com.reverie.paint.studio.RasterSurface
-import com.reverie.paint.studio.StampTiltChannel
+import com.reverie.paint.studio.StampAxisChannel
 import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.StudioPresetSettings
 import com.reverie.paint.studio.findBrushBlendEntry
@@ -26,18 +26,18 @@ private const val SCATTER_THRESHOLD = .001
 internal data class DesktopAbrSettings(val settings: StudioPresetSettings, val approximate: Boolean)
 
 /** Photoshop control 3 uses pen elevation, except for tip rotation which follows the pen azimuth. */
-internal fun AbrPresetInfo.tiltResponses(): Map<StampTiltChannel, DynamicOptionConfig> = buildMap {
-    fun elevation(channel: StampTiltChannel, minimum: Double) {
+internal fun AbrPresetInfo.tiltResponses(): Map<StampAxisChannel, DynamicOptionConfig> = buildMap {
+    fun elevation(channel: StampAxisChannel, minimum: Double) {
         val points = listOf(CurvePoint(0f, minimum.toFloat()), CurvePoint(1f, 1f))
         put(channel, DynamicOptionConfig(channel.name, true, BrushSensor.TILT_ELEVATION.id, points))
     }
     // Keep the same primary control priority as AbrPresetConverter on Android.
-    if (tiltSize && !pressureSize) elevation(StampTiltChannel.Size, minDiameterRatio)
-    if (tiltOpacity && !pressureOpacity) elevation(StampTiltChannel.Opacity, opacityMin)
-    if (tiltFlow && !pressureFlow) elevation(StampTiltChannel.Flow, flowMin)
-    if (tiltRoundness && !pressureRoundness) elevation(StampTiltChannel.Ratio, minRoundness)
+    if (tiltSize && !pressureSize) elevation(StampAxisChannel.Size, minDiameterRatio)
+    if (tiltOpacity && !pressureOpacity) elevation(StampAxisChannel.Opacity, opacityMin)
+    if (tiltFlow && !pressureFlow) elevation(StampAxisChannel.Flow, flowMin)
+    if (tiltRoundness && !pressureRoundness) elevation(StampAxisChannel.Ratio, minRoundness)
     if (tiltAngle && !followDirection) {
-        put(StampTiltChannel.Rotation, DynamicOptionConfig("Rotation", true, BrushSensor.TILT_DIRECTION.id))
+        put(StampAxisChannel.Rotation, DynamicOptionConfig("Rotation", true, BrushSensor.TILT_DIRECTION.id))
     }
 }
 
@@ -79,11 +79,11 @@ internal fun abrSettings(
         }
         if (surface != null) applyAbrSurface(surface)
         val size = response("Size", info.pressureSize, info.minDiameterRatio.coerceAtMost(.95))
-        option(tilt[StampTiltChannel.Size] ?: size)
-        val opacity = if (opacityPressure) null else tilt[StampTiltChannel.Opacity]
+        option(tilt[StampAxisChannel.Size] ?: size)
+        val opacity = if (opacityPressure) null else tilt[StampAxisChannel.Opacity]
         option(opacity ?: response("Opacity", opacityPressure, opacityMinimum, info.opacityJitter))
-        option(tilt[StampTiltChannel.Flow] ?: response("Flow", info.pressureFlow, info.flowMin, info.flowJitter))
-        val ratioCurve = tilt[StampTiltChannel.Ratio]
+        option(tilt[StampAxisChannel.Flow] ?: response("Flow", info.pressureFlow, info.flowMin, info.flowJitter))
+        val ratioCurve = tilt[StampAxisChannel.Ratio]
         if (ratioCurve != null) {
             option(ratioCurve)
         } else if (info.pressureRoundness || info.roundnessJitter > JITTER_THRESHOLD) {
@@ -91,7 +91,7 @@ internal fun abrSettings(
             option(response("Ratio", info.pressureRoundness, floor, info.roundnessJitter))
         }
         if (info.followDirection) option(DynamicOptionConfig("Rotation", true, BrushSensor.DRAWING_ANGLE.id))
-        tilt[StampTiltChannel.Rotation]?.let { option(it) }
+        tilt[StampAxisChannel.Rotation]?.let { option(it) }
         // Krita adds SizeJitter and TipJitter as separate fuzzy sensors after the primary curves.
         // Their unit is an amplitude, so a 25% jitter leaves the tip at least 75% of its base size.
         if (info.sizeJitter > JITTER_THRESHOLD) {

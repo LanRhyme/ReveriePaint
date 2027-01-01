@@ -15,8 +15,8 @@ import com.reverie.paint.studio.Command
 import com.reverie.paint.studio.DefaultStampInput
 import com.reverie.paint.studio.PresetDynamics
 import com.reverie.paint.studio.RasterSurface
+import com.reverie.paint.studio.StampAxisChannel
 import com.reverie.paint.studio.StampPreset
-import com.reverie.paint.studio.StampTiltChannel
 import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.StudioPresetKey
 import com.reverie.paint.studio.StudioPresetParameters
@@ -73,7 +73,7 @@ class DesktopBrushSessionTest {
             ImportedTip("Tilt", 2, 2, ByteArray(4) { -1 }, .2f, 0f),
             StampPreset(
                 10f, 1f, 1f, 1f, 0f, 1f, input = DefaultStampInput.copy(pressureEnabled = false),
-                tilt = mapOf(StampTiltChannel.Opacity to DynamicOptionConfig("Opacity", true, BrushSensor.TILT_X.id)),
+                tilt = mapOf(StampAxisChannel.Opacity to DynamicOptionConfig("Opacity", true, BrushSensor.TILT_X.id)),
             ),
         )
         session(transparent = true) { preferences ->

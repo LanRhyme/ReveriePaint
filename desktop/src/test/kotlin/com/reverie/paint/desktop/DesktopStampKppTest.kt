@@ -14,9 +14,9 @@ import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.studio.RasterSurface
+import com.reverie.paint.studio.StampAxisChannel
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
-import com.reverie.paint.studio.StampTiltChannel
 import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamp
 import java.io.ByteArrayOutputStream
@@ -119,13 +119,13 @@ class DesktopStampKppTest {
 
     @Test fun penSensorsShareAnOptionWithPressureAndJitterInTheExportedKpp() {
         val knots = listOf(CurvePoint(0f, 1f), CurvePoint(.6f, .1f), CurvePoint(1f, .3f))
-        val tilt = StampTiltChannel.entries.associateWith { channel ->
+        val tilt = StampAxisChannel.entries.associateWith { channel ->
             val sensor = when (channel) {
-                StampTiltChannel.Flow -> BrushSensor.TILT_X
-                StampTiltChannel.Ratio -> BrushSensor.TILT_Y
-                else -> channel.sensors.first()
+                StampAxisChannel.Flow -> BrushSensor.TILT_X
+                StampAxisChannel.Ratio -> BrushSensor.TILT_Y
+                else -> channel.tiltSensors.first()
             }
-            val strength = if (channel == StampTiltChannel.Rotation) .7f else 1f
+            val strength = if (channel == StampAxisChannel.Rotation) .7f else 1f
             DynamicOptionConfig(channel.name, true, sensor.id, knots, strength)
         }
         val tip = preset.copy(tilt = tilt, variation = StampVariation(sizeJitter = .25f))
@@ -147,7 +147,7 @@ class DesktopStampKppTest {
         assertEquals(0f, result.variation.angleJitter)
         val shared = KppXml.set(KppXml.set(xml, "SizeUseSameCurve", "true"), "SizecommonCurve", "0,0.2;1,1;")
         val edited = imported(KppHelper.replacePresetXml(bytes, shared))
-        assertEquals(.2f, edited.tilt.getValue(StampTiltChannel.Size).evaluate(0f))
+        assertEquals(.2f, edited.tilt.getValue(StampAxisChannel.Size).evaluate(0f))
         assertEquals(.2f, edited.sizeMinimum)
         assertEquals(.8f, edited.variation.sizeJitter)
     }

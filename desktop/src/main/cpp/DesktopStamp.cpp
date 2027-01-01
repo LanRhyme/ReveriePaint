@@ -203,6 +203,14 @@ float DesktopRaster::Stamp::Sampler::sample(float x, float y, float zoomX, float
     return (first + (py - y0) * (last - first)) * wx * wy;
 }
 
+void DesktopRaster::Stamp::Variation::rotate(double angle)
+{
+    const float c = snapAxis(std::cos(angle)), s = snapAxis(std::sin(angle));
+    const float x = cosine;
+    cosine = x * c - sine * s;
+    sine = x * s + sine * c;
+}
+
 void DesktopRaster::Stamp::applyTilt(Variation &v, PenTilt tilt) const
 {
     // Mouse input and pens without inclination keep their existing usable size and orientation.
@@ -229,15 +237,42 @@ void DesktopRaster::Stamp::applyTilt(Variation &v, PenTilt tilt) const
         // Ascension is additive. Convert Krita's rotation-like value into the local, clockwise
         // tip coordinates before applying the symmetry matrix or a random angular offset.
         const double direction = 2. * curves.sample(StampCurves::TiltRotation, tilt.direction()) - 1;
-        const double angle = (direction * curves.rotationStrength - 1) * PenTilt::pi;
-        const float c = snapAxis(std::cos(angle)), s = snapAxis(std::sin(angle));
-        const float x = v.cosine;
-        v.cosine = x * c - v.sine * s;
-        v.sine = x * s + v.sine * c;
+        v.rotate((direction * curves.rotationStrength - 1) * PenTilt::pi);
     }
 }
 
-DesktopRaster::Stamp::Variation DesktopRaster::Stamp::vary(uint64_t index, float pressure, PenTilt tilt) const
+void DesktopRaster::Stamp::applyMotion(Variation &v, uint64_t dab, double t, PenTilt tilt) const
+{
+    const auto &curves = *response.curves;
+    double scaling = 1., additive = 0.;
+    bool scalesAngle = false;
+    for (const auto &curve : curves.motion) {
+        const float input = motion.input(curve, dab, t, strokeRandom[curve.target]);
+        const float factor = StampCurves::sampleTable(curve.table, input);
+        switch (curve.target) {
+        case StampMotionCurve::Size: v.size *= factor; break;
+        case StampMotionCurve::Opacity: v.opacity *= factor; break;
+        case StampMotionCurve::Flow: v.flow *= factor; break;
+        case StampMotionCurve::Ratio: v.roundness *= factor; break;
+        case StampMotionCurve::Rotation:
+            if (curve.sensor == StampMotionCurve::PerStroke) additive = 2. * factor - 1.;
+            else {
+                scaling *= factor;
+                scalesAngle = true;
+            }
+            break;
+        default: break;
+        }
+    }
+    if (curves.motionRotation) {
+        // Rotation has a single half-turn origin even when ascension and motion are combined.
+        const bool ascension = (tilt.x || tilt.y) && response.hasCurve(StampCurves::TiltRotation);
+        const double angle = additive - (scalesAngle ? 2. * scaling - 1. : 0.);
+        v.rotate((angle * curves.rotationStrength - (ascension ? 0. : 1.)) * PenTilt::pi);
+    }
+}
+
+DesktopRaster::Stamp::Variation DesktopRaster::Stamp::vary(uint64_t index, float pressure, PenTilt tilt, double t) const
 {
     if (!response.active()) return {.15f + .85f * pressure, 1, std::sqrt(pressure), 1};
     Variation v{response.value(StampCurves::Size, pressure, response.sizeMinimum),
@@ -250,6 +285,7 @@ DesktopRaster::Stamp::Variation DesktopRaster::Stamp::vary(uint64_t index, float
         v.sine = -normalX;
     }
     if (response.tilted()) applyTilt(v, tilt);
+    if (response.usesMotion()) applyMotion(v, index / impressions, t, tilt);
     if (!response.jittered()) return v;
     // Key by absolute impression, never by call or guide branch. Separate shape, transfer and
     // scatter streams so toggling one channel doesn't scramble the others or the secondary tip.
@@ -262,12 +298,7 @@ DesktopRaster::Stamp::Variation DesktopRaster::Stamp::vary(uint64_t index, float
     v.flipX = response.flipXJitter && (shape >> 63);
     v.flipY = response.flipYJitter && (transfer >> 63);
     if (response.angleJitter) {
-        constexpr double pi = 3.14159265358979323846;
-        const double angle = (2 * unit(shape, 42) - 1) * response.angleJitter * pi;
-        const float c = snapAxis(std::cos(angle)), s = snapAxis(std::sin(angle));
-        const float x = v.cosine;
-        v.cosine = x * c - v.sine * s;
-        v.sine = x * s + v.sine * c;
+        v.rotate((2 * unit(shape, 42) - 1) * response.angleJitter * PenTilt::pi);
     }
     return v;
 }
@@ -312,25 +343,25 @@ DesktopRaster::DabPosition DesktopRaster::dabPosition(const Stamp *tip, int bran
 }
 
 DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field, int branch, uint64_t index,
-                                  double x, double y, float pressure, PenTilt tilt)
+                                  double x, double y, float pressure, PenTilt tilt, double t)
 {
     if (!m_brushFlow || !pressure) return {};
     const int count = tip.impressions;
-    if (count == 1) return stampImpression(tip, field, branch, index, x, y, pressure, tilt);
+    if (count == 1) return stampImpression(tip, field, branch, index, x, y, pressure, tilt, t);
     DirtyRect damage;
     for (int i = 0; i < count; ++i) {
-        const auto dab = stampImpression(tip, field, branch, index * count + i, x, y, pressure, tilt);
+        const auto dab = stampImpression(tip, field, branch, index * count + i, x, y, pressure, tilt, t);
         damage = dirtyRectUnited(damage, dab);
     }
     return damage;
 }
 
 DirtyRect DesktopRaster::stampImpression(const Stamp &tip, std::vector<uint8_t> &field, int branch, uint64_t index,
-                                         double x, double y, float pressure, PenTilt tilt)
+                                         double x, double y, float pressure, PenTilt tilt, double t)
 {
     const auto &response = tip.response;
     const bool preset = response.active();
-    const auto variation = tip.vary(index, pressure, tilt);
+    const auto variation = tip.vary(index, pressure, tilt, t);
     const float zoom = tip.scale * variation.size, zoomY = zoom * variation.roundness;
     // Discard subnormals only once even a fully opaque sample cannot contribute half an alpha unit.
     if (zoom < 1.f / (32 * MaxStampSide) || zoomY < 1.f / (512 * MaxStampSide)) return {};
@@ -454,7 +485,9 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
     if (erase) response.color = {};
     // Advance once per randomized stroke. Quick-shape drags reuse the captured pattern.
     const bool randomPipe = pipe && pipe->mode == TipPipe::Random;
-    const bool advance = (scatter || response.jittered() || response.color.jitter() || randomPipe) && !m_freehand.image;
+    const bool perStroke = response.curves && response.curves->randomStroke;
+    const bool advance = (scatter || response.jittered() || response.color.jitter() || randomPipe || perStroke) &&
+                         !m_freehand.image;
     const auto seed = advance ? mixBits(tip.seed + 0x9e3779b97f4a7c15ULL) : tip.seed;
     const size_t pixels = wet ? 0 : size_t(m_current.width) * m_current.height;
     if (!tip.colors.prepare(response.color, pixels, color, seed)) return false;
@@ -467,6 +500,14 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
     tip.response = response;
     tip.prepare(width, height, mask, size, spacing, erase, pipe ? pipe->maximum : 0);
     tip.seed = seed;
+    if (response.usesMotion()) {
+        tip.motion.reset(x, y);
+        if (perStroke) {
+            for (size_t i = 0; i < tip.strokeRandom.size(); ++i) {
+                tip.strokeRandom[i] = unit(mixBits((seed ^ 0x082efa98ec4e6c89ULL) + i), 0);
+            }
+        }
+    }
     startStamp(tip, m_coverage, angle, scatter, scatterBothAxes);
     return true;
 }
@@ -485,7 +526,8 @@ void DesktopRaster::startStamp(Stamp &tip, std::vector<uint8_t> &field, float an
     // without changing a pixel. Low flow and any per-impression randomness still need every mark.
     const bool identical = !m_wetStamp && !tip.animated && !scatter && !tip.response.jittered() &&
                            m_brushFlow == 1 && tip.response.flowMinimum == 1 && !tip.response.hasCurve(StampCurves::Flow) &&
-                           !tip.response.hasCurve(StampCurves::TiltFlow);
+                           !tip.response.hasCurve(StampCurves::TiltFlow) &&
+                           !(tip.response.curves && tip.response.curves->motionFlow);
     tip.impressions = identical ? 1 : tip.response.scatterCount;
     if (tip.response.varied() && m_brushFlow) {
         // Reserve work for each potentially visible impression, never the skipped part of a path.
@@ -566,7 +608,7 @@ bool DesktopRaster::moveDabs(Stamp *tip, std::vector<uint8_t> &field, Point poin
     const auto emit = [&](int branch, double x, double y, float pressure, int offset = 0, double t = 1.) {
         if (!tip) return flowDab(branch, x, y, pressure);
         const auto tilt = tilted ? m_last.tilt.mix(point.tilt, t) : PenTilt{};
-        return stampDab(*tip, field, branch, firstIndex + offset, x, y, pressure, tilt);
+        return stampDab(*tip, field, branch, firstIndex + offset, x, y, pressure, tilt, t);
     };
     const double spacing = tip ? tip->spacing : flowSpacing();
     double &untilNext = budget ? budget->untilNext : tip ? tip->untilNext : m_flowUntilNext;

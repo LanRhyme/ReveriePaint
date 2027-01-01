@@ -12,11 +12,11 @@ import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.model.brushTextureModeCode
 import com.reverie.paint.studio.RasterSurface
+import com.reverie.paint.studio.StampAxisChannel
 import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampSmudge
-import com.reverie.paint.studio.StampTiltChannel
 import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamps
 import com.reverie.paint.studio.withPressureCurve
@@ -60,15 +60,15 @@ private class KppResponse(xml: String, channel: String) {
     }
 
     fun applyTo(preset: StampPreset, channel: StampChannel): StampPreset {
-        val tilted = StampTiltChannel.of(channel)?.let { applyTilt(preset, it) } ?: preset
+        val tilted = StampAxisChannel.of(channel)?.let { applyTilt(preset, it) } ?: preset
         if (!pressure) return tilted
         val id = if ("pressure" in ids) "pressure" else "pressurein"
         val option = DynamicOptionConfig(channel.name, enabled = true, points = points(id))
         return tilted.withPressureCurve(channel, option)
     }
 
-    fun applyTilt(preset: StampPreset, channel: StampTiltChannel, strength: Double = 1.0): StampPreset {
-        val id = ids.firstOrNull { id -> channel.sensors.any { it.id == id } } ?: return preset
+    fun applyTilt(preset: StampPreset, channel: StampAxisChannel, strength: Double = 1.0): StampPreset {
+        val id = ids.firstOrNull { id -> channel.tiltSensors.any { it.id == id } } ?: return preset
         val option = DynamicOptionConfig(channel.name, true, id, points(id), strength.unit())
         return preset.withTiltCurve(channel, option)
     }
@@ -142,7 +142,7 @@ internal fun DesktopKppPreset.stamp(
     preset = flow.applyTo(preset, StampChannel.Flow)
     preset = ratio.applyTo(preset, StampChannel.Ratio)
     preset = KppResponse(xml, "Rotation").applyTilt(
-        preset, StampTiltChannel.Rotation, KppSensors.readStrength(xml, "Rotation", 1.0),
+        preset, StampAxisChannel.Rotation, KppSensors.readStrength(xml, "Rotation", 1.0),
     )
     preset = scatter.applyTo(preset, StampChannel.Scatter)
     if (preset.smudge != null) {

@@ -472,8 +472,10 @@ bool DesktopRaster::moveStroke(const float *samples, int count, const int *times
     for (int i = 0; i < count; ++i) {
         const auto *p = samples + 3 * i;
         const Point next{p[0], p[1], p[2], PenTilt::at(tilts, i)};
-        if (m_brush == StampBrush) moveDabs(m_stamp.get(), m_coverage, next);
-        else if (m_brushFlow < 1) moveDabs(nullptr, m_coverage, next);
+        if (m_brush == StampBrush) {
+            if (m_stamp->response.usesMotion()) m_stamp->motion.advance(next.x, next.y, times ? times[i] : -1);
+            moveDabs(m_stamp.get(), m_coverage, next);
+        } else if (m_brushFlow < 1) moveDabs(nullptr, m_coverage, next);
         else traceAll(m_last, next);
         if (m_surface && !m_surface->mask.empty()) moveDabs(m_maskTip.get(), m_maskCoverage, next);
         m_last = next;

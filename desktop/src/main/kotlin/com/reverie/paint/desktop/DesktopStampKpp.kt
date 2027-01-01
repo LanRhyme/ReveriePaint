@@ -10,9 +10,9 @@ import com.reverie.paint.document.kpp.KppXml
 import com.reverie.paint.document.kpp.PngChunks
 import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.studio.RasterSurface
+import com.reverie.paint.studio.StampAxisChannel
 import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampSmudge
-import com.reverie.paint.studio.StampTiltChannel
 import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamp
 import com.reverie.paint.studio.StudioStamps
@@ -170,7 +170,7 @@ private class StampKppXml(private val stamp: StudioStamp) {
     private fun response(channel: StampChannel, value: Float, minimum: Float, jitter: Float) {
         val curve = pressureCurve(channel) ?: if (minimum < 1f) ramp(minimum) else null
         var sensor = curve?.let { KppSensors.single("pressure", it) }
-        val tilt = StampTiltChannel.of(channel)?.let { stamp.preset?.tilt?.get(it) }
+        val tilt = StampAxisChannel.of(channel)?.let { stamp.preset?.tilt?.get(it) }
         if (tilt?.enabled == true) sensor = KppSensors.addSensor(sensor, tilt.sensorId, tilt.knots())
         if (jitter > 0f) sensor = KppSensors.addSensor(sensor, "fuzzy", ramp(1f - jitter))
         option(channel.name, value, sensor)
@@ -178,7 +178,7 @@ private class StampKppXml(private val stamp: StudioStamp) {
 
     private fun rotation(variation: StampVariation) {
         var sensor = if (variation.followDirection) KppSensors.single("drawingangle") else null
-        val tilt = stamp.preset?.tilt?.get(StampTiltChannel.Rotation)?.takeIf { it.enabled }
+        val tilt = stamp.preset?.tilt?.get(StampAxisChannel.Rotation)?.takeIf { it.enabled }
         if (tilt != null) sensor = KppSensors.addSensor(sensor, tilt.sensorId, tilt.knots())
         if (variation.angleJitter > 0f) sensor = KppSensors.addSensor(sensor, "fuzzy")
         // KPP has one strength for all rotation sensors. The exact record keeps both controls.

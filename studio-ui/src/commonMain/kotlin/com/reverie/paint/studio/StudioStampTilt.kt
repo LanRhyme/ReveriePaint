@@ -4,11 +4,12 @@ package com.reverie.paint.studio
 import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.model.DynamicOptionConfig
 
-/** Tilt may act alongside pressure on the same option. Bits follow the wet settings flag in StampCurves. */
-enum class StampTiltChannel(val bit: Int) {
-    Size(512), Opacity(1024), Flow(2048), Ratio(4096), Rotation(8192);
+/** These options can combine pressure, pen axes and motion. The tilt bits follow the wet settings flag. */
+enum class StampAxisChannel(val wire: Int) {
+    Size(0), Opacity(1), Flow(2), Ratio(3), Rotation(4);
 
-    val sensors get() = if (this == Rotation) angular else scalar
+    val tiltBit get() = 1 shl (wire + 9)
+    val tiltSensors get() = if (this == Rotation) angular else scalar
 
     companion object {
         private val scalar = listOf(BrushSensor.TILT_ELEVATION, BrushSensor.TILT_X, BrushSensor.TILT_Y)
@@ -19,20 +20,24 @@ enum class StampTiltChannel(val bit: Int) {
     }
 }
 
-private fun StampTiltChannel.supports(option: DynamicOptionConfig) = with(option) {
-    optionKey == name && sensors.any { it.id == sensorId } &&
-        strength in 0f..1f && (this@supports == StampTiltChannel.Rotation || strength == 1f) &&
+internal fun StampAxisChannel.validCurve(option: DynamicOptionConfig) = with(option) {
+    optionKey == name && strength in 0f..1f && (this@validCurve == StampAxisChannel.Rotation || strength == 1f) &&
         points.size in 2..StampChannel.MAX_POINTS && (1 until points.size).all { points[it - 1].x < points[it].x }
 }
 
+private fun StampAxisChannel.supports(option: DynamicOptionConfig) =
+    validCurve(option) && tiltSensors.any { it.id == option.sensorId }
+
 internal fun StampPreset.validTiltCurves() = tilt.all { (channel, option) -> channel.supports(option) }
 
-internal fun StampPreset.tiltOption(channel: StampTiltChannel): DynamicOptionConfig =
-    tilt[channel] ?: DynamicOptionConfig(channel.name, sensorId = channel.sensors.first().id)
+internal fun StampPreset.tiltOption(channel: StampAxisChannel): DynamicOptionConfig =
+    tilt[channel] ?: DynamicOptionConfig(
+        channel.name, sensorId = channel.tiltSensors.first().id, strength = rotationStrength(channel),
+    )
 
-fun StampPreset.withTiltCurve(channel: StampTiltChannel, option: DynamicOptionConfig): StampPreset {
+fun StampPreset.withTiltCurve(channel: StampAxisChannel, option: DynamicOptionConfig): StampPreset {
     if (!channel.supports(option)) return this
     val simple = copy(tilt = tilt - channel)
     if (simple.tiltOption(channel) == option) return simple
-    return copy(tilt = tilt + (channel to option))
+    return copy(tilt = tilt + (channel to option)).syncRotation(channel, option)
 }

@@ -5,17 +5,20 @@ import com.reverie.paint.document.LayerBlend
 import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.DynamicOptionConfig
+import com.reverie.paint.studio.StampAxisChannel
 import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampColor
+import com.reverie.paint.studio.StampMotionCurve
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampSmudge
-import com.reverie.paint.studio.StampTiltChannel
 import com.reverie.paint.studio.StampVariation
 
 private const val CURVE_STEPS = 1024
 private const val CURVE_HEADER = 19
 private const val SMUDGE_HEADER = CURVE_HEADER + 7
 private const val SMUDGE_FLAG = 256
+private const val MOTION_FLAG = 1 shl 14
+private const val MOTION_FIELDS = 5
 
 /** The original image-tip response, including the KPP knots used to approximate sqrt(pressure). */
 internal object ImageTipPressure {
@@ -33,7 +36,7 @@ internal object ImageTipPressure {
     fun matches(preset: StampPreset) = with(preset) {
         sizeMinimum == MIN_SIZE && opacityMinimum == 0f && flowMinimum == 1f &&
             variation == StampVariation.None && !usesComposite && smudge == null && curves == defaultCurves &&
-            tilt.values.none { it.enabled }
+            tilt.values.none { it.enabled } && motion.none { it.option.enabled }
     }
 }
 
@@ -41,23 +44,26 @@ internal object ImageTipPressure {
 internal fun StampPreset.nativeResponse() = takeUnless(ImageTipPressure::matches)
 
 internal fun StampPreset.stampPacket(secondary: Int = -1, erase: Boolean = eraser) =
-    variation.stampVariationPacket(secondary, if (erase) LayerBlend.Erase else composite, curves, smudge, tilt)
+    variation.stampVariationPacket(secondary, if (erase) LayerBlend.Erase else composite, curves, smudge, tilt, motion)
 
 /** A single packet per stroke. Keep the order synchronized with readStampVariation in the desktop bridge. */
 internal fun StampVariation.stampVariationPacket(
     secondary: Int = -1, composite: LayerBlend = LayerBlend.Normal,
     curves: Map<StampChannel, DynamicOptionConfig> = emptyMap(),
     smudge: StampSmudge? = null,
-    tilt: Map<StampTiltChannel, DynamicOptionConfig> = emptyMap(),
+    tilt: Map<StampAxisChannel, DynamicOptionConfig> = emptyMap(),
+    motion: List<StampMotionCurve> = emptyList(),
 ): FloatArray? {
     fun flag(value: Boolean) = if (value) 1f else 0f
     val wet = smudge?.takeUnless { composite == LayerBlend.Erase }
     val header = if (wet != null) SMUDGE_HEADER else CURVE_HEADER
     val active = curves.count { it.value.enabled && (wet != null || !it.key.smudgeOnly) }
     val tilted = tilt.values.count { it.enabled }
-    val hasCurves = wet != null || active > 0 || tilted > 0
+    val moving = motion.count { it.option.enabled }
+    val hasCurves = wet != null || active > 0 || tilted > 0 || moving > 0
     val length = when {
-        hasCurves -> header + active * (CURVE_STEPS + 1) + tilted * (CURVE_STEPS + 3)
+        hasCurves -> header + active * (CURVE_STEPS + 1) + tilted * (CURVE_STEPS + 3) +
+            moving * (CURVE_STEPS + 1 + MOTION_FIELDS)
         composite != LayerBlend.Normal -> 18
         color != StampColor.None -> 17
         this != StampVariation.None -> 11
@@ -107,10 +113,10 @@ internal fun StampVariation.stampVariationPacket(
             mask = mask or channel.bit
             sample(curve)
         }
-        for (channel in StampTiltChannel.entries) {
+        for (channel in StampAxisChannel.entries) {
             val curve = tilt[channel] ?: continue
             if (!curve.enabled) continue
-            mask = mask or channel.bit
+            mask = mask or channel.tiltBit
             packet[offset++] = when (curve.sensorId) {
                 BrushSensor.TILT_ELEVATION.id -> 0f
                 BrushSensor.TILT_X.id -> 1f
@@ -120,6 +126,16 @@ internal fun StampVariation.stampVariationPacket(
             }
             packet[offset++] = curve.strength
             sample(curve)
+        }
+        for (curve in motion) {
+            if (!curve.option.enabled) continue
+            mask = mask or MOTION_FLAG
+            packet[offset++] = curve.channel.wire.toFloat()
+            packet[offset++] = curve.sensorIndex.toFloat()
+            packet[offset++] = curve.span.toFloat()
+            packet[offset++] = flag(curve.periodic)
+            packet[offset++] = curve.option.strength
+            sample(curve.option)
         }
         check(offset == length)
         packet[18] = mask.toFloat()

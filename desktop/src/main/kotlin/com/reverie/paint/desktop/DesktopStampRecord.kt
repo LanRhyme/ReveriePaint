@@ -8,11 +8,11 @@ import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.studio.DefaultStampInput
 import com.reverie.paint.studio.RasterSurface
+import com.reverie.paint.studio.StampAxisChannel
 import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampSmudge
-import com.reverie.paint.studio.StampTiltChannel
 import com.reverie.paint.studio.StampVariation
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -80,7 +80,7 @@ internal object DesktopStampRecord {
             if (version >= RPT9) stream.curves(StampChannel.entries) else emptyMap(),
             if (version >= RPT10) stream.inputProfile() else DefaultStampInput,
             if (version >= RPT11 && stream.flag()) stream.smudge() else null,
-            if (version >= RPT12) stream.curves(StampTiltChannel.entries) else emptyMap(),
+            if (version >= RPT12) stream.curves(StampAxisChannel.entries) else emptyMap(),
         ) else null
         return DesktopTipSettings(name, spacing, angle, scatter, bothAxes, preset)
     }
@@ -112,7 +112,7 @@ internal object DesktopStampRecord {
                     data.writeUTF(if (it.input == DefaultStampInput) "" else it.input.toBrushJson().toString())
                 } else check(it.input == DefaultStampInput)
                 if (version >= RPT11) data.smudge(it.smudge) else check(it.smudge == null)
-                if (version >= RPT12) data.curves(StampTiltChannel.entries, it.tilt) else check(it.tilt.isEmpty())
+                if (version >= RPT12) data.curves(StampAxisChannel.entries, it.tilt) else check(it.tilt.isEmpty())
             }
         }
     }
@@ -155,8 +155,8 @@ internal object DesktopStampRecord {
                 val channel = channels.firstOrNull { it.name == name } ?: throw IOException("Unknown brush channel")
                 if (channel in this) throw IOException("Duplicate brush channel")
                 val enabled = flag()
-                val sensor = if (channel is StampTiltChannel) readUTF() else BrushSensor.PRESSURE.id
-                val strength = if (channel is StampTiltChannel) readFloat() else 1f
+                val sensor = if (channel is StampAxisChannel) readUTF() else BrushSensor.PRESSURE.id
+                val strength = if (channel is StampAxisChannel) readFloat() else 1f
                 val length = readUnsignedByte()
                 if (length !in 2..StampChannel.MAX_POINTS) throw IOException("Invalid curve length")
                 var previous = -1f
@@ -178,7 +178,7 @@ internal object DesktopStampRecord {
             val option = options[channel] ?: continue
             writeUTF(channel.name)
             writeBoolean(option.enabled)
-            if (channel is StampTiltChannel) {
+            if (channel is StampAxisChannel) {
                 writeUTF(option.sensorId)
                 writeFloat(option.strength)
             }
