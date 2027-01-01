@@ -28,6 +28,8 @@ internal class StrokeSamples(private val source: SpeedPressureSource = SpeedPres
     val x get() = filter.smoothedStrokeX
     val y get() = filter.smoothedStrokeY
     val p get() = filter.smoothedStrokePressure.toFloat()
+    var tilt = PenTilt.Upright
+        private set
 
     private fun mapPressure(raw: Double): Double {
         val brush = brushPressure
@@ -48,6 +50,7 @@ internal class StrokeSamples(private val source: SpeedPressureSource = SpeedPres
         brushPressure: BrushPressure? = null,
         fingerOnly: Boolean = true,
         isStylus: Boolean = false,
+        tilt: PenTilt = PenTilt.Upright,
     ) {
         this.curve = curve
         this.brushPressure = brushPressure
@@ -63,10 +66,13 @@ internal class StrokeSamples(private val source: SpeedPressureSource = SpeedPres
         taperLength = if (taper in 0f..1f && diameter in BrushSizeLimits.DIAMETERS) diameter * taper * .75f else 0f
         rawX = if (pixel) StrokeFilters.center(x) else x
         rawY = if (pixel) StrokeFilters.center(y) else y
-        filter.beginStrokeSmoothing(rawX, rawY, pressure, 0.0, 0.0, 0.0, time)
+        this.tilt = tilt
+        filter.beginStrokeSmoothing(rawX, rawY, pressure, tilt.x.toDouble(), tilt.y.toDouble(), 0.0, time)
     }
 
-    fun sample(x: Float, y: Float, p: Float, time: Long, isStylus: Boolean = false): Boolean {
+    fun sample(
+        x: Float, y: Float, p: Float, time: Long, isStylus: Boolean = false, tilt: PenTilt = PenTilt.Upright,
+    ): Boolean {
         // Measure screen distance before pixel-centering. Freeze zoom and density at press.
         val simulate = source.allowsSimulation(p.toDouble(), isStylus, fingerOnly)
         val raw = input.sample(x, y, p, time, simulate)
@@ -78,7 +84,11 @@ internal class StrokeSamples(private val source: SpeedPressureSource = SpeedPres
         deltaY = nextY - rawY
         rawX = nextX
         rawY = nextY
-        return filter.smoothStrokeSample(rawX, rawY, pressure, 0.0, 0.0, 0.0, time, dt, scale, zoom)
+        val emitted = filter.smoothStrokeSample(
+            rawX, rawY, pressure, tilt.x.toDouble(), tilt.y.toDouble(), 0.0, time, dt, scale, zoom,
+        )
+        if (emitted) this.tilt = PenTilt.of(filter.emittedTiltX.toFloat(), filter.emittedTiltY.toFloat())
+        return emitted
     }
 
     inline fun finish(emit: (Float, Float, Float) -> Unit) {

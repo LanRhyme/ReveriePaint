@@ -107,7 +107,8 @@ void DesktopRaster::Stamp::prepare(int w, int h, const uint8_t *pixels, float si
     // The narrow axis can shrink below one texel even when the base size never does.
     if (!solid && (minimum * scale < 1 || response.sizeJitter || response.roundnessJitter ||
                    response.roundnessMinimum < 1 || response.hasCurve(StampCurves::Size) ||
-                   response.hasCurve(StampCurves::Ratio))) buildIntegral(w, h, mask, integral);
+                   response.hasCurve(StampCurves::Ratio) || response.hasCurve(StampCurves::TiltSize) ||
+                   response.hasCurve(StampCurves::TiltRatio))) buildIntegral(w, h, mask, integral);
 }
 
 DesktopRaster::Stamp::Sampler DesktopRaster::Stamp::sampler(const TipPipe *pipe, uint64_t index,
@@ -202,7 +203,41 @@ float DesktopRaster::Stamp::Sampler::sample(float x, float y, float zoomX, float
     return (first + (py - y0) * (last - first)) * wx * wy;
 }
 
-DesktopRaster::Stamp::Variation DesktopRaster::Stamp::vary(uint64_t index, float pressure) const
+void DesktopRaster::Stamp::applyTilt(Variation &v, PenTilt tilt) const
+{
+    // Mouse input and pens without inclination keep their existing usable size and orientation.
+    if (!tilt.x && !tilt.y) return;
+    const auto &curves = *response.curves;
+    float elevation = -1;
+    const auto multiply = [&](StampCurves::Channel channel, float &target) {
+        if (curves.tables[channel].empty()) return;
+        const auto axis = curves.axes[channel - StampCurves::TiltSize];
+        float sensor;
+        if (axis == StampCurves::Horizontal) sensor = 1 - std::abs(tilt.x) / 60;
+        else if (axis == StampCurves::Vertical) sensor = 1 - std::abs(tilt.y) / 60;
+        else {
+            if (elevation < 0) elevation = tilt.elevation();
+            sensor = elevation;
+        }
+        target *= curves.sample(channel, sensor);
+    };
+    multiply(StampCurves::TiltSize, v.size);
+    multiply(StampCurves::TiltOpacity, v.opacity);
+    multiply(StampCurves::TiltFlow, v.flow);
+    multiply(StampCurves::TiltRatio, v.roundness);
+    if (!curves.tables[StampCurves::TiltRotation].empty()) {
+        // Ascension is additive. Convert Krita's rotation-like value into the local, clockwise
+        // tip coordinates before applying the symmetry matrix or a random angular offset.
+        const double direction = 2. * curves.sample(StampCurves::TiltRotation, tilt.direction()) - 1;
+        const double angle = (direction * curves.rotationStrength - 1) * PenTilt::pi;
+        const float c = snapAxis(std::cos(angle)), s = snapAxis(std::sin(angle));
+        const float x = v.cosine;
+        v.cosine = x * c - v.sine * s;
+        v.sine = x * s + v.sine * c;
+    }
+}
+
+DesktopRaster::Stamp::Variation DesktopRaster::Stamp::vary(uint64_t index, float pressure, PenTilt tilt) const
 {
     if (!response.active()) return {.15f + .85f * pressure, 1, std::sqrt(pressure), 1};
     Variation v{response.value(StampCurves::Size, pressure, response.sizeMinimum),
@@ -214,6 +249,7 @@ DesktopRaster::Stamp::Variation DesktopRaster::Stamp::vary(uint64_t index, float
         v.cosine = normalY;
         v.sine = -normalX;
     }
+    if (response.tilted()) applyTilt(v, tilt);
     if (!response.jittered()) return v;
     // Key by absolute impression, never by call or guide branch. Separate shape, transfer and
     // scatter streams so toggling one channel doesn't scramble the others or the secondary tip.
@@ -276,25 +312,25 @@ DesktopRaster::DabPosition DesktopRaster::dabPosition(const Stamp *tip, int bran
 }
 
 DirtyRect DesktopRaster::stampDab(const Stamp &tip, std::vector<uint8_t> &field, int branch, uint64_t index,
-                                  double x, double y, float pressure)
+                                  double x, double y, float pressure, PenTilt tilt)
 {
     if (!m_brushFlow || !pressure) return {};
     const int count = tip.impressions;
-    if (count == 1) return stampImpression(tip, field, branch, index, x, y, pressure);
+    if (count == 1) return stampImpression(tip, field, branch, index, x, y, pressure, tilt);
     DirtyRect damage;
     for (int i = 0; i < count; ++i) {
-        const auto dab = stampImpression(tip, field, branch, index * count + i, x, y, pressure);
+        const auto dab = stampImpression(tip, field, branch, index * count + i, x, y, pressure, tilt);
         damage = dirtyRectUnited(damage, dab);
     }
     return damage;
 }
 
 DirtyRect DesktopRaster::stampImpression(const Stamp &tip, std::vector<uint8_t> &field, int branch, uint64_t index,
-                                         double x, double y, float pressure)
+                                         double x, double y, float pressure, PenTilt tilt)
 {
     const auto &response = tip.response;
     const bool preset = response.active();
-    const auto variation = tip.vary(index, pressure);
+    const auto variation = tip.vary(index, pressure, tilt);
     const float zoom = tip.scale * variation.size, zoomY = zoom * variation.roundness;
     // Discard subnormals only once even a fully opaque sample cannot contribute half an alpha unit.
     if (zoom < 1.f / (32 * MaxStampSide) || zoomY < 1.f / (512 * MaxStampSide)) return {};
@@ -397,9 +433,9 @@ DirtyRect DesktopRaster::stampImpression(const Stamp &tip, std::vector<uint8_t> 
 bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel color, float size, int width, int height,
                                      const uint8_t *mask, float spacing, float angle, bool erase,
                                      const float *copies, int count, float scatter, bool scatterBothAxes,
-                                     StampPressure response)
+                                     StampPressure response, PenTilt tilt)
 {
-    if (!response.valid()) return false;
+    if (!response.valid() || !tilt.valid()) return false;
     erase |= response.composite == BlendMode::Erase;
     const bool wet = response.smudge.enabled && !erase;
     if (wet && (m_freehand.image || (m_surface && !m_surface->mask.empty()))) return false;
@@ -427,7 +463,7 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
     m_copyCount = used;
     m_brush = StampBrush;
     m_color = color;
-    m_last = {x, y, pressure};
+    m_last = {x, y, pressure, tilt};
     tip.response = response;
     tip.prepare(width, height, mask, size, spacing, erase, pipe ? pipe->maximum : 0);
     tip.seed = seed;
@@ -448,7 +484,8 @@ void DesktopRaster::startStamp(Stamp &tip, std::vector<uint8_t> &field, float an
     // Identical full-flow marks combine by maximum. Repeating them can cost 16 full scans
     // without changing a pixel. Low flow and any per-impression randomness still need every mark.
     const bool identical = !m_wetStamp && !tip.animated && !scatter && !tip.response.jittered() &&
-                           m_brushFlow == 1 && tip.response.flowMinimum == 1 && !tip.response.hasCurve(StampCurves::Flow);
+                           m_brushFlow == 1 && tip.response.flowMinimum == 1 && !tip.response.hasCurve(StampCurves::Flow) &&
+                           !tip.response.hasCurve(StampCurves::TiltFlow);
     tip.impressions = identical ? 1 : tip.response.scatterCount;
     if (tip.response.varied() && m_brushFlow) {
         // Reserve work for each potentially visible impression, never the skipped part of a path.
@@ -500,7 +537,7 @@ void DesktopRaster::startStamp(Stamp &tip, std::vector<uint8_t> &field, float an
         }
         const auto point = dabPosition(&tip, i, m_last);
         if (tip.stepCost && m_last.pressure && branch.reaches(point, area)) tip.remaining -= tip.stepCost;
-        maskBounds(stampDab(tip, field, i, 0, point.x, point.y, m_last.pressure));
+        maskBounds(stampDab(tip, field, i, 0, point.x, point.y, m_last.pressure, m_last.tilt));
     }
 }
 
@@ -525,9 +562,11 @@ bool DesktopRaster::moveDabs(Stamp *tip, std::vector<uint8_t> &field, Point poin
 {
     if ((tip && !tip->maximum) || !m_brushFlow || !(m_color >> 24)) return true;
     const uint64_t firstIndex = tip ? tip->dabIndex : 0;
-    const auto emit = [&](int branch, double x, double y, float pressure, int offset = 0) {
-        return tip ? stampDab(*tip, field, branch, firstIndex + offset, x, y, pressure)
-                   : flowDab(branch, x, y, pressure);
+    const bool tilted = tip && tip->response.tilted();
+    const auto emit = [&](int branch, double x, double y, float pressure, int offset = 0, double t = 1.) {
+        if (!tip) return flowDab(branch, x, y, pressure);
+        const auto tilt = tilted ? m_last.tilt.mix(point.tilt, t) : PenTilt{};
+        return stampDab(*tip, field, branch, firstIndex + offset, x, y, pressure, tilt);
     };
     const double spacing = tip ? tip->spacing : flowSpacing();
     double &untilNext = budget ? budget->untilNext : tip ? tip->untilNext : m_flowUntilNext;
@@ -586,7 +625,7 @@ bool DesktopRaster::moveDabs(Stamp *tip, std::vector<uint8_t> &field, Point poin
         for (int k = begin; k < limit; ++k) {
             const double t = std::min(1.0, (first + k * spacing) / length);
             const float pressure = float(origin.pressure + (double(point.pressure) - origin.pressure) * t);
-            const auto dab = emit(i, start.x + dx * t, start.y + dy * t, pressure, k + 1);
+            const auto dab = emit(i, start.x + dx * t, start.y + dy * t, pressure, k + 1, t);
             damage = dirtyRectUnited(damage, dab);
         }
         maskBounds(damage);

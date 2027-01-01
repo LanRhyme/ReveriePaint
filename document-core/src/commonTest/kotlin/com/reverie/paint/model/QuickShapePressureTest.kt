@@ -124,6 +124,31 @@ class QuickShapePressureTest {
         for (input in inputs) assertTrue(QuickShapePressure.stroke(input, shape, shape).isEmpty())
     }
 
+    @Test fun signedTiltFollowsDistanceThroughAnEditWithOrWithoutPressure() {
+        val line = QuickShapeResult(QuickShapeType.LINE, listOf(Point2D(0f, 0f), Point2D(20f, 0f)))
+        val edited = line.copy(points = listOf(Point2D(4f, 5f), Point2D(4f, 85f)))
+        val source = floatArrayOf(
+            0f, 0f, .1f, 30f, -25f, 0f,
+            5f, 0f, .5f, -30f, 45f, 0f,
+            20f, 0f, .9f, 15f, -15f, 0f,
+        )
+        for (pressure in listOf(true, false)) {
+            val result = QuickShapePressure.stroke(source, line, edited, pressure)
+            val quarter = nearest(result, Point2D(4f, 25f)) * 6
+            val half = nearest(result, Point2D(4f, 45f)) * 6
+            assertEquals(-30f, result[quarter + 3], .001f)
+            assertEquals(45f, result[quarter + 4], .001f)
+            assertEquals(-15f, result[half + 3], .001f)
+            assertEquals(25f, result[half + 4], .001f)
+        }
+        source[3] = Float.NaN
+        source[4] = -90f
+        val safe = QuickShapePressure.stroke(source, line, edited)
+        assertEquals(0f, safe[3])
+        assertEquals(-60f, safe[4])
+        assertTrue(safe.all { it.isFinite() })
+    }
+
     @Test fun `large stroke output is bounded and sensor channels remain intact`() {
         val points = (0 until 8192).map { Point2D(it * 100f, 0f) }
         val shape = QuickShapeResult(QuickShapeType.LINE, listOf(points.first(), points.last()))

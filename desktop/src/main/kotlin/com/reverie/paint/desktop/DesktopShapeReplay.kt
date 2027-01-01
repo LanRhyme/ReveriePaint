@@ -2,13 +2,14 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.QuickShapeReplay
 import com.reverie.paint.model.QuickShapeMorph
 import com.reverie.paint.studio.ShapePreviewTarget
 import com.reverie.paint.model.QuickShapeResult
 
 internal fun interface BrushStart {
-    fun open(x: Float, y: Float, pressure: Float): Boolean
+    fun open(x: Float, y: Float, pressure: Float, tilt: PenTilt): Boolean
 }
 
 /**
@@ -28,6 +29,7 @@ internal class DesktopShapeReplay(
     private var stashed = false
     private var unavailable = false
     private val batch = FloatArray(Core.MAX_BATCH * 3)
+    private val tilts = StrokeTilts()
 
     fun request(shape: ShapePreviewTarget) {
         latest = shape
@@ -53,7 +55,7 @@ internal class DesktopShapeReplay(
             Core.cancelStroke()
         }
         rendered = null
-        if (!brush.open(points[0], points[1], points[2])) return false
+        if (!brush.open(points[0], points[1], points[2], PenTilt.of(points[3], points[4]))) return false
         var i = 6
         while (i < points.size) {
             var count = 0
@@ -62,10 +64,11 @@ internal class DesktopShapeReplay(
                 batch[offset] = points[i]
                 batch[offset + 1] = points[i + 1]
                 batch[offset + 2] = points[i + 2]
+                tilts[count] = PenTilt.of(points[i + 3], points[i + 4])
                 i += 6
                 count++
             }
-            if (!Core.moveStroke(batch, count)) {
+            if (!Core.moveStroke(batch, count, tilts = tilts.input)) {
                 Core.cancelStroke()
                 return false
             }

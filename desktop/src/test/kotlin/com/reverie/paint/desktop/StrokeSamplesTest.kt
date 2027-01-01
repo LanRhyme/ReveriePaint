@@ -5,12 +5,38 @@ import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.home.PressureCurveSettings
 import com.reverie.paint.model.BrushPressure
 import com.reverie.paint.model.BrushSmoothing
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.PressureSmoothingMath
 import com.reverie.paint.model.SpeedPressureSimulator
 import com.reverie.paint.model.StrokeFilterOptions
 import kotlin.test.*
 
 class StrokeSamplesTest {
+    @Test fun batchesAndSmoothingStartWithFreshAxesOnEachContact() {
+        val axes = StrokeTilts()
+        val first = PenTilt.of(-28f, 44f)
+        val last = PenTilt.of(25f, -5f)
+        axes[0] = first
+        val shared = assertNotNull(axes.input)
+        axes[0] = PenTilt.Upright
+        assertNull(axes.input)
+        axes[1] = last
+        assertSame(shared, axes.input)
+        assertContentEquals(floatArrayOf(0f, 0f, 25f, -5f), shared.copyOf(4))
+        val filter = StrokeSamples()
+        for (mode in BrushSmoothing.OFF..BrushSmoothing.STABILIZER) {
+            val settings = BrushSmoothing(mode, .85, StrokeFilterOptions(samples = 15, mass = .7))
+            filter.begin(1f, 1f, .7f, 100L, settings, .4f, .75f, 1.25f, tilt = first)
+            assertEquals(first, filter.tilt)
+            repeat(240) { filter.sample(1f + it, 1f + it / 2, .45f, 100L + it * 3, tilt = last) }
+            assertEquals(last.x, filter.tilt.x, .01f)
+            assertEquals(last.y, filter.tilt.y, .01f)
+            filter.finish { _, _, _ -> assertEquals(last.x, filter.tilt.x, .01f) }
+            filter.begin(2f, 1f, .8f, 1300L, settings, .4f, .75f, 1.25f)
+            assertEquals(PenTilt.Upright, filter.tilt)
+        }
+    }
+
     @Test fun tabletDetectionSurvivesFullPressureAndNeverSuppressesMouseOrTouchSimulation() {
         val samples = StrokeSamples()
         val off = BrushSmoothing(BrushSmoothing.OFF)

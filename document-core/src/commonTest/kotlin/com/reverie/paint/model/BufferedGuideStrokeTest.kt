@@ -4,14 +4,28 @@ package com.reverie.paint.model
 import kotlin.test.*
 
 class BufferedGuideStrokeTest {
-    private data class Sample(val x: Float, val y: Float, val pressure: Float, val time: Long)
+    private data class Sample(
+        val x: Float, val y: Float, val pressure: Float, val time: Long, val tilt: PenTilt = PenTilt.Upright,
+    )
 
     private val output = mutableListOf<Sample>()
     private val grid = DrawingGuideConfig(mode = GuideMode.GRID_2D, assistedDrawing = true)
 
     private fun begin(config: DrawingGuideConfig = grid) = LinearGuideStroke.Buffered(
         LinearGuideStroke(config, Point2D(100f, 100f), 200, 200, 1f),
-    ) { x, y, p, t -> output.add(Sample(x, y, p, t)) }
+    ) { x, y, p, t, tilt -> output.add(Sample(x, y, p, t, tilt)) }
+
+    @Test fun samplesKeepTheirOriginalTiltWhenLockReplaysOnlyForwardMoves() {
+        val stroke = begin()
+        stroke.sample(101f, 100f, .1f, 1, PenTilt.of(12f, -5f))
+        stroke.sample(100f, 100f, .2f, 2, PenTilt.of(10f, 18f))
+        stroke.sample(103f, 101f, .4f, 3, PenTilt.of(9f, 20f))
+        assertTrue(output.isEmpty())
+        stroke.sample(109f, 100f, .7f, 4, PenTilt.of(-2f, 3f))
+        stroke.finish()
+        assertEquals(listOf(1L, 3L, 4L), output.map { it.time })
+        assertEquals(listOf(PenTilt.of(12f, -5f), PenTilt.of(9f, 20f), PenTilt.of(-2f, 3f)), output.map { it.tilt })
+    }
 
     @Test fun earlyReversalAndJitterDoNotRetraceButLockedInputCanReverse() {
         val stroke = begin()

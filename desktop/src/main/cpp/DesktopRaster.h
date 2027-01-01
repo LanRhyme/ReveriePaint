@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "DesktopPenTilt.h"
 #include "DesktopSelection.h"
 #include "DesktopStampColor.h"
 #include "DesktopVectorInk.h"
@@ -772,7 +773,7 @@ public:
     std::u16string presetDynamics() const;
     bool setPresetDynamics(const std::u16string &config);
     bool beginPresetStroke(float x, float y, float pressure, Pixel color, float size, float flow,
-                           float angle, float spacing, bool erase, const float *copies, int count);
+                           float angle, float spacing, bool erase, const float *copies, int count, PenTilt tilt = {});
 #endif
     bool beginKritaStroke(float x, float y, float pressure, Pixel color, float size,
                           int kind, float ratio, float hardness, float spacing, float angle,
@@ -780,9 +781,17 @@ public:
     // One immutable set per curved stroke. Linear presets continue to use the scalar minima alone.
     // The order and resolution form part of stampVariationPacket's private wire format.
     struct StampCurves {
-        enum Channel { Size, Opacity, Flow, Ratio, Scatter, SmudgeRate, ColorRate, SmudgeRadius, Count };
+        // Wire bits mirror StampChannel, the smudge header flag, and StampTiltChannel.
+        enum Channel {
+            Size, Opacity, Flow, Ratio, Scatter, SmudgeRate, ColorRate, SmudgeRadius, SmudgeSettings,
+            TiltSize, TiltOpacity, TiltFlow, TiltRatio, TiltRotation, Count,
+        };
+        enum Axis { Elevation, Horizontal, Vertical, Direction };
         static constexpr int Steps = 1024;
         std::array<std::vector<float>, Count> tables;
+        std::array<Axis, Count - TiltSize> axes{};
+        float rotationStrength = 1;
+        bool hasTilt = false;
 
         float sample(Channel channel, float pressure) const
         {
@@ -826,7 +835,8 @@ public:
             return sizeJitter || angleJitter || roundnessJitter || opacityJitter || flowJitter ||
                    flipXJitter || flipYJitter;
         }
-        bool rotates() const { return followDirection || angleJitter; }
+        bool rotates() const { return followDirection || angleJitter || hasCurve(StampCurves::TiltRotation); }
+        bool tilted() const { return curves && curves->hasTilt; }
         bool varied() const
         {
             return smudge.enabled || curves || roundnessMinimum != 1 || scatterCount != 1 || scatterPressure ||
@@ -848,7 +858,7 @@ public:
     bool beginStampStroke(float x, float y, float pressure, Pixel color, float size, int width, int height,
                           const uint8_t *mask, float spacing, float angle, bool erase, const float *copies, int count,
                           float scatter = 0, bool scatterBothAxes = true,
-                          StampPressure response = defaultStampPressure());
+                          StampPressure response = defaultStampPressure(), PenTilt tilt = {});
     bool beginGradientStroke(float x, float y, int kind, int repeat,
                              const float *positions, const Pixel *colors, int count,
                              BlendMode blendMode, float opacity, bool dither);
@@ -871,8 +881,8 @@ public:
     int scratch(ScratchOp action, int width, int height, const float *points, int count,
                 int brush, Pixel ink, float size, float flow, float angle, float spacing,
                 int shape, float ratio, float hardness, const uint8_t *&pixels, const int *times,
-                const SampledTip &stamp, int64_t surfaceKey);
-    bool moveStroke(const float *samples, int count, const int *times = nullptr);
+                const SampledTip &stamp, int64_t surfaceKey, const float *tilts = nullptr);
+    bool moveStroke(const float *samples, int count, const int *times = nullptr, const float *tilts = nullptr);
     bool stashFreehand();
     bool restoreFreehand();
     bool endStroke();
@@ -917,12 +927,14 @@ private:
         float x;
         float y;
         float pressure;
+        PenTilt tilt{};
     };
     struct StrokeCopy {
         float a, b, tx, c, d, ty, inverseDet;
         Point map(Point p) const
         {
-            return {a * p.x + b * p.y + tx, c * p.x + d * p.y + ty, p.pressure};
+            return {a * p.x + b * p.y + tx, c * p.x + d * p.y + ty, p.pressure,
+                    {a * p.tilt.x + b * p.tilt.y, c * p.tilt.x + d * p.tilt.y}};
         }
         void local(float x, float y, float &u, float &v) const
         {
@@ -975,7 +987,8 @@ private:
 
         void prepare(int w, int h, const uint8_t *pixels, float size, float step, bool erasing,
                      uint8_t pipeMaximum = 0);
-        Variation vary(uint64_t index, float pressure) const;
+        void applyTilt(Variation &v, PenTilt tilt) const;
+        Variation vary(uint64_t index, float pressure, PenTilt tilt) const;
         Branch axis(int branch, uint64_t index, const Variation &variation) const;
         void prepareMaxima();
         struct Sampler {
@@ -1139,9 +1152,9 @@ private:
     DirtyRect flowDab(int branch, double x, double y, float pressure);
     uint8_t tipAlpha(int x, int y, float distance, float pressure, const StrokeCopy *copy);
     DirtyRect stampDab(const Stamp &tip, std::vector<uint8_t> &field, int branch, uint64_t index,
-                       double x, double y, float pressure);
+                       double x, double y, float pressure, PenTilt tilt);
     DirtyRect stampImpression(const Stamp &tip, std::vector<uint8_t> &field, int branch, uint64_t index,
-                              double x, double y, float pressure);
+                              double x, double y, float pressure, PenTilt tilt);
     void trace(Point a, Point b, const StrokeCopy *copy = nullptr);
     void traceAll(Point a, Point b);
     void ellipse(Point a, Point b, const StrokeCopy *copy = nullptr);
@@ -1166,7 +1179,7 @@ private:
     void syncGraph(const Document &doc) { syncGraph(doc, m_graph); }
     static bool renderGraphRows(const Document &doc, const WriteRow &write);
     void project(DirtyRect rect);
-    void movePreset(const float *samples, int count, const int *times = nullptr);
+    void movePreset(const float *samples, int count, const int *times = nullptr, const float *tilts = nullptr);
 #endif
     // A prospective blank device exists only for a stroke splitting a hold. No
     // uncommitted key is visible to document readers or the undo/redo stacks.

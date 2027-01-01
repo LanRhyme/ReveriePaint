@@ -195,7 +195,8 @@ struct DesktopRaster::PresetStroke {
         std::unique_ptr<Branch> mask;
         reverie::StrokeSpeedSmoother speed;
         reverie::AirbrushTickGate gate;
-        explicit Branch(Point p) : distance(QPointF(p.x, p.y), 0), last(QPointF(p.x, p.y), p.pressure)
+        explicit Branch(Point p)
+            : distance(QPointF(p.x, p.y), 0), last(QPointF(p.x, p.y), p.pressure, p.tilt.x, p.tilt.y)
         {
             speed.reset(last.pos(), 0., true);
             last.setRandomSource(new KisRandomSource());
@@ -210,7 +211,7 @@ struct DesktopRaster::PresetStroke {
             last = next;
         }
 
-        void advance(const QPointF &pos, double pressure, double timeMs, bool airbrush)
+        void advance(const QPointF &pos, double pressure, double timeMs, bool airbrush, PenTilt tilt)
         {
             // Keep the engine timeline monotonic and bound the number of catch-up dabs after a stall.
             const auto ms = std::clamp(timeMs, last.currentTime(), last.currentTime() + 100.);
@@ -223,7 +224,7 @@ struct DesktopRaster::PresetStroke {
             }
             const double velocity = stationary ? 0. : speed.next(pos, ms / 1000.);
             if (stationary) speed.advanceLastTime(ms / 1000.);
-            const reverie::StrokePaintSample sample{pos, pressure, 0., 0., 0., ms / 1000.};
+            const reverie::StrokePaintSample sample{pos, pressure, tilt.x, tilt.y, 0., ms / 1000.};
             // Masked airbrush ticks stamp both tips, matching ReverieCore::strokeAirbrushTick.
             const bool dab = airbrush && stationary && mask;
             paint(reverie::makePaintInfo(sample, velocity, last.randomSource(), last.perStrokeRandomSource()), dab);
@@ -291,8 +292,10 @@ struct DesktopRaster::PresetStroke {
 };
 
 bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel color, float size, float flow,
-                                       float angle, float spacing, bool erase, const float *copies, int count)
+                                       float angle, float spacing, bool erase, const float *copies, int count,
+                                       PenTilt tilt)
 {
+    if (!tilt.valid()) return false;
     std::shared_ptr<const Raster> blank;
     if (!prepareStrokeTarget(blank) || !m_library || !m_library->active ||
         !(x >= 0 && y >= 0 && x < m_current.width && y < m_current.height &&
@@ -458,7 +461,7 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
         p.paintAt(branch.last, &branch.distance);
         return true;
     };
-    const Point start{x, y, pressure};
+    const Point start{x, y, pressure, tilt};
     for (int i = 0; i <= used; ++i) {
         Point first = i ? m_copies[i - 1].map(start) : start;
         const float margin = size + 2;
@@ -483,7 +486,7 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
     return true;
 }
 
-void DesktopRaster::movePreset(const float *samples, int count, const int *times)
+void DesktopRaster::movePreset(const float *samples, int count, const int *times, const float *tilts)
 {
     m_preview->device(); // release any read cursor used by the last preview
     const auto bounds = editBounds();
@@ -492,14 +495,14 @@ void DesktopRaster::movePreset(const float *samples, int count, const int *times
         auto &b = *m_preset->branches[i];
         for (int j = 0; j < count; ++j) {
             const float *sample = samples + 3 * j;
-            Point p{sample[0], sample[1], sample[2]};
+            Point p{sample[0], sample[1], sample[2], PenTilt::at(tilts, j)};
             if (i) p = m_copies[i - 1].map(p);
             // Captured pointers may move far outside the image while zoomed out.
             // Bound paintLine subdivision even when the selection clips every dab.
             const auto margin = 2 * m_radius + 2;
             const QPointF pos(std::clamp(p.x, -margin, m_current.width + margin),
                               std::clamp(p.y, -margin, m_current.height + margin));
-            b.advance(pos, p.pressure, times ? times[j] : b.last.currentTime() + 8., m_preset->airbrush);
+            b.advance(pos, p.pressure, times ? times[j] : b.last.currentTime() + 8., m_preset->airbrush, p.tilt);
         }
         m_preset->flush(b.painter);
         auto regions = b.painter.takeDirtyRegion();

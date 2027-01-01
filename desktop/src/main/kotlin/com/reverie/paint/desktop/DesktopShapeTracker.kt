@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.Point2D
 import com.reverie.paint.model.QuickShapeResult
 import com.reverie.paint.model.QuickShapeStrokeCapture
@@ -22,6 +23,7 @@ internal class DesktopShapeTracker {
 
     fun begin(
         x: Float, y: Float, pressure: Float, scale: Float, density: Float, options: QuickShapeOptions,
+        tilt: PenTilt = PenTilt.Upright,
         onHold: (QuickShapeResult, Point2D, FloatArray) -> Unit,
     ) {
         cancel()
@@ -30,11 +32,11 @@ internal class DesktopShapeTracker {
         this.density = density
         action = onHold
         capture.begin(x * scale, y * scale, now())
-        capture.append(x, y, pressure, 0f, 0f)
+        capture.append(x, y, pressure, tilt.x, tilt.y)
     }
 
-    fun record(x: Float, y: Float, pressure: Float) {
-        if (action != null) capture.append(x, y, pressure, 0f, 0f)
+    fun record(x: Float, y: Float, pressure: Float, tilt: PenTilt = PenTilt.Upright) {
+        if (action != null) capture.append(x, y, pressure, tilt.x, tilt.y)
     }
 
     fun move(x: Float, y: Float) {

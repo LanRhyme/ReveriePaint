@@ -213,6 +213,7 @@ object ReverieCoreBridge {
     external fun beginPresetStroke(
         x: Float, y: Float, pressure: Float, color: Int, size: Float, flow: Float,
         angle: Float, spacing: Float, erase: Boolean, copies: FloatArray,
+        tiltX: Float = 0f, tiltY: Float = 0f,
     ): Boolean
 
     /** 0 = circle, 1 = rectangle, 2 = Gaussian. Subsequent samples use the usual stroke API. */
@@ -1460,7 +1461,7 @@ object ReverieCoreBridge {
         mask: ByteArray, spacing: Float, angle: Float, erase: Boolean, copies: FloatArray, surface: Long = 0,
         scatter: Float = 0f, scatterBothAxes: Boolean = true,
         sizeMinimum: Float = -1f, opacityMinimum: Float = -1f, flowMinimum: Float = -1f,
-        variation: FloatArray? = null,
+        variation: FloatArray? = null, tiltX: Float = 0f, tiltY: Float = 0f,
     ): Boolean
 
     /**
@@ -1486,7 +1487,9 @@ object ReverieCoreBridge {
 
     /** The first count triples in the reused buffer are x, y, pressure. */
     /** Optional elapsed milliseconds since pointer down. One entry per x/y/pressure triple. */
-    external fun moveStroke(points: FloatArray, count: Int, elapsedMs: IntArray? = null): Boolean
+    external fun moveStroke(
+        points: FloatArray, count: Int, elapsedMs: IntArray? = null, tilts: FloatArray? = null,
+    ): Boolean
     /** Detach a visible brush stroke without committing it. Failure leaves it open for normal pen-up. */
     external fun stashFreehand(): Boolean
 
@@ -1672,7 +1675,7 @@ object ReverieCoreBridge {
         stampWidth: Int = 0, stampHeight: Int = 0, stampMask: ByteArray? = null, surface: Long = 0,
         scatter: Float = 0f, scatterBothAxes: Boolean = true,
         sizeMinimum: Float = -1f, opacityMinimum: Float = -1f, flowMinimum: Float = -1f,
-        variation: FloatArray? = null,
+        variation: FloatArray? = null, tilts: FloatArray? = null,
     ): Int
 
     /**

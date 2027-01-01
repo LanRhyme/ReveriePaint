@@ -2,12 +2,14 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.document.LayerBlend
+import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampSmudge
+import com.reverie.paint.studio.StampTiltChannel
 import com.reverie.paint.studio.StampVariation
 
 private const val CURVE_STEPS = 1024
@@ -30,7 +32,8 @@ internal object ImageTipPressure {
     // When only input controls changed, retain the exact native square root and coverage accumulation.
     fun matches(preset: StampPreset) = with(preset) {
         sizeMinimum == MIN_SIZE && opacityMinimum == 0f && flowMinimum == 1f &&
-            variation == StampVariation.None && !usesComposite && smudge == null && curves == defaultCurves
+            variation == StampVariation.None && !usesComposite && smudge == null && curves == defaultCurves &&
+            tilt.values.none { it.enabled }
     }
 }
 
@@ -38,20 +41,23 @@ internal object ImageTipPressure {
 internal fun StampPreset.nativeResponse() = takeUnless(ImageTipPressure::matches)
 
 internal fun StampPreset.stampPacket(secondary: Int = -1, erase: Boolean = eraser) =
-    variation.stampVariationPacket(secondary, if (erase) LayerBlend.Erase else composite, curves, smudge)
+    variation.stampVariationPacket(secondary, if (erase) LayerBlend.Erase else composite, curves, smudge, tilt)
 
 /** A single packet per stroke. Keep the order synchronized with readStampVariation in the desktop bridge. */
 internal fun StampVariation.stampVariationPacket(
     secondary: Int = -1, composite: LayerBlend = LayerBlend.Normal,
     curves: Map<StampChannel, DynamicOptionConfig> = emptyMap(),
     smudge: StampSmudge? = null,
+    tilt: Map<StampTiltChannel, DynamicOptionConfig> = emptyMap(),
 ): FloatArray? {
     fun flag(value: Boolean) = if (value) 1f else 0f
     val wet = smudge?.takeUnless { composite == LayerBlend.Erase }
     val header = if (wet != null) SMUDGE_HEADER else CURVE_HEADER
     val active = curves.count { it.value.enabled && (wet != null || !it.key.smudgeOnly) }
+    val tilted = tilt.values.count { it.enabled }
+    val hasCurves = wet != null || active > 0 || tilted > 0
     val length = when {
-        wet != null || active > 0 -> header + active * (CURVE_STEPS + 1)
+        hasCurves -> header + active * (CURVE_STEPS + 1) + tilted * (CURVE_STEPS + 3)
         composite != LayerBlend.Normal -> 18
         color != StampColor.None -> 17
         this != StampVariation.None -> 11
@@ -88,16 +94,34 @@ internal fun StampVariation.stampVariationPacket(
         packet[24] = flag(wet.overlayMode)
         packet[25] = flag(wet.useNewEngine)
     }
-    if (wet != null || active > 0) {
+    if (hasCurves) {
         // Sample the editor spline once at stroke start. Native dabs interpolate adjacent levels.
         var mask = if (wet != null) SMUDGE_FLAG else 0
         var offset = header
+        fun sample(curve: DynamicOptionConfig) {
+            for (level in 0..CURVE_STEPS) packet[offset++] = curve.evaluate(level.toFloat() / CURVE_STEPS)
+        }
         for (channel in StampChannel.entries) {
             val curve = curves[channel] ?: continue
             if (!curve.enabled || channel.smudgeOnly && wet == null) continue
             mask = mask or channel.bit
-            for (level in 0..CURVE_STEPS) packet[offset++] = curve.evaluate(level.toFloat() / CURVE_STEPS)
+            sample(curve)
         }
+        for (channel in StampTiltChannel.entries) {
+            val curve = tilt[channel] ?: continue
+            if (!curve.enabled) continue
+            mask = mask or channel.bit
+            packet[offset++] = when (curve.sensorId) {
+                BrushSensor.TILT_ELEVATION.id -> 0f
+                BrushSensor.TILT_X.id -> 1f
+                BrushSensor.TILT_Y.id -> 2f
+                BrushSensor.TILT_DIRECTION.id -> 3f
+                else -> error("Invalid tilt sensor")
+            }
+            packet[offset++] = curve.strength
+            sample(curve)
+        }
+        check(offset == length)
         packet[18] = mask.toFloat()
     }
     return packet

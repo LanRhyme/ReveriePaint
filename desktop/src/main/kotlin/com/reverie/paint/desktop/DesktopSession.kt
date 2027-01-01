@@ -131,6 +131,7 @@ internal class DesktopSession(
     private var resume: NextStroke? = null
     private class NextStroke(
         val x: Float, val y: Float, val pressure: Float, val time: Long, val density: Float, val isStylus: Boolean,
+        val tilt: PenTilt,
     )
     override val cursorPressure: Float get() = samples.p
     private var selection: SelectionDrag? = null
@@ -2371,7 +2372,7 @@ internal class DesktopSession(
         if (!pressure.isFinite() || !density.isFinite() || density <= 0f || !x.isFinite() || !y.isFinite()) return
         val draft = state.quickShape
         if (draft.active) {
-            if (draft.stage == ShapeStage.Ready) resume = NextStroke(x, y, pressure, time, density, isStylus)
+            if (draft.stage == ShapeStage.Ready) resume = NextStroke(x, y, pressure, time, density, isStylus, tilt)
             else draft.down(x, y, density / state.viewport.scale.coerceAtLeast(.001f))
             return
         }
@@ -2549,7 +2550,7 @@ internal class DesktopSession(
             curve = if (freehand) state.pressureCurve.mapping else null,
             taper = input?.taper ?: preset?.taper ?: 0f, diameter = size,
             brushPressure = input?.brushPressure() ?: preset?.pressure,
-            fingerOnly = state.speedPressureFingerOnly, isStylus = isStylus,
+            fingerOnly = state.speedPressureFingerOnly, isStylus = isStylus, tilt = tilt,
         )
         val initialPressure = samples.p
         val initialX = samples.x
@@ -2572,7 +2573,7 @@ internal class DesktopSession(
         val clock = if (vector != null || preset != null) {
             DesktopStrokeClock(time, preset?.dynamics?.airbrushIntervalMs ?: 0, initialX, initialY, initialPressure)
         } else null
-        val next = Stroke(strokeTool, lock, clock, state.strokeSurface(tool), vector)
+        val next = Stroke(strokeTool, lock, clock, state.strokeSurface(tool), vector, tilt)
         stroke = next
         if (vector != null && strokeTool != StudioTool.Eraser && !vector.drawing) {
             val mode = state.vectorInkMode
@@ -2589,7 +2590,7 @@ internal class DesktopSession(
             QuickShapeAssistPolicy.isQuickShapeAllowed(guide)
         ) {
             tracker.begin(
-                initialX, initialY, initialPressure, state.viewport.scale, density, settings,
+                initialX, initialY, initialPressure, state.viewport.scale, density, settings, tilt,
             ) { result, anchor, path ->
                 if (stroke !== next || error != null || disposed || state.busy) return@begin
                 state.panelEvasion.cancel()
@@ -2611,13 +2612,13 @@ internal class DesktopSession(
             if (shape != null) {
                 next.shape(initialX, initialY, ink, brush, shape, options, copies ?: noCopies)
             } else {
-                next.open(initialX, initialY, initialPressure) { px, py, p ->
+                next.open(initialX, initialY, initialPressure, tilt) { px, py, p, axes ->
                     if (preset == null && !Core.setBrushFlow(flow)) return@open false
                     when {
-                        preset != null -> next.preset(px, py, p, ink, size, preset, copies ?: noCopies)
+                        preset != null -> next.preset(px, py, p, ink, size, preset, copies ?: noCopies, axes)
                         auto != null -> next.autoTip(px, py, p, ink, size, auto, copies ?: noCopies)
                         stamp != null && mask != null ->
-                            next.stamp(px, py, p, ink, size, stamp, mask, copies ?: noCopies)
+                            next.stamp(px, py, p, ink, size, stamp, mask, copies ?: noCopies, axes)
                         else -> next.begin(px, py, p, ink, size, brush, copies)
                     }
                 }
@@ -2639,7 +2640,10 @@ internal class DesktopSession(
             if (distance < 2f * pending.density) return
             // A tap accepts without leaving a dot. A new stroke keeps the original down and pressure.
             state.quickShape.accept()
-            down(pending.x, pending.y, pending.pressure, StudioTool.Brush, pending.time, pending.density, pending.isStylus)
+            down(
+                pending.x, pending.y, pending.pressure, StudioTool.Brush, pending.time, pending.density,
+                pending.isStylus, pending.tilt,
+            )
         }
         if (state.gradientDraft.dragging) {
             state.gradientDraft.move(Offset(x, y))
@@ -2657,7 +2661,7 @@ internal class DesktopSession(
         if (current.direct) {
             current.append(x, y, pressure)
         } else {
-            current.sample(x, y, pressure, time, isStylus)
+            current.sample(x, y, pressure, time, isStylus, tilt)
             if (state.vectorGesture.active) state.vectorGesture.move(samples.x, samples.y)
             tracker.move(x, y)
             state.panelEvasion.move(x, y, samples.p, samples.x, samples.y)
@@ -2968,6 +2972,7 @@ internal class DesktopSession(
         private val clock: DesktopStrokeClock? = null,
         private val surface: RasterSurface? = null,
         private val vector: DesktopVectorStroke? = null,
+        private var lastTilt: PenTilt = PenTilt.Upright,
     ) : Runnable {
         private val secondary = state.secondaryColor.toArgb()
         private val guided = lock?.let { LinearGuideStroke.Buffered(it, ::acceptSample) }
@@ -2975,6 +2980,8 @@ internal class DesktopSession(
         val direct = tool == StudioTool.Liquify
         private var pending = FloatArray(Core.MAX_BATCH * 3)
         private var working = FloatArray(Core.MAX_BATCH * 3)
+        private var pendingTilts = StrokeTilts()
+        private var workingTilts = StrokeTilts()
         private var pendingTimes = clock?.let { IntArray(Core.MAX_BATCH) }
         private var workingTimes = clock?.let { IntArray(Core.MAX_BATCH) }
         private var count = 0
@@ -2986,14 +2993,17 @@ internal class DesktopSession(
         // The guide can replay earlier mouse samples after the first matching tablet packet arrives.
         private var stylusFrom = Long.MAX_VALUE
 
-        fun sample(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {
+        fun sample(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean, tilt: PenTilt) {
             if (isStylus && stylusFrom == Long.MAX_VALUE) stylusFrom = time
-            if (guided != null) guided.sample(x, y, pressure, time) else acceptSample(x, y, pressure, time)
+            if (guided != null) guided.sample(x, y, pressure, time, tilt)
+            else acceptSample(x, y, pressure, time, tilt)
         }
 
-        private fun acceptSample(x: Float, y: Float, pressure: Float, time: Long) {
+        private fun acceptSample(x: Float, y: Float, pressure: Float, time: Long, tilt: PenTilt) {
             lastTime = time
-            if (samples.sample(x, y, pressure, time, time >= stylusFrom)) append(samples.x, samples.y, samples.p)
+            if (samples.sample(x, y, pressure, time, time >= stylusFrom, tilt)) {
+                append(samples.x, samples.y, samples.p)
+            }
         }
 
         fun flushGuide() {
@@ -3003,10 +3013,10 @@ internal class DesktopSession(
         private lateinit var opener: BrushStart
         @Volatile var fitted: DesktopShapeReplay? = null
 
-        fun open(x: Float, y: Float, pressure: Float, start: BrushStart) = guarded {
+        fun open(x: Float, y: Float, pressure: Float, tilt: PenTilt, start: BrushStart) = guarded {
             opener = start
-            if (vector != null) check(vector.start(x, y, pressure))
-            opened(vector?.drawing == false || start.open(x, y, pressure))
+            if (vector != null) check(vector.start(x, y, pressure, tilt))
+            opened(vector?.drawing == false || start.open(x, y, pressure, tilt))
         }
 
         fun begin(
@@ -3032,8 +3042,10 @@ internal class DesktopSession(
 
         fun preset(
             x: Float, y: Float, pressure: Float, ink: Int, size: Float, preset: StudioPreset, copies: FloatArray,
+            tilt: PenTilt,
         ) = applyDynamics(preset, secondary) && Core.beginPresetStroke(
             x, y, pressure, ink, size, preset.flow, preset.angle, preset.spacing, tool == StudioTool.Eraser, copies,
+            tilt.x, tilt.y,
         )
 
         fun autoTip(
@@ -3045,7 +3057,7 @@ internal class DesktopSession(
 
         fun stamp(
             x: Float, y: Float, pressure: Float, ink: Int, size: Float,
-            tip: StudioStamp, mask: ByteArray, copies: FloatArray,
+            tip: StudioStamp, mask: ByteArray, copies: FloatArray, tilt: PenTilt,
         ): Boolean {
             val response = tip.preset?.nativeResponse()
             return Core.beginStampStroke(
@@ -3053,7 +3065,7 @@ internal class DesktopSession(
                 tool == StudioTool.Eraser, copies, surfaces.prepare(surface, secondary, tip.pipe),
                 tip.scatter, tip.scatterBothAxes,
                 response?.sizeMinimum ?: -1f, response?.opacityMinimum ?: -1f, response?.flowMinimum ?: -1f,
-                response?.stampPacket(secondary, tool == StudioTool.Eraser),
+                response?.stampPacket(secondary, tool == StudioTool.Eraser), tilt.x, tilt.y,
             )
         }
 
@@ -3090,8 +3102,10 @@ internal class DesktopSession(
 
         @Synchronized
         fun append(x: Float, y: Float, pressure: Float) {
-            tracker.record(x, y, pressure)
+            lastTilt = if (direct) PenTilt.Upright else samples.tilt
+            tracker.record(x, y, pressure, lastTilt)
             val offset = minOf(count, Core.MAX_BATCH - 1) * 3
+            pendingTilts[offset / 3] = lastTilt
             pending[offset] = x
             pending[offset + 1] = y
             pending[offset + 2] = pressure
@@ -3106,10 +3120,14 @@ internal class DesktopSession(
                     pending[0] = clock.x
                     pending[1] = clock.y
                     pending[2] = clock.pressure
+                    pendingTilts[0] = lastTilt
                     pendingTimes!![0] = clock.elapsedMs
                     count = 1
                 }
                 val oldTimes = workingTimes
+                val oldTilts = workingTilts
+                workingTilts = pendingTilts
+                pendingTilts = oldTilts
                 workingTimes = pendingTimes
                 pendingTimes = oldTimes
                 val old = working
@@ -3117,7 +3135,10 @@ internal class DesktopSession(
                 pending = old
                 count.also { count = 0 }
             }
-            check(vector?.move(working, samples, workingTimes) ?: Core.moveStroke(working, samples, workingTimes))
+            check(
+                vector?.move(working, samples, workingTimes, workingTilts.input)
+                    ?: Core.moveStroke(working, samples, workingTimes, workingTilts.input),
+            )
             return true
         }
 

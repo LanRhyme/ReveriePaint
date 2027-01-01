@@ -5,7 +5,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
 
-/** Arc-length pressure mapping, used once on commit, never in the touch sampling loop. */
+/** Arc-length sensor mapping for shape replay, outside the touch sampling loop. */
 object QuickShapePressure {
     /** Uniform distance samples for an open stroke; closed shapes additionally need [stroke] alignment. */
     fun resample(original: FloatArray, targetCount: Int): FloatArray {
@@ -60,9 +60,15 @@ object QuickShapePressure {
             val point = target.at(u)
             out[i * 6] = point.x
             out[i * 6 + 1] = point.y
-            out[i * 6 + 2] = if (perPointPressure) pressure(original, source, t) else avgPressure
-            out[i * 6 + 3] = original[3]
-            out[i * 6 + 4] = original[4]
+            // The pressure switch has no bearing on the tip angle. Reuse one distance search
+            // so both tilt components and the pressure come from the same source segment.
+            val distance = t * source.length
+            val end = source.segmentEnd(distance)
+            val fraction = source.fraction(distance, end)
+            out[i * 6 + 2] = if (perPointPressure) interpolate(original, end, fraction, 2).coerceIn(0.01f, 1f)
+            else avgPressure
+            out[i * 6 + 3] = interpolate(original, end, fraction, 3)
+            out[i * 6 + 4] = interpolate(original, end, fraction, 4)
         }
         return out
     }
@@ -87,11 +93,16 @@ object QuickShapePressure {
         if (path.points.size == 1 || path.length == 0.0) return original[2].coerceIn(0.01f, 1f)
         val distance = t.coerceIn(0.0, 1.0) * path.length
         val end = path.segmentEnd(distance)
-        val span = path.distances[end] - path.distances[end - 1]
-        val fraction = if (span == 0.0) 0f else ((distance - path.distances[end - 1]) / span).toFloat()
-        val a = original[(end - 1) * 6 + 2]
-        val b = original[end * 6 + 2]
-        return (a + (b - a) * fraction).coerceIn(0.01f, 1f)
+        return interpolate(original, end, path.fraction(distance, end), 2).coerceIn(0.01f, 1f)
+    }
+
+    private fun interpolate(original: FloatArray, end: Int, fraction: Float, channel: Int): Float {
+        val index = end * 6 + channel
+        val a = original[index - 6]
+        val b = original[index]
+        val start = if (channel == 2) a else StrokeTiltPolicy.component(a)
+        val finish = if (channel == 2) b else StrokeTiltPolicy.component(b)
+        return start + (finish - start) * fraction
     }
 
     private fun alignmentError(source: Path, reference: Path, start: Double, direction: Int): Double {
@@ -122,12 +133,16 @@ object QuickShapePressure {
             return low
         }
 
+        fun fraction(distance: Double, end: Int): Float {
+            val span = distances[end] - distances[end - 1]
+            return if (span == 0.0) 0f else ((distance - distances[end - 1]) / span).toFloat()
+        }
+
         fun at(t: Double): Point2D {
             if (length == 0.0 || points.size == 1) return points.first()
             val distance = t.coerceIn(0.0, 1.0) * length
             val end = segmentEnd(distance)
-            val span = distances[end] - distances[end - 1]
-            val fraction = if (span == 0.0) 0f else ((distance - distances[end - 1]) / span).toFloat()
+            val fraction = fraction(distance, end)
             return points[end - 1] + (points[end] - points[end - 1]) * fraction
         }
 

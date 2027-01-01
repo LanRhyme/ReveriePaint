@@ -61,7 +61,8 @@ class QuickShapeMorphTest {
             assertContentEquals(end, morph.frame(1f))
             assertEquals(1f, morph.frame(0f)[center + 2], 0.001f)
             assertEquals(if (pressure) 1f else 0.7f, morph.frame(0.5f)[center + 2], 0.001f)
-            assertEquals(0.5f, morph.frame(0.5f)[center + 3], 0.001f)
+            assertEquals(0.8f, end[center + 3], 0.001f)
+            assertEquals(0.8f, morph.frame(0.5f)[center + 3], 0.001f)
             assertSame(morph.frame(0.3f), morph.frame(0.7f))
         }
     }

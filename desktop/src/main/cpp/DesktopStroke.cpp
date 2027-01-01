@@ -438,18 +438,18 @@ bool DesktopRaster::beginSymmetricStroke(float x, float y, float pressure, Pixel
     return true;
 }
 
-bool DesktopRaster::moveStroke(const float *samples, int count, const int *times)
+bool DesktopRaster::moveStroke(const float *samples, int count, const int *times, const float *tilts)
 {
     if (m_brush < 0 || !samples || count <= 0 || count > MaxBatch) return false;
     // Reject invalid batches atomically.
     for (int i = 0; i < count; ++i) {
         const auto *p = samples + 3 * i;
-        if (!validPoint(p[0], p[1], p[2])) return false;
+        if (!validPoint(p[0], p[1], p[2]) || (tilts && !PenTilt::at(tilts, i).valid())) return false;
         if (times && (times[i] < 0 || (i && times[i] < times[i - 1]))) return false;
     }
 #ifdef REVERIE_KRITA
     if (m_preset) {
-        movePreset(samples, count, times);
+        movePreset(samples, count, times, tilts);
         return true;
     }
 #endif
@@ -471,7 +471,7 @@ bool DesktopRaster::moveStroke(const float *samples, int count, const int *times
     if (m_brush == StampBrush && m_stamp->stepCost && !preflightStamp(samples, count)) return false;
     for (int i = 0; i < count; ++i) {
         const auto *p = samples + 3 * i;
-        const Point next{p[0], p[1], p[2]};
+        const Point next{p[0], p[1], p[2], PenTilt::at(tilts, i)};
         if (m_brush == StampBrush) moveDabs(m_stamp.get(), m_coverage, next);
         else if (m_brushFlow < 1) moveDabs(nullptr, m_coverage, next);
         else traceAll(m_last, next);
@@ -533,7 +533,7 @@ bool DesktopRaster::renderStampPreview(const SampledTip &stamp, const PresetSett
 int DesktopRaster::scratch(ScratchOp action, int width, int height, const float *points, int count,
                            int brush, Pixel ink, float size, float flow, float angle, float spacing,
                            int shape, float ratio, float hardness, const uint8_t *&pixels, const int *times,
-                           const SampledTip &stamp, int64_t surfaceKey)
+                           const SampledTip &stamp, int64_t surfaceKey, const float *tilts)
 {
     pixels = nullptr;
     if (!stamp.response.valid()) return -1;
@@ -543,6 +543,7 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
     }
     if (width <= 0 || height <= 0 || width > ScratchSide || height > ScratchSide ||
         count < 0 || count > MaxBatch || (count && !points) || painting()) return -1;
+    if (tilts) for (int i = 0; i < count; ++i) if (!PenTilt::at(tilts, i).valid()) return -1;
     if (action == ScratchOp::Begin) {
         if (count < 1) return -1;
         if (!m_scratch) {
@@ -562,11 +563,13 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
         case ScratchOp::Begin: {
             if (pad.painting() || !pad.setBrushFlow(flow)) return false;
             const float x = points[0], y = points[1], pressure = points[2];
+            const auto tilt = PenTilt::at(tilts, 0);
             const auto begin = [&]() -> bool {
                 if (brush == -1) {
 #ifdef REVERIE_KRITA
                     pad.m_library = m_library;
-                    return pad.beginPresetStroke(x, y, pressure, ink, size, flow, angle, spacing, false, nullptr, 0);
+                    return pad.beginPresetStroke(x, y, pressure, ink, size, flow, angle, spacing, false,
+                                                 nullptr, 0, tilt);
 #else
                     return false;
 #endif
@@ -574,7 +577,7 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
                 if (brush == ScratchStamp) {
                     return pad.beginStampStroke(x, y, pressure, ink, size, stamp.width, stamp.height,
                                                 stamp.mask, spacing, angle, false, nullptr, 0,
-                                                stamp.scatter, stamp.scatterBothAxes, stamp.response);
+                                                stamp.scatter, stamp.scatterBothAxes, stamp.response, tilt);
                 }
                 if (brush == -2) {
                     return pad.beginKritaStroke(x, y, pressure, ink, size, shape, ratio, hardness,
@@ -585,12 +588,14 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
                 return pad.beginStroke(x, y, pressure, ink, size, brush);
             };
             return pad.withSurface(size, surfaceKey, *this, begin) &&
-                   (count == 1 || pad.moveStroke(points + 3, count - 1, times ? times + 1 : nullptr));
+                   (count == 1 || pad.moveStroke(points + 3, count - 1, times ? times + 1 : nullptr,
+                                                tilts ? tilts + 2 : nullptr));
         }
         case ScratchOp::Move:
-            return pad.painting() && count > 0 && pad.moveStroke(points, count, times);
+            return pad.painting() && count > 0 && pad.moveStroke(points, count, times, tilts);
         case ScratchOp::End:
-            if (!pad.painting() || (count && !pad.moveStroke(points, count, times)) || !pad.endStroke()) return false;
+            if (!pad.painting() || (count && !pad.moveStroke(points, count, times, tilts)) ||
+                !pad.endStroke()) return false;
             while (pad.m_undo.size() > 16) {
                 pad.m_undoBytes -= pad.m_undo.front().bytes;
                 pad.m_undo.pop_front();

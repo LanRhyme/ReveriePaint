@@ -87,29 +87,32 @@ class LinearGuideStroke(
     }
 
     fun interface Sink {
-        fun emit(x: Float, y: Float, pressure: Float, time: Long)
+        fun emit(x: Float, y: Float, pressure: Float, time: Long, tilt: PenTilt)
     }
 
-    /** Replay pre-lock input in its original order, preserving pressure and velocity-dependent brush dynamics. */
+    /** Replay the projected points with their original sensor values, including before direction lock. */
     class Buffered(private val guide: LinearGuideStroke, private val sink: Sink) {
         private val times = LongArray(256)
-        private val points = FloatArray(times.size * 3)
+        private val stride = 5
+        private val points = FloatArray(times.size * stride)
         private var count = 0
         private var farthest = 0
         private var distance = 0f
 
-        fun sample(x: Float, y: Float, pressure: Float, time: Long) {
+        fun sample(x: Float, y: Float, pressure: Float, time: Long, tilt: PenTilt = PenTilt.Upright) {
             if (!x.isFinite() || !y.isFinite()) return
             if (guide.sample(x, y)) {
                 if (count > 0) replay()
-                sink.emit(guide.x, guide.y, pressure, time)
+                sink.emit(guide.x, guide.y, pressure, time, tilt)
                 return
             }
             if (count == times.size) return
-            val offset = count * 3
+            val offset = count * stride
             points[offset] = x
             points[offset + 1] = y
             points[offset + 2] = pressure
+            points[offset + 3] = tilt.x
+            points[offset + 4] = tilt.y
             times[count++] = time
             val d = hypot(x - guide.origin.x, y - guide.origin.y)
             if (d >= distance) {
@@ -127,6 +130,8 @@ class LinearGuideStroke(
             count = 0
         }
 
+        private fun tiltAt(offset: Int) = PenTilt.of(points[offset + 3], points[offset + 4])
+
         private fun replay() {
             val axis = guide.locked
             val fish = guide.fisheye
@@ -136,7 +141,7 @@ class LinearGuideStroke(
                     (guide.pendingY - origin.y) * axis.dirY) * axis.forwardSign
                 var previous = 0f
                 for (i in 0 until count) {
-                    val offset = i * 3
+                    val offset = i * stride
                     // Same monotone forward projection as projectPreLockForwardT, without boxing Point2D.
                     val raw = ((points[offset] - origin.x) * axis.dirX +
                         (points[offset + 1] - origin.y) * axis.dirY) * axis.forwardSign
@@ -145,15 +150,15 @@ class LinearGuideStroke(
                     sink.emit(
                         origin.x + axis.dirX * axis.forwardSign * forward,
                         origin.y + axis.dirY * axis.forwardSign * forward,
-                        points[offset + 2], times[i],
+                        points[offset + 2], times[i], tiltAt(offset),
                     )
                     previous = forward
                 }
             } else if (fish != null) {
                 for (i in 0 until count) {
-                    val offset = i * 3
+                    val offset = i * stride
                     fish.project(points[offset], points[offset + 1])
-                    sink.emit(fish.x, fish.y, points[offset + 2], times[i])
+                    sink.emit(fish.x, fish.y, points[offset + 2], times[i], tiltAt(offset))
                 }
             }
             count = 0

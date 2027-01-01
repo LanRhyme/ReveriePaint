@@ -12,6 +12,7 @@ import com.reverie.paint.document.ink.InkPoint
 import com.reverie.paint.document.ink.InkRegion
 import com.reverie.paint.document.ink.InkStroke
 import com.reverie.paint.document.ink.cropInkPatch
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.studio.StudioVectorInkMode
 
@@ -34,48 +35,58 @@ internal class DesktopVectorStroke(
     val drawing get() = action == null
     val joining get() = action == InkEdit.Join
     private val erasing get() = action == InkEdit.Erase
-    private var buffer = FloatArray(4 * Core.MAX_BATCH)
+    private var buffer = FloatArray(STRIDE * Core.MAX_BATCH)
     private var size = 0
     private var selection: SelectionRect? = null
 
-    private fun append(x: Float, y: Float, p: Float, ms: Int) {
-        if (size > 0 && x == buffer[size - 4] && y == buffer[size - 3]) return
+    private companion object {
+        const val STRIDE = 6
+    }
+
+    private fun append(x: Float, y: Float, p: Float, ms: Int, tilt: PenTilt) {
+        if (size > 0 && x == buffer[size - STRIDE] && y == buffer[size - STRIDE + 1]) return
         // A connector only needs its endpoints, independently of how long the pointer was held.
-        if (joining && size >= 8) size = 4
-        require(size < InkEditor.MAX_SAMPLES * 4)
+        if (joining && size >= 2 * STRIDE) size = STRIDE
+        require(size < InkEditor.MAX_SAMPLES * STRIDE)
         if (size == buffer.size) buffer = buffer.copyOf(size * 2)
         buffer[size++] = x
         buffer[size++] = y
         buffer[size++] = p.coerceIn(0f, 1f)
         buffer[size++] = ms.toFloat()
+        buffer[size++] = tilt.x
+        buffer[size++] = tilt.y
     }
 
-    fun start(x: Float, y: Float, p: Float): Boolean {
+    fun start(x: Float, y: Float, p: Float, tilt: PenTilt = PenTilt.Upright): Boolean {
         val doc = Core.info()
         val target = doc.layers.getOrNull(doc.active) ?: return false
         if (target.id != layerId || !target.node.vector || target.node.maskSelected) return false
         if (!drawing && !erasing && doc.selection != null) return false
         selection = doc.selection
-        append(x, y, p, 0)
+        append(x, y, p, 0, tilt)
         // The ordinary eraser is a transient preview only. Commit edits paths and patches together.
         return !erasing || Core.setBrushFlow(1f) && Core.beginStroke(x, y, 1f, -1, diameter, Core.ERASER)
     }
 
-    fun move(points: FloatArray, count: Int, times: IntArray?): Boolean {
+    fun move(points: FloatArray, count: Int, times: IntArray?, tilts: FloatArray? = null): Boolean {
         for (i in 0 until count) {
             val j = 3 * i
-            append(points[j], points[j + 1], points[j + 2], times?.get(i) ?: 0)
+            val tilt = if (tilts == null) PenTilt.Upright else PenTilt.of(tilts[2 * i], tilts[2 * i + 1])
+            append(points[j], points[j + 1], points[j + 2], times?.get(i) ?: 0, tilt)
             if (erasing) points[j + 2] = 1f
         }
-        return !drawing && !erasing || Core.moveStroke(points, count, times)
+        return !drawing && !erasing || Core.moveStroke(points, count, times, tilts)
     }
 
     fun finish(): Boolean {
-        val path = List(size / 4) { index ->
-            val offset = 4 * index
+        val path = List(size / STRIDE) { index ->
+            val offset = STRIDE * index
             val pressure = buffer[offset + 2]
             val width = if (drawing) (diameter * pressure.coerceAtLeast(.05f)).coerceIn(.1f, 2048f) else 1f
-            InkPoint(buffer[offset], buffer[offset + 1], width, pressure, elapsedMs = buffer[offset + 3])
+            InkPoint(
+                buffer[offset], buffer[offset + 1], width, pressure,
+                buffer[offset + 4], buffer[offset + 5], elapsedMs = buffer[offset + 3],
+            )
         }
         if (action == null) {
             try {

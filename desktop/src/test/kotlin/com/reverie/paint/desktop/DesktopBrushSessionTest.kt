@@ -7,12 +7,16 @@ import androidx.compose.ui.graphics.toPixelMap
 import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.desktop.files.ImportedTip
 import com.reverie.paint.model.BrushPressure
+import com.reverie.paint.model.BrushSensor
+import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.model.InitialBrush
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.studio.Command
 import com.reverie.paint.studio.DefaultStampInput
 import com.reverie.paint.studio.PresetDynamics
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StampPreset
+import com.reverie.paint.studio.StampTiltChannel
 import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.StudioPresetKey
 import com.reverie.paint.studio.StudioPresetParameters
@@ -60,6 +64,39 @@ class DesktopBrushSessionTest {
         } finally {
             EventQueue.invokeAndWait { session.close() }
             assertTrue(session.awaitClosed(20, TimeUnit.SECONDS))
+        }
+    }
+
+    @Test fun tabletTiltReachesStampPixelsEvenWhenTheBrushIgnoresPressure() {
+        if (bundledKrita) return
+        val tip = StampSource(
+            ImportedTip("Tilt", 2, 2, ByteArray(4) { -1 }, .2f, 0f),
+            StampPreset(
+                10f, 1f, 1f, 1f, 0f, 1f, input = DefaultStampInput.copy(pressureEnabled = false),
+                tilt = mapOf(StampTiltChannel.Opacity to DynamicOptionConfig("Opacity", true, BrushSensor.TILT_X.id)),
+            ),
+        )
+        session(transparent = true) { preferences ->
+            val batch = StampImport.prepareBrushes(listOf(tip))
+            val install = assertNotNull(preferences.stampStore.commitImport(emptyList(), batch))
+            runAndWait {
+                install(state.stamps)
+                state.speedPressure = false
+                state.chooseStamp(batch.entries.single().id)
+                state.color = Color.Black
+                down(20f, 40f, .25f, StudioTool.Brush, isStylus = true, tilt = PenTilt.of(30f, 0f))
+                up()
+                settled {}
+            }
+            assertEquals(.5f, frame.single().bitmap.toPixelMap()[20, 40].alpha, 1f / 255f)
+            runAndWait { command(Command.Undo); settled {} }
+            assertEquals(0f, frame.single().bitmap.toPixelMap()[20, 40].alpha)
+            runAndWait {
+                down(40f, 40f, .25f, StudioTool.Brush)
+                up()
+                settled {}
+            }
+            assertEquals(1f, frame.single().bitmap.toPixelMap()[40, 40].alpha)
         }
     }
 

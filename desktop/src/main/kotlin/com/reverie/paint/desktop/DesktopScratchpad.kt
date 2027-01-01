@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.model.BrushSizeLimits
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.resources.*
 import java.util.concurrent.RejectedExecutionException
@@ -110,7 +111,9 @@ internal fun DesktopScratchpadCanvas(pad: DesktopScratchpad, ink: Color, surface
                 }
                 val stroke = TabletStroke(source)
                 val pressure = stroke.pressure(down, currentEvent)
-                if (!pad.begin(down, size, currentInk, density, pressure, stroke.isStylus(down))) return@awaitEachGesture
+                if (!pad.begin(down, size, currentInk, density, pressure, stroke.isStylus(down), stroke.tilt)) {
+                    return@awaitEachGesture
+                }
                 down.consume()
                 try {
                     while (true) {
@@ -123,7 +126,7 @@ internal fun DesktopScratchpadCanvas(pad: DesktopScratchpad, ink: Color, surface
                             break
                         }
                         val value = stroke.pressure(point, event)
-                        pad.move(point, size, value, stroke.isStylus(point))
+                        pad.move(point, size, value, stroke.isStylus(point), stroke.tilt)
                         point.consume()
                     }
                 } finally {
@@ -152,6 +155,7 @@ internal class DesktopScratchpad(
     private class Batch {
         val points = FloatArray(Core.MAX_BATCH * 3)
         val times = IntArray(Core.MAX_BATCH)
+        val tilts = StrokeTilts()
         var count = 0
         var op = Core.SCRATCH_CLEAR
         var preset: StudioPreset? = null
@@ -166,8 +170,9 @@ internal class DesktopScratchpad(
         var diameter = 1f
         var flow = 1f
 
-        fun add(x: Float, y: Float, pressure: Float, elapsedMs: Int = 0) {
+        fun add(x: Float, y: Float, pressure: Float, tilt: PenTilt, elapsedMs: Int = 0) {
             times[count] = elapsedMs
+            tilts[count] = tilt
             val at = count++ * 3
             points[at] = x
             points[at + 1] = y
@@ -204,7 +209,7 @@ internal class DesktopScratchpad(
 
     fun begin(
         point: PointerInputChange, size: IntSize, ink: Color, density: Float, pressure: Float,
-        isStylus: Boolean = false,
+        isStylus: Boolean = false, tilt: PenTilt = PenTilt.Upright,
     ): Boolean {
         if (closed || state.busy || drawing || pending.size >= 8 || size.width <= 0 || size.height <= 0) return false
         val pos = point.position
@@ -229,7 +234,7 @@ internal class DesktopScratchpad(
             curve = state.pressureCurve.mapping,
             taper = input?.taper ?: preset?.taper ?: 0f, diameter = diameter,
             brushPressure = input?.brushPressure() ?: preset?.pressure,
-            fingerOnly = state.speedPressureFingerOnly, isStylus = isStylus,
+            fingerOnly = state.speedPressureFingerOnly, isStylus = isStylus, tilt = tilt,
         )
         val start = batch(Core.SCRATCH_BEGIN)
         start.preset = preset
@@ -250,7 +255,7 @@ internal class DesktopScratchpad(
             state.tip == BrushTip.Krita && state.kritaAvailable -> Core.SCRATCH_AUTO
             else -> state.tip.nativeBrush()
         }
-        start.add(samples.x, samples.y, samples.p)
+        start.add(samples.x, samples.y, samples.p, samples.tilt)
         clock = preset?.let {
             DesktopStrokeClock(point.uptimeMillis, it.dynamics.airbrushIntervalMs, samples.x, samples.y, samples.p)
         }
@@ -259,11 +264,14 @@ internal class DesktopScratchpad(
         return true
     }
 
-    fun move(point: PointerInputChange, size: IntSize, pressure: Float, isStylus: Boolean = false) {
+    fun move(
+        point: PointerInputChange, size: IntSize, pressure: Float,
+        isStylus: Boolean = false, tilt: PenTilt = PenTilt.Upright,
+    ) {
         if (!drawing || size.width <= 0 || size.height <= 0) return
         val pos = point.position
         val accepted = samples.sample(
-            pos.x * width / size.width, pos.y * height / size.height, pressure, point.uptimeMillis, isStylus,
+            pos.x * width / size.width, pos.y * height / size.height, pressure, point.uptimeMillis, isStylus, tilt,
         )
         if (accepted) {
             clock?.sample(samples.x, samples.y, samples.p, point.uptimeMillis)
@@ -285,7 +293,7 @@ internal class DesktopScratchpad(
             if (pending.size >= 12 && tail?.op == Core.SCRATCH_MOVE) tail.count--
             else tail = batch(Core.SCRATCH_MOVE)
         }
-        tail.add(x, y, p, clock?.elapsedMs ?: 0)
+        tail.add(x, y, p, samples.tilt, clock?.elapsedMs ?: 0)
     }
 
     fun finish(cancel: Boolean) {
@@ -370,6 +378,7 @@ internal class DesktopScratchpad(
             stamp?.scatter ?: 0f, stamp?.scatterBothAxes ?: true,
             response?.sizeMinimum ?: -1f, response?.opacityMinimum ?: -1f, response?.flowMinimum ?: -1f,
             if (b.op == Core.SCRATCH_BEGIN) response?.stampPacket(b.secondary, b.erase) else null,
+            if (b.count == 0) null else b.tilts.input,
         )
         check(flags >= 0) { "Brush preview failed" }
         if (flags == 0) return null to false

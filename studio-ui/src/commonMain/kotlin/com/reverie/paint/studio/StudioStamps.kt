@@ -86,13 +86,14 @@ data class StampPreset(
     /** Standard .revquill controls live outside the KPP, even for exact desktop records. */
     val input: BrushCopyInput = DefaultStampInput,
     val smudge: StampSmudge? = null,
+    val tilt: Map<StampTiltChannel, DynamicOptionConfig> = emptyMap(),
 ) {
     val usesComposite get() = eraser || composite != LayerBlend.Normal
 
     val valid: Boolean get() = diameter in BrushSizeLimits.DIAMETERS && opacity in 0f..1f && flow in 0f..1f &&
         sizeMinimum in 0f..1f && opacityMinimum in 0f..1f && flowMinimum in 0f..1f && variation.valid &&
         surface?.valid != false && composite != LayerBlend.Erase && validPressureCurves() && input.validStampInput() &&
-        (smudge == null || smudge.valid && surface?.masking != true)
+        validTiltCurves() && (smudge == null || smudge.valid && surface?.masking != true)
 }
 
 /** The host owns the full mask. The small preview is an unrotated coverage map in the alpha channel. */

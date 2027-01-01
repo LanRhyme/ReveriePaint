@@ -11,6 +11,7 @@ import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.ink.InkCodec
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.studio.StudioVectorInkMode
 import java.io.File
 import java.nio.ByteBuffer
@@ -54,6 +55,26 @@ class DesktopVectorStrokeTest {
         val input = floatArrayOf(endX.toFloat(), endY.toFloat(), .75f)
         assertTrue(gesture.move(input, 1, intArrayOf(23)))
         return gesture.finish()
+    }
+
+    @Test fun vectorPointsKeepTheSameTiltAsTheirCapturedDabsThroughUndoAndRedo() {
+        create()
+        val target = Core.info().layers[current]
+        val line = DesktopVectorStroke(target.id, red, 8f, 4f, StudioVectorInkMode.Draw, false)
+        assertTrue(line.start(6f, 32f, .6f, PenTilt.of(-5f, 16f)))
+        assertTrue(Core.beginStroke(6f, 32f, .6f, red, 8f, Core.ROUND))
+        val path = floatArrayOf(32f, 32f, .7f, 100f, 40f, .8f)
+        assertTrue(line.move(path, 2, intArrayOf(12, 16), floatArrayOf(-25f, 33f, 22f, -54f)))
+        assertTrue(line.finish())
+        val drawing = lines()
+        val points = drawing.strokes.single().points
+        assertEquals(listOf(-5f, -25f, 22f), points.map { it.tiltX })
+        assertEquals(listOf(16f, 33f, -54f), points.map { it.tiltY })
+        assertEquals(listOf(0f, 12f, 16f), points.map { it.elapsedMs })
+        assertTrue(Core.undo())
+        assertTrue(Core.redo())
+        assertEquals(points, lines().strokes.single().points)
+        assertContentEquals(pixels(), DesktopInkRenderer(width, height).render(drawing))
     }
 
     @Test fun splitTilesStoreOnlyTheCurrentStrokeAndHistoryRestoresBothPlanes() {
