@@ -3,8 +3,10 @@
     <string name="stamps_empty">还没有自定义笔尖</string>
     <string name="stamps_builtin">内置笔尖</string>
     <string name="stamps_import">导入笔尖…</string>
-    <string name="stamps_formats">“导入笔尖”可读取 PNG、JPEG、BMP、静态 WebP、GBR 和 ABR 的形状。需要保留画笔参数时，请选择“导入 ABR 画笔”。</string>
+    <string name="stamps_formats">“导入笔尖”可读取图片、GBR 笔尖、GIH 序列和 ABR 采样笔尖。需要保留画笔参数时，请选择“导入 ABR 画笔”。</string>
     <string name="stamps_export">导出 GBR…</string>
+    <string name="stamps_export_pipe">导出 GIH…</string>
+    <string name="stamps_pipe_note">GIH 保存原始序列，GBR 只保存第一张可见帧。若要保留笔刷编辑，请导出 .revquill。</string>
     <string name="stamps_grayscale">GBR 保存灰阶笔尖和间距，不含颜色、旋转角度和散布设置</string>
     <string name="stamps_limit">已达到 64 个笔尖的上限，请先删除一个笔尖</string>
     <string name="stamps_rename">重命名笔尖</string>

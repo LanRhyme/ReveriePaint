@@ -15,6 +15,7 @@ class BrushPipe internal constructor(
     val mask: ByteArray,
     val frames: Int,
     val mode: Int,
+    val spacingPercent: Int,
 ) {
     companion object {
         const val RANDOM = 1
@@ -67,11 +68,12 @@ private fun readBrushPipe(bytes: ByteArray, maxEdge: Int, static: Boolean): Brus
     val width = (sourceW * scale).roundToInt().coerceAtLeast(1)
     val height = (sourceH * scale).roundToInt().coerceAtLeast(1)
     val plane = width * height
+    val spacing = options.step.takeIf { it > 0 } ?: frames.first().spacingPercent
     if (static) {
         val mask = ByteArray(plane)
         for (frame in frames) {
             frame.copyMask(bytes, sourceW, sourceH, width, height, mask, 0)
-            if (mask.any { it != 0.toByte() }) return BrushPipe(width, height, mask, 1, options.mode)
+            if (mask.any { it != 0.toByte() }) return BrushPipe(width, height, mask, 1, options.mode, spacing)
         }
         return null
     }
@@ -82,16 +84,17 @@ private fun readBrushPipe(bytes: ByteArray, maxEdge: Int, static: Boolean): Brus
     }
     // A transparent frame is a valid gap in a sequence. Preserve its position.
     if (mask.all { it == 0.toByte() }) return null
-    return BrushPipe(width, height, mask, frames.size, options.mode)
+    return BrushPipe(width, height, mask, frames.size, options.mode, spacing)
 }
 
-private class PipeOptions(val count: Int, val mode: Int)
+private class PipeOptions(val count: Int, val mode: Int, val step: Int)
 
 private fun pipeOptions(line: String): PipeOptions? {
     val tokens = line.split(' ', '\t').filter { it.isNotEmpty() }
     val count = tokens.firstOrNull()?.toIntOrNull()?.takeIf { it in 1..MAX_FRAMES } ?: return null
     val seen = mutableSetOf<String>()
     var mode = 0
+    var step = 0
     for (i in 1 until tokens.size) {
         val token = tokens[i]
         val colon = token.indexOf(':')
@@ -112,12 +115,12 @@ private fun pipeOptions(line: String): PipeOptions? {
             }
             "cellwidth", "cellheight" -> if ((value.toIntOrNull() ?: return null) !in 1..2048) return null
             "cols", "rows" -> if ((value.toIntOrNull() ?: return null) !in 1..MAX_FRAMES) return null
-            "step" -> if ((value.toIntOrNull() ?: return null) !in 0..1000) return null
+            "step" -> step = value.toIntOrNull()?.takeIf { it in 0..1000 } ?: return null
             "placement" -> Unit
             else -> return null
         }
     }
-    return if (mode == 0) null else PipeOptions(count, mode)
+    return if (mode == 0) null else PipeOptions(count, mode, step)
 }
 
 /** Match static tips: use RGBA alpha when present, otherwise invert the opaque image's luminance. */

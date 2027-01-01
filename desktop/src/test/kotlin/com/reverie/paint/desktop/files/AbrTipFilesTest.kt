@@ -25,7 +25,7 @@ class AbrTipFilesTest {
         val decoded = sources.flatMap(::readTips)
         assertEquals(4, decoded.size)
         assertEquals(null, StampImport.read(sources, 3))
-        val stamps = checkNotNull(StampImport.read(sources, 4))
+        val stamps = checkNotNull(StampImport.read(sources, 4)).batch
         assertEquals(decoded.map { it.name }, stamps.entries.map { it.name })
         assertEquals(.42f, stamps.entries.last().spacing)
         fun tips() = DesktopBrushAssetStore(directory, "brushes", false) { null }

@@ -1190,11 +1190,11 @@ internal class DesktopController(
             if (presets) return stageStampImport(existing, offerSubset = dropped == null) {
                 DesktopAbrCatalog.inspect(files, existing.map { it.name })
             }
-            val batch = StampImport.read(files, StudioStamps.MAX_STAMPS - existing.size) ?: return null
-            val publish = prefs.stampStore.commitImport(existing, batch) ?: return null
+            val prepared = StampImport.read(files, StudioStamps.MAX_STAMPS - existing.size) ?: return null
+            val publish = prepared.commit(prefs.brushAssets, prefs.stampStore, existing)
             return {
                 state.rememberPresetEdits()
-                publish(state.stamps)
+                publish(state)
                 state.chooseStamp(state.stamps.selectedId)
             }
         }

@@ -39,12 +39,14 @@ class StudioStampSceneTest {
         var imported = false
         var brushes = false
         var exported: StudioStamp? = null
+        var sequence: StudioStamp? = null
         private var time = 0L
         private val scene = ImageComposeScene(width, height, Density(1.5f)) {
             if (library.managing) {
                 StudioStampDialog(
                     state, { library.managing = false }, { imported = true }, { exported = it },
                     importPresets = if (abr) ({ brushes = true }) else null,
+                    exportPipe = { sequence = it },
                 )
             } else StudioStampButton(state)
         }
@@ -128,6 +130,20 @@ class StudioStampSceneTest {
             assertEquals(BrushTip.Calligraphy, ui.state.tip)
             assertEquals(72f, ui.state.diameter)
             assertEquals(51f, ui.state.diameterFor(StudioTool.Eraser))
+        }
+    }
+
+    @Test fun anAnimatedTipOffersTheWholePipeAndTheStaticFrameAsSeparateExports() {
+        Library().use { ui ->
+            val current = assertNotNull(ui.library.custom)
+            val animated = current.copy(pipe = "Line.gih")
+            ui.library.restore(listOf(animated), animated.id)
+            ui.render()
+            ui.click(Res.string.stamps_export_pipe)
+            assertSame(animated, ui.sequence)
+            assertNull(ui.exported)
+            ui.click(Res.string.stamps_export)
+            assertSame(animated, ui.exported)
         }
     }
 

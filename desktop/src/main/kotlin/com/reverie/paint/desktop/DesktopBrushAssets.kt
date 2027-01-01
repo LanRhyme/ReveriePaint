@@ -49,7 +49,7 @@ internal class DesktopBrushAssetStore(
 ) {
     private val folder = directory.resolve(kind)
     private val guard = directory.resolve("$kind.lock")
-    val extensions = if (pattern) brushImageExtensions + "pat" else stampExtensions + "gih"
+    val extensions = if (pattern) brushImageExtensions + "pat" else stampExtensions
 
     fun restore(): Map<String, String> {
         val target = runtime()
@@ -104,9 +104,7 @@ internal class DesktopBrushAssetStore(
             when (extension) {
                 "abr" -> for (tip in readTips(source)) add(tip.name, "png", normalizedTip(tip))
                 "gih" -> {
-                    checkFileSize(source)
-                    if (source.length() > MAX_BRUSH_PIPE_BYTES) fail(FileError.LIMIT)
-                    val data = source.inputStream().use { it.readNBytes(MAX_BRUSH_PIPE_BYTES + 1) }
+                    val data = readPipeFile(source)
                     checkedPipe(data)
                     add(name, extension, data)
                 }
@@ -227,6 +225,16 @@ internal class DesktopBrushAssetStore(
         return checkedPipe(bundledPipe(name))
     }
 
+    /** The original sequence is the interchange format. Local workbench settings use .revquill. */
+    fun writePipe(file: File, name: String) = fileIO(FileError.WRITE) {
+        if (!file.extension.equals("gih", ignoreCase = true)) fail(FileError.EXTENSION)
+        valid(!pattern && name.endsWith(".gih"))
+        val target = FileVersion.observe(file)
+        val data = bundleResource(name)
+        checkedPipe(data)
+        atomicWrite(file, target) { it.write(data) }
+    }
+
     private fun bundledPipe(name: String): ByteArray {
         valid(!pattern && name in DesktopNativeLibrary.maskTips)
         val stream = DesktopNativeLibrary::class.java.getResourceAsStream("/krita/brushes/$name")
@@ -250,11 +258,12 @@ internal class DesktopBrushAssetStore(
             return add(false, label, bytes, "gih")
         }
 
-        fun primaryPipe(key: String, label: String, bytes: ByteArray): ImportedTip {
+        fun primaryPipe(label: String, bytes: ByteArray, key: String? = null): StampSource {
             if (bytes.size > MAX_BRUSH_PIPE_BYTES) fail(FileError.LIMIT)
             val pipe = decodeBrushPipe(bytes) ?: fail(FileError.DAMAGED)
-            valid(pipe.frames > 1 && key == add(false, cleanLabel(label), bytes, "gih"))
-            return pipe.visibleTip(label)
+            val asset = if (pipe.frames > 1) add(false, cleanLabel(label), bytes, "gih") else null
+            valid(key == null || key == asset)
+            return StampSource(pipe.visibleTip(label), pipe = asset)
         }
 
         fun pattern(label: String, image: BufferedImage) = add(true, label, normalize(image))

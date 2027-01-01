@@ -214,7 +214,7 @@ private class BundleDecoder(
             val bytes = read("brushes/$key")
             if (pipe != null) {
                 bindings["brushes/$key"] = key
-                return@getOrPut images.primaryPipe(key, fields.name, bytes)
+                return@getOrPut images.primaryPipe(fields.name, bytes, key).tip
             }
             valid(key == resourceKey(false, bytes))
             MemoryCacheImageInputStream(bytes.inputStream()).use { input ->

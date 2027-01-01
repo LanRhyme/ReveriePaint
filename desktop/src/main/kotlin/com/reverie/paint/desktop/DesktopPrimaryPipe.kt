@@ -9,6 +9,7 @@ import com.reverie.paint.desktop.files.valid
 import com.reverie.paint.model.BrushPipe
 import com.reverie.paint.model.decodeBrushPipe
 import com.reverie.paint.model.decodeStaticBrushPipe
+import com.reverie.paint.studio.StudioStamps
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import kotlin.math.roundToInt
@@ -38,7 +39,8 @@ internal fun BrushPipe.visibleTip(name: String): ImportedTip {
     val ink = mask.indexOfFirst { it != 0.toByte() }
     valid(ink >= 0)
     val start = ink / area * area
-    return ImportedTip(name, width, height, if (frames == 1) mask else mask.copyOfRange(start, start + area))
+    val pixels = if (frames == 1) mask else mask.copyOfRange(start, start + area)
+    return ImportedTip(name, width, height, pixels, (spacingPercent / 100f).coerceIn(StudioStamps.SPACING))
 }
 
 private fun BrushPipe.reducedPipe(rows: Int): ByteArray {
@@ -51,7 +53,7 @@ private fun BrushPipe.reducedPipe(rows: Int): ByteArray {
     val output = ByteArrayOutputStream(width * rows * frames + frames * 30 + 256)
     DataOutputStream(output).use { data ->
         data.writeBytes("ReveriePaint\n")
-        data.writeBytes("$frames ncells:$frames cellwidth:$width cellheight:$rows step:25 ")
+        data.writeBytes("$frames ncells:$frames cellwidth:$width cellheight:$rows step:$spacingPercent ")
         data.writeBytes("dim:1 cols:1 rows:$frames placement:constant rank0:$frames sel0:$selection\n")
         val plane = ByteArray(width * height)
         repeat(frames) { index ->
@@ -62,7 +64,7 @@ private fun BrushPipe.reducedPipe(rows: Int): ByteArray {
             data.writeInt(rows)
             data.writeInt(1)
             data.writeInt(0x47494d50)
-            data.writeInt(25)
+            data.writeInt(spacingPercent)
             data.writeByte('R'.code)
             data.writeByte(0)
             mask.copyInto(plane, 0, index * plane.size, (index + 1) * plane.size)

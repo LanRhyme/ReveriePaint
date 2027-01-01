@@ -3,6 +3,7 @@ package com.reverie.paint.desktop.files
 
 import com.reverie.paint.document.AbrSampleReader
 import com.reverie.paint.model.IMPORT_PATTERN_EDGE
+import com.reverie.paint.model.MAX_BRUSH_PIPE_BYTES
 import com.reverie.paint.model.decodeBrushTip
 import java.awt.image.BufferedImage
 import java.io.DataInputStream
@@ -20,7 +21,7 @@ internal data class ImportedTip(
     val angle: Float = 0f,
 )
 
-internal val stampExtensions = listOf("gbr", "abr") + tipImageExtensions
+internal val stampExtensions = listOf("gbr", "gih", "abr") + tipImageExtensions
 
 private const val MAX_TIP_SIDE = 512
 private const val MAX_TIP_NAME = 80
@@ -28,11 +29,22 @@ private const val GBR_MAGIC = 0x47494d50 // GIMP
 private const val GBR_HEADER_SIZE = 28
 private const val MAX_GBR_TITLE_BYTES = 4096
 
-/** Mask import only. ABR presets, patterns and computed brushes are not evaluated. */
+internal fun File.tipLabel() = tipName(nameWithoutExtension.ifBlank { "Brush" })
+
+/** Preserve the input bytes of an animated tip. Actual frame validation happens before installation. */
+internal fun readPipeFile(file: File): ByteArray = fileIO(FileError.DAMAGED) {
+    checkFileSize(file)
+    if (file.length() > MAX_BRUSH_PIPE_BYTES) fail(FileError.LIMIT)
+    val data = file.inputStream().use { it.readNBytes(MAX_BRUSH_PIPE_BYTES + 1) }
+    if (data.size > MAX_BRUSH_PIPE_BYTES) fail(FileError.LIMIT)
+    data
+}
+
+/** Static masks only. Animated tips must pass through the linked asset store. */
 @Throws(IOException::class)
 internal fun readTips(file: File): List<ImportedTip> = fileIO(FileError.DAMAGED) {
     checkFileSize(file)
-    val stem = tipName(file.nameWithoutExtension.ifBlank { "Brush" })
+    val stem = file.tipLabel()
     when (file.extension.lowercase()) {
         in tipImageExtensions -> listOf(readImageTip(readBrushRaster(file), stem))
         "gbr" -> listOf(readGbr(file, stem))

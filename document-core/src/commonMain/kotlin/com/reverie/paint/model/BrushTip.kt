@@ -54,7 +54,9 @@ fun decodeBrushTip(
     return BrushPatternPixels(w, h, argb)
 }
 
-internal data class GbrFrame(val start: Int, val width: Int, val height: Int, val channels: Int) {
+internal data class GbrFrame(
+    val start: Int, val width: Int, val height: Int, val channels: Int, val spacingPercent: Int,
+) {
     val end get() = start + width * height * channels
 }
 
@@ -87,5 +89,5 @@ internal fun ByteArray.gbrFrameAt(offset: Int, strict: Boolean): GbrFrame? {
             return null
         }
     }
-    return GbrFrame(start, width, height, channels)
+    return GbrFrame(start, width, height, channels, if (version == 2) word(24) else 25)
 }

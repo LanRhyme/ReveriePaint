@@ -1,4 +1,4 @@
 <resources>
     <string name="psd_new_file">分层 PSD 导出不覆盖已有作品，请使用新文件名</string>
-    <string name="tip_format_error">请选择非空的 PNG、JPEG、BMP、静态 GIF 或静态 WebP 图像、简单 SVG 图形、GBR 笔尖或包含采样笔尖的 ABR 文件</string>
+    <string name="tip_format_error">请选择非空的 PNG、JPEG、BMP、静态 GIF 或静态 WebP 图像、简单 SVG 图形、GBR 笔尖、一维 GIH 序列或包含采样笔尖的 ABR 文件</string>
 </resources>

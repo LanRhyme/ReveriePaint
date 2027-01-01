@@ -3,8 +3,10 @@
     <string name="stamps_empty">カスタムブラシ先端はまだありません</string>
     <string name="stamps_builtin">標準のブラシ先端</string>
     <string name="stamps_import">ブラシ先端を読み込む…</string>
-    <string name="stamps_formats">先端のみの場合は PNG、JPEG、BMP、静止 WebP、GBR、ABR から読み込めます。設定を残すには「ABR ブラシを読み込む」を選択してください。</string>
+    <string name="stamps_formats">「先端を読み込む」では画像、GBR、GIH の連続ブラシ、ABR のサンプル先端を読み込めます。設定を残すには「ABR ブラシを読み込む」を選択してください。</string>
     <string name="stamps_export">GBR で書き出す…</string>
+    <string name="stamps_export_pipe">GIH で書き出す…</string>
+    <string name="stamps_pipe_note">GIH は元のフレーム列を、GBR は最初に絵柄があるフレームを保存します。編集内容を残すには .revquill で書き出してください。</string>
     <string name="stamps_grayscale">GBR にはグレースケールの先端と間隔を保存します。色、回転角度、散布設定は含まれません。</string>
     <string name="stamps_limit">上限の 64 個に達しました。先端を削除してから読み込んでください。</string>
     <string name="stamps_rename">先端の名前を変更</string>

@@ -27,6 +27,17 @@ class BrushPipeTest {
     private fun pipe(parameters: String, data: ByteArray) = "Pipe\r\n$parameters\r\n".encodeToByteArray() + data
     private val single = gbr(1, 1, byteArrayOf(60))
 
+    @Test fun explicitPipeStepOverridesTheFirstFrameSpacingAndZeroFallsBackToTheFrame() {
+        val frame = single.copyOf().apply { this[27] = 47 }
+        fun spacing(step: String) =
+            assertNotNull(decodeBrushPipe(pipe("2 sel0:pressure $step", frame + single))).spacingPercent
+        assertEquals(72, spacing("step:72"))
+        assertEquals(47, spacing("step:0"))
+        assertEquals(47, spacing(""))
+        val legacy = gbr(1, 1, byteArrayOf(70), version = 1)
+        assertEquals(25, assertNotNull(decodeBrushPipe(pipe("1 sel0:random", legacy))).spacingPercent)
+    }
+
     @Test fun staticConversionCanUseOneCompleteFrameButNeverAnIncompleteOne() {
         val options = "4 ncells:4 rank0:4 sel0:random"
         val one = pipe(options, single)

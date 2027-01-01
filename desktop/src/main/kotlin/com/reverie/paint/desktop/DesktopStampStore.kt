@@ -14,7 +14,9 @@ import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.ImportedTip
 import com.reverie.paint.desktop.files.atomicWrite
 import com.reverie.paint.desktop.files.fail
+import com.reverie.paint.desktop.files.readPipeFile
 import com.reverie.paint.desktop.files.readTips
+import com.reverie.paint.desktop.files.tipLabel
 import com.reverie.paint.model.BrushTipOutline
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
@@ -79,15 +81,21 @@ internal class StampImport private constructor(
 ) {
     companion object {
         /** Stop before making previews if the complete selection cannot fit in the stamp library. */
-        fun read(files: List<File>, available: Int): StampImport? {
+        fun read(files: List<File>, available: Int): PreparedStamps? {
             if (files.isEmpty() || files.size > available) return null
-            val tips = mutableListOf<ImportedTip>()
+            val tips = mutableListOf<StampSource>()
+            val images = DesktopBrushAssetStore.PresetImages()
             for (file in files) {
-                val decoded = readTips(file)
-                if (tips.size + decoded.size > available) return null
-                tips += decoded
+                if (tips.size == available) return null
+                if (file.extension.equals("gih", true)) {
+                    tips += images.primaryPipe(file.tipLabel(), readPipeFile(file))
+                } else {
+                    val decoded = readTips(file)
+                    if (tips.size + decoded.size > available) return null
+                    decoded.mapTo(tips) { StampSource(it) }
+                }
             }
-            return prepare(tips)
+            return PreparedStamps(prepareBrushes(tips), 0, images)
         }
 
         /** Build previews on the I/O worker. No changes to the library until every entry is ready. */

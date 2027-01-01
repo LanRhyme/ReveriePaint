@@ -3,8 +3,13 @@ package com.reverie.paint.desktop
 
 import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.FileFailure
+import com.reverie.paint.desktop.files.ImportedTip
+import com.reverie.paint.desktop.files.readTips
+import com.reverie.paint.desktop.files.writeTip
 import com.reverie.paint.model.BrushPipe
 import com.reverie.paint.model.MAX_BRUSH_PIPE_BYTES
+import com.reverie.paint.studio.StudioState
+import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -36,6 +41,73 @@ class DesktopGihMaskTipTest {
     }
 
     private fun digest(bytes: ByteArray) = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
+
+    @Test fun afterSourceRemovalGihKeepsFramesGbrKeepsTheSwatchAndRevquillKeepsEdits() {
+        val bytes = pipe(first = byteArrayOf(0, 0))
+        val assets = DesktopBrushAssets(root)
+        val store = DesktopStampStore(root)
+        val studio = StudioState()
+        val stage = assertNotNull(StampImport.read(listOf(source), 1))
+        stage.commit(assets, store, emptyList())(studio)
+        assertTrue(source.delete())
+        val key = "rp_b_${digest(bytes)}.gih"
+        assertEquals(mapOf(key to "Two_nibs.v1"), studio.presets.customMaskTips)
+        assertEquals(key, studio.stamps.current?.pipe)
+        assertTrue(studio.stamps.setScatter(.59f))
+        store.save(studio.stamps)
+        val file = root.resolve("tips.dat")
+        assertEquals(DesktopStampRecord.RPT7, DataInputStream(file.inputStream()).use { it.readInt() })
+        val fresh = DesktopStampStore(root)
+        val restored = StudioState().also { fresh.restore(it.stamps) }
+        val entry = restored.stamps.items.single()
+        assertEquals(key, entry.pipe)
+        assertEquals(.59f, entry.scatter)
+        assertContentEquals(byteArrayOf(80, 0), fresh.mask(entry.id))
+        val exported = root.resolve("Original.GIH")
+        assets.tips.writePipe(exported, key)
+        assertContentEquals(bytes, exported.readBytes())
+        val flat = root.resolve("Visible.gbr")
+        writeTip(flat, assertNotNull(fresh.export(entry)))
+        assertContentEquals(byteArrayOf(80, 0), readTips(flat).single().mask)
+        val pack = root.resolve("With edits.revquill")
+        DesktopStampBundle(assets, fresh).write(pack, "Nibs", listOf(entry))
+        val next = root.resolve("next").also { it.mkdir() }
+        val tips = DesktopBrushAssets(next)
+        val library = DesktopStampStore(next)
+        val returned = StudioState()
+        val result = DesktopStampBundle(tips, library).inspect(listOf(pack), 1).prepare()
+        assertEquals(0, result.approximate)
+        result.commit(tips, library, emptyList())(returned)
+        assertEquals(entry.tipSettings(), returned.stamps.current?.tipSettings())
+        assertEquals(key, returned.stamps.current?.pipe)
+        assertContentEquals(byteArrayOf(0, 0, 80, 0), tips.tips.pipe(key).mask)
+    }
+
+    @Test fun aMalformedFileOrLateConflictCannotInstallPartOfAMixedDrop() {
+        val first = root.resolve("Leaf.gbr")
+        writeTip(first, ImportedTip("Leaf", 1, 1, byteArrayOf(80)))
+        val bytes = pipe()
+        val broken = root.resolve("Broken.gih").also { it.writeBytes(bytes.copyOf(bytes.size - 1)) }
+        val files = listOf(first, source)
+        assertNull(StampImport.read(files, 1))
+        assertFailsWith<FileFailure> { StampImport.read(files + broken, 3) }
+        val stage = assertNotNull(StampImport.read(files, 2))
+        val assets = DesktopBrushAssets(root)
+        val library = DesktopStampStore(root)
+        withLibraryLock(root.resolve("tips.lock")) {
+            assertFailsWith<IOException> { stage.commit(assets, library, emptyList()) }
+        }
+        assertTrue(assets.tips.restore().isEmpty())
+        assertFalse(root.resolve("tips.dat").exists())
+        val studio = StudioState()
+        stage.commit(assets, library, emptyList())(studio)
+        val entries = studio.stamps.items
+        assertEquals(listOf("Leaf", "Two_nibs.v1"), entries.map { it.name })
+        assertNull(entries.first().pipe)
+        assertNotNull(entries.last().pipe)
+        val restored = StudioState().also { DesktopStampStore(root).restore(it.stamps) }
+        assertEquals(entries.map { it.pipe }, restored.stamps.items.map { it.pipe })
+    }
 
     @Test fun emptyFirstFrameIsSkippedOnlyInThePicker() {
         pipe(first = byteArrayOf(0, 0))

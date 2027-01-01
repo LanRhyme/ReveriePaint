@@ -3,8 +3,10 @@
     <string name="stamps_empty">No custom tips yet</string>
     <string name="stamps_builtin">Built-in tip</string>
     <string name="stamps_import">Import tips…</string>
-    <string name="stamps_formats">Use Import tip for PNG, JPEG, BMP, static WebP, GBR and ABR shapes. Use Import ABR brushes to keep brush settings.</string>
+    <string name="stamps_formats">Use Import tip for images, GBR tips, GIH sequences and sampled ABR shapes. Use Import ABR brushes to keep brush settings.</string>
     <string name="stamps_export">Export GBR…</string>
+    <string name="stamps_export_pipe">Export GIH…</string>
+    <string name="stamps_pipe_note">GIH saves the original sequence. GBR saves the first visible frame. Use .revquill to include edits.</string>
     <string name="stamps_grayscale">GBR saves the grayscale tip and spacing. Color, rotation and scatter are omitted.</string>
     <string name="stamps_limit">All 64 slots are in use. Delete a tip to import another.</string>
     <string name="stamps_rename">Rename tip</string>

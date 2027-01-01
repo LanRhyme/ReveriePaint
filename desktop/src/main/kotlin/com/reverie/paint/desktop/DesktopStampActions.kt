@@ -12,6 +12,16 @@ import com.reverie.paint.studio.rememberPresetEdits
 import com.reverie.paint.studio.resources.*
 import java.io.File
 
+internal fun DesktopController.exportStampPipe(title: String, stamp: StudioStamp) {
+    val pipe = stamp.pipe ?: return
+    if (stamp !in state.stamps.items) return stampsChanged()
+    val base = BrushBundleArchive.fileName(stamp.name).removeSuffix(".bundle")
+    assetFile(
+        title, listOf("gih"), save = true, suggestedName = "$base.gih",
+        transfer = { prefs.brushAssets.tips.writePipe(it, pipe) },
+    ) {}
+}
+
 internal fun DesktopController.importStampBundles(
     title: String, dropped: List<File>? = null, libraryPicker: Boolean = false,
 ) {

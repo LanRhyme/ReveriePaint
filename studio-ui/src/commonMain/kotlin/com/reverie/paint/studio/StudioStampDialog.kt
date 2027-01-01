@@ -70,6 +70,7 @@ fun StudioStampDialog(
     importBundle: (() -> Unit)? = null,
     exportBundle: ((List<StudioStamp>) -> Unit)? = null,
     removeStamps: ((List<StudioStamp>) -> Unit)? = null,
+    exportPipe: ((StudioStamp) -> Unit)? = null,
 ) {
     val library = state.stamps
     val stamp = library.custom
@@ -146,7 +147,7 @@ fun StudioStampDialog(
             StampLibrary(state, grid, importFile, importPresets)
             if (stamp != null) {
                 RevoDivider()
-                StampSettings(library, stamp, { page = it }) { exportFile(stamp) }
+                StampSettings(library, stamp, { page = it }, exportPipe) { exportFile(stamp) }
             }
         }
     }
@@ -222,6 +223,7 @@ private fun StampSettings(
     library: StudioStamps,
     stamp: StudioStamp,
     edit: (StampPage) -> Unit,
+    exportPipe: ((StudioStamp) -> Unit)?,
     export: () -> Unit,
 ) {
     val colors = RevoTheme.colors
@@ -273,8 +275,17 @@ private fun StampSettings(
             Column { Setting(true); Setting(false) }
         }
     }
-    RevoTextButton(export) { Text(stringResource(Res.string.stamps_export), fontSize = 13.sp) }
-    Text(stringResource(Res.string.stamps_grayscale), color = colors.subText, fontSize = 12.sp)
+    val sequence = exportPipe?.takeIf { stamp.pipe != null }
+    FlowRow(Modifier.fillMaxWidth()) {
+        if (sequence != null) {
+            RevoTextButton({ sequence(stamp) }) {
+                Text(stringResource(Res.string.stamps_export_pipe), fontSize = 13.sp)
+            }
+        }
+        RevoTextButton(export) { Text(stringResource(Res.string.stamps_export), fontSize = 13.sp) }
+    }
+    val help = if (sequence != null) Res.string.stamps_pipe_note else Res.string.stamps_grayscale
+    Text(stringResource(help), color = colors.subText, fontSize = 12.sp)
 }
 
 /** The sample uses the thumbnail only. Neither document pixels nor a second painting engine are involved. */

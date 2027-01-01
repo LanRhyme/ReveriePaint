@@ -1,4 +1,4 @@
 <resources>
     <string name="psd_new_file">Choose a new file name. Layered PSD export cannot replace an existing work.</string>
-    <string name="tip_format_error">Choose nonempty PNG, JPEG, BMP, static GIF or static WebP images, simple SVG shapes, GBR brushes or ABR files with sampled tips.</string>
+    <string name="tip_format_error">Choose nonempty PNG, JPEG, BMP, static GIF or static WebP images, simple SVG shapes, GBR brushes, single-axis GIH sequences or ABR files with sampled tips.</string>
 </resources>

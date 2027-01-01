@@ -282,6 +282,7 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
         val read = stringResource(Res.string.stamps_import)
         val abr = stringResource(Res.string.abr_import_brushes)
         val write = stringResource(Res.string.stamps_export)
+        val writePipe = stringResource(Res.string.stamps_export_pipe)
         val importBundle = stringResource(Res.string.stamp_bundle_import)
         val exportBundle = stringResource(Res.string.stamp_bundle_export)
         val bundleTitle = stringResource(Res.string.stamp_bundle_title)
@@ -291,6 +292,7 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
             importFile = { controller.stampFile(read) },
             importPresets = { controller.importAbrStamps(abr) },
             exportFile = { controller.stampFile(write, it) },
+            exportPipe = { controller.exportStampPipe(writePipe, it) },
             importBundle = { controller.importStampBundles(importBundle) },
             exportBundle = { controller.exportStampBundle(exportBundle, bundleTitle, it) },
             removeStamps = controller::removeStamps,
