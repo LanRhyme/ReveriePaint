@@ -10,6 +10,7 @@
 #include <cstring>
 #include <iterator>
 #include <optional>
+#include <type_traits>
 #include <utility>
 
 namespace desktop::tablet {
@@ -62,12 +63,24 @@ static_assert(sizeof(TimedPacket) == 16 && offsetof(TimedPacket, point) == 4);
 
 using Info = UINT (WINAPI *)(UINT, UINT, void *);
 
+// Some drivers (VEIKK VK1060Pro, #392) write even on a null WTInfoA size probe.
+// Query these fixed records once, with room for a larger vendor record. Never
+// publish a partial record or one whose ABI differs from the requested type.
+template<typename T>
+bool readWinTabInfo(Info info, UINT category, UINT index, T &output)
+{
+    alignas(T) unsigned char buffer[512]{};
+    static_assert(std::is_trivially_copyable_v<T> && sizeof(T) <= sizeof(buffer));
+    if (!info || info(category, index, buffer) != sizeof(T)) return false;
+    std::memcpy(&output, buffer, sizeof(T));
+    return true;
+}
+
 bool supportsTime(Info info, UINT device)
 {
     if (device >= 100) return false;
     DWORD mask = 0;
-    return info(devices + device, packetData, nullptr) == sizeof(mask) &&
-           info(devices + device, packetData, &mask) == sizeof(mask) &&
+    return readWinTabInfo(info, devices + device, packetData, mask) &&
            (mask & (fields | packetTime)) == (fields | packetTime);
 }
 
@@ -233,15 +246,8 @@ public:
         m_close = pointer::resolve<decltype(m_close)>(m_driver, "WTClose");
         if (!info || !create || !get || !queueSize || !m_packets || !m_close) return false;
 
-        // Some tablet drivers (ex. VEIKK) write even when the output is null. Never ask for the size first.
-        struct {
-            LogContext data;
-            char spare[340];
-        } contextAnswer {};
-
-        if (info(defaultSystemContext, 0, &contextAnswer) != sizeof(LogContext)) return false;
-        LogContext config = contextAnswer.data;
-        if (!validMapping(config)) return false;
+        LogContext config{};
+        if (!readWinTabInfo(info, defaultSystemContext, 0, config) || !validMapping(config)) return false;
 
         // Leave the system cursor, tablet input area, acceleration and button mappings alone.
         // Request a private absolute packet stream in the tablet's native bottom-up coordinates.
@@ -264,13 +270,8 @@ public:
             if ((actual.pktData & packetTime) && actual.device != config.device &&
                 !supportsTime(info, actual.device)) return false;
             const UINT category = devices + actual.device;
-            struct {
-                Axis data;
-                char spare[496];
-            } axisAnswer {};
-            if (info(category, normalPressure, &axisAnswer) != sizeof(Axis)) return false;
-            m_pressure = axisAnswer.data;
-            if (!validPressureAxis(m_pressure)) return false;
+            if (!readWinTabInfo(info, category, normalPressure, m_pressure) ||
+                !validPressureAxis(m_pressure)) return false;
             m_queueSize = queueSize(m_context);
             m_map = actual;
             m_clock = PacketClock(opened);

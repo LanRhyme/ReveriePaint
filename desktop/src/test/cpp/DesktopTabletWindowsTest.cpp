@@ -470,14 +470,58 @@ LRESULT CALLBACK observe(HWND window, UINT code, WPARAM wp, LPARAM lp)
     return CallWindowProcW(original, window, code, wp, lp);
 }
 
+void checkWinTabInfo(Checks &check)
+{
+    static UINT reported = 0;
+    static int calls = 0;
+    Info query = [](UINT category, UINT index, void *out) -> UINT {
+        ++calls;
+        if (!out) return 0; // A null probe would crash some drivers.
+        if (category == 4 && index == 0) {
+            const auto context = monitor(-1920);
+            std::memcpy(out, &context, sizeof(context));
+        } else if (category == 103 && index == 15) {
+            std::memcpy(out, &pen, sizeof(pen));
+        } else return 0;
+        if (reported == 512) std::memset(out, 0xab, reported);
+        return reported;
+    };
+    LogContext context{};
+    reported = sizeof(context);
+    check.expect(readWinTabInfo(query, defaultSystemContext, 0, context) && calls == 1 &&
+                 context.sysOrgX == -1920 && context.sysExtX == 1920, "one buffered WTI_DEFSYSCTX query");
+    Axis pressure{};
+    reported = sizeof(pressure);
+    check.expect(readWinTabInfo(query, devices + 3, normalPressure, pressure) && calls == 2 &&
+                 pressure.maximum == pen.maximum, "one buffered DVC_NPRESSURE query for the selected device");
+    for (UINT size : {0u, 15u, 17u, 512u, UINT_MAX}) {
+        reported = size;
+        pressure = {12, 2048, 0, 0};
+        const int before = calls;
+        check.expect(!readWinTabInfo(query, devices + 3, normalPressure, pressure) && calls == before + 1 &&
+                     pressure.minimum == 12 && pressure.maximum == 2048, "invalid pressure reply leaves output intact");
+    }
+    reported = sizeof(context) - 1;
+    context.sysOrgX = 42;
+    check.expect(!readWinTabInfo(query, defaultSystemContext, 0, context) && context.sysOrgX == 42,
+                 "a short default context cannot replace the mapping");
+}
+
 void checkWinTabNegotiation(Checks &check)
 {
     // A driver may advertise PK_TIME but silently omit it, reject opening, or rewrite the request.
     static DWORD mask = 0x0584;
     static UINT size = sizeof(mask);
+    static int queries = 0;
+    static bool nullOutput = false;
     Info query = [](UINT category, UINT index, void *out) -> UINT {
+        ++queries;
+        if (!out) {
+            nullOutput = true;
+            return 0;
+        }
         if (category != 103 || index != 6) return 0;
-        if (out) std::memcpy(out, &mask, sizeof(mask));
+        std::memcpy(out, &mask, sizeof(mask));
         return size;
     };
     auto config = monitor();
@@ -494,6 +538,7 @@ void checkWinTabNegotiation(Checks &check)
     size = sizeof(mask);
     mask = 0x0580;
     check.expect(openPackets(query, config, legacy) && calls == 3, "no extra opens on a legacy tablet");
+    check.expect(!nullOutput && queries == 3, "one non-null WTInfoA call per packet capability query");
     mask = 0x0584;
     calls = 0;
     check.expect(openPackets(query, config, [&](LogContext &request) {
@@ -504,6 +549,8 @@ void checkWinTabNegotiation(Checks &check)
         request.moveMask = 0;
         return false;
     }) && calls == 2, "a failed time negotiation retries once with the unmodified context");
+    check.expect(queries == 4 && !nullOutput, "a timed retry reuses the capability query");
+    check.expect(!supportsTime(query, 100) && queries == 4, "out-of-range devices never reach the driver");
     config.pktData = 0x0584;
     config.moveMask = 0x0580;
     check.expect(validPacketLayout(config, true) && !validPacketLayout(config), "confirmed 16-byte record only");
@@ -845,6 +892,7 @@ int main(int argc, char **argv)
     checkRapidPenSwitch(check);
     checkIgnored(check);
     checkCancellation(check);
+    checkWinTabInfo(check);
     checkWinTabNegotiation(check);
     checkWinTabTime(check);
     checkWinTabClockErrors(check);
