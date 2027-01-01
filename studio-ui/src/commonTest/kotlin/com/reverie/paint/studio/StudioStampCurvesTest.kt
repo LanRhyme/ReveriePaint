@@ -52,9 +52,29 @@ class StudioStampCurvesTest {
         )) assertFalse(wet.copy(smudge = bad).valid)
     }
 
+    @Test fun curveBrushSharesLineWidthWithSketchAndKeepsItsOwnOpacity() {
+        val brush = base.copy(curveBrush = StampCurveBrush())
+        val sketch = base.copy(sketch = StampSketch())
+        for (channel in listOf(StampChannel.LineWidth, StampChannel.CurvesOpacity)) {
+            val option = DynamicOptionConfig(channel.name, true, points = points)
+            val changed = brush.withPressureCurve(channel, option)
+            assertTrue(changed.valid)
+            assertEquals(option, changed.curves[channel])
+            assertEquals(base, base.withPressureCurve(channel, option))
+            assertEquals(channel == StampChannel.LineWidth, channel.appliesTo(sketch))
+            val disabled = changed.copy(input = changed.input.copy(pressureEnabled = false))
+            assertTrue(disabled.forStroke().curves.isEmpty())
+            assertEquals(brush.curveBrush, disabled.forStroke().curveBrush)
+        }
+        for (channel in listOf(StampChannel.Density, StampChannel.OffsetScale, StampChannel.Scatter)) {
+            assertFalse(channel.appliesTo(brush))
+            assertEquals(brush, brush.withPressureMinimum(channel, .25f))
+        }
+    }
+
     @Test fun sketchCurvesChangeOnlyTheirOwnPropertiesAndFollowThePressureSwitch() {
         val brush = base.copy(sketch = StampSketch())
-        for (channel in StampChannel.entries.filter { it.family == StampChannel.Family.Sketch }) {
+        for (channel in listOf(StampChannel.LineWidth, StampChannel.Density, StampChannel.OffsetScale)) {
             val edited = brush.withPressureMinimum(channel, .35f)
             assertEquals(.35f, edited.pressureMinimum(channel))
             assertEquals(.35f, edited.pressureOption(channel).points.first().y)

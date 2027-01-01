@@ -683,14 +683,22 @@ open class KppPresetCodec(
     }
 
     /** 引擎报告的笔径。旧的 MaskGenerator 回退值未乘 scale。 */
-    fun readPaintOpSize(xml: String): Double? {
-        if (marker(xml)) return readSize(xml)
-        return KppXml.getDouble(xml, "paintopSize") ?: KppXml.maskGenAttr(xml, "diameter")?.toDoubleOrNull()
-    }
+    fun readPaintOpSize(xml: String): Double? = presetSize(xml, legacy = true)
 
     /** 读取自包含的笔尖尺寸，缺失时回退到旧版 paintopSize。 */
-    fun readSize(xml: String): Double? {
-        if (marker(xml)) return KppXml.getDouble(xml, "diameter") ?: KppXml.getDouble(xml, "paintopSize")
+    fun readSize(xml: String): Double? = presetSize(xml, legacy = false)
+
+    private fun presetSize(xml: String, legacy: Boolean): Double? {
+        // These engines set their size directly. A brush_definition from a previous engine can remain in the XML.
+        val sizeKey = when (KppXml.effectivePaintOpId(xml)?.let(PaintOpIds::canonical)) {
+            PaintOpIds.ROUND_MARKER -> "diameter"
+            PaintOpIds.CURVE -> "Curve/lineWidth"
+            else -> null
+        }
+        if (sizeKey != null) return KppXml.getDouble(xml, sizeKey) ?: KppXml.getDouble(xml, "paintopSize")
+        if (legacy) {
+            return KppXml.getDouble(xml, "paintopSize") ?: KppXml.maskGenAttr(xml, "diameter")?.toDoubleOrNull()
+        }
         // 笔尖自身尺寸优先: Krita 落盘时不写 paintopSize (804 个内置资产零命中), 真值是
         // 文件笔尖 width×height×scale / auto 笔尖 MaskGenerator diameter×scale;
         // paintopSize 仅作历史兼容的兜底 (引擎运行时属性, 旧文件可能残留)

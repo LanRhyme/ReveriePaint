@@ -48,6 +48,36 @@ class StudioStampDynamicsSceneTest {
         } != null
     }
 
+    @Test fun curveChangesHistoryAndBaseIndependentlyAndPreservesSensorStrengthsOnReset() {
+        val path = StampCurveBrush(history = 17, curvesOpacity = .47f, widthScale = .7f)
+        val original = stamp.copy(preset = preset.copy(curveBrush = path))
+        state.stamps.restore(listOf(original, colorful), original.id)
+        fun live() = assertNotNull(state.stamps.current?.preset?.curveBrush)
+        open(860).use { panel ->
+            assertFalse(panel.hasLabel(Res.string.brush_studio_tab_color))
+            panel.click(Res.string.brush_studio_tab_stroke)
+            panel.settleBrushTab()
+            assertTrue(panel.hasLabel(Res.string.stamps_curve_history))
+            assertFalse(panel.hasLabel(Res.string.stamps_scatter_pressure))
+            panel.input("17", "123")
+            panel.input("47%", "62")
+            panel.click(Res.string.stamps_curve_smoothing)
+            assertEquals(path.copy(history = 123, curvesOpacity = .62f, smoothing = true), live())
+            panel.click(Res.string.stamps_sketch_base)
+            assertTrue(live().makeConnection)
+            panel.click(Res.string.common_reset)
+            assertEquals(StampCurveBrush(widthScale = .7f), live())
+            panel.click(Res.string.brush_studio_revert_changes)
+            panel.settleDialog()
+            panel.click(Res.string.common_confirm)
+            panel.settleDialog()
+            assertEquals(original, state.stamps.current)
+            state.chooseStamp(colorful.id)
+            panel.settleBrushTab()
+            assertTrue(panel.hasLabel(Res.string.brush_studio_tab_color))
+        }
+    }
+
     @Test fun hatchGeometryEditsPreserveFractionalPitchAndRevertWithoutResettingTheBackground() {
         val hatch = StampHatching(separation = 6.1f, originX = -12f)
         val original = stamp.copy(preset = preset.copy(hatching = hatch))

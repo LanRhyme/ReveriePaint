@@ -6,6 +6,7 @@
 #include "DesktopStampColor.h"
 #include "DesktopStampMotion.h"
 #include "DesktopStampSketch.h"
+#include "DesktopCurveBrush.h"
 #include "DesktopStampHatching.h"
 #include "DesktopStampTangent.h"
 #include "DesktopVectorInk.h"
@@ -790,7 +791,8 @@ public:
             Size, Opacity, Flow, Ratio, Scatter, SmudgeRate, ColorRate, SmudgeRadius, SmudgeSettings,
             TiltSize, TiltOpacity, TiltFlow, TiltRatio, TiltRotation, MotionSettings, TangentSettings,
             SketchSettings, LineWidth, Density, OffsetScale,
-            HatchingSettings, HatchAngle, Separation, Thickness, Crosshatching, Count,
+            HatchingSettings, HatchAngle, Separation, Thickness, Crosshatching,
+            CurveBrushSettings, CurvesOpacity, Count,
         };
         enum Axis { Elevation, Horizontal, Vertical, Direction, Barrel };
         static constexpr int Steps = 1024;
@@ -833,6 +835,7 @@ public:
         StampTangent tangent{};
         StampSketch sketch{};
         StampHatching hatching{};
+        StampCurveBrush curveBrush{};
         bool hasCurve(StampCurves::Channel channel) const
         {
             return curves && !curves->tables[channel].empty();
@@ -855,9 +858,11 @@ public:
         }
         bool tilted() const { return curves && curves->hasTilt; }
         bool usesMotion() const { return curves && !curves->motion.empty(); }
+        bool path() const { return sketch.enabled || curveBrush.enabled; }
+        bool lines() const { return path() || hatching.enabled; }
         bool varied() const
         {
-            return tangent.active() || sketch.enabled || hatching.enabled || smudge.enabled || curves ||
+            return tangent.active() || lines() || smudge.enabled || curves ||
                    roundnessMinimum != 1 || scatterCount != 1 ||
                    scatterPressure || followDirection || jittered();
         }
@@ -865,8 +870,10 @@ public:
         {
             if (!smudge.valid() || !color.valid() ||
                 (composite != BlendMode::Normal && !supportsBlendMode(composite))) return false;
-            if (!tangent.valid() || !sketch.valid() || !hatching.valid()) return false;
-            const int direct = int(tangent.active()) + int(sketch.enabled) + int(hatching.enabled);
+            if (!tangent.valid() || !sketch.valid() || !hatching.valid() || !curveBrush.valid()) return false;
+            if (lines() && (scatterPressure || scatterCount != 1 || hasCurve(StampCurves::Scatter))) return false;
+            const int direct = int(tangent.active()) + int(sketch.enabled) + int(hatching.enabled) +
+                               int(curveBrush.enabled);
             if (direct > 1 || (direct && (smudge.enabled || color.active()))) return false;
             if (!active()) return sizeMinimum == -1 && opacityMinimum == -1 && flowMinimum == -1 &&
                                   !varied() && !color.active() && composite == BlendMode::Normal;
@@ -1005,6 +1012,7 @@ private:
         std::array<float, StampMotionCurve::Targets> strokeRandom{};
         StampColorField colors;
         std::unique_ptr<SketchHistory> history;
+        CurveHistory curveHistory;
         Branch branches[MaxStrokeCopies + 1];
         Branch mirrored[MaxStrokeCopies + 1];
         uint8_t mask[MaxStampSide * MaxStampSide];
@@ -1187,7 +1195,8 @@ private:
     void traceCapsule(Point a, Point b, const StrokeCopy *copy, float radius, int saturated, const Paint &paint);
     void trace(Point a, Point b, const StrokeCopy *copy = nullptr);
     void sketchPoint(Point point);
-    void sketchLine(Point a, Point b, float width, float opacity, DabFlow flow, Pixel color);
+    void curvePoint(Point point);
+    void stampLine(Point a, Point b, float width, float opacity, DabFlow flow, Pixel color);
     void traceAll(Point a, Point b);
     void ellipse(Point a, Point b, const StrokeCopy *copy = nullptr);
     void moveShape(Point end);

@@ -129,7 +129,8 @@ internal fun DesktopKppPreset.stamp(
     val tangent = if (p.paintOpId == PaintOpIds.TANGENT_NORMAL) readKppTangent(xml) else null
     val sketch = if (p.paintOpId == PaintOpIds.SKETCH) readKppSketch(xml) else null
     val hatching = if (p.paintOpId == PaintOpIds.HATCHING) readKppHatching(xml) else null
-    val lines = sketch != null || hatching != null
+    val curveBrush = if (p.paintOpId == PaintOpIds.CURVE) readKppCurveBrush(xml) else null
+    val lines = sketch != null || hatching != null || curveBrush != null
     // The codec keeps constant Mix separate. In the curve, y is foreground weight.
     val secondary = if (mix.pressure) 1f - mix.pressureFloor() else maxOf(mix.jitter(), p.secondaryMix.unit())
     // Krita's auto step is coeff * sqrt(diameter) pixels. Portable stamps store a fraction of diameter.
@@ -159,6 +160,7 @@ internal fun DesktopKppPreset.stamp(
         tangent = tangent,
         sketch = sketch,
         hatching = hatching,
+        curveBrush = curveBrush,
         smudge = if (p.paintOpId == PaintOpIds.COLOR_SMUDGE) StampSmudge(
             mode = p.smudgeMode, length = p.smudgeLength.unit(), colorRate = p.colorRate.unit(),
             radius = p.smudgeRadius.value(0.0, 3.0), smearAlpha = p.smudgeSmearAlpha,

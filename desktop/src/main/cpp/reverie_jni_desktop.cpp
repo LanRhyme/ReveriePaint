@@ -487,13 +487,13 @@ bool readStampCurves(JNIEnv *env, jfloatArray values, jsize length, DesktopRaste
     constexpr jsize base = 19, wetFields = 7, normalFields = 6, sketchFields = 14, count = Curves::Steps + 1;
     constexpr jsize axisFields = 2;
     constexpr jsize motionSize = count + MotionFields;
-    constexpr jsize hatchFields = 15;
-    constexpr jsize maxLength = base + 1 + hatchFields + (Curves::Count - 5) * (count + axisFields) +
+    constexpr jsize hatchFields = 15, curveFields = 6;
+    constexpr jsize maxLength = base + 1 + hatchFields + (Curves::Count - 6) * (count + axisFields) +
                                 MotionLimit * motionSize;
     if (length < base || length > maxLength) return false;
     jfloat mask;
     env->GetFloatArrayRegion(values, base - 1, 1, &mask);
-    // A float cannot represent every 25-bit mask. Keep the original single word for older
+    // A float cannot represent every mask above 24 bits. Keep the original single word for older
     // packets. Bit 20 announces a second word containing the remaining high bits.
     constexpr int page = 20;
     constexpr int wide = 1 << page;
@@ -514,16 +514,21 @@ bool readStampCurves(JNIEnv *env, jfloatArray values, jsize length, DesktopRaste
     const bool normal = active[Curves::TangentSettings];
     const bool sketch = active[Curves::SketchSettings];
     const bool hatch = active[Curves::HatchingSettings];
-    if (int(normal) + int(wet) + int(sketch) + int(hatch) > 1) return false;
-    if (!sketch && (active[Curves::LineWidth] || active[Curves::Density] || active[Curves::OffsetScale])) return false;
-    if (!hatch && (active >> Curves::HatchAngle).any()) return false;
+    const bool curve = active[Curves::CurveBrushSettings];
+    if (int(normal) + int(wet) + int(sketch) + int(hatch) + int(curve) > 1) return false;
+    if (!sketch && !curve && active[Curves::LineWidth]) return false;
+    if (!sketch && (active[Curves::Density] || active[Curves::OffsetScale])) return false;
+    if (!curve && active[Curves::CurvesOpacity]) return false;
+    if (!hatch && (active[Curves::HatchAngle] || active[Curves::Separation] ||
+                   active[Curves::Thickness] || active[Curves::Crosshatching])) return false;
     active.reset(Curves::SmudgeSettings);
     active.reset(Curves::MotionSettings);
     active.reset(Curves::TangentSettings);
     active.reset(Curves::SketchSettings);
     active.reset(Curves::HatchingSettings);
+    active.reset(Curves::CurveBrushSettings);
     const jsize header = base + (wet ? wetFields : normal ? normalFields : sketch ? sketchFields :
-                                 hatch ? 1 + hatchFields : 0);
+                                 hatch ? 1 + hatchFields : curve ? 1 + curveFields : 0);
     const auto axes = (active >> Curves::TiltSize).count() - (active >> Curves::MotionSettings).count();
     const jsize tail = length - header - count * jsize(active.count()) - axisFields * jsize(axes);
     if (tail < 0 || tail % motionSize || (tail != 0) != moving || tail > MotionLimit * motionSize ||
@@ -569,6 +574,16 @@ bool readStampCurves(JNIEnv *env, jfloatArray values, jsize length, DesktopRaste
         out.hatching = {true, v[0], v[1], v[2], v[3], v[4], StampHatching::Style(int(v[5])), int(v[6]),
                         v[7] != 0, v[8] != 0, v[9] != 0, v[10] != 0, v[11], v[12], v[13], v[14]};
         if (!out.hatching.valid()) return false;
+    }
+    if (curve) {
+        if (out.color.active()) return false;
+        jfloat v[curveFields];
+        env->GetFloatArrayRegion(values, base + 1, curveFields, v);
+        if (env->ExceptionCheck() || !(v[0] >= 2 && v[0] <= StampCurveBrush::MaxHistory) ||
+            int(v[0]) != v[0]) return false;
+        for (int i = 1; i <= 2; ++i) if (v[i] != 0 && v[i] != 1) return false;
+        out.curveBrush = {true, int(v[0]), v[1] != 0, v[2] != 0, v[3], v[4], v[5]};
+        if (!out.curveBrush.valid()) return false;
     }
     if (!active.any() && !moving) return true;
     return edit([&] {

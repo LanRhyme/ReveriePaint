@@ -90,23 +90,27 @@ internal fun StampDynamics(state: StudioState, stamp: StudioStamp) {
     StampTiltSettings(state, stamp, preset)
     StampMotionSettings(state, stamp, preset)
     StudioGroupCard(stringResource(Res.string.stamps_dab_variation)) {
-        StudioSwitchItem(stringResource(Res.string.brush_studio_geo_auto_rotate), variation.followDirection) { value ->
-            vary { it.copy(followDirection = value) }
-        }
-        StudioSwitchItem(stringResource(Res.string.brush_studio_tip_flip_x), variation.flipXJitter) { value ->
-            vary { it.copy(flipXJitter = value) }
-        }
-        StudioSwitchItem(stringResource(Res.string.brush_studio_tip_flip_y), variation.flipYJitter) { value ->
-            vary { it.copy(flipYJitter = value) }
+        if (preset.curveBrush == null) {
+            StudioSwitchItem(
+                stringResource(Res.string.brush_studio_geo_auto_rotate), variation.followDirection,
+            ) { value ->
+                vary { it.copy(followDirection = value) }
+            }
+            StudioSwitchItem(stringResource(Res.string.brush_studio_tip_flip_x), variation.flipXJitter) { value ->
+                vary { it.copy(flipXJitter = value) }
+            }
+            StudioSwitchItem(stringResource(Res.string.brush_studio_tip_flip_y), variation.flipYJitter) { value ->
+                vary { it.copy(flipYJitter = value) }
+            }
+            amount(Res.string.brush_studio_geo_angle_jitter, variation.angleJitter) { value ->
+                vary { it.copy(angleJitter = value) }
+            }
+            amount(Res.string.stamps_roundness_jitter, variation.roundnessJitter) { value ->
+                vary { it.copy(roundnessJitter = value) }
+            }
         }
         amount(Res.string.brush_studio_jitter_size, variation.sizeJitter) { value ->
             vary { it.copy(sizeJitter = value) }
-        }
-        amount(Res.string.brush_studio_geo_angle_jitter, variation.angleJitter) { value ->
-            vary { it.copy(angleJitter = value) }
-        }
-        amount(Res.string.stamps_roundness_jitter, variation.roundnessJitter) { value ->
-            vary { it.copy(roundnessJitter = value) }
         }
         amount(Res.string.stamps_opacity_jitter, variation.opacityJitter) { value ->
             vary { it.copy(opacityJitter = value) }
@@ -137,6 +141,7 @@ private fun StampTiltSettings(state: StudioState, stamp: StudioStamp, preset: St
         if (!expanded) return@StudioGroupCard
         Text(stringResource(Res.string.stamps_pen_tilt_hint), color = RevoTheme.colors.subText, fontSize = 12.sp)
         for (channel in StampAxisChannel.entries) {
+            if (!preset.usesAxis(channel)) continue
             PaintingDynamicCurveEditor(
                 config = preset.tiltOption(channel),
                 onConfigChange = { option ->
@@ -187,10 +192,13 @@ private fun StampPressureSettings(state: StudioState, stamp: StudioStamp, preset
             Text(stringResource(Res.string.stamps_pressure_hint), color = RevoTheme.colors.subText, fontSize = 12.sp)
         }
         channel(StampChannel.Size, Res.string.brush_param_size)
-        channel(StampChannel.Ratio, Res.string.stamps_roundness)
+        if (preset.curveBrush == null) channel(StampChannel.Ratio, Res.string.stamps_roundness)
         channel(StampChannel.Opacity, Res.string.brush_param_opacity)
         channel(StampChannel.Flow, Res.string.brush_param_flow)
-        if (preset.sketch != null) {
+        if (preset.curveBrush != null) {
+            channel(StampChannel.LineWidth, Res.string.stamps_sketch_width)
+            channel(StampChannel.CurvesOpacity, Res.string.stamps_curve_opacity)
+        } else if (preset.sketch != null) {
             channel(StampChannel.LineWidth, Res.string.stamps_sketch_width)
             channel(StampChannel.Density, Res.string.stamps_sketch_probability)
             channel(StampChannel.OffsetScale, Res.string.stamps_sketch_offset)
@@ -209,7 +217,7 @@ private fun StampPressureSettings(state: StudioState, stamp: StudioStamp, preset
 internal fun StudioState.editStampColor(id: String, change: StampColor.() -> StampColor): Boolean {
     val current = stamps.current?.preset ?: return false
     if (brushEditorTool != StudioTool.Brush || activePreset != null ||
-        current.tangent != null || current.sketch != null || current.hatching != null
+        current.tangent != null || current.sketch != null || current.hatching != null || current.curveBrush != null
     ) {
         return false
     }

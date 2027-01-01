@@ -43,7 +43,7 @@ void DesktopRaster::sketchPoint(Point p)
         return tip.response.value(channel, p.pressure, 1.f);
     };
     const float width = std::max(.9f, settings.width * settings.widthScale * response(StampCurves::LineWidth));
-    if (settings.connect) sketchLine(m_last, p, width, 1, flow, m_color);
+    if (settings.connect) stampLine(m_last, p, width, 1, flow, m_color);
     const float density = settings.probability * settings.densityScale * response(StampCurves::Density);
     if (!index || !density) return;
     const float offset = settings.offset * settings.offsetScale * response(StampCurves::OffsetScale);
@@ -80,7 +80,7 @@ void DesktopRaster::sketchPoint(Point p)
         budget -= int((span + width + 2) * (width + 2)) * (m_copyCount + 1);
         if (budget < 0) return false;
         const auto color = settings.randomRgb ? sketchColor(m_color, mixBits(bits)) : m_color;
-        sketchLine(a, b, width, settings.randomOpacity ? unit(bits, 21) : 1.f, flow, color);
+        stampLine(a, b, width, settings.randomOpacity ? unit(bits, 21) : 1.f, flow, color);
         return true;
     });
 }

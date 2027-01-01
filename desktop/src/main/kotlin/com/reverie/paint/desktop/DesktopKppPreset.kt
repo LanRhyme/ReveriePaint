@@ -78,7 +78,7 @@ internal class DesktopKppPreset private constructor(
             val raw = KppXml.effectivePaintOpId(xml) ?: fail(FileError.DAMAGED)
             if (raw.isBlank()) return null
             val engine = PaintOpIds.canonical(raw)
-            if (engine == PaintOpIds.ROUND_MARKER) {
+            if (engine == PaintOpIds.ROUND_MARKER || engine == PaintOpIds.CURVE) {
                 val diameter = codec.readSize(xml) ?: return null
                 valid(diameter.isFinite() && diameter > 0)
                 return DesktopKppPreset(payload, xml, null, automatic = true)

@@ -22,6 +22,9 @@ enum class StampAxisChannel(val wire: Int) {
     }
 }
 
+internal fun StampPreset.usesAxis(channel: StampAxisChannel) = curveBrush == null ||
+    channel != StampAxisChannel.Rotation && channel != StampAxisChannel.Ratio
+
 internal fun StampAxisChannel.validCurve(option: DynamicOptionConfig) = with(option) {
     optionKey == name && strength in 0f..1f && (this@validCurve == StampAxisChannel.Rotation || strength == 1f) &&
         points.size in 2..StampChannel.MAX_POINTS && (1 until points.size).all { points[it - 1].x < points[it].x }

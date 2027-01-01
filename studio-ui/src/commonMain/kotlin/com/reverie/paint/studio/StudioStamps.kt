@@ -107,7 +107,16 @@ data class StampPreset(
     val tangent: StampTangent? = null,
     val sketch: StampSketch? = null,
     val hatching: StampHatching? = null,
+    val curveBrush: StampCurveBrush? = null,
 ) {
+    val family get() = when {
+        smudge != null -> StampChannel.Family.Smudge
+        sketch != null -> StampChannel.Family.Sketch
+        hatching != null -> StampChannel.Family.Hatching
+        curveBrush != null -> StampChannel.Family.CurveBrush
+        else -> StampChannel.Family.Common
+    }
+
     val usesComposite get() = eraser || composite != LayerBlend.Normal
     val needsClock get() = motion.any { it.option.enabled && it.option.sensorId in clockSensors }
 
@@ -116,9 +125,11 @@ data class StampPreset(
         surface?.valid != false && composite != LayerBlend.Erase && validPressureCurves() && input.validStampInput() &&
         validTiltCurves() && validMotion() && (smudge == null || smudge.valid && surface?.masking != true) &&
         (tangent == null || tangent.valid && smudge == null && variation.color == StampColor.None) &&
-        (sketch == null || sketch.valid && hatching == null) && (hatching == null || hatching.valid) &&
-        (sketch == null && hatching == null || smudge == null && tangent == null &&
-            variation.color == StampColor.None && !variation.scatterPressure && variation.scatterCount == 1)
+        (sketch == null || sketch.valid && hatching == null && curveBrush == null) &&
+        (hatching == null || hatching.valid && curveBrush == null) && curveBrush?.valid != false &&
+        (sketch == null && hatching == null && curveBrush == null ||
+            smudge == null && tangent == null && variation.color == StampColor.None &&
+            !variation.scatterPressure && variation.scatterCount == 1)
 
     private companion object {
         val clockSensors = setOf(BrushSensor.SPEED.id, BrushSensor.TIME.id)
@@ -203,9 +214,11 @@ class StudioStamps(private val raster: StudioRasterPresets = StudioRasterPresets
 
     internal fun setAngle(value: Float) = value in ANGLE && update { it.copy(angle = value) }
 
-    fun setScatter(value: Float) = value in SCATTER && update { it.copy(scatter = value) }
+    private fun supportsScatter() = current?.preset?.let { StampChannel.Scatter.appliesTo(it) } != false
 
-    fun setScatterBothAxes(value: Boolean) = update { it.copy(scatterBothAxes = value) }
+    fun setScatter(value: Float) = value in SCATTER && supportsScatter() && update { it.copy(scatter = value) }
+
+    fun setScatterBothAxes(value: Boolean) = supportsScatter() && update { it.copy(scatterBothAxes = value) }
 
     internal fun resetScatter() = update {
         val reset = it.preset?.let { tip ->

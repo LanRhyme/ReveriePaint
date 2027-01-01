@@ -79,4 +79,8 @@
     <string name="stamps_hatch_random">Vary crosshatching at random</string>
     <string name="stamps_hatch_background">Fill gaps with the secondary color</string>
     <string name="stamps_hatch_hint">Line spacing stays fixed as brush size changes. With thickness control off, lines use half the set thickness.</string>
+    <string name="stamps_curve_history">Stroke history</string>
+    <string name="stamps_curve_opacity">Curve opacity</string>
+    <string name="stamps_curve_smoothing">Smooth with one control point</string>
+    <string name="stamps_curve_hint">Brush size sets the line width. Curves appear once enough points are recorded. Draw the main stroke to see a line immediately.</string>
 </resources>

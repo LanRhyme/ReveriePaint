@@ -258,9 +258,9 @@ void DesktopRaster::trace(Point a, Point b, const StrokeCopy *copy)
     });
 }
 
-void DesktopRaster::sketchLine(Point a, Point b, float width, float opacity, DabFlow flow, Pixel color)
+void DesktopRaster::stampLine(Point a, Point b, float width, float opacity, DabFlow flow, Pixel color)
 {
-    const bool smooth = m_stamp->response.sketch.antialias;
+    const bool smooth = m_stamp->response.curveBrush.enabled || m_stamp->response.sketch.antialias;
     const bool textured = m_surface && m_surface->pressureTexture();
     const float diameter = std::max(1.f, smooth ? width : std::round(width));
     const float radius = diameter * .5f;
@@ -518,6 +518,7 @@ bool DesktopRaster::moveStroke(const float *samples, int count, const int *times
         if (m_brush == StampBrush) {
             if (m_stamp->response.usesMotion()) m_stamp->motion.advance(next.x, next.y, times ? times[i] : -1);
             if (m_stamp->response.sketch.enabled) sketchPoint(next);
+            else if (m_stamp->response.curveBrush.enabled) curvePoint(next);
             else moveDabs(m_stamp.get(), m_coverage, next);
         } else if (m_brushFlow < 1) moveDabs(nullptr, m_coverage, next);
         else traceAll(m_last, next);

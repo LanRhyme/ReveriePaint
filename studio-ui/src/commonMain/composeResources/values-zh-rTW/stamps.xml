@@ -79,4 +79,8 @@
     <string name="stamps_hatch_random">隨機變化交叉排線</string>
     <string name="stamps_hatch_background">使用副色填滿線條間隙</string>
     <string name="stamps_hatch_hint">排線間距不隨筆徑變化。關閉粗細控制時，實際線寬為設定值的一半。</string>
+    <string name="stamps_curve_history">保留取樣點數</string>
+    <string name="stamps_curve_opacity">曲線不透明度</string>
+    <string name="stamps_curve_smoothing">用單個控制點平滑曲線</string>
+    <string name="stamps_curve_hint">筆徑控制線寬。累積足夠的取樣點後才會繪製曲線。開啟主線後，落筆拖曳就能看到線條。</string>
 </resources>

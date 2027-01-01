@@ -79,4 +79,8 @@
     <string name="stamps_hatch_random">交差する線をランダムに変化</string>
     <string name="stamps_hatch_background">線の隙間を背景色で塗りつぶす</string>
     <string name="stamps_hatch_hint">ブラシサイズを変えても線の間隔は変わりません。太さの制御が無効のとき、線幅は設定値の半分になります。</string>
+    <string name="stamps_curve_history">保持する入力点の数</string>
+    <string name="stamps_curve_opacity">曲線の不透明度</string>
+    <string name="stamps_curve_smoothing">制御点を 1 つにして曲線を滑らかにする</string>
+    <string name="stamps_curve_hint">ブラシサイズで線幅を調整します。必要な入力点が揃うと曲線が現れます。主線を描くと、ドラッグ中にすぐ線が見えます。</string>
 </resources>

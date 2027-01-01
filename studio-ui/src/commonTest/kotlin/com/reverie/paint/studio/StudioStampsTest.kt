@@ -321,6 +321,29 @@ class StudioStampsTest {
         }
     }
 
+    @Test fun curveBrushEditsTargetOnlyTheSelectedPathAndKeepUnusedControlsHidden() {
+        val base = StampPreset(4f, .5f, .75f, .13f, .35f, .1f)
+        val path = first.copy(preset = base.copy(curveBrush = StampCurveBrush()))
+        val other = second.copy(preset = base.copy(curveBrush = StampCurveBrush(history = 10)))
+        val state = StudioState()
+        state.stamps.restore(listOf(path, other), path.id)
+        state.chooseStamp(path.id)
+        assertFalse(state.editStampColor(path.id) { error("Path colors are fixed") })
+        assertFalse(state.stamps.setScatter(.45f))
+        assertFalse(state.stamps.setScatterBothAxes(false))
+        assertFalse(StudioTab.COLOR in null.editorTabs(path.preset))
+        assertTrue(StudioTab.COLOR in null.editorTabs(base))
+        for (bad in listOf(
+            StampCurveBrush(1), StampCurveBrush(301), StampCurveBrush(curvesOpacity = Float.NaN),
+            StampCurveBrush(widthScale = -1f), StampCurveBrush(opacityScale = 1.1f),
+        )) assertFalse(state.editStampCurveBrush(path.id) { bad })
+        assertEquals(path, state.stamps.current)
+        state.chooseStamp(other.id)
+        assertFalse(state.editStampCurveBrush(path.id) { error("Stale dialog") })
+        assertTrue(state.editStampCurveBrush(other.id) { copy(makeConnection = true) })
+        assertEquals(StampCurveBrush(10, true), state.stamps.current?.preset?.curveBrush)
+    }
+
     @Test fun hatchingEditsRejectStaleDialogResultsAndInvalidOptions() {
         val base = StampPreset(24f, .5f, .75f, .13f, .35f, .1f)
         val firstGrid = first.copy(preset = base.copy(hatching = StampHatching()))

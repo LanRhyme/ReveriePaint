@@ -32,6 +32,7 @@ add_library(reverie_desktop SHARED
     DesktopShape.cpp
     DesktopStamp.cpp
     DesktopSketch.cpp
+    DesktopCurveBrush.cpp
     DesktopWetStamp.cpp
     DesktopStampColor.cpp
     DesktopBrushSurface.cpp

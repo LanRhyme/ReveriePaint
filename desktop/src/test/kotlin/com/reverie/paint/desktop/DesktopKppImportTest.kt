@@ -140,6 +140,55 @@ class DesktopKppImportTest {
         assertEquals(selected.preset, stored.copy(input = DefaultStampInput).forStroke())
     }
 
+    @Test fun curveWidthHistoryAndOpacitySurviveRestartAndStandardKppFallback() {
+        // Older Reverie files used the short engine name. Export must still create a standard KPP.
+        var xml = """<Preset name="Main" paintopid="curve"></Preset>"""
+        for ((key, value) in mapOf(
+            "lineWidth" to "7", "strokeHistorySize" to "300", "makeConnection" to "true",
+            "smoothing" to "false", "curvesOpacity" to ".62",
+        )) xml = KppXml.set(xml, "Curve/$key", value)
+        val channels = listOf(StampChannel.LineWidth, StampChannel.CurvesOpacity)
+        for ((i, channel) in channels.withIndex()) {
+            val key = channel.kppKey
+            xml = KppSensors.writeStrength(xml, key, .25 * (i + 1), true)
+            xml = KppXml.set(xml, "${key}UseCurve", "true")
+            xml = KppSensors.writeSensor(xml, key, KppSensors.single("pressure", "0,1;0.4,0.25;1,0;"))
+        }
+        val state = StudioState()
+        val file = archive("Curve.zip", mapOf(mainPath to kpp(xml)))
+        read(file).prepare().commit(assets, store, emptyList())(state)
+        val tip = state.stamps.items.single()
+        val brush = StampCurveBrush(300, true, false, .62f, .25f, .5f)
+        assertEquals(brush, tip.preset?.curveBrush)
+        assertEquals(7f, tip.preset?.diameter)
+        val curves = channels.associateWith { tip.preset?.curves?.get(it) }
+        for (curve in curves.values) assertEquals(CurvePoint(.4f, .25f), assertNotNull(curve).points[1])
+        val reopened = StudioStamps()
+        val disk = DesktopStampStore(home).also { it.restore(reopened) }
+        assertEquals(tip.tipSettings(), reopened.items.single().tipSettings())
+        val exact = root.resolve("Curve.revquill")
+        DesktopStampBundle(DesktopBrushAssets(home), disk).write(exact, "Curve", reopened.items)
+        assertEquals(tip.tipSettings(), read(exact).prepare().batch.entries.single().tipSettings())
+        val contents = DesktopBrushArchive.read(exact).toMutableMap()
+        val manifest = ReverieBrushManifest.decode(contents.remove(ReverieBrushManifest.PATH)!!)
+        val record = manifest.getJSONObject(mainPath).getJSONObject("stamp")
+        assertEquals(11, record.getInt("version"))
+        assertTrue(record.getString("settings").startsWith(PortableStampRecord.CURVE_BRUSH_PREFIX))
+        val fallback = read(archive("Curve.bundle", contents)).prepare().batch.entries.single()
+        assertEquals(brush, fallback.preset?.curveBrush)
+        assertEquals(7f, fallback.preset?.diameter)
+        assertEquals(curves, channels.associateWith { fallback.preset?.curves?.get(it) })
+    }
+
+    @Test fun curveBrushRejectsNonIntegralHistoryAndInvalidControls() {
+        val xml = """<Preset paintopid="curvebrush"></Preset>"""
+        assertEquals(StampCurveBrush(), readKppCurveBrush(xml))
+        for ((key, value) in listOf(
+            "strokeHistorySize" to "0", "strokeHistorySize" to "300.1", "strokeHistorySize" to "301",
+            "curvesOpacity" to "NaN", "curvesOpacity" to "2", "smoothing" to "maybe", "makeConnection" to "2",
+        )) error(FileError.DAMAGED) { readKppCurveBrush(KppXml.set(xml, "Curve/$key", value)) }
+    }
+
     @Test fun hatchingSurvivesDiskThePortableRecordAndAStandardKppWithoutItsManifest() {
         var xml = preset(auto, "hatching")
         for ((key, value) in mapOf(
@@ -203,7 +252,7 @@ class DesktopKppImportTest {
             "simpleMode" to "1", "randomRGB" to "true", "randomOpacity" to "true", "antiAliasing" to "true",
             "distanceDensity" to "false", "distanceOpacity" to "true", "makeConnection" to "false",
         )) xml = KppXml.set(xml, "Sketch/$key", value)
-        val channels = StampChannel.entries.filter { it.family == StampChannel.Family.Sketch }
+        val channels = listOf(StampChannel.LineWidth, StampChannel.Density, StampChannel.OffsetScale)
         for (channel in channels) {
             val key = channel.kppKey
             xml = KppSensors.writeStrength(xml, key, .75, true)

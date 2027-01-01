@@ -28,7 +28,7 @@ internal fun StudioPreset?.editorTabs(stamp: StampPreset? = null) = buildList {
     if (config == null && stamp == null) return@buildList
     add(StudioTab.DYNAMICS) // Input pressure is filtered even when the paintop exposes no editable curves.
     if (config == null) {
-        add(StudioTab.COLOR)
+        if (stamp?.curveBrush == null) add(StudioTab.COLOR)
         return@buildList
     }
     val hasColor = config.smudgeActive || config[PresetField.ColorSource] != null
@@ -152,7 +152,7 @@ private fun StudioBrushEditor(
     val fromLibrary = stamp != null && state.presets.raster.current != null
     val tabs = remember(
         preset?.filename, preset?.dynamics?.options?.keys, preset?.dynamics?.engine, raster, builtinSmudge, stamp != null,
-        fromLibrary,
+        fromLibrary, stamp?.preset?.curveBrush != null,
     ) {
         if (builtinSmudge) return@remember listOf(StudioTab.GENERAL, StudioTab.STROKE)
         val tabs = preset.editorTabs(stamp?.preset)
@@ -197,7 +197,7 @@ private fun StudioBrushEditor(
                         } else if (stamp?.preset?.sketch != null) {
                             StampSketchSettings(state, stamp, tab)
                         } else if (tool == StudioTool.Brush && state.stamps.current != null) {
-                            StampGeometry(state)
+                            if (stamp?.preset?.curveBrush == null) StampGeometry(state)
                         } else if (tool == StudioTool.Brush && state.kritaAvailable && preset == null) {
                             KritaGeometry(state)
                         }
@@ -212,6 +212,9 @@ private fun StudioBrushEditor(
                             PresetDynamicsEditor(state, preset, tab)
                         } else {
                             when {
+                                stamp?.preset?.curveBrush != null -> key(stamp.id) {
+                                    StampCurveBrushSettings(state, stamp.id, stamp.preset.curveBrush)
+                                }
                                 stamp?.preset?.sketch != null -> StampSketchSettings(state, stamp, tab)
                                 stamp?.preset?.hatching != null -> key(stamp.id) {
                                     StampHatchSettings(state, stamp.id, stamp.preset.hatching)

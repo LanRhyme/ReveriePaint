@@ -192,23 +192,25 @@ private fun ImportedTip.preview(original: ByteArray): ByteArray {
 // Local workbench edits include the input profile. Packages keep this in the Android manifest.
 private const val LOCAL_INPUT_PREFIX = "RPT10."
 
+private val stampHeaders = mapOf(
+    DesktopStampRecord.RPT17 to PortableStampRecord.CURVE_BRUSH_PREFIX,
+    DesktopStampRecord.RPT16 to PortableStampRecord.HATCH_PREFIX,
+    DesktopStampRecord.RPT15 to PortableStampRecord.SKETCH_PREFIX,
+    DesktopStampRecord.RPT14 to PortableStampRecord.TANGENT_PREFIX,
+    DesktopStampRecord.RPT13 to PortableStampRecord.MOTION_PREFIX,
+    DesktopStampRecord.RPT12 to PortableStampRecord.TILT_PREFIX,
+    DesktopStampRecord.RPT11 to PortableStampRecord.SMUDGE_PREFIX,
+    DesktopStampRecord.RPT10 to LOCAL_INPUT_PREFIX,
+    DesktopStampRecord.RPT9 to PortableStampRecord.CURVE_PREFIX,
+    DesktopStampRecord.RPT8 to PortableStampRecord.EXTENDED_PREFIX,
+)
+
 /** The settings block excludes the immutable GIH reference. Ordinary brushes keep their RPT6 encoding. */
 internal fun DesktopTipSettings.encodeSettings(): String {
     val bytes = ByteArrayOutputStream()
     val version = preset.settingsVersion
     DataOutputStream(bytes).use { DesktopStampRecord.write(it, version, this) }
-    val header = when (version) {
-        DesktopStampRecord.RPT16 -> PortableStampRecord.HATCH_PREFIX
-        DesktopStampRecord.RPT15 -> PortableStampRecord.SKETCH_PREFIX
-        DesktopStampRecord.RPT14 -> PortableStampRecord.TANGENT_PREFIX
-        DesktopStampRecord.RPT13 -> PortableStampRecord.MOTION_PREFIX
-        DesktopStampRecord.RPT12 -> PortableStampRecord.TILT_PREFIX
-        DesktopStampRecord.RPT11 -> PortableStampRecord.SMUDGE_PREFIX
-        DesktopStampRecord.RPT10 -> LOCAL_INPUT_PREFIX
-        DesktopStampRecord.RPT9 -> PortableStampRecord.CURVE_PREFIX
-        DesktopStampRecord.RPT8 -> PortableStampRecord.EXTENDED_PREFIX
-        else -> ""
-    }
+    val header = if (version == DesktopStampRecord.RPT6) "" else stampHeaders.getValue(version)
     return header + Base64.getEncoder().encodeToString(bytes.toByteArray())
 }
 
@@ -216,18 +218,7 @@ internal fun decodeStampSettings(name: String, encoded: String): DesktopTipSetti
     valid(name == name.trim() && name.isNotEmpty() && name.length <= StudioStamps.MAX_NAME_LENGTH)
     valid(name.none { it.isISOControl() })
     valid(encoded.length in 1..PortableStampRecord.settingLimit(encoded))
-    val version = when {
-        encoded.startsWith(PortableStampRecord.HATCH_PREFIX) -> DesktopStampRecord.RPT16
-        encoded.startsWith(PortableStampRecord.SKETCH_PREFIX) -> DesktopStampRecord.RPT15
-        encoded.startsWith(PortableStampRecord.TANGENT_PREFIX) -> DesktopStampRecord.RPT14
-        encoded.startsWith(PortableStampRecord.MOTION_PREFIX) -> DesktopStampRecord.RPT13
-        encoded.startsWith(PortableStampRecord.TILT_PREFIX) -> DesktopStampRecord.RPT12
-        encoded.startsWith(PortableStampRecord.SMUDGE_PREFIX) -> DesktopStampRecord.RPT11
-        encoded.startsWith(LOCAL_INPUT_PREFIX) -> DesktopStampRecord.RPT10
-        encoded.startsWith(PortableStampRecord.CURVE_PREFIX) -> DesktopStampRecord.RPT9
-        encoded.startsWith(PortableStampRecord.EXTENDED_PREFIX) -> DesktopStampRecord.RPT8
-        else -> DesktopStampRecord.RPT6
-    }
+    val version = stampHeaders.entries.firstOrNull { encoded.startsWith(it.value) }?.key ?: DesktopStampRecord.RPT6
     val content = if (version >= DesktopStampRecord.RPT8) encoded.substringAfter('.') else encoded
     return DataInputStream(Base64.getDecoder().decode(content).inputStream()).use { input ->
         val fields = DesktopStampRecord.read(input, version, name)

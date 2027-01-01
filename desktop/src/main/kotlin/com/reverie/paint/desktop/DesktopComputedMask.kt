@@ -6,6 +6,7 @@ import com.reverie.paint.desktop.files.supported
 import com.reverie.paint.desktop.files.valid
 import com.reverie.paint.document.kpp.CurveValue
 import com.reverie.paint.document.kpp.KppXml
+import com.reverie.paint.model.PaintOpIds
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
@@ -30,7 +31,9 @@ internal fun computedMask(
 
 internal fun DesktopKppPreset.computedTip(name: String): ImportedTip {
     val p = params
-    if (p.paintOpId == "roundmarker") return ImportedTip(name, 512, 512, computedMask(512, 512, 1.0))
+    // Path engines never sample a tip. Keep only a small opaque compatibility mask.
+    if (p.paintOpId == PaintOpIds.CURVE) return ImportedTip(name, 1, 1, byteArrayOf(-1))
+    if (p.paintOpId == PaintOpIds.ROUND_MARKER) return ImportedTip(name, 512, 512, computedMask(512, 512, 1.0))
     valid(p.ratio.isFinite() && p.fade.isFinite() && p.tipDensity.isFinite() && p.tipRandomness.isFinite())
     val width = 512
     val height = (width * p.ratio.coerceIn(.002, 1.0)).roundToInt()

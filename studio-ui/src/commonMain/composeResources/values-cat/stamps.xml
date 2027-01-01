@@ -79,4 +79,8 @@
     <string name="stamps_hatch_random">Varia el tramat creuat a l’atzar</string>
     <string name="stamps_hatch_background">Omple els espais amb el color secundari</string>
     <string name="stamps_hatch_hint">La mida del pinzell no canvia la separació de les línies. Si el control del gruix està desactivat, es fa servir la meitat del gruix indicat.</string>
+    <string name="stamps_curve_history">Punts de l’historial</string>
+    <string name="stamps_curve_opacity">Opacitat de la corba</string>
+    <string name="stamps_curve_smoothing">Suavitza amb un punt de control</string>
+    <string name="stamps_curve_hint">La mida del pinzell determina el gruix del traç. Les corbes apareixen quan hi ha prou punts. Activa el traç principal per veure la línia des del primer moviment.</string>
 </resources>

@@ -9,22 +9,24 @@ import com.reverie.paint.model.DynamicOptionConfig
 enum class StampChannel(val bit: Int, val family: Family = Family.Common, private val key: String? = null) {
     Size(1), Opacity(2), Flow(4), Ratio(8), Scatter(16),
     SmudgeRate(32, Family.Smudge), ColorRate(64, Family.Smudge), SmudgeRadius(128, Family.Smudge),
-    LineWidth(1 shl 17, Family.Sketch, "Line width"),
+    LineWidth(1 shl 17, Family.Path, "Line width"),
     Density(1 shl 18, Family.Sketch),
     OffsetScale(1 shl 19, Family.Sketch, "Offset scale"),
     HatchAngle(1 shl 21, Family.Hatching, "Angle"),
     Separation(1 shl 22, Family.Hatching),
     Thickness(1 shl 23, Family.Hatching),
-    Crosshatching(1 shl 24, Family.Hatching);
+    Crosshatching(1 shl 24, Family.Hatching),
+    CurvesOpacity(1 shl 26, Family.CurveBrush, "Curves opacity");
 
-    enum class Family { Common, Smudge, Sketch, Hatching }
+    enum class Family { Common, Smudge, Sketch, Hatching, CurveBrush, Path }
 
     val kppKey get() = key ?: name
-    fun appliesTo(preset: StampPreset) = when (family) {
-        Family.Common -> this != Scatter || preset.sketch == null && preset.hatching == null
-        Family.Smudge -> preset.smudge != null
-        Family.Sketch -> preset.sketch != null
-        Family.Hatching -> preset.hatching != null
+    fun appliesTo(preset: StampPreset) = appliesTo(preset.family)
+
+    fun appliesTo(engine: Family) = when (family) {
+        Family.Common -> this != Scatter || engine == Family.Common || engine == Family.Smudge
+        Family.Path -> engine == Family.Sketch || engine == Family.CurveBrush
+        else -> family == engine
     }
 
     companion object {
@@ -39,7 +41,7 @@ internal fun StampPreset.pressureMinimum(channel: StampChannel) = when (channel)
     StampChannel.Ratio -> variation.roundnessMinimum
     StampChannel.Scatter -> if (variation.scatterPressure) 0f else 1f
     StampChannel.HatchAngle, StampChannel.Separation, StampChannel.Thickness, StampChannel.Crosshatching,
-    StampChannel.LineWidth, StampChannel.Density, StampChannel.OffsetScale,
+    StampChannel.LineWidth, StampChannel.Density, StampChannel.OffsetScale, StampChannel.CurvesOpacity,
     StampChannel.SmudgeRate, StampChannel.ColorRate, StampChannel.SmudgeRadius ->
         curves[channel]?.takeIf { it.enabled }?.points?.first()?.y ?: 1f
 }
@@ -51,7 +53,7 @@ private fun StampPreset.withFloor(channel: StampChannel, value: Float) = when (c
     StampChannel.Ratio -> copy(variation = variation.copy(roundnessMinimum = value))
     StampChannel.Scatter -> copy(variation = variation.copy(scatterPressure = value < 1f))
     StampChannel.HatchAngle, StampChannel.Separation, StampChannel.Thickness, StampChannel.Crosshatching,
-    StampChannel.LineWidth, StampChannel.Density, StampChannel.OffsetScale,
+    StampChannel.LineWidth, StampChannel.Density, StampChannel.OffsetScale, StampChannel.CurvesOpacity,
     StampChannel.SmudgeRate, StampChannel.ColorRate, StampChannel.SmudgeRadius -> this
 }
 

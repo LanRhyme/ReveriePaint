@@ -34,6 +34,7 @@ data class PortableStampRecord(
         private const val TANGENT_VERSION = 8
         private const val SKETCH_VERSION = 9
         private const val HATCH_VERSION = 10
+        private const val CURVE_BRUSH_VERSION = 11
         const val EXTENDED_PREFIX = "RPT8."
         const val CURVE_PREFIX = "RPT9."
         const val SMUDGE_PREFIX = "RPT11."
@@ -42,12 +43,11 @@ data class PortableStampRecord(
         const val TANGENT_PREFIX = "RPT14."
         const val SKETCH_PREFIX = "RPT15."
         const val HATCH_PREFIX = "RPT16."
+        const val CURVE_BRUSH_PREFIX = "RPT17."
         const val MAX_NAME_LENGTH = 80
         const val MAX_SETTING_CHARS = 16 * 1024
         // 25 motion curves of 64 points plus the original pressure, tilt and input settings.
-        private val largeRecords = listOf(MOTION_PREFIX, TANGENT_PREFIX, SKETCH_PREFIX, HATCH_PREFIX)
-
-        fun settingLimit(text: String) = if (largeRecords.any { text.startsWith(it) }) 40 * 1024 else MAX_SETTING_CHARS
+        fun settingLimit(text: String) = if (version("", text) >= MOTION_VERSION) 40 * 1024 else MAX_SETTING_CHARS
 
         const val MAX_PRESET_BYTES = 4 * 1024 * 1024
         private val digest = Regex("[a-f0-9]{64}")
@@ -61,6 +61,7 @@ data class PortableStampRecord(
             (if (pattern) "rp_p_" else "rp_b_") + digest + "." + extension
 
         private fun version(tip: String, settings: String) = when {
+            settings.startsWith(CURVE_BRUSH_PREFIX) -> CURVE_BRUSH_VERSION
             settings.startsWith(HATCH_PREFIX) -> HATCH_VERSION
             settings.startsWith(SKETCH_PREFIX) -> SKETCH_VERSION
             settings.startsWith(TANGENT_PREFIX) -> TANGENT_VERSION

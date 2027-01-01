@@ -44,6 +44,7 @@ internal fun StampMotionSettings(state: StudioState, stamp: StudioStamp, preset:
         key(stamp.id, selected) {
             val choices = remember { listOf(selected) }
             for (channel in StampAxisChannel.entries) {
+                if (!preset.usesAxis(channel)) continue
                 val curve = remember(preset, channel) { preset.motionCurve(channel, selected) }
                 fun edit(change: (StampMotionCurve) -> StampMotionCurve) {
                     if (sensor != selected || state.brushEditorTool != StudioTool.Brush || state.activePreset != null) {

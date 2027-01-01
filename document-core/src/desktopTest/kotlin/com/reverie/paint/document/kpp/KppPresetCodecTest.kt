@@ -48,6 +48,25 @@ class KppPresetCodecTest {
         assertEquals(BrushParams().smudgeLength, codec.readParams(xml).smudgeLength)
     }
 
+    @Test fun curveBrushReadsItsPathWidthBeforeStaleTipAndPaintOpSizes() {
+        val codec = KppPresetCodec()
+        val bare = """<Preset paintopid="curvebrush"></Preset>"""
+        val fallback = KppXml.set(bare, "paintopSize", "23")
+        assertEquals(23.0, codec.readSize(fallback))
+        for (xml in listOf(
+            bare, fallback, this.xml.replace("paintbrush", "curvebrush"),
+            fallback.replace("curvebrush", "curve"), this.xml.replace("paintbrush", " CURVE "),
+            KppXml.set("""<Preset></Preset>""", "paintop", "curve"),
+        )) {
+            val path = KppXml.set(xml, "Curve/lineWidth", "4")
+            assertEquals(4.0, codec.readSize(path))
+            assertEquals(4.0, codec.readPaintOpSize(path))
+            assertEquals(4.0, codec.readParams(path).size)
+        }
+        val sketch = KppXml.set(fallback.replace("curvebrush", "sketchbrush"), "Curve/lineWidth", "4")
+        assertEquals(23.0, codec.readSize(sketch))
+    }
+
     @Test fun roundMarkersReadTheirOwnGeometryWithoutGivingOtherEnginesABrushDefinition() {
         val codec = KppPresetCodec()
         for (marker in listOf(

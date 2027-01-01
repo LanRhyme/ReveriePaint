@@ -509,6 +509,8 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
         !(pressure >= 0 && pressure <= 1 && size >= .5f && size <= 1024.f &&
           spacing >= .05f && spacing <= 2.f && angle >= -180 && angle <= 180 &&
           scatter >= 0 && scatter <= 1)) return false;
+    // Older library entries may still carry a pixel-brush slider value. Do not move line anchors.
+    if (response.lines()) scatter = 0;
     const int used = prepareCopies(copies, count);
     if (used < 0) return false;
     auto &tip = *m_stamp;
@@ -557,6 +559,12 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
 void DesktopRaster::startStamp(Stamp &tip, std::vector<uint8_t> &field, float angle,
                                float scatter, bool scatterBothAxes)
 {
+    if (tip.response.curveBrush.enabled) {
+        // Unlike a stamp, a curve only paints once the pointer moves.
+        tip.curveHistory.reset();
+        m_radius = tip.scale * std::max(tip.width, tip.height) * .5f;
+        return;
+    }
     if (!tip.maximum || !(m_color >> 24)) return;
     // A stationary first dab has no direction. Never inherit the previous stroke's normal.
     tip.scatterBothAxes = scatterBothAxes;

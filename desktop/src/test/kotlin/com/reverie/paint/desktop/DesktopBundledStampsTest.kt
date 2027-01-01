@@ -65,6 +65,24 @@ class DesktopBundledStampsTest {
         assertFalse(root.resolve("tips.dat").exists())
     }
 
+    @Test fun curveBrushPresetsDoNotNeedBrushDefinitionsOrExternalTipImages() {
+        if (bundledKrita) return
+        for ((name, expected) in mapOf(
+            "Curve_curvy" to StampCurveBrush(30, true, false, .2f),
+            "Curve_ink" to StampCurveBrush(10, true, true),
+            "Curve_recurvy" to StampCurveBrush(30, false, false, .2f),
+            "Curve_smooth" to StampCurveBrush(10, false, true),
+            "v)_Sketching-3_Leaky" to StampCurveBrush(12, true, true),
+        )) {
+            val tip = assertNotNull(DesktopBundledStamps.read("$name.kpp")?.preset, name)
+            assertEquals(expected, tip.curveBrush, name)
+            assertEquals(if (name.endsWith("Leaky")) 4f else 1f, tip.diameter, name)
+            assertEquals(if (name == "Curve_smooth") .4f else 1f, tip.opacity, name)
+            assertNull(tip.sketch)
+            assertTrue(tip.valid)
+        }
+    }
+
     @Test fun bundledHatchingUsesAllEightFactoryPatternsAndTheirActiveControls() {
         if (bundledKrita) return
         val pitches = mapOf(

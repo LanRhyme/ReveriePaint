@@ -12,6 +12,7 @@ import com.reverie.paint.studio.StampAxisChannel
 import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampMotionCurve
 import com.reverie.paint.studio.StampColor
+import com.reverie.paint.studio.StampCurveBrush
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.HatchStyle
 import com.reverie.paint.studio.StampHatching
@@ -28,6 +29,7 @@ import org.json.JSONObject
 /** Select the oldest standalone settings format that can reproduce this preset. */
 internal val StampPreset?.settingsVersion: Int get() = when {
     this == null -> DesktopStampRecord.RPT6
+    curveBrush != null -> DesktopStampRecord.RPT17
     hatching != null -> DesktopStampRecord.RPT16
     sketch != null -> DesktopStampRecord.RPT15
     tangent != null -> DesktopStampRecord.RPT14
@@ -58,7 +60,8 @@ internal object DesktopStampRecord {
     const val RPT14 = 0x5250540e // Tangent normal source, channel mapping and tilt response.
     const val RPT15 = 0x5250540f // Sketch neighborhood, connections and line controls.
     const val RPT16 = 0x52505410 // Document-aligned hatching, pitch and pressure response.
-    const val LATEST = RPT16
+    const val RPT17 = 0x52505411 // Curve brush history, connections and opacity.
+    const val LATEST = RPT17
 
     fun readPipe(stream: DataInputStream, version: Int): String? {
         if (version < RPT7) return null
@@ -98,6 +101,7 @@ internal object DesktopStampRecord {
             if (version >= RPT14 && stream.flag()) stream.tangent() else null,
             if (version >= RPT15 && stream.flag()) stream.sketch() else null,
             if (version >= RPT16 && stream.flag()) stream.hatching() else null,
+            if (version >= RPT17 && stream.flag()) stream.curveBrush() else null,
         ) else null
         return DesktopTipSettings(name, spacing, angle, scatter, bothAxes, preset)
     }
@@ -134,8 +138,24 @@ internal object DesktopStampRecord {
                 if (version >= RPT14) data.tangent(it.tangent) else check(it.tangent == null)
                 if (version >= RPT15) data.sketch(it.sketch) else check(it.sketch == null)
                 if (version >= RPT16) data.hatching(it.hatching) else check(it.hatching == null)
+                if (version >= RPT17) data.curveBrush(it.curveBrush) else check(it.curveBrush == null)
             }
         }
+    }
+
+    private fun DataInputStream.curveBrush() = StampCurveBrush(
+        readUnsignedShort(), flag(), flag(), readFloat(), readFloat(), readFloat(),
+    ).also { if (!it.valid) throw IOException("Invalid curve brush settings") }
+
+    private fun DataOutputStream.curveBrush(value: StampCurveBrush?) {
+        writeBoolean(value != null)
+        if (value == null) return
+        writeShort(value.history)
+        writeBoolean(value.makeConnection)
+        writeBoolean(value.smoothing)
+        writeFloat(value.curvesOpacity)
+        writeFloat(value.widthScale)
+        writeFloat(value.opacityScale)
     }
 
     private fun DataInputStream.hatching(): StampHatching {

@@ -71,6 +71,7 @@ internal fun stampKpp(
 private class StampKppXml(private val stamp: StudioStamp) {
     private val name = stamp.name
     private val engine = when {
+        stamp.preset?.curveBrush != null -> PaintOpIds.CURVE
         stamp.preset?.sketch != null -> PaintOpIds.SKETCH
         stamp.preset?.hatching != null -> PaintOpIds.HATCHING
         stamp.preset?.tangent != null -> PaintOpIds.TANGENT_NORMAL
@@ -109,12 +110,17 @@ private class StampKppXml(private val stamp: StudioStamp) {
                 option(channel.kppKey, if (scale < 0f) 1f else scale, sensor, scale >= 0f)
             }
         }
+        fun strength(channel: StampChannel, value: Float) {
+            val sensor = pressureCurve(channel)?.let { KppSensors.single("pressure", it) }
+            option(channel.kppKey, value, sensor, sensor != null || value != 1f)
+        }
+        preset?.curveBrush?.let { path ->
+            path.writeKpp(diameter, ::set)
+            strength(StampChannel.LineWidth, path.widthScale)
+            strength(StampChannel.CurvesOpacity, path.opacityScale)
+        }
         preset?.sketch?.let { sketch ->
             sketch.writeKpp(::set)
-            fun strength(channel: StampChannel, value: Float) {
-                val sensor = pressureCurve(channel)?.let { KppSensors.single("pressure", it) }
-                option(channel.kppKey, value, sensor, sensor != null || value != 1f)
-            }
             strength(StampChannel.LineWidth, sketch.widthScale)
             strength(StampChannel.Density, sketch.densityScale)
             strength(StampChannel.OffsetScale, sketch.offsetScale)

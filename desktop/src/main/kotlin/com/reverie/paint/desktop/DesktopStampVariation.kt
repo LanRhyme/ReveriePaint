@@ -8,12 +8,7 @@ import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.studio.StampAxisChannel
 import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampColor
-import com.reverie.paint.studio.StampMotionCurve
 import com.reverie.paint.studio.StampPreset
-import com.reverie.paint.studio.StampHatching
-import com.reverie.paint.studio.StampSketch
-import com.reverie.paint.studio.StampSmudge
-import com.reverie.paint.studio.StampTangent
 import com.reverie.paint.studio.StampVariation
 
 private const val CURVE_STEPS = 1024
@@ -22,9 +17,11 @@ private const val SMUDGE_HEADER = CURVE_HEADER + 7
 private const val TANGENT_HEADER = CURVE_HEADER + 6
 private const val SKETCH_HEADER = CURVE_HEADER + 14
 private const val HATCH_HEADER = CURVE_HEADER + 1 + 15
+private const val CURVE_BRUSH_HEADER = CURVE_HEADER + 1 + 6
 private const val MASK_PAGE = 20
 private const val WIDE_FLAG = 1 shl MASK_PAGE
 private const val HATCH_FLAG = 1 shl 20
+private const val CURVE_BRUSH_FLAG = 1 shl 25
 private const val SMUDGE_FLAG = 256
 private const val MOTION_FLAG = 1 shl 14
 private const val TANGENT_FLAG = 1 shl 15
@@ -47,7 +44,7 @@ internal object ImageTipPressure {
     fun matches(preset: StampPreset) = with(preset) {
         sizeMinimum == MIN_SIZE && opacityMinimum == 0f && flowMinimum == 1f &&
             variation == StampVariation.None && !usesComposite && smudge == null && curves == defaultCurves &&
-            tangent == null && sketch == null && hatching == null &&
+            tangent == null && sketch == null && hatching == null && curveBrush == null &&
             tilt.values.none { it.enabled } && motion.none { it.option.enabled }
     }
 }
@@ -56,38 +53,35 @@ internal object ImageTipPressure {
 internal fun StampPreset.nativeResponse() = takeUnless(ImageTipPressure::matches)
 
 internal fun StampPreset.stampPacket(secondary: Int = -1, erase: Boolean = eraser) =
-    variation.stampVariationPacket(
-        secondary, if (erase) LayerBlend.Erase else composite, curves, smudge, tilt, motion, tangent, sketch, hatching,
-    )
+    variation.stampVariationPacket(secondary, this, if (erase) LayerBlend.Erase else composite)
+
+internal fun StampVariation.stampVariationPacket(secondary: Int = -1) =
+    stampVariationPacket(secondary, null, LayerBlend.Normal)
 
 /** A single packet per stroke. Keep the order synchronized with readStampVariation in the desktop bridge. */
-internal fun StampVariation.stampVariationPacket(
-    secondary: Int = -1, composite: LayerBlend = LayerBlend.Normal,
-    curves: Map<StampChannel, DynamicOptionConfig> = emptyMap(),
-    smudge: StampSmudge? = null,
-    tilt: Map<StampAxisChannel, DynamicOptionConfig> = emptyMap(),
-    motion: List<StampMotionCurve> = emptyList(),
-    tangent: StampTangent? = null,
-    sketch: StampSketch? = null,
-    hatching: StampHatching? = null,
+private fun StampVariation.stampVariationPacket(
+    secondary: Int, preset: StampPreset?, composite: LayerBlend,
 ): FloatArray? {
     fun flag(value: Boolean) = if (value) 1f else 0f
-    val wet = smudge?.takeUnless { composite == LayerBlend.Erase }
-    val normal = tangent?.takeUnless { composite == LayerBlend.Erase }
+    val curves = preset?.curves.orEmpty()
+    val tilt = preset?.tilt.orEmpty()
+    val motion = preset?.motion.orEmpty()
+    val wet = preset?.smudge?.takeUnless { composite == LayerBlend.Erase }
+    val normal = preset?.tangent?.takeUnless { composite == LayerBlend.Erase }
+    val sketch = preset?.sketch
+    val hatching = preset?.hatching
+    val curveBrush = preset?.curveBrush
     val header = when {
         wet != null -> SMUDGE_HEADER
         normal != null -> TANGENT_HEADER
         sketch != null -> SKETCH_HEADER
         hatching != null -> HATCH_HEADER
+        curveBrush != null -> CURVE_BRUSH_HEADER
         else -> CURVE_HEADER
     }
-    val family = when {
-        wet != null -> StampChannel.Family.Smudge
-        sketch != null -> StampChannel.Family.Sketch
-        hatching != null -> StampChannel.Family.Hatching
-        else -> StampChannel.Family.Common
-    }
-    fun applies(channel: StampChannel) = channel.family == StampChannel.Family.Common || channel.family == family
+    val family = if (preset == null || preset.smudge != null && wet == null) StampChannel.Family.Common
+        else preset.family
+    fun applies(channel: StampChannel) = channel.appliesTo(family)
     val active = curves.count { (channel, curve) -> curve.enabled && applies(channel) }
     val tilted = tilt.values.count { it.enabled }
     val moving = motion.count { it.option.enabled }
@@ -170,6 +164,13 @@ internal fun StampVariation.stampVariationPacket(
         packet[32] = scale(StampChannel.Separation)
         packet[33] = scale(StampChannel.Thickness)
         packet[34] = scale(StampChannel.Crosshatching)
+    } else if (curveBrush != null) {
+        packet[20] = curveBrush.history.toFloat()
+        packet[21] = flag(curveBrush.makeConnection)
+        packet[22] = flag(curveBrush.smoothing)
+        packet[23] = curveBrush.curvesOpacity
+        packet[24] = curveBrush.widthScale
+        packet[25] = curveBrush.opacityScale
     }
     if (hasCurves) {
         // Sample the editor spline once at stroke start. Native dabs interpolate adjacent levels.
@@ -178,6 +179,7 @@ internal fun StampVariation.stampVariationPacket(
             normal != null -> TANGENT_FLAG
             sketch != null -> SKETCH_FLAG
             hatching != null -> HATCH_FLAG
+            curveBrush != null -> CURVE_BRUSH_FLAG
             else -> 0
         }
         var offset = header
