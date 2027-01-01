@@ -2,6 +2,36 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v2.0.0-Preview2] - 2027-01-02
+
+**Android installation** — Preview2 updates Preview1 in place and can still run alongside the separate 1.x app
+
+**Back up first** — Use copies when exchanging projects, as some brushes and effects can look different across platforms
+
+**Desktop limits** — Keep using Android to draw beyond the frame or paint together in a shared session
+
+### Features
+- **Desktop brushes** — Choose from 239 built-in presets, including wet paint, sketching, hatching and curves, and edit pressure, tilt, speed and stroke endings in Brush Studio
+- **Pen tablets** — Switch between automatic detection, Windows Ink and WinTab on Windows, and use pressure, tilt and the pen eraser on supported Windows and Linux tablets
+- **Brush exchange** — Preview and select compatible ABR and KPP brushes, import animated GIH tips and share presets with their textures and tips across devices
+- **Comics and vector lines** — Split and reshape comic panels, erase strokes up to intersections, join lines and adjust their width after drawing
+- **Layers** — Use pass-through groups, group masks and saved local selections, edit outlines and liquify multiple layers together
+- **Animation** — Draw on multiple tracks, insert inbetweens, edit camera movement and sound, and export MP4, animated WebP or a storyboard PDF
+- **Time-lapse** — Record a painting session, replay it from the canvas or gallery and export a selected range with an optional watermark
+- **Infinite canvas exchange** — Open supported static Android projects as fixed-size layered copies on desktop, or export a new REVP copy to keep drawing beyond the frame on Android
+
+### Bug Fixes
+- **Windows tablets** — Fixed a crash when opening a canvas with some WinTab drivers (by @Rayytra in #392)
+- **Pen strokes** — Improved pressure capture on quick taps, consecutive strokes and the first stroke after a brief pause in the interface
+- **Project compatibility** — Restored transparency masks in older Android projects and pass-through groups in autosaved copies, and kept text editable after cropping or resizing the canvas
+- **Brush imports** — Stopped conflicting ABR tip identifiers from selecting the wrong brush tip and preserved spacing, pressure and non-English asset names in compatible presets
+- **Controls** — Fixed doubled percent signs, stale hover cursors and unexpected view movement during two-finger undo
+
+### Improvements
+- **Canvas capacity** — Desktop canvas and layer limits now follow available memory, with separate indicators for the size of one layer and the number of layers you can still add
+- **Workspace** — Drag the foreground color onto the canvas to fill, customize toolbar icons and use the same transform controls across devices
+- **Gallery and backup** — Keep up to 2,048 works in the desktop gallery and back up or restore selected original REVP files locally
+
 ## [v2.0.0-Preview1] - 2026-12-30
 
 **Android installation** — This preview uses a separate package, `top.reverienook.paint`, so it can run alongside 1.x without automatically copying projects or settings
