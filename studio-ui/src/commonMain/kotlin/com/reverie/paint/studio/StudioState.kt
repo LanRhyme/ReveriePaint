@@ -252,7 +252,9 @@ enum class Command(
     OnionSettings("onion_settings", Res.string.onion_settings),
     ComicPanels("tool_panel", Res.string.panel_tool_title),
     Guides("panel_drawing_guide", Res.string.guide_title),
+    CloseGuidePanel("guide_close_panel", Res.string.shortcut_def_guide_close_panel),
     GuideLines("guide_show", Res.string.shortcut_def_guide_show),
+    GuideAssist("guide_assist", Res.string.shortcut_def_guide_assist),
     SymmetryGuide("guide_symmetry", Res.string.shortcut_def_guide_symmetry),
     PerspectiveGuide("guide_perspective", Res.string.shortcut_def_guide_perspective),
     Navigator("navigator", Res.string.panel_navigator),
@@ -1079,6 +1081,7 @@ class StudioState(internal val rasterLimits: RasterLimits? = null) {
     }
 
     fun available(command: Command): Boolean = !busy && when (command) {
+        Command.GuideAssist -> guides.config.supportsAssist()
         Command.Fit, Command.ActualSize, Command.ZoomIn, Command.ZoomOut, Command.RotateLeft,
         Command.RotateRight -> document.width > 0 && !viewport.locked
         Command.RotateQuarterLeft, Command.RotateQuarterRight, Command.ResetRotation,

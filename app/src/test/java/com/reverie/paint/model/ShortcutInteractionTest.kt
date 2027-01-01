@@ -52,8 +52,13 @@ class ShortcutInteractionTest {
 
     @Test fun `all built-in filters and controls have unique bindings and safe defaults`() {
         val definitions = ALL_SHORTCUT_DEFINITIONS
-        assertEquals(51, definitions.count { it.added })
-        assertTrue(definitions.filter { it.added }.all { it.defaultKeys.isEmpty() })
+        val extra = definitions.filter { it.added }
+        assertEquals(53, extra.size)
+        assertEquals(
+            setOf("guide_show", "guide_symmetry", "guide_perspective", "guide_assist", "guide_close_panel"),
+            extra.map { it.id }.filter { it.startsWith("guide_") }.toSet(),
+        )
+        assertTrue(extra.all { it.defaultKeys.isEmpty() })
         val filters = definitions.filter { it.category == ShortcutCategory.FILTERS }
         assertEquals(46, filters.size)
         assertEquals(36, filters.count { !it.id.startsWith("filter_cat_") && it.section != ShortcutSection.FILTER_CONTROLS })

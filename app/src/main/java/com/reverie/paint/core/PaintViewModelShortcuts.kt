@@ -778,6 +778,7 @@ internal const val UI_CMD_TOGGLE_LAYER_PANEL = "toggle_layer_panel"
 internal const val UI_CMD_TOGGLE_COLOR_PANEL = "toggle_color_panel"
 internal const val UI_CMD_TOGGLE_SETTINGS_PANEL = "toggle_settings_panel"
 internal const val UI_CMD_TOGGLE_DRAWING_GUIDE = "toggle_drawing_guide"
+internal const val UI_CMD_CLOSE_DRAWING_GUIDE = "close_drawing_guide"
 
 /** 打开滤镜页并直接预选某个滤镜: "open_filter_item:<filterId>"。 */
 internal const val UI_CMD_FILTER_ITEM_PREFIX = "open_filter_item:"

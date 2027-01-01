@@ -150,6 +150,8 @@ internal fun StudioState.activate(action: StudioAction, execute: (Command) -> Un
                     action == Command.CutSelectionHere) && !busy && !lasso.active && document.width > 0 &&
                     document.selection == null -> savedSelections.selectionRequired()
                 action == Command.Undo || action == Command.Redo || available(action) -> execute(action)
+                action == Command.GuideAssist && !busy ->
+                    actions.show(Res.string.shortcut_unavailable, Res.drawable.ic_grid)
                 !busy && document.blocksVectorGeometry(action) -> actions.vectorInkRasterize(all = true)
                 !busy && (action == Command.Transform || action.targetsFilter) &&
                     document.includesVectorTarget(markedLayerIds) ->

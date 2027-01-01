@@ -4,6 +4,20 @@ package com.reverie.paint.model
 import kotlin.test.*
 
 class DrawingGuideModeTest {
+    @Test fun togglingAssistOnlyChangesSnappingForModesThatCanConstrainStrokes() {
+        for (mode in GuideMode.entries) for (space in listOf(false, true)) {
+            val guide = DrawingGuideConfig(
+                mode = mode, perspective3d = space,
+                perspectiveVanishingPoints = listOf(Point2D(-30f, 100f), Point2D(800f, 100f)),
+            )
+            val supported = mode != GuideMode.OFF && !(mode == GuideMode.PERSPECTIVE && space)
+            assertEquals(supported, guide.supportsAssist())
+            val next = guide.toggledAssist()
+            assertEquals(guide.copy(assistedDrawing = supported), next)
+            assertEquals(guide, next.toggledAssist())
+        }
+    }
+
     @Test fun modesKeepVanishingPointsAndDisableSnappingOnlyWhereUnsupported() {
         val initial = DrawingGuideConfig(mode = GuideMode.GRID_2D, assistedDrawing = true)
         val symmetry = initial.withMode(GuideMode.SYMMETRY, 600, 400)

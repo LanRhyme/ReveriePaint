@@ -14,6 +14,16 @@ import org.junit.Test
 
 class ShortcutCatalogTest {
 
+    @Test fun guideAssistAndPanelDismissAreAvailableWithoutOverridingExistingKeys() {
+        for (id in listOf("guide_assist", "guide_close_panel")) {
+            val definition = requireNotNull(findShortcutDefinition(id))
+            assertEquals(ShortcutSection.PANEL_WINDOW, definition.section)
+            assertTrue(definition.defaultKeys.isEmpty())
+            assertEquals(ShortcutRepeat.NONE, definition.repeat)
+            assertTrue(definition.stylusBindable)
+        }
+    }
+
     // ---- 目录完整性 ----
 
     @Test

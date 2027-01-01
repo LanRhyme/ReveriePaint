@@ -5613,10 +5613,11 @@ class DesktopSessionTest {
     fun guideKeysKeepMirroredDrawingWhenLinesAreHiddenAndUndoBothSides() {
         event {
             state.shortcuts = StudioShortcuts.decode(
-                "guide_symmetry\tF3\nguide_show\tF4\nguide_perspective\tF5\npanel_drawing_guide\tF6",
+                "guide_symmetry\tF3\nguide_show\tF4\nguide_perspective\tF5\npanel_drawing_guide\tF6\n" +
+                    "guide_assist\tF2\nguide_close_panel\tF7",
             )
             state.guides = StudioGuides(
-                DrawingGuideConfig(mode = GuideMode.GRID_2D, assistedDrawing = true, perspective3d = true),
+                DrawingGuideConfig(mode = GuideMode.GRID_2D, perspective3d = true),
                 linesVisible = false,
             )
         }
@@ -5625,8 +5626,16 @@ class DesktopSessionTest {
         assertTrue(state.guides.linesVisible)
         assertEquals(GuideMode.SYMMETRY, state.guides.config.mode)
         pressEditorKey(Key.F4)
+        pressEditorKey(Key.F7)
+        pressEditorKey(Key.F7)
+        assertFalse(state.guidePanelOpen)
+        assertFalse(state.guides.config.assistedDrawing)
+        pressEditorKey(Key.F2)
+        assertFalse(state.guidePanelOpen)
         assertFalse(state.guides.linesVisible)
         assertTrue(state.guides.config.assistedDrawing)
+        pressEditorKey(Key.F6)
+        assertTrue(state.guidePanelOpen)
         pressEditorKey(Key.F6)
         assertFalse(state.guidePanelOpen)
         edit {
@@ -5643,6 +5652,9 @@ class DesktopSessionTest {
         assertTrue(state.guides.linesVisible)
         assertEquals(GuideMode.PERSPECTIVE, state.guides.config.mode)
         assertFalse(state.guides.config.assistedDrawing)
+        pressEditorKey(Key.F2)
+        assertFalse(state.guides.config.assistedDrawing)
+        assertTrue(state.guidePanelOpen)
         assertFalse(state.document.modified)
     }
 

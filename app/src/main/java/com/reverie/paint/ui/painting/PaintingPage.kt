@@ -577,7 +577,8 @@ fun PaintingPage(
             "layer_pick" -> canvasTouchView?.pickShortcutLayer()
             "filter_reset" -> filterController?.reset()
                 ?: vm.showActionToast(R.string.shortcut_no_filter, R.drawable.ic_image_adjust)
-            "toggle_drawing_guide" -> drawingGuidePanelOpen = !drawingGuidePanelOpen
+            UI_CMD_TOGGLE_DRAWING_GUIDE -> drawingGuidePanelOpen = !drawingGuidePanelOpen
+            UI_CMD_CLOSE_DRAWING_GUIDE -> drawingGuidePanelOpen = false
             "reset_view" -> {
                 vm.activeTouchView?.animateFitCanvas() ?: run {
                     zoom = 1f

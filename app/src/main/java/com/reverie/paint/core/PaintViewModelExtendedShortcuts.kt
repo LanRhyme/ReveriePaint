@@ -20,6 +20,11 @@ internal fun PaintViewModel.executeExtendedShortcut(id: String) {
         "selection_intersect" -> updateSelectionMode(3)
         "selection_sample" -> updateSelectionSampleLayers(selectionSampling.next(referenceLayerId != 0L))
         "guide_show" -> toggleDrawingGuideLines()
+        "guide_assist" -> {
+            if (!drawingGuide.supportsAssist()) return unavailable()
+            updateDrawingGuide(drawingGuide.toggledAssist())
+        }
+        "guide_close_panel" -> requestUiCommand(UI_CMD_CLOSE_DRAWING_GUIDE)
         "guide_symmetry", "guide_perspective" -> {
             val mode = if (id == "guide_symmetry") GuideMode.SYMMETRY else GuideMode.PERSPECTIVE
             updateDrawingGuide(drawingGuide.withMode(mode, docWidth, docHeight))

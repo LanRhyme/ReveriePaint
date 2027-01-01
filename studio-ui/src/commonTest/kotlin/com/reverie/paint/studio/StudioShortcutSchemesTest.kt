@@ -105,6 +105,19 @@ class StudioShortcutSchemesTest {
         assertEquals("", assertNotNull(restored.merge("canvas_adjust\ncanvas_resize\ntoggle_view_lock\ntool_drawing_guide")).encode())
     }
 
+    @Test fun guideAssistAndPanelDismissAreOptionalAndIndependentOfVisibilityAndPanelAliases() {
+        val defaults = StudioShortcuts.Default
+        assertTrue(defaults.keys(Command.GuideAssist).isEmpty())
+        assertTrue(defaults.keys(Command.CloseGuidePanel).isEmpty())
+        val bindings = "guide_assist\tF3\nguide_close_panel\tF4\ntool_drawing_guide\tF5\nguide_show\tF6"
+        val restored = StudioShortcuts.decode(assertNotNull(defaults.merge(bindings)).encode())
+        assertEquals(Command.GuideAssist, restored.owner("F3"))
+        assertEquals(Command.CloseGuidePanel, restored.owner("F4"))
+        assertEquals(Command.Guides, restored.owner("F5"))
+        assertEquals(Command.GuideLines, restored.owner("F6"))
+        assertNull(defaults.merge("guide_assist\tF4\nguide_close_panel\tF4"))
+    }
+
     @Test fun bothGuideEntriesPreserveSupportedKeysAndRejectAmbiguousImports() {
         val defaults = StudioShortcuts.Default
         val both = "panel_drawing_guide\tF5\ntool_drawing_guide\tF6"

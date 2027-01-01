@@ -100,12 +100,19 @@ data class DrawingGuideConfig(
     val fisheyeRayCount: Int = 24, // 中心放射线数量 (始终显示)
     val fisheyeSnapTarget: Int = FISHEYE_SNAP_CURVES, // 吸附: 连续鱼眼弧线 / 中心射线
 ) {
+    /** Spatial perspective is a visual reference only. Other guide modes ignore its saved 3D flag. */
+    fun supportsAssist(target: GuideMode = mode): Boolean =
+        target != GuideMode.OFF && !(target == GuideMode.PERSPECTIVE && perspective3d)
+
+    fun toggledAssist(): DrawingGuideConfig =
+        if (supportsAssist()) copy(assistedDrawing = !assistedDrawing) else this
+
     /** Keep the existing vanishing points when moving between guide modes. */
     fun withMode(target: GuideMode, width: Int, height: Int): DrawingGuideConfig {
         if (target == GuideMode.OFF) return copy(mode = target, assistedDrawing = false)
         return copy(
             mode = target,
-            assistedDrawing = assistedDrawing && !(target == GuideMode.PERSPECTIVE && perspective3d),
+            assistedDrawing = assistedDrawing && supportsAssist(target),
             perspectiveVanishingPoints = perspectiveVanishingPoints.ifEmpty {
                 listOf(Point2D(width * .5f, height * .35f))
             },

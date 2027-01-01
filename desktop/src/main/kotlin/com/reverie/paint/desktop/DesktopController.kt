@@ -423,6 +423,7 @@ internal class DesktopController(
         Command.RotateRight, Command.RotateQuarterLeft, Command.RotateQuarterRight, Command.ResetRotation,
         Command.Mirror, Command.FlipVertical, Command.ResetLayout, Command.ZenMode,
         Command.LockView, Command.PixelGrid, Command.Guides, Command.GuideLines,
+        Command.CloseGuidePanel, Command.GuideAssist,
         Command.SymmetryGuide, Command.PerspectiveGuide, Command.CyclePlayback,
     )
 
@@ -524,7 +525,9 @@ internal class DesktopController(
             Command.CyclePlayback -> state.cyclePlaybackMode()
             Command.Reference -> if (!state.reference.loading) modal = Modal.ReferenceAlbum(state.reference)
             Command.Guides -> state.guidePanelOpen = !state.guidePanelOpen
+            Command.CloseGuidePanel -> state.guidePanelOpen = false
             Command.GuideLines -> state.guides = state.guides.copy(linesVisible = !state.guides.linesVisible)
+            Command.GuideAssist -> state.guides = state.guides.copy(config = state.guides.config.toggledAssist())
             Command.SymmetryGuide -> state.openGuideMode(GuideMode.SYMMETRY)
             Command.PerspectiveGuide -> state.openGuideMode(GuideMode.PERSPECTIVE)
             Command.PixelGrid -> state.appearance.pixelGridEnabled = !state.appearance.pixelGridEnabled

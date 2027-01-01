@@ -68,6 +68,8 @@
     <string name="anim_guide_horizon_position">地平线高低</string>
     <string name="shortcut_def_pixel_grid">像素网格</string>
     <string name="shortcut_def_guide_show">显示或隐藏辅助线</string>
+    <string name="shortcut_def_guide_assist">切换辅助吸附</string>
+    <string name="shortcut_def_guide_close_panel">关闭绘图辅助面板</string>
     <string name="shortcut_def_guide_symmetry">打开对称绘画</string>
     <string name="shortcut_def_guide_perspective">打开透视辅助</string>
 </resources>

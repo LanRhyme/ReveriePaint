@@ -69,6 +69,8 @@
     <string name="guide_inactive_hint">Guides are off. Tap a mode to enable</string>
     <string name="shortcut_def_pixel_grid">Pixel Grid</string>
     <string name="shortcut_def_guide_show">Toggle guide visibility</string>
+    <string name="shortcut_def_guide_assist">Toggle assisted drawing</string>
+    <string name="shortcut_def_guide_close_panel">Close drawing guide panel</string>
     <string name="shortcut_def_guide_symmetry">Open symmetry guides</string>
     <string name="shortcut_def_guide_perspective">Open perspective guides</string>
 </resources>
