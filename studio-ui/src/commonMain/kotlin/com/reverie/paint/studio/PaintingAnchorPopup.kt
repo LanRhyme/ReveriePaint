@@ -77,7 +77,12 @@ class PaintingAnchorPopupState internal constructor(initialExpanded: Boolean, no
 fun rememberPaintingAnchorPopupState(expanded: Boolean): PaintingAnchorPopupState {
     val motion = RevoTheme.motion
     val noMotion = motion == RevoMotion.Off
-    val state = remember { PaintingAnchorPopupState(expanded, noMotion) }
+    // A focusable popup with motion off must not consume the next press while waiting for an
+    // exit effect. Recreate only across a closed, motionless interval. A mounted popup keeps
+    // its position provider and origin when the user toggles motion with the menu still open.
+    val closed = noMotion && !expanded
+    val state = remember(closed) { PaintingAnchorPopupState(expanded, noMotion) }
+    if (closed) return state
 
     LaunchedEffect(expanded) {
         if (expanded) {
@@ -95,11 +100,7 @@ fun rememberPaintingAnchorPopupState(expanded: Boolean): PaintingAnchorPopupStat
                 state.progress.animateTo(1f, motion.popupSpring())
             }
         } else {
-            if (noMotion) {
-                state.progress.snapTo(0f)
-            } else {
-                state.progress.animateTo(0f, motion.exitTween(140))
-            }
+            state.progress.animateTo(0f, motion.exitTween(140))
             state.mounted = false
             state.positioned = false
         }
