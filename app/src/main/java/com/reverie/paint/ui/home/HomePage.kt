@@ -694,7 +694,7 @@ fun HomePage(vm: PaintViewModel) {
                                                     )
                                                     .galleryCardLayer(p.filePath, enterProgress, card)
                                                     .onGloballyPositioned { coords ->
-                                                    if (!interactive) return@onGloballyPositioned
+                                                        if (!interactive) return@onGloballyPositioned
                                                         itemCoordinates = coords
                                                         val bounds = coords.boundsInRoot()
                                                         allItemBoundsMap[p.filePath] = bounds
