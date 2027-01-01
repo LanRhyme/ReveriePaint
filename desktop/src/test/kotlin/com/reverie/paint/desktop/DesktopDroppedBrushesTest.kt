@@ -38,9 +38,9 @@ class DesktopDroppedBrushesTest {
             listOf(BrushDropFormat.StampBundle, BrushDropFormat.Abr, BrushDropFormat.Library),
             portable.map { it.format },
         )
-        assertEquals(listOf(files[0], files[3]), portable[0].files)
+        assertEquals(listOf(files[0], files[2], files[3]), portable[0].files)
         assertEquals(listOf(files[1], files[4]), portable[1].files)
-        assertEquals(listOf(files[2], files[5]), portable[2].files)
+        assertEquals(listOf(files[5]), portable[2].files)
         val factory = groupDroppedBrushes(files, krita = true).single()
         assertEquals(BrushDropFormat.Library, factory.format)
         assertEquals(files, factory.files)

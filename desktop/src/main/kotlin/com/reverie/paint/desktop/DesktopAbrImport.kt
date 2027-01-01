@@ -19,7 +19,6 @@ import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamps
 import java.io.File
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 private data class AbrPack(
     val presets: List<AbrPresetInfo>,
@@ -147,7 +146,7 @@ private fun AbrPresetInfo.stampSource(name: String, sample: ImportedTip?, surfac
     val width = sample?.width ?: 512
     val height = ((sample?.height ?: width) * brushRatio).roundToInt().coerceAtLeast(1)
     val mask = if (sample == null) {
-        roundMask(width, height, hardness)
+        computedMask(width, height, hardness)
     } else {
         val scaled = resizeMask(sample.mask, width, sample.height, width, height)
         if (!flipX && !flipY) scaled else ByteArray(scaled.size) { index ->
@@ -193,16 +192,4 @@ private fun AbrPresetInfo.stampSource(name: String, sample: ImportedTip?, surfac
         surface,
     )
     return StampSource(tip, preset, scatter.toFloat().coerceIn(StudioStamps.SCATTER), scatterBothAxes)
-}
-
-/** Approximate the computed brush with a solid centre and a smooth falloff to a one-pixel edge. */
-private fun roundMask(width: Int, height: Int, hardness: Double): ByteArray {
-    val fade = maxOf(1.0 - hardness, 2.0 / minOf(width, height))
-    return ByteArray(width * height) { index ->
-        val x = (index % width + .5) * 2.0 / width - 1.0
-        val y = (index / width + .5) * 2.0 / height - 1.0
-        val distance = sqrt(x * x + y * y)
-        val coverage = ((1.0 - distance) / fade).coerceIn(0.0, 1.0)
-        (255 * coverage * coverage * (3.0 - 2.0 * coverage)).roundToInt().toByte()
-    }
 }

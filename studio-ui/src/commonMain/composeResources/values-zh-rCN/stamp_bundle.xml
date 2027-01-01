@@ -1,8 +1,8 @@
 <resources>
     <string name="stamp_bundle_title">自定义笔尖</string>
-    <string name="stamp_bundle_import">导入 .revquill…</string>
+    <string name="stamp_bundle_import">导入笔刷预设…</string>
     <string name="stamp_bundle_export">导出 .revquill…</string>
-    <string name="stamp_bundle_unsupported">仅支持当前桌面版自定义笔尖导出的 .revquill 文件</string>
+    <string name="stamp_bundle_unsupported">没有可用的笔尖。可选择桌面导出的 .revquill，或带齐笔尖和纹理的 KPP 像素预设。</string>
     <string name="stamp_bundle_result">已导入 %1$d 个自定义笔尖</string>
     <string name="stamp_bundle_missing">缺少主笔尖、关联的纸纹或副笔尖，导出未完成</string>
     <string name="stamp_bundle_menu">导入、导出和管理笔尖</string>
@@ -16,5 +16,7 @@
     <string name="stamp_bundle_hint">保留笔尖单独保存的设置、纸纹和副笔尖，不含共用的工具设置</string>
     <string name="stamp_bundle_plain">仅笔尖参数</string>
     <string name="stamp_bundle_preset">含预设</string>
-    <string name="stamp_bundle_drop">要从 %1$d 份 .revquill 文件导入自定义笔尖和关联素材吗？导入后会加入现有笔尖库。</string>
+    <string name="stamp_bundle_drop">要将 %1$d 份文件里的笔尖和素材加入笔尖库吗？像素预设会近似转换。</string>
+    <string name="stamp_bundle_pixel">KPP 近似转换</string>
+    <string name="stamp_bundle_conversion">已添加 %1$d 个笔尖，其中 %2$d 个由像素预设近似转换。跳过 %3$d 个。动态效果、纹理和多帧笔尖可能有差异。</string>
 </resources>

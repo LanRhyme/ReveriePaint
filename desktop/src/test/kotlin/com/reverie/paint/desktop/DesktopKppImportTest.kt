@@ -1,0 +1,284 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.desktop
+
+import androidx.compose.ui.graphics.ImageBitmap
+import com.reverie.paint.desktop.files.*
+import com.reverie.paint.document.kpp.KppHelper
+import com.reverie.paint.document.kpp.KppSensors
+import com.reverie.paint.document.kpp.KppXml
+import com.reverie.paint.document.kpp.PngChunks
+import com.reverie.paint.model.BrushBundleArchive
+import com.reverie.paint.model.ReverieBrushManifest
+import com.reverie.paint.studio.*
+import java.io.File
+import java.nio.file.Files
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.io.encoding.Base64
+import kotlin.io.path.createTempDirectory
+import kotlin.test.*
+import org.json.JSONObject
+
+class DesktopKppImportTest {
+    private val root = createTempDirectory("desktop-kpp-").toFile()
+    private val home = root.resolve("library").also { it.mkdirs() }
+    private val assets = DesktopBrushAssets(home)
+    private val store = DesktopStampStore(home)
+    private val bundles = DesktopStampBundle(assets, store)
+    private val preview = PngChunks.encodeImage(1, 1, 0, byteArrayOf(42))
+    private val primary = PngChunks.encodeImage(2, 2, 0, byteArrayOf(0, -1, 85, -128))
+    private val pattern = PngChunks.encodeImage(2, 1, 0, byteArrayOf(-1, 0))
+    private val mainPath = "paintoppresets/Ink.kpp"
+    private val tipPath = "brushes/主笔尖.png"
+    private val auto = KppXml.autoBrushDef(64.0, .8, ratio = .5, useAutoSpacing = true)
+    private val bitmap = """<Brush type="png_brush" filename="主笔尖.png" scale="16" angle="0" spacing=".2"/>"""
+
+    @AfterTest fun cleanup() {
+        root.deleteRecursively()
+    }
+
+    private fun preset(definition: String, engine: String = "paintbrush", embedded: String = ""): String =
+        KppXml.setMainBrushDef("""<Preset paintopid="$engine">$embedded</Preset>""", definition)
+
+    private fun kpp(xml: String) = KppHelper.replacePresetXml(preview, xml)
+
+    private fun settings(vararg paths: String, pressure: Boolean = true) = ReverieBrushManifest.encode(
+        JSONObject().apply {
+            for (path in paths) put(path, JSONObject().put("controls", JSONObject().put("pressureEnabled", pressure)))
+        },
+    )
+
+    private fun archive(name: String, items: Map<String, ByteArray>): File {
+        val file = root.resolve(name)
+        ZipOutputStream(file.outputStream()).use { zip ->
+            for ((entry, bytes) in items) {
+                zip.putNextEntry(ZipEntry(entry).apply {
+                    method = ZipEntry.STORED
+                    size = bytes.size.toLong()
+                    crc = CRC32().apply { update(bytes) }.value
+                })
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        return file
+    }
+
+    private fun read(file: File, capacity: Int = 64) = bundles.inspect(listOf(file), capacity)
+
+    private fun error(issue: FileError, action: () -> Unit) {
+        assertEquals(issue, assertFailsWith<FileFailure>(block = action).issue)
+        assertTrue(home.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun automaticBrushReadsPressureAndSizeJitterAndConvertsAutoSpacingToAPixelStep() {
+        val sensors = KppSensors.addSensor(KppSensors.single("pressure", "0,0.25;1,1;"), "fuzzy", "0,0.5;1,1;")
+        var xml = KppSensors.writeSensor(preset(auto), "Size", sensors)
+        xml = KppXml.set(xml, "PressureSize", "true")
+        xml = KppXml.set(xml, "SizeUseCurve", "true")
+        xml = KppXml.set(xml, "SizeUseSameCurve", "false")
+        val file = root.resolve("Ink.KPP").apply { writeBytes(kpp(xml)) }
+        val catalog = read(file)
+        assertEquals(listOf(StudioBrushPackChoice("Ink", "Ink.KPP", 1, 64, StudioBrushPackKind.Pixel)), catalog.choices)
+        assertTrue(home.listFiles().orEmpty().isEmpty())
+        val prepared = catalog.prepare()
+        val stamp = prepared.batch.entries.single()
+        val params = assertNotNull(stamp.preset)
+        assertEquals(1, prepared.approximate)
+        assertEquals(0, prepared.skipped)
+        assertEquals(.1f, stamp.spacing, .0001f)
+        assertEquals(.25f, params.sizeMinimum)
+        assertEquals(.5f, params.variation.sizeJitter)
+        assertEquals(64f, params.diameter)
+        assertEquals(512 to 256, stamp.width to stamp.height)
+        val android = archive("Android.revquill", mapOf(
+            mainPath to file.readBytes(), ReverieBrushManifest.PATH to settings(mainPath, pressure = false),
+        ))
+        val quiet = assertNotNull(read(android).prepare().batch.entries.single().preset)
+        assertEquals(1f, quiet.sizeMinimum)
+        assertEquals(.5f, quiet.variation.sizeJitter)
+    }
+
+    @Test fun standaloneEmbeddedTipWorksButAnAdjacentImageIsNeverLoaded() {
+        val source = root.resolve("Ink.kpp")
+        root.resolve("主笔尖.png").writeBytes(primary)
+        source.writeBytes(kpp(preset(bitmap)))
+        error(FileError.FEATURES) { read(source).prepare() }
+        val embedded = """<resource type="brushes" filename="主笔尖.png">${Base64.encode(primary)}</resource>"""
+        source.writeBytes(kpp(preset(bitmap, embedded = "<resources>$embedded</resources>")))
+        val batch = read(source).prepare().batch
+        val stamp = batch.entries.single()
+        assertEquals(32f, stamp.preset?.diameter)
+        assertContentEquals(byteArrayOf(-1, 0, -86, 127), batch.masks[stamp.id])
+    }
+
+    @Test fun fuzzyAndPressureCurvesUseForegroundWeightAndRespectTheGlobalPressureSwitch() {
+        fun mix(id: String, pressure: Boolean, common: Boolean): StampColor {
+            var xml = KppXml.set(preset(auto), "PressureMix", "true")
+            xml = KppSensors.writeSensor(xml, "Mix", KppSensors.single(id, "0,0.75;1,1;"))
+            if (common) xml = KppXml.set(xml, "MixcommonCurve", "0,0.875;1,1;")
+            val file = archive("Mix.revquill", mapOf(
+                mainPath to kpp(xml), ReverieBrushManifest.PATH to settings(mainPath, pressure = pressure),
+            ))
+            return read(file).prepare().batch.entries.single().preset!!.variation.color
+        }
+        assertEquals(StampColor(secondaryMix = .25f), mix("fuzzy", pressure = false, common = false))
+        assertEquals(StampColor(secondaryMix = .125f), mix("fuzzy", pressure = true, common = true))
+        val pressureMix = StampColor(secondaryMix = .125f, pressureMix = true)
+        assertEquals(pressureMix, mix("pressurein", pressure = true, common = true))
+        assertEquals(StampColor.None, mix("pressure", pressure = false, common = true))
+    }
+
+    @Test fun pickerKeepsOriginalOrdinalsSkipsOtherEnginesAndAllowsMoreThanOneLibraryOfChoices() {
+        val bytes = kpp(preset(auto))
+        val paths = List(70) { "paintoppresets/Leaf ($it).kpp" }
+        val file = archive("Mixed.zip", buildMap {
+            put(mainPath, kpp(preset(auto, "colorsmudge")))
+            put("Manual.myb", "{}".encodeToByteArray())
+            for (path in paths) put(path, bytes)
+            put("paintoppresets/Manual_prev.png", preview)
+        })
+        val catalog = read(file, 2)
+        assertEquals(70, catalog.choices.size)
+        assertTrue(catalog.needsPicker)
+        assertEquals(3, catalog.choices.first().ordinal)
+        error(FileError.LIMIT) { catalog.prepare() }
+        val picked = catalog.prepare(setOf(69, 0))
+        assertEquals(listOf("Leaf (0)", "Leaf (69)"), picked.batch.entries.map { it.name })
+        assertEquals(2, picked.approximate)
+        assertEquals(2, picked.skipped)
+        assertTrue(file.delete())
+    }
+
+    @Test fun bundleConvertsPressureJitterTextureAndMaskThenReloadsAsAnExactStamp() {
+        val surface = RasterSurface(
+            texture = true, pattern = "paper.png", scale = 2f, strength = .75f, invert = true,
+            textureMinimum = .25f, textureMode = 2, textureSoft = true, brightness = -.5f, contrast = 1.5f,
+            masking = true, maskTip = "weft.png", ratio = .5f, spacing = .2f, angle = 90f, blend = "darken",
+            scatter = .25f, scatterBothAxes = false, flipY = true, fade = .75f,
+        )
+        val variation = StampVariation(
+            roundnessMinimum = .5f, sizeJitter = .125f, angleJitter = .2f, roundnessJitter = .25f,
+            opacityJitter = .5f, flowJitter = .25f, scatterPressure = true, followDirection = true,
+            flipXJitter = true, color = StampColor(.25f, .5f, .75f, .25f, true),
+        )
+        val params = StampPreset(96f, .625f, .75f, .25f, 1f, .5f, variation, surface)
+        val original = StudioStamp(
+            "original", "Ink", ImageBitmap(1, 1), 2, 2, spacing = .25f, angle = -30f, scatter = .5f,
+            scatterBothAxes = false, preset = params,
+        )
+        val images = mapOf(
+            "brushes/main.png" to primary, "brushes/weft.png" to primary, "patterns/paper.png" to pattern,
+        )
+        val preset = stampKpp(original, "main.png", preview, images)
+        val file = archive("Exchange.bundle", images + (mainPath to preset))
+        val pending = read(file).prepare()
+        assertEquals(1, pending.approximate)
+        assertTrue(home.listFiles().orEmpty().isEmpty())
+        val state = StudioState()
+        pending.commit(assets, store, emptyList())(state)
+        val selected = state.stamps.items.single()
+        val mapped = assertNotNull(selected.preset?.surface)
+        assertEquals("weft", state.presets.customMaskTips.getValue(mapped.maskTip))
+        assertEquals("paper", state.presets.customPatterns.getValue(mapped.pattern))
+        assertEquals(surface.copy(maskTip = mapped.maskTip, pattern = mapped.pattern), mapped)
+        assertEquals(original.tipSettings().copy(preset = params.copy(surface = mapped)), selected.tipSettings())
+        val restored = StudioStamps()
+        val reopened = DesktopStampStore(home).also { it.restore(restored) }
+        assertEquals(selected.tipSettings(), restored.items.single().tipSettings())
+        val exact = root.resolve("Exact.revquill")
+        DesktopStampBundle(DesktopBrushAssets(home), reopened).write(exact, "Exact", restored.items)
+        val returned = read(exact).prepare()
+        assertEquals(0, returned.approximate)
+        assertEquals(selected.tipSettings(), returned.batch.entries.single().tipSettings())
+        val content = DesktopBrushArchive.read(exact).toMutableMap()
+        val manifest = ReverieBrushManifest.decode(content.getValue(ReverieBrushManifest.PATH))
+        manifest.getJSONObject(mainPath).getJSONObject("controls").put("pressureEnabled", false)
+        content[ReverieBrushManifest.PATH] = ReverieBrushManifest.encode(manifest)
+        val fixed = read(archive("NoPressure.revquill", content)).prepare().batch.entries.single()
+        val noPressure = variation.copy(
+            roundnessMinimum = 1f, scatterPressure = false, color = variation.color.copy(
+                secondaryMix = 0f, pressureMix = false,
+            ),
+        )
+        assertEquals(params.copy(
+            sizeMinimum = 1f, opacityMinimum = 1f, flowMinimum = 1f, variation = noPressure,
+            surface = mapped.copy(textureMinimum = -1f),
+        ), fixed.preset)
+    }
+
+    @Test fun androidSelectionMayCombineAPlainStampWithAnEditedPixelPresetAndAMissingResource() {
+        val dir = root.resolve("origin").also { it.mkdir() }
+        val origin = DesktopStampStore(dir)
+        val stamps = StudioStamps()
+        val nib = ImportedTip("Nib", 2, 1, byteArrayOf(30, -1), .25f, 0f)
+        assertTrue(origin.install(stamps, StampImport.prepare(listOf(nib))))
+        val file = root.resolve("Mixed.revquill")
+        DesktopStampBundle(DesktopBrushAssets(dir), origin).write(file, "Nib", stamps.items)
+        val content = DesktopBrushArchive.read(file).toMutableMap()
+        val manifest = ReverieBrushManifest.decode(content.getValue(ReverieBrushManifest.PATH))
+        val missing = "paintoppresets/Missing.kpp"
+        val nibPath = "paintoppresets/Nib.kpp"
+        manifest.getJSONObject(nibPath).getJSONObject("controls").put("pressureEnabled", false)
+        val credits = JSONObject()
+        for (path in listOf(mainPath, missing)) {
+            manifest.put(path, JSONObject().put("controls", JSONObject()))
+            credits.put(path, JSONObject())
+        }
+        content[mainPath] = kpp(preset(auto))
+        content[missing] = kpp(preset(bitmap))
+        content[ReverieBrushManifest.PATH] = ReverieBrushManifest.encode(manifest)
+        content[BrushBundleArchive.CREDITS_PATH] = JSONObject().put("presets", credits).toString().encodeToByteArray()
+        val catalog = read(archive(file.name, content))
+        assertEquals(listOf("Nib", "Ink", "Missing"), catalog.choices.map { it.name })
+        val selected = catalog.prepare()
+        assertEquals(1, selected.skipped)
+        assertEquals(1, selected.approximate)
+        assertEquals(StampPreset(2f, 1f, 1f, 1f, 1f, 1f), selected.batch.entries.first().preset)
+        assertEquals("Ink", selected.batch.entries.last().name)
+        assertTrue(home.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun oldTextureParameterMayContainRawOrDoubleEncodedPng() {
+        val pixels = Base64.encode(pattern)
+        val base = KppXml.set(preset(auto), "Texture/Pattern/Enabled", "true")
+        for (encoded in listOf(pixels, Base64.encode(pixels.encodeToByteArray()))) {
+            val xml = KppXml.set(base, "Texture/Pattern/Pattern", encoded)
+            val file = root.resolve("Texture.kpp").apply { writeBytes(kpp(xml)) }
+            val surface = assertNotNull(read(file).prepare().batch.entries.single().preset?.surface)
+            assertTrue(surface.texture)
+            assertTrue(surface.pattern.startsWith("rp_p_"))
+        }
+        assertTrue(home.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun damagedThumbnailContainerOrLateBrokenMaterialsAbortBeforeAnyInstall() {
+        val bytes = kpp(preset(auto))
+        val bad = bytes.copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
+        val other = "paintoppresets/Other.kpp"
+        val file = archive("CRC.zip", mapOf(mainPath to bytes, other to bad))
+        error(FileError.DAMAGED) { read(file) }
+        val broken = archive("Image.zip", mapOf(mainPath to bytes, other to kpp(preset(bitmap)), tipPath to bad))
+        error(FileError.DAMAGED) { read(broken).prepare() }
+        assertEquals("Ink", read(broken).prepare(setOf(0)).batch.entries.single().name)
+    }
+
+    @Test fun looseKppOrItsArchiveAssetsCannotBeReplacedBetweenPickerAndInstall() {
+        val source = root.resolve("Ink.kpp")
+        val bytes = kpp(preset(auto))
+        source.writeBytes(bytes)
+        val catalog = read(source)
+        val time = Files.getLastModifiedTime(source.toPath())
+        source.writeBytes(bytes.copyOf().also { it[it.lastIndex] = 0 })
+        Files.setLastModifiedTime(source.toPath(), time)
+        error(FileError.CHANGED) { catalog.prepare() }
+        val zip = archive("Two.bundle", mapOf(mainPath to kpp(preset(bitmap)), tipPath to primary))
+        val original = read(zip)
+        val modified = Files.getLastModifiedTime(zip.toPath())
+        val replacement = primary.copyOf().also { it[13] = 1 }
+        archive(zip.name, mapOf(mainPath to kpp(preset(bitmap)), tipPath to replacement))
+        Files.setLastModifiedTime(zip.toPath(), modified)
+        error(FileError.CHANGED) { original.prepare() }
+    }
+}

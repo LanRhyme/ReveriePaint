@@ -236,15 +236,19 @@ internal class DesktopBrushAssetStore(
         }
     }
 
-    /** Compute the final names before publishing. A UUID belongs only to the ABR currently being
-     * read, whereas two packs can safely share a PNG with identical content.
-     */
+    /** Resolve resources inside each source pack. Matching pixels can share the final library entry. */
     class PresetImages {
         private val tips = linkedMapOf<String, PendingImage>()
         private val patterns = linkedMapOf<String, PendingImage>()
         private var retained = 0L
 
         fun tip(tip: ImportedTip) = add(false, tip.name, normalizedTip(tip))
+
+        fun pipe(label: String, bytes: ByteArray): String {
+            if (bytes.size > MAX_BRUSH_PIPE_BYTES) fail(FileError.LIMIT)
+            supported(decodeBrushPipe(bytes) != null)
+            return add(false, label, bytes, "gih")
+        }
 
         fun pattern(label: String, image: BufferedImage) = add(true, label, normalize(image))
 

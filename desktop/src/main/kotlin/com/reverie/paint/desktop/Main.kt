@@ -324,7 +324,12 @@ internal fun DesktopDialogs(controller: DesktopController, canvasRedraw: CanvasR
     when (val dialog = controller.modal) {
         null -> Unit
         is Modal.StampBundleReport -> StudioMessage(
-            stringResource(Res.string.stamp_bundle_title), stringResource(Res.string.stamp_bundle_result, dialog.count),
+            stringResource(Res.string.stamp_bundle_title),
+            if (dialog.approximate == 0 && dialog.skipped == 0) {
+                stringResource(Res.string.stamp_bundle_result, dialog.count)
+            } else {
+                stringResource(Res.string.stamp_bundle_conversion, dialog.count, dialog.approximate, dialog.skipped)
+            },
             dismiss,
         )
         is Modal.StampPicker -> StudioBrushPackPicker(

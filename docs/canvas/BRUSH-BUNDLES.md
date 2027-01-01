@@ -57,3 +57,7 @@ ReveriePaint 另用 `META-INF/reverie-brushes.json` 保存逐支资料。版本 
 重新导出时，Android 会核对 KPP 和每个笔尖、纹理的内容。若只是为避免重名换了素材名，导出时会恢复原名，
 手机里的副本不变。修改过的 KPP 和素材按当前状态导出，避免恢复旧参数。若清单超过 4 MiB，
 会先去掉可选的桌面记录再尝试打包。
+
+Windows 和 Linux 便携版也可直接导入 Android 导出的 `.revquill` 和 `.bundle`。没有桌面记录的像素 KPP 会标注为近似转换。
+如果预设引用外部笔尖或纸纹，请将素材一起打包。单独导入 `.kpp` 时只使用文件内嵌的素材。
+可在[桌面版笔刷交换说明](../architecture/DESKTOP.md#在便携版与-android-之间交换笔刷)查看支持的画笔效果和容量限制。

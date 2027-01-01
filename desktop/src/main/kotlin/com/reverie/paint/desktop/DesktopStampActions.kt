@@ -25,7 +25,7 @@ internal fun DesktopController.importStampBundles(title: String, dropped: List<F
     }
     val unsupported = Res.string.stamp_bundle_unsupported
     if (dropped == null) {
-        importAssets(title, listOf(ReverieBrushManifest.EXT), ::read, unsupported) { it() }
+        importAssets(title, portableBrushFormats, ::read, unsupported) { it() }
     } else {
         transferAsset({ read(dropped) }, unsupported) { it() }
     }
@@ -54,7 +54,7 @@ internal fun DesktopController.stageStampImport(
             state.chooseStamp(state.stamps.selectedId)
             modal = when (catalog) {
                 is DesktopAbrCatalog -> Modal.BrushReport(count, count, prepared.skipped, portable = true)
-                is DesktopBundleCatalog -> Modal.StampBundleReport(count)
+                is DesktopBundleCatalog -> Modal.StampBundleReport(count, prepared.approximate, prepared.skipped)
             }
         }
     } catch (failure: FileFailure) {

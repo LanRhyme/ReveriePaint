@@ -9,6 +9,8 @@ import kotlin.io.encoding.Base64
  * settings. Keep the payload in bytes and only decode images if a caller requests them.
  */
 class KppPayload private constructor(private val bytes: ByteArray) {
+    val inflatedBytes: Int get() = bytes.size
+
     class Resource(val folder: String, val name: String, val bytes: ByteArray)
     enum class Issue { UNKNOWN_TYPE, INVALID_DATA }
 

@@ -8,6 +8,8 @@ import java.awt.color.ColorSpace
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.stream.FileImageInputStream
+import javax.imageio.stream.ImageInputStream
+import javax.imageio.stream.MemoryCacheImageInputStream
 
 internal val brushImageExtensions = listOf("png", "jpg", "jpeg", "webp", "bmp", "gif")
 internal val tipImageExtensions = brushImageExtensions + "svg"
@@ -31,14 +33,20 @@ internal fun readBrushRaster(file: File): BufferedImage = when (file.extension.l
 }
 
 private fun readPngOrJpeg(file: File): BufferedImage = FileImageInputStream(file).use { input ->
-    val png = file.extension.equals("png", true)
+    readPngOrJpeg(input, file.extension.equals("png", true))
+}
+
+internal fun readBrushPng(bytes: ByteArray): BufferedImage =
+    MemoryCacheImageInputStream(bytes.inputStream()).use { readPngOrJpeg(it, png = true) }
+
+private fun readPngOrJpeg(input: ImageInputStream, png: Boolean): BufferedImage {
     var orientation = 1
     if (png) {
         input.checkPng(brushSource = true) { orientation = it }
     } else {
         orientation = input.jpegOrientation()
     }
-    withImageReader(input, png, brushSource = true) { reader, w, h ->
+    return withImageReader(input, png, brushSource = true) { reader, w, h ->
         val step = brushSampleSize(w, h)
         val params = reader.defaultReadParam.apply { setSourceSubsampling(step, step, 0, 0) }
         orientImage(reader.read(0, params).brushArgb(), orientation)

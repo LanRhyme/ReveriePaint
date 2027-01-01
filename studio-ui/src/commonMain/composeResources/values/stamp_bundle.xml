@@ -1,8 +1,8 @@
 <resources>
     <string name="stamp_bundle_title">Brush tips</string>
-    <string name="stamp_bundle_import">Import .revquill…</string>
+    <string name="stamp_bundle_import">Import brush presets…</string>
     <string name="stamp_bundle_export">Export .revquill…</string>
-    <string name="stamp_bundle_unsupported">Use a .revquill exported by this desktop version of Custom tips.</string>
+    <string name="stamp_bundle_unsupported">No supported brush tips. Try a desktop .revquill, or include the tips and patterns with a pixel KPP preset.</string>
     <string name="stamp_bundle_result">Added %1$d to Custom brush tips.</string>
     <string name="stamp_bundle_missing">Export failed. A brush tip, paper texture or secondary tip is missing.</string>
     <string name="stamp_bundle_menu">Import, export or manage tips</string>
@@ -16,5 +16,7 @@
     <string name="stamp_bundle_hint">Saves tip settings, textures and secondary tips. Omits shared settings.</string>
     <string name="stamp_bundle_plain">Tip settings</string>
     <string name="stamp_bundle_preset">With preset</string>
-    <string name="stamp_bundle_drop">Import custom tips and their textures from %1$d .revquill files? This adds them to your tip library.</string>
+    <string name="stamp_bundle_drop">Add tips and materials from %1$d files to the library? Pixel presets are approximated.</string>
+    <string name="stamp_bundle_pixel">KPP approximation</string>
+    <string name="stamp_bundle_conversion">Added %1$d tips, including %2$d converted pixel presets. Skipped %3$d. Brush dynamics, textures and animated tips may differ.</string>
 </resources>

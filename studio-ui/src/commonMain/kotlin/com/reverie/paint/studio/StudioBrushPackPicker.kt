@@ -25,7 +25,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.*
 
-enum class StudioBrushPackKind { Sampled, Round, Tip, Preset }
+enum class StudioBrushPackKind { Sampled, Round, Tip, Preset, Pixel }
 
 /** [ordinal] is the one-based position in this pack and can repeat across packs. */
 @Immutable
@@ -210,6 +210,7 @@ private fun StudioBrushPackChoice.tipDescription(): String {
         StudioBrushPackKind.Round -> Res.string.abr_picker_round
         StudioBrushPackKind.Tip -> Res.string.stamp_bundle_plain
         StudioBrushPackKind.Preset -> Res.string.stamp_bundle_preset
+        StudioBrushPackKind.Pixel -> Res.string.stamp_bundle_pixel
     }
     val text = stringResource(label)
     return if (diameter == null) text else stringResource(Res.string.abr_picker_tip, diameter, text)

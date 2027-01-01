@@ -4,108 +4,198 @@ package com.reverie.paint.desktop
 import com.reverie.paint.desktop.DesktopBrushAssetStore.Companion.hash
 import com.reverie.paint.desktop.DesktopBrushAssetStore.Companion.resourceKey
 import com.reverie.paint.desktop.files.*
+import com.reverie.paint.model.BrushBundleArchive
 import com.reverie.paint.model.PortableStampRecord
 import com.reverie.paint.model.ReverieBrushManifest
+import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StudioBrushPackChoice
 import com.reverie.paint.studio.StudioBrushPackKind
 import com.reverie.paint.studio.StudioStamps
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import javax.imageio.stream.MemoryCacheImageInputStream
 import kotlin.math.roundToInt
 import org.json.JSONObject
 
-/** A manifest identifies each preset by its archive path, including when two display names match. */
+internal val portableBrushFormats = listOf(ReverieBrushManifest.EXT, "kpp", "bundle", "zip")
+
+/** Keep names and identities in the picker. No open files, images or parsed XML survive inspection. */
 internal class DesktopBundleCatalog private constructor(
     private val packs: List<Pack>,
     private val assets: DesktopBrushAssets,
     override val capacity: Int,
 ) : DesktopStampCatalog {
-    private class Pack(val version: FileVersion, val digest: String, val entries: List<Entry>)
-    private class Entry(val path: String, val choice: StudioBrushPackChoice)
+    private class Pack(
+        val version: FileVersion, val digest: String?, val checksums: Map<String, Long>,
+        val entries: List<Entry>, val skipped: Int,
+    )
+
+    private class Entry(
+        val path: String, val choice: StudioBrushPackChoice,
+        val kppDigest: String? = null, val pressure: Boolean = true,
+    )
+
     override val choices = packs.flatMap { pack -> pack.entries.map { it.choice } }
 
     override fun prepare(selected: Set<Int>?): PreparedStamps = fileIO(FileError.DAMAGED) {
         checkSelection(selected)
+        val budget = BundleReadBudget()
         val images = DesktopBrushAssetStore.PresetImages()
         val brushes = mutableListOf<StampSource>()
         val versions = mutableListOf<FileVersion>()
         var offset = 0
-        var remaining = DesktopBrushArchive.MAX_FILE
+        var skipped = packs.sumOf { it.skipped }
+        var approximate = 0
         for (pack in packs) {
             val subset = pack.entries.filterIndexed { index, _ -> selected == null || index + offset in selected }
             offset += pack.entries.size
             if (subset.isEmpty()) continue
             pack.version.checkCurrent()
-            DesktopBrushArchive.open(pack.version.path.toFile()) { source ->
-                fun read(path: String): ByteArray {
-                    val bytes = source.bytes(path, remaining)
-                    remaining -= bytes.size
-                    return bytes
+            DesktopBrushArchive.openPresets(pack.version.path.toFile()) { source ->
+                fun read(path: String) = budget.read(source, path)
+                val manifest = source.manifest(::read)
+                if (manifest?.let(::hash) != pack.digest || source.assetChecksums != pack.checksums) {
+                    fail(FileError.CHANGED)
                 }
-                val manifest = read(ReverieBrushManifest.PATH)
-                if (hash(manifest) != pack.digest) fail(FileError.CHANGED)
-                val settings = ReverieBrushManifest.decode(manifest)
+                val settings = manifest?.let(ReverieBrushManifest::decode)
                 val decoder = BundleDecoder(assets, images, ::read)
+                val pixels = DesktopKppImages(source.paths, ::read, images)
                 for (entry in subset) {
-                    val record = stamp(settings, entry.path)
-                    valid(hash(read(entry.path)) == record.presetDigest)
-                    brushes += decoder.decode(record)
+                    val bytes = read(entry.path)
+                    if (entry.kppDigest == null) {
+                        val record = stamp(checkNotNull(settings).getJSONObject(entry.path))
+                        valid(hash(bytes) == record.presetDigest)
+                        brushes += decoder.decode(record).withPressure(entry.pressure)
+                        continue
+                    }
+                    if (hash(bytes) != entry.kppDigest) fail(FileError.CHANGED)
+                    val preset = DesktopKppPreset.read(bytes, budget.kpp) ?: fail(FileError.CHANGED)
+                    try {
+                        brushes += pixels.decode(preset, entry.choice.name).withPressure(entry.pressure)
+                        approximate++
+                    } catch (failure: FileFailure) {
+                        // Missing dependencies and unsupported formats skip just this approximation.
+                        // Broken images, stale files and invalid exact records abort before anything is installed.
+                        if (failure.issue != FileError.FEATURES) throw failure
+                        skipped++
+                    }
                 }
             }
             versions += pack.version
         }
+        supported(brushes.isNotEmpty())
         val batch = StampImport.prepareBrushes(brushes)
         versions.forEach { it.checkCurrent() }
-        PreparedStamps(batch, 0, images)
+        PreparedStamps(batch, skipped, images, approximate)
     }
 
     companion object {
-        private fun stamp(settings: JSONObject, path: String): PortableStampRecord {
-            val entry = settings.getJSONObject(path)
-            val record = entry.optJSONObject("stamp") ?: fail(FileError.FEATURES)
+        private fun stamp(entry: JSONObject): PortableStampRecord {
+            val record = entry.optJSONObject("stamp") ?: fail(FileError.DAMAGED)
             supported(record.opt("version") == PortableStampRecord.VERSION)
-            valid(entry.optJSONObject("controls") != null)
             return PortableStampRecord.decode(record) ?: fail(FileError.DAMAGED)
         }
 
-        /** No KPP, tip, or image data is needed to show the picker. Retain no open ZIP handles. */
         fun inspect(files: List<File>, capacity: Int, assets: DesktopBrushAssets) = fileIO(FileError.DAMAGED) {
             if (capacity !in 1..StudioStamps.MAX_STAMPS || files.size !in 1..StudioStamps.MAX_STAMPS) {
                 fail(FileError.LIMIT)
             }
-            var remaining = DesktopBrushArchive.MAX_FILE
+            val budget = BundleReadBudget()
             val packs = files.map { file ->
-                if (!file.extension.equals(ReverieBrushManifest.EXT, true)) fail(FileError.EXTENSION)
+                if (file.extension.lowercase() !in portableBrushFormats) fail(FileError.EXTENSION)
                 val version = FileVersion.observe(file)
-                valid(Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS))
-                val pack = DesktopBrushArchive.open(file) { source ->
-                    val manifest = source.bytes(ReverieBrushManifest.PATH, remaining)
-                    remaining -= manifest.size
-                    val settings = ReverieBrushManifest.decode(manifest)
-                    val paths = source.paths.filter { it.startsWith("paintoppresets/") }
-                    valid(paths.isNotEmpty() && paths.size == settings.length())
-                    if (paths.size > StudioStamps.MAX_STAMPS) fail(FileError.LIMIT)
-                    val entries = paths.mapIndexed { index, path ->
-                        supported(path.endsWith(".kpp", true) && path.count { it == '/' } == 1)
-                        val record = stamp(settings, path)
-                        val fields = record.tipSettings()
-                        val diameter = fields.preset?.diameter?.roundToInt()
-                        val kind = if (diameter == null) StudioBrushPackKind.Tip else StudioBrushPackKind.Preset
-                        Entry(path, StudioBrushPackChoice(fields.name, file.name, index + 1, diameter, kind))
-                    }
-                    Pack(version, hash(manifest), entries)
+                val pack = DesktopBrushArchive.openPresets(file) { source ->
+                    inspectPack(file, version, source, budget)
                 }
                 version.checkCurrent()
                 pack
             }
+            supported(packs.any { it.entries.isNotEmpty() })
             DesktopBundleCatalog(packs, assets, capacity)
+        }
+
+        private fun inspectPack(
+            file: File, version: FileVersion, source: DesktopBrushArchive.Source, budget: BundleReadBudget,
+        ): Pack {
+            val manifest = source.manifest { budget.read(source, it) }
+            if (file.extension.equals(ReverieBrushManifest.EXT, true)) valid(manifest != null)
+            val settings = manifest?.let(ReverieBrushManifest::decode)
+            val paths = source.paths.filter { path ->
+                (path.endsWith(".kpp", true) || path.endsWith(".myb", true)) &&
+                    ('/' !in path || path.startsWith("paintoppresets/", true))
+            }
+            valid(paths.isNotEmpty() && (settings == null || paths.size == settings.length()))
+            budget.claim(paths.size)
+            val native = settings?.keys()?.asSequence()?.any { settings.getJSONObject(it).has("stamp") } == true
+            // A pure desktop export always has records for every entry. Android may mix exact returns
+            // and edited presets in a single selection, each with its own per-preset credits entry.
+            val credits by lazy {
+                if (BrushBundleArchive.CREDITS_PATH !in source.paths) null else {
+                    val bytes = budget.read(source, BrushBundleArchive.CREDITS_PATH)
+                    JSONObject(bytes.decodeToString()).getJSONObject("presets")
+                }
+            }
+            val entries = paths.mapIndexedNotNull { index, path ->
+                val entry = settings?.getJSONObject(path)
+                if (entry != null) valid(entry.optJSONObject("controls") != null)
+                val pressure = entry?.getJSONObject("controls")?.optBoolean("pressureEnabled", true) ?: true
+                if (entry?.has("stamp") == true) {
+                    supported(path.startsWith("paintoppresets/") && path.endsWith(".kpp", true))
+                    valid(path.count { it == '/' } == 1)
+                    val fields = stamp(entry).tipSettings()
+                    val diameter = fields.preset?.diameter?.roundToInt()
+                    val kind = if (diameter == null && pressure) StudioBrushPackKind.Tip else StudioBrushPackKind.Preset
+                    val choice = StudioBrushPackChoice(fields.name, file.name, index + 1, diameter, kind)
+                    Entry(path, choice, pressure = pressure)
+                } else {
+                    if (native) supported(credits?.has(path) == true)
+                    if (path.endsWith(".myb", true) || entry?.has("desktop") == true) return@mapIndexedNotNull null
+                    val bytes = budget.read(source, path)
+                    val preset = DesktopKppPreset.read(bytes, budget.kpp) ?: return@mapIndexedNotNull null
+                    val name = DesktopKppPreset.displayName(path)
+                    val choice = StudioBrushPackChoice(
+                        name, file.name, index + 1, preset.diameter, StudioBrushPackKind.Pixel,
+                    )
+                    Entry(path, choice, hash(bytes), pressure)
+                }
+            }
+            return Pack(version, manifest?.let(::hash), source.assetChecksums, entries, paths.size - entries.size)
         }
     }
 }
 
+private fun DesktopBrushArchive.Source.manifest(read: (String) -> ByteArray) =
+    ReverieBrushManifest.PATH.takeIf { it in paths }?.let(read)
+
+private class BundleReadBudget {
+    val kpp = KppReadBudget()
+    private var remaining = DesktopBrushArchive.MAX_FILE
+    private var count = 0
+
+    fun claim(entries: Int) {
+        count += entries
+        if (count > 4096) fail(FileError.LIMIT)
+    }
+
+    fun read(source: DesktopBrushArchive.Source, path: String) =
+        source.bytes(path, remaining).also { remaining -= it.size }
+}
+
 private fun PortableStampRecord.tipSettings() = decodeStampSettings(name, settings)
+
+/** Android stores the global pressure switch outside KPP, even for an unedited desktop stamp. */
+private fun StampSource.withPressure(enabled: Boolean): StampSource {
+    if (enabled) return this
+    val p = preset ?: return copy(preset = StampPreset(maxOf(tip.width, tip.height).toFloat(), 1f, 1f, 1f, 1f, 1f))
+    val color = p.variation.color
+    val fixed = p.variation.copy(
+        roundnessMinimum = 1f, scatterPressure = false,
+        color = if (color.pressureMix) color.copy(secondaryMix = 0f, pressureMix = false) else color,
+    )
+    return copy(preset = p.copy(
+        sizeMinimum = 1f, opacityMinimum = 1f, flowMinimum = 1f,
+        variation = fixed, surface = p.surface?.copy(textureMinimum = -1f),
+    ))
+}
 
 /** Decode each referenced image once per package, and stage it for a single library commit. */
 private class BundleDecoder(

@@ -48,6 +48,7 @@ internal data class StampSource(
 /** Commit linked masks, textures and the library together. Only publish after every write succeeded. */
 internal class PreparedStamps(
     val batch: StampImport, val skipped: Int, private val images: DesktopBrushAssetStore.PresetImages,
+    val approximate: Int = 0,
 ) {
     fun commit(
         assets: DesktopBrushAssets, store: DesktopStampStore, existing: List<StudioStamp>,

@@ -1,8 +1,8 @@
 <resources>
     <string name="stamp_bundle_title">ブラシ先端</string>
-    <string name="stamp_bundle_import">.revquill を読み込む…</string>
+    <string name="stamp_bundle_import">ブラシプリセットを読み込む…</string>
     <string name="stamp_bundle_export">.revquill を書き出す…</string>
-    <string name="stamp_bundle_unsupported">このデスクトップ版のカスタムブラシ先端から書き出した .revquill ファイルのみ対応しています。</string>
+    <string name="stamp_bundle_unsupported">対応するブラシ先端がありません。デスクトップ版の .revquill、または必要な先端とテクスチャを含むピクセルブラシの KPP を選択してください。</string>
     <string name="stamp_bundle_result">カスタムブラシ先端を %1$d 個読み込みました。</string>
     <string name="stamp_bundle_missing">ブラシ先端、紙のテクスチャ、または副ブラシ先端が見つからないため、書き出せませんでした。</string>
     <string name="stamp_bundle_menu">ブラシ先端の読み込み、書き出し、管理</string>
@@ -16,5 +16,7 @@
     <string name="stamp_bundle_hint">先端ごとの設定、紙のテクスチャ、副ブラシ先端を保存します。共通のツール設定は含まれません。</string>
     <string name="stamp_bundle_plain">先端設定のみ</string>
     <string name="stamp_bundle_preset">プリセット付き</string>
-    <string name="stamp_bundle_drop">%1$d 個の .revquill ファイルからカスタムブラシ先端と関連素材を現在のライブラリに追加しますか？</string>
+    <string name="stamp_bundle_drop">%1$d 件のファイルからブラシ先端と素材を追加しますか？ピクセルブラシは近い設定に変換されます。</string>
+    <string name="stamp_bundle_pixel">KPP から変換</string>
+    <string name="stamp_bundle_conversion">ブラシ先端を %1$d 個追加しました。うち %2$d 個はピクセルブラシから変換し、%3$d 個はスキップしました。筆圧の変化やテクスチャ、連続ブラシの描画は元の設定と異なる場合があります。</string>
 </resources>

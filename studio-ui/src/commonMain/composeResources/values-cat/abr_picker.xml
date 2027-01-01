@@ -1,6 +1,6 @@
 <resources>
     <string name="abr_picker_title">挑几支 ABR 笔刷喵</string>
-    <string name="stamp_picker_title">挑几支 .revquill 笔尖喵</string>
+    <string name="stamp_picker_title">挑选要叼进来的笔尖</string>
     <string name="abr_picker_status">已选 %1$d · 还能选 %2$d · 共 %3$d 项喵</string>
     <string name="abr_picker_search">嗅嗅名称或笔刷包</string>
     <string name="abr_picker_empty">没嗅到匹配的条目喵</string>

@@ -22,8 +22,8 @@ import kotlin.math.roundToInt
 import org.json.JSONObject
 
 /**
- * Android can load the KPP and its referenced assets. The portable renderer reads only the optional
- * stamp record and never loads external engine code or treats a foreign KPP as a local brush.
+ * Android can load the KPP and its referenced assets. The portable renderer prefers the lossless
+ * stamp record and can approximate pixel presets without loading another brush engine.
  */
 internal class DesktopStampBundle(private val assets: DesktopBrushAssets, private val store: DesktopStampStore) {
     fun write(

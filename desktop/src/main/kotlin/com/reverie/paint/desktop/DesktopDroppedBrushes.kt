@@ -36,7 +36,8 @@ internal fun groupDroppedBrushes(files: List<File>, krita: Boolean): List<BrushD
     files.groupBy { file ->
         when {
             !krita && file.extension.equals("abr", true) -> BrushDropFormat.Abr
-            file.extension.equals(ReverieBrushManifest.EXT, true) && (!krita || file.hasStampRecords()) ->
+            !krita && file.extension.lowercase() in portableBrushFormats -> BrushDropFormat.StampBundle
+            file.extension.equals(ReverieBrushManifest.EXT, true) && file.hasStampRecords() ->
                 BrushDropFormat.StampBundle
             else -> BrushDropFormat.Library
         }

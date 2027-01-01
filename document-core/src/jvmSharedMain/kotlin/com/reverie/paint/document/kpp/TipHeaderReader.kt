@@ -1,7 +1,7 @@
 /*
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-package com.reverie.paint.core.brushstore
+package com.reverie.paint.document.kpp
 
 /**
  * 笔尖文件头解析（纯 Kotlin，无 Android 依赖）：只读位图宽高，供 writeTipAsset 把自包含尺寸

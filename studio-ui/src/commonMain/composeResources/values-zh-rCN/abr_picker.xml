@@ -1,6 +1,6 @@
 <resources>
     <string name="abr_picker_title">选择要导入的 ABR 笔刷</string>
-    <string name="stamp_picker_title">选择要导入的 .revquill 笔尖</string>
+    <string name="stamp_picker_title">选择要导入的笔尖</string>
     <string name="abr_picker_status">已选 %1$d · 还可选 %2$d · 共 %3$d 项</string>
     <string name="abr_picker_search">按名称或笔刷包搜索</string>
     <string name="abr_picker_empty">没有匹配项</string>

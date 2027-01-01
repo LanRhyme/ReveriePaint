@@ -119,6 +119,10 @@ internal fun readGbrImage(file: File): BufferedImage {
     if (file.length() > limit) fail(FileError.LIMIT)
     val bytes = file.inputStream().use { it.readNBytes(limit + 1) }
     if (bytes.size > limit) fail(FileError.LIMIT)
+    return readGbrImage(bytes)
+}
+
+internal fun readGbrImage(bytes: ByteArray): BufferedImage {
     val header = DataInputStream(bytes.inputStream()).readGbrHeader(bytes.size.toLong())
     if (maxOf(header.w, header.h) > IMPORT_PATTERN_EDGE) fail(FileError.LIMIT)
     val tip = decodeBrushTip(bytes, pipe = false, maxEdge = IMPORT_PATTERN_EDGE, grayscaleAsMask = true)
