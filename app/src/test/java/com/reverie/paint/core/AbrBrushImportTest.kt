@@ -105,6 +105,8 @@ class AbrBrushImportTest {
         val round = AbrParser.AbrPresetInfo("Round", isComputed = true)
         val list = listOf(
             parsed.presets[0].copy(tipUuid = "missing"),
+            parsed.presets[0].copy(name = "NoId", tipUuid = null),
+            parsed.presets[0].copy(name = "BlankId", tipUuid = " "),
             parsed.presets[1].copy(name = "First"),
             round.copy(name = "Blocked"),
             round.copy(name = "NoMask", dualBrush = AbrParser.AbrDualBrushInfo(tipUuid = "missing")),
@@ -120,6 +122,26 @@ class AbrBrushImportTest {
         assertTrue(batch.install(parsed.copy(presets = listOf(list.first())), dir, policy).isEmpty())
         open()
         assertEquals(installed.toSet(), BrushIdentity.all().toSet())
+    }
+
+    @Test
+    fun `conflicting sample ids cannot select the last shape for either brush`() = runBlocking {
+        val batch = AbrBrushImport("Conflict.abr", null, store)
+        val pixels = byteArrayOf(7, 99)
+        val tip = AbrParser.AbrDecodedTip("conflict", 1, 2, 1, data = pixels, sha256 = AbrParser.computeSha256(pixels))
+        val same = tip.copy(uuid = "same", index = 2)
+        val alternate = tip.copy(width = 1, height = 2, index = 3)
+        val tips = listOf(tip, same, alternate, same.copy(index = 4), tip.copy(index = 5))
+        tips.forEach(batch::registerTip)
+        val good = AbrParser.AbrPresetInfo("Good", tipUuid = same.uuid)
+        val presets = listOf(
+            good.copy(name = "Wrong", tipUuid = tip.uuid),
+            good.copy(name = "Mask", dualBrush = AbrParser.AbrDualBrushInfo(tipUuid = tip.uuid)),
+            good,
+        )
+        val result = batch.install(AbrParser.AbrParseResult(6, 2, tips, presets), dir, policy)
+        assertEquals(listOf("Good"), result.map { it.name })
+        assertTrue(tipFile(result.single()).orEmpty().isNotEmpty())
     }
 
     @Test

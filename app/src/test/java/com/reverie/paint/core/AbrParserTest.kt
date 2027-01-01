@@ -18,6 +18,22 @@ import java.nio.ByteOrder
 class AbrParserTest {
 
     @Test
+    fun `a missing sampled mask id never creates a round mask`() {
+        fun preset(kind: String): AbrParser.AbrPresetInfo {
+            val mask = ActionDescriptorValue.Descriptor("", kind, emptyMap())
+            val item = ActionDescriptorValue.Descriptor("", "brushPreset", mapOf(
+                "Brsh" to ActionDescriptorValue.Descriptor("", "computedBrush", emptyMap()),
+                "useDualBrush" to ActionDescriptorValue.BoolVal(true),
+                "dualBrush" to ActionDescriptorValue.Descriptor("", "dualBrush", mapOf("Brsh" to mask)),
+            ))
+            val root = AbrParser.ActionDescriptorNode("", "test", mapOf("Brsh" to item))
+            return AbrParser.extractPresetsFromDescriptor(root, emptyList(), "Test").single()
+        }
+        assertEquals(null, preset("sampledBrush").dualBrush)
+        assertNotNull(preset("computedBrush").dualBrush)
+    }
+
+    @Test
     fun `decodePackBitsScanlines decodes literal and repeated runs correctly`() {
         // Test 2 scanlines of width 4:
         // Line 0: literal 2 bytes [10, 20] (n=1) + repeat 2 bytes [30] (n=-1, val=30) -> [10, 20, 30, 30]

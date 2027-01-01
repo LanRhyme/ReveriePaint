@@ -23,6 +23,7 @@ internal class AbrBrushImport(
     private val suffix = pack.fileLabel(32) + ".abr"
     private val prefix = pack.replace(Regex("""[^\w\u4e00-\u9fa5]"""), "_").take(32)
     private val tips = mutableMapOf<String, String>()
+    private val ambiguousTips = mutableSetOf<String>()
     private val patterns = mutableMapOf<String, ResourceStore.Ref>()
 
     // The digest covers density samples only. The same byte stream can describe different shapes.
@@ -30,11 +31,23 @@ internal class AbrBrushImport(
     private val shapes = mutableMapOf<Shape, String>()
 
     fun registerTip(tip: AbrParser.AbrDecodedTip) {
-        val key = tip.sha256.takeIf { it.isNotBlank() }?.let { Shape(tip.width, tip.height, it) }
-        val file = key?.let(shapes::get) ?: store.register(
-            AbrParser.encodeTipPng(tip), ResourceStore.Kind.TIP, "${prefix}_tip_${tip.index}.png",
-        ).file.also { if (key != null) shapes[key] = it }
-        tips[tip.uuid] = file
+        val id = tip.uuid
+        if (id.isBlank() || id in ambiguousTips) return
+        val key = Shape(tip.width, tip.height, tip.sha256.ifBlank { AbrParser.computeSha256(tip.data) })
+        val previous = tips[id]
+        if (previous != null) {
+            // Once an id has described two shapes, later repeats cannot disambiguate either brush.
+            if (previous != shapes[key]) {
+                tips.remove(id)
+                ambiguousTips.add(id)
+            }
+            return
+        }
+        tips[id] = shapes.getOrPut(key) {
+            store.register(
+                AbrParser.encodeTipPng(tip), ResourceStore.Kind.TIP, "${prefix}_tip_${tip.index}.png",
+            ).file
+        }
     }
 
     fun registerPattern(pattern: AbrParser.AbrPatternResource) {
@@ -59,7 +72,7 @@ internal class AbrBrushImport(
             val tip = AbrParser.matchTipForPreset(preset, byUuid, byIndex, parsed.tips)
             val uuid = preset.tipUuid.takeUnless { preset.isComputed }
             val dual = preset.dualBrush?.tipUuid
-            val missing = uuid != null && (tip?.uuid != uuid || uuid !in tips)
+            val missing = !preset.isComputed && (uuid.isNullOrBlank() || tip?.uuid != uuid || uuid !in tips)
             if (missing || dual != null && dual !in tips) {
                 BrushDiagnostics.log("import_skipped", "name" to preset.name, "reason" to "missing ABR tip")
             } else {

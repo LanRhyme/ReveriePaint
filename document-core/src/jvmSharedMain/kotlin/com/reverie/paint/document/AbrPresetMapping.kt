@@ -266,8 +266,8 @@ class AbrPresetMapping(
                     ).takeIf {
                         // An absent optional sample must never select an unrelated numbered tip or
                         // enable the automatic circle. Only an explicit computed brush needs no UUID.
-                        !strict || if (dTipUuid == null) dualTipDesc?.classId == "computedBrush"
-                        else dTipUuid.isNotBlank() && dTipUuid in tipIndices
+                        if (dTipUuid == null) dualTipDesc?.classId == "computedBrush"
+                        else !strict || dTipUuid.isNotBlank() && dTipUuid in tipIndices
                     }
                 } else null
             } else null
