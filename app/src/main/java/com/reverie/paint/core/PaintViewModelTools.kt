@@ -484,28 +484,16 @@ internal fun PaintViewModel.touchEnd(
         tailLastP = StrokeTailMath.tailPressure(tailStartP, tailEndPressure, 1f)
     }
 
-    // Brush Taper (stroke tail taper finish)
+    // Brush Taper: 只在真实终点收细，不再沿最后 MOVE 方向外推超出落点
     if (taperRuns) {
-        val norm = Math.hypot(lastStrokeDeltaX.toDouble(), lastStrokeDeltaY.toDouble()).toFloat()
-        if (norm > 0.5f) {
-            val nx = lastStrokeDeltaX / norm
-            val ny = lastStrokeDeltaY / norm
-            val taperSteps = tailPlan.taperSteps
-            val taperLen = (brushSize * brushTaper * 0.75).toFloat()
-            val stepLen = taperLen / taperSteps
-            var tx = tailLastX
-            var ty = tailLastY
-            var tp = tailLastP
-            for (i in 1..taperSteps) {
-                tx += nx * stepLen
-                ty += ny * stepLen
-                tp = StrokeTailMath.taperPressure(tp, i, taperSteps)
-                queueStrokeMove(
-                    tx, ty, tp,
-                    lastInputEventTimeMs + (tailPlan.catchUpSteps + i) * StrokeTailMath.TAIL_STEP_DT_MS,
-                    tailTiltX, tailTiltY,
-                )
-            }
+        val taperSteps = tailPlan.taperSteps
+        if (taperSteps > 0) {
+            val tp = StrokeTailMath.taperPressure(tailLastP, taperSteps, taperSteps)
+            queueStrokeMove(
+                tailLastX, tailLastY, tp,
+                lastInputEventTimeMs + (tailPlan.catchUpSteps + 1) * StrokeTailMath.TAIL_STEP_DT_MS,
+                tailTiltX, tailTiltY,
+            )
         }
     }
 
