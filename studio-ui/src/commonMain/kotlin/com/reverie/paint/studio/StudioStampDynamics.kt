@@ -175,13 +175,20 @@ private fun StampPressureSettings(state: StudioState, stamp: StudioStamp, preset
         channel(StampChannel.Ratio, Res.string.stamps_roundness)
         channel(StampChannel.Opacity, Res.string.brush_param_opacity)
         channel(StampChannel.Flow, Res.string.brush_param_flow)
-        if (curves) channel(StampChannel.Scatter, Res.string.brush_param_scatter)
+        if (preset.sketch != null) {
+            channel(StampChannel.LineWidth, Res.string.stamps_sketch_width)
+            channel(StampChannel.Density, Res.string.stamps_sketch_probability)
+            channel(StampChannel.OffsetScale, Res.string.stamps_sketch_offset)
+        } else if (curves) channel(StampChannel.Scatter, Res.string.brush_param_scatter)
     }
 }
 
 /** A pending number editor must still target the same brush, even if an eraser shortcut kept its tip selected. */
 internal fun StudioState.editStampColor(id: String, change: StampColor.() -> StampColor): Boolean {
-    if (brushEditorTool != StudioTool.Brush || activePreset != null || stamps.current?.preset?.tangent != null) {
+    val current = stamps.current?.preset ?: return false
+    if (brushEditorTool != StudioTool.Brush || activePreset != null ||
+        current.tangent != null || current.sketch != null
+    ) {
         return false
     }
     return stamps.editPreset(id) { preset ->
@@ -193,6 +200,10 @@ internal fun StudioState.editStampColor(id: String, change: StampColor.() -> Sta
 @Composable
 internal fun StampColorDynamics(state: StudioState, stamp: StudioStamp) {
     val preset = stamp.preset ?: return
+    if (preset.sketch != null) {
+        StampSketchSettings(state, stamp, StudioTab.COLOR)
+        return
+    }
     if (preset.tangent != null) {
         StampTangentSettings(state, stamp.id, preset.tangent)
         return

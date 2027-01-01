@@ -484,10 +484,10 @@ bool readStampMotion(JNIEnv *env, jfloatArray values, jsize offset, jsize size, 
 bool readStampCurves(JNIEnv *env, jfloatArray values, jsize length, DesktopRaster::StampPressure &out)
 {
     using Curves = DesktopRaster::StampCurves;
-    constexpr jsize base = 19, wetFields = 7, normalFields = 6, count = Curves::Steps + 1;
+    constexpr jsize base = 19, wetFields = 7, normalFields = 6, sketchFields = 14, count = Curves::Steps + 1;
     constexpr jsize axisFields = 2;
     constexpr jsize motionSize = count + MotionFields;
-    constexpr jsize maxLength = base + wetFields + (Curves::Count - 3) * (count + axisFields) +
+    constexpr jsize maxLength = base + sketchFields + (Curves::Count - 4) * (count + axisFields) +
                                 MotionLimit * motionSize;
     if (length < base || length > maxLength) return false;
     jfloat mask;
@@ -497,12 +497,15 @@ bool readStampCurves(JNIEnv *env, jfloatArray values, jsize length, DesktopRaste
     const bool wet = active[Curves::SmudgeSettings];
     const bool moving = active[Curves::MotionSettings];
     const bool normal = active[Curves::TangentSettings];
-    if (normal && wet) return false;
+    const bool sketch = active[Curves::SketchSettings];
+    if (int(normal) + int(wet) + int(sketch) > 1) return false;
+    if (!sketch && (active >> Curves::LineWidth).any()) return false;
     active.reset(Curves::SmudgeSettings);
     active.reset(Curves::MotionSettings);
     active.reset(Curves::TangentSettings);
-    const jsize header = base + (wet ? wetFields : normal ? normalFields : 0);
-    const auto axes = (active >> Curves::TiltSize).count();
+    active.reset(Curves::SketchSettings);
+    const jsize header = base + (wet ? wetFields : normal ? normalFields : sketch ? sketchFields : 0);
+    const auto axes = (active >> Curves::TiltSize).count() - (active >> Curves::MotionSettings).count();
     const jsize tail = length - header - count * jsize(active.count()) - axisFields * jsize(axes);
     if (tail < 0 || tail % motionSize || (tail != 0) != moving || tail > MotionLimit * motionSize ||
         (active[Curves::Scatter] && !out.scatterPressure)) return false;
@@ -526,6 +529,16 @@ bool readStampCurves(JNIEnv *env, jfloatArray values, jsize length, DesktopRaste
         out.tangent = {StampTangent::Direction(int(v[0])), int(v[1]), int(v[2]), int(v[3]), v[4], v[5]};
         if (!out.tangent.valid()) return false;
     }
+    if (sketch) {
+        if (out.color.active()) return false;
+        jfloat v[sketchFields];
+        env->GetFloatArrayRegion(values, base, sketchFields, v);
+        if (env->ExceptionCheck() || !(v[0] >= 1 && v[0] <= 100) || int(v[0]) != v[0]) return false;
+        for (int i = 3; i <= 10; ++i) if (v[i] != 0 && v[i] != 1) return false;
+        out.sketch = {true, int(v[0]), v[1], v[2], v[3] != 0, v[4] != 0, v[5] != 0, v[6] != 0, v[7] != 0,
+                      v[8] != 0, v[9] != 0, v[10] != 0, v[11], v[12], v[13]};
+        if (!out.sketch.valid()) return false;
+    }
     if (!active.any() && !moving) return true;
     return edit([&] {
         auto curves = std::make_shared<Curves>();
@@ -533,7 +546,7 @@ bool readStampCurves(JNIEnv *env, jfloatArray values, jsize length, DesktopRaste
         jsize offset = header;
         for (size_t i = 0; i < Curves::Count; ++i) {
             if (!active[i]) continue;
-            if (i >= Curves::TiltSize) {
+            if (i >= Curves::TiltSize && i < Curves::MotionSettings) {
                 jfloat axis[axisFields];
                 env->GetFloatArrayRegion(values, offset, axisFields, axis);
                 if (env->ExceptionCheck() || !(axis[0] >= 0 && axis[0] <= Curves::Barrel) ||

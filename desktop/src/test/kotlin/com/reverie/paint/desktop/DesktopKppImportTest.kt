@@ -100,7 +100,7 @@ class DesktopKppImportTest {
     @Test fun allPressureCurvesTravelInKppAsWellAsExactSettingsAndCanBeDisabledGlobally() {
         val variation = StampVariation(sizeJitter = .25f, scatterCount = 1)
         var params = StampPreset(32f, 1f, 1f, 1f, 1f, 1f, variation, RasterSurface())
-        for (channel in StampChannel.entries) {
+        for (channel in StampChannel.entries.filterNot { it.sketchOnly || it.smudgeOnly }) {
             val points = listOf(
                 CurvePoint(.01f, 1f), CurvePoint(.243523f, .5f), CurvePoint(.8f, channel.ordinal * .125f),
             )
@@ -138,6 +138,60 @@ class DesktopKppImportTest {
         assertEquals(variation, stored.forStroke().variation)
         assertTrue(stored.forStroke().curves.isEmpty())
         assertEquals(selected.preset, stored.copy(input = DefaultStampInput).forStroke())
+    }
+
+    @Test fun sketchCurvesAndGeometrySurviveRestartExactRecordsAndKppOnlyExport() {
+        var xml = preset(auto, "sketch")
+        xml = KppSensors.writeStrength(xml, "Scatter", .85, true)
+        xml = KppXml.set(xml, "ScatterUseCurve", "true")
+        xml = KppSensors.writeSensor(xml, "Scatter", KppSensors.single("pressure", "0,1;0.4,0.25;1,0;"))
+        for ((key, value) in mapOf(
+            "lineWidth" to "7", "offset" to "135", "probability" to ".42", "magnetify" to "0",
+            "simpleMode" to "1", "randomRGB" to "true", "randomOpacity" to "true", "antiAliasing" to "true",
+            "distanceDensity" to "false", "distanceOpacity" to "true", "makeConnection" to "false",
+        )) xml = KppXml.set(xml, "Sketch/$key", value)
+        val channels = StampChannel.entries.filter { it.sketchOnly }
+        for (channel in channels) {
+            val key = channel.kppKey
+            xml = KppSensors.writeStrength(xml, key, .75, true)
+            xml = KppXml.set(xml, "${key}UseCurve", "true")
+            xml = KppSensors.writeSensor(xml, key, KppSensors.single("pressure", "0,1;0.4,0.25;1,0;"))
+        }
+        val state = StudioState()
+        val file = archive("Lines.zip", mapOf(mainPath to kpp(xml)))
+        read(file).prepare().commit(assets, store, emptyList())(state)
+        val tip = state.stamps.items.single()
+        val sketch = StampSketch(7, .42f, 1.35f, true, false, false, true, true, true, false, true, .75f, .75f, .75f)
+        assertEquals(sketch, tip.preset?.sketch)
+        assertEquals(0f, tip.scatter)
+        assertEquals(null, tip.preset?.curves?.get(StampChannel.Scatter))
+        val curves = channels.associateWith { tip.preset?.curves?.get(it) }
+        for (curve in curves.values) assertEquals(CurvePoint(.4f, .25f), assertNotNull(curve).points[1])
+        val reopened = StudioStamps()
+        val disk = DesktopStampStore(home).also { it.restore(reopened) }
+        assertEquals(tip.tipSettings(), reopened.items.single().tipSettings())
+        val exact = root.resolve("Sketch.revquill")
+        DesktopStampBundle(DesktopBrushAssets(home), disk).write(exact, "Sketch", reopened.items)
+        assertEquals(tip.tipSettings(), read(exact).prepare().batch.entries.single().tipSettings())
+        val contents = DesktopBrushArchive.read(exact).toMutableMap()
+        val manifest = ReverieBrushManifest.decode(contents.remove(ReverieBrushManifest.PATH)!!)
+        val record = manifest.getJSONObject(mainPath).getJSONObject("stamp")
+        assertEquals(9, record.getInt("version"))
+        assertTrue(record.getString("settings").startsWith(PortableStampRecord.SKETCH_PREFIX))
+        val fallback = read(archive("Converted.bundle", contents)).prepare().batch.entries.single()
+        assertEquals(sketch, fallback.preset?.sketch)
+        assertEquals(curves, channels.associateWith { fallback.preset?.curves?.get(it) })
+    }
+
+    @Test fun sketchRejectsDamagedControlsWhilePixelBrushesIgnoreStaleSketchKeys() {
+        val xml = preset(auto, "sketchbrush")
+        assertEquals(StampSketch(), readKppSketch(xml))
+        for ((key, value) in listOf(
+            "offset" to "-1", "offset" to "201", "lineWidth" to "0", "lineWidth" to "2.5",
+            "randomRGB" to "2", "probability" to "NaN", "simpleMode" to "off",
+        )) error(FileError.DAMAGED) { readKppSketch(KppXml.set(xml, "Sketch/$key", value)) }
+        val file = archive("Dry.zip", mapOf(mainPath to kpp(KppXml.set(preset(auto), "Sketch/lineWidth", "0"))))
+        assertNull(read(file).prepare().batch.entries.single().preset?.sketch)
     }
 
     @Test fun tangentChannelsSurviveRestartAndTheKppRemainsUsableWithoutDesktopMetadata() {

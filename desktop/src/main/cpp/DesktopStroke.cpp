@@ -181,7 +181,8 @@ void DesktopRaster::traceAll(Point a, Point b)
     for (int i = 0; i < m_copyCount; ++i) trace(a, b, &m_copies[i]);
 }
 
-void DesktopRaster::trace(Point a, Point b, const StrokeCopy *copy)
+template<class Paint>
+void DesktopRaster::traceCapsule(Point a, Point b, const StrokeCopy *copy, float radius, int saturated, const Paint &paint)
 {
     if (copy) {
         a = copy->map(a);
@@ -189,7 +190,7 @@ void DesktopRaster::trace(Point a, Point b, const StrokeCopy *copy)
     }
     // Rasterize a continuous capsule. Restrict each scan line to a projected pointer interval
     // to avoid a full-image loop on a diagonal move between sparse input events.
-    const float pad = m_radius + .5f;
+    const float pad = radius + .5f;
     const float dx = b.x - a.x;
     const float dy = b.y - a.y;
     // Stretch the diagonal normal of the calligraphy nib by 3 in tip space.
@@ -204,11 +205,7 @@ void DesktopRaster::trace(Point a, Point b, const StrokeCopy *copy)
     // Other shapes and secondary stamp masks can also write coverage outside this trace.
     // Keep their existing rectangular path, as well as exact damage for short pointer moves.
     const bool tiled = (m_brush == Line || !isShape(m_brush)) && !(m_surface && !m_surface->mask.empty());
-    const bool diagonal = tiled && sparseTrace(std::abs(dx) + 2 * pad, std::abs(dy) + 2 * pad, m_radius);
-    // A preceding branch can already have reached this segment's maximum
-    // coverage. Keep normal (non-symmetric) strokes on their existing path.
-    const bool bounded = m_copyCount && !(m_surface && m_surface->pressureTexture());
-    const int saturated = bounded ? int(std::ceil(std::sqrt(std::max(a.pressure, b.pressure)) * 255)) : 256;
+    const bool diagonal = tiled && sparseTrace(std::abs(dx) + 2 * pad, std::abs(dy) + 2 * pad, radius);
     const auto rect = editBounds();
     const int top = std::max(rect.y, int(std::floor(std::min(a.y, b.y) - pad)));
     const int bottom = std::min(rect.y + rect.h, int(std::ceil(std::max(a.y, b.y) + pad)));
@@ -236,7 +233,7 @@ void DesktopRaster::trace(Point a, Point b, const StrokeCopy *copy)
             const float oy = py - t * dy;
             const float pressure = std::clamp(a.pressure + t * (b.pressure - a.pressure), 0.f, 1.f);
             const float normal = ox * nx + oy * ny;
-            cover(x, y, std::sqrt(ox * ox + oy * oy + skew * normal * normal), pressure, copy);
+            paint(x, y, std::sqrt(ox * ox + oy * oy + skew * normal * normal), pressure);
         }
     }
     if (left >= right) return;
@@ -247,6 +244,48 @@ void DesktopRaster::trace(Point a, Point b, const StrokeCopy *copy)
         m_traceDamage.bounds = dirtyRectUnited(m_traceDamage.bounds, damage);
     } else {
         maskBounds(damage);
+    }
+}
+
+void DesktopRaster::trace(Point a, Point b, const StrokeCopy *copy)
+{
+    // A preceding branch can already have reached this segment's maximum
+    // coverage. Keep normal (non-symmetric) strokes on their existing path.
+    const bool bounded = m_copyCount && !(m_surface && m_surface->pressureTexture());
+    const int saturated = bounded ? int(std::ceil(std::sqrt(std::max(a.pressure, b.pressure)) * 255)) : 256;
+    traceCapsule(a, b, copy, m_radius, saturated, [&](int x, int y, float distance, float pressure) {
+        cover(x, y, distance, pressure, copy);
+    });
+}
+
+void DesktopRaster::sketchLine(Point a, Point b, float width, float opacity, DabFlow flow, Pixel color)
+{
+    const bool smooth = m_stamp->response.sketch.antialias;
+    const bool textured = m_surface && m_surface->pressureTexture();
+    const float radius = std::max(width, 1.f) * .5f;
+    if (!smooth && width <= 1) {
+        // A one-pixel hard pencil centered between two rows must land on just one of them.
+        a.x = std::floor(a.x) + .5f;
+        a.y = std::floor(a.y) + .5f;
+        b.x = std::floor(b.x) + .5f;
+        b.y = std::floor(b.y) + .5f;
+    }
+    const auto rgb = StampColorField::Sample::rgb(color);
+    const auto paint = [&](int x, int y, float distance, float) {
+        const float fraction = smooth ? std::clamp(radius + .5f - distance, 0.f, 1.f) : float(distance <= radius);
+        auto alpha = uint8_t(fraction * opacity * (flow.amount < 1 ? 255 : flow.limit) + .5f);
+        if (!alpha) return;
+        if (textured) alpha = pressureTextureAlpha(alpha, x, y, b.pressure, flow);
+        if (!alpha) return;
+        const int at = y * m_current.width + x;
+        auto &pixel = m_coverage[at];
+        const auto value = flow.amount < 1 ? flow.accumulate(pixel, alpha) : alpha;
+        if (value < pixel || !value) return;
+        pixel = value;
+        if (m_stamp->colors.active()) m_stamp->colors.put(at, rgb);
+    };
+    for (int i = 0; i <= m_copyCount; ++i) {
+        traceCapsule(a, b, i ? &m_copies[i - 1] : nullptr, radius, 256, paint);
     }
 }
 
@@ -474,7 +513,8 @@ bool DesktopRaster::moveStroke(const float *samples, int count, const int *times
         const Point next{p[0], p[1], p[2], PenTilt::at(tilts, i)};
         if (m_brush == StampBrush) {
             if (m_stamp->response.usesMotion()) m_stamp->motion.advance(next.x, next.y, times ? times[i] : -1);
-            moveDabs(m_stamp.get(), m_coverage, next);
+            if (m_stamp->response.sketch.enabled) sketchPoint(next);
+            else moveDabs(m_stamp.get(), m_coverage, next);
         } else if (m_brushFlow < 1) moveDabs(nullptr, m_coverage, next);
         else traceAll(m_last, next);
         if (m_surface && !m_surface->mask.empty()) moveDabs(m_maskTip.get(), m_maskCoverage, next);

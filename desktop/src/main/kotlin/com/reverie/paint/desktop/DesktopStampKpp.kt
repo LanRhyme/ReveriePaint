@@ -71,6 +71,7 @@ internal fun stampKpp(
 private class StampKppXml(private val stamp: StudioStamp) {
     private val name = stamp.name
     private val engine = when {
+        stamp.preset?.sketch != null -> PaintOpIds.SKETCH
         stamp.preset?.tangent != null -> PaintOpIds.TANGENT_NORMAL
         stamp.preset?.smudge != null -> PaintOpIds.COLOR_SMUDGE
         else -> PaintOpIds.PAINTBRUSH
@@ -95,6 +96,16 @@ private class StampKppXml(private val stamp: StudioStamp) {
         val spacing = (stamp.spacing / count).coerceAtLeast(.01f)
         set("paintop", engine)
         preset?.tangent?.writeKpp(::set)
+        preset?.sketch?.let { sketch ->
+            sketch.writeKpp(::set)
+            fun strength(channel: StampChannel, value: Float) {
+                val sensor = pressureCurve(channel)?.let { KppSensors.single("pressure", it) }
+                option(channel.kppKey, value, sensor, sensor != null || value != 1f)
+            }
+            strength(StampChannel.LineWidth, sketch.widthScale)
+            strength(StampChannel.Density, sketch.densityScale)
+            strength(StampChannel.OffsetScale, sketch.offsetScale)
+        }
         preset?.smudge?.let(::smudge)
         if (preset?.usesComposite == true) {
             set("CompositeOp", preset.composite.id)

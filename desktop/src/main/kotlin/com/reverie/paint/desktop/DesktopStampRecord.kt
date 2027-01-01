@@ -13,6 +13,7 @@ import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampMotionCurve
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
+import com.reverie.paint.studio.StampSketch
 import com.reverie.paint.studio.StampSmudge
 import com.reverie.paint.studio.StampTangent
 import com.reverie.paint.studio.StampVariation
@@ -25,6 +26,7 @@ import org.json.JSONObject
 /** Select the oldest standalone settings format that can reproduce this preset. */
 internal val StampPreset?.settingsVersion: Int get() = when {
     this == null -> DesktopStampRecord.RPT6
+    sketch != null -> DesktopStampRecord.RPT15
     tangent != null -> DesktopStampRecord.RPT14
     motion.isNotEmpty() -> DesktopStampRecord.RPT13
     tilt.isNotEmpty() -> DesktopStampRecord.RPT12
@@ -51,7 +53,8 @@ internal object DesktopStampRecord {
     const val RPT12 = 0x5250540c // Tilt sensor IDs, strength and knots, independently of pressure.
     const val RPT13 = 0x5250540d // Per-property speed, fade, distance, time and per-stroke random curves.
     const val RPT14 = 0x5250540e // Tangent normal source, channel mapping and tilt response.
-    const val LATEST = RPT14
+    const val RPT15 = 0x5250540f // Sketch neighborhood, connections and line controls.
+    const val LATEST = RPT15
 
     fun readPipe(stream: DataInputStream, version: Int): String? {
         if (version < RPT7) return null
@@ -89,6 +92,7 @@ internal object DesktopStampRecord {
             if (version >= RPT12) stream.curves(StampAxisChannel.entries) else emptyMap(),
             if (version >= RPT13) stream.motion() else emptyList(),
             if (version >= RPT14 && stream.flag()) stream.tangent() else null,
+            if (version >= RPT15 && stream.flag()) stream.sketch() else null,
         ) else null
         return DesktopTipSettings(name, spacing, angle, scatter, bothAxes, preset)
     }
@@ -123,8 +127,34 @@ internal object DesktopStampRecord {
                 if (version >= RPT12) data.curves(StampAxisChannel.entries, it.tilt) else check(it.tilt.isEmpty())
                 if (version >= RPT13) data.motion(it.motion) else check(it.motion.isEmpty())
                 if (version >= RPT14) data.tangent(it.tangent) else check(it.tangent == null)
+                if (version >= RPT15) data.sketch(it.sketch) else check(it.sketch == null)
             }
         }
+    }
+
+    private fun DataInputStream.sketch() = StampSketch(
+        readUnsignedByte(), readFloat(), readFloat(), flag(), flag(), flag(), flag(), flag(), flag(), flag(), flag(),
+        readFloat(), readFloat(), readFloat(),
+    ).also { if (!it.valid) throw IOException("Invalid sketch settings") }
+
+    private fun DataOutputStream.sketch(value: StampSketch?) {
+        writeBoolean(value != null)
+        if (value == null) return
+        check(value.valid)
+        writeByte(value.lineWidth)
+        writeFloat(value.probability)
+        writeFloat(value.offset)
+        writeBoolean(value.simpleMode)
+        writeBoolean(value.makeConnection)
+        writeBoolean(value.magnetify)
+        writeBoolean(value.randomRGB)
+        writeBoolean(value.randomOpacity)
+        writeBoolean(value.distanceOpacity)
+        writeBoolean(value.distanceDensity)
+        writeBoolean(value.antiAliasing)
+        writeFloat(value.widthScale)
+        writeFloat(value.densityScale)
+        writeFloat(value.offsetScale)
     }
 
     private fun DataInputStream.tangent(): StampTangent {

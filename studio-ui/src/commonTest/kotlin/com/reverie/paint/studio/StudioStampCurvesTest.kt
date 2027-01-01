@@ -30,6 +30,21 @@ class StudioStampCurvesTest {
         )) assertFalse(wet.copy(smudge = bad).valid)
     }
 
+    @Test fun sketchCurvesChangeOnlyTheirOwnPropertiesAndFollowThePressureSwitch() {
+        val brush = base.copy(sketch = StampSketch())
+        for (channel in StampChannel.entries.filter { it.sketchOnly }) {
+            val edited = brush.withPressureMinimum(channel, .35f)
+            assertEquals(.35f, edited.pressureMinimum(channel))
+            assertEquals(.35f, edited.pressureOption(channel).points.first().y)
+            assertTrue(edited.valid)
+            assertFalse(edited.copy(sketch = null).valid)
+            assertEquals(base, base.withPressureMinimum(channel, .35f))
+            val disabled = edited.copy(input = edited.input.copy(pressureEnabled = false))
+            assertTrue(disabled.forStroke().curves.isEmpty())
+            assertEquals(edited.sketch, disabled.forStroke().sketch)
+        }
+    }
+
     @Test fun straightSlopesNeedNoExtraSettingsAndRemainEditable() {
         for (channel in StampChannel.entries) {
             val simple = base.pressureOption(channel)

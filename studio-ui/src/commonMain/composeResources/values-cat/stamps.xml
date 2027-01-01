@@ -51,4 +51,15 @@
     <string name="abr_stamp_result">自定义笔尖添了 %1$d 支画笔，跳过 %2$d 支喵。能读取的纹理和副笔尖已导入。压感、倾斜响应和混合效果可能和原笔刷有点不一样喵</string>
     <string name="abr_brush_result">导入 %1$d 支画笔，其中 %2$d 支为近似效果，跳过 %3$d 支喵。纹理、双笔尖和部分动态效果可能有差异。</string>
     <string name="abr_unavailable">请选含采样笔尖或圆笔的完整 ABR 文件喵，暂不支持涂抹和混合器画笔。</string>
+    <string name="stamps_sketch_hint">笔刷大小管连多远，线宽管线条粗细喵</string>
+    <string name="stamps_sketch_width">线宽</string>
+    <string name="stamps_sketch_probability">连线概率</string>
+    <string name="stamps_sketch_offset">连线偏移</string>
+    <string name="stamps_sketch_circle">按圆形范围连线，忽略笔尖蒙版喵</string>
+    <string name="stamps_sketch_base">画出主笔迹喵</string>
+    <string name="stamps_sketch_magnet">朝走过的点连线喵</string>
+    <string name="stamps_sketch_distance_density">离得越远连线越少喵</string>
+    <string name="stamps_sketch_distance_opacity">让远处的连线淡一些喵</string>
+    <string name="stamps_sketch_random_color">每条线随机调整 RGB 喵</string>
+    <string name="stamps_sketch_random_opacity">每条线随机调整不透明度喵</string>
 </resources>

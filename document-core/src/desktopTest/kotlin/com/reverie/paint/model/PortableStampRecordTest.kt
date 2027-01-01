@@ -128,6 +128,17 @@ class PortableStampRecordTest {
         assertNull(PortableStampRecord.decode(normal.toJson().put("settings", "RPT13.$body")))
     }
 
+    @Test fun sketchHeaderCannotBeConfusedWithANormalOrDryBrush() {
+        val source = assertNotNull(PortableStampRecord.decode(entry()))
+        val body = Base64.encode(ByteArray(19_000).also { it[13] = 1 })
+        val sketch = source.copy(settings = PortableStampRecord.SKETCH_PREFIX + body)
+        assertEquals(9, sketch.toJson().getInt("version"))
+        assertEquals(sketch, PortableStampRecord.decode(sketch.toJson()))
+        for (version in 1..8) assertNull(PortableStampRecord.decode(sketch.toJson().put("version", version)))
+        assertNull(PortableStampRecord.decode(sketch.copy(settings = sketch.settings + body).toJson()))
+        assertNull(PortableStampRecord.decode(sketch.toJson().put("settings", "RPT14.$body")))
+    }
+
     @Test fun rejectUnsafeLabelsAndUnknownShapes() {
         for ((key, value) in listOf(
             "version" to 2, "version" to "1", "tip" to "../$main", "name" to "", "name" to "x".repeat(81),

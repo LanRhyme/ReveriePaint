@@ -84,7 +84,7 @@ internal class DesktopKppPreset private constructor(
                 return DesktopKppPreset(payload, xml, null, automatic = true)
             }
             when (engine) {
-                PaintOpIds.PAINTBRUSH, PaintOpIds.COLOR_SMUDGE, PaintOpIds.TANGENT_NORMAL -> Unit
+                PaintOpIds.PAINTBRUSH, PaintOpIds.COLOR_SMUDGE, PaintOpIds.TANGENT_NORMAL, PaintOpIds.SKETCH -> Unit
                 else -> return null
             }
             val type = KppXml.brushAttr(xml, "type")

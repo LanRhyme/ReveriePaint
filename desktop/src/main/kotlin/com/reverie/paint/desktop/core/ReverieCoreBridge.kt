@@ -1454,8 +1454,8 @@ object ReverieCoreBridge {
      * Pressure minima must all be -1 for legacy stamps or all in 0..1 for linear responses.
      * A minimum of 1 disables that pressure channel. Zero pressure never deposits ink.
      * Variation carries shape, optional color and composite fields, and an optional channel mask.
-     * Bit 8 prefixes seven color-smudge values to the pressure tables. See stampVariationPacket()
-     * and readStampVariation() for the legacy lengths and full field order.
+     * Bits 8, 15 and 16 select mutually exclusive smudge, tangent and sketch headers before the tables.
+     * See stampVariationPacket() and readStampVariation() for the legacy lengths and full field order.
      * Pass an empty array for no symmetry.
      */
     external fun beginStampStroke(

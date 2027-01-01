@@ -124,10 +124,10 @@ internal fun DesktopKppPreset.stamp(
     val opacity = KppResponse(xml, "Opacity")
     val flow = KppResponse(xml, "Flow")
     val ratio = KppResponse(xml, "Ratio")
-    val scatter = KppResponse(xml, "Scatter")
     val mix = KppResponse(xml, "Mix")
     val p = params
     val tangent = if (p.paintOpId == PaintOpIds.TANGENT_NORMAL) readKppTangent(xml) else null
+    val sketch = if (p.paintOpId == PaintOpIds.SKETCH) readKppSketch(xml) else null
     // The codec keeps constant Mix separate. In the curve, y is foreground weight.
     val secondary = if (mix.pressure) 1f - mix.pressureFloor() else maxOf(mix.jitter(), p.secondaryMix.unit())
     // Krita's auto step is coeff * sqrt(diameter) pixels. Portable stamps store a fraction of diameter.
@@ -142,8 +142,8 @@ internal fun DesktopKppPreset.stamp(
         followDirection = p.followDirection,
         flipXJitter = p.randomFlipX,
         flipYJitter = p.randomFlipY,
-        // The normal vector supplies RGB even if the file retains jitter settings from a pixel brush.
-        color = if (tangent != null) StampColor.None else StampColor(
+        // Both engines supply their own RGB, even when pixel-brush jitter is still present in the KPP.
+        color = if (tangent != null || sketch != null) StampColor.None else StampColor(
             p.hueJitter.unit(), p.satJitter.unit(), p.valJitter.unit(),
             secondary, pressureMix = mix.pressure,
         ),
@@ -155,6 +155,7 @@ internal fun DesktopKppPreset.stamp(
         composite = stampComposite(p.compositeOp),
         eraser = p.eraserMode || p.compositeOp == "erase",
         tangent = tangent,
+        sketch = sketch,
         smudge = if (p.paintOpId == PaintOpIds.COLOR_SMUDGE) StampSmudge(
             mode = p.smudgeMode, length = p.smudgeLength.unit(), colorRate = p.colorRate.unit(),
             radius = p.smudgeRadius.value(0.0, 3.0), smearAlpha = p.smudgeSmearAlpha,
@@ -168,10 +169,12 @@ internal fun DesktopKppPreset.stamp(
     preset = KppResponse(xml, "Rotation").applyAxes(
         preset, StampAxisChannel.Rotation, KppSensors.readStrength(xml, "Rotation", 1.0),
     )
-    preset = scatter.applyTo(preset, StampChannel.Scatter)
-    if (preset.smudge != null) {
-        for (channel in StampChannel.entries) {
-            if (channel.smudgeOnly) preset = KppResponse(xml, channel.name).applyTo(preset, channel)
+    // Sketch connects pointer positions. Stale pixel-brush scatter in the KPP must not
+    // affect the line density, create a hidden pressure curve or change spacing on export.
+    if (sketch == null) preset = KppResponse(xml, "Scatter").applyTo(preset, StampChannel.Scatter)
+    for (channel in StampChannel.entries) {
+        if (channel.smudgeOnly && preset.smudge != null || channel.sketchOnly && sketch != null) {
+            preset = KppResponse(xml, channel.kppKey).applyTo(preset, channel)
         }
     }
     valid(preset.valid && step.isFinite())
@@ -180,7 +183,7 @@ internal fun DesktopKppPreset.stamp(
             spacing = step.toFloat().coerceIn(StudioStamps.SPACING),
             angle = if (angle > 180f) angle - 360f else angle,
         ),
-        preset, p.scatter.unit(), p.scatterBothAxes,
+        preset, if (sketch == null) p.scatter.unit() else 0f, sketch != null || p.scatterBothAxes,
     )
 }
 

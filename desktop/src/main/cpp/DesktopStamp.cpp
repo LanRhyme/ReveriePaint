@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "DesktopRaster.h"
+#include "DesktopStampRandom.h"
+
+#include <new>
 
 #include <algorithm>
 #include <cmath>
@@ -20,18 +23,8 @@ bool clipAxis(double origin, double delta, double low, double high, double &star
     return start <= end;
 }
 
-uint64_t mixBits(uint64_t bits)
-{
-    bits = (bits ^ (bits >> 30)) * 0xbf58476d1ce4e5b9ULL;
-    bits = (bits ^ (bits >> 27)) * 0x94d049bb133111ebULL;
-    return bits ^ (bits >> 31);
-}
-
-// Each 64-bit draw provides three independent unit intervals and one spare sign bit.
-float unit(uint64_t bits, int shift)
-{
-    return float((bits >> shift) & 0x1fffff) / 2097152.f;
-}
+using stamp_random::mixBits;
+using stamp_random::unit;
 
 float snapAxis(double value)
 {
@@ -498,14 +491,22 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
         response.color = {};
         response.tangent = {};
     }
+    if (response.sketch.enabled) {
+        if (!tip.history) tip.history.reset(new (std::nothrow) SketchHistory);
+        if (!tip.history) return false;
+        tip.history->reset();
+        if (erase) response.sketch.randomRgb = false;
+    }
     // Advance once per randomized stroke. Quick-shape drags reuse the captured pattern.
     const bool randomPipe = pipe && pipe->mode == TipPipe::Random;
     const bool perStroke = response.curves && response.curves->randomStroke;
-    const bool advance = (scatter || response.jittered() || response.color.jitter() || randomPipe || perStroke) &&
+    const bool advance = (scatter || response.jittered() || response.color.jitter() || randomPipe || perStroke ||
+                          response.sketch.enabled) &&
                          !m_freehand.image;
     const auto seed = advance ? mixBits(tip.seed + 0x9e3779b97f4a7c15ULL) : tip.seed;
     const size_t pixels = wet ? 0 : size_t(m_current.width) * m_current.height;
-    if (!tip.colors.prepare(response.color, pixels, color, seed, response.tangent.active())) return false;
+    const bool directColor = response.tangent.active() || (response.sketch.enabled && response.sketch.randomRgb);
+    if (!tip.colors.prepare(response.color, pixels, color, seed, directColor)) return false;
     if (wet && !beginWetStamp(response.smudge, blank ? *blank : strokeBase(), color >> 24)) return false;
     setStrokeBlank(std::move(blank));
     m_copyCount = used;
@@ -544,7 +545,7 @@ void DesktopRaster::startStamp(Stamp &tip, std::vector<uint8_t> &field, float an
                            !tip.response.hasCurve(StampCurves::TiltFlow) &&
                            !(tip.response.curves && tip.response.curves->motionFlow);
     tip.impressions = identical ? 1 : tip.response.scatterCount;
-    if (tip.response.varied() && m_brushFlow) {
+    if (!tip.response.sketch.enabled && tip.response.varied() && m_brushFlow) {
         // Reserve work for each potentially visible impression, never the skipped part of a path.
         // Row clipping removes rotated corners. Include edge coverage, per-row setup and a fixed
         // cost for tiny tips with very short spacing. A 512 px tip at 5% spacing and count 16
@@ -591,6 +592,12 @@ void DesktopRaster::startStamp(Stamp &tip, std::vector<uint8_t> &field, float an
             mirror = tip.branches[i];
             if (tip.flipX) { mirror.xx = -mirror.xx; mirror.xy = -mirror.xy; }
             if (tip.flipY) { mirror.yx = -mirror.yx; mirror.yy = -mirror.yy; }
+        }
+        if (tip.response.sketch.enabled) {
+            // Sketch tests the brush once in source space. Mirror the resulting segments, not the search.
+            m_radius = tip.response.sketch.width * .5f;
+            sketchPoint(m_last);
+            return;
         }
         const auto point = dabPosition(&tip, i, m_last);
         if (tip.stepCost && m_last.pressure && branch.reaches(point, area)) tip.remaining -= tip.stepCost;

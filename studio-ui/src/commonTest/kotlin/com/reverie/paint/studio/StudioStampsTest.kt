@@ -321,6 +321,46 @@ class StudioStampsTest {
         }
     }
 
+    @Test fun resettingSketchGeometryDoesNotReplaceColorConnectionOrImportedSensorStrengths() {
+        val base = StampSketch(widthScale = .3f, densityScale = .85f, offsetScale = .6f)
+        val changed = base.copy(
+            lineWidth = 82, probability = .04f, offset = 1.4f, simpleMode = true, antiAliasing = true,
+            makeConnection = false, magnetify = false, distanceDensity = false, randomRGB = true,
+            randomOpacity = true, distanceOpacity = true,
+        )
+        val geometry = changed.resetSection(StudioTab.TIP)
+        val color = base.copy(randomRGB = true, randomOpacity = true, distanceOpacity = true)
+        assertEquals(color.copy(makeConnection = false, magnetify = false, distanceDensity = false), geometry)
+        assertEquals(color, geometry.resetSection(StudioTab.STROKE))
+        assertEquals(base, color.resetSection(StudioTab.COLOR))
+        assertEquals(changed, changed.resetSection(StudioTab.DYNAMICS))
+    }
+
+    @Test fun sketchSettingsAreTransactionalAndCannotOverwriteAnotherBrush() {
+        val base = StampPreset(24f, .5f, .75f, .13f, .35f, .1f)
+        val original = first.copy(preset = base.copy(sketch = StampSketch()))
+        val alternate = second.copy(preset = base)
+        val state = StudioState()
+        state.stamps.restore(listOf(original, alternate), original.id)
+        state.chooseStamp(original.id)
+        assertFalse(state.editStampColor(original.id) { error("Sketch supplies the color") })
+        for (invalid in listOf(
+            StampSketch(0), StampSketch(101), StampSketch(probability = Float.NaN), StampSketch(offset = 2.1f),
+            StampSketch(widthScale = -1f), StampSketch(densityScale = 2f), StampSketch(offsetScale = Float.NaN),
+        )) assertFalse(state.editStampSketch(original.id) { invalid })
+        assertEquals(original, state.stamps.current)
+        val initial = BrushWorkbenchSnapshot(state)
+        assertTrue(state.editStampSketch(original.id) { copy(offset = 1.75f, lineWidth = 9) })
+        assertTrue(initial.changed(state))
+        state.chooseStamp(alternate.id)
+        assertFalse(state.editStampSketch(alternate.id) { error("Plain brush") })
+        assertFalse(state.editStampSketch(original.id) { error("Stale callback") })
+        state.chooseStamp(original.id)
+        state.tool = StudioTool.Eraser
+        assertFalse(state.editStampSketch(original.id) { error("Eraser") })
+        assertEquals(StampSketch(9, offset = 1.75f), state.stamps.current?.preset?.sketch)
+    }
+
     @Test fun normalEditsRejectStaleSourcesAndCannotOverrideNonNormalBrushes() {
         val base = StampPreset(24f, .5f, .75f, .13f, .35f, .1f)
         val original = first.copy(preset = base.copy(tangent = StampTangent()))

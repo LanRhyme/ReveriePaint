@@ -51,4 +51,15 @@
     <string name="abr_stamp_result">カスタムブラシ先端に %1$d 本を追加し、%2$d 本をスキップしました。読み取れるテクスチャとデュアルブラシの先端を取り込みました。筆圧や傾きへの反応、合成結果は元のブラシと異なる場合があります。</string>
     <string name="abr_brush_result">%1$d 本を読み込み、うち %2$d 本を近似設定で再現しました。%3$d 本スキップしました。テクスチャ、デュアルブラシ、一部の動的設定が異なる場合があります。</string>
     <string name="abr_unavailable">サンプルまたは円形のブラシを含む破損していない ABR ファイルを選択してください。指先や混合ブラシには未対応です。</string>
+    <string name="stamps_sketch_hint">ブラシサイズで線を結ぶ範囲を、線幅で線の太さを調整します</string>
+    <string name="stamps_sketch_width">線幅</string>
+    <string name="stamps_sketch_probability">線を結ぶ確率</string>
+    <string name="stamps_sketch_offset">接続位置のオフセット</string>
+    <string name="stamps_sketch_circle">ブラシ先端のマスクを無視して円形範囲を使う</string>
+    <string name="stamps_sketch_base">主線を描く</string>
+    <string name="stamps_sketch_magnet">通過した点に向かって線を結ぶ</string>
+    <string name="stamps_sketch_distance_density">遠い点ほど線を少なくする</string>
+    <string name="stamps_sketch_distance_opacity">遠い点への線を薄くする</string>
+    <string name="stamps_sketch_random_color">線ごとに RGB をランダムに変える</string>
+    <string name="stamps_sketch_random_opacity">線ごとに不透明度をランダムに変える</string>
 </resources>

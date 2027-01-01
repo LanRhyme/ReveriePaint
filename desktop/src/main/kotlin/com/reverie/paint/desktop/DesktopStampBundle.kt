@@ -198,6 +198,7 @@ internal fun DesktopTipSettings.encodeSettings(): String {
     val version = preset.settingsVersion
     DataOutputStream(bytes).use { DesktopStampRecord.write(it, version, this) }
     val header = when (version) {
+        DesktopStampRecord.RPT15 -> PortableStampRecord.SKETCH_PREFIX
         DesktopStampRecord.RPT14 -> PortableStampRecord.TANGENT_PREFIX
         DesktopStampRecord.RPT13 -> PortableStampRecord.MOTION_PREFIX
         DesktopStampRecord.RPT12 -> PortableStampRecord.TILT_PREFIX
@@ -215,6 +216,7 @@ internal fun decodeStampSettings(name: String, encoded: String): DesktopTipSetti
     valid(name.none { it.isISOControl() })
     valid(encoded.length in 1..PortableStampRecord.settingLimit(encoded))
     val version = when {
+        encoded.startsWith(PortableStampRecord.SKETCH_PREFIX) -> DesktopStampRecord.RPT15
         encoded.startsWith(PortableStampRecord.TANGENT_PREFIX) -> DesktopStampRecord.RPT14
         encoded.startsWith(PortableStampRecord.MOTION_PREFIX) -> DesktopStampRecord.RPT13
         encoded.startsWith(PortableStampRecord.TILT_PREFIX) -> DesktopStampRecord.RPT12

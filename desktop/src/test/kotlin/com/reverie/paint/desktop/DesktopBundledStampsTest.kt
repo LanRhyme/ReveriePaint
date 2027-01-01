@@ -65,6 +65,27 @@ class DesktopBundledStampsTest {
         assertFalse(root.resolve("tips.dat").exists())
     }
 
+    @Test fun bundledSketchBrushesKeepTheirWidthsConnectionsAndPressureInputs() {
+        if (bundledKrita) return
+        val widths = mapOf(
+            "Sketch" to 1, "Sketch_chrome" to 1, "Sketch_fur" to 1, "Sketch_ink_big" to 8,
+            "Sketch_ink_small" to 1, "Sketch_line" to 3, "Sketch_shade" to 1, "Sketch_shade_wash" to 3,
+            "Sketch_speedpaint" to 10, "Sketch_speedpaint_shade" to 10, "Sketch_wires" to 2,
+            "v)_Sketching-1_Chrome_Thin" to 1, "v)_Sketching-2_Chrome_Large" to 4,
+        )
+        for ((name, width) in widths) {
+            val brush = assertNotNull(DesktopBundledStamps.read("$name.kpp")?.preset, name)
+            val sketch = assertNotNull(brush.sketch, name)
+            assertEquals(width, sketch.lineWidth, name)
+            assertEquals(name != "Sketch_fur", sketch.magnetify, name)
+            assertEquals(name == "Sketch_line", brush.curves[StampChannel.LineWidth]?.enabled == true, name)
+            assertEquals(name == "Sketch_chrome" || name.contains("Chrome_Thin"), sketch.randomRGB, name)
+            assertTrue(sketch.makeConnection, name)
+            assertNull(brush.smudge)
+            assertNull(brush.tangent)
+        }
+    }
+
     @Test fun bundledTangentBrushesKeepTheirNormalSourceAndChannelMapping() {
         if (bundledKrita) return
         val names = listOf(

@@ -51,4 +51,15 @@
     <string name="abr_stamp_result">Added %1$d brushes to Custom tips. Skipped %2$d. Available textures and secondary tips were imported. Pressure, tilt and blending may differ from the original.</string>
     <string name="abr_brush_result">Imported %1$d brushes, including %2$d approximations. Skipped %3$d. Textures, dual tips and some dynamics may differ.</string>
     <string name="abr_unavailable">Choose an undamaged ABR file with sampled or round brushes. Smudge and mixer brushes are unsupported.</string>
+    <string name="stamps_sketch_hint">Brush size sets how far the lines reach. Line width sets their thickness.</string>
+    <string name="stamps_sketch_width">Line width</string>
+    <string name="stamps_sketch_probability">Connection probability</string>
+    <string name="stamps_sketch_offset">Connection offset</string>
+    <string name="stamps_sketch_circle">Use a circular range instead of the tip mask</string>
+    <string name="stamps_sketch_base">Draw the main stroke</string>
+    <string name="stamps_sketch_magnet">Connect toward earlier points</string>
+    <string name="stamps_sketch_distance_density">Reduce density with distance</string>
+    <string name="stamps_sketch_distance_opacity">Fade distant connections</string>
+    <string name="stamps_sketch_random_color">Vary RGB for each line</string>
+    <string name="stamps_sketch_random_opacity">Vary opacity for each line</string>
 </resources>

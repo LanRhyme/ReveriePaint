@@ -105,6 +105,7 @@ data class StampPreset(
     val tilt: Map<StampAxisChannel, DynamicOptionConfig> = emptyMap(),
     val motion: List<StampMotionCurve> = emptyList(),
     val tangent: StampTangent? = null,
+    val sketch: StampSketch? = null,
 ) {
     val usesComposite get() = eraser || composite != LayerBlend.Normal
     val needsClock get() = motion.any { it.option.enabled && it.option.sensorId in clockSensors }
@@ -113,7 +114,8 @@ data class StampPreset(
         sizeMinimum in 0f..1f && opacityMinimum in 0f..1f && flowMinimum in 0f..1f && variation.valid &&
         surface?.valid != false && composite != LayerBlend.Erase && validPressureCurves() && input.validStampInput() &&
         validTiltCurves() && validMotion() && (smudge == null || smudge.valid && surface?.masking != true) &&
-        (tangent == null || tangent.valid && smudge == null && variation.color == StampColor.None)
+        (tangent == null || tangent.valid && smudge == null && variation.color == StampColor.None) &&
+        (sketch == null || sketch.valid && smudge == null && tangent == null && variation.color == StampColor.None)
 
     private companion object {
         val clockSensors = setOf(BrushSensor.SPEED.id, BrushSensor.TIME.id)

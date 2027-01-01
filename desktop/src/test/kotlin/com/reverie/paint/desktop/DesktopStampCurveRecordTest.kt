@@ -8,6 +8,7 @@ import com.reverie.paint.studio.StampAxisChannel
 import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampMotionCurve
 import com.reverie.paint.studio.StampPreset
+import com.reverie.paint.studio.StampSketch
 import com.reverie.paint.studio.StampSmudge
 import com.reverie.paint.studio.StampTangent
 import com.reverie.paint.studio.withMotionCurve
@@ -49,7 +50,7 @@ class DesktopStampCurveRecordTest {
             val option = DynamicOptionConfig(channel.name, enabled = channel.ordinal % 2 == 0, points = knots)
             preset = preset.withPressureCurve(channel, option)
         }
-        assertEquals(StampChannel.entries.size, preset.curves.size)
+        assertEquals(StampChannel.entries.filterNot { it.sketchOnly }.toSet(), preset.curves.keys)
         val settings = record.copy(preset = preset)
         val bytes = settings.encodeSettings()
         assertTrue(bytes.length < PortableStampRecord.MAX_SETTING_CHARS)
@@ -126,6 +127,33 @@ class DesktopStampCurveRecordTest {
         assertFailsWith<IllegalStateException> {
             DataOutputStream(ByteArrayOutputStream()).use {
                 DesktopStampRecord.write(it, DesktopStampRecord.RPT12, settings)
+            }
+        }
+    }
+
+    @Test fun sketchKeepsItsPrivatePressureTablesAndRejectsDamagedOrOlderRecords() {
+        val sketch = StampSketch(6, .35f, 1.8f, randomRGB = true, magnetify = false, widthScale = .6f)
+        val option = DynamicOptionConfig(StampChannel.LineWidth.name, true)
+        val tip = flat.copy(sketch = sketch).withPressureCurve(StampChannel.LineWidth, option)
+        assertEquals(flat, flat.withPressureCurve(StampChannel.LineWidth, option))
+        assertFalse(tip.copy(sketch = null).valid)
+        val settings = record.copy(preset = tip)
+        val encoded = settings.encodeSettings()
+        assertTrue(encoded.startsWith(PortableStampRecord.SKETCH_PREFIX))
+        assertEquals(settings, decodeStampSettings("Ink", encoded))
+        val body = Base64.decode(encoded.substringAfter('.'))
+        fun reject(bytes: ByteArray) = assertFails {
+            decodeStampSettings("Ink", PortableStampRecord.SKETCH_PREFIX + Base64.encode(bytes))
+        }
+        for (i in 13..20) reject(body.copyOf().also { it[it.size - i] = 2 })
+        reject(body.copyOf().also { it[it.size - 29] = 0 })
+        reject(body.copyOf().also { it[it.size - 4] = 0x7f })
+        reject(body.copyOf(body.size - 1))
+        reject(body.copyOf(body.size + 1))
+        assertFails { decodeStampSettings("Ink", PortableStampRecord.TANGENT_PREFIX + encoded.substringAfter('.')) }
+        assertFailsWith<IllegalStateException> {
+            DataOutputStream(ByteArrayOutputStream()).use {
+                DesktopStampRecord.write(it, DesktopStampRecord.RPT14, settings)
             }
         }
     }

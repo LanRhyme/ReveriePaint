@@ -194,6 +194,8 @@ private fun StudioBrushEditor(
                                 { state.activePreset = preset.copy(angle = it) },
                                 { state.activePreset = preset.copy(spacing = it) },
                             )
+                        } else if (stamp?.preset?.sketch != null) {
+                            StampSketchSettings(state, stamp, tab)
                         } else if (tool == StudioTool.Brush && state.stamps.current != null) {
                             StampGeometry(state)
                         } else if (tool == StudioTool.Brush && state.kritaAvailable && preset == null) {
@@ -209,7 +211,8 @@ private fun StudioBrushEditor(
                         if (preset != null && preset.spacing > 0f && preset.dynamics[PresetField.StrokeAuto] != null) {
                             PresetDynamicsEditor(state, preset, tab)
                         } else {
-                            if (tool == StudioTool.Brush && preset == null) StampScatter(state)
+                            if (stamp?.preset?.sketch != null) StampSketchSettings(state, stamp, tab)
+                            else if (tool == StudioTool.Brush && preset == null) StampScatter(state)
                             StudioGroupCard(stringResource(Res.string.brush_studio_tab_stroke)) {
                                 StudioSmoothing(state)
                             }

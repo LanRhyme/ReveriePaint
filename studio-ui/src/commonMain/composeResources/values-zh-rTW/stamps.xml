@@ -51,4 +51,15 @@
     <string name="abr_stamp_result">已將 %1$d 支畫筆加入自訂筆尖，略過 %2$d 支。已匯入可讀取的紋理和副筆尖。筆壓、傾斜反應和混合效果可能與原筆刷有差異</string>
     <string name="abr_brush_result">已匯入 %1$d 支畫筆，其中 %2$d 支為近似效果，略過 %3$d 支。紋理、雙筆尖和部分動態效果可能有差異。</string>
     <string name="abr_unavailable">請選擇含取樣筆尖或圓形筆刷的完整 ABR 檔案，暫不支援塗抹和混合器畫筆。</string>
+    <string name="stamps_sketch_hint">筆刷大小控制連線範圍，線寬控制每條線的粗細</string>
+    <string name="stamps_sketch_width">線寬</string>
+    <string name="stamps_sketch_probability">連線機率</string>
+    <string name="stamps_sketch_offset">連線偏移</string>
+    <string name="stamps_sketch_circle">依圓形範圍連線，忽略筆尖遮色片</string>
+    <string name="stamps_sketch_base">繪製主筆跡</string>
+    <string name="stamps_sketch_magnet">朝經過的點連線</string>
+    <string name="stamps_sketch_distance_density">距離越遠連線越少</string>
+    <string name="stamps_sketch_distance_opacity">淡化遠處連線</string>
+    <string name="stamps_sketch_random_color">每條線隨機調整 RGB</string>
+    <string name="stamps_sketch_random_opacity">每條線隨機調整不透明度</string>
 </resources>

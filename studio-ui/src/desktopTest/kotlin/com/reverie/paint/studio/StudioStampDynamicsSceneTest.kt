@@ -48,6 +48,43 @@ class StudioStampDynamicsSceneTest {
         } != null
     }
 
+    @Test fun sketchPagesReplaceDabSpacingAndEditOnlyTheSelectedSection() {
+        val sketch = StampSketch(lineWidth = 3, offset = .42f)
+        val original = stamp.copy(preset = preset.copy(sketch = sketch))
+        state.stamps.restore(listOf(original, colorful), original.id)
+        fun live() = assertNotNull(state.stamps.current?.preset?.sketch)
+        open(860).use { panel ->
+            panel.click(Res.string.brush_studio_tab_tip)
+            panel.settleBrushTab()
+            assertTrue(panel.hasLabel(Res.string.stamps_sketch_width))
+            assertFalse(panel.hasLabel(Res.string.tip_spacing_editor))
+            panel.input("42%", "145")
+            panel.click(Res.string.stamps_sketch_circle)
+            assertFalse(panel.hasLabel(Res.string.tip_angle_editor))
+            val geometry = sketch.copy(offset = 1.45f, simpleMode = true)
+            assertEquals(geometry, live())
+            panel.click(Res.string.brush_studio_tab_stroke)
+            panel.settleBrushTab()
+            assertFalse(panel.hasLabel(Res.string.stamps_scatter_pressure))
+            panel.click(Res.string.stamps_sketch_magnet)
+            val connected = geometry.copy(magnetify = false)
+            assertEquals(connected, live())
+            panel.click(Res.string.brush_studio_tab_color)
+            panel.settleBrushTab()
+            assertFalse(panel.hasLabel(Res.string.brush_studio_color_hue_jitter))
+            panel.click(Res.string.stamps_sketch_random_color)
+            panel.click(Res.string.stamps_sketch_random_opacity)
+            assertEquals(connected.copy(randomRGB = true, randomOpacity = true), live())
+            panel.click(Res.string.common_reset)
+            assertEquals(connected, live())
+            panel.click(Res.string.brush_studio_revert_changes)
+            panel.settleDialog()
+            panel.click(Res.string.common_confirm)
+            panel.settleDialog()
+            assertEquals(original, state.stamps.current)
+        }
+    }
+
     @Test fun normalBrushColorPageEditsDirectionAndChannelMappingWithoutChangingOrdinaryDynamics() {
         val normal = StampTangent(sensitivity = .67f, mix = .42f)
         val variation = StampVariation(sizeJitter = .21f)
