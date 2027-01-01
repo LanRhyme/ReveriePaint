@@ -26,6 +26,8 @@ object JdkProjectXml : ManifestXml {
                 "DOC" -> (LayerNode.MAX_DEPTH + 1) * 2 + 4
                 // REVP root, isolated groups, paint layer and an optional transparency mask.
                 "layers" -> LayerNode.MAX_DEPTH + 3
+                // Inkscape emits svg/metadata/rdf:RDF/cc:Work/dc:format.
+                "svg" -> 5
                 else -> 4
             }
             setAttribute("jdk.xml.maxElementDepth", maxDepth.toString())

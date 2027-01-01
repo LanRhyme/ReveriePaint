@@ -27,6 +27,22 @@ class BrushPipeTest {
     private fun pipe(parameters: String, data: ByteArray) = "Pipe\r\n$parameters\r\n".encodeToByteArray() + data
     private val single = gbr(1, 1, byteArrayOf(60))
 
+    @Test fun staticConversionCanUseOneCompleteFrameButNeverAnIncompleteOne() {
+        val options = "4 ncells:4 rank0:4 sel0:random"
+        val one = pipe(options, single)
+        assertNull(decodeBrushPipe(one))
+        val result = assertNotNull(decodeStaticBrushPipe(one))
+        assertEquals(1, result.frames)
+        assertContentEquals(byteArrayOf(60), result.mask)
+        assertNull(decodeStaticBrushPipe(one.copyOf(one.lastIndex)))
+        assertNull(decodeStaticBrushPipe(one + single.copyOf(8)))
+        assertNull(decodeStaticBrushPipe(one + single))
+        val gap = gbr(1, 1, byteArrayOf(0))
+        val full = pipe(options, gap + single + gap + gap)
+        assertContentEquals(byteArrayOf(60), assertNotNull(decodeStaticBrushPipe(full)).mask)
+        assertEquals(4, assertNotNull(decodeBrushPipe(full)).frames)
+    }
+
     @Test fun parsesSupportedSelectorsAndKeepsFramesInFileOrder() {
         val pair = single + gbr(1, 1, byteArrayOf(-1), version = 1)
         for ((name, code) in listOf("random" to 1, "incremental" to 2, "pressure" to 3)) {

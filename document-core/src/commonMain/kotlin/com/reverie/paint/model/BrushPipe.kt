@@ -24,7 +24,17 @@ class BrushPipe internal constructor(
 }
 
 /** Read the two GIH text records and every GBR frame before allocating the portable stamp. */
-fun decodeBrushPipe(bytes: ByteArray, maxEdge: Int = 512): BrushPipe? {
+fun decodeBrushPipe(bytes: ByteArray, maxEdge: Int = 512): BrushPipe? =
+    readBrushPipe(bytes, maxEdge, static = false)
+
+/**
+ * A static stamp uses the first visible frame. Some older presets embed one whole GBR under a
+ * multi-frame header. That image is usable as a stamp, even though the pipe cannot animate.
+ */
+fun decodeStaticBrushPipe(bytes: ByteArray, maxEdge: Int = 512): BrushPipe? =
+    readBrushPipe(bytes, maxEdge, static = true)
+
+private fun readBrushPipe(bytes: ByteArray, maxEdge: Int, static: Boolean): BrushPipe? {
     if (maxEdge !in 1..512 || bytes.size > MAX_BRUSH_PIPE_BYTES) return null
     var offset = 0
     fun line(): String? {
@@ -42,7 +52,8 @@ fun decodeBrushPipe(bytes: ByteArray, maxEdge: Int = 512): BrushPipe? {
     if (line().isNullOrBlank()) return null
     val options = line()?.let(::pipeOptions) ?: return null
     val frames = ArrayList<GbrFrame>(options.count)
-    repeat(options.count) {
+    for (index in 0 until options.count) {
+        if (static && index == 1 && offset == bytes.size) break
         val frame = bytes.gbrFrameAt(offset, strict = true) ?: return null
         frames.add(frame)
         offset = frame.end
@@ -56,6 +67,14 @@ fun decodeBrushPipe(bytes: ByteArray, maxEdge: Int = 512): BrushPipe? {
     val width = (sourceW * scale).roundToInt().coerceAtLeast(1)
     val height = (sourceH * scale).roundToInt().coerceAtLeast(1)
     val plane = width * height
+    if (static) {
+        val mask = ByteArray(plane)
+        for (frame in frames) {
+            frame.copyMask(bytes, sourceW, sourceH, width, height, mask, 0)
+            if (mask.any { it != 0.toByte() }) return BrushPipe(width, height, mask, 1, options.mode)
+        }
+        return null
+    }
     if (plane > MAX_MASK_BYTES / frames.size) return null
     val mask = ByteArray(plane * frames.size)
     for ((index, frame) in frames.withIndex()) {

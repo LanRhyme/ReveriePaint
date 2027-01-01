@@ -17,12 +17,20 @@ import java.awt.geom.Rectangle2D
 import java.awt.image.BufferedImage
 import java.awt.image.DataBufferInt
 import java.io.File
+import javax.xml.XMLConstants
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.w3c.dom.Element
 import org.w3c.dom.Node
 
 private const val SVG_NS = "http://www.w3.org/2000/svg"
+private const val INKSCAPE_NS = "http://www.inkscape.org/namespaces/inkscape"
+private const val SODIPODI_NS = "http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+private val metadataNamespaces = setOf(
+    "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "http://creativecommons.org/ns#",
+    "http://purl.org/dc/elements/1.1/",
+)
 private const val MAX_BYTES = 128 * 1024
 private const val MAX_COORDINATE = 1_000_000.0
 private val number = Regex("""[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]{1,2})?""")
@@ -32,10 +40,14 @@ private val hexColor = Regex("""#(?:[0-9a-f]{3}|[0-9a-f]{6})""")
 internal fun readSvgTip(file: File): BufferedImage {
     if (file.length() > MAX_BYTES) fail(FileError.LIMIT)
     val bytes = file.inputStream().use { it.readNBytes(MAX_BYTES + 1) }
+    return readSvgTip(bytes)
+}
+
+internal fun readSvgTip(bytes: ByteArray): BufferedImage {
     if (bytes.size > MAX_BYTES) fail(FileError.LIMIT)
     val root = JdkProjectXml.read(bytes, "svg")
     root.ownerDocument.elements { supported(it === root) }
-    root.checkAttributes("xmlns", "viewBox", "width", "height")
+    root.checkAttributes("version", "viewBox", "width", "height")
     if (root.hasAttribute("xmlns")) supported(root.getAttribute("xmlns") == SVG_NS)
 
     val box = if (root.hasAttribute("viewBox")) {
@@ -70,12 +82,12 @@ internal fun readSvgTip(file: File): BufferedImage {
     return image
 }
 
-private fun Node.elements(visit: (Element) -> Unit) {
+private fun Node.elements(allowText: Boolean = false, visit: (Element) -> Unit) {
     var node = firstChild
     while (node != null) {
         when (node.nodeType) {
             Node.ELEMENT_NODE -> visit(node as Element)
-            Node.TEXT_NODE -> supported(node.nodeValue.isBlank())
+            Node.TEXT_NODE -> supported(allowText || node.nodeValue.isBlank())
             Node.COMMENT_NODE -> Unit
             else -> fail(FileError.FEATURES)
         }
@@ -86,8 +98,12 @@ private fun Node.elements(visit: (Element) -> Unit) {
 private fun Element.checkAttributes(vararg allowed: String) {
     supported(namespaceURI == null || namespaceURI == SVG_NS)
     for (i in 0 until attributes.length) {
-        val name = attributes.item(i).nodeName
-        supported(name == "fill" || name == "fill-opacity" || name == "fill-rule" || name in allowed)
+        val attribute = attributes.item(i)
+        when (attribute.namespaceURI) {
+            XMLConstants.XMLNS_ATTRIBUTE_NS_URI, INKSCAPE_NS, SODIPODI_NS -> continue
+        }
+        val name = attribute.nodeName
+        supported(name == "id" || name == "fill" || name == "fill-opacity" || name == "fill-rule" || name in allowed)
     }
 }
 
@@ -119,7 +135,15 @@ private fun gray(value: String): Int? = when (val text = value.trim().lowercase(
 private data class Ink(val gray: Int? = 0, val opacity: Double = 1.0, val rule: Int = Path2D.WIND_NON_ZERO)
 
 private fun Element.ink(parent: Ink) = Ink(
-    if (hasAttribute("fill")) gray(getAttribute("fill")) else parent.gray,
+    when {
+        tagName == "path" && hasAttribute("style") -> {
+            val style = getAttribute("style").trim().removeSuffix(";")
+            supported(!hasAttribute("fill") && style.substringBefore(':').trim() == "fill")
+            gray(style.substringAfter(':'))
+        }
+        hasAttribute("fill") -> gray(getAttribute("fill"))
+        else -> parent.gray
+    },
     opacity("fill-opacity", parent.opacity),
     if (!hasAttribute("fill-rule")) parent.rule else when (getAttribute("fill-rule")) {
         "nonzero" -> Path2D.WIND_NON_ZERO
@@ -137,12 +161,47 @@ private class SvgPainter(private val g: Graphics2D) {
         val ink = container.ink(inherited)
         container.elements { child ->
             if (--elementsLeft < 0) fail(FileError.LIMIT)
-            if (child.tagName == "g") {
-                child.checkAttributes()
-                group(child, ink)
-            } else {
-                draw(child, child.ink(ink))
+            val root = container.tagName == "svg"
+            when {
+                root && child.tagName == "defs" -> {
+                    child.checkAttributes()
+                    child.elements { fail(FileError.FEATURES) }
+                }
+                root && child.namespaceURI == SODIPODI_NS && child.localName == "namedview" ->
+                    child.elements { fail(FileError.FEATURES) }
+                root && child.tagName == "metadata" -> {
+                    child.checkAttributes()
+                    skipMetadata(child)
+                }
+                child.tagName == "g" -> drawGroup(child, ink)
+                else -> draw(child, child.ink(ink))
             }
+        }
+    }
+
+    private fun skipMetadata(container: Element) {
+        container.elements(allowText = true) { child ->
+            if (--elementsLeft < 0) fail(FileError.LIMIT)
+            supported(child.namespaceURI in metadataNamespaces)
+            skipMetadata(child)
+        }
+    }
+
+    private fun drawGroup(element: Element, ink: Ink) {
+        element.checkAttributes("transform")
+        if (!element.hasAttribute("transform")) return group(element, ink)
+        val text = element.getAttribute("transform").trim()
+        supported(text.startsWith("translate(") && text.endsWith(')'))
+        val args = SvgNumbers(text.substringAfter('(').dropLast(1))
+        val x = args.next()
+        val y = args.next()
+        args.finish()
+        val original = g.transform
+        try {
+            g.translate(x, y)
+            group(element, ink)
+        } finally {
+            g.transform = original
         }
     }
 
@@ -166,7 +225,7 @@ private class SvgPainter(private val g: Graphics2D) {
                 Ellipse2D.Double(e.length("cx", 0.0) - rx, e.length("cy", 0.0) - ry, 2 * rx, 2 * ry)
             }
             "path" -> {
-                e.checkAttributes("opacity", "d")
+                e.checkAttributes("opacity", "d", "style")
                 path(e.getAttribute("d"), ink.rule)
             }
             else -> fail(FileError.FEATURES)

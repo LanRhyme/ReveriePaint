@@ -80,6 +80,41 @@ class DesktopSvgTipTest {
         }
     }
 
+    @Test fun ignoresInkscapeMetadataAndOnlyTranslatesTheSpecifiedLayer() {
+        val svg = """<svg width="4" height="1" id="page" version="1.1"
+            xmlns="http://www.w3.org/2000/svg"
+            xmlns:i="http://www.inkscape.org/namespaces/inkscape" i:version="0.91"
+            xmlns:s="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" s:docname="ink.svg"
+            xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+            xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#">
+            <defs id="empty"/>
+            <s:namedview showgrid="false" i:zoom="0.5"/>
+            <metadata><rdf:RDF><cc:Work rdf:about="">
+                <dc:format>image/svg+xml</dc:format>
+            </cc:Work></rdf:RDF></metadata>
+            <g i:label="Leaves" transform="translate(2,-52.25)">
+                <path style="fill:#555555;" d="M0 52.25h1v1h-1Z" id="ink" i:connector-curvature="0"/>
+            </g>
+            $mark
+        </svg>"""
+        val image = readSvgTip(svg.encodeToByteArray())
+        assertEquals(listOf(0, 255, 85, 255), (0..3).map { image.getRGB(it, 0) and 255 })
+    }
+
+    @Test fun ignoresNeitherUnrecognizedStylesNorArbitraryMarkupInEditorMetadata() {
+        for (extra in listOf(
+            "<metadata><script/></metadata>", "<defs><image/></defs>",
+            "<metadata><?xml-stylesheet href='other.css'?></metadata>",
+            "<g transform='translate(1,2) scale(3)'>$mark</g>",
+            "<g transform='translate(0,-1e20)'>$mark</g>", "<g transform='matrix(1,0,0,1,0,0)'>$mark</g>",
+            "<path d='M1 1h2v2z' style='fill:url(#pattern)'/>", "<path d='M1 1h2v2z' style='fill:#abc'/>",
+            "<path d='M1 1h2v2z' style='fill:black;stroke:none'/>",
+            "<path d='M1 1h2v2z' fill='white' style='fill:black'/>",
+            "<g xmlns:i='urn:other' i:label='ink'>$mark</g>",
+        )) rejected(svg(mark + extra))
+        assertTrue(tips.restore().isEmpty())
+    }
+
     @Test fun curvesAndRoundShapesUseTheSameBoundedViewport() {
         source.writeText(
             """<svg width="8192" height="32">
