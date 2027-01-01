@@ -31,6 +31,7 @@ import com.reverie.paint.studio.DockPanelDensity
 import com.reverie.paint.studio.DockDividerHandle
 import com.reverie.paint.studio.DockResizeHandle
 import com.reverie.paint.studio.DockTabRow
+import com.reverie.paint.studio.studioTabArrival
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.quickcolor.QuickColorWindow
 import com.reverie.paint.ui.painting.quickbrush.QuickBrushWindow
@@ -143,12 +144,16 @@ internal fun StudioWorkspace(
                     }
                 }
             } else {
-                key("header", node.items) { StudioTabs(vm, drag, node, placement, files) }
+                val members = remember(node.items) { node.items.toSet() }
+                val arrival = key("header", members) {
+                    StudioTabs(vm, drag, node, placement, files)
+                    key(node.items) { Modifier.studioTabArrival(node) }
+                }
                 if (node.active != DockItem.CANVAS) key("panel", node.active) {
                     val body = box.copy(y = box.y + HANDLE_HEIGHT, h = (box.h - HANDLE_HEIGHT).coerceAtLeast(0f))
                     Box(
                         Modifier.studioAt(frame, body, z).followDrag(frame, node, win, body)
-                            .clipToBounds().background(colors.panel).panelInput(vm, win),
+                            .clipToBounds().background(colors.panel).panelInput(vm, win).then(arrival),
                         contentAlignment = Alignment.TopCenter,
                     ) {
                         DockPanelDensity(node.active, body) {

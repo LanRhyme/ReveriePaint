@@ -2,7 +2,6 @@
 package com.reverie.paint.studio
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -28,22 +27,33 @@ fun WorkspaceModeChoices(
     labels: @Composable (WorkspaceMode) -> Pair<String, String>,
     preview: @Composable (WorkspaceMode, Modifier) -> Unit,
 ) {
-    val choice: @Composable (WorkspaceMode, Modifier) -> Unit = { mode, modifier ->
-        LayoutChoice(labels(mode), selected == mode, wide, modifier, { onSelect(mode) }) { size ->
-            preview(mode, size.aspectRatio(1.5f))
-        }
-    }
-    val group = Modifier.fillMaxWidth().selectableGroup()
-    if (wide) {
-        Row(group.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            WorkspaceMode.entries.forEach { mode ->
-                choice(mode, Modifier.weight(1f).fillMaxHeight())
+    val colors = RevoTheme.colors
+    RevoSelectionTrack(
+        selectedKey = selected,
+        color = lerp(colors.panel, colors.accent, .17f),
+        itemColor = colors.panelHi,
+        cornerRadius = RevoTheme.corners.card,
+        durationMillis = 285,
+    ) {
+        val choice: @Composable (WorkspaceMode, Modifier) -> Unit = { mode, modifier ->
+            LayoutChoice(
+                labels(mode), selected == mode, wide, modifier.selectionTarget(mode), { onSelect(mode) },
+            ) { size ->
+                preview(mode, size.aspectRatio(1.5f))
             }
         }
-    } else {
-        Column(group, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            WorkspaceMode.entries.forEach { mode ->
-                choice(mode, Modifier.fillMaxWidth())
+        val group = Modifier.fillMaxWidth().selectableGroup()
+        if (wide) {
+            Row(group.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                WorkspaceMode.entries.forEach { mode ->
+                    choice(mode, Modifier.weight(1f).fillMaxHeight())
+                }
+            }
+        } else {
+            Column(group, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                WorkspaceMode.entries.forEach { mode ->
+                    choice(mode, Modifier.fillMaxWidth())
+                }
             }
         }
     }
@@ -61,11 +71,10 @@ private fun LayoutChoice(
     val colors = RevoTheme.colors
     val shape = RevoSmoothCornerShape(RevoTheme.corners.card)
     val source = remember { MutableInteractionSource() }
-    val surface by animateColorAsState(
-        if (selected) lerp(colors.panel, colors.accent, .17f) else colors.panelHi,
-        RevoTheme.motion.colorSpec(), label = "workspaceSelection",
+    val heading by animateColorAsState(
+        if (selected) colors.accent else colors.text, RevoTheme.motion.effects(), label = "workspaceTitle",
     )
-    val card = modifier.pressScale(source, .98f).clip(shape).background(surface).revoHover(shape = shape)
+    val card = modifier.pressScale(source, .98f).clip(shape).revoHover(shape = shape)
         .selectable(selected, source, indication = null, role = Role.RadioButton, onClick = onClick)
         .padding(10.dp)
     val (title, hint) = labels
@@ -74,7 +83,7 @@ private fun LayoutChoice(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     title, Modifier.weight(1f).padding(end = 6.dp), fontWeight = FontWeight.SemiBold,
-                    color = if (selected) colors.accent else colors.text, fontSize = 14.sp, lineHeight = 19.sp,
+                    color = heading, fontSize = 14.sp, lineHeight = 19.sp,
                 )
                 RevoRadioButton(selected, onClick = null)
             }

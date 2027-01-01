@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -13,8 +14,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -145,10 +149,9 @@ private fun SetupHeading(upgrade: Boolean) {
 private fun SetupHint(showGuide: Boolean, modifier: Modifier = Modifier) {
     val hint = if (showGuide) Res.string.workspace_setup_studio_guide
     else Res.string.workspace_setup_footer_hint
-    Text(
-        stringResource(hint),
-        modifier = modifier, fontSize = 12.sp, lineHeight = 17.sp, color = RevoTheme.colors.subText,
-    )
+    RevoSwap(hint, modifier = modifier, distance = 5.dp) { label ->
+        Text(stringResource(label), fontSize = 12.sp, lineHeight = 17.sp, color = RevoTheme.colors.subText)
+    }
 }
 
 @Composable
@@ -206,10 +209,12 @@ private fun StartupOptions(
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(
-            if (home) homeDescription else stringResource(Res.string.workspace_setup_home_desc_off),
-            fontSize = 12.sp, lineHeight = 17.sp, color = colors.subText,
-        )
+        RevoSwap(home, distance = 5.dp) { shown ->
+            Text(
+                if (shown) homeDescription else stringResource(Res.string.workspace_setup_home_desc_off),
+                fontSize = 12.sp, lineHeight = 17.sp, color = colors.subText,
+            )
+        }
         extra()
     }
 }
@@ -223,49 +228,77 @@ private fun DisplayOptions(
     onUi: (Float) -> Unit,
     onFont: (Float) -> Unit,
 ) {
-    val colors = RevoTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(stringResource(Res.string.workspace_setup_size))
+        val focused = LocalWindowInfo.current.isWindowFocused
+        var uiTracking by remember(focused) { mutableStateOf(false) }
+        var fontTracking by remember(focused) { mutableStateOf(false) }
         ScaleControl(
             stringResource(Res.string.workspace_setup_ui_scale), ui, AppScaleConfig.UI_MIN..AppScaleConfig.UI_MAX,
+            onTracking = { uiTracking = it },
         ) { onUi(AppScaleConfig.sanitizeUiScale(it)) }
         ScaleControl(
             stringResource(Res.string.layout_app_font_scale_title), font,
             AppScaleConfig.FONT_MIN..AppScaleConfig.FONT_MAX,
+            onTracking = { fontTracking = it },
         ) { onFont(AppScaleConfig.sanitizeFontScale(it)) }
         // Only this sample receives the new density. The controls stay under the user's finger.
         val density = LocalDensity.current
-        val motion = RevoTheme.motion
-        val uiRatio by animateFloatAsState(
-            ui / AppScaleConfig.sanitizeUiScale(uiScale), motion.springSoft, label = "previewUi",
+        val uiRatio by rememberRevoPosition(
+            ui / AppScaleConfig.sanitizeUiScale(uiScale), uiTracking, label = "previewUi",
         )
-        val fontRatio by animateFloatAsState(
-            font / AppScaleConfig.sanitizeFontScale(fontScale), motion.springSoft, label = "previewFont",
+        val fontRatio by rememberRevoPosition(
+            font / AppScaleConfig.sanitizeFontScale(fontScale), fontTracking, label = "previewFont",
         )
-        val sample = Density(density.density * uiRatio, density.fontScale * fontRatio)
+        ScalePreview(
+            sample = Density(density.density * uiRatio, density.fontScale * fontRatio),
+            maximum = Density(
+                density.density * AppScaleConfig.UI_MAX / AppScaleConfig.sanitizeUiScale(uiScale),
+                density.fontScale * AppScaleConfig.FONT_MAX / AppScaleConfig.sanitizeFontScale(fontScale),
+            ),
+        )
+    }
+}
+
+/** Reserve the tallest localized sample so a wrap cannot recenter the dialog under the held slider. */
+@Composable
+private fun ScalePreview(sample: Density, maximum: Density) {
+    val colors = RevoTheme.colors
+    val title = stringResource(Res.string.workspace_setup_preview_title)
+    val body = stringResource(Res.string.workspace_setup_preview_body)
+    val titleStyle = LocalTextStyle.current.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp)
+    val bodyStyle = LocalTextStyle.current.copy(fontSize = 11.sp, lineHeight = 15.sp)
+    val measurer = rememberTextMeasurer()
+    val spacing = 10.dp
+    val icon = 34.dp
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().background(colors.panelHi, RevoSmoothCornerShape(RevoTheme.corners.md))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        val outer = LocalDensity.current
+        val side = with(maximum) { icon.roundToPx() }
+        val available = (constraints.maxWidth - side - with(outer) { spacing.roundToPx() }).coerceAtLeast(1)
+        val reserved = remember(measurer, available, maximum, title, titleStyle, body, bodyStyle) {
+            val limits = Constraints(maxWidth = available)
+            val heading = measurer.measure(title, titleStyle, constraints = limits, density = maximum)
+            val copy = measurer.measure(body, bodyStyle, constraints = limits, density = maximum)
+            maxOf(side, heading.size.height + copy.size.height)
+        }
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 68.dp)
-                .background(colors.panelHi, RevoSmoothCornerShape(RevoTheme.corners.md))
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().heightIn(min = maxOf(48.dp, with(outer) { reserved.toDp() })),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(spacing),
         ) {
             CompositionLocalProvider(LocalDensity provides sample) {
                 Box(
-                    Modifier.size(34.dp).background(
+                    Modifier.size(icon).background(
                         colors.accent.copy(alpha = .15f), RevoSmoothCornerShape(RevoTheme.corners.sm),
                     ),
                     contentAlignment = Alignment.Center,
                 ) { Text("Aa", color = colors.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(Res.string.workspace_setup_preview_title), color = colors.text,
-                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp,
-                    )
-                    Text(
-                        stringResource(Res.string.workspace_setup_preview_body), color = colors.subText,
-                        fontSize = 11.sp, lineHeight = 15.sp,
-                    )
+                    Text(title, color = colors.text, style = titleStyle)
+                    Text(body, color = colors.subText, style = bodyStyle)
                 }
             }
         }
@@ -273,7 +306,13 @@ private fun DisplayOptions(
 }
 
 @Composable
-private fun ScaleControl(title: String, value: Float, range: ClosedFloatingPointRange<Float>, change: (Float) -> Unit) {
+private fun ScaleControl(
+    title: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onTracking: (Boolean) -> Unit,
+    change: (Float) -> Unit,
+) {
     val colors = RevoTheme.colors
     Column {
         val minHeight = with(LocalDensity.current) { 16.sp.toDp() } + 20.dp
@@ -283,8 +322,15 @@ private fun ScaleControl(title: String, value: Float, range: ClosedFloatingPoint
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, Modifier.weight(1f), fontSize = 13.sp, color = colors.text)
-            if (value != 1f) {
-                RevoTextButton(onClick = { change(1f) }) {
+            AnimatedVisibility(
+                visible = value != 1f,
+                enter = RevoTheme.motion.popupEnterTransition(),
+                exit = RevoTheme.motion.popupExitTransition(),
+            ) {
+                RevoTextButton(enabled = value != 1f, onClick = {
+                    onTracking(false)
+                    change(1f)
+                }) {
                     Text(stringResource(Res.string.workspace_setup_reset_scale), fontSize = 12.sp, lineHeight = 16.sp)
                 }
             }
@@ -294,7 +340,13 @@ private fun ScaleControl(title: String, value: Float, range: ClosedFloatingPoint
             )
         }
         RevoSlider(
-            value = value, onValueChange = change, valueRange = range,
+            value = value,
+            onValueChange = {
+                onTracking(true)
+                change(it)
+            },
+            onValueChangeFinished = { onTracking(false) },
+            valueRange = range,
             modifier = Modifier.fillMaxWidth().height(28.dp),
         )
     }

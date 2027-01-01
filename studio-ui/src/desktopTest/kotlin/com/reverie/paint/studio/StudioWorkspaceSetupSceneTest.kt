@@ -5,7 +5,10 @@ package com.reverie.paint.studio
 
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextLayoutResult
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.runBlocking
@@ -60,6 +63,45 @@ class StudioWorkspaceSetupSceneTest {
             draw()
         }
 
+        private fun sliders(): List<SemanticsNode> = buildList {
+            fun visit(node: SemanticsNode) {
+                if (SemanticsActions.SetProgress in node.config) add(node)
+                node.children.forEach(::visit)
+            }
+            scene.semanticsOwners.forEach { visit(it.rootSemanticsNode) }
+        }.sortedBy { it.boundsInWindow.top }
+
+        fun dragScale(index: Int): Float {
+            val bounds = sliders()[index].boundsInWindow
+            val end = Offset(bounds.right - 20f, bounds.center.y)
+            fun pointer(type: PointerEventType, at: Offset) {
+                scene.sendPointerEvent(
+                    type, at, type = PointerType.Mouse, timeMillis = time / 1_000_000L,
+                    buttons = PointerButtons(isPrimaryPressed = type != PointerEventType.Release),
+                    button = if (type == PointerEventType.Move) null else PointerButton.Primary,
+                )
+                repeat(2) {
+                    Snapshot.sendApplyNotifications()
+                    time += 16_000_000L
+                    scene.render(time).close()
+                }
+            }
+            pointer(PointerEventType.Press, bounds.center)
+            pointer(PointerEventType.Move, end)
+            val slider = sliders()[index]
+            val current = slider.config[SemanticsProperties.ProgressBarRangeInfo].current
+            assertTrue(current > 1.05f, "Slider $index did not receive the drag at $end")
+            assertEquals(bounds, slider.boundsInWindow)
+            val preview = assertNotNull(node(Res.string.workspace_setup_preview_title))
+            val layouts = mutableListOf<TextLayoutResult>()
+            assertTrue(preview.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) == true)
+            val sample = layouts.single().layoutInput.density
+            assertEquals(current, if (index == 0) sample.density else sample.fontScale, .001f)
+            assertNull(result)
+            pointer(PointerEventType.Release, end)
+            return current
+        }
+
         override fun close() = scene.close()
     }
 
@@ -97,6 +139,17 @@ class StudioWorkspaceSetupSceneTest {
                 setup.assertGuide(true)
             }
             Setup(width, 810, showGuide = false).use { it.assertGuide(false) }
+        }
+    }
+
+    @Test fun aHeldSliderChangesThePreviewImmediatelyWithoutMovingTheControls() {
+        Setup(1140, 1024).use { setup ->
+            val ui = setup.dragScale(0)
+            val font = setup.dragScale(1)
+            setup.click(Res.string.workspace_setup_confirm)
+            val saved = assertNotNull(setup.result)
+            assertEquals(ui, saved.ui, .001f)
+            assertEquals(font, saved.font, .001f)
         }
     }
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -9,6 +10,8 @@ import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -20,7 +23,9 @@ import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.workspace.GUTTER
 import com.reverie.paint.model.workspace.TAB_CLOSE
 import com.reverie.paint.model.workspace.Tabs
+import top.reverienook.revo.ui.RevoFlightHost
 import top.reverienook.revo.ui.RevoIconButton
+import top.reverienook.revo.ui.RevoSelectionTrack
 import top.reverienook.revo.ui.RevoTheme
 
 /**
@@ -44,19 +49,38 @@ fun DockTabRow(
     val colors = RevoTheme.colors
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         grip()
-        for (item in tabs.items) {
-            val selected = item == tabs.active
-            val label = title(item)
-            Box(
-                tabInput(Modifier.weight(1f).fillMaxHeight(), item),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label, fontSize = 12.sp, color = if (selected) colors.accent else colors.subText,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                if (selected) {
-                    Box(Modifier.align(Alignment.BottomCenter).width(28.dp).height(2.dp).background(colors.accent))
+        RevoSelectionTrack(
+            selectedKey = tabs.active, modifier = Modifier.weight(1f).fillMaxHeight(),
+            color = colors.accent, cornerRadius = 1.dp, durationMillis = StudioTabPeriod,
+        ) {
+            val track = this
+            RevoFlightHost(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxSize()) {
+                    tabs.items.forEachIndexed { index, item ->
+                        key(item) {
+                            val selected = item == tabs.active
+                            val ink by animateColorAsState(
+                                if (selected) colors.accent else colors.subText,
+                                RevoTheme.motion.effects(145), label = "studioTabTitle",
+                            )
+                            val titleMotion = if (tabs.items.size == 1) Modifier else {
+                                Modifier.flightItem(item, index, durationMillis = StudioTabPeriod, arcHeight = 6.dp)
+                            }
+                            Box(
+                                tabInput(Modifier.weight(1f).fillMaxHeight(), item),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    title(item), titleMotion, fontSize = 12.sp, color = ink,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                                Box(
+                                    Modifier.align(Alignment.BottomCenter).width(28.dp).height(2.dp)
+                                        .then(with(track) { Modifier.selectionTarget(item) }),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

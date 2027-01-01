@@ -19,17 +19,22 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.input.pointer.PointerEventType.Companion.Move
 import androidx.compose.ui.input.pointer.PointerEventType.Companion.Press
 import androidx.compose.ui.input.pointer.PointerEventType.Companion.Release
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.workspace.*
 import com.reverie.paint.model.workspace.DockItem.*
+import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoStyle
+import top.reverienook.revo.ui.RevoTheme
 import kotlin.test.*
 
 /** Exercise real Compose hit paths without creating an AWT window or requiring a display server. */
 class DockWorkspaceSceneTest {
-    private class Host : AutoCloseable {
+    private class Host(val speed: RevoMotion = RevoMotion.Smooth) : AutoCloseable {
         private val window = object : WindowInfo {
             override val isWindowFocused get() = focused
         }
@@ -41,31 +46,37 @@ class DockWorkspaceSceneTest {
         var mounts = 0
         var disposals = 0
         var canvasClicks = 0
+        var canvasOrigin = Offset.Unspecified
         private var time = 0L
         private var appliedWorkspace: Workspace? = null
         private var appliedFocus: Boolean? = null
 
         // 1200 × 800 dp plus a host inset. Using fractional density catches px/dp and origin errors.
         private val scene = ImageComposeScene(1530, 1040, Density(1.25f)) {
-            CompositionLocalProvider(LocalWindowInfo provides window) {
-                val layout = workspace
-                val hasFocus = window.isWindowFocused
-                SideEffect {
-                    appliedWorkspace = layout
-                    appliedFocus = hasFocus
-                }
-                DockWorkspace(
-                    layout, { commits += it; workspace = it }, { it.name },
-                    modifier = Modifier.padding(start = 24.dp, top = 32.dp), cursors = DesktopDockCursors,
-                ) { item, _ ->
-                    if (item == CANVAS) {
-                        DisposableEffect(Unit) {
-                            mounts++
-                            onDispose { disposals++ }
+            RevoTheme(RevoStyle(motion = speed)) {
+                CompositionLocalProvider(LocalWindowInfo provides window) {
+                    val layout = workspace
+                    val hasFocus = window.isWindowFocused
+                    SideEffect {
+                        appliedWorkspace = layout
+                        appliedFocus = hasFocus
+                    }
+                    DockWorkspace(
+                        layout, { commits += it; workspace = it }, { it.name },
+                        modifier = Modifier.padding(start = 24.dp, top = 32.dp), cursors = DesktopDockCursors,
+                    ) { item, _ ->
+                        if (item == CANVAS) {
+                            DisposableEffect(Unit) {
+                                mounts++
+                                onDispose { disposals++ }
+                            }
+                            Box(
+                                Modifier.fillMaxSize().onGloballyPositioned { canvasOrigin = it.positionInRoot() }
+                                    .clickable { canvasClicks++ },
+                            )
+                        } else {
+                            Box(Modifier.fillMaxSize())
                         }
-                        Box(Modifier.fillMaxSize().clickable { canvasClicks++ })
-                    } else {
-                        Box(Modifier.fillMaxSize())
                     }
                 }
             }
@@ -159,6 +170,30 @@ class DockWorkspaceSceneTest {
             }
         }
         assertEquals(1, host.disposals)
+    }
+
+    @Test fun rapidTabChangesAndReorderLeaveTheCanvasAtItsOriginalPixelOrigin() {
+        for (motion in RevoMotion.entries) Host(motion).use { host ->
+            with(host) {
+                val start = canvasOrigin
+                workspace = Workspace(Tabs(listOf(CANVAS, LAYERS, COLOR), CANVAS), locked = true)
+                frame()
+                click(590f, 13f)
+                assertTrue(workspace.visible(LAYERS))
+                click(990f, 13f)
+                assertTrue(workspace.visible(COLOR))
+                click(590f, 13f)
+                workspace = Workspace(Tabs(listOf(COLOR, CANVAS, LAYERS), LAYERS), locked = true)
+                frame()
+                click(590f, 13f)
+                assertTrue(workspace.visible(CANVAS))
+                click(100f, 100f)
+                assertEquals(1, canvasClicks)
+                assertEquals(start, canvasOrigin)
+                assertEquals(1, mounts)
+                assertEquals(0, disposals)
+            }
+        }
     }
 
     @Test fun resizingThenClosingAFloatingPanelKeepsItsRestoreBounds() = Host().use { host ->

@@ -31,6 +31,7 @@ import com.reverie.paint.studio.home.PaintingPanelDisplay
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoSwap
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.RevoSmoothCornerShape
 
@@ -173,13 +174,18 @@ private fun DockSurface(
                 }
             }
             node is Tabs -> {
-                key("tabs", node.items) { DockTabs(input, cell, node, label) }
+                val members = remember(node.items) { node.items.toSet() }
+                val arrival = key("tabs", members) {
+                    DockTabs(input, cell, node, label)
+                    key(node.items) { Modifier.studioTabArrival(node) }
+                }
                 if (node.active != DockItem.CANVAS) key("panel", node.active) {
                     // Floating cells already have a single translucent window surface behind them.
                     val background = if (window == null) colors.panel.copy(alpha = panels.mainOpacity)
                     else Color.Transparent
                     Box(
-                        Modifier.dockAt(cell.tabBody, z).clipToBounds().background(background).panel(window),
+                        Modifier.dockAt(cell.tabBody, z).clipToBounds().background(background)
+                            .panel(window).then(arrival),
                     ) {
                         DockPanelDensity(node.active, cell.tabBody) { content(node.active, panelFlow) }
                     }
@@ -210,13 +216,14 @@ private fun DockOverlay(input: DockInteraction, label: (DockItem) -> String) {
     val state = input.highlight ?: return
     val colors = RevoTheme.colors
     val rect = state.bounds
-    val alpha = if (rect.w <= GUTTER || rect.h <= GUTTER) .85f else .18f
+    val target = state.target
+    val tint = colors.accent.copy(alpha = if (rect.w <= GUTTER || rect.h <= GUTTER) .85f else .18f)
+    val frame = if (target == null) Modifier.dockAt(rect, 90f).clipToBounds().background(tint)
+    else Modifier.dockHighlight(rect, 90f, tint)
     Box(
-        Modifier.dockAt(rect, 90f).clipToBounds().background(colors.accent.copy(alpha = alpha))
-            .border(1.dp, colors.accent),
+        frame.border(1.dp, colors.accent),
         contentAlignment = Alignment.Center,
     ) {
-        val target = state.target
         val moving = state.moving
         if (moving != null && rect.w > 90f && rect.h > 30f) {
             val text = when {
@@ -228,15 +235,17 @@ private fun DockOverlay(input: DockInteraction, label: (DockItem) -> String) {
                 moving.items.size > 1 -> stringResource(Res.string.dock_move_group)
                 else -> label(moving.items.first())
             }
-            Text(
+            RevoSwap(
                 text,
                 Modifier.background(colors.accent, RevoTheme.current.cardShape).padding(12.dp, 5.dp),
-                color = colors.onAccent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+                distance = 5.dp,
+            ) { hint ->
+                Text(hint, color = colors.onAccent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
     state.tabMarker?.let { marker ->
-        Box(Modifier.dockAt(marker, 91f).background(colors.accent.copy(alpha = .35f))) {
+        Box(Modifier.dockHighlight(marker, 91f, colors.accent.copy(alpha = .35f))) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(colors.accent))
         }
     }

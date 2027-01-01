@@ -25,7 +25,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.reverie.paint.R
 import com.reverie.paint.model.workspace.*
+import com.reverie.paint.studio.dockHighlight
 import com.reverie.paint.ui.theme.PaintCornerShape
+import top.reverienook.revo.ui.RevoSwap
 import top.reverienook.revo.ui.RevoTheme
 
 internal class StudioDrag(
@@ -141,21 +143,24 @@ internal class StudioDrag(
         val colors = RevoTheme.colors
         val rect: DockRect
         val modifier: Modifier
+        val target = state?.target
+        val fill = colors.accent.copy(alpha = .19f)
         if (state == null) {
             // A detached tab has no independent display list. Read its moving origin only in placement.
             if (g.cells.any { it.node == moving } || g.floating.any { it.node == moving }) return
             rect = remember(moving) { frame.travel }
             modifier = Modifier.absoluteOffset { frame.origin(frame.travel) }.size(rect.w.dp, rect.h.dp).zIndex(90f)
+                .clipToBounds().background(fill)
         } else {
             rect = state.bounds
-            modifier = Modifier.studioAt(frame, rect, 90f)
+            val tint = if (rect.w <= GUTTER || rect.h <= GUTTER) colors.accent.copy(alpha = .86f) else fill
+            modifier = if (target != null) {
+                Modifier.dockHighlight(rect, 90f, tint, frame.origin(rect), frame.scale)
+            } else {
+                Modifier.studioAt(frame, rect, 90f).clipToBounds().background(tint)
+            }
         }
-        val target = state?.target
-        val alpha = if (rect.w <= GUTTER || rect.h <= GUTTER) .86f else .19f
-        Box(
-            modifier.clipToBounds().background(colors.accent.copy(alpha = alpha)),
-            contentAlignment = Alignment.Center,
-        ) {
+        Box(modifier, contentAlignment = Alignment.Center) {
             val edge = when (target?.side) {
                 Side.LEFT -> Modifier.align(Alignment.CenterStart).width(3.dp).fillMaxHeight()
                 Side.RIGHT -> Modifier.align(Alignment.CenterEnd).width(3.dp).fillMaxHeight()
@@ -174,16 +179,21 @@ internal class StudioDrag(
                     moving.items.size > 1 -> stringResource(R.string.studio_move)
                     else -> studioTitle(moving.items.first())
                 }
-                Text(
+                RevoSwap(
                     label,
                     Modifier.background(colors.accent, PaintCornerShape(RevoTheme.corners.card))
                         .padding(12.dp, 5.dp),
-                    color = colors.onAccent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                    distance = 5.dp,
+                ) { hint ->
+                    Text(
+                        hint, color = colors.onAccent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         state?.tabMarker?.let { marker ->
-            Box(Modifier.studioAt(frame, marker, 91f).background(colors.accent.copy(alpha = .30f))) {
+            val tint = colors.accent.copy(alpha = .30f)
+            Box(Modifier.dockHighlight(marker, 91f, tint, frame.origin(marker), frame.scale)) {
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(colors.accent))
             }
         }
