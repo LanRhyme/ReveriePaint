@@ -5,6 +5,7 @@ package com.reverie.paint.ui.painting.canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import com.reverie.paint.core.TransformState
+import com.reverie.paint.core.TransformHandle
 import com.reverie.paint.core.tfHandles
 import com.reverie.paint.model.TransformMode
 import org.junit.Assert.assertEquals
@@ -62,6 +63,18 @@ class TransformFrameTest {
             assertEquals(box.rotationHandle, box.hit(box.rotationCenter))
             assertEquals(TransformFrame.MOVE, box.hit(box.center))
         }
+    }
+
+    @Test
+    fun `draggable reference and outside test work in skewed mirrored screen space`() {
+        val points = listOf(Offset(280f, 80f), Offset(120f, 65f), Offset(80f, 230f), Offset(300f, 260f))
+        val pivot = Offset(180f, 101f)
+        val box = TransformFrame(points, 1f, 400f, 400f, reference = pivot)
+        assertEquals(TransformHandle.PIVOT, box.hit(pivot))
+        assertEquals(TransformFrame.MOVE, box.hit(box.center))
+        assertTrue(box.contains(pivot))
+        assertTrue(!box.contains(Offset(92f, 80f)))
+        for (i in 0..3) assertEquals(i + 4, box.hit(box.midpoint(i)))
     }
 
     @Test

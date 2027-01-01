@@ -3,6 +3,7 @@
 package com.reverie.paint.ui.painting.canvas
 
 import androidx.compose.ui.geometry.Offset
+import com.reverie.paint.core.TransformHandle
 import com.reverie.paint.core.distanceToSegment
 
 /** Standard/free transform. All positions and hit distances are local screen pixels, including on mirrored canvases. */
@@ -12,23 +13,37 @@ internal class TransformFrame(
     viewportWidth: Float,
     viewportHeight: Float,
     activeHandle: Int = -1,
+    val reference: Offset? = null,
 ) {
     companion object {
-        const val MOVE = 8
-        private const val ROTATE = 9
+        const val MOVE = TransformHandle.MOVE
+        private const val ROTATE = TransformHandle.ROTATE
         // Slots 0..3 sit outside their edge. Slots 4..7 face inward for frames filling the viewport.
-        val rotationHandles = ROTATE..(ROTATE + 7)
+        val rotationHandles = TransformHandle.rotationHandles
         private val slotPreference = intArrayOf(0, 2, 1, 3, 4, 6, 5, 7)
     }
 
-    val center = (corners[0] + corners[2]) * 0.5f
+    val center = (corners[0] + corners[1] + corners[2] + corners[3]) * 0.25f
     private val width = (corners[1] - corners[0]).getDistance()
     private val height = (corners[3] - corners[0]).getDistance()
     private val shortSide = minOf(width, height)
     val cornerRadius = minOf(8f * density, shortSide * 0.22f)
     private val cornerHit = minOf(16f * density, shortSide * 0.3f)
 
-    private fun midpoint(edge: Int) = (corners[edge] + corners[(edge + 1) % 4]) * 0.5f
+    fun midpoint(edge: Int) = (corners[edge] + corners[(edge + 1) % 4]) * 0.5f
+
+    fun contains(point: Offset): Boolean {
+        var positive = false
+        var negative = false
+        for (i in 0..3) {
+            val edge = corners[(i + 1) % 4] - corners[i]
+            val r = point - corners[i]
+            val cross = edge.x * r.y - edge.y * r.x
+            if (cross > 0f) positive = true
+            if (cross < 0f) negative = true
+        }
+        return !(positive && negative)
+    }
 
     private fun knob(slot: Int): Offset {
         val anchor = midpoint(slot % 4)
@@ -62,6 +77,9 @@ internal class TransformFrame(
         for (i in 0..3) {
             if ((point - corners[i]).getDistance() <= cornerHit) return i
         }
+        if (reference != null && shortSide >= 24f * density &&
+            (point - reference).getDistance() <= minOf(11f * density, shortSide * 0.13f)
+        ) return TransformHandle.PIVOT
         // Limit each edge by the distance to its opposite, leaving the middle of thin selections movable.
         var best = MOVE
         var nearest = Float.POSITIVE_INFINITY

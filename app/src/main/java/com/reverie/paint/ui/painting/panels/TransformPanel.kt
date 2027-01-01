@@ -6,10 +6,7 @@ package com.reverie.paint.ui.painting.panels
 
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -20,14 +17,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -41,14 +34,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.LayerNodeType
@@ -57,7 +47,6 @@ import com.reverie.paint.model.PuppetWarpGeometry
 import com.reverie.paint.ui.theme.Morandi
 import dev.chrisbanes.haze.HazeState
 import com.reverie.paint.model.TransformMode
-import com.reverie.paint.core.TransformState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.reverienook.revo.ui.liquidHighlight
@@ -79,11 +68,16 @@ fun TransformPanel(
     hazeState: HazeState? = null,
 ) {
     var showDpad by remember { mutableStateOf(false) }
+    var showValues by remember { mutableStateOf(false) }
+    if (showValues && tfState.active && tfState.hasFrame) {
+        TransformValuesDialog(tfState) { showValues = false }
+    }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        TransformGestureHint(tfState)
         // Floating D-Pad for Pixel-Perfect Micro Adjustments (No background, No center dot)
         AnimatedVisibility(visible = showDpad) {
             Column(
@@ -148,12 +142,7 @@ fun TransformPanel(
 
         // Main Bottom Floating Panel
         ToolFloatPanel(modifier = Modifier, vm = vm, hazeState = hazeState) {
-            // Functional Action Buttons Row
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            TransformActionRow(onCancel, onCommit) {
                 // 1. 变换模式下拉
                 val hasVectorTarget = remember(vm.layers, vm.currentLayerIndex, vm.selectedLayerIndices) {
                     vm.editTargetLayers().any { vm.layers.getOrNull(it)?.nodeType == LayerNodeType.VECTOR }
@@ -180,24 +169,8 @@ fun TransformPanel(
                     onSelect = { modeVal ->
                         if (tfState.mode != modeVal) {
                             val wasPuppet = tfState.mode == TransformMode.PUPPET
-                            tfState.mode = modeVal
-                            val b = tfState.bounds
-                            val mList = List(16) { idx ->
-                                val r = idx / 4
-                                val c = idx % 4
-                                Offset(
-                                    b.left + b.width * (c / 3f),
-                                    b.top + b.height * (r / 3f),
-                                )
-                            }
-                            tfState.meshPoints = mList
-                            tfState.origMeshPoints = mList
-                            tfState.quadCorners = listOf(b.topLeft, b.topRight, b.bottomRight, b.bottomLeft)
-                            tfState.puppetPins = emptyList()
-                            tfState.selectedPuppetPin = -1
-                            tfState.puppetMesh = null
-                            tfState.puppetDeformedVerts = FloatArray(0)
-                            tfState.puppetTriOrder = IntArray(0)
+                            tfState.switchMode(modeVal)
+                            if (tfState.hasFrame) vm.prepareTransformShortcuts()
                             if (modeVal == TransformMode.PUPPET) {
                                 if (vm.transformSession.previewBitmap != null) {
                                     vm.buildPuppetWarpMesh(tfState)
@@ -210,6 +183,13 @@ fun TransformPanel(
                     active = true,
                 )
 
+                if (tfState.hasFrame) {
+                    ToolActionButton(
+                        iconRes = R.drawable.ic_sliders,
+                        label = stringResource(R.string.transform_values),
+                        onClick = { showValues = true },
+                    )
+                }
                 if (tfState.mode == TransformMode.PUPPET) {
                     // 显示网格
                     ToolActionButton(
@@ -289,9 +269,17 @@ fun TransformPanel(
                     labelOverride = stringResource(R.string.transform_flip),
                     iconOverride = R.drawable.ic_flip_h,
                     onSelect = { option ->
+                        if (tfState.hasFrame) {
+                            tfState.editPose { pose ->
+                                val next = if (option == 0) pose.copy(scaleX = -pose.scaleX)
+                                    else pose.copy(scaleY = -pose.scaleY)
+                                pose.around(pose.pivot, next)
+                            }
+                            return@ToolBubbleDropdown
+                        }
                         if (option == 0) {
                             tfState.scaleX *= -1f
-                            val c = tfState.bounds.center + androidx.compose.ui.geometry.Offset(tfState.tx, tfState.ty)
+                            val c = tfState.bounds.center + Offset(tfState.tx, tfState.ty)
                             tfState.quadCorners = tfState.quadCorners.map {
                                 it.copy(x = c.x - (it.x - c.x))
                             }
@@ -300,7 +288,7 @@ fun TransformPanel(
                             }
                         } else {
                             tfState.scaleY *= -1f
-                            val c = tfState.bounds.center + androidx.compose.ui.geometry.Offset(tfState.tx, tfState.ty)
+                            val c = tfState.bounds.center + Offset(tfState.tx, tfState.ty)
                             tfState.quadCorners = tfState.quadCorners.map {
                                 it.copy(y = c.y - (it.y - c.y))
                             }
@@ -327,10 +315,11 @@ fun TransformPanel(
                             1 -> -90f
                             else -> 180f
                         }
-                        var r = (tfState.rotation + delta) % 360f
-                        if (r > 180f) r -= 360f
-                        else if (r < -180f) r += 360f
-                        tfState.rotation = r
+                        if (tfState.hasFrame) {
+                            tfState.setValue(TransformValue.ROTATION, tfState.rotation + delta)
+                        } else {
+                            tfState.rotation = normalizeTransformAngle(tfState.rotation + delta)
+                        }
                     },
                 )
 
@@ -361,28 +350,38 @@ fun TransformPanel(
                         onReset()
                     },
                 )
-
-                // 6. 取消
-                ToolActionButton(
-                    iconRes = R.drawable.ic_x,
-                    label = stringResource(R.string.common_cancel),
-                    danger = true,
-                    onClick = onCancel,
-                )
-
-                // 7. 完成
-                ToolActionButton(
-                    iconRes = R.drawable.ic_check,
-                    label = stringResource(R.string.common_done),
-                    primary = true,
-                    onClick = onCommit,
-                )
             }
         }
     }
 }
 
-
+/** Keep both ways out of the transform visible when the options overflow on a phone. */
+@Composable
+private fun TransformActionRow(
+    onCancel: () -> Unit,
+    onCommit: () -> Unit,
+    options: @Composable () -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { options() }
+        ToolActionButton(
+            iconRes = R.drawable.ic_x,
+            label = stringResource(R.string.common_cancel),
+            danger = true,
+            onClick = onCancel,
+        )
+        ToolActionButton(
+            iconRes = R.drawable.ic_check,
+            label = stringResource(R.string.common_done),
+            primary = true,
+            onClick = onCommit,
+        )
+    }
+}
 
 @Composable
 private fun TransformNudgeButton(

@@ -31,7 +31,8 @@ internal class TransformSessionState {
     // 原位粘贴的像素只存在于预览设备, 即便没有移动也需要提交。
     fun needsAffineCommit(state: TransformState): Boolean =
         clipboardBounds != null || copyOnly || state.rotation != 0f || state.scaleX != 1f ||
-            state.scaleY != 1f || state.tx != 0f || state.ty != 0f
+            state.scaleY != 1f || state.tx != 0f || state.ty != 0f ||
+            state.shape.shearX != 0f || state.shape.shearY != 0f
 
     // Selection/import handoff precedes the canvas effect that starts the native preview.
     // While previewing, the layer's pixels can live only in the temporary transform device.
@@ -67,6 +68,10 @@ internal class TransformSessionState {
     var canRedoSelection by mutableStateOf(false)
 
     private var documentResetHook: (() -> Unit)? = null
+    var frameState: TransformState? = null
+        private set
+    var commitHook: (() -> Unit)? = null
+        private set
     var cancelHook: (() -> Unit)? = null
         private set
     var undoHook: (() -> Boolean)? = null
@@ -145,8 +150,16 @@ internal class TransformSessionState {
         puppetSolvePending = false
     }
 
-    fun bindHooks(cancel: () -> Unit, onDocumentReset: (() -> Unit)? = null, undo: () -> Boolean) {
+    fun bindHooks(
+        cancel: () -> Unit,
+        onDocumentReset: (() -> Unit)? = null,
+        state: TransformState? = null,
+        commit: (() -> Unit)? = null,
+        undo: () -> Boolean,
+    ) {
         documentResetHook = onDocumentReset
+        frameState = state
+        commitHook = commit
         cancelHook = cancel
         undoHook = undo
     }
@@ -154,6 +167,8 @@ internal class TransformSessionState {
     fun unbindHooks(cancel: () -> Unit) {
         if (cancelHook !== cancel) return
         documentResetHook = null
+        frameState = null
+        commitHook = null
         cancelHook = null
         undoHook = null
     }

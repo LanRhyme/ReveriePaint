@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.TransformMode
 import com.reverie.paint.core.TransformState
+import com.reverie.paint.core.TransformHandle
 import com.reverie.paint.core.MlsWarp
 import com.reverie.paint.core.tfHandles
 import com.reverie.paint.model.PuppetWarpGeometry
@@ -228,7 +229,9 @@ internal fun DrawScope.drawTransformPreview(
                                 )
                             }
                         }
-                    } else if (tool == Tool.TRANSFORM && tfState.mode == TransformMode.PERSPECTIVE) {
+                    } else if (tfState.usesQuad ||
+                        (tfState.hasFrame && (tfState.shape.shearX != 0f || tfState.shape.shearY != 0f))
+                    ) {
                         // Projective / Perspective Matrix Mapping using Android nativeCanvas
                         val nativeCanvas = drawContext.canvas.nativeCanvas
                         val aBmp = previewBmp.asAndroidBitmap()
@@ -242,10 +245,7 @@ internal fun DrawScope.drawTransformPreview(
                         src[5] = b.bottom * scY - bmp.height / 2f
                         src[6] = b.left * scX - bmp.width / 2f
                         src[7] = b.bottom * scY - bmp.height / 2f
-                        val c0 = tfState.quadCorners[0]
-                        val c1 = tfState.quadCorners[1]
-                        val c2 = tfState.quadCorners[2]
-                        val c3 = tfState.quadCorners[3]
+                        val (c0, c1, c2, c3) = tfHandles(tfState)
                         val dst = previewDstQuad
                         dst[0] = c0.x * scX - bmp.width / 2f
                         dst[1] = c0.y * scY - bmp.height / 2f
@@ -260,6 +260,17 @@ internal fun DrawScope.drawTransformPreview(
                             nativeCanvas.save()
                             nativeCanvas.concat(m)
                             val p = previewBitmapPaint
+                            if (!tfState.usesQuad) {
+                                // Affine shears must include any selected pixels outside the content bounds.
+                                previewDstRectF.set(
+                                    originX * scX - bmp.width / 2f, originY * scY - bmp.height / 2f,
+                                    (originX + sourceW) * scX - bmp.width / 2f,
+                                    (originY + sourceH) * scY - bmp.height / 2f,
+                                )
+                                nativeCanvas.drawBitmap(aBmp, null, previewDstRectF, p)
+                                nativeCanvas.restore()
+                                return
+                            }
                             val srcRect = previewSrcRect
                             // srcRect 是"从预览位图里取哪块" ⇒ 文档→预览位图比例换算;
                             // 下面的 dstRect / 四边形顶点都是画布空间, 不乘。
@@ -610,11 +621,14 @@ internal fun DrawScope.drawTransformControls(
     val corners = frame.corners
     frameContrast?.drawQuad(this, corners, active)
 
-    val pivot = minOf(4.5.dp.toPx(), frame.cornerRadius)
+    val reference = frame.reference ?: frame.center
+    val pivot = minOf(7.dp.toPx(), frame.cornerRadius)
+    drawCircle(shadow, pivot, reference, style = Stroke(thick))
+    drawCircle(if (active == TransformHandle.PIVOT) accent else light, pivot, reference, style = Stroke(thin))
     for (i in 0..1) {
         val axis = if (i == 0) Offset(pivot, 0f) else Offset(0f, pivot)
-        drawLine(shadow, frame.center - axis, frame.center + axis, thick)
-        drawLine(accent, frame.center - axis, frame.center + axis, thin)
+        drawLine(shadow, reference - axis, reference + axis, thick)
+        drawLine(accent, reference - axis, reference + axis, thin)
     }
 
     val radius = frame.cornerRadius
@@ -624,6 +638,10 @@ internal fun DrawScope.drawTransformControls(
         drawCircle(shadow, radius, h, style = Stroke(thick))
         drawCircle(light, radius, h, style = Stroke(thin))
         if (radius < 5.dp.toPx()) continue
+        val middle = frame.midpoint(i)
+        val edgeRadius = radius * 0.62f
+        drawCircle(if (active == i + 4) accent else light, edgeRadius, middle)
+        drawCircle(shadow, edgeRadius, middle, style = Stroke(thin))
         val diagonal = frame.center - h
         val arrow = diagonal * (radius * 0.68f / diagonal.getDistance())
         val cross = Offset(-arrow.y, arrow.x) * 0.4f

@@ -717,74 +717,14 @@ fun PaintingPage(
 
     val commitTransform: () -> Unit = {
         if (tfState.active) {
-            // Done keeps guide edits even when unchanged pixels only need preview cancellation.
-            vm.transformSession.commitSymmetryAxis()
-            val isCopyOnly = vm.transformSession.copyOnly
-            val effectiveMode = if (isCopyOnly) TransformMode.STANDARD else tfState.mode
-            when (effectiveMode) {
-                TransformMode.PERSPECTIVE -> {
-                    val corners = tfState.quadCorners
-                    if (corners.size == 4) {
-                        vm.applyPerspectiveTransform(
-                            corners[0].x.toDouble(),
-                            corners[0].y.toDouble(),
-                            corners[1].x.toDouble(),
-                            corners[1].y.toDouble(),
-                            corners[2].x.toDouble(),
-                            corners[2].y.toDouble(),
-                            corners[3].x.toDouble(),
-                            corners[3].y.toDouble(),
-                            tfState.bounds.left.toDouble(),
-                            tfState.bounds.top.toDouble(),
-                            tfState.bounds.width.toDouble(),
-                            tfState.bounds.height.toDouble(),
-                        )
-                    }
-                }
-                TransformMode.DISTORT -> {
-                    vm.applyWarpMeshTransform(
-                        tfState.origMeshPoints,
-                        tfState.meshPoints,
-                        tfState.bounds.left.toDouble(),
-                        tfState.bounds.top.toDouble(),
-                        tfState.bounds.width.toDouble(),
-                        tfState.bounds.height.toDouble(),
-                    )
-                }
-                TransformMode.PUPPET -> {
-                    vm.applyPuppetWarpTransform(tfState.puppetPins)
-                }
-                else -> {
-                    val rad = Math.toRadians(tfState.rotation.toDouble())
-                    val c = tfState.bounds.center
-                    if (vm.transformSession.needsAffineCommit(tfState)) {
-                        vm.applyTransform(
-                            tfState.scaleX.toDouble(),
-                            tfState.scaleY.toDouble(),
-                            0.0,
-                            0.0,
-                            rad,
-                            tfState.tx.toDouble(),
-                            tfState.ty.toDouble(),
-                            c.x.toDouble(),
-                            c.y.toDouble(),
-                        )
-                    } else {
-                        vm.cancelTransformPreview()
-                        if (vm.hasSelection) {
-                            vm.stashAndClearSelection()
-                        }
-                    }
-                }
-            }
-            tfState.active = false
-            vm.transformSession.importPending = false
+            vm.commitTransformState(tfState)
             vm.applyTool(Tool.BRUSH.id)
         }
     }
 
     val cancelTransform: () -> Unit = {
         if (tfState.active) {
+            tfState.finishDrag()
             vm.drawingGuide = vm.transformSession.cancelSymmetryAxis(vm.drawingGuide)
             vm.cancelTransformPreview()
             tfState.active = false
@@ -797,8 +737,16 @@ fun PaintingPage(
     }
 
     androidx.compose.runtime.DisposableEffect(vm, tfState) {
-        vm.transformSession.bindHooks(cancelTransform, onDocumentReset = { tfState.active = false }) {
-            val undone = tfState.active && tfState.popGestureUndo()
+        vm.transformSession.bindHooks(
+            cancelTransform,
+            onDocumentReset = {
+                tfState.finishDrag()
+                tfState.active = false
+            },
+            state = tfState,
+            commit = commitTransform,
+        ) {
+            val undone = tfState.active && (tfState.cancelDrag() || tfState.popGestureUndo())
             if (undone && tfState.mode == TransformMode.PUPPET) {
                 vm.solvePuppetWarp(tfState)
             }
@@ -948,6 +896,7 @@ fun PaintingPage(
     // Clear transient tool state when switching tools, and activate tool states
     androidx.compose.runtime.LaunchedEffect(tool) {
         if (tool == Tool.TRANSFORM) {
+            vm.prepareTransformShortcuts()
             val targets = vm.editTargetLayers()
             val activeLayer = vm.layers.firstOrNull { it.index == vm.currentLayerIndex }
             if (activeLayer?.isGroup == true && targets.isEmpty()) {
@@ -979,72 +928,7 @@ fun PaintingPage(
             }
             vm.startTransformPreview()
         } else {
-            if (tfState.active) {
-                vm.transformSession.commitSymmetryAxis()
-                val isCopyOnly = vm.transformSession.copyOnly
-                val effectiveMode = if (isCopyOnly) TransformMode.STANDARD else tfState.mode
-                // Real-time auto-commit on tool switch
-                when (effectiveMode) {
-                    TransformMode.PERSPECTIVE -> {
-                        val corners = tfState.quadCorners
-                        if (corners.size == 4) {
-                            vm.applyPerspectiveTransform(
-                                corners[0].x.toDouble(),
-                                corners[0].y.toDouble(),
-                                corners[1].x.toDouble(),
-                                corners[1].y.toDouble(),
-                                corners[2].x.toDouble(),
-                                corners[2].y.toDouble(),
-                                corners[3].x.toDouble(),
-                                corners[3].y.toDouble(),
-                                tfState.bounds.left.toDouble(),
-                                tfState.bounds.top.toDouble(),
-                                tfState.bounds.width.toDouble(),
-                                tfState.bounds.height.toDouble(),
-                            )
-                        }
-                    }
-
-                    TransformMode.DISTORT -> {
-                        vm.applyWarpMeshTransform(
-                            tfState.origMeshPoints,
-                            tfState.meshPoints,
-                            tfState.bounds.left.toDouble(),
-                            tfState.bounds.top.toDouble(),
-                            tfState.bounds.width.toDouble(),
-                            tfState.bounds.height.toDouble(),
-                        )
-                    }
-
-                    TransformMode.PUPPET -> {
-                        vm.applyPuppetWarpTransform(tfState.puppetPins)
-                    }
-
-                    else -> {
-                        val rad = Math.toRadians(tfState.rotation.toDouble())
-                        val c = tfState.bounds.center
-                        if (vm.transformSession.needsAffineCommit(tfState)) {
-                            vm.applyTransform(
-                                tfState.scaleX.toDouble(),
-                                tfState.scaleY.toDouble(),
-                                0.0,
-                                0.0,
-                                rad,
-                                tfState.tx.toDouble(),
-                                tfState.ty.toDouble(),
-                                c.x.toDouble(),
-                                c.y.toDouble(),
-                            )
-                        } else {
-                            vm.cancelTransformPreview()
-                            if (vm.hasSelection && tool.group != ToolGroup.SELECTION) {
-                                vm.stashAndClearSelection()
-                            }
-                        }
-                    }
-                }
-            }
-            tfState.active = false
+            vm.commitTransformState(tfState, keepSelection = tool.group == ToolGroup.SELECTION)
             vm.transformSession.importPending = false
         }
         if (tool == Tool.CROP) {

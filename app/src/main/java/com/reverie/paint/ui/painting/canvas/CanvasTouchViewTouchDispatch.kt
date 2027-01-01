@@ -39,6 +39,7 @@ internal fun CanvasTouchView.pluginGestureSuppressedForTool(
 
 internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
     val v = vm ?: return superOnTouchEvent(event)
+    if (tool == Tool.TRANSFORM) tfState?.modifierKeys?.motion(event.metaState)
     // 落笔立刻结束闪现提示, 免得新笔画与闪现叠加 (热路径: 仅一个 null 判断, 零分配)
     if (event.actionMasked == MotionEvent.ACTION_DOWN && v.layerFlashBitmap != null) {
         v.cancelLayerContentFlash()

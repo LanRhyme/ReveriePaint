@@ -14,6 +14,14 @@ enum class TransformMode {
 
 private const val GESTURE_UNDO_LIMIT = 50
 
+/** Local coordinates before scaling, horizontal/vertical shear and rotation. */
+internal data class TransformShape<P>(
+    val pivot: P? = null,
+    val corners: List<P>? = null,
+    val shearX: Float = 0f,
+    val shearY: Float = 0f,
+)
+
 /**
  * 单次变形手势抬笔前的参数快照。
  *
@@ -30,6 +38,7 @@ internal class TransformGestureSnapshot<P>(
     meshPoints: List<P>,
     puppetPins: List<PuppetPin> = emptyList(),
     val selectedPuppetPin: Int = -1,
+    val shape: TransformShape<P> = TransformShape(),
 ) {
     val quadCorners = quadCorners.toList()
     val meshPoints = meshPoints.toList()

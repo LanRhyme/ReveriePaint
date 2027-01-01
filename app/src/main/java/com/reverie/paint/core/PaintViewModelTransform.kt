@@ -74,7 +74,7 @@ internal fun PaintViewModel.applyTransform(
     }
     val copyOnly = transformSession.copyOnly
     val overlaps = copyOnly && xtranslate == 0.0 && ytranslate == 0.0 &&
-        (xscale != 1.0 || yscale != 1.0 || rotationRad != 0.0)
+        (xscale != 1.0 || yscale != 1.0 || rotationRad != 0.0 || xshear != 0.0 || yshear != 0.0)
     commitTransform(copyOnly, overlaps) {
         ReverieCoreBridge.applyTransformLayersEx(
             layers.toIntArray(),
@@ -90,6 +90,42 @@ internal fun PaintViewModel.applyTransform(
             copyOnly,
         )
     }
+}
+
+/** Done, Enter and tool-switch auto-commit must use the exact frame shown by the preview. */
+internal fun PaintViewModel.commitTransformState(state: TransformState, keepSelection: Boolean = false) {
+    if (!state.active) return
+    state.finishDrag()
+    transformSession.commitSymmetryAxis()
+    val b = state.bounds
+    val copyOnly = transformSession.copyOnly
+    when {
+        !copyOnly && state.usesQuad -> {
+            val q = tfHandles(state)
+            applyPerspectiveTransform(
+                q[0].x.toDouble(), q[0].y.toDouble(), q[1].x.toDouble(), q[1].y.toDouble(),
+                q[2].x.toDouble(), q[2].y.toDouble(), q[3].x.toDouble(), q[3].y.toDouble(),
+                b.left.toDouble(), b.top.toDouble(), b.width.toDouble(), b.height.toDouble(),
+            )
+        }
+        !copyOnly && state.mode == TransformMode.DISTORT -> applyWarpMeshTransform(
+            state.origMeshPoints, state.meshPoints,
+            b.left.toDouble(), b.top.toDouble(), b.width.toDouble(), b.height.toDouble(),
+        )
+        !copyOnly && state.mode == TransformMode.PUPPET -> applyPuppetWarpTransform(state.puppetPins)
+        transformSession.needsAffineCommit(state) -> applyTransform(
+            state.scaleX.toDouble(), state.scaleY.toDouble(),
+            state.shape.shearX.toDouble(), state.shape.shearY.toDouble(),
+            Math.toRadians(state.rotation.toDouble()), state.tx.toDouble(), state.ty.toDouble(),
+            b.center.x.toDouble(), b.center.y.toDouble(),
+        )
+        else -> {
+            cancelTransformPreview()
+            if (hasSelection && !keepSelection) stashAndClearSelection()
+        }
+    }
+    state.active = false
+    transformSession.importPending = false
 }
 
 internal fun PaintViewModel.applyPerspectiveTransform(
