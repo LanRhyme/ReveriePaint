@@ -122,7 +122,7 @@ private fun InbetweenDialog(frames: TimelineDrawings, color: Int, dismiss: () ->
                 stringResource(Res.string.timeline_inbetween_progress), Modifier.weight(1f),
                 color = colors.text, fontSize = 13.sp,
             )
-            Text(stringResource(Res.string.theme_value_percent, progress).replace("%%", "%"), color = colors.accent)
+            Text(stringResource(Res.string.theme_value_percent, progress), color = colors.accent)
         }
         RevoSlider(progress.toFloat(), { progress = it.roundToInt() }, Modifier.fillMaxWidth(), 1f..99f)
     }

@@ -27,6 +27,38 @@ class HomeSettingsSceneTest {
         node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true ||
             node.children.any { contains(it, text) }
 
+    @Test fun layoutScaleAndOpacitySlidersShowOnePercentSignEach() {
+        Panel(900, 1200) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                PaintingScaleSettings(
+                    uiScale = 1f, fontScale = .9f, cornerScale = 1.2f,
+                    onUiScale = {}, onFontScale = {}, onCornerScale = {},
+                    panels = PaintingPanelDisplay(mainOpacity = .8f, floatingOpacity = .95f, scale = 1.1f),
+                    onChange = {},
+                )
+            }
+        }.use { panel ->
+            panel.settleBrushTab()
+            for (value in listOf(100, 90, 80, 95, 110, 120)) panel.text("$value%")
+        }
+    }
+
+    @Test fun sharedResourcesRenderLiteralPercentSignsAfterEachNumber() = runBlocking {
+        assertEquals("100%", getString(Res.string.theme_value_percent, 100))
+        val labels = listOf(
+            getString(Res.string.toast_brush_opacity, 37),
+            getString(Res.string.pattern_scale_value, 37, 128, 64),
+            getString(Res.string.anim_motion_curve_sample, 37, 83),
+            getString(Res.string.stylus_curve_input_output, 37, 83),
+            getString(Res.string.pressure_test_simulated_output, 37, 83),
+        )
+        for ((index, text) in labels.withIndex()) {
+            assertTrue("37%" in text, text)
+            assertEquals(if (index < 2) 1 else 2, text.count { it == '%' }, text)
+            if (index >= 2) assertTrue("83%" in text, text)
+        }
+    }
+
     @Test fun paintingSettingsIncludeDisplayAndCursorOptionsInBothLayouts() {
         val pages = mapOf(
             SettingsSubPage.MAIN to listOf(Res.string.settings_general_sub, Res.string.settings_layout_sub),

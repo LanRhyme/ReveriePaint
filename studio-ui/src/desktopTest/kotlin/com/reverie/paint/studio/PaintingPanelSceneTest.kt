@@ -158,6 +158,24 @@ class PaintingPanelSceneTest {
         }
     }
 
+    @Test fun opacityToastFormatsTheTemplateWithoutChangingPercentSignsInBrushNames() {
+        val state = StudioState()
+        state.actions.brushOpacity(.37)
+        Panel(520, 140) {
+            RevoTheme(RevoStyle(motion = RevoMotion.Off)) {
+                Box(Modifier.fillMaxSize()) { StudioActionToast(state) }
+            }
+        }.use { panel ->
+            val opacity = runBlocking { getString(Res.string.toast_brush_opacity, 37) }
+            assertTrue("37%" in opacity && "%%" !in opacity)
+            panel.text(opacity)
+            val brush = "Graphite 100%%"
+            state.actions.brushSelected(brush)
+            panel.settleDialog()
+            panel.text(runBlocking { getString(Res.string.brush_selection_notice, brush) })
+        }
+    }
+
     @Test fun quickShapeActionsStayInTheTopBarAndSquareIsAvailableBeforeExpanding() {
         val state = StudioState()
         val draft = state.quickShape
@@ -324,7 +342,7 @@ class PaintingPanelSceneTest {
             panel.click(tile.x, tile.y)
             panel.settleDialog()
             panel.text(runBlocking { getString(Res.string.pattern_scale_title) })
-            panel.text(runBlocking { getString(Res.string.pattern_scale_value, 100, 8, 4) }.replace("%%", "%"))
+            panel.text(runBlocking { getString(Res.string.pattern_scale_value, 100, 8, 4) })
             panel.click(Res.string.pattern_scale_smooth)
             panel.click(Res.string.common_apply)
             assertNull(selected)

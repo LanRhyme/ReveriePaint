@@ -51,7 +51,7 @@ class SettingsPressureCurveSceneTest {
             return node.children.firstNotNullOfOrNull { visit(it, label) }
         }
         fun find(id: StringResource, vararg args: Any): SemanticsNode {
-            val label = runBlocking { getString(id, *args) }.replace("%%", "%")
+            val label = runBlocking { getString(id, *args) }
             return assertNotNull(scene.semanticsOwners.firstNotNullOfOrNull { visit(it.rootSemanticsNode, label) }, label)
         }
         fun click(id: StringResource) {

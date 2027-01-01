@@ -85,6 +85,14 @@ val catPlurals = tasks.register("prepareCatPlurals") {
 val paintingResources = tasks.register<Sync>("preparePaintingResources") {
     from("src/commonMain/composeResources", "src/commonMain/painting-res")
     from(catPlurals) { into("values") }
+    // Android also reads painting-res directly. Its Formatter consumes %% while Compose
+    // replaces only the indexed argument. Normalize the suffix before substitution so
+    // brush names or other user-supplied text containing %% remain intact.
+    val percentSuffix = Regex("""(%[0-9]+\$[ds])%%""")
+    filteringCharset = "UTF-8"
+    filesMatching("values*/*.xml") {
+        filter { line: String -> line.replace(percentSuffix, "$1%") }
+    }
     into(layout.buildDirectory.dir("generated/paintingResources"))
     duplicatesStrategy = DuplicatesStrategy.FAIL
 }

@@ -545,7 +545,7 @@ internal fun StylusTestStrokeCanvas(
                         else Res.string.stylus_curve_input_output,
                         (currentRawPressure * 100).toInt(),
                         (currentMappedPressure * 100).toInt(),
-                    ).replace("%%", "%"),
+                    ),
                     color = colors.accent,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Medium,

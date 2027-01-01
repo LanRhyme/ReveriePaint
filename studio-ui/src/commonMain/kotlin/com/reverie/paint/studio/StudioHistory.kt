@@ -196,7 +196,7 @@ internal fun BoxScope.StudioActionToast(state: StudioState) {
         when (val argument = actions.argument) {
             null -> stringResource(it)
             is StringResource -> stringResource(it) + "\n" + stringResource(argument)
-            else -> stringResource(it, argument).replace("%%", "%")
+            else -> stringResource(it, argument)
         }
     }
     PaintingActionToast(

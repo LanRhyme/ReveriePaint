@@ -51,7 +51,6 @@ internal fun PaintingFillPatternScale(
                 filterQuality = if (smooth) FilterQuality.Low else FilterQuality.None,
             )
             val value = stringResource(Res.string.pattern_scale_value, percent.roundToInt(), width, height)
-                .replace("%%", "%")
             if (busy) {
                 Text(value, fontSize = 13.sp, color = colors.subText)
             } else {

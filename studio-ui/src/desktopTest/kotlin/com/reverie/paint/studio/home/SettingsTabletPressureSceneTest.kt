@@ -62,7 +62,7 @@ class SettingsTabletPressureSceneTest {
     }
 
     private fun find(id: StringResource, vararg args: Any): SemanticsNode {
-        val text = runBlocking { getString(id, *args) }.replace("%%", "%")
+        val text = runBlocking { getString(id, *args) }
         fun visit(node: SemanticsNode): SemanticsNode? {
             if (node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true) return node
             return node.children.firstNotNullOfOrNull(::visit)
