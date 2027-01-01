@@ -14,6 +14,7 @@ internal const val TIP_LIGHTNESS_OPTION = "LightnessStrength"
 internal val presetSensors = listOf(
     BrushSensor.PRESSURE, BrushSensor.DRAWING_ANGLE, BrushSensor.FADE, BrushSensor.DISTANCE,
     BrushSensor.SPEED, BrushSensor.TIME, BrushSensor.FUZZY, BrushSensor.FUZZY_STROKE,
+    BrushSensor.TILT_ELEVATION, BrushSensor.TILT_DIRECTION, BrushSensor.TILT_X, BrushSensor.TILT_Y,
 )
 
 /**

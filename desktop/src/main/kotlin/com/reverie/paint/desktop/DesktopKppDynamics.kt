@@ -16,12 +16,14 @@ import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampSmudge
+import com.reverie.paint.studio.StampTiltChannel
 import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamps
 import com.reverie.paint.studio.withPressureCurve
+import com.reverie.paint.studio.withTiltCurve
 import kotlin.math.sqrt
 
-/** Read pressure separately from fuzzy variation. A shared curve overrides both child curves. */
+/** Read pressure, tilt and fuzzy variation separately. A shared curve overrides individual child curves. */
 private class KppResponse(xml: String, channel: String) {
     private val sensor = if (KppSensors.isChecked(xml, channel) && KppSensors.useCurve(xml, channel)) {
         KppSensors.sensorXml(xml, channel)
@@ -42,10 +44,8 @@ private class KppResponse(xml: String, channel: String) {
         else -> minimum("pressurein")
     }
 
-    fun applyTo(preset: StampPreset, channel: StampChannel): StampPreset {
-        if (!pressure) return preset
-        val id = if ("pressure" in ids) "pressure" else "pressurein"
-        val curve = common ?: KppSensors.sensorCurve(sensor, id) ?: return preset
+    private fun points(id: String): List<CurvePoint> {
+        val curve = common ?: KppSensors.sensorCurve(sensor, id) ?: KppSensors.LINEAR
         valid(curve.length <= 8192)
         val raw = CurveValue.points(curve)
         valid(raw.size in 2..StampChannel.MAX_POINTS)
@@ -56,8 +56,21 @@ private class KppResponse(xml: String, channel: String) {
             CurvePoint(if (x > 0.0) position.coerceAtLeast(java.lang.Float.MIN_NORMAL) else position, y.unit())
         }.sortedBy { it.x }
         valid((1 until points.size).all { points[it - 1].x < points[it].x })
-        val option = DynamicOptionConfig(channel.name, enabled = true, points = points)
-        return preset.withPressureCurve(channel, option)
+        return points
+    }
+
+    fun applyTo(preset: StampPreset, channel: StampChannel): StampPreset {
+        val tilted = StampTiltChannel.of(channel)?.let { applyTilt(preset, it) } ?: preset
+        if (!pressure) return tilted
+        val id = if ("pressure" in ids) "pressure" else "pressurein"
+        val option = DynamicOptionConfig(channel.name, enabled = true, points = points(id))
+        return tilted.withPressureCurve(channel, option)
+    }
+
+    fun applyTilt(preset: StampPreset, channel: StampTiltChannel, strength: Double = 1.0): StampPreset {
+        val id = ids.firstOrNull { id -> channel.sensors.any { it.id == id } } ?: return preset
+        val option = DynamicOptionConfig(channel.name, true, id, points(id), strength.unit())
+        return preset.withTiltCurve(channel, option)
     }
 
     fun jitter() = if ("fuzzy" in ids) 1f - minimum("fuzzy") else 0f
@@ -128,6 +141,9 @@ internal fun DesktopKppPreset.stamp(
     preset = opacity.applyTo(preset, StampChannel.Opacity)
     preset = flow.applyTo(preset, StampChannel.Flow)
     preset = ratio.applyTo(preset, StampChannel.Ratio)
+    preset = KppResponse(xml, "Rotation").applyTilt(
+        preset, StampTiltChannel.Rotation, KppSensors.readStrength(xml, "Rotation", 1.0),
+    )
     preset = scatter.applyTo(preset, StampChannel.Scatter)
     if (preset.smudge != null) {
         for (channel in StampChannel.entries) {

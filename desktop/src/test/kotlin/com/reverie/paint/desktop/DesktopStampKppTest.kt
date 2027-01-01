@@ -3,15 +3,20 @@ package com.reverie.paint.desktop
 
 import androidx.compose.ui.graphics.ImageBitmap
 import com.reverie.paint.desktop.files.FileFailure
+import com.reverie.paint.desktop.files.ImportedTip
 import com.reverie.paint.document.LayerBlend
 import com.reverie.paint.document.kpp.KppHelper
 import com.reverie.paint.document.kpp.KppSensors
 import com.reverie.paint.document.kpp.KppXml
 import com.reverie.paint.document.kpp.PngChunks
 import com.reverie.paint.model.decodeBrushPipe
+import com.reverie.paint.model.BrushSensor
+import com.reverie.paint.model.CurvePoint
+import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
+import com.reverie.paint.studio.StampTiltChannel
 import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamp
 import java.io.ByteArrayOutputStream
@@ -110,6 +115,41 @@ class DesktopStampKppTest {
         val mixed = xml(plain.copy(preset = preset.copy(variation = random)))
         assertTrue(KppSensors.useCurve(mixed, "Mix"))
         assertEquals("0,0.75;1,1;", KppSensors.sensorCurve(KppSensors.sensorXml(mixed, "Mix"), "fuzzy"))
+    }
+
+    @Test fun penSensorsShareAnOptionWithPressureAndJitterInTheExportedKpp() {
+        val knots = listOf(CurvePoint(0f, 1f), CurvePoint(.6f, .1f), CurvePoint(1f, .3f))
+        val tilt = StampTiltChannel.entries.associateWith { channel ->
+            val sensor = when (channel) {
+                StampTiltChannel.Flow -> BrushSensor.TILT_X
+                StampTiltChannel.Ratio -> BrushSensor.TILT_Y
+                else -> channel.sensors.first()
+            }
+            val strength = if (channel == StampTiltChannel.Rotation) .7f else 1f
+            DynamicOptionConfig(channel.name, true, sensor.id, knots, strength)
+        }
+        val tip = preset.copy(tilt = tilt, variation = StampVariation(sizeJitter = .25f))
+        val bytes = stampKpp(plain.copy(preset = tip), "main.png", preview, resources)
+        val xml = assertNotNull(KppHelper.readPresetXml(bytes))
+        val size = KppSensors.sensorXml(xml, "Size")
+        assertEquals(listOf("pressure", "declination", "fuzzy"), KppSensors.sensorIds(size))
+        assertFalse(KppXml.getBool(xml, "SizeUseSameCurve", true))
+        assertEquals(listOf("ascension"), KppSensors.sensorIds(KppSensors.sensorXml(xml, "Rotation")))
+        val mask = ImportedTip("Test", 4, 2, ByteArray(8) { -1 })
+        fun imported(kpp: ByteArray): StampPreset {
+            val source = assertNotNull(DesktopKppPreset.read(kpp, KppReadBudget()))
+            return assertNotNull(source.stamp(mask, 4, "", "").preset)
+        }
+        val result = imported(bytes)
+        assertEquals(tilt, result.tilt)
+        assertEquals(.25f, result.sizeMinimum)
+        assertEquals(.25f, result.variation.sizeJitter)
+        assertEquals(0f, result.variation.angleJitter)
+        val shared = KppXml.set(KppXml.set(xml, "SizeUseSameCurve", "true"), "SizecommonCurve", "0,0.2;1,1;")
+        val edited = imported(KppHelper.replacePresetXml(bytes, shared))
+        assertEquals(.2f, edited.tilt.getValue(StampTiltChannel.Size).evaluate(0f))
+        assertEquals(.2f, edited.sizeMinimum)
+        assertEquals(.8f, edited.variation.sizeJitter)
     }
 
     @Test fun textureAndMaskHaveIndependentArchiveReferencesAndPressureControls() {

@@ -150,10 +150,30 @@ class DesktopAbrSettingsTest {
         assertFalse("PressureMix" in dynamics.encoded)
     }
 
+    @Test fun tiltIsAnEditablePrimarySensorAndCompetingDriversAreReported() {
+        val info = computed.copy(
+            tiltSize = true, tiltOpacity = true, tiltFlow = true, tiltAngle = true, tiltRoundness = true,
+            angleControl = 3, minDiameterRatio = .15, opacityMin = .2, flowMin = .4, minRoundness = .65,
+        )
+        val mapped = assertNotNull(abrSettings(info))
+        assertFalse(mapped.approximate)
+        val dynamics = mapped.settings.preset.dynamics
+        val curves = dynamics.options
+        assertEquals(BrushSensor.TILT_DIRECTION.id, curves.getValue("Rotation").sensorId)
+        for ((channel, floor) in mapOf("Size" to .15f, "Opacity" to .2f, "Flow" to .4f, "Ratio" to .65f)) {
+            assertEquals(BrushSensor.TILT_ELEVATION.id, curves.getValue(channel).sensorId)
+            assertEquals(floor, curves.getValue(channel).evaluate(0f))
+        }
+        assertEquals(curves, PresetDynamics.restore(dynamics.encoded).options)
+        assertTrue(assertNotNull(abrSettings(info.copy(flowJitter = .35))).approximate)
+        val pressure = assertNotNull(abrSettings(info.copy(pressureSize = true)))
+        assertEquals(BrushSensor.PRESSURE.id, pressure.settings.preset.dynamics.options.getValue("Size").sensorId)
+    }
+
     @Test fun unsupportedChannelsAreReportedAndCannotAccidentallyBecomePressureCurves() {
         for (info in listOf(
             computed.copy(texture = AbrTextureInfo()), computed.copy(dualBrush = AbrDualBrushInfo()),
-            computed.copy(tiltSize = true), computed.copy(compositeApproximate = true),
+            computed.copy(compositeApproximate = true),
             computed.copy(compositeOp = "unknown"), computed.copy(angleControl = 5),
         )) {
             val result = assertNotNull(abrSettings(info))

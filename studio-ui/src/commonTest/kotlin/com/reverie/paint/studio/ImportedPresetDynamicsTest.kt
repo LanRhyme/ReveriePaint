@@ -47,6 +47,17 @@ class ImportedPresetDynamicsTest {
         assertEquals("auto", PresetDynamics.load(factory, imported, availableMaskTips = emptySet())[PresetField.Tip])
     }
 
+    @Test fun inclinationOverridesKeepTheirSensorIdsThroughRestore() {
+        for (sensor in listOf(
+            BrushSensor.TILT_ELEVATION, BrushSensor.TILT_DIRECTION, BrushSensor.TILT_X, BrushSensor.TILT_Y,
+        )) {
+            val channel = if (sensor == BrushSensor.TILT_DIRECTION) "Rotation" else "Size"
+            val curve = DynamicOptionConfig(channel, true, sensor.id)
+            val dynamics = PresetDynamics.overrides { option(curve) }
+            assertEquals(curve, PresetDynamics.restore(dynamics.encoded).options[channel])
+        }
+    }
+
     @Test fun rejectedScalarAndCurveOverridesNeverBecomeSavedFields() {
         for ((key, value) in listOf(
             PresetField.Tip to "../tip.png", PresetField.Tip to "tip\n@StrokeAuto=1.png",
@@ -60,7 +71,7 @@ class ImportedPresetDynamicsTest {
         }
         val size = DynamicOptionConfig("Size", enabled = true)
         for (bad in listOf(
-            size.copy(strength = 1.1f), size.copy(sensorId = BrushSensor.TILT_X.id),
+            size.copy(strength = 1.1f), size.copy(sensorId = "unknown-axis"),
             size.copy(points = listOf(CurvePoint(0f, 0f), CurvePoint(0f, 1f))),
             size.copy(optionKey = "Unsupported"), size.copy(points = emptyList()),
         )) {

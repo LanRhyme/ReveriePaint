@@ -12,7 +12,9 @@ import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.FileFailure
 import com.reverie.paint.desktop.files.readImageTip
 import com.reverie.paint.model.BrushCatalog
+import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.studio.StampPreset
+import com.reverie.paint.studio.StampTiltChannel
 import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamps
 import com.reverie.paint.studio.brushResources
@@ -34,6 +36,33 @@ class DesktopAbrImportTest {
     private fun rejected(error: FileError, block: () -> Unit) {
         assertEquals(error, assertFailsWith<FileFailure> { block() }.issue)
         assertTrue(store.restore().isEmpty())
+    }
+
+    @Test fun inclinedAbrTipsKeepIndependentFloorsAndRoundTripNextToPressureOnlyBrushes() {
+        val file = pack(modern(DesktopAbrFixture.inclined(), computed()))
+        val result = readAbrStamps(listOf(file), emptyList())
+        val (inclined, pressure) = result.batch.entries
+        val preset = assertNotNull(inclined.preset)
+        val floor = mapOf(
+            StampTiltChannel.Size to .2f, StampTiltChannel.Opacity to .34f,
+            StampTiltChannel.Flow to .5f, StampTiltChannel.Ratio to .45f,
+        )
+        assertEquals(5, preset.tilt.size)
+        for ((key, value) in floor) {
+            val curve = preset.tilt.getValue(key)
+            assertEquals(BrushSensor.TILT_ELEVATION.id, curve.sensorId)
+            assertEquals(value, curve.evaluate(0f))
+            assertEquals(1f, curve.evaluate(1f))
+        }
+        assertEquals(BrushSensor.TILT_DIRECTION.id, preset.tilt.getValue(StampTiltChannel.Rotation).sensorId)
+        assertEquals(.1f, preset.variation.sizeJitter)
+        assertEquals(1f, preset.sizeMinimum)
+        assertEquals(1f, preset.opacityMinimum)
+        assertEquals(1f, preset.flowMinimum)
+        assertNotNull(DesktopStampStore(root).commitImport(emptyList(), result.batch))
+        val library = StudioStamps().also(DesktopStampStore(root)::restore).items
+        assertEquals(preset, library.single { it.id == inclined.id }.preset)
+        assertEquals(pressure.preset, library.single { it.id == pressure.id }.preset)
     }
 
     @Test fun portableDabsRetainDynamicsAndUseOneStepForAllFourScatteredImpressions() {

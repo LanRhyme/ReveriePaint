@@ -11,6 +11,7 @@ import com.reverie.paint.model.isBrushTipAsset
 import com.reverie.paint.studio.PresetDynamics
 import com.reverie.paint.studio.PresetField
 import com.reverie.paint.studio.RasterSurface
+import com.reverie.paint.studio.StampTiltChannel
 import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.StudioPresetSettings
 import com.reverie.paint.studio.findBrushBlendEntry
@@ -23,6 +24,22 @@ private const val JITTER_THRESHOLD = .05
 private const val SCATTER_THRESHOLD = .001
 
 internal data class DesktopAbrSettings(val settings: StudioPresetSettings, val approximate: Boolean)
+
+/** Photoshop control 3 uses pen elevation, except for tip rotation which follows the pen azimuth. */
+internal fun AbrPresetInfo.tiltResponses(): Map<StampTiltChannel, DynamicOptionConfig> = buildMap {
+    fun elevation(channel: StampTiltChannel, minimum: Double) {
+        val points = listOf(CurvePoint(0f, minimum.toFloat()), CurvePoint(1f, 1f))
+        put(channel, DynamicOptionConfig(channel.name, true, BrushSensor.TILT_ELEVATION.id, points))
+    }
+    // Keep the same primary control priority as AbrPresetConverter on Android.
+    if (tiltSize && !pressureSize) elevation(StampTiltChannel.Size, minDiameterRatio)
+    if (tiltOpacity && !pressureOpacity) elevation(StampTiltChannel.Opacity, opacityMin)
+    if (tiltFlow && !pressureFlow) elevation(StampTiltChannel.Flow, flowMin)
+    if (tiltRoundness && !pressureRoundness) elevation(StampTiltChannel.Ratio, minRoundness)
+    if (tiltAngle && !followDirection) {
+        put(StampTiltChannel.Rotation, DynamicOptionConfig("Rotation", true, BrushSensor.TILT_DIRECTION.id))
+    }
+}
 
 /** The caller resolves sampledData by UUID and passes only the registered runtime basename.
  * No live preset is loaded here. Keep these settings as the reset point for the imported copy.
@@ -50,6 +67,7 @@ internal fun abrSettings(
     val opacityMinimum = if (opacityPressure && (info.airbrush || info.spacing <= .02)) {
         maxOf(.12, info.opacityMin)
     } else info.opacityMin
+    val tilt = info.tiltResponses()
     val dynamics = PresetDynamics.overrides {
         this[PresetField.StrokeAuto] = false
         this[PresetField.Tip] = tip ?: "auto"
@@ -60,14 +78,20 @@ internal fun abrSettings(
             this[PresetField.TipFade] = if (solid) 1f else info.hardness.toFloat()
         }
         if (surface != null) applyAbrSurface(surface)
-        option(response("Size", info.pressureSize, info.minDiameterRatio.coerceAtMost(.95)))
-        option(response("Opacity", opacityPressure, opacityMinimum, info.opacityJitter))
-        option(response("Flow", info.pressureFlow, info.flowMin, info.flowJitter))
-        if (info.pressureRoundness || info.roundnessJitter > JITTER_THRESHOLD) {
+        val size = response("Size", info.pressureSize, info.minDiameterRatio.coerceAtMost(.95))
+        option(tilt[StampTiltChannel.Size] ?: size)
+        val opacity = if (opacityPressure) null else tilt[StampTiltChannel.Opacity]
+        option(opacity ?: response("Opacity", opacityPressure, opacityMinimum, info.opacityJitter))
+        option(tilt[StampTiltChannel.Flow] ?: response("Flow", info.pressureFlow, info.flowMin, info.flowJitter))
+        val ratioCurve = tilt[StampTiltChannel.Ratio]
+        if (ratioCurve != null) {
+            option(ratioCurve)
+        } else if (info.pressureRoundness || info.roundnessJitter > JITTER_THRESHOLD) {
             val floor = if (info.pressureRoundness) info.minRoundness.coerceAtMost(.95) else info.minRoundness
             option(response("Ratio", info.pressureRoundness, floor, info.roundnessJitter))
         }
         if (info.followDirection) option(DynamicOptionConfig("Rotation", true, BrushSensor.DRAWING_ANGLE.id))
+        tilt[StampTiltChannel.Rotation]?.let { option(it) }
         // Krita adds SizeJitter and TipJitter as separate fuzzy sensors after the primary curves.
         // Their unit is an amplitude, so a 25% jitter leaves the tip at least 75% of its base size.
         if (info.sizeJitter > JITTER_THRESHOLD) {
@@ -104,14 +128,13 @@ internal fun abrSettings(
 
 private fun AbrPresetInfo.hasApproximateDynamics(): Boolean {
     if (texture != null || dualBrush != null || flipX || flipY || (colorDynamics?.secondaryMix ?: 0.0) > 0) return true
-    if (tiltAngle || tiltRoundness || tiltSize || tiltOpacity || tiltFlow || angleControl != 0 && !followDirection) {
-        return true
-    }
+    if (angleControl != 0 && !followDirection && !tiltAngle) return true
     if (scatter > 1.0 || scatter > SCATTER_THRESHOLD && (scatterPressure || scatterCount > 1)) return true
     // The desktop editor exposes only one response sensor for each of these channels.
-    return pressureRoundness && (roundnessJitter > JITTER_THRESHOLD || minRoundness > .95) ||
-        pressureSize && minDiameterRatio > .95 || pressureOpacity && opacityJitter > JITTER_THRESHOLD ||
-        pressureFlow && flowJitter > JITTER_THRESHOLD
+    return pressureRoundness && minRoundness > .95 || pressureSize && minDiameterRatio > .95 ||
+        (pressureRoundness || tiltRoundness) && roundnessJitter > JITTER_THRESHOLD ||
+        (pressureOpacity || tiltOpacity) && opacityJitter > JITTER_THRESHOLD ||
+        (pressureFlow || tiltFlow) && flowJitter > JITTER_THRESHOLD
 }
 
 internal val AbrPresetInfo.brushDiameter get() = diameter.coerceIn(1.0, BrushSizeLimits.MAXIMUM)

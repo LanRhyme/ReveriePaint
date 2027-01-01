@@ -3,6 +3,7 @@ package com.reverie.paint.desktop
 
 import com.reverie.paint.document.LayerBlend
 import com.reverie.paint.model.BrushCopyInput
+import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.studio.DefaultStampInput
@@ -11,6 +12,7 @@ import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampSmudge
+import com.reverie.paint.studio.StampTiltChannel
 import com.reverie.paint.studio.StampVariation
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -21,6 +23,7 @@ import org.json.JSONObject
 /** Select the oldest standalone settings format that can reproduce this preset. */
 internal val StampPreset?.settingsVersion: Int get() = when {
     this == null -> DesktopStampRecord.RPT6
+    tilt.isNotEmpty() -> DesktopStampRecord.RPT12
     smudge != null -> DesktopStampRecord.RPT11
     input != DefaultStampInput -> DesktopStampRecord.RPT10
     curves.isNotEmpty() -> DesktopStampRecord.RPT9
@@ -41,6 +44,8 @@ internal object DesktopStampRecord {
     const val RPT9 = 0x52505409 // Named pressure curves with original control points.
     const val RPT10 = 0x5250540a // Local input controls. Brush packages use the shared manifest instead.
     const val RPT11 = 0x5250540b // Color-smudge settings. Dry tips in the same library have no extra payload.
+    const val RPT12 = 0x5250540c // Tilt sensor IDs, strength and knots, independently of pressure.
+    const val LATEST = RPT12
 
     fun readPipe(stream: DataInputStream, version: Int): String? {
         if (version < RPT7) return null
@@ -72,9 +77,10 @@ internal object DesktopStampRecord {
             if (version >= RPT5 && stream.flag()) stream.surface() else null,
             if (version >= RPT8) stream.composite() else LayerBlend.Normal,
             version >= RPT8 && stream.flag(),
-            if (version >= RPT9) stream.curves() else emptyMap(),
+            if (version >= RPT9) stream.curves(StampChannel.entries) else emptyMap(),
             if (version >= RPT10) stream.inputProfile() else DefaultStampInput,
             if (version >= RPT11 && stream.flag()) stream.smudge() else null,
+            if (version >= RPT12) stream.curves(StampTiltChannel.entries) else emptyMap(),
         ) else null
         return DesktopTipSettings(name, spacing, angle, scatter, bothAxes, preset)
     }
@@ -101,11 +107,12 @@ internal object DesktopStampRecord {
                     data.writeUTF(it.composite.id)
                     data.writeBoolean(it.eraser)
                 } else check(it.settingsVersion < RPT8)
-                if (version >= RPT9) data.curves(it.curves) else check(it.curves.isEmpty())
+                if (version >= RPT9) data.curves(StampChannel.entries, it.curves) else check(it.curves.isEmpty())
                 if (version >= RPT10) {
                     data.writeUTF(if (it.input == DefaultStampInput) "" else it.input.toBrushJson().toString())
                 } else check(it.input == DefaultStampInput)
                 if (version >= RPT11) data.smudge(it.smudge) else check(it.smudge == null)
+                if (version >= RPT12) data.curves(StampTiltChannel.entries, it.tilt) else check(it.tilt.isEmpty())
             }
         }
     }
@@ -139,16 +146,17 @@ internal object DesktopStampRecord {
         }
     }
 
-    private fun DataInputStream.curves(): Map<StampChannel, DynamicOptionConfig> {
+    private fun <C : Enum<C>> DataInputStream.curves(channels: List<C>): Map<C, DynamicOptionConfig> {
         val count = readUnsignedByte()
-        if (count > StampChannel.entries.size) throw IOException("Too many pressure curves")
+        if (count > channels.size) throw IOException("Too many brush curves")
         return buildMap {
             repeat(count) {
                 val name = readUTF()
-                val channel = StampChannel.entries.firstOrNull { it.name == name }
-                    ?: throw IOException("Unknown pressure channel")
-                if (channel in this) throw IOException("Duplicate pressure channel")
+                val channel = channels.firstOrNull { it.name == name } ?: throw IOException("Unknown brush channel")
+                if (channel in this) throw IOException("Duplicate brush channel")
                 val enabled = flag()
+                val sensor = if (channel is StampTiltChannel) readUTF() else BrushSensor.PRESSURE.id
+                val strength = if (channel is StampTiltChannel) readFloat() else 1f
                 val length = readUnsignedByte()
                 if (length !in 2..StampChannel.MAX_POINTS) throw IOException("Invalid curve length")
                 var previous = -1f
@@ -159,17 +167,21 @@ internal object DesktopStampRecord {
                     previous = x
                     CurvePoint(x, y)
                 }
-                put(channel, DynamicOptionConfig(name, enabled, points = points))
+                put(channel, DynamicOptionConfig(name, enabled, sensor, points, strength))
             }
         }
     }
 
-    private fun DataOutputStream.curves(options: Map<StampChannel, DynamicOptionConfig>) {
+    private fun <C : Enum<C>> DataOutputStream.curves(channels: List<C>, options: Map<C, DynamicOptionConfig>) {
         writeByte(options.size)
-        for (channel in StampChannel.entries) {
+        for (channel in channels) {
             val option = options[channel] ?: continue
             writeUTF(channel.name)
             writeBoolean(option.enabled)
+            if (channel is StampTiltChannel) {
+                writeUTF(option.sensorId)
+                writeFloat(option.strength)
+            }
             writeByte(option.points.size)
             for (point in option.points) {
                 writeFloat(point.x)

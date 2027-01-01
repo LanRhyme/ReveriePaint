@@ -8,9 +8,11 @@ import com.reverie.paint.document.kpp.KppHelper
 import com.reverie.paint.document.kpp.KppSensors
 import com.reverie.paint.document.kpp.KppXml
 import com.reverie.paint.document.kpp.PngChunks
+import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampSmudge
+import com.reverie.paint.studio.StampTiltChannel
 import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamp
 import com.reverie.paint.studio.StudioStamps
@@ -138,7 +140,7 @@ private class StampKppXml(private val stamp: StudioStamp) {
         set("${id}UseCurve", sensor != null)
         if (sensor == null) return
         xml = KppSensors.writeSensor(xml, id, sensor)
-        // Pressure and jitter are independent multipliers, each with its own curve.
+        // Pressure, tilt and jitter have independent curves.
         set("${id}UseSameCurve", false)
         set("${id}curveMode", 0)
     }
@@ -160,23 +162,28 @@ private class StampKppXml(private val stamp: StudioStamp) {
         strength(StampChannel.SmudgeRadius, settings.radius)
     }
 
-    private fun pressureCurve(channel: StampChannel): String? {
-        val option = stamp.preset?.curves?.get(channel)?.takeIf { it.enabled } ?: return null
-        return option.points.joinToString("") { "${it.x},${it.y};" }
-    }
+    private fun DynamicOptionConfig.knots() = points.joinToString("") { "${it.x},${it.y};" }
+
+    private fun pressureCurve(channel: StampChannel) =
+        stamp.preset?.curves?.get(channel)?.takeIf { it.enabled }?.knots()
 
     private fun response(channel: StampChannel, value: Float, minimum: Float, jitter: Float) {
         val curve = pressureCurve(channel) ?: if (minimum < 1f) ramp(minimum) else null
         var sensor = curve?.let { KppSensors.single("pressure", it) }
+        val tilt = StampTiltChannel.of(channel)?.let { stamp.preset?.tilt?.get(it) }
+        if (tilt?.enabled == true) sensor = KppSensors.addSensor(sensor, tilt.sensorId, tilt.knots())
         if (jitter > 0f) sensor = KppSensors.addSensor(sensor, "fuzzy", ramp(1f - jitter))
         option(channel.name, value, sensor)
     }
 
     private fun rotation(variation: StampVariation) {
         var sensor = if (variation.followDirection) KppSensors.single("drawingangle") else null
+        val tilt = stamp.preset?.tilt?.get(StampTiltChannel.Rotation)?.takeIf { it.enabled }
+        if (tilt != null) sensor = KppSensors.addSensor(sensor, tilt.sensorId, tilt.knots())
         if (variation.angleJitter > 0f) sensor = KppSensors.addSensor(sensor, "fuzzy")
-        // Android reads the jitter amplitude from RotationValue even when the same curve follows the stroke.
-        if (sensor != null) option("Rotation", variation.angleJitter.takeIf { it > 0f } ?: 1f, sensor)
+        // KPP has one strength for all rotation sensors. The exact record keeps both controls.
+        val value = variation.angleJitter.takeIf { it > 0f } ?: tilt?.strength ?: 1f
+        if (sensor != null) option("Rotation", value, sensor)
     }
 
     private fun scatter(value: Float, both: Boolean, pressure: Boolean, prefix: String = "") {

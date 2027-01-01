@@ -7,7 +7,9 @@ import com.reverie.paint.model.PortableStampRecord
 import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampSmudge
+import com.reverie.paint.studio.StampTiltChannel
 import com.reverie.paint.studio.withPressureCurve
+import com.reverie.paint.studio.withTiltCurve
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.IOException
@@ -57,6 +59,70 @@ class DesktopStampCurveRecordTest {
                 decodeStampSettings("Ink", PortableStampRecord.SMUDGE_PREFIX + Base64.encode(damaged))
             }
         }
+    }
+
+    @Test fun combinedTiltPressureAndWetCurvesRetainAllPointsAndDisabledSensors() {
+        val knots = List(64) { CurvePoint(it / 63f, it % 3 / 2f) }
+        var preset = flat.copy(smudge = StampSmudge(), input = flat.input.copy(streamline = .37f))
+        for (channel in StampChannel.entries.reversed()) {
+            preset = preset.withPressureCurve(channel, DynamicOptionConfig(channel.name, true, points = knots))
+        }
+        for (channel in StampTiltChannel.entries.reversed()) {
+            val option = DynamicOptionConfig(
+                channel.name, channel != StampTiltChannel.Opacity, channel.sensors.last().id, knots,
+                if (channel == StampTiltChannel.Rotation) .6f else 1f,
+            )
+            preset = preset.withTiltCurve(channel, option)
+        }
+        assertEquals(StampTiltChannel.entries.size, preset.tilt.size)
+        assertTrue(preset.valid)
+        val settings = record.copy(preset = preset)
+        val bytes = settings.encodeSettings()
+        assertTrue(bytes.startsWith(PortableStampRecord.TILT_PREFIX))
+        assertTrue(bytes.length < PortableStampRecord.MAX_SETTING_CHARS)
+        val decoded = decodeStampSettings("Ink", bytes)
+        assertEquals(settings, decoded)
+        assertEquals(bytes, decoded.encodeSettings())
+        assertFails { decodeStampSettings("Ink", PortableStampRecord.SMUDGE_PREFIX + bytes.substringAfter('.')) }
+        assertFailsWith<IllegalStateException> {
+            DataOutputStream(ByteArrayOutputStream()).use {
+                DesktopStampRecord.write(it, DesktopStampRecord.RPT11, settings)
+            }
+        }
+    }
+
+    @Test fun malformedTiltSensorsAndDuplicateKeysFailClosed() {
+        val prefix = ByteArrayOutputStream().also { out ->
+            DataOutputStream(out).use { DesktopStampRecord.write(it, DesktopStampRecord.RPT11, record) }
+        }.toByteArray()
+        fun reject(key: String, sensor: String, value: Float = 1f, count: Int = 1) {
+            val out = ByteArrayOutputStream()
+            DataOutputStream(out).use {
+                it.write(prefix)
+                it.writeByte(count)
+                repeat(count) { _ ->
+                    it.writeUTF(key)
+                    it.writeBoolean(true)
+                    it.writeUTF(sensor)
+                    it.writeFloat(value)
+                    it.writeByte(2)
+                    it.writeFloat(0f)
+                    it.writeFloat(0f)
+                    it.writeFloat(1f)
+                    it.writeFloat(1f)
+                }
+            }
+            val encoded = PortableStampRecord.TILT_PREFIX + Base64.encode(out.toByteArray())
+            assertFails { decodeStampSettings("Ink", encoded) }
+        }
+        reject("Size", "xtilt", count = 0)
+        reject("Size", "xtilt", count = 2)
+        reject("Size", "ascension")
+        reject("Size", "declination", .5f)
+        reject("Ratio", "ytilt", Float.POSITIVE_INFINITY)
+        reject("SmudgeRate", "xtilt")
+        reject("Rotation", "pressure")
+        reject("Rotation", "ascension", Float.NaN)
     }
 
     @Test fun duplicateKeysInvalidCoordinatesAndInconsistentPressureFloorsAreRejected() {

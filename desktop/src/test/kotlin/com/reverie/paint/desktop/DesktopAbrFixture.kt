@@ -43,6 +43,18 @@ internal object DesktopAbrFixture {
         "brVr", "bVTy" to number(control), "Mnm " to number(floor), "jitter" to number(jitter),
     )
 
+    fun inclined() = obj(
+        "brushPreset", "Nm  " to text("Tilt"),
+        "Brsh" to obj(
+            "computedBrush", "Dmtr" to number(56), "Rndn" to number(60), "Hrdn" to number(80),
+            "Angl" to number(15), "Spcn" to number(15),
+        ),
+        "useTipDynamics" to on,
+        "szVr" to dynamic(3, 20, 10), "angleDynamics" to dynamic(3, 0, 0),
+        "roundnessDynamics" to dynamic(3, 45, 0),
+        "useTransfer" to on, "opVr" to dynamic(3, 34, 0), "prVr" to dynamic(3, 50, 0),
+    )
+
     /** Deterministic pressure test. Only the height of this nib varies with the pen. */
     fun ribbon() = obj(
         "brushPreset", "Nm  " to text("Ribbon"),

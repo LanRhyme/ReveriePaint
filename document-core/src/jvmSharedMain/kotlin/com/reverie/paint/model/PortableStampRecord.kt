@@ -28,9 +28,11 @@ data class PortableStampRecord(
         private const val EXTENDED_VERSION = 3
         private const val CURVE_VERSION = 4
         private const val SMUDGE_VERSION = 5
+        private const val TILT_VERSION = 6
         const val EXTENDED_PREFIX = "RPT8."
         const val CURVE_PREFIX = "RPT9."
         const val SMUDGE_PREFIX = "RPT11."
+        const val TILT_PREFIX = "RPT12."
         const val MAX_NAME_LENGTH = 80
         const val MAX_SETTING_CHARS = 16 * 1024
         const val MAX_PRESET_BYTES = 4 * 1024 * 1024
@@ -45,6 +47,7 @@ data class PortableStampRecord(
             (if (pattern) "rp_p_" else "rp_b_") + digest + "." + extension
 
         private fun version(tip: String, settings: String) = when {
+            settings.startsWith(TILT_PREFIX) -> TILT_VERSION
             settings.startsWith(SMUDGE_PREFIX) -> SMUDGE_VERSION
             settings.startsWith(CURVE_PREFIX) -> CURVE_VERSION
             settings.startsWith(EXTENDED_PREFIX) -> EXTENDED_VERSION

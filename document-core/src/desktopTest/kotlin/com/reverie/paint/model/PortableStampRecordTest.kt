@@ -85,6 +85,20 @@ class PortableStampRecordTest {
         }
     }
 
+    @Test fun tiltRecordsUseTheirOwnVersionWithEitherStaticOrAnimatedTips() {
+        val source = assertNotNull(PortableStampRecord.decode(entry()))
+        val body = Base64.encode(ByteArray(96).also { it[13] = 1 })
+        for (tip in listOf(main, main.removeSuffix(".png") + ".gih")) {
+            val record = source.copy(tip = tip, settings = PortableStampRecord.TILT_PREFIX + body)
+            assertEquals(6, record.toJson().getInt("version"))
+            assertEquals(record, PortableStampRecord.decode(record.toJson()))
+            for (version in 1..5) assertNull(PortableStampRecord.decode(record.toJson().put("version", version)))
+            for (invalid in listOf(body, "RPT11.$body", "RPT12.RPT11.$body", "RPT12.$settings")) {
+                assertNull(PortableStampRecord.decode(record.toJson().put("settings", invalid)))
+            }
+        }
+    }
+
     @Test fun rejectUnsafeLabelsAndUnknownShapes() {
         for ((key, value) in listOf(
             "version" to 2, "version" to "1", "tip" to "../$main", "name" to "", "name" to "x".repeat(81),

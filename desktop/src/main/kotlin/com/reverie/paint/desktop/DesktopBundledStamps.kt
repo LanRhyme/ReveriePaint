@@ -50,7 +50,7 @@ internal object DesktopBundledStamps {
     internal fun decode(source: InputStream, name: String): StampSource {
         val input = DataInputStream(source.buffered())
         val version = input.readInt()
-        require(version in DesktopStampRecord.RPT6..DesktopStampRecord.RPT11)
+        require(version in DesktopStampRecord.RPT6..DesktopStampRecord.LATEST)
         val width = input.readUnsignedShort()
         val height = input.readUnsignedShort()
         require(width in 1..512 && height in 1..512)
@@ -60,6 +60,8 @@ internal object DesktopBundledStamps {
         input.readFully(mask)
         require(input.read() == -1)
         val tip = ImportedTip(name, width, height, mask, options.spacing, options.angle)
-        return StampSource(tip, requireNotNull(options.preset), options.scatter, options.scatterBothAxes, pipe)
+        val preset = requireNotNull(options.preset)
+        require(preset.valid)
+        return StampSource(tip, preset, options.scatter, options.scatterBothAxes, pipe)
     }
 }

@@ -65,6 +65,29 @@ class DesktopBundledStampsTest {
         assertFalse(root.resolve("tips.dat").exists())
     }
 
+    @Test fun bundledDryAndWetBrushesKeepTheirOriginalPenSensors() {
+        if (bundledKrita) return
+        fun read(name: String) = assertNotNull(DesktopBundledStamps.read("$name.kpp")?.preset)
+        val block = read("Block_tilt")
+        val size = block.tilt.getValue(StampTiltChannel.Size)
+        assertEquals(BrushSensor.TILT_ELEVATION.id, size.sensorId)
+        assertEquals(1f, size.evaluate(0f))
+        assertEquals(0f, size.evaluate(1f))
+        val pencil = read("Pencil_tilt")
+        val sensors = setOf(StampTiltChannel.Size, StampTiltChannel.Opacity, StampTiltChannel.Rotation)
+        assertEquals(sensors, pencil.tilt.keys)
+        assertTrue(pencil.opacityMinimum < 1f)
+        val chisel = read("e)_Marker_Chisel_Smooth")
+        assertEquals(.126697f, chisel.tilt.getValue(StampTiltChannel.Size).points.first().x)
+        assertEquals(3, chisel.tilt.getValue(StampTiltChannel.Ratio).points.size)
+        val wet = read("Smudge_block_tilt")
+        assertNotNull(wet.smudge)
+        for (tip in listOf(block, pencil, chisel, wet)) {
+            assertEquals(BrushSensor.TILT_DIRECTION.id, tip.tilt.getValue(StampTiltChannel.Rotation).sensorId)
+            assertEquals(0f, tip.variation.angleJitter)
+        }
+    }
+
     @Test fun roundMarkersPreserveTheirDabDiameterAndUseTheSameBoundedMaskAtAnySize() {
         if (bundledKrita) return
         val expected = mapOf(

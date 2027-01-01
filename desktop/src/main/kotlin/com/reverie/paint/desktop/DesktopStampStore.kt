@@ -3,6 +3,7 @@ package com.reverie.paint.desktop
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
+import com.reverie.paint.desktop.DesktopStampRecord.LATEST
 import com.reverie.paint.desktop.DesktopStampRecord.RPT1
 import com.reverie.paint.desktop.DesktopStampRecord.RPT2
 import com.reverie.paint.desktop.DesktopStampRecord.RPT3
@@ -10,7 +11,6 @@ import com.reverie.paint.desktop.DesktopStampRecord.RPT4
 import com.reverie.paint.desktop.DesktopStampRecord.RPT5
 import com.reverie.paint.desktop.DesktopStampRecord.RPT6
 import com.reverie.paint.desktop.DesktopStampRecord.RPT7
-import com.reverie.paint.desktop.DesktopStampRecord.RPT11
 import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.ImportedTip
 import com.reverie.paint.desktop.files.atomicWrite
@@ -287,7 +287,7 @@ internal class DesktopStampStore(directory: File) {
         val checksum = CRC32()
         return DataInputStream(CheckedInputStream(input.buffered(), checksum)).use { stream ->
             val version = stream.readInt()
-            if (version !in RPT1..RPT11) throw IOException("Unknown brush library")
+            if (version !in RPT1..LATEST) throw IOException("Unknown brush library")
             val count = stream.readInt()
             if (count !in 0..StudioStamps.MAX_STAMPS) throw IOException("Invalid tip count")
             val entries = List(count) {

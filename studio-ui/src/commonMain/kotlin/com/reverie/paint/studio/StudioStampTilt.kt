@@ -13,6 +13,9 @@ enum class StampTiltChannel(val bit: Int) {
     companion object {
         private val scalar = listOf(BrushSensor.TILT_ELEVATION, BrushSensor.TILT_X, BrushSensor.TILT_Y)
         private val angular = listOf(BrushSensor.TILT_DIRECTION)
+
+        /** Channels retaining the same KPP option name when pressure and tilt are combined. */
+        fun of(channel: StampChannel) = entries.firstOrNull { it.name == channel.name }
     }
 }
 

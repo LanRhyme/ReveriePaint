@@ -16,7 +16,8 @@ const QStringList options = {
     "SmudgeRate", "ColorRate", "SmudgeRadius", "PaintThickness", "LightnessStrength"
 };
 const QStringList sensors = {
-    "pressure", "drawingangle", "fade", "distance", "speed", "time", "fuzzy", "fuzzystroke"
+    "pressure", "drawingangle", "fade", "distance", "speed", "time", "fuzzy", "fuzzystroke",
+    "declination", "ascension", "xtilt", "ytilt"
 };
 
 bool supports(const KisPaintOpSettings &settings, const QString &key)

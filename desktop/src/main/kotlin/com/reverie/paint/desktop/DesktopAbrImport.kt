@@ -192,6 +192,7 @@ private fun AbrPresetInfo.stampSource(name: String, sample: ImportedTip?, surfac
         surface,
         composite = stampComposite(compositeOp),
         eraser = compositeOp == "erase",
+        tilt = tiltResponses(),
     )
     return StampSource(tip, preset, scatter.toFloat().coerceIn(StudioStamps.SCATTER), scatterBothAxes)
 }
