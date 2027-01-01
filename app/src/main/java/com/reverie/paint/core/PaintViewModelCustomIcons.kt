@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 
 private const val PREF_CUSTOM_TOOL_ICONS = "custom_tool_icons"
 private const val CUSTOM_ICON_DIR = "custom_tool_icons"
@@ -90,7 +91,7 @@ internal fun PaintViewModel.setCustomIconForKey(key: String, icon: CustomToolIco
     } else {
         updated[key] = icon
     }
-    customToolIcons = updated
+    publishCustomToolIcons(updated)
 
     if (previous is CustomToolIcon.Image) {
         val keepFile = icon is CustomToolIcon.Image && icon.fileName == previous.fileName
@@ -101,7 +102,9 @@ internal fun PaintViewModel.setCustomIconForKey(key: String, icon: CustomToolIco
             deleteUnusedTempIconFile(previous.fileName)
         }
     }
+}
 
+internal fun PaintViewModel.publishCustomToolIcons(updated: Map<String, CustomToolIcon>) {
     if (isAppContextReady()) {
         prefs.edit().apply {
             if (updated.isEmpty()) {
@@ -111,6 +114,7 @@ internal fun PaintViewModel.setCustomIconForKey(key: String, icon: CustomToolIco
             }
         }.apply()
     }
+    customToolIcons = updated
 }
 
 internal fun PaintViewModel.clearAllCustomToolIcons() {
@@ -147,40 +151,8 @@ internal suspend fun PaintViewModel.importCustomIconImageForKey(
     val dir = customToolIconsDir()
     val resolver = appContext.contentResolver
     return withContext(Dispatchers.IO) {
-        var decoded: Bitmap? = null
-        var cropped: Bitmap? = null
-        var scaled: Bitmap? = null
         try {
-            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, boundsOpts)
-            }
-            val rawW = boundsOpts.outWidth
-            val rawH = boundsOpts.outHeight
-            if (rawW <= 0 || rawH <= 0) return@withContext null
-
-            var sampleSize = 1
-            while (rawW / (sampleSize * 2) >= CUSTOM_ICON_PX * 2 &&
-                rawH / (sampleSize * 2) >= CUSTOM_ICON_PX * 2
-            ) {
-                sampleSize *= 2
-            }
-
-            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            decoded = resolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOpts)
-            } ?: return@withContext null
-
-            val side = minOf(decoded.width, decoded.height).coerceAtLeast(1)
-            val left = (decoded.width - side) / 2
-            val top = (decoded.height - side) / 2
-            cropped = Bitmap.createBitmap(decoded, left, top, side, side)
-            scaled = if (cropped.width == CUSTOM_ICON_PX && cropped.height == CUSTOM_ICON_PX) {
-                cropped
-            } else {
-                Bitmap.createScaledBitmap(cropped, CUSTOM_ICON_PX, CUSTOM_ICON_PX, true)
-            }
-
+            val scaled = decodeCustomToolIcon { resolver.openInputStream(uri) } ?: return@withContext null
             val safePrefix = key.replace(Regex("[^a-zA-Z0-9_-]"), "_")
             val fileName = "${safePrefix}_${System.currentTimeMillis()}.png"
             val outFile = File(dir, fileName)
@@ -191,13 +163,34 @@ internal suspend fun PaintViewModel.importCustomIconImageForKey(
             CustomToolIcon.Image(fileName = fileName, tintWithTheme = tintWithTheme)
         } catch (_: Exception) {
             null
-        } finally {
-            if (cropped != null && cropped !== decoded && cropped !== scaled) {
-                cropped.recycle()
-            }
-            if (decoded != null && decoded !== scaled) {
-                decoded.recycle()
-            }
         }
+    }
+}
+
+/** Single-image edits and pack previews use the same center crop and output size. */
+internal fun decodeCustomToolIcon(pngOnly: Boolean = false, open: () -> InputStream?): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    open()?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    val width = bounds.outWidth
+    val height = bounds.outHeight
+    if (width <= 0 || height <= 0) return null
+    if (pngOnly && (bounds.outMimeType != "image/png" || maxOf(width, height) > 4096)) return null
+
+    var sample = 1
+    while (minOf(width, height) / (sample * 2) >= CUSTOM_ICON_PX * 2) sample *= 2
+    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+    val decoded = open()?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+    var cropped: Bitmap? = null
+    var scaled: Bitmap? = null
+    try {
+        val side = minOf(decoded.width, decoded.height)
+        val left = (decoded.width - side) / 2
+        val top = (decoded.height - side) / 2
+        cropped = Bitmap.createBitmap(decoded, left, top, side, side)
+        scaled = Bitmap.createScaledBitmap(cropped, CUSTOM_ICON_PX, CUSTOM_ICON_PX, true)
+        return scaled
+    } finally {
+        if (cropped != null && cropped !== decoded && cropped !== scaled) cropped.recycle()
+        if (decoded !== scaled) decoded.recycle()
     }
 }

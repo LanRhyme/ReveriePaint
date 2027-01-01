@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.reverie.paint.ui.painting.panels.ToolIconGlyph
 import com.reverie.paint.ui.painting.panels.displayName
 import top.reverienook.revo.ui.RevoSwitch
+import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.glassBorder
 
 private val rowHeight = 48.dp
@@ -91,10 +92,10 @@ fun ToolbarCustomizeDialog(
     onClose: () -> Unit
 ) {
     val initialPinned = remember(vm.pinnedTools) {
-        vm.pinnedTools.distinct().filter { it != Tool.SYMMETRY && it != Tool.PERSPECTIVE && it != Tool.PLUGIN }
+        vm.pinnedTools.distinct().filter { it in Tool.toolbarEntries }
     }
     val initialRest = remember(initialPinned) {
-        Tool.entries.filter { it !in initialPinned && it != Tool.SYMMETRY && it != Tool.PERSPECTIVE && it != Tool.PLUGIN }
+        Tool.toolbarEntries.filterNot { it in initialPinned }
     }
     val orderedTools = remember { mutableStateListOf(*(initialPinned + initialRest).distinctBy { it.id }.toTypedArray()) }
     var enabledTools by remember { mutableStateOf(initialPinned.toSet()) }
@@ -128,6 +129,7 @@ fun ToolbarCustomizeDialog(
     var autoScrollSpeed by remember { mutableFloatStateOf(0f) }
     var viewportHeightPx by remember { mutableFloatStateOf(0f) }
     var editingIconTool by remember { mutableStateOf<Tool?>(null) }
+    var showIconPack by remember { mutableStateOf(false) }
 
     val density = LocalDensity.current
     val rowPx = with(density) { rowHeight.roundToPx() }
@@ -246,12 +248,8 @@ fun ToolbarCustomizeDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         QuickActionPill(stringResource(R.string.tool_customize_reset_default)) {
-                            val defaultList = PaintViewModel.DEFAULT_PINNED_TOOLS.filter {
-                                it != Tool.SYMMETRY && it != Tool.PERSPECTIVE && it != Tool.PLUGIN
-                            }
-                            val rest = Tool.entries.filter {
-                                it !in defaultList && it != Tool.SYMMETRY && it != Tool.PERSPECTIVE && it != Tool.PLUGIN
-                            }
+                            val defaultList = PaintViewModel.DEFAULT_PINNED_TOOLS.filter { it in Tool.toolbarEntries }
+                            val rest = Tool.toolbarEntries.filterNot { it in defaultList }
                             orderedTools.clear()
                             orderedTools.addAll(defaultList + rest)
                             enabledTools = defaultList.toSet()
@@ -444,9 +442,21 @@ fun ToolbarCustomizeDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.End,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        RevoTextButton(
+                            onClick = { showIconPack = true },
+                            modifier = Modifier.weight(1f, fill = false),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(painterResource(R.drawable.ic_import), null, Modifier.size(16.dp))
+                                Text(stringResource(R.string.tool_icon_pack_import), fontSize = 13.sp)
+                            }
+                        }
                         Box(
                             modifier = Modifier
                                 .clip(Theme.cornerShape(8.dp))
@@ -468,6 +478,9 @@ fun ToolbarCustomizeDialog(
         }
     }
 
+    if (showIconPack) {
+        ToolIconPackDialog(vm, onDismiss = { showIconPack = false })
+    }
     editingIconTool?.let { targetTool ->
         ToolIconEditorDialog(
             tool = targetTool,

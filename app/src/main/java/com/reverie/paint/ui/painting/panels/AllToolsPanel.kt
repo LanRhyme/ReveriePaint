@@ -82,9 +82,7 @@ fun AllToolsPanel(
     val groupedTools = remember(vm.pinnedTools) {
         val customSet = vm.pinnedTools.toSet()
         // Tool.PLUGIN 不再作为统一入口出现: 每个插件工具在下面的「插件工具」分区里单独列出
-        val moreTools = Tool.entries.filter {
-            it !in customSet && it != Tool.SYMMETRY && it != Tool.PERSPECTIVE && it != Tool.PLUGIN
-        }
+        val moreTools = Tool.toolbarEntries.filterNot { it in customSet }
         ToolGroup.entries.map { g -> g to moreTools.filter { it.group == g } }
             .filter { it.first == ToolGroup.OTHER || it.second.isNotEmpty() }
     }

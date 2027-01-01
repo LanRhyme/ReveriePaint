@@ -29,10 +29,13 @@ class SourceInvariantsTest {
 
     @Test
     fun `gap9 PNG 块只在 PngChunks 里读写`() {
-        // CRC32 / Deflater 只允许出现在 PngChunks（压缩 zip 的 mimetype CRC 例外：KritaBundleManager 里是 zip 条目不是 PNG）
-        val re = Regex("""\b(CRC32|Deflater|Inflater)\b|"(IDAT|IEND|IHDR|tEXt|zTXt|iTXt)"""")
-        val offenders = hits(re, except = setOf("PngChunks.kt", "KritaBundleManager.kt", "PngSequenceZipEncoder.kt"))
-        assertEquals(emptyList<String>(), offenders)
+        // ZIP 条目校验和压缩级别各自只放行用到的 API，仍禁止在这些文件中自行读写 PNG 块。
+        val chunks = setOf("PngChunks.kt")
+        val png = Regex("""\bInflater\b|"(IDAT|IEND|IHDR|tEXt|zTXt|iTXt)"""")
+        assertEquals(emptyList<String>(), hits(png, except = chunks))
+        val zipChecksums = setOf("KritaBundleManager.kt", "ToolIconPack.kt")
+        assertEquals(emptyList<String>(), hits(Regex("""\bCRC32\b"""), except = chunks + zipChecksums))
+        assertEquals(emptyList<String>(), hits(Regex("""\bDeflater\b"""), except = chunks + "PngSequenceZipEncoder.kt"))
     }
 
     @Test
